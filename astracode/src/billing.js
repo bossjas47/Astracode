@@ -17,6 +17,10 @@ export async function blockedText(env, text, preset) { // preset = ค่า blo
   if (!words.length) return false; const t = String(text || '').toLowerCase();
   return words.some(w => t.includes(w));
 }
+// สมาชิกแพลนเสียเงิน: ใช้เกินลิมิต/จ่ายจาก Wallet ได้ราคาต้นทุน +10% (คนทั่วไปจ่ายราคาขาย) · ไม่รวมแพลนฟรี
+export const MEMBER_MARKUP = 0.10;
+export const isMember = plan => !!plan && plan.price > 0;
+export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEMBER_MARKUP) * 10000) / 10000; return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
 export async function priceOf(env, m, base, markup) { // markup = ค่า price_markup ที่อ่านมาแล้ว (ไม่ต้องอ่านซ้ำ)
   const mk = +(markup ?? await getSetting(env, 'price_markup')) || 0, off = !base && promoOn(m) ? 1 - Math.min(m.promo_pct, 100) / 100 : 1;
   const p = (v, c) => r4((v ?? c * (1 + mk / 100)) * off);

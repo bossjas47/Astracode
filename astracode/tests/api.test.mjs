@@ -180,7 +180,9 @@ test('a flat-priced DeepSeek channel thinks at High when the caller sets no effo
 });
 
 test('a model with a flat per-request price charges that price whatever the token count', async () => {
-  const { fm, t, m, v1, bal } = await setup({ balance: 3 });
+  const { fm, t, m, u, v1, bal } = await setup({ balance: 3 });
+  const paidPlan = t.DB.raw.prepare('SELECT plan_id FROM users WHERE id=?').get(u.id).plan_id;
+  t.DB.raw.prepare('UPDATE users SET plan_id=NULL WHERE id=?').run(u.id); // ไม่ใช่สมาชิก: จ่ายราคาขาย
   t.DB.raw.prepare('UPDATE models SET req_cost=0.5, req_price=1.2 WHERE id=?').run(m.id);
   const tok = bal(); await v1('/v1/chat/completions', msg); const tokCharge = tok - bal(); assert.ok(tokCharge > 0 && tokCharge !== 1.2, 'without bill=request the per-request fields are ignored (token pricing)');
   t.DB.raw.prepare("UPDATE models SET bill='request' WHERE id=?").run(m.id);
@@ -192,6 +194,9 @@ test('a model with a flat per-request price charges that price whatever the toke
   assert.equal(t.DB.raw.prepare('SELECT units FROM usage ORDER BY id DESC').get().units, 0.5, 'plan limit units use the flat cost');
   t.DB.raw.prepare('UPDATE users SET balance=0.8').run(); const low = await v1('/v1/chat/completions', msg); assert.equal(low.status, 402, 'balance 0.8 < 1.2 is refused up front');
   const p = (await t.json('/api/pricing')).data.models.find(x => x.id === m.id); assert.equal(p.req, 1.2);
+  t.DB.raw.prepare('UPDATE users SET balance=3, plan_id=?, plan_expires=? WHERE id=?').run(paidPlan, Date.now() + 864e5, u.id); t.DB.raw.exec("DELETE FROM rate WHERE key LIKE 'walletlock:%'");
+  const b1 = bal(); assert.equal((await v1('/v1/chat/completions', msg)).status, 200);
+  assert.equal(+(b1 - bal()).toFixed(4), 0.55, 'a paid-plan member pays cost +10% (0.5 × 1.1), not the 1.2 sale price');
   fm.close();
 });
 
@@ -385,7 +390,8 @@ test('connect Google: consent flow stores a sealed refresh token, adds a Google 
 });
 
 test('/v1 after reading everything in parallel: rate-limit counter, blocked words, price markup and the daily wallet cap still apply', async () => {
-  const { t, v1, bal } = await setup();
+  const { t, u, v1, bal } = await setup();
+  t.DB.raw.prepare('UPDATE users SET plan_id=NULL WHERE id=?').run(u.id); // ไม่ใช่สมาชิก: จ่ายราคาขาย (ส่วนบวก price_markup มีผล)
   const a = await v1('/v1/chat/completions', msg), b = await v1('/v1/chat/completions', msg);
   assert.equal(a.h.get('x-ratelimit-remaining-requests'), '59'); assert.equal(b.h.get('x-ratelimit-remaining-requests'), '58');
   t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('block_words','badword')").run();
