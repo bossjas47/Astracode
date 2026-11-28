@@ -481,6 +481,7 @@ test('helper model: cheapest text model by plan multiplier for side jobs; none c
 test('system prompt: new visual work aims for a polished piece; "smallest change" stays for edits', () => {
   const s = agentSystem({ root: '/p', os: 'x', rules: '' });
   assert.match(s, /Visual and creative work[\s\S]*quality comes first/);
+  assert.match(s, /Craft: UI fits the real content[\s\S]*no user data in innerHTML/);
   assert.match(s, /Never shrink, simplify or remove detail while fixing/);
   assert.match(s, /Make the smallest change that fully does the task/);
 });

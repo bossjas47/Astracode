@@ -1,3 +1,4 @@
+import { CRAFT } from './craft.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useModelCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
@@ -1226,6 +1227,7 @@ export const CHAT_CODE_SYS = `When the user asks you to build a program, page, g
 1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details.
 2. Then give the COMPLETE runnable code. For web things use ONE self-contained HTML file (inline CSS/JS, no external libraries or images unless asked). Never leave placeholders, "..." or TODO.
 3. Before you finish, re-read the code once and fix bugs: undefined names, wrong element ids, unclosed tags or brackets, animation that never starts.
+${CRAFT}
 
 `;
 export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ในหน้า Code (แพลนชำระเงิน)

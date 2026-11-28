@@ -197,6 +197,8 @@ test('chat summary (compact) is written by the model the chat uses, not the chea
   assert.match(t.DB.raw.prepare('SELECT summary FROM chats WHERE id=?').get(c).summary, /good summary/);
   const { SYSTEM_CODE, HISTORY_CODE } = await import('../src/core.js');
   assert.match(SYSTEM_CODE, /polished, impressive result/); assert.equal(HISTORY_CODE, 20);
+  const { CHAT_CODE_SYS } = await import("../src/ai.js"); const { CRAFT } = await import("../src/craft.js");
+  for (const s of [SYSTEM_CODE, CHAT_CODE_SYS]) { assert.ok(s.includes(CRAFT)); } assert.match(CRAFT, /innerHTML/); assert.ok(CRAFT.length < 1200, "craft rules stay short");
   cheap.close(); good.close();
 });
 
