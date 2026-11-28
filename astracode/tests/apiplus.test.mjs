@@ -173,3 +173,10 @@ test('Claude channel ที่ไม่รับ temperature: ตัดออก
   assert.equal(r.status, 200, JSON.stringify(d)); assert.equal(d.choices[0].message.content, 'สวัสดี'); assert.equal(n, 2);
   fm.close();
 });
+
+test('big-context requests (200K+) get a /compact tip in usage.astra; small ones do not', async () => {
+  const { ctxTip, BIG_CTX } = await import('../src/api.js');
+  assert.equal(ctxTip({ fresh: 1000, read: 5000, write: 0 }), null);
+  assert.match(ctxTip({ fresh: 150000, read: 60000, write: 0 }), /210K input tokens[\s\S]*\/compact/);
+  assert.equal(BIG_CTX, 200000);
+});
