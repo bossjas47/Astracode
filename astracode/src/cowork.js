@@ -6,7 +6,8 @@ import { err, json, planOf, rand, sha, allowedModels } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
-export const CW_MAX_MS = 120 * 60e3, CW_RUNNING = 15, CW_ROUNDS = 300, CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
+export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
+  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
 export const COWORK_MODEL = 'Claude Sonnet 5.5 Eco';
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;

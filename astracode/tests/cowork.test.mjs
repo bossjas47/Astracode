@@ -90,3 +90,10 @@ test('cowork browser handoff: the owner sees the live screen and sends clicks on
   const { finishCowork } = await import('../src/cowork.js'); await finishCowork(t.env, id, { status: 'done', final: 'ok', files: [] });
   assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: u.cookie })).status, 409);
 });
+
+test('long runs on the cloud: a Kyber Harness task may run for up to 8 hours and 2000 rounds', async () => {
+  const { CW_MAX_MS, CW_ROUNDS } = await import('../src/cowork.js');
+  assert.equal(CW_MAX_MS, 8 * 3600e3); assert.equal(CW_ROUNDS, 2000);
+  const src = (await import('node:fs')).readFileSync(new URL('../container/server.js', import.meta.url), 'utf8');
+  assert.match(src, /maxRounds: Math\.min\(o\.cowork \? 2000 :/, 'the container does not cut the rounds below what the Worker asks for');
+});
