@@ -154,7 +154,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       const imgParts = images.map(d => ({ type: 'image', source: { type: 'base64', media_type: d.slice(5, d.indexOf(';')), data: d.slice(d.indexOf(',') + 1) } }));
       last.content = [...imgParts, ...baseParts];
     }
-    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || (['xhigh', 'max'].includes(effort) ? 128000 : 64000), 128000), stream: true, messages }; // ไม่ระบุ: 64K (คิดลึก xhigh/max 128K) · ผู้ให้บริการบางเจ้าจองเครดิตตามเพดานนี้ทั้งก้อนตอนเริ่ม เครดิตเหลือน้อยแล้วคำขอใหญ่โดนปฏิเสธ (402) · คำตอบที่ยาวเกินแชตเขียนต่อให้เอง // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
+    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || (['high', 'xhigh', 'max'].includes(effort) ? 128000 : 64000), 128000), stream: true, messages }; // ไม่ระบุ: 64K (คิดลึก high/xhigh/max ได้เต็ม 128K) · ผู้ให้บริการบางเจ้าจองเครดิตตามเพดานนี้ทั้งก้อนตอนเริ่ม เครดิตเหลือน้อยแล้วคำขอใหญ่โดนปฏิเสธ (402) · คำตอบที่ยาวเกินแชตเขียนต่อให้เอง // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
     if (Array.isArray(tools) && tools.length && toolChoice !== 'none') {
       body.tools = tools.map(t => ({ name: t.function?.name || t.name, description: t.function?.description || t.description || '', input_schema: t.function?.parameters || t.parameters || { type: 'object', properties: {} } }));
       body.tools[body.tools.length - 1].cache_control = cc; ccUsed++; // ลำดับ prefix ของ Anthropic: tools → system → messages
@@ -895,7 +895,7 @@ export async function runChat(env, J, send, st) {
       // นาฬิกาเฝ้าโมเดล: ไม่มีข้อความ/ความคิดตัวแรกภายใน 90 วิ (effort สูงสุด 150 วิ) หรือเงียบเกิน 60 วิกลางทาง = ตัดการเชื่อมต่อ แล้วใช้ทางสลับโมเดลสำรอง/แจ้งข้อผิดพลาด แทนที่ผู้ใช้จะรอไม่จบ
       const ac = new AbortController(); let stalled = 0, wd; st.abort = () => ac.abort(); // ปุ่มหยุด: ตัดการเชื่อมต่อกับโมเดลทันที (เดิมรอจนโมเดลส่งข้อความถัดไป)
       const arm = ms => { clearTimeout(wd); wd = setTimeout(() => { stalled = ms; ac.abort(); }, ms); };
-      const firstMs = (model.first_token_s > 0 ? model.first_token_s : ['high', 'xhigh', 'max'].includes(effort) ? 150 : 90) * 1000, idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
+      const heavy = ['high', 'xhigh', 'max'].includes(effort), firstMs = (model.first_token_s > 0 ? model.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000 /* งานคิดหนัก (high ขึ้นไป): รอคำแรกได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว */, idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
       arm(firstMs); let stopR = '', rawT = '';
       try {
         slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;

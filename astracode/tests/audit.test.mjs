@@ -525,7 +525,7 @@ test('admin agent bench: a model that uses the tools correctly scores 4/4, one t
   good.close(); lazy.close();
 });
 
-test('Claude output cap: 64K by default (smaller credit reservation at the provider), 128K only for xhigh/max effort or when the caller asks', async () => {
+test('Claude output cap: 64K by default (smaller credit reservation at the provider), 128K for high/xhigh/max effort or when the caller asks', async () => {
   const { fakeModel, readSSE } = await import('./helpers.mjs'); const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body);
     const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -536,5 +536,8 @@ test('Claude output cap: 64K by default (smaller credit reservation at the provi
   const plan = addPlan(t.DB, { price: 0, models: [m.id] }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'x' } }));
   assert.equal(seen[0].max_tokens, 64000);
+  t.DB.raw.exec('DELETE FROM rate');
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'คิดหนัก', effort: 'high' } }));
+  assert.equal(seen.at(-1).max_tokens, 128000, 'heavy thinking keeps the full room');
   fm.close();
 });
