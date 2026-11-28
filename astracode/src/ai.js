@@ -602,11 +602,14 @@ export async function costWatch(env, uid, m, now = Date.now()) {
   if (userLim > 0 && r.mine >= userLim && r.role !== 'admin' && !await limited(env, 'cw:u:' + uid, 1, 3600e3)) await notify(env, `🚨 ${r.email} ใช้ต้นทุน ฿${r.mine.toFixed(2)} ใน 1 ชม. ล่าสุด (ล่าสุด: ${m.name}) · หลังบ้าน → ต้นทุนสด`);
   if (allLim > 0 && r.total >= allLim && !await limited(env, 'cw:all', 1, 3600e3)) await notify(env, `🚨 ต้นทุนรวมทั้งระบบ ฿${r.total.toFixed(2)} ใน 1 ชม. ล่าสุด · หลังบ้าน → ต้นทุนสด`);
 }
+// แชตบนเว็บ/แอป: ตอบพร้อมกันได้สูงสุด 3 คำตอบต่อบัญชี · ช่องแรกใช้ชื่อเดิม (chatlock:<uid>) ช่องถัดไปต่อท้าย :s1 :s2
+export const CHAT_SLOTS = 3;
+export const chatSlots = uid => Array.from({ length: CHAT_SLOTS }, (_, i) => 'chatlock:' + uid + (i ? ':s' + i : ''));
 export async function chat(req, env, u, ctx) {
   const b = await req.json();
   if (b.resume || b.stop) { // ต่อสตรีมคำตอบที่ยังทำอยู่ หรือกดหยุดจริง (การหลุดการเชื่อมต่อเฉยๆ ไม่หยุด AI)
     const cid = +b.chat_id || (b.stop ? (await env.DB.prepare('SELECT MAX(id) id FROM chats WHERE user_id=?').bind(u.id).first())?.id : 0); // กดหยุดตอนแชตใหม่ยังไม่ได้เลขแชต: หยุดแชตล่าสุด
-    if (b.stop) await unlimit(env, 'chatlock:' + u.id); // ปลดล็อกทันที: ส่งข้อความใหม่ได้เลย ไม่ต้องรอคำตอบเดิมจบ
+    if (b.stop) for (const k of chatSlots(u.id)) await unlimit(env, k); // ปลดล็อกทันที: ส่งข้อความใหม่ได้เลย ไม่ต้องรอคำตอบเดิมจบ
     if (!env.CHATRUN || !cid || !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first()) return json({ ok: true, idle: true });
     const stub = runStub(env, u.id, cid);
     if (b.stop) { await stub.fetch('https://run/stop', { method: 'POST' }); return json({ ok: true }); }
@@ -637,7 +640,7 @@ export async function chat(req, env, u, ctx) {
     mRow ? env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, mRow.id).first() : null,
     mRow ? capHit(env, u, plan, mRow) : false, mRow ? reqCapHit(env, u, mRow) : false, blockedText(env, text), usageStatus(env, u, plan),
     u.balance >= WALLET_MIN ? dayCapHit(env, u.id) : false, limited(env, 'chatmin:' + u.id, 20, 60e3),
-    mRow && !ephemeral ? takeLock('chatlock:' + u.id) : null,
+    mRow && !ephemeral ? (async () => { for (const k of chatSlots(u.id)) { const got = await takeLock(k); if (got) return got; } return null; })() : null, // ตอบพร้อมกันได้ CHAT_SLOTS คำตอบต่อบัญชี (คนละแชต/แท็บ)
     !pid || projectFor(env, pid, u.id), !cid || env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(cid, u.id).first()]);
   let lock = lock0;
   const bail = async r => { if (lock) await unlimit(env, lock); return r; }; // ทางออกก่อนเริ่มตอบต้องคืนล็อกเสมอ
@@ -663,7 +666,7 @@ export async function chat(req, env, u, ctx) {
   if (overflow && dayCapped) return bail(err('ใช้ Wallet ครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
   if (tooFast) return bail(err('ส่งเร็วเกินไป รอสักครู่', 429));
   if (ephemeral) for (const k of [0, 1, 2].map(i => 'chatlock:' + u.id + ':e' + i)) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
-  if (!lock) return err('กำลังตอบข้อความก่อนหน้าอยู่', 429);
+  if (!lock) return err(ephemeral ? 'กำลังตอบข้อความก่อนหน้าอยู่' : `กำลังตอบพร้อมกันครบ ${CHAT_SLOTS} แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน`, 429);
   const fail = async (...a) => { await unlimit(env, lock); return err(...a); };
   if (!projOk) return fail('ไม่พบโปรเจกต์', 404);
   if (!chatOk) return fail('ไม่พบแชต', 404);

@@ -114,11 +114,23 @@ test('task mode: chat is stored as a task, todo_write + file tools are offered, 
 
 test('stop: releases the answer lock at once (even for a new chat with no id) so the next message is not blocked', async () => {
   const { t, m, u } = await setup(0, (fm, res) => fm.sse(res, 'สวัสดี'));
-  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run('chatlock:' + u.id, Date.now() + 45e3);
+  const slots = ['chatlock:' + u.id, 'chatlock:' + u.id + ':s1', 'chatlock:' + u.id + ':s2'];
+  for (const k of slots) t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run(k, Date.now() + 45e3); // ตอบอยู่ครบ 3 ช่อง
   const blocked = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: m.id } });
   assert.equal(blocked.status, 429);
   await t.json('/api/chat', { method: 'POST', cookie: u.cookie, body: { stop: true, chat_id: null } });
-  assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM rate WHERE key=?').get('chatlock:' + u.id).n, 0);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM rate WHERE key LIKE 'chatlock:' || ? || '%'").get(String(u.id)).n, 0);
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: m.id } }));
   assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /สวัสดี/);
+});
+
+test('chat: up to 3 answers can run at once per account, the 4th waits', async () => {
+  const { t, m, u } = await setup(0, (fm, res) => fm.sse(res, 'สวัสดี'));
+  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run('chatlock:' + u.id, Date.now() + 45e3);
+  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run('chatlock:' + u.id + ':s1', Date.now() + 45e3); // 2 คำตอบกำลังรันอยู่
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: m.id } }));
+  assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /สวัสดี/, 'the 3rd slot is free');
+  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET reset=excluded.reset').run('chatlock:' + u.id + ':s2', Date.now() + 45e3);
+  t.DB.raw.exec("DELETE FROM rate WHERE key LIKE 'chatmin:%'");
+  assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: m.id } })).status, 429, 'all 3 busy');
 });

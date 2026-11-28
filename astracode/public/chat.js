@@ -39,9 +39,11 @@ for (const k of ['setUrl', 'go', 'qs', 'here', 'pageName', 'limHTML', 'askHTML',
   if (typeof globalThis[k] !== 'function') console.warn('[Kyber] app.js ไม่มี ' + k + '() — deploy app.js ให้ตรงกับ chat.js');
 let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ครั้งเดียว กันวนไม่จบ
 // กดหยุด = สั่งเซิร์ฟเวอร์หยุดตอบจริง (แค่ปิดจอหรือหลุดเน็ต AI จะตอบต่อเบื้องหลัง)
+// สลับไปแชตอื่นระหว่างที่ AI ตอบ: ไม่หยุดคำตอบ (ตอบพร้อมกันได้ 3 แชต) แค่เลิกดูสตรีมนี้ · เซิร์ฟเวอร์ตอบจนจบแล้วบันทึกเอง
+function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) stopRun(); setUrl(id ? '/chat?id=' + id : '/chat'); chatView(id); }
+function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -1250,7 +1252,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true };
   chat.msgs.push(ai);
   if (quiet) renderAll(); else appendMsg(ai);
-  setBusy(true); chat.ctrl = new AbortController();
+  setBusy(true); chat.ctrl = new AbortController(); const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
   const t0 = Date.now();
   let started = false, streamErr = null, aborted = false, raf = 0;
   // พิมพ์ตัวอักษรแบบไหลลื่น: ข้อความมาเป็นก้อน ๆ แต่แสดงทีละนิดทุกเฟรม (ค้างมากก็เร่งให้ทัน) · ผู้ใช้ที่ลดการเคลื่อนไหวเห็นทันที
@@ -1283,6 +1285,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     cancelAnimationFrame(raf); raf = 0; // จบแล้ว: หยุดพิมพ์ทีละนิด ให้ขั้นถัดไปแสดงข้อความเต็ม
   } catch (x) {
     cancelAnimationFrame(raf); raf = 0;
+    if (x.name === 'AbortError' && run.detached) return; // สลับแชตแล้ว: เซิร์ฟเวอร์ตอบต่อและบันทึกเอง เปิดแชตนั้นกลับมาจะเห็นคำตอบ
     if (x.name === 'AbortError') {
       aborted = true;
       setTimeout(() => api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {}), 1500);
