@@ -161,7 +161,7 @@ async function pricing() {
         const fit = d.plans.filter(p => m.plans.includes(p.id) && p.limit_week);
         $('#cr').innerHTML = `<div class="kpis"><div class="kpi"><div class="muted">ต่อข้อความ</div><div class="stat">${curSign()}${money(toCur(r.per1))}</div></div>
         <div class="kpi"><div class="muted">ต่อเดือน (30 วัน)</div><div class="stat">${curSign()}${money(toCur(r.month))}</div></div></div>
-        ${fit.length ? `<div class="tw"><table class="tbl"><tr><th>แพลน</th><th>ราคา/เดือน</th><th>ใช้ลิมิตต่อสัปดาห์</th></tr>${fit.map(p => { const pct = r.plans.find(x => x.id === p.id)?.pct || 0; return `<tr><td>${esc(p.name)}</td><td>${p.price ? fmtPlanPrice(p.price) : 'ฟรี'}</td><td class="${pct > 100 ? 'bad' : pct > 80 ? 'warn' : 'ok'}">${pct > 999 ? '>999' : Math.round(pct)}%${pct > 100 ? ' (ไม่พอ)' : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="muted">โมเดลนี้ยังไม่อยู่ในแพลนไหน</p>'}`;
+        ${fit.length ? `<div class="tw"><table class="tbl"><tr><th>แพลน</th><th>ราคา/เดือน</th><th>ใช้ลิมิตต่อเดือน</th></tr>${fit.map(p => { const pct = r.plans.find(x => x.id === p.id)?.pct || 0; return `<tr><td>${esc(p.name)}</td><td>${p.price ? fmtPlanPrice(p.price) : 'ฟรี'}</td><td class="${pct > 100 ? 'bad' : pct > 80 ? 'warn' : 'ok'}">${pct > 999 ? '>999' : Math.round(pct)}%${pct > 100 ? ' (ไม่พอ)' : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="muted">โมเดลนี้ยังไม่อยู่ในแพลนไหน</p>'}`;
       }, 150);
     };
     ['#cm', '#cn', '#ci', '#co', '#cc'].forEach(s => $(s).oninput = calc); calc();

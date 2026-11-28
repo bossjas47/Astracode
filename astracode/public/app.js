@@ -391,7 +391,7 @@ function settingsSheet() {
     ${row('/plans', 'layers', 'Plan · ' + esc(me.plan?.name || ''), 'View or change your plan')}
     ${row('/pricing', 'tag', 'Pricing', 'ราคาต่อ token ของทุกโมเดล + เครื่องคิดเลข')}
     ${row('/plans?topup=1', 'wallet', 'Top up · ฿' + baht(me.balance), 'PromptPay · for models outside your plan and when the limit is full')}
-    ${btn('lim', 'clock', 'Usage limits', '4-hour and weekly windows')}
+    ${btn('lim', 'clock', 'Usage limits', 'Monthly limit')}
     <h4>Account</h4>
     ${row('/account', 'user', 'Account &amp; security', 'Profile, 2FA, passkeys, custom instructions, memory, theme')}
     <label class="opt set-toggle"><span class="opt-t">${ic('bulb')}Auto-save memory</span><span class="opt-d">AI remembers lasting facts you share (up to 3 a day). You can undo each one.</span><input type="checkbox" data-k="automem" ${me.auto_memory ? 'checked' : ''}></label>
@@ -441,7 +441,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
   const maxX = Math.max(1, ...plans.map(p => xf(p) || 1)), shop = sel !== undefined;
   const openId = sel || plans.find(p => p.featured)?.id || plans.find(p => p.price > 0)?.id;
   const unit = p => p.price > 0 ? (period === 'year' ? '/ปี' : p.days && p.days !== 30 ? `/${p.days} วัน` : '/เดือน') : '';
-  return `${plans.some(promo) ? `<div class="pl-promo">${ic('sparkles', 'sm')}<span><b>โปรถึง ${promoEnd()}</b> · รอบ 4 ชม. x${site.promo.x4h} · ลิมิตสัปดาห์ x${site.promo.xweek} ทุกแพลนที่ชำระเงิน</span></div>` : ''}
+  return `${plans.some(promo) ? `<div class="pl-promo">${ic('sparkles', 'sm')}<span><b>โปรถึง ${promoEnd()}</b> · รอบ 4 ชม. x${site.promo.x4h} · ลิมิตเดือน x${site.promo.xweek} ทุกแพลนที่ชำระเงิน</span></div>` : ''}
   <div class="pl" role="list">${plans.map(p => `<div role="listitem" class="tile plan${sel === p.id ? ' sel' : ''}${p.featured ? ' feat' : ''}${p.id === openId ? ' open' : ''}" data-plan="${p.id}" tabindex="0" aria-expanded="${p.id === openId}">
     <div class="pl-h"><div class="pl-n"><b>${esc(p.name)}</b>${p.featured ? '<span class="pl-badge">แนะนำ</span>' : ''}${p.seats > 1 ? `<small>ทีม ${p.seats} คน</small>` : ''}</div>
       <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : 'ฟรี'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
@@ -471,11 +471,11 @@ function compareTable(plans) {
     ${names.map(n => `<tr><th scope="row">${esc(n)}</th>${plans.map(p => `<td>${p.models.some(x => x.name === n) ? '<span class="ok">✓</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row">จำนวนผู้ใช้</th>${plans.map(p => `<td>${p.seats > 1 ? `${p.seats} คน (${p.shared_pool ? 'งบรวม' : 'แยกโควตา'})` : '1 คน'}</td>`).join('')}</tr>
     <tr><th scope="row">API Key</th>${plans.map(p => `<td>${p.api_limit ? '<span class="ok">หักลิมิตแพลนได้</span>' : '<span class="muted">หัก Wallet</span>'}</td>`).join('')}</tr>
-    <tr><th scope="row">รีเซ็ตลิมิต</th>${plans.map(() => '<td>4 ชม. + สัปดาห์</td>').join('')}</tr></table></div>
+    <tr><th scope="row">รีเซ็ตลิมิต</th>${plans.map(() => '<td>ทุก 30 วัน</td>').join('')}</tr></table></div>
 `;
 }
 const FAQ = [
-  ['ลิมิต 4 ชั่วโมงกับลิมิตสัปดาห์ต่างกันยังไง', 'ลิมิต 4 ชั่วโมงกันการใช้รวดเดียวหมด ส่วนลิมิตสัปดาห์คือโควตารวม ทั้งสองแสดงเป็น % ด้านบนหน้าแชต โดยเริ่มนับรอบเมื่อส่งข้อความแรกและรีเซ็ตหลังครบ 4 ชั่วโมง / 7 วัน'],
+  ['ลิมิตนับยังไง', 'ลิมิตเป็นรายเดือน จ่ายจบ ไม่มีเพดานรายสัปดาห์ ใช้หนักวันไหนก็ได้ แสดงเป็น % ด้านบนหน้าแชต เริ่มนับรอบเมื่อส่งข้อความแรกและรีเซ็ตทุก 30 วัน ลิมิตเต็มแล้วยังใช้ DeepSeek ต่อได้ทุกวันตามโควตาของแพลน'],
   ['ทำไมแต่ละโมเดลใช้ลิมิตไม่เท่ากัน', 'โมเดลที่เก่งกว่ามีต้นทุนสูงกว่า จึงกิน % เร็วกว่า DeepSeek ใช้ได้เยอะที่สุด'],
   ['Instant / Low / High / Max คืออะไร', 'คือระดับความคิดของ AI: Instant ตอบทันทีไม่คิดก่อน ส่วน Low, High และ Max ให้ AI คิดก่อนตอบ ยิ่งสูงยิ่งตอบโจทย์ยากได้ดี แต่ช้ากว่าและใช้ลิมิตมากกว่า'],
   ['จ่ายเงินยังไง', 'เลือกแพลน (รายเดือน 30 วัน หรือรายปี 365 วัน) แล้วสแกน QR PromptPay อัปโหลดสลิป ระบบตรวจสลิปอัตโนมัติและเปิดแพลนให้ทันที (หรือแอดมินตรวจให้) หรือจ่ายด้วยเงินใน Wallet ก็ได้'],
@@ -659,7 +659,7 @@ const loadMe = async () => { me = await api('/me').catch(() => null); if (me?.pl
 
 function meters(u) {
   const m = (label, p, reset) => `<div class="meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" title="รีเซ็ต ${when(reset)}">${label} ${p}%<div class="track"><div class="fill" style="width:${p}%"></div></div></div>`;
-  return (u.use4h === false ? '' : m('4 ชม.', u.pct4h, u.reset4h)) + m('สัปดาห์', u.pctWeek, u.resetWeek);
+  return (u.use4h === false ? '' : m('4 ชม.', u.pct4h, u.reset4h)) + m('เดือน', u.pctWeek, u.resetWeek);
 }
 // ---------- แนบไฟล์: แปลงเป็นข้อความในเบราว์เซอร์ก่อนส่ง ----------
 const CDN = 'https://cdn.jsdelivr.net/npm/', PDFJS = CDN + 'pdfjs-dist@3.11.174/';
@@ -733,7 +733,7 @@ const TERMS = [
   ['3. แพลนและการชำระเงิน', 'แพลนแบบชำระเงินมีอายุ 30 วัน (รายเดือน) หรือ 365 วัน (รายปี) นับจากวันที่ชำระเงินได้รับการอนุมัติ การต่ออายุแพลนเดิมจะบวกเวลาต่อจากวันหมดอายุเดิม ชำระได้ทั้งผ่าน PromptPay (แนบสลิปเพื่อตรวจอัตโนมัติ/โดยแอดมิน) หรือตัดเงินจาก Wallet สลิปปลอม สลิปซ้ำ หรือยอดไม่ตรงจะไม่ได้รับการอนุมัติ'],
   ['4. การคืนเงิน', 'ไม่คืนเงินหลังเปิดใช้แพลนแล้ว ยกเว้นกรณีระบบขัดข้องจนใช้งานไม่ได้ต่อเนื่องเกิน 72 ชั่วโมงโดยเป็นความผิดของเรา ซึ่งจะคืนเงินหรือชดเชยวันใช้งานตามสัดส่วน ติดต่อแอดมินภายใน 7 วันนับจากวันที่เกิดปัญหา'],
   ['4.1 Wallet และ API', 'เงินใน Wallet ใช้จ่ายค่าแพลน ค่า API สำหรับนักพัฒนา และค่าใช้งานเมื่อลิมิตแพลนเต็ม (ถ้าเปิดไว้) คิดตามราคาต่อ token ที่แสดงในหน้าราคา เงินใน Wallet ไม่มีวันหมดอายุ แต่ถอนเป็นเงินสดไม่ได้ เครดิตจากคูปองและการชวนเพื่อนไม่มีมูลค่าเป็นเงิน'],
-  ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตทุก 4 ชั่วโมงและลิมิตรายสัปดาห์ แสดงเป็น % ในหน้าแชต โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
+  ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตรายเดือน (รอบ 30 วัน) แสดงเป็น % ในหน้าแชต โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
   ['6. การใช้งานที่ห้าม', 'ห้ามใช้บริการเพื่อกิจกรรมที่ผิดกฎหมาย หลอกลวง ละเมิดสิทธิ์ผู้อื่น สร้างมัลแวร์ หรือเนื้อหาที่ผิดนโยบายของผู้ให้บริการ AI ห้ามใช้โปรแกรมอัตโนมัติยิงคำขอ หรือพยายามเลี่ยงลิมิต'],
   ['7. คำตอบจาก AI', 'คำตอบสร้างโดย AI อาจไม่ถูกต้อง ไม่ครบถ้วน หรือล้าสมัย ผู้ใช้ควรตรวจสอบก่อนนำไปใช้ โดยเฉพาะเรื่องการแพทย์ กฎหมาย และการเงิน เราไม่รับผิดชอบความเสียหายจากการนำคำตอบไปใช้'],
   ['8. การเปลี่ยนแปลงบริการ', 'เราอาจหยุดให้บริการชั่วคราวเพื่อปรับปรุงระบบ หรือเมื่อผู้ให้บริการ AI ขัดข้อง และอาจแก้ไขเงื่อนไขนี้ได้ การใช้งานต่อหลังแก้ไขถือว่ายอมรับเงื่อนไขใหม่'],
@@ -1323,13 +1323,13 @@ function limitSheet() {
     return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${left(t)}</span></div></div>`; };
   const multi = me.subs?.length > 1, sel = subSel(), cs = curSub();
   const subCard = x => `<div class="ls-sub${x.id === cs?.id ? ' on' : ''}"><div class="ls-head"><span class="ls-plan">${esc(x.name)}${x.primary ? ' <span class="pill">ใบหลัก</span>' : ''}</span><span class="muted">หมดอายุ ${when(x.expires)}</span></div>
-    ${x.use4h === false ? '' : card('รอบ 4 ชั่วโมง', x.pct4h, x.reset4h)}${card('สัปดาห์นี้', x.pctWeek, x.resetWeek)}
+    ${x.use4h === false ? '' : card('รอบ 4 ชั่วโมง', x.pct4h, x.reset4h)}${card('เดือนนี้', x.pctWeek, x.resetWeek)}
     <div class="ls-sub-acts"><button type="button" class="btn sm ${sel === x.id ? 'blue' : 'out'}" data-subuse="${x.id}">${sel === x.id ? ic('check', 'sm') + ' ใช้ใบนี้อยู่' : 'ใช้ใบนี้'}</button>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`;
   sheet('ลิมิตการใช้งาน', `<div class="ls">
     ${multi ? `<div class="ls-head"><span class="ls-plan">แพลนของคุณ ${me.subs.length} ใบ</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     <button type="button" class="btn sm ${sel ? 'out' : 'blue'} ls-auto" data-subuse="0">${sel ? '' : ic('check', 'sm') + ' '}อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบถัดไป</button>
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
-    ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h)}${card('สัปดาห์นี้', u.pctWeek, u.resetWeek)}`}
+    ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h)}${card('เดือนนี้', u.pctWeek, u.resetWeek)}`}
     <p class="muted ls-note">ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>${reset}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {
@@ -1402,7 +1402,7 @@ function trialStrip() { // คนทดลองใกล้หมด/หมด�
   annAdd(b);
 }
 function banner() { trialStrip(); promoStrip(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
-  const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตสัปดาห์ x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
+  const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;
   b.querySelector('button').onclick = () => { localStorage.setItem('ann', t); b.remove(); };

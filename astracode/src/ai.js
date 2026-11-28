@@ -2,7 +2,7 @@ import { CRAFT } from './craft.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useModelCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { pickBucket, FREE_CTX, FREE_DAY_CAP, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN } from './core.js';
+import { pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
@@ -653,12 +653,12 @@ export async function chat(req, env, u, ctx) {
   if (images.length && !m.vision && m.provider !== 'image') return bail(err('โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลอื่น')); // โมเดลสร้างรูป: รูปที่แนบ = รูปอ้างอิง
   const mcM = mcLeft > 0 && !!m; // ใช้เครดิตโมเดลก่อน: ไม่หักลิมิต/Wallet ไม่ติดเพดาน
   if (mcM) offPlan = false;
-  if (capped && !offPlan && !mcM) return bail(json({ error: `${m.name} ใช้ถึงเพดานรายสัปดาห์แล้ว ลองโมเดลอื่นได้เลย`, cap: true }, 429));
+  if (capped && !offPlan && !mcM) return bail(json({ error: `${m.name} ใช้ถึงเพดานรายเดือนแล้ว ลองโมเดลอื่นได้เลย`, cap: true }, 429));
   if (reqCapped) return bail(json({ error: `${m.name} ใช้ครบ ${m.req_cap} ครั้งใน 4 ชั่วโมงแล้ว ลองโมเดลอื่นหรือรอสักครู่`, cap: true }, 429));
   if (blocked) return bail(err('ข้อความนี้มีเนื้อหาที่ระบบไม่รับ'));
   const pw0 = st.pctWeek;
-  const freeM = !offPlan && !mcM && !ephemeral && isFreeModel(plan, m.id); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
-  if (freeM && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>?').bind(u.id, m.id, Date.now() - DAY).first()).n >= FREE_DAY_CAP) return bail(json({ error: `${m.name} ใช้ฟรีครบ ${FREE_DAY_CAP} ข้อความใน 24 ชม. แล้ว (การใช้งานปกติ) ลองโมเดลอื่นได้เลย`, cap: true }, 429));
+  const freeM = !offPlan && !mcM && !ephemeral && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(u.id, m.id, Date.now() - DAY).first()).n < freeCap(plan); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
+  // ครบโควตาฟรีต่อวันแล้ว: ใช้ต่อแบบหักลิมิตตามปกติ (ไม่ตัดจบ)
   // ลิมิตเต็ม: ใช้เงินใน wallet ต่อได้ ถ้าผู้ใช้เปิดไว้
   const full = st.pct4h >= 100 || st.pctWeek >= 100;
   const ccM = !offPlan && !freeM && !mcM && !ephemeral && isClaudeEco(m) && (u.cc_first === 1 || full) && (await claudeCreditLeft(env, u.id)).left > 0; // แถมเครดิต Claude Eco: ค่าเริ่มต้นใช้ลิมิตก่อน (เครดิตเมื่อลิมิตเต็ม) · ตั้งให้ใช้เครดิตก่อนได้
@@ -724,7 +724,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { cc: ccM, mc: mcM, u, plan, m, hist, cid, pid, effort, images, overflow, lock, eph: ephemeral, search: !!b.search, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { cc: ccM, mc: mcM, free: freeM, u, plan, m, hist, cid, pid, effort, images, overflow, lock, eph: ephemeral, search: !!b.search, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1081,15 +1081,15 @@ export async function runChat(env, J, send, st) {
     const rv = await sideCall(planner, [{ role: 'user', content: 'Task:\n' + String(lastText).slice(0, 8000) + '\n\nAnswer to review:\n' + out.replace(/\u2063/g, '').slice(-30000) }], SMART_REVIEW_SYS, 900, false);
     if (rv && !/^\s*OK\b/i.test(rv)) { const add = '\n\n---\n**🔍 ' + planner.name + ' ตรวจแล้ว:**\n' + rv; out += add; await send({ t: add }); }
   }
-  const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs }) : 0;
+  const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs }) : 0;
   if (usage && J.mc && model.id === m.id) await useModelCredit(env, u.id, model.id, usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
   await unlimit(env, lock);
   const fin = await usageStatus(env, u, plan);
   if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
   await send({ done: true, tok, mid, ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
-  for (const lv of [100, 80]) if (J.pw0 < lv && fin.pctWeek >= lv) { // ข้ามเส้น 80% / 100% ของลิมิตสัปดาห์: อีเมลครั้งเดียวตอนข้าม
-    await mail(env, u.email, `Kyber: ใช้ลิมิตสัปดาห์ไป ${lv}% แล้ว`, mailBox(`ใช้ลิมิตสัปดาห์ไป ${lv}% แล้ว`, lv === 100 ? 'ลิมิตของแพลนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อได้ทันที' : 'ใกล้เต็มแล้ว ถ้าใช้ต่อเนื่องแนะนำอัปเกรดแพลนเพื่อไม่ให้งานสะดุด', 'ดูแพลน', siteUrl(env) + '/plans')).catch(() => {});
+  for (const lv of [100, 80]) if (J.pw0 < lv && fin.pctWeek >= lv) { // ข้ามเส้น 80% / 100% ของลิมิตเดือน: อีเมลครั้งเดียวตอนข้าม
+    await mail(env, u.email, `Kyber: ใช้ลิมิตเดือนไป ${lv}% แล้ว`, mailBox(`ใช้ลิมิตเดือนไป ${lv}% แล้ว`, lv === 100 ? 'ลิมิตของแพลนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อได้ทันที' : 'ใกล้เต็มแล้ว ถ้าใช้ต่อเนื่องแนะนำอัปเกรดแพลนเพื่อไม่ให้งานสะดุด', 'ดูแพลน', siteUrl(env) + '/plans')).catch(() => {});
     break;
   }
   if (cid && (out || think) && u.auto_compact !== 0) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) หรือแชตยาวเกินเกณฑ์ตัวอักษร

@@ -162,7 +162,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const plan = await planOf(env, u), from = Date.now() - 30 * DAY;
     const days = (await DB.prepare("SELECT date((created_at+25200000)/1000,'unixepoch') d, COUNT(*) n, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(units) units FROM usage WHERE user_id=? AND created_at>=? GROUP BY d ORDER BY d").bind(u.id, from).all()).results;
     const models = (await DB.prepare('SELECT m.name, COUNT(*) n, SUM(x.tokens_in+x.tokens_out) tok FROM usage x LEFT JOIN models m ON m.id=x.model_id WHERE x.user_id=? AND x.created_at>=? GROUP BY x.model_id ORDER BY tok DESC LIMIT 8').bind(u.id, from).all()).results;
-    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตสัปดาห์
+    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตเดือน
   }
   if (path === '/api/notifications') { // กระดิ่ง: คำนวณจากข้อมูลที่มีอยู่ ไม่มีตารางใหม่ (อ่านแล้ว/ยัง เก็บฝั่งเบราว์เซอร์)
     const now = Date.now(), out = [];
@@ -172,7 +172,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
-    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตสัปดาห์เต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตสัปดาห์ไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
     return json(out.sort((a, b) => b.t - a.t));
   }
   if (path === '/api/gift') { // โค้ดของขวัญ: ตัดเงินจาก Wallet ของผู้ให้ คนรับกรอกโค้ดแล้วเงินเข้า Wallet
@@ -466,7 +466,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (M === 'GET') {
       if (!tm) return json({ team: null });
       const own = tm.role === 'owner', members = (await DB.prepare('SELECT u.id, u.email, tm.role, tm.joined_at, tm.cap_pct, tm.api_off, (SELECT COALESCE(SUM(g.units),0) FROM usage g WHERE g.user_id=u.id AND g.created_at>=?2) wk FROM team_members tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=?1 ORDER BY tm.role DESC, tm.joined_at').bind(tm.id, Date.now() - 7 * DAY).all()).results;
-      // หัวหน้าทีมเห็นการใช้ 7 วันล่าสุดของทุกคน (% ของงบสัปดาห์ของแพลน) · สมาชิกเห็นแค่รายชื่อ
+      // หัวหน้าทีมเห็นการใช้ 7 วันล่าสุดของทุกคน (% ของงบเดือนของแพลน) · สมาชิกเห็นแค่รายชื่อ
       if (own) { // แดชบอร์ดหัวหน้า: ข้อความ 30 วัน + โมเดลที่ใช้บ่อยสุดของแต่ละคน
         const st = (await DB.prepare(`SELECT g.user_id, COUNT(*) n, (SELECT md.name FROM usage x JOIN models md ON md.id=x.model_id WHERE x.user_id=g.user_id AND x.created_at>=?1 GROUP BY x.model_id ORDER BY COUNT(*) DESC LIMIT 1) top FROM usage g WHERE g.created_at>=?1 AND g.user_id IN (SELECT user_id FROM team_members WHERE team_id=?2) GROUP BY g.user_id`).bind(Date.now() - 30 * DAY, tm.id).all()).results;
         const sm = new Map(st.map(x => [x.user_id, x])); members.forEach(m => { m.msgs30 = sm.get(m.id)?.n || 0; m.top = sm.get(m.id)?.top || null; });
@@ -523,7 +523,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await teamLog(env, tm.id, u.id, 'add member', email);
     return json({ ok: true });
   }
-  if ((r = path.match(/^\/api\/team\/members\/(\d+)$/)) && M === 'PUT') { // ตั้งเพดานต่อคน (% ของงบสัปดาห์ทีม · เฉพาะงบรวม) และเปิด/ปิดสิทธิ์ใช้ API ของสมาชิก
+  if ((r = path.match(/^\/api\/team\/members\/(\d+)$/)) && M === 'PUT') { // ตั้งเพดานต่อคน (% ของงบเดือนทีม · เฉพาะงบรวม) และเปิด/ปิดสิทธิ์ใช้ API ของสมาชิก
     const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner'").bind(u.id).first();
     if (!tm) return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);
     const b = await req.json(), sets = [], vals = [];
