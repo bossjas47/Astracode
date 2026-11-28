@@ -154,7 +154,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       const imgParts = images.map(d => ({ type: 'image', source: { type: 'base64', media_type: d.slice(5, d.indexOf(';')), data: d.slice(d.indexOf(',') + 1) } }));
       last.content = [...imgParts, ...baseParts];
     }
-    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || 128000, 128000), stream: true, messages }; // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
+    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || (['xhigh', 'max'].includes(effort) ? 128000 : 64000), 128000), stream: true, messages }; // ไม่ระบุ: 64K (คิดลึก xhigh/max 128K) · ผู้ให้บริการบางเจ้าจองเครดิตตามเพดานนี้ทั้งก้อนตอนเริ่ม เครดิตเหลือน้อยแล้วคำขอใหญ่โดนปฏิเสธ (402) · คำตอบที่ยาวเกินแชตเขียนต่อให้เอง // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
     if (Array.isArray(tools) && tools.length && toolChoice !== 'none') {
       body.tools = tools.map(t => ({ name: t.function?.name || t.name, description: t.function?.description || t.description || '', input_schema: t.function?.parameters || t.parameters || { type: 'object', properties: {} } }));
       body.tools[body.tools.length - 1].cache_control = cc; ccUsed++; // ลำดับ prefix ของ Anthropic: tools → system → messages
