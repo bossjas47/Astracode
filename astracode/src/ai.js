@@ -871,9 +871,10 @@ export async function runChat(env, J, send, st) {
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
+  let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
-    let part = '', ru = null;
+    let part = '', ru = null, roundStop = '';
     const tcs = new Map(), anthIdx = new Map();
     const fit = fitContext(system, msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
@@ -910,7 +911,7 @@ export async function runChat(env, J, send, st) {
             const c = tcs.get(idx); if (d.id) c.id = d.id; if (d.function?.name) c.function.name += d.function.name; if (d.function?.arguments) c.function.arguments += d.function.arguments;
           }
           if (e.usage) ru = e.usage;
-          if (e.stop_reason) stopR = e.stop_reason;
+          if (e.stop_reason) stopR = roundStop = e.stop_reason;
           if (e.raw) rawT = e.raw;
         }
         clearTimeout(wd);
@@ -1038,6 +1039,12 @@ export async function runChat(env, J, send, st) {
     }
     const reqs = pid && !st.gone && round < maxRounds && !/```[^\n]*\bpath=/.test(part) && !/^\s*RUN\s+\S/m.test(part.replace(/```[\s\S]*?```/g, '')) ? toolReqs(part) : []; // RUN รันที่เครื่องผู้ใช้ จึงหยุดรอ
     if (!reqs.length && pid && !st.gone && round >= maxRounds && toolReqs(part).length) roundsOut = true; // ขออ่าน/รันต่อแต่ครบรอบแล้ว
+    // คำตอบถูกตัดกลางทาง (ยาวเกินเพดาน output หรือสตรีมจบโดยไม่มีเหตุผลขณะยังอยู่ในบล็อกโค้ด): ให้เขียนต่อจากจุดที่ค้าง สูงสุด 2 ครั้ง · ไม่คั่นบรรทัด ข้อความจึงต่อกันเป็นไฟล์เดียว
+    if (!reqs.length && !st.gone && part.trim() && contN < 2 && (roundStop === 'length' || (!roundStop && ((part.match(/^```/gm) || []).length % 2 === 1)))) {
+      contN++;
+      msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: CONTINUE_CUT }]; imgs = [];
+      await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนต่อจากที่ค้าง' }); continue;
+    }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
       const note = round < maxRounds + 2 ? (await reviewNote(round) || await chatCheck(part, round)) : '';
       if (!note) break;
@@ -1210,6 +1217,8 @@ export async function mcpCall(url, token, name, args, env) {
 // ---------- โหมด Code: เครื่องมืออ่าน/ค้นไฟล์ (แบบข้อความ ใช้ได้กับทุกโมเดล) ----------
 export const CHAT_BUILD_RE = /(เขียน|สร้าง|ทำ|ช่วย|write|build|create|make|code)[\s\S]{0,60}(โค้ด|โปรแกรม|สคริปต์|เว็บ|หน้าเว็บ|เกม|แอป|แอนิเมชัน|อนิเมชัน|animation|html|javascript|python|script|program|game|app|website|web ?page|component)/i;
 export const CHAT_CODE_LANG = /^(js|javascript|mjs|ts|typescript|jsx|tsx|py|python|java|c|cpp|c\+\+|cs|csharp|go|rs|rust|php|kt|kotlin|swift|dart|lua|rb|ruby|vue|svelte)$/i;
+// คำตอบถูกตัดกลางทาง: ให้เขียนต่อจากตัวอักษรสุดท้าย (ไม่เริ่มใหม่ ไม่ทวน ไม่เปิดบล็อกโค้ดใหม่ เพราะข้อความจะถูกต่อท้ายคำตอบเดิมตรงๆ)
+export const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const CHAT_CODE_SYS = `When the user asks you to build a program, page, game or animation:
 1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details.
 2. Then give the COMPLETE runnable code. For web things use ONE self-contained HTML file (inline CSS/JS, no external libraries or images unless asked). Never leave placeholders, "..." or TODO.

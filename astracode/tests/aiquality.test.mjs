@@ -76,6 +76,35 @@ test('plain chat code: a build request gets the plan-first prompt, and a long co
   fm.close();
 });
 
+test('plain chat: an answer cut by the output limit is continued automatically and joined into one reply', async () => {
+  const seen = [];
+  const fm = await fakeModel((q, res, body) => {
+    seen.push(body);
+    if (seen.length === 1) { // คำตอบแรกถูกตัด (finish_reason length) กลางบล็อกโค้ด
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'นี่คือโค้ด\n```html\n<div>วัว' } }] }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.write('data: [DONE]\n\n'); return res.end();
+    }
+    fm.sse(res, seen.length === 2 ? 'ปั่นจักรยาน</div>\n```\nเสร็จแล้ว' : 'ok');
+  });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Long', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
+  assert.ok(seen.length >= 2, 'a second request continues the cut answer');
+  assert.match(JSON.stringify(seen[1].messages), /cut off mid-way/);
+  assert.match(ev.map(e => e.t || '').join(''), /<div>วัวปั่นจักรยาน<\/div>/, 'continuation joined with no gap');
+  fm.close();
+});
+
+test('plain chat: a normal finish is not continued', async () => {
+  const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, 'จบแล้ว'); });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Short', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
+  assert.equal(seen.length, 1);
+  fm.close();
+});
+
 test('plain chat: a short non-code answer is not re-checked and has no plan prompt', async () => {
   const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, "สวัสดีครับ"); });
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Talk', base_url: fm.url });
