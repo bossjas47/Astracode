@@ -1598,10 +1598,22 @@ function drawAtt() {
   box.innerHTML = a.images.map((d, i) => `<span class="catt"><img src="${d}" alt=""><button type="button" data-rmi="${i}" aria-label="เอาออก">×</button></span>`).join('') + a.files.map((f, i) => `<span class="catt f">${ic('filetext', 'sm')}<b>${esc(f.name)}</b><button type="button" data-rmf="${i}" aria-label="เอาออก">×</button></span>`).join('');
   box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.rmi) a.images.splice(+b.dataset.rmi, 1); else a.files.splice(+b.dataset.rmf, 1); drawAtt(); };
 }
+// คิวข้อความที่พิมพ์แทรกระหว่าง AI ทำงาน (หน้า Code) · แตะ × เพื่อเอาออก
+function drawQueue() {
+  const box = $('#cq'); if (!box) return; const q = IDE.queue || [];
+  box.hidden = !q.length;
+  box.innerHTML = q.map((x, i) => `<span class="flag">${ic('clock', 'sm')}คิว ${i + 1}: ${esc((x.text || (x.att.images.length ? 'รูปที่แนบ' : 'ไฟล์ที่แนบ')).slice(0, 40))}${x.att.images.length ? ` +${x.att.images.length} รูป` : ''}<button type="button" data-rmq="${i}" aria-label="เอาออกจากคิว">${ic('x', 'sm')}</button></span>`).join('');
+  box.onclick = e => { const b = e.target.closest('[data-rmq]'); if (!b) return; IDE.queue.splice(+b.dataset.rmq, 1); drawQueue(); };
+}
 function takeAtt() { const a = IDE.att || { images: [], files: [] }; IDE.att = { images: [], files: [] }; drawAtt(); return a; }
 async function codeSend(auto) {
   if (IDE.busy && IDE.cloudJob) return api(`/cloud-agent/${IDE.cloudJob}/stop`, { method: 'POST' }).then(() => toast('สั่งหยุดแล้ว ไฟล์ที่ทำถึงตรงนั้นจะเข้าโปรเจกต์')).catch(() => {});
   if (IDE.cloud && !auto && !IDE.busy) return cloudSend();
+  if (IDE.busy && !auto) { // กำลังทำงาน: มีข้อความ/รูปที่พิมพ์แทรก = เข้าคิว ส่งต่อให้เองเมื่องานนี้เสร็จ · ช่องว่าง = กดหยุด
+    const ct = $('#ct'), txt = ct.value.trim();
+    if (txt || IDE.att?.images.length || IDE.att?.files.length) { (IDE.queue ||= []).push({ text: txt, att: takeAtt() }); ct.value = ''; ct.oninput?.(); drawQueue(); toast('เข้าคิวแล้ว · จะส่งต่อให้เองเมื่อ AI ทำงานนี้เสร็จ', 'ok'); return; }
+    return codeStop();
+  }
   if (IDE.busy) return codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
@@ -1710,6 +1722,7 @@ async function codeSend(auto) {
     await codeSend({ text: '[ทำต่ออัตโนมัติ] คำตอบก่อนหน้าครบจำนวนรอบแล้วแต่งานยังไม่เสร็จ ทำต่อจากจุดที่ค้างไว้จนเสร็จ ไม่ต้องเริ่มใหม่หรือทำซ้ำสิ่งที่ทำไปแล้ว' });
   }
   if (!auto && !IDE.busy && IDE.round !== 99) await autoPush(); else if (!auto) IDE.task = null;
+  if (!auto && !IDE.busy && IDE.round !== 99 && IDE.queue?.length) { const q = IDE.queue.shift(); drawQueue(); IDE.att = q.att; drawAtt(); $('#ct').value = q.text; setTimeout(() => { if (!IDE.busy) codeSend(); }, 400); } // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (กดหยุดเอง = ไม่ส่งต่อ)
   if (!auto) sessionsChanged(); // ชื่อ session ตั้งหลังคำตอบแรก // งานจบ (ไม่ได้กดหยุด): commit + push ขึ้น GitHub ให้เอง
   if (!IDE.busy && Date.now() - (IDE.t0 || Date.now()) > 15000 && Date.now() - (IDE.told || 0) > 10000) { IDE.told = Date.now(); window.astraDesktop?.notify('AI ทำงานเสร็จแล้ว', IDE.name); } // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่น
 }
@@ -1904,7 +1917,7 @@ async function codeView(id, prompt) {
         <div id="cmsgs" class="msgs"></div>
         <div class="compose"><div class="err" id="ce"></div>
           <form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
-            <div id="cmwarn"></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
+            <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
               <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form></div></aside>
     </div>
     <nav class="ide-nav">${(cl ? [['ai', 'sparkles', 'AI'], ['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['run', 'play', 'Preview']] : [['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['ai', 'sparkles', 'AI'], ['run', 'play', 'ผลลัพธ์']]).map(([k, i, l]) => `<button data-pane-btn="${k}" class="${k === (cl ? 'ai' : 'code') ? 'on' : ''}"><span>${ic(i)}</span>${l}</button>`).join('')}</nav></div>`;
@@ -2045,7 +2058,7 @@ async function codeView(id, prompt) {
   };
   IDE.autoMode = true; IDE.autoApply = true; // โหมด Code ใช้การแก้ไขและรันทดสอบอัตโนมัติเสมอ (ปิดไม่ได้)
   const ct = $('#ct');
-  ct.oninput = () => { ct.style.height = 'auto'; ct.style.height = ct.scrollHeight + 'px'; };
+  ct.oninput = () => { ct.style.height = 'auto'; ct.style.height = ct.scrollHeight + 'px'; if (IDE.busy && !IDE.cloudJob) $('#cgo').innerHTML = ic(ct.value.trim() || IDE.att?.images.length || IDE.att?.files.length ? 'clock' : 'stop'); }; // กำลังทำงาน: มีข้อความ = ปุ่มเข้าคิว (นาฬิกา) · ว่าง = ปุ่มหยุด
   slashSkills(ct, () => IDE.skills, ids => { IDE.skills = ids; localStorage.setItem('cskills', JSON.stringify(ids)); cUI(); });
   ct.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#cf').requestSubmit(); } };
   $('#cf').onsubmit = e => { e.preventDefault(); codeSend(); };

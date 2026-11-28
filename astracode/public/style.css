@@ -1727,7 +1727,7 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .pushnote .pn-pr { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
 .crow:has(> .send) > #cperm { flex: none; } .crow:has(> .send) > #cperm span { display: inline; }
 /* มือถือ: ปุ่มในช่องพิมพ์โหมด Code มีหลายปุ่ม · ชื่อโมเดลต้องอ่านออก ส่วนระดับคิด/โหมดเหลือแค่ไอคอน (แตะแล้วเห็นชื่อเต็ม) */
-@media (max-width: 560px) { .crow:has(> .send) > #cmdl { flex: 1 1 auto; min-width: 104px; } .crow:has(> .send) > #ceff span, .crow:has(> .send) > #cperm span, .crow:has(> .send) > #ceff > svg:last-child, .crow:has(> .send) > #cperm > svg:last-child { display: none; } }
+@media (max-width: 560px) { .crow:has(> .send) > #cmdl { flex: 1 1 auto; min-width: 104px; } .crow:has(> .send) > #ceff span:not(.ef-bars), .crow:has(> .send) > #cperm span, .crow:has(> .send) > #ceff > svg:last-child, .crow:has(> .send) > #cperm > svg:last-child { display: none; } }
 .dl-note { font-size: 13px; margin: -6px 0 14px; }
 
 /* ตั้งค่า → Connectors / Skills / Plugins */
