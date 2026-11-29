@@ -93,7 +93,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   const schemas = new Map(tools.map(t => [t.function?.name, t.function?.parameters]));
   const kindOf = name => toolKind?.(name) || (READ_TOOLS.has(name) ? 'read' : 'write');
   // สถานะที่ต้องคงไว้เสมอแม้ย่อบทสนทนา: รายการงานล่าสุด · ไฟล์ที่แก้แล้ว · error ที่ยังไม่หาย
-  const state = { todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
+  const state = { pageTool: tools.some(t => t.function?.name === 'check_page'), todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
   const stats = { rounds: 0, toolCalls: 0, toolErrors: 0, perTool: {}, ttft: [], promptTokens: 0, cachedTokens: 0, outTokens: 0, stuck: 0, retries: 0 };
   const recentSig = [], recentErr = [], hinted = new Set();
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
@@ -337,7 +337,10 @@ function track(state, name, args, out, ok) {
   if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
   if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
-  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page') state.verifyRound = state.round;
+  const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
+  if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
+  if (name === 'check_page') state.pageRound = state.round;
+  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page') state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
   if (name === 'roblox' && ok) { // Roblox Studio: แก้ = write/edit/create/set/delete/run · ตรวจ = play (ใช้ระบบเตือนให้จบเหมือนงานโค้ดปกติ)
     if (['write', 'edit', 'create', 'set', 'delete', 'run'].includes(args.op)) state.codeEditRound = state.round;
     if (args.op === 'play') { state.verifyRound = state.round; state.pageBad = /\[error\]/.test(out); }

@@ -30,3 +30,13 @@ test('reasoning replay: thinking of tool rounds in the current request is kept, 
   const v = replayView(m);
   assert.equal(v[2].reasoning_content, undefined); assert.equal(v[4].reasoning_content, 'new'); assert.equal(m[2].reasoning_content, 'old', 'history itself unchanged');
 });
+test('web page work counts as verified only after check_page (a script that just patches files does not)', async () => {
+  const { runAgent } = require('../agent');
+  const calls = [[['write_file', { path: 'index.html', content: '<p>x</p>' }]], [['bash', { command: "python3 - <<'PY'\np='app.js'\nPY" }]], [], [['check_page', { path: 'index.html' }]], []];
+  let n = 0; const sent = [];
+  const fetchImpl = async (u, init) => { const body = JSON.parse(init.body); sent.push(body.messages.at(-1)); const c = calls[n++] || []; const chunks = c.length ? [{ choices: [{ delta: { tool_calls: c.map(([name, a], i) => ({ index: i, id: 'c' + n + i, type: 'function', function: { name, arguments: JSON.stringify(a) } })) } }] }] : [{ choices: [{ delta: { content: 'done' } }] }];
+    const txt = chunks.map(x => 'data: ' + JSON.stringify(x) + '\n\n').join('') + 'data: [DONE]\n\n'; return new Response(txt, { status: 200 }); };
+  const tools = ['write_file', 'bash', 'check_page'].map(name => ({ type: 'function', function: { name, parameters: { type: 'object', properties: {} } } }));
+  await runAgent({ base: 'http://x', key: 'k', model: 'm', messages: [{ role: 'user', content: 'make a page' }], tools, callTool: async name => name === 'bash' ? 'exit 0\nok' : 'ok', fetchImpl, maxRounds: 10 });
+  assert.ok(sent.some(m => /Open every page you changed with check_page/.test(String(m.content))), 'gate asks for the page check');
+});
