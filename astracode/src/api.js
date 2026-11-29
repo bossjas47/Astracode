@@ -1,5 +1,5 @@
 import { claudeCreditLeft, isClaudeEco, modelCreditIds, useClaudeCredit, useModelCredit } from './credits.js';
-import { pickBucket, BKK, DAY, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { SSE, UPSTREAM_DEAD, callModel, chat, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
@@ -36,7 +36,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     [/^API key ไม่ถูกต้อง/, () => 'Invalid API key.'],
     [/^ส่งคำขอเร็วเกินไป/, () => 'Rate limit reached: 60 requests per minute per key.'],
     [/^ไม่พบโมเดล "(.*)"/, (_, n) => `The model "${n}" does not exist or is not available to this key. List models at /v1/models.`],
-    [/^(.*) ใช้ถึงเพดานรายสัปดาห์แล้ว/, (_, n) => `${n} has reached its weekly cap on your plan.`],
+    [/^(.*) ใช้ถึงเพดานรายเดือนแล้ว/, (_, n) => `${n} has reached its monthly cap on your plan.`],
     [/^ลิมิตแพลนเต็มแล้ว/, () => 'Plan limit reached (4-hour or weekly window).'],
     [/^แพลน (.*) ยังไม่รวมโหมด Agent/, (_, n) => `Plan ${n} does not include Agent mode (Pro and above, or an Agent pack). Turn Agent mode off to chat on your plan limits, or top up the wallet to use Agent pay-as-you-go.`],
     [/^แพลน (.*) ไม่รวมโมเดลนี้/, (_, n) => `Plan ${n} does not include this model and the wallet balance is too low.`],
@@ -189,12 +189,13 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (mcIds.has(m.id) && isCall) billingMode = 'mcredit'; // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet
     const ccOk = onPlan && isClaudeEco(m) && (await claudeCreditLeft(env, k.id)).left > 0; // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
     if (billingMode === 'mcredit') { /* ไม่ตรวจลิมิตแพลน/Wallet */ }
+    else if (onPlan && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first()).n < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
     else if (onPlan) {
-      if (capped && !ccOk) return fail(`${m.name} ใช้ถึงเพดานรายสัปดาห์แล้ว`, 429, 'insufficient_quota');
+      if (capped && !ccOk) return fail(`${m.name} ใช้ถึงเพดานรายเดือนแล้ว`, 429, 'insufficient_quota');
       if (ccOk && (k.cc_first === 1 || capped || st.pct4h >= 100 || st.pctWeek >= 100)) billingMode = 'credit';
       else if (st.pct4h < 100 && st.pctWeek < 100) billingMode = 'plan';
       else if (k.wallet_overflow && k.balance >= WALLET_MIN) billingMode = 'wallet';
-      else return fail('ลิมิตแพลนเต็มแล้ว (4 ชม. / สัปดาห์)', 429, 'insufficient_quota');
+      else return fail('ลิมิตแพลนเต็มแล้ว (รายเดือน)', 429, 'insufficient_quota');
     } else if (packLeft > 0) billingMode = 'pack';
     else if (!(k.balance >= WALLET_MIN)) {
       // โมเดลอยู่ในแพลน แต่เรียกจากโหมด Agent และแพลนไม่รวม Agent: บอกตรงๆ (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้" ทำให้ลูกค้างง)
@@ -297,15 +298,15 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       // ไม่คิดเงินลูกค้าเมื่อเป็นความผิดของผู้ให้บริการ: พังกลางคำตอบ (part) หรือตอบว่างเปล่า · ยังบันทึกต้นทุนไว้ให้หลังบ้านเห็น (flag มี +refund)
       const failed = flag === 'part' || (chat && !flag && outChars === 0 && f0 && !(f0.out > 0)); // chat: คำตอบแชตที่ว่างจริง (ไม่ใช่ embeddings/รูป)
       const finalU = f0 && (flag || failed) ? { ...f0, flag: [flag, f0.flag && flag ? 'est' : f0.flag, failed && 'refund'].filter(Boolean).join('+') } : f0;
-      const charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api' } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true } : { units: false, wallet: 'api', plan, src: 'api' });
+      const charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'free' ? { units: activeModel.id !== m.id || finalU.fresh + finalU.read + finalU.write >= FREE_CTX, wallet: null, plan, src: 'api' } : billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api' } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true } : { units: false, wallet: 'api', plan, src: 'api' });
       if (finalU && !failed && billingMode === 'mcredit') await useModelCredit(env, k.id, activeModel.id, finalU._cost || 0).catch(() => {});
       if (finalU && !failed && billingMode === 'credit') await useClaudeCredit(env, k.id, finalU._cost || 0).catch(() => {}); // หักจากเครดิตที่แถมแทนลิมิต
-      if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตสัปดาห์ (แอป Desktop ใช้คุมเพดานต่องาน)
+      if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตเดือน (แอป Desktop ใช้คุมเพดานต่องาน)
       await env.DB.prepare('UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4').bind(month, charge, Date.now(), k.kid).run();
       if (walletKey) await unlimit(env, walletKey);
       lg.units = finalU?._units || 0; lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true;
       await apiLog(env, lg, 200);
-      if (billingMode === 'plan' && lg.units > 0) ctx.waitUntil(burnCheck(env, k, plan, (pct, n, top) => mail(env, k.email, `Kyber: API ใช้ลิมิตเร็วผิดปกติ (${pct.toFixed(0)}% ใน 1 ชม.)`, mailBox(`ใช้ลิมิตสัปดาห์ไป ${pct.toFixed(1)}% ภายใน 1 ชั่วโมง`, `${n} คำขอใน 1 ชม.ที่ผ่านมา · กินเยอะสุด: ${top.map(t => `${t.model} (${t.n} ครั้ง, เฉลี่ย ${Math.round((t.tin || 0) / 1000)}K token)`).join(', ')} · ${top.some(t => (t.tin || 0) >= BIG_CTX) ? `คำขอเฉลี่ยใหญ่เกิน ${BIG_CTX / 1000}K token: ทุกคำขอต้องส่งบทสนทนาทั้งหมดซ้ำ ลิมิตจึงหมดเร็ว แนะนำสั่ง /compact (Claude Code) หรือเริ่มแชตใหม่ทุกงาน และใช้ Sonnet/DeepSeek กับงานทั่วไป` : 'ถ้าไม่ได้ตั้งใจ ให้เช็กว่ามี agent/MCP วนทำงานอยู่ไหม หรือเปิด Kyber Memory/ย่อ context'}`, 'ดู Live Dashboard', siteUrl(env) + '/developers'))).catch(() => {}));
+      if (billingMode === 'plan' && lg.units > 0) ctx.waitUntil(burnCheck(env, k, plan, (pct, n, top) => mail(env, k.email, `Kyber: API ใช้ลิมิตเร็วผิดปกติ (${pct.toFixed(0)}% ใน 1 ชม.)`, mailBox(`ใช้ลิมิตเดือนไป ${pct.toFixed(1)}% ภายใน 1 ชั่วโมง`, `${n} คำขอใน 1 ชม.ที่ผ่านมา · กินเยอะสุด: ${top.map(t => `${t.model} (${t.n} ครั้ง, เฉลี่ย ${Math.round((t.tin || 0) / 1000)}K token)`).join(', ')} · ${top.some(t => (t.tin || 0) >= BIG_CTX) ? `คำขอเฉลี่ยใหญ่เกิน ${BIG_CTX / 1000}K token: ทุกคำขอต้องส่งบทสนทนาทั้งหมดซ้ำ ลิมิตจึงหมดเร็ว แนะนำสั่ง /compact (Claude Code) หรือเริ่มแชตใหม่ทุกงาน และใช้ Sonnet/DeepSeek กับงานทั่วไป` : 'ถ้าไม่ได้ตั้งใจ ให้เช็กว่ามี agent/MCP วนทำงานอยู่ไหม หรือเปิด Kyber Memory/ย่อ context'}`, 'ดู Live Dashboard', siteUrl(env) + '/developers'))).catch(() => {}));
       if (proj && answerText != null) ctx.waitUntil(bumpMemory(env, k, proj, hist, answerText, memSummarize).catch(() => {}));
       if (k.budget > 0) for (const [pct, label] of [[1, 'ใช้ครบงบแล้ว'], [0.8, 'ใช้ไป 80% ของงบแล้ว']]) { // เตือนครั้งเดียวตอนข้ามเส้น (งบรีเซ็ตทุกเดือน)
         if (spent < k.budget * pct && spent + charge >= k.budget * pct) {

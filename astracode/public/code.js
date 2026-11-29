@@ -995,8 +995,8 @@ function agStage(j) {
       ${crew.map(person).join('')}
     </svg>${bubbles}</div>`;
 }
-// ลิมิตสัปดาห์ที่งานนี้ใช้ไปแล้ว (อัปเดตทุกครั้งที่ดึงสถานะ ระหว่าง Agent ยังทำอยู่)
-const agUsed = j => j?.used_pct > 0 ? ` · ใช้ลิมิตสัปดาห์ไป <b class="ag-used">${j.used_pct < 0.1 ? '<0.1' : j.used_pct}%</b>` : '';
+// ลิมิตเดือนที่งานนี้ใช้ไปแล้ว (อัปเดตทุกครั้งที่ดึงสถานะ ระหว่าง Agent ยังทำอยู่)
+const agUsed = j => j?.used_pct > 0 ? ` · ใช้ลิมิตเดือนไป <b class="ag-used">${j.used_pct < 0.1 ? '<0.1' : j.used_pct}%</b>` : '';
 const teamRows = j => (j.team || []).map(k => `<div class="mem tm"><span><b>${AG_ROLE[k.role] || k.role}</b> ${esc(k.role === 'review' ? 'ตรวจรวมผลงาน' : k.title)}<br><small class="muted">${AG_LABEL[k.status] || k.status}${k.rounds ? ' · ' + k.rounds + ' รอบ' : ''}${k.used_pct > 0 ? ` · ${k.used_pct < 0.1 ? '<0.1' : k.used_pct}%` : ''} · ${esc(mName(k.model_id))}${k.scope ? ' · ' + esc(JSON.parse(k.scope).join(', ')) : ''}</small>${k.doing && ['running', 'queued'].includes(k.status) ? `<br><small class="ag-doing">${esc(k.doing)}</small>` : ''}</span>${['queued', 'running'].includes(k.status) ? `<button type="button" class="btn out sm" data-agstop="${k.id}">หยุด</button>` : ''}</div>`).join('');
 async function bgAgentSheet() {
   if (!me.plan.paid) return toast('Agent เบื้องหลังใช้ได้กับแพลนที่ชำระเงิน', 'bad');
@@ -1019,7 +1019,7 @@ async function bgAgentSheet() {
       const team = box.querySelector('#agteam')?.checked;
       try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: $('#ceffort')?.value || '', prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
     });
-    const est = async () => { const el = box.querySelector('#agest'); if (!el) return; const team = box.querySelector('#agteam').checked; const r = await api('/agent/estimate', { method: 'POST', body: { project_id: IDE.pid, team, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null } }).catch(() => null); el.textContent = r?.ok ? `ประเมินคร่าวๆ: ใช้ประมาณ ${r.low}–${r.high}% ของลิมิตสัปดาห์ (ขึ้นกับความยากของงาน)` : ''; };
+    const est = async () => { const el = box.querySelector('#agest'); if (!el) return; const team = box.querySelector('#agteam').checked; const r = await api('/agent/estimate', { method: 'POST', body: { project_id: IDE.pid, team, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null } }).catch(() => null); el.textContent = r?.ok ? `ประเมินคร่าวๆ: ใช้ประมาณ ${r.low}–${r.high}% ของลิมิตเดือน (ขึ้นกับความยากของงาน)` : ''; };
     const tg = box.querySelector('#agteam'); if (tg) { tg.onchange = () => { box.querySelector('#agms').hidden = !tg.checked; est(); }; box.querySelector('#aglead').onchange = box.querySelector('#agwork').onchange = est; est(); } // เปิดทีม = เลือกโมเดลหัวหน้า/ลูกทีมได้
     box.querySelectorAll('[data-agres]').forEach(b => b.onclick = async () => { b.disabled = true; try { await saveNow(); await api(`/agent/${b.dataset.agres}/resume`, { method: 'POST' }); toast('สั่งทำต่อแล้ว ปิดแอปได้', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); b.disabled = false; } });
     box.querySelector('#agx')?.addEventListener('click', async () => { await api(`/agent/${busy.id}/stop`, { method: 'POST' }).catch(() => {}); draw(d); });

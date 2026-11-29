@@ -126,7 +126,7 @@ export async function teamAdvance(env, leadId) {
   }
   await Promise.all(go.map(id => launch(env, id)));
 }
-// เพดานลิมิตของทั้งทีม (ตั้ง team_budget_pct ในหลังบ้าน ค่าเริ่มต้น 30% ของลิมิตสัปดาห์) · shortcut: นับการใช้ทั้งหมดของผู้ใช้ตั้งแต่เริ่มทีม รวมแชตที่ใช้พร้อมกันด้วย
+// เพดานลิมิตของทั้งทีม (ตั้ง team_budget_pct ในหลังบ้าน ค่าเริ่มต้น 30% ของลิมิตเดือน) · shortcut: นับการใช้ทั้งหมดของผู้ใช้ตั้งแต่เริ่มทีม รวมแชตที่ใช้พร้อมกันด้วย
 async function teamOver(env, u, plan, lead) {
   const pct = +(await getSetting(env, 'team_budget_pct')) || 30; if (!(plan?.limit_week > 0)) return false;
   const used = (await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, lead.created_at).first()).x;
@@ -361,7 +361,7 @@ export async function pageErrors(env, files) {
     try { return JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')); } catch { return []; }
   } catch (e) { console.log('page check', e.message); return null; }
 }
-// ประเมินต้นทุนงาน Agent เป็น % ของลิมิตสัปดาห์: token ≈ ตัวอักษร/3 · ช่วงต่ำ = รอบน้อย+แคชเยอะ · ช่วงสูง = รอบมาก ไม่มีแคช
+// ประเมินต้นทุนงาน Agent เป็น % ของลิมิตเดือน: token ≈ ตัวอักษร/3 · ช่วงต่ำ = รอบน้อย+แคชเยอะ · ช่วงสูง = รอบมาก ไม่มีแคช
 // shortcut: สูตรหยาบจากพฤติกรรมเฉลี่ย ไม่ได้ดูความยากของงาน ถ้าจะแม่นขึ้นให้เก็บสถิติงานจริง (tin/tout ต่องาน) มาเทียบ
 export function estimateAgent(lead, wm, chars, files, limitWeek) {
   const proj = Math.min(chars / 3, 60000), sys = 3500 + files * 12;
@@ -411,7 +411,7 @@ export async function agentApi(req, env, u, path) {
     const pj = new URL(req.url).searchParams.get('project');
     const list = (await DB.prepare(`SELECT id,project_id,prompt,status,rounds,summary,changed,chat_id,created_at,finished_at,role,doing,model_id,worker_model_id,tin,tout,ctx_peak,units FROM agent_jobs WHERE user_id=? AND parent_id IS NULL${pj ? ' AND project_id=?' : ''}${new URL(req.url).searchParams.get('research') ? " AND role='research'" : ''} ORDER BY id DESC LIMIT 10`).bind(...(pj ? [u.id, +pj] : [u.id])).all()).results;
     const leads = list.filter(j => j.role === 'lead').map(j => j.id);
-    const plan = await planOf(env, u), lw = plan?.limit_week > 0 ? plan.limit_week : 0, pctOf = x => lw ? Math.round((x || 0) / lw * 1000) / 10 : null; // ลิมิตสัปดาห์ที่งานนี้ใช้ไป (แสดงสดระหว่างทำ)
+    const plan = await planOf(env, u), lw = plan?.limit_week > 0 ? plan.limit_week : 0, pctOf = x => lw ? Math.round((x || 0) / lw * 1000) / 10 : null; // ลิมิตเดือนที่งานนี้ใช้ไป (แสดงสดระหว่างทำ)
     if (leads.length) { const kids = (await DB.prepare(`SELECT id,parent_id,role,prompt,status,rounds,changed,scope,doing,model_id,tin,tout,ctx_peak,units,CASE WHEN status='planned' THEN summary END plan FROM agent_jobs WHERE parent_id IN (${leads.map(() => '?')}) ORDER BY id`).bind(...leads).all()).results; list.forEach(j => { if (j.role === 'lead') j.team = kids.filter(k => k.parent_id === j.id).map(({ prompt, ...k }) => ({ ...k, title: prompt.split('\n')[0].slice(0, 80) })); }); }
     list.forEach(j => { j.used_pct = pctOf((j.units || 0) + (j.team || []).reduce((a, k) => a + (k.units || 0), 0)); delete j.units; (j.team || []).forEach(k => { k.used_pct = pctOf(k.units); delete k.units; }); });
     return json(list);
@@ -431,7 +431,7 @@ export async function agentApi(req, env, u, path) {
     await launch(env, job.id); // ทำต่อใน Durable Object แม้ผู้ใช้ปิดแอป
     return json({ id: job.id });
   }
-  if (path === '/api/agent/estimate' && M === 'POST') { // ประเมินว่างานนี้น่าจะใช้ลิมิตสัปดาห์กี่ % (ช่วงต่ำ–สูง)
+  if (path === '/api/agent/estimate' && M === 'POST') { // ประเมินว่างานนี้น่าจะใช้ลิมิตเดือนกี่ % (ช่วงต่ำ–สูง)
     const plan = await planOf(env, u), b = await req.json().catch(() => ({})), ms = await allowedModels(env, plan._planIds || plan.id);
     const lead = ms.find(x => x.id === +b.model_id), wm = b.team ? (await workerModel(env, plan, +b.worker_model_id || null)) || lead : null;
     if (!lead || !(plan.limit_week > 0)) return json({ ok: false });
