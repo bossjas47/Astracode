@@ -368,7 +368,8 @@ const ADMIN = {
       <div class="kpis">
         <div class="kpi"><div class="muted">รายได้</div><div class="stat">฿${baht(t.rev)}</div><div class="kd muted">เงินโอนเข้า: แพลน + เติม Wallet</div></div>
         <div class="kpi"><div class="muted">ต้นทุน API</div><div class="stat">฿${baht(t.cost)}</div></div>
-        <div class="kpi"><div class="muted">กำไรขั้นต้น</div><div class="stat ${cls(t.profit)}">฿${baht(t.profit)}</div><div class="kd muted">คิดจากแพลน ฿${baht(t.plan)} + ใช้ Wallet จริง ฿${baht(t.wallet)} − ต้นทุน · มาร์จิ้น ${pct(t.profit, t.earned)}</div></div>
+        ${d.real ? `<div class="kpi"><div class="muted">กำไรจริง</div><div class="stat ${cls(d.real.profit)}">฿${baht(d.real.profit)}</div><div class="kd muted">แพลนส่วนที่ใช้ไปแล้ว ฿${baht(d.real.plan_used)} + Wallet ที่จ่ายจริง ฿${baht(d.real.wallet)} − ต้นทุน · มาร์จิ้น ${pct(d.real.profit, d.real.earned)}</div><div class="kd muted">ไม่นับเครดิตฟรี ฿${baht(d.real.free_credit)} · ค่าแพลนที่ยังต้องให้บริการต่อ ฿${baht(d.real.plan_ahead)}</div></div>` : ''}
+        <div class="kpi"><div class="muted">กำไรนับแพลนเต็มก้อน</div><div class="stat ${cls(t.profit)}">฿${baht(t.profit)}</div><div class="kd muted">คิดจากแพลน ฿${baht(t.plan)} + ใช้ Wallet จริง ฿${baht(t.wallet)} − ต้นทุน · มาร์จิ้น ${pct(t.profit, t.earned)}</div></div>
         <div class="kpi"><div class="muted">ผู้ใช้ที่ขาดทุน</div><div class="stat ${d.losers ? 'bad' : ''}">${num(d.losers)}</div><div class="kd muted">ต้นทุนเกินเงินที่จ่าย</div></div>
       </div>
       ${forecastHTML(d.forecast)}
