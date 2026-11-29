@@ -1,5 +1,5 @@
 import { claudeCreditLeft, isClaudeEco, modelCreditIds, useClaudeCredit, useModelCredit } from './credits.js';
-import { pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { SSE, UPSTREAM_DEAD, callModel, chat, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
@@ -317,7 +317,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     };
     // นาฬิกาเฝ้าโมเดล (/v1): ไม่มี token แรกภายใน first_token_s หรือเงียบกลางทางเกิน idle_s (ตั้งต่อโมเดลในหลังบ้าน · ค่าเริ่มต้นของ API หลวมกว่าแชต เพราะ context ยาว) → ตัดแล้วสลับโมเดลสำรองได้ แทนที่ลูกค้าจะค้างจน timeout
     const watch = (mod, outer = null) => {
-      const ac = new AbortController(), first = (mod.first_token_s > 0 ? mod.first_token_s * (['high', 'xhigh', 'max'].includes(effort) ? 2 : 1) : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000, idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
+      const ac = new AbortController(), first = Math.max(bufferedUpstream(mod) ? BUFFERED_FIRST_S * 1000 : 0, (mod.first_token_s > 0 ? mod.first_token_s * (['high', 'xhigh', 'max'].includes(effort) ? 2 : 1) : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000), idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
       let stalled = 0, t; const arm = ms => { clearTimeout(t); t = setTimeout(() => { stalled = ms; ac.abort(); }, ms); }, onOuter = () => ac.abort();
       outer?.addEventListener('abort', onOuter, { once: true }); arm(first);
       return { signal: ac.signal, tick: () => arm(idle), done: () => { clearTimeout(t); outer?.removeEventListener('abort', onOuter); }, err: e => stalled ? new Error(`no response from the model within ${Math.round(stalled / 1000)} s`) : e };

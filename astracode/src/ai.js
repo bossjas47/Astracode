@@ -2,7 +2,7 @@ import { CRAFT } from './craft.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useModelCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN } from './core.js';
+import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
@@ -898,7 +898,7 @@ export async function runChat(env, J, send, st) {
       // นาฬิกาเฝ้าโมเดล: ไม่มีข้อความ/ความคิดตัวแรกภายใน 90 วิ (effort สูงสุด 150 วิ) หรือเงียบเกิน 60 วิกลางทาง = ตัดการเชื่อมต่อ แล้วใช้ทางสลับโมเดลสำรอง/แจ้งข้อผิดพลาด แทนที่ผู้ใช้จะรอไม่จบ
       const ac = new AbortController(); let stalled = 0, wd; st.abort = () => ac.abort(); // ปุ่มหยุด: ตัดการเชื่อมต่อกับโมเดลทันที (เดิมรอจนโมเดลส่งข้อความถัดไป)
       const arm = ms => { clearTimeout(wd); wd = setTimeout(() => { stalled = ms; ac.abort(); }, ms); };
-      const heavy = ['high', 'xhigh', 'max'].includes(effort), firstMs = (model.first_token_s > 0 ? model.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000 /* งานคิดหนัก (high ขึ้นไป): รอคำแรกได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว */, idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
+      const heavy = ['high', 'xhigh', 'max'].includes(effort), firstMs = Math.max(bufferedUpstream(model) ? BUFFERED_FIRST_S * 1000 : 0, (model.first_token_s > 0 ? model.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000) /* งานคิดหนัก (high ขึ้นไป): รอคำแรกได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว */, idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
       arm(firstMs); let stopR = '', rawT = '';
       try {
         slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
