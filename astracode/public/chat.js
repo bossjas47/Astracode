@@ -1700,7 +1700,9 @@ let remoteT = null;
 async function remoteWatch() {
   clearTimeout(remoteT); const id = chat.id; if (!id || chat.agentBusy || (window.PCD?.agent && chat.pc)) return $('#rmt')?.remove(); // บนคอมเครื่องเดียวกันไม่ต้องโชว์ (เห็นงานในแชตอยู่แล้ว)
   const d = await api('/remote/' + id).catch(() => null); if (chat.id !== id) return;
-  if (!d || !Array.isArray(d.events) || (!d.running && !d.ask && Date.now() - d.updated_at > 10 * 60e3)) return $('#rmt')?.remove();
+  if (d && d.msgs > 0 && chat.rmtMsgs?.id === id && d.msgs !== chat.rmtMsgs.n && !chat.busy && !$('#t')?.value.trim()) { chat.rmtMsgs = { id, n: d.msgs }; chatView(id); return; } // คอม/มือถือเพิ่มข้อความในแชตนี้: โหลดใหม่ให้เห็นทันที
+  if (d) chat.rmtMsgs = { id, n: d.msgs };
+  if (!d || !Array.isArray(d.events) || (!d.running && !d.ask && Date.now() - d.updated_at > 10 * 60e3)) { $('#rmt')?.remove(); if (d) remoteT = setTimeout(remoteWatch, 20000); return; } // ยังเช็กต่อ: คอมเริ่มงานทีหลังก็เห็นสถานะ (เดิมหยุดเช็กถาวร)
   let box = $('#rmt'); if (!box) { box = document.createElement('div'); box.id = 'rmt'; box.className = 'rmt'; $('#msgs')?.before(box); }
   const evs = d.events.filter(x => ['tool', 'sub', 'info', 'done', 'error'].includes(x.type)).slice(innerWidth < 700 ? -6 : -12); // มือถือ: แสดงเฉพาะล่าสุด อ่านง่าย
   box.innerHTML = `<div class="rmt-h">${ic('server', 'sm')} <b>Agent บนคอม</b> <span class="muted">${d.running ? (d.live ? 'กำลังทำงาน' : 'ขาดการติดต่อ') : d.live ? 'คอมออนไลน์ · พร้อมรับงาน' : 'หยุดแล้ว'}</span></div>${d.live && !d.running ? '<p class="muted" style="margin:4px 0 6px;font-size:12.5px">งานที่ต้องใช้คอม (ไฟล์ในเครื่อง, SSH, โปรแกรม) ให้พิมพ์ในช่องนี้ Agent บนคอมจะเริ่มทำทันที · ช่องแชตด้านล่างคุยกับ AI บนเซิร์ฟเวอร์ ซึ่งเข้าถึงคอมไม่ได้</p>' : ''}
@@ -1709,7 +1711,7 @@ async function remoteWatch() {
     ${d.running || d.live ? `<form class="row rmt-say"><input placeholder="${d.running ? 'พิมพ์แทรกถึง Agent…' : 'สั่งงานใหม่ให้ Agent บนคอม…'}" maxlength="2000"><button class="btn out sm">ส่ง</button></form>` : ''}`;
   box.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { await api(`/remote/${id}/answer`, { method: 'POST', body: { id: d.ask.id, v: b.dataset.rv } }).catch(x => toast(x.message, 'bad')); toast('ส่งคำตอบแล้ว', 'ok'); remoteWatch(); });
   box.querySelector('.rmt-say')?.addEventListener('submit', async e => { e.preventDefault(); const i = e.target.querySelector('input'); if (!i.value.trim()) return; await api(`/remote/${id}/say`, { method: 'POST', body: { text: i.value } }).catch(x => toast(x.message, 'bad')); i.value = ''; toast('ส่งถึง Agent แล้ว', 'ok'); });
-  if (!box.contains(document.activeElement)) remoteT = setTimeout(remoteWatch, d.running || d.ask ? 3000 : 15000); else remoteT = setTimeout(remoteWatch, 6000);
+  if (!box.contains(document.activeElement)) remoteT = setTimeout(remoteWatch, d.running || d.ask ? 2500 : d.live ? 5000 : 15000); else remoteT = setTimeout(remoteWatch, 6000);
 }
 
 // กันเหนียว: error ที่หลุดมานอก try ต้องเห็นบนจอ ไม่ใช่เงียบหายไปเลย

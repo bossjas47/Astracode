@@ -498,6 +498,8 @@ test('desktop agent remote: the app pushes progress and a question, the phone an
   await t.json(`/api/remote/${chatId}/say`, { method: 'POST', cookie: u.cookie, body: { text: 'ใช้ yarn แทน' } });
   const got = (await push({ events: [], running: true })).data;
   assert.deepEqual(got.answer, { id: 1, v: 'yes' }); assert.deepEqual(got.inbox, ['ใช้ yarn แทน']);
+  const after = (await t.json('/api/remote/' + chatId, { cookie: u.cookie })).data; assert.equal(after.msgs, 2, 'phone message saved into the same chat');
+  const last = t.DB.raw.prepare('SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC').get(chatId); assert.equal(last.role, 'user'); assert.equal(last.content, '📱 ใช้ yarn แทน');
   const again = (await push({ events: [], running: false })).data; assert.equal(again.answer, null); assert.deepEqual(again.inbox, []); // รับแล้วไม่ซ้ำ
   const { data: k2 } = await t.json('/api/keys', { method: 'POST', cookie: other.cookie, body: { name: 'x' } });
   assert.equal((await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + k2.key }, body: { chat_id: chatId, events: [] } })).status, 404); // key คนอื่นยิงเข้าแชตเราไม่ได้

@@ -458,7 +458,7 @@ async function runTask(o = {}, sender) {
   a.messages.push({ role: 'user', content: imgs.length ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text });
   const ac = a.ac = new AbortController(); a.ws.signal = ac.signal; let ended; a.running = new Promise(ok => { ended = ok; });
   a.lastOpts = { ...o, text: '', images: [], history: [] }; // งานจากมือถือใช้ค่าเดียวกับงานล่าสุดบนคอม (โมเดล โหมด โฟลเดอร์)
-  a.fromPhone = text => { if (a.ac) return; runTask({ ...a.lastOpts, text: '[สั่งจากมือถือ] ' + text, rid: 'm' + Date.now().toString(36), preApproved: true }, web && !web.isDestroyed() ? web.webContents : null).catch(x => a.remote?.push({ type: 'error', text: String(x.message).slice(0, 300) })); };
+  a.fromPhone = text => { if (a.ac) return; const n0 = a.messages.length; runTask({ ...a.lastOpts, text: '[สั่งจากมือถือ] ' + text, rid: 'm' + Date.now().toString(36), preApproved: true }, web && !web.isDestroyed() ? web.webContents : null).catch(x => a.remote?.push({ type: 'error', text: String(x.message).slice(0, 300) })).finally(() => saveReply(a, n0)); };
   if (o.remote && !a.remote) a.remote = await remoteStart(a, o.chatId).catch(x => { tell({ type: 'info', text: 'สั่งจากมือถือ: ' + x.message }); return null; });
   const hub = makeHub({ site: SITE, key: settings.key }), rtools = await hub.has().catch(() => false) ? [CONNECTORS_TOOL] : []; // Connector: เครื่องมือเดียวแบบโหลดเท่าที่ใช้ (เดิมส่งคำอธิบายทุกเครื่องมือทุกรอบ)
   // ชุดเครื่องมือเดียวกันทุกโหมด (โหมดวางแผนกันไว้ใน callTool แทน) → สลับ วางแผน ↔ ลงมือ แล้ว prompt cache ยังใช้ต่อได้ · android_tools ใส่เมื่องานเกี่ยวกับ Android (เปิดแล้วคงไว้ทั้ง session)
@@ -566,6 +566,12 @@ setInterval(async () => {
   }
 }, 30e3);
 // ---------- สั่ง/อนุญาตจากมือถือ: แอปส่งความคืบหน้าขึ้นเซิร์ฟเวอร์ (ผูกกับแชต) มือถือเปิดแชตเดียวกันเห็นสด กดอนุญาต/พิมพ์แทรกได้ ----------
+// งานที่สั่งจากมือถือ: บันทึกคำตอบสุดท้ายลงแชตบนเซิร์ฟเวอร์ (ข้อความที่พิมพ์จากมือถือ เซิร์ฟเวอร์บันทึกให้แล้วตอนส่ง) → มือถือ/คอม/เว็บเห็นแชตเดียวกัน
+async function saveReply(a, n0) {
+  const cid = +a.lastOpts?.chatId; if (!(cid > 0) || !web || web.isDestroyed()) return;
+  const txt = a.messages.slice(n0).filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content; if (!txt) return;
+  await web.webContents.session.fetch(SITE + '/api/chats/append', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: cid, messages: [{ role: 'assistant', content: txt }] }) }).catch(() => {});
+}
 async function remoteStart(a, chatId) {
   if (!(+chatId > 0)) throw new Error('ต้องมีแชตก่อน');
   const r = await dialog.showMessageBox(web, { type: 'warning', title: 'สั่งจากมือถือ', message: 'ให้กดอนุญาตและสั่งงาน Agent จากมือถือ (บัญชีเดียวกัน) ได้?', detail: 'ความคืบหน้าจะถูกส่งขึ้นเซิร์ฟเวอร์ Kyber เพื่อแสดงในแชตนี้บนมือถือ · ปิดได้เมื่อปิดแอป', buttons: ['อนุญาต', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
@@ -574,7 +580,7 @@ async function remoteStart(a, chatId) {
   let buf = [], t = null, waiting = null, askId = 0;
   const flush = async () => { clearTimeout(t); t = null; const ev = buf.splice(0); const d = await api('push', { chat_id: +chatId, events: ev, ask: waiting?.q || null, running: !!a.ac }).catch(() => ({})); const msgs = (d.inbox || []).map(m => String(m).slice(0, 20000)); if (a.ac) for (const m of msgs) a.inbox.push('[ผู้ใช้พิมพ์จากมือถือ] ' + m); else if (msgs.length && a.lastOpts) a.fromPhone(msgs.join('\n\n')); /* Agent ว่างอยู่: ข้อความจากมือถือเริ่มงานใหม่บนคอมเลย (เข้าถึงไฟล์/SSH/โปรแกรมในเครื่องได้) */ if (waiting && d.answer?.id === waiting.q.id) { const w = waiting; waiting = null; w.ok(d.answer.v); } };
   let idleAt = 0; // ว่างอยู่: เช็กทุก 10 วินาที ให้มือถือรู้ว่าคอมออนไลน์ และรับงานใหม่ที่สั่งจากมือถือ
-  const poll = setInterval(() => { if (a.ac || waiting) flush(); else if (Date.now() - idleAt > 10e3) { idleAt = Date.now(); flush(); } }, 3000); // ระหว่างทำงาน: ดึงคำตอบ/ข้อความจากมือถือทุก 3 วินาที
+  const poll = setInterval(() => { if (a.ac || waiting) flush(); else if (Date.now() - idleAt > 5e3) { idleAt = Date.now(); flush(); } }, 3000); // ระหว่างทำงาน: ดึงคำตอบ/ข้อความจากมือถือทุก 3 วินาที
   app.on('before-quit', () => clearInterval(poll));
   return {
     stop: () => { clearInterval(poll); clearTimeout(t); }, // ล้างแชต Agent: เลิกดึงข้อมูลจากมือถือ

@@ -310,10 +310,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const row = await DB.prepare('SELECT * FROM agent_remote WHERE chat_id=? AND user_id=?').bind(+r[1], u.id).first();
     if (!row) return json(null);
     const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }; // แถวที่ JSON พังจากบั๊กเดิม: แสดงว่างแทน error
-    if (M === 'GET') return json({ events: parse(row.events || '[]', []).slice(-120), ask: row.ask ? parse(row.ask, null) : null, running: !!row.running, updated_at: row.updated_at, live: Date.now() - row.updated_at < 20e3 });
+    if (M === 'GET') { const mc = await DB.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=?').bind(+r[1]).first(); return json({ events: parse(row.events || '[]', []).slice(-120), ask: row.ask ? parse(row.ask, null) : null, running: !!row.running, updated_at: row.updated_at, live: Date.now() - row.updated_at < 20e3, msgs: mc?.n || 0 }); } // msgs: จำนวนข้อความในแชต · มือถือ/เว็บเห็นว่าเพิ่ม → โหลดข้อความใหม่ (แชตเดียวกับบนคอม)
     const b = await req.json().catch(() => ({}));
     if (r[2] === '/answer') { if (!['yes', 'all', 'no'].includes(b.v)) return err('คำตอบไม่ถูกต้อง'); await DB.prepare('UPDATE agent_remote SET answer=?, ask=NULL WHERE chat_id=?').bind(JSON.stringify({ id: +b.id, v: b.v }), +r[1]).run(); return json({ ok: true }); }
-    if (r[2] === '/say') { const t = String(b.text || '').trim().slice(0, 20000); if (!t) return err('ข้อความว่าง'); const inbox = [...parse(row.inbox || '[]', []), t].slice(-10); await DB.prepare('UPDATE agent_remote SET inbox=? WHERE chat_id=?').bind(JSON.stringify(inbox), +r[1]).run(); return json({ ok: true }); }
+    if (r[2] === '/say') { const t = String(b.text || '').trim().slice(0, 20000); if (!t) return err('ข้อความว่าง'); await DB.prepare('INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?)').bind(+r[1], 'user', '📱 ' + t, Date.now()).run(); /* บันทึกลงแชตทันที ทุกเครื่องเห็นข้อความเดียวกัน */ const inbox = [...parse(row.inbox || '[]', []), t].slice(-10); await DB.prepare('UPDATE agent_remote SET inbox=? WHERE chat_id=?').bind(JSON.stringify(inbox), +r[1]).run(); return json({ ok: true }); }
     return err('not found', 404);
   }
   // แพ็กเสริม Agent: ซื้อด้วย Wallet ได้โควตาใช้ Agent (แอป Desktop / คลาวด์) แยกจากลิมิตแชต · ปิดไว้จนแอดมินเปิด (agent_pack_enabled)
