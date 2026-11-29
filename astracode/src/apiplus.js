@@ -53,7 +53,7 @@ export async function bumpMemory(env, k, proj, hist, answer, summarize) {
 export const MEM_SYS = 'You maintain short project notes for a coding assistant so it remembers this project in its next session. Update the notes with what matters long-term: what the project is, stack and key files, conventions, decisions made, bugs fixed and their cause, open tasks. Drop chit-chat, secrets, API keys, passwords and personal data. Bullet points, at most 250 words, English.';
 
 // ===== Live Dashboard + เตือนลิมิตพุ่ง (เตือนอย่างเดียว ไม่ตัด) =====
-export const BURN_PCT = 5; // ใช้เกิน 20% ของลิมิตเดือนภายใน 1 ชม. = เตือน (อีเมลไม่เกินวันละครั้ง)
+export const BURN_PCT = 20; // ใช้เกิน 20% ของลิมิตสัปดาห์ภายใน 1 ชม. = เตือน (อีเมลไม่เกินวันละครั้ง)
 export async function burnCheck(env, k, plan, mailFn) {
   if (!(plan?.limit_week > 0)) return null;
   const r = await env.DB.prepare('SELECT COALESCE(SUM(units),0) u, COUNT(*) n FROM api_log WHERE user_id=? AND created_at>?').bind(k.id, Date.now() - 3600e3).first();
@@ -64,7 +64,7 @@ export async function burnCheck(env, k, plan, mailFn) {
   await mailFn(pct, r.n, top).catch(() => {});
   return { pct, mailed: true };
 }
-// สถิติสดต่อ key: 1 ชม. / 24 ชม. · % ลิมิตเดือน · โมเดลที่กินเยอะ · คำขอใหญ่ที่สุด · ซ่อมคำตอบไปกี่ครั้ง
+// สถิติสดต่อ key: 1 ชม. / 24 ชม. · % ลิมิตสัปดาห์ · โมเดลที่กินเยอะ · คำขอใหญ่ที่สุด · ซ่อมคำตอบไปกี่ครั้ง
 export async function liveStats(env, u, plan) {
   const now = Date.now(), lw = plan?.limit_week > 0 ? plan.limit_week : null;
   const keys = (await env.DB.prepare('SELECT id,name,prefix,memory FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(u.id).all()).results;

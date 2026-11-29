@@ -51,8 +51,6 @@ export const HISTORY = 20, HISTORY_CODE = 20; // ข้อความย้อ�
 export const histStart = (count, max) => count > max ? Math.ceil((count - max) / (max / 2)) * (max / 2) : 0;
 export const LOCK_MS = 45e3; // ล็อกตอบทีละข้อความ: ต่ออายุทุก 15 วินาทีระหว่างตอบ ถ้า Worker ถูกตัดกลางคัน (ผู้ใช้ปิดจอ) ล็อกหมดใน 45 วินาที
 export const H4 = 4 * 3600e3, DAY = 864e5, BKK = 7 * 3600e3;
-// รอบลิมิตแพลน: รายเดือน 30 วัน นับจากข้อความแรกของรอบ (คอลัมน์ limit_week/week_start ใช้ชื่อเดิม แต่หมายถึงรอบเดือน) · จ่ายจบ ไม่มีเพดานรายเดือน
-export const PERIOD = 30 * DAY;
 export const WALLET_MIN = 1; // ยอด Wallet ขั้นต่ำ (บาท) ที่ใช้โมเดลนอกแพลน / API / ใช้ต่อเมื่อลิมิตเต็มได้
 
 // ข้อผิดพลาดที่บอกผู้ใช้ได้ตรงๆ (ไม่ใช่บั๊กของเซิร์ฟเวอร์)
@@ -337,36 +335,36 @@ export async function usageStatus(env, u, plan) {
   const now = Date.now(), r0 = u.usage_reset_at || 0;
   if (plan?._team?.shared_pool) {
     const w = await env.DB.prepare('SELECT sess_start,week_start FROM teams WHERE id=?').bind(plan._team.id).first() || {};
-    const s4 = w.sess_start && now < w.sess_start + H4 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD ? w.week_start : null;
+    const s4 = w.sess_start && now < w.sess_start + H4 ? w.sess_start : null, sw = w.week_start && now < w.week_start + 7 * DAY ? w.week_start : null;
     const r = s4 || sw ? await env.DB.prepare(`SELECT
         COALESCE(SUM(CASE WHEN created_at>=?1 THEN units END),0) u4,
         COALESCE(SUM(CASE WHEN created_at>=?2 THEN units END),0) uw
       FROM usage WHERE user_id IN (SELECT user_id FROM team_members WHERE team_id=?3) AND created_at>=?4`).bind(s4 || 1e18, sw || 1e18, plan._team.id, Math.min(s4 || 1e18, sw || 1e18)).first() : { u4: 0, uw: 0 };
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
     let pw = pct(r.uw, plan.limit_week);
-    // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบเดือนของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
+    // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบสัปดาห์ของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
     const cap = sw && plan.limit_week > 0 ? (await env.DB.prepare('SELECT cap_pct FROM team_members WHERE team_id=? AND user_id=?').bind(plan._team.id, u.id).first())?.cap_pct : 0;
     if (cap > 0) { const mu = (await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, sw).first()).x; pw = Math.max(pw, pct(mu, plan.limit_week * cap / 100)); }
-    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
+    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + 7 * DAY });
   }
   if (plan?._sub) { // หลายแพลน: นับเฉพาะการใช้งานของใบนี้ (ใบที่ย้ายมาจากแพลนเดิมนับการใช้งานเก่าที่ไม่มี sub_id ด้วย)
     const s = await env.DB.prepare(`SELECT sess_start, week_start, legacy,
         (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.sess_start) u4,
         (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.week_start) uw
       FROM subscriptions WHERE id=?2`).bind(u.id, plan._sub.sid ?? plan._sub.id).first() || {};
-    const s4 = s.sess_start && now < s.sess_start + H4 && s.sess_start >= r0 ? s.sess_start : null, sw = s.week_start && now < s.week_start + PERIOD && s.week_start >= r0 ? s.week_start : null;
+    const s4 = s.sess_start && now < s.sess_start + H4 && s.sess_start >= r0 ? s.sess_start : null, sw = s.week_start && now < s.week_start + 7 * DAY && s.week_start >= r0 ? s.week_start : null;
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
-    return win4(plan, { pct4h: pct(s4 ? s.u4 || 0 : 0, plan.limit_4h), pctWeek: pct(sw ? s.uw || 0 : 0, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD, sub_id: plan._sub.sid ?? plan._sub.id });
+    return win4(plan, { pct4h: pct(s4 ? s.u4 || 0 : 0, plan.limit_4h), pctWeek: pct(sw ? s.uw || 0 : 0, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + 7 * DAY, sub_id: plan._sub.sid ?? plan._sub.id });
   }
   // รอบเวลา + ยอดใช้ในรอบ อ่านในคำสั่งเดียว (เดิมสองรอบไป-กลับ) · อ่านรอบใหม่เสมอ เพราะเพิ่งอาจเริ่มรอบตอนบันทึกการใช้งาน
   const w = await env.DB.prepare(`SELECT sess_start, week_start,
       (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.sess_start) u4,
       (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.week_start) uw
     FROM users WHERE id=?1`).bind(u.id).first() || {};
-  const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD && w.week_start >= r0 ? w.week_start : null;
+  const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + 7 * DAY && w.week_start >= r0 ? w.week_start : null;
   const r = { u4: s4 ? w.u4 || 0 : 0, uw: sw ? w.uw || 0 : 0 };
   const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
-  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
+  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + 7 * DAY });
 }
 // แพลนที่ปิดรอบ 4 ชม. (use_4h=0): ไม่นับ/ไม่บล็อกด้วยรอบ 4 ชม. เหลือแค่รอบสัปดาห์ · use4h ให้หน้าเว็บซ่อนมิเตอร์
 export const win4 = (plan, st) => plan?.use_4h === 0 ? { ...st, pct4h: 0, reset4h: null, use4h: false } : { ...st, use4h: true };
@@ -382,8 +380,6 @@ export const projectFor = async (env, pid, uid) => { const p = await env.DB.prep
 export const FREE_DAY_CAP = 500, FREE_CTX = 100e3; // ข้อความที่ context ตั้งแต่ 100K token (ราคาขั้นที่ 2 แพงขึ้น 5 เท่า) หักลิมิตตามปกติ
 export const freeIds = plan => { try { const a = JSON.parse(plan?.free_models || '[]'); return Array.isArray(a) ? a.map(Number) : []; } catch { return []; } };
 export const isFreeModel = (plan, id) => !!plan && freeIds(plan).includes(+id);
-// ลิมิตเต็มแล้วยังใช้โมเดลฟรีของแพลนต่อได้: แพลนเสียเงินได้วันละ ราคาแพลน × 0.3 ข้อความ (ต้นทุนเต็มโควตาทั้งเดือน ≈ 10% ของราคาแพลน) ขั้นต่ำ 20
-export const freeCap = plan => plan?.price > 0 ? Math.max(20, Math.round(plan.price * 0.3)) : FREE_DAY_CAP;
 // ดัชนีที่คำสั่งถี่ๆ ต้องใช้ (เดิมสแกนทั้งตาราง) + ธง has_code ของแชต (ทริกเกอร์ตั้งให้ตอนบันทึกข้อความ แทนการค้น ``` ในทุกข้อความทุกครั้งที่โหลดรายการแชต)
 const PERF = [
   'CREATE INDEX IF NOT EXISTS usage_time ON usage(created_at)', // ต้นทุนรวมทั้งระบบ 1 ชม. (costWatch), หลังบ้าน, cron
@@ -429,19 +425,19 @@ export const limMult = (m, now = Date.now()) => { const inPromo = (m.promo_pct >
 export async function touchWindows(env, uid, now = Date.now(), plan = null) {
   await env.DB.prepare(`UPDATE users SET
     sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 OR sess_start<usage_reset_at THEN ?1 ELSE sess_start END,
-    week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<usage_reset_at THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, uid).run();
+    week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<usage_reset_at THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, uid).run();
   if (plan?._sub) { // หลายแพลน: เริ่มรอบของใบที่ถูกหัก (ใบอื่นไม่เสียรอบ)
     await env.DB.prepare(`UPDATE subscriptions SET
       sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 OR sess_start<?5 THEN ?1 ELSE sess_start END,
-      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<?5 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, plan._sub.sid ?? plan._sub.id, (await env.DB.prepare('SELECT usage_reset_at r FROM users WHERE id=?').bind(uid).first())?.r || 0).run();
+      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<?5 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, plan._sub.sid ?? plan._sub.id, (await env.DB.prepare('SELECT usage_reset_at r FROM users WHERE id=?').bind(uid).first())?.r || 0).run();
   }
   if (plan?._team?.shared_pool) {
     await env.DB.prepare(`UPDATE teams SET
       sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 THEN ?1 ELSE sess_start END,
-      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, plan._team.id).run();
+      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, plan._team.id).run();
   }
 }
-// เพดานโมเดลระดับบน: ใช้ได้ไม่เกิน cap_pct % ของงบเดือน (เช่น Opus 50%)
+// เพดานโมเดลระดับบน: ใช้ได้ไม่เกิน cap_pct % ของงบสัปดาห์ (เช่น Opus 50%)
 // เพดานจำนวนคำขอของโมเดล (req_cap ครั้งต่อผู้ใช้ต่อ 4 ชม.) นับจากแถว usage
 export async function reqCapHit(env, u, m) {
   if (!(m.req_cap > 0)) return false;
@@ -450,7 +446,7 @@ export async function reqCapHit(env, u, m) {
 export async function capHit(env, u, plan, m) {
   if (!(m.cap_pct > 0) || !(plan.limit_week > 0)) return false;
   const w = await env.DB.prepare('SELECT week_start FROM users WHERE id=?').bind(u.id).first();
-  if (!w?.week_start || Date.now() >= w.week_start + PERIOD) return false;
+  if (!w?.week_start || Date.now() >= w.week_start + 7 * DAY) return false;
   const r = await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND model_id=? AND created_at>=?').bind(u.id, m.id, Math.max(w.week_start, u.usage_reset_at || 0)).first();
   return r.x >= plan.limit_week * m.cap_pct / 100;
 }
@@ -461,7 +457,7 @@ export async function resetUsage(env, uid, scope) {
     if (!key) throw userErr('เลือกค่ายหรือโมเดลที่จะรีเซ็ต');
     const sel = byModel ? 'model_id=?2' : "model_id IN (SELECT id FROM models WHERE lower(name)=lower(?2) OR lower(name) LIKE lower(?2)||' %')";
     // shortcut: ลดหน่วยลิมิตของแถวในรอบ 7 วันเหลือ 1e-12 (ไม่ใช่ 0 เพราะรายงานแยก "ใช้ผ่านแพลน" ด้วย units>0 · ต้นทุนจริง cost ไม่เปลี่ยน) ถ้าต้องเก็บประวัติรีเซ็ต ให้เพิ่มคอลัมน์ใน usage
-    return (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, Date.now() - PERIOD).run()).meta?.changes ?? 0;
+    return (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, Date.now() - 7 * DAY).run()).meta?.changes ?? 0;
   }
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(Date.now(), uid),

@@ -63,7 +63,7 @@ export async function contextApi(req, env, u) {
   return json({ ...rep, tokens, model: model?.name || null, model_id: model?.id || null, compacted: !!c?.summary_upto, models, byModel });
 }
 
-// ประมาณว่าข้อความถัดไปจะกินลิมิตเดือนกี่ % (แสดงข้างช่องพิมพ์ก่อนกดส่ง) · ใช้ context จริงรอบล่าสุดของแชต + ความยาวข้อความ
+// ประมาณว่าข้อความถัดไปจะกินลิมิตสัปดาห์กี่ % (แสดงข้างช่องพิมพ์ก่อนกดส่ง) · ใช้ context จริงรอบล่าสุดของแชต + ความยาวข้อความ
 export const estUnits = (m, tokIn, cacheShare, out = 900) => ((tokIn * (1 - cacheShare) * (m.cost_in || 0) + tokIn * cacheShare * (m.cost_cache ?? m.cost_in ?? 0) + out * (m.cost_out || 0)) / 1e6) * limMult(m);
 export async function estimateApi(req, env, u) {
   const q = new URL(req.url).searchParams, cid = +q.get('chat_id') || 0, chars = Math.min(+q.get('chars') || 0, 2e6), smart = q.get('smart') === '1';

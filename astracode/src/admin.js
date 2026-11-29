@@ -99,9 +99,9 @@ export async function admin(req, env, path, url, me) {
       if (b.bill && !(+b.req_cost > 0)) return err('คิดต่อ request ต้องใส่ต้นทุนต่อ request มากกว่า 0');
       if (!b.bill) { b.req_cost = null; b.req_price = null; } // โหมด token ล้างค่าต่อ request ทิ้ง ไม่ค้างปนกัน
     }
-    if (t === 'plans' && b.min_margin != null && b.min_margin !== '' && +b.price > 0) { // กำไรขั้นต่ำ: ลิมิตรายเดือน = ราคา × (1 − กำไร%) (กรณีลูกค้าใช้เต็มทุกเดือน)
+    if (t === 'plans' && b.min_margin != null && b.min_margin !== '' && +b.price > 0) { // กำไรขั้นต่ำ: ลิมิตสัปดาห์ = ราคา × (1 − กำไร%) ÷ จำนวนสัปดาห์ (กรณีลูกค้าใช้เต็มทุกสัปดาห์)
       const m = +b.min_margin; if (!(m >= 0 && m < 100)) return err('กำไรขั้นต่ำต้องอยู่ระหว่าง 0–99%');
-      const weeks = +b.days > 30 ? +b.days / 30 : 1, /* รอบลิมิต 30 วัน: แพลนสั้นได้งบทั้งแพลนในรอบเดียว */ members = +b.seats > 1 && !+b.shared_pool && !+b.per_seat ? +b.seats : 1; // แพลนทีมแยกโควตาต่อคน: แบ่งเงินตามจำนวนคน
+      const weeks = +b.days > 0 ? +b.days / 7 : 30 / 7, members = +b.seats > 1 && !+b.shared_pool && !+b.per_seat ? +b.seats : 1; // แพลนทีมแยกโควตาต่อคน: แบ่งเงินตามจำนวนคน
       const ratio = +b.limit_week > 0 && +b.limit_4h > 0 ? +b.limit_4h / +b.limit_week : 0.25, wk = Math.round(+b.price * (1 - m / 100) / weeks / members * 100) / 100;
       b.limit_week = wk; b.limit_4h = Math.round(wk * ratio * 100) / 100;
     }

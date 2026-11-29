@@ -531,7 +531,7 @@ function estSoon() {
     const r = await api(`/estimate?model_id=${m.id}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
     if (!r || r.pct == null) { el.hidden = true; return; }
     el.hidden = false; el.className = 'est' + (r.pct >= 2 ? ' hi' : '');
-    el.innerHTML = `ข้อความนี้ใช้ลิมิตเดือน ~${r.pct < 0.1 ? '<0.1' : r.pct}%` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">ใช้ ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
+    el.innerHTML = `ข้อความนี้ใช้ลิมิตสัปดาห์ ~${r.pct < 0.1 ? '<0.1' : r.pct}%` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">ใช้ ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
     el.querySelector('[data-alt]')?.addEventListener('click', b => { const id = +b.currentTarget.dataset.alt; $('#model').value = id; localStorage.setItem('model', id); modelUI(); estSoon(); });
   }, 700);
 }
