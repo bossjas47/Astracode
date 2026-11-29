@@ -210,3 +210,27 @@ test('admin profit: accounts marked no_report (and staff) are left out; model ta
   const p2 = (await t.json('/api/admin/profit?days=7', { cookie: adm.cookie })).data;
   assert.equal(p2.total.cost, 3, 'marked account left out'); assert.equal(p2.models.find(x => x.id === m.id).users, 1);
 });
+
+test('buy limit reset from the Wallet: 25/50/75/100%, priced on what was really used, restores the limit right away', async () => {
+  const t = await makeEnv(); await t.json('/api/version');
+  const m = addModel(t.DB, { name: 'Opus', base_url: 'http://127.0.0.1:9' });
+  const { u, p } = await paidUser(t, 749, [m.id]);
+  t.DB.raw.prepare('UPDATE plans SET limit_week=100, limit_4h=100, use_4h=0 WHERE id=?').run(p.id);
+  t.DB.raw.prepare('UPDATE users SET balance=500, week_start=? WHERE id=?').run(Date.now() - 1000, u.id);
+  t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,60,60,?)').run(u.id, m.id, Date.now() - 500);
+  assert.equal((await t.json('/api/limits/buy', { cookie: u.cookie })).status, 404, 'off until the admin turns it on');
+  assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.plan.reset_buy, false);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('reset_buy_on','1')").run();
+  assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.plan.reset_buy, true);
+  const q = (await t.json('/api/limits/buy', { cookie: u.cookie })).data;
+  assert.equal(q.used_pct, 60);
+  assert.deepEqual(q.options.map(x => [x.pct, x.units, x.price]), [[25, 25, 33], [50, 50, 65], [75, 60, 78], [100, 60, 78]], 'price = restored units x 1.3, capped at what was used');
+  assert.equal((await t.json('/api/limits/buy', { method: 'POST', cookie: u.cookie, body: { pct: 30 } })).status, 400);
+  assert.equal((await t.json('/api/limits/buy', { method: 'POST', cookie: u.cookie, body: { pct: 50, price: 1 } })).status, 409, 'stale price is refused');
+  const r = await t.json('/api/limits/buy', { method: 'POST', cookie: u.cookie, body: { pct: 50, price: 65 } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.usage.pctWeek, 10); assert.equal(r.data.balance, 435);
+  assert.equal(t.DB.raw.prepare("SELECT amount FROM wallet_tx WHERE user_id=? AND kind='reset'").get(u.id).amount, -65);
+  t.DB.raw.prepare('UPDATE users SET balance=5 WHERE id=?').run(u.id);
+  assert.equal((await t.json('/api/limits/buy', { method: 'POST', cookie: u.cookie, body: { pct: 100 } })).status, 402, 'not enough in the Wallet');
+  const free = await t.user(); assert.equal((await t.json('/api/limits/buy', { cookie: free.cookie })).status, 400, 'free plan cannot buy');
+});

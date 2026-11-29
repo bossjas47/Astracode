@@ -1,4 +1,5 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
+export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, event, getSetting, getSettings, mail, mailBox, newToken, notify, origin, siteUrl, walletAdd } from './billing.js';
@@ -72,6 +73,33 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await logReset(env, u.id, 'use', lbl, { by: u.email });
     const u2 = await DB.prepare('SELECT * FROM users WHERE id=?').bind(u.id).first(), list = await creditList(env, u.id);
     return json({ ok: true, credits: list, left: list.reduce((a, x) => a + x.n, 0), usage: await usageStatus(env, u2, plan) });
+  }
+  // ซื้อรีเซ็ตลิมิตด้วย Wallet: เลือกคืน 25/50/75/100% ของลิมิตรอบนี้ · คิดเงินตามหน่วยที่คืนได้จริง (ไม่เกินที่ใช้ไป) × reset_markup (ค่าเริ่มต้น 1.3 = ต้นทุนจริง +30%)
+  // คืนลิมิตด้วยแถว usage หน่วยติดลบ (cost 0, src='reset') ในรอบปัจจุบัน → % ลิมิตลดลงทันที ประวัติการใช้จริงไม่ถูกแก้
+  if (path === '/api/limits/buy') {
+    const plan = await planOf(env, u);
+    if ((await getSetting(env, 'reset_buy_on')) !== '1') return err('ยังไม่เปิดขายรีเซ็ตลิมิต', 404); // แอดมินเปิดในหลังบ้าน (reset_buy_on = 1)
+    if (!plan || !(plan.price > 0) || !(plan.limit_week > 0)) return err('ซื้อรีเซ็ตได้เฉพาะแพลนที่เสียเงิน', 400);
+    if (plan._team?.shared_pool) return err('แพลนทีมใช้ลิมิตรวมกัน ซื้อรีเซ็ตเองไม่ได้ ติดต่อแอดมิน', 400);
+    const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week);
+    const mk = +(await getSetting(env, 'reset_markup')) > 0 ? +(await getSetting(env, 'reset_markup')) : RESET_MARKUP;
+    const quote = pct => { const units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100; return { pct, units, restore_pct: Math.round(units / plan.limit_week * 1000) / 10, price: units > 0 ? Math.max(5, Math.ceil(units * mk)) : 0 }; };
+    if (M === 'GET') return json({ used_pct: st.pctWeek || 0, balance: u.balance, options: RESET_PCTS.map(quote) });
+    if (M !== 'POST') return err('not found', 404);
+    if (await limited(env, 'rbuy:' + u.id, 10, 60e3)) return err('กดเร็วเกินไป รอสักครู่', 429);
+    const b = await req.json().catch(() => ({})); if (!RESET_PCTS.includes(+b.pct)) return err('เลือก 25, 50, 75 หรือ 100%');
+    const q = quote(+b.pct); if (!(q.units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ไม่ต้องรีเซ็ต');
+    if (b.price != null && +b.price !== q.price) return err('ราคาเปลี่ยนแล้ว (ลิมิตที่ใช้ไปเปลี่ยน) ลองใหม่อีกครั้ง', 409);
+    const paid = await DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(q.price, u.id).first();
+    if (!paid) return err(`ยอดใน Wallet ไม่พอ (ต้องใช้ ฿${q.price})`, 402);
+    const now = Date.now(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null;
+    await DB.batch([
+      DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -q.price, paid.balance, 'reset', `รีเซ็ตลิมิต ${q.pct}%`, now),
+      DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${subId ? ',?' : ''})`).bind(u.id, -q.units, now, ...(subId ? [subId] : [])),
+    ]);
+    await logReset(env, u.id, 'buy', `${q.pct}% (฿${q.price})`, { by: u.email });
+    await audit(env, u, 'buy limit reset', { pct: q.pct, units: q.units, price: q.price });
+    return json({ ok: true, ...q, balance: paid.balance, usage: await usageStatus(env, u, plan) });
   }
   if (path === '/api/limits/history' && M === 'GET') { // ประวัติสิทธิ์รีเซ็ตของตัวเอง
     await creditsInit(env);

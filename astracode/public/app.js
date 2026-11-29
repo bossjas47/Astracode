@@ -1331,11 +1331,25 @@ function limitSheet() {
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h)}${card('สัปดาห์นี้', u.pctWeek, u.resetWeek)}`}
     <p class="muted ls-note">ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>${reset}
+    ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจาก Wallet · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {
-      api('/limits/history').then(h => { if (h.length) d.querySelector('#rsh').innerHTML = `<details class="rst-h2"><summary>ประวัติรีเซ็ตลิมิต</summary>${h.map(r => `<div class="rst-row"><span>${r.kind === 'grant' ? 'ได้รับสิทธิ์ ' + esc(r.scope || '') + ' ×' + (r.n || 1) : r.kind === 'use' ? 'ใช้สิทธิ์ ' + esc(r.scope || '') : 'แอดมินรีเซ็ตให้'}</span><small>${when(r.created_at)}</small></div>`).join('')}</details>`; }).catch(() => {});
+      api('/limits/history').then(h => { if (h.length) d.querySelector('#rsh').innerHTML = `<details class="rst-h2"><summary>ประวัติรีเซ็ตลิมิต</summary>${h.map(r => `<div class="rst-row"><span>${r.kind === 'grant' ? 'ได้รับสิทธิ์ ' + esc(r.scope || '') + ' ×' + (r.n || 1) : r.kind === 'use' ? 'ใช้สิทธิ์ ' + esc(r.scope || '') : r.kind === 'buy' ? 'ซื้อรีเซ็ต ' + esc(r.scope || '') : 'แอดมินรีเซ็ตให้'}</span><small>${when(r.created_at)}</small></div>`).join('')}</details>`; }).catch(() => {});
       d.querySelectorAll('[data-subuse]').forEach(b => b.onclick = () => { try { localStorage.setItem('subSel', b.dataset.subuse); } catch { /* ไม่มีที่เก็บ */ } const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(me.usage); close(); limitSheet(); });
       d.querySelectorAll('[data-subprim]').forEach(b => b.onclick = async () => { try { await api(`/subs/${b.dataset.subprim}/primary`, { method: 'POST' }); await loadMe(); toast('ตั้งเป็นใบหลักแล้ว', 'ok'); close(); limitSheet(); } catch (e) { toast(e.message, 'bad'); } });
+      const rb = d.querySelector('#rbuy'); if (rb) api('/limits/buy').then(q => {
+        const o = rb.querySelector('.rbuy-o'), opts = q.options.filter(x => x.units > 0);
+        if (!opts.length) { o.textContent = 'ยังไม่ได้ใช้ลิมิตรอบนี้ ยังไม่ต้องรีเซ็ต'; return; }
+        const seen = new Set(); o.className = 'rbuy-o'; o.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px';
+        o.innerHTML = opts.filter(x => !seen.has(x.units) && seen.add(x.units)).map(x => `<button type="button" class="btn out" data-rbuy="${x.pct}" data-price="${x.price}" style="flex-direction:column;align-items:flex-start;height:auto;padding:10px 12px"><b>คืน ${x.restore_pct < x.pct ? x.restore_pct : x.pct}%</b><span class="muted" style="font-size:12.5px">฿${baht(x.price)}</span></button>`).join('');
+        o.querySelectorAll('[data-rbuy]').forEach(btn => btn.onclick = async () => {
+          const pct = +btn.dataset.rbuy, price = +btn.dataset.price;
+          if (q.balance < price) { d.querySelector('#rbe').innerHTML = `ยอดใน Wallet ไม่พอ (มี ฿${baht(q.balance)} ต้องใช้ ฿${baht(price)}) · <a href="/plans?topup=1">เติมเงิน</a>`; return; }
+          if (!await confirmSheet(`ซื้อรีเซ็ตลิมิต ${pct}% ราคา ฿${baht(price)}? ตัดจาก Wallet ทันที`, { title: 'ซื้อรีเซ็ตลิมิต', ok: 'ซื้อ' })) return;
+          try { const r = await api('/limits/buy', { method: 'POST', body: { pct, price } }); me.usage = r.usage; me.balance = r.balance; const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(r.usage); toast(`คืนลิมิต ${r.restore_pct}% แล้ว`, 'ok'); close(); limitSheet(); }
+          catch (e) { d.querySelector('#rbe').textContent = e.message; }
+        });
+      }).catch(() => rb.remove());
       d.querySelectorAll('.rst-b').forEach(btn => btn.onclick = async () => {
         const x = list.find(y => y.k === btn.dataset.k);
         if (!await confirmSheet(`รีเซ็ตลิมิต: ${x.label}? จะใช้ 1 สิทธิ์`, { title: 'รีเซ็ตลิมิต', ok: 'Reset' })) return;
