@@ -128,7 +128,8 @@ test('harness: compaction keeps the todo list, changed files and open errors, pl
   await compact({ post: async b => { asked = b; return { ok: true, json: async () => ({ choices: [{ message: { content: 'สรุปเก่า' } }] }) }; }, model: 'm', messages, onEvent: () => {}, state });
   assert.equal(asked.stream, false); assert.equal(messages[0].content, 'sys');
   assert.match(messages[1].content, /สรุปเก่า[\s\S]*\[in_progress\] แก้ login[\s\S]*src\/a\.js[\s\S]*2 failing/);
-  assert.equal(messages.filter(m => m.role === 'assistant' && m.tool_calls).length, 4); // 4 รอบล่าสุดเต็มข้อความ
+  assert.equal(messages.filter(m => m.role === 'assistant' && m.tool_calls).length, 6); // 6 รอบล่าสุดเต็มข้อความ
+  assert.match(asked.messages[0].content, /already found[\s\S]*URLs/); // สรุปต้องเก็บสิ่งที่ค้นเจอแล้ว ไม่ให้ค้นซ้ำหลังหยุด/สั่งต่อ
   assert.equal(messages[3].role, 'assistant'); // ไม่เริ่มด้วย tool ที่ไม่มีคู่
 });
 
@@ -473,7 +474,16 @@ test('helper model: cheapest text model by plan multiplier for side jobs; none c
   const { pickHelper } = require('../skills');
   const ms = [{ id: 'opus', multiplier: 8, cost: 30 }, { id: 'flash', multiplier: 1, cost: 2 }, { id: 'luna', multiplier: 0.3, cost: 1.2 }, { id: 'pic', owned_by: 'image', multiplier: 0.1 }];
   assert.equal(pickHelper(ms, 'opus'), 'luna'); assert.equal(pickHelper(ms, 'luna'), null); assert.equal(pickHelper([], 'x'), null);
+  assert.equal(pickHelper([...ms, { id: 'haiku-eco', multiplier: 0.1, cost: 0.1, ok: 69 }, { id: 'x-uncen', multiplier: 0.05, cost: 0.1 }], 'opus'), 'luna', 'skips unstable (ok < 95) and uncen helpers');
   assert.match(agentSystem({ root: '/p', os: 'x', rules: '' }), /start 2-3 helpers in ONE reply/);
+});
+
+test('system prompt: new visual work aims for a polished piece; "smallest change" stays for edits', () => {
+  const s = agentSystem({ root: '/p', os: 'x', rules: '' });
+  assert.match(s, /Visual and creative work[\s\S]*quality comes first/);
+  assert.match(s, /Craft: UI fits the real content[\s\S]*no user data in innerHTML/);
+  assert.match(s, /Never shrink, simplify or remove detail while fixing/);
+  assert.match(s, /Make the smallest change that fully does the task/);
 });
 
 test('last round: tools are switched off so the AI must write the summary', async () => {
@@ -490,4 +500,64 @@ test('an error sent inside the stream before any answer is retried instead of en
   const messages = [{ role: 'user', content: 'hi' }];
   await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools: [], callTool: async () => '', fetchImpl, retryWaits: [1, 1], verifyGate: false });
   assert.equal(n, 2); assert.equal(messages.at(-1).content, 'ok');
+});
+
+test('harness: a reply that promises to act but calls no tool is pushed to actually do it (max 2 times)', async () => {
+  const s = script([{ text: 'เข้าใจแล้วครับ ไม่ถามแล้ว ทำเลยครับ' }, { calls: [['read_file', { path: 'a.js' }]] }, { text: 'แก้เสร็จแล้ว: ตัด bridge ออกจาก bundle' }]), called = [];
+  const ev = []; await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools, fetchImpl: s.fetch, callTool: async n => { called.push(n); return 'x'; }, onEvent: e => ev.push(e), verifyGate: false });
+  assert.deepEqual(called, ['read_file'], 'the tool ran after the nudge');
+  assert.ok(s.seen[1].messages.some(m => m.role === 'user' && /did not call any tool/.test(m.content)));
+  assert.ok(ev.some(e => e.type === 'info' && /ยังไม่ลงมือ/.test(e.text)));
+  // พูดซ้ำแบบเดิมเรื่อยๆ: เตือนได้แค่ 2 ครั้งแล้วจบ (ไม่วนไม่จบ)
+  const s2 = script([{ text: 'ผมจะแก้ให้ครับ' }, { text: 'ผมจะแก้ให้ครับ' }, { text: 'ผมจะแก้ให้ครับ' }, { text: 'ผมจะแก้ให้ครับ' }]);
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools, fetchImpl: s2.fetch, callTool: async () => 'x', onEvent: () => {}, verifyGate: false });
+  assert.equal(s2.seen.length, 3);
+  // คำตอบสรุปธรรมดา (ไม่มีคำรับปาก) จบได้เลย
+  const s3 = script([{ text: 'สรุป: ไฟล์นี้ใช้ React 18' }]);
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools, fetchImpl: s3.fetch, callTool: async () => 'x', onEvent: () => {}, verifyGate: false });
+  assert.equal(s3.seen.length, 1);
+});
+
+test('harness: strong model for reviewer/summary when the worker is small; files being edited keep their latest read', () => {
+  const { pickStrong } = require('../skills'), { slim } = require('../agent');
+  const ms = [{ id: 'claude-sonnet-5.5', ok: 99 }, { id: 'chatgpt-6.2-sol', ok: 100 }, { id: 'deepseek-4.1-flash-uncen', ok: 99 }];
+  assert.equal(pickStrong(ms, 'deepseek-4.1-flash-uncen'), 'claude-sonnet-5.5');
+  assert.equal(pickStrong(ms, 'claude-opus-5.5'), 'claude-opus-5.5', 'strong worker keeps itself');
+  assert.equal(pickStrong(ms, 'claude-opus-5.5', true), 'claude-sonnet-5.5', 'summary always uses a capable model');
+  assert.equal(pickStrong([{ id: 'claude-sonnet-5.5', ok: 60 }, { id: 'chatgpt-6.2-sol', ok: 99 }], 'x-flash'), 'chatgpt-6.2-sol', 'skips unstable');
+  const big = 'x'.repeat(5000), m = [{ role: 'user', content: 'go' }];
+  for (let i = 0; i < 12; i++) { m.push({ role: 'assistant', content: null, tool_calls: [{ id: 'r' + i, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: i % 2 && i < 8 ? 'a.js' : 'b.js' }) } }] }); m.push({ role: 'tool', tool_call_id: 'r' + i, content: big }); }
+  slim(m, 0, new Set(['a.js']));
+  const lastA = m.findIndex(x => x.role === 'tool' && x.tool_call_id === 'r7'), firstA = m.findIndex(x => x.tool_call_id === 'r1' && x.role === 'tool'), oldB = m.findIndex(x => x.tool_call_id === 'r0' && x.role === 'tool');
+  assert.ok(m[firstA].content.startsWith('[old]'), 'an older read of the same file is trimmed');
+  assert.ok(m[oldB].content.startsWith('[old]'), 'old read of a file not being edited is trimmed');
+  assert.equal(m[lastA].content.length, 5000, 'latest read of a file being edited is kept whole');
+});
+
+test('harness: steer cuts the answer being typed and restarts the round with the user message (with image)', async () => {
+  const seen = [], steer = {}, inbox = [];
+  const fetch = async (url, init) => {
+    seen.push(JSON.parse(init.body));
+    if (seen.length === 1) { // คำตอบแรกพิมพ์ช้า: ผู้ใช้แทรกกลางทาง
+      return { ok: true, status: 200, body: (async function* () {
+        yield enc('data: ' + JSON.stringify({ choices: [{ delta: { content: 'กำลังทำแบบเดิม…' } }] }) + '\n\n');
+        inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] เปลี่ยนเป็นสีแดง', images: ['data:image/png;base64,AAAA'] }); steer.now();
+        await new Promise((ok, no) => init.signal.aborted ? no(new Error('aborted')) : init.signal.addEventListener('abort', () => no(new Error('aborted')), { once: true }));
+      })() };
+    }
+    return { ok: true, status: 200, body: (async function* () { yield enc('data: ' + JSON.stringify({ choices: [{ delta: { content: 'เปลี่ยนเป็นสีแดงแล้ว' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]'); })() };
+  };
+  const ev = [], messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'ทำปุ่ม' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools: [], fetchImpl: fetch, onEvent: e => ev.push(e), inbox: () => inbox.splice(0), steer, verifyGate: false, maxRounds: 5 });
+  assert.equal(seen.length, 2, 'ตัดคำตอบแรกแล้วเริ่มรอบใหม่ทันที');
+  const last = seen[1].messages.at(-1);
+  assert.equal(last.role, 'user'); assert.match(JSON.stringify(last.content), /สีแดง/); assert.match(JSON.stringify(last.content), /image_url/);
+  assert.ok(ev.some(e => e.type === 'info' && /แทรก/.test(e.text)));
+});
+
+test('harness: compaction keeps the user\'s first request word for word above the summary', async () => {
+  const messages = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'ย้ายไฟล์ทั้งหมดใน docs/ ไป archive/ แล้วสรุปตัวเลขในเอกสาร' }];
+  for (let i = 0; i < 10; i++) messages.push({ role: 'assistant', content: null, tool_calls: [{ id: 'g' + i, type: 'function', function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'g' + i, content: 'x'.repeat(50) });
+  await compact({ post: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: 'สรุป' } }] }) }), model: 'm', messages, onEvent: () => {} });
+  assert.match(messages[1].content, /คำสั่งแรกของผู้ใช้[\s\S]*ย้ายไฟล์ทั้งหมดใน docs\/ ไป archive\/[\s\S]*สรุปงานก่อนหน้า/);
 });

@@ -1,5 +1,5 @@
 import { BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, err, esc, json, limited, unlimit } from './core.js';
-import { SSE, callModel, ensureImgTable, runChat } from './ai.js';
+import { SSE, callModel, ensureImgTable, modelDown, runChat } from './ai.js';
 import { reapAgentJobs, runAgent } from './agent.js';
 import { event, getSetting, mail, mailBox, notify, origin, priceOf, siteUrl, walletAdd } from './billing.js';
 import { admin } from './admin.js';
@@ -209,12 +209,20 @@ export async function status(env) {
     env.DB.prepare(`SELECT model_id, ${day('created_at')} d, COUNT(*) n, MAX(created_at) last FROM events WHERE kind='error' AND created_at>=? GROUP BY model_id, d`).bind(from).all(),
     env.DB.prepare("SELECT model_id, COUNT(*) n FROM events WHERE kind='error' AND created_at>? GROUP BY model_id").bind(now - 300e3).all(),
   ]);
+  // 24 ชม.: ความเร็วเริ่มตอบ (เฉลี่ย) · สำเร็จกี่ % · ตัวไหนระบบกำลังส่งไปตัวสำรองอัตโนมัติ
+  const [sp, ok24, bad24] = await Promise.all([
+    env.DB.prepare('SELECT model_id, CAST(AVG(ttft) AS INT) ttft, COUNT(*) n FROM usage WHERE created_at>? AND ttft>0 GROUP BY model_id').bind(now - DAY).all().then(r => r.results).catch(() => []),
+    env.DB.prepare('SELECT model_id, COUNT(*) n FROM usage WHERE created_at>? GROUP BY model_id').bind(now - DAY).all().then(r => r.results).catch(() => []),
+    env.DB.prepare("SELECT model_id, COUNT(*) n FROM events WHERE kind='error' AND created_at>? GROUP BY model_id").bind(now - DAY).all().then(r => r.results).catch(() => []),
+  ]);
+  const routed = new Set(); for (const m of models.results) if (await modelDown(env, m.id).catch(() => false)) routed.add(m.id);
   const today = Math.floor((now + BKK) / DAY);
   return { updated: now, models: models.results.map(m => {
     const days = Array.from({ length: 30 }, (_, i) => { const d = today - 29 + i, o = ok.results.find(x => x.model_id === m.id && x.d === d)?.n || 0, e = bad.results.find(x => x.model_id === m.id && x.d === d)?.n || 0; return { d: d * DAY, ok: o, err: e }; });
     const last = Math.max(0, ...bad.results.filter(x => x.model_id === m.id).map(x => x.last)), n5 = recent.results.find(x => x.model_id === m.id)?.n || 0;
     const o = days.reduce((a, x) => a + x.ok, 0), e = days.reduce((a, x) => a + x.err, 0);
-    return { name: m.name, uptime: o + e ? Math.round(o / (o + e) * 1000) / 10 : 100, down: now - last < 900e3, state: n5 >= 3 ? 'down' : now - last < 900e3 ? 'degraded' : 'ok', days }; // down = ผิดพลาด ≥3 ครั้งใน 5 นาที (ระบบสลับไปโมเดลสำรองเอง) · degraded = มี error ใน 15 นาที
+    const g = ok24.find(x => x.model_id === m.id)?.n || 0, b = bad24.find(x => x.model_id === m.id)?.n || 0, s = sp.find(x => x.model_id === m.id);
+    return { name: m.name, ok24: g + b ? Math.round(g / (g + b) * 1000) / 10 : null, n24: g, ttft: s?.n >= 5 ? s.ttft : null, routed: routed.has(m.id), uptime: o + e ? Math.round(o / (o + e) * 1000) / 10 : 100, down: now - last < 900e3, state: n5 >= 3 ? 'down' : now - last < 900e3 ? 'degraded' : 'ok', days }; // down = ผิดพลาด ≥3 ครั้งใน 5 นาที (ระบบสลับไปโมเดลสำรองเอง) · degraded = มี error ใน 15 นาที
   }) };
 }
 
@@ -223,24 +231,52 @@ export async function status(env) {
 export function robots(req, env) { return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin(req, env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } }); }
 export async function sitemap(req, env) {
   const base = origin(req, env), posts = (await env.DB.prepare('SELECT slug,created_at FROM posts WHERE published=1').all()).results;
-  const urls = ['/', '/pricing', '/plans', '/developers', '/gallery', '/security', '/blog', '/status', '/terms'].map(p => `<url><loc>${base}${p}</loc></url>`)
+  const urls = ['/', '/kyber25', '/pricing', '/plans', '/developers', '/gallery', '/security', '/blog', '/status', '/terms'].map(p => `<url><loc>${base}${p}</loc></url>`)
     .concat(posts.map(p => `<url><loc>${base}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.created_at).toISOString().slice(0, 10)}</lastmod></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
-export async function blogPage(req, env, slugQ) { // ใส่ title/description/og ของบทความลงหน้า HTML ให้ Google และ social เห็น
+// Markdown ย่อส่วนฝั่งเซิร์ฟเวอร์ (หัวข้อ ย่อหน้า รายการ ตัวหนา ลิงก์) ให้ Google อ่านเนื้อบทความได้โดยไม่ต้องรัน JavaScript · escape ก่อนเสมอ
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inl = t => escH(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+export function mdHtml(src) {
+  const out = []; let list = null, para = [];
+  const flush = () => { if (para.length) { out.push('<p>' + inl(para.join(' ')) + '</p>'); para = []; } if (list) { out.push(`<${list.t}>` + list.items.map(x => '<li>' + inl(x) + '</li>').join('') + `</${list.t}>`); list = null; } };
+  for (const raw of String(src || '').split('\n')) {
+    const l = raw.trim(), h = l.match(/^(#{2,4})\s+(.*)$/), ul = l.match(/^[-*]\s+(.*)$/), ol = l.match(/^\d+\.\s+(.*)$/);
+    if (!l) { flush(); continue; }
+    if (h) { flush(); out.push(`<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`); continue; }
+    if (ul || ol) { if (para.length || (list && list.t !== (ul ? 'ul' : 'ol'))) flush(); list ||= { t: ul ? 'ul' : 'ol', items: [] }; list.items.push((ul || ol)[1]); continue; }
+    if (list) flush(); para.push(l);
+  }
+  flush(); return out.join('\n');
+}
+const seoMain = html => ({ element(e) { e.setInnerContent(`<main class="seo-static">${html}</main>`, { html: true }); } });
+export async function blogPage(req, env, slugQ) { // ใส่ title/description/og + เนื้อบทความจริงลงหน้า HTML ให้ Google และ social เห็น
   const res = await env.ASSETS.fetch(new Request(new URL('/blog', req.url), req)); // /blog.html จะถูก redirect
-  const p = await env.DB.prepare('SELECT title,summary,cover FROM posts WHERE slug=? AND published=1').bind(slugQ).first();
-  if (!p) return res;
+  const p = await env.DB.prepare('SELECT title,summary,body,cover,created_at FROM posts WHERE slug=? AND published=1').bind(slugQ).first();
+  if (!p || typeof HTMLRewriter === 'undefined') return res;
+  const base = origin(req, env), url = `${base}/blog/${encodeURIComponent(slugQ)}`, img = p.cover ? (p.cover.startsWith('/') ? base + p.cover : p.cover) : base + '/og.png';
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Article', headline: p.title, description: p.summary || p.title, image: img, datePublished: new Date(p.created_at).toISOString(), author: { '@type': 'Organization', name: 'Hypatia' }, publisher: { '@type': 'Organization', name: 'Kyber', logo: { '@type': 'ImageObject', url: base + '/icon-512.png' } }, mainEntityOfPage: url }).replace(/</g, '\\u003c');
   const set = (sel, attr, v) => ({ element(e) { e.setAttribute(attr, v); } });
   return new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(p.title + ' · Kyber'); } })
     .on('meta[name="description"]', set(0, 'content', p.summary || p.title))
     .on('meta[property="og:title"]', set(0, 'content', p.title))
     .on('meta[property="og:description"]', set(0, 'content', p.summary || p.title))
-    .on('meta[property="og:image"]', p.cover ? set(0, 'content', p.cover.startsWith('/') ? origin(req, env) + p.cover : p.cover) : {})
+    .on('meta[property="og:image"]', set(0, 'content', img))
     .on('meta[property="og:type"]', set(0, 'content', 'article'))
-    .on('link[rel="canonical"]', set(0, 'href', `${origin(req, env)}/blog/${encodeURIComponent(slugQ)}`))
+    .on('meta[property="og:url"]', set(0, 'content', url))
+    .on('link[rel="canonical"]', set(0, 'href', url))
+    .on('head', { element(e) { e.append(`<script type="application/ld+json">${ld}</script>`, { html: true }); } })
+    .on('#app', seoMain(`<article><h1>${escH(p.title)}</h1>${p.summary ? `<p><strong>${escH(p.summary)}</strong></p>` : ''}${mdHtml(p.body)}<p><a href="/plans">ดูแพลนและราคา Kyber</a> · <a href="/blog">บทความทั้งหมด</a></p></article>`))
     .transform(new Response(res.body, res));
+}
+// หน้า /blog: รายชื่อบทความเป็น HTML จริง (เดิมโหลดด้วย JavaScript อย่างเดียว Google เห็นหน้าว่าง)
+export async function blogIndex(req, env) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/blog', req.url), req));
+  const posts = (await env.DB.prepare('SELECT slug,title,summary FROM posts WHERE published=1 ORDER BY created_at DESC LIMIT 100').all()).results;
+  if (!posts.length || typeof HTMLRewriter === 'undefined') return res;
+  return new HTMLRewriter().on('#app', seoMain(`<h1>บทความ Kyber: ใช้ AI ให้คุ้ม</h1><ul>${posts.map(p => `<li><a href="/blog/${encodeURIComponent(p.slug)}">${escH(p.title)}</a>${p.summary ? ' — ' + escH(p.summary) : ''}</li>`).join('')}</ul>`)).transform(new Response(res.body, res));
 }
 
 // Durable Object: ทำงานตอบแชตต่อจนเสร็จ แม้ผู้ใช้ปิดจอ (ใช้ alarm เพราะไม่ถูกตัดตามคำขอ) · เก็บ event ไว้ในหน่วยความจำให้ต่อสตรีมกลับมาดูได้

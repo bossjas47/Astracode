@@ -63,3 +63,63 @@ test('upstream problems are classified and re-alerted every 6h; /v1/models hides
     assert.equal(sent.length, 2, 'still broken after 6h: alerted again');
   } finally { globalThis.fetch = real; }
 });
+
+test('plain chat code: a build request gets the plan-first prompt, and a long code answer gets one automatic bug re-read', async () => {
+  const seen = []; const longCode = '```python\n' + Array.from({ length: 90 }, (_, i) => `x${i} = ${i}`).join('\n') + '\n```';
+  const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, seen.length === 1 ? 'แผน: ...\n' + longCode : '✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา'); });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Coder', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'ช่วยเขียนโปรแกรม python คำนวณภาษี' } }));
+  assert.equal(seen.length, 2, 'one extra round for the re-read'); assert.match(JSON.stringify(seen[0].messages), /short plan/);
+  assert.match(JSON.stringify(seen[1].messages), /Automatic check/);
+  assert.match(ev.map(e => e.t || '').join(''), /ตรวจโค้ดซ้ำแล้ว/);
+  fm.close();
+});
+
+test('plain chat: an answer cut by the output limit is continued automatically and joined into one reply', async () => {
+  const seen = [];
+  const fm = await fakeModel((q, res, body) => {
+    seen.push(body);
+    if (seen.length === 1) { // คำตอบแรกถูกตัด (finish_reason length) กลางบล็อกโค้ด
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'นี่คือโค้ด\n```html\n<div>วัว' } }] }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.write('data: [DONE]\n\n'); return res.end();
+    }
+    fm.sse(res, seen.length === 2 ? 'ปั่นจักรยาน</div>\n```\nเสร็จแล้ว' : 'ok');
+  });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Long', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
+  assert.ok(seen.length >= 2, 'a second request continues the cut answer');
+  assert.match(JSON.stringify(seen[1].messages), /cut off mid-way/);
+  assert.match(ev.map(e => e.t || '').join(''), /<div>วัวปั่นจักรยาน<\/div>/, 'continuation joined with no gap');
+  fm.close();
+});
+
+test('plain chat: a normal finish is not continued', async () => {
+  const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, 'จบแล้ว'); });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Short', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
+  assert.equal(seen.length, 1);
+  fm.close();
+});
+
+test('plain chat: a short non-code answer is not re-checked and has no plan prompt', async () => {
+  const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, "สวัสดีครับ"); });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Talk', base_url: fm.url });
+  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
+  assert.equal(seen.length, 1); assert.doesNotMatch(JSON.stringify(seen[0].messages), /short plan/);
+  fm.close();
+});
+
+test('a pool with a lower output cap ("no greater than 128000") is retried at that cap, and the cap is remembered', async () => {
+  let fm; fm = await fakeModel((req, res, body) => { if (body.max_tokens > 128000) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'max output tokens must be positive integers no greater than 128000 for this model.' } })); return; } fm.sse(res, 'ok'); });
+  const { callModel } = await import('../src/ai.js');
+  const m = { id: 9901, provider: 'openai', api_model: 'deepseek-v4.1-flash-1017-uncensored-cheap', base_url: fm.url, key_name: 'K' };
+  const run = async () => { let t = ''; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], {})) if (e.t) t += e.t; return t; };
+  assert.equal(await run(), 'ok'); assert.deepEqual(fm.hits.map(h => h.body.max_tokens), [356000, 128000]);
+  assert.equal(await run(), 'ok'); assert.equal(fm.hits.at(-1).body.max_tokens, 128000); assert.equal(fm.hits.length, 3, 'second call goes straight to the cap');
+  fm.close();
+});

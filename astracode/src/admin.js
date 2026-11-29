@@ -29,11 +29,11 @@ const sumRev = m => [...m.values()].reduce((a, o) => ({ rev: a.rev + o.rev, earn
 export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / DAY) - days + 1) * DAY - BKK;
 export const TABLES = {
   plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'description', 'sort', 'active'],
-  models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
+  models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
 export const SETTINGS = ['promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'maintenance',
-  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'agent_pack_enabled', 'agent_pack_price', 'agent_pack_units', 'agent_pack_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
+  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret',
   'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
 
@@ -99,9 +99,9 @@ export async function admin(req, env, path, url, me) {
       if (b.bill && !(+b.req_cost > 0)) return err('คิดต่อ request ต้องใส่ต้นทุนต่อ request มากกว่า 0');
       if (!b.bill) { b.req_cost = null; b.req_price = null; } // โหมด token ล้างค่าต่อ request ทิ้ง ไม่ค้างปนกัน
     }
-    if (t === 'plans' && b.min_margin != null && b.min_margin !== '' && +b.price > 0) { // กำไรขั้นต่ำ: ลิมิตสัปดาห์ = ราคา × (1 − กำไร%) ÷ จำนวนสัปดาห์ (กรณีลูกค้าใช้เต็มทุกสัปดาห์)
+    if (t === 'plans' && b.min_margin != null && b.min_margin !== '' && +b.price > 0) { // กำไรขั้นต่ำ: ลิมิตรายเดือน = ราคา × (1 − กำไร%) (กรณีลูกค้าใช้เต็มทุกเดือน)
       const m = +b.min_margin; if (!(m >= 0 && m < 100)) return err('กำไรขั้นต่ำต้องอยู่ระหว่าง 0–99%');
-      const weeks = +b.days > 0 ? +b.days / 7 : 30 / 7, members = +b.seats > 1 && !+b.shared_pool && !+b.per_seat ? +b.seats : 1; // แพลนทีมแยกโควตาต่อคน: แบ่งเงินตามจำนวนคน
+      const weeks = +b.days > 30 ? +b.days / 30 : 1, /* รอบลิมิต 30 วัน: แพลนสั้นได้งบทั้งแพลนในรอบเดียว */ members = +b.seats > 1 && !+b.shared_pool && !+b.per_seat ? +b.seats : 1; // แพลนทีมแยกโควตาต่อคน: แบ่งเงินตามจำนวนคน
       const ratio = +b.limit_week > 0 && +b.limit_4h > 0 ? +b.limit_4h / +b.limit_week : 0.25, wk = Math.round(+b.price * (1 - m / 100) / weeks / members * 100) / 100;
       b.limit_week = wk; b.limit_4h = Math.round(wk * ratio * 100) / 100;
     }

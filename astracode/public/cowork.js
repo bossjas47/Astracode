@@ -1,7 +1,7 @@
 // ---------- โหมด Kyber Harness (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
 // เว็บ: รันในเครื่องเสมือนบนคลาวด์ (/api/cowork) · แอป Desktop: รันในเครื่องลูกค้า ในโฟลเดอร์ที่เลือก (astraDesktop.agent)
 // โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Harness (Pro ขึ้นไป)
-const CW_MODEL = 'Claude Sonnet 5.5 Eco';
+const CW_MODEL = 'Claude Sonnet 5.5';
 const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: !!(window.astraDesktop?.agent), folder: null, busy: false };
 const CW_TPL = [
   ['sheet', 'ปิดยอดรายเดือน', 'สรุปยอดขาย/รายจ่ายจากไฟล์ที่แนบ ทำ Excel สรุปรายเดือน (สูตรรวม กำไร % เติบโต + กราฟ) และรายงาน Word 1 หน้า'],
@@ -14,7 +14,7 @@ const CW_TPL = [
 const cwExt = p => (/\.(\w+)$/.exec(p)?.[1] || '').toLowerCase();
 const cwIcon = p => ({ xlsx: 'sheet', csv: 'sheet', docx: 'filetext', pdf: 'filetext', pptx: 'layers', png: 'image', jpg: 'image', jpeg: 'image', md: 'filetext', txt: 'filetext', html: 'web' })[cwExt(p)] || 'file';
 const cwOk = () => !!me?.plan?.cowork;
-const cwModel = () => me.models.find(m => m.name === CW_MODEL);
+const cwModel = () => me.models.find(m => m.name === CW_MODEL) || me.models.find(m => /^Claude (Sonnet|Opus)/.test(m.name)); // ชื่อหลักไม่มีในแพลน: ใช้ Claude Sonnet/Opus ตัวอื่นที่มี
 const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file: 'Writing file', edit_file: 'Editing file', list_dir: 'Looking at folder', glob: 'Finding files', grep: 'Searching files', web_search: 'Searching the web', web_fetch: 'Reading web page', browser: 'Using browser', make_document: 'Creating document', read_document: 'Reading document', todo_write: 'Updating plan', ask_user: 'Asking you' };
 
 // ---------- รายการงาน (แถบข้าง) ----------
@@ -98,7 +98,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-cw
 async function cwPickModel() {
   let list = CW.models; if (!list) try { list = CW.models = await api('/cowork/models'); } catch (x) { return toast(x.message, 'bad'); }
   const cur = CW.modelId || list[0]?.id;
-  sheet('โมเดลของ Kyber Harness', `<div class="opts">${list.map((m, i) => `<button type="button" class="opt ${m.id === cur ? 'on' : ''}" data-cwm="${m.id}"><b>${esc(m.name)}</b><small class="muted">${i === 0 ? 'มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป' : 'คิดลึกกว่า เหมาะกับรายงานใหญ่ งานวิเคราะห์ยาก · ใช้ลิมิตมากกว่า'}</small></button>`).join('')}</div>`, (d, close) => {
+  sheet('โมเดลของ Kyber Harness', `<div class="opts">${list.map((m, i) => `<button type="button" class="opt ${m.id === cur ? 'on' : ''}" data-cwm="${m.id}"><b>${esc(m.name)}</b>${modelWarnHTML(m, { harness: true })}<small class="muted">${i === 0 ? 'มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป' : 'คิดลึกกว่า เหมาะกับรายงานใหญ่ งานวิเคราะห์ยาก · ใช้ลิมิตมากกว่า'}</small></button>`).join('')}</div>`, (d, close) => {
     d.querySelectorAll('[data-cwm]').forEach(b => b.onclick = () => { const m = list.find(x => x.id === +b.dataset.cwm); CW.modelId = m.id; CW.modelName = m.name; try { localStorage.setItem('cwModel', m.id); } catch { /* ไม่มีที่เก็บ */ } const s = $('#cwmod span'); if (s) s.textContent = m.name.replace('Claude ', ''); close(); toast('ข้อความถัดไปใช้ ' + m.name, 'ok'); });
   });
 }
@@ -180,7 +180,7 @@ const cwArg = e => { const a = e.args || {}; return String(a.command || a.path |
 function cwPanels() {
   const todos = CW.ev.filter(e => e.type === 'todos').at(-1)?.todos || [];
   const spent = CW.ev.filter(e => e.type === 'usage' && e.usage?.astra).reduce((a, e) => ({ pct: a.pct + (e.usage.astra.week_pct || 0), thb: a.thb + (e.usage.astra.charge_thb || 0) }), { pct: 0, thb: 0 });
-  const cost = spent.pct || spent.thb ? `<p class="cw-cost">${ic('pie', 'sm')}<span>งานนี้ใช้${spent.pct ? ` ลิมิตสัปดาห์ <b>${spent.pct < 0.1 ? '<0.1' : spent.pct.toFixed(1)}%</b>` : ''}${spent.pct && spent.thb ? ' ·' : ''}${spent.thb ? ` Wallet <b>฿${spent.thb.toFixed(2)}</b>` : ''}${CW.status === 'running' ? ' (กำลังนับ)' : ''}</span></p>` : '';
+  const cost = spent.pct || spent.thb ? `<p class="cw-cost">${ic('pie', 'sm')}<span>งานนี้ใช้${spent.pct ? ` ลิมิตเดือน <b>${spent.pct < 0.1 ? '<0.1' : spent.pct.toFixed(1)}%</b>` : ''}${spent.pct && spent.thb ? ' ·' : ''}${spent.thb ? ` Wallet <b>฿${spent.thb.toFixed(2)}</b>` : ''}${CW.status === 'running' ? ' (กำลังนับ)' : ''}</span></p>` : '';
   $('#cwprog').innerHTML = cost + (todos.length ? `<div class="cw-dots">${todos.map(t => `<span class="${t.status}" title="${esc(t.content)}">${t.status === 'completed' ? ic('check', 'sm') : ''}</span>`).join('')}</div><ol class="cw-steps">${todos.map(t => `<li class="${t.status}">${esc(t.content)}</li>`).join('')}</ol>` : '<p class="muted">ขั้นตอนจะขึ้นที่นี่ระหว่างทำงาน</p>');
   const mine = CW.files.filter(f => f.by !== 'user' && !/(^|\/)\./.test(f.path)), inputs = CW.files.filter(f => f.by === 'user');
   const link = f => CW.local ? `<button type="button" class="cw-file" data-cwopen="${esc(f.path)}">` : `<a class="cw-file" href="/api/cowork/${CW.id}/file?path=${encodeURIComponent(f.path)}${/^(png|jpe?g|pdf)$/.test(cwExt(f.path)) ? '&view=1" target="_blank' : ''}" rel="noopener">`;

@@ -406,7 +406,7 @@ test('chat: Claude at Max effort gets room to answer, and running out while thin
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'C', provider: 'anthropic', base_url: fm.url, effort: 'anthropic' });
   const plan = addPlan(t.DB, { price: 0, models: [m.id] }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'x', effort: 'max' } }));
-  assert.equal(seen[0].max_tokens, 128000);
+  assert.equal(seen[0].max_tokens, 128000, 'effort max keeps the full 128K output room');
   assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /เต็มความยาวสูงสุด/);
   fm.close();
 });
@@ -498,6 +498,8 @@ test('desktop agent remote: the app pushes progress and a question, the phone an
   await t.json(`/api/remote/${chatId}/say`, { method: 'POST', cookie: u.cookie, body: { text: 'ใช้ yarn แทน' } });
   const got = (await push({ events: [], running: true })).data;
   assert.deepEqual(got.answer, { id: 1, v: 'yes' }); assert.deepEqual(got.inbox, ['ใช้ yarn แทน']);
+  const after = (await t.json('/api/remote/' + chatId, { cookie: u.cookie })).data; assert.equal(after.msgs, 2, 'phone message saved into the same chat');
+  const last = t.DB.raw.prepare('SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC').get(chatId); assert.equal(last.role, 'user'); assert.equal(last.content, '📱 ใช้ yarn แทน');
   const again = (await push({ events: [], running: false })).data; assert.equal(again.answer, null); assert.deepEqual(again.inbox, []); // รับแล้วไม่ซ้ำ
   const { data: k2 } = await t.json('/api/keys', { method: 'POST', cookie: other.cookie, body: { name: 'x' } });
   assert.equal((await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + k2.key }, body: { chat_id: chatId, events: [] } })).status, 404); // key คนอื่นยิงเข้าแชตเราไม่ได้
@@ -523,4 +525,21 @@ test('admin agent bench: a model that uses the tools correctly scores 4/4, one t
   const rl = (await t.json('/api/admin/agent-bench', { method: 'POST', cookie: a.cookie, body: { model_id: l.id } })).data;
   assert.equal(rl.score, 0, JSON.stringify(rl));
   good.close(); lazy.close();
+});
+
+test('Claude output cap: 64K by default (smaller credit reservation at the provider), 128K for high/xhigh/max effort or when the caller asks', async () => {
+  const { fakeModel, readSSE } = await import('./helpers.mjs'); const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body);
+    const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    ev('message_start', { message: { usage: { input_tokens: 10 } } }); ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+    ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'ok' } }); ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }); ev('message_stop', {}); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'C2', provider: 'anthropic', base_url: fm.url, effort: 'anthropic' });
+  const plan = addPlan(t.DB, { price: 0, models: [m.id] }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'x' } }));
+  assert.equal(seen[0].max_tokens, 64000);
+  t.DB.raw.exec('DELETE FROM rate');
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'คิดหนัก', effort: 'high' } }));
+  assert.equal(seen.at(-1).max_tokens, 128000, 'heavy thinking keeps the full room');
+  fm.close();
 });

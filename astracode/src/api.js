@@ -1,6 +1,7 @@
 import { claudeCreditLeft, isClaudeEco, modelCreditIds, useClaudeCredit, useModelCredit } from './credits.js';
-import { pickBucket, BKK, DAY, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
-import { SSE, callModel, chat, logFallback, logUsage, slimTools, webSearch } from './ai.js';
+import { pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { SSE, UPSTREAM_DEAD, callModel, chat, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
+import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
 import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, priceOf, siteUrl } from './billing.js';
@@ -21,7 +22,10 @@ async function readBody(req, path) {
   }
   return req.json().catch(() => null);
 }
-export const CTX_GUARD = 600000, CTX_GUARD_ECO = 240000; // ตัวอักษร (~150K token)
+export const CTX_GUARD = 480000, CTX_GUARD_ECO = 240000; // ตัวอักษร (~120K / ~60K token)
+// คำขอ context ใหญ่ (เช่น Claude Code 1M ที่ไม่ได้ /compact) กินลิมิตมากสุด: บอกลูกค้าใน usage.astra.tip
+export const BIG_CTX = 200000;
+export const ctxTip = u => { const t = (u?.fresh || 0) + (u?.read || 0) + (u?.write || 0); return t >= BIG_CTX ? `This request used ${Math.round(t / 1000)}K input tokens, so it costs much more of your limit. Run /compact or start a new chat per task to make the limit last longer.` : null; };
 export async function v1core(req, env, ctx, path, lg = {}) {
   const cors = V1_CORS, rid = 'req_' + rand(12);
   let rl = {}; // x-ratelimit-* ของคำขอนี้ (ใส่ในทุกคำตอบหลังผ่านการตรวจ key)
@@ -32,7 +36,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     [/^API key ไม่ถูกต้อง/, () => 'Invalid API key.'],
     [/^ส่งคำขอเร็วเกินไป/, () => 'Rate limit reached: 60 requests per minute per key.'],
     [/^ไม่พบโมเดล "(.*)"/, (_, n) => `The model "${n}" does not exist or is not available to this key. List models at /v1/models.`],
-    [/^(.*) ใช้ถึงเพดานรายสัปดาห์แล้ว/, (_, n) => `${n} has reached its weekly cap on your plan.`],
+    [/^(.*) ใช้ถึงเพดานรายเดือนแล้ว/, (_, n) => `${n} has reached its monthly cap on your plan.`],
     [/^ลิมิตแพลนเต็มแล้ว/, () => 'Plan limit reached (4-hour or weekly window).'],
     [/^แพลน (.*) ยังไม่รวมโหมด Agent/, (_, n) => `Plan ${n} does not include Agent mode (Pro and above, or an Agent pack). Turn Agent mode off to chat on your plan limits, or top up the wallet to use Agent pay-as-you-go.`],
     [/^แพลน (.*) ไม่รวมโมเดลนี้/, (_, n) => `Plan ${n} does not include this model and the wallet balance is too low.`],
@@ -52,7 +56,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
-    const k = key && await env.DB.prepare('SELECT k.id kid, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)').bind(await sha(key), Date.now()).first();
+    const k = key && await env.DB.prepare('SELECT k.id kid, k.memory kmem, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)').bind(await sha(key), Date.now()).first();
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
@@ -69,8 +73,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const canPlan = !!plan?.api_limit && k.use_plan !== 0 && !plan._team?.api_off; // หัวหน้าทีมปิด API ของสมาชิก = ใช้งบทีมไม่ได้ (ยังใช้ Wallet ของตัวเองได้)
     const allow = k.kmodels ? k.kmodels.split(',') : null; // key ที่จำกัดโมเดลไว้
     const [allPublic, planIds, mcIds] = await Promise.all([modelsCached(env), canPlan ? (plan._planIds?.length > 1 ? Promise.all(plan._planIds.map(id => planModelsCached(env, id))).then(a => new Set(a.flatMap(x => [...x]))) : planModelsCached(env, plan.id)) : null, modelCreditIds(env, k.id).catch(() => new Set())]); // mcIds = โมเดลที่มีเครดิตเฉพาะโมเดล // จำไว้ 30 วิ ต่อ isolate: ไม่ต้องถาม D1 ทุกคำขอ (ลดเวลาก่อนเริ่มตอบ)
-    const models = allPublic.filter(m => (!allow || allow.includes(slug(m))) && (!canPlan || k.balance >= WALLET_MIN || planIds.has(m.id) || mcIds.has(m.id)));
-    if (path === '/v1/models') return out({ object: 'list', data: models.map(m => ({ id: slug(m), object: 'model', created: 0, owned_by: m.provider, vision: !!m.vision, multiplier: m.multiplier ?? 1, cost: (m.cost_in || 0) + (m.cost_out || 0) })) }); // vision/multiplier: แอป Desktop ใช้เลือก "ตาช่วย" ให้โมเดลที่อ่านรูปไม่ได้
+    const models = allPublic.filter(m => (!allow || allow.includes(slug(m))) && (m.public ? (!canPlan || k.balance >= WALLET_MIN || planIds.has(m.id) || mcIds.has(m.id)) : mcIds.has(m.id))); // โมเดลไม่สาธารณะ (ทดสอบ): ใช้ได้เฉพาะคนที่มีเครดิตของโมเดลนั้น
+    if (path === '/v1/models') { const st = await import('./context.js').then(c => c.modelStatsApi(env)).then(r => r.json()).catch(() => ({})); return out({ object: 'list', data: models.map(m => ({ id: slug(m), object: 'model', created: 0, owned_by: m.provider, vision: !!m.vision, multiplier: m.multiplier ?? 1, cost: (m.cost_in || 0) + (m.cost_out || 0), ...(st[m.id]?.ok != null ? { ok: st[m.id].ok } : {}) })) }); } // ok = % ตอบสำเร็จ 7 วัน: แอปใช้เลือกผู้ช่วยที่เสถียร // vision/multiplier: แอป Desktop ใช้เลือก "ตาช่วย" ให้โมเดลที่อ่านรูปไม่ได้
     if (path.startsWith('/v1/models/')) { const m = models.find(x => slug(x) === decodeURIComponent(path.slice(11))); return m ? out({ id: slug(m), object: 'model', created: 0, owned_by: m.provider }) : fail(`ไม่พบโมเดล "${decodeURIComponent(path.slice(11)).slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404); }
     // สั่ง Agent จากมือถือ: แอป Desktop ส่งความคืบหน้า/คำถามขออนุญาตของแชตนี้ขึ้นมา แล้วรับคำตอบ/ข้อความที่พิมพ์จากมือถือกลับไป
     if (path === '/v1/remote/push' && req.method === 'POST') {
@@ -84,6 +88,15 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       while (evJson.length > 400000 && ev.length) { ev.splice(0, Math.max(1, Math.ceil(ev.length / 10))); evJson = JSON.stringify(ev); }
       await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, b.ask ? JSON.stringify(b.ask).slice(0, 5000) : null, b.running ? 1 : 0, Date.now()).run();
       return out({ answer: row?.answer ? parse(row.answer, null) : null, inbox: row?.inbox ? parse(row.inbox, []) : [] });
+    }
+    // แอปบนคอม: Agent ทำงานเสร็จ/หยุด → แจ้งเตือนเข้ามือถือ (Web Push ของบัญชีนี้ ทุกเครื่องที่เปิดแจ้งเตือนไว้) · แตะแล้วเปิดแชตนั้น
+    if (path === '/v1/agent/notify' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})), cid = +b.chat_id || 0;
+      if (await limited(env, 'anotify:' + k.id, 30, 3600e3)) return out({ ok: false, sent: 0 });
+      if (cid && !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
+      const { sendPush } = await import('./push.js');
+      const sent = await sendPush(env, k.id, { title: String(b.ok === false ? 'Agent บนคอมหยุดก่อนเสร็จ' : 'Agent บนคอมทำงานเสร็จแล้ว').slice(0, 80), body: String(b.body || '').replace(/\s+/g, ' ').slice(0, 200), url: cid ? '/chat?id=' + cid : '/chat' });
+      return out({ ok: true, sent });
     }
     // สถิติ Agent ในแอป Desktop (ไม่มีเนื้อหางาน): สำเร็จไหม กี่รอบ ใช้เงินเท่าไร → หลังบ้านเลือกโมเดลเริ่มต้นจากข้อมูลจริง
     if (path === '/v1/agent/stat' && req.method === 'POST') {
@@ -169,19 +182,20 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const [fresh, reqCapped, capped, st, blockWords, markup] = await Promise.all([env.DB.prepare('SELECT * FROM models WHERE id=?').bind(m.id).first(), reqCapHit(env, k, m),
       onPlan ? capHit(env, k, plan, m) : false, onPlan ? usageStatus(env, k, plan) : null, getSetting(env, 'block_words'), getSetting(env, 'price_markup')]);
     // รายการโมเดลค้างจาก memo ได้ 30 วิ: ถ้าแอดมินเพิ่งปิด/ซ่อนโมเดล ต้องปฏิเสธทันที (เดิมเรียกโมเดลที่ปิดแล้วได้อีกนานสุด 30 วิ)
-    if (!fresh || !fresh.active || !fresh.public) return fail(`ไม่พบโมเดล "${String(b?.model ?? '').slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404);
+    if (!fresh || !fresh.active || (!fresh.public && !mcIds.has(fresh.id))) return fail(`ไม่พบโมเดล "${String(b?.model ?? '').slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404);
     Object.assign(m, fresh); // ราคา/ตั้งค่าล่าสุดเสมอ
     if (reqCapped) return fail(`${m.name} reached its request cap (${m.req_cap} per 4 hours).`, 429, 'rate_limit_error');
     let billingMode = 'wallet';
     if (mcIds.has(m.id) && isCall) billingMode = 'mcredit'; // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet
     const ccOk = onPlan && isClaudeEco(m) && (await claudeCreditLeft(env, k.id)).left > 0; // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
     if (billingMode === 'mcredit') { /* ไม่ตรวจลิมิตแพลน/Wallet */ }
+    else if (onPlan && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first()).n < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
     else if (onPlan) {
-      if (capped && !ccOk) return fail(`${m.name} ใช้ถึงเพดานรายสัปดาห์แล้ว`, 429, 'insufficient_quota');
+      if (capped && !ccOk) return fail(`${m.name} ใช้ถึงเพดานรายเดือนแล้ว`, 429, 'insufficient_quota');
       if (ccOk && (k.cc_first === 1 || capped || st.pct4h >= 100 || st.pctWeek >= 100)) billingMode = 'credit';
       else if (st.pct4h < 100 && st.pctWeek < 100) billingMode = 'plan';
       else if (k.wallet_overflow && k.balance >= WALLET_MIN) billingMode = 'wallet';
-      else return fail('ลิมิตแพลนเต็มแล้ว (4 ชม. / สัปดาห์)', 429, 'insufficient_quota');
+      else return fail('ลิมิตแพลนเต็มแล้ว (รายเดือน)', 429, 'insufficient_quota');
     } else if (packLeft > 0) billingMode = 'pack';
     else if (!(k.balance >= WALLET_MIN)) {
       // โมเดลอยู่ในแพลน แต่เรียกจากโหมด Agent และแพลนไม่รวม Agent: บอกตรงๆ (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้" ทำให้ลูกค้างง)
@@ -238,6 +252,9 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // Claude Eco: ผู้ให้บริการแคชได้แค่ ~21% (วัดจริง) ส่งบริบทยาวซ้ำ = จ่ายเกือบเต็มทุกรอบ → ย่อผลเก่าตั้งแต่ ~60K token
     const guard = isClaudeEco(m) ? CTX_GUARD_ECO : CTX_GUARD;
     if (req.headers.get('x-kyber-full-context') !== '1' && JSON.stringify(hist).length > guard) slimTools(hist, 6, 4000);
+    // Kyber Memory (เปิดต่อ key): แนบโน้ตของโปรเจกต์นี้จากเซสชันก่อนท้าย system · โปรเจกต์ = working directory ที่โปรแกรมใส่ใน system prompt
+    const proj = k.kmem && !isImg && !isEmb ? await projectOf(system, msgs).catch(() => null) : null;
+    if (proj) { const mem = memoryBlock(await loadMemory(env, k.kid, proj).catch(() => '')); if (mem) { system += mem; if (systemBlocks) systemBlocks.push({ type: 'text', text: mem.trim() }); } }
     const histLen = JSON.stringify(hist).length;
     if (histLen > 4e6) return fail('ข้อความยาวเกินไป', 413); // ~1M token: ทุกโมเดล context 1.05M (เดิม 800K ตัวอักษร = เครื่องมือแบบ Claude Code / OpenCode ชนเร็ว)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
@@ -267,16 +284,30 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const fbInfo = () => activeModel.id !== m.id ? { requested: slug(m), answered_by: slug(activeModel) } : undefined; // บอกลูกค้าตรงๆ เมื่อโมเดลที่ขอล่มแล้วตอบด้วยโมเดลสำรอง
     const usageOut = u => ({ prompt_tokens: u.fresh + u.read + u.write, completion_tokens: u.out, total_tokens: u.fresh + u.read + u.write + u.out, prompt_tokens_details: { cached_tokens: u.read }, ...(u.astra ? { astra: u.astra } : {}) });
     const estUsage = (outChars) => ({ fresh: Math.ceil((JSON.stringify(hist).length + system.length) / 2), read: 0, write: 0, out: Math.ceil(outChars / 2), flag: 'est' });
-    const finish = async (u, outChars, flag = null) => { // flag: gone = ลูกค้าตัดกลางทาง · part = ผู้ให้บริการพังกลางคำตอบ (โชว์ในหลังบ้าน)
-      const f0 = u || (outChars > 0 ? estUsage(outChars) : null), finalU = f0 && flag ? { ...f0, flag: f0.flag ? flag + '+est' : flag } : f0;
-      const charge = finalU ? await logUsage(env, k.id, activeModel, finalU, billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api' } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true } : { units: false, wallet: 'api', plan, src: 'api' }) : 0;
-      if (finalU && billingMode === 'mcredit') await useModelCredit(env, k.id, activeModel.id, finalU._cost || 0).catch(() => {});
-      if (finalU && billingMode === 'credit') await useClaudeCredit(env, k.id, finalU._cost || 0).catch(() => {}); // หักจากเครดิตที่แถมแทนลิมิต
-      if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตสัปดาห์ (แอป Desktop ใช้คุมเพดานต่องาน)
+    let answerText = null; // คำตอบล่าสุด (ใช้อัปเดต Kyber Memory)
+    const memSummarize = async prompt => { // โมเดลที่ถูกที่สุดที่มีคีย์สรุปโน้ตโปรเจกต์ · ต้นทุนของเรา ไม่หักลิมิตลูกค้า
+      const cm = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') AND (req_cost IS NULL OR req_cost=0) ORDER BY cost_in+cost_out LIMIT 5").all()).results.find(x => env[x.key_name]);
+      if (!cm) return ''; let s0 = '', us = null;
+      for await (const e of callModel(env, cm, [{ role: 'user', content: prompt }], { system: MEM_SYS, maxTokens: 700 })) { if (e.t) s0 += e.t; if (e.usage) us = e.usage; }
+      if (us) await logUsage(env, k.id, cm, us, { units: false, src: 'system' }).catch(() => {});
+      return s0;
+    };
+    let healN = 0; const healLog = async (why, u0) => { healN++; await event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why, n: healN })).catch(() => {}); if (u0) await logUsage(env, k.id, activeModel, u0, { units: false, src: 'system' }).catch(() => {}); }; // คำตอบที่พังไม่คิดเงินลูกค้า (เราจ่ายเอง)
+    const finish = async (u, outChars, flag = null, chat = false) => { // flag: gone = ลูกค้าตัดกลางทาง · part = ผู้ให้บริการพังกลางคำตอบ (โชว์ในหลังบ้าน)
+      const f0 = u || (outChars > 0 ? estUsage(outChars) : null);
+      // ไม่คิดเงินลูกค้าเมื่อเป็นความผิดของผู้ให้บริการ: พังกลางคำตอบ (part) หรือตอบว่างเปล่า · ยังบันทึกต้นทุนไว้ให้หลังบ้านเห็น (flag มี +refund)
+      const failed = flag === 'part' || (chat && !flag && outChars === 0 && f0 && !(f0.out > 0)); // chat: คำตอบแชตที่ว่างจริง (ไม่ใช่ embeddings/รูป)
+      const finalU = f0 && (flag || failed) ? { ...f0, flag: [flag, f0.flag && flag ? 'est' : f0.flag, failed && 'refund'].filter(Boolean).join('+') } : f0;
+      const charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'free' ? { units: activeModel.id !== m.id || finalU.fresh + finalU.read + finalU.write >= FREE_CTX, wallet: null, plan, src: 'api' } : billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api' } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true } : { units: false, wallet: 'api', plan, src: 'api' });
+      if (finalU && !failed && billingMode === 'mcredit') await useModelCredit(env, k.id, activeModel.id, finalU._cost || 0).catch(() => {});
+      if (finalU && !failed && billingMode === 'credit') await useClaudeCredit(env, k.id, finalU._cost || 0).catch(() => {}); // หักจากเครดิตที่แถมแทนลิมิต
+      if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตเดือน (แอป Desktop ใช้คุมเพดานต่องาน)
       await env.DB.prepare('UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4').bind(month, charge, Date.now(), k.kid).run();
       if (walletKey) await unlimit(env, walletKey);
-      lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true;
+      lg.units = finalU?._units || 0; lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true;
       await apiLog(env, lg, 200);
+      if (billingMode === 'plan' && lg.units > 0) ctx.waitUntil(burnCheck(env, k, plan, (pct, n, top) => mail(env, k.email, `Kyber: API ใช้ลิมิตเร็วผิดปกติ (${pct.toFixed(0)}% ใน 1 ชม.)`, mailBox(`ใช้ลิมิตเดือนไป ${pct.toFixed(1)}% ภายใน 1 ชั่วโมง`, `${n} คำขอใน 1 ชม.ที่ผ่านมา · กินเยอะสุด: ${top.map(t => `${t.model} (${t.n} ครั้ง, เฉลี่ย ${Math.round((t.tin || 0) / 1000)}K token)`).join(', ')} · ${top.some(t => (t.tin || 0) >= BIG_CTX) ? `คำขอเฉลี่ยใหญ่เกิน ${BIG_CTX / 1000}K token: ทุกคำขอต้องส่งบทสนทนาทั้งหมดซ้ำ ลิมิตจึงหมดเร็ว แนะนำสั่ง /compact (Claude Code) หรือเริ่มแชตใหม่ทุกงาน และใช้ Sonnet/DeepSeek กับงานทั่วไป` : 'ถ้าไม่ได้ตั้งใจ ให้เช็กว่ามี agent/MCP วนทำงานอยู่ไหม หรือเปิด Kyber Memory/ย่อ context'}`, 'ดู Live Dashboard', siteUrl(env) + '/developers'))).catch(() => {}));
+      if (proj && answerText != null) ctx.waitUntil(bumpMemory(env, k, proj, hist, answerText, memSummarize).catch(() => {}));
       if (k.budget > 0) for (const [pct, label] of [[1, 'ใช้ครบงบแล้ว'], [0.8, 'ใช้ไป 80% ของงบแล้ว']]) { // เตือนครั้งเดียวตอนข้ามเส้น (งบรีเซ็ตทุกเดือน)
         if (spent < k.budget * pct && spent + charge >= k.budget * pct) {
           if (k.webhook_url) await fetch(k.webhook_url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: 'api_key_budget', threshold: pct, key: k.kname || 'key', spent: +(spent + charge).toFixed(4), budget: k.budget, month }), signal: AbortSignal.timeout(4000), redirect: 'manual' }).catch(() => {}); // ปลายทางที่ผู้ใช้ตั้งเอง: https เท่านั้น ไม่ตามรีไดเรกต์
@@ -286,12 +317,16 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     };
     // นาฬิกาเฝ้าโมเดล (/v1): ไม่มี token แรกภายใน first_token_s หรือเงียบกลางทางเกิน idle_s (ตั้งต่อโมเดลในหลังบ้าน · ค่าเริ่มต้นของ API หลวมกว่าแชต เพราะ context ยาว) → ตัดแล้วสลับโมเดลสำรองได้ แทนที่ลูกค้าจะค้างจน timeout
     const watch = (mod, outer = null) => {
-      const ac = new AbortController(), first = (mod.first_token_s > 0 ? mod.first_token_s : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000, idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
+      const ac = new AbortController(), first = (mod.first_token_s > 0 ? mod.first_token_s * (['high', 'xhigh', 'max'].includes(effort) ? 2 : 1) : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000, idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
       let stalled = 0, t; const arm = ms => { clearTimeout(t); t = setTimeout(() => { stalled = ms; ac.abort(); }, ms); }, onOuter = () => ac.abort();
       outer?.addEventListener('abort', onOuter, { once: true }); arm(first);
       return { signal: ac.signal, tick: () => arm(idle), done: () => { clearTimeout(t); outer?.removeEventListener('abort', onOuter); }, err: e => stalled ? new Error(`no response from the model within ${Math.round(stalled / 1000)} s`) : e };
     };
     const nextFallback = async cur => cur.fallback_id ? env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(cur.fallback_id).first() : null;
+    if (!isEmb && activeModel.fallback_id && await modelDown(env, activeModel.id)) { // ตัวตัดวงจร (/v1): ตัวที่ขอล่มอยู่ → ไปตัวสำรองเลย ไม่ต้องรอ error ก่อน
+      const fb = await nextFallback(activeModel);
+      if (fb && env[fb.key_name] && !await modelDown(env, fb.id) && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'ล่ม (ตัวตัดวงจร)', 'api', k.id); activeModel = fb; }
+    }
     if (isEmb) {
       const key = env[m.key_name];
       if (billingMode === 'wallet' && k.balance < Math.ceil(embIn.join('').length / 2) * (await priceOf(env, m)).in / 1e6) { if (walletKey) await unlimit(env, walletKey); return fail('ยอดเงินใน Wallet ไม่พอสำหรับคำขอนี้', 402, 'insufficient_quota'); }
@@ -305,8 +340,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       return out({ object: 'list', data: d.data, model: slug(m), usage: { prompt_tokens: tokens, total_tokens: tokens } }, 200, { 'x-astracode-billing': billingMode });
     }
     if (!b.stream) { // ทำใน waitUntil: ลูกค้าตัดการเชื่อมต่อระหว่างรอ ยังทำต่อจนคิดเงินได้ (ผู้ให้บริการคิดเงินเราแล้ว)
-      const job = (async () => {
       let content = '', reasoning = '', usage = null, finishReason = 'stop', tcs = new Map(), anthIdx = new Map();
+      const job0 = async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const wd = watch(activeModel);
         try {
@@ -329,6 +364,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
           await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200));
+          if (!content && !reasoning && !tcs.size && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt === 0 && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, content.length + reasoning.length + 2, 'part'); // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
@@ -336,6 +372,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error');
         }
       }
+      if (!isImg) { // Self-Heal: คำตอบที่ได้ครบแต่พัง (ว่าง / tool JSON พัง / หลุดภาษาจีน) → ลองโมเดลเดิมใหม่ ไม่คิดเงินรอบที่พัง
+        const why = healReason({ content, reasoning, toolCalls: [...tcs.values()], hist, finish: finishReason });
+        if (why && healN < HEAL_TRIES) { await healLog(why, usage); content = ''; reasoning = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
+      }
+      answerText = content;
       if (isImg) {
         const src = content.match(/\]\((data:[^)]+|https?:[^)]+)\)/)?.[1];
         await finish(src ? usage : null, 0);
@@ -343,9 +384,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         return out({ created, data: [src.startsWith('data:') ? { b64_json: src.slice(src.indexOf(',') + 1) } : { url: src }] }, 200, { 'x-astracode-billing': billingMode });
       }
       const toolCalls = [...tcs.values()]; if (toolCalls.length) finishReason = 'tool_calls';
-      const used = await finish(usage, content.length + reasoning.length + JSON.stringify(toolCalls).length);
-      return out({ id, object: 'chat.completion', created, model: slug(activeModel), choices: [{ index: 0, message: { role: 'assistant', content: content || (toolCalls.length ? null : ''), ...(reasoning ? { reasoning_content: reasoning } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }], usage: used ? usageOut(used) : undefined, astra_fallback: fbInfo() }, 200, { 'x-astracode-billing': billingMode, 'x-astracode-model': slug(activeModel) });
-      })();
+      const used = await finish(usage, content.length + reasoning.length + (toolCalls.length ? JSON.stringify(toolCalls).length : 0), null, true);
+      return out({ id, object: 'chat.completion', created, model: slug(activeModel), choices: [{ index: 0, message: { role: 'assistant', content: content || (toolCalls.length ? null : ''), ...(reasoning ? { reasoning_content: reasoning } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }], usage: used ? usageOut(used) : undefined, astra_fallback: fbInfo(), ...(healN ? { kyber_heal: { retries: healN } } : {}) }, 200, { 'x-astracode-billing': billingMode, 'x-astracode-model': slug(activeModel), ...(healN ? { 'x-kyber-heal': String(healN) } : {}) });
+      };
+      const job = job0();
       ctx.waitUntil(job.catch(() => {}));
       return await job;
     }
@@ -359,7 +401,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const ka = setInterval(() => { if (!gone) w.write(enc.encode(': ping\n\n')).catch(lost); }, +env.SSE_PING_MS || 15e3); // SSE_PING_MS: ใช้ในเทสต์เท่านั้น
     // โมเดล error ก่อนตอบ: ต้องคืนช่อง Wallet ด้วย (เดิมค้าง 3 นาที → OpenCode ลองซ้ำจนช่องเต็ม 8 ช่อง)
     ctx.waitUntil((async () => {
-      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0;
+      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = '';
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           const wd = watch(activeModel, upstream.signal);
@@ -367,7 +409,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, signal: wd.signal })) {
               wd.tick();
               if (!sentAny) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
-              if (e.t) { outChars += e.t.length; await chunk({ content: e.t }); }
+              if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); }
               if (e.tc_start) { const idx = tcCount++; anthIdx.set(e.tc_start.index, idx); await chunk({ tool_calls: [{ index: idx, id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }] }); }
               if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); } }
@@ -375,18 +417,21 @@ export async function v1core(req, env, ctx, path, lg = {}) {
               if (e.stop_reason) finishReason = e.stop_reason;
               if (e.usage) usage = e.usage;
             }
-            wd.done(); break;
+            wd.done();
+            if (!sentAny && !gone && healN < HEAL_TRIES) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
+            break;
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
             if (gone) break;
             await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200));
+            if (!sentAny && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt === 0 && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
             throw e;
           }
         }
         if (tcCount > 0 && finishReason === 'stop') finishReason = 'tool_calls';
-        const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null);
+        answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
       } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
@@ -413,8 +458,8 @@ export async function agentQuality(env, days = 14) {
   }).sort((a, b) => b.n - a.n);
 }
 export const ensureRemote = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS agent_remote (chat_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, events TEXT, ask TEXT, answer TEXT, inbox TEXT, running INTEGER, updated_at INTEGER)').run();
-export const apiLog = (env, lg, status) => env.DB.prepare('INSERT INTO api_log (key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,ms,err,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-  .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, Date.now() - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, Date.now()).run().catch(() => {});
+export const apiLog = (env, lg, status) => env.DB.prepare('INSERT INTO api_log (key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,units,ms,err,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, lg.units || 0, Date.now() - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, Date.now()).run().catch(() => {});
 export const v4 = x => { const p = String(x).split('.'); return p.length === 4 && p.every(n => /^\d{1,3}$/.test(n) && +n < 256) ? p.reduce((a, n) => a * 256 + +n, 0) : null; };
 // IPv6 เป็น BigInt 128 บิต (รองรับ :: ย่อ) · null = ไม่ใช่ IPv6
 export const v6 = x => {
@@ -437,7 +482,7 @@ export const ipAllowed = (list, addr) => list.split(',').some(e => {
 // รายการโมเดล/โมเดลในแพลน เปลี่ยนไม่บ่อย: จำไว้ใน isolate 30 วินาที (แก้ในหลังบ้านมีผลภายใน 30 วิ)
 const memo = new Map();
 const cached = async (key, ms, load) => { const h = memo.get(key); if (h && h.exp > Date.now()) return h.v; const v = await load(); memo.set(key, { v, exp: Date.now() + ms }); return v; };
-const modelsCached = env => cached('models', 30e3, async () => (await env.DB.prepare('SELECT * FROM models WHERE active=1 AND public=1 ORDER BY sort').all()).results.filter(m => env[m.key_name])); // ไม่มีคีย์ใน Worker = เรียกไปก็ error (missing key): ไม่แสดงใน /v1/models เหมือนหน้าเว็บ
+const modelsCached = env => cached('models', 30e3, async () => (await env.DB.prepare('SELECT * FROM models WHERE active=1 ORDER BY sort').all()).results.filter(m => env[m.key_name])); // ไม่มีคีย์ใน Worker = เรียกไปก็ error (missing key): ไม่แสดงใน /v1/models เหมือนหน้าเว็บ
 const planModelsCached = (env, pid) => cached('pm:' + pid, 30e3, async () => new Set((await env.DB.prepare('SELECT model_id FROM plan_models WHERE plan_id=?').bind(pid).all()).results.map(x => x.model_id)));
 export async function v1(req, env, ctx, path) {
   if (path.length > 4 && path.endsWith("/")) path = path.replace(/\/+$/, ""); // /v1/credits/ = /v1/credits (บางโปรแกรมเติม / ท้าย)

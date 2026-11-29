@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
   , auto_memory INTEGER                    -- 1 = ให้ AI บันทึกความจำเอง (ค่าเริ่มต้นปิด)
   , agent_pack_from INTEGER, agent_pack_until INTEGER, agent_pack_units REAL -- แพ็กเสริม Agent ที่ซื้อด้วย Wallet
   , primary_sub_id INTEGER                  -- หลายแพลน: ใบหลัก (subscriptions.id)
+,
+  bg TEXT                                   -- พื้นหลังแชต (JSON: kind/id/dim/blur) ซิงก์เว็บกับแอปบนคอม
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -87,7 +89,7 @@ CREATE TABLE IF NOT EXISTS models (
   fallback_id INTEGER,                      -- โมเดลสำรองเมื่อตัวนี้ล่ม
   promo_pct REAL, promo_start INTEGER, promo_end INTEGER, -- โปรลดราคา % ช่วงเวลา (unix ms)
   cap_pct INTEGER NOT NULL DEFAULT 0,       -- เพดานโมเดลนี้เป็น % ของงบสัปดาห์ (0 = ไม่จำกัด) เช่น Opus 50
-  use_mult REAL, promo_mult REAL,           -- ตัวคูณหน่วยลิมิต (ว่าง = 1) / ช่วงโปร
+  use_mult REAL, cost_x REAL, promo_mult REAL,           -- ตัวคูณหน่วยลิมิต (ว่าง = 1) / ช่วงโปร
   tools TEXT,                               -- tools แบบ native: auto (ว่าง) / on / off
   first_token_s REAL, idle_s REAL,          -- นาฬิกาเฝ้าโมเดล: รอข้อความแรก / เงียบกลางทาง (วินาที ว่าง = ค่าเริ่มต้น 90/60)
   code_prompt TEXT,                         -- คำสั่งเพิ่มในโหมด Code สำหรับโมเดลนี้
@@ -240,9 +242,9 @@ CREATE TABLE IF NOT EXISTS project_files (
 );
 
 -- ระบบเพิ่มเติม (เหมือน migrate-6.sql)
-CREATE TABLE IF NOT EXISTS api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER, revoked INTEGER NOT NULL DEFAULT 0, budget REAL, models TEXT, spent REAL NOT NULL DEFAULT 0, spent_month TEXT, use_plan INTEGER NOT NULL DEFAULT 1, ip_allow TEXT, expires_at INTEGER);
+CREATE TABLE IF NOT EXISTS api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER, revoked INTEGER NOT NULL DEFAULT 0, budget REAL, models TEXT, spent REAL NOT NULL DEFAULT 0, spent_month TEXT, use_plan INTEGER NOT NULL DEFAULT 1, ip_allow TEXT, expires_at INTEGER, memory INTEGER);
 CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, amount REAL NOT NULL, from_user INTEGER NOT NULL, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER); -- โค้ดของขวัญ: โอนเงิน Wallet ให้คนอื่น
-CREATE TABLE IF NOT EXISTS api_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key_id INTEGER NOT NULL, user_id INTEGER NOT NULL, path TEXT, model TEXT, req_model TEXT, status INTEGER, tin INTEGER, tout INTEGER, charge REAL, ms INTEGER, err TEXT, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS api_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key_id INTEGER NOT NULL, user_id INTEGER NOT NULL, path TEXT, model TEXT, req_model TEXT, status INTEGER, tin INTEGER, tout INTEGER, charge REAL, ms INTEGER, err TEXT, units REAL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS api_log_key ON api_log(key_id, id);
 CREATE TABLE IF NOT EXISTS wallet_tx (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, amount REAL NOT NULL, balance_after REAL NOT NULL, kind TEXT NOT NULL, ref TEXT, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS wallet_tx_user ON wallet_tx(user_id, id);
@@ -386,3 +388,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS bot_convos_sid ON bot_convos(bot_id, sid);
 -- ดึงข้อมูลเอกสารทีละเยอะ (rows = JSON array ของแถว)
 CREATE TABLE IF NOT EXISTS extract_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, fields TEXT NOT NULL, rows TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS extract_jobs_user ON extract_jobs(user_id, id);
+
+-- จับแอคหลุม/บัญชีโจมตี: สัญญาณต่ออุปกรณ์ (IP เต็ม + user-agent + ลายนิ้วมือเบราว์เซอร์) · เห็นเฉพาะแอดมิน ใช้เชื่อมโยงบัญชีและเก็บหลักฐาน
+CREATE TABLE IF NOT EXISTS account_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, ip TEXT, ua TEXT, fp TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS account_signals_user ON account_signals(user_id, id);
+CREATE INDEX IF NOT EXISTS account_signals_ip ON account_signals(ip);
+CREATE INDEX IF NOT EXISTS account_signals_fp ON account_signals(fp);
+-- เคสแอคหลุมที่แอดมินยืนยัน/เก็บหลักฐานไว้ (ring = กลุ่มบัญชีที่โยงกัน · evidence = JSON ที่ดึงตอนสร้างเคส)
+CREATE TABLE IF NOT EXISTS abuse_cases (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, user_ids TEXT NOT NULL, evidence TEXT NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'open', admin_id INTEGER, created_at INTEGER NOT NULL);

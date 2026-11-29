@@ -197,6 +197,8 @@ test('chat summary (compact) is written by the model the chat uses, not the chea
   assert.match(t.DB.raw.prepare('SELECT summary FROM chats WHERE id=?').get(c).summary, /good summary/);
   const { SYSTEM_CODE, HISTORY_CODE } = await import('../src/core.js');
   assert.match(SYSTEM_CODE, /polished, impressive result/); assert.equal(HISTORY_CODE, 20);
+  const { CHAT_CODE_SYS } = await import("../src/ai.js"); const { CRAFT } = await import("../src/craft.js");
+  for (const s of [SYSTEM_CODE, CHAT_CODE_SYS]) { assert.ok(s.includes(CRAFT)); } assert.match(CRAFT, /innerHTML/); assert.ok(CRAFT.length < 1200, "craft rules stay short");
   cheap.close(); good.close();
 });
 
@@ -211,4 +213,15 @@ test('http:// pages redirect to https:// (301); /v1 and /api are never redirecte
   assert.notEqual((await call('https://t.test/plans')).status, 301);
   const rb = await (await call('https://t.test/robots.txt')).text();
   assert.match(rb, /Disallow: \/api\//); assert.doesNotMatch(rb, /admin|account/);
+});
+
+test('blog SEO: server-side markdown escapes HTML, keeps headings/lists/bold/links; /blog and /blog/:slug still serve the page', async () => {
+  const { mdHtml } = await import('../src/jobs.js');
+  const h = mdHtml('## หัวข้อ\nย่อหน้า **หนา** [แพลน](/plans) [x](javascript:alert(1))\n\n- a\n- b\n\n1. x\n<img src=x onerror=alert(1)>');
+  assert.match(h, /<h2>หัวข้อ<\/h2>/); assert.match(h, /<strong>หนา<\/strong>/); assert.match(h, /<a href="\/plans">แพลน<\/a>/);
+  assert.match(h, /<ul><li>a<\/li><li>b<\/li><\/ul>/); assert.match(h, /<ol><li>x<\/li><\/ol>/);
+  assert.doesNotMatch(h, /<img|javascript:"|href="javascript/); assert.match(h, /&lt;img/);
+  const t = await makeEnv(); await t.json('/api/version');
+  t.DB.raw.prepare("INSERT INTO posts (slug,title,summary,body,published) VALUES ('test-post','T','S','## H',1)").run();
+  assert.equal((await t.call('/blog')).status, 200); assert.equal((await t.call('/blog/test-post')).status, 200);
 });

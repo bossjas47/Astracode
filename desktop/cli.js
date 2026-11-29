@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // astra: Agent ของ AstraCode ในเทอร์มินัล (ใช้ใน VS Code / terminal ไหนก็ได้) · เครื่องมือชุดเดียวกับแอป Desktop
-// ใช้: ASTRA_KEY=sk-astra-... node cli.js "แก้บั๊กใน src/app.js" [--mode ask|edits|auto|plan] [--model claude-sonnet-5.5-eco] [--dir .]
+// ใช้: ASTRA_KEY=sk-astra-... node cli.js "แก้บั๊กใน src/app.js" [--mode ask|edits|auto|plan] [--model claude-sonnet-5.5] [--dir .]
 // ไม่ใส่คำสั่ง = โหมดคุยต่อเนื่อง · คีย์สร้างที่ https://astracode.panderx.xyz/developers (หักลิมิต/Wallet ตามจริง)
 const readline = require('readline');
 const path = require('path');
@@ -14,7 +14,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ?
 const keyFile = path.join(os.homedir(), '.astra', 'key');
 let key = process.env.ASTRA_KEY || arg('key') || (fs.existsSync(keyFile) ? fs.readFileSync(keyFile, 'utf8').trim() : '');
 let mode = ['ask', 'edits', 'auto', 'plan', 'yolo'].includes(arg('mode')) ? arg('mode') : 'ask';
-const model = arg('model', 'claude-sonnet-5.5-eco'), root = path.resolve(arg('dir', '.'));
+const model = arg('model', 'claude-sonnet-5.5'), root = path.resolve(arg('dir', '.'));
 const flags = new Set(['--mode', '--model', '--dir', '--key']), task = process.argv.slice(2).filter((x, i, a) => !flags.has(x) && !flags.has(a[i - 1])).join(' ').trim();
 const c = (n, s) => process.stdout.isTTY ? `\x1b[${n}m${s}\x1b[0m` : s, dim = s => c(2, s), red = s => c(31, s), green = s => c(32, s), yellow = s => c(33, s);
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });

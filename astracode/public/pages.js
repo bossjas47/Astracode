@@ -26,7 +26,7 @@ PAGES.developers = async () => {
   const draw = (newKey = '') => {
     page(nav() + `<div class="wrap" style="max-width:820px"><section class="hero" style="padding:56px 0 24px"><div class="name">Kyber API</div><h1>API สำหรับนักพัฒนา</h1><p class="muted" style="margin-top:-4px">สร้างโดย Hypatia</p>
       <p>เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p></section>
-      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         <div class="card dv-status ${canUse ? 'ok' : 'warn'}">${h3k(canUse ? '✓ พร้อมใช้ API' : 'ยังใช้ API ไม่ได้')}
           <p style="margin:0">${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
@@ -50,6 +50,7 @@ PAGES.developers = async () => {
       ${me && kstats.length ? `<div class="card">${h3k('ยอดใช้ API 14 วันล่าสุด')}<div class="ubars">${kstats.map(r => { const mx = Math.max(...kstats.map(x => x.n), 1); return `<div class="ubar" title="${r.d}: ${r.n} ครั้ง · ฿${baht(r.spent)}"><i style="height:${Math.max(4, Math.round(r.n / mx * 100))}%"></i><span>${r.d.slice(8)}</span></div>`; }).join('')}</div></div>` : ''}
         <details class="card"><summary>${h3k('แจ้งเตือนผ่าน Webhook (ไม่บังคับ)')}</summary><form id="whf" class="row stack-m" style="flex-wrap:nowrap;margin-top:10px"><input name="webhook_url" type="url" value="${esc(me.webhook_url || '')}" placeholder="https://... แจ้งเมื่อ key ใช้งบถึง 80% และ 100%"><button class="btn out sm">Save</button></form></details>`
         : `<div class="card" style="text-align:center"><p>เข้าสู่ระบบเพื่อสร้าง API key</p><a class="btn blue" href="/login?next=/developers">Log in</a></div>`}</div>
+      <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}><div id="livebox"><p class="muted">กำลังโหลด…</p></div></div>
       <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}><div class="card">${h3k('เชื่อมต่อโปรแกรมใน 3 ขั้น')}
         <div class="cstep"><b>1</b><span>เลือกโปรแกรม</span></div>
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -122,7 +123,21 @@ PAGES.developers = async () => {
       try { const r = await api('/keys', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); keys.splice(0, keys.length, ...await api('/keys')); draw(r.key); }
       catch (x) { $('#ke').textContent = x.message; }
     });
-    const setTab = t => { tab = t; app.querySelectorAll('[data-dt]').forEach(x => x.classList.toggle('on', x.dataset.dt === t)); app.querySelectorAll('[data-pane]').forEach(x => x.hidden = x.dataset.pane !== t); };
+    const liveDraw = async () => { const box = $('#livebox'); if (!box || !me) return;
+      const d = await api('/keys/live').catch(x => ({ error: x.message })); if (d.error) return box.innerHTML = `<p class="bad">${esc(d.error)}</p>`;
+      if (!d.keys.length) return box.innerHTML = '<p class="muted">ยังไม่มี API key</p>';
+      const mx = Math.max(0.1, ...d.hourly.map(h => h.pct || 0)), pc = v => v == null ? '-' : (v < 0.1 && v > 0 ? '<0.1' : v) + '%';
+      box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>ลิมิตเดือนที่ API ใช้ · 24 ชม.ล่าสุด (รายชั่วโมง)</b><span class="muted" style="font-size:12px">อัปเดตทุก 30 วินาที${d.heals_24h ? ` · ซ่อมคำตอบพังให้อัตโนมัติ ${d.heals_24h} ครั้ง` : ''}</span></div>
+        <div class="lv-bars">${d.hourly.map(h => `<i title="${h.n} คำขอ · ${pc(h.pct)}" style="height:${Math.max(2, (h.pct || 0) / mx * 100)}%;${(h.pct || 0) >= d.burn_pct ? 'background:#c25b3a' : ''}"></i>`).join('')}</div>
+        <p class="muted" style="font-size:12px;margin:4px 0 0">ถ้าชั่วโมงไหนใช้เกิน ${d.burn_pct}% ของลิมิตเดือน แท่งจะเป็นสีส้ม และระบบอีเมลเตือน (วันละครั้ง) · ไม่ตัดการทำงาน</p></div>
+        ${d.keys.map(k => `<div class="card${k.hot ? ' lv-hot' : ''}"><div class="row" style="justify-content:space-between"><b>${esc(k.name)}</b><span class="muted" style="font-size:12px">${k.last ? 'ล่าสุด ' + new Date(k.last).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : 'ยังไม่ได้ใช้ใน 24 ชม.'}${k.memory ? ' · 🧠 Memory' : ''}</span></div>
+          ${k.hot ? `<p class="lv-warn">${ic('alert', 'sm')} 1 ชม.ที่ผ่านมาใช้ไป ${pc(k.pct1)} ของลิมิตเดือน เร็วผิดปกติ · เช็กว่ามี agent/MCP วนทำงานอยู่ไหม</p>` : ''}
+          <div class="lv-grid"><div><small>1 ชม.</small><b>${k.n1}</b><span>คำขอ · ${pc(k.pct1)}</span></div><div><small>24 ชม.</small><b>${k.n24}</b><span>คำขอ · ${pc(k.pct24)}</span></div><div><small>คำขอใหญ่สุด</small><b>${k.peak_k}K</b><span>${k.peak_k >= 200 ? 'token · ใหญ่มาก: สั่ง /compact หรือเริ่มแชตใหม่ ลิมิตจะอยู่นานขึ้น' : 'token'}</span></div><div><small>error</small><b>${k.err24}</b><span>เฉลี่ย ${(k.ms / 1000).toFixed(1)} วิ</span></div></div>
+          ${k.models.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>คำขอ</th><th>ลิมิต</th><th>เฉลี่ยต่อคำขอ</th></tr>${k.models.map(m => `<tr><td>${esc(m.model)}</td><td>${m.n}</td><td>${pc(m.pct)}</td><td>${m.tin_k}K token</td></tr>`).join('')}</table></div>` : ''}</div>`).join('')}`;
+    };
+    let liveT = null;
+    const setTab = t => { clearInterval(liveT); if (t === 'live') { liveDraw(); liveT = setInterval(() => { if (!document.hidden && $('#livebox')) liveDraw(); else if (!$('#livebox')) clearInterval(liveT); }, 30e3); }
+      tab = t; app.querySelectorAll('[data-dt]').forEach(x => x.classList.toggle('on', x.dataset.dt === t)); app.querySelectorAll('[data-pane]').forEach(x => x.hidden = x.dataset.pane !== t); };
     app.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => setTab(b.dataset.dt));
     app.querySelectorAll('[data-goto]').forEach(b => b.onclick = e => { e.preventDefault(); setTab(b.dataset.goto); scrollTo(0, 0); });
     app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
@@ -154,12 +169,19 @@ PAGES.developers = async () => {
       sheet('ตั้งค่า ' + esc(k.name), `<form class="kset sheet-form"><label>งบต่อเดือน (บาท) เว้นว่าง = ไม่จำกัด</label><input name="budget" type="number" min="0" step="any" value="${k.budget ?? ''}" placeholder="ไม่จำกัด">
         <label class="sw-row"><span class="sw"><input type="checkbox" name="use_plan" ${k.use_plan !== 0 ? 'checked' : ''}><span></span></span>หักจากลิมิตแพลนก่อน (ถ้าแพลนรองรับ)</label>
         <label>โมเดลที่ key นี้ใช้ได้ (ไม่เลือก = ทุกโมเดล)</label><div class="chips-sel">${pr.models.map(m => `<label><input type="checkbox" name="m" value="${slug(m.name)}" ${k.models?.split(',').includes(slug(m.name)) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div>
+        <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" id="kmem" ${k.memory ? 'checked' : ''}><span></span></span>Kyber Memory: จำโปรเจกต์ข้ามเซสชัน</label>
+        <p class="muted" style="font-size:12.5px;margin:2px 0 6px">AI จำโครงสร้าง การตัดสินใจ และบั๊กที่เคยแก้ของแต่ละโปรเจกต์ (แยกตามโฟลเดอร์ที่เปิด Claude Code/OpenCode) เปิดใหม่ไม่ต้องอ่านทั้งโปรเจกต์ซ้ำ · ไม่เก็บรหัสผ่าน/คีย์ · <a href="#" id="kmemv">ดู/ล้างความจำ</a></p>
         <details style="margin-top:10px"><summary class="muted">จำกัด IP (สำหรับเซิร์ฟเวอร์)</summary><input name="ip_allow" value="${esc(k.ip_allow || '')}" placeholder="203.0.113.7, 198.51.100.0/24" style="margin-top:6px"></details>
-        <button class="btn blue" style="margin-top:14px">บันทึก</button></form>`, (d, close) => d.querySelector('form').onsubmit = async e => {
+        <button class="btn blue" style="margin-top:14px">บันทึก</button></form>`, (d, close) => {
+        d.querySelector('#kmem').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { memory: e.target.checked } }); k.memory = e.target.checked ? 1 : null; toast(e.target.checked ? 'เปิด Kyber Memory แล้ว' : 'ปิด Kyber Memory แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
+        d.querySelector('#kmemv').onclick = async e => { e.preventDefault(); const rows = await api('/keys/' + k.id + '/memory').catch(() => []);
+          sheet('ความจำของ ' + esc(k.name), (rows.length ? rows.map(r => `<div class="card"><b>${esc(r.name || 'project')}</b> <span class="muted">· ${r.reqs} คำขอ</span><pre style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(r.summary || 'ยังไม่ได้สรุป (สรุปครั้งแรกหลังคำขอที่ 3)')}</pre></div>`).join('') : '<p class="muted">ยังไม่มีความจำ · เปิดสวิตช์แล้วใช้งานผ่าน Claude Code/OpenCode สักพัก</p>') + (rows.length ? '<button class="btn red sm" id="kmemx">ล้างความจำทั้งหมดของ key นี้</button>' : ''),
+            (d2, c2) => d2.querySelector('#kmemx')?.addEventListener('click', async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ key นี้?', { title: 'ล้างความจำ', ok: 'ล้าง', danger: true })) { await api('/keys/' + k.id + '/memory', { method: 'DELETE' }); c2(); toast('ล้างแล้ว', 'ok'); } })); };
+        d.querySelector('form').onsubmit = async e => {
         e.preventDefault(); const fd = new FormData(e.target);
         try { await api('/keys/' + k.id, { method: 'PUT', body: { budget: fd.get('budget'), models: fd.getAll('m'), use_plan: fd.get('use_plan') ? 1 : 0, ip_allow: fd.get('ip_allow') } }); keys.splice(0, keys.length, ...await api('/keys')); close(); toast('บันทึกแล้ว', 'ok'); draw(); }
         catch (x) { toast(x.message, 'bad'); }
-      });
+      }; });
     });
     app.querySelectorAll('[data-lg]').forEach(b => b.onclick = async () => { // คำขอล่าสุดของ key
       try { const rows = await api('/keys/' + b.dataset.lg + '/log'); sheet('ประวัติคำขอล่าสุด', rows.length ? `<div class="tw"><table class="tbl"><tr><th>เวลา</th><th>endpoint</th><th>model</th><th>status</th><th>in/out</th><th>cache</th><th>TTFT</th><th>฿</th><th>ms</th></tr>${rows.map(r => { const cp = r.tin > 0 && r.tcr > 0 ? Math.round(r.tcr / r.tin * 100) : 0; return `<tr><td>${new Date(r.created_at).toLocaleString(LOC)}</td><td><code>${esc(r.path)}</code></td><td>${esc(r.model || '-')}</td><td class="${r.status < 400 ? 'ok' : 'bad'}" title="${esc(r.err || '')}">${r.status}</td><td>${r.tin}/${r.tout}</td><td class="${cp >= 50 ? 'ok' : 'muted'}" title="${r.tcr ? r.tcr.toLocaleString() + ' tokens' : ''}">${cp ? cp + '%' : '-'}</td><td class="muted">${r.ttft ? r.ttft + 'ms' : '-'}</td><td>${r.charge}</td><td>${r.ms}</td></tr>`; }).join('')}</table></div>` : 'ยังไม่มีคำขอ (เก็บ 30 วัน)'); }
@@ -259,10 +281,24 @@ PAGES.status = async () => {
   page(nav() + `<div class="wrap" style="max-width:820px"><section class="hero" style="padding:56px 0 24px"><h1>สถานะระบบ</h1>
     <p class="${down.length ? 'warn' : 'ok'}" style="font-size:19px">${down.length ? `${ic('alert', 'sm')} บางโมเดลมีปัญหา: ` + down.map(m => esc(m.name)).join(', ') : '● ระบบทำงานปกติ'}</p>
     <p class="muted">อัปเดต ${when(d.updated)}</p></section>
-    ${d.models.map(m => `<div class="card st"><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.state === 'down' ? `${ic('alert', 'sm')} ล่ม · สลับโมเดลสำรองอัตโนมัติ` : m.down ? `${ic('alert', 'sm')} ไม่เสถียร` : '● ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
+    ${d.models.map(m => `<div class="card st"><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.routed || m.state === 'down' ? `${ic('alert', 'sm')} ต้นทางขัดข้อง · ใช้ตัวสำรองให้อัตโนมัติ` : m.down ? `${ic('alert', 'sm')} ไม่เสถียร` : '● ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
+      <div class="st-meta muted">${m.ok24 != null ? `<span>สำเร็จ 24 ชม. <b>${m.ok24}%</b></span>` : '<span>24 ชม.: ยังไม่มีการใช้งาน</span>'}${m.ttft ? `<span>เริ่มตอบเฉลี่ย <b>${(m.ttft / 1000).toFixed(1)} วิ</b></span>` : ''}${m.n24 ? `<span>${m.n24.toLocaleString(LOC)} ข้อความ</span>` : ''}</div>
       <div class="bars">${m.days.map(x => { const t = x.ok + x.err, r = t ? x.err / t : 0; return `<i class="${!t ? 'none' : r > 0.2 ? 'bad' : r > 0 ? 'mid' : 'good'}" title="${new Date(x.d).toLocaleDateString(LOC)} · สำเร็จ ${x.ok} · ผิดพลาด ${x.err}"></i>`; }).join('')}</div>
       <div class="row muted" style="font-size:12px"><span>30 วันก่อน</span><span class="sp"></span><span>วันนี้</span></div></div>`).join('')}
-    <p class="muted" style="text-align:center">สีเทา = ไม่มีการใช้งานวันนั้น · มีปัญหา? <a href="/support">แจ้งเรา</a></p>${footer()}</div>`);
+    <p class="muted" style="text-align:center">สีเทา = ไม่มีการใช้งานวันนั้น · มีปัญหา? <a href="/support">แจ้งเรา</a></p>
+    <section class="card st-open"><h2>ผลทดสอบจริงที่เราเปิดเผย</h2>
+      <p class="muted">ทดสอบผ่าน API จริงของ Kyber ด้วย Kyber Harness ตัวเดียวกับแอปบนคอม · ตรวจผลด้วยเบราว์เซอร์จริงที่โมเดลมองไม่เห็น</p>
+      <table class="st-tbl"><tr><th>งาน</th><th>โมเดล</th><th>ผลตรวจ</th><th>เวลา</th><th>ต้นทุน</th><th>Cache</th></tr>
+        <tr><td rowspan="2">แอป Kanban 4 ไฟล์ แก้ต่อ 3 รอบ</td><td>Opus 5.5 Agent</td><td>16/16</td><td>5.1 นาที</td><td>฿8.82</td><td>62%</td></tr>
+        <tr><td>Opus 5.5 Eco</td><td>16/16</td><td>8.4 นาที</td><td>฿10.33</td><td>20%</td></tr>
+        <tr><td rowspan="2">เว็บร้านกาแฟ (เฉลี่ย 2 รอบ)</td><td>Opus 5.5 Agent</td><td>6/6</td><td>2.4 นาที</td><td>฿3.61</td><td>57%</td></tr>
+        <tr><td>Opus 5.5 Eco</td><td>6/6</td><td>4.9 นาที</td><td>฿4.61</td><td>25%</td></tr></table>
+      <p class="muted" style="font-size:12.5px">ทดสอบ 27 พ.ย. 2026 · ต้นทุน = token ที่ผู้ให้บริการรายงาน × ราคาต้นทุน · ผลของงานอื่นอาจต่างจากนี้</p></section>
+    <section class="card st-open"><h2>สิ่งที่เราทำเพื่อให้ตรวจสอบได้</h2><ul class="st-list">
+      <li>ทุกคำตอบแสดง token และลิมิตที่ใช้จริงใต้ข้อความ</li>
+      <li>ถ้าโมเดลที่เลือกขัดข้อง ระบบสลับไปตัวสำรองอัตโนมัติ และบอกในแชตว่าตอบด้วยตัวไหน</li>
+      <li>สถานะและอัตราสำเร็จในหน้านี้ คำนวณจากการใช้งานจริงของลูกค้าทุกคน ไม่ได้ใส่ตัวเลขเอง</li>
+      <li>โมเดลที่ต้นทางเลิกให้บริการ เราซ่อนจากรายการทันที ไม่ปล่อยให้ลูกค้าเลือกแล้วเจอ error</li></ul></section>${footer()}</div>`);
 };
 
 // ---------- ใบเสร็จ (พิมพ์ / บันทึกเป็น PDF) ----------
@@ -606,4 +642,32 @@ PAGES.translate = async () => {
   };
   $('#tfile').onchange = e => { go1(e.target.files); e.target.value = ''; };
   const z = $('#tdrop'); z.ondragover = e => { e.preventDefault(); z.classList.add('on'); }; z.ondragleave = () => z.classList.remove('on'); z.ondrop = e => { e.preventDefault(); z.classList.remove('on'); go1(e.dataTransfer.files); };
+};
+
+// ---------- หน้าเปิดตัว Kyber 2.5 ----------
+PAGES.kyber25 = async () => {
+  const f = (t, d) => `<div class="k25-f"><b>${t}</b><p>${d}</p></div>`;
+  page(nav() + `<div class="k25">
+  <section class="k25-hero">
+    <h1>Kyber 2.5<br><span>เร็วขึ้น เสถียรขึ้น โปร่งใสกว่าเดิม</span></h1>
+    <p class="k25-sub">อัปเดตใหญ่ทั้งเว็บ แอปบนคอม และ API: Agent ที่ฟังคุณทันที งานไม่หยุดแม้สลับแชต และโมเดลขัดข้องเมื่อไหร่ ระบบสลับตัวสำรองให้ก่อนคุณจะเห็น error</p>
+    <div class="k25-cta"><a class="btn blue" href="/chat">เริ่มใช้ Kyber 2.5</a><a class="btn out" href="/status">ดูสถานะระบบแบบสด</a></div></section>
+  <section class="k25-shot"><img src="/img/k25-agent.png" alt="การ์ดงาน Agent ของ Kyber 2.5 แสดงแผนงาน ขั้นตอน และโค้ดที่แก้แบบสด" width="1532" height="880" loading="lazy"></section>
+  <section class="k25-sec"><h2>Agent ที่ทำงานเหมือนเพื่อนร่วมทีม</h2><div class="k25-grid">
+    ${f('เห็นทุกขั้นตอนแบบสด', 'แผนงาน ขั้นตอนที่ทำ โค้ดที่เพิ่งแก้ เวลาที่ใช้ และลิมิตที่กิน อยู่ในการ์ดเดียว')}
+    ${f('พิมพ์แทรกแล้วมีผลทันที', 'สั่งเปลี่ยนกลางทาง AI หยุดสิ่งที่กำลังพิมพ์แล้วอ่านคำสั่งใหม่ทันที แนบรูปไปด้วยได้')}
+    ${f('สั่งงานถัดไปไว้ในคิว', 'พิมพ์ระหว่างที่ AI ทำงาน ข้อความเข้าคิวและส่งให้เองเมื่องานเสร็จ')}
+    ${f('สลับแชตได้ งานไม่หยุด', 'เปิดหลายงานพร้อมกัน งานเดิมทำต่อเบื้องหลัง เสร็จแล้วแจ้งเตือน')}
+    ${f('หลุดกลางทาง ทำต่อเอง', 'การเชื่อมต่อกับโมเดลขาด ระบบทำต่อจากจุดเดิมให้อัตโนมัติ ไม่ต้องกดทำต่อ')}
+    ${f('ถามเฉพาะที่ควรถาม', 'โหมดทำเองทั้งหมดถามเฉพาะคำสั่งที่อันตรายจริง เช่น ลบไฟล์ ไม่ถามรัวๆ อีกต่อไป')}</div></section>
+  <section class="k25-sec"><h2>เสถียรขึ้นในจุดที่คุณไม่ต้องเห็น</h2><div class="k25-grid">
+    ${f('สลับตัวสำรองตั้งแต่ครั้งแรก', 'ถ้าต้นทางปิดช่องทางหรือเครดิตหมด คำขอถัดไปไปตัวสำรองทันที ไม่ต้องรอ error ซ้ำ')}
+    ${f('API ใช้กับโปรแกรมเขียนโค้ดได้ครบ', 'Cline, OpenCode, Claude Code และโปรแกรมที่ส่งค่า temperature ใช้ได้ทุกโมเดล')}
+    ${f('งานใหญ่ไม่โดนตัดกลางทาง', 'โมเดลรุ่น Agent รอคิดได้นานขึ้นสำหรับงานใหญ่ เช่น เขียนบอทเทรดทั้งไฟล์')}</div></section>
+  <section class="k25-sec"><h2>ทดสอบจริง เปิดเผยตัวเลข</h2>
+    <p class="muted">Opus 5.5 Agent เทียบ Opus 5.5 Eco ทำแอป Kanban 4 ไฟล์ แล้วสั่งแก้ต่อ 3 รอบ ผ่าน Kyber Harness ตรวจด้วยเบราว์เซอร์จริง 16 ข้อ</p>
+    <div class="k25-stats"><div><b>16/16</b><small>ผ่านการตรวจทั้งคู่</small></div><div><b>1.6 เท่า</b><small>Agent เร็วกว่า (5.1 เทียบ 8.4 นาที)</small></div><div><b>62%</b><small>cache ติด เทียบกับ 20%</small></div><div><b>−15%</b><small>ต้นทุนรวมต่องาน</small></div></div>
+    <p class="muted" style="font-size:13px">ดูตัวเลขทั้งหมดและอัตราสำเร็จของทุกโมเดลแบบสดได้ที่ <a href="/status">หน้าสถานะระบบ</a> ซึ่งคำนวณจากการใช้งานจริงของลูกค้าทุกคน</p></section>
+  <section class="k25-end"><h2>ลอง Kyber 2.5 วันนี้</h2><p class="muted">แอปบนคอมจะอัปเดตเอง หรือโหลดรุ่นล่าสุดได้เลย</p><div class="k25-cta"><a class="btn blue" href="/chat">เปิดแชต</a><a class="btn out" href="/download/desktop?os=win">ดาวน์โหลดแอปคอม</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
+  ${footer()}</div>`);
 };

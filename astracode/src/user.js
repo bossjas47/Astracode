@@ -1,4 +1,5 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
+export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, event, getSetting, getSettings, mail, mailBox, newToken, notify, origin, siteUrl, walletAdd } from './billing.js';
@@ -73,6 +74,33 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const u2 = await DB.prepare('SELECT * FROM users WHERE id=?').bind(u.id).first(), list = await creditList(env, u.id);
     return json({ ok: true, credits: list, left: list.reduce((a, x) => a + x.n, 0), usage: await usageStatus(env, u2, plan) });
   }
+  // ซื้อรีเซ็ตลิมิตด้วย Wallet: เลือกคืน 25/50/75/100% ของลิมิตรอบนี้ · คิดเงินตามหน่วยที่คืนได้จริง (ไม่เกินที่ใช้ไป) × reset_markup (ค่าเริ่มต้น 1.3 = ต้นทุนจริง +30%)
+  // คืนลิมิตด้วยแถว usage หน่วยติดลบ (cost 0, src='reset') ในรอบปัจจุบัน → % ลิมิตลดลงทันที ประวัติการใช้จริงไม่ถูกแก้
+  if (path === '/api/limits/buy') {
+    const plan = await planOf(env, u);
+    if ((await getSetting(env, 'reset_buy_on')) !== '1') return err('ยังไม่เปิดขายรีเซ็ตลิมิต', 404); // แอดมินเปิดในหลังบ้าน (reset_buy_on = 1)
+    if (!plan || !(plan.price > 0) || !(plan.limit_week > 0)) return err('ซื้อรีเซ็ตได้เฉพาะแพลนที่เสียเงิน', 400);
+    if (plan._team?.shared_pool) return err('แพลนทีมใช้ลิมิตรวมกัน ซื้อรีเซ็ตเองไม่ได้ ติดต่อแอดมิน', 400);
+    const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week);
+    const mk = +(await getSetting(env, 'reset_markup')) > 0 ? +(await getSetting(env, 'reset_markup')) : RESET_MARKUP;
+    const quote = pct => { const units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100; return { pct, units, restore_pct: Math.round(units / plan.limit_week * 1000) / 10, price: units > 0 ? Math.max(5, Math.ceil(units * mk)) : 0 }; };
+    if (M === 'GET') return json({ used_pct: st.pctWeek || 0, balance: u.balance, options: RESET_PCTS.map(quote) });
+    if (M !== 'POST') return err('not found', 404);
+    if (await limited(env, 'rbuy:' + u.id, 10, 60e3)) return err('กดเร็วเกินไป รอสักครู่', 429);
+    const b = await req.json().catch(() => ({})); if (!RESET_PCTS.includes(+b.pct)) return err('เลือก 25, 50, 75 หรือ 100%');
+    const q = quote(+b.pct); if (!(q.units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ไม่ต้องรีเซ็ต');
+    if (b.price != null && +b.price !== q.price) return err('ราคาเปลี่ยนแล้ว (ลิมิตที่ใช้ไปเปลี่ยน) ลองใหม่อีกครั้ง', 409);
+    const paid = await DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(q.price, u.id).first();
+    if (!paid) return err(`ยอดใน Wallet ไม่พอ (ต้องใช้ ฿${q.price})`, 402);
+    const now = Date.now(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null;
+    await DB.batch([
+      DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -q.price, paid.balance, 'reset', `รีเซ็ตลิมิต ${q.pct}%`, now),
+      DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${subId ? ',?' : ''})`).bind(u.id, -q.units, now, ...(subId ? [subId] : [])),
+    ]);
+    await logReset(env, u.id, 'buy', `${q.pct}% (฿${q.price})`, { by: u.email });
+    await audit(env, u, 'buy limit reset', { pct: q.pct, units: q.units, price: q.price });
+    return json({ ok: true, ...q, balance: paid.balance, usage: await usageStatus(env, u, plan) });
+  }
   if (path === '/api/limits/history' && M === 'GET') { // ประวัติสิทธิ์รีเซ็ตของตัวเอง
     await creditsInit(env);
     return json((await DB.prepare('SELECT kind,scope,n,expires_at,created_at FROM reset_log WHERE user_id=? ORDER BY id DESC LIMIT 20').bind(u.id).all()).results);
@@ -81,6 +109,13 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     await DB.prepare('UPDATE users SET instructions=COALESCE(?,instructions), wallet_overflow=COALESCE(?,wallet_overflow), auto_renew=COALESCE(?,auto_renew) WHERE id=?')
       .bind(typeof b.instructions === 'string' ? b.instructions.slice(0, 3000) : null, 'wallet_overflow' in b ? (b.wallet_overflow ? 1 : 0) : null, 'auto_renew' in b ? (b.auto_renew ? 1 : 0) : null, u.id).run();
+    if ('bg' in b) { // พื้นหลังแชต: none / ภาพสำเร็จรูป (preset) / 3D / รูปที่ผู้ใช้อัปโหลด (ของตัวเองเท่านั้น)
+      const g = b.bg && typeof b.bg === 'object' ? b.bg : null, kind = ['preset', '3d', 'img'].includes(g?.kind) ? g.kind : null;
+      const id = kind === 'img' ? (new RegExp(`^/api/img/${u.id}/[\\w-]+\\.(jpg|png)$`).test(String(g.id)) ? String(g.id) : null) : /^[a-z0-9-]{1,24}$/.test(String(g?.id || '')) ? String(g.id) : null;
+      if (kind && !id) return err('พื้นหลังไม่ถูกต้อง');
+      const v = kind ? JSON.stringify({ kind, id, dim: Math.min(85, Math.max(0, Math.round(+g.dim || 0))), blur: Math.min(20, Math.max(0, Math.round(+g.blur || 0))) }) : null;
+      await DB.prepare('UPDATE users SET bg=? WHERE id=?').bind(v, u.id).run();
+    }
     if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(b.auto_compact ? 1 : 0, u.id).run();
     if ('cc_first' in b) await DB.prepare('UPDATE users SET cc_first=? WHERE id=?').bind(b.cc_first ? 1 : null, u.id).run(); // เครดิต Claude ที่แถม: ใช้ก่อนลิมิตหรือไม่
     if ('auto_memory' in b) await DB.prepare('UPDATE users SET auto_memory=? WHERE id=?').bind(b.auto_memory ? 1 : 0, u.id).run();
@@ -94,6 +129,13 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if ('auto_renew' in b && await multiOn(env)) await DB.prepare('UPDATE subscriptions SET auto_renew=? WHERE id=(SELECT primary_sub_id FROM users WHERE id=?)').bind(b.auto_renew ? 1 : 0, u.id).run().catch(() => {}); // หลายแพลน: สวิตช์เดิมของบัญชี = ใบหลัก
     if (b.auto_renew === false && typeof b.reason === 'string' && b.reason.trim()) await event(env, 'cancel', null, `${u.email}: ${b.reason.trim().slice(0, 300)}`); // เหตุผลที่ปิดต่ออายุ ให้แอดมินดูในเหตุการณ์ระบบ
     return json({ ok: true });
+  }
+  if (path === '/api/me/bg' && M === 'POST') { // อัปโหลดรูปพื้นหลังแชต (หน้าเว็บย่อเป็น JPEG ≤ 2560px ก่อนส่ง)
+    if (await limited(env, 'bgup:' + u.id, 20, 3600e3)) return err('อัปโหลดบ่อยเกินไป ลองใหม่ภายหลัง', 429);
+    const d = String((await req.json().catch(() => ({}))).image || ''), m = d.match(/^data:(image\/(?:jpeg|png));base64,/);
+    if (!m) return err('รองรับรูป JPG หรือ PNG'); const b64s = d.slice(m[0].length);
+    if (b64s.length > 4e6) return err('รูปใหญ่เกิน 3MB');
+    return json({ url: await putImage(env, u.id, m[1], b64s) });
   }
   if (path === '/api/memories/import' && M === 'POST') { // นำเข้าความจำจาก ChatGPT/Claude: วางข้อความ แยกเป็นข้อ ๆ ข้ามที่ซ้ำ เติมจนครบ 50
     const raw = String((await req.json().catch(() => ({}))).text || '').slice(0, 30000);
@@ -148,7 +190,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const plan = await planOf(env, u), from = Date.now() - 30 * DAY;
     const days = (await DB.prepare("SELECT date((created_at+25200000)/1000,'unixepoch') d, COUNT(*) n, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(units) units FROM usage WHERE user_id=? AND created_at>=? GROUP BY d ORDER BY d").bind(u.id, from).all()).results;
     const models = (await DB.prepare('SELECT m.name, COUNT(*) n, SUM(x.tokens_in+x.tokens_out) tok FROM usage x LEFT JOIN models m ON m.id=x.model_id WHERE x.user_id=? AND x.created_at>=? GROUP BY x.model_id ORDER BY tok DESC LIMIT 8').bind(u.id, from).all()).results;
-    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตสัปดาห์
+    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตเดือน
   }
   if (path === '/api/notifications') { // กระดิ่ง: คำนวณจากข้อมูลที่มีอยู่ ไม่มีตารางใหม่ (อ่านแล้ว/ยัง เก็บฝั่งเบราว์เซอร์)
     const now = Date.now(), out = [];
@@ -158,7 +200,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
-    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตสัปดาห์เต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตสัปดาห์ไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
     return json(out.sort((a, b) => b.t - a.t));
   }
   if (path === '/api/gift') { // โค้ดของขวัญ: ตัดเงินจาก Wallet ของผู้ให้ คนรับกรอกโค้ดแล้วเงินเข้า Wallet
@@ -216,6 +258,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!await claimCoupon(env, c.code, u.id)) return err('คุณใช้คูปองนี้ไปแล้ว หรือคูปองเต็มสิทธิ์แล้ว'); // atomic: กันกดซ้ำพร้อมกัน และกันเกิน max_uses เมื่อหลายคนกดพร้อมกัน
     return json({ ok: true, amount: c.value, balance: await walletAdd(env, u.id, c.value, 'coupon', c.code) });
   }
+  if (path === '/api/keys/live' && M === 'GET') { const { liveStats } = await import('./apiplus.js'); return json(await liveStats(env, u, await planOf(env, u))); } // Live Dashboard ต่อ key
+  if ((r = path.match(/^\/api\/keys\/(\d+)\/memory$/)) && (M === 'GET' || M === 'DELETE')) { const { memoryApi } = await import('./apiplus.js'); return memoryApi(env, u, +r[1], M); } // Kyber Memory: ดู/ล้างโน้ตโปรเจกต์ของ key
   if (path === '/api/keys/stats') {
     const from = Date.now() - 14 * DAY;
     const rows = (await DB.prepare("SELECT date((created_at+25200000)/1000,'unixepoch') d, COUNT(*) n, COALESCE(SUM(-amount),0) spent FROM wallet_tx WHERE user_id=? AND kind='api' AND created_at>=? GROUP BY d ORDER BY d").bind(u.id, from).all()).results;
@@ -228,7 +272,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const { setupApi } = await import('./setup.js'); return setupApi(req, env, u, new URL(req.url).origin);
   }
   if (path === '/api/keys') {
-    if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
+    if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
     if (M === 'POST' && !((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
     if (M === 'POST' && (await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n >= 10) return err('สร้าง key ได้สูงสุด 10 อัน');
@@ -242,7 +286,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if ((r = path.match(/^\/api\/keys\/(\d+)$/)) && M === 'DELETE') { await DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=? AND user_id=?').bind(r[1], u.id).run(); return json({ ok: true }); }
   if ((r = path.match(/^\/api\/keys\/(\d+)$/)) && M === 'PUT') { // งบต่อเดือน (บาท) และโมเดลที่ key นี้ใช้ได้
-    const b = await req.json(), budget = b.budget === '' || b.budget == null ? null : Math.round(+b.budget * 10000) / 10000;
+    const b = await req.json();
+    if (Object.keys(b).length === 1 && 'memory' in b) { await DB.prepare('UPDATE api_keys SET memory=? WHERE id=? AND user_id=? AND revoked=0').bind(b.memory ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // Kyber Memory เปิด/ปิดต่อ key (ไม่แตะค่าอื่น)
+    const budget = b.budget === '' || b.budget == null ? null : Math.round(+b.budget * 10000) / 10000;
     if (budget != null && !(budget >= 0)) return err('งบต้องเป็นตัวเลข 0 ขึ้นไป');
     const models = Array.isArray(b.models) && b.models.length ? b.models.map(String).filter(x => /^[a-z0-9.-]{1,80}$/.test(x)).slice(0, 50).join(',') : null;
     const usePlan = 'use_plan' in b ? (b.use_plan ? 1 : 0) : 1;
@@ -292,10 +338,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const row = await DB.prepare('SELECT * FROM agent_remote WHERE chat_id=? AND user_id=?').bind(+r[1], u.id).first();
     if (!row) return json(null);
     const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }; // แถวที่ JSON พังจากบั๊กเดิม: แสดงว่างแทน error
-    if (M === 'GET') return json({ events: parse(row.events || '[]', []).slice(-120), ask: row.ask ? parse(row.ask, null) : null, running: !!row.running, updated_at: row.updated_at, live: Date.now() - row.updated_at < 20e3 });
+    if (M === 'GET') { const mc = await DB.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=?').bind(+r[1]).first(); return json({ events: parse(row.events || '[]', []).slice(-120), ask: row.ask ? parse(row.ask, null) : null, running: !!row.running, updated_at: row.updated_at, live: Date.now() - row.updated_at < 20e3, msgs: mc?.n || 0 }); } // msgs: จำนวนข้อความในแชต · มือถือ/เว็บเห็นว่าเพิ่ม → โหลดข้อความใหม่ (แชตเดียวกับบนคอม)
     const b = await req.json().catch(() => ({}));
     if (r[2] === '/answer') { if (!['yes', 'all', 'no'].includes(b.v)) return err('คำตอบไม่ถูกต้อง'); await DB.prepare('UPDATE agent_remote SET answer=?, ask=NULL WHERE chat_id=?').bind(JSON.stringify({ id: +b.id, v: b.v }), +r[1]).run(); return json({ ok: true }); }
-    if (r[2] === '/say') { const t = String(b.text || '').trim().slice(0, 20000); if (!t) return err('ข้อความว่าง'); const inbox = [...parse(row.inbox || '[]', []), t].slice(-10); await DB.prepare('UPDATE agent_remote SET inbox=? WHERE chat_id=?').bind(JSON.stringify(inbox), +r[1]).run(); return json({ ok: true }); }
+    if (r[2] === '/say') { const t = String(b.text || '').trim().slice(0, 20000); if (!t) return err('ข้อความว่าง'); await DB.prepare('INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?)').bind(+r[1], 'user', '📱 ' + t, Date.now()).run(); /* บันทึกลงแชตทันที ทุกเครื่องเห็นข้อความเดียวกัน */ const inbox = [...parse(row.inbox || '[]', []), t].slice(-10); await DB.prepare('UPDATE agent_remote SET inbox=? WHERE chat_id=?').bind(JSON.stringify(inbox), +r[1]).run(); return json({ ok: true }); }
     return err('not found', 404);
   }
   // แพ็กเสริม Agent: ซื้อด้วย Wallet ได้โควตาใช้ Agent (แอป Desktop / คลาวด์) แยกจากลิมิตแชต · ปิดไว้จนแอดมินเปิด (agent_pack_enabled)
@@ -381,6 +427,23 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     ctx.waitUntil(notify(env, `🎫 เรื่องใหม่จาก ${u.email}: ${subject}`));
     return json({ ok: true, id: t.id });
   }
+  if (path === '/api/bugreport' && M === 'POST') { // ปุ่ม "แจ้งปัญหา": ข้อความ + ภาพหน้าจอ (≤3) + ข้อมูลเครื่อง/หน้า/error ล่าสุด → เปิดเรื่องในหลังบ้าน (ติดต่อ) + แจ้งแอดมิน
+    const b = await req.json().catch(() => ({})), text = String(b.text || '').trim().slice(0, 4000);
+    if (text.length < 3) return err('เล่าปัญหาสั้น ๆ ก่อนส่ง');
+    if (await limited(env, 'bug:' + u.id, 10, DAY)) return err('แจ้งปัญหาได้วันละ 10 ครั้ง', 429);
+    const shots = []; for (const d of (Array.isArray(b.images) ? b.images : []).slice(0, 3)) {
+      if (typeof d !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(d) || d.length > 3e6) continue;
+      if (env.SLIPS) { const ext = d.includes('image/png') ? 'png' : 'jpg', name = 'bug-' + rand(10); await env.SLIPS.put(`img/${u.id}/${name}.${ext}`, unb64(d.slice(d.indexOf(',') + 1)), { httpMetadata: { contentType: ext === 'png' ? 'image/png' : 'image/jpeg' } }); shots.push(`/api/img/${u.id}/${name}.${ext}`); }
+    }
+    const m = b.meta && typeof b.meta === 'object' ? b.meta : {}, line = (k, v) => v ? `${k}: ${String(v).slice(0, 300)}\n` : '';
+    const errs = (Array.isArray(m.errors) ? m.errors : []).slice(-10).map(x => '  • ' + String(x).slice(0, 240)).join('\n');
+    const body = `${text}\n\n— ข้อมูลอัตโนมัติ —\n${line('หน้า', m.url)}${line('แอป', m.app)}${line('เบราว์เซอร์', m.ua)}${line('จอ', m.screen)}${line('ธีม', m.theme)}${line('เวลา', new Date().toISOString())}${errs ? 'error ล่าสุด:\n' + errs + '\n' : 'error ล่าสุด: ไม่มี\n'}${shots.length ? '\nภาพหน้าจอ:\n' + shots.join('\n') : ''}`;
+    const subject = '🐞 ' + text.split('\n')[0].slice(0, 100), now = Date.now();
+    const t = await DB.prepare('INSERT INTO tickets (user_id,subject,created_at,updated_at) VALUES (?,?,?,?) RETURNING id').bind(u.id, subject, now, now).first();
+    await DB.prepare('INSERT INTO ticket_msgs (ticket_id,admin,body,created_at) VALUES (?,0,?,?)').bind(t.id, body.slice(0, 12000), now).run();
+    ctx.waitUntil(notify(env, `🐞 แจ้งปัญหาจาก ${u.email}: ${text.slice(0, 140)}${shots.length ? ` (ภาพ ${shots.length})` : ''}${m.errors?.length ? ` · error ${m.errors.length}` : ''}`));
+    return json({ ok: true, id: t.id });
+  }
   if ((r = path.match(/^\/api\/tickets\/(\d+)$/))) {
     const t = await DB.prepare('SELECT * FROM tickets WHERE id=? AND user_id=?').bind(r[1], u.id).first(); if (!t) return err('ไม่พบเรื่อง', 404);
     if (M === 'POST') {
@@ -419,7 +482,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/image' && M === 'POST') { const job = imageGen(req, env, u); ctx.waitUntil(job.catch(() => {})); return await job; } // ปิดหน้าระหว่างรอ: ยังสร้างเสร็จและคิดเงิน (ผู้ให้บริการคิดเงินเราแล้ว)
   if ((r = path.match(/^\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)$/))) {
-    if (+r[1] !== u.id && u.role !== 'admin') return err('not found', 404);
+    if (+r[1] !== u.id && !['admin', 'support'].includes(u.role)) return err('not found', 404); // ทีมซัพพอร์ตเปิดภาพหน้าจอที่ลูกค้าแนบตอนแจ้งปัญหาได้
     const o = env.SLIPS && await env.SLIPS.get(`img/${r[1]}/${r[2]}.${r[3]}`), cc = { 'cache-control': 'private, max-age=31536000', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' }; // รูปเปิดตรงๆ ไม่รันสคริปต์ (เช่น SVG)
     if (o) return new Response(o.body, { headers: { 'content-type': 'image/' + (r[3] === 'jpg' ? 'jpeg' : 'png'), ...cc } });
     await ensureImgTable(env);
@@ -431,7 +494,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (M === 'GET') {
       if (!tm) return json({ team: null });
       const own = tm.role === 'owner', members = (await DB.prepare('SELECT u.id, u.email, tm.role, tm.joined_at, tm.cap_pct, tm.api_off, (SELECT COALESCE(SUM(g.units),0) FROM usage g WHERE g.user_id=u.id AND g.created_at>=?2) wk FROM team_members tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=?1 ORDER BY tm.role DESC, tm.joined_at').bind(tm.id, Date.now() - 7 * DAY).all()).results;
-      // หัวหน้าทีมเห็นการใช้ 7 วันล่าสุดของทุกคน (% ของงบสัปดาห์ของแพลน) · สมาชิกเห็นแค่รายชื่อ
+      // หัวหน้าทีมเห็นการใช้ 7 วันล่าสุดของทุกคน (% ของงบเดือนของแพลน) · สมาชิกเห็นแค่รายชื่อ
       if (own) { // แดชบอร์ดหัวหน้า: ข้อความ 30 วัน + โมเดลที่ใช้บ่อยสุดของแต่ละคน
         const st = (await DB.prepare(`SELECT g.user_id, COUNT(*) n, (SELECT md.name FROM usage x JOIN models md ON md.id=x.model_id WHERE x.user_id=g.user_id AND x.created_at>=?1 GROUP BY x.model_id ORDER BY COUNT(*) DESC LIMIT 1) top FROM usage g WHERE g.created_at>=?1 AND g.user_id IN (SELECT user_id FROM team_members WHERE team_id=?2) GROUP BY g.user_id`).bind(Date.now() - 30 * DAY, tm.id).all()).results;
         const sm = new Map(st.map(x => [x.user_id, x])); members.forEach(m => { m.msgs30 = sm.get(m.id)?.n || 0; m.top = sm.get(m.id)?.top || null; });
@@ -488,7 +551,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await teamLog(env, tm.id, u.id, 'add member', email);
     return json({ ok: true });
   }
-  if ((r = path.match(/^\/api\/team\/members\/(\d+)$/)) && M === 'PUT') { // ตั้งเพดานต่อคน (% ของงบสัปดาห์ทีม · เฉพาะงบรวม) และเปิด/ปิดสิทธิ์ใช้ API ของสมาชิก
+  if ((r = path.match(/^\/api\/team\/members\/(\d+)$/)) && M === 'PUT') { // ตั้งเพดานต่อคน (% ของงบเดือนทีม · เฉพาะงบรวม) และเปิด/ปิดสิทธิ์ใช้ API ของสมาชิก
     const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner'").bind(u.id).first();
     if (!tm) return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);
     const b = await req.json(), sets = [], vals = [];

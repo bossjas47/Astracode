@@ -1,5 +1,5 @@
 // AstraCode Desktop: เปิดเว็บ AstraCode ตัวจริงในหน้าต่างแอป + สะพานให้เว็บทำงานกับไฟล์ คำสั่ง และ MCP ในเครื่อง
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, Tray, nativeImage, clipboard, desktopCapturer, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, Tray, nativeImage, clipboard, desktopCapturer, screen, globalShortcut, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { localTool, runCmd, isDanger, isServer, portOf } = require('./tools');
@@ -13,7 +13,7 @@ const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, pluginDi
 const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
-const { builtinSkills, pickHelper, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
+const { builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
@@ -325,7 +325,7 @@ const agentLoad = sid => { try { return JSON.parse(fs.readFileSync(agentFile(sid
 h('desk:agentNeedKey', () => !settings.key);
 h('desk:agentSetKey', (_, key) => { if (!/^sk-(astra|kyber)-[0-9a-f]+$/.test(String(key))) return false; settings.key = String(key); save(); return true; });
 h('desk:agentStop', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); return true; });
-h('desk:agentSteer', (_, sid, text) => { const a = agents.get(String(sid)); if (!a?.ac) return false; a.inbox.push('[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + String(text).slice(0, 20000)); return true; });
+h('desk:agentSteer', (_, sid, text, images) => { const a = agents.get(String(sid)); if (!a?.ac) return false; a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + String(text).slice(0, 20000), images: Array.isArray(images) ? images.filter(u => typeof u === 'string' && /^data:image\//.test(u) && u.length < 8e6).slice(0, 4) : [] }); a.steer?.now?.(); return true; }); // แทรกแล้วมีผลทันที: ตัดคำตอบที่โมเดลกำลังพิมพ์ แล้วเริ่มรอบใหม่ (ระหว่างรันเครื่องมือ: เห็นทันทีที่เครื่องมือเสร็จ)
 h('desk:agentUndo', async (_, sid, step) => { const a = agents.get(String(sid)); return a?.ws ? await (step != null ? a.ws.undoTo(+step) : a.ws.undo()) : []; });
 h('desk:agentAnswer', (_, sid, id, text) => { const a = agents.get(String(sid)), f = a?.asks?.get(String(id)); if (!f) return false; a.asks.delete(String(id)); f(String(text ?? '').slice(0, 4000)); return true; });
 // เปิดไฟล์ผลลัพธ์ที่ Agent ทำ (เฉพาะในโฟลเดอร์งาน) ด้วยโปรแกรมของเครื่อง
@@ -428,7 +428,7 @@ async function runTask(o = {}, sender) {
       const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้รันคำสั่งนี้เองทุกครั้งหลัง Agent แก้ไฟล์?', detail: hooks.after_edit, buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
       if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: hooks.after_edit }; save(); } else hooks = null;
     }
-    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), onTodos: t => tell({ type: 'todos', todos: t }), shot: shotUrl, pageCheck: (u, wait) => shotUrl(u, 1280, wait), // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
+    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: (u, wait) => shotUrl(u, 1280, wait), // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt) => {
@@ -457,6 +457,8 @@ async function runTask(o = {}, sender) {
   const imgs = (Array.isArray(o.images) ? o.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length < 4e6).slice(0, 4);
   a.messages.push({ role: 'user', content: imgs.length ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text });
   const ac = a.ac = new AbortController(); a.ws.signal = ac.signal; let ended; a.running = new Promise(ok => { ended = ok; });
+  a.lastOpts = { ...o, text: '', images: [], history: [] }; // งานจากมือถือใช้ค่าเดียวกับงานล่าสุดบนคอม (โมเดล โหมด โฟลเดอร์)
+  a.fromPhone = text => { if (a.ac) return; const n0 = a.messages.length; runTask({ ...a.lastOpts, text: '[สั่งจากมือถือ] ' + text, rid: 'm' + Date.now().toString(36), preApproved: true }, web && !web.isDestroyed() ? web.webContents : null).catch(x => a.remote?.push({ type: 'error', text: String(x.message).slice(0, 300) })).finally(() => saveReply(a, n0)); };
   if (o.remote && !a.remote) a.remote = await remoteStart(a, o.chatId).catch(x => { tell({ type: 'info', text: 'สั่งจากมือถือ: ' + x.message }); return null; });
   const hub = makeHub({ site: SITE, key: settings.key }), rtools = await hub.has().catch(() => false) ? [CONNECTORS_TOOL] : []; // Connector: เครื่องมือเดียวแบบโหลดเท่าที่ใช้ (เดิมส่งคำอธิบายทุกเครื่องมือทุกรอบ)
   // ชุดเครื่องมือเดียวกันทุกโหมด (โหมดวางแผนกันไว้ใน callTool แทน) → สลับ วางแผน ↔ ลงมือ แล้ว prompt cache ยังใช้ต่อได้ · android_tools ใส่เมื่องานเกี่ยวกับ Android (เปิดแล้วคงไว้ทั้ง session)
@@ -486,9 +488,11 @@ async function runTask(o = {}, sender) {
     return a.ws.call(name, args);
   };
   const budget = +o.budget > 0 ? +o.budget : 0, t0 = Date.now(), stat = { rounds: 0, tools: 0 };
+  // แจ้งเตือนเข้ามือถือเมื่องานจบ: งานนานเกิน 1 นาที หรือไม่ได้ดูหน้าจอแอปอยู่ (ลูกค้าเดินไปทำอย่างอื่น) · ส่งผ่าน Web Push ของบัญชี
+  const phone = (ok, body) => { if (o.notify === false || (Date.now() - t0 < 60e3 && web && !web.isDestroyed() && web.isFocused())) return; fetch(SITE + '/v1/agent/notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ chat_id: +o.chatId || 0, ok, body: String(body || o.text || '').slice(0, 300) }) }).catch(() => {}); };
   const onEvent = d => {
     if (d.type === 'usage') stat.rounds++; if (d.type === 'tool') stat.tools++;
-    if (d.type === 'stats') { const x = d.stats, tt = [...x.ttft].sort((p, q) => p - q); stat.harness = { retries: x.retries, stuck: x.stuck, toolErrors: x.toolErrors, cacheHit: x.cacheHit, ttftMs: tt[tt.length >> 1] || 0, perTool: { ...x.perTool, _gated: { calls: x.gated || 0, errors: 0 }, _reviewed: { calls: x.reviewed || 0, errors: 0 } } }; return; } // สถิติตัวคุมรอบ: ส่งไปกับ agent/stat ไม่ส่งเข้าหน้าเว็บ
+    if (d.type === 'stats') { a.lastStats = d.stats; const x = d.stats, tt = [...x.ttft].sort((p, q) => p - q); stat.harness = { retries: x.retries, stuck: x.stuck, toolErrors: x.toolErrors, cacheHit: x.cacheHit, ttftMs: tt[tt.length >> 1] || 0, perTool: { ...x.perTool, _gated: { calls: x.gated || 0, errors: 0 }, _reviewed: { calls: x.reviewed || 0, errors: 0 } } }; return; } // สถิติตัวคุมรอบ: ส่งไปกับ agent/stat ไม่ส่งเข้าหน้าเว็บ
     if (d.type === 'usage' && d.usage?.astra) { a.cost.charge += d.usage.astra.charge_thb || 0; a.cost.pct += d.usage.astra.week_pct || 0; tell({ type: 'cost', ...a.cost }); if (budget && a.cost.charge >= budget && !ac.signal.aborted) { tell({ type: 'info', text: `ถึงเพดานงานนี้ ฿${budget} แล้ว หยุดให้ก่อน (สั่ง "ทำต่อ" ได้)` }); ac.abort(); } }
     tell(d);
   };
@@ -498,17 +502,38 @@ async function runTask(o = {}, sender) {
   // ที่ปรึกษาโมเดลแรง (หน้าเว็บส่งชื่อโมเดลมา เมื่อผู้ใช้เปิดไว้และแพลนมีโมเดลนั้น) · ไม่ส่ง = ปิด
   const advisorModel = typeof o.advisor === 'string' && o.advisor && o.advisor !== model && mode !== 'plan' ? o.advisor.slice(0, 120) : null, advisor = advisorModel ? makeAdvisor({ post, model: advisorModel }) : null;
   try {
-    const seeImages = (await screenCtx()).seeing !== false, helperModel = await modelList().then(ms => pickHelper(ms, model)).catch(() => null); a.helper = helperModel;
-    await runAgent({ advisor, seeImages, helperModel, pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
+    const seeImages = (await screenCtx()).seeing !== false, ms0 = await modelList().catch(() => []), helperModel = pickHelper(ms0, model), strongModel = pickStrong(ms0, model), summaryModel = pickStrong(ms0, model, true); a.helper = helperModel; // strong = ผู้ตรวจรอบสองเมื่อตัวหลักเป็นรุ่นเล็ก · summary = ผู้สรุปตอนย่อบทสนทนา (Sonnet Eco)
+    a.steer = {};
+    const runSeg = async (segOpts = {}) => runAgent({ steer: a.steer, advisor, seeImages, helperModel, summaryModel, pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
-      review: o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
+      review: o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || strongModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
         post: body => fetch(SITE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body) }) }),
-      onCheckpoint: () => { if (Date.now() - (a.savedAt || 0) > 5000) { a.savedAt = Date.now(); agentSave(a); } } }); // บันทึกระหว่างทำ (ทุก ≥5 วินาที): แอปปิด/ค้างกลางงาน เปิดใหม่ทำต่อได้
+      onCheckpoint: () => { if (Date.now() - (a.savedAt || 0) > 5000) { a.savedAt = Date.now(); agentSave(a); } }, ...segOpts }); // บันทึกระหว่างทำ (ทุก ≥5 วินาที): แอปปิด/ค้างกลางงาน เปิดใหม่ทำต่อได้
+    // งานยาว (ตั้งได้ถึง 24 ชม.): ครบรอบของช่วงแล้วไม่หยุด ต่อช่วงใหม่เองจนงานเสร็จ / ครบเวลา / ลิมิตหรือเพดานเงินหมด / ไม่คืบหน้า 2 ช่วงติด
+    const hours = Math.min(24, Math.max(0, +o.hours || 0)), deadline = hours ? t0 + hours * 3600e3 : 0;
+    const keepAwake = hours ? powerSaveBlocker.start('prevent-app-suspension') : null; // คอมไม่หลับระหว่างงานยาว (จอดับได้)
+    a.stall = 0; a.lastMark = null;
+    try {
+      for (let seg = 1; ; seg++) {
+        a.lastStats = null; const left = deadline - Date.now(), lastSeg = !hours || left < 30 * 60e3;
+        await runSeg(hours ? { segment: !lastSeg, maxRounds: 60, maxDurationMs: Math.max(60e3, left) } : {});
+        if (!hours || ac.signal.aborted || !a.lastStats?.capped || Date.now() >= deadline || seg >= 300) break;
+        const done = (a.todos || []).filter(t => t.status === 'completed').length, mark = a.ws.changed().length + ':' + done;
+        a.stall = a.lastMark === mark ? (a.stall || 0) + 1 : 0; a.lastMark = mark;
+        if (a.stall >= 2) { tell({ type: 'info', text: 'งานยาว: 2 ช่วงล่าสุดไม่มีความคืบหน้า หยุดไว้ก่อน (สั่ง "ทำต่อ" ได้)' }); break; }
+        const hLeft = Math.max(0, (deadline - Date.now()) / 3600e3);
+        tell({ type: 'info', text: `งานยาว: ต่อช่วงที่ ${seg + 1} (เหลือเวลาราว ${hLeft.toFixed(1)} ชม.)` });
+        a.messages.push({ role: 'user', content: `[Kyber Harness] Long run: segment ${seg} ended, about ${hLeft.toFixed(1)} hours left. Continue the same task from your todo list without redoing finished work. When everything is done and verified, give the final summary and stop.` });
+        agentSave(a);
+      }
+    } finally { if (keepAwake != null) powerSaveBlocker.stop(keepAwake); }
     if (mode !== 'plan' && mode !== 'ask' && o.memory !== false && a.ws.changed().length) memoryLearn({ post, model: a.helper || model, root: a.ws.root, task: String(o.text || ''), messages: a.messages }).then(l => { if (l?.length) tell({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)` }); }).catch(() => {}); // ความจำโปรเจกต์: จบงานที่แก้ไฟล์ → สรุปบทเรียนเก็บไว้ใช้งานหน้า
+    phone(true, String(a.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || ''));
     tell({ type: 'done', changed: a.ws.changed(), outputs: [...new Set([...a.outputs, ...a.ws.changed()])].filter(p => !/\.(js|ts|py|css|json|lock|map)$/i.test(p) || a.outputs.has(p)).slice(0, 20), runFrom: a.ws.runFrom, final: String(a.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '').slice(0, 4000) });
   } catch (x) {
     tell({ type: 'error', text: ac.signal.aborted ? 'หยุดแล้ว' : x.message, changed: a.ws.changed(), runFrom: a.ws.runFrom });
+    if (!ac.signal.aborted) phone(false, x.message);
     if (!ac.signal.aborted) { stat.error = String(x.message).slice(0, 300); if (!/HTTP 4\d\d|ยอดเงิน|ลิมิต|API key/i.test(x.message)) report('agent', x); }
     if (/API key/i.test(x.message) && /ไม่ถูกต้อง|invalid/i.test(x.message)) { settings.key = ''; save(); } // key ถูกลบที่เว็บ: ให้สร้างใหม่รอบหน้า
   } finally {
@@ -534,21 +559,28 @@ setInterval(async () => {
     const ses = web.webContents.session, post = (u, body) => ses.fetch(SITE + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({}));
     const c = await post('/api/chats/append', { title: '⏰ ' + (x.name || x.text), messages: [{ role: 'user', content: x.text }] });
     const sid = 'c' + (c.chat_id || 'sched-' + x.id), t0 = Date.now();
-    try { await runTask({ sid, chatId: c.chat_id, text: x.text, model: x.model || 'claude-sonnet-5.5-eco', mode: x.mode, style: x.style, slot: 'chat', preApproved: true, maxRounds: 80 }, web?.webContents); } catch (e) { report('schedule', e); }
+    try { await runTask({ sid, chatId: c.chat_id, text: x.text, model: x.model || 'claude-sonnet-5.5', mode: x.mode, style: x.style, slot: 'chat', preApproved: true, maxRounds: 80 }, web?.webContents); } catch (e) { report('schedule', e); }
     const a = agents.get(sid), final = a?.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ไม่มีข้อความ)';
     if (c.chat_id) await post('/api/chats/append', { chat_id: c.chat_id, messages: [{ role: 'assistant', content: final }] });
     const n = new Notification({ title: '⏰ ' + (x.name || 'งานตั้งเวลา') + ' เสร็จแล้ว', body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); if (c.chat_id) web.loadURL(SITE + '/chat?id=' + c.chat_id); }); n.show(); void t0;
   }
 }, 30e3);
 // ---------- สั่ง/อนุญาตจากมือถือ: แอปส่งความคืบหน้าขึ้นเซิร์ฟเวอร์ (ผูกกับแชต) มือถือเปิดแชตเดียวกันเห็นสด กดอนุญาต/พิมพ์แทรกได้ ----------
+// งานที่สั่งจากมือถือ: บันทึกคำตอบสุดท้ายลงแชตบนเซิร์ฟเวอร์ (ข้อความที่พิมพ์จากมือถือ เซิร์ฟเวอร์บันทึกให้แล้วตอนส่ง) → มือถือ/คอม/เว็บเห็นแชตเดียวกัน
+async function saveReply(a, n0) {
+  const cid = +a.lastOpts?.chatId; if (!(cid > 0) || !web || web.isDestroyed()) return;
+  const txt = a.messages.slice(n0).filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content; if (!txt) return;
+  await web.webContents.session.fetch(SITE + '/api/chats/append', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: cid, messages: [{ role: 'assistant', content: txt }] }) }).catch(() => {});
+}
 async function remoteStart(a, chatId) {
   if (!(+chatId > 0)) throw new Error('ต้องมีแชตก่อน');
   const r = await dialog.showMessageBox(web, { type: 'warning', title: 'สั่งจากมือถือ', message: 'ให้กดอนุญาตและสั่งงาน Agent จากมือถือ (บัญชีเดียวกัน) ได้?', detail: 'ความคืบหน้าจะถูกส่งขึ้นเซิร์ฟเวอร์ Kyber เพื่อแสดงในแชตนี้บนมือถือ · ปิดได้เมื่อปิดแอป', buttons: ['อนุญาต', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
   if (r.response !== 0) throw new Error('ไม่ได้เปิด');
   const api = async (p, body) => { const x = await fetch(SITE + '/v1/remote/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body) }); return x.json().catch(() => ({})); };
   let buf = [], t = null, waiting = null, askId = 0;
-  const flush = async () => { clearTimeout(t); t = null; const ev = buf.splice(0); const d = await api('push', { chat_id: +chatId, events: ev, ask: waiting?.q || null, running: !!a.ac }).catch(() => ({})); for (const m of d.inbox || []) if (a.ac) a.inbox.push('[ผู้ใช้พิมพ์จากมือถือ] ' + String(m).slice(0, 20000)); if (waiting && d.answer?.id === waiting.q.id) { const w = waiting; waiting = null; w.ok(d.answer.v); } };
-  const poll = setInterval(() => { if (a.ac || waiting) flush(); }, 3000); // ระหว่างทำงาน: ดึงคำตอบ/ข้อความจากมือถือทุก 3 วินาที
+  const flush = async () => { clearTimeout(t); t = null; const ev = buf.splice(0); const d = await api('push', { chat_id: +chatId, events: ev, ask: waiting?.q || null, running: !!a.ac }).catch(() => ({})); const msgs = (d.inbox || []).map(m => String(m).slice(0, 20000)); if (a.ac) for (const m of msgs) a.inbox.push('[ผู้ใช้พิมพ์จากมือถือ] ' + m); else if (msgs.length && a.lastOpts) a.fromPhone(msgs.join('\n\n')); /* Agent ว่างอยู่: ข้อความจากมือถือเริ่มงานใหม่บนคอมเลย (เข้าถึงไฟล์/SSH/โปรแกรมในเครื่องได้) */ if (waiting && d.answer?.id === waiting.q.id) { const w = waiting; waiting = null; w.ok(d.answer.v); } };
+  let idleAt = 0; // ว่างอยู่: เช็กทุก 10 วินาที ให้มือถือรู้ว่าคอมออนไลน์ และรับงานใหม่ที่สั่งจากมือถือ
+  const poll = setInterval(() => { if (a.ac || waiting) flush(); else if (Date.now() - idleAt > 5e3) { idleAt = Date.now(); flush(); } }, 3000); // ระหว่างทำงาน: ดึงคำตอบ/ข้อความจากมือถือทุก 3 วินาที
   app.on('before-quit', () => clearInterval(poll));
   return {
     stop: () => { clearInterval(poll); clearTimeout(t); }, // ล้างแชต Agent: เลิกดึงข้อมูลจากมือถือ
@@ -568,7 +600,19 @@ h('desk:version', () => app.getVersion());
 // อัปเดตอัตโนมัติจาก GitHub Release (desktop-latest): โหลดเบื้องหลัง ติดตั้งตอนปิดแอปครั้งถัดไป
 function autoUpdate() {
   if (!app.isPackaged) return;
-  try { const { autoUpdater } = require('electron-updater'); autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdatesAndNotify().catch(() => {}), 6 * 3600e3); } catch { /* ไม่มีโมดูล: ข้าม */ }
+  try {
+    const { autoUpdater } = require('electron-updater');
+    // โหลดเสร็จแล้ว: เดิมรอติดตั้งตอนปิดแอป แต่แอปซ่อนในถาด ลูกค้าแทบไม่เคยปิดจริง เลยค้างรุ่นเก่าเป็นสัปดาห์
+    // → ถามรีสตาร์ทตอนนี้ (รอให้ Agent ทุกงานจบก่อน) · ไม่สะดวก = ติดตั้งตอนปิดแอปเหมือนเดิม และถามใหม่วันถัดไป
+    let asked = 0;
+    autoUpdater.on('update-downloaded', async info => {
+      for (let i = 0; i < 120 && [...agents.values()].some(a => a.ac); i++) await new Promise(r => setTimeout(r, 30e3)); // Agent ทำงานอยู่: รอสูงสุด 1 ชม.
+      if (Date.now() - asked < 20 * 3600e3) return; asked = Date.now();
+      const r = await dialog.showMessageBox(web && !web.isDestroyed() ? web : undefined, { type: 'info', title: 'Kyber Desktop', message: `เวอร์ชันใหม่ ${info?.version || ''} พร้อมติดตั้งแล้ว`, detail: 'แก้บั๊กและเพิ่มความเร็ว · รีสตาร์ทแอปตอนนี้ใช้เวลาไม่กี่วินาที งานและแชตยังอยู่ครบ', buttons: ['รีสตาร์ทตอนนี้', 'ไว้ทีหลัง'], defaultId: 0, cancelId: 1 }).catch(() => ({ response: 1 }));
+      if (r.response === 0) { quitting = true; autoUpdater.quitAndInstall(true, true); }
+    });
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdatesAndNotify().catch(() => {}), 3 * 3600e3);
+  } catch { /* ไม่มีโมดูล: ข้าม */ }
 }
 
 // ส่ง error ของแอปให้หลังบ้าน (ไม่มีเนื้อหางาน · ตัดชื่อผู้ใช้ในพาธออก) ไม่เกิน 20 ครั้งต่อการเปิดแอป

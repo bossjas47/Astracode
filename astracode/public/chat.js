@@ -39,9 +39,11 @@ for (const k of ['setUrl', 'go', 'qs', 'here', 'pageName', 'limHTML', 'askHTML',
   if (typeof globalThis[k] !== 'function') console.warn('[Kyber] app.js ไม่มี ' + k + '() — deploy app.js ให้ตรงกับ chat.js');
 let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ครั้งเดียว กันวนไม่จบ
 // กดหยุด = สั่งเซิร์ฟเวอร์หยุดตอบจริง (แค่ปิดจอหรือหลุดเน็ต AI จะตอบต่อเบื้องหลัง)
+// สลับไปแชตอื่นระหว่างที่ AI ตอบ: ไม่หยุดคำตอบ (ตอบพร้อมกันได้ 3 แชต) แค่เลิกดูสตรีมนี้ · เซิร์ฟเวอร์ตอบจนจบแล้วบันทึกเอง
+function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.busy) stopRun(); setUrl(id ? '/chat?id=' + id : '/chat'); chatView(id); }
+function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -96,9 +98,21 @@ document.addEventListener('click', e => {
   else if (u.pathname === '/chat' && u.searchParams.get('mode') === 'cowork') { e.preventDefault(); switchMode('cowork', u.pathname + u.search); }
   else if (u.pathname === '/chat' && curMode() !== 'chat') { e.preventDefault(); switchMode('chat', u.search ? u.pathname + u.search : null); }
 });
+// ลิมิตแพลนเต็มแต่มีเงินใน Wallet: เปิด "ใช้ Wallet ต่อเมื่อลิมิตเต็ม" ในแตะเดียว แล้วส่งข้อความเดิมต่อ
+let wovAsked = false;
+async function walletOffer(bal) {
+  if (wovAsked) return; wovAsked = true;
+  const ok = await confirmSheet(`ลิมิตของแพลนเต็มแล้ว ใช้เงินใน Wallet (฿${baht(bal)}) ต่อเลยไหม? คิดตามราคาขายต่อข้อความ จนกว่าลิมิตจะรีเซ็ต (ปิดได้ที่หน้าบัญชี)`, { title: 'ใช้ Wallet ต่อ', ok: 'ใช้ Wallet ต่อ' });
+  wovAsked = false; if (!ok) return; await walletOn();
+}
+async function walletOn() {
+  try { await api('/me', { method: 'PUT', body: { wallet_overflow: true } }); me.wallet_overflow = 1; setUsage(me.usage); toast('เปิดแล้ว ลิมิตเต็มจะตัดจาก Wallet แทน · กดส่งอีกครั้งได้เลย', 'ok'); }
+  catch (x) { toast(x.message, 'bad'); }
+}
+document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
 function notice(u) {
   if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? ' · โมเดลนอกแพลนยังใช้ได้ด้วย Wallet' : ''} <a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a> <a class="btn out sm" href="/plans">Upgrade</a></div>`;
+    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} <a class="btn out sm" href="/plans">Upgrade</a></div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
   if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿10)</a></div>`;
@@ -113,6 +127,7 @@ const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m
 
 async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
+  window.kbg?.sync(me.bg); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
   chat = { ...chat, id: id ? +id : null, msgs: id ? await api('/chats/' + id).catch(() => []) : [], busy: false, images: [], files: [], agSid: null };
   autoRetry = 0;
@@ -121,7 +136,7 @@ async function chatView(id) {
   const sideMode = curMode();
   app.innerHTML = `<div class="chat view"><aside class="side" id="side">
       <div class="side-top">
-        <a class="logo" href="/">Kyber</a>
+        <a class="logo" href="/">Kyber<span class="v25">2.5</span></a>
         <span class="side-top-acts">
           <a class="icon-btn sm ghost" href="/chat" data-chat="" aria-label="New chat" title="New chat">${ic('newchat')}</a>
           <button type="button" class="icon-btn sm ghost" id="sbtn" aria-label="Search chats">${ic('search')}</button>
@@ -135,12 +150,9 @@ async function chatView(id) {
         <button type="button" data-mode="cowork" class="${sideMode === 'cowork' ? 'on' : ''}" aria-pressed="${sideMode === 'cowork'}" title="Kyber Harness">${ic('layers', 'sm')}<span>Harness</span></button>
       </div>
       <div class="side-pane" id="paneChat" ${sideMode === 'chat' ? '' : 'hidden'}>
-        <div class="work-tiles${me?.plan?.artifacts ? '' : ' one'}">
-          <button type="button" id="spc" class="wtile">${ic('folder')}<b>Workspace</b><small id="spcN">เครื่องมือ + โฟลเดอร์งาน</small></button>
-          ${me?.plan?.artifacts ? `<button type="button" id="arts" class="wtile">${ic('code')}<b>Artifacts</b><small>Pages built by AI</small></button>` : ''}
-        </div>
-        ${deskLink() ? `<nav class="side-nav">${deskLink()}</nav>` : ''}
-        <div class="side-sec"><span>Chats</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
+        <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
+        ${sideQuick(true)}
+        <div class="side-sec"><span>แชต</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
         <div class="list" id="list"></div>
       </div>
       <div class="side-pane" id="paneCowork" ${sideMode === 'cowork' ? '' : 'hidden'}></div>
@@ -153,26 +165,26 @@ async function chatView(id) {
       <div class="side-foot">
         <button type="button" class="side-user" id="acct" aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}">
           <span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span>
-          <span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan.name)} · ${Math.round(Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}% used</small></span>
+          <span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan.name)} · <span class="su-pct">${Math.round(Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}</span>% used</small><span class="su-bar"><i style="width:${Math.min(100, Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}%"></i></span></span>
           ${ic('up', 'sm')}
         </button>
       </div>
     </aside>
     <div class="main" ${sideMode !== 'chat' ? 'hidden' : ''}><div class="bar"><button class="menu-btn" id="menu" aria-label="เมนู">${ic('menu')}</button>
-      <div class="ctitle"><b id="ctl">Chat</b><small id="ctok"></small></div>
+      <div class="ctitle"><b id="ctl">Chat</b><small id="ctok"></small></div><button type="button" class="mpill" id="mpill" hidden aria-label="โมเดลที่ใช้และสถานะ"></button>
       <button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button>
       <a class="icon-btn sm" href="/chat" data-new aria-label="แชตใหม่">${ic('newchat')}</a>
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div>
-      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="flags" class="cflags"></div>
+      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="flags" class="cflags"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="Ask anything · type / for Skills" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form></div>
+            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="c25-hint">Kyber 2.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -232,7 +244,7 @@ async function chatView(id) {
   });
   $('#lim').onclick = limitSheet;
   // แถบเมนูล่าง (มือถือ): แชต = รายการแชต · โค้ด = สลับไปโหมดโค้ด · การใช้งาน = ลิมิต/Wallet
-    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'pc') { localStorage.setItem('pc', '0'); modelUI(); } if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
+    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'pc') { localStorage.setItem('pc', '0'); modelUI(); } if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
     if (f === 'mc') { chat.mcps = chat.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('mcps', JSON.stringify(chat.mcps)); modelUI(); } };
   app.querySelector('[data-new]').onclick = e => { e.preventDefault(); openChat(null); };
   $('#spc').onclick = () => { $('#sclose')?.click(); spacesSheet(); }; if ($('#arts')) $('#arts').onclick = () => { $('#sclose')?.click(); artsSheet(); }; $('#newc').onclick = () => { $('#sclose').click(); openChat(null); };
@@ -269,7 +281,7 @@ async function chatView(id) {
   });
   pcInit(); setTimeout(remoteWatch, 400);
   const t = $('#t');
-  t.oninput = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; clearTimeout(chat.draftT); chat.draftT = setTimeout(() => draft.set(t.value), 400); };
+  t.oninput = () => { estSoon(); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; clearTimeout(chat.draftT); chat.draftT = setTimeout(() => draft.set(t.value), 400); };
   const dft = draft.get(); if (dft && !t.value) { t.value = dft; setTimeout(() => t.oninput(), 0); } // ร่างที่พิมพ์ค้างไว้ (รีเฟรช/สลับแชต/แอปรีโหลด) ไม่หาย
   const skTok = qs().get('skill'); // เปิดจากลิงก์แชร์ Skill: นำเข้าแล้วเปิดใช้ทันที
   if (skTok) api('/skills/import', { method: 'POST', body: { token: skTok } }).then(async s => { await loadSkills(true); if (!chat.skills.includes(s.id) && chat.skills.length < 3) chat.skills.push(s.id); localStorage.setItem('skills', JSON.stringify(chat.skills)); skillModel(s); modelUI(); toast(`เพิ่ม Skill "${s.name}" แล้ว`, 'ok'); }).catch(x => toast(x.message, 'bad'));
@@ -280,7 +292,8 @@ async function chatView(id) {
     .then(fs => { fs = fs.filter(Boolean); if (fs.length) addFiles(fs); else toast('ไฟล์ที่แชร์หมดอายุแล้ว แชร์ใหม่อีกครั้ง', 'bad'); history.replaceState(null, '', '/chat'); }).catch(() => {});
   slashSkills(t, () => chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); });
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } };
-  $('#f').onsubmit = e => { e.preventDefault(); chat.busy ? stopRun() : send(); };
+  $('#f').onsubmit = e => { e.preventDefault(); if (!chat.busy) return send(); if ($('#t').value.trim()) return qAdd(); stopRun(); }; // กำลังทำงาน: มีข้อความ = เข้าคิว · ช่องว่าง = หยุด
+  t.addEventListener('input', goIcon);
   $('#file').onchange = async e => { await addFiles([...e.target.files]); e.target.value = ''; };
   // เลือกข้อความในคำตอบ → แถบลอย "อธิบาย / แปล / ถามต่อ" เหนือช่องพิมพ์ (มือถือ: เมนูคัดลอกของระบบบังบริเวณข้อความ จึงไม่วางติดข้อความ)
   let selT = null;
@@ -321,6 +334,7 @@ async function chatView(id) {
     }
     if (b.dataset.mem != null) remember(chat.msgs[+b.dataset.mem], b);
     if (b.dataset.rem != null) remember({ content: parseMem(chat.msgs[+b.dataset.rem].content).mem }, b);
+    if (b.dataset.toagent) { toAgent(String(chat.msgs[+b.dataset.toagent - 1]?.content || '')); return; }
     if (b.dataset.copy) { const r = bubbleText(b.closest('.msg')); copy(r?.text || chat.msgs[+b.dataset.copy].content, b, r?.html); }
     if (b.dataset.vote != null) { const m = chat.msgs[+b.dataset.vote], v = m.vote === +b.dataset.v ? 0 : +b.dataset.v; api('/feedback', { method: 'POST', body: { message_id: m.id, vote: v } }).then(() => { m.vote = v || null; renderAll(); }).catch(x => toast(x.message, 'bad')); }
     if (b.dataset.report != null) reportMsg(chat.msgs[+b.dataset.report]);
@@ -328,7 +342,7 @@ async function chatView(id) {
     if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.focus(); t.oninput(); }
     if (b.dataset.nospace != null) { chat.spaceId = chat.spaceName = null; renderAll(); }
   };
-  $('#lim').innerHTML = limHTML(me.usage); modelUI(); renderAll(); loadSide();
+  $('#lim').innerHTML = limHTML(me.usage); modelUI(); agRestore(); renderAll(); loadSide(); qDraw(); if (!chat.busy) setTimeout(() => qNext(chat.id), 400);
   if (chat.id && chat.msgs.at(-1)?.role === 'user') send({ resume: true }); // ข้อความล่าสุดยังไม่มีคำตอบ: ต่อสตรีมที่ AI ยังทำอยู่
 }
 
@@ -395,15 +409,28 @@ function openCanvas(code) {
 
 // คำทักหน้าแชตว่าง: สุ่มทุกครั้งที่เปิด
 const HELLO = ['How can I help today?', 'What are we working on?', 'Ask me anything', 'Ready when you are', 'What’s on your mind?'];
+// ป้ายโมเดลบนแถบหัว: ชื่อ + สถานะจริงจากหน้าสถานะระบบ (โหลดทุก 5 นาที) · แตะ = เปิดหน้าเลือกโมเดล
+let _stat = null, _statAt = 0;
+function mpill(m) {
+  const el = $('#mpill'); if (!el) return; if (!m || m.id === 'auto' || isImgMode()) { el.hidden = true; return; }
+  const s = _stat?.models?.find(x => x.name === m.name), st = s?.routed || s?.state === 'down' ? 'bad' : s?.down ? 'warn' : '';
+  el.hidden = false; el.className = 'mpill ' + st; el.innerHTML = `<i></i>${esc(m.name)} · ${st === 'bad' ? 'ใช้ตัวสำรองชั่วคราว' : st === 'warn' ? 'ไม่เสถียร' : 'ปกติ'}`;
+  el.onclick = () => $('#mdl')?.click();
+  if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
+}
 function modelUI() {
   const m = curModel();
+  estSoon(); mpill(m);
+  const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [] }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
   $('#mdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
-  $('#eff').innerHTML = `${ic('sparkles', 'sm')}${(EFFORT_INFO[$('#effort').value] || EFFORT_INFO[''])[0]}${ic('down', 'sm')}`;
+  $('#eff').innerHTML = `${effBars($('#effort').value)}${(EFFORT_INFO[$('#effort').value] || EFFORT_INFO[''])[0]}${ic('down', 'sm')}`;
   const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'Ask anything · type / for Skills';
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
+    + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
+    + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
     + (localStorage.getItem('web') === '1' && site.search ? `<button type="button" class="flag" data-flag="web" aria-label="ปิดค้นเว็บ">${ic('globe', 'sm')}ค้นเว็บ${ic('x', 'sm')}</button>` : '')
     + (PCD && !pcOn() && !img ? `<button type="button" class="flag on" data-flag="pcset">${ic('folder', 'sm')}ให้ AI ทำงานในคอม: เลือกโฟลเดอร์</button>` : '') // ในแอป: ปุ่มเห็นชัด ไม่งั้นลูกค้าไม่รู้ว่าต้องเปิดเอง แล้ว AI ได้แค่บอกให้รันเอง
     + (pcOn() ? `<button type="button" class="flag" data-flag="pc" aria-label="ปิดใช้คอมเครื่องนี้">${ic('folder', 'sm')}${esc(chat.pc.name)}${ic('x', 'sm')}</button>` : '')
@@ -414,7 +441,7 @@ function modelUI() {
 }
 // ปุ่ม +: แผ่นล่างแบบ "ทางลัดแถวบน + รายการไอคอนพร้อมคำอธิบาย" · ชื่อเป็นอังกฤษ คำอธิบายเป็นไทย
 const toolRow = (v, icon, title, desc, on) => `<button type="button" class="trow ${on ? 'on' : ''}" data-v="${v}"><span class="tico">${ic(icon)}</span><span class="tbody"><b>${title}</b><small>${desc}</small></span>${on ? `<i class="tchk">${ic('check')}</i>` : ''}</button>`;
-const TOOL_ORDER = ['pc', 'mcp', 'img', 'web', 'rsch', 'meet', 'prm', 'skl', 'exp']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
+const TOOL_ORDER = ['pc', 'mcp', 'img', 'ups', 'web', 'bon', 'rsch', 'meet', 'prm', 'skl', 'exp']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
 const toolUse = () => { try { return JSON.parse(localStorage.getItem('toolUse') || '{}'); } catch { return {}; } };
 const toolUsed = v => { try { const u = toolUse(); u[v] = (u[v] || 0) + 1; localStorage.setItem('toolUse', JSON.stringify(u)); } catch { /* ไม่มีที่เก็บ */ } };
 function toolRows(web) {
@@ -422,7 +449,9 @@ function toolRows(web) {
     pc: PCD && ['folder', 'ใช้คอมเครื่องนี้', chat.pc ? `${pcOn() ? 'เปิดอยู่' : 'ปิดอยู่'} · โฟลเดอร์ ${esc(chat.pc.name)}` : 'AI อ่าน/เขียนไฟล์ รันคำสั่ง และใช้ MCP (เช่น Blender) ในเครื่องนี้', pcOn()],
     img: (me.models.some(m => m.provider === 'image') || site.image) && ['palette', 'สร้างภาพ', me.models.some(m => m.provider === 'image') ? 'สลับเป็นโมเดลสร้างภาพ พิมพ์สิ่งที่อยากได้ AI ช่วยปรับ prompt ให้' : 'พิมพ์สิ่งที่อยากได้ แล้วให้ AI วาดให้', isImgMode()],
     web: site.search && ['globe', 'Web search', 'หาข้อมูลล่าสุดพร้อมแหล่งอ้างอิง', web],
+    bon: me.plan?.paid && !chat.project && ['sparkles', '🔥 โหมดเทพ', 'หลายโมเดลตอบพร้อมกัน แล้วรวมเป็นคำตอบที่ดีที่สุด (กินลิมิตตามจริงทุกตัว)', localStorage.getItem('bon') === '1'],
     rsch: site.search && ['search', 'Deep research' + newPill('rsch'), 'ทีม AI ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมอ้างอิง (ปิดแอปได้)'],
+    ups: ['image', 'ขยายภาพให้คม' + newPill('ups'), 'ขยาย 2x/4x หรือกำหนดขนาด เช่น 1500×1000 ข้อความในภาพไม่เพี้ยน (ไม่ใช้ AI วาดใหม่)'],
     meet: ['mic', 'AI ประชุม', 'อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดความแยกคนพูด สรุป และงานที่ต้องทำ'],
     prm: ['book', 'Prompt library', 'คำสั่งสำเร็จรูป เลือกแล้วใช้ได้เลย'],
     skl: ['sparkles', 'Skills', 'สอนวิธีทำงานให้ AI · เปิดปิดหรือสร้างเอง'],
@@ -474,7 +503,7 @@ function toolSheet() {
     <div class="tlist">${toolRows(web)}</div>`,
     (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
       close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
-      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, mcp: () => connInChat(), skl: () => skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }), prm: () => promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }), exp: exportMenu })[b.dataset.v]();
+      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: () => skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }), prm: () => promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }), exp: exportMenu })[b.dataset.v]();
     }));
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล
@@ -492,6 +521,79 @@ async function researchSheet() {
     });
     d.querySelector('#rsx')?.addEventListener('click', async () => { await api(`/agent/${busy.id}/stop`, { method: 'POST' }).catch(() => {}); close(); toast('สั่งหยุดแล้ว'); });
     d.querySelectorAll('a[data-chat]').forEach(a => a.onclick = e => { e.preventDefault(); close(); openChat(+a.dataset.chat); });
+  });
+}
+// ประมาณลิมิตที่ข้อความนี้จะใช้ (ก่อนกดส่ง) + แนะนำโมเดลที่ถูกกว่าในแพลน
+function estSoon() {
+  clearTimeout(chat.estT); chat.estT = setTimeout(async () => {
+    const el = $('#est'), m = curModel(), t = $('#t'); if (!el || !m || !t?.value.trim() || isImgMode()) { if (el) el.hidden = true; return; }
+    const chars = t.value.length + (chat.files || []).reduce((a, f) => a + (f.text?.length || 0), 0);
+    const r = await api(`/estimate?model_id=${m.id}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
+    if (!r || r.pct == null) { el.hidden = true; return; }
+    el.hidden = false; el.className = 'est' + (r.pct >= 2 ? ' hi' : '');
+    el.innerHTML = `ข้อความนี้ใช้ลิมิตเดือน ~${r.pct < 0.1 ? '<0.1' : r.pct}%` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">ใช้ ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
+    el.querySelector('[data-alt]')?.addEventListener('click', b => { const id = +b.currentTarget.dataset.alt; $('#model').value = id; localStorage.setItem('model', id); modelUI(); estSoon(); });
+  }, 700);
+}
+
+// ขยายภาพให้คม (ทำในเบราว์เซอร์ ไม่อัปโหลด ไม่ใช้ AI วาดใหม่): ขยายทีละ 2 เท่าด้วยการประมาณค่าคุณภาพสูง แล้วเพิ่มความคม (unsharp mask) · ข้อความ/รายละเอียดเดิมไม่ถูกแต่งเติม
+async function upscaleImage(file, { mode = '2', w = 0, h = 0, sharp = 0.6, to = null } = {}) { // to = [w,h] ขนาดปลายทางแน่นอน (ใช้หลัง AI)
+  const bmp = await createImageBitmap(file), sw = bmp.width, sh = bmp.height;
+  let tw, th;
+  if (to) { [tw, th] = to; }
+  else if (mode === 'size' && w > 0 && h > 0) { const k = Math.min(w / sw, h / sh); tw = Math.round(sw * k); th = Math.round(sh * k); } // พอดีกรอบ คงสัดส่วนเดิม
+  else { const k = +mode || 2; tw = sw * k; th = sh * k; }
+  const MAX = 6000; if (Math.max(tw, th) > MAX) { const k = MAX / Math.max(tw, th); tw = Math.round(tw * k); th = Math.round(th * k); }
+  let cur = document.createElement('canvas'); cur.width = sw; cur.height = sh; cur.getContext('2d').drawImage(bmp, 0, 0);
+  while (cur.width * 2 <= tw && cur.height * 2 <= th) { // ขยายทีละ 2 เท่า (คมกว่าขยายทีเดียว)
+    const n = document.createElement('canvas'); n.width = cur.width * 2; n.height = cur.height * 2; const c = n.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(cur, 0, 0, n.width, n.height); cur = n;
+  }
+  const out = document.createElement('canvas'); out.width = tw; out.height = th; const o = out.getContext('2d', { willReadFrequently: true }); o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high'; o.drawImage(cur, 0, 0, tw, th);
+  if (sharp > 0) { // unsharp mask 3x3: เพิ่มความคมขอบตัวอักษร
+    const id = o.getImageData(0, 0, tw, th), d = id.data, src = new Uint8ClampedArray(d), W = tw * 4;
+    for (let y = 1; y < th - 1; y++) for (let x = 1; x < tw - 1; x++) { const i = y * W + x * 4; for (let c = 0; c < 3; c++) { const v = src[i + c], blur = (src[i - 4 + c] + src[i + 4 + c] + src[i - W + c] + src[i + W + c] + v * 4) / 8; d[i + c] = v + (v - blur) * sharp * 2; } }
+    o.putImageData(id, 0, 0);
+  }
+  return { blob: await new Promise(r => out.toBlob(r, 'image/png')), w: tw, h: th, sw, sh };
+}
+// AI upscale: ให้โมเดลสร้างรูป (images/edits) วาดภาพเดิมใหม่ให้คมและกู้รายละเอียด แล้วย่อ/ขยายกลับเป็นสัดส่วนและขนาดเดิมที่ต้องการ · หักลิมิตเท่าสร้างรูป 1 รูป
+const AI_UP_PROMPT = 'Restore and upscale this exact image. Output the SAME image at higher quality: remove blur, noise and JPEG artifacts, sharpen edges, recover fine detail. Keep everything identical: same composition, framing, colors, people, faces, objects, background, and every letter, number and symbol of all text exactly as written (do not translate, retype, invent or change any text). Do not add, remove or move anything.';
+async function aiUpscale(file, target) {
+  const bmp = await createImageBitmap(file), r = bmp.width / bmp.height, size = r > 1.2 ? '1536x1024' : r < 0.83 ? '1024x1536' : '1024x1024';
+  const k = Math.min(1, 1536 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const res = await api('/image', { method: 'POST', body: { prompt: AI_UP_PROMPT, images: [c.toDataURL('image/png')], size, inline: true } });
+  const blob = await (await fetch(res.src)).blob();
+  const [tw, th] = target || [bmp.width * 2, bmp.height * 2];
+  return { ...(await upscaleImage(blob, { to: [tw, th], sharp: 0.3 })), sw: bmp.width, sh: bmp.height, usage: res.usage };
+}
+function upscaleSheet() {
+  sheet('ขยายภาพให้คม', `<div class="sheet-form">
+    <p class="muted" style="font-size:13px;margin:0">ทำในเครื่องของคุณ ไม่อัปโหลดภาพ ไม่ใช้ AI วาดใหม่ ข้อความและรายละเอียดเดิมจึงไม่เพี้ยน · ไม่หักลิมิต</p>
+    <input type="file" id="upf" accept="image/*">
+    <div class="seg" id="upk" role="group" style="margin:4px 0"><button type="button" data-k="plain" class="on">รักษาเดิม 100%</button><button type="button" data-k="ai">AI กู้รายละเอียด</button></div>
+    <p class="muted" id="upkn" style="font-size:12.5px;margin:0">ไม่ใช้ AI: ข้อความและรายละเอียดเหมือนเดิมทุกจุด ไม่หักลิมิต · เหมาะกับภาพที่ชัดอยู่แล้วแต่อยากได้ไฟล์ใหญ่ขึ้น</p>
+    <div class="seg" id="upm" role="group" style="margin:4px 0"><button type="button" data-m="2" class="on">2x</button><button type="button" data-m="3">3x</button><button type="button" data-m="4">4x</button><button type="button" data-m="size">กำหนดขนาด</button></div>
+    <div id="upsz" hidden class="row" style="gap:6px"><input id="upw" type="number" min="16" max="6000" value="1500" style="width:110px"> × <input id="uph" type="number" min="16" max="6000" value="1000" style="width:110px"> <small class="muted">คงสัดส่วนเดิม</small></div>
+    <label>ความคม <input id="ups" type="range" min="0" max="1.5" step="0.1" value="0.6"></label>
+    <button class="btn blue" id="upgo" type="button">ขยายภาพ</button><div id="upout"></div></div>`, d => {
+    let mode = '2', kind = 'plain';
+    d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; d.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); d.querySelector('#upkn').textContent = kind === 'ai' ? 'AI วาดภาพเดิมใหม่ให้คมขึ้นและกู้รายละเอียดที่เบลอ · ตัวหนังสือเล็กหรือเลขอาจเพี้ยนได้ ตรวจก่อนใช้ทุกครั้ง · ใช้ลิมิตเท่าสร้างภาพ 1 รูป (ชั่วโมงละไม่เกิน 10 รูป)' : 'ไม่ใช้ AI: ข้อความและรายละเอียดเหมือนเดิมทุกจุด ไม่หักลิมิต · เหมาะกับภาพที่ชัดอยู่แล้วแต่อยากได้ไฟล์ใหญ่ขึ้น'; });
+    d.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; d.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); d.querySelector('#upsz').hidden = mode !== 'size'; });
+    d.querySelector('#upgo').onclick = async e => {
+      const f = d.querySelector('#upf').files[0]; if (!f) return toast('เลือกรูปก่อน', 'bad');
+      e.target.disabled = true; e.target.textContent = 'กำลังขยาย…';
+      try {
+        const opt = { mode, w: +d.querySelector('#upw').value, h: +d.querySelector('#uph').value, sharp: +d.querySelector('#ups').value };
+        let r;
+        if (kind === 'ai') { // ขนาดปลายทางคิดแบบเดียวกับโหมดรักษาเดิม (คงสัดส่วนภาพต้นฉบับ)
+          const b0 = await createImageBitmap(f), kk = mode === 'size' ? Math.min(opt.w / b0.width, opt.h / b0.height) : +mode || 2, M = Math.min(1, 6000 / Math.max(b0.width * kk, b0.height * kk));
+          r = await aiUpscale(f, [Math.round(b0.width * kk * M), Math.round(b0.height * kk * M)]);
+        } else r = await upscaleImage(f, opt);
+        const url = URL.createObjectURL(r.blob), name = f.name.replace(/\.[^.]+$/, '') + `-${kind === 'ai' ? 'ai-' : ''}${r.w}x${r.h}.png`, orig = URL.createObjectURL(f);
+        d.querySelector('#upout').innerHTML = `<p class="muted" style="font-size:13px">${r.sw}×${r.sh} → <b>${r.w}×${r.h}</b> px · ${(r.blob.size / 1e6).toFixed(1)} MB${kind === 'ai' ? ' · AI · <b>ตรวจตัวหนังสือ/ตัวเลขเทียบต้นฉบับก่อนใช้</b>' : ''}</p>${kind === 'ai' ? `<div class="up-cmp"><figure><img src="${orig}"><figcaption>ต้นฉบับ</figcaption></figure><figure><img src="${url}"><figcaption>AI</figcaption></figure></div>` : `<img src="${url}" style="max-width:100%;border-radius:10px">`}<a class="btn" href="${url}" download="${esc(name)}" style="margin-top:8px">${ic('download', 'sm')} ดาวน์โหลด PNG</a>`;
+      } catch (x) { toast('ขยายภาพไม่สำเร็จ: ' + x.message, 'bad'); }
+      e.target.disabled = false; e.target.textContent = 'ขยายภาพ';
+    };
   });
 }
 function toggleWeb() { localStorage.setItem('web', localStorage.getItem('web') === '1' ? '0' : '1'); modelUI(); }
@@ -661,10 +763,12 @@ function drawSide() {
     <button data-cmenu="${c.id}" aria-label="Chat options">${ic('more')}</button></div>`;
   const shown = chat.chats.filter(c => c.title.toLowerCase().includes(q)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
   const inSpace = c => !q && chat.folders.some(f => f.id === c.folder_id); // แชตใน Space แสดงเฉพาะในหน้า Spaces (ค้นหายังเจอ)
-  const pinned = shown.filter(c => c.pinned && !inSpace(c));
-  const recent = shown.filter(c => !c.pinned && !inSpace(c));
-  list.innerHTML = (pinned.length ? `<div class="side-sub">Bookmarked</div>${pinned.map(item).join('')}` : '')
-    + (recent.length && pinned.length ? '<div class="side-sub">Recents</div>' : '') + (recent.map(item).join('') || (chat.chats.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
+  const running = shown.filter(c => AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
+  const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isRun(c));
+  const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isRun(c));
+  list.innerHTML = (running.length ? `<div class="side-sub run">กำลังทำงาน</div>${running.map(c => item(c).replace('class="item ', 'class="item running ')).join('')}` : '')
+    + (pinned.length ? `<div class="side-sub">ปักหมุด</div>${pinned.map(item).join('')}` : '')
+    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (chat.chats.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
   list.querySelectorAll('details.folder').forEach(d => d.ontoggle = () => { const o = JSON.parse(localStorage.getItem('fopen') || '{}'); o[d.dataset.f] = d.open; localStorage.setItem('fopen', JSON.stringify(o)); });
   list.onclick = async e => {
@@ -954,6 +1058,15 @@ function bubbleText(el) {
   return text ? { text, html: c.innerHTML } : null;
 }
 // รูปแบบเดียวกับที่เซิร์ฟเวอร์บันทึก: [[file:ชื่อ]] ... [[/file]]
+// งานสร้างโปรแกรม/เว็บ/เกม ในแชตธรรมดา → เสนอให้ทำต่อด้วย Agent (อ่าน/เขียนไฟล์ รัน ตรวจเอง) ได้ผลดีกว่าตอบครั้งเดียวมาก
+const BUILD_ASK = /(เขียน|สร้าง|ทำ|ช่วย|write|build|create|make)[\s\S]{0,60}(โปรแกรม|เว็บ|หน้าเว็บ|เกม|แอป|แอนิเมชัน|อนิเมชัน|animation|website|web ?page|game|app|program|ระบบ)/i;
+async function toAgent(prompt) {
+  if (window.PCD?.agent && pcOn?.()) { localStorage.setItem('pcAgent', '1'); $('#t').value = prompt; toast('เปิดโหมด Agent แล้ว กดส่งเพื่อให้ Agent ทำงานนี้'); $('#t').focus(); modelUI?.(); return; }
+  try {
+    const { id } = await api('/projects', { method: 'POST', body: { name: prompt.replace(/\s+/g, ' ').slice(0, 40) || 'งานจากแชต', empty: true } });
+    sessionStorage.setItem('kHandoff', JSON.stringify({ id, prompt })); delete sideCache.code; switchMode('code', '/code?p=' + id);
+  } catch (x) { toast(x.message, 'bad'); }
+}
 function msgHTML(m, i, isNew) {
   if (m.role === 'user' && m.content.startsWith(APPR_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('check', 'sm')} ผลจากเครื่องมือที่อนุญาต</summary><pre>${esc(m.content.slice(APPR_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).trim())}</pre></details></div>`;
@@ -972,7 +1085,7 @@ function msgHTML(m, i, isNew) {
     ${vidCards(m.content)}${ufCards(m.content)}${arts.map(a => `<button type="button" class="art-card" data-art="${a.id}" data-artv="${a.v}">${ic('code', 'sm')}<span><b>${esc(a.t)}</b><small>Artifact · v${a.v} · tap to open</small></span></button>`).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
-    ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} คัดลอก</button>`}${i < 0 ? '' : `${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button><button data-report="${i}" aria-label="รายงานคำตอบนี้">Report</button><button data-branch="${i}" title="เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง" aria-label="แตกกิ่ง">${ic('branch')}</button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}" aria-label="อ่านออกเสียง">${ic('volume')}</button>` : ''}${last && !chat.busy && !m.agent ? '<button data-regen>Regenerate</button>' : ''}`}${tokHTML(m)}</div>`}</div>`;
+    ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} คัดลอก</button>`}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}" title="ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน">${ic('code', 'sm')} ทำต่อด้วย Agent</button>` : ''}${i < 0 ? '' : `${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button><button data-report="${i}" aria-label="รายงานคำตอบนี้">Report</button><button data-branch="${i}" title="เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง" aria-label="แตกกิ่ง">${ic('branch')}</button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}" aria-label="อ่านออกเสียง">${ic('volume')}</button>` : ''}${last && !chat.busy && !m.agent ? '<button data-regen>Regenerate</button>' : ''}`}${tokHTML(m)}</div>`}</div>`;
 }
 // token ที่ใช้ตอบ + ลิมิตที่ใช้ไป (เฉพาะข้อความที่เพิ่งตอบ)
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
@@ -1019,7 +1132,34 @@ function chatWorkTick() {
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(String(what).slice(0, 80))}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { chat.busy = b; const g = $('#go'); g.innerHTML = ic(b ? 'stop' : 'up'); g.setAttribute('aria-label', b ? 'หยุด' : 'ส่ง'); g.classList.toggle('stop', b); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'Ask anything · type / for Skills'; if (ch && chat.chats) drawSide(); }
+function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && !!$('#t')?.value.trim(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
+// ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
+const CQ = new Map(), cqKey = () => chat.id || 0;
+function qDraw() {
+  const el = $('#queue'); if (!el) return; const q = CQ.get(cqKey()) || []; el.hidden = !q.length; if (!q.length) { el.innerHTML = ''; return; }
+  el.innerHTML = q.map((t, i) => `<div class="cq-item"><span class="cq-n">คิว ${i + 1}</span><span class="cq-t">${esc(t.text.slice(0, 160))}${t.images?.length ? ` <small class="muted">+ รูป ${t.images.length}</small>` : ''}</span><button type="button" data-cqedit="${i}" title="แก้ไขข้อความในคิว" aria-label="แก้ไขคิว ${i + 1}">${ic('pen', 'sm')}</button>${chat.agentBusy ? `<button type="button" data-cqnow="${i}" title="ส่งเข้างานที่กำลังทำ ให้ Agent เห็นก่อนขั้นถัดไป">แทรกเลย</button>` : ''}<button type="button" data-cqdel="${i}" aria-label="ลบออกจากคิว">${ic('x', 'sm')}</button></div>`).join('') + `<small class="muted">${chat.busy ? 'จะส่งให้เองทีละข้อเมื่องานปัจจุบันเสร็จ' : 'รอส่ง'}</small>`;
+}
+function qAdd() { const t = $('#t'), v = t.value.trim(); if (!v) return; const k = cqKey(); CQ.set(k, [...(CQ.get(k) || []), { text: v, images: chat.images.slice(0, IMG_MAX) }]); chat.images = []; drawThumbs(); t.value = ''; t.style.height = 'auto'; draft.del(); goIcon(); qDraw(); toast('เข้าคิวแล้ว จะส่งให้เองเมื่องานนี้เสร็จ', 'ok'); }
+function qNext(cid) { // งานเสร็จ: ส่งข้อความถัดไปในคิวของแชตนี้ (เฉพาะตอนกำลังเปิดแชตนั้นอยู่ และช่องพิมพ์ว่าง ไม่ทับที่ลูกค้าพิมพ์ค้าง)
+  const k = cid || 0, q = CQ.get(k), t = $('#t'); if (!q?.length || chat.busy || cqKey() !== k || !t) return false;
+  if (t.value.trim()) { toast(`มีข้อความรอในคิว ${q.length} ข้อ · ล้างช่องพิมพ์แล้วจะส่งต่อให้`, ''); return false; }
+  const v = q.shift(); if (!q.length) CQ.delete(k); qDraw(); t.value = v.text; chat.images = v.images || []; drawThumbs(); send(); return true;
+}
+document.addEventListener('click', async e => { // แก้ไขข้อความที่รอในคิว (ลูกค้าขอ): แก้แล้วยังอยู่ลำดับเดิม · ลบข้อความทั้งหมด = เอาออกจากคิว
+  const ed = e.target.closest?.('[data-cqedit]'); if (!ed) return;
+  const k = cqKey(), q = CQ.get(k) || [], i = +ed.dataset.cqedit, cur = q[i]; if (!cur) return;
+  const next = await promptSheet('แก้ไขข้อความที่รอในคิว', cur.text, { title: `แก้ไขคิว ${i + 1}`, ok: 'บันทึก', type: 'textarea' }); if (next == null) return;
+  const q2 = CQ.get(k) || [], j = q2.indexOf(cur); if (j < 0) return toast('ข้อความนี้ถูกส่งไปแล้ว', '');
+  if (!String(next).trim()) { q2.splice(j, 1); if (!q2.length) CQ.delete(k); } else q2[j] = { ...cur, text: String(next).trim() };
+  qDraw();
+});
+document.addEventListener('click', e => {
+  const d = e.target.closest?.('[data-cqdel]'), n = e.target.closest?.('[data-cqnow]'); if (!d && !n) return;
+  const q = CQ.get(cqKey()) || [], i = +(d || n).dataset[d ? 'cqdel' : 'cqnow'], v = q.splice(i, 1)[0]; if (!q.length) CQ.delete(cqKey());
+  if (n && v != null && chat.agentBusy) agentSteer(v.text, v.images || []);
+  qDraw();
+});
 
 // อ่าน SSE จาก /api/chat แล้วเรียก onData ทีละ event
 async function stream(body, signal, onData) {
@@ -1028,6 +1168,7 @@ async function stream(body, signal, onData) {
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && 'pct4h' in d) setUsage(d);
+    if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
     throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status });
   }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -1078,7 +1219,7 @@ const draft = {
   del() { clearTimeout(chat.draftT); try { sessionStorage.removeItem(this.key()); } catch { /* ข้าม */ } },
 };
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '' } = {}) {
-  if (chat.busy) { if (chat.agentBusy && !regenerate && !resume && !edit_id) agentSteer(); return; } // Agent กำลังทำ: Enter = พิมพ์แทรก (ปุ่มส่ง = หยุด)
+  if (chat.busy) { if (!regenerate && !resume && !edit_id && $('#t').value.trim()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
     setBusy(true); const ok = await enhancePrompt(true); setBusy(false);
     if (ok === 'net') { chat.imgWake = 'send'; if (document.visibilityState === 'visible') imgWake(); return; } // เน็ตหลุดตอนปิดจอ: กลับมาแล้วส่งต่อให้เอง
@@ -1111,7 +1252,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true };
   chat.msgs.push(ai);
   if (quiet) renderAll(); else appendMsg(ai);
-  setBusy(true); chat.ctrl = new AbortController();
+  setBusy(true); chat.ctrl = new AbortController(); const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
   const t0 = Date.now();
   let started = false, streamErr = null, aborted = false, raf = 0;
   // พิมพ์ตัวอักษรแบบไหลลื่น: ข้อความมาเป็นก้อน ๆ แต่แสดงทีละนิดทุกเฟรม (ค้างมากก็เร่งให้ทัน) · ผู้ใช้ที่ลดการเคลื่อนไหวเห็นทันที
@@ -1126,12 +1267,12 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
       if (d.chat_id && !chat.id) { chat.id = d.chat_id; setUrl('/chat?id=' + d.chat_id, true); }
       if (d.model) ai.model = d.model;
-      noteOf(ai, d); if (d.fallback) ai.model = d.fallback;
+      noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
       if (d.t || d.th) { onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
       if (d.error) streamErr = d.error;
@@ -1144,6 +1285,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     cancelAnimationFrame(raf); raf = 0; // จบแล้ว: หยุดพิมพ์ทีละนิด ให้ขั้นถัดไปแสดงข้อความเต็ม
   } catch (x) {
     cancelAnimationFrame(raf); raf = 0;
+    if (x.name === 'AbortError' && run.detached) return; // สลับแชตแล้ว: เซิร์ฟเวอร์ตอบต่อและบันทึกเอง เปิดแชตนั้นกลับมาจะเห็นคำตอบ
     if (x.name === 'AbortError') {
       aborted = true;
       setTimeout(() => api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {}), 1500);
@@ -1184,6 +1326,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   loadSide();
   if (!streamErr && !aborted && !empty && pcOn() && (pcCalls(ai.content).length || fileBlocks(ai.content).length)) return pcAct(ai);
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
+  if (!streamErr && !aborted && !empty) setTimeout(() => qNext(chat.id), 600); else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
@@ -1202,7 +1345,7 @@ function pcSheet() {
     <p style="margin:0">${chat.pc ? `โฟลเดอร์: <b>${esc(chat.pc.path)}</b>${chat.pc.auto ? '<br>รันคำสั่งอัตโนมัติ: <b>เปิด</b> (ยกเว้นคำสั่งอันตราย) <button type="button" class="btn out sm" id="pcauto">ปิด</button>' : ''}` : 'ยังไม่ได้เลือกโฟลเดอร์'}</p>
     <div class="row"><button type="button" class="btn blue sm" id="pcpick">${ic('folder', 'sm')} ${chat.pc ? 'เปลี่ยนโฟลเดอร์' : 'เลือกโฟลเดอร์'}</button>${chat.pc ? `<button type="button" class="btn ${pcOn() ? 'red' : 'blue'} sm" id="pctog">${pcOn() ? 'ปิดใช้' : 'เปิดใช้'}</button><button type="button" class="btn out sm" id="pcopen">เปิดโฟลเดอร์</button>` : ''}<button type="button" class="btn out sm" id="pcmcp">${ic('server', 'sm')} MCP ในเครื่อง</button>${PCD.roblox ? `<button type="button" class="btn out sm" id="pcrbx">${ic('play', 'sm')} Roblox Studio</button>` : ''}${PCD.plugins ? `<button type="button" class="btn out sm" id="pcplug">${ic('layers', 'sm')} ปลั๊กอิน</button>` : ''}${PCD.agent?.schedules ? `<button type="button" class="btn out sm" id="pcsch">${ic('bell', 'sm')} งานตั้งเวลา</button>` : ''}</div>
     ${chat.pc && PCD.agent ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="pcag" ${localStorage.getItem('pcAgent') !== '0' ? 'checked' : ''}><span></span></span> <span><b>โหมด Agent</b> · ทำงานเองต่อเนื่องแบบ Claude Code (อ่าน/แก้ไฟล์ รันคำสั่ง ค้นเว็บ จนเสร็จ) · ใช้ลิมิต/Wallet ผ่าน API</span></label>
-      <div id="pcagopt" style="display:grid;gap:8px" ${localStorage.getItem('pcAgent') !== '0' ? '' : 'hidden'}><div class="row"><select id="pcagm" style="width:auto">${AG_MODES.map(([k, l]) => `<option value="${k}" ${agMode() === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select id="pcagr" style="width:auto">${[30, 80, 150].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentMax') || 80) === n ? 'selected' : ''}>สูงสุด ${n} รอบ</option>`).join('')}</select>
+      <div id="pcagopt" style="display:grid;gap:8px" ${localStorage.getItem('pcAgent') !== '0' ? '' : 'hidden'}><div class="row"><select id="pcagm" style="width:auto">${AG_MODES.map(([k, l]) => `<option value="${k}" ${agMode() === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select id="pcagr" style="width:auto">${[30, 80, 150, 200].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentMax') || 80) === n ? 'selected' : ''}>สูงสุด ${n} รอบ</option>`).join('')}</select><select id="pcagh" style="width:auto" title="งานยาว: ครบรอบแล้ว Agent ทำต่อเองเป็นช่วง ๆ จนงานเสร็จ ครบเวลา ลิมิตหมด หรือไม่คืบหน้า · คอมไม่หลับระหว่างทำ">${[[0, 'ไม่ทำงานยาว'], [2, 'งานยาว 2 ชม.'], [6, 'งานยาว 6 ชม.'], [12, 'งานยาว 12 ชม.'], [24, 'งานยาว 24 ชม.']].map(([h, l]) => `<option value="${h}" ${(+localStorage.getItem('pcAgentHours') || 0) === h ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pcags" style="width:auto"><option value="code" ${localStorage.getItem('pcAgentStyle') !== 'work' ? 'selected' : ''}>งานโค้ด</option><option value="work" ${localStorage.getItem('pcAgentStyle') === 'work' ? 'selected' : ''}>งานทั่วไป / เอกสาร</option></select><select id="pcagb" style="width:auto">${[0, 5, 20, 50, 100].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentBudget') || 0) === n ? 'selected' : ''}>${n ? `เพดาน ฿${n}/งาน` : 'ไม่จำกัดเงินต่องาน'}</option>`).join('')}</select></div>
         <div id="pcpack" class="muted" style="font-size:12.5px"></div>
         <label class="sw-row"><span class="sw"><input type="checkbox" id="pcadv" ${localStorage.getItem('pcAdvisor') !== '0' ? 'checked' : ''}><span></span></span> <span><b>ที่ปรึกษา Opus</b> · วางแผนตอนเริ่ม ช่วยตอนติด ตรวจงานตอนจบ ให้โมเดลระดับกลางพลาดน้อยลง (ใช้ลิมิตเพิ่มเล็กน้อย)</span></label>
@@ -1215,6 +1358,7 @@ function pcSheet() {
     d.querySelector('#pcag')?.addEventListener('change', e => { localStorage.setItem('pcAgent', e.target.checked ? '1' : '0'); d.querySelector('#pcagopt').hidden = !e.target.checked; if (e.target.checked) { localStorage.setItem('pc', '1'); if (localStorage.getItem('agTour') !== '1') { close(); agentTour(); } } modelUI(); });
     d.querySelector('#pcagm')?.addEventListener('change', async e => { if (e.target.value === 'yolo' && !await confirmSheet('Agent จะรันทุกคำสั่งโดยไม่ถาม รวมลบไฟล์ ติดตั้งโปรแกรม และแตะไฟล์นอกโฟลเดอร์ ถ้า AI เข้าใจผิด ข้อมูลอาจหายถาวร ใช้กับโฟลเดอร์ที่สำรองไว้แล้วเท่านั้น', { title: 'โหมดไม่ถามอะไรเลย', ok: 'เข้าใจแล้ว เปิดเลย', danger: true })) { e.target.value = agMode(); return; } localStorage.setItem('pcAgentMode', e.target.value); modelUI(); });
     d.querySelector('#pcagr')?.addEventListener('change', e => localStorage.setItem('pcAgentMax', e.target.value));
+    d.querySelector('#pcagh')?.addEventListener('change', e => { localStorage.setItem('pcAgentHours', e.target.value); if (+e.target.value) toast('งานยาว: Agent จะทำต่อเองจนงานเสร็จหรือครบเวลา ใช้ลิมิตตามงานจริง แนะนำตั้งเพดานเงินต่องานไว้ด้วย'); });
     d.querySelector('#pcagb')?.addEventListener('change', e => localStorage.setItem('pcAgentBudget', e.target.value));
     d.querySelector('#pcags')?.addEventListener('change', e => localStorage.setItem('pcAgentStyle', e.target.value));
     const pk = d.querySelector('#pcpack'); // ค่าใช้ Agent: แพลนที่รวม Agent / แพ็กเสริม / Wallet
@@ -1331,36 +1475,56 @@ const vslug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-
 const AG_ICON = { read_file: 'filetext', write_file: 'pen', edit_file: 'pen', list_dir: 'folder', glob: 'search', grep: 'search', bash: 'terminal', bash_output: 'terminal', kill_bash: 'stop', web_fetch: 'globe', web_search: 'globe', screenshot_url: 'camera', task: 'users', todo_write: 'check', sub: 'users', make_document: 'filetext', read_document: 'filetext', ask_user: 'msg', computer: 'camera' };
 const agArg = s => { const a = s.args || {}; return a.command || a.path || a.pattern || a.url || a.query || a.description || a.id || ''; };
 const diffPre = t => esc(t).split('\n').map(l => /^\+ /.test(l) ? `<span class="dadd">${l}</span>` : /^- /.test(l) ? `<span class="ddel">${l}</span>` : l).join('\n');
+// ---------- การ์ดงาน Agent (UI 2.5): หัวการ์ดสด · แผนงาน · ขั้นตอน · โค้ดที่เพิ่งแก้ ----------
+const AG_TH = { read_file: 'อ่าน', write_file: 'เขียนไฟล์', edit_file: 'แก้ไฟล์', multi_edit: 'แก้ไฟล์', list_dir: 'ดูโฟลเดอร์', glob: 'หาไฟล์', grep: 'ค้นหา', bash: 'รันคำสั่ง', bash_output: 'ดูผลคำสั่ง', kill_bash: 'หยุดคำสั่ง', web_fetch: 'เปิดเว็บ', web_search: 'ค้นเว็บ', screenshot_url: 'แคปหน้าเว็บ', check_page: 'ตรวจหน้าเว็บ', check_syntax: 'ตรวจโค้ด', task: 'ผู้ช่วย', todo_write: 'วางแผน', ask_user: 'ถามคุณ', make_document: 'สร้างเอกสาร', read_document: 'อ่านเอกสาร', computer: 'ใช้คอม' };
+const agDur = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const agDiffN = p => { const l = String(p || '').split('\n'); const a = l.filter(x => /^\+ /.test(x)).length, d = l.filter(x => /^- /.test(x)).length; return a || d ? `+${a} −${d}` : ''; };
 function agentHTML(m, i) {
-  const st = s => s.st === 'run' ? '<span class="agsp" aria-label="กำลังทำ"></span>' : s.st === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>';
   const done = !m.streaming, last = i === chat.msgs.length - 1;
-  const steps = (m.steps || []).map(s => s.name === 'info' ? `<div class="agstep muted">${esc(s.text)}</div>` : s.name === 'sub' ? `<div class="agstep sub">↳ ${ic(AG_ICON[s.tool] || 'search', 'sm')} <small>${esc(s.title)}</small> ${esc(s.tool)} <code>${esc(String(agArg(s)).slice(0, 100))}</code></div>`
-    : `<details class="agstep"><summary>${st(s)} ${ic(AG_ICON[s.name] || 'server', 'sm')} <b>${esc(s.name)}</b> <code>${esc(String(agArg(s)).slice(0, 140))}</code>${done && last && s.step && ['edit_file', 'write_file'].includes(s.name) && s.st === 'ok' && m.changed?.length ? `<button type="button" class="agback" data-agstep="${s.step}" title="ย้อนไฟล์กลับไปก่อนขั้นนี้">${ic('undo', 'sm')}</button>` : ''}</summary>${s.preview ? `<pre>${diffPre(s.preview)}</pre>` : ''}</details>`).join('');
-  const todos = m.todos?.length ? `<div class="agtodo">${m.todos.map(t => `<div class="${t.status}">${t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '▶' : '☐'} ${esc(t.content)}</div>`).join('')}</div>` : '';
-  const n = (m.steps || []).filter(s => !['info', 'sub'].includes(s.name)).length, cost = m.cost ? ` · ${m.cost.charge ? '฿' + m.cost.charge.toFixed(2) : ''}${m.cost.charge && m.cost.pct ? ' + ' : ''}${m.cost.pct ? 'ลิมิต ' + m.cost.pct.toFixed(2) + '%' : ''}` : '';
-  return `<div class="agent">${todos}${steps ? `<details class="agsteps" ${m.streaming ? 'open' : ''}><summary>${ic('sparkles', 'sm')} Agent ${n} ขั้นตอน${m.tin ? ` · ↑${kTok(m.tin)} ↓${kTok(m.tout)} token` : ''}${cost}</summary>${steps}</details>` : m.streaming ? `<div class="agstep muted"><span class="agsp"></span> Agent กำลังเริ่ม…</div>` : ''}
+  const spin = '<span class="agsp" aria-label="กำลังทำ"></span>', stIc = s => s.st === 'run' ? spin : s.st === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>';
+  const tools = (m.steps || []).filter(s => !['info', 'sub'].includes(s.name)), n = tools.length, cur = [...tools].reverse().find(s => s.st === 'run');
+  const cost = m.cost ? `${m.cost.charge ? '฿' + m.cost.charge.toFixed(2) : ''}${m.cost.charge && m.cost.pct ? ' + ' : ''}${m.cost.pct ? 'ลิมิต ' + m.cost.pct.toFixed(2) + '%' : ''}` : '';
+  const state = !done ? 'run' : m.error ? 'bad' : 'ok', title = { run: 'Agent กำลังทำงาน', bad: 'Agent หยุด', ok: 'Agent ทำงานเสร็จ' }[state];
+  const sub = !done ? (cur ? `ขั้นที่ ${n} · ${AG_TH[cur.name] || cur.name}` : n ? `ขั้นที่ ${n} · กำลังคิด` : 'กำลังเริ่ม…') : `${n} ขั้นตอน`;
+  const time = m.t0 ? `<span${done ? '' : ` data-t0="${m.t0}"`}><b>${agDur((done ? m.dur || 0 : Date.now() - m.t0))}</b> นาที</span>` : '';
+  const head = `<div class="agh ${state}">${state === 'run' ? spin : state === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>'}<b>${title}</b><span class="m">${esc(sub)}</span><span class="k">${time}${m.tin ? `<span>↑<b>${kTok(m.tin)}</b> ↓<b>${kTok(m.tout)}</b></span>` : ''}${cost ? `<span>${cost}</span>` : ''}</span></div>`;
+  const plan = m.todos?.length ? `<div class="agplan">${m.todos.map(t => `<span class="${t.status === 'completed' ? 'd' : t.status === 'in_progress' ? 'n' : ''}">${t.status === 'completed' ? '✓ ' : t.status === 'in_progress' ? '● ' : ''}${esc(t.content)}</span>`).join('')}</div>` : '';
+  const row = s => s.name === 'info' ? `<div class="agi">${esc(s.text)}</div>` : s.name === 'sub' ? `<div class="agi sub">↳ ${esc(s.title)} · ${esc(AG_TH[s.tool] || s.tool)} <code>${esc(String(agArg(s)).slice(0, 90))}</code></div>`
+    : `<details class="agr${s.st === 'run' ? ' now' : ''}"><summary><span class="ic">${stIc(s)}</span><span class="tag">${esc(AG_TH[s.name] || s.name)}</span><code>${esc(String(agArg(s)).slice(0, 160))}</code><em>${['edit_file', 'write_file', 'multi_edit'].includes(s.name) ? agDiffN(s.preview) : ''}</em>${done && last && s.step && ['edit_file', 'write_file', 'multi_edit'].includes(s.name) && s.st === 'ok' && m.changed?.length ? `<button type="button" class="agback" data-agstep="${s.step}" title="ย้อนไฟล์กลับไปก่อนขั้นนี้">${ic('undo', 'sm')}</button>` : ''}</summary>${s.preview ? `<pre>${diffPre(s.preview)}</pre>` : ''}</details>`;
+  const all = m.steps || [], SHOW = 8, hidden = all.length > SHOW ? all.slice(0, all.length - SHOW) : [];
+  const steps = all.length ? `<div class="agrows">${hidden.length ? `<details class="agmore"><summary>ดูขั้นตอนก่อนหน้า ${hidden.length} รายการ</summary>${hidden.map(row).join('')}</details>` : ''}${all.slice(-SHOW).map(row).join('')}</div>` : '';
+  const lastEdit = !done ? [...tools].reverse().find(s => ['edit_file', 'write_file', 'multi_edit'].includes(s.name) && s.preview) : null;
+  const diff = lastEdit ? `<pre class="agdiff"><span class="h">@@ ${esc(String(agArg(lastEdit)).slice(0, 120))}</span>\n${diffPre(String(lastEdit.preview).split('\n').slice(0, 14).join('\n'))}</pre>` : '';
+  return `<div class="agent ag25"><div class="agcard">${head}${plan}${steps}${diff}</div>
     ${m.ask ? `<div class="agask"><b>${esc(m.ask.question)}</b><div class="row" style="flex-wrap:wrap">${m.ask.options.map(o => `<button type="button" class="btn out sm" data-agans="${esc(o)}">${esc(o)}</button>`).join('')}</div><form class="row" data-agansf style="flex-wrap:nowrap"><input placeholder="หรือพิมพ์คำตอบ…" style="flex:1"><button class="btn blue sm">ตอบ</button></form></div>` : ''}
     ${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
     ${m.outputs?.length ? `<div class="agout">${m.outputs.map(p => `<button type="button" class="fchip" data-agopen="${esc(p)}">${ic('filetext', 'sm')}<span>${esc(p.split('/').pop())}</span><small>เปิด</small></button>`).join('')}</div>` : ''}
     ${done && last ? `<div class="acts">${m.mode === 'plan' && !m.error ? `<button class="btn blue sm" data-agplan>${ic('play', 'sm')} อนุมัติแผน ลงมือเลย</button>` : ''}${m.changed?.length ? `<span class="muted">แก้ ${m.changed.length} ไฟล์: ${m.changed.slice(0, 6).map(esc).join(', ')}${m.changed.length > 6 ? '…' : ''}</span><button data-agundo="${i}">${ic('undo', 'sm')} ย้อนทั้งรอบ</button>` : ''}<button data-aggit="status">${ic('branch', 'sm')} Git</button></div>` : ''}</div>`;
 }
-let agSub = null;
+// นาฬิกาของการ์ดที่กำลังทำงาน: อัปเดตทุกวินาทีโดยไม่ต้องวาดการ์ดใหม่
+if (typeof document !== 'undefined') setInterval(() => document.querySelectorAll('[data-t0]').forEach(e => { const b = e.querySelector('b'); if (b) b.textContent = agDur(Date.now() - +e.dataset.t0); }), 1000);
+// งาน Agent ที่วิ่งอยู่ต่อแชต: สลับไปแชตอื่นแล้วงานไม่หยุด กลับมาเห็นสดต่อ · แอปรันหลายแชตพร้อมกันได้ (แยก session ต่อแชต)
+const AGBG = new Map(); // chatId → { ai, ctrl }
+function agDetach() { chat.agentBusy = false; chat.ctrl = null; chat.busy = false; } // ออกจากแชตที่ Agent กำลังทำ: ไม่หยุดงาน
+function agRestore() { const r = chat.id && AGBG.get(chat.id); if (!r) return; if (chat.msgs.at(-1) !== r.ai) chat.msgs.push(r.ai); chat.agentBusy = true; chat.ctrl = r.ctrl; setBusy(true); }
+const AG_AUTO_MAX = 3, AG_CONT = '[ระบบ] การเชื่อมต่อกับโมเดลขาดกลางทาง ทำงานเดิมต่อจากจุดที่ค้างไว้: ดูว่าทำอะไรเสร็จแล้ว (อย่าทำซ้ำ) แล้วทำส่วนที่เหลือให้เสร็จ';
+const agCanCont = e => !/หยุดแล้ว|ยกเลิก|ลิมิต|limit|เครดิต|ยอดเงิน|wallet|API key|ไม่ได้เชื่อม|ข้อมูลไม่ครบ|ค้างอยู่ในแอป|แพลน|402|401|403/i.test(e); // error ที่ลองต่อแล้วไม่หาย (ลิมิตเต็ม/สิทธิ์/ผู้ใช้หยุดเอง) = ไม่ทำต่อเอง
 const agSid = () => 'c' + chat.id; // ผูกกับแชต: ปิดแอปแล้วเปิดแชตเดิม Agent จำงานเดิม (ไฟล์ session ในเครื่อง)
 async function agentExpand(text) { // คำสั่งลัด /review /test … และของโปรเจกต์ (.astra/commands/*.md)
   const m = /^\/([\w-]+)\s*([\s\S]*)$/.exec(text); if (!m) return text;
   const custom = await PCD.agent.commands('chat').catch(() => []), c = custom.find(x => x.name === m[1])?.text || AG_CMDS.find(x => x[0] === m[1])?.[1];
   return c ? c.replace(/\$ARGUMENTS/g, m[2]).trim() : text;
 }
-function agentSteer() {
-  const t = $('#t'), text = t.value.trim(); if (!text || !chat.agentBusy) return;
-  PCD.agent.steer(agSid(), text).then(ok => { if (!ok) return toast('Agent จบงานแล้ว ส่งเป็นคำสั่งใหม่ได้เลย'); t.value = ''; t.style.height = 'auto'; const u = { role: 'user', content: text, steer: true }; chat.msgs.splice(chat.msgs.length - 1, 0, u); renderAll(); api('/chats/append', { method: 'POST', body: { chat_id: chat.id, messages: [{ role: 'user', content: text }] } }).catch(() => {}); toast('ส่งถึง Agent แล้ว จะเห็นก่อนขั้นถัดไป', 'ok'); });
+function agentSteer(text = $('#t').value.trim(), images = chat.images.slice(0, IMG_MAX)) { // แทรกเข้างานที่กำลังทำ (แนบรูปได้) · แอปใหม่ตัดคำตอบที่กำลังพิมพ์แล้วอ่านข้อความนี้ทันที
+  const t = $('#t'); if (!text || !chat.agentBusy) return;
+  PCD.agent.steer(agSid(), text, images).then(ok => { if (!ok) return toast('Agent จบงานแล้ว ส่งเป็นคำสั่งใหม่ได้เลย'); if (t.value.trim() === text) { t.value = ''; t.style.height = 'auto'; } if (images === chat.images || images.length && chat.images[0] === images[0]) { chat.images = []; drawThumbs(); } const u = { role: 'user', content: text, steer: true, imgs: images.length ? images : null }; chat.msgs.splice(chat.msgs.length - 1, 0, u); renderAll(); api('/chats/append', { method: 'POST', body: { chat_id: chat.id, messages: [{ role: 'user', content: text }] } }).catch(() => {}); toast('ส่งถึง Agent แล้ว', 'ok'); });
 }
 // โมเดลที่ไม่เหมาะกับงาน Agent (หลายขั้นตอน ใช้เครื่องมือ): รุ่นเล็ก/เร็ว/Uncen มักเรียกเครื่องมือเดิมซ้ำหรือหยุดกลางทาง
 const agentWeak = m => /uncen|flash|lite|nano|mini\b/i.test(m?.name || '');
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* โหมดส่วนตัว */ } };
 // คืนโมเดลที่จะใช้ (null = ยกเลิก) · แนะนำ Sonnet Eco > Sonnet > Opus Eco ที่แพลนใช้ได้
 function agentWeakSheet(m, models, stat = null) {
-  const rec = [models.find(x => /sonnet.*eco/i.test(x.name)), models.find(x => /sonnet/i.test(x.name)), models.find(x => /opus.*eco/i.test(x.name))].find(x => x && x.id !== m.id && !chat.agQ?.some(q => q.model === vslug(x)));
+  const rec = [models.find(x => /sonnet.*eco/i.test(x.name)), models.find(x => /^chatgpt 6\.2 sol$/i.test(x.name.trim())), models.find(x => /sonnet/i.test(x.name)), models.find(x => /opus.*eco/i.test(x.name))].find(x => x && x.id !== m.id && !chat.agQ?.some(q => q.model === vslug(x)));
   return new Promise(done => {
     let res = null;
     sheet('โมเดลนี้ไม่เหมาะกับงาน Agent', `<p>${stat ? `สถิติ 14 วันล่าสุดจากผู้ใช้ทุกคน: งาน Agent ด้วย ${esc(m.name)} ${esc(stat.reason)} (จาก ${stat.n} งาน)` : `${esc(m.name)} เป็นโมเดลรุ่นเล็ก/เร็ว ใช้ทำงาน Agent (หลายขั้นตอน ใช้เครื่องมือ) แล้วมักทำคำสั่งเดิมวนซ้ำ ตอบไม่จบ หรือแก้ไฟล์พลาด`}</p>
@@ -1384,7 +1548,8 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   if (chat.agQ === undefined) chat.agQ = await api('/agent/quality').then(d => d.flagged || []).catch(() => []); // โมเดลที่สถิติงาน Agent แย่ (14 วัน จากผู้ใช้ทุกคน)
   const stat = chat.agQ.find(x => x.model === vslug(m));
   if ((agentWeak(m) || stat) && !lsGet('agWeakOk:' + m.id)) { const pick = await agentWeakSheet(m, chatModels, stat); if (!pick) return; m = pick; } // โมเดลเล็ก/Uncen มักวนซ้ำหรือใช้เครื่องมือพลาดในงาน Agent: เตือนก่อนเริ่ม
-  const cheap = [...chatModels].sort((a, b) => a.multiplier - b.multiplier).find(x => !/uncen/i.test(x.name)); // ผู้ช่วยค้น (subagent) ใช้โมเดลถูกสุด
+  if (!_mst) _mst = await api('/model-stats').catch(() => ({})); // ผู้ช่วยค้น: ถูกสุดที่ตอบสำเร็จ ≥ 95% ใน 7 วัน (เดิมได้ Haiku Eco/Luna ที่ตอบว่าง/หมดเวลาบ่อย ผู้ช่วยพังเงียบ ๆ)
+  const cheap = [...chatModels].sort((a, b) => a.multiplier - b.multiplier).find(x => !/uncen/i.test(x.name) && !(_mst?.[x.id]?.ok < 95));
   try { if (await PCD.agent.needKey()) await PCD.agent.setKey((await api('/keys', { method: 'POST', body: { name: 'Desktop Agent' } })).key); } // ครั้งแรก: สร้าง API key ของบัญชีนี้ให้แอป (คิดเงินผ่าน /v1 ตามจริง)
   catch (x) { return showErr('สร้าง API key ให้แอปไม่ได้: ' + x.message); }
   const t = $('#t'), images = chat.images.slice(0, IMG_MAX), history = chat.msgs.filter(x => typeof x.content === 'string' && x.content).map(x => ({ role: x.role, content: x.content }));
@@ -1393,51 +1558,68 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   try { const r = await api('/chats/append', { method: 'POST', body: { chat_id: chat.id, title: text0, messages: [{ role: 'user', content: text0 }] } }); if (!chat.id) { chat.id = r.chat_id; setUrl('/chat?id=' + r.chat_id, true); loadSide(); } }
   catch (x) { chat.msgs.pop(); renderAll(); t.value = text0; return showErr('บันทึกแชตไม่ได้: ' + x.message); }
   const text = await agentExpand(text0);
-  const ai = { role: 'assistant', content: '', thinking: '', model: m.name + ' · Agent', streaming: true, agent: true, mode, steps: [], todos: null, tin: 0, tout: 0 }; chat.msgs.push(ai); appendMsg(ai);
-  const sid = agSid(), t0 = Date.now(), rid = Math.random().toString(36).slice(2, 10); let raf = 0, held = false; // rid = รหัสงานรอบนี้ · held = กำลังหยุดงานเดิมที่ค้าง (ไม่รับเหตุการณ์ของมัน)
-  setBusy(true); chat.agentBusy = true; chat.ctrl = { abort: () => PCD.agent.stop(sid) }; // ปุ่มหยุดเดิม = หยุด Agent · Enter = พิมพ์แทรก
+  const ai = { role: 'assistant', content: '', thinking: '', model: m.name + ' · Agent', streaming: true, agent: true, mode, steps: [], todos: null, tin: 0, tout: 0, t0: Date.now() }; chat.msgs.push(ai); appendMsg(ai);
+  const cid = chat.id, sid = 'c' + cid, t0 = Date.now(); let rid = '', raf = 0, held = false, userStop = false; // rid = รหัสงานรอบนี้ · held = กำลังหยุดงานเดิมที่ค้าง (ไม่รับเหตุการณ์ของมัน)
+  const here = () => chat.id === cid && chat.msgs.at(-1) === ai; // ลูกค้าสลับไปแชตอื่นได้ งานยังวิ่งต่อเบื้องหลัง (วาดหน้าจอเฉพาะตอนเปิดแชตนี้อยู่)
+  const ctrl = { abort: () => { userStop = true; PCD.agent.stop(sid); } }; AGBG.set(cid, { ai, ctrl });
+  setBusy(true); chat.agentBusy = true; chat.ctrl = ctrl; qDraw(); // ปุ่มหยุด = หยุด Agent · พิมพ์ระหว่างทำ = เข้าคิว
   // วาดข้อความ Agent ใหม่ทุกเหตุการณ์ (เครื่องมือ/ค่าใช้จ่าย/ข้อความ) · ช่อง "พิมพ์คำตอบ" ต้องคงข้อความ โฟกัส และตำแหน่งเคอร์เซอร์ไว้ (เดิมถูกสร้างใหม่ทุกครั้ง พิมพ์ไม่ติด)
-  const paint = () => { if (raf) return; raf = requestAnimationFrame(() => {
-    raf = 0; const box = $('#msgs'), el = box?.lastElementChild, stick = box && nearBottom(box) && !el?.querySelector('.agask input:focus'); if (!el) return;
+  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => {
+    raf = 0; if (!here()) return; const box = $('#msgs'), el = box?.lastElementChild, stick = box && nearBottom(box) && !el?.querySelector('.agask input:focus'); if (!el) return;
     const inp = el.querySelector('.agask input'), keep = inp && { v: inp.value, f: document.activeElement === inp, a: inp.selectionStart, b: inp.selectionEnd };
     el.outerHTML = msgHTML(ai, chat.msgs.length - 1);
     const n = keep && box.lastElementChild?.querySelector('.agask input');
     if (n) { n.value = keep.v; if (keep.f) { n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.a, keep.b); } catch { /* ช่องชนิดนี้ไม่มีเคอร์เซอร์ */ } } }
     if (stick) box.scrollTop = box.scrollHeight;
   }); };
-  agSub?.(); agSub = PCD.agent.onEvent(d => {
+  const unsub = PCD.agent.onEvent(d => {
     if (d.sid !== sid || held || (d.rid && d.rid !== rid)) return; // เหตุการณ์ของงานเดิม (แอปรุ่นใหม่ส่ง rid มาด้วย)
-    if (d.type === 'delta') { ai.content += d.text; if (d.text.includes('[[uf:')) ufLive(ai.content); }
+    if (d.type === 'delta') { ai.content += d.text; if (d.text.includes('[[uf:') && here()) ufLive(ai.content); }
     if (d.type === 'think') ai.thinking += d.text;
     if (d.type === 'tool') ai.steps.push({ id: d.id, name: d.name, args: d.args, step: d.step, st: 'run' });
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
     if (d.type === 'usage') { ai.tin += d.usage.prompt_tokens || 0; ai.tout += d.usage.completion_tokens || 0; }
-    if (d.type === 'cost') ai.cost = { charge: d.charge, pct: d.pct };
+    if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });
     if (d.type === 'text_end' && ai.content && !/\n$/.test(ai.content)) ai.content += '\n\n';
     if (d.type === 'ask') ai.ask = { id: d.id, question: d.question, options: d.options || [] };
     if (d.type === 'answered') { ai.ask = null; ai.steps.push({ name: 'info', text: 'คุณตอบ: ' + d.text }); }
-    if (d.type === 'done' || d.type === 'error') { ai.changed = d.changed; ai.outputs = d.outputs || []; ai.ask = null; if (d.type === 'error') ai.error = d.text; }
+    if (d.type === 'done' || d.type === 'error') { ai.changed = [...new Set([...(ai.changed || []), ...(d.changed || [])])]; ai.outputs = [...new Set([...(ai.outputs || []), ...(d.outputs || [])])]; ai.ask = null; if (d.type === 'error') ai.error = d.text; }
     paint();
   });
-  const run = () => PCD.agent.run({ sid, rid, chatId: chat.id, text, images, style: localStorage.getItem('pcAgentStyle') === 'work' ? 'work' : 'code', model: vslug(m), subModel: cheap ? vslug(cheap) : null, mode, effort: m.effort !== 'none' ? $('#effort')?.value || null : null, budget: +localStorage.getItem('pcAgentBudget') || 0, remote: localStorage.getItem('pcAgentRemote') === '1', maxRounds: +localStorage.getItem('pcAgentMax') || 80, slot: 'chat', history, advisor: agAdvisor(m), memory: localStorage.getItem('pcMemory') !== '0' });
-  try { await run(); }
-  catch (x) {
-    // แอปรุ่นเก่า: งานเดิมยังวิ่งอยู่ในแอปแต่หน้าเว็บไม่รู้ (รีเฟรช/เปิดแชตใหม่/งานค้าง) → หยุดงานเดิมแล้วส่งใหม่ให้เอง 1 ครั้ง แทนการตอบ "กำลังทำงานอยู่" ทุกข้อความ
-    if (/กำลังทำงานอยู่ในแชตนี้/.test(x.message)) {
-      held = true; ai.steps.push({ name: 'info', text: 'หยุดงาน Agent เดิมที่ค้างอยู่ แล้วเริ่มงานนี้ใหม่…' }); paint();
-      await PCD.agent.stop(sid).catch(() => {}); await new Promise(r => setTimeout(r, 2500)); held = false;
-      try { await run(); } catch (y) { ai.error = /กำลังทำงานอยู่ในแชตนี้/.test(y.message) ? 'Agent งานเดิมยังค้างอยู่ในแอป: ปิดแอปจากไอคอนที่ถาด (ออกจากแอป) แล้วเปิดใหม่' : String(y.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
-    } else ai.error = String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const run = txt => { rid = Math.random().toString(36).slice(2, 10); return PCD.agent.run({ sid, rid, chatId: cid, text: txt, images, style: localStorage.getItem('pcAgentStyle') === 'work' ? 'work' : 'code', model: vslug(m), subModel: cheap ? vslug(cheap) : null, mode, effort: m.effort !== 'none' ? $('#effort')?.value || (m.effort === 'deepseek' ? 'high' : null) : null, budget: +localStorage.getItem('pcAgentBudget') || 0, remote: localStorage.getItem('pcAgentRemote') === '1', maxRounds: +localStorage.getItem('pcAgentMax') || 80, hours: +localStorage.getItem('pcAgentHours') || 0, slot: 'chat', history, advisor: agAdvisor(m), memory: localStorage.getItem('pcMemory') !== '0' }); };
+  const clean = x => String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const attempt = async txt => {
+    ai.error = null;
+    try { await run(txt); }
+    catch (x) {
+      // แอปรุ่นเก่า: งานเดิมยังวิ่งอยู่ในแอปแต่หน้าเว็บไม่รู้ (รีเฟรช/เปิดแชตใหม่/งานค้าง) → หยุดงานเดิมแล้วส่งใหม่ให้เอง 1 ครั้ง แทนการตอบ "กำลังทำงานอยู่" ทุกข้อความ
+      if (/กำลังทำงานอยู่ในแชตนี้/.test(x.message)) {
+        held = true; ai.steps.push({ name: 'info', text: 'หยุดงาน Agent เดิมที่ค้างอยู่ แล้วเริ่มงานนี้ใหม่…' }); paint();
+        await PCD.agent.stop(sid).catch(() => {}); await new Promise(r => setTimeout(r, 2500)); held = false;
+        try { await run(txt); } catch (y) { ai.error = /กำลังทำงานอยู่ในแชตนี้/.test(y.message) ? 'Agent งานเดิมยังค้างอยู่ในแอป: ปิดแอปจากไอคอนที่ถาด (ออกจากแอป) แล้วเปิดใหม่' : clean(y); }
+      } else ai.error = clean(x);
+    }
+  };
+  await attempt(text);
+  // โมเดลขาดกลางทาง (ตอบไม่ได้/หลุด/ไม่ตอบ): ทำต่อให้เองสูงสุด 3 ครั้ง (รอ 5/10/15 วินาที) · Agent จำงานเดิมในเครื่อง จึงทำต่อจากจุดเดิม ไม่เริ่มใหม่ · เดิมลูกค้าต้องมากด "ทำต่อ" เอง
+  for (let n = 1; n <= AG_AUTO_MAX && ai.error && !userStop && agCanCont(ai.error) && lsGet('agAutoCont') !== '0'; n++) {
+    const w = 5 * n; ai.steps.push({ name: 'info', text: `โมเดลหยุดกลางทาง (${ai.error.slice(0, 90)}) · ทำต่อให้อัตโนมัติใน ${w} วินาที (ครั้งที่ ${n}/${AG_AUTO_MAX}) · กดหยุดเพื่อยกเลิก` });
+    ai.costBase = ai.cost; ai.error = null; paint();
+    await new Promise(r => setTimeout(r, w * 1000)); if (userStop) { ai.error = 'หยุดแล้ว'; break; }
+    await attempt(AG_CONT);
   }
-  agSub?.(); agSub = null; cancelAnimationFrame(raf); ai.streaming = false; ai.content = ai.content.trim(); setBusy(false); chat.agentBusy = false; chat.ctrl = null;
+  unsub?.(); cancelAnimationFrame(raf); AGBG.delete(cid); ai.streaming = false; ai.dur = Date.now() - ai.t0; ai.content = ai.content.trim();
   for (const s of ai.steps) if (s.st === 'run') s.st = 'bad';
   const did = ai.steps.filter(s => !['info', 'sub'].includes(s.name)), sum = did.length ? `> Agent ${did.length} ขั้นตอน: ${[...new Set(did.map(s => s.name))].join(', ')}${ai.changed?.length ? ' · แก้ ' + ai.changed.slice(0, 10).join(', ') : ''}\n\n` : '';
-  api('/chats/append', { method: 'POST', body: { chat_id: chat.id, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});
-  renderAll(); api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {});
+  api('/chats/append', { method: 'POST', body: { chat_id: cid, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});
+  if (chat.id === cid) { setBusy(false); chat.agentBusy = false; chat.ctrl = null; renderAll(); }
+  else { drawSide(); } if (chat.id !== cid) toast(`Agent ในแชต "${String(text0).slice(0, 30)}" ${ai.error ? 'หยุดแล้ว' : 'ทำงานเสร็จแล้ว'} · แตะเพื่อเปิด`, ai.error ? 'bad' : 'ok', { ms: 15000, onClick: () => openChat(cid) });
+  api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {});
   if (Date.now() - t0 > 15000) PCD.notify('Agent ทำงานเสร็จแล้ว', (ai.content || ai.error || '').replace(/[#*`>]/g, '').slice(0, 140));
+  if (!ai.error && !userStop) setTimeout(() => qNext(cid), 800); else if (chat.id === cid) qDraw(); // งานเสร็จ: ส่งข้อความถัดไปในคิว (หยุด/ผิดพลาด = คิวรอไว้ให้ลูกค้าตัดสินใจ)
 }
 document.addEventListener('click', e => {
   const o = e.target.closest?.('[data-agopen]'); if (o && PCD?.agent) { PCD.agent.open('chat', o.dataset.agopen).catch(x => toast(String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'bad')); return; }
@@ -1469,7 +1651,7 @@ const AG_ROLES = [['ขาย/การตลาด', ['สรุปยอดข
 // งานตั้งเวลา: แอปที่ถาดรัน Agent เองตามเวลา (เครื่องต้องเปิดอยู่) · โหมดทำเองต้องยืนยันในหน้าต่าง Windows ตอนบันทึก
 async function scheduleSheet() {
   let list = await PCD.agent.schedules().catch(() => []);
-  const DAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'], m = curModel(), slug = m && m.id !== 'auto' ? vslug(m) : 'claude-sonnet-5.5-eco';
+  const DAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'], m = curModel(), slug = m && m.id !== 'auto' ? vslug(m) : 'claude-sonnet-5.5';
   const draw = () => `<div class="sheet-form"><p class="sheet-msg">Agent ทำงานเองตามเวลา ในโฟลเดอร์ที่เลือกไว้ · ต้องเปิดเครื่องและแอป (อยู่ที่ถาดได้) · ผลขึ้นเป็นแชตใหม่ + แจ้งเตือน</p>
     ${list.map((x, i) => `<div class="plug"><div><b>${esc(x.time)}</b> ${x.days.length === 7 ? 'ทุกวัน' : x.days.map(d => DAYS[d]).join(' ')} · ${esc(x.name || x.text.slice(0, 40))}<br><small class="muted">${x.mode === 'auto' ? 'ทำเองทั้งหมด' : x.mode === 'edits' ? 'แก้ไฟล์เอง' : 'ถามก่อน'} · ${esc(x.model)}</small></div><label class="sw"><input type="checkbox" data-son="${i}" ${x.on ? 'checked' : ''}><span></span></label><button type="button" class="icon-btn xs ghost" data-sdel="${i}" aria-label="ลบ">${ic('x')}</button></div>`).join('') || '<p class="muted" style="margin:0">ยังไม่มีงานตั้งเวลา</p>'}
     <b>เพิ่มงาน</b><input id="snm" placeholder="ชื่องาน เช่น สรุปยอดขายเช้า"><textarea id="stx" rows="3" placeholder="สั่งงาน เช่น อ่านไฟล์ Excel ยอดขายเมื่อวานในโฟลเดอร์ แล้วทำสรุปเป็น Word"></textarea>
@@ -1516,18 +1698,20 @@ async function pluginSheet() {
 // ---------- มือถือ/เครื่องอื่น: ดูและสั่ง Agent ที่ทำงานบนคอม (เปิดแชตเดียวกัน) ----------
 let remoteT = null;
 async function remoteWatch() {
-  clearTimeout(remoteT); const id = chat.id; if (!id || chat.agentBusy) return $('#rmt')?.remove();
+  clearTimeout(remoteT); const id = chat.id; if (!id || chat.agentBusy || (window.PCD?.agent && chat.pc)) return $('#rmt')?.remove(); // บนคอมเครื่องเดียวกันไม่ต้องโชว์ (เห็นงานในแชตอยู่แล้ว)
   const d = await api('/remote/' + id).catch(() => null); if (chat.id !== id) return;
-  if (!d || !Array.isArray(d.events) || (!d.running && !d.ask && Date.now() - d.updated_at > 10 * 60e3)) return $('#rmt')?.remove();
+  if (d && d.msgs > 0 && chat.rmtMsgs?.id === id && d.msgs !== chat.rmtMsgs.n && !chat.busy && !$('#t')?.value.trim()) { chat.rmtMsgs = { id, n: d.msgs }; chatView(id); return; } // คอม/มือถือเพิ่มข้อความในแชตนี้: โหลดใหม่ให้เห็นทันที
+  if (d) chat.rmtMsgs = { id, n: d.msgs };
+  if (!d || !Array.isArray(d.events) || (!d.running && !d.ask && Date.now() - d.updated_at > 10 * 60e3)) { $('#rmt')?.remove(); if (d) remoteT = setTimeout(remoteWatch, 20000); return; } // ยังเช็กต่อ: คอมเริ่มงานทีหลังก็เห็นสถานะ (เดิมหยุดเช็กถาวร)
   let box = $('#rmt'); if (!box) { box = document.createElement('div'); box.id = 'rmt'; box.className = 'rmt'; $('#msgs')?.before(box); }
-  const evs = d.events.filter(x => ['tool', 'sub', 'info', 'done', 'error', 'tool_result'].includes(x.type)).slice(-14);
-  box.innerHTML = `<div class="rmt-h">${ic('server', 'sm')} <b>Agent บนคอม</b> <span class="muted">${d.running ? (d.live ? 'กำลังทำงาน' : 'ขาดการติดต่อ') : 'หยุดแล้ว'}</span></div>
-    <div class="rmt-ev">${evs.map(x => x.type === 'tool' ? `<div>${ic(AG_ICON[x.name] || 'server', 'sm')} ${esc(x.name)} <code>${esc(String(agArg(x)).slice(0, 80))}</code></div>` : x.type === 'tool_result' ? '' : x.type === 'sub' ? `<div class="muted">↳ ${esc(x.name)} <code>${esc(String(agArg(x)).slice(0, 60))}</code></div>` : x.type === 'done' ? `<div><b>เสร็จ:</b> ${esc((x.final || '').slice(0, 300))}</div>` : `<div class="${x.type === 'error' ? 'bad' : 'muted'}">${esc(x.text || '')}</div>`).join('')}</div>
+  const evs = d.events.filter(x => ['tool', 'sub', 'info', 'done', 'error'].includes(x.type)).slice(innerWidth < 700 ? -6 : -12); // มือถือ: แสดงเฉพาะล่าสุด อ่านง่าย
+  box.innerHTML = `<div class="rmt-h">${ic('server', 'sm')} <b>Agent บนคอม</b> <span class="muted">${d.running ? (d.live ? 'กำลังทำงาน' : 'ขาดการติดต่อ') : d.live ? 'คอมออนไลน์ · พร้อมรับงาน' : 'หยุดแล้ว'}</span></div>${d.live && !d.running ? '<p class="muted" style="margin:4px 0 6px;font-size:12.5px">งานที่ต้องใช้คอม (ไฟล์ในเครื่อง, SSH, โปรแกรม) ให้พิมพ์ในช่องนี้ Agent บนคอมจะเริ่มทำทันที · ช่องแชตด้านล่างคุยกับ AI บนเซิร์ฟเวอร์ ซึ่งเข้าถึงคอมไม่ได้</p>' : ''}
+    <div class="rmt-ev">${evs.map(x => x.type === 'tool' ? `<div class="rmt-row">${ic(AG_ICON[x.name] || 'server', 'sm')}<b>${esc(AG_TH[x.name] || x.name)}</b><code>${esc(String(agArg(x)).slice(0, 120))}</code></div>` : x.type === 'tool_result' ? '' : x.type === 'sub' ? `<div class="muted">↳ ${esc(x.name)} <code>${esc(String(agArg(x)).slice(0, 60))}</code></div>` : x.type === 'done' ? `<div class="rmt-done"><b>เสร็จแล้ว</b> ${esc((x.final || '').slice(0, 400))}</div>` : `<div class="${x.type === 'error' ? 'bad' : 'muted'}">${esc(x.text || '')}</div>`).join('')}</div>
     ${d.ask ? `<div class="rmt-ask"><b>${esc(d.ask.title)}</b><pre>${diffPre(d.ask.detail || '')}</pre><div class="row"><button class="btn blue sm" data-rv="yes">อนุญาต</button>${d.ask.allowAll ? '<button class="btn out sm" data-rv="all">อนุญาตทั้งงาน</button>' : ''}<button class="btn red sm" data-rv="no">ไม่อนุญาต</button></div></div>` : ''}
-    ${d.running ? `<form class="row rmt-say"><input placeholder="พิมพ์แทรกถึง Agent…" maxlength="2000"><button class="btn out sm">ส่ง</button></form>` : ''}`;
+    ${d.running || d.live ? `<form class="row rmt-say"><input placeholder="${d.running ? 'พิมพ์แทรกถึง Agent…' : 'สั่งงานใหม่ให้ Agent บนคอม…'}" maxlength="2000"><button class="btn out sm">ส่ง</button></form>` : ''}`;
   box.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { await api(`/remote/${id}/answer`, { method: 'POST', body: { id: d.ask.id, v: b.dataset.rv } }).catch(x => toast(x.message, 'bad')); toast('ส่งคำตอบแล้ว', 'ok'); remoteWatch(); });
   box.querySelector('.rmt-say')?.addEventListener('submit', async e => { e.preventDefault(); const i = e.target.querySelector('input'); if (!i.value.trim()) return; await api(`/remote/${id}/say`, { method: 'POST', body: { text: i.value } }).catch(x => toast(x.message, 'bad')); i.value = ''; toast('ส่งถึง Agent แล้ว', 'ok'); });
-  if (!box.contains(document.activeElement)) remoteT = setTimeout(remoteWatch, d.running || d.ask ? 3000 : 15000); else remoteT = setTimeout(remoteWatch, 6000);
+  if (!box.contains(document.activeElement)) remoteT = setTimeout(remoteWatch, d.running || d.ask ? 2500 : d.live ? 5000 : 15000); else remoteT = setTimeout(remoteWatch, 6000);
 }
 
 // กันเหนียว: error ที่หลุดมานอก try ต้องเห็นบนจอ ไม่ใช่เงียบหายไปเลย
@@ -1558,7 +1742,7 @@ async function folderSheet(id) {
 }
 
 // ---------- tools ของแชต: ไฟล์ให้ดาวน์โหลด [[dl:ชื่อ|base64]] และรัน Python [[py:base64]] (เซิร์ฟเวอร์ใส่ไว้ในคำตอบ) ----------
-const DL_RE = /\[\[dl:([^|\]\n]{1,120})\|([A-Za-z0-9+/=]+)\]\]/g, PY_RE = /\[\[py:([A-Za-z0-9+/=]+)\]\]/g, PY_RES = '[ผลรัน Python]', PY_MAX = 4;
+const DL_RE = /\[\[dl:([^|\]\n]{1,120})\|([A-Za-z0-9+/=]+)\]\]/g, PY_RE = /\[\[py:([A-Za-z0-9+/=]+)\]\]/g, PY_RES = '[ผลรัน Python]', PY_MAX = 20;
 const unb64t = b => { try { return new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0))); } catch { return ''; } };
 function parseTools(content) {
   const files = [], py = [];
@@ -1627,8 +1811,12 @@ async function pyCloud(files, main) {
   } catch { return null; }
 }
 async function pyRun(ai) {
-  chat.pyRound = (chat.pyRound || 0) + 1; if (chat.pyRound > PY_MAX) return showErr(`AI รัน Python ครบ ${PY_MAX} รอบแล้ว พิมพ์สั่งต่อได้เลย`);
+  chat.pyRound = (chat.pyRound || 0) + 1; if (chat.pyRound > PY_MAX) { chat.pyRound = 0; return toast(`AI แก้และรัน Python ไปแล้ว ${PY_MAX} รอบ หยุดพักไว้กันวนไม่จบ · แตะที่นี่ให้ทำต่อ`, '', { ms: 20000, onClick: () => pyRun(ai) }); } // เดิมขึ้นเป็น error สีแดงจนลูกค้างงว่าเสีย
   const code = parseTools(ai.content).py.at(-1); if (!code) return;
+  { const m = curModel(); if (chat.pyRound === 1 && agentWeak(m) && !chat.pyHinted && !lsGet('pyWeakOk')) { // รุ่นเล็ก/Uncen มักหยุดหลังรันรอบแรก: แนะนำตัวที่ทำงานต่อเนื่องได้ (ไม่บังคับ ไม่ขวาง)
+    chat.pyHinted = 1; const ms = me.models.filter(x => !x.locked && !['image', 'embedding'].includes(x.provider)), rec = [ms.find(x => /sonnet.*eco/i.test(x.name)), ms.find(x => /^chatgpt 6\.2 sol$/i.test(x.name.trim()))].find(x => x && x.id !== m.id);
+    if (rec) toast(`${m.name} มักหยุดกลางทางในงานรัน Python/วิเคราะห์ข้อมูล · แตะเพื่อสลับเป็น ${rec.name}`, '', { ms: 15000, onClick: () => { $('#model').value = rec.id; lsSet('model', rec.id); modelUI(); toast(`ใช้ ${rec.name} แล้ว พิมพ์สั่งต่อได้เลย`, 'ok'); } });
+  } }
   const files = chat.msgs.filter(m => m.role === 'user').flatMap(m => [...m.content.matchAll(FILE_RE)].map(x => ({ path: '/data/' + x[1].replace(/[\\/]/g, '_'), content: x[2] })));
   ai.pyOut = { text: 'กำลังรัน Python บนคลาวด์…', imgs: [] }; renderAll(); setBusy(true);
   const res = await pyCloud([...files, { path: 'main.py', content: code }], 'main.py') || await new Promise(ok => {
@@ -1943,7 +2131,7 @@ async function mdPdf(src, name, raw = false) {
 
 // ---------- โหมดงาน (แบบ Kyber Harness): สั่งงานใหญ่ครั้งเดียว AI วางแผน (checklist) แล้วทำเองจนจบบนเซิร์ฟเวอร์ แม้ปิดหน้าเว็บ · ผลงานอยู่ใน "โฟลเดอร์งาน" ----------
 const isTask = () => !!(chat.taskNew && !chat.id) || !!chat.chats?.find(c => c.id === chat.id)?.task || chat.taskId === chat.id && !!chat.id;
-const taskTodoHTML = m => m.todos?.length ? `<div class="task-todo"><b>${ic('check', 'sm')} แผนงาน · ${m.todos.filter(x => x.status === 'completed').length}/${m.todos.length}</b>${m.todos.map(x => `<div class="tt ${x.status}">${x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '●' : '○'} ${esc(x.content)}</div>`).join('')}</div>` : '';
+const taskTodoHTML = m => m.todos?.length && !m.agent ? `<div class="task-todo"><b>${ic('check', 'sm')} แผนงาน · ${m.todos.filter(x => x.status === 'completed').length}/${m.todos.length}</b>${m.todos.map(x => `<div class="tt ${x.status}">${x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '●' : '○'} ${esc(x.content)}</div>`).join('')}</div>` : '';
 const TASK_TPL = [
   ['sheet', 'ปิดยอดรายเดือน', 'สรุปยอดขาย/รายจ่ายจากไฟล์ที่แนบ ทำ Excel สรุปรายเดือน (มีสูตรรวม กำไร % เติบโต) และรายงาน Word 1 หน้า สรุปตัวเลขสำคัญและข้อสังเกต'],
   ['filetext', 'ใบเสนอราคา', 'ทำใบเสนอราคาเป็น Excel จากรายการสินค้าในไฟล์/ข้อความนี้ (ราคาต่อหน่วย จำนวน รวม ส่วนลด VAT 7% ยอดสุทธิ เป็นสูตร) และ PDF ส่งลูกค้า'],

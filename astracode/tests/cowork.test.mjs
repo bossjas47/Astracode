@@ -10,7 +10,7 @@ test('cowork: plan gate, Sonnet Eco only, files to R2, start in the sandbox, fin
   const AGENTBOX = { idFromName: n => n, get: n => ({ fetch: async (url, init) => { starts.push({ n, url, body: init?.body ? JSON.parse(init.body) : null }); return new Response('ok'); } }) };
   const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS });
   await t.json('/api/version');
-  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5 Eco', base_url: 'http://x' }), other = addModel(t.DB, { name: 'Cheap', base_url: 'http://x' });
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), other = addModel(t.DB, { name: 'Cheap', base_url: 'http://x' });
   const pro = addPlan(t.DB, { models: [sonnet.id, other.id], limit_4h: 1e6, limit_week: 1e6, price: 749 }), plus = addPlan(t.DB, { models: [other.id], limit_4h: 1e6, limit_week: 1e6, price: 349 });
   t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
   const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plus.id, Date.now() + 864e5, u.id);
@@ -21,7 +21,7 @@ test('cowork: plan gate, Sonnet Eco only, files to R2, start in the sandbox, fin
   const r = await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'สรุปยอดขาย', files: [{ name: 'ยอดขาย.csv', text: 'a,1' }] } });
   assert.equal(r.status, 200, JSON.stringify(r.data)); const id = r.data.id;
   const st = starts.find(s => s.url.endsWith('/start')).body;
-  assert.match(st.run.skills, /company-report[\s\S]*ใส่โลโก้/); assert.equal(st.kind, 'cowork'); assert.equal(st.run.cowork, true); assert.equal(st.run.model, 'claude-sonnet-5.5-eco');
+  assert.match(st.run.skills, /company-report[\s\S]*ใส่โลโก้/); assert.equal(st.kind, 'cowork'); assert.equal(st.run.cowork, true); assert.equal(st.run.model, 'claude-sonnet-5.5');
   assert.deepEqual(st.run.files.map(f => f.path), ['ยอดขาย.csv']);
   assert.ok(SLIPS.m.has(`cowork/${u.id}/${id}/ยอดขาย.csv`));
   assert.equal((await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'อีกงาน' } })).status, 429, 'one running task at a time');
@@ -48,13 +48,13 @@ test('cowork queue: when machines are full new tasks wait in line with their pos
   const starts = [], SLIPS = r2();
   const AGENTBOX = { idFromName: n => n, get: n => ({ fetch: async (url, init) => { starts.push({ n, url, body: init?.body ? JSON.parse(init.body) : null }); return new Response('ok'); } }) };
   const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS }); await t.json('/api/version');
-  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5 Eco', base_url: 'http://x' }), opus = addModel(t.DB, { name: 'Claude Opus 5.5 Eco', base_url: 'http://x', api_model: 'opus' });
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), opus = addModel(t.DB, { name: 'Claude Opus 5.5', base_url: 'http://x', api_model: 'opus' });
   const pro = addPlan(t.DB, { models: [sonnet.id, opus.id], limit_4h: 1e6, limit_week: 1e6, price: 749 }); t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
   t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('cw_running','1')").run();
   const mk = async () => { const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id); return u; };
   const [a, b, c] = [await mk(), await mk(), await mk()];
   const ra = await t.json('/api/cowork', { method: 'POST', cookie: a.cookie, body: { prompt: 'งาน A', model_id: opus.id } }); assert.equal(ra.data.queued, undefined);
-  assert.equal(starts.at(-1).body.run.model, 'claude-opus-5.5-eco', 'picked Opus');
+  assert.equal(starts.at(-1).body.run.model, 'claude-opus-5.5', 'picked Opus');
   const rb = await t.json('/api/cowork', { method: 'POST', cookie: b.cookie, body: { prompt: 'งาน B' } }); assert.equal(rb.data.queued, 1, 'B waits first in line');
   const rc = await t.json('/api/cowork', { method: 'POST', cookie: c.cookie, body: { prompt: 'งาน C' } }); assert.equal(rc.data.queued, 2);
   assert.equal((await t.json('/api/cowork', { method: 'POST', cookie: b.cookie, body: { prompt: 'อีก' } })).status, 429, 'one queued task per user');
@@ -71,14 +71,14 @@ test('cowork queue: when machines are full new tasks wait in line with their pos
   // ข้อความต่อของ A ใช้ Opus เดิม (เครื่องเต็มเพราะ B ทำอยู่ → เข้าคิว)
   const sa = await t.json(`/api/cowork/${ra.data.id}/say`, { method: 'POST', cookie: a.cookie, body: { prompt: 'ทำต่อ' } }); assert.equal(sa.data.queued, 1);
   await finishCowork(t.env, rb.data.id, { status: 'done', final: 'ok', files: [] });
-  const last = starts.filter(s => s.url.endsWith('/start')).at(-1).body.run; assert.equal(last.model, 'claude-opus-5.5-eco'); assert.equal(last.follow, true); assert.equal(last.prompt, 'ทำต่อ');
+  const last = starts.filter(s => s.url.endsWith('/start')).at(-1).body.run; assert.equal(last.model, 'claude-opus-5.5'); assert.equal(last.follow, true); assert.equal(last.prompt, 'ทำต่อ');
 });
 
 test('cowork browser handoff: the owner sees the live screen and sends clicks only while the task runs; others and finished tasks are refused', async () => {
   const sent = [], SLIPS = r2();
   const AGENTBOX = { idFromName: n => n, get: n => ({ fetch: async (url, init) => { sent.push({ n, url, body: init?.body ? JSON.parse(init.body) : null }); if (url.includes('/live') && (!init || init.method !== 'POST')) return new Response(new Uint8Array([255, 216, 255]), { headers: { 'content-type': 'image/jpeg', 'x-url': encodeURIComponent('https://shop.example/login') } }); return new Response('{"ok":true}'); } }) };
   const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS }); await t.json('/api/version');
-  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5 Eco', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
   t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
   const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
   const id = (await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'เข้าเว็บร้านแล้วดึงยอดขาย' } })).data.id;
@@ -89,4 +89,11 @@ test('cowork browser handoff: the owner sees the live screen and sends clicks on
   const other = await t.user(); assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: other.cookie })).status, 404);
   const { finishCowork } = await import('../src/cowork.js'); await finishCowork(t.env, id, { status: 'done', final: 'ok', files: [] });
   assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: u.cookie })).status, 409);
+});
+
+test('long runs on the cloud: a Kyber Harness task may run for up to 8 hours and 2000 rounds', async () => {
+  const { CW_MAX_MS, CW_ROUNDS } = await import('../src/cowork.js');
+  assert.equal(CW_MAX_MS, 8 * 3600e3); assert.equal(CW_ROUNDS, 2000);
+  const src = (await import('node:fs')).readFileSync(new URL('../container/server.js', import.meta.url), 'utf8');
+  assert.match(src, /maxRounds: Math\.min\(o\.cowork \? 2000 :/, 'the container does not cut the rounds below what the Worker asks for');
 });

@@ -6,8 +6,9 @@ import { err, json, planOf, rand, sha, allowedModels } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
-export const CW_MAX_MS = 120 * 60e3, CW_RUNNING = 15, CW_ROUNDS = 300, CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
-export const COWORK_MODEL = 'Claude Sonnet 5.5 Eco';
+export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
+  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
+export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูกปิดไปแล้ว (เคยล็อกชื่อไว้จน Harness ใช้ไม่ได้)
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;
 export const ensureCowork = async env => { await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS cowork_user ON cowork_tasks(user_id, updated_at)')]); // คิว (pending = งานที่รอเครื่อง) + โมเดลที่ผู้ใช้เลือก
@@ -22,14 +23,14 @@ export async function advisorSlug(env, plan, m, off = false) {
   return a ? (await import('./api.js')).slug(a) : null;
 }
 export async function cwModels(env, plan) {
-  const names = String((await getSetting(env, 'cw_models')) || `${COWORK_MODEL},Claude Opus 5.5 Eco,Claude Opus 5.5`).split(',').map(x => x.trim()).filter(Boolean);
+  const names = String((await getSetting(env, 'cw_models')) || `${COWORK_MODEL},Claude Opus 5.5,Claude Opus 5.5 Agent`).split(',').map(x => x.trim()).filter(Boolean);
   const mine = plan ? new Set((await allowedModels(env, plan._planIds || plan.id)).map(m => m.id)) : null;
   const rows = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?').join(',')})`).bind(...names).all()).results.filter(m => env[m.key_name] && (!mine || mine.has(m.id) || m.name === COWORK_MODEL));
   return rows.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
 }
 const r2key = (t, p) => `cowork/${t.user_id}/${t.id}/${p}`;
 const cleanPath = p => String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(x => x && x !== '..' && x !== '.').join('/').slice(0, 300);
-export const coworkModel = env => env.DB.prepare('SELECT * FROM models WHERE active=1 AND name=?').bind(COWORK_MODEL).first();
+export const coworkModel = async env => (await cwModels(env, null))[0] || null; // ตัวแรกที่ยังเปิดอยู่ใน cw_models (ไม่ผูกชื่อเดียว กันโมเดลถูกปิดแล้ว Harness พัง)
 const mimeOf = p => ({ xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', png: 'image/png', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', html: 'text/html; charset=utf-8', json: 'application/json' })[String(p).split('.').pop().toLowerCase()] || 'application/octet-stream';
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const toB64 = buf => { const b = new Uint8Array(buf); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(o); };

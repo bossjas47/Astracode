@@ -1,3 +1,4 @@
+import { CRAFT } from './craft.js';
 import { ART_TABLES } from './artifacts.js';
 import { UF_TABLES } from './files.js';
 import { SITE_TABLES } from './sites.js';
@@ -43,12 +44,15 @@ Every round costs the user waiting time: decide what you need first, then put AL
 The latest message may end with [เนื้อหาไฟล์ที่เปิดอยู่] (the current content of the file open in the editor, possibly cut) and the text the user has selected: both are current, so you need not READ that file again unless it was cut. If that block is NOT there, you have not seen any file content yet: never say you cannot see files or ask the user to paste them, use READ (or GREP/LIST) first. Read every file you need before editing it. Never guess what a file contains. Do not mix READ/GREP/LIST lines with path= blocks in the same reply.
 To run a terminal command, write a line RUN <command> (up to 3 per reply) and then STOP; the output comes back in the next message. You may put path= blocks before RUN lines in the same reply: they are applied first. Commands run in a browser Node.js emulator (Node 20 APIs): npm install <pkg>, npm test, npm run <script>, node <file>.js, npx-style CLIs from node_modules/.bin, ls, cat, echo. Not available: git, python, pip, sudo, node -e, node -v, native addons. Use RUN to test your changes when the project has tests or runnable scripts.
 How to work: understand the goal, READ the files involved, make a short plan, edit, then RUN the tests or the script and fix until it passes. For a bug, find the root cause (GREP the callers of the function before you change it) and fix it once in the shared code instead of patching the symptom. When changing existing code, make the smallest change that fully does the task: no features, options or refactors nobody asked for; reuse existing helpers and installed packages before writing new code. When building something new (a new project, game, page, 3D scene, visual or creative work), aim for a polished, impressive result: rich detail, good visual design, smooth interaction and the features a user would reasonably expect, not a bare minimum. Follow the project's existing style, names and structure. When a command fails, read the real error output and act on it; never guess, and never say the work is done while it still fails. For a big task, get a small working version first, then extend it.
-Before you finish, re-read what you wrote: every import/require resolves to a real file or package, every function and variable you use is defined, brackets and quotes are balanced, JSON files are valid, and existing behavior you did not mean to change still works. Fix problems in the same reply; do not hand back code you have not checked. In the last line, say in one short sentence what you checked.`;
+Before you finish, re-read what you wrote: every import/require resolves to a real file or package, every function and variable you use is defined, brackets and quotes are balanced, JSON files are valid, and existing behavior you did not mean to change still works. Fix problems in the same reply; do not hand back code you have not checked. In the last line, say in one short sentence what you checked.
+${CRAFT}`;
 export const HISTORY = 20, HISTORY_CODE = 20; // ข้อความย้อนหลังที่ส่งให้โมเดล (โหมด Code เดิม 12 = ลืมงานที่ทำไปเร็ว · ส่วนที่ยาวเกิน context ถูกตัดด้วย fitContext อยู่แล้ว)
 // จุดเริ่มของหน้าต่างประวัติ: ขยับทีละครึ่งหน้าต่าง (ไม่ใช่ทีละข้อความ) เพื่อให้ต้นข้อความที่ส่งโมเดลคงที่หลายเทิร์น prefix cache ถึงจะติด · ขนาดหน้าต่างอยู่ระหว่าง max/2 ถึง max
 export const histStart = (count, max) => count > max ? Math.ceil((count - max) / (max / 2)) * (max / 2) : 0;
 export const LOCK_MS = 45e3; // ล็อกตอบทีละข้อความ: ต่ออายุทุก 15 วินาทีระหว่างตอบ ถ้า Worker ถูกตัดกลางคัน (ผู้ใช้ปิดจอ) ล็อกหมดใน 45 วินาที
 export const H4 = 4 * 3600e3, DAY = 864e5, BKK = 7 * 3600e3;
+// รอบลิมิตแพลน: รายเดือน 30 วัน นับจากข้อความแรกของรอบ (คอลัมน์ limit_week/week_start ใช้ชื่อเดิม แต่หมายถึงรอบเดือน) · จ่ายจบ ไม่มีเพดานรายเดือน
+export const PERIOD = 30 * DAY;
 export const WALLET_MIN = 1; // ยอด Wallet ขั้นต่ำ (บาท) ที่ใช้โมเดลนอกแพลน / API / ใช้ต่อเมื่อลิมิตเต็มได้
 
 // ข้อผิดพลาดที่บอกผู้ใช้ได้ตรงๆ (ไม่ใช่บั๊กของเซิร์ฟเวอร์)
@@ -117,6 +121,7 @@ export async function sessionCookie(env, uid, req) {
     env.DB.prepare('INSERT INTO sessions (token,user_id,expires,created_at,ua,ip) VALUES (?,?,?,?,?,?)').bind(await sha(t), uid, exp, now, ua, ipc),
     env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
   ]);
+  if (req) import('./abuse.js').then(m => m.recordSignal(env, uid, req, 'session')).catch(() => {}); // เก็บ IP เต็ม/UA ไว้เป็นหลักฐาน (เห็นเฉพาะแอดมิน)
   if (known?.n > 0 && !known.same) { // มีอุปกรณ์อื่นล็อกอินอยู่ แต่เครื่องนี้ไม่เคยเห็น → อีเมลแจ้งเจ้าของบัญชี
     const u = await env.DB.prepare('SELECT email FROM users WHERE id=?').bind(uid).first();
     if (u) await mail(env, u.email, 'Kyber: มีการเข้าสู่ระบบจากอุปกรณ์ใหม่', mailBox('เข้าสู่ระบบจากอุปกรณ์ใหม่', `${esc(ua || 'อุปกรณ์ไม่ทราบชนิด')}${ipc ? ' · ' + esc(ipc) : ''} เวลา ${new Date(now + BKK).toISOString().replace('T', ' ').slice(0, 16)} ถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านและกด "ออกจากระบบทุกเครื่อง" ที่หน้าบัญชี`)).catch(() => {});
@@ -332,17 +337,26 @@ export async function usageStatus(env, u, plan) {
   const now = Date.now(), r0 = u.usage_reset_at || 0;
   if (plan?._team?.shared_pool) {
     const w = await env.DB.prepare('SELECT sess_start,week_start FROM teams WHERE id=?').bind(plan._team.id).first() || {};
-    const s4 = w.sess_start && now < w.sess_start + H4 ? w.sess_start : null, sw = w.week_start && now < w.week_start + 7 * DAY ? w.week_start : null;
+    const s4 = w.sess_start && now < w.sess_start + H4 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD ? w.week_start : null;
     const r = s4 || sw ? await env.DB.prepare(`SELECT
         COALESCE(SUM(CASE WHEN created_at>=?1 THEN units END),0) u4,
         COALESCE(SUM(CASE WHEN created_at>=?2 THEN units END),0) uw
       FROM usage WHERE user_id IN (SELECT user_id FROM team_members WHERE team_id=?3) AND created_at>=?4`).bind(s4 || 1e18, sw || 1e18, plan._team.id, Math.min(s4 || 1e18, sw || 1e18)).first() : { u4: 0, uw: 0 };
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
     let pw = pct(r.uw, plan.limit_week);
-    // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบสัปดาห์ของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
+    // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบเดือนของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
     const cap = sw && plan.limit_week > 0 ? (await env.DB.prepare('SELECT cap_pct FROM team_members WHERE team_id=? AND user_id=?').bind(plan._team.id, u.id).first())?.cap_pct : 0;
     if (cap > 0) { const mu = (await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, sw).first()).x; pw = Math.max(pw, pct(mu, plan.limit_week * cap / 100)); }
-    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + 7 * DAY });
+    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
+  }
+  if (plan?._sub) { // หลายแพลน: นับเฉพาะการใช้งานของใบนี้ (ใบที่ย้ายมาจากแพลนเดิมนับการใช้งานเก่าที่ไม่มี sub_id ด้วย)
+    const s = await env.DB.prepare(`SELECT sess_start, week_start, legacy,
+        (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.sess_start) u4,
+        (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.week_start) uw
+      FROM subscriptions WHERE id=?2`).bind(u.id, plan._sub.sid ?? plan._sub.id).first() || {};
+    const s4 = s.sess_start && now < s.sess_start + H4 && s.sess_start >= r0 ? s.sess_start : null, sw = s.week_start && now < s.week_start + PERIOD && s.week_start >= r0 ? s.week_start : null;
+    const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
+    return win4(plan, { pct4h: pct(s4 ? s.u4 || 0 : 0, plan.limit_4h), pctWeek: pct(sw ? s.uw || 0 : 0, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD, sub_id: plan._sub.sid ?? plan._sub.id });
   }
   if (plan?._sub) { // หลายแพลน: นับเฉพาะการใช้งานของใบนี้ (ใบที่ย้ายมาจากแพลนเดิมนับการใช้งานเก่าที่ไม่มี sub_id ด้วย)
     const s = await env.DB.prepare(`SELECT sess_start, week_start, legacy,
@@ -358,18 +372,18 @@ export async function usageStatus(env, u, plan) {
       (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.sess_start) u4,
       (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.week_start) uw
     FROM users WHERE id=?1`).bind(u.id).first() || {};
-  const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + 7 * DAY && w.week_start >= r0 ? w.week_start : null;
+  const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD && w.week_start >= r0 ? w.week_start : null;
   const r = { u4: s4 ? w.u4 || 0 : 0, uw: sw ? w.uw || 0 : 0 };
   const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
-  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + 7 * DAY });
+  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
 }
 // แพลนที่ปิดรอบ 4 ชม. (use_4h=0): ไม่นับ/ไม่บล็อกด้วยรอบ 4 ชม. เหลือแค่รอบสัปดาห์ · use4h ให้หน้าเว็บซ่อนมิเตอร์
 export const win4 = (plan, st) => plan?.use_4h === 0 ? { ...st, pct4h: 0, reset4h: null, use4h: false } : { ...st, use4h: true };
 // คอลัมน์ที่เพิ่มทีหลัง: เพิ่มเองครั้งแรกต่อ isolate (ไม่ต้องรัน migrate-19 ด้วยมือ)
 export let colsDone;
 // เดิมสั่ง ALTER ทีละคำสั่งทุกครั้งที่ isolate เริ่ม (13 รอบไป-กลับ D1 ก่อนตอบคำขอแรก) ตอนนี้ถามโครงสร้างครั้งเดียวแล้วเพิ่มเฉพาะที่ขาด
-const NEW_COLS = [['chats', 'has_code', 'INTEGER'], ['projects', 'gh_skipped', 'TEXT'], ['plans', 'min_margin', 'REAL'], ['plans', 'compare', 'TEXT'], ['plans', 'cowork', 'INTEGER'], ['chats', 'task', 'INTEGER'], ['plans', 'per_seat', 'INTEGER'], ['payments', 'seats', 'INTEGER'], ['folders', 'team_id', 'INTEGER'], ['teams', 'domain', 'TEXT'], ['artifacts', 'gallery', 'INTEGER'], ['users', 'no_report', 'INTEGER'], ['users', 'cc_first', 'INTEGER'], ['plans', 'free_models', 'TEXT'], ['skills', 'plugin', 'TEXT'], ['mcp_servers', 'connector', 'TEXT'], ['mcp_servers', 'auto', 'INTEGER'], ['mcp_servers', 'oauth_enc', 'TEXT'], ['mcp_servers', 'perms_json', 'TEXT'], ['mcp_servers', 'last_error', 'TEXT'], ['users', 'auto_memory', 'INTEGER'], ['usage', 'prep', 'INTEGER'], ['models', 'tools', 'TEXT'], ['api_keys', 'ip_allow', 'TEXT'], ['plans', 'use_4h', 'INTEGER'], ['models', 'use_mult', 'REAL'], ['models', 'promo_mult', 'REAL'], ['team_members', 'cap_pct', 'REAL'], ['team_members', 'api_off', 'INTEGER'], ['models', 'first_token_s', 'REAL'], ['models', 'idle_s', 'REAL'], ['models', 'ctx_k', 'REAL'], ['models', 'long_k', 'REAL'], ['models', 'long_in', 'REAL'], ['models', 'long_out', 'REAL'], ['models', 'req_cap', 'INTEGER'], ['api_keys', 'expires_at', 'INTEGER'], ['users', 'webhook_url', 'TEXT'], ['users', 'auto_compact', 'INTEGER'], ['users', 'totp_last', 'INTEGER'], ['chats', 'deleted_at', 'INTEGER'], ['chats', 'archived', 'INTEGER'], ['skills', 'as_text', 'INTEGER'], ['skills', 'model_id', 'INTEGER'], ['users', 'bill_info', 'TEXT'], ['usage', 'ms', 'INTEGER'], ['posts', 'changelog', 'INTEGER'], ['models', 'new_until', 'INTEGER'], ['models', 'sys_prompt', 'TEXT'], ['plans', 'days', 'INTEGER'], ['plans', 'once', 'INTEGER'], ['users', 'wallet_day_cap', 'REAL'], ['payments', 'review', 'INTEGER'], ['folders', 'instructions', 'TEXT'], ['folders', 'files', 'TEXT'], ['messages', 'starred', 'INTEGER'], ['messages', 'tcr', 'INTEGER'], ['messages', 'applied', 'TEXT'], ['messages', 'tcw', 'INTEGER'], ['messages', 'tctx', 'INTEGER'], ['users', 'vercel_token', 'TEXT'], ['chats', 'instructions', 'TEXT'], ['usage', 'ttft', 'INTEGER'], ['usage', 'src', 'TEXT'], ['usage', 'charge', 'REAL'], ['projects', 'featured', 'INTEGER'], ['projects', 'blurb', 'TEXT'], ['projects', 'env_sealed', 'TEXT'], ['users', 'digest_off', 'INTEGER'], ['projects', 'slug', 'TEXT'], ['skills', 'share_token', 'TEXT'], ['models', 'bill', 'TEXT'], ['models', 'req_cost', 'REAL'], ['models', 'req_price', 'REAL'], ['sessions', 'created_at', 'INTEGER'], ['sessions', 'ua', 'TEXT'], ['sessions', 'ip', 'TEXT'], ['sessions', 'admin_ok', 'INTEGER'], ['projects', 'share_token', 'TEXT'], ['models', 'cats', 'TEXT'], ['usage', 'flag', 'TEXT'], ['usage', 'pack', 'REAL'], ['plans', 'agent', 'INTEGER'], ['users', 'agent_pack_from', 'INTEGER'], ['users', 'agent_pack_until', 'INTEGER'], ['users', 'agent_pack_units', 'REAL'], ['api_log', 'tcr', 'INTEGER'], ['api_log', 'ttft', 'INTEGER'], ['api_log', 'req_model', 'TEXT'], ['users', 'primary_sub_id', 'INTEGER'], ['usage', 'sub_id', 'INTEGER'], ['payments', 'sub_id', 'INTEGER'], ['plans', 'sites', 'INTEGER'], ['sites', 'ai_on', 'INTEGER'], ['sites', 'ai_model', 'INTEGER'], ['sites', 'ai_day', 'INTEGER'], ['sites', 'db_public', 'TEXT']];
-const API_LOG = 'CREATE TABLE IF NOT EXISTS api_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key_id INTEGER NOT NULL, user_id INTEGER NOT NULL, path TEXT, model TEXT, req_model TEXT, status INTEGER, tin INTEGER, tout INTEGER, tcr INTEGER, ttft INTEGER, charge REAL, ms INTEGER, err TEXT, created_at INTEGER NOT NULL)';
+const NEW_COLS = [['api_log', 'units', 'REAL'], ['api_keys', 'memory', 'INTEGER'], ['chats', 'has_code', 'INTEGER'], ['projects', 'gh_skipped', 'TEXT'], ['plans', 'min_margin', 'REAL'], ['plans', 'compare', 'TEXT'], ['plans', 'cowork', 'INTEGER'], ['chats', 'task', 'INTEGER'], ['plans', 'per_seat', 'INTEGER'], ['payments', 'seats', 'INTEGER'], ['folders', 'team_id', 'INTEGER'], ['teams', 'domain', 'TEXT'], ['artifacts', 'gallery', 'INTEGER'], ['users', 'no_report', 'INTEGER'], ['users', 'cc_first', 'INTEGER'], ['plans', 'free_models', 'TEXT'], ['skills', 'plugin', 'TEXT'], ['mcp_servers', 'connector', 'TEXT'], ['mcp_servers', 'auto', 'INTEGER'], ['mcp_servers', 'oauth_enc', 'TEXT'], ['mcp_servers', 'perms_json', 'TEXT'], ['mcp_servers', 'last_error', 'TEXT'], ['users', 'auto_memory', 'INTEGER'], ['usage', 'prep', 'INTEGER'], ['models', 'tools', 'TEXT'], ['api_keys', 'ip_allow', 'TEXT'], ['plans', 'use_4h', 'INTEGER'], ['models', 'use_mult', 'REAL'], ['models', 'cost_x', 'REAL'], ['users', 'bg', 'TEXT'], ['models', 'promo_mult', 'REAL'], ['team_members', 'cap_pct', 'REAL'], ['team_members', 'api_off', 'INTEGER'], ['models', 'first_token_s', 'REAL'], ['models', 'idle_s', 'REAL'], ['models', 'ctx_k', 'REAL'], ['models', 'long_k', 'REAL'], ['models', 'long_in', 'REAL'], ['models', 'long_out', 'REAL'], ['models', 'req_cap', 'INTEGER'], ['api_keys', 'expires_at', 'INTEGER'], ['users', 'webhook_url', 'TEXT'], ['users', 'auto_compact', 'INTEGER'], ['users', 'totp_last', 'INTEGER'], ['chats', 'deleted_at', 'INTEGER'], ['chats', 'archived', 'INTEGER'], ['skills', 'as_text', 'INTEGER'], ['skills', 'model_id', 'INTEGER'], ['users', 'bill_info', 'TEXT'], ['usage', 'ms', 'INTEGER'], ['posts', 'changelog', 'INTEGER'], ['models', 'new_until', 'INTEGER'], ['models', 'sys_prompt', 'TEXT'], ['plans', 'days', 'INTEGER'], ['plans', 'once', 'INTEGER'], ['users', 'wallet_day_cap', 'REAL'], ['payments', 'review', 'INTEGER'], ['folders', 'instructions', 'TEXT'], ['folders', 'files', 'TEXT'], ['messages', 'starred', 'INTEGER'], ['messages', 'tcr', 'INTEGER'], ['messages', 'applied', 'TEXT'], ['messages', 'tcw', 'INTEGER'], ['messages', 'tctx', 'INTEGER'], ['users', 'vercel_token', 'TEXT'], ['chats', 'instructions', 'TEXT'], ['usage', 'ttft', 'INTEGER'], ['usage', 'src', 'TEXT'], ['usage', 'charge', 'REAL'], ['projects', 'featured', 'INTEGER'], ['projects', 'blurb', 'TEXT'], ['projects', 'env_sealed', 'TEXT'], ['users', 'digest_off', 'INTEGER'], ['projects', 'slug', 'TEXT'], ['skills', 'share_token', 'TEXT'], ['models', 'bill', 'TEXT'], ['models', 'req_cost', 'REAL'], ['models', 'req_price', 'REAL'], ['sessions', 'created_at', 'INTEGER'], ['sessions', 'ua', 'TEXT'], ['sessions', 'ip', 'TEXT'], ['sessions', 'admin_ok', 'INTEGER'], ['projects', 'share_token', 'TEXT'], ['models', 'cats', 'TEXT'], ['usage', 'flag', 'TEXT'], ['usage', 'pack', 'REAL'], ['plans', 'agent', 'INTEGER'], ['users', 'agent_pack_from', 'INTEGER'], ['users', 'agent_pack_until', 'INTEGER'], ['users', 'agent_pack_units', 'REAL'], ['api_log', 'tcr', 'INTEGER'], ['api_log', 'ttft', 'INTEGER'], ['api_log', 'req_model', 'TEXT'], ['users', 'primary_sub_id', 'INTEGER'], ['usage', 'sub_id', 'INTEGER'], ['payments', 'sub_id', 'INTEGER'], ['plans', 'sites', 'INTEGER'], ['sites', 'ai_on', 'INTEGER'], ['sites', 'ai_model', 'INTEGER'], ['sites', 'ai_day', 'INTEGER'], ['sites', 'db_public', 'TEXT']];
+const API_LOG = 'CREATE TABLE IF NOT EXISTS api_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key_id INTEGER NOT NULL, user_id INTEGER NOT NULL, path TEXT, model TEXT, req_model TEXT, status INTEGER, tin INTEGER, tout INTEGER, tcr INTEGER, ttft INTEGER, charge REAL, ms INTEGER, err TEXT, units REAL, created_at INTEGER NOT NULL)';
 const PAY_UQ = ["CREATE UNIQUE INDEX IF NOT EXISTS payments_slip_key_uq ON payments(slip_key) WHERE slip_key LIKE 'slip/%'", "CREATE UNIQUE INDEX IF NOT EXISTS payments_slip_ref_uq ON payments(slip_ref) WHERE slip_ref IS NOT NULL AND status<>'rejected'", "CREATE UNIQUE INDEX IF NOT EXISTS wallet_first_bonus_uq ON wallet_tx(user_id) WHERE kind='first_bonus'"]; // โบนัสเติมเงินครั้งแรกได้ครั้งเดียวต่อบัญชี แม้อนุมัติสองรายการพร้อมกัน
 // โปรเจกต์ที่ผู้ใช้เข้าถึงได้: เจ้าของ หรือสมาชิกที่ถูกเชิญให้แก้ (owner = true เฉพาะเจ้าของ)
 export const projectFor = async (env, pid, uid) => { const p = await env.DB.prepare('SELECT * FROM projects p WHERE id=?1 AND user_id=?2').bind(pid, uid).first(); return p && { ...p, owner: p.user_id === uid }; };
@@ -377,6 +391,8 @@ export const projectFor = async (env, pid, uid) => { const p = await env.DB.prep
 export const FREE_DAY_CAP = 500, FREE_CTX = 100e3; // ข้อความที่ context ตั้งแต่ 100K token (ราคาขั้นที่ 2 แพงขึ้น 5 เท่า) หักลิมิตตามปกติ
 export const freeIds = plan => { try { const a = JSON.parse(plan?.free_models || '[]'); return Array.isArray(a) ? a.map(Number) : []; } catch { return []; } };
 export const isFreeModel = (plan, id) => !!plan && freeIds(plan).includes(+id);
+// ลิมิตเต็มแล้วยังใช้โมเดลฟรีของแพลนต่อได้: แพลนเสียเงินได้วันละ ราคาแพลน × 0.15 ข้อความ (ต้นทุนเต็มโควตาทั้งเดือน ≈ 5% ของราคาแพลน) ขั้นต่ำ 10
+export const freeCap = plan => plan?.price > 0 ? Math.max(10, Math.round(plan.price * 0.15)) : FREE_DAY_CAP;
 // ดัชนีที่คำสั่งถี่ๆ ต้องใช้ (เดิมสแกนทั้งตาราง) + ธง has_code ของแชต (ทริกเกอร์ตั้งให้ตอนบันทึกข้อความ แทนการค้น ``` ในทุกข้อความทุกครั้งที่โหลดรายการแชต)
 const PERF = [
   'CREATE INDEX IF NOT EXISTS usage_time ON usage(created_at)', // ต้นทุนรวมทั้งระบบ 1 ชม. (costWatch), หลังบ้าน, cron
@@ -393,7 +409,7 @@ const PERF = [
   "UPDATE chats SET has_code=1 WHERE has_code IS NULL AND id IN (SELECT DISTINCT chat_id FROM messages WHERE instr(content, '```') > 0)", // เติมย้อนหลังครั้งเดียว
 ];
 // เพิ่มเมื่อแก้ NEW_COLS / PERF / ตารางที่สร้างเอง: isolate ใหม่เห็นเลขตรงกันแล้วข้ามทั้งหมด (เดิมสั่ง CREATE ~15 คำสั่งทีละรอบทุก isolate ก่อนตอบคำขอแรก)
-export const SCHEMA_VER = '2026-11-25g';
+export const SCHEMA_VER = '2026-11-27b';
 export const ensureCols = env => colsDone ||= (async () => {
   try { if ((await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first())?.value === SCHEMA_VER) return; } catch { /* ยังไม่มีตาราง settings: ทำต่อ */ }
   let todo = NEW_COLS.map(([t, c, ty]) => `ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`), apiLog = true;
@@ -422,19 +438,19 @@ export const limMult = (m, now = Date.now()) => { const inPromo = (m.promo_pct >
 export async function touchWindows(env, uid, now = Date.now(), plan = null) {
   await env.DB.prepare(`UPDATE users SET
     sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 OR sess_start<usage_reset_at THEN ?1 ELSE sess_start END,
-    week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<usage_reset_at THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, uid).run();
+    week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<usage_reset_at THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, uid).run();
   if (plan?._sub) { // หลายแพลน: เริ่มรอบของใบที่ถูกหัก (ใบอื่นไม่เสียรอบ)
     await env.DB.prepare(`UPDATE subscriptions SET
       sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 OR sess_start<?5 THEN ?1 ELSE sess_start END,
-      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<?5 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, plan._sub.sid ?? plan._sub.id, (await env.DB.prepare('SELECT usage_reset_at r FROM users WHERE id=?').bind(uid).first())?.r || 0).run();
+      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 OR week_start<?5 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, plan._sub.sid ?? plan._sub.id, (await env.DB.prepare('SELECT usage_reset_at r FROM users WHERE id=?').bind(uid).first())?.r || 0).run();
   }
   if (plan?._team?.shared_pool) {
     await env.DB.prepare(`UPDATE teams SET
       sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1 THEN ?1 ELSE sess_start END,
-      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, 7 * DAY, plan._team.id).run();
+      week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1 THEN ?1 ELSE week_start END WHERE id=?4`).bind(now, H4, PERIOD, plan._team.id).run();
   }
 }
-// เพดานโมเดลระดับบน: ใช้ได้ไม่เกิน cap_pct % ของงบสัปดาห์ (เช่น Opus 50%)
+// เพดานโมเดลระดับบน: ใช้ได้ไม่เกิน cap_pct % ของงบเดือน (เช่น Opus 50%)
 // เพดานจำนวนคำขอของโมเดล (req_cap ครั้งต่อผู้ใช้ต่อ 4 ชม.) นับจากแถว usage
 export async function reqCapHit(env, u, m) {
   if (!(m.req_cap > 0)) return false;
@@ -443,7 +459,7 @@ export async function reqCapHit(env, u, m) {
 export async function capHit(env, u, plan, m) {
   if (!(m.cap_pct > 0) || !(plan.limit_week > 0)) return false;
   const w = await env.DB.prepare('SELECT week_start FROM users WHERE id=?').bind(u.id).first();
-  if (!w?.week_start || Date.now() >= w.week_start + 7 * DAY) return false;
+  if (!w?.week_start || Date.now() >= w.week_start + PERIOD) return false;
   const r = await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND model_id=? AND created_at>=?').bind(u.id, m.id, Math.max(w.week_start, u.usage_reset_at || 0)).first();
   return r.x >= plan.limit_week * m.cap_pct / 100;
 }
@@ -454,7 +470,7 @@ export async function resetUsage(env, uid, scope) {
     if (!key) throw userErr('เลือกค่ายหรือโมเดลที่จะรีเซ็ต');
     const sel = byModel ? 'model_id=?2' : "model_id IN (SELECT id FROM models WHERE lower(name)=lower(?2) OR lower(name) LIKE lower(?2)||' %')";
     // shortcut: ลดหน่วยลิมิตของแถวในรอบ 7 วันเหลือ 1e-12 (ไม่ใช่ 0 เพราะรายงานแยก "ใช้ผ่านแพลน" ด้วย units>0 · ต้นทุนจริง cost ไม่เปลี่ยน) ถ้าต้องเก็บประวัติรีเซ็ต ให้เพิ่มคอลัมน์ใน usage
-    return (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, Date.now() - 7 * DAY).run()).meta?.changes ?? 0;
+    return (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, Date.now() - PERIOD).run()).meta?.changes ?? 0;
   }
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(Date.now(), uid),

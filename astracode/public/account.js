@@ -2,7 +2,8 @@
 LIBS.qr = [CDN + 'qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'];
 const TX_KIND = { topup: 'เติมเงิน', coupon: 'คูปอง', referral: 'ชวนเพื่อน', plan: 'ซื้อแพลน', renew: 'ต่ออายุอัตโนมัติ', overflow: 'ใช้เกินลิมิต', api: 'API', admin: 'ปรับโดยแอดมิน' };
 const h3 = t => `<div class="acc-t">${t}</div>`;
-const meterRow = (label, p, sub) => `<div class="acc-meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}"><div class="am-h"><span>${label}</span><b>${p}%</b></div><div class="bar1 lg"><div style="width:${Math.min(100, p)}%"></div></div><small class="muted">${sub}</small></div>`;
+const meterRow = (label, p, sub) => { const v = Math.min(100, Math.max(0, +p || 0)), lv = v >= 100 ? 'full' : v >= 80 ? 'hi' : '', f = x => x < 10 && x > 0 ? x.toFixed(1) : Math.round(x), rest = Math.max(0, 100 - (v >= 10 ? Math.round(v) : v)); // UI 2.5: แบบเดียวกับหน้าลิมิต
+  return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${sub}</span></div></div>`; };
 const sw = (id, on, label, hint) => `<label class="tg"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${label}</b><small class="muted">${hint}</small></span></label>`;
 
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0);
@@ -12,7 +13,7 @@ function usageHTML(d) {
   for (let i = 13; i >= 0; i--) { const k = new Date(bkk - i * 864e5).toISOString().slice(0, 10); list.push(by[k] || { d: k, n: 0, tin: 0, tout: 0, pct: 0 }); }
   const max = Math.max(...list.map(r => r.tin + r.tout), 1), tot = d.days.reduce((a, r) => ({ n: a.n + r.n, t: a.t + r.tin + r.tout }), { n: 0, t: 0 });
   return `<p class="muted" style="margin:0 0 12px">รวม ${tot.n.toLocaleString(LOC)} ข้อความ · ${kfmt(tot.t)} token · <a href="/api/usage/export?days=90" download>Download CSV</a></p>
-    <div class="ubars">${list.map(r => `<div class="ubar" title="${r.d}: ${r.n} ข้อความ · ↑${kfmt(r.tin)} ↓${kfmt(r.tout)} · ${r.pct}% ของลิมิตสัปดาห์"><i style="height:${Math.max(2, Math.round((r.tin + r.tout) / max * 100))}%"></i><span>${+r.d.slice(8)}</span></div>`).join('')}</div>
+    <div class="ubars">${list.map(r => `<div class="ubar" title="${r.d}: ${r.n} ข้อความ · ↑${kfmt(r.tin)} ↓${kfmt(r.tout)} · ${r.pct}% ของลิมิตเดือน"><i style="height:${Math.max(2, Math.round((r.tin + r.tout) / max * 100))}%"></i><span>${+r.d.slice(8)}</span></div>`).join('')}</div>
     <div class="tw"><table class="tbl"><tr><th>วัน</th><th>ข้อความ</th><th>เข้า/ออก</th><th>ลิมิต</th></tr>
       ${d.days.slice().reverse().slice(0, 7).map(r => `<tr><td>${new Date(r.d).toLocaleDateString(LOC, { day: 'numeric', month: 'short' })}</td><td>${r.n}</td><td>${kfmt(r.tin)} / ${kfmt(r.tout)}</td><td>${r.pct}%</td></tr>`).join('')}</table></div>
     ${d.models.length ? `<p class="muted" style="margin:12px 0 0">โมเดลที่ใช้: ${d.models.map(m => `${esc(m.name || 'อื่นๆ')} ${kfmt(m.tok)}`).join(' · ')}</p>` : ''}`;
@@ -50,12 +51,12 @@ PAGES.account = async function account() {
     ${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
       <p class="muted" style="margin:-4px 0 12px;font-size:13.5px">แต่ละใบมีลิมิตของตัวเอง ใช้ใบหลักก่อน ใบไหนเต็มสลับไปใบถัดไปเอง · เลือกใบที่ใช้ได้ที่ปุ่มลิมิตบนแชต</p>
       ${me.subs.map(x => `<div class="sub-card${x.primary ? ' prim' : ''}"><div class="sub-h"><b>${esc(x.name)}</b>${x.primary ? '<span class="pill">ใบหลัก</span>' : ''}<span class="sp"></span><small class="muted">หมดอายุ ${when(x.expires)}</small></div>
-        ${x.use4h === false ? '' : meterRow('รอบ 4 ชม.', x.pct4h, x.reset4h ? 'รีเซ็ต ' + when(x.reset4h) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}${meterRow('รอบสัปดาห์', x.pctWeek, x.resetWeek ? 'รีเซ็ต ' + when(x.resetWeek) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}
+        ${x.use4h === false ? '' : meterRow('รอบ 4 ชม.', x.pct4h, x.reset4h ? 'รีเซ็ต ' + when(x.reset4h) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}${meterRow('รอบเดือน', x.pctWeek, x.resetWeek ? 'รีเซ็ต ' + when(x.resetWeek) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}
         <div class="sub-acts"><label class="sw-l"><span class="sw"><input type="checkbox" data-subrenew="${x.id}" ${x.auto_renew ? 'checked' : ''}><span></span></span>ต่ออายุอัตโนมัติจาก Wallet</label><span class="sp"></span>
           <a class="btn out sm" href="/plans?plan=${x.plan_id}&sub=${x.id}">ต่ออายุใบนี้</a>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`).join('')}
       <a class="btn blue sm" href="/plans" style="margin-top:6px">${ic('plus', 'sm')} ซื้อแพลนเพิ่ม</a></div>` : `<div class="card acc-c" id="sec-limit">${h3('ลิมิตการใช้งาน')}
       ${u.use4h === false ? '' : meterRow('รอบ 4 ชม.', u.pct4h, u.reset4h ? 'รีเซ็ต ' + when(u.reset4h) : 'เริ่มนับเมื่อส่งข้อความแรก')}
-      ${meterRow('รอบสัปดาห์', u.pctWeek, 'รีเซ็ต ' + when(u.resetWeek))}</div>`}
+      ${meterRow('รอบเดือน', u.pctWeek, u.resetWeek ? 'รีเซ็ต ' + when(u.resetWeek) : 'เริ่มนับเมื่อส่งข้อความแรก')}</div>`}
     <div class="acc-ov">
       <div class="acc-big"><span class="muted">Wallet</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
       <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'หมดอายุ ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'}</span>${(me.model_credits || []).map(c => `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
@@ -82,7 +83,7 @@ PAGES.account = async function account() {
           <form id="tinvf" class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input name="email" type="email" placeholder="ส่งคำเชิญทางอีเมล (ยังไม่มีบัญชีก็ได้)" required><button class="btn blue sm">Send invite</button></form>
           <div class="row" style="margin-bottom:14px"><a class="btn blue sm" href="/plans?team=1&plan=${tm.team.plan_id}">Renew team plan</a><a class="btn out sm" href="/plans?team=1">Upgrade package</a><button type="button" class="btn out sm" id="tlogb">ประวัติทีม</button><a class="btn out sm" href="/api/team/usage.csv" download>รายงานการใช้ (CSV)</a></div>
         ` : ''}
-        ${tm.team.role === 'owner' ? '<p class="muted" style="margin:0 0 8px;font-size:12.5px">แถบด้านล่างคือการใช้ 7 วันล่าสุดของแต่ละคน (% ของงบสัปดาห์ของแพลน)</p>' : ''}
+        ${tm.team.role === 'owner' ? '<p class="muted" style="margin:0 0 8px;font-size:12.5px">แถบด้านล่างคือการใช้ 7 วันล่าสุดของแต่ละคน (% ของงบเดือนของแพลน)</p>' : ''}
         <div id="tmemlist">${tm.members.map(m => `<div class="mem tm"><span>${esc(m.email)} <small class="muted">${m.role === 'owner' ? '(หัวหน้าทีม)' : ''}${tm.team.role === 'owner' ? ` · 30 วัน ${m.msgs30 || 0} ข้อความ${m.top ? ' · ใช้ ' + esc(m.top) + ' บ่อยสุด' : ''}` : ''}</small></span>
           ${(tm.team.role === 'owner' && m.role !== 'owner') || (tm.team.role !== 'owner' && m.email === me.email) ? `<button data-rmm="${m.id}" aria-label="นำออก">${ic('x')}</button>` : ''}
           ${tm.team.role === 'owner' ? `<div class="mu"><div class="bar1"><div style="width:${Math.min(100, m.wk_pct || 0)}%"></div></div><b>${m.wk_pct || 0}%</b>${tm.team.shared_pool && m.role !== 'owner' ? `<select data-cap="${m.id}" aria-label="เพดานต่อคน"><option value="">ไม่จำกัด</option>${[10, 25, 50, 75].map(v => `<option value="${v}" ${m.cap_pct === v ? 'selected' : ''}>เพดาน ${v}%</option>`).join('')}</select>` : ''}${m.role !== 'owner' ? `<label class="muted" style="font-size:12.5px"><input type="checkbox" data-apiok="${m.id}" ${m.api_off ? '' : 'checked'}> API</label><button class="btn out sm" data-mkeys="${m.id}" data-mem="${esc(m.email)}">คีย์</button>` : ''}</div>` : ''}</div>`).join('')}</div>
@@ -111,10 +112,16 @@ PAGES.account = async function account() {
 
     <div class="card acc-c" id="sec-look">${h3('การแสดงผล')}
       <label>แจ้งเตือนเข้ามือถือ</label><p class="muted" style="margin:0 0 6px">Agent, Deep research และงานตั้งเวลาเสร็จแล้วแจ้งทันทีแม้ปิดแอป (แยกต่ออุปกรณ์)</p><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn out sm" id="pushbtn">กำลังตรวจ…</button><button type="button" class="btn out sm" id="pushtest" hidden>ทดสอบ</button></div>
-      <label>ธีม</label><div class="seg" id="seg-theme" role="group" aria-label="ธีม">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}" class="${(localStorage.getItem('theme') || 'light') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label>ธีม</label><div class="seg" id="seg-theme" role="group" aria-label="ธีม">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}" class="${(localStorage.getItem('theme') || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <label>ภาษา</label>${langSeg()}
       <label>เอฟเฟกต์กระจก (เบลอ) · Auto ปิดเองบนเครื่องสเปกต่ำ</label><div class="seg" id="seg-fx" role="group" aria-label="เอฟเฟกต์กระจก">${[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']].map(([k, l]) => `<button type="button" data-x="${k}" class="${(localStorage.getItem('fx') || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <label>ขนาดตัวอักษรในแชต</label><div class="seg" id="seg-fs" role="group" aria-label="ขนาดตัวอักษร">${[['s', 'S'], ['m', 'M'], ['l', 'L']].map(([k, l]) => `<button type="button" data-f="${k}" class="${(localStorage.getItem('fsize') || 'm') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+
+    <div class="card acc-c" id="sec-bg">${h3('พื้นหลังแชต')}<p class="muted" style="margin:0 0 6px">ใช้ในหน้าแชตทั้งบนเว็บและแอปบนคอม · ภาพ 3D เคลื่อนไหวช้า ๆ และหยุดเองเมื่อไม่ได้เปิดหน้าแชต</p>
+      <div class="bgp" id="bgp"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn out sm" id="bgup">อัปโหลดรูปของคุณ</button><input type="file" id="bgfile" accept="image/jpeg,image/png,image/webp" hidden><span class="muted" style="font-size:12.5px">JPG/PNG/WebP · ระบบย่อให้อัตโนมัติ</span></div>
+      <div class="bgr"><label for="bgdim" style="margin:0">ความมืด</label><input type="range" id="bgdim" min="0" max="85" step="5"><span id="bgdimv" class="muted"></span></div>
+      <div class="bgr"><label for="bgblur" style="margin:0">ความเบลอ</label><input type="range" id="bgblur" min="0" max="20" step="1"><span id="bgblurv" class="muted"></span></div></div>
 
     <div class="card acc-c" id="sec-ai">${h3('ปรับ AI ให้เป็นของคุณ')}
       <label>คำสั่งส่วนตัว (ส่งไปกับทุกแชต)</label><textarea id="ins" rows="4" maxlength="3000" placeholder="เช่น ตอบสั้นๆ เป็นภาษาไทย ฉันเป็นนักพัฒนา Python">${esc(me.instructions || '')}</textarea>
@@ -174,6 +181,29 @@ PAGES.account = async function account() {
   pb.onclick = async () => { pb.disabled = true; try { if (await pushState()) { await disablePush(); pdraw(false); toast('ปิดแจ้งเตือนแล้ว'); } else { await enablePush(); pdraw(true); toast('เปิดแจ้งเตือนแล้ว', 'ok'); } } catch (x) { toast(x.message, 'bad'); } pb.disabled = false; };
   pt.onclick = () => api('/push/test', { method: 'POST' }).then(() => toast('ส่งแล้ว ดูที่แถบแจ้งเตือน', 'ok')).catch(x => toast(x.message, 'bad'));
   pickSeg('#seg-theme', 't', 'theme'); pickSeg('#seg-fs', 'f', 'fsize'); pickSeg('#seg-fx', 'x', 'fx');
+  // พื้นหลังแชต: เลือกแล้วบันทึกเข้าบัญชีทันที (เว็บกับแอปบนคอมใช้ค่าเดียวกัน)
+  if (window.kbg) {
+    let bg = (() => { try { return typeof me.bg === 'string' ? JSON.parse(me.bg) : me.bg || null; } catch { return null; } })() || window.kbg.get();
+    const K = window.kbg, tiles = [['', '', 'ไม่มี', '#000'], ...Object.entries(K.PRESETS).map(([id, p]) => ['preset', id, p.name, p.css]),
+      ...Object.entries(K.P3D).map(([id, n]) => ['3d', id, n, { stars: 'radial-gradient(circle at 30% 40%, #fff 0 1px, transparent 2px) 0 0/22px 22px, radial-gradient(circle at 70% 70%, #6b6ff5 0 1px, transparent 2px) 0 0/31px 31px, #02030a', waves: 'repeating-linear-gradient(170deg, transparent 0 9px, rgba(107,111,245,.55) 10px 11px), linear-gradient(90deg, #0b1b2b, #2a0f2f)', shapes: 'conic-gradient(from 30deg at 40% 45%, transparent 0 60deg, rgba(20,184,217,.5) 60deg 62deg, transparent 62deg), radial-gradient(circle at 40% 45%, rgba(107,111,245,.35), transparent 50%), #04040a', mesh: 'radial-gradient(circle at 20% 30%, rgba(20,184,217,.6), transparent 55%), radial-gradient(circle at 80% 70%, rgba(224,80,159,.6), transparent 55%), #070710' }[id]])];
+    const save = async g => { const prev = bg; bg = g; draw(); try { await api('/me', { method: 'PUT', body: { bg: g } }); me.bg = g; K.apply(g); } catch (x) { bg = prev; draw(); toast(x.message, 'bad'); } };
+    const draw = () => {
+      $('#bgp').innerHTML = tiles.map(([k, id, n, css]) => `<button type="button" data-k="${k}" data-id="${id}" class="${(bg?.kind || '') === k && (bg?.id || '') === id ? 'on' : ''}" style="background:${css}" aria-label="พื้นหลัง ${esc(n)}">${k === '3d' ? '<small>3D</small>' : ''}<span>${esc(n)}</span></button>`).join('')
+        + (bg?.kind === 'img' ? `<button type="button" class="on" style="background:url('${esc(bg.id)}') center/cover"><span>รูปของคุณ</span></button>` : '');
+      $('#bgdim').value = bg?.dim ?? 35; $('#bgdimv').textContent = ($('#bgdim').value) + '%'; $('#bgblur').value = bg?.blur ?? 0; $('#bgblurv').textContent = $('#bgblur').value + 'px';
+      $('#bgdim').disabled = !bg; $('#bgblur').disabled = !bg || bg.kind === '3d';
+    };
+    $('#bgp').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; save(b.dataset.k ? { kind: b.dataset.k, id: b.dataset.id, dim: bg?.dim ?? 35, blur: b.dataset.k === '3d' ? 0 : bg?.blur ?? 0 } : null); };
+    for (const [id, key] of [['#bgdim', 'dim'], ['#bgblur', 'blur']]) { $(id).oninput = e => { $(id + 'v').textContent = e.target.value + (key === 'dim' ? '%' : 'px'); }; $(id).onchange = e => bg && save({ ...bg, [key]: +e.target.value }); }
+    $('#bgup').onclick = () => $('#bgfile').click();
+    $('#bgfile').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const btn = $('#bgup'); btn.disabled = true; btn.textContent = 'กำลังอัปโหลด…';
+      try {
+        const im = await createImageBitmap(f), k = Math.min(1, 2560 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        let q = .86, d = c.toDataURL('image/jpeg', q); while (d.length > 3.8e6 && q > .4) d = c.toDataURL('image/jpeg', q -= .12);
+        const r = await api('/me/bg', { method: 'POST', body: { image: d } }); await save({ kind: 'img', id: r.url, dim: bg?.dim ?? 35, blur: bg?.blur ?? 0 }); toast('ตั้งพื้นหลังแล้ว เปิดหน้าแชตเพื่อดู', 'ok');
+      } catch (x) { toast(x.message || 'อัปโหลดไม่สำเร็จ', 'bad'); } finally { btn.disabled = false; btn.textContent = 'อัปโหลดรูปของคุณ'; } };
+    draw();
+  }
   const toggle = (id, key) => $(id)?.addEventListener('change', async e => { try { await api('/me', { method: 'PUT', body: { [key]: e.target.checked } }); } catch (x) { e.target.checked = !e.target.checked; toast(x.message, 'bad'); } });
   $('#dcap')?.addEventListener('submit', async e => { e.preventDefault(); try { await api('/me', { method: 'PUT', body: { wallet_day_cap: +new FormData(e.target).get('cap') || 0 } }); await loadMe(); toast('บันทึกเพดานแล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } });
   toggle('#overflow', 'wallet_overflow'); toggle('#renew', 'auto_renew'); toggle('#digest', 'digest');

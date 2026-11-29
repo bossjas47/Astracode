@@ -647,7 +647,7 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 .term form { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--steel); font: 13px ui-monospace, Menlo, monospace; color: var(--green); }
 .term input { min-height: 36px; border: 0; background: transparent; padding: 0; font: 14px ui-monospace, Menlo, monospace; border-radius: 0; }
 .changes.runs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.changes.runs code { background: #000; padding: 4px 8px; border-radius: 8px; font-size: 12px; }
+.changes.runs code { background: #0e1116; color: #eef0f6; padding: 4px 8px; border-radius: 8px; font-size: 12px; } /* ตัวหนังสือสว่างเสมอ (ธีมสว่างเคยเป็นดำบนดำ) */
 .changes.runs { flex-direction: row; justify-content: flex-start; text-align: left; }
 /* โหมด Code: แผง AI แบบเดียวกับหน้าแชต */
 .ai-h .sp { flex: 1; }
@@ -1727,7 +1727,7 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .pushnote .pn-pr { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
 .crow:has(> .send) > #cperm { flex: none; } .crow:has(> .send) > #cperm span { display: inline; }
 /* มือถือ: ปุ่มในช่องพิมพ์โหมด Code มีหลายปุ่ม · ชื่อโมเดลต้องอ่านออก ส่วนระดับคิด/โหมดเหลือแค่ไอคอน (แตะแล้วเห็นชื่อเต็ม) */
-@media (max-width: 560px) { .crow:has(> .send) > #cmdl { flex: 1 1 auto; min-width: 104px; } .crow:has(> .send) > #ceff span, .crow:has(> .send) > #cperm span, .crow:has(> .send) > #ceff > svg:last-child, .crow:has(> .send) > #cperm > svg:last-child { display: none; } }
+@media (max-width: 560px) { .crow:has(> .send) > #cmdl { flex: 1 1 auto; min-width: 104px; } .crow:has(> .send) > #ceff span:not(.ef-bars), .crow:has(> .send) > #cperm span, .crow:has(> .send) > #ceff > svg:last-child, .crow:has(> .send) > #cperm > svg:last-child { display: none; } }
 .dl-note { font-size: 13px; margin: -6px 0 14px; }
 
 /* ตั้งค่า → Connectors / Skills / Plugins */
@@ -2413,3 +2413,46 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .think-b code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: rgba(var(--ov), .06); }
 @media (prefers-reduced-motion: reduce) { .think.live .think-ic { animation: none; } .think-now { animation: none; } }
 @media (max-width: 520px) { .think-now { max-width: 38vw; } }
+
+.est { font: 500 11.5px var(--font); color: var(--muted, #888); padding: 2px 4px 0; } .est.hi { color: #c25b3a; } .est .link { background: none; border: 0; padding: 0; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
+.vq { display: inline-block; font-size: 11px; color: var(--muted, #888); margin-left: 4px; white-space: nowrap; }
+.ab-tl { max-height: 320px; overflow: auto; margin: 6px 0; border: 1px solid var(--line, #e3e3e8); border-radius: 10px; }
+.ab-row { padding: 6px 10px; font-size: 12.5px; border-bottom: 1px solid var(--line, #eee); }
+.ab-row:last-child { border-bottom: 0; }
+.ab-ev { margin-top: 10px; }
+.lv-bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; margin-top: 10px; }
+.lv-bars i { flex: 1; min-width: 4px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #4b4fe0, #14b8d9); }
+.lv-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.lv-grid div { background: var(--bg2, rgba(127,127,127,.08)); border-radius: 10px; padding: 8px 10px; }
+.lv-grid small { display: block; color: var(--muted, #888); font-size: 11.5px; } .lv-grid b { font-size: 20px; } .lv-grid span { display: block; font-size: 11.5px; color: var(--muted, #888); }
+.lv-hot { border-color: #c25b3a !important; } .lv-warn { color: #c25b3a; font-size: 13px; margin: 6px 0 0; }
+@media (max-width: 560px) { .lv-grid { grid-template-columns: repeat(2, 1fr); } }
+.up-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .up-cmp figure { margin: 0; } .up-cmp img { width: 100%; border-radius: 10px; } .up-cmp figcaption { font-size: 12px; color: var(--muted, #888); text-align: center; }
+/* คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างงานเดิมยังทำ */
+.cq{display:flex;flex-direction:column;gap:4px;margin:0 0 6px}
+.cq-item{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border:1px dashed var(--hair);border-radius:10px;background:rgba(var(--ov),.03);font-size:13px}
+.cq-n{flex:none;font-size:11px;font-weight:600;color:var(--ash);text-transform:none}
+.cq-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--porcelain)}
+.cq-item button{flex:none;border:0;background:none;color:var(--ash);cursor:pointer;font:inherit;font-size:12px;padding:2px 6px;border-radius:6px}
+.cq-item button:hover{background:var(--hair);color:var(--porcelain)}
+.cq>small{font-size:11px;padding-left:4px}
+/* ป้ายเตือนตามโมเดลที่เลือก: Uncen กำลังปรับคุณภาพ · Harness + โมเดลไม่เหมาะ */
+.mwarn{display:flex;align-items:flex-start;gap:8px;margin:0 0 6px;padding:7px 11px;border-radius:10px;font:500 12.5px/1.45 var(--font);border:1px solid}
+.mwarn svg{flex:none;margin-top:1px}
+.mwarn-upd{background:rgba(217,119,6,.12);border-color:rgba(217,119,6,.38);color:#fbbf6a}
+.mwarn-weak{background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.38);color:#fca5a5}
+:root[data-theme="light"] .mwarn-upd{color:#8a4f04}:root[data-theme="light"] .mwarn-weak{color:#a8201a}
+.vupd{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:6px;background:rgba(217,119,6,.16);color:#fbbf6a;margin-left:4px;vertical-align:1px}
+:root[data-theme="light"] .vupd{color:#8a4f04}
+/* คอม (เมาส์): แถบชิปเลือกโมเดลขึ้นบรรทัดใหม่แทนการเลื่อนข้าง (ซ่อนแถบเลื่อนไว้ เมาส์เลื่อนข้างไม่ได้ ลูกค้าเห็นไม่ครบ) */
+@media (hover: hover) and (pointer: fine) { .vchips { flex-wrap: wrap; overflow-x: visible; } }
+/* หน้าสถานะ: ตัวเลข 24 ชม. + ผลทดสอบ */
+.st-meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:4px 0 8px}.st-meta b{color:var(--porcelain);font-weight:600}
+.st-open{margin-top:20px}.st-open h2{font-size:19px;margin:0 0 6px}
+.st-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0}.st-tbl th{text-align:left;font-weight:500;color:var(--ash);padding:6px 8px 6px 0;border-bottom:1px solid var(--hair)}.st-tbl td{padding:8px 8px 8px 0;border-bottom:1px solid var(--hair);vertical-align:top}
+.st-list{margin:6px 0 0;padding-left:18px;line-height:1.8;font-size:14px}
+@media (max-width:600px){.st-tbl{font-size:12px}.st-tbl th:nth-child(6),.st-tbl td:last-child{display:none}}
+/* แถบแจ้งแอป Desktop รุ่นเก่า */
+.dupd{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:10px;max-width:min(860px,calc(100% - 24px));padding:10px 12px 10px 16px;border-radius:14px;background:#1d4ed8;color:#fff;font:500 13.5px/1.45 var(--font);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.dupd b{font-weight:700}.dupd .btn{flex:none;background:#fff;color:#1d4ed8;border-color:#fff}.dupd button{flex:none;background:none;border:0;color:#fff;cursor:pointer;padding:4px}
+.compose #mwarn, .compose #queue, .compose #est { max-width: 760px; margin-left: auto; margin-right: auto; } /* ป้ายเตือน/คิว: กว้างเท่ากล่องพิมพ์ */

@@ -1,12 +1,13 @@
 import { CC, claudeCreditLeft } from './credits.js';
 import { trialOffer } from './trial.js';
-import { subsStatus, mirrorPrimary, FREE_DAY_CAP, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, compact, ensureFb, logUsage } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
-import { contextApi } from './context.js';
+import { contextApi, estimateApi, modelStatsApi } from './context.js';
+import { abuseApi, recordSignal, signalApi } from './abuse.js';
 import { autoJoinTeam, oauth, totpOk, userRoutes } from './user.js';
 import { slug, v1 } from './api.js';
 import { pushApi } from './push.js';
@@ -19,7 +20,7 @@ import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
 import { translateApi } from './translate.js';
 import { sitesApi, sitesAdmin, siteServe, siteReport, reportPage } from './sites.js';
-import { blogPage, cron, robots, sitemap, status } from './jobs.js';
+import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
@@ -56,7 +57,7 @@ async function plansBody(env) {
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
   const free = plans.find(p => !(p.price > 0))?.limit_week || 0;
   plans.forEach((p, i) => { // ประมาณจำนวนข้อความ/สัปดาห์ ตามต้นทุนจริงของ 1 ข้อความทั่วไป
-    p.x_free = free > 0 && p.price > 0 ? Math.round(p.limit_week / free * 10) / 10 : null; // ใช้ได้มากกว่าแพลนฟรีกี่เท่า (คิดจากงบลิมิตสัปดาห์)
+    p.x_free = free > 0 && p.price > 0 ? Math.round(p.limit_week / free * 10) / 10 : null; // ใช้ได้มากกว่าแพลนฟรีกี่เท่า (คิดจากงบลิมิตเดือน)
     const fr = freeIds(p); delete p.free_models;
     p.models = lists[i].map(m => ({ name: m.name, week: Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     p.featured = p.id === +featured;
@@ -87,6 +88,7 @@ export default {
     if ((r = path.match(/^\/api\/a\/([A-Za-z0-9]{8,40})\/report$/)) && M === 'POST') return secure(await artReport(env, r[1], ip(req, env)));
     if (path === '/robots.txt' || path === '/api/robots') return robots(req, env);
     if (path === '/sitemap.xml' || path === '/api/sitemap') return secure(await sitemap(req, env));
+    if (path === '/blog' || path === '/api/page/blog') return secure(await blogIndex(req, env)); // รายชื่อบทความเป็น HTML ให้ Google
     if ((r = path.match(/^(?:\/api\/page)?\/blog\/([\w-]+)$/))) return secure(await blogPage(req, env, r[1])); // บทความ: ใส่ meta ให้ Google/social
     if (path === '/share-in' && M === 'POST') { // แชร์ไฟล์/ข้อความจากแอปอื่นบนมือถือ (manifest share_target) · เก็บชั่วคราวด้วยโทเคนสุ่ม แล้วให้หน้าแชตดึงไปแนบ
       const fd = await req.formData().catch(() => null), q = new URLSearchParams();
@@ -98,6 +100,12 @@ export default {
         q.set('shared', tok + '.' + files.length);
       }
       return new Response(null, { status: 303, headers: { location: '/chat?' + q } });
+    }
+    if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
+      const ck = new Request('https://cache.local/desktop-latest'), c = globalThis.caches?.default, hit = c && await c.match(ck).catch(() => null); if (hit) return hit;
+      const t = await fetch('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/latest.yml').then(r => r.ok ? r.text() : '').catch(() => '');
+      const r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600');
+      if (c && t) await c.put(ck, r.clone()).catch(() => {}); return r;
     }
     if (path === '/download/cli' && M === 'GET') return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/astra-cli.zip', 302); // Agent ในเทอร์มินัล (workflow desktop.yml)
     if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop (workflow desktop.yml อัปขึ้น R2)
@@ -273,7 +281,7 @@ export async function route(req, env, ctx, url, path, M) {
         const days = Math.min(365, Math.max(1, +url.searchParams.get('days') || 90)), plan = await planOf(env, u), wk = plan?.limit_week || 0;
         const rows = (await env.DB.prepare("SELECT date((g.created_at+25200000)/1000,'unixepoch') d, COALESCE(m.name,'(รูป/อื่นๆ)') model, COUNT(*) n, SUM(g.tokens_in) tin, SUM(g.tokens_out) tout, SUM(g.tokens_cache) tc, SUM(g.units) units FROM usage g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id=? AND g.created_at>=? GROUP BY d, g.model_id ORDER BY d DESC, model").bind(u.id, Date.now() - days * DAY).all()).results;
         const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
-        const csv = '\ufeffวันที่,โมเดล,ข้อความ,token เข้า,token ออก,token cache,ใช้ลิมิต (% ของงบสัปดาห์)\n' + rows.map(r => [r.d, q(r.model), r.n, r.tin, r.tout, r.tc, wk > 0 ? Math.round(r.units / wk * 1000) / 10 : ''].join(',')).join('\n');
+        const csv = '\ufeffวันที่,โมเดล,ข้อความ,token เข้า,token ออก,token cache,ใช้ลิมิต (% ของงบเดือน)\n' + rows.map(r => [r.d, q(r.model), r.n, r.tin, r.tout, r.tc, wk > 0 ? Math.round(r.units / wk * 1000) / 10 : ''].join(',')).join('\n');
         return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="kyber-usage-${days}d.csv"` } });
       }
       if (path === '/api/sessions') { // อุปกรณ์ที่ล็อกอินอยู่: ดูรายการ / ออกจากระบบเครื่องอื่นทั้งหมด
@@ -297,10 +305,10 @@ export async function route(req, env, ctx, url, path, M) {
         const mcLeft = new Map(); // เครดิตเฉพาะโมเดล
         for (const c of mcList) if (c.active) for (const id of c.models) mcLeft.set(id, (mcLeft.get(id) || 0) + c.left);
         return json({
-          email: u.email, role: u.role, trial_offer: trial, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: FREE_DAY_CAP, paid: plan.price > 0, artifacts: artPaid(plan), cowork: !!plan.cowork, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
+          email: u.email, role: u.role, trial_offer: trial, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, reset_buy: plan.price > 0 && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
           upsell_year: yearAsk && paidN >= 2 ? { save: Math.round(plan.price * 12 - plan.price_year), price_year: plan.price_year, plan_id: plan.id } : null, // ต่อรายเดือนมาแล้ว 2 ครั้ง: ชวนเปลี่ยนเป็นรายปี
           balance: u.balance, ref_code: u.ref_code, email_verified: !!u.email_verified, totp_on: !!u.totp_on, google: !!u.google_id, line: !!u.line_id, has_password: !!u.has_password,
-          instructions: u.instructions, webhook_url: u.webhook_url || '', auto_compact: u.auto_compact !== 0, auto_memory: u.auto_memory ? 1 : 0, digest: !u.digest_off, wallet_overflow: !!u.wallet_overflow, wallet_day_cap: u.wallet_day_cap || null, auto_renew: !!u.auto_renew,
+          bg: u.bg || null, instructions: u.instructions, webhook_url: u.webhook_url || '', auto_compact: u.auto_compact !== 0, auto_memory: u.auto_memory ? 1 : 0, digest: !u.digest_off, wallet_overflow: !!u.wallet_overflow, wallet_day_cap: u.wallet_day_cap || null, auto_renew: !!u.auto_renew,
           usage, reset_credits: credits.reduce((a, x) => a + x.n, 0), reset_list: credits, model_credits: mcList.filter(c => c.active).map(({ names, left, expires_at, models: ids }) => ({ names, left, expires_at, models: ids })), models: [...models, ...walletList.filter(w => !models.some(x => x.id === w.id)).map(w => ({ ...w, wallet: !mcLeft.has(w.id), locked: !mcLeft.has(w.id) && !(u.balance >= WALLET_MIN) }))].map(({ cost_in, cost_out, cost_cache, ...m }) => mcLeft.has(m.id) ? { ...m, mcredit: Math.round(mcLeft.get(m.id) * 100) / 100 } : m), // มียอด Wallet: ใช้ได้ทุกโมเดล โมเดลนอกแพลนตัดเงินตามราคาขาย
           subs: plan._subs?.length ? await subsStatus(env, u, plan) : null, // หลายแพลน: ทุกใบพร้อมลิมิตของแต่ละใบ
           promptpay_id: pay.promptpay_id, pay_info: { bank_name: pay.bank_name, bank_account: pay.bank_account, bank_holder: pay.bank_holder },
@@ -314,6 +322,9 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path === '/api/chat' && M === 'POST') return await chat(req, env, u, ctx);
       if (path === '/api/context' && M === 'GET') return await contextApi(req, env, u);
+      if (path === '/api/model-stats' && M === 'GET') return await modelStatsApi(env);
+      if (path === '/api/estimate' && M === 'GET') return await estimateApi(req, env, u);
+      if (path === '/api/signal' && M === 'POST') return await signalApi(req, env, u);
       if (path === '/api/agent' || path.startsWith('/api/agent/')) return await agentApi(req, env, u, path);
       if (path.startsWith('/api/push/')) return await pushApi(req, env, u, path);
       if ((r = path.match(/^\/api\/roadmap\/(\d+)\/vote$/)) && M === 'POST') { // โหวต/ถอนโหวต 1 คน 1 เสียงต่อข้อ
@@ -458,6 +469,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path.startsWith('/api/admin/')) {
         if (!staffMay(u.role, M, path)) return err(STAFF.includes(u.role) ? 'สิทธิ์ของคุณทำรายการนี้ไม่ได้ (ติดต่อแอดมินหลัก)' : 'forbidden', 403);
         const gb = await gateBlock(env, u); if (gb) return gb;
+        if (path.startsWith('/api/admin/abuse')) return await abuseApi(req, env, u, path, M);
         if (path.startsWith('/api/admin/sites')) { const r2 = await sitesAdmin(req, env, path, M); if (r2) return r2; }
         if (path.startsWith('/api/admin/artifacts')) { const r2 = await artAdmin(req, env, path, M); if (r2) return r2; } // ดูแล Artifact ที่แชร์ (รายงาน/แกลเลอรี)
         return await admin(req, env, path, url, u); // ต้องผ่านรหัสผ่านชั้นที่สองก่อน

@@ -166,8 +166,23 @@ test('free plan without wallet money cannot create API keys and old keys stop wo
   assert.equal((await v1('/v1/models')).status, 200); void key; fm.close();
 });
 
+test('a flat-priced DeepSeek channel thinks at High when the caller sets no effort (thinking costs nothing extra there)', async () => {
+  const { fm, t, m, v1 } = await setup({ balance: 3 });
+  t.DB.raw.prepare("UPDATE models SET effort='deepseek' WHERE id=?").run(m.id);
+  await v1('/v1/chat/completions', msg);
+  assert.equal(globalThis.__lastBody.thinking?.type, 'disabled', 'token-priced: no effort = thinking off as before');
+  t.DB.raw.prepare("UPDATE models SET bill='request', req_cost=0.03, req_price=0.09 WHERE id=?").run(m.id);
+  await v1('/v1/chat/completions', msg);
+  assert.equal(globalThis.__lastBody.thinking?.type, 'enabled'); assert.equal(globalThis.__lastBody.reasoning_effort, 'high');
+  await v1('/v1/chat/completions', { ...msg, reasoning_effort: 'max' });
+  assert.equal(globalThis.__lastBody.reasoning_effort, 'max', 'an explicit effort is kept');
+  fm.close();
+});
+
 test('a model with a flat per-request price charges that price whatever the token count', async () => {
-  const { fm, t, m, v1, bal } = await setup({ balance: 3 });
+  const { fm, t, m, u, v1, bal } = await setup({ balance: 3 });
+  const paidPlan = t.DB.raw.prepare('SELECT plan_id FROM users WHERE id=?').get(u.id).plan_id;
+  t.DB.raw.prepare('UPDATE users SET plan_id=NULL WHERE id=?').run(u.id); // ไม่ใช่สมาชิก: จ่ายราคาขาย
   t.DB.raw.prepare('UPDATE models SET req_cost=0.5, req_price=1.2 WHERE id=?').run(m.id);
   const tok = bal(); await v1('/v1/chat/completions', msg); const tokCharge = tok - bal(); assert.ok(tokCharge > 0 && tokCharge !== 1.2, 'without bill=request the per-request fields are ignored (token pricing)');
   t.DB.raw.prepare("UPDATE models SET bill='request' WHERE id=?").run(m.id);
@@ -179,6 +194,9 @@ test('a model with a flat per-request price charges that price whatever the toke
   assert.equal(t.DB.raw.prepare('SELECT units FROM usage ORDER BY id DESC').get().units, 0.5, 'plan limit units use the flat cost');
   t.DB.raw.prepare('UPDATE users SET balance=0.8').run(); const low = await v1('/v1/chat/completions', msg); assert.equal(low.status, 402, 'balance 0.8 < 1.2 is refused up front');
   const p = (await t.json('/api/pricing')).data.models.find(x => x.id === m.id); assert.equal(p.req, 1.2);
+  t.DB.raw.prepare('UPDATE users SET balance=3, plan_id=?, plan_expires=? WHERE id=?').run(paidPlan, Date.now() + 864e5, u.id); t.DB.raw.exec("DELETE FROM rate WHERE key LIKE 'walletlock:%'");
+  const b1 = bal(); assert.equal((await v1('/v1/chat/completions', msg)).status, 200);
+  assert.equal(+(b1 - bal()).toFixed(4), 0.55, 'a paid-plan member pays cost +10% (0.5 × 1.1), not the 1.2 sale price');
   fm.close();
 });
 
@@ -223,6 +241,25 @@ test('api: OpenRouter-style /v1/credits and /v1/key answer instead of 404; /v1/m
   assert.equal((await t.json('/v1/models/' + id, { headers: h })).data.id, id);
   assert.equal((await t.json('/v1/models/nope', { headers: h })).status, 404);
   void m;
+});
+
+test('api: an answer the provider breaks mid-stream is logged for the admin but not charged to the customer', async () => {
+  const fm = await fakeModel((q, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'abcdefghij'.repeat(50) } }] }) + '\n\n');
+    setTimeout(() => { res.write('data: ' + JSON.stringify({ error: { message: 'The upstream service could not complete this stream.' } }) + '\n\n'); res.end(); }, 100);
+  });
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Breaks Midway', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'breaks-midway', stream: true, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });
+  const txt = await r.text(); await Promise.all(t.ctx.pending);
+  assert.match(txt, /could not answer/);
+  const row = t.DB.raw.prepare("SELECT units, charge, cost, flag FROM usage WHERE user_id=? AND src='api'").get(u.id);
+  assert.ok(row, 'the failed answer was not logged for the admin'); assert.ok(row.cost > 0);
+  assert.equal(row.units, 0); assert.ok(!row.charge); assert.match(row.flag, /part.*refund/);
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
+  void m; fm.close();
 });
 
 test('api: a client that disconnects mid-stream is still billed (the provider already charged us for the input)', async () => {
@@ -353,7 +390,8 @@ test('connect Google: consent flow stores a sealed refresh token, adds a Google 
 });
 
 test('/v1 after reading everything in parallel: rate-limit counter, blocked words, price markup and the daily wallet cap still apply', async () => {
-  const { t, v1, bal } = await setup();
+  const { t, u, v1, bal } = await setup();
+  t.DB.raw.prepare('UPDATE users SET plan_id=NULL WHERE id=?').run(u.id); // ไม่ใช่สมาชิก: จ่ายราคาขาย (ส่วนบวก price_markup มีผล)
   const a = await v1('/v1/chat/completions', msg), b = await v1('/v1/chat/completions', msg);
   assert.equal(a.h.get('x-ratelimit-remaining-requests'), '59'); assert.equal(b.h.get('x-ratelimit-remaining-requests'), '58');
   t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('block_words','badword')").run();

@@ -3,7 +3,7 @@
 // ส่วนที่คุมให้ทำงานได้นานโดยไม่เปลือง: ลองใหม่แบบ backoff+jitter · ตรวจวนซ้ำ · เพดานรอบ/เวลา/token · ตรวจ argument กับ schema · อ่านพร้อมกัน/เขียนทีละอัน · ผลยาวเก็บลงไฟล์ · ย่อบทสนทนาแบบไม่ทิ้งงาน · บันทึก checkpoint
 const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวสุดที่ส่งเข้า context (กรณีไม่มีที่เก็บไฟล์)
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
-const COMPACT_AT = 350000; // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
+const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): งาน Agent ยาว ๆ ถูกย่อบ่อยจนลืมของต้นงาน · โมเดลหลักรับได้ 1M token และส่วนเก่าติดแคช (ถูก) // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
 const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
@@ -16,6 +16,8 @@ const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist
 // ตรวจงานก่อนจบ: ไฟล์โค้ด · คำสั่งที่นับว่า "ตรวจแล้ว" (เทสต์/บิลด์/lint/รันสคริปต์) · ข้อความที่อ้างว่าผ่าน
 const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql)$/i;
 const VERIFY_RE = /\b(test|tests|pytest|jest|vitest|mocha|tsc|lint|eslint|build|compile|py_compile|cargo\s+(test|build|check)|go\s+(test|build|vet)|mvn|gradle|make|ruff|mypy|flake8)\b|\b(node|python3?|deno|bun|php|ruby)\s+[^|;&]*\.(m?js|py|ts|php|rb)\b|\b(node|python3?|deno|bun)\s+(-e|-c|--eval|-p)\s/i;
+// "รับปากแล้วไม่ลงมือ": โมเดลถูก (เช่น DeepSeek Flash) ตอบว่าจะทำ/ทำเลย แต่ไม่เรียกเครื่องมือแล้วจบ → เตือนให้ลงมือจริง
+const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ทำ|แก้|ตัด|ลบ|เพิ่ม|เขียน|สร้าง|รัน|ห่อ|ย้าย|เปลี่ยน|ปรับ)|เดี๋ยว(ผม|จะ)?(ทำ|แก้)|ขั้นต่อไป|ต่อไปผมจะ|กำลัง(ทำ|แก้)|เข้าใจแล้ว|\bI(?:'| wi)ll\b|\blet me\b|\bnow I\b|\bnext,? I\b|\bI am going to\b|\bgoing to (?:edit|fix|update|remove|add|write|run)\b)/i;
 const CLAIM_RE = /(tests?|เทสต์|ทดสอบ|build|บิลด์|รัน)[^.\n]{0,40}(pass|ผ่าน|สำเร็จ|succeed|green|เรียบร้อย)/i; // เรียกเครื่องมือเดิมด้วย argument เดิม / error เดิม ติดกันเท่านี้ = วนซ้ำ
 
 const sleep = (ms, signal) => new Promise((ok, no) => {
@@ -63,7 +65,7 @@ function repairHistory(messages) {
     const have = new Set(); let j = i + 1;
     for (; j < messages.length && messages[j].role === 'tool'; j++) have.add(messages[j].tool_call_id);
     const miss = m.tool_calls.filter(tc => !have.has(tc.id));
-    if (miss.length) { messages.splice(j, 0, ...miss.map(tc => ({ role: 'tool', tool_call_id: tc.id, content: `Error: interrupted (the app or sandbox restarted before ${tc.function?.name || 'this tool'} finished). Check the current state of files before redoing it; do not blindly rewrite.` }))); fixed += miss.length; }
+    if (miss.length) { messages.splice(j, 0, ...miss.map(tc => ({ role: 'tool', tool_call_id: tc.id, content: `Error: interrupted before ${tc.function?.name || 'this tool'} finished (the user pressed stop, or the app restarted). Earlier results in this conversation are still valid; reuse them. Redo this one call only if it is still needed; for file edits, check the file first.` }))); fixed += miss.length; }
   }
   return fixed;
 }
@@ -72,8 +74,8 @@ function repairHistory(messages) {
 // ตัวเลือกใหม่ (ไม่ส่ง = พฤติกรรมเดิม): maxDurationMs · maxTokens (token รวมทั้งงาน) · depth (ผู้ช่วย = 1: ห้าม task ซ้อน) · toolKind(name) → 'read'|อื่นๆ
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
-  retryWaits = null, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null }) {
+  retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
+  verifyGate = true, checks = [], review = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -83,6 +85,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     signal?.addEventListener('abort', out, { once: true });
     w.arm = ms => { clearTimeout(w.t); w.t = setTimeout(() => { w.stalled = ms; ac.abort(); }, ms); };
     w.stop = () => { clearTimeout(w.t); signal?.removeEventListener('abort', out); };
+    w.kill = () => { clearTimeout(w.t); ac.abort(); }; // ผู้ใช้พิมพ์แทรก: ตัดคำตอบปัจจุบันทิ้ง แล้วเริ่มรอบใหม่พร้อมข้อความนั้น
     w.err = () => new Error(`โมเดลไม่ตอบภายใน ${sec(w.stalled)} วินาที`);
     w.arm(firstByteMs); return w;
   };
@@ -97,17 +100,21 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   const finish = () => { stats.ms = Date.now() - t0; stats.cacheHit = stats.promptTokens ? Math.round(stats.cachedTokens / stats.promptTokens * 1000) / 10 : 0; onEvent({ type: 'stats', stats }); return messages; };
   for (let round = 0; round < maxRounds; round++) {
     if (signal?.aborted) throw new Error('หยุดแล้ว'); state.round = round;
-    if (maxDurationMs && Date.now() - t0 > maxDurationMs) { stop(`ทำงานครบเวลา ${Math.round(maxDurationMs / 60000)} นาทีแล้ว`); return finish(); }
+    if (maxDurationMs && Date.now() - t0 > maxDurationMs) { stats.capped = 'time'; if (!segment) stop(`ทำงานครบเวลา ${Math.round(maxDurationMs / 60000)} นาทีแล้ว`); return finish(); }
     if (maxTokens && stats.promptTokens + stats.outTokens > maxTokens) { stop(`ใช้ token ครบเพดาน ${maxTokens.toLocaleString()} แล้ว`); return finish(); }
-    for (const m of inbox()) { messages.push({ role: 'user', content: m }); onEvent({ type: 'steer' }); }
-    if (slimOld) stats.slimmed = (stats.slimmed || 0) + slim(messages); // slimOld=false: ใช้วัดเทียบกับโปรแกรม AI ทั่วไปที่ไม่ย่อ
-    if (JSON.stringify(messages).length > compactAt) await compact({ post, model: helperModel || model, messages, onEvent, state, pinned }); // ย่อบทสนทนาด้วยโมเดลประหยัด (ถ้ามี)
+    for (const m of inbox()) { // ข้อความที่ผู้ใช้พิมพ์แทรก (แนบรูปได้: โมเดลที่อ่านรูปได้จะเห็นรูปด้วย)
+      const text = typeof m === 'string' ? m : String(m?.text || ''), imgs = typeof m === 'string' ? [] : (m?.images || []).filter(u => /^data:image\//.test(u)).slice(0, 4);
+      messages.push({ role: 'user', content: imgs.length && seeImages ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text + (imgs.length ? `\n(แนบรูป ${imgs.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้)` : '') });
+      onEvent({ type: 'steer' });
+    }
+    if (slimOld) stats.slimmed = (stats.slimmed || 0) + slim(messages, SLIM_MIN, state.changed); // slimOld=false: ใช้วัดเทียบกับโปรแกรม AI ทั่วไปที่ไม่ย่อ
+    if (JSON.stringify(messages).length > compactAt) await compact({ post, model: summaryModel || helperModel || model, messages, onEvent, state, pinned }); // ย่อบทสนทนาด้วยโมเดลประหยัด (ถ้ามี)
     // ที่ปรึกษาโมเดลแรง: วางแผนให้ครั้งเดียวต่อคำสั่งผู้ใช้ (ก่อนรอบแรก) · เรียกไม่ได้ = ทำงานต่อตามปกติ
     if (round === 0 && advisor?.plan && depth === 0) {
       const lastUser = [...messages].reverse().find(m => m.role === 'user'), task = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content || '');
       // ประหยัดลิมิต: วางแผนเฉพาะคำสั่งแรกของบทสนทนา (ที่ไม่สั้นมาก) หรือคำสั่งยาว/งานใหญ่ · "ทำต่อ", "แก้สีปุ่ม" ไม่เรียกโมเดลแรง
       const firstAsk = messages.filter(m => m.role === 'user' && !String(typeof m.content === 'string' ? m.content : '').startsWith('[')).length <= 1;
-      if (lastUser && !String(task).startsWith('[Kyber Harness') && String(task).length >= 1200) { // วัดจริง: Opus = 75% ของค่าใช้จ่ายในงานแก้บั๊กหลายไฟล์ โดยคุณภาพไม่ต่าง → วางแผนเฉพาะคำสั่งใหญ่ (ที่เหลือใช้ตอนติด/ตรวจไม่ผ่าน)
+      if (lastUser && !String(task).startsWith('[Kyber Harness') && ((firstAsk && String(task).length >= 300) || String(task).length >= 1200)) { // คำสั่งแรกของบทสนทนาที่ไม่สั้นมาก หรือคำสั่งยาว (เดิมคำนวณ firstAsk แต่ไม่ได้ใช้ = แทบไม่เคยวางแผน) // วัดจริง: Opus = 75% ของค่าใช้จ่ายในงานแก้บั๊กหลายไฟล์ โดยคุณภาพไม่ต่าง → วางแผนเฉพาะคำสั่งใหญ่ (ที่เหลือใช้ตอนติด/ตรวจไม่ผ่าน)
         onEvent({ type: 'info', text: 'ที่ปรึกษากำลังวางแผนงาน (AI เริ่มสำรวจไปพร้อมกัน)…' });
         // ไม่ให้โมเดลหลักนั่งรอ (Opus ใช้ ~25 วินาที): เริ่มงานเลย แผนมาเมื่อไหร่ค่อยแทรกก่อนรอบถัดไป
         state.planP = Promise.resolve(advisor.plan(task, messages[0]?.role === 'system' ? String(messages[0].content).match(/Project map[\s\S]{0,3500}/)?.[0] || '' : '')).catch(() => null).then(p => { state.plan = p || ''; });
@@ -118,7 +125,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       state.planIn = true; messages.push({ role: 'user', content: `[Kyber Harness · advisor plan] A senior engineer (${advisor.model}) suggests this plan. Use it as guidance, verify against the real files, and adapt if the code says otherwise:\n${state.plan.slice(0, 4000)}` }); stats.advised = (stats.advised || 0) + 1; onEvent({ type: 'info', text: 'ที่ปรึกษาวางแผนให้แล้ว' });
     }
     // 1) ใกล้ครบรอบ: บอกให้สรุป (เดิมวนจนครบแล้วจบเงียบ ๆ ผู้ใช้ไม่ได้สรุปว่าทำอะไรไป)
-    if (depth === 0 && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
+    if (depth === 0 && !segment && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
     const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !state.errors.size && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - state.codeEditRound : 0;
@@ -126,18 +133,20 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
     const doneStop = depth === 0 && quiet >= 6 && round < maxRounds - 1;
-    const lastTurn = depth === 0 && ((maxRounds >= 8 && round === maxRounds - 1) || doneStop); // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
+    const lastTurn = depth === 0 && ((!segment && maxRounds >= 8 && round === maxRounds - 1) || doneStop); // segment = งานยาว: ครบรอบแล้วระบบต่อช่วงใหม่ให้ ไม่ต้องรีบสรุป // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
     const body = { model, messages, stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
     const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0;
     const onEv = e => { if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
     for (;;) { // ผู้ให้บริการล่ม/คนเยอะชั่วคราว/โมเดลเงียบ: รอแล้วลองรอบเดิมใหม่ ไม่ทิ้งงานที่ทำมาแล้ว · เคารพ Retry-After
-      let netErr = null, got = false; const wd = watch();
-      try { r = await post(body, wd.signal); } catch (e) { wd.stop(); if (signal?.aborted) throw new Error('หยุดแล้ว'); netErr = wd.stalled ? wd.err() : e; }
+      let netErr = null, got = false; const wd = watch(); let steered = false; if (steer) steer.cut = false; if (steer) steer.now = () => { steered = true; steer.cut = true; wd.kill(); };
+      try { r = await post(body, wd.signal); } catch (e) { wd.stop(); if (signal?.aborted) throw new Error('หยุดแล้ว'); if (steered) break; netErr = wd.stalled ? wd.err() : e; }
       if (!netErr && r.ok) {
         try { msg = await readStream(r, onEv, () => { got = true; stats.ttft.push(Date.now() - tReq); }, () => wd.arm(stallMs)); wd.stop(); break; }
         catch (e) {
-          wd.stop(); if (signal?.aborted) throw new Error('หยุดแล้ว');
+          wd.stop(); if (signal?.aborted) throw new Error('หยุดแล้ว'); if (steered) { msg = null; break; }
+          // ผู้ให้บริการตัดสตรีมกลางคำสั่งเขียนไฟล์ใหญ่ (เช่น EA ทั้งไฟล์ในครั้งเดียว): ไม่จบงาน · ทำเหมือนชนเพดานความยาว ให้ AI แบ่งเขียนเป็นส่วน
+          if (got && (stats.midcut || 0) < 2 && e.partial?.tool_calls?.some(tc => (tc.function?.arguments || '').length > 4000)) { stats.midcut = (stats.midcut || 0) + 1; msg = { ...e.partial, finish: 'length' }; onEvent({ type: 'text_end' }); break; }
           if (!wd.stalled) { if (got) throw e; netErr = e; netErr.soft = true; r = null; } // error กลางสตรีมก่อนได้คำตอบใด ๆ (เช่น "โมเดลตอบไม่ได้ตอนนี้"): ลองใหม่ ไม่ทิ้งทั้งงาน
           else {
           if (got) throw new Error(`${wd.err().message} (หยุดกลางคำตอบ สั่ง "ทำต่อ" ได้)`); // ส่งข้อความไปแล้วบางส่วน: ลองใหม่จะซ้ำ จึงจบงานแทนการค้าง
@@ -154,6 +163,8 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       try { await r?.body?.cancel?.(); } catch { /* ไม่มี body */ }
       await sleep(w, signal);
     }
+    if (steer) steer.now = null;
+    if (!msg && steer?.cut) { steer.cut = false; onEvent({ type: 'text_end' }); onEvent({ type: 'info', text: 'หยุดคำตอบเดิมไว้ แล้วอ่านข้อความที่คุณแทรกก่อน' }); round--; continue; }
     if (!msg) { const d = await r.json().catch(() => ({})); throw new Error(d.error?.message_th || d.error?.message || 'HTTP ' + r.status); }
     stats.rounds++;
     // คำตอบชนเพดานความยาว (finish_reason=length): ไม่ทิ้งงานแล้วให้โมเดลเขียนใหม่ทั้งก้อน (เปลือง token ซ้ำๆ)
@@ -174,6 +185,12 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     messages.push({ role: 'assistant', content: msg.content || null, ...(msg.tool_calls.length ? { tool_calls: msg.tool_calls } : {}) });
     if (msg.content) onEvent({ type: 'text_end' });
     if (!msg.tool_calls.length) {
+      // รับปากแล้วจบโดยไม่เรียกเครื่องมือ (ได้สูงสุด 2 ครั้งต่องาน): สั่งให้ลงมือแก้ไฟล์จริงตอนนี้
+      if (depth === 0 && tools.length && !lastTurn && (state.promised || 0) < 2 && round < maxRounds - 1 && PROMISE_RE.test(msg.content || '') && (msg.content || '').length < 3000) {
+        state.promised = (state.promised || 0) + 1; stats.promised = (stats.promised || 0) + 1;
+        messages.push({ role: 'user', content: '[Kyber Harness] You said what you will do but did not call any tool, so nothing was changed. Do it now: call the tools (read the exact lines, then edit_file/write_file, run commands). Do not answer with text only and do not ask for permission again. When the work is really done, give a short summary of what changed.' });
+        onEvent({ type: 'info', text: 'AI บอกว่าจะทำแต่ยังไม่ลงมือ: สั่งให้แก้ไฟล์จริง' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+      }
       // ตรวจงานก่อนจบ (ครั้งเดียว): แก้โค้ดแล้วยังไม่ได้รันเทสต์/บิลด์หลังแก้ครั้งล่าสุด หรืออ้างว่า "ผ่าน" ทั้งที่ไม่ได้รันอะไรเลย → ให้ตรวจจริงก่อน
       const unverified = state.codeEditRound >= 0 && state.verifyRound < state.codeEditRound, claim = CLAIM_RE.test(msg.content || '') && state.verifyRound < 0;
       const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
@@ -257,16 +274,18 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
     onCheckpoint?.({ round, messages, state: snapshot(state) }); // บันทึกทุกรอบ: แอป/เครื่องเสมือนรีสตาร์ตแล้วทำต่อได้
   }
-  stop(`ทำงานครบ ${maxRounds} รอบแล้ว`);
+  stats.capped = 'rounds'; if (!segment) stop(`ทำงานครบ ${maxRounds} รอบแล้ว`);
   return finish();
 }
 // ลดขนาดบริบท (ทำทุกรอบ ไม่ต้องเรียกโมเดล): ของเก่าที่โมเดลไม่ต้องเห็นซ้ำทุกรอบ
 // 1) เนื้อหาไฟล์ใน write_file/edit_file ที่เขียนไปแล้ว (ไฟล์อยู่บนดิสก์ อ่านใหม่ได้) 2) ผลเครื่องมือยาว ๆ ของรอบเก่า 3) ภาพหน้าเว็บเก่า (เหลือภาพล่าสุด)
 // เดิมไฟล์ 50K ตัวอักษรที่เขียนตอนต้นถูกส่งซ้ำทุกรอบ = โทเคนขาเข้าหลักของงาน · แก้ในที่เดิมครั้งเดียว ข้อความเก่าไม่เปลี่ยนอีก (prompt cache ส่วนต้นยังใช้ได้)
-const SLIM_MIN = 140000, SLIM_KEEP = 3, SLIM_STEP = 4, SLIM_OUT = 1500, SLIM_ARG = 400, BIG_ARGS = ['content', 'new_string', 'old_string', 'edits', 'patch'], CODE_ARGS = ['code', 'script', 'source', 'command', 'luau', 'lua', 'python', 'query']; // CODE_ARGS: โค้ดที่ส่งไปรันแล้ว (เช่น MCP Roblox run_code, bash)
+const SLIM_MIN = 700000, SLIM_KEEP = 3, SLIM_STEP = 4, SLIM_OUT = 1500, SLIM_ARG = 400, BIG_ARGS = ['content', 'new_string', 'old_string', 'edits', 'patch'], CODE_ARGS = ['code', 'script', 'source', 'command', 'luau', 'lua', 'python', 'query']; // CODE_ARGS: โค้ดที่ส่งไปรันแล้ว (เช่น MCP Roblox run_code, bash)
 // วัดจริง (Roblox, DeepSeek): ย่อบทสนทนาเล็ก ๆ ทำให้แคชหลุดทุกครั้งที่ย่อ (ผู้ให้บริการจำแคชจากต้นบทสนทนา) แพงกว่าส่งต่อแบบแคช → ย่อเมื่อยาวเกิน ~40K token เท่านั้น
-function slim(messages, min = SLIM_MIN) {
+function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล์ที่งานนี้แก้อยู่: ผลอ่านไฟล์เหล่านี้ไม่ตัด (โมเดลต้องเห็นข้อความจริงเพื่อแก้ต่อ ไม่งั้นต้องอ่านซ้ำทุกไม่กี่รอบ)
   if (min && JSON.stringify(messages).length < min) return 0;
+  const readOf = new Map(); for (const m of messages) if (m.role === 'assistant' && m.tool_calls) for (const tc of m.tool_calls) if (tc.function?.name === 'read_file') { try { readOf.set(tc.id, String(JSON.parse(tc.function.arguments || '{}').path || '')); } catch { /* */ } }
+  const latestRead = new Map(); messages.forEach((m, i) => { if (m.role === 'tool' && readOf.has(m.tool_call_id)) latestRead.set(readOf.get(m.tool_call_id), i); }); // เก็บเฉพาะครั้งล่าสุดที่อ่านแต่ละไฟล์
   const asst = messages.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0);
   // เส้นแบ่ง "ของเก่า" ขยับทีละ SLIM_STEP รอบ (ไม่ใช่ทุกรอบ): ข้อความต้นบทสนทนาคงเดิมหลายรอบติด → prompt cache ติดมากขึ้น · เก็บเต็มอย่างน้อย SLIM_KEEP รอบล่าสุด
   const k = Math.floor((asst.length - SLIM_KEEP) / SLIM_STEP) * SLIM_STEP, cut = k > 0 ? asst[k] : -1; let n = 0, lastImg = -1;
@@ -283,6 +302,7 @@ function slim(messages, min = SLIM_MIN) {
       for (const k of CODE_ARGS) if (typeof a[k] === 'string' && a[k].length > SLIM_ARG * 2) { a[k] = a[k].slice(0, SLIM_ARG) + `\n…«${(a[k].length - SLIM_ARG).toLocaleString()} more chars, already run»`; hit = true; }
       if (hit) { tc.function.arguments = JSON.stringify(a); n++; }
     }
+    if (m.role === 'tool' && editing?.size && readOf.has(m.tool_call_id) && editing.has(readOf.get(m.tool_call_id)) && latestRead.get(readOf.get(m.tool_call_id)) === i) continue;
     if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > SLIM_OUT && !m.content.startsWith('[old]')) { m.content = `[old] ${m.content.slice(0, 900)}\n…(older output trimmed; re-run or read_file if you need it again)…\n${m.content.slice(-400)}`; n++; }
   }
   return n;
@@ -310,18 +330,19 @@ function track(state, name, args, out, ok) {
 async function compact({ post, model, messages, onEvent, state = null, pinned = null }) {
   const sys = messages[0]?.role === 'system' ? messages[0] : null, body = messages.slice(sys ? 1 : 0);
   const asst = body.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0);
-  let start = asst.length >= 4 ? asst[asst.length - 4] : Math.max(0, body.length - 8);
+  let start = asst.length >= 6 ? asst[asst.length - 6] : Math.max(0, body.length - 8); // เก็บ 6 รอบล่าสุดเต็ม ๆ (เดิม 4): ลูกค้าหยุดแล้วสั่งต่อบ่อย ส่วนที่เพิ่งทำต้องยังอยู่ครบ
   if (start === 0) start = Math.max(1, body.length - 8); // ต้องมีส่วนเก่าให้ย่ออย่างน้อย 1 ข้อความ
   let keep = body.slice(start); while (keep.length && keep[0].role === 'tool') keep = keep.slice(1);
   const old = body.slice(0, body.length - keep.length); if (!old.length) return;
   const text = old.map(m => `[${m.role}] ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? m.tool_calls ?? '')}`.slice(0, 4000)).join('\n').slice(-200000);
   onEvent({ type: 'info', text: 'บทสนทนายาวแล้ว กำลังย่อส่วนเก่า…' });
-  const r = await post({ model, stream: false, max_tokens: 2000, messages: [{ role: 'system', content: 'Summarize this agent work log so the agent can continue: the user goal, files read and changed (with paths), commands run and their results, decisions, and what is left to do. Bullet points, at most 400 words, same language as the user.' }, { role: 'user', content: text }] });
-  const d = await r.json().catch(() => ({})), sum = d.choices?.[0]?.message?.content;
-  if (!r.ok || !sum) return; // ย่อไม่สำเร็จ: ทำต่อแบบเดิม
+  const r = await post({ model, stream: false, max_tokens: 3500, messages: [{ role: 'system', content: 'Summarize this agent work log so the agent can continue WITHOUT redoing any work: the user goal and every later instruction or correction from the user; what was already found (search results, sources with URLs, facts, numbers, answers, conclusions); files read and changed (with paths); commands run and their results; decisions; and what is left to do. Keep concrete findings verbatim enough to reuse them. Bullet points, at most 800 words, same language as the user.' }, { role: 'user', content: text }] }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {}, sum = d.choices?.[0]?.message?.content;
+  if (!r?.ok || !sum) return; // ย่อไม่สำเร็จ (รวมเน็ตหลุด): ทำต่อแบบเดิม ไม่ทิ้งงาน
   const s = state ? snapshot(state) : null;
   const facts = s ? [s.todos?.length ? 'Current todo list:\n' + s.todos.map(t => `- [${t.status}] ${t.content}`).join('\n') : '', s.changed.length ? 'Files already changed in this task: ' + s.changed.join(', ') : '', s.errors.length ? 'Unresolved errors:\n' + s.errors.map(e => '- ' + e).join('\n') : '', pinned?.() || ''].filter(Boolean).join('\n\n') : '';
-  messages.splice(0, messages.length, ...(sys ? [sys] : []), { role: 'user', content: '[สรุปงานก่อนหน้า]\n' + sum + (facts ? '\n\n[สถานะงานที่ต้องคงไว้]\n' + facts : '') }, { role: 'assistant', content: 'รับทราบ ทำงานต่อจากสรุปนี้' }, ...keep);
+  const goal = body.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')); // คำสั่งแรกของผู้ใช้: เก็บคำต่อคำ ไม่ให้สรุปจนเพี้ยน
+  messages.splice(0, messages.length, ...(sys ? [sys] : []), { role: 'user', content: (goal && !keep.includes(goal) ? '[คำสั่งแรกของผู้ใช้ (ตัวจริง)]\n' + goal.content.slice(0, 6000) + '\n\n' : '') + '[สรุปงานก่อนหน้า]\n' + sum + (facts ? '\n\n[สถานะงานที่ต้องคงไว้]\n' + facts : '') }, { role: 'assistant', content: 'รับทราบ ทำงานต่อจากสรุปนี้' }, ...keep);
 }
 
 // อ่าน SSE แบบ OpenAI: ต่อข้อความและ tool_calls ที่มาเป็นชิ้น ๆ (ชิ้นแรกมี id/name ชิ้นต่อไปมีแต่ arguments) · onFirst = ได้ token/เครื่องมือแรก (วัด TTFT)
@@ -342,10 +363,12 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
       if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
     }
   };
-  for await (const chunk of r.body) { onChunk(); buf += dec.decode(chunk, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } }
-  buf += dec.decode(); take(buf.trim()); // บรรทัดสุดท้ายที่ไม่มี \n ปิดท้าย (usage / stop) ไม่หล่นหาย
+  try {
+    for await (const chunk of r.body) { onChunk(); buf += dec.decode(chunk, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } }
+    buf += dec.decode(); take(buf.trim());
+  } catch (e) { e.partial = { ...out, tool_calls: out.tool_calls.filter(Boolean) }; throw e; } // ให้ผู้เรียกเห็นว่าพังตอนเขียนอะไรค้างอยู่ // บรรทัดสุดท้ายที่ไม่มี \n ปิดท้าย (usage / stop) ไม่หล่นหาย
   out.tool_calls = out.tool_calls.filter(Boolean).map(c => ({ ...c, id: c.id || 'call_' + Math.random().toString(36).slice(2, 10) }));
   return out;
 }
 
-module.exports = { runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
