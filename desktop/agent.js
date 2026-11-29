@@ -76,7 +76,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -207,6 +207,17 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         messages.push({ role: 'user', content: `[Kyber Harness] ${claim && !unverified ? 'You said it passes, but you have not run any test or build in this task.' : 'You changed code but have not run any test or build since your last change.'} Before finishing, verify your work: ${how} Run the relevant check now with bash, fix real failures, then give the final summary. If there is genuinely nothing to run (no tests, no build step), say that plainly instead of claiming it passes.` });
         onEvent({ type: 'info', text: 'ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
+      // ผู้ตรวจงานภาพ (ครั้งเดียว): งานภาพ/สร้างสรรค์ที่มีภาพหน้าจอจาก check_page แล้ว → โมเดลที่ดูรูปเก่งชี้จุดที่ควรเพิ่ม/แก้ ให้ Agent ทำอีกรอบก่อนจบ
+      if (visualReview && depth === 0 && !state.visualDone && state.lastShot && round < maxRounds - 2) {
+        state.visualDone = true; onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพกำลังดูหน้าจอ…' });
+        const task = String(messages.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '');
+        const notes = await Promise.resolve(visualReview({ task, image: state.lastShot })).catch(() => null);
+        if (notes && !/^\s*LGTM/i.test(notes)) {
+          stats.visualReviewed = 1;
+          messages.push({ role: 'user', content: `[Kyber Harness · visual review] An art director looked at your latest screenshot and suggests:\n${String(notes).slice(0, 3000)}\n\nMake these improvements with focused edits (keep everything that already works), check the page again with check_page, then give the final summary.` });
+          onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพแนะนำจุดที่ควรเพิ่ม: ให้ AI ปรับก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+        }
+      }
       // ผู้ตรวจรอบสอง (ครั้งเดียว): โมเดลอีกตัวอ่านสิ่งที่แก้หาบั๊ก/จุดที่ไม่ตรงคำสั่ง → ให้ Agent แก้ก่อนจบ
       const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !openErrors(state) && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
       if (small && review && depth === 0 && !state.reviewed && state.changed.size) { state.reviewed = true; stats.reviewSkipped = 1; }
@@ -271,6 +282,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       results.at(-1).content += `\n\n[Kyber Harness] ${hint}${adv ? `\n\n[advisor ${advisor.model}] ${adv.slice(0, 2000)}` : ''}`; onEvent({ type: 'info', text: adv ? 'ที่ปรึกษาแนะนำทางแก้แล้ว' : 'ตรวจพบการวนซ้ำ: เตือนโมเดลให้เปลี่ยนวิธี' });
     }
     messages.push(...results.map(({ _sig, _err, ...m }) => m));
+    for (const [i, m] of results.entries()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
     if (images.length && !seeImages) { messages.push({ role: 'user', content: `[Kyber Harness] เครื่องมือส่งรูปมา ${images.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้ จึงไม่ได้แนบ (ใช้ผลที่เป็นข้อความแทน)` }); images.length = 0; } // เดิมแนบไป → เซิร์ฟเวอร์ตอบ 400 งานพัง
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
     onCheckpoint?.({ round, messages, state: snapshot(state) }); // บันทึกทุกรอบ: แอป/เครื่องเสมือนรีสตาร์ตแล้วทำต่อได้

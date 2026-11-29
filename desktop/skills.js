@@ -36,6 +36,17 @@ Use this whenever the task involves 3D, WebGL, three.js, a 3D model (.glb/.gltf)
 - Mobile: touch works with OrbitControls; set body { margin:0; overflow:hidden } and canvas { display:block; touch-action:none }.
 - VERIFY: after writing the page, call check_page on the HTML file. Fix every console error, and if the screenshot is blank/black: check the camera position/lookAt, lights, object scale, and that the render loop runs. Repeat until the scene is visible and correct.`;
 
+// งานภาพ/สร้างสรรค์: โมเดลเล็กทำได้ "ถูกต้องแต่จืด" (วัดจริง: วัวปั่นจักรยาน DeepSeek รายละเอียดน้อย รอยต่อฉากหลัง เทียบ Sonnet) → เช็กลิสต์ความประณีต
+const VISUAL_SKILL = `## Skill: visual and creative pages (animation, game, illustration, landing page)
+Aim for a finished showcase piece, not a demo. Before writing, plan these, then build all of them in the first version:
+- Subject: give the main character/object personality and 2-3 props or details that fit the story (e.g. a cow on a bike: scarf blowing in the wind, bell, basket, helmet), plus secondary motion (ears, tail, cloth, dust puffs) on top of the main motion.
+- Scene depth: at least 3 layers (far sky/mountains, middle trees/buildings, near ground/road/grass) moving at different speeds for parallax; small details (flowers, fence, birds, clouds) so no large area is empty.
+- Seamless loops: a scrolling background strip must be exactly 2 identical copies side by side and move by exactly one copy width, so no gap or seam ever appears; check both edges of the screen.
+- Motion: smooth easing, wheels/pedals/legs in sync with the speed, a slight bob for weight; use requestAnimationFrame or CSS animations with delta time; respect prefers-reduced-motion.
+- Fit every screen: the whole scene stays visible at 1280x720 and on a 390px phone (scale with viewBox/aspect-ratio, no fixed pixel heights that crop it).
+- Polish: one coherent colour palette, soft shadows/gradients, a title, and 1-3 small controls that make it fun (pause/play, speed, a sound or bell button) all working.
+- VERIFY with check_page, look at the screenshot carefully (cropped parts, seams, empty areas, overlapping parts), fix what you see, then check again.`;
+const VISUAL_RE = /animation|animat|อนิเมชัน|แอนิเมชัน|อนิเมชั่น|แอนิเมชั่น|การ์ตูน|cartoon|illustrat|ภาพวาด|วาดภาพ|เกม|\bgame\b|landing|หน้าแรก|เว็บไซต์|website|portfolio|โปสเตอร์|poster|svg|canvas|three\.?js|\b3d\b|สามมิติ|ฉาก|scene/i;
 const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
 - Start with roblox op=info, then op=tree on the parts you need (not the whole game). Use op=find to locate scripts/objects; op=read before you edit a script.
 - Edit scripts with op=edit (exact unique snippet) for small changes, op=write for new scripts or full rewrites. Pick the right class: Script (server, ServerScriptService), LocalScript (client, StarterPlayerScripts/StarterGui/StarterCharacterScripts), ModuleScript (shared code, ReplicatedStorage/ServerScriptService).
@@ -52,6 +63,7 @@ function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {
   if (code) out.push(CODING_SKILL);
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
+  if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);
   return out.join('\n\n');
 }
 
@@ -92,6 +104,18 @@ function makeAdvisor({ post, model }) {
   };
 }
 
+// ผู้ตรวจงานภาพ (ครั้งเดียวต่องาน): โมเดลที่ดูรูปเก่งอ่านภาพหน้าจอล่าสุดเทียบกับคำสั่ง แล้วบอกสิ่งที่ควรเพิ่ม/แก้ให้ดูเสร็จสมบูรณ์ · ไม่มีอะไรควรแก้ = LGTM
+function makeVisualReviewer({ post, model }) {
+  if (!post || !model) return null;
+  return async ({ task, image }) => {
+    if (!image) return null;
+    const r = await post({ model, stream: false, max_tokens: 900, messages: [
+      { role: 'system', content: 'You are an art director reviewing a web page an AI agent built. Look at the screenshot and compare it with the request. List at most 5 concrete changes that would make it look clearly better and finished: visible defects first (cropped or cut-off parts, seams/gaps in backgrounds, overlapping or broken shapes, empty areas, unreadable text), then the most valuable missing details or charm (props, scene layers, secondary motion, controls). Name the element and say exactly what to change. Do not ask for a different style or a rewrite. If it already looks polished and complete, reply exactly: LGTM' },
+      { role: 'user', content: [{ type: 'text', text: 'Request:\n' + String(task).slice(0, 3000) }, { type: 'image_url', image_url: { url: image } }] }] }).catch(() => null);
+    if (!r || !r.ok) return null; const d = await r.json().catch(() => ({})); return String(d.choices?.[0]?.message?.content || '').trim() || null;
+  };
+}
+
 // โมเดลประหยัดสำหรับงานเสริม (ย่อบทสนทนา, เขียนบทเรียนโปรเจกต์, ผู้ช่วยค้น): หักลิมิตน้อยสุดแล้วต้นทุนต่ำสุด · ไม่ใช่โมเดลรูป/เสียง · ไม่มีที่ถูกกว่า = null (ใช้โมเดลหลัก)
 function pickHelper(models = [], current = '') {
   // ผู้ช่วย (ย่อบทสนทนา / ผู้ช่วยค้น / จดบทเรียน) ต้องเสถียร: ข้ามโมเดลที่ 7 วันล่าสุดตอบสำเร็จ < 95% (เซิร์ฟเวอร์ส่ง ok มากับ /v1/models) และรุ่น uncen
@@ -109,4 +133,4 @@ function pickStrong(models = [], current = '', always = false) {
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));
   return STRONG.find(id => ok.has(id)) || current || null;
 }
-module.exports = { pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
+module.exports = { VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
