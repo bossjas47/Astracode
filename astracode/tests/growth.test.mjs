@@ -94,7 +94,7 @@ test('7-day plan bought fresh starts its weekly limit window at purchase (one wi
   assert.equal(r.plan_id, p.id); assert.equal(r.week_start, null); assert.ok(r.usage_reset_at > Date.now() - 5000);
 });
 
-test('plan free models: no limit units, still usable when the limit is full, other models blocked, daily quota = price x 0.3', async () => {
+test('plan free models: no limit units, still usable when the limit is full, other models blocked, daily quota = price x 0.15', async () => {
   let fm; fm = await fakeModel((req, res) => fm.sse(res, 'ok'));
   const t = await makeEnv({ K: 'k' }), free = addModel(t.DB, { name: 'Haiku', base_url: fm.url }), paid = addModel(t.DB, { name: 'Opus', base_url: fm.url });
   await t.json('/api/version');
@@ -113,8 +113,8 @@ test('plan free models: no limit units, still usable when the limit is full, oth
   assert.equal(pp.models[0].free, true); assert.equal(pp.models[0].name, 'Haiku');
   const ins = t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,0,0,?)');
   const { FREE_CTX, freeCap } = await import('../src/core.js'); assert.equal(FREE_CTX, 100e3);
-  assert.equal(freeCap({ price: 749 }), 225); assert.equal(freeCap({ price: 69 }), 21); assert.equal(freeCap({ price: 29 }), 20);
-  for (let i = 0; i < 225; i++) ins.run(u.id, free.id, Date.now());
+  assert.equal(freeCap({ price: 749 }), 112); assert.equal(freeCap({ price: 69 }), 10); assert.equal(freeCap({ price: 1490 }), 224);
+  for (let i = 0; i < 112; i++) ins.run(u.id, free.id, Date.now());
   const capped = await send(free.id); assert.equal(capped.status, 429, 'daily free quota used up: counts against the (full) limit again'); assert.match(capped.body, /ลิมิตเต็มแล้ว/);
 });
 
@@ -248,7 +248,7 @@ test('monthly limit: one 30-day cycle (usage from 10 days ago still counts), API
   const me = (await t.json('/api/me', { cookie: u.cookie })).data;
   assert.equal(me.usage.pctWeek, 100, 'usage 10 days ago is in the same monthly cycle');
   assert.ok(Math.abs(me.usage.resetWeek - (start + 30 * 864e5)) < 5000, 'cycle resets 30 days after it started');
-  assert.equal(me.plan.free_cap, 225);
+  assert.equal(me.plan.free_cap, 112);
   const { sha } = await import('../src/core.js'); const key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
   t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
   const call = model => t.call('/v1/chat/completions', { method: 'POST', body: { model, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });

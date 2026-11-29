@@ -382,8 +382,8 @@ export const projectFor = async (env, pid, uid) => { const p = await env.DB.prep
 export const FREE_DAY_CAP = 500, FREE_CTX = 100e3; // ข้อความที่ context ตั้งแต่ 100K token (ราคาขั้นที่ 2 แพงขึ้น 5 เท่า) หักลิมิตตามปกติ
 export const freeIds = plan => { try { const a = JSON.parse(plan?.free_models || '[]'); return Array.isArray(a) ? a.map(Number) : []; } catch { return []; } };
 export const isFreeModel = (plan, id) => !!plan && freeIds(plan).includes(+id);
-// ลิมิตเต็มแล้วยังใช้โมเดลฟรีของแพลนต่อได้: แพลนเสียเงินได้วันละ ราคาแพลน × 0.3 ข้อความ (ต้นทุนเต็มโควตาทั้งเดือน ≈ 10% ของราคาแพลน) ขั้นต่ำ 20
-export const freeCap = plan => plan?.price > 0 ? Math.max(20, Math.round(plan.price * 0.3)) : FREE_DAY_CAP;
+// ลิมิตเต็มแล้วยังใช้โมเดลฟรีของแพลนต่อได้: แพลนเสียเงินได้วันละ ราคาแพลน × 0.15 ข้อความ (ต้นทุนเต็มโควตาทั้งเดือน ≈ 5% ของราคาแพลน) ขั้นต่ำ 10
+export const freeCap = plan => plan?.price > 0 ? Math.max(10, Math.round(plan.price * 0.15)) : FREE_DAY_CAP;
 // ดัชนีที่คำสั่งถี่ๆ ต้องใช้ (เดิมสแกนทั้งตาราง) + ธง has_code ของแชต (ทริกเกอร์ตั้งให้ตอนบันทึกข้อความ แทนการค้น ``` ในทุกข้อความทุกครั้งที่โหลดรายการแชต)
 const PERF = [
   'CREATE INDEX IF NOT EXISTS usage_time ON usage(created_at)', // ต้นทุนรวมทั้งระบบ 1 ชม. (costWatch), หลังบ้าน, cron
