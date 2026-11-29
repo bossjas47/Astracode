@@ -235,20 +235,48 @@ export async function sitemap(req, env) {
     .concat(posts.map(p => `<url><loc>${base}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.created_at).toISOString().slice(0, 10)}</lastmod></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
-export async function blogPage(req, env, slugQ) { // ใส่ title/description/og ของบทความลงหน้า HTML ให้ Google และ social เห็น
+// Markdown ย่อส่วนฝั่งเซิร์ฟเวอร์ (หัวข้อ ย่อหน้า รายการ ตัวหนา ลิงก์) ให้ Google อ่านเนื้อบทความได้โดยไม่ต้องรัน JavaScript · escape ก่อนเสมอ
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inl = t => escH(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+export function mdHtml(src) {
+  const out = []; let list = null, para = [];
+  const flush = () => { if (para.length) { out.push('<p>' + inl(para.join(' ')) + '</p>'); para = []; } if (list) { out.push(`<${list.t}>` + list.items.map(x => '<li>' + inl(x) + '</li>').join('') + `</${list.t}>`); list = null; } };
+  for (const raw of String(src || '').split('\n')) {
+    const l = raw.trim(), h = l.match(/^(#{2,4})\s+(.*)$/), ul = l.match(/^[-*]\s+(.*)$/), ol = l.match(/^\d+\.\s+(.*)$/);
+    if (!l) { flush(); continue; }
+    if (h) { flush(); out.push(`<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`); continue; }
+    if (ul || ol) { if (para.length || (list && list.t !== (ul ? 'ul' : 'ol'))) flush(); list ||= { t: ul ? 'ul' : 'ol', items: [] }; list.items.push((ul || ol)[1]); continue; }
+    if (list) flush(); para.push(l);
+  }
+  flush(); return out.join('\n');
+}
+const seoMain = html => ({ element(e) { e.setInnerContent(`<main class="seo-static">${html}</main>`, { html: true }); } });
+export async function blogPage(req, env, slugQ) { // ใส่ title/description/og + เนื้อบทความจริงลงหน้า HTML ให้ Google และ social เห็น
   const res = await env.ASSETS.fetch(new Request(new URL('/blog', req.url), req)); // /blog.html จะถูก redirect
-  const p = await env.DB.prepare('SELECT title,summary,cover FROM posts WHERE slug=? AND published=1').bind(slugQ).first();
-  if (!p) return res;
+  const p = await env.DB.prepare('SELECT title,summary,body,cover,created_at FROM posts WHERE slug=? AND published=1').bind(slugQ).first();
+  if (!p || typeof HTMLRewriter === 'undefined') return res;
+  const base = origin(req, env), url = `${base}/blog/${encodeURIComponent(slugQ)}`, img = p.cover ? (p.cover.startsWith('/') ? base + p.cover : p.cover) : base + '/og.png';
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Article', headline: p.title, description: p.summary || p.title, image: img, datePublished: new Date(p.created_at).toISOString(), author: { '@type': 'Organization', name: 'Hypatia' }, publisher: { '@type': 'Organization', name: 'Kyber', logo: { '@type': 'ImageObject', url: base + '/icon-512.png' } }, mainEntityOfPage: url }).replace(/</g, '\\u003c');
   const set = (sel, attr, v) => ({ element(e) { e.setAttribute(attr, v); } });
   return new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(p.title + ' · Kyber'); } })
     .on('meta[name="description"]', set(0, 'content', p.summary || p.title))
     .on('meta[property="og:title"]', set(0, 'content', p.title))
     .on('meta[property="og:description"]', set(0, 'content', p.summary || p.title))
-    .on('meta[property="og:image"]', p.cover ? set(0, 'content', p.cover.startsWith('/') ? origin(req, env) + p.cover : p.cover) : {})
+    .on('meta[property="og:image"]', set(0, 'content', img))
     .on('meta[property="og:type"]', set(0, 'content', 'article'))
-    .on('link[rel="canonical"]', set(0, 'href', `${origin(req, env)}/blog/${encodeURIComponent(slugQ)}`))
+    .on('meta[property="og:url"]', set(0, 'content', url))
+    .on('link[rel="canonical"]', set(0, 'href', url))
+    .on('head', { element(e) { e.append(`<script type="application/ld+json">${ld}</script>`, { html: true }); } })
+    .on('#app', seoMain(`<article><h1>${escH(p.title)}</h1>${p.summary ? `<p><strong>${escH(p.summary)}</strong></p>` : ''}${mdHtml(p.body)}<p><a href="/plans">ดูแพลนและราคา Kyber</a> · <a href="/blog">บทความทั้งหมด</a></p></article>`))
     .transform(new Response(res.body, res));
+}
+// หน้า /blog: รายชื่อบทความเป็น HTML จริง (เดิมโหลดด้วย JavaScript อย่างเดียว Google เห็นหน้าว่าง)
+export async function blogIndex(req, env) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/blog', req.url), req));
+  const posts = (await env.DB.prepare('SELECT slug,title,summary FROM posts WHERE published=1 ORDER BY created_at DESC LIMIT 100').all()).results;
+  if (!posts.length || typeof HTMLRewriter === 'undefined') return res;
+  return new HTMLRewriter().on('#app', seoMain(`<h1>บทความ Kyber: ใช้ AI ให้คุ้ม</h1><ul>${posts.map(p => `<li><a href="/blog/${encodeURIComponent(p.slug)}">${escH(p.title)}</a>${p.summary ? ' — ' + escH(p.summary) : ''}</li>`).join('')}</ul>`)).transform(new Response(res.body, res));
 }
 
 // Durable Object: ทำงานตอบแชตต่อจนเสร็จ แม้ผู้ใช้ปิดจอ (ใช้ alarm เพราะไม่ถูกตัดตามคำขอ) · เก็บ event ไว้ในหน่วยความจำให้ต่อสตรีมกลับมาดูได้

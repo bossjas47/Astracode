@@ -20,7 +20,7 @@ import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
 import { translateApi } from './translate.js';
 import { sitesApi, sitesAdmin, siteServe, siteReport, reportPage } from './sites.js';
-import { blogPage, cron, robots, sitemap, status } from './jobs.js';
+import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
@@ -88,6 +88,7 @@ export default {
     if ((r = path.match(/^\/api\/a\/([A-Za-z0-9]{8,40})\/report$/)) && M === 'POST') return secure(await artReport(env, r[1], ip(req, env)));
     if (path === '/robots.txt' || path === '/api/robots') return robots(req, env);
     if (path === '/sitemap.xml' || path === '/api/sitemap') return secure(await sitemap(req, env));
+    if (path === '/blog' || path === '/api/page/blog') return secure(await blogIndex(req, env)); // รายชื่อบทความเป็น HTML ให้ Google
     if ((r = path.match(/^(?:\/api\/page)?\/blog\/([\w-]+)$/))) return secure(await blogPage(req, env, r[1])); // บทความ: ใส่ meta ให้ Google/social
     if (path === '/share-in' && M === 'POST') { // แชร์ไฟล์/ข้อความจากแอปอื่นบนมือถือ (manifest share_target) · เก็บชั่วคราวด้วยโทเคนสุ่ม แล้วให้หน้าแชตดึงไปแนบ
       const fd = await req.formData().catch(() => null), q = new URLSearchParams();
