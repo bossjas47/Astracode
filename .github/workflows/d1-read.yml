@@ -22,7 +22,7 @@ jobs:
           NR="g.user_id NOT IN (SELECT id FROM users WHERE no_report=1 OR role<>'user')"
           D="date(CAST((g.created_at+25200000)/86400000 AS INTEGER)*86400,'unixepoch')"
           F="(strftime('%s','now')-7*86400)*1000"
-          q plans "SELECT id, name, price, days, limit_4h, limit_week, limit_month, free_models, active FROM plans ORDER BY sort"
+          q plans "SELECT id, name, price, days, limit_4h, limit_week, free_models, active FROM plans ORDER BY sort"
           q promo "SELECT key, value FROM settings WHERE key IN ('promo_until','promo_x4h','promo_xweek','promo_label','reset_buy_on','first_topup_pct','first_topup_max')"
           q claude_models "SELECT id, name, active, public, multiplier, use_mult, cost_in, cost_out, cost_cache, cost_cache_write, cost_x, key_name FROM models WHERE name LIKE '%Claude%' OR name LIKE '%DeepSeek%' ORDER BY id"
           q free_by_day "SELECT $D d, g.model_id, COUNT(*) n, COUNT(DISTINCT g.user_id) users, ROUND(SUM(g.cost),2) cost FROM usage g JOIN users u ON u.id=g.user_id JOIN plans p ON p.id=u.plan_id WHERE g.created_at>=$F AND g.units<=1e-9 AND COALESCE(g.charge,0)=0 AND COALESCE(g.pack,0)=0 AND $NR AND p.free_models LIKE '%'||g.model_id||'%' GROUP BY d, g.model_id ORDER BY d"
