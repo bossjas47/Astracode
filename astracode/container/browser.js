@@ -27,6 +27,7 @@ async function readPage(p) {
   const d = await p.evaluate(() => {
     const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const els = [...document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[onclick]')].filter(vis).slice(0, 120);
+    document.querySelectorAll('[data-astra-n]').forEach(e => e.removeAttribute('data-astra-n')); // ลบเลขจากการอ่านครั้งก่อน (ปุ่มที่ซ่อนไปแล้วยังมีเลขเดิม → คลิกเลขชนกัน 2 ตัว)
     els.forEach((e, i) => e.setAttribute('data-astra-n', String(i + 1)));
     return { title: document.title, url: location.href, text: (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').slice(0, 24000),
       items: els.map((e, i) => { const tag = e.tagName.toLowerCase(), lab = (e.labels?.[0]?.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 60);
@@ -36,7 +37,7 @@ async function readPage(p) {
   });
   marks = d.items; return `${d.title}\n${d.url}\n\n${d.text}\n\nInteractive elements:\n${d.items.join('\n')}`;
 }
-const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
+const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`).first(); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
 
 async function browserTool(a, root, onShot) {
   const p = await ensure(), act = a.action;
