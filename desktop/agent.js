@@ -134,7 +134,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (depth === 0 && !segment && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
-    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - state.codeEditRound : 0;
+    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - Math.max(state.codeEditRound, state.workAgain ?? -1) : 0; // workAgain = ผู้ตรวจเพิ่งสั่งงานเพิ่ม: นับรอบเงียบใหม่ (เดิมผู้ตรวจภาพพูดตอนปิดเครื่องมือแล้ว AI แก้ไม่ได้)
     if (depth === 0 && !state.doneHint && quiet >= 3) {
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
@@ -220,7 +220,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         if (notes && !/^\s*LGTM/i.test(notes)) {
           stats.visualReviewed = 1;
           messages.push({ role: 'user', content: `[Kyber Harness · visual review] An art director looked at your latest screenshot and suggests:\n${String(notes).slice(0, 3000)}\n\nMake these improvements with focused edits (keep everything that already works), check the page again with check_page, then give the final summary.` });
-          onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพแนะนำจุดที่ควรเพิ่ม: ให้ AI ปรับก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+          state.workAgain = round + 1; state.doneHint = false; onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพแนะนำจุดที่ควรเพิ่ม: ให้ AI ปรับก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
         }
       }
       // ผู้ตรวจรอบสอง (ครั้งเดียว): โมเดลอีกตัวอ่านสิ่งที่แก้หาบั๊ก/จุดที่ไม่ตรงคำสั่ง → ให้ Agent แก้ก่อนจบ
@@ -232,7 +232,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         if (notes && !/^\s*(LGTM|ไม่พบปัญหา)/i.test(notes)) {
           stats.reviewed = (stats.reviewed || 0) + 1;
           messages.push({ role: 'user', content: `[Kyber Harness · review] A second reviewer read your changes and flagged:\n${String(notes).slice(0, 4000)}\n\nCheck each point against the actual files. Fix the real problems (and re-run the checks); if a point is wrong, say why in one line. Then give the final summary.` });
-          onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองพบจุดที่ควรแก้: ให้ AI แก้ก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+          state.workAgain = round + 1; state.doneHint = false; onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองพบจุดที่ควรแก้: ให้ AI แก้ก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
         }
       }
       onCheckpoint?.({ round, messages, state: snapshot(state) }); return finish();
