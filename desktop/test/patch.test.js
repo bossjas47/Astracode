@@ -21,7 +21,7 @@ test('apply_patch needs the file read first and rejects a malformed patch', asyn
 });
 test('bash past its timeout keeps running in the background instead of being killed', async () => {
   const ws = new Workspace(tmp());
-  const r = await ws.call('bash', { command: 'echo a; sleep 2; echo b', timeout_s: 1 }); assert.match(r, /moved to the background as id=bg1/);
+  const r = await ws.call('bash', { command: 'node -e "console.log(\'a\');setTimeout(()=>console.log(\'b\'),2000)"', timeout_s: 1 }); assert.match(r, /moved to the background as id=bg1/);
   await new Promise(ok => setTimeout(ok, 2500)); assert.match(await ws.call('bash_output', { id: 'bg1' }), /exit 0\nb/);
 });
 test('reasoning replay: thinking of tool rounds in the current request is kept, older requests are stripped', () => {
