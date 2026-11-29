@@ -108,7 +108,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       messages.push({ role: 'user', content: imgs.length && seeImages ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text + (imgs.length ? `\n(แนบรูป ${imgs.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้)` : '') });
       onEvent({ type: 'steer' });
     }
-    for (const n of (notices?.() || [])) { messages.push({ role: 'user', content: '[Kyber Harness] ' + n }); onEvent({ type: 'info', text: 'งานเบื้องหลังเสร็จแล้ว' }); } // งานเบื้องหลังจบ: บอกเองรอบถัดไป ไม่ต้องวนเช็ก
+    for (const n of (notices?.() || [])) { messages.push({ role: 'user', content: '[Kyber Harness] ' + n }); onEvent({ type: 'info', text: /^Team message/.test(n) ? 'ได้ข้อความจากเพื่อนร่วมทีม' : 'งานเบื้องหลังเสร็จแล้ว' }); } // งานเบื้องหลังจบ: บอกเองรอบถัดไป ไม่ต้องวนเช็ก
     if (round === 0 && depth === 0 && planGate && tools.some(t => t.function?.name === 'propose_plan')) { // งานใหญ่: สำรวจก่อน → เสนอแผนให้ผู้ใช้อนุมัติ → ค่อยแก้ (แบบ plan mode ของ Claude Code)
       const ask = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '';
       if (ask.length >= 600 || (ask.match(/^\s*(\d+[.)]|[-*•])\s+\S/gm) || []).length >= 3) { state.planNeeded = true; messages.push({ role: 'user', content: '[Kyber Harness] This is a big task. First explore with read-only tools (or task helpers), then call propose_plan with a short plan (goal, numbered steps with the files you will change, how you will verify) and wait for the user\'s approval before changing anything.' }); onEvent({ type: 'info', text: 'งานใหญ่: ให้ AI เสนอแผนให้อนุมัติก่อนแก้' }); }

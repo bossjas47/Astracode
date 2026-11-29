@@ -14,6 +14,7 @@ const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
+const { parseSwarm, runSwarm } = require('./swarm');
 const { SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
@@ -504,7 +505,15 @@ async function runTask(o = {}, sender) {
   try {
     const seeImages = (await screenCtx()).seeing !== false, ms0 = await modelList().catch(() => []), helperModel = pickHelper(ms0, model), strongModel = pickStrong(ms0, model), summaryModel = pickStrong(ms0, model, true); a.helper = helperModel; a.strong = strongModel && strongModel !== model ? strongModel : null; // strong = ผู้ตรวจรอบสองเมื่อตัวหลักเป็นรุ่นเล็ก · summary = ผู้สรุปตอนย่อบทสนทนา (Sonnet Eco)
     a.steer = {};
-    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true, steer: a.steer, advisor, seeImages, helperModel, summaryModel, pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
+    // /swarm [2-5] งาน: ทีม AI แบ่งงานทำพร้อมกัน แล้วตัวหลักรวมงาน+ตรวจต่อในรอบปกติด้านล่าง (แบ่งไม่ได้ = ทำตัวเดียวตามเดิม)
+    const sw = parseSwarm(String(o.text || '')); let swarmed = false;
+    if (sw && mode === 'plan') tell({ type: 'info', text: 'โหมดวางแผนแก้ไฟล์ไม่ได้: /swarm ทำแบบตัวเดียว (สลับเป็นโหมดทำเองเพื่อใช้ทีม)' });
+    else if (sw?.task) {
+      const r = await runSwarm({ task: sw.task, n: sw.n, root: a.ws.root, runAgent, agent: { base: SITE + '/v1', key: settings.key, model, effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, spill: (t, i) => a.ws.spill(t, i) },
+        system: String(a.messages[0]?.content || ''), tools, readTools: SUB_TOOLS, callTool, onEvent, signal: ac.signal });
+      if (r) { a.messages.push({ role: 'user', content: r.report }); swarmed = true; agentSave(a); }
+    }
+    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, helperModel, summaryModel, pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง
