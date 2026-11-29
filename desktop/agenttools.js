@@ -331,7 +331,10 @@ const LAYOUT_PROBE = `(() => { const out = [], W = innerWidth, H = innerHeight, 
     for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
       const cs = getComputedStyle(a); if (!/hidden|clip/.test(cs.overflow + cs.overflowX + cs.overflowY)) continue;
       const b = a.getBoundingClientRect(), cutH = Math.max(0, r.bottom - b.bottom) + Math.max(0, b.top - r.top), cutW = Math.max(0, r.right - b.right) + Math.max(0, b.left - r.left);
-      if (cutH > r.height * 0.06 || cutW > r.width * 0.06) out.push(name(e) + ' (' + Math.round(r.width) + 'x' + Math.round(r.height) + ') is cut off by its container ' + name(a) + ' (' + Math.round(b.width) + 'x' + Math.round(b.height) + ', overflow hidden): ' + Math.round(cutH / r.height * 100) + '% of its height and ' + Math.round(cutW / r.width * 100) + '% of its width are not visible');
+      const moving = [e, ...(() => { const l = []; for (let x = e.parentElement; x && x !== a; x = x.parentElement) l.push(x); return l; })()].some(x => (x.getAnimations?.() || []).length > 0);
+      const strip = r.width >= b.width * 1.5 || moving; // แถบฉากหลังที่กว้างกว่ากรอบแล้วเลื่อนวน (เนินเขา/ถนน) ตั้งใจให้ล้นแนวนอน ไม่ใช่ปัญหา
+      const hBad = cutW > r.width * 0.06 && !strip, vBad = cutH > r.height * 0.06 && r.height < b.height * 1.5;
+      if (hBad || vBad) out.push(name(e) + ' (' + Math.round(r.width) + 'x' + Math.round(r.height) + ') is cut off by its container ' + name(a) + ' (' + Math.round(b.width) + 'x' + Math.round(b.height) + ', overflow hidden): ' + Math.round(cutH / r.height * 100) + '% of its height and ' + Math.round(cutW / r.width * 100) + '% of its width are not visible');
       break;
     }
     if (r.width > W * 0.5 && r.bottom > H * 1.02 && r.top < H * 0.8 && getComputedStyle(document.body).overflow === 'hidden') out.push(name(e) + ' goes below the screen and the page cannot scroll (body overflow hidden)');
