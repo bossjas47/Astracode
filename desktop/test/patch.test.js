@@ -24,3 +24,9 @@ test('bash past its timeout keeps running in the background instead of being kil
   const r = await ws.call('bash', { command: 'echo a; sleep 2; echo b', timeout_s: 1 }); assert.match(r, /moved to the background as id=bg1/);
   await new Promise(ok => setTimeout(ok, 2500)); assert.match(await ws.call('bash_output', { id: 'bg1' }), /exit 0\nb/);
 });
+test('reasoning replay: thinking of tool rounds in the current request is kept, older requests are stripped', () => {
+  const { replayView } = require('../agent');
+  const m = [{ role: 'system', content: 's' }, { role: 'user', content: 'first' }, { role: 'assistant', content: null, reasoning_content: 'old', tool_calls: [] }, { role: 'user', content: 'second' }, { role: 'assistant', content: null, reasoning_content: 'new', tool_calls: [] }, { role: 'user', content: '[Kyber Harness] verify' }];
+  const v = replayView(m);
+  assert.equal(v[2].reasoning_content, undefined); assert.equal(v[4].reasoning_content, 'new'); assert.equal(m[2].reasoning_content, 'old', 'history itself unchanged');
+});
