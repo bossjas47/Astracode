@@ -23,17 +23,21 @@ const AGENT_TOOLS = [
   fn('web_fetch', 'Download a web page or file as text (HTML is converted to text). Max 40,000 characters.', { url: S('http(s) URL') }, ['url']),
   fn('web_search', 'Search the web. Returns titles, URLs and snippets.', { query: S('Search query') }, ['query']),
   fn('screenshot_url', 'Open a web page (e.g. your dev server http://localhost:5173) in a hidden browser and look at a screenshot of it, to check the UI visually.', { url: S('http(s) URL'), width: N('Viewport width, default 1280') }, ['url']),
-  fn('task', 'Hand a self-contained research sub-task to a helper agent that can only read files and search (no edits, no commands). Several task calls in one reply run in parallel. Returns the helper\'s report.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back') }, ['description', 'prompt']),
+  fn('task', 'Hand a self-contained sub-task to a helper agent with its own context (read and search only: no edits, no commands). Several task calls in one reply run in parallel. agent_type: explore = find files/code fast and report paths, lines and roles; plan = read the code and design an implementation plan (steps, files, risks, checks); general = any other research. Returns the helper\'s report, so your own context stays small.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back'), agent_type: { type: 'string', enum: ['explore', 'plan', 'general'], description: 'Helper role, default explore' } }, ['description', 'prompt']),
+  fn('skill', 'Load the full instructions of a skill listed in the system prompt (e.g. visual, threejs, roblox) before doing that kind of work.', { name: S('Skill name') }, ['name']),
+  fn('propose_plan', 'Big task: after exploring (read-only), send your plan for the user to approve before you change anything. Short: the goal, numbered steps with the files you will change, and how you will verify.', { plan: S('The plan in the user\'s language') }, ['plan']),
   fn('android_tools', 'Prepare tools for Android APK work (apktool to decode/rebuild, jadx to read Java, a signer) and get the exact commands. Downloads/installs what is missing the first time. Call this before working on any .apk file.', {}),
   fn('multi_edit', 'Make several exact replacements in ONE file atomically: every edit must match or nothing is written. Edits apply in order, each on the result of the previous one. Prefer this over many edit_file calls on the same file.', { path: S('File path'), edits: { type: 'array', description: 'Replacements, applied in order', items: { type: 'object', properties: { old_string: S('Exact existing text'), new_string: S('Replacement text'), replace_all: B('Replace every occurrence') }, required: ['old_string', 'new_string'] } } }, ['path', 'edits']),
+  fn('apply_patch', 'Create, update, delete or move text files with ONE patch; prefer it over several edit calls when a change spans several files or separate places in a file. The whole patch is checked first; if any hunk does not match, nothing is changed. Read a file before updating it.', { input: S('Patch text: *** Begin Patch, then for each file one of: "*** Add File: path" followed by lines starting with +; "*** Delete File: path"; "*** Update File: path" (optionally "*** Move to: new/path") followed by hunks that start with "@@" (optionally "@@ <a line near the change, e.g. a function signature>") and contain lines starting with " " (unchanged context, 2-3 lines around each change), "-" (removed) or "+" (added). End with *** End Patch.') }, ['input']),
   fn('git_inspect', 'Read-only git information for the working folder (never changes the repo): status, diff (working tree, or staged=true), log, or show a commit. Use it to review your own changes before you finish.', { op: { type: 'string', enum: ['status', 'diff', 'log', 'show'], description: 'What to show' }, path: S('Limit to this file or folder'), staged: B('diff: show staged changes'), ref: S('Commit/branch, e.g. HEAD~1 (show, log, or diff against it)'), limit: N('log: number of commits, default 20') }, ['op']),
   fn('check_syntax', 'Check one file for syntax errors without running it: JavaScript (node --check), JSON, Python (ast). TypeScript/JSX use the project\'s own typescript package when installed. Files you edit are checked automatically; use this for other files.', { path: S('File path') }, ['path']),
   fn('check_page', 'Open a local HTML file (or http URL) in a real browser, wait for it to render, and return the console errors plus a screenshot. Use it to verify web pages, games and three.js 3D scenes after you write them; fix every error and blank screen it reports.', { path: S('HTML file in the project, e.g. index.html (or a full http URL)'), wait_ms: N('Extra wait for animations/models to load, default 1500') }, ['path']),
   fn('notes', 'Your working memory for this task. action=add saves a short note (decision, file role, command that works, what is left); action=list shows all notes. Notes are kept even when the conversation is summarized.', { action: { type: 'string', enum: ['add', 'list'] }, text: S('For add: the note (one or two lines)') }, ['action']),
   fn('todo_write', 'Keep a short task list for multi-step work; the user sees it live. Send the whole list each time.', { todos: { type: 'array', items: { type: 'object', properties: { content: S('Task'), status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, ['todos']),
 ];
-const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
-const READ_ONLY = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search', 'screenshot_url', 'todo_write', 'task', 'notes', 'check_page']); // โหมดวางแผน
+const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', skill: 'none', propose_plan: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', apply_patch: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
+const READ_ONLY = new Set(['skill', 'propose_plan', 'read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search', 'screenshot_url', 'todo_write', 'task', 'notes', 'check_page']); // โหมดวางแผน
+const SUB_ROLE = { explore: 'You are an Explore helper: find the relevant files and code quickly (glob/grep first, read only what matters). Report the paths with line numbers, each file\'s role in one line, and the key facts the main agent asked for. Under 300 words. No edits.', plan: 'You are a Plan helper: read the relevant code, then design the implementation: numbered steps naming the files and functions to change, risks and edge cases, and the exact checks to run. No code longer than 5 lines. Under 400 words. No edits.', general: 'You are a helper agent doing ONE research sub-task for the main agent. You can only read and search. Finish with a concise report of findings (file paths, line numbers, facts, links).' };
 const SUB_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search']); // ผู้ช่วยค้น (subagent)
 // ถามผู้ใช้ (ใช้ร่วมกันในแอป: main.js จัดการคำตอบเอง · เครื่องเสมือนบนคลาวด์มีของตัวเองใน COWORK_TOOLS)
 const ASK_TOOL = fn('ask_user', 'Ask the user ONE question when the task is unclear or a decision is theirs (which file, which option, missing info). Prefer 2-4 short options. Waits for the answer. Do not ask about things you can find out yourself.', { question: S('The question, in the user\'s language'), options: { type: 'array', items: { type: 'string' }, description: '2-4 short choices (optional)' } }, ['question']);
@@ -46,18 +50,82 @@ const nodeEnv = () => ({ ...process.env, ELECTRON_RUN_AS_NODE: '1' }); // ใน
 let pyBin = null; // หา python ครั้งเดียวต่อโปรเซส
 const findPython = () => pyBin ||= (async () => { for (const c of process.platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python']) { const r = await execRun(c, ['--version'], { timeout: 8e3 }); if (!r.missing && r.code === 0) return c; } return ''; })();
 // แก้ข้อความหลายจุดในเนื้อไฟล์ (ใช้ทั้ง edit_file และ multi_edit) · คืน { text, count } หรือ { error } โดยไม่แตะไฟล์
+// โมเดลเล็กมักคัดลอกเลขบรรทัดของ read_file ("    12\t") ติดมาด้วย หรือช่องว่างท้ายบรรทัดไม่ตรง → แก้ให้เองเมื่อได้ตำแหน่งเดียวแน่นอน
+const LN_PREFIX = /^ *\d+\t/;
+const stripLineNos = s => { const ls = String(s).split('\n'); return ls.length && ls.every(l => !l || LN_PREFIX.test(l)) ? ls.map(l => l.replace(LN_PREFIX, '')).join('\n') : null; };
+function looseFind(t, o) { // เทียบแบบไม่สนช่องว่างท้ายบรรทัด · คืนช่วงข้อความจริงในไฟล์ถ้าเจอที่เดียว
+  const tl = t.split('\n'), ol = o.replace(/\n+$/, '').split('\n').map(l => l.trimEnd()); if (!ol.length || !ol.some(l => l.trim())) return null;
+  const hits = []; for (let i = 0; i + ol.length <= tl.length && hits.length < 2; i++) if (ol.every((l, j) => tl[i + j].replace(/\r$/, '').trimEnd() === l)) hits.push(i);
+  if (hits.length !== 1) return null; const start = tl.slice(0, hits[0]).join('\n').length + (hits[0] ? 1 : 0); return t.slice(start, start + tl.slice(hits[0], hits[0] + ol.length).join('\n').length);
+}
+function nearHint(t, o) { // ไม่เจอ: ชี้บรรทัดในไฟล์ที่คล้ายบรรทัดแรกของ old_string ที่สุด ให้โมเดลคัดลอกใหม่ได้ถูก
+  const first = String(o).split('\n').map(l => l.trim()).find(l => l.length > 3); if (!first) return '';
+  const tl = t.split('\n'), words = first.split(/\W+/).filter(w => w.length > 2); let best = -1, bi = -1;
+  tl.forEach((l, i) => { const sc = l.includes(first) ? 1e3 : words.filter(w => l.includes(w)).length; if (sc > best) { best = sc; bi = i; } });
+  if (bi < 0 || best < Math.max(1, Math.ceil(words.length / 2))) return '';
+  const a = Math.max(0, bi - 2), b = Math.min(tl.length, bi + 4); return `\nClosest text in the file (line ${bi + 1}):\n` + tl.slice(a, b).map((l, k) => `${String(a + k + 1).padStart(6)}\t${l}`).join('\n');
+}
 function applyEdits(t, edits) {
   const crlf = t.includes('\r\n'), fix = s => crlf ? String(s ?? '').replace(/\r?\n/g, '\r\n') : String(s ?? ''); let count = 0;
   for (let i = 0; i < edits.length; i++) {
-    const e = edits[i] || {}, o = fix(e.old_string), n = o ? t.split(o).length - 1 : 0, at = edits.length > 1 ? `edit ${i + 1}/${edits.length}: ` : '', none = edits.length > 1 ? ' (ไม่ได้แก้อะไร ไฟล์คงเดิม)' : '';
+    const e = { ...(edits[i] || {}) }, at = edits.length > 1 ? `edit ${i + 1}/${edits.length}: ` : '', none = edits.length > 1 ? ' (ไม่ได้แก้อะไร ไฟล์คงเดิม)' : '';
+    let o = fix(e.old_string), n = o ? t.split(o).length - 1 : 0;
+    if (o && !n) { const s = stripLineNos(e.old_string); if (s && t.includes(fix(s))) { o = fix(s); n = t.split(o).length - 1; const sn = stripLineNos(e.new_string); if (sn != null) e.new_string = sn; } } // เลขบรรทัดติดมา
+    if (o && !n && !e.replace_all) { const real = looseFind(t, o); if (real) { o = real; n = 1; } } // ช่องว่างท้ายบรรทัดไม่ตรง
     if (!o) return { error: `Error: ${at}old_string ว่าง${none}` };
-    if (!n) return { error: `Error: ${at}ไม่เจอ old_string ในไฟล์ (อ่านไฟล์อีกครั้งแล้วคัดลอกให้ตรงทุกตัวอักษร รวมช่องว่าง)${i ? ' · ระวัง: edit ก่อนหน้าในชุดเดียวกันอาจเปลี่ยนข้อความนี้ไปแล้ว' : ''}${none}` };
+    if (!n) return { error: `Error: ${at}ไม่เจอ old_string ในไฟล์ (อ่านไฟล์อีกครั้งแล้วคัดลอกให้ตรงทุกตัวอักษร รวมช่องว่าง)${i ? ' · ระวัง: edit ก่อนหน้าในชุดเดียวกันอาจเปลี่ยนข้อความนี้ไปแล้ว' : ''}${none}${nearHint(t, e.old_string)}` };
     if (n > 1 && !e.replace_all) return { error: `Error: ${at}เจอ old_string ${n} จุด ใส่บรรทัดรอบๆ เพิ่มให้เหลือจุดเดียว หรือใช้ replace_all${none}` };
     t = e.replace_all ? t.split(o).join(fix(e.new_string)) : t.replace(o, () => fix(e.new_string)); count += e.replace_all ? n : 1;
   }
   return { text: t, count };
 }
 
+// apply_patch (รูปแบบเดียวกับ DeepSeek Harness / Codex): แยกเป็นรายการไฟล์ · ตรวจทุก hunk กับเนื้อไฟล์จริงก่อน ไม่ผ่านข้อเดียว = ไม่แก้เลย
+function parsePatch(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n'); let i = 0; const ops = [];
+  while (i < lines.length && !/^\*\*\* Begin Patch\s*$/.test(lines[i])) i++;
+  if (i >= lines.length) throw new Error('the patch must start with "*** Begin Patch"');
+  i++;
+  for (;;) {
+    if (i >= lines.length) throw new Error('missing "*** End Patch"');
+    const l = lines[i];
+    if (/^\*\*\* End Patch\s*$/.test(l)) break;
+    let m;
+    if ((m = /^\*\*\* Add File: (.+)$/.exec(l))) { const body = []; i++; while (i < lines.length && lines[i].startsWith('+')) body.push(lines[i++].slice(1)); ops.push({ type: 'add', path: m[1].trim(), content: body.join('\n') + (body.length ? '\n' : '') }); continue; }
+    if ((m = /^\*\*\* Delete File: (.+)$/.exec(l))) { ops.push({ type: 'delete', path: m[1].trim() }); i++; continue; }
+    if ((m = /^\*\*\* Update File: (.+)$/.exec(l))) {
+      const op = { type: 'update', path: m[1].trim(), hunks: [] }; i++;
+      if (i < lines.length && (m = /^\*\*\* Move to: (.+)$/.exec(lines[i]))) { op.move = m[1].trim(); i++; }
+      let h = null;
+      while (i < lines.length && !/^\*\*\* (End Patch|Add File|Delete File|Update File)/.test(lines[i])) {
+        const x = lines[i];
+        if (x.startsWith('@@')) { h = { header: x.replace(/^@@\s*/, '').replace(/\s*@@.*$/, '').trim(), old: [], neu: [], eof: false }; op.hunks.push(h); }
+        else if (/^\*\*\* End of File/.test(x)) { if (h) h.eof = true; }
+        else { if (!h) { h = { header: '', old: [], neu: [], eof: false }; op.hunks.push(h); } const c = x[0], body = x.slice(1); if (c === ' ' || x === '') { h.old.push(body); h.neu.push(body); } else if (c === '-') h.old.push(body); else if (c === '+') h.neu.push(body); else throw new Error(`line "${x.slice(0, 60)}" in ${op.path} must start with space, - or +`); }
+        i++;
+      }
+      if (!op.hunks.length && !op.move) throw new Error(`Update File ${op.path} has no hunks`);
+      ops.push(op); continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    throw new Error(`unexpected line "${l.slice(0, 60)}" (expected *** Add File / *** Update File / *** Delete File / *** End Patch)`);
+  }
+  if (!ops.length) throw new Error('the patch has no file operations');
+  return ops;
+}
+function applyHunks(text, hunks, path) { // ทีละ hunk ตามลำดับ หาเนื้อเดิมแบบตรงตัว → ไม่สนช่องว่างท้ายบรรทัด → ไม่สนช่องว่างหัวท้าย
+  const crlf = text.includes('\r\n'), L = text.replace(/\r\n/g, '\n').split('\n'); let at = 0;
+  const same = [(a, b) => a === b, (a, b) => a.trimEnd() === b.trimEnd(), (a, b) => a.trim() === b.trim()];
+  for (const [k, h] of hunks.entries()) {
+    let from = at; if (h.header) { const j = L.findIndex((x, n) => n >= at && x.includes(h.header)); if (j >= 0) from = j; }
+    const old = h.old.length && h.old[h.old.length - 1] === '' && !h.eof ? h.old : h.old; let hit = -1;
+    if (!old.length) hit = h.eof ? L.length - (L[L.length - 1] === '' ? 1 : 0) : from;
+    for (const eq of same) { if (hit >= 0) break; for (let n = from; n + old.length <= L.length; n++) if (old.every((x, j) => eq(L[n + j], x))) { hit = n; break; } if (hit < 0 && from > at) for (let n = at; n + old.length <= L.length; n++) if (old.every((x, j) => eq(L[n + j], x))) { hit = n; break; } }
+    if (hit < 0) return { error: `hunk ${k + 1} of ${path} does not match the file${h.header ? ` (after "${h.header.slice(0, 60)}")` : ''}: re-read the file and copy the context lines exactly.${nearHint(L.join('\n'), old.find(x => x.trim()) || '')}` };
+    L.splice(hit, old.length, ...h.neu); at = hit + h.neu.length;
+  }
+  const out = L.join('\n'); return { text: crlf ? out.replace(/\n/g, '\r\n') : out };
+}
 // diff บรรทัด (LCS) สำหรับแสดงก่อนอนุญาต/ในแชต: บรรทัดขึ้นต้น "- " = ลบ, "+ " = เพิ่ม, "  " = บรรทัดรอบๆ (ไฟล์ใหญ่มาก: สรุปจำนวนบรรทัดแทน)
 function diffLines(a, b, ctx = 2, max = 160) {
   const A = String(a ?? '').split(/\r?\n/), B = String(b ?? '').split(/\r?\n/);
@@ -195,6 +263,31 @@ class Workspace {
     const r = applyEdits(await fs.readFile(f, 'utf8'), a.edits.slice(0, 100)); if (r.error) return r.error;
     await this.keep(f); await fs.writeFile(f, r.text, 'utf8'); return `แก้ ${this.rel(f)} แล้ว ${r.count} จุด (${Math.min(100, a.edits.length)} edits ในครั้งเดียว)`;
   }
+  async apply_patch(a) {
+    let ops; try { ops = parsePatch(a.input); } catch (e) { return 'Error: invalid patch: ' + e.message + '. Nothing was changed.'; }
+    const plan = [];
+    for (const op of ops) { // ตรวจทั้งหมดก่อนเขียน
+      const f = this.abs(op.path); if (!this.inside(f)) return `Error: ${op.path} is outside the working folder. Nothing was changed.`;
+      const cur = await fs.readFile(f, 'utf8').catch(() => null);
+      if (op.type === 'add') { if (cur !== null) return `Error: ${op.path} already exists (use *** Update File). Nothing was changed.`; plan.push({ f, text: op.content, op }); continue; }
+      if (cur === null) return `Error: ${op.path} does not exist. Nothing was changed.`;
+      if (this.requireRead && this.seen.get(f) !== await this.mtime(f)) return `Error: read ${op.path} with read_file before changing it${this.seen.has(f) ? ' (it changed since you last read it)' : ''}. Nothing was changed.`;
+      if (op.type === 'delete') { plan.push({ f, text: null, op }); continue; }
+      const r = op.hunks.length ? applyHunks(cur, op.hunks, op.path) : { text: cur }; if (r.error) return 'Error: ' + r.error + ' Nothing was changed.';
+      plan.push({ f, text: r.text, op, before: cur, to: op.move ? this.abs(op.move) : null });
+      if (op.move && !this.inside(this.abs(op.move))) return `Error: ${op.move} is outside the working folder. Nothing was changed.`;
+    }
+    const out = [];
+    for (const p of plan) {
+      await this.keep(p.f); if (p.to) await this.keep(p.to);
+      if (p.text === null) { await fs.rm(p.f, { force: true }); out.push(`deleted ${this.rel(p.f)}`); continue; }
+      const dest = p.to || p.f; await fs.mkdir(path.dirname(dest), { recursive: true }); await fs.writeFile(dest, p.text, 'utf8'); if (p.to && p.to !== p.f) await fs.rm(p.f, { force: true });
+      this.seen.set(dest, await this.mtime(dest));
+      const syn = await this.syntax(dest, { auto: true }).catch(() => '');
+      out.push(`${p.op.type === 'add' ? 'created' : p.to ? `moved to ${this.rel(dest)} and updated` : 'updated'} ${this.rel(p.f)}` + (p.before != null ? '\n' + diffLines(p.before, p.text, 2, 80) : '') + (syn ? '\n' + syn : ''));
+    }
+    return `Patch applied (${plan.length} file${plan.length > 1 ? 's' : ''}):\n` + out.join('\n\n');
+  }
   async check_syntax(a, f) { return this.syntax(f); }
   // git แบบอ่านอย่างเดียว: execFile ไม่ผ่าน shell · ปิด fsmonitor/ext-diff/textconv/pager (คำสั่งภายนอกจาก config) · ref ห้ามขึ้นต้นด้วย - (กันใส่ option)
   async git_inspect(a, f) {
@@ -235,6 +328,7 @@ class Workspace {
   // เทอร์มินัล: จำโฟลเดอร์ปัจจุบันข้ามคำสั่ง (ต่อท้ายคำสั่งให้พิมพ์ cwd + exit code แล้วตัดออกจากผลลัพธ์)
   async bash(a) {
     const cmd = String(a.command || '').trim(); if (!cmd) return 'Error: คำสั่งว่าง';
+    if (this.hooks?.before_bash) { const h = await runCmd(this.root, this.hooks.before_bash.replace(/\{command\}/g, JSON.stringify(cmd)), { timeout: 30e3, signal: this.signal }); if (h.code !== 0) return `Error: blocked by the project's before_bash hook (exit ${h.code}): ${(h.stdout + h.stderr).trim().slice(-800) || 'no reason given'}`; } // ฮุกของโปรเจกต์: ตรวจ/บล็อกคำสั่งก่อนรัน
     if (a.background) {
       const id = 'bg' + (++this.n), ac = new AbortController(), job = { out: '', read: 0, done: null, ac, cmd };
       this.bg.set(id, job);
@@ -245,12 +339,22 @@ class Workspace {
     const win = process.platform === 'win32', mark = '__ASTRA_' + Math.random().toString(36).slice(2, 8);
     // Windows: ^ ทำให้ cmd ขยาย %cd% / %errorlevel% หลังคำสั่งรันจบ (call อ่านบรรทัดซ้ำอีกรอบ)
     const wrapped = win ? `(${cmd}) & call echo ${mark}%^cd%${mark}%^errorlevel%` : `${cmd}\n__s=$?; echo "${mark}$(pwd)${mark}$__s"`;
-    const r = await runCmd(this.cwd, wrapped, { timeout: Math.min(600, +a.timeout_s || 120) * 1000, signal: this.signal });
+    // เกินเวลา: ไม่ฆ่าคำสั่ง (เช่น npm install / build นาน) แต่ย้ายเป็นงานเบื้องหลัง ให้อ่านผลต่อด้วย bash_output (แบบ DeepSeek Harness) · เดิมตัดทิ้งแล้วต้องรันใหม่ตั้งแต่ต้น
+    const wait = Math.min(600, +a.timeout_s || 120) * 1000, ac = new AbortController(), job = { out: '', read: 0, done: null, ac, cmd, mark };
+    const onAbort = () => ac.abort(); this.signal?.addEventListener?.('abort', onAbort, { once: true });
+    const run = runCmd(this.cwd, wrapped, { timeout: 3600e3, signal: ac.signal, onOut: (k, s) => { job.out = (job.out + s).slice(-200000); } });
+    let timer; const r = await Promise.race([run, new Promise(ok => { timer = setTimeout(() => ok(null), wait); })]); clearTimeout(timer);
+    if (!r) {
+      const id = 'bg' + (++this.n); this.bg.set(id, job); run.then(x => { job.done = x.code; this.signal?.removeEventListener?.('abort', onAbort); });
+      job.read = job.out.length;
+      return `still running after ${wait / 1000} s, moved to the background as id=${id} (not killed). Read its output with bash_output id=${id}; stop it with kill_bash if it is stuck. Output so far:\n${job.out.replace(new RegExp(mark + '.*', 's'), '').slice(-3000)}`;
+    }
+    this.signal?.removeEventListener?.('abort', onAbort);
     const m = new RegExp(`${mark}(.*?)${mark}(\\d+)`).exec(r.stdout); let out = r.stdout, code = r.code;
     if (m) { out = r.stdout.replace(m[0], '').replace(/\n+$/, ''); code = +m[2]; if (m[1].trim()) this.cwd = m[1].trim(); }
     return `exit ${code}${this.cwd !== this.root ? ` · cwd ${this.cwd}` : ''}\n${out ? 'stdout:\n' + out : ''}${r.stderr ? '\nstderr:\n' + r.stderr : ''}`.trim();
   }
-  async bash_output(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; const s = j.out.slice(j.read); j.read = j.out.length; return `${j.done != null ? `จบแล้ว exit ${j.done}` : 'ยังทำงานอยู่'}\n${s.slice(-20000) || '(ไม่มีผลลัพธ์ใหม่)'}`; }
+  async bash_output(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; let s = j.out.slice(j.read); if (j.mark) s = s.replace(new RegExp(j.mark + '.*?' + j.mark + '\\d+\\n?', 's'), ''); j.read = j.out.length; return `${j.done != null ? `จบแล้ว exit ${j.done}` : 'ยังทำงานอยู่'}\n${s.slice(-20000) || '(ไม่มีผลลัพธ์ใหม่)'}`; }
   async kill_bash(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; j.ac.abort(); this.bg.delete(String(a.id)); return 'หยุดแล้ว'; }
   stopAll() { for (const j of this.bg.values()) j.ac.abort(); this.bg.clear(); }
   async web_fetch(a) {
@@ -265,7 +369,10 @@ class Workspace {
     const r = await this.shot(u, Math.min(1920, Math.max(360, +a.width || 1280))), img = typeof r === 'string' ? r : r.image, logs = r?.logs || [];
     return { text: `ภาพหน้าจอของ ${u} (แนบด้านล่าง)${logs.length ? '\nข้อความใน console ของหน้าเว็บ:\n' + logs.join('\n') : '\nconsole ไม่มี error'}`, images: [img] };
   }
-  async task(a) { if (!this.subagent) return 'Error: ไม่มีผู้ช่วย'; return await this.subagent(String(a.description || 'งานย่อย').slice(0, 60), String(a.prompt || '')); }
+  async task(a) { if (!this.subagent) return 'Error: ไม่มีผู้ช่วย'; const type = ['explore', 'plan', 'general'].includes(a.agent_type) ? a.agent_type : 'explore'; return await this.subagent(String(a.description || 'งานย่อย').slice(0, 60), String(a.prompt || ''), type); }
+  async skill(a) { const { skillText } = require('./skills'); return skillText(String(a.name || '')) || 'Error: no skill with that name. Available: ' + require('./skills').SKILL_LIST.map(x => x.name).join(', '); }
+  async propose_plan() { return 'Error: plan approval is not available here; continue with the plan you wrote.'; } // ตัวคุมรอบจัดการเองเมื่อมีผู้ใช้ให้ถาม
+  drainNotices() { const out = []; for (const [id, j] of this.bg) if (j.done != null && !j.noticed) { j.noticed = true; const tail = j.out.slice(j.read).replace(j.mark ? new RegExp(j.mark + '.*?' + j.mark + '\\d+\\n?', 's') : /$^/, '').slice(-1500); out.push(`background job ${id} (${String(j.cmd).slice(0, 80)}) finished with exit ${j.done}${tail.trim() ? ':\n' + tail : ''}`); j.read = j.out.length; } return out; }
   async notes(a) {
     this.notesList ||= [];
     if (a.action === 'add') { const t = String(a.text || '').trim().slice(0, 500); if (!t) return 'Error: text is empty'; this.notesList.push(t); if (this.notesList.length > 40) this.notesList.shift(); return `บันทึกโน้ตแล้ว (${this.notesList.length} ข้อ)`; }
@@ -302,10 +409,31 @@ function serveDir(root) {
   });
   return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok({ origin: 'http://127.0.0.1:' + srv.address().port, close: () => { srv.closeAllConnections?.(); srv.close(); } })));
 }
+// ตรวจการจัดวางในหน้าเว็บ (รันในเบราว์เซอร์ตอน check_page): ล้นจอแนวนอน · ภาพ/canvas/svg ที่ถูกกรอบ overflow:hidden ตัดขอบ · เนื้อหาหลักหลุดจอ
+// โมเดลเล็กมองภาพหน้าจอแล้วไม่เห็นว่าฉากถูกตัด (วัดจริง: วัวปั่นจักรยานล้อหายบนจอคอม) → บอกเป็นข้อความตรง ๆ
+const LAYOUT_PROBE = `(() => { const out = [], W = innerWidth, H = innerHeight, de = document.scrollingElement || document.documentElement;
+  if (de.scrollWidth > W + 2) out.push('page is wider than the screen (' + de.scrollWidth + 'px > ' + W + 'px): horizontal scrollbar');
+  const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '');
+  for (const e of [...document.querySelectorAll('canvas,svg,img,video')].slice(0, 40)) {
+    if (e.closest('svg') !== e && e.tagName.toLowerCase() === 'svg' && e.parentElement?.closest('svg')) continue;
+    const r = e.getBoundingClientRect(); if (r.width < 120 || r.height < 80) continue;
+    for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a); if (!/hidden|clip/.test(cs.overflow + cs.overflowX + cs.overflowY)) continue;
+      const b = a.getBoundingClientRect(), cutH = Math.max(0, r.bottom - b.bottom) + Math.max(0, b.top - r.top), cutW = Math.max(0, r.right - b.right) + Math.max(0, b.left - r.left);
+      const moving = [e, ...(() => { const l = []; for (let x = e.parentElement; x && x !== a; x = x.parentElement) l.push(x); return l; })()].some(x => (x.getAnimations?.() || []).length > 0);
+      const strip = r.width >= b.width * 1.5 || moving; // แถบฉากหลังที่กว้างกว่ากรอบแล้วเลื่อนวน (เนินเขา/ถนน) ตั้งใจให้ล้นแนวนอน ไม่ใช่ปัญหา
+      const hBad = cutW > r.width * 0.06 && !strip, vBad = cutH > r.height * 0.06 && r.height < b.height * 1.5;
+      if (hBad || vBad) out.push(name(e) + ' (' + Math.round(r.width) + 'x' + Math.round(r.height) + ') is cut off by its container ' + name(a) + ' (' + Math.round(b.width) + 'x' + Math.round(b.height) + ', overflow hidden): ' + Math.round(cutH / r.height * 100) + '% of its height and ' + Math.round(cutW / r.width * 100) + '% of its width are not visible');
+      break;
+    }
+    if (r.width > W * 0.5 && r.bottom > H * 1.02 && r.top < H * 0.8 && getComputedStyle(document.body).overflow === 'hidden') out.push(name(e) + ' goes below the screen and the page cannot scroll (body overflow hidden)');
+  }
+  return [...new Set(out)].slice(0, 6); })()`;
 // รายงานผลตรวจหน้าเว็บ: error ใน console · ภาพเกือบสีเดียว (ไฟล์ภาพเล็กมาก) = จอว่าง/ดำ เช่นฉาก 3D ไม่แสดง
+const layoutText = r => { const a = (r.layout || []).map(x => '- desktop ' + (r.width || 1280) + 'px: ' + x), m = (r.mobile || []).map(x => '- phone 390px: ' + x); return a.length || m.length ? `พบปัญหาการจัดวาง (layout problems, fix them so everything is visible on both screen sizes):\n${[...a, ...m].join('\n')}` : ''; };
 function pageReport(p, r = {}) {
   const logs = (r.logs || []).filter(l => !/GL Driver Message|favicon\.ico/.test(l)).slice(0, 30), errs = logs.filter(l => /error|failed|uncaught|404|not defined|cannot/i.test(l)), blank = r.bytes > 0 && r.bytes < 9000;
-  return [`ตรวจหน้า ${p} ในเบราว์เซอร์จริงแล้ว (ภาพหน้าจอด้านล่าง)`, errs.length ? `พบ error ${errs.length} รายการ:\n${errs.join('\n')}` : 'console ไม่มี error', logs.length > errs.length ? 'คำเตือนอื่น:\n' + logs.filter(l => !errs.includes(l)).join('\n') : '', blank ? 'คำเตือน: หน้าจอดูเหมือนว่าง/สีเดียว (ฉาก 3D หรือเนื้อหาอาจไม่แสดง) ตรวจกล้อง แสง ขนาดวัตถุ และลูปเรนเดอร์' : '', r.canvases != null ? `canvas บนหน้า: ${r.canvases}` : ''].filter(Boolean).join('\n\n');
+  return [`ตรวจหน้า ${p} ในเบราว์เซอร์จริงแล้ว (ภาพหน้าจอด้านล่าง)`, errs.length ? `พบ error ${errs.length} รายการ:\n${errs.join('\n')}` : 'console ไม่มี error', logs.length > errs.length ? 'คำเตือนอื่น:\n' + logs.filter(l => !errs.includes(l)).join('\n') : '', blank ? 'คำเตือน: หน้าจอดูเหมือนว่าง/สีเดียว (ฉาก 3D หรือเนื้อหาอาจไม่แสดง) ตรวจกล้อง แสง ขนาดวัตถุ และลูปเรนเดอร์' : '', r.canvases != null ? `canvas บนหน้า: ${r.canvases}` : '', layoutText(r)].filter(Boolean).join('\n\n');
 }
 // แผนที่โปรเจกต์ตอนเริ่มงาน: โครงไฟล์ 2 ชั้น + คำสั่ง build/test + ไลบรารีหลัก → โมเดลเดาน้อยลงและเรียกเครื่องมือสำรวจน้อยลง
 // checks = คำสั่งตรวจงานของโปรเจกต์ (ใช้กับ "ตรวจงานก่อนจบ") · โฟลเดอร์ home ของผู้ใช้: ไม่ทำแผนที่ (ไฟล์ส่วนตัว/ไม่ใช่โปรเจกต์)
@@ -366,29 +494,17 @@ Working folder: ${root}
 OS: ${os}
 
 How to work:
-- Use the tools to look before you change anything: list_dir/glob/grep/read_file. Never guess file contents.
-- For multi-step work keep a todo list with todo_write and update it as you go.
-- Change existing files with edit_file (exact old_string copied from read_file output without the line-number prefix), or multi_edit for several changes in one file; use write_file only for new files or full rewrites.
-- Independent reads/searches can go in one reply (they run in parallel); edits and commands run one at a time in order.
-- Very long tool output is saved to a file under .kyber-tmp/ and you get the head and tail plus its path: read only the part you need with read_file offset/limit or grep.
-- Android .apk/.aab work: call android_tools first, then decode with apktool, edit, rebuild and sign; tell the user where the signed APK is. Only modify apps the user owns or is allowed to modify.
-- Run builds, tests and scripts with bash to verify your work; read real error output and fix the root cause. Use background=true for servers and watchers.
-- Make the smallest change that fully does the task; follow the project's existing style. No features nobody asked for.
-- Visual and creative work (a new page, game, animation, UI or artwork): quality comes first. The "smallest change" and "no extra polishing" rules are for edits to existing projects, not for new visual work. Before writing, think through composition, proportions, colour palette, layering, motion and the small details that make it look finished. Write the whole file in one go at the quality of a polished showcase piece (as detailed as you would write it without any tools), then check it once and fix only real problems. Never shrink, simplify or remove detail while fixing.
-- Craft: UI fits the real content (no generic gradient hero, emoji icons, lorem ipsum or fake stats); one type scale, 4/8px spacing, 1-2 accents, WCAG AA contrast, responsive, focus states, semantic HTML; every button works, with loading/empty/error states. Security: no hardcoded secrets, validate input, no user data in innerHTML/eval, parameterised SQL, rel="noopener". Handle errors, no dead code.
-- Before risky or destructive actions (deleting files, force push, system changes), explain and only proceed if the user asked for it.
-- Never claim a command ran or a file changed before you see the tool result.
-- Verify before you finish: re-read what you changed, fix any [syntax error] reported after an edit, and run the project's tests/build when it has them. Review your changes with git_inspect (op=diff) in a git repo.
-- Work efficiently (every round re-sends the conversation, so fewer rounds = faster and cheaper):
-  * Batch: put several independent tool calls in one reply (reads, plus a series of edits to different files).
-  * Big or unfamiliar codebase: if the task tool is available, start 2-3 helpers in ONE reply, each exploring a different area (they run in parallel and only report back), instead of reading everything yourself.
-  * New project: write each file once, complete, then check; do not write a stub and grow it in many small edits.
-  * Web pages: verify with check_page (it opens a real browser for you). Do not install or hunt for browsers, Playwright or other tools, and do not write your own browser test harness unless the user asked for tests.
-  * Do not fix the machine/environment (PATH, symlinks, global installs) unless that is the task; if a tool is missing, use another way to verify and mention it.
-  * Keep scratch/test files inside the working folder (.kyber-tmp/), and do not list or read folders outside it unless the task needs them.
-  * Do not narrate while working: between tool calls write nothing or one short line. Explain once, in the final summary (output tokens cost the most).
-  * Change existing code with small edits (edit_file / the tool's edit op) instead of rewriting whole files.
-  * Stop as soon as the request is done and verified: no extra polishing rounds, no re-verifying what already passed.
+- Look before you change: use read_file (offset/limit for big files), glob and grep instead of shell cat/find/grep. Never guess file contents; do not claim you inspected a file you did not read.
+- Read a file before editing it (unless you just wrote it). Change existing files with edit_file, or apply_patch for changes across files or separate places; write_file only for new files or full rewrites. Put the path argument first.
+- Check the exit code at the top of every bash result and investigate failures before moving on. A command that runs past its timeout keeps running in the background: read it with bash_output, do not start it again.
+- Independent reads/searches go in one reply (they run in parallel); edits and commands run in order. Long output is saved under .kyber-tmp/: read only the part you need.
+- Keep a todo list (todo_write) for multi-step work and update it as you go. Save decisions you will need later with notes.
+- Make the smallest change that fully does the task and follow the project's style; Visual and creative work (a new page, game, animation): quality comes first, aim for a polished, finished piece in one go. Never shrink, simplify or remove detail while fixing.
+- Craft: UI fits the real content (no lorem ipsum, fake stats or emoji icons), one type scale, 4/8px spacing, 1-2 accents, AA contrast, responsive, working buttons with loading/empty/error states. Security: no hardcoded secrets, validate input, no user data in innerHTML/eval, parameterised SQL.
+- Android .apk/.aab: call android_tools first, then decode, edit, rebuild and sign; only apps the user owns or may modify. Explain risky or destructive actions (deleting, force push, system changes) and do them only when asked.
+- Verify before you finish: fix every [syntax error], run the project's tests/build (web pages: check_page), and review your diff (git_inspect op=diff in a git repo). check_page is your browser: do not install or look for browsers/Playwright, and do not write your own browser test scripts, preview or gallery pages unless the user asked for tests. Do not fix the machine; if a tool is missing, verify another way and say so.
+- Big or unfamiliar codebase: if the task tool is available, start 2-3 helpers in ONE reply, each exploring a different area, instead of reading everything yourself.
+- Be efficient: every round re-sends the conversation, so fewer rounds = faster and cheaper. Put several independent tool calls in ONE reply; test many cases in ONE script or command (not one command per case); write each new file once, complete; do not narrate between tool calls; stop as soon as the request is done and verified (no re-checking what already passed).
 - When finished, give a short summary: what changed (file paths), how you verified it, anything left for the user.${map ? `\n\nProject map (generated when the task started; may be incomplete, verify with tools before relying on it):\n${map}` : ''}${rules ? `\n\nProject rules from the folder (follow them):\n${rules}` : ''}${extra ? '\n\n' + extra : ''}`;
 
 // android_tools: ใส่ให้โมเดลเฉพาะงาน Android (ลดเครื่องมือที่ไม่เกี่ยว = prompt สั้นลง เลือกเครื่องมือแม่นขึ้น) · ข้อความพูดถึง apk หรือโฟลเดอร์มี .apk/.aab/AndroidManifest.xml (ลึกไม่เกิน 4 ชั้น)
@@ -402,7 +518,7 @@ async function wantsAndroid(root, text = '') {
   await scan(path.resolve(root), 0); return hit;
 }
 // ชุดเครื่องมือของงาน: ล็อกไว้ทั้ง session (ไม่เปลี่ยนตามโหมด) เพื่อให้ prompt cache ใช้ต่อได้ · android = เปิดแล้วเปิดตลอด
-const toolsFor = ({ android = false } = {}) => AGENT_TOOLS.filter(t => android || t.function.name !== 'android_tools');
+const toolsFor = ({ android = false, plan = false } = {}) => AGENT_TOOLS.filter(t => (android || t.function.name !== 'android_tools') && (plan || t.function.name !== 'propose_plan')); // propose_plan เฉพาะเมื่อเปิดการอนุมัติแผน
 
 async function projectRules(root) {
   // กติกาโปรเจกต์: ชื่อใหม่ KYBER.md ก่อน แล้วชื่อเดิม ASTRA.md / CLAUDE.md / AGENTS.md
@@ -410,7 +526,7 @@ async function projectRules(root) {
   return '';
 }
 
-async function projectHooks(root) { try { const h = JSON.parse(await fs.readFile(path.join(root, '.astra', 'hooks.json'), 'utf8')); return h && typeof h.after_edit === 'string' && h.after_edit.trim() ? { after_edit: h.after_edit.trim().slice(0, 300) } : null; } catch { return null; } }
+async function projectHooks(root) { try { const h = JSON.parse(await fs.readFile(path.join(root, '.astra', 'hooks.json'), 'utf8')); const out = {}; for (const k of ['after_edit', 'before_bash']) if (typeof h?.[k] === 'string' && h[k].trim()) out[k] = h[k].trim().slice(0, 300); return Object.keys(out).length ? out : null; } catch { return null; } } // after_edit: หลังแก้ไฟล์ ({file}) · before_bash: ก่อนรันคำสั่ง ({command}) exit ≠ 0 = บล็อก
 // คำสั่งลัดของโปรเจกต์: .astra/commands/<ชื่อ>.md → /ชื่อ ($ARGUMENTS = ข้อความหลังคำสั่ง)
 async function projectCommands(root) { const dir = path.join(root, '.astra', 'commands'), out = []; for (const f of await fs.readdir(dir).catch(() => [])) if (/^[\w-]{1,30}\.md$/.test(f)) out.push({ name: f.slice(0, -3), text: (await fs.readFile(path.join(dir, f), 'utf8').catch(() => '')).slice(0, 8000) }); return out.slice(0, 50); }
 
@@ -428,4 +544,4 @@ function cleanPlugin(m) {
 const { validateArgs } = require('./agent');
 const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
+module.exports = { SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };

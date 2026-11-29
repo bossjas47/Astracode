@@ -7,14 +7,15 @@ const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): �
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
 const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
-const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'make_document']);
+const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'make_document']);
 const NO_SPILL = new Set(['read_file', 'read_document', 'task', 'ask_user']); // ผลที่โมเดลขอดูเต็ม ๆ (เนื้อไฟล์ที่จะแก้ / รายงานผู้ช่วย): ไม่เก็บลงไฟล์
 const STUCK_N = 3;
 // คำสั่งสำรวจเครื่อง / error ที่มาจากเครื่องไม่พร้อม (ไม่ใช่โค้ดของงาน)
 const ENV_CMD_RE = /^\s*(which|command -v|type|ls|find|whereis|echo|cat|env|printenv|npm\s+ls|pip\s+(show|list)|uname)\b/;
 const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist|Looks like Playwright|playwright install|Cannot find module '(playwright|puppeteer)|ms-playwright|EAI_AGAIN|ENOTFOUND|getaddrinfo|Could not resolve host|permission denied.*\/(usr|opt|root)\//i;
 // ตรวจงานก่อนจบ: ไฟล์โค้ด · คำสั่งที่นับว่า "ตรวจแล้ว" (เทสต์/บิลด์/lint/รันสคริปต์) · ข้อความที่อ้างว่าผ่าน
-const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql)$/i;
+const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql|html?|css|scss|lua|luau)$/i;
+const WEB_RE = /\.(html?|css|scss|vue|svelte|jsx|tsx)$/i; // หน้าเว็บ: ตรวจด้วย check_page (เปิดเบราว์เซอร์จริง)
 const VERIFY_RE = /\b(test|tests|pytest|jest|vitest|mocha|tsc|lint|eslint|build|compile|py_compile|cargo\s+(test|build|check)|go\s+(test|build|vet)|mvn|gradle|make|ruff|mypy|flake8)\b|\b(node|python3?|deno|bun|php|ruby)\s+[^|;&]*\.(m?js|py|ts|php|rb)\b|\b(node|python3?|deno|bun)\s+(-e|-c|--eval|-p)\s/i;
 // "รับปากแล้วไม่ลงมือ": โมเดลถูก (เช่น DeepSeek Flash) ตอบว่าจะทำ/ทำเลย แต่ไม่เรียกเครื่องมือแล้วจบ → เตือนให้ลงมือจริง
 const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ทำ|แก้|ตัด|ลบ|เพิ่ม|เขียน|สร้าง|รัน|ห่อ|ย้าย|เปลี่ยน|ปรับ)|เดี๋ยว(ผม|จะ)?(ทำ|แก้)|ขั้นต่อไป|ต่อไปผมจะ|กำลัง(ทำ|แก้)|เข้าใจแล้ว|\bI(?:'| wi)ll\b|\blet me\b|\bnow I\b|\bnext,? I\b|\bI am going to\b|\bgoing to (?:edit|fix|update|remove|add|write|run)\b)/i;
@@ -75,7 +76,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -92,7 +93,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   const schemas = new Map(tools.map(t => [t.function?.name, t.function?.parameters]));
   const kindOf = name => toolKind?.(name) || (READ_TOOLS.has(name) ? 'read' : 'write');
   // สถานะที่ต้องคงไว้เสมอแม้ย่อบทสนทนา: รายการงานล่าสุด · ไฟล์ที่แก้แล้ว · error ที่ยังไม่หาย
-  const state = { todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
+  const state = { pageTool: tools.some(t => t.function?.name === 'check_page'), todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
   const stats = { rounds: 0, toolCalls: 0, toolErrors: 0, perTool: {}, ttft: [], promptTokens: 0, cachedTokens: 0, outTokens: 0, stuck: 0, retries: 0 };
   const recentSig = [], recentErr = [], hinted = new Set();
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
@@ -106,6 +107,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       const text = typeof m === 'string' ? m : String(m?.text || ''), imgs = typeof m === 'string' ? [] : (m?.images || []).filter(u => /^data:image\//.test(u)).slice(0, 4);
       messages.push({ role: 'user', content: imgs.length && seeImages ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text + (imgs.length ? `\n(แนบรูป ${imgs.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้)` : '') });
       onEvent({ type: 'steer' });
+    }
+    for (const n of (notices?.() || [])) { messages.push({ role: 'user', content: '[Kyber Harness] ' + n }); onEvent({ type: 'info', text: /^Team message/.test(n) ? 'ได้ข้อความจากเพื่อนร่วมทีม' : 'งานเบื้องหลังเสร็จแล้ว' }); } // งานเบื้องหลังจบ: บอกเองรอบถัดไป ไม่ต้องวนเช็ก
+    if (round === 0 && depth === 0 && planGate && tools.some(t => t.function?.name === 'propose_plan')) { // งานใหญ่: สำรวจก่อน → เสนอแผนให้ผู้ใช้อนุมัติ → ค่อยแก้ (แบบ plan mode ของ Claude Code)
+      const ask = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '';
+      if (ask.length >= 600 || (ask.match(/^\s*(\d+[.)]|[-*•])\s+\S/gm) || []).length >= 3) { state.planNeeded = true; messages.push({ role: 'user', content: '[Kyber Harness] This is a big task. First explore with read-only tools (or task helpers), then call propose_plan with a short plan (goal, numbered steps with the files you will change, how you will verify) and wait for the user\'s approval before changing anything.' }); onEvent({ type: 'info', text: 'งานใหญ่: ให้ AI เสนอแผนให้อนุมัติก่อนแก้' }); }
     }
     if (slimOld) stats.slimmed = (stats.slimmed || 0) + slim(messages, SLIM_MIN, state.changed); // slimOld=false: ใช้วัดเทียบกับโปรแกรม AI ทั่วไปที่ไม่ย่อ
     if (JSON.stringify(messages).length > compactAt) await compact({ post, model: summaryModel || helperModel || model, messages, onEvent, state, pinned }); // ย่อบทสนทนาด้วยโมเดลประหยัด (ถ้ามี)
@@ -128,14 +134,14 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (depth === 0 && !segment && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
-    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !state.errors.size && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - state.codeEditRound : 0;
+    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - Math.max(state.codeEditRound, state.workAgain ?? -1) : 0; // workAgain = ผู้ตรวจเพิ่งสั่งงานเพิ่ม: นับรอบเงียบใหม่ (เดิมผู้ตรวจภาพพูดตอนปิดเครื่องมือแล้ว AI แก้ไม่ได้)
     if (depth === 0 && !state.doneHint && quiet >= 3) {
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
     const doneStop = depth === 0 && quiet >= 6 && round < maxRounds - 1;
     const lastTurn = depth === 0 && ((!segment && maxRounds >= 8 && round === maxRounds - 1) || doneStop); // segment = งานยาว: ครบรอบแล้วระบบต่อช่วงใหม่ให้ ไม่ต้องรีบสรุป // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
-    const body = { model, messages, stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
+    const body = { model, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
     const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0;
     const onEv = e => { if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
     for (;;) { // ผู้ให้บริการล่ม/คนเยอะชั่วคราว/โมเดลเงียบ: รอแล้วลองรอบเดิมใหม่ ไม่ทิ้งงานที่ทำมาแล้ว · เคารพ Retry-After
@@ -182,7 +188,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดาน: ให้ AI เขียนต่อจากจุดที่ค้าง' }); continue;
       }
     }
-    messages.push({ role: 'assistant', content: msg.content || null, ...(msg.tool_calls.length ? { tool_calls: msg.tool_calls } : {}) });
+    messages.push({ role: 'assistant', content: msg.content || null, ...(msg.tool_calls.length ? { tool_calls: msg.tool_calls } : {}), ...(msg.reasoning && msg.tool_calls.length ? { reasoning_content: msg.reasoning.slice(-RC_MAX) } : {}) }); // เก็บความคิดของรอบที่เรียกเครื่องมือไว้ส่งกลับ (งานเดียวกัน)
     if (msg.content) onEvent({ type: 'text_end' });
     if (!msg.tool_calls.length) {
       // รับปากแล้วจบโดยไม่เรียกเครื่องมือ (ได้สูงสุด 2 ครั้งต่องาน): สั่งให้ลงมือแก้ไฟล์จริงตอนนี้
@@ -202,12 +208,23 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       if (verifyGate && depth === 0 && !state.gated && (unverified || claim) && round < maxRounds - 1) {
         state.gated = 1; stats.gated = (stats.gated || 0) + 1;
-        const how = checks.length ? `The project's checks: ${checks.slice(0, 4).map(c => '`' + c + '`').join(', ')}.` : 'Find the project\'s test/build command (package.json scripts, Makefile, pytest, etc.).';
+        const web = [...state.changed].some(p => WEB_RE.test(p)) && schemas.has('check_page'), how = (checks.length ? `The project's checks: ${checks.slice(0, 4).map(c => '`' + c + '`').join(', ')}.` : web ? '' : 'Find the project\'s test/build command (package.json scripts, Makefile, pytest, etc.); if there is none, run the code on a small real example (node/python) to see that it works.') + (web ? ' Open every page you changed with check_page and fix what it reports.' : '');
         messages.push({ role: 'user', content: `[Kyber Harness] ${claim && !unverified ? 'You said it passes, but you have not run any test or build in this task.' : 'You changed code but have not run any test or build since your last change.'} Before finishing, verify your work: ${how} Run the relevant check now with bash, fix real failures, then give the final summary. If there is genuinely nothing to run (no tests, no build step), say that plainly instead of claiming it passes.` });
         onEvent({ type: 'info', text: 'ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
+      // ผู้ตรวจงานภาพ (ครั้งเดียว): งานภาพ/สร้างสรรค์ที่มีภาพหน้าจอจาก check_page แล้ว → โมเดลที่ดูรูปเก่งชี้จุดที่ควรเพิ่ม/แก้ ให้ Agent ทำอีกรอบก่อนจบ
+      if (visualReview && depth === 0 && !state.visualDone && state.lastShot && round < maxRounds - 2) {
+        state.visualDone = true; onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพกำลังดูหน้าจอ…' });
+        const task = String(messages.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '');
+        const notes = await Promise.resolve(visualReview({ task, image: state.lastShot })).catch(() => null);
+        if (notes && !/^\s*LGTM/i.test(notes)) {
+          stats.visualReviewed = 1;
+          messages.push({ role: 'user', content: `[Kyber Harness · visual review] An art director looked at your latest screenshot and suggests:\n${String(notes).slice(0, 3000)}\n\nMake these improvements with focused edits (keep everything that already works), check the page again with check_page, then give the final summary.` });
+          state.workAgain = round + 1; state.doneHint = false; onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพแนะนำจุดที่ควรเพิ่ม: ให้ AI ปรับก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+        }
+      }
       // ผู้ตรวจรอบสอง (ครั้งเดียว): โมเดลอีกตัวอ่านสิ่งที่แก้หาบั๊ก/จุดที่ไม่ตรงคำสั่ง → ให้ Agent แก้ก่อนจบ
-      const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !state.errors.size && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
+      const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !openErrors(state) && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
       if (small && review && depth === 0 && !state.reviewed && state.changed.size) { state.reviewed = true; stats.reviewSkipped = 1; }
       if (review && depth === 0 && !state.reviewed && state.changed.size && round < maxRounds - 1) {
         state.reviewed = true; onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้…' });
@@ -215,7 +232,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         if (notes && !/^\s*(LGTM|ไม่พบปัญหา)/i.test(notes)) {
           stats.reviewed = (stats.reviewed || 0) + 1;
           messages.push({ role: 'user', content: `[Kyber Harness · review] A second reviewer read your changes and flagged:\n${String(notes).slice(0, 4000)}\n\nCheck each point against the actual files. Fix the real problems (and re-run the checks); if a point is wrong, say why in one line. Then give the final summary.` });
-          onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองพบจุดที่ควรแก้: ให้ AI แก้ก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+          state.workAgain = round + 1; state.doneHint = false; onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองพบจุดที่ควรแก้: ให้ AI แก้ก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
         }
       }
       onCheckpoint?.({ round, messages, state: snapshot(state) }); return finish();
@@ -234,6 +251,13 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       let out;
       if (invalid) out = `Error: invalid arguments for ${name}: ${invalid}. Expected parameters: ${describeParams(schemas.get(name))}. Call it again with corrected arguments.`;
       else if (depth > 0 && name === 'task') out = 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
+      else if (name === 'propose_plan') {
+        if (!state.planNeeded || state.planApproved) out = 'Plan noted. Carry on.';
+        else { const ans = String(await Promise.resolve(callTool('ask_user', { question: 'แผนงาน (อนุมัติก่อนเริ่มแก้)\n\n' + String(args.plan || '').slice(0, 6000), options: ['อนุมัติแผน', 'ให้แก้แผน'] }, tc)).catch(e => 'Error: ' + e.message));
+          if (/^Error/.test(ans) || /อนุมัติแผน|approve|^\s*(ok|yes|ได้|ตกลง)/i.test(ans)) { state.planApproved = true; out = 'The user approved the plan. Carry it out now, step by step, and verify.'; }
+          else out = `The user wants changes to the plan: ${ans.slice(0, 2000)}\nRevise the plan and call propose_plan again.`; }
+      }
+      else if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) out = 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
       else { try { out = await callTool(name, args, tc); } catch (e) { out = 'Error: ' + e.message; } }
       if (out && typeof out === 'object') { images.push(...(out.images || [])); out = out.text ?? ''; } // MCP / ภาพหน้าเว็บ ที่ส่งรูปมา
       out = maskSecrets(out);
@@ -270,6 +294,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       results.at(-1).content += `\n\n[Kyber Harness] ${hint}${adv ? `\n\n[advisor ${advisor.model}] ${adv.slice(0, 2000)}` : ''}`; onEvent({ type: 'info', text: adv ? 'ที่ปรึกษาแนะนำทางแก้แล้ว' : 'ตรวจพบการวนซ้ำ: เตือนโมเดลให้เปลี่ยนวิธี' });
     }
     messages.push(...results.map(({ _sig, _err, ...m }) => m));
+    for (const [i, m] of results.entries()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
     if (images.length && !seeImages) { messages.push({ role: 'user', content: `[Kyber Harness] เครื่องมือส่งรูปมา ${images.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้ จึงไม่ได้แนบ (ใช้ผลที่เป็นข้อความแทน)` }); images.length = 0; } // เดิมแนบไป → เซิร์ฟเวอร์ตอบ 400 งานพัง
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
     onCheckpoint?.({ round, messages, state: snapshot(state) }); // บันทึกทุกรอบ: แอป/เครื่องเสมือนรีสตาร์ตแล้วทำต่อได้
@@ -277,10 +302,18 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   stats.capped = 'rounds'; if (!segment) stop(`ทำงานครบ ${maxRounds} รอบแล้ว`);
   return finish();
 }
+// ส่งความคิดกลับ (แบบ DeepSeek Harness): ความคิดของรอบที่เรียกเครื่องมือหลังคำสั่งจริงล่าสุดของผู้ใช้ส่งไปด้วย โมเดลคิดต่อจากเดิมได้ ไม่ต้องคิดใหม่ทุกรอบ
+// ของคำสั่งก่อนหน้าตัดออก (DeepSeek แนะนำ · ประหยัด token) · ข้อความ [Kyber Harness] ที่ระบบแทรกนับเป็นคำสั่งเดิม
+const RC_MAX = 12000;
+function replayView(messages) {
+  let last = -1; messages.forEach((m, i) => { if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) last = i; });
+  if (!messages.some((m, i) => i < last && m.reasoning_content)) return messages;
+  return messages.map((m, i) => i < last && m.reasoning_content ? (({ reasoning_content, ...rest }) => rest)(m) : m);
+}
 // ลดขนาดบริบท (ทำทุกรอบ ไม่ต้องเรียกโมเดล): ของเก่าที่โมเดลไม่ต้องเห็นซ้ำทุกรอบ
 // 1) เนื้อหาไฟล์ใน write_file/edit_file ที่เขียนไปแล้ว (ไฟล์อยู่บนดิสก์ อ่านใหม่ได้) 2) ผลเครื่องมือยาว ๆ ของรอบเก่า 3) ภาพหน้าเว็บเก่า (เหลือภาพล่าสุด)
 // เดิมไฟล์ 50K ตัวอักษรที่เขียนตอนต้นถูกส่งซ้ำทุกรอบ = โทเคนขาเข้าหลักของงาน · แก้ในที่เดิมครั้งเดียว ข้อความเก่าไม่เปลี่ยนอีก (prompt cache ส่วนต้นยังใช้ได้)
-const SLIM_MIN = 700000, SLIM_KEEP = 3, SLIM_STEP = 4, SLIM_OUT = 1500, SLIM_ARG = 400, BIG_ARGS = ['content', 'new_string', 'old_string', 'edits', 'patch'], CODE_ARGS = ['code', 'script', 'source', 'command', 'luau', 'lua', 'python', 'query']; // CODE_ARGS: โค้ดที่ส่งไปรันแล้ว (เช่น MCP Roblox run_code, bash)
+const SLIM_MIN = 700000, SLIM_KEEP = 3, SLIM_STEP = 4, SLIM_OUT = 1500, SLIM_ARG = 400, BIG_ARGS = ['content', 'new_string', 'old_string', 'edits', 'patch', 'input'], CODE_ARGS = ['code', 'script', 'source', 'command', 'luau', 'lua', 'python', 'query']; // CODE_ARGS: โค้ดที่ส่งไปรันแล้ว (เช่น MCP Roblox run_code, bash)
 // วัดจริง (Roblox, DeepSeek): ย่อบทสนทนาเล็ก ๆ ทำให้แคชหลุดทุกครั้งที่ย่อ (ผู้ให้บริการจำแคชจากต้นบทสนทนา) แพงกว่าส่งต่อแบบแคช → ย่อเมื่อยาวเกิน ~40K token เท่านั้น
 function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล์ที่งานนี้แก้อยู่: ผลอ่านไฟล์เหล่านี้ไม่ตัด (โมเดลต้องเห็นข้อความจริงเพื่อแก้ต่อ ไม่งั้นต้องอ่านซ้ำทุกไม่กี่รอบ)
   if (min && JSON.stringify(messages).length < min) return 0;
@@ -307,22 +340,28 @@ function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล
   }
   return n;
 }
+const openErrors = s => [...s.errors.keys()].some(k => /^(bash|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
 const snapshot = s => ({ todos: s.todos, changed: [...s.changed], errors: [...s.errors.values()], verified: s.verifyRound >= s.codeEditRound });
 // เก็บสถานะงานจากผลเครื่องมือ: todo ล่าสุด · ไฟล์ที่แก้สำเร็จ · error ที่ยังไม่หาย (หายเมื่อเครื่องมือเดียวกันกับไฟล์/คำสั่งเดียวกันสำเร็จ)
 function track(state, name, args, out, ok) {
   if (name === 'todo_write' && ok && Array.isArray(args.todos)) state.todos = args.todos.slice(0, 30).map(t => ({ content: String(t.content || '').slice(0, 200), status: t.status }));
   const target = String(args.path || args.command || args.url || '').slice(0, 200), k = name + ':' + target;
-  if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? JSON.stringify(args.edits ?? '')).length;
+  if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
-  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page') state.verifyRound = state.round;
+  if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
+  const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
+  if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
+  if (name === 'check_page') state.pageRound = state.round;
+  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page') state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
   if (name === 'roblox' && ok) { // Roblox Studio: แก้ = write/edit/create/set/delete/run · ตรวจ = play (ใช้ระบบเตือนให้จบเหมือนงานโค้ดปกติ)
     if (['write', 'edit', 'create', 'set', 'delete', 'run'].includes(args.op)) state.codeEditRound = state.round;
     if (args.op === 'play') { state.verifyRound = state.round; state.pageBad = /\[error\]/.test(out); }
   } // check_page = เปิดหน้าเว็บจริงตรวจ
-  if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
+  if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง|พบปัญหาการจัดวาง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
   const failed = !ok || (name === 'bash' && !envOnly && /^exit [1-9]\d*/.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);
+  if (!failed && name === 'bash' && VERIFY_RE.test(String(args.command || ''))) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:') && VERIFY_RE.test(key.slice(5))) state.errors.delete(key); // รันตรวจใหม่ผ่าน (เช่น npm test หลัง npm test -- --foo พัง): error เก่าของคำสั่งตรวจไม่ค้างตีกลับ
   if (state.errors.size > 8) state.errors.delete(state.errors.keys().next().value);
 }
 
@@ -347,7 +386,7 @@ async function compact({ post, model, messages, onEvent, state = null, pinned = 
 
 // อ่าน SSE แบบ OpenAI: ต่อข้อความและ tool_calls ที่มาเป็นชิ้น ๆ (ชิ้นแรกมี id/name ชิ้นต่อไปมีแต่ arguments) · onFirst = ได้ token/เครื่องมือแรก (วัด TTFT)
 async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { // onChunk: ได้ข้อมูลทุกครั้ง (รวม ping) ใช้รีเซ็ตนาฬิกาเฝ้าสตรีม
-  const out = { content: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false;
+  const out = { content: '', reasoning: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false;
   const hit = () => { if (!first) { first = true; onFirst(); } };
   const take = line => {
     if (!line.startsWith('data:')) return; const data = line.slice(5).trim(); if (!data || data === '[DONE]') return;
@@ -357,7 +396,7 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
     if (e.choices?.[0]?.finish_reason) out.finish = e.choices[0].finish_reason;
     const d = e.choices?.[0]?.delta || {};
     if (typeof d.content === 'string' && d.content) { hit(); out.content += d.content; onEvent({ type: 'delta', text: d.content }); }
-    if (typeof d.reasoning_content === 'string' && d.reasoning_content) { hit(); onEvent({ type: 'think', text: d.reasoning_content }); }
+    if (typeof d.reasoning_content === 'string' && d.reasoning_content) { hit(); out.reasoning += d.reasoning_content; onEvent({ type: 'think', text: d.reasoning_content }); }
     for (const tc of d.tool_calls || []) {
       hit(); const i = tc.index ?? out.tool_calls.length, c = out.tool_calls[i] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
       if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
@@ -371,4 +410,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
   return out;
 }
 
-module.exports = { PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

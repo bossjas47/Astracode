@@ -2,10 +2,11 @@
 // เครื่องแยกต่องาน ทิ้งหลังจบ · ไม่มีคุกกี้/รหัสผ่านของลูกค้า (ล็อกอินเว็บที่ต้องใช้บัญชีลูกค้าไม่ได้ ต้องให้ลูกค้าบอกข้อมูลเอง)
 const fs = require('fs/promises');
 const path = require('path');
+const { LAYOUT_PROBE } = require(path.join(process.env.AGENT_LIB || path.join(__dirname, 'app'), 'agenttools')); // ตรวจการจัดวาง (ไฟล์เดียวกับแอปคอม)
 
 const S = d => ({ type: 'string', description: d });
-const BROWSER_TOOL = { type: 'function', function: { name: 'browser', description: 'Use a real Chromium browser in your sandbox. Actions: "open" (url), "read" (page text + numbered links/buttons/inputs), "click" (target = number from read, CSS selector or visible text), "type" (target + text; set submit=true to press Enter), "press" (key, e.g. Enter, PageDown), "screenshot" (saved as a PNG in the working folder and shown to the user), "back". Prefer web_fetch for plain pages; use this for pages that need JavaScript, clicking or forms. Never type passwords or payment details. When a page needs the user\'s own login, a captcha or a payment, use action "handoff": the user takes over this same browser on their screen, does it, and you continue logged in (the session stays for this task).', parameters: { type: 'object', properties: {
-  action: { type: 'string', enum: ['open', 'read', 'click', 'type', 'press', 'screenshot', 'back', 'handoff'] }, reason: S('For handoff: what the user should do, e.g. "Log in to your Shopee seller account"'), url: S('For open'), target: S('For click/type: number from the last read, a CSS selector, or visible text'), text: S('For type'), submit: { type: 'boolean' }, key: S('For press'), name: S('For screenshot: file name, e.g. screens/home.png'),
+const BROWSER_TOOL = { type: 'function', function: { name: 'browser', description: 'Use a real Chromium browser in your sandbox. Actions: "open" (url), "read" (page text + numbered links/buttons/inputs with their current values and options), "click" (target = number from read, CSS selector or visible text; works for buttons, links, checkboxes and radio buttons), "type" (target + text; set submit=true to press Enter), "select" (target = a dropdown + text = the option to choose), "press" (key, e.g. Enter, PageDown), "screenshot" (saved as a PNG in the working folder and shown to the user), "back". Prefer web_fetch for plain pages; use this for pages that need JavaScript, clicking or forms. Never type passwords or payment details. When a page needs the user\'s own login, a captcha or a payment, use action "handoff": the user takes over this same browser on their screen, does it, and you continue logged in (the session stays for this task).', parameters: { type: 'object', properties: {
+  action: { type: 'string', enum: ['open', 'read', 'click', 'type', 'select', 'press', 'screenshot', 'back', 'handoff'] }, reason: S('For handoff: what the user should do, e.g. "Log in to your Shopee seller account"'), url: S('For open'), target: S('For click/type: number from the last read, a CSS selector, or visible text'), text: S('For type'), submit: { type: 'boolean' }, key: S('For press'), name: S('For screenshot: file name, e.g. screens/home.png'),
 }, required: ['action'] } } };
 
 let br = null, page = null, marks = [];
@@ -26,20 +27,32 @@ async function readPage(p) {
   const d = await p.evaluate(() => {
     const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const els = [...document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[onclick]')].filter(vis).slice(0, 120);
+    document.querySelectorAll('[data-astra-n]').forEach(e => e.removeAttribute('data-astra-n')); // ลบเลขจากการอ่านครั้งก่อน (ปุ่มที่ซ่อนไปแล้วยังมีเลขเดิม → คลิกเลขชนกัน 2 ตัว)
     els.forEach((e, i) => e.setAttribute('data-astra-n', String(i + 1)));
     return { title: document.title, url: location.href, text: (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').slice(0, 24000),
-      items: els.map((e, i) => `[${i + 1}] ${e.tagName.toLowerCase()}${e.type ? ':' + e.type : ''} ${(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.href || '').trim().replace(/\s+/g, ' ').slice(0, 80)}`) };
+      items: els.map((e, i) => { const tag = e.tagName.toLowerCase(), lab = (e.labels?.[0]?.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+        if (tag === 'select') return `[${i + 1}] select${lab ? ' "' + lab + '"' : ''} = "${e.selectedOptions?.[0]?.text || ''}" · options: ${[...e.options].map(o => o.text.trim()).filter(Boolean).slice(0, 25).join(' | ')} (use action select)`;
+        if (/^(checkbox|radio)$/.test(e.type)) return `[${i + 1}] ${e.type} ${lab || e.value || e.name || ''}${e.checked ? ' [checked]' : ' [not checked]'}`;
+        return `[${i + 1}] ${tag}${e.type ? ':' + e.type : ''} ${lab && /input|textarea/.test(tag) ? '"' + lab + '" ' : ''}${(e.innerText || (/^(submit|button)$/.test(e.type) ? e.value : '') || e.placeholder || e.getAttribute('aria-label') || e.name || e.href || '').trim().replace(/\s+/g, ' ').slice(0, 80)}${/input|textarea/.test(tag) && !/^(submit|button)$/.test(e.type) && e.value ? ' = "' + String(e.value).slice(0, 40) + '"' : ''}`; }) };
   });
   marks = d.items; return `${d.title}\n${d.url}\n\n${d.text}\n\nInteractive elements:\n${d.items.join('\n')}`;
 }
-const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
+const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`).first(); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
 
 async function browserTool(a, root, onShot) {
   const p = await ensure(), act = a.action;
   if (act === 'open') { if (!okUrl(a.url)) return 'Error: only public http(s) URLs'; await p.goto(a.url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(800); return readPage(p); }
   if (act === 'read') return readPage(p);
   if (act === 'back') { await p.goBack(); return readPage(p); }
-  if (act === 'click') { await loc(p, a.target).click(); await p.waitForTimeout(900); return readPage(p); }
+  if (act === 'click') { const l = loc(p, a.target); const opt = await l.evaluate(e => e.tagName === 'OPTION' ? { v: e.value } : null).catch(() => null); if (opt) await l.locator('xpath=..').selectOption(opt.v); else await l.click(); await p.waitForTimeout(900); return readPage(p); } // คลิกตัวเลือกใน dropdown = เลือกตัวเลือกนั้น
+  if (act === 'select' || (act === 'type' && await loc(p, a.target).evaluate(e => e.tagName === 'SELECT').catch(() => false))) { // dropdown: เลือกตามข้อความที่เห็น หรือ value (เดิมไม่มีคำสั่งนี้ โมเดลเล็กวนกดไม่จบ)
+    const l = loc(p, a.target), want = String(a.text ?? a.value ?? '').trim();
+    const opts = await l.evaluate(e => e.tagName === 'SELECT' ? [...e.options].map(o => ({ v: o.value, t: o.text.trim() })) : null).catch(() => null);
+    if (!opts) return 'Error: target is not a dropdown (<select>); use click or type';
+    const hit = opts.find(o => o.t === want || o.v === want) || opts.find(o => o.t.toLowerCase().includes(want.toLowerCase()) && want);
+    if (!hit) return `Error: no option "${want}". Options: ${opts.map(o => o.t).join(' | ')}`;
+    await l.selectOption(hit.v); await p.waitForTimeout(700); return readPage(p);
+  }
   if (act === 'type') { if (/password|รหัสผ่าน|card|cvv/i.test(String(a.target))) return 'Error: never type passwords or payment details'; const l = loc(p, a.target); await l.fill(String(a.text ?? '')); if (a.submit) await l.press('Enter'); await p.waitForTimeout(900); return readPage(p); }
   if (act === 'press') { await p.keyboard.press(String(a.key || 'Enter')); await p.waitForTimeout(600); return readPage(p); }
   if (act === 'screenshot') {
@@ -83,8 +96,9 @@ async function pageCheck(url, wait = 1500, local = null) { // local = origin ข
   try {
     await pg.goto(url, { waitUntil: 'load', timeout: 20000 }).catch(e => logs.push('[error] ' + e.message.slice(0, 200)));
     await pg.waitForTimeout(wait);
-    const img = await pg.screenshot({ type: 'jpeg', quality: 70 }), canvases = await pg.evaluate(() => document.querySelectorAll('canvas').length).catch(() => null);
-    return { image: 'data:image/jpeg;base64,' + img.toString('base64'), logs, bytes: img.length, canvases };
+    const img = await pg.screenshot({ type: 'jpeg', quality: 70 }), canvases = await pg.evaluate(() => document.querySelectorAll('canvas').length).catch(() => null), layout = await pg.evaluate(LAYOUT_PROBE).catch(() => []);
+    await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(Math.min(wait, 800)); const mobile = await pg.evaluate(LAYOUT_PROBE).catch(() => []); // จอมือถือ: ตรวจการจัดวางอีกรอบ
+    return { image: 'data:image/jpeg;base64,' + img.toString('base64'), logs, bytes: img.length, canvases, layout, mobile, width: 1280 };
   } finally { await ctx.close().catch(() => {}); }
 }
 module.exports = { pageCheck, BROWSER_TOOL, browserTool, htmlToPdf, closeBrowser, liveStart, liveEnd, liveShot, liveInput };

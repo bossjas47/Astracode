@@ -36,6 +36,18 @@ Use this whenever the task involves 3D, WebGL, three.js, a 3D model (.glb/.gltf)
 - Mobile: touch works with OrbitControls; set body { margin:0; overflow:hidden } and canvas { display:block; touch-action:none }.
 - VERIFY: after writing the page, call check_page on the HTML file. Fix every console error, and if the screenshot is blank/black: check the camera position/lookAt, lights, object scale, and that the render loop runs. Repeat until the scene is visible and correct.`;
 
+// งานภาพ/สร้างสรรค์: โมเดลเล็กทำได้ "ถูกต้องแต่จืด" (วัดจริง: วัวปั่นจักรยาน DeepSeek รายละเอียดน้อย รอยต่อฉากหลัง เทียบ Sonnet) → เช็กลิสต์ความประณีต
+const VISUAL_SKILL = `## Skill: visual and creative pages (animation, game, illustration, landing page)
+Aim for a finished, charming piece in ONE compact file (about 300-500 lines; reuse SVG <symbol>/<use> and CSS classes instead of repeating shapes):
+- Subject: personality plus 2-3 fitting props (e.g. a cow on a bike: scarf, bell, basket) and one secondary motion (tail, ears or scarf) on top of the main motion.
+- Scene: 3 layers (sky, middle hills/trees, near ground/road) moving at different speeds; a few small details so no big area is empty.
+- Seamless loops: a scrolling strip is 2 identical copies side by side moving by exactly one copy width (no gap or seam at either screen edge).
+- Fit: the whole scene visible at 1280x720 and on a 390px phone (viewBox/aspect-ratio, no fixed heights that crop it).
+- Default look (use it unless the user names another style): a soft pastel storybook scene. Sky gradient from light blue to warm cream at the horizon, a glowing sun with a wide soft halo, fluffy white clouds with faint shading that drift slowly, rolling hills in 2-3 greens with round lollipop trees, a light dirt road with dashed marks, grass blades and tiny flowers in front, a butterfly or bird. Characters: flat rounded shapes with gentle gradients, no harsh outlines, blush cheeks, friendly proportions. Frame: the scene in a large rounded card with a soft shadow on a warm beige page; a bold rounded title top-left with a small letter-spaced subtitle; controls as one white pill at the bottom centre (round pause button + speed chips 0.5x/1x/1.6x).
+- Shapes must make sense: parts connect where they should (a rider sits on the seat, hands reach the handlebar, feet stay on pedals that turn with the crank, wheels round and spinning, legs and arms attached to the body). Check this in the screenshot.
+- One palette, soft shadows, a title, and 1-2 small working controls (pause, speed).
+- Write it once, then check_page; fix only what the check or the screenshot shows (cropping, seams, overlaps, errors). Do not keep adding features after it passes.`;
+const VISUAL_RE = /animation|animat|อนิเมชัน|แอนิเมชัน|อนิเมชั่น|แอนิเมชั่น|การ์ตูน|cartoon|illustrat|ภาพวาด|วาดภาพ|เกม|\bgame\b|landing|หน้าแรก|เว็บไซต์|website|portfolio|โปสเตอร์|poster|svg|canvas|three\.?js|\b3d\b|สามมิติ|ฉาก|scene/i;
 const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
 - Start with roblox op=info, then op=tree on the parts you need (not the whole game). Use op=find to locate scripts/objects; op=read before you edit a script.
 - Edit scripts with op=edit (exact unique snippet) for small changes, op=write for new scripts or full rewrites. Pick the right class: Script (server, ServerScriptService), LocalScript (client, StarterPlayerScripts/StarterGui/StarterCharacterScripts), ModuleScript (shared code, ReplicatedStorage/ServerScriptService).
@@ -47,11 +59,27 @@ const ROBLOX_RE = /roblox|โรบล็อก|โรบลอก|\bluau\b|\brb
 
 const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.glb\b|\.gltf\b|gltf|โมเดล\s*3|สามมิติ|แอนิเมชัน\s*3|อนิเมชัน\s*3/i;
 // เลือกสกิลที่ใส่ใน prompt: วินัยเขียนโค้ดเสมอ (งานโค้ด) · Three.js เมื่อคำสั่งหรือโปรเจกต์เกี่ยวกับ 3D
+// สกิลแบบโหลดตามต้องการ (แบบ Claude Code): ใน prompt มีแค่รายชื่อ + คำอธิบาย · ข้อความเต็มโหลดด้วยเครื่องมือ skill หรือใส่ให้อัตโนมัติเมื่อคำสั่งตรงสกิล
+const SKILL_LIST = [
+  { name: 'visual', desc: 'new visual pages: animation, game, illustration, landing page', re: null },
+  { name: 'threejs', desc: '3D scenes, WebGL, three.js, .glb/.gltf models', re: null },
+  { name: 'roblox', desc: 'Roblox Studio / Luau with the roblox tool', re: null },
+  { name: 'coding', desc: 'coding discipline for multi-step code changes', re: null },
+];
+const skillText = name => ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
+const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + SKILL_LIST.map(x => `${x.name} (${x.desc})`).join(' · ');
+// สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
+function skillsFor(text, loaded = new Set()) {
+  const out = [];
+  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
+}
 function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
   const out = [];
   if (code) out.push(CODING_SKILL);
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
+  if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);
   return out.join('\n\n');
 }
 
@@ -92,6 +120,18 @@ function makeAdvisor({ post, model }) {
   };
 }
 
+// ผู้ตรวจงานภาพ (ครั้งเดียวต่องาน): โมเดลที่ดูรูปเก่งอ่านภาพหน้าจอล่าสุดเทียบกับคำสั่ง แล้วบอกสิ่งที่ควรเพิ่ม/แก้ให้ดูเสร็จสมบูรณ์ · ไม่มีอะไรควรแก้ = LGTM
+function makeVisualReviewer({ post, model }) {
+  if (!post || !model) return null;
+  return async ({ task, image }) => {
+    if (!image) return null;
+    const r = await post({ model, stream: false, max_tokens: 900, messages: [
+      { role: 'system', content: 'You are an art director reviewing a web page an AI agent built. Look at the screenshot and compare it with the request. List at most 5 concrete changes that would make it look clearly better and finished: visible defects first (cropped or cut-off parts, seams/gaps in backgrounds, overlapping or broken shapes, empty areas, unreadable text), then shapes that do not make sense (a rider not on the seat, hands off the handlebar, feet off the pedals, limbs detached), then the most valuable missing details or charm (props, scene layers, secondary motion, controls). If the request names no style, the expected look is a soft pastel storybook scene (light blue-to-cream sky, glowing sun, fluffy clouds, layered green hills with round trees, rounded card frame, pill-shaped controls); do not push it toward another style. Name the element and say exactly what to change. Do not ask for a different style or a rewrite. If it already looks polished and complete, reply exactly: LGTM' },
+      { role: 'user', content: [{ type: 'text', text: 'Request:\n' + String(task).slice(0, 3000) }, { type: 'image_url', image_url: { url: image } }] }] }).catch(() => null);
+    if (!r || !r.ok) return null; const d = await r.json().catch(() => ({})); return String(d.choices?.[0]?.message?.content || '').trim() || null;
+  };
+}
+
 // โมเดลประหยัดสำหรับงานเสริม (ย่อบทสนทนา, เขียนบทเรียนโปรเจกต์, ผู้ช่วยค้น): หักลิมิตน้อยสุดแล้วต้นทุนต่ำสุด · ไม่ใช่โมเดลรูป/เสียง · ไม่มีที่ถูกกว่า = null (ใช้โมเดลหลัก)
 function pickHelper(models = [], current = '') {
   // ผู้ช่วย (ย่อบทสนทนา / ผู้ช่วยค้น / จดบทเรียน) ต้องเสถียร: ข้ามโมเดลที่ 7 วันล่าสุดตอบสำเร็จ < 95% (เซิร์ฟเวอร์ส่ง ok มากับ /v1/models) และรุ่น uncen
@@ -109,4 +149,4 @@ function pickStrong(models = [], current = '', always = false) {
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));
   return STRONG.find(id => ok.has(id)) || current || null;
 }
-module.exports = { pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
+module.exports = { SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };

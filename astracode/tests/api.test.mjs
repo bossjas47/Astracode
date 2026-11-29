@@ -515,3 +515,13 @@ test('a large generated image (over 300KB) still comes back to API callers as b6
   try { const r = await v1('/v1/images/generations', { model: 'pic-one', prompt: 'big' }); assert.equal(r.status, 200); assert.ok(r.d.data[0].b64_json.length > 300000); }
   finally { globalThis.__bigImg = false; fm.close(); }
 });
+
+test('DeepSeek thinking: reasoning_content of earlier tool rounds is sent back upstream (only for DeepSeek-style models)', async () => {
+  const { t, m, v1 } = await setup();
+  const conv = { model: 'chat-one', messages: [{ role: 'user', content: 'fix it' }, { role: 'assistant', content: null, reasoning_content: 'I should read a.js first', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.js"}' } }] }, { role: 'tool', tool_call_id: 'c1', content: 'x=1' }] };
+  await v1('/v1/chat/completions', conv);
+  assert.equal(globalThis.__lastBody.messages.find(x => x.role === 'assistant').reasoning_content, undefined, 'not sent to other providers');
+  t.DB.raw.prepare("UPDATE models SET effort='deepseek' WHERE id=?").run(m.id);
+  await v1('/v1/chat/completions', conv);
+  assert.equal(globalThis.__lastBody.messages.find(x => x.role === 'assistant').reasoning_content, 'I should read a.js first');
+});

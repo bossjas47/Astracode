@@ -134,3 +134,24 @@ test('chat: up to 3 answers can run at once per account, the 4th waits', async (
   t.DB.raw.exec("DELETE FROM rate WHERE key LIKE 'chatmin:%'");
   assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: m.id } })).status, 429, 'all 3 busy');
 });
+
+test('artifact: the AI can read the current HTML and change only parts of it (no rebuild from memory)', async () => {
+  let n = 0;
+  const { t, m, u, fm } = await setup(299, (fm, res, body) => {
+    n++;
+    if (n === 1) return toolSSE(res, 'artifact', { title: 'Wiki', html: '<html><body><div class="npc"><img src="data:x"><b>Goblin</b><span>HP 30</span></div><p>skills</p></body></html>' });
+    if (n === 3) return toolSSE(res, 'artifact', { id: 1, read: true });
+    if (n === 4) return toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: '<span>HP 30</span>', new_string: '<span>HP 45</span>' }] });
+    if (n === 5) return toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: 'not there', new_string: 'x' }] });
+    return fm.sse(res, 'เสร็จ');
+  });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำ wiki', model_id: m.id } }));
+  const cid = ev.find(e => e.chat_id).chat_id; t.DB.raw.exec('DELETE FROM rate');
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'แก้ HP เป็น 45', model_id: m.id, chat_id: cid } }));
+  const toolOut = i => JSON.stringify(fm.hits[i].body.messages.filter(x => x.role === 'tool').at(-1)?.content || '');
+  assert.match(toolOut(3), /Goblin/, 'read returns the real HTML');
+  const a = await t.json('/api/artifacts/1', { cookie: u.cookie });
+  assert.equal(a.data.ver, 2, 'edit saved one new version; the failed edit saved nothing');
+  assert.match(a.data.html, /HP 45/); assert.match(a.data.html, /Goblin/); assert.match(a.data.html, /skills/, 'rest of the page kept');
+  assert.match(toolOut(5), /not found/);
+});

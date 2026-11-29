@@ -561,3 +561,13 @@ test('harness: compaction keeps the user\'s first request word for word above th
   await compact({ post: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: 'สรุป' } }] }) }), model: 'm', messages, onEvent: () => {} });
   assert.match(messages[1].content, /คำสั่งแรกของผู้ใช้[\s\S]*ย้ายไฟล์ทั้งหมดใน docs\/ ไป archive\/[\s\S]*สรุปงานก่อนหน้า/);
 });
+
+test('visual review that arrives after tools were switched off turns the tools back on so the AI can act on it', async () => {
+  const calls = [{ calls: [['write_file', { path: 'index.html', content: '<p>x</p>' }]] }, { calls: [['check_page', { path: 'index.html' }]] }, ...Array.from({ length: 7 }, (_, i) => ({ calls: [['read_file', { path: 'f' + i }]] })), { text: 'done' }, { calls: [['edit_file', { path: 'index.html', old_string: 'x', new_string: 'y' }]] }, { calls: [['check_page', { path: 'index.html' }]] }, { text: 'fixed' }];
+  const s = script(calls); let reviewed = 0;
+  const r = await run(s, { maxRounds: 40, visualReview: async () => { reviewed++; return '1. The cow is not on the saddle.'; }, callTool: async n => n === 'check_page' ? { text: 'page ok', images: ['data:image/jpeg;base64,AAA'] } : 'ok' });
+  assert.equal(reviewed, 1);
+  const at = s.seen.findIndex(x => /visual review/.test(JSON.stringify(x.messages)));
+  assert.ok(at > 0 && s.seen[at].tools, 'tools are on in the round after the visual review');
+  assert.equal(r.stats.visualReviewed, 1);
+});

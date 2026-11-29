@@ -14,9 +14,37 @@ export const ART_TABLES = [
 export const artMarker = (id, ver, title) => `\n\n[[art:${id}|${ver}|${String(title).replace(/[\]|\n]/g, ' ')}]]\n`;
 
 // เครื่องมือของ AI: สร้างใหม่ หรือแก้ชิ้นเดิม (id) เป็นเวอร์ชันใหม่
+// แก้บางส่วน: แทนข้อความตรงตัว (old_string ต้องเจอที่เดียว) ทีละข้อ · ไม่ผ่านข้อเดียว = ไม่แก้เลย
+export function artEdit(html, edits) {
+  let t = html;
+  for (const [i, e] of edits.slice(0, 50).entries()) {
+    const o = String(e?.old_string ?? ''), n = o ? t.split(o).length - 1 : 0, at = edits.length > 1 ? `edit ${i + 1}: ` : '';
+    if (!o) return { error: at + 'old_string is empty' };
+    if (!n) return { error: at + 'old_string was not found in the current HTML (call artifact with read=true and copy the text exactly; nothing was changed)' };
+    if (n > 1 && !e.replace_all) return { error: at + `old_string appears ${n} times; include more surrounding text or set replace_all (nothing was changed)` };
+    t = e.replace_all ? t.split(o).join(String(e.new_string ?? '')) : t.replace(o, () => String(e.new_string ?? ''));
+  }
+  return { html: t };
+}
+// AI เห็นเนื้อหาจริงของ Artifact ก่อนแก้ (เดิมเห็นแค่ [artifact id=N] จึงต้องเขียนใหม่ทั้งหน้าจากความจำ → ของเดิมหาย/ได้หน้าโครงเปล่า วนแก้หลายสิบรอบ)
+async function artRead(env, u, id, a) {
+  const row = await env.DB.prepare('SELECT a.title, a.ver, v.html FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(id, u.id).first();
+  if (!row) return { result: 'Error: no artifact with that id in this account', ok: false, label: 'Artifact' };
+  const lines = row.html.split('\n'), from = Math.max(1, +a.offset || 1), n = Math.min(+a.limit || 1500, 3000), part = lines.slice(from - 1, from - 1 + n).join('\n');
+  const more = from - 1 + n < lines.length ? `\n…(${lines.length} lines in total; read on with offset=${from + n})` : '';
+  return { result: `Artifact ${id} "${row.title}" version ${row.ver} (${row.html.length.toLocaleString()} characters, lines ${from}-${Math.min(lines.length, from - 1 + n)} of ${lines.length}):\n${part.slice(0, 120000)}${more}\n\nTo change it, call artifact with id=${id} and edits=[{old_string, new_string}] copied exactly from this text; only send the whole html for a full redesign.`, ok: true, label: 'อ่าน Artifact ' + row.title };
+}
 export async function artifactTool(env, u, cid, a) {
-  const title = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact', html = String(a.html ?? '');
   const fail = m => ({ result: 'Error: ' + m, ok: false, label: 'Artifact' });
+  if (a.read) { if (!+a.id) return fail('read needs the id of an artifact in this chat'); return artRead(env, u, +a.id, a); }
+  let html = String(a.html ?? '');
+  if (+a.id && Array.isArray(a.edits) && a.edits.length && !html.trim()) { // แก้บางส่วนจากเวอร์ชันล่าสุด (ไม่ต้องส่งทั้งหน้า: เร็วกว่า ไม่ชนเพดานความยาวคำตอบ ของเดิมไม่หาย)
+    const cur = await env.DB.prepare('SELECT v.html, a.title FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(+a.id, u.id).first();
+    if (!cur) return fail('no artifact with that id in this account; omit id to create a new one');
+    const r = artEdit(cur.html, a.edits); if (r.error) return fail(r.error);
+    html = r.html; a.title ||= cur.title;
+  }
+  const title = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
   if (!html.trim()) return fail('html is empty');
   if (html.length > ART_MAX) return fail('html is over 2,000,000 characters');
   const now = Date.now(); let id = +a.id || 0, ver = 1;
