@@ -38,14 +38,13 @@ Use this whenever the task involves 3D, WebGL, three.js, a 3D model (.glb/.gltf)
 
 // งานภาพ/สร้างสรรค์: โมเดลเล็กทำได้ "ถูกต้องแต่จืด" (วัดจริง: วัวปั่นจักรยาน DeepSeek รายละเอียดน้อย รอยต่อฉากหลัง เทียบ Sonnet) → เช็กลิสต์ความประณีต
 const VISUAL_SKILL = `## Skill: visual and creative pages (animation, game, illustration, landing page)
-Aim for a finished showcase piece, not a demo. Before writing, plan these, then build all of them in the first version:
-- Subject: give the main character/object personality and 2-3 props or details that fit the story (e.g. a cow on a bike: scarf blowing in the wind, bell, basket, helmet), plus secondary motion (ears, tail, cloth, dust puffs) on top of the main motion.
-- Scene depth: at least 3 layers (far sky/mountains, middle trees/buildings, near ground/road/grass) moving at different speeds for parallax; small details (flowers, fence, birds, clouds) so no large area is empty.
-- Seamless loops: a scrolling background strip must be exactly 2 identical copies side by side and move by exactly one copy width, so no gap or seam ever appears; check both edges of the screen.
-- Motion: smooth easing, wheels/pedals/legs in sync with the speed, a slight bob for weight; use requestAnimationFrame or CSS animations with delta time; respect prefers-reduced-motion.
-- Fit every screen: the whole scene stays visible at 1280x720 and on a 390px phone (scale with viewBox/aspect-ratio, no fixed pixel heights that crop it).
-- Polish: one coherent colour palette, soft shadows/gradients, a title, and 1-3 small controls that make it fun (pause/play, speed, a sound or bell button) all working.
-- VERIFY with check_page, look at the screenshot carefully (cropped parts, seams, empty areas, overlapping parts), fix what you see, then check again.`;
+Aim for a finished, charming piece in ONE compact file (about 300-500 lines; reuse SVG <symbol>/<use> and CSS classes instead of repeating shapes):
+- Subject: personality plus 2-3 fitting props (e.g. a cow on a bike: scarf, bell, basket) and one secondary motion (tail, ears or scarf) on top of the main motion.
+- Scene: 3 layers (sky, middle hills/trees, near ground/road) moving at different speeds; a few small details so no big area is empty.
+- Seamless loops: a scrolling strip is 2 identical copies side by side moving by exactly one copy width (no gap or seam at either screen edge).
+- Fit: the whole scene visible at 1280x720 and on a 390px phone (viewBox/aspect-ratio, no fixed heights that crop it).
+- One palette, soft shadows, a title, and 1-2 small working controls (pause, speed).
+- Write it once, then check_page; fix only what the check or the screenshot shows (cropping, seams, overlaps, errors). Do not keep adding features after it passes.`;
 const VISUAL_RE = /animation|animat|อนิเมชัน|แอนิเมชัน|อนิเมชั่น|แอนิเมชั่น|การ์ตูน|cartoon|illustrat|ภาพวาด|วาดภาพ|เกม|\bgame\b|landing|หน้าแรก|เว็บไซต์|website|portfolio|โปสเตอร์|poster|svg|canvas|three\.?js|\b3d\b|สามมิติ|ฉาก|scene/i;
 const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
 - Start with roblox op=info, then op=tree on the parts you need (not the whole game). Use op=find to locate scripts/objects; op=read before you edit a script.
