@@ -1,7 +1,7 @@
 // ---------- โหมด Kyber Harness (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
 // เว็บ: รันในเครื่องเสมือนบนคลาวด์ (/api/cowork) · แอป Desktop: รันในเครื่องลูกค้า ในโฟลเดอร์ที่เลือก (astraDesktop.agent)
 // โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Harness (Pro ขึ้นไป)
-const CW_MODEL = 'Claude Sonnet 5.5 Eco';
+const CW_MODEL = 'Claude Sonnet 5.5';
 const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: !!(window.astraDesktop?.agent), folder: null, busy: false };
 const CW_TPL = [
   ['sheet', 'ปิดยอดรายเดือน', 'สรุปยอดขาย/รายจ่ายจากไฟล์ที่แนบ ทำ Excel สรุปรายเดือน (สูตรรวม กำไร % เติบโต + กราฟ) และรายงาน Word 1 หน้า'],
@@ -14,7 +14,7 @@ const CW_TPL = [
 const cwExt = p => (/\.(\w+)$/.exec(p)?.[1] || '').toLowerCase();
 const cwIcon = p => ({ xlsx: 'sheet', csv: 'sheet', docx: 'filetext', pdf: 'filetext', pptx: 'layers', png: 'image', jpg: 'image', jpeg: 'image', md: 'filetext', txt: 'filetext', html: 'web' })[cwExt(p)] || 'file';
 const cwOk = () => !!me?.plan?.cowork;
-const cwModel = () => me.models.find(m => m.name === CW_MODEL);
+const cwModel = () => me.models.find(m => m.name === CW_MODEL) || me.models.find(m => /^Claude (Sonnet|Opus)/.test(m.name)); // ชื่อหลักไม่มีในแพลน: ใช้ Claude Sonnet/Opus ตัวอื่นที่มี
 const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file: 'Writing file', edit_file: 'Editing file', list_dir: 'Looking at folder', glob: 'Finding files', grep: 'Searching files', web_search: 'Searching the web', web_fetch: 'Reading web page', browser: 'Using browser', make_document: 'Creating document', read_document: 'Reading document', todo_write: 'Updating plan', ask_user: 'Asking you' };
 
 // ---------- รายการงาน (แถบข้าง) ----------
