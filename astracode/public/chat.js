@@ -418,6 +418,7 @@ function mpill(m) {
   el.onclick = () => $('#mdl')?.click();
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
+document.addEventListener('kyber:mst', () => modelUI()); // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
 function modelUI() {
   const m = curModel();
   estSoon(); mpill(m);
