@@ -40,3 +40,28 @@ test('web page work counts as verified only after check_page (a script that just
   await runAgent({ base: 'http://x', key: 'k', model: 'm', messages: [{ role: 'user', content: 'make a page' }], tools, callTool: async name => name === 'bash' ? 'exit 0\nok' : 'ok', fetchImpl, maxRounds: 10 });
   assert.ok(sent.some(m => /Open every page you changed with check_page/.test(String(m.content))), 'gate asks for the page check');
 });
+const fakeRun = (calls) => { let n = 0; const sent = []; return { sent, fetchImpl: async (u, init) => { const body = JSON.parse(init.body); sent.push(body.messages); const c = calls[n++] || []; const chunks = c.length ? [{ choices: [{ delta: { tool_calls: c.map(([name, a], i) => ({ index: i, id: 'c' + n + i, type: 'function', function: { name, arguments: JSON.stringify(a) } })) } }] }] : [{ choices: [{ delta: { content: 'done' } }] }];
+  return new Response(chunks.map(x => 'data: ' + JSON.stringify(x) + '\n\n').join('') + 'data: [DONE]\n\n', { status: 200 }); } }; };
+const toolDefs = names => names.map(name => ({ type: 'function', function: { name, parameters: { type: 'object', properties: {} } } }));
+test('big task: edits are blocked until the user approves the plan from propose_plan', async () => {
+  const { runAgent } = require('../agent'); const asked = [], done = [];
+  const f = fakeRun([[['write_file', { path: 'a.js', content: 'x' }]], [['propose_plan', { plan: '1. edit a.js' }]], [['write_file', { path: 'a.js', content: 'x' }]], []]);
+  await runAgent({ base: 'http://x', key: 'k', model: 'm', planGate: true, messages: [{ role: 'user', content: 'ทำระบบ:\n1. login\n2. cart\n3. pay' }], tools: toolDefs(['write_file', 'propose_plan', 'ask_user']), fetchImpl: f.fetchImpl, maxRounds: 8, verifyGate: false,
+    callTool: async (name, a) => { if (name === 'ask_user') { asked.push(a.question); return 'อนุมัติแผน'; } done.push(name); return 'ok'; } });
+  assert.equal(asked.length, 1); assert.match(asked[0], /edit a\.js/);
+  assert.deepEqual(done, ['write_file'], 'first write blocked, the one after approval ran');
+});
+test('finished background jobs are reported in the next round; skills load on demand', async () => {
+  const { runAgent } = require('../agent'); let once = true;
+  const f = fakeRun([[['read_file', { path: 'a' }]], []]);
+  await runAgent({ base: 'http://x', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools: toolDefs(['read_file']), fetchImpl: f.fetchImpl, maxRounds: 5, callTool: async () => 'ok', notices: () => once ? (once = false, ['background job bg1 finished with exit 0']) : [] });
+  assert.ok(f.sent[0].some(m => /bg1 finished/.test(String(m.content))));
+  const ws = new Workspace(tmp()); assert.match(await ws.call('skill', { name: 'visual' }), /Skill: visual/); assert.match(await ws.call('skill', { name: 'nope' }), /Available: visual/);
+  const { skillsFor } = require('../skills'), seen = new Set(); assert.match(skillsFor('ทำ animation วัว', seen), /visual/); assert.equal(skillsFor('ทำ animation อีก', seen), '', 'not added twice');
+});
+test('task helpers get a role prompt (explore / plan)', async () => {
+  let got; const ws = new Workspace(tmp(), { subagent: async (t, p, type) => { got = type; return 'report'; } });
+  await ws.call('task', { description: 'find', prompt: 'x', agent_type: 'plan' }); assert.equal(got, 'plan');
+  await ws.call('task', { description: 'find', prompt: 'x' }); assert.equal(got, 'explore');
+  assert.match(require('../agenttools').SUB_ROLE.plan, /implementation/);
+});

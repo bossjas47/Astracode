@@ -76,7 +76,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -107,6 +107,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       const text = typeof m === 'string' ? m : String(m?.text || ''), imgs = typeof m === 'string' ? [] : (m?.images || []).filter(u => /^data:image\//.test(u)).slice(0, 4);
       messages.push({ role: 'user', content: imgs.length && seeImages ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text + (imgs.length ? `\n(แนบรูป ${imgs.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้)` : '') });
       onEvent({ type: 'steer' });
+    }
+    for (const n of (notices?.() || [])) { messages.push({ role: 'user', content: '[Kyber Harness] ' + n }); onEvent({ type: 'info', text: 'งานเบื้องหลังเสร็จแล้ว' }); } // งานเบื้องหลังจบ: บอกเองรอบถัดไป ไม่ต้องวนเช็ก
+    if (round === 0 && depth === 0 && planGate && tools.some(t => t.function?.name === 'propose_plan')) { // งานใหญ่: สำรวจก่อน → เสนอแผนให้ผู้ใช้อนุมัติ → ค่อยแก้ (แบบ plan mode ของ Claude Code)
+      const ask = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '';
+      if (ask.length >= 600 || (ask.match(/^\s*(\d+[.)]|[-*•])\s+\S/gm) || []).length >= 3) { state.planNeeded = true; messages.push({ role: 'user', content: '[Kyber Harness] This is a big task. First explore with read-only tools (or task helpers), then call propose_plan with a short plan (goal, numbered steps with the files you will change, how you will verify) and wait for the user\'s approval before changing anything.' }); onEvent({ type: 'info', text: 'งานใหญ่: ให้ AI เสนอแผนให้อนุมัติก่อนแก้' }); }
     }
     if (slimOld) stats.slimmed = (stats.slimmed || 0) + slim(messages, SLIM_MIN, state.changed); // slimOld=false: ใช้วัดเทียบกับโปรแกรม AI ทั่วไปที่ไม่ย่อ
     if (JSON.stringify(messages).length > compactAt) await compact({ post, model: summaryModel || helperModel || model, messages, onEvent, state, pinned }); // ย่อบทสนทนาด้วยโมเดลประหยัด (ถ้ามี)
@@ -246,6 +251,13 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       let out;
       if (invalid) out = `Error: invalid arguments for ${name}: ${invalid}. Expected parameters: ${describeParams(schemas.get(name))}. Call it again with corrected arguments.`;
       else if (depth > 0 && name === 'task') out = 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
+      else if (name === 'propose_plan') {
+        if (!state.planNeeded || state.planApproved) out = 'Plan noted. Carry on.';
+        else { const ans = String(await Promise.resolve(callTool('ask_user', { question: 'แผนงาน (อนุมัติก่อนเริ่มแก้)\n\n' + String(args.plan || '').slice(0, 6000), options: ['อนุมัติแผน', 'ให้แก้แผน'] }, tc)).catch(e => 'Error: ' + e.message));
+          if (/^Error/.test(ans) || /อนุมัติแผน|approve|^\s*(ok|yes|ได้|ตกลง)/i.test(ans)) { state.planApproved = true; out = 'The user approved the plan. Carry it out now, step by step, and verify.'; }
+          else out = `The user wants changes to the plan: ${ans.slice(0, 2000)}\nRevise the plan and call propose_plan again.`; }
+      }
+      else if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) out = 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
       else { try { out = await callTool(name, args, tc); } catch (e) { out = 'Error: ' + e.message; } }
       if (out && typeof out === 'object') { images.push(...(out.images || [])); out = out.text ?? ''; } // MCP / ภาพหน้าเว็บ ที่ส่งรูปมา
       out = maskSecrets(out);

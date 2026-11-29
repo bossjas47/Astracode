@@ -57,6 +57,21 @@ const ROBLOX_RE = /roblox|โรบล็อก|โรบลอก|\bluau\b|\brb
 
 const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.glb\b|\.gltf\b|gltf|โมเดล\s*3|สามมิติ|แอนิเมชัน\s*3|อนิเมชัน\s*3/i;
 // เลือกสกิลที่ใส่ใน prompt: วินัยเขียนโค้ดเสมอ (งานโค้ด) · Three.js เมื่อคำสั่งหรือโปรเจกต์เกี่ยวกับ 3D
+// สกิลแบบโหลดตามต้องการ (แบบ Claude Code): ใน prompt มีแค่รายชื่อ + คำอธิบาย · ข้อความเต็มโหลดด้วยเครื่องมือ skill หรือใส่ให้อัตโนมัติเมื่อคำสั่งตรงสกิล
+const SKILL_LIST = [
+  { name: 'visual', desc: 'new visual pages: animation, game, illustration, landing page', re: null },
+  { name: 'threejs', desc: '3D scenes, WebGL, three.js, .glb/.gltf models', re: null },
+  { name: 'roblox', desc: 'Roblox Studio / Luau with the roblox tool', re: null },
+  { name: 'coding', desc: 'coding discipline for multi-step code changes', re: null },
+];
+const skillText = name => ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
+const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + SKILL_LIST.map(x => `${x.name} (${x.desc})`).join(' · ');
+// สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
+function skillsFor(text, loaded = new Set()) {
+  const out = [];
+  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
+}
 function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
   const out = [];
   if (code) out.push(CODING_SKILL);
@@ -132,4 +147,4 @@ function pickStrong(models = [], current = '', always = false) {
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));
   return STRONG.find(id => ok.has(id)) || current || null;
 }
-module.exports = { VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
+module.exports = { SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };

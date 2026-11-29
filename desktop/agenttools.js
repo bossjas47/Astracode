@@ -23,7 +23,9 @@ const AGENT_TOOLS = [
   fn('web_fetch', 'Download a web page or file as text (HTML is converted to text). Max 40,000 characters.', { url: S('http(s) URL') }, ['url']),
   fn('web_search', 'Search the web. Returns titles, URLs and snippets.', { query: S('Search query') }, ['query']),
   fn('screenshot_url', 'Open a web page (e.g. your dev server http://localhost:5173) in a hidden browser and look at a screenshot of it, to check the UI visually.', { url: S('http(s) URL'), width: N('Viewport width, default 1280') }, ['url']),
-  fn('task', 'Hand a self-contained research sub-task to a helper agent that can only read files and search (no edits, no commands). Several task calls in one reply run in parallel. Returns the helper\'s report.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back') }, ['description', 'prompt']),
+  fn('task', 'Hand a self-contained sub-task to a helper agent with its own context (read and search only: no edits, no commands). Several task calls in one reply run in parallel. agent_type: explore = find files/code fast and report paths, lines and roles; plan = read the code and design an implementation plan (steps, files, risks, checks); general = any other research. Returns the helper\'s report, so your own context stays small.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back'), agent_type: { type: 'string', enum: ['explore', 'plan', 'general'], description: 'Helper role, default explore' } }, ['description', 'prompt']),
+  fn('skill', 'Load the full instructions of a skill listed in the system prompt (e.g. visual, threejs, roblox) before doing that kind of work.', { name: S('Skill name') }, ['name']),
+  fn('propose_plan', 'Big task: after exploring (read-only), send your plan for the user to approve before you change anything. Short: the goal, numbered steps with the files you will change, and how you will verify.', { plan: S('The plan in the user\'s language') }, ['plan']),
   fn('android_tools', 'Prepare tools for Android APK work (apktool to decode/rebuild, jadx to read Java, a signer) and get the exact commands. Downloads/installs what is missing the first time. Call this before working on any .apk file.', {}),
   fn('multi_edit', 'Make several exact replacements in ONE file atomically: every edit must match or nothing is written. Edits apply in order, each on the result of the previous one. Prefer this over many edit_file calls on the same file.', { path: S('File path'), edits: { type: 'array', description: 'Replacements, applied in order', items: { type: 'object', properties: { old_string: S('Exact existing text'), new_string: S('Replacement text'), replace_all: B('Replace every occurrence') }, required: ['old_string', 'new_string'] } } }, ['path', 'edits']),
   fn('apply_patch', 'Create, update, delete or move text files with ONE patch; prefer it over several edit calls when a change spans several files or separate places in a file. The whole patch is checked first; if any hunk does not match, nothing is changed. Read a file before updating it.', { input: S('Patch text: *** Begin Patch, then for each file one of: "*** Add File: path" followed by lines starting with +; "*** Delete File: path"; "*** Update File: path" (optionally "*** Move to: new/path") followed by hunks that start with "@@" (optionally "@@ <a line near the change, e.g. a function signature>") and contain lines starting with " " (unchanged context, 2-3 lines around each change), "-" (removed) or "+" (added). End with *** End Patch.') }, ['input']),
@@ -33,8 +35,9 @@ const AGENT_TOOLS = [
   fn('notes', 'Your working memory for this task. action=add saves a short note (decision, file role, command that works, what is left); action=list shows all notes. Notes are kept even when the conversation is summarized.', { action: { type: 'string', enum: ['add', 'list'] }, text: S('For add: the note (one or two lines)') }, ['action']),
   fn('todo_write', 'Keep a short task list for multi-step work; the user sees it live. Send the whole list each time.', { todos: { type: 'array', items: { type: 'object', properties: { content: S('Task'), status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, ['todos']),
 ];
-const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', apply_patch: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
-const READ_ONLY = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search', 'screenshot_url', 'todo_write', 'task', 'notes', 'check_page']); // โหมดวางแผน
+const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', skill: 'none', propose_plan: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', apply_patch: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
+const READ_ONLY = new Set(['skill', 'propose_plan', 'read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search', 'screenshot_url', 'todo_write', 'task', 'notes', 'check_page']); // โหมดวางแผน
+const SUB_ROLE = { explore: 'You are an Explore helper: find the relevant files and code quickly (glob/grep first, read only what matters). Report the paths with line numbers, each file\'s role in one line, and the key facts the main agent asked for. Under 300 words. No edits.', plan: 'You are a Plan helper: read the relevant code, then design the implementation: numbered steps naming the files and functions to change, risks and edge cases, and the exact checks to run. No code longer than 5 lines. Under 400 words. No edits.', general: 'You are a helper agent doing ONE research sub-task for the main agent. You can only read and search. Finish with a concise report of findings (file paths, line numbers, facts, links).' };
 const SUB_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search']); // ผู้ช่วยค้น (subagent)
 // ถามผู้ใช้ (ใช้ร่วมกันในแอป: main.js จัดการคำตอบเอง · เครื่องเสมือนบนคลาวด์มีของตัวเองใน COWORK_TOOLS)
 const ASK_TOOL = fn('ask_user', 'Ask the user ONE question when the task is unclear or a decision is theirs (which file, which option, missing info). Prefer 2-4 short options. Waits for the answer. Do not ask about things you can find out yourself.', { question: S('The question, in the user\'s language'), options: { type: 'array', items: { type: 'string' }, description: '2-4 short choices (optional)' } }, ['question']);
@@ -325,6 +328,7 @@ class Workspace {
   // เทอร์มินัล: จำโฟลเดอร์ปัจจุบันข้ามคำสั่ง (ต่อท้ายคำสั่งให้พิมพ์ cwd + exit code แล้วตัดออกจากผลลัพธ์)
   async bash(a) {
     const cmd = String(a.command || '').trim(); if (!cmd) return 'Error: คำสั่งว่าง';
+    if (this.hooks?.before_bash) { const h = await runCmd(this.root, this.hooks.before_bash.replace(/\{command\}/g, JSON.stringify(cmd)), { timeout: 30e3, signal: this.signal }); if (h.code !== 0) return `Error: blocked by the project's before_bash hook (exit ${h.code}): ${(h.stdout + h.stderr).trim().slice(-800) || 'no reason given'}`; } // ฮุกของโปรเจกต์: ตรวจ/บล็อกคำสั่งก่อนรัน
     if (a.background) {
       const id = 'bg' + (++this.n), ac = new AbortController(), job = { out: '', read: 0, done: null, ac, cmd };
       this.bg.set(id, job);
@@ -365,7 +369,10 @@ class Workspace {
     const r = await this.shot(u, Math.min(1920, Math.max(360, +a.width || 1280))), img = typeof r === 'string' ? r : r.image, logs = r?.logs || [];
     return { text: `ภาพหน้าจอของ ${u} (แนบด้านล่าง)${logs.length ? '\nข้อความใน console ของหน้าเว็บ:\n' + logs.join('\n') : '\nconsole ไม่มี error'}`, images: [img] };
   }
-  async task(a) { if (!this.subagent) return 'Error: ไม่มีผู้ช่วย'; return await this.subagent(String(a.description || 'งานย่อย').slice(0, 60), String(a.prompt || '')); }
+  async task(a) { if (!this.subagent) return 'Error: ไม่มีผู้ช่วย'; const type = ['explore', 'plan', 'general'].includes(a.agent_type) ? a.agent_type : 'explore'; return await this.subagent(String(a.description || 'งานย่อย').slice(0, 60), String(a.prompt || ''), type); }
+  async skill(a) { const { skillText } = require('./skills'); return skillText(String(a.name || '')) || 'Error: no skill with that name. Available: ' + require('./skills').SKILL_LIST.map(x => x.name).join(', '); }
+  async propose_plan() { return 'Error: plan approval is not available here; continue with the plan you wrote.'; } // ตัวคุมรอบจัดการเองเมื่อมีผู้ใช้ให้ถาม
+  drainNotices() { const out = []; for (const [id, j] of this.bg) if (j.done != null && !j.noticed) { j.noticed = true; const tail = j.out.slice(j.read).replace(j.mark ? new RegExp(j.mark + '.*?' + j.mark + '\\d+\\n?', 's') : /$^/, '').slice(-1500); out.push(`background job ${id} (${String(j.cmd).slice(0, 80)}) finished with exit ${j.done}${tail.trim() ? ':\n' + tail : ''}`); j.read = j.out.length; } return out; }
   async notes(a) {
     this.notesList ||= [];
     if (a.action === 'add') { const t = String(a.text || '').trim().slice(0, 500); if (!t) return 'Error: text is empty'; this.notesList.push(t); if (this.notesList.length > 40) this.notesList.shift(); return `บันทึกโน้ตแล้ว (${this.notesList.length} ข้อ)`; }
@@ -511,7 +518,7 @@ async function wantsAndroid(root, text = '') {
   await scan(path.resolve(root), 0); return hit;
 }
 // ชุดเครื่องมือของงาน: ล็อกไว้ทั้ง session (ไม่เปลี่ยนตามโหมด) เพื่อให้ prompt cache ใช้ต่อได้ · android = เปิดแล้วเปิดตลอด
-const toolsFor = ({ android = false } = {}) => AGENT_TOOLS.filter(t => android || t.function.name !== 'android_tools');
+const toolsFor = ({ android = false, plan = false } = {}) => AGENT_TOOLS.filter(t => (android || t.function.name !== 'android_tools') && (plan || t.function.name !== 'propose_plan')); // propose_plan เฉพาะเมื่อเปิดการอนุมัติแผน
 
 async function projectRules(root) {
   // กติกาโปรเจกต์: ชื่อใหม่ KYBER.md ก่อน แล้วชื่อเดิม ASTRA.md / CLAUDE.md / AGENTS.md
@@ -519,7 +526,7 @@ async function projectRules(root) {
   return '';
 }
 
-async function projectHooks(root) { try { const h = JSON.parse(await fs.readFile(path.join(root, '.astra', 'hooks.json'), 'utf8')); return h && typeof h.after_edit === 'string' && h.after_edit.trim() ? { after_edit: h.after_edit.trim().slice(0, 300) } : null; } catch { return null; } }
+async function projectHooks(root) { try { const h = JSON.parse(await fs.readFile(path.join(root, '.astra', 'hooks.json'), 'utf8')); const out = {}; for (const k of ['after_edit', 'before_bash']) if (typeof h?.[k] === 'string' && h[k].trim()) out[k] = h[k].trim().slice(0, 300); return Object.keys(out).length ? out : null; } catch { return null; } } // after_edit: หลังแก้ไฟล์ ({file}) · before_bash: ก่อนรันคำสั่ง ({command}) exit ≠ 0 = บล็อก
 // คำสั่งลัดของโปรเจกต์: .astra/commands/<ชื่อ>.md → /ชื่อ ($ARGUMENTS = ข้อความหลังคำสั่ง)
 async function projectCommands(root) { const dir = path.join(root, '.astra', 'commands'), out = []; for (const f of await fs.readdir(dir).catch(() => [])) if (/^[\w-]{1,30}\.md$/.test(f)) out.push({ name: f.slice(0, -3), text: (await fs.readFile(path.join(dir, f), 'utf8').catch(() => '')).slice(0, 8000) }); return out.slice(0, 50); }
 
@@ -537,4 +544,4 @@ function cleanPlugin(m) {
 const { validateArgs } = require('./agent');
 const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
+module.exports = { SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
