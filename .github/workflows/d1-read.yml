@@ -1,0 +1,30 @@
+# ชั่วคราว (อ่านอย่างเดียว · ผู้ใช้อนุญาตอ่าน D1 ทุกครั้ง): error ของแชต 2 วันล่าสุด และลำดับบทบาทข้อความ (ไม่ดึงอีเมล ไม่ดึงเนื้อหาแชต) แล้วลบ workflow นี้ทิ้ง
+name: D1 read chat errors (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-read.yml']
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { echo "## $1"; npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$2" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          F="(strftime('%s','now')-2*86400)*1000"
+          q by_model "SELECT e.model_id, m.name, e.kind, COUNT(*) n FROM events e LEFT JOIN models m ON m.id=e.model_id WHERE e.kind IN ('error','refused') AND e.created_at>=$F GROUP BY e.model_id, e.kind ORDER BY n DESC LIMIT 25"
+          q lite_detail "SELECT e.kind, substr(e.detail,1,110) d, COUNT(*) n, datetime(MAX(e.created_at)/1000,'unixepoch','+7 hours') last FROM events e WHERE e.model_id=68 AND e.kind IN ('error','refused') AND e.created_at>=$F GROUP BY e.kind, d ORDER BY n DESC LIMIT 20"
+          q top_detail "SELECT substr(e.detail,1,90) d, COUNT(*) n, COUNT(DISTINCT e.model_id) models FROM events e WHERE e.kind IN ('error','refused') AND e.created_at>=$F GROUP BY d ORDER BY n DESC LIMIT 20"
+          q refusal_hours "SELECT strftime('%m-%d %H', datetime(created_at/1000,'unixepoch','+7 hours')) h, COUNT(*) n FROM events WHERE kind IN ('error','refused') AND detail LIKE '%pool refused%' AND created_at>=$F GROUP BY h ORDER BY h"
+          q dangling_chats "SELECT COUNT(*) chats FROM chats c WHERE (SELECT role FROM messages WHERE chat_id=c.id ORDER BY id DESC LIMIT 1)='user' AND (SELECT MAX(created_at) FROM messages WHERE chat_id=c.id)>=$F"
+          q double_user "SELECT COUNT(DISTINCT a.chat_id) chats, COUNT(*) pairs FROM messages a JOIN messages b ON b.chat_id=a.chat_id AND b.id=(SELECT MIN(id) FROM messages WHERE chat_id=a.chat_id AND id>a.id) WHERE a.role='user' AND b.role='user' AND a.created_at>=$F"
+          q double_asst "SELECT COUNT(DISTINCT a.chat_id) chats, COUNT(*) pairs FROM messages a JOIN messages b ON b.chat_id=a.chat_id AND b.id=(SELECT MIN(id) FROM messages WHERE chat_id=a.chat_id AND id>a.id) WHERE a.role='assistant' AND b.role='assistant' AND a.created_at>=$F"
+          q lite_chats_seq "SELECT a.chat_id % 9973 c, group_concat(substr(a.role,1,1) || CASE WHEN a.model_id=68 THEN '8' ELSE '' END, '') seq FROM (SELECT * FROM messages WHERE created_at>=$F AND chat_id IN (SELECT chat_id FROM messages WHERE model_id=68 AND created_at>=$F GROUP BY chat_id) ORDER BY chat_id, id) a GROUP BY a.chat_id ORDER BY MAX(a.id) DESC LIMIT 15"
