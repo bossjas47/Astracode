@@ -321,7 +321,7 @@ function track(state, name, args, out, ok) {
     if (['write', 'edit', 'create', 'set', 'delete', 'run'].includes(args.op)) state.codeEditRound = state.round;
     if (args.op === 'play') { state.verifyRound = state.round; state.pageBad = /\[error\]/.test(out); }
   } // check_page = เปิดหน้าเว็บจริงตรวจ
-  if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
+  if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง|พบปัญหาการจัดวาง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
   const failed = !ok || (name === 'bash' && !envOnly && /^exit [1-9]\d*/.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);

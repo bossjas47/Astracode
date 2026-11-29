@@ -14,7 +14,7 @@ const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
-const { projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
+const { LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -396,7 +396,7 @@ const remoteCall = async (name, args) => { const r = await fetch(SITE + '/v1/mcp
 async function shotUrl(url, width, wait = 1500) {
   const w = new BrowserWindow({ show: false, width, height: 900, webPreferences: { partition: 'preview', sandbox: true, contextIsolation: true, offscreen: true } });
   const logs = []; w.webContents.on('console-message', (e, level, message, line, src) => { if (level >= 2 && logs.length < 30) logs.push(`[${level === 3 ? 'error' : 'warn'}] ${String(message).slice(0, 300)}${src ? ` (${String(src).split('/').pop()}:${line})` : ''}`); }); // error/warning ในหน้าเว็บ ให้ Agent เห็นโดยไม่ต้องให้ผู้ใช้แคป
-  try { const res = w.loadURL(url).catch(x => logs.push('[load] ' + x.message)); await Promise.race([res, new Promise((_, no) => setTimeout(() => no(new Error('โหลดหน้าเว็บไม่ทันใน 20 วินาที')), 20e3))]); await new Promise(ok => setTimeout(ok, wait)); const img = await w.webContents.capturePage(), jpg = img.resize({ width: Math.min(width, 1280) }).toJPEG(75); const canvases = await w.webContents.executeJavaScript('document.querySelectorAll("canvas").length').catch(() => null); return { image: 'data:image/jpeg;base64,' + jpg.toString('base64'), logs, bytes: jpg.length, canvases }; }
+  try { const res = w.loadURL(url).catch(x => logs.push('[load] ' + x.message)); await Promise.race([res, new Promise((_, no) => setTimeout(() => no(new Error('โหลดหน้าเว็บไม่ทันใน 20 วินาที')), 20e3))]); await new Promise(ok => setTimeout(ok, wait)); const img = await w.webContents.capturePage(), jpg = img.resize({ width: Math.min(width, 1280) }).toJPEG(75); const canvases = await w.webContents.executeJavaScript('document.querySelectorAll("canvas").length').catch(() => null), layout = await w.webContents.executeJavaScript(LAYOUT_PROBE).catch(() => []); return { image: 'data:image/jpeg;base64,' + jpg.toString('base64'), logs, bytes: jpg.length, canvases, layout, width }; }
   finally { w.destroy(); }
 }
 h('desk:agentRun', (e, o = {}) => runTask(o, e.sender));
@@ -428,7 +428,7 @@ async function runTask(o = {}, sender) {
       const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้รันคำสั่งนี้เองทุกครั้งหลัง Agent แก้ไฟล์?', detail: hooks.after_edit, buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
       if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: hooks.after_edit }; save(); } else hooks = null;
     }
-    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: (u, wait) => shotUrl(u, 1280, wait), // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
+    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt) => {

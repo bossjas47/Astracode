@@ -320,10 +320,28 @@ function serveDir(root) {
   });
   return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok({ origin: 'http://127.0.0.1:' + srv.address().port, close: () => { srv.closeAllConnections?.(); srv.close(); } })));
 }
+// ตรวจการจัดวางในหน้าเว็บ (รันในเบราว์เซอร์ตอน check_page): ล้นจอแนวนอน · ภาพ/canvas/svg ที่ถูกกรอบ overflow:hidden ตัดขอบ · เนื้อหาหลักหลุดจอ
+// โมเดลเล็กมองภาพหน้าจอแล้วไม่เห็นว่าฉากถูกตัด (วัดจริง: วัวปั่นจักรยานล้อหายบนจอคอม) → บอกเป็นข้อความตรง ๆ
+const LAYOUT_PROBE = `(() => { const out = [], W = innerWidth, H = innerHeight, de = document.scrollingElement || document.documentElement;
+  if (de.scrollWidth > W + 2) out.push('page is wider than the screen (' + de.scrollWidth + 'px > ' + W + 'px): horizontal scrollbar');
+  const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '');
+  for (const e of [...document.querySelectorAll('canvas,svg,img,video')].slice(0, 40)) {
+    if (e.closest('svg') !== e && e.tagName.toLowerCase() === 'svg' && e.parentElement?.closest('svg')) continue;
+    const r = e.getBoundingClientRect(); if (r.width < 120 || r.height < 80) continue;
+    for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a); if (!/hidden|clip/.test(cs.overflow + cs.overflowX + cs.overflowY)) continue;
+      const b = a.getBoundingClientRect(), cutH = Math.max(0, r.bottom - b.bottom) + Math.max(0, b.top - r.top), cutW = Math.max(0, r.right - b.right) + Math.max(0, b.left - r.left);
+      if (cutH > r.height * 0.06 || cutW > r.width * 0.06) out.push(name(e) + ' (' + Math.round(r.width) + 'x' + Math.round(r.height) + ') is cut off by its container ' + name(a) + ' (' + Math.round(b.width) + 'x' + Math.round(b.height) + ', overflow hidden): ' + Math.round(cutH / r.height * 100) + '% of its height and ' + Math.round(cutW / r.width * 100) + '% of its width are not visible');
+      break;
+    }
+    if (r.width > W * 0.5 && r.bottom > H * 1.02 && r.top < H * 0.8 && getComputedStyle(document.body).overflow === 'hidden') out.push(name(e) + ' goes below the screen and the page cannot scroll (body overflow hidden)');
+  }
+  return [...new Set(out)].slice(0, 6); })()`;
 // รายงานผลตรวจหน้าเว็บ: error ใน console · ภาพเกือบสีเดียว (ไฟล์ภาพเล็กมาก) = จอว่าง/ดำ เช่นฉาก 3D ไม่แสดง
+const layoutText = r => { const a = (r.layout || []).map(x => '- desktop ' + (r.width || 1280) + 'px: ' + x), m = (r.mobile || []).map(x => '- phone 390px: ' + x); return a.length || m.length ? `พบปัญหาการจัดวาง (layout problems, fix them so everything is visible on both screen sizes):\n${[...a, ...m].join('\n')}` : ''; };
 function pageReport(p, r = {}) {
   const logs = (r.logs || []).filter(l => !/GL Driver Message|favicon\.ico/.test(l)).slice(0, 30), errs = logs.filter(l => /error|failed|uncaught|404|not defined|cannot/i.test(l)), blank = r.bytes > 0 && r.bytes < 9000;
-  return [`ตรวจหน้า ${p} ในเบราว์เซอร์จริงแล้ว (ภาพหน้าจอด้านล่าง)`, errs.length ? `พบ error ${errs.length} รายการ:\n${errs.join('\n')}` : 'console ไม่มี error', logs.length > errs.length ? 'คำเตือนอื่น:\n' + logs.filter(l => !errs.includes(l)).join('\n') : '', blank ? 'คำเตือน: หน้าจอดูเหมือนว่าง/สีเดียว (ฉาก 3D หรือเนื้อหาอาจไม่แสดง) ตรวจกล้อง แสง ขนาดวัตถุ และลูปเรนเดอร์' : '', r.canvases != null ? `canvas บนหน้า: ${r.canvases}` : ''].filter(Boolean).join('\n\n');
+  return [`ตรวจหน้า ${p} ในเบราว์เซอร์จริงแล้ว (ภาพหน้าจอด้านล่าง)`, errs.length ? `พบ error ${errs.length} รายการ:\n${errs.join('\n')}` : 'console ไม่มี error', logs.length > errs.length ? 'คำเตือนอื่น:\n' + logs.filter(l => !errs.includes(l)).join('\n') : '', blank ? 'คำเตือน: หน้าจอดูเหมือนว่าง/สีเดียว (ฉาก 3D หรือเนื้อหาอาจไม่แสดง) ตรวจกล้อง แสง ขนาดวัตถุ และลูปเรนเดอร์' : '', r.canvases != null ? `canvas บนหน้า: ${r.canvases}` : '', layoutText(r)].filter(Boolean).join('\n\n');
 }
 // แผนที่โปรเจกต์ตอนเริ่มงาน: โครงไฟล์ 2 ชั้น + คำสั่ง build/test + ไลบรารีหลัก → โมเดลเดาน้อยลงและเรียกเครื่องมือสำรวจน้อยลง
 // checks = คำสั่งตรวจงานของโปรเจกต์ (ใช้กับ "ตรวจงานก่อนจบ") · โฟลเดอร์ home ของผู้ใช้: ไม่ทำแผนที่ (ไฟล์ส่วนตัว/ไม่ใช่โปรเจกต์)
@@ -446,4 +464,4 @@ function cleanPlugin(m) {
 const { validateArgs } = require('./agent');
 const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
+module.exports = { LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };

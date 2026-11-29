@@ -2,6 +2,7 @@
 // เครื่องแยกต่องาน ทิ้งหลังจบ · ไม่มีคุกกี้/รหัสผ่านของลูกค้า (ล็อกอินเว็บที่ต้องใช้บัญชีลูกค้าไม่ได้ ต้องให้ลูกค้าบอกข้อมูลเอง)
 const fs = require('fs/promises');
 const path = require('path');
+const { LAYOUT_PROBE } = require(path.join(process.env.AGENT_LIB || path.join(__dirname, 'app'), 'agenttools')); // ตรวจการจัดวาง (ไฟล์เดียวกับแอปคอม)
 
 const S = d => ({ type: 'string', description: d });
 const BROWSER_TOOL = { type: 'function', function: { name: 'browser', description: 'Use a real Chromium browser in your sandbox. Actions: "open" (url), "read" (page text + numbered links/buttons/inputs), "click" (target = number from read, CSS selector or visible text), "type" (target + text; set submit=true to press Enter), "press" (key, e.g. Enter, PageDown), "screenshot" (saved as a PNG in the working folder and shown to the user), "back". Prefer web_fetch for plain pages; use this for pages that need JavaScript, clicking or forms. Never type passwords or payment details. When a page needs the user\'s own login, a captcha or a payment, use action "handoff": the user takes over this same browser on their screen, does it, and you continue logged in (the session stays for this task).', parameters: { type: 'object', properties: {
@@ -83,8 +84,9 @@ async function pageCheck(url, wait = 1500, local = null) { // local = origin ข
   try {
     await pg.goto(url, { waitUntil: 'load', timeout: 20000 }).catch(e => logs.push('[error] ' + e.message.slice(0, 200)));
     await pg.waitForTimeout(wait);
-    const img = await pg.screenshot({ type: 'jpeg', quality: 70 }), canvases = await pg.evaluate(() => document.querySelectorAll('canvas').length).catch(() => null);
-    return { image: 'data:image/jpeg;base64,' + img.toString('base64'), logs, bytes: img.length, canvases };
+    const img = await pg.screenshot({ type: 'jpeg', quality: 70 }), canvases = await pg.evaluate(() => document.querySelectorAll('canvas').length).catch(() => null), layout = await pg.evaluate(LAYOUT_PROBE).catch(() => []);
+    await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(Math.min(wait, 800)); const mobile = await pg.evaluate(LAYOUT_PROBE).catch(() => []); // จอมือถือ: ตรวจการจัดวางอีกรอบ
+    return { image: 'data:image/jpeg;base64,' + img.toString('base64'), logs, bytes: img.length, canvases, layout, mobile, width: 1280 };
   } finally { await ctx.close().catch(() => {}); }
 }
 module.exports = { pageCheck, BROWSER_TOOL, browserTool, htmlToPdf, closeBrowser, liveStart, liveEnd, liveShot, liveInput };
