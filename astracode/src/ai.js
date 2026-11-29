@@ -93,7 +93,8 @@ export function nearEffort(errText, cur) {
 }
 // เพดาน output ตามค่ายของโมเดล (ไม่ส่ง = ผู้ให้บริการบางรายใช้ค่าน้อยจนคิดหมดก่อนตอบ) · ค่ายที่ไม่รู้เพดานไม่ส่ง เพราะค่าเกินอาจถูกปฏิเสธ
 export const gptMax = m => { const a = m.api_model || ''; return /^(gpt|o\d|gemini|qwen)/i.test(a) ? 256000 : /^deepseek/i.test(a) ? 356000 : /claude|sonnet|opus|haiku/i.test(a) ? 64000 : /kimi|moonshot|glm|grok|minimax/i.test(a) ? 32000 : undefined; }; // ไม่ส่ง = ผู้ให้บริการ/gateway ใช้ค่าเริ่มต้นต่ำ (4-8K) งานเขียนไฟล์ใหญ่ถูกตัดกลาง
-const capOut = (m, want) => { const cap = gptMax(m); return want && cap ? Math.min(want, cap) : want || cap; }; // ลูกค้า API ขอเกินเพดาน: ลดให้ ไม่ปล่อยให้ผู้ให้บริการปฏิเสธ
+const outCapSeen = new Map(); // เพดาน output ที่ผู้ให้บริการบอกกลับมา (400 "no greater than N") จำไว้ต่อ isolate ไม่ต้องโดนปฏิเสธซ้ำทุกคำขอ
+const capOut = (m, want) => { const cap = outCapSeen.get(m.id) || gptMax(m); return want && cap ? Math.min(want, cap) : want || cap; }; // ลูกค้า API ขอเกินเพดาน: ลดให้ ไม่ปล่อยให้ผู้ให้บริการปฏิเสธ
 // บาง pool (เช่น L6 Kiro ของ Fable 5.2) แอบต่อท้ายคำตอบด้วยตัวอักษรล่องหนเป็นลายน้ำ ~36 ตัว → ติดไปในโค้ด/ไฟล์ลูกค้าจนพัง
 // ลบทิ้งทุกโมเดล: zero-width space/non-joiner/word joiner/BOM ทั้งหมด · ZWJ (U+200D) เก็บเฉพาะที่อยู่ระหว่างอีโมจิ (เช่น 👨‍👩‍👧)
 const ZW = /[\u200b\u200c\u2060\ufeff]/g, ZWJ_BAD = /(?<![\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F])\u200d|\u200d(?!\p{Extended_Pictographic})/gu, ZW_ANY = /[\u200b-\u200d\u2060\ufeff]/;
@@ -334,6 +335,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     let res = await busyRetry(post);
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
+    if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     let usage = null, inThink = false, tagBuf = '';

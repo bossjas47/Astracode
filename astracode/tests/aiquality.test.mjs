@@ -113,3 +113,13 @@ test('plain chat: a short non-code answer is not re-checked and has no plan prom
   assert.equal(seen.length, 1); assert.doesNotMatch(JSON.stringify(seen[0].messages), /short plan/);
   fm.close();
 });
+
+test('a pool with a lower output cap ("no greater than 128000") is retried at that cap, and the cap is remembered', async () => {
+  let fm; fm = await fakeModel((req, res, body) => { if (body.max_tokens > 128000) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'max output tokens must be positive integers no greater than 128000 for this model.' } })); return; } fm.sse(res, 'ok'); });
+  const { callModel } = await import('../src/ai.js');
+  const m = { id: 9901, provider: 'openai', api_model: 'deepseek-v4.1-flash-1017-uncensored-cheap', base_url: fm.url, key_name: 'K' };
+  const run = async () => { let t = ''; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], {})) if (e.t) t += e.t; return t; };
+  assert.equal(await run(), 'ok'); assert.deepEqual(fm.hits.map(h => h.body.max_tokens), [356000, 128000]);
+  assert.equal(await run(), 'ok'); assert.equal(fm.hits.at(-1).body.max_tokens, 128000); assert.equal(fm.hits.length, 3, 'second call goes straight to the cap');
+  fm.close();
+});
