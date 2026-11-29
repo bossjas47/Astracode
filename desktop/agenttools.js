@@ -26,13 +26,14 @@ const AGENT_TOOLS = [
   fn('task', 'Hand a self-contained research sub-task to a helper agent that can only read files and search (no edits, no commands). Several task calls in one reply run in parallel. Returns the helper\'s report.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back') }, ['description', 'prompt']),
   fn('android_tools', 'Prepare tools for Android APK work (apktool to decode/rebuild, jadx to read Java, a signer) and get the exact commands. Downloads/installs what is missing the first time. Call this before working on any .apk file.', {}),
   fn('multi_edit', 'Make several exact replacements in ONE file atomically: every edit must match or nothing is written. Edits apply in order, each on the result of the previous one. Prefer this over many edit_file calls on the same file.', { path: S('File path'), edits: { type: 'array', description: 'Replacements, applied in order', items: { type: 'object', properties: { old_string: S('Exact existing text'), new_string: S('Replacement text'), replace_all: B('Replace every occurrence') }, required: ['old_string', 'new_string'] } } }, ['path', 'edits']),
+  fn('apply_patch', 'Create, update, delete or move text files with ONE patch; prefer it over several edit calls when a change spans several files or separate places in a file. The whole patch is checked first; if any hunk does not match, nothing is changed. Read a file before updating it.', { input: S('Patch text: *** Begin Patch, then for each file one of: "*** Add File: path" followed by lines starting with +; "*** Delete File: path"; "*** Update File: path" (optionally "*** Move to: new/path") followed by hunks that start with "@@" (optionally "@@ <a line near the change, e.g. a function signature>") and contain lines starting with " " (unchanged context, 2-3 lines around each change), "-" (removed) or "+" (added). End with *** End Patch.') }, ['input']),
   fn('git_inspect', 'Read-only git information for the working folder (never changes the repo): status, diff (working tree, or staged=true), log, or show a commit. Use it to review your own changes before you finish.', { op: { type: 'string', enum: ['status', 'diff', 'log', 'show'], description: 'What to show' }, path: S('Limit to this file or folder'), staged: B('diff: show staged changes'), ref: S('Commit/branch, e.g. HEAD~1 (show, log, or diff against it)'), limit: N('log: number of commits, default 20') }, ['op']),
   fn('check_syntax', 'Check one file for syntax errors without running it: JavaScript (node --check), JSON, Python (ast). TypeScript/JSX use the project\'s own typescript package when installed. Files you edit are checked automatically; use this for other files.', { path: S('File path') }, ['path']),
   fn('check_page', 'Open a local HTML file (or http URL) in a real browser, wait for it to render, and return the console errors plus a screenshot. Use it to verify web pages, games and three.js 3D scenes after you write them; fix every error and blank screen it reports.', { path: S('HTML file in the project, e.g. index.html (or a full http URL)'), wait_ms: N('Extra wait for animations/models to load, default 1500') }, ['path']),
   fn('notes', 'Your working memory for this task. action=add saves a short note (decision, file role, command that works, what is left); action=list shows all notes. Notes are kept even when the conversation is summarized.', { action: { type: 'string', enum: ['add', 'list'] }, text: S('For add: the note (one or two lines)') }, ['action']),
   fn('todo_write', 'Keep a short task list for multi-step work; the user sees it live. Send the whole list each time.', { todos: { type: 'array', items: { type: 'object', properties: { content: S('Task'), status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, ['todos']),
 ];
-const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
+const KIND = { read_file: 'read', list_dir: 'read', glob: 'read', grep: 'read', web_fetch: 'net', web_search: 'net', screenshot_url: 'net', task: 'none', todo_write: 'none', notes: 'none', check_page: 'read', android_tools: 'bash', bash_output: 'none', kill_bash: 'none', write_file: 'edit', edit_file: 'edit', multi_edit: 'edit', apply_patch: 'edit', bash: 'bash', git_inspect: 'read', check_syntax: 'read' };
 const READ_ONLY = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search', 'screenshot_url', 'todo_write', 'task', 'notes', 'check_page']); // โหมดวางแผน
 const SUB_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_fetch', 'web_search']); // ผู้ช่วยค้น (subagent)
 // ถามผู้ใช้ (ใช้ร่วมกันในแอป: main.js จัดการคำตอบเอง · เครื่องเสมือนบนคลาวด์มีของตัวเองใน COWORK_TOOLS)
@@ -76,6 +77,52 @@ function applyEdits(t, edits) {
   return { text: t, count };
 }
 
+// apply_patch (รูปแบบเดียวกับ DeepSeek Harness / Codex): แยกเป็นรายการไฟล์ · ตรวจทุก hunk กับเนื้อไฟล์จริงก่อน ไม่ผ่านข้อเดียว = ไม่แก้เลย
+function parsePatch(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n'); let i = 0; const ops = [];
+  while (i < lines.length && !/^\*\*\* Begin Patch\s*$/.test(lines[i])) i++;
+  if (i >= lines.length) throw new Error('the patch must start with "*** Begin Patch"');
+  i++;
+  for (;;) {
+    if (i >= lines.length) throw new Error('missing "*** End Patch"');
+    const l = lines[i];
+    if (/^\*\*\* End Patch\s*$/.test(l)) break;
+    let m;
+    if ((m = /^\*\*\* Add File: (.+)$/.exec(l))) { const body = []; i++; while (i < lines.length && lines[i].startsWith('+')) body.push(lines[i++].slice(1)); ops.push({ type: 'add', path: m[1].trim(), content: body.join('\n') + (body.length ? '\n' : '') }); continue; }
+    if ((m = /^\*\*\* Delete File: (.+)$/.exec(l))) { ops.push({ type: 'delete', path: m[1].trim() }); i++; continue; }
+    if ((m = /^\*\*\* Update File: (.+)$/.exec(l))) {
+      const op = { type: 'update', path: m[1].trim(), hunks: [] }; i++;
+      if (i < lines.length && (m = /^\*\*\* Move to: (.+)$/.exec(lines[i]))) { op.move = m[1].trim(); i++; }
+      let h = null;
+      while (i < lines.length && !/^\*\*\* (End Patch|Add File|Delete File|Update File)/.test(lines[i])) {
+        const x = lines[i];
+        if (x.startsWith('@@')) { h = { header: x.replace(/^@@\s*/, '').replace(/\s*@@.*$/, '').trim(), old: [], neu: [], eof: false }; op.hunks.push(h); }
+        else if (/^\*\*\* End of File/.test(x)) { if (h) h.eof = true; }
+        else { if (!h) { h = { header: '', old: [], neu: [], eof: false }; op.hunks.push(h); } const c = x[0], body = x.slice(1); if (c === ' ' || x === '') { h.old.push(body); h.neu.push(body); } else if (c === '-') h.old.push(body); else if (c === '+') h.neu.push(body); else throw new Error(`line "${x.slice(0, 60)}" in ${op.path} must start with space, - or +`); }
+        i++;
+      }
+      if (!op.hunks.length && !op.move) throw new Error(`Update File ${op.path} has no hunks`);
+      ops.push(op); continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    throw new Error(`unexpected line "${l.slice(0, 60)}" (expected *** Add File / *** Update File / *** Delete File / *** End Patch)`);
+  }
+  if (!ops.length) throw new Error('the patch has no file operations');
+  return ops;
+}
+function applyHunks(text, hunks, path) { // ทีละ hunk ตามลำดับ หาเนื้อเดิมแบบตรงตัว → ไม่สนช่องว่างท้ายบรรทัด → ไม่สนช่องว่างหัวท้าย
+  const crlf = text.includes('\r\n'), L = text.replace(/\r\n/g, '\n').split('\n'); let at = 0;
+  const same = [(a, b) => a === b, (a, b) => a.trimEnd() === b.trimEnd(), (a, b) => a.trim() === b.trim()];
+  for (const [k, h] of hunks.entries()) {
+    let from = at; if (h.header) { const j = L.findIndex((x, n) => n >= at && x.includes(h.header)); if (j >= 0) from = j; }
+    const old = h.old.length && h.old[h.old.length - 1] === '' && !h.eof ? h.old : h.old; let hit = -1;
+    if (!old.length) hit = h.eof ? L.length - (L[L.length - 1] === '' ? 1 : 0) : from;
+    for (const eq of same) { if (hit >= 0) break; for (let n = from; n + old.length <= L.length; n++) if (old.every((x, j) => eq(L[n + j], x))) { hit = n; break; } if (hit < 0 && from > at) for (let n = at; n + old.length <= L.length; n++) if (old.every((x, j) => eq(L[n + j], x))) { hit = n; break; } }
+    if (hit < 0) return { error: `hunk ${k + 1} of ${path} does not match the file${h.header ? ` (after "${h.header.slice(0, 60)}")` : ''}: re-read the file and copy the context lines exactly.${nearHint(L.join('\n'), old.find(x => x.trim()) || '')}` };
+    L.splice(hit, old.length, ...h.neu); at = hit + h.neu.length;
+  }
+  const out = L.join('\n'); return { text: crlf ? out.replace(/\n/g, '\r\n') : out };
+}
 // diff บรรทัด (LCS) สำหรับแสดงก่อนอนุญาต/ในแชต: บรรทัดขึ้นต้น "- " = ลบ, "+ " = เพิ่ม, "  " = บรรทัดรอบๆ (ไฟล์ใหญ่มาก: สรุปจำนวนบรรทัดแทน)
 function diffLines(a, b, ctx = 2, max = 160) {
   const A = String(a ?? '').split(/\r?\n/), B = String(b ?? '').split(/\r?\n/);
@@ -213,6 +260,31 @@ class Workspace {
     const r = applyEdits(await fs.readFile(f, 'utf8'), a.edits.slice(0, 100)); if (r.error) return r.error;
     await this.keep(f); await fs.writeFile(f, r.text, 'utf8'); return `แก้ ${this.rel(f)} แล้ว ${r.count} จุด (${Math.min(100, a.edits.length)} edits ในครั้งเดียว)`;
   }
+  async apply_patch(a) {
+    let ops; try { ops = parsePatch(a.input); } catch (e) { return 'Error: invalid patch: ' + e.message + '. Nothing was changed.'; }
+    const plan = [];
+    for (const op of ops) { // ตรวจทั้งหมดก่อนเขียน
+      const f = this.abs(op.path); if (!this.inside(f)) return `Error: ${op.path} is outside the working folder. Nothing was changed.`;
+      const cur = await fs.readFile(f, 'utf8').catch(() => null);
+      if (op.type === 'add') { if (cur !== null) return `Error: ${op.path} already exists (use *** Update File). Nothing was changed.`; plan.push({ f, text: op.content, op }); continue; }
+      if (cur === null) return `Error: ${op.path} does not exist. Nothing was changed.`;
+      if (this.requireRead && this.seen.get(f) !== await this.mtime(f)) return `Error: read ${op.path} with read_file before changing it${this.seen.has(f) ? ' (it changed since you last read it)' : ''}. Nothing was changed.`;
+      if (op.type === 'delete') { plan.push({ f, text: null, op }); continue; }
+      const r = op.hunks.length ? applyHunks(cur, op.hunks, op.path) : { text: cur }; if (r.error) return 'Error: ' + r.error + ' Nothing was changed.';
+      plan.push({ f, text: r.text, op, before: cur, to: op.move ? this.abs(op.move) : null });
+      if (op.move && !this.inside(this.abs(op.move))) return `Error: ${op.move} is outside the working folder. Nothing was changed.`;
+    }
+    const out = [];
+    for (const p of plan) {
+      await this.keep(p.f); if (p.to) await this.keep(p.to);
+      if (p.text === null) { await fs.rm(p.f, { force: true }); out.push(`deleted ${this.rel(p.f)}`); continue; }
+      const dest = p.to || p.f; await fs.mkdir(path.dirname(dest), { recursive: true }); await fs.writeFile(dest, p.text, 'utf8'); if (p.to && p.to !== p.f) await fs.rm(p.f, { force: true });
+      this.seen.set(dest, await this.mtime(dest));
+      const syn = await this.syntax(dest, { auto: true }).catch(() => '');
+      out.push(`${p.op.type === 'add' ? 'created' : p.to ? `moved to ${this.rel(dest)} and updated` : 'updated'} ${this.rel(p.f)}` + (p.before != null ? '\n' + diffLines(p.before, p.text, 2, 80) : '') + (syn ? '\n' + syn : ''));
+    }
+    return `Patch applied (${plan.length} file${plan.length > 1 ? 's' : ''}):\n` + out.join('\n\n');
+  }
   async check_syntax(a, f) { return this.syntax(f); }
   // git แบบอ่านอย่างเดียว: execFile ไม่ผ่าน shell · ปิด fsmonitor/ext-diff/textconv/pager (คำสั่งภายนอกจาก config) · ref ห้ามขึ้นต้นด้วย - (กันใส่ option)
   async git_inspect(a, f) {
@@ -263,12 +335,22 @@ class Workspace {
     const win = process.platform === 'win32', mark = '__ASTRA_' + Math.random().toString(36).slice(2, 8);
     // Windows: ^ ทำให้ cmd ขยาย %cd% / %errorlevel% หลังคำสั่งรันจบ (call อ่านบรรทัดซ้ำอีกรอบ)
     const wrapped = win ? `(${cmd}) & call echo ${mark}%^cd%${mark}%^errorlevel%` : `${cmd}\n__s=$?; echo "${mark}$(pwd)${mark}$__s"`;
-    const r = await runCmd(this.cwd, wrapped, { timeout: Math.min(600, +a.timeout_s || 120) * 1000, signal: this.signal });
+    // เกินเวลา: ไม่ฆ่าคำสั่ง (เช่น npm install / build นาน) แต่ย้ายเป็นงานเบื้องหลัง ให้อ่านผลต่อด้วย bash_output (แบบ DeepSeek Harness) · เดิมตัดทิ้งแล้วต้องรันใหม่ตั้งแต่ต้น
+    const wait = Math.min(600, +a.timeout_s || 120) * 1000, ac = new AbortController(), job = { out: '', read: 0, done: null, ac, cmd, mark };
+    const onAbort = () => ac.abort(); this.signal?.addEventListener?.('abort', onAbort, { once: true });
+    const run = runCmd(this.cwd, wrapped, { timeout: 3600e3, signal: ac.signal, onOut: (k, s) => { job.out = (job.out + s).slice(-200000); } });
+    let timer; const r = await Promise.race([run, new Promise(ok => { timer = setTimeout(() => ok(null), wait); })]); clearTimeout(timer);
+    if (!r) {
+      const id = 'bg' + (++this.n); this.bg.set(id, job); run.then(x => { job.done = x.code; this.signal?.removeEventListener?.('abort', onAbort); });
+      job.read = job.out.length;
+      return `still running after ${wait / 1000} s, moved to the background as id=${id} (not killed). Read its output with bash_output id=${id}; stop it with kill_bash if it is stuck. Output so far:\n${job.out.replace(new RegExp(mark + '.*', 's'), '').slice(-3000)}`;
+    }
+    this.signal?.removeEventListener?.('abort', onAbort);
     const m = new RegExp(`${mark}(.*?)${mark}(\\d+)`).exec(r.stdout); let out = r.stdout, code = r.code;
     if (m) { out = r.stdout.replace(m[0], '').replace(/\n+$/, ''); code = +m[2]; if (m[1].trim()) this.cwd = m[1].trim(); }
     return `exit ${code}${this.cwd !== this.root ? ` · cwd ${this.cwd}` : ''}\n${out ? 'stdout:\n' + out : ''}${r.stderr ? '\nstderr:\n' + r.stderr : ''}`.trim();
   }
-  async bash_output(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; const s = j.out.slice(j.read); j.read = j.out.length; return `${j.done != null ? `จบแล้ว exit ${j.done}` : 'ยังทำงานอยู่'}\n${s.slice(-20000) || '(ไม่มีผลลัพธ์ใหม่)'}`; }
+  async bash_output(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; let s = j.out.slice(j.read); if (j.mark) s = s.replace(new RegExp(j.mark + '.*?' + j.mark + '\\d+\\n?', 's'), ''); j.read = j.out.length; return `${j.done != null ? `จบแล้ว exit ${j.done}` : 'ยังทำงานอยู่'}\n${s.slice(-20000) || '(ไม่มีผลลัพธ์ใหม่)'}`; }
   async kill_bash(a) { const j = this.bg.get(String(a.id)); if (!j) return 'Error: ไม่พบ id นี้'; j.ac.abort(); this.bg.delete(String(a.id)); return 'หยุดแล้ว'; }
   stopAll() { for (const j of this.bg.values()) j.ac.abort(); this.bg.clear(); }
   async web_fetch(a) {
@@ -467,4 +549,4 @@ function cleanPlugin(m) {
 const { validateArgs } = require('./agent');
 const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
+module.exports = { parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolRegistry };
