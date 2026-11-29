@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan } from './helpers.mjs';
+import { rangeFrom } from '../src/admin.js';
 
 test('profit forecast skips ticked accounts and projects numbers after the promos end', async () => {
   const t = await makeEnv({ K: 'k' }), now = Date.now(), at = now - 3600e3, D = t.DB.raw;
@@ -32,4 +33,23 @@ test('profit forecast skips ticked accounts and projects numbers after the promo
   assert.ok(f.after.plan_cost_now > f.after.plan_cost_after, 'boosted limit costs more than the normal one');
   const A = f.people.find(x => x.id === a.id); assert.ok(A.rate_after < A.rate);
   assert.ok(Math.abs(f.after.profit_30 - (f.after.plan_day + f.after.wallet_day - f.after.cost_day) * 30) < 1e-6);
+});
+
+test('real profit spreads plan payments over the plan days and leaves out free wallet credit', async () => {
+  const t = await makeEnv({ K: 'k' }), now = Date.now(), D = t.DB.raw, day = 864e5;
+  const m = addModel(t.DB, { name: 'M', base_url: 'http://x' });
+  const P = addPlan(t.DB, { name: 'Plus', price: 300, limit_week: 10, limit_4h: 10, models: [m.id] });
+  D.prepare('UPDATE plans SET days=30 WHERE id=?').run(P.id);
+  const a = await t.user(), adm = await t.user({ role: 'admin' });
+  const pay = (amt, at) => D.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,period,created_at,approved_at) VALUES (?,?,?,?, 'approved','plan','month',?,?)").run(a.id, P.id, amt, 'slip/' + at, at, at);
+  pay(300, now - 3 * day); // ใช้ไป 3 จาก 30 วัน = ฿30
+  pay(300, now - 20 * day); // เริ่มก่อนช่วง 7 วัน: ในช่วงนี้ใช้ไป 7 วัน = ฿70 (ทั้งที่จ่ายนอกช่วง)
+  D.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,1,20,?)').run(a.id, m.id, now - day);
+  const tx = (amt, kind) => D.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,0,?,?,?)').run(a.id, amt, kind, 'x', now - day);
+  tx(10, 'first_bonus'); tx(-25, 'api'); // ใช้ ฿25 แต่ ฿10 เป็นเครดิตฟรี
+  const r = (await t.json('/api/admin/profit?days=7', { cookie: adm.cookie })).data, R = r.real, close = (x, y, msg) => assert.ok(Math.abs(x - y) < 0.05, `${msg}: ${x} vs ${y}`);
+  close(r.total.plan, 300, 'old view counts the whole payment in range');
+  close(R.plan_used, 30 + (now - rangeFrom(7, now)) / day * 10, 'real view: only the days already used inside the range (older plan: ฿10/day since the range start)');
+  close(R.free_credit, 10, 'free credit'); close(R.wallet, 15, 'wallet paid with real money');
+  close(R.profit, R.plan_used + 15 - 20, 'real profit'); close(R.plan_ahead, 270 + 100, 'plan days still to serve (27 + 10 days)');
 });

@@ -25,6 +25,25 @@ export async function revenueByDay(DB, from, to = 9e15) {
   return m;
 }
 const sumRev = m => [...m.values()].reduce((a, o) => ({ rev: a.rev + o.rev, earned: a.earned + o.earned, plan: a.plan + o.plan, wallet: a.wallet + o.wallet, cash: a.cash + o.cash }), { rev: 0, earned: 0, plan: 0, wallet: 0, cash: 0 });
+// กำไรจริงของช่วง: ค่าแพลนนับเฉพาะส่วนที่ลูกค้าใช้ไปในช่วงนี้ (เฉลี่ยตามวันของแพลน · แพลนจ่ายล่วงหน้า ต้นทุนทยอยมา)
+// และเงินที่ลูกค้าใช้จาก Wallet ไม่นับส่วนที่มาจากเครดิตฟรี (โบนัส/คูปอง/แอดมินเติมให้) เพราะไม่มีเงินเข้า
+export const FREE_CREDIT = "('admin','coupon','first_bonus','promo_bonus','referral','affiliate','winback')";
+export const planDays = (period, days) => period === 'year' ? 365 : days > 0 ? days : 30;
+export async function realProfit(DB, from, now, walletSpent, cost) {
+  const at = 'COALESCE(p.approved_at,p.created_at)';
+  const [pays, fr] = await Promise.all([
+    DB.prepare(`SELECT p.amount, ${at} at, p.period, pl.days FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.kind='plan' AND p.status='approved' AND p.${NOREP} AND ${at}<? AND ${at}>=?`).bind(now, from - 366 * DAY).all(),
+    DB.prepare(`SELECT COALESCE(SUM(amount),0) v FROM wallet_tx WHERE kind IN ${FREE_CREDIT} AND amount>0 AND ${NOREP} AND created_at>=?`).bind(from).first(),
+  ]);
+  let used = 0, ahead = 0;
+  for (const p of pays.results) {
+    const len = planDays(p.period, p.days) * DAY, end = p.at + len, perMs = (p.amount || 0) / len;
+    used += Math.max(0, Math.min(end, now) - Math.max(p.at, from)) * perMs; // ส่วนของแพลนที่อยู่ในช่วงนี้และผ่านไปแล้ว
+    if (end > now) ahead += (end - Math.max(p.at, now)) * perMs; // ส่วนที่ลูกค้ายังไม่ได้ใช้ (ยังต้องให้บริการต่อ)
+  }
+  const free = fr.v || 0, wallet = Math.max(0, walletSpent - free), earned = used + wallet;
+  return { plan_used: used, wallet, free_credit: free, earned, cost, profit: earned - cost, plan_ahead: ahead };
+}
 // วันเริ่มของช่วง N วันล่าสุด (เที่ยงคืนเวลาไทย) · ใช้เหมือนกันทั้งหน้าภาพรวมและหน้ากำไร ตัวเลขจึงตรงกัน
 export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / DAY) - days + 1) * DAY - BKK;
 export const TABLES = {
@@ -425,7 +444,8 @@ export async function admin(req, env, path, url, me) {
     const cost = pd.results.reduce((a, r) => a + r.cost, 0); // ต้นทุนรวมเท่ากับหน้าภาพรวม (ทุกแถวใน usage ช่วงเดียวกัน)
     const dayMap = new Map([...revDays.values()].map(o => [o.d, { d: o.d, cost: 0, rev: o.rev, earned: o.earned }])); pd.results.forEach(r => { const o = dayMap.get(r.d) || { d: r.d, cost: 0, rev: 0, earned: 0 }; o.cost += r.cost; dayMap.set(r.d, o); });
     const daily = [...dayMap.values()].sort((a, b) => b.d - a.d).slice(0, 60).map(x => ({ ...x, date: new Date(x.d * DAY).toISOString().slice(0, 10), profit: x.earned - x.cost }));
-    return json({ days, total: { rev, earned, cost, profit: earned - cost, plan: R.plan, wallet: R.wallet, cash: R.cash }, plans: plans.results, wallet: w, users: us.slice(0, 100), losers: us.filter(x => x.profit < 0).length, models: pm.results, daily, forecast: await profitForecast(env, now) });
+    const real = await realProfit(DB, from, now, R.wallet, cost);
+    return json({ days, total: { rev, earned, cost, profit: earned - cost, plan: R.plan, wallet: R.wallet, cash: R.cash }, real, plans: plans.results, wallet: w, users: us.slice(0, 100), losers: us.filter(x => x.profit < 0).length, models: pm.results, daily, forecast: await profitForecast(env, now) });
   }
   if (path === '/api/admin/export') { // CSV สำหรับทำบัญชี (เปิดใน Excel ภาษาไทยได้)
     const type = url.searchParams.get('type'), days = Math.min(3650, Math.max(1, +url.searchParams.get('days') || 31)), from = Date.now() - days * DAY;
