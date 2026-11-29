@@ -932,7 +932,7 @@ async function runForAI(msg, cmds) {
 }
 
 // ---------- AI: ปุ่มด้านล่างแบบเดียวกับหน้าแชต ----------
-document.addEventListener('kyber:mst', () => cUI());
+document.addEventListener('kyber:mst', () => { if (document.querySelector('#cmodel')) cUI(); }); // สถิติโมเดลโหลดเสร็จ: วาดป้ายใหม่เฉพาะตอนเปิดหน้าโปรเจกต์ (หน้ารายการโปรเจกต์ไม่มีช่องเลือกโมเดล)
 function cUI() {
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   $('#cmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
