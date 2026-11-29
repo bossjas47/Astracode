@@ -1,0 +1,24 @@
+# ชั่วคราว (ผู้ใช้เลือก "ตั้งเป็น ChatGPT 6.1 Sol Uncen"): ตั้ง ChatGPT 6.1 Sol Uncen (id 32) เป็นตัวสำรองของ ChatGPT 6.2 Sol Uncen (id 38) แล้วลบ workflow นี้ทิ้ง
+name: D1 set Sol Uncen fallback (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-set.yml']
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "SELECT id, name, active, fallback_id FROM models WHERE id IN (32,38)"
+          q "UPDATE models SET fallback_id=32 WHERE id=38 AND (SELECT name FROM models WHERE id=32) = 'ChatGPT 6.1 Sol Uncen' AND COALESCE((SELECT fallback_id FROM models WHERE id=32),0)<>38"
+          q "SELECT id, name, active, fallback_id FROM models WHERE id IN (32,38)"
