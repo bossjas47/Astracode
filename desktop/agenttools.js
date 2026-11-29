@@ -46,12 +46,30 @@ const nodeEnv = () => ({ ...process.env, ELECTRON_RUN_AS_NODE: '1' }); // ใน
 let pyBin = null; // หา python ครั้งเดียวต่อโปรเซส
 const findPython = () => pyBin ||= (async () => { for (const c of process.platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python']) { const r = await execRun(c, ['--version'], { timeout: 8e3 }); if (!r.missing && r.code === 0) return c; } return ''; })();
 // แก้ข้อความหลายจุดในเนื้อไฟล์ (ใช้ทั้ง edit_file และ multi_edit) · คืน { text, count } หรือ { error } โดยไม่แตะไฟล์
+// โมเดลเล็กมักคัดลอกเลขบรรทัดของ read_file ("    12\t") ติดมาด้วย หรือช่องว่างท้ายบรรทัดไม่ตรง → แก้ให้เองเมื่อได้ตำแหน่งเดียวแน่นอน
+const LN_PREFIX = /^ *\d+\t/;
+const stripLineNos = s => { const ls = String(s).split('\n'); return ls.length && ls.every(l => !l || LN_PREFIX.test(l)) ? ls.map(l => l.replace(LN_PREFIX, '')).join('\n') : null; };
+function looseFind(t, o) { // เทียบแบบไม่สนช่องว่างท้ายบรรทัด · คืนช่วงข้อความจริงในไฟล์ถ้าเจอที่เดียว
+  const tl = t.split('\n'), ol = o.replace(/\n+$/, '').split('\n').map(l => l.trimEnd()); if (!ol.length || !ol.some(l => l.trim())) return null;
+  const hits = []; for (let i = 0; i + ol.length <= tl.length && hits.length < 2; i++) if (ol.every((l, j) => tl[i + j].replace(/\r$/, '').trimEnd() === l)) hits.push(i);
+  if (hits.length !== 1) return null; const start = tl.slice(0, hits[0]).join('\n').length + (hits[0] ? 1 : 0); return t.slice(start, start + tl.slice(hits[0], hits[0] + ol.length).join('\n').length);
+}
+function nearHint(t, o) { // ไม่เจอ: ชี้บรรทัดในไฟล์ที่คล้ายบรรทัดแรกของ old_string ที่สุด ให้โมเดลคัดลอกใหม่ได้ถูก
+  const first = String(o).split('\n').map(l => l.trim()).find(l => l.length > 3); if (!first) return '';
+  const tl = t.split('\n'), words = first.split(/\W+/).filter(w => w.length > 2); let best = -1, bi = -1;
+  tl.forEach((l, i) => { const sc = l.includes(first) ? 1e3 : words.filter(w => l.includes(w)).length; if (sc > best) { best = sc; bi = i; } });
+  if (bi < 0 || best < Math.max(1, Math.ceil(words.length / 2))) return '';
+  const a = Math.max(0, bi - 2), b = Math.min(tl.length, bi + 4); return `\nClosest text in the file (line ${bi + 1}):\n` + tl.slice(a, b).map((l, k) => `${String(a + k + 1).padStart(6)}\t${l}`).join('\n');
+}
 function applyEdits(t, edits) {
   const crlf = t.includes('\r\n'), fix = s => crlf ? String(s ?? '').replace(/\r?\n/g, '\r\n') : String(s ?? ''); let count = 0;
   for (let i = 0; i < edits.length; i++) {
-    const e = edits[i] || {}, o = fix(e.old_string), n = o ? t.split(o).length - 1 : 0, at = edits.length > 1 ? `edit ${i + 1}/${edits.length}: ` : '', none = edits.length > 1 ? ' (ไม่ได้แก้อะไร ไฟล์คงเดิม)' : '';
+    const e = { ...(edits[i] || {}) }, at = edits.length > 1 ? `edit ${i + 1}/${edits.length}: ` : '', none = edits.length > 1 ? ' (ไม่ได้แก้อะไร ไฟล์คงเดิม)' : '';
+    let o = fix(e.old_string), n = o ? t.split(o).length - 1 : 0;
+    if (o && !n) { const s = stripLineNos(e.old_string); if (s && t.includes(fix(s))) { o = fix(s); n = t.split(o).length - 1; const sn = stripLineNos(e.new_string); if (sn != null) e.new_string = sn; } } // เลขบรรทัดติดมา
+    if (o && !n && !e.replace_all) { const real = looseFind(t, o); if (real) { o = real; n = 1; } } // ช่องว่างท้ายบรรทัดไม่ตรง
     if (!o) return { error: `Error: ${at}old_string ว่าง${none}` };
-    if (!n) return { error: `Error: ${at}ไม่เจอ old_string ในไฟล์ (อ่านไฟล์อีกครั้งแล้วคัดลอกให้ตรงทุกตัวอักษร รวมช่องว่าง)${i ? ' · ระวัง: edit ก่อนหน้าในชุดเดียวกันอาจเปลี่ยนข้อความนี้ไปแล้ว' : ''}${none}` };
+    if (!n) return { error: `Error: ${at}ไม่เจอ old_string ในไฟล์ (อ่านไฟล์อีกครั้งแล้วคัดลอกให้ตรงทุกตัวอักษร รวมช่องว่าง)${i ? ' · ระวัง: edit ก่อนหน้าในชุดเดียวกันอาจเปลี่ยนข้อความนี้ไปแล้ว' : ''}${none}${nearHint(t, e.old_string)}` };
     if (n > 1 && !e.replace_all) return { error: `Error: ${at}เจอ old_string ${n} จุด ใส่บรรทัดรอบๆ เพิ่มให้เหลือจุดเดียว หรือใช้ replace_all${none}` };
     t = e.replace_all ? t.split(o).join(fix(e.new_string)) : t.replace(o, () => fix(e.new_string)); count += e.replace_all ? n : 1;
   }

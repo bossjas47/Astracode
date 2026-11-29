@@ -14,7 +14,8 @@ const STUCK_N = 3;
 const ENV_CMD_RE = /^\s*(which|command -v|type|ls|find|whereis|echo|cat|env|printenv|npm\s+ls|pip\s+(show|list)|uname)\b/;
 const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist|Looks like Playwright|playwright install|Cannot find module '(playwright|puppeteer)|ms-playwright|EAI_AGAIN|ENOTFOUND|getaddrinfo|Could not resolve host|permission denied.*\/(usr|opt|root)\//i;
 // ตรวจงานก่อนจบ: ไฟล์โค้ด · คำสั่งที่นับว่า "ตรวจแล้ว" (เทสต์/บิลด์/lint/รันสคริปต์) · ข้อความที่อ้างว่าผ่าน
-const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql)$/i;
+const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql|html?|css|scss|lua|luau)$/i;
+const WEB_RE = /\.(html?|css|scss|vue|svelte|jsx|tsx)$/i; // หน้าเว็บ: ตรวจด้วย check_page (เปิดเบราว์เซอร์จริง)
 const VERIFY_RE = /\b(test|tests|pytest|jest|vitest|mocha|tsc|lint|eslint|build|compile|py_compile|cargo\s+(test|build|check)|go\s+(test|build|vet)|mvn|gradle|make|ruff|mypy|flake8)\b|\b(node|python3?|deno|bun|php|ruby)\s+[^|;&]*\.(m?js|py|ts|php|rb)\b|\b(node|python3?|deno|bun)\s+(-e|-c|--eval|-p)\s/i;
 // "รับปากแล้วไม่ลงมือ": โมเดลถูก (เช่น DeepSeek Flash) ตอบว่าจะทำ/ทำเลย แต่ไม่เรียกเครื่องมือแล้วจบ → เตือนให้ลงมือจริง
 const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ทำ|แก้|ตัด|ลบ|เพิ่ม|เขียน|สร้าง|รัน|ห่อ|ย้าย|เปลี่ยน|ปรับ)|เดี๋ยว(ผม|จะ)?(ทำ|แก้)|ขั้นต่อไป|ต่อไปผมจะ|กำลัง(ทำ|แก้)|เข้าใจแล้ว|\bI(?:'| wi)ll\b|\blet me\b|\bnow I\b|\bnext,? I\b|\bI am going to\b|\bgoing to (?:edit|fix|update|remove|add|write|run)\b)/i;
@@ -128,7 +129,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (depth === 0 && !segment && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
-    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !state.errors.size && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - state.codeEditRound : 0;
+    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - state.codeEditRound : 0;
     if (depth === 0 && !state.doneHint && quiet >= 3) {
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
@@ -202,12 +203,12 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       if (verifyGate && depth === 0 && !state.gated && (unverified || claim) && round < maxRounds - 1) {
         state.gated = 1; stats.gated = (stats.gated || 0) + 1;
-        const how = checks.length ? `The project's checks: ${checks.slice(0, 4).map(c => '`' + c + '`').join(', ')}.` : 'Find the project\'s test/build command (package.json scripts, Makefile, pytest, etc.).';
+        const web = [...state.changed].some(p => WEB_RE.test(p)) && schemas.has('check_page'), how = (checks.length ? `The project's checks: ${checks.slice(0, 4).map(c => '`' + c + '`').join(', ')}.` : web ? '' : 'Find the project\'s test/build command (package.json scripts, Makefile, pytest, etc.); if there is none, run the code on a small real example (node/python) to see that it works.') + (web ? ' Open every page you changed with check_page and fix what it reports.' : '');
         messages.push({ role: 'user', content: `[Kyber Harness] ${claim && !unverified ? 'You said it passes, but you have not run any test or build in this task.' : 'You changed code but have not run any test or build since your last change.'} Before finishing, verify your work: ${how} Run the relevant check now with bash, fix real failures, then give the final summary. If there is genuinely nothing to run (no tests, no build step), say that plainly instead of claiming it passes.` });
         onEvent({ type: 'info', text: 'ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
       // ผู้ตรวจรอบสอง (ครั้งเดียว): โมเดลอีกตัวอ่านสิ่งที่แก้หาบั๊ก/จุดที่ไม่ตรงคำสั่ง → ให้ Agent แก้ก่อนจบ
-      const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !state.errors.size && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
+      const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !openErrors(state) && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
       if (small && review && depth === 0 && !state.reviewed && state.changed.size) { state.reviewed = true; stats.reviewSkipped = 1; }
       if (review && depth === 0 && !state.reviewed && state.changed.size && round < maxRounds - 1) {
         state.reviewed = true; onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้…' });
@@ -307,6 +308,7 @@ function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล
   }
   return n;
 }
+const openErrors = s => [...s.errors.keys()].some(k => /^(bash|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
 const snapshot = s => ({ todos: s.todos, changed: [...s.changed], errors: [...s.errors.values()], verified: s.verifyRound >= s.codeEditRound });
 // เก็บสถานะงานจากผลเครื่องมือ: todo ล่าสุด · ไฟล์ที่แก้สำเร็จ · error ที่ยังไม่หาย (หายเมื่อเครื่องมือเดียวกันกับไฟล์/คำสั่งเดียวกันสำเร็จ)
 function track(state, name, args, out, ok) {
@@ -323,6 +325,7 @@ function track(state, name, args, out, ok) {
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
   const failed = !ok || (name === 'bash' && !envOnly && /^exit [1-9]\d*/.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);
+  if (!failed && name === 'bash' && VERIFY_RE.test(String(args.command || ''))) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:') && VERIFY_RE.test(key.slice(5))) state.errors.delete(key); // รันตรวจใหม่ผ่าน (เช่น npm test หลัง npm test -- --foo พัง): error เก่าของคำสั่งตรวจไม่ค้างตีกลับ
   if (state.errors.size > 8) state.errors.delete(state.errors.keys().next().value);
 }
 
