@@ -1,0 +1,36 @@
+# ชั่วคราว: สรุปยอดใช้ Gemini ต่อคนต่อ 7 วัน (SELECT อย่างเดียว · พิมพ์เฉพาะค่าสรุป) เพื่อออกแบบแพ็ก แล้วลบทิ้ง
+name: D1 gemini usage summary (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-gu.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > /tmp/q.mjs <<'JS'
+          import { execFileSync } from 'node:child_process';
+          const q = sql => JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }))[0].results;
+          const since = Date.now() - 28 * 864e5, ids = '9,10,17,18,40,47,48,49,50,51';
+          const rows = q(`SELECT user_id u, CAST((created_at-${since})/604800000 AS INTEGER) w, model_id m, SUM(tokens_in) tin, SUM(tokens_out) tout, COUNT(*) n FROM usage WHERE model_id IN (${ids}) AND created_at>=${since} GROUP BY u,w,m`);
+          const cost = Object.fromEntries(q('SELECT id,cost_in,cost_out FROM models WHERE id IN (9,10,17,18,40)').map(r => [r.id, r]));
+          const map = { 47: 9, 48: 40, 49: 18, 50: 17, 51: 10 };
+          const pm = {}, uw = new Map();
+          for (const r of rows) { const id = map[r.m] || r.m, c = cost[id]; const v = (r.tin * c.cost_in + r.tout * c.cost_out) / 1e6;
+            const o = pm[id] || (pm[id] = { users: new Set(), tin: 0, tout: 0, cost: 0, n: 0 }); o.users.add(r.u); o.tin += r.tin; o.tout += r.tout; o.cost += v; o.n += r.n;
+            const k = r.u + ':' + r.w; uw.set(k, (uw.get(k) || 0) + v); }
+          console.log('PER_MODEL', JSON.stringify(Object.fromEntries(Object.entries(pm).map(([k, o]) => [k, { users: o.users.size, tin: o.tin, tout: o.tout, cost_newprice: Math.round(o.cost * 100) / 100, n: o.n }]))));
+          const a = [...uw.values()].sort((x, y) => x - y), p = q => a.length ? a[Math.min(a.length - 1, Math.floor(q / 100 * a.length))] : 0;
+          console.log('USERWEEK_COST', JSON.stringify({ count: a.length, p25: p(25), p50: p(50), p75: p(75), p90: p(90), max: a[a.length - 1] }));
+          JS
+          node /tmp/q.mjs
