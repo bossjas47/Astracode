@@ -58,3 +58,20 @@ test('anthropicToChat + callModel: preserves system blocks and places up to 4 ca
   assert.ok(sent.messages[4].content[0].cache_control, 'skips trailing whitespace-only text block');
   assert.equal(sent.messages[4].content[1].cache_control, undefined);
 });
+
+test('chat: a model that ends its turn with thinking only gets one nudge and the user sees a real answer (Uncen Abliterated empty replies)', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs');
+  let n = 0;
+  const fm = await fakeModel((req, res, body) => {
+    n++; res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (n === 1) res.write('data: ' + JSON.stringify({ choices: [{ delta: { reasoning_content: 'I should read the files first. Let me list them.' } }] }) + '\n\n');
+    else { assert.match(JSON.stringify(body.messages.at(-1)), /ended after thinking/); res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'คำตอบจริง' } }] }) + '\n\n'); }
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.write('data: [DONE]\n\n'); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const m = addModel(t.DB, { name: 'Abl', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6 });
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ตรวจแล้วผลเป็นยังไง', model_id: m.id } }));
+  assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /คำตอบจริง/); assert.equal(n, 2);
+  fm.close();
+});
