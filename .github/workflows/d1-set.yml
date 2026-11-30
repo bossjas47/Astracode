@@ -1,5 +1,5 @@
 # ชั่วคราว (ผู้ใช้อนุญาต "อนุญาตเปิด Test Secret ชั่วคราว"): เปิดโมเดลทดสอบช่อง claude-secret ให้ API เรียกได้ระหว่างทดสอบ แล้วปิดกลับและลบ workflow นี้ทิ้ง
-name: D1 open claude-secret test models (one-off)
+name: D1 close claude-secret test models (one-off)
 on:
   push:
     branches: [ccr-84ca511c-jo3r38]
@@ -19,5 +19,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
-          q "UPDATE models SET public=1 WHERE name LIKE 'Test Secret %' AND key_name='claude-secret'"
+          q "UPDATE models SET public=0 WHERE name LIKE 'Test Secret %' AND key_name='claude-secret'"
           q "SELECT id,name,public FROM models WHERE name LIKE 'Test Secret%'"
