@@ -1,0 +1,24 @@
+# ชั่วคราว (ผู้ใช้สั่ง "เอาเข้าเลย"): เพิ่มโมเดลใหม่ 70-73 เข้าแพลนเดียวกับรุ่นพี่น้อง (Claude = แพลนจ่ายเงินยกเว้น Lite · Abliterated/GLM = รวม Lite ด้วย เหมือน Uncen Lite/Qwen 4 Max) แล้วลบทิ้ง
+name: D1 add new models to plans (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-addplans.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Add
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "INSERT INTO plan_models SELECT p.id, m.id FROM plans p, models m WHERE p.id IN (5,6,7,9,11,12,14,15,16,17) AND m.id IN (70,71,72,73) AND NOT EXISTS (SELECT 1 FROM plan_models x WHERE x.plan_id=p.id AND x.model_id=m.id)"
+          q "INSERT INTO plan_models SELECT 18, m.id FROM models m WHERE m.id IN (72,73) AND NOT EXISTS (SELECT 1 FROM plan_models x WHERE x.plan_id=18 AND x.model_id=m.id)"
+          q "SELECT m.id,m.name,(SELECT group_concat(plan_id) FROM plan_models pm WHERE pm.model_id=m.id) plans FROM models m WHERE m.id IN (70,71,72,73)"
