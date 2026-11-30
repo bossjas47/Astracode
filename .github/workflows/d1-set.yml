@@ -1,0 +1,24 @@
+# ชั่วคราว (ผู้ใช้สั่ง "ตั้งราคา claude secret" · กำไรเท่า Kiro · ชื่อใหม่): เปลี่ยนโมเดลทดสอบช่อง claude-secret เป็นโมเดลจริง "Pure" ราคา = ต้นทุน × 4.7 ตัวสำรอง = รุ่น Kiro แล้วลบ workflow นี้ทิ้ง
+name: D1 launch Claude Pure models (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-set.yml']
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "UPDATE models SET name='Claude Opus 5.5 Pure', price_in=77.08, price_out=385.4, price_cache=3.854, price_cache_write=96.35, multiplier=9.4, sort=9, public=1, fallback_id=35, note='Opus ช่องตรง ไม่มี prompt แฝง · ตอบไวและเสถียรกว่า · งานยาก ระบบใหญ่ งานภาพละเอียด' WHERE name='Test Secret Opus 5.5' AND key_name='claude-secret'"
+          q "UPDATE models SET name='Claude Sonnet 5.5 Pure', price_in=38.54, price_out=192.7, price_cache=3.854, price_cache_write=48.18, multiplier=4.7, sort=4, public=1, fallback_id=36, note='Sonnet ช่องตรง ไม่มี prompt แฝง · ตอบไวและเสถียรกว่า · เขียนโค้ดและงานเขียนยาว' WHERE name='Test Secret Sonnet 5.5' AND key_name='claude-secret'"
+          q "SELECT id,name,public,multiplier,price_in,price_out,cost_in,cost_out,fallback_id,active FROM models WHERE key_name='claude-secret'"
