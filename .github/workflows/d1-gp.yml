@@ -1,0 +1,24 @@
+# ชั่วคราว (ผู้ใช้อนุญาต): สร้างแพ็กเหมา Token ตระกูล Gemini S/M/L (Flash, Argon, Carbon, Hydrogen, Neon · นับตาม Argon · 7 วัน · ไม่โชว์ราคาเทียบ) แล้วลบไฟล์นี้
+name: D1 create Gemini token packs (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-gp.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          for p in "Gemini S|10000000|89|4" "Gemini M|30000000|269|5" "Gemini L|80000000|719|6"; do IFS='|' read n t pr s <<< "$p"
+            q "INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,compare,created_at) SELECT '$n','9,10,17,18,40',10,$t,$pr,7,1,$s,NULL,0,strftime('%s','now')*1000 WHERE NOT EXISTS (SELECT 1 FROM token_packs WHERE name='$n')"; done
+          q "SELECT id,name,models,ref_model,tokens,price,days,active,compare FROM token_packs ORDER BY sort"
