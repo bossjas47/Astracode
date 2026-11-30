@@ -1,0 +1,35 @@
+# ชั่วคราว: สรุปยอดใช้ Uncen ต่อคนต่อ 7 วัน (SELECT อย่างเดียว · พิมพ์เฉพาะค่าสรุป percentile ไม่มีข้อมูลรายคน) เพื่อออกแบบขนาดแพ็ก แล้วลบทิ้ง
+name: D1 uncen usage summary (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-uncen.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > /tmp/q.mjs <<'JS'
+          import { execFileSync } from 'node:child_process';
+          const q = sql => JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }))[0].results;
+          const since = Date.now() - 28 * 864e5;
+          const rows = q(`SELECT user_id u, CAST((created_at-${since})/604800000 AS INTEGER) w, model_id m, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(cost) cost, COUNT(*) n FROM usage WHERE model_id IN (68,72,54) AND created_at>=${since} GROUP BY u,w,m`);
+          const models = q('SELECT id,name,cost_in,cost_out,price_in,price_out FROM models WHERE id IN (68,72,54)');
+          console.log('MODELS', JSON.stringify(models));
+          const byUW = new Map(); for (const r of rows) { const k = r.u + ':' + r.w, o = byUW.get(k) || { tin: 0, tout: 0, cost: 0, n: 0 }; o.tin += r.tin; o.tout += r.tout; o.cost += r.cost; o.n += r.n; byUW.set(k, o); }
+          const pm = {}; for (const r of rows) { const o = pm[r.m] || (pm[r.m] = { users: new Set(), tin: 0, tout: 0, cost: 0, n: 0 }); o.users.add(r.u); o.tin += r.tin; o.tout += r.tout; o.cost += r.cost; o.n += r.n; }
+          console.log('PER_MODEL_28D', JSON.stringify(Object.fromEntries(Object.entries(pm).map(([k, o]) => [k, { users: o.users.size, tin: o.tin, tout: o.tout, cost: Math.round(o.cost * 100) / 100, n: o.n }]))));
+          const v = [...byUW.values()], pct = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(p / 100 * a.length))] : 0;
+          for (const f of ['tin', 'tout', 'cost', 'n']) { const a = v.map(x => x[f]).sort((x, y) => x - y); console.log('USERWEEK', f, JSON.stringify({ count: a.length, p25: pct(a, 25), p50: pct(a, 50), p75: pct(a, 75), p90: pct(a, 90), p97: pct(a, 97), max: a[a.length - 1] })); }
+          const ratio = v.reduce((a, x) => a + x.tout, 0) / Math.max(1, v.reduce((a, x) => a + x.tin, 0)); console.log('OUT_IN_RATIO', ratio.toFixed(3));
+          JS
+          node /tmp/q.mjs
