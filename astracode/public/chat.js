@@ -1316,7 +1316,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const empty = !ai.content && !ai.thinking;
   if (empty && chat.msgs.at(-1) === ai) chat.msgs.pop();
   setBusy(false); renderAll();
-  if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt) genImage(g.prompt, true, g.size); } // AI สั่งสร้างรูปเอง
+  if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
   if (streamErr) showErr(streamErr, true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {
@@ -1326,6 +1326,10 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   loadSide();
   if (!streamErr && !aborted && !empty && pcOn() && (pcCalls(ai.content).length || fileBlocks(ai.content).length)) return pcAct(ai);
+  if (!streamErr && !aborted && pcOn() && chat.pcRound > 0 && !pcClean(ai.content).trim() && (chat.pcBlank || 0) < 2) { // ทำงานกับเครื่องอยู่ แล้วโมเดลตอบแค่ความคิด/ช่องว่าง (ไม่มีข้อความ ไม่มีคำสั่ง) → ขอให้ทำต่อเอง ไม่ต้องให้ผู้ใช้พิมพ์ "ทำต่อ"
+    chat.pcBlank = (chat.pcBlank || 0) + 1; const t = $('#t'), keep = t.value; t.value = '[ระบบ] คำตอบล่าสุดว่าง ทำงานต่อจากผลล่าสุด: ใช้คำสั่ง RUN/READ/GREP ตามรูปแบบเดิม (บรรทัดละคำสั่ง ไม่มีแท็กอื่นต่อท้าย) หรือสรุปถ้างานเสร็จแล้ว'; chat.pcAuto = true; const p = send(); t.value = keep; return p;
+  }
+  if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
   if (!streamErr && !aborted && !empty) setTimeout(() => qNext(chat.id), 600); else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
@@ -1337,7 +1341,8 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
 const PCD = window.astraDesktop?.fs ? window.astraDesktop : null;
 const PC_LINE = /^[ \t]*(LIST|READ|GREP|RUN|MCP|SCREEN|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT)\b[ \t]*(.*)$/gm, PC_SCREEN = new Set(['SCREEN', 'CLICK', 'DOUBLE', 'RIGHT', 'TYPE', 'KEY', 'SCROLL', 'WAIT']), PC_RES = '[ผลจากเครื่อง]', PC_MAX = 15;
 const pcOn = () => !!(PCD && chat.pc && localStorage.getItem('pc') !== '0'); // ในแอป: เปิดเป็นค่าเริ่มต้น (ปิดเองได้) · ไม่งั้น AI ได้แค่บอกให้ผู้ใช้รันคำสั่งเอง
-const pcCalls = text => [...String(text || '').replace(/```[\s\S]*?```/g, '').matchAll(PC_LINE)].map(m => [m[1], m[2].trim()]).slice(0, 12);
+const pcClean = text => String(text || '').replace(/<\/?\s*｜?\s*DSML\s*｜?[^>\n]*>/g, '').replace(/<\/?(?:parameter|invoke|function_calls|tool_call|calls)\b[^>\n]*>/g, '').replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, ''); // DeepSeek บางครั้งพ่นแท็กเรียกเครื่องมือของตัวเอง (｜DSML｜) ปนท้ายคำสั่ง → คำสั่งพังบน Windows
+const pcCalls = text => { const seen = new Set(); return [...pcClean(text).replace(/```[\s\S]*?```/g, '').matchAll(PC_LINE)].map(m => [m[1], m[2].trim()]).filter(([k, a]) => { const key = k + ' ' + a; if (!a && k !== 'LIST' && k !== 'SCREEN') return false; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 12); }; // คำสั่งซ้ำในคำตอบเดียว = รันครั้งเดียว
 const pcFmt = text => PCD ? String(text).split(/(```[\s\S]*?(?:```|$))/).map((p, i) => i % 2 ? p : p.replace(PC_LINE, (_, k, a) => '`⚙ ' + k + ' ' + a.replace(/`/g, "'").slice(0, 200) + '`')).join('') : text;
 const pcTools = () => { if (pcOn()) PCD.mcp.tools().then(t => { chat.pcTools = t; }).catch(x => { chat.pcTools = []; toast('MCP ในเครื่อง: ' + x.message, 'bad'); }); };
 async function pcInit() { if (!PCD) return; chat.pc = await PCD.fs.linked('chat').catch(() => null); chat.screen = await PCD.screen?.state().catch(() => false); pcTools(); modelUI(); }
