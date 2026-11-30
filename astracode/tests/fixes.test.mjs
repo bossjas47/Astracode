@@ -85,3 +85,13 @@ test('bell: automatic model switches in the last 24h are shown, grouped per pair
   const n = (await t.json('/api/notifications', { cookie: u.cookie })).data.filter(x => /สลับไปใช้/.test(x.text));
   assert.equal(n.length, 1); assert.match(n[0].text, /Abliterated ไม่พร้อมใช้งานชั่วคราว ระบบสลับไปใช้ DeepSeek 4.1 Flash Uncen Ultra ให้อัตโนมัติ 2 ครั้งใน 24 ชม\. \(ผ่าน API\)/);
 });
+
+test('chat system prompt: tools/date/Kyber facts for normal models; Uncen models keep the original prompt untouched', async () => {
+  const { chatSystem, SYSTEM } = await import('../src/core.js');
+  const now = Date.UTC(2026, 10, 30, 18, 0); // 1 ธ.ค. 01:00 เวลาไทย
+  const n = chatSystem({ name: 'Claude Opus 5.5 Pure', cats: 'code' }, { tools: true, now });
+  assert.doesNotMatch(n, /You have no tools/); assert.match(n, /Use the tools you are given/); assert.match(n, /Today is Tuesday 2026-12-01 \(Thailand time\)/); assert.match(n, /Token packs/);
+  assert.match(chatSystem({ name: 'GLM 5.4' }, { tools: false, now }), /You have no tools/);
+  assert.equal(chatSystem({ name: 'DeepSeek 4.1 Uncen Abliterated', cats: 'uncen' }, { tools: true, now }), SYSTEM);
+  assert.equal(chatSystem({ name: 'X', cats: 'general,uncen' }, { tools: true, now }), SYSTEM);
+});
