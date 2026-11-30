@@ -5,7 +5,7 @@ import { makeEnv, addModel, addPlan } from './helpers.mjs';
 import { rangeFrom } from '../src/admin.js';
 
 test('profit forecast skips ticked accounts and projects numbers after the promos end', async () => {
-  const t = await makeEnv({ K: 'k' }), now = Date.now(), at = now - 3600e3, D = t.DB.raw;
+  const t = await makeEnv({ K: 'k' }), now = Date.now(), at = now - 30e3, D = t.DB.raw; // 30 วินาทีก่อน: ไม่ข้ามต้นเดือน (เดิม 1 ชม. ล้มช่วงชั่วโมงแรกของเดือน)
   const m = addModel(t.DB, { name: 'Promo model', base_url: 'http://x' });
   D.prepare('UPDATE models SET promo_pct=50, promo_mult=0.5, use_mult=1 WHERE id=?').run(m.id); // ลดราคา 50% + นับลิมิตครึ่งเดียว (ไม่ตั้งวันจบ)
   for (const [k, v] of [['promo_until', String(now + 5 * 864e5)], ['promo_xweek', '2'], ['promo_x4h', '2']]) D.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(k, v); // ลิมิตสัปดาห์ ×2 อีก 5 วัน

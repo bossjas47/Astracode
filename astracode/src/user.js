@@ -201,6 +201,13 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
     if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    // สลับโมเดลอัตโนมัติ (โมเดลที่เลือกล่ม/ไม่ตอบ → ใช้ตัวสำรอง) 24 ชม. ล่าสุด: รวมต่อคู่โมเดล บอกจำนวนครั้ง · ลูกค้า API มักไม่รู้ตัวว่าถูกสลับ
+    const fb = new Map();
+    for (const e of (await DB.prepare("SELECT detail, created_at FROM events WHERE kind='fallback' AND created_at>? AND detail LIKE ? ORDER BY id DESC LIMIT 200").bind(now - DAY, '%"user":' + u.id + '}').all().catch(() => ({ results: [] }))).results) {
+      let d; try { d = JSON.parse(e.detail); } catch { continue; } if (d.user !== u.id) continue;
+      const k = d.from + '→' + d.to, x = fb.get(k) || { ...d, n: 0, t: e.created_at }; x.n++; fb.set(k, x);
+    }
+    for (const x of fb.values()) out.push({ t: x.t, kind: 'warn', text: `${x.from} ไม่พร้อมใช้งานชั่วคราว ระบบสลับไปใช้ ${x.to} ให้อัตโนมัติ ${x.n} ครั้งใน 24 ชม.${x.src === 'api' ? ' (ผ่าน API)' : ''}`, href: '/status' });
     return json(out.sort((a, b) => b.t - a.t));
   }
   if (path === '/api/gift') { // โค้ดของขวัญ: ตัดเงินจาก Wallet ของผู้ให้ คนรับกรอกโค้ดแล้วเงินเข้า Wallet

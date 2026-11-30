@@ -75,3 +75,13 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /คำตอบจริง/); assert.equal(n, 2);
   fm.close();
 });
+
+test('bell: automatic model switches in the last 24h are shown, grouped per pair, only to that user', async () => {
+  const { makeEnv } = await import('./helpers.mjs');
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const u = await t.user(), other = await t.user(), now = Date.now();
+  const ev = (uid, ago) => t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('fallback',1,?,?)").run(JSON.stringify({ from: 'DeepSeek 4.1 Uncen Abliterated', to: 'DeepSeek 4.1 Flash Uncen Ultra', to_id: 2, why: 'x', src: 'api', user: uid }), now - ago);
+  ev(u.id, 60e3); ev(u.id, 120e3); ev(other.id, 60e3); ev(u.id, 2 * 864e5);
+  const n = (await t.json('/api/notifications', { cookie: u.cookie })).data.filter(x => /สลับไปใช้/.test(x.text));
+  assert.equal(n.length, 1); assert.match(n[0].text, /Abliterated ไม่พร้อมใช้งานชั่วคราว ระบบสลับไปใช้ DeepSeek 4.1 Flash Uncen Ultra ให้อัตโนมัติ 2 ครั้งใน 24 ชม\. \(ผ่าน API\)/);
+});
