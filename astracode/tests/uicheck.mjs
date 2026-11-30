@@ -76,7 +76,7 @@ const browser = await pw.chromium.launch(exe ? { executablePath: exe, args: ['--
 mkdirSync(outDir, { recursive: true });
 const problems = [];
 for (const theme of THEMES) for (const [sz, vp] of SIZES) {
-  const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH' });
+  const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH', deviceScaleFactor: process.env.SHOTS ? 2 : 1 }); // ภาพที่ส่งให้คนดู: คมชัด 2 เท่า
   await ctx.addCookies([{ name: 'sid', value: sid, domain: 'localhost', path: '/' }]);
   await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
   for (const path of PAGES) {
