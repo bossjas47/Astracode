@@ -247,7 +247,7 @@ test('harness: a model that sends nothing is cut after firstByteMs and retried o
   let calls = 0;
   const silent = (url, init) => new Promise((ok, no) => { calls++; init.signal.addEventListener('abort', () => no(new Error('aborted')), { once: true }); }); // ไม่ตอบเลย
   const ev = [], t0 = Date.now();
-  await assert.rejects(runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools, fetchImpl: silent, callTool: async () => '', onEvent: e => ev.push(e), retryWaits: [1, 1, 1], firstByteMs: 60 }), /ไม่ตอบภายใน[\s\S]*ลองแล้ว 2 ครั้ง/);
+  await assert.rejects(runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'go' }], tools, fetchImpl: silent, callTool: async () => '', onEvent: e => ev.push(e), retryWaits: [1, 1, 1], firstByteMs: 60, fallbackOf: async () => null }), /ไม่ตอบภายใน[\s\S]*ลองแล้ว 2 ครั้ง/);
   assert.equal(calls, 2); assert.ok(Date.now() - t0 < 2000);
   assert.ok(ev.some(e => e.type === 'info' && /ไม่ตอบภายใน/.test(e.text)));
 });
@@ -599,4 +599,19 @@ test('tool calls that arrive as <tool_calls> text are turned back into real call
   const s = script([{ text: '<tool_calls>[{"name":"read_file","arguments":{"path":"a.js"}}]' }, { text: 'done' }]); const seen = [];
   await run(s, { callTool: async (n, a) => { seen.push(n + ':' + a.path); return 'ok'; } });
   assert.deepEqual(seen, ['read_file:a.js']);
+});
+
+test('harness: a model that keeps failing switches once to its backup model (fallback from /v1/models) and finishes the job', async () => {
+  const seen = [], ev = [];
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: 'abl', fallback: 'ultra' }] }));
+    const b = JSON.parse(init.body); seen.push(b.model);
+    if (b.model === 'abl') return new Response('busy', { status: 503 });
+    return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'เสร็จแล้ว' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  };
+  const messages = [{ role: 'user', content: 'go' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'abl', messages, tools: [], fetchImpl, callTool: async () => '', onEvent: e => ev.push(e), retryWaits: [1, 1], verifyGate: false });
+  assert.deepEqual([...new Set(seen)], ['abl', 'ultra']);
+  assert.ok(ev.some(e => e.type === 'model_switch' && e.to === 'ultra'));
+  assert.match(messages.at(-1).content, /เสร็จแล้ว/);
 });

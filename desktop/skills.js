@@ -144,7 +144,7 @@ function pickHelper(models = [], current = '') {
 }
 
 // โมเดลที่เก่งพอสำหรับงานที่ต้องคิด (ผู้ตรวจรอบสอง / สรุปตอนย่อบทสนทนา): ตัวหลักเป็นรุ่นเล็ก/Uncen → ใช้ Sonnet Eco หรือ Sol แทน (ต้องอยู่ในแพลนและเสถียร ≥ 95%)
-const WEAK_RE = /flash|uncen|lite|nano|mini|luna|haiku/i, STRONG = ['claude-sonnet-5.5', 'chatgpt-6.2-sol', 'claude-opus-5.5'];
+const WEAK_RE = /flash|uncen|lite|nano|mini|luna|haiku/i, STRONG = ['claude-sonnet-5.5-pure', 'claude-sonnet-5.5', 'chatgpt-6.2-sol', 'claude-opus-5.5-pure', 'claude-opus-5.5'];
 function pickStrong(models = [], current = '', always = false) {
   if (!always && current && !WEAK_RE.test(current)) return current;
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));

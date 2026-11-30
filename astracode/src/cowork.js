@@ -23,7 +23,7 @@ export async function advisorSlug(env, plan, m, off = false) {
   return a ? (await import('./api.js')).slug(a) : null;
 }
 export async function cwModels(env, plan) {
-  const names = String((await getSetting(env, 'cw_models')) || `${COWORK_MODEL},Claude Opus 5.5,Claude Opus 5.5 Agent`).split(',').map(x => x.trim()).filter(Boolean);
+  const names = String((await getSetting(env, 'cw_models')) || `${COWORK_MODEL},Claude Opus 5.5 Pure,Claude Opus 5.5,Claude Opus 5.5 Agent`).split(',').map(x => x.trim()).filter(Boolean);
   const mine = plan ? new Set((await allowedModels(env, plan._planIds || plan.id)).map(m => m.id)) : null;
   const rows = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?').join(',')})`).bind(...names).all()).results.filter(m => env[m.key_name] && (!mine || mine.has(m.id) || m.name === COWORK_MODEL));
   return rows.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));

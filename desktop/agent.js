@@ -76,7 +76,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, failSwitchMs = 240000 }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -90,6 +90,9 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     w.err = () => new Error(`โมเดลไม่ตอบภายใน ${sec(w.stalled)} วินาที`);
     w.arm(firstByteMs); return w;
   };
+  // โมเดลล่มนาน (ลองใหม่หลายครั้ง/เกิน failSwitchMs): สลับไปโมเดลสำรองที่ตั้งไว้ในหลังบ้าน (ช่อง fallback ของ /v1/models) ครั้งเดียว แทนการค้างนานแล้วจบงาน
+  let modelNow = model, switched = false;
+  const findFallback = fallbackOf || (async m => { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); const r = await fetchImpl(base.replace(/\/$/, '') + '/models', { signal: ac.signal, headers: { authorization: 'Bearer ' + key } }); clearTimeout(t); const d = await r.json(); return (d?.data || []).find(x => x.id === m)?.fallback || null; } catch { return null; } });
   const schemas = new Map(tools.map(t => [t.function?.name, t.function?.parameters]));
   const kindOf = name => toolKind?.(name) || (READ_TOOLS.has(name) ? 'read' : 'write');
   // สถานะที่ต้องคงไว้เสมอแม้ย่อบทสนทนา: รายการงานล่าสุด · ไฟล์ที่แก้แล้ว · error ที่ยังไม่หาย
@@ -146,8 +149,8 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     const doneStop = depth === 0 && quiet >= (claude ? 10 : 6) && round < maxRounds - 1; // Claude ตรวจงานละเอียดกว่า: ให้เวลามากกว่าก่อนบังคับสรุป
     const lastTurn = depth === 0 && ((!segment && maxRounds >= 8 && round === maxRounds - 1) || doneStop); // segment = งานยาว: ครบรอบแล้วระบบต่อช่วงใหม่ให้ ไม่ต้องรีบสรุป // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
-    const body = { model, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
-    const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0;
+    const body = { model: modelNow, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
+    const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0, failAt = 0;
     const onEv = e => { if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
     for (;;) { // ผู้ให้บริการล่ม/คนเยอะชั่วคราว/โมเดลเงียบ: รอแล้วลองรอบเดิมใหม่ ไม่ทิ้งงานที่ทำมาแล้ว · เคารพ Retry-After
       let netErr = null, got = false; const wd = watch(); let steered = false; if (steer) steer.cut = false; if (steer) steer.now = () => { steered = true; steer.cut = true; wd.kill(); };
@@ -166,7 +169,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       } else if (!netErr) wd.stop();
       const n = retryWaits ? retryWaits.length : 4;
       if (!netErr && !RETRY_STATUS.has(r.status)) break;
-      const stall = netErr && /ไม่ตอบภายใน/.test(netErr.message); if (stall) stalls++;
+      const stall = netErr && /ไม่ตอบภายใน/.test(netErr.message); if (stall) stalls++; if (!failAt) failAt = Date.now();
+      if (!switched && (attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {
+        const fb = await findFallback(modelNow);
+        if (fb && fb !== modelNow) { switched = true; onEvent({ type: 'info', text: `${modelNow} ไม่ตอบหลายครั้ง สลับไปใช้ ${fb} ทำงานต่อให้` }); onEvent({ type: 'model_switch', from: modelNow, to: fb }); modelNow = body.model = fb; attempt = 0; stalls = 0; failAt = 0; try { await r?.body?.cancel?.(); } catch { /* */ } continue; }
+      }
       if (attempt >= n || stalls > 1) { if (netErr) throw new Error(stall ? netErr.message + ' (ลองแล้ว 2 ครั้ง ลองสลับโมเดล หรือสั่ง "ทำต่อ")' : netErr.soft ? netErr.message + ' (ลองใหม่แล้วหลายครั้ง สั่ง "ทำต่อ" ได้)' : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ' + netErr.message); break; } // โมเดลเงียบ: ลองใหม่แค่ครั้งเดียว ไม่รอเป็นสิบนาที
       const ra = netErr ? null : retryAfterMs(r), w = ra != null ? Math.min(ra, 60000) : retryWaits ? retryWaits[attempt] : backoffMs(attempt);
       onEvent({ type: 'info', text: `${stall ? netErr.message : `โมเดลไม่ว่างชั่วคราว (${netErr ? 'เครือข่าย' : r.status})`} ลองใหม่ใน ${Math.max(1, Math.round(w / 1000))} วินาที…` });
