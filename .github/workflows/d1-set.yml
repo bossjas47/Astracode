@@ -31,7 +31,7 @@ jobs:
             '- Keep text between tool calls short. The final summary says what changed, how it was verified and anything left.',
           ].join('\n').replace(/'/g, "''");
           q("SELECT id, name, length(sys_prompt) len FROM models WHERE id=45");
-          q("UPDATE models SET sys_prompt='" + P + "' WHERE id=45 AND name='Claude Opus 5.5 Agent' AND sys_prompt LIKE 'You are running inside an agent harness where every model call%'");
+          q("UPDATE models SET sys_prompt='" + P + "' WHERE id=45 AND name='Claude Opus 5.5 Agent' AND substr(sys_prompt,1,62)='You are running inside an agent harness where every model call'");
           q("SELECT id, name, length(sys_prompt) len, substr(sys_prompt,1,90) head FROM models WHERE id=45");
           JS
           node /tmp/s.mjs

@@ -99,6 +99,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
   const stop = text => { onEvent({ type: 'delta', text: `\n\n(หยุด: ${text} สั่ง "ทำต่อ" ได้)` }); };
   const finish = () => { stats.ms = Date.now() - t0; stats.cacheHit = stats.promptTokens ? Math.round(stats.cachedTokens / stats.promptTokens * 1000) / 10 : 0; onEvent({ type: 'stats', stats }); return messages; };
+  const claude = /claude|opus|sonnet/i.test(String(model)); // โปรไฟล์ตระกูล Claude
   for (let round = 0; round < maxRounds; round++) {
     if (signal?.aborted) throw new Error('หยุดแล้ว'); state.round = round;
     if (maxDurationMs && Date.now() - t0 > maxDurationMs) { stats.capped = 'time'; if (!segment) stop(`ทำงานครบเวลา ${Math.round(maxDurationMs / 60000)} นาทีแล้ว`); return finish(); }
@@ -109,6 +110,10 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       onEvent({ type: 'steer' });
     }
     for (const n of (notices?.() || [])) { messages.push({ role: 'user', content: '[Kyber Harness] ' + n }); onEvent({ type: 'info', text: /^Team message/.test(n) ? 'ได้ข้อความจากเพื่อนร่วมทีม' : 'งานเบื้องหลังเสร็จแล้ว' }); } // งานเบื้องหลังจบ: บอกเองรอบถัดไป ไม่ต้องวนเช็ก
+    if (round === 0 && depth === 0 && claude && !segment && tools.length) { // ช่อง Claude บางช่องไม่คิดก่อนตอบ: ให้เขียนแผนสั้นเป็นข้อความก่อนลงมือ (แทนการคิด) งานใหญ่ได้ผลดีกว่าลงมือทันที
+      const ask = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '';
+      if (ask.length >= 160 && !messages.some(m => typeof m.content === 'string' && m.content.startsWith('[Kyber Harness] Plan first'))) messages.push({ role: 'user', content: '[Kyber Harness] Plan first: before your first tool call, write a short plan in plain text (what you will look at, what you will change, how you will verify it). Then work through it, explore before editing, and verify before you finish.' });
+    }
     if (round === 0 && depth === 0 && planGate && tools.some(t => t.function?.name === 'propose_plan')) { // งานใหญ่: สำรวจก่อน → เสนอแผนให้ผู้ใช้อนุมัติ → ค่อยแก้ (แบบ plan mode ของ Claude Code)
       const ask = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('['))?.content || '';
       if (ask.length >= 600 || (ask.match(/^\s*(\d+[.)]|[-*•])\s+\S/gm) || []).length >= 3) { state.planNeeded = true; messages.push({ role: 'user', content: '[Kyber Harness] This is a big task. First explore with read-only tools (or task helpers), then call propose_plan with a short plan (goal, numbered steps with the files you will change, how you will verify) and wait for the user\'s approval before changing anything.' }); onEvent({ type: 'info', text: 'งานใหญ่: ให้ AI เสนอแผนให้อนุมัติก่อนแก้' }); }
@@ -135,10 +140,10 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
     const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - Math.max(state.codeEditRound, state.workAgain ?? -1) : 0; // workAgain = ผู้ตรวจเพิ่งสั่งงานเพิ่ม: นับรอบเงียบใหม่ (เดิมผู้ตรวจภาพพูดตอนปิดเครื่องมือแล้ว AI แก้ไม่ได้)
-    if (depth === 0 && !state.doneHint && quiet >= 3) {
+    if (depth === 0 && !state.doneHint && quiet >= (claude ? 5 : 3)) {
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
-    const doneStop = depth === 0 && quiet >= 6 && round < maxRounds - 1;
+    const doneStop = depth === 0 && quiet >= (claude ? 10 : 6) && round < maxRounds - 1; // Claude ตรวจงานละเอียดกว่า: ให้เวลามากกว่าก่อนบังคับสรุป
     const lastTurn = depth === 0 && ((!segment && maxRounds >= 8 && round === maxRounds - 1) || doneStop); // segment = งานยาว: ครบรอบแล้วระบบต่อช่วงใหม่ให้ ไม่ต้องรีบสรุป // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
     const body = { model, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
@@ -188,7 +193,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดาน: ให้ AI เขียนต่อจากจุดที่ค้าง' }); continue;
       }
     }
-    messages.push({ role: 'assistant', content: msg.content || null, ...(msg.tool_calls.length ? { tool_calls: msg.tool_calls } : {}), ...(msg.reasoning && msg.tool_calls.length ? { reasoning_content: msg.reasoning.slice(-RC_MAX) } : {}) }); // เก็บความคิดของรอบที่เรียกเครื่องมือไว้ส่งกลับ (งานเดียวกัน)
+    messages.push({ role: 'assistant', content: msg.content || null, ...(msg.tool_calls.length ? { tool_calls: msg.tool_calls } : {}), ...(msg.reasoning && msg.tool_calls.length ? (msg.sig ? { reasoning_content: msg.reasoning, reasoning_signature: msg.sig } : { reasoning_content: msg.reasoning.slice(-RC_MAX) }) : {}) /* มีลายเซ็น (Claude): เก็บความคิดเต็ม ไม่ตัด เพราะลายเซ็นใช้ได้กับข้อความเต็มเท่านั้น */ }); // เก็บความคิดของรอบที่เรียกเครื่องมือไว้ส่งกลับ (งานเดียวกัน)
     if (msg.content) onEvent({ type: 'text_end' });
     if (!msg.tool_calls.length) {
       // รับปากแล้วจบโดยไม่เรียกเครื่องมือ (ได้สูงสุด 2 ครั้งต่องาน): สั่งให้ลงมือแก้ไฟล์จริงตอนนี้
@@ -308,7 +313,7 @@ const RC_MAX = 12000;
 function replayView(messages) {
   let last = -1; messages.forEach((m, i) => { if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) last = i; });
   if (!messages.some((m, i) => i < last && m.reasoning_content)) return messages;
-  return messages.map((m, i) => i < last && m.reasoning_content ? (({ reasoning_content, ...rest }) => rest)(m) : m);
+  return messages.map((m, i) => i < last && m.reasoning_content ? (({ reasoning_content, reasoning_signature, ...rest }) => rest)(m) : m);
 }
 // ลดขนาดบริบท (ทำทุกรอบ ไม่ต้องเรียกโมเดล): ของเก่าที่โมเดลไม่ต้องเห็นซ้ำทุกรอบ
 // 1) เนื้อหาไฟล์ใน write_file/edit_file ที่เขียนไปแล้ว (ไฟล์อยู่บนดิสก์ อ่านใหม่ได้) 2) ผลเครื่องมือยาว ๆ ของรอบเก่า 3) ภาพหน้าเว็บเก่า (เหลือภาพล่าสุด)
@@ -386,7 +391,7 @@ async function compact({ post, model, messages, onEvent, state = null, pinned = 
 
 // อ่าน SSE แบบ OpenAI: ต่อข้อความและ tool_calls ที่มาเป็นชิ้น ๆ (ชิ้นแรกมี id/name ชิ้นต่อไปมีแต่ arguments) · onFirst = ได้ token/เครื่องมือแรก (วัด TTFT)
 async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { // onChunk: ได้ข้อมูลทุกครั้ง (รวม ping) ใช้รีเซ็ตนาฬิกาเฝ้าสตรีม
-  const out = { content: '', reasoning: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false;
+  const out = { content: '', reasoning: '', sig: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false;
   const hit = () => { if (!first) { first = true; onFirst(); } };
   const take = line => {
     if (!line.startsWith('data:')) return; const data = line.slice(5).trim(); if (!data || data === '[DONE]') return;
@@ -397,6 +402,7 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
     const d = e.choices?.[0]?.delta || {};
     if (typeof d.content === 'string' && d.content) { hit(); out.content += d.content; onEvent({ type: 'delta', text: d.content }); }
     if (typeof d.reasoning_content === 'string' && d.reasoning_content) { hit(); out.reasoning += d.reasoning_content; onEvent({ type: 'think', text: d.reasoning_content }); }
+    if (typeof d.reasoning_signature === 'string' && d.reasoning_signature) out.sig += d.reasoning_signature; // ลายเซ็นความคิดของ Claude
     for (const tc of d.tool_calls || []) {
       hit(); const i = tc.index ?? out.tool_calls.length, c = out.tool_calls[i] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
       if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;

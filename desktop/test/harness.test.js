@@ -15,6 +15,8 @@ function script(turns) {
     if (t.status && t.status !== 200) return { ok: false, status: t.status, headers: new Map(Object.entries(t.headers || {})), json: async () => ({ error: { message: 'busy' } }), body: { cancel: async () => {} } };
     if (t.nonStream) return { ok: true, status: 200, json: async () => t.nonStream };
     const ev = [];
+    if (t.think) ev.push({ choices: [{ delta: { reasoning_content: t.think } }] });
+    if (t.sig) ev.push({ choices: [{ delta: { reasoning_signature: t.sig } }] });
     if (t.text) ev.push({ choices: [{ delta: { content: t.text } }] });
     (t.calls || []).forEach(([name, args], i) => ev.push({ choices: [{ delta: { tool_calls: [{ index: i, id: 'c' + seen.length + '_' + i, type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }] } }] }));
     if (t.finish) ev.push({ choices: [{ delta: {}, finish_reason: t.finish }] });
@@ -570,4 +572,20 @@ test('visual review that arrives after tools were switched off turns the tools b
   const at = s.seen.findIndex(x => /visual review/.test(JSON.stringify(x.messages)));
   assert.ok(at > 0 && s.seen[at].tools, 'tools are on in the round after the visual review');
   assert.equal(r.stats.visualReviewed, 1);
+});
+
+test('Claude: thinking with its signature is kept whole and sent back on the next tool round; plan-first note for bigger tasks; more quiet rounds before tools go off', async () => {
+  const long = 'x'.repeat(20000);
+  const s = script([{ think: long, sig: 'SIG123', calls: [['read_file', { path: 'a.js' }]] }, { text: 'done' }]);
+  await run(s, { model: 'claude-opus-5.5', callTool: async () => 'ok', messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'ทำงานใหญ่ '.repeat(30) }] });
+  const a = s.seen[1].messages.find(m => m.role === 'assistant' && m.tool_calls);
+  assert.equal(a.reasoning_content.length, 20000); assert.equal(a.reasoning_signature, 'SIG123');
+  assert.ok(s.seen[0].messages.some(m => /Plan first/.test(m.content || '')));
+  const s2 = script([{ think: 'short', calls: [['read_file', { path: 'a.js' }]] }, { text: 'done' }]);
+  await run(s2, { model: 'deepseek-4.1', callTool: async () => 'ok' });
+  assert.ok(!s2.seen[0].messages.some(m => /Plan first/.test(m.content || '')));
+  assert.equal(s2.seen[1].messages.find(m => m.tool_calls).reasoning_signature, undefined);
+  const calls = [{ calls: [['edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }]] }, { calls: [['bash', { command: 'npm test' }]] }, ...Array.from({ length: 9 }, (_, i) => ({ calls: [['read_file', { path: 'f' + i + '.js' }]] })), { text: 'done' }];
+  const s3 = script(calls); await run(s3, { model: 'claude-sonnet-5.5', callTool: async () => 'ok', maxRounds: 40 });
+  assert.ok(s3.seen.slice(0, 10).every(x => x.tools), 'Claude keeps tools for 10 quiet rounds');
 });

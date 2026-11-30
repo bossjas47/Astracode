@@ -132,6 +132,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       }
       if (x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length) {
         const blocks = [];
+        if (typeof x.reasoning_content === 'string' && x.reasoning_content && typeof x.reasoning_signature === 'string' && x.reasoning_signature) blocks.push({ type: 'thinking', thinking: x.reasoning_content, signature: x.reasoning_signature }); // แบบ official: ส่งความคิดของรอบเครื่องมือกลับไป ให้คิดต่อเนื่อง
         if (x.content) blocks.push({ type: 'text', text: typeof x.content === 'string' ? x.content : String(x.content) });
         for (const tc of x.tool_calls) {
           let inp = {};
@@ -216,6 +217,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') yield { tc_start: { index: e.index, id: e.content_block.id, name: e.content_block.name } };
       else if (e.type === 'content_block_delta' && e.delta?.text) yield { t: e.delta.text };
       else if (e.type === 'content_block_delta' && e.delta?.thinking) yield { th: e.delta.thinking }; // เหตุผลที่ Claude คิด
+      else if (e.type === 'content_block_delta' && e.delta?.type === 'signature_delta' && e.delta.signature) yield { sig: e.delta.signature }; // ลายเซ็นของความคิด: ต้องส่งกลับพร้อมความคิดในรอบเครื่องมือถัดไป
       else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta') yield { tc_delta: { index: e.index, args: e.delta.partial_json || '' } };
       else if (e.type === 'message_delta') {
         if (e.usage) u.out = e.usage.output_tokens || 0;

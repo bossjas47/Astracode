@@ -525,3 +525,10 @@ test('DeepSeek thinking: reasoning_content of earlier tool rounds is sent back u
   await v1('/v1/chat/completions', conv);
   assert.equal(globalThis.__lastBody.messages.find(x => x.role === 'assistant').reasoning_content, 'I should read a.js first');
 });
+
+test('Anthropic thinking: blocks with signature from a client (Claude Code) are kept; adaptive thinking maps to an effort', async () => {
+  const { anthropicToChat } = await import('../src/api.js');
+  const o = anthropicToChat({ model: 'm', thinking: { type: 'adaptive' }, output_config: { effort: 'max' }, messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: [{ type: 'thinking', thinking: 'plan it', signature: 'S1' }, { type: 'tool_use', id: 't1', name: 'read', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] }] });
+  const a = o.messages.find(m => m.role === 'assistant');
+  assert.equal(a.reasoning_content, 'plan it'); assert.equal(a.reasoning_signature, 'S1'); assert.equal(o.reasoning_effort, 'max');
+});

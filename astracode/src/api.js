@@ -237,7 +237,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const hist = msgs.filter(x => ['user', 'assistant', 'tool'].includes(x.role)).map(x => x.role === 'tool'
       ? { role: 'tool', tool_call_id: String(x.tool_call_id || ''), content: typeof x.content === 'string' ? x.content : JSON.stringify(x.content ?? '') }
       : x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length
-        ? { role: 'assistant', content: text(x.content) || null, tool_calls: x.tool_calls, ...(typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000) } : {}) }
+        ? { role: 'assistant', content: text(x.content) || null, tool_calls: x.tool_calls, ...(typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000), ...(typeof x.reasoning_signature === 'string' && x.reasoning_signature && x.reasoning_content.length <= 60000 ? { reasoning_signature: x.reasoning_signature.slice(0, 20000) } : {}) } : {}) }
         : { role: x.role, content: normContent(x.content), ...(x.role === 'assistant' && typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000) } : {}) }).filter(x => x.role === 'tool' || (x.tool_calls?.length) || (Array.isArray(x.content) ? x.content.length : x.content));
     if (await blockedText(env, hist.map(x => typeof x.content === 'string' ? x.content : JSON.stringify(x.content ?? '')).join('\n'), blockWords)) return fail('This request contains content that is not accepted.', 400, 'invalid_request_error');
     if (extra.response_format && m.provider !== 'openai') { // Claude/Responses ไม่มี JSON mode แบบ chat/completions: สั่งผ่านคำสั่งระบบ
@@ -340,7 +340,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       return out({ object: 'list', data: d.data, model: slug(m), usage: { prompt_tokens: tokens, total_tokens: tokens } }, 200, { 'x-astracode-billing': billingMode });
     }
     if (!b.stream) { // ทำใน waitUntil: ลูกค้าตัดการเชื่อมต่อระหว่างรอ ยังทำต่อจนคิดเงินได้ (ผู้ให้บริการคิดเงินเราแล้ว)
-      let content = '', reasoning = '', usage = null, finishReason = 'stop', tcs = new Map(), anthIdx = new Map();
+      let content = '', reasoning = '', reasoningSig = '', usage = null, finishReason = 'stop', tcs = new Map(), anthIdx = new Map();
       const job0 = async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const wd = watch(activeModel);
@@ -350,6 +350,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) lg.ttft = Date.now() - lg.t0;
             if (e.t) content += e.t;
             if (e.th) reasoning += e.th;
+            if (e.sig) reasoningSig += e.sig;
             if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
             if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
             if (e.tc) for (const d of e.tc) {
@@ -374,7 +375,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       }
       if (!isImg) { // Self-Heal: คำตอบที่ได้ครบแต่พัง (ว่าง / tool JSON พัง / หลุดภาษาจีน) → ลองโมเดลเดิมใหม่ ไม่คิดเงินรอบที่พัง
         const why = healReason({ content, reasoning, toolCalls: [...tcs.values()], hist, finish: finishReason });
-        if (why && healN < HEAL_TRIES) { await healLog(why, usage); content = ''; reasoning = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
+        if (why && healN < HEAL_TRIES) { await healLog(why, usage); content = ''; reasoning = ''; reasoningSig = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
       }
       answerText = content;
       if (isImg) {
@@ -385,7 +386,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       }
       const toolCalls = [...tcs.values()]; if (toolCalls.length) finishReason = 'tool_calls';
       const used = await finish(usage, content.length + reasoning.length + (toolCalls.length ? JSON.stringify(toolCalls).length : 0), null, true);
-      return out({ id, object: 'chat.completion', created, model: slug(activeModel), choices: [{ index: 0, message: { role: 'assistant', content: content || (toolCalls.length ? null : ''), ...(reasoning ? { reasoning_content: reasoning } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }], usage: used ? usageOut(used) : undefined, astra_fallback: fbInfo(), ...(healN ? { kyber_heal: { retries: healN } } : {}) }, 200, { 'x-astracode-billing': billingMode, 'x-astracode-model': slug(activeModel), ...(healN ? { 'x-kyber-heal': String(healN) } : {}) });
+      return out({ id, object: 'chat.completion', created, model: slug(activeModel), choices: [{ index: 0, message: { role: 'assistant', content: content || (toolCalls.length ? null : ''), ...(reasoning ? { reasoning_content: reasoning } : {}), ...(reasoningSig ? { reasoning_signature: reasoningSig } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }], usage: used ? usageOut(used) : undefined, astra_fallback: fbInfo(), ...(healN ? { kyber_heal: { retries: healN } } : {}) }, 200, { 'x-astracode-billing': billingMode, 'x-astracode-model': slug(activeModel), ...(healN ? { 'x-kyber-heal': String(healN) } : {}) });
       };
       const job = job0();
       ctx.waitUntil(job.catch(() => {}));
@@ -411,6 +412,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
               if (!sentAny) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); }
+              if (e.sig) await chunk({ reasoning_signature: e.sig });
               if (e.tc_start) { const idx = tcCount++; anthIdx.set(e.tc_start.index, idx); await chunk({ tool_calls: [{ index: idx, id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }] }); }
               if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); } }
               if (e.tc) { outChars += JSON.stringify(e.tc).length; tcCount = Math.max(tcCount, e.tc.length); await chunk({ tool_calls: e.tc }); }
@@ -527,7 +529,8 @@ export function anthropicToChat(b) {
     const blocks = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : Array.isArray(m.content) ? m.content : [];
     if (m.role === 'assistant') {
       const tc = blocks.filter(x => x.type === 'tool_use').map(x => ({ id: x.id, type: 'function', function: { name: x.name, arguments: JSON.stringify(x.input ?? {}) } })), text = blocks.filter(x => x.type === 'text').map(x => x.text).join('');
-      msgs.push({ role: 'assistant', content: text || (tc.length ? null : ''), ...(tc.length ? { tool_calls: tc } : {}) });
+      const th = blocks.filter(x => x.type === 'thinking' && typeof x.thinking === 'string'), rc = th.map(x => x.thinking).join(''), sig = th.length === 1 ? String(th[0].signature || '') : ''; // ความคิด + ลายเซ็นที่ client (เช่น Claude Code) ส่งกลับ: เก็บไว้ส่งต่อให้ Claude คิดต่อเนื่อง
+      msgs.push({ role: 'assistant', content: text || (tc.length ? null : ''), ...(tc.length ? { tool_calls: tc } : {}), ...(rc ? { reasoning_content: rc, ...(sig ? { reasoning_signature: sig } : {}) } : {}) });
     } else {
       for (const x of blocks.filter(x => x.type === 'tool_result')) msgs.push({ role: 'tool', tool_call_id: x.tool_use_id, content: aText(x.content) || (x.is_error ? 'error' : '') });
       const parts = blocks.flatMap(x => x.type === 'text' ? [{ type: 'text', text: x.text }] : x.type === 'image' ? [{ type: 'image_url', image_url: { url: x.source?.type === 'base64' ? `data:${x.source.media_type};base64,${x.source.data}` : x.source?.url || '' } }] : []);
@@ -540,6 +543,7 @@ export function anthropicToChat(b) {
   if (b.stop_sequences?.length) o.stop = b.stop_sequences.slice(0, 4);
   if (Array.isArray(b.tools)) o.tools = b.tools.filter(t => t?.name).map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.input_schema || { type: 'object', properties: {} } } }));
   const tc = b.tool_choice?.type; if (tc === 'any') o.tool_choice = 'required'; else if (tc === 'auto' || tc === 'none') o.tool_choice = tc; else if (tc === 'tool') o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
+  if (b.thinking?.type === 'adaptive') o.reasoning_effort = ['low', 'medium', 'high', 'max'].includes(b.output_config?.effort) ? b.output_config.effort : 'high'; // Claude Code รุ่นใหม่ส่งแบบ adaptive + effort
   if (b.thinking?.type === 'enabled') { const bt = +b.thinking.budget_tokens || 0; o.reasoning_effort = bt <= 2048 ? 'low' : bt <= 8192 ? 'medium' : 'high'; }
   return o;
 }
@@ -565,7 +569,7 @@ export async function anthropicApi(req, env, ctx, path, lg) {
   const wantThink = ['enabled', 'adaptive'].includes(b.thinking?.type); // ลูกค้าเปิด extended thinking: ส่งความคิดของโมเดล (reasoning_content) เป็นบล็อก thinking
   if (!chat.stream) {
     const d = await res.json(), c = d.choices?.[0], msg = c?.message || {}, content = [], u = usageIn(d.usage);
-    if (wantThink && msg.reasoning_content) content.push({ type: 'thinking', thinking: msg.reasoning_content, signature: '' });
+    if (wantThink && msg.reasoning_content) content.push({ type: 'thinking', thinking: msg.reasoning_content, signature: msg.reasoning_signature || '' });
     if (msg.content) content.push({ type: 'text', text: msg.content });
     for (const t of msg.tool_calls || []) { let input = {}; try { input = JSON.parse(t.function.arguments || '{}'); } catch { /* ว่าง */ } content.push({ type: 'tool_use', id: t.id, name: t.function.name, input }); }
     return new Response(JSON.stringify({ id: 'msg_' + String(d.id || rand(12)).replace(/^chatcmpl-/, ''), type: 'message', role: 'assistant', model: d.model, content: content.length ? content : [{ type: 'text', text: '' }], stop_reason: aStop(c?.finish_reason), stop_sequence: null, usage: { input_tokens: u.input, output_tokens: u.output, cache_read_input_tokens: u.cached } }), { headers: { 'content-type': 'application/json', ...passHeaders(res) } });
@@ -584,6 +588,7 @@ export async function anthropicApi(req, env, ctx, path, lg) {
           await start(); if (open !== 'thinking') { await close(); idx++; open = 'thinking'; await o.send('content_block_start', { index: idx, content_block: { type: 'thinking', thinking: '', signature: '' } }); }
           await o.send('content_block_delta', { index: idx, delta: { type: 'thinking_delta', thinking: dl.reasoning_content } });
         }
+        if (wantThink && open === 'thinking' && typeof dl.reasoning_signature === 'string' && dl.reasoning_signature) await o.send('content_block_delta', { index: idx, delta: { type: 'signature_delta', signature: dl.reasoning_signature } }); // ลายเซ็นความคิดให้ client แบบ Anthropic (Claude Code) ส่งกลับได้
         if (typeof dl.content === 'string' && dl.content) {
           await start(); if (!open || open !== 'text') { await close(); idx++; open = 'text'; await o.send('content_block_start', { index: idx, content_block: { type: 'text', text: '' } }); }
           await o.send('content_block_delta', { index: idx, delta: { type: 'text_delta', text: dl.content } });
