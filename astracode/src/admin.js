@@ -145,6 +145,8 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/payments') { // ป้าย likely_ok = ถูกปฏิเสธแต่ผลตรวจบอกว่าสลิปจริง ยอดตรง ผู้รับถูก (เช่นบั๊กเทียบบัญชีผู้รับเดิม)
     const rows = (await DB.prepare(
     'SELECT p.*,u.email,CASE WHEN p.kind=\'topup\' THEN \'เติม Wallet\' ELSE pl.name || CASE WHEN p.period=\'year\' THEN \' (รายปี)\' ELSE \'\' END END plan_name FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id ORDER BY p.status=\'pending\' DESC, COALESCE(p.review,0) DESC, p.id DESC LIMIT 200').all()).results, st = await getSettings(env, ['easyslip_receiver', 'promptpay_id', 'bank_account']);
+    const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); // แพ็กเหมา Token: plan_id = id แพ็ก
+    for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || '#' + p.plan_id);
     return json(rows.map(p => p.status === 'rejected' && slipLooksOk(p, st) ? { ...p, likely_ok: 1 } : p));
   }
   if ((r = path.match(/^\/api\/admin\/payments\/(\d+)\/(approve|reject)$/)) && M === 'POST') {
@@ -179,7 +181,7 @@ export async function admin(req, env, path, url, me) {
     if (!p) return err('คืนเงินได้เฉพาะรายการที่สำเร็จแล้ว', 404);
     await ctxAudit('refund payment', { id: p.id, amount: p.amount, user: p.user_id, wallet: !!b.wallet });
     const ref = 'payment#' + p.id;
-    if (p.kind === 'topup') await walletAdd(env, p.user_id, -p.amount, 'refund', ref); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว)
+    if (p.kind === 'topup' || p.kind === 'pack') await walletAdd(env, p.user_id, -p.amount, 'refund', ref); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว) · แพ็ก: เครดิตแพ็กที่ได้ไปยังอยู่ (แอดมินยกเลิกเองในหน้าผู้ใช้ได้)
     else {
       const now = Date.now(), pl = await DB.prepare('SELECT seats FROM plans WHERE id=?').bind(p.plan_id).first();
       if (pl?.seats > 1) await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run();
@@ -433,7 +435,7 @@ export async function admin(req, env, path, url, me) {
         WHERE COALESCE(u.no_report,0)=0 AND u.role='user' AND (EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>=?1) OR EXISTS (SELECT 1 FROM payments WHERE user_id=u.id AND status='approved' AND created_at>=?1))`).bind(from, now).all(),
       DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
         COALESCE((SELECT SUM(cost) FROM usage WHERE units=0 AND model_id>0 AND ${NOREP} AND created_at>=?1),0) api_cost,
-        COALESCE((SELECT SUM(amount) FROM payments WHERE kind='topup' AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
+        COALESCE((SELECT SUM(amount) FROM payments WHERE kind IN ('topup','pack') AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
         COALESCE((SELECT SUM(balance) FROM users WHERE balance>0 AND COALESCE(no_report,0)=0 AND role='user'),0) liability`).bind(from).first(),
     ]);
     const us = users.results.map(x => ({ ...x, rev: x.rev_plan + x.rev_wallet, profit: x.rev_plan + x.rev_wallet - x.cost })).sort((a, b) => a.profit - b.profit);
@@ -452,7 +454,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/export') { // CSV สำหรับทำบัญชี (เปิดใน Excel ภาษาไทยได้)
     const type = url.searchParams.get('type'), days = Math.min(3650, Math.max(1, +url.searchParams.get('days') || 31)), from = Date.now() - days * DAY;
     const q = {
-      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติม Wallet' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'Wallet' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
+      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติม Wallet' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'Wallet' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
         ['เลขที่', 'วันที่ส่ง', 'วันที่อนุมัติ', 'อีเมล', 'ชนิด', 'แพลน', 'รอบ', 'ยอด (บาท)', 'ส่วนลด', 'คูปอง', 'สถานะ', 'ช่องทาง', 'เลขอ้างอิงธนาคาร']],
       wallet: ['SELECT w.id,w.created_at,u.email,w.kind,w.amount,w.balance_after,w.ref FROM wallet_tx w JOIN users u ON u.id=w.user_id WHERE w.created_at>=? ORDER BY w.id',
         ['ลำดับ', 'วันที่', 'อีเมล', 'รายการ', 'จำนวน (บาท)', 'คงเหลือ', 'อ้างอิง']],
@@ -784,7 +786,7 @@ export async function profitForecast(env, now = Date.now()) {
       COALESCE((SELECT SUM(cost) FROM usage WHERE created_at>=?1 AND ${NR}),0) cost,
       COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind='plan' AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) plan_rev,
       COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind='plan' AND slip_key NOT IN ('wallet','coupon') AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) plan_cash,
-      COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind='topup' AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) topups,
+      COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind IN ('topup','pack') AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) topups,
       COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev,
       COALESCE((SELECT SUM(amount) FROM wallet_tx WHERE kind IN ('promo_bonus','first_bonus','referral','affiliate') AND ${NR} AND created_at>=?1),0) bonus`).bind(mStart).first(),
     DB.prepare(`SELECT COALESCE((SELECT SUM(cost) FROM usage WHERE created_at>=?1 AND ${NR}),0) cost, COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev`).bind(now - win).first(),

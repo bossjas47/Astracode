@@ -35,7 +35,7 @@ test('token packs: admin creates, user buys with wallet, credit covers chosen mo
   assert.equal(t.DB.raw.prepare("SELECT kind FROM wallet_tx WHERE user_id=? ORDER BY id DESC").get(u.id).kind, 'tokenpack');
 
   const me = (await t.json('/api/me', { cookie: u.cookie })).data;
-  const so = me.models.find(m => m.id === son.id); assert.equal(so.locked, false); assert.equal(so.mtokens, 1e6); assert.equal(me.model_credits[0].pack, 'Sonnet 1M');
+  const so = me.models.find(m => m.id === son.id); assert.equal(so.locked, false); assert.equal(so.mtokens, 1e6); assert.equal(me.model_credits[0].pack, 'Sonnet 1M'); assert.equal(me.model_credits[0].tokens, 1e6, 'pack tokens for the usage popup');
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: son.id } }));
   assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /สวัสดี/);
   assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 70, 'chat used the pack, not the wallet');
@@ -47,4 +47,23 @@ test('token packs: admin creates, user buys with wallet, credit covers chosen mo
   assert.equal((await t.json(`/api/token-packs/${small.id}/buy`, { method: 'POST', cookie: u.cookie })).status, 404);
   assert.equal((await t.json('/api/token-packs', { cookie: u.cookie })).data.packs.length, 1);
   fm.close();
+});
+
+test('token packs: paying by bank slip (like a plan) opens the pack on approval, not just a wallet top-up', async () => {
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const m = addModel(t.DB, { name: 'Lite', base_url: 'http://x', cost_in: 1 }); t.DB.raw.prepare('UPDATE models SET price_in=2 WHERE id=?').run(m.id);
+  const admin = await t.user({ role: 'admin' }), u = await t.user();
+  assert.equal((await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Lite 5M', models: [m.id], tokens: 5e6, price: 9, days: 7 } })).status, 200);
+  const packId = t.DB.raw.prepare("SELECT id FROM token_packs WHERE name='Lite 5M'").get().id;
+  // สลิปรอแอดมินตรวจ (ระบบตรวจสลิปอัตโนมัติไม่ได้ตั้งในเทสต์)
+  const pay = t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,created_at) VALUES (?,?,?,?,'pending','pack',?) RETURNING id").get(u.id, packId, 9, 'slip/test', Date.now()).id;
+  const r = await t.json(`/api/admin/payments/${pay}/approve`, { method: 'POST', cookie: admin.cookie, body: {} });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 0, 'money went into the pack, not left in the wallet');
+  const me = (await t.json('/api/me', { cookie: u.cookie })).data;
+  assert.equal(me.model_credits[0].pack, 'Lite 5M'); assert.equal(me.model_credits[0].tokens, 5e6);
+  const hist = (await t.json('/api/pay', { cookie: u.cookie })).data;
+  assert.equal(hist[0].plan_name, 'แพ็ก Lite 5M');
+  const ad = (await t.json('/api/admin/payments', { cookie: admin.cookie })).data;
+  assert.equal(ad.find(x => x.id === pay).plan_name, 'แพ็ก Lite 5M');
 });

@@ -56,24 +56,33 @@ export async function packsApi(req, env, u, path, M, { limited }) {
   const m = path.match(/^\/api\/token-packs\/(\d+)\/buy$/);
   if (m && M === 'POST') {
     if (await limited(env, 'tpack:' + u.id, 10, 3600e3)) return err('ซื้อบ่อยเกินไป ลองใหม่ภายหลัง', 429);
-    const { rows, mm } = await load(env, 'active=1 AND id=' + (+m[1]));
-    const p = rows[0], x = p && packMath(p, mm);
-    if (!p || !x) return err('ไม่พบแพ็กนี้ หรือปิดขายแล้ว', 404);
-    const models = ids(p.models).filter(id => mm.get(id)?.active); if (!models.length) return err('โมเดลในแพ็กนี้ปิดใช้งานอยู่', 409);
-    const now = Date.now(), took = await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(p.price, u.id).first(); // ตัดเงินแบบ atomic
-    if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${p.price}) เติมเงินก่อน`, 402, { need: r2(p.price - (u.balance || 0)) });
-    try {
-      await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -p.price, took.balance, 'tokenpack', `แพ็ก ${p.name}`, now).run();
-      await grantModelCredit(env, u.id, { models, amount: x.credit, days: p.days, note: `แพ็ก ${p.name}` }, null);
-    } catch (e) { // เงินถูกหักแล้วแต่ให้เครดิตไม่สำเร็จ: คืนเงิน
-      await env.DB.prepare('UPDATE users SET balance=ROUND(balance+?,4) WHERE id=?').bind(p.price, u.id).run().catch(() => {});
-      await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, p.price, took.balance + p.price, 'refund', `แพ็ก ${p.name}`, Date.now()).run().catch(() => {});
-      return err('ทำรายการไม่สำเร็จ คืนเงินเข้า Wallet แล้ว ลองใหม่อีกครั้ง', 500);
-    }
-    return json({ ok: true, balance: took.balance, until: now + p.days * 864e5 });
+    const r = await buyPack(env, u, +m[1]);
+    return r.error ? err(r.error, r.status || 400, r.need != null ? { need: r.need } : undefined) : json(r);
   }
   return null;
 }
+
+// ซื้อแพ็กด้วยเงินใน Wallet (ใช้ทั้งปุ่ม "ซื้อด้วย Wallet" และตอนสลิปโอนซื้อแพ็กผ่าน: เงินเข้า Wallet ก่อนแล้วซื้อทันที) · ล้ม = คืนเงิน
+export async function buyPack(env, u, id) {
+  const { rows, mm } = await load(env, 'active=1 AND id=' + (+id));
+  const p = rows[0], x = p && packMath(p, mm);
+  if (!p || !x) return { error: 'ไม่พบแพ็กนี้ หรือปิดขายแล้ว', status: 404 };
+  const models = ids(p.models).filter(i => mm.get(i)?.active); if (!models.length) return { error: 'โมเดลในแพ็กนี้ปิดใช้งานอยู่', status: 409 };
+  const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first())?.balance || 0;
+  const now = Date.now(), took = await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(p.price, u.id).first(); // ตัดเงินแบบ atomic
+  if (!took) return { error: `ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${p.price})`, status: 402, need: r2(p.price - bal) };
+  try {
+    await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -p.price, took.balance, 'tokenpack', `แพ็ก ${p.name}`, now).run();
+    await grantModelCredit(env, u.id, { models, amount: x.credit, days: p.days, note: `แพ็ก ${p.name}` }, null);
+  } catch { // เงินถูกหักแล้วแต่ให้เครดิตไม่สำเร็จ: คืนเงิน
+    await env.DB.prepare('UPDATE users SET balance=ROUND(balance+?,4) WHERE id=?').bind(p.price, u.id).run().catch(() => {});
+    await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, p.price, took.balance + p.price, 'refund', `แพ็ก ${p.name}`, Date.now()).run().catch(() => {});
+    return { error: 'ทำรายการไม่สำเร็จ คืนเงินเข้า Wallet แล้ว ลองใหม่อีกครั้ง', status: 500 };
+  }
+  return { ok: true, balance: took.balance, until: now + p.days * 864e5, name: p.name };
+}
+export async function packById(env, id) { await ensure(env); return env.DB.prepare('SELECT * FROM token_packs WHERE id=? AND active=1').bind(+id).first(); }
+export async function packNames(env, ids_) { if (!ids_.length) return new Map(); try { await ensure(env); return new Map((await env.DB.prepare(`SELECT id,name FROM token_packs WHERE id IN (${ids_.map(() => '?').join(',')})`).bind(...ids_).all()).results.map(r => [r.id, r.name])); } catch { return new Map(); } }
 
 // แอดมิน: GET/POST/DELETE /api/admin/token-packs
 export async function packsAdmin(req, env, M, audit) {

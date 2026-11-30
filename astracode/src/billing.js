@@ -272,6 +272,13 @@ export const topupPromo = (now = Date.now()) => now >= TOPUP_PROMO.start && now 
 export async function applyPayment(env, p) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.user_id).first();
   const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่ตัดจาก Wallet/คูปอง
+  if (p.kind === 'pack') { // แพ็กเหมา Token (โอนตรง): เงินเข้า Wallet แล้วซื้อแพ็กทันที · ซื้อไม่ได้ (แพ็กปิดขายระหว่างรอ) = เงินคงอยู่ใน Wallet
+    await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
+    const r = await import('./packs.js').then(P => P.buyPack(env, u, p.plan_id)).catch(e => ({ error: e.message }));
+    if (r.error) await notify(env, `⚠️ สลิปซื้อแพ็ก #${p.id} ผ่านแล้วแต่เปิดแพ็กไม่ได้ (${r.error}) เงิน ฿${p.amount} อยู่ใน Wallet ของ ${u.email}`).catch(() => {});
+    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพ็กไม่ได้ (${r.error}) เงินอยู่ใน Wallet ของคุณ` : `เปิดแพ็ก ${r.name} ให้แล้ว ใช้งานได้ทันที`)).catch(() => {});
+    return;
+  }
   if (p.kind === 'topup') {
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
     const promo = real && p.amount >= TOPUP_PROMO.min && topupPromo(p.created_at || Date.now()); // นับตามเวลาส่งสลิป: ส่งช่วงโปร แอดมินอนุมัติทีหลังก็ได้
@@ -351,7 +358,7 @@ async function pay0(req, env, u) {
     return err('บัญชีถูกระงับเพราะส่งสลิปไม่ถูกต้องหลายครั้ง ติดต่อแอดมิน', 403);
   }
   if (rj?.day >= 3) return err('ส่งสลิปไม่ผ่านหลายครั้ง ส่งใหม่ได้ใน 24 ชั่วโมง หรือติดต่อแอดมินถ้าโอนจริงแล้ว', 429);
-  const fd = await req.formData(), kind = fd.get('kind') === 'topup' ? 'topup' : 'plan';
+  const fd = await req.formData(), kind = fd.get('kind') === 'topup' ? 'topup' : fd.get('kind') === 'pack' ? 'pack' : 'plan';
   let plan = null, period = 'month', amount, coupon = null, discount = 0, seats = null, renewSub = null;
   if (kind === 'plan') {
     plan = await env.DB.prepare('SELECT * FROM plans WHERE id=? AND active=1 AND price>0').bind(fd.get('plan_id')).first();
@@ -363,6 +370,10 @@ async function pay0(req, env, u) {
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
     coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
     discount = discountOf(coupon, amount); amount = Math.round((amount - discount) * 100) / 100;
+  } else if (kind === 'pack') { // แพ็กเหมา Token โอนจ่ายตรงแบบแพลน: ยอดต้องตรงราคาแพ็ก · อนุมัติแล้วเงินเข้า Wallet แล้วซื้อแพ็กให้ทันที (plan_id = id แพ็ก)
+    const pk = await import('./packs.js').then(P => P.packById(env, fd.get('pack_id'))).catch(() => null);
+    if (!pk) return err('ไม่พบแพ็กนี้ หรือปิดขายแล้ว');
+    plan = { id: pk.id, name: 'แพ็ก ' + pk.name }; amount = pk.price;
   } else {
     amount = Math.round(+fd.get('amount') * 100) / 100;
     const min = +(await getSetting(env, 'topup_min')) || 10;

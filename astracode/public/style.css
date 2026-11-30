@@ -2476,3 +2476,4 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .tt-log { max-height: 360px; overflow: auto; font-size: 13.5px; display: grid; gap: 6px; margin-top: 8px; }
 .tt-log .ok { color: var(--ok, #16a34a); } .tt-log .bad { color: var(--bad, #dc2626); } .tt-log .warn { color: var(--warn, #b45309); }
 .tt-consent ul { padding-left: 20px; display: grid; gap: 8px; margin: 12px 0 16px; }
+.ls-pack { display: block; text-decoration: none; color: inherit; margin-top: 10px; }

@@ -28,14 +28,17 @@ async function plansPage() {
   const qr = amount => me.promptpay_id ? `<p class="muted">สแกนจ่ายผ่าน PromptPay แล้วอัปโหลดสลิป</p><img class="qr" alt="QR PromptPay" src="https://promptpay.io/${encodeURIComponent(me.promptpay_id)}/${amount}.png">${payInfo()}` : `<p class="warn">ยังไม่ได้ตั้งค่า PromptPay</p>${payInfo()}`;
   const slipForm = label => `<form id="f" style="max-width:400px;margin:16px auto 0"><label>รูปสลิป</label><input type="file" name="slip" accept="image/*" required style="border-radius:20px">
     <div class="err" id="e"></div><button class="btn blue" style="width:100%">${label}</button><p class="muted" style="margin:12px 0 0">การชำระเงินถือว่ายอมรับ<a href="/terms">เงื่อนไขการคืนเงิน</a></p></form>`;
+  let selPack = +qs().get('pack') || null;
   const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + ' ล้าน' : Math.round(n).toLocaleString();
-  const packsHTML = () => `<p class="muted" style="text-align:center;margin:-4px 0 16px">ซื้อครั้งเดียวด้วย Wallet ใช้ได้ทั้งแชท, Kyber Code, Desktop และ API · ระบบหักจากแพ็กก่อนลิมิตแพลน · ไม่ต้องมีแพลนก็ซื้อได้</p>
+  const packsHTML = () => `<p class="muted" style="text-align:center;margin:-4px 0 16px">จ่ายครั้งเดียว (โอน PromptPay หรือ Wallet) ใช้ได้ทั้งแชท, Kyber Code, Desktop และ API · ระบบหักจากแพ็กก่อนลิมิตแพลน · ไม่ต้องมีแพลนก็ซื้อได้</p>
     ${tp.mine.length ? `<div class="card"><div style="font:600 17px var(--display);margin-bottom:8px">แพ็กของฉัน</div>${tp.mine.map(c => `<div class="pi-r"><span>${esc(c.note.replace(/^แพ็ก /, ''))}<br><span class="muted" style="font-size:13px">${c.per_model.map(m => esc(m.name)).join(' · ')}<br>เหลือ ~${fmtT(c.per_model.find(m => m.id === c.ref)?.tokens ?? c.per_model[0]?.tokens ?? 0)} token · หมดอายุ ${when(c.expires_at)}</span></span></div>`).join('')}</div>` : ''}
     <div class="tp-grid">${tp.packs.map(p => `<div class="card tp-card"><h3>${esc(p.name)}</h3>${p.note ? `<div class="muted" style="font-size:14px">${esc(p.note)}</div>` : ''}
       <div class="tp-price">฿${baht(p.price)}${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s>` : ''}</div>${p.discount && p.discount >= 1 ? `<span class="tp-off">ประหยัด ${Math.round(p.discount)}%</span>` : ''}
       <div><b>${fmtT(p.tokens)} token</b> · ใช้ได้ ${p.days} วัน</div>
       <div class="tp-ms">${p.per_model.map(m => `<span>${esc(m.name)}</span>`).join('')}</div>
-      <button class="btn ${me.balance >= p.price ? 'blue' : 'out'}" data-buy="${p.id}">${me.balance >= p.price ? 'ซื้อด้วย Wallet' : `เติมเงินอีก ฿${baht(Math.ceil(p.price - me.balance))} เพื่อซื้อ`}</button></div>`).join('')}</div>
+      <button class="btn ${selPack === p.id ? 'blue' : 'out'}" data-pack="${p.id}">${selPack === p.id ? ic('check', 'sm') + ' เลือกแล้ว' : 'ซื้อแพ็กนี้'}</button></div>`).join('')}</div>
+    ${(() => { const p = tp.packs.find(x => x.id === selPack); if (!p) return '<p class="muted" style="text-align:center">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'; return `<div class="card pay" id="pay" style="text-align:center"><div style="font:600 19px var(--display)">${esc(p.name)} · ${fmtT(p.tokens)} token · ${p.days} วัน</div><div class="price" style="margin:8px 0">฿${baht(p.price)}</div>
+      ${me.balance >= p.price ? `<button class="btn blue" data-buy="${p.id}" style="margin:12px 0">จ่ายด้วย Wallet (มี ฿${baht(me.balance)})</button><p class="muted">หรือโอนผ่าน PromptPay</p>` : ''}${qr(p.price)}${slipForm('ส่งสลิปซื้อแพ็ก')}</div>`; })()}
     <p class="muted" style="text-align:center;font-size:13px">Wallet คงเหลือ ฿${baht(me.balance)}</p>`;
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
@@ -61,7 +64,7 @@ async function plansPage() {
           <div class="row" style="justify-content:center;margin-top:8px">${[100, 300, 500, 1000].map(v => `<button class="btn out sm" data-amt="${v}">฿${v}</button>`).join('')}</div>
           <div id="tq">${qr(Math.max(+site.topup_min || 0, 100))}</div>${slipForm('ส่งสลิปเติมเงิน')}</div>`}
       ${pays.length ? `<div class="card"><div style="font:600 19px var(--display)">ประวัติการชำระ</div><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th><th></th></tr>
-        ${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? 'เติม Wallet' : esc(x.plan_name) + (x.period === 'year' ? ' (รายปี)' : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">ใบเสร็จ</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? '<span class="warn">รอแอดมินตรวจ</span>' : `<button class="btn out sm" data-rv="${x.id}">ให้แอดมินตรวจ</button>`) : ''}</td></tr>`).join('')}</table></div></div>` : ''}
+        ${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? 'เติม Wallet' : x.kind === 'pack' ? esc(x.plan_name || 'แพ็ก Token') : esc(x.plan_name) + (x.period === 'year' ? ' (รายปี)' : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">ใบเสร็จ</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? '<span class="warn">รอแอดมินตรวจ</span>' : `<button class="btn out sm" data-rv="${x.id}">ให้แอดมินตรวจ</button>`) : ''}</td></tr>`).join('')}</table></div></div>` : ''}
       ${footer()}</div>`);
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
     app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); draw(); });
@@ -89,9 +92,9 @@ async function plansPage() {
     }
     app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
     app.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => askReview(+b.dataset.rv, b));
+    app.querySelectorAll('[data-pack]').forEach(b => b.onclick = () => { selPack = +b.dataset.pack; draw(); $('#pay')?.scrollIntoView({ behavior: 'smooth' }); });
     app.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
       const p = tp.packs.find(x => x.id === +b.dataset.buy); if (!p) return;
-      if (me.balance < p.price) { tab = 'topup'; draw(); const a = $('#amt'); if (a) { a.value = Math.max(+site.topup_min || 10, Math.ceil(p.price - me.balance)); a.dispatchEvent(new Event('input')); } return; }
       if (!await confirmSheet(`ซื้อ ${p.name} ฿${baht(p.price)} (ใช้ได้ ${p.days} วัน) โดยหักจาก Wallet?`, { title: 'แพ็กเหมา Token', ok: 'ซื้อ' })) return;
       b.disabled = true;
       try { await api('/token-packs/' + p.id + '/buy', { method: 'POST' }); toast('ซื้อแพ็กแล้ว ใช้งานได้ทันที', 'ok'); await loadMe(); Object.assign(tp, await api('/token-packs')); draw(); }
@@ -101,6 +104,7 @@ async function plansPage() {
     $('#quote')?.addEventListener('click', () => quoteSheet(plans));
     $('#f')?.addEventListener('submit', e => {
       e.preventDefault(); const fd = tab === 'plan' ? planFd() : new FormData();
+      if (tab === 'packs') { fd.append('kind', 'pack'); fd.append('pack_id', selPack); }
       fd.append('slip', new FormData(e.target).get('slip'));
       if (tab === 'topup') { fd.append('kind', 'topup'); fd.append('amount', Math.round(+amt.value || 0)); }
       submit(fd, e.submitter, $('#e'));

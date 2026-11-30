@@ -416,7 +416,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!p || (p.user_id !== u.id && u.role !== 'admin')) return err('ไม่พบใบเสร็จ', 404);
     const b = await getSettings(env, ['business_name', 'business_address', 'business_tax_id']);
     return json({ id: p.id, no: 'AC' + String(p.id).padStart(6, '0'), date: p.approved_at || p.created_at, email: p.email, amount: p.amount, discount: p.discount, coupon: p.coupon,
-      item: p.kind === 'topup' ? 'เติมเงิน Wallet' : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
+      item: p.kind === 'topup' ? 'เติมเงิน Wallet' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
   }
   if (path === '/api/tickets') {
     if (M === 'GET') return json((await DB.prepare('SELECT * FROM tickets WHERE user_id=? ORDER BY updated_at DESC').bind(u.id).all()).results);
