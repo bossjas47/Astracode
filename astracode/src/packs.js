@@ -46,7 +46,8 @@ async function load(env, where = '1=1') {
 export async function packsApi(req, env, u, path, M, { limited }) {
   if (path === '/api/token-packs' && M === 'GET') {
     const { rows, mm } = await load(env, 'active=1');
-    const mine = (await modelCredits(env, u.id).catch(() => [])).filter(c => c.active && /^แพ็ก /.test(c.note || '')).map(c => ({ ...c, per_model: [...(c.models || [])].map(id => mm.get(id)).filter(m => m?.cost_in > 0).map(m => ({ id: m.id, name: m.name, tokens: Math.round(c.left / m.cost_in * 1e6) })) }));
+    const refOf = new Map(rows.map(r => ['แพ็ก ' + r.name, r.ref_model]));
+    const mine = (await modelCredits(env, u.id).catch(() => [])).filter(c => c.active && /^แพ็ก /.test(c.note || '')).map(c => ({ ...c, ref: refOf.get(c.note) || null, per_model: [...(c.models || [])].map(id => mm.get(id)).filter(m => m?.cost_in > 0).map(m => ({ id: m.id, name: m.name, tokens: Math.round(c.left / m.cost_in * 1e6) })) }));
     // แพ็กที่ซื้อแล้วอาจมีโมเดลที่ไม่อยู่ใน mm (แพ็กถูกปิดขาย): เติมชื่อโมเดลที่ขาด
     const miss = mine.flatMap(c => c.models).filter(id => !mm.has(id));
     if (miss.length) { (await modelMap(env, miss)).forEach((v, k) => mm.set(k, v)); mine.forEach(c => { c.per_model = c.models.map(id => mm.get(id)).filter(m => m?.cost_in > 0).map(m => ({ id: m.id, name: m.name, tokens: Math.round(c.left / m.cost_in * 1e6) })); }); }

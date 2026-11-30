@@ -30,13 +30,12 @@ async function plansPage() {
     <div class="err" id="e"></div><button class="btn blue" style="width:100%">${label}</button><p class="muted" style="margin:12px 0 0">การชำระเงินถือว่ายอมรับ<a href="/terms">เงื่อนไขการคืนเงิน</a></p></form>`;
   const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + ' ล้าน' : Math.round(n).toLocaleString();
   const packsHTML = () => `<p class="muted" style="text-align:center;margin:-4px 0 16px">ซื้อครั้งเดียวด้วย Wallet ใช้ได้ทั้งแชท, Kyber Code, Desktop และ API · ระบบหักจากแพ็กก่อนลิมิตแพลน · ไม่ต้องมีแพลนก็ซื้อได้</p>
-    ${tp.mine.length ? `<div class="card"><div style="font:600 17px var(--display);margin-bottom:8px">แพ็กของฉัน</div>${tp.mine.map(c => `<div class="pi-r"><span>${esc(c.note.replace(/^แพ็ก /, ''))}<br><span class="muted" style="font-size:13px">เหลือ ${c.per_model.map(m => `${esc(m.name)} ~${fmtT(m.tokens)}`).join(' · ')} token · หมดอายุ ${when(c.expires_at)}</span></span></div>`).join('')}</div>` : ''}
+    ${tp.mine.length ? `<div class="card"><div style="font:600 17px var(--display);margin-bottom:8px">แพ็กของฉัน</div>${tp.mine.map(c => `<div class="pi-r"><span>${esc(c.note.replace(/^แพ็ก /, ''))}<br><span class="muted" style="font-size:13px">เหลือ ~${fmtT(c.per_model.find(m => m.id === c.ref)?.tokens ?? c.per_model[0]?.tokens ?? 0)} token · หมดอายุ ${when(c.expires_at)}</span></span></div>`).join('')}</div>` : ''}
     <div class="tp-grid">${tp.packs.map(p => `<div class="card tp-card"><h3>${esc(p.name)}</h3>${p.note ? `<div class="muted" style="font-size:14px">${esc(p.note)}</div>` : ''}
       <div class="tp-price">฿${baht(p.price)}${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s>` : ''}</div>${p.discount && p.discount >= 1 ? `<span class="tp-off">ประหยัด ${Math.round(p.discount)}%</span>` : ''}
-      <div><b>${fmtT(p.tokens)} token</b> (${esc(p.ref_name)}) · ใช้ได้ ${p.days} วัน</div>
-      ${p.per_model.length > 1 ? `<ul>${p.per_model.map(m => `<li>${esc(m.name)} ~${fmtT(m.tokens)}</li>`).join('')}</ul><div class="muted" style="font-size:12px">ใช้ token ร่วมกัน ตัวไหนถูกกว่าได้มากกว่า</div>` : ''}
+      <div><b>${fmtT(p.tokens)} token</b> · ใช้ได้ ${p.days} วัน</div>
       <button class="btn ${me.balance >= p.price ? 'blue' : 'out'}" data-buy="${p.id}">${me.balance >= p.price ? 'ซื้อด้วย Wallet' : `เติมเงินอีก ฿${baht(Math.ceil(p.price - me.balance))} เพื่อซื้อ`}</button></div>`).join('')}</div>
-    <p class="muted" style="text-align:center;font-size:13px">token นับเป็น token ขาเข้าของโมเดลที่ระบุ · คำตอบ (ขาออก) หักตามราคาจริงของโมเดล · Wallet คงเหลือ ฿${baht(me.balance)}</p>`;
+    <p class="muted" style="text-align:center;font-size:13px">Wallet คงเหลือ ฿${baht(me.balance)}</p>`;
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
     page(nav() + `<div class="wrap"><section class="shop-hero"><h1>${tab === 'topup' ? 'เติมเงิน Wallet' : tab === 'packs' ? 'แพ็กเหมา Token' : 'เลือกแพลน'}</h1>
