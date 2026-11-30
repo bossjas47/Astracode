@@ -79,7 +79,7 @@ function forecastHTML(f) {
     <p class="muted" style="font-size:12.5px">คาดกำไร = จ่าย − ใช้ไปแล้ว − (ต้นทุนต่อวัน × วันที่เหลือ) · แย่สุด = ถ้าใช้เต็มลิมิตทุกสัปดาห์จนแพลนหมด (ไม่นับสิทธิ์รีเซ็ตลิมิตที่แจกเพิ่ม)</p>` : ''}
   </section>`;
 }
-const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
+const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['tokenpacks', 'tag', 'แพ็ก Token'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
 // สีชุดข้อมูล (ตรวจแล้วว่าแยกได้แม้ตาบอดสี บนพื้นเข้ม): น้ำเงิน, ส้ม, เขียวน้ำทะเล
 const SERIES = ['#3987e5', '#d95926', '#199e70'];
 const compact = n => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'k' : String(Math.round(n * 100) / 100); };
@@ -403,6 +403,42 @@ const ADMIN = {
   },
   async posts(box, reload) { return editors('posts', box, reload); },
 
+  async tokenpacks(box, reload) { // แพ็กเหมา Token: เลือกโมเดลได้หลายตัว · token นับตามขาเข้าของโมเดลอ้างอิง · ระบบคำนวณส่วนลด/กำไรให้ทันที
+    const { packs, models } = await api('/admin/token-packs'), mm = new Map(models.map(m => [m.id, m]));
+    const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + ' ล้าน' : Math.round(n).toLocaleString();
+    const calc = f => { // ตัวเลขสดตอนกรอกฟอร์ม
+      const ids = [...f.querySelectorAll('[name=models]:checked')].map(x => +x.value), ref = mm.get(+f.ref_model.value), t = (+f.tokens.value || 0) * 1e6, price = +f.price.value || 0;
+      const out = f.querySelector('.tp-calc'); if (!ref || !(ref.cost_in > 0) || !t) { out.innerHTML = '<span class="muted">เลือกโมเดลอ้างอิงและกรอกจำนวน token</span>'; return; }
+      const credit = t * ref.cost_in / 1e6, normal = t * (ref.price_in || 0) / 1e6, margin = price / credit, disc = normal > 0 ? (1 - price / normal) * 100 : 0;
+      out.innerHTML = `<div>ราคาปกติ <b>฿${baht(normal)}</b> · ส่วนลด <b>${disc.toFixed(1)}%</b> · ต้นทุนเต็มแพ็ก ฿${baht(credit)} · กำไร <b class="${margin < 1.3 ? 'bad' : margin < 2 ? 'warn' : ''}">×${margin.toFixed(2)}</b> ของต้นทุน${margin < 1 ? ' <b class="bad">ขาดทุน!</b>' : margin < 1.3 ? ' <span class="bad">ต่ำมาก</span>' : ''}</div>
+        <div class="muted" style="margin-top:4px">ได้ใช้ประมาณ: ${ids.map(id => mm.get(id)).filter(m => m?.cost_in > 0).map(m => `${esc(m.name)} ${fmtT(credit / m.cost_in * 1e6)}`).join(' · ') || '-'} (token ขาเข้า; ขาออกหักตามราคาจริง)</div>`;
+    };
+    const form = (p = { days: 30, active: 1, models: [] }) => `<form class="ed-f tpf">${p.id ? `<input type="hidden" name="id" value="${p.id}">` : ''}<div class="form2">
+      <div><label>ชื่อแพ็ก</label><input name="name" value="${esc(p.name || '')}" required maxlength="60" placeholder="เช่น Claude Pure 10M"></div>
+      <div><label>โมเดลอ้างอิง (นับ token ตามตัวนี้)</label><select name="ref_model">${models.filter(m => m.cost_in > 0).map(m => `<option value="${m.id}" ${p.ref_model === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+      <div><label>จำนวน token (ล้าน)</label><input name="tokens" type="number" step="any" min="0.01" value="${p.tokens ? p.tokens / 1e6 : ''}" required></div>
+      <div><label>ราคาขาย (บาท)</label><input name="price" type="number" step="any" min="1" value="${p.price ?? ''}" required></div>
+      <div><label>อายุ (วัน)</label><input name="days" type="number" min="1" max="3650" value="${p.days || 30}" required></div>
+      <div><label>ลำดับแสดง</label><input name="sort" type="number" value="${p.sort || 0}"></div>
+      <div><label>คำอธิบายสั้น (โชว์ลูกค้า)</label><input name="note" maxlength="200" value="${esc(p.note || '')}"></div>
+      <div><label>เปิดขาย</label><label class="sw"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}><span></span></label></div></div>
+      <label style="margin-top:12px">โมเดลที่อยู่ในแพ็ก (ใช้ token ร่วมกัน)</label><div class="tp-models">${models.map(m => `<label class="chk"><input type="checkbox" name="models" value="${m.id}" ${p.models.includes(m.id) ? 'checked' : ''}> ${esc(m.name)}${m.active ? '' : ' <span class="muted">(ปิด)</span>'}</label>`).join('')}</div>
+      <div class="tp-calc card" style="margin-top:12px;padding:12px"></div>
+      <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${p.id && p.active ? `<button type="button" class="btn red sm" data-off="${p.id}">ปิดขาย</button>` : ''}</div></form>`;
+    box.innerHTML = `<p class="muted hint">ลูกค้าซื้อด้วย Wallet ได้เครดิตเฉพาะโมเดลตามแพ็ก (หักก่อนลิมิตแพลน/Wallet ใช้ได้ทั้งเว็บและ API) · ปิดขายแล้วคนที่ซื้อไปยังใช้ต่อได้จนหมดอายุ</p>
+      <div class="ed-list">${packs.map(p => `<details class="ed"><summary><b>${esc(p.name)}</b><span class="muted">${fmtT(p.tokens)} token · ฿${baht(p.price)} · ${p.days} วัน · ลด ${p.discount}% · กำไร ×${p.margin} · ขายแล้ว ${p.sold.n} (฿${baht(p.sold.v || 0)})</span>${p.active ? '' : '<span class="pill">ปิดขาย</span>'}</summary>${form(p)}</details>`).join('')}
+      <details class="ed add"><summary><b>+ สร้างแพ็ก</b></summary>${form()}</details></div>`;
+    box.querySelectorAll('.tpf').forEach(f => {
+      const up = () => calc(f); f.addEventListener('input', up); f.addEventListener('change', up); up();
+      f.onsubmit = async e => {
+        e.preventDefault(); const fd = new FormData(f), b = Object.fromEntries(fd);
+        b.models = fd.getAll('models').map(Number); b.tokens = Math.round(+b.tokens * 1e6); b.active = b.active ? 1 : 0;
+        if (!b.models.includes(+b.ref_model)) b.models.push(+b.ref_model);
+        try { await api('/admin/token-packs', { method: 'POST', body: b }); toast('บันทึกแล้ว', 'ok'); reload(); } catch (x) { toast(x.message, 'bad'); }
+      };
+    });
+    box.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => { if (await confirmSheet('ปิดขายแพ็กนี้? คนที่ซื้อแล้วยังใช้ต่อได้', { title: 'ปิดขาย', ok: 'ปิดขาย', danger: true })) { await api('/admin/token-packs', { method: 'DELETE', body: { id: +b.dataset.off } }); reload(); } });
+  },
   async coupons(box, reload) {
     const cs = await api('/admin/coupons');
     const KIND = { percent: 'ลด %', fixed: 'ลดบาท', credit: 'เครดิต Wallet' };

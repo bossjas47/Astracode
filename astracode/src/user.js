@@ -352,6 +352,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
   if (path.startsWith('/api/cloud-agent')) { const r = await cloudApi(req, env, u, path, M); if (r) return r; }
+  if (path.startsWith('/api/token-packs')) { const { packsApi } = await import('./packs.js'); const r = await packsApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path === '/api/agent-pack') {
     const s = await getSettings(env, ['agent_pack_enabled', 'agent_pack_price', 'agent_pack_units', 'agent_pack_days']), price = +s.agent_pack_price || 199, units = +s.agent_pack_units || 120, days = +s.agent_pack_days || 30, now = Date.now();
     const plan = await planOf(env, u), active = u.agent_pack_until > now, used = active ? (await DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, u.agent_pack_from || 0).first()).x : 0;

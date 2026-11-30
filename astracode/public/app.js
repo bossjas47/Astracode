@@ -1070,7 +1070,7 @@ function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
 const PICK_GROUPS = [['code', 'สำหรับงานโค้ดและ Agent'], ['general', 'ใช้ประจำวัน'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสารและรูป'], ['math', 'คณิตและตรรกะ'], ['image', 'สร้างรูป']];
 function modelSheet(which) {
   const cur = $(which).value, auto = $(which).querySelector('option[value="auto"]');
-  const free = m => m.mcredit > 0 ? `เครดิต ฿${m.mcredit}` : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
+  const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เครดิต ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
   const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">×${m.multiplier}</span>`; };
   const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
   const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');

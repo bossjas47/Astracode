@@ -43,7 +43,7 @@ export async function cron(env) {
   await step('loss', async () => {
     const rows = (await DB.prepare(`SELECT u.id, u.email, COALESCE((SELECT SUM(cost) FROM usage WHERE user_id=u.id AND created_at>?1),0) cost,
       COALESCE((SELECT SUM(amount) FROM payments WHERE user_id=u.id AND kind='plan' AND status='approved' AND COALESCE(approved_at,created_at)>?1),0)
-      + COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','wallet') AND created_at>?1),0) paid
+      + COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','wallet') AND created_at>?1),0) paid
       FROM users u WHERE u.role<>'admin' AND EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>?2)`).bind(now - 30 * DAY, now - 3600e3).all()).results.filter(r => r.cost > r.paid + 5);
     for (const r of rows) if (!await limited(env, 'loss:' + r.id, 1, DAY)) await notify(env, `📉 ขาดทุน: ${r.email} ต้นทุน 30 วัน ฿${r.cost.toFixed(2)} แต่จ่าย ฿${r.paid.toFixed(2)} (ขาด ฿${(r.cost - r.paid).toFixed(2)}) · หลังบ้าน → กำไร`);
   });

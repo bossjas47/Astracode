@@ -1,0 +1,50 @@
+// แพ็กเหมา Token: แอดมินสร้างแพ็ก (หลายโมเดล) → ลูกค้าไม่มีแพลนซื้อด้วย Wallet → ได้เครดิตเฉพาะโมเดล ใช้แชทได้ · Wallet ไม่พอ/แพ็กปิดขายซื้อไม่ได้ · ยอดขายนับเป็นรายได้ Wallet
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';
+
+test('token packs: admin creates, user buys with wallet, credit covers chosen models, closed packs cannot be bought', async () => {
+  const fm = await fakeModel((req, res) => fm.sse(res, 'สวัสดี')); after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const opus = addModel(t.DB, { name: 'Opus', base_url: fm.url, cost_in: 16, cost_out: 82, price_in: 77, price_out: 385 });
+  const son = addModel(t.DB, { name: 'Sonnet', base_url: fm.url, cost_in: 8, cost_out: 41, price_in: 38.5, price_out: 192 });
+  const other = addModel(t.DB, { name: 'Other', base_url: fm.url });
+  t.DB.raw.prepare('UPDATE models SET price_in=? WHERE id=?').run(77, opus.id); t.DB.raw.prepare('UPDATE models SET price_in=? WHERE id=?').run(38.5, son.id);
+  const free = addPlan(t.DB, { models: [other.id], limit_4h: 1e6, limit_week: 1e6, price: 0 });
+  const admin = await t.user({ role: 'admin' }), u = await t.user();
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, balance=100 WHERE id=?').run(free.id, u.id);
+
+  const bad = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'x', models: [], tokens: 1e6, price: 10, days: 30 } });
+  assert.equal(bad.status, 400);
+  const ok = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Claude 5M', models: [opus.id, son.id], ref_model: opus.id, tokens: 5e6, price: 300, days: 14 } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const cheap = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Sonnet 1M', models: [son.id], tokens: 1e6, price: 30, days: 7 } });
+  assert.equal(cheap.status, 200);
+  const ad = (await t.json('/api/admin/token-packs', { cookie: admin.cookie })).data;
+  const big = ad.packs.find(p => p.name === 'Claude 5M');
+  assert.equal(big.credit, 80); assert.equal(big.normal, 385); assert.equal(big.margin, 3.75); assert.ok(big.discount > 22 && big.discount < 23);
+  assert.equal(big.per_model.find(m => m.id === son.id).tokens, 10e6, 'cheaper model gets proportionally more tokens');
+
+  const list = (await t.json('/api/token-packs', { cookie: u.cookie })).data;
+  assert.equal(list.packs.length, 2); assert.equal(list.packs[0].margin, undefined, 'customers do not see margin/cost');
+  const poor = await t.json(`/api/token-packs/${big.id}/buy`, { method: 'POST', cookie: u.cookie });
+  assert.equal(poor.status, 402);
+  const small = list.packs.find(p => p.name === 'Sonnet 1M');
+  assert.equal((await t.json(`/api/token-packs/${small.id}/buy`, { method: 'POST', cookie: u.cookie })).status, 200);
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 70);
+  assert.equal(t.DB.raw.prepare("SELECT kind FROM wallet_tx WHERE user_id=? ORDER BY id DESC").get(u.id).kind, 'tokenpack');
+
+  const me = (await t.json('/api/me', { cookie: u.cookie })).data;
+  const so = me.models.find(m => m.id === son.id); assert.equal(so.locked, false); assert.equal(so.mtokens, 1e6); assert.equal(me.model_credits[0].pack, 'Sonnet 1M');
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: son.id } }));
+  assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /สวัสดี/);
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 70, 'chat used the pack, not the wallet');
+  const mine = (await t.json('/api/token-packs', { cookie: u.cookie })).data.mine;
+  assert.equal(mine.length, 1); assert.ok(mine[0].per_model[0].tokens <= 1e6); assert.ok(t.DB.raw.prepare('SELECT used FROM model_credits WHERE user_id=?').get(u.id).used > 0, 'pack credit was used');
+
+  await t.json('/api/admin/token-packs', { method: 'DELETE', cookie: admin.cookie, body: { id: small.id } });
+  t.DB.raw.exec('DELETE FROM rate');
+  assert.equal((await t.json(`/api/token-packs/${small.id}/buy`, { method: 'POST', cookie: u.cookie })).status, 404);
+  assert.equal((await t.json('/api/token-packs', { cookie: u.cookie })).data.packs.length, 1);
+  fm.close();
+});

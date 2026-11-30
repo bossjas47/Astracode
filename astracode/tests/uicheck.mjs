@@ -22,6 +22,9 @@ const ids = ['Claude Sonnet 5.5 Eco', 'Claude Opus 5.5', 'ChatGPT 6.2 Sol', 'Dee
 const plan = addPlan(t.DB, { name: 'Pro', price: 749, limit_4h: 16, limit_week: 64, models: ids }); t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(plan.id);
 const u = await t.user({ email: 'ui@kyber.test' }); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 20 * 864e5, u.id);
 const now = Date.now();
+t.DB.raw.prepare('UPDATE models SET price_in=cost_in*4.7 WHERE 1').run(); t.DB.raw.prepare('UPDATE users SET balance=150 WHERE id=?').run(u.id);
+t.DB.raw.exec('CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, created_at INTEGER NOT NULL)');
+for (const [n, m, tk, pr, note] of [['Claude 10M', ids[0] + ',' + ids[1], 10e6, 39, 'ใช้ร่วมกันได้ทั้ง Sonnet และ Opus'], ['DeepSeek 50M', String(ids[3]), 50e6, 199, ''], ['Uncen 20M', String(ids[4]), 20e6, 79, 'ตอบตรง ไม่ปฏิเสธ']]) t.DB.raw.prepare('INSERT INTO token_packs (name,models,ref_model,tokens,price,days,note,created_at) VALUES (?,?,?,?,?,30,?,?)').run(n, m, +m.split(',')[0], tk, pr, note, Date.now()); // แพ็กเหมา Token ตัวอย่าง
 const ev = [{ type: 'user', text: 'สรุปยอดขายเป็น Excel' }, { type: 'tool', id: 'a', name: 'read_file', args: { path: 'sales.csv' } }, { type: 'tool_result', id: 'a', ok: true, preview: '10 rows' }, { type: 'text', text: 'เสร็จแล้ว `สรุป.xlsx`\n\n```js\nconsole.log(1)\n```' }, { type: 'end', status: 'done' }];
 t.DB.raw.prepare('INSERT INTO cowork_tasks (user_id,title,status,events,files,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(u.id, 'งานตัวอย่าง', 'done', JSON.stringify(ev), JSON.stringify([{ path: 'สรุป.xlsx', size: 4000 }]), now, now);
 const chat = t.DB.raw.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').get(u.id, 'แชตตัวอย่าง', now).id;
@@ -41,7 +44,7 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = ['/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/pricing', '/status', '/kyber25', '/'];
+const PAGES = ['/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/pricing', '/status', '/kyber25', '/'];
 const THEMES = ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
@@ -78,6 +81,7 @@ for (const theme of THEMES) for (const [sz, vp] of SIZES) {
     p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::|favicon|status of 4\d\d|status of 5\d\d|ERR_/i.test(m.text())) errs.push('console: ' + m.text().slice(0, 160)); });
     try { await p.goto(base + path, { waitUntil: 'networkidle', timeout: 20000 }); } catch { /* หน้ารอเชื่อมต่อค้าง: ตรวจเท่าที่โหลดได้ */ }
     await p.waitForTimeout(800);
+    if (process.env.SHOTS && path.includes(process.env.SHOTS)) await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}.png`), fullPage: true }); // SHOTS=/plans?packs เก็บภาพหน้าที่ต้องการดู
     const bad = await p.evaluate(SCAN).catch(e => [{ text: 'scan failed: ' + e.message, tag: '-', ratio: 0 }]);
     const tag = `${theme}/${sz} ${path}`;
     if (bad.length || errs.length) {
