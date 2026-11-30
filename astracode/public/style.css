@@ -2466,3 +2466,5 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .tp-card ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
 .tp-card .btn { margin-top: auto; }
 .tp-off { align-self: flex-start; display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--ink, #111); color: var(--bg, #fff); }
+.tp-ms { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-ms span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(127,127,127,.3)); color: var(--muted); }
