@@ -589,3 +589,14 @@ test('Claude: thinking with its signature is kept whole and sent back on the nex
   const s3 = script(calls); await run(s3, { model: 'claude-sonnet-5.5', callTool: async () => 'ok', maxRounds: 40 });
   assert.ok(s3.seen.slice(0, 10).every(x => x.tools), 'Claude keeps tools for 10 quiet rounds');
 });
+
+test('tool calls that arrive as <tool_calls> text are turned back into real calls (unknown names are ignored)', async () => {
+  const { textToolCalls } = require('../agent');
+  const tl = [{ function: { name: 'write_file' } }, { function: { name: 'bash' } }];
+  const r = textToolCalls('เขียนไฟล์\n<tool_calls>[{"name":"write_file","arguments":{"path":"a.html","content":"<p>x</p>"}},{"name":"nope","arguments":{}}]</tool_calls>', tl);
+  assert.equal(r.calls.length, 1); assert.equal(r.calls[0].function.name, 'write_file'); assert.equal(JSON.parse(r.calls[0].function.arguments).path, 'a.html'); assert.equal(r.rest, 'เขียนไฟล์');
+  assert.equal(textToolCalls('no calls here', tl), null);
+  const s = script([{ text: '<tool_calls>[{"name":"read_file","arguments":{"path":"a.js"}}]' }, { text: 'done' }]); const seen = [];
+  await run(s, { callTool: async (n, a) => { seen.push(n + ':' + a.path); return 'ok'; } });
+  assert.deepEqual(seen, ['read_file:a.js']);
+});

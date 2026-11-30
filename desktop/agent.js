@@ -178,6 +178,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (!msg && steer?.cut) { steer.cut = false; onEvent({ type: 'text_end' }); onEvent({ type: 'info', text: 'หยุดคำตอบเดิมไว้ แล้วอ่านข้อความที่คุณแทรกก่อน' }); round--; continue; }
     if (!msg) { const d = await r.json().catch(() => ({})); throw new Error(d.error?.message_th || d.error?.message || 'HTTP ' + r.status); }
     stats.rounds++;
+    if (!msg.tool_calls.length && tools.length && !lastTurn) { const tc = textToolCalls(msg.content, tools); if (tc) { msg.tool_calls = tc.calls; msg.content = tc.rest; stats.textCalls = (stats.textCalls || 0) + 1; onEvent({ type: 'info', text: 'โมเดลส่งคำสั่งเป็นข้อความ: แปลงกลับเป็นคำสั่งจริงให้' }); } } // บางช่อง (เช่น claude-secret) ส่ง <tool_calls>[...] มาเป็นข้อความแทนคำสั่งจริง
     // คำตอบชนเพดานความยาว (finish_reason=length): ไม่ทิ้งงานแล้วให้โมเดลเขียนใหม่ทั้งก้อน (เปลือง token ซ้ำๆ)
     if (msg.finish === 'length') {
       stats.cut = (stats.cut || 0) + 1;
@@ -309,6 +310,13 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
 }
 // ส่งความคิดกลับ (แบบ DeepSeek Harness): ความคิดของรอบที่เรียกเครื่องมือหลังคำสั่งจริงล่าสุดของผู้ใช้ส่งไปด้วย โมเดลคิดต่อจากเดิมได้ ไม่ต้องคิดใหม่ทุกรอบ
 // ของคำสั่งก่อนหน้าตัดออก (DeepSeek แนะนำ · ประหยัด token) · ข้อความ [Kyber Harness] ที่ระบบแทรกนับเป็นคำสั่งเดิม
+// คำสั่งเครื่องมือที่หลุดมาเป็นข้อความ: <tool_calls>[{"name":..,"arguments":{..}}]</tool_calls> (หรือไม่มีแท็กปิด) → คำสั่งจริง (เฉพาะชื่อที่มีในชุดเครื่องมือ)
+function textToolCalls(content, tools) {
+  const s = String(content || ''), m = s.match(/<tool_calls>\s*(\[[\s\S]*\])\s*(?:<\/tool_calls>|$)/); if (!m) return null;
+  let arr; try { arr = JSON.parse(m[1]); } catch { return null; }
+  const names = new Set(tools.map(t => t.function?.name)), calls = (Array.isArray(arr) ? arr : []).filter(c => c && names.has(c.name)).slice(0, 20).map((c, i) => ({ id: 'txt' + Date.now().toString(36) + i, type: 'function', function: { name: c.name, arguments: typeof c.arguments === 'string' ? c.arguments : JSON.stringify(c.arguments ?? c.input ?? {}) } }));
+  return calls.length ? { calls, rest: s.replace(m[0], '').trim() } : null;
+}
 const RC_MAX = 12000;
 function replayView(messages) {
   let last = -1; messages.forEach((m, i) => { if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) last = i; });
@@ -416,4 +424,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
   return out;
 }
 
-module.exports = { replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
