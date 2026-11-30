@@ -1,5 +1,5 @@
-# ชั่วคราว (ผู้ใช้สั่งทดสอบช่อง claude-secret): เพิ่มโมเดลทดสอบแบบซ่อน (public=0) 2 ตัวที่ชี้ไปช่อง claude-secret ของ maxplus แล้วลบ workflow นี้ทิ้ง
-name: D1 add claude-secret test models (one-off)
+# ชั่วคราว (ผู้ใช้อนุญาต "ก. เปิด Test Secret ชั่วคราว"): เพิ่มโมเดลทดสอบแบบซ่อน (public=0) 2 ตัวที่ชี้ไปช่อง claude-secret ของ maxplus แล้วลบ workflow นี้ทิ้ง
+name: D1 open claude-secret test models (one-off)
 on:
   push:
     branches: [ccr-84ca511c-jo3r38]
@@ -19,7 +19,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
-          C="provider,multiplier,sort,active,vision,effort,price_in,price_out,price_cache,price_cache_write,public,first_token_s,idle_s,ctx_k,cats"
-          q "INSERT INTO models (name,api_model,base_url,key_name,cost_in,cost_out,cost_cache,cost_cache_write,$C) SELECT 'Test Secret Opus 5.5','claude-opus-5-5','https://api.maxplus-ai.cc/claude-secret/v1','claude-secret',16.4,82,0.82,20.5,provider,multiplier,999,1,vision,effort,price_in,price_out,price_cache,price_cache_write,0,first_token_s,idle_s,ctx_k,cats FROM models WHERE id=35 AND NOT EXISTS (SELECT 1 FROM models WHERE name='Test Secret Opus 5.5')"
-          q "INSERT INTO models (name,api_model,base_url,key_name,cost_in,cost_out,cost_cache,cost_cache_write,$C) SELECT 'Test Secret Sonnet 5.5','claude-sonnet-5-5','https://api.maxplus-ai.cc/claude-secret/v1','claude-secret',8.2,41,0.82,10.25,provider,multiplier,999,1,vision,effort,price_in,price_out,price_cache,price_cache_write,0,first_token_s,idle_s,ctx_k,cats FROM models WHERE id=36 AND NOT EXISTS (SELECT 1 FROM models WHERE name='Test Secret Sonnet 5.5')"
+          q "UPDATE models SET public=1 WHERE name LIKE 'Test Secret %' AND key_name='claude-secret'"
           q "SELECT id,name,api_model,base_url,key_name,active,public FROM models WHERE name LIKE 'Test Secret%'"
