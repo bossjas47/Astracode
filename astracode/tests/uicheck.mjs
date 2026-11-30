@@ -48,7 +48,7 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = ['/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/pricing', '/status', '/kyber25', '/'];
+const PAGES = ['/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/pricing', '/status', '/kyber25', '/'];
 const THEMES = ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
@@ -78,6 +78,11 @@ const problems = [];
 for (const theme of THEMES) for (const [sz, vp] of SIZES) {
   const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH', deviceScaleFactor: process.env.SHOTS ? 2 : 1 }); // ภาพที่ส่งให้คนดู: คมชัด 2 เท่า
   await ctx.addCookies([{ name: 'sid', value: sid, domain: 'localhost', path: '/' }]);
+  await ctx.addInitScript(() => { if (location.pathname !== '/tiktok') return; const now = Date.now(); // สะพานแอป Desktop จำลอง (หน้า TikTok Auto)
+    const st = { allowed: true, consent: true, running: true, busy: false, accounts: [{ id: 'a1', label: 'ร้านหลัก', folder: 'C:\\Users\\shop\\TikTok คลิป', pending: 12, today: 3, paused: null, products: ['ครีมกันแดด SPF50', 'เซรั่มวิตามินซี'], settings: { perDay: 6, gapMin: 45, from: '09:00', to: '22:00' } }, { id: 'a2', label: 'บัญชีรอง', folder: '', pending: 0, today: 0, paused: 'captcha', products: [], settings: { perDay: 4, gapMin: 60, from: '10:00', to: '21:00' } }],
+      log: [{ at: now - 6e4, acc: 'ร้านหลัก', text: '✅ โพสต์ clip-07.mp4 แล้ว · ปักตะกร้า ครีมกันแดด SPF50', kind: 'ok' }, { at: now - 9e5, acc: 'บัญชีรอง', text: '❌ clip-02.mp4: TikTok ขอยืนยันตัวตน (CAPTCHA) หยุดบัญชีนี้ไว้', kind: 'bad' }, { at: now - 2e6, acc: 'ร้านหลัก', text: 'AI: สินค้า "ครีมกันแดด SPF50"', kind: 'info' }] };
+    const r = () => Promise.resolve(JSON.parse(JSON.stringify(st)));
+    window.astraDesktop = { tiktok: { state: r, consent: r, add: r, login: r, show: r, folder: r, update: r, remove: r, run: r, now: r, onEvent: () => () => {} } }; });
   await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
   for (const path of PAGES) {
     const p = await ctx.newPage(), errs = [];

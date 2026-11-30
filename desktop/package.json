@@ -1,6 +1,6 @@
 {
   "name": "astracode-desktop",
-  "version": "0.13.3",
+  "version": "0.14.0",
   "description": "Kyber Desktop (formerly AstraCode Desktop) by Hypatia: the Kyber website in an app window, with access to files, commands and MCP tools on your computer",
   "main": "main.js",
   "author": "Hypatia",
@@ -8,7 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit test/localfs.test.js test/agent.test.js test/harness.test.js test/eyes.test.js test/roblox.test.js test/hub.test.js test/plugmake.test.js test/patch.test.js test/swarm.test.js",
+    "test": "node --test --test-force-exit test/localfs.test.js test/agent.test.js test/harness.test.js test/eyes.test.js test/roblox.test.js test/hub.test.js test/plugmake.test.js test/patch.test.js test/swarm.test.js test/tiktok.test.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:linux": "electron-builder --linux AppImage --publish never"
   },
@@ -32,6 +32,8 @@
       "main.js",
       "preload-web.js",
       "tools.js",
+      "tiktok.js",
+      "tiktok-electron.js",
       "mcp.js",
       "localfs.js",
       "agent.js",

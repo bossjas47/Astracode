@@ -643,6 +643,7 @@ else {
     settings = { ...load(), openPath: deepPath(process.argv) }; screenOk = process.platform === 'win32' && settings.screenAlways === true;
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
+    require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
     globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });
 }

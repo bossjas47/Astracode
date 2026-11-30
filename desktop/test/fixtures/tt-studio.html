@@ -1,0 +1,28 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><title>TikTok Studio (จำลอง)</title>
+<style>body{font:14px sans-serif;margin:20px}.modal{position:fixed;inset:60px;background:#fff;border:1px solid #999;padding:16px;display:none}.modal.on{display:block}button{margin:4px;padding:6px 12px}[contenteditable]{border:1px solid #ccc;min-height:60px;padding:6px}</style>
+<body>
+<h1>อัปโหลด</h1>
+<input type="file" accept="video/*" id="f">
+<div id="status"></div>
+<div data-e2e="caption_container"><div contenteditable="true" class="public-DraftEditor-content" id="cap"></div></div>
+<div data-e2e="anchor_container"><button id="addlink">เพิ่มลิงก์</button></div>
+<div id="chosen"></div>
+<button data-e2e="post_video_button" id="post" disabled>โพสต์</button>
+<div id="done"></div>
+<div class="modal" id="m1"><span role="button" id="tab">สินค้า</span><button id="n1">ถัดไป</button></div>
+<div class="modal" id="m2"><input placeholder="ค้นหาสินค้า" id="q"><ul id="list"></ul><button id="n2">ถัดไป</button></div>
+<div class="modal" id="m3"><input value="ชื่อสินค้า" id="pname"><button id="add">เพิ่ม</button></div>
+<div id="cap-wall" style="display:none"><div id="captcha_container">ลากตัวเลื่อนเพื่อยืนยัน</div></div>
+<script>
+const P = ['ครีมกันแดด SPF50 สูตรน้ำ', 'เซรั่มวิตามินซี 30ml', 'กระเป๋าผ้าแคนวาส สีครีม'];
+const $ = s => document.querySelector(s); window.__r = {};
+if (location.search.includes('captcha')) $('#cap-wall').style.display = 'block';
+$('#f').onchange = () => { window.__r.file = $('#f').files[0]?.name; setTimeout(() => { $('#status').textContent = 'อัปโหลดแล้ว'; $('#post').disabled = false; }, 400); };
+$('#addlink').onclick = () => $('#m1').classList.add('on');
+$('#tab').onclick = () => $('#tab').dataset.on = 1;
+$('#n1').onclick = () => { if (!$('#tab').dataset.on) return; $('#m1').classList.remove('on'); $('#m2').classList.add('on'); };
+$('#q').onkeydown = e => { if (e.key !== 'Enter') return; const q = $('#q').value.toLowerCase(); $('#list').innerHTML = P.filter(p => p.toLowerCase().includes(q.split(' ')[0])).map(p => `<li class="product-item"><input type="radio" name="p" value="${p}"> ${p}</li>`).join(''); };
+$('#n2').onclick = () => { const v = document.querySelector('input[name=p]:checked')?.value; if (!v) return; window.__r.product = v; $('#m2').classList.remove('on'); $('#m3').classList.add('on'); };
+$('#add').onclick = () => { $('#m3').classList.remove('on'); $('#chosen').textContent = 'ลิงก์: ' + window.__r.product; };
+$('#post').onclick = () => { window.__r.caption = $('#cap').innerText; $('#done').textContent = 'โพสต์วิดีโอแล้ว'; };
+</script></body></html>

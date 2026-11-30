@@ -2468,3 +2468,11 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .tp-off { align-self: flex-start; display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--ink, #111); color: var(--bg, #fff); }
 .tp-ms { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-ms span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(127,127,127,.3)); color: var(--muted); }
+/* TikTok Auto (Beta) */
+.tt-top, .tt-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tt-acc .row { flex-wrap: wrap; }
+.tt-set { margin-top: 14px; border-top: 1px solid var(--line, rgba(127,127,127,.25)); padding-top: 14px; }
+.tt-set textarea { width: 100%; }
+.tt-log { max-height: 360px; overflow: auto; font-size: 13.5px; display: grid; gap: 6px; margin-top: 8px; }
+.tt-log .ok { color: var(--ok, #16a34a); } .tt-log .bad { color: var(--bad, #dc2626); } .tt-log .warn { color: var(--warn, #b45309); }
+.tt-consent ul { padding-left: 20px; display: grid; gap: 8px; margin: 12px 0 16px; }

@@ -79,7 +79,7 @@ function forecastHTML(f) {
     <p class="muted" style="font-size:12.5px">คาดกำไร = จ่าย − ใช้ไปแล้ว − (ต้นทุนต่อวัน × วันที่เหลือ) · แย่สุด = ถ้าใช้เต็มลิมิตทุกสัปดาห์จนแพลนหมด (ไม่นับสิทธิ์รีเซ็ตลิมิตที่แจกเพิ่ม)</p>` : ''}
   </section>`;
 }
-const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['tokenpacks', 'tag', 'แพ็ก Token'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
+const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['tokenpacks', 'tag', 'แพ็ก Token'], ['tiktok', 'layers', 'TikTok Auto'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
 // สีชุดข้อมูล (ตรวจแล้วว่าแยกได้แม้ตาบอดสี บนพื้นเข้ม): น้ำเงิน, ส้ม, เขียวน้ำทะเล
 const SERIES = ['#3987e5', '#d95926', '#199e70'];
 const compact = n => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'k' : String(Math.round(n * 100) / 100); };
@@ -403,6 +403,16 @@ const ADMIN = {
   },
   async posts(box, reload) { return editors('posts', box, reload); },
 
+  async tiktok(box, reload) { // TikTok Auto (Beta): รายงานตอนโพสต์ล้มจากแอป Desktop + แก้ขั้นตอน/ตัวเลือกปุ่มให้ทุกเครื่องทันที
+    const d = await api('/admin/tiktok');
+    box.innerHTML = `<p class="muted hint">แอป Desktop ส่งรายงานมาเมื่อโพสต์ล้ม (ภาพหน้าจอ ไม่มีรหัส/คุกกี้) · หน้า TikTok เปลี่ยน → แก้ "ขั้นตอน" ด้านล่าง แอปทุกเครื่องใช้ค่าใหม่ในรอบถัดไป ไม่ต้องออกแอปใหม่</p>
+      <div class="card"><b>ล้มบ่อยสุด 7 วัน</b><div class="muted">${d.steps.map(x => `${esc(x.step || '?')}: ${x.n}`).join(' · ') || 'ยังไม่มีรายงาน'}</div></div>
+      <div class="tw"><table class="tbl"><tr><th>เวลา</th><th>ผู้ใช้</th><th>ขั้น</th><th>ข้อความ</th><th>หน้า</th><th>แอป/flow</th><th>ภาพ</th></tr>
+      ${d.reports.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.email || '')}</td><td>${esc(r.step)}</td><td>${esc(r.msg)}</td><td class="muted">${esc(r.url)}</td><td class="muted">${esc(r.app)} / ${r.flow}</td><td>${r.has_shot ? `<a href="/api/admin/tiktok/${r.id}/shot" target="_blank">ดู</a>` : ''}</td></tr>`).join('')}</table></div>
+      <form id="ttf" class="ed-f" style="margin-top:16px"><label>ขั้นตอน (JSON ทับค่าเริ่มต้นในแอป · เว้น {} = ใช้ค่าในแอป · ใส่ "version" ให้มากกว่าเดิมทุกครั้งที่แก้)</label>
+      <textarea name="flow" rows="12" style="font-family:monospace;width:100%">${esc(d.flow)}</textarea><div class="row"><button class="btn blue sm">Save</button></div></form>`;
+    box.querySelector('#ttf').onsubmit = async e => { e.preventDefault(); try { await api('/admin/tiktok', { method: 'PUT', body: { flow: new FormData(e.target).get('flow') } }); toast('บันทึกแล้ว', 'ok'); reload(); } catch (x) { toast(x.message, 'bad'); } };
+  },
   async tokenpacks(box, reload) { // แพ็กเหมา Token: เลือกโมเดลได้หลายตัว · token นับตามขาเข้าของโมเดลอ้างอิง · ระบบคำนวณส่วนลด/กำไรให้ทันที
     const { packs, models } = await api('/admin/token-packs'), mm = new Map(models.map(m => [m.id, m]));
     const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + ' ล้าน' : Math.round(n).toLocaleString();

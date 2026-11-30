@@ -125,6 +125,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       catch (e) { return out({ text: 'Error: ' + String(e.message).slice(0, 500) }); }
     }
     // ปลั๊กอินที่ Harness สร้างให้ตัวเอง: เก็บเป็น Skill / คำสั่งลัดของผู้ใช้ (ป้าย ai:<ชื่อ>) ใช้ได้ทั้งแชต แอปคอม และ Harness · ไม่มีส่วนที่รันโปรแกรม (MCP อยู่ในแอปคอมและต้องยืนยัน)
+    if (path.startsWith('/v1/tiktok/')) { const { tiktokV1 } = await import('./tiktok.js'); return tiktokV1(req, env, k, plan, path); } // TikTok Auto (Beta) ของแอป Desktop
     if (path === '/v1/plugins') {
       const rows = async () => (await env.DB.prepare("SELECT name, description, content, COALESCE(as_text,0) t, plugin FROM skills WHERE user_id=? AND enabled=1 AND plugin LIKE 'ai:%' ORDER BY id").bind(k.id).all()).results;
       if (req.method === 'GET') {

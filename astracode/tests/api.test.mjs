@@ -566,3 +566,17 @@ test('Anthropic /v1/messages to an Anthropic upstream sends the client messages 
   assert.ok(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance < 100 || t.DB.raw.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=?').get(u.id).n > 0, 'still billed/metered');
   fm.close();
 });
+
+test('TikTok Auto endpoints: paid plan only; flow from admin settings; reports stored without query strings', async () => {
+  const { t, fm, v1 } = await setup();
+  assert.equal((await v1('/v1/tiktok/allowed')).d.ok, true);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('tiktok_flow', ?)").run(JSON.stringify({ version: 5, post: [{ text: '^Publish$' }] }));
+  assert.equal((await v1('/v1/tiktok/flow')).d.flow.version, 5);
+  const r = await v1('/v1/tiktok/report', { step: 'product', msg: 'ไม่เจอสินค้า', url: 'https://www.tiktok.com/tiktokstudio/upload?token=secret', shot: 'iVBORw0KGgo=', app: '0.14.0', flow: 5 });
+  assert.equal(r.status, 200);
+  const row = t.DB.raw.prepare('SELECT step,url,flow FROM tiktok_reports').get();
+  assert.equal(row.step, 'product'); assert.equal(row.url, 'https://www.tiktok.com/tiktokstudio/upload'); assert.equal(row.flow, 5);
+  t.DB.raw.exec("UPDATE plans SET price=0");
+  assert.equal((await v1('/v1/tiktok/report', { step: 'x' })).status >= 400, true, 'free plan blocked');
+  fm.close();
+});
