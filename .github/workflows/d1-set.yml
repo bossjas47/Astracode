@@ -1,0 +1,25 @@
+# ชั่วคราว (ผู้ใช้สั่ง "เพิ่ม Model ใหม่ดังนี้" + เลือกชื่อ/ราคาแนะนำ): เพิ่ม DeepSeek 4.1 Uncen Abliterated และ GLM 5.4 (ราคา = ต้นทุน × 4.7) แล้วลบ workflow นี้ทิ้ง
+name: D1 add Abliterated and GLM 5.4 (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-set.yml']
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "SELECT id,name,api_model,base_url,key_name,effort,tools,ctx_k,multiplier,price_in FROM models WHERE name LIKE 'Qwen 4 Max%'"
+          q "INSERT INTO models (name,provider,api_model,base_url,key_name,multiplier,cost_in,cost_out,cost_cache,req_cost,price_in,price_out,price_cache,req_price,sort,active,vision,effort,public,fallback_id,cats,tools,ctx_k,new_until,note) SELECT 'DeepSeek 4.1 Uncen Abliterated','openai','deepseek-v4.1-flash-abliteration',base_url,key_name,1,1.33,2.73,0.6667,0.0673,6.25,12.83,3.13,0.316,22,1,0,'deepseek',1,68,'uncen','auto',1050,1796628274186,'Uncensored แบบ abliterated (ถอดตัวกรองออกจากตัวโมเดล) · ไม่กรองเนื้อหา · ห้ามใช้ทำสิ่งผิดกฎหมาย' FROM models WHERE id=54 AND NOT EXISTS (SELECT 1 FROM models WHERE name='DeepSeek 4.1 Uncen Abliterated')"
+          q "INSERT INTO models (name,provider,api_model,base_url,key_name,multiplier,cost_in,cost_out,cost_cache,req_cost,price_in,price_out,price_cache,req_price,sort,active,vision,effort,public,fallback_id,cats,tools,ctx_k,new_until,note) SELECT 'GLM 5.4','openai','glm-5.4',base_url,key_name,2.5,2.63,7.9,0.4764,0.0529,12.36,37.13,2.24,0.249,14,1,0,effort,1,id,'code,general',tools,1050,1796628274186,'โมเดลใหม่จาก Zhipu · เขียนโค้ด เหตุผล งานทั่วไป' FROM models WHERE name LIKE 'Qwen 4 Max%' AND NOT EXISTS (SELECT 1 FROM models WHERE name='GLM 5.4') LIMIT 1"
+          q "SELECT id,name,api_model,base_url,key_name,multiplier,price_in,price_out,req_price,fallback_id,public FROM models WHERE name IN ('DeepSeek 4.1 Uncen Abliterated','GLM 5.4')"
