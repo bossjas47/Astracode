@@ -580,3 +580,24 @@ test('TikTok Auto endpoints: paid plan only; flow from admin settings; reports s
   assert.equal((await v1('/v1/tiktok/report', { step: 'x' })).status >= 400, true, 'free plan blocked');
   fm.close();
 });
+
+test('DeepSeek DSML tool calls written as text are turned into real tool_calls for API clients (stream and non-stream)', async () => {
+  const dsml = 'ok.\n<｜DSML｜function_calls>\n<｜DSML｜invoke name="get_time">\n<｜DSML｜parameter name="tz" string="true">Asia/Bangkok</｜DSML｜parameter>\n<｜DSML｜parameter name="n" string="false">3</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜function_calls>';
+  const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (let i = 0; i < dsml.length; i += 7) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: dsml.slice(i, i + 7) } }] }) + '\n\n'); // ตัดเป็นชิ้นเล็ก: แท็กถูกตัดข้ามชิ้น
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.end('data: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k' }); addModel(t.DB, { name: 'DS Abl', base_url: fm.url });
+  const u = await t.user({ balance: 100 }), plan = addPlan(t.DB, { name: 'Paid', price: 100 }); t.DB.raw.prepare('UPDATE users SET plan_id=?,plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
+  const key = 'sk-astra-' + Math.random().toString(36).slice(2, 12); t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const tools = [{ type: 'function', function: { name: 'get_time', parameters: { type: 'object', properties: { tz: { type: 'string' }, n: { type: 'number' } } } } }];
+  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'ds-abl', tools, messages: [{ role: 'user', content: 'time?' }] }, headers: { authorization: 'Bearer ' + key } });
+  const d = await r.json(); await Promise.all(t.ctx.pending);
+  const msg = d.choices[0].message;
+  assert.equal(d.choices[0].finish_reason, 'tool_calls'); assert.equal(msg.tool_calls[0].function.name, 'get_time');
+  assert.deepEqual(JSON.parse(msg.tool_calls[0].function.arguments), { tz: 'Asia/Bangkok', n: 3 });
+  assert.doesNotMatch(msg.content || '', /DSML/); assert.match(msg.content || '', /^ok\./);
+  const s = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'ds-abl', stream: true, tools, messages: [{ role: 'user', content: 'time?' }] }, headers: { authorization: 'Bearer ' + key } });
+  const txt = await s.text(); await Promise.all(t.ctx.pending);
+  assert.doesNotMatch(txt, /DSML/); assert.match(txt, /"name":"get_time"/); assert.match(txt, /"finish_reason":"tool_calls"/);
+  fm.close();
+});

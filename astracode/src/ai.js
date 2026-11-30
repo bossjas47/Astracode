@@ -102,7 +102,7 @@ export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, 
 // pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
 export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法)/;
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
-export async function* callModel(...args) {
+async function* callModelGuard(...args) {
   let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
   try { for await (const e0 of callModelRaw(...args)) {
     let e = e0;
@@ -116,6 +116,43 @@ export async function* callModel(...args) {
     yield e;
   } } catch (x) { if (open && held.length && !UPSTREAM_REFUSAL.test(head)) for (const h of held) yield h; throw x; } // error กลางคำตอบ: ส่งข้อความที่ได้แล้วออกไปก่อน (คิดเงินตามที่ผลิตจริง)
   if (open) { if (UPSTREAM_REFUSAL.test(head)) throw new Error('upstream 422: pool refused the request (' + head.trim().slice(0, 40) + ')'); for (const h of held) yield h; }
+}
+
+// DeepSeek (โดยเฉพาะ Uncen) บางครั้งส่งการเรียกเครื่องมือเป็นข้อความดิบรูปแบบ DSML (<｜DSML｜function_calls><｜DSML｜invoke name=..>...) แทน tool_calls
+// ลูกค้า API/โปรแกรมเลยเห็นข้อความแปลก ๆ แล้วงานหยุด → ถ้าคำขอมีเครื่องมือ: กันข้อความ DSML ไว้ แปลงเป็น tool_calls จริง (แปลงไม่ได้ = ทิ้งแท็ก)
+const DSML_START = /<\s*[｜|]\s*DSML\s*[｜|]/;
+export function parseDsml(text, tools = []) {
+  const names = new Set((tools || []).map(t => t.function?.name || t.name).filter(Boolean)), calls = [];
+  const inv = /<\s*[｜|]\s*DSML\s*[｜|]\s*invoke\s+name\s*=\s*"([^"]*)"\s*>([\s\S]*?)<\s*\/\s*[｜|]\s*DSML\s*[｜|]\s*invoke\s*>/g;
+  const par = /<\s*[｜|]\s*DSML\s*[｜|]\s*parameter\s+name\s*=\s*"([^"]+)"(?:\s+string\s*=\s*"(true|false)")?\s*>([\s\S]*?)<\s*\/\s*[｜|]\s*DSML\s*[｜|]\s*parameter\s*>/g;
+  for (const m of text.matchAll(inv)) {
+    const name = m[1].trim(); if (!name || (names.size && !names.has(name))) continue;
+    const args = {}; for (const p of m[2].matchAll(par)) { const v = p[3]; if (p[2] === 'false') { try { args[p[1]] = JSON.parse(v); } catch { args[p[1]] = v; } } else args[p[1]] = v; }
+    calls.push({ name, args });
+  }
+  const rest = text.replace(/<\s*\/?\s*[｜|]\s*DSML\s*[｜|][^>]*>[\s\S]*$/, '').replace(/<\s*\/?\s*[｜|]\s*DSML\s*[｜|][^>]*>/g, '').trim();
+  return { calls, rest };
+}
+export async function* callModel(...args) {
+  const tools = args[3]?.tools; if (!Array.isArray(tools) || !tools.length) { yield* callModelGuard(...args); return; }
+  let buf = '', hold = '', dsml = false, made = 0, sawNative = false;
+  const flushCalls = function* () { const { calls } = parseDsml(buf, tools); for (const c of calls) yield { tc: [{ index: 100 + made, id: 'call_' + rand(10), type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }] }, made++; };
+  for await (const e of callModelGuard(...args)) {
+    if (e.tc || e.tc_start) sawNative = true;
+    if (typeof e.t === 'string') {
+      if (dsml) { buf += e.t; continue; }
+      const s = hold + e.t, i = s.search(DSML_START);
+      if (i >= 0) { dsml = true; if (i > 0) yield { t: s.slice(0, i) }; buf = s.slice(i); hold = ''; continue; }
+      const cut = Math.max(0, s.length - 12); const tail = s.slice(cut); // เก็บท้ายไว้ เผื่อแท็ก DSML ถูกตัดข้ามชิ้น
+      if (/<\s*[｜|]?\s*D?S?M?L?\s*$/.test(tail) && tail.includes('<')) { const k = cut + tail.indexOf('<'); if (k > 0) yield { t: s.slice(0, k) }; hold = s.slice(k); } else { hold = ''; yield { t: s }; }
+      continue;
+    }
+    if (e.stop_reason && dsml) { yield* flushCalls(); dsml = false; buf = ''; yield { stop_reason: made && !sawNative ? 'tool_calls' : e.stop_reason }; continue; }
+    if (e.usage && dsml) { yield* flushCalls(); dsml = false; buf = ''; if (made) yield { stop_reason: 'tool_calls' }; }
+    yield e;
+  }
+  if (hold) yield { t: hold };
+  if (dsml) { yield* flushCalls(); if (made) yield { stop_reason: 'tool_calls' }; }
 }
 async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
   const key = env[m.key_name];
