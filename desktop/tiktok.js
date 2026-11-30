@@ -45,9 +45,34 @@ const FIND_JS = `(cands, within) => {
   return { ok: false };
 }`;
 
+// รายการปุ่ม/ช่องที่กดได้บนหน้า (ให้ AI เลือก) · id = ลำดับ · ไม่รวมปุ่มอันตราย
+const LIST_JS = `() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const els = [...document.querySelectorAll('button, [role=button], a, input, textarea, [contenteditable=true], [role=tab], [role=radio], [role=checkbox], [role=menuitem], [role=option], label, li')].filter(vis).slice(0, 150);
+  window.__kyEls = els; return els.map((e, i) => { const r = e.getBoundingClientRect(); return { id: i, tag: e.tagName.toLowerCase(), type: e.type || e.getAttribute('role') || '', text: (e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 60), x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), disabled: !!(e.disabled || e.getAttribute('aria-disabled') === 'true') }; }); }`;
+const DANGER_RE = /ลบ|delete|remove|log ?out|sign ?out|ออกจากระบบ|ชำระ|payment|pay now|ตั้งค่าบัญชี|account settings|privacy|ความเป็นส่วนตัว|report|รายงาน|block|บล็อก/i;
+const ASSIST_SYS = 'You help a browser automation post a video on TikTok Studio. You see a screenshot and a numbered list of clickable elements. Choose ONE next action that moves toward the goal. Reply with JSON only: {"action":"click","id":<n>,"final":true|false} to click (final=true when this click completes the goal), {"action":"type","id":<n>,"text":"..."} to focus a field and type, {"action":"locate","id":<n>} when the goal is to find a field (do not type), or {"action":"fail","why":"..."} if it cannot be done. Never choose delete, log out, payment, privacy or account-settings elements. Never try to solve a CAPTCHA.';
+function makeScreenAssist({ post, model }) {
+  if (!post || !model) return null;
+  return async ({ goal, shot, elements, tried = [] }) => {
+    const list = elements.map(e => `${e.id}. <${e.tag}${e.type ? ' ' + e.type : ''}> "${e.text}"${e.disabled ? ' (disabled)' : ''}`).join('\n');
+    const r = await post({ model, stream: false, max_tokens: 300, messages: [{ role: 'system', content: ASSIST_SYS }, { role: 'user', content: [{ type: 'text', text: `Goal: ${goal}\n${tried.length ? 'Already tried (did not finish the goal): ' + tried.join('; ') + '\n' : ''}Elements:\n${list}` }, ...(shot ? [{ type: 'image_url', image_url: { url: 'data:image/png;base64,' + shot } }] : [])] }] });
+    if (!r.ok) throw new Error('AI ' + r.status);
+    const t = String((await r.json()).choices?.[0]?.message?.content || '');
+    try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch { return { action: 'fail', why: 'AI ตอบไม่ใช่ JSON' }; }
+  };
+}
+const GOALS = {
+  caption: 'Find the caption/description text box of the video (do not type).',
+  addLink: 'Open the panel to add a link / product (shopping basket) to this video.',
+  productSearch: 'Find the search box for products inside the add-product panel (do not type).',
+  addProduct: 'Confirm adding the selected product link to the video (the final Add/Confirm button).',
+  post: 'Publish the video now (the main Post/Publish button, not Save draft).',
+};
+const escRe = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 class StepError extends Error { constructor(step, msg, extra = {}) { super(msg); this.step = step; Object.assign(this, extra); } }
 
-function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, jitter = (a, b) => a + Math.random() * (b - a) } = {}) {
+function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, jitter = (a, b) => a + Math.random() * (b - a), assist = null, learned = {}, onLearn = () => {}, onAssist = () => {} } = {}) {
   const find = (cands, within = null) => driver.eval(FIND_JS, cands, within);
   const waitFor = async (cands, ms, step, { enabled = false } = {}) => {
     const t0 = Date.now();
@@ -60,6 +85,34 @@ function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => se
   };
   const humanPause = () => sleep(jitter(600, 1600)); // เว้นจังหวะแบบคนใช้งานปกติ (ไม่ใช่การปลอมตัวหลบระบบ: แค่ไม่กดรัว)
   const click = async (cands, step, ms = 20000, opts) => { const r = await waitFor(cands, ms, step, opts); await humanPause(); await driver.click(r.x, r.y); return r; };
+  // หาองค์ประกอบตามขั้นตอนก่อน (รวมปุ่มที่เคยเรียนรู้) · ไม่เจอ = ให้ AI ดูหน้าจอแล้วเลือกเอง (สูงสุด 5 การกระทำ) · สำเร็จ = จำไว้ใช้ครั้งหน้า
+  // kind: 'click' (กดให้ด้วย) | 'locate' (คืนตำแหน่งช่อง ไม่กด)
+  const need = async (key, kind, step, ms = 20000, opts = {}) => {
+    const cands = [...(learned[key] || []), ...flow[key]];
+    try { const r = await waitFor(cands, assist && GOALS[key] ? Math.min(ms, 12000) : ms, step, opts); if (kind === 'click') { await humanPause(); await driver.click(r.x, r.y); } return r; }
+    catch (e) { if (e.captcha || !assist || !GOALS[key]) throw e; }
+    const tried = [];
+    for (let i = 0; i < 5; i++) {
+      if ((await find(flow.captcha)).ok) throw new StepError(step, 'captcha', { captcha: true });
+      const elements = (await driver.eval(LIST_JS)).filter(x => !DANGER_RE.test(x.text));
+      let shot = null; try { shot = Buffer.from(await driver.screenshot()).toString('base64'); } catch { /* ไม่มีภาพ */ }
+      const a = await assist({ goal: GOALS[key], shot, elements, tried }).catch(err => ({ action: 'fail', why: err.message }));
+      const el = elements.find(x => x.id === a.id);
+      onAssist({ key, action: a.action, text: el?.text || '', why: a.why || '' });
+      if (a.action === 'fail' || !el) throw new StepError(step, `AI หาทางไปต่อไม่ได้: ${a.why || 'ไม่ได้เลือกองค์ประกอบ'}`, { assisted: true });
+      if (DANGER_RE.test(el.text)) throw new StepError(step, `AI เลือกปุ่มอันตราย "${el.text}" ระบบไม่กด`, { assisted: true });
+      const learn = () => { if (el.text) { const c = { text: '^' + escRe(el.text) + '$' }; learned[key] = [c]; onLearn(key, c); } };
+      if (a.action === 'locate') { learn(); return { ok: true, x: el.x, y: el.y, text: el.text }; }
+      await humanPause(); await driver.click(el.x, el.y);
+      if (a.action === 'type') { await driver.insertText(String(a.text || '').slice(0, 200)); }
+      tried.push(`${a.action} "${el.text}"`);
+      if (kind === 'locate' && a.action === 'type') { learn(); return { ok: true, x: el.x, y: el.y, typed: true }; }
+      if (a.final !== false && kind === 'click') { learn(); await sleep(1200); return { ok: true, x: el.x, y: el.y, text: el.text, assisted: true }; }
+      await sleep(1200);
+      const again = await find(cands); if (again.ok) { if (kind === 'click') { await humanPause(); await driver.click(again.x, again.y); } return again; }
+    }
+    throw new StepError(step, 'AI ลองครบ 5 ครั้งแล้วยังไปต่อไม่ได้', { assisted: true });
+  };
 
   async function post({ file, caption, product = null }) {
     const steps = [];
@@ -73,15 +126,15 @@ function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => se
     await driver.setFiles(flow.fileInput, [file]);
     await waitFor(flow.uploaded, 10 * 60000, 'upload');
     mark('caption');
-    const ed = await waitFor(flow.caption, 30000, 'caption');
+    const ed = await need('caption', 'locate', 'caption', 30000);
     await driver.click(ed.x, ed.y); await driver.selectAll(); await driver.press('Backspace'); await humanPause();
     await driver.insertText(String(caption || '').slice(0, flow.limits.maxCaption));
     if (product) {
       mark('product');
-      await click(flow.addLink, 'product');
+      await need('addLink', 'click', 'product');
       const typ = await find(flow.linkTypeProduct); if (typ.ok) { await humanPause(); await driver.click(typ.x, typ.y); }
       const nx = await find(flow.next); if (nx.ok && !nx.disabled) { await humanPause(); await driver.click(nx.x, nx.y); }
-      const s = await waitFor(flow.productSearch, 20000, 'product');
+      const s = await need('productSearch', 'locate', 'product', 20000);
       await driver.click(s.x, s.y); await driver.insertText(String(product).slice(0, 80)); await driver.press('Enter'); await sleep(2500);
       const pick = await driver.eval(`(row, pickSel, name) => { const re = new RegExp(name.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&').split(/\\s+/).slice(0, 4).join('.*'), 'i');
         const rows = [...document.querySelectorAll(row)].filter(e => re.test(e.innerText || ''));
@@ -90,11 +143,11 @@ function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => se
       if (!pick.ok) throw new StepError('product', `ไม่เจอสินค้า "${product}" ในรายการ`, { productMissing: true });
       await humanPause(); await driver.click(pick.x, pick.y);
       const nx2 = await find(flow.next); if (nx2.ok) { await humanPause(); await driver.click(nx2.x, nx2.y); }
-      await click(flow.addProduct, 'product', 20000, { enabled: true });
+      await need('addProduct', 'click', 'product', 20000, { enabled: true });
       await sleep(1500);
     }
     mark('post');
-    await click(flow.post, 'post', 60000, { enabled: true });
+    await need('post', 'click', 'post', 60000, { enabled: true });
     await waitFor(flow.posted, 120000, 'post');
     mark('done');
     return { ok: true, steps };
@@ -151,4 +204,4 @@ function pendingVideos(account, posted, listDir = d => fs.readdirSync(d)) {
   return names.filter(n => !done.has(n)).map(n => path.join(account.folder, n));
 }
 
-module.exports = { FLOW, FIND_JS, StepError, makeFlowRunner, aiCaption, makeStore, dueAccount, nextGap, pendingVideos, DEFAULTS, VIDEO_RE };
+module.exports = { makeScreenAssist, LIST_JS, DANGER_RE, GOALS, FLOW, FIND_JS, StepError, makeFlowRunner, aiCaption, makeStore, dueAccount, nextGap, pendingVideos, DEFAULTS, VIDEO_RE };

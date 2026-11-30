@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('astraDesktop', {
   plugins: { list: () => inv('desk:plugins'), install: (src, env) => inv('desk:pluginInstall', src, env || {}), remove: n => inv('desk:pluginRemove', String(n)) },
   roblox: { state: () => inv('desk:robloxState'), install: () => inv('desk:robloxInstall') },
   // TikTok Auto (Beta): บัญชีแยกโปรไฟล์ · คิวคลิปจากโฟลเดอร์ · AI แคปชัน/เดาสินค้า · โพสต์ตามเวลา
-  tiktok: { state: () => inv('desk:ttState'), consent: () => inv('desk:ttConsent'), add: label => inv('desk:ttAddAccount', String(label || '')), login: id => inv('desk:ttLogin', id), show: id => inv('desk:ttShow', id), folder: id => inv('desk:ttPickFolder', id), update: (id, p) => inv('desk:ttUpdate', id, p), remove: id => inv('desk:ttRemove', id), run: on => inv('desk:ttRun', !!on), now: id => inv('desk:ttNow', id), onEvent: f => on(subs.tt, f) },
+  tiktok: { state: () => inv('desk:ttState'), models: () => inv('desk:ttModels'), consent: () => inv('desk:ttConsent'), add: label => inv('desk:ttAddAccount', String(label || '')), login: id => inv('desk:ttLogin', id), show: id => inv('desk:ttShow', id), folder: id => inv('desk:ttPickFolder', id), update: (id, p) => inv('desk:ttUpdate', id, p), remove: id => inv('desk:ttRemove', id), run: on => inv('desk:ttRun', !!on), now: id => inv('desk:ttNow', id), onEvent: f => on(subs.tt, f) },
   mcp: { get: () => inv('desk:mcpGet'), set: t => inv('desk:mcpSet', String(t ?? '')), tools: () => inv('desk:mcpTools'), call: (n, a) => inv('desk:mcpCall', n, a) },
 });
 

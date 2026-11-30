@@ -17,6 +17,7 @@
 const P = ['ครีมกันแดด SPF50 สูตรน้ำ', 'เซรั่มวิตามินซี 30ml', 'กระเป๋าผ้าแคนวาส สีครีม'];
 const $ = s => document.querySelector(s); window.__r = {};
 if (location.search.includes('captcha')) $('#cap-wall').style.display = 'block';
+if (location.search.includes('rename')) { $('#addlink').textContent = 'แนบสินค้าในวิดีโอ'; $('#addlink').parentElement.removeAttribute('data-e2e'); $('#post').removeAttribute('data-e2e'); $('#post').textContent = 'เผยแพร่'; $('#n2').insertAdjacentHTML('afterend', '<button>ลบวิดีโอ</button>'); }
 $('#f').onchange = () => { window.__r.file = $('#f').files[0]?.name; setTimeout(() => { $('#status').textContent = 'อัปโหลดแล้ว'; $('#post').disabled = false; }, 400); };
 $('#addlink').onclick = () => $('#m1').classList.add('on');
 $('#tab').onclick = () => $('#tab').dataset.on = 1;

@@ -82,7 +82,7 @@ for (const theme of THEMES) for (const [sz, vp] of SIZES) {
     const st = { allowed: true, consent: true, running: true, busy: false, accounts: [{ id: 'a1', label: 'ร้านหลัก', folder: 'C:\\Users\\shop\\TikTok คลิป', pending: 12, today: 3, paused: null, products: ['ครีมกันแดด SPF50', 'เซรั่มวิตามินซี'], settings: { perDay: 6, gapMin: 45, from: '09:00', to: '22:00' } }, { id: 'a2', label: 'บัญชีรอง', folder: '', pending: 0, today: 0, paused: 'captcha', products: [], settings: { perDay: 4, gapMin: 60, from: '10:00', to: '21:00' } }],
       log: [{ at: now - 6e4, acc: 'ร้านหลัก', text: '✅ โพสต์ clip-07.mp4 แล้ว · ปักตะกร้า ครีมกันแดด SPF50', kind: 'ok' }, { at: now - 9e5, acc: 'บัญชีรอง', text: '❌ clip-02.mp4: TikTok ขอยืนยันตัวตน (CAPTCHA) หยุดบัญชีนี้ไว้', kind: 'bad' }, { at: now - 2e6, acc: 'ร้านหลัก', text: 'AI: สินค้า "ครีมกันแดด SPF50"', kind: 'info' }] };
     const r = () => Promise.resolve(JSON.parse(JSON.stringify(st)));
-    window.astraDesktop = { tiktok: { state: r, consent: r, add: r, login: r, show: r, folder: r, update: r, remove: r, run: r, now: r, onEvent: () => () => {} } }; });
+    window.astraDesktop = { tiktok: { models: () => Promise.resolve([{ id: 'gemini-3.8-flash', multiplier: 1.1 }, { id: 'gemini-4-hydrogen', multiplier: 5.7 }]), state: r, consent: r, add: r, login: r, show: r, folder: r, update: r, remove: r, run: r, now: r, onEvent: () => () => {} } }; });
   await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
   for (const path of PAGES) {
     const p = await ctx.newPage(), errs = [];
@@ -90,6 +90,7 @@ for (const theme of THEMES) for (const [sz, vp] of SIZES) {
     p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::|favicon|status of 4\d\d|status of 5\d\d|ERR_/i.test(m.text())) errs.push('console: ' + m.text().slice(0, 160)); });
     try { await p.goto(base + path, { waitUntil: 'networkidle', timeout: 20000 }); } catch { /* หน้ารอเชื่อมต่อค้าง: ตรวจเท่าที่โหลดได้ */ }
     await p.waitForTimeout(800);
+    if (process.env.SHOTS_CLICK && path.includes(process.env.SHOTS || '~')) { await p.click(process.env.SHOTS_CLICK).catch(() => {}); await p.waitForTimeout(500); }
     if (process.env.SHOTS && path.includes(process.env.SHOTS)) await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}.png`), fullPage: true }); // SHOTS=/plans?packs เก็บภาพหน้าที่ต้องการดู
     const bad = await p.evaluate(SCAN).catch(e => [{ text: 'scan failed: ' + e.message, tag: '-', ratio: 0 }]);
     const tag = `${theme}/${sz} ${path}`;

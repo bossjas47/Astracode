@@ -4,7 +4,8 @@ async function tiktokPage() {
   const shell = body => page(nav() + `<div class="wrap tt-wrap"><section class="shop-hero"><h1>TikTok Auto <span class="pill">Beta</span></h1><p class="muted">โพสต์คลิปขายของลง TikTok ให้อัตโนมัติ · AI ดูคลิป เดาสินค้า เขียนแคปชัน ปักตะกร้า และตั้งเวลาโพสต์หลายบัญชี</p></section>${body}${footer()}</div>`);
   if (!tt) return shell(`<div class="card"><b>ใช้ได้ในแอป Kyber Desktop เท่านั้น</b><p class="muted">ระบบเปิด TikTok ในเบราว์เซอร์บนคอมของคุณเอง (ล็อกอินเอง รหัสไม่ออกจากเครื่อง) จึงต้องเปิดหน้านี้จากแอป Desktop (Windows / Linux) และเปิดคอมค้างไว้ตอนให้โพสต์</p><a class="btn blue" href="/#download">ดาวน์โหลดแอป Desktop</a></div>`);
   if (!me) return go('/login?next=/tiktok');
-  let st = await tt.state().catch(e => ({ error: e.message })), open = new Set();
+  let st = await tt.state().catch(e => ({ error: e.message })), open = new Set(), models = await (tt.models ? tt.models().catch(() => []) : []);
+  const opts = (cur, dflt) => `<option value="">อัตโนมัติ (${dflt})</option>` + models.map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.id)}${m.multiplier ? ' ×' + m.multiplier : ''}</option>`).join('');
   const settingsOf = a => a.settings || {};
   const draw = () => {
     if (st.error) return shell(`<div class="card"><p class="err">${esc(st.error)}</p><p class="muted">อัปเดตแอป Desktop เป็นเวอร์ชันล่าสุดแล้วลองใหม่</p></div>`);
@@ -24,9 +25,12 @@ async function tiktokPage() {
           <div><label>ชื่อบัญชี (ไว้ดูเอง)</label><input name="label" value="${esc(a.label)}" maxlength="40"></div>
           <div><label>โพสต์สูงสุดต่อวัน</label><input name="perDay" type="number" min="1" max="50" value="${s.perDay}"></div>
           <div><label>เว้นระยะระหว่างโพสต์ (นาที)</label><input name="gapMin" type="number" min="10" max="600" value="${s.gapMin}"></div>
-          <div><label>ช่วงเวลาโพสต์</label><div class="row"><input name="from" type="time" value="${esc(s.from)}"> – <input name="to" type="time" value="${esc(s.to)}"></div></div></div>
+          <div><label>เริ่มโพสต์ได้ตั้งแต่</label><input name="from" type="time" value="${esc(s.from)}"></div><div><label>หยุดโพสต์หลัง</label><input name="to" type="time" value="${esc(s.to)}"></div></div>
           <label>รายชื่อสินค้าในร้าน/ตะกร้า (บรรทัดละ 1 ชื่อ ตรงกับชื่อใน TikTok Shop) · AI เลือกจากรายการนี้</label><textarea name="products" rows="6">${esc((a.products || []).join('\n'))}</textarea>
           <label>สไตล์แคปชัน (ไม่บังคับ) เช่น เป็นกันเอง ใส่อีโมจิ เน้นโปร</label><input name="style" value="${esc(a.style || '')}" maxlength="500">
+          <div class="form2" style="margin-top:12px"><div><label>โมเดลเขียนแคปชัน + เดาสินค้า</label><select name="captionModel">${opts(a.captionModel, 'Gemini 3.8 Flash')}</select></div>
+          <div><label>โมเดล AI ช่วยดูหน้าจอ (เมื่อหาปุ่มไม่เจอ)</label><select name="assistModel">${opts(a.assistModel, 'Gemini 4 Hydrogen')}</select></div></div>
+          <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" name="assistOn" ${a.assistOff ? '' : 'checked'}><span></span></span> ให้ AI ช่วยดูหน้าจอเมื่อหน้า TikTok เปลี่ยน (เสียค่า AI เฉพาะตอนติด · ไม่กดปุ่มลบ/ออกจากระบบ/ชำระเงิน · ไม่แก้ CAPTCHA)</label>
           <div class="row" style="margin-top:12px"><button class="btn blue sm">บันทึก</button><button type="button" class="btn red sm" data-act="remove">ลบบัญชี</button></div></form>` : ''}</div>`; };
     shell(`<div class="card tt-top"><div><b>${st.running ? '● ทำงานอยู่' : 'หยุดอยู่'}</b> <span class="muted">${st.running ? 'โพสต์ตามคิวและเวลาที่ตั้ง · เปิดคอมและแอปค้างไว้' : 'กดเริ่มเพื่อโพสต์อัตโนมัติ'}</span></div>
         <div class="row"><button class="btn ${st.running ? 'red' : 'blue'}" id="ttrun">${st.running ? 'หยุด' : 'เริ่มอัตโนมัติ'}</button><button class="btn out" id="ttadd">+ เพิ่มบัญชี TikTok</button></div></div>
@@ -50,7 +54,7 @@ async function tiktokPage() {
         draw();
       });
       const f = card.querySelector('.tt-set');
-      if (f) f.onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); st = { ...st, ...await tt.update(id, { label: d.label, style: d.style, products: String(d.products || '').split('\n'), settings: { perDay: +d.perDay, gapMin: +d.gapMin, from: d.from, to: d.to } }) }; toast('บันทึกแล้ว', 'ok'); draw(); };
+      if (f) f.onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); st = { ...st, ...await tt.update(id, { label: d.label, style: d.style, captionModel: d.captionModel || '', assistModel: d.assistModel || '', assistOff: !d.assistOn, products: String(d.products || '').split('\n'), settings: { perDay: +d.perDay, gapMin: +d.gapMin, from: d.from, to: d.to } }) }; toast('บันทึกแล้ว', 'ok'); draw(); };
     });
   };
   draw();
