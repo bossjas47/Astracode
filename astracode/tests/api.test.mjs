@@ -532,3 +532,37 @@ test('Anthropic thinking: blocks with signature from a client (Claude Code) are 
   const a = o.messages.find(m => m.role === 'assistant');
   assert.equal(a.reasoning_content, 'plan it'); assert.equal(a.reasoning_signature, 'S1'); assert.equal(o.reasoning_effort, 'max');
 });
+
+test('Anthropic /v1/messages to an Anthropic upstream sends the client messages as-is (thinking in every turn, documents, client cache_control) and still bills', async () => {
+  const seen = [];
+  const fm = await fakeModel((q, res, body) => {
+    seen.push(body); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const ev = (n, d) => res.write(`event: ${n}\ndata: ${JSON.stringify({ type: n, ...d })}\n\n`);
+    ev('message_start', { message: { usage: { input_tokens: 100, cache_read_input_tokens: 900 } } });
+    ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+    ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'ok' } });
+    ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } }); ev('message_stop', {}); res.end();
+  });
+  const t = await makeEnv({ K: 'k' });
+  addModel(t.DB, { name: 'Claude Pass', provider: 'anthropic', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
+  const u = await t.user({ balance: 100 }), plan = addPlan(t.DB, { name: 'Paid', price: 100 }); t.DB.raw.prepare('UPDATE users SET plan_id=?,plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
+  const key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const messages = [
+    { role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } }, { type: 'text', text: 'read this', cache_control: { type: 'ephemeral' } }] },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: 'plan A', signature: 'sigA' }, { type: 'text', text: 'done A' }] },
+    { role: 'user', content: [{ type: 'text', text: 'next', cache_control: { type: 'ephemeral' } }] },
+  ];
+  const tools = [{ name: 'get_time', description: 'd', input_schema: { type: 'object', properties: {} }, cache_control: { type: 'ephemeral' } }];
+  const r = await t.call('/v1/messages', { method: 'POST', body: { model: 'claude-pass', max_tokens: 50, system: [{ type: 'text', text: 'sys', cache_control: { type: 'ephemeral' } }], tools, messages }, headers: { 'x-api-key': key } });
+  const text = await r.text(); await Promise.all(t.ctx.pending);
+  assert.equal(r.status, 200, text);
+  const up = seen[0];
+  assert.deepEqual(up.messages[1].content[0], { type: 'thinking', thinking: 'plan A', signature: 'sigA' }, 'thinking of a turn without tools is kept');
+  assert.equal(up.messages[0].content[0].type, 'document', 'document block kept');
+  assert.deepEqual(up.messages[2].content[0].cache_control, { type: 'ephemeral' }, 'client cache_control kept');
+  const marks = JSON.stringify(up).match(/cache_control/g).length; assert.ok(marks <= 4, 'never more than 4 cache breakpoints, got ' + marks);
+  assert.equal(up.tools[0].name, 'get_time');
+  assert.ok(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance < 100 || t.DB.raw.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=?').get(u.id).n > 0, 'still billed/metered');
+  fm.close();
+});

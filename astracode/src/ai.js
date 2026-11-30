@@ -117,7 +117,7 @@ export async function* callModel(...args) {
   } } catch (x) { if (open && held.length && !UPSTREAM_REFUSAL.test(head)) for (const h of held) yield h; throw x; } // error กลางคำตอบ: ส่งข้อความที่ได้แล้วออกไปก่อน (คิดเงินตามที่ผลิตจริง)
   if (open) { if (UPSTREAM_REFUSAL.test(head)) throw new Error('upstream 422: pool refused the request (' + head.trim().slice(0, 40) + ')'); for (const h of held) yield h; }
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
   const key = env[m.key_name];
   const fetch = (url, init) => globalThis.fetch(url, { ...init, signal }); // signal = ตัดการเชื่อมต่อเมื่อโมเดลเงียบนานเกินไป
   if (!key) throw new Error('missing key ' + m.key_name);
@@ -190,6 +190,28 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (msgMarks > 0 && markMsg(messages.at(-1))) msgMarks--;
     if (msgMarks > 0 && messages.length >= 3) { // ยึด breakpoint ที่รอบ user ก่อนหน้าด้วย กันหลุด cache เวลาบทสนทนาเลื่อน
       for (let i = messages.length - 2; i >= 0; i--) { if (messages[i].role === 'user' && markMsg(messages[i])) break; }
+    }
+    // ต้นฉบับจาก /v1/messages (Claude Code ฯลฯ) และ upstream เป็น Anthropic: ส่ง messages/tools ของลูกค้าตรง ๆ ไม่แปลงไป-กลับ
+    // คงบล็อก thinking+signature ทุกรอบ, เอกสาร/รูปแบบ URL, cache_control ที่ลูกค้าวางเอง · system ยังเป็นของเรา (รวม sys_prompt/memory) · Anthropic รับ cache_control ได้สูงสุด 4 จุด
+    if (rawAnthropic && Array.isArray(rawAnthropic.messages) && rawAnthropic.messages.length) {
+      const clone = x => JSON.parse(JSON.stringify(x));
+      body.messages = clone(rawAnthropic.messages);
+      if (Array.isArray(rawAnthropic.tools) && rawAnthropic.tools.length && toolChoice !== 'none') body.tools = clone(rawAnthropic.tools); else if (!Array.isArray(rawAnthropic.tools)) delete body.tools;
+      if (rawAnthropic.tool_choice) body.tool_choice = clone(rawAnthropic.tool_choice);
+      const marks = [], walk = (x, path) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.cache_control) marks.push(x); for (const k of Object.keys(x)) if (k !== 'cache_control' && typeof x[k] === 'object') walk(x[k]); } };
+      walk(body.messages); walk(body.tools || []);
+      if (marks.length) { // ลูกค้าวาง breakpoint เอง: ใช้ของลูกค้า + system ของเรา 1 จุด รวมไม่เกิน 4 (ตัดจุดเก่าสุดใน messages ก่อน)
+        const sysMarks = (body.system || []).filter(x => x.cache_control);
+        while (sysMarks.length > 1) delete sysMarks.shift().cache_control;
+        let over = marks.length + sysMarks.length - 4;
+        for (const x of marks) { if (over <= 0) break; delete x.cache_control; over--; }
+      } else { // ไม่มี breakpoint จากลูกค้า: ใช้กลยุทธ์ของเรา (tools สุดท้าย + system + ข้อความล่าสุด/ก่อนล่าสุด)
+        let used = (body.system || []).some(x => x.cache_control) ? 1 : 0;
+        if (body.tools?.length) { body.tools[body.tools.length - 1].cache_control = cc; used++; }
+        let left = Math.min(2, 4 - used);
+        if (left > 0 && markMsg(body.messages.at(-1))) left--;
+        if (left > 0) for (let i = body.messages.length - 2; i >= 0; i--) if (body.messages[i].role === 'user' && markMsg(body.messages[i])) break;
+      }
     }
     // shortcut: Max ของ Claude ส่งเป็น high เพราะ effort max ใช้ได้แค่บางรุ่น ถ้ารุ่นที่ใช้รองรับ ให้เปลี่ยนเป็น 'max'
     if (m.effort === 'anthropic' && effort) { body.thinking = { type: 'adaptive' }; body.output_config = { effort: { minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'max', max: 'max', on: 'medium' }[effort] || 'medium' }; }
