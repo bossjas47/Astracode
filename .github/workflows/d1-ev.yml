@@ -1,0 +1,23 @@
+# ชั่วคราว: นับ error/fallback ต่อโมเดลช่วง 3 ชม.ล่าสุด (SELECT อย่างเดียว ไม่มีข้อมูลลูกค้า) แล้วลบทิ้ง
+name: D1 recent model errors (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-ev.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "SELECT m.name, e.kind, COUNT(*) n, substr(MAX(e.detail),1,160) sample FROM events e LEFT JOIN models m ON m.id=e.model_id WHERE e.created_at > (strftime('%s','now')-10800)*1000 AND e.kind IN ('error','fallback','heal','refused') GROUP BY m.name, e.kind ORDER BY n DESC LIMIT 30"
+          q "SELECT m.name, COUNT(*) n, ROUND(AVG(a.ms)/1000) avg_s, SUM(CASE WHEN a.status>=400 THEN 1 ELSE 0 END) bad FROM api_log a LEFT JOIN models m ON m.name=a.model OR lower(replace(m.name,' ','-'))=a.model WHERE a.created_at > (strftime('%s','now')-10800)*1000 GROUP BY a.model ORDER BY bad DESC LIMIT 15"
