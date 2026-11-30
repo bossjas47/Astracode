@@ -421,7 +421,8 @@ const ADMIN = {
       <div><label>อายุ (วัน)</label><input name="days" type="number" min="1" max="3650" value="${p.days || 30}" required></div>
       <div><label>ลำดับแสดง</label><input name="sort" type="number" value="${p.sort || 0}"></div>
       <div><label>คำอธิบายสั้น (โชว์ลูกค้า)</label><input name="note" maxlength="200" value="${esc(p.note || '')}"></div>
-      <div><label>เปิดขาย</label><label class="sw"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}><span></span></label></div></div>
+      <div><label>เปิดขาย</label><label class="sw"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}><span></span></label></div>
+      <div><label>โชว์ราคาเทียบ/ส่วนลดให้ลูกค้า</label><label class="sw"><input type="checkbox" name="compare" ${p.compare ? 'checked' : ''}><span></span></label></div></div>
       <label style="margin-top:12px">โมเดลที่อยู่ในแพ็ก (ใช้ token ร่วมกัน)</label><div class="tp-models">${models.map(m => `<label class="chk"><input type="checkbox" name="models" value="${m.id}" ${p.models.includes(m.id) ? 'checked' : ''}> ${esc(m.name)}${m.active ? '' : ' <span class="muted">(ปิด)</span>'}</label>`).join('')}</div>
       <div class="tp-calc card" style="margin-top:12px;padding:12px"></div>
       <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${p.id && p.active ? `<button type="button" class="btn red sm" data-off="${p.id}">ปิดขาย</button>` : ''}</div></form>`;
@@ -432,7 +433,7 @@ const ADMIN = {
       const up = () => calc(f); f.addEventListener('input', up); f.addEventListener('change', up); up();
       f.onsubmit = async e => {
         e.preventDefault(); const fd = new FormData(f), b = Object.fromEntries(fd);
-        b.models = fd.getAll('models').map(Number); b.tokens = Math.round(+b.tokens * 1e6); b.active = b.active ? 1 : 0;
+        b.models = fd.getAll('models').map(Number); b.tokens = Math.round(+b.tokens * 1e6); b.active = b.active ? 1 : 0; b.compare = b.compare ? 1 : 0;
         if (!b.models.includes(+b.ref_model)) b.models.push(+b.ref_model);
         try { await api('/admin/token-packs', { method: 'POST', body: b }); toast('บันทึกแล้ว', 'ok'); reload(); } catch (x) { toast(x.message, 'bad'); }
       };

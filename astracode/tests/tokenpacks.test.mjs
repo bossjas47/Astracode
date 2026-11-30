@@ -16,7 +16,7 @@ test('token packs: admin creates, user buys with wallet, credit covers chosen mo
 
   const bad = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'x', models: [], tokens: 1e6, price: 10, days: 30 } });
   assert.equal(bad.status, 400);
-  const ok = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Claude 5M', models: [opus.id, son.id], ref_model: opus.id, tokens: 5e6, price: 300, days: 14 } });
+  const ok = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Claude 5M', models: [opus.id, son.id], ref_model: opus.id, tokens: 5e6, price: 300, days: 14, compare: 1 } });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   const cheap = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Sonnet 1M', models: [son.id], tokens: 1e6, price: 30, days: 7 } });
   assert.equal(cheap.status, 200);
@@ -26,7 +26,7 @@ test('token packs: admin creates, user buys with wallet, credit covers chosen mo
   assert.equal(big.per_model.find(m => m.id === son.id).tokens, 10e6, 'cheaper model gets proportionally more tokens');
 
   const list = (await t.json('/api/token-packs', { cookie: u.cookie })).data;
-  assert.equal(list.packs.length, 2); assert.equal(list.packs[0].margin, undefined, 'customers do not see margin/cost');
+  assert.equal(list.packs.length, 2); assert.equal(list.packs[0].margin, undefined, 'customers do not see margin/cost'); assert.equal(list.packs.find(p => p.name === 'Sonnet 1M').normal, null, 'compare price hidden unless the pack turns it on'); assert.equal(list.packs.find(p => p.name === 'Claude 5M').normal, 385);
   const poor = await t.json(`/api/token-packs/${big.id}/buy`, { method: 'POST', cookie: u.cookie });
   assert.equal(poor.status, 402);
   const small = list.packs.find(p => p.name === 'Sonnet 1M');

@@ -4,7 +4,7 @@
 import { grantModelCredit, modelCredits } from './credits.js';
 import { json } from './core.js';
 
-const T = 'CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, created_at INTEGER NOT NULL)';
+const T = 'CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, compare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)';
 const ready = new WeakMap();
 const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(T).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
 const ids = s => String(s || '').split(',').map(Number).filter(x => x > 0);
@@ -32,8 +32,8 @@ export function packMath(p, mm) {
 
 const view = (p, mm, admin) => {
   const x = packMath(p, mm); if (!x) return null;
-  const out = { id: p.id, name: p.name, tokens: p.tokens, price: p.price, days: p.days, note: p.note || '', ref_model: p.ref_model, ref_name: mm.get(p.ref_model)?.name || '', models: ids(p.models), normal: x.normal, discount: x.discount, per_model: x.per_model };
-  return admin ? { ...out, active: p.active, sort: p.sort, credit: x.credit, margin: x.margin } : out;
+  const out = { id: p.id, name: p.name, tokens: p.tokens, price: p.price, days: p.days, note: p.note || '', ref_model: p.ref_model, ref_name: mm.get(p.ref_model)?.name || '', models: ids(p.models), normal: p.compare ? x.normal : null, discount: p.compare ? x.discount : null, per_model: x.per_model };
+  return admin ? { ...out, normal: x.normal, discount: x.discount, compare: p.compare, active: p.active, sort: p.sort, credit: x.credit, margin: x.margin } : out;
 };
 
 async function load(env, where = '1=1') {
@@ -95,12 +95,12 @@ export async function packsAdmin(req, env, M, audit) {
   if (!(price > 0 && price <= 100000)) return err('ราคาไม่ถูกต้อง');
   if (!(days >= 1 && days <= 3650)) return err('อายุต้องอยู่ระหว่าง 1–3650 วัน');
   const mm = await modelMap(env, models); if (!(mm.get(ref)?.cost_in > 0)) return err('โมเดลอ้างอิงยังไม่มีต้นทุน ตั้งต้นทุนในหน้าโมเดลก่อน');
-  const row = [name, models.join(','), ref, tokens, price, days, b.active === 0 || b.active === false ? 0 : 1, +b.sort || 0, String(b.note || '').slice(0, 200) || null];
+  const row = [name, models.join(','), ref, tokens, price, days, b.active === 0 || b.active === false ? 0 : 1, +b.sort || 0, String(b.note || '').slice(0, 200) || null, b.compare ? 1 : 0];
   if (+b.id) {
     const old = await env.DB.prepare('SELECT name FROM token_packs WHERE id=?').bind(+b.id).first();
     if (old && old.name !== name && await env.DB.prepare("SELECT 1 FROM wallet_tx WHERE kind='tokenpack' AND ref=?").bind('แพ็ก ' + old.name).first()) return err('แพ็กนี้มีคนซื้อแล้ว เปลี่ยนชื่อไม่ได้ (ยอดขายผูกกับชื่อ) สร้างแพ็กใหม่แทน');
-    await env.DB.prepare('UPDATE token_packs SET name=?,models=?,ref_model=?,tokens=?,price=?,days=?,active=?,sort=?,note=? WHERE id=?').bind(...row, +b.id).run();
-  } else await env.DB.prepare('INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(...row, Date.now()).run();
+    await env.DB.prepare('UPDATE token_packs SET name=?,models=?,ref_model=?,tokens=?,price=?,days=?,active=?,sort=?,note=?,compare=? WHERE id=?').bind(...row, +b.id).run();
+  } else await env.DB.prepare('INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,compare,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...row, Date.now()).run();
   await audit('save token pack', { name, models: row[1], tokens, price, days });
   return json({ ok: true });
 }
