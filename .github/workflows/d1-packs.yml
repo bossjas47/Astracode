@@ -1,0 +1,26 @@
+# ชั่วคราว (ผู้ใช้อนุญาต "สร้างแพ็ก"): สร้างแพ็กเหมา Token ตระกูล Uncen S/M/L (Lite+Abliterated+Ultra · นับตาม Abliterated · 7 วัน · ไม่โชว์ราคาเทียบ) แล้วลบทิ้ง
+name: D1 create Uncen token packs (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-packs.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, compare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
+          q "INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,compare,created_at) SELECT 'Uncen S','68,72,54',72,50000000,109,7,1,1,'ใช้ได้ทั้ง Uncen Lite, Abliterated และ Ultra',0,strftime('%s','now')*1000 WHERE NOT EXISTS (SELECT 1 FROM token_packs WHERE name='Uncen S')"
+          q "INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,compare,created_at) SELECT 'Uncen M','68,72,54',72,150000000,339,7,1,2,'ใช้ได้ทั้ง Uncen Lite, Abliterated และ Ultra',0,strftime('%s','now')*1000 WHERE NOT EXISTS (SELECT 1 FROM token_packs WHERE name='Uncen M')"
+          q "INSERT INTO token_packs (name,models,ref_model,tokens,price,days,active,sort,note,compare,created_at) SELECT 'Uncen L','68,72,54',72,400000000,899,7,1,3,'ใช้ได้ทั้ง Uncen Lite, Abliterated และ Ultra',0,strftime('%s','now')*1000 WHERE NOT EXISTS (SELECT 1 FROM token_packs WHERE name='Uncen L')"
+          q "SELECT id,name,models,ref_model,tokens,price,days,active,compare FROM token_packs"
