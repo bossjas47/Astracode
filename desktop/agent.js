@@ -301,6 +301,14 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     let hint = '';
     if (loop && !hinted.has('s:' + loop)) { hinted.add('s:' + loop); hint = `You have called ${loop.split('|')[0]} with the same arguments ${STUCK_N} times in a row and keep getting the same result. Stop repeating it: read the result above, then change your approach (different arguments, another tool, or ask the user).`; }
     else if (errLoop && !hinted.has('e:' + errLoop)) { hinted.add('e:' + errLoop); hint = `The same error has happened ${STUCK_N} times in a row (${errLoop.split('|')[0]}). Do not retry the same thing: find the root cause (read the file/output again, check paths and exact text) or try a different method.`; }
+    // ยกระดับเมื่อเทสต์/ตรวจไม่ผ่านซ้ำ: รันตรวจแล้วล้ม 2 รอบติด (ไม่ใช่แค่วนเครื่องมือเดิม) → ถามที่ปรึกษาโมเดลแรงครั้งละรอบ แล้วโมเดลหลักทำต่อ · สูงสุด 3 ครั้งต่องาน
+    const vRan = results.map((m, i) => ({ m, tc: msg.tool_calls[i] })).filter(({ tc }) => tc?.function?.name === 'bash' && VERIFY_RE.test((() => { try { return JSON.parse(tc.function.arguments || '{}').command || ''; } catch { return ''; } })()));
+    if (vRan.length) { if (vRan.some(({ m }) => m._err)) state.vfail = (state.vfail || 0) + 1; else state.vfail = 0; }
+    if (!hint && state.vfail >= 2 && advisor?.unstuck && depth === 0 && (stats.escalated || 0) < 3) {
+      state.vfail = 0; stats.escalated = (stats.escalated || 0) + 1; onEvent({ type: 'info', text: 'ตรวจไม่ผ่าน 2 รอบติด: ถามที่ปรึกษา…' });
+      const adv = await Promise.resolve(advisor.unstuck([...messages, ...results.map(({ _sig, _err, ...m }) => m)])).catch(() => null);
+      if (adv) { results.at(-1).content += `\n\n[Kyber Harness] Your checks failed twice in a row. A senior engineer (${advisor.model}) looked at the log:\n${adv.slice(0, 2000)}`; onEvent({ type: 'info', text: 'ที่ปรึกษาแนะนำทางแก้แล้ว' }); }
+    }
     if (hint) {
       stats.stuck++; let adv = null;
       if (advisor?.unstuck && depth === 0) { onEvent({ type: 'info', text: 'ติดวนซ้ำ: ถามที่ปรึกษา…' }); adv = await Promise.resolve(advisor.unstuck([...messages, ...results.map(({ _sig, _err, ...m }) => m)])).catch(() => null); }

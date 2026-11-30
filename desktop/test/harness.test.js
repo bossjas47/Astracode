@@ -615,3 +615,20 @@ test('harness: a model that keeps failing switches once to its backup model (fal
   assert.ok(ev.some(e => e.type === 'model_switch' && e.to === 'ultra'));
   assert.match(messages.at(-1).content, /เสร็จแล้ว/);
 });
+
+test('harness: checks that fail twice in a row bring in the advisor (strong model) once, then the main model carries on', async () => {
+  let n = 0, asked = 0; const ev = [];
+  const call = c => 'data: ' + JSON.stringify({ choices: [{ delta: c, finish_reason: c.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n';
+  const fetchImpl = async (url, init) => {
+    const b = JSON.parse(init.body); n++;
+    const last = JSON.stringify(b.messages.at(-1));
+    if (n <= 2) return new Response(call({ tool_calls: [{ index: 0, id: 'c' + n, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command: 'npm test' }) } }] }));
+    assert.match(last, /failed twice in a row[\s\S]*use the other import/);
+    return new Response(call({ content: 'fixed' }));
+  };
+  const messages = [{ role: 'user', content: 'make tests pass' }];
+  const advisor = { model: 'opus', unstuck: async () => { asked++; return 'use the other import'; } };
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'flash', messages, tools: [{ type: 'function', function: { name: 'bash', parameters: { type: 'object', properties: { command: { type: 'string' } } } } }], fetchImpl, callTool: async () => 'Error: exit code 1\n1 failing', onEvent: e => ev.push(e), retryWaits: [1], verifyGate: false, advisor });
+  assert.equal(asked, 1);
+  assert.ok(ev.some(e => e.type === 'info' && /ตรวจไม่ผ่าน 2 รอบติด/.test(e.text)));
+});
