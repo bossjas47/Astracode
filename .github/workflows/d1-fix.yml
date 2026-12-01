@@ -1,0 +1,25 @@
+# ชั่วคราว: เปลี่ยนชื่อแพ็กที่แจกให้ลูกค้า 603 เป็น "(แถม)" · ดูการใช้ตั้งแต่ได้แพ็ก (ตามโมเดล) แล้วลบไฟล์นี้
+name: D1 rename gift (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-fix.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fix
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          q "UPDATE model_credits SET note='แพ็ก Uncen S (แถม)' WHERE id=12 AND user_id=603"
+          q "SELECT id,ROUND(amount,2) amount,ROUND(used,2) used,note FROM model_credits WHERE user_id=603"
+          q "SELECT m.name,COUNT(*) n,SUM(u.tokens_in) tin,SUM(u.tokens_cache) tc,SUM(u.tokens_out) tout,ROUND(SUM(u.cost),3) cost FROM usage u JOIN models m ON m.id=u.model_id WHERE u.user_id=603 AND u.created_at>(SELECT created_at FROM model_credits WHERE id=12) GROUP BY m.name"
+          q "SELECT id,name,cost_in,cost_cache,cost_out FROM models WHERE id IN (54,68,72)"
