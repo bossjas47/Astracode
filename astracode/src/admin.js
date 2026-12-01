@@ -229,6 +229,9 @@ export async function admin(req, env, path, url, me) {
       (SELECT COALESCE(SUM(tokens_in+tokens_out+tokens_cache),0) FROM usage WHERE user_id=u.id AND created_at>?2) tok30
       FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.email LIKE ?1 ORDER BY u.id DESC LIMIT 100`).bind(q, Date.now() - 30 * DAY).all()).results);
   }
+  if ((r = path.match(/^\/api\/admin\/users\/(\d+)\/gift-pack$/)) && M === 'POST') { // แจกแพ็กเหมา Token ฟรี (ชดเชย/โปร)
+    try { const b = await req.json(), { giftPack } = await import('./packs.js'), cid = await giftPack(env, +r[1], b, me?.id); await audit(env, me, 'gift token pack', { user: +r[1], credit: cid, pack: +b.pack_id, tokens: +b.tokens, days: +b.days }); return json({ ok: true, id: cid }); } catch (e) { return err(e.message); }
+  }
   if ((r = path.match(/^\/api\/admin\/users\/(\d+)\/model-credits(?:\/(\d+))?$/))) { // เครดิตเฉพาะโมเดล (แยกจาก Wallet)
     const C = await import('./credits.js'), uid = +r[1];
     if (M === 'GET') return json(await C.modelCredits(env, uid));

@@ -67,3 +67,21 @@ test('token packs: paying by bank slip (like a plan) opens the pack on approval,
   const ad = (await t.json('/api/admin/payments', { cookie: admin.cookie })).data;
   assert.equal(ad.find(x => x.id === pay).plan_name, 'แพ็ก Lite 5M');
 });
+
+test('admin gifts a token pack: no wallet charge, credit = tokens at the reference model price, shows as that pack with tokens', async () => {
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const a = addModel(t.DB, { name: 'Uncen Lite', base_url: 'http://127.0.0.1:9', cost_in: 0.5 }), b = addModel(t.DB, { name: 'Uncen Abl', base_url: 'http://127.0.0.1:9', cost_in: 1.33 });
+  const admin = await t.user({ role: 'admin' }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET balance=5 WHERE id=?').run(u.id);
+  const pk = await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Uncen S', models: [a.id, b.id], ref_model: b.id, tokens: 50e6, price: 109, days: 7 } });
+  assert.equal(pk.status, 200);
+  const pid = t.DB.raw.prepare("SELECT id FROM token_packs WHERE name='Uncen S'").get().id;
+  assert.equal((await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: u.cookie, body: { pack_id: pid, tokens: 10e6 } })).status, 403);
+  const g = await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: admin.cookie, body: { pack_id: pid, tokens: 10e6, days: 7 } });
+  assert.equal(g.status, 200, JSON.stringify(g.data));
+  const c = t.DB.raw.prepare('SELECT * FROM model_credits WHERE user_id=?').get(u.id);
+  assert.equal(c.amount, 13.3); assert.equal(c.note, 'แพ็ก Uncen S'); assert.equal(c.models, `${a.id},${b.id}`);
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 5, 'no wallet charge');
+  const me = await t.json('/api/me', { cookie: u.cookie }), mc = me.data.model_credits.find(x => x.pack === 'Uncen S');
+  assert.equal(mc.tokens, 10e6); assert.equal(mc.tokens_total, 10e6);
+  assert.equal((await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: admin.cookie, body: { pack_id: 999 } })).status, 400);
+});

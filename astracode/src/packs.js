@@ -120,3 +120,14 @@ export async function packsAdmin(req, env, M, audit) {
 }
 
 const err = (msg, s = 400, extra) => json({ error: msg, ...(extra || {}) }, s);
+
+// แอดมินแจกแพ็กให้ลูกค้า (ไม่หักเงิน): ให้เครดิตเฉพาะโมเดลตามแพ็ก · จำนวน token นับตามโมเดลอ้างอิงของแพ็กเหมือนตอนซื้อ · โน้ตชื่อแพ็กเดียวกัน ลูกค้าจึงเห็นหลอดเป็น token
+export async function giftPack(env, uid, { pack_id, tokens, days }, by) {
+  const { rows, mm } = await load(env, 'id=' + (+pack_id || 0)), p = rows[0];
+  if (!p) throw new Error('ไม่พบแพ็ก');
+  const ref = mm.get(p.ref_model), t = +tokens || p.tokens;
+  if (!(ref?.cost_in > 0)) throw new Error('โมเดลอ้างอิงของแพ็กไม่มีราคา');
+  if (!(t >= 1e5 && t <= 1e10)) throw new Error('จำนวน token ไม่ถูกต้อง');
+  const { grantModelCredit } = await import('./credits.js');
+  return grantModelCredit(env, uid, { models: ids(p.models), amount: Math.round(t * ref.cost_in / 1e6 * 10000) / 10000, days: +days || p.days, note: 'แพ็ก ' + p.name }, by);
+}
