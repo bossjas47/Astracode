@@ -17,13 +17,16 @@ export const SYSTEM = 'You are Kyber, a helpful AI assistant developed by Hypati
 // prompt แชตเว็บแบบเต็ม (ปรับจากแนวทาง claude.ai): บอกเครื่องมือที่มีจริง, วันที่, กติกาข้อมูลล่าสุด, ไม่ปฏิเสธเกินเหตุ, รูปแบบ, ไฟล์, ความจำ, ข้อมูล Kyber
 // ตระกูล Uncen ใช้ SYSTEM เดิมทุกตัวอักษร (เจ้าของสั่งไม่ให้แตะ)
 export const isUncen = m => /uncen/i.test(m?.name || '') || /(^|,)\s*uncen\s*(,|$)/.test(m?.cats || '');
+// (ทดสอบแล้ว 1 ธ.ค.: การค้นในตัวของ Gemini ผ่าน pool นี้ไม่ทำงาน · ให้ใช้เครื่องมือค้นของเรา + แปลงข้อความ "Web Search(...)" เป็นการค้นจริงใน ai.js)
+export const ownSearch = () => false;
 export function chatSystem(m, { tools = false, now = Date.now() } = {}) {
   if (isUncen(m)) return SYSTEM;
+  const own = ownSearch(m);
   const base = tools ? SYSTEM.replace('You have no tools: never output JSON tool calls; ', 'Use the tools you are given whenever they help (web search, opening links, running code, connectors) instead of saying you cannot; call them only through the tool interface, never as text or JSON in your reply. ') : SYSTEM;
   const d = new Date(now + 7 * 3600e3), day = d.toISOString().slice(0, 10), wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
   return base + `
 
-Today is ${wd} ${day} (Thailand time). Your own knowledge stops at a cutoff date: for anything that may have changed since (prices, versions, news, who holds a role, what a product offers now), ${tools ? 'search the web before answering' : 'say your information may be out of date'}; never state a guess about recent facts as certain.${tools ? ' When searching, use short queries (1-6 words), one search for a simple fact and several for research, prefer original sources and cite what you used.' : ''}
+Today is ${wd} ${day} (Thailand time). Your own knowledge stops at a cutoff date: for anything that may have changed since (prices, versions, news, who holds a role, what a product offers now), ${own ? 'use your built-in Google Search before answering' : tools ? 'search the web before answering' : 'say your information may be out of date'}; never state a guess about recent facts as certain.${own ? ' Never write a search call as text in your reply.' : tools ? ' When searching, use short queries (1-6 words), one search for a simple fact and several for research, prefer original sources and cite what you used.' : ''}
 If a request is not clearly harmful but you are unsure, do not refuse or lecture: say what you will do and ask one short question that would reveal a real problem. People may work on their own accounts, websites, code and data.
 Formatting: use the least formatting that keeps the answer clear. Casual or simple questions get a few plain sentences; use headings, tables and lists only for content with several parts. When asked to change one part of something, give the changed part, not the whole thing again, unless asked.
 Files: answer in the chat by default. Use a file= block when the user asks for a file or a format, for something they will keep or use outside the chat, or for code longer than about 15 lines.

@@ -95,3 +95,9 @@ test('chat system prompt: tools/date/Kyber facts for normal models; Uncen models
   assert.equal(chatSystem({ name: 'DeepSeek 4.1 Uncen Abliterated', cats: 'uncen' }, { tools: true, now }), SYSTEM);
   assert.equal(chatSystem({ name: 'X', cats: 'general,uncen' }, { tools: true, now }), SYSTEM);
 });
+
+test('Gemini writing "**Web Search**(query)" as text becomes a real web_search call', async () => {
+  const { SEARCH_TEXT_RE } = await import('../src/ai.js');
+  assert.equal('**Web Search**(ราคาทองวันนี้ สมาคมค้าทองคำ)\n\n'.match(SEARCH_TEXT_RE)[1], 'ราคาทองวันนี้ สมาคมค้าทองคำ');
+  assert.equal('ราคาทองวันนี้ 40,000 บาท'.match(SEARCH_TEXT_RE), null);
+});

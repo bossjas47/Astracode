@@ -601,3 +601,16 @@ test('DeepSeek DSML tool calls written as text are turned into real tool_calls f
   assert.doesNotMatch(txt, /DSML/); assert.match(txt, /"name":"get_time"/); assert.match(txt, /"finish_reason":"tool_calls"/);
   fm.close();
 });
+
+test('Gemini printing "**Web Search**(q)" as text is returned to API clients as a web_search tool call', async () => {
+  const fm = await fakeModel((q, res) => fm.sse(res, '**Web Search**(Next.js latest version)\n\n'));
+  const t = await makeEnv({ K: 'k' }); addModel(t.DB, { name: 'Gemini 3.8 Flash', api_model: 'gemini-3.8-flash', base_url: fm.url });
+  const u = await t.user({ balance: 100 }), plan = addPlan(t.DB, { name: 'Paid', price: 100 }); t.DB.raw.prepare('UPDATE users SET plan_id=?,plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
+  const key = 'sk-astra-' + Math.random().toString(36).slice(2, 12); t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const tools = [{ type: 'function', function: { name: 'web_search', parameters: { type: 'object', properties: { query: { type: 'string' } } } } }];
+  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'gemini-3.8-flash', tools, messages: [{ role: 'user', content: 'latest next.js?' }] }, headers: { authorization: 'Bearer ' + key } });
+  const d = await r.json(); await Promise.all(t.ctx.pending);
+  assert.equal(d.choices[0].finish_reason, 'tool_calls'); assert.deepEqual(JSON.parse(d.choices[0].message.tool_calls[0].function.arguments), { query: 'Next.js latest version' });
+  assert.doesNotMatch(d.choices[0].message.content || '', /Web Search/);
+  fm.close();
+});

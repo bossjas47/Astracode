@@ -135,6 +135,10 @@ export function parseDsml(text, tools = []) {
 }
 export async function* callModel(...args) {
   const tools = args[3]?.tools; if (!Array.isArray(tools) || !tools.length) { yield* callModelGuard(...args); return; }
+  if (/gemini/i.test(args[1]?.api_model || args[1]?.name || '')) { yield* searchTextFix(callModelDsml(args, tools), tools); return; }
+  yield* callModelDsml(args, tools);
+}
+async function* callModelDsml(args, tools) {
   let buf = '', hold = '', dsml = false, made = 0, sawNative = false;
   const flushCalls = function* () { const { calls } = parseDsml(buf, tools); for (const c of calls) yield { tc: [{ index: 100 + made, id: 'call_' + rand(10), type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }] }, made++; };
   for await (const e of callModelGuard(...args)) {
@@ -153,6 +157,23 @@ export async function* callModel(...args) {
   }
   if (hold) yield { t: hold };
   if (dsml) { yield* flushCalls(); if (made) yield { stop_reason: 'tool_calls' }; }
+}
+// Gemini (pool gemini-max) บางครั้งพิมพ์ "**Web Search**(คำค้น)" เป็นข้อความแล้วหยุด แทนการเรียกเครื่องมือ → แปลงเป็นการเรียก web_search ของเราด้วยคำค้นนั้น
+export const SEARCH_TEXT_RE = /^\s*\*{0,2}\s*(?:Web Search|Google Search|Search)\s*\*{0,2}\s*\(\s*([^)\n]{2,300})\)\s*$/i;
+async function* searchTextFix(gen, tools) {
+  if (!tools?.some(t => (t.function?.name || t.name) === 'web_search')) { yield* gen; return; }
+  let text = '', held = [], native = false, decided = false;
+  for await (const e of gen) {
+    if (e.tc || e.tc_start) native = true;
+    if (!decided && typeof e.t === 'string') { text += e.t; held.push(e); if (text.length > 320 || (text.trim() && !/^\s*\*{0,2}\s*(W|G|S)/i.test(text))) { decided = true; yield* held; held = []; } continue; }
+    if (!decided && (e.stop_reason || e.usage)) {
+      const m = !native && text.match(SEARCH_TEXT_RE);
+      if (m) { decided = true; held = []; yield { tc: [{ index: 200, id: 'call_' + rand(10), type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query: m[1].trim() }) } }] }; if (e.stop_reason) { yield { stop_reason: 'tool_calls' }; continue; } yield { stop_reason: 'tool_calls' }; yield e; continue; }
+      decided = true; yield* held; held = [];
+    }
+    yield e;
+  }
+  if (held.length) yield* held;
 }
 async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
   const key = env[m.key_name];
