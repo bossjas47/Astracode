@@ -31,6 +31,12 @@ if (process.env.SHOTS_REAL) { // ภาพหน้าซื้อด้วย�
   if (process.env.SHOTS_PACK) { // ภาพหลอดแพ็ก: ลูกค้าซื้อ Uncen M เมื่อ 2 วันก่อน ใช้ไปแล้ว 60%
     t.DB.raw.exec('CREATE TABLE IF NOT EXISTS model_credits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, models TEXT NOT NULL, amount REAL NOT NULL, used REAL NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, note TEXT, by_user INTEGER, created_at INTEGER NOT NULL)');
     const amt = 150 * 1.33; t.DB.raw.prepare('INSERT INTO model_credits (user_id,models,amount,used,expires_at,note,created_at) VALUES (?,?,?,?,?,?,?)').run(u.id, real.join(','), amt, amt * 0.6, Date.now() + 5 * 864e5, 'แพ็ก Uncen M', Date.now() - 2 * 864e5);
+    if (process.env.SHOTS_USAGE) { // ภาพ /usage: ใช้หลายโมเดลย้อนหลัง 7 สัปดาห์
+      const ins = t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge) VALUES (?,?,?,?,?,?,?,?,?,?)');
+      t.DB.raw.prepare('UPDATE models SET price_in=?, price_cache=? WHERE id=?').run(25, 2.5, gem[4]);
+      for (let d = 0; d < 50; d++) { if (d > 6 && (d * 7) % 3) continue; const k = d < 7 ? 1 : .3; for (let j = 0; j < 4; j++) ins.run(u.id, gem[4], 2.5e6 * k * (1 + (d % 3)), 4e4, 8e6 * k * (1 + (d % 3)), 1, 1, Date.now() - d * 864e5 - j * 36e5, j ? 'chat' : 'api', j ? null : 1.2);
+        ins.run(u.id, gem[3], 9e5 * k, 3e4, 1e6 * k, 1, 1, Date.now() - d * 864e5 - 5e6, 'chat', null); if (d % 2 === 0) ins.run(u.id, real[2], 3e5, 2e4, 0, 1, 1, Date.now() - d * 864e5 - 6e6, 'chat', null); if (d % 3 === 0) ins.run(u.id, ids[0], 1e5, 5e3, 0, 1, 1, Date.now() - d * 864e5 - 7e6, 'chat', null); }
+    }
     if (String(process.env.SHOTS).includes('/admin')) { // หน้าหลังบ้าน: ทำให้เป็นแอดมิน + มีลูกค้าถือแพ็กหลายคน
       t.DB.raw.prepare("UPDATE users SET role='admin' WHERE id=?").run(u.id); t.DB.raw.prepare('UPDATE sessions SET admin_ok=? WHERE user_id=?').run(Date.now() + 36e5, u.id);
       for (const [e, pk, tk, usedPct, ago, left] of [['nut@example.com', 'Uncen L', 400, 0.92, 4, 3], ['mint@example.com', 'Uncen S', 50, 0.35, 1, 6], ['game@example.com', 'Uncen M', 150, 1, 6, 1]]) {
@@ -101,6 +107,7 @@ for (const theme of THEMES) for (const [sz, vp] of SIZES) {
     try { await p.goto(base + path, { waitUntil: 'networkidle', timeout: 20000 }); } catch { /* หน้ารอเชื่อมต่อค้าง: ตรวจเท่าที่โหลดได้ */ }
     await p.waitForTimeout(800);
     if (process.env.SHOTS_CLICK && path.includes(process.env.SHOTS || '~')) { await p.click(process.env.SHOTS_CLICK).catch(() => {}); await p.waitForTimeout(500); }
+    if (process.env.SHOTS_EVAL && path.includes(process.env.SHOTS || '~')) { for (const [i, code] of process.env.SHOTS_EVAL.split('||').entries()) { await p.evaluate(code).catch(() => {}); await p.waitForTimeout(900); await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}-${i}.png`) }); } } // SHOTS_EVAL="usageSheet('ov')||..." ภาพหลายสถานะในหน้าเดียว
     if (process.env.SHOTS && path.includes(process.env.SHOTS)) await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}.png`), fullPage: true }); // SHOTS=/plans?packs เก็บภาพหน้าที่ต้องการดู
     const bad = await p.evaluate(SCAN).catch(e => [{ text: 'scan failed: ' + e.message, tag: '-', ratio: 0 }]);
     const tag = `${theme}/${sz} ${path}`;

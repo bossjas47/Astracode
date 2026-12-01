@@ -614,3 +614,10 @@ test('Gemini printing "**Web Search**(q)" as text is returned to API clients as 
   assert.doesNotMatch(d.choices[0].message.content || '', /Web Search/);
   fm.close();
 });
+
+test('/v1/usage/summary: CLI and Desktop read the same /usage data with an API key', async () => {
+  const { v1, fm } = await setup();
+  const r = await v1('/v1/usage/summary?range=30'); assert.equal(r.status, 200);
+  assert.equal(r.d.range, '30'); assert.ok(r.d.overview && r.d.models && r.d.quotas); assert.equal(r.d.overview.heat.length, 182);
+  fm.close();
+});

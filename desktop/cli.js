@@ -7,6 +7,7 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const { runAgent } = require('./agent');
+const { formatUsage, fetchUsage } = require('./usagecli');
 const { AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap } = require('./agenttools');
 
 const SITE = process.env.KYBER_SITE || process.env.ASTRA_SITE || 'https://kyber.hypatir.dev'; // โดเมนเดิม astracode.panderx.xyz ยังใช้ได้
@@ -42,6 +43,8 @@ const q = s => new Promise(ok => rl.question(s, ok));
   let ac = null; process.on('SIGINT', () => { if (ac) { ac.abort(); ws.stopAll(); console.log(red('\n(หยุดแล้ว)')); } else process.exit(0); });
   const run = async text => {
     if (/^\/mode\s+(ask|edits|auto|plan|yolo)$/.test(text)) { mode = text.split(/\s+/)[1]; return console.log(dim('โหมด: ' + mode)); }
+    const um = /^\/usage(?:\s+(7|30|all))?$/i.exec(text); // /usage: ภาพรวม · ลิมิต · โมเดล (ชุดเดียวกับหน้าเว็บ)
+    if (um) { try { console.log(formatUsage(await fetchUsage(SITE, key, (um[1] || '7').toLowerCase()), { bold: s => c(1, s), dim, red, green, yellow, blue: s => c(34, s) })); } catch (e) { console.log(red('ดูการใช้งานไม่ได้: ' + e.message)); } return; }
     if (text === '/undo') return console.log(dim('ย้อน: ' + ((await ws.undo()).join(', ') || 'ไม่มี')));
     messages.push({ role: 'user', content: text + (mode === 'plan' ? '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง เขียนแผนให้อนุมัติก่อน' : '') });
     ws.runFrom = ws.step + 1; ac = new AbortController(); ws.signal = ac.signal; let cost = 0;

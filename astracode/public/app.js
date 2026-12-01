@@ -1183,12 +1183,76 @@ async function loadSkills(force) {
   return _skillsCache;
 }
 // พิมพ์ / ที่ต้นช่องข้อความ = เลือก Skill (พิมพ์ต่อเพื่อค้นหา · ↑↓ Enter หรือแตะเพื่อเปิด/ปิด Skill นั้น · สูงสุด 3)
+// ---------- /usage: ภาพรวม · โมเดล · ลิมิต (พิมพ์ /usage ในช่องแชต) ----------
+const USAGE_COLORS = ['#338ced', '#e76624', '#00a888', '#8a8f98']; // 3 โมเดลที่ใช้มากสุด + อื่นๆ (สีตามลำดับคงที่ ไม่วนสี)
+async function usageSheet(tab = 'ov', range = '7') {
+  const nf = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n || 0));
+  const dshort = d => new Date(d + 'T00:00:00').toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
+  const left = t => { if (!t) return ''; const ms = t - Date.now(); if (ms <= 0) return ' · รีเซ็ตแล้ว'; const h = ms / 36e5; return h >= 48 ? ` · รีเซ็ตอีก ${Math.floor(h / 24)} วัน` : ` · รีเซ็ตอีก ${Math.floor(h)}ชม. ${Math.floor(ms / 6e4) % 60}น.`; }; // ยังไม่เริ่มรอบ = ไม่ต้องบอกเวลา
+  const cache = {};
+  const load = async r => cache[r] ||= await api('/usage/summary?range=' + r);
+  const seg = (items, cur, attr) => `<div class="uz-seg" role="tablist">${items.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-${attr}="${k}">${l}</button>`).join('')}</div>`;
+  const tile = (l, v, sub, txt) => `<div class="uz-tile"><span>${l}</span><b class="${txt ? 'txt' : ''}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const ov = d => { const o = d.overview, sp = [o.split.chat && `แชต ${o.split.chat}%`, o.split.api && `API ${o.split.api}%`, o.split.agent && `Agent ${o.split.agent}%`].filter(Boolean).join(' · ');
+    const mx = Math.max(...o.heat.map(h => h.t), 1), lv = t => !t ? '' : t / mx > .66 ? 'l4' : t / mx > .33 ? 'l3' : t / mx > .1 ? 'l2' : 'l1';
+    const pad = (new Date(o.heat[0].d + 'T00:00:00').getDay() + 6) % 7; // ให้แถวตรงวันจันทร์–อาทิตย์
+    return `<div class="uz-tiles">
+      ${tile('แชต / งาน', o.sessions.toLocaleString(LOC), `แชต ${o.chats} · Agent ${o.jobs}`)}${tile('ข้อความ', o.messages.toLocaleString(LOC), `เฉลี่ย ${o.per_day.toLocaleString(LOC)} / วัน`)}${tile('Token รวม', nf(o.tokens), sp || '-')}
+      ${tile('วันที่ใช้', o.active_days, o.streak > 1 ? `ต่อเนื่อง ${o.streak} วัน` : '')}${tile('Cache hit', o.cache_pct + '%', o.saved > 0 ? `ประหยัด ~฿${o.saved.toLocaleString(LOC)}` : 'ยิ่งสูงยิ่งถูก')}${tile('โมเดลที่ใช้บ่อย', o.favorite ? esc(o.favorite.name) : '-', o.favorite ? `${o.favorite.pct}% ของ token` : '', true)}</div>
+      <div class="uz-hm-h"><span>กิจกรรม 26 สัปดาห์</span><span class="uz-lg">น้อย <i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> มาก</span></div>
+      <div class="uz-hm" role="img" aria-label="กิจกรรมรายวัน 26 สัปดาห์">${'<i class="pad"></i>'.repeat(pad)}${o.heat.map(h => `<i class="${lv(h.t)}" title="${dshort(h.d)} · ${h.n} ข้อความ · ${nf(h.t)} token"></i>`).join('')}</div>`; };
+  const md = d => { const m = d.models, tot = m.buckets.map(b => b.v.reduce((a, x) => a + x, 0)), mx = Math.max(...tot, 1), step = Math.pow(10, Math.floor(Math.log10(mx))), top = Math.ceil(mx / step) * step || 1, every = Math.ceil(m.buckets.length / 8);
+    if (!tot.some(Boolean)) return '<p class="muted" style="margin:24px 0;text-align:center">ยังไม่มีการใช้งานในช่วงนี้</p>';
+    const rest = m.list.slice(3);
+    return `<div class="uz-chart"><div class="uz-y"><span>${nf(top)}</span><span>${nf(top / 2)}</span><span>0</span></div><div class="uz-plot"><i class="gl" style="top:0"></i><i class="gl" style="top:50%"></i>
+      ${m.buckets.map((b, i) => `<button type="button" class="uz-bar" style="height:${tot[i] ? Math.max(1.5, tot[i] / top * 100) : 0}%" data-tip="${i}" aria-label="${dshort(b.d)} ${nf(tot[i])} token">${b.v.map((v, s) => v ? `<s style="flex:${v};background:${USAGE_COLORS[s]}"></s>` : '').reverse().join('')}</button>`).join('')}</div></div>
+      <div class="uz-x">${m.buckets.map((b, i) => `<span>${i % every === 0 || i === m.buckets.length - 1 ? (m.weekly ? dshort(b.d) : +b.d.slice(8)) : ''}</span>`).join('')}</div>
+      <div class="uz-tip" hidden></div>
+      <div class="uz-ml">${m.list.slice(0, 3).map((x, i) => `<div class="uz-mr"><i style="background:${USAGE_COLORS[i]}"></i><span class="n">${esc(x.name)}</span><span class="s">${nf(x.tin)} in · ${nf(x.tout)} out · cache ${x.cache_pct}%</span><b>${x.pct}%</b></div>`).join('')}
+      ${rest.length ? `<div class="uz-mr"><i style="background:${USAGE_COLORS[3]}"></i><span class="n">อื่นๆ (${rest.length} โมเดล)</span><span class="s">${nf(rest.reduce((a, x) => a + x.tin, 0))} in · ${nf(rest.reduce((a, x) => a + x.tout, 0))} out</span><b>${Math.round(rest.reduce((a, x) => a + x.pct, 0) * 10) / 10}%</b></div>` : ''}</div>`;
+  };
+  const qt = d => { const q = d.quotas, bar = (pct, low) => `<div class="pk-bar${low ? ' low' : ''}"><i style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></div>`;
+    const ST = { ok: ['ok', '✓ ปกติ'], partial: ['warn', '! บางตัวล่ม'], down: ['bad', '✕ ล่ม'] };
+    const p = q.plan, rest = x => Math.max(0, Math.round(100 - (+x || 0)));
+    return `<div class="uz-q">
+      ${p ? `<div class="uz-qc"><h4>แพลน ${esc(p.name)} ${(p.use4h && p.pct4h >= 100) || p.pctMonth >= 100 ? '<span class="uz-pill bad">✕ เต็ม</span>' : (p.use4h && p.pct4h >= 80) || p.pctMonth >= 80 ? '<span class="uz-pill warn">! ใกล้เต็ม</span>' : '<span class="uz-pill ok">✓ ปกติ</span>'}</h4>
+        ${p.use4h ? `<div class="uz-qr"><span>รอบ 4 ชม.</span><b>เหลือ ${rest(p.pct4h)}%${left(p.reset4h)}</b></div>${bar(rest(p.pct4h), rest(p.pct4h) < 15)}` : ''}
+        <div class="uz-qr"><span>เดือนนี้</span><b>เหลือ ${rest(p.pctMonth)}%${left(p.resetMonth)}</b></div>${bar(rest(p.pctMonth), rest(p.pctMonth) < 15)}</div>` : `<div class="uz-qc"><h4>แพลน</h4><p class="muted" style="margin:0;font-size:13px">ยังไม่มีแพลนที่เสียเงิน</p><a class="btn blue sm" href="/plans" style="margin-top:10px">ดูแพลน</a></div>`}
+      <div class="uz-qc"><h4>Wallet <b class="uz-num">฿${baht(q.wallet.balance)}</b></h4><div class="uz-qr"><span>ใช้ไป 7 วัน</span><b>฿${baht(q.wallet.spent7)}</b></div><div class="uz-qr"><span>ใช้ต่อเมื่อลิมิตแพลนเต็ม</span><b>${q.wallet.overflow ? 'เปิดอยู่' : 'ปิดอยู่'}</b></div><a class="btn out sm" href="/plans?topup=1" style="margin-top:10px">เติมเงิน</a></div>
+      ${q.packs.map(c => `<div class="uz-qc wide">${packMeter(c)}</div>`).join('')}
+      ${q.status.length ? `<div class="uz-qc wide"><h4>สถานะโมเดล <small class="muted">ตอนนี้</small></h4><div class="uz-st">${q.status.map(s => `<div><b>${esc(s.name)}</b><span class="uz-pill ${ST[s.state][0]}">${ST[s.state][1]}</span>${s.state === 'partial' ? `<small class="muted">${s.down}/${s.total} ตัว · ระบบสลับตัวสำรองให้</small>` : ''}</div>`).join('')}</div></div>` : ''}</div>`;
+  };
+  let d = null, err = '';
+  const body = () => `<div class="uz">
+    <div class="uz-top">${seg([['ov', 'ภาพรวม'], ['md', 'โมเดล'], ['qt', 'ลิมิต']], tab, 'tab')}${tab === 'qt' ? `<button type="button" class="btn out sm" data-refresh>รีเฟรช</button>` : seg([['all', 'ทั้งหมด'], ['30', '30 วัน'], ['7', '7 วัน']], range, 'range')}</div>
+    ${err ? `<p class="err">${esc(err)}</p>` : !d ? '<div class="uz-load"><span class="dots"><i></i><i></i><i></i></span></div>' : tab === 'ov' ? ov(d) : tab === 'md' ? md(d) : qt(d)}
+    <div class="uz-foot"><span>${d ? 'ข้อมูลถึง ' + new Date(d.at).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span><a href="/account#sec-usage">ดูเพิ่มที่หน้าบัญชี ›</a></div></div>`;
+  sheet('การใช้งาน', body(), dlg => {
+    dlg.querySelector('.sheet')?.classList.add('uz-sheet');
+    const box = dlg.querySelector('.sheet-b'), paint = () => { box.innerHTML = body(); };
+    const fetchNow = async () => { err = ''; try { d = await load(range); } catch (x) { err = x.message; } paint(); };
+    box.addEventListener('click', async e => {
+      const tb = e.target.closest('[data-tab]'), rg = e.target.closest('[data-range]'), rf = e.target.closest('[data-refresh]'), br = e.target.closest('[data-tip]');
+      if (tb) { tab = tb.dataset.tab; try { localStorage.setItem('uzTab', tab); } catch { /* ไม่มีที่เก็บ */ } paint(); }
+      else if (rg) { range = rg.dataset.range; d = cache[range] || null; paint(); if (!d) await fetchNow(); }
+      else if (rf) { delete cache[range]; d = null; paint(); await fetchNow(); }
+      else if (br && d) { // แตะแท่ง: ยอดของวัน/สัปดาห์นั้นแยกตามโมเดล
+        const b = d.models.buckets[+br.dataset.tip], tip = box.querySelector('.uz-tip'), tot = b.v.reduce((a, x) => a + x, 0);
+        tip.innerHTML = `<b>${d.models.weekly ? 'สัปดาห์ ' : ''}${dshort(b.d)}</b> · ${nf(tot)} token${b.v.map((v, i) => v ? `<div><i style="background:${USAGE_COLORS[i]}"></i>${esc(d.models.series[i])} ${nf(v)}</div>` : '').join('')}`;
+        tip.hidden = false; box.querySelectorAll('.uz-bar.on').forEach(x => x.classList.remove('on')); br.classList.add('on');
+      }
+    });
+    fetchNow();
+  });
+}
+const SLASH_BUILTIN = [{ name: 'usage', description: 'ดูการใช้งาน ลิมิต แพ็ก และสถานะโมเดล', run: () => { let t = 'ov'; try { t = localStorage.getItem('uzTab') || 'ov'; } catch { /* ไม่มีที่เก็บ */ } usageSheet(t); } }];
 function slashSkills(t, get, set) {
   const pop = document.createElement('div'); pop.className = 'slash'; pop.hidden = true; pop.setAttribute('role', 'listbox');
   (t.closest('.compose') || t.parentNode).append(pop);
   let items = [], idx = 0, seq = 0;
   const hide = () => { pop.hidden = true; items = []; };
   const pick = s => {
+    if (s.run) { t.value = ''; t.oninput?.(); hide(); s.run(); return; } // คำสั่งในตัว เช่น /usage
     if (s.as_text) { t.value = s.content; hide(); t.oninput?.(); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return; } // พรอมต์สำเร็จรูป: ใส่ข้อความลงช่องพิมพ์
     const cur = new Set(get().map(Number));
     if (cur.has(s.id)) cur.delete(s.id); else if (cur.size >= 3) return toast('เปิด Skill ได้สูงสุด 3 อัน', 'bad'); else cur.add(s.id);
@@ -1196,7 +1260,7 @@ function slashSkills(t, get, set) {
   };
   const draw = () => {
     const on = new Set(get().map(Number));
-    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || s.content.slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
+    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.run ? '<i>คำสั่ง</i>' : s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || (s.content || '').slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
     pop.hidden = false;
     pop.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
   };
@@ -1204,7 +1268,7 @@ function slashSkills(t, get, set) {
     const m = /^\/([^\s/]*)$/.exec(t.value); if (!m) return hide();
     const my = ++seq, q = m[1].toLowerCase(), all = await loadSkills();
     if (my !== seq) return;
-    items = all.filter(s => !q || s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q)).slice(0, 8); idx = 0; draw();
+    items = [...SLASH_BUILTIN.filter(s => !q || s.name.startsWith(q)), ...all.filter(s => !q || s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q))].slice(0, 8); idx = 0; draw();
   });
   t.addEventListener('keydown', e => {
     if (pop.hidden) return;

@@ -186,6 +186,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     }
     return json({ ok: true });
   }
+  if (path === '/api/usage/summary') { // /usage ในแชต: ภาพรวม · โมเดล · ลิมิต
+    const r = new URL(req.url).searchParams.get('range'), { usageSummary } = await import('./usagesum.js');
+    return json(await usageSummary(env, u, await planOf(env, u), ['7', '30', 'all'].includes(r) ? r : '7'));
+  }
   if (path === '/api/usage/daily') { // ใช้ไปเท่าไรต่อวัน 30 วันล่าสุด (นับวันตามเวลาไทย)
     const plan = await planOf(env, u), from = Date.now() - 30 * DAY;
     const days = (await DB.prepare("SELECT date((created_at+25200000)/1000,'unixepoch') d, COUNT(*) n, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(units) units FROM usage WHERE user_id=? AND created_at>=? GROUP BY d ORDER BY d").bind(u.id, from).all()).results;
