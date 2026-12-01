@@ -1,0 +1,21 @@
+# ชั่วคราว: แพ็ก Uncen คิด token ตามอัตราเดิม (1.33 บาท/1M) ผ่านโมเดลอ้างอิงที่ซ่อนไว้ · แถม 25M ให้ลูกค้า 603 (ผู้ใช้อนุมัติแล้ว)
+name: D1 pack ref fix + gift (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-pkfix.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4.162.0 d1 execute astracode --remote --command "INSERT INTO models (name,provider,api_model,base_url,key_name,cost_in,cost_out,cost_cache,price_in,price_out,active,public,note) SELECT 'DeepSeek Uncen (หน่วยแพ็ก)','openai','pack-ref-uncen','https://invalid.local','NONE',1.33,2.73,0.6667,2.4,4.9,0,0,'ใช้คิด token ของแพ็ก Uncen เท่านั้น ไม่ใช่โมเดลที่เรียกได้' WHERE NOT EXISTS (SELECT 1 FROM models WHERE api_model='pack-ref-uncen'); UPDATE token_packs SET ref_model=(SELECT id FROM models WHERE api_model='pack-ref-uncen') WHERE id IN (1,2,3); UPDATE model_credits SET amount=amount+33.25 WHERE id=12 AND user_id=603; SELECT id,name,ref_model FROM token_packs WHERE id IN (1,2,3); SELECT id,user_id,amount,used,amount-used lft FROM model_credits WHERE id=12;"
