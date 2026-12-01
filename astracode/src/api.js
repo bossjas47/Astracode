@@ -295,6 +295,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (us) await logUsage(env, k.id, cm, us, { units: false, src: 'system' }).catch(() => {});
       return s0;
     };
+    let badReq = null; // error 400 แรกจากต้นทาง: ใช้ตอบลูกค้า แม้ fallback ถัดไปจะพังด้วยเหตุอื่น
     let healN = 0; const healLog = async (why, u0) => { healN++; await event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why, n: healN })).catch(() => {}); if (u0) await logUsage(env, k.id, activeModel, u0, { units: false, src: 'system' }).catch(() => {}); }; // คำตอบที่พังไม่คิดเงินลูกค้า (เราจ่ายเอง)
     const finish = async (u, outChars, flag = null, chat = false) => { // flag: gone = ลูกค้าตัดกลางทาง · part = ผู้ให้บริการพังกลางคำตอบ (โชว์ในหลังบ้าน)
       const f0 = u || (outChars > 0 ? estUsage(outChars) : null);
@@ -367,13 +368,13 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); break;
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
-          await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200));
+          await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt === 0 && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, content.length + reasoning.length + 2, 'part'); // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
           else if (walletKey) await unlimit(env, walletKey);
-          const bad = upstreamBadRequest(e.message); if (bad) return fail(bad, 400, 'invalid_request_error');
+          const bad = upstreamBadRequest(badReq || e.message); if (bad) return fail(bad, 400, 'invalid_request_error');
           return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error');
         }
       }
@@ -429,7 +430,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
             if (gone) break;
-            await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200));
+            await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
             if (!sentAny && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt === 0 && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
@@ -439,7 +440,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         if (tcCount > 0 && finishReason === 'stop') finishReason = 'tool_calls';
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(e?.message); await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(badReq || e?.message); await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
     return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-astracode-billing': billingMode, 'x-kyber-billing': billingMode, ...cors, ...rl } });
