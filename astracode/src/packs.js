@@ -93,7 +93,7 @@ export async function packsAdmin(req, env, M, audit) {
     // คนที่ถือแพ็ก (ยังใช้ได้ + หมดไปไม่เกิน 7 วัน): เหลือ/ใช้ไปเป็น token ตามโมเดลอ้างอิงของแพ็ก
     const ref = new Map(rows.map(p => ['แพ็ก ' + p.name, mm.get(p.ref_model)?.cost_in || 0])), now = Date.now();
     const holders = (await env.DB.prepare("SELECT c.id, c.user_id, u.email, c.note, c.amount, c.used, c.expires_at, c.created_at FROM model_credits c JOIN users u ON u.id=c.user_id WHERE c.note LIKE 'แพ็ก %' AND c.expires_at>? ORDER BY (c.expires_at>? AND c.used<c.amount) DESC, c.created_at DESC LIMIT 300").bind(now - 7 * 864e5, now).all().catch(() => ({ results: [] }))).results
-      .map(h => { const r = ref.get(h.note) || 0, tk = x => r > 0 ? Math.round(x / r * 1e6) : null; return { ...h, pack: h.note.slice(5), active: h.expires_at > now && h.used < h.amount, tokens_total: tk(h.amount), tokens_used: tk(Math.min(h.used, h.amount)) }; });
+      .map(h => { const r = ref.get(String(h.note).replace(/ \(แถม\)$/, '')) || 0, tk = x => r > 0 ? Math.round(x / r * 1e6) : null; return { ...h, pack: h.note.slice(5), active: h.expires_at > now && h.used < h.amount, tokens_total: tk(h.amount), tokens_used: tk(Math.min(h.used, h.amount)) }; });
     return json({ packs: rows.map(p => ({ ...view(p, mm, true), sold: sold.find(s => s.ref === 'แพ็ก ' + p.name) || { n: 0, v: 0 } })), models, holders });
   }
   const b = await req.json().catch(() => ({}));
@@ -129,5 +129,5 @@ export async function giftPack(env, uid, { pack_id, tokens, days }, by) {
   if (!(ref?.cost_in > 0)) throw new Error('โมเดลอ้างอิงของแพ็กไม่มีราคา');
   if (!(t >= 1e5 && t <= 1e10)) throw new Error('จำนวน token ไม่ถูกต้อง');
   const { grantModelCredit } = await import('./credits.js');
-  return grantModelCredit(env, uid, { models: ids(p.models), amount: Math.round(t * ref.cost_in / 1e6 * 10000) / 10000, days: +days || p.days, note: 'แพ็ก ' + p.name }, by);
+  return grantModelCredit(env, uid, { models: ids(p.models), amount: Math.round(t * ref.cost_in / 1e6 * 10000) / 10000, days: +days || p.days, note: 'แพ็ก ' + p.name + ' (แถม)' }, by); // ชื่อแยกจากแพ็กที่ซื้อ ลูกค้าไม่สับสน
 }

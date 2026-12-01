@@ -79,9 +79,9 @@ test('admin gifts a token pack: no wallet charge, credit = tokens at the referen
   const g = await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: admin.cookie, body: { pack_id: pid, tokens: 10e6, days: 7 } });
   assert.equal(g.status, 200, JSON.stringify(g.data));
   const c = t.DB.raw.prepare('SELECT * FROM model_credits WHERE user_id=?').get(u.id);
-  assert.equal(c.amount, 13.3); assert.equal(c.note, 'แพ็ก Uncen S'); assert.equal(c.models, `${a.id},${b.id}`);
+  assert.equal(c.amount, 13.3); assert.equal(c.note, 'แพ็ก Uncen S (แถม)'); assert.equal(c.models, `${a.id},${b.id}`);
   assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 5, 'no wallet charge');
-  const me = await t.json('/api/me', { cookie: u.cookie }), mc = me.data.model_credits.find(x => x.pack === 'Uncen S');
+  const me = await t.json('/api/me', { cookie: u.cookie }), mc = me.data.model_credits.find(x => x.pack === 'Uncen S (แถม)');
   assert.equal(mc.tokens, 10e6); assert.equal(mc.tokens_total, 10e6);
   assert.equal((await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: admin.cookie, body: { pack_id: 999 } })).status, 400);
 });
