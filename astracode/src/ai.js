@@ -409,8 +409,11 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (m.effort === 'gemini') body.reasoning_effort = effort ? ({ xhigh: 'high', max: 'high', on: 'medium' }[effort] || effort) : 'none';
     if (m.effort === 'deepseek') { // DeepSeek เปิดคิดเป็นค่าเริ่มต้น จึงต้องปิดเองเมื่อเลือก Instant
       const ef = effort || (flat(m) ? 'high' : null); // ช่องคิดเหมาต่อ request (เช่น Codely): คิดลึกไม่เสียเพิ่ม · ปิดคิดแล้วตอบเอกสารยาวพลาด (ทดสอบ 28 พ.ย.: 1/4 → High 4/4)
-      body.thinking = { type: ef ? 'enabled' : 'disabled' };
-      if (ef) body.reasoning_effort = { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef;
+      // โหมดคิด + เครื่องมือ: DeepSeek บังคับให้ส่งความคิด (reasoning_content) ของข้อความ assistant ที่เรียกเครื่องมือในรอบปัจจุบันกลับมา
+      // ลูกค้า API หลายตัว (Claude Code, Cline ฯลฯ) ไม่ส่งกลับ → upstream 400 "reasoning_text … must be passed back" · ขาดเมื่อไหร่ปิดคิดรอบนั้นแทน (ยังตอบได้ ไม่ล้ม)
+      const lastUser = msgs.findLastIndex(x => x.role === 'user'), lostRc = ef && msgs.some((x, i) => i > lastUser && x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content);
+      body.thinking = { type: ef && !lostRc ? 'enabled' : 'disabled' };
+      if (ef && !lostRc) body.reasoning_effort = { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef;
     }
     if (m.effort === 'kimi') body.thinking = { type: effort ? 'enabled' : 'disabled' }; // Kimi K2.5+: เปิด/ปิดคิดอย่างเดียว ไม่มีระดับ
     const thinking = body.reasoning_effort || body.thinking?.type === 'enabled'; // โหมดคิดไม่รับพารามิเตอร์สุ่ม
@@ -419,6 +422,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     let res = await busyRetry(post);
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
+    if (res.status === 400 && body.thinking?.type === 'enabled') { const t = await res.clone().text(); if (/must be passed back|reasoning_(?:text|content)/i.test(t)) { body.thinking = { type: 'disabled' }; delete body.reasoning_effort; res = await post(); } } // ความคิดรอบก่อนหาย (ไม่ตรงเงื่อนไขด้านบน): ปิดคิดแล้วส่งใหม่
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
@@ -966,7 +970,7 @@ export async function runChat(env, J, send, st) {
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
-    let part = '', ru = null, roundStop = '';
+    let part = '', partTh = '', ru = null, roundStop = '';
     const tcs = new Map(), anthIdx = new Map();
     const fit = fitContext(system, msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
@@ -994,7 +998,7 @@ export async function runChat(env, J, send, st) {
           if (Date.now() - beat > 15e3) { beat = Date.now(); await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(beat + LOCK_MS, lock).run(); }
           if ((e.t || e.th) && !ttft) ttft = Date.now() - tStart;
           if (e.t) { lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); }
-          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } lastKind = 'th'; think += e.th; await send({ th: e.th }); }
+          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); }
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -1043,7 +1047,7 @@ export async function runChat(env, J, send, st) {
     const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : zipTools.length ? 12 : 5;
     if (toolCalls.length && !st.gone && round >= roundCap && pid) roundsOut = true;
     if (toolCalls.length && !st.gone && round < roundCap) {
-      msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls }];
+      msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด)
       imgs = [];
       let onlyWrites = true, allOk = true, wrote = false; const doing = [];
       for (let tc of toolCalls) {

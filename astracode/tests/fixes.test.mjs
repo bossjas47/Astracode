@@ -101,3 +101,25 @@ test('Gemini writing "**Web Search**(query)" as text becomes a real web_search c
   assert.equal('**Web Search**(ราคาทองวันนี้ สมาคมค้าทองคำ)\n\n'.match(SEARCH_TEXT_RE)[1], 'ราคาทองวันนี้ สมาคมค้าทองคำ');
   assert.equal('ราคาทองวันนี้ 40,000 บาท'.match(SEARCH_TEXT_RE), null);
 });
+
+test('DeepSeek thinking + tools: client dropped reasoning → thinking off for that round (no upstream 400); a 400 "must be passed back" retries with thinking off', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const origFetch = globalThis.fetch, sent = [];
+  const ok = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n';
+  const m = { id: 9001, provider: 'openai', effort: 'deepseek', api_model: 'deepseek-v4-pro', base_url: 'https://mock.local', key_name: 'K' };
+  const tc = [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{}' } }];
+  const tools = [{ type: 'function', function: { name: 'read_file', parameters: { type: 'object' } } }];
+  try {
+    globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response(ok, { status: 200 }); };
+    const lost = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: tc }, { role: 'tool', tool_call_id: 'c1', content: 'x' }];
+    for await (const _ of callModel({ K: 'k' }, m, lost, { tools, effort: 'high' })) {}
+    assert.equal(sent[0].thinking.type, 'disabled'); assert.equal(sent[0].reasoning_effort, undefined);
+    const kept = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: tc, reasoning_content: 'plan' }, { role: 'tool', tool_call_id: 'c1', content: 'x' }];
+    for await (const _ of callModel({ K: 'k' }, m, kept, { tools, effort: 'high' })) {}
+    assert.equal(sent[1].thinking.type, 'enabled'); assert.equal(sent[1].messages[2].reasoning_content, 'plan');
+    sent.length = 0; let n = 0;
+    globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return n++ ? new Response(ok, { status: 200 }) : new Response('{"error":{"message":"The `reasoning_text` in the thinking mode must be passed back to the API."}}', { status: 400 }); };
+    let txt = ''; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { tools, effort: 'high' })) if (e.t) txt += e.t;
+    assert.equal(txt, 'ok'); assert.equal(sent[0].thinking.type, 'enabled'); assert.equal(sent.at(-1).thinking.type, 'disabled');
+  } finally { globalThis.fetch = origFetch; }
+});
