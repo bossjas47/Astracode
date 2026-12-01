@@ -35,7 +35,7 @@ jobs:
           import { execFileSync } from 'node:child_process';
           import { writeFileSync } from 'node:fs';
           const A = Date.now() - 20 * 60e3;
-          const Q = { errs: "SELECT datetime((created_at+25200000)/1000,'unixepoch') bkk,kind,substr(detail,1,300) detail FROM events WHERE created_at>" + A + " AND model_id=72 AND kind<>'fallback' ORDER BY created_at DESC LIMIT 20" };
+          const Q = { errs: "SELECT datetime((created_at+25200000)/1000,'unixepoch') bkk,kind,substr(detail,1,300) detail FROM events WHERE created_at>" + A + " AND model_id=72 AND created_at>" + (Date.now()-12*60e3) + " ORDER BY created_at DESC LIMIT 15" };
           const out = {};
           for (const [k, sql] of Object.entries(Q)) {
             try { out[k] = JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }))[0]?.results ?? null; console.log('ok', k, out[k]?.length); }
