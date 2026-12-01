@@ -63,7 +63,7 @@ PAGES.account = async function account() {
     </div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}</b><p class="muted" style="margin:4px 0 10px">คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">ดูแพลนรายปี</a></div>` : ''}
 
-    <div class="card acc-c" id="sec-usage">${h3('การใช้งาน 30 วันล่าสุด')}${usageHTML(ud)}<div id="badges" style="margin-top:16px"></div></div>
+    <div class="card acc-c" id="sec-usage">${h3('การใช้งาน 30 วันล่าสุด')}${(me.model_credits || []).map(c => `<div class="ls-card acc-pack">${packMeter(c)}</div>`).join('')}${usageHTML(ud)}<div id="badges" style="margin-top:16px"></div></div>
 
     
     <div class="card acc-c" id="sec-team">${h3('ทีม (Team Plan)')}

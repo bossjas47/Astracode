@@ -2487,3 +2487,17 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .rb-step.done .rb-dot { background: var(--green); border-color: var(--green); color: #fff; }
 .rb-ok { border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 12px; padding: 12px 14px; }
 .rb-ok .muted { font-size: 13px; margin-top: 4px; }
+/* หลอดแพ็กเหมา Token: เหลือ/ใช้ไป/พออีกกี่วัน */
+.pk-bar { height: 10px; border-radius: 6px; background: color-mix(in srgb, var(--ash) 22%, transparent); overflow: hidden; margin: 8px 0 6px; }
+.pk-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #22c3ee, #6b6ff5); }
+.pk-bar.low i { background: var(--red); }
+.pk-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--ash); }
+.pk-note { font-size: 12.5px; line-height: 1.5; margin-top: 6px; }
+.pk-note b { color: inherit; }
+.acc-pack { margin: 0 0 14px; }
+.pk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pk-head b { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.pk-head .muted { font-size: 13px; }
+.pk-num { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.pk-num b { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.pk-num span { color: var(--ash); font-size: 14px; }

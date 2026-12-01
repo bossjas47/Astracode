@@ -435,6 +435,22 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
 // การ์ดแพลน: บอกแค่ใช้ได้กี่เท่าของ Free + ชื่อโมเดล (ตามลำดับที่ตั้งในหลังบ้าน ที่เหลือพับไว้) · ไม่โชว์จำนวนข้อความ
+// หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
+const tokFmt = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + 'M' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString() + 'K' : String(Math.round(n || 0));
+function packMeter(c) {
+  const tok = c.tokens_total > 0, total = tok ? c.tokens_total : c.amount, left = tok ? c.tokens : c.left, used = Math.max(0, total - left);
+  const f = n => tok ? tokFmt(n) + ' token' : '฿' + (Math.round(n * 100) / 100).toLocaleString();
+  const pct = total > 0 ? Math.max(0, Math.min(100, left / total * 100)) : 0, now = Date.now(), DAY = 864e5;
+  const daysIn = Math.max(1, (now - (c.created_at || now)) / DAY), perDay = used / daysIn, daysLeft = Math.max(0, Math.ceil((c.expires_at - now) / DAY));
+  const lasts = perDay > 0 ? left / perDay : Infinity;
+  const fore = !(used > 0) ? 'ยังไม่ได้ใช้' : `ใช้เฉลี่ยวันละ ~${f(perDay)} · ${lasts >= daysLeft ? `พอใช้จนแพ็กหมดอายุ` : `ถ้าใช้แบบนี้ <b>พออีก ~${Math.max(1, Math.floor(lasts))} วัน</b>`}`;
+  const exp = new Date(c.expires_at).toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
+  return `<div class="pk-head"><b>${ic('tag', 'sm')} ${c.pack ? 'แพ็ก ' + esc(c.pack) : 'เครดิตโมเดล'}</b><span class="muted">หมด ${exp} · อีก ${daysLeft} วัน</span></div>
+    <div class="pk-num"><b>${tok ? tokFmt(left) : '฿' + (Math.round(left * 100) / 100).toLocaleString()}</b><span>${tok ? 'token ' : ''}เหลือ จาก ${f(total)}</span></div>
+    <div class="pk-bar${pct < 15 ? ' low' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="แพ็กเหลือ ${Math.round(pct)}%"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="pk-row"><span>ใช้ไป ${f(used)} (${Math.round(100 - pct)}%)</span><span>เหลือ ${Math.round(pct)}%</span></div>
+    <div class="muted pk-note">${fore}<br>ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลน/Wallet</div>`;
+}
 const PLAN_TOP = 8, pmChip = (m, hide) => `<span class="pm-chip${m.free ? ' free' : ''}"${hide ? ' hidden' : ''}>${m.free ? '<b>ฟรีไม่จำกัด</b> ' : ''}${esc(m.name)}</span>`;
 document.addEventListener('click', e => { const b = e.target.closest?.('.pm-more'); if (!b) return; e.stopPropagation(); b.parentElement.querySelectorAll('.pm-chip[hidden]').forEach(c => c.hidden = false); b.remove(); }, true); // ก่อนตัวเลือกแพลนของการ์ด
 function planTiles(plans, sel, period) { // UI 2.0: รายการแนวตั้ง · แพลนแนะนำ/ที่เลือกกางรายละเอียด แพลนอื่นแตะเพื่อกาง (หน้า /plans แตะ = เลือกแพลน)
@@ -1334,7 +1350,7 @@ function limitSheet() {
     <button type="button" class="btn sm ${sel ? 'out' : 'blue'} ls-auto" data-subuse="0">${sel ? '' : ic('check', 'sm') + ' '}อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบถัดไป</button>
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h)}${card('เดือนนี้', u.pctWeek, u.resetWeek)}`}
-    ${(me.model_credits || []).filter(c => c.pack).map(c => `<a class="ls-card ls-pack" href="/plans?packs=1"><div class="lq-top"><span class="lq-l">${ic('tag', 'sm')} แพ็ก ${esc(c.pack)}</span><span class="lq-r">หมด ${when(c.expires_at)}</span></div><div class="lq-num"><b>${c.tokens != null ? (c.tokens >= 1e6 ? (Math.round(c.tokens / 1e5) / 10).toLocaleString() + ' ล้าน' : Math.round(c.tokens).toLocaleString()) : '-'}</b><span> token เหลือ</span></div><div class="muted" style="font-size:12.5px">ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลน/Wallet</div></a>`).join('')}
+    ${(me.model_credits || []).filter(c => c.pack).map(c => `<a class="ls-card ls-pack" href="/plans?packs=1">${packMeter(c)}</a>`).join('')}
     <p class="muted ls-note">ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>${reset}
     ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจาก Wallet · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
