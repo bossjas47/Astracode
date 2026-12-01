@@ -9,6 +9,7 @@ import { status } from './jobs.js';
 // ---------- API สำหรับนักพัฒนา: /v1/models, /v1/chat/completions (แบบ OpenAI) คิดเงินจาก wallet ----------
 export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 7); // เดือนตามเวลาไทย เช่น 2026-11
 export const WALLET_SLOTS = 8;
+export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
 export const V1_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, x-api-key, anthropic-version, anthropic-beta', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-expose-headers': 'retry-after, x-request-id, x-ratelimit-limit-requests, x-ratelimit-remaining-requests, x-ratelimit-reset-requests, x-astracode-billing, x-kyber-billing, x-astracode-model, x-kyber-model' };
 // อ่าน body: JSON ปกติ · /v1/images/edits จาก OpenAI SDK ส่งเป็น multipart (image / image[] เป็นไฟล์) → แปลงเป็น data URL
@@ -273,13 +274,13 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         if (!(pr.req > 0)) maxTokens = Math.min(maxTokens || Infinity, Math.max(1, Math.floor(room * (slot ? 1 / (2 * (WALLET_SLOTS - 1)) : 0.5) * 1e6 / Math.max(pr.out, 1e-9)))); // คิดเหมาต่อ request ไม่ต้องจำกัดความยาวตามยอดที่เหลือ
       }
       if (!walletKey) return fail(`Too many wallet-billed requests at once (max ${WALLET_SLOTS}). Wait for one to finish.`, 429, 'rate_limit_error', { 'retry-after': '5' });
-    } else if (billingMode === 'credit' || billingMode === 'mcredit') { // ยิงขนานได้สูงสุด 3 ช่อง (พอสำหรับ sub-agent แต่กันยิงรัว 60 ครั้งตอนเครดิตใกล้หมด)
-      for (let slot = 0; slot < 3 && !walletKey; slot++) {
+    } else if (billingMode === 'credit' || billingMode === 'mcredit') { // ยิงขนานได้สูงสุด CREDIT_SLOTS ช่อง (หลาย session + sub-agent ของ Claude Code/OpenCode แต่กันยิงรัว 60 ครั้งตอนเครดิตใกล้หมด)
+      for (let slot = 0; slot < CREDIT_SLOTS && !walletKey; slot++) {
         const kk = 'creditlock:' + k.id + (slot ? ':' + slot : '');
         if (!await env.DB.prepare('INSERT INTO rate (key,n,reset) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET n=1, reset=?2 WHERE reset<?3 RETURNING n').bind(kk, Date.now() + 180e3, Date.now()).first()) continue;
         walletKey = kk;
       }
-      if (!walletKey) return fail('Too many credit-billed requests at once (max 3). Wait for one to finish.', 429, 'rate_limit_error', { 'retry-after': '3' });
+      if (!walletKey) return fail(`Too many credit-billed requests at once (max ${CREDIT_SLOTS}). Wait for one to finish.`, 429, 'rate_limit_error', { 'retry-after': '3' });
     }
     let activeModel = m; lg.model = slug(m); lg.req = String(b.model ?? '').slice(0, 80) || slug(m); // req = โมเดลที่ลูกค้าขอ · model = โมเดลที่ตอบจริง (ต่างกัน = สลับไปโมเดลสำรอง)
     const fbInfo = () => activeModel.id !== m.id ? { requested: slug(m), answered_by: slug(activeModel) } : undefined; // บอกลูกค้าตรงๆ เมื่อโมเดลที่ขอล่มแล้วตอบด้วยโมเดลสำรอง
