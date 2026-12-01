@@ -2552,3 +2552,4 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .uz-load { display: grid; place-items: center; min-height: 220px; }
 .uz-foot { display: flex; justify-content: space-between; color: var(--ash); font-size: 12px; } .uz-foot a { color: var(--ash); }
 @media (max-width: 560px) { .uz-tiles { grid-template-columns: 1fr 1fr; } .uz-q { grid-template-columns: 1fr; } .uz-mr { grid-template-columns: 14px minmax(0, 1fr) 54px; } .uz-mr .s { grid-column: 2 / 4; grid-row: 2; } }
+.tp-rate { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ash); }

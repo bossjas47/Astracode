@@ -1,3 +1,11 @@
+// แพ็กหลายโมเดล: token นับตามราคาของโมเดลอ้างอิง · บอกว่าโมเดลไหนใช้แพ็กเร็ว/ช้ากว่า (ไม่บอกจำนวนต่อโมเดล)
+function packRate(p) {
+  const ref = p.per_model.find(m => m.id === p.ref_model); if (!ref || p.per_model.length < 2) return '';
+  const words = p.per_model.map(m => m.name.split(' ')); let k = 0; while (words.every(w => w.length > k + 1 && w[k] === words[0][k])) k++; // ตัดคำนำหน้าที่ซ้ำกัน เช่น "DeepSeek 4.1"
+  const short = m => m.name.split(' ').slice(k).join(' ');
+  const parts = p.per_model.filter(m => m.id !== ref.id && m.tokens > 0).map(m => { const x = ref.tokens / m.tokens; return x >= 1.25 ? `${esc(short(m))} ใช้เร็วกว่า ~${x >= 3 ? Math.round(x) : Math.round(x * 10) / 10} เท่า` : x <= 0.8 ? `${esc(short(m))} ได้มากกว่า ~${1 / x >= 3 ? Math.round(1 / x) : Math.round(10 / x) / 10} เท่า` : `${esc(short(m))} ใกล้เคียงกัน`; });
+  return parts.length ? `<p class="tp-rate">นับ token ตาม ${esc(short(ref))} · ${parts.join(' · ')}</p>` : '';
+}
 // Kyber: หน้าแพลน + ชำระเงิน + เติม Wallet และหน้าราคาต่อ token (แยกจาก app.js · โหลดเฉพาะ plans.html / pricing.html)
 // ---------- แพลน + ชำระเงิน + เติม Wallet ----------
 const PAY_STATUS = { pending: '<span class="warn">รออนุมัติ</span>', approved: '<span class="ok">สำเร็จ</span>', rejected: '<span class="bad">ไม่อนุมัติ</span>', refunded: '<span class="muted">คืนเงินแล้ว</span>' };
@@ -36,6 +44,7 @@ async function plansPage() {
       <div class="tp-price">฿${baht(p.price)}${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s>` : ''}</div>${p.discount && p.discount >= 1 ? `<span class="tp-off">ประหยัด ${Math.round(p.discount)}%</span>` : ''}
       <div><b>${fmtT(p.tokens)} token</b> · ใช้ได้ ${p.days} วัน</div>
       <div class="tp-ms">${p.per_model.map(m => `<span>${esc(m.name)}</span>`).join('')}</div>
+      ${packRate(p)}
       <button class="btn ${selPack === p.id ? 'blue' : 'out'}" data-pack="${p.id}">${selPack === p.id ? ic('check', 'sm') + ' เลือกแล้ว' : 'ซื้อแพ็กนี้'}</button></div>`).join('')}</div>
     ${(() => { const p = tp.packs.find(x => x.id === selPack); if (!p) return '<p class="muted" style="text-align:center">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'; return `<div class="card pay" id="pay" style="text-align:center"><div style="font:600 19px var(--display)">${esc(p.name)} · ${fmtT(p.tokens)} token · ${p.days} วัน</div><div class="price" style="margin:8px 0">฿${baht(p.price)}</div>
       ${me.balance >= p.price ? `<button class="btn blue" data-buy="${p.id}" style="margin:12px 0">จ่ายด้วย Wallet (มี ฿${baht(me.balance)})</button><p class="muted">หรือโอนผ่าน PromptPay</p>` : ''}${qr(p.price)}${slipForm('ส่งสลิปซื้อแพ็ก')}</div>`; })()}
