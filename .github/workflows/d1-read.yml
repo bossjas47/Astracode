@@ -1,0 +1,24 @@
+# ชั่วคราว: error ล่าสุดของ Claude L5/Ultra แล้วลบไฟล์นี้
+name: D1 read claude errors (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-read.yml']
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          q() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | grep -v '"meta"' | tr -d '\n' | sed 's/},{/}\n{/g; s/"success".*//'; echo; echo ---; }
+          S=$(( ($(date +%s) - 3*3600) * 1000 ))
+          q "SELECT model_id,count(*) n,datetime(max(created_at)/1000,'unixepoch','+7 hours') last,substr(max(detail),1,230) d FROM events WHERE kind='error' AND model_id IN (13,15,35,36,70,71) AND created_at>$S GROUP BY model_id"
+          q "SELECT strftime('%H:%M',created_at/1000,'unixepoch','+7 hours') t,model_id,substr(detail,1,160) d FROM events WHERE kind='error' AND model_id IN (35,36) ORDER BY id DESC LIMIT 8"
