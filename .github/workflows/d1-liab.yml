@@ -36,11 +36,11 @@ jobs:
           import { writeFileSync } from 'node:fs';
           const N = Date.now(), A = N - 30 * 86400e3;
           const Q = {
-            subs: "SELECT s.id,s.user_id,p.name,p.price,p.limit_week,s.expires_at,s.week_start,s.starts_at,s.legacy,(SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=s.user_id AND (sub_id=s.id OR (sub_id IS NULL AND s.legacy=1)) AND created_at>=COALESCE(s.week_start,0)) uw,(SELECT role FROM users WHERE id=s.user_id) role FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active' AND s.expires_at>" + N + " AND p.price>0",
+            subs: "SELECT u.id,p.name,p.price,p.limit_week,u.plan_expires expires_at,u.week_start,COALESCE(u.usage_reset_at,0) r0,(SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=u.id AND created_at>=COALESCE(u.week_start,0)) uw FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.plan_expires>" + N + " AND p.price>0 AND u.role='user'",
             legacy: "SELECT COUNT(*) n FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.plan_expires>" + N + " AND p.price>0 AND u.role='user' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id=u.id AND s.status='active' AND s.expires_at>" + N + ")",
             ratio: "SELECT ROUND(SUM(units),2) units, ROUND(SUM(cost),2) cost FROM usage WHERE created_at>=" + A + " AND units>0",
             wallet: "SELECT COUNT(*) n, ROUND(SUM(balance),2) bal FROM users WHERE balance>0 AND role='user'",
-            credits: "SELECT COUNT(*) n, ROUND(SUM(amount-used),2) left FROM model_credits WHERE expires_at>" + N + " AND amount>used",
+            credits: "SELECT COUNT(*) n, ROUND(SUM(amount-used),2) lft FROM model_credits WHERE expires_at>" + N + " AND amount>used",
             setting: "SELECT * FROM settings WHERE key LIKE 'promo%'",
           };
           const out = {};
