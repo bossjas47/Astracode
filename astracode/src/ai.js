@@ -102,6 +102,15 @@ export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, 
 // pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
 export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法)/;
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
+const NO_FORCE_TOOL = new Set(); // โมเดลที่ต้นทางไม่รับ tool_choice แบบบังคับ (any/tool)
+// บังคับเรียกเครื่องมือไม่ได้: ใช้ auto แล้วสั่งผ่าน system แทน · คืน true ถ้ามีการเปลี่ยน
+export const softenToolChoice = body => {
+  const tc = body.tool_choice; if (!tc || !['any', 'tool'].includes(tc.type) || !body.tools?.length) return false;
+  const say = tc.type === 'tool' ? `You must respond by calling the tool "${tc.name}" now. Do not reply with plain text.` : 'You must respond by calling one of the provided tools now. Do not reply with plain text.';
+  body.tool_choice = { type: 'auto' };
+  body.system = [...(Array.isArray(body.system) ? body.system : body.system ? [{ type: 'text', text: String(body.system) }] : []), { type: 'text', text: say }];
+  return true;
+};
 async function* callModelGuard(...args) {
   let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
   try { for await (const e0 of callModelRaw(...args)) {
@@ -284,11 +293,14 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       body: JSON.stringify(body),
     });
     if (NO_SAMPLING.has(m.id)) { delete body.temperature; delete body.top_p; delete body.top_k; }
+    if (['any', 'tool'].includes(body.tool_choice?.type) && body.thinking) { delete body.thinking; delete body.output_config; } // Anthropic: บังคับเรียกเครื่องมือใช้ร่วมกับการคิดไม่ได้
+    if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
     let res = await busyRetry(postA);
     // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
       NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; delete body.top_k; res = await busyRetry(postA);
     }
+    if (res.status === 400 && ['any', 'tool'].includes(body.tool_choice?.type) && /tool|function/i.test(await res.clone().text().catch(() => ''))) { NO_FORCE_TOOL.add(m.id); softenToolChoice(body); res = await busyRetry(postA); } // บางต้นทางไม่รับ tool_choice บังคับ: จำไว้ต่อโมเดล
     if (res.status === 400 && cc.ttl) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const u = { fresh: 0, read: 0, write: 0, out: 0 };

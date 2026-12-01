@@ -123,3 +123,36 @@ test('DeepSeek thinking + tools: client dropped reasoning → thinking off for t
     assert.equal(txt, 'ok'); assert.equal(sent[0].thinking.type, 'enabled'); assert.equal(sent.at(-1).thinking.type, 'disabled');
   } finally { globalThis.fetch = origFetch; }
 });
+
+test('callModel: upstream rejects forced tool_choice → retry with auto + system instruction, remembered per model', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const origFetch = globalThis.fetch, sent = [];
+  globalThis.fetch = async (_u, init) => {
+    const b = JSON.parse(init.body); sent.push(b);
+    if (b.tool_choice?.type === 'tool') return new Response('{"type":"error","error":{"type":"invalid_request_error","message":"The tool or function schema in this request is invalid or unsupported."}}', { status: 400 });
+    return new Response('data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\ndata: {"type":"message_stop"}\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  try {
+    const m = { id: 99901, provider: 'anthropic', api_model: 'x', base_url: 'https://mock.local', key_name: 'K', effort: 'anthropic' };
+    const tools = [{ type: 'function', function: { name: 'get_weather', parameters: { type: 'object' } } }];
+    const run = () => (async () => { for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { tools, toolChoice: { type: 'function', function: { name: 'get_weather' } }, effort: 'high' })) {} })();
+    await run();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].tool_choice.type, 'tool');
+    assert.equal(sent[0].thinking, undefined, 'forced tool cannot be combined with thinking');
+    assert.equal(sent[1].tool_choice.type, 'auto');
+    assert.match(sent[1].system.at(-1).text, /get_weather/);
+    sent.length = 0; await run();
+    assert.equal(sent.length, 1, 'second request goes straight to auto');
+    assert.equal(sent[0].tool_choice.type, 'auto');
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test('upstreamBadRequest: upstream 400 → client message without provider name; others → null', async () => {
+  const { upstreamBadRequest } = await import('../src/api.js');
+  assert.equal(upstreamBadRequest('upstream 400: {"type":"error","error":{"type":"invalid_request_error","message":"MaxPlus AI: image could not be decoded"}}'), 'upstream: image could not be decoded');
+  assert.equal(upstreamBadRequest('upstream 400: {"error":{"message":"The request is invalid for this endpoint. Check your model name, messages, tools, and parameters.","code":"invalid_requ'), 'The request is invalid for this endpoint. Check your model name, messages, tools, and parameters.');
+  assert.equal(upstreamBadRequest('upstream 400: <html>'), 'The request was rejected by the model.');
+  assert.equal(upstreamBadRequest('upstream 503: x'), null);
+  assert.equal(upstreamBadRequest(undefined), null);
+});

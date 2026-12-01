@@ -373,6 +373,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, content.length + reasoning.length + 2, 'part'); // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
           else if (walletKey) await unlimit(env, walletKey);
+          const bad = upstreamBadRequest(e.message); if (bad) return fail(bad, 400, 'invalid_request_error');
           return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error');
         }
       }
@@ -438,7 +439,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         if (tcCount > 0 && finishReason === 'stop') finishReason = 'tool_calls';
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(e?.message); await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
     return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-astracode-billing': billingMode, 'x-kyber-billing': billingMode, ...cors, ...rl } });
@@ -463,6 +464,12 @@ export async function agentQuality(env, days = 14) {
   }).sort((a, b) => b.n - a.n);
 }
 export const ensureRemote = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS agent_remote (chat_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, events TEXT, ask TEXT, answer TEXT, inbox TEXT, running INTEGER, updated_at INTEGER)').run();
+// error 400 จากต้นทาง = คำขอของลูกค้าผิด (รูปเสีย / พารามิเตอร์ผิด): ส่งเหตุผลกลับเป็น 400 แทน 502 · ตัดชื่อผู้ให้บริการออก
+export const upstreamBadRequest = msg => {
+  const m = /^upstream 400: (.*)$/s.exec(String(msg || '')); if (!m) return null;
+  const t = (/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m[1])?.[1] || '').replace(/\\"/g, '"');
+  return (t.replace(/\b(maxplus|max ?plus)( ai)?\b/gi, 'upstream').trim() || 'The request was rejected by the model.').slice(0, 300);
+};
 export const apiLog = (env, lg, status) => env.DB.prepare('INSERT INTO api_log (key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,units,ms,err,created_at,retries) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, lg.units || 0, Date.now() - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, Date.now(), lg.retries || 0).run().catch(() => {});
 export const v4 = x => { const p = String(x).split('.'); return p.length === 4 && p.every(n => /^\d{1,3}$/.test(n) && +n < 256) ? p.reduce((a, n) => a * 256 + +n, 0) : null; };
