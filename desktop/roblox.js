@@ -19,6 +19,11 @@ function pluginDir(platform = process.platform, env = process.env, home = os.hom
 function installPlugin(token, dir = pluginDir()) {
   fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, 'KyberStudio.lua'); fs.writeFileSync(f, pluginSource(token), 'utf8'); return f;
 }
+// แอปอัปเดต → ปลั๊กอินที่ติดตั้งไว้อัปเดตตาม (เขียนทับเฉพาะเมื่อเนื้อหาเปลี่ยน · ไม่ติดตั้งให้คนที่ยังไม่เคยกดติดตั้ง)
+function refreshPlugin(token, dir = pluginDir()) {
+  const f = path.join(dir, 'KyberStudio.lua'), src = pluginSource(token);
+  try { if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') === src) return false; fs.writeFileSync(f, src, 'utf8'); return true; } catch { return false; }
+}
 
 function startBridge({ token, port = RBX_PORT, log = () => {} }) {
   const queue = [], waits = new Map(); let poller = null, seen = 0, place = '', seq = 0;
@@ -54,7 +59,7 @@ function startBridge({ token, port = RBX_PORT, log = () => {} }) {
     waits.set(id, { ok, t: setTimeout(() => { waits.delete(id); const i = queue.findIndex(q => q.id === id); if (i >= 0) queue.splice(i, 1); no(new Error('Roblox Studio ไม่ตอบ (Studio ค้างหรือปิดปลั๊กอินอยู่)')); }, ms) });
     flush();
   });
-  return { call, connected, place: () => place, close: () => new Promise(ok => { if (poller) send(poller.res, 204); server.close(() => ok()); }), port };
+  return { call, connected, seenEver: () => seen > 0, place: () => place, close: () => new Promise(ok => { if (poller) send(poller.res, 204); server.close(() => ok()); }), port };
 }
 
 // เครื่องมือ roblox ของ Agent → คำสั่งปลั๊กอิน → ข้อความสั้น
@@ -78,4 +83,4 @@ async function robloxTool(bridge, a = {}) {
 const newToken = () => crypto.randomBytes(18).toString('base64url');
 const ROBLOX_RE = /roblox|โรบล็อก|โรบลอก|\bluau\b|\brbx|studio\s*(game|place)/i;
 
-module.exports = { RBX_PORT, ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, pluginSource, pluginDir, installPlugin, newToken };
+module.exports = { RBX_PORT, ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, pluginSource, pluginDir, installPlugin, refreshPlugin, newToken };

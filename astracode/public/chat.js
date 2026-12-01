@@ -1402,15 +1402,24 @@ function mcpHub() {
 }
 // Roblox Studio ในตัว: ติดตั้งปลั๊กอิน Kyber Studio ครั้งเดียว ไม่ต้องตั้ง MCP · Agent อ่าน/แก้สคริปต์ สร้างชิ้นส่วน และทดสอบเกมได้
 async function robloxSheet() {
-  const draw = s => `<div class="sheet-form"><p class="sheet-msg">ให้ Agent ทำงานใน Roblox Studio ที่เปิดอยู่: เขียน/แก้สคริปต์ Luau, สร้างแมปและชิ้นส่วน, กดทดสอบแล้วอ่าน Output เพื่อแก้บั๊กเอง · ไม่ต้องตั้ง MCP · แก้อะไรไป Ctrl+Z ใน Studio ย้อนได้</p>
-    <div class="row"><span>${s.connected ? `${ic('check', 'sm')} <b>เชื่อมแล้ว</b> · ${esc(s.place || 'Studio')}` : s.installed ? `${ic('clock', 'sm')} ติดตั้งแล้ว · รอ Studio เชื่อม` : `${ic('x', 'sm')} ยังไม่ได้ติดตั้ง`}</span></div>
-    ${s.installed ? `<ol class="muted" style="margin:0;padding-left:18px"><li>ปิดแล้วเปิด Roblox Studio ใหม่ และเปิดเกมที่จะทำ</li><li>Studio ถามสิทธิ์ปลั๊กอิน Kyber ให้ต่อ 127.0.0.1 → กด <b>Allow</b></li><li>ปุ่ม Kyber AI บนแถบ Plugins ต้องเป็นสีฟ้า (กดเปิด/ปิดได้)</li><li>สั่ง Agent ในแชตได้เลย เช่น "ทำระบบเงินกับร้านค้าในเกมนี้ แล้วทดสอบให้"</li></ol>` : ''}
-    <div class="row"><button type="button" class="btn blue" id="rbi">${s.installed ? 'ติดตั้งใหม่' : 'ติดตั้งปลั๊กอิน Kyber Studio'}</button><button type="button" class="btn out" id="rbr">ตรวจสถานะ</button></div></div>`;
-  let s = await PCD.roblox.state().catch(() => ({}));
+  // 2 ขั้น เช็กเองทุก 2 วินาที: ติดตั้งปลั๊กอิน (กดในแอป) → เปิด Studio แล้วกด Allow (ก่อนกด Allow ปลั๊กอินต่อแอปไม่ได้ จึงแยกสองอย่างนี้ไม่ได้) · ขั้นปัจจุบันเป็นตัวหนา ขั้นที่ผ่านแล้วมีเครื่องหมายถูก
+  const step = (done, now, title, sub) => `<li class="rb-step${done ? ' done' : now ? ' now' : ''}"><span class="rb-dot">${done ? ic('check', 'sm') : ''}</span><div><b>${title}</b>${sub ? `<div class="muted">${sub}</div>` : ''}</div></li>`;
+  const draw = s => {
+    const inst = !!s.installed, conn = !!s.connected, seen = !!s.seen;
+    return `<div class="sheet-form"><p class="sheet-msg">ให้ AI ทำงานใน Roblox Studio ที่เปิดอยู่: เขียน/แก้สคริปต์ สร้างแมป และกดทดสอบเกมเอง · แก้อะไรไป Ctrl+Z ใน Studio ย้อนได้</p>
+    ${conn ? `<div class="rb-ok">${ic('check', 'sm')} <b>เชื่อมแล้ว</b> · ${esc(s.place || 'Studio')}<div class="muted">ปิดหน้านี้แล้วสั่งงานในแชตได้เลย เช่น "ทำระบบเงินกับร้านค้า แล้วทดสอบให้"</div></div>` : `<ol class="rb-steps">
+      ${step(inst, !inst, 'ติดตั้งปลั๊กอิน Kyber Studio', inst ? 'ติดตั้งแล้ว' : 'กดปุ่มด้านล่าง 1 ครั้ง')}
+      ${step(false, inst, 'เปิด Roblox Studio แล้วกด Allow', seen ? 'Studio ปิดอยู่ หรือปิดปุ่ม Kyber AI บนแถบ Plugins ไว้ · เปิด Studio / กดปุ่ม Kyber AI ให้เป็นสีฟ้า' : 'เปิดเกมที่จะทำ (ถ้า Studio เปิดอยู่แล้วให้ปิดแล้วเปิดใหม่ 1 ครั้ง) → Studio เด้งถามสิทธิ์ให้ปลั๊กอินต่อ 127.0.0.1 (เฉพาะคอมนี้) → กด <b>Allow</b> · ถ้าติดตรงไหน หน้าต่าง Kyber AI ใน Studio จะบอกว่าต้องกดอะไร')}
+    </ol><p class="muted" style="margin:0">หน้านี้อัปเดตเอง ไม่ต้องกดตรวจ</p>`}
+    ${inst ? '' : `<div class="row"><button type="button" class="btn blue" id="rbi">ติดตั้งปลั๊กอิน Kyber Studio</button></div>`}
+    ${inst && !conn ? `<button type="button" class="btn ghost sm" id="rbi">ติดตั้งปลั๊กอินใหม่ (ถ้าปุ่ม Kyber AI ไม่ขึ้นใน Studio)</button>` : ''}</div>`;
+  };
+  let s = await PCD.roblox.state().catch(() => ({})), last = '', timer = null;
   sheet('Roblox Studio', draw(s), function bind(d) {
-    const redo = async () => { s = await PCD.roblox.state().catch(() => s); d.querySelector('.sheet-b').innerHTML = draw(s); bind(d); };
-    d.querySelector('#rbi').onclick = async () => { try { const r = await PCD.roblox.install(); if (r) toast('ติดตั้งแล้ว · เปิด Studio ใหม่แล้วกด Allow', 'ok'); redo(); } catch (x) { toast(x.message, 'bad'); } };
-    d.querySelector('#rbr').onclick = redo;
+    const paint = () => { const h = draw(s); if (h !== last) { last = h; d.querySelector('.sheet-b').innerHTML = h; wire(); } };
+    const wire = () => { const b = d.querySelector('#rbi'); if (b) b.onclick = async () => { b.disabled = true; try { await PCD.roblox.install(); toast('ติดตั้งแล้ว · เปิด Roblox Studio ได้เลย', 'ok'); } catch (x) { toast(x.message, 'bad'); } s = await PCD.roblox.state().catch(() => s); paint(); }; };
+    last = draw(s); wire();
+    clearInterval(timer); timer = setInterval(async () => { if (!document.body.contains(d)) return clearInterval(timer); s = await PCD.roblox.state().catch(() => s); paint(); }, 2000);
   });
 }
 async function mcpLocalSheet() {

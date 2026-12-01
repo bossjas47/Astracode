@@ -56,3 +56,27 @@ test('batch: several roblox ops in one call, in order, errors reported per step'
   assert.match(await robloxTool(b, { op: 'batch', steps: [] }), /^Error: batch/);
   stop(); await b.close();
 });
+
+test('plugin refresh: rewrites an installed old plugin after an app update, never installs one the user did not ask for', () => {
+  const { refreshPlugin } = require('../roblox');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rbx-')), f = path.join(dir, 'KyberStudio.lua');
+  assert.equal(refreshPlugin('tok', dir), false); assert.equal(fs.existsSync(f), false);
+  fs.writeFileSync(f, '-- old plugin');
+  assert.equal(refreshPlugin('tok', dir), true); assert.match(fs.readFileSync(f, 'utf8'), /tok/);
+  assert.equal(refreshPlugin('tok', dir), false);
+});
+
+test('plugin shows a Thai status panel in Studio that says the next click (Allow / open the app / connected)', () => {
+  const src = pluginSource('tok');
+  assert.match(src, /CreateDockWidgetPluginGui/);
+  assert.match(src, /กด Allow/); assert.match(src, /เปิดแอป Kyber Desktop/); assert.match(src, /Manage Plugins/);
+  assert.match(src, /ConnectFail/);
+});
+
+test('bridge: seenEver tells the app that Studio has loaded the plugin at least once', async () => {
+  const port = 47990 + Math.floor(Math.random() * 9), b = startBridge({ token: 't2', port });
+  await new Promise(r => setTimeout(r, 30)); assert.equal(b.seenEver(), false);
+  const stop = fakePlugin(port, 't2', () => ({ ok: true, data: 'x' }));
+  for (let i = 0; i < 50 && !b.seenEver(); i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(b.seenEver(), true); stop(); await b.close();
+});

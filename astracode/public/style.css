@@ -2477,3 +2477,13 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .tt-log .ok { color: var(--ok, #16a34a); } .tt-log .bad { color: var(--bad, #dc2626); } .tt-log .warn { color: var(--warn, #b45309); }
 .tt-consent ul { padding-left: 20px; display: grid; gap: 8px; margin: 12px 0 16px; }
 .ls-pack { display: block; text-decoration: none; color: inherit; margin-top: 10px; }
+/* Roblox Studio: 3 ขั้นเชื่อมต่อ เช็กเอง */
+.rb-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rb-step { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; color: var(--ash); }
+.rb-step b { font-weight: 500; }
+.rb-step .muted { font-size: 13px; line-height: 1.45; margin-top: 2px; }
+.rb-dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--hair); display: grid; place-items: center; margin-top: 1px; }
+.rb-step.now { color: inherit; } .rb-step.now b { font-weight: 600; } .rb-step.now .rb-dot { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+.rb-step.done .rb-dot { background: var(--green); border-color: var(--green); color: #fff; }
+.rb-ok { border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 12px; padding: 12px 14px; }
+.rb-ok .muted { font-size: 13px; margin-top: 4px; }

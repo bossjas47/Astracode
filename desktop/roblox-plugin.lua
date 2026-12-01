@@ -1,7 +1,7 @@
 -- Kyber Studio: ให้ Kyber Agent (แอปคอม) ทำงานใน Roblox Studio ได้โดยไม่ต้องตั้ง MCP
 -- ปลั๊กอินถามงานจากแอป Kyber ในเครื่องเดียวกัน (127.0.0.1 เท่านั้น) ทำใน Studio แล้วส่งผลกลับ
 -- ทุกการแก้ไขบันทึกใน Undo (Ctrl+Z ย้อนได้) · ปุ่ม "Kyber" บนแถบเครื่องมือ = เปิด/ปิดการเชื่อมต่อ
-local PORT, TOKEN, VERSION = "{{PORT}}", "{{TOKEN}}", "1"
+local PORT, TOKEN, VERSION = "{{PORT}}", "{{TOKEN}}", "2"
 local BASE = "http://127.0.0.1:" .. PORT .. "/kyber-rbx"
 
 local HttpService = game:GetService("HttpService")
@@ -284,7 +284,8 @@ local function req(method, path, body)
 end
 function K.step()
   local ok, r = pcall(req, "GET", "/poll?place=" .. HttpService:UrlEncode(game.Name))
-  if not ok or not r.Success then connected = false; return false end
+  if not ok then connected = false; return false, r end
+  if not r.Success then connected = false; return false, "HTTP " .. tostring(r.StatusCode) end
   connected = true
   if r.StatusCode ~= 200 or r.Body == "" then return true end
   local cmd = HttpService:JSONDecode(r.Body)
@@ -294,20 +295,58 @@ function K.step()
   return true
 end
 
+-- สถานะการเชื่อม: ok = ต่อแล้ว · noapp = แอป Kyber ไม่ได้เปิด · perm = Studio ยังไม่อนุญาตให้ปลั๊กอินต่อ 127.0.0.1
+function K.kind(err)
+  local e = tostring(err or "")
+  if e:find("ConnectFail") or e:find("refused") then return "noapp" end
+  return "perm"
+end
+local STATUS_TEXT = {
+  wait = { "กำลังเชื่อมกับแอป Kyber…", "รอสักครู่" },
+  perm = { "ขั้นเดียว: กด Allow", "Studio จะเด้งหน้าต่างถามสิทธิ์ของปลั๊กอิน Kyber Studio ให้ต่อ 127.0.0.1 (เฉพาะในคอมนี้) → กด Allow\n\nถ้าเคยกด Deny ไปแล้ว: แถบ Plugins → Manage Plugins → Kyber Studio → ติ๊กอนุญาต 127.0.0.1 และ Script Injection" },
+  noapp = { "เปิดแอป Kyber Desktop", "ปลั๊กอินพร้อมแล้ว แต่แอป Kyber Desktop ยังไม่ได้เปิดในคอมนี้ เปิดแอปค้างไว้แล้วจะเชื่อมเอง" },
+  ok = { "เชื่อมแล้ว ✓", "กลับไปสั่งงานในแชตของแอป Kyber ได้เลย · ถ้า Studio ถามสิทธิ์ Script Injection ให้กด Allow (ให้ AI เขียนสคริปต์ได้)" },
+  off = { "ปิดการเชื่อมต่ออยู่", "กดปุ่ม Kyber AI บนแถบ Plugins เพื่อเปิดอีกครั้ง" },
+}
+function K.statusText(state) return STATUS_TEXT[state] or STATUS_TEXT.wait end
+
 if plugin then
   LogService.MessageOut:Connect(K.log)
   local toolbar = plugin:CreateToolbar("Kyber")
   local btn = toolbar:CreateButton("Kyber AI", "เปิด/ปิดการเชื่อมต่อกับแอป Kyber (Agent ทำงานใน Studio ได้)", "rbxassetid://4458901886")
   btn:SetActive(true)
-  btn.Click:Connect(function() enabled = not enabled; btn:SetActive(enabled); print(enabled and "[Kyber] เชื่อมต่อแล้ว" or "[Kyber] ปิดการเชื่อมต่อ") end)
+  -- แผงสถานะ: เด้งเองตอนยังไม่เชื่อม บอกว่าต้องกดอะไรต่อ · เชื่อมแล้วปิดเองใน 4 วินาที
+  local panel, title, body
+  pcall(function()
+    panel = plugin:CreateDockWidgetPluginGui("KyberStatus", DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 380, 210, 300, 160))
+    panel.Title = "Kyber AI"
+    local bg = Instance.new("Frame"); bg.Size = UDim2.fromScale(1, 1); bg.BackgroundColor3 = Color3.fromRGB(14, 14, 16); bg.BorderSizePixel = 0; bg.Parent = panel
+    local pad = Instance.new("UIPadding"); for _, k in ipairs({ "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight" }) do pad[k] = UDim.new(0, 16) end; pad.Parent = bg
+    title = Instance.new("TextLabel"); title.Size = UDim2.new(1, 0, 0, 30); title.BackgroundTransparency = 1; title.Font = Enum.Font.GothamBold; title.TextSize = 20; title.TextXAlignment = Enum.TextXAlignment.Left; title.TextColor3 = Color3.fromRGB(56, 189, 248); title.Parent = bg
+    body = Instance.new("TextLabel"); body.Position = UDim2.new(0, 0, 0, 38); body.Size = UDim2.new(1, 0, 1, -38); body.BackgroundTransparency = 1; body.Font = Enum.Font.Gotham; body.TextSize = 15; body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left; body.TextYAlignment = Enum.TextYAlignment.Top; body.TextColor3 = Color3.fromRGB(230, 230, 230); body.Parent = bg
+  end)
+  local shown = ""
+  local function show(state)
+    if not panel or not title or state == shown then return end
+    shown = state
+    local t = K.statusText(state); title.Text = t[1]; body.Text = t[2]
+    if state == "ok" then
+      task.delay(4, function() if shown == "ok" then panel.Enabled = false end end)
+    elseif state ~= "wait" then panel.Enabled = true end
+  end
+  btn.Click:Connect(function()
+    enabled = not enabled; btn:SetActive(enabled)
+    print(enabled and "[Kyber] เชื่อมต่อแล้ว" or "[Kyber] ปิดการเชื่อมต่อ")
+    if panel then shown = ""; show(enabled and (connected and "ok" or "wait") or "off"); panel.Enabled = true end
+  end)
   task.spawn(function()
-    local wasConnected = false
+    local wasConnected, fails = false, 0
     while true do
       if enabled and RunService:IsEdit() then
-        local ok = K.step()
+        local ok, err = K.step()
         if ok and not wasConnected then print("[Kyber] เชื่อมกับแอป Kyber แล้ว · สั่ง Agent ให้ทำงานใน Studio ได้เลย") end
         wasConnected = ok
-        if not ok then task.wait(3) end
+        if ok then fails = 0; show("ok") else fails = fails + 1; if fails >= 2 then show(K.kind(err)) end; task.wait(3) end
       else task.wait(1) end
     end
   end)

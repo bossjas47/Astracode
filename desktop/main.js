@@ -9,7 +9,7 @@ const { startMcp } = require('./mcp');
 const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
-const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, pluginDir, newToken } = require('./roblox');
+const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
 const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
@@ -300,12 +300,9 @@ async function ensureNode() {
 // Roblox Studio ในตัว: ติดตั้งปลั๊กอิน Kyber Studio (ไฟล์ .lua ในโฟลเดอร์ปลั๊กอินของ Studio) แล้วเปิดสะพาน 127.0.0.1 · ไม่ต้องตั้ง MCP
 let rbx = null;
 const rbxUp = () => { if (!rbx && settings.robloxToken) rbx = startBridge({ token: settings.robloxToken, log: m => mcpLog.push(m) }); return rbx; };
-h('desk:robloxState', () => { const f = path.join(pluginDir(), 'KyberStudio.lua'); rbxUp(); return { installed: !!settings.robloxToken && fs.existsSync(f), connected: !!rbx?.connected(), place: rbx?.place() || '', file: f }; });
-h('desk:robloxInstall', async () => {
-  const a = await dialog.showMessageBox(web, { type: 'question', title: 'ติดตั้งปลั๊กอิน Kyber Studio', message: 'ติดตั้งปลั๊กอินให้ Roblox Studio?', detail: `ไฟล์: ${path.join(pluginDir(), 'KyberStudio.lua')}\n\nปลั๊กอินคุยกับแอป Kyber ในเครื่องนี้เท่านั้น (127.0.0.1) ให้ Agent อ่าน/แก้สคริปต์ สร้างชิ้นส่วน และกดทดสอบเกมใน Studio ที่เปิดอยู่ · ทุกการแก้ Ctrl+Z ย้อนได้\n\nหลังติดตั้ง: ปิดแล้วเปิด Studio ใหม่ และกด "Allow" เมื่อ Studio ถามสิทธิ์ให้ปลั๊กอินต่อ 127.0.0.1`, buttons: ['ติดตั้ง', 'ยกเลิก'], defaultId: 0, cancelId: 1 });
-  if (a.response !== 0) return null;
-  settings.robloxToken ||= newToken(); save(); const file = installPlugin(settings.robloxToken); rbxUp(); return { file };
-});
+h('desk:robloxState', () => { const f = path.join(pluginDir(), 'KyberStudio.lua'); rbxUp(); return { installed: !!settings.robloxToken && fs.existsSync(f), connected: !!rbx?.connected(), seen: !!rbx?.seenEver(), place: rbx?.place() || '', file: f }; });
+// กดปุ่มติดตั้งในแอปครั้งเดียวพอ (ไม่ต้องยืนยันซ้ำ) · ขั้นใน Studio มีแค่เปิด Studio แล้วกด Allow
+h('desk:robloxInstall', async () => { settings.robloxToken ||= newToken(); save(); const file = installPlugin(settings.robloxToken); rbxUp(); return { file }; });
 h('desk:mcpGet', () => ({ config: settings.mcp || '', log: mcpLog }));
 h('desk:mcpSet', async (_, text) => {
   const cfg = JSON.parse(text || '{}'), list = Object.entries(cfg.mcpServers || {}).map(([n, c]) => `• ${n}: ${c.command} ${(c.args || []).join(' ')}`).join('\n');
@@ -640,7 +637,7 @@ else {
   app.on('second-instance', (_, argv) => { const p = deepPath(argv); if (p && web) web.loadURL(SITE + p); show(); });
   app.on('open-url', (e, u) => { e.preventDefault(); const p = deepPath([u]); if (web && p) { web.loadURL(SITE + p); show(); } else settings.openPath = p; }); // macOS
   app.whenReady().then(() => {
-    settings = { ...load(), openPath: deepPath(process.argv) }; screenOk = process.platform === 'win32' && settings.screenAlways === true;
+    settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม screenOk = process.platform === 'win32' && settings.screenAlways === true;
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
