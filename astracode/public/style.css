@@ -2501,3 +2501,4 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .pk-num { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .pk-num b { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
 .pk-num span { color: var(--ash); font-size: 14px; }
+.ls-pack-top { margin: 0 0 10px; }
