@@ -31,6 +31,12 @@ if (process.env.SHOTS_REAL) { // ภาพหน้าซื้อด้วย�
   if (process.env.SHOTS_PACK) { // ภาพหลอดแพ็ก: ลูกค้าซื้อ Uncen M เมื่อ 2 วันก่อน ใช้ไปแล้ว 60%
     t.DB.raw.exec('CREATE TABLE IF NOT EXISTS model_credits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, models TEXT NOT NULL, amount REAL NOT NULL, used REAL NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, note TEXT, by_user INTEGER, created_at INTEGER NOT NULL)');
     const amt = 150 * 1.33; t.DB.raw.prepare('INSERT INTO model_credits (user_id,models,amount,used,expires_at,note,created_at) VALUES (?,?,?,?,?,?,?)').run(u.id, real.join(','), amt, amt * 0.6, Date.now() + 5 * 864e5, 'แพ็ก Uncen M', Date.now() - 2 * 864e5);
+    if (String(process.env.SHOTS).includes('/admin')) { // หน้าหลังบ้าน: ทำให้เป็นแอดมิน + มีลูกค้าถือแพ็กหลายคน
+      t.DB.raw.prepare("UPDATE users SET role='admin' WHERE id=?").run(u.id); t.DB.raw.prepare('UPDATE sessions SET admin_ok=? WHERE user_id=?').run(Date.now() + 36e5, u.id);
+      for (const [e, pk, tk, usedPct, ago, left] of [['nut@example.com', 'Uncen L', 400, 0.92, 4, 3], ['mint@example.com', 'Uncen S', 50, 0.35, 1, 6], ['game@example.com', 'Uncen M', 150, 1, 6, 1]]) {
+        const v = await t.user({ email: e }), a2 = tk * 1.33; t.DB.raw.prepare('INSERT INTO model_credits (user_id,models,amount,used,expires_at,note,created_at) VALUES (?,?,?,?,?,?,?)').run(v.id, real.join(','), a2, a2 * usedPct, Date.now() + left * 864e5, 'แพ็ก ' + pk, Date.now() - ago * 864e5);
+      }
+    }
   }
 } else for (const [n, m, tk, pr, note] of [['Claude 10M', ids[0] + ',' + ids[1], 10e6, 39, 'ใช้ร่วมกันได้ทั้ง Sonnet และ Opus'], ['DeepSeek 50M', String(ids[3]), 50e6, 199, ''], ['Uncen 20M', String(ids[4]), 20e6, 79, 'ตอบตรง ไม่ปฏิเสธ']]) t.DB.raw.prepare('INSERT INTO token_packs (name,models,ref_model,tokens,price,days,note,compare,created_at) VALUES (?,?,?,?,?,30,?,?,?)').run(n, m, +m.split(',')[0], tk, pr, note, n === 'Claude 10M' ? 1 : 0, Date.now()); // แพ็กเหมา Token ตัวอย่าง
 const ev = [{ type: 'user', text: 'สรุปยอดขายเป็น Excel' }, { type: 'tool', id: 'a', name: 'read_file', args: { path: 'sales.csv' } }, { type: 'tool_result', id: 'a', ok: true, preview: '10 rows' }, { type: 'text', text: 'เสร็จแล้ว `สรุป.xlsx`\n\n```js\nconsole.log(1)\n```' }, { type: 'end', status: 'done' }];
@@ -52,7 +58,7 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = ['/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/pricing', '/status', '/kyber25', '/'];
+const PAGES = [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/pricing', '/status', '/kyber25', '/'];
 const THEMES = ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)

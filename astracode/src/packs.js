@@ -90,7 +90,11 @@ export async function packsAdmin(req, env, M, audit) {
     const { rows, mm } = await load(env);
     const models = (await env.DB.prepare("SELECT id,name,cost_in,price_in,active FROM models WHERE provider<>'embedding' ORDER BY sort,id").all()).results;
     const sold = (await env.DB.prepare("SELECT ref, COUNT(*) n, -SUM(amount) v FROM wallet_tx WHERE kind='tokenpack' GROUP BY ref").all()).results;
-    return json({ packs: rows.map(p => ({ ...view(p, mm, true), sold: sold.find(s => s.ref === 'แพ็ก ' + p.name) || { n: 0, v: 0 } })), models });
+    // คนที่ถือแพ็ก (ยังใช้ได้ + หมดไปไม่เกิน 7 วัน): เหลือ/ใช้ไปเป็น token ตามโมเดลอ้างอิงของแพ็ก
+    const ref = new Map(rows.map(p => ['แพ็ก ' + p.name, mm.get(p.ref_model)?.cost_in || 0])), now = Date.now();
+    const holders = (await env.DB.prepare("SELECT c.id, c.user_id, u.email, c.note, c.amount, c.used, c.expires_at, c.created_at FROM model_credits c JOIN users u ON u.id=c.user_id WHERE c.note LIKE 'แพ็ก %' AND c.expires_at>? ORDER BY (c.expires_at>? AND c.used<c.amount) DESC, c.created_at DESC LIMIT 300").bind(now - 7 * 864e5, now).all().catch(() => ({ results: [] }))).results
+      .map(h => { const r = ref.get(h.note) || 0, tk = x => r > 0 ? Math.round(x / r * 1e6) : null; return { ...h, pack: h.note.slice(5), active: h.expires_at > now && h.used < h.amount, tokens_total: tk(h.amount), tokens_used: tk(Math.min(h.used, h.amount)) }; });
+    return json({ packs: rows.map(p => ({ ...view(p, mm, true), sold: sold.find(s => s.ref === 'แพ็ก ' + p.name) || { n: 0, v: 0 } })), models, holders });
   }
   const b = await req.json().catch(() => ({}));
   if (M === 'DELETE') { await ensure(env); await audit('delete token pack', { id: b.id }); await env.DB.prepare('UPDATE token_packs SET active=0 WHERE id=?').bind(+b.id).run(); return json({ ok: true }); } // ปิดขายแทนการลบ: แพ็กที่ลูกค้าซื้อไปแล้วยังใช้ได้ตามปกติ

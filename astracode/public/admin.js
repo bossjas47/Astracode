@@ -414,7 +414,7 @@ const ADMIN = {
     box.querySelector('#ttf').onsubmit = async e => { e.preventDefault(); try { await api('/admin/tiktok', { method: 'PUT', body: { flow: new FormData(e.target).get('flow') } }); toast('บันทึกแล้ว', 'ok'); reload(); } catch (x) { toast(x.message, 'bad'); } };
   },
   async tokenpacks(box, reload) { // แพ็กเหมา Token: เลือกโมเดลได้หลายตัว · token นับตามขาเข้าของโมเดลอ้างอิง · ระบบคำนวณส่วนลด/กำไรให้ทันที
-    const { packs, models } = await api('/admin/token-packs'), mm = new Map(models.map(m => [m.id, m]));
+    const { packs, models, holders = [] } = await api('/admin/token-packs'), mm = new Map(models.map(m => [m.id, m]));
     const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + ' ล้าน' : Math.round(n).toLocaleString();
     const calc = f => { // ตัวเลขสดตอนกรอกฟอร์ม
       const ids = [...f.querySelectorAll('[name=models]:checked')].map(x => +x.value), ref = mm.get(+f.ref_model.value), t = (+f.tokens.value || 0) * 1e6, price = +f.price.value || 0;
@@ -438,7 +438,13 @@ const ADMIN = {
       <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${p.id && p.active ? `<button type="button" class="btn red sm" data-off="${p.id}">ปิดขาย</button>` : ''}</div></form>`;
     box.innerHTML = `<p class="muted hint">ลูกค้าซื้อด้วย Wallet ได้เครดิตเฉพาะโมเดลตามแพ็ก (หักก่อนลิมิตแพลน/Wallet ใช้ได้ทั้งเว็บและ API) · ปิดขายแล้วคนที่ซื้อไปยังใช้ต่อได้จนหมดอายุ</p>
       <div class="ed-list">${packs.map(p => `<details class="ed"><summary><b>${esc(p.name)}</b><span class="muted">${fmtT(p.tokens)} token · ฿${baht(p.price)} · ${p.days} วัน · ลด ${p.discount}% · กำไร ×${p.margin} · ขายแล้ว ${p.sold.n} (฿${baht(p.sold.v || 0)})</span>${p.active ? '' : '<span class="pill">ปิดขาย</span>'}</summary>${form(p)}</details>`).join('')}
-      <details class="ed add"><summary><b>+ สร้างแพ็ก</b></summary>${form()}</details></div>`;
+      <details class="ed add"><summary><b>+ สร้างแพ็ก</b></summary>${form()}</details></div>
+      <h3 style="margin-top:22px">คนที่ถือแพ็ก <small class="muted" style="font-weight:400">${holders.filter(h => h.active).length} คนใช้อยู่ · รวมที่หมดไม่เกิน 7 วัน · กดชื่อเพื่อเปิดหน้าลูกค้า</small></h3>
+      ${holders.length ? `<div class="tw"><table class="tbl"><tr><th>ลูกค้า</th><th>แพ็ก</th><th style="min-width:180px">ใช้ไป</th><th>เหลือ</th><th>เฉลี่ย/วัน</th><th>หมดอายุ</th></tr>${holders.map(h => {
+        const tok = h.tokens_total > 0, tot = tok ? h.tokens_total : h.amount, used = tok ? h.tokens_used : Math.min(h.used, h.amount), pct = tot > 0 ? Math.min(100, used / tot * 100) : 0;
+        const f = n => tok ? fmtT(n) : '฿' + baht(n), perDay = used / Math.max(1, (Math.min(Date.now(), h.expires_at) - h.created_at) / 864e5);
+        return `<tr class="${h.active ? '' : 'muted'}"><td><a href="#" data-uid="${h.user_id}">${esc(h.email)}</a></td><td>${esc(h.pack)}</td><td><div class="bar1${pct >= 85 ? ' hi' : ''}"><div style="width:${pct.toFixed(1)}%"></div></div><small class="muted">${f(used)} · ${Math.round(pct)}%</small></td><td>${h.active ? f(tot - used) : used >= tot ? 'ใช้หมดแล้ว' : 'หมดอายุ'}</td><td>${f(perDay)}</td><td>${when(h.expires_at)}</td></tr>`; }).join('')}</table></div>` : '<p class="muted">ยังไม่มีคนซื้อแพ็ก</p>'}`;
+    box.querySelectorAll('[data-uid]').forEach(a => a.onclick = e => { e.preventDefault(); userDrawer(+a.dataset.uid); });
     box.querySelectorAll('.tpf').forEach(f => {
       const up = () => calc(f); f.addEventListener('input', up); f.addEventListener('change', up); up();
       f.onsubmit = async e => {
@@ -882,7 +888,7 @@ async function userDrawer(id, after) {
   d.querySelector('.dr-shade').onclick = close; d.querySelector('#dx').onclick = close;
   const put = async (body, msg) => { try { await api('/admin/users/' + id, { method: 'PUT', body }); d.querySelector('#dmsg').textContent = '✓ ' + msg; } catch (x) { toast(x.message, 'bad'); } };
   const mcDraw = async () => { const L = await api(`/admin/users/${id}/model-credits`).catch(() => []);
-    d.querySelector('#dmc').innerHTML = L.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>เหลือ / ทั้งหมด</th><th>หมดอายุ</th><th></th></tr>${L.map(c => `<tr class="${c.active ? '' : 'muted'}"><td>${esc(c.names)}${c.note ? `<br><small class="muted">${esc(c.note)}</small>` : ''}</td><td>฿${baht(c.left)} / ฿${baht(c.amount)}</td><td>${when(c.expires_at)}</td><td>${c.active ? `<button type="button" class="btn out sm" data-mcx="${c.id}">ยกเลิก</button>` : 'หมดแล้ว'}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มี</p>';
+    d.querySelector('#dmc').innerHTML = L.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>เหลือ / ทั้งหมด</th><th>หมดอายุ</th><th></th></tr>${L.map(c => `<tr class="${c.active ? '' : 'muted'}"><td>${esc(c.names)}${c.note ? `<br><small class="muted">${esc(c.note)}</small>` : ''}</td><td style="min-width:160px">฿${baht(c.left)} / ฿${baht(c.amount)}<div class="bar1" style="margin-top:4px"><div style="width:${c.amount > 0 ? Math.min(100, c.used / c.amount * 100).toFixed(1) : 0}%"></div></div><small class="muted">ใช้ไป ${c.amount > 0 ? Math.round(Math.min(100, c.used / c.amount * 100)) : 0}%</small></td><td>${when(c.expires_at)}</td><td>${c.active ? `<button type="button" class="btn out sm" data-mcx="${c.id}">ยกเลิก</button>` : 'หมดแล้ว'}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มี</p>';
     d.querySelectorAll('[data-mcx]').forEach(b => b.onclick = async () => { if (!await confirmSheet('ยกเลิกเครดิตนี้? ส่วนที่เหลือใช้ไม่ได้อีก', { title: 'ยกเลิกเครดิตโมเดล', ok: 'Confirm' })) return; await api(`/admin/users/${id}/model-credits/${b.dataset.mcx}`, { method: 'DELETE' }).catch(x => toast(x.message, 'bad')); mcDraw(); }); };
   mcDraw();
   d.querySelector('#mcq').oninput = e => { const q = e.target.value.toLowerCase(); d.querySelectorAll('[data-mcname]').forEach(l => { l.hidden = q && !l.dataset.mcname.includes(q); }); };
