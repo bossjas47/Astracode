@@ -11,8 +11,7 @@ export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 
 export const WALLET_SLOTS = 8;
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
 // ความยาวบทสนทนาแบบไม่นับข้อมูลรูป (base64): รูปหน้าจอ 1 รูป = 1-3 ล้านตัวอักษร แต่ใช้ ~1-2K token · นับรูปละ 8,000 ตัวอักษรแทน
-const IMG_STR = /^(data:image\/|[A-Za-z0-9+/]{200})/;
-export const histChars = h => JSON.stringify(h, (k, v) => typeof v === 'string' && v.length > 20000 && IMG_STR.test(v) ? 'x'.repeat(8000) : v).length;
+export const histChars = h => JSON.stringify(h, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(8000) : v; }).length;
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
 // ชื่อสำรอง (models.aka คั่นด้วย ,): เปลี่ยนชื่อโมเดลแล้วชื่อ API เดิมยังใช้ได้ (ลูกค้าตั้งค่าโปรแกรมไว้ / key ที่จำกัดโมเดลด้วยชื่อเดิม)
 export const slugIs = (m, s) => !!s && (slug(m) === s || String(m.aka || '').split(',').some(a => a.trim() === s));

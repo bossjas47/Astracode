@@ -200,3 +200,9 @@ test('413 guard counts text, not screenshot base64: a request with big images pa
   const big = await v1({ model: 'chat-one', messages: [{ role: 'user', content: 'ก '.repeat(2.1e6) }] });
   assert.equal(big.status, 413);
 });
+test('413 guard: Anthropic-style base64 image blocks are counted small too', async () => {
+  const { histChars } = await import('../src/api.js');
+  const b64 = 'iVBORw0KGgo'.repeat(300000);
+  assert.ok(histChars([{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }] }]) < 10000);
+  assert.ok(histChars([{ role: 'tool', content: 'L'.repeat(60000) }]) > 60000, 'long text is still counted in full');
+});
