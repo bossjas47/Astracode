@@ -315,11 +315,14 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       else if (e.type === 'content_block_delta' && e.delta?.type === 'signature_delta' && e.delta.signature) yield { sig: e.delta.signature }; // ลายเซ็นของความคิด: ต้องส่งกลับพร้อมความคิดในรอบเครื่องมือถัดไป
       else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta') yield { tc_delta: { index: e.index, args: e.delta.partial_json || '' } };
       else if (e.type === 'message_delta') {
-        if (e.usage) u.out = e.usage.output_tokens || 0;
+        if (e.usage) { u.out = e.usage.output_tokens || 0; const x = e.usage; // บางช่องส่ง input เป็น 0 ใน message_start แล้วบอกตัวจริงตอนท้าย
+          if ((x.input_tokens || 0) > u.fresh) u.fresh = x.input_tokens; if ((x.cache_read_input_tokens || 0) > u.read) u.read = x.cache_read_input_tokens;
+          const w = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); if (w > u.write) u.write = w; }
         if (e.delta?.stop_reason) yield { stop_reason: { tool_use: 'tool_calls', max_tokens: 'length' }[e.delta.stop_reason] || 'stop' };
       }
       else if (e.type === 'error') throw new Error(e.error?.message || 'upstream error');
     }
+    if (!u.fresh && !u.read && !u.write && u.out) { u.fresh = estInTokens(body); u.est = true; } // ต้นทางไม่บอก input เลย: ประมาณจากขนาดคำขอ (ไม่นับรูป) กันหักลิมิตแค่ขาออก
     yield { usage: u };
   } else if (m.provider === 'image') { // โมเดลสร้างรูป (gpt-image-*): ข้อความล่าสุดของผู้ใช้ = คำบรรยายรูป ตอบกลับเป็นรูปในแชต · ทุน output = ราคาต่อ 1 รูป
     const last = msgs.findLast(x => x.role === 'user'), prompt = (Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(last?.content || '')).replace(/\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\][\s\S]*$/, '').trim().slice(0, 4000);
@@ -1350,6 +1353,8 @@ export function effortTag(m, effort) {
   const n = effort === 'max' ? null : row[1][{ minimal: 0, low: 0, on: 1, medium: 1, high: 2, xhigh: 3 }[effort] ?? 1];
   return [n != null ? `<reasoning_effort>${n}</reasoning_effort>` : '', row[2] ? '<thinking_mode>auto</thinking_mode>' : ''].filter(Boolean).join('\n');
 }
+// ประมาณ token ขาเข้าเมื่อต้นทางไม่รายงาน: ~3.5 ตัวอักษร/token · รูป base64 นับรูปละ ~1,600 token
+export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const CHAT_CODE_SYS = `When the user asks you to build a program, page, game or animation:
 1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details.

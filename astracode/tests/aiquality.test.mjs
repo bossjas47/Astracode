@@ -146,3 +146,19 @@ test('Chat design skill: visual requests in chat get the design skill (like Harn
   assert.equal(chatDesignSkill('สรุปข่าววันนี้ให้หน่อย'), '');
   assert.ok(!DESIGN_RE.test('แปลประโยคนี้เป็นอังกฤษ'));
 });
+
+test('Claude usage: input tokens sent late (message_delta) are counted; if never sent, they are estimated from the request so the limit is not charged on output only', async () => {
+  const { callModel } = await import('../src/ai.js');
+  let mode = 'late';
+  const fm = await fakeModel((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":0,"output_tokens":0}}}\n\n');
+    res.write('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}\n\n');
+    res.write('event: message_delta\ndata: ' + JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: mode === 'late' ? { input_tokens: 1234, cache_read_input_tokens: 50, output_tokens: 7 } : { output_tokens: 7 } }) + '\n\n'); res.end();
+  });
+  const m = { id: 9903, provider: 'anthropic', api_model: 'claude-opus-5-5', base_url: fm.url, key_name: 'K' };
+  const run = async () => { let u; for await (const x of callModel({ K: 'k' }, m, [{ role: 'user', content: 'x'.repeat(7000) }], { system: 'sys' })) if (x.usage) u = x.usage; return u; };
+  const a = await run(); assert.equal(a.fresh, 1234); assert.equal(a.read, 50); assert.equal(a.out, 7); assert.ok(!a.est);
+  mode = 'none'; const b = await run(); assert.ok(b.est && b.fresh >= 2000 && b.fresh <= 2600, 'about 7000 chars / 3.5'); assert.equal(b.out, 7);
+  fm.close();
+});
