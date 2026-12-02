@@ -47,10 +47,10 @@ async function gate(env, u, m) {
   return { plan };
 }
 
-async function ask(env, u, m, plan, msgs, { system, maxTokens = 8000, timeout = 240e3 }) {
+export async function ask(env, u, m, plan, msgs, { system, maxTokens = 8000, timeout = 240e3, src = 'meeting' } = {}) {
   let out = '', usage = null;
   for await (const e of callModel(env, m, msgs, { effort: null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(timeout) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; }
-  if (usage) await logUsage(env, u.id, m, usage, { plan, src: 'meeting' });
+  if (usage) await logUsage(env, u.id, m, usage, { plan, src });
   return out;
 }
 

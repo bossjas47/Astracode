@@ -97,3 +97,45 @@ test('long runs on the cloud: a Kyber Harness task may run for up to 8 hours and
   const src = (await import('node:fs')).readFileSync(new URL('../container/server.js', import.meta.url), 'utf8');
   assert.match(src, /maxRounds: Math\.min\(o\.cowork \? 2000 :/, 'the container does not cut the rounds below what the Worker asks for');
 });
+
+test('Harness video clips: big upload goes straight to R2, the machine gets a download link, uploads clips back by key, finish keeps them', async () => {
+  const m = new Map(), bytes = async v => v instanceof Uint8Array ? v : typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(await new Response(v).arrayBuffer());
+  const SLIPS = { m, put: async (k, v) => { m.set(k, await bytes(v)); }, get: async k => m.has(k) ? { body: m.get(k), size: m.get(k).length, arrayBuffer: async () => m.get(k).buffer } : null, delete: async k => { m.delete(k); } };
+  const starts = [], AGENTBOX = { idFromName: n => n, get: n => ({ fetch: async (url, init) => { starts.push({ url, body: init?.body ? JSON.parse(init.body) : null }); return new Response('ok'); } }) };
+  const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS }); await t.json('/api/version');
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
+  t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const vid = new Uint8Array(9e6).fill(7);
+  const up = await t.call('/api/cowork/upload', { method: 'POST', cookie: u.cookie, rawBody: vid, headers: { 'content-type': 'video/mp4', 'content-length': String(vid.length) } });
+  const ud = await up.json(); assert.equal(up.status, 200, JSON.stringify(ud)); assert.ok(ud.up);
+  const r = await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'ตัดคลิปเด็ด 3 คลิป', files: [{ name: 'talk.mp4', up: ud.up }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); const id = r.data.id;
+  const run = starts.find(s => s.url.endsWith('/start')).body.run, f = run.files.find(x => x.path === 'talk.mp4');
+  assert.ok(f.url?.includes('/v1/cowork/file?path=talk.mp4') && !f.content, 'big file is sent as a link, not inline');
+  assert.equal(m.get(`cowork/${u.id}/${id}/talk.mp4`).length, 9e6); assert.ok(![...m.keys()].some(k => k.startsWith('cowork-up/')), 'upload slot cleaned up');
+  const auth = { authorization: 'Bearer ' + run.key };
+  const g = await t.call('/v1/cowork/file?path=talk.mp4', { headers: auth }); assert.equal(g.status, 200); assert.equal((await g.arrayBuffer()).byteLength, 9e6);
+  const clip = new Uint8Array(3e6).fill(1);
+  const p = await t.call('/v1/cowork/file?path=clips/clip1.mp4', { method: 'PUT', rawBody: clip, headers: { ...auth, 'content-length': String(clip.length) } }); assert.equal(p.status, 200);
+  const other = await t.user(), { data: ok } = await t.json('/api/keys', { method: 'POST', cookie: other.cookie, body: { name: 'x' } });
+  assert.ok([401, 404].includes((await t.call('/v1/cowork/file?path=talk.mp4', { headers: { authorization: 'Bearer ' + ok?.key } })).status), 'another key cannot read this task');
+  const { finishCowork } = await import('../src/cowork.js');
+  await finishCowork({ DB: t.DB, SLIPS }, id, { status: 'done', final: 'ได้ 1 คลิป', files: [{ path: 'talk.mp4', size: 9e6, mtime: 1, uploaded: true }, { path: 'clips/clip1.mp4', size: 3e6, mtime: 2, uploaded: true }, { path: 'clips/edit.json', size: 2, mtime: 3, content: '{}' }] });
+  const d = (await t.json('/api/cowork/' + id, { cookie: u.cookie })).data;
+  assert.deepEqual(d.files.map(x => x.path).sort(), ['clips/clip1.mp4', 'clips/edit.json', 'talk.mp4']);
+  assert.equal(m.get(`cowork/${u.id}/${id}/clips/clip1.mp4`).length, 3e6, 'uploaded clip stays in R2');
+  assert.equal((await t.call('/api/cowork/upload', { method: 'POST', cookie: u.cookie, rawBody: 'x', headers: { 'content-length': String(200e6) } })).status, 413);
+});
+
+test('Harness clips: /v1/transcribe returns timed subtitle lines from the audio model and charges the plan', async () => {
+  const { fakeModel } = await import('./helpers.mjs');
+  let fm; fm = await fakeModel((req, res, body) => { const c = body.messages?.at(-1)?.content; assert.ok(Array.isArray(c) && c.some(p => p.type === 'input_audio')); fm.sse(res, '{"t":0.5,"e":2.2,"x":"สวัสดีครับ"}\n{"t":2.4,"e":4,"x":"วันนี้มาตัดคลิป"}'); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const g = addModel(t.DB, { name: 'Gemini 3.8 Flash', base_url: fm.url }), pro = addPlan(t.DB, { models: [g.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const { data: k } = await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'x' } });
+  const r = await t.json('/v1/transcribe', { method: 'POST', headers: { authorization: 'Bearer ' + k.key }, body: { audio: 'UklGRg==' } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.deepEqual(r.data.lines, [{ t: 0.5, e: 2.2, x: 'สวัสดีครับ' }, { t: 2.4, e: 4, x: 'วันนี้มาตัดคลิป' }]);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='clip'").get(u.id).n, 1); fm.close();
+});

@@ -18,11 +18,13 @@ QUALITY BAR (the user judges you by the files):
 - Slides (.pptx): pick a theme that fits (clean, midnight, ocean, sunset, forest, mono; or the user's brand color), open with a title slide, mix layouts (section, stat for key numbers, two for comparisons, table, image for charts, quote), 3-6 short bullets per slide, details in notes.
 - Spreadsheets: real formulas, a header row, sensible number formats; a summary sheet first when there are several sheets.
 - Language: natural, polished Thai when the user writes Thai; keep company names, tickers and units correct.
+- Video clips: when the user uploads a video and wants short clips/highlights, use video_clip (analyze → write clips/edit.json → render). Choose moments with a strong hook, keep each clip one complete idea, write captions and hashtags in the user's language, and tell the user they can open the clip editor to change times, subtitles or style.
 - Before you finish, open your own output with read_document and fix anything wrong, missing or ugly. Never deliver placeholder text.`;
 const ROOT = process.env.WORK || '/work';
 let OFFICE = null, BROWSER = null; // Kyber Harness: ไฟล์ออฟฟิศ + เบราว์เซอร์ (โหลดเมื่อใช้ · ถ้าไม่มีแพ็กเกจก็ทำงานต่อได้แบบไม่มีเครื่องมือนั้น)
 try { OFFICE = require(path.join(lib, 'office')); } catch {}
 try { BROWSER = require('./browser'); } catch {}
+let CLIP = null; try { CLIP = require('./clip'); } catch {} // AI ตัดคลิป (ffmpeg)
 const { pyExec } = require('./pyexec'); let pyBusy = Promise.resolve(); // รัน Python บนคลาวด์ (แชต/หน้า Code): ทีละงานต่อเครื่อง
 const S = d => ({ type: 'string', description: d }), fnT = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 // เครื่องมือเพิ่มของ Kyber Harness: สร้างรูป · อ่านรูป/สแกน (OCR) · ส่งไฟล์ขึ้น Drive · ส่งอีเมลแนบไฟล์ (2 อย่างหลังใช้ Google ที่ลูกค้าเชื่อมไว้บนเว็บ)
@@ -35,6 +37,7 @@ const COWORK_TOOLS = [
   fnT('save_to_drive', 'Upload a file from the task folder to the user\'s Google Drive (needs Google connected on the website). Office files can be converted to Google Docs/Sheets/Slides.', { path: S('File path'), convert: { type: 'boolean' } }, ['path']),
   fnT('email_files', 'Email files from the task folder as real attachments through the user\'s Gmail. Creates a DRAFT unless send=true; only send when the user clearly asked to send.', { to: S('Recipient emails, comma separated'), subject: S('Subject'), body: S('Plain text body'), paths: { type: 'array', items: { type: 'string' } }, send: { type: 'boolean' } }, ['to', 'subject', 'body']),
 ];
+if (CLIP) COWORK_TOOLS.push(CLIP.CLIP_TOOL);
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', html: 'text/html' };
 const mimeOf = p => MIME[String(p).split('.').pop().toLowerCase()] || 'application/octet-stream';
 let session = null; // Kyber Harness: บทสนทนาต่อเนื่องหลายข้อความในเครื่องเดียว { messages, ws, cowork }
@@ -43,10 +46,11 @@ let job = null; // { status: running|done|error, events, final, error, ac, befor
 const json = (res, code, d) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(d)); };
 const body = req => new Promise((ok, no) => { const chunks = []; let len = 0, done = false; req.on('data', d => { if (done) return; len += d.length; if (len > 30e6) { done = true; no(new Error('ใหญ่เกิน')); req.destroy(); return; } chunks.push(d); }); req.on('error', e => { if (!done) { done = true; no(e); } }); req.on('end', () => { if (done) return; done = true; try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { no(e); } }); });
 
-async function putFiles(files, before) {
+async function putFiles(files, before, dl) {
   for (const f of (files || []).slice(0, 1000)) {
     const p = path.resolve(ROOT, String(f.path)); if (!p.startsWith(ROOT + path.sep)) continue;
     await fs.mkdir(path.dirname(p), { recursive: true });
+    if (f.url && dl) { const st = await fs.stat(p).catch(() => null); if (st && st.size === f.size) continue; const r = await fetch(f.url, { headers: { authorization: 'Bearer ' + dl } }); if (!r.ok) continue; await fs.writeFile(p, Buffer.from(await r.arrayBuffer())); continue; } // ไฟล์ใหญ่ (วิดีโอ): โหลดตรงจาก R2 · มีอยู่แล้วขนาดเท่าเดิม = ข้าม
     const m = /^data:[\w/.+-]+;base64,(.*)$/s.exec(f.content || ''); await fs.writeFile(p, m ? Buffer.from(m[1], 'base64') : String(f.content ?? '')); before?.set(String(f.path), String(f.content ?? ''));
   }
 }
@@ -54,8 +58,8 @@ async function start(o) {
   const follow = o.cowork && o.follow && session; // ข้อความถัดไปของงานเดิม: ใช้ไฟล์และบทสนทนาเดิมในเครื่อง
   if (!follow) { await fs.rm(ROOT, { recursive: true, force: true }); await fs.mkdir(ROOT, { recursive: true }); }
   const before = new Map();
-  if (follow) { await putFiles(o.files, null); return turn(o, before); }
-  await putFiles(o.files, before);
+  if (follow) { await putFiles(o.files, null, o.key); return turn(o, before); }
+  await putFiles(o.files, before, o.key);
   return turn(o, before);
 }
 async function turn(o, before) {
@@ -86,6 +90,7 @@ async function turn(o, before) {
   const android = !!session?.android || await wantsAndroid(ROOT, o.prompt).catch(() => false); // android_tools เฉพาะงาน Android
   if (o.cowork) session = { messages, ws, android };
   const api = (p, init = {}) => fetch(o.site + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key, ...(init.headers || {}) } });
+  if (o.cowork) upload = async (rel, abs, size) => { const r = await fetch(o.site + '/v1/cowork/file?path=' + encodeURIComponent(rel), { method: 'PUT', headers: { authorization: 'Bearer ' + o.key, 'content-length': String(size) }, body: require('fs').createReadStream(abs), duplex: 'half' }); return r.ok || null; };
   let conn = []; // Connectors ที่ลูกค้าเชื่อมไว้บนเว็บ (Gmail, Drive, Sheets, Calendar, MCP อื่น ๆ) ผ่าน /v1/mcp · token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่องนี้
   if (o.cowork) try { const d = await (await api('/v1/mcp/tools')).json(); conn = (d.tools || []).slice(0, 60).map(x => ({ type: 'function', function: { name: x.name, description: x.description, parameters: x.parameters || { type: 'object', properties: {} } } })); } catch { conn = []; }
   if (o.cowork && conn.length) events.push({ type: 'info', text: 'Connectors: ' + [...new Set(conn.map(x => x.function.name.replace(/^rmcp_\d+_/, '').split('_')[0]))].slice(0, 8).join(', '), t: Date.now() });
@@ -128,6 +133,7 @@ async function turn(o, before) {
       }
       return 'Error: the video is still processing after ~16 minutes; it will appear in the website\'s video list when done';
     }
+    if (o.cowork && CLIP && n === 'video_clip') { try { return await CLIP.clipTool(a, { root: ROOT, api, signal: ac.signal, events }); } catch (e) { return 'Error: ' + e.message; } }
     if (o.cowork && n === 'look_at_image') {
       const b64 = await readB64(a.path), type = mimeOf(a.path); if (!type.startsWith('image/')) return 'Error: use read_document for PDF/Office files';
       const r = await api('/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: o.model, stream: false, max_tokens: 4000, messages: [{ role: 'user', content: [{ type: 'text', text: String(a.question || 'Transcribe all text in this image exactly (keep numbers and table layout), then describe anything else important.') }, { type: 'image_url', image_url: { url: `data:${type};base64,${b64}` } }] }] }) });
@@ -176,11 +182,18 @@ async function turn(o, before) {
 
 // ไฟล์ที่เปลี่ยน: สแกนโฟลเดอร์ (กฎเดียวกับแอป: ข้าม node_modules/dist/ไบนารี) แล้วเทียบกับตอนเริ่ม
 const SKIPDIR = /^(node_modules|\.git|__pycache__|\.venv|venv|\.cache|\.kyber-tmp)$/; // .kyber-tmp = ผลเครื่องมือยาวที่ตัวคุมรอบเก็บไว้ ไม่ใช่ไฟล์งาน
+const BIG = 2e6, sent = new Map(); let upload = null; // ไฟล์ที่อัปขึ้น R2 แล้ว (path → size:mtime)
 async function allFiles(dir = ROOT, out = []) { // Kyber Harness: ทุกไฟล์ในโฟลเดอร์งาน (ไฟล์ไบนารีเป็น base64) ไม่เกิน 300 ไฟล์ / ไฟล์ละ 15MB
   for (const it of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (out.length >= 300) break; const a = path.join(dir, it.name);
     if (it.isDirectory()) { if (!SKIPDIR.test(it.name)) await allFiles(a, out); continue; }
-    const st = await fs.stat(a).catch(() => null); if (!st || st.size > 15e6) continue;
+    const st = await fs.stat(a).catch(() => null); if (!st) continue;
+    const rel = path.relative(ROOT, a).split(path.sep).join('/');
+    if (st.size > BIG && upload) { // ไฟล์ใหญ่ (วิดีโอ/คลิป): อัปตรงเข้า R2 ไม่ฝังใน JSON · ไม่เปลี่ยน = ไม่อัปซ้ำ
+      const sig = st.size + ':' + st.mtimeMs; if (sent.get(rel) !== sig) { if (st.size > 300e6) continue; const r = await upload(rel, a, st.size).catch(() => null); if (!r) continue; sent.set(rel, sig); }
+      out.push({ path: rel, size: st.size, mtime: st.mtimeMs, uploaded: true }); continue;
+    }
+    if (st.size > 15e6) continue;
     const buf = await fs.readFile(a), bin = buf.includes(0) || !/\.(txt|md|csv|json|html?|css|js|py|xml|ya?ml|tsv|log|sql)$/i.test(it.name);
     out.push({ path: path.relative(ROOT, a).split(path.sep).join('/'), size: st.size, mtime: st.mtimeMs, content: bin ? 'data:application/octet-stream;base64,' + buf.toString('base64') : buf.toString('utf8') });
   }

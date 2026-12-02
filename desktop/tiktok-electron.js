@@ -59,6 +59,8 @@ function register({ h, getSettings, SITE, userData, getMain, appVersion }) {
     const s = store.get(), name = path.basename(file), w = winOf(acc, false);
     log(acc, `เตรียมคลิป ${name}`);
     let cap = { product: '', caption: '' };
+    const side = (() => { try { return fs.readFileSync(file + '.caption.txt', 'utf8').trim(); } catch { return ''; } })(); // คลิปที่ส่งมาจาก Kyber Harness มีแคปชันที่ AI ตัดคลิปเขียนไว้แล้ว
+    if (side) { cap.caption = side.slice(0, 2200); log(acc, 'ใช้แคปชันจาก Kyber Harness'); } else
     try {
       const model = await pickModel(acc.captionModel, /^gemini-3\.8-flash$/); if (!model) throw new Error('ไม่มีโมเดลอ่านรูปในแพลน');
       cap = await TT.aiCaption({ post: b => api('/v1/chat/completions', { method: 'POST', body: JSON.stringify(b) }), model, frames: await grabFrames(file), products: acc.products || [], fileName: name, style: acc.style || '' });
@@ -105,6 +107,13 @@ function register({ h, getSettings, SITE, userData, getMain, appVersion }) {
   h('desk:ttShow', (e, id) => { const acc = store.get().accounts.find(a => a.id === id); if (acc) winOf(acc, true); return true; });
   h('desk:ttPickFolder', async (e, id) => { const r = await dialog.showOpenDialog({ properties: ['openDirectory'], title: 'เลือกโฟลเดอร์คลิปของบัญชีนี้' }); if (r.canceled || !r.filePaths[0]) return pub(); store.set(s => { const a = s.accounts.find(x => x.id === id); if (a) { a.folder = r.filePaths[0]; a.emptyNoted = false; } }); return pub(); });
   h('desk:ttUpdate', (e, id, patch = {}) => { store.set(s => { const a = s.accounts.find(x => x.id === id); if (!a) return; if (Array.isArray(patch.products)) a.products = patch.products.map(x => String(x).trim()).filter(Boolean).slice(0, 300); if (typeof patch.style === 'string') a.style = patch.style.slice(0, 500); if (typeof patch.label === 'string') a.label = patch.label.slice(0, 40); if (typeof patch.captionModel === 'string') a.captionModel = patch.captionModel.slice(0, 80); if (typeof patch.assistModel === 'string') a.assistModel = patch.assistModel.slice(0, 80); if (typeof patch.assistOff === 'boolean') a.assistOff = patch.assistOff; if (patch.settings) a.settings = { ...a.settings, ...Object.fromEntries(Object.entries(patch.settings).filter(([k]) => ['perDay', 'gapMin', 'from', 'to'].includes(k))) }; if (patch.resume) { a.paused = null; a.nextAt = 0; a.emptyNoted = false; } }); return pub(); });
+  h('desk:ttImport', (e, id, name, data, caption) => { // คลิปจาก Kyber Harness (AI ตัดคลิป) → โฟลเดอร์ของบัญชี + แคปชันคู่กัน
+    const acc = store.get().accounts.find(a => a.id === id); if (!acc?.folder) throw new Error('บัญชีนี้ยังไม่ได้เลือกโฟลเดอร์คลิป');
+    const base = path.basename(String(name || 'clip.mp4')).replace(/[^\w.\-ก-๙ ]/g, '_'); if (!TT.VIDEO_RE.test(base)) throw new Error('รองรับเฉพาะไฟล์วิดีโอ');
+    const buf = Buffer.from(data); if (!buf.length || buf.length > 300e6) throw new Error('ไฟล์ไม่ถูกต้อง');
+    const out = path.join(acc.folder, base); fs.writeFileSync(out, buf); if (caption) fs.writeFileSync(out + '.caption.txt', String(caption).slice(0, 2200));
+    return pub();
+  });
   h('desk:ttRemove', (e, id) => { wins.get(id)?.destroy(); wins.delete(id); store.set(s => { s.accounts = s.accounts.filter(a => a.id !== id); delete s.posted[id]; }); return pub(); });
   h('desk:ttRun', async (e, on) => { if (on && !store.get().consent) throw new Error('ต้องยอมรับเงื่อนไขก่อน'); if (on && !await allowed()) throw new Error('TikTok Auto ใช้ได้กับแพลนที่ชำระเงินเท่านั้น'); store.set(s => { s.running = !!on; }); if (on) { startLoop(); tick().catch(() => {}); } else stopLoop(); log(null, on ? 'เริ่มทำงาน' : 'หยุดทำงาน'); return pub(); });
   h('desk:ttNow', async (e, id) => { if (!await allowed()) throw new Error('TikTok Auto ใช้ได้กับแพลนที่ชำระเงินเท่านั้น'); const s = store.get(), acc = s.accounts.find(a => a.id === id); if (!acc) throw new Error('ไม่พบบัญชี'); if (busy) throw new Error('กำลังโพสต์อีกคลิปอยู่'); const file = TT.pendingVideos(acc, s.posted)[0]; if (!file) throw new Error('ไม่มีคลิปใหม่ในโฟลเดอร์'); busy = true; try { await postOne(acc, file); } finally { busy = false; } return pub(); });

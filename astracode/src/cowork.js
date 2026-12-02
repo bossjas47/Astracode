@@ -7,7 +7,8 @@ import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
-  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
+  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300,
+  CW_BIG = 8e6, CW_UP_MAX = 95e6; // ไฟล์ใหญ่ (วิดีโอ): ไม่ฝังใน JSON · เครื่องโหลด/อัปตรงกับ R2 ผ่าน /v1/cowork/file · อัปโหลดจากเว็บได้ถึง ~95MB ต่อไฟล์
 export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูกปิดไปแล้ว (เคยล็อกชื่อไว้จน Harness ใช้ไม่ได้)
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;
@@ -52,6 +53,7 @@ export async function finishCowork(env, id, res) {
     for (const f of res.files.slice(0, CW_FILES)) {
       const p = cleanPath(f.path); if (!p) continue; const old = keep.get(p);
       if (old && old.mtime === f.mtime && old.size === f.size) continue;
+      if (f.uploaded) { keep.set(p, { path: p, size: f.size, mtime: f.mtime, at: Date.now(), by: old?.by || 'ai', big: true }); continue; } // เครื่องอัปขึ้น R2 เองแล้ว (ไฟล์ใหญ่)
       const m = /^data:[\w/.+-]+;base64,(.*)$/s.exec(f.content || ''), body = m ? b64(m[1]) : new TextEncoder().encode(String(f.content ?? ''));
       await env.SLIPS.put(r2key(t, p), body, { httpMetadata: { contentType: mimeOf(p) } });
       keep.set(p, { path: p, size: body.length, mtime: f.mtime, at: Date.now(), by: old?.by || 'ai' });
@@ -80,7 +82,7 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   // ไฟล์ทั้งหมดของงาน (เผื่อเครื่องถูกปิดไปแล้ว ต้องวางไฟล์ใหม่) · DO ตัดสินเองว่าต้องส่งไหม
   const files = [];
   let total = 0; // ส่งไฟล์ไปวางใหม่ได้ไม่เกิน ~25MB ต่อรอบ (เกินนี้ใช้ไฟล์ที่ยังอยู่ในเครื่อง)
-  if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
+  if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if (f.big || f.size > CW_BIG) { files.push({ path: f.path, url: siteUrl(env) + '/v1/cowork/file?path=' + encodeURIComponent(f.path), size: f.size }); continue; } if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
   const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
@@ -111,6 +113,11 @@ export async function coworkApi(req, env, u, path, M, url) {
     const files = JSON.parse(t.files || '[]'), map = new Map(files.map(f => [f.path, f])); let total = 0;
     for (const f of (Array.isArray(list) ? list : []).slice(0, 20)) {
       const p = cleanPath(f.name); if (!p) continue;
+      if (f.up) { // อัปโหลดไว้ก่อนแล้วผ่าน /api/cowork/upload (ไฟล์ใหญ่ เช่น วิดีโอ): ย้ายเข้าโฟลเดอร์งาน
+        const src = `cowork-up/${u.id}/${String(f.up).replace(/[^\w-]/g, '')}`, o = await env.SLIPS.get(src); if (!o) throw new Error('ไฟล์ที่อัปโหลดหมดอายุแล้ว อัปโหลดใหม่อีกครั้ง');
+        await env.SLIPS.put(r2key(t, p), o.body, { httpMetadata: { contentType: mimeOf(p) } }); await env.SLIPS.delete(src).catch(() => {});
+        map.set(p, { path: p, size: o.size, mtime: Date.now(), at: Date.now(), by: 'user', big: o.size > CW_BIG }); continue;
+      }
       const body = f.b64 ? b64(String(f.b64)) : new TextEncoder().encode(String(f.text ?? '')); total += body.length;
       if (body.length > CW_FILE_MAX || total > CW_IN_MAX) throw new Error('ไฟล์ใหญ่เกิน (ไฟล์ละไม่เกิน 15MB รวมไม่เกิน 25MB ต่อครั้ง)');
       await env.SLIPS.put(r2key(t, p), body, { httpMetadata: { contentType: mimeOf(p) } });
@@ -127,6 +134,13 @@ export async function coworkApi(req, env, u, path, M, url) {
     try { await putInputs(t, b.files); await startTurn(env, u, t, prompt, m, false); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
+  }
+  if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
+    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
+    const len = +req.headers.get('content-length') || 0; if (!len) return err('ไม่มีไฟล์'); if (len > CW_UP_MAX) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${Math.round(CW_UP_MAX / 1e6)}MB ต่อไฟล์) · ลดความละเอียดหรือตัดให้สั้นลงก่อน`, 413);
+    const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
+    return json({ up: tok, size: len });
   }
   const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live)?$/); if (!r) return err('not found', 404);
   const t = await DB.prepare('SELECT * FROM cowork_tasks WHERE id=? AND user_id=?').bind(+r[1], u.id).first(); if (!t) return err('ไม่พบงาน', 404);
@@ -206,4 +220,33 @@ export async function dispatchCowork(env) {
     try { await startTurn(env, u, { ...t, status: 'idle' }, p.prompt, m, !!p.follow, true); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานจากคิวไม่สำเร็จ: ' + e.message }).catch(() => {}); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานจากคิวไม่สำเร็จ', t.id).run(); }
   }
+}
+
+// เรียกจากเครื่องของงาน (key ของงานนั้น): โหลด/อัปไฟล์ใหญ่ตรงกับ R2 · ถอดเสียงพร้อมเวลาสำหรับตัดคลิป
+export async function coworkV1(req, env, k, path, url, out, fail) {
+  await ensureCowork(env);
+  if (path === '/v1/transcribe' && req.method === 'POST') {
+    const { meetModel, ask, parseLines } = await import('./meetings.js'), { usageStatus } = await import('./core.js');
+    const m = await meetModel(env); if (!m) return fail('ยังไม่ได้ตั้งโมเดลถอดเสียง (หลังบ้าน → ตั้งค่า → AI ประชุม)', 503);
+    const plan = await planOf(env, k), st = await usageStatus(env, k, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota');
+    const b = await req.json().catch(() => ({})), audio = String(b.audio || ''); if (!audio || audio.length > 12e6) return fail('ส่งเสียง WAV (base64) ไม่เกิน ~8MB ต่อช่วง');
+    const sys = `You transcribe one part of a video's audio for subtitles. Output ONLY JSON lines, one per short phrase (max ~12 words or ~40 Thai characters, so each fits one subtitle line), nothing else:
+{"t": <start second within THIS audio part>, "e": <end second>, "x": "<exact words>"}
+Rules: transcribe in the language actually spoken (Thai stays Thai); do not translate or summarize; leave out pure filler sounds; timestamps must be accurate to ~0.3 s. If there is no speech, output nothing.`;
+    try {
+      const text = await ask(env, k, m, plan, [{ role: 'user', content: [{ type: 'text', text: String(b.context || 'Video audio part.').slice(0, 500) }, { type: 'input_audio', input_audio: { data: audio, format: 'wav' } }] }], { system: sys, src: 'clip' });
+      const raw = String(text).replace(/^```\w*\n?|```$/gm, ''), lines = [];
+      for (const l of raw.split('\n')) { const x = l.trim().replace(/,$/, ''); if (!x.startsWith('{')) continue; try { const o = JSON.parse(x); if (String(o.x || '').trim()) lines.push({ t: Math.max(0, +o.t || 0), e: Math.max(+o.e || 0, (+o.t || 0) + 0.5), x: String(o.x).trim().slice(0, 300) }); } catch { /* ข้าม */ } }
+      return out({ lines: lines.length ? lines : parseLines(text).map(l => ({ t: l.t, e: l.t + 2, x: l.x })) });
+    } catch (e) { return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
+  }
+  const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
+  const p = cleanPath(url.searchParams.get('path')); if (!p || !env.SLIPS) return fail('ไม่พบไฟล์', 404);
+  if (req.method === 'GET') { const o = await env.SLIPS.get(r2key(t, p)); return o ? new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-length': String(o.size) } }) : fail('ไม่พบไฟล์', 404); }
+  if (req.method === 'PUT') {
+    const len = +req.headers.get('content-length') || 0; if (!len || len > 300e6) return fail('ขนาดไฟล์ไม่ถูกต้อง (ไม่เกิน 300MB)', 413);
+    await env.SLIPS.put(r2key(t, p), req.body, { httpMetadata: { contentType: mimeOf(p) } });
+    return out({ ok: true, path: p, size: len });
+  }
+  return fail('not found', 404);
 }
