@@ -167,3 +167,8 @@ test('packTokensOf: converts pack credit taken (baht) into pack tokens via the p
   assert.equal(await packTokensOf(env, [{ id: 16, take: 1.33 }]), 1e6);
   assert.equal(await packTokensOf(env, [{ id: 16, take: 0.665 }, { id: 99, take: 5 }]), 5e5, 'credits without a pack reference are not counted');
 });
+
+test('schema guard: adding a column to NEW_COLS without bumping SCHEMA_VER fails here (the new column would never be created in production and every query using it would crash)', async () => {
+  const { NEW_COLS, SCHEMA_FINGERPRINT } = await import('../src/core.js');
+  assert.equal(SCHEMA_FINGERPRINT, 'cols:' + NEW_COLS.length, 'NEW_COLS changed: bump SCHEMA_VER in core.js, then update SCHEMA_FINGERPRINT to cols:' + NEW_COLS.length);
+});
