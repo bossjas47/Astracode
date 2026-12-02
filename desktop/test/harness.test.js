@@ -666,3 +666,11 @@ test('desktop app tasks: the first message also suggests the open skills (fronte
   assert.match(skillsFor('ทำหน้าเว็บ landing ขายเสื้อ', loaded), /load with the skill tool before you start this task: frontend-design/);
   assert.doesNotMatch(skillsFor('ทำหน้าเว็บ landing ขายเสื้ออีกหน้า', loaded), /frontend-design/, 'not repeated');
 });
+
+test('helper agents: explore takes a breadth, plan ends with critical files, all helpers share the report/privacy rules; team workers restate their job and report done/blocked', () => {
+  const { SUB_ROLE } = require('../agenttools');
+  assert.match(SUB_ROLE.explore, /quick = one targeted lookup/); assert.match(SUB_ROLE.plan, /Critical files/);
+  for (const k of ['explore', 'plan', 'general']) assert.match(SUB_ROLE[k], /never the user's approval/);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'swarm.js'), 'utf8');
+  assert.match(sw, /restating your job/); assert.match(sw, /"done:" or "blocked: <reason>"/);
+});
