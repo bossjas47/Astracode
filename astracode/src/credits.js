@@ -68,9 +68,19 @@ export async function modelCreditIds(env, uid, now = Date.now()) {
 export async function useModelCredit(env, uid, mid, cost, now = Date.now()) {
   await mcEnsure(env);
   const rows = (await env.DB.prepare(`SELECT id, amount-used rem FROM model_credits WHERE user_id=? AND expires_at>? AND used<amount AND ${covers} ORDER BY expires_at`).bind(uid, now, String(mid)).all()).results;
-  let rest = cost;
-  for (const r of rows) { if (rest <= 0) break; const take = Math.min(r.rem, rest); await env.DB.prepare('UPDATE model_credits SET used=MIN(amount, used+?) WHERE id=? AND used<amount').bind(take, r.id).run(); rest -= take; }
-  return rows.length > 0;
+  let rest = cost; const taken = [];
+  for (const r of rows) { if (rest <= 0) break; const take = Math.min(r.rem, rest); await env.DB.prepare('UPDATE model_credits SET used=MIN(amount, used+?) WHERE id=? AND used<amount').bind(take, r.id).run(); rest -= take; taken.push({ id: r.id, take }); }
+  return taken; // [{id, take}] เครดิตที่หักไป (บาทต้นทุน) · ว่าง = ไม่มีเครดิตครอบคลุมโมเดลนี้
+}
+// แปลงเครดิตที่หักไปเป็น "token ของแพ็ก" (ตามโมเดลอ้างอิงของแพ็ก) ให้ตรงกับตัวเลขที่ลูกค้าเห็นบนการ์ดแพ็ก · เครดิตที่ไม่ใช่แพ็ก = ไม่นับ
+export async function packTokensOf(env, taken) {
+  if (!taken?.length) return 0;
+  let t = 0;
+  for (const x of taken) {
+    const r = await env.DB.prepare("SELECT m.cost_in FROM model_credits c JOIN token_packs p ON 'แพ็ก '||p.name = REPLACE(c.note,' (แถม)','') JOIN models m ON m.id=p.ref_model WHERE c.id=?").bind(x.id).first().catch(() => null);
+    if (r?.cost_in > 0) t += x.take / r.cost_in * 1e6;
+  }
+  return Math.round(t);
 }
 export async function modelCredits(env, uid, now = Date.now()) {
   await mcEnsure(env);
