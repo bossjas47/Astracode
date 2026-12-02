@@ -9,7 +9,7 @@ WORKDIR /srv
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY app/ ./app/
-COPY server.js browser.js pyexec.js clip.js ./
+COPY server.js browser.js pyexec.js ./
 ENV WORK=/work NODE_ENV=production CHROME=/usr/bin/chromium PIP_BREAK_SYSTEM_PACKAGES=1
 EXPOSE 8080
 CMD ["node", "server.js"]

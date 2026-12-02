@@ -2,12 +2,13 @@
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
 // ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Pro ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
-import { err, json, limited, planOf, rand, sha, allowedModels } from './core.js';
+import { err, json, limited, planOf, rand, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
   CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300,
+  CW_KEEP_BIG = 7 * 864e5, CW_SEC_COST = 0.0007, // วิดีโอต้นฉบับ (ไฟล์ใหญ่ที่ลูกค้าอัป) เก็บ 7 วัน · เวลาเครื่องเรนเดอร์คลิปหักลิมิต ~฿2.5/ชม. (ต้นทุนเครื่อง standard-1)
   CW_BIG = 8e6, CW_UP_MAX = 95e6, CW_UP_BIG = 2e9, CW_PART = 50e6; // ไฟล์ใหญ่กว่า ~95MB: อัปแบบแบ่งชิ้น (R2 multipart ชิ้นละ 50MB) ได้ถึง 2GB (ดิสก์เครื่องเสมือน 8GB ต้องเหลือที่ให้คลิปที่เรนเดอร์) // ไฟล์ใหญ่ (วิดีโอ): ไม่ฝังใน JSON · เครื่องโหลด/อัปตรงกับ R2 ผ่าน /v1/cowork/file · อัปโหลดจากเว็บได้ถึง ~95MB ต่อไฟล์
 export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูกปิดไปแล้ว (เคยล็อกชื่อไว้จน Harness ใช้ไม่ได้)
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
@@ -284,6 +285,12 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
     } catch (e) { return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
   }
   const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
+  if (path === '/v1/cowork/usage' && req.method === 'POST') { // เวลาเครื่องที่ใช้เรนเดอร์/ถอดไฟล์วิดีโอ → หักลิมิตตามต้นทุนจริง (แอป Desktop เรนเดอร์บนคอมลูกค้า ไม่ถูกหัก)
+    const sec = Math.min(4 * 3600, Math.max(0, +(await req.json().catch(() => ({}))).seconds || 0)); if (!sec) return out({ ok: true });
+    const plan = await planOf(env, k), cost = Math.round(sec * CW_SEC_COST * 10000) / 10000, now = Date.now(); await touchWindows(env, k.id, now, plan).catch(() => {});
+    await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'render')").bind(k.id, plan?.price > 0 ? cost : 0, cost, now).run();
+    return out({ ok: true, cost_thb: cost });
+  }
   if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า (เพิ่มทีละข้อ · ซ้ำไม่บันทึก · เต็มแล้วตัดข้อเก่าสุด)
     const add = String((await req.json().catch(() => ({}))).fact || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (add.length < 4) return fail('ข้อความสั้นเกินไป');
     const lines = (await memOf(env, k.id)).split('\n').map(x => x.trim()).filter(Boolean); if (lines.some(l => l.replace(/^- /, '').toLowerCase() === add.toLowerCase())) return out({ ok: true, dup: true });
@@ -329,4 +336,17 @@ footer{border-top:1px solid var(--rule);padding:14px 16px;text-align:center;colo
 <h1>${esc(name)}</h1>${view}<div class="row"><a class="btn" href="${raw}" download>ดาวน์โหลด</a><a class="btn acc" href="/?ref=share">ลองทำแบบนี้ด้วย Kyber</a></div></main>
 <footer>ทำด้วย <a href="/">Kyber Harness</a> · AI ทำงานแทนบนคลาวด์</footer></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'", 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
+}
+
+// ลบวิดีโอต้นฉบับที่ลูกค้าอัป (ไฟล์ใหญ่) ที่เก็บเกิน 7 วัน · คลิปที่ AI ตัดแล้วเก็บไว้ · คืนจำนวนไฟล์ที่ลบ
+export async function coworkCleanup(env, now = Date.now()) {
+  if (!env.SLIPS) return 0; await ensureCowork(env); let n = 0;
+  const rows = (await env.DB.prepare("SELECT id, user_id, files FROM cowork_tasks WHERE files LIKE '%\"big\":true%' AND status<>'running' AND updated_at<? LIMIT 200").bind(now - CW_KEEP_BIG).all()).results;
+  for (const t of rows) {
+    const files = JSON.parse(t.files || '[]'), keep = [];
+    for (const f of files) { if (f.big && f.by === 'user' && (f.at || 0) < now - CW_KEEP_BIG) { await env.SLIPS.delete(r2key(t, f.path)).catch(() => {}); n++; } else keep.push(f); }
+    if (keep.length !== files.length) await env.DB.prepare('UPDATE cowork_tasks SET files=? WHERE id=?').bind(JSON.stringify(keep), t.id).run();
+  }
+  for (const k of (await env.SLIPS.list?.({ prefix: 'cowork-up/' }).catch(() => null))?.objects || []) if (k.uploaded && +new Date(k.uploaded) < now - 864e5) { await env.SLIPS.delete(k.key).catch(() => {}); n++; } // อัปค้างไว้แต่ไม่ได้สั่งงาน > 1 วัน
+  return n;
 }

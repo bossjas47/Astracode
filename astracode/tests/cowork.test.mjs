@@ -187,3 +187,24 @@ test('Harness GB uploads: multipart start → parts → done, then the file atta
   assert.equal(cr.status, 200, JSON.stringify(cr.data));
   assert.equal(new TextDecoder().decode(m.get(`cowork/${u.id}/${id}/big.mp4`)), 'abcdefg');
 });
+
+test('Harness clip protections: render time is charged to the plan limit at machine cost; uploaded source videos are deleted after 7 days, clips stay', async () => {
+  const m = new Map(), SLIPS = { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => m.has(k) ? { body: m.get(k), size: m.get(k).length, arrayBuffer: async () => m.get(k).buffer } : null, delete: async k => { m.delete(k); }, list: async () => ({ objects: [] }) };
+  const starts = [], AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async (url, init) => { starts.push({ url, body: init?.body ? JSON.parse(init.body) : null }); return new Response('ok'); } }) };
+  const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS }); await t.json('/api/version');
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 100, price: 749 });
+  t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const id = (await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'ตัดคลิป', files: [{ name: 'a.txt', text: 'x' }] } })).data.id;
+  const run = starts.find(s => s.url.endsWith('/start')).body.run;
+  const r = await t.json('/v1/cowork/usage', { method: 'POST', headers: { authorization: 'Bearer ' + run.key }, body: { seconds: 600 } });
+  assert.equal(r.status, 200); assert.equal(r.data.cost_thb, 0.42);
+  assert.equal(t.DB.raw.prepare("SELECT units FROM usage WHERE user_id=? AND src='render'").get(u.id).units, 0.42);
+  const old = Date.now() - 8 * 864e5;
+  t.DB.raw.prepare('UPDATE cowork_tasks SET status=?, updated_at=?, files=? WHERE id=?').run('done', old, JSON.stringify([{ path: 'talk.mp4', size: 9e8, by: 'user', big: true, at: old }, { path: 'clips/clip1.mp4', size: 6e6, by: 'ai', big: true, at: old }]), id);
+  m.set(`cowork/${u.id}/${id}/talk.mp4`, new Uint8Array(3)); m.set(`cowork/${u.id}/${id}/clips/clip1.mp4`, new Uint8Array(3));
+  const { coworkCleanup } = await import('../src/cowork.js');
+  assert.equal(await coworkCleanup({ DB: t.DB, SLIPS }), 1);
+  assert.ok(!m.has(`cowork/${u.id}/${id}/talk.mp4`) && m.has(`cowork/${u.id}/${id}/clips/clip1.mp4`));
+  assert.deepEqual(JSON.parse(t.DB.raw.prepare('SELECT files FROM cowork_tasks WHERE id=?').get(id).files).map(f => f.path), ['clips/clip1.mp4']);
+});

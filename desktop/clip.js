@@ -1,20 +1,24 @@
-// AI ตัดคลิปใน Kyber Harness (เครื่องเสมือนบนคลาวด์ · ffmpeg)
+// AI ตัดคลิปใน Kyber Harness (ffmpeg) · ใช้ทั้งเครื่องเสมือนบนคลาวด์และแอป Desktop (เรนเดอร์บนคอมลูกค้า ไม่ต้องอัปโหลด)
 // analyze: ถอดเสียงพร้อมเวลา (ส่งเสียงทีละ 3 นาทีไป /v1/transcribe) → clips/transcript.json
 // render: อ่าน clips/edit.json (ลูกค้าแก้เองได้ แล้วสั่งเรนเดอร์ใหม่) → คลิป 9:16 พร้อมซับไทย · ตัดช่วงเงียบ · ปก
 const { execFile } = require('child_process');
 const fs = require('fs/promises');
 const path = require('path');
 
+let BIN = process.env.KYBER_FFMPEG || 'ffmpeg';
+const FONTS_DIR = process.platform === 'win32' ? "'C\\:/Windows/Fonts'" : '/usr/share/fonts'; // ฟอนต์ไทยของระบบ (Windows: Leelawadee UI/Tahoma) // แอป Desktop ตั้งเป็น ffmpeg ที่แนบมากับแอป
+const setFfmpeg = p => { if (p) BIN = p; };
 const run = (cmd, args, { signal, timeout = 30 * 60e3 } = {}) => new Promise((ok, no) => {
-  execFile(cmd, args, { maxBuffer: 64e6, timeout, signal }, (e, stdout, stderr) => e ? no(new Error(String(stderr || e.message).split('\n').filter(Boolean).slice(-4).join(' | ').slice(0, 600))) : ok({ stdout, stderr }));
+  execFile(cmd === 'ffmpeg' ? BIN : cmd, args, { maxBuffer: 64e6, timeout, signal }, (e, stdout, stderr) => e ? no(new Error(String(stderr || e.message).split('\n').filter(Boolean).slice(-4).join(' | ').slice(0, 600))) : ok({ stdout, stderr }));
 });
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 const r2 = x => Math.round(x * 100) / 100;
 
-async function probe(abs) {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', abs]);
-  const j = JSON.parse(stdout), v = (j.streams || []).find(s => s.codec_type === 'video'), a = (j.streams || []).find(s => s.codec_type === 'audio');
-  return { duration: num(j.format?.duration), width: v?.width || 0, height: v?.height || 0, audio: !!a, size: num(j.format?.size) };
+async function probe(abs) { // อ่านจาก ffmpeg -i (ไม่ต้องมี ffprobe: แอป Desktop แนบมาแค่ ffmpeg)
+  const info = await new Promise(ok => execFile(BIN, ['-hide_banner', '-i', abs], { maxBuffer: 8e6 }, (e, o, err) => ok(String(err || ''))));
+  const d = info.match(/Duration: (\d+):(\d+):([\d.]+)/), v = info.match(/Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})/);
+  if (!d) throw new Error('อ่านไฟล์วิดีโอไม่ได้ (ไฟล์เสียหรือไม่ใช่วิดีโอ)');
+  return { duration: +d[1] * 3600 + +d[2] * 60 + +d[3], width: v ? +v[1] : 0, height: v ? +v[2] : 0, audio: /Stream #[^\n]*Audio:/.test(info), size: await fs.stat(abs).then(s => s.size, () => 0) };
 }
 
 // ถอดเสียงทั้งไฟล์: แบ่งช่วงละ 180 วินาที (WAV 16kHz mono ~5.7MB) · ส่งพร้อมกันทีละ 3 ช่วง · เวลาเทียบจากต้นวิดีโอ
@@ -60,7 +64,7 @@ const assColor = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''))
 function assFile(subs, { W, H, style = {} }) {
   const size = Math.round(num(style.font_size, 88) * (W / 1080)), pos = style.position === 'top' ? 8 : style.position === 'middle' ? 5 : 2;
   const marginV = Math.round((style.position === 'middle' ? 0 : num(style.margin, 220)) * (H / 1920));
-  const head = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: K,${String(style.font || 'Loma').replace(/,/g, '')},${size},${assColor(style.color || '#FFFFFF')},${assColor(style.color || '#FFFFFF')},${assColor(style.outline_color || '#000000')},&H80000000,-1,0,0,0,100,100,0,0,1,${num(style.outline, 5)},1,${pos},60,60,${marginV},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+  const head = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: K,${String(style.font || (process.platform === 'win32' ? 'Leelawadee UI' : 'Loma')).replace(/,/g, '')},${size},${assColor(style.color || '#FFFFFF')},${assColor(style.color || '#FFFFFF')},${assColor(style.outline_color || '#000000')},&H80000000,-1,0,0,0,100,100,0,0,1,${num(style.outline, 5)},1,${pos},60,60,${marginV},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
   const esc = t => String(t).replace(/\\/g, '').replace(/[{}]/g, '').replace(/\r?\n/g, '\\N');
   return head + subs.filter(s => s.e > s.t && String(s.x).trim()).map(s => `Dialogue: 0,${assTime(s.t)},${assTime(s.e)},K,,0,0,0,,${style.highlight ? `{\\c${assColor(style.highlight)}}` : ''}${esc(s.x)}`).join('\n') + '\n';
 }
@@ -85,7 +89,7 @@ async function renderClip(src, info, c, transcript, { root, signal, style }) {
   const segs = parts.map((p, i) => `[0:v]trim=${p.a}:${p.b},setpts=PTS-STARTPTS[v${i}];` + (info.audio ? `[0:a]atrim=${p.a}:${p.b},asetpts=PTS-STARTPTS[a${i}];` : '')).join('');
   const cat = parts.map((_, i) => `[v${i}]` + (info.audio ? `[a${i}]` : '')).join('') + `concat=n=${parts.length}:v=1:a=${info.audio ? 1 : 0}[cv]` + (info.audio ? '[ca]' : '') + ';';
   const assEsc = ass.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
-  const graph = `${segs}${cat}[cv]${frame},subtitles='${assEsc}':fontsdir=/usr/share/fonts[outv]`;
+  const graph = `${segs}${cat}[cv]${frame},subtitles='${assEsc}':fontsdir=${FONTS_DIR}[outv]`;
   const args = ['-y', '-v', 'error', '-ss', String(Math.max(0, start - 1)), '-i', src, '-filter_complex', graph.replace(/trim=([\d.]+):([\d.]+)/g, (m, a, b) => `trim=${r2(+a - Math.max(0, start - 1))}:${r2(+b - Math.max(0, start - 1))}`), '-map', '[outv]'];
   if (info.audio) args.push('-map', '[ca]', '-c:a', 'aac', '-b:a', '128k');
   args.push('-c:v', 'libx264', '-preset', 'veryfast', '-b:v', vertical ? '2400k' : '3000k', '-maxrate', '3500k', '-bufsize', '6000k', '-r', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out);
@@ -96,7 +100,8 @@ async function renderClip(src, info, c, transcript, { root, signal, style }) {
   const title = String(c.cover_text ?? c.title ?? '').trim().slice(0, 60);
   const tf = path.join(dir, `.${id}.txt`); await fs.writeFile(tf, title);
   const font = await thaiFont();
-  const draw = title && font ? `,drawbox=y=0:w=iw:h=ih*0.28:color=black@0.45:t=fill,drawtext=fontfile=${font}:textfile='${tf.replace(/'/g, "\\'")}':fontcolor=white:fontsize=w/11:x=(w-text_w)/2:y=h*0.1:borderw=6:bordercolor=black` : '';
+  const fontEsc = font.replace(/\\/g, '/').replace(/:/g, '\\:');
+  const draw = title && font ? `,drawbox=y=0:w=iw:h=ih*0.28:color=black@0.45:t=fill,drawtext=fontfile='${fontEsc}':textfile='${tf.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'")}':fontcolor=white:fontsize=w/11:x=(w-text_w)/2:y=h*0.1:borderw=6:bordercolor=black` : '';
   await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(coverAt), '-i', out, '-frames:v', '1', '-vf', `scale=${W}:${H}${draw}`, '-q:v', '3', cover], { signal }).catch(() => {});
   await fs.rm(tf, { force: true });
   const st = await fs.stat(out);
@@ -106,7 +111,7 @@ async function renderClip(src, info, c, transcript, { root, signal, style }) {
 let fontPath; // ฟอนต์ไทยตัวหนาสำหรับปก (แพ็กเกจ tlwg มีทั้ง .otf และ .ttf แล้วแต่รุ่น)
 async function thaiFont() {
   if (fontPath !== undefined) return fontPath;
-  for (const f of ['/usr/share/fonts/opentype/tlwg/Loma-Bold.otf', '/usr/share/fonts/truetype/tlwg/Loma-Bold.ttf', '/usr/share/fonts/opentype/tlwg/Kinnari-Bold.otf', '/usr/share/fonts/truetype/tlwg/Kinnari-Bold.ttf']) if (await fs.access(f).then(() => true, () => false)) return (fontPath = f);
+  for (const f of ['C:/Windows/Fonts/LeelaUIb.ttf', 'C:/Windows/Fonts/tahomabd.ttf', '/System/Library/Fonts/Supplemental/Thonburi.ttc', '/usr/share/fonts/opentype/tlwg/Loma-Bold.otf', '/usr/share/fonts/truetype/tlwg/Loma-Bold.ttf', '/usr/share/fonts/opentype/tlwg/Kinnari-Bold.otf', '/usr/share/fonts/truetype/tlwg/Kinnari-Bold.ttf']) if (await fs.access(f).then(() => true, () => false)) return (fontPath = f);
   return (fontPath = '');
 }
 
@@ -154,4 +159,4 @@ async function clipTool(a, { root, api, signal, events }) {
   return 'Error: unknown action';
 }
 
-module.exports = { CLIP_TOOL, clipTool, probe, transcribe, speechParts, mapper, assFile, renderClip };
+module.exports = { CLIP_TOOL, clipTool, setFfmpeg, probe, transcribe, speechParts, mapper, assFile, renderClip };

@@ -24,7 +24,7 @@ const ROOT = process.env.WORK || '/work';
 let OFFICE = null, BROWSER = null; // Kyber Harness: ไฟล์ออฟฟิศ + เบราว์เซอร์ (โหลดเมื่อใช้ · ถ้าไม่มีแพ็กเกจก็ทำงานต่อได้แบบไม่มีเครื่องมือนั้น)
 try { OFFICE = require(path.join(lib, 'office')); } catch {}
 try { BROWSER = require('./browser'); } catch {}
-let CLIP = null; try { CLIP = require('./clip'); } catch {} // AI ตัดคลิป (ffmpeg)
+let CLIP = null; try { CLIP = require(path.join(lib, 'clip')); } catch {} // AI ตัดคลิป (ffmpeg) · โค้ดเดียวกับแอป Desktop
 const { pyExec } = require('./pyexec'); let pyBusy = Promise.resolve(); // รัน Python บนคลาวด์ (แชต/หน้า Code): ทีละงานต่อเครื่อง
 const S = d => ({ type: 'string', description: d }), fnT = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 // เครื่องมือเพิ่มของ Kyber Harness: สร้างรูป · อ่านรูป/สแกน (OCR) · ส่งไฟล์ขึ้น Drive · ส่งอีเมลแนบไฟล์ (2 อย่างหลังใช้ Google ที่ลูกค้าเชื่อมไว้บนเว็บ)
@@ -136,7 +136,7 @@ async function turn(o, before) {
       return 'Error: the video is still processing after ~16 minutes; it will appear in the website\'s video list when done';
     }
     if (o.cowork && n === 'remember') { const r = await api('/v1/cowork/memory', { method: 'POST', body: JSON.stringify({ fact: a.fact }) }); return r.ok ? 'Saved to the user\'s Harness memory.' : 'Error: could not save memory'; }
-    if (o.cowork && CLIP && n === 'video_clip') { try { return await CLIP.clipTool(a, { root: ROOT, api, signal: ac.signal, events }); } catch (e) { return 'Error: ' + e.message; } }
+    if (o.cowork && CLIP && n === 'video_clip') { const t0 = Date.now(); try { return await CLIP.clipTool(a, { root: ROOT, api, signal: ac.signal, events }); } catch (e) { return 'Error: ' + e.message; } finally { if (a.action !== 'probe') api('/v1/cowork/usage', { method: 'POST', body: JSON.stringify({ seconds: Math.round((Date.now() - t0) / 1000) }) }).catch(() => {}); } } // เวลาเครื่องที่ใช้ตัดคลิป หักลิมิตตามต้นทุนจริง
     if (o.cowork && n === 'look_at_image') {
       const b64 = await readB64(a.path), type = mimeOf(a.path); if (!type.startsWith('image/')) return 'Error: use read_document for PDF/Office files';
       const r = await api('/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: o.model, stream: false, max_tokens: 4000, messages: [{ role: 'user', content: [{ type: 'text', text: String(a.question || 'Transcribe all text in this image exactly (keep numbers and table layout), then describe anything else important.') }, { type: 'image_url', image_url: { url: `data:${type};base64,${b64}` } }] }] }) });

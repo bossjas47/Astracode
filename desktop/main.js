@@ -12,6 +12,7 @@ const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake
 const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
 const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
+const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { bin = require('ffmpeg-static'); } catch {} if (bin) c.setFfmpeg(String(bin).replace('app.asar', 'app.asar.unpacked')); return bin ? c : null; } catch { return null; } })(); // AI ตัดคลิปบนคอมลูกค้า (ffmpeg แนบมากับแอป) ไม่ต้องอัปโหลด ไม่กินเครื่องเซิร์ฟเวอร์
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
@@ -464,6 +465,7 @@ async function runTask(o = {}, sender) {
   let tools = [...toolsFor({ android: a.android, plan: !['plan', 'yolo'].includes(mode) }), ...OFFICE_TOOLS, ASK_TOOL, ...rtools, ...(process.platform === 'win32' && settings.screenNever !== true ? [COMPUTER_TOOL] : [])];
   if (hasMcp()) { try { await mcpUp(); tools = [...tools, ...mcp.tools]; } catch (x) { tell({ type: 'info', text: 'MCP: ' + x.message }); } }
   if (rbxUp() && (a.rbxOn || rbx.connected() || ROBLOX_RE.test(text))) tools = [...tools, ROBLOX_TOOL];
+  if (CLIP && (o.style === 'work' || /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|video|clip|\.(mp4|mov|mkv|webm)\b/i.test(text))) tools = [...tools, CLIP.CLIP_TOOL]; // ตัดคลิป: งาน Harness หรือพูดถึงวิดีโอ
   tools = [...tools, MAKE_PLUGIN_TOOL]; // AI สร้างปลั๊กอินให้ตัวเอง (สกิล/คำสั่งลัดติดตั้งเลย · MCP ต้องยืนยัน) // Roblox: ใส่เครื่องมือเมื่อ Studio ต่ออยู่หรือคำสั่งพูดถึง Roblox
   a.asks = new Map(); a.outputs = new Set();
   const callTool = async (name, args) => {
@@ -479,6 +481,7 @@ async function runTask(o = {}, sender) {
     }
     if (name === 'roblox' && args?.op === 'look') return robloxLook(rbx, args, await screenCtx());
     if (name === 'roblox') return robloxTool(rbx, args);
+    if (name === 'video_clip' && CLIP) { try { return await CLIP.clipTool(args, { root: a.ws.root, signal: ac.signal, events: { push: e => tell(e.type === 'video' ? { type: 'info', text: 'เรนเดอร์เสร็จ: ' + e.path } : e) }, api: (p, init = {}) => fetch(SITE + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key, ...(init.headers || {}) } }) }); } catch (x) { return 'Error: ' + x.message; } }
     if (name === 'connectors') return hub.run(args);
     if (name === 'make_plugin') return makePlugin(args);
     if (name.startsWith('rmcp_')) return remoteCall(name, args);

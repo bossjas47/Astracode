@@ -67,6 +67,7 @@ export async function cron(env) {
     }
   });
   // 2) เตือนแพลนใกล้หมด (3 วัน) ครั้งเดียวต่อรอบ
+  if (new Date(now + BKK).getUTCHours() === 4) await step('cwclean', async () => { const { coworkCleanup } = await import('./cowork.js'); const n = await coworkCleanup(env, now); if (n) log.push('cwclean ' + n); }); // ตี 4: ลบวิดีโอต้นฉบับใน Harness ที่เกิน 7 วัน
   await step('remind', async () => { for (const u of (await DB.prepare('SELECT u.id,u.email,u.plan_expires,u.plan_id,u.auto_renew,u.balance,p.name pname,p.price,COALESCE(p.once,0) once FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.banned=0 AND u.plan_expires BETWEEN ? AND ? AND (u.reminded_at IS NULL OR u.reminded_at<>u.plan_expires)').bind(now, now + 3 * DAY).all()).results) {
     const when = new Date(u.plan_expires + BKK).toISOString().slice(0, 16).replace('T', ' ');
     // ส่วนลดต่ออายุ 10%: เฉพาะแพลนจ่ายเงินที่จะไม่ต่ออัตโนมัติ (ปิดไว้ หรือ Wallet ไม่พอ) · โค้ดส่วนตัว ใช้ได้ 1 ครั้ง หมดอายุหลังแพลนหมด 3 วัน

@@ -212,7 +212,7 @@ function cwPanels() {
   const link = f => CW.local ? `<button type="button" class="cw-file" data-cwopen="${esc(f.path)}">` : `<a class="cw-file" href="/api/cowork/${CW.id}/file?path=${encodeURIComponent(f.path)}${/^(png|jpe?g|pdf)$/.test(cwExt(f.path)) ? '&view=1" target="_blank' : ''}" rel="noopener">`;
   const row = f => `${link(f)}${ic(cwIcon(f.path), 'sm')}<span>${esc(f.path.split('/').pop())}</span>${f.size ? `<small>${f.size > 1e6 ? (f.size / 1e6).toFixed(1) + 'MB' : Math.ceil(f.size / 1e3) + 'KB'}</small>` : ''}${CW.local ? '</button>' : '</a>'}`;
   const outRow = f => CW.local ? row(f) : `<div class="cw-file-row" style="display:flex;align-items:center;gap:4px">${row(f)}<button type="button" class="icon-btn xs ghost" data-cwshare="${esc(f.path)}" title="แชร์เป็นลิงก์" aria-label="แชร์ ${esc(f.path.split('/').pop())} เป็นลิงก์">${ic('share', 'sm')}</button></div>`;
-  const hasClips = !CW.local && CW.files.some(f => f.path === 'clips/edit.json');
+  const hasClips = CW.local ? CW.ev.some(e => e.type === 'tool' && e.name === 'video_clip') : CW.files.some(f => f.path === 'clips/edit.json');
   $('#cwart').innerHTML = (hasClips ? `<button type="button" class="btn blue sm" id="cwclipedit" style="width:100%;margin-bottom:8px">${ic('pen', 'sm')} แก้คลิปเอง (เวลา ซับ สไตล์ แคปชัน)</button>` : '') + (mine.length ? mine.map(outRow).join('') : '<p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p>');
   const conn = CW.ev.filter(e => e.type === 'info' && /^Connectors: /.test(e.text)).at(-1)?.text.slice(12).split(', ') || [];
   $('#cwctx').innerHTML = `<small class="muted">${CW.local ? 'Selected folder' : 'Workspace'}</small><div class="cw-file static">${ic(CW.local ? 'folder' : 'server', 'sm')}<span>${esc(CW.local ? CW.folder || 'ยังไม่ได้เลือก' : 'เครื่องเสมือนบนคลาวด์')}</span></div>
@@ -303,16 +303,26 @@ const cwFileUrl = (p, view) => `/api/cowork/${CW.id}/file?${view ? 'view=1&' : '
 const tsec = s => { const v = String(s).trim(), m = v.match(/^(\d+):(\d+(?:\.\d+)?)$/); return m ? +m[1] * 60 + +m[2] : +v; };
 const tfmt = x => { x = Math.max(0, +x || 0); return `${Math.floor(x / 60)}:${(x % 60).toFixed(1).padStart(4, '0')}`; };
 document.addEventListener('click', e => { if (e.target.closest?.('#cwclipedit')) cwClipEditor(); });
+// ที่อ่าน/เขียนไฟล์ของหน้าแก้คลิป: คลาวด์ = ไฟล์ของงาน · แอป Desktop = โฟลเดอร์ที่เลือก (เรนเดอร์บนคอมลูกค้า)
+const clipIO = () => CW.local ? {
+  read: async p => { const t = await window.astraDesktop.fs.read('chat', p); if (/^Error/.test(t)) throw new Error(t); return JSON.parse(t); },
+  write: (p, text) => window.astraDesktop.fs.write('chat', [{ path: p, content: text }]),
+  say: text => cwLocalSend(text), has: () => false,
+} : {
+  read: async p => (await fetch(cwFileUrl(p))).json(),
+  write: (p, text) => api(`/cowork/${CW.id}/file`, { method: 'POST', body: { files: [{ name: p, text }] } }),
+  say: text => api(`/cowork/${CW.id}/say`, { method: 'POST', body: { prompt: text } }).then(() => cwFetch(true)), has: p => CW.files.some(f => f.path === p),
+};
 async function cwClipEditor() {
-  let plan, tr;
-  try { plan = await (await fetch(cwFileUrl('clips/edit.json'))).json(); } catch { return toast('อ่าน clips/edit.json ไม่ได้', 'bad'); }
-  try { tr = CW.files.some(f => f.path === 'clips/transcript.json') ? await (await fetch(cwFileUrl('clips/transcript.json'))).json() : null; } catch { tr = null; }
+  const io = clipIO(); let plan, tr;
+  try { plan = await io.read('clips/edit.json'); } catch { return toast('อ่าน clips/edit.json ไม่ได้', 'bad'); }
+  try { tr = await io.read('clips/transcript.json'); } catch { tr = null; }
   const st = plan.style || (plan.style = {}), tt = window.astraDesktop?.tiktok;
   const subsOf = c => (Array.isArray(c.subs) && c.subs.length ? c.subs : (tr?.lines || []).filter(l => l.e > c.start && l.t < c.end)).map(l => `${tfmt(l.t)} - ${tfmt(l.e)} | ${l.x}`).join('\n');
-  const has = p => CW.files.some(f => f.path === p);
+  const has = io.has;
   const card = (c, i) => `<div class="card clip-card" data-i="${i}" style="padding:12px;margin:0 0 12px">
     <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
-      ${has(`clips/${c.id}.mp4`) ? `<video src="${cwFileUrl(`clips/${c.id}.mp4`, 1)}" controls playsinline preload="metadata" style="width:150px;border-radius:10px;background:#000"></video>` : '<div class="muted" style="width:150px">ยังไม่ได้เรนเดอร์</div>'}
+      ${has(`clips/${c.id}.mp4`) ? `<video src="${cwFileUrl(`clips/${c.id}.mp4`, 1)}" controls playsinline preload="metadata" style="width:150px;border-radius:10px;background:#000"></video>` : CW.local ? `<button type="button" class="btn out sm" data-cwopen="clips/${esc(c.id)}.mp4" style="width:150px">${ic('play', 'sm')} เปิดคลิปบนคอม</button>` : '<div class="muted" style="width:150px">ยังไม่ได้เรนเดอร์</div>'}
       <div style="flex:1;min-width:220px;display:grid;gap:6px">
         <label>ชื่อคลิป<input data-k="title" value="${esc(c.title || '')}"></label>
         <div class="form2"><label>เริ่ม (นาที:วินาที)<input data-k="start" value="${tfmt(c.start)}"></label><label>จบ<input data-k="end" value="${tfmt(c.end)}"></label></div>
@@ -342,10 +352,10 @@ async function cwClipEditor() {
     };
     const save = async only => {
       try { collect(); } catch (x) { return toast(x.message, 'bad'); }
-      await api(`/cowork/${CW.id}/file`, { method: 'POST', body: { files: [{ name: 'clips/edit.json', text: JSON.stringify(plan, null, 1) }] } });
+      try { await io.write('clips/edit.json', JSON.stringify(plan, null, 1)); } catch (x) { return toast('บันทึกไม่สำเร็จ: ' + x.message, 'bad'); }
       const ids = only ? [plan.clips[only].id] : plan.clips.map(c => c.id);
-      await api(`/cowork/${CW.id}/say`, { method: 'POST', body: { prompt: `[แก้คลิปเอง] ลูกค้าแก้ clips/edit.json แล้ว เรนเดอร์ใหม่เฉพาะ ${ids.join(', ')} ด้วย video_clip action "render" only=${JSON.stringify(ids)} ห้ามแก้ edit.json เพิ่ม แล้วสรุปสั้นๆ` } });
-      close(); toast('กำลังเรนเดอร์ใหม่', 'ok'); cwFetch(true);
+      close(); toast(CW.local ? 'กำลังเรนเดอร์บนคอมของคุณ' : 'กำลังเรนเดอร์ใหม่', 'ok');
+      await io.say(`[แก้คลิปเอง] ลูกค้าแก้ clips/edit.json แล้ว เรนเดอร์ใหม่เฉพาะ ${ids.join(', ')} ด้วย video_clip action "render" only=${JSON.stringify(ids)} ห้ามแก้ edit.json เพิ่ม แล้วสรุปสั้นๆ`).catch(x => toast(x.message, 'bad'));
     };
     d.querySelectorAll('[data-render]').forEach(b => b.onclick = () => save(String(b.dataset.render)));
     d.querySelector('#ce-all').onclick = () => save(null);
