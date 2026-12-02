@@ -179,12 +179,13 @@ function cwPaint() {
   $('#cwtitle').textContent = CW.title || 'Kyber Harness'; document.title = (CW.title || 'Kyber Harness') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '';
   for (const e of CW.ev) {
-    if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
+    if (e.type === 'user' && /^\[แก้คลิปเอง\]/.test(e.text)) h += `<div class="msg user"><div class="b">${ic('pen', 'sm')} แก้คลิปเองแล้ว · เรนเดอร์ใหม่: ${esc((e.text.match(/only=\[([^\]]*)\]/) || [])[1]?.replace(/"/g, '').replace(/,/g, ', ') || 'ทุกคลิป')}</div></div>`; // คำสั่งภายในจากหน้าแก้คลิป: โชว์สั้นๆ
+    else if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
     else if (e.type === 'text') h += `<div class="cw-say">${md(e.text)}</div>`;
     else if (e.type === 'think') h += `<details class="cw-think"><summary>${ic('bulb', 'sm')} Thinking</summary><p>${esc(e.text.slice(0, 3000))}</p></details>`;
     else if (e.type === 'tool' && e.name !== 'todo_write') { const r = res.get(e.id), st = r ? (r.ok === false ? 'bad' : 'ok') : CW.status === 'running' ? 'run' : 'bad';
       h += `<details class="cw-tool ${st}"><summary>${st === 'run' ? '<span class="cw-spin"></span>' : ic(st === 'ok' ? 'check' : 'x', 'sm')} ${esc(TOOL_TH[e.name] || e.name)} <small>${esc(cwArg(e))}</small></summary><div class="cw-req"><small class="muted">Request</small><pre>${esc(JSON.stringify(e.args || {}, null, 2).slice(0, 4000))}</pre>${r?.preview ? `<small class="muted">Result</small><pre>${esc(String(r.preview).slice(0, 3000))}</pre>` : ''}</div></details>`; }
-    else if (e.type === 'video') h += `<figure class="cw-shot"><video src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}" controls playsinline preload="metadata"></video><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
+    else if (e.type === 'video') h += `<figure class="cw-shot"><video src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}"${CW.files.some(f => f.path === e.path.replace(/\.mp4$/, '.jpg')) ? ` poster="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path.replace(/\.mp4$/, '.jpg'))}"` : ''} controls style="max-height:min(62vh,560px);width:auto;max-width:100%;display:block;margin:0 auto" playsinline preload="metadata"></video><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
     else if (e.type === 'shot') h += `<figure class="cw-shot"><img src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}" alt="ภาพหน้าจอเบราว์เซอร์" loading="lazy"><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
     else if (e.type === 'info') h += `<p class="cw-info muted">${esc(e.text)}</p>`;
     else if (e.type === 'ask') { const done = CW.ev.some(x => x.type === 'answered' && x.id === e.id) || CW.status !== 'running';
@@ -322,7 +323,7 @@ async function cwClipEditor() {
   const has = io.has;
   const card = (c, i) => `<div class="card clip-card" data-i="${i}" style="padding:12px;margin:0 0 12px">
     <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
-      ${has(`clips/${c.id}.mp4`) ? `<video src="${cwFileUrl(`clips/${c.id}.mp4`, 1)}" controls playsinline preload="metadata" style="width:150px;border-radius:10px;background:#000"></video>` : CW.local ? `<button type="button" class="btn out sm" data-cwopen="clips/${esc(c.id)}.mp4" style="width:150px">${ic('play', 'sm')} เปิดคลิปบนคอม</button>` : '<div class="muted" style="width:150px">ยังไม่ได้เรนเดอร์</div>'}
+      ${has(`clips/${c.id}.mp4`) ? `<video src="${cwFileUrl(`clips/${c.id}.mp4`, 1)}"${has(`clips/${c.id}.jpg`) ? ` poster="${cwFileUrl(`clips/${c.id}.jpg`, 1)}"` : ''} controls playsinline preload="metadata" style="width:200px;border-radius:12px;background:#000"></video>` : CW.local ? `<button type="button" class="btn out sm" data-cwopen="clips/${esc(c.id)}.mp4" style="width:150px">${ic('play', 'sm')} เปิดคลิปบนคอม</button>` : '<div class="muted" style="width:150px">ยังไม่ได้เรนเดอร์</div>'}
       <div style="flex:1;min-width:220px;display:grid;gap:6px">
         <label>ชื่อคลิป<input data-k="title" value="${esc(c.title || '')}"></label>
         <div class="form2"><label>เริ่ม (นาที:วินาที)<input data-k="start" value="${tfmt(c.start)}"></label><label>จบ<input data-k="end" value="${tfmt(c.end)}"></label></div>
@@ -339,6 +340,7 @@ async function cwClipEditor() {
       <div class="form2"><label>สีตัวอักษร<input type="color" id="ce-color" value="${esc(st.color || '#ffffff')}"></label><label>สีเน้น (ว่าง = ไม่ใช้)<input id="ce-hl" value="${esc(st.highlight || '')}" placeholder="#FFE14D"></label></div></div>
     ${(plan.clips || []).map(card).join('')}
     <button type="button" class="btn blue" id="ce-all">บันทึกและเรนเดอร์ใหม่ทุกคลิป</button><p class="muted" style="font-size:12.5px">เรนเดอร์ใหม่ใช้ลิมิตน้อยมาก (AI แค่สั่งเรนเดอร์ ไม่ได้คิดใหม่) · ถ้าอยากให้ AI เลือกช่วงใหม่ พิมพ์บอกในแชตได้เลย</p></div>`, (d, close) => {
+    const sh = d.querySelector?.('.sheet') || d.closest?.('.sheet'); if (sh) sh.style.maxWidth = 'min(980px, 96vw)';
     const collect = () => {
       st.font_size = +d.querySelector('#ce-fs').value || 88; st.position = d.querySelector('#ce-pos').value; st.color = d.querySelector('#ce-color').value; st.highlight = d.querySelector('#ce-hl').value.trim();
       d.querySelectorAll('.clip-card').forEach(el => {

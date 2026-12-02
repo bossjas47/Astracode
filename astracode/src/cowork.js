@@ -309,12 +309,14 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
 
 // หน้าแชร์ผลงานสาธารณะ /h/<token> (เล่นวิดีโอ ดูรูป/PDF ดาวน์โหลดไฟล์ออฟฟิศ) และ /h/<token>/raw
 export async function coworkShareServe(req, env, path) {
-  const m = path.match(/^\/h\/([\w-]{10,40})(\/raw)?$/); if (!m) return null;
+  const m = path.match(/^\/h\/([\w-]{10,40})(\/raw|\/poster)?$/); if (!m) return null;
   await ensureCowork(env);
   const s = await env.DB.prepare('SELECT s.*, t.user_id tu FROM cowork_shares s JOIN cowork_tasks t ON t.id=s.task_id WHERE s.token=?').bind(m[1]).first();
   const nf = () => new Response('ไม่พบลิงก์นี้ หรือเจ้าของลบไปแล้ว', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (!s || !env.SLIPS) return nf();
   const key = `cowork/${s.tu}/${s.task_id}/${s.path}`, type = mimeOf(s.path), name = s.path.split('/').pop();
+  const poster = /\.mp4$/i.test(s.path) ? s.path.replace(/\.mp4$/i, '.jpg') : null; // ปกของคลิป (ไฟล์ .jpg ชื่อเดียวกันที่ AI ตัดคลิปทำไว้)
+  if (m[2] === '/poster') { const o = poster && await env.SLIPS.get(`cowork/${s.tu}/${s.task_id}/${poster}`); return o ? new Response(o.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } }) : nf(); }
   if (m[2]) {
     const range = req.headers.get('range'), rm = range && range.match(/bytes=(\d+)-(\d*)/);
     const o = await env.SLIPS.get(key, rm ? { range: { offset: +rm[1], ...(rm[2] ? { length: +rm[2] - +rm[1] + 1 } : {}) } } : undefined); if (!o) return nf();
@@ -324,7 +326,8 @@ export async function coworkShareServe(req, env, path) {
   }
   await env.DB.prepare('UPDATE cowork_shares SET views=views+1 WHERE token=?').bind(s.token).run().catch(() => {});
   const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), raw = `/h/${s.token}/raw`;
-  const view = /^video\//.test(type) ? `<video src="${raw}" controls playsinline preload="metadata"></video>` : /^image\//.test(type) ? `<img src="${raw}" alt="${esc(name)}">` : /pdf$/.test(type) ? `<iframe src="${raw}" title="${esc(name)}"></iframe>` : /^audio\//.test(type) ? `<audio src="${raw}" controls></audio>` : `<p class="file">${esc(name)}</p>`;
+  const hasPoster = poster && (await env.DB.prepare('SELECT files FROM cowork_tasks WHERE id=?').bind(s.task_id).first())?.files?.includes(`"${poster}"`);
+  const view = /^video\//.test(type) ? `<video src="${raw}"${hasPoster ? ` poster="/h/${s.token}/poster"` : ''} controls playsinline preload="metadata"></video>` : /^image\//.test(type) ? `<img src="${raw}" alt="${esc(name)}">` : /pdf$/.test(type) ? `<iframe src="${raw}" title="${esc(name)}"></iframe>` : /^audio\//.test(type) ? `<audio src="${raw}" controls></audio>` : `<p class="file">${esc(name)}</p>`;
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(name)} · ทำด้วย Kyber Harness</title><meta property="og:title" content="${esc(name)}"><meta property="og:description" content="ผลงานที่ทำด้วย Kyber Harness"><style>
 :root{--bg:#f4f1ea;--ink:#151413;--mute:#6b6862;--rule:#d9d4c9;--acc:#e8551f}@media (prefers-color-scheme:dark){:root{--bg:#101010;--ink:#f1efe9;--mute:#a19d95;--rule:#2c2b29}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif;display:flex;flex-direction:column;min-height:100vh}
