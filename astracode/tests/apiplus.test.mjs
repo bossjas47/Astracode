@@ -190,3 +190,13 @@ test('Renamed models: the old API name (models.aka) still answers, lists, and pa
   t.DB.raw.prepare('UPDATE api_keys SET models=? WHERE id=?').run('chat-one', kid);
   assert.equal((await v1({ model: 'chat-two', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'key limited to the old name still reaches the renamed model');
 });
+
+test('413 guard counts text, not screenshot base64: a request with big images passes; really huge text is still refused', async () => {
+  const { t, m, v1 } = await setup((q, res, body, fm) => fm.sse(res, 'ok'));
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);
+  const img = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(250000); // ~2.7MB ต่อรูป
+  const r = await v1({ model: 'chat-one', messages: [{ role: 'user', content: [{ type: 'text', text: 'ดูรูปนี้' }, { type: 'image_url', image_url: { url: img } }, { type: 'image_url', image_url: { url: img } }] }] });
+  assert.equal(r.status, 200, 'two screenshots (5MB of base64) are not "too long"');
+  const big = await v1({ model: 'chat-one', messages: [{ role: 'user', content: 'ก '.repeat(2.1e6) }] });
+  assert.equal(big.status, 413);
+});

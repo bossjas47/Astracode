@@ -10,6 +10,9 @@ import { status } from './jobs.js';
 export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 7); // เดือนตามเวลาไทย เช่น 2026-11
 export const WALLET_SLOTS = 8;
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
+// ความยาวบทสนทนาแบบไม่นับข้อมูลรูป (base64): รูปหน้าจอ 1 รูป = 1-3 ล้านตัวอักษร แต่ใช้ ~1-2K token · นับรูปละ 8,000 ตัวอักษรแทน
+const IMG_STR = /^(data:image\/|[A-Za-z0-9+/]{200})/;
+export const histChars = h => JSON.stringify(h, (k, v) => typeof v === 'string' && v.length > 20000 && IMG_STR.test(v) ? 'x'.repeat(8000) : v).length;
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
 // ชื่อสำรอง (models.aka คั่นด้วย ,): เปลี่ยนชื่อโมเดลแล้วชื่อ API เดิมยังใช้ได้ (ลูกค้าตั้งค่าโปรแกรมไว้ / key ที่จำกัดโมเดลด้วยชื่อเดิม)
 export const slugIs = (m, s) => !!s && (slug(m) === s || String(m.aka || '').split(',').some(a => a.trim() === s));
@@ -257,11 +260,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // ผลเดิมของข้อความเดิมย่อแบบเดียวกันทุกครั้ง → prompt cache ส่วนต้นยังใช้ได้ · ปิดได้ด้วย header x-kyber-full-context: 1
     // Claude Eco: ผู้ให้บริการแคชได้แค่ ~21% (วัดจริง) ส่งบริบทยาวซ้ำ = จ่ายเกือบเต็มทุกรอบ → ย่อผลเก่าตั้งแต่ ~60K token
     const guard = isClaudeEco(m) ? CTX_GUARD_ECO : CTX_GUARD;
-    if (req.headers.get('x-kyber-full-context') !== '1' && JSON.stringify(hist).length > guard) slimTools(hist, 6, 4000);
+    if (req.headers.get('x-kyber-full-context') !== '1' && histChars(hist) > guard) slimTools(hist, 6, 4000);
     // Kyber Memory (เปิดต่อ key): แนบโน้ตของโปรเจกต์นี้จากเซสชันก่อนท้าย system · โปรเจกต์ = working directory ที่โปรแกรมใส่ใน system prompt
     const proj = k.kmem && !isImg && !isEmb ? await projectOf(system, msgs).catch(() => null) : null;
     if (proj) { const mem = memoryBlock(await loadMemory(env, k.kid, proj).catch(() => '')); if (mem) { system += mem; if (systemBlocks) systemBlocks.push({ type: 'text', text: mem.trim() }); } }
-    const histLen = JSON.stringify(hist).length;
+    const histLen = histChars(hist); lg.req ||= String(b.model ?? '').slice(0, 80) || null;
     if (histLen > 4e6) return fail('ข้อความยาวเกินไป', 413); // ~1M token: ทุกโมเดล context 1.05M (เดิม 800K ตัวอักษร = เครื่องมือแบบ Claude Code / OpenCode ชนเร็ว)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
     const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.reasoning_effort) ? b.reasoning_effort : null, id = 'chatcmpl-' + rand(12), created = Math.floor(Date.now() / 1000);
