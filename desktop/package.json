@@ -52,6 +52,7 @@
       "build/icon.png",
       "office.js",
       "clip.js",
+      "clipkit.js",
       "android.js",
       "setuptools.js",
       "vskills/NOTICE.md",

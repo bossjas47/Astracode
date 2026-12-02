@@ -208,3 +208,18 @@ test('Harness clip protections: render time is charged to the plan limit at mach
   assert.ok(!m.has(`cowork/${u.id}/${id}/talk.mp4`) && m.has(`cowork/${u.id}/${id}/clips/clip1.mp4`));
   assert.deepEqual(JSON.parse(t.DB.raw.prepare('SELECT files FROM cowork_tasks WHERE id=?').get(id).files).map(f => f.path), ['clips/clip1.mp4']);
 });
+
+test('Harness files: a video served from the task supports Range (the clip editor can seek), whole-file requests still work', async () => {
+  const SLIPS = r2(), get0 = SLIPS.get;
+  SLIPS.get = async (k, opt) => { const o = await get0(k); if (!o || !opt?.range) return o; const b = o.body, off = opt.range.offset, len = opt.range.length ?? (b.length - off); return { body: b.slice(off, off + len), size: b.length, range: { offset: off, length: len } }; };
+  const AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async () => new Response('ok') }) };
+  const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS });
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
+  t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const id = (await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'ตัดคลิป', files: [{ name: 'notes.txt', text: '0123456789' }] } })).data.id;
+  const part = await t.call(`/api/cowork/${id}/file?view=1&path=notes.txt`, { cookie: u.cookie, headers: { range: 'bytes=2-5' } });
+  assert.equal(part.status, 206); assert.equal(part.headers.get('content-range'), 'bytes 2-5/10'); assert.equal(await part.text(), '2345');
+  const all = await t.call(`/api/cowork/${id}/file?path=notes.txt`, { cookie: u.cookie });
+  assert.equal(all.status, 200); assert.equal(all.headers.get('accept-ranges'), 'bytes'); assert.equal(await all.text(), '0123456789');
+});

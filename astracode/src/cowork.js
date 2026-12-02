@@ -214,9 +214,11 @@ export async function coworkApi(req, env, u, path, M, url) {
   }
   if (r[2] === '/file' && M === 'GET') {
     const p = cleanPath(url.searchParams.get('path')); if (!JSON.parse(t.files || '[]').some(f => f.path === p)) return err('ไม่พบไฟล์', 404);
-    const o = env.SLIPS && await env.SLIPS.get(r2key(t, p)); if (!o) return err('ไม่พบไฟล์', 404);
-    const inline = url.searchParams.get('view') === '1' && /^(image\/|video\/mp4|audio\/|application\/pdf|text\/plain|text\/csv|text\/markdown)/.test(mimeOf(p));
-    return new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(p.split('/').pop())}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=0' } });
+    const range = req.headers.get('range'), rm = range && range.match(/bytes=(\d+)-(\d*)/); // ตัวตัดต่อ: วิดีโอต้องกระโดดไปเวลาไหนก็ได้ (Range)
+    const o = env.SLIPS && await env.SLIPS.get(r2key(t, p), rm ? { range: { offset: +rm[1], ...(rm[2] ? { length: +rm[2] - +rm[1] + 1 } : {}) } } : undefined); if (!o) return err('ไม่พบไฟล์', 404);
+    const inline = url.searchParams.get('view') === '1' && /^(image\/|video\/mp4|video\/webm|audio\/|application\/pdf|text\/plain|text\/csv|text\/markdown)/.test(mimeOf(p));
+    if (rm && o.range) { const st = +rm[1], len = o.range.length ?? (o.size - st); return new Response(o.body, { status: 206, headers: { 'content-type': mimeOf(p), 'accept-ranges': 'bytes', 'content-range': `bytes ${st}-${st + len - 1}/${o.size}`, 'content-length': String(len), 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=0' } }); }
+    return new Response(o.body, { headers: { 'accept-ranges': 'bytes', 'content-type': mimeOf(p), 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(p.split('/').pop())}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=0' } });
   }
   if (r[2] === '/file' && M === 'POST') { try { await putInputs(t, (await req.json().catch(() => ({}))).files); } catch (e) { return err(e.message, 413); } return json({ ok: true, files: JSON.parse(t.files) }); }
   if (r[2] === '/say' && M === 'POST') {

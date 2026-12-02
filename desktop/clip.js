@@ -119,12 +119,18 @@ async function thaiFont() {
 const CLIP_TOOL = {
   type: 'function', function: {
     name: 'video_clip',
-    description: `AI clip editor for uploaded videos (ffmpeg). Workflow:
-1) action "analyze" {path}: transcribes the speech with timestamps → clips/transcript.json, returns the transcript (time-stamped lines) and video info.
-2) Pick the best moments yourself (a strong hook in the first 3 s, one complete idea, 15-60 s each unless the user asks otherwise), then write clips/edit.json with write_file: {"source":"<video path>","style":{"font_size":88,"color":"#FFFFFF","highlight":"","outline":5,"position":"bottom"},"clips":[{"id":"clip1","title":"…","start":12.3,"end":48.0,"vertical":true,"crop_x":0.5,"fit":"crop","remove_silence":true,"subtitles":true,"cover_text":"short hook","caption":"post caption in the user's language","hashtags":["#…"]}]}. Times are seconds in the ORIGINAL video. Optional per clip: "subs":[{"t","e","x"}] to override subtitle text (original-video times), "fit":"blur" keeps the whole frame on a blurred background, "vertical":false for 16:9.
-3) action "render" {edit:"clips/edit.json", only:["clip2"]?}: renders clips/<id>.mp4 (1080x1920, burned-in Thai subtitles, silences cut if asked) and a cover clips/<id>.jpg. Re-run it after the user edits edit.json.
-action "probe" {path}: duration/size only. Write captions and hashtags into edit.json; also save clips/captions.md for the user.`,
-    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['analyze', 'render', 'probe'] }, path: { type: 'string' }, edit: { type: 'string' }, only: { type: 'array', items: { type: 'string' } } }, required: ['action'] },
+    description: `AI video editor (CapCut-style output, rendered on the customer's own device). Workflow:
+1) action "analyze" {path}: transcribes the speech with timestamps → clips/transcript.json, returns the time-stamped transcript and video info.
+2) Pick the best moments (strong hook in the first 3 s, one complete idea, 15-60 s each unless asked otherwise) and write clips/edit.json with write_file:
+{"source":"<video path>","music":"<uploaded music path or omit>","clips":[{"id":"clip1","title":"...","start":12.3,"end":48.0,
+ "style":"pop|karaoke|sale|boxed|neon|minimal","hook":"short attention line shown 0-2.5 s","highlights":["words to colour"],"emphasis":["words to punch-zoom on (1 per 3-5 s)"],
+ "emojis":{"word":"🔥"},"price":"฿299 (optional)","cta":"กดตะกร้าเลย (optional)","filter":"none|warm|cool|vivid|film|bw","crop_x":0.5,"cut_fillers":true,"cut_gaps":true,
+ "caption":"post caption","hashtags":["#..."]}]}
+ Choose the style for the content: live selling = sale, review/teaching = pop or karaoke, calm/premium = minimal. Highlights = prices, numbers, product names, key benefits.
+3) action "project" {edit:"clips/edit.json"}: builds clips/<id>.kproj.json for each clip (timeline with fillers and long pauses cut, word-by-word captions, zooms, sound effects, music ducking). Tell the user to open the clip editor (button "แก้คลิป") to preview, adjust everything on the timeline and export the video on their device. Re-run after editing edit.json.
+4) action "render" {edit, only?}: desktop app only (renders mp4 files with ffmpeg on the user's computer).
+action "probe" {path}: duration/size only. Save captions and hashtags in edit.json and clips/captions.md.`,
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['analyze', 'project', 'render', 'probe'] }, path: { type: 'string' }, edit: { type: 'string' }, only: { type: 'array', items: { type: 'string' } } }, required: ['action'] },
   },
 };
 
@@ -142,6 +148,22 @@ async function clipTool(a, { root, api, signal, events }) {
     const text = tr.lines.map(l => `[${l.t}-${l.e}s ${fmt(l.t)}] ${l.x}`).join('\n');
     return `Video: ${tr.duration}s, ${tr.width}x${tr.height}. Transcript saved to clips/transcript.json (${tr.lines.length} lines).\n${text.length > 60000 ? text.slice(0, 60000) + '\n…(truncated; read clips/transcript.json for the rest)' : text}`;
   }
+  if (a.action === 'project') { // ไทม์ไลน์ v2 ให้ลูกค้าแก้และเรนเดอร์ในเครื่องตัวเอง (ตัวตัดต่อ Kyber)
+    let plan; try { plan = JSON.parse(await fs.readFile(abs(a.edit || 'clips/edit.json'), 'utf8')); } catch (e) { return 'Error: cannot read edit.json: ' + e.message; }
+    const src = abs(plan.source), info = await probe(src), transcript = await fs.readFile(path.join(root, 'clips', 'transcript.json'), 'utf8').then(JSON.parse).catch(() => null);
+    if (!transcript) return 'Error: run action "analyze" first (clips/transcript.json is missing)';
+    const K = require('./clipkit'), out = [];
+    for (const c of (plan.clips || []).slice(0, 20)) {
+      if (!(c.end > c.start)) { out.push(`${c.id}: skipped (end must be after start)`); continue; }
+      const proj = K.fromPlan({ source: path.relative(root, src), info, transcript: c.subs?.length ? { lines: c.subs } : transcript, clip: c, music: plan.music || null });
+      proj.title = c.title || c.id; proj.caption = c.caption || ''; proj.hashtags = c.hashtags || [];
+      await fs.writeFile(path.join(root, 'clips', `${c.id}.kproj.json`), JSON.stringify(proj, null, 1));
+      out.push(`${c.id}: clips/${c.id}.kproj.json · ${K.duration(proj).toFixed(1)} s after cuts (from ${(c.end - c.start).toFixed(1)} s) · ${proj.video.length} cuts · ${proj.captions.words.length} caption words · ${proj.zooms.length} zooms`);
+    }
+    events?.push({ type: 'info', text: 'สร้างไทม์ไลน์คลิปแล้ว เปิดตัวตัดต่อเพื่อดูตัวอย่างและส่งออกในเครื่องคุณ', t: Date.now() });
+    return out.join('\n') + '\nTell the user: open "แก้คลิป" to preview, adjust on the timeline and export on their own device.';
+  }
+  if (a.action === 'render' && process.env.KYBER_CLOUD === '1') return 'Error: videos are rendered on the customer\'s device now. Use action "project" and tell the user to open the clip editor (button "แก้คลิป") to preview and export.';
   if (a.action === 'render') {
     const editPath = abs(a.edit || 'clips/edit.json'); let plan;
     try { plan = JSON.parse(await fs.readFile(editPath, 'utf8')); } catch (e) { return 'Error: cannot read edit.json: ' + e.message; }

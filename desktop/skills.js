@@ -78,11 +78,12 @@ const RESEARCH_SKILL = `## Skill: research (facts, market, comparisons)
 - Do not copy long passages: summarise in your own words and quote at most one short sentence per source, with its link.
 - Separate what is known from what is your inference, and say what you could not find.
 - Deliver: the answer first (3-5 lines), then the details by sub-question, then a source list (title, site, date, URL).`;
-const VIDEO_SKILL = `## Skill: video clips (video_clip tool)
+const VIDEO_SKILL = `## Skill: video clips (video_clip tool, CapCut-style)
 - Analyze first (action analyze) and read the transcript before choosing moments; never guess what is said.
-- A good clip: a hook in the first 3 seconds (a question, a surprising claim or the result), one complete idea, a clear ending; 15-60 s unless asked otherwise. Cut filler at the start rather than starting mid-sentence.
-- Write clips/edit.json once with sensible defaults (vertical, remove_silence true for talking videos, crop_x where the speaker is), short punchy cover_text, captions in the user's language with 3-5 relevant hashtags, then render.
-- Check one cover with look_at_image when quality matters. Tell the user which moments you picked and why, and that they can open the clip editor to change times, subtitles or style.`;
+- A good clip: a hook in the first 3 seconds (a question, a surprising claim or the result), one complete idea, a clear ending; 15-60 s unless asked otherwise.
+- Write clips/edit.json with the full edit for each clip: style that fits the content (live selling = sale, review/teaching = pop or karaoke, calm or premium = minimal), a short punchy hook line, highlights (prices, numbers, product names, key benefits), 1 emphasis word per 3-5 s for punch zooms, a few fitting emojis, price and cta for selling clips, a filter, crop_x where the speaker is, and a caption with 3-5 hashtags in the user's language.
+- Then action "project" (builds the timelines). Do not render in the cloud: the customer previews, adjusts and exports on their own device in the clip editor.
+- Tell the user which moments you picked and why, and that they can open "แก้คลิป" to change anything on the timeline (cuts, captions, style, zooms, music, effects) before exporting.`;
 const SKILLMAKER_SKILL = `## Skill: making a reusable skill for the user (make_plugin)
 Use when the user wants the AI to "remember how to do this", follow their house style, or repeat a workflow (weekly report, product captions, quotation format, code review checklist).
 1. Interview briefly (one message, only what you cannot infer): what the task is, when it should apply (words the user would type), what a great result looks like, and one real example (a past file, a good caption, their template). If this conversation already did the task well, turn that into the skill instead of asking.
