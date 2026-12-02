@@ -37,13 +37,11 @@ jobs:
           const N = Date.now(), A = N - 3 * 86400e3;
           const U = "(SELECT id FROM users WHERE email LIKE 'ytpr.%' AND length(email)=19)";
           const T = c => "datetime((" + c + "+25200000)/1000,'unixepoch')";
+          const P0 = 1796130178000;
           const Q = {
-            user: "SELECT u.id,u.role,u.plan_id,p.name plan,p.price,p.api_limit," + T('u.plan_expires') + " plan_exp,u.plan_expires>" + N + " plan_on,u.balance,u.wallet_overflow,u.banned FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id IN " + U,
-            keys: "SELECT id,name,use_plan,models,budget,revoked," + T('created_at') + " made," + T('last_used') + " last FROM api_keys WHERE user_id IN " + U,
-            credits: "SELECT id,note,models,amount,used,amount-used lft," + T('expires_at') + " exp FROM model_credits WHERE user_id IN " + U,
-            pays: "SELECT kind,plan_id,amount,status," + T('created_at') + " t FROM payments WHERE user_id IN " + U + " ORDER BY created_at DESC LIMIT 10",
-            apilog: "SELECT " + T('created_at') + " t,path,model,req_model,status,substr(err,1,160) err FROM api_log WHERE user_id IN " + U + " AND created_at>" + A + " ORDER BY created_at DESC LIMIT 25",
-            usage: "SELECT " + T('g.created_at') + " t,m.name,g.units,ROUND(g.cost,4) cost,ROUND(COALESCE(g.charge,0),4) charge,g.src FROM usage g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id IN " + U + " AND g.created_at>" + A + " ORDER BY g.created_at DESC LIMIT 15",
+            sum: "SELECT m.name,COUNT(*) n,ROUND(SUM(g.cost),4) cost,ROUND(SUM(COALESCE(g.charge,0)),4) charge,ROUND(SUM(COALESCE(g.pack,0)),4) pack FROM usage g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id IN " + U + " AND g.created_at>=" + P0 + " GROUP BY g.model_id",
+            wtx: "SELECT kind,COUNT(*) n,ROUND(SUM(amount),4) amt FROM wallet_tx WHERE user_id IN " + U + " GROUP BY kind",
+            first: "SELECT " + T('MIN(created_at)') + " first_use FROM usage WHERE user_id IN " + U,
           };
           const out = {};
           for (const [k, sql] of Object.entries(Q)) {
