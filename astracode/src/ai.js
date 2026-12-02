@@ -1214,7 +1214,7 @@ export async function runChat(env, J, send, st) {
 
 
 // ---------- Smart Router + โหมดเทพ ----------
-export const SMART_EXEC = 'ChatGPT 6.2 Sol', BON_NAMES = ['ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash 1017', 'Qwen 4 Max', 'Gemini 4 Carbon'];
+export const SMART_EXEC = 'ChatGPT 6.2 Sol', BON_NAMES = ['ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash 1017', 'DeepSeek 4.1 Flash', 'Qwen 4 Max', 'Gemini 4 Carbon'];
 const activeByNames = async (env, names) => { const r = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?')})`).bind(...names).all()).results.filter(x => env[x.key_name]); return names.map(n => r.find(x => x.name === n)).filter(Boolean); };
 export const smartExecutor = async env => (await activeByNames(env, [(await getSetting(env, 'smart_exec').catch(() => '')) || SMART_EXEC, SMART_EXEC]))[0] || null;
 export const bonModels = env => activeByNames(env, BON_NAMES);

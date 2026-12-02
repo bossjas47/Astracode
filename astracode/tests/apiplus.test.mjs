@@ -180,3 +180,13 @@ test('big-context requests (200K+) get a /compact tip in usage.astra; small ones
   assert.match(ctxTip({ fresh: 150000, read: 60000, write: 0 }), /210K input tokens[\s\S]*\/compact/);
   assert.equal(BIG_CTX, 200000);
 });
+
+test('Renamed models: the old API name (models.aka) still answers, lists, and passes a key limited to the old name', async () => {
+  const { t, m, kid, v1, key } = await setup((q, res, body, fm) => fm.sse(res, 'hi'));
+  t.DB.raw.prepare("UPDATE models SET name='Chat Two', aka='chat-one, chat-1' WHERE id=?").run(m.id);
+  for (const name of ['chat-two', 'chat-one', 'chat-1']) { const r = await v1({ model: name, messages: [{ role: 'user', content: 'x' }] }); assert.equal(r.status, 200, name); assert.equal(r.d.model, 'chat-two'); }
+  assert.equal((await v1({ model: 'chat-three', messages: [{ role: 'user', content: 'x' }] })).status === 200, false);
+  const one = await t.call('/v1/models/chat-one', { headers: { authorization: 'Bearer ' + key } }); assert.equal((await one.json()).id, 'chat-two');
+  t.DB.raw.prepare('UPDATE api_keys SET models=? WHERE id=?').run('chat-one', kid);
+  assert.equal((await v1({ model: 'chat-two', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'key limited to the old name still reaches the renamed model');
+});
