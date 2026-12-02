@@ -355,7 +355,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         const wd = watch(activeModel);
         try {
           for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
-            wd.tick();
+            wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) lg.ttft = Date.now() - lg.t0;
             if (e.t) content += e.t;
             if (e.th) reasoning += e.th;
@@ -412,13 +412,13 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const ka = setInterval(() => { if (!gone) w.write(enc.encode(': ping\n\n')).catch(lost); }, +env.SSE_PING_MS || 15e3); // SSE_PING_MS: ใช้ในเทสต์เท่านั้น
     // โมเดล error ก่อนตอบ: ต้องคืนช่อง Wallet ด้วย (เดิมค้าง 3 นาที → OpenCode ลองซ้ำจนช่องเต็ม 8 ช่อง)
     ctx.waitUntil((async () => {
-      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = '';
+      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = ''; let kaAt = Date.now();
       try {
         for (let attempt = 0; attempt < 2; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal);
           try {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
-              wd.tick();
+              wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); }

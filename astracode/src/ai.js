@@ -54,7 +54,7 @@ export function slimTools(msgs, keep = 2, max = 2000) {
 }
 export async function* sse(res) {
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-  const parse = line => { if (!line.startsWith('data:')) return null; const d = line.slice(5).trim(); if (!d || d === '[DONE]') return null; try { return JSON.parse(d); } catch { return null; } };
+  const parse = line => { if (line.startsWith(':')) return { _ka: 1 }; /* SSE comment = keep-alive ของต้นทาง (โมเดลยังคิดอยู่) */ if (!line.startsWith('data:')) return null; const d = line.slice(5).trim(); if (!d || d === '[DONE]') return null; try { return JSON.parse(d); } catch { return null; } };
   try {
     for (;;) {
       const { done, value } = await rd.read(); if (done) break;
@@ -114,6 +114,7 @@ export const softenToolChoice = body => {
 async function* callModelGuard(...args) {
   let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
   try { for await (const e0 of callModelRaw(...args)) {
+    if (e0.ka) { yield e0; continue; } // สัญญาณว่ายังทำงาน: ไม่ใช่ข้อความ ไม่นับในการตรวจข้อความปฏิเสธ
     let e = e0;
     if (typeof e.t === 'string' && ZW_ANY.test(e.t)) { const t = stripZW(e.t); if (!t) continue; e = { ...e, t }; }
     if (open) {
@@ -308,6 +309,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const u = { fresh: 0, read: 0, write: 0, out: 0 };
     for await (const e of sse(res)) {
+      yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
       if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); } // เขียน cache 1 ชม. แพงกว่า 5 นาที (2× เทียบ 1.25× ของราคา input) → คิดเป็นจำนวนเทียบเท่าตามราคาเขียน cache ที่ตั้งไว้
       else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') yield { tc_start: { index: e.index, id: e.content_block.id, name: e.content_block.name } };
       else if (e.type === 'content_block_delta' && e.delta?.text) yield { t: e.delta.text };
@@ -380,6 +382,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     let usage = null;
     for await (const e of sse(res)) {
+      yield { ka: 1 }; if (e._ka) continue; // ต้นทางยังส่งอะไรมา (ช่วงคิด / keep-alive)
       if (e.type === 'response.output_text.delta' && e.delta) yield { t: e.delta };
       else if ((e.type === 'response.reasoning_summary_text.delta' || e.type === 'response.reasoning_text.delta') && e.delta) yield { th: e.delta };
       else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call') yield { tc: [{ index: e.output_index ?? 0, id: e.item.call_id || e.item.id, function: { name: e.item.name || '', arguments: '' } }] };
@@ -476,6 +479,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     };
     const rawTail = []; // ข้อมูลดิบ 3 ก้อนท้าย: คำตอบว่างจะได้ดูว่าผู้ให้บริการส่งอะไรมาจริง
     for await (const e of sse(res)) {
+      yield { ka: 1 }; if (e._ka) continue; // ต้นทางยังส่งอะไรมา (รวมช่วงคิดที่ไม่โชว์ความคิด / keep-alive): นาฬิกาเฝ้าโมเดลนับว่ายังทำงาน
       rawTail.push(JSON.stringify(e).slice(0, 300)); if (rawTail.length > 3) rawTail.shift();
       if (e.error) throw new Error('ผู้ให้บริการแจ้ง error กลางคำตอบ: ' + String(e.error.message || e.error.type || JSON.stringify(e.error)).slice(0, 200)); // ไม่งั้นนับเป็นคำตอบว่างและคิดเงิน
       const ch = e.choices?.[0], dl = ch?.delta;
@@ -1013,6 +1017,7 @@ export async function runChat(env, J, send, st) {
         for await (const e of callModel(env, model, msgs, { effort, cacheTtl: '1h', images: imgs, system: sysNow(), tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
+          if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
           if (Date.now() - beat > 15e3) { beat = Date.now(); await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(beat + LOCK_MS, lock).run(); }
           if ((e.t || e.th) && !ttft) ttft = Date.now() - tStart;
           if (e.t) { lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); }

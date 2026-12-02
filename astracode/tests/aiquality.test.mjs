@@ -162,3 +162,17 @@ test('Claude usage: input tokens sent late (message_delta) are counted; if never
   mode = 'none'; const b = await run(); assert.ok(b.est && b.fresh >= 2000 && b.fresh <= 2600, 'about 7000 chars / 3.5'); assert.equal(b.out, 7);
   fm.close();
 });
+
+test('watchdog: keep-alive comments and empty deltas while a model thinks silently count as activity (no "no response within 180 s" cut)', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const fm = await fakeModel((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(': keep-alive\n\n'); res.write('data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n');
+    res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'); res.write('data: [DONE]\n\n'); res.end();
+  });
+  const m = { id: 9904, provider: 'openai', api_model: 'deepseek-v4.1-flash', base_url: fm.url, key_name: 'K' };
+  const ev = []; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'x' }], {})) ev.push(e);
+  assert.ok(ev.filter(e => e.ka).length >= 3, 'every upstream line (comment, role-only delta, content) is a heartbeat');
+  assert.equal(ev.filter(e => e.t).map(e => e.t).join(''), 'hi');
+  fm.close();
+});
