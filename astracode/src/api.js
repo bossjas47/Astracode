@@ -1,5 +1,6 @@
 import { claudeCreditLeft, isClaudeEco, modelCreditIds, packTokensOf, useClaudeCredit, useModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { kyberBoost } from './skills.js';
 import { SSE, UPSTREAM_DEAD, callModel, chat, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
@@ -61,7 +62,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
-    const k = key && await env.DB.prepare('SELECT k.id kid, k.memory kmem, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)').bind(await sha(key), Date.now()).first();
+    const k = key && await env.DB.prepare('SELECT k.id kid, k.memory kmem, k.boost kboost, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)').bind(await sha(key), Date.now()).first();
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
@@ -261,6 +262,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const guard = isClaudeEco(m) ? CTX_GUARD_ECO : CTX_GUARD;
     if (req.headers.get('x-kyber-full-context') !== '1' && histChars(hist) > guard) slimTools(hist, 6, 4000);
     // Kyber Memory (เปิดต่อ key): แนบโน้ตของโปรเจกต์นี้จากเซสชันก่อนท้าย system · โปรเจกต์ = working directory ที่โปรแกรมใส่ใน system prompt
+    if (k.kboost && !isImg && !isEmb) { const bt = kyberBoost(msgs); system += bt; if (systemBlocks) systemBlocks.push({ type: 'text', text: bt.trim() }); } // Kyber Boost (เปิดต่อ key): กฎคุณภาพ + สกิลดีไซน์เมื่อของานภาพ
     const proj = k.kmem && !isImg && !isEmb ? await projectOf(system, msgs).catch(() => null) : null;
     if (proj) { const mem = memoryBlock(await loadMemory(env, k.kid, proj).catch(() => '')); if (mem) { system += mem; if (systemBlocks) systemBlocks.push({ type: 'text', text: mem.trim() }); } }
     const histLen = histChars(hist); lg.req ||= String(b.model ?? '').slice(0, 80) || null;

@@ -206,3 +206,15 @@ test('413 guard: Anthropic-style base64 image blocks are counted small too', asy
   assert.ok(histChars([{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }] }]) < 10000);
   assert.ok(histChars([{ role: 'tool', content: 'L'.repeat(60000) }]) > 60000, 'long text is still counted in full');
 });
+
+test('Kyber Boost: off by default; turned on per key it adds the quality rules after the caller system prompt, plus the design skill for visual requests', async () => {
+  let last; const { t, u, kid, v1 } = await setup((q, res, body, fm) => { last = body; fm.sse(res, 'ok'); });
+  await v1({ model: 'chat-one', messages: [{ role: 'system', content: 'You are Claude Code.' }, { role: 'user', content: 'fix the bug' }] });
+  assert.doesNotMatch(sysOf(last), /Kyber Boost/);
+  const r = await t.call('/api/keys/' + kid, { method: 'PUT', cookie: u.cookie, body: { boost: true } }); assert.equal(r.status, 200);
+  await v1({ model: 'chat-one', messages: [{ role: 'system', content: 'You are Claude Code.' }, { role: 'user', content: 'fix the bug' }] });
+  const s = sysOf(last); assert.match(s, /Kyber Boost/); assert.ok(s.indexOf('You are Claude Code') < s.indexOf('Kyber Boost'), 'caller prompt first'); assert.doesNotMatch(s, /Skill: visual work/);
+  await v1({ model: 'chat-one', messages: [{ role: 'user', content: 'Create an SVG animation of a pelican riding a bicycle' }] });
+  assert.match(sysOf(last), /Skill: visual work/);
+  const list = await t.json('/api/keys', { cookie: u.cookie }); assert.equal(list.data.find(x => x.id === kid).boost, 1);
+});
