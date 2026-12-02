@@ -660,3 +660,9 @@ test('vendored Anthropic skills: cloud-only office skills, design skills everywh
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'vskills', 'pptx', 'LICENSE.txt')) && fs.existsSync(path.join(__dirname, '..', 'vskills', 'NOTICE.md')));
   } finally { if (was == null) delete process.env.KYBER_CLOUD; else process.env.KYBER_CLOUD = was; }
 });
+
+test('desktop app tasks: the first message also suggests the open skills (frontend-design for visual work) once', () => {
+  const { skillsFor } = require('../skills'); const loaded = new Set();
+  assert.match(skillsFor('ทำหน้าเว็บ landing ขายเสื้อ', loaded), /load with the skill tool before you start this task: frontend-design/);
+  assert.doesNotMatch(skillsFor('ทำหน้าเว็บ landing ขายเสื้ออีกหน้า', loaded), /frontend-design/, 'not repeated');
+});

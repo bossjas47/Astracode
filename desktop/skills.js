@@ -140,6 +140,8 @@ const skillIndex = () => 'Skills (load the full instructions with the skill tool
 function skillsFor(text, loaded = new Set()) {
   const out = [];
   for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE], ['slides', SLIDES_RE], ['video', VIDEO_RE], ['research', RESEARCH_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  const want = vskillHints(text).filter(n => !loaded.has('hint:' + n)); want.forEach(n => loaded.add('hint:' + n)); // สกิลโอเพนซอร์สที่ควรโหลด (แอป: ตอนเริ่มงานยังไม่รู้ข้อความ จึงบอกตรงนี้)
+  if (want.length) out.push('Skills to load with the skill tool before you start this task: ' + want.join(', ') + '.');
   return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
 }
 function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {

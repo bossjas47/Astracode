@@ -138,3 +138,11 @@ test('Claude effort tags: per-model <reasoning_effort>/<thinking_mode> go into t
   assert.equal(fm.hits.at(-1).body.system.filter(b => /reasoning_effort/.test(b.text)).length, 1, 'client tag kept, ours not added');
   fm.close();
 });
+
+test('Chat design skill: visual requests in chat get the design skill (like Harness); other chats and Uncen do not', async () => {
+  const { chatDesignSkill, DESIGN_RE } = await import('../src/skills.js');
+  assert.match(chatDesignSkill('Create an SVG-based 2D animation of a pelican riding a bicycle'), /Skill: visual work/);
+  assert.match(chatDesignSkill('ทำหน้าเว็บขายเสื้อให้หน่อย'), /generated-page tells/);
+  assert.equal(chatDesignSkill('สรุปข่าววันนี้ให้หน่อย'), '');
+  assert.ok(!DESIGN_RE.test('แปลประโยคนี้เป็นอังกฤษ'));
+});

@@ -695,3 +695,17 @@ test('built-in skills: web copy of the Three.js and coding skills stays in step 
   assert.equal(String(THREE_RE), String(d.THREE_RE));
   assert.ok(webSkills('ทำเว็บแอนิเมชัน 3D หมุนได้').includes('Three.js')); assert.ok(!webSkills('แก้บั๊กหน้า login').includes('Three.js')); assert.ok(webSkills('x').includes(CODING_SKILL_WEB));
 });
+
+test('web chat: a visual request (animation) sends the design skill in the system prompt; a normal question does not', async () => {
+  const seen = [];
+  const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, 'ok'); });
+  const t = await makeEnv({ K: 'k' });
+  const o = addModel(t.DB, { name: 'O', base_url: fm.url, tools: 'auto' });
+  const plan = addPlan(t.DB, { models: [o.id], price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  const sys = b => JSON.stringify(b.messages?.filter(x => x.role === 'system') || b.system || '');
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'Create an SVG-based 2D animation of a pelican riding a bicycle.' } }));
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'สรุปข่าววันนี้หน่อย' } }));
+  const a = seen.find(b => /pelican/.test(JSON.stringify(b.messages))), n = seen.find(b => /สรุปข่าว/.test(JSON.stringify(b.messages)));
+  assert.match(sys(a), /Skill: visual work/); assert.doesNotMatch(sys(n), /Skill: visual work/);
+  fm.close();
+});

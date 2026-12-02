@@ -23,3 +23,24 @@ export const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.g
 export const MEM_PATH = '.kyber/memory.md';
 export const webSkills = (text = '', hasThree = false) => '\n\n' + CODING_SKILL_WEB + (THREE_RE.test(text) || hasThree ? '\n\n' + THREE_SKILL_WEB : '');
 export const memoryBlockWeb = mem => mem?.trim() ? `\n\nProject memory (${MEM_PATH}: lessons from earlier work in this project; follow it unless the files now say otherwise):\n${mem.trim().slice(-6000)}` : '';
+
+// ---------- สกิลดีไซน์ในแชต (เทียบเท่า Harness: สกิล visual + frontend-design แบบย่อ) ----------
+// ใส่เฉพาะเมื่อคำขอเป็นงานภาพ/หน้าเว็บ/แอนิเมชัน (ประหยัด token แชตทั่วไป) · แนวคิดดีไซน์ดัดแปลงจาก anthropics/skills frontend-design (Apache-2.0)
+export const DESIGN_RE = /animation|animat|อนิเมชัน|แอนิเมชัน|อนิเมชั่น|แอนิเมชั่น|ภาพเคลื่อนไหว|การ์ตูน|cartoon|illustrat|ภาพวาด|วาดภาพ|วาดรูป|เกม|\bgame\b|landing|หน้าแรก|หน้าเว็บ|เว็บไซต์|website|web ?page|portfolio|โปสเตอร์|poster|แบนเนอร์|banner|svg|canvas|three\.?js|\b3d\b|สามมิติ|ฉาก|scene|dashboard|แดชบอร์ด|\bui\b|ออกแบบ|ดีไซน์|design|สไลด์|slides?\b|infographic|อินโฟกราฟิก/i;
+export const DESIGN_SKILL_CHAT = `## Skill: visual work (pages, animations, illustrations, games, dashboards)
+Deliver ONE complete, self-contained HTML file (as an artifact if you have the artifact tool, otherwise one \`\`\`html file=<name>.html block) so the user sees it working, and make it a finished, charming piece, not a minimal demo.
+Plan first (silently, a few lines): who it is for, the one thing it must do, a palette of 4-6 named hex colours, type (1-2 families with clear roles; Thai text needs a Thai-capable font such as Noto Sans Thai, IBM Plex Sans Thai, Anuphan, Prompt or Sarabun), and the layout. If a choice is the default you would make for any similar request, change it to one that fits this subject.
+Illustrations and animations:
+- Subject with personality plus 2-3 fitting props and one secondary motion (tail, scarf, ears) on top of the main motion.
+- A full scene: at least 3 depth layers (sky, middle, near ground) moving at different speeds, with small details tied to the setting so no large area is empty.
+- Seamless loops: a scrolling strip is 2 identical copies moving by exactly one copy width.
+- Parts connect where they should (rider on the seat, hands on the handlebar, feet on pedals that turn with the crank, wheels spinning).
+- The main character fills about 35-45% of the scene height; soft radial glows that fade to transparent; one palette; a title and 1-2 small working controls (pause, speed).
+- Whole scene visible at 1280x720 and on a 390px phone (viewBox / aspect-ratio, nothing cropped). Reuse SVG <symbol>/<use> and CSS classes to keep the file compact.
+Pages and UI:
+- Open with the most characteristic thing of the subject (headline, image, animation or live demo), not the default big-number-plus-gradient hero. One memorable element; keep the rest quiet.
+- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section.
+- Real, specific copy in plain words (buttons say what they do); no lorem ipsum, fake stats or fake testimonials.
+- Quality floor: responsive to mobile, readable contrast, visible keyboard focus, prefers-reduced-motion respected.
+Before sending, re-read your code once for overlaps, cropping, seams, missing pieces and JavaScript errors, and fix them. Then describe what you made in 2-3 short lines.`;
+export const chatDesignSkill = (text = '') => DESIGN_RE.test(String(text || '')) ? '\n\n' + DESIGN_SKILL_CHAT : '';
