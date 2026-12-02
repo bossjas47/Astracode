@@ -94,13 +94,27 @@ async function cwAttach(list) {
 }
 // อัปโหลดไฟล์ใหญ่พร้อมแถบความคืบหน้า · ส่งงานได้เมื่ออัปเสร็จ
 function cwUpload(f) {
-  if (f.size > 95e6) return toast(`${f.name} ใหญ่เกิน 95MB · ลดความละเอียดหรือตัดให้สั้นลงก่อน`, 'bad');
+  if (f.size > 90e6) return cwUploadBig(f);
   const item = { name: f.name, size: f.size, up: null, pct: 0 }; CW.pending.push(item); cwChips();
   const x = new XMLHttpRequest(); x.open('POST', '/api/cowork/upload'); x.setRequestHeader('content-type', f.type || 'application/octet-stream');
   x.upload.onprogress = e => { if (e.lengthComputable) { item.pct = Math.round(e.loaded / e.total * 100); cwChips(); } };
   x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* ไม่ใช่ JSON */ } if (x.status === 200 && d.up) { item.up = d.up; item.pct = 100; } else { CW.pending.splice(CW.pending.indexOf(item), 1); toast(d.error || 'อัปโหลดไม่สำเร็จ', 'bad'); } cwChips(); };
   x.onerror = () => { CW.pending.splice(CW.pending.indexOf(item), 1); toast('อัปโหลดไม่สำเร็จ ลองใหม่', 'bad'); cwChips(); };
   x.send(f);
+}
+// ไฟล์ใหญ่ระดับ GB: แบ่งชิ้นละ 50MB อัปทีละ 3 ชิ้นพร้อมกัน (ชิ้นที่พลาดลองใหม่ 3 ครั้ง) แล้วรวมเป็นไฟล์เดียว
+async function cwUploadBig(f) {
+  if (f.size > 2e9) return toast(`${f.name} ใหญ่เกิน 2GB · ตัดเป็นหลายไฟล์ก่อน`, 'bad');
+  const item = { name: f.name, size: f.size, up: null, pct: 0 }; CW.pending.push(item); cwChips();
+  const fail = m => { CW.pending.splice(CW.pending.indexOf(item), 1); cwChips(); toast(m || 'อัปโหลดไม่สำเร็จ', 'bad'); };
+  let st; try { st = await api('/cowork/upload/start', { method: 'POST', body: { name: f.name, size: f.size, type: f.type } }); } catch (x) { return fail(x.message); }
+  const P = st.part, n = Math.ceil(f.size / P), done = new Array(n).fill(0), parts = [];
+  const q = (step, extra = '') => `/api/cowork/upload/${step}?up=${encodeURIComponent(st.up)}&id=${encodeURIComponent(st.id)}${extra}`;
+  const sendPart = i => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('PUT', q('part', '&n=' + (i + 1))); x.upload.onprogress = e => { done[i] = e.loaded; item.pct = Math.min(99, Math.round(done.reduce((a, b) => a + b, 0) / f.size * 100)); cwChips(); }; x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* ข้าม */ } x.status === 200 && d.etag ? ok(d) : no(new Error(d.error || 'HTTP ' + x.status)); }; x.onerror = () => no(new Error('เน็ตหลุด')); x.send(f.slice(i * P, Math.min(f.size, (i + 1) * P))); });
+  let next = 0;
+  const worker = async () => { while (next < n) { const i = next++; let last; for (let k = 0; k < 3; k++) { try { parts[i] = await sendPart(i); last = null; break; } catch (e) { last = e; done[i] = 0; await new Promise(r => setTimeout(r, 1500 * (k + 1))); } } if (last) throw last; } };
+  try { await Promise.all([worker(), worker(), worker()]); const d = await api(q('done').replace('/api', ''), { method: 'POST', body: { parts: parts.map(p => ({ n: p.n, etag: p.etag })) } }); item.up = d.up; item.pct = 100; cwChips(); }
+  catch (x) { fetch(q('abort'), { method: 'POST' }).catch(() => {}); fail('อัปโหลดไม่สำเร็จ: ' + x.message); }
 }
 const cwChips = () => { const c = $('#cwchips'); if (c) c.innerHTML = CW.pending.map((f, i) => `<span class="fchip">${ic(cwIcon(f.name), 'sm')}<span>${esc(f.name)}${f.pct != null && f.pct < 100 ? ` · ${f.pct}%` : ''}</span><button type="button" data-cwrm="${i}" aria-label="เอาออก">${ic('x', 'sm')}</button></span>`).join(''); };
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-cwrm]'); if (b) { CW.pending.splice(+b.dataset.cwrm, 1); cwChips(); } });

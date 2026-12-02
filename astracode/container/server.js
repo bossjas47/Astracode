@@ -51,7 +51,7 @@ async function putFiles(files, before, dl) {
   for (const f of (files || []).slice(0, 1000)) {
     const p = path.resolve(ROOT, String(f.path)); if (!p.startsWith(ROOT + path.sep)) continue;
     await fs.mkdir(path.dirname(p), { recursive: true });
-    if (f.url && dl) { const st = await fs.stat(p).catch(() => null); if (st && st.size === f.size) continue; const r = await fetch(f.url, { headers: { authorization: 'Bearer ' + dl } }); if (!r.ok) continue; await fs.writeFile(p, Buffer.from(await r.arrayBuffer())); continue; } // ไฟล์ใหญ่ (วิดีโอ): โหลดตรงจาก R2 · มีอยู่แล้วขนาดเท่าเดิม = ข้าม
+    if (f.url && dl) { const st = await fs.stat(p).catch(() => null); if (st && st.size === f.size) continue; const r = await fetch(f.url, { headers: { authorization: 'Bearer ' + dl } }); if (!r.ok || !r.body) continue; await require('stream/promises').pipeline(require('stream').Readable.fromWeb(r.body), require('fs').createWriteStream(p)); continue; } // สตรีมลงดิสก์ (ไฟล์ระดับ GB ไม่ต้องอยู่ในหน่วยความจำ) // ไฟล์ใหญ่ (วิดีโอ): โหลดตรงจาก R2 · มีอยู่แล้วขนาดเท่าเดิม = ข้าม
     const m = /^data:[\w/.+-]+;base64,(.*)$/s.exec(f.content || ''); await fs.writeFile(p, m ? Buffer.from(m[1], 'base64') : String(f.content ?? '')); before?.set(String(f.path), String(f.content ?? ''));
   }
 }

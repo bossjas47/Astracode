@@ -2,13 +2,13 @@
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
 // ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Pro ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
-import { err, json, planOf, rand, sha, allowedModels } from './core.js';
+import { err, json, limited, planOf, rand, sha, allowedModels } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
   CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300,
-  CW_BIG = 8e6, CW_UP_MAX = 95e6; // ไฟล์ใหญ่ (วิดีโอ): ไม่ฝังใน JSON · เครื่องโหลด/อัปตรงกับ R2 ผ่าน /v1/cowork/file · อัปโหลดจากเว็บได้ถึง ~95MB ต่อไฟล์
+  CW_BIG = 8e6, CW_UP_MAX = 95e6, CW_UP_BIG = 2e9, CW_PART = 50e6; // ไฟล์ใหญ่กว่า ~95MB: อัปแบบแบ่งชิ้น (R2 multipart ชิ้นละ 50MB) ได้ถึง 2GB (ดิสก์เครื่องเสมือน 8GB ต้องเหลือที่ให้คลิปที่เรนเดอร์) // ไฟล์ใหญ่ (วิดีโอ): ไม่ฝังใน JSON · เครื่องโหลด/อัปตรงกับ R2 ผ่าน /v1/cowork/file · อัปโหลดจากเว็บได้ถึง ~95MB ต่อไฟล์
 export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูกปิดไปแล้ว (เคยล็อกชื่อไว้จน Harness ใช้ไม่ได้)
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;
@@ -148,6 +148,29 @@ export async function coworkApi(req, env, u, path, M, url) {
   }
   if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
   const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
+  if (path.startsWith('/api/cowork/upload/')) { // อัปไฟล์ใหญ่ระดับ GB แบบแบ่งชิ้น: start → part (ทีละชิ้น) → done (หรือ abort)
+    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    if (!env.SLIPS?.createMultipartUpload) return err('ระบบเก็บไฟล์ยังไม่รองรับไฟล์ใหญ่', 503);
+    const step = path.slice(19), q = k => String(url.searchParams.get(k) || ''), key = tok => `cowork-up/${u.id}/${String(tok).replace(/[^\w-]/g, '')}`;
+    if (step === 'start' && M === 'POST') {
+      const b = await req.json().catch(() => ({})), size = +b.size || 0; if (!size) return err('ไม่มีไฟล์');
+      if (size > CW_UP_BIG) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${CW_UP_BIG / 1e9}GB ต่อไฟล์) · ตัดเป็นหลายไฟล์หรือลดความละเอียดก่อน`, 413);
+      if (await limited(env, 'cwup:' + u.id, 30, 3600e3)) return err('อัปโหลดบ่อยเกินไป รอสักครู่', 429);
+      const tok = rand(20), mp = await env.SLIPS.createMultipartUpload(key(tok), { httpMetadata: { contentType: String(b.type || 'application/octet-stream').slice(0, 100) } });
+      return json({ up: tok, id: mp.uploadId, part: CW_PART });
+    }
+    const mp = env.SLIPS.resumeMultipartUpload(key(q('up')), q('id'));
+    if (step === 'part' && M === 'PUT') {
+      const n = +q('n'), len = +req.headers.get('content-length') || 0; if (!(n >= 1 && n <= 10000) || !len || len > CW_PART + 1e6) return err('ชิ้นไฟล์ไม่ถูกต้อง');
+      try { const r = await mp.uploadPart(n, req.body); return json({ n, etag: r.etag }); } catch (e) { return err('อัปชิ้นที่ ' + n + ' ไม่สำเร็จ: ' + String(e.message).slice(0, 120), 502); }
+    }
+    if (step === 'done' && M === 'POST') {
+      const b = await req.json().catch(() => ({})), parts = (Array.isArray(b.parts) ? b.parts : []).map(x => ({ partNumber: +x.n, etag: String(x.etag) })).filter(x => x.partNumber > 0 && x.etag);
+      try { const o = await mp.complete(parts); if (o.size > CW_UP_BIG) { await env.SLIPS.delete(key(q('up'))); return err('ไฟล์ใหญ่เกิน', 413); } return json({ up: q('up'), size: o.size }); } catch (e) { return err('รวมไฟล์ไม่สำเร็จ: ' + String(e.message).slice(0, 120), 502); }
+    }
+    if (step === 'abort' && M === 'POST') { await mp.abort().catch(() => {}); return json({ ok: true }); }
+    return err('not found', 404);
+  }
   if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
     const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
