@@ -2553,3 +2553,13 @@ button.cw-model { background: none; cursor: pointer; font: inherit; font-size: 1
 .uz-foot { display: flex; justify-content: space-between; color: var(--ash); font-size: 12px; } .uz-foot a { color: var(--ash); }
 @media (max-width: 560px) { .uz-tiles { grid-template-columns: 1fr 1fr; } .uz-q { grid-template-columns: 1fr; } .uz-mr { grid-template-columns: 14px minmax(0, 1fr) 54px; } .uz-mr .s { grid-column: 2 / 4; grid-row: 2; } }
 .tp-rate { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ash); }
+/* สวิตช์แบบ .tg (หน้าบัญชี ฯลฯ) ให้หน้าตาเหมือน .sw: รางเทาเข้มพอให้เห็นปุ่มขาว, เปิด = สีหลัก, ไม่โดนสไตล์ input ทั่วไปทับ (ขอบ/ขนาด/พื้นหลัง) */
+.tg input[type=checkbox], .view.with-side .tg input[type=checkbox] { -webkit-appearance: none; appearance: none; width: 44px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 26px; background: #c9cede; box-shadow: none; margin: 1px 0 0; }
+.tg input[type=checkbox]::after { top: 3px; left: 3px; width: 20px; height: 20px; box-shadow: 0 1px 3px rgba(14, 17, 22, .25); }
+.tg input[type=checkbox]:checked, .view.with-side .tg input[type=checkbox]:checked { background: var(--blue); }
+.tg input[type=checkbox]:focus, .view.with-side .tg input[type=checkbox]:focus { box-shadow: none; border: 0; outline: none; }
+.tg input[type=checkbox]:focus-visible, .view.with-side .tg input[type=checkbox]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+[data-theme=dark] .tg input[type=checkbox], [data-theme=dark] .view.with-side .tg input[type=checkbox] { background: #3a4152; }
+
+/* ธีมมืด: --blue เกือบขาว ทำให้สวิตช์ที่เปิดอยู่เป็นรางขาวกลืนปุ่มขาว → ใช้สีแบรนด์แทน */
+[data-theme=dark] .tg input[type=checkbox]:checked, [data-theme=dark] .view.with-side .tg input[type=checkbox]:checked, [data-theme=dark] .sw input:checked + span { background: #6b6ff5; }
