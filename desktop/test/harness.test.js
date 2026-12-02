@@ -636,3 +636,27 @@ test('harness: checks that fail twice in a row bring in the advisor (strong mode
   assert.equal(asked, 1);
   assert.ok(ev.some(e => e.type === 'info' && /ตรวจไม่ผ่าน 2 รอบติด/.test(e.text)));
 });
+
+test('vendored Anthropic skills: cloud-only office skills, design skills everywhere, file reads stay inside the skill folder, hints by task', async () => {
+  const s = require('../skills'), was = process.env.KYBER_CLOUD;
+  try {
+    delete process.env.KYBER_CLOUD;
+    assert.equal(s.skillText('pptx'), '', 'office toolkits need LibreOffice: cloud only');
+    assert.ok(s.skillNames().includes('frontend-design') && !s.skillNames().includes('xlsx'));
+    process.env.KYBER_CLOUD = '1';
+    const t = s.skillText('xlsx');
+    assert.match(t, /Apache-2\.0/); assert.match(t, /recalc\.py/); assert.doesNotMatch(t, /^---\nname:/m, 'frontmatter stripped');
+    assert.match(s.skillText('theme-factory', 'themes/ocean-depths.md'), /Ocean Depths/);
+    assert.match(s.skillText('pdf', '../../skills.js'), /outside the skill folder/);
+    assert.match(s.skillText('pdf', 'nope.md'), /no such file/);
+    assert.deepEqual(s.vskillHints('ทำสไลด์นำเสนอยอดขาย', false), ['pptx', 'frontend-design', 'theme-factory']);
+    assert.deepEqual(s.vskillHints('แก้สัญญา contract.docx ให้หน่อย'), ['docx']);
+    assert.deepEqual(s.vskillHints('อยากให้จำสไตล์ของร้านไว้เขียนแคปชันทุกวัน'), ['skillmaker']);
+    assert.match(s.builtinSkills({ text: 'ทำไฟล์ Excel งบการเงิน', code: false }), /load with the skill tool before you start this task: xlsx/);
+    assert.match(s.skillIndex(), /webapp-testing/);
+    const ws = new Workspace(tmp());
+    assert.match(await ws.skill({ name: 'skillmaker' }), /make_plugin/);
+    assert.match(await ws.skill({ name: 'nope' }), /Available: .*pptx/);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'vskills', 'pptx', 'LICENSE.txt')) && fs.existsSync(path.join(__dirname, '..', 'vskills', 'NOTICE.md')));
+  } finally { if (was == null) delete process.env.KYBER_CLOUD; else process.env.KYBER_CLOUD = was; }
+});

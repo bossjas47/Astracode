@@ -65,6 +65,7 @@ jobs:
         run: |
           mkdir -p astracode/container/app
           cp desktop/agent.js desktop/clip.js desktop/agenttools.js desktop/tools.js desktop/localfs.js desktop/android.js desktop/office.js desktop/skills.js desktop/hub.js desktop/plugmake.js desktop/swarm.js astracode/container/app/
+          cp -r desktop/vskills astracode/container/app/
           cat astracode/wrangler.toml astracode/wrangler.cloud.extra.toml > astracode/wrangler.cloud.toml
       - uses: cloudflare/wrangler-action@v3
         continue-on-error: true

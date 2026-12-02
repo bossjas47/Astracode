@@ -53,7 +53,11 @@
       "office.js",
       "clip.js",
       "android.js",
-      "setuptools.js"
+      "setuptools.js",
+      "vskills/NOTICE.md",
+      "vskills/frontend-design/**",
+      "vskills/theme-factory/**",
+      "vskills/mcp-builder/**"
     ],
     "win": {
       "target": "nsis",
