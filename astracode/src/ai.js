@@ -281,6 +281,9 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       }
     }
     // shortcut: Max ของ Claude ส่งเป็น high เพราะ effort max ใช้ได้แค่บางรุ่น ถ้ารุ่นที่ใช้รองรับ ให้เปลี่ยนเป็น 'max'
+    // แท็กคุมความลึกการคิดใน system prompt (Claude 5.x ถูกฝึกให้อ่านแท็กนี้) · ช่องที่ไม่รับ output_config ก็ยังคุมได้ · ลูกค้า API ที่ใส่แท็กมาเองไม่ทับ
+    const etag = effortTag(m, effort);
+    if (etag && body.system && !body.system.some(x => /<reasoning_effort>|<thinking_mode>/.test(x.text || ''))) body.system.push({ type: 'text', text: etag });
     if (m.effort === 'anthropic' && effort) { body.thinking = { type: 'adaptive' }; body.output_config = { effort: { minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'max', max: 'max', on: 'medium' }[effort] || 'medium' }; }
     if (!body.thinking) { // Claude รุ่นคิดไม่รับ temperature/top_p
       if (extra.temperature !== undefined) body.temperature = Math.min(extra.temperature, 1);
@@ -1333,6 +1336,20 @@ export const CHAT_BUILD_RE = /(เขียน|สร้าง|ทำ|ช่ว�
 export const CHAT_CODE_LANG = /^(js|javascript|mjs|ts|typescript|jsx|tsx|py|python|java|c|cpp|c\+\+|cs|csharp|go|rs|rust|php|kt|kotlin|swift|dart|lua|rb|ruby|vue|svelte)$/i;
 // คำตอบถูกตัดกลางทาง: ให้เขียนต่อจากตัวอักษรสุดท้าย (ไม่เริ่มใหม่ ไม่ทวน ไม่เปิดบล็อกโค้ดใหม่ เพราะข้อความจะถูกต่อท้ายคำตอบเดิมตรงๆ)
 export const BLANK_NUDGE = '[System] Your last turn ended after thinking, without writing anything to the user and without calling a tool. Do it now: either call the tool you planned (or write the command lines the instructions describe), or write your answer to the user directly. Do not think it over again.';
+// ค่าแท็ก <reasoning_effort> ต่อรุ่น (low/medium/high/xhigh · max = ไม่ใส่ตัวเลข) และรุ่นที่ใช้ <thinking_mode>auto</thinking_mode>
+const EFFORT_TAGS = [
+  [/opus[\s-]*5[.-]5/i, [5, 10, 15, 40], true],
+  [/sonnet[\s-]*5[.-]5/i, [4, 5, 10, 30], false],
+  [/fable[\s-]*5[.-]2/i, [8, 10, 30, 80], true],
+  [/fable[\s-]*5[.-]1/i, [10, 15, 25, 80], true],
+  [/opus[\s-]*5(?![.-]\d)/i, [10, 20, 35, 60], true],
+];
+export function effortTag(m, effort) {
+  const id = `${m?.api_model || ''} ${m?.name || ''}`; if (!effort || !/claude|opus|sonnet|fable/i.test(id)) return '';
+  const row = EFFORT_TAGS.find(([re]) => re.test(id)); if (!row) return '';
+  const n = effort === 'max' ? null : row[1][{ minimal: 0, low: 0, on: 1, medium: 1, high: 2, xhigh: 3 }[effort] ?? 1];
+  return [n != null ? `<reasoning_effort>${n}</reasoning_effort>` : '', row[2] ? '<thinking_mode>auto</thinking_mode>' : ''].filter(Boolean).join('\n');
+}
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const CHAT_CODE_SYS = `When the user asks you to build a program, page, game or animation:
 1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details.

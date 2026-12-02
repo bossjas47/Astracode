@@ -438,7 +438,7 @@ async function runTask(o = {}, sender) {
     a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
     if (!a.messages.length) {
       const deps = await fs.promises.readFile(path.join(a.ws.root, 'package.json'), 'utf8').catch(() => ''); a.threeOn = /"three"\s*:/.test(deps);
-      a.messages.push({ role: 'system', content: agentSystem({ extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(a.ws.root)), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
+      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(a.ws.root)), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
       for (const m of (Array.isArray(o.history) ? o.history : []).slice(-10)) if (['user', 'assistant'].includes(m?.role) && typeof m.content === 'string') a.messages.push({ role: m.role, content: m.content.slice(0, 8000) }); // แชตเดิมที่ยังไม่เคยมีไฟล์ session
     }
     agents.set(sid, a);

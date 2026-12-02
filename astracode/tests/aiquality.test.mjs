@@ -123,3 +123,18 @@ test('a pool with a lower output cap ("no greater than 128000") is retried at th
   assert.equal(await run(), 'ok'); assert.equal(fm.hits.at(-1).body.max_tokens, 128000); assert.equal(fm.hits.length, 3, 'second call goes straight to the cap');
   fm.close();
 });
+
+test('Claude effort tags: per-model <reasoning_effort>/<thinking_mode> go into the system prompt only when an effort is set; client tags are kept', async () => {
+  const { effortTag, callModel } = await import('../src/ai.js');
+  assert.equal(effortTag({ api_model: 'claude-opus-5-5' }, 'low'), '<reasoning_effort>5</reasoning_effort>\n<thinking_mode>auto</thinking_mode>');
+  assert.equal(effortTag({ api_model: 'claude-sonnet-5-5' }, 'xhigh'), '<reasoning_effort>30</reasoning_effort>');
+  assert.equal(effortTag({ api_model: 'claude-opus-5-5' }, 'max'), '<thinking_mode>auto</thinking_mode>');
+  assert.equal(effortTag({ api_model: 'claude-sonnet-5-5' }, null), ''); assert.equal(effortTag({ api_model: 'gpt-6.2' }, 'high'), '');
+  let fm; fm = await fakeModel((req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n'); res.write('event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}\n\n'); res.end(); });
+  const m = { id: 9902, provider: 'anthropic', api_model: 'claude-sonnet-5-5', base_url: fm.url, key_name: 'K', effort: 'anthropic' };
+  for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { system: 'sys', effort: 'high' })) { /* drain */ }
+  assert.ok(fm.hits.at(-1).body.system.some(b => b.text === '<reasoning_effort>10</reasoning_effort>'));
+  for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { systemBlocks: [{ type: 'text', text: 'client <reasoning_effort>99</reasoning_effort>' }], effort: 'high' })) { /* drain */ }
+  assert.equal(fm.hits.at(-1).body.system.filter(b => /reasoning_effort/.test(b.text)).length, 1, 'client tag kept, ours not added');
+  fm.close();
+});

@@ -377,7 +377,11 @@ test('skills: coding discipline always for code work, Three.js only for 3D work 
   assert.match(builtinSkills({ text: 'แก้บั๊ก' }), /coding discipline/); assert.doesNotMatch(builtinSkills({ text: 'แก้บั๊ก' }), /Three\.js/);
   assert.match(builtinSkills({ text: 'ทำแอนิเมชัน 3D ด้วย three.js' }), /Three\.js[\s\S]*check_page/);
   assert.match(builtinSkills({ text: 'x', deps: '{"dependencies":{"three":"^0.170.0"}}' }), /GLTFLoader/);
-  assert.equal(builtinSkills({ text: 'สรุปรายงาน', code: false }), '');
+  assert.equal(builtinSkills({ text: 'สวัสดี', code: false }), '');
+  assert.match(builtinSkills({ text: 'สรุปรายงานยอดขายเป็น Excel', code: false }), /spreadsheets and reports/);
+  assert.match(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /slide decks/); assert.doesNotMatch(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /spreadsheets and reports/);
+  assert.match(builtinSkills({ text: 'ตัดคลิปเด็ดจากไลฟ์', code: false }), /video_clip/);
+  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /work fast and direct/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek' }), /Model note/);
 });
 
 test('tools: check_page reports console errors and a blank screen with the screenshot; notes survive and are pinned', async () => {

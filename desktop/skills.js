@@ -57,6 +57,34 @@ const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
 - VERIFY: after script changes run op=play (seconds 5-15) and read the Output; fix every [error] line (it names the script and line), then play again. LocalScript/GUI behaviour needs the user to press Play: say what to check. Use op=output to read errors the user saw.
 - Keep the user's work safe: do not delete objects you did not create unless asked; every change can be undone with Ctrl+Z in Studio.`;
 const ROBLOX_RE = /roblox|โรบล็อก|โรบลอก|\bluau\b|\brbx/i;
+// งานออฟฟิศ/สไลด์/ค้นคว้า/วิดีโอ (Kyber Harness): โหลดเฉพาะงานที่ต้องใช้ จึงไม่เพิ่มต้นทุนงานอื่น
+const SLIDES_SKILL = `## Skill: slide decks (.pptx)
+- Before writing, settle three things from the request (ask once only if truly unclear): audience, the one message the deck must land, and length (default 8-12 slides).
+- Plan the storyline first as a list of slide titles that read like a summary on their own (each title is a full claim, e.g. "ยอดขายโต 18% จากลูกค้าใหม่" not "ยอดขาย").
+- One idea per slide. 3-5 short bullets at most, no paragraphs; put numbers in stat layouts, comparisons in two-column or table layouts, trends as charts (image of a matplotlib chart), and a quote or section slide to change pace.
+- Visual rhythm: title slide, then alternate dense and light slides; one theme and one accent colour (the user's brand colour if known); same font sizes and margins everywhere.
+- Every number needs a source or a clear note that it is an estimate; no placeholder text, no lorem ipsum, no "insert image here".
+- Verify: open the result with read_document, check every slide has a title, nothing overflows, numbers match the source data, and the last slide states the conclusion or next step.`;
+const OFFICE_SKILL = `## Skill: spreadsheets and reports (.xlsx / .docx)
+1. Clarify only what changes the result (period, currency, which file is the source of truth); otherwise state your assumption in the report.
+2. Plan the structure before building: sheets/sections, columns, totals, and what goes on the first page.
+3. Spreadsheets: real formulas (SUM, AVERAGE, IF, VLOOKUP/XLOOKUP) instead of pasted numbers so the user can change inputs; one header row, frozen; consistent number formats (฿ #,##0.00, %, dates); a summary sheet first when there are several; no merged cells inside data tables.
+4. Reports: title, a 3-5 line executive summary, then sections with headings, short paragraphs and tables; cite where each figure came from (file name + sheet/page, or URL + date).
+5. Track progress with todo_write on multi-part work. Before finishing, reopen the file with read_document and check totals, formulas, empty cells and spelling.
+6. Report back in a few lines: what the file contains, key numbers, assumptions, and anything you could not verify.`;
+const RESEARCH_SKILL = `## Skill: research (facts, market, comparisons)
+- Break the question into 3-6 sub-questions and search each separately; prefer primary sources (official sites, filings, statistics offices, papers) and note the publication date of every figure.
+- Open and read sources (web_fetch/browser) instead of trusting search snippets; cross-check any number that matters against a second source and say when sources disagree.
+- Do not copy long passages: summarise in your own words and quote at most one short sentence per source, with its link.
+- Separate what is known from what is your inference, and say what you could not find.
+- Deliver: the answer first (3-5 lines), then the details by sub-question, then a source list (title, site, date, URL).`;
+const VIDEO_SKILL = `## Skill: video clips (video_clip tool)
+- Analyze first (action analyze) and read the transcript before choosing moments; never guess what is said.
+- A good clip: a hook in the first 3 seconds (a question, a surprising claim or the result), one complete idea, a clear ending; 15-60 s unless asked otherwise. Cut filler at the start rather than starting mid-sentence.
+- Write clips/edit.json once with sensible defaults (vertical, remove_silence true for talking videos, crop_x where the speaker is), short punchy cover_text, captions in the user's language with 3-5 relevant hashtags, then render.
+- Check one cover with look_at_image when quality matters. Tell the user which moments you picked and why, and that they can open the clip editor to change times, subtitles or style.`;
+const SLIDES_RE = /สไลด์|พรีเซนต์|นำเสนอ|\.pptx|powerpoint|\bdeck\b|slides?\b/i, OFFICE_RE = /excel|\.xlsx|สเปรดชีต|ตาราง|รายงาน|\.docx|\bword\b|report|spreadsheet|งบ|ยอดขาย|ใบเสนอราคา/i,
+  RESEARCH_RE = /ค้นคว้า|วิจัย|research|หาข้อมูล|เปรียบเทียบ|compare|ตลาด|market|คู่แข่ง|competitor/i, VIDEO_RE = /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|\bvideo\b|\bclips?\b|\.(mp4|mov|mkv|webm)\b|tiktok|reels|shorts/i;
 
 const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.glb\b|\.gltf\b|gltf|โมเดล\s*3|สามมิติ|แอนิเมชัน\s*3|อนิเมชัน\s*3/i;
 // เลือกสกิลที่ใส่ใน prompt: วินัยเขียนโค้ดเสมอ (งานโค้ด) · Three.js เมื่อคำสั่งหรือโปรเจกต์เกี่ยวกับ 3D
@@ -66,13 +94,17 @@ const SKILL_LIST = [
   { name: 'threejs', desc: '3D scenes, WebGL, three.js, .glb/.gltf models', re: null },
   { name: 'roblox', desc: 'Roblox Studio / Luau with the roblox tool', re: null },
   { name: 'coding', desc: 'coding discipline for multi-step code changes', re: null },
+  { name: 'slides', desc: 'slide decks / presentations (.pptx)', re: null },
+  { name: 'office', desc: 'spreadsheets and reports (.xlsx / .docx)', re: null },
+  { name: 'research', desc: 'multi-source research with dated sources', re: null },
+  { name: 'video', desc: 'cutting short clips from a video with video_clip', re: null },
 ];
-const skillText = name => ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
+const skillText = name => ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL, slides: SLIDES_SKILL, office: OFFICE_SKILL, research: RESEARCH_SKILL, video: VIDEO_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
 const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + SKILL_LIST.map(x => `${x.name} (${x.desc})`).join(' · ');
 // สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
 function skillsFor(text, loaded = new Set()) {
   const out = [];
-  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE], ['slides', SLIDES_RE], ['video', VIDEO_RE], ['research', RESEARCH_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
   return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
 }
 function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
@@ -81,6 +113,7 @@ function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
   if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);
+  if (!code) { if (SLIDES_RE.test(text)) out.push(SLIDES_SKILL); else if (OFFICE_RE.test(text)) out.push(OFFICE_SKILL); if (VIDEO_RE.test(text)) out.push(VIDEO_SKILL); if (RESEARCH_RE.test(text)) out.push(RESEARCH_SKILL); } // งาน Harness (ไม่ใช่โค้ด): สกิลตามประเภทงาน
   return out.join('\n\n');
 }
 
@@ -150,4 +183,4 @@ function pickStrong(models = [], current = '', always = false) {
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));
   return STRONG.find(id => ok.has(id)) || current || null;
 }
-module.exports = { SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
+module.exports = { SLIDES_SKILL, OFFICE_SKILL, RESEARCH_SKILL, VIDEO_SKILL, SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
