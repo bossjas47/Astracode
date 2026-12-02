@@ -13,7 +13,13 @@ export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูก�
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;
 export const ensureCowork = async env => { await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS cowork_user ON cowork_tasks(user_id, updated_at)')]); // คิว (pending = งานที่รอเครื่อง) + โมเดลที่ผู้ใช้เลือก
-  if (cwCols !== env.DB) { for (const c of ['pending TEXT', 'model_id INTEGER']) await env.DB.prepare('ALTER TABLE cowork_tasks ADD COLUMN ' + c).run().catch(() => {}); cwCols = env.DB; } };
+  if (cwCols !== env.DB) { for (const c of ['pending TEXT', 'model_id INTEGER']) await env.DB.prepare('ALTER TABLE cowork_tasks ADD COLUMN ' + c).run().catch(() => {});
+    await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_shares (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, task_id INTEGER NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_memory (user_id INTEGER PRIMARY KEY, text TEXT NOT NULL DEFAULT \'\', updated_at INTEGER NOT NULL)')]); cwCols = env.DB; } };
+// ความจำของ Kyber Harness ต่อบัญชี (แบรนด์ สไตล์ ข้อมูลบริษัท สิ่งที่ลูกค้าชอบ) · AI บันทึกเองด้วยเครื่องมือ remember · ลูกค้าดู/แก้ได้
+export const CW_MEM_MAX = 4000;
+const memOf = async (env, uid) => (await env.DB.prepare('SELECT text FROM cowork_memory WHERE user_id=?').bind(uid).first())?.text || '';
+const memSet = (env, uid, text) => env.DB.prepare('INSERT INTO cowork_memory (user_id,text,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at').bind(uid, String(text).slice(0, CW_MEM_MAX), Date.now()).run();
 // เครื่องพร้อมกันทั้งเว็บ (ตั้งในหลังบ้าน cw_running · ต้องไม่เกิน max_instances ของ container)
 const cwCap = async env => Math.max(1, +(await getSetting(env, 'cw_running')) || CW_RUNNING);
 // โมเดลที่เลือกใช้ใน Kyber Harness: ชื่อใน cw_models (คั่น ,) ที่อยู่ในแพลนของผู้ใช้ · ค่าเริ่มต้น Sonnet Eco (มาตรฐาน) + Opus (งานยาก)
@@ -84,8 +90,9 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   let total = 0; // ส่งไฟล์ไปวางใหม่ได้ไม่เกิน ~25MB ต่อรอบ (เกินนี้ใช้ไฟล์ที่ยังอยู่ในเครื่อง)
   if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if (f.big || f.size > CW_BIG) { files.push({ path: f.path, url: siteUrl(env) + '/v1/cowork/file?path=' + encodeURIComponent(f.path), size: f.size }); continue; } if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
+  const memory = await memOf(env, u.id).catch(() => '');
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
-  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
+  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
 }
 
@@ -135,6 +142,12 @@ export async function coworkApi(req, env, u, path, M, url) {
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
   }
+  if (path === '/api/cowork/memory') { // ความจำของ Harness: ดู / แก้ / ล้าง
+    if (M === 'GET') return json({ text: await memOf(env, u.id), max: CW_MEM_MAX });
+    if (M === 'PUT') { const b = await req.json().catch(() => ({})); await memSet(env, u.id, String(b.text || '').trim()); return json({ ok: true }); }
+  }
+  if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
+  const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
   if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
     const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
@@ -142,7 +155,7 @@ export async function coworkApi(req, env, u, path, M, url) {
     const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
     return json({ up: tok, size: len });
   }
-  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live)?$/); if (!r) return err('not found', 404);
+  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live|\/share)?$/); if (!r) return err('not found', 404);
   const t = await DB.prepare('SELECT * FROM cowork_tasks WHERE id=? AND user_id=?').bind(+r[1], u.id).first(); if (!t) return err('ไม่พบงาน', 404);
   if (!r[2] && M === 'GET') {
     if (t.status === 'queued') { await dispatchCowork(env).catch(() => {}); Object.assign(t, await DB.prepare('SELECT * FROM cowork_tasks WHERE id=?').bind(t.id).first()); } // หน้าเว็บที่รออยู่ช่วยปลุกคิว (ไม่ต้องรอ cron)
@@ -168,6 +181,13 @@ export async function coworkApi(req, env, u, path, M, url) {
   }
   if (r[2] === '/stop' && M === 'POST' && t.status === 'queued') { await DB.prepare("UPDATE cowork_tasks SET status='error', pending=NULL, error='ยกเลิกคิวแล้ว' WHERE id=?").bind(t.id).run(); await appendEvents(env, t.id, [{ type: 'end', status: 'error', error: 'ยกเลิกคิวแล้ว', t: Date.now() }]); return json({ ok: true }); }
   if (r[2] === '/stop' && M === 'POST') { if (t.status === 'running' && env.AGENTBOX) await env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id)).fetch('https://box/stop', { method: 'POST' }).catch(() => {}); return json({ ok: true }); }
+  if (r[2] === '/share' && M === 'POST') { // แชร์ไฟล์ผลงานเป็นลิงก์สาธารณะ (ดูได้โดยไม่ต้องล็อกอิน · ลบลิงก์ได้)
+    const p = cleanPath((await req.json().catch(() => ({}))).path); if (!JSON.parse(t.files || '[]').some(f => f.path === p)) return err('ไม่พบไฟล์', 404);
+    if ((await DB.prepare('SELECT COUNT(*) n FROM cowork_shares WHERE user_id=?').bind(u.id).first()).n >= 200) return err('แชร์ได้สูงสุด 200 ลิงก์ ลบลิงก์เก่าก่อน', 429);
+    const old = await DB.prepare('SELECT token FROM cowork_shares WHERE task_id=? AND path=? AND user_id=?').bind(t.id, p, u.id).first();
+    const token = old?.token || rand(16); if (!old) await DB.prepare('INSERT INTO cowork_shares (token,user_id,task_id,path,created_at) VALUES (?,?,?,?,?)').bind(token, u.id, t.id, p, Date.now()).run();
+    return json({ token, url: siteUrl(env) + '/h/' + token });
+  }
   if (r[2] === '/file' && M === 'GET') {
     const p = cleanPath(url.searchParams.get('path')); if (!JSON.parse(t.files || '[]').some(f => f.path === p)) return err('ไม่พบไฟล์', 404);
     const o = env.SLIPS && await env.SLIPS.get(r2key(t, p)); if (!o) return err('ไม่พบไฟล์', 404);
@@ -241,6 +261,12 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
     } catch (e) { return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
   }
   const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
+  if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า (เพิ่มทีละข้อ · ซ้ำไม่บันทึก · เต็มแล้วตัดข้อเก่าสุด)
+    const add = String((await req.json().catch(() => ({}))).fact || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (add.length < 4) return fail('ข้อความสั้นเกินไป');
+    const lines = (await memOf(env, k.id)).split('\n').map(x => x.trim()).filter(Boolean); if (lines.some(l => l.replace(/^- /, '').toLowerCase() === add.toLowerCase())) return out({ ok: true, dup: true });
+    lines.push('- ' + add); while (lines.join('\n').length > CW_MEM_MAX && lines.length > 1) lines.shift();
+    await memSet(env, k.id, lines.join('\n')); return out({ ok: true });
+  }
   const p = cleanPath(url.searchParams.get('path')); if (!p || !env.SLIPS) return fail('ไม่พบไฟล์', 404);
   if (req.method === 'GET') { const o = await env.SLIPS.get(r2key(t, p)); return o ? new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-length': String(o.size) } }) : fail('ไม่พบไฟล์', 404); }
   if (req.method === 'PUT') {
@@ -249,4 +275,35 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
     return out({ ok: true, path: p, size: len });
   }
   return fail('not found', 404);
+}
+
+// หน้าแชร์ผลงานสาธารณะ /h/<token> (เล่นวิดีโอ ดูรูป/PDF ดาวน์โหลดไฟล์ออฟฟิศ) และ /h/<token>/raw
+export async function coworkShareServe(req, env, path) {
+  const m = path.match(/^\/h\/([\w-]{10,40})(\/raw)?$/); if (!m) return null;
+  await ensureCowork(env);
+  const s = await env.DB.prepare('SELECT s.*, t.user_id tu FROM cowork_shares s JOIN cowork_tasks t ON t.id=s.task_id WHERE s.token=?').bind(m[1]).first();
+  const nf = () => new Response('ไม่พบลิงก์นี้ หรือเจ้าของลบไปแล้ว', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (!s || !env.SLIPS) return nf();
+  const key = `cowork/${s.tu}/${s.task_id}/${s.path}`, type = mimeOf(s.path), name = s.path.split('/').pop();
+  if (m[2]) {
+    const range = req.headers.get('range'), rm = range && range.match(/bytes=(\d+)-(\d*)/);
+    const o = await env.SLIPS.get(key, rm ? { range: { offset: +rm[1], ...(rm[2] ? { length: +rm[2] - +rm[1] + 1 } : {}) } } : undefined); if (!o) return nf();
+    const inline = /^(image\/|video\/|audio\/|application\/pdf)/.test(type), h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'", 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` };
+    if (rm && o.range) { const st = +rm[1], len = o.range.length ?? (o.size - st); return new Response(o.body, { status: 206, headers: { ...h, 'content-range': `bytes ${st}-${st + len - 1}/${o.size}`, 'content-length': String(len) } }); }
+    return new Response(o.body, { headers: { ...h, 'content-length': String(o.size) } });
+  }
+  await env.DB.prepare('UPDATE cowork_shares SET views=views+1 WHERE token=?').bind(s.token).run().catch(() => {});
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), raw = `/h/${s.token}/raw`;
+  const view = /^video\//.test(type) ? `<video src="${raw}" controls playsinline preload="metadata"></video>` : /^image\//.test(type) ? `<img src="${raw}" alt="${esc(name)}">` : /pdf$/.test(type) ? `<iframe src="${raw}" title="${esc(name)}"></iframe>` : /^audio\//.test(type) ? `<audio src="${raw}" controls></audio>` : `<p class="file">${esc(name)}</p>`;
+  const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(name)} · ทำด้วย Kyber Harness</title><meta property="og:title" content="${esc(name)}"><meta property="og:description" content="ผลงานที่ทำด้วย Kyber Harness"><style>
+:root{--bg:#f4f1ea;--ink:#151413;--mute:#6b6862;--rule:#d9d4c9;--acc:#e8551f}@media (prefers-color-scheme:dark){:root{--bg:#101010;--ink:#f1efe9;--mute:#a19d95;--rule:#2c2b29}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif;display:flex;flex-direction:column;min-height:100vh}
+main{flex:1;max-width:900px;width:100%;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:16px}h1{font-size:20px;margin:0;word-break:break-word}
+video,img{max-width:100%;max-height:78vh;border-radius:12px;background:#000;align-self:center}iframe{width:100%;height:78vh;border:1px solid var(--rule);border-radius:12px;background:#fff}
+.file{border:1px solid var(--rule);border-radius:12px;padding:28px;text-align:center;font-size:18px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+a.btn{display:inline-block;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:600;border:1px solid var(--ink);color:var(--ink)}a.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+footer{border-top:1px solid var(--rule);padding:14px 16px;text-align:center;color:var(--mute);font-size:14px}footer a{color:var(--ink)}</style></head><body><main>
+<h1>${esc(name)}</h1>${view}<div class="row"><a class="btn" href="${raw}" download>ดาวน์โหลด</a><a class="btn acc" href="/?ref=share">ลองทำแบบนี้ด้วย Kyber</a></div></main>
+<footer>ทำด้วย <a href="/">Kyber Harness</a> · AI ทำงานแทนบนคลาวด์</footer></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'", 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
 }

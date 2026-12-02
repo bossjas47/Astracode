@@ -139,3 +139,29 @@ test('Harness clips: /v1/transcribe returns timed subtitle lines from the audio 
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.deepEqual(r.data.lines, [{ t: 0.5, e: 2.2, x: 'สวัสดีครับ' }, { t: 2.4, e: 4, x: 'วันนี้มาตัดคลิป' }]);
   assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='clip'").get(u.id).n, 1); fm.close();
 });
+
+test('Harness share links and memory: owner shares an output file, anyone opens /h/<token>, owner revokes; memory saved by the AI key and edited by the user', async () => {
+  const m = new Map();
+  const SLIPS = { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => m.has(k) ? { body: m.get(k), size: m.get(k).length, arrayBuffer: async () => m.get(k).buffer } : null, delete: async k => { m.delete(k); } };
+  const starts = [], AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async (url, init) => { starts.push({ url, body: init?.body ? JSON.parse(init.body) : null }); return new Response('ok'); } }) };
+  const t = await makeEnv({ K: 'k', AGENTBOX, SLIPS }); await t.json('/api/version');
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), pro = addPlan(t.DB, { models: [sonnet.id], limit_4h: 1e6, limit_week: 1e6, price: 749 });
+  t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const id = (await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'ทำรายงาน', files: [{ name: 'note.txt', text: 'hello' }] } })).data.id;
+  const run = starts.find(s => s.url.endsWith('/start')).body.run; assert.equal(run.memory, '');
+  const auth = { authorization: 'Bearer ' + run.key };
+  assert.equal((await t.json('/v1/cowork/memory', { method: 'POST', headers: auth, body: { fact: 'แบรนด์ชื่อ Moo Cafe สีหลัก #E8551F' } })).status, 200);
+  assert.equal((await t.json('/v1/cowork/memory', { method: 'POST', headers: auth, body: { fact: 'แบรนด์ชื่อ Moo Cafe สีหลัก #E8551F' } })).data.dup, true);
+  assert.match((await t.json('/api/cowork/memory', { cookie: u.cookie })).data.text, /Moo Cafe/);
+  const sh = await t.json(`/api/cowork/${id}/share`, { method: 'POST', cookie: u.cookie, body: { path: 'note.txt' } });
+  assert.equal(sh.status, 200, JSON.stringify(sh.data)); assert.match(sh.data.url, /\/h\/[\w-]{16,40}$/);
+  const page = await t.call('/h/' + sh.data.token); assert.equal(page.status, 200); assert.match(await page.text(), /note\.txt[\s\S]*Kyber Harness/);
+  const raw = await t.call('/h/' + sh.data.token + '/raw'); assert.equal(await raw.text(), 'hello'); assert.match(raw.headers.get('content-disposition'), /attachment/);
+  assert.equal((await t.json(`/api/cowork/${id}/share`, { method: 'POST', cookie: u.cookie, body: { path: 'nope.txt' } })).status, 404);
+  const other = await t.user(); assert.equal((await t.json(`/api/cowork/${id}/share`, { method: 'POST', cookie: other.cookie, body: { path: 'note.txt' } })).status, 404, 'not your task');
+  assert.equal((await t.json('/api/cowork/share/' + sh.data.token, { method: 'DELETE', cookie: u.cookie })).status, 200);
+  assert.equal((await t.call('/h/' + sh.data.token)).status, 404, 'revoked link is gone');
+  assert.equal((await t.json('/api/cowork/memory', { method: 'PUT', cookie: u.cookie, body: { text: '' } })).status, 200);
+  assert.equal((await t.json('/api/cowork/memory', { cookie: u.cookie })).data.text, '');
+});
