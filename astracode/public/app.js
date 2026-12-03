@@ -1143,11 +1143,13 @@ const mstTag = s => s && (s.ok != null || s.ag != null) ? `<span class="vq" titl
 // ป้ายเตือนใต้กล่องพิมพ์ตามโมเดลที่เลือก (หน้าแชต + หน้าโค้ด)
 // ตระกูล Uncen: กำลังปรับคุณภาพ · Harness (Agent/Code) + โมเดลที่ไม่เหมาะกับงานหลายขั้นตอน: เตือนว่าอาจพลาด
 const isUncen = m => /uncen/i.test(m?.name || '');
+const isPricey = m => /(^|,)\s*pricey\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pricey = ป้าย "แพงพิเศษ" (ต้นทุนผู้ให้บริการสูงผิดปกติ)
 const harnessWeak = (m, flagged = []) => /uncen|flash|lite|nano|mini\b/i.test(m?.name || '') || flagged.some(x => x.model === m?.name?.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, ''));
 function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
   if (!m) return '';
   const w = [];
   const st = _mst?.[m.id]; if (!_mst && !_mstP) _mstP = api('/model-stats').then(r => { _mst = r || {}; document.dispatchEvent(new Event('kyber:mst')); }).catch(() => {}); // สถิติจริง 7 วัน (โหลดครั้งเดียว แล้ววาดป้ายใหม่)
+  if (isPricey(m)) w.push(['pricey', 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว · ถ้าไม่จำเป็นแนะนำโมเดลอื่นในค่ายเดียวกัน']);
   if (st?.ok != null && st.ok < 90) { const alt = (me?.models || []).filter(x => x.id !== m.id && !x.locked && (_mst[x.id]?.ok ?? 0) >= 95 && /deepseek/i.test(x.name) === /deepseek/i.test(m.name)).sort((a, b) => (_mst[b.id].ok - _mst[a.id].ok))[0];
     w.push(['unstable', `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด${alt ? ` · แนะนำ ${esc(alt.name)} (${_mst[alt.id].ok}%)` : ''}`]); }
   else if (isUncen(m)) w.push(['upd', 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง']);
@@ -1160,7 +1162,7 @@ function modelSheet(which) {
   const cur = $(which).value, auto = $(which).querySelector('option[value="auto"]');
   const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เครดิต ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
   const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">×${m.multiplier}</span>`; };
-  const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
+  const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
   const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
   const row = m => `<button type="button" class="np-row${String(m.id) === cur ? ' on' : ''}${m.locked ? ' lock' : ''}" data-v="${m.id}" data-q="${esc((m.name + ' ' + (m.note || '')).toLowerCase())}">${vendorLogo(m.name)}<span class="np-t"><b>${esc(m.name)}${tags(m)}</b><small><i class="np-dot" data-dot="${m.id}"></i>${line(m)}</small></span>${right(m)}${String(m.id) === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`;
   const ms = pickOrder(me.models), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];

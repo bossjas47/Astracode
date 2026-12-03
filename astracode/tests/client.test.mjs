@@ -206,3 +206,10 @@ test('chat prompt teaches the display extras to every chat model', async () => {
   for (const m of [{ name: 'GLM 5.4' }, { name: 'Claude Opus 5.5' }, { name: 'X Uncen', cats: 'uncen' }]) assert.ok(chatSystem(m).includes(CHAT_DISPLAY), m.name);
   assert.match(CHAT_DISPLAY, /\[!SUMMARY\]/); assert.match(CHAT_DISPLAY, /```followups/); assert.match(CHAT_DISPLAY, /never invented/);
 });
+
+test('models tagged pricey get the "แพงพิเศษ" badge in the picker, the chat warning and the pricing page', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), shop = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/shop.js'), 'utf8');
+  const isPricey = new Function(app.slice(app.indexOf('const isPricey'), app.indexOf('\n', app.indexOf('const isPricey'))) + '\nreturn isPricey;')();
+  assert.equal(isPricey({ cats: 'uncen,pricey' }), true); assert.equal(isPricey({ cats: 'uncen' }), false); assert.equal(isPricey({ cats: 'priceyish' }), false); assert.equal(isPricey(null), false);
+  assert.match(app, /isPricey\(m\) \? '<span class="np-hot">แพงพิเศษ<\/span>'/); assert.match(app, /w\.push\(\['pricey'/); assert.match(shop, /m\.pricey \? '<span class="pill hot">แพงพิเศษ<\/span>'/);
+});
