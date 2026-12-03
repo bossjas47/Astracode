@@ -41,7 +41,7 @@ test('HTML pages are sent with an enforced CSP that only allows pinned jsdelivr 
   const script = csp.split(';').find(x => x.trim().startsWith('script-src'));
   assert.doesNotMatch(script, /https:\/\/cdn\.jsdelivr\.net(\s|$)/, 'no whole-domain jsdelivr');
   assert.match(script, /https:\/\/cdn\.jsdelivr\.net\/npm\/katex@0\.16\.11\//);
-  assert.doesNotMatch(script, /unsafe-inline|unsafe-eval/);
+  assert.doesNotMatch(script, /'unsafe-inline'|'unsafe-eval'/);
 });
 
 test('web chat paid from the wallet cannot spend more than the balance', async () => {

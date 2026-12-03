@@ -70,6 +70,19 @@
   const undo = () => { if (!S.hist.length) return; S.fut.push(JSON.stringify(S.p)); S.p = JSON.parse(S.hist.pop()); S.player.setProject(S.p); S.sel = null; renderAll(); scheduleSave(); };
   const redo = () => { if (!S.fut.length) return; S.hist.push(JSON.stringify(S.p)); S.p = JSON.parse(S.fut.pop()); S.player.setProject(S.p); S.sel = null; renderAll(); scheduleSave(); };
   function scheduleSave() { clearTimeout(S.saveT); status('ยังไม่บันทึก'); S.saveT = setTimeout(flushSave, 1200); }
+  // หาหน้าคนทุกครึ่งวินาที (MediaPipe ในเครื่อง) → p.track · หลายไฟล์ต้นฉบับ = รวมเส้นทางตามเวลา
+  async function faceTrack() {
+    const btn = S.el.querySelector('[data-a=face]'); if (btn) btn.disabled = true;
+    try {
+      if (!window.ClipFace) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/clipface.js'; sc.onload = ok; sc.onerror = () => no(new Error('โหลดตัวหาหน้าไม่ได้')); document.head.appendChild(sc); });
+      status('กำลังโหลดตัวหาหน้า…'); const p = S.p, srcs = [...new Set(p.video.map(g => g.src))], all = [];
+      for (let k = 0; k < srcs.length; k++) { const src = p.sources.find(x => x.id === srcs[k]); const url = src && S.urls[src.path]; if (!url) continue;
+        const tr = await ClipFace.track(url, p, { src: srcs[k], onProgress: f => status(`หาหน้าคน ${Math.round(((k + f) / srcs.length) * 100)}%`) }); all.push(...tr); }
+      if (!S || S.p !== p) return;
+      if (!all.length) { status("ไม่เจอหน้าคนในคลิปนี้"); return renderPanel(); }
+      commit(q => { q.track = all.sort((a, b) => a.t - b.t); }); status(`ครอปตามหน้าแล้ว (${all.length} จุด)`);
+    } catch (e) { status('หาหน้าไม่สำเร็จ: ' + e.message); if (btn) btn.disabled = false; }
+  }
   async function flushSave() { if (!S || !S.saveT) return; clearTimeout(S.saveT); S.saveT = 0; const it = S.o.projects[S.i]; it.proj = S.p; try { await S.o.save?.(it.id, S.p); status('บันทึกแล้ว'); } catch (e) { status('บันทึกไม่สำเร็จ: ' + e.message); } }
   const status = t => { const s = S?.el.querySelector('.st'); if (s) s.textContent = t; };
   // ---------- ไทม์ไลน์ ----------
@@ -130,7 +143,7 @@
       const s = S.sel;
       if (!s) h = '<p class="hint">แตะชิ้นบนไทม์ไลน์เพื่อแก้ · ลากขอบชิ้นวิดีโอเพื่อตัดหัวท้าย · ลากข้อความ/ซูม/เอฟเฟกต์เพื่อย้ายเวลา · แตะไม้บรรทัดเพื่อเลื่อนหัวอ่าน<br>ปุ่มลัด: Space เล่น/หยุด · S แยกชิ้น · Delete ลบ · Ctrl+Z ย้อนกลับ</p>';
       else if (s.k === 'seg') { const g = p.video[s.i]; if (g) h = `<b>ชิ้นวิดีโอ ${s.i + 1}</b><div class="row2"><label>ความเร็ว<select data-f="speed">${opt([[0.5, '0.5×'], [0.75, '0.75×'], [1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [2, '2×']].map(([a, b]) => [String(a), b]), String(g.speed))}</select></label><label>ภาพ<select data-f="fit">${opt([['crop', 'ครอปเต็มจอ'], ['blur', 'ทั้งภาพ + พื้นเบลอ']], g.fit)}</select></label></div>
-        <label>ตำแหน่งครอป (ซ้าย-ขวา) ${rng('cx', g.crop?.x ?? 0.5, 0, 1, 0.01)}</label><label>ตำแหน่งครอป (บน-ล่าง) ${rng('cy', g.crop?.y ?? 0.42, 0, 1, 0.01)}</label><label>ซูมทั้งชิ้น ${rng('cz', g.crop?.zoom ?? 1, 1, 2, 0.01)}</label>
+        <label>ตำแหน่งครอป (ซ้าย-ขวา) ${rng('cx', g.crop?.x ?? 0.5, 0, 1, 0.01)}</label><label>ตำแหน่งครอป (บน-ล่าง) ${rng('cy', g.crop?.y ?? 0.42, 0, 1, 0.01)}</label><label>ซูมทั้งชิ้น ${rng('cz', g.crop?.zoom ?? 1, 1, 2, 0.01)}</label>${p.track?.length ? `<label><span><input type="checkbox" data-f="ctr"${g.crop?.track === false ? '' : ' checked'}> กรอบเลื่อนตามหน้าคน</span></label>` : ''}
         <div class="row2"><label>ทรานซิชันเข้าชิ้นนี้<select data-f="tr">${opt([['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['flash', 'แฟลช']], g.transition?.type)}</select></label><label>ช่วงเวลา (วิ)<input type="number" data-f="trd" min="0.1" max="1.5" step="0.1" value="${g.transition?.dur || 0.3}"></label></div>
         <div class="row2"><button data-a="segl">◀ ย้ายไปก่อน</button><button data-a="segr">ย้ายไปหลัง ▶</button></div><div class="row2"><button data-a="split">✂ แยกที่หัวอ่าน</button><button data-a="del">🗑 ลบชิ้นนี้</button></div>`; }
       else if (s.k === 'word') { const wd = cap.words[s.i]; if (wd) h = `<b>คำในซับ</b><label>ข้อความ<input type="text" data-f="ww" value="${esc(wd.w)}"></label><label><span><input type="checkbox" data-f="whl"${wd.hl ? ' checked' : ''}> ไฮไลต์คำนี้ (สีเน้น)</span></label><label>อิโมจิต่อท้าย<input type="text" data-f="wem" value="${esc(wd.emoji || '')}" placeholder="🔥"></label><div class="row2"><button data-a="wzoom">+ ซูมที่คำนี้</button><button data-a="del">🗑 ลบคำนี้</button></div>`; }
@@ -151,7 +164,8 @@
     } else if (S.tab === 'vis') {
       h = `<label>ฟิลเตอร์สี<select data-f="flt">${opt([['none', 'ไม่มี'], ['warm', 'อบอุ่น'], ['cool', 'เย็น'], ['vivid', 'สีสด'], ['film', 'ฟิล์ม'], ['bw', 'ขาวดำ']], p.filter)}</select></label>
         <label>ทรานซิชันทุกจุดตัด<select data-f="trall">${opt([['keep', '— ไม่เปลี่ยน —'], ['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['flash', 'แฟลช']], 'keep')}</select></label>
-        <button data-a="altzoom">ซูมสลับทุกชิ้น (กันคนดูเบื่อ)</button><button data-a="nozoom">ล้างซูมทั้งหมด</button>`;
+        <button data-a="altzoom">ซูมสลับทุกชิ้น (กันคนดูเบื่อ)</button><button data-a="nozoom">ล้างซูมทั้งหมด</button>
+        <b style="margin-top:6px">ครอปตามหน้าคน</b><button class="pri" data-a="face">${p.track?.length ? 'หาหน้าใหม่อีกครั้ง' : 'ครอปตามหน้าคนอัตโนมัติ'}</button>${p.track?.length ? `<button data-a="noface">เลิกตามหน้า (กลับเป็นครอปคงที่)</button><p class="hint">กรอบเลื่อนตามหน้าแล้ว ${p.track.length} จุด · ปิดเฉพาะชิ้นได้ที่แท็บ "ที่เลือก"</p>` : '<p class="hint">เหมาะกับคลิปแนวนอนที่คนพูดขยับไปมา · ประมวลผลในเครื่องคุณ ไม่อัปโหลดวิดีโอ</p>'}`;
     } else if (S.tab === 'ai') {
       h = S.o.say ? `<label>บอก AI ว่าอยากแก้อะไร<textarea id="aitx" rows="4" placeholder="เช่น ตัดช่วงที่พูดซ้ำออก, ซับใหญ่ขึ้น, ใส่ป้ายราคา 299 ตอนพูดถึงราคา, เพิ่มซูมให้มันส์ขึ้น"></textarea></label><button class="pri" data-a="ai">ส่งให้ AI แก้</button><p class="hint">AI จะแก้ไทม์ไลน์ของคลิปนี้ให้ เสร็จแล้วกด "โหลดใหม่" เพื่อดูผล</p><button data-a="reload">โหลดใหม่</button>` : '<p class="hint">สั่ง AI ได้เมื่อเปิดจากงาน Harness</p>';
     }
@@ -164,6 +178,7 @@
     // ที่เลือก
     on('[data-f=speed]', 'change', live((p, t) => { p.video[s.i].speed = num(t.value); }, true));
     on('[data-f=fit]', 'change', live((p, t) => { p.video[s.i].fit = t.value; }));
+    on('[data-f=ctr]', 'change', live((p, t) => { const c = p.video[s.i].crop ||= { x: 0.5, y: 0.42, zoom: 1 }; if (t.checked) delete c.track; else c.track = false; }));
     on('#cx,#cy,#cz', 'input', e => commit(p => { const g = p.video[s.i]; g.crop ||= {}; g.crop[{ cx: 'x', cy: 'y', cz: 'zoom' }[e.target.id]] = num(e.target.value); }, { keepHist: true, light: true }));
     on('[data-f=tr],[data-f=trd]', 'change', () => commit(p => { p.video[s.i].transition = { type: P.querySelector('[data-f=tr]').value, dur: num(P.querySelector('[data-f=trd]').value) }; }));
     on('[data-f=ww]', 'change', live((p, t) => { p.captions.words[s.i].w = t.value; }));
@@ -215,6 +230,8 @@
     if (a === 'music') { const url = await S.o.pickLocal?.('', 'audio'); if (!url) return; const name = url.name || 'music'; S.urls[name] = url.url || url; return commit(p => { p.audio.music = { src: name, gain: 0.35, duck: 0.12 }; }); }
     if (a === 'nomusic') return commit(p => { p.audio.music = null; });
     if (a === 'ai') { const tx = S.el.querySelector('#aitx').value.trim(); if (!tx) return; await flushSave(); const it = S.o.projects[S.i]; try { await S.o.say(tx, it.id); status('ส่งให้ AI แล้ว'); S.el.querySelector('#aitx').value = ''; } catch (e) { status('ส่งไม่สำเร็จ: ' + e.message); } return; }
+    if (a === 'face') return faceTrack();
+    if (a === 'noface') return commit(p => { p.track = []; });
     if (a === 'reload') { const it = S.o.projects[S.i]; const fresh = await S.o.reload?.(it.id).catch(() => null); if (fresh) { it.proj = fresh; load(S.i); status('โหลดใหม่แล้ว'); } return; }
     if (a === 'export') return exportNow();
   }

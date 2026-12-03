@@ -102,3 +102,11 @@ test('editing cuts: split keeps the picture continuous; removing or trimming a s
   const del = K.normalize({ ...sp, video: [sp.video[0]] }), r2 = K.reanchor(sp, del); // ลบชิ้นหลัง
   assert.equal(r2.captions.words.length, 1); assert.equal(r2.zooms.length, 0); assert.equal(r2.texts.length, 1);
 });
+
+test('face track: the crop centre follows project.track smoothly, a segment can opt out, and trimming keeps the path on its content', () => {
+  const p = K.normalize({ sources: [{ id: 's1', path: 'a' }], video: [{ src: 's1', in: 0, out: 4 }, { src: 's1', in: 4, out: 8, crop: { track: false, x: 0.5 } }], track: [{ t: 0, x: 0.2, y: 0.4 }, { t: 2, x: 0.8, y: 0.4 }] });
+  assert.equal(K.zoomAt(p, 0).x, 0.2); assert.equal(K.zoomAt(p, 2.5).x, 0.8); const mid = K.zoomAt(p, 1).x; assert.ok(mid > 0.2 && mid < 0.8);
+  assert.equal(K.zoomAt(p, 5).x, 0.5, 'segment 2 opts out');
+  const cut = K.normalize({ ...p, video: [{ ...p.video[0], in: 1 }, p.video[1]] }), r = K.reanchor(p, cut);
+  assert.equal(r.track[0].t, 1, 'point at source 2 s moves to 1 s'); assert.equal(r.track.length, 1, 'point at 0 s was cut');
+});

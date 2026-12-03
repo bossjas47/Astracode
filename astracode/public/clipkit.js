@@ -73,9 +73,12 @@
 
   // ---------- ซูม (คีย์เฟรม): ค่าซูม/ตำแหน่งกลางภาพที่เวลา t ----------
   const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
+  // เส้นทางกรอบตามหน้าคน (project.track) ที่เวลา t: เลื่อนแบบนุ่มระหว่างจุด
+  function trackAt(p, t) { const tr = p.track; if (!tr?.length) return null; if (t <= tr[0].t) return tr[0]; for (let i = 1; i < tr.length; i++) if (t < tr[i].t) { const a = tr[i - 1], b = tr[i], f = ease((t - a.t) / Math.max(0.01, b.t - a.t)); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; } return tr[tr.length - 1]; }
   function zoomAt(p, t) {
     let z = 1, x = 0.5, y = 0.42;
     const seg0 = at(p, t); if (seg0?.s.crop) { x = num(seg0.s.crop.x, x); y = num(seg0.s.crop.y, y); z = num(seg0.s.crop.zoom, 1); }
+    const ft = seg0?.s.crop?.track === false ? null : trackAt(p, t); if (ft) { x = ft.x; y = ft.y; }
     for (const k of p.zooms || []) { if (t < k.t) continue; const d = num(k.ramp, 0.25), hold = num(k.dur, 1.2); if (t > k.t + d + hold + d) continue;
       const f = t < k.t + d ? ease((t - k.t) / d) : t < k.t + d + hold ? 1 : 1 - ease((t - k.t - d - hold) / d);
       z = z + (num(k.zoom, 1.2) - z) * f; x = x + (num(k.x, x) - x) * f; y = y + (num(k.y, y) - y) * f; }
@@ -95,6 +98,7 @@
     p.texts = (p.texts || []).filter(x => String(x.text || '').trim()).map(x => ({ ...x, t: r3(num(x.t, 0)), e: r3(Math.max(num(x.t, 0) + 0.2, num(x.e, 2))), text: String(x.text).slice(0, 120), style: ['hook', 'tag', 'cta', 'label', 'sticker'].includes(x.style) ? x.style : 'label' }));
     const a = p.audio || {}; p.audio = { voice: clamp(num(a.voice, 1), 0, 2), music: a.music?.src ? { src: a.music.src, gain: clamp(num(a.music.gain, 0.35), 0, 1), duck: clamp(num(a.music.duck, 0.12), 0, 1), offset: Math.max(0, num(a.music.offset, 0)) } : null, sfx: (a.sfx || []).filter(s => SFX.includes(s.kind)).map(s => ({ t: r3(num(s.t, 0)), kind: s.kind, gain: clamp(num(s.gain, 0.6), 0, 1) })) };
     p.filter = FILTERS[p.filter] !== undefined ? p.filter : 'none';
+    p.track = (p.track || []).filter(q => Number.isFinite(+q.t) && Number.isFinite(+q.x)).map(q => ({ t: r3(+q.t), x: clamp(+q.x, 0, 1), y: clamp(num(q.y, 0.42), 0, 1) })).sort((a, b) => a.t - b.t);
     return p;
   }
 
@@ -137,6 +141,7 @@
     const out = JSON.parse(JSON.stringify(newP));
     if (out.captions?.words) out.captions.words = out.captions.words.map(w => { const t = map(w.t), e = map(Math.max(w.t, w.e - 1e-3)); return t == null ? null : { ...w, t, e: Math.max(t + 0.05, e ?? t + (w.e - w.t)) }; }).filter(Boolean);
     out.zooms = (out.zooms || []).map(z => { const t = map(z.t); return t == null ? null : { ...z, t }; }).filter(Boolean);
+    if (out.track?.length) out.track = out.track.map(q => { const t = map(q.t); return t == null ? null : { ...q, t }; }).filter(Boolean);
     if (out.audio?.sfx) out.audio.sfx = out.audio.sfx.map(x => { const t = map(x.t); return t == null ? null : { ...x, t }; }).filter(Boolean);
     const D = duration(out);
     out.texts = (out.texts || []).map(x => { const t = map(x.t) ?? (x.t <= 0.01 ? 0 : null); if (t == null) return null; return { ...x, t, e: Math.min(D, t + (x.e - x.t)) }; }).filter(x => x && x.e > x.t);
@@ -147,5 +152,5 @@
   // ช่องว่างระหว่างคำเวลาแสดงผล: ไทยติดไทย = ชิด (ภาษาไทยไม่เว้นวรรคระหว่างคำ) · มีอังกฤษ/ตัวเลข/อิโมจิ = เว้นวรรค
   const thaiEnd = w => /[\u0E00-\u0E7F]$/.test(w), thaiStart = w => /^[\u0E00-\u0E7F]/.test(w);
   const needSpace = (a, b) => !(thaiEnd(a) && thaiStart(b));
-  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, textsAt, normalize, fromPlan, speechSpans, segDur };
+  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, trackAt, textsAt, normalize, fromPlan, speechSpans, segDur };
 });
