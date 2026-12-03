@@ -1,0 +1,68 @@
+/* Kyber 3.0 · "Noir + hologram"
+   Loaded after ui25.css. Noir stays the base; the hologram appears only where the AI is live:
+   a running Agent card, the composer while you type or while a task runs, the running-chat dot,
+   the brand mark. Everything here is visual: no layout or behaviour changes. */
+
+@property --ha { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+:root {
+  --h1: #7fe3f2; --h2: #a9adff; --h3: #f2a3cf; --h4: #f6dca0;
+  --foil: conic-gradient(from var(--ha), var(--h1), var(--h2), var(--h3), var(--h4), var(--h1));
+}
+:root[data-theme="light"] { --h1: #19a9c4; --h2: #6b6ff5; --h3: #d84f9a; --h4: #d79a2b; }
+@keyframes h3spin { to { --ha: 360deg; } }
+@keyframes h3sweep { from { background-position: 0 0, 120% 0; } to { background-position: 0 0, -120% 0; } }
+@keyframes h3ping { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes h3drift { to { background-position: 0 56px, 0 0; } }
+
+/* ---------- brand ---------- */
+.logo .v25 { color: var(--porcelain); background: linear-gradient(#000, #000) padding-box, var(--foil) border-box; border: 1px solid transparent; box-shadow: none; animation: h3spin 9s linear infinite; }
+:root[data-theme="light"] .logo .v25 { background: linear-gradient(#fff, #fff) padding-box, var(--foil) border-box; }
+
+/* ---------- running chat in the side list ---------- */
+.list .item.running > a::before { background: var(--foil); box-shadow: none; animation: h3spin 3s linear infinite; position: relative; }
+.list .item.running > a { position: relative; }
+.list .item.running > a::after { content: ""; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; border: 1px solid rgba(169, 173, 255, .5); animation: h3ping 2s ease-out infinite; pointer-events: none; }
+
+/* ---------- Agent card: the holographic object ---------- */
+.ag25 .agcard { position: relative; }
+.ag25 .agcard:has(.agh.run) { border-color: transparent; background: linear-gradient(#060606, #060606) padding-box, var(--foil) border-box; animation: h3spin 8s linear infinite; }
+:root[data-theme="light"] .ag25 .agcard:has(.agh.run) { background: linear-gradient(#fff, #fff) padding-box, var(--foil) border-box; }
+/* interference lines across the live card */
+.ag25 .agcard:has(.agh.run)::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 3px); }
+/* header: a slow diffraction sweep + the title splits slightly into the spectrum */
+.agh.run { position: relative; isolation: isolate; }
+.agh.run::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+              linear-gradient(110deg, transparent 30%, rgba(127, 227, 242, .10) 42%, rgba(242, 163, 207, .10) 50%, rgba(246, 220, 160, .08) 56%, transparent 68%);
+  background-size: auto, 250% 100%; animation: h3sweep 6s cubic-bezier(.2, .7, .2, 1) infinite; }
+:root:not([data-theme="light"]) .agh.run > b { text-shadow: -.6px 0 rgba(127, 227, 242, .7), .6px 0 rgba(242, 163, 207, .7); }
+.ag25 .agh.run .agsp { border-color: rgba(169, 173, 255, .22); border-top-color: var(--h2); }
+/* current plan item and current step wear the foil edge */
+.agplan .n { color: var(--porcelain); border-color: transparent; background: linear-gradient(#060606, #060606) padding-box, var(--foil) border-box; animation: h3spin 4s linear infinite; }
+:root[data-theme="light"] .agplan .n { background: linear-gradient(#fff, #fff) padding-box, var(--foil) border-box; }
+.agr.now .tag { color: var(--h2); }
+:root[data-theme="light"] .agr.now .tag { color: #4b4fd6; }
+.agr.now > summary { position: relative; }
+.agr.now > summary::after { content: ""; position: absolute; left: 28px; right: 0; bottom: 0; height: 1px; background: var(--foil); opacity: .7; animation: h3spin 4s linear infinite; }
+
+/* ---------- composer ---------- */
+.compose .cbox:focus-within, .compose .cbox:has(.send.stop) { border-color: transparent; background: linear-gradient(#0b0b0b, #0b0b0b) padding-box, var(--foil) border-box; animation: h3spin 10s linear infinite; }
+:root[data-theme="light"] .compose .cbox:focus-within, :root[data-theme="light"] .compose .cbox:has(.send.stop) { background: linear-gradient(#fff, #fff) padding-box, var(--foil) border-box; }
+
+/* ---------- projection floor behind the conversation while a task runs (dark only) ---------- */
+:root:not([data-theme="light"]) .main:has(.cbox .send.stop) { position: relative; }
+:root:not([data-theme="light"]) .main:has(.cbox .send.stop)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 42%; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(rgba(169, 173, 255, .16) 1px, transparent 1px), linear-gradient(90deg, rgba(127, 227, 242, .11) 1px, transparent 1px);
+  background-size: 56px 56px; animation: h3drift 14s linear infinite;
+  transform: perspective(420px) rotateX(62deg); transform-origin: bottom;
+  -webkit-mask: linear-gradient(to top, #000 5%, transparent 80%); mask: linear-gradient(to top, #000 5%, transparent 80%); }
+:root:not([data-theme="light"]) .main:has(.cbox .send.stop) > .bar,
+:root:not([data-theme="light"]) .main:has(.cbox .send.stop) > .msgs,
+:root:not([data-theme="light"]) .main:has(.cbox .send.stop) > .compose { position: relative; z-index: 1; }
+
+::selection { background: rgba(169, 173, 255, .35); color: #fff; }
+:root[data-theme="light"] ::selection { background: rgba(107, 111, 245, .18); color: #000; }
+
+@media (prefers-reduced-motion: reduce) {
+  .logo .v25, .list .item.running > a::before, .list .item.running > a::after, .ag25 .agcard, .agh.run::before, .agplan .n, .agr.now > summary::after, .compose .cbox, .main::after { animation: none !important; }
+}
