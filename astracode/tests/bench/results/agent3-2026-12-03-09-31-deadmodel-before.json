@@ -1,0 +1,170 @@
+{
+  "at": 1796290287195,
+  "base": "https://kyber.hypatir.dev",
+  "label": "deadmodel-before",
+  "by": [
+    {
+      "model": "gemini-3.8-flash",
+      "pass": 1,
+      "total": 5,
+      "checks": 13,
+      "checks_total": 29,
+      "ms": 177297,
+      "charge": 0
+    }
+  ],
+  "rows": [
+    {
+      "case": "crud-web",
+      "model": "gemini-3.8-flash",
+      "pass": false,
+      "checks_passed": 1,
+      "checks_total": 6,
+      "failed": [
+        "เพิ่ม 2 รายชื่อ",
+        "ชื่อว่างไม่ถูกบันทึก",
+        "รีเฟรชแล้วข้อมูลยังอยู่",
+        "แก้ไขทับรายการเดิม",
+        "ลบได้และจำหลังรีเฟรช"
+      ],
+      "ms": 100405,
+      "rounds": 2,
+      "tools": 1,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 4529,
+      "tcache": 0,
+      "tout": 255,
+      "error": "",
+      "switches": [],
+      "trace": [
+        "--- turn: สร้างเว็บจัดการรายชื่อติดต่อใน index.html (แยกไฟล์ js/css ได",
+        "tool list_dir {\"path\":\".\"}"
+      ]
+    },
+    {
+      "case": "bugfix-repo",
+      "model": "gemini-3.8-flash",
+      "pass": true,
+      "checks_passed": 5,
+      "checks_total": 5,
+      "failed": [],
+      "ms": 307323,
+      "rounds": 4,
+      "tools": 4,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 10128,
+      "tcache": 0,
+      "tout": 2697,
+      "error": "",
+      "switches": [],
+      "trace": [
+        "--- turn: ลูกค้าแจ้งบั๊กในหน้าตะกร้าสินค้า (index.html + shop.js): 1) ",
+        "tool read_file {\"path\":\"index.html\"}",
+        "tool read_file {\"path\":\"shop.js\"}",
+        "tool read_file {\"path\":\"shop.css\"}",
+        "tool edit_file {\"path\":\"shop.js\",\"old_string\":\"    li.querySelector('.minus').onclick = () => { it.qty--;",
+        "info ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป",
+        "info ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้…"
+      ]
+    },
+    {
+      "case": "excel-report",
+      "model": "gemini-3.8-flash",
+      "pass": false,
+      "checks_passed": 5,
+      "checks_total": 6,
+      "failed": [
+        "เรียงจากมากไปน้อย"
+      ],
+      "ms": 152603,
+      "rounds": 9,
+      "tools": 5,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 30996,
+      "tcache": 0,
+      "tout": 21036,
+      "error": "",
+      "switches": [],
+      "trace": [
+        "--- turn: อ่าน sales.xlsx แล้วสร้าง report.html เป็นรายงานยอดขาย: ตารา",
+        "tool bash {\"command\":\"python3 -c \\\"\\nimport openpyxl\\nwb = openpyxl.load_workbook('sales.xlsx')\\npri",
+        "tool bash {\"command\":\"python3 -c \\\"\\nimport openpyxl\\nfrom collections import defaultdict\\n\\nwb = op",
+        "tool bash {\"command\":\"python3 -c \\\"\\nimport openpyxl\\n\\nwb = openpyxl.load_workbook('sales.xlsx')\\ns",
+        "tool write_file {\"content\":\"<!DOCTYPE html>\\n<html lang=\\\"th\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <me",
+        "tool check_page {\"path\":\"report.html\"}",
+        "  FAIL Error: the browser page check is not available in this environment (only in the Kyber desktop app and cloud harness). Do not try to open or screenshot the page ",
+        "info ตรวจงานยังไม่ผ่าน: ให้ AI แก้ก่อนสรุป",
+        "info ตรวจงานยังไม่ผ่าน: ให้ AI แก้ก่อนสรุป",
+        "info ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้…",
+        "info ผู้ตรวจรอบสองพบจุดที่ควรแก้: ให้ AI แก้ก่อนจบ"
+      ]
+    },
+    {
+      "case": "login-web",
+      "model": "gemini-3.8-flash",
+      "pass": false,
+      "checks_passed": 1,
+      "checks_total": 6,
+      "failed": [
+        "ยังไม่ล็อกอิน เปิด dashboard แล้วถูกพากลับ",
+        "รหัสผิด: แสดง error และอยู่หน้าเดิม",
+        "รหัสถูก: เข้า dashboard และทักทาย",
+        "รีเฟรชแล้วยังอยู่ในระบบ",
+        "ออกจากระบบแล้วเข้า dashboard ไม่ได้"
+      ],
+      "ms": 137113,
+      "rounds": 2,
+      "tools": 0,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 323,
+      "tcache": 0,
+      "tout": 5730,
+      "error": "",
+      "switches": [],
+      "trace": [
+        "--- turn: สร้างเว็บที่มีระบบเข้าสู่ระบบ: index.html มี input#user, inp",
+        "info ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป"
+      ]
+    },
+    {
+      "case": "edit-3-rounds",
+      "model": "gemini-3.8-flash",
+      "pass": false,
+      "checks_passed": 1,
+      "checks_total": 6,
+      "failed": [
+        "รอบ 1: + และ - ทำงาน",
+        "รอบ 2: ไม่ติดลบ + reset",
+        "รอบ 3: ประวัติล่าสุดอยู่บนสุด",
+        "รอบ 4: รีเฟรชแล้วคะแนนและประวัติยังอยู่",
+        "รอบ 4: undo ย้อนคะแนนและประวัติ"
+      ],
+      "ms": 189039,
+      "rounds": 5,
+      "tools": 1,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 4643,
+      "tcache": 0,
+      "tout": 139,
+      "error": "",
+      "switches": [],
+      "trace": [
+        "--- turn: สร้าง index.html ตัวนับคะแนน: ตัวเลขใน #score เริ่มที่ 0 ปุ่",
+        "tool list_dir {\"path\":\".\"}",
+        "--- turn: แก้ต่อ: ห้ามให้คะแนนติดลบ (กด #minus ตอน 0 แล้วยังเป็น 0) แล",
+        "--- turn: แก้ต่อ: เพิ่มรายการ ul#history แสดงทุกการกดเป็น li (ข้อความ ",
+        "--- turn: แก้ต่อ: ให้จำคะแนนและประวัติไว้แม้รีเฟรช (localStorage) และเ"
+      ]
+    }
+  ]
+}
