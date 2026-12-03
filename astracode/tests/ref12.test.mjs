@@ -78,3 +78,10 @@ test('ref12 on: approving the friend top-up pays no old referral bonus or affili
   const st = (await on.t.json('/api/wallet', { cookie: on.inviter.cookie })).data.ref12;
   assert.equal(st.friend, true, 'the approved friend top-up counts toward unlocking');
 });
+
+test('ref12: default cap is ฿100 per 30 days and the promo is off by default', async () => {
+  const t = await makeEnv(); await t.json('/api/version');
+  const { ref12Conf } = await import('../src/billing.js');
+  const c = await ref12Conf(t.env);
+  assert.equal(c.cap, 100); assert.equal(c.on, false); assert.equal(c.x, 1.2); assert.equal(c.min, 100);
+});

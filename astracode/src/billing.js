@@ -27,7 +27,7 @@ export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEM
 export const REF12_TAG = ' · ref12';
 export async function ref12Conf(env) {
   const s = await getSettings(env, ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap']);
-  return { on: s.ref12_on === '1', x: +s.ref12_x >= 1 ? +s.ref12_x : 1.2, min: +s.ref12_min > 0 ? +s.ref12_min : 100, model: (s.ref12_model || 'Claude Fable 5.1 Pure').trim(), cap: +s.ref12_cap > 0 ? +s.ref12_cap : 500 };
+  return { on: s.ref12_on === '1', x: +s.ref12_x >= 1 ? +s.ref12_x : 1.2, min: +s.ref12_min > 0 ? +s.ref12_min : 100, model: (s.ref12_model || 'Claude Fable 5.1 Pure').trim(), cap: +s.ref12_cap > 0 ? +s.ref12_cap : 100 };
 }
 export async function ref12Status(env, uid, c) {
   c ||= await ref12Conf(env);
