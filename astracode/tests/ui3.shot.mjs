@@ -47,9 +47,12 @@ for (const [name, vp] of [['desktop', { width: 1440, height: 900 }], ['390px', {
   await ctx.addCookies([{ name: 'sid', value: u.cookie.split('=')[1], domain: 'localhost', path: '/' }]); await ctx.addInitScript(FAKE);
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + '/chat', { waitUntil: 'networkidle' }); await p.waitForTimeout(500); await p.keyboard.press('Escape');
+  await p.waitForTimeout(400); await p.screenshot({ path: join(out, `ui3-chat-empty-${name}.png`) });
+  await p.click('#plus'); await p.waitForTimeout(500); await p.screenshot({ path: join(out, `ui3-chat-menu-${name}.png`) }); await p.keyboard.press('Escape'); await p.mouse.click(5, vp.height / 2); await p.waitForTimeout(300);
   await p.fill('#t', 'ทำหน้าเมนูเว็บร้านกาแฟให้หน่อย มีรูป ราคา และปุ่มสั่งผ่าน LINE ใช้ได้ดีบนมือถือ'); await p.keyboard.press('Enter');
   await p.waitForTimeout(1800); await p.evaluate(() => document.activeElement?.blur());
   await p.screenshot({ path: join(out, `ui3-chat-agent-${name}.png`) });
+  if (process.env.PAGES) for (const pg of process.env.PAGES.split(',')) { await p.goto(base + pg, { waitUntil: 'networkidle' }); await p.waitForTimeout(600); await p.screenshot({ path: join(out, `ui3-page${pg.replace(/\W+/g, '-')}-${name}.png`) }); }
   console.log(name, errs.length ? 'errors: ' + errs.join(' | ') : 'no page errors'); await ctx.close();
 }
 await browser.close(); srv.close(); process.exit(0);
