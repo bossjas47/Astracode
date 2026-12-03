@@ -32,9 +32,10 @@ const PAGES = [['/', 0, 1], ['/login', 0, 0], ['/chat', 0, 1], ['/plans', 0, 1],
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {}); let failed = 0;
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
-const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/admin?tab=stats', 1, 1], ['/admin?tab=users', 1, 1], ['/admin?tab=plans', 1, 1], ['/admin?tab=pay', 1, 1], ['/admin?tab=coupons', 1, 1], ['/admin?tab=support', 1, 1], ['/admin?tab=system', 1, 1], ['/admin?tab=churn', 1, 1]]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
-  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = API(admin, loggedIn);
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => errs.push(e.message + (process.env.STACK ? ' @ ' + String(e.stack).split('\n').slice(1, 4).join(' < ') : '')));
   await page.route('**/*', r => {
