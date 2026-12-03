@@ -31,7 +31,8 @@ const PAGES = [['/', 0, 1], ['/login', 0, 0], ['/chat', 0, 1], ['/plans', 0, 1],
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {}); let failed = 0;
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
-for (const [url, admin, loggedIn] of PAGES.filter(([u]) => !ONLY || ONLY.test(u))) {
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/admin?tab=stats', 1, 1], ['/admin?tab=users', 1, 1], ['/admin?tab=plans', 1, 1], ['/admin?tab=pay', 1, 1], ['/admin?tab=coupons', 1, 1], ['/admin?tab=support', 1, 1], ['/admin?tab=system', 1, 1]]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = API(admin, loggedIn);
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => errs.push(e.message + (process.env.STACK ? ' @ ' + String(e.stack).split('\n').slice(1, 4).join(' < ') : '')));
@@ -44,6 +45,13 @@ for (const [url, admin, loggedIn] of PAGES.filter(([u]) => !ONLY || ONLY.test(u)
   });
   await page.goto('http://t.test' + url); await page.waitForTimeout(900);
   if (process.env.SHOTP && process.env.SHOTP === url + (loggedIn ? '' : '#guest')) await page.screenshot({ path: process.env.SHOT }); // ภาพหน้าจอหน้าเดียว (ตรวจหน้าตา)
+  if (process.env.SWEEP) { // SWEEP=<โฟลเดอร์>: ภาพเต็มหน้าที่จอ 390px ทุกหน้า + รายการ element ที่ล้นจอแนวนอน
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    const name = (url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home') + (loggedIn ? admin ? '-admin' : '' : '-guest');
+    await page.screenshot({ path: join(process.env.SWEEP, name + '.png'), fullPage: true });
+    const over = await page.evaluate(() => { const W = innerWidth, out = []; const sw = document.scrollingElement.scrollWidth; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.width && r.right > W + 1 && getComputedStyle(el).position !== 'fixed') { let p = el.parentElement, clipped = false; while (p && p !== document.body) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll' || o === 'hidden') && p.getBoundingClientRect().right <= W + 1) { clipped = o === 'hidden' ? 'cut' : true; break; } p = p.parentElement; } if (clipped !== true) out.push((clipped === 'cut' ? 'CUT ' : '') + (el.id ? '#' + el.id : el.tagName.toLowerCase()) + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' r=' + Math.round(r.right) + ' y=' + Math.round(r.top + scrollY) + ' in ' + (el.parentElement?.className || el.parentElement?.tagName || '').toString().slice(0, 40)); } } return { sw, W, out: out.slice(0, 8) }; });
+    console.log(`SWEEP ${name} scrollW=${over.sw}/${over.W}${over.out.length ? ' OVER: ' + over.out.join(', ') : ''}`);
+  }
   const text = (await page.locator('#app').innerText().catch(() => '')).trim();
   const broke = /Cannot read properties|is not defined|is not a function|โหลดนานผิดปกติ/.test(text); // หน้าที่จับ error แล้วโชว์ข้อความแทนเนื้อหา ก็นับว่าพัง
   const ok = !errs.length && text.length > 20 && !broke; if (!ok) failed++;
@@ -559,7 +567,7 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), !!pay || 'no /api/pay call', /name="plan_id"[\s\S]*2/.test(pay?.body || '') || 'plan id missing'];
   }],
 ];
-for (const [name, fn] of FLOWS.filter(([n]) => !ONLY || ONLY.test(n))) {
+for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) {
   let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); res = [e.message.split("\n")[0]]; }
   const bad = res.filter(x => x !== true); if (bad.length) failed++;
   console.log(`${bad.length ? 'FAIL' : 'ok  '} flow: ${name}${bad.length ? '  ' + bad.join(' · ') : ''}`);

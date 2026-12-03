@@ -317,7 +317,7 @@ input[type=checkbox] { width: auto; min-height: 0; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 /* ---------- หลังบ้าน ---------- */
-.adm { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; min-height: calc(100dvh - 52px); }
+.adm { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-content: start; max-width: 1280px; margin: 0 auto; min-height: calc(100dvh - 52px); } /* align-content: start = มือถือ (1 คอลัมน์) แถวเมนูแท็บไม่ถูกยืดจนเนื้อหาหน้าสั้นตกลงไปกลางจอ */
 .adm-nav { position: sticky; top: 52px; align-self: start; display: flex; flex-direction: column; gap: 2px; padding: 24px 12px; }
 .adm-nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ash); font: 500 15px var(--font); transition: background-color .2s, color .2s; }
 .adm-nav a:hover { color: var(--porcelain); background: var(--graphite); }
@@ -2636,3 +2636,5 @@ details.fold[open] > summary .ic { transform: rotate(180deg); }
   .ch-l { text-align: left; }
   .ch-ax, .ch-v { font-size: 15px; }
 }
+/* หน้าแรก: โค้ดตัวอย่างใน showcase เป็นภาพประกอบ (inert เลื่อนไม่ได้) บนจอแคบให้ตัดบรรทัดแทนการถูกตัดขอบขวา */
+@media (max-width: 560px) { .showcase pre, .showcase code { white-space: pre-wrap; word-break: break-word; } }
