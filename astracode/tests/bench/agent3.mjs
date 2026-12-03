@@ -18,6 +18,8 @@ const { Workspace, AGENT_TOOLS, agentSystem, projectMap, makeReviewer } = requir
 
 const BASE = (process.env.KYBER_EVAL_BASE || 'https://kyber.hypatir.dev').replace(/\/$/, ''), KEY = process.env.KYBER_EVAL_KEY || '';
 const BACKUP = (process.env.KYBER_EVAL_BACKUP || '').split(',').map(x => x.trim()).filter(Boolean); // ว่าง = ไม่มีโมเดลสำรอง (แบบรอบแรก)
+// จำลองต้นทางตายกลางงาน (แบบที่เจอจริงตอนเครดิตช่องหมด): โมเดลหลักตอบได้ N ครั้งแรก จากนั้นตอบ error ทุกครั้ง · 0 = ปิด
+const DIE_AFTER = +process.env.KYBER_EVAL_DIE_AFTER || 0;
 const MAX_ROUNDS = +process.env.KYBER_EVAL_ROUNDS || 30, MAX_MS = (+process.env.KYBER_EVAL_MINUTES || 8) * 60e3;
 
 // ---------- เปิดโฟลเดอร์งานเป็นเว็บ แล้วตรวจด้วย Chromium ----------
@@ -143,12 +145,13 @@ export async function runCase(c, model, { post: postImpl } = {}) {
   const map = await projectMap(root).catch(() => ({ text: '' }));
   const messages = [{ role: 'system', content: agentSystem({ root, os: process.platform, rules: '', map: map.text || '' }) }];
   let cur = model; const switches = [];
+  let mainCalls = 0; const fetchImpl = DIE_AFTER ? async (url, init) => { if (/chat\/completions$/.test(String(url)) && JSON.parse(init.body).model === model && ++mainCalls > DIE_AFTER) return new Response('data: ' + JSON.stringify({ error: { message: 'The model could not answer right now.' } }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }); return fetch(url, init); } : undefined;
   const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0, tout: 0 }, trace = [], t0 = Date.now(); let error = '';
   try {
     for (const turn of c.turns) {
       trace.push('--- turn: ' + turn.slice(0, 60));
       messages.push({ role: 'user', content: turn });
-      await runAgent({ base: BASE + '/v1', key: KEY, model: cur, messages, backupModels: BACKUP, tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
+      await runAgent({ base: BASE + '/v1', key: KEY, model: cur, messages, backupModels: BACKUP, ...(fetchImpl ? { fetchImpl } : {}), tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
         review: makeReviewer({ ws, model, task: turn, post }),
         onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') { st.tools++; trace.push('tool ' + e.name + ' ' + JSON.stringify(e.args || {}).slice(0, 90)); } if (e.type === 'tool_result' && !e.ok) trace.push('  FAIL ' + String(e.preview || '').slice(0, 160)); if (['info', 'notice', 'review', 'gate', 'error'].includes(e.type)) trace.push(e.type + ' ' + String(e.text || e.message || '').slice(0, 160)); if (e.type === 'model_switch') { cur = e.to; switches.push(e.from + '→' + e.to); trace.push('switch ' + e.from + ' → ' + e.to); } if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
     }
