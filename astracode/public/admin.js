@@ -308,6 +308,7 @@ const ADMIN = {
         <div class="tw"><table class="tbl"><tr><th>บัญชี</th><th>key</th><th>คงเหลือ (ประมาณ)</th><th>ใช้/วัน</th><th>พอใช้</th><th>กรอกล่าสุด</th><th></th></tr>
         ${(d.accounts || []).map(a => `<tr><td><b>${esc(a.name)}</b></td><td><small>${a.keys.map(esc).join('<br>')}</small></td><td><b class="${a.days != null && a.days < 2 ? 'bad' : ''}">${baht(a.left)}</b> เครดิต<br><small class="muted">≈ ฿${baht(a.left / a.rate)}</small></td><td>฿${baht(a.perDay)}</td><td>${a.days != null ? '~' + a.days.toFixed(1) + ' วัน' : '-'}</td><td><small>${baht(a.credits)} เครดิต<br>${when(a.at)}</small></td><td><button type="button" class="btn out sm" data-fund="${esc(a.name)}">อัปเดต</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">ยังไม่ได้เพิ่มบัญชี</td></tr>'}</table></div>
         <button type="button" class="btn out sm" data-fund="" style="margin-top:8px">+ เพิ่มบัญชีผู้ให้บริการ</button></section>
+      <section class="card" id="mpbox"><h3>ยอดจริงจาก Maxplus เทียบที่เราบันทึก</h3><div class="seg" role="group">${['1d', '7d', '30d'].map(p => `<button type="button" data-mp="${p}" class="${(ADMIN.mp?.period || '7d') === p ? 'on' : ''}">${{ '1d': 'วันนี้', '7d': '7 วัน', '30d': '30 วัน' }[p]}</button>`).join('')}</div><div id="mpout"><p class="muted">กำลังโหลด…</p></div></section>
       <section class="card"><h3>ต้นทุนต่อ key ผู้ให้บริการ</h3>
         <div class="tw"><table class="tbl"><tr><th>key</th><th>1 ชม.</th><th>24 ชม.</th><th>เฉลี่ย/วัน</th><th>7 วัน</th><th>24 ชม. ล่าสุด</th><th>บัญชี</th></tr>
         ${d.keys.map(k => `<tr><td><b>${esc(k.k)}</b>${k.flagged ? ` <span class="pill warn">${k.flagged} ผิดปกติ</span>` : ''}</td><td>฿${baht(k.h1)}</td><td>฿${baht(k.d1)}</td><td>฿${baht(k.d3 / 3)}</td><td>฿${baht(k.d7)}</td><td>${bars(k.series)}</td>
@@ -332,6 +333,16 @@ const ADMIN = {
     box.querySelectorAll('[data-user]').forEach(r => r.onclick = () => userDrawer(+r.dataset.user));
     box.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { box.querySelectorAll('[data-ff]').forEach(x => x.classList.toggle('on', x === b)); const f = b.dataset.ff; box.querySelectorAll('#lvfeed tr[data-src]').forEach(tr => tr.hidden = f === 'flag' ? !tr.dataset.flag : f ? tr.dataset.src !== f : false); });
     box.querySelector('#lvr').onclick = () => ADMIN.live(box);
+    // ยอด maxplus: ดึงจากต้นทางไม่เกินทุก 5 นาที (หน้านี้รีเฟรชเองทุก 30 วินาที แต่ maxplus จำกัด 20 ครั้ง/นาที)
+    const mpShow = async (period, force) => {
+      const out = box.querySelector('#mpout'); if (!out) return;
+      box.querySelectorAll('[data-mp]').forEach(x => x.classList.toggle('on', x.dataset.mp === period));
+      const c = ADMIN.mp; let d = c?.period === period && Date.now() - c.at < 300e3 && !force ? c.data : null;
+      if (!d) { out.innerHTML = '<p class="muted">กำลังดึงจาก Maxplus…</p>'; try { d = await api('/admin/maxplus?period=' + period); ADMIN.mp = { period, at: Date.now(), data: d }; } catch (x) { out.innerHTML = `<p class="bad">${esc(x.message)}</p>`; return; } }
+      out.innerHTML = mpHTML(d);
+    };
+    box.querySelectorAll('[data-mp]').forEach(b => b.onclick = () => mpShow(b.dataset.mp, true));
+    mpShow(ADMIN.mp?.period || '7d');
     box.querySelector('#lvbench').onclick = async e => { // ทดสอบความสามารถใช้เครื่องมือของแต่ละโมเดล (เสียต้นทุนเราเล็กน้อย)
       const ms = await api('/admin/models'), pick = ms.filter(m => m.active && !['image', 'embedding'].includes(m.provider));
       sheet('ทดสอบโมเดลกับงาน Agent', `<div class="sheet-form"><p class="sheet-msg">ให้แต่ละโมเดลทำงาน 4 ข้อที่ต้องใช้เครื่องมือ (ค้นไฟล์ อ่าน แก้ไฟล์ให้ถูกจุด) ในโฟลเดอร์จำลอง แล้วให้คะแนน · ใช้ต้นทุนจริงของเราโมเดลละราว ฿0.1–2</p><div class="chips-sel">${pick.map(m => `<label><input type="checkbox" name="bm" value="${m.id}" ${/sonnet|opus|6\.2|flash/i.test(m.name) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div><button class="btn blue" id="bmgo">เริ่มทดสอบ</button></div>`, (sd, close) => {
@@ -1125,3 +1136,18 @@ async function lossBanner(box) {
   const bad = await api('/admin/margin').catch(() => []);
   if (bad.length) box.insertAdjacentHTML('afterbegin', `<div class="card" style="border-color:var(--red,#d33)"><b class="bad">${ic('alert', 'sm')} ราคาขายต่ำกว่าต้นทุน</b>${bad.map(x => `<div style="font-size:13px;margin-top:6px"><b>${esc(x.name)}</b>: ${x.parts.map(esc).join(', ')}</div>`).join('')}</div>`);
 }
+
+// ตารางยอด maxplus ต่อ key: เครดิตที่ maxplus เก็บจริง เทียบต้นทุนที่เราบันทึก (แปลงเป็นเครดิตตามอัตราใน "เครดิตคงเหลือ" ค่าเริ่มต้น ฿1 = 3 เครดิต)
+function mpHTML(d) {
+  if (!d.configured) return '<p class="muted">ยังไม่ได้ตั้ง secret <code>MAXPLUS_USAGE_TOKEN</code> ใน Cloudflare Worker (token ccmk- ที่มีสิทธิ์ usage:read และ keys:read)</p>';
+  if (d.error) return `<p class="bad">${esc(d.error)}</p>`;
+  const n = v => (v == null ? '-' : (+v).toLocaleString('th-TH', { maximumFractionDigits: 2 })), tok = v => (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : String(v || 0));
+  const gapCell = g => (g == null ? '<span class="muted">-</span>' : `<b class="${g > 1 ? 'bad' : ''}">${g > 0 ? '+' : ''}${n(g)}</b>`);
+  return `<div class="kpis"><div class="kpi"><div class="muted">Maxplus เก็บจริง</div><div class="stat">${n(d.total.cost)}</div><div class="kd muted">เครดิต</div></div><div class="kpi"><div class="muted">เราบันทึกไว้</div><div class="stat">${n(d.total.ours)}</div><div class="kd muted">เครดิต (แปลงจากบาท)</div></div><div class="kpi"><div class="muted">ส่วนต่าง (รั่ว)</div><div class="stat ${d.total.gap > 1 ? 'bad' : ''}">${n(d.total.gap)}</div><div class="kd muted">บวก = ถูกเก็บมากกว่าที่บันทึก</div></div></div>
+    ${d.note ? `<p class="muted" style="font-size:12.5px">${esc(d.note)}</p>` : ''}
+    <div class="tw"><table class="tbl"><tr><th>key ที่ Maxplus</th><th>key ของเรา</th><th>คำขอ</th><th>เข้า / ออก / แคช</th><th>Maxplus เก็บ</th><th>เราบันทึก</th><th>ส่วนต่าง</th></tr>
+    ${d.keys.map(k => `<tr><td><b>${esc(k.name || k.id)}</b>${k.active ? '' : ' <span class="pill">ปิด</span>'}<br><small class="muted">${esc(k.preview)}${k.pool ? ' · ' + esc(k.pool) : ''}</small></td><td>${k.ours_key ? esc(k.ours_key) : '<span class="muted">ไม่ได้ใช้ในระบบ</span>'}</td>
+      <td>${k.err ? `<small class="bad">${esc(k.err)}</small>` : n(k.usage?.requests)}${k.ours ? `<br><small class="muted">เรา ${n(k.ours.n)}${k.ours.flagged ? ' · ผิดปกติ ' + k.ours.flagged : ''}</small>` : ''}</td>
+      <td><small>${k.usage ? `${tok(k.usage.tin)} / ${tok(k.usage.tout)} / ${tok(k.usage.tcache)}` : '-'}</small></td><td>${n(k.usage?.cost)}</td><td>${k.ours ? `${n(k.ours.credits)}<br><small class="muted">฿${n(k.ours.baht)}</small>` : '-'}</td><td>${gapCell(k.gap)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">ไม่พบ key</td></tr>'}</table></div>`;
+}
+

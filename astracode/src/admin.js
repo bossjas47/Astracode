@@ -406,6 +406,8 @@ export async function admin(req, env, path, url, me) {
     const agentQ = await agentQuality(env, 14).catch(() => []); // คุณภาพงาน Agent ต่อโมเดล 14 วัน (สำเร็จ, วนซ้ำ, error เครื่องมือ, cache)
     return json({ agentRuns, agentQ, deskErrs, keys: keyRows, accounts, feed: feed.results, errs: errs.results, hot: hot.results, losers: lose, settings: await getSettings(env, ['alert_hour_cost', 'alert_user_hour', 'cost_alert_daily']) });
   }
+  // ยอดใช้จริงจาก maxplus ต่อ key เทียบกับต้นทุนที่เราบันทึก (ต้องตั้ง secret MAXPLUS_USAGE_TOKEN ใน Worker)
+  if (path === '/api/admin/maxplus' && M === 'GET') { const { maxplusReport } = await import('./maxplus.js'); return json(await maxplusReport(env, url.searchParams.get('period') || '7d')); }
   // ทดสอบโมเดลกับงาน Agent: 4 งานที่ต้องใช้เครื่องมือ (ค้น/อ่าน/แก้ไฟล์) ในโฟลเดอร์จำลอง ตรวจผลจากไฟล์จริง ไม่ใช่จากคำพูดโมเดล
   if (path === '/api/admin/agent-bench' && M === 'POST') {
     const b = await req.json(), m = await DB.prepare('SELECT * FROM models WHERE id=?').bind(+b.model_id).first(); if (!m) return err('ไม่พบโมเดล', 404);
