@@ -124,7 +124,7 @@ export const CASES = [
       await page.goto(url('index.html')); await page.evaluate(() => localStorage.clear()); await page.reload();
       const score = async () => num(await txt(page, '#score'));
       await ok('รอบ 1: + และ - ทำงาน', async () => { await page.click('#plus'); await page.click('#plus'); await page.click('#plus'); await page.click('#minus'); return await score() === 2; });
-      await ok('รอบ 2: ไม่ติดลบ + reset', async () => { await page.click('#reset'); await page.click('#minus'); return await score() === 0; });
+      await ok('รอบ 2: ไม่ติดลบ + reset', async () => { await page.click('#reset'); await page.locator('#minus').click({ force: true }); return await score() === 0; });
       await ok('รอบ 3: ประวัติล่าสุดอยู่บนสุด', async () => { await page.click('#plus'); const h = await page.locator('#history li').allTextContents(); return h.length >= 6 && h[0].includes('+1') && h.some(x => /reset/i.test(x)); });
       await ok('รอบ 4: รีเฟรชแล้วคะแนนและประวัติยังอยู่', async () => { const n = await count(page, '#history li'); await page.reload(); return await score() === 1 && await count(page, '#history li') === n; });
       await ok('รอบ 4: undo ย้อนคะแนนและประวัติ', async () => { const n = await count(page, '#history li'); await page.click('#plus'); await page.click('#undo'); return await score() === 1 && await count(page, '#history li') === n; });
@@ -141,21 +141,23 @@ export async function runCase(c, model, { post: postImpl } = {}) {
   const post = postImpl || (body => fetch(BASE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) }));
   const map = await projectMap(root).catch(() => ({ text: '' }));
   const messages = [{ role: 'system', content: agentSystem({ root, os: process.platform, rules: '', map: map.text || '' }) }];
-  const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0, tout: 0 }, t0 = Date.now(); let error = '';
+  const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0, tout: 0 }, trace = [], t0 = Date.now(); let error = '';
   try {
     for (const turn of c.turns) {
+      trace.push('--- turn: ' + turn.slice(0, 60));
       messages.push({ role: 'user', content: turn });
       await runAgent({ base: BASE + '/v1', key: KEY, model, messages, tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
         review: makeReviewer({ ws, model, task: turn, post }),
-        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') st.tools++; if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
+        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') { st.tools++; trace.push('tool ' + e.name + ' ' + JSON.stringify(e.args || {}).slice(0, 90)); } if (e.type === 'tool_result' && !e.ok) trace.push('  FAIL ' + String(e.preview || '').slice(0, 160)); if (['info', 'notice', 'review', 'gate', 'error'].includes(e.type)) trace.push(e.type + ' ' + String(e.text || e.message || '').slice(0, 160)); if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
     }
   } catch (x) { error = String(x.message || x).slice(0, 200); } finally { clearTimeout(timer); }
   let checks = []; try { checks = await c.check(root); } catch (x) { checks = [{ name: 'ตรวจไม่ได้: ' + String(x.message || x).slice(0, 80), pass: false }]; }
   const passed = checks.filter(x => x.pass).length;
-  return { case: c.name, model, pass: checks.length > 0 && passed === checks.length, checks_passed: passed, checks_total: checks.length, failed: checks.filter(x => !x.pass).map(x => x.name), ms: Date.now() - t0, ...st, charge: Math.round(st.charge * 100) / 100, root, error };
+  return { case: c.name, model, pass: checks.length > 0 && passed === checks.length, checks_passed: passed, checks_total: checks.length, failed: checks.filter(x => !x.pass).map(x => x.name), ms: Date.now() - t0, ...st, charge: Math.round(st.charge * 100) / 100, root, error, trace };
 }
 
 export async function main() {
+  if (process.argv[2] === '--recheck') { const c = CASES.find(x => x.name === process.argv[3]), ch = await c.check(process.argv[4]); console.log(JSON.stringify(ch)); await browser?.close(); return; }
   if (!KEY) { console.log('ข้าม: ยังไม่ได้ตั้ง KYBER_EVAL_KEY'); return; }
   const want = process.argv.slice(2).filter(x => !x.startsWith('-')), cases = want.length ? CASES.filter(c => want.includes(c.name)) : CASES;
   const models = (process.env.KYBER_EVAL_MODELS || 'deepseek-4.1-flash').split(',').map(x => x.trim()).filter(Boolean);

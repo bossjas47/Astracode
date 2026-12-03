@@ -1,0 +1,105 @@
+{
+  "at": 1796288457515,
+  "base": "https://kyber.hypatir.dev",
+  "label": "baseline",
+  "by": [
+    {
+      "model": "deepseek-4.1-flash",
+      "pass": 4,
+      "total": 5,
+      "checks": 28,
+      "checks_total": 29,
+      "ms": 238968,
+      "charge": 0
+    }
+  ],
+  "rows": [
+    {
+      "case": "crud-web",
+      "model": "deepseek-4.1-flash",
+      "pass": true,
+      "checks_passed": 6,
+      "checks_total": 6,
+      "failed": [],
+      "ms": 187172,
+      "rounds": 21,
+      "tools": 23,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 387642,
+      "tcache": 352640,
+      "error": ""
+    },
+    {
+      "case": "bugfix-repo",
+      "model": "deepseek-4.1-flash",
+      "pass": true,
+      "checks_passed": 5,
+      "checks_total": 5,
+      "failed": [],
+      "ms": 141773,
+      "rounds": 19,
+      "tools": 19,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 206712,
+      "tcache": 186368,
+      "error": ""
+    },
+    {
+      "case": "excel-report",
+      "model": "deepseek-4.1-flash",
+      "pass": true,
+      "checks_passed": 6,
+      "checks_total": 6,
+      "failed": [],
+      "ms": 251298,
+      "rounds": 28,
+      "tools": 24,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 483316,
+      "tcache": 449024,
+      "error": ""
+    },
+    {
+      "case": "login-web",
+      "model": "deepseek-4.1-flash",
+      "pass": true,
+      "checks_passed": 6,
+      "checks_total": 6,
+      "failed": [],
+      "ms": 135230,
+      "rounds": 19,
+      "tools": 21,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 275453,
+      "tcache": 250112,
+      "error": ""
+    },
+    {
+      "case": "edit-3-rounds",
+      "model": "deepseek-4.1-flash",
+      "pass": false,
+      "checks_passed": 5,
+      "checks_total": 6,
+      "failed": [
+        "รอบ 2: ไม่ติดลบ + reset"
+      ],
+      "ms": 479365,
+      "rounds": 65,
+      "tools": 52,
+      "charge": 0,
+      "stuck": 0,
+      "retries": 0,
+      "tin": 1446435,
+      "tcache": 1383296,
+      "error": ""
+    }
+  ]
+}
