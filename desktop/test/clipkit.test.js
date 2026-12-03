@@ -90,3 +90,15 @@ test('Harness video_clip "project": edit.json + transcript → clips/<id>.kproj.
   const was = process.env.KYBER_CLOUD; process.env.KYBER_CLOUD = '1';
   try { assert.match(await clipTool({ action: 'render' }, { root }), /rendered on the customer's device/); } finally { if (was == null) delete process.env.KYBER_CLOUD; else process.env.KYBER_CLOUD = was; }
 });
+
+test('editing cuts: split keeps the picture continuous; removing or trimming a segment moves captions/zooms/SFX/texts with their content and drops what was cut', () => {
+  const base = K.normalize({ sources: [{ id: 's1', path: 'a' }], video: [{ src: 's1', in: 0, out: 10 }],
+    captions: { words: [{ t: 1, e: 1.5, w: 'หนึ่ง' }, { t: 6, e: 6.5, w: 'หก' }] }, zooms: [{ t: 6, zoom: 1.3 }], audio: { sfx: [{ t: 1, kind: 'pop' }, { t: 6, kind: 'ding' }] }, texts: [{ t: 0, e: 2, text: 'hook', style: 'hook' }, { t: 6, e: 8, text: 'ราคา', style: 'tag' }] });
+  const sp = K.splitAt(base, 4); assert.equal(sp.video.length, 2); assert.equal(sp.video[0].out, 4); assert.equal(sp.video[1].in, 4); assert.equal(K.duration(sp), 10);
+  const cut = K.normalize({ ...sp, video: [{ ...sp.video[0], out: 2 }, sp.video[1]] }); // ตัด 2-4 วิ ออก
+  const r = K.reanchor(sp, cut);
+  assert.equal(r.captions.words[0].t, 1); assert.equal(r.captions.words[1].t, 4, 'word at 6 s moves to 4 s');
+  assert.equal(r.zooms[0].t, 4); assert.deepEqual(r.audio.sfx.map(x => x.t), [1, 4]); assert.equal(r.texts[1].t, 4); assert.equal(r.texts[0].t, 0);
+  const del = K.normalize({ ...sp, video: [sp.video[0]] }), r2 = K.reanchor(sp, del); // ลบชิ้นหลัง
+  assert.equal(r2.captions.words.length, 1); assert.equal(r2.zooms.length, 0); assert.equal(r2.texts.length, 1);
+});

@@ -131,8 +131,21 @@
   // ช่วงที่มีคนพูด (ใช้ลดเสียงเพลงอัตโนมัติ)
   function speechSpans(p, pad = 0.15) { const out = []; for (const w of p.captions?.words || []) { const a = w.t - pad, b = w.e + pad; if (out.length && a <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], b); else out.push([a, b]); } return out; }
 
+  // แก้ชิ้นวิดีโอแล้ว (ตัด/ลาก/ลบ/เปลี่ยนความเร็ว): ซับ ซูม เอฟเฟกต์ ข้อความ ย้ายตามเนื้อหาเดิม (ผูกกับเวลาในต้นฉบับ) · อันที่อยู่ในช่วงที่ถูกตัดหายไป
+  function reanchor(oldP, newP) {
+    const src = t => { const a = at(oldP, t); return a ? [a.s.src, a.srcT] : null; }, map = t => { const x = src(t); return x ? toOut(newP, x[0], x[1]) : null; };
+    const out = JSON.parse(JSON.stringify(newP));
+    if (out.captions?.words) out.captions.words = out.captions.words.map(w => { const t = map(w.t), e = map(Math.max(w.t, w.e - 1e-3)); return t == null ? null : { ...w, t, e: Math.max(t + 0.05, e ?? t + (w.e - w.t)) }; }).filter(Boolean);
+    out.zooms = (out.zooms || []).map(z => { const t = map(z.t); return t == null ? null : { ...z, t }; }).filter(Boolean);
+    if (out.audio?.sfx) out.audio.sfx = out.audio.sfx.map(x => { const t = map(x.t); return t == null ? null : { ...x, t }; }).filter(Boolean);
+    const D = duration(out);
+    out.texts = (out.texts || []).map(x => { const t = map(x.t) ?? (x.t <= 0.01 ? 0 : null); if (t == null) return null; return { ...x, t, e: Math.min(D, t + (x.e - x.t)) }; }).filter(x => x && x.e > x.t);
+    return out;
+  }
+  // แยกชิ้นวิดีโอที่เวลา t (บนไทม์ไลน์) เป็น 2 ชิ้น
+  function splitAt(p, t) { const a = at(p, t); if (!a || a.local < 0.05 || a.t1 - t < 0.05) return p; const out = JSON.parse(JSON.stringify(p)), s = out.video[a.i]; out.video.splice(a.i, 1, { ...s, out: a.srcT }, { ...s, in: a.srcT, transition: { type: 'none', dur: 0 } }); return out; }
   // ช่องว่างระหว่างคำเวลาแสดงผล: ไทยติดไทย = ชิด (ภาษาไทยไม่เว้นวรรคระหว่างคำ) · มีอังกฤษ/ตัวเลข/อิโมจิ = เว้นวรรค
   const thaiEnd = w => /[\u0E00-\u0E7F]$/.test(w), thaiStart = w => /^[\u0E00-\u0E7F]/.test(w);
   const needSpace = (a, b) => !(thaiEnd(a) && thaiStart(b));
-  return { needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, textsAt, normalize, fromPlan, speechSpans, segDur };
+  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, textsAt, normalize, fromPlan, speechSpans, segDur };
 });
