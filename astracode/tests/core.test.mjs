@@ -355,6 +355,36 @@ test('a chat that grows past the history window is summarised first, so the open
   fm.close();
 });
 
+test('chat memory: 40 messages across 3 model switches, the 4th model still knows the opening topic', async tt => {
+  const TOPIC = 'วางแผนเปิดร้านกาแฟที่เชียงใหม่ งบ 3 แสน';
+  const flatText = body => (body.messages || []).map(x => typeof x.content === 'string' ? x.content : JSON.stringify(x.content)).join('\n') + '\n' + (typeof body.system === 'string' ? body.system : JSON.stringify(body.system || ''));
+  // "สมอง" จำลอง: สรุปได้ถูก (ยกคำขอแรกของผู้ใช้ไว้) และตอบคำถามสุดท้ายจากสิ่งที่เห็นใน context จริงเท่านั้น
+  const brain = (q, res, body) => {
+    const all = flatText(body);
+    if (/Summarize this conversation/.test(all)) { const first = (all.match(/(?:Earlier summary:\n[\s\S]*?)?User: (หัวข้อ: [^\n]+)/) || all.match(/(หัวข้อ: [^\n]+)/) || [])[1] || 'ไม่มีหัวข้อ'; return fm[0].sse(res, '- คำขอแรกของผู้ใช้: ' + first); }
+    const last = [...(body.messages || [])].reverse().find(x => x.role === 'user'); const lt = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content);
+    if (/คุยเรื่องอะไรกันตอนแรก/.test(lt)) return fm[0].sse(res, all.includes(TOPIC) ? 'ตอนแรกเราคุยเรื่อง ' + TOPIC : 'จำไม่ได้');
+    fm[0].sse(res, 'รับทราบ ' + 'x'.repeat(40));
+  };
+  const fm = await Promise.all([0, 1, 2, 3].map(() => fakeModel((q, res, body) => brain(q, res, body))));
+  tt.after(() => fm.forEach(f => f.close())); // ปิดแม้เทสล้ม ไม่งั้นไฟล์เทสค้าง
+  const t = await makeEnv({ K: 'k' });
+  const ms = fm.map((f, i) => addModel(t.DB, { name: 'Mem' + i, base_url: f.url }));
+  const plan = addPlan(t.DB, { models: ms.map(m => m.id), limit_4h: 1e6, limit_week: 1e6, price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  let cid, final = '';
+  for (let i = 0; i < 20; i++) { // 20 รอบ = 40 ข้อความ · สลับโมเดลที่รอบ 5, 10, 15
+    t.DB.raw.exec('DELETE FROM rate');
+    const text = i === 0 ? 'หัวข้อ: ' + TOPIC : i === 19 ? 'เราคุยเรื่องอะไรกันตอนแรก' : 'คุยต่อเรื่องรายละเอียดข้อ ' + i;
+    const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: ms[Math.floor(i / 5)].id, text, chat_id: cid } }));
+    cid ||= ev.find(e => e.chat_id)?.chat_id; if (i === 19) final = ev.map(e => e.t || '').join('');
+  }
+  assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=?').get(cid).n, 40, '40 messages saved');
+  const answered = new Set(t.DB.raw.prepare("SELECT model_id FROM messages WHERE chat_id=? AND role='assistant'").all(cid).map(r => r.model_id)); assert.equal(answered.size, 4, 'answered by 4 different models (3 switches)');
+  assert.match(final, /ร้านกาแฟที่เชียงใหม่/, 'last model remembered the opening topic: ' + final);
+  const lastHit = fm[3].hits.filter(h => !/Summarize this conversation/.test(flatText(h.body))).at(-1);
+  assert.ok(flatText(lastHit.body).includes(TOPIC), 'opening topic reached the 4th model (summary or history)');
+});
+
 test('gift codes move wallet money once; request cap, blocked words, key expiry and chat branch work', async () => {
   const fm = await fakeModel((q, res) => fm.sse(res, 'ok')); const t = await makeEnv({ K: 'k' });
   const m = addModel(t.DB, { name: 'Cap', base_url: fm.url }); const plan = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 100, api_limit: 1 });
