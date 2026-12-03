@@ -105,9 +105,7 @@ test('site promo: paid plans get x2 on the 4h window and x1.5 on the week until 
   st = (await call(u.cookie)).usage; assert.equal(st.pct4h, 25); assert.equal(st.pctWeek, 8.3);
   const pub = await (await t.worker.default.fetch(new Request('https://t.test/api/settings/public'), t.env, t.ctx)).json(); assert.equal(pub.promo.x4h, 2);
   t.DB.raw.prepare("UPDATE settings SET value=? WHERE key='promo_until'").run(String(Date.now() - 1000)); t.worker = await loadWorker();
-  st = (await call(u.cookie)).usage; assert.equal(st.pct4h, 25, 'promo ended: the window that started during the promo keeps the multiplier (no jump)'); assert.equal(st.pctWeek, 8.3);
-  const t0 = Date.now(); t.DB.raw.prepare('UPDATE users SET sess_start=?, week_start=? WHERE id=?').run(t0, t0, u.id); t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,1,0,0,0,5,5,?)').run(u.id, t0 + 1); t.worker = await loadWorker();
-  st = (await call(u.cookie)).usage; assert.equal(st.pct4h, 50, 'a window that starts after the promo uses the normal limit'); assert.equal(st.pctWeek, 12.5); void f;
+  st = (await call(u.cookie)).usage; assert.equal(st.pct4h, 50, 'promo ended'); void f;
 });
 
 test('context report: Code mode counts project files, compares every plan model and splits real usage by model', async () => {

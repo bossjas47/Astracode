@@ -252,11 +252,9 @@ export async function limitBoost(env) {
   if (boostCache && boostCache.db === env.DB && boostCache.exp > Date.now()) return boostCache.v;
   const s = await getSettings(env, ['promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans']), on = +s.promo_until > Date.now();
   const v = on ? { until: +s.promo_until, x4h: Math.max(1, +s.promo_x4h || 1), xweek: Math.max(1, +s.promo_xweek || 1), label: s.promo_label || '' } : null;
-  // โปรที่จบไปไม่เกิน 30 วัน: รอบลิมิตที่เริ่มก่อนโปรจบยังได้ตัวคูณจนจบรอบ (หลอดลิมิตไม่เด้งขึ้นตอนโปรจบ)
-  const until = +s.promo_until, last = !on && until > Date.now() - PERIOD && (+s.promo_x4h > 1 || +s.promo_xweek > 1) ? { until, x4h: Math.max(1, +s.promo_x4h || 1), xweek: Math.max(1, +s.promo_xweek || 1), label: s.promo_label || '' } : null;
   // เปิดฟีเจอร์ชั่วคราว (ทดลองฟรี): open_features = cowork,agent · open_plans = id แพลนคั่น , (ว่าง = ทุกแพลนเสียเงิน)
   const open = +s.open_until > Date.now() ? { until: +s.open_until, feats: String(s.open_features || '').split(',').map(x => x.trim()).filter(x => ['cowork', 'agent'].includes(x)), plans: String(s.open_plans || '').split(',').map(x => +x).filter(Boolean) } : null;
-  boostCache = { db: env.DB, exp: Date.now() + 60e3, v, open, last }; return v;
+  boostCache = { db: env.DB, exp: Date.now() + 60e3, v, open }; return v;
 }
 export async function featureOpen(env) { await limitBoost(env); return boostCache?.open && boostCache.open.until > Date.now() ? boostCache.open : null; }
 // ทดลองใช้ฟีเจอร์ของแพลนสูงกว่า: แพลนเสียเงิน (ไม่ใช่แพลนทดลองซื้อครั้งเดียว) ได้ cowork/agent ตามที่ตั้ง จนถึง open_until
@@ -269,19 +267,9 @@ async function unlocked(env, p) {
 }
 export async function planOf(env, u) {
   if (await multiOn(env)) { const m = await planOfMulti(env, u); if (m) return unlocked(env, m); }
-  return unlocked(env, await boosted(env, await planOf0(env, u), u));
+  return unlocked(env, await boosted(env, await planOf0(env, u)));
 }
-// แพลนทดลอง (ซื้อได้ครั้งเดียว) ไม่ได้โปรเพิ่มลิมิต · u/subId บอกว่ารอบลิมิตของใคร (ผู้ใช้ / ใบแพลน / ทีม) ใช้ตอนโปรจบแล้ว
-const boosted = async (env, p, u, subId) => {
-  if (!(p?.price > 0) || p.once) return p;
-  const b = await limitBoost(env), now = Date.now();
-  if (b && b.until > now) return Object.assign(p, { limit_4h: p.limit_4h * b.x4h, limit_week: p.limit_week * b.xweek, boost: b });
-  const t = boostCache?.last; if (!t || !u) return p;
-  // โปรจบแล้ว: รอบที่เริ่มก่อนโปรจบได้ตัวคูณต่อจนจบรอบนั้น ถ้าตัดทันที เพดานลดแต่ยอดใช้เท่าเดิม หลอดของทุกคนพุ่งขึ้นพร้อมกัน (บางคนใช้ต่อไม่ได้ทันที) · รอบใหม่ใช้ลิมิตปกติ
-  const w = await (p._team ? env.DB.prepare('SELECT sess_start s4, week_start sw FROM teams WHERE id=?').bind(p._team.id) : subId ? env.DB.prepare('SELECT sess_start s4, week_start sw FROM subscriptions WHERE id=?').bind(subId) : env.DB.prepare('SELECT sess_start s4, week_start sw FROM users WHERE id=?').bind(u.id)).first().catch(() => null);
-  const x4 = w?.s4 && w.s4 < t.until && now < w.s4 + H4 ? t.x4h : 1, xw = w?.sw && w.sw < t.until && now < w.sw + PERIOD ? t.xweek : 1;
-  return x4 > 1 || xw > 1 ? Object.assign(p, { limit_4h: p.limit_4h * x4, limit_week: p.limit_week * xw, boost: { ...t, tail: true, until: xw > 1 ? w.sw + PERIOD : w.s4 + H4 } }) : p;
-};
+const boosted = async (env, p) => { const b = p?.price > 0 && !p.once && await limitBoost(env); return b && b.until > Date.now() ? Object.assign(p, { limit_4h: p.limit_4h * b.x4h, limit_week: p.limit_week * b.xweek, boost: b }) : p; }; // แพลนทดลอง (ซื้อได้ครั้งเดียว) ไม่ได้โปรเพิ่มลิมิต
 
 // ---------- หลายแพลนต่อบัญชี (Multi-Plan) ----------
 // แต่ละใบ = แถวใน subscriptions: ลิมิต 4 ชม./สัปดาห์ + นาฬิการอบของตัวเอง (usage.sub_id บอกว่าหักจากใบไหน)
@@ -332,7 +320,7 @@ export async function mirrorPrimary(env, uid, sub) {
 // แพลนของใบหนึ่งใบ (พร้อมโปรเพิ่มลิมิต) · _sub = ใบที่หักลิมิต · _subs = ทุกใบ (ใช้เลือก/สลับใบ)
 async function subPlan(env, sub, subs) {
   const p = await env.DB.prepare('SELECT * FROM plans WHERE id=?').bind(sub.plan_id).first(); if (!p) return null;
-  return Object.assign(await boosted(env, p, { id: sub.user_id }, sub.sid ?? sub.id), { _sub: sub, _subs: subs });
+  return Object.assign(await boosted(env, p), { _sub: sub, _subs: subs });
 }
 // ฟีเจอร์รวมทุกใบ: ได้ทุกอย่างที่ใบใดใบหนึ่งมี · โมเดลฟรีรวมกัน
 async function unionFeatures(env, plan, subs) {
@@ -345,7 +333,7 @@ async function unionFeatures(env, plan, subs) {
 }
 async function planOfMulti(env, u) {
   const subs = await subsOf(env, u); if (!subs.length) return null; // ไม่มีใบส่วนตัว: ทีม/ฟรี แบบเดิม
-  const base = await planOf0(env, u); if (base?._team) return boosted(env, base, u); // แพลนทีมดีกว่าใบหลัก: ใช้ทีมแบบเดิม (ระบบหลายใบใช้กับแพลนส่วนตัว)
+  const base = await planOf0(env, u); if (base?._team) return boosted(env, base); // แพลนทีมดีกว่าใบหลัก: ใช้ทีมแบบเดิม (ระบบหลายใบใช้กับแพลนส่วนตัว)
   const prim = subs.find(x => x.primary) || subs[0];
   return unionFeatures(env, await subPlan(env, prim, subs), subs);
 }
