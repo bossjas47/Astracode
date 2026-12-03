@@ -585,6 +585,23 @@ export const modelDown = async (env, id) => {
   const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>?`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
   const v = !!r && (r.n >= 3 || r.dead >= 1); mm.set(id, { t: now, v }); return v;
 };
+// ตัวสำรองถัดไปเมื่อโมเดลตอบไม่ได้ (แชตเว็บและ /v1 ใช้ร่วมกัน)
+// 1) ตัวที่แอดมินตั้งไว้ (fallback_id) · 2) ไม่มี/ใช้ไม่ได้ = รุ่นเดียวกัน (api_model เดียวกัน) จากช่องอื่น ที่ราคาขายไม่แพงกว่าตัวที่ลูกค้าเลือก (ไม่เก็บเงินเพิ่มโดยไม่บอก)
+// ข้าม: ตัวที่ลองแล้วในคำขอนี้ (กันวนแบบ 35↔70), ไม่มี key, ไม่อ่านรูปแต่มีรูป · รุ่นเดียวกันข้ามเพิ่ม: ล่มอยู่ (ตัวตัดวงจร), มีบุคลิกเฉพาะ (sys_prompt), สลับสาย Uncen ↔ ปกติ, คิดเหมาต่อ request
+// ไล่ได้ FB_HOPS ชั้น (เดิม 1 ชั้น: ตัวสำรองล่มด้วย = ลูกค้าเห็น error ทันที)
+export const FB_HOPS = 2;
+export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vision = false } = {}) {
+  tried.add(cur.id); tried.add(base.id);
+  const ok = f => f && f.active && env[f.key_name] && !tried.has(f.id) && (!vision || f.vision);
+  if (cur.fallback_id) { const f = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(cur.fallback_id).first(); if (ok(f)) return f; }
+  if (!base.api_model || flat(base)) return null;
+  const unc = x => /uncen/i.test(x.name || ''), mk = await getSetting(env, 'price_markup'), bp = await priceOf(env, base, false, mk);
+  const sibs = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND api_model=? AND provider=? AND id<>? AND (sys_prompt IS NULL OR TRIM(sys_prompt)='')").bind(base.api_model, base.provider, base.id).all()).results;
+  const cands = [];
+  for (const x of sibs) { if (!ok(x) || flat(x) || unc(x) !== unc(base)) continue; const p = await priceOf(env, x, false, mk); if (p.in <= bp.in && p.out <= bp.out) cands.push({ x, c: p.in + p.out }); }
+  for (const { x } of cands.sort((a, b) => b.c - a.c)) if (!await modelDown(env, x.id)) return x; // แพงสุดที่ไม่เกินราคาเดิม = ใกล้เคียงช่องที่ลูกค้าเลือกที่สุด
+  return null;
+}
 // คะแนน 👍/👎 ต่อคำตอบ และรายงานคำตอบที่ไม่เหมาะสม (สร้างตารางเองตอนใช้ครั้งแรก)
 export let fbTable;
 export const ensureFb = env => fbTable ||= env.DB.batch([
@@ -877,7 +894,7 @@ export const runStream = (stub, from) => stub.fetch('https://run/stream?from=' +
 // ตอบแชต: เรียกโมเดล ส่ง event ผ่าน send บันทึกข้อความ/ค่าใช้จ่าย แล้วปลดล็อก (st.gone = ผู้ใช้กดหยุดเอง)
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
-  let imgs0 = J.images;
+  let imgs0 = J.images; const model0 = m, fbTried = new Set(); // ตัวสำรอง: เทียบราคากับตัวที่ผู้ใช้เลือก · กันวน
   let out = '', think = '', usage = null, model = m; const tStart = Date.now(); let ttft = 0; // เวลาจนได้ตัวอักษรแรก/ความคิดแรก (สุขภาพโมเดล)
   const tPrep = Date.now();
   await send({ chat_id: cid, model: m.name, overflow: overflow === 'overflow', wallet: overflow === 'wallet' });
@@ -900,7 +917,7 @@ export async function runChat(env, J, send, st) {
     pid ? env.DB.batch([env.DB.prepare("SELECT path, content FROM project_files WHERE project_id=? AND path IN ('KYBER.md','ASTRA.md','CLAUDE.md','AGENTS.md') ORDER BY CASE path WHEN 'KYBER.md' THEN 0 WHEN 'ASTRA.md' THEN 1 WHEN 'CLAUDE.md' THEN 2 ELSE 3 END LIMIT 1").bind(pid), env.DB.prepare('SELECT instructions, gh_skipped FROM projects WHERE id=?').bind(pid)]).then(r => r.map(x => x.results?.[0])) : [],
     systemFor(env, u, '', J.skill_ids),
     connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
-    model.fallback_id ? modelDown(env, model.id) : false,
+    modelDown(env, model.id), // ตัวตัดวงจร: ไม่มี fallback_id ก็ไปรุ่นเดียวกันช่องอื่นได้ (fallbackFor)
     !pid ? readLinks(lastText).catch(() => []) : [],
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
@@ -931,7 +948,7 @@ export async function runChat(env, J, send, st) {
   const sysNow = () => (buildAsk ? CHAT_CODE_SYS : '') + extraSys + (zipIds.length ? system + ZIP_SYS : system) + (useTools && ws ? CODE_TOOLS_NOTE : '') + (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '');
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down) {
-    const fb = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(model.fallback_id).first();
+    const fb = await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs0?.length });
     if (fb && !await modelDown(env, fb.id)) { await logFallback(env, model, fb, 'ล่ม (error ≥3 ครั้งใน 5 นาที)', pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); }
   }
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
@@ -1028,7 +1045,7 @@ export async function runChat(env, J, send, st) {
       }
       if (!(pr.req > 0)) wMax = Math.max(64, Math.floor(room * 1e6 / Math.max(pr.out, 1e-9)));
     }
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt <= FB_HOPS; attempt++) {
       // นาฬิกาเฝ้าโมเดล: ไม่มีข้อความ/ความคิดตัวแรกภายใน 90 วิ (effort สูงสุด 150 วิ) หรือเงียบเกิน 60 วิกลางทาง = ตัดการเชื่อมต่อ แล้วใช้ทางสลับโมเดลสำรอง/แจ้งข้อผิดพลาด แทนที่ผู้ใช้จะรอไม่จบ
       const ac = new AbortController(); let stalled = 0, wd; st.abort = () => ac.abort(); // ปุ่มหยุด: ตัดการเชื่อมต่อกับโมเดลทันที (เดิมรอจนโมเดลส่งข้อความถัดไป)
       const arm = ms => { clearTimeout(wd); wd = setTimeout(() => { stalled = ms; ac.abort(); }, ms); };
@@ -1074,7 +1091,7 @@ export async function runChat(env, J, send, st) {
         if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !out.trim() && !think && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
         if (broke && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
-        const fb = !out.trim() && !think && !tcs.size && attempt === 0 && model.fallback_id && await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(model.fallback_id).first();
+        const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs?.length });
         if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
