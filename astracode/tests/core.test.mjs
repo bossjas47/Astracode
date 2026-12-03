@@ -280,7 +280,7 @@ test('history window moves in half-window steps so the prompt prefix stays stabl
     const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'msg ' + k, chat_id: cid } });
     const ev = await readSSE(r); cid ||= ev.find(e => e.chat_id)?.chat_id; assert.equal(r.status, 200);
   }
-  const firsts = fm.hits.filter(h => h.body.messages).map(h => h.body.messages.find(x => x.role === 'user').content);
+  const firsts = fm.hits.filter(h => h.body.messages).map(h => h.body.messages.find(x => x.role === 'user').content).filter(c => !/^(Earlier summary|User: )/.test(c)); // ตัดคำขอสรุปแชต (compact) ออก
   assert.equal(firsts.length, 30); assert.ok(new Set(firsts).size <= 8, 'first message changes rarely: ' + new Set(firsts).size);
   fm.close();
 });
@@ -339,6 +339,19 @@ test('chat reply reports context use against the model window, and the user can 
   assert.equal(done.ctx.max, 64000); assert.ok(done.ctx.used > 0);
   const c = await t.json(`/api/chats/${cid}/compact`, { method: 'POST', cookie: u.cookie }); assert.equal(c.status, 200); assert.equal(c.data.ok, true);
   assert.ok(t.DB.raw.prepare('SELECT summary FROM chats WHERE id=?').get(cid).summary);
+  fm.close();
+});
+
+test('a chat that grows past the history window is summarised first, so the opening topic is never silently dropped', async () => {
+  const fm = await fakeModel((q, res) => fm.sse(res, 'ok')); const t = await makeEnv({ K: 'k' });
+  const m = addModel(t.DB, { name: 'Win', base_url: fm.url });
+  const plan = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  let cid;
+  for (let i = 0; i < 12; i++) { t.DB.raw.exec('DELETE FROM rate'); const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: i ? 'ต่อ ' + i : 'หัวข้อ: วางแผนเปิดร้านกาแฟที่เชียงใหม่', chat_id: cid } })); cid ||= ev.find(e => e.chat_id)?.chat_id; }
+  const c = t.DB.raw.prepare('SELECT summary, summary_upto FROM chats WHERE id=?').get(cid);
+  assert.ok(c.summary && c.summary_upto, 'short chat past 20 messages got a summary before old messages left the window');
+  const left = t.DB.raw.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=? AND id>?').get(cid, c.summary_upto).n;
+  assert.ok(left <= 20, 'messages after the summary fit in the window: ' + left);
   fm.close();
 });
 

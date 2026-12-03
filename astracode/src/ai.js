@@ -1259,7 +1259,10 @@ export async function compact(env, u, cid, force = false, byCtx = false) { // by
   const c = await env.DB.prepare('SELECT summary,summary_upto FROM chats WHERE id=?').bind(cid).first();
   const rows = (await env.DB.prepare('SELECT id,role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id').bind(cid, c?.summary_upto || 0).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/\u2063/g, '') }));
   const keepN = force ? 2 : byCtx ? 6 : COMPACT_KEEP; // หน้าต่าง context ใกล้เต็ม: ต้องย่อแม้แชตยังสั้น (เก็บ 6 ข้อความล่าสุด)
-  if (rows.length <= keepN + 2 || (!force && !byCtx && rows.reduce((a, r) => a + r.content.length, 0) < COMPACT_CHARS)) return false;
+  // ข้อความที่กำลังจะหลุดหน้าต่างประวัติ (HISTORY ข้อความล่าสุด) ต้องถูกสรุปไว้ก่อนเสมอ · เดิมสรุปเมื่อยาวถึง COMPACT_CHARS เท่านั้น
+  // แชตที่เกิน 20 ข้อความแต่ยังสั้น ข้อความต้นแชต (หัวข้อที่คุย) จึงหายเงียบโดยไม่มีสรุป = AI ลืมว่าคุยเรื่องอะไร (ลูกค้าแจ้ง 3 ธ.ค. 2569)
+  const spill = rows.length > Math.min(HISTORY, HISTORY_CODE);
+  if (rows.length <= keepN + 2 || (!force && !byCtx && !spill && rows.reduce((a, r) => a + r.content.length, 0) < COMPACT_CHARS)) return false;
   const old = rows.slice(0, -keepN);
   // ใครสรุป: โมเดลที่แอดมินตั้ง (summary_model) → โมเดลที่แชตนี้ใช้ตอบล่าสุด → ถูกสุด · เดิมใช้ตัวถูกสุดเสมอ = โมเดลเก่งๆ (เช่น Fable) เห็นแค่บทสรุปจากโมเดลราคาถูก รายละเอียดหาย
   const want = +(await getSetting(env, 'summary_model')) || (await env.DB.prepare("SELECT model_id FROM messages WHERE chat_id=? AND role='assistant' AND model_id>0 ORDER BY id DESC LIMIT 1").bind(cid).first())?.model_id || 0;
