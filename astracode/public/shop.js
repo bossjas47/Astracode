@@ -43,7 +43,8 @@ async function plansPage() {
     <div class="tp-grid">${tp.packs.map(p => `<div class="card tp-card"><h3>${esc(p.name)}</h3>${p.note ? `<div class="muted" style="font-size:14px">${esc(p.note)}</div>` : ''}
       <div class="tp-price">฿${baht(p.price)}${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s>` : ''}</div>${p.discount && p.discount >= 1 ? `<span class="tp-off">ประหยัด ${Math.round(p.discount)}%</span>` : ''}
       <div><b>${fmtT(p.tokens)} token</b> · ใช้ได้ ${p.days} วัน</div>
-      <div class="tp-ms">${p.per_model.map(m => `<span>${esc(m.name)}</span>`).join('')}</div>
+      <div class="tp-ms">${p.per_model.map(m => `<span>${esc(m.name)}${m.x ? `<em class="tp-x">คุ้มขึ้น ~${m.x} เท่า</em>` : ''}</span>`).join('')}</div>
+      ${p.per_model.some(m => m.x) ? '<p class="tp-rate">เทียบกับจ่ายต่อ token ปกติ คิดจากสัดส่วน token ขาเข้า ขาออก และ cache ที่ลูกค้าใช้จริงใน 30 วันล่าสุด</p>' : ''}
       ${packRate(p)}
       <button class="btn ${selPack === p.id ? 'blue' : 'out'}" data-pack="${p.id}">${selPack === p.id ? ic('check', 'sm') + ' เลือกแล้ว' : 'ซื้อแพ็กนี้'}</button></div>`).join('')}</div>
     ${(() => { const p = tp.packs.find(x => x.id === selPack); if (!p) return '<p class="muted" style="text-align:center">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'; return `<div class="card pay" id="pay" style="text-align:center"><div style="font:600 19px var(--display)">${esc(p.name)} · ${fmtT(p.tokens)} token · ${p.days} วัน</div><div class="price" style="margin:8px 0">฿${baht(p.price)}</div>

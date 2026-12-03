@@ -3,6 +3,7 @@
 // ขาออก/cache หักตามราคาจริงของแต่ละโมเดล เพราะเครดิตเก็บเป็นบาทต้นทุน (แบบเดียวกับเครดิตเฉพาะโมเดลที่แอดมินแจก)
 import { grantModelCredit, modelCredits } from './credits.js';
 import { json } from './core.js';
+import { getSetting, priceOf } from './billing.js';
 
 const T = 'CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, compare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)';
 const ready = new WeakMap();
@@ -13,7 +14,7 @@ const r2 = x => Math.round(x * 100) / 100;
 // ข้อมูลโมเดลที่แพ็กต้องใช้ (ราคาขาย/ต้นทุนต่อ 1M token ขาเข้า)
 async function modelMap(env, list) {
   const all = [...new Set(list)]; if (!all.length) return new Map();
-  const rows = (await env.DB.prepare(`SELECT id,name,cost_in,price_in,active FROM models WHERE id IN (${all.map(() => '?').join(',')})`).bind(...all).all()).results;
+  const rows = (await env.DB.prepare(`SELECT * FROM models WHERE id IN (${all.map(() => '?').join(',')})`).bind(...all).all()).results;
   return new Map(rows.map(r => [r.id, r]));
 }
 
@@ -30,8 +31,30 @@ export function packMath(p, mm) {
   };
 }
 
+// "คุ้มขึ้นกี่เท่า" ต่อโมเดล: เทียบราคาจ่ายต่อ token ปกติกับราคาที่จ่ายผ่านแพ็ก (แพ็ก = ต้นทุน × margin ทุกประเภท token)
+// ใช้สัดส่วน in/out/cache จากการใช้งานจริง 30 วันของโมเดลนั้น (cache ราคาปกติถูก แพ็กจึงคุ้มน้อยลงเมื่อใช้ cache เยอะ) · ไม่มีข้อมูล = เทียบเฉพาะ token ขาเข้า
+const MIX_TTL = 3600e3; let mixCache = { at: 0, db: null, map: new Map() };
+async function usageMix(env) {
+  if (mixCache.db === env.DB && Date.now() - mixCache.at < MIX_TTL) return mixCache.map;
+  const rows = (await env.DB.prepare('SELECT model_id, SUM(tokens_in) i, SUM(tokens_out) o, SUM(tokens_cache) c FROM usage WHERE created_at>? GROUP BY model_id').bind(Date.now() - 30 * 864e5).all().catch(() => ({ results: [] }))).results;
+  mixCache = { at: Date.now(), db: env.DB, map: new Map(rows.map(r => [r.model_id, r])) }; return mixCache.map;
+}
+export async function valueX(env, models, margin) {
+  if (!(margin > 0)) return new Map();
+  const mix = await usageMix(env), mk = await getSetting(env, 'price_markup'), out = new Map();
+  for (const m of models) {
+    if (!(m?.cost_in > 0)) continue;
+    const pr = await priceOf(env, m, true, mk), u = mix.get(m.id), i = +u?.i || 0, o = +u?.o || 0, c = +u?.c || 0;
+    const normal = i + o + c > 0 ? i * pr.in + o * pr.out + c * pr.cache : pr.in, cost = i + o + c > 0 ? i * m.cost_in + o * (m.cost_out || 0) + c * (m.cost_cache || 0) : m.cost_in;
+    if (cost > 0) out.set(m.id, normal / cost / margin); // ไม่ปัดตรงนี้: ราคาปกติคำนวณจากค่าเต็ม
+  }
+  return out;
+}
+
 const view = (p, mm, admin) => {
   const x = packMath(p, mm); if (!x) return null;
+  const xs = p._x || new Map(); x.per_model.forEach(m => { const v = xs.get(m.id); if (p.compare && v >= 1.2) m.x = Math.round(v * 10) / 10; });
+  const xr = xs.get(p.ref_model); if (xr > 0) { x.normal = Math.round(p.price * xr); x.discount = Math.round((1 - 1 / xr) * 1000) / 10; } // ราคาปกติเทียบจากสัดส่วนใช้งานจริง ไม่ใช่ token ขาเข้าอย่างเดียว (ไม่โฆษณาเกินจริง)
   const out = { id: p.id, name: p.name, tokens: p.tokens, price: p.price, days: p.days, note: p.note || '', ref_model: p.ref_model, ref_name: mm.get(p.ref_model)?.name || '', models: ids(p.models), normal: p.compare ? x.normal : null, discount: p.compare ? x.discount : null, per_model: x.per_model };
   return admin ? { ...out, normal: x.normal, discount: x.discount, compare: p.compare, active: p.active, sort: p.sort, credit: x.credit, margin: x.margin } : out;
 };
@@ -39,7 +62,9 @@ const view = (p, mm, admin) => {
 async function load(env, where = '1=1') {
   await ensure(env);
   const rows = (await env.DB.prepare(`SELECT * FROM token_packs WHERE ${where} ORDER BY sort, id`).all()).results;
-  return { rows, mm: await modelMap(env, rows.flatMap(r => [r.ref_model, ...ids(r.models)])) };
+  const mm = await modelMap(env, rows.flatMap(r => [r.ref_model, ...ids(r.models)]));
+  for (const r of rows) if (r.compare) { const x = packMath(r, mm); if (x) r._x = await valueX(env, ids(r.models).map(i => mm.get(i)), x.margin).catch(() => new Map()); }
+  return { rows, mm };
 }
 
 // ลูกค้า: GET /api/token-packs (แพ็กที่เปิดขาย + แพ็กของฉันที่ยังใช้ได้) · POST /api/token-packs/:id/buy

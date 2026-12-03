@@ -220,3 +220,8 @@
 
 @media (prefers-reduced-motion: reduce) { .mode-seg .on::after, .mpill i, .cbox .send, .chips.starter button { animation: none !important; } }
 .r12 { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 14px; }
+
+/* แพ็กเหมา Token: ป้าย "คุ้มขึ้น ~x เท่า" ต่อโมเดล */
+.tp-ms span:has(.tp-x) { display: inline-flex; gap: 8px; align-items: center; color: var(--ink, #f2f2f2); border: 1px solid transparent; background: linear-gradient(var(--bg, #000), var(--bg, #000)) padding-box, conic-gradient(from 210deg, #7fe3f2, #a9adff, #f2a3cf, #f6dca0, #7fe3f2) border-box; }
+.tp-x { font-style: normal; font-weight: 600; font-size: 12px; background: linear-gradient(100deg, #7fe3f2, #a9adff 50%, #f2a3cf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-theme=light] .tp-x { background: linear-gradient(100deg, #0e8aa0, #5257d8 50%, #c2427f); -webkit-background-clip: text; background-clip: text; }

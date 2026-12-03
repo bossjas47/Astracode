@@ -85,3 +85,25 @@ test('admin gifts a token pack: no wallet charge, credit = tokens at the referen
   assert.equal(mc.tokens, 10e6); assert.equal(mc.tokens_total, 10e6);
   assert.equal((await t.json(`/api/admin/users/${u.id}/gift-pack`, { method: 'POST', cookie: admin.cookie, body: { pack_id: 999 } })).status, 400);
 });
+
+test('token packs: per-model "worth x times" badge uses the real 30-day token mix (cache lowers it), only on packs that show the comparison', async () => {
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  // ทุน in 10 / out 50 / cache 5 · ราคาปกติ 50 / 250 / 7.5 (cache ถูก: 1.5 เท่าของทุน)
+  const a = addModel(t.DB, { name: 'A Pure', base_url: 'http://x', cost_in: 10, cost_out: 50 }), b = addModel(t.DB, { name: 'B Pure', base_url: 'http://x', cost_in: 10, cost_out: 50 });
+  t.DB.raw.prepare('UPDATE models SET price_in=50, price_out=250, cost_cache=5, price_cache=7.5 WHERE id IN (?,?)').run(a.id, b.id);
+  const u0 = await t.user(), now = Date.now();
+  // A: ใช้ token ขาเข้าล้วน · B: cache หนัก (1M in, 0 out, 9M cache)
+  t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,?,?,?,0,0,?)').run(u0.id, a.id, 1e6, 0, 0, now);
+  t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,?,?,?,0,0,?)').run(u0.id, b.id, 1e6, 0, 9e6, now);
+  const admin = await t.user({ role: 'admin' }), u = await t.user();
+  // แพ็ก 10M token ของ A = เครดิตทุน ฿100 · ขาย ฿170 = 1.7 เท่าของทุน
+  await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Claude S', models: [a.id, b.id], ref_model: a.id, tokens: 10e6, price: 170, days: 7, compare: 1 } });
+  await t.json('/api/admin/token-packs', { method: 'POST', cookie: admin.cookie, body: { name: 'Quiet', models: [a.id], tokens: 10e6, price: 170, days: 7 } });
+  const packs = (await t.json('/api/token-packs', { cookie: u.cookie })).data.packs, p = packs.find(x => x.name === 'Claude S');
+  const xa = p.per_model.find(m => m.id === a.id).x, xb = p.per_model.find(m => m.id === b.id).x;
+  assert.equal(xa, 2.9, 'input only: 5x price/cost ÷ 1.7 ≈ 2.9');
+  // B: ปกติ 50 + 9×7.5 = 117.5 · ทุน 10 + 9×5 = 55 → 2.136 ÷ 1.7 = 1.26
+  assert.equal(xb, 1.3, 'cache-heavy usage gets an honest, lower multiple');
+  assert.equal(p.normal, Math.round(170 * 5 / 1.7 * 100) / 100, 'strike-through price follows the reference model mix');
+  assert.ok(packs.find(x => x.name === 'Quiet').per_model.every(m => m.x === undefined), 'no badge unless the pack shows the comparison');
+});
