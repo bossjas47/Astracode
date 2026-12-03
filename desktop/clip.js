@@ -55,6 +55,47 @@ async function speechParts(abs, start, end, { signal, minSil = 0.6, noise = -35 
   return keep.length ? keep : [{ a: start, b: end }];
 }
 
+// ---------- ไฮไลต์อัตโนมัติ (เกม/คลิปที่ไม่ค่อยมีคนพูด): เสียงดังขึ้นทันที + ภาพเปลี่ยนเร็ว = ช่วงมันส์ ----------
+async function excitement(abs, info, { signal } = {}) {
+  const [au, sc] = await Promise.all([
+    info.audio ? run('ffmpeg', ['-v', 'info', '-i', abs, '-vn', '-ac', '1', '-ar', '8000', '-af', 'ebur128=framelog=info', '-f', 'null', '-'], { signal }).then(r => String(r.stderr), () => '') : '',
+    run('ffmpeg', ['-v', 'info', '-i', abs, '-an', '-vf', "fps=4,scale=160:-2,select='gt(scene,0.3)',showinfo", '-f', 'null', '-'], { signal }).then(r => String(r.stderr), () => ''),
+  ]);
+  const n = Math.max(1, Math.ceil(info.duration)), loud = new Array(n).fill(null).map(() => []), cuts = new Array(n).fill(0);
+  for (const m of au.matchAll(/t:\s*([\d.]+)\s+TARGET:[^\n]*?M:\s*(-?[\d.]+|-inf)/g)) { const i = Math.floor(+m[1]); if (i < n) loud[i].push(Math.max(-70, m[2] === '-inf' ? -70 : +m[2])); }
+  for (const m of sc.matchAll(/pts_time:([\d.]+)/g)) { const i = Math.floor(+m[1]); if (i < n) cuts[i]++; }
+  const L = loud.map(a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : -70), base = [...L].sort((a, b) => a - b)[Math.floor(n / 2)];
+  return L.map((v, i) => { const prev = L.slice(Math.max(0, i - 3), i), pm = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : v;
+    return r2(0.6 * Math.max(0, v - base) / 6 + 0.4 * Math.max(0, v - pm) / 6 + 0.5 * Math.min(1, cuts[i] / 2)); });
+}
+// เลือกช่วงคะแนนรวมสูงสุดที่ไม่ทับกัน · จังหวะเด็ดอยู่ราว 2 ใน 3 ของช่วง (มีช่วงปูก่อน)
+function pickHighlights(score, { len = 15, count = 5 } = {}) {
+  const n = score.length, out = [], used = new Array(n).fill(false); len = Math.max(4, Math.min(n, Math.round(len)));
+  for (let k = 0; k < count; k++) { let best = -1, bi = -1;
+    for (let i = 0; i + len <= n; i++) { if (used.slice(i, i + len).some(Boolean)) continue; const sum = score.slice(i, i + len).reduce((a, b) => a + b, 0); if (sum > best) { best = sum; bi = i; } }
+    if (bi < 0 || best / len < Math.max(0.1, (out[0]?.score || 0) * 0.25)) break; /* อ่อนกว่าช่วงที่ดีที่สุดมาก = ไม่ใช่ไฮไลต์ */ const seg = score.slice(bi, bi + len), pk = bi + seg.indexOf(Math.max(...seg));
+    let a = Math.max(0, Math.min(n - len, Math.round(pk - len * 0.65))); if (used.slice(a, a + len).some(Boolean)) a = bi; for (let i = a; i < a + len; i++) used[i] = true;
+    out.push({ start: a, end: Math.min(n, a + len), peak: pk, score: r2(best / len) }); }
+  return out.sort((x, y) => y.score - x.score);
+}
+// ---------- จังหวะเพลง (สำหรับรูป → วิดีโอ): หาโน้ตกระแทก แล้วหาจังหวะคงที่ที่ตรงที่สุด ----------
+async function beats(abs, { signal, maxSec = 240 } = {}) {
+  const SR = 11025, buf = await new Promise((ok, no) => execFile(BIN, ['-v', 'error', '-t', String(maxSec), '-i', abs, '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 64e6, signal }, (e, o) => e ? no(new Error('อ่านไฟล์เพลงไม่ได้')) : ok(o)));
+  const x = new Float32Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 4)), hop = 256, fr = hop / SR, en = [];
+  for (let i = 0; i + hop <= x.length; i += hop) { let s = 0; for (let j = i; j < i + hop; j++) s += x[j] * x[j]; en.push(Math.log(1e-6 + s)); }
+  const env = en.map((v, i) => { const prev = en.slice(Math.max(0, i - 8), i); const m = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : v; return Math.max(0, v - m); });
+  if (env.length < 40) return { bpm: 0, beats: [], duration: r2(x.length / SR) };
+  const sm = env.map((v, i) => v + 0.6 * ((env[i - 1] || 0) + (env[i + 1] || 0))); // เบลอเล็กน้อย: จังหวะจริงไม่ตรงเฟรมพอดี
+  const ac = []; for (let L = Math.round(0.3 / fr); L <= Math.round(1.0 / fr); L++) { let s = 0; for (let i = L; i < sm.length; i++) s += sm[i] * sm[i - L]; ac.push([L, s / (sm.length - L)]); }
+  const best = Math.max(...ac.map(q => q[1])), bestL = ac.find(q => q[1] >= best * 0.8)[0]; // จังหวะที่สั้นที่สุดที่เข้ากันได้ดีพอ (กันได้ครึ่งความเร็วจริง)
+  // ละเอียดขึ้น: คาบเป็นเศษส่วนเฟรม + จุดเริ่ม ที่ตรงโน้ตกระแทกมากที่สุด แล้วขยับแต่ละจังหวะเข้าหาจุดกระแทกจริง (±2 เฟรม)
+  let P = bestL, off = 0, bo = -1;
+  for (let q = bestL - 1; q <= bestL + 1; q += 0.02) for (let o = 0; o < q; o += 0.5) { let s = 0; for (let t = o; t < sm.length; t += q) s += sm[Math.round(t)] || 0; if (s > bo) { bo = s; P = q; off = o; } }
+  const out = []; for (let t = off; t < env.length; t += P) { let j = Math.round(t), bj = j; for (let d = -2; d <= 2; d++) if ((env[j + d] || 0) > (env[bj] || 0)) bj = j + d; out.push(r2(Math.max(0, bj) * fr)); }
+  return { bpm: Math.round(60 / (P * fr)), beats: out, duration: r2(x.length / SR) };
+}
+async function imageSize(abs) { const info = await new Promise(ok => execFile(BIN, ['-hide_banner', '-i', abs], { maxBuffer: 8e6 }, (e, o, err) => ok(String(err || '')))); const v = info.match(/Video:[^\n]*?(\d{2,5})x(\d{2,5})/); return v ? { width: +v[1], height: +v[2] } : {}; }
+
 // เวลาในต้นฉบับ → เวลาในคลิปที่ตัดช่วงเงียบแล้ว (null = อยู่ในช่วงที่ถูกตัด)
 const mapper = parts => t => { let acc = 0; for (const p of parts) { if (t < p.a) return acc; if (t <= p.b) return acc + (t - p.a); acc += p.b - p.a; } return acc; };
 
@@ -129,9 +170,13 @@ const CLIP_TOOL = {
  Choose the style for the content: live selling = sale, review/teaching = pop or karaoke, calm/premium = minimal. Highlights = prices, numbers, product names, key benefits.
 3) action "project" {edit:"clips/edit.json"}: builds clips/<id>.kproj.json for each clip (timeline with fillers and long pauses cut, word-by-word captions, zooms, sound effects, music ducking). Tell the user to open the clip editor (button "แก้คลิป") to preview, adjust everything on the timeline and export the video on their device. Re-run after editing edit.json.
 4) action "render" {edit, only?}: desktop app only (renders mp4 files with ffmpeg on the user's computer).
+action "highlights" {path, len?:15, count?:5}: for gameplay or footage without much talking — scores every second by sudden loudness and fast scene changes, returns the best moments (start/end/peak) and saves clips/highlights.json. Use them as clip ranges; you can join several into one montage with "ranges":[[a,b],[c,d]] and slow down the peak with "slowmo":[{"t":peak,"dur":1.5}]. analyze is optional for games (no speech = keep everything, use "template":"game").
+action "photos" {images:[paths] or path:<folder>, music?, per?:2.5, template?:"story", hook?, cta?, title?, id?:"photos"}: photos → video. Detects the beat of the uploaded music and changes photo on the beat with slow zoom/pan (Ken Burns); writes clips/<id>.kproj.json and lists it in clips/edit.json so the editor opens it. Image objects may be {path,text} to show a caption on that photo.
+Templates ("template" in a clip or photos): sale (live selling), review, teach, game, premium, story — each sets caption style, colour filter, transitions at every cut, cut sound effect and zoom rhythm. Explicit "style"/"filter" in the clip override the template.
 action "probe" {path}: duration/size only. Save captions and hashtags in edit.json and clips/captions.md.
 When the user asks for changes from the clip editor ("[แก้คลิป <id>] ..."), edit clips/<id>.kproj.json directly (do not rebuild it, keep their manual edits). Format: video[] segments {src,in,out (source seconds),speed,fit:"crop"|"blur",crop:{x,y,zoom},transition:{type:"none|fade|zoom|slide|blur|flash",dur}} played in order; captions {on,style,words:[{t,e,w,hl?,emoji?}],words_per?,custom?:{size,pos}}; zooms [{t,zoom,dur,ramp}]; texts [{t,e,text,style:"hook|tag|cta|label|sticker",x?,y?}]; audio {voice,music:{src,gain,duck}|null,sfx:[{t,kind:"whoosh|pop|ding|swoosh|click|boom",gain}]}; filter; overlays (B-roll) [{src (an id in sources[] with kind "image" or "video", path = a workspace file),t,e,in (start second inside the B-roll file),mode:"full"|"pip",x,y,size}] to show product shots or screen recordings over the talking head; track [{t,x,y}] = face-follow crop path (made by the editor, keep it). t/e are seconds on the edited timeline (after cuts). When you remove or shorten a segment, shift later t/e values by the removed time.`,
-    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['analyze', 'project', 'render', 'probe'] }, path: { type: 'string' }, edit: { type: 'string' }, only: { type: 'array', items: { type: 'string' } } }, required: ['action'] },
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['analyze', 'project', 'render', 'probe', 'highlights', 'photos'] }, path: { type: 'string' }, edit: { type: 'string' }, only: { type: 'array', items: { type: 'string' } },
+      len: { type: 'number' }, count: { type: 'number' }, images: { type: 'array', items: {} }, music: { type: 'string' }, per: { type: 'number' }, template: { type: 'string' }, hook: { type: 'string' }, cta: { type: 'string' }, title: { type: 'string' }, id: { type: 'string' } }, required: ['action'] },
   },
 };
 
@@ -149,17 +194,42 @@ async function clipTool(a, { root, api, signal, events }) {
     const text = tr.lines.map(l => `[${l.t}-${l.e}s ${fmt(l.t)}] ${l.x}`).join('\n');
     return `Video: ${tr.duration}s, ${tr.width}x${tr.height}. Transcript saved to clips/transcript.json (${tr.lines.length} lines).\n${text.length > 60000 ? text.slice(0, 60000) + '\n…(truncated; read clips/transcript.json for the rest)' : text}`;
   }
+  if (a.action === 'highlights') {
+    const src = abs(a.path), info = await probe(src); if (info.duration > 3 * 3600) return 'Error: video longer than 3 hours';
+    events?.push({ type: 'info', text: `กำลังหาช่วงมันส์ในวิดีโอ ${Math.round(info.duration / 60)} นาที`, t: Date.now() });
+    const score = await excitement(src, info, { signal }), hl = pickHighlights(score, { len: num(a.len, 15), count: Math.min(12, num(a.count, 5)) });
+    await fs.mkdir(path.join(root, 'clips'), { recursive: true });
+    await fs.writeFile(path.join(root, 'clips', 'highlights.json'), JSON.stringify({ source: path.relative(root, src), duration: info.duration, width: info.width, height: info.height, highlights: hl, score }, null, 1));
+    return `Video ${r2(info.duration)} s ${info.width}x${info.height}${info.audio ? '' : ' (no audio: scene changes only)'}. Best moments (score = excitement 0-2):\n` + (hl.length ? hl.map((h, i) => `${i + 1}. ${h.start}-${h.end} s, peak at ${h.peak} s, score ${h.score}`).join('\n') : 'none found (very even footage); pick ranges from the content instead') + '\nSaved to clips/highlights.json. Next: write clips/edit.json with these ranges ("template":"game") and run action "project".';
+  }
+  if (a.action === 'photos') {
+    let imgs = Array.isArray(a.images) ? a.images.map(x => typeof x === 'string' ? { path: x } : x).filter(x => x?.path) : [];
+    if (!imgs.length && a.path) { const dir = abs(a.path); imgs = (await fs.readdir(dir)).filter(f => /\.(jpe?g|png|webp|avif|gif)$/i.test(f)).sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).map(f => ({ path: path.relative(root, path.join(dir, f)) })); }
+    if (!imgs.length) return 'Error: no images (give images:[paths] or path:<folder with photos>)';
+    const bad = []; for (const im of imgs.slice(0, 80)) { im.path = path.relative(root, abs(im.path)); Object.assign(im, await imageSize(abs(im.path))); if (!im.width || /\.hei[cf]$/i.test(im.path)) bad.push(im.path); }
+    imgs = imgs.slice(0, 80).filter(im => !bad.includes(im.path)); if (!imgs.length) return `Error: none of the images could be read (${bad.join(', ')}). HEIC photos must be converted to JPG first.`;
+    let bt = { bpm: 0, beats: [] }; if (a.music) { try { bt = await beats(abs(a.music), { signal }); } catch (e) { return 'Error: ' + e.message; } }
+    const K = require('./clipkit'), id = String(a.id || 'photos').replace(/[^\w-]/g, '').slice(0, 40) || 'photos';
+    const proj = K.fromPhotos({ images: imgs, music: a.music ? path.relative(root, abs(a.music)) : null, beats: bt.beats, per: num(a.per, 2.5), template: a.template || 'story', hook: a.hook || '', cta: a.cta || '', title: a.title || '' });
+    await fs.mkdir(path.join(root, 'clips'), { recursive: true }); await fs.writeFile(path.join(root, 'clips', `${id}.kproj.json`), JSON.stringify(proj, null, 1));
+    const ep = path.join(root, 'clips', 'edit.json'); let plan = {}; try { plan = JSON.parse(await fs.readFile(ep, 'utf8')); } catch { /* ใหม่ */ }
+    plan.clips = (plan.clips || []).filter(c => c.id !== id); plan.clips.push({ id, title: a.title || 'รูปเป็นวิดีโอ', kind: 'photos', start: 0, end: K.duration(proj) }); await fs.writeFile(ep, JSON.stringify(plan, null, 1));
+    events?.push({ type: 'info', text: 'สร้างวิดีโอจากรูปแล้ว เปิดตัวตัดต่อเพื่อดูตัวอย่างและส่งออกในเครื่องคุณ', t: Date.now() });
+    return `clips/${id}.kproj.json: ${proj.video.length} photos, ${K.duration(proj).toFixed(1)} s${bt.bpm ? `, music ${bt.bpm} BPM, photo changes on the beat` : ''}, template ${proj.template}.${bad.length ? ` Skipped (not readable images; HEIC must be converted to JPG): ${bad.join(', ')}.` : ''} Tell the user to open "แก้คลิป" to preview, reorder or trim photos and export on their device.`;
+  }
   if (a.action === 'project') { // ไทม์ไลน์ v2 ให้ลูกค้าแก้และเรนเดอร์ในเครื่องตัวเอง (ตัวตัดต่อ Kyber)
     let plan; try { plan = JSON.parse(await fs.readFile(abs(a.edit || 'clips/edit.json'), 'utf8')); } catch (e) { return 'Error: cannot read edit.json: ' + e.message; }
+    const vclips = (plan.clips || []).filter(c => c.kind !== 'photos'); if (!vclips.length) return 'Nothing to build: edit.json has no video clips (photo videos are already built by action "photos").';
     const src = abs(plan.source), info = await probe(src), transcript = await fs.readFile(path.join(root, 'clips', 'transcript.json'), 'utf8').then(JSON.parse).catch(() => null);
-    if (!transcript) return 'Error: run action "analyze" first (clips/transcript.json is missing)';
+    const silentOk = vclips.every(c => c.template === 'game' || c.subtitles === false);
+    if (!transcript && !silentOk) return 'Error: run action "analyze" first (clips/transcript.json is missing). For gameplay without speech set "template":"game" or "subtitles":false.';
     const K = require('./clipkit'), out = [];
-    for (const c of (plan.clips || []).slice(0, 20)) {
-      if (!(c.end > c.start)) { out.push(`${c.id}: skipped (end must be after start)`); continue; }
-      const proj = K.fromPlan({ source: path.relative(root, src), info, transcript: c.subs?.length ? { lines: c.subs } : transcript, clip: c, music: plan.music || null });
+    for (const c of vclips.slice(0, 20)) {
+      if (!(c.end > c.start) && !c.ranges?.length) { out.push(`${c.id}: skipped (end must be after start)`); continue; }
+      const proj = K.fromPlan({ source: path.relative(root, src), info, transcript: c.subs?.length ? { lines: c.subs } : (transcript || { lines: [] }), clip: c, music: plan.music || null });
       proj.title = c.title || c.id; proj.caption = c.caption || ''; proj.hashtags = c.hashtags || [];
       await fs.writeFile(path.join(root, 'clips', `${c.id}.kproj.json`), JSON.stringify(proj, null, 1));
-      out.push(`${c.id}: clips/${c.id}.kproj.json · ${K.duration(proj).toFixed(1)} s after cuts (from ${(c.end - c.start).toFixed(1)} s) · ${proj.video.length} cuts · ${proj.captions.words.length} caption words · ${proj.zooms.length} zooms`);
+      out.push(`${c.id}: clips/${c.id}.kproj.json · ${K.duration(proj).toFixed(1)} s after cuts (from ${(c.ranges?.length ? c.ranges.reduce((s, r) => s + (num(r[1] ?? r.end) - num(r[0] ?? r.start)), 0) : c.end - c.start).toFixed(1)} s) · ${proj.video.length} cuts · ${proj.captions.words.length} caption words · ${proj.zooms.length} zooms`);
     }
     events?.push({ type: 'info', text: 'สร้างไทม์ไลน์คลิปแล้ว เปิดตัวตัดต่อเพื่อดูตัวอย่างและส่งออกในเครื่องคุณ', t: Date.now() });
     return out.join('\n') + '\nTell the user: open "แก้คลิป" to preview, adjust on the timeline and export on their own device.';
@@ -182,4 +252,4 @@ async function clipTool(a, { root, api, signal, events }) {
   return 'Error: unknown action';
 }
 
-module.exports = { CLIP_TOOL, clipTool, setFfmpeg, probe, transcribe, speechParts, mapper, assFile, renderClip };
+module.exports = { excitement, pickHighlights, beats, CLIP_TOOL, clipTool, setFfmpeg, probe, transcribe, speechParts, mapper, assFile, renderClip };

@@ -82,6 +82,10 @@ const VIDEO_SKILL = `## Skill: video clips (video_clip tool, CapCut-style)
 - Analyze first (action analyze) and read the transcript before choosing moments; never guess what is said.
 - A good clip: a hook in the first 3 seconds (a question, a surprising claim or the result), one complete idea, a clear ending; 15-60 s unless asked otherwise.
 - Write clips/edit.json with the full edit for each clip: style that fits the content (live selling = sale, review/teaching = pop or karaoke, calm or premium = minimal), a short punchy hook line, highlights (prices, numbers, product names, key benefits), 1 emphasis word per 3-5 s for punch zooms, a few fitting emojis, price and cta for selling clips, a filter, crop_x where the speaker is, and a caption with 3-5 hashtags in the user's language.
+- Pick a template for the content ("template": sale, review, teach, game, premium, story) so captions, colours, transitions, cut sounds and zoom rhythm match; add "style"/"filter" only to override it.
+- Gameplay or footage with little talking: run action "highlights" first, take the top moments (peak about two thirds into each), join a few into a montage with "ranges", add "slowmo" at the best peak, use "template":"game" (gaps are kept so the action is not cut).
+- Photos → video: action "photos" with the customer's photos (or their folder) and their uploaded music; photos change on the beat with slow zoom/pan. Add a hook and per-photo text when it tells a story. Never invent or download music; music only from files the customer uploaded.
+- Product shots or screen recordings the customer uploaded can go over the talking head as B-roll (overlays, picture-in-picture or full screen) at the moments they are mentioned.
 - Then action "project" (builds the timelines). Do not render in the cloud: the customer previews, adjusts and exports on their own device in the clip editor.
 - Tell the user which moments you picked and why, and that they can open "แก้คลิป" to change anything on the timeline (cuts, captions, style, zooms, music, effects) before exporting.`;
 const SKILLMAKER_SKILL = `## Skill: making a reusable skill for the user (make_plugin)

@@ -61,7 +61,9 @@
         const m = this.media.get(a.s.src), src = m?.img || m?.v?.[m.cur];
         const sw = src?.videoWidth || src?.naturalWidth || 0, sh = src?.videoHeight || src?.naturalHeight || 0;
         if (sw && sh) {
-          const z = K.zoomAt(p, t), f = K.FILTERS[p.filter] || '';
+          const z = { ...K.zoomAt(p, t) }, f = K.FILTERS[p.filter] || '';
+          if (a.s.kb && m?.img) { const g = Math.min(1, (t - a.t0) / Math.max(0.1, a.t1 - a.t0)); // Ken Burns: ซูมเข้า/ออก หรือเลื่อนซ้าย/ขวาช้าๆ
+            if (a.s.kb === 'in') z.z *= 1 + 0.12 * g; else if (a.s.kb === 'out') z.z *= 1.12 - 0.12 * g; else { z.z *= 1.14; z.x += (a.s.kb === 'left' ? 1 : -1) * (0.07 - 0.14 * g); } }
           const tr = a.s.transition?.type || 'none', td = a.s.transition?.dur || 0.3, inT = t - a.t0; let extra = 1, flash = 0;
           if (tr === 'zoom' && inT < td) extra = 1 + 0.25 * (1 - ease(inT / td)); if (tr === 'flash' && inT < td) flash = 1 - inT / td;
           if (tr === 'slide' && inT < td) { const k = 1 - ease(inT / td); ctx.translate(W * k, 0); ctx.filter = `blur(${Math.round(24 * k)}px)`; } // ปัดเข้าจากขวา + เบลอตามแรง

@@ -122,3 +122,45 @@ test('B-roll overlays: normalize drops unknown sources, clamps values; reanchor 
   assert.equal(r.overlays[0].t, 2, 'overlay at source 4 s moves to 2 s');
   assert.ok(K.TRANSITIONS.includes('blur') && K.TRANSITIONS.includes('slide'));
 });
+
+test('templates: one call sets caption style, filter, transitions and cut sounds; re-applying replaces the old cut sounds; a slow-motion split is not a cut', () => {
+  const plan = { source: 'g.mp4', info: { duration: 100, width: 1920, height: 1080 }, transcript: { lines: [] } };
+  const q = K.fromPlan({ ...plan, clip: { template: 'game', ranges: [[10, 20], [50, 58]], slowmo: [{ t: 15, dur: 1 }] } });
+  assert.deepEqual(q.video.map(v => [v.in, v.out, v.speed]), [[10, 15, 1], [15, 16, 0.5], [16, 20, 1], [50, 58, 1]]);
+  assert.equal(K.duration(q), 5 + 2 + 4 + 8, 'slow motion doubles that second');
+  assert.deepEqual(q.video.map(v => v.transition.type), ['none', 'none', 'none', 'zoom'], 'only the real cut gets a transition');
+  assert.equal(q.audio.sfx.filter(x => x.cut).length, 1); assert.equal(q.captions.style, 'neon'); assert.equal(q.template, 'game');
+  const r = K.applyTemplate(q, 'premium');
+  assert.equal(r.captions.style, 'minimal'); assert.equal(r.filter, 'film'); assert.equal(r.audio.sfx.filter(x => x.cut).length, 0, 'premium has no cut sound');
+  assert.equal(r.video[3].transition.type, 'fade');
+  const own = K.fromPlan({ ...plan, clip: { template: 'sale', start: 0, end: 10, style: 'boxed' } }); assert.equal(own.captions.style, 'boxed', 'explicit style wins'); assert.equal(own.filter, 'warm');
+});
+
+test('photos → video: one segment per photo, changes on every k-th beat near the wanted length, Ken Burns moves rotate, landscape photos get the blurred background', () => {
+  const beats = Array.from({ length: 80 }, (_, i) => 0.5 + i * 0.5);
+  const p = K.fromPhotos({ images: [...Array(6)].map((_, i) => ({ path: `p/${i}.jpg`, width: i === 5 ? 1600 : 800, height: i === 5 ? 900 : 1000, text: i === 1 ? 'ทะเลสวย' : '' })), beats, per: 2, music: 'm.mp3', hook: 'ทริปทะเล', cta: 'ติดตามเลย' });
+  assert.equal(p.video.length, 6); assert.ok(p.video.every(v => Math.abs(v.out - 2) < 0.01), 'each photo lasts 4 beats = 2 s');
+  assert.deepEqual(p.video.slice(0, 4).map(v => v.kb), ['in', 'right', 'out', 'left']); assert.equal(p.video[5].fit, 'blur'); assert.equal(p.video[0].fit, 'crop');
+  assert.ok(p.sources.every(s => s.kind === 'image')); assert.equal(p.audio.music.src, 'm.mp3'); assert.equal(p.audio.voice, 0);
+  assert.deepEqual(p.texts.map(t => t.style), ['hook', 'label', 'cta']); assert.equal(p.template, 'story'); assert.equal(p.video[1].transition.type, 'blur');
+  const noBeat = K.fromPhotos({ images: [{ path: 'a.jpg' }, { path: 'b.jpg' }], per: 3 }); assert.equal(K.duration(noBeat), 6);
+});
+
+test('Harness video_clip "highlights" finds the loud, fast-cut part of a game clip; "photos" detects the music beat and builds the photo video', { skip: require('child_process').spawnSync('ffmpeg', ['-version']).status !== 0 }, async () => {
+  const { execFileSync } = require('child_process'), os = require('os'), { clipTool, beats } = require('../clip');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kclip4-')); fs.mkdirSync(path.join(root, 'photos'));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x224466:s=320x180:d=30,format=yuv420p', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=30',
+    '-f', 'lavfi', '-i', "aevalsrc='0.02*sin(2*PI*220*t)+if(between(t,14,18),0.8*sin(2*PI*440*t),0)':s=22050:d=30",
+    '-filter_complex', "[0][1]overlay=enable='between(t,14.5,15)+between(t,16,16.5)+between(t,17,17.4)'[v]", '-map', '[v]', '-map', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', path.join(root, 'game.mp4')]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='if(lt(mod(t,0.5),0.03),0.9*sin(2*PI*80*t)*exp(-40*mod(t,0.5)),0)':s=22050:d=20", path.join(root, 'music.mp3')]);
+  for (let i = 1; i <= 4; i++) execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x${i}${i}6699:s=400x500:d=1`, '-frames:v', '1', path.join(root, 'photos', `${i}.jpg`)]);
+  const hl = await clipTool({ action: 'highlights', path: 'game.mp4', len: 6, count: 3 }, { root });
+  const top = JSON.parse(fs.readFileSync(path.join(root, 'clips', 'highlights.json'), 'utf8')).highlights[0];
+  assert.ok(top.start <= 14 && top.end >= 17 && top.peak >= 14 && top.peak <= 18, hl);
+  const b = await beats(path.join(root, 'music.mp3')); assert.ok(Math.abs(b.bpm - 120) <= 2, 'bpm ' + b.bpm);
+  const out = await clipTool({ action: 'photos', path: 'photos', music: 'music.mp3', per: 1, hook: 'ทดสอบ' }, { root });
+  const p = JSON.parse(fs.readFileSync(path.join(root, 'clips', 'photos.kproj.json'), 'utf8')), ed = JSON.parse(fs.readFileSync(path.join(root, 'clips', 'edit.json'), 'utf8'));
+  assert.equal(p.video.length, 4, out); assert.ok(p.video.every(v => Math.abs(v.out - 1) < 0.06), 'two beats per photo');
+  assert.equal(p.sources[0].width, 400); assert.equal(ed.clips[0].kind, 'photos'); assert.match(out, /120 BPM/);
+  fs.rmSync(root, { recursive: true, force: true });
+});

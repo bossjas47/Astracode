@@ -17,6 +17,15 @@
   const FILTERS = { none: '', warm: 'sepia(0.18) saturate(1.15) brightness(1.03)', cool: 'hue-rotate(-8deg) saturate(1.05) brightness(1.02)', vivid: 'saturate(1.35) contrast(1.08)', bw: 'grayscale(1) contrast(1.1)', film: 'contrast(1.1) saturate(0.85) sepia(0.12)' };
   const SFX = ['whoosh', 'pop', 'ding', 'swoosh', 'click', 'boom'];
   const TRANSITIONS = ['none', 'fade', 'zoom', 'slide', 'blur', 'flash'];
+  // ---------- เทมเพลต: ชุดสไตล์ทั้งคลิปในคลิกเดียว (ซับ + สี + ทรานซิชัน + เสียงตอนตัด + ซูมสลับ) ----------
+  const TEMPLATES = {
+    sale:    { label: 'ไลฟ์ขายของ', style: 'sale', filter: 'warm', transition: 'flash', cutSfx: 'swoosh', altZoom: true },
+    review:  { label: 'รีวิวสินค้า', style: 'pop', filter: 'vivid', transition: 'slide', cutSfx: 'whoosh', altZoom: true },
+    teach:   { label: 'สอน / ความรู้', style: 'karaoke', filter: 'none', transition: 'none', cutSfx: null, altZoom: true },
+    game:    { label: 'เกมมันส์', style: 'neon', filter: 'vivid', transition: 'zoom', cutSfx: 'boom', altZoom: false },
+    premium: { label: 'มินิมอลพรีเมียม', style: 'minimal', filter: 'film', transition: 'fade', cutSfx: null, altZoom: false },
+    story:   { label: 'รูปเล่าเรื่อง', style: 'minimal', filter: 'warm', transition: 'blur', cutSfx: null, altZoom: false },
+  };
   const FILLERS = new Set(['เอ่อ', 'อ่า', 'อืม', 'เออ', 'อ่ะ', 'แบบว่า', 'คือว่า', 'อ้า', 'uh', 'um', 'erm', 'uhm', 'ah']);
 
   // ---------- คำ: ตัดคำไทยด้วย Intl.Segmenter แล้วแบ่งเวลาของบรรทัดตามความยาวคำ ----------
@@ -98,8 +107,10 @@
     p.captions = p.captions ? { on: p.captions.on !== false, style: CAPTION_STYLES[p.captions.style] ? p.captions.style : 'pop', words: (p.captions.words || []).filter(w => w && String(w.w || '').trim()).map(w => ({ t: r3(num(w.t, 0)), e: r3(Math.max(num(w.t, 0) + 0.05, num(w.e, 0))), w: String(w.w), ...(w.hl ? { hl: true } : {}), ...(w.emoji ? { emoji: String(w.emoji).slice(0, 4) } : {}) })), ...(p.captions.words_per ? { words_per: clamp(num(p.captions.words_per, 3), 1, 10) } : {}), ...(p.captions.custom ? { custom: p.captions.custom } : {}) } : { on: false, style: 'pop', words: [] };
     p.zooms = (p.zooms || []).map(z => ({ t: r3(num(z.t, 0)), zoom: clamp(num(z.zoom, 1.2), 1, 3), dur: clamp(num(z.dur, 1.2), 0.1, 30), ramp: clamp(num(z.ramp, 0.25), 0, 2), ...(z.x != null ? { x: clamp(num(z.x, 0.5), 0, 1) } : {}), ...(z.y != null ? { y: clamp(num(z.y, 0.42), 0, 1) } : {}) }));
     p.texts = (p.texts || []).filter(x => String(x.text || '').trim()).map(x => ({ ...x, t: r3(num(x.t, 0)), e: r3(Math.max(num(x.t, 0) + 0.2, num(x.e, 2))), text: String(x.text).slice(0, 120), style: ['hook', 'tag', 'cta', 'label', 'sticker'].includes(x.style) ? x.style : 'label' }));
-    const a = p.audio || {}; p.audio = { voice: clamp(num(a.voice, 1), 0, 2), music: a.music?.src ? { src: a.music.src, gain: clamp(num(a.music.gain, 0.35), 0, 1), duck: clamp(num(a.music.duck, 0.12), 0, 1), offset: Math.max(0, num(a.music.offset, 0)) } : null, sfx: (a.sfx || []).filter(s => SFX.includes(s.kind)).map(s => ({ t: r3(num(s.t, 0)), kind: s.kind, gain: clamp(num(s.gain, 0.6), 0, 1) })) };
+    const a = p.audio || {}; p.audio = { voice: clamp(num(a.voice, 1), 0, 2), music: a.music?.src ? { src: a.music.src, gain: clamp(num(a.music.gain, 0.35), 0, 1), duck: clamp(num(a.music.duck, 0.12), 0, 1), offset: Math.max(0, num(a.music.offset, 0)) } : null, sfx: (a.sfx || []).filter(s => SFX.includes(s.kind)).map(s => ({ t: r3(num(s.t, 0)), kind: s.kind, gain: clamp(num(s.gain, 0.6), 0, 1), ...(s.cut ? { cut: true } : {}) })) };
     p.filter = FILTERS[p.filter] !== undefined ? p.filter : 'none';
+    p.template = TEMPLATES[p.template] ? p.template : undefined; if (!p.template) delete p.template;
+    p.video.forEach(g => { if (g.kb && !['in', 'out', 'left', 'right'].includes(g.kb)) delete g.kb; });
     p.overlays = (p.overlays || []).filter(o => o && ids.has(o.src)).map(o => ({ src: o.src, t: r3(Math.max(0, num(o.t, 0))), e: r3(Math.max(num(o.t, 0) + 0.2, num(o.e, num(o.t, 0) + 2))), in: r3(Math.max(0, num(o.in, 0))), mode: o.mode === 'pip' ? 'pip' : 'full', x: clamp(num(o.x, 0.7), 0, 1), y: clamp(num(o.y, 0.3), 0, 1), size: clamp(num(o.size, 0.45), 0.15, 1) }));
     p.track = (p.track || []).filter(q => Number.isFinite(+q.t) && Number.isFinite(+q.x)).map(q => ({ t: r3(+q.t), x: clamp(+q.x, 0, 1), y: clamp(num(q.y, 0.42), 0, 1) })).sort((a, b) => a.t - b.t);
     return p;
@@ -110,16 +121,22 @@
   function fromPlan({ source, info = {}, transcript, clip, music = null }) {
     const start = num(clip.start, 0), end = Math.min(num(clip.end, info.duration || start + 60), num(info.duration, Infinity));
     const words = transcript?.words?.length ? transcript.words : wordsFromLines(transcript?.lines || []);
-    const keep = keepRanges(words, start, end, { cutFillers: clip.cut_fillers !== false, gap: clip.cut_gaps === false ? 99 : num(clip.gap, 0.6) });
+    const T = TEMPLATES[clip.template], noGaps = clip.cut_gaps === false || (clip.cut_gaps == null && clip.template === 'game');
+    // ranges = หลายช่วงต่อกันเป็นคลิปเดียว (เช่นไฮไลต์เกม) · ไม่มี = ช่วง start-end
+    const ranges = Array.isArray(clip.ranges) && clip.ranges.length ? clip.ranges.map(r => [num(r[0] ?? r.start, 0), num(r[1] ?? r.end, 0)]).filter(r => r[1] > r[0]) : [[start, end]];
+    let keep = ranges.flatMap(([a, b]) => keepRanges(words, a, Math.min(b, num(info.duration, Infinity)), { cutFillers: clip.cut_fillers !== false, gap: noGaps ? 99 : num(clip.gap, 0.6) }));
+    // สโลว์โมชันตรงจังหวะเด็ด: แยกชิ้นแล้วเล่นช้าลง
+    for (const sm of clip.slowmo || []) { const a = num(sm.t ?? sm, NaN), d = clamp(num(sm.dur, 1.5), 0.3, 5), sp = clamp(num(sm.speed, 0.5), 0.25, 1); if (!Number.isFinite(a)) continue;
+      keep = keep.flatMap(k => { if (a >= k.b || a + d <= k.a || k.sp) return [k]; const x = Math.max(k.a, a), y = Math.min(k.b, a + d); return [{ a: k.a, b: x }, { a: x, b: y, sp }, { a: y, b: k.b }].filter(q => q.b - q.a > 0.08); }); }
     const vertical = (info.height || 1920) >= (info.width || 1080) ? false : true;
     const p = { v: 2, w: 1080, h: 1920, fps: 30, title: clip.title || '', sources: [{ id: 's1', path: source, kind: 'video', duration: info.duration, width: info.width, height: info.height }],
-      video: keep.map((k, i) => ({ src: 's1', in: k.a, out: k.b, speed: 1, fit: clip.fit || (vertical ? 'crop' : 'crop'), crop: { x: num(clip.crop_x, 0.5), y: 0.42, zoom: i % 2 && clip.auto_zoom !== false ? 1.12 : 1 }, transition: { type: 'none', dur: 0 } })),
+      video: keep.map((k, i) => ({ src: 's1', in: k.a, out: k.b, speed: k.sp || 1, fit: clip.fit || (vertical ? 'crop' : 'crop'), crop: { x: num(clip.crop_x, 0.5), y: 0.42, zoom: i % 2 && clip.auto_zoom !== false ? 1.12 : 1 }, transition: { type: 'none', dur: 0 } })),
       filter: clip.filter || 'none' };
     // คำบนไทม์ไลน์ใหม่ (คำที่ถูกตัดหายไป) · ไฮไลต์/อิโมจิตามที่ AI เลือก
     const match = (set, w) => [...set].some(h => h && (w.includes(h) || (w.length >= 2 && h.includes(w)))), hl = new Set((clip.highlights || []).map(String)), emo = clip.emojis || {};
     const outWords = [];
     for (const w of words) { if (w.e <= start || w.t >= end || (clip.cut_fillers !== false && isFiller(w.w))) continue; const t = toOut(p, 's1', clamp(w.t, start, end)), e = toOut(p, 's1', clamp(w.e, start, end)); if (t == null) continue; outWords.push({ t, e: e ?? t + (w.e - w.t), w: w.w, ...(match(hl, w.w) ? { hl: true } : {}), ...(emo[w.w] ? { emoji: emo[w.w] } : {}) }); }
-    p.captions = { on: clip.subtitles !== false, style: clip.style || 'pop', words: outWords };
+    p.captions = { on: clip.subtitles !== false, style: clip.style || T?.style || 'pop', words: outWords };
     const D = duration(p);
     // ซูมเน้น: คำที่ AI ให้เน้น (เว้นห่างอย่างน้อย 2.5 วิ) · ไม่มีรายการ = ซูมทุกประโยคที่ 2
     const emph = new Set((clip.emphasis || []).map(String)); let lastZ = -9; p.zooms = [];
@@ -132,7 +149,34 @@
     // เสียง: whoosh ตอนเปิด · pop ตอนซูมเน้น · เพลงของลูกค้า (เบาลงเองตอนมีคนพูด)
     const sfx = clip.sfx === false ? [] : [{ t: 0, kind: 'whoosh' }, ...p.zooms.map(z => ({ t: z.t, kind: 'pop', gain: 0.45 })), ...(clip.cta ? [{ t: Math.max(0, D - 2.5), kind: 'ding' }] : [])];
     p.audio = { voice: 1, music: music ? { src: music, gain: 0.35, duck: 0.12 } : null, sfx };
+    if (T) { const st = p.captions.style, f = clip.filter; const q = applyTemplate(normalize(p), clip.template); if (clip.style) q.captions.style = st; if (f) q.filter = f; return normalize(q); }
     return normalize(p);
+  }
+  // ใช้เทมเพลตกับคลิปที่มีอยู่: เปลี่ยนสไตล์ซับ สี ทรานซิชันทุกจุดตัด เสียงตอนตัด ซูมสลับ (ไม่แตะเวลา/คำ/ข้อความ)
+  function applyTemplate(p0, name) {
+    const T = TEMPLATES[name]; if (!T) return p0; const p = normalize(p0); p.template = name; p.captions.style = T.style; p.filter = T.filter;
+    const joined = i => i > 0 && p.video[i - 1].src === p.video[i].src && Math.abs(p.video[i - 1].out - p.video[i].in) < 0.02 && p.sources.find(x => x.id === p.video[i].src)?.kind !== 'image'; // ต่อเนื่องกัน (เช่นแยกทำสโลว์) = ไม่ใช่จุดตัดจริง
+    p.video.forEach((g, i) => { g.transition = i && !joined(i) && T.transition !== 'none' ? { type: T.transition, dur: T.transition === 'fade' ? 0.4 : 0.3 } : { type: 'none', dur: 0 }; if (!g.kb) g.crop = { ...(g.crop || { x: 0.5, y: 0.42 }), zoom: T.altZoom && i % 2 ? 1.12 : 1 }; });
+    p.audio.sfx = p.audio.sfx.filter(x => !x.cut); if (T.cutSfx) for (const l of layout(p).slice(1)) if (!joined(l.i)) p.audio.sfx.push({ t: r3(Math.max(0, l.t0 - 0.12)), kind: T.cutSfx, gain: 0.45, cut: true });
+    return normalize(p);
+  }
+  // ---------- รูป → วิดีโอ: ทีละรูป ซูม/เลื่อนช้าๆ (Ken Burns) เปลี่ยนรูปตรงจังหวะเพลง ----------
+  // images: [{path, width?, height?, text?}] · beats: เวลาจังหวะเพลง (วินาที) · per: ยาวต่อรูปโดยประมาณ
+  function fromPhotos({ images = [], music = null, beats = [], per = 2.5, title = '', template = 'story', hook = '', cta = '', maxDur = 90 }) {
+    images = images.filter(x => x && x.path).slice(0, 80); if (!images.length) throw new Error('no images');
+    per = clamp(num(per, 2.5), 0.4, 10); const bs = (beats || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    const iv = bs.length > 3 ? bs.slice(1).map((b, i) => b - bs[i]).sort((a, b) => a - b)[Math.floor((bs.length - 1) / 2)] : 0, k = iv ? Math.max(1, Math.round(per / iv)) : 0;
+    const cuts = [0]; // จุดเปลี่ยนรูป: ทุก k จังหวะ (ไม่มีจังหวะ = ทุก per วินาที)
+    for (let i = 1; i <= images.length; i++) { const last = cuts.at(-1), onBeat = k ? bs.filter(b => b > last + iv * 0.5)[k - 1] : null; cuts.push(r3(onBeat ?? last + per)); if (cuts.at(-1) >= maxDur) break; }
+    const kbs = ['in', 'right', 'out', 'left'], sources = [], video = [];
+    images.slice(0, cuts.length - 1).forEach((im, i) => { const id = 'p' + (i + 1), portrait = !(im.width && im.height) || im.height >= im.width * 1.1;
+      sources.push({ id, path: im.path, kind: 'image', ...(im.width ? { width: im.width, height: im.height } : {}) });
+      video.push({ src: id, in: 0, out: r3(cuts[i + 1] - cuts[i]), speed: 1, fit: portrait ? 'crop' : 'blur', kb: kbs[i % 4], crop: { x: 0.5, y: 0.45, zoom: 1 }, transition: { type: 'none', dur: 0 } }); });
+    const p = { v: 2, w: 1080, h: 1920, fps: 30, title, sources, video, captions: { on: false, style: 'minimal', words: [] }, zooms: [], texts: [], filter: 'none',
+      audio: { voice: 0, music: music ? { src: music, gain: 0.9, duck: 0.9 } : null, sfx: [] } };
+    let t = 0; images.slice(0, video.length).forEach((im, i) => { const d = video[i].out; if (im.text) p.texts.push({ t: r3(t + 0.15), e: r3(t + d - 0.1), text: String(im.text), style: 'label', x: 0.06, y: 0.84 }); t += d; });
+    const D = r3(t); if (hook) p.texts.unshift({ t: 0, e: Math.min(2.6, D), text: hook, style: 'hook' }); if (cta) p.texts.push({ t: Math.max(0, D - 2.5), e: D, text: cta, style: 'cta' });
+    return applyTemplate(normalize(p), template);
   }
   // คำในซับตรงกับวลีที่ AI เลือกไหม (ตัดคำไทยอาจแยกวลีเป็นหลายคำ: นับคำที่เป็นส่วนของวลีด้วย)
   // ช่วงที่มีคนพูด (ใช้ลดเสียงเพลงอัตโนมัติ)
@@ -156,5 +200,5 @@
   // ช่องว่างระหว่างคำเวลาแสดงผล: ไทยติดไทย = ชิด (ภาษาไทยไม่เว้นวรรคระหว่างคำ) · มีอังกฤษ/ตัวเลข/อิโมจิ = เว้นวรรค
   const thaiEnd = w => /[\u0E00-\u0E7F]$/.test(w), thaiStart = w => /^[\u0E00-\u0E7F]/.test(w);
   const needSpace = (a, b) => !(thaiEnd(a) && thaiStart(b));
-  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, trackAt, textsAt, overlaysAt, normalize, fromPlan, speechSpans, segDur };
+  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, trackAt, textsAt, overlaysAt, TEMPLATES, applyTemplate, fromPhotos, normalize, fromPlan, speechSpans, segDur };
 });

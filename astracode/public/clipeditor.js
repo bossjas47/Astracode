@@ -165,7 +165,8 @@
       h = `<label>เสียงพูด ${rng('av', p.audio.voice, 0, 2, 0.05)}</label><b>เพลงประกอบ</b>${m ? `<div class="hint">ใช้: ${esc(m.src.split('/').pop())}</div><label>ความดังเพลง ${rng('mg', m.gain, 0, 1, 0.05)}</label><label>ตอนมีคนพูด เพลงเบาลงเหลือ ${rng('md', m.duck, 0, 1, 0.05)}</label><div class="row2"><button data-a="music">เปลี่ยนเพลง</button><button data-a="nomusic">เอาเพลงออก</button></div>` : `<button data-a="music">+ เลือกเพลงจากเครื่อง</button><p class="hint">ใช้เพลงที่คุณมีสิทธิ์ใช้ (เพลงติดลิขสิทธิ์อาจถูก TikTok ปิดเสียง) · เพลงจะเบาลงเองตอนมีคนพูด</p>`}
         <b>เสียงเอฟเฟกต์ (ใส่ที่หัวอ่าน)</b><div class="row2">${K.SFX.map(k => `<button data-sfx="${k}">+ ${{ whoosh: 'วูบ', pop: 'ป๊อป', ding: 'ติ๊ง', swoosh: 'ฟิ้ว', click: 'คลิก', boom: 'ตูม' }[k]}</button>`).join('')}</div>`;
     } else if (S.tab === 'vis') {
-      h = `<label>ฟิลเตอร์สี<select data-f="flt">${opt([['none', 'ไม่มี'], ['warm', 'อบอุ่น'], ['cool', 'เย็น'], ['vivid', 'สีสด'], ['film', 'ฟิล์ม'], ['bw', 'ขาวดำ']], p.filter)}</select></label>
+      h = `<label>เทมเพลต (เปลี่ยนทั้งคลิปในคลิกเดียว)<select data-f="tpl">${opt([['', '— เลือกเทมเพลต —'], ...Object.entries(K.TEMPLATES).map(([k, v]) => [k, v.label])], p.template || '')}</select></label>
+        <label>ฟิลเตอร์สี<select data-f="flt">${opt([['none', 'ไม่มี'], ['warm', 'อบอุ่น'], ['cool', 'เย็น'], ['vivid', 'สีสด'], ['film', 'ฟิล์ม'], ['bw', 'ขาวดำ']], p.filter)}</select></label>
         <label>ทรานซิชันทุกจุดตัด<select data-f="trall">${opt([['keep', '— ไม่เปลี่ยน —'], ['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['slide', 'ปัดเข้า'], ['blur', 'เบลอเข้า'], ['flash', 'แฟลช']], 'keep')}</select></label>
         <button data-a="altzoom">ซูมสลับทุกชิ้น (กันคนดูเบื่อ)</button><button data-a="nozoom">ล้างซูมทั้งหมด</button>
         <b style="margin-top:6px">ครอปตามหน้าคน</b><button class="pri" data-a="face">${p.track?.length ? 'หาหน้าใหม่อีกครั้ง' : 'ครอปตามหน้าคนอัตโนมัติ'}</button>${p.track?.length ? `<button data-a="noface">เลิกตามหน้า (กลับเป็นครอปคงที่)</button><p class="hint">กรอบเลื่อนตามหน้าแล้ว ${p.track.length} จุด · ปิดเฉพาะชิ้นได้ที่แท็บ "ที่เลือก"</p>` : '<p class="hint">เหมาะกับคลิปแนวนอนที่คนพูดขยับไปมา · ประมวลผลในเครื่องคุณ ไม่อัปโหลดวิดีโอ</p>'}`;
@@ -209,6 +210,7 @@
     on('[data-sfx]', 'click', e => commit(p => { p.audio.sfx.push({ t: S.player.t, kind: e.currentTarget.dataset.sfx, gain: 0.6 }); }));
     // ภาพ
     on('[data-f=flt]', 'change', live((p, t) => { p.filter = t.value; }));
+    on('[data-f=tpl]', 'change', e => { if (!e.target.value) return; const v = e.target.value; commit(p => Object.assign(p, K.applyTemplate(p, v))); status('ใช้เทมเพลต ' + K.TEMPLATES[v].label); });
     on('[data-f=trall]', 'change', e => { if (e.target.value === 'keep') return; commit(p => { p.video.forEach((g, i) => { g.transition = i ? { type: e.target.value, dur: 0.3 } : { type: 'none', dur: 0 }; }); }); });
     // ข้อความ
     on('[data-add]', 'click', e => { const st = e.currentTarget.dataset.add, txt = { hook: 'หัวข้อเปิด', tag: '฿299', cta: 'กดตะกร้าเลย', label: 'ป้าย', sticker: '🔥' }[st]; commit(p => { p.texts.push({ t: S.player.t, e: Math.min(K.duration(p), S.player.t + (st === 'hook' ? 2.5 : 3)), text: txt, style: st }); S.sel = { k: 'text', i: p.texts.length - 1 }; S.tab = 'sel'; }); });

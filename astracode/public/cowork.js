@@ -321,8 +321,9 @@ async function cwClipEditor() {
   try { tr = await io.read('clips/transcript.json'); } catch { tr = null; }
   try { for (const f of ['/clipkit.js', '/clipcanvas.js', '/clipeditor.js']) if (!document.querySelector(`script[src="${f}"]`)) await loadJs(f); } catch (x) { return toast(x.message, 'bad'); }
   const projects = [];
-  for (const c of (plan.clips || []).filter(c => c.end > c.start)) {
+  for (const c of (plan.clips || []).filter(c => c.end > c.start || c.ranges?.length)) {
     let proj = null; try { proj = await io.read(`clips/${c.id}.kproj.json`); } catch { /* ยังไม่มี */ }
+    if (!proj?.video?.length && c.kind === 'photos') continue; // วิดีโอจากรูป: ต้องสร้างด้วย action "photos" ก่อน
     if (!proj?.video?.length) proj = ClipKit.fromPlan({ source: plan.source, info: { duration: tr?.duration || c.end, width: tr?.width, height: tr?.height }, transcript: c.subs?.length ? { lines: c.subs } : tr, clip: c, music: null });
     proj.title ||= c.title || c.id; projects.push({ id: c.id, title: c.title || c.id, proj });
   }
