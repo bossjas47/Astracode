@@ -16,7 +16,7 @@
   };
   const FILTERS = { none: '', warm: 'sepia(0.18) saturate(1.15) brightness(1.03)', cool: 'hue-rotate(-8deg) saturate(1.05) brightness(1.02)', vivid: 'saturate(1.35) contrast(1.08)', bw: 'grayscale(1) contrast(1.1)', film: 'contrast(1.1) saturate(0.85) sepia(0.12)' };
   const SFX = ['whoosh', 'pop', 'ding', 'swoosh', 'click', 'boom'];
-  const TRANSITIONS = ['none', 'fade', 'zoom', 'slide', 'flash'];
+  const TRANSITIONS = ['none', 'fade', 'zoom', 'slide', 'blur', 'flash'];
   const FILLERS = new Set(['เอ่อ', 'อ่า', 'อืม', 'เออ', 'อ่ะ', 'แบบว่า', 'คือว่า', 'อ้า', 'uh', 'um', 'erm', 'uhm', 'ah']);
 
   // ---------- คำ: ตัดคำไทยด้วย Intl.Segmenter แล้วแบ่งเวลาของบรรทัดตามความยาวคำ ----------
@@ -85,6 +85,8 @@
     return { z: r3(z), x: r3(x), y: r3(y) };
   }
   const textsAt = (p, t) => (p.texts || []).filter(x => t >= x.t && t < x.e);
+  // B-roll: ภาพ/วิดีโอแทรกทับ (full = เต็มจอ, pip = กรอบเล็ก) · src = id ใน sources · in = เริ่มที่วินาทีไหนของไฟล์ B-roll
+  const overlaysAt = (p, t) => (p.overlays || []).filter(x => t >= x.t && t < x.e);
 
   // ---------- ตรวจและเติมค่าเริ่มต้น ----------
   function normalize(p) {
@@ -98,6 +100,7 @@
     p.texts = (p.texts || []).filter(x => String(x.text || '').trim()).map(x => ({ ...x, t: r3(num(x.t, 0)), e: r3(Math.max(num(x.t, 0) + 0.2, num(x.e, 2))), text: String(x.text).slice(0, 120), style: ['hook', 'tag', 'cta', 'label', 'sticker'].includes(x.style) ? x.style : 'label' }));
     const a = p.audio || {}; p.audio = { voice: clamp(num(a.voice, 1), 0, 2), music: a.music?.src ? { src: a.music.src, gain: clamp(num(a.music.gain, 0.35), 0, 1), duck: clamp(num(a.music.duck, 0.12), 0, 1), offset: Math.max(0, num(a.music.offset, 0)) } : null, sfx: (a.sfx || []).filter(s => SFX.includes(s.kind)).map(s => ({ t: r3(num(s.t, 0)), kind: s.kind, gain: clamp(num(s.gain, 0.6), 0, 1) })) };
     p.filter = FILTERS[p.filter] !== undefined ? p.filter : 'none';
+    p.overlays = (p.overlays || []).filter(o => o && ids.has(o.src)).map(o => ({ src: o.src, t: r3(Math.max(0, num(o.t, 0))), e: r3(Math.max(num(o.t, 0) + 0.2, num(o.e, num(o.t, 0) + 2))), in: r3(Math.max(0, num(o.in, 0))), mode: o.mode === 'pip' ? 'pip' : 'full', x: clamp(num(o.x, 0.7), 0, 1), y: clamp(num(o.y, 0.3), 0, 1), size: clamp(num(o.size, 0.45), 0.15, 1) }));
     p.track = (p.track || []).filter(q => Number.isFinite(+q.t) && Number.isFinite(+q.x)).map(q => ({ t: r3(+q.t), x: clamp(+q.x, 0, 1), y: clamp(num(q.y, 0.42), 0, 1) })).sort((a, b) => a.t - b.t);
     return p;
   }
@@ -145,6 +148,7 @@
     if (out.audio?.sfx) out.audio.sfx = out.audio.sfx.map(x => { const t = map(x.t); return t == null ? null : { ...x, t }; }).filter(Boolean);
     const D = duration(out);
     out.texts = (out.texts || []).map(x => { const t = map(x.t) ?? (x.t <= 0.01 ? 0 : null); if (t == null) return null; return { ...x, t, e: Math.min(D, t + (x.e - x.t)) }; }).filter(x => x && x.e > x.t);
+    out.overlays = (out.overlays || []).map(x => { const t = map(x.t) ?? (x.t <= 0.01 ? 0 : null); if (t == null) return null; return { ...x, t, e: Math.min(D, t + (x.e - x.t)) }; }).filter(x => x && x.e - x.t > 0.19);
     return out;
   }
   // แยกชิ้นวิดีโอที่เวลา t (บนไทม์ไลน์) เป็น 2 ชิ้น
@@ -152,5 +156,5 @@
   // ช่องว่างระหว่างคำเวลาแสดงผล: ไทยติดไทย = ชิด (ภาษาไทยไม่เว้นวรรคระหว่างคำ) · มีอังกฤษ/ตัวเลข/อิโมจิ = เว้นวรรค
   const thaiEnd = w => /[\u0E00-\u0E7F]$/.test(w), thaiStart = w => /^[\u0E00-\u0E7F]/.test(w);
   const needSpace = (a, b) => !(thaiEnd(a) && thaiStart(b));
-  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, trackAt, textsAt, normalize, fromPlan, speechSpans, segDur };
+  return { reanchor, splitAt, needSpace, CAPTION_STYLES, FILTERS, SFX, TRANSITIONS, FILLERS, splitWords, wordsFromLines, isFiller, keepRanges, layout, duration, at, toOut, captionAt, zoomAt, trackAt, textsAt, overlaysAt, normalize, fromPlan, speechSpans, segDur };
 });

@@ -19,7 +19,7 @@
 .ce2 .panel label{display:grid;gap:4px;font-size:12.5px;color:var(--ash,#a3abbd)}.ce2 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ce2 .styles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ce2 .styles button{min-height:54px;font-weight:800;font-size:17px;background:#3a3f4b;paint-order:stroke fill}
 .ce2 .ctl{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--hair,rgba(255,255,255,.1));flex-wrap:wrap}.ce2 .ctl .time{font-variant-numeric:tabular-nums;min-width:110px;text-align:center}
-.ce2 .tl{position:relative;overflow-x:auto;overflow-y:hidden;height:236px;border-top:1px solid var(--hair,rgba(255,255,255,.1));background:var(--graphite,#151922);user-select:none;touch-action:pan-x}
+.ce2 .tl{position:relative;overflow-x:auto;overflow-y:auto;height:276px;border-top:1px solid var(--hair,rgba(255,255,255,.1));background:var(--graphite,#151922);user-select:none;touch-action:pan-x}
 .ce2 .tl-in{position:relative;height:100%}.ce2 .ruler{position:absolute;left:0;right:0;top:0;height:22px;border-bottom:1px solid var(--hair,rgba(255,255,255,.1));cursor:pointer}
 .ce2 .ruler i{position:absolute;top:0;height:22px;border-left:1px solid rgba(255,255,255,.18);font-size:10.5px;color:var(--ash,#a3abbd);padding-left:3px;font-style:normal}
 .ce2 .trk{position:absolute;left:0;right:0;height:38px}.ce2 .trk .lab{position:sticky;left:0;z-index:3;font-size:10.5px;color:var(--ash);background:var(--graphite,#151922);padding:2px 5px;border-radius:0 6px 6px 0;display:inline-block}
@@ -32,7 +32,7 @@
 .ce2 .ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:9100}.ce2 .ov .box{background:var(--carbon,#1b202b);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px}
 .ce2 .bar{height:8px;border-radius:4px;background:#333;overflow:hidden}.ce2 .bar i{display:block;height:100%;background:#6b6ff5;width:0}
 .ce2 .hint{font-size:12px;color:var(--ash,#a3abbd);line-height:1.5}
-@media (max-width:760px){.ce2{grid-template-rows:auto minmax(0,1fr) auto auto}.ce2 main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,34%)}.ce2 aside{border-left:0;border-top:1px solid var(--hair)}.ce2 .tl{height:190px}.ce2 header .st,.ce2 header>b{display:none}.ce2 header{flex-wrap:nowrap;padding:6px 8px;gap:6px}.ce2 header select{max-width:34vw}.ce2 .ctl{padding:5px 8px;gap:4px}.ce2 .ctl button{padding:5px 8px;font-size:12.5px;min-height:32px}.ce2 .ctl .time{min-width:auto;font-size:12px}.ce2 .tabs{flex-wrap:nowrap;overflow-x:auto}}`;
+@media (max-width:760px){.ce2{grid-template-rows:auto minmax(0,1fr) auto auto}.ce2 main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,34%)}.ce2 aside{border-left:0;border-top:1px solid var(--hair)}.ce2 .tl{height:210px}.ce2 header .st,.ce2 header>b{display:none}.ce2 header{flex-wrap:nowrap;padding:6px 8px;gap:6px}.ce2 header select{max-width:34vw}.ce2 .ctl{padding:5px 8px;gap:4px}.ce2 .ctl button{padding:5px 8px;font-size:12.5px;min-height:32px}.ce2 .ctl .time{min-width:auto;font-size:12px}.ce2 .tabs{flex-wrap:nowrap;overflow-x:auto}}`;
   let S = null;
   function open(o) {
     if (!document.getElementById('ce2-css')) { const st = document.createElement('style'); st.id = 'ce2-css'; st.textContent = CSS; document.head.appendChild(st); }
@@ -40,7 +40,7 @@
     S = { o, el, i: 0, hist: [], fut: [], sel: null, pps: 60, tab: 'cap', saveT: 0 };
     el.innerHTML = `<header><b>ตัดต่อคลิป</b><select class="clipsel" style="width:auto;max-width:40vw">${o.projects.map((x, i) => `<option value="${i}">${esc(x.title || x.id)}</option>`).join('')}</select><button data-a="undo" title="ย้อนกลับ (Ctrl+Z)">↶</button><button data-a="redo" title="ทำซ้ำ">↷</button><span class="st"></span><span class="sp"></span><button class="pri" data-a="export">ส่งออก</button><button data-a="close" aria-label="ปิด">✕</button></header>
       <main><div class="stage"><canvas></canvas></div><aside><div class="tabs">${[['sel', 'ที่เลือก'], ['cap', 'ซับ'], ['txt', 'ข้อความ'], ['aud', 'เสียง'], ['vis', 'ภาพ'], ['ai', 'สั่ง AI']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div><div class="panel"></div></aside></main>
-      <div class="ctl"><button data-a="play" style="min-width:64px">▶ เล่น</button><span class="time">0:00.0 / 0:00.0</span><button data-a="split" title="แยกชิ้นที่หัวอ่าน (S)">✂ แยก</button><button data-a="del" title="ลบที่เลือก (Delete)">🗑 ลบ</button><button data-a="addzoom">+ ซูม</button><button data-a="addtxt">+ ข้อความ</button><button data-a="addsfx">+ เอฟเฟกต์</button><span style="flex:1"></span><button data-a="zout" title="ย่อไทม์ไลน์">−</button><button data-a="zin" title="ขยายไทม์ไลน์">+</button></div>
+      <div class="ctl"><button data-a="play" style="min-width:64px">▶ เล่น</button><span class="time">0:00.0 / 0:00.0</span><button data-a="split" title="แยกชิ้นที่หัวอ่าน (S)">✂ แยก</button><button data-a="del" title="ลบที่เลือก (Delete)">🗑 ลบ</button><button data-a="addzoom">+ ซูม</button><button data-a="addtxt">+ ข้อความ</button><button data-a="addbroll" title="แทรกภาพหรือวิดีโอทับ">+ B-roll</button><button data-a="addsfx">+ เอฟเฟกต์</button><span style="flex:1"></span><button data-a="zout" title="ย่อไทม์ไลน์">−</button><button data-a="zin" title="ขยายไทม์ไลน์">+</button></div>
       <div class="tl"><div class="tl-in"></div></div>`;
     el.querySelector('.clipsel').onchange = e => load(+e.target.value);
     el.addEventListener('click', onClick); document.addEventListener('keydown', onKey);
@@ -52,7 +52,7 @@
     const it = S.o.projects[i]; S.p = K.normalize(it.proj);
     // ไฟล์ต้นฉบับ: คลาวด์ = ลิงก์ไฟล์ของงาน · ในเครื่อง = ให้ลูกค้าเลือกไฟล์ (เก็บ blob: ไว้ทั้งรอบ)
     S.urls ||= {};
-    for (const s of S.p.sources) if (!S.urls[s.path]) S.urls[s.path] = S.o.resolve?.(s.path) || await S.o.pickLocal?.(s.path, 'video');
+    for (const s of S.p.sources) if (!S.urls[s.path]) { const r = S.o.resolve?.(s.path) || await S.o.pickLocal?.(s.path, S.p.video.some(g => g.src === s.id) ? 'video' : 'media'); S.urls[s.path] = r?.url || r; }
     if (S.p.audio.music && !S.urls[S.p.audio.music.src]) S.urls[S.p.audio.music.src] = S.o.resolve?.(S.p.audio.music.src) || null;
     S.player?.destroy();
     S.player = new ClipPlayer(S.el.querySelector('canvas'), S.p, { resolve: p => S.urls[p] || '', onTime: t => onTime(t) });
@@ -96,10 +96,11 @@
     const zooms = (p.zooms || []).map((z, i) => `<div class="mk z${sel('zoom', i)}" data-k="zoom" data-i="${i}" style="left:${x(z.t)}" title="ซูม ${z.zoom}×"><span>🔍</span></div>`).join('');
     const ic = { whoosh: '💨', pop: '💥', ding: '🔔', swoosh: '〰', click: '•', boom: '💣' };
     const sfx = (p.audio.sfx || []).map((s, i) => `<div class="mk${sel('sfx', i)}" data-k="sfx" data-i="${i}" style="left:${x(s.t)}" title="${s.kind}">${ic[s.kind] || '♪'}</div>`).join('');
+    const ovs = (p.overlays || []).map((o, i) => `<div class="blk txt br${sel('ov', i)}" data-k="ov" data-i="${i}" style="left:${x(o.t)};width:${w(o.e - o.t)}"><span class="h l" data-h="l"></span>${o.mode === 'pip' ? '▣ ' : '■ '}${esc((p.sources.find(q => q.id === o.src)?.path || '').split('/').pop())}<span class="h r" data-h="r"></span></div>`).join('');
     const mus = p.audio.music ? `<div class="mus" style="left:${x(0)};width:${w(D)}"></div>` : '';
     const row = (top, lab, html) => `<div class="trk" style="top:${top}px"><span class="lab">${lab}</span>${html}</div>`;
     S.el.querySelector('.tl-in').style.width = (D * pps + 80) + 'px';
-    S.el.querySelector('.tl-in').innerHTML = `<div class="ruler"><span style="position:absolute;inset:0" data-ruler="1"></span>${ruler}</div>` + row(26, 'วิดีโอ', segs) + row(66, 'ซับ', words) + row(106, 'ข้อความ', texts) + row(146, 'ซูม', zooms) + row(186, 'เสียง', sfx + mus) + `<div class="ph"></div>`;
+    S.el.querySelector('.tl-in').innerHTML = `<div class="ruler"><span style="position:absolute;inset:0" data-ruler="1"></span>${ruler}</div>` + row(26, 'วิดีโอ', segs) + row(66, 'B-roll', ovs) + row(106, 'ซับ', words) + row(146, 'ข้อความ', texts) + row(186, 'ซูม', zooms) + row(226, 'เสียง', sfx + mus) + `<div class="ph"></div>`;
     bindTL();
   }
   function onTime(t) {
@@ -120,6 +121,7 @@
         const p = JSON.parse(JSON.stringify(start));
         if (k === 'seg' && h) { const s = p.video[i], d = dt * (s.speed || 1); if (h === 'l') s.in = Math.min(s.out - 0.1, Math.max(0, s.in + d)); else s.out = Math.max(s.in + 0.1, s.out + d); }
         else if (k === 'text') { const tx = p.texts[i]; if (h === 'l') tx.t = Math.min(tx.e - 0.2, Math.max(0, tx.t + dt)); else if (h === 'r') tx.e = Math.max(tx.t + 0.2, tx.e + dt); else { const d = tx.e - tx.t; tx.t = Math.max(0, tx.t + dt); tx.e = tx.t + d; } }
+        else if (k === 'ov') { const o = p.overlays[i]; if (h === 'l') { const n = Math.min(o.e - 0.2, Math.max(0, o.t + dt)); o.in = Math.max(0, o.in + (n - o.t)); o.t = n; } else if (h === 'r') o.e = Math.max(o.t + 0.2, o.e + dt); else { const d = o.e - o.t; o.t = Math.max(0, o.t + dt); o.e = o.t + d; } }
         else if (k === 'zoom') p.zooms[i].t = Math.max(0, p.zooms[i].t + dt);
         else if (k === 'sfx') p.audio.sfx[i].t = Math.max(0, p.audio.sfx[i].t + dt);
         else if (k === 'word') { const wd = p.captions.words[i], d = wd.e - wd.t; wd.t = Math.max(0, wd.t + dt); wd.e = wd.t + d; }
@@ -128,7 +130,7 @@
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
         if (moved && k === 'seg') { S.p = K.normalize(K.reanchor(start, S.p)); S.player.setProject(S.p); }
         if (moved) scheduleSave(); renderAll();
-        if (!moved) { const t = k === 'seg' ? K.layout(S.p)[i]?.t0 : k === 'word' ? S.p.captions.words[i]?.t : k === 'text' ? S.p.texts[i]?.t : k === 'zoom' ? S.p.zooms[i]?.t : S.p.audio.sfx[i]?.t; if (t != null && k !== 'seg') S.player.seek(t); } };
+        if (!moved) { const t = k === 'seg' ? K.layout(S.p)[i]?.t0 : k === 'word' ? S.p.captions.words[i]?.t : k === 'text' ? S.p.texts[i]?.t : k === 'ov' ? S.p.overlays[i]?.t : k === 'zoom' ? S.p.zooms[i]?.t : S.p.audio.sfx[i]?.t; if (t != null && k !== 'seg') S.player.seek(t); } };
       addEventListener('pointermove', mv); addEventListener('pointerup', up);
     };
   }
@@ -144,10 +146,11 @@
       if (!s) h = '<p class="hint">แตะชิ้นบนไทม์ไลน์เพื่อแก้ · ลากขอบชิ้นวิดีโอเพื่อตัดหัวท้าย · ลากข้อความ/ซูม/เอฟเฟกต์เพื่อย้ายเวลา · แตะไม้บรรทัดเพื่อเลื่อนหัวอ่าน<br>ปุ่มลัด: Space เล่น/หยุด · S แยกชิ้น · Delete ลบ · Ctrl+Z ย้อนกลับ</p>';
       else if (s.k === 'seg') { const g = p.video[s.i]; if (g) h = `<b>ชิ้นวิดีโอ ${s.i + 1}</b><div class="row2"><label>ความเร็ว<select data-f="speed">${opt([[0.5, '0.5×'], [0.75, '0.75×'], [1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [2, '2×']].map(([a, b]) => [String(a), b]), String(g.speed))}</select></label><label>ภาพ<select data-f="fit">${opt([['crop', 'ครอปเต็มจอ'], ['blur', 'ทั้งภาพ + พื้นเบลอ']], g.fit)}</select></label></div>
         <label>ตำแหน่งครอป (ซ้าย-ขวา) ${rng('cx', g.crop?.x ?? 0.5, 0, 1, 0.01)}</label><label>ตำแหน่งครอป (บน-ล่าง) ${rng('cy', g.crop?.y ?? 0.42, 0, 1, 0.01)}</label><label>ซูมทั้งชิ้น ${rng('cz', g.crop?.zoom ?? 1, 1, 2, 0.01)}</label>${p.track?.length ? `<label><span><input type="checkbox" data-f="ctr"${g.crop?.track === false ? '' : ' checked'}> กรอบเลื่อนตามหน้าคน</span></label>` : ''}
-        <div class="row2"><label>ทรานซิชันเข้าชิ้นนี้<select data-f="tr">${opt([['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['flash', 'แฟลช']], g.transition?.type)}</select></label><label>ช่วงเวลา (วิ)<input type="number" data-f="trd" min="0.1" max="1.5" step="0.1" value="${g.transition?.dur || 0.3}"></label></div>
+        <div class="row2"><label>ทรานซิชันเข้าชิ้นนี้<select data-f="tr">${opt([['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['slide', 'ปัดเข้า'], ['blur', 'เบลอเข้า'], ['flash', 'แฟลช']], g.transition?.type)}</select></label><label>ช่วงเวลา (วิ)<input type="number" data-f="trd" min="0.1" max="1.5" step="0.1" value="${g.transition?.dur || 0.3}"></label></div>
         <div class="row2"><button data-a="segl">◀ ย้ายไปก่อน</button><button data-a="segr">ย้ายไปหลัง ▶</button></div><div class="row2"><button data-a="split">✂ แยกที่หัวอ่าน</button><button data-a="del">🗑 ลบชิ้นนี้</button></div>`; }
       else if (s.k === 'word') { const wd = cap.words[s.i]; if (wd) h = `<b>คำในซับ</b><label>ข้อความ<input type="text" data-f="ww" value="${esc(wd.w)}"></label><label><span><input type="checkbox" data-f="whl"${wd.hl ? ' checked' : ''}> ไฮไลต์คำนี้ (สีเน้น)</span></label><label>อิโมจิต่อท้าย<input type="text" data-f="wem" value="${esc(wd.emoji || '')}" placeholder="🔥"></label><div class="row2"><button data-a="wzoom">+ ซูมที่คำนี้</button><button data-a="del">🗑 ลบคำนี้</button></div>`; }
       else if (s.k === 'text') { const tx = p.texts[s.i]; if (tx) h = `<b>ข้อความบนจอ</b><label>ข้อความ<input type="text" data-f="tt" value="${esc(tx.text)}"></label><label>แบบ<select data-f="ts">${opt([['hook', 'หัวข้อเปิด'], ['tag', 'ป้ายราคา'], ['cta', 'ปุ่มชวนกด'], ['label', 'ป้ายเล็ก'], ['sticker', 'สติกเกอร์อิโมจิ']], tx.style)}</select></label><label>ตำแหน่งแนวนอน ${rng('tx', tx.x ?? 0.5, 0, 1, 0.01)}</label><label>ตำแหน่งแนวตั้ง ${rng('ty', tx.y ?? ({ hook: 0.17, tag: 0.36, cta: 0.86, label: 0.08, sticker: 0.25 }[tx.style] ?? 0.5), 0, 1, 0.01)}</label><button data-a="del">🗑 ลบข้อความ</button>`; }
+      else if (s.k === 'ov') { const o = p.overlays[s.i]; if (o) h = `<b>B-roll</b><div class="hint">${esc((p.sources.find(q => q.id === o.src)?.path || '').split('/').pop())}</div><label>แบบ<select data-f="om">${opt([['full', 'เต็มจอ (ทับภาพหลัก)'], ['pip', 'กรอบเล็ก (ภาพซ้อน)']], o.mode)}</select></label>${o.mode === 'pip' ? `<label>ขนาด ${rng('os', o.size, 0.15, 0.9, 0.01)}</label><label>ตำแหน่งแนวนอน ${rng('ox', o.x, 0, 1, 0.01)}</label><label>ตำแหน่งแนวตั้ง ${rng('oy', o.y, 0, 1, 0.01)}</label>` : ''}<label>ยาว (วิ)<input type="number" data-f="od" min="0.2" max="60" step="0.1" value="${(o.e - o.t).toFixed(1)}"></label><button data-a="del">🗑 ลบ B-roll</button>`; }
       else if (s.k === 'zoom') { const z = p.zooms[s.i]; if (z) h = `<b>ซูมเน้น</b><label>ระดับซูม ${rng('zz', z.zoom, 1, 2, 0.01)}</label><label>ค้างไว้ (วิ)<input type="number" data-f="zd" min="0.2" max="10" step="0.1" value="${z.dur}"></label><button data-a="del">🗑 ลบซูม</button>`; }
       else if (s.k === 'sfx') { const x = p.audio.sfx[s.i]; if (x) h = `<b>เสียงเอฟเฟกต์</b><label>เสียง<select data-f="sk">${opt(K.SFX.map(k => [k, { whoosh: 'วูบ (whoosh)', pop: 'ป๊อป', ding: 'ติ๊ง', swoosh: 'ฟิ้ว', click: 'คลิก', boom: 'ตูม' }[k]]), x.kind)}</select></label><label>ความดัง ${rng('sg', x.gain, 0, 1, 0.05)}</label><div class="row2"><button data-a="sfxtest">▶ ฟัง</button><button data-a="del">🗑 ลบ</button></div>`; }
       if (!h) h = '<p class="hint">ไม่ได้เลือกอะไร</p>';
@@ -163,7 +166,7 @@
         <b>เสียงเอฟเฟกต์ (ใส่ที่หัวอ่าน)</b><div class="row2">${K.SFX.map(k => `<button data-sfx="${k}">+ ${{ whoosh: 'วูบ', pop: 'ป๊อป', ding: 'ติ๊ง', swoosh: 'ฟิ้ว', click: 'คลิก', boom: 'ตูม' }[k]}</button>`).join('')}</div>`;
     } else if (S.tab === 'vis') {
       h = `<label>ฟิลเตอร์สี<select data-f="flt">${opt([['none', 'ไม่มี'], ['warm', 'อบอุ่น'], ['cool', 'เย็น'], ['vivid', 'สีสด'], ['film', 'ฟิล์ม'], ['bw', 'ขาวดำ']], p.filter)}</select></label>
-        <label>ทรานซิชันทุกจุดตัด<select data-f="trall">${opt([['keep', '— ไม่เปลี่ยน —'], ['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['flash', 'แฟลช']], 'keep')}</select></label>
+        <label>ทรานซิชันทุกจุดตัด<select data-f="trall">${opt([['keep', '— ไม่เปลี่ยน —'], ['none', 'ไม่มี'], ['fade', 'จางเข้า'], ['zoom', 'ซูมพุ่ง'], ['slide', 'ปัดเข้า'], ['blur', 'เบลอเข้า'], ['flash', 'แฟลช']], 'keep')}</select></label>
         <button data-a="altzoom">ซูมสลับทุกชิ้น (กันคนดูเบื่อ)</button><button data-a="nozoom">ล้างซูมทั้งหมด</button>
         <b style="margin-top:6px">ครอปตามหน้าคน</b><button class="pri" data-a="face">${p.track?.length ? 'หาหน้าใหม่อีกครั้ง' : 'ครอปตามหน้าคนอัตโนมัติ'}</button>${p.track?.length ? `<button data-a="noface">เลิกตามหน้า (กลับเป็นครอปคงที่)</button><p class="hint">กรอบเลื่อนตามหน้าแล้ว ${p.track.length} จุด · ปิดเฉพาะชิ้นได้ที่แท็บ "ที่เลือก"</p>` : '<p class="hint">เหมาะกับคลิปแนวนอนที่คนพูดขยับไปมา · ประมวลผลในเครื่องคุณ ไม่อัปโหลดวิดีโอ</p>'}`;
     } else if (S.tab === 'ai') {
@@ -189,6 +192,10 @@
     on('#tx,#ty', 'input', e => commit(p => { p.texts[s.i][e.target.id === 'tx' ? 'x' : 'y'] = num(e.target.value); }, { keepHist: true, light: true }));
     on('#zz', 'input', e => commit(p => { p.zooms[s.i].zoom = num(e.target.value); }, { keepHist: true, light: true }));
     on('[data-f=zd]', 'change', live((p, t) => { p.zooms[s.i].dur = num(t.value); }));
+    // B-roll
+    on('[data-f=om]', 'change', live((p, t) => { p.overlays[s.i].mode = t.value; }));
+    on('#os,#ox,#oy', 'input', e => commit(p => { p.overlays[s.i][{ os: 'size', ox: 'x', oy: 'y' }[e.target.id]] = num(e.target.value); }, { keepHist: true, light: true }));
+    on('[data-f=od]', 'change', live((p, t) => { const o = p.overlays[s.i]; o.e = Math.min(K.duration(p), o.t + Math.max(0.2, num(t.value))); }));
     on('[data-f=sk]', 'change', live((p, t) => { p.audio.sfx[s.i].kind = t.value; }));
     on('#sg', 'input', e => commit(p => { p.audio.sfx[s.i].gain = num(e.target.value); }, { keepHist: true, light: true }));
     // ซับ
@@ -231,6 +238,10 @@
     if (a === 'nomusic') return commit(p => { p.audio.music = null; });
     if (a === 'ai') { const tx = S.el.querySelector('#aitx').value.trim(); if (!tx) return; await flushSave(); const it = S.o.projects[S.i]; try { await S.o.say(tx, it.id); status('ส่งให้ AI แล้ว'); S.el.querySelector('#aitx').value = ''; } catch (e) { status('ส่งไม่สำเร็จ: ' + e.message); } return; }
     if (a === 'face') return faceTrack();
+    if (a === 'addbroll') { const r = await S.o.pickLocal?.('', 'media'); if (!r) return; const url = r.url || r, name = r.name || 'broll', img = /^image\//.test(r.type || '') || /\.(png|jpe?g|webp|gif|avif)$/i.test(name);
+      let path = 'broll/' + name, n = 1; while (S.p.sources.some(q => q.path === path)) path = `broll/${n++}-${name}`; S.urls[path] = url;
+      const id = 'b' + Date.now().toString(36), t = S.player.t, D = K.duration(S.p);
+      return commit(p => { p.sources.push({ id, path, kind: img ? 'image' : 'video' }); p.overlays ||= []; p.overlays.push({ src: id, t: Math.min(t, Math.max(0, D - 0.5)), e: Math.min(D, t + 2.5), in: 0, mode: 'full', x: 0.7, y: 0.3, size: 0.45 }); S.sel = { k: 'ov', i: p.overlays.length - 1 }; S.tab = 'sel'; }); }
     if (a === 'noface') return commit(p => { p.track = []; });
     if (a === 'reload') { const it = S.o.projects[S.i]; const fresh = await S.o.reload?.(it.id).catch(() => null); if (fresh) { it.proj = fresh; load(S.i); status('โหลดใหม่แล้ว'); } return; }
     if (a === 'export') return exportNow();
@@ -241,6 +252,7 @@
     commit(p => {
       if (s.k === 'seg') { if (p.video.length > 1) p.video.splice(s.i, 1); }
       else if (s.k === 'word') p.captions.words.splice(s.i, 1); else if (s.k === 'text') p.texts.splice(s.i, 1);
+      else if (s.k === 'ov') { const o = p.overlays.splice(s.i, 1)[0]; if (o && !p.overlays.some(q => q.src === o.src) && !p.video.some(g => g.src === o.src)) p.sources = p.sources.filter(q => q.id !== o.src); }
       else if (s.k === 'zoom') p.zooms.splice(s.i, 1); else if (s.k === 'sfx') p.audio.sfx.splice(s.i, 1);
       S.sel = null;
     }, { anchor: s.k === 'seg' });

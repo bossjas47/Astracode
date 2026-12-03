@@ -42,11 +42,14 @@
     }
     setProject(p) { this.p = K.normalize(p); this.cv.width = this.p.w; this.cv.height = this.p.h; this.D = K.duration(this.p); this.ensureMedia(); this.draw(this.t); }
     ensureMedia() {
+      const main = new Set(this.p.video.map(g => g.src));
       for (const s of this.p.sources) {
         if (this.media.has(s.id)) continue;
+        if (s.kind !== 'image' && !main.has(s.id) && /\.(png|jpe?g|webp|gif|avif)$/i.test(s.path)) s.kind = 'image';
         if (s.kind === 'image') { const im = new Image(); im.crossOrigin = 'anonymous'; im.src = this.resolve(s.path); im.onload = () => this.draw(this.t); this.media.set(s.id, { img: im }); continue; }
         // วิดีโอ 2 ตัวต่อไฟล์: ตัวหนึ่งเล่น อีกตัวรอที่ชิ้นถัดไป (สลับชิ้นไม่สะดุด)
         const mk = () => { const v = document.createElement('video'); v.src = this.resolve(s.path); v.preload = 'auto'; v.playsInline = true; v.crossOrigin = 'anonymous'; v.muted = false; v.addEventListener('loadeddata', () => this.draw(this.t)); return v; };
+        if (!main.has(s.id)) { const v = mk(); v.muted = true; this.media.set(s.id, { ov: v }); continue; } // B-roll วิดีโอ: ไม่มีเสียง ตัวเดียวพอ
         this.media.set(s.id, { v: [mk(), mk()], cur: 0 });
       }
     }
@@ -61,22 +64,52 @@
           const z = K.zoomAt(p, t), f = K.FILTERS[p.filter] || '';
           const tr = a.s.transition?.type || 'none', td = a.s.transition?.dur || 0.3, inT = t - a.t0; let extra = 1, flash = 0;
           if (tr === 'zoom' && inT < td) extra = 1 + 0.25 * (1 - ease(inT / td)); if (tr === 'flash' && inT < td) flash = 1 - inT / td;
+          if (tr === 'slide' && inT < td) { const k = 1 - ease(inT / td); ctx.translate(W * k, 0); ctx.filter = `blur(${Math.round(24 * k)}px)`; } // ปัดเข้าจากขวา + เบลอตามแรง
+          if (tr === 'blur' && inT < td) ctx.filter = `blur(${Math.round(40 * (1 - ease(inT / td)))}px)`;
+          const pre = ctx.filter !== 'none' ? ctx.filter + ' ' : '';
           if (a.s.fit === 'blur' || a.s.fit === 'contain') { // พื้นหลังเบลอ + ภาพเต็มตรงกลาง
             const sc = Math.max(W / sw, H / sh); ctx.filter = 'blur(40px) brightness(0.6) ' + f; ctx.drawImage(src, (W - sw * sc) / 2 - 40, (H - sh * sc) / 2 - 40, sw * sc + 80, sh * sc + 80);
-            const c = Math.min(W / sw, H / sh) * z.z * extra; ctx.filter = f || 'none';
+            const c = Math.min(W / sw, H / sh) * z.z * extra; ctx.filter = (pre + f).trim() || 'none';
             ctx.drawImage(src, (W - sw * c) / 2, (H - sh * c) / 2, sw * c, sh * c);
           } else { // ครอปเต็มจอ: จุดกลาง (x,y) ของภาพต้นฉบับ
             const c = Math.max(W / sw, H / sh) * z.z * extra, vw = W / c, vh = H / c;
             const sx = Math.min(Math.max(0, z.x * sw - vw / 2), Math.max(0, sw - vw)), sy = Math.min(Math.max(0, z.y * sh - vh / 2), Math.max(0, sh - vh));
-            ctx.filter = f || 'none'; ctx.drawImage(src, sx, sy, Math.min(vw, sw), Math.min(vh, sh), 0, 0, W, H);
+            ctx.filter = (pre + f).trim() || 'none'; ctx.drawImage(src, sx, sy, Math.min(vw, sw), Math.min(vh, sh), 0, 0, W, H);
           }
-          ctx.filter = 'none'; if (tr === 'fade' && inT < td) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT / td)})`; ctx.fillRect(0, 0, W, H); }
+          ctx.filter = 'none'; ctx.setTransform(1, 0, 0, 1, 0, 0); if (tr === 'fade' && inT < td) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT / td)})`; ctx.fillRect(0, 0, W, H); }
           if (flash) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.85})`; ctx.fillRect(0, 0, W, H); }
         }
       }
+      for (const o of K.overlaysAt(p, t)) this.drawOverlay(o, t);
       for (const x of K.textsAt(p, t)) this.drawText(x, t);
       const cap = K.captionAt(p, t); if (cap) this.drawCaption(cap);
       ctx.restore(); return this.cv;
+    }
+    // B-roll: เต็มจอ (ซูมช้าๆ แบบ Ken Burns + จางเข้าออก) หรือกรอบเล็กมุมจอ (เด้งเข้า มีขอบ+เงา)
+    drawOverlay(o, t) {
+      const { ctx, p } = this, W = p.w, H = p.h, m = this.media.get(o.src), src = m?.img || m?.ov; if (!src) return;
+      const sw = src.videoWidth || src.naturalWidth || 0, sh = src.videoHeight || src.naturalHeight || 0; if (!sw || !sh) return;
+      const age = t - o.t, left = o.e - t, life = Math.max(0.2, o.e - o.t), f = K.FILTERS[p.filter] || '';
+      ctx.save(); ctx.filter = f || 'none';
+      if (o.mode === 'full') {
+        ctx.globalAlpha = Math.max(0, Math.min(1, age / 0.18, left / 0.18));
+        const c = Math.max(W / sw, H / sh) * (m.img ? 1 + 0.08 * (age / life) : 1), dw = sw * c, dh = sh * c;
+        ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      } else {
+        const k = back(Math.min(1, age / 0.3)) * Math.min(1, left / 0.15), bw = o.size * W, bh = bw * sh / sw, r = W * 0.03;
+        ctx.translate(o.x * W, o.y * H); ctx.scale(k, k); ctx.rotate(-0.02);
+        ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fff'; rrect(ctx, -bw / 2 - W * 0.008, -bh / 2 - W * 0.008, bw + W * 0.016, bh + W * 0.016, r + W * 0.008); ctx.fill(); ctx.shadowBlur = 0;
+        rrect(ctx, -bw / 2, -bh / 2, bw, bh, r); ctx.clip(); ctx.drawImage(src, -bw / 2, -bh / 2, bw, bh);
+      }
+      ctx.restore();
+    }
+    // วิดีโอ B-roll ให้ตรงเวลา t (เล่นตามเมื่อกำลังเล่น · หยุดเมื่อไม่อยู่ในช่วง)
+    syncOverlays(t, playing) {
+      const act = new Map(K.overlaysAt(this.p, t).map(o => [o.src, o]));
+      for (const [id, m] of this.media) { if (!m.ov) continue; const o = act.get(id), v = m.ov;
+        if (!o) { if (!v.paused) v.pause(); continue; }
+        const want = o.in + (t - o.t); if (Math.abs(v.currentTime - want) > (playing ? 0.3 : 0.04)) v.currentTime = want;
+        if (playing && v.paused) v.play().catch(() => {}); if (!playing && !v.paused) v.pause(); }
     }
     drawCaption({ style: st, words, activeAge }) {
       const { ctx, p } = this, W = p.w, H = p.h, fs = st.size * W, maxW = W * 0.86;
@@ -148,8 +181,8 @@
       const mu = this.music(); if (mu) { mu.currentTime = (this.p.audio.music.offset || 0) + this.t; mu.play().catch(() => {}); }
       this.scheduleAudio(this.t); this.loop();
     }
-    pause() { this.playing = false; cancelAnimationFrame(this.raf); for (const m of this.media.values()) for (const v of m.v || []) v.pause(); this.mEl?.pause(); if (this.ac) { this.mus.gain.cancelScheduledValues(0); this.fx.disconnect(); this.fx = this.ac.createGain(); this.fx.connect(this.mix); } }
-    async seek(t) { const was = this.playing; if (was) this.pause(); this.t = Math.max(0, Math.min(this.D, t)); const a = K.at(this.p, this.t); if (a) { const m = this.media.get(a.s.src); if (m?.v) { const v = m.v[m.cur]; await seekTo(v, a.srcT); } } this.draw(this.t); this.onTime(this.t); if (was) this.play(); }
+    pause() { this.playing = false; cancelAnimationFrame(this.raf); for (const m of this.media.values()) { for (const v of m.v || []) v.pause(); m.ov?.pause(); } this.mEl?.pause(); if (this.ac) { this.mus.gain.cancelScheduledValues(0); this.fx.disconnect(); this.fx = this.ac.createGain(); this.fx.connect(this.mix); } }
+    async seek(t) { const was = this.playing; if (was) this.pause(); this.t = Math.max(0, Math.min(this.D, t)); const a = K.at(this.p, this.t); if (a) { const m = this.media.get(a.s.src); if (m?.v) { const v = m.v[m.cur]; await seekTo(v, a.srcT); } } for (const o of K.overlaysAt(this.p, this.t)) { const ov = this.media.get(o.src)?.ov; if (ov) await seekTo(ov, o.in + this.t - o.t); } this.draw(this.t); this.onTime(this.t); if (was) this.play(); }
     loop() {
       if (!this.playing) return;
       const t = (performance.now() - this.base) / 1000; this.t = t;
@@ -166,7 +199,7 @@
           } else { const v = m.v[m.cur]; if (Math.abs(v.currentTime - a.srcT) > 0.25) v.currentTime = a.srcT; }
         }
       }
-      this.draw(t); this.onTime(t); this.raf = requestAnimationFrame(() => this.loop());
+      this.syncOverlays(t, true); this.draw(t); this.onTime(t); this.raf = requestAnimationFrame(() => this.loop());
     }
     // ---------- ส่งออก: เล่นทั้งคลิปแบบเรียลไทม์แล้วอัดจาก canvas + เสียงที่มิกซ์แล้ว ----------
     async export({ onProgress, mime } = {}) {
@@ -183,7 +216,7 @@
       await this.play(dest); await done; clearInterval(prog); onProgress?.(1); this.audioGraph();
       return new Blob(chunks, { type: type.split(';')[0] });
     }
-    destroy() { this.pause(); for (const m of this.media.values()) for (const v of m.v || []) { v.removeAttribute('src'); v.load(); } this.mEl?.pause(); this.ac?.close(); }
+    destroy() { this.pause(); for (const m of this.media.values()) for (const v of [...(m.v || []), ...(m.ov ? [m.ov] : [])]) { v.removeAttribute('src'); v.load(); } this.mEl?.pause(); this.ac?.close(); }
   }
   function wrap(ctx, text, maxW) { // เก็บเว้นวรรคเดิมของข้อความ · ตัดบรรทัดได้ทั้งตรงเว้นวรรคและระหว่างคำไทย
     const toks = []; String(text).split(/(\s+)/).forEach(chunk => { if (/^\s+$/.test(chunk)) toks.push(' '); else if (chunk) toks.push(...K.splitWords(chunk)); });

@@ -110,3 +110,15 @@ test('face track: the crop centre follows project.track smoothly, a segment can 
   const cut = K.normalize({ ...p, video: [{ ...p.video[0], in: 1 }, p.video[1]] }), r = K.reanchor(p, cut);
   assert.equal(r.track[0].t, 1, 'point at source 2 s moves to 1 s'); assert.equal(r.track.length, 1, 'point at 0 s was cut');
 });
+
+test('B-roll overlays: normalize drops unknown sources, clamps values; reanchor follows cuts', () => {
+  const p = K.normalize({ sources: [{ id: 's1', path: 'a.mp4' }, { id: 'b1', path: 'broll/x.jpg', kind: 'image' }],
+    video: [{ src: 's1', in: 0, out: 10 }],
+    overlays: [{ src: 'b1', t: 4, e: 6, mode: 'pip', size: 5 }, { src: 'nope', t: 1, e: 2 }, { src: 'b1', t: 8, e: 7 }] });
+  assert.equal(p.overlays.length, 2); assert.equal(p.overlays[0].size, 1); assert.equal(p.overlays[0].mode, 'pip');
+  assert.ok(p.overlays[1].e - p.overlays[1].t > 0.19, 'end after start');
+  assert.deepEqual(K.overlaysAt(p, 5).map(o => o.t), [4]); assert.equal(K.overlaysAt(p, 6).length, 0);
+  const cut = K.normalize({ ...p, video: [{ src: 's1', in: 2, out: 10 }] }), r = K.reanchor(p, cut);
+  assert.equal(r.overlays[0].t, 2, 'overlay at source 4 s moves to 2 s');
+  assert.ok(K.TRANSITIONS.includes('blur') && K.TRANSITIONS.includes('slide'));
+});

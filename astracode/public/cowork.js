@@ -332,9 +332,9 @@ async function cwClipEditor() {
     resolve: p => !CW.local && CW.files?.some(f => f.path === p) ? cwFileUrl(p, 1) : null,
     pickLocal: (name, kind) => new Promise(ok => { // ไฟล์ในเครื่อง: ให้ลูกค้ากดเลือกเอง (เบราว์เซอร์ต้องให้ผู้ใช้กด)
       const ov = document.createElement('div'); ov.className = 'ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.65);display:grid;place-items:center';
-      ov.innerHTML = `<div style="background:var(--carbon);color:var(--porcelain);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px"><b>${kind === 'audio' ? 'เลือกเพลงประกอบ' : 'เลือกไฟล์วิดีโอต้นฉบับ'}</b>${name ? `<div class="muted" style="font-size:13px">${esc(name.split('/').pop())}</div>` : ''}<input type="file" accept="${kind === 'audio' ? 'audio/*' : 'video/*'}"><button type="button" class="btn out">ยกเลิก</button></div>`;
+      ov.innerHTML = `<div style="background:var(--carbon);color:var(--porcelain);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px"><b>${{ audio: 'เลือกเพลงประกอบ', media: 'เลือกภาพหรือวิดีโอ (B-roll)' }[kind] || 'เลือกไฟล์วิดีโอต้นฉบับ'}</b>${name ? `<div class="muted" style="font-size:13px">${esc(name.split('/').pop())}</div>` : ''}<input type="file" accept="${{ audio: 'audio/*', media: 'image/*,video/*' }[kind] || 'video/*'}"><button type="button" class="btn out">ยกเลิก</button></div>`;
       document.body.appendChild(ov);
-      ov.querySelector('input').onchange = e => { const f = e.target.files[0]; ov.remove(); if (!f) return ok(null); const url = URL.createObjectURL(f); ok(kind === 'audio' ? { url, name: f.name } : url); };
+      ov.querySelector('input').onchange = e => { const f = e.target.files[0]; ov.remove(); if (!f) return ok(null); const url = URL.createObjectURL(f); ok(kind === 'video' ? url : { url, name: f.name, type: f.type }); };
       ov.querySelector('button').onclick = () => { ov.remove(); ok(null); };
     }),
     save: (id, proj) => io.write(`clips/${id}.kproj.json`, JSON.stringify(proj)),
