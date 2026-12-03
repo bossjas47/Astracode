@@ -31,6 +31,7 @@ async function readBody(req, path) {
 export const CTX_GUARD = 480000, CTX_GUARD_ECO = 240000; // ตัวอักษร (~120K / ~60K token)
 // คำขอ context ใหญ่ (เช่น Claude Code 1M ที่ไม่ได้ /compact) กินลิมิตมากสุด: บอกลูกค้าใน usage.astra.tip
 export const BIG_CTX = 200000;
+export const BIG_RETRY_CHARS = 300000, BIG_RETRY_MAX = 2, BIG_RETRY_MS = 600e3; // ~100K token · ล้ม 2 ครั้ง · ภายใน 10 นาที
 export const ctxTip = u => { const t = (u?.fresh || 0) + (u?.read || 0) + (u?.write || 0); return t >= BIG_CTX ? `This request used ${Math.round(t / 1000)}K input tokens, so it costs much more of your limit. Run /compact or start a new chat per task to make the limit last longer.` : null; };
 export async function v1core(req, env, ctx, path, lg = {}) {
   const cors = V1_CORS, rid = 'req_' + rand(12);
@@ -267,6 +268,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (proj) { const mem = memoryBlock(await loadMemory(env, k.kid, proj).catch(() => '')); if (mem) { system += mem; if (systemBlocks) systemBlocks.push({ type: 'text', text: mem.trim() }); } }
     const histLen = histChars(hist); lg.req ||= String(b.model ?? '').slice(0, 80) || null;
     if (histLen > 4e6) return fail('ข้อความยาวเกินไป', 413); // ~1M token: ทุกโมเดล context 1.05M (เดิม 800K ตัวอักษร = เครื่องมือแบบ Claude Code / OpenCode ชนเร็ว)
+    // กันส่ง prompt ใหญ่ชุดเดิมซ้ำ: คำขอ ~100K+ token ที่ล้มเหลว (ตอบว่าง/พังกลางทาง) ต้นทางยังคิดค่า input เต็มทุกครั้ง · โปรแกรมลูกค้าบางตัว retry รัว (เคยเจอ 913K token × 4 ครั้งใน 37 วินาที)
+    // ยอมให้ลองซ้ำได้ 1 ครั้ง · ส่งไปแล้วล้มครบ 2 ครั้งใน 10 นาที (นับรวม Self-Heal) = ครั้งถัดไปตอบ 400 ทันทีโดยไม่ส่งต่อ (400 = โปรแกรมส่วนใหญ่ไม่ retry ต่อ)
+    const bigFp = !isImg && !isEmb && histLen + system.length >= BIG_RETRY_CHARS ? 'bigfail:' + k.id + ':' + m.id + ':' + (await sha(system + '\n' + JSON.stringify(hist))).slice(0, 24) : null;
+    if (bigFp && (await env.DB.prepare('SELECT n FROM rate WHERE key=? AND reset>?').bind(bigFp, Date.now()).first())?.n >= BIG_RETRY_MAX) return fail(`This exact large request (~${Math.round((histLen + system.length) / 3000)}K tokens) already failed ${BIG_RETRY_MAX} times in the last 10 minutes, so it was not sent again (each attempt is billed in full by the provider). Run /compact or start a new session, or switch model, then try again.`, 400, 'invalid_request_error');
+    const healMax = bigFp ? 1 : HEAL_TRIES; // prompt ใหญ่: Self-Heal ลองซ้ำได้ครั้งเดียว (ทุกครั้งต้นทางคิด input เต็ม)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
     const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.reasoning_effort) ? b.reasoning_effort : null, id = 'chatcmpl-' + rand(12), created = Math.floor(Date.now() / 1000);
     const tools = Array.isArray(b.tools) && b.tools.length ? b.tools : undefined, toolChoice = b.tool_choice;
@@ -303,7 +309,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       return s0;
     };
     let badReq = null; // error 400 แรกจากต้นทาง: ใช้ตอบลูกค้า แม้ fallback ถัดไปจะพังด้วยเหตุอื่น
-    let healN = 0; const healLog = async (why, u0) => { healN++; await event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why, n: healN })).catch(() => {}); if (u0) await logUsage(env, k.id, activeModel, u0, { units: false, src: 'system' }).catch(() => {}); }; // คำตอบที่พังไม่คิดเงินลูกค้า (เราจ่ายเอง)
+    let healN = 0; const healLog = async (why, u0) => { healN++; if (bigFp) await limited(env, bigFp, 1e9, BIG_RETRY_MS).catch(() => {}); await event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why, n: healN })).catch(() => {}); if (u0) await logUsage(env, k.id, activeModel, u0, { units: false, src: 'system' }).catch(() => {}); }; // คำตอบที่พังไม่คิดเงินลูกค้า (เราจ่ายเอง)
     const finish = async (u, outChars, flag = null, chat = false) => { // flag: gone = ลูกค้าตัดกลางทาง · part = ผู้ให้บริการพังกลางคำตอบ (โชว์ในหลังบ้าน)
       const f0 = u || (outChars > 0 ? estUsage(outChars) : null);
       // ไม่คิดเงินลูกค้าเมื่อเป็นความผิดของผู้ให้บริการ: พังกลางคำตอบ (part) หรือตอบว่างเปล่า · ยังบันทึกต้นทุนไว้ให้หลังบ้านเห็น (flag มี +refund)
@@ -311,6 +317,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const partOut = flag === 'part' && f0?.out > 0 && outChars > 0 && !flat(activeModel);
       const failed = (flag === 'part' && !partOut) || (chat && !flag && outChars === 0 && f0 && !(f0.out > 0)); // chat: คำตอบแชตที่ว่างจริง (ไม่ใช่ embeddings/รูป)
       const finalU = f0 && (flag || failed) ? { ...f0, flag: [flag, f0.flag && flag ? 'est' : f0.flag, failed && 'refund', partOut && 'outonly'].filter(Boolean).join('+') } : f0;
+      if (bigFp && (failed || (f0 && !(f0.out > 1) && outChars <= 2))) await limited(env, bigFp, 1e9, BIG_RETRY_MS).catch(() => {}); // นับครั้งที่ prompt ใหญ่ชุดนี้ล้ม (ต้นทางคิดเงินไปแล้ว)
       const billU = partOut ? { fresh: 0, read: 0, write: 0, out: Math.min(f0.out, Math.ceil(outChars / 2)) } : null; // out ไม่เกินตัวอักษรที่ส่งจริง/2
       const charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'free' ? { units: activeModel.id !== m.id || finalU.fresh + finalU.read + finalU.write >= FREE_CTX, wallet: null, plan, src: 'api', billU } : billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api', billU } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true, billU } : { units: false, wallet: 'api', plan, src: 'api', billU });
       if (finalU && !failed && billingMode === 'mcredit') { const taken = await useModelCredit(env, k.id, activeModel.id, finalU._cost || 0).catch(() => []); lg.pack_tok = await packTokensOf(env, taken).catch(() => 0); } // log แสดง token ที่หักจากแพ็กจริง (โมเดลแพงหักมากกว่า token ดิบ)
@@ -380,7 +387,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); const e = wd.err(e0);
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
           await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
-          if (!content && !reasoning && !tcs.size && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
+          if (!content && !reasoning && !tcs.size && healN < healMax && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt === 0 && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, content.length + reasoning.length + 2, 'part'); // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
@@ -391,7 +398,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       }
       if (!isImg) { // Self-Heal: คำตอบที่ได้ครบแต่พัง (ว่าง / tool JSON พัง / หลุดภาษาจีน) → ลองโมเดลเดิมใหม่ ไม่คิดเงินรอบที่พัง
         const why = healReason({ content, reasoning, toolCalls: [...tcs.values()], hist, finish: finishReason });
-        if (why && healN < HEAL_TRIES) { await healLog(why, usage); content = ''; reasoning = ''; reasoningSig = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
+        if (why && healN < healMax) { await healLog(why, usage); content = ''; reasoning = ''; reasoningSig = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
       }
       answerText = content;
       if (isImg) {
@@ -436,14 +443,14 @@ export async function v1core(req, env, ctx, path, lg = {}) {
               if (e.usage) usage = e.usage;
             }
             wd.done();
-            if (!sentAny && !gone && healN < HEAL_TRIES) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
+            if (!sentAny && !gone && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
             break;
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
             if (/^no response from the model/.test(e.message) && !sentAny) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
             await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
-            if (!sentAny && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
+            if (!sentAny && healN < healMax && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt === 0 && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
             throw e;
@@ -560,7 +567,7 @@ export function anthropicToChat(b) {
       if (parts.length) msgs.push({ role: 'user', content: parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts });
     }
   }
-  const o = { model: b.model, messages: msgs, stream: !!b.stream, ...(sysBlocks.length > 1 ? { _sys_blocks: sysBlocks } : {}), _raw: { messages: b.messages, tools: b.tools, tool_choice: b.tool_choice } }; // _raw = ต้นฉบับ ส่งตรงเมื่อ upstream เป็น Anthropic
+  const o = { model: b.model, messages: msgs, stream: !!b.stream, ...(sysBlocks.length > 1 ? { _sys_blocks: sysBlocks } : {}), _raw: { messages: b.messages, tools: b.tools, tool_choice: b.tool_choice, ...(typeof b.metadata?.user_id === 'string' ? { metadata: { user_id: b.metadata.user_id } } : {}) } }; // _raw = ต้นฉบับ ส่งตรงเมื่อ upstream เป็น Anthropic
   if (b.max_tokens) o.max_tokens = b.max_tokens;
   if (b.temperature != null) o.temperature = b.temperature; if (b.top_p != null) o.top_p = b.top_p;
   if (b.stop_sequences?.length) o.stop = b.stop_sequences.slice(0, 4);

@@ -298,8 +298,12 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     });
     if (NO_SAMPLING.has(m.id)) { delete body.temperature; delete body.top_p; delete body.top_k; }
     if (['any', 'tool'].includes(body.tool_choice?.type) && body.thinking) { delete body.thinking; delete body.output_config; } // Anthropic: บังคับเรียกเครื่องมือใช้ร่วมกับการคิดไม่ได้
+    // ผูกคำขอของผู้ใช้/เซสชันเดิมไว้ด้วยกัน (metadata.user_id ตามสเปก Anthropic): ตัวกลางที่มีหลายบัญชี/หลายเครื่องส่งไปที่เดิมที่มี cache · ลูกค้า (เช่น Claude Code) ส่ง id เซสชันมาเอง = ใช้ของลูกค้า
+    const sid = rawAnthropic?.metadata?.user_id || (userId ? 'kyber-' + userId : null);
+    if (sid) body.metadata = { user_id: String(sid).slice(0, 256) };
     if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
     let res = await busyRetry(postA);
+    if (res.status === 400 && body.metadata && /metadata/i.test(await res.clone().text().catch(() => ''))) { delete body.metadata; res = await busyRetry(postA); } // ตัวกลางไม่รับ metadata: ถอดแล้วส่งใหม่
     // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
       NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; delete body.top_k; res = await busyRetry(postA);
@@ -843,6 +847,9 @@ export async function chat(req, env, u, ctx) {
       hist = got.at(-1).results || [];
     }
     hist = hist.map(x => ({ ...x, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
+    // hist_last (งานตามเวลา): ส่งเฉพาะ N ข้อความล่าสุด = ผลรอบก่อน + คำสั่งรอบนี้ · รอบห่างกัน 1 วัน cache หมดอายุแน่นอน ส่งประวัติทั้งแชตซ้ำ = จ่าย input เต็มทุกวัน · ข้อความเก่าตัดที่ 6,000 ตัวอักษร
+    const hl = Math.floor(+b.hist_last || 0);
+    if (hl > 0 && hist.length > hl) hist = hist.slice(-Math.min(HISTORY, hl)).map((x, i, a) => i < a.length - 1 && x.content.length > 6000 ? { ...x, content: x.content.slice(0, 6000) + '\n…(ตัดท่อนท้ายของผลรอบก่อน)' } : x);
     while (hist.length && hist[0].role !== 'user') hist.shift();
     // ไฟล์แนบในแชต: ข้อความปัจจุบันส่งเต็มถึง FILE_CUR · ข้อความเก่าส่งเฉพาะท่อนที่เกี่ยวกับคำถามตอนนี้ (FILE_OLD)
     // เดิมไฟล์ไม่เกิน 700K ตัวอักษรถูกส่งซ้ำเต็มทั้งไฟล์ทุกข้อความ (ย้อนหลัง 20 ข้อความ) → คำขอเดียวถึง 1.5M token กินลิมิตหมดใน 4-5 คำถาม
