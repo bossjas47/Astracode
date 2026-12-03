@@ -141,13 +141,13 @@ export async function runCase(c, model, { post: postImpl } = {}) {
   const post = postImpl || (body => fetch(BASE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) }));
   const map = await projectMap(root).catch(() => ({ text: '' }));
   const messages = [{ role: 'system', content: agentSystem({ root, os: process.platform, rules: '', map: map.text || '' }) }];
-  const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0 }, t0 = Date.now(); let error = '';
+  const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0, tout: 0 }, t0 = Date.now(); let error = '';
   try {
     for (const turn of c.turns) {
       messages.push({ role: 'user', content: turn });
       await runAgent({ base: BASE + '/v1', key: KEY, model, messages, tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
         review: makeReviewer({ ws, model, task: turn, post }),
-        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; } if (e.type === 'tool') st.tools++; if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
+        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') st.tools++; if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
     }
   } catch (x) { error = String(x.message || x).slice(0, 200); } finally { clearTimeout(timer); }
   let checks = []; try { checks = await c.check(root); } catch (x) { checks = [{ name: 'ตรวจไม่ได้: ' + String(x.message || x).slice(0, 80), pass: false }]; }
