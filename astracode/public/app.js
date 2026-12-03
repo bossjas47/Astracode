@@ -100,7 +100,7 @@ function blocks(text) {
       out += `<div class="tw"><table><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
       continue;
     }
-    if (/^&gt;\s?/.test(l)) { const q = []; while (i < L.length && /^&gt;\s?/.test(L[i])) q.push(L[i++].replace(/^&gt;\s?/, '')); out += `<blockquote>${blocks_(q)}</blockquote>`; continue; }
+    if (/^&gt;\s?/.test(l)) { const q = []; while (i < L.length && /^&gt;\s?/.test(L[i])) q.push(L[i++].replace(/^&gt;\s?/, '')); out += CALLOUT_RE.test(q[0] || '') ? calloutHTML(q) : `<blockquote>${blocks_(q)}</blockquote>`; continue; }
     if (isList(l)) {
       const ol = /^\s*\d/.test(l), items = [];
       while (i < L.length && (isList(L[i]) || (/^\s{2,}\S/.test(L[i]) && items.length))) {
@@ -132,15 +132,86 @@ function hlCode(raw) {
 }
 function md(s) {
   s = String(s).replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
-  return String(s).split(/```/).map((part, i) => {
+  const parts = String(s).split(/```/);
+  return parts.map((part, i) => {
     if (!(i % 2)) return blocks(part);
     const nl = part.indexOf('\n'), info = nl >= 0 ? part.slice(0, nl).trim() : '', lang = info.split(/\s/)[0];
     const file = info.match(/\bfile=(\S+)/)?.[1]; // AI ทำเป็นไฟล์ให้ดาวน์โหลด: ```csv file=data.csv
     const raw = nl >= 0 ? part.slice(nl + 1) : part;
+    if (/^follow-?ups?$/i.test(lang) && !file) return ''; // ปุ่มถามต่อ: หน้าแชตทำปุ่มเอง
+    if (/^chart$/i.test(lang) && !file) { const h = chartHTML(raw); if (h) return h; if (i === parts.length - 1 && !(parts.length % 2)) return `<div class="chart ch-wait muted">${ic('pie', 'sm')} กำลังวาดกราฟ…</div>`; }
     if (/^mermaid$/i.test(lang) && !file) return `<div class="mermaid-box"><div class="mermaid">${esc(raw.trim())}</div></div>`;
     const body = /^(json|csv|txt|text|md|markdown)$/i.test(lang) || file ? esc(raw) : hlCode(raw);
     return `<div class="code ${file ? 'file' : ''}"><div class="code-h">${file ? `<span class="fname">${ic('filetext')} ${esc(file)}</span>` : `<span>${esc(lang || 'code')}</span>`}${/^(html|svg|xml)$/i.test(lang) ? `<button class="run-code">${ic('play')} Preview</button>` : ''}${/^html$/i.test(lang) && typeof me !== 'undefined' && me?.plan && !me.plan.artifacts && document.body.dataset.page === 'chat' ? `<button class="art-up" title="แพลนที่ชำระเงิน: AI สร้างเป็นหน้าเว็บที่แก้เป็นเวอร์ชันและแชร์ลิงก์ได้">${ic('sparkles')} อัปเกรดเพื่อเปิดเป็นหน้าเว็บ</button>` : ''}${/^(python|py)$/i.test(lang) && !file && pageName() === 'chat' ? `<button class="run-py">${ic('play')} Run</button>` : ''}<button class="cp-code">Copy</button><button class="dl-code ${file ? 'main' : ''}" data-name="${esc(file || info.match(/\bpath=(\S+)/)?.[1]?.split('/').pop() || '')}" data-lang="${esc(lang)}" aria-label="ดาวน์โหลด">${ic('download')}${file ? ' Download' : ''}</button></div><pre tabindex="0"><code>${body}</code></pre></div>`;
   }).join('');
+}
+// ---------- กล่องเน้น (> [!TIP]) และกราฟจากบล็อก ```chart ----------
+const CALLOUT = { tip: ['bulb', 'เคล็ดลับ'], note: ['circle', 'หมายเหตุ'], info: ['circle', 'ข้อมูล'], important: ['star', 'สำคัญ'], warning: ['alert', 'ระวัง'], caution: ['alert', 'ระวัง'], summary: ['sparkles', 'สรุป'], success: ['check', 'เรียบร้อย'] };
+const CALLOUT_RE = /^\[!(tip|note|info|important|warning|caution|summary|success)\][ \t]*(.*)$/i;
+function calloutHTML(q) {
+  const m = q[0].match(CALLOUT_RE), k = m[1].toLowerCase(), [icon, label] = CALLOUT[k];
+  const title = m[2].trim(), body = q.slice(1);
+  return `<div class="callout co-${k}" role="note"><div class="co-h">${ic(icon, 'sm')}<b>${title ? inline(title) : label}</b></div>${body.some(x => x.trim()) ? `<div class="co-b">${blocks_(body)}</div>` : ''}</div>`;
+}
+const chNum = (v, unit = '') => { const a = Math.abs(v), s = a >= 1e9 ? (v / 1e9).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'B' : a >= 1e6 ? (v / 1e6).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'M' : v.toLocaleString('th-TH', { maximumFractionDigits: 2 }); return unit ? (/^[฿$€£¥]$/.test(unit) ? unit + s : s + ' ' + unit) : s; };
+function chTicks(lo, hi, n = 4) {
+  if (hi === lo) hi = lo + 1;
+  const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= raw) || raw;
+  const a = Math.floor(lo / step) * step, out = []; for (let v = a; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(10)); if (out.at(-1) < hi) out.push(+(out.at(-1) + step).toFixed(10)); return out;
+}
+// ข้อมูลจาก AI → รูปแบบเดียว (ตัดของเสีย · ไม่เกิน 6 ชุด 40 หมวด)
+function chartData(raw) {
+  let o; try { o = JSON.parse(raw); } catch { return null; }
+  if (!o || typeof o !== 'object') return null;
+  let labels = Array.isArray(o.labels) ? o.labels.map(x => String(x ?? '').slice(0, 40)) : null;
+  let series = Array.isArray(o.series) ? o.series : Array.isArray(o.data) ? [{ name: o.name || '', data: o.data }] : null;
+  if (!series && Array.isArray(o.values)) series = [{ name: o.name || '', data: o.values }];
+  if (!labels || !series) return null;
+  labels = labels.slice(0, 40);
+  series = series.slice(0, 6).map(s => ({ name: String(s?.name ?? '').slice(0, 40), data: labels.map((_, k) => { const v = Number(Array.isArray(s?.data) ? s.data[k] : NaN); return Number.isFinite(v) ? v : null; }) })).filter(s => s.data.some(v => v != null));
+  if (!series.length || !labels.length) return null;
+  let type = String(o.type || 'bar').toLowerCase(); if (!['bar', 'line', 'pie'].includes(type)) type = /area|time|trend/.test(type) ? 'line' : 'bar';
+  if (type === 'pie' && (series.length > 1 || labels.length > 6 || series[0].data.some(v => v < 0))) type = 'bar'; // พายอ่านยากเมื่อชิ้นเยอะ/ติดลบ
+  if (type === 'line' && labels.length < 2) type = 'bar';
+  return { type, title: String(o.title || '').slice(0, 120), unit: String(o.unit || '').slice(0, 12), labels, series };
+}
+function chartHTML(raw) {
+  const d = chartData(raw); if (!d) return null;
+  const { type, title, unit, labels, series } = d, multi = series.length > 1, col = k => `var(--c${k + 1})`, f = v => chNum(v, unit);
+  const legend = multi ? `<div class="ch-lg">${series.map((s, k) => `<span><i style="background:${col(k)}"></i>${esc(s.name || 'ชุด ' + (k + 1))}</span>`).join('')}</div>` : '';
+  const table = `<details class="ch-tbl"><summary>ดูเป็นตาราง</summary><div class="tw"><table><tr><th></th>${series.map((s, k) => `<th>${esc(s.name || (multi ? 'ชุด ' + (k + 1) : 'ค่า'))}</th>`).join('')}</tr>${labels.map((l, j) => `<tr><td>${esc(l)}</td>${series.map(s => `<td>${s.data[j] == null ? '–' : esc(f(s.data[j]))}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
+  let plot = '';
+  if (type === 'bar') { // แท่งแนวนอน: ป้ายภาษาไทยยาวได้ ไม่ต้องเอียง
+    const all = series.flatMap(s => s.data).filter(v => v != null), lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1, z = -lo / span * 100;
+    plot = `<div class="ch-bars">${labels.map((l, j) => `<div class="ch-row"><div class="ch-l" title="${esc(l)}">${esc(l)}</div><div class="ch-g">${series.map((s, k) => { const v = s.data[j]; if (v == null) return '<div class="ch-t"></div>'; const w = Math.abs(v) / span * 100, x = v < 0 ? z - w : z; return `<div class="ch-t" title="${esc((multi ? (s.name || '') + ' · ' : '') + l + ': ' + f(v))}"><span class="ch-b${v < 0 ? ' neg' : ''}" style="left:${x.toFixed(2)}%;width:${Math.max(w, .6).toFixed(2)}%;background:${col(k)}"></span><em style="${v < 0 ? `right:${(100 - x).toFixed(2)}%` : `left:${(x + w).toFixed(2)}%`}">${esc(f(v))}</em></div>`; }).join('')}</div></div>`).join('')}</div>`;
+  } else if (type === 'line') {
+    const W = 400, H = 190, L = 44, R = 12, T = 10, B = 26, all = series.flatMap(s => s.data).filter(v => v != null);
+    const tk = chTicks(Math.min(...all, all.every(v => v >= 0) && Math.min(...all) / Math.max(...all) < .5 ? 0 : Math.min(...all)), Math.max(...all)), lo = tk[0], hi = tk.at(-1);
+    const X = j => L + (labels.length === 1 ? (W - L - R) / 2 : j * (W - L - R) / (labels.length - 1)), Y = v => T + (hi - v) / (hi - lo || 1) * (H - T - B);
+    const every = Math.ceil(labels.length / 7);
+    plot = `<svg class="ch-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title || 'กราฟเส้น')}">${tk.map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ch-ax" x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end">${esc(chNum(v))}</text>`).join('')}${labels.map((l, j) => j % every && j !== labels.length - 1 ? '' : `<text class="ch-ax" x="${X(j)}" y="${H - 8}" text-anchor="${j === 0 ? 'start' : j === labels.length - 1 ? 'end' : 'middle'}">${esc(l.length > 12 ? l.slice(0, 11) + '…' : l)}</text>`).join('')}${series.map((s, k) => { const pts = s.data.map((v, j) => v == null ? null : [X(j), Y(v)]); const path = pts.reduce((a, p, j) => p ? a + (pts[j - 1] ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) : a, ''); return `<path class="ch-line" d="${path}" stroke="${col(k)}"/>${pts.map((p, j) => p ? `<g class="ch-pt"><circle r="10" cx="${p[0]}" cy="${p[1]}" fill="transparent"/><circle class="ch-dot" r="4" cx="${p[0]}" cy="${p[1]}" fill="${col(k)}"/><title>${esc((multi ? (s.name || '') + ' · ' : '') + labels[j] + ': ' + f(s.data[j]))}</title></g>` : '').join('')}`; }).join('')}${!multi ? (() => { const s = series[0], j = s.data.map((v, j) => v == null ? -1 : j).filter(j => j >= 0).at(-1); return j == null ? '' : `<text class="ch-v" x="${X(j) - 6}" y="${Y(s.data[j]) - 9}" text-anchor="end">${esc(f(s.data[j]))}</text>`; })() : ''}</svg>`;
+  } else { // พาย (โดนัท) ไม่เกิน 6 ชิ้น
+    const v = series[0].data.map(x => x || 0), sum = v.reduce((a, b) => a + b, 0) || 1, C = 2 * Math.PI * 40; let off = 0;
+    plot = `<div class="ch-donut"><svg viewBox="0 0 100 100" role="img" aria-label="${esc(title || 'กราฟวงกลม')}"><g transform="rotate(-90 50 50)">${v.map((x, j) => { const len = x / sum * C, gap = v.filter(Boolean).length > 1 ? Math.min(1.2, len / 2) : 0, s = `<circle class="ch-arc" cx="50" cy="50" r="40" fill="none" stroke="${col(j)}" stroke-width="16" stroke-dasharray="${Math.max(len - gap, 0).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${esc(labels[j] + ': ' + f(x) + ' (' + Math.round(x / sum * 100) + '%)')}</title></circle>`; off += len; return s; }).join('')}</g></svg><div class="ch-lg col">${labels.map((l, j) => `<span><i style="background:${col(j)}"></i>${esc(l)}<b>${Math.round(v[j] / sum * 100)}%</b>${unit === '%' ? '' : `<small>${esc(f(v[j]))}</small>`}</span>`).join('')}</div></div>`;
+  }
+  return `<figure class="chart ch-${type}">${title ? `<figcaption>${esc(title)}</figcaption>` : ''}${type === 'pie' ? '' : legend}${plot}${table}</figure>`;
+}
+// ```followups: คำถามต่อท้ายคำตอบ → ปุ่มกดถามต่อ (หน้าแชตแยกออกไปทำปุ่มเอง ที่อื่นซ่อนบล็อก)
+function parseFollow(content, streaming) {
+  let s = String(content || ''), qs = [];
+  s = s.replace(/\n*```follow-?ups?[ \t]*\n([\s\S]*?)```[ \t]*/gi, (_, b) => { qs = b.split('\n').map(x => x.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, '').replace(/^["“]|["”]$/g, '').trim()).filter(x => x && x.length <= 160).slice(0, 4); return ''; });
+  const open = s.search(/```follow-?ups?[ \t]*(\n|$)/i);
+  if (open >= 0) s = s.slice(0, open); // ยังพิมพ์ไม่จบ/ไม่ปิดบล็อก: ไม่โชว์ครึ่งๆ
+  return { text: s.replace(/\s+$/, ''), follows: streaming ? [] : qs };
+}
+const followHTML = (qs, active = true) => qs?.length ? `<div class="fups"><span class="fups-h">${ic('msg', 'sm')} ถามต่อ</span>${qs.map(q => `<button type="button" data-ask="${esc(q)}" ${active ? '' : 'disabled'}>${esc(q)}${ic('right', 'sm')}</button>`).join('')}</div>` : '';
+// คำตอบยาวที่ขึ้นต้นด้วย > [!SUMMARY]: โชว์สรุป แล้วพับรายละเอียด (กดเปิดได้)
+const FOLD_MIN = 1400;
+function splitSummary(text) {
+  const m = String(text).match(/^\s*((?:>[^\n]*\n?)+)\n*/);
+  if (!m || !/^>\s*\[!summary\]/i.test(m[1].trim()) || /```/.test(m[1])) return null;
+  const rest = text.slice(m[0].length);
+  return rest.replace(/\s/g, '').length >= FOLD_MIN ? { head: m[1], rest } : null;
 }
 // แยกบล็อกคำถามของ AI ให้ใช้ร่วมกันทั้งหน้า Chat และหน้า Code
 if (typeof globalThis.parseAsk !== 'function') {
