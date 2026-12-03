@@ -17,6 +17,7 @@ const { runAgent } = require(join(desk, 'agent.js'));
 const { Workspace, AGENT_TOOLS, agentSystem, projectMap, makeReviewer } = require(join(desk, 'agenttools.js'));
 
 const BASE = (process.env.KYBER_EVAL_BASE || 'https://kyber.hypatir.dev').replace(/\/$/, ''), KEY = process.env.KYBER_EVAL_KEY || '';
+const BACKUP = (process.env.KYBER_EVAL_BACKUP || '').split(',').map(x => x.trim()).filter(Boolean); // ว่าง = ไม่มีโมเดลสำรอง (แบบรอบแรก)
 const MAX_ROUNDS = +process.env.KYBER_EVAL_ROUNDS || 30, MAX_MS = (+process.env.KYBER_EVAL_MINUTES || 8) * 60e3;
 
 // ---------- เปิดโฟลเดอร์งานเป็นเว็บ แล้วตรวจด้วย Chromium ----------
@@ -141,19 +142,20 @@ export async function runCase(c, model, { post: postImpl } = {}) {
   const post = postImpl || (body => fetch(BASE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) }));
   const map = await projectMap(root).catch(() => ({ text: '' }));
   const messages = [{ role: 'system', content: agentSystem({ root, os: process.platform, rules: '', map: map.text || '' }) }];
+  let cur = model; const switches = [];
   const st = { rounds: 0, tools: 0, charge: 0, stuck: 0, retries: 0, tin: 0, tcache: 0, tout: 0 }, trace = [], t0 = Date.now(); let error = '';
   try {
     for (const turn of c.turns) {
       trace.push('--- turn: ' + turn.slice(0, 60));
       messages.push({ role: 'user', content: turn });
-      await runAgent({ base: BASE + '/v1', key: KEY, model, messages, tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
+      await runAgent({ base: BASE + '/v1', key: KEY, model: cur, messages, backupModels: BACKUP, tools: AGENT_TOOLS, signal: ac.signal, maxRounds: MAX_ROUNDS, maxDurationMs: MAX_MS, callTool: (n, a) => ws.call(n, a), onStep: () => ++ws.step,
         review: makeReviewer({ ws, model, task: turn, post }),
-        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') { st.tools++; trace.push('tool ' + e.name + ' ' + JSON.stringify(e.args || {}).slice(0, 90)); } if (e.type === 'tool_result' && !e.ok) trace.push('  FAIL ' + String(e.preview || '').slice(0, 160)); if (['info', 'notice', 'review', 'gate', 'error'].includes(e.type)) trace.push(e.type + ' ' + String(e.text || e.message || '').slice(0, 160)); if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
+        onEvent: e => { if (e.type === 'usage') { st.rounds++; st.charge += e.usage?.astra?.charge_thb || 0; st.tin += e.usage?.prompt_tokens || 0; st.tcache += e.usage?.prompt_tokens_details?.cached_tokens || 0; st.tout += e.usage?.completion_tokens || 0; } if (e.type === 'tool') { st.tools++; trace.push('tool ' + e.name + ' ' + JSON.stringify(e.args || {}).slice(0, 90)); } if (e.type === 'tool_result' && !e.ok) trace.push('  FAIL ' + String(e.preview || '').slice(0, 160)); if (['info', 'notice', 'review', 'gate', 'error'].includes(e.type)) trace.push(e.type + ' ' + String(e.text || e.message || '').slice(0, 160)); if (e.type === 'model_switch') { cur = e.to; switches.push(e.from + '→' + e.to); trace.push('switch ' + e.from + ' → ' + e.to); } if (e.type === 'stats') { st.stuck += e.stats.stuck || 0; st.retries += e.stats.retries || 0; } } });
     }
   } catch (x) { error = String(x.message || x).slice(0, 200); } finally { clearTimeout(timer); }
   let checks = []; try { checks = await c.check(root); } catch (x) { checks = [{ name: 'ตรวจไม่ได้: ' + String(x.message || x).slice(0, 80), pass: false }]; }
   const passed = checks.filter(x => x.pass).length;
-  return { case: c.name, model, pass: checks.length > 0 && passed === checks.length, checks_passed: passed, checks_total: checks.length, failed: checks.filter(x => !x.pass).map(x => x.name), ms: Date.now() - t0, ...st, charge: Math.round(st.charge * 100) / 100, root, error, trace };
+  return { case: c.name, model, pass: checks.length > 0 && passed === checks.length, checks_passed: passed, checks_total: checks.length, failed: checks.filter(x => !x.pass).map(x => x.name), ms: Date.now() - t0, ...st, charge: Math.round(st.charge * 100) / 100, root, error, switches, trace };
 }
 
 export async function main() {

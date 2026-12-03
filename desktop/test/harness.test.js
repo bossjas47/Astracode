@@ -620,6 +620,39 @@ test('harness: a model that keeps failing switches once to its backup model (fal
   assert.match(messages.at(-1).content, /เสร็จแล้ว/);
 });
 
+test('harness (Kyber 3.0): model dies mid-task with no server fallback: after the retries it hands over to the backup model with all the work so far, and stays on it', async () => {
+  const seen = [], ev = []; let calls = 0;
+  const sse = c => new Response('data: ' + JSON.stringify({ choices: [{ delta: c, finish_reason: c.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: 'gem', fallback: null }] }));
+    const b = JSON.parse(init.body); seen.push(b.model + ':' + b.messages.length); calls++;
+    if (b.model === 'gem' && calls === 1) return sse({ tool_calls: [{ index: 0, id: 'w1', type: 'function', function: { name: 'write_file', arguments: '{"path":"a.txt","content":"x"}' } }] });
+    if (b.model === 'gem') return new Response('data: ' + JSON.stringify({ error: { message: 'The model could not answer right now.' } }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+    return sse({ content: 'ทำต่อจนเสร็จ' });
+  };
+  const messages = [{ role: 'user', content: 'go' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'gem', messages, tools: [{ type: 'function', function: { name: 'write_file', parameters: {} } }], fetchImpl, callTool: async () => 'ok', onEvent: e => ev.push(e), retryWaits: [1, 1], verifyGate: false, backupModels: ['gem', 'flash'] });
+  assert.equal(seen.filter(x => x.startsWith('flash')).length, 1, seen.join(' '));
+  assert.equal(seen.find(x => x.startsWith('flash')), 'flash:3', 'the backup gets the request, the tool call and its result');
+  assert.ok(ev.some(e => e.type === 'model_switch' && e.from === 'gem' && e.to === 'flash'));
+  assert.match(messages.at(-1).content, /ทำต่อจนเสร็จ/);
+});
+
+test('harness (Kyber 3.0): out of credit (402) or "unavailable on the selected channel" switches at once (retrying never helps); the customer wallet 402 does not', async () => {
+  for (const [status, msg, expectSwitch] of [[402, 'Insufficient credit', true], [400, 'This model is unavailable on the selected Channel', true], [402, 'ยอดเงินใน Wallet ไม่พอ', false], [400, 'messages: too long', false]]) {
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+      if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [] }));
+      const b = JSON.parse(init.body); seen.push(b.model);
+      if (b.model === 'broke') return new Response(JSON.stringify({ error: { message: msg } }), { status });
+      return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
+    };
+    const run = runAgent({ base: 'http://x/v1', key: 'k', model: 'broke', messages: [{ role: 'user', content: 'go' }], tools: [], fetchImpl, callTool: async () => '', onEvent: () => {}, retryWaits: [5000, 5000], verifyGate: false, backupModels: ['spare'] });
+    if (expectSwitch) { await run; assert.deepEqual(seen, ['broke', 'spare'], msg); }
+    else { await assert.rejects(run, new RegExp(msg.slice(0, 8))); assert.deepEqual(seen, ['broke'], msg + ': no retry, no silent switch'); }
+  }
+});
+
 test('harness: checks that fail twice in a row bring in the advisor (strong model) once, then the main model carries on', async () => {
   let n = 0, asked = 0; const ev = [];
   const call = c => 'data: ' + JSON.stringify({ choices: [{ delta: c, finish_reason: c.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n';

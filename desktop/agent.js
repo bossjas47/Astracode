@@ -5,6 +5,7 @@ const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวส�
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
 const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): งาน Agent ยาว ๆ ถูกย่อบ่อยจนลืมของต้นงาน · โมเดลหลักรับได้ 1M token และส่วนเก่าติดแคช (ถูก) // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
+const HARD_STATUS = new Set([400, 402, 403, 404]), HARD_RE = /insufficient[ _]?(credit|balance|funds)|out of credit|credit (exhausted|balance)|quota exceeded|unavailable on the selected|model (is )?(not available|unavailable|not found|does not exist)|no available channel/i;
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
 const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
 const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'make_document']);
@@ -76,7 +77,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, failSwitchMs = 240000 }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000 }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -91,7 +92,10 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     w.arm(firstByteMs); return w;
   };
   // โมเดลล่มนาน (ลองใหม่หลายครั้ง/เกิน failSwitchMs): สลับไปโมเดลสำรองที่ตั้งไว้ในหลังบ้าน (ช่อง fallback ของ /v1/models) ครั้งเดียว แทนการค้างนานแล้วจบงาน
-  let modelNow = model, switched = false;
+  // เพิ่ม (Kyber 3.0): ช่องเครดิตหมด/โมเดลใช้ไม่ได้ (402, "unavailable on the selected channel") = ลองซ้ำก็ไม่หาย → สลับทันทีไม่ต้องรอ
+  // ตัวสำรองไม่มีใน /v1/models → ใช้ backupModels (เช่นโมเดลผู้ช่วยที่เสถียร) · สลับได้ 2 ชั้น ไม่วนกลับตัวที่ลองแล้ว (วัดจริง: Gemini/Uncen Lite เครดิตหมดกลางงาน = งานค้างครึ่งทาง)
+  let modelNow = model, switches = 0; const triedModels = new Set([model]);
+  const nextModel = async cur => { const fb = await findFallback(cur).catch(() => null); return [fb, ...(backupModels || [])].find(x => x && !triedModels.has(x)) || null; };
   const findFallback = fallbackOf || (async m => { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); const r = await fetchImpl(base.replace(/\/$/, '') + '/models', { signal: ac.signal, headers: { authorization: 'Bearer ' + key } }); clearTimeout(t); const d = await r.json(); return (d?.data || []).find(x => x.id === m)?.fallback || null; } catch { return null; } });
   const schemas = new Map(tools.map(t => [t.function?.name, t.function?.parameters]));
   const kindOf = name => toolKind?.(name) || (READ_TOOLS.has(name) ? 'read' : 'write');
@@ -168,12 +172,15 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         }
       } else if (!netErr) wd.stop();
       const n = retryWaits ? retryWaits.length : 4;
-      if (!netErr && !RETRY_STATUS.has(r.status)) break;
+      let hard = !!(netErr?.soft && HARD_RE.test(netErr.message));
+      if (!netErr && !r.ok && HARD_STATUS.has(r.status)) { const txt = (r.text ? await r.text().catch(() => '') : JSON.stringify(await r.json?.().catch(() => ({})) || {})) || '', h = r.headers, st = r.status; r = { ok: false, status: st, headers: h, json: async () => JSON.parse(txt || '{}'), body: null }; hard = st === 402 ? !/wallet/i.test(txt) : HARD_RE.test(txt); }
+      if (!netErr && !hard && !RETRY_STATUS.has(r.status)) break;
       const stall = netErr && /ไม่ตอบภายใน/.test(netErr.message); if (stall) stalls++; if (!failAt) failAt = Date.now();
-      if (!switched && (attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {
-        const fb = await findFallback(modelNow);
-        if (fb && fb !== modelNow) { switched = true; onEvent({ type: 'info', text: `${modelNow} ไม่ตอบหลายครั้ง สลับไปใช้ ${fb} ทำงานต่อให้` }); onEvent({ type: 'model_switch', from: modelNow, to: fb }); modelNow = body.model = fb; attempt = 0; stalls = 0; failAt = 0; try { await r?.body?.cancel?.(); } catch { /* */ } continue; }
+      if (switches < 2 && (hard || attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {
+        const fb = await nextModel(modelNow);
+        if (fb) { switches++; triedModels.add(fb); stats.switched = switches; onEvent({ type: 'info', text: `${modelNow} ${hard ? 'ใช้ไม่ได้ตอนนี้' : 'ไม่ตอบหลายครั้ง'} สลับไปใช้ ${fb} ทำงานต่อให้ (งานที่ทำมาแล้วยังอยู่ครบ)` }); onEvent({ type: 'model_switch', from: modelNow, to: fb }); modelNow = body.model = fb; attempt = 0; stalls = 0; failAt = 0; try { await r?.body?.cancel?.(); } catch { /* */ } continue; }
       }
+      if (hard) { if (netErr) throw new Error(netErr.message + ' (ไม่มีโมเดลสำรอง ลองเปลี่ยนโมเดลแล้วสั่ง "ทำต่อ")'); break; } // ลองซ้ำไม่ช่วย: แจ้งเลย ไม่รอ
       if (attempt >= n || stalls > 1) { if (netErr) throw new Error(stall ? netErr.message + ' (ลองแล้ว 2 ครั้ง ลองสลับโมเดล หรือสั่ง "ทำต่อ")' : netErr.soft ? netErr.message + ' (ลองใหม่แล้วหลายครั้ง สั่ง "ทำต่อ" ได้)' : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ' + netErr.message); break; } // โมเดลเงียบ: ลองใหม่แค่ครั้งเดียว ไม่รอเป็นสิบนาที
       const ra = netErr ? null : retryAfterMs(r), w = ra != null ? Math.min(ra, 60000) : retryWaits ? retryWaits[attempt] : backoffMs(attempt);
       onEvent({ type: 'info', text: `${stall ? netErr.message : `โมเดลไม่ว่างชั่วคราว (${netErr ? 'เครือข่าย' : r.status})`} ลองใหม่ใน ${Math.max(1, Math.round(w / 1000))} วินาที…` });
