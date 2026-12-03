@@ -179,7 +179,7 @@ async function chatView(id) {
       <div class="msgs" id="msgs"></div>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="flags" class="cflags"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
-          <textarea id="t" rows="1" placeholder="Ask anything · type / for Skills" aria-label="Message"></textarea>
+          <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button>
@@ -207,15 +207,8 @@ async function chatView(id) {
   $('#model').onchange = e => { localStorage.setItem('model', e.target.value); modelUI(); };
   if (!window.DEMO && !id && sideMode === 'chat') try { // แนะนำครั้งแรก 3 ข้อ (ครั้งเดียวต่อเครื่อง)
     if (!localStorage.getItem('onb')) { localStorage.setItem('onb', '1');
-      sheet('เริ่มใช้ Kyber', `<div class="sheet-form"><p class="sheet-msg"><b>1. เลือกโมเดลหรือปล่อย Auto</b><br>Auto เลือกโมเดลที่คุ้มสุดให้ตามความยากของคำถาม เปลี่ยนเองได้ที่ปุ่มชื่อโมเดล</p>
-        <p class="sheet-msg"><b>2. พิมพ์ / เพื่อใช้ Skill</b><br>เช่น /translator /summarizer /code-reviewer ให้ AI ทำงานตามบทบาทนั้น</p>
-        <p class="sheet-msg"><b>3. โหมด Code</b><br>ให้ AI สร้างและแก้ไฟล์จริง รันดูผลได้ทันที เปิดจากเมนู Code</p>
-        <p class="sheet-msg"><b>คุณใช้ Kyber เพื่ออะไร?</b><br><small class="muted">เลือกแล้วเราเปิด Skill ที่เหมาะให้ (ปิดได้ทีหลังที่ปุ่ม +)</small></p>
-        <div class="sheet-acts" style="flex-wrap:wrap"><button type="button" class="btn out" data-goal="code">เขียนโค้ด</button><button type="button" class="btn out" data-goal="work">งานเอกสาร/อีเมล</button><button type="button" class="btn out" data-goal="study">เรียน/หาความรู้</button><button type="button" class="btn blue x">ข้ามไปก่อน</button></div></div>`, d => d.querySelectorAll('[data-goal]').forEach(b => b.onclick = async () => {
-        const want = { code: ['code-reviewer', 'refactor-clean', 'sql-helper'], work: ['email-writer', 'summarizer', 'thai-pro-writer'], study: ['study-tutor', 'explain-simple', 'translator'] }[b.dataset.goal], all = await loadSkills();
-        chat.skills = want.map(n => all.find(s => s.name === n)?.id).filter(Boolean); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI();
-        d.remove(); toast(chat.skills.length ? 'เปิด Skill ที่เหมาะให้แล้ว' : 'ตั้งค่าเรียบร้อย', 'ok');
-      })); localStorage.setItem(WHATS_NEW, '1'); } // คนใหม่ไม่ต้องเห็น "มีอะไรใหม่"
+      // เดิม: ป๊อปอัป 'เริ่มใช้ Kyber' สอนโมเดล/Skill/โหมด Code บังหน้าจอก่อนพิมพ์อะไรเลย → ตอนนี้หน้าแชตว่างมีหัวข้อแตะแล้วส่งเลย ส่วนเคล็ดลับขึ้นหลังได้คำตอบแรก
+      localStorage.setItem(WHATS_NEW, '1'); } // คนใหม่ไม่ต้องเห็น "มีอะไรใหม่"
     else if (!localStorage.getItem(WHATS_NEW)) { localStorage.setItem(WHATS_NEW, '1'); // ผู้ใช้เดิม: บอกฟีเจอร์ใหม่ครั้งเดียว
       sheet('มีอะไรใหม่ในโหมด Code', `<div class="sheet-form">
         <p class="sheet-msg"><b>${ic('code', 'sm')} Chat กับ Code รวมหน้าเดียว</b><br>กดสลับ Chat / Code ได้เลยโดยหน้าไม่โหลดใหม่ แชตที่กำลังตอบก็ยังทำงานต่อ</p>
@@ -340,7 +333,7 @@ async function chatView(id) {
     if (b.dataset.vote != null) { const m = chat.msgs[+b.dataset.vote], v = m.vote === +b.dataset.v ? 0 : +b.dataset.v; api('/feedback', { method: 'POST', body: { message_id: m.id, vote: v } }).then(() => { m.vote = v || null; renderAll(); }).catch(x => toast(x.message, 'bad')); }
     if (b.dataset.report != null) reportMsg(chat.msgs[+b.dataset.report]);
     if (b.dataset.regen != null) send({ regenerate: true });
-    if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.focus(); t.oninput(); }
+    if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.oninput(); if (!chat.busy) send(); }
     if (b.dataset.nospace != null) { chat.spaceId = chat.spaceName = null; renderAll(); }
   };
   $('#lim').innerHTML = limHTML(me.usage); modelUI(); agRestore(); renderAll(); loadSide(); qDraw(); if (!chat.busy) setTimeout(() => qNext(chat.id), 400);
@@ -409,7 +402,10 @@ function openCanvas(code) {
 }
 
 // คำทักหน้าแชตว่าง: สุ่มทุกครั้งที่เปิด
-const HELLO = ['How can I help today?', 'What are we working on?', 'Ask me anything', 'Ready when you are', 'What’s on your mind?'];
+const HELLO = ['วันนี้ให้ช่วยอะไรดี?', 'เริ่มจากเรื่องที่อยากทำได้เลย', 'ถามอะไรก็ได้', 'พร้อมช่วยแล้ว']; // เดิมเป็นอังกฤษล้วนบนเว็บภาษาไทย (English ยังแปลให้ผ่าน i18n-en.js)
+const isNewbie = () => { try { return !localStorage.getItem('sent1'); } catch { return false; } };
+// โมเดลสำรองเมื่อคำตอบแรกล้ม: ตัวที่ใช้ได้ในแพลน ไม่ใช่ตัวที่เพิ่งล้ม ถูกสุดก่อน (เดิมมีแค่ปุ่ม Try again: ผู้ใช้ใหม่ 13% ส่งข้อความแรกแล้วไม่ได้คำตอบเลย)
+const altModel = (failedName, cur) => (me?.models || []).filter(x => !x.locked && x.id !== cur?.id && x.name !== failedName && !/image|video|tts|embed/i.test(x.name + ' ' + (x.provider || ''))).sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1))[0] || null;
 // ป้ายโมเดลบนแถบหัว: ชื่อ + สถานะจริงจากหน้าสถานะระบบ (โหลดทุก 5 นาที) · แตะ = เปิดหน้าเลือกโมเดล
 let _stat = null, _statAt = 0;
 function mpill(m) {
@@ -429,7 +425,7 @@ function modelUI() {
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
   $('#eff').innerHTML = `${effBars($('#effort').value)}${(EFFORT_INFO[$('#effort').value] || EFFORT_INFO[''])[0]}${ic('down', 'sm')}`;
-  const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'Ask anything · type / for Skills';
+  const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
@@ -616,7 +612,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -1097,9 +1093,9 @@ const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>$
 function renderAll() {
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `New chat in <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>no workspace</button>` : 'Pick a model below and start typing'}</div>
+    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/chat?mode=cowork" title="Kyber Harness">${ic('layers', 'sm')}Harness</a></div>
-       <div class="chips">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
+       <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
   box.scrollTop = box.scrollHeight; head(); renderRich(box);
 }
 function appendMsg(m) {
@@ -1112,13 +1108,27 @@ function updateLast() {
   paintStreaming(box.lastElementChild, chat.msgs.at(-1));
   if (stick) box.scrollTop = box.scrollHeight;
 }
+// หลังได้คำตอบแรกครั้งแรก (ครั้งเดียวต่อเครื่อง): บอกว่าคุยต่อ/ปรับคำตอบได้ + แชตบันทึกไว้ + เพิ่มลงหน้าจอหลัก
+// (วัดจริง: ผู้ใช้ใหม่ที่วันแรกส่ง 2-3 ข้อความกลับมาใช้อีก 22% · ส่ง 11 ข้อความขึ้นไป 64%)
+function firstTip() {
+  try { if (localStorage.getItem('tip1') || chat.msgs.filter(x => x.role === 'assistant').length !== 1) return; localStorage.setItem('tip1', '1'); } catch { return; }
+  const box = $('#msgs'); if (!box) return;
+  const ios = /iPhone|iPad/i.test(navigator.userAgent) && !navigator.standalone, canInstall = typeof installEvt !== 'undefined' && installEvt;
+  box.insertAdjacentHTML('beforeend', `<div class="tip1" role="note"><b>${ic('sparkles', 'sm')} คุยต่อในแชตนี้ได้เลย</b><p>AI จำเรื่องที่คุยไว้ พิมพ์สั้น ๆ ให้ปรับคำตอบได้ทันที แชตบันทึกให้อัตโนมัติ กลับมาเปิดต่อได้จากเมนู ☰</p>
+    <div class="chips"><button type="button" data-tip="ทำให้สั้นลงและอ่านง่ายขึ้น">สั้นลง</button><button type="button" data-tip="ขอตัวอย่างเพิ่มอีก 2 แบบ">ขอตัวอย่างเพิ่ม</button>${canInstall ? `<button type="button" data-install>${ic('smartphone', 'sm')} เพิ่มลงหน้าจอหลัก</button>` : ''}</div>
+    ${ios ? '<small class="muted">เปิดเร็วขึ้นครั้งหน้า: ใน Safari แตะปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</small>' : ''}</div>`);
+  const el = box.lastElementChild;
+  el.querySelectorAll('[data-tip]').forEach(b => b.onclick = () => { if (chat.busy) return; el.remove(); const t = $('#t'); t.value = b.dataset.tip; send(); });
+  const ib = el.querySelector('[data-install]'); if (ib) ib.onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; ib.remove(); };
+  if (nearBottom(box)) box.scrollTop = box.scrollHeight;
+}
 function showErr(msg, retry) {
   // retry: true = เดาให้ว่าควรทำอะไรต่อ (มีคำถามค้าง → ต่อคำตอบ, ไม่มี → ตอบใหม่) หรือส่งฟังก์ชันมาเอง
   const fn = typeof retry === 'function' ? retry
     : retry ? () => (chat.id && chat.msgs.at(-1)?.role === 'user' ? send({ resume: true }) : send({ regenerate: true })) : null;
   // โมเดลที่เลือกมีปัญหา/ติดเพดาน: เสนอสลับเป็น Auto (ระบบเลือกตัวที่ใช้ได้) แล้วลองใหม่ในคลิกเดียว
   const sel = $('#model'), canAuto = fn && sel && sel.value !== 'auto' && [...sel.options].some(o => o.value === 'auto') && /โมเดล|model|ขัดข้อง|เพดาน|ตอบไม่ได้|timeout|ช้ากว่าปกติ/i.test(msg);
-  $('#e').innerHTML = esc(msg) + (fn ? ' <button class="btn out sm" id="retry">Try again</button>' : '') + (canAuto ? ' <button class="btn blue sm" id="retryauto">สลับเป็น Auto แล้วลองใหม่</button>' : '');
+  $('#e').innerHTML = esc(msg) + (fn ? ' <button class="btn out sm" id="retry">ลองใหม่</button>' : '') + (canAuto ? ' <button class="btn blue sm" id="retryauto">สลับเป็น Auto แล้วลองใหม่</button>' : '');
   const b = $('#retry'); if (b) b.onclick = () => { $('#e').textContent = ''; fn(); };
   const ba = $('#retryauto'); if (ba) ba.onclick = () => { sel.value = 'auto'; sel.onchange({ target: sel }); $('#e').textContent = ''; fn(); };
 }
@@ -1136,7 +1146,7 @@ function chatWorkTick() {
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(String(what).slice(0, 80))}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'Ask anything · type / for Skills'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && !!$('#t')?.value.trim(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 const CQ = new Map(), cqKey = () => chat.id || 0;
@@ -1222,7 +1232,7 @@ const draft = {
   set(v) { try { if (v && v.trim()) sessionStorage.setItem(this.key(), v.slice(0, 50000)); else sessionStorage.removeItem(this.key()); } catch { /* โหมดส่วนตัว/เต็ม: ข้าม */ } },
   del() { clearTimeout(chat.draftT); try { sessionStorage.removeItem(this.key()); } catch { /* ข้าม */ } },
 };
-async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '' } = {}) {
+async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null } = {}) {
   if (!regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
   if (chat.busy) { if (!regenerate && !resume && !edit_id && $('#t').value.trim()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
@@ -1240,7 +1250,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     }
   }
   if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); return tx ? agentSend(tx) : undefined; }
-  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = curModel();
+  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet ? [] : chat.files;
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
   if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน');
@@ -1249,7 +1259,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (edit_id) { /* already sliced */ } else if (resume) { if (chat.msgs.at(-1)?.role !== 'user') return; } // ต่อคำตอบ: ต้องมีคำถามค้างอยู่
   else if (regenerate) { if (chat.msgs.at(-1)?.role === 'assistant') chat.msgs.pop(); }
   else {
-    autoRetry = 0; if (!chat.pcAuto) chat.pcRound = 0; chat.pcAuto = false; if (!chat.pyAuto) chat.pyRound = 0; chat.pyAuto = false;
+    autoRetry = 0; try { localStorage.setItem('sent1', '1'); } catch { /* */ } if (!chat.pcAuto) chat.pcRound = 0; chat.pcAuto = false; if (!chat.pyAuto) chat.pyRound = 0; chat.pyAuto = false;
     draft.del(); t.value = ''; t.style.height = 'auto'; chat.images = []; chat.files = []; drawThumbs();
     chat.msgs.push({ role: 'user', content: withFiles(text || (files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้'), files), imgs: imgs.length ? imgs : null });
     appendMsg(chat.msgs.at(-1));
@@ -1321,6 +1331,8 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (empty && chat.msgs.at(-1) === ai) chat.msgs.pop();
   setBusy(false); renderAll();
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
+  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
+  if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ resume: true, model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
   if (streamErr) showErr(streamErr, true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {
@@ -1335,7 +1347,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
-  if (!streamErr && !aborted && !empty) setTimeout(() => qNext(chat.id), 600); else qDraw();
+  if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); } else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
