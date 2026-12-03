@@ -2638,3 +2638,4 @@ details.fold[open] > summary .ic { transform: rotate(180deg); }
 }
 /* หน้าแรก: โค้ดตัวอย่างใน showcase เป็นภาพประกอบ (inert เลื่อนไม่ได้) บนจอแคบให้ตัดบรรทัดแทนการถูกตัดขอบขวา */
 @media (max-width: 560px) { .showcase pre, .showcase code { white-space: pre-wrap; word-break: break-word; } }
+.wb-mail { margin-top: 10px; padding: 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--carbon); font-size: 13px; overflow-wrap: anywhere; } .wb-mail > b { display: block; margin-bottom: 8px; }

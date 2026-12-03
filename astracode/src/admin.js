@@ -682,6 +682,12 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
     if (M === 'PUT' && id) { await DB.prepare('UPDATE roadmap SET status=? WHERE id=?').bind(st, id).run(); return json({ ok: true }); }
     if (M === 'DELETE' && id) { await DB.batch([DB.prepare('DELETE FROM roadmap_votes WHERE item_id=?').bind(id), DB.prepare('DELETE FROM roadmap WHERE id=?').bind(id)]); return json({ ok: true }); }
   }
+  // แคมเปญดึงลูกค้าเก่ากลับ: GET = ดูกลุ่มและตัวอย่างอีเมล · POST = ทดลอง (ค่าเริ่มต้น ไม่เขียน DB/ไม่ส่ง) หรือส่งจริงเมื่อ dry_run:false + confirm:'SEND'
+  if (path === '/api/admin/winback') {
+    const W = await import('./winback.js');
+    if (M === 'GET') return json(await W.winbackPreview(env));
+    if (M === 'POST') { const b = await req.json(); try { const r = await W.winbackRun(env, b); if (!r.dry_run) await ctxAudit('winback campaign', { segment: r.segment, sent: r.sent, percent: b.percent }); return json(r); } catch (e) { return err(e.message); } }
+  }
   if (path === '/api/admin/churn') { // แพลนหมดอายุใน 60 วันแล้วไม่ต่อ: จ่ายไปเท่าไหร่ ใช้ล่าสุดเมื่อไหร่ โมเดลสุดท้าย
     const now = Date.now();
     return json((await DB.prepare(`SELECT u.id,u.email,p.name plan,u.plan_expires,u.plan_period,

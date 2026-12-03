@@ -1010,11 +1010,28 @@ ADMIN.abuse = async (box, reload) => {
 };
 
 ADMIN.churn = async box => {
-  const rows = await api('/admin/churn');
-  box.innerHTML = `<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
+  const [rows, wb] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null)]);
+  box.innerHTML = `${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
     ${rows.length ? `<div class="tw"><table class="tbl"><tr><th>ผู้ใช้</th><th>แพลน</th><th>หมดเมื่อ</th><th>จ่ายรวม</th><th>ข้อความ 30 วันก่อนหมด</th><th>ใช้ล่าสุด</th><th>โมเดลสุดท้าย</th></tr>${rows.map(r => `<tr class="click" data-user="${r.id}"><td>${esc(r.email)}</td><td>${esc(r.plan)}${r.plan_period === 'year' ? ' (ปี)' : ''}</td><td>${when(r.plan_expires)}</td><td>฿${baht(r.paid)}</td><td>${r.msgs_last30}</td><td>${r.last_use ? when(r.last_use) : 'ไม่เคยใช้'}</td><td>${esc(r.last_model || '-')}</td></tr>`).join('')}</table></div>` : '<p class="empty-s">ยังไม่มีคนเลิกใช้ใน 60 วัน</p>'}`;
   box.querySelectorAll('[data-user]').forEach(tr => tr.onclick = () => userDrawer(+tr.dataset.user));
+  const f = box.querySelector('#wbf'); if (!f) return;
+  const body = () => { const d = Object.fromEntries(new FormData(f)); return { segment: d.segment, percent: +d.percent, days: +d.days, max: +d.max }; };
+  f.onsubmit = async e => { e.preventDefault(); const out = box.querySelector('#wbo'); try { const r = await api('/admin/winback', { method: 'POST', body: body() }); out.innerHTML = `<p class="ok">ทดลองแล้ว ยังไม่ได้ส่ง: จะส่งถึง ${r.would_send} คน (${r.sample.map(esc).join(', ')}${r.would_send > r.sample.length ? ' …' : ''})</p><div class="wb-mail"><b>${esc(r.mail.subject)}</b>${r.mail.html}</div>`; } catch (x) { out.innerHTML = `<p class="bad">${esc(x.message)}</p>`; } };
+  box.querySelector('#wbsend').onclick = async () => {
+    const typed = await promptSheet('พิมพ์ SEND เพื่อสร้างโค้ดส่วนลดและส่งอีเมลจริงถึงลูกค้ากลุ่มนี้', '', { title: 'ส่งแคมเปญดึงลูกค้ากลับ', placeholder: 'SEND', ok: 'ส่ง' });
+    if (typed !== 'SEND') return toast('ยกเลิกแล้ว ยังไม่ได้ส่ง');
+    try { const r = await api('/admin/winback', { method: 'POST', body: { ...body(), dry_run: false, confirm: 'SEND' } }); toast(`ส่งแล้ว ${r.sent}/${r.total} คน · ข้าม ${r.skipped} (ได้รับไปแล้วใน 60 วัน)`, 'ok'); } catch (x) { toast(x.message, 'bad'); }
+  };
 };
+// การ์ดแคมเปญดึงลูกค้ากลับ: นับกลุ่ม (ใช้ล่าสุด 14-90 วันก่อน) + ฟอร์มทดลอง · ปุ่มส่งจริงต้องพิมพ์ SEND
+function winbackCard(wb) {
+  const segs = Object.entries(wb.segments);
+  return `<section class="card"><h3>แคมเปญดึงลูกค้ากลับ</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">ลูกค้าที่ใช้ครั้งล่าสุด 14-90 วันก่อน · แต่ละคนได้โค้ดส่วนลดของตัวเอง (ใช้ได้ 1 ครั้ง) · คนละครั้งต่อ 60 วัน · กด "ทดลอง" ไม่ส่งอะไรออกไป</p>
+    <div class="kpis">${segs.map(([k, s]) => `<div class="kpi"><div class="muted">${esc(s.label)}</div><div class="stat">${s.count}</div><div class="kd muted">${k === 'paid_lapsed' ? 'เคยจ่ายรวม ฿' + baht(s.paid) : 'คน'}</div></div>`).join('')}</div>
+    <form id="wbf" class="form2"><div><label>กลุ่ม</label><select name="segment">${segs.map(([k, s]) => `<option value="${k}">${esc(s.label)} (${s.count})</option>`).join('')}</select></div>
+      <div><label>ส่วนลดแพลน (%)</label><input name="percent" type="number" min="5" max="50" value="15"></div><div><label>โค้ดใช้ได้ (วัน)</label><input name="days" type="number" min="3" max="60" value="14"></div><div><label>ส่งสูงสุด (คน)</label><input name="max" type="number" min="1" max="200" value="50"></div>
+      <div style="align-self:end" class="row"><button class="btn blue sm">ทดลอง (ไม่ส่ง)</button><button type="button" class="btn out sm" id="wbsend">ส่งจริง…</button></div></form><div id="wbo"></div></section>`;
+}
 ADMIN.teams = async (box, reload) => {
   const rows = await api('/admin/teams');
   box.innerHTML = `<p class="muted hint">จัดการทีมทั้งหมด แก้ไขจำนวนที่นั่ง โหมดงบรวม ต่ออายุ หรือยุบทีม</p>

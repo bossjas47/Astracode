@@ -257,3 +257,32 @@ test('monthly limit: one 30-day cycle (usage from 10 days ago still counts), API
   assert.equal(ok.status, 200, body);
   assert.equal(t.DB.raw.prepare('SELECT units FROM usage WHERE user_id=? AND model_id=? ORDER BY id DESC').get(u.id, free.id).units, 0, 'free model on the API takes no limit');
 });
+
+test('win-back campaign: picks lapsed payers and gone free users, dry run sends nothing, live run needs SEND and gives one personal code each once per 60 days', async () => {
+  const t = await makeEnv({ RESEND_KEY: 're_test' }), adm = await t.user({ role: 'admin' });
+  const m = addModel(t.DB, { name: 'Wb', base_url: 'http://x' }), now = Date.now(), D = 864e5;
+  const use = (u, ago) => t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1,1,0,0,0,?,'chat')").run(u.id, m.id, now - ago * D);
+  const payer = await t.user(), free = await t.user(), active = await t.user(), old = await t.user();
+  t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,created_at) VALUES (?,1,349,'slip/x','approved',?)").run(payer.id, now - 50 * D);
+  t.DB.raw.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(now - 20 * D, payer.id);
+  use(payer, 20); use(free, 30); use(active, 1); use(old, 200); use(adm, 30);
+  const real = globalThis.fetch, mails = [];
+  globalThis.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}'); } return real(url, o); };
+  try {
+    const g = (await t.json('/api/admin/winback', { cookie: adm.cookie })).data;
+    assert.equal(g.segments.paid_lapsed.count, 1); assert.equal(g.segments.free_gone.count, 1, 'active, very old and admin users are left out');
+    assert.equal(g.segments.paid_lapsed.paid, 349); assert.ok(!JSON.stringify(g).includes(payer.email), 'emails are masked in the preview');
+    const dry = (await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 15, days: 14 } })).data;
+    assert.equal(dry.dry_run, true); assert.equal(dry.would_send, 1);
+    const noConfirm = (await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 15, days: 14, dry_run: false } })).data;
+    assert.equal(noConfirm.dry_run, true, 'without confirm SEND it stays a dry run');
+    assert.equal(mails.length, 0); assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM coupons").get().n, 0, 'dry run writes nothing');
+    assert.equal((await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 90, days: 14 } })).status, 400, 'discount capped at 50%');
+    const live = (await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 15, days: 14, dry_run: false, confirm: 'SEND' } })).data;
+    assert.equal(live.sent, 1); assert.equal(mails.length, 1); assert.equal(mails[0].to, payer.email);
+    const c = t.DB.raw.prepare('SELECT * FROM coupons').get(); assert.equal(c.kind, 'percent'); assert.equal(c.value, 15); assert.equal(c.max_uses, 1); assert.ok(mails[0].html.includes(c.code), 'personal code in the email');
+    const again = (await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 15, days: 14, dry_run: false, confirm: 'SEND' } })).data;
+    assert.equal(again.sent, 0); assert.equal(again.skipped, 1, 'same person not mailed twice within 60 days');
+    assert.equal((await t.json('/api/admin/winback', { cookie: payer.cookie })).status, 403);
+  } finally { globalThis.fetch = real; }
+});
