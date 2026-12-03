@@ -17,7 +17,7 @@ const { runAgent } = require(join(desk, 'agent.js'));
 const { Workspace, AGENT_TOOLS, agentSystem, projectMap, makeReviewer } = require(join(desk, 'agenttools.js'));
 
 const BASE = (process.env.KYBER_EVAL_BASE || 'https://kyber.hypatir.dev').replace(/\/$/, ''), KEY = process.env.KYBER_EVAL_KEY || '';
-const BACKUP = (process.env.KYBER_EVAL_BACKUP || '').split(',').map(x => x.trim()).filter(Boolean); // ว่าง = ไม่มีโมเดลสำรอง (แบบรอบแรก)
+let BACKUP = (process.env.KYBER_EVAL_BACKUP || '').split(',').map(x => x.trim()).filter(Boolean); // ว่าง = ไม่มีโมเดลสำรอง (แบบรอบแรก) · auto = เลือกแบบเดียวกับแอป (pickHelper: ถูกสุดที่ตอบสำเร็จ ≥95%)
 // จำลองต้นทางตายกลางงาน (แบบที่เจอจริงตอนเครดิตช่องหมด): โมเดลหลักตอบได้ N ครั้งแรก จากนั้นตอบ error ทุกครั้ง · 0 = ปิด
 const DIE_AFTER = +process.env.KYBER_EVAL_DIE_AFTER || 0;
 const MAX_ROUNDS = +process.env.KYBER_EVAL_ROUNDS || 30, MAX_MS = (+process.env.KYBER_EVAL_MINUTES || 8) * 60e3;
@@ -165,6 +165,7 @@ export async function main() {
   if (process.argv[2] === '--recheck') { const c = CASES.find(x => x.name === process.argv[3]), ch = await c.check(process.argv[4]); console.log(JSON.stringify(ch)); await browser?.close(); return; }
   if (!KEY) { console.log('ข้าม: ยังไม่ได้ตั้ง KYBER_EVAL_KEY'); return; }
   const want = process.argv.slice(2).filter(x => !x.startsWith('-')), cases = want.length ? CASES.filter(c => want.includes(c.name)) : CASES;
+  if (BACKUP[0] === 'auto') { const { pickHelper } = require(join(desk, 'skills.js')), list = (await (await fetch(BASE + '/v1/models', { headers: { authorization: 'Bearer ' + KEY } })).json()).data || []; BACKUP = [pickHelper(list, (process.env.KYBER_EVAL_MODELS || 'deepseek-4.1-flash').split(',')[0])].filter(Boolean); console.log('โมเดลสำรอง (แบบแอป):', BACKUP.join(', ') || '-'); }
   const models = (process.env.KYBER_EVAL_MODELS || 'deepseek-4.1-flash').split(',').map(x => x.trim()).filter(Boolean);
   const rows = [];
   for (const model of models) for (const c of cases) { // ทีละงาน (ไม่ยิง production พร้อมกัน)
