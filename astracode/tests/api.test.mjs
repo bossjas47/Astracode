@@ -243,7 +243,7 @@ test('api: OpenRouter-style /v1/credits and /v1/key answer instead of 404; /v1/m
   void m;
 });
 
-test('api: an answer the provider breaks mid-stream is logged for the admin but not charged to the customer', async () => {
+test('api: an answer the provider breaks mid-stream bills only the output the customer received, never the input', async () => {
   const fm = await fakeModel((q, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'abcdefghij'.repeat(50) } }] }) + '\n\n');
@@ -255,10 +255,14 @@ test('api: an answer the provider breaks mid-stream is logged for the admin but 
   const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'breaks-midway', stream: true, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });
   const txt = await r.text(); await Promise.all(t.ctx.pending);
   assert.match(txt, /could not answer/);
-  const row = t.DB.raw.prepare("SELECT units, charge, cost, flag FROM usage WHERE user_id=? AND src='api'").get(u.id);
+  const row = t.DB.raw.prepare("SELECT units, charge, cost, flag, tokens_in FROM usage WHERE user_id=? AND src='api' AND flag!='bill-out'").get(u.id);
   assert.ok(row, 'the failed answer was not logged for the admin'); assert.ok(row.cost > 0);
-  assert.equal(row.units, 0); assert.ok(!row.charge); assert.match(row.flag, /part.*refund/);
-  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
+  assert.equal(row.units, 0); assert.ok(!row.charge); assert.match(row.flag, /part.*outonly/); assert.ok(row.tokens_in > 0, 'full upstream cost kept for the admin');
+  const bill = t.DB.raw.prepare("SELECT charge, cost, tokens_in, tokens_out FROM usage WHERE user_id=? AND flag='bill-out'").get(u.id);
+  assert.ok(bill && bill.charge > 0, 'customer pays for the 500 characters they got'); assert.equal(bill.cost, 0); assert.equal(bill.tokens_in, 0, 'input not billed');
+  assert.ok(bill.tokens_out <= 250, 'output capped by characters actually sent: ' + bill.tokens_out);
+  const bal = t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance;
+  assert.ok(Math.abs(100 - bill.charge - bal) < 1e-6, 'wallet charged exactly the output part');
   void m; fm.close();
 });
 
@@ -291,13 +295,14 @@ test('api: /v1/messages client that disconnects is billed; a provider error mid-
   const t = await makeEnv({ K: 'k' }); addModel(t.DB, { name: 'Long Two', provider: 'openai', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
   const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
   t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
-  const rows = () => t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='api'").get(u.id).n;
+  const rows = () => t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='api' AND flag IS NOT 'bill-out'").get(u.id).n; // แถว bill-out = ส่วนที่คิดลูกค้าของคำตอบที่พังกลางทาง
   const r = await t.call('/v1/messages', { method: 'POST', body: { model: 'long-two', max_tokens: 100, stream: true, messages: [{ role: 'user', content: 'a'.repeat(3000) }] }, headers: { 'x-api-key': key } });
   const rd = r.body.getReader(); await rd.read(); await rd.cancel(); await Promise.all(t.ctx.pending);
   assert.equal(rows(), 1, '/v1/messages disconnect not billed');
   const r2 = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'long-two', stream: true, messages: [{ role: 'user', content: 'BREAK ' + 'b'.repeat(3000) }] }, headers: { authorization: 'Bearer ' + key } });
   await r2.text(); await Promise.all(t.ctx.pending);
   assert.equal(rows(), 2, 'mid-answer provider error not billed');
+  assert.ok(t.DB.raw.prepare("SELECT charge FROM usage WHERE user_id=? AND flag='bill-out'").get(u.id)?.charge > 0, 'the partial answer was charged');
   fm.close();
 });
 

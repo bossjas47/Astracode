@@ -688,7 +688,22 @@ export const longExtra = (m, L, r) => { // r = ราคา/ต้นทุน�
 // บันทึกการใช้งาน + คิดเงิน wallet เมื่อจ่ายแบบตามใช้ (API / ลิมิตเต็มแล้วใช้ wallet)
 // บันทึกทุกครั้งที่ตอบด้วยโมเดลสำรองแทนตัวที่ผู้ใช้เลือก (events kind='fallback') · ตรวจย้อนหลังได้ว่าใคร เมื่อไร สลับจากอะไรเป็นอะไร เพราะอะไร
 export const logFallback = (env, from, to, why, src, uid) => event(env, 'fallback', from.id, JSON.stringify({ from: from.name, to: to.name, to_id: to.id, why: String(why).slice(0, 160), src, user: uid ?? null })).catch(() => {});
-export async function logUsage(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null } = {}) {
+export async function logUsage(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null, billU = null } = {}) {
+  // billU = ส่วนที่คิดลูกค้า (เช่น พังกลางคำตอบ: คิดเฉพาะ output ที่ส่งถึงลูกค้าแล้ว) · ต้นทุนบันทึกจาก usage เต็มเสมอ
+  if (billU) { // สองแถว: แถวต้นทุนเต็ม (ไม่คิดลูกค้า) + แถวคิดเงินเฉพาะส่วนที่ลูกค้าได้รับ (ต้นทุน 0) · ยอดต้นทุน/ลิมิต/ค่าบริการในหลังบ้านจึงรวมได้ตรง
+    await logUsage(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job });
+    const B = { fresh: billU.fresh || 0, read: billU.read || 0, write: billU.write || 0, out: billU.out || 0 };
+    const bc = flat(m) ? 0 : (B.fresh * m.cost_in + B.read * m.cost_cache + B.write * m.cost_cache_write + B.out * m.cost_out) / 1e6;
+    const un = units ? Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
+    let charge = 0;
+    if (wallet && !flat(m)) { const p = isMember(plan) ? memberPrice(m) : await priceOf(env, m); charge = Math.round((B.fresh * p.in + B.read * p.cache + B.write * p.write + B.out * p.out) / 1e6 * 10000) / 10000; }
+    if (units) await touchWindows(env, uid, Date.now(), plan);
+    const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null;
+    await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge,flag,pack${subId ? ',sub_id' : ''}) VALUES (?,?,0,?,0,?,0,?,?,?,'bill-out',?${subId ? ',?' : ''})`).bind(uid, m.id, B.out, un, Date.now(), src || null, charge || null, pk, ...(subId ? [subId] : [])).run();
+    if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name);
+    usage._units = un; usage._cost = bc; usage._pack = pk;
+    return charge;
+  }
   const L = flat(m) ? null : longPart(m, usage);
   const cost = flat(m) ? m.req_cost : (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
   const real = cost * (m.cost_x > 0 ? m.cost_x : 1); // ต้นทุนจริงที่ผู้ให้บริการขึ้นราคา (cost_x) บันทึกให้หลังบ้านเห็น · ลิมิตลูกค้ายังคิดจากต้นทุนเดิม (เรารับส่วนต่างเอง)
