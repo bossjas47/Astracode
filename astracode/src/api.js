@@ -1,5 +1,5 @@
 import { claudeCreditLeft, isClaudeEco, modelCreditIds, packTokensOf, useClaudeCredit, useModelCredit } from './credits.js';
-import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, BKK, DAY, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { SSE, UPSTREAM_DEAD, callModel, chat, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
@@ -375,6 +375,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); break;
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
+          if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
           await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt === 0 && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
@@ -436,6 +437,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             break;
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
+            if (/^no response from the model/.test(e.message) && !sentAny) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
             await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
             if (!sentAny && healN < HEAL_TRIES && !/upstream 4(0[0-3]|04|13|22)\b/.test(e.message) && !UPSTREAM_DEAD.test(e.message)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน

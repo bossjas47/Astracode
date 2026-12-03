@@ -2,7 +2,7 @@ import { CRAFT } from './craft.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useModelCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN } from './core.js';
+import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
@@ -1040,6 +1040,7 @@ export async function runChat(env, J, send, st) {
       } catch (e0) {
         clearTimeout(wd);
         const e = stalled ? new Error(`โมเดลไม่ตอบภายใน ${Math.round(stalled / 1000)} วินาที`) : e0;
+        if (stalled && !out.trim() && !think && !tcs.size) await logUsage(env, u.id, model, lostUsage(histTokens(msgs) + estTokens(system)), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดค่า input เราแล้ว
         // ผู้ให้บริการไม่รับ tools (400/422 ที่พูดถึง tool/function): ปิด tools แบบ native ของคำตอบนี้แล้วลองใหม่แบบเดิมทันที ไม่นับเป็นโมเดลล่ม
         if (useTools && toolsSent && !stalled && !out.trim() && !think && !tcs.size && /\b4(00|04|22)\b/.test(e.message) && /tool|function/i.test(e.message)) { useTools = false; console.log('tools off for', model.name, e.message.slice(0, 120)); attempt--; continue; }
         console.log('AI error', model.name, e.message);

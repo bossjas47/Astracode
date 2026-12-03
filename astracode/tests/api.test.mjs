@@ -449,7 +449,7 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   const t = await makeEnv({ K: 'k' });
   const backup = addModel(t.DB, { name: 'Backup', base_url: good.url });
   const main = addModel(t.DB, { name: 'Main', base_url: hang.url, fallback_id: backup.id });
-  t.DB.raw.prepare('UPDATE models SET first_token_s=0.3 WHERE id=?').run(main.id);
+  t.DB.raw.prepare('UPDATE models SET first_token_s=0.3, cost_in=10 WHERE id=?').run(main.id);
   const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
   t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
   const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
@@ -459,6 +459,9 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   const s = await raw({ model: 'main', stream: true, messages: [{ role: 'user', content: 'hi' }] });
   const cs = s.text.split('\n').filter(l => l.startsWith('data: {')).map(l => JSON.parse(l.slice(6)));
   assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' }); assert.equal(cs.map(x => x.choices?.[0]?.delta?.content || '').join(''), 'from backup');
+  // รอบที่ตัดทิ้งเพราะหมดเวลา: บันทึกต้นทุน input ไว้ (ผู้ให้บริการคิดเงินเราแล้ว) แต่ไม่หักลิมิต/ไม่คิดเงินลูกค้า
+  const lost = t.DB.raw.prepare("SELECT * FROM usage WHERE model_id=? AND flag='lost'").all(main.id);
+  assert.ok(lost.length >= 2, 'one row per cut attempt: ' + lost.length); assert.ok(lost.every(x => x.cost > 0 && x.units === 0 && x.src === 'system' && !x.charge && x.tokens_in > 0));
   hang.close(); good.close();
 });
 

@@ -589,3 +589,7 @@ export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multi
 export const allowedModels = (env, planId) => { const ids = [...new Set([].concat(planId).filter(x => x != null))]; return env.DB.prepare( // planId = id เดียว หรือหลาย id (หลายแพลน: รวมโมเดลทุกใบ)
   'SELECT DISTINCT m.id,m.name,m.provider,m.multiplier,m.vision,m.effort,m.effort_levels,m.cost_in,m.cost_out,m.cost_cache,m.cap_pct,m.key_name,m.ctx_k,m.new_until,m.note,m.cats FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id IN (' + (ids.map(() => '?').join(',') || 'NULL') + ') AND m.active=1 AND m.provider<>\'embedding\' ORDER BY m.sort,m.id').bind(...ids).all()
   .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, ...m }) => m)); }; // ซ่อนโมเดลที่ Worker ยังไม่มีคีย์ (เรียกไปก็ error)
+// รอบที่เราตัดทิ้งเพราะโมเดลไม่ตอบทันเวลา: ผู้ให้บริการส่วนใหญ่ยังประมวลผลต่อและคิดค่า input เต็ม · บันทึกต้นทุนประมาณ (input ทั้งหมดคิดราคา fresh) ให้หลังบ้านเห็น
+// ไม่หักลิมิต ไม่คิดเงินลูกค้า (flag='lost') · เดิมไม่บันทึกเลย ต้นทุนในระบบจึงต่ำกว่าเครดิตที่หายจริงมาก (3 ธ.ค. 2569: Uncen Pro หมดเวลา 282 ครั้งใน 11 ชม.)
+export const histTokens = msgs => (msgs || []).reduce((a, x) => a + msgTok(x), 0);
+export const lostUsage = inTok => ({ fresh: Math.max(0, Math.round(inTok || 0)), read: 0, write: 0, out: 0, flag: 'lost' });
