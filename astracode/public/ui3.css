@@ -219,3 +219,4 @@
 :root[data-theme="light"] .chips.starter button:hover { background: linear-gradient(#f6f6f6, #f6f6f6) padding-box, var(--foil) border-box; }
 
 @media (prefers-reduced-motion: reduce) { .mode-seg .on::after, .mpill i, .cbox .send, .chips.starter button { animation: none !important; } }
+.r12 { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 14px; }

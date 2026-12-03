@@ -761,6 +761,11 @@ const ADMIN = {
       <h2 style="margin-top:28px">Wallet และชวนเพื่อน</h2>
       <label>เติมเงินขั้นต่ำ (บาท)</label><input name="topup_min" type="number" min="1" value="${esc(s.topup_min || '50')}">
       <label>เครดิตชวนเพื่อน (บาท ต่อคน ให้ทั้งคนชวนและคนถูกชวน เมื่อจ่ายเงินจริงครั้งแรก, 0 = ปิด)</label><input name="referral_bonus" type="number" min="0" step="any" value="${esc(s.referral_bonus || '0')}">
+      <h3 style="margin-top:18px">โปรชวนเพื่อน: ใช้โมเดลราคาทุน × ตัวคูณ</h3>
+      <p class="muted" style="margin:0 0 6px">คนที่ไม่มีแพลนเสียเงิน เติมเงินเอง ≥ ขั้นต่ำ และชวนเพื่อน ≥1 คนที่เติม ≥ ขั้นต่ำ → ใช้โมเดลนี้จาก Wallet ในราคาทุน × ตัวคูณ ไม่เกินเพดานต่อ 30 วัน · <b>เปิดแล้วโบนัสชวนเพื่อนแบบเดิม (เครดิต + ค่าคอม %) จะหยุดจ่าย</b></p>
+      <label>เปิดโปร</label><select name="ref12_on"><option value="0" ${s.ref12_on === '1' ? '' : 'selected'}>ปิด</option><option value="1" ${s.ref12_on === '1' ? 'selected' : ''}>เปิด</option></select>
+      <div class="form2"><div><label>ชื่อโมเดล (ตรงตามระบบ)</label><input name="ref12_model" value="${esc(s.ref12_model || 'Claude Fable 5.1 Pure')}"></div><div><label>ตัวคูณจากทุน</label><input name="ref12_x" type="number" min="1" step="0.05" value="${esc(s.ref12_x || '1.2')}"></div>
+      <div><label>เติมขั้นต่ำ (บาท) ทั้งคนชวนและเพื่อน</label><input name="ref12_min" type="number" min="1" value="${esc(s.ref12_min || '100')}"></div><div><label>เพดานยอดใช้ราคาโปร (บาท / 30 วัน)</label><input name="ref12_cap" type="number" min="1" value="${esc(s.ref12_cap || '500')}"></div></div>
       <h2 style="margin-top:28px">ล็อกอิน</h2>
       <label>Firebase Web API key (เว้นว่าง = ค่าของโปรเจกต์ astra-892a8)</label><input name="fb_api_key" value="${esc(s.fb_api_key)}" placeholder="AIza...">
       <p class="muted">Worker คุยกับ Firebase เอง เบราว์เซอร์ผู้ใช้ไม่ต้องต่อ Google · Firebase Console ต้องเปิด Email/Password · ถ้าจำกัดคีย์ใน Google Cloud ให้อนุญาต <code>astracode.panderx.xyz/*</code></p>

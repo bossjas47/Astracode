@@ -2,7 +2,7 @@ import { connectorRoutes, pluginRoutes } from './connectors.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
-import { audit, claimCoupon, couponFor, discountOf, event, getSetting, getSettings, mail, mailBox, newToken, notify, origin, siteUrl, walletAdd } from './billing.js';
+import { audit, claimCoupon, couponFor, discountOf, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
 import { admin } from './admin.js';
 import { agentQuality, ensureRemote, monthKey } from './api.js';
@@ -254,7 +254,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/wallet') {
     const ref = await DB.prepare('SELECT COUNT(*) n, SUM(ref_rewarded) paid FROM users WHERE referred_by=?').bind(u.id).first();
-    return json({ balance: u.balance, ref_code: u.ref_code, referred: ref.n, referred_paid: ref.paid || 0, bonus: +(await getSetting(env, 'referral_bonus')) || 0, aff_pct: +(await getSetting(env, 'aff_pct')) || 0, aff_total: (await DB.prepare("SELECT COALESCE(SUM(amount),0) n FROM wallet_tx WHERE user_id=? AND kind='affiliate'").bind(u.id).first()).n,
+    const r12 = await ref12Status(env, u.id).catch(() => null), off = !!r12?.on; // โปรชวนเพื่อนใหม่เปิด = ซ่อนโบนัสแบบเดิม
+    if (r12) r12.member = isMember(await DB.prepare('SELECT price FROM plans WHERE id=? AND ?<?').bind(u.plan_id || 0, Date.now(), u.plan_expires || 0).first());
+    return json({ balance: u.balance, ref_code: u.ref_code, referred: ref.n, referred_paid: ref.paid || 0, ref12: r12?.on ? r12 : null, bonus: off ? 0 : +(await getSetting(env, 'referral_bonus')) || 0, aff_pct: off ? 0 : +(await getSetting(env, 'aff_pct')) || 0, aff_total: (await DB.prepare("SELECT COALESCE(SUM(amount),0) n FROM wallet_tx WHERE user_id=? AND kind='affiliate'").bind(u.id).first()).n,
       tx: (await DB.prepare('SELECT amount,balance_after,kind,ref,created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(u.id).all()).results });
   }
   if (path === '/api/coupon/check' && M === 'POST') {

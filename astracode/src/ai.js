@@ -3,7 +3,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useMod
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
 import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
-import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, siteUrl, walletAdd } from './billing.js';
+import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletAdd, walletPrice } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
@@ -717,11 +717,13 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
     const bc = flat(m) ? 0 : (B.fresh * m.cost_in + B.read * m.cost_cache + B.write * m.cost_cache_write + B.out * m.cost_out) / 1e6;
     const un = units ? Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
     let charge = 0;
-    if (wallet && !flat(m)) { const p = isMember(plan) ? memberPrice(m) : await priceOf(env, m); charge = Math.round((B.fresh * p.in + B.read * p.cache + B.write * p.write + B.out * p.out) / 1e6 * 10000) / 10000; }
+    let tag1 = '';
+    if (wallet && !flat(m)) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((B.fresh * p.in + B.read * p.cache + B.write * p.write + B.out * p.out) / 1e6 * 10000) / 10000; charge = at(wp.p);
+      if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag1 = REF12_TAG; } }
     if (units) await touchWindows(env, uid, Date.now(), plan);
     const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null;
     await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge,flag,pack${subId ? ',sub_id' : ''}) VALUES (?,?,0,?,0,?,0,?,?,?,'bill-out',?${subId ? ',?' : ''})`).bind(uid, m.id, B.out, un, Date.now(), src || null, charge || null, pk, ...(subId ? [subId] : [])).run();
-    if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name);
+    if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name + tag1);
     usage._units = un; usage._cost = bc; usage._pack = pk;
     return charge;
   }
@@ -734,14 +736,16 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
   const now = Date.now();
   if (units) await touchWindows(env, uid, now, plan); // เริ่มรอบก่อนบันทึก เพื่อให้แถวนี้นับอยู่ในรอบ
   let charge = 0;
-  if (wallet) { const p = isMember(plan) ? memberPrice(m) : await priceOf(env, m); charge = Math.round((p.req > 0 ? p.req : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; } // ราคาขาย context ยาวขึ้นตามสัดส่วนเดียวกับต้นทุน
+  let tag = '';
+  if (wallet) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((p.req > 0 ? p.req : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; charge = at(wp.p);
+    if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag = REF12_TAG; } } // โปรชวนเพื่อน: ทุน × 1.2 จนถึงเพดาน ส่วนที่เกินคิดราคาปกติ // ราคาขาย context ยาวขึ้นตามสัดส่วนเดียวกับต้นทุน
   const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null; // หลายแพลน: หักจากใบไหน (เฉพาะแถวที่หักลิมิต)
   await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,ms,ttft,src,charge,flag,pack,prep${subId ? ',sub_id' : ''}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${subId ? ',?' : ''})`)
     .bind(uid, m.id, usage.fresh + usage.write, usage.out, usage.read, un, real, now, ms, ttft || null, src || (job ? 'agent' : null), charge || null, flag || usage.flag || null, pk, prep, ...(subId ? [subId] : [])).run(); // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
   // ต้นทุน/token ต่องาน Agent · ctx_peak = input ของรอบที่ใหญ่สุด (ใช้แสดง context ของทีม)
   if (job) { const tin = usage.fresh + usage.read + usage.write; await env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, units=COALESCE(units,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, un, tin, usage.out, tin, job).run()
     .catch(() => env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, tin, usage.out, tin, job).run()); } // ฐานข้อมูลที่ยังไม่มีคอลัมน์ units (เพิ่มตอนเริ่มงาน Agent ครั้งแรก): บันทึกแบบเดิม
-  if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name);
+  if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name + tag);
   if (real >= 0.5) await costWatch(env, uid, m, now).catch(() => {});
   return charge; // ยอดที่ตัดจาก wallet (0 ถ้าไม่ได้ตัด)
 }
