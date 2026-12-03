@@ -314,61 +314,37 @@ const clipIO = () => CW.local ? {
   write: (p, text) => api(`/cowork/${CW.id}/file`, { method: 'POST', body: { files: [{ name: p, text }] } }),
   say: text => api(`/cowork/${CW.id}/say`, { method: 'POST', body: { prompt: text } }).then(() => cwFetch(true)), has: p => CW.files.some(f => f.path === p),
 };
+// ตัวตัดต่อ v2 (แบบ CapCut): ไทม์ไลน์ clips/<id>.kproj.json · พรีวิวและส่งออกในเครื่องลูกค้า · ยังไม่มีไทม์ไลน์ = สร้างจาก edit.json + บทถอดเสียงในเบราว์เซอร์
 async function cwClipEditor() {
   const io = clipIO(); let plan, tr;
   try { plan = await io.read('clips/edit.json'); } catch { return toast('อ่าน clips/edit.json ไม่ได้', 'bad'); }
   try { tr = await io.read('clips/transcript.json'); } catch { tr = null; }
-  const st = plan.style || (plan.style = {}), tt = window.astraDesktop?.tiktok;
-  const subsOf = c => (Array.isArray(c.subs) && c.subs.length ? c.subs : (tr?.lines || []).filter(l => l.e > c.start && l.t < c.end)).map(l => `${tfmt(l.t)} - ${tfmt(l.e)} | ${l.x}`).join('\n');
-  const has = io.has;
-  const card = (c, i) => `<div class="card clip-card" data-i="${i}" style="padding:12px;margin:0 0 12px">
-    <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
-      ${has(`clips/${c.id}.mp4`) ? `<video src="${cwFileUrl(`clips/${c.id}.mp4`, 1)}"${has(`clips/${c.id}.jpg`) ? ` poster="${cwFileUrl(`clips/${c.id}.jpg`, 1)}"` : ''} controls playsinline preload="metadata" style="width:200px;border-radius:12px;background:#000"></video>` : CW.local ? `<button type="button" class="btn out sm" data-cwopen="clips/${esc(c.id)}.mp4" style="width:150px">${ic('play', 'sm')} เปิดคลิปบนคอม</button>` : '<div class="muted" style="width:150px">ยังไม่ได้เรนเดอร์</div>'}
-      <div style="flex:1;min-width:220px;display:grid;gap:6px">
-        <label>ชื่อคลิป<input data-k="title" value="${esc(c.title || '')}"></label>
-        <div class="form2"><label>เริ่ม (นาที:วินาที)<input data-k="start" value="${tfmt(c.start)}"></label><label>จบ<input data-k="end" value="${tfmt(c.end)}"></label></div>
-        <div class="form2"><label>ภาพ<select data-k="fit"><option value="crop"${c.fit !== 'blur' ? ' selected' : ''}>ครอปเต็มจอ</option><option value="blur"${c.fit === 'blur' ? ' selected' : ''}>ทั้งภาพ + พื้นหลังเบลอ</option></select></label><label>ตำแหน่งครอป<select data-k="crop_x">${[[0, 'ซ้าย'], [0.25, 'ค่อนซ้าย'], [0.5, 'กลาง'], [0.75, 'ค่อนขวา'], [1, 'ขวา']].map(([v, l]) => `<option value="${v}"${(+c.crop_x || 0.5) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-        <label class="sw-row"><span class="sw"><input type="checkbox" data-k="remove_silence"${c.remove_silence ? ' checked' : ''}><span></span></span> ตัดช่วงเงียบ</label>
-        <label>ข้อความบนปก<input data-k="cover_text" value="${esc(c.cover_text ?? c.title ?? '')}"></label>
-        <label>ซับ (แก้ข้อความได้ · บรรทัดละ เวลาเริ่ม - เวลาจบ | ข้อความ)<textarea data-k="subs" rows="5" style="font-size:13px">${esc(subsOf(c))}</textarea></label>
-        <label>แคปชันโพสต์<textarea data-k="caption" rows="3">${esc(c.caption || '')}</textarea></label>
-        <label>แฮชแท็ก<input data-k="hashtags" value="${esc((c.hashtags || []).join(' '))}"></label>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn blue sm" data-render="${i}">บันทึกและเรนเดอร์คลิปนี้ใหม่</button>${has(`clips/${c.id}.mp4`) ? `<a class="btn out sm" href="${cwFileUrl(`clips/${c.id}.mp4`)}">ดาวน์โหลด</a>` : ''}${tt?.importClip && has(`clips/${c.id}.mp4`) ? `<button type="button" class="btn out sm" data-tt="${i}">ส่งไป TikTok Auto</button>` : ''}</div>
-      </div></div></div>`;
-  sheet('แก้คลิป', `<div class="sheet-form">
-    <div class="card" style="padding:12px;margin:0 0 12px"><b>สไตล์ซับทุกคลิป</b><div class="form2" style="margin-top:6px"><label>ขนาดตัวอักษร<input type="number" id="ce-fs" min="40" max="160" value="${+st.font_size || 88}"></label><label>ตำแหน่ง<select id="ce-pos">${[['bottom', 'ล่าง'], ['middle', 'กลาง'], ['top', 'บน']].map(([v, l]) => `<option value="${v}"${(st.position || 'bottom') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-      <div class="form2"><label>สีตัวอักษร<input type="color" id="ce-color" value="${esc(st.color || '#ffffff')}"></label><label>สีเน้น (ว่าง = ไม่ใช้)<input id="ce-hl" value="${esc(st.highlight || '')}" placeholder="#FFE14D"></label></div></div>
-    ${(plan.clips || []).map(card).join('')}
-    <button type="button" class="btn blue" id="ce-all">บันทึกและเรนเดอร์ใหม่ทุกคลิป</button><p class="muted" style="font-size:12.5px">เรนเดอร์ใหม่ใช้ลิมิตน้อยมาก (AI แค่สั่งเรนเดอร์ ไม่ได้คิดใหม่) · ถ้าอยากให้ AI เลือกช่วงใหม่ พิมพ์บอกในแชตได้เลย</p></div>`, (d, close) => {
-    const sh = d.querySelector?.('.sheet') || d.closest?.('.sheet'); if (sh) sh.style.maxWidth = 'min(980px, 96vw)';
-    const collect = () => {
-      st.font_size = +d.querySelector('#ce-fs').value || 88; st.position = d.querySelector('#ce-pos').value; st.color = d.querySelector('#ce-color').value; st.highlight = d.querySelector('#ce-hl').value.trim();
-      d.querySelectorAll('.clip-card').forEach(el => {
-        const c = plan.clips[+el.dataset.i], v = k => el.querySelector(`[data-k="${k}"]`);
-        c.title = v('title').value.trim(); c.start = tsec(v('start').value); c.end = tsec(v('end').value); c.fit = v('fit').value; c.crop_x = +v('crop_x').value; c.remove_silence = v('remove_silence').checked;
-        c.cover_text = v('cover_text').value.trim(); c.caption = v('caption').value.trim(); c.hashtags = v('hashtags').value.split(/\s+/).filter(Boolean).map(h => h.startsWith('#') ? h : '#' + h);
-        const subs = v('subs').value.split('\n').map(l => l.match(/^\s*([\d:.]+)\s*-\s*([\d:.]+)\s*\|\s*(.+)$/)).filter(Boolean).map(m => ({ t: tsec(m[1]), e: tsec(m[2]), x: m[3].trim() }));
-        if (subs.length) c.subs = subs;
-      });
-      if (plan.clips.some(c => !(c.end > c.start))) throw new Error('เวลาจบต้องมากกว่าเวลาเริ่ม');
-    };
-    const save = async only => {
-      try { collect(); } catch (x) { return toast(x.message, 'bad'); }
-      try { await io.write('clips/edit.json', JSON.stringify(plan, null, 1)); } catch (x) { return toast('บันทึกไม่สำเร็จ: ' + x.message, 'bad'); }
-      const ids = only ? [plan.clips[only].id] : plan.clips.map(c => c.id);
-      close(); toast(CW.local ? 'กำลังเรนเดอร์บนคอมของคุณ' : 'กำลังเรนเดอร์ใหม่', 'ok');
-      await io.say(`[แก้คลิปเอง] ลูกค้าแก้ clips/edit.json แล้ว เรนเดอร์ใหม่เฉพาะ ${ids.join(', ')} ด้วย video_clip action "render" only=${JSON.stringify(ids)} ห้ามแก้ edit.json เพิ่ม แล้วสรุปสั้นๆ`).catch(x => toast(x.message, 'bad'));
-    };
-    d.querySelectorAll('[data-render]').forEach(b => b.onclick = () => save(String(b.dataset.render)));
-    d.querySelector('#ce-all').onclick = () => save(null);
-    d.querySelectorAll('[data-tt]').forEach(b => b.onclick = async () => {
-      const c = plan.clips[+b.dataset.tt], st0 = await tt.state(), acc = (st0.accounts || []).filter(a => a.folder);
-      if (!acc.length) return toast('เปิด TikTok Auto ในแอปแล้วเพิ่มบัญชีและเลือกโฟลเดอร์คลิปก่อน', 'bad');
-      const target = acc.length === 1 ? acc[0] : acc[Math.max(0, +(await promptSheet('ส่งไปบัญชีไหน (พิมพ์เลข)\n' + acc.map((a, i) => `${i + 1}. ${a.label}`).join('\n'), '1', { title: 'TikTok Auto' }) || 1) - 1)] || acc[0];
-      b.disabled = true; b.textContent = 'กำลังส่ง…';
-      try { const buf = await (await fetch(cwFileUrl(`clips/${c.id}.mp4`))).arrayBuffer(); await tt.importClip(target.id, `${c.id}-${CW.id}.mp4`, buf, [c.caption, (c.hashtags || []).join(' ')].filter(Boolean).join('\n\n')); toast(`ส่ง ${c.id} เข้าคิว TikTok Auto ของ ${target.label} แล้ว`, 'ok'); b.textContent = 'ส่งแล้ว'; }
-      catch (x) { toast(String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'bad'); b.disabled = false; b.textContent = 'ส่งไป TikTok Auto'; }
-    });
+  try { for (const f of ['/clipkit.js', '/clipcanvas.js', '/clipeditor.js']) if (!document.querySelector(`script[src="${f}"]`)) await loadJs(f); } catch (x) { return toast(x.message, 'bad'); }
+  const projects = [];
+  for (const c of (plan.clips || []).filter(c => c.end > c.start)) {
+    let proj = null; try { proj = await io.read(`clips/${c.id}.kproj.json`); } catch { /* ยังไม่มี */ }
+    if (!proj?.video?.length) proj = ClipKit.fromPlan({ source: plan.source, info: { duration: tr?.duration || c.end, width: tr?.width, height: tr?.height }, transcript: c.subs?.length ? { lines: c.subs } : tr, clip: c, music: null });
+    proj.title ||= c.title || c.id; projects.push({ id: c.id, title: c.title || c.id, proj });
+  }
+  if (!projects.length) return toast('ยังไม่มีคลิปใน clips/edit.json', 'bad');
+  const tt = window.astraDesktop?.tiktok;
+  ClipEditor.open({ projects,
+    resolve: p => !CW.local && CW.files?.some(f => f.path === p) ? cwFileUrl(p, 1) : null,
+    pickLocal: (name, kind) => new Promise(ok => { // ไฟล์ในเครื่อง: ให้ลูกค้ากดเลือกเอง (เบราว์เซอร์ต้องให้ผู้ใช้กด)
+      const ov = document.createElement('div'); ov.className = 'ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.65);display:grid;place-items:center';
+      ov.innerHTML = `<div style="background:var(--carbon);color:var(--porcelain);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px"><b>${kind === 'audio' ? 'เลือกเพลงประกอบ' : 'เลือกไฟล์วิดีโอต้นฉบับ'}</b>${name ? `<div class="muted" style="font-size:13px">${esc(name.split('/').pop())}</div>` : ''}<input type="file" accept="${kind === 'audio' ? 'audio/*' : 'video/*'}"><button type="button" class="btn out">ยกเลิก</button></div>`;
+      document.body.appendChild(ov);
+      ov.querySelector('input').onchange = e => { const f = e.target.files[0]; ov.remove(); if (!f) return ok(null); const url = URL.createObjectURL(f); ok(kind === 'audio' ? { url, name: f.name } : url); };
+      ov.querySelector('button').onclick = () => { ov.remove(); ok(null); };
+    }),
+    save: (id, proj) => io.write(`clips/${id}.kproj.json`, JSON.stringify(proj)),
+    reload: id => io.read(`clips/${id}.kproj.json`),
+    say: (text, id) => io.say(`[แก้คลิป ${id}] ลูกค้าขอในตัวตัดต่อ: ${text}\nแก้ไฟล์ clips/${id}.kproj.json โดยตรง (ไทม์ไลน์ v2 ตามรูปแบบในคำอธิบายเครื่องมือ video_clip) ห้ามสร้างไทม์ไลน์ใหม่ทับงานที่ลูกค้าแก้ไว้ ห้ามเรนเดอร์ แล้วสรุปสั้นๆ ว่าแก้อะไร`),
+    exportTo: tt ? async (blob, name, proj, id) => {
+      const st0 = await tt.state(), acc = (st0.accounts || []).filter(a => a.folder); if (!acc.length) throw new Error('เปิด TikTok Auto ในแอปแล้วเพิ่มบัญชีก่อน');
+      const c = (plan.clips || []).find(x => x.id === id) || {};
+      await tt.importClip(acc[0].id, name, await blob.arrayBuffer(), [proj.caption || c.caption, (proj.hashtags || c.hashtags || []).join(' ')].filter(Boolean).join('\n\n'));
+    } : null,
   });
 }
 

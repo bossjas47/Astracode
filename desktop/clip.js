@@ -129,7 +129,8 @@ const CLIP_TOOL = {
  Choose the style for the content: live selling = sale, review/teaching = pop or karaoke, calm/premium = minimal. Highlights = prices, numbers, product names, key benefits.
 3) action "project" {edit:"clips/edit.json"}: builds clips/<id>.kproj.json for each clip (timeline with fillers and long pauses cut, word-by-word captions, zooms, sound effects, music ducking). Tell the user to open the clip editor (button "แก้คลิป") to preview, adjust everything on the timeline and export the video on their device. Re-run after editing edit.json.
 4) action "render" {edit, only?}: desktop app only (renders mp4 files with ffmpeg on the user's computer).
-action "probe" {path}: duration/size only. Save captions and hashtags in edit.json and clips/captions.md.`,
+action "probe" {path}: duration/size only. Save captions and hashtags in edit.json and clips/captions.md.
+When the user asks for changes from the clip editor ("[แก้คลิป <id>] ..."), edit clips/<id>.kproj.json directly (do not rebuild it, keep their manual edits). Format: video[] segments {src,in,out (source seconds),speed,fit:"crop"|"blur",crop:{x,y,zoom},transition:{type:"none|fade|zoom|flash",dur}} played in order; captions {on,style,words:[{t,e,w,hl?,emoji?}],words_per?,custom?:{size,pos}}; zooms [{t,zoom,dur,ramp}]; texts [{t,e,text,style:"hook|tag|cta|label|sticker",x?,y?}]; audio {voice,music:{src,gain,duck}|null,sfx:[{t,kind:"whoosh|pop|ding|swoosh|click|boom",gain}]}; filter. t/e are seconds on the edited timeline (after cuts). When you remove or shorten a segment, shift later t/e values by the removed time.`,
     parameters: { type: 'object', properties: { action: { type: 'string', enum: ['analyze', 'project', 'render', 'probe'] }, path: { type: 'string' }, edit: { type: 'string' }, only: { type: 'array', items: { type: 'string' } } }, required: ['action'] },
   },
 };
