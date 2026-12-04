@@ -440,7 +440,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       body.thinking = { type: ef && !lostRc ? 'enabled' : 'disabled' };
       if (ef && !lostRc) body.reasoning_effort = { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef;
     }
-    if (m.effort === 'kimi') body.thinking = { type: effort ? 'enabled' : 'disabled' }; // Kimi K2.5+: เปิด/ปิดคิดอย่างเดียว ไม่มีระดับ
+    if (m.effort === 'kimi') body.thinking = { type: effort ? 'enabled' : 'disabled' }; // Kimi K2.5+ / Hunyuan / GLM: เปิด/ปิดคิดอย่างเดียว ไม่มีระดับ
+    if (m.effort === 'qwen') { body.enable_thinking = !!effort; body.thinking = { type: effort ? 'enabled' : 'disabled' }; } // Qwen (Alibaba Model Studio): enable_thinking เปิด/ปิดคิด · ส่ง thinking คู่ไว้เผื่อเกตเวย์ที่แปลงแบบนั้น
     const thinking = body.reasoning_effort || body.thinking?.type === 'enabled'; // โหมดคิดไม่รับพารามิเตอร์สุ่ม
     for (const k of ['seed', 'response_format', ...(thinking ? [] : ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'stop'])]) if (extra[k] !== undefined) body[k] = extra[k];
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });

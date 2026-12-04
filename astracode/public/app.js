@@ -889,7 +889,7 @@ const EFFORT_INFO = {
   max: ['Max', 'คิดเต็มที่ · ช้าสุด ใช้ลิมิตมากสุด'],
   on: ['Thinking', 'เปิดโหมดคิดก่อนตอบ'],
 };
-const DEFAULT_EFFORTS = { openai: ['', 'low', 'medium', 'high', 'xhigh'], anthropic: ['', 'low', 'medium', 'high', 'max'], deepseek: ['', 'low', 'medium', 'high', 'max'], kimi: ['', 'on'], gemini: ['', 'minimal', 'low', 'medium', 'high'], auto: ['', 'low', 'medium', 'high', 'max'] };
+const DEFAULT_EFFORTS = { openai: ['', 'low', 'medium', 'high', 'xhigh'], anthropic: ['', 'low', 'medium', 'high', 'max'], deepseek: ['', 'low', 'medium', 'high', 'max'], kimi: ['', 'on'], qwen: ['', 'on'], gemini: ['', 'minimal', 'low', 'medium', 'high'], auto: ['', 'low', 'medium', 'high', 'max'] };
 // ระดับการคิดที่ใช้กับโมเดลนี้: ผู้ใช้ที่ยังไม่เคยเลือกเอง (ไม่มี effort ในเครื่อง) เริ่มที่ Medium ถ้าโมเดลรองรับ
 // (เดิมเริ่มที่ Instant = Claude/Fable ไม่คิดก่อนตอบ งานยากออกมาด้อยกว่าเรียกโมเดลตรง) · คนที่เคยเลือก Instant เองยังได้ Instant
 function effortFor(m, cur) {
