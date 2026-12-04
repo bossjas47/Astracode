@@ -68,6 +68,10 @@ PAGES.developers = async () => {
       </div>
       <div class="band"><h2>โมเดลและราคา</h2><p class="muted">ราคาเป็นบาทต่อ 1M token · ส่ง <code>reasoning_effort</code> = low / high / max เพื่อให้โมเดลที่รองรับคิดก่อนตอบ</p>
         <div class="tw"><table class="tbl"><tr><th>model</th><th>Input</th><th>Output</th><th>Cache</th></tr>${pr.models.map(m => `<tr><td><code>${esc(slug(m.name))}</code>${m.promo ? ` <span class="pill sale">-${m.promo.pct}%</span>` : ''}${m.long ? `<br><small class="muted">input ตั้งแต่ ${m.long.k}K token ต่อคำขอ: Input/Cache ×${m.long.in} · Output ×${m.long.out}</small>` : ''}</td>${['in', 'out', 'cache'].map(k => `<td>${m.promo ? `<s class="muted">฿${money(m.promo[k])}</s> ` : ''}฿${money(m[k])}</td>`).join('')}</tr>`).join('')}</table></div></div>
+      <div class="band"><h2>Kyber Boost</h2>
+        <p class="muted">เปิดต่อ key ได้ที่แท็บ API Key ของฉัน → ตั้งค่า → Kyber Boost เมื่อเปิด ระบบจะต่อท้าย system prompt ของคุณด้วยกฎการทำงาน เช่น บอกวันที่ปัจจุบัน ให้คิดทีละขั้นก่อนตอบเรื่องคำนวณและโค้ด และให้ทำตามที่ขอเท่านั้น คำสั่งใน system prompt ของคุณยังมีลำดับสำคัญกว่าเสมอ</p>
+        <p class="muted">ถ้าข้อความผู้ใช้เป็นงานออกแบบหน้าเว็บหรือภาพ ระบบจะเพิ่มแนวทางการออกแบบให้อัตโนมัติ ข้อความที่ต่อท้ายยาวประมาณ 700 ตัวอักษรในงานทั่วไป และประมาณ 3,200 ตัวอักษรเมื่อเป็นงานออกแบบ คิดเป็น input token ตามราคาปกติ ไม่ต้องแก้โค้ดฝั่งคุณ</p>
+      </div>
       <div class="band"><h2>ตัวอย่างอื่นๆ</h2>
         <p class="muted">สร้างรูป (<code>POST /v1/images/generations</code>): ใช้ได้กับโมเดลประเภทสร้างรูปเท่านั้น คิดเงินต่อรูป ตอบกลับเป็น <code>b64_json</code> (หรือ <code>url</code> ถ้าผู้ให้บริการส่งลิงก์มา) รองรับ <code>n=1</code>, <code>size</code>, <code>quality</code></p>
         ${pre(['curl', `curl ${base}/images/generations \\\n  -H "Authorization: Bearer $ASTRA_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"IMAGE_MODEL","prompt":"a red fox in the snow","size":"1024x1024"}'`])}
