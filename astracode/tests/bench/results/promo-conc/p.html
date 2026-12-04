@@ -1,0 +1,60 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--h1:#7fe3f2;--h2:#a9adff;--h3:#f2a3cf;--h4:#f6dca0;--foil:conic-gradient(from 210deg,var(--h1),var(--h2),var(--h3),var(--h4),var(--h1))}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#000;color:#f2f2f2;font-family:Anuphan,sans-serif;padding:46px 56px;position:relative;overflow:hidden}
+.aur{position:absolute;inset:0;background:radial-gradient(600px 380px at 10% 4%,rgba(127,227,242,.15),transparent 70%),radial-gradient(620px 420px at 95% 30%,rgba(242,163,207,.13),transparent 70%),radial-gradient(700px 360px at 50% 70%,rgba(169,173,255,.10),transparent 70%)}
+.floor{position:absolute;left:0;right:0;top:300px;height:420px;overflow:hidden;-webkit-mask:linear-gradient(to top,#000 20%,transparent 90%)}
+.floor::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:160%;transform:perspective(420px) rotateX(64deg);background:repeating-linear-gradient(90deg,rgba(169,173,255,.2) 0 1px,transparent 1px 56px),repeating-linear-gradient(0deg,rgba(127,227,242,.16) 0 1px,transparent 1px 56px)}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.brand{display:flex;gap:12px;align-items:center;font-size:26px;font-weight:600}.brand img{width:42px;height:42px;border-radius:11px}
+.edge{border:1.5px solid transparent;background:linear-gradient(var(--fill,#000),var(--fill,#000)) padding-box,var(--foil) border-box}
+.tag{border-radius:999px;padding:7px 18px;font-size:17px;color:#e6e6e6;--fill:#050505}
+h1{position:relative;font-size:88px;line-height:1.05;letter-spacing:-3px;font-weight:700;margin-top:34px}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 40%,var(--h3) 75%,var(--h4));-webkit-background-clip:text;color:transparent}
+.lede{position:relative;font-size:27px;line-height:1.4;font-weight:500;color:#d6d6d6;margin-top:18px;max-width:960px}
+.lanes{position:relative;margin-top:30px;border-radius:22px;--fill:#06060a;padding:18px 26px}
+.lane{display:grid;grid-template-columns:150px 1fr 80px;gap:18px;align-items:center;padding:9px 0}
+.lane small{font:500 15px 'JetBrains Mono',monospace;color:#9a9a9a}
+.bar{height:12px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--h1),var(--h2),var(--h3))}
+.lane b{font:700 15px 'JetBrains Mono',monospace;color:var(--h1);text-align:right}
+.stats{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:30px}
+.st{border:1px solid rgba(255,255,255,.12);border-radius:20px;background:rgba(10,10,12,.86);padding:26px 22px}
+.st b{display:block;font:700 70px/1 'JetBrains Mono',monospace;letter-spacing:-3px;color:#fff}
+.st b.w{font-size:46px;letter-spacing:-1px;line-height:70px}
+.st h3{font-size:21px;font-weight:600;margin-top:14px}
+.st p{font-size:16.5px;color:#a8a8a8;line-height:1.5;margin-top:6px}
+h2{position:relative;font-size:19px;font-weight:600;color:#8d8d8d;margin-top:30px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.12)}
+ul{position:relative;list-style:none;padding:0}
+li{display:grid;grid-template-columns:210px 1fr;gap:20px;padding:15px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:18.5px;line-height:1.5;color:#c9c9c9}
+li b{font-weight:600;color:#fff}
+.foot{position:absolute;left:56px;right:56px;bottom:34px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:13px;color:#777;line-height:1.5}
+.cta{border-radius:999px;padding:12px 24px;font-size:19px;font-weight:600;white-space:nowrap;--fill:#050505}
+</style></head><body><div class="aur"></div><div class="floor"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="tag edge">ทำงานพร้อมกัน</span></div>
+<h1>สั่งหลายงาน<br><em>ไม่ต้องรอคิว</em></h1>
+<p class="lede">เปิดหลายแชตให้ตอบพร้อมกัน หรือต่อ API กับ Claude Code และ OpenCode<br>ที่แตก sub-agent หลายตัวทำงานในเวลาเดียวกัน</p>
+<div class="lanes edge">
+  <div class="lane"><small>แชต 1</small><div class="bar"><i style="width:82%"></i></div><b>กำลังตอบ</b></div>
+  <div class="lane"><small>แชต 2</small><div class="bar"><i style="width:57%"></i></div><b>กำลังตอบ</b></div>
+  <div class="lane"><small>แชต 3</small><div class="bar"><i style="width:36%"></i></div><b>กำลังตอบ</b></div>
+  <div class="lane"><small>sub-agent A</small><div class="bar"><i style="width:91%"></i></div><b>API</b></div>
+  <div class="lane"><small>sub-agent B</small><div class="bar"><i style="width:64%"></i></div><b>API</b></div>
+  <div class="lane"><small>sub-agent C</small><div class="bar"><i style="width:28%"></i></div><b>API</b></div>
+</div>
+<div class="stats">
+  <div class="st"><b>3</b><h3>แชตตอบพร้อมกัน</h3><p>ต่อบัญชี บนเว็บและแอป</p></div>
+  <div class="st"><b class="w">ไม่จำกัด</b><h3>API ที่ใช้ลิมิตแพลน</h3><p>ไม่จำกัดจำนวนคำขอพร้อมกัน สูงสุด 60 คำขอต่อนาทีต่อคีย์</p></div>
+  <div class="st"><b>8</b><h3>API แบบจ่ายจาก Wallet</h3><p>คำขอพร้อมกันต่อบัญชี</p></div>
+</div>
+<h2>ฟีเจอร์ที่ทำงานขนานกันอยู่แล้ว</h2>
+<ul>
+<li><b>Deep research</b><span>ทีม AI ค้นเว็บทุกหัวข้อพร้อมกัน แล้วสรุปเป็นรายงานเดียว สั่งแล้วปิดแอปได้</span></li>
+<li><b>โหมดเทพ</b><span>3 โมเดลตอบคำถามเดียวกันพร้อมกัน แล้วรวมเป็นคำตอบที่ดีที่สุด</span></li>
+<li><b>ทีม Agent</b><span>หัวหน้าแบ่งงาน ลูกทีมแก้คนละไฟล์พร้อมกัน แล้วมีผู้ตรวจรวมผล</span></li>
+</ul>
+<div class="foot"><p>ตัวเลขเป็นเพดานที่ตั้งไว้ในระบบ ณ วันที่ 4 ธ.ค. 2026 · Deep research และโหมดเทพใช้ได้กับแพลนที่ชำระเงิน</p><span class="cta edge">kyber.hypatir.dev</span></div>
+</body></html>
