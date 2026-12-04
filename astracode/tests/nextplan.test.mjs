@@ -37,3 +37,14 @@ test('recurring plan under 80% gets no next_plan (no nagging); at 80% it does', 
   const me = (await t.json('/api/me', { cookie: u.cookie })).data;
   assert.equal(me.next_plan.id, plus.id); assert.equal(me.next_plan.x, 2.1);
 });
+
+test('a plan missing models the user has now is skipped (Go → Lite lost ChatGPT Sol in prod)', async () => {
+  const t = await makeEnv(); await t.json('/api/version');
+  const m = n => t.DB.raw.prepare("INSERT INTO models (name,provider,api_model,base_url,key_name,cost_in,cost_out,active,public) VALUES (?,'openai','m','x','K',1,1,1,1) RETURNING id").get(n).id;
+  const sol = m('ChatGPT 6.1 Sol'), ds = m('DeepSeek'), off = m('Old'); t.DB.raw.prepare('UPDATE models SET active=0 WHERE id=?').run(off);
+  const go = addPlan(t.DB, { name: 'Go', price: 69, limit_week: 34.5, sort: 1, models: [sol, ds, off] }); t.DB.raw.prepare('UPDATE plans SET once=1 WHERE id=?').run(go.id);
+  addPlan(t.DB, { name: 'Lite', price: 169, limit_week: 84.51, sort: 2, models: [ds] });
+  const plus = addPlan(t.DB, { name: 'Plus', price: 349, limit_week: 174.51, sort: 3, models: [sol, ds] }); // ไม่มีโมเดลที่ปิดแล้วก็ยังนับว่าครบ
+  const { nextPlan } = await import('../src/trial.js');
+  assert.equal((await nextPlan(t.env, go)).id, plus.id);
+});
