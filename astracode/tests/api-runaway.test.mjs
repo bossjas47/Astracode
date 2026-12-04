@@ -1,0 +1,29 @@
+// โมเดลวนลูปพ่นซ้ำไม่จบ: API ต้องตัดเอง จบด้วย finish_reason=length ไม่ปล่อยให้กินลิมิต/เงินลูกค้าเป็นสิบนาที
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeEnv, addModel, fakeModel, sha } from './helpers.mjs';
+import { loopy } from '../src/api.js';
+
+test('loopy: catches a repeating tail, ignores normal varied text', () => {
+  assert.ok(loopy('I will now fix the file and continue. '.repeat(400)));
+  const varied = Array.from({ length: 600 }, (_, i) => `line ${i}: value=${(i * 7919) % 1000} ok`).join('\n');
+  assert.ok(!loopy(varied));
+});
+
+test('api: a model stuck repeating itself is cut with finish_reason length and the stream closes', async () => {
+  let closed = false;
+  const fm = await fakeModel((q, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const iv = setInterval(() => { if (closed) return; res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'Let me continue working on the task now. ' } }] }) + '\n\n'); }, 1);
+    res.on('close', () => { closed = true; clearInterval(iv); });
+  });
+  const t = await makeEnv({ K: 'k' }); addModel(t.DB, { name: 'Loopy One', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'loopy-one', stream: true, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });
+  const txt = await r.text(); await Promise.all(t.ctx.pending);
+  assert.match(txt, /"finish_reason":"length"/); assert.match(txt, /\[DONE\]/);
+  assert.ok(txt.length < 200000, 'cut early: ' + txt.length);
+  const ev = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='error' ORDER BY id DESC").get(); assert.match(ev.detail, /ตัดคำตอบ \(loop\)/);
+  fm.close();
+});

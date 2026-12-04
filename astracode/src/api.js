@@ -427,6 +427,9 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // โมเดล error ก่อนตอบ: ต้องคืนช่อง Wallet ด้วย (เดิมค้าง 3 นาที → OpenCode ลองซ้ำจนช่องเต็ม 8 ช่อง)
     ctx.waitUntil((async () => {
       let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = ''; let kaAt = Date.now();
+      // กันโมเดลวนลูป (เคสจริง: 6.2 Sol Uncen พ่นซ้ำ 15 นาที ~850K token กินลิมิตแพลน 17 หน่วย): ตัดเมื่อข้อความวนซ้ำ / ยาวเกิน / นานเกิน แล้วจบด้วย finish_reason=length
+      let tail = '', runaway = null; const t0s = Date.now(), outCap = maxTokens ? maxTokens * 8 + 4000 : (+env.API_OUT_CAP || 600000), timeCap = +env.API_TIME_CAP_MS || 600e3;
+      const guard = s => { if (!s) return; tail = (tail + s).slice(-12000); if (outChars > outCap) runaway = 'length'; else if (Date.now() - t0s > timeCap) runaway = 'time'; else if (tail.length >= 6000 && loopy(tail)) runaway = 'loop'; };
       try {
         for (let attempt = 0; attempt <= FB_HOPS; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal);
@@ -434,16 +437,18 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
-              if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); }
-              if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); }
+              if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
+              if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); guard(e.th); }
               if (e.sig) await chunk({ reasoning_signature: e.sig });
               if (e.tc_start) { const idx = tcCount++; anthIdx.set(e.tc_start.index, idx); await chunk({ tool_calls: [{ index: idx, id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }] }); }
-              if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); } }
+              if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); guard(e.tc_delta.args); } }
               if (e.tc) { outChars += JSON.stringify(e.tc).length; tcCount = Math.max(tcCount, e.tc.length); await chunk({ tool_calls: e.tc }); }
               if (e.stop_reason) finishReason = e.stop_reason;
               if (e.usage) usage = e.usage;
+              if (runaway) break;
             }
             wd.done();
+            if (runaway) { finishReason = 'length'; upstream.abort(); await event(env, 'error', activeModel.id, `api: ตัดคำตอบ (${runaway}) ${outChars} ตัวอักษร ${Math.round((Date.now() - t0s) / 1000)} s`).catch(() => {}); break; }
             if (!sentAny && !gone && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
             break;
           } catch (e0) {
@@ -578,6 +583,8 @@ export function anthropicToChat(b) {
   if (b.thinking?.type === 'enabled') { const bt = +b.thinking.budget_tokens || 0; o.reasoning_effort = bt <= 2048 ? 'low' : bt <= 8192 ? 'medium' : 'high'; }
   return o;
 }
+// ข้อความท้ายวนซ้ำ: ชิ้นท้าย 200 ตัวอักษรโผล่ซ้ำ ≥8 ครั้งใน 12K ตัวท้าย หรือครึ่งหลังซ้ำครึ่งก่อนเป๊ะ
+export const loopy = t => { const n = t.slice(-200); if (n.trim().length < 40) return false; let c = 0, i = -1; while ((i = t.indexOf(n, i + 1)) !== -1) if (++c >= 8) return true; const h = t.slice(-3000); return h === t.slice(-6000, -3000); };
 export const aStop = r => ({ stop: 'end_turn', length: 'max_tokens', tool_calls: 'tool_use', max_tokens: 'max_tokens' })[r] || 'end_turn';
 export async function anthropicErr(res) { // error ของ chat/completions → รูปแบบ error ของ Anthropic
   const d = await res.json().catch(() => ({})), t = d.error?.type, st = res.status;
