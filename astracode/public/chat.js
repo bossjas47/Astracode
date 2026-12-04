@@ -112,11 +112,19 @@ async function walletOn() {
 document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
 function notice(u) {
   if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} <a class="btn out sm" href="/plans">Upgrade</a></div>`;
+    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
   if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿10)</a></div>`;
-  return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · <a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a></div>` : '';
+  return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}</div>` : '';
+}
+// แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
+function upNext(link) {
+  const n = me.next_plan; if (!n) return '';
+  const o = me.trial_offer, price = o ? Math.round(n.price * (100 - o.pct) / 100) : n.price;
+  const href = `/plans?plan=${n.id}${o ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
+  const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${o.pct}%)` : ''}`;
+  return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
 function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
@@ -1181,7 +1189,7 @@ async function stream(body, signal, onData) {
   const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(body) });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
-    if (r.status === 429 && 'pct4h' in d) setUsage(d);
+    if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
     if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
     throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status });
   }

@@ -36,3 +36,13 @@ export async function trialOffer(env, uid, now = Date.now()) {
   const r = await env.DB.prepare('SELECT o.code, o.trial_end FROM trial_offers o JOIN coupons c ON c.code=o.code WHERE o.user_id=? AND c.used < c.max_uses AND c.active=1 AND c.expires > ?').bind(uid, now).first();
   return r ? { code: r.code, pct: TRIAL_PCT, exp: r.trial_end + 3 * DAY, trial_end: r.trial_end } : null;
 }
+
+// แพลนถัดไปที่ควรแนะนำ (ป๊อปอัปตอนลิมิตใกล้เต็ม/เต็ม): แพลนรายเดือนที่ถูกที่สุดซึ่งลิมิตมากกว่าแพลนปัจจุบัน ไม่นับแพลนทีม
+// ข้อมูล 3 ธ.ค.: 82 ใน 86 คนที่แพลนหมดแล้วไม่ต่อเป็น Go (ซื้อได้ครั้งเดียว) และ 20 คนใช้ลิมิตครบ แต่หน้าลิมิตเต็มมีแค่ปุ่ม Upgrade เฉยๆ
+let plansCache = null;
+export async function nextPlan(env, plan, now = Date.now()) {
+  if (!plan || plan._team) return null;
+  if (!plansCache || plansCache.db !== env.DB || plansCache.exp < now) plansCache = { db: env.DB, exp: now + 60e3, rows: (await env.DB.prepare('SELECT id,name,price,limit_week FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 AND COALESCE(per_seat,0)=0 AND COALESCE(seats,0)<=1 ORDER BY price').all()).results };
+  const cur = +plan.limit_week || 0, n = plansCache.rows.find(p => p.id !== plan.id && p.limit_week > cur && (p.price > (+plan.price || 0) || plan.once));
+  return n ? { id: n.id, name: n.name, price: n.price, x: cur > 0 ? Math.round(n.limit_week / cur * 10) / 10 : null } : null;
+}
