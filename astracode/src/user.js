@@ -362,6 +362,15 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/google' && M === 'GET') return googleStatus(env, u);
   if (path === '/api/google' && M === 'DELETE') return googleDisconnect(env, u);
   if (path === '/api/google/connect' && M === 'GET') return googleConnectStart(env, origin(req, env), u, url.searchParams.get('popup') === '1');
+  if (path === '/api/adult' || path === '/api/adult/accept') { // ยอมรับเงื่อนไขสื่อ 18+ (Red Hot) ครั้งเดียว
+    const { adultOk, ensureAdultCol } = await import('./redhot.js');
+    if (M === 'GET') return json({ accepted: await adultOk(env, u.id) });
+    if (M === 'POST' && path === '/api/adult/accept') {
+      const b = await req.json().catch(() => ({})); if (b.confirm !== true) return err('ต้องยืนยันว่าอายุ 18 ปีขึ้นไปและยอมรับเงื่อนไข');
+      await ensureAdultCol(env); await env.DB.prepare('UPDATE users SET adult_ok=? WHERE id=? AND adult_ok IS NULL').bind(Date.now(), u.id).run();
+      return json({ accepted: true });
+    }
+  }
   if (path.startsWith('/api/videos')) { const { videoApi } = await import('./video.js'); const r = await videoApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);

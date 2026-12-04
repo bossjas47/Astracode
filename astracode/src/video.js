@@ -9,7 +9,7 @@ export const VIDEO_BASE = 'https://api.maxplus-ai.cc', VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let vReady = null;
 export const ensureVideos = env => vReady ||= env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id)')])
-  .then(() => Promise.all(['chat_id INTEGER', 'duration INTEGER'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})))).catch(e => { vReady = null; throw e; });
+  .then(() => Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})))).catch(e => { vReady = null; throw e; });
 export const VIDEO_MAX_S = 30, VIDEO_IMGS = 9, VIDEO_AUDIOS = 3;
 // เครื่องมือของ AI (แชต / Code / Kyber Harness): สร้างวิดีโอในเซสชันนั้นเลย · ราคาเหมาต่อคลิป (ไม่ขึ้นกับความยาว)
 export const videoToolDef = price => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (1080p, 4-30 seconds, Seedance) when the user asks for a video/clip/animation. Costs ฿${price} per clip from the user's Wallet, refunded automatically if it fails, so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
@@ -35,7 +35,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
     if (!r.ok) throw new Error(await upErr(r));
     const d = await r.json(); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();
-  } catch (e) { await refund(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + e.message); throw Object.assign(new Error('เริ่มสร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว): ' + e.message), { status: 502 }); }
+  } catch (e) { await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + e.message); throw Object.assign(new Error('เริ่มสร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว): ' + e.message), { status: 502 }); }
   return { id: v.id, price: c.price, balance: took.balance, duration };
 }
 // เรียกจากลูปเครื่องมือของแชต/Code
@@ -52,36 +52,38 @@ export async function videoConf(env) {
 const up = (c, p, init = {}) => fetch(VIDEO_BASE + p, { ...init, headers: { authorization: 'Bearer ' + c.key, ...(init.body ? { 'content-type': 'application/json' } : {}) }, signal: AbortSignal.timeout(30e3) });
 const upErr = async r => { const d = await r.json().catch(() => ({})); return `${r.status}: ${String(d.error?.message || d.error || d.message || d.code || 'request failed').slice(0, 200)}`; };
 
-async function refund(env, v, why) {
+export async function refundVideo(env, v, why) {
   const now = Date.now();
   const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged").bind(String(why).slice(0, 300), now, v.id).first();
   if (!done?.charged) return;
   const b = await env.DB.prepare('UPDATE users SET balance=balance+? WHERE id=? RETURNING balance').bind(done.charged, v.user_id).first();
-  await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #' + v.id, now).run();
+  await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', (v.kind === 'image' ? 'คืนเงินรูปที่สร้างไม่สำเร็จ #' : 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #') + v.id, now).run();
 }
 // ถามสถานะจากผู้ให้บริการ · เสร็จ = ดาวน์โหลด mp4 เก็บ R2 · ล้มเหลว = คืนเงิน
 export async function checkVideo(env, v, c) {
   if (!['queued', 'processing'].includes(v.status) || !v.upstream_id) return v;
   if (v.checked_at && Date.now() - v.checked_at < 8000) return v;
   await env.DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(Date.now(), v.id).run();
-  if (Date.now() - v.created_at > 60 * 60e3) { await refund(env, v, 'ใช้เวลานานเกิน 1 ชั่วโมง'); return { ...v, status: 'failed' }; }
-  const r = await up(c, '/v1/videos/' + encodeURIComponent(v.upstream_id)).catch(() => null); if (!r?.ok) return v;
-  const d = await r.json().catch(() => ({}));
-  if (d.status === 'failed') { await refund(env, v, d.error?.message || 'ผู้ให้บริการสร้างไม่สำเร็จ'); return { ...v, status: 'failed' }; }
-  if (['completed', 'succeeded'].includes(d.status) && !d.output?.url) return v; // เสร็จแต่ยังไม่มีลิงก์: รอรอบหน้า
-  if (d.status === 'completed' || d.status === 'succeeded' || (d.output?.url && !['queued', 'processing'].includes(d.status))) {
-    const outUrl = d.output.url.startsWith('/') ? VIDEO_BASE + d.output.url : d.output.url;
+  if (Date.now() - v.created_at > 60 * 60e3) { await refundVideo(env, v, 'ใช้เวลานานเกิน 1 ชั่วโมง'); return { ...v, status: 'failed' }; }
+  const r = await up(c, (v.kind === 'image' ? '/v1/images/' : '/v1/videos/') + encodeURIComponent(v.upstream_id)).catch(() => null); if (!r?.ok) return v;
+  const d = await r.json().catch(() => ({})), oUrl = d.output?.url || d.data?.[0]?.url || d.video?.url || d.url; // รูป (Red Hot) ส่งผลใน data[0].url
+  if (d.status === 'failed') { await refundVideo(env, v, d.error?.message || 'ผู้ให้บริการสร้างไม่สำเร็จ'); return { ...v, status: 'failed' }; }
+  if (['completed', 'succeeded'].includes(d.status) && !oUrl) return v; // เสร็จแต่ยังไม่มีลิงก์: รอรอบหน้า
+  if (d.status === 'completed' || d.status === 'succeeded' || (oUrl && !['queued', 'processing', 'pending', 'running', 'in_progress'].includes(d.status))) {
+    const outUrl = oUrl.startsWith('/') ? VIDEO_BASE + oUrl : oUrl;
     const sameHost = outUrl.startsWith(VIDEO_BASE + '/') || outUrl === VIDEO_BASE;
     const f = await fetch(outUrl, sameHost ? { headers: { authorization: 'Bearer ' + c.key } } : undefined).catch(() => null);
     if (!f?.ok) return v; // ลองใหม่รอบหน้า
-    await env.SLIPS.put(`video/${v.user_id}/${v.id}.mp4`, await f.arrayBuffer(), { httpMetadata: { contentType: 'video/mp4' } });
-    await env.DB.prepare("UPDATE videos SET status='done', updated_at=? WHERE id=?").bind(Date.now(), v.id).run();
-    return { ...v, status: 'done' };
+    const mime = v.kind === 'image' ? (/^image\/(png|jpeg|webp|gif)/.exec(f.headers.get('content-type') || '')?.[0] || 'image/png') : 'video/mp4';
+    await env.SLIPS.put(fileKey(v), await f.arrayBuffer(), { httpMetadata: { contentType: mime } });
+    await env.DB.prepare("UPDATE videos SET status='done', mime=?, updated_at=? WHERE id=?").bind(mime, Date.now(), v.id).run();
+    return { ...v, status: 'done', mime };
   }
   if (d.status && d.status !== v.status) await env.DB.prepare('UPDATE videos SET status=?, updated_at=? WHERE id=?').bind(d.status === 'queued' ? 'queued' : 'processing', Date.now(), v.id).run();
   return v;
 }
-const pub = v => ({ id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null });
+export const fileKey = v => `video/${v.user_id}/${v.id}.${v.kind === 'image' ? 'img' : 'mp4'}`;
+const pub = v => ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null });
 
 export async function videoApi(req, env, u, path, M) {
   if (!path.startsWith('/api/videos')) return null;
@@ -99,10 +101,11 @@ export async function videoApi(req, env, u, path, M) {
   let v = await DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!v) return err('ไม่พบวิดีโอ', 404);
   if (!m[2] && M === 'GET') { if (c.key && env.SLIPS) v = await checkVideo(env, v, c); return json(pub(v)); }
   if (m[2] && M === 'GET') {
-    const o = v.status === 'done' && env.SLIPS && await env.SLIPS.get(`video/${v.user_id}/${v.id}.mp4`); if (!o) return err('ไม่พบไฟล์', 404);
-    return new Response(o.body, { headers: { 'content-type': 'video/mp4', 'content-disposition': `inline; filename="kyber-video-${v.id}.mp4"`, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' } });
+    const o = v.status === 'done' && env.SLIPS && await env.SLIPS.get(fileKey(v)); if (!o) return err('ไม่พบไฟล์', 404);
+    const img = v.kind === 'image', mime = img ? v.mime || 'image/png' : 'video/mp4', ext = img ? (mime.split('/')[1] || 'png').replace('jpeg', 'jpg') : 'mp4';
+    return new Response(o.body, { headers: { 'content-type': mime, 'content-disposition': `inline; filename="kyber-${img ? 'image' : 'video'}-${v.id}.${ext}"`, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' } });
   }
-  if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(`video/${v.user_id}/${v.id}.mp4`).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
+  if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
   return err('not found', 404);
 }
 // cron: งานที่ลูกค้าปิดหน้าไปแล้ว ยังเก็บไฟล์/คืนเงินให้ครบ
@@ -132,6 +135,6 @@ export async function videoV1(req, env, k, path) {
   await ensureVideos(env); const c = await videoConf(env);
   let v = await env.DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=?').bind(+m[1], k.id).first(); if (!v) return out({ error: { message: 'video not found' } }, 404);
   if (c.key && env.SLIPS) v = await checkVideo(env, v, c);
-  if (m[2]) { const o = v.status === 'done' && await env.SLIPS.get(`video/${v.user_id}/${v.id}.mp4`); return o ? new Response(o.body, { headers: { 'content-type': 'video/mp4', ...V1_CORS } }) : out({ error: { message: 'not ready' } }, 409); }
+  if (m[2]) { const o = v.status === 'done' && await env.SLIPS.get(fileKey(v)); return o ? new Response(o.body, { headers: { 'content-type': v.kind === 'image' ? v.mime || 'image/png' : 'video/mp4', ...V1_CORS } }) : out({ error: { message: 'not ready' } }, 409); }
   return out({ id: String(v.id), object: 'video', status: v.status === 'done' ? 'completed' : v.status, error: v.error ? { message: v.error } : null, output: v.status === 'done' ? { url: `/v1/videos/${v.id}/content` } : null });
 }

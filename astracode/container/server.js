@@ -33,6 +33,7 @@ const COWORK_TOOLS = [
   fnT('ask_user', 'Ask the user ONE question when the task is unclear or a decision is theirs (which file, which option, missing info, permission to delete/overwrite). Give 2-4 short options when you can. Waits for the answer (up to 20 minutes).', { question: S('The question, in the user\'s language'), options: { type: 'array', items: { type: 'string' }, description: '2-4 short choices (optional)' } }, ['question']),
   fnT('generate_image', 'Create a picture (illustration, banner, product shot, slide image) with the image generator and save it as a PNG in the task folder.', { prompt: S('Detailed English description'), path: S('Where to save, e.g. images/cover.png') }, ['prompt']),
   fnT('generate_video', 'Create a video clip (1080p, 4-30 s) and save it as an MP4 in the task folder. Costs a flat price per clip from the user\'s Wallet (refunded if it fails), so only when the user asked for a video. Takes 1-5 minutes.', { prompt: S('Detailed English scene description: subject, action, camera, lighting, mood'), duration: { type: 'integer', description: '4-30 seconds' }, aspect: { type: 'string', enum: ['16:9', '9:16'] }, images: { type: 'array', items: { type: 'string' }, description: 'Up to 9 reference image paths in the task folder' }, audios: { type: 'array', items: { type: 'string' }, description: 'Up to 3 reference audio paths' }, path: S('Where to save, e.g. videos/ad.mp4') }, ['prompt']),
+  fnT('adult_media', 'Create an 18+ adult image or short video clip (Red Hot) and save it in the task folder, only when the user asked for adult visual content. Paid per job from the user\'s Wallet (refunded if it fails); the price depends on quality, resolution and seconds. Everyone shown must be a clearly adult fictional person: never minors, school settings or childlike looks, never a real or famous person, never non-consensual acts.', { kind: { type: 'string', enum: ['image', 'video'] }, prompt: S('Detailed English visual description'), quality: { type: 'string', enum: ['eco', 'standard', 'pro'] }, resolution: { type: 'string', enum: ['480p', '720p', '1080p'] }, duration: { type: 'integer' }, aspect: { type: 'string', enum: ['16:9', '9:16', '1:1'] }, path: S('Where to save, e.g. media/scene.mp4') }, ['kind', 'prompt']),
   fnT('remember', 'Save ONE lasting fact about this user for future Harness tasks (brand name/colors, company info, preferred style, recurring recipients, things they liked or disliked). Not for one-off task details. Never save secrets or sensitive personal data (passwords, ID/bank numbers, health, finances, religion, politics) or anything the user asked you to forget. Keep it short.', { fact: S('One short fact in the user\'s language') }, ['fact']),
   fnT('look_at_image', 'Look at an image or scanned document in the task folder (receipt, photo of a form, chart, screenshot) and get its text and description. Use it for OCR before working with the numbers.', { path: S('Image path (.png .jpg .jpeg .webp)'), question: S('What to extract, e.g. "all line items and totals as a table"') }, ['path']),
   fnT('save_to_drive', 'Upload a file from the task folder to the user\'s Google Drive (needs Google connected on the website). Office files can be converted to Google Docs/Sheets/Slides.', { path: S('File path'), convert: { type: 'boolean' } }, ['path']),
@@ -99,7 +100,7 @@ async function turn(o, before) {
   const gTool = suffix => conn.find(x => x.function.name.endsWith('_' + suffix))?.function.name;
   const mcpCall = async (name, args) => { const d = await (await api('/v1/mcp/call', { method: 'POST', body: JSON.stringify({ name, args }) })).json().catch(() => ({})); return String(d.text ?? d.error?.message ?? 'Error: no answer'); };
   const readB64 = async p => { const f = ws.abs(p); if (!ws.inside(f)) throw new Error('path must be inside the task folder'); const b = await fs.readFile(f); if (b.length > 15e6) throw new Error('file is over 15MB'); return b.toString('base64'); };
-  const extra = o.cowork ? [...(OFFICE ? OFFICE.OFFICE_TOOLS : []), ...(BROWSER ? [BROWSER.BROWSER_TOOL] : []), ...COWORK_TOOLS, ...conn] : [];
+  const extra = o.cowork ? [...(OFFICE ? OFFICE.OFFICE_TOOLS : []), ...(BROWSER ? [BROWSER.BROWSER_TOOL] : []), ...COWORK_TOOLS.filter(t => o.adult || t.function.name !== 'adult_media'), ...conn] : [];
   const call = async (n, a) => {
     if (o.cowork && OFFICE && (n === 'make_document' || n === 'read_document')) { const f = ws.abs(a.path); if (!ws.inside(f)) return 'Error: path must be inside the task folder'; return n === 'read_document' ? OFFICE.readDocument(f) : OFFICE.makeDocument(f, a, { pdf: BROWSER?.htmlToPdf, root: ROOT }); }
     if (o.cowork && n.startsWith('rmcp_')) return mcpCall(n, a);
@@ -134,6 +135,25 @@ async function turn(o, before) {
         }
       }
       return 'Error: the video is still processing after ~16 minutes; it will appear in the website\'s video list when done';
+    }
+    if (o.cowork && o.adult && n === 'adult_media') { // รูป/คลิป 18+ (เฉพาะงานที่ใช้โมเดล Uncen) · ต้องยอมรับเงื่อนไข 18+ บนเว็บครั้งแรก
+      const r = await api('/v1/adult', { method: 'POST', body: JSON.stringify({ kind: a.kind, prompt: a.prompt, quality: a.quality, resolution: a.resolution, duration: a.duration, aspect: a.aspect, user_text: String(o.prompt || '').slice(0, 2000) }) }), d = await r.json().catch(() => ({}));
+      if (d.error?.type === 'consent_required') { events.push({ type: 'text', text: 'ต้องยอมรับเงื่อนไข 18+ ก่อนสร้างรูปหรือคลิป\n\n[[adult-consent]]', t: Date.now() }); return 'Error: the user has not accepted the 18+ terms. A card with an accept button is now shown to them; tell them to press it and send the request again. Do not retry now.'; }
+      if (!r.ok) return 'Error: ' + (d.error?.message || 'HTTP ' + r.status);
+      const img = d.object === 'image'; events.push({ type: 'info', text: `กำลังสร้าง${img ? 'รูป' : 'คลิป'} 18+ #${d.id}${img ? '' : ` (${d.duration} วินาที ${d.resolution})`} · ฿${d.charged_thb}`, t: Date.now() });
+      for (let i = 0; i < 100; i++) {
+        await new Promise((ok, no) => { const tm = setTimeout(ok, 10000); ac.signal.addEventListener('abort', () => { clearTimeout(tm); no(new Error('หยุดแล้ว')); }, { once: true }); });
+        const s = await (await api('/v1/videos/' + d.id)).json().catch(() => ({}));
+        if (s.status === 'failed') return 'Error: generation failed (refunded): ' + (s.error?.message || '');
+        if (s.status === 'completed') {
+          const f = await api('/v1/videos/' + d.id + '/content'); if (!f.ok) continue;
+          const ext = img ? ((f.headers.get('content-type') || '').split('/')[1] || 'png').replace('jpeg', 'jpg') : 'mp4';
+          const rel = String(a.path || `media/${img ? 'image' : 'video'}-${d.id}.${ext}`).replace(/^\/+/, ''), abs = ws.abs(rel); if (!ws.inside(abs)) return 'Error: path must be inside the task folder';
+          await fs.mkdir(path.dirname(abs), { recursive: true }); await fs.writeFile(abs, Buffer.from(await f.arrayBuffer()));
+          events.push({ type: img ? 'shot' : 'video', path: rel, t: Date.now() }); return `Saved ${img ? 'image' : 'video'} ${rel}`;
+        }
+      }
+      return 'Error: still processing after ~16 minutes; it will appear in the website\'s media list when done';
     }
     if (o.cowork && n === 'remember') { const r = await api('/v1/cowork/memory', { method: 'POST', body: JSON.stringify({ fact: a.fact }) }); return r.ok ? 'Saved to the user\'s Harness memory.' : 'Error: could not save memory'; }
     if (o.cowork && CLIP && n === 'video_clip') { const t0 = Date.now(); try { return await CLIP.clipTool(a, { root: ROOT, api, signal: ac.signal, events }); } catch (e) { return 'Error: ' + e.message; } finally { if (a.action !== 'probe') api('/v1/cowork/usage', { method: 'POST', body: JSON.stringify({ seconds: Math.round((Date.now() - t0) / 1000) }) }).catch(() => {}); } } // เวลาเครื่องที่ใช้ตัดคลิป หักลิมิตตามต้นทุนจริง

@@ -93,7 +93,7 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
   const memory = await memOf(env, u.id).catch(() => '');
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
-  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
+  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, adult: await import('./redhot.js').then(R => R.rhEligible(m) && R.rhConf(env)).then(c => !!c?.enabled).catch(() => false), follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
 }
 

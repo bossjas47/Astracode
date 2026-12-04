@@ -128,7 +128,8 @@ export async function cron(env) {
   await step('schedules', () => cronSchedules(env, now));
   await step('claude-credit', () => remindClaudeCredits(env, now));
   await step('meetings', () => import('./meetings.js').then(m => m.meetCron(env, now, log))); // AI ประชุม: ถอดช่วงที่ค้าง สรุป ลบเสียงเก่า 30 วัน
-  await step('videos', () => import('./video.js').then(m => m.cronVideos(env))); // วิดีโอที่ลูกค้าปิดหน้าไป: เก็บไฟล์/คืนเงินให้ครบ
+  await step('videos', () => import('./video.js').then(m => m.cronVideos(env)));
+  if (new Date(now + BKK).getUTCHours() === 5) await step('redhot-sync', () => import('./redhot.js').then(m => m.syncRedHot(env))); // สูตรราคา Red Hot จาก maxplus วันละครั้ง // วิดีโอที่ลูกค้าปิดหน้าไป: เก็บไฟล์/คืนเงินให้ครบ
   await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 15% (Pro ขึ้นไป 10%) // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
   // 4.5) เช็กสุขภาพโมเดลที่ไม่มีใครใช้ในชั่วโมงที่ผ่านมา (ยิงข้อความสั้นมาก) · แอดมินปิดได้ที่ health_check
   if ((await getSetting(env, 'health_check')) === '1') await healthCheck(env).catch(e => console.log('health', e.message)); // ปิดเป็นค่าเริ่มต้น: ยิงโมเดลจริงทุกชั่วโมงเสียเครดิต upstream

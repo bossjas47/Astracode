@@ -1727,18 +1727,35 @@ async function disablePush() {
 }
 
 // ---------- วิดีโอที่ AI สร้างในแชต / Code [[vid:id]]: การ์ดที่เช็กสถานะเองจนเสร็จ แล้วเล่นได้ทันที ----------
-const VID_RE = /\[\[vid:(\d+)\]\]/g;
+const VID_RE = /\[\[vid:(\d+)\]\]|\[\[adult-consent\]\]/g;
 const vidStrip = t => String(t || '').replace(VID_RE, '');
-const vidCards = t => [...new Set([...String(t || '').matchAll(VID_RE)].map(m => m[1]))].map(id => `<div class="vid-card" data-vid="${id}"><div class="vid-wait"><span class="cw-spin"></span> กำลังสร้างวิดีโอ… ประมาณ 1–5 นาที</div></div>`).join('');
+const ADULT_TERMS = ['คุณอายุ 18 ปีบริบูรณ์ขึ้นไป', 'สื่อ 18+ อาจผิดกฎหมายในประเทศที่คุณอยู่ (ในไทย การผลิตหรือเผยแพร่สื่อลามกมีโทษตามประมวลกฎหมายอาญามาตรา 287 และ พ.ร.บ.คอมพิวเตอร์ฯ) คุณรับความเสี่ยงและรับผิดชอบการใช้และการเผยแพร่เองทั้งหมด', 'ห้ามเนื้อหาเกี่ยวกับผู้เยาว์หรือผู้ที่ดูอายุต่ำกว่า 18 ปีทุกรูปแบบ รวมถึงการ์ตูนและอนิเมะ ฝ่าฝืนจะถูกระงับบัญชีและอาจแจ้งเจ้าหน้าที่', 'ห้ามเลียนแบบบุคคลจริง (ดีปเฟก) และห้ามใช้รูปหรือเสียงของผู้อื่นโดยไม่ได้รับอนุญาต', 'ห้ามเนื้อหาที่ไม่ยินยอม การข่มขืน การล่วงละเมิด การแอบถ่าย หรือการแก้แค้นด้วยภาพลับ', 'คิดเงินจาก Wallet ต่องาน สร้างไม่สำเร็จคืนเงินอัตโนมัติ สื่อที่สร้างเก็บเป็นส่วนตัวในบัญชีคุณ'];
+const vidCards = t => [...new Set([...String(t || '').matchAll(VID_RE)].map(m => m[1] || 'adult'))].map(id => id === 'adult'
+  ? `<div class="vid-card adult-card" data-adult="1"><b>เงื่อนไขการสร้างรูปและคลิป 18+</b><ul>${ADULT_TERMS.map(x => `<li>${x}</li>`).join('')}</ul><label class="row"><input type="checkbox" class="adult-chk"> ฉันอายุ 18 ปีขึ้นไป อ่านและยอมรับเงื่อนไขและความเสี่ยงทางกฎหมายด้วยตัวเอง</label><button type="button" class="btn sm adult-ok" disabled>ยอมรับ</button></div>`
+  : `<div class="vid-card" data-vid="${id}"><div class="vid-wait"><span class="cw-spin"></span> กำลังสร้าง… รูปไม่ถึงนาที คลิปประมาณ 1–5 นาที</div></div>`).join('');
+let ADULT_OK = null;
+const adultDone = el => { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait">${ic('check')} ยอมรับเงื่อนไข 18+ แล้ว · พิมพ์สั่งอีกครั้งได้เลย</div>`; };
+async function adultInit() {
+  const els = document.querySelectorAll('.adult-card:not([data-ok]):not([data-init])'); if (!els.length) return;
+  els.forEach(el => { el.dataset.init = '1'; });
+  if (ADULT_OK == null) ADULT_OK = (await api('/adult').catch(() => null))?.accepted ?? false;
+  for (const el of els) {
+    if (ADULT_OK) { adultDone(el); continue; }
+    const chk = el.querySelector('.adult-chk'), btn = el.querySelector('.adult-ok');
+    chk.onchange = () => { btn.disabled = !chk.checked; };
+    btn.onclick = async () => { btn.disabled = true; const r = await api('/adult/accept', { method: 'POST', body: { confirm: true } }).catch(e => { toast(e.message); return null; }); if (r?.accepted) { ADULT_OK = true; document.querySelectorAll('.adult-card:not([data-ok])').forEach(adultDone); } else btn.disabled = false; };
+  }
+}
 const VID_DONE = new Map();
 async function vidPoll() {
-  for (const el of document.querySelectorAll('.vid-card:not([data-ok])')) {
+  for (const el of document.querySelectorAll('.vid-card[data-vid]:not([data-ok])')) {
     const id = el.dataset.vid, known = VID_DONE.get(id);
     const v = known || await api('/videos/' + id).catch(() => null); if (!v) continue;
     if (v.status === 'done' || v.status === 'failed') VID_DONE.set(id, v);
-    if (v.status === 'done') { el.dataset.ok = '1'; el.innerHTML = `<video src="${v.url}" controls playsinline preload="metadata" class="${v.aspect === '9:16' ? 'tall' : ''}"></video><div class="row"><small class="muted">${v.duration || 5} วินาที · ${v.aspect} · ฿${v.charged}</small><a class="btn out sm" href="${v.url}" download="kyber-video-${v.id}.mp4">${ic('download', 'sm')} ดาวน์โหลด</a></div>`; }
-    else if (v.status === 'failed') { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait failed">${ic('x')} สร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว)${v.error ? ': ' + esc(v.error.slice(0, 120)) : ''}</div>`; }
+    const img = v.kind === 'image', what = img ? 'รูป' : 'วิดีโอ';
+    if (v.status === 'done') { el.dataset.ok = '1'; el.innerHTML = `${img ? `<img src="${v.url}" alt="" loading="lazy" class="${v.aspect === '9:16' ? 'tall' : ''}">` : `<video src="${v.url}" controls playsinline preload="metadata" class="${v.aspect === '9:16' ? 'tall' : ''}"></video>`}<div class="row"><small class="muted">${img ? '' : (v.duration || 5) + ' วินาที · '}${v.res ? v.res + ' · ' : ''}${v.aspect} · ฿${v.charged}</small><a class="btn out sm" href="${v.url}" download="kyber-${img ? 'image' : 'video'}-${v.id}">${ic('download', 'sm')} ดาวน์โหลด</a></div>`; }
+    else if (v.status === 'failed') { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait failed">${ic('x')} สร้าง${what}ไม่สำเร็จ (คืนเงินแล้ว)${v.error ? ': ' + esc(v.error.slice(0, 120)) : ''}</div>`; }
   }
 }
-setInterval(() => { if (document.querySelector('.vid-card:not([data-ok])') && document.visibilityState === 'visible') vidPoll(); }, 10000);
-new MutationObserver(() => { const el = document.querySelector('.vid-card:not([data-ok]):not([data-seen])'); if (el) { document.querySelectorAll('.vid-card:not([data-seen])').forEach(x => x.dataset.seen = '1'); setTimeout(vidPoll, 300); } }).observe(document.documentElement, { childList: true, subtree: true });
+setInterval(() => { if (document.querySelector('.vid-card[data-vid]:not([data-ok])') && document.visibilityState === 'visible') vidPoll(); }, 10000);
+new MutationObserver(() => { if (document.querySelector('.adult-card:not([data-ok]):not([data-init])')) adultInit(); const el = document.querySelector('.vid-card[data-vid]:not([data-ok]):not([data-seen])'); if (el) { document.querySelectorAll('.vid-card:not([data-seen])').forEach(x => x.dataset.seen = '1'); setTimeout(vidPoll, 300); } }).observe(document.documentElement, { childList: true, subtree: true });
