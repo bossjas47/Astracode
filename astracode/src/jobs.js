@@ -16,6 +16,12 @@ export async function kpiYesterday(env, now = Date.now()) {
     q('SELECT COALESCE(SUM(cost),0) n FROM usage WHERE created_at>=? AND created_at<?', a, b), q('SELECT m.name, COUNT(*) n FROM usage s JOIN models m ON m.id=s.model_id WHERE s.created_at>=? AND s.created_at<? GROUP BY s.model_id ORDER BY n DESC LIMIT 1', a, b), q('SELECT COUNT(DISTINCT user_id) n FROM usage WHERE created_at>=? AND created_at<?', a, b)]);
   const r = { day, signups: su.n, revenue: rev.n, cost: cost.n, active: act.n, top: top?.name || '-' };
   r.text = `📊 สรุปเมื่อวาน: สมัครใหม่ ${r.signups} · ผู้ใช้ที่ใช้งาน ${r.active} · รายได้ ฿${r.revenue.toFixed(0)} · ต้นทุน ฿${r.cost.toFixed(2)} · กำไรขั้นต้น ฿${(r.revenue - r.cost).toFixed(0)} · ใช้มากสุด ${r.top}`;
+  // 7 วันล่าสุด: ต้นทุนเป็นกี่ % ของเงินที่เข้า (รายวันแกว่งมาก ดู 7 วันแทน) · เกินเกณฑ์ cost_alert_pct (ค่าเริ่มต้น 60%) ขึ้นเตือนบรรทัดแรก
+  const a7 = b - 7 * DAY, [rev7, cost7, lim] = await Promise.all([q("SELECT COALESCE(SUM(amount),0) n FROM payments WHERE status='approved' AND slip_key NOT IN ('wallet','coupon') AND COALESCE(approved_at,created_at)>=? AND COALESCE(approved_at,created_at)<?", a7, b), q('SELECT COALESCE(SUM(cost),0) n FROM usage WHERE created_at>=? AND created_at<?', a7, b), q("SELECT value n FROM settings WHERE key='cost_alert_pct'").catch(() => null)]);
+  r.revenue7 = rev7.n; r.cost7 = cost7.n; r.pct7 = rev7.n > 0 ? Math.round(cost7.n / rev7.n * 100) : null;
+  const max = +lim?.n > 0 ? +lim.n : 60;
+  r.text += `\n7 วัน: รายได้ ฿${r.revenue7.toFixed(0)} · ต้นทุน ฿${r.cost7.toFixed(0)}${r.pct7 != null ? ` (${r.pct7}% ของรายได้)` : ''}`;
+  if (r.pct7 == null ? r.cost7 > 0 : r.pct7 > max) { r.alert = true; r.text = `⚠️ ต้นทุน 7 วันเกิน ${max}% ของรายได้ ตรวจโมเดลที่ใช้มากและแพ็กที่แถม\n` + r.text; }
   return r;
 }
 export async function cron(env) {
