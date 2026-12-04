@@ -1,6 +1,6 @@
 import { CC, claudeCreditLeft } from './credits.js';
 import { trialOffer, nextPlan } from './trial.js';
-import { subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { BKK, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, compact, ensureFb, logUsage } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
@@ -296,6 +296,7 @@ export async function route(req, env, ctx, url, path, M) {
         await env.DB.prepare('DELETE FROM sessions WHERE token=?').bind(u.sid).run();
         return json({ ok: true }, 200, { 'set-cookie': 'sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       }
+      if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);

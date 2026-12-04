@@ -690,3 +690,44 @@ PAGES.kyber25 = async () => {
     $('#k25live').hidden = false;
   }).catch(() => {});
 };
+
+// ---------- สรุปปีของฉัน: ตัวเลขจริงของบัญชีนี้ (/api/recap) · บันทึกเป็นรูป 1080×1350 หรือแชร์พร้อมลิงก์ชวนเพื่อน ----------
+PAGES.recap = async () => {
+  if (!me) return go('/login?next=/recap');
+  const r = await api('/recap' + (qs().get('year') ? '?year=' + encodeURIComponent(qs().get('year')) : '')), n = x => (+x || 0).toLocaleString('en-US');
+  const tok = r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + ' พันล้าน' : r.tokens >= 1e6 ? (r.tokens / 1e6).toFixed(1) + ' ล้าน' : n(r.tokens);
+  const link = `${location.origin}/login?ref=${encodeURIComponent(r.ref || me.ref_code || '')}`;
+  const stats = [[n(r.requests), 'ครั้งที่ใช้ AI'], [tok, 'token ที่ประมวลผล'], [n(r.active_days), 'วันที่เข้ามาใช้'], [n(r.streak), 'วันติดกันมากสุด'],
+    ...(r.chats ? [[n(r.chats), 'แชต']] : []), ...(r.images ? [[n(r.images), 'รูปที่สร้าง']] : []), ...(r.agent_tasks ? [[n(r.agent_tasks), 'งาน Agent']] : []), ...(r.videos ? [[n(r.videos), 'วิดีโอ']] : [])].slice(0, 6);
+  if (!r.requests) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>สรุปปี ${r.year}</h1><p>ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p></section><a class="btn blue" href="/chat">เริ่มแชต</a></div>`);
+  page(nav() + `<div class="wrap rc" style="max-width:620px">
+    <section class="hero" style="padding:44px 0 12px"><h1>สรุปปี ${r.year} ของคุณ</h1><p class="muted">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p></section>
+    <div class="rc-card"><div class="rc-g">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${r.top_models.length ? `<div class="rc-m"><small>โมเดลที่ใช้บ่อย</small>${r.top_models.map((m, i) => `<div><i>${i + 1}</i>${esc(m.name)}<em>${n(m.n)} ครั้ง</em></div>`).join('')}</div>` : ''}</div>
+    <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap"><button class="btn blue" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
+    <p class="muted" style="font-size:13px;margin-top:10px">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></div>
+    <style>.rc-card{border-radius:22px;padding:22px;background:linear-gradient(rgb(var(--bg1)),rgb(var(--bg1))) padding-box,conic-gradient(from 210deg,#7fe3f2,#a9adff,#f2a3cf,#f6dca0,#7fe3f2) border-box;border:1.5px solid transparent}
+    .rc-g{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}.rc-g b{display:block;font:700 32px/1.1 var(--display);letter-spacing:-.5px}.rc-g span{font-size:13.5px;color:rgba(var(--ov),.6)}
+    .rc-m{margin-top:20px;border-top:1px solid var(--hair);padding-top:14px}.rc-m small{color:rgba(var(--ov),.6)}.rc-m div{display:flex;gap:10px;align-items:baseline;padding:6px 0}.rc-m i{font-style:normal;color:rgba(var(--ov),.6);width:14px}.rc-m em{margin-left:auto;font-style:normal;color:rgba(var(--ov),.6);font-size:13px}</style>`);
+  const draw = async () => {
+    await document.fonts?.ready; const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    const glow = (cx, cy, rad, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); };
+    glow(120, 80, 620, 'rgba(127,227,242,.16)'); glow(1000, 420, 640, 'rgba(242,163,207,.13)');
+    const foil = x.createLinearGradient(80, 0, 1000, 0); ['#7fe3f2', '#a9adff', '#f2a3cf', '#f6dca0'].forEach((cl, i) => foil.addColorStop(i / 3, cl));
+    const F = (w, s) => `${w} ${s}px Anuphan, sans-serif`;
+    x.fillStyle = '#e8e8e8'; x.font = F(600, 30); x.fillText('Kyber', 80, 110);
+    x.fillStyle = '#fff'; x.font = F(700, 92); x.fillText('ปี ' + r.year, 80, 250); x.fillStyle = foil; x.fillText('ของฉัน', 80 + x.measureText('ปี ' + r.year + ' ').width, 250);
+    stats.forEach(([v, l], i) => { const cx = 80 + (i % 2) * 470, cy = 400 + Math.floor(i / 2) * 190; x.fillStyle = '#fff'; x.font = F(700, 76); x.fillText(v, cx, cy); x.fillStyle = '#a8a8a8'; x.font = F(500, 30); x.fillText(l, cx, cy + 48); });
+    let y = 400 + Math.ceil(stats.length / 2) * 190 + 20;
+    if (r.top_models.length) { x.fillStyle = '#8d8d8d'; x.font = F(600, 28); x.fillText('โมเดลที่ใช้บ่อย', 80, y); r.top_models.forEach((m, i) => { x.fillStyle = '#fff'; x.font = F(600, 36); x.fillText(`${i + 1}. ${m.name}`, 80, y + 60 + i * 56); }); }
+    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText('ลองฟรีที่ ' + location.host, W / 2, H - 98);
+    return new Promise(res => c.toBlob(res, 'image/png'));
+  };
+  $('#rcimg').onclick = async () => { const b = await draw(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kyber-${r.year}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };
+  $('#rcsh').onclick = async () => {
+    const text = `ปี ${r.year} ฉันใช้ AI ใน Kyber ไป ${n(r.requests)} ครั้ง ลองดูได้ที่`;
+    try { const b = await draw(), f = new File([b], `kyber-${r.year}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f], text, url: link }); if (navigator.share) return await navigator.share({ text, url: link }); } catch (e) { if (e?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text + ' ' + link); toast('คัดลอกข้อความพร้อมลิงก์แล้ว'); } catch { prompt('คัดลอกลิงก์', link); }
+  };
+};
