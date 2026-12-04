@@ -1571,7 +1571,7 @@ function promoStrip() { // โปรเติม Wallet แถม %: แถบ�
 function trialStrip() { // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรด (จาก /api/me)
   const o = me?.trial_offer; if (!o || pageName() === 'plans') return;
   const left = Math.ceil((o.trial_end - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
-  b.innerHTML = `<span>${ic('sparkles', 'sm')} ${left > 0 ? `แพลนทดลองเหลือ ${left} วัน` : 'แพลนทดลองหมดแล้ว'} · อัปเกรดลด ${o.pct}% ด้วยโค้ด <b>${esc(o.code)}</b> · <a href="/plans?coupon=${encodeURIComponent(o.code)}">เลือกแพลน</a></span>`;
+  b.innerHTML = `<span>${ic('sparkles', 'sm')} ${left > 0 ? `แพลนทดลองเหลือ ${left} วัน` : 'แพลนทดลองหมดแล้ว'} · อัปเกรดลด ${o.pct}%${o.pct_high ? ` (Pro ขึ้นไปลด ${o.pct_high}%)` : ''} ด้วยโค้ด <b>${esc(o.code)}</b> · <a href="/plans?coupon=${encodeURIComponent(o.code)}">เลือกแพลน</a></span>`;
   annAdd(b);
 }
 function banner() { trialStrip(); promoStrip(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)

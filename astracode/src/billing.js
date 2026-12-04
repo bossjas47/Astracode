@@ -273,7 +273,10 @@ export async function couponFor(env, u, code, kind) {
   if ((kind === 'credit') !== (c.kind === 'credit')) throw userErr(c.kind === 'credit' ? 'คูปองนี้เป็นเครดิต ใช้ที่หน้า Wallet' : 'คูปองนี้ใช้ลดราคาแพลนเท่านั้น');
   return c;
 }
-export const discountOf = (c, amount) => !c ? 0 : Math.min(amount, Math.round((c.kind === 'percent' ? amount * c.value / 100 : c.value) * 100) / 100);
+// แพลนแพง (ราคารายเดือนตั้งแต่ ฿749 = Pro ขึ้นไป) ลดแค่ 10% · ใช้กับโค้ดที่ออกหลังวันที่ 4 ธ.ค. 2026 (note มี TIER_TAG) โค้ดเดิมลด 20% ทุกแพลนตามที่บอกลูกค้าไว้
+export const TRIAL_PCT_HIGH = 10, TRIAL_HIGH_FROM = 749, TIER_TAG = 'อัปเกรดจากทดลอง·tier ';
+export const tieredPct = (c, monthly) => c?.kind === 'percent' && String(c.note || '').startsWith(TIER_TAG) && +monthly >= TRIAL_HIGH_FROM ? TRIAL_PCT_HIGH : c?.value;
+export const discountOf = (c, amount, monthly) => !c ? 0 : Math.min(amount, Math.round((c.kind === 'percent' ? amount * tieredPct(c, monthly) / 100 : c.value) * 100) / 100); // monthly = ราคารายเดือนของแพลน (โค้ดอัปเกรดจากทดลอง: Pro ขึ้นไปลดน้อยลง)
 // จองคูปองแบบ atomic: คนนี้ต้องยังไม่เคยใช้ (PK code+user) และจำนวนใช้ต้องไม่เกิน max_uses · ซ้ำได้ผล false
 export async function claimCoupon(env, code, uid) {
   if (!code) return true;
@@ -399,7 +402,7 @@ async function pay0(req, env, u) {
     amount = period === 'year' ? plan.price_year : plan.price;
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
     coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
-    discount = discountOf(coupon, amount); amount = Math.round((amount - discount) * 100) / 100;
+    discount = discountOf(coupon, amount, plan.price); amount = Math.round((amount - discount) * 100) / 100;
   } else if (kind === 'pack') { // แพ็กเหมา Token โอนจ่ายตรงแบบแพลน: ยอดต้องตรงราคาแพ็ก · อนุมัติแล้วเงินเข้า Wallet แล้วซื้อแพ็กให้ทันที (plan_id = id แพ็ก)
     const pk = await import('./packs.js').then(P => P.packById(env, fd.get('pack_id'))).catch(() => null);
     if (!pk) return err('ไม่พบแพ็กนี้ หรือปิดขายแล้ว');

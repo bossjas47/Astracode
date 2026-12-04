@@ -121,9 +121,9 @@ function notice(u) {
 // แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
 function upNext(link) {
   const n = me.next_plan; if (!n) return '';
-  const o = me.trial_offer, price = o ? Math.round(n.price * (100 - o.pct) / 100) : n.price;
+  const o = me.trial_offer, pct = o ? (o.pct_high && n.price >= o.high_from ? o.pct_high : o.pct) : 0, price = o ? Math.round(n.price * (100 - pct) / 100) : n.price; // โค้ดใหม่: Pro ขึ้นไปลดน้อยลง
   const href = `/plans?plan=${n.id}${o ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
-  const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${o.pct}%)` : ''}`;
+  const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
   return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
 function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
