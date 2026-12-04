@@ -222,6 +222,42 @@ PAGES['desktop-auth'] = async () => {
 
 // ---------- ติดต่อเรา (ticket) ----------
 const TK = { open: '<span class="warn">รอตอบ</span>', answered: '<span class="ok">ตอบแล้ว</span>', closed: '<span class="muted">ปิดแล้ว</span>' };
+// ช่วยตอบเรื่องบัญชีทันที (ไม่ใช้ AI ไม่เสียลิมิต): คำถามที่เจอบ่อย ตอบจาก /api/me, /api/pay, /api/status ของบัญชีนั้นจริง
+const HELP_Q = [['limit', 'ทำไมใช้ไม่ได้ / ลิมิตเต็ม'], ['plan', 'แพลนหมดเมื่อไหร่ ต่ออายุยังไง'], ['pay', 'โอนเงินแล้วยังไม่เข้า'], ['model', 'โมเดลตอบไม่ได้']];
+async function helpAnswer(k) {
+  const fresh = await api('/me').catch(() => me), u = fresh.usage || {}, pl = fresh.plan || {}, li = t => `<li>${t}</li>`, ul = xs => `<ul style="margin:0;padding-left:20px;line-height:1.7">${xs.join('')}</ul>`;
+  if (k === 'limit') {
+    const full = u.pct4h >= 100 || u.pctWeek >= 100;
+    const xs = [li(`แพลน <b>${esc(pl.name || 'Free')}</b> · ใช้ไปแล้ว รอบ 4 ชม. <b>${u.pct4h ?? 0}%</b> · รอบเดือน <b>${u.pctWeek ?? 0}%</b>`)];
+    if (u.pct4h >= 100) xs.push(li(`รอบ 4 ชม. เต็ม จะรีเซ็ต ${when(u.reset4h)}`));
+    if (u.pctWeek >= 100) xs.push(li(`ลิมิตรายเดือนเต็ม จะรีเซ็ต ${when(u.resetWeek)}`));
+    if (!full) xs.push(li('ลิมิตยังไม่เต็ม ถ้าส่งไม่ได้ อาจเป็นที่โมเดล ลองกดเรื่อง "โมเดลตอบไม่ได้"'));
+    if (full && fresh.balance >= 1) xs.push(li(fresh.wallet_overflow ? `เปิดใช้ Wallet ต่อแล้ว (เหลือ ฿${baht(fresh.balance)})` : `มีเงินใน Wallet ฿${baht(fresh.balance)} เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อได้ทันที`));
+    if (full && fresh.next_plan) xs.push(li(`ถ้าใช้เต็มบ่อย ${esc(fresh.next_plan.name)} ลิมิตมากกว่า ${fresh.next_plan.x} เท่า <a href="/plans?plan=${fresh.next_plan.id}">ดูแพลน</a>`));
+    return { html: ul(xs), ctx: `แพลน ${pl.name} · 4 ชม. ${u.pct4h}% · เดือน ${u.pctWeek}%` };
+  }
+  if (k === 'plan') {
+    if (!pl.paid) return { html: ul([li('ตอนนี้ใช้แพลนฟรีอยู่ ไม่มีวันหมดอายุ'), li('<a href="/plans">ดูแพลนทั้งหมด</a>')]) };
+    const xs = [li(`<b>${esc(pl.name)}</b> หมดอายุ ${pl.expires ? when(pl.expires) : '-'}`)];
+    if (pl.once) xs.push(li('แพลนนี้ซื้อได้ครั้งเดียว ไม่ต่ออายุอัตโนมัติ ใช้ต่อได้ด้วยการเลือกแพลนรายเดือน'));
+    else xs.push(li(fresh.auto_renew ? (fresh.balance >= 1 ? `เปิดต่ออายุอัตโนมัติจาก Wallet แล้ว (เงินใน Wallet ฿${baht(fresh.balance)} ต้องพอค่าแพลนก่อนวันหมดอายุ)` : 'เปิดต่ออายุอัตโนมัติไว้ แต่ Wallet ยังไม่มีเงิน เติมก่อนวันหมดอายุ') : 'ยังไม่ได้เปิดต่ออายุอัตโนมัติ ต่อเองได้ที่หน้าแพลน หรือเปิดในหน้าบัญชี'));
+    if (fresh.upsell_year) xs.push(li(`ต่อแบบรายปีประหยัด ฿${fresh.upsell_year.save.toLocaleString()} <a href="/plans?plan=${fresh.upsell_year.plan_id}&period=year">ดูรายปี</a>`));
+    xs.push(li('<a href="/plans">ไปหน้าแพลน</a>'));
+    return { html: ul(xs), ctx: `แพลน ${pl.name} หมดอายุ ${pl.expires ? new Date(pl.expires).toLocaleString('th-TH') : '-'}` };
+  }
+  if (k === 'pay') {
+    const ps = (await api('/pay').catch(() => [])).slice(0, 3), ST = { pending: 'รอตรวจสลิป', approved: 'เข้าแล้ว', rejected: 'ไม่ผ่าน' };
+    if (!ps.length) return { html: ul([li('ยังไม่พบรายการชำระเงินในบัญชีนี้ ถ้าโอนแล้วให้อัปโหลดสลิปที่หน้าแพลน'), li('<a href="/plans">ไปหน้าแพลน</a>')]) };
+    const xs = ps.map(p => li(`${when(p.created_at)} · ฿${baht(p.amount)} · ${esc(p.plan_name || (p.kind === 'topup' ? 'เติม Wallet' : p.kind))} · <b>${ST[p.status] || esc(p.status)}</b>`));
+    if (ps.some(p => p.status === 'pending')) xs.push(li('สลิปที่รอตรวจ ปกติระบบตรวจให้อัตโนมัติไม่กี่นาที ถ้าเกิน 30 นาที ส่งเรื่องถึงทีมได้เลย'));
+    if (ps.some(p => p.status === 'rejected')) xs.push(li('สลิปที่ไม่ผ่าน มักเป็นสลิปซ้ำ ยอดไม่ตรง หรือรูปไม่ชัด ส่งสลิปใหม่หรือส่งเรื่องถึงทีม'));
+    return { html: ul(xs), ctx: ps.map(p => `#${p.id} ฿${p.amount} ${p.status}`).join(', ') };
+  }
+  const st = await api('/status').catch(() => null), bad = (st?.models || []).filter(m => m.state !== 'ok' || m.routed);
+  const xs = bad.length ? bad.slice(0, 8).map(m => li(`${esc(m.name)} · ${m.routed || m.state === 'down' ? 'ใช้ตัวสำรองชั่วคราว' : 'ไม่เสถียรใน 15 นาทีล่าสุด'}`)) : [li('ตอนนี้ทุกโมเดลทำงานปกติ')];
+  xs.push(li('ถ้าโมเดลที่ใช้อยู่มีปัญหา เลือก "อัตโนมัติ" ในตัวเลือกโมเดล ระบบจะเลือกโมเดลที่ใช้ได้ให้ · คำตอบที่ล้มเหลวไม่ถูกหักลิมิต'), li('<a href="/status">ดูหน้าสถานะระบบ</a>'));
+  return { html: ul(xs), ctx: bad.length ? 'โมเดลที่มีปัญหาตอนนั้น: ' + bad.map(m => m.name).join(', ') : '' };
+}
 PAGES.support = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const id = qs().get('id');
@@ -235,9 +271,17 @@ PAGES.support = async () => {
   }
   const list = await api('/tickets');
   page(nav() + `<div class="wrap" style="max-width:680px"><section class="hero" style="padding:48px 0 16px"><h1>ติดต่อเรา</h1><a class="btn blue fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a><p class="muted" style="margin:8px 0 0;font-size:13px">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p><p>ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p></section>
+    <div class="card" id="hlp">${h3k('ตอบจากข้อมูลบัญชีของคุณ')}<p class="muted" style="margin:0 0 10px;font-size:13.5px">เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้</p>
+      <div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla" style="margin-top:12px"></div></div>
     <form class="card" id="nf"><label>หัวข้อ</label><input name="subject" maxlength="120" required><label>รายละเอียด</label><textarea name="body" rows="4" maxlength="5000" required></textarea>
       <div class="err" id="e"></div><button class="btn blue">Submit</button></form>
     ${list.length ? `<div class="card">${h3k('เรื่องของคุณ')}${list.map(t => `<a class="row tk" href="/support?id=${t.id}"><span>${esc(t.subject)}</span><span class="sp"></span>${TK[t.status] || ''}<span class="muted">${when(t.updated_at)}</span></a>`).join('')}</div>` : ''}${footer()}</div>`);
+  document.querySelectorAll('[data-hq]').forEach(b => b.onclick = async () => {
+    document.querySelectorAll('[data-hq]').forEach(x => { x.classList.toggle('blue', x === b); x.classList.toggle('out', x !== b); }); const box = $('#hla'); box.innerHTML = '<p class="muted">กำลังดู…</p>';
+    let a; try { a = await helpAnswer(b.dataset.hq); } catch (x) { a = { html: esc(x.message) }; }
+    box.innerHTML = `<div class="hla">${a.html}</div><button type="button" class="btn out sm" id="hlno" style="margin-top:10px">ยังไม่ตรง ส่งเรื่องถึงทีม</button>`;
+    $('#hlno').onclick = () => { const f = $('#nf'); f.subject.value = b.textContent; f.body.value = (a.ctx ? a.ctx + '\n\n' : '') + 'รายละเอียดเพิ่มเติม: '; f.body.focus(); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  });
   $('#nf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { const r = await api('/tickets', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); go('/support?id=' + r.id); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
 };
 
