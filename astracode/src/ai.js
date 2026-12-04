@@ -579,11 +579,22 @@ export async function putImage(env, uid, mime, b64s) {
 // → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน · cache ในหน่วยความจำ 20 วินาที กัน query ซ้ำทุกคำขอ
 const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR detail LIKE '%nsufficient%' OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%insufficient_credit%')";
 const downMemo = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
+// บัญชีผู้ให้บริการที่เงินหมด (402/insufficient credit) ใน 2 นาทีล่าสุด: ทุกโมเดลที่ใช้ key เดียวกันล่มพร้อมกัน
+// ข้อมูล 1-4 ธ.ค.: เครดิตหมดทำให้แชตใหม่ไม่ได้คำตอบถึง 40-60% ในบางวัน เพราะตัวสำรองไปลงโมเดลที่ใช้ key เดียวกัน (เช่น Uncen Pro → Uncen Lite) แล้วล่มซ้ำ
+// ไม่มีข้อผิดพลาดใหม่ 2 นาที = กลับมาใช้ key นั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
+const CREDIT_SQL = "(e.detail LIKE '%insufficient%' OR e.detail LIKE '% 402%' OR e.detail LIKE '%INSUFFICIENT_BALANCE%')", brokeMemo = new WeakMap();
+export const brokeKeys = async env => {
+  const c = brokeMemo.get(env.DB); if (c && Date.now() - c.t < 15e3) return c.v;
+  const rows = (await env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(Date.now() - 120e3).all().catch(() => ({ results: [] }))).results;
+  const v = new Set(rows.map(r => r.k).filter(Boolean)); brokeMemo.set(env.DB, { t: Date.now(), v }); return v;
+};
 export const modelDown = async (env, id) => {
   let mm = downMemo.get(env.DB); if (!mm) downMemo.set(env.DB, mm = new Map());
   const c = mm.get(id); if (c && Date.now() - c.t < (c.v ? 20e3 : 5e3)) return c.v; // ล่ม: จำ 20 วิ · ปกติ: จำ 5 วิ (ล่มเมื่อไหร่รู้เร็ว)
   const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>?`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
-  const v = !!r && (r.n >= 3 || r.dead >= 1); mm.set(id, { t: now, v }); return v;
+  let v = !!r && (r.n >= 3 || r.dead >= 1);
+  if (!v) { const bk = await brokeKeys(env); if (bk.size) v = bk.has((await env.DB.prepare('SELECT key_name FROM models WHERE id=?').bind(id).first().catch(() => null))?.key_name); }
+  mm.set(id, { t: now, v }); return v;
 };
 // ตัวสำรองถัดไปเมื่อโมเดลตอบไม่ได้ (แชตเว็บและ /v1 ใช้ร่วมกัน)
 // 1) ตัวที่แอดมินตั้งไว้ (fallback_id) · 2) ไม่มี/ใช้ไม่ได้ = รุ่นเดียวกัน (api_model เดียวกัน) จากช่องอื่น ที่ราคาขายไม่แพงกว่าตัวที่ลูกค้าเลือก (ไม่เก็บเงินเพิ่มโดยไม่บอก)
@@ -592,7 +603,8 @@ export const modelDown = async (env, id) => {
 export const FB_HOPS = 2;
 export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vision = false } = {}) {
   tried.add(cur.id); tried.add(base.id);
-  const ok = f => f && f.active && env[f.key_name] && !tried.has(f.id) && (!vision || f.vision);
+  const bk = await brokeKeys(env); // ตัวสำรองที่ใช้ key ที่เงินหมดอยู่ = ล่มซ้ำแน่นอน ข้ามไปเลย
+  const ok = f => f && f.active && env[f.key_name] && !tried.has(f.id) && (!vision || f.vision) && !bk.has(f.key_name);
   if (cur.fallback_id) { const f = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(cur.fallback_id).first(); if (ok(f)) return f; }
   if (!base.api_model || flat(base)) return null;
   const unc = x => /uncen/i.test(x.name || ''), mk = await getSetting(env, 'price_markup'), bp = await priceOf(env, base, false, mk);
@@ -600,6 +612,13 @@ export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vis
   const cands = [];
   for (const x of sibs) { if (!ok(x) || flat(x) || unc(x) !== unc(base)) continue; const p = await priceOf(env, x, false, mk); if (p.in <= bp.in && p.out <= bp.out) cands.push({ x, c: p.in + p.out }); }
   for (const { x } of cands.sort((a, b) => b.c - a.c)) if (!await modelDown(env, x.id)) return x; // แพงสุดที่ไม่เกินราคาเดิม = ใกล้เคียงช่องที่ลูกค้าเลือกที่สุด
+  // key ของโมเดลนี้เงินหมด และไม่มีช่องอื่นของโมเดลเดียวกัน: ใช้โมเดลตระกูลเดียวกัน (คำแรกของชื่อ เช่น DeepSeek) บน key อื่น ราคาไม่เกินเดิม
+  if (bk.has(base.key_name)) {
+    const fam = String(base.name || '').split(/\s+/)[0], fams = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND public=1 AND provider=? AND id<>? AND key_name<>? AND name LIKE ? AND (sys_prompt IS NULL OR TRIM(sys_prompt)='')").bind(base.provider, base.id, base.key_name, fam + ' %').all()).results;
+    const alt = [];
+    for (const x of fams) { if (!ok(x) || flat(x) || unc(x) !== unc(base)) continue; const p = await priceOf(env, x, false, mk); if (p.in <= bp.in && p.out <= bp.out) alt.push({ x, c: p.in + p.out }); }
+    for (const { x } of alt.sort((a, b) => b.c - a.c)) if (!await modelDown(env, x.id)) return x;
+  }
   return null;
 }
 // คะแนน 👍/👎 ต่อคำตอบ และรายงานคำตอบที่ไม่เหมาะสม (สร้างตารางเองตอนใช้ครั้งแรก)
