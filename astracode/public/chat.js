@@ -1118,6 +1118,19 @@ function updateLast() {
 }
 // หลังได้คำตอบแรกครั้งแรก (ครั้งเดียวต่อเครื่อง): บอกว่าคุยต่อ/ปรับคำตอบได้ + แชตบันทึกไว้ + เพิ่มลงหน้าจอหลัก
 // (วัดจริง: ผู้ใช้ใหม่ที่วันแรกส่ง 2-3 ข้อความกลับมาใช้อีก 22% · ส่ง 11 ข้อความขึ้นไป 64%)
+// ถามเรื่องที่น่าจะถามซ้ำทุกวัน (ข่าว ราคา สรุปประจำวัน): เสนอให้ตั้งเป็นงานตามเวลา ครั้งเดียวต่อแชต · ข้อมูล 4 ธ.ค.: ฟีเจอร์นี้มีแล้วแต่ยังไม่มีใครตั้ง เพราะซ่อนอยู่ใน Workspace
+const SCHED_RE = /ข่าว|วันนี้|ประจำวัน|ทุกวัน|ทุกเช้า|รายวัน|ราคา(ทอง|หุ้น|น้ำมัน|คริปโต|บิทคอยน์)|ค่าเงิน|อัตราแลกเปลี่ยน|สรุปตลาด|พยากรณ์อากาศ|\b(daily|today'?s|every (day|morning))\b|\bnews\b/i;
+function schedTip() {
+  if (!me?.plan?.paid || me.plan.once) return; // งานตามเวลาเฉพาะแพลนจ่ายเงินรายเดือน (แพลนครั้งเดียวก็ไม่ได้)
+  const users = chat.msgs.filter(x => x.role === 'user'), q = String(users.at(-1)?.content || '').replace(/\[\[file:[\s\S]*$/, '').trim();
+  if (!q || q.length > 600 || !SCHED_RE.test(q) || chat.schedTipped) return;
+  try { const k = 'schtip:' + new Date().toISOString().slice(0, 10); if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
+  chat.schedTipped = true;
+  const box = $('#msgs'); if (!box) return;
+  box.insertAdjacentHTML('beforeend', `<div class="tip1" role="note"><b>${ic('clock', 'sm')} อยากได้แบบนี้ทุกวันไหม</b><p>ตั้งให้ AI ทำคำถามนี้ซ้ำตามเวลาที่เลือก ผลจะมาเป็นแชตใหม่พร้อมแจ้งเตือน ไม่ต้องพิมพ์เอง</p><div class="chips"><button type="button" data-schtip>ตั้งเวลาให้ทำทุกวัน</button></div></div>`);
+  const el = box.lastElementChild;
+  el.querySelector('[data-schtip]').onclick = () => { el.remove(); schedForm(null, [q.split(/\s+/).slice(0, 6).join(' ').slice(0, 60), q, 8]); };
+}
 function firstTip() {
   try { if (localStorage.getItem('tip1') || chat.msgs.filter(x => x.role === 'assistant').length !== 1) return; localStorage.setItem('tip1', '1'); } catch { return; }
   const box = $('#msgs'); if (!box) return;
@@ -1355,7 +1368,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
-  if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); } else qDraw();
+  if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); schedTip(); } else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
