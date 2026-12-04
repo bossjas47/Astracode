@@ -8,7 +8,7 @@ PAGES.developers = async () => {
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
   // โมเดลที่ใช้ได้จริงของผู้ใช้ (ล็อกอิน) · wallet = หักเงิน Wallet ไม่ใช้ลิมิตแพลน (โมเดลนอกแพลน / Uncen)
-  const cms = (me ? me.models.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet || /uncen/i.test(m.name) }));
+  const cms = (me ? me.models.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet })); // ตามแพลนจริง: Uncen ที่อยู่ในแพลนหักลิมิตแพลนเหมือนโมเดลอื่น (เดิมติดป้าย Wallet ทุกตัว)
   const planMs = cms.filter(m => !m.wallet), pick0 = (planMs.find(m => /sonnet 5\.5 eco/i.test(m.name)) || planMs[0] || cms[0])?.slug || first;
   let tab = me ? 'keys' : 'connect', ctool = 'Codex', cmodel = pick0, cos = /Win/i.test(navigator.platform || navigator.userAgent) ? 'win' : 'unix', setupRes = null;
   const canUse = !!me && (me.plan.paid || me.balance >= 1);
