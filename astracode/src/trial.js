@@ -3,7 +3,7 @@
 import { mail, mailBox, siteUrl, TRIAL_PCT_HIGH, TRIAL_HIGH_FROM, TIER_TAG } from './billing.js';
 import { sendPush } from './push.js';
 
-export const TRIAL_PCT = 20, DAY = 864e5;
+export const TRIAL_PCT = 15, DAY = 864e5; // โค้ดที่ออกก่อนวันที่ 4 ธ.ค. 2026 เก็บ 20% ไว้ใน coupons.value ข้อความจึงอ่านจาก value ของโค้ดนั้น
 const pctTxt = () => `ลด ${TRIAL_PCT}% (Pro ขึ้นไปลด ${TRIAL_PCT_HIGH}%)`; // ฟังก์ชัน: billing.js กับไฟล์นี้ import กันไปมา ค่าคงที่ยังไม่พร้อมตอนโหลด
 const TABLE = 'CREATE TABLE IF NOT EXISTS trial_offers (user_id INTEGER PRIMARY KEY, code TEXT NOT NULL, trial_end INTEGER NOT NULL, sent_before INTEGER, sent_after INTEGER, created_at INTEGER NOT NULL)';
 const ready = new WeakMap();
@@ -23,10 +23,10 @@ export async function trialOffers(env, now = Date.now()) {
     await mail(env, u.email, `Kyber: ทดลองใช้เหลือ 2 วัน · อัปเกรด${pctTxt()}`, mailBox('อัปเกรดก่อนหมดทดลอง', `แพลนทดลองจะหมด ${fmt(u.plan_expires)}<br>อัปเกรดเป็นแพลนรายเดือนด้วยโค้ด <b>${code}</b> ${pctTxt()} เดือนแรก (ใช้ได้ถึง ${fmt(exp)}) ที่ <a href="${siteUrl(env)}/plans?coupon=${code}">หน้าแพลน</a><br>แพลน Pro ขึ้นไปใช้ Claude Haiku 5.5 + ChatGPT Luna ฟรีไม่จำกัด`)).catch(() => {});
   }
   // หมดทดลองแล้ว ยังไม่ได้ซื้อ: เตือนอีกครั้ง (ครั้งเดียว) ถ้าโค้ดยังไม่ถูกใช้
-  const after = (await DB.prepare(`SELECT o.user_id, o.code, o.trial_end, u.email, c.note FROM trial_offers o JOIN users u ON u.id=o.user_id JOIN coupons c ON c.code=o.code WHERE o.sent_after IS NULL AND o.trial_end < ? AND o.trial_end > ? AND c.used < c.max_uses AND NOT (u.plan_expires > ? AND u.plan_id IN (SELECT id FROM plans WHERE price>0 AND COALESCE(once,0)=0)) LIMIT 100`).bind(now, now - 2 * DAY, now).all()).results;
+  const after = (await DB.prepare(`SELECT o.user_id, o.code, o.trial_end, u.email, c.note, c.value FROM trial_offers o JOIN users u ON u.id=o.user_id JOIN coupons c ON c.code=o.code WHERE o.sent_after IS NULL AND o.trial_end < ? AND o.trial_end > ? AND c.used < c.max_uses AND NOT (u.plan_expires > ? AND u.plan_id IN (SELECT id FROM plans WHERE price>0 AND COALESCE(once,0)=0)) LIMIT 100`).bind(now, now - 2 * DAY, now).all()).results;
   for (const o of after) {
     if (!(await DB.prepare('UPDATE trial_offers SET sent_after=? WHERE user_id=? AND sent_after IS NULL').bind(now, o.user_id).run()).meta?.changes) continue;
-    const pt = String(o.note || '').startsWith(TIER_TAG) ? pctTxt() : `ลด ${TRIAL_PCT}%`; // โค้ดที่ออกก่อนแบ่งขั้น ลด 20% ทุกแพลน
+    const pt = String(o.note || '').startsWith(TIER_TAG) ? pctTxt() : `ลด ${o.value}%`; // โค้ดที่ออกก่อนแบ่งขั้น ลด 20% ทุกแพลน
     await sendPush(env, o.user_id, { title: `แพลนทดลองหมดแล้ว · โค้ด${pt} ยังใช้ได้`, body: `${o.code} ถึง ${fmt(o.trial_end + 3 * DAY)}`, url: '/plans?coupon=' + o.code }).catch(() => {});
     await mail(env, o.email, `Kyber: โค้ด${pt} ของคุณยังใช้ได้อีก ${Math.max(1, Math.ceil((o.trial_end + 3 * DAY - now) / DAY))} วัน`, mailBox('กลับมาใช้ต่อ', `แพลนทดลองหมดแล้ว แต่โค้ด <b>${o.code}</b> ${pt} ยังใช้ได้ถึง ${fmt(o.trial_end + 3 * DAY)} · <a href="${siteUrl(env)}/plans?coupon=${o.code}">เลือกแพลน</a>`)).catch(() => {});
   }
@@ -35,8 +35,8 @@ export async function trialOffers(env, now = Date.now()) {
 // สำหรับ /api/me: โค้ดที่ยังใช้ได้ (หน้าเว็บโชว์แถบอัปเกรด)
 export async function trialOffer(env, uid, now = Date.now()) {
   await ensure(env);
-  const r = await env.DB.prepare('SELECT o.code, o.trial_end, c.note FROM trial_offers o JOIN coupons c ON c.code=o.code WHERE o.user_id=? AND c.used < c.max_uses AND c.active=1 AND c.expires > ?').bind(uid, now).first();
-  return r ? { code: r.code, pct: TRIAL_PCT, ...(String(r.note || '').startsWith(TIER_TAG) ? { pct_high: TRIAL_PCT_HIGH, high_from: TRIAL_HIGH_FROM } : {}), exp: r.trial_end + 3 * DAY, trial_end: r.trial_end } : null;
+  const r = await env.DB.prepare('SELECT o.code, o.trial_end, c.note, c.value FROM trial_offers o JOIN coupons c ON c.code=o.code WHERE o.user_id=? AND c.used < c.max_uses AND c.active=1 AND c.expires > ?').bind(uid, now).first();
+  return r ? { code: r.code, pct: r.value, ...(String(r.note || '').startsWith(TIER_TAG) ? { pct_high: TRIAL_PCT_HIGH, high_from: TRIAL_HIGH_FROM } : {}), exp: r.trial_end + 3 * DAY, trial_end: r.trial_end } : null;
 }
 
 // แพลนถัดไปที่ควรแนะนำ (ป๊อปอัปตอนลิมิตใกล้เต็ม/เต็ม): แพลนรายเดือนที่ถูกที่สุดซึ่งลิมิตมากกว่าแพลนปัจจุบัน ไม่นับแพลนทีม

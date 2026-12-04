@@ -195,7 +195,7 @@ test('trial offers: 2 days before the trial ends a one-use 20% code is sent once
   assert.equal(await trialOffers(t.env), 1);
   assert.equal(await trialOffers(t.env), 0, 'once');
   const c = t.DB.raw.prepare("SELECT * FROM coupons WHERE code LIKE 'UP%'").get();
-  assert.equal(c.value, 20); assert.equal(c.max_uses, 1);
+  assert.equal(c.value, 15); assert.equal(c.max_uses, 1);
   const me = (await t.json('/api/me', { cookie: u.cookie })).data; assert.equal(me.trial_offer.code, c.code);
   assert.equal(await trialOffers(t.env, Date.now() + 2 * 864e5), 1, 'reminder after the trial ended');
   assert.equal(await trialOffers(t.env, Date.now() + 2 * 864e5 + 3600e3), 0, 'reminder once');
