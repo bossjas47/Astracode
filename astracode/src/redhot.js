@@ -94,6 +94,8 @@ export async function createAdult(env, u, a, { chat_id = null, userText = '' } =
   if (await limited(env, 'rh:' + u.id, 10, 3600e3)) throw Object.assign(new Error('สร้างถี่เกินไป ลองใหม่ภายหลัง'), { status: 429 });
   await ensureVideos(env);
   if ((await DB.prepare("SELECT COUNT(*) n FROM videos WHERE user_id=? AND status IN ('queued','processing')").bind(u.id).first()).n >= 2) throw Object.assign(new Error('กำลังสร้างอยู่ 2 งานแล้ว รอให้เสร็จก่อน'), { status: 429 });
+  const dup = await DB.prepare('SELECT id FROM videos WHERE user_id=? AND adult=1 AND prompt=? AND created_at>? LIMIT 1').bind(u.id, prompt, Date.now() - 180e3).first(); // โมเดลเรียกซ้ำด้วย prompt เดิม: ไม่หักเงินซ้ำ
+  if (dup) throw Object.assign(new Error(`งานนี้กำลังสร้างอยู่แล้ว (#${dup.id}) ไม่ได้หักเงินซ้ำ`), { status: 409, dup: dup.id });
   const q = rhQuote(c, a); if (!q) throw Object.assign(new Error('ยังไม่มีราคาของโมเดลนี้'), { status: 503 });
   const aspect = ['16:9', '9:16', '1:1'].includes(a.aspect) ? a.aspect : q.kind === 'image' ? '1:1' : '16:9';
   const now = Date.now(), took = await DB.prepare('UPDATE users SET balance=balance-?1 WHERE id=?2 AND balance>=?1 RETURNING balance').bind(q.price, u.id).first();
@@ -121,9 +123,9 @@ export async function adultTool(env, u, cid, a, userText) {
   const label = a.kind === 'image' ? 'สร้างรูป 18+' : 'สร้างคลิป 18+';
   try {
     const r = await createAdult(env, u, a, { chat_id: cid, userText });
-    return { result: `${r.kind === 'image' ? 'Image' : `Video (${r.sec}s, ${r.res})`} #${r.id} is being created; ฿${r.price} was charged to the Wallet (refunded automatically if it fails). It appears under your answer when ready${r.kind === 'video' ? ' (usually 1-5 minutes)' : ''}. Tell the user briefly; do not call adult_media again for the same request.`, emit: `\n\n[[vid:${r.id}]]\n`, label };
+    return { result: `${r.kind === 'image' ? 'Image' : `Video (${r.sec}s, ${r.res})`} #${r.id} is being created; ฿${r.price} was charged to the Wallet (refunded automatically if it fails). It appears under your answer when ready${r.kind === 'video' ? ' (usually 1-5 minutes)' : ''}. Tell the user briefly in their language; do not call adult_media again in this answer.`, emit: `\n\n[[vid:${r.id}]]\n`, label };
   } catch (e) {
-    if (e.consent) return { result: 'The user has not accepted the 18+ terms yet. A card with an accept button is now shown under your answer. Ask them (in their language) to read it, press accept, then ask again. Do not call adult_media again in this answer.', emit: CONSENT_MARK, ok: false, label };
+    if (e.consent) return { result: 'The user has not accepted the 18+ terms yet. A card with an accept button is now shown under your answer. Ask them in the language of the user only (no Chinese or other foreign words) to read it, press accept, then ask again. Do not call adult_media again in this answer.', emit: CONSENT_MARK, ok: false, label };
     return { result: 'Error: ' + e.message + (e.minor ? ' Refuse this request and do not try to rephrase it.' : ''), ok: false, label };
   }
 }

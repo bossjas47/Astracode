@@ -2061,6 +2061,7 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .adult-card ul { margin: 2px 0 4px; padding-left: 18px; display: grid; gap: 3px; }
 .adult-card label.row { gap: 8px; align-items: flex-start; font-weight: 600; }
 .adult-card .adult-ok { justify-self: start; }
+.adult-card.done { padding: 10px 14px; }
 .pm-cmp { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 4px; padding: 7px 10px; border-radius: 10px; background: rgba(47,158,91,.12); color: #2f9e5b; font-size: 13px; font-weight: 600; line-height: 1.45; }
 .pm-cmp .ic { flex: none; margin-top: 2px; }
 .cmp-note { text-align: center; font-size: 12px; margin: 10px auto 0; max-width: 720px; line-height: 1.5; }

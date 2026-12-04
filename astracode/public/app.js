@@ -1734,7 +1734,7 @@ const vidCards = t => [...new Set([...String(t || '').matchAll(VID_RE)].map(m =>
   ? `<div class="vid-card adult-card" data-adult="1"><b>เงื่อนไขการสร้างรูปและคลิป 18+</b><ul>${ADULT_TERMS.map(x => `<li>${x}</li>`).join('')}</ul><label class="row"><input type="checkbox" class="adult-chk"> ฉันอายุ 18 ปีขึ้นไป อ่านและยอมรับเงื่อนไขและความเสี่ยงทางกฎหมายด้วยตัวเอง</label><button type="button" class="btn sm adult-ok" disabled>ยอมรับ</button></div>`
   : `<div class="vid-card" data-vid="${id}"><div class="vid-wait"><span class="cw-spin"></span> กำลังสร้าง… รูปไม่ถึงนาที คลิปประมาณ 1–5 นาที</div></div>`).join('');
 let ADULT_OK = null;
-const adultDone = el => { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait">${ic('check')} ยอมรับเงื่อนไข 18+ แล้ว · พิมพ์สั่งอีกครั้งได้เลย</div>`; };
+const adultDone = el => { el.dataset.ok = '1'; el.classList.add('done'); el.innerHTML = `<span class="muted">${ic('check', 'sm')} ยอมรับเงื่อนไข 18+ แล้ว · พิมพ์สั่งอีกครั้งได้เลย</span>`; };
 async function adultInit() {
   const els = document.querySelectorAll('.adult-card:not([data-ok]):not([data-init])'); if (!els.length) return;
   els.forEach(el => { el.dataset.init = '1'; });
