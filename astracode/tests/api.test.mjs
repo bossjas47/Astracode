@@ -668,3 +668,14 @@ test('/v1 model id typed loosely (capitals, spaces, underscores) still finds the
   const bad = await v1('/v1/chat/completions', { model: 'chat two', messages: [{ role: 'user', content: 'hi' }] }); assert.equal(bad.status, 404);
   fm.close();
 });
+
+test('/v1 model id without the dot (OpenBot rejects dots: chat-6-2-one / chat-62-one) still finds "Chat 6.2 One"', async () => {
+  const t = await makeEnv({ K: 'k' }), fm = await fakeModel((q, res) => fm.sse(res, 'hello'));
+  addModel(t.DB, { name: 'Chat 6.2 One', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
+  const u = await t.user({ balance: 100 }), key = (await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'k' } })).data.key;
+  const call = model => t.call('/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { model, messages: [{ role: 'user', content: 'hi' }] } });
+  try {
+    for (const id of ['chat-6.2-one', 'chat-6-2-one', 'chat-62-one']) assert.equal((await call(id)).status, 200, id);
+    assert.equal((await call('chat-63-one')).status, 404);
+  } finally { fm.close(); }
+});

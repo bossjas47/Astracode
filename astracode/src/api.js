@@ -15,6 +15,7 @@ export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อ�
 export const histChars = h => JSON.stringify(h, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(8000) : v; }).length;
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
 // ชื่อสำรอง (models.aka คั่นด้วย ,): เปลี่ยนชื่อโมเดลแล้วชื่อ API เดิมยังใช้ได้ (ลูกค้าตั้งค่าโปรแกรมไว้ / key ที่จำกัดโมเดลด้วยชื่อเดิม)
+const bare = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); // เทียบแบบตัดขีด จุด เว้นวรรคออกหมด
 export const slugIs = (m, s) => !!s && (slug(m) === s || String(m.aka || '').split(',').some(a => a.trim() === s));
 export const V1_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, x-api-key, anthropic-version, anthropic-beta', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-expose-headers': 'retry-after, x-request-id, x-ratelimit-limit-requests, x-ratelimit-remaining-requests, x-ratelimit-reset-requests, x-astracode-billing, x-kyber-billing, x-astracode-model, x-kyber-model' };
 // อ่าน body: JSON ปกติ · /v1/images/edits จาก OpenAI SDK ส่งเป็น multipart (image / image[] เป็นไฟล์) → แปลงเป็น data URL
@@ -185,7 +186,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     rl = { 'x-ratelimit-limit-requests': '60', 'x-ratelimit-remaining-requests': String(Math.max(0, 60 - (rrow?.n || 0))), 'x-ratelimit-reset-requests': secs + 's' };
     if (over) return fail('ส่งคำขอเร็วเกินไป (60 ครั้ง/นาที)', 429, 'rate_limit_error', { 'retry-after': String(secs) });
     const b = b0 || {}, pool = allPublic.filter(x => (!allow || allow.some(a => slugIs(x, a))) && (isImg ? x.provider === 'image' : isEmb ? x.provider === 'embedding' : x.provider !== 'embedding'));
-    const m = (pool.find(x => slug(x) === b.model || x.api_model === b.model) || pool.find(x => slugIs(x, b.model)) || pool.find(x => slug(x) === slug({ name: String(b.model || '') }))) || ((isImg || isEmb) && !b.model ? pool[0] : null); // ชื่อที่พิมพ์ต่างจาก ID เล็กน้อย (ตัวพิมพ์ใหญ่ เว้นวรรค _ เช่น "ChatGPT 6.2 Sol Uncen" จากแอปอย่าง OpenBot) ก็หาเจอ
+    const m = (pool.find(x => slug(x) === b.model || x.api_model === b.model) || pool.find(x => slugIs(x, b.model)) || pool.find(x => slug(x) === slug({ name: String(b.model || '') })) || (bare(b.model) && pool.find(x => bare(slug(x)) === bare(b.model)))) || ((isImg || isEmb) && !b.model ? pool[0] : null); // ชื่อที่พิมพ์ต่างจาก ID เล็กน้อย (ตัวพิมพ์ใหญ่ เว้นวรรค _ เช่น "ChatGPT 6.2 Sol Uncen" จากแอปอย่าง OpenBot) ก็หาเจอ · OpenBot ห้ามจุดใน Model ID: chatgpt-6-2-sol-uncen / chatgpt-62-sol-uncen ก็ได้
     if (!m) return fail(`ไม่พบโมเดล "${String(b?.model ?? '').slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404);
     // อ่านค่าล่าสุดของโมเดล + เพดานคำขอ/สัปดาห์ + ลิมิตแพลน + คำต้องห้าม + ส่วนบวกราคา พร้อมกัน · เพดานใช้ค่าจากรายการโมเดลที่จำไว้ (ค้างได้ไม่เกิน 30 วิ)
     if (canPlan && plan._subs?.length && planIds.has(m.id)) { const feats = { agent: plan.agent, api_limit: plan.api_limit, _planIds: plan._planIds }; plan = Object.assign(await pickBucket(env, k, plan, m.id), feats); } // หลายแพลน: ใบหลักก่อน เต็มแล้วสลับใบถัดไป
