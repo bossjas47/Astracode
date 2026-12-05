@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); chatView(id); }
+function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -137,7 +137,7 @@ async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   window.kbg?.sync(me.bg); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
-  chat = { ...chat, id: id ? +id : null, msgs: id ? await api('/chats/' + id).catch(() => []) : [], busy: false, images: [], files: [], agSid: null };
+  chat = { ...chat, id: id ? +id : null, msgs: id ? await api('/chats/' + id).catch(() => []) : [], busy: false, images: [], files: [], agSid: null, startEnv: id ? null : (PCD && localStorage.getItem('envLast') === 'pc' ? 'pc' : 'chat') };
   autoRetry = 0;
   for (const m of chat.msgs) if (typeof m.sources === 'string') try { m.sources = JSON.parse(m.sources); } catch { m.sources = null; }
   const saved = localStorage.getItem('model'), opt = sel => me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
@@ -179,16 +179,16 @@ async function chatView(id) {
       </div>
     </aside>
     <div class="main" ${sideMode !== 'chat' ? 'hidden' : ''}><div class="bar"><button class="menu-btn" id="menu" aria-label="เมนู">${ic('menu')}</button>
-      <div class="ctitle"><b id="ctl">Chat</b><small id="ctok"></small></div><button type="button" class="mpill" id="mpill" hidden aria-label="โมเดลที่ใช้และสถานะ"></button>
+      <div class="ctitle"><b id="ctl">Chat</b><small id="ctok"></small></div><span id="envb" class="envb"></span><button type="button" class="mpill" id="mpill" hidden aria-label="โมเดลที่ใช้และสถานะ"></button>
       <button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button>
       <a class="icon-btn sm" href="/chat" data-new aria-label="แชตใหม่">${ic('newchat')}</a>
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
-        <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
+        <div id="envpick" class="envpick"></div><form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
-          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button><span id="envw" class="envw"></span>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
+          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
@@ -245,7 +245,7 @@ async function chatView(id) {
   });
   $('#lim').onclick = limitSheet;
   // แถบเมนูล่าง (มือถือ): แชต = รายการแชต · โค้ด = สลับไปโหมดโค้ด · การใช้งาน = ลิมิต/Wallet
-    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'pc') { localStorage.setItem('pc', '0'); modelUI(); } if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
+    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
     if (f === 'mc') { chat.mcps = chat.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('mcps', JSON.stringify(chat.mcps)); modelUI(); } };
   app.querySelector('[data-new]').onclick = e => { e.preventDefault(); openChat(null); };
   $('#spc').onclick = () => { $('#sclose')?.click(); spacesSheet(); }; if ($('#arts')) $('#arts').onclick = () => { $('#sclose')?.click(); artsSheet(); }; $('#newc').onclick = () => { $('#sclose').click(); openChat(null); };
@@ -424,18 +424,50 @@ function mpill(m) {
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
 document.addEventListener('kyber:mst', () => modelUI()); // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
-// ---------- ที่ทำงานของ AI (ชิปในช่องพิมพ์): แชต · คอมของฉัน (แอป Desktop) · Kyber Cloud (เปิดหน้างานบนคลาวด์ในแชตเดียวกัน) ----------
-function chatEnvDraw() {
-  const w = $('#envw'); if (!w) return;
-  w.innerHTML = envChipHTML(pcOn() ? 'pc' : 'chat', 'env');
-  w.firstElementChild.onclick = () => envSheet(pcOn() ? 'pc' : 'chat', ['chat', 'pc', 'cloud'], chatEnvPick, { pc: PCD ? (chat.pc ? { ok: true, text: 'โฟลเดอร์ ' + (chat.pc.name || chat.pc.path) } : { text: 'ยังไม่ได้เลือกโฟลเดอร์' }) : { text: 'ใช้ได้ในแอป Kyber Desktop (Windows · Linux)' } });
+// ---------- ที่ทำงานของ AI: เลือกได้ตอนเริ่ม session เท่านั้น (การ์ด 3 ใบเหนือช่องพิมพ์) · ส่งข้อความแรกแล้วล็อกเป็นป้ายบนแถบบน ----------
+// Normal Chat · คอมของฉัน (แอป Desktop + โฟลเดอร์) · Kyber Cloud (เปิดงานบนคลาวด์ในหน้าเดียวกัน) · เปลี่ยน = เริ่ม session ใหม่ (พาบริบทไปได้)
+const chatLocked = () => !!(chat.id || chat.msgs.length);
+function chatEnvOf() {
+  if (!PCD) return 'chat';
+  if (!chat.id) return chat.startEnv || 'chat';
+  let map = {}; try { map = JSON.parse(localStorage.getItem('chatEnv') || '{}') || {}; } catch { map = {}; }
+  if (map[chat.id]) return map[chat.id] === 'pc' ? 'pc' : 'chat';
+  if (chat.startEnv) { // แชตที่เพิ่งเริ่มใน session นี้: จำที่ทำงานไว้กับแชตนี้ (เก็บ 300 แชตล่าสุด)
+    map[chat.id] = chat.startEnv; const ks = Object.keys(map); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete map[k];
+    localStorage.setItem('chatEnv', JSON.stringify(map)); return chat.startEnv === 'pc' ? 'pc' : 'chat';
+  }
+  return localStorage.getItem('pc') !== '0' ? 'pc' : 'chat'; // แชตเก่าก่อนมีระบบนี้: ตามสวิตช์เดิม
 }
-function chatEnvPick(k) {
+function chatEnvDraw() {
+  const pick = $('#envpick'), badge = $('#envb'); if (!pick || !badge) return;
+  const cur = chatEnvOf(), locked = chatLocked() || chat.busy;
+  badge.innerHTML = locked ? envBadgeHTML(cur, 'envbtn') : '';
+  if (locked) $('#envbtn').onclick = () => envNewSheet(cur, ['chat', 'pc', 'cloud'], chatNewOn, cur === 'pc' && chat.pc ? `· โฟลเดอร์ <b>${esc(chat.pc.name || chat.pc.path)}</b>` : '');
+  if (locked || chat.spaceId) { pick.innerHTML = ''; pick.hidden = true; return; }
+  pick.hidden = false;
+  pick.innerHTML = envCardsHTML(cur, ['chat', 'pc', 'cloud'], { pc: PCD ? (chat.pc ? { ok: true, text: 'โฟลเดอร์ ' + (chat.pc.name || chat.pc.path) } : { text: 'แตะเพื่อเลือกโฟลเดอร์' }) : null });
+  bindEnvCards(pick, chatEnvPick);
+}
+// เลือกการ์ดตอนเริ่ม (ยังไม่ได้ส่งข้อความ)
+async function chatEnvPick(k) {
+  if (chatLocked()) return;
   if (k === 'cloud') { const t = $('#t')?.value.trim(); return switchMode('cowork', '/chat?mode=cowork' + (t ? '&text=' + encodeURIComponent(t.slice(0, 4000)) : '')); }
-  if (k === 'chat') { if (PCD) localStorage.setItem('pc', '0'); modelUI(); return; }
-  if (!PCD) return sheet('คอมของฉัน', `<div class="sheet-form"><p class="sheet-msg">ให้ AI ใช้ไฟล์และโปรแกรมในคอมของคุณ (อ่าน/แก้ไฟล์ รันคำสั่ง คุมหน้าจอ) ต้องเปิดแชตนี้ในแอป Kyber Desktop</p><a class="btn blue" href="/#download">${ic('download', 'sm')} ดาวน์โหลดแอปบนคอม</a><p class="muted" style="margin:0;font-size:13px">ไม่อยากติดตั้งอะไร: เลือก Kyber Cloud ได้เครื่องบนคลาวด์ที่ทำงานได้แบบเดียวกัน</p></div>`);
-  if (!chat.pc) return pcSheet();
-  localStorage.setItem('pc', '1'); pcTools(); modelUI();
+  if (k === 'pc') {
+    if (!PCD) return;
+    if (!chat.pc) { const l = await PCD.fs.link('chat').catch(x => { toast(x.message, 'bad'); return null; }); if (!l) return; chat.pc = l; if (PCD.agent && localStorage.getItem('pcAgent') === null) localStorage.setItem('pcAgent', '1'); toast(`AI ใช้โฟลเดอร์ ${l.name} ได้แล้ว`, 'ok'); }
+    localStorage.setItem('pc', '1');
+  }
+  chat.startEnv = k === 'pc' ? 'pc' : 'chat'; localStorage.setItem('envLast', chat.startEnv);
+  pcTools(); modelUI(); $('#t')?.focus();
+}
+// ป้ายที่ล็อก → เริ่ม session ใหม่บนที่ทำงานอื่น · carry = พาสรุปงานเดิมไปใส่ในช่องพิมพ์
+async function chatNewOn(k, carry) {
+  const text = carry ? carryText(chat.msgs) : '';
+  if (k === 'cloud') return switchMode('cowork', '/chat?mode=cowork' + (text ? '&text=' + encodeURIComponent(text.slice(0, 4000)) : ''));
+  if (curMode() !== 'chat') await switchMode('chat', '/chat');
+  if (chatLocked() || chat.busy || chat.agentBusy) await openChat(null);
+  await chatEnvPick(k);
+  if (text) prefill('#t', text);
 }
 function modelUI() {
   chatEnvDraw();
@@ -453,7 +485,7 @@ function modelUI() {
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
     + (localStorage.getItem('web') === '1' && site.search ? `<button type="button" class="flag" data-flag="web" aria-label="ปิดค้นเว็บ">${ic('globe', 'sm')}ค้นเว็บ${ic('x', 'sm')}</button>` : '')
     + (PCD && !pcOn() && !img ? `<button type="button" class="flag on" data-flag="pcset">${ic('folder', 'sm')}ให้ AI ทำงานในคอม: เลือกโฟลเดอร์</button>` : '') // ในแอป: ปุ่มเห็นชัด ไม่งั้นลูกค้าไม่รู้ว่าต้องเปิดเอง แล้ว AI ได้แค่บอกให้รันเอง
-    + (pcOn() ? `<button type="button" class="flag" data-flag="pc" aria-label="ปิดใช้คอมเครื่องนี้">${ic('folder', 'sm')}${esc(chat.pc.name)}${ic('x', 'sm')}</button>` : '')
+    + (pcOn() ? `<button type="button" class="flag" data-flag="pc" aria-label="โฟลเดอร์ที่ AI ใช้ · ตั้งค่า">${ic('folder', 'sm')}${esc(chat.pc.name)}</button>` : '')
     + (agentOn() ? `<button type="button" class="flag on" data-flag="pcag" aria-label="ปิดโหมด Agent">${ic('sparkles', 'sm')}Agent · ${esc(AG_MODES.find(x => x[0] === agMode())[2])}${ic('x', 'sm')}</button>` : pcOn() && PCD?.agent && !img ? `<button type="button" class="flag" data-flag="pcagon" aria-label="เปิดโหมด Agent">${ic('plus', 'sm')}เปิดโหมด Agent</button>` : '') // ปิดแล้วต้องเปิดคืนได้ในที่เดิม (ลูกค้ากด x แล้วหาทางเปิดไม่เจอ)
     + (chat.skills.length && _skillsCache ? chat.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-flag="sk" data-sid="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
     + (chat.mcps.length && _mcpCache ? chat.mcps.map(id => { const mc = _mcpCache.find(x => x.id === id); return mc ? `<button type="button" class="flag" data-flag="mc" data-mid="${id}">${ic('server', 'sm')}${esc(mc.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '');
@@ -1162,7 +1194,7 @@ function renderAll() {
     : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div>
        <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; head(); renderRich(box);
+  box.scrollTop = box.scrollHeight; head(); renderRich(box); chatEnvDraw();
 }
 function appendMsg(m) {
   const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) box.innerHTML = '';
@@ -1436,7 +1468,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
 // RUN และการตั้งค่า MCP ถามอนุญาตด้วยหน้าต่างของ Windows (แอปเป็นคนถาม หน้าเว็บกดแทนไม่ได้) · เขียนไฟล์ถามในหน้านี้ก่อน
 const PCD = window.astraDesktop?.fs ? window.astraDesktop : null;
 const PC_LINE = /^[ \t]*(LIST|READ|GREP|RUN|MCP|SCREEN|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT)\b[ \t]*(.*)$/gm, PC_SCREEN = new Set(['SCREEN', 'CLICK', 'DOUBLE', 'RIGHT', 'TYPE', 'KEY', 'SCROLL', 'WAIT']), PC_RES = '[ผลจากเครื่อง]', PC_MAX = 15;
-const pcOn = () => !!(PCD && chat.pc && localStorage.getItem('pc') !== '0'); // ในแอป: เปิดเป็นค่าเริ่มต้น (ปิดเองได้) · ไม่งั้น AI ได้แค่บอกให้ผู้ใช้รันคำสั่งเอง
+const pcOn = () => !!(PCD && chat.pc && chatEnvOf() === 'pc'); // ในแอป: ตามที่ทำงานที่เลือกตอนเริ่ม session · ไม่งั้น AI ได้แค่บอกให้ผู้ใช้รันคำสั่งเอง
 const pcClean = text => String(text || '').replace(/<\/?\s*｜?\s*DSML\s*｜?[^>\n]*>/g, '').replace(/<\/?(?:parameter|invoke|function_calls|tool_call|calls)\b[^>\n]*>/g, '').replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, ''); // DeepSeek บางครั้งพ่นแท็กเรียกเครื่องมือของตัวเอง (｜DSML｜) ปนท้ายคำสั่ง → คำสั่งพังบน Windows
 const pcCalls = text => { const seen = new Set(); return [...pcClean(text).replace(/```[\s\S]*?```/g, '').matchAll(PC_LINE)].map(m => [m[1], m[2].trim()]).filter(([k, a]) => { const key = k + ' ' + a; if (!a && k !== 'LIST' && k !== 'SCREEN') return false; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 12); }; // คำสั่งซ้ำในคำตอบเดียว = รันครั้งเดียว
 const pcFmt = text => PCD ? String(text).split(/(```[\s\S]*?(?:```|$))/).map((p, i) => i % 2 ? p : p.replace(PC_LINE, (_, k, a) => '`⚙ ' + k + ' ' + a.replace(/`/g, "'").slice(0, 200) + '`')).join('') : text;
@@ -1445,7 +1477,7 @@ async function pcInit() { if (!PCD) return; chat.pc = await PCD.fs.linked('chat'
 function pcSheet() {
   sheet('ใช้คอมเครื่องนี้', `<div class="sheet-form"><p class="sheet-msg">AI อ่าน/เขียนไฟล์ รันคำสั่ง และใช้ MCP ในเครื่องนี้ได้ <b>เฉพาะในโฟลเดอร์ที่เลือก</b> · เขียนไฟล์ได้เองในโฟลเดอร์นี้ · รันคำสั่งถามในหน้าต่างของ Windows (เลือก "รันอัตโนมัติ" ได้ คำสั่งลบ/อันตรายยังถามเสมอ)</p>
     <p style="margin:0">${chat.pc ? `โฟลเดอร์: <b>${esc(chat.pc.path)}</b>${chat.pc.auto ? '<br>รันคำสั่งอัตโนมัติ: <b>เปิด</b> (ยกเว้นคำสั่งอันตราย) <button type="button" class="btn out sm" id="pcauto">ปิด</button>' : ''}` : 'ยังไม่ได้เลือกโฟลเดอร์'}</p>
-    <div class="row"><button type="button" class="btn blue sm" id="pcpick">${ic('folder', 'sm')} ${chat.pc ? 'เปลี่ยนโฟลเดอร์' : 'เลือกโฟลเดอร์'}</button>${chat.pc ? `<button type="button" class="btn ${pcOn() ? 'red' : 'blue'} sm" id="pctog">${pcOn() ? 'ปิดใช้' : 'เปิดใช้'}</button><button type="button" class="btn out sm" id="pcopen">เปิดโฟลเดอร์</button>` : ''}<button type="button" class="btn out sm" id="pcmcp">${ic('server', 'sm')} MCP ในเครื่อง</button>${PCD.roblox ? `<button type="button" class="btn out sm" id="pcrbx">${ic('play', 'sm')} Roblox Studio</button>` : ''}${PCD.plugins ? `<button type="button" class="btn out sm" id="pcplug">${ic('layers', 'sm')} ปลั๊กอิน</button>` : ''}${PCD.agent?.schedules ? `<button type="button" class="btn out sm" id="pcsch">${ic('bell', 'sm')} งานตั้งเวลา</button>` : ''}</div>
+    <div class="row"><button type="button" class="btn blue sm" id="pcpick">${ic('folder', 'sm')} ${chat.pc ? 'เปลี่ยนโฟลเดอร์' : 'เลือกโฟลเดอร์'}</button>${chat.pc ? `<button type="button" class="btn out sm" id="pcopen">เปิดโฟลเดอร์</button>` : ''}<button type="button" class="btn out sm" id="pcmcp">${ic('server', 'sm')} MCP ในเครื่อง</button>${PCD.roblox ? `<button type="button" class="btn out sm" id="pcrbx">${ic('play', 'sm')} Roblox Studio</button>` : ''}${PCD.plugins ? `<button type="button" class="btn out sm" id="pcplug">${ic('layers', 'sm')} ปลั๊กอิน</button>` : ''}${PCD.agent?.schedules ? `<button type="button" class="btn out sm" id="pcsch">${ic('bell', 'sm')} งานตั้งเวลา</button>` : ''}</div>
     ${chat.pc && PCD.agent ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="pcag" ${localStorage.getItem('pcAgent') !== '0' ? 'checked' : ''}><span></span></span> <span><b>โหมด Agent</b> · ทำงานเองต่อเนื่องแบบ Claude Code (อ่าน/แก้ไฟล์ รันคำสั่ง ค้นเว็บ จนเสร็จ) · ใช้ลิมิต/Wallet ผ่าน API</span></label>
       <div id="pcagopt" style="display:grid;gap:8px" ${localStorage.getItem('pcAgent') !== '0' ? '' : 'hidden'}><div class="row"><select id="pcagm" style="width:auto">${AG_MODES.map(([k, l]) => `<option value="${k}" ${agMode() === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select id="pcagr" style="width:auto">${[30, 80, 150, 200].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentMax') || 80) === n ? 'selected' : ''}>สูงสุด ${n} รอบ</option>`).join('')}</select><select id="pcagh" style="width:auto" title="งานยาว: ครบรอบแล้ว Agent ทำต่อเองเป็นช่วง ๆ จนงานเสร็จ ครบเวลา ลิมิตหมด หรือไม่คืบหน้า · คอมไม่หลับระหว่างทำ">${[[0, 'ไม่ทำงานยาว'], [2, 'งานยาว 2 ชม.'], [6, 'งานยาว 6 ชม.'], [12, 'งานยาว 12 ชม.'], [24, 'งานยาว 24 ชม.']].map(([h, l]) => `<option value="${h}" ${(+localStorage.getItem('pcAgentHours') || 0) === h ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pcags" style="width:auto"><option value="code" ${localStorage.getItem('pcAgentStyle') !== 'work' ? 'selected' : ''}>งานโค้ด</option><option value="work" ${localStorage.getItem('pcAgentStyle') === 'work' ? 'selected' : ''}>งานทั่วไป / เอกสาร</option></select><select id="pcagb" style="width:auto">${[0, 5, 20, 50, 100].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentBudget') || 0) === n ? 'selected' : ''}>${n ? `เพดาน ฿${n}/งาน` : 'ไม่จำกัดเงินต่องาน'}</option>`).join('')}</select></div>
@@ -1470,8 +1502,7 @@ function pcSheet() {
     }).catch(() => {});
     d.querySelector('#pcagrem')?.addEventListener('change', e => localStorage.setItem('pcAgentRemote', e.target.checked ? '1' : '0'));
     d.querySelector('#pcscr')?.addEventListener('change', async e => { try { chat.screen = e.target.checked ? await PCD.screen.on() : !await PCD.screen.off(); } catch (x) { chat.screen = false; toast(x.message, 'bad'); } e.target.checked = !!chat.screen; if (chat.screen && !curModel()?.vision) toast('โมเดลที่เลือกอ่านรูปไม่ได้ เปลี่ยนเป็นโมเดลที่มีไอคอนตาก่อนใช้', 'bad'); });
-    d.querySelector('#pcpick').onclick = async () => { const l = await PCD.fs.link('chat').catch(x => { toast(x.message, 'bad'); return null; }); if (!l) return; chat.pc = l; localStorage.setItem('pc', '1'); if (PCD.agent && localStorage.getItem('pcAgent') === null) localStorage.setItem('pcAgent', '1'); close(); pcTools(); modelUI(); toast(`AI ใช้โฟลเดอร์ ${l.name} ได้แล้ว`, 'ok'); };
-    d.querySelector('#pctog')?.addEventListener('click', () => { localStorage.setItem('pc', pcOn() ? '0' : '1'); close(); pcTools(); modelUI(); });
+    d.querySelector('#pcpick').onclick = async () => { const l = await PCD.fs.link('chat').catch(x => { toast(x.message, 'bad'); return null; }); if (!l) return; chat.pc = l; localStorage.setItem('pc', '1'); if (!chatLocked()) { chat.startEnv = 'pc'; localStorage.setItem('envLast', 'pc'); } if (PCD.agent && localStorage.getItem('pcAgent') === null) localStorage.setItem('pcAgent', '1'); close(); pcTools(); modelUI(); toast(`AI ใช้โฟลเดอร์ ${l.name} ได้แล้ว`, 'ok'); };
     d.querySelector('#pcopen')?.addEventListener('click', () => PCD.fs.open('chat'));
     d.querySelector('#pcauto')?.addEventListener('click', async () => { await PCD.fs.autoOff('chat'); chat.pc.auto = false; close(); toast('ปิดรันอัตโนมัติแล้ว ต่อไปจะถามทุกคำสั่ง'); });
     d.querySelector('#pcmcp').onclick = () => { close(); mcpLocalSheet(); };

@@ -1100,26 +1100,58 @@ function promptSheet(msg, def = '', { title = 'กรอกข้อมูล', 
 ICONS.cloud = '<path d="M7 18.5h10.2a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.3 9.4 4.6 4.6 0 0 0 7 18.5z"/>';
 ICONS.laptop = '<rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="M2.5 19h19"/>';
 const ENVS = {
-  chat: ['msg', 'แชตอย่างเดียว', 'แชต', 'ตอบเร็ว ค้นเว็บได้ ไม่รันโปรแกรม'],
-  web: ['code', 'ในเบราว์เซอร์', 'เบราว์เซอร์', 'AI แก้ไฟล์ในโปรเจกต์ ดูตัวอย่างในหน้าเว็บ'],
+  chat: ['msg', 'Normal Chat', 'Normal Chat', 'แชต ค้นเว็บ ทำรูปและหน้าเว็บตัวอย่าง เร็วที่สุด'],
+  web: ['globe', 'ในเบราว์เซอร์', 'เบราว์เซอร์', 'AI แก้ไฟล์ในโปรเจกต์ ดูตัวอย่างในหน้าเว็บ'],
   pc: ['laptop', 'คอมของฉัน', 'คอมของฉัน', 'ใช้ไฟล์และโปรแกรมในคอมผ่านแอป Kyber Desktop'],
   cloud: ['cloud', 'Kyber Cloud', 'Kyber Cloud', 'เครื่องส่วนตัว 6 core · 16GB ไฟล์อยู่ถาวร ปิดแอปได้ งานยังทำต่อ'],
 };
+// ที่ทำงานเลือกได้ตอนเริ่ม session เท่านั้น: การ์ดตอนเริ่ม → ส่งข้อความแรกแล้วเป็นป้ายล็อก · เปลี่ยน = เริ่ม session ใหม่ (envNewSheet)
 const cloudOk = () => !!me?.plan?.cowork;
-const envChipHTML = (cur, id = 'env') => { const [i, t, s] = ENVS[cur] || ENVS.chat; return `<button type="button" class="cb env-chip${cur === 'cloud' ? ' is-cloud' : ''}" id="${id}" aria-haspopup="dialog" aria-label="ที่ทำงานของ AI: ${t}" title="ที่ทำงานของ AI: ${t}">${ic(i, 'sm')}<span>${s}</span>${ic('down', 'sm')}</button>`; };
-// opts = ตัวเลือกที่หน้านี้มี · status = { pc: { ok, text } } สถานะเพิ่มใต้คำอธิบาย · pick(k) เรียกเมื่อเลือก (Kyber Cloud ที่ยังไม่มีสิทธิ์ = เปิดหน้า Add-on แทน)
-function envSheet(cur, opts, pick, status = {}) {
+const hasDesktop = () => !!window.astraDesktop;
+const envTagHTML = (k, ok = cloudOk) => k !== 'cloud' ? '' : ok() ? `<span class="env-tag">${me.plan.cloud_addon ? 'Add-on' : 'รวมในแพลน'}</span>` : `<span class="env-tag lock">${ic('lock', 'sm')}Add-on</span>`;
+// การ์ดตอนเริ่ม session · "คอมของฉัน" บนเว็บ = การ์ดสีเทา + ปุ่มดาวน์โหลดแอป (เลือกไม่ได้)
+function envCardsHTML(cur, opts, status = {}, ok = cloudOk) {
+  return `<div class="env-cards" role="radiogroup" aria-label="ให้ AI ทำงานที่ไหน">${opts.map(k => {
+    const [i, t, , d] = ENVS[k], off = k === 'pc' && !hasDesktop(), on = k === cur && !off;
+    const st = off ? `<a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด<span class="env-short-hide">แอป</span></a>` : status[k] ? `<span class="env-st${status[k].ok ? ' ok' : ''}">${esc(status[k].text)}</span>` : '';
+    return `<div class="env-card${on ? ' on' : ''}${off ? ' off' : ''}${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}" role="radio" aria-checked="${on}" aria-disabled="${off}" tabindex="${off ? -1 : 0}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}${envTagHTML(k, ok)}</b><small>${off ? 'ใช้ได้ในแอป Kyber Desktop (Windows · Linux)' : d}</small>${st}</span>${on ? `<i class="env-ck">${ic('check', 'sm')}</i>` : ''}</div>`;
+  }).join('')}</div><p class="env-lockn">${ic('lock', 'sm')}ที่ทำงานล็อกเมื่อส่งข้อความแรก ถ้าจะเปลี่ยนให้เริ่ม session ใหม่</p>`;
+}
+function bindEnvCards(box, pick, ok = cloudOk) {
+  const go = el => { const c = el.closest?.('.env-card'); if (!c || c.classList.contains('off') || c.classList.contains('on')) return; const k = c.dataset.env; if (k === 'cloud' && !ok()) return cloudAddonSheet(() => pick('cloud')); pick(k); };
+  box.onclick = e => { if (e.target.closest('.env-dl')) return; go(e.target); };
+  box.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.env-card')) { e.preventDefault(); go(e.target); } };
+}
+// ป้ายที่ทำงานของ session ที่เริ่มแล้ว (มีกุญแจ) · แตะ = envNewSheet
+const envBadgeHTML = (cur, id) => { const [i, t] = ENVS[cur] || ENVS.chat; return `<button type="button" class="env-badge${cur === 'cloud' ? ' is-cloud' : ''}" id="${id}" aria-haspopup="dialog" title="session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : ': ' + t} · แตะเพื่อเริ่ม session ใหม่ที่อื่น">${ic(i, 'sm')}<span>${t}</span>${ic('lock', 'sm')}</button>`; };
+// สรุปบริบทจาก session เดิม (ลูกค้าเลือกเองว่าจะพาไปไหม) · ใส่เป็นข้อความตั้งต้นในช่องพิมพ์ แก้/ลบได้ก่อนส่ง
+function carryText(msgs) {
+  const txt = m => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map(x => x?.text || '').join(' ') : '').replace(/\[\[file:[\s\S]*?\]\]/g, '').replace(/\s+/g, ' ').trim();
+  const cut = (x, n) => x.length > n ? x.slice(0, n) + '…' : x;
+  const us = (msgs || []).filter(m => m.role === 'user' && txt(m)), as = (msgs || []).filter(m => m.role === 'assistant' && txt(m));
+  if (!us.length) return '';
+  return `ทำต่อจากงานใน session ก่อน\n- งานที่ขอ: ${cut(txt(us[0]), 300)}${us.length > 1 ? `\n- ล่าสุดขอ: ${cut(txt(us.at(-1)), 300)}` : ''}${as.length ? `\n- AI ตอบล่าสุด: ${cut(txt(as.at(-1)), 600)}` : ''}\n\n`;
+}
+// session ที่เริ่มแล้ว: บอกที่ทำงาน + ปุ่มเริ่ม session ใหม่ที่อื่น · start(k, carry) · carry = ติ๊ก "พาบริบทไปด้วย" (จำค่าล่าสุด)
+function envNewSheet(cur, opts, start, info = '', ok = cloudOk) {
+  let carry = false; try { carry = localStorage.getItem('envCarry') === '1'; } catch { /* ไม่มีที่เก็บ */ }
+  const [ci, ct] = ENVS[cur] || ENVS.chat;
   const row = k => {
-    const [i, t, , d] = ENVS[k], lock = k === 'cloud' && !cloudOk(), on = k === cur;
-    const tag = k !== 'cloud' ? '' : lock ? `<span class="env-tag lock">${ic('lock', 'sm')}Add-on</span>` : `<span class="env-tag">${me.plan.cloud_addon ? 'Add-on' : 'Pro'}</span>`;
-    const st = status[k] ? `<span class="env-st${status[k].ok ? ' ok' : ''}">${esc(status[k].text)}</span>` : '';
-    return `<button type="button" class="env-opt${on ? ' on' : ''}${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}" aria-pressed="${on}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}${tag}</b><small>${d}</small>${st}</span>${on ? `<i class="env-ck">${ic('check')}</i>` : ''}</button>`;
+    const [i, t] = ENVS[k];
+    if (k === cur) return `<div class="env-opt cur" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}</b><small>ใช้อยู่ใน session นี้</small></span></div>`;
+    if (k === 'pc' && !hasDesktop()) return `<div class="env-opt off" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>session ใหม่บน ${t}</b><small>ใช้ได้ในแอป Kyber Desktop</small></span><a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด</a></div>`;
+    return `<button type="button" class="env-opt${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>session ใหม่${k === 'chat' ? 'แบบ ' : 'บน '}${t}${envTagHTML(k, ok)}</b><small>${ENVS[k][3]}</small></span>${ic('right', 'sm')}</button>`;
   };
-  sheet('ให้ AI ทำงานที่ไหน', `<p class="env-sub">เปลี่ยนได้ทุกเมื่อ ระบบจำค่าล่าสุดไว้ให้</p><div class="env-list">${opts.map(row).join('')}</div>`, (d, close) => {
+  sheet(`session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : 'บน' + ct}`, `<p class="env-sub">${ic(ci, 'sm')} ที่ทำงานเลือกได้ตอนเริ่ม session เท่านั้น ถ้าจะเปลี่ยนให้เริ่ม session ใหม่ ${info}</p>
+    <div class="env-list">${opts.map(row).join('')}</div>
+    <label class="sw-row env-carry"><span class="sw"><input type="checkbox" id="envcarry" ${carry ? 'checked' : ''}><span></span></span><span>พาบริบทของ session นี้ไปด้วย<small>ใส่สรุปงานเดิมไว้ในช่องพิมพ์ แก้หรือลบได้ก่อนส่ง</small></span></label>`, (d, close) => {
     d.querySelector('.sheet')?.classList.add('env-sheet');
-    d.querySelector('.env-list').onclick = e => { const b = e.target.closest('[data-env]'); if (!b) return; const k = b.dataset.env; close(); if (k === 'cloud' && !cloudOk()) return cloudAddonSheet(() => pick('cloud')); if (k !== cur) pick(k); };
+    d.querySelector('#envcarry').onchange = e => { try { localStorage.setItem('envCarry', e.target.checked ? '1' : '0'); } catch { /* ไม่มีที่เก็บ */ } };
+    d.querySelector('.env-list').onclick = e => { if (e.target.closest('.env-dl')) return; const b = e.target.closest('button[data-env]'); if (!b) return; const k = b.dataset.env, c = d.querySelector('#envcarry').checked; close(); if (k === 'cloud' && !ok()) return cloudAddonSheet(() => start('cloud', c)); start(k, c); };
   });
 }
+// ใส่ข้อความตั้งต้นในช่องพิมพ์ (ไม่ทับข้อความที่พิมพ์ไว้)
+const prefill = (sel, text) => { const t = $(sel); if (!t || !text || t.value.trim()) return; t.value = text; t.dispatchEvent(new Event('input')); t.focus(); };
 // Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud): ซื้อด้วย Wallet ในแตะเดียว · done() เรียกหลังซื้อสำเร็จ
 async function cloudAddonSheet(done) {
   const info = await api('/cloud-addon').catch(() => null);

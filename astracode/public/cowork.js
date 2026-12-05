@@ -37,12 +37,12 @@ async function coworkView(id) {
   clearTimeout(CW.poll); CW.id = id ? (CW.local ? String(id) : +id) : null; CW.ev = []; CW.files = []; CW.total = 0; CW.status = 'idle'; CW.title = '';
   host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}">
     <section class="cw-conv">
-      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Cloud'}</b>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
+      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Cloud'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
       <div class="cw-msgs" id="cwmsgs"></div>
-      <form class="cw-box" id="cwform">
+      <div id="cwpick" class="envpick" hidden></div><form class="cw-box" id="cwform">
         <div class="cw-chips" id="cwchips"></div>
         <textarea id="cwt" rows="1" placeholder="${CW.id ? 'Reply…' : 'อธิบายงานที่ต้องการ…'}"></textarea>
-        <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>${envChipHTML('cloud', 'cwenv')}
+        <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>
           ${CW.local ? `<button type="button" class="btn out sm" id="cwfold">${ic('folder', 'sm')} <span id="cwfoldn">เลือกโฟลเดอร์</span></button>` : ''}
           <span class="sp"></span><button class="send" id="cwgo" aria-label="ส่ง">${ic('up')}</button></div>
       </form>
@@ -65,8 +65,8 @@ async function coworkView(id) {
   host.ondragover = e => { if (!CW.local) e.preventDefault(); }; host.ondrop = e => { if (CW.local) return; e.preventDefault(); cwAttach([...e.dataTransfer.files]); };
   cwLoadTasks();
   $('#cwmod')?.addEventListener('click', cwPickModel);
-  $('#cwenv').onclick = () => envSheet('cloud', ['chat', 'pc', 'cloud'], k => { const t = $('#cwt')?.value.trim(); switchMode('chat', '/chat').then(() => { if (t && $('#t') && !$('#t').value) { $('#t').value = t; $('#t').dispatchEvent(new Event('input')); } if (k === 'pc') chatEnvPick('pc'); }); });
   if (!cwOk()) return cwLocked();
+  cwEnvDraw();
   if (!cwModel()) { $('#cwmsgs').innerHTML = `<div class="cw-hello"><h2>Kyber Cloud</h2><p class="muted">ยังไม่มีโมเดล ${CW_MODEL} ในแพลนของคุณ ติดต่อแอดมิน</p></div>`; return; }
   if (!CW.id) return cwHello();
   if (CW.local) { const L = cwLocalTasks().find(x => x.id === CW.id); if (!L) return cwHello(); CW.ev = L.events || []; CW.files = L.files || []; CW.title = L.title; CW.status = L.status === 'running' ? 'error' : L.status; cwPaint(); return; }
@@ -77,6 +77,20 @@ function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: �
   $('#cwform').hidden = true;
   $('#cwaddon').onclick = () => cloudAddonSheet(() => coworkView(null));
   $('#cwback').onclick = () => switchMode('chat', '/chat');
+}
+// ที่ทำงาน: งานใหม่ = การ์ด 3 ใบ (Kyber Cloud ถูกเลือก · เลือกอื่น = ไปเริ่มแชตแบบนั้น พาข้อความที่พิมพ์ไปด้วย)
+// งานที่เริ่มแล้ว = ป้าย Kyber Cloud มีกุญแจ · แตะ = เริ่ม session ใหม่ (เลือกพาบริบทไปได้)
+function cwEnvDraw() {
+  const pick = $('#cwpick'), badge = $('#cwenvb'); if (!pick || !badge) return;
+  const locked = !!CW.id || !!CW.busy;
+  badge.innerHTML = locked ? envBadgeHTML('cloud', 'cwenvbtn') : '';
+  pick.hidden = locked; pick.innerHTML = locked ? '' : envCardsHTML('cloud', ['chat', 'pc', 'cloud']);
+  if (!locked) bindEnvCards(pick, async k => { const t = $('#cwt')?.value.trim(); await chatNewOn(k, false); if (t) prefill('#t', t); });
+  else $('#cwenvbtn').onclick = () => envNewSheet('cloud', ['chat', 'pc', 'cloud'], async (k, carry) => {
+    const text = carry ? carryText(CW.ev.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text }))) : '';
+    if (k === 'cloud') { setUrl('/chat?mode=cowork'); await coworkView(null); if (text) prefill('#cwt', text); return; }
+    await chatNewOn(k, false); if (text) prefill('#t', text);
+  });
 }
 function cwHello() {
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
@@ -159,7 +173,7 @@ async function cwSend() {
   try {
     if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
-    t.value = ''; t.oninput(); CW.pending = []; cwChips(); $('.cw')?.classList.remove('cw-empty'); cwLoadTasks(); await cwFetch(true);
+    t.value = ''; t.oninput(); CW.pending = []; cwChips(); $('.cw')?.classList.remove('cw-empty'); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
 }
 async function cwFetch(full) {

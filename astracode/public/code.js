@@ -32,9 +32,9 @@ async function codeHome() {
   const host = codeHost(); host.innerHTML = `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button></div><div class="cstart"><div class="cs-in">
     <h1 class="cs-h">What should we build?</h1>
     <div class="repo-row"><button type="button" class="repo-chip" id="nrepo"></button></div>
-    <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
+    <div id="npick" class="envpick"></div><form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
       <div id="nflags" class="cflags"></div>
-      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><span id="nenvw" class="envw"></span><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button>
+      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button>
         <button class="send" id="ngo" aria-label="เริ่มสร้าง">${ic('up')}</button></div>
       <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form>
@@ -51,7 +51,7 @@ async function codeHome() {
   // โมเดล / ระดับความคิด / เครื่องมือ: ใช้ค่าเดียวกับกล่อง AI ในตัวแก้โค้ด (จำไว้ต่อเครื่อง)
   const curM = () => me.models.find(x => x.id === +$('#nmodel').value) || me.models.find(x => !x.locked) || me.models[0];
   const ui = () => {
-    codeEnvDraw('#nenvw', on => setCloud(on));
+    codeEnvDraw('#npick', null, on => setCloud(on), false);
     const m = curM(), efs = modelEfforts(m);
     $('#nmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
     $('#neff').hidden = !efs.length;
@@ -934,13 +934,28 @@ async function runForAI(msg, cmds) {
 document.addEventListener('kyber:mst', () => { if (document.querySelector('#cmodel')) cUI(); }); // สถิติโมเดลโหลดเสร็จ: วาดป้ายใหม่เฉพาะตอนเปิดหน้าโปรเจกต์ (หน้ารายการโปรเจกต์ไม่มีช่องเลือกโมเดล)
 // ---------- ที่ทำงานของ AI ในหน้า Code: ในเบราว์เซอร์ (ค่าเริ่มต้น) · Kyber Cloud (Agent รัน npm / python / git ได้จริงในเครื่องแยก) ----------
 const codeCloudOk = () => cloudOk() || !!me?.plan?.agent || me?.role === 'admin';
-function codeEnvDraw(sel, set) {
-  const w = $(sel); if (!w) return;
-  w.innerHTML = envChipHTML(IDE.cloud ? 'cloud' : 'web', sel.slice(1) + 'c');
-  w.firstElementChild.onclick = () => envSheet(IDE.cloud ? 'cloud' : 'web', ['web', 'cloud'], k => { set(k === 'cloud'); toast(k === 'cloud' ? 'Kyber Cloud: พิมพ์งานแล้วส่ง Agent จะแก้ไฟล์และรันทดสอบในเครื่องบนคลาวด์ ไฟล์ที่แก้กลับเข้าโปรเจกต์เอง' : 'กลับมาทำงานในเบราว์เซอร์', 'ok'); });
+// เลือกได้ตอนเริ่ม session เท่านั้น: หน้าเริ่มโปรเจกต์ = การ์ด (เบราว์เซอร์ · คอมของฉัน · Kyber Cloud) · ในโปรเจกต์ session ว่าง = การ์ดเล็ก
+// ส่งข้อความแรกแล้ว = ป้ายมีกุญแจ แตะ = เริ่ม session ใหม่ในโปรเจกต์นี้ (เลือกพาบริบทไปได้)
+const codeLocked = () => !!(IDE.msgs?.length || IDE.chatId || IDE.busy);
+function codeEnvDraw(pickSel, badgeSel, set, inProject) {
+  const pick = $(pickSel); if (!pick) return;
+  if (inProject && IDE.chatId && !IDE.cloudJob && IDE.cloud) IDE.cloud = false; // session เดิมที่ทำในเบราว์เซอร์ (มีประวัติแชต) = เบราว์เซอร์เสมอ
+  if (IDE.cloud && !codeCloudOk()) IDE.cloud = false;
+  const locked = inProject && codeLocked(), cur = IDE.cloud ? 'cloud' : 'web', badge = badgeSel && $(badgeSel);
+  if (badge) badge.innerHTML = locked ? envBadgeHTML(cur, badgeSel.slice(1) + 'b') : '';
+  pick.hidden = locked; pick.innerHTML = locked ? '' : envCardsHTML(cur, inProject ? ['web', 'cloud'] : ['web', 'pc', 'cloud'], {}, codeCloudOk);
+  if (!locked) bindEnvCards(pick, k => { if (k === 'pc') return DESK ? openLocal() : null; set(k === 'cloud'); }, codeCloudOk);
+  else badge.firstElementChild.onclick = () => envNewSheet(cur, ['web', 'cloud'], async (k, carry) => {
+    if (IDE.busy) return toast('งานใน session นี้ยังทำอยู่ รอให้เสร็จหรือกดหยุดก่อนเริ่ม session ใหม่', 'bad');
+    const text = carry ? carryText(IDE.msgs) : '';
+    setUrl(`/code?p=${IDE.pid}&s=new`); await openSession('new'); sessionsChanged();
+    IDE.cloud = k === 'cloud'; localStorage.setItem('ccloud', IDE.cloud ? '1' : '0'); cUI();
+    if (text) prefill('#ct', text);
+  }, '', codeCloudOk);
 }
+const codeEnvRedraw = () => codeEnvDraw('#cpick', '#cenvw', on => { IDE.cloud = on; localStorage.setItem('ccloud', on ? '1' : '0'); cUI(); }, true);
 function cUI() {
-  codeEnvDraw('#cenvw', on => { IDE.cloud = on; localStorage.setItem('ccloud', on ? '1' : '0'); cUI(); });
+  codeEnvRedraw();
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   $('#cmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
   const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true }); // หน้าโค้ด = งาน Harness เสมอ
@@ -1549,6 +1564,7 @@ function aiMsgHTML(m, i) {
 }
 function drawAI() {
   const box = $('#cmsgs'); if (!box) return;
+  codeEnvRedraw();
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
@@ -1922,7 +1938,7 @@ async function codeView(id, prompt) {
         <select id="ceffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></div>
         <div id="cmsgs" class="msgs"></div>
         <div class="compose"><div class="err" id="ce"></div>
-          <form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
+          <div id="cpick" class="envpick compact" hidden></div><form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
             <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><span id="cenvw" class="envw"></span><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
               <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form></div></aside>
     </div>
