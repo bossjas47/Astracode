@@ -661,3 +661,10 @@ test('healable: 429 and timeouts skip same-model retries when a fallback exists;
   assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }), true);
   assert.equal(healable('upstream 413: too large', {}), false);
 });
+
+test('/v1 model id typed loosely (capitals, spaces, underscores) still finds the model', async () => {
+  const { v1, fm } = await setup();
+  for (const id of ['Chat One', 'CHAT_ONE', 'chat-one']) { const r = await v1('/v1/chat/completions', { model: id, messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r.status, 200, id); }
+  const bad = await v1('/v1/chat/completions', { model: 'chat two', messages: [{ role: 'user', content: 'hi' }] }); assert.equal(bad.status, 404);
+  fm.close();
+});
