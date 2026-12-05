@@ -153,7 +153,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     const doneStop = depth === 0 && quiet >= (claude ? 10 : 6) && round < maxRounds - 1; // Claude ตรวจงานละเอียดกว่า: ให้เวลามากกว่าก่อนบังคับสรุป
     const lastTurn = depth === 0 && ((!segment && maxRounds >= 8 && round === maxRounds - 1) || doneStop); // segment = งานยาว: ครบรอบแล้วระบบต่อช่วงใหม่ให้ ไม่ต้องรีบสรุป // รอบสุดท้าย / งานเสร็จแล้ว: ไม่ส่งเครื่องมือ = โมเดลต้องตอบสรุปเป็นข้อความ
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
-    const body = { model: modelNow, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
+    const body = { model: modelNow, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools: uniqueTools(tools) } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
     const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0, failAt = 0;
     const onEv = e => { if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
     for (;;) { // ผู้ให้บริการล่ม/คนเยอะชั่วคราว/โมเดลเงียบ: รอแล้วลองรอบเดิมใหม่ ไม่ทิ้งงานที่ทำมาแล้ว · เคารพ Retry-After
@@ -464,4 +464,6 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
   return out;
 }
 
-module.exports = { capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+// ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400 invalid request): เก็บตัวหลังสุด
+function uniqueTools(list) { const m = new Map(); for (const t of list) m.set(t.function?.name ?? t.name, t); return m.size === list.length ? list : [...m.values()]; }
+module.exports = { uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

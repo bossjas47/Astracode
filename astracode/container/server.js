@@ -44,6 +44,8 @@ const COWORK_TOOLS = [
 if (CLIP) COWORK_TOOLS.push(CLIP.CLIP_TOOL);
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', html: 'text/html' };
 const mimeOf = p => MIME[String(p).split('.').pop().toLowerCase()] || 'application/octet-stream';
+// ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400): เก็บตัวหลังสุด (เครื่องมือเฉพาะของเครื่องนี้มาทีหลัง)
+const uniqueTools = list => [...new Map(list.map(t => [t.function.name, t])).values()];
 let session = null; // Kyber Harness: บทสนทนาต่อเนื่องหลายข้อความในเครื่องเดียว { messages, ws, cowork }
 
 let job = null; // { status: running|done|error, events, final, error, ac, before: Map }
@@ -190,7 +192,8 @@ async function turn(o, before) {
     return ws.call(n, a);
   };
   const post = body => api('/v1/chat/completions', { method: 'POST', signal: ac.signal, body: JSON.stringify(body) }), advisorModel = typeof o.advisor === 'string' && o.advisor && o.advisor !== o.model ? o.advisor : null;
-  const toolList = () => [...toolsFor({ android }).filter(t => !['screenshot_url', ...(o.cowork ? [] : ['task'])].includes(t.function.name)), ...extra, ...(hasConn ? [CONNECTORS_TOOL] : []), MAKE_PLUGIN_TOOL];
+  // browser ของแอป Desktop (เบราว์เซอร์ซ่อนใน Electron) ใช้ในเครื่องนี้ไม่ได้ และชื่อชนกับ browser ของ Kyber Harness: ชื่อซ้ำ = ต้นทางตอบ 400 ทั้งคำขอ
+  const toolList = () => uniqueTools([...toolsFor({ android }).filter(t => !['screenshot_url', 'browser', ...(o.cowork ? [] : ['task'])].includes(t.function.name)), ...extra, ...(hasConn ? [CONNECTORS_TOOL] : []), MAKE_PLUGIN_TOOL]);
   // /swarm [2-5] งาน: ทีม AI แบ่งงานทำพร้อมกันก่อน แล้วตัวหลักรวมงาน+ตรวจในรอบปกติ (แบ่งไม่ได้ = ทำตัวเดียว)
   const swarmStep = async () => {
     const sw = parseSwarm(String(o.prompt || '')); if (!sw?.task) return;

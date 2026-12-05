@@ -176,3 +176,17 @@ test('agent: segment mode (long run) does not force a wrap-up near the round cap
   assert.ok(!JSON.stringify(messages).includes('Only 3 rounds left'), 'no wrap-up nudge in a segment');
   assert.ok(f.seen.every(b => (b.tools || []).length), 'tools are still offered on the last round of a segment');
 });
+
+test('runAgent never sends two tools with the same name (upstream rejects the whole request)', async () => {
+  const { runAgent, uniqueTools } = require('../agent');
+  const t = (name, d) => ({ type: 'function', function: { name, description: d, parameters: { type: 'object', properties: {} } } });
+  assert.deepEqual(uniqueTools([t('a', '1'), t('browser', 'desktop'), t('browser', 'cloud')]).map(x => x.function.description), ['1', 'cloud']);
+  let sent = null;
+  const real = global.fetch;
+  global.fetch = async (_u, init) => { sent = JSON.parse(init.body); return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } }); };
+  try {
+    await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'hi' }], tools: [t('read_file', 'r'), t('browser', 'desktop'), t('browser', 'cloud')], callTool: async () => '', onEvent: () => {}, verifyGate: false });
+  } finally { global.fetch = real; }
+  assert.deepEqual(sent.tools.map(x => x.function.name), ['read_file', 'browser']);
+  assert.equal(sent.tools[1].function.description, 'cloud');
+});
