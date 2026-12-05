@@ -1270,6 +1270,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       localStorage.setItem('pcAgent', '0'); modelUI();
     }
   }
+  if (!regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); return tx ? agentSend(tx) : undefined; }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet ? [] : chat.files;

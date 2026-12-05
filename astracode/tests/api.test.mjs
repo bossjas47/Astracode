@@ -701,3 +701,11 @@ test('/v1 model id without the dot (OpenBot rejects dots: chat-6-2-one / chat-62
     assert.equal((await call('chat-63-one')).status, 404);
   } finally { fm.close(); }
 });
+
+test('noagent tag: picker hides tagged models in Agent mode and the warning says Agent uses another model', async () => {
+  const fs = await import('node:fs'), app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), chatJs = fs.readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const noAgent = eval(app.match(/const noAgent = (m => [^;]+);/)[1]);
+  assert.equal(noAgent({ cats: 'code,noagent' }), true); assert.equal(noAgent({ cats: 'code' }), false); assert.equal(noAgent({}), false);
+  assert.match(app, /pickOrder\(me\.models\)\.filter\(m => !\(which === '#model' && typeof agentOn === 'function' && agentOn\(\) && noAgent\(m\)\)\)/);
+  assert.match(chatJs, /agentOn\(\) && noAgent\(curModel\(\)\)/);
+});

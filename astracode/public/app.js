@@ -1144,6 +1144,7 @@ const mstTag = s => s && (s.ok != null || s.ag != null) ? `<span class="vq" titl
 // ป้ายเตือนใต้กล่องพิมพ์ตามโมเดลที่เลือก (หน้าแชต + หน้าโค้ด)
 // ตระกูล Uncen: กำลังปรับคุณภาพ · Harness (Agent/Code) + โมเดลที่ไม่เหมาะกับงานหลายขั้นตอน: เตือนว่าอาจพลาด
 const isUncen = m => /uncen/i.test(m?.name || '');
+const noAgent = m => /(^|,)\s*noagent\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด noagent = ซ่อนจากโหมด Agent (เช่น GLM 5.4 ตอบยาวรวดเดียวแทนเรียกเครื่องมือ)
 const isPricey = m => /(^|,)\s*pricey\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pricey = ป้าย "แพงพิเศษ" (ต้นทุนผู้ให้บริการสูงผิดปกติ)
 const harnessWeak = (m, flagged = []) => /uncen|flash|lite|nano|mini\b/i.test(m?.name || '') || flagged.some(x => x.model === m?.name?.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, ''));
 function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
@@ -1154,7 +1155,8 @@ function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
   if (st?.ok != null && st.ok < 90) { const alt = (me?.models || []).filter(x => x.id !== m.id && !x.locked && (_mst[x.id]?.ok ?? 0) >= 95 && /deepseek/i.test(x.name) === /deepseek/i.test(m.name)).sort((a, b) => (_mst[b.id].ok - _mst[a.id].ok))[0];
     w.push(['unstable', `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด${alt ? ` · แนะนำ ${esc(alt.name)} (${_mst[alt.id].ok}%)` : ''}`]); }
   else if (isUncen(m)) w.push(['upd', 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง']);
-  if (harness && harnessWeak(m, flagged)) w.push(['weak', 'Model นี้ไม่เก่งงานด้านนี้ (Agent / เขียนโค้ดหลายขั้นตอน) อาจมีข้อผิดพลาดได้ · แนะนำ Claude Sonnet / Opus หรือ ChatGPT 6.2']);
+  if (harness && noAgent(m)) w.push(['weak', 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน']);
+  else if (harness && harnessWeak(m, flagged)) w.push(['weak', 'Model นี้ไม่เก่งงานด้านนี้ (Agent / เขียนโค้ดหลายขั้นตอน) อาจมีข้อผิดพลาดได้ · แนะนำ Claude Sonnet / Opus หรือ ChatGPT 6.2']);
   return w.map(([k, t]) => `<div class="mwarn mwarn-${k}" role="status">${ic('alert', 'sm')}<span>${t}</span></div>`).join('');
 }
 // ---------- หน้าเลือกโมเดล (UI 2.5 Noir): ค้นหา · มุมมอง แนะนำ/ทั้งหมด/ค่าย · แถวโมเดลพร้อมสถานะจริงและตัวคูณลิมิต ----------
@@ -1166,7 +1168,7 @@ function modelSheet(which) {
   const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
   const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
   const row = m => `<button type="button" class="np-row${String(m.id) === cur ? ' on' : ''}${m.locked ? ' lock' : ''}" data-v="${m.id}" data-q="${esc((m.name + ' ' + (m.note || '')).toLowerCase())}">${vendorLogo(m.name)}<span class="np-t"><b>${esc(m.name)}${tags(m)}</b><small><i class="np-dot" data-dot="${m.id}"></i>${line(m)}</small></span>${right(m)}${String(m.id) === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`;
-  const ms = pickOrder(me.models), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
+  const ms = pickOrder(me.models).filter(m => !(which === '#model' && typeof agentOn === 'function' && agentOn() && noAgent(m))), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
   const views = {
     rec: () => [...PICK_GROUPS, ['other', 'อื่น ๆ']].map(([k, l]) => { const g = ms.filter(m => groupOf(m) === k); return g.length ? `<div class="np-sec">${l}</div>${g.map(row).join('')}` : ''; }).join(''),
     all: () => ms.map(row).join(''),

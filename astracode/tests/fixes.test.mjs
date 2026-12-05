@@ -221,3 +221,13 @@ test('schema guard: adding a column to NEW_COLS without bumping SCHEMA_VER fails
   const { NEW_COLS, SCHEMA_FINGERPRINT } = await import('../src/core.js');
   assert.equal(SCHEMA_FINGERPRINT, 'cols:' + NEW_COLS.length, 'NEW_COLS changed: bump SCHEMA_VER in core.js, then update SCHEMA_FINGERPRINT to cols:' + NEW_COLS.length);
 });
+
+test('input usage floor: a channel that reports 12 input tokens for a 10K-token request is billed by our estimate; honest or small reports stay as they are', async () => {
+  const { floorIn, estInTokens } = await import('../src/ai.js');
+  const body = { system: 'sys', messages: [{ role: 'user', content: 'word '.repeat(10000) }] }, est = estInTokens(body);
+  assert.ok(est > 5000);
+  const low = floorIn({ fresh: 12, read: 0, write: 0, out: 50 }, body); assert.equal(low.fresh, est); assert.equal(low.est, true);
+  const cached = floorIn({ fresh: 10, read: 300, write: 0, out: 5 }, body); assert.equal(cached.fresh, est - 300);
+  const honest = floorIn({ fresh: Math.round(est * 0.6), read: 0, write: 0, out: 5 }, body); assert.equal(honest.fresh, Math.round(est * 0.6)); assert.ok(!honest.est);
+  const small = floorIn({ fresh: 3, read: 0, write: 0, out: 5 }, { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(small.fresh, 3);
+});

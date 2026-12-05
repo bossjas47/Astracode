@@ -342,7 +342,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       }
       else if (e.type === 'error') throw new Error(e.error?.message || 'upstream error');
     }
-    if (!u.fresh && !u.read && !u.write && u.out) { u.fresh = estInTokens(body); u.est = true; } // ต้นทางไม่บอก input เลย: ประมาณจากขนาดคำขอ (ไม่นับรูป) กันหักลิมิตแค่ขาออก
+    if (!u.fresh && !u.read && !u.write && u.out) { u.fresh = estInTokens(body); u.est = true; } else floorIn(u, body); // ต้นทางไม่บอก input เลย: ประมาณจากขนาดคำขอ (ไม่นับรูป) กันหักลิมิตแค่ขาออก
     yield { usage: u };
   } else if (m.provider === 'image') { // โมเดลสร้างรูป (gpt-image-*): ข้อความล่าสุดของผู้ใช้ = คำบรรยายรูป ตอบกลับเป็นรูปในแชต · ทุน output = ราคาต่อ 1 รูป
     const last = msgs.findLast(x => x.role === 'user'), prompt = (Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(last?.content || '')).replace(/\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\][\s\S]*$/, '').trim().slice(0, 4000);
@@ -522,7 +522,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (usage) {
       const p = usage.prompt_tokens || 0, d = usage.prompt_tokens_details;
       const read = usage.prompt_cache_hit_tokens ?? d?.cached_tokens ?? usage.cached_tokens ?? 0, write = d?.cache_write_tokens || 0;
-      yield { usage: { fresh: Math.max(0, p - read - write), read, write, out: usage.completion_tokens || 0 } };
+      yield { usage: floorIn({ fresh: Math.max(0, p - read - write), read, write, out: usage.completion_tokens || 0 }, body) };
     }
   }
 }
@@ -1448,6 +1448,9 @@ export function effortTag(m, effort) {
   return [n != null ? `<reasoning_effort>${n}</reasoning_effort>` : '', row[2] ? '<thinking_mode>auto</thinking_mode>' : ''].filter(Boolean).join('\n');
 }
 // ประมาณ token ขาเข้าเมื่อต้นทางไม่รายงาน: ~3.5 ตัวอักษร/token · รูป base64 นับรูปละ ~1,600 token
+// ต้นทางบางช่อง (Gemini 3.8 Flash, Fable 5.1 Pure) รายงาน input ต่ำผิดปกติเป็นบางครั้ง (12-22 token ทั้งที่ส่งไปหลายพัน) → คิดตามที่ประมาณจากขนาดคำขอแทน
+// ใช้เมื่อคำขอใหญ่พอ (≥ 2,000 token) และรายงานมาไม่ถึง 25% ของที่ประมาณ · ส่วนที่อ่านจาก cache คงไว้
+export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.fresh || 0) + (u.read || 0) + (u.write || 0); if (est >= 2000 && seen < est * 0.25) { u.fresh = Math.max(0, est - (u.read || 0) - (u.write || 0)); u.est = true; } return u; };
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const CHAT_CODE_SYS = `When the user asks you to build a program, page, game or animation:
