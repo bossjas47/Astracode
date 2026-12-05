@@ -651,14 +651,15 @@ function sbDraw() {
   if (d.live && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.live && SB.t) { clearInterval(SB.t); SB.t = 0; }
   if (!has) { el.innerHTML = ''; SB.pop = false; return; }
   const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
-  const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', dot = '<span class="sb-sep" aria-hidden="true"></span>', items = [];
+  const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', cells = [];
+  const k = t => `<span class="sb-k">${t}</span>`, v = (t, c = '') => `<b class="sb-v${c ? ' ' + c : ''}">${t}</b>`;
   if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
-    items.push(`<span class="sb-it sb-ag${d.live ? ' live' : ''}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}Round <b>${rounds}</b><span class="sb-more"> · <b>${steps}</b> ${steps === 1 ? 'step' : 'steps'}</span>${ms ? ` · ${ic('clock', 'sb-ic')}<b>${sbClock(ms)}</b>` : ''}</span>`); }
-  if (d.tps) items.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}<b>${Math.round(d.tps)}</b> tok/s</span>`);
-  if (d.tin || d.tout) items.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat">${ic('layers', 'sb-ic')}<b>${kTok(d.tin + d.tout)}</b><span class="sb-more"> tok</span> · <span class="sb-more">Cache hit </span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></button>`);
-  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><i class="sb-ring" style="--p:${cp.toFixed(1)}" aria-hidden="true"></i><b>${cpT}%</b><span class="sb-more"> context</span></button>` : '';
+    cells.push(`<span class="sb-it sb-ag" title="${d.live ? 'Agent is working' : 'Last Agent run'}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}${k('Round')}${v(rounds)}<span class="sb-more"><i class="sb-dot" aria-hidden="true"></i>${v(steps)}${k(steps === 1 ? 'step' : 'steps')}</span>${ms ? `<span class="sb-time">${ic('clock', 'sb-ic')}${v(sbClock(ms))}</span>` : ''}</span>`); }
+  if (d.tps) cells.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}${v(Math.round(d.tps))}${k('tok/s')}</span>`);
+  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}<span class="sb-cache"><i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}<span class="sb-more">${k('cached')}</span></span></button>`);
+  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><span class="sb-more">${k('Context')}</span><i class="sb-meter" style="--p:${cp.toFixed(1)}" role="img" aria-label="Context ${cpT}% used"></i>${v(cpT + '%')}</button>` : '';
   el.className = 'sbar' + (d.live ? ' live' : '');
-  el.innerHTML = items.join(dot) + ring + (SB.pop ? sbPop(d, cache) : '');
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}</div>` + (SB.pop ? sbPop(d, cache) : '');
   const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
   const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
 }
