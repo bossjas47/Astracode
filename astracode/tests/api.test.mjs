@@ -629,3 +629,35 @@ test('/v1/usage/summary: CLI and Desktop read the same /usage data with an API k
   assert.equal(r.d.range, '30'); assert.ok(r.d.overview && r.d.models && r.d.quotas); assert.equal(r.d.overview.heat.length, 182);
   fm.close();
 });
+
+test('/v1 image sent to a model that cannot read images goes straight to a vision fallback; no vision fallback = clear 400', async () => {
+  const hits = [];
+  const blind = await fakeModel((q, res) => { hits.push('blind'); blind.sse(res, 'blind'); });
+  const eye = await fakeModel((q, res) => { hits.push('eye'); eye.sse(res, 'pelican'); });
+  const t = await makeEnv({ K: 'k' });
+  const vis = addModel(t.DB, { name: 'Eye', base_url: eye.url });
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(vis.id);
+  const main = addModel(t.DB, { name: 'Blind', base_url: blind.url, fallback_id: vis.id });
+  const lone = addModel(t.DB, { name: 'Lone', base_url: blind.url, api_model: 'lone-only' });
+  t.DB.raw.prepare('UPDATE models SET vision=0 WHERE id IN (?,?)').run(main.id, lone.id);
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
+  const content = [{ type: 'text', text: 'what is it' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }];
+  const r = await raw({ model: 'blind', messages: [{ role: 'user', content }] });
+  assert.equal(r.status, 200); const j = JSON.parse(r.text);
+  assert.equal(j.choices[0].message.content, 'pelican'); assert.deepEqual(j.astra_fallback, { requested: 'blind', answered_by: 'eye' }); assert.deepEqual(hits, ['eye']);
+  const no = await raw({ model: 'lone', messages: [{ role: 'user', content }] });
+  assert.equal(no.status, 400); assert.match(no.text, /images|รูปภาพ/);
+  blind.close(); eye.close();
+});
+
+test('healable: 429 and timeouts skip same-model retries when a fallback exists; hard 4xx never retried', async () => {
+  const { healable } = await import('../src/api.js');
+  assert.equal(healable('upstream 429: {"type":"rate_limit_error"}', { fallback_id: 54 }), false);
+  assert.equal(healable('no response from the model within 180 s', { fallback_id: 54 }), false);
+  assert.equal(healable('upstream 429: busy', { fallback_id: null }), true);
+  assert.equal(healable('no response from the model within 180 s', {}), true);
+  assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }), true);
+  assert.equal(healable('upstream 413: too large', {}), false);
+});

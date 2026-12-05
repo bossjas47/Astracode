@@ -75,6 +75,19 @@ export const toAnthropicPart = p => {
   }
   return null;
 };
+// 413 ข้อมูลใหญ่เกิน: เก็บรูปไว้แค่ในข้อความ user ล่าสุด (รูปเก่าแทนด้วยข้อความสั้น) · ผลเครื่องมือเก่าที่ยาวเกิน 20K ตัวอักษร ตัดเหลือหัว+ท้าย · คืน true เมื่อมีอะไรถูกย่อ
+export const shrinkBody = messages => {
+  let changed = false; const lastU = messages.findLastIndex(x => x.role === 'user'), CAP = 20000;
+  messages.forEach((x, i) => {
+    if (Array.isArray(x.content) && i !== lastU && x.content.some(p => p?.type === 'image_url')) { x.content = x.content.map(p => p?.type === 'image_url' ? { type: 'text', text: '[รูปเดิมถูกนำออกเพื่อลดขนาดคำขอ]' } : p); changed = true; }
+    if (i < messages.length - 1 && x.role === 'tool' && typeof x.content === 'string' && x.content.length > CAP + 500) { x.content = x.content.slice(0, CAP / 2) + `\n…[ตัดออก ${x.content.length - CAP} ตัวอักษรเพื่อลดขนาดคำขอ]…\n` + x.content.slice(-CAP / 2); changed = true; }
+  });
+  return changed;
+};
+// DeepSeek โหมดคิด: "รอบปัจจุบัน" เริ่มที่ข้อความ user จริงล่าสุด · ข้อความ user ที่ตามหลังผลเครื่องมือ (เช่น <system-reminder> ของ Claude Code ที่มากับ tool_result) ยังนับเป็นรอบเดิม
+export const dsTurnStart = msgs => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'user' && msgs[i - 1]?.role !== 'tool') return i; return -1; };
+// ใส่ความคิดแทนที่ให้ assistant ที่เรียกเครื่องมือแต่ไม่มี reasoning_content · คืนจำนวนที่เติม (0 = ไม่มีอะไรให้แก้ ไม่ต้องส่งใหม่)
+export const rcFill = messages => { let n = 0; for (const x of messages) if (x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content) { x.reasoning_content = 'Calling the tool.'; n++; } return n; };
 // ผู้ให้บริการบางรายปฏิเสธระดับ effort ที่เราเลือก (เช่น "does not support reasoning effort \"minimal\"; use low, medium, high, xhigh or max") → อ่านรายการที่รองรับแล้วเลือกระดับที่ใกล้ที่สุด (เท่ากันเลือกอันที่สูงกว่า) เพื่อลองใหม่ 1 ครั้ง
 // ผู้ให้บริการล่ม/คนแน่นชั่วคราว (429/5xx ก่อนเริ่มตอบ): ลองใหม่เอง 2 ครั้ง รอ 1.5 และ 4 วินาที ไม่ให้ลูกค้าเห็น "ตอบไม่ได้" ทันที
 // ผู้ให้บริการคนเยอะ/ล่มชั่วคราว: ลองใหม่เอง 3 ครั้ง (ใช้เวลาจาก retry-after ถ้าบอกมา แต่ไม่เกิน 10 วินาที) ก่อนแจ้งผู้ใช้
@@ -437,7 +450,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       const ef = effort || (flat(m) ? 'high' : null); // ช่องคิดเหมาต่อ request (เช่น Codely): คิดลึกไม่เสียเพิ่ม · ปิดคิดแล้วตอบเอกสารยาวพลาด (ทดสอบ 28 พ.ย.: 1/4 → High 4/4)
       // โหมดคิด + เครื่องมือ: DeepSeek บังคับให้ส่งความคิด (reasoning_content) ของข้อความ assistant ที่เรียกเครื่องมือในรอบปัจจุบันกลับมา
       // ลูกค้า API หลายตัว (Claude Code, Cline ฯลฯ) ไม่ส่งกลับ → upstream 400 "reasoning_text … must be passed back" · ขาดเมื่อไหร่ปิดคิดรอบนั้นแทน (ยังตอบได้ ไม่ล้ม)
-      const lastUser = msgs.findLastIndex(x => x.role === 'user'), lostRc = ef && msgs.some((x, i) => i > lastUser && x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content);
+      const lastUser = dsTurnStart(msgs), lostRc = ef && msgs.some((x, i) => i > lastUser && x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content);
       body.thinking = { type: ef && !lostRc ? 'enabled' : 'disabled' };
       if (ef && !lostRc) body.reasoning_effort = { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef;
     }
@@ -450,6 +463,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
     if (res.status === 400 && body.thinking?.type === 'enabled') { const t = await res.clone().text(); if (/must be passed back|reasoning_(?:text|content)/i.test(t)) { body.thinking = { type: 'disabled' }; delete body.reasoning_effort; res = await post(); } } // ความคิดรอบก่อนหาย (ไม่ตรงเงื่อนไขด้านบน): ปิดคิดแล้วส่งใหม่
+    if (res.status === 400 && m.effort === 'deepseek') { const t = await res.clone().text(); if (/must be passed back/i.test(t) && rcFill(body.messages)) res = await post(); } // ต้นทางบางราย (aihub) ยังบังคับแม้ปิดคิดแล้ว: ใส่ความคิดแทนที่ให้ข้อความ assistant ที่เรียกเครื่องมือแต่ไม่มีความคิด (ทั้งบทสนทนา) แล้วส่งใหม่
+    if (res.status === 413 && shrinkBody(body.messages)) res = await post(); // ต้นทางจำกัดขนาดคำขอ (เช่น maxplus Uncen): ตัดรูปเก่าและผลเครื่องมือยาวในประวัติ แล้วส่งโมเดลเดิมซ้ำก่อนสลับตัวสำรอง
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }

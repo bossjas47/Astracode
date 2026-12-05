@@ -127,6 +127,42 @@ test('DeepSeek thinking + tools: client dropped reasoning → thinking off for t
   } finally { globalThis.fetch = origFetch; }
 });
 
+test('DeepSeek: user text after tool results (Claude Code reminder) stays in the same turn; upstream that still demands reasoning after thinking off gets placeholder reasoning', async () => {
+  const { callModel, dsTurnStart, rcFill } = await import('../src/ai.js');
+  const tc = [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{}' } }];
+  const cc = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: tc }, { role: 'tool', tool_call_id: 'c1', content: 'x' }, { role: 'user', content: '<system-reminder>r</system-reminder>' }];
+  assert.equal(dsTurnStart(cc), 0); assert.equal(dsTurnStart([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }]), 2);
+  const ms = [{ role: 'assistant', content: null, tool_calls: tc }, { role: 'assistant', content: 'x' }, { role: 'assistant', content: null, tool_calls: tc, reasoning_content: 'keep' }];
+  assert.equal(rcFill(ms), 1); assert.ok(ms[0].reasoning_content); assert.equal(ms[1].reasoning_content, undefined); assert.equal(ms[2].reasoning_content, 'keep'); assert.equal(rcFill(ms), 0);
+  const origFetch = globalThis.fetch, sent = [];
+  const ok = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', bad = '{"error":{"message":"The `reasoning_content` in the thinking mode must be passed back to the API."}}';
+  const m = { id: 9002, provider: 'openai', effort: 'deepseek', api_model: 'deepseek-v4.1-flash', base_url: 'https://mock.local', key_name: 'K' };
+  const tools = [{ type: 'function', function: { name: 'read_file', parameters: { type: 'object' } } }];
+  try {
+    globalThis.fetch = async (_u, init) => { const b = JSON.parse(init.body); sent.push(b); return b.messages.some(x => x.tool_calls && !x.reasoning_content) ? new Response(bad, { status: 400 }) : new Response(ok, { status: 200 }); };
+    let txt = ''; for await (const e of callModel({ K: 'k' }, m, cc, { tools, effort: 'high' })) if (e.t) txt += e.t;
+    assert.equal(sent[0].thinking.type, 'disabled', 'reminder after tool result must not hide the dropped reasoning');
+    assert.equal(txt, 'ok'); assert.ok(sent.at(-1).messages.find(x => x.tool_calls).reasoning_content);
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test('413 request too large: old images and long old tool results are trimmed, then the same model is retried', async () => {
+  const { callModel, shrinkBody } = await import('../src/ai.js');
+  const img = { type: 'image_url', image_url: { url: 'data:image/png;base64,' + 'A'.repeat(100) } };
+  const ms = [{ role: 'user', content: [{ type: 'text', text: 'a' }, img] }, { role: 'tool', tool_call_id: 'c', content: 'x'.repeat(50000) }, { role: 'user', content: [{ type: 'text', text: 'b' }, img] }];
+  assert.equal(shrinkBody(ms), true); assert.equal(ms[0].content[1].type, 'text'); assert.equal(ms[2].content[1].type, 'image_url'); assert.ok(ms[1].content.length < 21000);
+  assert.equal(shrinkBody(ms), false);
+  const origFetch = globalThis.fetch, sent = [];
+  const ok = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n';
+  const m = { id: 9003, provider: 'openai', effort: 'deepseek', api_model: 'x', base_url: 'https://mock.local', key_name: 'K' };
+  try {
+    globalThis.fetch = async (_u, init) => { const b = JSON.parse(init.body); sent.push(b); return init.body.length > 30000 ? new Response('{"error":{"message":"Request body is too large."}}', { status: 413 }) : new Response(ok, { status: 200 }); };
+    const hist = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: [{ id: 'c', type: 'function', function: { name: 'r', arguments: '{}' } }], reasoning_content: 'p' }, { role: 'tool', tool_call_id: 'c', content: 'y'.repeat(60000) }, { role: 'user', content: 'next' }];
+    let txt = ''; for await (const e of callModel({ K: 'k' }, m, hist, {})) if (e.t) txt += e.t;
+    assert.equal(txt, 'ok'); assert.equal(sent.length, 2);
+  } finally { globalThis.fetch = origFetch; }
+});
+
 test('callModel: upstream rejects forced tool_choice → retry with auto + system instruction, remembered per model', async () => {
   const { callModel } = await import('../src/ai.js');
   const origFetch = globalThis.fetch, sent = [];
