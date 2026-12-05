@@ -1,0 +1,40 @@
+# ชั่วคราว: Hunyuan 4 Flash Uncen ต้นทุนใหม่ (คงราคาขายเดิม) + เพิ่ม Kimi K3.1 Pro (ปิดไว้ก่อน) · ไม่มีข้อมูลลูกค้า
+name: D1 hy4 kimi prices (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-px.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > /tmp/go.mjs <<'JS'
+          import { execFileSync } from 'node:child_process';
+          const q = sql => JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8' }))[0].results;
+          const lit = v => v == null ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
+          const mk = +(q("SELECT value FROM settings WHERE key='price_markup'")[0]?.value || 0), f = 1 + mk / 100, r4 = v => Math.round(v * 1e4) / 1e4;
+          const m = q('SELECT * FROM models WHERE id=80')[0]; if (m.api_model !== 'hy4-flash') throw new Error('model 80 changed');
+          console.log('MARKUP', mk, 'BEFORE', JSON.stringify({ cost: [m.cost_in, m.cost_out, m.cost_cache, m.cost_cache_write], price: [m.price_in, m.price_out, m.price_cache, m.price_cache_write] }));
+          const keep = { price_in: m.price_in ?? r4(m.cost_in * f), price_out: m.price_out ?? r4(m.cost_out * f), price_cache: m.price_cache ?? r4(m.cost_cache * f), price_cache_write: m.price_cache_write ?? r4(0.2615 * f) };
+          q(`UPDATE models SET cost_in=0.7841, cost_out=2.94, cost_cache=0.1047, cost_cache_write=0.2615, price_in=${keep.price_in}, price_out=${keep.price_out}, price_cache=${keep.price_cache}, price_cache_write=${keep.price_cache_write} WHERE id=80`);
+          console.log('HY4 AFTER', JSON.stringify(q('SELECT cost_in,cost_out,cost_cache,cost_cache_write,price_in,price_out,price_cache,price_cache_write FROM models WHERE id=80')[0]));
+          if (!q("SELECT id FROM models WHERE api_model='kimi-k3.1-pro'").length) {
+            const n = { ...m, name: 'Kimi K3.1 Pro', api_model: 'kimi-k3.1-pro', cost_in: 2.61, cost_out: 13.09, cost_cache: 0.2615, cost_cache_write: 3.27, price_in: null, price_out: null, price_cache: null, price_cache_write: null, ctx_k: 1050, active: 0, aka: null, note: '', sort: (m.sort || 0) + 1, new_until: Date.now() + 14 * 864e5, fallback_id: null };
+            delete n.id; const cols = Object.keys(n);
+            q(`INSERT INTO models (${cols.join(',')}) VALUES (${cols.map(c => lit(n[c])).join(',')})`);
+            const id = q("SELECT id FROM models WHERE api_model='kimi-k3.1-pro'")[0].id;
+            q(`INSERT OR IGNORE INTO plan_models (plan_id, model_id) SELECT plan_id, ${id} FROM plan_models WHERE model_id=80`);
+            console.log('KIMI', JSON.stringify(q(`SELECT id,name,api_model,key_name,provider,active,public,cost_in,cost_out,cost_cache,cost_cache_write,ctx_k FROM models WHERE id=${id}`)[0]), 'plans', q(`SELECT COUNT(*) n FROM plan_models WHERE model_id=${id}`)[0].n);
+          }
+          JS
+          node /tmp/go.mjs
