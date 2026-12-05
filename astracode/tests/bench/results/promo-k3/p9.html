@@ -1,0 +1,103 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--h1:#7fe3f2;--h2:#a9adff;--h3:#f2a3cf;--h4:#f6dca0;--foil:conic-gradient(from 210deg,var(--h1),var(--h2),var(--h3),var(--h4),var(--h1))}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#000;color:#f2f2f2;font-family:Anuphan,sans-serif;padding:42px 56px;position:relative;overflow:hidden}
+.aur{position:absolute;inset:0;background:radial-gradient(600px 380px at 10% 4%,rgba(127,227,242,.15),transparent 70%),radial-gradient(620px 420px at 95% 30%,rgba(242,163,207,.13),transparent 70%),radial-gradient(700px 360px at 50% 62%,rgba(169,173,255,.10),transparent 70%)}
+.floor{position:absolute;left:0;right:0;top:250px;height:330px;overflow:hidden;-webkit-mask:linear-gradient(to top,#000 20%,transparent 90%)}
+.floor::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:160%;transform:perspective(420px) rotateX(64deg);background:repeating-linear-gradient(90deg,rgba(169,173,255,.2) 0 1px,transparent 1px 56px),repeating-linear-gradient(0deg,rgba(127,227,242,.16) 0 1px,transparent 1px 56px)}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.brand{display:flex;gap:12px;align-items:center;font-size:24px;font-weight:600}.brand img{width:40px;height:40px;border-radius:10px}
+.edge{border:1.5px solid transparent;background:linear-gradient(var(--fill,#000),var(--fill,#000)) padding-box,var(--foil) border-box}
+.tag{border-radius:999px;padding:6px 16px;font-size:16px;color:#e6e6e6;--fill:#050505}
+h1{position:relative;font-size:76px;line-height:1;letter-spacing:-2.5px;font-weight:700;margin-top:24px}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 40%,var(--h3) 75%,var(--h4));-webkit-background-clip:text;color:transparent}
+.lede{position:relative;font-size:25px;line-height:1.35;font-weight:600;margin-top:12px}
+.row{position:relative;display:grid;grid-template-columns:1fr 470px;gap:30px;margin-top:30px;align-items:center}
+.stat{display:flex;gap:26px}
+.stat b{display:block;font:700 62px/1 'JetBrains Mono',monospace;letter-spacing:-2px}
+.stat span{display:block;font-size:15.5px;color:#a8a8a8;margin-top:6px}
+.how{font-size:16.5px;color:#b9b9b9;line-height:1.5;margin-top:14px}
+.shot{border-radius:16px;--fill:#000;overflow:hidden;box-shadow:0 26px 70px -28px rgba(169,173,255,.45)}
+.shot img{display:block;width:100%;border-radius:14px}
+.pk{position:relative;margin-top:36px;border-radius:22px;--fill:#07070b;padding:22px 24px 20px}
+.pkh{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.pkh b{font-size:26px;font-weight:700}.pkh b em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 50%,var(--h3));-webkit-background-clip:text;color:transparent}
+.pkh span{font-size:15.5px;color:#a3a3a3}
+.sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.sz{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;background:rgba(255,255,255,.02)}
+.sz small{display:block;font-size:15px;color:#a3a3a3}
+.sz b{display:block;font:700 34px/1.1 Anuphan;margin-top:2px}
+.sz span{display:block;font-size:15.5px;color:#d6d6d6;margin-top:4px}
+.xs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.xs span{font-size:14.5px;padding:5px 12px;border-radius:999px;--fill:#07070b;color:#e8e8e8;display:inline-flex;gap:8px}
+.xs em{font-style:normal;font-weight:700;background:linear-gradient(100deg,var(--h1),var(--h2) 50%,var(--h3));-webkit-background-clip:text;color:transparent}
+.pkn{font-size:13px;color:#7d7d7d;margin-top:10px}
+h2{position:relative;font-size:16px;font-weight:600;color:#8d8d8d;margin-top:34px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12)}
+ul{position:relative;list-style:none;padding:0}
+li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:15px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:16.5px;line-height:1.45;color:#c9c9c9}
+li b{font-weight:600;color:#fff}
+.foot{position:absolute;left:56px;right:56px;bottom:36px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:13px;color:#777;line-height:1.5}
+.cta{border-radius:999px;padding:12px 26px;font-size:19px;font-weight:700;color:#000;background:linear-gradient(100deg,var(--h1),var(--h2) 45%,var(--h3));white-space:nowrap}
+
+h1{font-size:68px;margin-top:20px}
+.lede{font-size:23px}
+.row{grid-template-columns:1fr 430px;margin-top:22px}
+.stat b{font-size:56px}
+.pk{margin-top:26px;padding:16px 22px;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.pk .sz3{display:flex;gap:10px}
+.pk .sz3 span{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px 14px;font-size:15px;color:#cfcfcf;background:rgba(255,255,255,.02)}
+.pk .sz3 b{font-size:20px;color:#fff;margin-right:6px}
+.pk small{display:block;font-size:14px;color:#9a9a9a;margin-top:4px}
+.grid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.c{border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:15px 18px;background:rgba(255,255,255,.025)}
+.c b{display:flex;align-items:center;gap:10px;font-size:18.5px;font-weight:700;color:#fff}
+.c b i{font-style:normal;font:700 12px 'JetBrains Mono',monospace;color:#000;background:linear-gradient(100deg,var(--h1),var(--h2) 50%,var(--h3));border-radius:6px;padding:2px 7px}
+.c p{font-size:15.5px;line-height:1.5;color:#bdbdbd;margin-top:6px}
+h2{margin-top:24px}
+</head><body><div class="aur"></div><div class="floor"></div>
+.c{padding:18px 20px}.c p{font-size:15px}
+.term{position:relative;margin-top:40px;border-radius:18px;--fill:#06060a;padding:16px 20px 14px;font:500 15px/1.75 'JetBrains Mono',monospace;color:#bdbdbd}
+.term .h{display:flex;justify-content:space-between;font:600 13px Anuphan;color:#8d8d8d;margin-bottom:8px}
+.term b{color:#fff;font-weight:600}.term i{font-style:normal;color:var(--h1)}.term u{text-decoration:none;color:var(--h3)}.term s{text-decoration:none;color:var(--h4)}
+.two{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+.fr{border-radius:16px;--fill:#000;overflow:hidden}.fr img{display:block;width:100%}
+.cap{font-size:13.5px;color:#9a9a9a;margin-top:6px}
+.sb{position:relative;margin-top:20px;border-radius:16px;--fill:#000;overflow:hidden}.sb img{display:block;width:100%}
+.safe{position:relative;margin-top:26px;font-size:15px;color:#9a9a9a;line-height:1.5}
+.term .e{color:#ff8a8a}.term .w{color:#f3c96b}.term .n{color:#8ab4ff}.term .g{color:#8d8d8d}.term .ok{color:#9be3b0}
+.term hr{border:0;border-top:1px solid rgba(255,255,255,.08);margin:8px 0}
+.ag{position:relative;margin-top:12px;border-radius:14px;--fill:#111;overflow:hidden}.ag img{display:block;width:100%}
+.g3{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px}
+.blk{position:relative;margin-top:12px;border-radius:14px;--fill:#06060a;padding:16px 18px;font:500 14px/1.7 'JetBrains Mono',monospace;color:#bdbdbd}
+</style></head><body><div class="aur"></div><div class="floor" style="top:1120px;height:150px"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="tag edge">แอปคอม 0.16.1 · อัปเดต 5 ธ.ค. 2026</span></div>
+<h1 style="font-size:60px">AI เปิด console<br><em>หา error ให้เอง</em></h1>
+<p class="lede">Agent อ่าน console ของเว็บได้เหมือนเปิด DevTools ทั้ง log, error และ request ที่พัง กดปุ่มไหนแล้วพังก็รู้ทันที</p>
+<section class="term edge"><div class="h"><span>ผลจริงจากหน้าทดสอบในเครื่องของทีม</span><span>browser · console</span></div>
+<div><span class="g">[log]</span> app booted v1.2</div>
+<div><span class="w">[warn]</span> deprecated API used</div>
+<div><span class="e">[error]</span> Uncaught (in promise) Error: unhandled thing <span class="g">:11</span></div>
+<div><span class="n">[network]</span> GET /api/missing → <span class="e">404</span></div>
+<hr><div class="g">AI คลิกปุ่ม #boom → แจ้ง error ใหม่ทันที</div>
+<div><span class="e">[error]</span> Uncaught TypeError: Cannot read properties of null (reading 'x') <span class="g">:5</span></div>
+<hr><div><b>&gt;</b> JSON.stringify(appState)</div><div class="ok">{"user":"demo","cart":[1,2,3]}</div></section>
+<div class="grid" style="margin-top:20px">
+<div class="c"><b>ไม่ต้องก๊อป error มาวาง</b><p>AI เห็นเองว่าพังไฟล์ไหน บรรทัดไหน แล้วไปแก้โค้ดต่อได้เลย</p></div>
+<div class="c"><b>พิมพ์คำสั่งใน console ได้</b><p>อ่านค่าในหน้าเว็บที่รันในเครื่องคุณ เหมือนพิมพ์ในแท็บ Console</p></div>
+</div>
+<h2 style="margin-top:52px">ทดสอบเว็บของตัวเอง อย่างรับผิดชอบ</h2>
+<div class="g3">
+<div class="c"><b>ทดสอบเจาะในเครื่อง</b><p>SQL injection, XSS ฯลฯ ส่งได้เฉพาะ localhost และวงแลนของคุณ</p></div>
+<div class="c"><b>เว็บอ่อนไหวไม่เปิด</b><p>หน่วยงานรัฐ ธนาคาร การชำระเงิน โรงพยาบาล แม้ถูก redirect ไป</p></div>
+<div class="c"><b>ยอมรับก่อนใช้</b><p>กดยอมรับข้อตกลงก่อนให้ AI ใช้เบราว์เซอร์ครั้งแรก และตอนสมัคร</p></div>
+</div>
+<div class="two" style="margin-top:18px;align-items:center">
+<div class="blk edge"><span class="g">พิมพ์ลงเว็บที่ไม่ใช่ของคุณ</span><br>&lt;script&gt;alert(1)&lt;/script&gt;<br><span class="e">✕ ไม่ส่ง</span> <span class="g">· แนะนำให้รันเว็บในเครื่องแล้วทดสอบที่ localhost</span></div>
+<div class="ag edge"><img src="agree.png"></div>
+</div>
+<p class="safe">ตัวกรองช่วยกันการใช้ผิดทาง และผู้ใช้ยังต้องรับผิดชอบเว็บที่สั่งให้ AI เปิด ตามเงื่อนไขการใช้บริการข้อ 6.1</p>
+<div class="foot"><p>ผลจากการทดสอบของทีม Kyber วันที่ 5 ธ.ค. 2026 · ภาพจากแอปจริง</p><span class="cta">ลองฟรี kyber.hypatir.dev</span></div>
+</body></html>
