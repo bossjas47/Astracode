@@ -689,7 +689,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       <label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" required>`,
     register: () => `<label>อีเมล</label><input name="email" type="email" autocomplete="email" required>
       <label>รหัสผ่าน (อย่างน้อย 8 ตัว)</label><input name="password" type="password" minlength="8" autocomplete="new-password" required>
-      ${ref ? `<p class="muted">ชวนโดยโค้ด <b>${esc(ref)}</b> · จ่ายครั้งแรกได้เครดิตทั้งคู่</p>` : ''}`,
+      ${ref ? `<p class="muted">ชวนโดยโค้ด <b>${esc(ref)}</b> · จ่ายครั้งแรกได้เครดิตทั้งคู่</p>` : ''}
+      <label class="agree" style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:14px;line-height:1.5;cursor:pointer"><input type="checkbox" name="agree" id="agree" required style="margin-top:3px;flex:none"><span>ฉันอ่านและยอมรับ<a href="/terms" target="_blank" rel="noopener">เงื่อนไขการใช้บริการและนโยบายความเป็นส่วนตัว</a> รวมถึงจะไม่ใช้ AI เข้าถึงหรือทดสอบเจาะระบบที่ไม่ได้รับอนุญาต</span></label>`,
     forgot: () => `<p class="muted">ใส่อีเมลที่สมัครไว้ เราจะส่งลิงก์ตั้งรหัสผ่านใหม่ให้</p><label>อีเมล</label><input name="email" type="email" autocomplete="email" required>`,
     verify: () => `<p>เราส่งลิงก์ยืนยันไปที่ <b>${esc(cred?.email)}</b> แล้ว กดลิงก์ในอีเมล แล้วกลับมากดปุ่มด้านล่าง</p><p class="muted">ไม่เห็นอีเมล? ดูในจดหมายขยะ</p>`,
     code: () => `<p class="muted">บัญชีนี้เปิด 2FA ไว้ ใส่รหัส 6 หลักจากแอป Authenticator</p><label>รหัส 2FA</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>`,
@@ -716,7 +717,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="btn out" id="pkl" style="width:100%;margin-top:10px">เข้าสู่ระบบด้วย Passkey</button>' : ''}
       ${mode === 'login' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="forgot">ลืมรหัสผ่าน?</a></p>' : ''}
       ${!tabs && mode !== 'verify' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="login">กลับไปเข้าสู่ระบบ</a></p>' : ''}
-      <p class="muted" style="text-align:center;margin:12px 0 0">การ${mode === 'register' ? 'สมัคร' : 'ใช้งาน'}ถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p></form></div>`;
+      ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div>`;
     if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else page(nav() + html);
     (host || app).querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.preventDefault(); mode = b.dataset.m; msg = ''; draw(); });
     if (site.turnstile && $('#cft')) { // กันบอท (เปิดเมื่อแอดมินตั้ง Turnstile)
@@ -729,6 +730,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       busy(e.target, true);
       try { await send('login'); } catch (x) { $('#e').textContent = x.message; busy(e.target, false); }
     });
+    // สมัครด้วย Google / LINE ก็ต้องติ๊กยอมรับข้อตกลงก่อน
+    if (mode === 'register') for (const l of document.querySelectorAll('#f .social a')) l.onclick = ev => { if ($('#agree')?.checked) return; ev.preventDefault(); $('#e').textContent = 'ติ๊กยอมรับเงื่อนไขการใช้บริการก่อนสมัคร'; $('#agree')?.focus(); };
     $('#f').onsubmit = async e => {
       e.preventDefault(); const b = e.submitter || $('#f .btn.blue'); busy(b, true); $('#e').textContent = '';
       const body = Object.fromEntries(new FormData(e.target));
@@ -824,6 +827,7 @@ const TERMS = [
   ['4.1 Wallet และ API', 'เงินใน Wallet ใช้จ่ายค่าแพลน ค่า API สำหรับนักพัฒนา และค่าใช้งานเมื่อลิมิตแพลนเต็ม (ถ้าเปิดไว้) คิดตามราคาต่อ token ที่แสดงในหน้าราคา เงินใน Wallet ไม่มีวันหมดอายุ แต่ถอนเป็นเงินสดไม่ได้ เครดิตจากคูปองและการชวนเพื่อนไม่มีมูลค่าเป็นเงิน'],
   ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตรายเดือน (รอบ 30 วัน) แสดงเป็น % ในหน้าแชต โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
   ['6. การใช้งานที่ห้าม', 'ห้ามใช้บริการเพื่อกิจกรรมที่ผิดกฎหมาย หลอกลวง ละเมิดสิทธิ์ผู้อื่น สร้างมัลแวร์ หรือเนื้อหาที่ผิดนโยบายของผู้ให้บริการ AI ห้ามใช้โปรแกรมอัตโนมัติยิงคำขอ หรือพยายามเลี่ยงลิมิต'],
+  ['6.1 เบราว์เซอร์ของ AI และการทดสอบความปลอดภัย', 'ในแอปคอม AI เปิดเว็บและกดใช้งานในเบราว์เซอร์ของตัวเองได้ ผู้ใช้ต้องกดยอมรับข้อตกลงก่อนใช้ครั้งแรก และรับผิดชอบต่อเว็บที่สั่งให้ AI เปิดและสิ่งที่ AI ทำบนเว็บนั้น ห้ามใช้ AI เข้าถึง ทดสอบเจาะ หรือรบกวนระบบที่ไม่ได้เป็นเจ้าของหรือไม่ได้รับอนุญาตจากเจ้าของ การทดสอบความปลอดภัย (เช่น SQL injection, XSS) และการรันโค้ดในหน้าเว็บทำได้เฉพาะเว็บในเครื่องหรือวงแลนของผู้ใช้ เบราว์เซอร์ของ AI ไม่เปิดเว็บหน่วยงานรัฐ ทหาร สถานศึกษา ธนาคาร การชำระเงิน และโรงพยาบาล ไม่พิมพ์รหัสผ่าน ข้อมูลบัตร หรือ OTP และไม่แก้ captcha หากฝ่าฝืน เราอาจระงับบัญชีโดยไม่คืนเงิน'],
   ['7. คำตอบจาก AI', 'คำตอบสร้างโดย AI อาจไม่ถูกต้อง ไม่ครบถ้วน หรือล้าสมัย ผู้ใช้ควรตรวจสอบก่อนนำไปใช้ โดยเฉพาะเรื่องการแพทย์ กฎหมาย และการเงิน เราไม่รับผิดชอบความเสียหายจากการนำคำตอบไปใช้'],
   ['8. การเปลี่ยนแปลงบริการ', 'เราอาจหยุดให้บริการชั่วคราวเพื่อปรับปรุงระบบ หรือเมื่อผู้ให้บริการ AI ขัดข้อง และอาจแก้ไขเงื่อนไขนี้ได้ การใช้งานต่อหลังแก้ไขถือว่ายอมรับเงื่อนไขใหม่'],
 ];
@@ -838,7 +842,7 @@ const PRIVACY = [
 ];
 function terms() {
   const sec = (t, rows) => `<div class="band legal"><h2>${t}</h2>${rows.map(([h, p]) => `<div class="tile"><div style="font:600 17px var(--display)">${h}</div><p class="muted" style="font-size:15px;margin:0">${p}</p></div>`).join('')}</div>`;
-  page(nav() + `<div class="wrap" style="max-width:760px"><section class="hero" style="padding:48px 0 8px"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569</p></section>
+  page(nav() + `<div class="wrap" style="max-width:760px"><section class="hero" style="padding:48px 0 8px"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 5 ธันวาคม 2569 (เพิ่มข้อ 6.1)</p></section>
     ${sec('เงื่อนไขการใช้บริการ', TERMS)}${sec('นโยบายความเป็นส่วนตัว', PRIVACY)}
     <p class="muted" style="text-align:center;padding-bottom:48px">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div>`);
 }

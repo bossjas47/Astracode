@@ -748,3 +748,21 @@ test('browser tool guards: secret fields and captchas are recognised', () => {
   assert.ok(!CAPTCHA_RE.test('https://example.com/app.js'));
   assert.match(LOCATE('#pw', ''), /type === 'password'/);
 });
+
+test('browser tool safety: sensitive sites are never opened, attack payloads only go to localhost/LAN, terms are versioned', async () => {
+  const { isSensitive, isLocal, attackKind, TERMS, createBrowser } = require('../browse');
+  for (const h of ['www.rd.go.th', 'chula.ac.th', 'whitehouse.gov', 'online.kasikornbank.com', 'scb.co.th', 'www.paypal.com', 'city-hospital.com', 'army.mil']) assert.ok(isSensitive(h), h);
+  for (const h of ['kyber.hypatir.dev', 'github.com', 'mybank.com', 'bankrate.com', 'animate.style', 'localhost']) assert.ok(!isSensitive(h), h);
+  for (const h of ['localhost', '127.0.0.1', '192.168.1.20', '10.0.0.5', '172.20.1.1', 'app.localhost', '[::1]', 'myapp.test']) assert.ok(isLocal(h), h);
+  for (const h of ['example.com', '172.32.0.1', '8.8.8.8', 'localhost.evil.com']) assert.ok(!isLocal(h), h);
+  const bad = { "' OR 1=1--": 'SQL injection', "1 UNION SELECT password FROM users": 'SQL injection', '<img src=x onerror=alert(1)>': 'XSS', '%3Cscript%3Ealert(1)%3C%2Fscript%3E': 'XSS', '....//....//etc/passwd': 'path traversal', 'a && whoami': 'command injection', '{{7*7}}': 'template / expression injection', '${jndi:ldap://x/a}': 'template / expression injection', 'http://169.254.169.254/latest': 'SSRF', '{"$ne": null}': 'NoSQL injection' };
+  for (const [v, k] of Object.entries(bad)) assert.equal(attackKind(v), k, v);
+  for (const v of ['hello world', "it's a nice day or not", 'Cats & cat food', 'test@example.com', 'ราคา 1,200 บาท', 'SELECT is a SQL keyword', 'Rock & Roll | best']) assert.equal(attackKind(v), '', v);
+  assert.match(TERMS.v, /^\d{4}-\d{2}-\d{2}$/); assert.deepEqual(TERMS.buttons, ['ยอมรับ', 'อ่านเงื่อนไขฉบับเต็ม', 'ไม่ยอมรับ']); assert.match(TERMS.detail, /พ\.ร\.บ\.คอมพิวเตอร์/);
+  // ถูกปฏิเสธก่อนสร้างหน้าต่างเลย (ไม่ต้องมี Electron)
+  const b = createBrowser({ BrowserWindow: function () { throw new Error('should not open a window'); } });
+  assert.match((await b.run({ action: 'open', url: 'https://www.rd.go.th/' })).text, /does not open these sites/);
+  assert.match((await b.run({ action: 'open', url: "https://example.com/item?id=1' OR '1'='1" })).text, /SQL injection test payload.*only sends attack payloads to localhost/s);
+  const schema = AGENT_TOOLS.find(t => t.function.name === 'browser').function;
+  assert.ok(schema.parameters.properties.action.enum.includes('console')); assert.ok(schema.parameters.properties.code); assert.match(schema.description, /console/);
+});

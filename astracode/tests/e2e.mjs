@@ -219,7 +219,7 @@ const FLOWS = [
     await page.fill('#t', 'แก้บั๊กในโปรเจกต์'); await page.press('#t', 'Enter'); await page.waitForTimeout(900);
     const log = await page.evaluate(() => window.__desk.slice()), text = await page.locator('#msgs').innerText(), app = calls.find(c => c.p === '/api/chats/append');
     return [!errs.length || errs.join(' | '), log.some(x => x[0] === 'key' && x[1] === 'sk-astra-abc123') || 'no API key handed to the app', log.some(x => x[0] === 'run' && x[1] === 'sonnet' && x[2] === 'edits') || 'agent not run with model slug + mode: ' + JSON.stringify(log),
-      !calls.some(c => c.p === '/api/chat') || 'went through the normal chat instead of the agent', /Agent 2 ขั้นตอน/.test(text) && /แก้บั๊ก/.test(text) || 'steps/todos not shown: ' + text.slice(0, 300),
+      !calls.some(c => c.p === '/api/chat') || 'went through the normal chat instead of the agent', /2 ขั้นตอน/.test(text) && /แก้บั๊ก/.test(text) || 'steps/todos not shown: ' + text.slice(0, 300),
       /ย้อนทั้งรอบ/.test(text) || 'undo button missing', calls.some(c => c.p === '/api/chats/append' && /แก้ src\/a.js เรียบร้อย/.test(c.body)) || 'answer not saved to chat', calls.some(c => c.p === '/api/chats/append' && /แก้บั๊กในโปรเจกต์/.test(c.body)) || 'prompt not saved first',
       log.some(x => x[0] === 'run' && x[4] === 'c55') || 'session not tied to the chat id'];
   }],
@@ -370,11 +370,14 @@ const FLOWS = [
     await g.page.evaluate(() => document.querySelector('#homeAuth [data-m=register]').click()); await g.page.waitForTimeout(150);
     const reg = await g.page.locator('#homeAuth input[autocomplete=new-password]').count();
     await g.page.fill('#homeAuth input[name=email]', 'a@b.co'); await g.page.fill('#homeAuth input[name=password]', 'longpassword1');
+    await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(200);
+    const early = g.calls.some(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body)); // ยังไม่ติ๊กยอมรับข้อตกลง = ส่งไม่ได้
+    await g.page.check('#homeAuth #agree');
     await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(300);
     const sent = g.calls.find(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body));
     const u = await open('/');
     const cta = await u.page.locator('a.btn.blue[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
-    return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
+    return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
   ['chat tools: a file the AI made shows a download button; run_python runs in the browser and sends the output back', async () => {
     const b64 = s => Buffer.from(s, 'utf8').toString('base64');
