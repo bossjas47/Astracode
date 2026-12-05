@@ -10,7 +10,8 @@ CAP=${CAP:-6} MEM_GB=${MEM_GB:-4} CPUS=${CPUS:-2} QUOTA_GB=${QUOTA_GB:-10}
 mkdir -p "$BASE" "$DATA"; chmod 700 "$BASE"
 
 echo "== 1/5 ดึงโค้ด"
-if [ -d "$SRC/.git" ]; then git -C "$SRC" pull --ff-only -q; else git clone -q --depth 1 https://github.com/bossjas47/Astracode "$SRC"; fi
+BRANCH=${BRANCH:-main}
+if [ -d "$SRC/.git" ]; then git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" checkout -q -B "$BRANCH" FETCH_HEAD; else git clone -q --depth 1 -b "$BRANCH" https://github.com/bossjas47/Astracode "$SRC"; fi
 
 echo "== 2/5 สร้าง image kyber-box (ครั้งแรก ~5-10 นาที)"
 mkdir -p "$SRC/astracode/container/app"
