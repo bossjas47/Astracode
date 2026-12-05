@@ -185,12 +185,12 @@ async function chatView(id) {
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div>
-      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="flags" class="cflags"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
+      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
-            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button>
+            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
             <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.0 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
@@ -653,25 +653,25 @@ function sbDraw() {
   const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
   const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', dot = '<span class="sb-sep" aria-hidden="true"></span>', items = [];
   if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
-    items.push(`<span class="sb-it sb-ag${d.live ? ' live' : ''}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ''}<b>รอบ ${rounds}</b><span class="sb-more"> · ${steps} ขั้น</span>${ms ? ` · ${sbClock(ms)}` : ''}</span>`); }
-  if (d.tps) items.push(`<span class="sb-it sb-more" title="ความเร็วของคำตอบล่าสุด"><b>${Math.round(d.tps)}</b> tok/s</span>`);
-  if (d.tin || d.tout) items.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="ดูรายละเอียดการใช้ token ของแชตนี้"><b>${kTok(d.tin + d.tout)}</b><span class="sb-more"> tok</span> · <span class="sb-more">แคช </span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></button>`);
-  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="บริบทที่ใช้ ${kTok(d.cx.used)} จาก ${kTok(d.cx.max)} · แตะเพื่อดูว่าอะไรกินบริบท"><i class="sb-ring" style="--p:${cp.toFixed(1)}" aria-hidden="true"></i><b>${cpT}%</b><span class="sb-more"> บริบท</span></button>` : '';
+    items.push(`<span class="sb-it sb-ag${d.live ? ' live' : ''}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}Round <b>${rounds}</b><span class="sb-more"> · <b>${steps}</b> ${steps === 1 ? 'step' : 'steps'}</span>${ms ? ` · ${ic('clock', 'sb-ic')}<b>${sbClock(ms)}</b>` : ''}</span>`); }
+  if (d.tps) items.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}<b>${Math.round(d.tps)}</b> tok/s</span>`);
+  if (d.tin || d.tout) items.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat">${ic('layers', 'sb-ic')}<b>${kTok(d.tin + d.tout)}</b><span class="sb-more"> tok</span> · <span class="sb-more">Cache hit </span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></button>`);
+  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><i class="sb-ring" style="--p:${cp.toFixed(1)}" aria-hidden="true"></i><b>${cpT}%</b><span class="sb-more"> context</span></button>` : '';
   el.className = 'sbar' + (d.live ? ' live' : '');
   el.innerHTML = items.join(dot) + ring + (SB.pop ? sbPop(d, cache) : '');
   const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
   const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
 }
 function sbPop(d, cache) {
-  const fresh = Math.max(0, d.tin - d.tcr), tot = d.tin + d.tout || 1, w = n => (n / tot * 100).toFixed(1) + '%', n = x => Number(x || 0).toLocaleString('th-TH');
-  const money = me?.plan?.paid ? (d.pct > 0 ? `<div class="sp-r"><span>ใช้ลิมิตแพลนไป (ตั้งแต่เปิดแชตนี้)</span><b>+${d.pct < 0.1 ? '<0.1' : d.pct.toFixed(1)}%</b></div>` : '')
-    : `<div class="sp-r"><span>ค่าใช้จ่ายโดยประมาณ (Wallet)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
-  return `<div class="sb-pop" role="dialog" aria-label="การใช้ token ของแชตนี้"><div class="sp-h"><span>การใช้ token ของแชตนี้</span><b>${n(d.tin + d.tout)}</b></div>
+  const fresh = Math.max(0, d.tin - d.tcr), tot = d.tin + d.tout || 1, w = n => (n / tot * 100).toFixed(1) + '%', n = x => Number(x || 0).toLocaleString('en-US');
+  const money = me?.plan?.paid ? (d.pct > 0 ? `<div class="sp-r"><span>Plan limit used (this session)</span><b>+${d.pct < 0.1 ? '<0.1' : d.pct.toFixed(1)}%</b></div>` : '')
+    : `<div class="sp-r"><span>Estimated cost (Wallet)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
+  return `<div class="sb-pop" role="dialog" aria-label="Token usage"><div class="sp-h"><span>${ic('layers', 'sb-ic')}Token usage</span><b>${n(d.tin + d.tout)}</b></div>
     <div class="sp-bar" aria-hidden="true"><i class="c" style="width:${w(d.tcr)}"></i><i class="f" style="width:${w(fresh)}"></i><i class="o" style="width:${w(d.tout)}"></i></div>
-    <div class="sp-leg"><span class="c">แคช</span><span class="f">ไม่ติดแคช</span><span class="o">ขาออก</span></div>
-    <div class="sp-r"><span>แคชติด</span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></div><div class="sp-r"><span>ขาเข้า (ติดแคช)</span><b>${n(d.tcr)}</b></div><div class="sp-r"><span>ขาเข้า (ไม่ติดแคช)</span><b>${n(fresh)}</b></div><div class="sp-r"><span>ขาออก</span><b>${n(d.tout)}</b></div>
-    ${money || d.cx ? '<hr>' : ''}${money}${d.cx ? `<div class="sp-r"><span>บริบทที่ใช้</span><b>${kTok(d.cx.used)} / ${kTok(d.cx.max)}</b></div>` : ''}
-    <p class="sp-tip">แคชยิ่งสูงยิ่งประหยัดลิมิต · ตัวเลขนับเฉพาะแชตนี้</p></div>`;
+    <div class="sp-leg"><span class="c">Cached</span><span class="f">Uncached</span><span class="o">Output</span></div>
+    <div class="sp-r"><span>Cache hit</span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></div><div class="sp-r"><span>Cached input</span><b>${n(d.tcr)}</b></div><div class="sp-r"><span>Uncached input</span><b>${n(fresh)}</b></div><div class="sp-r"><span>Output</span><b>${n(d.tout)}</b></div>
+    ${money || d.cx ? '<hr>' : ''}${money}${d.cx ? `<div class="sp-r"><span>Context</span><b>${kTok(d.cx.used)} / ${kTok(d.cx.max)}</b></div>` : ''}
+    <p class="sp-tip">A higher cache hit uses less of your limit · this chat only</p></div>`;
 }
 document.addEventListener('click', e => { if (SB.pop && !e.target.closest?.('.sb-pop')) { SB.pop = false; sbDraw(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
