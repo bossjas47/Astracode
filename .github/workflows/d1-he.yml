@@ -20,5 +20,5 @@ jobs:
         run: |
           A=$(( $(date +%s) * 1000 - 1800000 ))
           w() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const r of JSON.parse(s)[0].results)console.log('ROW',JSON.stringify(r))})"; }
-          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, kind, model_id, substr(detail,1,400) d FROM events WHERE created_at>$A AND (user_id=1 OR kind='error') ORDER BY created_at DESC LIMIT 25"
-          w "PRAGMA table_info(api_log)"
+          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, kind, model_id, substr(detail,1,400) d FROM events WHERE created_at>$A AND kind='error' ORDER BY created_at DESC LIMIT 15"
+          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, path, model, req_model, status, tin, substr(err,1,400) e FROM api_log WHERE created_at>$A AND user_id=1 ORDER BY id DESC LIMIT 15"
