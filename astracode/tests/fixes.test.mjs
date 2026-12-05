@@ -163,6 +163,19 @@ test('413 request too large: old images and long old tool results are trimmed, t
   } finally { globalThis.fetch = origFetch; }
 });
 
+test('MiniMax always thinks: Instant (no effort) still sends reasoning_effort low so it answers', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const origFetch = globalThis.fetch, sent = [];
+  globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200 }); };
+  try {
+    const m = { id: 9004, provider: 'openai', effort: 'openai', api_model: 'minimax-m4', base_url: 'https://mock.local', key_name: 'K' };
+    for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], {})) {}
+    for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { effort: 'high' })) {}
+    for await (const _ of callModel({ K: 'k' }, { ...m, api_model: 'gpt-x' }, [{ role: 'user', content: 'hi' }], {})) {}
+    assert.equal(sent[0].reasoning_effort, 'low'); assert.equal(sent[1].reasoning_effort, 'high'); assert.equal(sent[2].reasoning_effort, undefined);
+  } finally { globalThis.fetch = origFetch; }
+});
+
 test('callModel: upstream rejects forced tool_choice → retry with auto + system instruction, remembered per model', async () => {
   const { callModel } = await import('../src/ai.js');
   const origFetch = globalThis.fetch, sent = [];

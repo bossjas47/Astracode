@@ -444,6 +444,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     }
     const mt = capOut(m, maxTokens); if (mt) body[/api\.openai\.com/.test(m.base_url) ? 'max_completion_tokens' : 'max_tokens'] = mt; // OpenAI รุ่นคิด (GPT-5, o-series) ไม่รับ max_tokens
     if (m.effort === 'openai' && effort) body.reasoning_effort = { on: 'medium', max: 'high', minimal: 'low' }[effort] || effort; // GPT รุ่นใหม่ไม่มี minimal
+    else if (m.effort === 'openai' && /minimax/i.test(m.api_model || '')) body.reasoning_effort = 'low'; // MiniMax คิดเสมอ: ไม่ส่งระดับ = คิดยาวจน token หมดแล้วไม่ตอบ (ทดสอบ 5 ธ.ค. 3/3 คำตอบว่าง · low ตอบได้)
     if (m.effort === 'openai' && userId) body.prompt_cache_key = 'astra-' + userId; // ให้คำขอของผู้ใช้คนเดิมไปเครื่องที่มี cache อยู่
     if (m.effort === 'gemini') body.reasoning_effort = effort ? ({ xhigh: 'high', max: 'high', on: 'medium' }[effort] || effort) : 'none';
     if (m.effort === 'deepseek') { // DeepSeek เปิดคิดเป็นค่าเริ่มต้น จึงต้องปิดเองเมื่อเลือก Instant
