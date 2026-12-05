@@ -1,0 +1,22 @@
+# ชั่วคราว: อ่านราคาโมเดลที่ใช้ hy4 / kimi (ไม่มีข้อมูลลูกค้า)
+name: D1 model prices (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-mp.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "SELECT id,name,api_model,key_name,active,public,cost_in,cost_out,cost_cache,cost_cache_write,price_in,price_out,price_cache,price_cache_write,bill,req_cost,multiplier,use_mult FROM models WHERE lower(api_model) LIKE '%hy4%' OR lower(api_model) LIKE '%kimi%' OR lower(name) LIKE '%kimi%' OR lower(name) LIKE '%hy4%' OR lower(name) LIKE '%hunyuan%' ORDER BY id" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const r of JSON.parse(s)[0].results)console.log('ROW',JSON.stringify(r))})"
+          npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "SELECT key,value FROM settings WHERE key IN ('markup','default_markup','usd_thb','fx','markup_pct')" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const r of JSON.parse(s)[0].results)console.log('ROW',JSON.stringify(r))})"
