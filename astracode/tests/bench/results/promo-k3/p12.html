@@ -1,0 +1,42 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#7fe3f2;--lv:#a9adff;--ink:#f4f5f7;--mut:#9aa0ab}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#060607;color:var(--ink);font-family:Anuphan,sans-serif;padding:64px 64px 0;position:relative;overflow:hidden}
+.glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(760px 520px at 88% -6%,rgba(127,227,242,.16),transparent 62%),radial-gradient(680px 520px at 6% 108%,rgba(169,173,255,.13),transparent 60%)}
+.top{position:relative;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;gap:11px;align-items:center;font-size:21px;font-weight:600;letter-spacing:-.2px}
+.brand img{width:34px;height:34px;border-radius:9px}
+.pill{font:600 14px Anuphan;color:var(--cy);border:1px solid rgba(127,227,242,.32);border-radius:999px;padding:6px 15px;background:rgba(127,227,242,.06)}
+h1{position:relative;font-size:62px;line-height:1.04;letter-spacing:-2.2px;font-weight:700;margin-top:40px;color:#fff}
+.sub{position:relative;font-size:21px;line-height:1.45;color:var(--mut);margin-top:16px;max-width:860px}
+.frame{position:relative;margin-top:34px;border-radius:20px;background:#0c0d10;border:1px solid rgba(255,255,255,.09);box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 1px rgba(127,227,242,.05);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:13px 18px;background:#101216;border-bottom:1px solid rgba(255,255,255,.06)}
+.bar i{width:11px;height:11px;border-radius:50%;background:#3a3d44}
+.bar span{margin-left:10px;font:500 13px Anuphan;color:#868b94}
+.frame img{display:block;width:100%}
+.list{position:relative;margin-top:34px;display:flex;flex-direction:column}
+.feat{display:flex;gap:20px;align-items:flex-start;padding:19px 4px}
+.feat+.feat{border-top:1px solid rgba(255,255,255,.08)}
+.ico{flex:none;width:46px;height:46px;border-radius:13px;background:rgba(127,227,242,.08);display:flex;align-items:center;justify-content:center}
+.ico svg{width:24px;height:24px;stroke:var(--cy);stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.feat .tx{flex:1}
+.feat h3{font-size:21px;font-weight:600;color:#fff;letter-spacing:-.3px}
+.feat p{font-size:15.5px;line-height:1.5;color:var(--mut);margin-top:3px}
+.feat .v{flex:none;font:600 12.5px 'JetBrains Mono',monospace;color:var(--mut);padding-top:4px}
+.foot{position:absolute;left:64px;right:64px;bottom:46px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:14px;color:#8b909a;line-height:1.5}
+.cta{border-radius:999px;padding:14px 28px;font-size:18px;font-weight:700;color:#04121a;background:var(--cy);white-space:nowrap}
+</style></head><body><div class="glow"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="pill">อัปเดต 0.16.2 · 5 ธ.ค. 2026</span></div>
+<h1>แก้ 2 ปัญหาที่ลูกค้าแจ้ง<br>ใช้งานได้แล้ววันนี้</h1>
+<p class="sub">แอปคอมเปิดได้ตามปกติ และเชื่อม MCP แบบ Remote อย่าง GitHub MCP ได้แล้ว ไม่ต้องตั้งค่าใหม่</p>
+<div class="frame"><div class="bar"><i></i><i></i><i></i><span>Kyber — Chat</span></div><img src="hero.png"></div>
+<div class="list">
+<div class="feat"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M9 10.5l2 2 4-4"/></svg></div><div class="tx"><h3>แอปคอมเปิดได้แล้ว</h3><p>รุ่น 0.16 ขาดไฟล์ในตัวติดตั้งจนแอปไม่ขึ้น 0.16.2 แก้แล้ว และเพิ่มเทสต์ตรวจไฟล์ทุกครั้งก่อนออกรุ่น ไม่ให้เกิดซ้ำ</p></div><span class="v">0.16.2</span></div>
+<div class="feat"><div class="ico"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></div><div class="tx"><h3>เชื่อม Remote MCP ได้อีกครั้ง</h3><p>แก้อาการ "Invalid redirect value" ตอนเชื่อม GitHub MCP และ MCP แบบ Remote ตัวอื่น ลองกดเชื่อมใหม่ได้เลย</p></div><span class="v">เว็บ</span></div>
+<div class="feat"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></div><div class="tx"><h3>อัปเดตอัตโนมัติ</h3><p>แอปที่เปิดได้อยู่จะดาวน์โหลดรุ่นใหม่เองแล้วถามให้รีสตาร์ต ถ้าเปิดไม่ขึ้น ดาวน์โหลดตัวติดตั้งใหม่จากหน้าเว็บแล้วติดตั้งทับ</p></div><span class="v">Windows · Linux</span></div>
+</div>
+<div class="foot"><p>ขอบคุณลูกค้าที่แจ้งปัญหาเข้ามา · ทีม Kyber · 5 ธ.ค. 2026</p><span class="cta">kyber.hypatir.dev</span></div>
+</body></html>
