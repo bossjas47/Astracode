@@ -10,7 +10,7 @@ import { ensureAgentTable, launch, workerModel } from './agent.js';
 // ใช้ร่วมกันทุกหน้า · วันตามเวลาไทย
 // rev (รายได้ที่แสดง) = เงินที่โอนเข้าจริง: ค่าแพลน + เติม Wallet (ไม่นับแพลนที่จ่ายจาก Wallet/คูปองซ้ำ)
 // earned (ใช้คิดกำไร) = ค่าแพลนที่อนุมัติทุกช่องทาง + เงินที่หักจาก Wallet เป็นค่าใช้จริง (API / เกินลิมิต / แพ็ก) · เงินเติมที่ยังไม่ใช้ไม่นับเป็นกำไร
-export const WALLET_SPEND = "('api','overflow','agentpack','tokenpack','wallet')";
+export const WALLET_SPEND = "('api','overflow','agentpack','tokenpack','studio','wallet')";
 const NOREP = "user_id NOT IN (SELECT id FROM users WHERE no_report=1 OR role<>'user')"; // บัญชีที่ไม่นับในรายงาน (แอดมิน/ทีม/ติ๊กไว้)
 export async function revenueByDay(DB, from, to = 9e15) {
   const day = c => `CAST((${c}+${BKK})/${DAY} AS INTEGER)`, at = 'COALESCE(approved_at,created_at)';
@@ -435,10 +435,10 @@ export async function admin(req, env, path, url, me) {
       DB.prepare(`SELECT u.id,u.email,pl.name plan,
         COALESCE((SELECT SUM(cost) FROM usage WHERE user_id=u.id AND created_at>=?1),0) cost,
         COALESCE((SELECT SUM(amount) FROM payments WHERE user_id=u.id AND kind='plan' AND status='approved' AND COALESCE(approved_at,created_at)>=?1),0) rev_plan,
-        COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','wallet') AND created_at>=?1),0) rev_wallet
+        COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','studio','wallet') AND created_at>=?1),0) rev_wallet
         FROM users u LEFT JOIN plans pl ON pl.id=u.plan_id AND u.plan_expires>?2
         WHERE COALESCE(u.no_report,0)=0 AND u.role='user' AND (EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>=?1) OR EXISTS (SELECT 1 FROM payments WHERE user_id=u.id AND status='approved' AND created_at>=?1))`).bind(from, now).all(),
-      DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
+      DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','studio','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
         COALESCE((SELECT SUM(cost) FROM usage WHERE units=0 AND model_id>0 AND ${NOREP} AND created_at>=?1),0) api_cost,
         COALESCE((SELECT SUM(amount) FROM payments WHERE kind IN ('topup','pack') AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
         COALESCE((SELECT SUM(balance) FROM users WHERE balance>0 AND COALESCE(no_report,0)=0 AND role='user'),0) liability`).bind(from).first(),

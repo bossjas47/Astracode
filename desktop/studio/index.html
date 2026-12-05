@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kyber Studio</title>
+<link rel="stylesheet" href="css/panel.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Kyber Studio</div>
+  <button class="pill" id="plan" type="button" hidden></button>
+</header>
+
+<main id="app">
+  <!-- ล็อก: ยังไม่ได้เชื่อมแอป หรือยังไม่มีสิทธิ์ใช้ -->
+  <section class="gate" id="gate" hidden>
+    <h1 id="gateTitle">เปิดใช้ Kyber Studio</h1>
+    <p id="gateText"></p>
+    <button class="btn primary" id="gateBtn" type="button"></button>
+    <button class="btn ghost" id="gateRetry" type="button">ตรวจอีกครั้ง</button>
+  </section>
+
+  <div id="work" hidden>
+    <!-- sequence ที่เปิดอยู่ -->
+    <section class="card seq">
+      <div class="row">
+        <div class="seqname"><small>Sequence</small><b id="seqName">—</b></div>
+        <button class="icon" id="refresh" type="button" title="อ่าน sequence ใหม่" aria-label="อ่าน sequence ใหม่">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="label">ฟังเสียงจากแทร็ก</div>
+      <div class="chips" id="tracks"></div>
+      <p class="hint" id="seqHint" hidden></p>
+    </section>
+
+    <button class="btn primary wide" id="analyze" type="button">วิเคราะห์เสียง</button>
+
+    <section class="card prog" id="prog" hidden>
+      <div class="row"><span id="progText">กำลังอ่านเสียง…</span><button class="link" id="cancel" type="button">ยกเลิก</button></div>
+      <div class="bar"><i id="progBar"></i></div>
+    </section>
+
+    <div id="result" hidden>
+      <section class="card wave">
+        <canvas id="wave" height="96" aria-label="ระดับเสียงของทั้ง sequence ช่วงที่จะตัดเป็นสีเข้ม"></canvas>
+        <div class="legend"><span><i class="k"></i>เก็บ</span><span><i class="r"></i>ตัดออก</span><span class="tip">แตะกราฟเพื่อตั้งเกณฑ์เสียง</span></div>
+        <div class="stats">
+          <div><small>จุดตัด</small><b id="sCuts">0</b></div>
+          <div><small>ความยาว</small><b id="sLen">0:00</b></div>
+          <div><small>สั้นลง</small><b id="sSaved" class="accent">0:00</b></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="label">สไตล์งาน</div>
+        <div class="seg" id="presets" role="radiogroup" aria-label="สไตล์งาน"></div>
+        <details class="fine" id="fine">
+          <summary>ปรับละเอียด</summary>
+          <div class="field">
+            <label for="fDb">เกณฑ์เสียง <span class="val" id="vDb"></span></label>
+            <div class="row"><input type="range" id="fDb" min="-60" max="-15" step="1"><button class="link" id="autoDb" type="button">อัตโนมัติ</button></div>
+          </div>
+          <div class="field">
+            <label for="fSil">ตัดช่องเงียบที่ยาวกว่า <span class="val" id="vSil"></span></label>
+            <input type="range" id="fSil" min="0.1" max="3" step="0.05">
+          </div>
+          <div class="field">
+            <label for="fPad">เผื่อหัวท้ายเสียงพูด <span class="val" id="vPad"></span></label>
+            <input type="range" id="fPad" min="0" max="0.5" step="0.01">
+          </div>
+          <div class="field">
+            <label for="fMin">ไม่นับเสียงที่สั้นกว่า <span class="val" id="vMin"></span></label>
+            <input type="range" id="fMin" min="0" max="0.6" step="0.01">
+          </div>
+          <label class="check"><input type="checkbox" id="fGaps"> ตัดช่วงที่ไม่มีคลิปเสียงด้วย (เช่น B-roll ไม่มีเสียง)</label>
+        </details>
+      </section>
+
+      <p class="note" id="note" hidden></p>
+
+      <div class="actions">
+        <button class="btn primary wide" id="build" type="button">สร้าง Sequence ใหม่ที่ตัดแล้ว</button>
+        <button class="btn ghost wide" id="mark" type="button">ใส่ Marker ช่วงที่จะตัดบน Sequence เดิม</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/cep.js"></script>
+<script src="js/panel.js"></script>
+</body>
+</html>

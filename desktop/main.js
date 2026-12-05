@@ -71,12 +71,34 @@ function appMenu() {
 ipcMain.on('desk:findq', (e, q) => { if (e.sender !== web?.webContents) return; if (q?.text) web.webContents.findInPage(String(q.text), { findNext: !!q.next, forward: !q.back }); else web.webContents.stopFindInPage('clearSelection'); });
 const quit = () => { quitting = true; app.quit(); };
 const show = () => { if (!web) return; if (web.isMinimized()) web.restore(); web.show(); web.focus(); };
+// Kyber Studio (panel ใน Premiere Pro, Windows): เมนูที่ถาดโผล่เมื่อเซิร์ฟเวอร์เปิดบริการแล้ว (/v1/studio/status ไม่ใช่ 404) หรือเคยติดตั้งไว้
+const STUDIO = require('./studioinstall');
+let studioAvail = false;
+const studioWant = () => ({ key: settings.key, base: SITE, ffmpeg: CLIP ? String(require('ffmpeg-static')).replace('app.asar', 'app.asar.unpacked') : '', version: app.getVersion() });
+async function studioCheck() {
+  if (process.platform !== 'win32' || !settings.key) return;
+  const appData = app.getPath('appData');
+  if (STUDIO.installed(appData)) { studioAvail = true; if (STUDIO.stale(appData, studioWant())) { try { STUDIO.install({ src: path.join(__dirname, 'studio'), appData, ...studioWant() }); } catch { /* Premiere เปิดอยู่และล็อกไฟล์: ลองใหม่ครั้งหน้า */ } } return; }
+  const r = await fetch(SITE + '/v1/studio/status', { headers: { authorization: 'Bearer ' + settings.key } }).catch(() => null);
+  studioAvail = !!r && r.status !== 404;
+}
+async function studioSetup() {
+  if (!settings.key) { await dialog.showMessageBox(web, { type: 'info', message: 'เข้าสู่ระบบ Kyber ในแอปนี้ก่อน', detail: 'Kyber Studio ใช้บัญชีเดียวกับแอป', noLink: true }); return show(); }
+  const again = STUDIO.installed(app.getPath('appData'));
+  const r = await dialog.showMessageBox(web, { type: 'question', title: 'Kyber Studio สำหรับ Premiere Pro', message: again ? 'ติดตั้ง Kyber Studio ใหม่?' : 'ติดตั้ง Kyber Studio ลง Premiere Pro?', detail: 'แอปจะ:\n• คัดลอก panel ไปที่โฟลเดอร์ extension ของ Adobe ในบัญชี Windows นี้\n• ตั้งค่า PlayerDebugMode ของ Adobe CEP (เวอร์ชัน 9–12) ให้ Premiere โหลด panel ที่ยังไม่ได้เซ็นกับ Adobe ได้ ค่านี้มีผลกับ extension อื่นที่ไม่ได้เซ็นด้วย\n\nใช้ได้กับ Premiere Pro 2020 ขึ้นไป ปิด Premiere ก่อนกดติดตั้ง', buttons: ['ติดตั้ง', 'ยกเลิก'], defaultId: 0, cancelId: 1, noLink: true });
+  if (r.response !== 0) return;
+  try {
+    STUDIO.install({ src: path.join(__dirname, 'studio'), appData: app.getPath('appData'), ...studioWant() });
+    const dbg = await STUDIO.debugMode(); studioAvail = true;
+    await dialog.showMessageBox(web, { type: dbg ? 'info' : 'warning', message: dbg ? 'ติดตั้ง Kyber Studio แล้ว' : 'คัดลอก panel แล้ว แต่ตั้งค่า PlayerDebugMode ไม่สำเร็จ', detail: (dbg ? '' : 'Premiere อาจไม่แสดง panel ลองติดตั้งอีกครั้ง\n\n') + 'เปิด Premiere Pro แล้วไปที่ Window → Extensions → Kyber Studio\n(ถ้า Premiere เปิดอยู่ ให้ปิดแล้วเปิดใหม่)', noLink: true });
+  } catch (e) { dialog.showMessageBox(web, { type: 'error', message: 'ติดตั้ง Kyber Studio ไม่สำเร็จ', detail: (/EBUSY|EPERM/.test(e.code || '') ? 'ไฟล์ถูกใช้อยู่ ปิด Premiere Pro แล้วลองอีกครั้ง\n\n' : '') + e.message, noLink: true }); }
+}
 // ไอคอนที่ถาด: ปิดหน้าต่างแล้วยังทำงานต่อ (เซิร์ฟเวอร์ dev / งานยาว) · เปิดพร้อม Windows ได้
 function makeTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
-    tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => tray.setContextMenu(menu()));
+    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(studioAvail ? [{ label: 'ติดตั้ง Kyber Studio ใน Premiere Pro', click: studioSetup }] : []), { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
+    tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => { tray.setContextMenu(menu()); if (!studioAvail) studioCheck().catch(() => {}); });
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
 // ลิงก์ astracode://open?path=/code?p=12 จากเว็บ/อีเมล เปิดแอปที่หน้านั้น (ใช้ได้เฉพาะพาธในเว็บเรา)
@@ -655,7 +677,7 @@ else {
   app.whenReady().then(() => {
     settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม screenOk = process.platform === 'win32' && settings.screenAlways === true;
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
-    appMenu(); makeTray(); openWeb(); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
+    appMenu(); makeTray(); openWeb(); setTimeout(() => studioCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
     globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });

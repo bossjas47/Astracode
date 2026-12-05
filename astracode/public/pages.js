@@ -780,3 +780,59 @@ PAGES.recap = async () => {
     try { await navigator.clipboard.writeText(text + ' ' + link); toast('คัดลอกข้อความพร้อมลิงก์แล้ว'); } catch { prompt('คัดลอกลิงก์', link); }
   };
 };
+
+// ---------- Kyber Studio (panel ใน Premiere Pro): ทดลอง 7 วัน · ซื้อด้วย Wallet · บอกตรง ๆ ว่าตอนนี้มีอะไร อะไรกำลังมา ----------
+PAGES.studio = async () => {
+  let s = null, off = false;
+  if (me) { try { s = await api('/studio'); } catch (x) { if (/ไม่พบ|404/.test(x.message)) off = true; else throw x; } }
+  if (off) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>Kyber Studio</h1><p class="muted">ยังไม่เปิดให้บริการ</p></section></div>`);
+  const day = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), baht = n => '฿' + (+n).toLocaleString('en-US');
+  const planName = { trial: 'ทดลองใช้', month: 'รายเดือน', year: 'รายปี' };
+  const status = !me ? `<a class="btn blue" href="/login?next=/studio">เข้าสู่ระบบเพื่อเริ่มทดลอง</a>`
+    : s.active ? `<div class="st-on"><b>${planName[s.plan] || ''} · ใช้ได้ถึง ${day(s.until)}</b>${s.ai ? `<span>AI เหลือ ${s.ai.leftH} จาก ${s.ai.limitH} ชม.${s.plan === 'trial' ? '' : ' (เดือนนี้)'}</span>` : ''}</div>`
+    : s.trialUsed ? `<p class="muted" style="margin:0 0 12px">${s.until ? 'สิทธิ์หมดเมื่อ ' + day(s.until) : ''}</p>`
+    : `<button class="btn blue" id="stTrial">เริ่มทดลองฟรี 7 วัน</button><p class="muted" style="font-size:13px;margin:8px 0 0">ไม่ต้องใช้เงินใน Wallet · ใช้ได้ครั้งเดียวต่อบัญชี</p>`;
+  const buy = me && s ? `<div class="st-buy">
+      <button class="st-p" data-buy="month"><b>${baht(s.prices.month)}</b><span>ต่อ 30 วัน</span></button>
+      <button class="st-p" data-buy="year"><b>${baht(s.prices.year)}</b><span>ต่อ 365 วัน · ถูกกว่ารายเดือน ${baht(s.prices.month * 12 - s.prices.year)}</span></button>
+    </div><p class="muted" style="font-size:13px">จ่ายจาก Wallet (มี ${baht(Math.floor((s.balance || 0) * 100) / 100)}) · <a href="/plans?topup=1">เติม Wallet</a> · ซื้อตอนยังไม่หมดอายุ = ต่อจากวันหมดเดิม</p>` : '';
+  page(nav() + `<div class="wrap st" style="max-width:680px">
+    <section class="hero" style="padding:44px 0 8px"><h1>Kyber Studio</h1><p class="muted">panel ใน Premiere Pro ตัดช่องเงียบของทั้ง Sequence ในไม่กี่คลิก ได้ Sequence ใหม่ที่ตัดแล้ว ของเดิมไม่ถูกแตะ</p></section>
+    <div class="st-card">${status}${buy}</div>
+    <h2>ใช้ได้ตอนนี้</h2>
+    <ul class="st-l">
+      <li>ตัดช่องเงียบทั้ง Sequence ทุกแทร็ก วิดีโอ เสียง และไตเติลขยับตามกัน</li>
+      <li>4 สไตล์: พูดเร็ว (TikTok/Reels) · Vlog · สอน/รีวิว · Podcast และปรับเกณฑ์เสียง ความยาวช่องเงียบ ระยะเผื่อหัวท้ายได้เอง</li>
+      <li>ดูกราฟเสียงพร้อมช่วงที่จะตัด และเวลาที่สั้นลงก่อนกดสร้าง</li>
+      <li>เลือกได้ว่าจะสร้าง Sequence ใหม่ หรือแค่ใส่ Marker ช่วงที่จะตัดบน Sequence เดิม</li>
+      <li>ตัดเงียบไม่จำกัด ประมวลผลในเครื่องของคุณ ไม่อัปโหลดวิดีโอ</li>
+    </ul>
+    <h2>กำลังพัฒนา</h2>
+    <ul class="st-l soon">
+      <li>ถอดเสียงภาษาไทย และตัดคำ "เอ่อ อ่า อืม"</li>
+      <li>ตัดต่อด้วยการลบข้อความใน transcript</li>
+      <li>ซับไทยลง Timeline · Marker แบ่งบท · AI เลือกช่วงทำคลิปสั้น 9:16</li>
+    </ul>
+    <p class="muted" style="font-size:13px">ฟีเจอร์ AI ใช้โควตา 60 ชม. ต่อเดือนของแพ็กเกจ (ช่วงทดลอง 3 ชม.) เมื่อเปิดใช้</p>
+    <h2>ติดตั้ง</h2>
+    <ol class="st-l">
+      <li>ต้องใช้ Windows และ Premiere Pro 2020 ขึ้นไป</li>
+      <li>ติดตั้ง <a href="/#download">แอป Kyber บนคอม</a> แล้วเข้าสู่ระบบ</li>
+      <li>ปิด Premiere คลิกขวาไอคอน Kyber ที่ถาดมุมจอ เลือก "ติดตั้ง Kyber Studio ใน Premiere Pro"</li>
+      <li>เปิด Premiere ไปที่ Window → Extensions → Kyber Studio</li>
+    </ol>
+    <style>.st h2{font:600 18px/1.3 var(--display);margin:28px 0 8px}.st-card{border:1px solid var(--hair);border-radius:18px;padding:20px;margin-top:12px}
+    .st-on b{display:block;font-size:16px}.st-on span{color:rgba(var(--ov),.6);font-size:14px}.st-on{margin-bottom:14px}
+    .st-buy{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}.st-p{text-align:left;border:1px solid var(--hair);background:none;border-radius:14px;padding:14px;cursor:pointer;color:inherit;font:inherit}
+    .st-p:hover{border-color:rgba(var(--ov),.35)}.st-p b{display:block;font:700 22px/1.2 var(--display)}.st-p span{font-size:13px;color:rgba(var(--ov),.6)}
+    .st-l{padding-left:20px;line-height:1.7;margin:0}.st-l.soon{color:rgba(var(--ov),.6)}@media(max-width:520px){.st-buy{grid-template-columns:1fr}}</style>
+  </div>`);
+  $('#stTrial')?.addEventListener('click', async e => { e.target.disabled = true; try { await api('/studio/trial', { method: 'POST' }); toast('เริ่มทดลองแล้ว ติดตั้ง panel ตามขั้นตอนด้านล่าง', 'ok'); PAGES.studio(); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } });
+  app.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.buy, price = s.prices[k];
+    if (!await confirmSheet(`จ่าย ${baht(price)} จาก Wallet เพื่อใช้ Kyber Studio ${k === 'year' ? '365' : '30'} วัน?`, { title: 'ซื้อ Kyber Studio', ok: 'จ่ายเลย', cancel: 'ยกเลิก' })) return;
+    b.disabled = true;
+    try { const r = await api('/studio/buy', { method: 'POST', body: { plan: k } }); toast('ใช้ได้ถึง ' + day(r.until), 'ok'); PAGES.studio(); }
+    catch (x) { b.disabled = false; if (/ไม่พอ/.test(x.message)) { toast(x.message, 'bad'); setTimeout(() => go('/plans?topup=1'), 1200); } else toast(x.message, 'bad'); }
+  });
+};
