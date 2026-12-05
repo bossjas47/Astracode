@@ -337,6 +337,15 @@ test('project map: tree, scripts, deps and the checks to run; nothing for the ho
   assert.deepEqual((await projectMap(npmNoTest)).checks, ['npm run lint']);
 });
 
+test('harness: an empty reply at the output limit (upstream dropped the cut write_file) asks the model to write in small parts instead of stopping', async () => {
+  const s = script([{ text: '', finish: 'length' }, { text: 'done' }]), ev = [];
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'go' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools, callTool: async () => 'x', onEvent: e => ev.push(e), fetchImpl: s.fetch, verifyGate: false });
+  assert.equal(s.seen.length, 2);
+  assert.match(JSON.stringify(s.seen[1].messages.at(-1)), /came back empty[\s\S]*append=true/);
+  assert.ok(ev.some(e => e.type === 'info' && /แบ่งเขียน/.test(e.text)));
+});
+
 test('reviewer: reads only this task\'s diff, skips non-code work, returns the model notes', async () => {
   const { makeReviewer } = require('../agenttools');
   const d = tmp(); fs.writeFileSync(path.join(d, 'a.js'), 'let x = 1;\n'); fs.writeFileSync(path.join(d, 'notes.md'), 'hi\n');

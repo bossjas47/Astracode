@@ -202,6 +202,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         messages.push({ role: 'user', content: `[Kyber Harness] Your last reply hit the output length limit and the ${broken.map(tc => tc.function?.name).join(', ')} call was cut off, so it was NOT run (about ${Math.round(broken.reduce((n, tc) => n + (tc.function?.arguments || '').length, 0) / 1000)}K characters). Do not resend it whole. Split the work: write a big file in parts (write_file for the first ~250 lines, then write_file with append=true for each next part), or change existing files with edit_file. Keep every single tool call well under the limit.` });
         onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดาน คำสั่งถูกตัด: ให้ AI แบ่งเขียนเป็นส่วนแทนการเขียนใหม่ทั้งก้อน' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
+      if (!msg.tool_calls.length && !(msg.content || '').trim() && (stats.emptyCut || 0) < 2) { // ชนเพดานแต่ไม่ได้อะไรกลับมาเลย (บางต้นทางทิ้งคำสั่ง write_file ที่ถูกตัดทั้งก้อน): บอกให้แบ่งเขียน
+        stats.emptyCut = (stats.emptyCut || 0) + 1;
+        messages.push({ role: 'user', content: '[Kyber Harness] Your last reply hit the output length limit and came back empty, so nothing was written. Keep every reply small: write a big file in parts (write_file with the first part, then write_file with append=true for each next part), at most about 300 lines per call.' });
+        onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดานจนว่างเปล่า: ให้ AI แบ่งเขียนเป็นส่วน' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+      }
       if (!msg.tool_calls.length && (stats.cont || 0) < 3) { // ข้อความยาวถูกตัด: ให้เขียนต่อจากจุดที่ค้าง (ไม่เริ่มใหม่)
         stats.cont = (stats.cont || 0) + 1;
         messages.push({ role: 'assistant', content: msg.content || '' }, { role: 'user', content: '[Kyber Harness] Your reply was cut off by the length limit. Continue exactly where it stopped, without repeating anything already written.' });

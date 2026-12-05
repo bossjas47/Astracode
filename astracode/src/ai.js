@@ -114,7 +114,7 @@ const capOut = (m, want) => { const cap = outCapSeen.get(m.id) || gptMax(m); ret
 const ZW = /[\u200b\u200c\u2060\ufeff]/g, ZWJ_BAD = /(?<![\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F])\u200d|\u200d(?!\p{Extended_Pictographic})/gu, ZW_ANY = /[\u200b-\u200d\u2060\ufeff]/;
 export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, '') : s;
 // pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
-export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法)/;
+export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法|This request was blocked as it seems to violate)/; // อันท้าย: pool Kiro ตอบ 200 ว่าคำขอผิดเงื่อนไข Anthropic (ตามด้วย 请开启新对话) กับงาน Harness ปกติ
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
 const NO_FORCE_TOOL = new Set(); // โมเดลที่ต้นทางไม่รับ tool_choice แบบบังคับ (any/tool)
 // บังคับเรียกเครื่องมือไม่ได้: ใช้ auto แล้วสั่งผ่าน system แทน · คืน true ถ้ามีการเปลี่ยน

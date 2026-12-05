@@ -385,7 +385,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (e.stop_reason) finishReason = e.stop_reason;
             if (e.usage) usage = e.usage;
           }
-          wd.done(); break;
+          wd.done(); if (finishReason === 'length' && !content && !reasoning && !tcs.size) throw new Error(EMPTY_AT_LENGTH); break;
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
@@ -438,7 +438,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           try {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
-              if (!sentAny) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
+              if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); guard(e.th); }
               if (e.sig) await chunk({ reasoning_signature: e.sig });
@@ -451,6 +451,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             }
             wd.done();
             if (runaway) { finishReason = 'length'; upstream.abort(); await event(env, 'error', activeModel.id, `api: ตัดคำตอบ (${runaway}) ${outChars} ตัวอักษร ${Math.round((Date.now() - t0s) / 1000)} s`).catch(() => {}); break; }
+            if (!sentAny && !gone && finishReason === 'length') throw new Error(EMPTY_AT_LENGTH); // ต้นทางทิ้งคำตอบที่ชนเพดาน (เคส Pure: เนื้อไฟล์ใน write_file หายทั้งก้อน) → ตัวสำรอง ไม่ลองตัวเดิมซ้ำ (เสียเวลาอีกรอบละ ~12 นาที)
             if (!sentAny && !gone && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
             break;
           } catch (e0) {
@@ -500,7 +501,8 @@ export const upstreamBadRequest = msg => {
 };
 // Self-Heal (ลองโมเดลเดิมซ้ำ) เฉพาะ error ที่ลองซ้ำแล้วมีโอกาสหาย · 400–404/413/422 และ channel ปิด = ไม่ลองซ้ำ
 // 429 (ต้นทางเต็ม) และไม่ตอบภายในเวลา: ถ้ามีตัวสำรอง ไปตัวสำรองเลย ไม่ต้องรอซ้ำกับตัวเดิม (เดิม Uncen Lite รอได้หลายนาทีก่อนสลับ)
-export const healable = (msg, mod) => !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg));
+export const EMPTY_AT_LENGTH = 'upstream returned an empty reply at the length limit';
+export const healable = (msg, mod) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg));
 export const apiLog = (env, lg, status) => env.DB.prepare('INSERT INTO api_log (key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,units,ms,err,created_at,retries,pack_tok) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
   .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, lg.units || 0, Date.now() - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, Date.now(), lg.retries || 0, lg.pack_tok || null).run().catch(() => {});
 export const v4 = x => { const p = String(x).split('.'); return p.length === 4 && p.every(n => /^\d{1,3}$/.test(n) && +n < 256) ? p.reduce((a, n) => a * 256 + +n, 0) : null; };

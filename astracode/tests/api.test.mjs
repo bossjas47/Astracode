@@ -470,6 +470,28 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   hang.close(); good.close();
 });
 
+test('/v1: an upstream that ends at the length limit with nothing (Pure channel dropped a cut write_file) goes to the fallback, without retrying the same model', async () => {
+  let hits = 0;
+  const empty = await fakeModel((q, res) => { hits++; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': ping\n\n'); res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }], usage: { prompt_tokens: 50, completion_tokens: 1 } }) + '\n\n'); res.end('data: [DONE]\n\n'); });
+  const good = await fakeModel((q, res) => good.sse(res, 'from backup'));
+  const t = await makeEnv({ K: 'k' });
+  const backup = addModel(t.DB, { name: 'Backup', base_url: good.url }), main = addModel(t.DB, { name: 'Main', base_url: empty.url, fallback_id: backup.id });
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
+  try {
+    const s = await raw({ model: 'main', stream: true, messages: [{ role: 'user', content: 'hi' }] });
+    const cs = s.text.split('\n').filter(l => l.startsWith('data: {')).map(l => JSON.parse(l.slice(6)));
+    assert.equal(cs.map(x => x.choices?.[0]?.delta?.content || '').join(''), 'from backup');
+    assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' });
+    assert.equal(hits, 1, 'no self-heal retry on the same model');
+    const r = await raw({ model: 'main', messages: [{ role: 'user', content: 'hi' }] });
+    assert.equal(JSON.parse(r.text).choices[0].message.content, 'from backup'); assert.equal(hits, 2);
+  } finally { empty.close(); good.close(); }
+  const { UPSTREAM_REFUSAL } = await import('../src/ai.js');
+  assert.ok(UPSTREAM_REFUSAL.test("This request was blocked as it seems to violate Anthropic's Terms of Service restrictions"));
+});
+
 test('/v1 stream sends keepalive pings while the model is slow', async () => {
   const fm = await fakeModel((q, res) => setTimeout(() => fm.sse(res, 'hello'), 250));
   const t = await makeEnv({ K: 'k', SSE_PING_MS: '40' }); addModel(t.DB, { name: 'Slow One', base_url: fm.url });
