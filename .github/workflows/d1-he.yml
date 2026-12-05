@@ -20,5 +20,7 @@ jobs:
         run: |
           A=$(( $(date +%s) * 1000 - 1800000 ))
           w() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const r of JSON.parse(s)[0].results)console.log('ROW',JSON.stringify(r))})"; }
-          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, kind, model_id, substr(detail,1,400) d FROM events WHERE created_at>$A AND kind='error' ORDER BY created_at DESC LIMIT 15"
-          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, path, model, req_model, status, tin, substr(err,1,400) e FROM api_log WHERE created_at>$A AND user_id=1 ORDER BY id DESC LIMIT 15"
+          B=$(( $(date +%s) * 1000 - 86400000 ))
+          w "SELECT id, status, model_id, datetime((updated_at+25200000)/1000,'unixepoch') t, substr(error,1,200) e FROM cowork_tasks WHERE updated_at>$B ORDER BY updated_at DESC LIMIT 20"
+          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, model_id, substr(detail,1,120) d FROM events WHERE kind='error' AND detail LIKE '%invalid for this endpoint%' AND created_at>$B ORDER BY created_at ASC LIMIT 3"
+          w "SELECT COUNT(*) n, model_id FROM events WHERE kind='error' AND detail LIKE '%invalid for this endpoint%' AND created_at>$B GROUP BY model_id"
