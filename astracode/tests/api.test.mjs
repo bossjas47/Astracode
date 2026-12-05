@@ -243,7 +243,7 @@ test('api: OpenRouter-style /v1/credits and /v1/key answer instead of 404; /v1/m
   void m;
 });
 
-test('api: an answer the provider breaks mid-stream is logged for the admin but not charged to the customer', async () => {
+test('api: an answer the provider breaks mid-stream bills only the output the customer received, never the input', async () => {
   const fm = await fakeModel((q, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'abcdefghij'.repeat(50) } }] }) + '\n\n');
@@ -255,10 +255,14 @@ test('api: an answer the provider breaks mid-stream is logged for the admin but 
   const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'breaks-midway', stream: true, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });
   const txt = await r.text(); await Promise.all(t.ctx.pending);
   assert.match(txt, /could not answer/);
-  const row = t.DB.raw.prepare("SELECT units, charge, cost, flag FROM usage WHERE user_id=? AND src='api'").get(u.id);
+  const row = t.DB.raw.prepare("SELECT units, charge, cost, flag, tokens_in FROM usage WHERE user_id=? AND src='api' AND flag!='bill-out'").get(u.id);
   assert.ok(row, 'the failed answer was not logged for the admin'); assert.ok(row.cost > 0);
-  assert.equal(row.units, 0); assert.ok(!row.charge); assert.match(row.flag, /part.*refund/);
-  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
+  assert.equal(row.units, 0); assert.ok(!row.charge); assert.match(row.flag, /part.*outonly/); assert.ok(row.tokens_in > 0, 'full upstream cost kept for the admin');
+  const bill = t.DB.raw.prepare("SELECT charge, cost, tokens_in, tokens_out FROM usage WHERE user_id=? AND flag='bill-out'").get(u.id);
+  assert.ok(bill && bill.charge > 0, 'customer pays for the 500 characters they got'); assert.equal(bill.cost, 0); assert.equal(bill.tokens_in, 0, 'input not billed');
+  assert.ok(bill.tokens_out <= 250, 'output capped by characters actually sent: ' + bill.tokens_out);
+  const bal = t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance;
+  assert.ok(Math.abs(100 - bill.charge - bal) < 1e-6, 'wallet charged exactly the output part');
   void m; fm.close();
 });
 
@@ -291,13 +295,14 @@ test('api: /v1/messages client that disconnects is billed; a provider error mid-
   const t = await makeEnv({ K: 'k' }); addModel(t.DB, { name: 'Long Two', provider: 'openai', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
   const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
   t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
-  const rows = () => t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='api'").get(u.id).n;
+  const rows = () => t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='api' AND flag IS NOT 'bill-out'").get(u.id).n; // แถว bill-out = ส่วนที่คิดลูกค้าของคำตอบที่พังกลางทาง
   const r = await t.call('/v1/messages', { method: 'POST', body: { model: 'long-two', max_tokens: 100, stream: true, messages: [{ role: 'user', content: 'a'.repeat(3000) }] }, headers: { 'x-api-key': key } });
   const rd = r.body.getReader(); await rd.read(); await rd.cancel(); await Promise.all(t.ctx.pending);
   assert.equal(rows(), 1, '/v1/messages disconnect not billed');
   const r2 = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'long-two', stream: true, messages: [{ role: 'user', content: 'BREAK ' + 'b'.repeat(3000) }] }, headers: { authorization: 'Bearer ' + key } });
   await r2.text(); await Promise.all(t.ctx.pending);
   assert.equal(rows(), 2, 'mid-answer provider error not billed');
+  assert.ok(t.DB.raw.prepare("SELECT charge FROM usage WHERE user_id=? AND flag='bill-out'").get(u.id)?.charge > 0, 'the partial answer was charged');
   fm.close();
 });
 
@@ -449,7 +454,7 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   const t = await makeEnv({ K: 'k' });
   const backup = addModel(t.DB, { name: 'Backup', base_url: good.url });
   const main = addModel(t.DB, { name: 'Main', base_url: hang.url, fallback_id: backup.id });
-  t.DB.raw.prepare('UPDATE models SET first_token_s=0.3 WHERE id=?').run(main.id);
+  t.DB.raw.prepare('UPDATE models SET first_token_s=0.3, cost_in=10 WHERE id=?').run(main.id);
   const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
   t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
   const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
@@ -459,7 +464,32 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   const s = await raw({ model: 'main', stream: true, messages: [{ role: 'user', content: 'hi' }] });
   const cs = s.text.split('\n').filter(l => l.startsWith('data: {')).map(l => JSON.parse(l.slice(6)));
   assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' }); assert.equal(cs.map(x => x.choices?.[0]?.delta?.content || '').join(''), 'from backup');
+  // รอบที่ตัดทิ้งเพราะหมดเวลา: บันทึกต้นทุน input ไว้ (ผู้ให้บริการคิดเงินเราแล้ว) แต่ไม่หักลิมิต/ไม่คิดเงินลูกค้า
+  const lost = t.DB.raw.prepare("SELECT * FROM usage WHERE model_id=? AND flag='lost'").all(main.id);
+  assert.ok(lost.length >= 2, 'one row per cut attempt: ' + lost.length); assert.ok(lost.every(x => x.cost > 0 && x.units === 0 && x.src === 'system' && !x.charge && x.tokens_in > 0));
   hang.close(); good.close();
+});
+
+test('/v1: an upstream that ends at the length limit with nothing (Pure channel dropped a cut write_file) goes to the fallback, without retrying the same model', async () => {
+  let hits = 0;
+  const empty = await fakeModel((q, res) => { hits++; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': ping\n\n'); res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }], usage: { prompt_tokens: 50, completion_tokens: 1 } }) + '\n\n'); res.end('data: [DONE]\n\n'); });
+  const good = await fakeModel((q, res) => good.sse(res, 'from backup'));
+  const t = await makeEnv({ K: 'k' });
+  const backup = addModel(t.DB, { name: 'Backup', base_url: good.url }), main = addModel(t.DB, { name: 'Main', base_url: empty.url, fallback_id: backup.id });
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
+  try {
+    const s = await raw({ model: 'main', stream: true, messages: [{ role: 'user', content: 'hi' }] });
+    const cs = s.text.split('\n').filter(l => l.startsWith('data: {')).map(l => JSON.parse(l.slice(6)));
+    assert.equal(cs.map(x => x.choices?.[0]?.delta?.content || '').join(''), 'from backup');
+    assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' });
+    assert.equal(hits, 1, 'no self-heal retry on the same model');
+    const r = await raw({ model: 'main', messages: [{ role: 'user', content: 'hi' }] });
+    assert.equal(JSON.parse(r.text).choices[0].message.content, 'from backup'); assert.equal(hits, 2);
+  } finally { empty.close(); good.close(); }
+  const { UPSTREAM_REFUSAL } = await import('../src/ai.js');
+  assert.ok(UPSTREAM_REFUSAL.test("This request was blocked as it seems to violate Anthropic's Terms of Service restrictions"));
 });
 
 test('/v1 stream sends keepalive pings while the model is slow', async () => {
@@ -620,4 +650,62 @@ test('/v1/usage/summary: CLI and Desktop read the same /usage data with an API k
   const r = await v1('/v1/usage/summary?range=30'); assert.equal(r.status, 200);
   assert.equal(r.d.range, '30'); assert.ok(r.d.overview && r.d.models && r.d.quotas); assert.equal(r.d.overview.heat.length, 182);
   fm.close();
+});
+
+test('/v1 image sent to a model that cannot read images goes straight to a vision fallback; no vision fallback = clear 400', async () => {
+  const hits = [];
+  const blind = await fakeModel((q, res) => { hits.push('blind'); blind.sse(res, 'blind'); });
+  const eye = await fakeModel((q, res) => { hits.push('eye'); eye.sse(res, 'pelican'); });
+  const t = await makeEnv({ K: 'k' });
+  const vis = addModel(t.DB, { name: 'Eye', base_url: eye.url });
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(vis.id);
+  const main = addModel(t.DB, { name: 'Blind', base_url: blind.url, fallback_id: vis.id });
+  const lone = addModel(t.DB, { name: 'Lone', base_url: blind.url, api_model: 'lone-only' });
+  t.DB.raw.prepare('UPDATE models SET vision=0 WHERE id IN (?,?)').run(main.id, lone.id);
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const raw = async body => { const r = await t.call('/v1/chat/completions', { method: 'POST', body, headers: { authorization: 'Bearer ' + key } }); const text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text }; };
+  const content = [{ type: 'text', text: 'what is it' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }];
+  const r = await raw({ model: 'blind', messages: [{ role: 'user', content }] });
+  assert.equal(r.status, 200); const j = JSON.parse(r.text);
+  assert.equal(j.choices[0].message.content, 'pelican'); assert.deepEqual(j.astra_fallback, { requested: 'blind', answered_by: 'eye' }); assert.deepEqual(hits, ['eye']);
+  const no = await raw({ model: 'lone', messages: [{ role: 'user', content }] });
+  assert.equal(no.status, 400); assert.match(no.text, /images|รูปภาพ/);
+  blind.close(); eye.close();
+});
+
+test('healable: 429 and timeouts skip same-model retries when a fallback exists; hard 4xx never retried', async () => {
+  const { healable } = await import('../src/api.js');
+  assert.equal(healable('upstream 429: {"type":"rate_limit_error"}', { fallback_id: 54 }), false);
+  assert.equal(healable('no response from the model within 180 s', { fallback_id: 54 }), false);
+  assert.equal(healable('upstream 429: busy', { fallback_id: null }), true);
+  assert.equal(healable('no response from the model within 180 s', {}), true);
+  assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }), true);
+  assert.equal(healable('upstream 413: too large', {}), false);
+});
+
+test('/v1 model id typed loosely (capitals, spaces, underscores) still finds the model', async () => {
+  const { v1, fm } = await setup();
+  for (const id of ['Chat One', 'CHAT_ONE', 'chat-one']) { const r = await v1('/v1/chat/completions', { model: id, messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r.status, 200, id); }
+  const bad = await v1('/v1/chat/completions', { model: 'chat two', messages: [{ role: 'user', content: 'hi' }] }); assert.equal(bad.status, 404);
+  fm.close();
+});
+
+test('/v1 model id without the dot (OpenBot rejects dots: chat-6-2-one / chat-62-one) still finds "Chat 6.2 One"', async () => {
+  const t = await makeEnv({ K: 'k' }), fm = await fakeModel((q, res) => fm.sse(res, 'hello'));
+  addModel(t.DB, { name: 'Chat 6.2 One', base_url: fm.url, cost_in: 1000, cost_out: 2000 });
+  const u = await t.user({ balance: 100 }), key = (await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'k' } })).data.key;
+  const call = model => t.call('/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { model, messages: [{ role: 'user', content: 'hi' }] } });
+  try {
+    for (const id of ['chat-6.2-one', 'chat-6-2-one', 'chat-62-one']) assert.equal((await call(id)).status, 200, id);
+    assert.equal((await call('chat-63-one')).status, 404);
+  } finally { fm.close(); }
+});
+
+test('noagent tag: picker hides tagged models in Agent mode and the warning says Agent uses another model', async () => {
+  const fs = await import('node:fs'), app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), chatJs = fs.readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const noAgent = eval(app.match(/const noAgent = (m => [^;]+);/)[1]);
+  assert.equal(noAgent({ cats: 'code,noagent' }), true); assert.equal(noAgent({ cats: 'code' }), false); assert.equal(noAgent({}), false);
+  assert.match(app, /pickOrder\(me\.models\)\.filter\(m => !\(which === '#model' && typeof agentOn === 'function' && agentOn\(\) && noAgent\(m\)\)\)/);
+  assert.match(chatJs, /agentOn\(\) && noAgent\(curModel\(\)\)/);
 });

@@ -2,7 +2,7 @@ import { connectorRoutes, pluginRoutes } from './connectors.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
-import { audit, claimCoupon, couponFor, discountOf, event, getSetting, getSettings, mail, mailBox, newToken, notify, origin, siteUrl, walletAdd } from './billing.js';
+import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
 import { admin } from './admin.js';
 import { agentQuality, ensureRemote, monthKey } from './api.js';
@@ -254,14 +254,16 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/wallet') {
     const ref = await DB.prepare('SELECT COUNT(*) n, SUM(ref_rewarded) paid FROM users WHERE referred_by=?').bind(u.id).first();
-    return json({ balance: u.balance, ref_code: u.ref_code, referred: ref.n, referred_paid: ref.paid || 0, bonus: +(await getSetting(env, 'referral_bonus')) || 0, aff_pct: +(await getSetting(env, 'aff_pct')) || 0, aff_total: (await DB.prepare("SELECT COALESCE(SUM(amount),0) n FROM wallet_tx WHERE user_id=? AND kind='affiliate'").bind(u.id).first()).n,
+    const r12 = await ref12Status(env, u.id).catch(() => null), off = !!r12?.on; // โปรชวนเพื่อนใหม่เปิด = ซ่อนโบนัสแบบเดิม
+    if (r12) r12.member = isMember(await DB.prepare('SELECT price FROM plans WHERE id=? AND ?<?').bind(u.plan_id || 0, Date.now(), u.plan_expires || 0).first());
+    return json({ balance: u.balance, ref_code: u.ref_code, referred: ref.n, referred_paid: ref.paid || 0, ref12: r12?.on ? r12 : null, bonus: off ? 0 : +(await getSetting(env, 'referral_bonus')) || 0, aff_pct: off ? 0 : +(await getSetting(env, 'aff_pct')) || 0, aff_total: (await DB.prepare("SELECT COALESCE(SUM(amount),0) n FROM wallet_tx WHERE user_id=? AND kind='affiliate'").bind(u.id).first()).n,
       tx: (await DB.prepare('SELECT amount,balance_after,kind,ref,created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(u.id).all()).results });
   }
   if (path === '/api/coupon/check' && M === 'POST') {
     const b = await req.json(), plan = await DB.prepare('SELECT * FROM plans WHERE id=?').bind(b.plan_id).first();
     const c = await couponFor(env, u, b.code, 'plan'); if (!c) return err('ใส่โค้ดคูปอง');
     const base = plan ? (b.period === 'year' && plan.price_year ? plan.price_year : plan.price) : 0, amount = plan?.per_seat ? base * Math.max(plan.seats || 3, Math.min(100, Math.floor(+b.seats || 0))) : base;
-    return json({ code: c.code, kind: c.kind, value: c.value, discount: discountOf(c, amount), total: Math.max(0, amount - discountOf(c, amount)) });
+    const d = discountOf(c, amount, plan?.price); return json({ code: c.code, kind: c.kind, value: c.kind === 'percent' ? tieredPct(c, plan?.price) : c.value, discount: d, total: Math.max(0, amount - d) });
   }
   if (path === '/api/coupon/redeem' && M === 'POST') {
     const c = await couponFor(env, u, (await req.json()).code, 'credit');
@@ -283,7 +285,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const { setupApi } = await import('./setup.js'); return setupApi(req, env, u, new URL(req.url).origin);
   }
   if (path === '/api/keys') {
-    if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
+    if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
     if (M === 'POST' && !((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
     if (M === 'POST' && (await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n >= 10) return err('สร้าง key ได้สูงสุด 10 อัน');
@@ -298,6 +300,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if ((r = path.match(/^\/api\/keys\/(\d+)$/)) && M === 'DELETE') { await DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=? AND user_id=?').bind(r[1], u.id).run(); return json({ ok: true }); }
   if ((r = path.match(/^\/api\/keys\/(\d+)$/)) && M === 'PUT') { // งบต่อเดือน (บาท) และโมเดลที่ key นี้ใช้ได้
     const b = await req.json();
+    if (Object.keys(b).length === 1 && 'boost' in b) { await DB.prepare('UPDATE api_keys SET boost=? WHERE id=? AND user_id=? AND revoked=0').bind(b.boost ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // Kyber Boost เปิด/ปิดต่อ key
     if (Object.keys(b).length === 1 && 'memory' in b) { await DB.prepare('UPDATE api_keys SET memory=? WHERE id=? AND user_id=? AND revoked=0').bind(b.memory ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // Kyber Memory เปิด/ปิดต่อ key (ไม่แตะค่าอื่น)
     const budget = b.budget === '' || b.budget == null ? null : Math.round(+b.budget * 10000) / 10000;
     if (budget != null && !(budget >= 0)) return err('งบต้องเป็นตัวเลข 0 ขึ้นไป');
@@ -359,10 +362,20 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/google' && M === 'GET') return googleStatus(env, u);
   if (path === '/api/google' && M === 'DELETE') return googleDisconnect(env, u);
   if (path === '/api/google/connect' && M === 'GET') return googleConnectStart(env, origin(req, env), u, url.searchParams.get('popup') === '1');
+  if (path === '/api/adult' || path === '/api/adult/accept') { // ยอมรับเงื่อนไขสื่อ 18+ (Red Hot) ครั้งเดียว
+    const { adultOk, ensureAdultCol } = await import('./redhot.js');
+    if (M === 'GET') return json({ accepted: await adultOk(env, u.id) });
+    if (M === 'POST' && path === '/api/adult/accept') {
+      const b = await req.json().catch(() => ({})); if (b.confirm !== true) return err('ต้องยืนยันว่าอายุ 18 ปีขึ้นไปและยอมรับเงื่อนไข');
+      await ensureAdultCol(env); await env.DB.prepare('UPDATE users SET adult_ok=? WHERE id=? AND adult_ok IS NULL').bind(Date.now(), u.id).run();
+      return json({ accepted: true });
+    }
+  }
   if (path.startsWith('/api/videos')) { const { videoApi } = await import('./video.js'); const r = await videoApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
   if (path.startsWith('/api/cloud-agent')) { const r = await cloudApi(req, env, u, path, M); if (r) return r; }
+  if (path.startsWith('/api/cut')) { const { cutApi } = await import('./cut.js'); const r = await cutApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path.startsWith('/api/token-packs')) { const { packsApi } = await import('./packs.js'); const r = await packsApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path === '/api/agent-pack') {
     const s = await getSettings(env, ['agent_pack_enabled', 'agent_pack_price', 'agent_pack_units', 'agent_pack_days']), price = +s.agent_pack_price || 199, units = +s.agent_pack_units || 120, days = +s.agent_pack_days || 30, now = Date.now();

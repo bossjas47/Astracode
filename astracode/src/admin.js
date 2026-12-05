@@ -10,7 +10,7 @@ import { ensureAgentTable, launch, workerModel } from './agent.js';
 // ใช้ร่วมกันทุกหน้า · วันตามเวลาไทย
 // rev (รายได้ที่แสดง) = เงินที่โอนเข้าจริง: ค่าแพลน + เติม Wallet (ไม่นับแพลนที่จ่ายจาก Wallet/คูปองซ้ำ)
 // earned (ใช้คิดกำไร) = ค่าแพลนที่อนุมัติทุกช่องทาง + เงินที่หักจาก Wallet เป็นค่าใช้จริง (API / เกินลิมิต / แพ็ก) · เงินเติมที่ยังไม่ใช้ไม่นับเป็นกำไร
-export const WALLET_SPEND = "('api','overflow','agentpack','tokenpack','wallet')";
+export const WALLET_SPEND = "('api','overflow','agentpack','tokenpack','cut','wallet')";
 const NOREP = "user_id NOT IN (SELECT id FROM users WHERE no_report=1 OR role<>'user')"; // บัญชีที่ไม่นับในรายงาน (แอดมิน/ทีม/ติ๊กไว้)
 export async function revenueByDay(DB, from, to = 9e15) {
   const day = c => `CAST((${c}+${BKK})/${DAY} AS INTEGER)`, at = 'COALESCE(approved_at,created_at)';
@@ -51,10 +51,10 @@ export const TABLES = {
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
-export const SETTINGS = ['promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'maintenance',
-  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
+export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap', 'promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'maintenance',
+  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret',
-  'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
+  'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
 
 // ---------- รหัสผ่านชั้นที่สองของหน้าแอดมิน (ตั้งครั้งแรกเอง · ปลดล็อกต่อ session 12 ชม.) ----------
 const GATE_MS = 12 * 36e5;
@@ -406,6 +406,8 @@ export async function admin(req, env, path, url, me) {
     const agentQ = await agentQuality(env, 14).catch(() => []); // คุณภาพงาน Agent ต่อโมเดล 14 วัน (สำเร็จ, วนซ้ำ, error เครื่องมือ, cache)
     return json({ agentRuns, agentQ, deskErrs, keys: keyRows, accounts, feed: feed.results, errs: errs.results, hot: hot.results, losers: lose, settings: await getSettings(env, ['alert_hour_cost', 'alert_user_hour', 'cost_alert_daily']) });
   }
+  // ยอดใช้จริงจาก maxplus ต่อ key เทียบกับต้นทุนที่เราบันทึก (ต้องตั้ง secret MAXPLUS_USAGE_TOKEN ใน Worker)
+  if (path === '/api/admin/maxplus' && M === 'GET') { const { maxplusReport } = await import('./maxplus.js'); return json(await maxplusReport(env, url.searchParams.get('period') || '7d')); }
   // ทดสอบโมเดลกับงาน Agent: 4 งานที่ต้องใช้เครื่องมือ (ค้น/อ่าน/แก้ไฟล์) ในโฟลเดอร์จำลอง ตรวจผลจากไฟล์จริง ไม่ใช่จากคำพูดโมเดล
   if (path === '/api/admin/agent-bench' && M === 'POST') {
     const b = await req.json(), m = await DB.prepare('SELECT * FROM models WHERE id=?').bind(+b.model_id).first(); if (!m) return err('ไม่พบโมเดล', 404);
@@ -433,10 +435,10 @@ export async function admin(req, env, path, url, me) {
       DB.prepare(`SELECT u.id,u.email,pl.name plan,
         COALESCE((SELECT SUM(cost) FROM usage WHERE user_id=u.id AND created_at>=?1),0) cost,
         COALESCE((SELECT SUM(amount) FROM payments WHERE user_id=u.id AND kind='plan' AND status='approved' AND COALESCE(approved_at,created_at)>=?1),0) rev_plan,
-        COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','wallet') AND created_at>=?1),0) rev_wallet
+        COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','cut','wallet') AND created_at>=?1),0) rev_wallet
         FROM users u LEFT JOIN plans pl ON pl.id=u.plan_id AND u.plan_expires>?2
         WHERE COALESCE(u.no_report,0)=0 AND u.role='user' AND (EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>=?1) OR EXISTS (SELECT 1 FROM payments WHERE user_id=u.id AND status='approved' AND created_at>=?1))`).bind(from, now).all(),
-      DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
+      DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','cut','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
         COALESCE((SELECT SUM(cost) FROM usage WHERE units=0 AND model_id>0 AND ${NOREP} AND created_at>=?1),0) api_cost,
         COALESCE((SELECT SUM(amount) FROM payments WHERE kind IN ('topup','pack') AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
         COALESCE((SELECT SUM(balance) FROM users WHERE balance>0 AND COALESCE(no_report,0)=0 AND role='user'),0) liability`).bind(from).first(),
@@ -679,6 +681,12 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
     if (M === 'POST') { const t = String(b.title || '').trim().slice(0, 120); if (!t) return err('ใส่หัวข้อ'); await DB.prepare('INSERT INTO roadmap (title,body,status,created_at) VALUES (?,?,?,?)').bind(t, String(b.body || '').slice(0, 1000), st, Date.now()).run(); return json({ ok: true }); }
     if (M === 'PUT' && id) { await DB.prepare('UPDATE roadmap SET status=? WHERE id=?').bind(st, id).run(); return json({ ok: true }); }
     if (M === 'DELETE' && id) { await DB.batch([DB.prepare('DELETE FROM roadmap_votes WHERE item_id=?').bind(id), DB.prepare('DELETE FROM roadmap WHERE id=?').bind(id)]); return json({ ok: true }); }
+  }
+  // แคมเปญดึงลูกค้าเก่ากลับ: GET = ดูกลุ่มและตัวอย่างอีเมล · POST = ทดลอง (ค่าเริ่มต้น ไม่เขียน DB/ไม่ส่ง) หรือส่งจริงเมื่อ dry_run:false + confirm:'SEND'
+  if (path === '/api/admin/winback') {
+    const W = await import('./winback.js');
+    if (M === 'GET') return json(await W.winbackPreview(env));
+    if (M === 'POST') { const b = await req.json(); try { const r = await W.winbackRun(env, b); if (!r.dry_run) await ctxAudit('winback campaign', { segment: r.segment, sent: r.sent, percent: b.percent }); return json(r); } catch (e) { return err(e.message); } }
   }
   if (path === '/api/admin/churn') { // แพลนหมดอายุใน 60 วันแล้วไม่ต่อ: จ่ายไปเท่าไหร่ ใช้ล่าสุดเมื่อไหร่ โมเดลสุดท้าย
     const now = Date.now();

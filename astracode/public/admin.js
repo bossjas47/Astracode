@@ -17,7 +17,7 @@ const FIELDS = {
     ['req_cost', 'ต้นทุนเหมาต่อ request (บาท · ตั้งแล้วคิดต่อครั้ง ไม่คิดตาม token · เว้นว่าง = คิดตาม token)', 'o'], ['req_price', 'ราคาขายเหมาต่อ request (บาท · เว้นว่าง = ต้นทุน + ส่วนบวก)', 'o'],
     ['cost_x', 'ตัวคูณต้นทุนจริง (ผู้ให้บริการขึ้นราคา · บันทึกต้นทุนหลังบ้าน ไม่กระทบลิมิตลูกค้า · เว้นว่าง = 1)', 'o'], ['use_mult', 'ตัวคูณหักลิมิต (เว้นว่าง = 1 · 0.5 = หักครึ่ง · 2 = หัก 2 เท่า)', 'o'], ['promo_mult', 'ตัวคูณหักลิมิตช่วงโปร (เว้นว่าง = ใช้ตัวปกติ · ใช้ช่วงวันเดียวกับโปรด้านบน)', 'o'],
     ['note', 'คำอธิบายในหน้าราคา', 's'], ['cats', 'หมวดงานที่เหมาะ (คั่นด้วย , จาก: general, code, math, write, docs, image, fast, special, uncen)', 's'], ['code_prompt', 'คำสั่งเพิ่มในโหมด Code (เช่น บังคับให้อ่านไฟล์ก่อนแก้)', 'x'], ['sys_prompt', 'คำสั่งระบบประจำโมเดล ใช้ทั้งแชตและ API (ทำโมเดลเฉพาะทาง เช่น การเงิน)', 'x'], ['fallback_id', 'โมเดลสำรองเมื่อตัวนี้ล่ม (ว่าง = ไม่สลับ ขึ้น error ให้ลูกค้าแทน · แนะนำให้ว่างสำหรับโมเดลพรีเมียม ลูกค้าจะได้ไม่เข้าใจว่าโมเดลปลอม · ทุกครั้งที่สลับจะแจ้งลูกค้าและบันทึกใน events)', 'm'],
-    ['effort', 'รูปแบบ effort', ['none', 'openai', 'anthropic', 'deepseek', 'kimi', 'gemini']], ['tools', 'Tools แบบ native (auto = เปิดเองกับโมเดลที่รองรับ · on = บังคับเปิด · off = ใช้คำสั่งแบบข้อความเดิม)', ['auto', 'on', 'off']], ['effort_levels', 'ระดับ Effort ที่เลือกได้ (คั่นด้วย , เช่น none,low,medium,high,max · เว้นว่าง = ค่าเริ่มต้นค่าย)', 's'], ['vision', 'อ่านรูปได้', 'b'], ['public', 'แสดงในหน้าราคา', 'b'], ['sort', 'ลำดับ', 'n'], ['active', 'เปิดใช้', 'b']],
+    ['effort', 'รูปแบบ effort', ['none', 'openai', 'anthropic', 'deepseek', 'kimi', 'qwen', 'gemini']], ['tools', 'Tools แบบ native (auto = เปิดเองกับโมเดลที่รองรับ · on = บังคับเปิด · off = ใช้คำสั่งแบบข้อความเดิม)', ['auto', 'on', 'off']], ['effort_levels', 'ระดับ Effort ที่เลือกได้ (คั่นด้วย , เช่น none,low,medium,high,max · เว้นว่าง = ค่าเริ่มต้นค่าย)', 's'], ['vision', 'อ่านรูปได้', 'b'], ['public', 'แสดงในหน้าราคา', 'b'], ['sort', 'ลำดับ', 'n'], ['active', 'เปิดใช้', 'b']],
   posts: [['title', 'หัวข้อ'], ['slug', 'slug (a-z 0-9 -) ใช้ใน URL'], ['summary', 'สรุปสั้น (แสดงในรายการและ Google)', 's'], ['cover', 'รูปปก (path บนเว็บ เช่น /og.png)', 's'], ['body', 'เนื้อหา (Markdown)', 't'], ['published', 'เผยแพร่', 'b'], ['changelog', 'แสดงในหน้า "มีอะไรใหม่" (จุดแดงบนเมนู)', 'b']],
 };
 // โมเดลคิดเงินแบบเดียวต่อตัว: ช่องราคา token โชว์เฉพาะโหมด token · ช่องต่อ request โชว์เฉพาะโหมด request
@@ -308,6 +308,7 @@ const ADMIN = {
         <div class="tw"><table class="tbl"><tr><th>บัญชี</th><th>key</th><th>คงเหลือ (ประมาณ)</th><th>ใช้/วัน</th><th>พอใช้</th><th>กรอกล่าสุด</th><th></th></tr>
         ${(d.accounts || []).map(a => `<tr><td><b>${esc(a.name)}</b></td><td><small>${a.keys.map(esc).join('<br>')}</small></td><td><b class="${a.days != null && a.days < 2 ? 'bad' : ''}">${baht(a.left)}</b> เครดิต<br><small class="muted">≈ ฿${baht(a.left / a.rate)}</small></td><td>฿${baht(a.perDay)}</td><td>${a.days != null ? '~' + a.days.toFixed(1) + ' วัน' : '-'}</td><td><small>${baht(a.credits)} เครดิต<br>${when(a.at)}</small></td><td><button type="button" class="btn out sm" data-fund="${esc(a.name)}">อัปเดต</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">ยังไม่ได้เพิ่มบัญชี</td></tr>'}</table></div>
         <button type="button" class="btn out sm" data-fund="" style="margin-top:8px">+ เพิ่มบัญชีผู้ให้บริการ</button></section>
+      <section class="card" id="mpbox"><h3>ยอดจริงจาก Maxplus เทียบที่เราบันทึก</h3><div class="seg" role="group">${['1d', '7d', '30d'].map(p => `<button type="button" data-mp="${p}" class="${(ADMIN.mp?.period || '7d') === p ? 'on' : ''}">${{ '1d': 'วันนี้', '7d': '7 วัน', '30d': '30 วัน' }[p]}</button>`).join('')}</div><div id="mpout"><p class="muted">กำลังโหลด…</p></div></section>
       <section class="card"><h3>ต้นทุนต่อ key ผู้ให้บริการ</h3>
         <div class="tw"><table class="tbl"><tr><th>key</th><th>1 ชม.</th><th>24 ชม.</th><th>เฉลี่ย/วัน</th><th>7 วัน</th><th>24 ชม. ล่าสุด</th><th>บัญชี</th></tr>
         ${d.keys.map(k => `<tr><td><b>${esc(k.k)}</b>${k.flagged ? ` <span class="pill warn">${k.flagged} ผิดปกติ</span>` : ''}</td><td>฿${baht(k.h1)}</td><td>฿${baht(k.d1)}</td><td>฿${baht(k.d3 / 3)}</td><td>฿${baht(k.d7)}</td><td>${bars(k.series)}</td>
@@ -332,6 +333,16 @@ const ADMIN = {
     box.querySelectorAll('[data-user]').forEach(r => r.onclick = () => userDrawer(+r.dataset.user));
     box.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { box.querySelectorAll('[data-ff]').forEach(x => x.classList.toggle('on', x === b)); const f = b.dataset.ff; box.querySelectorAll('#lvfeed tr[data-src]').forEach(tr => tr.hidden = f === 'flag' ? !tr.dataset.flag : f ? tr.dataset.src !== f : false); });
     box.querySelector('#lvr').onclick = () => ADMIN.live(box);
+    // ยอด maxplus: ดึงจากต้นทางไม่เกินทุก 5 นาที (หน้านี้รีเฟรชเองทุก 30 วินาที แต่ maxplus จำกัด 20 ครั้ง/นาที)
+    const mpShow = async (period, force) => {
+      const out = box.querySelector('#mpout'); if (!out) return;
+      box.querySelectorAll('[data-mp]').forEach(x => x.classList.toggle('on', x.dataset.mp === period));
+      const c = ADMIN.mp; let d = c?.period === period && Date.now() - c.at < 300e3 && !force ? c.data : null;
+      if (!d) { out.innerHTML = '<p class="muted">กำลังดึงจาก Maxplus…</p>'; try { d = await api('/admin/maxplus?period=' + period); ADMIN.mp = { period, at: Date.now(), data: d }; } catch (x) { out.innerHTML = `<p class="bad">${esc(x.message)}</p>`; return; } }
+      out.innerHTML = mpHTML(d);
+    };
+    box.querySelectorAll('[data-mp]').forEach(b => b.onclick = () => mpShow(b.dataset.mp, true));
+    mpShow(ADMIN.mp?.period || '7d');
     box.querySelector('#lvbench').onclick = async e => { // ทดสอบความสามารถใช้เครื่องมือของแต่ละโมเดล (เสียต้นทุนเราเล็กน้อย)
       const ms = await api('/admin/models'), pick = ms.filter(m => m.active && !['image', 'embedding'].includes(m.provider));
       sheet('ทดสอบโมเดลกับงาน Agent', `<div class="sheet-form"><p class="sheet-msg">ให้แต่ละโมเดลทำงาน 4 ข้อที่ต้องใช้เครื่องมือ (ค้นไฟล์ อ่าน แก้ไฟล์ให้ถูกจุด) ในโฟลเดอร์จำลอง แล้วให้คะแนน · ใช้ต้นทุนจริงของเราโมเดลละราว ฿0.1–2</p><div class="chips-sel">${pick.map(m => `<label><input type="checkbox" name="bm" value="${m.id}" ${/sonnet|opus|6\.2|flash/i.test(m.name) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div><button class="btn blue" id="bmgo">เริ่มทดสอบ</button></div>`, (sd, close) => {
@@ -597,7 +608,7 @@ const ADMIN = {
       <div><label>โมเดลให้เลือก (ชื่อคั่นด้วย , · ตัวแรก = ค่าเริ่มต้น · เว้นว่าง = Sonnet 5.5 Eco, Opus 5.5 Eco, Opus 5.5)</label><input name="cw_models" value="${esc(s.cw_models || '')}"></div></div>
       <h2 style="margin-top:24px">AI ประชุม</h2><label>โมเดลถอดเสียง (id ของโมเดลที่ฟังเสียงได้ เช่น Gemini · เว้นว่าง = Gemini ตัวแรกที่มีคีย์ · ต้นทุนหักลิมิตแพลนของผู้ใช้)</label><input name="meeting_model" type="number" min="1" value="${esc(s.meeting_model || '')}">
       <label>โมเดลดึงข้อมูลเอกสาร (id ของโมเดลที่อ่านรูปได้ · เว้นว่าง = ตัวที่ถูกที่สุดในแพลนของผู้ใช้)</label><input name="extract_model" type="number" min="1" value="${esc(s.extract_model || '')}">
-      <h2 style="margin-top:24px">โบนัสและ Affiliate</h2><div class="form2"><div><label>โบนัสเติมเงินครั้งแรก % (เว้นว่าง/0 = ปิด · แนะนำ 20)</label><input name="first_topup_pct" type="number" min="0" max="100" value="${esc(s.first_topup_pct ?? '')}"></div><div><label>เพดานโบนัสครั้งแรก (บาท · เว้นว่าง = 100)</label><input name="first_topup_max" type="number" min="0" value="${esc(s.first_topup_max ?? '')}"></div><div><label>ค่าคอม Affiliate % ของยอดที่คนถูกชวนจ่าย (0 = ปิด)</label><input name="aff_pct" type="number" min="0" max="50" step="0.5" value="${esc(s.aff_pct ?? '')}"></div><div><label>ได้ค่าคอมกี่เดือนแรกของบัญชีที่ชวน (เว้นว่าง = 12)</label><input name="aff_months" type="number" min="1" value="${esc(s.aff_months ?? '')}"></div><div><label>เครดิตดึงคนกลับ (บาท · คนหายไป 14 วัน · 0 = ส่งแค่อีเมล)</label><input name="winback_credit" type="number" min="0" value="${esc(s.winback_credit ?? '')}"></div></div><h2 style="margin-top:24px">กันสมัครปลอม</h2><label>โดเมนอีเมลที่ห้ามสมัครเพิ่มเติม (มีรายการอีเมลชั่วคราวยอดนิยมในระบบแล้ว · คั่นด้วย , หรือขึ้นบรรทัด)</label><textarea name="block_domains" rows="2" placeholder="example-temp.com, another.net">${esc(s.block_domains || '')}</textarea><h2 style="margin-top:24px">ช่วยเขียน prompt สร้างภาพ</h2><label>โมเดลที่ช่วยปรับ prompt (id · เว้นว่าง = ChatGPT 6.1 Sol ถ้าแพลนของผู้ใช้มี ไม่งั้น DeepSeek 4.1 Flash)</label><input name="image_prompt_model" type="number" min="1" value="${esc(s.image_prompt_model || '')}">
+      <h2 style="margin-top:24px">โบนัสและ Affiliate</h2><div class="form2"><div><label>เตือนเมื่อต้นทุน 7 วันเกิน % ของรายได้ (ในสรุปรายวัน · ค่าเริ่มต้น 60)</label><input name="cost_alert_pct" type="number" min="1" max="200" placeholder="60"></div><div><label>โบนัสเติมเงินครั้งแรก % (เว้นว่าง/0 = ปิด · แนะนำ 20)</label><input name="first_topup_pct" type="number" min="0" max="100" value="${esc(s.first_topup_pct ?? '')}"></div><div><label>เพดานโบนัสครั้งแรก (บาท · เว้นว่าง = 100)</label><input name="first_topup_max" type="number" min="0" value="${esc(s.first_topup_max ?? '')}"></div><div><label>ค่าคอม Affiliate % ของยอดที่คนถูกชวนจ่าย (0 = ปิด)</label><input name="aff_pct" type="number" min="0" max="50" step="0.5" value="${esc(s.aff_pct ?? '')}"></div><div><label>ได้ค่าคอมกี่เดือนแรกของบัญชีที่ชวน (เว้นว่าง = 12)</label><input name="aff_months" type="number" min="1" value="${esc(s.aff_months ?? '')}"></div><div><label>เครดิตดึงคนกลับ (บาท · คนหายไป 14 วัน · 0 = ส่งแค่อีเมล)</label><input name="winback_credit" type="number" min="0" value="${esc(s.winback_credit ?? '')}"></div></div><h2 style="margin-top:24px">กันสมัครปลอม</h2><label>โดเมนอีเมลที่ห้ามสมัครเพิ่มเติม (มีรายการอีเมลชั่วคราวยอดนิยมในระบบแล้ว · คั่นด้วย , หรือขึ้นบรรทัด)</label><textarea name="block_domains" rows="2" placeholder="example-temp.com, another.net">${esc(s.block_domains || '')}</textarea><h2 style="margin-top:24px">ช่วยเขียน prompt สร้างภาพ</h2><label>โมเดลที่ช่วยปรับ prompt (id · เว้นว่าง = ChatGPT 6.1 Sol ถ้าแพลนของผู้ใช้มี ไม่งั้น DeepSeek 4.1 Flash)</label><input name="image_prompt_model" type="number" min="1" value="${esc(s.image_prompt_model || '')}">
       <h2 style="margin-top:24px">คำต้องห้าม</h2><label>ข้อความที่มีคำเหล่านี้จะถูกปฏิเสธก่อนส่งให้โมเดล (คั่นด้วย , หรือขึ้นบรรทัดใหม่ · เว้นว่าง = ไม่กรอง) ใช้กันเนื้อหาที่ทำให้คีย์ upstream โดนแบน</label><textarea name="block_words" rows="2">${esc(s.block_words || '')}</textarea>
       <div class="row" style="margin-top:16px"><button class="btn blue">Save</button><span class="ok" id="ms"></span></div></form>
 
@@ -610,6 +621,10 @@ const ADMIN = {
       <label class="sw-row"><span class="sw"><input type="checkbox" name="video_enabled" value="1" ${s.video_enabled === '1' ? 'checked' : ''}><span></span></span> เปิดให้สร้างวิดีโอ</label>
       <div class="form2"><div><label>ราคาต่อคลิป (บาท)</label><input name="video_price" type="number" min="1" step="any" value="${esc(s.video_price || '59')}"></div><div><label>ชื่อ Secret ของ key</label><input name="video_key_name" value="${esc(s.video_key_name || 'VIDEO_KEY')}"></div></div>
       <label>รหัสโมเดล</label><input name="video_model" value="${esc(s.video_model || 'sd26-seedance-2.5-2')}">
+      <h3 style="margin-top:18px">รูปและคลิป 18+ (Red Hot)</h3><p class="muted" style="margin:0">ใช้ได้เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT · ใช้ key เดียวกับวิดีโอ · ราคาคิดจากสูตรของ maxplus อัตโนมัติ (ดึงทุกวัน) × markup · ลูกค้าต้องกดยอมรับเงื่อนไข 18+ ครั้งแรก</p>
+      <label class="sw-row"><span class="sw"><input type="checkbox" name="rh_enabled" value="1" ${s.rh_enabled === '1' ? 'checked' : ''}><span></span></span> เปิดให้สร้างรูปและคลิป 18+</label>
+      <div class="form2"><div><label>Markup (%)</label><input name="rh_markup" type="number" min="0" step="any" value="${esc(s.rh_markup || '50')}"></div><div><label>บาทต่อ 1 เครดิต maxplus</label><input name="rh_credit_thb" type="number" min="0.01" step="any" value="${esc(s.rh_credit_thb || '1')}"></div></div>
+      <label>ระดับ → โมเดล (JSON ว่าง = ค่าตั้งต้น)</label><input name="rh_tiers" placeholder='{"eco":"mx3-seedance-2.0-mini","standard":"mx3-wan3.0","pro":"mx3-seedance-2.5","image":"mx3-seedream-5.5"}' value="${esc(s.rh_tiers || '')}">
       <h3 style="margin-top:18px">แพ็กเสริม Agent</h3><p class="muted" style="margin:0">ลูกค้าซื้อด้วย Wallet ได้โควตาใช้ Agent (แอป Desktop / คลาวด์) แยกจากลิมิตแชต · แพลนที่ติ๊ก "รวม Agent" ใช้ลิมิตแพลนแทน</p>
       <label class="sw-row"><span class="sw"><input type="checkbox" name="agent_pack_enabled" value="1" ${s.agent_pack_enabled === '1' ? 'checked' : ''}><span></span></span> เปิดขายแพ็ก Agent</label>
       <label class="sw-row"><span class="sw"><input type="checkbox" name="reset_buy_on" value="1" ${s.reset_buy_on === '1' ? 'checked' : ''}><span></span></span> เปิดขายรีเซ็ตลิมิต (ลูกค้าซื้อคืน 25/50/75/100% ด้วย Wallet)</label>
@@ -648,7 +663,7 @@ const ADMIN = {
       if (!test && !await confirmSheet('ส่งอีเมลนี้ถึงผู้ใช้ทุกคนตอนนี้? ยกเลิกไม่ได้', { title: 'ส่งอีเมลถึงทุกคน', ok: 'Send to everyone', danger: true })) return;
       try { const r = await api('/admin/broadcast', { method: 'POST', body }); toast(test ? 'ส่งทดสอบให้อีเมลแอดมินแล้ว' : `ส่งแล้ว ${r.sent}/${r.total} ฉบับ`, 'ok'); } catch (x) { toast(x.message, 'bad'); } };
     $('#bct').onclick = () => bc(true); $('#bca').onclick = () => bc(false);
-    $('#af').onsubmit = e => { e.preventDefault(); save({ ...Object.fromEntries(new FormData(e.target)), agent_pack_enabled: e.target.agent_pack_enabled.checked ? '1' : '0', reset_buy_on: e.target.reset_buy_on.checked ? '1' : '0', video_enabled: e.target.video_enabled.checked ? '1' : '0' }, $('#as')); };
+    $('#af').onsubmit = e => { e.preventDefault(); save({ ...Object.fromEntries(new FormData(e.target)), agent_pack_enabled: e.target.agent_pack_enabled.checked ? '1' : '0', reset_buy_on: e.target.reset_buy_on.checked ? '1' : '0', video_enabled: e.target.video_enabled.checked ? '1' : '0', rh_enabled: e.target.rh_enabled.checked ? '1' : '0' }, $('#as')); };
     $('#atest').onclick = async () => { try { await api('/admin/notify-test', { method: 'POST' }); $('#as').textContent = '✓ ส่งแล้ว ตรวจใน Discord/LINE'; } catch (x) { toast(x.message, 'bad'); } };
     $('#bkv').onclick = async e => { e.target.disabled = true; try { const v = await api('/admin/backups/verify', { method: 'POST' }); $('#bkr').innerHTML = v.error ? `<p class="warn">${esc(v.error)}</p>` : `<p class="${v.ok ? 'ok' : 'warn'}">${v.ok ? '✓ อ่านได้ครบ' : 'ไม่มีตารางในฐานข้อมูลตอนนี้: ' + esc(v.missing.join(', '))} · ${v.tables.length} ตาราง · ${v.tables.reduce((a, x) => a + x.backup, 0)} แถว · ${when(+new Date(v.at))}</p>${v.note ? `<p class="muted">${esc(v.note)}</p>` : ''}`; } catch (x) { toast(x.message, 'bad'); } e.target.disabled = false; };
     $('#bk').onclick = async e => { e.target.disabled = true; try { await api('/admin/backups', { method: 'POST' }); reload(); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; } };
@@ -750,6 +765,11 @@ const ADMIN = {
       <h2 style="margin-top:28px">Wallet และชวนเพื่อน</h2>
       <label>เติมเงินขั้นต่ำ (บาท)</label><input name="topup_min" type="number" min="1" value="${esc(s.topup_min || '50')}">
       <label>เครดิตชวนเพื่อน (บาท ต่อคน ให้ทั้งคนชวนและคนถูกชวน เมื่อจ่ายเงินจริงครั้งแรก, 0 = ปิด)</label><input name="referral_bonus" type="number" min="0" step="any" value="${esc(s.referral_bonus || '0')}">
+      <h3 style="margin-top:18px">โปรชวนเพื่อน: ใช้โมเดลราคาทุน × ตัวคูณ</h3>
+      <p class="muted" style="margin:0 0 6px">คนที่ไม่มีแพลนเสียเงิน เติมเงินเอง ≥ ขั้นต่ำ และชวนเพื่อน ≥1 คนที่เติม ≥ ขั้นต่ำ → ใช้โมเดลนี้จาก Wallet ในราคาทุน × ตัวคูณ ไม่เกินเพดานต่อ 30 วัน · <b>เปิดแล้วโบนัสชวนเพื่อนแบบเดิม (เครดิต + ค่าคอม %) จะหยุดจ่าย</b></p>
+      <label>เปิดโปร</label><select name="ref12_on"><option value="0" ${s.ref12_on === '1' ? '' : 'selected'}>ปิด</option><option value="1" ${s.ref12_on === '1' ? 'selected' : ''}>เปิด</option></select>
+      <div class="form2"><div><label>ชื่อโมเดล (ตรงตามระบบ)</label><input name="ref12_model" value="${esc(s.ref12_model || 'Claude Fable 5.1 Pure')}"></div><div><label>ตัวคูณจากทุน</label><input name="ref12_x" type="number" min="1" step="0.05" value="${esc(s.ref12_x || '1.2')}"></div>
+      <div><label>เติมขั้นต่ำ (บาท) ทั้งคนชวนและเพื่อน</label><input name="ref12_min" type="number" min="1" value="${esc(s.ref12_min || '100')}"></div><div><label>เพดานยอดใช้ราคาโปร (บาท / 30 วัน)</label><input name="ref12_cap" type="number" min="1" value="${esc(s.ref12_cap || '100')}"></div></div>
       <h2 style="margin-top:28px">ล็อกอิน</h2>
       <label>Firebase Web API key (เว้นว่าง = ค่าของโปรเจกต์ astra-892a8)</label><input name="fb_api_key" value="${esc(s.fb_api_key)}" placeholder="AIza...">
       <p class="muted">Worker คุยกับ Firebase เอง เบราว์เซอร์ผู้ใช้ไม่ต้องต่อ Google · Firebase Console ต้องเปิด Email/Password · ถ้าจำกัดคีย์ใน Google Cloud ให้อนุญาต <code>astracode.panderx.xyz/*</code></p>
@@ -999,11 +1019,28 @@ ADMIN.abuse = async (box, reload) => {
 };
 
 ADMIN.churn = async box => {
-  const rows = await api('/admin/churn');
-  box.innerHTML = `<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
+  const [rows, wb] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null)]);
+  box.innerHTML = `${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
     ${rows.length ? `<div class="tw"><table class="tbl"><tr><th>ผู้ใช้</th><th>แพลน</th><th>หมดเมื่อ</th><th>จ่ายรวม</th><th>ข้อความ 30 วันก่อนหมด</th><th>ใช้ล่าสุด</th><th>โมเดลสุดท้าย</th></tr>${rows.map(r => `<tr class="click" data-user="${r.id}"><td>${esc(r.email)}</td><td>${esc(r.plan)}${r.plan_period === 'year' ? ' (ปี)' : ''}</td><td>${when(r.plan_expires)}</td><td>฿${baht(r.paid)}</td><td>${r.msgs_last30}</td><td>${r.last_use ? when(r.last_use) : 'ไม่เคยใช้'}</td><td>${esc(r.last_model || '-')}</td></tr>`).join('')}</table></div>` : '<p class="empty-s">ยังไม่มีคนเลิกใช้ใน 60 วัน</p>'}`;
   box.querySelectorAll('[data-user]').forEach(tr => tr.onclick = () => userDrawer(+tr.dataset.user));
+  const f = box.querySelector('#wbf'); if (!f) return;
+  const body = () => { const d = Object.fromEntries(new FormData(f)); return { segment: d.segment, percent: +d.percent, days: +d.days, max: +d.max }; };
+  f.onsubmit = async e => { e.preventDefault(); const out = box.querySelector('#wbo'); try { const r = await api('/admin/winback', { method: 'POST', body: body() }); out.innerHTML = `<p class="ok">ทดลองแล้ว ยังไม่ได้ส่ง: จะส่งถึง ${r.would_send} คน (${r.sample.map(esc).join(', ')}${r.would_send > r.sample.length ? ' …' : ''})</p><div class="wb-mail"><b>${esc(r.mail.subject)}</b>${r.mail.html}</div>`; } catch (x) { out.innerHTML = `<p class="bad">${esc(x.message)}</p>`; } };
+  box.querySelector('#wbsend').onclick = async () => {
+    const typed = await promptSheet('พิมพ์ SEND เพื่อสร้างโค้ดส่วนลดและส่งอีเมลจริงถึงลูกค้ากลุ่มนี้', '', { title: 'ส่งแคมเปญดึงลูกค้ากลับ', placeholder: 'SEND', ok: 'ส่ง' });
+    if (typed !== 'SEND') return toast('ยกเลิกแล้ว ยังไม่ได้ส่ง');
+    try { const r = await api('/admin/winback', { method: 'POST', body: { ...body(), dry_run: false, confirm: 'SEND' } }); toast(`ส่งแล้ว ${r.sent}/${r.total} คน · ข้าม ${r.skipped} (ได้รับไปแล้วใน 60 วัน)`, 'ok'); } catch (x) { toast(x.message, 'bad'); }
+  };
 };
+// การ์ดแคมเปญดึงลูกค้ากลับ: นับกลุ่ม (ใช้ล่าสุด 14-90 วันก่อน) + ฟอร์มทดลอง · ปุ่มส่งจริงต้องพิมพ์ SEND
+function winbackCard(wb) {
+  const segs = Object.entries(wb.segments);
+  return `<section class="card"><h3>แคมเปญดึงลูกค้ากลับ</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">ลูกค้าที่ใช้ครั้งล่าสุด 14-90 วันก่อน · แต่ละคนได้โค้ดส่วนลดของตัวเอง (ใช้ได้ 1 ครั้ง) · คนละครั้งต่อ 60 วัน · กด "ทดลอง" ไม่ส่งอะไรออกไป</p>
+    <div class="kpis">${segs.map(([k, s]) => `<div class="kpi"><div class="muted">${esc(s.label)}</div><div class="stat">${s.count}</div><div class="kd muted">${k === 'paid_lapsed' ? 'เคยจ่ายรวม ฿' + baht(s.paid) : 'คน'}</div></div>`).join('')}</div>
+    <form id="wbf" class="form2"><div><label>กลุ่ม</label><select name="segment">${segs.map(([k, s]) => `<option value="${k}">${esc(s.label)} (${s.count})</option>`).join('')}</select></div>
+      <div><label>ส่วนลดแพลน (%)</label><input name="percent" type="number" min="5" max="50" value="15"></div><div><label>โค้ดใช้ได้ (วัน)</label><input name="days" type="number" min="3" max="60" value="14"></div><div><label>ส่งสูงสุด (คน)</label><input name="max" type="number" min="1" max="200" value="50"></div>
+      <div style="align-self:end" class="row"><button class="btn blue sm">ทดลอง (ไม่ส่ง)</button><button type="button" class="btn out sm" id="wbsend">ส่งจริง…</button></div></form><div id="wbo"></div></section>`;
+}
 ADMIN.teams = async (box, reload) => {
   const rows = await api('/admin/teams');
   box.innerHTML = `<p class="muted hint">จัดการทีมทั้งหมด แก้ไขจำนวนที่นั่ง โหมดงบรวม ต่ออายุ หรือยุบทีม</p>
@@ -1125,3 +1162,18 @@ async function lossBanner(box) {
   const bad = await api('/admin/margin').catch(() => []);
   if (bad.length) box.insertAdjacentHTML('afterbegin', `<div class="card" style="border-color:var(--red,#d33)"><b class="bad">${ic('alert', 'sm')} ราคาขายต่ำกว่าต้นทุน</b>${bad.map(x => `<div style="font-size:13px;margin-top:6px"><b>${esc(x.name)}</b>: ${x.parts.map(esc).join(', ')}</div>`).join('')}</div>`);
 }
+
+// ตารางยอด maxplus ต่อ key: เครดิตที่ maxplus เก็บจริง เทียบต้นทุนที่เราบันทึก (แปลงเป็นเครดิตตามอัตราใน "เครดิตคงเหลือ" ค่าเริ่มต้น ฿1 = 3 เครดิต)
+function mpHTML(d) {
+  if (!d.configured) return '<p class="muted">ยังไม่ได้ตั้ง secret <code>MAXPLUS_USAGE_TOKEN</code> ใน Cloudflare Worker (token ccmk- ที่มีสิทธิ์ usage:read และ keys:read)</p>';
+  if (d.error) return `<p class="bad">${esc(d.error)}</p>`;
+  const n = v => (v == null ? '-' : (+v).toLocaleString('th-TH', { maximumFractionDigits: 2 })), tok = v => (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : String(v || 0));
+  const gapCell = g => (g == null ? '<span class="muted">-</span>' : `<b class="${g > 1 ? 'bad' : ''}">${g > 0 ? '+' : ''}${n(g)}</b>`);
+  return `<div class="kpis"><div class="kpi"><div class="muted">Maxplus เก็บจริง</div><div class="stat">${n(d.total.cost)}</div><div class="kd muted">เครดิต</div></div><div class="kpi"><div class="muted">เราบันทึกไว้</div><div class="stat">${n(d.total.ours)}</div><div class="kd muted">เครดิต (แปลงจากบาท)</div></div><div class="kpi"><div class="muted">ส่วนต่าง (รั่ว)</div><div class="stat ${d.total.gap > 1 ? 'bad' : ''}">${n(d.total.gap)}</div><div class="kd muted">บวก = ถูกเก็บมากกว่าที่บันทึก</div></div></div>
+    ${d.note ? `<p class="muted" style="font-size:12.5px">${esc(d.note)}</p>` : ''}
+    <div class="tw"><table class="tbl"><tr><th>key ที่ Maxplus</th><th>key ของเรา</th><th>คำขอ</th><th>เข้า / ออก / แคช</th><th>Maxplus เก็บ</th><th>เราบันทึก</th><th>ส่วนต่าง</th></tr>
+    ${d.keys.map(k => `<tr><td><b>${esc(k.name || k.id)}</b>${k.active ? '' : ' <span class="pill">ปิด</span>'}<br><small class="muted">${esc(k.preview)}${k.pool ? ' · ' + esc(k.pool) : ''}</small></td><td>${k.ours_key ? esc(k.ours_key) : '<span class="muted">ไม่ได้ใช้ในระบบ</span>'}</td>
+      <td>${k.err ? `<small class="bad">${esc(k.err)}</small>` : n(k.usage?.requests)}${k.ours ? `<br><small class="muted">เรา ${n(k.ours.n)}${k.ours.flagged ? ' · ผิดปกติ ' + k.ours.flagged : ''}</small>` : ''}</td>
+      <td><small>${k.usage ? `${tok(k.usage.tin)} / ${tok(k.usage.tout)} / ${tok(k.usage.tcache)}` : '-'}</small></td><td>${n(k.usage?.cost)}</td><td>${k.ours ? `${n(k.ours.credits)}<br><small class="muted">฿${n(k.ours.baht)}</small>` : '-'}</td><td>${gapCell(k.gap)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">ไม่พบ key</td></tr>'}</table></div>`;
+}
+

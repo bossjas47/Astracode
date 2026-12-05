@@ -63,6 +63,7 @@ PAGES.account = async function account() {
     </div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}</b><p class="muted" style="margin:4px 0 10px">คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">ดูแพลนรายปี</a></div>` : ''}
 
+    ${new Date().getMonth() === 11 || new Date().getMonth() === 0 ? `<a class="card acc-c" href="/recap${new Date().getMonth() === 0 ? '?year=' + (new Date().getFullYear() - 1) : ''}" style="display:flex;align-items:center;gap:10px;text-decoration:none"><b>สรุปปี ${new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()} ของคุณ</b><span class="muted">ดูตัวเลขการใช้งานทั้งปีและแชร์ให้เพื่อน</span></a>` : ''}
     <div class="card acc-c" id="sec-usage">${h3('การใช้งาน 30 วันล่าสุด')}${(me.model_credits || []).map(c => `<div class="ls-card acc-pack">${packMeter(c)}</div>`).join('')}${usageHTML(ud)}<div id="badges" style="margin-top:16px"></div></div>
 
     
@@ -104,8 +105,14 @@ PAGES.account = async function account() {
         <form id="grd" class="row" style="flex-wrap:nowrap;margin-top:8px"><input name="code" placeholder="มีโค้ดของขวัญ? ใส่ที่นี่ (GIFT-...)" autocapitalize="characters" required><button class="btn out sm">รับของขวัญ</button></form>
         <div id="glist" class="muted" style="margin-top:8px;font-size:13px"></div></details>
       ${w.tx.length ? `<details class="faq" style="margin-top:8px"><summary>ประวัติ Wallet</summary><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>จำนวน</th><th>คงเหลือ</th></tr>
-        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(t.ref)}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
+        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(String(t.ref).replace(' · ref12', ' · ราคาพิเศษชวนเพื่อน'))}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
 
+    ${w.ref12 ? (() => { const r = w.ref12, ck = (ok, t) => `<li class="${ok ? 'ok' : 'muted'}">${ok ? '✓' : '○'} ${t}</li>`;
+      return `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน รับราคาพิเศษ')}<p class="muted">เติมเงิน ฿${baht(r.min)} ขึ้นไป แล้วชวนเพื่อน 1 คนที่เติม ฿${baht(r.min)} ขึ้นไป → ใช้ <b>${esc(r.model)}</b> จาก Wallet ในราคาพิเศษ ได้ถึง ฿${baht(r.cap)} ทุก 30 วัน${r.member ? ' · ตอนนี้คุณมีแพลนเสียเงินอยู่ ได้ราคาสมาชิกซึ่งถูกกว่าอยู่แล้ว' : ''}</p>
+      <ul class="r12">${ck(r.own, `คุณเติมเงิน ฿${baht(r.min)} ขึ้นไป`)}${ck(r.friend, `เพื่อนที่คุณชวนเติม ฿${baht(r.min)} ขึ้นไป`)}</ul>
+      ${r.unlocked ? `<p style="margin:6px 0 0"><b class="ok">ได้สิทธิ์แล้ว</b> · ใช้ราคาพิเศษไป ฿${baht(r.used)} เหลือ ฿${baht(r.left)} ใน 30 วันนี้</p>` : ''}
+      <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>
+      <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน</p></div>`; })() : ''}
     ${w.bonus > 0 || w.aff_pct > 0 ? `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน')}<p class="muted">${w.bonus > 0 ? `เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿${baht(w.bonus)}` : ''}${w.aff_pct > 0 ? `${w.bonus > 0 ? ' · ' : ''}Affiliate: รับค่าคอม ${w.aff_pct}% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้า Wallet อัตโนมัติ` : ''}</p>
       <div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>
       <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน · จ่ายแล้ว ${w.referred_paid} คน${w.aff_total > 0 ? ` · ค่าคอมสะสม ฿${baht(w.aff_total)}` : ''}</p>${w.aff_total >= 100 ? '<button class="btn out sm" id="affout" style="margin-top:8px">ขอถอนค่าคอมเป็นเงินสด</button>' : ''}</div>` : ''}

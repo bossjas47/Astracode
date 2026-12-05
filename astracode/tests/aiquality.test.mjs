@@ -123,3 +123,56 @@ test('a pool with a lower output cap ("no greater than 128000") is retried at th
   assert.equal(await run(), 'ok'); assert.equal(fm.hits.at(-1).body.max_tokens, 128000); assert.equal(fm.hits.length, 3, 'second call goes straight to the cap');
   fm.close();
 });
+
+test('Claude effort tags: per-model <reasoning_effort>/<thinking_mode> go into the system prompt only when an effort is set; client tags are kept', async () => {
+  const { effortTag, callModel } = await import('../src/ai.js');
+  assert.equal(effortTag({ api_model: 'claude-opus-5-5' }, 'low'), '<reasoning_effort>5</reasoning_effort>\n<thinking_mode>auto</thinking_mode>');
+  assert.equal(effortTag({ api_model: 'claude-sonnet-5-5' }, 'xhigh'), '<reasoning_effort>30</reasoning_effort>');
+  assert.equal(effortTag({ api_model: 'claude-opus-5-5' }, 'max'), '<thinking_mode>auto</thinking_mode>');
+  assert.equal(effortTag({ api_model: 'claude-sonnet-5-5' }, null), ''); assert.equal(effortTag({ api_model: 'gpt-6.2' }, 'high'), '');
+  let fm; fm = await fakeModel((req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n'); res.write('event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}\n\n'); res.end(); });
+  const m = { id: 9902, provider: 'anthropic', api_model: 'claude-sonnet-5-5', base_url: fm.url, key_name: 'K', effort: 'anthropic' };
+  for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { system: 'sys', effort: 'high' })) { /* drain */ }
+  assert.ok(fm.hits.at(-1).body.system.some(b => b.text === '<reasoning_effort>10</reasoning_effort>'));
+  for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { systemBlocks: [{ type: 'text', text: 'client <reasoning_effort>99</reasoning_effort>' }], effort: 'high' })) { /* drain */ }
+  assert.equal(fm.hits.at(-1).body.system.filter(b => /reasoning_effort/.test(b.text)).length, 1, 'client tag kept, ours not added');
+  fm.close();
+});
+
+test('Chat design skill: visual requests in chat get the design skill (like Harness); other chats and Uncen do not', async () => {
+  const { chatDesignSkill, DESIGN_RE } = await import('../src/skills.js');
+  assert.match(chatDesignSkill('Create an SVG-based 2D animation of a pelican riding a bicycle'), /Skill: visual work/);
+  assert.match(chatDesignSkill('ทำหน้าเว็บขายเสื้อให้หน่อย'), /generated-page tells/);
+  assert.equal(chatDesignSkill('สรุปข่าววันนี้ให้หน่อย'), '');
+  assert.ok(!DESIGN_RE.test('แปลประโยคนี้เป็นอังกฤษ'));
+});
+
+test('Claude usage: input tokens sent late (message_delta) are counted; if never sent, they are estimated from the request so the limit is not charged on output only', async () => {
+  const { callModel } = await import('../src/ai.js');
+  let mode = 'late';
+  const fm = await fakeModel((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":0,"output_tokens":0}}}\n\n');
+    res.write('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}\n\n');
+    res.write('event: message_delta\ndata: ' + JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: mode === 'late' ? { input_tokens: 1234, cache_read_input_tokens: 50, output_tokens: 7 } : { output_tokens: 7 } }) + '\n\n'); res.end();
+  });
+  const m = { id: 9903, provider: 'anthropic', api_model: 'claude-opus-5-5', base_url: fm.url, key_name: 'K' };
+  const run = async () => { let u; for await (const x of callModel({ K: 'k' }, m, [{ role: 'user', content: 'x'.repeat(7000) }], { system: 'sys' })) if (x.usage) u = x.usage; return u; };
+  const a = await run(); assert.equal(a.fresh, 1234); assert.equal(a.read, 50); assert.equal(a.out, 7); assert.ok(!a.est);
+  mode = 'none'; const b = await run(); assert.ok(b.est && b.fresh >= 2000 && b.fresh <= 2600, 'about 7000 chars / 3.5'); assert.equal(b.out, 7);
+  fm.close();
+});
+
+test('watchdog: keep-alive comments and empty deltas while a model thinks silently count as activity (no "no response within 180 s" cut)', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const fm = await fakeModel((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(': keep-alive\n\n'); res.write('data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n');
+    res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'); res.write('data: [DONE]\n\n'); res.end();
+  });
+  const m = { id: 9904, provider: 'openai', api_model: 'deepseek-v4.1-flash', base_url: fm.url, key_name: 'K' };
+  const ev = []; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'x' }], {})) ev.push(e);
+  assert.ok(ev.filter(e => e.ka).length >= 3, 'every upstream line (comment, role-only delta, content) is a heartbeat');
+  assert.equal(ev.filter(e => e.t).map(e => e.t).join(''), 'hi');
+  fm.close();
+});

@@ -280,7 +280,7 @@ test('history window moves in half-window steps so the prompt prefix stays stabl
     const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'msg ' + k, chat_id: cid } });
     const ev = await readSSE(r); cid ||= ev.find(e => e.chat_id)?.chat_id; assert.equal(r.status, 200);
   }
-  const firsts = fm.hits.filter(h => h.body.messages).map(h => h.body.messages.find(x => x.role === 'user').content);
+  const firsts = fm.hits.filter(h => h.body.messages).map(h => h.body.messages.find(x => x.role === 'user').content).filter(c => !/^(Earlier summary|User: )/.test(c)); // ตัดคำขอสรุปแชต (compact) ออก
   assert.equal(firsts.length, 30); assert.ok(new Set(firsts).size <= 8, 'first message changes rarely: ' + new Set(firsts).size);
   fm.close();
 });
@@ -340,6 +340,49 @@ test('chat reply reports context use against the model window, and the user can 
   const c = await t.json(`/api/chats/${cid}/compact`, { method: 'POST', cookie: u.cookie }); assert.equal(c.status, 200); assert.equal(c.data.ok, true);
   assert.ok(t.DB.raw.prepare('SELECT summary FROM chats WHERE id=?').get(cid).summary);
   fm.close();
+});
+
+test('a chat that grows past the history window is summarised first, so the opening topic is never silently dropped', async () => {
+  const fm = await fakeModel((q, res) => fm.sse(res, 'ok')); const t = await makeEnv({ K: 'k' });
+  const m = addModel(t.DB, { name: 'Win', base_url: fm.url });
+  const plan = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  let cid;
+  for (let i = 0; i < 12; i++) { t.DB.raw.exec('DELETE FROM rate'); const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: i ? 'ต่อ ' + i : 'หัวข้อ: วางแผนเปิดร้านกาแฟที่เชียงใหม่', chat_id: cid } })); cid ||= ev.find(e => e.chat_id)?.chat_id; }
+  const c = t.DB.raw.prepare('SELECT summary, summary_upto FROM chats WHERE id=?').get(cid);
+  assert.ok(c.summary && c.summary_upto, 'short chat past 20 messages got a summary before old messages left the window');
+  const left = t.DB.raw.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=? AND id>?').get(cid, c.summary_upto).n;
+  assert.ok(left <= 20, 'messages after the summary fit in the window: ' + left);
+  fm.close();
+});
+
+test('chat memory: 40 messages across 3 model switches, the 4th model still knows the opening topic', async tt => {
+  const TOPIC = 'วางแผนเปิดร้านกาแฟที่เชียงใหม่ งบ 3 แสน';
+  const flatText = body => (body.messages || []).map(x => typeof x.content === 'string' ? x.content : JSON.stringify(x.content)).join('\n') + '\n' + (typeof body.system === 'string' ? body.system : JSON.stringify(body.system || ''));
+  // "สมอง" จำลอง: สรุปได้ถูก (ยกคำขอแรกของผู้ใช้ไว้) และตอบคำถามสุดท้ายจากสิ่งที่เห็นใน context จริงเท่านั้น
+  const brain = (q, res, body) => {
+    const all = flatText(body);
+    if (/Summarize this conversation/.test(all)) { const first = (all.match(/(?:Earlier summary:\n[\s\S]*?)?User: (หัวข้อ: [^\n]+)/) || all.match(/(หัวข้อ: [^\n]+)/) || [])[1] || 'ไม่มีหัวข้อ'; return fm[0].sse(res, '- คำขอแรกของผู้ใช้: ' + first); }
+    const last = [...(body.messages || [])].reverse().find(x => x.role === 'user'); const lt = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content);
+    if (/คุยเรื่องอะไรกันตอนแรก/.test(lt)) return fm[0].sse(res, all.includes(TOPIC) ? 'ตอนแรกเราคุยเรื่อง ' + TOPIC : 'จำไม่ได้');
+    fm[0].sse(res, 'รับทราบ ' + 'x'.repeat(40));
+  };
+  const fm = await Promise.all([0, 1, 2, 3].map(() => fakeModel((q, res, body) => brain(q, res, body))));
+  tt.after(() => fm.forEach(f => f.close())); // ปิดแม้เทสล้ม ไม่งั้นไฟล์เทสค้าง
+  const t = await makeEnv({ K: 'k' });
+  const ms = fm.map((f, i) => addModel(t.DB, { name: 'Mem' + i, base_url: f.url }));
+  const plan = addPlan(t.DB, { models: ms.map(m => m.id), limit_4h: 1e6, limit_week: 1e6, price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  let cid, final = '';
+  for (let i = 0; i < 20; i++) { // 20 รอบ = 40 ข้อความ · สลับโมเดลที่รอบ 5, 10, 15
+    t.DB.raw.exec('DELETE FROM rate');
+    const text = i === 0 ? 'หัวข้อ: ' + TOPIC : i === 19 ? 'เราคุยเรื่องอะไรกันตอนแรก' : 'คุยต่อเรื่องรายละเอียดข้อ ' + i;
+    const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: ms[Math.floor(i / 5)].id, text, chat_id: cid } }));
+    cid ||= ev.find(e => e.chat_id)?.chat_id; if (i === 19) final = ev.map(e => e.t || '').join('');
+  }
+  assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=?').get(cid).n, 40, '40 messages saved');
+  const answered = new Set(t.DB.raw.prepare("SELECT model_id FROM messages WHERE chat_id=? AND role='assistant'").all(cid).map(r => r.model_id)); assert.equal(answered.size, 4, 'answered by 4 different models (3 switches)');
+  assert.match(final, /ร้านกาแฟที่เชียงใหม่/, 'last model remembered the opening topic: ' + final);
+  const lastHit = fm[3].hits.filter(h => !/Summarize this conversation/.test(flatText(h.body))).at(-1);
+  assert.ok(flatText(lastHit.body).includes(TOPIC), 'opening topic reached the 4th model (summary or history)');
 });
 
 test('gift codes move wallet money once; request cap, blocked words, key expiry and chat branch work', async () => {
@@ -694,4 +737,18 @@ test('built-in skills: web copy of the Three.js and coding skills stays in step 
   for (const k of ['AnimationMixer', 'GLTFExporter', 'HemisphereLight', 'setAnimationLoop']) { assert.ok(THREE_SKILL_WEB.includes(k)); assert.ok(d.THREE_SKILL.includes(k)); }
   assert.equal(String(THREE_RE), String(d.THREE_RE));
   assert.ok(webSkills('ทำเว็บแอนิเมชัน 3D หมุนได้').includes('Three.js')); assert.ok(!webSkills('แก้บั๊กหน้า login').includes('Three.js')); assert.ok(webSkills('x').includes(CODING_SKILL_WEB));
+});
+
+test('web chat: a visual request (animation) sends the design skill in the system prompt; a normal question does not', async () => {
+  const seen = [];
+  const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, 'ok'); });
+  const t = await makeEnv({ K: 'k' });
+  const o = addModel(t.DB, { name: 'O', base_url: fm.url, tools: 'auto' });
+  const plan = addPlan(t.DB, { models: [o.id], price: 0 }); const u = await t.user(); give(t.DB, u, plan);
+  const sys = b => JSON.stringify(b.messages?.filter(x => x.role === 'system') || b.system || '');
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'Create an SVG-based 2D animation of a pelican riding a bicycle.' } }));
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'สรุปข่าววันนี้หน่อย' } }));
+  const a = seen.find(b => /pelican/.test(JSON.stringify(b.messages))), n = seen.find(b => /สรุปข่าว/.test(JSON.stringify(b.messages)));
+  assert.match(sys(a), /Skill: visual work/); assert.doesNotMatch(sys(n), /Skill: visual work/);
+  fm.close();
 });

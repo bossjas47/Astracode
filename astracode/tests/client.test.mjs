@@ -166,3 +166,50 @@ test('effortFor: a user who never picked a level starts at Medium on thinking mo
   assert.equal(run('high')(claude, 'high'), 'high');
   assert.equal(run(null)(flat, ''), '', 'model without thinking: unchanged');
 });
+
+test('chat display: callouts, charts, follow-up buttons and summary fold', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
+  const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));
+  const { md, parseFollow, followHTML, splitSummary, chartData } = new Function('pageName', `${code}\nreturn { md, parseFollow, followHTML, splitSummary, chartData };`)(() => 'chat');
+  // กล่องเน้น
+  const co = md('> [!WARNING] สำรองข้อมูลก่อน\n> ลบแล้ว**กู้ไม่ได้**\n\nต่อ');
+  assert.match(co, /class="callout co-warning"/); assert.match(co, /สำรองข้อมูลก่อน/); assert.match(co, /<b>กู้ไม่ได้<\/b>/); assert.match(co, /<p>ต่อ<\/p>/);
+  assert.match(md('> [!TIP]\n> ใช้ทางลัด'), /co-tip[\s\S]*เคล็ดลับ/);
+  assert.match(md('> ข้อความอ้างอิงธรรมดา'), /<blockquote>/);
+  assert.ok(!md('> [!WARNING] <img src=x onerror=alert(1)>').includes('<img'), 'callout title is escaped');
+  // กราฟ
+  const bar = md('```chart\n{"type":"bar","title":"ยอดขาย","unit":"฿","labels":["ม.ค.","ก.พ.","มี.ค."],"series":[{"name":"2569","data":[1200,1500,900]}]}\n```');
+  assert.match(bar, /<figure class="chart ch-bar">/); assert.equal((bar.match(/class="ch-b[" ]/g) || []).length, 3); assert.match(bar, /฿1,500/); assert.match(bar, /ดูเป็นตาราง/);
+  const line = md('```chart\n{"type":"line","labels":["1","2","3"],"series":[{"name":"A","data":[1,3,2]},{"name":"B","data":[2,2,4]}]}\n```');
+  assert.match(line, /<svg class="ch-svg"/); assert.equal((line.match(/class="ch-line"/g) || []).length, 2); assert.match(line, /class="ch-lg"/);
+  assert.match(md('```chart\n{"type":"pie","labels":["ก","ข"],"series":[{"data":[3,1]}]}\n```'), /ch-donut[\s\S]*75%/);
+  assert.equal(chartData('{"type":"pie","labels":["a","b","c","d","e","f","g"],"series":[{"data":[1,1,1,1,1,1,1]}]}').type, 'bar', 'too many slices → bar');
+  assert.equal(chartData('not json'), null);
+  assert.ok(!md('```chart\n{"labels":["<script>x</script>"],"series":[{"data":[1]}]}\n```').includes('<script>'), 'chart labels are escaped');
+  assert.match(md('```json\n{}\n```\n```chart\n{"labels":["a"],'), /กำลังวาดกราฟ/, 'unfinished chart while streaming');
+  assert.match(md('```chart\nbroken\n```'), /class="code/, 'bad chart JSON falls back to a code block');
+  // ปุ่มถามต่อ
+  const f = parseFollow('คำตอบ\n\n```followups\n- ราคาเท่าไร\n- มีแบบอื่นไหม\n```', false);
+  assert.equal(f.text, 'คำตอบ'); assert.deepEqual(f.follows, ['ราคาเท่าไร', 'มีแบบอื่นไหม']);
+  assert.deepEqual(parseFollow('คำตอบ\n```followups\n- ราคา', true), { text: 'คำตอบ', follows: [] }, 'half-typed block is hidden while streaming');
+  assert.match(followHTML(f.follows), /data-ask="ราคาเท่าไร"/);
+  assert.equal(md('ก\n```followups\n- x\n```'), '<p>ก</p>', 'other pages hide the block');
+  // สรุปบนคำตอบยาว
+  const long = '> [!SUMMARY]\n> สั้นๆ คือทำได้\n\n' + 'รายละเอียด '.repeat(200);
+  const s = splitSummary(long); assert.ok(s && /SUMMARY/.test(s.head) && s.rest.startsWith('รายละเอียด'));
+  assert.equal(splitSummary('> [!SUMMARY]\n> สั้น\n\nสั้นมาก'), null, 'short answers are not folded');
+  assert.equal(splitSummary('ไม่มีสรุป ' + 'x'.repeat(3000)), null);
+});
+
+test('chat prompt teaches the display extras to every chat model', async () => {
+  const { chatSystem, CHAT_DISPLAY } = await import('../src/core.js');
+  for (const m of [{ name: 'GLM 5.4' }, { name: 'Claude Opus 5.5' }, { name: 'X Uncen', cats: 'uncen' }]) assert.ok(chatSystem(m).includes(CHAT_DISPLAY), m.name);
+  assert.match(CHAT_DISPLAY, /\[!SUMMARY\]/); assert.match(CHAT_DISPLAY, /```followups/); assert.match(CHAT_DISPLAY, /never invented/);
+});
+
+test('models tagged pricey get the "แพงพิเศษ" badge in the picker, the chat warning and the pricing page', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), shop = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/shop.js'), 'utf8');
+  const isPricey = new Function(app.slice(app.indexOf('const isPricey'), app.indexOf('\n', app.indexOf('const isPricey'))) + '\nreturn isPricey;')();
+  assert.equal(isPricey({ cats: 'uncen,pricey' }), true); assert.equal(isPricey({ cats: 'uncen' }), false); assert.equal(isPricey({ cats: 'priceyish' }), false); assert.equal(isPricey(null), false);
+  assert.match(app, /isPricey\(m\) \? '<span class="np-hot">แพงพิเศษ<\/span>'/); assert.match(app, /w\.push\(\['pricey'/); assert.match(shop, /m\.pricey \? '<span class="pill hot">แพงพิเศษ<\/span>'/);
+});

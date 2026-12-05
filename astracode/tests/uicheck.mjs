@@ -64,13 +64,13 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/pricing', '/status', '/kyber25', '/'];
+const PAGES = [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/pricing', '/status', '/recap', '/support', '/kyber25', '/'];
 const THEMES = ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
 const SCAN = () => {
   const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const parse = s => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
+  const parse = s => { const q = s.match(/color\(srgb ([^)]+)\)/); if (q) { const p = q[1].split(/[ /]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3).map(v => v * 255), a: p.length > 3 ? p[3] : 1 }; } const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
   const bgOf = el => { const stack = []; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; const p = parse(cs.backgroundColor); if (p && p.a > 0) { stack.push(p); if (p.a >= 0.95) break; } } let c = [255, 255, 255]; for (const p of stack.reverse()) c = c.map((v, i) => v * (1 - p.a) + p.c[i] * p.a); return c; };
   const bad = [], seen = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

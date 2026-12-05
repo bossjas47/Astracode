@@ -1,0 +1,51 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--h1:#7fe3f2;--h2:#a9adff;--h3:#f2a3cf;--h4:#f6dca0;--foil:conic-gradient(from 210deg,var(--h1),var(--h2),var(--h3),var(--h4),var(--h1))}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#000;color:#f2f2f2;font-family:Anuphan,sans-serif;padding:46px 56px;position:relative;overflow:hidden}
+.aur{position:absolute;inset:0;background:radial-gradient(600px 380px at 10% 4%,rgba(127,227,242,.15),transparent 70%),radial-gradient(620px 420px at 95% 34%,rgba(242,163,207,.13),transparent 70%)}
+.floor{position:absolute;left:0;right:0;top:330px;height:420px;overflow:hidden;-webkit-mask:linear-gradient(to top,#000 20%,transparent 90%)}
+.floor::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:160%;transform:perspective(420px) rotateX(64deg);background:repeating-linear-gradient(90deg,rgba(169,173,255,.2) 0 1px,transparent 1px 56px),repeating-linear-gradient(0deg,rgba(127,227,242,.16) 0 1px,transparent 1px 56px)}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.brand{display:flex;gap:12px;align-items:center;font-size:26px;font-weight:600}.brand img{width:42px;height:42px;border-radius:11px}
+.edge{border:1.5px solid transparent;background:linear-gradient(var(--fill,#000),var(--fill,#000)) padding-box,var(--foil) border-box}
+.tag{border-radius:999px;padding:7px 18px;font-size:17px;color:#e6e6e6;--fill:#050505}
+h1{position:relative;font-size:92px;line-height:1;letter-spacing:-3px;font-weight:700;margin-top:30px}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 40%,var(--h3) 75%,var(--h4));-webkit-background-clip:text;color:transparent}
+.lede{position:relative;font-size:31px;line-height:1.35;font-weight:600;margin-top:18px;max-width:900px}
+.row{position:relative;display:grid;grid-template-columns:380px 1fr;gap:36px;margin-top:34px;align-items:center}
+.stat{display:flex;gap:30px}
+.stat b{display:block;font:700 76px/1 'JetBrains Mono',monospace;letter-spacing:-3px}
+.stat span{display:block;font-size:17px;color:#a8a8a8;margin-top:8px}
+.how{font-size:18px;color:#b9b9b9;line-height:1.55;margin-top:22px}
+.shot{border-radius:18px;--fill:#000;overflow:hidden;box-shadow:0 30px 80px -30px rgba(169,173,255,.45)}
+.shot img{display:block;width:100%;border-radius:16px}
+h2{position:relative;font-size:19px;font-weight:600;color:#8d8d8d;margin-top:46px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.12)}
+ul{position:relative;list-style:none;padding:0}
+li{display:grid;grid-template-columns:200px 1fr;gap:20px;padding:21px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:18.5px;line-height:1.5;color:#c9c9c9}
+li b{font-weight:600;color:#fff}
+.foot{position:absolute;left:56px;right:56px;bottom:40px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:14px;color:#777;line-height:1.5}
+.cta{border-radius:999px;padding:13px 28px;font-size:20px;font-weight:700;color:#000;background:linear-gradient(100deg,var(--h1),var(--h2) 45%,var(--h3));white-space:nowrap}
+</style></head><body><div class="aur"></div><div class="floor"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="tag edge">อัปเดต 2 และ 3 ธ.ค.</span></div>
+<h1>Kyber <em>3.0</em></h1>
+<p class="lede">ถ้าโมเดลหลักล่มระหว่างที่ Agent ทำงาน Kyber จะสลับไปใช้โมเดลสำรองแล้วทำต่อจากจุดเดิม</p>
+<div class="row">
+  <div>
+    <div class="stat"><div><b>5/5</b><span>งานที่ทำเสร็จ</span></div><div><b>29/29</b><span>ข้อที่ตรวจผ่าน</span></div></div>
+    <p class="how">เราจำลองให้โมเดลหลักล่มกลางงาน 5 งาน งานที่ทำไปแล้วยังอยู่ครบ และไม่มีงานไหนขึ้น error</p>
+  </div>
+  <div class="shot edge"><img src="shot.png"></div>
+</div>
+<h2>อัปเดตอื่นในรอบนี้</h2>
+<ul>
+<li><b>ตัดคลิป</b><span>ตัดต่อบนไทม์ไลน์ได้แล้ว AI ครอปตามหน้าคนในคลิป ใส่ B-roll ทำไฮไลต์เกม หรือเรียงรูปเป็นวิดีโอตามจังหวะเพลง วิดีโอเรนเดอร์บนเครื่องคุณเอง</span></li>
+<li><b>หน้าตาเว็บ</b><span>ทุกหน้าใช้ไอคอนชุดใหม่ ปุ่มกับเมนูมีกรอบน้อยลง การ์ด Agent มีขอบแสงโฮโลแกรมตอนทำงาน</span></li>
+<li><b>คำตอบในแชต</b><span>คำตอบที่มีตัวเลขจะมีกราฟ ท้ายคำตอบมีปุ่มถามต่อ คำตอบยาวขึ้นสรุปก่อนแล้วพับรายละเอียดไว้</span></li>
+<li><b>แชตยาว</b><span>เราลองคุย 40 ข้อความ สลับโมเดล 3 ครั้ง AI ยังตอบตรงกับหัวข้อแรก</span></li>
+<li><b>API</b><span>เปิด Kyber Boost ในหน้าตั้งค่าคีย์ ระบบจะต่อท้าย system prompt ด้วยกฎคุณภาพ และเพิ่มสกิลออกแบบเมื่อเป็นงานภาพ</span></li>
+</ul>
+<div class="foot"><p>ตัวเลขจากการทดสอบของทีม Kyber วันที่ 3 ธ.ค. 2026 · ภาพจากแอปจริง</p><span class="cta">ลองฟรี kyber.hypatir.dev</span></div>
+</body></html>

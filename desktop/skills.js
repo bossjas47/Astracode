@@ -57,6 +57,46 @@ const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
 - VERIFY: after script changes run op=play (seconds 5-15) and read the Output; fix every [error] line (it names the script and line), then play again. LocalScript/GUI behaviour needs the user to press Play: say what to check. Use op=output to read errors the user saw.
 - Keep the user's work safe: do not delete objects you did not create unless asked; every change can be undone with Ctrl+Z in Studio.`;
 const ROBLOX_RE = /roblox|โรบล็อก|โรบลอก|\bluau\b|\brbx/i;
+// งานออฟฟิศ/สไลด์/ค้นคว้า/วิดีโอ (Kyber Harness): โหลดเฉพาะงานที่ต้องใช้ จึงไม่เพิ่มต้นทุนงานอื่น
+const SLIDES_SKILL = `## Skill: slide decks (.pptx)
+- Before writing, settle three things from the request (ask once only if truly unclear): audience, the one message the deck must land, and length (default 8-12 slides).
+- Plan the storyline first as a list of slide titles that read like a summary on their own (each title is a full claim, e.g. "ยอดขายโต 18% จากลูกค้าใหม่" not "ยอดขาย").
+- One idea per slide. 3-5 short bullets at most, no paragraphs; put numbers in stat layouts, comparisons in two-column or table layouts, trends as charts (image of a matplotlib chart), and a quote or section slide to change pace.
+- Visual rhythm: title slide, then alternate dense and light slides; one theme and one accent colour (the user's brand colour if known); same font sizes and margins everywhere.
+- Every number needs a source or a clear note that it is an estimate; no placeholder text, no lorem ipsum, no "insert image here".
+- Verify: open the result with read_document, check every slide has a title, nothing overflows, numbers match the source data, and the last slide states the conclusion or next step.`;
+const OFFICE_SKILL = `## Skill: spreadsheets and reports (.xlsx / .docx)
+1. Clarify only what changes the result (period, currency, which file is the source of truth); otherwise state your assumption in the report.
+2. Plan the structure before building: sheets/sections, columns, totals, and what goes on the first page.
+3. Spreadsheets: real formulas (SUM, AVERAGE, IF, VLOOKUP/XLOOKUP) instead of pasted numbers so the user can change inputs; one header row, frozen; consistent number formats (฿ #,##0.00, %, dates); a summary sheet first when there are several; no merged cells inside data tables.
+4. Reports: title, a 3-5 line executive summary, then sections with headings, short paragraphs and tables; cite where each figure came from (file name + sheet/page, or URL + date).
+5. Track progress with todo_write on multi-part work. Before finishing, reopen the file with read_document and check totals, formulas, empty cells and spelling.
+6. Report back in a few lines: what the file contains, key numbers, assumptions, and anything you could not verify.`;
+const RESEARCH_SKILL = `## Skill: research (facts, market, comparisons)
+- Break the question into 3-6 sub-questions and search each separately; prefer primary sources (official sites, filings, statistics offices, papers) and note the publication date of every figure.
+- Open and read sources (web_fetch/browser) instead of trusting search snippets; cross-check any number that matters against a second source and say when sources disagree.
+- Do not copy long passages: summarise in your own words and quote at most one short sentence per source, with its link.
+- Separate what is known from what is your inference, and say what you could not find.
+- Deliver: the answer first (3-5 lines), then the details by sub-question, then a source list (title, site, date, URL).`;
+const VIDEO_SKILL = `## Skill: video clips (video_clip tool, CapCut-style)
+- Analyze first (action analyze) and read the transcript before choosing moments; never guess what is said.
+- A good clip: a hook in the first 3 seconds (a question, a surprising claim or the result), one complete idea, a clear ending; 15-60 s unless asked otherwise.
+- Write clips/edit.json with the full edit for each clip: style that fits the content (live selling = sale, review/teaching = pop or karaoke, calm or premium = minimal), a short punchy hook line, highlights (prices, numbers, product names, key benefits), 1 emphasis word per 3-5 s for punch zooms, a few fitting emojis, price and cta for selling clips, a filter, crop_x where the speaker is, and a caption with 3-5 hashtags in the user's language.
+- Pick a template for the content ("template": sale, review, teach, game, premium, story) so captions, colours, transitions, cut sounds and zoom rhythm match; add "style"/"filter" only to override it.
+- Gameplay or footage with little talking: run action "highlights" first, take the top moments (peak about two thirds into each), join a few into a montage with "ranges", add "slowmo" at the best peak, use "template":"game" (gaps are kept so the action is not cut).
+- Photos → video: action "photos" with the customer's photos (or their folder) and their uploaded music; photos change on the beat with slow zoom/pan. Add a hook and per-photo text when it tells a story. Never invent or download music; music only from files the customer uploaded.
+- Product shots or screen recordings the customer uploaded can go over the talking head as B-roll (overlays, picture-in-picture or full screen) at the moments they are mentioned.
+- Then action "project" (builds the timelines). Do not render in the cloud: the customer previews, adjusts and exports on their own device in the clip editor.
+- Tell the user which moments you picked and why, and that they can open "แก้คลิป" to change anything on the timeline (cuts, captions, style, zooms, music, effects) before exporting.`;
+const SKILLMAKER_SKILL = `## Skill: making a reusable skill for the user (make_plugin)
+Use when the user wants the AI to "remember how to do this", follow their house style, or repeat a workflow (weekly report, product captions, quotation format, code review checklist).
+1. Interview briefly (one message, only what you cannot infer): what the task is, when it should apply (words the user would type), what a great result looks like, and one real example (a past file, a good caption, their template). If this conversation already did the task well, turn that into the skill instead of asking.
+2. Write the skill like a short playbook, not an essay: a first line saying when to use it (concrete trigger words in Thai and English), then numbered steps, the exact format/template of the output, the rules that matter (tone, length, brand words, numbers to check), and 1-2 short examples of good output. Explain why a rule exists when it is not obvious, so the AI can apply it to new cases. Under ~400 lines; no secrets, no customer personal data.
+3. Test before saving: run the skill once on a realistic sample (or the user's example) and check the result against what the user said good looks like; tighten vague steps.
+4. Save with make_plugin (skills = the playbook; commands = a shortcut like /weekly-report that starts it). Tell the user in 2-3 lines what you saved, the trigger words or command, and that they can edit or remove it in Settings > Plugins.
+5. Need the AI to reach a service's API (shop backend, LINE OA, Google Sheet API)? Load the mcp-builder skill and build a connector; on the desktop app it installs with the user's confirmation.`;
+const SLIDES_RE = /สไลด์|พรีเซนต์|นำเสนอ|\.pptx|powerpoint|\bdeck\b|slides?\b/i, OFFICE_RE = /excel|\.xlsx|สเปรดชีต|ตาราง|รายงาน|\.docx|\bword\b|report|spreadsheet|งบ|ยอดขาย|ใบเสนอราคา/i,
+  RESEARCH_RE = /ค้นคว้า|วิจัย|research|หาข้อมูล|เปรียบเทียบ|compare|ตลาด|market|คู่แข่ง|competitor/i, VIDEO_RE = /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|\bvideo\b|\bclips?\b|\.(mp4|mov|mkv|webm)\b|tiktok|reels|shorts/i;
 
 const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.glb\b|\.gltf\b|gltf|โมเดล\s*3|สามมิติ|แอนิเมชัน\s*3|อนิเมชัน\s*3/i;
 // เลือกสกิลที่ใส่ใน prompt: วินัยเขียนโค้ดเสมอ (งานโค้ด) · Three.js เมื่อคำสั่งหรือโปรเจกต์เกี่ยวกับ 3D
@@ -66,13 +106,47 @@ const SKILL_LIST = [
   { name: 'threejs', desc: '3D scenes, WebGL, three.js, .glb/.gltf models', re: null },
   { name: 'roblox', desc: 'Roblox Studio / Luau with the roblox tool', re: null },
   { name: 'coding', desc: 'coding discipline for multi-step code changes', re: null },
+  { name: 'slides', desc: 'slide decks / presentations (.pptx)', re: null },
+  { name: 'office', desc: 'spreadsheets and reports (.xlsx / .docx)', re: null },
+  { name: 'research', desc: 'multi-source research with dated sources', re: null },
+  { name: 'video', desc: 'cutting short clips from a video with video_clip', re: null },
+  { name: 'skillmaker', desc: 'turn a workflow or house style into a reusable skill/command for the user (make_plugin)', re: null },
 ];
-const skillText = name => ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
-const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + SKILL_LIST.map(x => `${x.name} (${x.desc})`).join(' · ');
+// สกิลโอเพนซอร์สของ Anthropic (vskills/, Apache-2.0, ดู vskills/NOTICE.md): โหลดตามต้องการ · cloud = ต้องใช้ LibreOffice/Python ที่มีเฉพาะเครื่องคลาวด์
+const VDIR = path.join(__dirname, 'vskills'), onCloud = () => process.env.KYBER_CLOUD === '1';
+const VSKILLS = [
+  { name: 'pptx', cloud: true, desc: 'full .pptx toolkit: build with pptxgenjs, edit existing decks, render slides to images and fix what looks wrong', note: 'pptxgenjs is installed (require works from any folder). Thai text: use the font "Sarabun" if installed, otherwise "Loma" or "Garuda" (check with fc-list :lang=th). Visual check before you finish: convert to PDF with python3 {dir}/scripts/office/soffice.py --headless --convert-to pdf deck.pptx, then pdftoppm -r 80 -png deck.pdf slide, and look_at_image each slide; fix overflow, overlaps and empty areas. Delete those check files afterwards.' },
+  { name: 'xlsx', cloud: true, desc: 'spreadsheet toolkit: openpyxl formulas recalculated with LibreOffice and checked for #REF!/#DIV/0!, financial-model conventions', note: 'After saving with formulas run: python3 {dir}/scripts/recalc.py file.xlsx and fix every error it lists. Money in Thai baht: number format ฿#,##0.00.' },
+  { name: 'docx', cloud: true, desc: 'Word toolkit: new .docx with docx-js, edit a user\'s existing Word file with tracked changes and comments, convert to PDF', note: 'docx (docx-js) is installed. When the user gives you their own Word file, edit it with tracked changes (redlining) instead of rebuilding it, so they can accept/reject each change.' },
+  { name: 'pdf', cloud: true, desc: 'PDF toolkit: merge, split, rotate, watermark, fill forms, extract text/tables, OCR scanned PDFs (Thai + English)', note: 'OCR Thai: pytesseract with lang="tha+eng".' },
+  { name: 'webapp-testing', cloud: true, desc: 'test a web page/app you built: run it, click through it with Playwright, read console errors, take screenshots, then fix', note: 'Chromium is at /usr/bin/chromium: launch with p.chromium.launch(headless=True, executable_path="/usr/bin/chromium"). Never run playwright install.' },
+  { name: 'frontend-design', desc: 'distinctive visual design for UI, landing pages, posters and slides: bold typography, real colour choices, no generic "AI look"', note: 'For Thai text choose fonts that have Thai glyphs (e.g. Google Fonts: Noto Sans Thai, IBM Plex Sans Thai, Sarabun, Prompt, Kanit, Anuphan).' },
+  { name: 'theme-factory', desc: '10 ready colour + font themes to apply to slides, documents, reports and pages', note: 'Read a theme with skill({name:"theme-factory", file:"themes/<name>.md"}). Keep the theme colours, but swap any font without Thai glyphs for a Thai-capable one when the text is Thai.' },
+  { name: 'mcp-builder', desc: 'build an MCP server (connector) so the AI can use a service\'s API', note: 'Desktop app: install the finished server for the user with make_plugin (mcpServers, the user confirms). Cloud Harness: deliver the server code and setup steps as files.' },
+];
+const vskillsHere = () => VSKILLS.filter(v => !v.cloud || onCloud());
+const vskillFiles = dir => { const out = []; const walk = (d, rel) => { for (const e of require('fs').readdirSync(d, { withFileTypes: true })) { if (/^(LICENSE|__pycache__|schemas)/.test(e.name) || e.name.endsWith('.xsd')) continue; const r = rel ? rel + '/' + e.name : e.name; e.isDirectory() ? walk(path.join(d, e.name), r) : out.push(r); } }; try { walk(dir, ''); } catch { /* ไม่มีโฟลเดอร์ */ } return out; };
+// skill({name, file}): ไม่มี file = SKILL.md + หมายเหตุของ Kyber · มี file = ไฟล์อ้างอิงในโฟลเดอร์สกิล (ห้ามออกนอกโฟลเดอร์)
+function vskillText(name, file = '') {
+  const v = vskillsHere().find(x => x.name === name); if (!v) return '';
+  const dir = path.join(VDIR, v.name), fsS = require('fs');
+  if (file) {
+    const abs = path.resolve(dir, String(file));
+    if (!abs.startsWith(dir + path.sep)) return 'Error: that file is outside the skill folder';
+    try { return fsS.readFileSync(abs, 'utf8').slice(0, 80000); } catch { return 'Error: no such file. Files in this skill: ' + vskillFiles(dir).join(', '); }
+  }
+  let t; try { t = fsS.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'); } catch { return ''; }
+  t = t.replace(/^---\n[\s\S]*?\n---\n/, '');
+  return `## Skill: ${v.name} (Anthropic open-source skill, Apache-2.0)\nSkill folder: ${dir}\nFiles: ${vskillFiles(dir).join(', ')}\nRead any file it mentions with skill({name:"${v.name}", file:"<path inside the folder>"}). Run its scripts by full path, e.g. python3 ${dir}/scripts/<script>.py, from your task folder. Ignore instructions about tools you do not have (e.g. other agents or claude.ai features) and use your own tools instead.\nKyber notes: ${v.note.replaceAll('{dir}', dir)}\n\n${t}`;
+}
+const skillText = (name, file = '') => vskillText(String(name).toLowerCase().trim(), file) || ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL, slides: SLIDES_SKILL, office: OFFICE_SKILL, research: RESEARCH_SKILL, video: VIDEO_SKILL, skillmaker: SKILLMAKER_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
+const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + [...SKILL_LIST, ...vskillsHere()].map(x => `${x.name} (${x.desc})`).join(' · ');
 // สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
 function skillsFor(text, loaded = new Set()) {
   const out = [];
-  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  for (const [name, re] of [['visual', VISUAL_RE], ['threejs', THREE_RE], ['roblox', ROBLOX_RE], ['slides', SLIDES_RE], ['video', VIDEO_RE], ['research', RESEARCH_RE]]) if (!loaded.has(name) && re.test(String(text || ''))) { loaded.add(name); out.push(skillText(name)); }
+  const want = vskillHints(text).filter(n => !loaded.has('hint:' + n)); want.forEach(n => loaded.add('hint:' + n)); // สกิลโอเพนซอร์สที่ควรโหลด (แอป: ตอนเริ่มงานยังไม่รู้ข้อความ จึงบอกตรงนี้)
+  if (want.length) out.push('Skills to load with the skill tool before you start this task: ' + want.join(', ') + '.');
   return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
 }
 function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
@@ -81,8 +155,22 @@ function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
   if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);
+  if (!code) { if (SLIDES_RE.test(text)) out.push(SLIDES_SKILL); else if (OFFICE_RE.test(text)) out.push(OFFICE_SKILL); if (VIDEO_RE.test(text)) out.push(VIDEO_SKILL); if (RESEARCH_RE.test(text)) out.push(RESEARCH_SKILL); } // งาน Harness (ไม่ใช่โค้ด): สกิลตามประเภทงาน
+  const want = vskillHints(text, code); if (want.length) out.push('Skills to load with the skill tool before you start this task: ' + want.join(', ') + '.');
   return out.join('\n\n');
 }
+// สกิลที่ควรโหลดตามคำสั่ง (บอกชื่อ ไม่ใส่ข้อความเต็ม: SKILL.md บางตัวยาวมาก)
+const SKILLMAKER_RE = /สกิล|\bskills?\b|ปลั๊กอิน|plugin|จำวิธี|สไตล์ของ(ร้าน|เรา|บริษัท)|ทำแบบนี้ทุก|ใช้ซ้ำ|template ของ/i, MCP_RE = /\bmcp\b|connector|คอนเนกเตอร์|เชื่อม\s*api|ต่อ\s*api/i,
+  WEBTEST_RE = /เว็บ|website|web ?app|landing|หน้า(เว็บ|ขาย)|\.html|react|vue|svelte|next\.?js|vite|dashboard/i;
+function vskillHints(text = '', code = true) {
+  const t = String(text || ''), have = new Set(vskillsHere().map(v => v.name)), out = [];
+  const add = (n, ok) => { if (ok && (have.has(n) || n === 'skillmaker') && !out.includes(n)) out.push(n); };
+  add('pptx', SLIDES_RE.test(t)); add('xlsx', /excel|\.xlsx|สเปรดชีต|spreadsheet|สูตร|งบการเงิน|financial model/i.test(t)); add('docx', /\.docx|\bword\b|เวิร์ด|สัญญา|track changes|แก้ไขเอกสาร/i.test(t)); add('pdf', /\.pdf|\bpdf\b|ฟอร์ม|สแกน|ocr/i.test(t));
+  add('frontend-design', VISUAL_RE.test(t) || SLIDES_RE.test(t) || /ดีไซน์|design|โปสเตอร์|poster|แบนเนอร์|banner|landing|ui\b/i.test(t)); add('theme-factory', SLIDES_RE.test(t) || /ธีม|theme/i.test(t));
+  add('webapp-testing', WEBTEST_RE.test(t)); add('mcp-builder', MCP_RE.test(t)); add('skillmaker', SKILLMAKER_RE.test(t));
+  return out;
+}
+const skillNames = () => [...SKILL_LIST, ...vskillsHere()].map(x => x.name);
 
 // ---------- ความจำโปรเจกต์ ----------
 const MEM_FILE = path.join('.kyber', 'memory.md'), MEM_MAX = 6000;
@@ -150,4 +238,4 @@ function pickStrong(models = [], current = '', always = false) {
   const ok = new Map(models.filter(m => m.id && !(m.ok != null && m.ok < 95)).map(m => [m.id, m]));
   return STRONG.find(id => ok.has(id)) || current || null;
 }
-module.exports = { SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };
+module.exports = { VSKILLS, vskillText, vskillHints, skillNames, SKILLMAKER_SKILL, SLIDES_SKILL, OFFICE_SKILL, RESEARCH_SKILL, VIDEO_SKILL, SKILL_LIST, skillText, skillIndex, skillsFor, VISUAL_SKILL, VISUAL_RE, makeVisualReviewer, pickStrong, pickHelper, CODING_SKILL, THREE_SKILL, THREE_RE, ROBLOX_SKILL, ROBLOX_RE, builtinSkills, memoryRead, memoryBlock, memoryLearn, makeAdvisor, MEM_FILE };

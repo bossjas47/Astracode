@@ -18,11 +18,13 @@ QUALITY BAR (the user judges you by the files):
 - Slides (.pptx): pick a theme that fits (clean, midnight, ocean, sunset, forest, mono; or the user's brand color), open with a title slide, mix layouts (section, stat for key numbers, two for comparisons, table, image for charts, quote), 3-6 short bullets per slide, details in notes.
 - Spreadsheets: real formulas, a header row, sensible number formats; a summary sheet first when there are several sheets.
 - Language: natural, polished Thai when the user writes Thai; keep company names, tickers and units correct.
+- Video clips: when the user uploads a video and wants short clips/highlights, use video_clip (analyze → write clips/edit.json → render). Choose moments with a strong hook, keep each clip one complete idea, write captions and hashtags in the user's language, and tell the user they can open the clip editor to change times, subtitles or style.
 - Before you finish, open your own output with read_document and fix anything wrong, missing or ugly. Never deliver placeholder text.`;
 const ROOT = process.env.WORK || '/work';
 let OFFICE = null, BROWSER = null; // Kyber Harness: ไฟล์ออฟฟิศ + เบราว์เซอร์ (โหลดเมื่อใช้ · ถ้าไม่มีแพ็กเกจก็ทำงานต่อได้แบบไม่มีเครื่องมือนั้น)
 try { OFFICE = require(path.join(lib, 'office')); } catch {}
 try { BROWSER = require('./browser'); } catch {}
+let CLIP = null; try { CLIP = require(path.join(lib, 'clip')); } catch {} // AI ตัดคลิป (ffmpeg) · โค้ดเดียวกับแอป Desktop
 const { pyExec } = require('./pyexec'); let pyBusy = Promise.resolve(); // รัน Python บนคลาวด์ (แชต/หน้า Code): ทีละงานต่อเครื่อง
 const S = d => ({ type: 'string', description: d }), fnT = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 // เครื่องมือเพิ่มของ Kyber Harness: สร้างรูป · อ่านรูป/สแกน (OCR) · ส่งไฟล์ขึ้น Drive · ส่งอีเมลแนบไฟล์ (2 อย่างหลังใช้ Google ที่ลูกค้าเชื่อมไว้บนเว็บ)
@@ -31,10 +33,13 @@ const COWORK_TOOLS = [
   fnT('ask_user', 'Ask the user ONE question when the task is unclear or a decision is theirs (which file, which option, missing info, permission to delete/overwrite). Give 2-4 short options when you can. Waits for the answer (up to 20 minutes).', { question: S('The question, in the user\'s language'), options: { type: 'array', items: { type: 'string' }, description: '2-4 short choices (optional)' } }, ['question']),
   fnT('generate_image', 'Create a picture (illustration, banner, product shot, slide image) with the image generator and save it as a PNG in the task folder.', { prompt: S('Detailed English description'), path: S('Where to save, e.g. images/cover.png') }, ['prompt']),
   fnT('generate_video', 'Create a video clip (1080p, 4-30 s) and save it as an MP4 in the task folder. Costs a flat price per clip from the user\'s Wallet (refunded if it fails), so only when the user asked for a video. Takes 1-5 minutes.', { prompt: S('Detailed English scene description: subject, action, camera, lighting, mood'), duration: { type: 'integer', description: '4-30 seconds' }, aspect: { type: 'string', enum: ['16:9', '9:16'] }, images: { type: 'array', items: { type: 'string' }, description: 'Up to 9 reference image paths in the task folder' }, audios: { type: 'array', items: { type: 'string' }, description: 'Up to 3 reference audio paths' }, path: S('Where to save, e.g. videos/ad.mp4') }, ['prompt']),
+  fnT('adult_media', 'Create an 18+ adult image or short video clip (Red Hot) and save it in the task folder, only when the user asked for adult visual content. Paid per job from the user\'s Wallet (refunded if it fails); the price depends on quality, resolution and seconds. Everyone shown must be a clearly adult fictional person: never minors, school settings or childlike looks, never a real or famous person, never non-consensual acts.', { kind: { type: 'string', enum: ['image', 'video'] }, prompt: S('Detailed English visual description'), quality: { type: 'string', enum: ['eco', 'standard', 'pro'] }, resolution: { type: 'string', enum: ['480p', '720p', '1080p'] }, duration: { type: 'integer' }, aspect: { type: 'string', enum: ['16:9', '9:16', '1:1'] }, path: S('Where to save, e.g. media/scene.mp4') }, ['kind', 'prompt']),
+  fnT('remember', 'Save ONE lasting fact about this user for future Harness tasks (brand name/colors, company info, preferred style, recurring recipients, things they liked or disliked). Not for one-off task details. Never save secrets or sensitive personal data (passwords, ID/bank numbers, health, finances, religion, politics) or anything the user asked you to forget. Keep it short.', { fact: S('One short fact in the user\'s language') }, ['fact']),
   fnT('look_at_image', 'Look at an image or scanned document in the task folder (receipt, photo of a form, chart, screenshot) and get its text and description. Use it for OCR before working with the numbers.', { path: S('Image path (.png .jpg .jpeg .webp)'), question: S('What to extract, e.g. "all line items and totals as a table"') }, ['path']),
   fnT('save_to_drive', 'Upload a file from the task folder to the user\'s Google Drive (needs Google connected on the website). Office files can be converted to Google Docs/Sheets/Slides.', { path: S('File path'), convert: { type: 'boolean' } }, ['path']),
   fnT('email_files', 'Email files from the task folder as real attachments through the user\'s Gmail. Creates a DRAFT unless send=true; only send when the user clearly asked to send.', { to: S('Recipient emails, comma separated'), subject: S('Subject'), body: S('Plain text body'), paths: { type: 'array', items: { type: 'string' } }, send: { type: 'boolean' } }, ['to', 'subject', 'body']),
 ];
+if (CLIP) COWORK_TOOLS.push(CLIP.CLIP_TOOL);
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', html: 'text/html' };
 const mimeOf = p => MIME[String(p).split('.').pop().toLowerCase()] || 'application/octet-stream';
 let session = null; // Kyber Harness: บทสนทนาต่อเนื่องหลายข้อความในเครื่องเดียว { messages, ws, cowork }
@@ -43,10 +48,11 @@ let job = null; // { status: running|done|error, events, final, error, ac, befor
 const json = (res, code, d) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(d)); };
 const body = req => new Promise((ok, no) => { const chunks = []; let len = 0, done = false; req.on('data', d => { if (done) return; len += d.length; if (len > 30e6) { done = true; no(new Error('ใหญ่เกิน')); req.destroy(); return; } chunks.push(d); }); req.on('error', e => { if (!done) { done = true; no(e); } }); req.on('end', () => { if (done) return; done = true; try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { no(e); } }); });
 
-async function putFiles(files, before) {
+async function putFiles(files, before, dl) {
   for (const f of (files || []).slice(0, 1000)) {
     const p = path.resolve(ROOT, String(f.path)); if (!p.startsWith(ROOT + path.sep)) continue;
     await fs.mkdir(path.dirname(p), { recursive: true });
+    if (f.url && dl) { const st = await fs.stat(p).catch(() => null); if (st && st.size === f.size) continue; const r = await fetch(f.url, { headers: { authorization: 'Bearer ' + dl } }); if (!r.ok || !r.body) continue; await require('stream/promises').pipeline(require('stream').Readable.fromWeb(r.body), require('fs').createWriteStream(p)); continue; } // สตรีมลงดิสก์ (ไฟล์ระดับ GB ไม่ต้องอยู่ในหน่วยความจำ) // ไฟล์ใหญ่ (วิดีโอ): โหลดตรงจาก R2 · มีอยู่แล้วขนาดเท่าเดิม = ข้าม
     const m = /^data:[\w/.+-]+;base64,(.*)$/s.exec(f.content || ''); await fs.writeFile(p, m ? Buffer.from(m[1], 'base64') : String(f.content ?? '')); before?.set(String(f.path), String(f.content ?? ''));
   }
 }
@@ -54,8 +60,8 @@ async function start(o) {
   const follow = o.cowork && o.follow && session; // ข้อความถัดไปของงานเดิม: ใช้ไฟล์และบทสนทนาเดิมในเครื่อง
   if (!follow) { await fs.rm(ROOT, { recursive: true, force: true }); await fs.mkdir(ROOT, { recursive: true }); }
   const before = new Map();
-  if (follow) { await putFiles(o.files, null); return turn(o, before); }
-  await putFiles(o.files, before);
+  if (follow) { await putFiles(o.files, null, o.key); return turn(o, before); }
+  await putFiles(o.files, before, o.key);
   return turn(o, before);
 }
 async function turn(o, before) {
@@ -78,21 +84,23 @@ async function turn(o, before) {
   let pmap = { text: '', checks: [] }; // แผนที่โปรเจกต์ (โหมดโค้ด) + คำสั่งตรวจงาน
   const deps = await fs.readFile(path.join(ROOT, 'package.json'), 'utf8').catch(() => ''), mem = o.cowork ? '' : await memoryRead(ROOT);
   const skillText = builtinSkills({ text: String(o.prompt || ''), deps, code: !o.cowork || THREE_RE.test(String(o.prompt || '')) }) + '\n\n' + skillIndex() + memoryBlock(mem); // วินัยโค้ด + Three.js (งาน 3D) + ความจำโปรเจกต์
-  const sys = o.cowork ? agentSystem({ extra: skillText, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
-    : agentSystem({ extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
+  const cwMem = o.cowork && o.memory ? `\n\nWHAT YOU KNOW ABOUT THIS USER (saved from earlier Harness tasks; follow it unless the user says otherwise, and use remember to add new lasting facts):\n${String(o.memory).slice(0, 4000)}` : '';
+  const sys = o.cowork ? agentSystem({ model: o.model, extra: skillText + cwMem, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
+    : agentSystem({ model: o.model, extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
   const messages = o.follow && session?.messages ? session.messages : (o.history?.length ? [{ role: 'system', content: sys }, ...o.history.slice(-40)] : [{ role: 'system', content: sys }]);
   const sysText = String(messages[0]?.content || '');
   messages.push({ role: 'user', content: String(o.prompt || '').slice(0, 100000) + (o.follow && THREE_RE.test(String(o.prompt || '')) && !sysText.includes('Skill: Three.js') && !messages.some(m => String(m.content || '').includes('Skill: Three.js')) ? '\n\n[Kyber skill]\n' + THREE_SKILL : '') });
   const android = !!session?.android || await wantsAndroid(ROOT, o.prompt).catch(() => false); // android_tools เฉพาะงาน Android
   if (o.cowork) session = { messages, ws, android };
   const api = (p, init = {}) => fetch(o.site + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key, ...(init.headers || {}) } });
+  if (o.cowork) upload = async (rel, abs, size) => { const r = await fetch(o.site + '/v1/cowork/file?path=' + encodeURIComponent(rel), { method: 'PUT', headers: { authorization: 'Bearer ' + o.key, 'content-length': String(size) }, body: require('fs').createReadStream(abs), duplex: 'half' }); return r.ok || null; };
   let conn = []; // Connectors ที่ลูกค้าเชื่อมไว้บนเว็บ (Gmail, Drive, Sheets, Calendar, MCP อื่น ๆ) ผ่าน /v1/mcp · token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่องนี้
   if (o.cowork) try { const d = await (await api('/v1/mcp/tools')).json(); conn = (d.tools || []).slice(0, 60).map(x => ({ type: 'function', function: { name: x.name, description: x.description, parameters: x.parameters || { type: 'object', properties: {} } } })); } catch { conn = []; }
   if (o.cowork && conn.length) events.push({ type: 'info', text: 'Connectors: ' + [...new Set(conn.map(x => x.function.name.replace(/^rmcp_\d+_/, '').split('_')[0]))].slice(0, 8).join(', '), t: Date.now() });
   const gTool = suffix => conn.find(x => x.function.name.endsWith('_' + suffix))?.function.name;
   const mcpCall = async (name, args) => { const d = await (await api('/v1/mcp/call', { method: 'POST', body: JSON.stringify({ name, args }) })).json().catch(() => ({})); return String(d.text ?? d.error?.message ?? 'Error: no answer'); };
   const readB64 = async p => { const f = ws.abs(p); if (!ws.inside(f)) throw new Error('path must be inside the task folder'); const b = await fs.readFile(f); if (b.length > 15e6) throw new Error('file is over 15MB'); return b.toString('base64'); };
-  const extra = o.cowork ? [...(OFFICE ? OFFICE.OFFICE_TOOLS : []), ...(BROWSER ? [BROWSER.BROWSER_TOOL] : []), ...COWORK_TOOLS, ...conn] : [];
+  const extra = o.cowork ? [...(OFFICE ? OFFICE.OFFICE_TOOLS : []), ...(BROWSER ? [BROWSER.BROWSER_TOOL] : []), ...COWORK_TOOLS.filter(t => o.adult || t.function.name !== 'adult_media'), ...conn] : [];
   const call = async (n, a) => {
     if (o.cowork && OFFICE && (n === 'make_document' || n === 'read_document')) { const f = ws.abs(a.path); if (!ws.inside(f)) return 'Error: path must be inside the task folder'; return n === 'read_document' ? OFFICE.readDocument(f) : OFFICE.makeDocument(f, a, { pdf: BROWSER?.htmlToPdf, root: ROOT }); }
     if (o.cowork && n.startsWith('rmcp_')) return mcpCall(n, a);
@@ -128,6 +136,27 @@ async function turn(o, before) {
       }
       return 'Error: the video is still processing after ~16 minutes; it will appear in the website\'s video list when done';
     }
+    if (o.cowork && o.adult && n === 'adult_media') { // รูป/คลิป 18+ (เฉพาะงานที่ใช้โมเดล Uncen) · ต้องยอมรับเงื่อนไข 18+ บนเว็บครั้งแรก
+      const r = await api('/v1/adult', { method: 'POST', body: JSON.stringify({ kind: a.kind, prompt: a.prompt, quality: a.quality, resolution: a.resolution, duration: a.duration, aspect: a.aspect, user_text: String(o.prompt || '').slice(0, 2000) }) }), d = await r.json().catch(() => ({}));
+      if (d.error?.type === 'consent_required') { events.push({ type: 'text', text: 'ต้องยอมรับเงื่อนไข 18+ ก่อนสร้างรูปหรือคลิป\n\n[[adult-consent]]', t: Date.now() }); return 'Error: the user has not accepted the 18+ terms. A card with an accept button is now shown to them; tell them to press it and send the request again. Do not retry now.'; }
+      if (!r.ok) return 'Error: ' + (d.error?.message || 'HTTP ' + r.status);
+      const img = d.object === 'image'; events.push({ type: 'info', text: `กำลังสร้าง${img ? 'รูป' : 'คลิป'} 18+ #${d.id}${img ? '' : ` (${d.duration} วินาที ${d.resolution})`} · ฿${d.charged_thb}`, t: Date.now() });
+      for (let i = 0; i < 100; i++) {
+        await new Promise((ok, no) => { const tm = setTimeout(ok, 10000); ac.signal.addEventListener('abort', () => { clearTimeout(tm); no(new Error('หยุดแล้ว')); }, { once: true }); });
+        const s = await (await api('/v1/videos/' + d.id)).json().catch(() => ({}));
+        if (s.status === 'failed') return 'Error: generation failed (refunded): ' + (s.error?.message || '');
+        if (s.status === 'completed') {
+          const f = await api('/v1/videos/' + d.id + '/content'); if (!f.ok) continue;
+          const ext = img ? ((f.headers.get('content-type') || '').split('/')[1] || 'png').replace('jpeg', 'jpg') : 'mp4';
+          const rel = String(a.path || `media/${img ? 'image' : 'video'}-${d.id}.${ext}`).replace(/^\/+/, ''), abs = ws.abs(rel); if (!ws.inside(abs)) return 'Error: path must be inside the task folder';
+          await fs.mkdir(path.dirname(abs), { recursive: true }); await fs.writeFile(abs, Buffer.from(await f.arrayBuffer()));
+          events.push({ type: img ? 'shot' : 'video', path: rel, t: Date.now() }); return `Saved ${img ? 'image' : 'video'} ${rel}`;
+        }
+      }
+      return 'Error: still processing after ~16 minutes; it will appear in the website\'s media list when done';
+    }
+    if (o.cowork && n === 'remember') { const r = await api('/v1/cowork/memory', { method: 'POST', body: JSON.stringify({ fact: a.fact }) }); return r.ok ? 'Saved to the user\'s Harness memory.' : 'Error: could not save memory'; }
+    if (o.cowork && CLIP && n === 'video_clip') { const t0 = Date.now(); try { return await CLIP.clipTool(a, { root: ROOT, api, signal: ac.signal, events }); } catch (e) { return 'Error: ' + e.message; } finally { if (a.action !== 'probe') api('/v1/cowork/usage', { method: 'POST', body: JSON.stringify({ seconds: Math.round((Date.now() - t0) / 1000) }) }).catch(() => {}); } } // เวลาเครื่องที่ใช้ตัดคลิป หักลิมิตตามต้นทุนจริง
     if (o.cowork && n === 'look_at_image') {
       const b64 = await readB64(a.path), type = mimeOf(a.path); if (!type.startsWith('image/')) return 'Error: use read_document for PDF/Office files';
       const r = await api('/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: o.model, stream: false, max_tokens: 4000, messages: [{ role: 'user', content: [{ type: 'text', text: String(a.question || 'Transcribe all text in this image exactly (keep numbers and table layout), then describe anything else important.') }, { type: 'image_url', image_url: { url: `data:${type};base64,${b64}` } }] }] }) });
@@ -176,11 +205,18 @@ async function turn(o, before) {
 
 // ไฟล์ที่เปลี่ยน: สแกนโฟลเดอร์ (กฎเดียวกับแอป: ข้าม node_modules/dist/ไบนารี) แล้วเทียบกับตอนเริ่ม
 const SKIPDIR = /^(node_modules|\.git|__pycache__|\.venv|venv|\.cache|\.kyber-tmp)$/; // .kyber-tmp = ผลเครื่องมือยาวที่ตัวคุมรอบเก็บไว้ ไม่ใช่ไฟล์งาน
+const BIG = 2e6, sent = new Map(); let upload = null; // ไฟล์ที่อัปขึ้น R2 แล้ว (path → size:mtime)
 async function allFiles(dir = ROOT, out = []) { // Kyber Harness: ทุกไฟล์ในโฟลเดอร์งาน (ไฟล์ไบนารีเป็น base64) ไม่เกิน 300 ไฟล์ / ไฟล์ละ 15MB
   for (const it of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (out.length >= 300) break; const a = path.join(dir, it.name);
     if (it.isDirectory()) { if (!SKIPDIR.test(it.name)) await allFiles(a, out); continue; }
-    const st = await fs.stat(a).catch(() => null); if (!st || st.size > 15e6) continue;
+    const st = await fs.stat(a).catch(() => null); if (!st) continue;
+    const rel = path.relative(ROOT, a).split(path.sep).join('/');
+    if (st.size > BIG && upload) { // ไฟล์ใหญ่ (วิดีโอ/คลิป): อัปตรงเข้า R2 ไม่ฝังใน JSON · ไม่เปลี่ยน = ไม่อัปซ้ำ
+      const sig = st.size + ':' + st.mtimeMs; if (sent.get(rel) !== sig) { if (st.size > 300e6) continue; const r = await upload(rel, a, st.size).catch(() => null); if (!r) continue; sent.set(rel, sig); }
+      out.push({ path: rel, size: st.size, mtime: st.mtimeMs, uploaded: true }); continue;
+    }
+    if (st.size > 15e6) continue;
     const buf = await fs.readFile(a), bin = buf.includes(0) || !/\.(txt|md|csv|json|html?|css|js|py|xml|ya?ml|tsv|log|sql)$/i.test(it.name);
     out.push({ path: path.relative(ROOT, a).split(path.sep).join('/'), size: st.size, mtime: st.mtimeMs, content: bin ? 'data:application/octet-stream;base64,' + buf.toString('base64') : buf.toString('utf8') });
   }

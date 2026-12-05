@@ -79,7 +79,7 @@ export async function estimateApi(req, env, u) {
   // ทางเลือกที่ถูกกว่าในแพลน (ประหยัด ≥ 5 เท่า) แนะนำให้สลับ
   if (r.pct >= 0.3) {
     const ids = (await allowedModels(env, plan._planIds?.length ? plan._planIds : plan.id)).filter(x => !["image", "embedding"].includes(x.provider)).map(x => x.id);
-    const alt = ids.length ? (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND id IN (${ids.map(() => '?')}) AND name IN ('ChatGPT 6.2 Sol','ChatGPT 6.1 Sol','DeepSeek 4.1 Flash 1017')`).bind(...ids).all()).results.filter(x => x.id !== m.id).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
+    const alt = ids.length ? (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND id IN (${ids.map(() => '?')}) AND name IN ('ChatGPT 6.2 Sol','ChatGPT 6.1 Sol','DeepSeek 4.1 Flash 1017','DeepSeek 4.1 Flash')`).bind(...ids).all()).results.filter(x => x.id !== m.id).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
     if (alt && alt.pct * 5 <= r.pct) r.alt = alt;
   }
   return json(r);

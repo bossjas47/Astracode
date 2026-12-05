@@ -1,0 +1,74 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--h1:#7fe3f2;--h2:#a9adff;--h3:#f2a3cf;--h4:#f6dca0;--foil:conic-gradient(from 210deg,var(--h1),var(--h2),var(--h3),var(--h4),var(--h1))}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#000;color:#f2f2f2;font-family:Anuphan,sans-serif;padding:42px 56px;position:relative;overflow:hidden}
+.aur{position:absolute;inset:0;background:radial-gradient(600px 380px at 10% 4%,rgba(127,227,242,.15),transparent 70%),radial-gradient(620px 420px at 95% 30%,rgba(242,163,207,.13),transparent 70%),radial-gradient(700px 360px at 50% 62%,rgba(169,173,255,.10),transparent 70%)}
+.floor{position:absolute;left:0;right:0;top:250px;height:330px;overflow:hidden;-webkit-mask:linear-gradient(to top,#000 20%,transparent 90%)}
+.floor::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:160%;transform:perspective(420px) rotateX(64deg);background:repeating-linear-gradient(90deg,rgba(169,173,255,.2) 0 1px,transparent 1px 56px),repeating-linear-gradient(0deg,rgba(127,227,242,.16) 0 1px,transparent 1px 56px)}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.brand{display:flex;gap:12px;align-items:center;font-size:24px;font-weight:600}.brand img{width:40px;height:40px;border-radius:10px}
+.edge{border:1.5px solid transparent;background:linear-gradient(var(--fill,#000),var(--fill,#000)) padding-box,var(--foil) border-box}
+.tag{border-radius:999px;padding:6px 16px;font-size:16px;color:#e6e6e6;--fill:#050505}
+h1{position:relative;font-size:76px;line-height:1;letter-spacing:-2.5px;font-weight:700;margin-top:24px}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 40%,var(--h3) 75%,var(--h4));-webkit-background-clip:text;color:transparent}
+.lede{position:relative;font-size:25px;line-height:1.35;font-weight:600;margin-top:12px}
+.row{position:relative;display:grid;grid-template-columns:1fr 470px;gap:30px;margin-top:30px;align-items:center}
+.stat{display:flex;gap:26px}
+.stat b{display:block;font:700 62px/1 'JetBrains Mono',monospace;letter-spacing:-2px}
+.stat span{display:block;font-size:15.5px;color:#a8a8a8;margin-top:6px}
+.how{font-size:16.5px;color:#b9b9b9;line-height:1.5;margin-top:14px}
+.shot{border-radius:16px;--fill:#000;overflow:hidden;box-shadow:0 26px 70px -28px rgba(169,173,255,.45)}
+.shot img{display:block;width:100%;border-radius:14px}
+.pk{position:relative;margin-top:36px;border-radius:22px;--fill:#07070b;padding:22px 24px 20px}
+.pkh{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.pkh b{font-size:26px;font-weight:700}.pkh b em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 50%,var(--h3));-webkit-background-clip:text;color:transparent}
+.pkh span{font-size:15.5px;color:#a3a3a3}
+.sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.sz{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;background:rgba(255,255,255,.02)}
+.sz small{display:block;font-size:15px;color:#a3a3a3}
+.sz b{display:block;font:700 34px/1.1 Anuphan;margin-top:2px}
+.sz span{display:block;font-size:15.5px;color:#d6d6d6;margin-top:4px}
+.xs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.xs span{font-size:14.5px;padding:5px 12px;border-radius:999px;--fill:#07070b;color:#e8e8e8;display:inline-flex;gap:8px}
+.xs em{font-style:normal;font-weight:700;background:linear-gradient(100deg,var(--h1),var(--h2) 50%,var(--h3));-webkit-background-clip:text;color:transparent}
+.pkn{font-size:13px;color:#7d7d7d;margin-top:10px}
+h2{position:relative;font-size:16px;font-weight:600;color:#8d8d8d;margin-top:34px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12)}
+ul{position:relative;list-style:none;padding:0}
+li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:15px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:16.5px;line-height:1.45;color:#c9c9c9}
+li b{font-weight:600;color:#fff}
+.foot{position:absolute;left:56px;right:56px;bottom:36px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:13px;color:#777;line-height:1.5}
+.cta{border-radius:999px;padding:12px 26px;font-size:19px;font-weight:700;color:#000;background:linear-gradient(100deg,var(--h1),var(--h2) 45%,var(--h3));white-space:nowrap}
+</style></head><body><div class="aur"></div><div class="floor"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="tag edge">อัปเดต 2 และ 3 ธ.ค.</span></div>
+<h1>Kyber <em>3.0</em></h1>
+<p class="lede">ถ้าโมเดลหลักล่มระหว่างที่ Agent ทำงาน Kyber จะสลับไปใช้โมเดลสำรองแล้วทำต่อจากจุดเดิม</p>
+<div class="row">
+  <div>
+    <div class="stat"><div><b>5/5</b><span>งานที่ทำเสร็จ</span></div><div><b>29/29</b><span>ข้อที่ตรวจผ่าน</span></div></div>
+    <p class="how">เราจำลองให้โมเดลหลักล่มกลางงาน 5 งาน งานที่ทำไปแล้วยังอยู่ครบ และไม่มีงานไหนขึ้น error</p>
+  </div>
+  <div class="shot edge"><img src="shot.png"></div>
+</div>
+<section class="pk edge">
+  <div class="pkh"><b>ใหม่ <em>แพ็กเหมา Claude</em></b><span>แพ็กเดียวใช้ได้ 4 โมเดล · ไม่ต้องมีแพลน</span></div>
+  <div class="sizes">
+    <div class="sz"><small>Claude S</small><b>฿99</b><span>7.5 ล้าน token</span></div>
+    <div class="sz"><small>Claude M</small><b>฿299</b><span>22 ล้าน token</span></div>
+    <div class="sz"><small>Claude L</small><b>฿799</b><span>60 ล้าน token</span></div>
+  </div>
+  <div class="xs"><span class="edge">Sonnet 5.5 Pure <em>คุ้มขึ้น ~2.5 เท่า</em></span><span class="edge">Opus 5.5 Pure <em>~2.3 เท่า</em></span><span class="edge">Fable 5.1 Pure <em>~2.6 เท่า</em></span><span class="edge">Fable 5.2 Pure <em>~2.6 เท่า</em></span></div>
+  <p class="pkn">นับ token ตาม Sonnet 5.5 Pure · ใช้ได้ 7 วัน · ความคุ้มเทียบกับจ่ายต่อ token ปกติ คิดจากสัดส่วน token ที่ลูกค้าใช้จริงใน 30 วัน</p>
+</section>
+<h2>อัปเดตอื่นในรอบนี้</h2>
+<ul>
+<li><b>ตัดคลิป</b><span>ตัดต่อบนไทม์ไลน์ได้แล้ว AI ครอปตามหน้าคนในคลิป วิดีโอเรนเดอร์บนเครื่องคุณเอง</span></li>
+<li><b>หน้าตาเว็บ</b><span>ไอคอนชุดใหม่ทุกหน้า การ์ด Agent มีขอบแสงโฮโลแกรมตอนทำงาน</span></li>
+<li><b>คำตอบในแชต</b><span>คำตอบที่มีตัวเลขจะมีกราฟ และท้ายคำตอบมีปุ่มถามต่อ</span></li>
+<li><b>แชตยาว</b><span>ลองคุย 40 ข้อความ สลับโมเดล 3 ครั้ง AI ยังตอบตรงกับหัวข้อแรก</span></li>
+<li><b>API</b><span>เปิด Kyber Boost ในหน้าตั้งค่าคีย์ เพื่อต่อท้าย system prompt ด้วยกฎคุณภาพ</span></li>
+</ul>
+<div class="foot"><p>ตัวเลขจากการทดสอบของทีม Kyber วันที่ 3 ธ.ค. 2026 · ภาพจากแอปจริง</p><span class="cta">ลองฟรี kyber.hypatir.dev</span></div>
+</body></html>

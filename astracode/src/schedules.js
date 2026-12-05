@@ -5,7 +5,7 @@ import { chat } from './ai.js';
 import { mail, mailBox, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
 
-export const SCHED_MAX = 3, SCHED_FRESH = 20; // ข้อความในแชตเกิน 20 = เริ่มแชตใหม่ (context ไม่โตไม่สิ้นสุด)
+export const SCHED_MAX = 3, SCHED_FRESH = 20, SCHED_HIST = 3; // HIST: ส่งให้โมเดลแค่ผลรอบก่อน + คำสั่งรอบนี้ (ไม่ใช่ทั้งแชต) // ข้อความในแชตเกิน 20 = เริ่มแชตใหม่ (context ไม่โตไม่สิ้นสุด)
 export const SCHED_TABLE = 'CREATE TABLE IF NOT EXISTS schedules (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, prompt TEXT NOT NULL, model_id INTEGER NOT NULL, hour INTEGER NOT NULL, days TEXT NOT NULL DEFAULT \'daily\', email INTEGER NOT NULL DEFAULT 0, search INTEGER NOT NULL DEFAULT 1, chat_id INTEGER, last_run INTEGER, last_status TEXT, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)';
 let tableDone = null;
 const ensureTable = env => tableDone ||= env.DB.prepare(SCHED_TABLE).run().then(() => env.DB.prepare('ALTER TABLE schedules ADD COLUMN cowork INTEGER').run().catch(() => {})).catch(e => { tableDone = null; throw e; }); // cowork = 1: เปิดงาน Kyber Harness ใหม่ตามเวลา
@@ -38,7 +38,7 @@ export async function runSchedule(env, s, u) {
   if (cid) { const n = await env.DB.prepare('SELECT COUNT(*) n FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.chat_id=? AND c.user_id=? AND c.deleted_at IS NULL').bind(cid, u.id).first(); if (!n?.n || n.n >= SCHED_FRESH) cid = null; }
   const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})) };
   const stamp = new Date(Date.now() + BKK).toISOString().slice(0, 16).replace('T', ' ');
-  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: `[งานตามเวลา: ${s.title} · ${stamp}]\n${s.prompt}`, model_id: s.model_id, chat_id: cid || undefined, search: !!s.search }) });
+  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: `[งานตามเวลา: ${s.title} · ${stamp}]\n${s.prompt}`, model_id: s.model_id, chat_id: cid || undefined, search: !!s.search, hist_last: SCHED_HIST }) });
   let status = 'ok', text = '';
   try {
     const res = await chat(req, env, u, ctx);

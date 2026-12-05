@@ -7,11 +7,13 @@ const { execFile } = require('child_process');
 const { scanFolder, writeRel, removeRel, renameRel, grepRel, editRel } = require('./localfs');
 const { startMcp } = require('./mcp');
 const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
+const { createBrowser, TERMS: BROWSE_TERMS } = require('./browse');
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
 const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
 const { runAgent } = require('./agent');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
+const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { bin = require('ffmpeg-static'); } catch {} if (bin) c.setFfmpeg(String(bin).replace('app.asar', 'app.asar.unpacked')); return bin ? c : null; } catch { return null; } })(); // AI ตัดคลิปบนคอมลูกค้า (ffmpeg แนบมากับแอป) ไม่ต้องอัปโหลด ไม่กินเครื่องเซิร์ฟเวอร์
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
@@ -69,12 +71,34 @@ function appMenu() {
 ipcMain.on('desk:findq', (e, q) => { if (e.sender !== web?.webContents) return; if (q?.text) web.webContents.findInPage(String(q.text), { findNext: !!q.next, forward: !q.back }); else web.webContents.stopFindInPage('clearSelection'); });
 const quit = () => { quitting = true; app.quit(); };
 const show = () => { if (!web) return; if (web.isMinimized()) web.restore(); web.show(); web.focus(); };
+// Kyber Cut (panel ใน Premiere Pro, Windows): เมนูที่ถาดโผล่เมื่อเซิร์ฟเวอร์เปิดบริการแล้ว (/v1/cut/status ไม่ใช่ 404) หรือเคยติดตั้งไว้
+const CUT = require('./cutinstall');
+let cutAvail = false;
+const cutWant = () => ({ key: settings.key, base: SITE, ffmpeg: CLIP ? String(require('ffmpeg-static')).replace('app.asar', 'app.asar.unpacked') : '', version: app.getVersion() });
+async function cutCheck() {
+  if (process.platform !== 'win32' || !settings.key) return;
+  const appData = app.getPath('appData');
+  if (CUT.installed(appData)) { cutAvail = true; if (CUT.stale(appData, cutWant())) { try { CUT.install({ src: path.join(__dirname, 'cut'), appData, ...cutWant() }); } catch { /* Premiere เปิดอยู่และล็อกไฟล์: ลองใหม่ครั้งหน้า */ } } return; }
+  const r = await fetch(SITE + '/v1/cut/status', { headers: { authorization: 'Bearer ' + settings.key } }).catch(() => null);
+  cutAvail = !!r && r.status !== 404;
+}
+async function cutSetup() {
+  if (!settings.key) { await dialog.showMessageBox(web, { type: 'info', message: 'เข้าสู่ระบบ Kyber ในแอปนี้ก่อน', detail: 'Kyber Cut ใช้บัญชีเดียวกับแอป', noLink: true }); return show(); }
+  const again = CUT.installed(app.getPath('appData'));
+  const r = await dialog.showMessageBox(web, { type: 'question', title: 'Kyber Cut สำหรับ Premiere Pro', message: again ? 'ติดตั้ง Kyber Cut ใหม่?' : 'ติดตั้ง Kyber Cut ลง Premiere Pro?', detail: 'แอปจะ:\n• คัดลอก panel ไปที่โฟลเดอร์ extension ของ Adobe ในบัญชี Windows นี้\n• ตั้งค่า PlayerDebugMode ของ Adobe CEP (เวอร์ชัน 9–12) ให้ Premiere โหลด panel ที่ยังไม่ได้เซ็นกับ Adobe ได้ ค่านี้มีผลกับ extension อื่นที่ไม่ได้เซ็นด้วย\n\nใช้ได้กับ Premiere Pro 2020 ขึ้นไป ปิด Premiere ก่อนกดติดตั้ง', buttons: ['ติดตั้ง', 'ยกเลิก'], defaultId: 0, cancelId: 1, noLink: true });
+  if (r.response !== 0) return;
+  try {
+    CUT.install({ src: path.join(__dirname, 'cut'), appData: app.getPath('appData'), ...cutWant() });
+    const dbg = await CUT.debugMode(); cutAvail = true;
+    await dialog.showMessageBox(web, { type: dbg ? 'info' : 'warning', message: dbg ? 'ติดตั้ง Kyber Cut แล้ว' : 'คัดลอก panel แล้ว แต่ตั้งค่า PlayerDebugMode ไม่สำเร็จ', detail: (dbg ? '' : 'Premiere อาจไม่แสดง panel ลองติดตั้งอีกครั้ง\n\n') + 'เปิด Premiere Pro แล้วไปที่ Window → Extensions → Kyber Cut\n(ถ้า Premiere เปิดอยู่ ให้ปิดแล้วเปิดใหม่)', noLink: true });
+  } catch (e) { dialog.showMessageBox(web, { type: 'error', message: 'ติดตั้ง Kyber Cut ไม่สำเร็จ', detail: (/EBUSY|EPERM/.test(e.code || '') ? 'ไฟล์ถูกใช้อยู่ ปิด Premiere Pro แล้วลองอีกครั้ง\n\n' : '') + e.message, noLink: true }); }
+}
 // ไอคอนที่ถาด: ปิดหน้าต่างแล้วยังทำงานต่อ (เซิร์ฟเวอร์ dev / งานยาว) · เปิดพร้อม Windows ได้
 function makeTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
-    tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => tray.setContextMenu(menu()));
+    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
+    tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => { tray.setContextMenu(menu()); if (!cutAvail) cutCheck().catch(() => {}); });
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
 // ลิงก์ astracode://open?path=/code?p=12 จากเว็บ/อีเมล เปิดแอปที่หน้านั้น (ใช้ได้เฉพาะพาธในเว็บเรา)
@@ -197,6 +221,18 @@ const askScreen = async () => {
   screenOk = a.response === 0; if (screenOk && a.checkboxChecked) { settings.screenAlways = true; save(); } return screenOk;
 };
 h('desk:screenOn', askScreen);
+// เบราว์เซอร์ของ AI: ต้องกดยอมรับข้อตกลงก่อนใช้ครั้งแรก (หลายงานพร้อมกัน = ถามครั้งเดียว) · เก็บเวอร์ชันและเวลาที่ยอมรับไว้ใน settings
+let browseAsk = null;
+const browseTermsOk = () => settings.browseTerms?.v === BROWSE_TERMS.v || (browseAsk ||= (async () => {
+  try {
+    for (;;) {
+      const r = await dialog.showMessageBox(web, { type: 'warning', title: BROWSE_TERMS.title, message: BROWSE_TERMS.message, detail: BROWSE_TERMS.detail, buttons: BROWSE_TERMS.buttons, defaultId: 2, cancelId: 2, noLink: true });
+      if (r.response === 1) { shell.openExternal(SITE + '/terms'); continue; }
+      if (r.response !== 0) return false;
+      settings.browseTerms = { v: BROWSE_TERMS.v, at: new Date().toISOString() }; save(); return true;
+    }
+  } finally { browseAsk = null; }
+})());
 h('desk:screenOff', () => { screenOk = false; settings.screenAlways = false; save(); return true; });
 h('desk:screenState', () => screenOk);
 const ps = script => new Promise((ok, no) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true, timeout: 20e3 }, (e, so, se) => e ? no(new Error((se || e.message).slice(0, 300))) : ok(so)));
@@ -426,7 +462,7 @@ async function runTask(o = {}, sender) {
       const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้รันคำสั่งนี้เองทุกครั้งหลัง Agent แก้ไฟล์?', detail: hooks.after_edit, buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
       if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: hooks.after_edit }; save(); } else hooks = null;
     }
-    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
+    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), browse: async x => await browseTermsOk() ? (a.browser ||= createBrowser({ BrowserWindow })).run(x) : { text: BROWSE_TERMS.refused }, onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt, type = 'explore') => { // ผู้ช่วยตามหน้าที่ (แบบ Claude Code): explore ค้นเร็ว · plan ออกแบบแผน · general ค้นทั่วไป · บริบทแยกจากตัวหลัก
@@ -437,7 +473,7 @@ async function runTask(o = {}, sender) {
     a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
     if (!a.messages.length) {
       const deps = await fs.promises.readFile(path.join(a.ws.root, 'package.json'), 'utf8').catch(() => ''); a.threeOn = /"three"\s*:/.test(deps);
-      a.messages.push({ role: 'system', content: agentSystem({ extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(a.ws.root)), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
+      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(a.ws.root)), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
       for (const m of (Array.isArray(o.history) ? o.history : []).slice(-10)) if (['user', 'assistant'].includes(m?.role) && typeof m.content === 'string') a.messages.push({ role: m.role, content: m.content.slice(0, 8000) }); // แชตเดิมที่ยังไม่เคยมีไฟล์ session
     }
     agents.set(sid, a);
@@ -464,6 +500,7 @@ async function runTask(o = {}, sender) {
   let tools = [...toolsFor({ android: a.android, plan: !['plan', 'yolo'].includes(mode) }), ...OFFICE_TOOLS, ASK_TOOL, ...rtools, ...(process.platform === 'win32' && settings.screenNever !== true ? [COMPUTER_TOOL] : [])];
   if (hasMcp()) { try { await mcpUp(); tools = [...tools, ...mcp.tools]; } catch (x) { tell({ type: 'info', text: 'MCP: ' + x.message }); } }
   if (rbxUp() && (a.rbxOn || rbx.connected() || ROBLOX_RE.test(text))) tools = [...tools, ROBLOX_TOOL];
+  if (CLIP && (o.style === 'work' || /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|video|clip|\.(mp4|mov|mkv|webm)\b/i.test(text))) tools = [...tools, CLIP.CLIP_TOOL]; // ตัดคลิป: งาน Harness หรือพูดถึงวิดีโอ
   tools = [...tools, MAKE_PLUGIN_TOOL]; // AI สร้างปลั๊กอินให้ตัวเอง (สกิล/คำสั่งลัดติดตั้งเลย · MCP ต้องยืนยัน) // Roblox: ใส่เครื่องมือเมื่อ Studio ต่ออยู่หรือคำสั่งพูดถึง Roblox
   a.asks = new Map(); a.outputs = new Set();
   const callTool = async (name, args) => {
@@ -479,6 +516,7 @@ async function runTask(o = {}, sender) {
     }
     if (name === 'roblox' && args?.op === 'look') return robloxLook(rbx, args, await screenCtx());
     if (name === 'roblox') return robloxTool(rbx, args);
+    if (name === 'video_clip' && CLIP) { try { return await CLIP.clipTool(args, { root: a.ws.root, signal: ac.signal, events: { push: e => tell(e.type === 'video' ? { type: 'info', text: 'เรนเดอร์เสร็จ: ' + e.path } : e) }, api: (p, init = {}) => fetch(SITE + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key, ...(init.headers || {}) } }) }); } catch (x) { return 'Error: ' + x.message; } }
     if (name === 'connectors') return hub.run(args);
     if (name === 'make_plugin') return makePlugin(args);
     if (name.startsWith('rmcp_')) return remoteCall(name, args);
@@ -510,7 +548,7 @@ async function runTask(o = {}, sender) {
         system: String(a.messages[0]?.content || ''), tools, readTools: SUB_TOOLS, callTool, onEvent, signal: ac.signal });
       if (r) { a.messages.push({ role: 'user', content: r.report }); swarmed = true; agentSave(a); }
     }
-    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, helperModel, summaryModel, pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
+    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, helperModel, summaryModel, backupModels: helperModel ? [helperModel] : [], /* โมเดลหลักล่มกลางงานและไม่มีตัวสำรองในหลังบ้าน: ให้ตัวผู้ช่วย (ถูกกว่า เสถียร ≥95%) ทำต่อ แทนงานค้างครึ่งทาง */ pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง
@@ -544,7 +582,7 @@ async function runTask(o = {}, sender) {
     if (!ac.signal.aborted) { stat.error = String(x.message).slice(0, 300); if (!/HTTP 4\d\d|ยอดเงิน|ลิมิต|API key/i.test(x.message)) report('agent', x); }
     if (/API key/i.test(x.message) && /ไม่ถูกต้อง|invalid/i.test(x.message)) { settings.key = ''; save(); } // key ถูกลบที่เว็บ: ให้สร้างใหม่รอบหน้า
   } finally {
-    if (a.ac === ac) a.ac = null; agentSave(a); a.remote?.flush(); ended();
+    if (a.ac === ac) a.ac = null; agentSave(a); a.remote?.flush(); ended(); a.browser?.close(); a.browser = null; // เบราว์เซอร์ซ่อนของงานนี้: ปิดเมื่องานจบ
     const err = stat.error; // สถิติไม่มีเนื้อหางาน: ใช้ดูว่าโมเดลไหนทำงาน Agent ได้ดี
     fetch(SITE + '/v1/agent/stat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ model, mode, rounds: stat.rounds, tools: stat.tools, ok: !err, ms: Date.now() - t0, charge: a.cost.charge, pct: a.cost.pct, error: err, version: app.getVersion(), os: process.platform, harness: stat.harness || null }) }).catch(() => {});
   }
@@ -639,7 +677,7 @@ else {
   app.whenReady().then(() => {
     settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม screenOk = process.platform === 'win32' && settings.screenAlways === true;
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
-    appMenu(); makeTray(); openWeb(); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
+    appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
     globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });

@@ -1,0 +1,581 @@
+{
+ "/api/admin/stats": {
+  "days": 30,
+  "cur": {
+   "cost": 3,
+   "msgs": 6,
+   "au": 1,
+   "tok": 10200,
+   "rev": 349,
+   "earned": 349,
+   "plan": 349,
+   "wallet": 0,
+   "cash": 349
+  },
+  "prev": {
+   "cost": 0,
+   "msgs": 0,
+   "au": 0,
+   "tok": 0,
+   "rev": 0,
+   "earned": 0,
+   "plan": 0,
+   "wallet": 0,
+   "cash": 0
+  },
+  "daily": [
+   {
+    "day": 1793750400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1793836800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1793923200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794009600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794096000000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794182400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794268800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794355200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794441600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794528000000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794614400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794700800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794787200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794873600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1794960000000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795046400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795132800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795219200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795305600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795392000000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795478400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795564800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795651200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795737600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795824000000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795910400000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1795996800000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1796083200000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 0,
+    "reg": 0
+   },
+   {
+    "day": 1796169600000,
+    "tin": 0,
+    "tout": 0,
+    "tc": 0,
+    "cost": 0,
+    "msgs": 0,
+    "au": 0,
+    "rev": 349,
+    "reg": 0
+   },
+   {
+    "day": 1796256000000,
+    "tin": 6000,
+    "tout": 1200,
+    "tc": 3000,
+    "cost": 3,
+    "msgs": 6,
+    "au": 1,
+    "rev": 0,
+    "reg": 2
+   }
+  ],
+  "models": [
+   {
+    "id": 3,
+    "name": "Flash",
+    "msgs": 6,
+    "tin": 6000,
+    "tout": 1200,
+    "tc": 3000,
+    "cost": 3
+   }
+  ],
+  "top": [
+   {
+    "id": 2,
+    "email": "u90cvb5@test.dev",
+    "plan": null,
+    "msgs": 6,
+    "tok": 10200,
+    "cost": 3
+   }
+  ],
+  "users": {
+   "total": 2,
+   "paid": 0
+  },
+  "pending": 0,
+  "by_src": [
+   {
+    "src": "chat",
+    "n": 3,
+    "cost": 1.5,
+    "charge": 0
+   },
+   {
+    "src": "api",
+    "n": 3,
+    "cost": 1.5,
+    "charge": 3.5999999999999996
+   }
+  ]
+ },
+ "/api/admin/apistats": {
+  "nd": 7,
+  "models": [],
+  "keys": [],
+  "errors": [],
+  "days": [],
+  "sales": [
+   {
+    "id": 2,
+    "email": "u90cvb5@test.dev",
+    "plan": null,
+    "n": 3,
+    "sold": 0,
+    "cost_wallet": 0,
+    "cost_plan": 1.5,
+    "n_plan": 3,
+    "plan_paid": 349,
+    "profit": 0
+   }
+  ],
+  "total": {
+   "n": 3,
+   "sold": 0,
+   "cost_wallet": 0,
+   "cost_plan": 1.5
+  }
+ },
+ "/api/admin/agents": {
+  "jobs": [],
+  "users": [],
+  "total": 0
+ },
+ "/api/admin/fraud": {
+  "ips": [],
+  "refs": []
+ },
+ "/api/admin/token-packs": {
+  "packs": [],
+  "models": [
+   {
+    "id": 1,
+    "name": "DeepSeek",
+    "cost_in": 0.97,
+    "price_in": null,
+    "active": 1
+   },
+   {
+    "id": 3,
+    "name": "Flash",
+    "cost_in": 1,
+    "price_in": null,
+    "active": 1
+   },
+   {
+    "id": 2,
+    "name": "Claude Sonnet 5.5",
+    "cost_in": 24.9,
+    "price_in": null,
+    "active": 1
+   }
+  ],
+  "holders": []
+ },
+ "/api/admin/tiktok": {
+  "reports": [],
+  "steps": [],
+  "flow": "{}"
+ },
+ "/api/meetings": {
+  "items": [],
+  "ready": false
+ },
+ "/api/extract": {
+  "kinds": {
+   "receipt": {
+    "label": "ใบเสร็จ / ใบกำกับภาษี",
+    "fields": [
+     "วันที่",
+     "เลขที่เอกสาร",
+     "ผู้ขาย",
+     "เลขผู้เสียภาษีผู้ขาย",
+     "รายการ",
+     "ยอดก่อนภาษี",
+     "VAT",
+     "ยอดรวม",
+     "วิธีชำระ"
+    ]
+   },
+   "slip": {
+    "label": "สลิปโอนเงิน",
+    "fields": [
+     "วันที่",
+     "เวลา",
+     "ธนาคารผู้โอน",
+     "ชื่อผู้โอน",
+     "ชื่อผู้รับ",
+     "บัญชีผู้รับ",
+     "จำนวนเงิน",
+     "เลขอ้างอิง"
+    ]
+   },
+   "invoice": {
+    "label": "ใบแจ้งหนี้ / ใบวางบิล",
+    "fields": [
+     "วันที่",
+     "เลขที่",
+     "ผู้ออก",
+     "ลูกค้า",
+     "ครบกำหนด",
+     "ยอดก่อนภาษี",
+     "VAT",
+     "ยอดรวม"
+    ]
+   },
+   "card": {
+    "label": "นามบัตร",
+    "fields": [
+     "ชื่อ",
+     "ตำแหน่ง",
+     "บริษัท",
+     "โทร",
+     "อีเมล",
+     "เว็บไซต์",
+     "ที่อยู่",
+     "LINE"
+    ]
+   },
+   "id": {
+    "label": "เอกสารทั่วไป (สรุป)",
+    "fields": [
+     "ประเภทเอกสาร",
+     "วันที่",
+     "จาก",
+     "ถึง",
+     "ยอดเงิน",
+     "สรุป"
+    ]
+   }
+  },
+  "ready": false,
+  "jobs": []
+ },
+ "/api/receipt/1": {
+  "id": 1,
+  "no": "AC000001",
+  "date": 1796197852824,
+  "email": "u90cvb5@test.dev",
+  "amount": 349,
+  "discount": 0,
+  "coupon": null,
+  "item": "แพลน Free (30 วัน)",
+  "business": {
+   "business_name": "AstraCode",
+   "business_address": "",
+   "business_tax_id": ""
+  },
+  "buyer": null,
+  "mine": true
+ },
+ "/api/translate": {
+  "langs": {
+   "th": "Thai",
+   "en": "English",
+   "zh": "Simplified Chinese",
+   "ja": "Japanese",
+   "ko": "Korean",
+   "vi": "Vietnamese",
+   "lo": "Lao",
+   "my": "Burmese",
+   "km": "Khmer",
+   "ms": "Malay",
+   "id": "Indonesian",
+   "fr": "French",
+   "de": "German",
+   "es": "Spanish",
+   "ru": "Russian",
+   "ar": "Arabic",
+   "hi": "Hindi"
+  },
+  "models": []
+ },
+ "_receipt_id": 1
+}

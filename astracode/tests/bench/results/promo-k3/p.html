@@ -1,0 +1,46 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--h1:#7fe3f2;--h2:#a9adff;--h3:#f2a3cf;--h4:#f6dca0;--foil:conic-gradient(from 210deg,var(--h1),var(--h2),var(--h3),var(--h4),var(--h1))}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1350px;background:#000;color:#f2f2f2;font-family:Anuphan,sans-serif;padding:46px 52px;position:relative;overflow:hidden}
+.aur{position:absolute;inset:0;background:radial-gradient(600px 380px at 12% 6%,rgba(127,227,242,.16),transparent 70%),radial-gradient(620px 420px at 92% 30%,rgba(242,163,207,.14),transparent 70%),radial-gradient(700px 400px at 50% 100%,rgba(169,173,255,.14),transparent 70%)}
+.floor{position:absolute;left:0;right:0;top:300px;height:520px;overflow:hidden;-webkit-mask:linear-gradient(to top,#000 20%,transparent 90%)}
+.floor::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:160%;transform:perspective(420px) rotateX(64deg);background:repeating-linear-gradient(90deg,rgba(169,173,255,.22) 0 1px,transparent 1px 56px),repeating-linear-gradient(0deg,rgba(127,227,242,.18) 0 1px,transparent 1px 56px)}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.brand{display:flex;gap:12px;align-items:center;font-size:26px;font-weight:600}.brand img{width:42px;height:42px;border-radius:11px}
+.edge{border:1.5px solid transparent;background:linear-gradient(var(--fill,#000),var(--fill,#000)) padding-box,var(--foil) border-box}
+.tag{border-radius:999px;padding:7px 18px;font-size:17px;color:#e6e6e6;--fill:#050505}
+h1{position:relative;font-size:96px;line-height:1;letter-spacing:-3px;font-weight:700;margin-top:34px}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--h1),var(--h2) 40%,var(--h3) 75%,var(--h4));-webkit-background-clip:text;color:transparent;text-shadow:0 0 40px rgba(169,173,255,.25)}
+.sub{position:relative;font-size:24px;color:#b4b4b4;margin-top:14px}
+.shotw{position:relative;margin:36px auto 0;width:720px}
+.shot{border-radius:20px;--fill:#000;padding:0;overflow:hidden;box-shadow:0 40px 90px -30px rgba(169,173,255,.45),0 0 0 1px rgba(0,0,0,.4)}
+.shot img{display:block;width:100%;height:auto;border-radius:18px}
+.shot::after{content:"";position:absolute;inset:0;border-radius:18px;background:linear-gradient(110deg,transparent 35%,rgba(127,227,242,.10) 46%,rgba(242,163,207,.10) 54%,transparent 66%)}
+.grid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px}
+.it{border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(10,10,12,.86);padding:24px 22px;display:flex;gap:16px}
+.it.hl{--fill:#07070b}
+.it i{font-style:normal;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex:none;background:rgba(169,173,255,.12);color:var(--h2)}
+.it svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.it b{display:block;font-size:22px;font-weight:700;line-height:1.3}
+.it small{display:block;font-size:16.5px;color:#a3a3a3;margin-top:5px;line-height:1.45}
+.it .n{font-family:'JetBrains Mono',monospace;color:#fff;font-weight:700}
+.foot{position:absolute;left:52px;right:52px;bottom:40px;display:flex;justify-content:space-between;align-items:center;gap:24px}
+.foot p{font-size:14px;color:#777;max-width:640px;line-height:1.5}
+.cta{border-radius:999px;padding:14px 30px;font-size:21px;font-weight:700;color:#000;background:linear-gradient(100deg,var(--h1),var(--h2) 45%,var(--h3));white-space:nowrap}
+</style></head><body><div class="aur"></div><div class="floor"></div>
+<div class="top"><div class="brand"><img src="k.svg">Kyber</div><span class="tag edge">อัปเดตรวม 2–3 ธ.ค.</span></div>
+<h1>Kyber <em>3.0</em></h1>
+<p class="sub">หน้าตาใหม่ · Agent ทำงานต่อแม้โมเดลล่ม · ตัดคลิปแบบไทม์ไลน์</p>
+<div class="shotw"><div class="shot edge"><img src="shot.png"></div></div>
+<div class="grid">
+<div class="it hl edge"><i><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg></i><div><b>โมเดลล่มกลางงาน Agent ทำต่อจนเสร็จ</b><small>สลับตัวสำรองให้เอง งานเดิมอยู่ครบ · ทดสอบ 5 งาน เสร็จ <span class="n">5/5</span> ตรวจผ่าน <span class="n">29/29</span> ไม่มี error</small></div></div>
+<div class="it"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18M8 15v5M14 15v5"/></svg></i><div><b>ตัดคลิปแบบไทม์ไลน์</b><small>ตามหน้าอัตโนมัติ · B-roll · ไฮไลต์เกม · รูปเป็นวิดีโอตามจังหวะ · เทมเพลตคลิกเดียว · ส่งออกบนเครื่องคุณ</small></div></div>
+<div class="it"><i><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg></i><div><b>หน้าตาใหม่ทุกหน้า</b><small>สไตล์ hologram ชุดไอคอนใหม่ ปุ่มและเมนูโล่งขึ้น ใช้บนมือถือสบายขึ้น</small></div></div>
+<div class="it"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><div><b>คำตอบอ่านง่ายขึ้น</b><small>กล่องเน้นจุดสำคัญ · กราฟ · ปุ่มถามต่อ · พับคำตอบยาวให้อ่านสรุปก่อน</small></div></div>
+<div class="it"><i><svg viewBox="0 0 24 24"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg></i><div><b>คุยยาวก็ไม่หลุดเรื่อง</b><small>ทดสอบ <span class="n">40</span> ข้อความ สลับโมเดล <span class="n">3</span> ครั้ง ยังจำหัวข้อแรกได้</small></div></div>
+<div class="it"><i><svg viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></i><div><b>Kyber Boost สำหรับ API</b><small>เปิดในตั้งค่าคีย์ เพิ่มกฎคุณภาพและสกิลออกแบบให้อัตโนมัติ ไม่ต้องแก้ prompt</small></div></div>
+</div>
+<div class="foot"><p>ตัวเลขจากการทดสอบของทีม Kyber วันที่ 3 ธ.ค. 2026 · ภาพหน้าจอจากแอปจริง</p><span class="cta">ลองเลย ฟรี</span></div>
+</body></html>

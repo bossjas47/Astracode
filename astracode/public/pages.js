@@ -8,13 +8,14 @@ PAGES.developers = async () => {
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
   // โมเดลที่ใช้ได้จริงของผู้ใช้ (ล็อกอิน) · wallet = หักเงิน Wallet ไม่ใช้ลิมิตแพลน (โมเดลนอกแพลน / Uncen)
-  const cms = (me ? me.models.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet || /uncen/i.test(m.name) }));
+  const cms = (me ? me.models.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet })); // ตามแพลนจริง: Uncen ที่อยู่ในแพลนหักลิมิตแพลนเหมือนโมเดลอื่น (เดิมติดป้าย Wallet ทุกตัว)
   const planMs = cms.filter(m => !m.wallet), pick0 = (planMs.find(m => /sonnet 5\.5 eco/i.test(m.name)) || planMs[0] || cms[0])?.slug || first;
   let tab = me ? 'keys' : 'connect', ctool = 'Codex', cmodel = pick0, cos = /Win/i.test(navigator.platform || navigator.userAgent) ? 'win' : 'unix', setupRes = null;
   const canUse = !!me && (me.plan.paid || me.balance >= 1);
   const fld = (label, val, id = '') => `<label>${label}</label><div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(val)}" ${id ? `id="${id}"` : ''} data-select><button type="button" class="btn out sm" data-cp="${esc(val)}">Copy</button></div>`;
   const TOOLS = { // วิธีใส่ค่าในแต่ละโปรแกรม: k = key (หรือ placeholder), m = model id
     'Cline / Roo': (k, m) => ['ตั้งค่าใน VS Code', `API Provider: OpenAI Compatible\nBase URL: ${base}\nAPI Key: ${k}\nModel ID: ${m}`],
+    'OpenBot': (k, m) => ['แอป OpenBot → Add custom provider', `Base URL: ${base}\nAPI key: ${k}\nModels → Add model\n  ช่องซ้าย (Model ID): ${String(m).replace(/\./g, '-')}\n  ช่องขวา (ชื่อที่แสดง): ตั้งชื่ออะไรก็ได้\nHeaders: ไม่ต้องใส่ ถ้ามีแถวว่างให้กด X ลบออก (แถวว่างทำให้กดบันทึกไม่ได้)\n\nช่อง Model ID ใช้ตัวพิมพ์เล็กกับขีด - เท่านั้น ห้ามเว้นวรรคและห้ามมีจุด (OpenBot ไม่รับจุด เช่น 6.2 ให้พิมพ์ 6-2)`],
     'Cursor': (k, m) => ['Settings → Models', `เปิด "Override OpenAI Base URL" ใส่: ${base}\nOpenAI API Key: ${k}\nกด "+ Add model" ใส่: ${m}`],
     'Claude Code': (k, m) => ['terminal', `export ANTHROPIC_BASE_URL=${location.origin}\nexport ANTHROPIC_AUTH_TOKEN=${k}\nexport ANTHROPIC_MODEL=${m}\nclaude`],
     'Codex': (k, m) => ['~/.codex/config.toml (Windows: C:\\Users\\ชื่อ\\.codex\\config.toml) · ใส่ key ตรงๆ ไม่ต้องตั้งตัวแปร · แก้แล้วปิด Codex ให้หมดแล้วเปิดใหม่', `model = "${m}"\nmodel_provider = "astra"\n\n[model_providers.astra]\nname = "Kyber"\nbase_url = "${base}"\nexperimental_bearer_token = "${k}"\nwire_api = "responses"\n\n# สลับโมเดล: codex --profile opus (หรือ sonnet / gpt) · ใช้ชื่อโมเดลอื่นได้จาก /v1/models\n[profiles.opus]\nmodel = "claude-opus-5.5-eco"\nmodel_provider = "astra"\n\n[profiles.sonnet]\nmodel = "claude-sonnet-5.5-eco"\nmodel_provider = "astra"\n\n[profiles.gpt]\nmodel = "chatgpt-6.1-sol"\nmodel_provider = "astra"`],
@@ -31,7 +32,7 @@ PAGES.developers = async () => {
         <div class="card dv-status ${canUse ? 'ok' : 'warn'}">${h3k(canUse ? '✓ พร้อมใช้ API' : 'ยังใช้ API ไม่ได้')}
           <p style="margin:0">${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
           ${canUse ? '' : '<p style="margin:8px 0 0">เติม Wallet อย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<div class="row" style="margin-top:10px"><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a></div></div>
-        <div class="card">${h3k('💻 Kyber Desktop (Windows)')}<p class="muted" style="margin:0 0 10px">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a> <a class="btn out sm" href="/download/desktop?os=mac">Mac (.dmg)</a> <a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a> <a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a><p class="muted" style="font-size:12.5px;margin:8px 0 0">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Mac: คลิกขวาที่แอป → Open (ถ้าขึ้นว่าไฟล์เสีย รัน <code>xattr -cr /Applications/Kyber\ Desktop.app</code>) · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง (Mac ต้องโหลดใหม่เอง) · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p></div>
+        <div class="card">${h3k('💻 Kyber Desktop (Windows)')}<p class="muted" style="margin:0 0 10px">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a> <a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a> <a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a><p class="muted" style="font-size:12.5px;margin:8px 0 0">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p></div>
         ${newKey ? `<div class="card dv-new">${h3k('🔑 API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
           ${fld('API Key', newKey, 'nk')}${fld('Base URL', base)}<p class="muted" style="font-size:13px;margin:6px 0 0">ใส่ 2 ค่านี้ในโปรแกรมที่ใช้ แล้วเลือกโมเดล · ดูวิธีใส่ในแต่ละโปรแกรมที่แท็บ <a href="#" data-goto="connect">เชื่อมต่อโปรแกรม</a></p></div>` : ''}
         <div class="card">${h3k('API Key ของฉัน')}
@@ -68,6 +69,10 @@ PAGES.developers = async () => {
       </div>
       <div class="band"><h2>โมเดลและราคา</h2><p class="muted">ราคาเป็นบาทต่อ 1M token · ส่ง <code>reasoning_effort</code> = low / high / max เพื่อให้โมเดลที่รองรับคิดก่อนตอบ</p>
         <div class="tw"><table class="tbl"><tr><th>model</th><th>Input</th><th>Output</th><th>Cache</th></tr>${pr.models.map(m => `<tr><td><code>${esc(slug(m.name))}</code>${m.promo ? ` <span class="pill sale">-${m.promo.pct}%</span>` : ''}${m.long ? `<br><small class="muted">input ตั้งแต่ ${m.long.k}K token ต่อคำขอ: Input/Cache ×${m.long.in} · Output ×${m.long.out}</small>` : ''}</td>${['in', 'out', 'cache'].map(k => `<td>${m.promo ? `<s class="muted">฿${money(m.promo[k])}</s> ` : ''}฿${money(m[k])}</td>`).join('')}</tr>`).join('')}</table></div></div>
+      <div class="band"><h2>Kyber Boost</h2>
+        <p class="muted">เปิดต่อ key ได้ที่แท็บ API Key ของฉัน → ตั้งค่า → Kyber Boost เมื่อเปิด ระบบจะต่อท้าย system prompt ของคุณด้วยกฎการทำงาน เช่น บอกวันที่ปัจจุบัน ให้คิดทีละขั้นก่อนตอบเรื่องคำนวณและโค้ด และให้ทำตามที่ขอเท่านั้น คำสั่งใน system prompt ของคุณยังมีลำดับสำคัญกว่าเสมอ</p>
+        <p class="muted">ถ้าข้อความผู้ใช้เป็นงานออกแบบหน้าเว็บหรือภาพ ระบบจะเพิ่มแนวทางการออกแบบให้อัตโนมัติ ข้อความที่ต่อท้ายยาวประมาณ 700 ตัวอักษรในงานทั่วไป และประมาณ 3,200 ตัวอักษรเมื่อเป็นงานออกแบบ คิดเป็น input token ตามราคาปกติ ไม่ต้องแก้โค้ดฝั่งคุณ</p>
+      </div>
       <div class="band"><h2>ตัวอย่างอื่นๆ</h2>
         <p class="muted">สร้างรูป (<code>POST /v1/images/generations</code>): ใช้ได้กับโมเดลประเภทสร้างรูปเท่านั้น คิดเงินต่อรูป ตอบกลับเป็น <code>b64_json</code> (หรือ <code>url</code> ถ้าผู้ให้บริการส่งลิงก์มา) รองรับ <code>n=1</code>, <code>size</code>, <code>quality</code></p>
         ${pre(['curl', `curl ${base}/images/generations \\\n  -H "Authorization: Bearer $ASTRA_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"IMAGE_MODEL","prompt":"a red fox in the snow","size":"1024x1024"}'`])}
@@ -171,8 +176,11 @@ PAGES.developers = async () => {
         <label>โมเดลที่ key นี้ใช้ได้ (ไม่เลือก = ทุกโมเดล)</label><div class="chips-sel">${pr.models.map(m => `<label><input type="checkbox" name="m" value="${slug(m.name)}" ${k.models?.split(',').includes(slug(m.name)) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div>
         <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" id="kmem" ${k.memory ? 'checked' : ''}><span></span></span>Kyber Memory: จำโปรเจกต์ข้ามเซสชัน</label>
         <p class="muted" style="font-size:12.5px;margin:2px 0 6px">AI จำโครงสร้าง การตัดสินใจ และบั๊กที่เคยแก้ของแต่ละโปรเจกต์ (แยกตามโฟลเดอร์ที่เปิด Claude Code/OpenCode) เปิดใหม่ไม่ต้องอ่านทั้งโปรเจกต์ซ้ำ · ไม่เก็บรหัสผ่าน/คีย์ · <a href="#" id="kmemv">ดู/ล้างความจำ</a></p>
+        <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" id="kboost" ${k.boost ? 'checked' : ''}><span></span></span>Kyber Boost: ให้ AI ทำงานรอบคอบขึ้น</label>
+        <p class="muted" style="font-size:12.5px;margin:2px 0 6px">เพิ่มกฎของ Kyber ต่อท้าย prompt ของโปรแกรมคุณ: รู้วันที่ปัจจุบัน คิดทีละขั้นและตรวจก่อนตอบ บอกตรงๆ เมื่อยังไม่ได้ทดสอบ และสกิลดีไซน์เมื่อขอทำหน้าเว็บหรือแอนิเมชัน · ใช้ token เพิ่มเล็กน้อยต่อคำขอ</p>
         <details style="margin-top:10px"><summary class="muted">จำกัด IP (สำหรับเซิร์ฟเวอร์)</summary><input name="ip_allow" value="${esc(k.ip_allow || '')}" placeholder="203.0.113.7, 198.51.100.0/24" style="margin-top:6px"></details>
         <button class="btn blue" style="margin-top:14px">บันทึก</button></form>`, (d, close) => {
+        d.querySelector('#kboost').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { boost: e.target.checked } }); k.boost = e.target.checked ? 1 : null; toast(e.target.checked ? 'เปิด Kyber Boost แล้ว' : 'ปิด Kyber Boost แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
         d.querySelector('#kmem').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { memory: e.target.checked } }); k.memory = e.target.checked ? 1 : null; toast(e.target.checked ? 'เปิด Kyber Memory แล้ว' : 'ปิด Kyber Memory แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
         d.querySelector('#kmemv').onclick = async e => { e.preventDefault(); const rows = await api('/keys/' + k.id + '/memory').catch(() => []);
           sheet('ความจำของ ' + esc(k.name), (rows.length ? rows.map(r => `<div class="card"><b>${esc(r.name || 'project')}</b> <span class="muted">· ${r.reqs} คำขอ</span><pre style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(r.summary || 'ยังไม่ได้สรุป (สรุปครั้งแรกหลังคำขอที่ 3)')}</pre></div>`).join('') : '<p class="muted">ยังไม่มีความจำ · เปิดสวิตช์แล้วใช้งานผ่าน Claude Code/OpenCode สักพัก</p>') + (rows.length ? '<button class="btn red sm" id="kmemx">ล้างความจำทั้งหมดของ key นี้</button>' : ''),
@@ -215,6 +223,42 @@ PAGES['desktop-auth'] = async () => {
 
 // ---------- ติดต่อเรา (ticket) ----------
 const TK = { open: '<span class="warn">รอตอบ</span>', answered: '<span class="ok">ตอบแล้ว</span>', closed: '<span class="muted">ปิดแล้ว</span>' };
+// ช่วยตอบเรื่องบัญชีทันที (ไม่ใช้ AI ไม่เสียลิมิต): คำถามที่เจอบ่อย ตอบจาก /api/me, /api/pay, /api/status ของบัญชีนั้นจริง
+const HELP_Q = [['limit', 'ทำไมใช้ไม่ได้ / ลิมิตเต็ม'], ['plan', 'แพลนหมดเมื่อไหร่ ต่ออายุยังไง'], ['pay', 'โอนเงินแล้วยังไม่เข้า'], ['model', 'โมเดลตอบไม่ได้']];
+async function helpAnswer(k) {
+  const fresh = await api('/me').catch(() => me), u = fresh.usage || {}, pl = fresh.plan || {}, li = t => `<li>${t}</li>`, ul = xs => `<ul style="margin:0;padding-left:20px;line-height:1.7">${xs.join('')}</ul>`;
+  if (k === 'limit') {
+    const full = u.pct4h >= 100 || u.pctWeek >= 100;
+    const xs = [li(`แพลน <b>${esc(pl.name || 'Free')}</b> · ใช้ไปแล้ว รอบ 4 ชม. <b>${u.pct4h ?? 0}%</b> · รอบเดือน <b>${u.pctWeek ?? 0}%</b>`)];
+    if (u.pct4h >= 100) xs.push(li(`รอบ 4 ชม. เต็ม จะรีเซ็ต ${when(u.reset4h)}`));
+    if (u.pctWeek >= 100) xs.push(li(`ลิมิตรายเดือนเต็ม จะรีเซ็ต ${when(u.resetWeek)}`));
+    if (!full) xs.push(li('ลิมิตยังไม่เต็ม ถ้าส่งไม่ได้ อาจเป็นที่โมเดล ลองกดเรื่อง "โมเดลตอบไม่ได้"'));
+    if (full && fresh.balance >= 1) xs.push(li(fresh.wallet_overflow ? `เปิดใช้ Wallet ต่อแล้ว (เหลือ ฿${baht(fresh.balance)})` : `มีเงินใน Wallet ฿${baht(fresh.balance)} เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อได้ทันที`));
+    if (full && fresh.next_plan) xs.push(li(`ถ้าใช้เต็มบ่อย ${esc(fresh.next_plan.name)} ลิมิตมากกว่า ${fresh.next_plan.x} เท่า <a href="/plans?plan=${fresh.next_plan.id}">ดูแพลน</a>`));
+    return { html: ul(xs), ctx: `แพลน ${pl.name} · 4 ชม. ${u.pct4h}% · เดือน ${u.pctWeek}%` };
+  }
+  if (k === 'plan') {
+    if (!pl.paid) return { html: ul([li('ตอนนี้ใช้แพลนฟรีอยู่ ไม่มีวันหมดอายุ'), li('<a href="/plans">ดูแพลนทั้งหมด</a>')]) };
+    const xs = [li(`<b>${esc(pl.name)}</b> หมดอายุ ${pl.expires ? when(pl.expires) : '-'}`)];
+    if (pl.once) xs.push(li('แพลนนี้ซื้อได้ครั้งเดียว ไม่ต่ออายุอัตโนมัติ ใช้ต่อได้ด้วยการเลือกแพลนรายเดือน'));
+    else xs.push(li(fresh.auto_renew ? (fresh.balance >= 1 ? `เปิดต่ออายุอัตโนมัติจาก Wallet แล้ว (เงินใน Wallet ฿${baht(fresh.balance)} ต้องพอค่าแพลนก่อนวันหมดอายุ)` : 'เปิดต่ออายุอัตโนมัติไว้ แต่ Wallet ยังไม่มีเงิน เติมก่อนวันหมดอายุ') : 'ยังไม่ได้เปิดต่ออายุอัตโนมัติ ต่อเองได้ที่หน้าแพลน หรือเปิดในหน้าบัญชี'));
+    if (fresh.upsell_year) xs.push(li(`ต่อแบบรายปีประหยัด ฿${fresh.upsell_year.save.toLocaleString()} <a href="/plans?plan=${fresh.upsell_year.plan_id}&period=year">ดูรายปี</a>`));
+    xs.push(li('<a href="/plans">ไปหน้าแพลน</a>'));
+    return { html: ul(xs), ctx: `แพลน ${pl.name} หมดอายุ ${pl.expires ? new Date(pl.expires).toLocaleString('th-TH') : '-'}` };
+  }
+  if (k === 'pay') {
+    const ps = (await api('/pay').catch(() => [])).slice(0, 3), ST = { pending: 'รอตรวจสลิป', approved: 'เข้าแล้ว', rejected: 'ไม่ผ่าน' };
+    if (!ps.length) return { html: ul([li('ยังไม่พบรายการชำระเงินในบัญชีนี้ ถ้าโอนแล้วให้อัปโหลดสลิปที่หน้าแพลน'), li('<a href="/plans">ไปหน้าแพลน</a>')]) };
+    const xs = ps.map(p => li(`${when(p.created_at)} · ฿${baht(p.amount)} · ${esc(p.plan_name || (p.kind === 'topup' ? 'เติม Wallet' : p.kind))} · <b>${ST[p.status] || esc(p.status)}</b>`));
+    if (ps.some(p => p.status === 'pending')) xs.push(li('สลิปที่รอตรวจ ปกติระบบตรวจให้อัตโนมัติไม่กี่นาที ถ้าเกิน 30 นาที ส่งเรื่องถึงทีมได้เลย'));
+    if (ps.some(p => p.status === 'rejected')) xs.push(li('สลิปที่ไม่ผ่าน มักเป็นสลิปซ้ำ ยอดไม่ตรง หรือรูปไม่ชัด ส่งสลิปใหม่หรือส่งเรื่องถึงทีม'));
+    return { html: ul(xs), ctx: ps.map(p => `#${p.id} ฿${p.amount} ${p.status}`).join(', ') };
+  }
+  const st = await api('/status').catch(() => null), bad = (st?.models || []).filter(m => m.state !== 'ok' || m.routed);
+  const xs = bad.length ? bad.slice(0, 8).map(m => li(`${esc(m.name)} · ${m.routed || m.state === 'down' ? 'ใช้ตัวสำรองชั่วคราว' : 'ไม่เสถียรใน 15 นาทีล่าสุด'}`)) : [li('ตอนนี้ทุกโมเดลทำงานปกติ')];
+  xs.push(li('ถ้าโมเดลที่ใช้อยู่มีปัญหา เลือก "อัตโนมัติ" ในตัวเลือกโมเดล ระบบจะเลือกโมเดลที่ใช้ได้ให้ · คำตอบที่ล้มเหลวไม่ถูกหักลิมิต'), li('<a href="/status">ดูหน้าสถานะระบบ</a>'));
+  return { html: ul(xs), ctx: bad.length ? 'โมเดลที่มีปัญหาตอนนั้น: ' + bad.map(m => m.name).join(', ') : '' };
+}
 PAGES.support = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const id = qs().get('id');
@@ -228,9 +272,17 @@ PAGES.support = async () => {
   }
   const list = await api('/tickets');
   page(nav() + `<div class="wrap" style="max-width:680px"><section class="hero" style="padding:48px 0 16px"><h1>ติดต่อเรา</h1><a class="btn blue fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a><p class="muted" style="margin:8px 0 0;font-size:13px">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p><p>ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p></section>
+    <div class="card" id="hlp">${h3k('ตอบจากข้อมูลบัญชีของคุณ')}<p class="muted" style="margin:0 0 10px;font-size:13.5px">เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้</p>
+      <div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla" style="margin-top:12px"></div></div>
     <form class="card" id="nf"><label>หัวข้อ</label><input name="subject" maxlength="120" required><label>รายละเอียด</label><textarea name="body" rows="4" maxlength="5000" required></textarea>
       <div class="err" id="e"></div><button class="btn blue">Submit</button></form>
     ${list.length ? `<div class="card">${h3k('เรื่องของคุณ')}${list.map(t => `<a class="row tk" href="/support?id=${t.id}"><span>${esc(t.subject)}</span><span class="sp"></span>${TK[t.status] || ''}<span class="muted">${when(t.updated_at)}</span></a>`).join('')}</div>` : ''}${footer()}</div>`);
+  document.querySelectorAll('[data-hq]').forEach(b => b.onclick = async () => {
+    document.querySelectorAll('[data-hq]').forEach(x => { x.classList.toggle('blue', x === b); x.classList.toggle('out', x !== b); }); const box = $('#hla'); box.innerHTML = '<p class="muted">กำลังดู…</p>';
+    let a; try { a = await helpAnswer(b.dataset.hq); } catch (x) { a = { html: esc(x.message) }; }
+    box.innerHTML = `<div class="hla">${a.html}</div><button type="button" class="btn out sm" id="hlno" style="margin-top:10px">ยังไม่ตรง ส่งเรื่องถึงทีม</button>`;
+    $('#hlno').onclick = () => { const f = $('#nf'); f.subject.value = b.textContent; f.body.value = (a.ctx ? a.ctx + '\n\n' : '') + 'รายละเอียดเพิ่มเติม: '; f.body.focus(); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  });
   $('#nf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { const r = await api('/tickets', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); go('/support?id=' + r.id); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
 };
 
@@ -660,6 +712,13 @@ PAGES.kyber25 = async () => {
     ${f('สลับแชตได้ งานไม่หยุด', 'เปิดหลายงานพร้อมกัน งานเดิมทำต่อเบื้องหลัง เสร็จแล้วแจ้งเตือน')}
     ${f('หลุดกลางทาง ทำต่อเอง', 'การเชื่อมต่อกับโมเดลขาด ระบบทำต่อจากจุดเดิมให้อัตโนมัติ ไม่ต้องกดทำต่อ')}
     ${f('ถามเฉพาะที่ควรถาม', 'โหมดทำเองทั้งหมดถามเฉพาะคำสั่งที่อันตรายจริง เช่น ลบไฟล์ ไม่ถามรัวๆ อีกต่อไป')}</div></section>
+  <section class="k25-sec"><h2>แชตที่จำได้และอ่านง่ายขึ้น</h2><div class="k25-grid">
+    ${f('สลับโมเดลกลางแชต หัวข้อไม่หาย', 'แชตยาวเกิน 20 ข้อความ ระบบสรุปเรื่องที่คุยไว้ก่อนเสมอ เปลี่ยนจาก ChatGPT ไป Claude กลางทาง โมเดลใหม่ยังรู้ว่าคุยเรื่องอะไรอยู่')}
+    ${f('กราฟในคำตอบ', 'ถามเรื่องตัวเลข AI วาดกราฟแท่ง เส้น หรือวงกลมให้ในแชตเลย ไม่ต้องคัดลอกไปทำต่อ')}
+    ${f('กล่องเน้นสิ่งสำคัญ', 'คำเตือน เคล็ดลับ และสรุป แยกเป็นกล่องสีให้เห็นทันที ไม่จมอยู่ในย่อหน้ายาว')}
+    ${f('ปุ่มถามต่อ', 'ท้ายคำตอบมีคำถามต่อที่น่าจะอยากรู้ กดครั้งเดียวถามได้เลย')}
+    ${f('คำตอบยาวมีสรุปด้านบน', 'คำตอบยาวจะโชว์สรุปก่อน รายละเอียดพับไว้ อยากอ่านค่อยกดเปิด')}</div></section>
+  <section class="k25-sec" id="k25live" hidden><h2>ตัวเลขสดจากระบบตอนนี้</h2><div class="k25-stats" id="k25ls"></div><p class="muted" style="font-size:13px">ดึงจาก <a href="/status">หน้าสถานะระบบ</a> ตอนเปิดหน้านี้ · คำนวณจากคำขอจริงของลูกค้า 30 วันล่าสุด</p></section>
   <section class="k25-sec"><h2>เสถียรขึ้นในจุดที่คุณไม่ต้องเห็น</h2><div class="k25-grid">
     ${f('สลับตัวสำรองตั้งแต่ครั้งแรก', 'ถ้าต้นทางปิดช่องทางหรือเครดิตหมด คำขอถัดไปไปตัวสำรองทันที ไม่ต้องรอ error ซ้ำ')}
     ${f('API ใช้กับโปรแกรมเขียนโค้ดได้ครบ', 'Cline, OpenCode, Claude Code และโปรแกรมที่ส่งค่า temperature ใช้ได้ทุกโมเดล')}
@@ -670,4 +729,230 @@ PAGES.kyber25 = async () => {
     <p class="muted" style="font-size:13px">ดูตัวเลขทั้งหมดและอัตราสำเร็จของทุกโมเดลแบบสดได้ที่ <a href="/status">หน้าสถานะระบบ</a> ซึ่งคำนวณจากการใช้งานจริงของลูกค้าทุกคน</p></section>
   <section class="k25-end"><h2>ลอง Kyber 2.5 วันนี้</h2><p class="muted">แอปบนคอมจะอัปเดตเอง หรือโหลดรุ่นล่าสุดได้เลย</p><div class="k25-cta"><a class="btn blue" href="/chat">เปิดแชต</a><a class="btn out" href="/download/desktop?os=win">ดาวน์โหลดแอปคอม</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
   ${footer()}</div>`);
+  // ตัวเลขสดจาก /api/status (ของจริง ไม่ใช่ตัวเลขตั้งไว้): โมเดลที่เปิดอยู่, ปกติตอนนี้, uptime 30 วันเฉลี่ย, คำตอบสำเร็จ 24 ชม.
+  api('/status').then(st => {
+    const ms = st?.models || []; if (!ms.length) return;
+    const okNow = ms.filter(m => m.state === 'ok').length, up = ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length;
+    const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
+    const el = $('#k25ls'); if (!el) return;
+    el.innerHTML = `<div><b>${ms.length}</b><small>โมเดลที่เปิดให้ใช้</small></div><div><b>${okNow}/${ms.length}</b><small>ทำงานปกติตอนนี้</small></div><div><b>${up.toFixed(1)}%</b><small>uptime เฉลี่ย 30 วัน</small></div>${ok24 != null ? `<div><b>${ok24.toFixed(1)}%</b><small>คำตอบสำเร็จ 24 ชม.</small></div>` : ''}`;
+    $('#k25live').hidden = false;
+  }).catch(() => {});
+};
+
+// ---------- สรุปปีของฉัน: ตัวเลขจริงของบัญชีนี้ (/api/recap) · บันทึกเป็นรูป 1080×1350 หรือแชร์พร้อมลิงก์ชวนเพื่อน ----------
+PAGES.recap = async () => {
+  if (!me) return go('/login?next=/recap');
+  const r = await api('/recap' + (qs().get('year') ? '?year=' + encodeURIComponent(qs().get('year')) : '')), n = x => (+x || 0).toLocaleString('en-US');
+  const tok = r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + ' พันล้าน' : r.tokens >= 1e6 ? (r.tokens / 1e6).toFixed(1) + ' ล้าน' : n(r.tokens);
+  const link = `${location.origin}/login?ref=${encodeURIComponent(r.ref || me.ref_code || '')}`;
+  const stats = [[n(r.requests), 'ครั้งที่ใช้ AI'], [tok, 'token ที่ประมวลผล'], [n(r.active_days), 'วันที่เข้ามาใช้'], [n(r.streak), 'วันติดกันมากสุด'],
+    ...(r.chats ? [[n(r.chats), 'แชต']] : []), ...(r.images ? [[n(r.images), 'รูปที่สร้าง']] : []), ...(r.agent_tasks ? [[n(r.agent_tasks), 'งาน Agent']] : []), ...(r.videos ? [[n(r.videos), 'วิดีโอ']] : [])].slice(0, 6);
+  if (!r.requests) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>สรุปปี ${r.year}</h1><p>ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p></section><a class="btn blue" href="/chat">เริ่มแชต</a></div>`);
+  page(nav() + `<div class="wrap rc" style="max-width:620px">
+    <section class="hero" style="padding:44px 0 12px"><h1>สรุปปี ${r.year} ของคุณ</h1><p class="muted">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p></section>
+    <div class="rc-card"><div class="rc-g">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${r.top_models.length ? `<div class="rc-m"><small>โมเดลที่ใช้บ่อย</small>${r.top_models.map((m, i) => `<div><i>${i + 1}</i>${esc(m.name)}<em>${n(m.n)} ครั้ง</em></div>`).join('')}</div>` : ''}</div>
+    <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap"><button class="btn blue" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
+    <p class="muted" style="font-size:13px;margin-top:10px">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></div>
+    <style>.rc-card{border-radius:22px;padding:22px;background:linear-gradient(rgb(var(--bg1)),rgb(var(--bg1))) padding-box,conic-gradient(from 210deg,#7fe3f2,#a9adff,#f2a3cf,#f6dca0,#7fe3f2) border-box;border:1.5px solid transparent}
+    .rc-g{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}.rc-g b{display:block;font:700 32px/1.1 var(--display);letter-spacing:-.5px}.rc-g span{font-size:13.5px;color:rgba(var(--ov),.6)}
+    .rc-m{margin-top:20px;border-top:1px solid var(--hair);padding-top:14px}.rc-m small{color:rgba(var(--ov),.6)}.rc-m div{display:flex;gap:10px;align-items:baseline;padding:6px 0}.rc-m i{font-style:normal;color:rgba(var(--ov),.6);width:14px}.rc-m em{margin-left:auto;font-style:normal;color:rgba(var(--ov),.6);font-size:13px}</style>`);
+  const draw = async () => {
+    await document.fonts?.ready; const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    const glow = (cx, cy, rad, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); };
+    glow(120, 80, 620, 'rgba(127,227,242,.16)'); glow(1000, 420, 640, 'rgba(242,163,207,.13)');
+    const foil = x.createLinearGradient(80, 0, 1000, 0); ['#7fe3f2', '#a9adff', '#f2a3cf', '#f6dca0'].forEach((cl, i) => foil.addColorStop(i / 3, cl));
+    const F = (w, s) => `${w} ${s}px Anuphan, sans-serif`;
+    x.fillStyle = '#e8e8e8'; x.font = F(600, 30); x.fillText('Kyber', 80, 110);
+    x.fillStyle = '#fff'; x.font = F(700, 92); x.fillText('ปี ' + r.year, 80, 250); x.fillStyle = foil; x.fillText('ของฉัน', 80 + x.measureText('ปี ' + r.year + ' ').width, 250);
+    stats.forEach(([v, l], i) => { const cx = 80 + (i % 2) * 470, cy = 400 + Math.floor(i / 2) * 190; x.fillStyle = '#fff'; x.font = F(700, 76); x.fillText(v, cx, cy); x.fillStyle = '#a8a8a8'; x.font = F(500, 30); x.fillText(l, cx, cy + 48); });
+    let y = 400 + Math.ceil(stats.length / 2) * 190 + 20;
+    if (r.top_models.length) { x.fillStyle = '#8d8d8d'; x.font = F(600, 28); x.fillText('โมเดลที่ใช้บ่อย', 80, y); r.top_models.forEach((m, i) => { x.fillStyle = '#fff'; x.font = F(600, 36); x.fillText(`${i + 1}. ${m.name}`, 80, y + 60 + i * 56); }); }
+    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText('ลองฟรีที่ ' + location.host, W / 2, H - 98);
+    return new Promise(res => c.toBlob(res, 'image/png'));
+  };
+  $('#rcimg').onclick = async () => { const b = await draw(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kyber-${r.year}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };
+  $('#rcsh').onclick = async () => {
+    const text = `ปี ${r.year} ฉันใช้ AI ใน Kyber ไป ${n(r.requests)} ครั้ง ลองดูได้ที่`;
+    try { const b = await draw(), f = new File([b], `kyber-${r.year}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f], text, url: link }); if (navigator.share) return await navigator.share({ text, url: link }); } catch (e) { if (e?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text + ' ' + link); toast('คัดลอกข้อความพร้อมลิงก์แล้ว'); } catch { prompt('คัดลอกลิงก์', link); }
+  };
+};
+
+// ---------- Kyber Cut: ตัดต่อวิดีโอพูด (add-on) · ตัดช่องเงียบในเบราว์เซอร์ → ตัวตัดต่อ · AI ตัดคลิปใน Cowork · panel Premiere Pro ----------
+// ตัดเงียบใช้แกนเดียวกับ panel ใน Premiere (/cutcore.js) · เสียงถอดในเครื่อง (WebAudio) ไม่อัปโหลดวิดีโอ
+PAGES.cut = async () => {
+  ICONS.scissors ||= '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4 19.5 18M8.6 15.6 19.5 6"/>';
+  let s = null, off = false;
+  if (me) { try { s = await api('/cut'); } catch (x) { if (/ไม่พบ|404/.test(x.message)) off = true; else throw x; } }
+  if (off) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>Kyber Cut</h1><p class="muted">ยังไม่เปิดให้บริการ</p></section></div>`);
+  const day = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), baht = n => '฿' + (+n).toLocaleString('en-US');
+  const ok = !!s?.active, planName = { trial: 'ทดลองใช้', month: 'รายเดือน', year: 'รายปี' };
+  const pill = ok ? `<span class="kc-pill ${s.plan === 'trial' ? 'amber' : 'green'}">${planName[s.plan]} · ถึง ${day(s.until)}</span>` : '';
+  const AI_PROMPT = 'ตัดคลิปสั้นแนวตั้ง 9:16 จากวิดีโอที่แนบ: เลือกช่วงที่น่าสนใจที่สุด 3 คลิป คลิปละ 30–60 วินาที ใส่ซับไทย ตัดคำ เอ่อ อ่า และช่วงเงียบออก';
+  const access = !me ? `<div class="kc-card"><b>เข้าสู่ระบบเพื่อเริ่มใช้</b><p class="muted">ทดลองฟรี 7 วัน ไม่ต้องใช้เงินใน Wallet</p><a class="btn blue" href="/login?next=/cut">เข้าสู่ระบบ</a></div>`
+    : ok ? '' : `<div class="kc-card" id="kcAccess">
+      ${s.trialUsed ? `<b>${s.until ? 'สิทธิ์ใช้ Kyber Cut หมดเมื่อ ' + day(s.until) : 'เลือกแพ็กเกจ Kyber Cut'}</b>` : `<b>ทดลองฟรี 7 วัน</b><p class="muted">ใช้ได้ครบทุกเครื่องมือ ถอดเสียงได้ 3 ชม. ใช้ได้ครั้งเดียวต่อบัญชี ไม่ต้องใช้เงินใน Wallet</p><button class="btn blue" id="kcTrial">เริ่มทดลองฟรี</button>`}
+      <div class="kc-buy">
+        <button class="kc-p" data-buy="month"><b>${baht(s.prices.month)}</b><span>ต่อ 30 วัน</span></button>
+        <button class="kc-p" data-buy="year"><b>${baht(s.prices.year)}</b><span>ต่อ 365 วัน · ถูกกว่ารายเดือน ${baht(s.prices.month * 12 - s.prices.year)}</span></button>
+      </div>
+      <p class="muted kc-sm">จ่ายจาก Wallet (มี ${baht(Math.floor((s.balance || 0) * 100) / 100)}) · <a href="/plans?topup=1">เติม Wallet</a> · รวม AI 60 ชม./เดือน</p></div>`;
+  const renew = ok && s.plan !== 'trial' ? `<p class="muted kc-sm">ต่ออายุ: <button class="kc-link" data-buy="month">${baht(s.prices.month)} / 30 วัน</button> · <button class="kc-link" data-buy="year">${baht(s.prices.year)} / 365 วัน</button> (ต่อจากวันหมดเดิม)</p>` : '';
+  const PS = window.CutCore?.PRESETS || {};
+  page(nav() + `<div class="wrap kc">
+    <header class="kc-top"><div><h1>Kyber Cut</h1><p class="muted">ตัดต่อวิดีโอพูดให้กระชับ: ตัดช่องเงียบอัตโนมัติ ให้ AI ทำคลิปสั้น และใช้ใน Premiere Pro ได้</p></div>${pill}</header>
+    ${access}${renew}
+    <section class="kc-tools">
+      <button class="kc-tool" id="kcSil" type="button"><span class="kc-ic">${ic('scissors')}</span><b>ตัดช่องเงียบ</b><span>เลือกวิดีโอในเครื่อง ตัดช่วงเงียบออกอัตโนมัติ แล้วแก้ต่อในตัวตัดต่อ</span><em>ประมวลผลในเครื่อง ไม่อัปโหลด</em></button>
+      <a class="kc-tool" id="kcAi" href="/chat?mode=cowork&text=${encodeURIComponent(AI_PROMPT)}"><span class="kc-ic">${ic('sparkles')}</span><b>AI ตัดคลิปอัตโนมัติ</b><span>AI ดูวิดีโอ เลือกช่วงเด็ด ทำคลิปสั้น 9:16 พร้อมซับไทย แล้วแก้ในตัวตัดต่อได้</span><em>ใช้ Kyber Harness</em></a>
+      <a class="kc-tool" href="#kcPr"><span class="kc-ic">${ic('layers')}</span><b>Premiere Pro</b><span>panel ตัดช่องเงียบทั้ง Sequence ทุกแทร็ก ได้ Sequence ใหม่ ของเดิมไม่ถูกแตะ</span><em>Windows · Premiere 2020+</em></a>
+    </section>
+    <input type="file" id="kcFile" accept="video/*,audio/*" hidden>
+    <section class="kc-work" id="kcWork" hidden>
+      <div class="kc-head"><div><small>กำลังตัด</small><b id="kcName"></b></div><button class="kc-link" id="kcOther" type="button">เลือกไฟล์อื่น</button></div>
+      <p class="muted" id="kcStatus" role="status"></p>
+      <div id="kcRes" hidden>
+        <div class="kc-stage"><video id="kcVid" playsinline controls></video></div>
+        <label class="kc-chk"><input type="checkbox" id="kcSkip" checked> ข้ามช่วงที่จะตัดตอนเล่น (ฟังผลลัพธ์ก่อนส่งออก)</label>
+        <canvas id="kcWave" height="88" aria-label="ระดับเสียงของทั้งไฟล์ ช่วงสีแดงคือช่วงที่จะตัด"></canvas>
+        <div class="kc-legend"><span><i class="k"></i>เก็บ</span><span><i class="r"></i>ตัดออก</span><span class="sp">แตะกราฟเพื่อตั้งเกณฑ์เสียง · แตะสองครั้งเพื่อกระโดดไปเวลานั้น</span></div>
+        <div class="kc-stats"><div><small>จุดตัด</small><b id="kcCuts">0</b></div><div><small>ความยาว</small><b id="kcLen">0:00</b></div><div><small>สั้นลง</small><b id="kcSaved" class="g">0:00</b></div></div>
+        <div class="kc-seg" id="kcPresets" role="radiogroup" aria-label="สไตล์งาน">${Object.keys(PS).map(k => { const l = PS[k].label.split(' · '); return `<button type="button" role="radio" data-p="${k}"><b>${esc(l[0])}</b><small>${esc(l[1] || 'เงียบเกิน ' + PS[k].minSilence + ' วิ')}</small></button>`; }).join('')}</div>
+        <details class="kc-fine"><summary>ปรับละเอียด</summary>
+          <label>เกณฑ์เสียง <span id="kvDb"></span><span class="kc-row"><input type="range" id="kfDb" min="-60" max="-15" step="1"><button class="kc-link" id="kcAuto" type="button">อัตโนมัติ</button></span></label>
+          <label>ตัดช่องเงียบที่ยาวกว่า <span id="kvSil"></span><input type="range" id="kfSil" min="0.1" max="3" step="0.05"></label>
+          <label>เผื่อหัวท้ายเสียงพูด <span id="kvPad"></span><input type="range" id="kfPad" min="0" max="0.5" step="0.01"></label>
+          <label>ไม่นับเสียงที่สั้นกว่า <span id="kvMin"></span><input type="range" id="kfMin" min="0" max="0.6" step="0.01"></label>
+        </details>
+        <div class="kc-act"><button class="btn blue" id="kcEdit" type="button">เปิดในตัวตัดต่อ</button><span class="muted kc-sm">ใส่ซับ ข้อความ เพลง แล้วส่งออกเป็นวิดีโอได้ในตัวตัดต่อ</span></div>
+      </div>
+    </section>
+    <h2>กำลังพัฒนา</h2>
+    <ul class="kc-l soon"><li>ถอดเสียงภาษาไทย และตัดคำ "เอ่อ อ่า อืม" ในหน้านี้และใน Premiere</li><li>ตัดต่อด้วยการลบข้อความใน transcript</li><li>ซับไทยลง Timeline ของ Premiere · Marker แบ่งบท · AI เลือกช่วงทำคลิปสั้น 9:16 ใน Premiere</li></ul>
+    <h2 id="kcPr">ใช้ใน Premiere Pro</h2>
+    <ol class="kc-l"><li>ต้องใช้ Windows และ Premiere Pro 2020 ขึ้นไป</li><li>ติดตั้ง <a href="/#download">แอป Kyber บนคอม</a> แล้วเข้าสู่ระบบ</li><li>ปิด Premiere คลิกขวาไอคอน Kyber ที่ถาดมุมจอ เลือก "ติดตั้ง Kyber Cut ใน Premiere Pro"</li><li>เปิด Premiere ไปที่ Window → Extensions → Kyber Cut</li></ol>
+    <style>
+    .kc{max-width:760px;padding-bottom:64px}.kc h2{font:600 17px/1.3 var(--display);margin:36px 0 10px}.kc-sm{font-size:13px}
+    .kc-top{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;padding:40px 0 16px}.kc-top h1{font:700 clamp(32px,5vw,48px)/1.05 var(--display);letter-spacing:-.025em;margin:0 0 8px}.kc-top p{margin:0;max-width:520px}
+    .kc-pill{flex:none;border:1px solid var(--hair);border-radius:999px;padding:4px 12px;font-size:12.5px;white-space:nowrap;margin-top:8px}.kc-pill.green{color:#3ccf8e;border-color:rgba(60,207,142,.35)}.kc-pill.amber{color:#f3b45a;border-color:rgba(243,180,90,.4)}
+    .kc-card{border:1px solid var(--hair);border-radius:18px;padding:20px;margin:8px 0 12px}.kc-card>b{display:block;font-size:16px;margin-bottom:4px}.kc-card p{margin:0 0 12px}
+    .kc-buy{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}.kc-p{text-align:left;border:1px solid var(--hair);background:none;border-radius:14px;padding:14px;cursor:pointer;color:inherit;font:inherit}.kc-p:hover{border-color:rgba(var(--ov),.35)}.kc-p b{display:block;font:700 22px/1.2 var(--display)}.kc-p span{font-size:13px;color:rgba(var(--ov),.6)}
+    .kc-link{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(var(--ov),.3);cursor:pointer}
+    .kc-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.kc-tool{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--hair);border-radius:18px;padding:18px;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:none;min-height:180px}
+    .kc-tool:hover{border-color:rgba(var(--ov),.35)}.kc-tool b{font-size:16px}.kc-tool span{font-size:13.5px;color:rgba(var(--ov),.65);line-height:1.5}.kc-tool em{margin-top:auto;font-style:normal;font-size:12px;color:rgba(var(--ov),.45)}.kc-ic{width:34px;height:34px;border-radius:999px;border:1px solid var(--hair);display:grid;place-items:center;margin-bottom:4px}
+    .kc-work{border:1px solid var(--hair);border-radius:18px;padding:18px;margin-top:12px}.kc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kc-head small{display:block;font-size:12px;color:rgba(var(--ov),.5)}.kc-head b{display:block;word-break:break-all}
+    .kc-stage{background:#000;border:1px solid var(--hair);border-radius:14px;overflow:hidden;margin-top:12px}.kc-stage video{display:block;width:100%;max-height:52vh;background:#000}
+    .kc-chk{display:flex;gap:8px;align-items:center;font-size:13px;color:rgba(var(--ov),.7);margin:10px 0}
+    #kcWave{display:block;width:100%;height:88px;border:1px solid var(--hair);border-radius:12px;background:rgba(var(--ov),.02);cursor:crosshair}
+    .kc-legend{display:flex;gap:12px;align-items:center;font-size:11.5px;color:rgba(var(--ov),.5);margin-top:6px}.kc-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.kc-legend .k{background:rgb(var(--ov))}.kc-legend .r{background:#ff5a4e;opacity:.6}.kc-legend .sp{margin-left:auto}
+    .kc-stats{display:flex;border-top:1px solid var(--hair);margin-top:12px;padding-top:10px}.kc-stats div{flex:1}.kc-stats small{display:block;font-size:12px;color:rgba(var(--ov),.5)}.kc-stats b{font:600 17px/1.3 'JetBrains Mono',monospace}.kc-stats .g{color:#3ccf8e}
+    .kc-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.kc-seg button{text-align:left;border:1px solid var(--hair);background:none;color:inherit;font:inherit;border-radius:12px;padding:9px 11px;cursor:pointer}.kc-seg button b{display:block;font-size:13.5px}.kc-seg button small{font-size:11.5px;color:rgba(var(--ov),.5)}.kc-seg button[aria-checked=true]{border-color:rgb(var(--ov));background:rgba(var(--ov),.05)}
+    .kc-fine{margin-top:12px}.kc-fine summary{cursor:pointer;font-size:13px;color:rgba(var(--ov),.6)}.kc-fine label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:rgba(var(--ov),.65);margin-top:10px}.kc-fine label>input,.kc-fine .kc-row{grid-column:1/-1}.kc-row{display:flex;gap:10px;align-items:center}.kc-fine input[type=range]{width:100%;accent-color:rgb(var(--ov))}
+    .kc-act{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+    .kc-l{padding-left:20px;line-height:1.75;margin:0}.kc-l.soon{color:rgba(var(--ov),.6)}
+    @media(max-width:640px){.kc-tools{grid-template-columns:1fr}.kc-tool{min-height:0}.kc-seg{grid-template-columns:1fr 1fr}.kc-buy{grid-template-columns:1fr}.kc-top{flex-direction:column;gap:4px}.kc-legend .sp{display:none}}
+    </style>
+  </div>`);
+
+  // ── ซื้อ / ทดลอง
+  $('#kcTrial')?.addEventListener('click', async e => { e.target.disabled = true; try { await api('/cut/trial', { method: 'POST' }); toast('เริ่มทดลอง Kyber Cut แล้ว', 'ok'); PAGES.cut(); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } });
+  app.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.buy, price = s.prices[k];
+    if (!await confirmSheet(`จ่าย ${baht(price)} จาก Wallet เพื่อใช้ Kyber Cut ${k === 'year' ? '365' : '30'} วัน?`, { title: 'ซื้อ Kyber Cut', ok: 'จ่ายเลย', cancel: 'ยกเลิก' })) return;
+    b.disabled = true;
+    try { const r = await api('/cut/buy', { method: 'POST', body: { plan: k } }); toast('ใช้ได้ถึง ' + day(r.until), 'ok'); PAGES.cut(); }
+    catch (x) { b.disabled = false; toast(x.message, 'bad'); if (/ไม่พอ/.test(x.message)) setTimeout(() => go('/plans?topup=1'), 1200); }
+  });
+  const need = e => { if (ok) return false; e?.preventDefault(); toast(me ? 'เริ่มทดลองหรือซื้อ Kyber Cut ก่อน' : 'เข้าสู่ระบบก่อน', 'bad'); $('#kcAccess, .kc-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; };
+  $('#kcAi').onclick = e => need(e);
+
+  // ── ตัดช่องเงียบ
+  const C = window.CutCore, st = { file: null, url: '', db: null, dur: 0, w: 0, h: 0, preset: 'vlog', auto: true, keep: [], sum: null, wave: null };
+  try { st.preset = localStorage.getItem('kc.preset') || 'vlog'; } catch { /* ไม่มีที่เก็บ */ }
+  const F = { db: $('#kfDb'), sil: $('#kfSil'), pad: $('#kfPad'), min: $('#kfMin') };
+  const say = t => { $('#kcStatus').textContent = t; };
+  $('#kcSil').onclick = () => { if (!need()) $('#kcFile').click(); };
+  $('#kcOther').onclick = () => $('#kcFile').click();
+  $('#kcFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 1.5 * 1024 ** 3) return toast('ไฟล์ใหญ่เกิน 1.5 GB สำหรับเบราว์เซอร์ ใช้ panel ใน Premiere Pro หรือแบ่งไฟล์ก่อน', 'bad');
+    if (st.url) URL.revokeObjectURL(st.url);
+    Object.assign(st, { file: f, url: URL.createObjectURL(f), db: null, keep: [] });
+    $('#kcWork').hidden = false; $('#kcRes').hidden = true; $('#kcName').textContent = f.name; say('กำลังอ่านเสียงในเครื่อง… (ไฟล์ยาวอาจใช้เวลาสักครู่)');
+    $('#kcWork').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try {
+      const v = $('#kcVid'); v.src = st.url;
+      const meta = new Promise(r => { v.onloadedmetadata = () => r(); v.onerror = () => r(); setTimeout(r, 8000); });
+      const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext, ctx = new AC(1, 8000, 8000);
+      let ab; try { ab = await f.arrayBuffer(); } catch { throw new Error('mem'); }
+      const buf = await new Promise((r, j) => { const p = ctx.decodeAudioData(ab, r, j); if (p?.then) p.then(r, j); }); ab = null;
+      await meta; st.w = v.videoWidth || 0; st.h = v.videoHeight || 0;
+      const n = buf.numberOfChannels, len = buf.length, mono = new Float32Array(len);
+      for (let c = 0; c < n; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / n; }
+      st.db = C.envelope(mono, buf.sampleRate); st.dur = buf.duration; st.autoDb = C.autoThreshold([st.db]); st.wave = C.bins(st.db, 900);
+      say(''); $('#kcRes').hidden = false; applyPreset(st.preset);
+    } catch (x) { say(x.message === 'mem' ? 'อ่านไฟล์ไม่ได้ (หน่วยความจำไม่พอ) ลองไฟล์ที่เล็กลง หรือใช้ panel ใน Premiere Pro' : 'อ่านเสียงจากไฟล์นี้ไม่ได้ (ไฟล์อาจไม่มีเสียง หรือเบราว์เซอร์ไม่รองรับชนิดไฟล์) ลองแปลงเป็น MP4 ก่อน'); }
+  };
+  const markPreset = () => app.querySelectorAll('#kcPresets [data-p]').forEach(b => b.setAttribute('aria-checked', b.dataset.p === st.preset ? 'true' : 'false'));
+  function applyPreset(k) { const p = C.PRESETS[k]; if (!p) return; st.preset = k; try { localStorage.setItem('kc.preset', k); } catch { /* ไม่เป็นไร */ } F.sil.value = p.minSilence; F.pad.value = p.pad; F.min.value = p.minSpeech; st.auto = true; markPreset(); replan(); }
+  app.querySelectorAll('#kcPresets [data-p]').forEach(b => b.onclick = () => applyPreset(b.dataset.p));
+  const sec = v => (+v).toFixed(2).replace(/0$/, '') + ' วิ';
+  function replan() {
+    if (!st.db) return;
+    const th = st.auto ? st.autoDb : +F.db.value; if (st.auto) F.db.value = th;
+    st.keep = C.speech(st.db, { threshold: th, minSilence: +F.sil.value, pad: +F.pad.value, minSpeech: +F.min.value }); st.sum = C.summary(st.keep, st.dur); st.th = th;
+    $('#kvDb').textContent = th + ' dB' + (st.auto ? ' · อัตโนมัติ' : ''); $('#kcAuto').hidden = st.auto;
+    $('#kvSil').textContent = sec(F.sil.value); $('#kvPad').textContent = sec(F.pad.value); $('#kvMin').textContent = sec(F.min.value);
+    $('#kcCuts').textContent = st.sum.cuts; $('#kcLen').textContent = C.fmt(st.dur) + ' → ' + C.fmt(st.sum.after); $('#kcSaved').textContent = C.fmt(st.sum.saved);
+    $('#kcEdit').disabled = !st.keep.length; draw();
+  }
+  F.db.oninput = () => { st.auto = false; replan(); };
+  [F.sil, F.pad, F.min].forEach(el => el.oninput = () => { st.preset = ''; markPreset(); replan(); });
+  $('#kcAuto').onclick = () => { st.auto = true; replan(); };
+  const LO = -70, HI = -6;
+  function draw() {
+    const c = $('#kcWave'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !st.sum) return;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ink = getComputedStyle(document.body).color || '#f2f2f2', x = t => t / st.dur * w, rm = st.sum.removed;
+    g.fillStyle = 'rgba(255,90,78,.14)'; rm.forEach(r => g.fillRect(x(r[0]), 0, Math.max(1, x(r[1]) - x(r[0])), h));
+    const n = st.wave.length, bw = w / n; let ri = 0;
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * st.dur; while (ri < rm.length && rm[ri][1] <= t) ri++; const off = ri < rm.length && rm[ri][0] <= t, v = Math.max(0, Math.min(1, (st.wave[i] - LO) / (HI - LO))), bh = Math.max(1, v * (h - 8));
+      g.fillStyle = off ? 'rgba(255,90,78,.6)' : ink; g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 0.3), bh); }
+    const ty = (1 - (st.th - LO) / (HI - LO)) * (h - 8) / 2; g.strokeStyle = 'rgba(243,180,90,.9)'; g.setLineDash([3, 3]);
+    [ty, h - ty].forEach(y => { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(w, y + 0.5); g.stroke(); });
+    const v = $('#kcVid'); if (v.duration) { g.setLineDash([]); g.strokeStyle = ink; g.beginPath(); g.moveTo(x(v.currentTime) + 0.5, 0); g.lineTo(x(v.currentTime) + 0.5, h); g.stroke(); }
+  }
+  $('#kcWave').onclick = e => { if (!st.sum) return; const r = e.currentTarget.getBoundingClientRect(), y = Math.abs(e.clientY - r.top - r.height / 2); st.auto = false; F.db.value = Math.max(-60, Math.min(-15, Math.round(HI - y / ((r.height - 8) / 2) * (HI - LO)))); replan(); };
+  $('#kcWave').ondblclick = e => { const r = e.currentTarget.getBoundingClientRect(), v = $('#kcVid'); if (st.dur) v.currentTime = (e.clientX - r.left) / r.width * st.dur; };
+  // เล่นแบบข้ามช่วงที่จะตัด: ฟังผลลัพธ์จริงก่อนเปิดตัวตัดต่อ
+  const v = $('#kcVid'); let raf = 0;
+  const tick = () => { if (st.sum && $('#kcSkip').checked && !v.paused) { const t = v.currentTime, r = st.sum.removed.find(q => t >= q[0] && t < q[1] - 0.02); if (r) v.currentTime = Math.min(st.dur, r[1]); } draw(); raf = v.paused ? 0 : requestAnimationFrame(tick); };
+  v.onplay = () => { if (!raf) raf = requestAnimationFrame(tick); }; v.onseeked = draw;
+  addEventListener('resize', draw);
+
+  // ── เปิดในตัวตัดต่อเดิม (ClipEditor): ช่วงที่เก็บ = ชิ้นวิดีโอบนไทม์ไลน์ · บันทึกงานในเบราว์เซอร์ตามชื่อ+ขนาดไฟล์
+  const loadJs = src => document.querySelector(`script[src="${src}"]`) ? Promise.resolve() : new Promise((r, j) => { const el = document.createElement('script'); el.src = src; el.onload = r; el.onerror = () => j(new Error('โหลดตัวตัดต่อไม่สำเร็จ')); document.head.append(el); });
+  $('#kcEdit').onclick = async () => {
+    if (!st.keep.length) return;
+    try { for (const f of ['/clipkit.js', '/clipcanvas.js', '/clipeditor.js']) await loadJs(f); } catch (x) { return toast(x.message, 'bad'); }
+    const key = 'kc.proj:' + st.file.name + ':' + st.file.size;
+    let proj = null; try { proj = JSON.parse(localStorage.getItem(key) || 'null'); } catch { proj = null; }
+    const fresh = () => ClipKit.normalize ? ClipKit.normalize(base()) : base();
+    function base() {
+      const W = st.w || 1920, H = st.h || 1080, k = Math.min(1, 1920 / Math.max(W, H));
+      return { v: 2, w: Math.round(W * k / 2) * 2, h: Math.round(H * k / 2) * 2, fps: 30, title: st.file.name.replace(/\.[^.]+$/, '') + ' · ตัดเงียบ',
+        sources: [{ id: 's1', path: st.file.name, kind: 'video', duration: st.dur, width: st.w, height: st.h }],
+        video: st.keep.map(r => ({ src: 's1', in: Math.round(r[0] * 1000) / 1000, out: Math.round(r[1] * 1000) / 1000, speed: 1, fit: 'contain', crop: { x: 0.5, y: 0.5, zoom: 1 }, transition: { type: 'none', dur: 0 } })),
+        filter: 'none', captions: { on: false, style: 'pop', words: [] }, texts: [], overlays: [], zooms: [], audio: { voice: 1, music: null, sfx: [] } };
+    }
+    if (proj && !await confirmSheet('มีงานที่แก้ค้างไว้ของไฟล์นี้ เปิดงานเดิมต่อ หรือเริ่มใหม่จากจุดตัดตอนนี้?', { title: 'เปิดงานเดิม?', ok: 'เปิดงานเดิม', cancel: 'เริ่มใหม่' })) proj = null;
+    ClipEditor.open({ projects: [{ id: 'cut', title: st.file.name, proj: proj || fresh() }],
+      resolve: p => p === st.file.name ? st.url : null,
+      pickLocal: (name, kind) => new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.accept = kind === 'audio' ? 'audio/*' : kind === 'video' ? 'video/*' : 'image/*,video/*'; i.onchange = () => { const f = i.files[0]; if (!f) return r(null); const u = URL.createObjectURL(f); r(kind === 'video' ? u : { url: u, name: f.name, type: f.type }); }; i.click(); }),
+      save: (id, p) => { try { localStorage.setItem(key, JSON.stringify(p)); } catch { /* เต็ม: ไม่บันทึก */ } },
+    });
+  };
 };

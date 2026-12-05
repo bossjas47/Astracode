@@ -24,6 +24,7 @@ const API = (admin, loggedIn) => ({
   '/api/wallet': { balance: 120, ref_code: 'AB12', referred: 0, referred_paid: 0, bonus: 20, tx: [{ amount: 100, balance_after: 120, kind: 'topup', ref: null, created_at: Date.now() }] },
   '/api/team': { team: null }, '/api/usage/daily': { days: [{ d: Date.now() - 864e5, n: 3, units: 0.4, pct: 1.2 }], models: [{ name: 'Flash', n: 3, units: 0.4 }] }, '/api/memories': [], '/api/tasks': [{ id: 1, prompt: 'สรุปข่าว', hour: 8 }], '/api/gift': [], '/api/docs': [], '/api/sessions': [], '/api/keys': [], '/api/keys/stats': [], '/api/admin-gate': { set: true, ok: true },
   '/api/admin/profit': { days: 30, total: { rev: 1000, earned: 900, cost: 400, profit: 500, plan: 800, wallet: 100, cash: 1000 }, real: { plan_used: 300, wallet: 80, free_credit: 20, earned: 380, cost: 400, profit: -20, plan_ahead: 500 }, plans: [{ id: 1, name: 'Pro', price: 749, subs: 2, rev: 1498, cost: 300 }], wallet: { charges: 10, api_cost: 5, topups: 100, liability: 50 }, users: [], losers: 0, models: [{ id: 1, name: 'DeepSeek Uncen', n: 100, users: 5, cost: 30, tin: 1, tout: 1, tcache: 0, ttft: 6000, ms: 30000, tps: 40 }, { id: 2, name: 'ChatGPT 6 Luna', n: 50, users: 40, cost: 1, tin: 1, tout: 1, tcache: 0 }], daily: [], forecast: null },
+  '/api/admin/winback': { segments: { paid_lapsed: { label: 'เคยจ่ายเงิน แพลนหมดแล้วไม่ต่อ', count: 3, paid: 1047, sample: [] }, free_gone: { label: 'ใช้ฟรี ไม่เคยจ่าย แล้วหายไป', count: 12, paid: 0, sample: [] } }, mail: { subject: 'Kyber: ส่วนลด 15%', html: '<p>x</p>' } }, '/api/admin/churn': [],
   '/api/admin/quality': { votes: [], reports: [], cache: [{ model_id: 1, name: 'Flash', n: 3, fresh: 100, cached: 300 }] },
   '/api/admin/settings': { env: {}, health_check: '0' }, '/api/admin/live': { accounts: [{ name: 'maxplus', keys: ['UNCEN_KEY', 'KIRO_KEY'], credits: 688, rate: 3, at: Date.now() - 3600e3, left: 650, days: 6.2, perDay: 35 }], keys: [{ k: 'UNCEN_KEY', h1: 2.26, d1: 13.2, d3: 30, d7: 51, n: 40, flagged: 3, series: Array.from({ length: 24 }, (_, i) => i % 5), fund: { credits: 300, rate: 3, at: Date.now() - 3600e3 }, left: 260, days: 8.6 }], feed: [{ id: 1, t: Date.now(), uid: 5, email: 'a@b.c', model: 'ChatGPT 6 Astra Uncen', k: 'UNCEN_KEY', src: 'api', tin: 113000, tout: 1, tc: 0, cost: 2.26, charge: null, units: 2.26, ms: 900, flag: 'gone' }], errs: [], hot: [{ uid: 5, email: 'a@b.c', plan: 'Plus', n: 40, h1: 6, d1: 13, charge: 0, units: 13, balance: 0, flagged: 3 }], losers: [{ uid: 5, email: 'a@b.c', plan: 'Plus', paid: 349, cost: 400, profit: -51 }], settings: {} }, '/api/pay': [], '/api/skills': [{ id: 1, user_id: 0, name: 'translator', description: 'แปล', content: 'x', enabled: 1 }],
 });
@@ -31,8 +32,10 @@ const PAGES = [['/', 0, 1], ['/login', 0, 0], ['/chat', 0, 1], ['/plans', 0, 1],
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {}); let failed = 0;
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
-for (const [url, admin, loggedIn] of PAGES.filter(([u]) => !ONLY || ONLY.test(u))) {
-  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = API(admin, loggedIn);
+const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => errs.push(e.message + (process.env.STACK ? ' @ ' + String(e.stack).split('\n').slice(1, 4).join(' < ') : '')));
   await page.route('**/*', r => {
@@ -44,6 +47,13 @@ for (const [url, admin, loggedIn] of PAGES.filter(([u]) => !ONLY || ONLY.test(u)
   });
   await page.goto('http://t.test' + url); await page.waitForTimeout(900);
   if (process.env.SHOTP && process.env.SHOTP === url + (loggedIn ? '' : '#guest')) await page.screenshot({ path: process.env.SHOT }); // ภาพหน้าจอหน้าเดียว (ตรวจหน้าตา)
+  if (process.env.SWEEP) { // SWEEP=<โฟลเดอร์>: ภาพเต็มหน้าที่จอ 390px ทุกหน้า + รายการ element ที่ล้นจอแนวนอน
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    const name = (url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home') + (loggedIn ? admin ? '-admin' : '' : '-guest');
+    await page.screenshot({ path: join(process.env.SWEEP, name + '.png'), fullPage: true });
+    const over = await page.evaluate(() => { const W = innerWidth, out = []; const sw = document.scrollingElement.scrollWidth; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.width && r.right > W + 1 && getComputedStyle(el).position !== 'fixed') { let p = el.parentElement, clipped = false; while (p && p !== document.body) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll' || o === 'hidden') && p.getBoundingClientRect().right <= W + 1) { clipped = o === 'hidden' ? 'cut' : true; break; } p = p.parentElement; } if (clipped !== true) out.push((clipped === 'cut' ? 'CUT ' : '') + (el.id ? '#' + el.id : el.tagName.toLowerCase()) + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' r=' + Math.round(r.right) + ' y=' + Math.round(r.top + scrollY) + ' in ' + (el.parentElement?.className || el.parentElement?.tagName || '').toString().slice(0, 40)); } } return { sw, W, out: out.slice(0, 8) }; });
+    console.log(`SWEEP ${name} scrollW=${over.sw}/${over.W}${over.out.length ? ' OVER: ' + over.out.join(', ') : ''}`);
+  }
   const text = (await page.locator('#app').innerText().catch(() => '')).trim();
   const broke = /Cannot read properties|is not defined|is not a function|โหลดนานผิดปกติ/.test(text); // หน้าที่จับ error แล้วโชว์ข้อความแทนเนื้อหา ก็นับว่าพัง
   const ok = !errs.length && text.length > 20 && !broke; if (!ok) failed++;
@@ -209,7 +219,7 @@ const FLOWS = [
     await page.fill('#t', 'แก้บั๊กในโปรเจกต์'); await page.press('#t', 'Enter'); await page.waitForTimeout(900);
     const log = await page.evaluate(() => window.__desk.slice()), text = await page.locator('#msgs').innerText(), app = calls.find(c => c.p === '/api/chats/append');
     return [!errs.length || errs.join(' | '), log.some(x => x[0] === 'key' && x[1] === 'sk-astra-abc123') || 'no API key handed to the app', log.some(x => x[0] === 'run' && x[1] === 'sonnet' && x[2] === 'edits') || 'agent not run with model slug + mode: ' + JSON.stringify(log),
-      !calls.some(c => c.p === '/api/chat') || 'went through the normal chat instead of the agent', /Agent 2 ขั้นตอน/.test(text) && /แก้บั๊ก/.test(text) || 'steps/todos not shown: ' + text.slice(0, 300),
+      !calls.some(c => c.p === '/api/chat') || 'went through the normal chat instead of the agent', /2 ขั้นตอน/.test(text) && /แก้บั๊ก/.test(text) || 'steps/todos not shown: ' + text.slice(0, 300),
       /ย้อนทั้งรอบ/.test(text) || 'undo button missing', calls.some(c => c.p === '/api/chats/append' && /แก้ src\/a.js เรียบร้อย/.test(c.body)) || 'answer not saved to chat', calls.some(c => c.p === '/api/chats/append' && /แก้บั๊กในโปรเจกต์/.test(c.body)) || 'prompt not saved first',
       log.some(x => x[0] === 'run' && x[4] === 'c55') || 'session not tied to the chat id'];
   }],
@@ -360,11 +370,14 @@ const FLOWS = [
     await g.page.evaluate(() => document.querySelector('#homeAuth [data-m=register]').click()); await g.page.waitForTimeout(150);
     const reg = await g.page.locator('#homeAuth input[autocomplete=new-password]').count();
     await g.page.fill('#homeAuth input[name=email]', 'a@b.co'); await g.page.fill('#homeAuth input[name=password]', 'longpassword1');
+    await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(200);
+    const early = g.calls.some(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body)); // ยังไม่ติ๊กยอมรับข้อตกลง = ส่งไม่ได้
+    await g.page.check('#homeAuth #agree');
     await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(300);
     const sent = g.calls.find(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body));
     const u = await open('/');
     const cta = await u.page.locator('a.btn.blue[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
-    return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
+    return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
   ['chat tools: a file the AI made shows a download button; run_python runs in the browser and sends the output back', async () => {
     const b64 = s => Buffer.from(s, 'utf8').toString('base64');
@@ -559,7 +572,7 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), !!pay || 'no /api/pay call', /name="plan_id"[\s\S]*2/.test(pay?.body || '') || 'plan id missing'];
   }],
 ];
-for (const [name, fn] of FLOWS.filter(([n]) => !ONLY || ONLY.test(n))) {
+for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) {
   let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); res = [e.message.split("\n")[0]]; }
   const bad = res.filter(x => x !== true); if (bad.length) failed++;
   console.log(`${bad.length ? 'FAIL' : 'ok  '} flow: ${name}${bad.length ? '  ' + bad.join(' · ') : ''}`);

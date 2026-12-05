@@ -112,11 +112,19 @@ async function walletOn() {
 document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
 function notice(u) {
   if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} <a class="btn out sm" href="/plans">Upgrade</a></div>`;
+    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
   if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿10)</a></div>`;
-  return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · <a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a></div>` : '';
+  return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}</div>` : '';
+}
+// แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
+function upNext(link) {
+  const n = me.next_plan; if (!n) return '';
+  const o = me.trial_offer, pct = o ? (o.pct_high && n.price >= o.high_from ? o.pct_high : o.pct) : 0, price = o ? Math.round(n.price * (100 - pct) / 100) : n.price; // โค้ดใหม่: Pro ขึ้นไปลดน้อยลง
+  const href = `/plans?plan=${n.id}${o ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
+  const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
+  return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
 function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
@@ -136,7 +144,7 @@ async function chatView(id) {
   const sideMode = curMode();
   app.innerHTML = `<div class="chat view"><aside class="side" id="side">
       <div class="side-top">
-        <a class="logo" href="/">Kyber<span class="v25">2.5</span></a>
+        <a class="logo" href="/">Kyber<span class="v25">3.0</span></a>
         <span class="side-top-acts">
           <a class="icon-btn sm ghost" href="/chat" data-chat="" aria-label="New chat" title="New chat">${ic('newchat')}</a>
           <button type="button" class="icon-btn sm ghost" id="sbtn" aria-label="Search chats">${ic('search')}</button>
@@ -177,14 +185,14 @@ async function chatView(id) {
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div>
-      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="flags" class="cflags"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
+      <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
-          <textarea id="t" rows="1" placeholder="Ask anything · type / for Skills" aria-label="Message"></textarea>
+          <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
-            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button>
+            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="c25-hint">Kyber 2.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.0 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -207,15 +215,8 @@ async function chatView(id) {
   $('#model').onchange = e => { localStorage.setItem('model', e.target.value); modelUI(); };
   if (!window.DEMO && !id && sideMode === 'chat') try { // แนะนำครั้งแรก 3 ข้อ (ครั้งเดียวต่อเครื่อง)
     if (!localStorage.getItem('onb')) { localStorage.setItem('onb', '1');
-      sheet('เริ่มใช้ Kyber', `<div class="sheet-form"><p class="sheet-msg"><b>1. เลือกโมเดลหรือปล่อย Auto</b><br>Auto เลือกโมเดลที่คุ้มสุดให้ตามความยากของคำถาม เปลี่ยนเองได้ที่ปุ่มชื่อโมเดล</p>
-        <p class="sheet-msg"><b>2. พิมพ์ / เพื่อใช้ Skill</b><br>เช่น /translator /summarizer /code-reviewer ให้ AI ทำงานตามบทบาทนั้น</p>
-        <p class="sheet-msg"><b>3. โหมด Code</b><br>ให้ AI สร้างและแก้ไฟล์จริง รันดูผลได้ทันที เปิดจากเมนู Code</p>
-        <p class="sheet-msg"><b>คุณใช้ Kyber เพื่ออะไร?</b><br><small class="muted">เลือกแล้วเราเปิด Skill ที่เหมาะให้ (ปิดได้ทีหลังที่ปุ่ม +)</small></p>
-        <div class="sheet-acts" style="flex-wrap:wrap"><button type="button" class="btn out" data-goal="code">เขียนโค้ด</button><button type="button" class="btn out" data-goal="work">งานเอกสาร/อีเมล</button><button type="button" class="btn out" data-goal="study">เรียน/หาความรู้</button><button type="button" class="btn blue x">ข้ามไปก่อน</button></div></div>`, d => d.querySelectorAll('[data-goal]').forEach(b => b.onclick = async () => {
-        const want = { code: ['code-reviewer', 'refactor-clean', 'sql-helper'], work: ['email-writer', 'summarizer', 'thai-pro-writer'], study: ['study-tutor', 'explain-simple', 'translator'] }[b.dataset.goal], all = await loadSkills();
-        chat.skills = want.map(n => all.find(s => s.name === n)?.id).filter(Boolean); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI();
-        d.remove(); toast(chat.skills.length ? 'เปิด Skill ที่เหมาะให้แล้ว' : 'ตั้งค่าเรียบร้อย', 'ok');
-      })); localStorage.setItem(WHATS_NEW, '1'); } // คนใหม่ไม่ต้องเห็น "มีอะไรใหม่"
+      // เดิม: ป๊อปอัป 'เริ่มใช้ Kyber' สอนโมเดล/Skill/โหมด Code บังหน้าจอก่อนพิมพ์อะไรเลย → ตอนนี้หน้าแชตว่างมีหัวข้อแตะแล้วส่งเลย ส่วนเคล็ดลับขึ้นหลังได้คำตอบแรก
+      localStorage.setItem(WHATS_NEW, '1'); } // คนใหม่ไม่ต้องเห็น "มีอะไรใหม่"
     else if (!localStorage.getItem(WHATS_NEW)) { localStorage.setItem(WHATS_NEW, '1'); // ผู้ใช้เดิม: บอกฟีเจอร์ใหม่ครั้งเดียว
       sheet('มีอะไรใหม่ในโหมด Code', `<div class="sheet-form">
         <p class="sheet-msg"><b>${ic('code', 'sm')} Chat กับ Code รวมหน้าเดียว</b><br>กดสลับ Chat / Code ได้เลยโดยหน้าไม่โหลดใหม่ แชตที่กำลังตอบก็ยังทำงานต่อ</p>
@@ -314,6 +315,7 @@ async function chatView(id) {
   t.onpaste = e => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
   const answer = e => { const a = askAnswer(e); if (a != null && !chat.busy) { e.preventDefault?.(); t.value = a; t.oninput(); send(); } return a != null; };
   $('#msgs').onkeydown = e => { answer(e); }; // ห้าม return ค่า: on-handler ที่คืน false = ยกเลิกปุ่มที่กด → พิมพ์ในช่องใดๆ ในรายการข้อความไม่ได้ (เช่นช่องตอบคำถามของ Agent)
+  $('#msgs').addEventListener('toggle', e => { const d = e.target; if (d?.matches?.('details.fold[data-fold]') && chat.msgs[+d.dataset.fold]) chat.msgs[+d.dataset.fold].unfold = d.open; }, true); // จำว่าเปิดรายละเอียดไว้ (ไม่พับกลับตอนวาดใหม่)
   $('#msgs').onscroll = () => { const b = $('#msgs'), sd = $('#sdown'); if (b && sd) sd.hidden = nearBottom(b); };
   $('#sdown').onclick = () => { const b = $('#msgs'); b?.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }); };
   $('#msgs').onclick = e => {
@@ -329,7 +331,7 @@ async function chatView(id) {
     if (b.dataset.branch != null && chat.id) api(`/chats/${chat.id}/branch`, { method: 'POST', body: { message_id: chat.msgs[+b.dataset.branch]?.id } }).then(r => { toast('แตกกิ่งเป็นแชตใหม่แล้ว', 'ok'); go('/chat?id=' + r.id); }).catch(x => toast(x.message, 'bad'));
     if (b.dataset.say != null) { // อ่านออกเสียงด้วยเสียงของเครื่อง (กดซ้ำ = หยุด)
       const sy = speechSynthesis; if (sy.speaking) return sy.cancel();
-      const txt = String(chat.msgs[+b.dataset.say]?.content || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#*_`>\u2063]/g, '').slice(0, 4000), ut = new SpeechSynthesisUtterance(txt);
+      const txt = String(chat.msgs[+b.dataset.say]?.content || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[![a-z]+\]/gi, ' ').replace(/[#*_`>\u2063]/g, '').slice(0, 4000), ut = new SpeechSynthesisUtterance(txt);
       ut.lang = /[\u0E00-\u0E7F]/.test(txt) ? 'th-TH' : 'en-US'; sy.speak(ut);
     }
     if (b.dataset.mem != null) remember(chat.msgs[+b.dataset.mem], b);
@@ -339,7 +341,7 @@ async function chatView(id) {
     if (b.dataset.vote != null) { const m = chat.msgs[+b.dataset.vote], v = m.vote === +b.dataset.v ? 0 : +b.dataset.v; api('/feedback', { method: 'POST', body: { message_id: m.id, vote: v } }).then(() => { m.vote = v || null; renderAll(); }).catch(x => toast(x.message, 'bad')); }
     if (b.dataset.report != null) reportMsg(chat.msgs[+b.dataset.report]);
     if (b.dataset.regen != null) send({ regenerate: true });
-    if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.focus(); t.oninput(); }
+    if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.oninput(); if (!chat.busy) send(); }
     if (b.dataset.nospace != null) { chat.spaceId = chat.spaceName = null; renderAll(); }
   };
   $('#lim').innerHTML = limHTML(me.usage); modelUI(); agRestore(); renderAll(); loadSide(); qDraw(); if (!chat.busy) setTimeout(() => qNext(chat.id), 400);
@@ -408,7 +410,10 @@ function openCanvas(code) {
 }
 
 // คำทักหน้าแชตว่าง: สุ่มทุกครั้งที่เปิด
-const HELLO = ['How can I help today?', 'What are we working on?', 'Ask me anything', 'Ready when you are', 'What’s on your mind?'];
+const HELLO = ['วันนี้ให้ช่วยอะไรดี?', 'เริ่มจากเรื่องที่อยากทำได้เลย', 'ถามอะไรก็ได้', 'พร้อมช่วยแล้ว']; // เดิมเป็นอังกฤษล้วนบนเว็บภาษาไทย (English ยังแปลให้ผ่าน i18n-en.js)
+const isNewbie = () => { try { return !localStorage.getItem('sent1'); } catch { return false; } };
+// โมเดลสำรองเมื่อคำตอบแรกล้ม: ตัวที่ใช้ได้ในแพลน ไม่ใช่ตัวที่เพิ่งล้ม ถูกสุดก่อน (เดิมมีแค่ปุ่ม Try again: ผู้ใช้ใหม่ 13% ส่งข้อความแรกแล้วไม่ได้คำตอบเลย)
+const altModel = (failedName, cur) => (me?.models || []).filter(x => !x.locked && x.id !== cur?.id && x.name !== failedName && !/image|video|tts|embed/i.test(x.name + ' ' + (x.provider || ''))).sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1))[0] || null;
 // ป้ายโมเดลบนแถบหัว: ชื่อ + สถานะจริงจากหน้าสถานะระบบ (โหลดทุก 5 นาที) · แตะ = เปิดหน้าเลือกโมเดล
 let _stat = null, _statAt = 0;
 function mpill(m) {
@@ -428,7 +433,7 @@ function modelUI() {
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
   $('#eff').innerHTML = `${effBars($('#effort').value)}${(EFFORT_INFO[$('#effort').value] || EFFORT_INFO[''])[0]}${ic('down', 'sm')}`;
-  const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'Ask anything · type / for Skills';
+  const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
@@ -615,7 +620,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -628,6 +633,49 @@ function head() {
   const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; try { const r = await api(`/chats/${chat.id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); };
 }
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
+// แถบสถานะใต้ช่องพิมพ์: Agent รอบ/ขั้น/เวลา · ความเร็ว · token รวม + แคช · บริบท (ตัวเลขจากคำตอบจริงของแชตนี้)
+const SB = { pop: false, t: 0, cost: null };
+const sbClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function sbData() {
+  const as = (chat.msgs || []).filter(m => m.role === 'assistant'), sum = k => as.reduce((a, m) => a + (+m[k] || 0), 0);
+  const tin = sum('tin'), tout = sum('tout'), tcr = Math.min(sum('tcr'), tin), last = as.at(-1), ag = last?.agent ? last : null;
+  let cx = chat.ctx?.id === chat.id ? chat.ctx : null;
+  if (!cx) { const lc = [...as].reverse().find(m => m.tctx > 0), base = s => String(s || '').replace(/ · Agent$/, ''), mm = lc && (me?.models?.find(x => x.name === base(lc.model)) || curModel?.()); if (lc) cx = { used: lc.tctx, max: (mm?.ctx_k > 0 ? mm.ctx_k : 128) * 1000 }; } // เพดานของโมเดลที่ตอบจริง (ไม่ใช่ตัวที่เลือกค้างไว้ เช่น อัตโนมัติ)
+  const tps = [...as].reverse().find(m => m.tps > 0)?.tps || 0, pct = as.reduce((a, m) => a + (m.pct > 0 ? m.pct : 0) + (m.cost?.pct > 0 ? m.cost.pct : 0), 0);
+  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming) };
+}
+function sbDraw() {
+  const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
+  const has = d.tin || d.tout || d.ag || d.cx;
+  el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
+  if (d.live && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.live && SB.t) { clearInterval(SB.t); SB.t = 0; }
+  if (!has) { el.innerHTML = ''; SB.pop = false; return; }
+  const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
+  const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', cells = [];
+  const k = t => `<span class="sb-k">${t}</span>`, v = (t, c = '') => `<b class="sb-v${c ? ' ' + c : ''}">${t}</b>`;
+  if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
+    cells.push(`<span class="sb-it sb-ag" title="${d.live ? 'Agent is working' : 'Last Agent run'}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}${k('Round')}${v(rounds)}<span class="sb-more"><i class="sb-dot" aria-hidden="true"></i>${v(steps)}${k(steps === 1 ? 'step' : 'steps')}</span>${ms ? `<span class="sb-time">${ic('clock', 'sb-ic')}${v(sbClock(ms))}</span>` : ''}</span>`); }
+  if (d.tps) cells.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}${v(Math.round(d.tps))}${k('tok/s')}</span>`);
+  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}<span class="sb-cache"><i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}<span class="sb-more">${k('cached')}</span></span></button>`);
+  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><span class="sb-more">${k('Context')}</span><i class="sb-meter" style="--p:${cp.toFixed(1)}" role="img" aria-label="Context ${cpT}% used"></i>${v(cpT + '%')}</button>` : '';
+  el.className = 'sbar' + (d.live ? ' live' : '');
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}</div>` + (SB.pop ? sbPop(d, cache) : '');
+  const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
+  const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
+}
+function sbPop(d, cache) {
+  const fresh = Math.max(0, d.tin - d.tcr), tot = d.tin + d.tout || 1, w = n => (n / tot * 100).toFixed(1) + '%', n = x => Number(x || 0).toLocaleString('en-US');
+  const money = me?.plan?.paid ? (d.pct > 0 ? `<div class="sp-r"><span>Plan limit used (this session)</span><b>+${d.pct < 0.1 ? '<0.1' : d.pct.toFixed(1)}%</b></div>` : '')
+    : `<div class="sp-r"><span>Estimated cost (Wallet)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
+  return `<div class="sb-pop" role="dialog" aria-label="Token usage"><div class="sp-h"><span>${ic('layers', 'sb-ic')}Token usage</span><b>${n(d.tin + d.tout)}</b></div>
+    <div class="sp-bar" aria-hidden="true"><i class="c" style="width:${w(d.tcr)}"></i><i class="f" style="width:${w(fresh)}"></i><i class="o" style="width:${w(d.tout)}"></i></div>
+    <div class="sp-leg"><span class="c">Cached</span><span class="f">Uncached</span><span class="o">Output</span></div>
+    <div class="sp-r"><span>Cache hit</span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></div><div class="sp-r"><span>Cached input</span><b>${n(d.tcr)}</b></div><div class="sp-r"><span>Uncached input</span><b>${n(fresh)}</b></div><div class="sp-r"><span>Output</span><b>${n(d.tout)}</b></div>
+    ${money || d.cx ? '<hr>' : ''}${money}${d.cx ? `<div class="sp-r"><span>Context</span><b>${kTok(d.cx.used)} / ${kTok(d.cx.max)}</b></div>` : ''}
+    <p class="sp-tip">A higher cache hit uses less of your limit · this chat only</p></div>`;
+}
+document.addEventListener('click', e => { if (SB.pop && !e.target.closest?.('.sb-pop')) { SB.pop = false; sbDraw(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
   const box = $('#plist'); if (!box) return;
@@ -1054,7 +1102,8 @@ async function zipFiles(i, btn) {
 // ข้อความที่ผู้ใช้เห็นในฟองแชต (ไม่มี markdown ดิบ/แท็กภายใน/ปุ่ม) + html สำหรับวางในเอกสาร
 function bubbleText(el) {
   const b = el?.querySelector(':scope > .b'); if (!b) return null;
-  b.classList.add('copying'); const text = b.innerText.replace(/\n{3,}/g, '\n\n').trim(); b.classList.remove('copying');
+  const shut = [...b.querySelectorAll('details.fold:not([open])')]; shut.forEach(d => d.open = true); // คัดลอกรายละเอียดที่พับไว้ด้วย
+  b.classList.add('copying'); const text = b.innerText.replace(/\n{3,}/g, '\n\n').trim(); b.classList.remove('copying'); shut.forEach(d => d.open = false);
   const c = b.cloneNode(true); c.querySelectorAll('button, .code-h, .mfiles').forEach(x => x.remove());
   return text ? { text, html: c.innerHTML } : null;
 }
@@ -1080,9 +1129,10 @@ function msgHTML(m, i, isNew) {
   }
   const last = i === chat.msgs.length - 1;
   const { text: tTools, files: dlFiles, py: pyCodes, mems: memSaved, approves, arts } = parseTools(m.content);
-  const { text: t00, mem } = parseMem(tTools, m.streaming), { text: t0, prompt: imgP } = parseImg(t00, m.streaming), { text: t1, asks } = parseAsk(t0, m.streaming), text = pcFmt(t1);
+  const { text: t00, mem } = parseMem(tTools, m.streaming), { text: t0, prompt: imgP } = parseImg(t00, m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
+  const fold = !m.streaming && !hasSegs(m) && typeof splitSummary === 'function' ? splitSummary(text) : null;
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
-  return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${mem ? `<div class="acts"><button data-rem="${i}">${ic('plus', 'sm')} จำไว้: ${esc(mem)}</button></div>` : ''}${sourcesHTML(m)}
+  return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : fold ? `${md(fold.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(fold.rest)}</details>` : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${mem ? `<div class="acts"><button data-rem="${i}">${ic('plus', 'sm')} จำไว้: ${esc(mem)}</button></div>` : ''}${sourcesHTML(m)}
     ${vidCards(m.content)}${ufCards(m.content)}${arts.map(a => `<button type="button" class="art-card" data-art="${a.id}" data-artv="${a.v}">${ic('code', 'sm')}<span><b>${esc(a.t)}</b><small>Artifact · v${a.v} · tap to open</small></span></button>`).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
@@ -1092,11 +1142,12 @@ function msgHTML(m, i, isNew) {
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
 const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>${ic('globe', 'sm')}<span>ค้นเว็บ · ${m.sources.length} แหล่งที่มา</span><span class="src-fav">${[...new Set(m.sources.map(x => { try { return new URL(x.url).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 4).map(h => `<i>${esc(h.replace(/^www\./, '')[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${m.sources.map((x, k) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${k + 1}</b>${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div></details>` : '';
 function renderAll() {
+  queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `New chat in <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>no workspace</button>` : 'Pick a model below and start typing'}</div>
+    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/chat?mode=cowork" title="Kyber Harness">${ic('layers', 'sm')}Harness</a></div>
-       <div class="chips">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
+       <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
   box.scrollTop = box.scrollHeight; head(); renderRich(box);
 }
 function appendMsg(m) {
@@ -1109,13 +1160,40 @@ function updateLast() {
   paintStreaming(box.lastElementChild, chat.msgs.at(-1));
   if (stick) box.scrollTop = box.scrollHeight;
 }
+// หลังได้คำตอบแรกครั้งแรก (ครั้งเดียวต่อเครื่อง): บอกว่าคุยต่อ/ปรับคำตอบได้ + แชตบันทึกไว้ + เพิ่มลงหน้าจอหลัก
+// (วัดจริง: ผู้ใช้ใหม่ที่วันแรกส่ง 2-3 ข้อความกลับมาใช้อีก 22% · ส่ง 11 ข้อความขึ้นไป 64%)
+// ถามเรื่องที่น่าจะถามซ้ำทุกวัน (ข่าว ราคา สรุปประจำวัน): เสนอให้ตั้งเป็นงานตามเวลา ครั้งเดียวต่อแชต · ข้อมูล 4 ธ.ค.: ฟีเจอร์นี้มีแล้วแต่ยังไม่มีใครตั้ง เพราะซ่อนอยู่ใน Workspace
+const SCHED_RE = /ข่าว|วันนี้|ประจำวัน|ทุกวัน|ทุกเช้า|รายวัน|ราคา(ทอง|หุ้น|น้ำมัน|คริปโต|บิทคอยน์)|ค่าเงิน|อัตราแลกเปลี่ยน|สรุปตลาด|พยากรณ์อากาศ|\b(daily|today'?s|every (day|morning))\b|\bnews\b/i;
+function schedTip() {
+  if (!me?.plan?.paid || me.plan.once) return; // งานตามเวลาเฉพาะแพลนจ่ายเงินรายเดือน (แพลนครั้งเดียวก็ไม่ได้)
+  const users = chat.msgs.filter(x => x.role === 'user'), q = String(users.at(-1)?.content || '').replace(/\[\[file:[\s\S]*$/, '').trim();
+  if (!q || q.length > 600 || !SCHED_RE.test(q) || chat.schedTipped) return;
+  try { const k = 'schtip:' + new Date().toISOString().slice(0, 10); if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
+  chat.schedTipped = true;
+  const box = $('#msgs'); if (!box) return;
+  box.insertAdjacentHTML('beforeend', `<div class="tip1" role="note"><b>${ic('clock', 'sm')} อยากได้แบบนี้ทุกวันไหม</b><p>ตั้งให้ AI ทำคำถามนี้ซ้ำตามเวลาที่เลือก ผลจะมาเป็นแชตใหม่พร้อมแจ้งเตือน ไม่ต้องพิมพ์เอง</p><div class="chips"><button type="button" data-schtip>ตั้งเวลาให้ทำทุกวัน</button></div></div>`);
+  const el = box.lastElementChild;
+  el.querySelector('[data-schtip]').onclick = () => { el.remove(); schedForm(null, [q.split(/\s+/).slice(0, 6).join(' ').slice(0, 60), q, 8]); };
+}
+function firstTip() {
+  try { if (localStorage.getItem('tip1') || chat.msgs.filter(x => x.role === 'assistant').length !== 1) return; localStorage.setItem('tip1', '1'); } catch { return; }
+  const box = $('#msgs'); if (!box) return;
+  const ios = /iPhone|iPad/i.test(navigator.userAgent) && !navigator.standalone, canInstall = typeof installEvt !== 'undefined' && installEvt;
+  box.insertAdjacentHTML('beforeend', `<div class="tip1" role="note"><b>${ic('sparkles', 'sm')} คุยต่อในแชตนี้ได้เลย</b><p>AI จำเรื่องที่คุยไว้ พิมพ์สั้น ๆ ให้ปรับคำตอบได้ทันที แชตบันทึกให้อัตโนมัติ กลับมาเปิดต่อได้จากเมนู ☰</p>
+    <div class="chips"><button type="button" data-tip="ทำให้สั้นลงและอ่านง่ายขึ้น">สั้นลง</button><button type="button" data-tip="ขอตัวอย่างเพิ่มอีก 2 แบบ">ขอตัวอย่างเพิ่ม</button>${canInstall ? `<button type="button" data-install>${ic('smartphone', 'sm')} เพิ่มลงหน้าจอหลัก</button>` : ''}</div>
+    ${ios ? '<small class="muted">เปิดเร็วขึ้นครั้งหน้า: ใน Safari แตะปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</small>' : ''}</div>`);
+  const el = box.lastElementChild;
+  el.querySelectorAll('[data-tip]').forEach(b => b.onclick = () => { if (chat.busy) return; el.remove(); const t = $('#t'); t.value = b.dataset.tip; send(); });
+  const ib = el.querySelector('[data-install]'); if (ib) ib.onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; ib.remove(); };
+  if (nearBottom(box)) box.scrollTop = box.scrollHeight;
+}
 function showErr(msg, retry) {
   // retry: true = เดาให้ว่าควรทำอะไรต่อ (มีคำถามค้าง → ต่อคำตอบ, ไม่มี → ตอบใหม่) หรือส่งฟังก์ชันมาเอง
   const fn = typeof retry === 'function' ? retry
     : retry ? () => (chat.id && chat.msgs.at(-1)?.role === 'user' ? send({ resume: true }) : send({ regenerate: true })) : null;
   // โมเดลที่เลือกมีปัญหา/ติดเพดาน: เสนอสลับเป็น Auto (ระบบเลือกตัวที่ใช้ได้) แล้วลองใหม่ในคลิกเดียว
   const sel = $('#model'), canAuto = fn && sel && sel.value !== 'auto' && [...sel.options].some(o => o.value === 'auto') && /โมเดล|model|ขัดข้อง|เพดาน|ตอบไม่ได้|timeout|ช้ากว่าปกติ/i.test(msg);
-  $('#e').innerHTML = esc(msg) + (fn ? ' <button class="btn out sm" id="retry">Try again</button>' : '') + (canAuto ? ' <button class="btn blue sm" id="retryauto">สลับเป็น Auto แล้วลองใหม่</button>' : '');
+  $('#e').innerHTML = esc(msg) + (fn ? ' <button class="btn out sm" id="retry">ลองใหม่</button>' : '') + (canAuto ? ' <button class="btn blue sm" id="retryauto">สลับเป็น Auto แล้วลองใหม่</button>' : '');
   const b = $('#retry'); if (b) b.onclick = () => { $('#e').textContent = ''; fn(); };
   const ba = $('#retryauto'); if (ba) ba.onclick = () => { sel.value = 'auto'; sel.onchange({ target: sel }); $('#e').textContent = ''; fn(); };
 }
@@ -1133,7 +1211,7 @@ function chatWorkTick() {
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(String(what).slice(0, 80))}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'Ask anything · type / for Skills'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && !!$('#t')?.value.trim(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 const CQ = new Map(), cqKey = () => chat.id || 0;
@@ -1168,7 +1246,7 @@ async function stream(body, signal, onData) {
   const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(body) });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
-    if (r.status === 429 && 'pct4h' in d) setUsage(d);
+    if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
     if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
     throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status });
   }
@@ -1219,7 +1297,7 @@ const draft = {
   set(v) { try { if (v && v.trim()) sessionStorage.setItem(this.key(), v.slice(0, 50000)); else sessionStorage.removeItem(this.key()); } catch { /* โหมดส่วนตัว/เต็ม: ข้าม */ } },
   del() { clearTimeout(chat.draftT); try { sessionStorage.removeItem(this.key()); } catch { /* ข้าม */ } },
 };
-async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '' } = {}) {
+async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null } = {}) {
   if (!regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
   if (chat.busy) { if (!regenerate && !resume && !edit_id && $('#t').value.trim()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
@@ -1236,8 +1314,9 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       localStorage.setItem('pcAgent', '0'); modelUI();
     }
   }
+  if (!regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); return tx ? agentSend(tx) : undefined; }
-  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = curModel();
+  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet ? [] : chat.files;
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
   if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน');
@@ -1246,7 +1325,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (edit_id) { /* already sliced */ } else if (resume) { if (chat.msgs.at(-1)?.role !== 'user') return; } // ต่อคำตอบ: ต้องมีคำถามค้างอยู่
   else if (regenerate) { if (chat.msgs.at(-1)?.role === 'assistant') chat.msgs.pop(); }
   else {
-    autoRetry = 0; if (!chat.pcAuto) chat.pcRound = 0; chat.pcAuto = false; if (!chat.pyAuto) chat.pyRound = 0; chat.pyAuto = false;
+    autoRetry = 0; try { localStorage.setItem('sent1', '1'); } catch { /* */ } if (!chat.pcAuto) chat.pcRound = 0; chat.pcAuto = false; if (!chat.pyAuto) chat.pyRound = 0; chat.pyAuto = false;
     draft.del(); t.value = ''; t.style.height = 'auto'; chat.images = []; chat.files = []; drawThumbs();
     chat.msgs.push({ role: 'user', content: withFiles(text || (files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้'), files), imgs: imgs.length ? imgs : null });
     appendMsg(chat.msgs.at(-1));
@@ -1276,10 +1355,10 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.model) ai.model = d.model;
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
-      if (d.t || d.th) { onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
+      if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
       if (d.error) streamErr = d.error;
-      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; }
-      if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; }
+      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
+      if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
       if (d.compacted) { toast(`ย่อแชตอัตโนมัติแล้ว (${d.why}) ข้อความเก่าถูกสรุปไว้`, 'ok'); chat.ctx = null; }
       if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI ลองย่อแชตหรือเปิดแชตใหม่', 'bad');
       if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); }
@@ -1318,6 +1397,8 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (empty && chat.msgs.at(-1) === ai) chat.msgs.pop();
   setBusy(false); renderAll();
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
+  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
+  if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ resume: true, model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
   if (streamErr) showErr(streamErr, true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {
@@ -1332,7 +1413,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
-  if (!streamErr && !aborted && !empty) setTimeout(() => qNext(chat.id), 600); else qDraw();
+  if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); schedTip(); } else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
@@ -1580,7 +1661,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const ctrl = { abort: () => { userStop = true; PCD.agent.stop(sid); } }; AGBG.set(cid, { ai, ctrl });
   setBusy(true); chat.agentBusy = true; chat.ctrl = ctrl; qDraw(); // ปุ่มหยุด = หยุด Agent · พิมพ์ระหว่างทำ = เข้าคิว
   // วาดข้อความ Agent ใหม่ทุกเหตุการณ์ (เครื่องมือ/ค่าใช้จ่าย/ข้อความ) · ช่อง "พิมพ์คำตอบ" ต้องคงข้อความ โฟกัส และตำแหน่งเคอร์เซอร์ไว้ (เดิมถูกสร้างใหม่ทุกครั้ง พิมพ์ไม่ติด)
-  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => {
+  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => { sbDraw();
     raf = 0; if (!here()) return; const box = $('#msgs'), el = box?.lastElementChild, stick = box && nearBottom(box) && !el?.querySelector('.agask input:focus'); if (!el) return;
     const inp = el.querySelector('.agask input'), keep = inp && { v: inp.value, f: document.activeElement === inp, a: inp.selectionStart, b: inp.selectionEnd };
     el.outerHTML = msgHTML(ai, chat.msgs.length - 1);
@@ -1596,7 +1677,8 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
-    if (d.type === 'usage') { ai.tin += d.usage.prompt_tokens || 0; ai.tout += d.usage.completion_tokens || 0; }
+    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
+    if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });
     if (d.type === 'text_end' && ai.content && !/\n$/.test(ai.content)) ai.content += '\n\n';
@@ -1627,7 +1709,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     await new Promise(r => setTimeout(r, w * 1000)); if (userStop) { ai.error = 'หยุดแล้ว'; break; }
     await attempt(AG_CONT);
   }
-  unsub?.(); cancelAnimationFrame(raf); AGBG.delete(cid); ai.streaming = false; ai.dur = Date.now() - ai.t0; ai.content = ai.content.trim();
+  unsub?.(); cancelAnimationFrame(raf); AGBG.delete(cid); ai.streaming = false; ai.dur = Date.now() - ai.t0; queueMicrotask(sbDraw); ai.content = ai.content.trim();
   for (const s of ai.steps) if (s.st === 'run') s.st = 'bad';
   const did = ai.steps.filter(s => !['info', 'sub'].includes(s.name)), sum = did.length ? `> Agent ${did.length} ขั้นตอน: ${[...new Set(did.map(s => s.name))].join(', ')}${ai.changed?.length ? ' · แก้ ' + ai.changed.slice(0, 10).join(', ') : ''}\n\n` : '';
   api('/chats/append', { method: 'POST', body: { chat_id: cid, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});

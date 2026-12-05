@@ -57,6 +57,7 @@ async function coworkView(id) {
   $('#cwpane').onclick = () => $('#cwside').classList.toggle('open');
   const sc = $('#cwsched'); if (sc) sc.onclick = cwSchedule;
   const t = $('#cwt'); t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; };
+  const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#cwform').requestSubmit(); } };
   $('#cwform').onsubmit = e => { e.preventDefault(); CW.busy ? cwStop() : cwSend(); };
   if (!CW.local) { $('#cwatt').onclick = () => $('#cwfile').click(); $('#cwfile').onchange = e => { cwAttach([...e.target.files]); e.target.value = ''; }; }
@@ -85,13 +86,38 @@ function cwHello() {
 // ---------- ไฟล์แนบ (คลาวด์) ----------
 async function cwAttach(list) {
   for (const f of list.slice(0, 20)) {
+    if (f.size > 8e6 || /^video\//.test(f.type)) { cwUpload(f); continue; } // วิดีโอ/ไฟล์ใหญ่: อัปตรงเข้าที่เก็บไฟล์ก่อน (ไม่เกิน ~95MB) แล้วแนบด้วยรหัส
     if (f.size > 15e6) { toast(f.name + ' ใหญ่เกิน 15MB', 'bad'); continue; }
     const buf = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     CW.pending.push({ name: f.name, b64: btoa(s), size: f.size });
   }
   cwChips();
 }
-const cwChips = () => { const c = $('#cwchips'); if (c) c.innerHTML = CW.pending.map((f, i) => `<span class="fchip">${ic(cwIcon(f.name), 'sm')}<span>${esc(f.name)}</span><button type="button" data-cwrm="${i}" aria-label="เอาออก">${ic('x', 'sm')}</button></span>`).join(''); };
+// อัปโหลดไฟล์ใหญ่พร้อมแถบความคืบหน้า · ส่งงานได้เมื่ออัปเสร็จ
+function cwUpload(f) {
+  if (f.size > 90e6) return cwUploadBig(f);
+  const item = { name: f.name, size: f.size, up: null, pct: 0 }; CW.pending.push(item); cwChips();
+  const x = new XMLHttpRequest(); x.open('POST', '/api/cowork/upload'); x.setRequestHeader('content-type', f.type || 'application/octet-stream');
+  x.upload.onprogress = e => { if (e.lengthComputable) { item.pct = Math.round(e.loaded / e.total * 100); cwChips(); } };
+  x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* ไม่ใช่ JSON */ } if (x.status === 200 && d.up) { item.up = d.up; item.pct = 100; } else { CW.pending.splice(CW.pending.indexOf(item), 1); toast(d.error || 'อัปโหลดไม่สำเร็จ', 'bad'); } cwChips(); };
+  x.onerror = () => { CW.pending.splice(CW.pending.indexOf(item), 1); toast('อัปโหลดไม่สำเร็จ ลองใหม่', 'bad'); cwChips(); };
+  x.send(f);
+}
+// ไฟล์ใหญ่ระดับ GB: แบ่งชิ้นละ 50MB อัปทีละ 3 ชิ้นพร้อมกัน (ชิ้นที่พลาดลองใหม่ 3 ครั้ง) แล้วรวมเป็นไฟล์เดียว
+async function cwUploadBig(f) {
+  if (f.size > 2e9) return toast(`${f.name} ใหญ่เกิน 2GB · ตัดเป็นหลายไฟล์ก่อน`, 'bad');
+  const item = { name: f.name, size: f.size, up: null, pct: 0 }; CW.pending.push(item); cwChips();
+  const fail = m => { CW.pending.splice(CW.pending.indexOf(item), 1); cwChips(); toast(m || 'อัปโหลดไม่สำเร็จ', 'bad'); };
+  let st; try { st = await api('/cowork/upload/start', { method: 'POST', body: { name: f.name, size: f.size, type: f.type } }); } catch (x) { return fail(x.message); }
+  const P = st.part, n = Math.ceil(f.size / P), done = new Array(n).fill(0), parts = [];
+  const q = (step, extra = '') => `/api/cowork/upload/${step}?up=${encodeURIComponent(st.up)}&id=${encodeURIComponent(st.id)}${extra}`;
+  const sendPart = i => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('PUT', q('part', '&n=' + (i + 1))); x.upload.onprogress = e => { done[i] = e.loaded; item.pct = Math.min(99, Math.round(done.reduce((a, b) => a + b, 0) / f.size * 100)); cwChips(); }; x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* ข้าม */ } x.status === 200 && d.etag ? ok(d) : no(new Error(d.error || 'HTTP ' + x.status)); }; x.onerror = () => no(new Error('เน็ตหลุด')); x.send(f.slice(i * P, Math.min(f.size, (i + 1) * P))); });
+  let next = 0;
+  const worker = async () => { while (next < n) { const i = next++; let last; for (let k = 0; k < 3; k++) { try { parts[i] = await sendPart(i); last = null; break; } catch (e) { last = e; done[i] = 0; await new Promise(r => setTimeout(r, 1500 * (k + 1))); } } if (last) throw last; } };
+  try { await Promise.all([worker(), worker(), worker()]); const d = await api(q('done').replace('/api', ''), { method: 'POST', body: { parts: parts.map(p => ({ n: p.n, etag: p.etag })) } }); item.up = d.up; item.pct = 100; cwChips(); }
+  catch (x) { fetch(q('abort'), { method: 'POST' }).catch(() => {}); fail('อัปโหลดไม่สำเร็จ: ' + x.message); }
+}
+const cwChips = () => { const c = $('#cwchips'); if (c) c.innerHTML = CW.pending.map((f, i) => `<span class="fchip">${ic(cwIcon(f.name), 'sm')}<span>${esc(f.name)}${f.pct != null && f.pct < 100 ? ` · ${f.pct}%` : ''}</span><button type="button" data-cwrm="${i}" aria-label="เอาออก">${ic('x', 'sm')}</button></span>`).join(''); };
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-cwrm]'); if (b) { CW.pending.splice(+b.dataset.cwrm, 1); cwChips(); } });
 
 // เลือกโมเดล: มาตรฐาน (Sonnet Eco) หรือแรงกว่าสำหรับงานยาก/รายงานใหญ่ (หักลิมิตมากกว่า)
@@ -125,7 +151,8 @@ function cwLive(hid) {
 async function cwSend() {
   const t = $('#cwt'), text = t.value.trim(); if (!text) return;
   if (CW.local) return cwLocalSend(text);
-  const files = CW.pending.map(f => ({ name: f.name, b64: f.b64 })); cwBusy(true);
+  if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
+  const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
   try {
     if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
@@ -153,12 +180,13 @@ function cwPaint() {
   $('#cwtitle').textContent = CW.title || 'Kyber Harness'; document.title = (CW.title || 'Kyber Harness') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '';
   for (const e of CW.ev) {
-    if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
-    else if (e.type === 'text') h += `<div class="cw-say">${md(e.text)}</div>`;
+    if (e.type === 'user' && /^\[แก้คลิปเอง\]/.test(e.text)) h += `<div class="msg user"><div class="b">${ic('pen', 'sm')} แก้คลิปเองแล้ว · เรนเดอร์ใหม่: ${esc((e.text.match(/only=\[([^\]]*)\]/) || [])[1]?.replace(/"/g, '').replace(/,/g, ', ') || 'ทุกคลิป')}</div></div>`; // คำสั่งภายในจากหน้าแก้คลิป: โชว์สั้นๆ
+    else if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
+    else if (e.type === 'text') h += `<div class="cw-say">${md(vidStrip(e.text))}${vidCards(e.text)}</div>`;
     else if (e.type === 'think') h += `<details class="cw-think"><summary>${ic('bulb', 'sm')} Thinking</summary><p>${esc(e.text.slice(0, 3000))}</p></details>`;
     else if (e.type === 'tool' && e.name !== 'todo_write') { const r = res.get(e.id), st = r ? (r.ok === false ? 'bad' : 'ok') : CW.status === 'running' ? 'run' : 'bad';
       h += `<details class="cw-tool ${st}"><summary>${st === 'run' ? '<span class="cw-spin"></span>' : ic(st === 'ok' ? 'check' : 'x', 'sm')} ${esc(TOOL_TH[e.name] || e.name)} <small>${esc(cwArg(e))}</small></summary><div class="cw-req"><small class="muted">Request</small><pre>${esc(JSON.stringify(e.args || {}, null, 2).slice(0, 4000))}</pre>${r?.preview ? `<small class="muted">Result</small><pre>${esc(String(r.preview).slice(0, 3000))}</pre>` : ''}</div></details>`; }
-    else if (e.type === 'video') h += `<figure class="cw-shot"><video src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}" controls playsinline preload="metadata"></video><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
+    else if (e.type === 'video') h += `<figure class="cw-shot"><video src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}"${CW.files.some(f => f.path === e.path.replace(/\.mp4$/, '.jpg')) ? ` poster="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path.replace(/\.mp4$/, '.jpg'))}"` : ''} controls style="max-height:min(62vh,560px);width:auto;max-width:100%;display:block;margin:0 auto" playsinline preload="metadata"></video><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
     else if (e.type === 'shot') h += `<figure class="cw-shot"><img src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}" alt="ภาพหน้าจอเบราว์เซอร์" loading="lazy"><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
     else if (e.type === 'info') h += `<p class="cw-info muted">${esc(e.text)}</p>`;
     else if (e.type === 'ask') { const done = CW.ev.some(x => x.type === 'answered' && x.id === e.id) || CW.status !== 'running';
@@ -185,10 +213,13 @@ function cwPanels() {
   const mine = CW.files.filter(f => f.by !== 'user' && !/(^|\/)\./.test(f.path)), inputs = CW.files.filter(f => f.by === 'user');
   const link = f => CW.local ? `<button type="button" class="cw-file" data-cwopen="${esc(f.path)}">` : `<a class="cw-file" href="/api/cowork/${CW.id}/file?path=${encodeURIComponent(f.path)}${/^(png|jpe?g|pdf)$/.test(cwExt(f.path)) ? '&view=1" target="_blank' : ''}" rel="noopener">`;
   const row = f => `${link(f)}${ic(cwIcon(f.path), 'sm')}<span>${esc(f.path.split('/').pop())}</span>${f.size ? `<small>${f.size > 1e6 ? (f.size / 1e6).toFixed(1) + 'MB' : Math.ceil(f.size / 1e3) + 'KB'}</small>` : ''}${CW.local ? '</button>' : '</a>'}`;
-  $('#cwart').innerHTML = mine.length ? mine.map(row).join('') : '<p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p>';
+  const outRow = f => CW.local ? row(f) : `<div class="cw-file-row" style="display:flex;align-items:center;gap:4px">${row(f)}<button type="button" class="icon-btn xs ghost" data-cwshare="${esc(f.path)}" title="แชร์เป็นลิงก์" aria-label="แชร์ ${esc(f.path.split('/').pop())} เป็นลิงก์">${ic('share', 'sm')}</button></div>`;
+  const hasClips = CW.local ? CW.ev.some(e => e.type === 'tool' && e.name === 'video_clip') : CW.files.some(f => f.path === 'clips/edit.json');
+  $('#cwart').innerHTML = (hasClips ? `<button type="button" class="btn blue sm" id="cwclipedit" style="width:100%;margin-bottom:8px">${ic('pen', 'sm')} แก้คลิปเอง (เวลา ซับ สไตล์ แคปชัน)</button>` : '') + (mine.length ? mine.map(outRow).join('') : '<p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p>');
   const conn = CW.ev.filter(e => e.type === 'info' && /^Connectors: /.test(e.text)).at(-1)?.text.slice(12).split(', ') || [];
   $('#cwctx').innerHTML = `<small class="muted">${CW.local ? 'Selected folder' : 'Workspace'}</small><div class="cw-file static">${ic(CW.local ? 'folder' : 'server', 'sm')}<span>${esc(CW.local ? CW.folder || 'ยังไม่ได้เลือก' : 'เครื่องเสมือนบนคลาวด์')}</span></div>
     ${CW.local && window.astraDesktop?.screen ? `<button type="button" class="cw-file" id="cwscreen">${ic('smartphone', 'sm')}<span>ควบคุมหน้าจอ: ${CW.screen ? 'เปิด' : 'ปิด'}</span><small>Windows</small></button>` : ''}
+    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Harness</span><small>แก้ได้</small></button>`}
     <small class="muted">Connectors</small><div class="cw-file static">${ic('globe', 'sm')}<span>Web search</span></div>${CW.local ? '' : `<div class="cw-file static">${ic('web', 'sm')}<span>Browser</span></div><div class="cw-file static">${ic('image', 'sm')}<span>Image &amp; OCR</span></div>`}${conn.map(c => `<div class="cw-file static">${ic('server', 'sm')}<span>${esc(c)}</span></div>`).join('')}${CW.local ? '' : `<button type="button" class="cw-file" data-cwconn>${ic('plus', 'sm')}<span>เชื่อม Gmail / Drive / อื่น ๆ</span></button>`}
     ${inputs.length ? `<small class="muted">Working files</small>${inputs.map(row).join('')}` : ''}`;
 }
@@ -268,3 +299,72 @@ async function cwScreen() {
   catch (x) { toast(String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'bad'); }
   cwPanels();
 }
+
+// ---------- AI ตัดคลิป: ลูกค้าแก้ clips/edit.json เอง (เวลา ซับ สไตล์ แคปชัน) แล้วสั่งเรนเดอร์ใหม่ · ส่งคลิปเข้า TikTok Auto (แอปคอม) ----------
+const cwFileUrl = (p, view) => `/api/cowork/${CW.id}/file?${view ? 'view=1&' : ''}path=${encodeURIComponent(p)}`;
+const tsec = s => { const v = String(s).trim(), m = v.match(/^(\d+):(\d+(?:\.\d+)?)$/); return m ? +m[1] * 60 + +m[2] : +v; };
+const tfmt = x => { x = Math.max(0, +x || 0); return `${Math.floor(x / 60)}:${(x % 60).toFixed(1).padStart(4, '0')}`; };
+document.addEventListener('click', e => { if (e.target.closest?.('#cwclipedit')) cwClipEditor(); });
+// ที่อ่าน/เขียนไฟล์ของหน้าแก้คลิป: คลาวด์ = ไฟล์ของงาน · แอป Desktop = โฟลเดอร์ที่เลือก (เรนเดอร์บนคอมลูกค้า)
+const clipIO = () => CW.local ? {
+  read: async p => { const t = await window.astraDesktop.fs.read('chat', p); if (/^Error/.test(t)) throw new Error(t); return JSON.parse(t); },
+  write: (p, text) => window.astraDesktop.fs.write('chat', [{ path: p, content: text }]),
+  say: text => cwLocalSend(text), has: () => false,
+} : {
+  read: async p => (await fetch(cwFileUrl(p))).json(),
+  write: (p, text) => api(`/cowork/${CW.id}/file`, { method: 'POST', body: { files: [{ name: p, text }] } }),
+  say: text => api(`/cowork/${CW.id}/say`, { method: 'POST', body: { prompt: text } }).then(() => cwFetch(true)), has: p => CW.files.some(f => f.path === p),
+};
+// ตัวตัดต่อ v2 (แบบ CapCut): ไทม์ไลน์ clips/<id>.kproj.json · พรีวิวและส่งออกในเครื่องลูกค้า · ยังไม่มีไทม์ไลน์ = สร้างจาก edit.json + บทถอดเสียงในเบราว์เซอร์
+async function cwClipEditor() {
+  const io = clipIO(); let plan, tr;
+  try { plan = await io.read('clips/edit.json'); } catch { return toast('อ่าน clips/edit.json ไม่ได้', 'bad'); }
+  try { tr = await io.read('clips/transcript.json'); } catch { tr = null; }
+  try { for (const f of ['/clipkit.js', '/clipcanvas.js', '/clipeditor.js']) if (!document.querySelector(`script[src="${f}"]`)) await loadJs(f); } catch (x) { return toast(x.message, 'bad'); }
+  const projects = [];
+  for (const c of (plan.clips || []).filter(c => c.end > c.start || c.ranges?.length)) {
+    let proj = null; try { proj = await io.read(`clips/${c.id}.kproj.json`); } catch { /* ยังไม่มี */ }
+    if (!proj?.video?.length && c.kind === 'photos') continue; // วิดีโอจากรูป: ต้องสร้างด้วย action "photos" ก่อน
+    if (!proj?.video?.length) proj = ClipKit.fromPlan({ source: plan.source, info: { duration: tr?.duration || c.end, width: tr?.width, height: tr?.height }, transcript: c.subs?.length ? { lines: c.subs } : tr, clip: c, music: null });
+    proj.title ||= c.title || c.id; projects.push({ id: c.id, title: c.title || c.id, proj });
+  }
+  if (!projects.length) return toast('ยังไม่มีคลิปใน clips/edit.json', 'bad');
+  const tt = window.astraDesktop?.tiktok;
+  ClipEditor.open({ projects,
+    resolve: p => !CW.local && CW.files?.some(f => f.path === p) ? cwFileUrl(p, 1) : null,
+    pickLocal: (name, kind) => new Promise(ok => { // ไฟล์ในเครื่อง: ให้ลูกค้ากดเลือกเอง (เบราว์เซอร์ต้องให้ผู้ใช้กด)
+      const ov = document.createElement('div'); ov.className = 'ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.65);display:grid;place-items:center';
+      ov.innerHTML = `<div style="background:var(--carbon);color:var(--porcelain);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px"><b>${{ audio: 'เลือกเพลงประกอบ', media: 'เลือกภาพหรือวิดีโอ (B-roll)' }[kind] || 'เลือกไฟล์วิดีโอต้นฉบับ'}</b>${name ? `<div class="muted" style="font-size:13px">${esc(name.split('/').pop())}</div>` : ''}<input type="file" accept="${{ audio: 'audio/*', media: 'image/*,video/*' }[kind] || 'video/*'}"><button type="button" class="btn out">ยกเลิก</button></div>`;
+      document.body.appendChild(ov);
+      ov.querySelector('input').onchange = e => { const f = e.target.files[0]; ov.remove(); if (!f) return ok(null); const url = URL.createObjectURL(f); ok(kind === 'video' ? url : { url, name: f.name, type: f.type }); };
+      ov.querySelector('button').onclick = () => { ov.remove(); ok(null); };
+    }),
+    save: (id, proj) => io.write(`clips/${id}.kproj.json`, JSON.stringify(proj)),
+    reload: id => io.read(`clips/${id}.kproj.json`),
+    say: (text, id) => io.say(`[แก้คลิป ${id}] ลูกค้าขอในตัวตัดต่อ: ${text}\nแก้ไฟล์ clips/${id}.kproj.json โดยตรง (ไทม์ไลน์ v2 ตามรูปแบบในคำอธิบายเครื่องมือ video_clip) ห้ามสร้างไทม์ไลน์ใหม่ทับงานที่ลูกค้าแก้ไว้ ห้ามเรนเดอร์ แล้วสรุปสั้นๆ ว่าแก้อะไร`),
+    exportTo: tt ? async (blob, name, proj, id) => {
+      const st0 = await tt.state(), acc = (st0.accounts || []).filter(a => a.folder); if (!acc.length) throw new Error('เปิด TikTok Auto ในแอปแล้วเพิ่มบัญชีก่อน');
+      const c = (plan.clips || []).find(x => x.id === id) || {};
+      await tt.importClip(acc[0].id, name, await blob.arrayBuffer(), [proj.caption || c.caption, (proj.hashtags || c.hashtags || []).join(' ')].filter(Boolean).join('\n\n'));
+    } : null,
+  });
+}
+
+// ---------- แชร์ผลงานเป็นลิงก์ · ความจำของ Harness ----------
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-cwshare]');
+  if (b) {
+    e.preventDefault();
+    try { const r = await api(`/cowork/${CW.id}/share`, { method: 'POST', body: { path: b.dataset.cwshare } }); await navigator.clipboard?.writeText(r.url).catch(() => {}); sheet('แชร์ผลงาน', `<div class="sheet-form"><p>ใครมีลิงก์นี้ดูไฟล์ได้โดยไม่ต้องล็อกอิน</p><input readonly value="${esc(r.url)}" onclick="this.select()"><div class="row" style="gap:8px"><a class="btn blue sm" href="${esc(r.url)}" target="_blank" rel="noopener">เปิดดู</a><button type="button" class="btn out sm" id="shoff">ยกเลิกลิงก์</button></div><p class="muted" style="font-size:12.5px">คัดลอกลิงก์ให้แล้ว</p></div>`, (d, close) => { d.querySelector('#shoff').onclick = async () => { await api('/cowork/share/' + r.token, { method: 'DELETE' }); close(); toast('ยกเลิกลิงก์แล้ว'); }; }); }
+    catch (x) { toast(x.message, 'bad'); }
+    return;
+  }
+  if (e.target.closest?.('#cwmem')) {
+    const m = await api('/cowork/memory').catch(x => { toast(x.message, 'bad'); return null; }); if (!m) return;
+    sheet('ความจำของ Kyber Harness', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Harness จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
+      const save = async text => { await api('/cowork/memory', { method: 'PUT', body: { text } }); close(); toast('บันทึกแล้ว', 'ok'); };
+      d.querySelector('#memsave').onclick = () => save(d.querySelector('#memtx').value);
+      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Harness?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
+    });
+  }
+});

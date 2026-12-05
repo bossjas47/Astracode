@@ -5,6 +5,7 @@ const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวส�
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
 const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): งาน Agent ยาว ๆ ถูกย่อบ่อยจนลืมของต้นงาน · โมเดลหลักรับได้ 1M token และส่วนเก่าติดแคช (ถูก) // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
+const HARD_STATUS = new Set([400, 402, 403, 404]), HARD_RE = /insufficient[ _]?(credit|balance|funds)|out of credit|credit (exhausted|balance)|quota exceeded|unavailable on the selected|model (is )?(not available|unavailable|not found|does not exist)|no available channel/i;
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
 const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
 const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'make_document']);
@@ -14,8 +15,8 @@ const STUCK_N = 3;
 const ENV_CMD_RE = /^\s*(which|command -v|type|ls|find|whereis|echo|cat|env|printenv|npm\s+ls|pip\s+(show|list)|uname)\b/;
 const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist|Looks like Playwright|playwright install|Cannot find module '(playwright|puppeteer)|ms-playwright|EAI_AGAIN|ENOTFOUND|getaddrinfo|Could not resolve host|permission denied.*\/(usr|opt|root)\//i;
 // ตรวจงานก่อนจบ: ไฟล์โค้ด · คำสั่งที่นับว่า "ตรวจแล้ว" (เทสต์/บิลด์/lint/รันสคริปต์) · ข้อความที่อ้างว่าผ่าน
-const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql|html?|css|scss|lua|luau)$/i;
-const WEB_RE = /\.(html?|css|scss|vue|svelte|jsx|tsx)$/i; // หน้าเว็บ: ตรวจด้วย check_page (เปิดเบราว์เซอร์จริง)
+const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql|html?|css|scss|lua|luau|svg)$/i;
+const WEB_RE = /\.(html?|css|scss|vue|svelte|jsx|tsx|svg)$/i; // หน้าเว็บ: ตรวจด้วย check_page (เปิดเบราว์เซอร์จริง)
 const VERIFY_RE = /\b(test|tests|pytest|jest|vitest|mocha|tsc|lint|eslint|build|compile|py_compile|cargo\s+(test|build|check)|go\s+(test|build|vet)|mvn|gradle|make|ruff|mypy|flake8)\b|\b(node|python3?|deno|bun|php|ruby)\s+[^|;&]*\.(m?js|py|ts|php|rb)\b|\b(node|python3?|deno|bun)\s+(-e|-c|--eval|-p)\s/i;
 // "รับปากแล้วไม่ลงมือ": โมเดลถูก (เช่น DeepSeek Flash) ตอบว่าจะทำ/ทำเลย แต่ไม่เรียกเครื่องมือแล้วจบ → เตือนให้ลงมือจริง
 const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ทำ|แก้|ตัด|ลบ|เพิ่ม|เขียน|สร้าง|รัน|ห่อ|ย้าย|เปลี่ยน|ปรับ)|เดี๋ยว(ผม|จะ)?(ทำ|แก้)|ขั้นต่อไป|ต่อไปผมจะ|กำลัง(ทำ|แก้)|เข้าใจแล้ว|\bI(?:'| wi)ll\b|\blet me\b|\bnow I\b|\bnext,? I\b|\bI am going to\b|\bgoing to (?:edit|fix|update|remove|add|write|run)\b)/i;
@@ -76,7 +77,7 @@ function repairHistory(messages) {
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, failSwitchMs = 240000 }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000 }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -91,7 +92,10 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     w.arm(firstByteMs); return w;
   };
   // โมเดลล่มนาน (ลองใหม่หลายครั้ง/เกิน failSwitchMs): สลับไปโมเดลสำรองที่ตั้งไว้ในหลังบ้าน (ช่อง fallback ของ /v1/models) ครั้งเดียว แทนการค้างนานแล้วจบงาน
-  let modelNow = model, switched = false;
+  // เพิ่ม (Kyber 3.0): ช่องเครดิตหมด/โมเดลใช้ไม่ได้ (402, "unavailable on the selected channel") = ลองซ้ำก็ไม่หาย → สลับทันทีไม่ต้องรอ
+  // ตัวสำรองไม่มีใน /v1/models → ใช้ backupModels (เช่นโมเดลผู้ช่วยที่เสถียร) · สลับได้ 2 ชั้น ไม่วนกลับตัวที่ลองแล้ว (วัดจริง: Gemini/Uncen Lite เครดิตหมดกลางงาน = งานค้างครึ่งทาง)
+  let modelNow = model, switches = 0; const triedModels = new Set([model]);
+  const nextModel = async cur => { const fb = await findFallback(cur).catch(() => null); return [fb, ...(backupModels || [])].find(x => x && !triedModels.has(x)) || null; };
   const findFallback = fallbackOf || (async m => { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); const r = await fetchImpl(base.replace(/\/$/, '') + '/models', { signal: ac.signal, headers: { authorization: 'Bearer ' + key } }); clearTimeout(t); const d = await r.json(); return (d?.data || []).find(x => x.id === m)?.fallback || null; } catch { return null; } });
   const schemas = new Map(tools.map(t => [t.function?.name, t.function?.parameters]));
   const kindOf = name => toolKind?.(name) || (READ_TOOLS.has(name) ? 'read' : 'write');
@@ -168,12 +172,15 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         }
       } else if (!netErr) wd.stop();
       const n = retryWaits ? retryWaits.length : 4;
-      if (!netErr && !RETRY_STATUS.has(r.status)) break;
+      let hard = !!(netErr?.soft && HARD_RE.test(netErr.message));
+      if (!netErr && !r.ok && HARD_STATUS.has(r.status)) { const txt = (r.text ? await r.text().catch(() => '') : JSON.stringify(await r.json?.().catch(() => ({})) || {})) || '', h = r.headers, st = r.status; r = { ok: false, status: st, headers: h, json: async () => JSON.parse(txt || '{}'), body: null }; hard = st === 402 ? !/wallet/i.test(txt) : HARD_RE.test(txt); }
+      if (!netErr && !hard && !RETRY_STATUS.has(r.status)) break;
       const stall = netErr && /ไม่ตอบภายใน/.test(netErr.message); if (stall) stalls++; if (!failAt) failAt = Date.now();
-      if (!switched && (attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {
-        const fb = await findFallback(modelNow);
-        if (fb && fb !== modelNow) { switched = true; onEvent({ type: 'info', text: `${modelNow} ไม่ตอบหลายครั้ง สลับไปใช้ ${fb} ทำงานต่อให้` }); onEvent({ type: 'model_switch', from: modelNow, to: fb }); modelNow = body.model = fb; attempt = 0; stalls = 0; failAt = 0; try { await r?.body?.cancel?.(); } catch { /* */ } continue; }
+      if (switches < 2 && (hard || attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {
+        const fb = await nextModel(modelNow);
+        if (fb) { switches++; triedModels.add(fb); stats.switched = switches; onEvent({ type: 'info', text: `${modelNow} ${hard ? 'ใช้ไม่ได้ตอนนี้' : 'ไม่ตอบหลายครั้ง'} สลับไปใช้ ${fb} ทำงานต่อให้ (งานที่ทำมาแล้วยังอยู่ครบ)` }); onEvent({ type: 'model_switch', from: modelNow, to: fb }); modelNow = body.model = fb; attempt = 0; stalls = 0; failAt = 0; try { await r?.body?.cancel?.(); } catch { /* */ } continue; }
       }
+      if (hard) { if (netErr) throw new Error(netErr.message + ' (ไม่มีโมเดลสำรอง ลองเปลี่ยนโมเดลแล้วสั่ง "ทำต่อ")'); break; } // ลองซ้ำไม่ช่วย: แจ้งเลย ไม่รอ
       if (attempt >= n || stalls > 1) { if (netErr) throw new Error(stall ? netErr.message + ' (ลองแล้ว 2 ครั้ง ลองสลับโมเดล หรือสั่ง "ทำต่อ")' : netErr.soft ? netErr.message + ' (ลองใหม่แล้วหลายครั้ง สั่ง "ทำต่อ" ได้)' : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ' + netErr.message); break; } // โมเดลเงียบ: ลองใหม่แค่ครั้งเดียว ไม่รอเป็นสิบนาที
       const ra = netErr ? null : retryAfterMs(r), w = ra != null ? Math.min(ra, 60000) : retryWaits ? retryWaits[attempt] : backoffMs(attempt);
       onEvent({ type: 'info', text: `${stall ? netErr.message : `โมเดลไม่ว่างชั่วคราว (${netErr ? 'เครือข่าย' : r.status})`} ลองใหม่ใน ${Math.max(1, Math.round(w / 1000))} วินาที…` });
@@ -194,6 +201,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         messages.push({ role: 'assistant', content: msg.content || '(cut off)' });
         messages.push({ role: 'user', content: `[Kyber Harness] Your last reply hit the output length limit and the ${broken.map(tc => tc.function?.name).join(', ')} call was cut off, so it was NOT run (about ${Math.round(broken.reduce((n, tc) => n + (tc.function?.arguments || '').length, 0) / 1000)}K characters). Do not resend it whole. Split the work: write a big file in parts (write_file for the first ~250 lines, then write_file with append=true for each next part), or change existing files with edit_file. Keep every single tool call well under the limit.` });
         onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดาน คำสั่งถูกตัด: ให้ AI แบ่งเขียนเป็นส่วนแทนการเขียนใหม่ทั้งก้อน' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+      }
+      if (!msg.tool_calls.length && !(msg.content || '').trim() && (stats.emptyCut || 0) < 2) { // ชนเพดานแต่ไม่ได้อะไรกลับมาเลย (บางต้นทางทิ้งคำสั่ง write_file ที่ถูกตัดทั้งก้อน): บอกให้แบ่งเขียน
+        stats.emptyCut = (stats.emptyCut || 0) + 1;
+        messages.push({ role: 'user', content: '[Kyber Harness] Your last reply hit the output length limit and came back empty, so nothing was written. Keep every reply small: write a big file in parts (write_file with the first part, then write_file with append=true for each next part), at most about 300 lines per call.' });
+        onEvent({ type: 'info', text: 'คำตอบยาวเกินเพดานจนว่างเปล่า: ให้ AI แบ่งเขียนเป็นส่วน' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
       if (!msg.tool_calls.length && (stats.cont || 0) < 3) { // ข้อความยาวถูกตัด: ให้เขียนต่อจากจุดที่ค้าง (ไม่เริ่มใหม่)
         stats.cont = (stats.cont || 0) + 1;
@@ -289,8 +301,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     // อ่าน/ค้นที่ติดกันรันพร้อมกัน · แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้ รันทีละอันตามลำดับ · ผลเรียงตาม tool_calls เดิมเสมอ
     const results = new Array(msg.tool_calls.length); let batch = [];
     const flush = async () => { await Promise.all(batch.map(async ([i, tc]) => { results[i] = await run1(tc); })); batch = []; };
+    const seenCall = new Map(); // โมเดลบางตัว (เช่น DeepSeek) ส่งคำสั่งเดิมซ้ำในคำตอบเดียว: รันครั้งเดียว (เครื่องมือมีสถานะ เช่น browser คลิกซ้ำ = กดสองที)
     for (let i = 0; i < msg.tool_calls.length; i++) {
-      const tc = msg.tool_calls[i];
+      const tc = msg.tool_calls[i], sig = (tc.function?.name || '') + '|' + (tc.function?.arguments || '');
+      if (seenCall.has(sig)) { results[i] = { role: 'tool', tool_call_id: tc.id, content: 'Duplicate of an identical call earlier in this reply: not run again (its result is above).', _sig: sig, _err: null }; stats.dupCalls = (stats.dupCalls || 0) + 1; continue; }
+      seenCall.set(sig, i);
       if (kindOf(tc.function?.name) === 'read') batch.push([i, tc]); else { await flush(); results[i] = await run1(tc); }
     }
     await flush();
@@ -317,6 +332,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     messages.push(...results.map(({ _sig, _err, ...m }) => m));
     for (const [i, m] of results.entries()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
     if (images.length && !seeImages) { messages.push({ role: 'user', content: `[Kyber Harness] เครื่องมือส่งรูปมา ${images.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้ จึงไม่ได้แนบ (ใช้ผลที่เป็นข้อความแทน)` }); images.length = 0; } // เดิมแนบไป → เซิร์ฟเวอร์ตอบ 400 งานพัง
+    if (images.length && seeImages) capImages(messages, Math.min(4, images.length)); // ผู้ให้บริการบางรายรับรูปรวมทั้งบทสนทนาไม่เกิน 8 รูป: ลบรูปเก่าสุดก่อน (ภาพล่าสุดสำคัญที่สุด)
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
     onCheckpoint?.({ round, messages, state: snapshot(state) }); // บันทึกทุกรอบ: แอป/เครื่องเสมือนรีสตาร์ตแล้วทำต่อได้
   }
@@ -333,6 +349,15 @@ function textToolCalls(content, tools) {
   return calls.length ? { calls, rest: s.replace(m[0], '').trim() } : null;
 }
 const RC_MAX = 12000;
+const MAX_IMGS = 6; // รูปรวมในบทสนทนาที่ส่งต่อคำขอ (บางผู้ให้บริการรับได้ 8 · เผื่อรูปที่ผู้ใช้แนบ)
+function capImages(messages, incoming = 0, max = MAX_IMGS) {
+  let have = 0; for (const m of messages) if (Array.isArray(m.content)) have += m.content.filter(p => p?.type === 'image_url').length;
+  let drop = have + incoming - max; if (drop <= 0) return 0; let n = 0;
+  for (const m of messages) { if (drop <= 0) break; if (!Array.isArray(m.content) || m.role === 'system') continue;
+    const before = m.content.length; m.content = m.content.filter(p => { if (drop > 0 && p?.type === 'image_url') { drop--; n++; return false; } return true; });
+    if (m.content.length !== before && !m.content.some(p => p?.type === 'image_url')) m.content = (m.content.map(p => p?.text || '').join(' ').trim() || '') + ' (รูปเก่าถูกลบเพื่อให้อยู่ในจำนวนรูปที่ส่งได้)'; }
+  return n;
+}
 function replayView(messages) {
   let last = -1; messages.forEach((m, i) => { if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) last = i; });
   if (!messages.some((m, i) => i < last && m.reasoning_content)) return messages;
@@ -439,4 +464,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
   return out;
 }
 
-module.exports = { textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

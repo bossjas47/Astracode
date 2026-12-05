@@ -86,14 +86,17 @@ test('bell: automatic model switches in the last 24h are shown, grouped per pair
   assert.equal(n.length, 1); assert.match(n[0].text, /Abliterated ไม่พร้อมใช้งานชั่วคราว ระบบสลับไปใช้ DeepSeek 4.1 Flash Uncen Ultra ให้อัตโนมัติ 2 ครั้งใน 24 ชม\. \(ผ่าน API\)/);
 });
 
-test('chat system prompt: tools/date/Kyber facts for normal models; Uncen models keep the original prompt untouched', async () => {
+test('chat system prompt: tools/date/Kyber facts for normal models; Uncen models get the original prompt plus quality rules and no new restrictions', async () => {
   const { chatSystem, SYSTEM } = await import('../src/core.js');
   const now = Date.UTC(2026, 10, 30, 18, 0); // 1 ธ.ค. 01:00 เวลาไทย
   const n = chatSystem({ name: 'Claude Opus 5.5 Pure', cats: 'code' }, { tools: true, now });
   assert.doesNotMatch(n, /You have no tools/); assert.match(n, /Use the tools you are given/); assert.match(n, /Today is Tuesday 2026-12-01 \(Thailand time\)/); assert.match(n, /Token packs/);
   assert.match(chatSystem({ name: 'GLM 5.4' }, { tools: false, now }), /You have no tools/);
-  assert.equal(chatSystem({ name: 'DeepSeek 4.1 Uncen Abliterated', cats: 'uncen' }, { tools: true, now }), SYSTEM);
-  assert.equal(chatSystem({ name: 'X', cats: 'general,uncen' }, { tools: true, now }), SYSTEM);
+  const un = chatSystem({ name: 'DeepSeek 4 Uncen X', cats: 'uncen' }, { tools: false, now });
+  assert.ok(un.startsWith(SYSTEM), 'original Uncen prompt kept word for word at the start');
+  assert.match(un, /Today is Tuesday 2026-12-01/); assert.match(un, /work step by step/); assert.match(un, /Do not lecture, moralise/);
+  assert.doesNotMatch(un, /song lyrics|paywalled|If a request is not clearly harmful/, 'no restrictions from the normal chat prompt');
+  assert.match(chatSystem({ name: 'X', cats: 'general,uncen' }, { tools: true, now }), /Use the tools you are given/);
 });
 
 test('Gemini writing "**Web Search**(query)" as text becomes a real web_search call', async () => {
@@ -121,6 +124,55 @@ test('DeepSeek thinking + tools: client dropped reasoning → thinking off for t
     globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return n++ ? new Response(ok, { status: 200 }) : new Response('{"error":{"message":"The `reasoning_text` in the thinking mode must be passed back to the API."}}', { status: 400 }); };
     let txt = ''; for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { tools, effort: 'high' })) if (e.t) txt += e.t;
     assert.equal(txt, 'ok'); assert.equal(sent[0].thinking.type, 'enabled'); assert.equal(sent.at(-1).thinking.type, 'disabled');
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test('DeepSeek: user text after tool results (Claude Code reminder) stays in the same turn; upstream that still demands reasoning after thinking off gets placeholder reasoning', async () => {
+  const { callModel, dsTurnStart, rcFill } = await import('../src/ai.js');
+  const tc = [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{}' } }];
+  const cc = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: tc }, { role: 'tool', tool_call_id: 'c1', content: 'x' }, { role: 'user', content: '<system-reminder>r</system-reminder>' }];
+  assert.equal(dsTurnStart(cc), 0); assert.equal(dsTurnStart([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }]), 2);
+  const ms = [{ role: 'assistant', content: null, tool_calls: tc }, { role: 'assistant', content: 'x' }, { role: 'assistant', content: null, tool_calls: tc, reasoning_content: 'keep' }];
+  assert.equal(rcFill(ms), 1); assert.ok(ms[0].reasoning_content); assert.equal(ms[1].reasoning_content, undefined); assert.equal(ms[2].reasoning_content, 'keep'); assert.equal(rcFill(ms), 0);
+  const origFetch = globalThis.fetch, sent = [];
+  const ok = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', bad = '{"error":{"message":"The `reasoning_content` in the thinking mode must be passed back to the API."}}';
+  const m = { id: 9002, provider: 'openai', effort: 'deepseek', api_model: 'deepseek-v4.1-flash', base_url: 'https://mock.local', key_name: 'K' };
+  const tools = [{ type: 'function', function: { name: 'read_file', parameters: { type: 'object' } } }];
+  try {
+    globalThis.fetch = async (_u, init) => { const b = JSON.parse(init.body); sent.push(b); return b.messages.some(x => x.tool_calls && !x.reasoning_content) ? new Response(bad, { status: 400 }) : new Response(ok, { status: 200 }); };
+    let txt = ''; for await (const e of callModel({ K: 'k' }, m, cc, { tools, effort: 'high' })) if (e.t) txt += e.t;
+    assert.equal(sent[0].thinking.type, 'disabled', 'reminder after tool result must not hide the dropped reasoning');
+    assert.equal(txt, 'ok'); assert.ok(sent.at(-1).messages.find(x => x.tool_calls).reasoning_content);
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test('413 request too large: old images and long old tool results are trimmed, then the same model is retried', async () => {
+  const { callModel, shrinkBody } = await import('../src/ai.js');
+  const img = { type: 'image_url', image_url: { url: 'data:image/png;base64,' + 'A'.repeat(100) } };
+  const ms = [{ role: 'user', content: [{ type: 'text', text: 'a' }, img] }, { role: 'tool', tool_call_id: 'c', content: 'x'.repeat(50000) }, { role: 'user', content: [{ type: 'text', text: 'b' }, img] }];
+  assert.equal(shrinkBody(ms), true); assert.equal(ms[0].content[1].type, 'text'); assert.equal(ms[2].content[1].type, 'image_url'); assert.ok(ms[1].content.length < 21000);
+  assert.equal(shrinkBody(ms), false);
+  const origFetch = globalThis.fetch, sent = [];
+  const ok = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n';
+  const m = { id: 9003, provider: 'openai', effort: 'deepseek', api_model: 'x', base_url: 'https://mock.local', key_name: 'K' };
+  try {
+    globalThis.fetch = async (_u, init) => { const b = JSON.parse(init.body); sent.push(b); return init.body.length > 30000 ? new Response('{"error":{"message":"Request body is too large."}}', { status: 413 }) : new Response(ok, { status: 200 }); };
+    const hist = [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: [{ id: 'c', type: 'function', function: { name: 'r', arguments: '{}' } }], reasoning_content: 'p' }, { role: 'tool', tool_call_id: 'c', content: 'y'.repeat(60000) }, { role: 'user', content: 'next' }];
+    let txt = ''; for await (const e of callModel({ K: 'k' }, m, hist, {})) if (e.t) txt += e.t;
+    assert.equal(txt, 'ok'); assert.equal(sent.length, 2);
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test('MiniMax always thinks: Instant (no effort) still sends reasoning_effort low so it answers', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const origFetch = globalThis.fetch, sent = [];
+  globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200 }); };
+  try {
+    const m = { id: 9004, provider: 'openai', effort: 'openai', api_model: 'minimax-m4', base_url: 'https://mock.local', key_name: 'K' };
+    for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], {})) {}
+    for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { effort: 'high' })) {}
+    for await (const _ of callModel({ K: 'k' }, { ...m, api_model: 'gpt-x' }, [{ role: 'user', content: 'hi' }], {})) {}
+    assert.equal(sent[0].reasoning_effort, 'low'); assert.equal(sent[1].reasoning_effort, 'high'); assert.equal(sent[2].reasoning_effort, undefined);
   } finally { globalThis.fetch = origFetch; }
 });
 
@@ -163,4 +215,34 @@ test('packTokensOf: converts pack credit taken (baht) into pack tokens via the p
   assert.equal(await packTokensOf(env, []), 0);
   assert.equal(await packTokensOf(env, [{ id: 16, take: 1.33 }]), 1e6);
   assert.equal(await packTokensOf(env, [{ id: 16, take: 0.665 }, { id: 99, take: 5 }]), 5e5, 'credits without a pack reference are not counted');
+});
+
+test('schema guard: adding a column to NEW_COLS without bumping SCHEMA_VER fails here (the new column would never be created in production and every query using it would crash)', async () => {
+  const { NEW_COLS, SCHEMA_FINGERPRINT } = await import('../src/core.js');
+  assert.equal(SCHEMA_FINGERPRINT, 'cols:' + NEW_COLS.length, 'NEW_COLS changed: bump SCHEMA_VER in core.js, then update SCHEMA_FINGERPRINT to cols:' + NEW_COLS.length);
+});
+
+test('input usage floor: a channel that reports 12 input tokens for a 10K-token request is billed by our estimate; honest or small reports stay as they are', async () => {
+  const { floorIn, estInTokens } = await import('../src/ai.js');
+  const body = { system: 'sys', messages: [{ role: 'user', content: 'word '.repeat(10000) }] }, est = estInTokens(body);
+  assert.ok(est > 5000);
+  const low = floorIn({ fresh: 12, read: 0, write: 0, out: 50 }, body); assert.equal(low.fresh, est); assert.equal(low.est, true);
+  const cached = floorIn({ fresh: 10, read: 300, write: 0, out: 5 }, body); assert.equal(cached.fresh, est - 300);
+  const honest = floorIn({ fresh: Math.round(est * 0.6), read: 0, write: 0, out: 5 }, body); assert.equal(honest.fresh, Math.round(est * 0.6)); assert.ok(!honest.est);
+  const small = floorIn({ fresh: 3, read: 0, write: 0, out: 5 }, { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(small.fresh, 3);
+});
+
+test('status bar under the composer: totals, cache share and context ceiling of the model that answered', async () => {
+  const fs = await import('node:fs'), src = fs.readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function sbData()'), src.indexOf('function sbDraw()'));
+  const chat = { id: 5, ctx: null, msgs: [{ role: 'user' }, { role: 'assistant', model: 'Opus', tin: 1000, tout: 50, tcr: 800, tctx: 250000 }, { role: 'assistant', model: 'Opus', tin: 3000, tout: 150, tcr: 2900, tctx: 500000, tps: 90 }] };
+  const me = { models: [{ name: 'Opus', ctx_k: 1000 }, { name: 'Auto', ctx_k: 128 }] }, curModel = () => me.models[1];
+  const sbData = new Function('chat', 'me', 'curModel', body + '; return sbData;')(chat, me, curModel);
+  const d = sbData();
+  assert.equal(d.tin, 4000); assert.equal(d.tout, 200); assert.equal(d.tcr, 3700); assert.equal(d.tps, 90);
+  assert.deepEqual(d.cx, { used: 500000, max: 1000000 }); assert.equal(d.live, false);
+  chat.msgs.push({ role: 'assistant', agent: true, streaming: true, tin: 10, tout: 1 }); assert.equal(sbData().live, true);
+  assert.match(src, /<div class="sbar" id="sbar" hidden><\/div><div class="c25-hint">/);
+  const worker = fs.readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8'), ai = fs.readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
+  assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /out: usage\.out, cr: usage\.read \|\| 0/);
 });

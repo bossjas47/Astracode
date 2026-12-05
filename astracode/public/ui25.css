@@ -163,6 +163,8 @@ h1, h2, .hero h1, .shop-hero h1 { letter-spacing: -.025em; text-wrap: balance; }
 .np-x { flex: none; font: 500 13px/1 'JetBrains Mono', ui-monospace, monospace; color: var(--porcelain); font-variant-numeric: tabular-nums; }
 .np-free { flex: none; font-size: 12px; color: var(--green); }
 .np-new { font: 600 10.5px/1.5 var(--noir-font); padding: 0 6px; border-radius: 5px; background: var(--porcelain); color: var(--on-porcelain); }
+.np-hot { font: 600 10.5px/1.5 var(--noir-font); padding: 0 6px; border-radius: 5px; color: var(--red); box-shadow: 0 0 0 1px color-mix(in srgb, var(--red) 50%, transparent) inset; }
+.pill.hot { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 .np-upd { font: 500 10.5px/1.5 var(--noir-font); padding: 0 6px; border-radius: 5px; color: var(--yellow); box-shadow: 0 0 0 1px color-mix(in srgb, var(--yellow) 45%, transparent) inset; }
 .np-lock .ic { width: 13px; height: 13px; color: var(--ash); }
 .np-ck { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--porcelain); color: var(--on-porcelain); display: grid; place-items: center; }

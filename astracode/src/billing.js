@@ -21,6 +21,35 @@ export async function blockedText(env, text, preset) { // preset = ค่า blo
 export const MEMBER_MARKUP = 0.10;
 export const isMember = plan => !!plan && plan.price > 0;
 export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEMBER_MARKUP) * 10000) / 10000; return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
+// โปรชวนเพื่อน "ref12": คนที่ไม่มีแพลนเสียเงิน เติมเอง ≥ ref12_min และชวนเพื่อน ≥1 คนที่เติม ≥ ref12_min แล้ว
+// → ใช้โมเดล ref12_model จาก Wallet ในราคาทุน × ref12_x ได้ไม่เกิน ref12_cap บาท ต่อ 30 วัน (เกินแล้วกลับราคาปกติ)
+// เปิดโปรนี้ (ref12_on=1) = ปิดโบนัสชวนเพื่อนแบบเดิม (เครดิตทั้งคู่ + ค่าคอม %) ไม่ให้ซ้อนกันจนขาดทุน
+export const REF12_TAG = ' · ref12';
+export async function ref12Conf(env) {
+  const s = await getSettings(env, ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap']);
+  return { on: s.ref12_on === '1', x: +s.ref12_x >= 1 ? +s.ref12_x : 1.2, min: +s.ref12_min > 0 ? +s.ref12_min : 100, model: (s.ref12_model || 'Claude Fable 5.1 Pure').trim(), cap: +s.ref12_cap > 0 ? +s.ref12_cap : 100 };
+}
+export async function ref12Status(env, uid, c) {
+  c ||= await ref12Conf(env);
+  const one = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
+  const [own, friend, used] = await Promise.all([
+    one("SELECT 1 x FROM payments WHERE user_id=? AND status='approved' AND kind='topup' AND amount>=? LIMIT 1", uid, c.min),
+    one("SELECT 1 x FROM payments p JOIN users f ON f.id=p.user_id WHERE f.referred_by=? AND p.status='approved' AND p.kind='topup' AND p.amount>=? LIMIT 1", uid, c.min),
+    one('SELECT COALESCE(SUM(-amount),0) n FROM wallet_tx WHERE user_id=? AND amount<0 AND ref LIKE ? AND created_at>?', uid, '%' + REF12_TAG, Date.now() - 30 * DAY),
+  ]);
+  const usedN = r4(+used?.n || 0);
+  return { on: c.on, model: c.model, x: c.x, min: c.min, cap: c.cap, own: !!own, friend: !!friend, unlocked: c.on && !!own && !!friend, used: usedN, left: r4(Math.max(0, c.cap - usedN)) };
+}
+export const ref12Price = (m, x) => { const r = v => r4((+v || 0) * x); return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
+// ราคาที่คิดจาก Wallet สำหรับคำขอนี้: คืน { p, ref12 } · ref12 = { left } เมื่อได้ราคาโปร (ต้องแบ่งส่วนที่เกินเพดาน)
+export async function walletPrice(env, uid, m, plan) {
+  if (isMember(plan)) return { p: memberPrice(m) };
+  const c = await ref12Conf(env);
+  if (c.on && m?.name === c.model) { const st = await ref12Status(env, uid, c).catch(() => null); if (st?.unlocked && st.left > 0) return { p: ref12Price(m, c.x), base: await priceOf(env, m), ref12: st }; }
+  return { p: await priceOf(env, m) };
+}
+// ส่วนที่เกินเพดานโปร คิดราคาปกติ: promo = ราคาโปรเต็มคำขอ, full = ราคาปกติเต็มคำขอ
+export const splitCap = (promo, full, left) => { if (promo <= left) return { charge: promo, promo }; const f = left / promo; return { charge: r4(left + full * (1 - f)), promo: r4(left) }; };
 export async function priceOf(env, m, base, markup) { // markup = ค่า price_markup ที่อ่านมาแล้ว (ไม่ต้องอ่านซ้ำ)
   const mk = +(markup ?? await getSetting(env, 'price_markup')) || 0, off = !base && promoOn(m) ? 1 - Math.min(m.promo_pct, 100) / 100 : 1;
   const p = (v, c) => r4((v ?? c * (1 + mk / 100)) * off);
@@ -244,7 +273,10 @@ export async function couponFor(env, u, code, kind) {
   if ((kind === 'credit') !== (c.kind === 'credit')) throw userErr(c.kind === 'credit' ? 'คูปองนี้เป็นเครดิต ใช้ที่หน้า Wallet' : 'คูปองนี้ใช้ลดราคาแพลนเท่านั้น');
   return c;
 }
-export const discountOf = (c, amount) => !c ? 0 : Math.min(amount, Math.round((c.kind === 'percent' ? amount * c.value / 100 : c.value) * 100) / 100);
+// แพลนแพง (ราคารายเดือนตั้งแต่ ฿749 = Pro ขึ้นไป) ลดแค่ 10% · ใช้กับโค้ดที่ออกหลังวันที่ 4 ธ.ค. 2026 (note มี TIER_TAG) โค้ดเดิมลด 20% ทุกแพลนตามที่บอกลูกค้าไว้
+export const TRIAL_PCT_HIGH = 10, TRIAL_HIGH_FROM = 749, TIER_TAG = 'อัปเกรดจากทดลอง·tier ';
+export const tieredPct = (c, monthly) => c?.kind === 'percent' && String(c.note || '').startsWith(TIER_TAG) && +monthly >= TRIAL_HIGH_FROM ? TRIAL_PCT_HIGH : c?.value;
+export const discountOf = (c, amount, monthly) => !c ? 0 : Math.min(amount, Math.round((c.kind === 'percent' ? amount * tieredPct(c, monthly) / 100 : c.value) * 100) / 100); // monthly = ราคารายเดือนของแพลน (โค้ดอัปเกรดจากทดลอง: Pro ขึ้นไปลดน้อยลง)
 // จองคูปองแบบ atomic: คนนี้ต้องยังไม่เคยใช้ (PK code+user) และจำนวนใช้ต้องไม่เกิน max_uses · ซ้ำได้ผล false
 export async function claimCoupon(env, code, uid) {
   if (!code) return true;
@@ -328,12 +360,13 @@ export async function applyPayment(env, p) {
   }
   await useCoupon(env, p.coupon, u.id);
   // Affiliate: คนที่ชวนมาจ่ายเงินจริง → ผู้ชวนได้ค่าคอม % เข้า Wallet ภายใน aff_months เดือนแรกของบัญชีนั้น · aff_pct = 0 (ค่าเริ่มต้น) = ปิด
-  if (u.referred_by && real) {
+  const ref12On = u.referred_by && real ? (await ref12Conf(env)).on : false; // โปรชวนเพื่อนใหม่เปิดอยู่ = ไม่จ่ายโบนัส/ค่าคอมแบบเดิม
+  if (u.referred_by && real && !ref12On) {
     const s = await getSettings(env, ['aff_pct', 'aff_months']), pct = +s.aff_pct || 0, months = +s.aff_months || 12;
     if (pct > 0 && Date.now() - u.created_at < months * 30 * DAY) { const c = Math.round(p.amount * pct) / 100; if (c > 0) await walletAdd(env, u.referred_by, c, 'affiliate', 'user#' + u.id + ' payment#' + p.id); }
   }
   // คนที่ถูกชวนจ่ายเงินจริงครั้งแรก: ได้เครดิตทั้งคู่ · ตั้ง ref_rewarded แบบมีเงื่อนไข อนุมัติสองรายการพร้อมกันจ่ายโบนัสครั้งเดียว
-  if (u.referred_by && !u.ref_rewarded && real && (await env.DB.prepare('UPDATE users SET ref_rewarded=1 WHERE id=? AND COALESCE(ref_rewarded,0)=0').bind(u.id).run()).meta.changes) {
+  if (u.referred_by && !u.ref_rewarded && real && !ref12On && (await env.DB.prepare('UPDATE users SET ref_rewarded=1 WHERE id=? AND COALESCE(ref_rewarded,0)=0').bind(u.id).run()).meta.changes) {
     const bonus = +(await getSetting(env, 'referral_bonus')) || 0;
     if (bonus > 0) { await walletAdd(env, u.id, bonus, 'referral', 'ref'); await walletAdd(env, u.referred_by, bonus, 'referral', 'user#' + u.id); }
   }
@@ -369,7 +402,7 @@ async function pay0(req, env, u) {
     amount = period === 'year' ? plan.price_year : plan.price;
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
     coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
-    discount = discountOf(coupon, amount); amount = Math.round((amount - discount) * 100) / 100;
+    discount = discountOf(coupon, amount, plan.price); amount = Math.round((amount - discount) * 100) / 100;
   } else if (kind === 'pack') { // แพ็กเหมา Token โอนจ่ายตรงแบบแพลน: ยอดต้องตรงราคาแพ็ก · อนุมัติแล้วเงินเข้า Wallet แล้วซื้อแพ็กให้ทันที (plan_id = id แพ็ก)
     const pk = await import('./packs.js').then(P => P.packById(env, fd.get('pack_id'))).catch(() => null);
     if (!pk) return err('ไม่พบแพ็กนี้ หรือปิดขายแล้ว');

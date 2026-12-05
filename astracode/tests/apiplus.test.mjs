@@ -180,3 +180,41 @@ test('big-context requests (200K+) get a /compact tip in usage.astra; small ones
   assert.match(ctxTip({ fresh: 150000, read: 60000, write: 0 }), /210K input tokens[\s\S]*\/compact/);
   assert.equal(BIG_CTX, 200000);
 });
+
+test('Renamed models: the old API name (models.aka) still answers, lists, and passes a key limited to the old name', async () => {
+  const { t, m, kid, v1, key } = await setup((q, res, body, fm) => fm.sse(res, 'hi'));
+  t.DB.raw.prepare("UPDATE models SET name='Chat Two', aka='chat-one, chat-1' WHERE id=?").run(m.id);
+  for (const name of ['chat-two', 'chat-one', 'chat-1']) { const r = await v1({ model: name, messages: [{ role: 'user', content: 'x' }] }); assert.equal(r.status, 200, name); assert.equal(r.d.model, 'chat-two'); }
+  assert.equal((await v1({ model: 'chat-three', messages: [{ role: 'user', content: 'x' }] })).status === 200, false);
+  const one = await t.call('/v1/models/chat-one', { headers: { authorization: 'Bearer ' + key } }); assert.equal((await one.json()).id, 'chat-two');
+  t.DB.raw.prepare('UPDATE api_keys SET models=? WHERE id=?').run('chat-one', kid);
+  assert.equal((await v1({ model: 'chat-two', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'key limited to the old name still reaches the renamed model');
+});
+
+test('413 guard counts text, not screenshot base64: a request with big images passes; really huge text is still refused', async () => {
+  const { t, m, v1 } = await setup((q, res, body, fm) => fm.sse(res, 'ok'));
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);
+  const img = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(250000); // ~2.7MB ต่อรูป
+  const r = await v1({ model: 'chat-one', messages: [{ role: 'user', content: [{ type: 'text', text: 'ดูรูปนี้' }, { type: 'image_url', image_url: { url: img } }, { type: 'image_url', image_url: { url: img } }] }] });
+  assert.equal(r.status, 200, 'two screenshots (5MB of base64) are not "too long"');
+  const big = await v1({ model: 'chat-one', messages: [{ role: 'user', content: 'ก '.repeat(2.1e6) }] });
+  assert.equal(big.status, 413);
+});
+test('413 guard: Anthropic-style base64 image blocks are counted small too', async () => {
+  const { histChars } = await import('../src/api.js');
+  const b64 = 'iVBORw0KGgo'.repeat(300000);
+  assert.ok(histChars([{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }] }]) < 10000);
+  assert.ok(histChars([{ role: 'tool', content: 'L'.repeat(60000) }]) > 60000, 'long text is still counted in full');
+});
+
+test('Kyber Boost: off by default; turned on per key it adds the quality rules after the caller system prompt, plus the design skill for visual requests', async () => {
+  let last; const { t, u, kid, v1 } = await setup((q, res, body, fm) => { last = body; fm.sse(res, 'ok'); });
+  await v1({ model: 'chat-one', messages: [{ role: 'system', content: 'You are Claude Code.' }, { role: 'user', content: 'fix the bug' }] });
+  assert.doesNotMatch(sysOf(last), /Kyber Boost/);
+  const r = await t.call('/api/keys/' + kid, { method: 'PUT', cookie: u.cookie, body: { boost: true } }); assert.equal(r.status, 200);
+  await v1({ model: 'chat-one', messages: [{ role: 'system', content: 'You are Claude Code.' }, { role: 'user', content: 'fix the bug' }] });
+  const s = sysOf(last); assert.match(s, /Kyber Boost/); assert.ok(s.indexOf('You are Claude Code') < s.indexOf('Kyber Boost'), 'caller prompt first'); assert.doesNotMatch(s, /Skill: visual work/);
+  await v1({ model: 'chat-one', messages: [{ role: 'user', content: 'Create an SVG animation of a pelican riding a bicycle' }] });
+  assert.match(sysOf(last), /Skill: visual work/);
+  const list = await t.json('/api/keys', { cookie: u.cookie }); assert.equal(list.data.find(x => x.id === kid).boost, 1);
+});

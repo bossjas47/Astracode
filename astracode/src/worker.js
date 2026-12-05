@@ -1,6 +1,6 @@
 import { CC, claudeCreditLeft } from './credits.js';
-import { trialOffer } from './trial.js';
-import { subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { trialOffer, nextPlan } from './trial.js';
+import { BKK, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, compact, ensureFb, logUsage } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
@@ -45,7 +45,7 @@ async function pricingBody(env) {
       plans: ps.results.map(({ limit_week, ...p }) => ({ ...p, limit_week: limit_week > 0 ? 1 : 0 })), // ส่งเฉพาะสถานะว่ามีลิมิตหรือไม่ (ไม่เปิดเผยงบต้นทุนจริงเป็นบาท)
       models: await Promise.all(ms.results.map(async m => {
         const p = await priceOf(env, m, false, mk), b = await priceOf(env, m, true, mk), on = promoOn(m);
-        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), note: m.note,
+        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), note: m.note, pricey: /(^|,)\s*pricey\s*(,|$)/i.test(m.cats || ''),
           in: p.in, out: p.out, cache: p.cache, cache_write: p.write, req: p.req || null, promo: on ? { pct: m.promo_pct, start: m.promo_start, end: m.promo_end, in: b.in, out: b.out, cache: b.cache, cache_write: b.write } : null,
           long: m.long_k > 0 ? { k: m.long_k, in: m.long_in > 0 ? m.long_in : 2, out: m.long_out > 0 ? m.long_out : 1.5 } : null, // ราคาขั้นที่ 2 เมื่อ context ยาว
           official: official[m.id] || null, plans: pm.results.filter(x => x.model_id === m.id).map(x => x.plan_id) };
@@ -72,6 +72,7 @@ export default {
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
     if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
+    if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
     if (path.startsWith('/s/') || path === '/s') { await ensureCols(env); const sr = await siteServe(req, env, ctx, url, path, M); if (sr) return sr; } // Kyber Sites: เว็บของผู้ใช้ (sandbox · ไม่ผ่าน secure() เพราะมี CSP ของตัวเอง)
     if (path.startsWith('/w/')) { await ensureCols(env); const wr = await widgetServe(req, env, url, path, M); if (wr) return wr; } // บอทตอบแชตของร้าน (ฝังบนเว็บอื่น)
     if (path === '/sites/report' && M === 'GET') return secure(reportPage(url));
@@ -135,8 +136,8 @@ export default {
 };
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้
-export const JSDELIVR = ['pdfjs-dist@3.11.174', 'mammoth@1.8.0', 'jszip@3.10.1', 'xlsx@0.18.5', 'xlsx-js-style@1.2.0', 'pptxgenjs@3.12.0', 'html2pdf.js@0.10.2', 'docx@8.5.0', 'katex@0.16.11', 'mermaid@10.9.3', 'qrcode-generator@1.4.4', 'prettier@3.3.3'].map(p => `https://cdn.jsdelivr.net/npm/${p}/`).join(' ');
-export const CSP = `default-src 'self'; script-src 'self' 'inline-speculation-rules' ${JSDELIVR} https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
+export const JSDELIVR = ['pdfjs-dist@3.11.174', 'mammoth@1.8.0', 'jszip@3.10.1', 'xlsx@0.18.5', 'xlsx-js-style@1.2.0', 'pptxgenjs@3.12.0', 'html2pdf.js@0.10.2', 'docx@8.5.0', 'katex@0.16.11', 'mermaid@10.9.3', 'qrcode-generator@1.4.4', 'prettier@3.3.3', '@mediapipe/tasks-vision@0.10.14'].map(p => `https://cdn.jsdelivr.net/npm/${p}/`).join(' ');
+export const CSP = `default-src 'self'; script-src 'self' 'inline-speculation-rules' 'wasm-unsafe-eval' ${JSDELIVR} https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
 // หน้าแสดงผลโค้ดของผู้ใช้: รันใน iframe sandbox (origin แยก อ่าน cookie / เรียก API ในชื่อผู้ใช้ไม่ได้)
 export function sandboxed(res, path) {
   const r = new Response(res.body, res), h = r.headers;
@@ -295,6 +296,7 @@ export async function route(req, env, ctx, url, path, M) {
         await env.DB.prepare('DELETE FROM sessions WHERE token=?').bind(u.sid).run();
         return json({ ok: true }, 200, { 'set-cookie': 'sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       }
+      if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);
@@ -307,8 +309,8 @@ export async function route(req, env, ctx, url, path, M) {
         // แพ็กเหมา Token: token คงเหลือนับตามโมเดลอ้างอิงของแพ็ก (แบบเดียวกับที่ขาย) สำหรับป๊อปอัปลิมิต
         const packRef = mcList.some(c => c.active && /^แพ็ก /.test(c.note || '')) ? new Map((await env.DB.prepare('SELECT p.name, m.cost_in FROM token_packs p JOIN models m ON m.id=p.ref_model').all().catch(() => ({ results: [] }))).results.map(r => ['แพ็ก ' + r.name, r.cost_in])) : new Map();
         return json({
-          email: u.email, role: u.role, trial_offer: trial, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, reset_buy: plan.price > 0 && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
-          upsell_year: yearAsk && paidN >= 2 ? { save: Math.round(plan.price * 12 - plan.price_year), price_year: plan.price_year, plan_id: plan.id } : null, // ต่อรายเดือนมาแล้ว 2 ครั้ง: ชวนเปลี่ยนเป็นรายปี
+          email: u.email, role: u.role, trial_offer: trial, next_plan: (usage?.pct4h >= 80 || usage?.pctWeek >= 80 || plan.once) ? await nextPlan(env, plan).catch(() => null) : null, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, once: !!plan.once, reset_buy: plan.price > 0 && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
+          upsell_year: yearAsk && paidN >= 1 ? { save: Math.round(plan.price * 12 - plan.price_year), price_year: plan.price_year, plan_id: plan.id } : null, // ต่อรายเดือนมาแล้ว 2 ครั้ง: ชวนเปลี่ยนเป็นรายปี
           balance: u.balance, ref_code: u.ref_code, email_verified: !!u.email_verified, totp_on: !!u.totp_on, google: !!u.google_id, line: !!u.line_id, has_password: !!u.has_password,
           bg: u.bg || null, instructions: u.instructions, webhook_url: u.webhook_url || '', auto_compact: u.auto_compact !== 0, auto_memory: u.auto_memory ? 1 : 0, digest: !u.digest_off, wallet_overflow: !!u.wallet_overflow, wallet_day_cap: u.wallet_day_cap || null, auto_renew: !!u.auto_renew,
           usage, reset_credits: credits.reduce((a, x) => a + x.n, 0), reset_list: credits, model_credits: mcList.filter(c => c.active).map(({ names, left, amount, used, expires_at, created_at, models: ids, note }) => ({ names, left, amount, used, expires_at, created_at, models: ids, pack: /^แพ็ก /.test(note || '') ? note.slice(5) : null, tokens: packRef.get(String(note).replace(/ \(แถม\)$/, '')) > 0 ? Math.round(left / packRef.get(String(note).replace(/ \(แถม\)$/, '')) * 1e6) : null, tokens_total: packRef.get(String(note).replace(/ \(แถม\)$/, '')) > 0 ? Math.round(amount / packRef.get(String(note).replace(/ \(แถม\)$/, '')) * 1e6) : null })), models: [...models, ...walletList.filter(w => !models.some(x => x.id === w.id)).map(w => ({ ...w, wallet: !mcLeft.has(w.id), locked: !mcLeft.has(w.id) && !(u.balance >= WALLET_MIN) }))].map(({ cost_in, cost_out, cost_cache, ...m }) => mcLeft.has(m.id) ? { ...m, mcredit: Math.round(mcLeft.get(m.id) * 100) / 100, mtokens: cost_in > 0 ? Math.round(mcLeft.get(m.id) / cost_in * 1e6) : null } : m), // มียอด Wallet: ใช้ได้ทุกโมเดล โมเดลนอกแพลนตัดเงินตามราคาขาย
@@ -449,7 +451,7 @@ export async function route(req, env, ctx, url, path, M) {
           return json({ ok: true });
         }
         await ensureFb(env);
-        return json((await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.applied,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?2) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?1 ORDER BY m.id').bind(r[1], u.id).all()).results);
+        return json((await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.tcr,m.tctx,m.starred,m.applied,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?2) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?1 ORDER BY m.id').bind(r[1], u.id).all()).results);
       }
       if ((r = path.match(/^\/api\/shared\/([0-9a-f]{16})\/([0-3])$/)) && env.SLIPS) { // ไฟล์ที่แชร์มาจากแอปอื่น: ส่งครั้งเดียวแล้วลบ
         const k = `share/${r[1]}/${r[2]}`, o = await env.SLIPS.get(k); if (!o) return err('ไฟล์หมดอายุแล้ว', 404);

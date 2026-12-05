@@ -337,6 +337,15 @@ test('project map: tree, scripts, deps and the checks to run; nothing for the ho
   assert.deepEqual((await projectMap(npmNoTest)).checks, ['npm run lint']);
 });
 
+test('harness: an empty reply at the output limit (upstream dropped the cut write_file) asks the model to write in small parts instead of stopping', async () => {
+  const s = script([{ text: '', finish: 'length' }, { text: 'done' }]), ev = [];
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'go' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools, callTool: async () => 'x', onEvent: e => ev.push(e), fetchImpl: s.fetch, verifyGate: false });
+  assert.equal(s.seen.length, 2);
+  assert.match(JSON.stringify(s.seen[1].messages.at(-1)), /came back empty[\s\S]*append=true/);
+  assert.ok(ev.some(e => e.type === 'info' && /แบ่งเขียน/.test(e.text)));
+});
+
 test('reviewer: reads only this task\'s diff, skips non-code work, returns the model notes', async () => {
   const { makeReviewer } = require('../agenttools');
   const d = tmp(); fs.writeFileSync(path.join(d, 'a.js'), 'let x = 1;\n'); fs.writeFileSync(path.join(d, 'notes.md'), 'hi\n');
@@ -377,7 +386,11 @@ test('skills: coding discipline always for code work, Three.js only for 3D work 
   assert.match(builtinSkills({ text: 'แก้บั๊ก' }), /coding discipline/); assert.doesNotMatch(builtinSkills({ text: 'แก้บั๊ก' }), /Three\.js/);
   assert.match(builtinSkills({ text: 'ทำแอนิเมชัน 3D ด้วย three.js' }), /Three\.js[\s\S]*check_page/);
   assert.match(builtinSkills({ text: 'x', deps: '{"dependencies":{"three":"^0.170.0"}}' }), /GLTFLoader/);
-  assert.equal(builtinSkills({ text: 'สรุปรายงาน', code: false }), '');
+  assert.equal(builtinSkills({ text: 'สวัสดี', code: false }), '');
+  assert.match(builtinSkills({ text: 'สรุปรายงานยอดขายเป็น Excel', code: false }), /spreadsheets and reports/);
+  assert.match(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /slide decks/); assert.doesNotMatch(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /spreadsheets and reports/);
+  assert.match(builtinSkills({ text: 'ตัดคลิปเด็ดจากไลฟ์', code: false }), /video_clip/);
+  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /work fast and direct/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek' }), /Model note/);
 });
 
 test('tools: check_page reports console errors and a blank screen with the screenshot; notes survive and are pinned', async () => {
@@ -616,6 +629,39 @@ test('harness: a model that keeps failing switches once to its backup model (fal
   assert.match(messages.at(-1).content, /เสร็จแล้ว/);
 });
 
+test('harness (Kyber 3.0): model dies mid-task with no server fallback: after the retries it hands over to the backup model with all the work so far, and stays on it', async () => {
+  const seen = [], ev = []; let calls = 0;
+  const sse = c => new Response('data: ' + JSON.stringify({ choices: [{ delta: c, finish_reason: c.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: 'gem', fallback: null }] }));
+    const b = JSON.parse(init.body); seen.push(b.model + ':' + b.messages.length); calls++;
+    if (b.model === 'gem' && calls === 1) return sse({ tool_calls: [{ index: 0, id: 'w1', type: 'function', function: { name: 'write_file', arguments: '{"path":"a.txt","content":"x"}' } }] });
+    if (b.model === 'gem') return new Response('data: ' + JSON.stringify({ error: { message: 'The model could not answer right now.' } }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+    return sse({ content: 'ทำต่อจนเสร็จ' });
+  };
+  const messages = [{ role: 'user', content: 'go' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'gem', messages, tools: [{ type: 'function', function: { name: 'write_file', parameters: {} } }], fetchImpl, callTool: async () => 'ok', onEvent: e => ev.push(e), retryWaits: [1, 1], verifyGate: false, backupModels: ['gem', 'flash'] });
+  assert.equal(seen.filter(x => x.startsWith('flash')).length, 1, seen.join(' '));
+  assert.equal(seen.find(x => x.startsWith('flash')), 'flash:3', 'the backup gets the request, the tool call and its result');
+  assert.ok(ev.some(e => e.type === 'model_switch' && e.from === 'gem' && e.to === 'flash'));
+  assert.match(messages.at(-1).content, /ทำต่อจนเสร็จ/);
+});
+
+test('harness (Kyber 3.0): out of credit (402) or "unavailable on the selected channel" switches at once (retrying never helps); the customer wallet 402 does not', async () => {
+  for (const [status, msg, expectSwitch] of [[402, 'Insufficient credit', true], [400, 'This model is unavailable on the selected Channel', true], [402, 'ยอดเงินใน Wallet ไม่พอ', false], [400, 'messages: too long', false]]) {
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+      if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [] }));
+      const b = JSON.parse(init.body); seen.push(b.model);
+      if (b.model === 'broke') return new Response(JSON.stringify({ error: { message: msg } }), { status });
+      return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
+    };
+    const run = runAgent({ base: 'http://x/v1', key: 'k', model: 'broke', messages: [{ role: 'user', content: 'go' }], tools: [], fetchImpl, callTool: async () => '', onEvent: () => {}, retryWaits: [5000, 5000], verifyGate: false, backupModels: ['spare'] });
+    if (expectSwitch) { await run; assert.deepEqual(seen, ['broke', 'spare'], msg); }
+    else { await assert.rejects(run, new RegExp(msg.slice(0, 8))); assert.deepEqual(seen, ['broke'], msg + ': no retry, no silent switch'); }
+  }
+});
+
 test('harness: checks that fail twice in a row bring in the advisor (strong model) once, then the main model carries on', async () => {
   let n = 0, asked = 0; const ev = [];
   const call = c => 'data: ' + JSON.stringify({ choices: [{ delta: c, finish_reason: c.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n';
@@ -631,4 +677,92 @@ test('harness: checks that fail twice in a row bring in the advisor (strong mode
   await runAgent({ base: 'http://x/v1', key: 'k', model: 'flash', messages, tools: [{ type: 'function', function: { name: 'bash', parameters: { type: 'object', properties: { command: { type: 'string' } } } } }], fetchImpl, callTool: async () => 'Error: exit code 1\n1 failing', onEvent: e => ev.push(e), retryWaits: [1], verifyGate: false, advisor });
   assert.equal(asked, 1);
   assert.ok(ev.some(e => e.type === 'info' && /ตรวจไม่ผ่าน 2 รอบติด/.test(e.text)));
+});
+
+test('vendored Anthropic skills: cloud-only office skills, design skills everywhere, file reads stay inside the skill folder, hints by task', async () => {
+  const s = require('../skills'), was = process.env.KYBER_CLOUD;
+  try {
+    delete process.env.KYBER_CLOUD;
+    assert.equal(s.skillText('pptx'), '', 'office toolkits need LibreOffice: cloud only');
+    assert.ok(s.skillNames().includes('frontend-design') && !s.skillNames().includes('xlsx'));
+    process.env.KYBER_CLOUD = '1';
+    const t = s.skillText('xlsx');
+    assert.match(t, /Apache-2\.0/); assert.match(t, /recalc\.py/); assert.doesNotMatch(t, /^---\nname:/m, 'frontmatter stripped');
+    assert.match(s.skillText('theme-factory', 'themes/ocean-depths.md'), /Ocean Depths/);
+    assert.match(s.skillText('pdf', '../../skills.js'), /outside the skill folder/);
+    assert.match(s.skillText('pdf', 'nope.md'), /no such file/);
+    assert.deepEqual(s.vskillHints('ทำสไลด์นำเสนอยอดขาย', false), ['pptx', 'frontend-design', 'theme-factory']);
+    assert.deepEqual(s.vskillHints('แก้สัญญา contract.docx ให้หน่อย'), ['docx']);
+    assert.deepEqual(s.vskillHints('อยากให้จำสไตล์ของร้านไว้เขียนแคปชันทุกวัน'), ['skillmaker']);
+    assert.match(s.builtinSkills({ text: 'ทำไฟล์ Excel งบการเงิน', code: false }), /load with the skill tool before you start this task: xlsx/);
+    assert.match(s.skillIndex(), /webapp-testing/);
+    const ws = new Workspace(tmp());
+    assert.match(await ws.skill({ name: 'skillmaker' }), /make_plugin/);
+    assert.match(await ws.skill({ name: 'nope' }), /Available: .*pptx/);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'vskills', 'pptx', 'LICENSE.txt')) && fs.existsSync(path.join(__dirname, '..', 'vskills', 'NOTICE.md')));
+  } finally { if (was == null) delete process.env.KYBER_CLOUD; else process.env.KYBER_CLOUD = was; }
+});
+
+test('desktop app tasks: the first message also suggests the open skills (frontend-design for visual work) once', () => {
+  const { skillsFor } = require('../skills'); const loaded = new Set();
+  assert.match(skillsFor('ทำหน้าเว็บ landing ขายเสื้อ', loaded), /load with the skill tool before you start this task: frontend-design/);
+  assert.doesNotMatch(skillsFor('ทำหน้าเว็บ landing ขายเสื้ออีกหน้า', loaded), /frontend-design/, 'not repeated');
+});
+
+test('helper agents: explore takes a breadth, plan ends with critical files, all helpers share the report/privacy rules; team workers restate their job and report done/blocked', () => {
+  const { SUB_ROLE } = require('../agenttools');
+  assert.match(SUB_ROLE.explore, /quick = one targeted lookup/); assert.match(SUB_ROLE.plan, /Critical files/);
+  for (const k of ['explore', 'plan', 'general']) assert.match(SUB_ROLE[k], /never the user's approval/);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'swarm.js'), 'utf8');
+  assert.match(sw, /restating your job/); assert.match(sw, /"done:" or "blocked: <reason>"/);
+});
+
+test('browser tool: identical calls in one reply run once, and old images are dropped so a request never carries more than 6', async () => {
+  const shot = 'data:image/jpeg;base64,AAAA', calls = [];
+  const s = script([
+    { calls: [['browser', { action: 'open', url: 'https://a.test/' }], ['browser', { action: 'open', url: 'https://a.test/' }]] },
+    { calls: [['browser', { action: 'frames', frames: 4 }]] },
+    { calls: [['browser', { action: 'frames', frames: 4 }]] },
+    { text: 'done' }]);
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'study https://a.test/' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools, fetchImpl: s.fetch, verifyGate: false, onEvent: () => {},
+    callTool: async (n, a) => { calls.push(a.action); return { text: 'ok ' + a.action, images: a.action === 'frames' ? [shot, shot, shot, shot] : [shot] }; } });
+  assert.deepEqual(calls, ['open', 'frames', 'frames']);
+  const dup = messages.find(m => m.role === 'tool' && /Duplicate of an identical call/.test(m.content)); assert.ok(dup);
+  for (const body of s.seen) { const n = body.messages.reduce((a, m) => a + (Array.isArray(m.content) ? m.content.filter(p => p.type === 'image_url').length : 0), 0); assert.ok(n <= 6, 'images in one request: ' + n); }
+});
+
+test('browser tool: schema is offered, and outside the desktop app it says so instead of failing', async () => {
+  const b = AGENT_TOOLS.find(t => t.function.name === 'browser'); assert.ok(b);
+  assert.deepEqual(b.function.parameters.required, ['action']);
+  assert.ok(b.function.parameters.properties.action.enum.includes('animations'));
+  const ws = new Workspace(tmp());
+  assert.match(await ws.call('browser', { action: 'open', url: 'https://a.test/' }), /only available in the Kyber desktop app/);
+  const ws2 = new Workspace(tmp(), { browse: async a => ({ text: 'opened ' + a.url, images: [] }) });
+  assert.deepEqual(await ws2.call('browser', { action: 'open', url: 'https://a.test/' }), { text: 'opened https://a.test/', images: [] });
+});
+
+test('browser tool guards: secret fields and captchas are recognised', () => {
+  const { CAPTCHA_RE, LOCATE } = require('../browse');
+  assert.ok(CAPTCHA_RE.test('https://www.google.com/recaptcha/api2/anchor')); assert.ok(CAPTCHA_RE.test('https://challenges.cloudflare.com/cdn-cgi/challenge-platform'));
+  assert.ok(!CAPTCHA_RE.test('https://example.com/app.js'));
+  assert.match(LOCATE('#pw', ''), /type === 'password'/);
+});
+
+test('browser tool safety: sensitive sites are never opened, attack payloads only go to localhost/LAN, terms are versioned', async () => {
+  const { isSensitive, isLocal, attackKind, TERMS, createBrowser } = require('../browse');
+  for (const h of ['www.rd.go.th', 'chula.ac.th', 'whitehouse.gov', 'online.kasikornbank.com', 'scb.co.th', 'www.paypal.com', 'city-hospital.com', 'army.mil']) assert.ok(isSensitive(h), h);
+  for (const h of ['kyber.hypatir.dev', 'github.com', 'mybank.com', 'bankrate.com', 'animate.style', 'localhost']) assert.ok(!isSensitive(h), h);
+  for (const h of ['localhost', '127.0.0.1', '192.168.1.20', '10.0.0.5', '172.20.1.1', 'app.localhost', '[::1]', 'myapp.test']) assert.ok(isLocal(h), h);
+  for (const h of ['example.com', '172.32.0.1', '8.8.8.8', 'localhost.evil.com']) assert.ok(!isLocal(h), h);
+  const bad = { "' OR 1=1--": 'SQL injection', "1 UNION SELECT password FROM users": 'SQL injection', '<img src=x onerror=alert(1)>': 'XSS', '%3Cscript%3Ealert(1)%3C%2Fscript%3E': 'XSS', '....//....//etc/passwd': 'path traversal', 'a && whoami': 'command injection', '{{7*7}}': 'template / expression injection', '${jndi:ldap://x/a}': 'template / expression injection', 'http://169.254.169.254/latest': 'SSRF', '{"$ne": null}': 'NoSQL injection' };
+  for (const [v, k] of Object.entries(bad)) assert.equal(attackKind(v), k, v);
+  for (const v of ['hello world', "it's a nice day or not", 'Cats & cat food', 'test@example.com', 'ราคา 1,200 บาท', 'SELECT is a SQL keyword', 'Rock & Roll | best']) assert.equal(attackKind(v), '', v);
+  assert.match(TERMS.v, /^\d{4}-\d{2}-\d{2}$/); assert.deepEqual(TERMS.buttons, ['ยอมรับ', 'อ่านเงื่อนไขฉบับเต็ม', 'ไม่ยอมรับ']); assert.match(TERMS.detail, /พ\.ร\.บ\.คอมพิวเตอร์/);
+  // ถูกปฏิเสธก่อนสร้างหน้าต่างเลย (ไม่ต้องมี Electron)
+  const b = createBrowser({ BrowserWindow: function () { throw new Error('should not open a window'); } });
+  assert.match((await b.run({ action: 'open', url: 'https://www.rd.go.th/' })).text, /does not open these sites/);
+  assert.match((await b.run({ action: 'open', url: "https://example.com/item?id=1' OR '1'='1" })).text, /SQL injection test payload.*only sends attack payloads to localhost/s);
+  const schema = AGENT_TOOLS.find(t => t.function.name === 'browser').function;
+  assert.ok(schema.parameters.properties.action.enum.includes('console')); assert.ok(schema.parameters.properties.code); assert.match(schema.description, /console/);
 });

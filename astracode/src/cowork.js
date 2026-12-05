@@ -2,17 +2,25 @@
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
 // ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Pro ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
-import { err, json, planOf, rand, sha, allowedModels } from './core.js';
+import { err, json, limited, planOf, rand, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
-  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300;
+  CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300,
+  CW_KEEP_BIG = 7 * 864e5, CW_SEC_COST = 0.0007, // วิดีโอต้นฉบับ (ไฟล์ใหญ่ที่ลูกค้าอัป) เก็บ 7 วัน · เวลาเครื่องเรนเดอร์คลิปหักลิมิต ~฿2.5/ชม. (ต้นทุนเครื่อง standard-1)
+  CW_BIG = 8e6, CW_UP_MAX = 95e6, CW_UP_BIG = 2e9, CW_PART = 50e6; // ไฟล์ใหญ่กว่า ~95MB: อัปแบบแบ่งชิ้น (R2 multipart ชิ้นละ 50MB) ได้ถึง 2GB (ดิสก์เครื่องเสมือน 8GB ต้องเหลือที่ให้คลิปที่เรนเดอร์) // ไฟล์ใหญ่ (วิดีโอ): ไม่ฝังใน JSON · เครื่องโหลด/อัปตรงกับ R2 ผ่าน /v1/cowork/file · อัปโหลดจากเว็บได้ถึง ~95MB ต่อไฟล์
 export const COWORK_MODEL = 'Claude Sonnet 5.5'; // รุ่น Eco ถูกปิดไปแล้ว (เคยล็อกชื่อไว้จน Harness ใช้ไม่ได้)
 const TABLE = 'CREATE TABLE IF NOT EXISTS cowork_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, events TEXT, final TEXT, files TEXT, history TEXT, key_id INTEGER, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 let cwCols = null;
 export const ensureCowork = async env => { await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS cowork_user ON cowork_tasks(user_id, updated_at)')]); // คิว (pending = งานที่รอเครื่อง) + โมเดลที่ผู้ใช้เลือก
-  if (cwCols !== env.DB) { for (const c of ['pending TEXT', 'model_id INTEGER']) await env.DB.prepare('ALTER TABLE cowork_tasks ADD COLUMN ' + c).run().catch(() => {}); cwCols = env.DB; } };
+  if (cwCols !== env.DB) { for (const c of ['pending TEXT', 'model_id INTEGER']) await env.DB.prepare('ALTER TABLE cowork_tasks ADD COLUMN ' + c).run().catch(() => {});
+    await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_shares (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, task_id INTEGER NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_memory (user_id INTEGER PRIMARY KEY, text TEXT NOT NULL DEFAULT \'\', updated_at INTEGER NOT NULL)')]); cwCols = env.DB; } };
+// ความจำของ Kyber Harness ต่อบัญชี (แบรนด์ สไตล์ ข้อมูลบริษัท สิ่งที่ลูกค้าชอบ) · AI บันทึกเองด้วยเครื่องมือ remember · ลูกค้าดู/แก้ได้
+export const CW_MEM_MAX = 4000;
+const memOf = async (env, uid) => (await env.DB.prepare('SELECT text FROM cowork_memory WHERE user_id=?').bind(uid).first())?.text || '';
+const memSet = (env, uid, text) => env.DB.prepare('INSERT INTO cowork_memory (user_id,text,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at').bind(uid, String(text).slice(0, CW_MEM_MAX), Date.now()).run();
 // เครื่องพร้อมกันทั้งเว็บ (ตั้งในหลังบ้าน cw_running · ต้องไม่เกิน max_instances ของ container)
 const cwCap = async env => Math.max(1, +(await getSetting(env, 'cw_running')) || CW_RUNNING);
 // โมเดลที่เลือกใช้ใน Kyber Harness: ชื่อใน cw_models (คั่น ,) ที่อยู่ในแพลนของผู้ใช้ · ค่าเริ่มต้น Sonnet Eco (มาตรฐาน) + Opus (งานยาก)
@@ -52,6 +60,7 @@ export async function finishCowork(env, id, res) {
     for (const f of res.files.slice(0, CW_FILES)) {
       const p = cleanPath(f.path); if (!p) continue; const old = keep.get(p);
       if (old && old.mtime === f.mtime && old.size === f.size) continue;
+      if (f.uploaded) { keep.set(p, { path: p, size: f.size, mtime: f.mtime, at: Date.now(), by: old?.by || 'ai', big: true }); continue; } // เครื่องอัปขึ้น R2 เองแล้ว (ไฟล์ใหญ่)
       const m = /^data:[\w/.+-]+;base64,(.*)$/s.exec(f.content || ''), body = m ? b64(m[1]) : new TextEncoder().encode(String(f.content ?? ''));
       await env.SLIPS.put(r2key(t, p), body, { httpMetadata: { contentType: mimeOf(p) } });
       keep.set(p, { path: p, size: body.length, mtime: f.mtime, at: Date.now(), by: old?.by || 'ai' });
@@ -80,10 +89,11 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   // ไฟล์ทั้งหมดของงาน (เผื่อเครื่องถูกปิดไปแล้ว ต้องวางไฟล์ใหม่) · DO ตัดสินเองว่าต้องส่งไหม
   const files = [];
   let total = 0; // ส่งไฟล์ไปวางใหม่ได้ไม่เกิน ~25MB ต่อรอบ (เกินนี้ใช้ไฟล์ที่ยังอยู่ในเครื่อง)
-  if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
+  if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if (f.big || f.size > CW_BIG) { files.push({ path: f.path, url: siteUrl(env) + '/v1/cowork/file?path=' + encodeURIComponent(f.path), size: f.size }); continue; } if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
+  const memory = await memOf(env, u.id).catch(() => '');
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
-  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
+  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', run: { cowork: true, adult: await import('./redhot.js').then(R => R.rhEligible(m) && R.rhConf(env)).then(c => !!c?.enabled).catch(() => false), follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
 }
 
@@ -111,6 +121,11 @@ export async function coworkApi(req, env, u, path, M, url) {
     const files = JSON.parse(t.files || '[]'), map = new Map(files.map(f => [f.path, f])); let total = 0;
     for (const f of (Array.isArray(list) ? list : []).slice(0, 20)) {
       const p = cleanPath(f.name); if (!p) continue;
+      if (f.up) { // อัปโหลดไว้ก่อนแล้วผ่าน /api/cowork/upload (ไฟล์ใหญ่ เช่น วิดีโอ): ย้ายเข้าโฟลเดอร์งาน
+        const src = `cowork-up/${u.id}/${String(f.up).replace(/[^\w-]/g, '')}`, o = await env.SLIPS.get(src); if (!o) throw new Error('ไฟล์ที่อัปโหลดหมดอายุแล้ว อัปโหลดใหม่อีกครั้ง');
+        await env.SLIPS.put(r2key(t, p), o.body, { httpMetadata: { contentType: mimeOf(p) } }); await env.SLIPS.delete(src).catch(() => {});
+        map.set(p, { path: p, size: o.size, mtime: Date.now(), at: Date.now(), by: 'user', big: o.size > CW_BIG }); continue;
+      }
       const body = f.b64 ? b64(String(f.b64)) : new TextEncoder().encode(String(f.text ?? '')); total += body.length;
       if (body.length > CW_FILE_MAX || total > CW_IN_MAX) throw new Error('ไฟล์ใหญ่เกิน (ไฟล์ละไม่เกิน 15MB รวมไม่เกิน 25MB ต่อครั้ง)');
       await env.SLIPS.put(r2key(t, p), body, { httpMetadata: { contentType: mimeOf(p) } });
@@ -128,7 +143,43 @@ export async function coworkApi(req, env, u, path, M, url) {
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
   }
-  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live)?$/); if (!r) return err('not found', 404);
+  if (path === '/api/cowork/memory') { // ความจำของ Harness: ดู / แก้ / ล้าง
+    if (M === 'GET') return json({ text: await memOf(env, u.id), max: CW_MEM_MAX });
+    if (M === 'PUT') { const b = await req.json().catch(() => ({})); await memSet(env, u.id, String(b.text || '').trim()); return json({ ok: true }); }
+  }
+  if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
+  const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
+  if (path.startsWith('/api/cowork/upload/')) { // อัปไฟล์ใหญ่ระดับ GB แบบแบ่งชิ้น: start → part (ทีละชิ้น) → done (หรือ abort)
+    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    if (!env.SLIPS?.createMultipartUpload) return err('ระบบเก็บไฟล์ยังไม่รองรับไฟล์ใหญ่', 503);
+    const step = path.slice(19), q = k => String(url.searchParams.get(k) || ''), key = tok => `cowork-up/${u.id}/${String(tok).replace(/[^\w-]/g, '')}`;
+    if (step === 'start' && M === 'POST') {
+      const b = await req.json().catch(() => ({})), size = +b.size || 0; if (!size) return err('ไม่มีไฟล์');
+      if (size > CW_UP_BIG) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${CW_UP_BIG / 1e9}GB ต่อไฟล์) · ตัดเป็นหลายไฟล์หรือลดความละเอียดก่อน`, 413);
+      if (await limited(env, 'cwup:' + u.id, 30, 3600e3)) return err('อัปโหลดบ่อยเกินไป รอสักครู่', 429);
+      const tok = rand(20), mp = await env.SLIPS.createMultipartUpload(key(tok), { httpMetadata: { contentType: String(b.type || 'application/octet-stream').slice(0, 100) } });
+      return json({ up: tok, id: mp.uploadId, part: CW_PART });
+    }
+    const mp = env.SLIPS.resumeMultipartUpload(key(q('up')), q('id'));
+    if (step === 'part' && M === 'PUT') {
+      const n = +q('n'), len = +req.headers.get('content-length') || 0; if (!(n >= 1 && n <= 10000) || !len || len > CW_PART + 1e6) return err('ชิ้นไฟล์ไม่ถูกต้อง');
+      try { const r = await mp.uploadPart(n, req.body); return json({ n, etag: r.etag }); } catch (e) { return err('อัปชิ้นที่ ' + n + ' ไม่สำเร็จ: ' + String(e.message).slice(0, 120), 502); }
+    }
+    if (step === 'done' && M === 'POST') {
+      const b = await req.json().catch(() => ({})), parts = (Array.isArray(b.parts) ? b.parts : []).map(x => ({ partNumber: +x.n, etag: String(x.etag) })).filter(x => x.partNumber > 0 && x.etag);
+      try { const o = await mp.complete(parts); if (o.size > CW_UP_BIG) { await env.SLIPS.delete(key(q('up'))); return err('ไฟล์ใหญ่เกิน', 413); } return json({ up: q('up'), size: o.size }); } catch (e) { return err('รวมไฟล์ไม่สำเร็จ: ' + String(e.message).slice(0, 120), 502); }
+    }
+    if (step === 'abort' && M === 'POST') { await mp.abort().catch(() => {}); return json({ ok: true }); }
+    return err('not found', 404);
+  }
+  if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
+    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
+    const len = +req.headers.get('content-length') || 0; if (!len) return err('ไม่มีไฟล์'); if (len > CW_UP_MAX) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${Math.round(CW_UP_MAX / 1e6)}MB ต่อไฟล์) · ลดความละเอียดหรือตัดให้สั้นลงก่อน`, 413);
+    const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
+    return json({ up: tok, size: len });
+  }
+  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live|\/share)?$/); if (!r) return err('not found', 404);
   const t = await DB.prepare('SELECT * FROM cowork_tasks WHERE id=? AND user_id=?').bind(+r[1], u.id).first(); if (!t) return err('ไม่พบงาน', 404);
   if (!r[2] && M === 'GET') {
     if (t.status === 'queued') { await dispatchCowork(env).catch(() => {}); Object.assign(t, await DB.prepare('SELECT * FROM cowork_tasks WHERE id=?').bind(t.id).first()); } // หน้าเว็บที่รออยู่ช่วยปลุกคิว (ไม่ต้องรอ cron)
@@ -154,11 +205,20 @@ export async function coworkApi(req, env, u, path, M, url) {
   }
   if (r[2] === '/stop' && M === 'POST' && t.status === 'queued') { await DB.prepare("UPDATE cowork_tasks SET status='error', pending=NULL, error='ยกเลิกคิวแล้ว' WHERE id=?").bind(t.id).run(); await appendEvents(env, t.id, [{ type: 'end', status: 'error', error: 'ยกเลิกคิวแล้ว', t: Date.now() }]); return json({ ok: true }); }
   if (r[2] === '/stop' && M === 'POST') { if (t.status === 'running' && env.AGENTBOX) await env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id)).fetch('https://box/stop', { method: 'POST' }).catch(() => {}); return json({ ok: true }); }
+  if (r[2] === '/share' && M === 'POST') { // แชร์ไฟล์ผลงานเป็นลิงก์สาธารณะ (ดูได้โดยไม่ต้องล็อกอิน · ลบลิงก์ได้)
+    const p = cleanPath((await req.json().catch(() => ({}))).path); if (!JSON.parse(t.files || '[]').some(f => f.path === p)) return err('ไม่พบไฟล์', 404);
+    if ((await DB.prepare('SELECT COUNT(*) n FROM cowork_shares WHERE user_id=?').bind(u.id).first()).n >= 200) return err('แชร์ได้สูงสุด 200 ลิงก์ ลบลิงก์เก่าก่อน', 429);
+    const old = await DB.prepare('SELECT token FROM cowork_shares WHERE task_id=? AND path=? AND user_id=?').bind(t.id, p, u.id).first();
+    const token = old?.token || rand(16); if (!old) await DB.prepare('INSERT INTO cowork_shares (token,user_id,task_id,path,created_at) VALUES (?,?,?,?,?)').bind(token, u.id, t.id, p, Date.now()).run();
+    return json({ token, url: siteUrl(env) + '/h/' + token });
+  }
   if (r[2] === '/file' && M === 'GET') {
     const p = cleanPath(url.searchParams.get('path')); if (!JSON.parse(t.files || '[]').some(f => f.path === p)) return err('ไม่พบไฟล์', 404);
-    const o = env.SLIPS && await env.SLIPS.get(r2key(t, p)); if (!o) return err('ไม่พบไฟล์', 404);
-    const inline = url.searchParams.get('view') === '1' && /^(image\/|video\/mp4|audio\/|application\/pdf|text\/plain|text\/csv|text\/markdown)/.test(mimeOf(p));
-    return new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(p.split('/').pop())}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=0' } });
+    const range = req.headers.get('range'), rm = range && range.match(/bytes=(\d+)-(\d*)/); // ตัวตัดต่อ: วิดีโอต้องกระโดดไปเวลาไหนก็ได้ (Range)
+    const o = env.SLIPS && await env.SLIPS.get(r2key(t, p), rm ? { range: { offset: +rm[1], ...(rm[2] ? { length: +rm[2] - +rm[1] + 1 } : {}) } } : undefined); if (!o) return err('ไม่พบไฟล์', 404);
+    const inline = url.searchParams.get('view') === '1' && /^(image\/|video\/mp4|video\/webm|audio\/|application\/pdf|text\/plain|text\/csv|text\/markdown)/.test(mimeOf(p));
+    if (rm && o.range) { const st = +rm[1], len = o.range.length ?? (o.size - st); return new Response(o.body, { status: 206, headers: { 'content-type': mimeOf(p), 'accept-ranges': 'bytes', 'content-range': `bytes ${st}-${st + len - 1}/${o.size}`, 'content-length': String(len), 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=0' } }); }
+    return new Response(o.body, { headers: { 'accept-ranges': 'bytes', 'content-type': mimeOf(p), 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(p.split('/').pop())}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=0' } });
   }
   if (r[2] === '/file' && M === 'POST') { try { await putInputs(t, (await req.json().catch(() => ({}))).files); } catch (e) { return err(e.message, 413); } return json({ ok: true, files: JSON.parse(t.files) }); }
   if (r[2] === '/say' && M === 'POST') {
@@ -206,4 +266,95 @@ export async function dispatchCowork(env) {
     try { await startTurn(env, u, { ...t, status: 'idle' }, p.prompt, m, !!p.follow, true); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานจากคิวไม่สำเร็จ: ' + e.message }).catch(() => {}); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานจากคิวไม่สำเร็จ', t.id).run(); }
   }
+}
+
+// เรียกจากเครื่องของงาน (key ของงานนั้น): โหลด/อัปไฟล์ใหญ่ตรงกับ R2 · ถอดเสียงพร้อมเวลาสำหรับตัดคลิป
+export async function coworkV1(req, env, k, path, url, out, fail) {
+  await ensureCowork(env);
+  if (path === '/v1/transcribe' && req.method === 'POST') {
+    const { meetModel, ask, parseLines } = await import('./meetings.js'), { usageStatus } = await import('./core.js');
+    const m = await meetModel(env); if (!m) return fail('ยังไม่ได้ตั้งโมเดลถอดเสียง (หลังบ้าน → ตั้งค่า → AI ประชุม)', 503);
+    const b = await req.json().catch(() => ({})), audio = String(b.audio || ''); if (!audio || audio.length > 12e6) return fail('ส่งเสียง WAV (base64) ไม่เกิน ~8MB ต่อช่วง');
+    const { cutTranscribeGate, cutAiRefund } = await import('./cut.js'), cg = await cutTranscribeGate(env, k, audio); // เปิด Kyber Cut แล้ว: ใช้โควตาชั่วโมงของ Kyber Cut แทนลิมิตแพลน
+    if (cg?.error) return fail(cg.error, cg.status, 'insufficient_quota');
+    const plan = await planOf(env, k);
+    if (!cg) { const st = await usageStatus(env, k, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota'); }
+    const sys = `You transcribe one part of a video's audio for subtitles. Output ONLY JSON lines, one per short phrase (max ~12 words or ~40 Thai characters, so each fits one subtitle line), nothing else:
+{"t": <start second within THIS audio part>, "e": <end second>, "x": "<exact words>"}
+Rules: transcribe in the language actually spoken (Thai stays Thai); do not translate or summarize; leave out pure filler sounds; timestamps must be accurate to ~0.3 s. If there is no speech, output nothing.`;
+    try {
+      const text = await ask(env, k, m, plan, [{ role: 'user', content: [{ type: 'text', text: String(b.context || 'Video audio part.').slice(0, 500) }, { type: 'input_audio', input_audio: { data: audio, format: 'wav' } }] }], { system: sys, src: cg ? 'cut' : 'clip', units: !cg });
+      const raw = String(text).replace(/^```\w*\n?|```$/gm, ''), lines = [];
+      for (const l of raw.split('\n')) { const x = l.trim().replace(/,$/, ''); if (!x.startsWith('{')) continue; try { const o = JSON.parse(x); if (String(o.x || '').trim()) lines.push({ t: Math.max(0, +o.t || 0), e: Math.max(+o.e || 0, (+o.t || 0) + 0.5), x: String(o.x).trim().slice(0, 300) }); } catch { /* ข้าม */ } }
+      return out({ lines: lines.length ? lines : parseLines(text).map(l => ({ t: l.t, e: l.t + 2, x: l.x })) });
+    } catch (e) { if (cg) await cutAiRefund(env, k.id, cg.sec).catch(() => {}); return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
+  }
+  const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
+  if (path === '/v1/cowork/usage' && req.method === 'POST') { // เวลาเครื่องที่ใช้เรนเดอร์/ถอดไฟล์วิดีโอ → หักลิมิตตามต้นทุนจริง (แอป Desktop เรนเดอร์บนคอมลูกค้า ไม่ถูกหัก)
+    const sec = Math.min(4 * 3600, Math.max(0, +(await req.json().catch(() => ({}))).seconds || 0)); if (!sec) return out({ ok: true });
+    const plan = await planOf(env, k), cost = Math.round(sec * CW_SEC_COST * 10000) / 10000, now = Date.now(); await touchWindows(env, k.id, now, plan).catch(() => {});
+    await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'render')").bind(k.id, plan?.price > 0 ? cost : 0, cost, now).run();
+    return out({ ok: true, cost_thb: cost });
+  }
+  if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า (เพิ่มทีละข้อ · ซ้ำไม่บันทึก · เต็มแล้วตัดข้อเก่าสุด)
+    const add = String((await req.json().catch(() => ({}))).fact || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (add.length < 4) return fail('ข้อความสั้นเกินไป');
+    const lines = (await memOf(env, k.id)).split('\n').map(x => x.trim()).filter(Boolean); if (lines.some(l => l.replace(/^- /, '').toLowerCase() === add.toLowerCase())) return out({ ok: true, dup: true });
+    lines.push('- ' + add); while (lines.join('\n').length > CW_MEM_MAX && lines.length > 1) lines.shift();
+    await memSet(env, k.id, lines.join('\n')); return out({ ok: true });
+  }
+  const p = cleanPath(url.searchParams.get('path')); if (!p || !env.SLIPS) return fail('ไม่พบไฟล์', 404);
+  if (req.method === 'GET') { const o = await env.SLIPS.get(r2key(t, p)); return o ? new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-length': String(o.size) } }) : fail('ไม่พบไฟล์', 404); }
+  if (req.method === 'PUT') {
+    const len = +req.headers.get('content-length') || 0; if (!len || len > 300e6) return fail('ขนาดไฟล์ไม่ถูกต้อง (ไม่เกิน 300MB)', 413);
+    await env.SLIPS.put(r2key(t, p), req.body, { httpMetadata: { contentType: mimeOf(p) } });
+    return out({ ok: true, path: p, size: len });
+  }
+  return fail('not found', 404);
+}
+
+// หน้าแชร์ผลงานสาธารณะ /h/<token> (เล่นวิดีโอ ดูรูป/PDF ดาวน์โหลดไฟล์ออฟฟิศ) และ /h/<token>/raw
+export async function coworkShareServe(req, env, path) {
+  const m = path.match(/^\/h\/([\w-]{10,40})(\/raw|\/poster)?$/); if (!m) return null;
+  await ensureCowork(env);
+  const s = await env.DB.prepare('SELECT s.*, t.user_id tu FROM cowork_shares s JOIN cowork_tasks t ON t.id=s.task_id WHERE s.token=?').bind(m[1]).first();
+  const nf = () => new Response('ไม่พบลิงก์นี้ หรือเจ้าของลบไปแล้ว', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (!s || !env.SLIPS) return nf();
+  const key = `cowork/${s.tu}/${s.task_id}/${s.path}`, type = mimeOf(s.path), name = s.path.split('/').pop();
+  const poster = /\.mp4$/i.test(s.path) ? s.path.replace(/\.mp4$/i, '.jpg') : null; // ปกของคลิป (ไฟล์ .jpg ชื่อเดียวกันที่ AI ตัดคลิปทำไว้)
+  if (m[2] === '/poster') { const o = poster && await env.SLIPS.get(`cowork/${s.tu}/${s.task_id}/${poster}`); return o ? new Response(o.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } }) : nf(); }
+  if (m[2]) {
+    const range = req.headers.get('range'), rm = range && range.match(/bytes=(\d+)-(\d*)/);
+    const o = await env.SLIPS.get(key, rm ? { range: { offset: +rm[1], ...(rm[2] ? { length: +rm[2] - +rm[1] + 1 } : {}) } } : undefined); if (!o) return nf();
+    const inline = /^(image\/|video\/|audio\/|application\/pdf)/.test(type), h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'", 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` };
+    if (rm && o.range) { const st = +rm[1], len = o.range.length ?? (o.size - st); return new Response(o.body, { status: 206, headers: { ...h, 'content-range': `bytes ${st}-${st + len - 1}/${o.size}`, 'content-length': String(len) } }); }
+    return new Response(o.body, { headers: { ...h, 'content-length': String(o.size) } });
+  }
+  await env.DB.prepare('UPDATE cowork_shares SET views=views+1 WHERE token=?').bind(s.token).run().catch(() => {});
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), raw = `/h/${s.token}/raw`;
+  const hasPoster = poster && (await env.DB.prepare('SELECT files FROM cowork_tasks WHERE id=?').bind(s.task_id).first())?.files?.includes(`"${poster}"`);
+  const view = /^video\//.test(type) ? `<video src="${raw}"${hasPoster ? ` poster="/h/${s.token}/poster"` : ''} controls playsinline preload="metadata"></video>` : /^image\//.test(type) ? `<img src="${raw}" alt="${esc(name)}">` : /pdf$/.test(type) ? `<iframe src="${raw}" title="${esc(name)}"></iframe>` : /^audio\//.test(type) ? `<audio src="${raw}" controls></audio>` : `<p class="file">${esc(name)}</p>`;
+  const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(name)} · ทำด้วย Kyber Harness</title><meta property="og:title" content="${esc(name)}"><meta property="og:description" content="ผลงานที่ทำด้วย Kyber Harness"><style>
+:root{--bg:#f4f1ea;--ink:#151413;--mute:#6b6862;--rule:#d9d4c9;--acc:#e8551f}@media (prefers-color-scheme:dark){:root{--bg:#101010;--ink:#f1efe9;--mute:#a19d95;--rule:#2c2b29}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif;display:flex;flex-direction:column;min-height:100vh}
+main{flex:1;max-width:900px;width:100%;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:16px}h1{font-size:20px;margin:0;word-break:break-word}
+video,img{max-width:100%;max-height:78vh;border-radius:12px;background:#000;align-self:center}iframe{width:100%;height:78vh;border:1px solid var(--rule);border-radius:12px;background:#fff}
+.file{border:1px solid var(--rule);border-radius:12px;padding:28px;text-align:center;font-size:18px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+a.btn{display:inline-block;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:600;border:1px solid var(--ink);color:var(--ink)}a.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+footer{border-top:1px solid var(--rule);padding:14px 16px;text-align:center;color:var(--mute);font-size:14px}footer a{color:var(--ink)}</style></head><body><main>
+<h1>${esc(name)}</h1>${view}<div class="row"><a class="btn" href="${raw}" download>ดาวน์โหลด</a><a class="btn acc" href="/?ref=share">ลองทำแบบนี้ด้วย Kyber</a></div></main>
+<footer>ทำด้วย <a href="/">Kyber Harness</a> · AI ทำงานแทนบนคลาวด์</footer></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'", 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
+}
+
+// ลบวิดีโอต้นฉบับที่ลูกค้าอัป (ไฟล์ใหญ่) ที่เก็บเกิน 7 วัน · คลิปที่ AI ตัดแล้วเก็บไว้ · คืนจำนวนไฟล์ที่ลบ
+export async function coworkCleanup(env, now = Date.now()) {
+  if (!env.SLIPS) return 0; await ensureCowork(env); let n = 0;
+  const rows = (await env.DB.prepare("SELECT id, user_id, files FROM cowork_tasks WHERE files LIKE '%\"big\":true%' AND status<>'running' AND updated_at<? LIMIT 200").bind(now - CW_KEEP_BIG).all()).results;
+  for (const t of rows) {
+    const files = JSON.parse(t.files || '[]'), keep = [];
+    for (const f of files) { if (f.big && f.by === 'user' && (f.at || 0) < now - CW_KEEP_BIG) { await env.SLIPS.delete(r2key(t, f.path)).catch(() => {}); n++; } else keep.push(f); }
+    if (keep.length !== files.length) await env.DB.prepare('UPDATE cowork_tasks SET files=? WHERE id=?').bind(JSON.stringify(keep), t.id).run();
+  }
+  for (const k of (await env.SLIPS.list?.({ prefix: 'cowork-up/' }).catch(() => null))?.objects || []) if (k.uploaded && +new Date(k.uploaded) < now - 864e5) { await env.SLIPS.delete(k.key).catch(() => {}); n++; } // อัปค้างไว้แต่ไม่ได้สั่งงาน > 1 วัน
+  return n;
 }

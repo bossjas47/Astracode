@@ -1,0 +1,10 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      "astracode/tests/bench/results/promo-k3/p11.html",
+      "astracode/tests/bench/results/**"
+    ],
+    "ignoreValues": []
+  }
+}

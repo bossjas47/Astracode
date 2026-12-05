@@ -10,12 +10,21 @@ import { trialOffers } from './trial.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
+// อีเมลเตือนต่ออายุ: เสนอรายปีถ้าแพลนมีราคารายปีที่ถูกกว่า 12 เดือน (ข้อมูล 4 ธ.ค.: มีรายปีทุกแพลนหลัก แต่ยังไม่มีใครซื้อ เพราะเห็นแค่ในหน้าแพลน)
+export const yearLine = (env, u) => !u.once && u.price_year > 0 && u.plan_period !== 'year' && u.price * 12 > u.price_year
+  ? `<br><br>หรือต่อเป็นรายปี ฿${Math.round(u.price_year).toLocaleString('en-US')} ประหยัด ฿${Math.round(u.price * 12 - u.price_year).toLocaleString('en-US')} เทียบกับจ่ายรายเดือน 12 เดือน ลิมิตยังรีเซ็ตทุกเดือนเหมือนเดิม <a href="${siteUrl(env)}/plans?plan=${u.plan_id}&period=year">ดูแพลนรายปี</a>` : '';
 export async function kpiYesterday(env, now = Date.now()) {
   const day = Math.floor((now + BKK) / DAY) - 1, a = day * DAY - BKK, b = a + DAY, q = (sql, ...x) => env.DB.prepare(sql).bind(...x).first();
   const [su, rev, cost, top, act] = await Promise.all([q('SELECT COUNT(*) n FROM users WHERE created_at>=? AND created_at<?', a, b), q("SELECT COALESCE(SUM(amount),0) n FROM payments WHERE status='approved' AND slip_key NOT IN ('wallet','coupon') AND COALESCE(approved_at,created_at)>=? AND COALESCE(approved_at,created_at)<?", a, b),
     q('SELECT COALESCE(SUM(cost),0) n FROM usage WHERE created_at>=? AND created_at<?', a, b), q('SELECT m.name, COUNT(*) n FROM usage s JOIN models m ON m.id=s.model_id WHERE s.created_at>=? AND s.created_at<? GROUP BY s.model_id ORDER BY n DESC LIMIT 1', a, b), q('SELECT COUNT(DISTINCT user_id) n FROM usage WHERE created_at>=? AND created_at<?', a, b)]);
   const r = { day, signups: su.n, revenue: rev.n, cost: cost.n, active: act.n, top: top?.name || '-' };
   r.text = `📊 สรุปเมื่อวาน: สมัครใหม่ ${r.signups} · ผู้ใช้ที่ใช้งาน ${r.active} · รายได้ ฿${r.revenue.toFixed(0)} · ต้นทุน ฿${r.cost.toFixed(2)} · กำไรขั้นต้น ฿${(r.revenue - r.cost).toFixed(0)} · ใช้มากสุด ${r.top}`;
+  // 7 วันล่าสุด: ต้นทุนเป็นกี่ % ของเงินที่เข้า (รายวันแกว่งมาก ดู 7 วันแทน) · เกินเกณฑ์ cost_alert_pct (ค่าเริ่มต้น 60%) ขึ้นเตือนบรรทัดแรก
+  const a7 = b - 7 * DAY, [rev7, cost7, lim] = await Promise.all([q("SELECT COALESCE(SUM(amount),0) n FROM payments WHERE status='approved' AND slip_key NOT IN ('wallet','coupon') AND COALESCE(approved_at,created_at)>=? AND COALESCE(approved_at,created_at)<?", a7, b), q('SELECT COALESCE(SUM(cost),0) n FROM usage WHERE created_at>=? AND created_at<?', a7, b), q("SELECT value n FROM settings WHERE key='cost_alert_pct'").catch(() => null)]);
+  r.revenue7 = rev7.n; r.cost7 = cost7.n; r.pct7 = rev7.n > 0 ? Math.round(cost7.n / rev7.n * 100) : null;
+  const max = +lim?.n > 0 ? +lim.n : 60;
+  r.text += `\n7 วัน: รายได้ ฿${r.revenue7.toFixed(0)} · ต้นทุน ฿${r.cost7.toFixed(0)}${r.pct7 != null ? ` (${r.pct7}% ของรายได้)` : ''}`;
+  if (r.pct7 == null ? r.cost7 > 0 : r.pct7 > max) { r.alert = true; r.text = `⚠️ ต้นทุน 7 วันเกิน ${max}% ของรายได้ ตรวจโมเดลที่ใช้มากและแพ็กที่แถม\n` + r.text; }
   return r;
 }
 export async function cron(env) {
@@ -43,7 +52,7 @@ export async function cron(env) {
   await step('loss', async () => {
     const rows = (await DB.prepare(`SELECT u.id, u.email, COALESCE((SELECT SUM(cost) FROM usage WHERE user_id=u.id AND created_at>?1),0) cost,
       COALESCE((SELECT SUM(amount) FROM payments WHERE user_id=u.id AND kind='plan' AND status='approved' AND COALESCE(approved_at,created_at)>?1),0)
-      + COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','wallet') AND created_at>?1),0) paid
+      + COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','cut','wallet') AND created_at>?1),0) paid
       FROM users u WHERE u.role<>'admin' AND EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>?2)`).bind(now - 30 * DAY, now - 3600e3).all()).results.filter(r => r.cost > r.paid + 5);
     for (const r of rows) if (!await limited(env, 'loss:' + r.id, 1, DAY)) await notify(env, `📉 ขาดทุน: ${r.email} ต้นทุน 30 วัน ฿${r.cost.toFixed(2)} แต่จ่าย ฿${r.paid.toFixed(2)} (ขาด ฿${(r.cost - r.paid).toFixed(2)}) · หลังบ้าน → กำไร`);
   });
@@ -67,13 +76,14 @@ export async function cron(env) {
     }
   });
   // 2) เตือนแพลนใกล้หมด (3 วัน) ครั้งเดียวต่อรอบ
-  await step('remind', async () => { for (const u of (await DB.prepare('SELECT u.id,u.email,u.plan_expires,u.plan_id,u.auto_renew,u.balance,p.name pname,p.price,COALESCE(p.once,0) once FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.banned=0 AND u.plan_expires BETWEEN ? AND ? AND (u.reminded_at IS NULL OR u.reminded_at<>u.plan_expires)').bind(now, now + 3 * DAY).all()).results) {
+  if (new Date(now + BKK).getUTCHours() === 4) await step('cwclean', async () => { const { coworkCleanup } = await import('./cowork.js'); const n = await coworkCleanup(env, now); if (n) log.push('cwclean ' + n); }); // ตี 4: ลบวิดีโอต้นฉบับใน Harness ที่เกิน 7 วัน
+  await step('remind', async () => { for (const u of (await DB.prepare('SELECT u.id,u.email,u.plan_expires,u.plan_id,u.auto_renew,u.balance,p.name pname,p.price,p.price_year,u.plan_period,COALESCE(p.once,0) once FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.banned=0 AND u.plan_expires BETWEEN ? AND ? AND (u.reminded_at IS NULL OR u.reminded_at<>u.plan_expires)').bind(now, now + 3 * DAY).all()).results) {
     const when = new Date(u.plan_expires + BKK).toISOString().slice(0, 16).replace('T', ' ');
     // ส่วนลดต่ออายุ 10%: เฉพาะแพลนจ่ายเงินที่จะไม่ต่ออัตโนมัติ (ปิดไว้ หรือ Wallet ไม่พอ) · โค้ดส่วนตัว ใช้ได้ 1 ครั้ง หมดอายุหลังแพลนหมด 3 วัน
     const offer = u.price > 0 && !u.once && !(u.auto_renew && u.balance >= u.price);
     const code = offer ? 'RENEW' + u.id + Math.random().toString(36).slice(2, 6).toUpperCase() : null;
     if (code) await DB.prepare("INSERT INTO coupons (code,kind,value,max_uses,expires,note,active,created_at) VALUES (?,'percent',?,1,?,?,1,?)").bind(code, RENEW_PCT, u.plan_expires + 3 * DAY, 'ต่ออายุ ' + u.email, now).run();
-    await mail(env, u.email, code ? `Kyber: ต่ออายุวันนี้ ลด ${RENEW_PCT}%` : 'Kyber: แพลนใกล้หมดอายุ', mailBox('แพลนใกล้หมดอายุ', `${u.pname} จะหมดอายุ ${when} (เวลาไทย)${code ? `<br><br>ต่ออายุตอนนี้ใช้โค้ด <b>${code}</b> ลด ${RENEW_PCT}% (ใช้ได้ถึง 3 วันหลังแพลนหมด) ที่ <a href="${siteUrl(env)}/plans?plan=${u.plan_id}&coupon=${code}">หน้าแพลน</a>` : ' ต่ออายุได้ที่หน้าแพลน หรือเปิด "ต่ออายุอัตโนมัติจาก Wallet" ในหน้าบัญชี'}`));
+    await mail(env, u.email, code ? `Kyber: ต่ออายุวันนี้ ลด ${RENEW_PCT}%` : 'Kyber: แพลนใกล้หมดอายุ', mailBox('แพลนใกล้หมดอายุ', `${u.pname} จะหมดอายุ ${when} (เวลาไทย)${code ? `<br><br>ต่ออายุตอนนี้ใช้โค้ด <b>${code}</b> ลด ${RENEW_PCT}% (ใช้ได้ถึง 3 วันหลังแพลนหมด) ที่ <a href="${siteUrl(env)}/plans?plan=${u.plan_id}&coupon=${code}">หน้าแพลน</a>` : ' ต่ออายุได้ที่หน้าแพลน หรือเปิด "ต่ออายุอัตโนมัติจาก Wallet" ในหน้าบัญชี'}${yearLine(env, u)}`));
     if (code) await sendPush(env, u.id, { title: `ต่ออายุ ${u.pname} ลด ${RENEW_PCT}%`, body: `แพลนหมด ${when} · ใช้โค้ด ${code}`, url: `/plans?plan=${u.plan_id}&coupon=${code}` });
     await DB.prepare('UPDATE users SET reminded_at=plan_expires WHERE id=?').bind(u.id).run();
   } });
@@ -118,8 +128,9 @@ export async function cron(env) {
   await step('schedules', () => cronSchedules(env, now));
   await step('claude-credit', () => remindClaudeCredits(env, now));
   await step('meetings', () => import('./meetings.js').then(m => m.meetCron(env, now, log))); // AI ประชุม: ถอดช่วงที่ค้าง สรุป ลบเสียงเก่า 30 วัน
-  await step('videos', () => import('./video.js').then(m => m.cronVideos(env))); // วิดีโอที่ลูกค้าปิดหน้าไป: เก็บไฟล์/คืนเงินให้ครบ
-  await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 20% // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
+  await step('videos', () => import('./video.js').then(m => m.cronVideos(env)));
+  if (new Date(now + BKK).getUTCHours() === 5) await step('redhot-sync', () => import('./redhot.js').then(m => m.syncRedHot(env))); // สูตรราคา Red Hot จาก maxplus วันละครั้ง // วิดีโอที่ลูกค้าปิดหน้าไป: เก็บไฟล์/คืนเงินให้ครบ
+  await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 15% (Pro ขึ้นไป 10%) // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
   // 4.5) เช็กสุขภาพโมเดลที่ไม่มีใครใช้ในชั่วโมงที่ผ่านมา (ยิงข้อความสั้นมาก) · แอดมินปิดได้ที่ health_check
   if ((await getSetting(env, 'health_check')) === '1') await healthCheck(env).catch(e => console.log('health', e.message)); // ปิดเป็นค่าเริ่มต้น: ยิงโมเดลจริงทุกชั่วโมงเสียเครดิต upstream
   if (new Date(now + BKK).getUTCHours() === 4) await cleanImages(env).catch(e => console.log('cleanImages', e.message)); // ล้างรูปที่ไม่มีข้อความไหนอ้างถึงแล้ว (วันละครั้ง)

@@ -475,6 +475,45 @@ test('admin live cost page: cost per provider key, feed with flags, heavy users,
   assert.equal((await t.json('/api/admin/live', { cookie: u.cookie })).status, 403);
 });
 
+test('admin maxplus page: real per-key usage from the management API, matched to our secrets by key preview, gap = leak', async () => {
+  const secret = 'ccsk-1a2b3c4' + 'x'.repeat(30) + '5d6e7f';
+  const t = await makeEnv({ MAXPLUS_USAGE_TOKEN: 'ccmk-test', UNCEN_KEY: secret }), a = await t.user({ role: 'admin' }), u = await t.user();
+  const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'http://x' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
+  t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1000,100,0,10,10,?,'chat')").run(u.id, m.id, Date.now() - 60e3);
+  const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async (url, o = {}) => {
+    const s = String(url); if (!s.startsWith('https://api.maxplus-ai.cc')) return real(url, o);
+    seen.push([s.slice(25), o.headers?.authorization]);
+    if (s.endsWith('/v1/api-keys')) return Response.json({ data: [{ id: 'k1', name: 'Uncen', key_preview: 'ccsk-1a2b3c4...5d6e7f', pool: 'uncen', active: true }, { id: 'k2', name: 'Gpt Full', key_preview: 'ccsk-zzz...yyy', active: true }] });
+    if (s.includes('/k1/usage')) return Response.json({ period: '7d', totals: { request_count: 5, total_cost: 45, input_tokens: 9000, output_tokens: 300, cache_read_tokens: 100 } });
+    if (s.includes('/k2/usage')) return Response.json({ totals: { request_count: 50, total_cost: 400 } });
+    return new Response('nf', { status: 404 });
+  };
+  try {
+    const { status, data } = await t.json('/api/admin/maxplus?period=7d', { cookie: a.cookie });
+    assert.equal(status, 200, JSON.stringify(data));
+    assert.ok(seen.every(([, h]) => h === 'Bearer ccmk-test'), 'management token sent as Bearer');
+    assert.ok(seen.some(([p]) => p === '/v1/api-keys/k1/usage?period=7d'));
+    assert.equal(data.keys[0].name, 'Gpt Full', 'biggest spender first'); assert.equal(data.keys[0].ours_key, null, 'key not used by us stays unmatched');
+    const k1 = data.keys.find(k => k.id === 'k1');
+    assert.equal(k1.ours_key, 'UNCEN_KEY'); assert.equal(k1.ours.credits, 30, '฿10 at 3 credits per baht'); assert.equal(k1.gap, 15, 'maxplus charged 15 credits more than we logged');
+    assert.equal(data.total.cost, 445);
+    assert.equal((await t.json('/api/admin/maxplus', { cookie: u.cookie })).status, 403);
+    // token ที่ติ๊กแค่ usage:read: list key โดน 403 → หา id ของ key เราเองผ่าน /v1/me
+    globalThis.fetch = async (url, o = {}) => {
+      const s = String(url); if (!s.startsWith('https://api.maxplus-ai.cc')) return real(url, o);
+      if (s.endsWith('/v1/api-keys')) return Response.json({ error: 'forbidden' }, { status: 403 });
+      if (s.endsWith('/v1/me')) return o.headers?.authorization === 'Bearer ' + secret ? Response.json({ key: { id: 'k1', name: 'Uncen', key_preview: 'ccsk-1a2b3c4...5d6e7f' } }) : new Response('', { status: 401 });
+      if (s.includes('/k1/usage')) return Response.json({ totals: { request_count: 5, total_cost: 45 } });
+      return new Response('nf', { status: 404 });
+    };
+    const lim = (await t.json('/api/admin/maxplus?period=1d', { cookie: a.cookie })).data;
+    assert.ok(lim.note, 'says only our own keys are visible'); assert.equal(lim.keys.length, 1); assert.equal(lim.keys[0].ours_key, 'UNCEN_KEY'); assert.equal(lim.keys[0].gap, 15);
+    const none = await makeEnv(), a2 = await none.user({ role: 'admin' });
+    assert.equal((await none.json('/api/admin/maxplus', { cookie: a2.cookie })).data.configured, false);
+  } finally { globalThis.fetch = real; }
+});
+
 test('desktop agent: chats/append saves a turn to a new or own chat only; /v1/web_search needs a key', async () => {
   const t = await makeEnv(), u = await t.user(), other = await t.user();
   const r = await t.json('/api/chats/append', { method: 'POST', cookie: u.cookie, body: { title: 'แก้บั๊ก', messages: [{ role: 'user', content: 'แก้บั๊ก' }, { role: 'assistant', content: 'แก้แล้ว' }, { role: 'system', content: 'x' }] } });
