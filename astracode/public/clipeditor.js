@@ -1,44 +1,44 @@
-// Kyber Clip Editor: ตัวแก้ไขไทม์ไลน์แบบ CapCut (เว็บ + แอปคอม) · พรีวิวและส่งออกในเครื่องลูกค้า (ClipCanvas)
+// Kyber Cut editor: ตัวแก้ไขไทม์ไลน์แบบ CapCut (เว็บ + แอปคอม) · พรีวิวและส่งออกในเครื่องลูกค้า (ClipCanvas)
 // เปิดด้วย ClipEditor.open({ projects:[{id,title,proj}], resolve, pickLocal, save, say, exportTo })
 (function () {
   const K = window.ClipKit, esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = t => { t = Math.max(0, +t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
   const CSS = `
-.ce2{position:fixed;inset:0;z-index:9000;background:var(--obsidian,#0e1116);color:var(--porcelain,#eef0f6);display:grid;grid-template-rows:auto 1fr auto auto;font:14px var(--font,system-ui)}
-.ce2 header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair,rgba(255,255,255,.1))}
-.ce2 header .sp{flex:1}.ce2 .st{font-size:12px;color:var(--ash,#a3abbd)}
-.ce2 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--hair,rgba(255,255,255,.14));background:var(--carbon,#1b202b);color:inherit;padding:6px 11px;min-height:34px}
-.ce2 button.pri{background:#6b6ff5;border-color:#6b6ff5;color:#fff;font-weight:700}.ce2 button.on{background:rgba(107,111,245,.22);border-color:#6b6ff5}
-.ce2 button:disabled{opacity:.45;cursor:default}.ce2 select,.ce2 input[type=text],.ce2 input[type=number],.ce2 textarea{font:inherit;background:var(--carbon,#1b202b);color:inherit;border:1px solid var(--hair,rgba(255,255,255,.14));border-radius:9px;padding:6px 8px;min-height:34px;width:100%}
+.ce2{position:fixed;inset:0;z-index:9000;background:#000;color:#f2f2f2;display:grid;grid-template-rows:auto 1fr auto auto;font:14px var(--font,system-ui)}
+.ce2 header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
+.ce2 header .sp{flex:1}.ce2 .st{font-size:12px;color:#9a9a9a}
+.ce2 button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:#0b0b0b;color:inherit;padding:6px 11px;min-height:34px}
+.ce2 button.pri{background:#f2f2f2;border-color:#f2f2f2;color:#000;font-weight:700}.ce2 button.on{background:rgba(255,255,255,.1);border-color:#f2f2f2}
+.ce2 button:disabled{opacity:.45;cursor:default}.ce2 select,.ce2 input[type=text],.ce2 input[type=number],.ce2 textarea{font:inherit;background:#0b0b0b;color:inherit;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:6px 8px;min-height:34px;width:100%}
 .ce2 main{display:grid;grid-template-columns:1fr 340px;min-height:0}
 .ce2 main>*{min-height:0;min-width:0}.ce2 .stage{position:relative;min-height:0;padding:10px;background:#000;overflow:hidden}
 .ce2 .stage canvas{position:absolute;inset:10px;margin:auto;max-width:calc(100% - 20px);max-height:calc(100% - 20px);width:auto;height:auto;border-radius:8px;background:#111}
-.ce2 aside{border-left:1px solid var(--hair,rgba(255,255,255,.1));display:flex;flex-direction:column;min-height:0}
-.ce2 .tabs{display:flex;gap:4px;padding:8px;flex-wrap:wrap;border-bottom:1px solid var(--hair,rgba(255,255,255,.1))}.ce2 .tabs button{padding:5px 10px;min-height:30px;font-size:13px}
+.ce2 aside{border-left:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;min-height:0}
+.ce2 .tabs{display:flex;gap:4px;padding:8px;flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,.1)}.ce2 .tabs button{padding:5px 10px;min-height:30px;font-size:13px}
 .ce2 .panel{overflow:auto;padding:12px;display:grid;gap:10px;align-content:start}
-.ce2 .panel label{display:grid;gap:4px;font-size:12.5px;color:var(--ash,#a3abbd)}.ce2 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ce2 .panel label{display:grid;gap:4px;font-size:12.5px;color:#9a9a9a}.ce2 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ce2 .styles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ce2 .styles button{min-height:54px;font-weight:800;font-size:17px;background:#3a3f4b;paint-order:stroke fill}
-.ce2 .ctl{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--hair,rgba(255,255,255,.1));flex-wrap:wrap}.ce2 .ctl .time{font-variant-numeric:tabular-nums;min-width:110px;text-align:center}
-.ce2 .tl{position:relative;overflow-x:auto;overflow-y:auto;height:276px;border-top:1px solid var(--hair,rgba(255,255,255,.1));background:var(--graphite,#151922);user-select:none;touch-action:pan-x}
-.ce2 .tl-in{position:relative;height:100%}.ce2 .ruler{position:absolute;left:0;right:0;top:0;height:22px;border-bottom:1px solid var(--hair,rgba(255,255,255,.1));cursor:pointer}
-.ce2 .ruler i{position:absolute;top:0;height:22px;border-left:1px solid rgba(255,255,255,.18);font-size:10.5px;color:var(--ash,#a3abbd);padding-left:3px;font-style:normal}
-.ce2 .trk{position:absolute;left:0;right:0;height:38px}.ce2 .trk .lab{position:sticky;left:0;z-index:3;font-size:10.5px;color:var(--ash);background:var(--graphite,#151922);padding:2px 5px;border-radius:0 6px 6px 0;display:inline-block}
+.ce2 .ctl{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid rgba(255,255,255,.1);flex-wrap:wrap}.ce2 .ctl .time{font-variant-numeric:tabular-nums;min-width:110px;text-align:center}
+.ce2 .tl{position:relative;overflow-x:auto;overflow-y:auto;height:276px;border-top:1px solid rgba(255,255,255,.1);background:#050505;user-select:none;touch-action:pan-x}
+.ce2 .tl-in{position:relative;height:100%}.ce2 .ruler{position:absolute;left:0;right:0;top:0;height:22px;border-bottom:1px solid rgba(255,255,255,.1);cursor:pointer}
+.ce2 .ruler i{position:absolute;top:0;height:22px;border-left:1px solid rgba(255,255,255,.18);font-size:10.5px;color:#9a9a9a;padding-left:3px;font-style:normal}
+.ce2 .trk{position:absolute;left:0;right:0;height:38px}.ce2 .trk .lab{position:sticky;left:0;z-index:3;font-size:10.5px;color:#9a9a9a;background:#050505;padding:2px 5px;border-radius:0 6px 6px 0;display:inline-block}
 .ce2 .blk{position:absolute;top:4px;height:30px;border-radius:7px;overflow:hidden;white-space:nowrap;font-size:11.5px;padding:0 8px;display:flex;align-items:center;cursor:pointer;box-sizing:border-box}
-.ce2 .blk.sel{outline:2px solid #fff;z-index:2}.ce2 .seg{background:#2e5bd8}.ce2 .txt{background:#b0459c}.ce2 .wd{background:#3a4152;padding:0 4px;font-size:11px}.ce2 .wd.hl{background:#a88b12}
+.ce2 .blk.sel{outline:2px solid #fff;z-index:2}.ce2 .seg{background:#262626;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}.ce2 .txt{background:#141414;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);border-radius:7px}.ce2 .wd{background:#1a1a1a;padding:0 4px;font-size:11px}.ce2 .wd.hl{background:rgba(243,180,90,.35)}
 .ce2 .h{position:absolute;top:0;bottom:0;width:10px;background:rgba(255,255,255,.35);cursor:ew-resize}.ce2 .h.l{left:0}.ce2 .h.r{right:0}
-.ce2 .mk{position:absolute;top:9px;width:20px;height:20px;margin-left:-10px;display:grid;place-items:center;font-size:13px;cursor:grab;border-radius:5px;background:#1f8a5c}.ce2 .mk.z{background:#d9822b;transform:rotate(45deg)}.ce2 .mk.z span{transform:rotate(-45deg)}.ce2 .mk.sel{outline:2px solid #fff}
-.ce2 .mus{position:absolute;top:30px;height:6px;border-radius:3px;background:#1f8a5c;opacity:.6}
-.ce2 .ph{position:absolute;top:0;bottom:0;width:2px;background:#ff3b5c;z-index:5;pointer-events:none}.ce2 .ph::before{content:'';position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:#ff3b5c}
-.ce2 .ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:9100}.ce2 .ov .box{background:var(--carbon,#1b202b);border-radius:16px;padding:22px;width:min(420px,92vw);display:grid;gap:12px}
-.ce2 .bar{height:8px;border-radius:4px;background:#333;overflow:hidden}.ce2 .bar i{display:block;height:100%;background:#6b6ff5;width:0}
-.ce2 .hint{font-size:12px;color:var(--ash,#a3abbd);line-height:1.5}
+.ce2 .mk{position:absolute;top:9px;width:20px;height:20px;margin-left:-10px;display:grid;place-items:center;font-size:13px;cursor:grab;border-radius:5px;background:#f2f2f2;color:#000}.ce2 .mk.z{background:#000;box-shadow:inset 0 0 0 1.5px #f2f2f2;color:#f2f2f2;transform:rotate(45deg)}.ce2 .mk.z span{transform:rotate(-45deg)}.ce2 .mk.sel{outline:2px solid #fff}
+.ce2 .mus{position:absolute;top:30px;height:6px;border-radius:3px;background:#f2f2f2;opacity:.35}
+.ce2 .ph{position:absolute;top:0;bottom:0;width:2px;background:#ff5a4e;z-index:5;pointer-events:none}.ce2 .ph::before{content:'';position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:#ff5a4e}
+.ce2 .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:grid;place-items:center;z-index:9100}.ce2 .ov .box{background:#0b0b0b;border:1px solid rgba(255,255,255,.12);border-radius:24px;padding:22px;width:min(420px,92vw);display:grid;gap:12px}
+.ce2 .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}.ce2 .bar i{display:block;height:100%;background:#f2f2f2;width:0}
+.ce2 .hint{font-size:12px;color:#9a9a9a;line-height:1.5}
 @media (max-width:760px){.ce2{grid-template-rows:auto minmax(0,1fr) auto auto}.ce2 main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,34%)}.ce2 aside{border-left:0;border-top:1px solid var(--hair)}.ce2 .tl{height:210px}.ce2 header .st,.ce2 header>b{display:none}.ce2 header{flex-wrap:nowrap;padding:6px 8px;gap:6px}.ce2 header select{max-width:34vw}.ce2 .ctl{padding:5px 8px;gap:4px}.ce2 .ctl button{padding:5px 8px;font-size:12.5px;min-height:32px}.ce2 .ctl .time{min-width:auto;font-size:12px}.ce2 .tabs{flex-wrap:nowrap;overflow-x:auto}}`;
   let S = null;
   function open(o) {
     if (!document.getElementById('ce2-css')) { const st = document.createElement('style'); st.id = 'ce2-css'; st.textContent = CSS; document.head.appendChild(st); }
     close(); const el = document.createElement('div'); el.className = 'ce2'; document.body.appendChild(el);
     S = { o, el, i: 0, hist: [], fut: [], sel: null, pps: 60, tab: 'cap', saveT: 0 };
-    el.innerHTML = `<header><b>ตัดต่อคลิป</b><select class="clipsel" style="width:auto;max-width:40vw">${o.projects.map((x, i) => `<option value="${i}">${esc(x.title || x.id)}</option>`).join('')}</select><button data-a="undo" title="ย้อนกลับ (Ctrl+Z)">↶</button><button data-a="redo" title="ทำซ้ำ">↷</button><span class="st"></span><span class="sp"></span><button class="pri" data-a="export">ส่งออก</button><button data-a="close" aria-label="ปิด">✕</button></header>
+    el.innerHTML = `<header><b>Kyber Cut</b><select class="clipsel" style="width:auto;max-width:40vw">${o.projects.map((x, i) => `<option value="${i}">${esc(x.title || x.id)}</option>`).join('')}</select><button data-a="undo" title="ย้อนกลับ (Ctrl+Z)">↶</button><button data-a="redo" title="ทำซ้ำ">↷</button><span class="st"></span><span class="sp"></span><button class="pri" data-a="export">ส่งออก</button><button data-a="close" aria-label="ปิด">✕</button></header>
       <main><div class="stage"><canvas></canvas></div><aside><div class="tabs">${[['sel', 'ที่เลือก'], ['cap', 'ซับ'], ['txt', 'ข้อความ'], ['aud', 'เสียง'], ['vis', 'ภาพ'], ['ai', 'สั่ง AI']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div><div class="panel"></div></aside></main>
       <div class="ctl"><button data-a="play" style="min-width:64px">▶ เล่น</button><span class="time">0:00.0 / 0:00.0</span><button data-a="split" title="แยกชิ้นที่หัวอ่าน (S)">✂ แยก</button><button data-a="del" title="ลบที่เลือก (Delete)">🗑 ลบ</button><button data-a="addzoom">+ ซูม</button><button data-a="addtxt">+ ข้อความ</button><button data-a="addbroll" title="แทรกภาพหรือวิดีโอทับ">+ B-roll</button><button data-a="addsfx">+ เอฟเฟกต์</button><span style="flex:1"></span><button data-a="zout" title="ย่อไทม์ไลน์">−</button><button data-a="zin" title="ขยายไทม์ไลน์">+</button></div>
       <div class="tl"><div class="tl-in"></div></div>`;
@@ -279,7 +279,7 @@
       const blob = await S.player.export({ onProgress: f => { ov.querySelector('.bar i').style.width = (f * 100).toFixed(0) + '%'; } });
       if (cancelled) { ov.remove(); return; }
       const it = S.o.projects[S.i], ext = blob.type.includes('mp4') ? 'mp4' : 'webm', name = `${(S.p.title || it.title || it.id).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'clip'}.${ext}`, url = URL.createObjectURL(blob);
-      ov.querySelector('.box').innerHTML = `<b>ส่งออกเสร็จแล้ว</b><div class="hint">${name} · ${(blob.size / 1048576).toFixed(1)} MB</div><a class="btn" href="${url}" download="${esc(name)}" style="text-align:center;padding:10px;border-radius:10px;background:#6b6ff5;color:#fff;font-weight:700;text-decoration:none">ดาวน์โหลดวิดีโอ</a>${S.o.exportTo ? '<button data-x="tt">ส่งไป TikTok Auto</button>' : ''}<button data-x="ok">ปิด</button>`;
+      ov.querySelector('.box').innerHTML = `<b>ส่งออกเสร็จแล้ว</b><div class="hint">${name} · ${(blob.size / 1048576).toFixed(1)} MB</div><a class="btn" href="${url}" download="${esc(name)}" style="text-align:center;padding:11px;border-radius:999px;background:#f2f2f2;color:#000;font-weight:700;text-decoration:none">ดาวน์โหลดวิดีโอ</a>${S.o.exportTo ? '<button data-x="tt">ส่งไป TikTok Auto</button>' : ''}<button data-x="ok">ปิด</button>`;
       ov.querySelector('[data-x=ok]').onclick = () => ov.remove();
       ov.querySelector('[data-x=tt]')?.addEventListener('click', async e => { e.target.disabled = true; try { await S.o.exportTo(blob, name, S.p, it.id); e.target.textContent = 'ส่งแล้ว'; } catch (x) { e.target.textContent = 'ส่งไม่สำเร็จ: ' + x.message; e.target.disabled = false; } });
     } catch (e) { ov.querySelector('.box').innerHTML = `<b>ส่งออกไม่สำเร็จ</b><div class="hint">${esc(e.message)}</div><button data-x="ok">ปิด</button>`; ov.querySelector('[data-x=ok]').onclick = () => ov.remove(); }

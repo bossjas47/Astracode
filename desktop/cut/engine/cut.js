@@ -1,10 +1,11 @@
-// Kyber Studio: ตัดช่องเงียบของ sequence ใน Premiere
+// Kyber Cut: ตัดช่องเงียบของ sequence ใน Premiere
 // 1) analyze: อ่านเสียงของคลิปในแทร็กที่เลือกครั้งเดียว (ช้าสุดของงาน)
 // 2) plan: คำนวณจุดตัดจากค่าที่ตั้ง (เร็ว เรียกซ้ำทุกครั้งที่เลื่อนแถบปรับค่าได้)
 // 3) build: ได้ไฟล์ XML ของ sequence ใหม่ที่ตัดแล้ว (Premiere นำเข้า ต้นฉบับไม่ถูกแตะ)
 'use strict';
 const fcp = require('./fcp');
 const A = require('./audio');
+const C = require('./cutcore');
 const last = a => a[a.length - 1];
 const flat = a => [].concat.apply([], a);
 const call = (f, ...x) => { if (typeof f === 'function') f(...x); };
@@ -33,11 +34,7 @@ async function analyze(parsed, { ffmpeg, tracks, signal, onProgress } = {}) {
 // วินาทีในช่วงที่วิเคราะห์ของคลิป → เฟรมบน timeline
 const toTimeline = (c, sec) => { const sp = c.end > c.start ? (c.out - c.in) / (c.end - c.start) : 1; return c.start + (sec * c.fps) / sp; };
 
-function mergeRanges(rs) {
-  const s = rs.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]), out = [];
-  for (const [a, b] of s) { const l = last(out); if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]); }
-  return out;
-}
+const mergeRanges = C.mergeRanges;
 
 function plan(parsed, an, opts = {}) {
   const fps = parsed.rate.fps, end = parsed.end, threshold = opts.db == null ? an.auto : +opts.db;
@@ -75,6 +72,6 @@ function build(parsed, p, { name } = {}) {
 // ช่วงที่ตัดเป็นวินาที (ไว้ทำ Marker บน sequence เดิมแทนการสร้างใหม่)
 const markers = (parsed, p) => p.removed.map(([a, b]) => ({ s: a / parsed.rate.fps, e: b / parsed.rate.fps }));
 
-const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const fmt = C.fmt;
 
 module.exports = { analyze, plan, waveform, build, markers, mergeRanges, toTimeline, fmt, PRESETS: A.PRESETS, read: fcp.read };

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Kyber Studio: panel ใน Premiere Pro 2020 ขึ้นไป (CEP 9+) · ติดตั้ง/อัปเดตโดยแอปคอม Kyber -->
-<ExtensionManifest Version="7.0" ExtensionBundleId="dev.hypatir.kyber.studio" ExtensionBundleVersion="0.1.0" ExtensionBundleName="Kyber Studio" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<!-- Kyber Cut: panel ใน Premiere Pro 2020 ขึ้นไป (CEP 9+) · ติดตั้ง/อัปเดตโดยแอปคอม Kyber -->
+<ExtensionManifest Version="7.0" ExtensionBundleId="dev.hypatir.kyber.cut" ExtensionBundleVersion="0.1.0" ExtensionBundleName="Kyber Cut" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="dev.hypatir.kyber.studio.panel" Version="0.1.0"/>
+    <Extension Id="dev.hypatir.kyber.cut.panel" Version="0.1.0"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -16,7 +16,7 @@
     </RequiredRuntimeList>
   </ExecutionEnvironment>
   <DispatchInfoList>
-    <Extension Id="dev.hypatir.kyber.studio.panel">
+    <Extension Id="dev.hypatir.kyber.cut.panel">
       <DispatchInfo>
         <Resources>
           <MainPath>./index.html</MainPath>
@@ -31,7 +31,7 @@
         </Lifecycle>
         <UI>
           <Type>Panel</Type>
-          <Menu>Kyber Studio</Menu>
+          <Menu>Kyber Cut</Menu>
           <Geometry>
             <Size><Height>720</Height><Width>380</Width></Size>
             <MinSize><Height>420</Height><Width>300</Width></MinSize>

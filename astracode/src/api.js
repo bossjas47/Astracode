@@ -68,7 +68,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
-    if (path.startsWith('/v1/studio/')) { const { studioV1 } = await import('./studio.js'); return studioV1(req, env, k, path, out, fail); } // Kyber Studio (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเงินใน Wallet
+    if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเงินใน Wallet
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน พร้อมกัน · เดิมรอทีละคำสั่ง
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');

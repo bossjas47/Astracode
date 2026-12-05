@@ -57,6 +57,7 @@ async function coworkView(id) {
   $('#cwpane').onclick = () => $('#cwside').classList.toggle('open');
   const sc = $('#cwsched'); if (sc) sc.onclick = cwSchedule;
   const t = $('#cwt'); t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; };
+  const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#cwform').requestSubmit(); } };
   $('#cwform').onsubmit = e => { e.preventDefault(); CW.busy ? cwStop() : cwSend(); };
   if (!CW.local) { $('#cwatt').onclick = () => $('#cwfile').click(); $('#cwfile').onchange = e => { cwAttach([...e.target.files]); e.target.value = ''; }; }

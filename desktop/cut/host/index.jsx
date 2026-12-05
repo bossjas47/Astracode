@@ -1,4 +1,4 @@
-// Kyber Studio: ส่วนที่รันใน Premiere (ExtendScript, ES3: ไม่มี JSON ในตัว จึงประกอบข้อความเอง)
+// Kyber Cut: ส่วนที่รันใน Premiere (ExtendScript, ES3: ไม่มี JSON ในตัว จึงประกอบข้อความเอง)
 // ทำเฉพาะงานที่ต้องใช้ Premiere: อ่าน sequence ที่เปิดอยู่ · ส่งออก XML · นำเข้า sequence ใหม่ · ใส่ Marker
 // งานหนัก (อ่านเสียง คำนวณจุดตัด เขียน XML) ทำใน panel ด้วย Node
 

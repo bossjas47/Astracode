@@ -34,7 +34,7 @@ async function transcribe(abs, { api, tmp, signal, onProgress, context }) {
     for (let k = 0; k < 3; k++) {
       const r = await api('/v1/transcribe', { method: 'POST', body: JSON.stringify({ audio, context: `${context || 'Video'} · part ${i + 1}/${n}` }) }), d = await r.json().catch(() => ({}));
       if (r.ok) { for (const l of d.lines || []) lines.push({ t: r2(i * SEG + num(l.t)), e: r2(i * SEG + num(l.e, num(l.t) + 2)), x: String(l.x || '').trim() }); return; }
-      last = d.error?.message_th || d.error?.message || 'HTTP ' + r.status; if (r.status === 429 || r.status === 503) break;
+      last = d.error?.message_th || d.error?.message || 'HTTP ' + r.status; if (r.status === 429 || r.status === 503 || r.status === 402) break; // 402 = ไม่มีสิทธิ์/โควตา Kyber Cut: ลองซ้ำไม่ช่วย
     }
     throw new Error(`ถอดเสียงช่วงที่ ${i + 1} ไม่สำเร็จ: ${last}`);
   };

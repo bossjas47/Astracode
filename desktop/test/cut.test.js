@@ -1,15 +1,15 @@
-// Kyber Studio: เครื่องยนต์ตัดช่องเงียบ (FCP7 XML จาก Premiere + ffmpeg) ทดสอบกับไฟล์เสียงจริงที่สร้างขึ้น
+// Kyber Cut: เครื่องยนต์ตัดช่องเงียบ (FCP7 XML จาก Premiere + ffmpeg) ทดสอบกับไฟล์เสียงจริงที่สร้างขึ้น
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync } = require('child_process');
-const X = require('../studio/engine/xml');
-const fcp = require('../studio/engine/fcp');
-const S = require('../studio/engine/studio');
-const A = require('../studio/engine/audio');
+const X = require('../cut/engine/xml');
+const fcp = require('../cut/engine/fcp');
+const S = require('../cut/engine/cut');
+const A = require('../cut/engine/audio');
 
 let FF = null; try { FF = String(require('ffmpeg-static')); } catch { /* ไม่มี ffmpeg = ข้ามเทสต์เสียงจริง */ }
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kstudio-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kcut-'));
 
 // เสียง: พูด 2s · เงียบ 1.5s · พูด 3s · เงียบ 0.3s · พูด 1s · เงียบ 2s · พูด 2s = 11.8s
 function media() {
@@ -58,7 +58,7 @@ const fixture = file => `<?xml version="1.0" encoding="UTF-8"?>
 </sequence>
 </xmeml>`;
 
-test('studio xml: parse and write round-trip keeps structure, entities and Thai text', () => {
+test('cut xml: parse and write round-trip keeps structure, entities and Thai text', () => {
   const src = '<?xml version="1.0"?>\n<a x="1 &amp; 2"><b>ไทย &lt;ok&gt;</b><c/><d><![CDATA[raw <x>]]></d></a>';
   const doc = X.parse(src), back = X.parse(X.write(doc));
   assert.equal(X.text(X.path(back, 'a', 'b')), 'ไทย <ok>');
@@ -67,7 +67,7 @@ test('studio xml: parse and write round-trip keeps structure, entities and Thai 
   assert.throws(() => X.parse('<a><b></a>'), /ไม่ตรง/);
 });
 
-test('studio fcp: file paths, ntsc rates and transition edges from Premiere XML', () => {
+test('cut fcp: file paths, ntsc rates and transition edges from Premiere XML', () => {
   assert.equal(fcp.filePath('file://localhost/C%3a/Users/me/clip%20one.mp4'), 'C:/Users/me/clip one.mp4');
   assert.equal(fcp.filePath('file://localhost/Volumes/SSD/a.mov'), '/Volumes/SSD/a.mov');
   assert.ok(Math.abs(fcp.rateOf(X.parse('<x><rate><timebase>30</timebase><ntsc>TRUE</ntsc></rate></x>').kids[0]).fps - 29.97) < 0.01);
@@ -76,7 +76,7 @@ test('studio fcp: file paths, ntsc rates and transition edges from Premiere XML'
   assert.deepEqual(e, [{ s: 0, e: 100 }, { s: 100, e: 200 }]);
 });
 
-test('studio cut: clips split by keep ranges, rippled, links re-pointed, files referenced once, markers shifted', () => {
+test('cut cut: clips split by keep ranges, rippled, links re-pointed, files referenced once, markers shifted', () => {
   const p = fcp.read(fixture('/tmp/x.mp4'));
   assert.equal(p.name, 'Ep1 สัมภาษณ์'); assert.equal(p.rate.fps, 25); assert.equal(p.audio[0].clips[0].path, '/tmp/x.mp4');
   const { xml, duration } = fcp.cut(p, [[0, 53], [85, 198], [242, 295]], { name: 'Ep1 · ตัดเงียบ' });
@@ -99,7 +99,7 @@ test('studio cut: clips split by keep ranges, rippled, links re-pointed, files r
   assert.deepEqual(X.kids(seq, 'marker').map(m => [X.text(X.kid(m, 'name')), X.num(X.kid(m, 'in'))]), [['intro', 20]]);
 });
 
-test('studio speech: silence shorter than minSilence stays, short blips drop, padding merges', () => {
+test('cut speech: silence shorter than minSilence stays, short blips drop, padding merges', () => {
   const db = new Float32Array(1000).fill(-90);
   const on = (a, b) => { for (let i = a; i < b; i++) db[i] = -20; };
   on(0, 200); on(350, 650); on(680, 780); on(900, 905); // 5 เฟรม = 50ms เคาะโต๊ะ
@@ -108,7 +108,7 @@ test('studio speech: silence shorter than minSilence stays, short blips drop, pa
   assert.equal(A.autoThreshold([db]), -55); // พื้นเงียบสนิท: ไม่ต่ำกว่า -55
 });
 
-test('studio end-to-end on real audio: analyze once, re-plan per preset, build a valid new sequence', { skip: !FF && 'no ffmpeg' }, async () => {
+test('cut end-to-end on real audio: analyze once, re-plan per preset, build a valid new sequence', { skip: !FF && 'no ffmpeg' }, async () => {
   const f = media(), parsed = S.read(fixture(f));
   const prog = []; const an = await S.analyze(parsed, { ffmpeg: FF, onProgress: p => prog.push(p) });
   assert.equal(an.items.length, 1); assert.equal(an.skipped.length, 0); assert.ok(prog.at(-1) >= 0.99);
@@ -140,34 +140,51 @@ test('studio end-to-end on real audio: analyze once, re-plan per preset, build a
 });
 
 // Premiere 2020 (CEP 9) รัน panel บน Chromium 61 / Node 8: ห้ามใช้ไวยากรณ์ใหม่กว่า ES2017
-test('studio code stays ES2017 so the panel loads in Premiere 2020+', () => {
+test('cut code stays ES2017 so the panel loads in Premiere 2020+', () => {
   const strip = src => { let o = '', i = 0, q = null; while (i < src.length) { const c = src[i], d = src[i + 1];
     if (q) { if (c === '\\') { i += 2; continue; } if (c === q) q = null; i++; continue; }
     if (c === '/' && d === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === '/' && d === '*') { i = src.indexOf('*/', i + 2) + 2; continue; }
     if (c === '"' || c === "'" || c === '`') { q = c; o += ' '; i++; continue; } o += c; i++; } return o; };
   const bad = [[/\?\.(?!\d)/, '?.'], [/\?\?/, '??'], [/\.at\(/, '.at()'], [/\bflatMap\(/, 'flatMap'], [/catch\s*\{/, 'catch {}'], [/\bmatchAll\(/, 'matchAll'], [/\breplaceAll\(/, 'replaceAll'], [/(\|\||&&)=/, 'logical assignment']];
-  const dirs = ['engine', 'js'].map(d => path.join(__dirname, '..', 'studio', d)).filter(d => fs.existsSync(d));
+  const dirs = ['engine', 'js'].map(d => path.join(__dirname, '..', 'cut', d)).filter(d => fs.existsSync(d));
   const files = dirs.flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.js')).map(f => path.join(d, f)));
   assert.ok(files.length >= 4);
   for (const f of files) { const s = strip(fs.readFileSync(f, 'utf8')); for (const [re, nm] of bad) assert.ok(!re.test(s), `${path.basename(f)} uses ${nm} (not supported in Premiere 2020)`); }
 });
 
-test('studio installer copies the panel, writes its config and notices when it must refresh', () => {
-  const I = require('../studioinstall');
+test('cut installer copies the panel, writes its config and notices when it must refresh', () => {
+  const I = require('../cutinstall');
   const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'kappdata-'));
   const want = { key: 'sk-kyber-1', base: 'https://kyber.hypatir.dev', ffmpeg: 'C:/ff.exe', version: '0.16.2' };
   assert.equal(I.installed(appData), false); assert.equal(I.stale(appData, want), true);
-  const r = I.install({ src: path.join(__dirname, '..', 'studio'), appData, ...want });
-  assert.equal(r.dst, path.join(appData, 'Adobe', 'CEP', 'extensions', 'dev.hypatir.kyber.studio'));
+  const r = I.install({ src: path.join(__dirname, '..', 'cut'), appData, ...want });
+  assert.equal(r.dst, path.join(appData, 'Adobe', 'CEP', 'extensions', 'dev.hypatir.kyber.cut'));
   assert.ok(r.files >= 8); assert.ok(I.installed(appData));
-  for (const f of ['index.html', 'js/panel.js', 'engine/studio.js', 'host/index.jsx']) assert.ok(fs.existsSync(path.join(r.dst, f)), f);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dst, 'studio.json'), 'utf8')), want);
+  for (const f of ['index.html', 'js/panel.js', 'engine/cut.js', 'host/index.jsx']) assert.ok(fs.existsSync(path.join(r.dst, f)), f);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dst, 'cut.json'), 'utf8')), want);
   assert.equal(I.stale(appData, want), false);
   assert.equal(I.stale(appData, { ...want, version: '0.16.3' }), true, 'app update re-copies');
   assert.equal(I.stale(appData, { ...want, key: 'sk-kyber-2' }), true, 'new account rewrites the key');
-  fs.writeFileSync(path.join(r.dst, 'old.js'), 'x'); I.install({ src: path.join(__dirname, '..', 'studio'), appData, ...want });
+  fs.writeFileSync(path.join(r.dst, 'old.js'), 'x'); I.install({ src: path.join(__dirname, '..', 'cut'), appData, ...want });
   assert.ok(!fs.existsSync(path.join(r.dst, 'old.js')), 'reinstall removes files no longer shipped');
   // panel อ่าน manifest ได้: id ตรงกับโฟลเดอร์
   assert.match(fs.readFileSync(path.join(r.dst, 'CSXS', 'manifest.xml'), 'utf8'), new RegExp('ExtensionBundleId="' + I.ID + '"'));
+});
+
+test('cut core is shared: web copy identical, envelope from raw PCM matches the ffmpeg path, summary adds up', () => {
+  const C = require('../cut/engine/cutcore');
+  const web = path.join(__dirname, '..', '..', 'astracode', 'public', 'cutcore.js');
+  assert.equal(fs.readFileSync(web, 'utf8'), fs.readFileSync(path.join(__dirname, '..', 'cut', 'engine', 'cutcore.js'), 'utf8'), 'copy desktop/cut/engine/cutcore.js to astracode/public/cutcore.js');
+  assert.equal(A.speech, C.speech, 'Premiere engine uses the shared core');
+  // 1s เสียง 0.3 amplitude · 1s เงียบ · 1s เสียง ที่ 8kHz (แบบที่เว็บได้จาก WebAudio)
+  const sr = 8000, pcm = new Float32Array(sr * 3);
+  for (let i = 0; i < pcm.length; i++) if (i < sr || i >= 2 * sr) pcm[i] = 0.3 * Math.sin(i / 3);
+  const db = C.envelope(pcm, sr); assert.equal(db.length, 300);
+  assert.ok(db[50] > -15 && db[150] === -100);
+  const keep = C.speech(db, { threshold: C.autoThreshold([db]), minSilence: 0.45, pad: 0.1, minSpeech: 0.15 });
+  assert.deepEqual(keep.map(r => r.map(x => Math.round(x * 100) / 100)), [[0, 1.1], [1.9, 3]]);
+  const s = C.summary(keep, 3); assert.equal(s.cuts, 1); assert.ok(Math.abs(s.saved - 0.8) < 1e-9);
+  assert.equal(C.bins(db, 3).length, 3);
+  const i16 = Int16Array.from(pcm, v => Math.round(v * 32767)); assert.ok(Math.abs(C.envelope(i16, sr)[50] - db[50]) < 0.01, 'int16 and float give the same level');
 });

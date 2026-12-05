@@ -3,16 +3,10 @@
 'use strict';
 const { spawn, execFile } = require('child_process');
 
-const last = a => a[a.length - 1];
 const HOP = 0.01, SR = 8000, N = SR * HOP; // 80 sample ต่อช่อง 10ms
 
-// preset ตามสไตล์งาน: เกณฑ์เสียง (null = อัตโนมัติ), ช่องเงียบสั้นสุดที่ตัด, เผื่อหัวท้าย, เสียงสั้นกว่านี้ถือว่าเงียบ
-const PRESETS = {
-  fast: { label: 'พูดเร็ว · TikTok/Reels', db: null, minSilence: 0.25, pad: 0.05, minSpeech: 0.12 },
-  vlog: { label: 'Vlog สบาย ๆ', db: null, minSilence: 0.45, pad: 0.1, minSpeech: 0.15 },
-  teach: { label: 'สอน · รีวิว', db: null, minSilence: 0.7, pad: 0.15, minSpeech: 0.2 },
-  podcast: { label: 'Podcast · สัมภาษณ์', db: null, minSilence: 1.0, pad: 0.2, minSpeech: 0.25 },
-};
+const C = require('./cutcore'); // preset · เกณฑ์อัตโนมัติ · หาช่วงพูด ใช้ร่วมกับหน้าเว็บ /cut
+const PRESETS = C.PRESETS;
 
 // จำนวนแทร็กเสียงในไฟล์ (อ่านจากข้อความของ ffmpeg -i ไม่ต้องมี ffprobe)
 const audioStreams = (ffmpeg, file) => new Promise(ok => execFile(ffmpeg, ['-hide_banner', '-i', file], { maxBuffer: 8e6, windowsHide: true }, (e, o, err) => ok((String(err || '').match(/Stream #\d+:\d+[^\n]*Audio:/g) || []).length)));
@@ -45,31 +39,6 @@ function envelope(ffmpeg, file, { from = 0, dur = 0, stream = 0, signal, onProgr
   });
 }
 
-// เกณฑ์อัตโนมัติ: อยู่ระหว่างเสียงพื้นหลัง (เปอร์เซ็นไทล์ 10) กับเสียงพูด (เปอร์เซ็นไทล์ 90) ค่อนไปทางพื้นหลัง
-function autoThreshold(envs) {
-  const all = []; for (const e of envs) for (let i = 0; i < e.length; i += 3) all.push(e[i]);
-  if (!all.length) return -40;
-  all.sort((a, b) => a - b);
-  const q = p => all[Math.min(all.length - 1, Math.floor(p * all.length))], floor = Math.max(q(0.1), -80), speech = q(0.9);
-  return Math.round(Math.max(-55, Math.min(-18, floor + (speech - floor) * 0.3)));
-}
-
-// ช่วงพูด (วินาทีจากต้นช่วงที่วิเคราะห์) จาก dB ทุก 10ms
-function speech(db, { threshold = -40, minSilence = 0.4, pad = 0.1, minSpeech = 0.15 } = {}) {
-  const runs = []; let st = -1;
-  for (let i = 0; i <= db.length; i++) {
-    const on = i < db.length && db[i] > threshold;
-    if (on && st < 0) st = i; else if (!on && st >= 0) { runs.push([st * HOP, i * HOP]); st = -1; }
-  }
-  // ช่องเงียบสั้นกว่า minSilence = ยังพูดอยู่ (เว้นวรรคปกติ)
-  const merged = [];
-  for (const r of runs) { const l = last(merged); if (l && r[0] - l[1] < minSilence) l[1] = r[1]; else merged.push([...r]); }
-  // เสียงสั้นมาก ๆ (เคาะโต๊ะ คลิก) ไม่นับเป็นเสียงพูด
-  const keep = merged.filter(([a, b]) => b - a >= minSpeech);
-  // เผื่อหัวท้าย แล้วรวมช่วงที่ชนกัน
-  const end = db.length * HOP, out = [];
-  for (const [a, b] of keep) { const x = Math.max(0, a - pad), y = Math.min(end, b + pad), l = last(out); if (l && x <= l[1]) l[1] = Math.max(l[1], y); else out.push([x, y]); }
-  return out;
-}
+const autoThreshold = C.autoThreshold, speech = C.speech;
 
 module.exports = { HOP, PRESETS, audioStreams, envelope, autoThreshold, speech };

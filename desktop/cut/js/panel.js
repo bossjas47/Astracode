@@ -1,5 +1,5 @@
-// Kyber Studio panel: ตัดช่องเงียบ
-// ใน Premiere: ใช้ Node (fs, ffmpeg) + engine/studio.js · หน้าตัวอย่าง: window.KS_MOCK ให้ข้อมูลจำลอง
+// Kyber Cut panel: ตัดช่องเงียบ
+// ใน Premiere: ใช้ Node (fs, ffmpeg) + engine/cut.js · หน้าตัวอย่าง: window.KS_MOCK ให้ข้อมูลจำลอง
 // ต้องรันบน Chromium 61 / Node 8 (Premiere 2020): ไวยากรณ์ไม่เกิน ES2017
 (function () {
   'use strict';
@@ -36,14 +36,14 @@
     return s;
   }
 
-  // ── เริ่มต้น: หา engine และค่าที่แอปคอมเขียนไว้ (studio.json ข้าง panel)
+  // ── เริ่มต้น: หา engine และค่าที่แอปคอมเขียนไว้ (cut.json ข้าง panel)
   function boot() {
     if (M) { S = M.S; cfg = M.cfg; return; }
     if (!NODE) return;
     try {
       fs = require('fs'); path = require('path'); os = require('os'); dir = KCEP.extDir();
-      S = require(path.join(dir, 'engine', 'studio.js'));
-      cfg = JSON.parse(fs.readFileSync(path.join(dir, 'studio.json'), 'utf8'));
+      S = require(path.join(dir, 'engine', 'cut.js'));
+      cfg = JSON.parse(fs.readFileSync(path.join(dir, 'cut.json'), 'utf8'));
     } catch (e) { cfg = cfg || null; }
   }
 
@@ -64,19 +64,19 @@
     var p = $('plan'); p.hidden = false;
     if (s.plan === 'trial') { var d = Math.max(0, Math.ceil((s.until - Date.now()) / 864e5)); p.textContent = 'ทดลองใช้ · เหลือ ' + d + ' วัน'; p.className = 'pill trial'; }
     else { p.textContent = s.plan === 'year' ? 'รายปี' : 'รายเดือน'; p.className = 'pill on'; }
-    p.onclick = function () { open('/studio'); };
+    p.onclick = function () { open('/cut'); };
   }
   function open(p) { if (M) toast('เปิด ' + base() + p); else KCEP.open(base() + p); }
 
   function access() {
-    if (!S) return gate('โหลด Kyber Studio ไม่สำเร็จ', 'ไฟล์ของ panel ไม่ครบ ลองติดตั้งใหม่จากแอป Kyber บนคอม', 'ดาวน์โหลดแอป Kyber', function () { open('/download'); });
-    if (!cfg || !cfg.key) return gate('เชื่อมกับแอป Kyber ก่อน', 'เปิดแอป Kyber บนคอม คลิกขวาไอคอน Kyber ที่ถาดมุมจอ แล้วเลือก "ติดตั้ง Kyber Studio ใน Premiere Pro" จากนั้นกดตรวจอีกครั้ง', 'ดาวน์โหลดแอป Kyber', function () { open('/download'); });
-    return api('/v1/studio/status').then(function (s) {
+    if (!S) return gate('โหลด Kyber Cut ไม่สำเร็จ', 'ไฟล์ของ panel ไม่ครบ ลองติดตั้งใหม่จากแอป Kyber บนคอม', 'ดาวน์โหลดแอป Kyber', function () { open('/download'); });
+    if (!cfg || !cfg.key) return gate('เชื่อมกับแอป Kyber ก่อน', 'เปิดแอป Kyber บนคอม คลิกขวาไอคอน Kyber ที่ถาดมุมจอ แล้วเลือก "ติดตั้ง Kyber Cut ใน Premiere Pro" จากนั้นกดตรวจอีกครั้ง', 'ดาวน์โหลดแอป Kyber', function () { open('/download'); });
+    return api('/v1/cut/status').then(function (s) {
       if (!s.httpOk) throw new Error(s.status === 401 ? 'key' : 'http');
       store.set('status', { s: s, at: Date.now() });
       decide(s);
     }).catch(function (e) {
-      if (e.message === 'key') return gate('ต้องเชื่อมบัญชีใหม่', 'คีย์ในแอป Kyber ใช้ไม่ได้แล้ว เปิดแอปบนคอมแล้วติดตั้ง Kyber Studio อีกครั้ง', 'เปิดหน้าบัญชี', function () { open('/account'); });
+      if (e.message === 'key') return gate('ต้องเชื่อมบัญชีใหม่', 'คีย์ในแอป Kyber ใช้ไม่ได้แล้ว เปิดแอปบนคอมแล้วติดตั้ง Kyber Cut อีกครั้ง', 'เปิดหน้าบัญชี', function () { open('/account'); });
       var c = store.get('status', null);
       if (c && Date.now() - c.at < 3 * 864e5 && c.s.active) { decide(c.s); return toast('ออฟไลน์อยู่ ใช้สิทธิ์ที่ตรวจล่าสุด'); }
       gate('เชื่อมต่อ Kyber ไม่ได้', 'ตรวจอินเทอร์เน็ต แล้วกดตรวจอีกครั้ง (ตัดเงียบทำงานในเครื่อง แต่ต้องตรวจสิทธิ์อย่างน้อยทุก 3 วัน)', 'ตรวจอีกครั้ง', access);
@@ -88,14 +88,14 @@
     if (!s.trialUsed) {
       return gate('ทดลองใช้ฟรี 7 วัน', 'ตัดช่องเงียบได้ไม่จำกัด และถอดเสียงไทยได้ 3 ชั่วโมงระหว่างทดลอง ใช้ได้ครั้งเดียวต่อบัญชี ไม่ต้องใส่บัตร', 'เริ่มทดลองฟรี 7 วัน', function () {
         $('gateBtn').disabled = true;
-        api('/v1/studio/trial', 'POST').then(function (r) {
+        api('/v1/cut/trial', 'POST').then(function (r) {
           $('gateBtn').disabled = false;
           if (!r.httpOk) return toast((r.error && (r.error.message_th || r.error.message)) || 'เริ่มทดลองไม่ได้', true);
           access();
         }).catch(function () { $('gateBtn').disabled = false; toast('เชื่อมต่อไม่ได้ ลองอีกครั้ง', true); });
       });
     }
-    gate(s.plan === 'trial' ? 'หมดช่วงทดลองแล้ว' : 'สิทธิ์ใช้ Kyber Studio หมดแล้ว', 'ใช้ต่อได้ที่ ฿399/เดือน หรือ ฿3,990/ปี รวม AI 60 ชั่วโมงต่อเดือน ตัดเงียบไม่จำกัด', 'ดูแพ็กเกจ', function () { open('/studio'); });
+    gate(s.plan === 'trial' ? 'หมดช่วงทดลองแล้ว' : 'สิทธิ์ใช้ Kyber Cut หมดแล้ว', 'ใช้ต่อได้ที่ ฿399/เดือน หรือ ฿3,990/ปี รวม AI 60 ชั่วโมงต่อเดือน ตัดเงียบไม่จำกัด', 'ดูแพ็กเกจ', function () { open('/cut'); });
   }
 
   // ── sequence ที่เปิดอยู่
@@ -132,7 +132,7 @@
 
   // ── วิเคราะห์: ส่งออก XML → อ่าน → ฟังเสียงทีละคลิป
   function tmpFile(name) {
-    var d = path.join(os.tmpdir(), 'kyber-studio'); try { fs.mkdirSync(d); } catch (e) { /* มีแล้ว */ }
+    var d = path.join(os.tmpdir(), 'kyber-cut'); try { fs.mkdirSync(d); } catch (e) { /* มีแล้ว */ }
     return path.join(d, name);
   }
   function exportSeq() {
@@ -225,17 +225,17 @@
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     var end = Math.ceil(st.parsed.end) || 1, x = function (f) { return f / end * w; };
-    g.fillStyle = '#4a2329';
+    g.fillStyle = 'rgba(255,90,78,.16)';
     st.plan.removed.forEach(function (r) { g.fillRect(x(r[0]), 0, Math.max(1, x(r[1]) - x(r[0])), h); });
     var wv = st.wave, n = wv.length, bw = w / n, cut = st.plan.removed, ri = 0;
     for (var i = 0; i < n; i++) {
       var f = (i + 0.5) / n * end; while (ri < cut.length && cut[ri][1] <= f) ri++;
       var off = ri < cut.length && cut[ri][0] <= f, v = Math.max(0, Math.min(1, (wv[i] - LO) / (HI - LO))), bh = Math.max(1, v * (h - 8));
-      g.fillStyle = off ? 'rgba(255,255,255,.22)' : '#3fd0e0';
+      g.fillStyle = off ? 'rgba(255,90,78,.55)' : '#f2f2f2';
       g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 0.4), bh);
     }
     var ty = (1 - (st.plan.threshold - LO) / (HI - LO)) * (h - 8) / 2;
-    g.strokeStyle = 'rgba(240,184,90,.85)'; g.setLineDash([3, 3]); g.lineWidth = 1;
+    g.strokeStyle = 'rgba(243,180,90,.9)'; g.setLineDash([3, 3]); g.lineWidth = 1;
     [ty, h - ty].forEach(function (y) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(w, y + 0.5); g.stroke(); });
   }
   $('wave').addEventListener('click', function (e) {

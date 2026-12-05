@@ -23,8 +23,8 @@ test('every local file the app requires is packaged in the installer', () => {
   assert.ok(seen.has('browse.js'));
 });
 
-test('Kyber Studio panel files ship with the app', () => {
-  for (const f of ['studio/CSXS/manifest.xml', 'studio/index.html', 'studio/js/panel.js', 'studio/engine/studio.js', 'studio/host/index.jsx']) {
+test('Kyber Cut panel files ship with the app', () => {
+  for (const f of ['cut/CSXS/manifest.xml', 'cut/index.html', 'cut/js/panel.js', 'cut/engine/cut.js', 'cut/host/index.jsx']) {
     assert.ok(fs.existsSync(path.join(root, f)), f + ' exists'); assert.ok(packed(f), f + ' packaged');
   }
 });

@@ -15,7 +15,7 @@
         });
       });
     },
-    // โฟลเดอร์ของ extension (ไว้หา engine และ studio.json)
+    // โฟลเดอร์ของ extension (ไว้หา engine และ cut.json)
     extDir: function () {
       var p = decodeURI(cep.getSystemPath('extension'));
       return /^file:\/\/\/[a-z]:/i.test(p) ? p.replace('file:///', '') : p.replace('file://', '');

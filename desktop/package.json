@@ -8,7 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit test/localfs.test.js test/agent.test.js test/harness.test.js test/eyes.test.js test/roblox.test.js test/hub.test.js test/plugmake.test.js test/patch.test.js test/swarm.test.js test/tiktok.test.js test/usagecli.test.js test/clipkit.test.js test/studio.test.js test/package.test.js",
+    "test": "node --test --test-force-exit test/localfs.test.js test/agent.test.js test/harness.test.js test/eyes.test.js test/roblox.test.js test/hub.test.js test/plugmake.test.js test/patch.test.js test/swarm.test.js test/tiktok.test.js test/usagecli.test.js test/clipkit.test.js test/cut.test.js test/package.test.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:linux": "electron-builder --linux AppImage --publish never"
   },
@@ -54,8 +54,8 @@
       "clip.js",
       "clipkit.js",
       "browse.js",
-      "studioinstall.js",
-      "studio/**",
+      "cutinstall.js",
+      "cut/**",
       "android.js",
       "setuptools.js",
       "vskills/NOTICE.md",

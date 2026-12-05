@@ -274,17 +274,20 @@ export async function coworkV1(req, env, k, path, url, out, fail) {
   if (path === '/v1/transcribe' && req.method === 'POST') {
     const { meetModel, ask, parseLines } = await import('./meetings.js'), { usageStatus } = await import('./core.js');
     const m = await meetModel(env); if (!m) return fail('ยังไม่ได้ตั้งโมเดลถอดเสียง (หลังบ้าน → ตั้งค่า → AI ประชุม)', 503);
-    const plan = await planOf(env, k), st = await usageStatus(env, k, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota');
     const b = await req.json().catch(() => ({})), audio = String(b.audio || ''); if (!audio || audio.length > 12e6) return fail('ส่งเสียง WAV (base64) ไม่เกิน ~8MB ต่อช่วง');
+    const { cutTranscribeGate, cutAiRefund } = await import('./cut.js'), cg = await cutTranscribeGate(env, k, audio); // เปิด Kyber Cut แล้ว: ใช้โควตาชั่วโมงของ Kyber Cut แทนลิมิตแพลน
+    if (cg?.error) return fail(cg.error, cg.status, 'insufficient_quota');
+    const plan = await planOf(env, k);
+    if (!cg) { const st = await usageStatus(env, k, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota'); }
     const sys = `You transcribe one part of a video's audio for subtitles. Output ONLY JSON lines, one per short phrase (max ~12 words or ~40 Thai characters, so each fits one subtitle line), nothing else:
 {"t": <start second within THIS audio part>, "e": <end second>, "x": "<exact words>"}
 Rules: transcribe in the language actually spoken (Thai stays Thai); do not translate or summarize; leave out pure filler sounds; timestamps must be accurate to ~0.3 s. If there is no speech, output nothing.`;
     try {
-      const text = await ask(env, k, m, plan, [{ role: 'user', content: [{ type: 'text', text: String(b.context || 'Video audio part.').slice(0, 500) }, { type: 'input_audio', input_audio: { data: audio, format: 'wav' } }] }], { system: sys, src: 'clip' });
+      const text = await ask(env, k, m, plan, [{ role: 'user', content: [{ type: 'text', text: String(b.context || 'Video audio part.').slice(0, 500) }, { type: 'input_audio', input_audio: { data: audio, format: 'wav' } }] }], { system: sys, src: cg ? 'cut' : 'clip', units: !cg });
       const raw = String(text).replace(/^```\w*\n?|```$/gm, ''), lines = [];
       for (const l of raw.split('\n')) { const x = l.trim().replace(/,$/, ''); if (!x.startsWith('{')) continue; try { const o = JSON.parse(x); if (String(o.x || '').trim()) lines.push({ t: Math.max(0, +o.t || 0), e: Math.max(+o.e || 0, (+o.t || 0) + 0.5), x: String(o.x).trim().slice(0, 300) }); } catch { /* ข้าม */ } }
       return out({ lines: lines.length ? lines : parseLines(text).map(l => ({ t: l.t, e: l.t + 2, x: l.x })) });
-    } catch (e) { return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
+    } catch (e) { if (cg) await cutAiRefund(env, k.id, cg.sec).catch(() => {}); return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
   }
   const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
   if (path === '/v1/cowork/usage' && req.method === 'POST') { // เวลาเครื่องที่ใช้เรนเดอร์/ถอดไฟล์วิดีโอ → หักลิมิตตามต้นทุนจริง (แอป Desktop เรนเดอร์บนคอมลูกค้า ไม่ถูกหัก)

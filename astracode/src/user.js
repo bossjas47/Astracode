@@ -375,7 +375,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
   if (path.startsWith('/api/cloud-agent')) { const r = await cloudApi(req, env, u, path, M); if (r) return r; }
-  if (path.startsWith('/api/studio')) { const { studioApi } = await import('./studio.js'); const r = await studioApi(req, env, u, path, M, { limited }); if (r) return r; }
+  if (path.startsWith('/api/cut')) { const { cutApi } = await import('./cut.js'); const r = await cutApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path.startsWith('/api/token-packs')) { const { packsApi } = await import('./packs.js'); const r = await packsApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path === '/api/agent-pack') {
     const s = await getSettings(env, ['agent_pack_enabled', 'agent_pack_price', 'agent_pack_units', 'agent_pack_days']), price = +s.agent_pack_price || 199, units = +s.agent_pack_units || 120, days = +s.agent_pack_days || 30, now = Date.now();
