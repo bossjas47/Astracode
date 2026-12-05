@@ -1,8 +1,8 @@
-// ---------- โหมด Kyber Harness (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
+// ---------- โหมด Kyber Cloud (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
 // เว็บ: รันในเครื่องเสมือนบนคลาวด์ (/api/cowork) · แอป Desktop: รันในเครื่องลูกค้า ในโฟลเดอร์ที่เลือก (astraDesktop.agent)
-// โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Harness (Pro ขึ้นไป)
+// โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Cloud (Pro ขึ้นไป)
 const CW_MODEL = 'Claude Sonnet 5.5';
-const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: !!(window.astraDesktop?.agent), folder: null, busy: false };
+const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: false, folder: null, busy: false };
 const CW_TPL = [
   ['sheet', 'ปิดยอดรายเดือน', 'สรุปยอดขาย/รายจ่ายจากไฟล์ที่แนบ ทำ Excel สรุปรายเดือน (สูตรรวม กำไร % เติบโต + กราฟ) และรายงาน Word 1 หน้า'],
   ['filetext', 'ใบเสนอราคา', 'ทำใบเสนอราคาเป็น Excel (ราคาต่อหน่วย จำนวน รวม ส่วนลด VAT 7% ยอดสุทธิ เป็นสูตร) และ PDF ส่งลูกค้า จากรายการนี้:'],
@@ -31,18 +31,18 @@ function coworkSide() {
     <p class="muted cw-note">${ic('lock', 'sm')} ${CW.local ? 'งานรันในเครื่องนี้ ในโฟลเดอร์ที่คุณเลือก' : 'งานรันในเครื่องเสมือนส่วนตัวบนคลาวด์ ปิดเว็บได้ เสร็จแล้วแจ้งเตือน'}</p>`;
 }
 
-// ---------- หน้า Kyber Harness ----------
+// ---------- หน้า Kyber Cloud ----------
 async function coworkView(id) {
   const host = $('#cwmain'); if (!host) return;
   clearTimeout(CW.poll); CW.id = id ? (CW.local ? String(id) : +id) : null; CW.ev = []; CW.files = []; CW.total = 0; CW.status = 'idle'; CW.title = '';
   host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}">
     <section class="cw-conv">
-      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Harness'}</b>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
+      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Cloud'}</b>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
       <div class="cw-msgs" id="cwmsgs"></div>
       <form class="cw-box" id="cwform">
         <div class="cw-chips" id="cwchips"></div>
         <textarea id="cwt" rows="1" placeholder="${CW.id ? 'Reply…' : 'อธิบายงานที่ต้องการ…'}"></textarea>
-        <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>
+        <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>${envChipHTML('cloud', 'cwenv')}
           ${CW.local ? `<button type="button" class="btn out sm" id="cwfold">${ic('folder', 'sm')} <span id="cwfoldn">เลือกโฟลเดอร์</span></button>` : ''}
           <span class="sp"></span><button class="send" id="cwgo" aria-label="ส่ง">${ic('up')}</button></div>
       </form>
@@ -65,19 +65,22 @@ async function coworkView(id) {
   host.ondragover = e => { if (!CW.local) e.preventDefault(); }; host.ondrop = e => { if (CW.local) return; e.preventDefault(); cwAttach([...e.dataTransfer.files]); };
   cwLoadTasks();
   $('#cwmod')?.addEventListener('click', cwPickModel);
+  $('#cwenv').onclick = () => envSheet('cloud', ['chat', 'pc', 'cloud'], k => { const t = $('#cwt')?.value.trim(); switchMode('chat', '/chat').then(() => { if (t && $('#t') && !$('#t').value) { $('#t').value = t; $('#t').dispatchEvent(new Event('input')); } if (k === 'pc') chatEnvPick('pc'); }); });
   if (!cwOk()) return cwLocked();
-  if (!cwModel()) { $('#cwmsgs').innerHTML = `<div class="cw-hello"><h2>Kyber Harness</h2><p class="muted">ยังไม่มีโมเดล ${CW_MODEL} ในแพลนของคุณ ติดต่อแอดมิน</p></div>`; return; }
+  if (!cwModel()) { $('#cwmsgs').innerHTML = `<div class="cw-hello"><h2>Kyber Cloud</h2><p class="muted">ยังไม่มีโมเดล ${CW_MODEL} ในแพลนของคุณ ติดต่อแอดมิน</p></div>`; return; }
   if (!CW.id) return cwHello();
   if (CW.local) { const L = cwLocalTasks().find(x => x.id === CW.id); if (!L) return cwHello(); CW.ev = L.events || []; CW.files = L.files || []; CW.title = L.title; CW.status = L.status === 'running' ? 'error' : L.status; cwPaint(); return; }
   await cwFetch(true);
 }
-function cwLocked() {
-  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo">${ic('layers')}</div><h2>Kyber Harness</h2><p>มอบงานให้ AI ทำเองจนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF</p><p class="muted">ใช้ได้กับแพลน Pro ขึ้นไป</p><a class="btn blue" href="/plans">${ic('sparkles', 'sm')} อัปเกรดเพื่อใช้ Kyber Harness</a></div>`;
+function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: ชวนเพิ่ม Add-on (หรืออัปเกรด) · ซื้อเสร็จเปิดหน้าเริ่มงานต่อทันที
+  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Pro ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;
   $('#cwform').hidden = true;
+  $('#cwaddon').onclick = () => cloudAddonSheet(() => coworkView(null));
+  $('#cwback').onclick = () => switchMode('chat', '/chat');
 }
 function cwHello() {
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
-  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo">${ic('layers')}</div>${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2><p class="muted">${CW.local ? 'AI ทำงานในโฟลเดอร์ที่คุณเลือกบนเครื่องนี้ ถามก่อนรันคำสั่งเสี่ยง' : 'แนบไฟล์แล้วสั่งงาน AI วางแผน ทำทีละขั้นในเครื่องเสมือนของคุณ และส่งผลเป็นไฟล์'}</p>
+  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div>${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2><p class="muted">${CW.local ? 'AI ทำงานในโฟลเดอร์ที่คุณเลือกบนเครื่องนี้ ถามก่อนรันคำสั่งเสี่ยง' : 'แนบไฟล์แล้วสั่งงาน AI วางแผน ทำทีละขั้นในเครื่องเสมือนของคุณ และส่งผลเป็นไฟล์'}</p>
     <div class="cw-tpl">${CW_TPL.filter(x => CW.local || x[0] !== 'folder').map(([i, n, p], k) => `<button type="button" data-cwtpl="${k}">${ic(i, 'sm')}<b>${esc(n)}</b><small>${esc(p.slice(0, 60))}…</small></button>`).join('')}</div></div>`;
   $('#cwmsgs').onclick = e => { const b = e.target.closest('[data-cwtpl]'); if (b) { const t = $('#cwt'); t.value = CW_TPL[+b.dataset.cwtpl][2] + ' '; t.focus(); t.oninput(); } };
   cwPanels();
@@ -124,7 +127,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-cw
 async function cwPickModel() {
   let list = CW.models; if (!list) try { list = CW.models = await api('/cowork/models'); } catch (x) { return toast(x.message, 'bad'); }
   const cur = CW.modelId || list[0]?.id;
-  sheet('โมเดลของ Kyber Harness', `<div class="opts">${list.map((m, i) => `<button type="button" class="opt ${m.id === cur ? 'on' : ''}" data-cwm="${m.id}"><b>${esc(m.name)}</b>${modelWarnHTML(m, { harness: true })}<small class="muted">${i === 0 ? 'มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป' : 'คิดลึกกว่า เหมาะกับรายงานใหญ่ งานวิเคราะห์ยาก · ใช้ลิมิตมากกว่า'}</small></button>`).join('')}</div>`, (d, close) => {
+  sheet('โมเดลบน Kyber Cloud', `<p class="env-sub">ทุกโมเดลในแพลนของคุณ ใช้ Agent ตัวเดียวกับแอปบนคอม</p><div class="opts">${list.map((m, i) => { const mm = me.models?.find(x => x.id === m.id); return `<button type="button" class="opt ${m.id === cur ? 'on' : ''}" data-cwm="${m.id}"><b>${esc(m.name)}</b>${modelWarnHTML(m, { harness: true })}<small class="muted">${i === 0 ? 'แนะนำ · มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป' : esc(mm?.note || '')}</small></button>`; }).join('')}</div>`, (d, close) => {
     d.querySelectorAll('[data-cwm]').forEach(b => b.onclick = () => { const m = list.find(x => x.id === +b.dataset.cwm); CW.modelId = m.id; CW.modelName = m.name; try { localStorage.setItem('cwModel', m.id); } catch { /* ไม่มีที่เก็บ */ } const s = $('#cwmod span'); if (s) s.textContent = m.name.replace('Claude ', ''); close(); toast('ข้อความถัดไปใช้ ' + m.name, 'ok'); });
   });
 }
@@ -177,7 +180,7 @@ function cwBusy(on) { CW.busy = on; const b = $('#cwgo'); if (b) { b.innerHTML =
 // ---------- วาดบทสนทนา + แผงขวา ----------
 function cwPaint() {
   const box = $('#cwmsgs'); if (!box) return; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-  $('#cwtitle').textContent = CW.title || 'Kyber Harness'; document.title = (CW.title || 'Kyber Harness') + ' · Kyber';
+  $('#cwtitle').textContent = CW.title || 'Kyber Cloud'; document.title = (CW.title || 'Kyber Cloud') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '';
   for (const e of CW.ev) {
     if (e.type === 'user' && /^\[แก้คลิปเอง\]/.test(e.text)) h += `<div class="msg user"><div class="b">${ic('pen', 'sm')} แก้คลิปเองแล้ว · เรนเดอร์ใหม่: ${esc((e.text.match(/only=\[([^\]]*)\]/) || [])[1]?.replace(/"/g, '').replace(/,/g, ', ') || 'ทุกคลิป')}</div></div>`; // คำสั่งภายในจากหน้าแก้คลิป: โชว์สั้นๆ
@@ -265,14 +268,14 @@ async function cwLocalSend(text) {
   catch (x) { flush(); L.events.push({ type: 'end', status: 'error', error: String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }); }
   cwSub?.(); cwSub = null; const last = L.events.at(-1); if (last?.live) delete last.live;
   L.status = L.events.at(-1)?.type === 'end' ? 'error' : 'done'; L.updated_at = Date.now(); L.events = L.events.slice(-400); cwSaveLocal(list);
-  CW.status = L.status; cwBusy(false); cwPaint(); cwLoadTasks(); D.notify?.('Kyber Harness เสร็จแล้ว', L.title);
+  CW.status = L.status; cwBusy(false); cwPaint(); cwLoadTasks(); D.notify?.('Kyber Cloud เสร็จแล้ว', L.title);
 }
 
-// ตั้งเวลาให้ Kyber Harness ทำงานนี้ซ้ำ (เช่น ทุกวันจันทร์ 8 โมง ดึงยอดขายทำรายงานส่งอีเมล) · ใช้ระบบงานตามเวลาเดิม (cowork=1)
+// ตั้งเวลาให้ Kyber Cloud ทำงานนี้ซ้ำ (เช่น ทุกวันจันทร์ 8 โมง ดึงยอดขายทำรายงานส่งอีเมล) · ใช้ระบบงานตามเวลาเดิม (cowork=1)
 function cwSchedule() {
   const first = CW.ev.find(e => e.type === 'user')?.text || $('#cwt').value.trim();
   const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === 8 ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
-  sheet('ตั้งเวลาให้ Kyber Harness ทำซ้ำ', `<form class="sheet-form" id="cwsf">
+  sheet('ตั้งเวลาให้ Kyber Cloud ทำซ้ำ', `<form class="sheet-form" id="cwsf">
     <label>ชื่องาน<input name="title" maxlength="60" required value="${esc((CW.title || first).slice(0, 60))}"></label>
     <label>คำสั่ง (AI ทำในเครื่องเสมือนใหม่ทุกรอบ)<textarea name="prompt" rows="5" maxlength="4000" required>${esc(first)}</textarea></label>
     <div class="row"><label style="flex:1">เวลา (ไทย)<select name="hour">${hours}</select></label>
@@ -292,7 +295,7 @@ async function cwAnswer(askId, text) {
 }
 document.addEventListener('submit', e => { const f = e.target.closest?.('[data-cwansf]'); if (!f) return; e.preventDefault(); cwAnswer(f.closest('[data-askid]')?.dataset.askid, f.querySelector('input').value.trim()); });
 
-// แอป Desktop (Windows): ให้ AI ควบคุมเมาส์/คีย์บอร์ด/ดูหน้าจอได้ในงาน Kyber Harness (แอปถามยืนยันทุกครั้งที่เปิด)
+// แอป Desktop (Windows): ให้ AI ควบคุมเมาส์/คีย์บอร์ด/ดูหน้าจอได้ในงาน Kyber Cloud (แอปถามยืนยันทุกครั้งที่เปิด)
 async function cwScreen() {
   const S = window.astraDesktop?.screen; if (!S) return;
   try { if (CW.screen) await S.off(); else await S.on(); CW.screen = !!await S.state(); toast(CW.screen ? 'เปิดให้ AI ควบคุมหน้าจอแล้ว (ใช้ได้เฉพาะ Windows)' : 'ปิดการควบคุมหน้าจอแล้ว', 'ok'); }
@@ -361,7 +364,7 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest?.('#cwmem')) {
     const m = await api('/cowork/memory').catch(x => { toast(x.message, 'bad'); return null; }); if (!m) return;
-    sheet('ความจำของ Kyber Harness', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Harness จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
+    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Harness จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
       const save = async text => { await api('/cowork/memory', { method: 'PUT', body: { text } }); close(); toast('บันทึกแล้ว', 'ok'); };
       d.querySelector('#memsave').onclick = () => save(d.querySelector('#memtx').value);
       d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Harness?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };

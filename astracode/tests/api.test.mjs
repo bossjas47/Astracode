@@ -346,6 +346,8 @@ test('cloud agent: starts a job in a fake container, streams events, writes chan
   const obj = new t.worker.AgentBox(state, t.env);
   t.env.AGENTBOX = { idFromName: n => n, get: () => ({ fetch: (u2, init) => obj.fetch(new Request(u2, init)) }) };
   assert.equal((await t.json('/api/cloud-agent', { method: 'POST', cookie: u2.cookie, body: { project_id: pid, prompt: 'go' } })).status, 404); // โปรเจกต์คนอื่น
+  assert.equal((await t.json('/api/cloud-agent', { method: 'POST', cookie: u.cookie, body: { project_id: pid, prompt: 'go' } })).status, 402); // มีแค่ Wallet: ต้องมีแพลน Pro / Cloud Add-on
+  t.DB.raw.prepare('UPDATE users SET cloud_until=? WHERE id=?').run(Date.now() + 864e5, u.id);
   const r = await t.json('/api/cloud-agent', { method: 'POST', cookie: u.cookie, body: { project_id: pid, prompt: 'แก้ a.js' } }); assert.equal(r.status, 200);
   assert.equal(run.prompt, 'แก้ a.js'); assert.ok(run.key.startsWith('sk-astra-')); assert.equal(run.model, 'claude-sonnet-x'); assert.deepEqual(run.files.map(f => f.path).sort(), ['a.js', 'gone.js']);
   assert.equal((await t.json('/api/cloud-agent', { method: 'POST', cookie: u.cookie, body: { project_id: pid, prompt: 'อีก' } })).status, 429); // งานเดียวต่อคน
@@ -708,4 +710,27 @@ test('noagent tag: picker hides tagged models in Agent mode and the warning says
   assert.equal(noAgent({ cats: 'code,noagent' }), true); assert.equal(noAgent({ cats: 'code' }), false); assert.equal(noAgent({}), false);
   assert.match(app, /pickOrder\(me\.models\)\.filter\(m => !\(which === '#model' && typeof agentOn === 'function' && agentOn\(\) && noAgent\(m\)\)\)/);
   assert.match(chatJs, /agentOn\(\) && noAgent\(curModel\(\)\)/);
+});
+
+test('Kyber Cloud Add-on: Plus buys with Wallet, gets Kyber Cloud and every chat model in the plan; Pro cannot double-buy', async () => {
+  const t = await makeEnv({ K: 'k' });
+  const sonnet = addModel(t.DB, { name: 'Claude Sonnet 5.5', base_url: 'http://x' }), ds = addModel(t.DB, { name: 'DeepSeek X', base_url: 'http://x' });
+  const img = addModel(t.DB, { name: 'Pic', provider: 'image', base_url: 'http://x' });
+  const plus = addPlan(t.DB, { name: 'Plus', models: [ds.id, img.id] }), pro = addPlan(t.DB, { name: 'Pro', models: [ds.id] }); t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(pro.id);
+  const u = await t.user({ balance: 250 }), p = await t.user({ balance: 500 });
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plus.id, Date.now() + 864e5, u.id);
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, p.id);
+  assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.plan.cowork, false);
+  const info = (await t.json('/api/cloud-addon', { cookie: u.cookie })).data; assert.equal(info.price, 199); assert.equal(info.inPlan, false); assert.equal(info.until, null);
+  assert.equal((await t.json('/api/cowork', { method: 'POST', cookie: u.cookie, body: { prompt: 'x' } })).status, 402);
+  const r = await t.json('/api/cloud-addon', { method: 'POST', cookie: u.cookie }); assert.equal(r.status, 200); assert.equal(r.data.balance, 51);
+  assert.ok(r.data.until > Date.now() + 29 * 864e5);
+  assert.equal(t.DB.raw.prepare("SELECT amount FROM wallet_tx WHERE user_id=? AND kind='cloudaddon'").get(u.id).amount, -199);
+  const me = (await t.json('/api/me', { cookie: u.cookie })).data; assert.equal(me.plan.cowork, true); assert.ok(me.plan.cloud_addon);
+  assert.equal((await t.json('/api/cloud-addon', { method: 'POST', cookie: u.cookie })).status, 402, 'Wallet ไม่พอซื้อซ้ำ');
+  const names = (await t.json('/api/cowork/models', { cookie: u.cookie })).data.map(m => m.name);
+  assert.deepEqual(names, ['Claude Sonnet 5.5', 'DeepSeek X'], 'ตัวหลักขึ้นก่อน ตามด้วยทุกโมเดลแชตในแพลน · ไม่มีโมเดลสร้างรูป');
+  assert.equal((await t.json('/api/cloud-addon', { method: 'POST', cookie: p.cookie })).status, 400, 'Pro รวมอยู่แล้ว');
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('cloud_addon_on','0')").run();
+  assert.equal((await t.json('/api/cloud-addon', { method: 'POST', cookie: u.cookie })).status, 403);
 });

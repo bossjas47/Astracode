@@ -377,6 +377,21 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path.startsWith('/api/cloud-agent')) { const r = await cloudApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cut')) { const { cutApi } = await import('./cut.js'); const r = await cutApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path.startsWith('/api/token-packs')) { const { packsApi } = await import('./packs.js'); const r = await packsApi(req, env, u, path, M, { limited }); if (r) return r; }
+  if (path === '/api/cloud-addon') { // Kyber Cloud Add-on: แพลนที่ยังไม่รวม Kyber Cloud (Plus / Lite) ซื้อรายเดือนด้วย Wallet · ซื้อซ้ำ = ต่อจากวันหมดอายุเดิม
+    const s = await getSettings(env, ['cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days']), price = +s.cloud_addon_price || 199, days = +s.cloud_addon_days || 30, now = Date.now();
+    const plan = await planOf(env, u), info = { enabled: s.cloud_addon_on !== '0', price, days, inPlan: !!plan?.cowork, until: u.cloud_until > now ? u.cloud_until : null };
+    if (M === 'GET') return json(info);
+    if (M === 'POST') {
+      if (!info.enabled) return err('ยังไม่เปิดขาย Cloud Add-on', 403);
+      if (info.inPlan) return err('แพลนของคุณรวม Kyber Cloud อยู่แล้ว ไม่ต้องซื้อเพิ่ม', 400);
+      if (await limited(env, 'caddon:' + u.id, 5, 3600e3)) return err('ลองใหม่ภายหลัง', 429);
+      const until = Math.max(now, +u.cloud_until || 0) + days * DAY;
+      const took = await DB.prepare('UPDATE users SET balance=balance-?1, cloud_until=?2 WHERE id=?3 AND balance>=?1 RETURNING balance').bind(price, until, u.id).first();
+      if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
+      await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'cloudaddon', `Kyber Cloud Add-on ${days} วัน`, now).run();
+      return json({ ...info, until, balance: took.balance });
+    }
+  }
   if (path === '/api/agent-pack') {
     const s = await getSettings(env, ['agent_pack_enabled', 'agent_pack_price', 'agent_pack_units', 'agent_pack_days']), price = +s.agent_pack_price || 199, units = +s.agent_pack_units || 120, days = +s.agent_pack_days || 30, now = Date.now();
     const plan = await planOf(env, u), active = u.agent_pack_until > now, used = active ? (await DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, u.agent_pack_from || 0).first()).x : 0;

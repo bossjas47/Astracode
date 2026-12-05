@@ -63,14 +63,14 @@ async function switchMode(mode, path, pop) {
   const host = $('#cmain'), was = curMode();
   if (was === 'code' && mode === 'chat') host.dataset.url = location.pathname + location.search;
   document.body.dataset.page = mode; closeSide();
-  $('#side').querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-pressed', b.dataset.mode === mode); });
+  $('#side').querySelectorAll('[data-mode]').forEach(b => { const on = b.dataset.mode === (mode === 'cowork' ? 'chat' : mode); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#paneChat').hidden = mode !== 'chat'; $('#paneCode').hidden = mode !== 'code'; $('#paneCowork').hidden = mode !== 'cowork';
   app.querySelector('.chat > .main').hidden = mode !== 'chat'; host.hidden = mode !== 'code'; $('#cwmain').hidden = mode !== 'cowork';
   if (mode !== 'chat') $('#canvas').hidden = true;
   if (mode === 'cowork') { // โหมด Kyber Harness: งานที่ AI ทำเองจนจบ (cowork.js โหลดเมื่อเปิดครั้งแรก)
     const target = path || '/chat?mode=cowork'; if (!pop && target !== location.pathname + location.search) setUrl(target);
     try { await loadCowork(); } catch (x) { $('#cwmain').innerHTML = `<div class="cs-load"><p class="muted">${esc(x.message)}</p></div>`; return; }
-    $('#paneCowork').innerHTML = coworkSide(); document.title = 'Kyber Harness · Kyber';
+    $('#paneCowork').innerHTML = coworkSide(); document.title = 'Kyber Cloud · Kyber';
     return coworkView(new URL(target, location.href).searchParams.get('task'));
   }
   if (mode === 'chat') {
@@ -153,12 +153,12 @@ async function chatView(id) {
       </div>
       <div class="side-search" id="sbox" hidden><input id="search" placeholder="Search chats…" aria-label="Search chats"></div>
       <div class="mode-seg" role="group" aria-label="Mode">
-        <button type="button" data-mode="chat" class="${sideMode === 'chat' ? 'on' : ''}" aria-pressed="${sideMode === 'chat'}">${ic('msg', 'sm')}<span>Chat</span></button>
+        <button type="button" data-mode="chat" class="${sideMode !== 'code' ? 'on' : ''}" aria-pressed="${sideMode !== 'code'}">${ic('msg', 'sm')}<span>Chat</span></button>
         <button type="button" data-mode="code" class="${sideMode === 'code' ? 'on' : ''}" aria-pressed="${sideMode === 'code'}">${ic('code', 'sm')}<span>Code</span></button>
-        <button type="button" data-mode="cowork" class="${sideMode === 'cowork' ? 'on' : ''}" aria-pressed="${sideMode === 'cowork'}" title="Kyber Harness">${ic('layers', 'sm')}<span>Harness</span></button>
       </div>
       <div class="side-pane" id="paneChat" ${sideMode === 'chat' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
+        <a class="side-cloud" href="/chat?mode=cowork">${ic('cloud', 'sm')}<span>งานบน Kyber Cloud</span>${cloudOk() ? '' : ic('lock', 'sm')}</a>
         ${sideQuick(true)}
         <div class="side-sec"><span>แชต</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
         <div class="list" id="list"></div>
@@ -188,7 +188,7 @@ async function chatView(id) {
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
-          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
+          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button><span id="envw" class="envw"></span>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
@@ -230,7 +230,7 @@ async function chatView(id) {
   $('#effort').onchange = e => { localStorage.setItem('effort', e.target.value); modelUI(); };
   $('#mdl').onclick = () => modelSheet('#model');
   $('#eff').onclick = () => effortSheet('#effort', curModel());
-  $('#plus').onclick = toolSheet;
+  $('#plus').onclick = toolSheet; chatEnvDraw();
   $('#mic')?.addEventListener('click', () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('เบราว์เซอร์นี้ไม่รองรับพิมพ์ด้วยเสียง ลอง Chrome หรือ Safari', 'err');
     const btn = $('#mic');
@@ -424,7 +424,21 @@ function mpill(m) {
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
 document.addEventListener('kyber:mst', () => modelUI()); // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
+// ---------- ที่ทำงานของ AI (ชิปในช่องพิมพ์): แชต · คอมของฉัน (แอป Desktop) · Kyber Cloud (เปิดหน้างานบนคลาวด์ในแชตเดียวกัน) ----------
+function chatEnvDraw() {
+  const w = $('#envw'); if (!w) return;
+  w.innerHTML = envChipHTML(pcOn() ? 'pc' : 'chat', 'env');
+  w.firstElementChild.onclick = () => envSheet(pcOn() ? 'pc' : 'chat', ['chat', 'pc', 'cloud'], chatEnvPick, { pc: PCD ? (chat.pc ? { ok: true, text: 'โฟลเดอร์ ' + (chat.pc.name || chat.pc.path) } : { text: 'ยังไม่ได้เลือกโฟลเดอร์' }) : { text: 'ใช้ได้ในแอป Kyber Desktop (Windows · Linux)' } });
+}
+function chatEnvPick(k) {
+  if (k === 'cloud') { const t = $('#t')?.value.trim(); return switchMode('cowork', '/chat?mode=cowork' + (t ? '&text=' + encodeURIComponent(t.slice(0, 4000)) : '')); }
+  if (k === 'chat') { if (PCD) localStorage.setItem('pc', '0'); modelUI(); return; }
+  if (!PCD) return sheet('คอมของฉัน', `<div class="sheet-form"><p class="sheet-msg">ให้ AI ใช้ไฟล์และโปรแกรมในคอมของคุณ (อ่าน/แก้ไฟล์ รันคำสั่ง คุมหน้าจอ) ต้องเปิดแชตนี้ในแอป Kyber Desktop</p><a class="btn blue" href="/#download">${ic('download', 'sm')} ดาวน์โหลดแอปบนคอม</a><p class="muted" style="margin:0;font-size:13px">ไม่อยากติดตั้งอะไร: เลือก Kyber Cloud ได้เครื่องบนคลาวด์ที่ทำงานได้แบบเดียวกัน</p></div>`);
+  if (!chat.pc) return pcSheet();
+  localStorage.setItem('pc', '1'); pcTools(); modelUI();
+}
 function modelUI() {
+  chatEnvDraw();
   const m = curModel();
   estSoon(); mpill(m);
   const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [] }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
@@ -1146,7 +1160,7 @@ function renderAll() {
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
-       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/chat?mode=cowork" title="Kyber Harness">${ic('layers', 'sm')}Harness</a></div>
+       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div>
        <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
   box.scrollTop = box.scrollHeight; head(); renderRich(box);
 }

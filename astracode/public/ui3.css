@@ -290,3 +290,58 @@ button.sb-it:focus-visible { outline: 2px solid var(--h2); outline-offset: 0; }
 .crow > #flags.inrow::-webkit-scrollbar { display: none; }
 .crow > #flags.inrow:empty { display: none; }
 .crow > #flags.inrow .flag { min-height: 32px; flex: none; }
+
+/* ---------- ที่ทำงานของ AI: ชิปในช่องพิมพ์ + หน้าเลือก + Kyber Cloud Add-on ----------
+   ชิปเป็นเส้นบางแบบ Noir · Kyber Cloud = ขอบโฮโลแกรม (AI มีเครื่องทำงานอยู่จริง) */
+.envw { display: contents; }
+.crow .cb.env-chip { gap: 6px; padding: 0 10px 0 9px; border: 1px solid var(--hair) !important; border-radius: 999px; color: var(--porcelain); font-size: 13px; white-space: nowrap; }
+.crow .cb.env-chip .ic { width: 15px; height: 15px; }
+.crow .cb.env-chip > .ic:last-child { width: 13px; height: 13px; color: var(--ash); margin-left: -2px; }
+.crow .cb.env-chip.is-cloud, .cw-acts .env-chip.is-cloud { border-color: transparent !important; background: linear-gradient(var(--obsidian), var(--obsidian)) padding-box, var(--foil) border-box; animation: h3spin 7s linear infinite; }
+.cw-acts .env-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 9px; border: 1px solid var(--hair); border-radius: 999px; background: transparent; color: var(--porcelain); font: 500 13px var(--font); cursor: pointer; white-space: nowrap; }
+.cw-acts .env-chip .ic { width: 15px; height: 15px; }
+@media (max-width: 400px) { .crow .cb.env-chip span, .cw-acts .env-chip span { display: none; } .crow .cb.env-chip, .cw-acts .env-chip { padding: 0 8px; } }
+
+.env-sub { margin: -2px 0 12px; color: var(--ash); font-size: 13.5px; }
+.env-list { display: grid; gap: 8px; }
+.env-opt { display: grid; grid-template-columns: 42px minmax(0, 1fr) 22px; gap: 12px; align-items: center; width: 100%; padding: 12px; border: 1px solid var(--hair); border-radius: 16px; background: transparent; color: var(--porcelain); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
+.env-opt:hover { background: rgba(var(--ov), .04); border-color: rgba(var(--ov), .18); }
+.env-opt:active { transform: scale(.99); }
+.env-opt:focus-visible { outline: 2px solid var(--porcelain); outline-offset: 2px; }
+.env-opt.on { background: rgba(var(--ov), .07); border-color: rgba(var(--ov), .2); }
+.env-ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(var(--ov), .07); }
+.env-ic .ic { width: 20px; height: 20px; }
+.env-opt.is-cloud .env-ic { border: 1.5px solid transparent; background: linear-gradient(var(--obsidian), var(--obsidian)) padding-box, var(--foil) border-box; animation: h3spin 7s linear infinite; }
+.env-tx { display: grid; gap: 2px; min-width: 0; }
+.env-tx b { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; }
+.env-tx small { color: var(--ash); font-size: 12.5px; line-height: 1.45; }
+.env-tag { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border: 1px solid rgba(var(--ov), .2); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; }
+.env-tag .ic { width: 11px; height: 11px; }
+.env-tag.lock { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
+.env-st { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--ash); font-size: 12px; }
+.env-st.ok { color: var(--green); }
+.env-st.ok::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.env-ck { display: grid; place-items: center; color: var(--porcelain); }
+.env-ck .ic { width: 18px; height: 18px; }
+
+.ca { display: grid; gap: 4px; }
+.ca-rig { width: 100%; height: 140px; margin: 0 0 10px; border: 1px solid var(--hair); border-radius: 18px; color: var(--porcelain); background: radial-gradient(120% 90% at 50% 120%, rgba(var(--ov), .06), transparent); --ca-box: var(--obsidian); }
+.ca-blink { animation: caBlink 1.4s ease-in-out infinite; }
+@keyframes caBlink { 50% { opacity: .3; } }
+.ca-feat { display: grid; gap: 9px; margin: 4px 0 6px; padding: 0; list-style: none; font-size: 14px; }
+.ca-feat li { display: flex; gap: 9px; line-height: 1.45; }
+.ca-feat .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--green); }
+.ca-until { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--green); font-size: 13px; }
+.ca-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ca-price b { font: 700 30px/1.1 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ca-price span { color: var(--ash); font-size: 13px; }
+.ca-note { margin: 0 0 6px; font-size: 12.5px; }
+.ca .btn { width: 100%; justify-content: center; min-height: 46px; }
+.ca .ca-up { min-height: 42px; }
+
+.side-cloud { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: -4px 0 8px; padding: 0 14px; border-radius: 12px; color: var(--porcelain); font-size: 14px; }
+.side-cloud:hover { background: rgba(var(--ov), .06); color: var(--porcelain); }
+.side-cloud .ic:first-child { width: 17px; height: 17px; }
+.side-cloud .ic:last-child:not(:first-child) { margin-left: auto; width: 14px; height: 14px; color: var(--ash); }
+.cw-logo-cloud { border: 1.5px solid transparent; background: linear-gradient(var(--obsidian), var(--obsidian)) padding-box, var(--foil) border-box; animation: h3spin 7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .crow .cb.env-chip.is-cloud, .cw-acts .env-chip.is-cloud, .env-opt.is-cloud .env-ic, .cw-logo-cloud, .ca-blink { animation: none; } }

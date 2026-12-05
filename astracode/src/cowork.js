@@ -32,10 +32,15 @@ export async function advisorSlug(env, plan, m, off = false) {
 }
 export async function cwModels(env, plan) {
   const names = String((await getSetting(env, 'cw_models')) || `${COWORK_MODEL},Claude Opus 5.5 Pure,Claude Opus 5.5,Claude Opus 5.5 Agent`).split(',').map(x => x.trim()).filter(Boolean);
-  const mine = plan ? new Set((await allowedModels(env, plan._planIds || plan.id)).map(m => m.id)) : null;
-  const rows = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?').join(',')})`).bind(...names).all()).results.filter(m => env[m.key_name] && (!mine || mine.has(m.id) || m.name === COWORK_MODEL));
-  return rows.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+  if (!plan) return (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?').join(',')})`).bind(...names).all()).results.filter(m => env[m.key_name]).sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+  // Kyber Cloud: ทุกโมเดลแชตในแพลนของผู้ใช้ (Agent ตัวเดียวกับแอปบนคอม) · cw_models = ลำดับที่แนะนำขึ้นก่อน · ตัวหลักของ Harness ใช้ได้เสมอแม้ไม่อยู่ในแพลน (แบบเดิม)
+  const ids = (await allowedModels(env, plan._planIds || plan.id)).filter(m => !['image', 'embedding', 'video', 'audio', 'tts'].includes(m.provider)).map(m => m.id);
+  const rows = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND (name=? OR id IN (${ids.map(() => '?').join(',') || 'NULL'})) ORDER BY sort, id`).bind(COWORK_MODEL, ...ids).all()).results.filter(m => env[m.key_name]);
+  const rank = m => { const i = names.indexOf(m.name); return i < 0 ? names.length : i; };
+  return rows.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
+// สิทธิ์ใช้ Kyber Cloud: แพลนที่เปิด cowork (Pro ขึ้นไป / ช่วงทดลอง) หรือซื้อ Cloud Add-on ที่ยังไม่หมดอายุ
+export const cloudOk = (plan, u) => !!plan?.cowork || +u?.cloud_until > Date.now();
 const r2key = (t, p) => `cowork/${t.user_id}/${t.id}/${p}`;
 const cleanPath = p => String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(x => x && x !== '..' && x !== '.').join('/').slice(0, 300);
 export const coworkModel = async env => (await cwModels(env, null))[0] || null; // ตัวแรกที่ยังเปิดอยู่ใน cw_models (ไม่ผูกชื่อเดียว กันโมเดลถูกปิดแล้ว Harness พัง)
@@ -75,7 +80,7 @@ export async function finishCowork(env, id, res) {
     env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(t.key_id || 0),
   ]);
   await appendEvents(env, id, [{ type: 'end', status: res.status, error: res.error || null, t: Date.now() }]);
-  try { const { sendPush } = await import('./push.js'); await sendPush(env, t.user_id, { title: 'Kyber Harness ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว') + ' · ' + t.title.slice(0, 40), body: String(res.final || res.error || '').slice(0, 140), url: '/chat?mode=cowork&task=' + id }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
+  try { const { sendPush } = await import('./push.js'); await sendPush(env, t.user_id, { title: 'Kyber Cloud ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว') + ' · ' + t.title.slice(0, 40), body: String(res.final || res.error || '').slice(0, 140), url: '/chat?mode=cowork&task=' + id }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
   await dispatchCowork(env).catch(e => console.log('cowork dispatch', e.message)); // เครื่องว่างหนึ่งเครื่อง: เริ่มงานในคิวต่อ
 }
 
@@ -104,10 +109,10 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (path === '/api/cowork' && M === 'GET') return json((await DB.prepare('SELECT id, title, status, updated_at FROM cowork_tasks WHERE user_id=? ORDER BY updated_at DESC LIMIT 60').bind(u.id).all()).results);
   const gate = async () => {
     const plan = await planOf(env, u);
-    if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
-    if (!env.AGENTBOX) return err('Kyber Harness บนคลาวด์ยังไม่เปิดในระบบ (รอเครื่องเสมือน) · ใช้ในแอป Desktop ได้', 503);
+    if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
+    if (!env.AGENTBOX) return err('Kyber Cloud บนคลาวด์ยังไม่เปิดในระบบ (รอเครื่องเสมือน) · ใช้ในแอป Desktop ได้', 503);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
-    if ((await DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND status IN ('running','queued')").bind(u.id).first()).n) return err('มีงาน Kyber Harness ทำอยู่หรือรอคิวอยู่แล้ว รอให้เสร็จหรือกดหยุดก่อน', 429);
+    if ((await DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND status IN ('running','queued')").bind(u.id).first()).n) return err('มีงาน Kyber Cloud ทำอยู่หรือรอคิวอยู่แล้ว รอให้เสร็จหรือกดหยุดก่อน', 429);
     const list = await cwModels(env, plan), want = +b0.model_id || 0;
     const m = list.find(x => x.id === want) || list.find(x => x.name === COWORK_MODEL) || list[0]; if (!m) return err('ไม่พบโมเดล ' + COWORK_MODEL, 503);
     return m;
@@ -150,7 +155,7 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
   const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
   if (path.startsWith('/api/cowork/upload/')) { // อัปไฟล์ใหญ่ระดับ GB แบบแบ่งชิ้น: start → part (ทีละชิ้น) → done (หรือ abort)
-    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     if (!env.SLIPS?.createMultipartUpload) return err('ระบบเก็บไฟล์ยังไม่รองรับไฟล์ใหญ่', 503);
     const step = path.slice(19), q = k => String(url.searchParams.get(k) || ''), key = tok => `cowork-up/${u.id}/${String(tok).replace(/[^\w-]/g, '')}`;
     if (step === 'start' && M === 'POST') {
@@ -173,7 +178,7 @@ export async function coworkApi(req, env, u, path, M, url) {
     return err('not found', 404);
   }
   if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
-    const plan = await planOf(env, u); if (!plan?.cowork) return err('Kyber Harness ใช้ได้กับแพลน Pro ขึ้นไป', 402);
+    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
     const len = +req.headers.get('content-length') || 0; if (!len) return err('ไม่มีไฟล์'); if (len > CW_UP_MAX) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${Math.round(CW_UP_MAX / 1e6)}MB ต่อไฟล์) · ลดความละเอียดหรือตัดให้สั้นลงก่อน`, 413);
     const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
@@ -235,9 +240,9 @@ export async function coworkApi(req, env, u, path, M, url) {
 // เปิดงาน Kyber Harness จากระบบ (งานตามเวลา) · ตรวจสิทธิ์แบบเดียวกับกดเอง
 export async function coworkStart(env, u, prompt) {
   await ensureCowork(env);
-  const plan = await planOf(env, u); if (!plan?.cowork) throw new Error('แพลนไม่รองรับ Kyber Harness');
-  if (!env.AGENTBOX || !env.SLIPS) throw new Error('Kyber Harness บนคลาวด์ยังไม่เปิดในระบบ');
-  if ((await env.DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND status='running'").bind(u.id).first()).n) throw new Error('มีงาน Kyber Harness ทำอยู่แล้ว');
+  const plan = await planOf(env, u); if (!cloudOk(plan, u)) throw new Error('แพลนไม่รองรับ Kyber Cloud');
+  if (!env.AGENTBOX || !env.SLIPS) throw new Error('Kyber Cloud บนคลาวด์ยังไม่เปิดในระบบ');
+  if ((await env.DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND status='running'").bind(u.id).first()).n) throw new Error('มีงาน Kyber Cloud ทำอยู่แล้ว');
   const m = await coworkModel(env); if (!m) throw new Error('ไม่พบโมเดล ' + COWORK_MODEL);
   const now = Date.now(), t = await env.DB.prepare("INSERT INTO cowork_tasks (user_id,title,status,events,files,history,created_at,updated_at) VALUES (?,?,'idle','[]','[]','[]',?,?) RETURNING *").bind(u.id, prompt.replace(/\s+/g, ' ').slice(0, 80), now, now).first();
   try { await startTurn(env, u, t, prompt.slice(0, 20000), m, false); return t.id; }
@@ -259,7 +264,7 @@ export async function dispatchCowork(env) {
     const t = await DB.prepare("SELECT * FROM cowork_tasks WHERE status='queued' ORDER BY updated_at, id LIMIT 1").first(); if (!t) return;
     if (!(await DB.prepare("UPDATE cowork_tasks SET status='idle' WHERE id=? AND status='queued'").bind(t.id).run()).meta?.changes) continue;
     const u = await DB.prepare('SELECT * FROM users WHERE id=?').bind(t.user_id).first(), p = JSON.parse(t.pending || '{}');
-    const plan = u && !u.banned && await planOf(env, u), m = plan?.cowork && (await cwModels(env, plan)).find(x => x.id === t.model_id) || (plan?.cowork && await coworkModel(env));
+    const plan = u && !u.banned && await planOf(env, u), ok = cloudOk(plan, u), m = ok && (await cwModels(env, plan)).find(x => x.id === t.model_id) || (ok && await coworkModel(env));
     if (!m || !p.prompt) { await DB.prepare("UPDATE cowork_tasks SET status='error', pending=NULL, error=? WHERE id=?").bind('เริ่มงานจากคิวไม่ได้ (แพลนหรือโมเดลไม่พร้อม)', t.id).run(); continue; }
     await DB.prepare('UPDATE cowork_tasks SET pending=NULL WHERE id=?').bind(t.id).run();
     // ข้อความผู้ใช้ถูกบันทึกตอนเข้าคิวแล้ว: startTurn จะเพิ่มซ้ำ จึงลบตัวสุดท้ายที่ซ้ำออก
@@ -342,7 +347,7 @@ video,img{max-width:100%;max-height:78vh;border-radius:12px;background:#000;alig
 a.btn{display:inline-block;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:600;border:1px solid var(--ink);color:var(--ink)}a.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
 footer{border-top:1px solid var(--rule);padding:14px 16px;text-align:center;color:var(--mute);font-size:14px}footer a{color:var(--ink)}</style></head><body><main>
 <h1>${esc(name)}</h1>${view}<div class="row"><a class="btn" href="${raw}" download>ดาวน์โหลด</a><a class="btn acc" href="/?ref=share">ลองทำแบบนี้ด้วย Kyber</a></div></main>
-<footer>ทำด้วย <a href="/">Kyber Harness</a> · AI ทำงานแทนบนคลาวด์</footer></body></html>`;
+<footer>ทำด้วย <a href="/">Kyber Cloud</a> · AI ทำงานแทนบนคลาวด์</footer></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'", 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
 }
 

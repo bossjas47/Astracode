@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
   , auto_compact INTEGER                   -- 0 = ปิดย่อแชตอัตโนมัติเมื่อ context ใกล้เต็ม (ว่าง = เปิด)
   , auto_memory INTEGER                    -- 1 = ให้ AI บันทึกความจำเอง (ค่าเริ่มต้นปิด)
   , agent_pack_from INTEGER, agent_pack_until INTEGER, agent_pack_units REAL -- แพ็กเสริม Agent ที่ซื้อด้วย Wallet
+  , cloud_until INTEGER -- Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud) ใช้ได้ถึงเวลานี้
   , primary_sub_id INTEGER                  -- หลายแพลน: ใบหลัก (subscriptions.id)
 ,
   bg TEXT                                   -- พื้นหลังแชต (JSON: kind/id/dim/blur) ซิงก์เว็บกับแอปบนคอม

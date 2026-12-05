@@ -34,7 +34,7 @@ async function codeHome() {
     <div class="repo-row"><button type="button" class="repo-chip" id="nrepo"></button></div>
     <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
       <div id="nflags" class="cflags"></div>
-      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button>
+      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><span id="nenvw" class="envw"></span><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button>
         <button class="send" id="ngo" aria-label="เริ่มสร้าง">${ic('up')}</button></div>
       <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form>
@@ -51,18 +51,18 @@ async function codeHome() {
   // โมเดล / ระดับความคิด / เครื่องมือ: ใช้ค่าเดียวกับกล่อง AI ในตัวแก้โค้ด (จำไว้ต่อเครื่อง)
   const curM = () => me.models.find(x => x.id === +$('#nmodel').value) || me.models.find(x => !x.locked) || me.models[0];
   const ui = () => {
+    codeEnvDraw('#nenvw', on => setCloud(on));
     const m = curM(), efs = modelEfforts(m);
     $('#nmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
     $('#neff').hidden = !efs.length;
     $('#neffort').value = effortFor(m, $('#neffort').value);
     $('#neff').innerHTML = `${effBars($('#neffort').value)}${EFFORT_INFO[$('#neffort').value]?.[0] || 'Instant'}${ic('down', 'sm')}`;
     $('#nflags').innerHTML = ''
-      + (IDE.cloud ? `<button type="button" class="flag agent-on" data-nf="cloud">${ic('terminal', 'sm')}Agent บนคลาวด์${ic('x', 'sm')}</button>` : '')
       + (IDE.agent ? `<button type="button" class="flag agent-on" data-nf="agent">${ic('sparkles', 'sm')}Agent ON${ic('x', 'sm')}</button>` : '')
       + (_skillsCache ? IDE.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-nf="sk" data-id="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
       + (_mcpCache ? IDE.mcps.map(id => { const mc = _mcpCache.find(x => x.id === id); return mc ? `<button type="button" class="flag" data-nf="mc" data-id="${id}">${ic('server', 'sm')}${esc(mc.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '');
   };
-  IDE.cloud = localStorage.getItem('ccloud') === '1' && me?.role === 'admin';
+  IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   $('#neffort').value = localStorage.getItem('effort') || '';
   $('#nmodel').onchange = e => { localStorage.setItem('model', e.target.value); ui(); };
   $('#neffort').onchange = e => { localStorage.setItem('effort', e.target.value); ui(); };
@@ -75,7 +75,6 @@ async function codeHome() {
     else if (k === 'sk') setSkills(IDE.skills.filter(x => x !== id)); else if (k === 'mc') setMcps(IDE.mcps.filter(x => x !== id));
   };
   $('#nplus').onclick = () => sheet('เครื่องมือ', optHTML('agent', ic('sparkles') + 'โหมด Agent (งานยาว): ' + (IDE.agent ? 'เปิด' : 'ปิด'), me.plan.paid ? 'AI ทำงานต่อเนื่องได้ถึง 20 รอบต่อคำสั่ง · ใช้ลิมิตมากกว่าปกติ' : 'ใช้ได้กับแพลนที่ชำระเงิน', IDE.agent)
-    + (me.role === 'admin' ? optHTML('cloud', ic('terminal') + 'Agent บนคลาวด์ (รันโค้ดได้): ' + (IDE.cloud ? 'เปิด' : 'ปิด'), 'Agent แก้ไฟล์ รัน npm / python / git ทดสอบเองในเครื่องแยก ปิดแอปได้', IDE.cloud) : '') // ใช้แค่แอดมิน: ซ่อนจากลูกค้าให้เมนูสั้นลง
     + optHTML('skl', ic('sparkles') + 'Skills', 'เลือก Skill ให้ AI ใช้ในโหมด Code (สูงสุด 3)')
     + optHTML('mcp', ic('server') + 'Remote MCP', 'เชื่อมต่อ GitHub หรือ Remote MCP (สูงสุด 3)')
     + optHTML('clone', ic('branch') + 'Clone จาก GitHub', 'ดึง repo มาเป็นโปรเจกต์ใหม่')
@@ -933,7 +932,15 @@ async function runForAI(msg, cmds) {
 
 // ---------- AI: ปุ่มด้านล่างแบบเดียวกับหน้าแชต ----------
 document.addEventListener('kyber:mst', () => { if (document.querySelector('#cmodel')) cUI(); }); // สถิติโมเดลโหลดเสร็จ: วาดป้ายใหม่เฉพาะตอนเปิดหน้าโปรเจกต์ (หน้ารายการโปรเจกต์ไม่มีช่องเลือกโมเดล)
+// ---------- ที่ทำงานของ AI ในหน้า Code: ในเบราว์เซอร์ (ค่าเริ่มต้น) · Kyber Cloud (Agent รัน npm / python / git ได้จริงในเครื่องแยก) ----------
+const codeCloudOk = () => cloudOk() || !!me?.plan?.agent || me?.role === 'admin';
+function codeEnvDraw(sel, set) {
+  const w = $(sel); if (!w) return;
+  w.innerHTML = envChipHTML(IDE.cloud ? 'cloud' : 'web', sel.slice(1) + 'c');
+  w.firstElementChild.onclick = () => envSheet(IDE.cloud ? 'cloud' : 'web', ['web', 'cloud'], k => { set(k === 'cloud'); toast(k === 'cloud' ? 'Kyber Cloud: พิมพ์งานแล้วส่ง Agent จะแก้ไฟล์และรันทดสอบในเครื่องบนคลาวด์ ไฟล์ที่แก้กลับเข้าโปรเจกต์เอง' : 'กลับมาทำงานในเบราว์เซอร์', 'ok'); });
+}
 function cUI() {
+  codeEnvDraw('#cenvw', on => { IDE.cloud = on; localStorage.setItem('ccloud', on ? '1' : '0'); cUI(); });
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   $('#cmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
   const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true }); // หน้าโค้ด = งาน Harness เสมอ
@@ -945,7 +952,6 @@ function cUI() {
   $('#cflags').innerHTML = ''
     + (/\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือแก้ไฟล์ · ประหยัดลิมิตในงานหลายรอบ">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (IDE.bgJob ? `<button type="button" class="flag agent-on" data-flag="bgagent" title="Agent กำลังทำงานบนเซิร์ฟเวอร์ · แตะเพื่อดู">${ic('server', 'sm')}${IDE.bgJob.role === 'lead' ? `ทีม Agent · ${AG_LABEL[IDE.bgJob.status]} · เสร็จ ${(IDE.bgJob.team || []).filter(k => k.role === 'worker' && !['waiting', 'queued', 'running', 'stopping'].includes(k.status)).length}/${(IDE.bgJob.team || []).filter(k => k.role === 'worker').length}` : `Agent ทำงานอยู่ · รอบ ${IDE.bgJob.rounds}/20`}</button>` : '')
-    + (IDE.cloud ? `<button type="button" class="flag agent-on" data-flag="cloud" title="ข้อความที่ส่งจะไปให้ Agent บนคลาวด์ทำ · แตะเพื่อปิด">${ic('terminal', 'sm')}Agent บนคลาวด์${ic('x', 'sm')}</button>` : '')
     + (IDE.agent ? `<button type="button" class="flag agent-on" data-flag="agent" title="โหมด Agent เปิดอยู่: ทำงานต่อเนื่องได้ถึง 20 รอบ · แตะเพื่อปิด">${ic('sparkles', 'sm')}Agent ON</button>` : '')
     + (IDE.skills.length && _skillsCache ? IDE.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-flag="sk" data-sid="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
     + (IDE.mcps.length && _mcpCache ? IDE.mcps.map(id => { const mc = _mcpCache.find(x => x.id === id); return mc ? `<button type="button" class="flag" data-flag="mc" data-mid="${id}">${ic('server', 'sm')}${esc(mc.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '');
@@ -1157,8 +1163,7 @@ function codeTools() {
   sheet('เครื่องมือ AI', optHTML('check', ic('camera') + 'ให้ AI ดูผลลัพธ์ตอนนี้', 'รันโปรเจกต์ จับภาพหน้าจอ แล้วส่งให้ AI ตรวจ')
     + optHTML('skl', ic('sparkles') + 'Skills', 'เปิด/ปิด Skill เฉพาะในโหมด Code (สูงสุด 3)')
     + (optHTML('bgagent', ic('server') + 'Sub-agent · ทีม Agent ทำงานแทน' + newPill('team'), me.plan.paid ? 'สั่งแล้วปิดแอปได้ Agent แก้ไฟล์และสร้างรูปให้เองสูงสุด 20 รอบ เสร็จแล้วส่งอีเมล · ไม่รันโค้ด ตรวจผลเองตอนจบ' : 'ใช้ได้กับแพลนที่ชำระเงิน')) // Sub-agent: ทีม Agent บนเซิร์ฟเวอร์ (หัวหน้า + ลูกทีม) เปิดให้ทุกคน (แพลนจ่ายเงินใช้ได้)
-    + (me.role === 'admin' ? optHTML('cloud', ic('terminal') + 'Agent บนคลาวด์ (รันโค้ดได้): ' + (IDE.cloud ? 'เปิด' : 'ปิด'), 'เปิดแล้วพิมพ์สั่งในแชตได้เลย: Agent แก้ไฟล์ รัน npm/python/git ทดสอบเองในเครื่องแยก ปิดแอปได้ · Pro ขึ้นไป / แพ็ก Agent / Wallet', IDE.cloud) : '') // ใช้แค่แอดมิน: ซ่อนจากลูกค้าให้เมนูสั้นลง
-    + (me.role === 'admin' ? optHTML('cloudlog', ic('undo') + 'ประวัติงานบนคลาวด์', 'ดูงานเก่า / log เต็ม') : '') // ใช้แค่แอดมิน: ซ่อนจากลูกค้าให้เมนูสั้นลง
+    + (codeCloudOk() ? optHTML('cloudlog', ic('undo') + 'ประวัติงานบน Kyber Cloud', 'ดูงานเก่า / log เต็ม') : '')
     + optHTML('agent', ic('sparkles') + 'โหมด Agent (งานยาว)', me.plan.paid ? 'AI ทำงานต่อเนื่องได้ถึง 20 รอบต่อคำสั่ง ปิดจอได้ กลับมาดูผล · ใช้ลิมิตมากกว่าปกติ' : 'ใช้ได้กับแพลนที่ชำระเงิน', IDE.agent)
     + optHTML('mcp', ic('server') + 'Remote MCP', 'เชื่อมต่อ GitHub หรือ Remote MCP (สูงสุด 3)')
     + optHTML('rules', ic('filetext') + 'กฎประจำโปรเจกต์', IDE.instructions ? 'ตั้งค่าไว้แล้ว · แตะเพื่อแก้ไข' : 'กำหนด Stack หรือข้อกำหนดให้ AI ทำตามทุกแชต')
@@ -1918,7 +1923,7 @@ async function codeView(id, prompt) {
         <div id="cmsgs" class="msgs"></div>
         <div class="compose"><div class="err" id="ce"></div>
           <form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
-            <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
+            <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><span id="cenvw" class="envw"></span><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
               <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form></div></aside>
     </div>
     <nav class="ide-nav">${(cl ? [['ai', 'sparkles', 'AI'], ['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['run', 'play', 'Preview']] : [['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['ai', 'sparkles', 'AI'], ['run', 'play', 'ผลลัพธ์']]).map(([k, i, l]) => `<button data-pane-btn="${k}" class="${k === (cl ? 'ai' : 'code') ? 'on' : ''}"><span>${ic(i)}</span>${l}</button>`).join('')}</nav></div>`;
@@ -1936,7 +1941,7 @@ async function codeView(id, prompt) {
 
   $('#cmodel').onchange = e => { localStorage.setItem('model', e.target.value); cUI(); ctxMeter(); };
   $('#cctx').onclick = () => ctxSheet({ chatId: IDE.chatId, projectId: IDE.pid, modelId: +$('#cmodel')?.value || null, skills: IDE.skills, onCompact: ctxMeter, onPickModel: id => { $('#cmodel').value = id; $('#cmodel').onchange({ target: $('#cmodel') }); } });
-  IDE.cloud = localStorage.getItem('ccloud') === '1' && me?.role === 'admin';
+  IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
   $('#ceffort').value = localStorage.getItem('effort') || ''; $('#ceffort').onchange = e => { localStorage.setItem('effort', e.target.value); cUI(); };
   $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = () => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || me.models[0]); $('#clim').onclick = limitSheet; $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };

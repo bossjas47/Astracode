@@ -1096,6 +1096,56 @@ function promptSheet(msg, def = '', { title = 'กรอกข้อมูล', 
     });
   });
 }
+// ---------- ที่ทำงานของ AI (Chat / Code): แชตอย่างเดียว · ในเบราว์เซอร์ · คอมของฉัน · Kyber Cloud ----------
+ICONS.cloud = '<path d="M7 18.5h10.2a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.3 9.4 4.6 4.6 0 0 0 7 18.5z"/>';
+ICONS.laptop = '<rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="M2.5 19h19"/>';
+const ENVS = {
+  chat: ['msg', 'แชตอย่างเดียว', 'แชต', 'ตอบเร็ว ค้นเว็บได้ ไม่รันโปรแกรม'],
+  web: ['code', 'ในเบราว์เซอร์', 'เบราว์เซอร์', 'AI แก้ไฟล์ในโปรเจกต์ ดูตัวอย่างในหน้าเว็บ'],
+  pc: ['laptop', 'คอมของฉัน', 'คอมของฉัน', 'ใช้ไฟล์และโปรแกรมในคอมผ่านแอป Kyber Desktop'],
+  cloud: ['cloud', 'Kyber Cloud', 'Kyber Cloud', 'เครื่องส่วนตัว 6 core · 16GB ไฟล์อยู่ถาวร ปิดแอปได้ งานยังทำต่อ'],
+};
+const cloudOk = () => !!me?.plan?.cowork;
+const envChipHTML = (cur, id = 'env') => { const [i, t, s] = ENVS[cur] || ENVS.chat; return `<button type="button" class="cb env-chip${cur === 'cloud' ? ' is-cloud' : ''}" id="${id}" aria-haspopup="dialog" aria-label="ที่ทำงานของ AI: ${t}" title="ที่ทำงานของ AI: ${t}">${ic(i, 'sm')}<span>${s}</span>${ic('down', 'sm')}</button>`; };
+// opts = ตัวเลือกที่หน้านี้มี · status = { pc: { ok, text } } สถานะเพิ่มใต้คำอธิบาย · pick(k) เรียกเมื่อเลือก (Kyber Cloud ที่ยังไม่มีสิทธิ์ = เปิดหน้า Add-on แทน)
+function envSheet(cur, opts, pick, status = {}) {
+  const row = k => {
+    const [i, t, , d] = ENVS[k], lock = k === 'cloud' && !cloudOk(), on = k === cur;
+    const tag = k !== 'cloud' ? '' : lock ? `<span class="env-tag lock">${ic('lock', 'sm')}Add-on</span>` : `<span class="env-tag">${me.plan.cloud_addon ? 'Add-on' : 'Pro'}</span>`;
+    const st = status[k] ? `<span class="env-st${status[k].ok ? ' ok' : ''}">${esc(status[k].text)}</span>` : '';
+    return `<button type="button" class="env-opt${on ? ' on' : ''}${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}" aria-pressed="${on}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}${tag}</b><small>${d}</small>${st}</span>${on ? `<i class="env-ck">${ic('check')}</i>` : ''}</button>`;
+  };
+  sheet('ให้ AI ทำงานที่ไหน', `<p class="env-sub">เปลี่ยนได้ทุกเมื่อ ระบบจำค่าล่าสุดไว้ให้</p><div class="env-list">${opts.map(row).join('')}</div>`, (d, close) => {
+    d.querySelector('.sheet')?.classList.add('env-sheet');
+    d.querySelector('.env-list').onclick = e => { const b = e.target.closest('[data-env]'); if (!b) return; const k = b.dataset.env; close(); if (k === 'cloud' && !cloudOk()) return cloudAddonSheet(() => pick('cloud')); if (k !== cur) pick(k); };
+  });
+}
+// Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud): ซื้อด้วย Wallet ในแตะเดียว · done() เรียกหลังซื้อสำเร็จ
+async function cloudAddonSheet(done) {
+  const info = await api('/cloud-addon').catch(() => null);
+  if (!info?.enabled) return sheet('Kyber Cloud', `<div class="sheet-form"><p class="sheet-msg">Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
+  const rig = `<svg class="ca-rig" viewBox="0 0 300 140" aria-hidden="true"><defs><linearGradient id="caf" x1="0" x2="1"><stop offset="0" stop-color="var(--h1,#7fe3f2)"/><stop offset=".35" stop-color="var(--h2,#a9adff)"/><stop offset=".7" stop-color="var(--h3,#f2a3cf)"/><stop offset="1" stop-color="var(--h4,#f6dca0)"/></linearGradient></defs>
+    <path d="M0 118h300M0 130h300" stroke="currentColor" opacity=".12"/><rect x="28" y="50" width="50" height="68" rx="8" fill="none" stroke="currentColor" opacity=".14"/><rect x="222" y="50" width="50" height="68" rx="8" fill="none" stroke="currentColor" opacity=".14"/>
+    <rect x="96" y="22" width="108" height="96" rx="10" fill="var(--ca-box,#0e0e12)" stroke="url(#caf)" stroke-width="1.5"/>
+    ${[34, 52, 70, 88].map((y, i) => `<rect x="108" y="${y}" width="84" height="13" rx="3" fill="currentColor" opacity=".08"/><rect x="114" y="${y + 4.5}" width="${[40, 28, 46, 34][i]}" height="4" rx="2" fill="currentColor" opacity=".35"/><circle cx="183" cy="${y + 6.5}" r="2.3" fill="${i === 3 ? 'var(--h2,#a9adff)' : '#3ccf8e'}" class="${i === 3 ? 'ca-blink' : ''}"/>`).join('')}</svg>`;
+  const feats = ['เครื่องส่วนตัว 6 core · 16GB รันโค้ด เปิดเว็บ ทำไฟล์ Excel, PDF, สไลด์ และวิดีโอ', 'ไดรฟ์ /drive ไฟล์อยู่ถาวร ใช้ต่อได้ทุกงาน', 'เลือกโมเดลได้ทุกตัวในแพลน Agent ตัวเดียวกับแอปบนคอม', 'ปิดแอปได้ งานยังทำต่อ เสร็จแล้วแจ้งเตือน'];
+  const until = info.until ? `<p class="ca-until">${ic('check', 'sm')} ใช้ได้ถึง ${new Date(info.until).toLocaleDateString(typeof LOC === 'string' ? LOC : 'th-TH', { dateStyle: 'medium' })} · ซื้อเพิ่ม = ต่อจากวันเดิม</p>` : '';
+  sheet('Kyber Cloud Add-on', `<div class="ca">${rig}<p class="env-sub">${info.inPlan ? 'แพลนของคุณรวม Kyber Cloud อยู่แล้ว' : `แพลน ${esc(me.plan.name)} ยังไม่รวม Kyber Cloud เพิ่มได้เป็นรายเดือน ใช้ได้ไม่จำกัดเหมือน Pro`}</p>${until}
+    <ul class="ca-feat">${feats.map(f => `<li>${ic('check', 'sm')}<span>${f}</span></li>`).join('')}</ul>
+    <div class="ca-price"><b>฿${info.price}</b><span>/${info.days} วัน · หักจาก Wallet (มี ฿${baht(me.balance)})</span></div>
+    <p class="ca-note muted">ค่าโมเดลระหว่างทำงานหักลิมิตแพลนตามปกติ</p>
+    ${info.inPlan ? '' : `<button type="button" class="btn blue ca-buy" id="cabuy">${info.until ? 'ต่ออายุ' : 'เพิ่ม Cloud Add-on'} · ฿${info.price}</button>`}
+    <a class="btn out ca-up" href="/plans">อัปเกรดเป็น Pro (รวม Kyber Cloud)</a></div>`, (d, close) => {
+    d.querySelector('.sheet')?.classList.add('ca-sheet');
+    d.querySelector('#cabuy')?.addEventListener('click', async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const r = await api('/cloud-addon', { method: 'POST' }); me.balance = r.balance; me.plan.cowork = true; me.plan.cloud_addon = r.until;
+        close(); toast('เพิ่ม Kyber Cloud แล้ว ใช้ได้ถึง ' + new Date(r.until).toLocaleDateString('th-TH', { dateStyle: 'medium' }), 'ok'); done?.();
+      } catch (x) { b.disabled = false; toast(x.message, 'bad'); if (/Wallet/.test(x.message)) setTimeout(() => { location.href = '/plans?topup=1'; }, 1400); }
+    });
+  });
+}
 const optHTML = (v, title, desc, on) => `<button class="opt ${on ? 'on' : ''}" data-v="${esc(v)}"><span class="opt-t">${title}</span><span class="opt-d">${desc}</span>${on ? `<i>${ic('check')}</i>` : ''}</button>`;
 // ---------- ตัวเลือก (select) แบบกำหนดเอง: แทนเมนูเนทีฟของระบบ (วงกลมเรดิโอ) ด้วยแผ่นเลือกของเว็บในทุกหน้า ----------
 // select ยังอยู่ในหน้าเหมือนเดิม (ค่า/เหตุการณ์ change ใช้ได้ตามปกติ) แค่เปลี่ยนวิธีเปิดรายการ · ใส่ data-native เพื่อใช้เมนูเนทีฟ
