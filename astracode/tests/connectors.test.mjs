@@ -134,6 +134,26 @@ test('plugins: seeded bundles; install adds skills + slash commands and connects
   } finally { fp.restore(); }
 });
 
+test('plugins added later (earshot sound kit) reach a DB that already has plugins, fit the skill cap, and an admin-disabled one stays off', async () => {
+  const { DEFAULT_PLUGINS, ADDED_PLUGINS } = await import('../src/connectors.js');
+  const sound = DEFAULT_PLUGINS.find(p => p[0] === 'sound');
+  assert.ok(ADDED_PLUGINS.includes('sound') && sound[5][0][2].length <= 6000 && /pip install "earshot @ git\+https:\/\/github.com\/Leonxlnx\/earshot"/.test(sound[5][0][2]));
+  const t = await makeEnv(), u = await t.user();
+  t.DB.raw.exec("CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, description TEXT, icon TEXT, connectors_json TEXT NOT NULL DEFAULT '[]', skills_json TEXT NOT NULL DEFAULT '[]', commands_json TEXT NOT NULL DEFAULT '[]', sort INTEGER NOT NULL DEFAULT 100, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER)");
+  t.DB.raw.prepare("INSERT INTO plugins (slug,name) VALUES ('dev','old dev')").run();
+  const list = (await t.json('/api/plugins', { cookie: u.cookie })).data;
+  assert.deepEqual(list.map(p => p.slug).sort(), ['dev', 'sound'], 'only the added plugin is seeded into an existing table');
+  assert.equal(list.find(p => p.slug === 'dev').name, 'old dev', 'admin edits are kept');
+  const r = (await t.json('/api/plugins/sound', { method: 'POST', cookie: u.cookie })).data;
+  assert.equal(r.plugin.installed, true);
+  const sk = (await t.json('/api/skills', { cookie: u.cookie })).data.filter(x => x.user_id === u.id);
+  assert.ok(sk.some(x => x.name === 'earshot' && x.as_text === 0 && x.content.includes('earshot make')) && sk.some(x => x.name === 'ui-sounds' && x.as_text === 1));
+  const t2 = await makeEnv(), u2 = await t2.user();
+  t2.DB.raw.exec("CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, description TEXT, icon TEXT, connectors_json TEXT NOT NULL DEFAULT '[]', skills_json TEXT NOT NULL DEFAULT '[]', commands_json TEXT NOT NULL DEFAULT '[]', sort INTEGER NOT NULL DEFAULT 100, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER)");
+  t2.DB.raw.prepare("INSERT INTO plugins (slug,name,enabled) VALUES ('sound','x',0)").run();
+  assert.ok(!(await t2.json('/api/plugins', { cookie: u2.cookie })).data.some(p => p.slug === 'sound'));
+});
+
 test('Google connector is offered when the admin saved a Google client id in settings (not only as a Worker secret)', async () => {
   const t = await makeEnv(), u = await t.user();
   assert.equal((await t.json('/api/connectors', { cookie: u.cookie })).data.google, false);
