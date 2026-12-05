@@ -716,3 +716,35 @@ test('helper agents: explore takes a breadth, plan ends with critical files, all
   const sw = fs.readFileSync(path.join(__dirname, '..', 'swarm.js'), 'utf8');
   assert.match(sw, /restating your job/); assert.match(sw, /"done:" or "blocked: <reason>"/);
 });
+
+test('browser tool: identical calls in one reply run once, and old images are dropped so a request never carries more than 6', async () => {
+  const shot = 'data:image/jpeg;base64,AAAA', calls = [];
+  const s = script([
+    { calls: [['browser', { action: 'open', url: 'https://a.test/' }], ['browser', { action: 'open', url: 'https://a.test/' }]] },
+    { calls: [['browser', { action: 'frames', frames: 4 }]] },
+    { calls: [['browser', { action: 'frames', frames: 4 }]] },
+    { text: 'done' }]);
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'study https://a.test/' }];
+  await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools, fetchImpl: s.fetch, verifyGate: false, onEvent: () => {},
+    callTool: async (n, a) => { calls.push(a.action); return { text: 'ok ' + a.action, images: a.action === 'frames' ? [shot, shot, shot, shot] : [shot] }; } });
+  assert.deepEqual(calls, ['open', 'frames', 'frames']);
+  const dup = messages.find(m => m.role === 'tool' && /Duplicate of an identical call/.test(m.content)); assert.ok(dup);
+  for (const body of s.seen) { const n = body.messages.reduce((a, m) => a + (Array.isArray(m.content) ? m.content.filter(p => p.type === 'image_url').length : 0), 0); assert.ok(n <= 6, 'images in one request: ' + n); }
+});
+
+test('browser tool: schema is offered, and outside the desktop app it says so instead of failing', async () => {
+  const b = AGENT_TOOLS.find(t => t.function.name === 'browser'); assert.ok(b);
+  assert.deepEqual(b.function.parameters.required, ['action']);
+  assert.ok(b.function.parameters.properties.action.enum.includes('animations'));
+  const ws = new Workspace(tmp());
+  assert.match(await ws.call('browser', { action: 'open', url: 'https://a.test/' }), /only available in the Kyber desktop app/);
+  const ws2 = new Workspace(tmp(), { browse: async a => ({ text: 'opened ' + a.url, images: [] }) });
+  assert.deepEqual(await ws2.call('browser', { action: 'open', url: 'https://a.test/' }), { text: 'opened https://a.test/', images: [] });
+});
+
+test('browser tool guards: secret fields and captchas are recognised', () => {
+  const { CAPTCHA_RE, LOCATE } = require('../browse');
+  assert.ok(CAPTCHA_RE.test('https://www.google.com/recaptcha/api2/anchor')); assert.ok(CAPTCHA_RE.test('https://challenges.cloudflare.com/cdn-cgi/challenge-platform'));
+  assert.ok(!CAPTCHA_RE.test('https://example.com/app.js'));
+  assert.match(LOCATE('#pw', ''), /type === 'password'/);
+});

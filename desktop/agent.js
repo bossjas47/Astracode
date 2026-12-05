@@ -301,8 +301,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     // อ่าน/ค้นที่ติดกันรันพร้อมกัน · แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้ รันทีละอันตามลำดับ · ผลเรียงตาม tool_calls เดิมเสมอ
     const results = new Array(msg.tool_calls.length); let batch = [];
     const flush = async () => { await Promise.all(batch.map(async ([i, tc]) => { results[i] = await run1(tc); })); batch = []; };
+    const seenCall = new Map(); // โมเดลบางตัว (เช่น DeepSeek) ส่งคำสั่งเดิมซ้ำในคำตอบเดียว: รันครั้งเดียว (เครื่องมือมีสถานะ เช่น browser คลิกซ้ำ = กดสองที)
     for (let i = 0; i < msg.tool_calls.length; i++) {
-      const tc = msg.tool_calls[i];
+      const tc = msg.tool_calls[i], sig = (tc.function?.name || '') + '|' + (tc.function?.arguments || '');
+      if (seenCall.has(sig)) { results[i] = { role: 'tool', tool_call_id: tc.id, content: 'Duplicate of an identical call earlier in this reply: not run again (its result is above).', _sig: sig, _err: null }; stats.dupCalls = (stats.dupCalls || 0) + 1; continue; }
+      seenCall.set(sig, i);
       if (kindOf(tc.function?.name) === 'read') batch.push([i, tc]); else { await flush(); results[i] = await run1(tc); }
     }
     await flush();
@@ -329,6 +332,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     messages.push(...results.map(({ _sig, _err, ...m }) => m));
     for (const [i, m] of results.entries()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
     if (images.length && !seeImages) { messages.push({ role: 'user', content: `[Kyber Harness] เครื่องมือส่งรูปมา ${images.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้ จึงไม่ได้แนบ (ใช้ผลที่เป็นข้อความแทน)` }); images.length = 0; } // เดิมแนบไป → เซิร์ฟเวอร์ตอบ 400 งานพัง
+    if (images.length && seeImages) capImages(messages, Math.min(4, images.length)); // ผู้ให้บริการบางรายรับรูปรวมทั้งบทสนทนาไม่เกิน 8 รูป: ลบรูปเก่าสุดก่อน (ภาพล่าสุดสำคัญที่สุด)
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
     onCheckpoint?.({ round, messages, state: snapshot(state) }); // บันทึกทุกรอบ: แอป/เครื่องเสมือนรีสตาร์ตแล้วทำต่อได้
   }
@@ -345,6 +349,15 @@ function textToolCalls(content, tools) {
   return calls.length ? { calls, rest: s.replace(m[0], '').trim() } : null;
 }
 const RC_MAX = 12000;
+const MAX_IMGS = 6; // รูปรวมในบทสนทนาที่ส่งต่อคำขอ (บางผู้ให้บริการรับได้ 8 · เผื่อรูปที่ผู้ใช้แนบ)
+function capImages(messages, incoming = 0, max = MAX_IMGS) {
+  let have = 0; for (const m of messages) if (Array.isArray(m.content)) have += m.content.filter(p => p?.type === 'image_url').length;
+  let drop = have + incoming - max; if (drop <= 0) return 0; let n = 0;
+  for (const m of messages) { if (drop <= 0) break; if (!Array.isArray(m.content) || m.role === 'system') continue;
+    const before = m.content.length; m.content = m.content.filter(p => { if (drop > 0 && p?.type === 'image_url') { drop--; n++; return false; } return true; });
+    if (m.content.length !== before && !m.content.some(p => p?.type === 'image_url')) m.content = (m.content.map(p => p?.text || '').join(' ').trim() || '') + ' (รูปเก่าถูกลบเพื่อให้อยู่ในจำนวนรูปที่ส่งได้)'; }
+  return n;
+}
 function replayView(messages) {
   let last = -1; messages.forEach((m, i) => { if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) last = i; });
   if (!messages.some((m, i) => i < last && m.reasoning_content)) return messages;
@@ -451,4 +464,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
   return out;
 }
 
-module.exports = { textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
