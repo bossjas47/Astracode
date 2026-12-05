@@ -192,7 +192,7 @@ async function chatView(id) {
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="c25-hint">Kyber 3.0 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.0 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -633,6 +633,48 @@ function head() {
   const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; try { const r = await api(`/chats/${chat.id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); };
 }
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
+// แถบสถานะใต้ช่องพิมพ์: Agent รอบ/ขั้น/เวลา · ความเร็ว · token รวม + แคช · บริบท (ตัวเลขจากคำตอบจริงของแชตนี้)
+const SB = { pop: false, t: 0, cost: null };
+const sbClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function sbData() {
+  const as = (chat.msgs || []).filter(m => m.role === 'assistant'), sum = k => as.reduce((a, m) => a + (+m[k] || 0), 0);
+  const tin = sum('tin'), tout = sum('tout'), tcr = Math.min(sum('tcr'), tin), last = as.at(-1), ag = last?.agent ? last : null;
+  let cx = chat.ctx?.id === chat.id ? chat.ctx : null;
+  if (!cx) { const lc = [...as].reverse().find(m => m.tctx > 0), base = s => String(s || '').replace(/ · Agent$/, ''), mm = lc && (me?.models?.find(x => x.name === base(lc.model)) || curModel?.()); if (lc) cx = { used: lc.tctx, max: (mm?.ctx_k > 0 ? mm.ctx_k : 128) * 1000 }; } // เพดานของโมเดลที่ตอบจริง (ไม่ใช่ตัวที่เลือกค้างไว้ เช่น อัตโนมัติ)
+  const tps = [...as].reverse().find(m => m.tps > 0)?.tps || 0, pct = as.reduce((a, m) => a + (m.pct > 0 ? m.pct : 0) + (m.cost?.pct > 0 ? m.cost.pct : 0), 0);
+  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming) };
+}
+function sbDraw() {
+  const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
+  const has = d.tin || d.tout || d.ag || d.cx;
+  el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
+  if (d.live && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.live && SB.t) { clearInterval(SB.t); SB.t = 0; }
+  if (!has) { el.innerHTML = ''; SB.pop = false; return; }
+  const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
+  const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', dot = '<span class="sb-sep" aria-hidden="true"></span>', items = [];
+  if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
+    items.push(`<span class="sb-it sb-ag${d.live ? ' live' : ''}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ''}<b>รอบ ${rounds}</b><span class="sb-more"> · ${steps} ขั้น</span>${ms ? ` · ${sbClock(ms)}` : ''}</span>`); }
+  if (d.tps) items.push(`<span class="sb-it sb-more" title="ความเร็วของคำตอบล่าสุด"><b>${Math.round(d.tps)}</b> tok/s</span>`);
+  if (d.tin || d.tout) items.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="ดูรายละเอียดการใช้ token ของแชตนี้"><b>${kTok(d.tin + d.tout)}</b><span class="sb-more"> tok</span> · <span class="sb-more">แคช </span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></button>`);
+  const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="บริบทที่ใช้ ${kTok(d.cx.used)} จาก ${kTok(d.cx.max)} · แตะเพื่อดูว่าอะไรกินบริบท"><i class="sb-ring" style="--p:${cp.toFixed(1)}" aria-hidden="true"></i><b>${cpT}%</b><span class="sb-more"> บริบท</span></button>` : '';
+  el.className = 'sbar' + (d.live ? ' live' : '');
+  el.innerHTML = items.join(dot) + ring + (SB.pop ? sbPop(d, cache) : '');
+  const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
+  const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
+}
+function sbPop(d, cache) {
+  const fresh = Math.max(0, d.tin - d.tcr), tot = d.tin + d.tout || 1, w = n => (n / tot * 100).toFixed(1) + '%', n = x => Number(x || 0).toLocaleString('th-TH');
+  const money = me?.plan?.paid ? (d.pct > 0 ? `<div class="sp-r"><span>ใช้ลิมิตแพลนไป (ตั้งแต่เปิดแชตนี้)</span><b>+${d.pct < 0.1 ? '<0.1' : d.pct.toFixed(1)}%</b></div>` : '')
+    : `<div class="sp-r"><span>ค่าใช้จ่ายโดยประมาณ (Wallet)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
+  return `<div class="sb-pop" role="dialog" aria-label="การใช้ token ของแชตนี้"><div class="sp-h"><span>การใช้ token ของแชตนี้</span><b>${n(d.tin + d.tout)}</b></div>
+    <div class="sp-bar" aria-hidden="true"><i class="c" style="width:${w(d.tcr)}"></i><i class="f" style="width:${w(fresh)}"></i><i class="o" style="width:${w(d.tout)}"></i></div>
+    <div class="sp-leg"><span class="c">แคช</span><span class="f">ไม่ติดแคช</span><span class="o">ขาออก</span></div>
+    <div class="sp-r"><span>แคชติด</span><b class="${cache >= 70 ? 'good' : ''}">${cache}%</b></div><div class="sp-r"><span>ขาเข้า (ติดแคช)</span><b>${n(d.tcr)}</b></div><div class="sp-r"><span>ขาเข้า (ไม่ติดแคช)</span><b>${n(fresh)}</b></div><div class="sp-r"><span>ขาออก</span><b>${n(d.tout)}</b></div>
+    ${money || d.cx ? '<hr>' : ''}${money}${d.cx ? `<div class="sp-r"><span>บริบทที่ใช้</span><b>${kTok(d.cx.used)} / ${kTok(d.cx.max)}</b></div>` : ''}
+    <p class="sp-tip">แคชยิ่งสูงยิ่งประหยัดลิมิต · ตัวเลขนับเฉพาะแชตนี้</p></div>`;
+}
+document.addEventListener('click', e => { if (SB.pop && !e.target.closest?.('.sb-pop')) { SB.pop = false; sbDraw(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
   const box = $('#plist'); if (!box) return;
@@ -1099,6 +1141,7 @@ function msgHTML(m, i, isNew) {
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
 const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>${ic('globe', 'sm')}<span>ค้นเว็บ · ${m.sources.length} แหล่งที่มา</span><span class="src-fav">${[...new Set(m.sources.map(x => { try { return new URL(x.url).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 4).map(h => `<i>${esc(h.replace(/^www\./, '')[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${m.sources.map((x, k) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${k + 1}</b>${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div></details>` : '';
 function renderAll() {
+  queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
@@ -1311,10 +1354,10 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.model) ai.model = d.model;
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
-      if (d.t || d.th) { onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
+      if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
       if (d.error) streamErr = d.error;
-      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; }
-      if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; }
+      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
+      if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
       if (d.compacted) { toast(`ย่อแชตอัตโนมัติแล้ว (${d.why}) ข้อความเก่าถูกสรุปไว้`, 'ok'); chat.ctx = null; }
       if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI ลองย่อแชตหรือเปิดแชตใหม่', 'bad');
       if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); }
@@ -1617,7 +1660,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const ctrl = { abort: () => { userStop = true; PCD.agent.stop(sid); } }; AGBG.set(cid, { ai, ctrl });
   setBusy(true); chat.agentBusy = true; chat.ctrl = ctrl; qDraw(); // ปุ่มหยุด = หยุด Agent · พิมพ์ระหว่างทำ = เข้าคิว
   // วาดข้อความ Agent ใหม่ทุกเหตุการณ์ (เครื่องมือ/ค่าใช้จ่าย/ข้อความ) · ช่อง "พิมพ์คำตอบ" ต้องคงข้อความ โฟกัส และตำแหน่งเคอร์เซอร์ไว้ (เดิมถูกสร้างใหม่ทุกครั้ง พิมพ์ไม่ติด)
-  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => {
+  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => { sbDraw();
     raf = 0; if (!here()) return; const box = $('#msgs'), el = box?.lastElementChild, stick = box && nearBottom(box) && !el?.querySelector('.agask input:focus'); if (!el) return;
     const inp = el.querySelector('.agask input'), keep = inp && { v: inp.value, f: document.activeElement === inp, a: inp.selectionStart, b: inp.selectionEnd };
     el.outerHTML = msgHTML(ai, chat.msgs.length - 1);
@@ -1633,7 +1676,8 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
-    if (d.type === 'usage') { ai.tin += d.usage.prompt_tokens || 0; ai.tout += d.usage.completion_tokens || 0; }
+    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
+    if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });
     if (d.type === 'text_end' && ai.content && !/\n$/.test(ai.content)) ai.content += '\n\n';
@@ -1664,7 +1708,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     await new Promise(r => setTimeout(r, w * 1000)); if (userStop) { ai.error = 'หยุดแล้ว'; break; }
     await attempt(AG_CONT);
   }
-  unsub?.(); cancelAnimationFrame(raf); AGBG.delete(cid); ai.streaming = false; ai.dur = Date.now() - ai.t0; ai.content = ai.content.trim();
+  unsub?.(); cancelAnimationFrame(raf); AGBG.delete(cid); ai.streaming = false; ai.dur = Date.now() - ai.t0; queueMicrotask(sbDraw); ai.content = ai.content.trim();
   for (const s of ai.steps) if (s.st === 'run') s.st = 'bad';
   const did = ai.steps.filter(s => !['info', 'sub'].includes(s.name)), sum = did.length ? `> Agent ${did.length} ขั้นตอน: ${[...new Set(did.map(s => s.name))].join(', ')}${ai.changed?.length ? ' · แก้ ' + ai.changed.slice(0, 10).join(', ') : ''}\n\n` : '';
   api('/chats/append', { method: 'POST', body: { chat_id: cid, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});

@@ -231,3 +231,18 @@ test('input usage floor: a channel that reports 12 input tokens for a 10K-token 
   const honest = floorIn({ fresh: Math.round(est * 0.6), read: 0, write: 0, out: 5 }, body); assert.equal(honest.fresh, Math.round(est * 0.6)); assert.ok(!honest.est);
   const small = floorIn({ fresh: 3, read: 0, write: 0, out: 5 }, { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(small.fresh, 3);
 });
+
+test('status bar under the composer: totals, cache share and context ceiling of the model that answered', async () => {
+  const fs = await import('node:fs'), src = fs.readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function sbData()'), src.indexOf('function sbDraw()'));
+  const chat = { id: 5, ctx: null, msgs: [{ role: 'user' }, { role: 'assistant', model: 'Opus', tin: 1000, tout: 50, tcr: 800, tctx: 250000 }, { role: 'assistant', model: 'Opus', tin: 3000, tout: 150, tcr: 2900, tctx: 500000, tps: 90 }] };
+  const me = { models: [{ name: 'Opus', ctx_k: 1000 }, { name: 'Auto', ctx_k: 128 }] }, curModel = () => me.models[1];
+  const sbData = new Function('chat', 'me', 'curModel', body + '; return sbData;')(chat, me, curModel);
+  const d = sbData();
+  assert.equal(d.tin, 4000); assert.equal(d.tout, 200); assert.equal(d.tcr, 3700); assert.equal(d.tps, 90);
+  assert.deepEqual(d.cx, { used: 500000, max: 1000000 }); assert.equal(d.live, false);
+  chat.msgs.push({ role: 'assistant', agent: true, streaming: true, tin: 10, tout: 1 }); assert.equal(sbData().live, true);
+  assert.match(src, /<div class="sbar" id="sbar" hidden><\/div><div class="c25-hint">/);
+  const worker = fs.readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8'), ai = fs.readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
+  assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /out: usage\.out, cr: usage\.read \|\| 0/);
+});
