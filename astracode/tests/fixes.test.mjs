@@ -246,3 +246,49 @@ test('status bar under the composer: totals, cache share and context ceiling of 
   const worker = fs.readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8'), ai = fs.readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
   assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /out: usage\.out, cr: usage\.read \|\| 0/);
 });
+
+test('Kyber Box: vpsEligible + pickVps route only eligible Harness users to a healthy VPS', async () => {
+  const { vpsEligible, pickVps } = await import('../src/cloud.js');
+  assert.equal(vpsEligible('all', 5), true);
+  assert.equal(vpsEligible('1, 603', 603), true);
+  assert.equal(vpsEligible('1,6030', 603), false);
+  assert.equal(vpsEligible('', 1), false);
+  const settings = { box_vps_url: 'https://box.example.com/', box_vps_users: '7', box_vps_token: 't'.repeat(64) };
+  const env = { DB: { prepare: () => ({ bind: (...ks) => ({ all: async () => ({ results: ks.map(key => ({ key, value: settings[key] })) }) }) }) } };
+  const real = globalThis.fetch; let seen = null;
+  globalThis.fetch = async (u, init) => { seen = { u, tok: init.headers['x-box-token'] }; return new Response(JSON.stringify({ ok: true, free: 2 }), { status: 200 }); };
+  try {
+    assert.deepEqual(await pickVps(env, 7, 'cowork'), { url: 'https://box.example.com' });
+    assert.equal(seen.u, 'https://box.example.com/health');
+    assert.equal(seen.tok, settings.box_vps_token);
+    assert.equal(await pickVps(env, 8, 'cowork'), null, 'user not in list');
+    assert.equal(await pickVps(env, 7, 'project'), null, 'only Harness tasks');
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, free: 0 }), { status: 200 });
+    assert.equal(await pickVps(env, 7, 'cowork'), null, 'full VPS falls back to cloud');
+    globalThis.fetch = async () => { throw new Error('down'); };
+    assert.equal(await pickVps(env, 7, 'cowork'), null, 'VPS down falls back to cloud');
+    settings.box_vps_url = 'http://insecure';
+    globalThis.fetch = async () => new Response('{"free":1}');
+    assert.equal(await pickVps(env, 7, 'cowork'), null, 'https only');
+  } finally { globalThis.fetch = real; }
+});
+
+test('Kyber Box: AgentBox sends box calls to the VPS with token + user, and kill() destroys there', async () => {
+  const { AgentBox } = await import('../src/cloud.js');
+  const store = new Map([['vps', { url: 'https://box.example.com', box: 'cw-42', uid: 7 }]]);
+  const state = { storage: { get: async k => store.get(k), put: async (k, v) => store.set(k, v), delete: async k => store.delete(k) }, container: { destroy: () => { throw new Error('must not touch Cloudflare container'); } } };
+  const env = { BOX_VPS_TOKEN: 'z'.repeat(64), DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) } };
+  const calls = [], real = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => { calls.push({ u, m: init.method || 'GET', h: init.headers }); return new Response('{"status":"running","events":[]}', { status: 200 }); };
+  try {
+    const b = new AgentBox(state, env);
+    assert.equal((await (await b.box('/events?from=3')).json()).status, 'running');
+    await b.kill();
+    assert.equal(calls[0].u, 'https://box.example.com/b/cw-42/events?from=3');
+    assert.equal(calls[0].h['x-box-token'], env.BOX_VPS_TOKEN);
+    assert.equal(calls[0].h['x-box-user'], '7');
+    assert.deepEqual([calls[1].u, calls[1].m], ['https://box.example.com/b/cw-42/_destroy', 'POST']);
+    globalThis.fetch = async () => new Response('เครื่องเต็ม', { status: 503 });
+    await assert.rejects(() => b.box('/run', { method: 'POST' }), /Kyber Box/);
+  } finally { globalThis.fetch = real; }
+});

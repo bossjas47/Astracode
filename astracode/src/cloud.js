@@ -5,16 +5,43 @@
 import { err, json, limited, planOf, projectFor, rand, sha } from './core.js';
 import { applyChanges } from './agent.js';
 import { slug } from './api.js';
-import { event, siteUrl } from './billing.js';
+import { event, siteUrl, getSettings } from './billing.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug } from './cowork.js';
 
 const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3;
 export const ensureCloud = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, key_id INTEGER, status TEXT NOT NULL, prompt TEXT, model TEXT, events TEXT, final TEXT, changed TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)').run();
 
+// ---------- Kyber Box: เครื่องบน VPS ของเราเอง (ไฟล์งาน + ไดรฟ์ส่วนตัวอยู่ถาวร) ----------
+// หลังบ้านตั้ง box_vps_url (เช่น https://box.example.com) + box_vps_users ('all' หรือ user id คั่น ,) · token ใน secret BOX_VPS_TOKEN หรือ setting box_vps_token
+// ใช้เฉพาะ Kyber Harness · VPS ล่ม/เต็ม = ใช้ Cloudflare Container ตามเดิม
+export const vpsEligible = (users, uid) => { const v = String(users || '').trim(); return v === 'all' || (!!v && v.split(/[\s,]+/).includes(String(uid))); };
+async function vpsConf(env) {
+  const s = await getSettings(env, ['box_vps_url', 'box_vps_users', 'box_vps_token']);
+  return { url: s.box_vps_url.replace(/\/+$/, ''), users: s.box_vps_users, token: env.BOX_VPS_TOKEN || s.box_vps_token };
+}
+export async function pickVps(env, uid, kind) {
+  if (kind !== 'cowork' || !uid) return null;
+  const c = await vpsConf(env); if (!/^https:\/\//.test(c.url) || !c.token || !vpsEligible(c.users, uid)) return null;
+  try {
+    const r = await fetch(c.url + '/health', { headers: { 'x-box-token': c.token }, signal: AbortSignal.timeout(4000) }); const d = await r.json();
+    return r.ok && d.free > 0 ? { url: c.url } : null;
+  } catch { return null; }
+}
+
 export class AgentBox {
   constructor(state, env) { this.s = state; this.env = env; }
+  async vps() { return this.s.storage.get('vps'); } // { url, box, uid } เมื่องานนี้รันบน Kyber Box
+  async vpsFetch(v, p, init = {}) {
+    this.tok ||= (await vpsConf(this.env)).token;
+    const r = await fetch(`${v.url}/b/${v.box}${p}`, { ...init, headers: { ...(init.headers || {}), 'x-box-token': this.tok, 'x-box-user': String(v.uid) } });
+    if (r.status >= 500 && /^\/(run|events|result)/.test(p)) throw new Error('Kyber Box: ' + (await r.text()).slice(0, 200));
+    return r;
+  }
+  // ปิดเครื่องของงานนี้ (Kyber Box: ไฟล์ยังอยู่บนดิสก์)
+  async kill() { const v = await this.vps(); if (v) return this.vpsFetch(v, '/_destroy', { method: 'POST' }).catch(() => {}); try { this.s.container?.destroy?.(); } catch { /* ปิดอยู่แล้ว */ } }
   // ส่งคำขอเข้าเครื่องเสมือน (เปิดเครื่องถ้ายังไม่เปิด แล้วรอโปรแกรมพร้อม ~20 วินาที)
   async box(p, init) {
+    const v = await this.vps(); if (v) return this.vpsFetch(v, p, init);
     const c = this.s.container; if (!c) throw new Error('บัญชีนี้ยังไม่เปิดใช้ Containers');
     if (!c.running) c.start({ enableInternet: true });
     let last; for (let i = 0; i < 40; i++) { try { return await c.getTcpPort(8080).fetch('http://box' + p, init); } catch (e) { last = e; await new Promise(ok => setTimeout(ok, 500)); } }
@@ -23,7 +50,10 @@ export class AgentBox {
   async fetch(req) {
     const u = new URL(req.url);
     if (u.pathname === '/start') {
-      const j = await req.json(); await this.s.storage.delete('idle'); await this.s.storage.put('job', { id: j.id, kind: j.kind || 'project', t0: Date.now(), from: 0, err: 0 }); // kind: project = Agent บนคลาวด์ · cowork = งาน Kyber Harness (คุยต่อได้)
+      const j = await req.json(); await this.s.storage.delete('idle');
+      const prev = await this.vps(), v = await pickVps(this.env, j.uid, j.kind || 'project'); // Kyber Box ถ้าเปิดให้ผู้ใช้นี้และเครื่องว่าง
+      if (v) { if (!prev) try { if (this.s.container?.running) this.s.container.destroy?.(); } catch { /* ไม่มีเครื่องเดิม */ } await this.s.storage.put('vps', { url: v.url, box: 'cw-' + j.id, uid: j.uid }); }
+      else if (prev) { await this.kill(); await this.s.storage.delete('vps'); } await this.s.storage.put('job', { id: j.id, kind: j.kind || 'project', t0: Date.now(), from: 0, err: 0 }); // kind: project = Agent บนคลาวด์ · cowork = งาน Kyber Harness (คุยต่อได้)
       const r = await this.box('/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.run) });
       if (!r.ok) throw new Error('เริ่มงานในเครื่องไม่สำเร็จ: ' + (await r.text()).slice(0, 200));
       await this.s.storage.setAlarm(Date.now() + 3000); return new Response('ok');
@@ -41,7 +71,7 @@ export class AgentBox {
   // ทุก 4 วินาที: ดึงความคืบหน้าเข้า D1 (หน้าเว็บ/มือถือดูสด) · จบ/เกิน 30 นาที → เอาผลเขียนเข้าโปรเจกต์ แล้วปิดเครื่อง
   async alarm() {
     const job = await this.s.storage.get('job');
-    if (!job) { const idle = await this.s.storage.get('idle'); if (idle && Date.now() >= idle) { await this.s.storage.delete('idle'); try { this.s.container?.destroy?.(); } catch { /* ปิดอยู่แล้ว */ } } return; } // Kyber Harness ว่างครบ 15 นาที: ปิดเครื่อง (ข้อความถัดไปเปิดใหม่จากไฟล์ใน R2)
+    if (!job) { const idle = await this.s.storage.get('idle'); if (idle && Date.now() >= idle) { await this.s.storage.delete('idle'); await this.kill(); } return; } // Kyber Harness ว่างครบ 15 นาที: ปิดเครื่อง (ข้อความถัดไปเปิดใหม่จากไฟล์ใน R2)
     try {
       const d = await (await this.box('/events?from=' + job.from)).json();
       const cw = job.kind === 'cowork', done = cw ? finishCowork : finishJob;
@@ -51,12 +81,12 @@ export class AgentBox {
         if (over) await this.box('/stop', { method: 'POST' }).catch(() => {});
         const res = await (await this.box('/result')).json();
         await done(this.env, job.id, over ? { ...res, status: 'error', error: `เกินเวลา ${Math.round(lim / 60e3)} นาที หยุดให้แล้ว (ไฟล์ที่ทำถึงตรงนั้นบันทึกแล้ว · พิมพ์ "ทำต่อ" เพื่อทำต่อจากจุดนี้)` } : res);
-        await this.s.storage.delete('job'); if (!cw) try { this.s.container.destroy?.(); } catch { /* ปิดอยู่แล้ว */ } else { const at = Date.now() + 15 * 60e3; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); } return; // Kyber Harness: เก็บเครื่องไว้คุยต่อ (ปิดเองเมื่อว่างนาน)
+        await this.s.storage.delete('job'); if (!cw) await this.kill(); else { const at = Date.now() + 15 * 60e3; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); } return; // Kyber Harness: เก็บเครื่องไว้คุยต่อ (ปิดเองเมื่อว่างนาน)
       }
       job.err = 0; await this.s.storage.put('job', job); await this.s.storage.setAlarm(Date.now() + 4000);
     } catch (e) {
       job.err = (job.err || 0) + 1;
-      if (job.err > 15) { await (job.kind === 'cowork' ? finishCowork : finishJob)(this.env, job.id, { status: 'error', error: 'เครื่องเสมือนไม่ตอบ: ' + String(e.message).slice(0, 200), changed: [], deleted: [] }); await this.s.storage.delete('job'); try { this.s.container?.destroy?.(); } catch { /* ปิดอยู่แล้ว */ } return; }
+      if (job.err > 15) { await (job.kind === 'cowork' ? finishCowork : finishJob)(this.env, job.id, { status: 'error', error: 'เครื่องเสมือนไม่ตอบ: ' + String(e.message).slice(0, 200), changed: [], deleted: [] }); await this.s.storage.delete('job'); await this.kill(); return; }
       await this.s.storage.put('job', job); await this.s.storage.setAlarm(Date.now() + 5000);
     }
   }

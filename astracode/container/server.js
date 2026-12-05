@@ -21,6 +21,8 @@ QUALITY BAR (the user judges you by the files):
 - Video clips: when the user uploads a video and wants short clips/highlights, use video_clip (analyze → write clips/edit.json → render). Choose moments with a strong hook, keep each clip one complete idea, write captions and hashtags in the user's language, and tell the user they can open the clip editor to change times, subtitles or style.
 - Before you finish, open your own output with read_document and fix anything wrong, missing or ugly. Never deliver placeholder text.`;
 const ROOT = process.env.WORK || '/work';
+const DRIVE = process.env.DRIVE || ''; // Kyber Box (VPS): ไดรฟ์ส่วนตัวของผู้ใช้ อยู่ถาวรทุกงาน
+const DRIVE_NOTE = DRIVE ? `\n\nPERSISTENT MACHINE: this task runs on the user's own Kyber Box. Files in this task folder stay on disk between messages (including node_modules and other large folders). The user's personal drive is ${DRIVE}: it is shared by all of their tasks and kept permanently, so save things the user will want again (datasets, templates, cloned repos, virtualenvs, notes) there when it helps, and read from it when they refer to earlier work. Deliverables for this task still go in the task folder.` : '';
 let OFFICE = null, BROWSER = null; // Kyber Harness: ไฟล์ออฟฟิศ + เบราว์เซอร์ (โหลดเมื่อใช้ · ถ้าไม่มีแพ็กเกจก็ทำงานต่อได้แบบไม่มีเครื่องมือนั้น)
 try { OFFICE = require(path.join(lib, 'office')); } catch {}
 try { BROWSER = require('./browser'); } catch {}
@@ -58,7 +60,7 @@ async function putFiles(files, before, dl) {
 }
 async function start(o) {
   const follow = o.cowork && o.follow && session; // ข้อความถัดไปของงานเดิม: ใช้ไฟล์และบทสนทนาเดิมในเครื่อง
-  if (!follow) { await fs.rm(ROOT, { recursive: true, force: true }); await fs.mkdir(ROOT, { recursive: true }); }
+  if (!follow && !process.env.KEEP_WORK) { await fs.rm(ROOT, { recursive: true, force: true }); await fs.mkdir(ROOT, { recursive: true }); } // Kyber Box (VPS): โฟลเดอร์งานอยู่ถาวรบนดิสก์ ไม่ล้าง
   const before = new Map();
   if (follow) { await putFiles(o.files, null, o.key); return turn(o, before); }
   await putFiles(o.files, before, o.key);
@@ -85,7 +87,7 @@ async function turn(o, before) {
   const deps = await fs.readFile(path.join(ROOT, 'package.json'), 'utf8').catch(() => ''), mem = o.cowork ? '' : await memoryRead(ROOT);
   const skillText = builtinSkills({ text: String(o.prompt || ''), deps, code: !o.cowork || THREE_RE.test(String(o.prompt || '')) }) + '\n\n' + skillIndex() + memoryBlock(mem); // วินัยโค้ด + Three.js (งาน 3D) + ความจำโปรเจกต์
   const cwMem = o.cowork && o.memory ? `\n\nWHAT YOU KNOW ABOUT THIS USER (saved from earlier Harness tasks; follow it unless the user says otherwise, and use remember to add new lasting facts):\n${String(o.memory).slice(0, 4000)}` : '';
-  const sys = o.cowork ? agentSystem({ model: o.model, extra: skillText + cwMem, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
+  const sys = o.cowork ? agentSystem({ model: o.model, extra: skillText + cwMem, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + DRIVE_NOTE + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
     : agentSystem({ model: o.model, extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
   const messages = o.follow && session?.messages ? session.messages : (o.history?.length ? [{ role: 'system', content: sys }, ...o.history.slice(-40)] : [{ role: 'system', content: sys }]);
   const sysText = String(messages[0]?.content || '');
