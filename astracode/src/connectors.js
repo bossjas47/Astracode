@@ -53,7 +53,7 @@ export const ensureConnectors = env => ready ||= (async () => {
 const form = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== ''));
 async function tokenReq(endpoint, params, secret) {
   if (!isSafeMcpUrl(endpoint)) throw userErr('ที่อยู่ขอ token ไม่ปลอดภัย');
-  const r = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ ...params, client_secret: secret || undefined }), redirect: 'error', signal: AbortSignal.timeout(12000) });
+  const r = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ ...params, client_secret: secret || undefined }), redirect: 'manual', signal: AbortSignal.timeout(12000) });
   const txt = await r.text(); let d; try { d = JSON.parse(txt); } catch { d = Object.fromEntries(new URLSearchParams(txt)); } // บางเจ้า (เช่น GitHub) ตอบเป็น form
   if (!r.ok || !d.access_token) throw Object.assign(userErr(d.error_description || d.error || `ขอ token ไม่สำเร็จ (HTTP ${r.status})`, 502), { grant: d.error });
   return d;
@@ -99,12 +99,12 @@ export async function connCall(env, sv, name, args) {
 const connSync = async (env, sv) => mcpSync(sv.url, await connToken(env, sv));
 
 // ---------- ค้นหา OAuth ของ MCP server (MCP Authorization spec) ----------
-const getJson = async u => { if (!isSafeMcpUrl(u)) return null; const r = await fetch(u, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(8000) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
+const getJson = async u => { if (!isSafeMcpUrl(u)) return null; const r = await fetch(u, { headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
 const wellKnown = (base, name) => { const u = new URL(base), p = u.pathname.replace(/\/$/, ''); return [...(p ? [`${u.origin}/.well-known/${name}${p}`] : []), `${u.origin}/.well-known/${name}`]; };
 export async function discover(url) {
   // 1) ถามเซิร์ฟเวอร์ตรงๆ: 401 + WWW-Authenticate บอกที่อยู่ข้อมูล protected resource
   let meta = null, hint = null;
-  const probe = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } } }), redirect: 'error', signal: AbortSignal.timeout(10000) }).catch(() => null);
+  const probe = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } } }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
   if (probe && probe.ok) return { open: true }; // ไม่ต้องล็อกอิน
   const wa = probe?.headers.get('www-authenticate') || '';
   hint = wa.match(/resource_metadata="([^"]+)"/i)?.[1] || null;
@@ -123,7 +123,7 @@ async function clientFor(env, d, redirect, conn) {
   const key = d.issuer || d.as.token_endpoint, hit = await env.DB.prepare('SELECT * FROM oauth_clients WHERE issuer=? AND redirect=?').bind(key, redirect).first();
   if (hit) return { id: hit.client_id, secret: hit.client_secret_enc ? await unseal(env, hit.client_secret_enc) : null };
   if (!d.as.registration_endpoint) throw userErr('ผู้ให้บริการนี้ไม่เปิดให้แอปลงทะเบียนเอง ให้แอดมินใส่ Client ID ในหลังบ้าน หรือวาง token แทน');
-  const r = await fetch(d.as.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ client_name: 'Kyber', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_uri: new URL(redirect).origin }), redirect: 'error', signal: AbortSignal.timeout(10000) }).catch(() => null);
+  const r = await fetch(d.as.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ client_name: 'Kyber', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_uri: new URL(redirect).origin }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
   const c = r?.ok ? await r.json().catch(() => null) : null;
   if (!c?.client_id) throw userErr(`ลงทะเบียนแอปกับผู้ให้บริการไม่สำเร็จ${r ? ` (HTTP ${r.status})` : ''} ลองใหม่ภายหลัง หรือวาง token แทน`, 502);
   await env.DB.prepare('INSERT OR REPLACE INTO oauth_clients (issuer,redirect,client_id,client_secret_enc,created_at) VALUES (?,?,?,?,?)').bind(key, redirect, c.client_id, c.client_secret ? await seal(env, c.client_secret) : null, Date.now()).run();
