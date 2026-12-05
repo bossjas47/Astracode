@@ -1,0 +1,24 @@
+# ชั่วคราว: อ่าน error ล่าสุดของคำขอ (30 นาที) เฉพาะข้อความ error · ไม่มีข้อมูลลูกค้า
+name: D1 recent errors (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-he.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          A=$(( $(date +%s) * 1000 - 1800000 ))
+          w() { npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command "$1" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const r of JSON.parse(s)[0].results)console.log('ROW',JSON.stringify(r))})"; }
+          w "SELECT datetime((created_at+25200000)/1000,'unixepoch') t, kind, model_id, substr(detail,1,400) d FROM events WHERE created_at>$A AND (user_id=1 OR kind='error') ORDER BY created_at DESC LIMIT 25"
+          w "PRAGMA table_info(api_log)"
