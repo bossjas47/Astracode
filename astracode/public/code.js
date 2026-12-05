@@ -355,7 +355,7 @@ function drawRecent() {
 }
 function openFile(path) {
   if (!has(path)) return;
-  if (!isPhone() && $('.ide')?.dataset.rp !== 'code') setRp('code');
+  if (!isPhone() && !['code', 'split'].includes($('.ide')?.dataset.rp)) setRp('code', false);
   IDE.recent = [path, ...(IDE.recent || []).filter(x => x !== path)].slice(0, 8);
   try { localStorage.setItem('recent:' + IDE.pid, JSON.stringify(IDE.recent)); } catch { /* ไม่มีที่เก็บ ไม่เป็นไร */ }
   if (IDE.active && IDE.view) IDE.states.set(IDE.active, IDE.view.state);
@@ -399,7 +399,8 @@ function drawTabs() {
 
 // ---------- ต้นไม้ไฟล์ ----------
 function drawTree() {
-  const root = {};
+  const root = {}, touched = aiTouched();
+  for (const b of document.querySelectorAll('.rp-tabs [data-rp="files"], .ide-nav [data-pane-btn="files"]')) { if (touched.size) b.dataset.n = touched.size; else delete b.dataset.n; }
   const q = (IDE.filter || '').trim().toLowerCase();
   for (const p of [...IDE.files.keys()].sort().filter(x => !q || x.toLowerCase().includes(q))) { let n = root; const parts = p.split('/'); parts.forEach((x, i) => { if (i === parts.length - 1) (n.__f ||= []).push(p); else n = n[x] ||= {}; }); }
   const row = (depth, inner) => `<div class="trow" style="--d:${depth};padding-left:${6 + depth * 14}px">${inner}</div>`; // --d = ระดับโฟลเดอร์ ใช้วาดเส้นโครงต้นไม้
@@ -407,7 +408,7 @@ function drawTree() {
     const full = prefix + d + '/', closed = !q && IDE.closed.has(full);
     return row(depth, `<button class="tname" data-fold="${esc(full)}">${ic(closed ? 'right' : 'down', 'sm')}${ic('folder')} ${esc(d)}</button><button class="tmore" data-dmenu="${esc(full)}" aria-label="ตัวเลือกโฟลเดอร์">${ic('more')}</button>`)
       + (closed ? '' : walk(n[d], full, depth + 1));
-  }).join('') + (n.__f || []).map(p => row(depth, `<button class="tname ${p === IDE.active ? 'on' : ''}" data-file="${esc(p)}">${icon(p)} ${esc(p.split('/').pop())}</button><button class="tmore" data-fmenu="${esc(p)}" aria-label="ตัวเลือกไฟล์">${ic('more')}</button>`)).join('');
+  }).join('') + (n.__f || []).map(p => row(depth, `<button class="tname ${p === IDE.active ? 'on' : ''}" data-file="${esc(p)}">${icon(p)} ${esc(p.split('/').pop())}${touched.has(p) ? `<i class="tb ${touched.get(p)}" title="${touched.get(p) === 'A' ? 'AI สร้างไฟล์นี้' : 'AI แก้ไฟล์นี้'}">${touched.get(p)}</i>` : ''}</button><button class="tmore" data-fmenu="${esc(p)}" aria-label="ตัวเลือกไฟล์">${ic('more')}</button>`)).join('');
   $('#tree').innerHTML = walk(root, '', 0) || `<p class="muted" style="padding:12px">${q ? 'ไม่พบไฟล์ที่ตรงกับคำค้น' : 'ยังไม่มีไฟล์'}</p>`;
   $('#tree').querySelectorAll('[data-file]').forEach(b => b.onclick = () => openFile(b.dataset.file));
   $('#tree').querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const f = b.dataset.fold; IDE.closed.has(f) ? IDE.closed.delete(f) : IDE.closed.add(f); drawTree(); });
@@ -686,16 +687,19 @@ function runTab(t) {
   IDE.runTab = t; $('#out').hidden = t !== 'out'; $('#console').hidden = t !== 'con'; $('#term').hidden = t !== 'term';
   document.querySelectorAll('[data-rtab]').forEach(b => { b.classList.toggle('on', b.dataset.rtab === t); if (b.dataset.rtab === t) b.classList.remove('alert'); });
 }
-function showRun(on) { $('.ide').dataset.run = on ? '1' : ''; if (!isPhone()) setRp(on ? 'preview' : 'code'); if (on && matchMedia('(max-width: 999px)').matches && !$('.ide').hasAttribute('data-split')) setPane('run'); } // แบ่งจอ: ผลลัพธ์อยู่ใต้โค้ดอยู่แล้ว ไม่ต้องสลับหน้า
+function showRun(on) { $('.ide').dataset.run = on ? '1' : ''; if (!isPhone() && $('.ide')?.dataset.rp !== 'split') setRp(on ? 'preview' : 'code', false); if (on && matchMedia('(max-width: 999px)').matches && !$('.ide').hasAttribute('data-split')) setPane('run'); } // แบ่งจอ: ผลลัพธ์อยู่ใต้โค้ดอยู่แล้ว ไม่ต้องสลับหน้า
 // ลิ้นชักไฟล์ (มือถือ): ปุ่มเมนูมุมซ้ายบน / แท็บ "ไฟล์" ด้านล่าง
 function drawer(on) { const ide = $('.ide'); if (!ide) return; ide.dataset.drawer = on ? '1' : ''; $('#burger')?.setAttribute('aria-expanded', !!on); }
 // รูปแบบ AI บนมือถือ (ผู้ใช้เลือกในตั้งค่า): page = หน้าแยก · sheet = แผ่นลอยทับโค้ด · bar = แถบสั่งเร็วใต้โค้ด + แผ่นลอย · split = แบ่งจอบน-ล่าง
 const AI_MODES = [['page', 'หน้าแยก', 'สลับไปหน้า AI เต็มจอ (แบบเดิม)'], ['sheet', 'แผ่นลอยทับโค้ด', 'ปุ่ม AI เปิดแผ่นครึ่งจอ ยังเห็นโค้ดด้านบน'], ['bar', 'แถบสั่งเร็วใต้โค้ด', 'พิมพ์คำสั่งใต้โค้ด เลือกโมเดล/Effort ได้ และทำให้อัตโนมัติทั้งหมด (ใช้การแก้ไข รัน ตรวจผล)'], ['split', 'แบ่งจอ บน-ล่าง', 'โค้ดอยู่บน AI อยู่ล่างตลอดเวลา']];
 // หน้าโปรเจกต์แบบแชตเป็นหลัก (แบบ Claude Code): ซ้าย = บทสนทนากับ AI · ขวา = Preview / Code / Files · มือถือเปิดที่แชต
 const chatLayout = () => localStorage.getItem('clayout') !== 'editor';
-function setRp(k) {
+// แผงขวา: จอกว้างเริ่มที่ "แบ่งจอ" (โค้ดบน ตัวอย่างล่าง) · จอแคบเริ่มที่โค้ด · จำที่เลือกล่าสุด
+const RP_KEYS = ['code', 'split', 'preview', 'files'];
+const rpStart = () => { const v = localStorage.getItem('crp'); return RP_KEYS.includes(v) ? v : innerWidth >= 1280 ? 'split' : 'code'; };
+function setRp(k, save = true) { // save = ผู้ใช้เลือกเอง (จำไว้) · false = สลับอัตโนมัติชั่วคราว
   const ide = $('.ide'); if (!ide || !chatLayout()) return;
-  ide.dataset.rp = k; document.querySelectorAll('.rp-tabs [data-rp]').forEach(b => { b.classList.toggle('on', b.dataset.rp === k); b.setAttribute('aria-selected', b.dataset.rp === k); });
+  ide.dataset.rp = k; if (save) localStorage.setItem('crp', k); document.querySelectorAll('.rp-tabs [data-rp]').forEach(b => { b.classList.toggle('on', b.dataset.rp === k); b.setAttribute('aria-selected', b.dataset.rp === k); });
   requestAnimationFrame(() => IDE.view?.requestMeasure());
 }
 const aiMode = () => { if (chatLayout()) return 'page'; const m = localStorage.getItem('aimode'); return AI_MODES.some(x => x[0] === m) ? m : 'split'; }; // ค่าเริ่มต้น = แบ่งจอ
@@ -1171,7 +1175,9 @@ function ctxMeter() {
     const r = await api('/context?' + q).catch(() => null); if (!r) return;
     const k = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
     const pct = Number.isFinite(r.pct) ? r.pct : r.max ? r.used / r.max * 100 : 0;
-    b.hidden = false; b.className = 'ctxm ' + (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : ''); b.textContent = `ctx ${k(r.used)}/${k(r.max)} · ${Math.round(pct)}%`;
+    const left = Math.max(0, 100 - Math.round(pct));
+    b.hidden = false; b.className = 'ctxm ctxh ' + (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : ''); b.title = `AI จำบทสนทนาได้อีก ${left}% (ใช้ ${k(r.used)} จาก ${k(r.max)} token) · แตะดูรายละเอียด`;
+    b.innerHTML = `<i class="ctxr" style="--p:${Math.min(100, Math.max(0, pct)).toFixed(1)}"></i><span>จำได้อีก ${left}%</span>`;
   }, 400);
 }
 function codeTools() {
@@ -1336,7 +1342,84 @@ function changeCards(m, i) {
     const tag = c.del ? '<span class="bad">ลบ</span>' : cur == null || (pv && !pv.existed) ? '<span class="ok">ไฟล์ใหม่</span>' : d ? `<span class="ok">+${d.add}</span> <span class="bad">−${d.del}</span>` : '';
     return `<div class="chg"><span class="cpath" data-openf="${esc(c.path)}" role="button" tabindex="0" title="เปิดไฟล์">${icon(c.path)} ${esc(c.path)}</span>${tag}
       ${same ? '<span class="muted">ใช้แล้ว ✓</span>' : `${c.del ? '' : `<button data-diff="${i}:${k}">View diff</button>`}<button class="ap" data-apply="${i}:${k}">${c.del ? 'Delete file' : c.guess ? 'Apply to this file' : 'Apply'}</button>`}</div>`;
-  }).join('')}<div class="row" style="padding:2px 6px">${ch.filter(c => needsApply(c) && !done.has(c.path)).length > 1 ? `<button class="btn blue sm" data-applyall="${i}">Apply all</button>` : ''}${m._prev?.length ? `<button class="btn out sm" data-revert="${i}">${ic('undo', 'sm')} Undo this batch</button>` : ''}</div></div>`;
+  }).join('')}<div class="row" style="padding:2px 6px">${ch.filter(c => needsApply(c) && !done.has(c.path)).length > 1 ? `<button class="btn blue sm" data-applyall="${i}">Apply all</button>` : ''}</div></div>`;
+}
+// ---------- ตรวจการแก้ของ AI: แก้ให้เลย (ไม่ต้องกดรับ) แล้วสรุป "N ไฟล์ +a −b" · ตรวจทีละไฟล์/ทีละส่วน ย้อนได้ทุกส่วน ----------
+const nLines = t => t ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0;
+function aiEditStats(m) { // เทียบไฟล์ก่อน AI แก้ (m._prev) กับตอนนี้ · ไฟล์ที่ย้อนครบแล้วไม่นับ
+  const files = (m?._prev || []).map(p => {
+    const cur = has(p.path) ? content(p.path) : null;
+    if (!p.existed) return cur == null ? null : { ...p, cur, kind: 'A', add: nLines(cur), del: 0 };
+    if (cur == null) return { ...p, cur, kind: 'D', add: 0, del: nLines(p.prev) };
+    if (cur === p.prev) return null;
+    const d = lineDiff(p.prev, cur); return { ...p, cur, kind: 'M', add: d.add, del: d.del };
+  }).filter(Boolean);
+  return files.length ? { files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0) } : null;
+}
+function aiSumHTML(m, i) {
+  if (m.streaming || !m._prev?.length) return '';
+  const s = aiEditStats(m); if (!s) return '';
+  return `<div class="aisum"><div class="aisum-h"><span class="aisum-t">${ic('check', 'sm')} AI แก้ ${s.files.length} ไฟล์ <b class="ok">+${s.add}</b> <b class="bad">−${s.del}</b></span><span class="sp"></span><button type="button" class="btn out sm" data-revert="${i}">${ic('undo', 'sm')} ย้อนทั้งหมด</button><button type="button" class="btn blue sm" data-review="${i}">ตรวจ</button></div>
+    <div class="aisum-f">${s.files.slice(0, 6).map(f => `<button type="button" data-openf="${esc(f.path)}" title="${esc(f.path)}"><i class="tb ${f.kind}">${f.kind}</i>${esc(f.path.split('/').pop())}</button>`).join('')}${s.files.length > 6 ? `<span class="muted">+${s.files.length - 6}</span>` : ''}</div></div>`;
+}
+function aiTouched() { // ไฟล์ที่ AI แก้ใน session นี้ (ยังต่างจากก่อนแก้) → 'A' ไฟล์ใหม่ · 'M' แก้
+  const first = new Map();
+  for (const m of IDE.msgs || []) for (const p of m._prev || []) if (!first.has(p.path)) first.set(p.path, p);
+  const out = new Map();
+  for (const [path, p] of first) { if (!has(path)) continue; if (!p.existed) out.set(path, 'A'); else if (content(path) !== p.prev) out.set(path, 'M'); }
+  return out;
+}
+async function revertMsg(msg, ask = true) {
+  if (!msg?._prev?.length) return false;
+  if (ask && !await confirmSheet(`ย้อน ${msg._prev.length} ไฟล์กลับเป็นแบบก่อน AI แก้ในรอบนี้?`, { title: 'ย้อนการแก้ทั้งหมด', ok: 'ย้อนทั้งหมด' })) return false;
+  const writes = [], dels = [];
+  for (const p of msg._prev) { if (p.existed) writes.push({ path: p.path, content: p.prev }); else if (has(p.path)) dels.push(p.path); }
+  if (writes.length) await writeFiles(writes);
+  for (const dp of dels) { await delFile(dp); dropFile(dp); }
+  delete msg._prev; msg.applied = null; saveApplied(msg); refresh(); drawAI(); toast('ย้อนกลับไฟล์เรียบร้อย', 'ok'); return true;
+}
+function reviewSheet(i) {
+  const m = IDE.msgs[i]; if (!m?._prev?.length) return;
+  const line = (cls, sign, t) => `<div class="dl ${cls}"><span>${sign}</span>${esc(t) || ' '}</div>`;
+  sheet('ตรวจการแก้ของ AI', '<div id="rvb" class="rvb"></div>', (d, close) => {
+    d.querySelector('.sheet')?.classList.add('rv-sheet');
+    const box = d.querySelector('#rvb');
+    const draw = () => {
+      const s = aiEditStats(m); if (!s) { close(); drawAI(); toast('ย้อนครบทุกส่วนแล้ว', 'ok'); return; }
+      box.innerHTML = `<p class="rv-sum">${s.files.length} ไฟล์ · <b class="ok">+${s.add}</b> <b class="bad">−${s.del}</b> · ใช้แล้วทั้งหมด ไม่ชอบส่วนไหนกด "ย้อน" เฉพาะส่วนนั้น</p>` + s.files.map((f, fi) => {
+        let body;
+        if (f.kind === 'M') {
+          const H = /^data:/.test(f.cur) ? null : hunksOf(f.prev.split('\n'), f.cur.split('\n'));
+          body = !H ? '<p class="muted rv-note">ไฟล์นี้ใหญ่หรือเป็นรูป แสดงทีละส่วนไม่ได้ ย้อนได้ทั้งไฟล์</p>' : H.hunks.map((h, hi) => {
+            const a = h.ops[0], z = h.ops.at(-1), ctx = k => k >= 0 && k < H.ops.length && H.ops[k][0] === '=' ? line('', ' ', H.ops[k][1]) : '';
+            return `<div class="rv-hunk">${ctx(a - 2)}${ctx(a - 1)}${h.ops.map(k => line(H.ops[k][0] === '+' ? 'add' : 'del', H.ops[k][0], H.ops[k][1])).join('')}${ctx(z + 1)}${ctx(z + 2)}<div class="rv-hact"><button type="button" class="btn out sm" data-rvh="${fi}:${hi}">${ic('undo', 'sm')} ย้อนส่วนนี้</button></div></div>`;
+          }).join('');
+        } else if (f.kind === 'A') body = /^data:/.test(f.cur) ? '<p class="muted rv-note">ไฟล์ใหม่ (รูป)</p>' : f.cur.replace(/\n$/, '').split('\n').slice(0, 30).map(t => line('add', '+', t)).join('') + (nLines(f.cur) > 30 ? `<div class="dl muted">… อีก ${nLines(f.cur) - 30} บรรทัด</div>` : '');
+        else body = '<p class="muted rv-note">AI ลบไฟล์นี้</p>';
+        return `<section class="rv-file"><header><i class="tb ${f.kind}">${f.kind}</i><button type="button" class="rv-path" data-rvopen="${esc(f.path)}" title="เปิดไฟล์">${esc(f.path)}</button><b class="ok">+${f.add}</b><b class="bad">−${f.del}</b><span class="sp"></span><button type="button" class="btn out sm" data-rvf="${fi}">${f.kind === 'A' ? 'ลบไฟล์นี้' : f.kind === 'D' ? 'กู้คืนไฟล์' : 'ย้อนทั้งไฟล์'}</button></header><div class="rv-diff">${body}</div></section>`;
+      }).join('') + `<div class="rv-foot"><button type="button" class="btn out" data-rvall>${ic('undo', 'sm')} ย้อนทั้งหมด</button><button type="button" class="btn blue" data-rvok>เรียบร้อย</button></div>`;
+    };
+    box.onclick = async e => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.rvok != null) return close();
+      if (b.dataset.rvopen) { close(); if (has(b.dataset.rvopen)) { if (chatLayout() && $('.ide')?.dataset.rp === 'preview') setRp('code', false); openFile(b.dataset.rvopen); } return; }
+      if (b.dataset.rvall != null) { close(); return revertMsg(m); }
+      const s = aiEditStats(m); if (!s) return draw();
+      b.disabled = true;
+      try {
+        if (b.dataset.rvh) {
+          const [fi, hi] = b.dataset.rvh.split(':').map(Number), f = s.files[fi]; if (!f || f.kind !== 'M') return draw();
+          const H = hunksOf(f.prev.split('\n'), f.cur.split('\n')); if (!H || !H.hunks[hi]) return draw();
+          await writeFiles([{ path: f.path, content: pickHunks(H, new Set(H.hunks.map((_, k) => k).filter(k => k !== hi))) }]);
+        } else if (b.dataset.rvf) {
+          const f = s.files[+b.dataset.rvf]; if (!f) return draw();
+          if (f.kind === 'A') { await delFile(f.path); dropFile(f.path); } else await writeFiles([{ path: f.path, content: f.prev }]);
+        }
+        refresh(); drawAI(); draw();
+      } catch (x) { b.disabled = false; toast(x.message, 'bad'); }
+    };
+    draw();
+  });
 }
 const activeRef = () => IDE.active && has(IDE.active) && !isImg(IDE.active) ? { path: IDE.active } : null;
 const needsApply = c => !c.error && !c.guess && (c.del ? has(c.path) : !has(c.path) || content(c.path) !== c.content);
@@ -1558,7 +1641,7 @@ function aiMsgHTML(m, i) {
   let cleanBody = vidStrip(fenceBare(stripTools(ask.text)));
   if (!m.streaming && chatLayout()) cleanBody = cleanBody.replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?```\n?/g, '').replace(/\n{3,}/g, '\n\n').trim(); // แบบ Claude Code: โค้ดที่แก้ไฟล์ดูได้จากการ์ดไฟล์ / แท็บ Code ไม่ต้องยาวในแชต
   const mcpH = toolSteps(m);
-  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + runCard(m, i)
+  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
     + (m.perm === 'plan' && !m.streaming && i === IDE.msgs.length - 1 && !IDE.busy ? `<div class="plan-go"><button type="button" class="btn blue sm" data-build>${ic('play', 'sm')} Start building</button><span class="muted">เปลี่ยนเป็นโหมด Auto แล้วให้ AI ทำตามแผนนี้</span></div>` : '')
     + `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${m.tin || m.tout ? `<span class="tok" title="Input ${m.tin || 0} · Output ${m.tout || 0} token">↑${ktok(m.tin || 0)} ↓${ktok(m.tout || 0)}${m.rounds ? ` · ${m.rounds} รอบ` : ''}${m.ctx ? ` · <button type="button" class="ctxm ${m.ctx.used / m.ctx.max >= 0.9 ? 'bad' : m.ctx.used / m.ctx.max >= 0.7 ? 'warn' : ''}" data-ctx title="แตะเพื่อดูว่าอะไรกิน context อยู่เท่าไร">ctx ${ktok(m.ctx.used)}/${ktok(m.ctx.max)}</button>` : ''}${m.cost ? ` · ฿${m.cost}` : ''}</span>` : ''}<button data-copy="${i}">Copy</button></div>`}</div>`;
 }
@@ -1907,9 +1990,9 @@ async function codeView(id, prompt) {
     dirty: new Set(), filter: '', recent: (() => { try { return JSON.parse(localStorage.getItem('recent:' + d.id) || '[]'); } catch { return []; } })(), msgs: [], chatId: null, busy: false, logs: [], frame: null });
   if (IDE.worker) { IDE.worker.terminate(); IDE.worker = null; }
   const saved = localStorage.getItem('model');
-  const cl = chatLayout();
-  codeHost().innerHTML = `<div class="ide view" data-pane="${cl ? 'ai' : 'code'}" data-layout="${cl ? 'chat' : 'editor'}" data-rp="code">
-    <header class="ide-bar"><button type="button" class="icon-btn sm ide-burger" id="burger" aria-label="เมนูไฟล์" aria-expanded="false">${ic('menu')}</button><a class="icon-btn sm ide-back" href="/code" aria-label="กลับไปหน้าโปรเจกต์">‹</a><b class="pname">${esc(d.name)}</b><span id="ide-status" class="muted"></span><span style="flex:1"></span>${cl ? `<div class="rp-tabs" role="tablist" aria-label="แผงขวา">${[['preview', 'eye', 'Preview'], ['code', 'code', 'Code'], ['files', 'folder', 'Files']].map(([k, i, l]) => `<button type="button" role="tab" data-rp="${k}" class="${k === 'code' ? 'on' : ''}" aria-selected="${k === 'code'}">${ic(i, 'sm')}<span>${l}</span></button>`).join('')}</div>` : ''}
+  const cl = chatLayout(), rp0 = rpStart();
+  codeHost().innerHTML = `<div class="ide view" data-pane="${cl ? 'ai' : 'code'}" data-layout="${cl ? 'chat' : 'editor'}" data-rp="${rp0}">
+    <header class="ide-bar"><button type="button" class="icon-btn sm ide-burger" id="burger" aria-label="เมนูไฟล์" aria-expanded="false">${ic('menu')}</button><a class="icon-btn sm ide-back" href="/code" aria-label="กลับไปหน้าโปรเจกต์">‹</a><b class="pname">${esc(d.name)}</b><span id="ide-status" class="muted"></span><span style="flex:1"></span>${cl ? `<div class="rp-tabs" role="tablist" aria-label="แผงขวา">${[['code', 'code', 'โค้ด'], ['split', 'layers', 'แบ่งจอ'], ['preview', 'eye', 'ตัวอย่าง'], ['files', 'folder', 'ไฟล์']].map(([k, i, l]) => `<button type="button" role="tab" data-rp="${k}" class="${k === rp0 ? 'on' : ''}" aria-selected="${k === rp0}">${ic(i, 'sm')}<span>${l}</span></button>`).join('')}</div>` : ''}
       <button class="btn out sm" id="srvb" hidden></button><button class="btn out sm" id="localb" hidden title="ไฟล์ในโปรเจกต์ = ไฟล์จริงในโฟลเดอร์นี้ · RUN รันในเครื่อง"></button><button class="btn out sm" id="git" aria-label="GitHub">${ic('branch')} ${d.gh ? esc(d.gh.branch) : 'Git'}</button><button class="btn out sm ide-pub" id="pubb" aria-label="เผยแพร่เป็นเว็บ" title="เผยแพร่เป็นเว็บที่ใครก็เปิดได้">${ic('globe')}<span>เผยแพร่</span></button><button class="btn blue sm" id="run" aria-label="รัน">${ic('play')} Run</button></header>
     <div class="ide-body">
       <aside class="ide-files">
@@ -1947,12 +2030,13 @@ async function codeView(id, prompt) {
   IDE.view = new CM.EditorView({ parent: $('#editor'), state: CM.EditorState.create({ doc: '' }) });
   const first = has('index.html') ? 'index.html' : [...IDE.files.keys()][0];
   if (first) openFile(first); else refresh();
+  if (cl && !isPhone() && (rp0 === 'split' || rp0 === 'preview') && has('index.html')) setTimeout(() => { if (!IDE.frame && !IDE.running && $('.ide')) $('#run')?.click(); }, 300); // แบ่งจอ: เปิดตัวอย่างให้เลย
   if (cl) setPane('ai'); // แชตเป็นหลัก: มือถือเปิดที่บทสนทนา
   setStatus('บันทึกแล้ว ✓'); applyEditorPrefs();
   if (!IDE.menuClose) { IDE.menuClose = true; document.addEventListener('click', e => { if (!e.target.closest('.tmenu, .tmore')) document.querySelector('.tmenu')?.remove(); }); }
   $('#nfold').onclick = () => newFolder();
   $('#tfilter').oninput = e => { IDE.filter = e.target.value; drawTree(); drawRecent(); }; $('#edset').onclick = editorSettings; $('#aiclose').onclick = () => openAI(false);
-  if (cl) { IDE.pane = 'ai'; document.querySelectorAll('.rp-tabs [data-rp]').forEach(b => b.onclick = () => { setRp(b.dataset.rp); if (b.dataset.rp === 'preview' && !IDE.frame && !IDE.running) $('#run').click(); }); }
+  if (cl) { IDE.pane = 'ai'; document.querySelectorAll('.rp-tabs [data-rp]').forEach(b => b.onclick = () => { setRp(b.dataset.rp); if ((b.dataset.rp === 'preview' || b.dataset.rp === 'split') && !IDE.frame && !IDE.running) $('#run').click(); }); }
   $('#cmdbar').onsubmit = e => { e.preventDefault(); const i = $('#cmdi'), v = i.value.trim(); if (!v || IDE.busy) return; $('#ct').value = v; $('#ct').dispatchEvent(new Event('input')); i.value = ''; openAI(true); codeSend(); };
 
   $('#cmodel').onchange = e => { localStorage.setItem('model', e.target.value); cUI(); ctxMeter(); };
@@ -2114,15 +2198,8 @@ async function codeView(id, prompt) {
         sheet('ขั้นตอนการทำงาน', `<div class="step-tl">${steps.map(s => `<div class="step-i"><span class="step-ic">${ic(TOOL_LABEL[s.op][0], 'sm')}</span><div><b>${TOOL_LABEL[s.op][1]}</b><code>${esc(s.arg || '/')}</code></div></div>`).join('')}</div>`);
         return;
       }
-      if (b.dataset.revert != null) {
-        const msg = IDE.msgs[+b.dataset.revert]; if (!msg?._prev?.length) return;
-        if (!await confirmSheet(`ย้อนกลับ ${msg._prev.length} ไฟล์ก่อน AI แก้ในรอบนี้?`, { title: 'ย้อนกลับการแก้ไข', ok: 'Undo' })) return;
-        const writes = [], dels = [];
-        for (const p of msg._prev) { if (p.existed) writes.push({ path: p.path, content: p.prev }); else dels.push(p.path); }
-        if (writes.length) await writeFiles(writes);
-        for (const dp of dels) { await delFile(dp); dropFile(dp); }
-        delete msg._prev; msg.applied = null; saveApplied(msg); refresh(); drawAI(); toast('ย้อนกลับไฟล์เรียบร้อย', 'ok'); return;
-      }
+      if (b.dataset.revert != null) return revertMsg(IDE.msgs[+b.dataset.revert]);
+      if (b.dataset.review != null) return reviewSheet(+b.dataset.review);
       if (b.dataset.applyall) { b.disabled = true; const m = IDE.msgs[+b.dataset.applyall], bad = await applyChanges(changesOf(m.content, undefined, activeRef()), m); if (bad.length) toast(bad[0], 'bad'); }
     } catch (x) { $('#ce').textContent = x.message; drawAI(); }
   };
