@@ -151,7 +151,7 @@ async function chatView(id) {
   const sideMode = curMode();
   app.innerHTML = `<div class="chat view"><aside class="side" id="side">
       <div class="side-top">
-        <a class="logo" href="/">Kyber<span class="v25">3.0</span></a>
+        <a class="logo" href="/">Kyber<span class="v25">3.5</span></a>
         <span class="side-top-acts">
           <a class="icon-btn sm ghost" href="/chat" data-chat="" aria-label="New chat" title="New chat">${ic('newchat')}</a>
           <button type="button" class="icon-btn sm ghost" id="sbtn" aria-label="Search chats">${ic('search')}</button>
@@ -199,7 +199,7 @@ async function chatView(id) {
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.0 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>

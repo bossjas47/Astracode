@@ -533,3 +533,8 @@ button.ctxm.ctxh.warn { color: #f5b74e; } button.ctxm.ctxh.bad { color: #ff6b6b;
 .vcall .vc-x { min-height: 44px; }
 @keyframes vcpulse { 50% { transform: scale(1.07); } }
 @media (prefers-reduced-motion: reduce) { .vcall .vc-orb { animation: none !important; } }
+
+/* Kyber 3.5 · เก็บงาน Harness: การ์ดตัวอย่างงานเรียง 3 คอลัมน์ไม่ทับตัวเลือกที่ทำงาน ข้อความชิดซ้ายเหมือนหัวการ์ด · แถบบนมือถือไม่ล้นจอ */
+.cw-hello { width: 100%; flex-shrink: 0; }
+.cw-tpl button { text-align: left; justify-items: start; align-content: start; min-height: 44px; }
+@media (max-width: 480px) { .cw-bar { gap: 4px; padding-inline: 8px; } .cw-bar .env-badge { margin-left: 0; } }

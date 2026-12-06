@@ -92,7 +92,7 @@ const browser = await pw.chromium.launch(exe ? { executablePath: exe, args: ['--
 mkdirSync(outDir, { recursive: true });
 const problems = [];
 for (const theme of THEMES) for (const [sz, vp] of SIZES) {
-  const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH', deviceScaleFactor: process.env.SHOTS ? 2 : 1 }); // ภาพที่ส่งให้คนดู: คมชัด 2 เท่า
+  const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH', deviceScaleFactor: process.env.SHOTS ? 2 : 1, ...(process.env.SHOTS_ALL ? { reducedMotion: 'reduce' } : {}) }); // SHOTS_ALL: ปิด animation เลื่อนแล้วค่อยโผล่ ให้ภาพเต็มหน้าเห็นครบ // ภาพที่ส่งให้คนดู: คมชัด 2 เท่า
   await ctx.addCookies([{ name: 'sid', value: sid, domain: 'localhost', path: '/' }]);
   await ctx.addInitScript(() => { if (location.pathname !== '/tiktok') return; const now = Date.now(); // สะพานแอป Desktop จำลอง (หน้า TikTok Auto)
     const st = { allowed: true, consent: true, running: true, busy: false, accounts: [{ id: 'a1', label: 'ร้านหลัก', folder: 'C:\\Users\\shop\\TikTok คลิป', pending: 12, today: 3, paused: null, products: ['ครีมกันแดด SPF50', 'เซรั่มวิตามินซี'], settings: { perDay: 6, gapMin: 45, from: '09:00', to: '22:00' } }, { id: 'a2', label: 'บัญชีรอง', folder: '', pending: 0, today: 0, paused: 'captcha', products: [], settings: { perDay: 4, gapMin: 60, from: '10:00', to: '21:00' } }],
@@ -109,6 +109,7 @@ for (const theme of THEMES) for (const [sz, vp] of SIZES) {
     if (process.env.SHOTS_CLICK && path.includes(process.env.SHOTS || '~')) { await p.click(process.env.SHOTS_CLICK).catch(() => {}); await p.waitForTimeout(500); }
     if (process.env.SHOTS_EVAL && path.includes(process.env.SHOTS || '~')) { for (const [i, code] of process.env.SHOTS_EVAL.split('||').entries()) { await p.evaluate(code).catch(() => {}); await p.waitForTimeout(900); await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}-${i}.png`) }); } } // SHOTS_EVAL="usageSheet('ov')||..." ภาพหลายสถานะในหน้าเดียว
     if (process.env.SHOTS && path.includes(process.env.SHOTS)) await p.screenshot({ path: join(outDir, `shot-${theme}-${sz}.png`), fullPage: true }); // SHOTS=/plans?packs เก็บภาพหน้าที่ต้องการดู
+    if (process.env.SHOTS_ALL) await p.screenshot({ path: join(outDir, `all-${path.replace(/[^\w]+/g, '_')}-${theme}-${sz}.png`), fullPage: true }); // SHOTS_ALL=1 เก็บภาพทุกหน้าไว้ตรวจดีไซน์
     const bad = await p.evaluate(SCAN).catch(e => [{ text: 'scan failed: ' + e.message, tag: '-', ratio: 0 }]);
     const tag = `${theme}/${sz} ${path}`;
     if (bad.length || errs.length) {
