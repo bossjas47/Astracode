@@ -1,0 +1,55 @@
+# ชั่วคราว: ยอดใช้ต่อผู้ให้บริการแยกรายผู้ใช้ (ผลเข้ารหัส อ่านได้เฉพาะคนถือกุญแจ)
+name: D1 spend per user (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-he.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > /tmp/pub.pem <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvzZCqLmDmSUG9ww1FUMA
+          oba5Ii5XsOvEgphdPzaDt+9Z1/E+3fC/P+uOn3LfsklSMIz93c2N25jGovFKwzgX
+          iRcjYWCOfdyAIlds7s2Zpv7lGbP+DTse4vBDfC5fim6KnigQficP6j2swQ8hXpUm
+          w/8s+jyixDJiQFt2z5xYR+OtxVeWy77x9W1DghMKCYs67YXxRiEam45HkpS3rgk5
+          BXfrDqt60wTD7gQoDHlTB2rmGgiIt65sx/neWA9PhJkFcSAfrRv4S21At7+sWQ2V
+          rfUFOgeW4sQ85Aty3TFv1PUtUUsep3gLkLXYS6h4M2W+4h2HrfygGSBIeVg5RCPe
+          hXFYBblKaq12S3L3Haoic6OEVAOQ0sP48WdRwvEJggFzZFJoh9OCgaGK+RTE1+yK
+          5ffR5SWuWkwbpWBWm+oE7g7p9noallA3hxn684JPOAohZZot9o66gaHHK2l/yWTa
+          J99SkZgnwJC2cAGDd7N5TC8tTIW8UB4GTfofAISDNj5NAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          cat > /tmp/q.mjs <<'JS'
+          import { execFileSync } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+          const N = Date.now(), D = 864e5, w = d => `ROUND(SUM(CASE WHEN g.created_at>${N - d * D} THEN g.cost ELSE 0 END),2)`;
+          const host = "CASE WHEN instr(substr(m.base_url,9),'/')>0 THEN substr(m.base_url,9,instr(substr(m.base_url,9),'/')-1) ELSE substr(m.base_url,9) END";
+          const Q = {
+            rows: `SELECT g.user_id uid, u.email, u.role, ${host} host, m.key_name k, ${w(1)} c1, ${w(3)} c3, ${w(7)} c7, ${w(14)} c14, ${w(30)} c30 FROM usage g JOIN models m ON m.id=g.model_id LEFT JOIN users u ON u.id=g.user_id WHERE g.created_at>${N - 30 * D} GROUP BY g.user_id, host, k HAVING c30>0`,
+            funds: "SELECT value FROM settings WHERE key='key_funds'",
+          };
+          const out = { now: N };
+          for (const [k, sql] of Object.entries(Q)) {
+            try { out[k] = JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }))[0].results; }
+            catch (e) { out[k] = { error: String(e.stderr || e.message).slice(0, 2000) }; console.log('FAILED', k); }
+          }
+          writeFileSync('/tmp/out.json', JSON.stringify(out));
+          JS
+          node /tmp/q.mjs
+          K=$(openssl rand -hex 32)
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$K" -in /tmp/out.json | base64 -w0 > /tmp/data.b64
+          printf %s "$K" | openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -pkeyopt rsa_padding_mode:oaep | base64 -w0 > /tmp/key.b64
+          rm -f /tmp/out.json
+          echo "KEY:$(cat /tmp/key.b64)"
+          echo "DATA_BEGIN"; fold -w 3000 /tmp/data.b64; echo; echo "DATA_END"
