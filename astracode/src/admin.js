@@ -417,6 +417,12 @@ export async function admin(req, env, path, url, me) {
     await DB.prepare("INSERT OR REPLACE INTO settings VALUES ('key_funds',?)").bind(JSON.stringify(kf)).run();
     await ctxAudit('key funds', { k, ...kf[k] }); return json({ ok: true });
   }
+  if ((r = path.match(/^\/api\/admin\/model-test\/(\d+)$/)) && M === 'POST') { // ทดสอบโมเดล (แม้ยังปิดอยู่) ก่อนเปิดให้ลูกค้า
+    const m = await env.DB.prepare('SELECT * FROM models WHERE id=?').bind(+r[1]).first(); if (!m) return err('not found', 404);
+    if (['image', 'embedding'].includes(m.provider)) return err('ทดสอบได้เฉพาะโมเดลแชต', 400);
+    if (!env[m.key_name]) return err(`ยังไม่มี key ${m.key_name} ใน Worker`, 400);
+    return json(await import('./modeltest.js').then(T => T.testModel(env, m, me.id)));
+  }
   if (path === '/api/admin/model-pnl') return json(await import('./modelpnl.js').then(P => P.modelPnl(env, P.pnlDays(url.searchParams.get('days')))));
   if (path === '/api/admin/runway') return json(await import('./runway.js').then(R => R.runway(env))); // เงินสด / Runway: ต้องเตรียมเงินเท่าไรถ้าไม่มีเงินเข้า 30 วัน
   if (path === '/api/admin/profit') { // กำไรแยกตามแพลนและผู้ใช้

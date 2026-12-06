@@ -879,7 +879,7 @@ async function editors(tab, box, reload, kind) {
       : t === 'd' ? `<input type="date" name="${k}" value="${r[k] ? new Date(r[k] + 7 * 3600e3).toISOString().slice(0, 10) : ''}">`
       : `<input name="${k}" ${t === 'n' || t === 'o' ? 'type="number" step="any" inputmode="decimal"' : ''} ${t === 'n' ? 'data-n="1"' : ''} value="${esc(r[k] ?? '')}" ${t === 'o' ? `placeholder="${k.endsWith('_mult') ? '1' : 'อัตโนมัติ: ทุน + markup'}"` : t === 's' ? '' : 'required'}>`}</div>`).join('')}</div>
     ${tab === 'plans' ? `<label>โมเดลที่ใช้ได้</label><div class="chips-sel">${models.map(m => `<label><input type="checkbox" name="m" value="${m.id}" ${r.model_ids?.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)} ×${m.multiplier}</span></label>`).join('')}</div>` : ''}
-    <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${r.id ? `<button type="button" class="btn red sm" data-del="${r.id}">Delete</button>` : ''}<span class="ok sv"></span></div></form>`;
+    <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${r.id && tab === 'models' && !['image', 'embedding'].includes(r.provider) ? `<button type="button" class="btn out sm" data-mtest="${r.id}">ทดสอบ</button>` : ''}${r.id ? `<button type="button" class="btn red sm" data-del="${r.id}">Delete</button>` : ''}<span class="ok sv"></span></div></form>`;
   const health = tab === 'models' ? await api('/admin/model-health').catch(() => []) : [];
   const healthHTML = health.length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">สุขภาพโมเดล 24 ชม.</h3><div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>สำเร็จ</th><th>error</th><th title="ตอบด้วยโมเดลสำรองแทนตัวนี้ (ลูกค้าเลือกตัวนี้แต่ได้คำตอบจากตัวอื่น)">สลับไปตัวสำรอง</th><th>อัตรา error</th><th>เริ่มตอบ / จบ (เฉลี่ย)</th><th>ระบบเตรียม</th><th>error ล่าสุด</th></tr>${health.sort((a, b) => b.err / (b.ok + b.err) - a.err / (a.ok + a.err)).map(h => { const r = h.err / (h.ok + h.err); return `<tr><td>${esc(h.name)}${h.active ? '' : ' <small class="muted">(ปิด)</small>'}</td><td>${h.ok}</td><td>${h.err}${h.issue ? ` <span class="pill bad" title="ปัญหาฝั่งต้นทาง: ลูกค้าลองใหม่ก็ไม่หาย ต้องแก้ที่ผู้ขาย/คีย์">${esc(h.issue)}</span>` : ''}</td><td style="color:${h.fallback ? '#d9a400' : 'inherit'}">${h.fallback || 0}</td><td style="color:${r > 0.2 ? 'var(--bad, #e5484d)' : r > 0.05 ? '#d9a400' : 'inherit'}"><b>${Math.round(r * 100)}%</b></td><td style="color:${h.ttft > 20000 ? '#d9a400' : 'inherit'}">${h.ttft ? (h.ttft / 1000).toFixed(1) + ' / ' + (h.ms / 1000).toFixed(1) + ' วิ' : '-'}</td><td>${h.prep ? h.prep + ' ms' : '-'}</td><td><small class="muted">${h.last_at ? when(h.last_at) + ' · ' : ''}${esc(h.last.slice(0, 120))}</small></td></tr>`; }).join('')}</table></div></div>` : '';
   box.innerHTML = healthHTML + `<p class="muted hint">${tab === 'posts' ? 'เขียนด้วย Markdown · บทความที่เผยแพร่จะขึ้นที่ /blog, หน้าแรก และ sitemap.xml <button type="button" class="btn out sm" id="seogen">สร้างหน้า SEO ทุกโมเดล</button>' : tab === 'plans'
@@ -901,6 +901,14 @@ async function editors(tab, box, reload, kind) {
     if (kind === 'team') body.seats = Math.max(2, body.seats || 2); else if (kind) { body.seats = 1; body.shared_pool = 0; } // แยกแพลนทีม/ส่วนตัวตามแท็บ
     try { await api(`/admin/${tab}${f.dataset.id ? '/' + f.dataset.id : ''}`, { method: f.dataset.id ? 'PUT' : 'POST', body }); if (f.dataset.id) { f.querySelector('.sv').textContent = '✓ บันทึกแล้ว'; setTimeout(reload, 700); } else reload(); }
     catch (x) { toast(x.message, 'bad'); }
+  });
+  box.querySelectorAll('[data-mtest]').forEach(b => b.onclick = async () => { // ทดสอบโมเดลจริง 3–4 แบบ (ใช้ได้แม้ยังปิดอยู่) ก่อนเปิดให้ลูกค้า
+    b.disabled = true; b.textContent = 'กำลังทดสอบ…';
+    try {
+      const d = await api('/admin/model-test/' + b.dataset.mtest, { method: 'POST' });
+      sheet('ผลทดสอบ ' + d.name, `<p class="${d.ok ? 'ok' : 'bad'}" style="margin:0 0 10px"><b>${d.ok ? 'ผ่านทุกข้อ เปิดใช้ได้' : 'ยังไม่ผ่าน ดูข้อที่พังด้านล่าง'}</b> · ต้นทุนรวม ฿${d.cost}</p><div class="tw"><table class="tbl"><tr><th>ทดสอบ</th><th>ผล</th><th>เวลา</th><th>คำตอบ / error</th></tr>${d.checks.map(c => `<tr><td>${esc(c.name)}</td><td class="${c.ok ? 'ok' : 'bad'}">${c.ok ? 'ผ่าน' : 'ไม่ผ่าน'}</td><td>${(c.ms / 1000).toFixed(1)} s</td><td style="max-width:320px;word-break:break-word">${esc(c.err || c.out || '(ว่าง)')}${c.think ? ` <span class="muted">· คิด ${c.think} ตัวอักษร</span>` : ''}</td></tr>`).join('')}</table></div>`);
+    } catch (x) { toast(x.message, 'bad'); }
+    b.disabled = false; b.textContent = 'ทดสอบ';
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (await confirmSheet('ลบรายการนี้ถาวร?', { title: 'ยืนยันการลบ', ok: 'Delete forever', danger: true })) { await api(`/admin/${tab}/${b.dataset.del}`, { method: 'DELETE' }); reload(); } });
 }
@@ -1048,7 +1056,7 @@ ADMIN.abuse = async (box, reload) => {
     host.querySelectorAll('[data-user]').forEach(tr => tr.onclick = () => userDrawer(+tr.dataset.user));
     host.querySelector('[data-exp]').onclick = () => { const blob = new Blob([JSON.stringify({ cluster: cl, evidence: ev, exported_at: new Date().toISOString() }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `kyber-abuse-${cl.ids.join('-').slice(0, 40)}.json`; a.click(); };
     const save = async ban => {
-      const label = prompt('ตั้งชื่อเคส (เช่น Tenixe แอคหลุม):', `แอคหลุม ${cl.ids.length} บัญชี`); if (label === null) return;
+      const label = prompt('ตั้งชื่อเคส (เช่น กลุ่มบัญชีสมัครซ้ำ):', `แอคหลุม ${cl.ids.length} บัญชี`); if (label === null) return;
       if (ban && !await confirmSheet(`แบน ${cl.ids.length} บัญชีในวงนี้ทั้งหมด? (ตัด session + ไม่นับในรายได้)`, { title: 'แบนทั้งวง', ok: 'แบนทั้งหมด', danger: true })) return;
       await api('/admin/abuse/case', { method: 'POST', body: { ids: cl.ids, label, ban } }).catch(x => toast(x.message, 'bad'));
       toast(ban ? 'บันทึกเคสและแบนแล้ว' : 'บันทึกเคสแล้ว', 'ok'); if (ban) scan();

@@ -132,7 +132,7 @@ export const softenToolChoice = body => {
 };
 async function* callModelGuard(...args) {
   let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
-  try { for await (const e0 of callModelRaw(...args)) {
+  try { for await (const e0 of callModelTidy(...args)) {
     if (e0.ka) { yield e0; continue; } // สัญญาณว่ายังทำงาน: ไม่ใช่ข้อความ ไม่นับในการตรวจข้อความปฏิเสธ
     let e = e0;
     if (typeof e.t === 'string' && ZW_ANY.test(e.t)) { const t = stripZW(e.t); if (!t) continue; e = { ...e, t }; }
@@ -203,6 +203,65 @@ async function* searchTextFix(gen, tools) {
     yield e;
   }
   if (held.length) yield* held;
+}
+// ต้นทางแบบ OpenAI (GPT Fast ฯลฯ) ตอบ 400 กับคำขอที่โมเดลอื่นรับได้ (ทดสอบ 6 ธ.ค.): ชื่อเครื่องมือมีจุด (เช่น mcp.server.tool),
+// ผลเครื่องมือที่ไม่มีการเรียกนำหน้า, การเรียกเครื่องมือที่ไม่มีผลตาม → จัดให้ถูกรูปแบบก่อนส่ง แล้วแปลงชื่อเครื่องมือกลับเป็นชื่อเดิมของลูกค้า
+const TOOL_NAME_OK = /^[a-zA-Z0-9_-]{1,64}$/;
+export function tidyToolNames(tools) {
+  const fwd = new Map(), back = new Map();
+  for (const t of Array.isArray(tools) ? tools : []) {
+    const n = t?.function?.name ?? t?.name; if (typeof n !== 'string' || TOOL_NAME_OK.test(n) || fwd.has(n)) continue;
+    let s = (n.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'tool').slice(0, 64), i = 2;
+    while (back.has(s) || (tools.some(x => (x?.function?.name ?? x?.name) === s))) s = s.slice(0, 60) + '_' + i++;
+    fwd.set(n, s); back.set(s, n);
+  }
+  return { fwd, back };
+}
+export function tidyMsgs(msgs, fwd = new Map()) {
+  const out = [], rn = n => fwd.get(n) ?? n;
+  let pending = null, orphans = [];
+  const close = () => {
+    if (pending) for (const id of pending) out.push({ role: 'tool', tool_call_id: id, content: '(no result)' });
+    pending = null;
+    if (orphans.length) { out.push({ role: 'user', content: orphans.join('\n\n') }); orphans = []; }
+  };
+  for (const x0 of msgs || []) {
+    if (x0?.role === 'tool') {
+      const id = x0.tool_call_id, body = typeof x0.content === 'string' ? x0.content : JSON.stringify(x0.content ?? '');
+      if (pending?.has(id)) { pending.delete(id); out.push(x0); continue; }
+      if (pending?.size) { const first = pending.values().next().value; pending.delete(first); out.push({ ...x0, tool_call_id: first }); continue; } // id ไม่ตรง (ลูกค้าเปลี่ยน id): จับคู่กับการเรียกที่ยังไม่มีผล
+      orphans.push(`[tool result${id ? ' ' + id : ''}]\n${body}`); continue;
+    }
+    close();
+    if (x0?.role === 'assistant' && Array.isArray(x0.tool_calls) && x0.tool_calls.length) {
+      const tcs = x0.tool_calls.map((c, i) => ({ ...c, id: c.id || `call_${out.length}_${i}`, type: c.type || 'function', function: { ...c.function, name: rn(c.function?.name) } }));
+      out.push({ ...x0, tool_calls: tcs }); pending = new Set(tcs.map(c => c.id)); continue;
+    }
+    out.push(x0);
+  }
+  close();
+  return out;
+}
+// โมเดล abliterated บางตัว (ทดสอบ 6 ธ.ค. DeepSeek 4.1 Uncen X) ย้ายตัวอักษรสุดท้ายของความคิดมาไว้หน้าคำตอบ: "rBoth images…", "tThe color…"
+// ตัดเฉพาะกรณีชัด ๆ: มีความคิดมาก่อน แล้วคำตอบขึ้นต้นด้วยตัวพิมพ์เล็ก 1 ตัวตามด้วยคำขึ้นต้นตัวใหญ่ (ยกเว้นคำอย่าง iPhone / eBay)
+export const strayLead = t => /^[a-z][A-Z][a-z]/.test(t) && !/^(i(Phone|Pad|Pod|Mac|Cloud|OS|Message|Tunes)|e(Bay|Book|Mail|Sports)|x(Box))/.test(t) ? t.slice(1) : t;
+async function* callModelTidy(env, m, msgs, opts = {}) {
+  if (m.provider === 'anthropic' || m.provider === 'image' || m.provider === 'embedding') { yield* callModelRaw(env, m, msgs, opts); return; }
+  const { fwd, back } = tidyToolNames(opts.tools);
+  const o = { ...opts };
+  if (fwd.size) {
+    o.tools = opts.tools.map(t => { const n = t?.function?.name ?? t?.name; if (!fwd.has(n)) return t; return t.function ? { ...t, function: { ...t.function, name: fwd.get(n) } } : { ...t, name: fwd.get(n) }; });
+    const tcn = opts.toolChoice?.function?.name; if (tcn && fwd.has(tcn)) o.toolChoice = { ...opts.toolChoice, function: { ...opts.toolChoice.function, name: fwd.get(tcn) } };
+  }
+  const abl = isAbliterated(m); let sawTh = false, lead = abl ? '' : null;
+  for await (const e of callModelRaw(env, m, tidyMsgs(msgs, fwd), o)) {
+    if (e.th) sawTh = true;
+    if (lead !== null && typeof e.t === 'string') { lead += e.t; if (lead.length < 3) continue; const t = sawTh ? strayLead(lead) : lead; lead = null; if (t) yield { ...e, t }; continue; }
+    if (lead && (e.stop_reason || e.usage || e.tc)) { yield { t: lead }; lead = null; }
+    if (e.tc && back.size) { yield { ...e, tc: e.tc.map(d => d?.function?.name && back.has(d.function.name) ? { ...d, function: { ...d.function, name: back.get(d.function.name) } } : d) }; continue; }
+    yield e;
+  }
+  if (lead) yield { t: lead };
 }
 async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
   const key = env[m.key_name];

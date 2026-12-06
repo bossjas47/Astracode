@@ -393,7 +393,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
-          await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
+          await event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt < FB_HOPS && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
@@ -462,7 +462,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             wd.done(); const e = wd.err(e0);
             if (/^no response from the model/.test(e.message) && !sentAny) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
-            await event(env, 'error', activeModel.id, 'api: ' + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
+            await event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200)); if (!badReq && /^upstream 400\b/.test(e.message)) badReq = e.message;
             if (!sentAny && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt < FB_HOPS && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
@@ -498,6 +498,15 @@ export async function agentQuality(env, days = 14) {
 }
 export const ensureRemote = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS agent_remote (chat_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, events TEXT, ask TEXT, answer TEXT, inbox TEXT, running INTEGER, updated_at INTEGER)').run();
 // error 400 จากต้นทาง = คำขอของลูกค้าผิด (รูปเสีย / พารามิเตอร์ผิด): ส่งเหตุผลกลับเป็น 400 แทน 502 · ตัดชื่อผู้ให้บริการออก
+// รูปแบบคำขอแบบย่อ (ไม่มีเนื้อหา): ใส่ใน error 400 จากต้นทาง เพื่อหาสาเหตุได้โดยไม่ต้องเก็บข้อความของลูกค้า
+// เช่น [m14 u5 a4 tc3 t2 img1 tools9 mt8000 92k] = 14 ข้อความ (user 5 · assistant 4 · เรียกเครื่องมือ 3 · ผลเครื่องมือ 2) รูป 1 เครื่องมือ 9 max_tokens 8000 ยาว ~92k ตัวอักษร
+export const reqShape = (hist, tools, mt) => {
+  const h = Array.isArray(hist) ? hist : [], c = r => h.filter(x => x?.role === r).length;
+  const img = h.reduce((a, x) => a + (Array.isArray(x?.content) ? x.content.filter(p => /image/.test(p?.type || '')).length : 0), 0);
+  const len = h.reduce((a, x) => a + (typeof x?.content === 'string' ? x.content.length : JSON.stringify(x?.content ?? '').length), 0);
+  const tc = h.reduce((a, x) => a + (x?.tool_calls?.length || 0), 0);
+  return `[m${h.length} u${c('user')} a${c('assistant')} tc${tc} t${c('tool')}${img ? ' img' + img : ''}${tools?.length ? ' tools' + tools.length : ''}${mt ? ' mt' + mt : ''} ${Math.round(len / 1000)}k]`;
+};
 export const upstreamBadRequest = msg => {
   const m = /^upstream 400: (.*)$/s.exec(String(msg || '')); if (!m) return null;
   const t = (/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m[1])?.[1] || '').replace(/\\"/g, '"');

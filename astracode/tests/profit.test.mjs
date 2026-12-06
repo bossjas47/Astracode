@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan } from './helpers.mjs';
 import { rangeFrom } from '../src/admin.js';
 
+// ต้นเดือนตามเวลาไทย: ข้อมูลทดสอบต้องอยู่ในเดือนเดียวกับ "ตอนนี้" เสมอ (เดิมล้มถ้ารันช่วง 30 วินาทีแรกของเดือน)
+const monthStartBkk = now => { const d = new Date(now + 7 * 36e5); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 7 * 36e5; };
+
 test('profit forecast skips ticked accounts and projects numbers after the promos end', async () => {
-  const t = await makeEnv({ K: 'k' }), now = Date.now(), at = now - 30e3, D = t.DB.raw; // 30 วินาทีก่อน: ไม่ข้ามต้นเดือน (เดิม 1 ชม. ล้มช่วงชั่วโมงแรกของเดือน)
+  const t = await makeEnv({ K: 'k' }), now = Date.now(), at = Math.max(monthStartBkk(now) + 1, now - 30e3), D = t.DB.raw; // 30 วินาทีก่อน: ไม่ข้ามต้นเดือน (เดิม 1 ชม. ล้มช่วงชั่วโมงแรกของเดือน)
   const m = addModel(t.DB, { name: 'Promo model', base_url: 'http://x' });
   D.prepare('UPDATE models SET promo_pct=50, promo_mult=0.5, use_mult=1 WHERE id=?').run(m.id); // ลดราคา 50% + นับลิมิตครึ่งเดียว (ไม่ตั้งวันจบ)
   for (const [k, v] of [['promo_until', String(now + 5 * 864e5)], ['promo_xweek', '2'], ['promo_x4h', '2']]) D.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(k, v); // ลิมิตสัปดาห์ ×2 อีก 5 วัน

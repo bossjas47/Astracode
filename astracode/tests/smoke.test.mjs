@@ -48,7 +48,10 @@ test('ensureCols adds only what is missing (old schema is upgraded on the first 
   const cols = t.DB.raw.prepare("SELECT name FROM pragma_table_info('api_keys')").all().map(x => x.name);
   assert.ok(cols.includes('ip_allow')); assert.ok(t.DB.raw.prepare("SELECT 1 FROM sqlite_master WHERE name='api_log'").get());
   assert.ok(t.DB.raw.prepare("SELECT name FROM pragma_table_info('models')").all().some(x => x.name === 'idle_s'));
-  assert.equal(stmts.filter(s => /^ALTER TABLE/.test(s)).length, 2, 'only the two missing columns were altered');
+  // นับเฉพาะ ALTER ของรายการ NEW_COLS (โมดูลอื่นที่โหลดแบบ lazy อาจลองเพิ่มคอลัมน์ของตัวเองตามจังหวะ ทำให้นับทั้งหมดแล้วผลไม่แน่นอน)
+  const { NEW_COLS } = await import('../src/core.js'), mine = new Set(NEW_COLS.map(([tb, c]) => tb + '.' + c));
+  const alters = stmts.map(s => /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(s)).filter(Boolean).map(m => m[1] + '.' + m[2]).filter(x => mine.has(x));
+  assert.deepEqual(alters.sort(), ['api_keys.ip_allow', 'models.idle_s'], 'only the two missing columns were altered');
 });
 
 test('versioned assets: ?v= files are cached immutable, others untouched', async () => {

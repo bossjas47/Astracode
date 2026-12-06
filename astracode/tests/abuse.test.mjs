@@ -38,12 +38,12 @@ test('/api/signal stores a device fingerprint, and admin scan/case/ban works end
   // non-admin ถูกปฏิเสธ
   assert.equal((await t.json('/api/admin/abuse/scan', { cookie: a.cookie })).status, 403);
   // บันทึกเคส + แบนทั้งวง
-  const saved = await t.json('/api/admin/abuse/case', { method: 'POST', cookie: adm.cookie, body: { ids, label: 'Tenixe ring', ban: true } });
+  const saved = await t.json('/api/admin/abuse/case', { method: 'POST', cookie: adm.cookie, body: { ids, label: 'Duplicate signup ring', ban: true } });
   assert.equal(saved.status, 200); assert.equal(saved.data.banned, true);
   for (const u of [a, b]) assert.equal(t.DB.raw.prepare('SELECT banned,no_report FROM users WHERE id=?').get(u.id).banned, 1);
   assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM sessions WHERE user_id=?').get(a.id).n, 0, 'sessions cut');
   const cases = await t.json('/api/admin/abuse/cases', { cookie: adm.cookie });
-  assert.equal(cases.data.cases.length, 1); assert.equal(cases.data.cases[0].label, 'Tenixe ring');
+  assert.equal(cases.data.cases.length, 1); assert.equal(cases.data.cases[0].label, 'Duplicate signup ring');
 });
 
 test('recordSignal captures the full IP from the request header on login, admin only', async () => {

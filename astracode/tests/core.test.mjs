@@ -629,7 +629,7 @@ test('admin profit forecast: plan subscribers get a projected cost to the end of
   }
   const use = (x, cost, ago, units = cost) => t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,?,?,?,?,?,?)').run(x.id, 1, 1, 1, 0, units, cost, now - ago);
   for (let i = 1; i <= 7; i++) use(u, 40, i * DAYMS - 3600e3); // 40 บาท/วัน เกินเพดาน 10 บาท/วัน
-  use(g, 5, 30e3); // 30 วินาทีก่อน: อยู่ในเดือนนี้เสมอ (เดิม 1 ชม. ล้มช่วงชั่วโมงแรกของเดือน)
+  use(g, 5, Math.min(30e3, now - (Date.UTC(new Date(now + 7 * 36e5).getUTCFullYear(), new Date(now + 7 * 36e5).getUTCMonth(), 1) - 7 * 36e5) - 1)); // 30 วินาทีก่อน แต่ไม่ย้อนข้ามต้นเดือนไทย: อยู่ในเดือนนี้เสมอ (เดิม 1 ชม. ล้มช่วงชั่วโมงแรกของเดือน)
   t.DB.raw.prepare("INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,0,'wallet','m',?)").run(u.id, -12, now - 30e3);
   const p = (await t.json('/api/admin/profit?days=7', { cookie: adm.cookie })).data, f = p.forecast;
   assert.ok(p.total.earned >= 12, 'wallet kind counts toward profit: ' + p.total.earned);
