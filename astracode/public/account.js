@@ -152,7 +152,7 @@ PAGES.account = async function account() {
 
     <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`);
 
-  const doOut = async () => { await api('/logout', { method: 'POST' }); me = null; go('/'); };
+  const doOut = async () => { await api('/logout', { method: 'POST' }); me = null; kcClear(); go('/'); };
   $('#outTop').onclick = doOut;
   app.querySelectorAll('[data-subrenew]').forEach(c => c.onchange = async () => { try { await api(`/subs/${c.dataset.subrenew}/renew`, { method: 'POST', body: { on: c.checked } }); toast(c.checked ? 'เปิดต่ออายุอัตโนมัติใบนี้แล้ว' : 'ปิดต่ออายุอัตโนมัติใบนี้แล้ว', 'ok'); } catch (e) { c.checked = !c.checked; toast(e.message, 'bad'); } });
   app.querySelectorAll('[data-subprim]').forEach(b => b.onclick = async () => { try { await api(`/subs/${b.dataset.subprim}/primary`, { method: 'POST' }); toast('ตั้งเป็นใบหลักแล้ว', 'ok'); await loadMe(); go('/account'); } catch (e) { toast(e.message, 'bad'); } });

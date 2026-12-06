@@ -54,7 +54,7 @@ async function api(path, opt = {}) {
   const pre = !opt.method && !opt.body && window.__pre?.[path]; if (pre) delete window.__pre[path]; // คำขอที่ theme.js เริ่มไว้ตั้งแต่หัวหน้า (ใช้ครั้งเดียว)
   const r = (pre && await pre.catch(() => null)) || await fetch('/api' + path, opt);
   const json = r.headers.get('content-type')?.includes('json'), d = json ? await r.json().catch(() => null) : null;
-  if (r.status === 401) me = null;
+  if (r.status === 401) { me = null; kcClear(); } // session หมด: ลบแคชแชตในเครื่องด้วย
   if (!r.ok) { // ไม่ใช่ JSON = error จาก Vercel/Cloudflare เอง โชว์รหัสกับต้นข้อความไว้หาสาเหตุ
     const raw = json ? '' : (await r.text().catch(() => '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
     errNote(`API ${opt.method || 'GET'} ${path.split('?')[0]} → ${r.status} ${d?.error || raw || ''}`);
@@ -445,7 +445,7 @@ function acctMenu(btn, host) {
     close();
     if (it.dataset.ap === 'settings') { e.preventDefault(); settingsSheet(); }
     if (it.dataset.ap === 'bug') { e.preventDefault(); bugSheet(); }
-    if (it.dataset.ap === 'out') { e.preventDefault(); await api('/logout', { method: 'POST' }).catch(() => {}); me = null; go('/'); }
+    if (it.dataset.ap === 'out') { e.preventDefault(); await api('/logout', { method: 'POST' }).catch(() => {}); me = null; kcClear(); go('/'); }
   };
 }
 // ตั้งค่า (ทุกหน้า): แพลน, เติมเงิน, ลิมิต, บัญชี, แชต (ถังขยะ/ข้อความที่บันทึก), นักพัฒนา, แอปคอม, ช่วยเหลือ, ภาษา
@@ -731,7 +731,19 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   draw();
 }
-const loadMe = async () => { me = await api('/me').catch(() => null); if (me?.plan) me.plan = biLang(me.plan); try { me ? localStorage.setItem('li', '1') : localStorage.removeItem('li'); } catch { /* ไม่มีที่เก็บ */ } }; // li = เคยล็อกอิน: theme.js ขอข้อมูลแชตล่วงหน้าเฉพาะคนที่ล็อกอิน
+// แคชแชตในเครื่อง: เปิดแชตเก่าได้ทันทีจากข้อมูลในเบราว์เซอร์ แล้วอัปเดตจากเซิร์ฟเวอร์ตามหลัง
+// เก็บ 20 แชตล่าสุดของบัญชีที่ล็อกอินอยู่ · ลบทั้งหมดเมื่อออกจากระบบ, session หมด หรือเปลี่ยนบัญชี (เครื่องที่ใช้ร่วมกัน)
+const KC = 'kc:', KC_MAX = 20, KC_BYTES = 3e5;
+const kcClear = () => { try { Object.keys(localStorage).filter(k => k.startsWith(KC)).forEach(k => localStorage.removeItem(k)); } catch { /* ไม่มีที่เก็บ */ } };
+const kcRaw = id => { try { return localStorage.getItem(KC + 'c' + id); } catch { return null; } };
+const kcPut = (id, list) => { try {
+  let idx = JSON.parse(localStorage.getItem(KC + 'idx') || '[]').filter(x => x !== id); const s = JSON.stringify(list);
+  if (list.at(-1)?.role !== 'assistant' || s.length > KC_BYTES) { localStorage.removeItem(KC + 'c' + id); return localStorage.setItem(KC + 'idx', JSON.stringify(idx)); } // ข้อความล่าสุดยังไม่มีคำตอบ = ไม่เก็บ (กันต่อสตรีมซ้ำจากข้อมูลเก่า)
+  idx.unshift(id); for (const old of idx.splice(KC_MAX)) localStorage.removeItem(KC + 'c' + old);
+  localStorage.setItem(KC + 'c' + id, s); localStorage.setItem(KC + 'idx', JSON.stringify(idx));
+} catch { kcClear(); } }; // ที่เก็บเต็ม: ล้างแคชทั้งหมด
+const kcOwner = () => { try { if (!me || localStorage.getItem(KC + 'own') !== me.email) { kcClear(); if (me) localStorage.setItem(KC + 'own', me.email); } } catch { /* */ } };
+const loadMe = async () => { me = await api('/me').catch(() => null); kcOwner(); if (me?.plan) me.plan = biLang(me.plan); try { me ? localStorage.setItem('li', '1') : localStorage.removeItem('li'); } catch { /* ไม่มีที่เก็บ */ } }; // li = เคยล็อกอิน: theme.js ขอข้อมูลแชตล่วงหน้าเฉพาะคนที่ล็อกอิน
 
 function meters(u) {
   const m = (label, p, reset) => `<div class="meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" title="รีเซ็ต ${when(reset)}">${label} ${p}%<div class="track"><div class="fill" style="width:${p}%"></div></div></div>`;

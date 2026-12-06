@@ -50,7 +50,7 @@ components:
 
 Premium noir. The app sits on pure black; surfaces are separated by white hairlines at 8–18% rather than by grey fills. Ink is near-white, primary actions are white pills, secondary actions are hairline pills. Colour is never decoration: green/amber/red for live status, a white "ใหม่" tag, amber "กำลังอัปเดต", red for an offer's countdown, and Kyber's spectrum only on quota meters. Dark is the default theme; the light theme stays available and keeps the same structure on a cool white ground.
 
-Layering: `public/style.css` holds the base system; `public/ui25.css` is the Noir layer loaded after it on every page.
+Layering: one file, `public/style.css`. It keeps the old load order as sections marked `==== name.css ====`: base system, then the Noir layer (ui25), ui3, and the Kyber 4 layers (ui4-*). Later sections override earlier ones, so add new rules to the section they belong to or at the end.
 
 ## Colors
 

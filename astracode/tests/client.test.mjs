@@ -233,3 +233,18 @@ test('usage panel: rows per agent, legacy events stay unknown (null, not 0), cac
   const c = u.useAgg(u.chatUseItems([{ role: 'user' }, { role: 'assistant', model: 'X', tin: 100, tout: 5, tcr: null }, { role: 'assistant', model: 'X', tin: 50, tout: 5, tcr: 40, pct: 0.2 }, { role: 'assistant', model: 'Y · Agent', tin: null, tout: null }]));
   assert.deepEqual(c.rows.map(r => [r.name, r.calls, r.tin, r.tcr, r.tinc, r.pct]), [['X', 2, 150, 40, 50, 0.2]]);
 });
+
+test('local chat cache keeps the 20 newest answered chats and is wiped on logout or account change', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
+  const store = new Map(), ls = new Proxy({ getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }, { ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
+  const src = app.slice(app.indexOf("const KC = 'kc:'"), app.indexOf('const loadMe'));
+  const k = new Function('localStorage', 'me', src + '\nreturn { kcClear, kcRaw, kcPut, kcOwner, setMe: v => { me = v; } };')(ls, { email: 'a@x.test' });
+  const done = [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }];
+  k.kcOwner(); for (let i = 1; i <= 22; i++) k.kcPut(i, done);
+  assert.equal(k.kcRaw(1), null); assert.equal(k.kcRaw(2), null); assert.equal(k.kcRaw(22), JSON.stringify(done));
+  k.kcPut(22, [{ role: 'user', content: 'still waiting' }]); assert.equal(k.kcRaw(22), null, 'an unanswered chat is not cached');
+  k.kcPut(21, [{ role: 'assistant', content: 'x'.repeat(4e5) }]); assert.equal(k.kcRaw(21), null, 'a very large chat is not cached');
+  k.setMe({ email: 'b@x.test' }); k.kcOwner(); assert.equal(k.kcRaw(20), null, 'another account never sees the previous cache');
+  k.kcPut(5, done); k.kcClear(); assert.equal([...store.keys()].filter(x => x.startsWith('kc:')).length, 0);
+  assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\); me = null; kcClear\(\)/); assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
+});
