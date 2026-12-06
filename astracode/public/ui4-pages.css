@@ -263,3 +263,36 @@
 .k4-tool .kc-tool { border-radius: 18px; }
 .k4-tool > p.muted:last-child, .k4-tool > .muted.k4-note { font-size: 14px; color: var(--ash); }
 @media (max-width: 860px) { .k4-tool > :is(.shop-hero, .meet-h, .kc-top) { padding: 36px 0 24px; margin-bottom: 24px; } }
+/* phone review: one hologram primary, open gates/sections on the ground, flush labels, custom select chevron */
+.view .btn.k4-pri { border: 1.5px solid transparent; color: var(--on-porcelain); background: linear-gradient(var(--porcelain), var(--porcelain)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+.k4-pg label { margin-left: 0; }
+.view .k4-pg select { -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239a9a9a' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 38px; text-overflow: ellipsis; }
+.k4-tool :is(input, select, textarea):not([type=checkbox]):not([type=color]) { min-height: 48px; font-size: 16px; }
+.view .k4-tool :is(.card.meet-sum, .card.meet-tr, .card.k4-gate, .card.site-help) { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 32px 0; margin: 0; text-align: left; }
+.view .k4-tool > header + :is(.card.meet-sum, .card.k4-gate) { border-top: 0; padding-top: 0; }
+.k4-tool .k4-gate > :is(h2, b:first-child) { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--porcelain); margin: 0 0 10px; }
+.k4-tool .k4-gate > p { margin: 0 0 20px; max-width: 40em; font-size: 15px; }
+.k4-tool .k4-gate .row { justify-content: flex-start; }
+.k4-tool .sheet-form { padding: 0; }
+.k4-tool .k4-open > summary { min-height: 44px; color: var(--porcelain); font-size: 22px; } .k4-tool .k4-open > summary b { font-weight: 600; letter-spacing: -.02em; }
+.k4-tool .site-help pre { border: 1px solid var(--hair); background: rgba(var(--ov), .03); }
+.k4-tool .meet-note, .k4-tool .k4-empty { text-align: left; }
+.k4-tool .k4-empty { margin: 20px 0; }
+.k4-tool .meet-search { border-top: 1px solid var(--hair); margin: 24px 0 8px; padding-top: 24px; }
+.k4-fields { display: flex; flex-wrap: wrap; gap: 6px; } .k4-fields:empty { display: none; }
+.k4-fields span { flex: 1 0 100%; font-size: 14px; }
+.k4-fields i { font-style: normal; font-size: 13px; color: var(--porcelain); border: 1px solid rgba(var(--ov), .18); border-radius: 99px; padding: 3px 10px; }
+.k4-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px; margin: 6px 0 0; padding: 20px; border: 1px dashed rgba(var(--ov), .24) !important; border-radius: 18px; text-align: center; color: var(--ash); font-size: 14px; cursor: pointer; }
+.k4-drop b { display: inline-flex; align-items: center; gap: 8px; color: var(--porcelain); font-size: 16px; font-weight: 600; }
+.k4-drop:hover, .k4-drop.on { border-color: var(--porcelain) !important; background: rgba(var(--ov), .03); }
+.k4-drop:focus-within { outline: 2px solid var(--porcelain); outline-offset: 2px; }
+.k4-sup .chips { padding: 0; margin: 0; } .k4-sup .chips .btn { border-radius: 99px; }
+.k4-end-sm h2 { font-size: clamp(28px, 3.6vw, 44px); max-width: 18em; }
+.k4-ar .ar-pk { display: grid; gap: 6px; margin: 0; font-size: 14px; color: var(--ash); }
+.k4-ar .ar-opts { align-items: stretch; } .k4-ar #arn { width: 100%; min-height: 48px; }
+.k4-ar .ar-blind { margin: 6px 0 0; color: var(--porcelain); font-size: 15px; }
+.k4-ar .ar-box { border-color: transparent; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 10s linear infinite; box-shadow: 0 18px 50px -24px rgba(169, 173, 255, .5); }
+.k4-ar .ar-go { gap: 12px; } .k4-ar .ar-go small { flex: 1 1 0; min-width: 0; font-size: 13px; line-height: 1.5; }
+@media (max-width: 860px) { .k4-dev #pg.form2 { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .view .btn.k4-pri, .k4-ar .ar-box { animation: none !important; } }
+@media (max-width: 860px) { .k4-tool .form2 { grid-template-columns: minmax(0, 1fr); } }

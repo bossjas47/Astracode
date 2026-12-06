@@ -265,7 +265,7 @@ PAGES.support = async () => {
   }
   const list = await api('/tickets');
   page(nav() + `<div class="wrap k4-pg k4-sup"><section class="k4-ph"><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
-    <div class="k4-cta"><a class="btn blue fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></section>
+    <div class="k4-cta"><a class="btn blue k4-pri fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></section>
     ${k4Sec('ตอบจากข้อมูลบัญชีของคุณ', 'เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้', `<div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla"></div>`, ' id="hlp"')}
     ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
       <div class="err" id="e"></div><button class="btn blue">Submit</button></form>`)}
@@ -289,12 +289,12 @@ PAGES.security = async () => { // หน้าความปลอดภัย�
     ${S('การเข้ารหัสและบัญชี', ['เชื่อมต่อผ่าน HTTPS ทุกหน้า', 'โทเคนที่คุณเชื่อมต่อ (เช่น GitHub, Connector) ถูกเข้ารหัสด้วย AES-GCM ก่อนเก็บ', 'รหัสผ่านไม่ถูกเก็บในระบบของเรา (ใช้ระบบยืนยันตัวตนของ Firebase) · รองรับยืนยันตัวตน 2 ขั้น (แอป Authenticator) และ Passkey', 'ดูอุปกรณ์ที่ล็อกอินอยู่และสั่งออกจากระบบทุกเครื่องได้ที่หน้าบัญชี'])}
     ${S('สำหรับทีมและบริษัท', ['หัวหน้าทีมเห็นสัดส่วนการใช้งานของสมาชิก ส่งออกเป็น Excel ได้ และตั้งเพดานการใช้รายคนได้', 'หัวหน้าทีมปิดสิทธิ์ใช้ API ของสมาชิก และเพิกถอน API key ได้ทันที', 'มีประวัติการจัดการทีม (เพิ่ม/ลบสมาชิก เปลี่ยนสิทธิ์) ให้หัวหน้าทีมตรวจสอบ', 'หัวหน้าทีมและสมาชิก<b>ไม่เห็นแชตส่วนตัวของกันและกัน</b> · แชร์เฉพาะ Workspace ที่เลือกแชร์ให้ทีม'])}
     ${S('หน้าเว็บที่ AI สร้าง (Artifact)', ['เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที', 'โค้ดในหน้านั้นรันแยกจากบัญชีของคุณ (sandbox) อ่าน cookie หรือเรียกบัญชีของคุณไม่ได้', 'เว็บที่เผยแพร่ด้วย Kyber Sites (/s/...) รันแบบ sandbox เหมือนกัน คนเข้าชมไม่เสี่ยงโดนขโมยบัญชี Kyber · เว็บที่มีช่องรหัสผ่านเผยแพร่ไม่ได้ · ทุกเว็บมีปุ่มรายงาน'])}
-    <p class="k4-note" style="padding:28px 0 32px;border-top:1px solid var(--hair);margin:0;max-width:none">มีคำถามเรื่องความปลอดภัยหรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ <a href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a> หรือ <a href="/support">ส่งเรื่อง</a></p>${footer()}</div>`);
+    <section class="k4-end k4-end-sm"><h2>มีคำถามเรื่องความปลอดภัย <span>หรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ</span></h2><div class="k4-cta"><a class="btn blue k4-pri" href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a><a class="btn out" href="/support">ส่งเรื่อง</a></div></section>${footer()}</div>`);
 };
 PAGES.gallery = async () => { // แกลเลอรีสาธารณะ: Artifact ที่เจ้าของเลือกโชว์
   const list = await api('/gallery').catch(() => []);
   page(nav() + `<div class="wrap k4-pg"><section class="k4-ph k4-gph"><div><h1 class="k4-h1">แกลเลอรีผลงาน AI</h1><p class="k4-lead">หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
-    <div class="k4-cta"><a class="btn blue" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></div></div>
+    <div class="k4-cta"><a class="btn blue k4-pri" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></div></div>
     <div class="k4-how"><div><i>1</i><span>สร้าง <b>Artifact</b> ในแชต</span></div><div><i>2</i><span>เลือก <b>"แสดงในแกลเลอรี"</b> ตอนแชร์</span></div><div><i>3</i><span>เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที</span></div></div></section>
     ${k4Sec('ผลงานล่าสุด', `<p>Artifact ที่เจ้าของเลือกโชว์</p><p class="k4-cnt">${list.length} ชิ้น</p>`, list.length ? `<div class="gal">${list.map(a => `<a class="gal-card" href="/a/${encodeURIComponent(a.token)}" target="_blank" rel="noopener"><span class="gal-ic">${ic('code')}</span><b>${esc(a.title)}</b><small class="muted">${when(a.updated_at)}</small></a>`).join('')}</div>` : '<p class="k4-tx">ยังไม่มีผลงานในแกลเลอรี · สร้าง Artifact ในแชตแล้วเลือก "แสดงในแกลเลอรี" ตอนแชร์</p>')}${footer()}</div>`);
 };
@@ -384,10 +384,10 @@ PAGES.sites = async () => {
     <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} คัดลอกลิงก์</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} อัปเดตจากต้นทาง</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ข้อความ${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} AI และข้อมูล</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} จัดการ</button></div></article>`;
   page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>เว็บของฉัน</h1><p class="muted">เว็บที่คุณเผยแพร่จากหน้า Code หรือ Artifact · ใครมีลิงก์ก็เปิดได้</p>
     ${d.paid ? `<p class="site-quota">ใช้ไป <b>${d.sites.length}</b> จาก <b>${d.quota}</b> เว็บ</p>` : ''}</header>
-    ${!d.paid ? `<div class="card"><p>เผยแพร่เว็บใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`
+    ${!d.paid ? `<div class="card k4-gate"><p>เผยแพร่เว็บใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue k4-pri" href="/plans">ดูแพลน</a></div>`
       : d.sites.length ? d.sites.map(card).join('')
-      : `<div class="card site-empty"><h2>ยังไม่มีเว็บ</h2><p class="muted">ให้ AI ทำเว็บก่อน แล้วกดปุ่ม <b>เผยแพร่</b> ที่หน้า Code หรือปุ่มแชร์ของ Artifact ในแชต</p><div class="row"><a class="btn blue" href="/code">${ic('code', 'sm')} ไปหน้า Code</a><a class="btn out" href="/chat">${ic('sparkles', 'sm')} สร้างในแชต</a></div></div>`}
-    <details class="card site-help"><summary><b>ฟอร์มติดต่อทำยังไง</b></summary><p class="muted">ฟอร์มในเว็บที่ส่งไปที่ <code>__form</code> จะเข้ากล่องข้อความของเว็บนั้น เช่น</p><pre><code>${esc('<form method="post" action="__form">\n  <input name="email" type="email" required>\n  <textarea name="message"></textarea>\n  <input name="_gotcha" style="display:none">\n  <input type="hidden" name="_next" value="thanks.html">\n  <button>ส่ง</button>\n</form>')}</code></pre><p class="muted">บอก AI ว่า "ทำฟอร์มติดต่อส่งไปที่ __form" ก็ได้ · เว็บรันแยกจากบัญชี Kyber (sandbox) ข้อมูลที่เก็บใน localStorage / cookie จึงหายเมื่อปิดหน้า และห้ามมีช่องรหัสผ่าน</p></details>
+      : `<div class="card site-empty k4-gate"><h2>ยังไม่มีเว็บ</h2><p class="muted">ให้ AI ทำเว็บก่อน แล้วกดปุ่ม <b>เผยแพร่</b> ที่หน้า Code หรือปุ่มแชร์ของ Artifact ในแชต</p><div class="row"><a class="btn blue k4-pri" href="/code">${ic('code', 'sm')} ไปหน้า Code</a><a class="btn out" href="/chat">${ic('sparkles', 'sm')} สร้างในแชต</a></div></div>`}
+    <details class="card site-help k4-open" open><summary><b>ฟอร์มติดต่อทำยังไง</b></summary><p class="muted">ฟอร์มในเว็บที่ส่งไปที่ <code>__form</code> จะเข้ากล่องข้อความของเว็บนั้น เช่น</p><pre><code>${esc('<form method="post" action="__form">\n  <input name="email" type="email" required>\n  <textarea name="message"></textarea>\n  <input name="_gotcha" style="display:none">\n  <input type="hidden" name="_next" value="thanks.html">\n  <button>ส่ง</button>\n</form>')}</code></pre><p class="muted">บอก AI ว่า "ทำฟอร์มติดต่อส่งไปที่ __form" ก็ได้ · เว็บรันแยกจากบัญชี Kyber (sandbox) ข้อมูลที่เก็บใน localStorage / cookie จึงหายเมื่อปิดหน้า และห้ามมีช่องรหัสผ่าน</p></details>
     ${footer()}</div>`);
   const find = id => d.sites.find(s => s.id === +id);
   app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
@@ -428,15 +428,15 @@ PAGES.meetings = async () => {
   const d = await api('/meetings');
   const row = m => `<a class="card meet-row" href="/meetings?id=${m.id}"><span class="site-ic">${ic('mic')}</span><span class="meet-name"><b>${esc(m.title)}</b><small class="muted">${when(m.created_at)} · ${meetDur(m.dur)}</small></span><span class="pill ${MEET_ST[m.status]?.[0] || ''}">${MEET_ST[m.status]?.[1] || esc(m.status)}</span></a>`;
   page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>AI ประชุม</h1><p class="muted">อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดความแยกคนพูด สรุป ข้อตกลง และงานที่ต้องทำ</p></header>
-    ${d.ready === false ? '<div class="card"><p class="muted">ยังไม่เปิดใช้ AI ประชุม (รอผู้ดูแลตั้งค่า)</p></div>' : `<div class="meet-start">
-      <button type="button" class="btn blue meet-big" id="mrec">${ic('mic')} เริ่มอัดประชุม</button>
+    ${d.ready === false ? '<div class="card k4-gate"><p class="muted">ยังไม่เปิดใช้ AI ประชุม (รอผู้ดูแลตั้งค่า)</p></div>' : `<div class="meet-start">
+      <button type="button" class="btn blue k4-pri meet-big" id="mrec">${ic('mic')} เริ่มอัดประชุม</button>
       <label class="btn out meet-big">${ic('clip')} อัปไฟล์เสียง/วิดีโอ<input type="file" id="mfile" accept="audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav" hidden></label>
       <input id="mtitle" maxlength="100" placeholder="ชื่อการประชุม (ไม่ใส่ก็ได้ AI ตั้งให้)" aria-label="ชื่อการประชุม"></div>
       <div id="mrecbox"></div>`}
     <div class="row meet-search"><input type="search" id="mq" placeholder="ค้นหาในทุกการประชุม เช่น ชื่อคน หัวข้อ" aria-label="ค้นหาการประชุม"></div>
-    <div id="mlist">${d.items.length ? d.items.map(row).join('') : '<p class="muted" style="text-align:center;margin:24px 0">ยังไม่มีการประชุม</p>'}</div>
+    <div id="mlist">${d.items.length ? d.items.map(row).join('') : '<p class="muted k4-empty">ยังไม่มีการประชุม</p>'}</div>
     <p class="muted meet-note">หักลิมิตแพลนตามความยาวเสียง · ไฟล์เสียงเก็บ 30 วัน บทถอดความเก็บจนกว่าคุณจะลบ</p>${footer()}</div>`);
-  let tq; $('#mq').oninput = e => { clearTimeout(tq); tq = setTimeout(async () => { const q = e.target.value.trim(); const r = q ? await api('/meetings?q=' + encodeURIComponent(q)) : d; $('#mlist').innerHTML = r.items.map(row).join('') || '<p class="muted" style="text-align:center">ไม่พบ</p>'; }, 300); };
+  let tq; $('#mq').oninput = e => { clearTimeout(tq); tq = setTimeout(async () => { const q = e.target.value.trim(); const r = q ? await api('/meetings?q=' + encodeURIComponent(q)) : d; $('#mlist').innerHTML = r.items.map(row).join('') || '<p class="muted k4-empty">ไม่พบ</p>'; }, 300); };
   if (d.ready === false) return;
   $('#mfile').onchange = e => { const f = e.target.files[0]; if (f) meetFileSheet(f); e.target.value = ''; };
   $('#mrec').onclick = () => meetStartRec();
@@ -530,9 +530,9 @@ PAGES.bots = async () => {
   if (id) return botEdit(id);
   const d = await api('/bots');
   page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>บอทตอบแชตร้าน</h1><p class="muted">AI ตอบลูกค้าบนเว็บของคุณ 24 ชม. จากข้อมูลร้านที่คุณสอน ไม่แน่ใจก็ขอเบอร์ลูกค้าส่งให้คุณทางอีเมล</p></header>
-    ${!d.paid ? `<div class="card"><p>ใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`
+    ${!d.paid ? `<div class="card k4-gate"><p>ใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue k4-pri" href="/plans">ดูแพลน</a></div>`
       : `${d.bots.map(b => `<a class="card meet-row" href="/bots?id=${b.id}"><span class="site-ic" style="background:${esc(b.color)};color:#fff">${ic('msg')}</span><span class="meet-name"><b>${esc(b.name)}</b><small class="muted">${b.chats.toLocaleString(LOC)} บทสนทนา${b.leads ? ` · <b class="bad">${b.leads} ลูกค้ารอติดต่อกลับ</b>` : ''}</small></span><span class="pill ${b.on ? 'ok' : ''}">${b.on ? 'เปิด' : 'ปิด'}</span></a>`).join('')}
-      ${d.bots.length < d.max ? `<button type="button" class="btn blue meet-big" id="bnew" style="width:100%;margin-top:12px">${ic('plus')} สร้างบอทใหม่</button>` : ''}`}
+      ${d.bots.length < d.max ? `<button type="button" class="btn blue k4-pri meet-big" id="bnew" style="width:100%;margin-top:12px">${ic('plus')} สร้างบอทใหม่</button>` : ''}`}
     <p class="muted meet-note">หักลิมิตแพลนของคุณตามที่บอทตอบ · ลูกค้าแต่ละคนถามได้ 30 ข้อความ/ชม.</p>${footer()}</div>`);
   $('#bnew')?.addEventListener('click', () => sheet('สร้างบอท', `<div class="sheet-form"><label>ชื่อร้าน<input id="bnn" maxlength="60" placeholder="เช่น ร้านกาแฟบ้านนก"></label><label>ข้อมูลร้าน (เวลาเปิด ราคา เมนู ที่อยู่ การจัดส่ง นโยบายคืนของ)<textarea id="bnk" rows="6" placeholder="เปิดทุกวัน 8:00-18:00&#10;ลาเต้ 60 บาท อเมริกาโน่ 50 บาท&#10;ส่งฟรีในระยะ 3 กม."></textarea></label><button type="button" class="btn blue" id="bns">สร้าง</button></div>`, (dd, close) => {
     dd.querySelector('#bns').onclick = async e => { e.target.disabled = true; try { const b = await api('/bots', { method: 'POST', body: { name: dd.querySelector('#bnn').value, knowledge: dd.querySelector('#bnk').value } }); close(); go('/bots?id=' + b.id); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } };
@@ -587,14 +587,14 @@ PAGES.extract = async () => {
   const id = +qs().get('id'); if (id) return exJob(id);
   const d = await api('/extract');
   page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>ดึงข้อมูลเอกสาร</h1><p class="muted">ใส่ใบเสร็จ สลิป ใบแจ้งหนี้ หรือนามบัตรทีละเยอะ (สูงสุด 200 ไฟล์) ได้ตาราง Excel ที่แยกช่องให้ครบ</p></header>
-    ${!d.ready ? '<div class="card"><p class="muted">แพลนของคุณยังไม่มีโมเดลที่อ่านรูปได้</p><a class="btn blue" href="/plans">ดูแพลน</a></div>' : `<section class="card meet-sum"><h2>งานใหม่</h2><div class="sheet-form">
+    ${!d.ready ? '<div class="card k4-gate"><p class="muted">แพลนของคุณยังไม่มีโมเดลที่อ่านรูปได้</p><a class="btn blue k4-pri" href="/plans">ดูแพลน</a></div>' : `<section class="card meet-sum"><h2>งานใหม่</h2><div class="sheet-form">
       <label>ชนิดเอกสาร<select id="xk">${Object.entries(d.kinds).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}<option value="custom">กำหนดช่องเอง</option></select></label>
-      <small class="muted" id="xf"></small><label id="xcl" hidden>ชื่อช่อง (คั่นด้วย , )<input id="xc" placeholder="ชื่อสินค้า, ราคา, จำนวน"></label>
-      <label class="btn blue meet-big ex-drop" id="xdrop">${ic('clip')} เลือกไฟล์ หรือลากมาวางที่นี่<input type="file" id="xfile" multiple accept="image/*,application/pdf" hidden></label></div></section>`}
+      <small class="muted k4-fields" id="xf"></small><label id="xcl" hidden>ชื่อช่อง (คั่นด้วย , )<input id="xc" placeholder="ชื่อสินค้า, ราคา, จำนวน"></label>
+      <label class="ex-drop k4-drop" id="xdrop"><b>${ic('clip')} เลือกไฟล์ หรือลากมาวางที่นี่</b><small>รูปและ PDF · PDF อ่าน 2 หน้าแรก</small><input type="file" id="xfile" multiple accept="image/*,application/pdf" hidden></label></div></section>`}
     <section class="card meet-sum"><h2>งานก่อนหน้า</h2>${d.jobs.length ? d.jobs.map(j => `<a class="meet-row ex-row" href="/extract?id=${j.id}"><span class="meet-name"><b>${esc(j.title)}</b><small class="muted">${when(j.created_at)} · ${j.n} ไฟล์</small></span>${ic('right', 'sm')}</a>`).join('') : '<p class="muted">ยังไม่มี</p>'}</section>
     <p class="muted meet-note">หักลิมิตแพลนตามจำนวนไฟล์ · ตรวจตัวเลขสำคัญก่อนใช้งานจริงเสมอ</p>${footer()}</div>`);
   if (!d.ready) return;
-  const k = $('#xk'), show = () => { const c = k.value === 'custom'; $('#xcl').hidden = !c; $('#xf').textContent = c ? '' : 'ช่องที่ได้: ' + d.kinds[k.value].fields.join(' · '); }; k.onchange = show; show();
+  const k = $('#xk'), show = () => { const c = k.value === 'custom'; $('#xcl').hidden = !c; $('#xf').innerHTML = c ? '' : '<span>ช่องที่ได้</span>' + d.kinds[k.value].fields.map(f => `<i>${esc(f)}</i>`).join(''); }; k.onchange = show; show();
   const start = async files => {
     files = [...files].filter(f => f.type.startsWith('image/') || /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)).slice(0, 200); if (!files.length) return toast('เลือกรูปหรือ PDF', 'bad');
     try { const j = await api('/extract', { method: 'POST', body: { kind: k.value, fields: k.value === 'custom' ? $('#xc').value.split(/[,\n]/) : undefined } }); exPending = files; history.pushState(null, '', '/extract?id=' + j.id); exJob(j.id); /* ไม่โหลดหน้าใหม่: ไฟล์ที่เลือกยังอยู่ในหน่วยความจำ */ } catch (x) { toast(x.message, 'bad'); }
@@ -679,7 +679,7 @@ PAGES.translate = async () => {
       <div class="form2"><div><label>แปลเป็น<select id="tto">${Object.entries(d.langs).map(([k, v]) => `<option value="${k}" ${k === (LOC.startsWith('th') ? 'en' : 'th') ? 'selected' : ''}>${{ th: 'ไทย', en: 'อังกฤษ', zh: 'จีน', ja: 'ญี่ปุ่น', ko: 'เกาหลี', vi: 'เวียดนาม', lo: 'ลาว', my: 'พม่า', km: 'เขมร', ms: 'มาเลย์', id: 'อินโดนีเซีย', fr: 'ฝรั่งเศส', de: 'เยอรมัน', es: 'สเปน', ru: 'รัสเซีย', ar: 'อาหรับ', hi: 'ฮินดี' }[k] || v}</option>`).join('')}</select></label></div>
       <div><label>โมเดล<select id="tmod"><option value="">ถูกที่สุดในแพลน</option>${d.models.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div></div>
       <label>คลังคำศัพท์ของคุณ (ไม่บังคับ · บรรทัดละคำ คำเดิม=คำแปล)<textarea id="tgl" rows="3" placeholder="ร้านนก=Nok Shop&#10;ใบเสนอราคา=Quotation">${esc(gl)}</textarea></label>
-      <label class="btn blue meet-big ex-drop" id="tdrop">${ic('clip')} เลือกไฟล์ .docx .pptx .xlsx<input type="file" id="tfile" multiple accept=".docx,.pptx,.xlsx" hidden></label>
+      <label class="btn blue k4-pri meet-big ex-drop" id="tdrop">${ic('clip')} เลือกไฟล์ .docx .pptx .xlsx<input type="file" id="tfile" multiple accept=".docx,.pptx,.xlsx" hidden></label>
       <div id="tlist"></div></div></section>
     <p class="muted meet-note">หักลิมิตแพลนตามความยาวเอกสาร · ไฟล์ไม่ถูกเก็บบนเซิร์ฟเวอร์ (แปลในเบราว์เซอร์ ส่งไปแค่ข้อความ) · PDF: แปลงเป็น Word ก่อน</p>${footer()}</div>`);
   const go1 = async files => {
@@ -704,7 +704,7 @@ PAGES.kyber25 = async () => {
   <section class="k4-ph k4-relh k4-floor"><div>
     <h1 class="k4-h1"><span class="k4-split">Kyber 2.5</span><span class="k4-sub1">เร็วขึ้น เสถียรขึ้น โปร่งใสกว่าเดิม</span></h1>
     <p class="k4-lead">อัปเดตใหญ่ทั้งเว็บ แอปบนคอม และ API: Agent ที่ฟังคุณทันที งานไม่หยุดแม้สลับแชต และโมเดลขัดข้องเมื่อไหร่ ระบบสลับตัวสำรองให้ก่อนคุณจะเห็น error</p>
-    <div class="k4-cta"><a class="btn blue" href="/chat">เริ่มใช้ Kyber 2.5</a><a class="btn out" href="/status">ดูสถานะระบบแบบสด</a></div></div>
+    <div class="k4-cta"><a class="btn blue k4-pri" href="/chat">เริ่มใช้ Kyber 2.5</a><a class="btn out" href="/status">ดูสถานะระบบแบบสด</a></div></div>
   <div class="k25-shot"><img src="/img/k25-agent.png" alt="การ์ดงาน Agent ของ Kyber 2.5 แสดงแผนงาน ขั้นตอน และโค้ดที่แก้แบบสด" width="1532" height="880" loading="lazy"></div></section>
   ${sec('Agent ที่ทำงานเหมือนเพื่อนร่วมทีม', `
     ${f('เห็นทุกขั้นตอนแบบสด', 'แผนงาน ขั้นตอนที่ทำ โค้ดที่เพิ่งแก้ เวลาที่ใช้ และลิมิตที่กิน อยู่ในการ์ดเดียว')}
@@ -784,7 +784,7 @@ PAGES.cut = async () => {
   ICONS.scissors ||= '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4 19.5 18M8.6 15.6 19.5 6"/>';
   let s = null, off = false;
   if (me) { try { s = await api('/cut'); } catch (x) { if (/ไม่พบ|404/.test(x.message)) off = true; else throw x; } }
-  if (off) return page(nav() + `<div class="wrap k4-pg k4-tool"><header class="shop-hero"><h1>Kyber Cut</h1><p class="muted">ยังไม่เปิดให้บริการ</p></header></div>`);
+  if (off) return page(nav() + `<div class="wrap k4-pg k4-tool"><header class="shop-hero"><h1>Kyber Cut</h1><p class="muted">ยังไม่เปิดให้บริการ</p></header>${footer()}</div>`);
   const day = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), baht = n => '฿' + (+n).toLocaleString('en-US');
   const ok = !!s?.active, planName = { trial: 'ทดลองใช้', month: 'รายเดือน', year: 'รายปี' };
   const pill = ok ? `<span class="kc-pill ${s.plan === 'trial' ? 'amber' : 'green'}">${planName[s.plan]} · ถึง ${day(s.until)}</span>` : '';
@@ -962,14 +962,14 @@ PAGES.arena = async () => {
   const wins = () => { try { return JSON.parse(localStorage.getItem('arenaWins') || '{}'); } catch { return {}; } };
   let n = 2, runs = [], ctrl = null, busy = false, voted = false;
   const pickIds = () => { try { return JSON.parse(localStorage.getItem('arenaPick') || '[]'); } catch { return []; } };
-  const sel = i => `<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map((m, j) => `<option value="${m.id}" ${String(pickIds()[i] ?? ms[Math.min(i, ms.length - 1)]?.id) === String(m.id) || (pickIds()[i] == null && j === i) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
+  const sel = i => `<label class="ar-pk">โมเดลที่ ${i + 1}<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map((m, j) => `<option value="${m.id}" ${String(pickIds()[i] ?? ms[Math.min(i, ms.length - 1)]?.id) === String(m.id) || (pickIds()[i] == null && j === i) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
   page(nav() + `<div class="wrap arena k4-pg k4-ar"><header class="k4-th"><h1>Arena</h1><p>ถามครั้งเดียว ดูคำตอบจากหลายโมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงานของคุณ</p></header>
     ${ms.length < 2 ? `<section class="card"><p>แพลนนี้มีโมเดลให้เทียบไม่ถึง 2 ตัว</p><a class="btn blue" href="/plans">ดูแพลน</a></section>` : `
     <section class="card ar-form">
       <div class="ar-left"><div class="ar-picks" id="arp"></div>
-      <div class="ar-opts"><button type="button" class="btn out sm" id="arn"></button><label class="ar-blind"><input type="checkbox" id="arb"> ปิดชื่อโมเดล (โหวตก่อนค่อยเฉลย)</label></div></div>
+      <div class="ar-opts"><button type="button" class="btn out" id="arn"></button><label class="ar-blind sw-row"><span class="sw"><input type="checkbox" id="arb"><span></span></span> ปิดชื่อโมเดล (โหวตก่อนค่อยเฉลย)</label></div></div>
       <div class="ar-q"><label for="art">คำถาม</label><div class="ar-box"><textarea id="art" rows="3" placeholder="พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ"></textarea>
-      <div class="ar-go"><button type="button" class="btn blue" id="arg">เทียบเลย</button><small class="muted">หักลิมิตตามการใช้จริงของแต่ละโมเดล · ไม่บันทึกเป็นแชต</small></div></div>
+      <div class="ar-go"><button type="button" class="btn blue k4-pri" id="arg">เทียบเลย</button><small class="muted">หักลิมิตตามการใช้จริงของแต่ละโมเดล · ไม่บันทึกเป็นแชต</small></div></div>
       <p class="bad" id="are" role="alert"></p></div>
     </section>
     <section class="ar-cols" id="arc" aria-live="polite"></section>
@@ -1040,7 +1040,7 @@ PAGES.kyber35 = async () => {
   <section class="k4-ph k4-floor">
     <h1 class="k4-h1"><span class="k4-split">Kyber 3.5 Extra</span><span class="k4-sub1">เลือกโมเดลได้ถูกตัว งานไม่หาย ระบบนิ่งกว่าเดิม</span></h1>
     <p class="k4-lead">อัปเดตใหญ่ที่สุดตั้งแต่เปิดบริการ: เทียบคำตอบหลายโมเดลในหน้าเดียว คุยกับ AI ด้วยเสียง ให้ AI สอนทีละขั้น และแก้จุดที่ทำให้งานหายหรือค้างทั้งในหน้า Code, Agent บนคลาวด์ และ API</p>
-    <div class="k4-cta"><a class="btn blue" href="/arena">ลอง Arena</a><a class="btn out" href="/chat">เปิดแชต</a></div></section>
+    <div class="k4-cta"><a class="btn blue k4-pri" href="/arena">ลอง Arena</a><a class="btn out" href="/chat">เปิดแชต</a></div></section>
   ${k4Sec('ของใหม่ที่ใช้ได้วันนี้', '', `
     ${nw('Arena: เทียบโมเดลในหน้าเดียว', 'ถามครั้งเดียว ดูคำตอบ 2 หรือ 3 โมเดลพร้อมกัน เห็นว่าตัวไหนเริ่มตอบเร็วและตอบจบเร็วกว่า ปิดชื่อโมเดลแล้วโหวตก่อนเฉลยได้ เจอตัวที่ชอบก็กดคุยต่อได้เลย', '<a class="k4-go" href="/arena">ลอง Arena →</a>')}
     ${nw('คุยด้วยเสียงแบบโทรคุย', 'พูดกับ AI ต่อเนื่อง: พูด ฟังคำตอบ แล้วพูดต่อ ไม่ต้องกดส่ง แตะปุ่มกลางเพื่อพูดแทรกได้ทุกเมื่อ เปิดได้จากปุ่ม + ในแชต')}

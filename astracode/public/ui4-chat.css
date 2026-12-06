@@ -66,6 +66,23 @@
 .k4-crail .env-card .env-dl, .cw-side .env-card .env-dl { min-height: 40px; padding: 0 14px; margin-top: 8px; font-size: 13px; }
 .k4-crail .env-lockn, .cw-side .env-lockn { align-items: flex-start; margin: 10px 0 0; font-size: 13px; line-height: 1.5; }
 .k4-crail .env-lockn .ic, .cw-side .env-lockn .ic { margin-top: 3px; }
+/* ที่ทำงานเหนือช่องพิมพ์ (มือถือ/แท็บเล็ต + หน้าเริ่ม Code): แถวเรียบเตี้ย ไอคอน · ชื่อ · ปุ่มท้ายแถว ตัวที่เลือกเป็นพื้นจาง + ติ๊ก */
+@media (max-width: 1199px) {
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-cards { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card { grid-template-columns: 20px minmax(0, 1fr) auto; justify-items: stretch; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: none; text-align: left; animation: none; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card.on { background: rgba(var(--ov), .07); }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card:not(.on):not(.off):hover { background: rgba(var(--ov), .04); }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-ic { width: 20px; height: 20px; border: 0; border-radius: 0; background: none; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-tx { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-tx b { padding: 0; justify-content: flex-start; font-size: 15px; white-space: nowrap; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-tx small { display: none; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-dl { position: relative; margin: 0 0 0 auto; min-height: 34px; padding: 0 12px; font-size: 12.5px; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-dl::after { content: ""; position: absolute; inset: -5px -4px; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-card .env-ck { position: static; transform: none; }
+  :is(.compose, .cw-conv, .cs-in) > .envpick:not(.compact) .env-lockn { margin: 4px 10px 0; }
+  .cw-conv > .envpick:not([hidden]) { padding-top: 6px; border-top: 1px solid var(--hair); }
+}
 /* ข้อความเตือนโมเดลเหนือช่องพิมพ์: ยังแสดงครบ แต่เบาลง ไม่มีกล่องสี */
 .compose .mwarn, #cmwarn .mwarn { background: none; border-color: transparent; padding: 3px 2px; font-weight: 400; }
 
@@ -74,6 +91,19 @@
 .cw-side small.muted { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 .cw-hello .cw-tpl small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cw-box:focus-within, .cw-box:has(.send.stop) { border-color: transparent; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 10s linear infinite; }
+/* งานใหม่ (ทุกขนาดจอ): หัวข้อใหญ่ชิดซ้าย · แม่แบบเป็นแถวเส้นบาง มีลูกศร (จอกว้าง 2 คอลัมน์) */
+.cw-empty .cw-hello:has(.cw-tpl) { margin: auto 0 0; max-width: none; text-align: left; justify-items: start; gap: 0; padding: 20px 0 8px; }
+.cw-empty .cw-hello:has(.cw-tpl) .cw-logo { display: none; }
+.cw-empty .cw-hello:has(.cw-tpl) h2 { margin: 0; font-size: clamp(26px, 7.2vw, 40px); line-height: 1.15; font-weight: 700; letter-spacing: -.03em; color: var(--porcelain); }
+.cw-empty .cw-hello:has(.cw-tpl) > p { font-size: 16px; line-height: 1.55; max-width: 32em; margin: 12px 0 0; }
+.cw-empty .cw-tpl { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 24px; box-shadow: inset 0 -1px 0 var(--hair); }
+.cw-empty .cw-tpl button { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 14px 2px; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); }
+.cw-empty .cw-tpl button:hover { background: none; }
+.cw-empty .cw-tpl button .ic { grid-row: 1; align-self: start; margin-top: 4px; width: 18px; height: 18px; color: var(--ash); }
+.cw-empty .cw-tpl button b { grid-column: 2; grid-row: 1; font-size: 16.5px; font-weight: 600; letter-spacing: -.01em; }
+.cw-empty .cw-tpl button::after { content: "→"; grid-column: 3; grid-row: 1; color: var(--ash); transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+.cw-empty .cw-tpl button:hover::after { transform: translateX(4px); color: var(--h2); }
+.cw-empty .cw-tpl small { grid-column: 2; grid-row: 2; display: -webkit-box; font-size: 14px; line-height: 1.55; }
 @media (min-width: 901px) {
   .cw { grid-template-columns: minmax(0, 1fr) 336px; }
   .cw-side { padding: 8px 24px 32px; gap: 0; background: none; }
@@ -98,18 +128,12 @@
   .cw.cw-empty:has(#cwenvs > .envpick) .cw-side { display: flex; }
   .cw.cw-empty .cw-side > details:nth-of-type(-n+2) { display: none; }
   .cw .k4-cwenv:has(> .envpick:not([hidden])) { display: block; border-top: 0; }
-  .cw-empty .cw-hello:has(.cw-tpl) { margin: auto 0 0; max-width: none; text-align: left; justify-items: start; gap: 0; padding: 40px 0 16px; }
-  .cw-empty .cw-hello:has(.cw-tpl) .cw-logo { display: none; }
-  .cw-empty .cw-hello:has(.cw-tpl) h2 { margin: 0; font-size: clamp(36px, 3.6vw, 52px); line-height: 1.1; font-weight: 700; letter-spacing: -.03em; color: var(--porcelain); }
-  .cw-empty .cw-hello:has(.cw-tpl) > p { font-size: 17px; max-width: 32em; margin: 14px 0 0; }
-  .cw-empty .cw-tpl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; margin-top: 40px; }
-  .cw-empty .cw-tpl button { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 16px 0; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); }
-  .cw-empty .cw-tpl button:hover { background: none; }
-  .cw-empty .cw-tpl button .ic { grid-row: 1; align-self: start; margin-top: 4px; width: 18px; height: 18px; color: var(--ash); }
-  .cw-empty .cw-tpl button b { grid-column: 2; grid-row: 1; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-  .cw-empty .cw-tpl button::after { content: "→"; grid-column: 3; grid-row: 1; color: var(--ash); transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
-  .cw-empty .cw-tpl button:hover::after { transform: translateX(4px); color: var(--h2); }
-  .cw-empty .cw-tpl small { grid-column: 2; grid-row: 2; display: block; font-size: 14.5px; line-height: 1.55; -webkit-line-clamp: unset; }
+  .cw-empty .cw-tpl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; margin-top: 40px; box-shadow: none; }
+  .cw-empty .cw-hello:has(.cw-tpl) { padding: 40px 0 16px; }
+  .cw-empty .cw-hello:has(.cw-tpl) h2 { font-size: clamp(36px, 3.6vw, 52px); line-height: 1.1; }
+  .cw-empty .cw-hello:has(.cw-tpl) > p { font-size: 17px; margin-top: 14px; }
+  .cw-empty .cw-tpl button { padding: 16px 0; }
+  .cw-empty .cw-tpl small { font-size: 14.5px; -webkit-line-clamp: unset; }
 }
 @media (prefers-reduced-motion: reduce) { .cw-box:focus-within, .cw-box:has(.send.stop), .cw-side summary::before { animation: none !important; } }
 
@@ -131,3 +155,29 @@
 .ide-ai .envpick.compact .env-card .env-ck { display: none; }
 @media (min-width: 1000px) { .ide-ai .envpick.compact .env-card .env-tx b .env-tag { display: none; } }
 .ide-ai .envpick.compact .env-card:not(.on):hover { color: var(--porcelain); }
+/* หน้าเริ่ม Code: หัวข้อใหญ่ชิดซ้าย · repo และไอเดียเป็นแถวเส้นบางมีลูกศร · ที่ทำงานเป็นแถวเรียบ (จอกว้าง 3 คอลัมน์) */
+.cstart .cs-in { gap: 14px; }
+.cstart .cs-h { text-align: left; font: 700 clamp(28px, 7.2vw, 52px)/1.12 var(--font); letter-spacing: -.03em; color: var(--porcelain); margin-bottom: 6px; }
+.cstart .repo-row { margin: 0; }
+.cstart .repo-chip { width: 100%; min-height: 52px; padding: 0 2px; gap: 14px; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair), inset 0 -1px 0 var(--hair); color: var(--porcelain); font-size: 16px; font-weight: 600; }
+.cstart .repo-chip .ic { color: var(--ash); }
+.cstart .repo-chip:not(.on)::after { content: "→"; margin-left: auto; color: var(--ash); font-weight: 400; transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+.cstart .repo-chip .rc-x { margin-left: auto; min-width: 44px; min-height: 44px; justify-content: center; align-items: center; }
+.cs-ideas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 10px; box-shadow: inset 0 -1px 0 var(--hair); }
+.cs-ideas .cs-idea { display: flex; align-items: center; height: auto; min-height: 52px; padding: 0 2px; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); font-size: 16px; font-weight: 600; text-align: left; }
+.cs-ideas .cs-idea::after { content: "→"; margin-left: auto; color: var(--ash); font-weight: 400; transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+@media (hover: hover) { .cs-ideas .cs-idea:hover { background: none; } .cs-ideas .cs-idea:hover::after, .cstart .repo-chip:hover::after { transform: translateX(4px); color: var(--h2); } }
+.cstart .cs-foot { text-align: left; }
+@media (min-width: 1200px) {
+  .cs-ideas { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; box-shadow: none; }
+  .cs-ideas .cs-idea { box-shadow: inset 0 1px 0 var(--hair), inset 0 -1px 0 var(--hair); }
+  .cs-in > .envpick .env-cards { gap: 8px; margin: 0 -10px; }
+  .cs-in > .envpick .env-card { grid-template-columns: 22px minmax(0, 1fr); gap: 12px; padding: 12px 10px; border: 0; border-radius: 12px; background: none; animation: none; }
+  .cs-in > .envpick .env-card .env-ic { width: 22px; height: 22px; border: 0; background: none; margin-top: 1px; }
+  .cs-in > .envpick .env-card .env-tx b { font-size: 15px; }
+  .cs-in > .envpick .env-card .env-tx small { font-size: 13px; line-height: 1.5; }
+  .cs-in > .envpick .env-card.on, .cs-in > .envpick .env-card.is-cloud.on { background: rgba(var(--ov), .07); animation: none; }
+  .cs-in > .envpick .env-card:not(.on):not(.off):hover { background: rgba(var(--ov), .04); }
+  .cs-in > .envpick .env-card .env-dl { min-height: 36px; padding: 0 12px; margin-top: 8px; }
+  .cs-in > .envpick .env-lockn { margin: 8px 0 0; }
+}

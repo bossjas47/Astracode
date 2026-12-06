@@ -113,6 +113,24 @@
 @media (max-width: 560px) { .k4-acc-sum > #sec-limit, .k4-acc-sum:not(.subs) > .acc-ov { grid-template-columns: minmax(0, 1fr); } }
 .k4-acc .acc-c:has(> .acc-t):not(#sec-limit) > .seg { justify-self: start; }
 .k4-acc .acc-c label.btn { display: inline-flex; align-items: center; margin-top: 0; }
+.k4-acc .acc-c label:not(.tg) { margin-left: 0; }
+.k4-acc-top .acc-act .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+.k4-acc-top .acc-act .btn.red { color: var(--porcelain); box-shadow: inset 0 0 0 1px rgba(255, 99, 88, .45); }
+.k4-acc-recap { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; align-items: center; }
+.k4-acc-recap > .muted { grid-column: 1; font-size: 14px; }
+.k4-acc-recap::after { content: "→"; grid-column: 2; grid-row: 1 / span 2; color: var(--ash); }
+.k4-acc-recap:hover::after { color: var(--h2); }
+/* wallet switches: hairline rows, switch on the right */
+.k4-acc #sec-wallet .tg { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 20px; margin: 0; padding: 14px 0; min-height: 44px; }
+.k4-acc #sec-wallet .tg + .tg { border-top: 1px solid var(--hair); }
+.k4-acc #sec-wallet .tg > span { flex: 1; min-width: 0; }
+.k4-acc #sec-wallet .tg + #dcap { margin-top: 18px !important; }
+@media (max-width: 560px) {
+  .k4-acc-top .acc-act { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; }
+  .k4-acc-top .acc-act .btn { min-height: 44px; justify-content: center; }
+  .k4-acc-top .acc-act .btn.red { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .k4-acc-top .acc-act .btn.blue { animation: none !important; } }
 /* ---- recap: copy left, holographic year card right ---- */
 .k4-rc { max-width: 1104px; }
 .k4-rc-g { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; padding: 72px 0 88px; }
