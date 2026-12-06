@@ -956,3 +956,81 @@ PAGES.cut = async () => {
     });
   };
 };
+
+// ---------- Arena: ถามครั้งเดียว เทียบคำตอบ 2-3 โมเดลพร้อมกัน (/api/chat แบบ ephemeral: ไม่บันทึกแชต หักลิมิตตามจริงของแต่ละโมเดล) ----------
+// ปิดชื่อโมเดลได้ (โหวตก่อนแล้วค่อยเฉลย) · ผลโหวตเก็บในเครื่องนี้เท่านั้น
+PAGES.arena = async () => {
+  if (!me) return go('/login?next=' + encodeURIComponent(here()));
+  const ms = (me.models || []).filter(m => !m.locked && m.provider !== 'image' && m.provider !== 'embedding');
+  const wins = () => { try { return JSON.parse(localStorage.getItem('arenaWins') || '{}'); } catch { return {}; } };
+  let n = 2, runs = [], ctrl = null, busy = false, voted = false;
+  const pickIds = () => { try { return JSON.parse(localStorage.getItem('arenaPick') || '[]'); } catch { return []; } };
+  const sel = i => `<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map((m, j) => `<option value="${m.id}" ${String(pickIds()[i] ?? ms[Math.min(i, ms.length - 1)]?.id) === String(m.id) || (pickIds()[i] == null && j === i) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
+  page(nav() + `<div class="wrap arena"><header class="shop-hero"><h1>Arena</h1><p class="muted">ถามครั้งเดียว ดูคำตอบจากหลายโมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงานของคุณ</p></header>
+    ${ms.length < 2 ? `<section class="card"><p>แพลนนี้มีโมเดลให้เทียบไม่ถึง 2 ตัว</p><a class="btn blue" href="/plans">ดูแพลน</a></section>` : `
+    <section class="card ar-form">
+      <div class="ar-picks" id="arp"></div>
+      <div class="ar-opts"><button type="button" class="btn out sm" id="arn"></button><label class="ar-blind"><input type="checkbox" id="arb"> ปิดชื่อโมเดล (โหวตก่อนค่อยเฉลย)</label></div>
+      <label for="art">คำถาม</label><textarea id="art" rows="3" placeholder="พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ"></textarea>
+      <div class="ar-go"><button type="button" class="btn blue" id="arg">เทียบเลย</button><small class="muted">หักลิมิตตามการใช้จริงของแต่ละโมเดล · ไม่บันทึกเป็นแชต</small></div>
+      <p class="bad" id="are" role="alert"></p>
+    </section>
+    <section class="ar-cols" id="arc" aria-live="polite"></section>
+    <section class="ar-tally" id="arw"></section>`}${footer()}</div>`);
+  if (ms.length < 2) return;
+  const blind = () => $('#arb').checked;
+  const drawPicks = () => { $('#arp').innerHTML = Array.from({ length: n }, (_, i) => sel(i)).join(''); $('#arn').textContent = n === 2 ? 'เพิ่มโมเดลที่ 3' : 'เหลือ 2 โมเดล'; $('#arn').hidden = ms.length < 3; };
+  const drawTally = () => { const w = Object.entries(wins()).sort((a, b) => b[1] - a[1]).slice(0, 6); $('#arw').innerHTML = w.length ? `<h2>โมเดลที่คุณเลือกบ่อย</h2><div class="ar-wins">${w.map(([k, v]) => `<span><b>${esc(k)}</b> ${v} ครั้ง</span>`).join('')}</div>` : ''; };
+  const label = (r, i) => blind() && !voted ? 'โมเดล ' + 'ABC'[i] : r.name;
+  const stat = r => r.err ? '' : [r.tf ? `เริ่มตอบใน ${((r.tf - r.t0) / 1000).toFixed(1)} วิ` : '', r.t1 ? `รวม ${((r.t1 - r.t0) / 1000).toFixed(1)} วิ` : '', r.out ? `${r.out.toLocaleString()} token` : '', r.t1 && r.tf && r.out && r.t1 - r.tf > 500 ? `${Math.round(r.out / ((r.t1 - r.tf) / 1000))} token/วิ` : ''].filter(Boolean).join(' · ');
+  const draw = () => {
+    $('#arc').style.setProperty('--n', runs.length);
+    $('#arc').innerHTML = runs.map((r, i) => `<article class="ar-col${r.win ? ' win' : ''}"><h3>${esc(label(r, i))}${r.win ? ' <span class="tag">คุณเลือก</span>' : ''}</h3>
+      <div class="ar-body">${r.err ? `<p class="bad">${esc(r.err)}</p>` : r.text ? md(r.text) : `<p class="muted">${r.thinking ? 'กำลังคิด…' : 'กำลังรอคำตอบ…'}</p>`}</div>
+      <footer><small class="muted">${esc(stat(r))}</small>${r.t1 && !r.err && !busy ? `<div class="ar-acts">${voted ? '' : `<button type="button" class="btn out sm" data-vote="${i}">คำตอบนี้ดีกว่า</button>`}${voted || !blind() ? `<button type="button" class="btn out sm" data-use="${i}">คุยต่อด้วยโมเดลนี้</button>` : ''}</div>` : ''}</footer></article>`).join('');
+  };
+  const one = async r => {
+    try {
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl.signal, body: JSON.stringify({ ephemeral: true, model_id: r.id, text: r.q }) });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(res.status === 429 && 'pct4h' in d ? 'ลิมิตเต็มแล้ว' : d.error || 'ผิดพลาด'); }
+      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+        let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 2); if (!line.startsWith('data: ')) continue;
+          const d = JSON.parse(line.slice(6));
+          if (d.th) r.thinking = true;
+          if (d.t) { r.tf ||= Date.now(); r.text += d.t; }
+          if (d.fallback) r.name = d.fallback;
+          if (d.tok) r.out = d.tok.out;
+          if (d.error) r.err = d.error;
+        }
+        if (!r.raf) r.raf = requestAnimationFrame(() => { r.raf = 0; draw(); });
+      }
+      if (!r.text && !r.err) r.err = 'ไม่ได้คำตอบจากโมเดล';
+    } catch (x) { r.err = x.name === 'AbortError' ? 'หยุดแล้ว' : x.message; }
+    r.t1 = Date.now();
+  };
+  const run = async () => {
+    if (busy) { ctrl?.abort(); return; }
+    const q = $('#art').value.trim(); if (!q) return $('#art').focus();
+    const ids = [...document.querySelectorAll('.ar-sel')].map(s => s.value);
+    if (new Set(ids).size < ids.length) { $('#are').textContent = 'เลือกโมเดลที่ต่างกัน'; return; }
+    try { localStorage.setItem('arenaPick', JSON.stringify(ids)); } catch { /* ไม่มีที่เก็บ */ }
+    $('#are').textContent = ''; voted = false; busy = true; ctrl = new AbortController(); $('#arg').textContent = 'หยุด';
+    runs = ids.map(id => ({ id: +id, name: ms.find(m => String(m.id) === id).name, q, text: '', t0: Date.now() }));
+    if (blind()) runs.sort(() => Math.random() - 0.5); // ปิดชื่อ: สลับลำดับคอลัมน์ เดาจากตำแหน่งไม่ได้
+    draw(); await Promise.all(runs.map(one));
+    busy = false; $('#arg').textContent = 'เทียบเลย'; draw();
+  };
+  $('#arn').onclick = () => { n = n === 2 ? 3 : 2; drawPicks(); };
+  $('#arg').onclick = run;
+  $('#art').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) run(); };
+  $('#arc').onclick = e => {
+    const v = e.target.closest('[data-vote]'), u = e.target.closest('[data-use]');
+    if (v) { const r = runs[+v.dataset.vote]; r.win = true; voted = true; const w = wins(); w[r.name] = (w[r.name] || 0) + 1; try { localStorage.setItem('arenaWins', JSON.stringify(w)); } catch { /* ไม่มีที่เก็บ */ } draw(); drawTally(); }
+    if (u) { const r = runs[+u.dataset.use]; try { localStorage.setItem('model', String(r.id)); sessionStorage.setItem('draft:new', r.q); } catch { /* ไม่มีที่เก็บ */ } go('/chat'); }
+  };
+  drawPicks(); drawTally();
+};

@@ -588,6 +588,16 @@ const FLOWS = [
     const r = await page.evaluate(() => { const bad = auditProject(IDE.files); const good = auditProject(new Map([['index.html', '<html lang="th"><head><title>ร้าน</title><meta name="description" content="d"><meta name="viewport" content="width=device-width"><meta property="og:title" content="t"></head><body><h1>x</h1><img src="a.png" alt="a"></body></html>']])); return { bad, good }; });
     return [!errs.length || errs.join(' | '), r.bad.seo.some(x => /title/.test(x)) || 'missing title not found', r.bad.a11y.some(x => /alt/.test(x)) || 'missing alt not found', r.bad.seo.some(x => /viewport/.test(x)) || 'viewport not found', (r.good.seo.length + r.good.a11y.length + r.good.speed.length === 0) || 'clean page flagged: ' + JSON.stringify(r.good)];
   }],
+  ['Arena: one question goes to two different models without saving a chat, both answers show, a vote is counted', async () => {
+    const { page, errs, calls } = await open('/arena');
+    await page.fill('#art', 'เขียนแคปชันขายกาแฟ'); await page.click('#arg'); await page.waitForTimeout(900);
+    const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body));
+    const cols = await page.$$eval('.ar-col .ar-body', els => els.map(e => e.textContent.trim()));
+    await page.click('[data-vote="0"]'); await page.waitForTimeout(200);
+    const tally = await page.$eval('#arw', e => e.textContent);
+    return [!errs.length || errs.join(' | '), sent.length === 2 || 'expected 2 chat calls, got ' + sent.length, sent.every(b => b.ephemeral === true && b.text === 'เขียนแคปชันขายกาแฟ') || 'not ephemeral', new Set(sent.map(b => b.model_id)).size === 2 || 'same model twice',
+      cols.length === 2 && cols.every(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answers not shown: ' + cols.join('|'), /1 ครั้ง/.test(tally) || 'vote not counted'];
+  }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');
     await page.click('[data-plan="2"]'); await page.waitForTimeout(300);

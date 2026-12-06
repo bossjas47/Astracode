@@ -475,6 +475,7 @@ function settingsSheet() {
     ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'Connect Google, Notion, GitHub and more so the AI can use them in every chat')}
     <h4>Developers &amp; apps</h4>
     ${row('/developers', 'braces', 'Developer API', 'API keys and OpenAI-compatible usage')}
+    ${row('/arena', 'compare', 'Arena', 'Ask once, compare answers from 2-3 models side by side')}
     ${row('/tiktok', 'play', 'TikTok Auto (Beta)', 'Post product clips to TikTok automatically: AI captions, product basket, schedules')}
     ${window.astraDesktop ? '' : row('/#download', 'download', 'Desktop app', 'Windows · Linux: let the AI work with files on your computer')}
     <h4>Help</h4>
