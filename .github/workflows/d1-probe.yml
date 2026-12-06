@@ -12,7 +12,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          MODE: queue
+          MODE: read
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
           if [ "$MODE" = queue ]; then $W "INSERT OR REPLACE INTO settings (key,value) VALUES ('model_probe','83')" | head -c 300; fi
