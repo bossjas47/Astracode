@@ -1,5 +1,5 @@
-# ชั่วคราว (ผู้ใช้สั่งแล้ว): ปิดโมเดลฟรีหลังลิมิตเต็มของทุกแพลน และเอา DeepSeek ออกจากแพลน Free
-name: D1 disable free DeepSeek (one-off)
+# ชั่วคราว: ต้นทุนที่ไม่หักลิมิต แยกตามแหล่ง (ตัวเลขรวม ไม่มีข้อมูลลูกค้า)
+name: D1 non-limit cost (one-off)
 on:
   push:
     branches: [ccr-84ca511c-jo3r38]
@@ -12,17 +12,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Apply
+      - name: Read
         working-directory: astracode
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
-          SHOW="SELECT p.id, p.name, p.price, p.free_models, p.description, p.compare, (SELECT GROUP_CONCAT(pm.model_id) FROM plan_models pm WHERE pm.plan_id=p.id) models FROM plans p WHERE p.free_models IS NOT NULL AND p.free_models NOT IN ('','[]') OR p.id=1"
-          echo "== BEFORE"; $W "$SHOW" | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t)[0].results.forEach(r=>console.log('ROW',JSON.stringify(r))))"
-          $W "UPDATE plans SET free_models='[]' WHERE free_models IS NOT NULL AND free_models NOT IN ('','[]')"
-          $W "DELETE FROM plan_models WHERE plan_id=1"
-          $W "UPDATE plans SET description='สมัครฟรี ไม่ต้องผูกบัตร · ใช้ได้ทุกโมเดลโดยเติม Wallet จ่ายตามที่ใช้จริง || Free to sign up, no card needed · use any model by topping up your Wallet and paying per use', compare='ใช้ได้ทุกโมเดล จ่ายจาก Wallet ตามที่ใช้จริง' WHERE id=1"
-          echo "== AFTER"; $W "$SHOW" | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t)[0].results.forEach(r=>console.log('ROW',JSON.stringify(r))))"
-          $W "SELECT id,name,free_models FROM plans" | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t)[0].results.forEach(r=>console.log('PLAN',JSON.stringify(r))))"
+          N=$(date +%s%3N); D=86400000
+          Q="SELECT COALESCE(g.src,'?') src, m.name, COALESCE(m.key_name,'') k, CASE WHEN u.plan_expires>$N THEN 'paid' ELSE 'free' END who, COUNT(*) n, ROUND(SUM(g.cost),1) cost, ROUND(SUM(COALESCE(g.charge,0)),1) charged, ROUND(SUM(COALESCE(g.pack,0)),1) pack, SUM(CASE WHEN g.flag IS NOT NULL THEN 1 ELSE 0 END) flagged FROM usage g JOIN models m ON m.id=g.model_id JOIN users u ON u.id=g.user_id WHERE g.created_at>$N-7*$D AND g.units<=1e-9 AND u.role='user' AND COALESCE(u.no_report,0)=0 GROUP BY src, m.name, who HAVING cost>1 ORDER BY cost DESC LIMIT 40"
+          $W "$Q" | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t)[0].results.forEach(r=>console.log('ROW',JSON.stringify(r))))"
+          $W "SELECT DISTINCT flag FROM usage WHERE created_at>$N-7*$D AND units<=1e-9 LIMIT 20" | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>console.log('FLAGS',JSON.stringify(JSON.parse(t)[0].results)))"
