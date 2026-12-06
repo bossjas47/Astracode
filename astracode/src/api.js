@@ -74,6 +74,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน พร้อมกัน · เดิมรอทีละคำสั่ง
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
+    const mcP = modelCreditIds(env, k.id).catch(() => new Set()); // เริ่มอ่านพร้อมชุดแรก ใช้ซ้ำข้างล่าง (เดิมอ่าน D1 แยกอีก 1-2 รอบ)
     let [plan, packUsed, rate, b0, dayCapped] = await Promise.all([planOf(env, k),
       isAgentKey && k.agent_pack_until > Date.now() ? env.DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(k.id, k.agent_pack_from || 0).first().then(r => r.x) : null,
       isCall ? limitedInfo(env, 'api:' + k.kid, 60, 60e3) : null, isCall ? readBody(req, path) : null,
@@ -81,10 +82,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // แอป Desktop / Agent บนคลาวด์ ใช้ key ชื่อ "Desktop Agent" / "Cloud Agent": แพลนที่รวม Agent (Pro ขึ้นไป) ใช้ลิมิตแพลน · แพลนอื่นใช้แพ็ก Agent ก่อน แล้วค่อย Wallet
     if (path === '/v1/usage/summary' && req.method === 'GET') { const r = new URL(req.url).searchParams.get('range'), { usageSummary } = await import('./usagesum.js'); return out(await usageSummary(env, k, plan, ['7', '30', 'all'].includes(r) ? r : '7')); } // /usage ใน CLI / แอป Desktop (ใช้ API key)
     const packLeft = packUsed == null ? 0 : (k.agent_pack_units || 0) - packUsed;
-    if (!(plan?.price > 0) && !(k.balance >= WALLET_MIN) && !(packLeft > 0) && !(await modelCreditIds(env, k.id).catch(() => new Set())).size) return fail('ยอดเงินใน Wallet ไม่พอ เติมเงินที่ /plans?topup=1 (ขั้นต่ำ ฿1)', 402, 'insufficient_quota'); // ไม่มีแพลนเสียเงิน: ใช้ได้ทุกโมเดลจาก Wallet ตามราคาขาย
+    if (!(plan?.price > 0) && !(k.balance >= WALLET_MIN) && !(packLeft > 0) && !(await mcP).size) return fail('ยอดเงินใน Wallet ไม่พอ เติมเงินที่ /plans?topup=1 (ขั้นต่ำ ฿1)', 402, 'insufficient_quota'); // ไม่มีแพลนเสียเงิน: ใช้ได้ทุกโมเดลจาก Wallet ตามราคาขาย
     const canPlan = !!plan?.api_limit && k.use_plan !== 0 && !plan._team?.api_off; // หัวหน้าทีมปิด API ของสมาชิก = ใช้งบทีมไม่ได้ (ยังใช้ Wallet ของตัวเองได้)
     const allow = k.kmodels ? k.kmodels.split(',') : null; // key ที่จำกัดโมเดลไว้
-    const [allPublic, planIds, mcIds] = await Promise.all([modelsCached(env), canPlan ? (plan._planIds?.length > 1 ? Promise.all(plan._planIds.map(id => planModelsCached(env, id))).then(a => new Set(a.flatMap(x => [...x]))) : planModelsCached(env, plan.id)) : null, modelCreditIds(env, k.id).catch(() => new Set())]); // mcIds = โมเดลที่มีเครดิตเฉพาะโมเดล // จำไว้ 30 วิ ต่อ isolate: ไม่ต้องถาม D1 ทุกคำขอ (ลดเวลาก่อนเริ่มตอบ)
+    const [allPublic, planIds, mcIds] = await Promise.all([modelsCached(env), canPlan ? (plan._planIds?.length > 1 ? Promise.all(plan._planIds.map(id => planModelsCached(env, id))).then(a => new Set(a.flatMap(x => [...x]))) : planModelsCached(env, plan.id)) : null, mcP]); // mcIds = โมเดลที่มีเครดิตเฉพาะโมเดล // จำไว้ 30 วิ ต่อ isolate: ไม่ต้องถาม D1 ทุกคำขอ (ลดเวลาก่อนเริ่มตอบ)
     const models = allPublic.filter(m => (!allow || allow.some(a => slugIs(m, a))) && (m.public ? (!canPlan || k.balance >= WALLET_MIN || planIds.has(m.id) || mcIds.has(m.id)) : mcIds.has(m.id))); // โมเดลไม่สาธารณะ (ทดสอบ): ใช้ได้เฉพาะคนที่มีเครดิตของโมเดลนั้น
     if (path === '/v1/models') { const st = await import('./context.js').then(c => c.modelStatsApi(env)).then(r => r.json()).catch(() => ({})); return out({ object: 'list', data: models.map(m => ({ id: slug(m), object: 'model', created: 0, owned_by: m.provider, vision: !!m.vision, multiplier: m.multiplier ?? 1, cost: (m.cost_in || 0) + (m.cost_out || 0), ...(m.fallback_id && models.find(x => x.id === m.fallback_id) ? { fallback: slug(models.find(x => x.id === m.fallback_id)) } : {}), ...(st[m.id]?.ok != null ? { ok: st[m.id].ok } : {}) })) }); } // ok = % ตอบสำเร็จ 7 วัน: แอปใช้เลือกผู้ช่วยที่เสถียร // vision/multiplier: แอป Desktop ใช้เลือก "ตาช่วย" ให้โมเดลที่อ่านรูปไม่ได้
     if (path.startsWith('/v1/models/')) { const m = models.find(x => slugIs(x, decodeURIComponent(path.slice(11)))); return m ? out({ id: slug(m), object: 'model', created: 0, owned_by: m.provider }) : fail(`ไม่พบโมเดล "${decodeURIComponent(path.slice(11)).slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404); }
@@ -194,18 +195,22 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // อ่านค่าล่าสุดของโมเดล + เพดานคำขอ/สัปดาห์ + ลิมิตแพลน + คำต้องห้าม + ส่วนบวกราคา พร้อมกัน · เพดานใช้ค่าจากรายการโมเดลที่จำไว้ (ค้างได้ไม่เกิน 30 วิ)
     if (canPlan && plan._subs?.length && planIds.has(m.id)) { const feats = { agent: plan.agent, api_limit: plan.api_limit, _planIds: plan._planIds }; plan = Object.assign(await pickBucket(env, k, plan, m.id), feats); } // หลายแพลน: ใบหลักก่อน เต็มแล้วสลับใบถัดไป
     const onPlan = canPlan && planIds.has(m.id) && (!isAgentKey || plan.agent); // Agent ใช้ลิมิตแพลนได้เฉพาะแพลนที่รวม Agent
-    const [fresh, reqCapped, capped, st, blockWords, markup] = await Promise.all([env.DB.prepare('SELECT * FROM models WHERE id=?').bind(m.id).first(), reqCapHit(env, k, m),
-      onPlan ? capHit(env, k, plan, m) : false, onPlan ? usageStatus(env, k, plan) : null, getSetting(env, 'block_words'), getSetting(env, 'price_markup')]);
+    // เครดิตเฉพาะโมเดล, เครดิต Claude, โควตาโมเดลฟรี และตัวตัดวงจร อ่านพร้อมชุดนี้ (เดิมรอทีละคำสั่ง 2-4 รอบก่อนยิงต้นทาง)
+    const [fresh, reqCapped, capped, st, blockWords, markup, mcLeft, ccLeft0, freeUsed] = await Promise.all([env.DB.prepare('SELECT * FROM models WHERE id=?').bind(m.id).first(), reqCapHit(env, k, m),
+      onPlan ? capHit(env, k, plan, m) : false, onPlan ? usageStatus(env, k, plan) : null, getSetting(env, 'block_words'), getSetting(env, 'price_markup'),
+      mcIds.has(m.id) && isCall ? modelCreditLeft(env, k.id, m.id) : 0, onPlan && isClaudeEco(m) ? claudeCreditLeft(env, k.id).then(r => r.left) : 0,
+      onPlan && isFreeModel(plan, m.id) ? env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first().then(r => r.n) : null,
+      isEmb ? null : modelDown(env, m.id).catch(() => false)]); // modelDown: อุ่น memo ไว้ให้ตัวตัดวงจรข้างล่าง
     // รายการโมเดลค้างจาก memo ได้ 30 วิ: ถ้าแอดมินเพิ่งปิด/ซ่อนโมเดล ต้องปฏิเสธทันที (เดิมเรียกโมเดลที่ปิดแล้วได้อีกนานสุด 30 วิ)
     if (!fresh || !fresh.active || (!fresh.public && !mcIds.has(fresh.id))) return fail(`ไม่พบโมเดล "${String(b?.model ?? '').slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404);
     Object.assign(m, fresh); // ราคา/ตั้งค่าล่าสุดเสมอ
     if (reqCapped) return fail(`${m.name} reached its request cap (${m.req_cap} per 4 hours).`, 429, 'rate_limit_error');
     let billingMode = 'wallet';
     // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet · คำขอที่ค่า input อย่างเดียวเกินเครดิตที่เหลือ ไปใช้แพลน/Wallet แทน (กันใช้เกินแพ็ก)
-    if (mcIds.has(m.id) && isCall && (await modelCreditLeft(env, k.id, m.id)) >= estInCost(m, b)) billingMode = 'mcredit';
-    const ccLeft = onPlan && isClaudeEco(m) ? (await claudeCreditLeft(env, k.id)).left : 0, ccOk = ccLeft > 0 && ccLeft >= estInCost(m, b); // คำขอที่ค่า input เกินเครดิตที่เหลือ ไม่ใช้เครดิต (กันใช้เกิน) // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
+    if (mcIds.has(m.id) && isCall && mcLeft >= estInCost(m, b)) billingMode = 'mcredit';
+    const ccLeft = ccLeft0, ccOk = ccLeft > 0 && ccLeft >= estInCost(m, b); // คำขอที่ค่า input เกินเครดิตที่เหลือ ไม่ใช้เครดิต (กันใช้เกิน) // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
     if (billingMode === 'mcredit') { /* ไม่ตรวจลิมิตแพลน/Wallet */ }
-    else if (onPlan && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first()).n < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
+    else if (freeUsed != null && freeUsed < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
     else if (onPlan) {
       if (capped && !ccOk) return fail(`${m.name} ใช้ถึงเพดานรายเดือนแล้ว`, 429, 'insufficient_quota');
       if (ccOk && (k.cc_first === 1 || capped || st.pct4h >= 100 || st.pctWeek >= 100)) billingMode = 'credit';
