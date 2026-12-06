@@ -1,0 +1,45 @@
+/* Kyber 4 · Noir + hologram, every page. Loaded after ui3.css. Shared pieces use the k4- prefix;
+   page files (ui4-*.css) build on these. Hologram only where the AI is live or on the one primary action. */
+.k4-h1 { font-size: clamp(32px, 4.3vw, 62px); line-height: 1.06; font-weight: 700; letter-spacing: -.03em; text-wrap: balance; color: var(--porcelain); margin: 0; }
+.k4-h1 .mut, .k4-h2 .mut { color: var(--ash); }
+.k4-h2 { font-size: clamp(26px, 3.2vw, 40px); line-height: 1.15; font-weight: 600; letter-spacing: -.025em; text-wrap: balance; color: var(--porcelain); margin: 0; }
+.k4-lead { font-size: 19px; line-height: 1.65; color: var(--ash); max-width: 34em; }
+.k4-lead b { color: var(--porcelain); font-weight: 600; }
+:root:not([data-theme="light"]) .k4-split { text-shadow: -1.5px 0 rgba(127, 227, 242, .8), 1.5px 0 rgba(242, 163, 207, .8); }
+/* ledger section: heading column left, content right */
+.k4-sec { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 56px; border-top: 1px solid var(--hair); padding: 88px 0 96px; }
+.k4-sec > * { min-width: 0; }
+.k4-sub { color: var(--ash); margin-top: 14px; max-width: 22em; font-size: 16px; }
+.k4-rows { display: grid; }
+.k4-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; padding: 18px 0; border-top: 1px solid var(--hair); align-items: baseline; }
+.k4-row:first-child { border-top: 0; padding-top: 4px; }
+.k4-row b { font-weight: 600; font-size: 17px; color: var(--porcelain); } .k4-row span { color: var(--ash); font-size: 15px; }
+.k4-grp { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; padding: 26px 0; border-top: 1px solid var(--hair); }
+.k4-grp:first-child { border-top: 0; padding-top: 4px; }
+.k4-grp > h3 { font-size: 15px; font-weight: 500; color: var(--ash); padding-top: 3px; margin: 0; }
+.k4-items { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 36px; }
+.k4-it { color: inherit; text-decoration: none; }
+.k4-it b { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; color: var(--porcelain); }
+.k4-it > span { display: block; color: var(--ash); font-size: 15px; line-height: 1.55; margin-top: 4px; max-width: 30em; }
+a.k4-it b::after { content: "→"; color: var(--ash); font-weight: 400; transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+a.k4-it:hover b::after { transform: translateX(4px); color: var(--h2); }
+/* foil pieces */
+.k4-tag { font-size: 11.5px; font-weight: 600; letter-spacing: 0; color: var(--porcelain); border: 1px solid transparent; border-radius: 99px; padding: 0 8px; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+.k4-foil { border: 1.5px solid transparent !important; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 8s linear infinite; }
+.k4-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--foil); animation: h3spin 3s linear infinite; flex: none; display: inline-block; }
+.k4-line { height: 1.5px; background: var(--foil); animation: h3spin 4s linear infinite; }
+/* the live holographic card */
+.k4-live { position: relative; border: 1.5px solid transparent; border-radius: 18px; overflow: hidden; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 8s linear infinite; box-shadow: 0 22px 60px -22px rgba(169, 173, 255, .5), 0 8px 24px -14px rgba(127, 227, 242, .35); }
+:root:not([data-theme="light"]) .k4-live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px); }
+/* projection floor (dark only): put on a position:relative; isolation:isolate parent */
+:root:not([data-theme="light"]) .k4-floor::before { content: ""; position: absolute; z-index: -1; left: 50%; width: 100vw; margin-left: -50vw; bottom: 0; height: 480px; max-height: 100%; pointer-events: none;
+  background-image: linear-gradient(rgba(169, 173, 255, .5) 1px, transparent 1px), linear-gradient(90deg, rgba(127, 227, 242, .38) 1px, transparent 1px); background-size: 56px 56px; animation: h3drift 14s linear infinite;
+  transform: perspective(700px) rotateX(64deg); transform-origin: bottom; -webkit-mask: linear-gradient(to top, #000 10%, transparent 95%); mask: linear-gradient(to top, #000 10%, transparent 95%); }
+.k4-floor { position: relative; isolation: isolate; }
+@media (max-width: 860px) {
+  .k4-sec { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 56px 0 64px; }
+  .k4-grp { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px 0; } .k4-items { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .k4-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .k4-lead { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .k4-tag, .k4-foil, .k4-dot, .k4-line, .k4-live, .k4-floor::before { animation: none !important; } }
