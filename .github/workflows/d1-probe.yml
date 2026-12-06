@@ -14,4 +14,4 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
-          $W "SELECT key, value FROM settings WHERE key IN ('model_probe','model_probe_result')" | grep -E '"(key|value)"' || true
+          $W "SELECT id, name, effort, provider FROM models WHERE base_url LIKE '%chinese-specials%'" | grep -E '"(id|name|effort|max_out|provider)"' || true
