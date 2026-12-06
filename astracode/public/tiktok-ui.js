@@ -1,8 +1,8 @@
-// TikTok Auto (Beta): หน้าควบคุมในแอป Kyber Desktop · งานจริงทำใน Desktop (tiktok-electron.js) ผ่าน window.astraDesktop.tiktok
+// TikTok Auto (Beta): หน้าควบคุมในแอป Kyber Harness · งานจริงทำใน Desktop (tiktok-electron.js) ผ่าน window.astraDesktop.tiktok
 async function tiktokPage() {
   const tt = window.astraDesktop?.tiktok;
-  const shell = body => page(nav() + `<div class="wrap tt-wrap"><section class="shop-hero"><h1>TikTok Auto <span class="pill">Beta</span></h1><p class="muted">โพสต์คลิปขายของลง TikTok ให้อัตโนมัติ · AI ดูคลิป เดาสินค้า เขียนแคปชัน ปักตะกร้า และตั้งเวลาโพสต์หลายบัญชี</p></section>${body}${footer()}</div>`);
-  if (!tt) return shell(`<div class="card"><b>ใช้ได้ในแอป Kyber Desktop เท่านั้น</b><p class="muted">ระบบเปิด TikTok ในเบราว์เซอร์บนคอมของคุณเอง (ล็อกอินเอง รหัสไม่ออกจากเครื่อง) จึงต้องเปิดหน้านี้จากแอป Desktop (Windows / Linux) และเปิดคอมค้างไว้ตอนให้โพสต์</p><a class="btn blue" href="/#download">ดาวน์โหลดแอป Desktop</a></div>`);
+  const shell = body => page(nav() + `<div class="wrap tt-wrap k4-pg k4-tool"><section class="shop-hero"><h1>TikTok Auto <span class="pill">Beta</span></h1><p class="muted">โพสต์คลิปขายของลง TikTok ให้อัตโนมัติ · AI ดูคลิป เดาสินค้า เขียนแคปชัน ปักตะกร้า และตั้งเวลาโพสต์หลายบัญชี</p></section>${body}${footer()}</div>`);
+  if (!tt) return shell(`<div class="card k4-gate"><b>ใช้ได้ในแอป Kyber Harness เท่านั้น</b><p class="muted">ระบบเปิด TikTok ในเบราว์เซอร์บนคอมของคุณเอง (ล็อกอินเอง รหัสไม่ออกจากเครื่อง) จึงต้องเปิดหน้านี้จากแอป Desktop (Windows / Linux) และเปิดคอมค้างไว้ตอนให้โพสต์</p><a class="btn blue k4-pri" href="/#download">ดาวน์โหลดแอป Desktop</a></div>`);
   if (!me) return go('/login?next=/tiktok');
   let st = await tt.state().catch(e => ({ error: e.message })), open = new Set(), models = await (tt.models ? tt.models().catch(() => []) : []);
   const opts = (cur, dflt) => `<option value="">อัตโนมัติ (${dflt})</option>` + models.map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.id)}${m.multiplier ? ' ×' + m.multiplier : ''}</option>`).join('');
@@ -32,7 +32,7 @@ async function tiktokPage() {
           <div><label>โมเดล AI ช่วยดูหน้าจอ (เมื่อหาปุ่มไม่เจอ)</label><select name="assistModel">${opts(a.assistModel, 'Gemini 4 Hydrogen')}</select></div></div>
           <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" name="assistOn" ${a.assistOff ? '' : 'checked'}><span></span></span> ให้ AI ช่วยดูหน้าจอเมื่อหน้า TikTok เปลี่ยน (เสียค่า AI เฉพาะตอนติด · ไม่กดปุ่มลบ/ออกจากระบบ/ชำระเงิน · ไม่แก้ CAPTCHA)</label>
           <div class="row" style="margin-top:12px"><button class="btn blue sm">บันทึก</button><button type="button" class="btn red sm" data-act="remove">ลบบัญชี</button></div></form>` : ''}</div>`; };
-    shell(`<div class="card tt-top"><div><b>${st.running ? '● ทำงานอยู่' : 'หยุดอยู่'}</b> <span class="muted">${st.running ? 'โพสต์ตามคิวและเวลาที่ตั้ง · เปิดคอมและแอปค้างไว้' : 'กดเริ่มเพื่อโพสต์อัตโนมัติ'}</span></div>
+    shell(`<div class="card tt-top"><div><b>${st.running ? '<span class="k4-dot"></span> ทำงานอยู่' : 'หยุดอยู่'}</b> <span class="muted">${st.running ? 'โพสต์ตามคิวและเวลาที่ตั้ง · เปิดคอมและแอปค้างไว้' : 'กดเริ่มเพื่อโพสต์อัตโนมัติ'}</span></div>
         <div class="row"><button class="btn ${st.running ? 'red' : 'blue'}" id="ttrun">${st.running ? 'หยุด' : 'เริ่มอัตโนมัติ'}</button><button class="btn out" id="ttadd">+ เพิ่มบัญชี TikTok</button></div></div>
       ${st.accounts.length ? st.accounts.map(acc).join('') : '<div class="card muted">ยังไม่มีบัญชี กด "+ เพิ่มบัญชี TikTok" แล้วล็อกอินในหน้าต่างที่เปิดขึ้น จากนั้นเลือกโฟลเดอร์คลิปและใส่รายชื่อสินค้า</div>'}
       <div class="card"><b>ประวัติการทำงาน</b><div class="tt-log">${(st.log || []).map(l => `<div class="${l.kind}"><span class="muted">${when(l.at)}${l.acc ? ' · ' + esc(l.acc) : ''}</span> ${esc(l.text)}</div>`).join('') || '<span class="muted">ยังไม่มี</span>'}</div></div>`);

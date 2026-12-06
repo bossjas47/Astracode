@@ -83,6 +83,14 @@ ${index ? `<meta property="og:url" content="${SITE}/${file === 'home' ? '' : fil
 <link href="${font}" rel="stylesheet" media="print" data-fonts>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/ui25.css">
+<link rel="stylesheet" href="/ui3.css">
+<link rel="stylesheet" href="/ui4.css">
+<link rel="stylesheet" href="/ui4-home.css">
+<link rel="stylesheet" href="/ui4-chat.css">
+<link rel="stylesheet" href="/ui4-shop.css">
+<link rel="stylesheet" href="/ui4-pages.css">
+<link rel="stylesheet" href="/ui4-admin.css">
 ${file === 'home' ? `<script type="application/ld+json">${LD}</script>\n` : ''}</head>
 <body data-page="${page}">
 <div id="app">${SEO[file] || ''}</div>

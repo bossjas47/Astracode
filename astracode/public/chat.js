@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
+function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -64,17 +64,17 @@ async function switchMode(mode, path, pop) {
   if (was === 'code' && mode === 'chat') host.dataset.url = location.pathname + location.search;
   document.body.dataset.page = mode; closeSide();
   $('#side').querySelectorAll('[data-mode]').forEach(b => { const on = b.dataset.mode === (mode === 'cowork' ? 'chat' : mode); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  $('#paneChat').hidden = mode !== 'chat'; $('#paneCode').hidden = mode !== 'code'; $('#paneCowork').hidden = mode !== 'cowork';
+  $('#paneChat').hidden = mode === 'code'; $('#paneCode').hidden = mode !== 'code';
   app.querySelector('.chat > .main').hidden = mode !== 'chat'; host.hidden = mode !== 'code'; $('#cwmain').hidden = mode !== 'cowork';
   if (mode !== 'chat') $('#canvas').hidden = true;
-  if (mode === 'cowork') { // โหมด Kyber Harness: งานที่ AI ทำเองจนจบ (cowork.js โหลดเมื่อเปิดครั้งแรก)
+  if (mode === 'cowork') { // แชตที่ทำงานบน Kyber Cloud: งานที่ AI ทำเองจนจบ · แถบข้างใช้ของ Chat (cowork.js โหลดเมื่อเปิดครั้งแรก)
     const target = path || '/chat?mode=cowork'; if (!pop && target !== location.pathname + location.search) setUrl(target);
     try { await loadCowork(); } catch (x) { $('#cwmain').innerHTML = `<div class="cs-load"><p class="muted">${esc(x.message)}</p></div>`; return; }
-    $('#paneCowork').innerHTML = coworkSide(); document.title = 'Kyber Cloud · Kyber';
+    document.title = 'Chat · Kyber';
     return coworkView(new URL(target, location.href).searchParams.get('task'));
   }
   if (mode === 'chat') {
-    document.title = (chat.id && $('#ctl')?.textContent) || 'Chat · Kyber';
+    document.title = (chat.id && $('#ctl')?.textContent) || 'Chat · Kyber'; if (was === 'cowork') drawSide();
     const want = path ? new URL(path, location.href).searchParams.get('id') : null;
     if (path && (+want || null) !== chat.id) { if (!pop) setUrl(path); return chatView(want); }
     if (!pop && was !== 'chat' && !path) return setUrl(chat.id ? '/chat?id=' + chat.id : '/chat');
@@ -163,14 +163,12 @@ async function chatView(id) {
         <button type="button" data-mode="chat" class="${sideMode !== 'code' ? 'on' : ''}" aria-pressed="${sideMode !== 'code'}">${ic('msg', 'sm')}<span>Chat</span></button>
         <button type="button" data-mode="code" class="${sideMode === 'code' ? 'on' : ''}" aria-pressed="${sideMode === 'code'}">${ic('code', 'sm')}<span>Code</span></button>
       </div>
-      <div class="side-pane" id="paneChat" ${sideMode === 'chat' ? '' : 'hidden'}>
+      <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
-        <a class="side-cloud" href="/chat?mode=cowork">${ic('cloud', 'sm')}<span>งานบน Kyber Cloud</span>${cloudOk() ? '' : ic('lock', 'sm')}</a>
         ${sideQuick(true)}
         <div class="side-sec"><span>แชต</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
         <div class="list" id="list"></div>
       </div>
-      <div class="side-pane" id="paneCowork" ${sideMode === 'cowork' ? '' : 'hidden'}></div>
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
         <a class="side-new" href="/code">${ic('plus', 'sm')}<span>New project</span></a>
         <nav class="side-nav"><button type="button" id="allp">${ic('code')}<span>All projects</span></button></nav>
@@ -191,15 +189,15 @@ async function chatView(id) {
       <a class="icon-btn sm" href="/chat" data-new aria-label="แชตใหม่">${ic('newchat')}</a>
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="msgs" id="msgs"></div>
+      <div class="msgs" id="msgs"></div><aside class="k4-crail" id="crail" hidden></aside>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
-        <div id="envpick" class="envpick"></div><form id="f" class="cbox"><input type="file" id="file" multiple hidden>
+        <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
-            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
+            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -476,7 +474,9 @@ async function chatNewOn(k, carry) {
   await chatEnvPick(k);
   if (text) prefill('#t', text);
 }
+const swVis = () => { const sw = $('#pcsw'); if (sw) sw.hidden = !agentOn(); }; // ทีม AI: เฉพาะแอปคอม + ที่ทำงาน "คอมของฉัน" + โหมด Agent
 function modelUI() {
+  swVis();
   chatEnvDraw();
   const m = curModel();
   estSoon(); mpill(m);
@@ -727,7 +727,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -735,8 +735,7 @@ function head() {
   let tb = $('#taskfold'); if (isTask() && chat.id) { if (!tb) { tb = Object.assign(document.createElement('button'), { type: 'button', id: 'taskfold', className: 'btn out sm task-fold', innerHTML: ic('folder', 'sm') + ' โฟลเดอร์งาน' }); tb.onclick = () => taskFolder(chat.id); ctl.after(tb); } } else tb?.remove();
   // แถบ context: ใช้ไปเท่าไรจากขนาด context ของโมเดล (จากคำตอบล่าสุด) · เกิน 70% มีปุ่มย่อแชต
   const cx = chat.ctx?.id === chat.id ? chat.ctx : null, pct = cx ? Math.min(100, cx.used / cx.max * 100) : 0, pctT = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct); // context ใหญ่ (1M): ปัดเป็นจำนวนเต็มจะค้างที่ 0% นาน
-  $('#ctok').innerHTML = cx ? `<button type="button" class="ctxm ${pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : ''}" id="ctxopen" title="แตะเพื่อดูว่าอะไรกิน context อยู่เท่าไร">context ${kTok(cx.used)} / ${kTok(cx.max)} (${pctT}%)</button>${pct >= 70 && chat.id ? ' <button type="button" class="linkb" id="cmpct">ย่อแชต</button>' : ''}` : '';
-  const co = $('#ctxopen'); if (co) co.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
+  $('#ctok').innerHTML = cx ? `${pct >= 70 && chat.id ? '<button type="button" class="linkb" id="cmpct">ย่อแชต</button>' : ''}` : '';
   const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; try { const r = await api(`/chats/${chat.id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); };
 }
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
@@ -749,24 +748,28 @@ function sbData() {
   let cx = chat.ctx?.id === chat.id ? chat.ctx : null;
   if (!cx) { const lc = [...as].reverse().find(m => m.tctx > 0), base = s => String(s || '').replace(/ · Agent$/, ''), mm = lc && (me?.models?.find(x => x.name === base(lc.model)) || curModel?.()); if (lc) cx = { used: lc.tctx, max: (mm?.ctx_k > 0 ? mm.ctx_k : 128) * 1000 }; } // เพดานของโมเดลที่ตอบจริง (ไม่ใช่ตัวที่เลือกค้างไว้ เช่น อัตโนมัติ)
   const tps = [...as].reverse().find(m => m.tps > 0)?.tps || 0, pct = as.reduce((a, m) => a + (m.pct > 0 ? m.pct : 0) + (m.cost?.pct > 0 ? m.cost.pct : 0), 0);
-  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming) };
+  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming), stream: !!last?.streaming };
 }
 function sbDraw() {
+  swVis();
   const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
-  const has = d.tin || d.tout || d.ag || d.cx;
+  const last = chat.msgs.at(-1), tps = d.stream ? tpsLive(last) || last?.tps || 0 : 0, has = d.tin || d.tout || d.ag || d.cx || tps; // tok/s เฉพาะตอนกำลังตอบ
   el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
-  if (d.live && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.live && SB.t) { clearInterval(SB.t); SB.t = 0; }
+  if (d.stream && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.stream && SB.t) { clearInterval(SB.t); SB.t = 0; }
   if (!has) { el.innerHTML = ''; SB.pop = false; return; }
-  const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
+  const uc = useCache(useAgg(chatUseItems(chat.msgs)).tot); // cache คิดเฉพาะคำตอบที่รู้ค่า (แชตเก่าบางข้อความไม่มี)
+  const cache = uc == null ? 0 : Math.round(uc), cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
   const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', cells = [];
   const k = t => `<span class="sb-k">${t}</span>`, v = (t, c = '') => `<b class="sb-v${c ? ' ' + c : ''}">${t}</b>`;
   if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
     cells.push(`<span class="sb-it sb-ag" title="${d.live ? 'Agent is working' : 'Last Agent run'}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}${k('Round')}${v(rounds)}<span class="sb-more"><i class="sb-dot" aria-hidden="true"></i>${v(steps)}${k(steps === 1 ? 'step' : 'steps')}</span>${ms ? `<span class="sb-time">${ic('clock', 'sb-ic')}${v(sbClock(ms))}</span>` : ''}</span>`); }
-  if (d.tps) cells.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}${v(Math.round(d.tps))}${k('tok/s')}</span>`);
-  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}<span class="sb-cache"><i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}<span class="sb-more">${k('cached')}</span></span></button>`);
+  if (tps) cells.push(`<span class="sb-it sb-tps" title="ความเร็วของคำตอบที่กำลังตอบ (ประมาณจากข้อความที่สตรีมมา)">${ic('activity', 'sb-ic')}${v(Math.round(tps))}${k('tok/s')}</span>`);
+  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}${uc == null ? '' : `<span class="sb-cache">${k('Cache')}<i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}</span>`}</button>`);
   const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><span class="sb-more">${k('Context')}</span><i class="sb-meter" style="--p:${cp.toFixed(1)}" role="img" aria-label="Context ${cpT}% used"></i>${v(cpT + '%')}</button>` : '';
   el.className = 'sbar' + (d.live ? ' live' : '');
-  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}</div>` + (SB.pop ? sbPop(d, cache) : '');
+  const use = d.tin || d.tout ? `<button type="button" class="sb-it sb-use" id="sbuse" title="การใช้ในแชตนี้ แยกตามโมเดล">${ic('pie', 'sb-ic')}${k('การใช้')}</button>` : '';
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}${use}</div>` + (SB.pop ? sbPop(d, cache) : '');
+  const ub = $('#sbuse'); if (ub) ub.onclick = () => useSheet(useAgg(chatUseItems(chat.msgs)), { calls: 'ตอบ' });
   const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
   const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
 }
@@ -782,6 +785,71 @@ function sbPop(d, cache) {
     <p class="sp-tip">A higher cache hit uses less of your limit · this chat only</p></div>`;
 }
 document.addEventListener('click', e => { if (SB.pop && !e.target.closest?.('.sb-pop')) { SB.pop = false; sbDraw(); } });
+// ---------- การใช้ในแชตนี้ (แชต · Code · Harness): แถวต่อ AI · ค่าที่ระบบไม่ได้บันทึกเป็น null แสดง "–" ไม่ใช่ 0 ----------
+const USE_ROLE = { main: 'หลัก', lead: 'หัวหน้า', worker: 'ลูกทีม', helper: 'ผู้ช่วย', review: 'ผู้ตรวจ' };
+const useNum = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
+function useAgg(items) {
+  const add = (a, b) => b == null ? a : (a || 0) + b, blank = o => ({ ...o, calls: 0, tin: null, tout: null, tcr: null, tinc: null, pct: null });
+  const put = (r, x) => { r.calls += x.calls ?? 1; r.tin = add(r.tin, x.tin); r.tout = add(r.tout, x.tout); r.pct = add(r.pct, x.pct); if (x.tcr != null && x.tin != null) { r.tcr = add(r.tcr, Math.min(x.tcr, x.tin)); r.tinc = add(r.tinc, x.tin); } }; // % cache คิดจากขาเข้าที่รู้ค่า cache เท่านั้น
+  const rows = new Map(), tot = blank({});
+  for (const x0 of items || []) {
+    const x = { ...x0, tin: useNum(x0.tin), tout: useNum(x0.tout), tcr: useNum(x0.tcr), pct: useNum(x0.pct) };
+    let r = rows.get(x.key); if (!r) rows.set(x.key, r = blank({ key: x.key, name: x.name, role: x.role || null, model: x.model || null }));
+    r.model ||= x.model || null; put(r, x); put(tot, x);
+  }
+  return { rows: [...rows.values()], tot };
+}
+// event การใช้ของงาน Agent: { agent:{id,name,role}, usage:{prompt_tokens, completion_tokens, cached_tokens, astra:{week_pct}} } · event เก่าไม่มี agent = ตัวหลัก ไม่รู้ token
+function useFromEvents(ev, main = {}) {
+  const us = (ev || []).filter(e => e?.type === 'usage'), mainA = us.find(e => e.agent?.role === 'main')?.agent, mainId = mainA?.id ?? 'main';
+  if (mainA?.name) main = { name: useModelName(mainA.name), model: null }; // event เก่า (ไม่มี agent) ใช้ชื่อเดียวกับตัวหลัก
+  return us.map(e => {
+    const a = e.agent || {}, u = e.usage || {}, id = a.id ?? mainId, isMain = id === mainId;
+    return { key: id, name: (a.role === 'main' ? useModelName(a.name) : a.name) || (isMain && main.name) || 'AI หลัก', role: a.role || 'main', model: a.model || (isMain ? main.model : null) || null, calls: 0, // event เดียวอาจรวมหลายรอบ: ไม่นับเป็นจำนวนครั้ง
+      tin: u.prompt_tokens, tout: u.completion_tokens, tcr: u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens, pct: u.astra ? u.astra.week_pct : null };
+  });
+}
+const useModelName = s => (s && typeof me !== 'undefined' && me?.models?.find(m => vslug(m) === s || m.name === s)?.name) || s; // ตัวหลักส่งชื่อเป็น slug ของโมเดล
+// แชตปกติ: แถวต่อโมเดล (Agent ที่ส่ง event รายตัวมา = แถวต่อ agent)
+function chatUseItems(msgs) {
+  return (msgs || []).filter(m => m.role === 'assistant').flatMap(m => {
+    const name = String(m.model || 'ไม่ทราบโมเดล').replace(/ · Agent$/, '');
+    if (m.use?.length) { const it = useFromEvents(m.use, { name }); it[0].calls = 1; if (m.cost?.pct > 0 && !it.some(x => x.pct != null)) it.push({ key: it[0].key, name, calls: 0, pct: m.cost.pct }); return it; }
+    const pct = m.pct != null || m.cost?.pct != null ? (+m.pct || 0) + (+m.cost?.pct || 0) : null;
+    return m.tin == null && m.tout == null && pct == null ? [] : [{ key: 'm:' + name, name, tin: m.tin, tout: m.tout, tcr: m.tcr, pct }];
+  });
+}
+const useCache = r => r.tinc > 0 ? r.tcr / r.tinc * 100 : null;
+const useK = v => v == null ? '–' : kTok(Math.round(v));
+const usePct = v => v == null ? '–' : v > 0 && v < 0.1 ? '<0.1%' : (v >= 10 ? Math.round(v) : +v.toFixed(1)) + '%';
+const tpsLive = m => { if (!m?.streaming || !m.tf) return 0; const s = (Date.now() - m.tf) / 1000; return s >= 1 ? ((m.content?.length || 0) + (m.thinking?.length || 0)) / 3.5 / s : 0; }; // ประมาณ token จากตัวอักษรที่สตรีมมา
+function useHTML(a, { who = 'AI', calls = '' } = {}) {
+  if (!a.rows.length) return '<p class="muted k4-use-none">ยังไม่มีการใช้ในแชตนี้</p>';
+  const t = a.tot, c = useCache(t), cr = c == null ? null : Math.round(c);
+  const crCell = r => { const p = useCache(r); return `<td><span>${useK(r.tcr)}</span>${p == null ? '' : `<span class="k4-use-cp"><i style="--p:${p.toFixed(1)}" aria-hidden="true"></i>${Math.round(p)}%</span>`}</td>`; };
+  const row = r => { const tag = r.role ? `<span class="k4-use-tag">${esc(USE_ROLE[r.role] || r.role)}</span>` : '', mdl = r.model && r.model !== r.name ? esc(r.model) : ''; return `<tr><th scope="row"><b title="${esc(r.name)}">${esc(r.name)}</b>${tag || mdl ? `<small>${tag}${mdl}</small>` : ''}</th><td>${useK(r.tin)}</td>${crCell(r)}<td>${useK(r.tout)}</td><td>${usePct(r.pct)}</td></tr>`; };
+  return `<div class="k4-use"><p class="k4-use-sum">${who} <b>${a.rows.length}</b> ตัว${calls ? ` · ${calls} <b>${t.calls}</b> ครั้ง` : ''}</p>
+    <div class="k4-use-big"><div><b>${usePct(t.pct)}</b><span>ลิมิตแพลนที่ใช้</span></div><div><b>${useK(t.tin)}</b><span>Token เข้า</span></div><div><b>${useK(t.tout)}</b><span>Token ออก</span></div></div>
+    ${cr == null ? '<p class="k4-use-split muted">ยังไม่มีข้อมูล cache ของแชตนี้</p>' : `<div class="k4-use-split"><span class="k4-use-bar" role="img" aria-label="ขาเข้าอ่านจาก cache ${cr}%"><i style="width:${c.toFixed(1)}%"></i></span><p><span><i class="c"></i>อ่านจาก cache <b>${cr}%</b></span><span><i></i>ไม่ได้ cache <b>${100 - cr}%</b></span></p></div>`}
+    <div class="k4-use-tw" tabindex="0" role="region" aria-label="การใช้แยกตาม ${who}"><table class="k4-use-t"><thead><tr><th scope="col">${who}</th><th scope="col">เข้า</th><th scope="col">อ่านจาก cache</th><th scope="col">ออก</th><th scope="col">% ลิมิต</th></tr></thead>
+    <tbody>${a.rows.map(row).join('')}</tbody><tfoot>${row({ ...t, name: 'รวม', role: null, model: null })}</tfoot></table></div>
+    <p class="k4-use-note muted">“–” = ระบบไม่ได้บันทึกตัวเลขนี้ไว้ · % ลิมิตคือส่วนของลิมิตแพลนที่แชตนี้ใช้</p></div>`;
+}
+// ทีม AI (Harness + แอปคอม): ส่งข้อความถัดไปเป็นคำสั่ง /swarm N (ข้อความเดียวกับที่พิมพ์เอง) · ส่งแล้วปิดเอง
+const swarmHTML = (id, hide) => `<span class="k4-swarm" id="${id}"${hide ? ' hidden' : ''}><button type="button" class="btn out sm" data-sw aria-pressed="false" aria-label="ทีม AI" title="ข้อความถัดไปให้ทีม AI 2–5 ตัวแบ่งงานกันทำพร้อมกัน">${ic('users', 'sm')}<span>ทีม AI</span></button><select data-swn aria-label="จำนวน AI ในทีม" hidden>${[2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ตัว</option>`).join('')}</select></span>`;
+function swarmOn(box, on) { if (!box) return; const b = box.querySelector('[data-sw]'); box.classList.toggle('on', on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); box.querySelector('[data-swn]').hidden = !on; }
+const swarmText = (box, raw) => { const text = String(raw || '').trim(); return text && box?.classList.contains('on') && !/^\/swarm\b/i.test(text) ? `/swarm ${+box.querySelector('[data-swn]').value || 3} ${text}` : text; };
+document.addEventListener('click', e => { const b = e.target.closest?.('.k4-swarm [data-sw]'); if (b) swarmOn(b.parentElement, !b.parentElement.classList.contains('on')); });
+const useSheet = (a, o) => sheet('การใช้ในแชตนี้', useHTML(a, o));
+// แถบสถานะใต้ช่องพิมพ์ของ Code / Harness: tok/s (ตอนกำลังตอบ) · token รวม · Cache % · ปุ่มเปิดแผงการใช้
+function useRail(el, a, tps, live) {
+  if (!el) return; const t = a.tot, c = useCache(t), k = s => `<span class="sb-k">${s}</span>`, v = s => `<b class="sb-v">${s}</b>`, cells = [];
+  el.hidden = !a.rows.length; el.className = 'sbar' + (live ? ' live' : ''); if (el.hidden) { el.innerHTML = ''; return; }
+  if (tps) cells.push(`<span class="sb-it sb-tps" title="ความเร็วระหว่างกำลังตอบ (ประมาณ)">${ic('activity', 'sb-ic')}${v(Math.round(tps))}${k('tok/s')}</span>`);
+  if (t.tin != null || t.tout != null) cells.push(`<span class="sb-it" title="Token ของแชตนี้ (เข้า + ออก)">${ic('layers', 'sb-ic')}${v(kTok(Math.round((t.tin || 0) + (t.tout || 0))))}${k('tok')}</span>`);
+  if (c != null) cells.push(`<span class="sb-it">${k('Cache')}<i class="sb-mini${c >= 70 ? ' good' : ''}" style="--p:${Math.round(c)}" aria-hidden="true"></i>${v(Math.round(c) + '%')}</span>`);
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}<button type="button" class="sb-it sb-use" data-use title="การใช้ในแชตนี้ แยกตาม AI">${ic('pie', 'sb-ic')}${k('การใช้')}${t.pct != null ? v(usePct(t.pct)) : ''}</button></div>`;
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
@@ -915,16 +983,17 @@ function spaceSheet(id) {
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
   const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
-  const item = c => `<div class="item ${c.id === chat.id ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
+  const inCw = curMode() === 'cowork', cwId = inCw && typeof CW === 'object' ? CW.id : null; // งานบน Kyber Cloud อยู่ในรายการเดียวกับแชต (ไอคอนเมฆ) เรียงตามเวลา
+  const item = c => c.cw ? `<div class="item ${c.id === cwId ? 'on' : ''}"><a href="/chat?mode=cowork&task=${c.id}" data-cwt="${c.id}">${c.status === 'running' ? '<span class="cw-dot"></span>' : ic('cloud', 'sm ci')}<span>${esc(c.title)}</span></a></div>` : `<div class="item ${c.id === chat.id && !inCw ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
     <button data-cmenu="${c.id}" aria-label="Chat options">${ic('more')}</button></div>`;
-  const shown = chat.chats.filter(c => c.title.toLowerCase().includes(q)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
+  const shown = [...chat.chats, ...(chat.cw || []).map(t => ({ ...t, cw: 1, created_at: t.updated_at }))].filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.created_at || 0) - (a.created_at || 0)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
   const inSpace = c => !q && chat.folders.some(f => f.id === c.folder_id); // แชตใน Space แสดงเฉพาะในหน้า Spaces (ค้นหายังเจอ)
-  const running = shown.filter(c => AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
+  const running = shown.filter(c => c.cw ? c.status === 'running' : AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
   const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isRun(c));
   const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isRun(c));
   list.innerHTML = (running.length ? `<div class="side-sub run">กำลังทำงาน</div>${running.map(c => item(c).replace('class="item ', 'class="item running ')).join('')}` : '')
     + (pinned.length ? `<div class="side-sub">ปักหมุด</div>${pinned.map(item).join('')}` : '')
-    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (chat.chats.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
+    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
   list.querySelectorAll('details.folder').forEach(d => d.ontoggle = () => { const o = JSON.parse(localStorage.getItem('fopen') || '{}'); o[d.dataset.f] = d.open; localStorage.setItem('fopen', JSON.stringify(o)); });
   list.onclick = async e => {
@@ -1252,13 +1321,26 @@ function renderAll() {
   queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
-       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div>
-       <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; head(); renderRich(box); chatEnvDraw();
+    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
+       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div></div>`;
+  box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
 }
+// แชตว่างบนจอกว้าง: ลิมิต · Wallet · แพลน · การ์ดที่ทำงาน ย้ายไปแถบขวา (มือถือคงเดิม: การ์ดอยู่เหนือช่องพิมพ์)
+const CRAIL_MQ = matchMedia('(min-width: 1200px)');
+function crailDraw() {
+  const rail = $('#crail'), main = rail?.parentElement; if (!rail) return;
+  const on = CRAIL_MQ.matches && !chat.msgs.length;
+  main.classList.toggle('k4-er', on); rail.hidden = !on;
+  if (!on) { rail.innerHTML = ''; return; }
+  const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
+  rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
+    <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
+    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>`;
+  rail.querySelector('[data-crlim]').onclick = limitSheet;
+}
+CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
 function appendMsg(m) {
-  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) box.innerHTML = '';
+  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) { box.innerHTML = ''; crailDraw(); }
   box.insertAdjacentHTML('beforeend', msgHTML(m, chat.msgs.length - 1, true)); box.lastElementChild?.classList.add('enter');
   box.scrollTop = box.scrollHeight;
 }
@@ -1422,7 +1504,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     }
   }
   if (!regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
-  if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); return tx ? agentSend(tx) : undefined; }
+  if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet ? [] : chat.files;
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
@@ -1525,7 +1607,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
-// ---------- ใช้คอมเครื่องนี้ (แอป Kyber Desktop) ----------
+// ---------- ใช้คอมเครื่องนี้ (แอป Kyber Harness) ----------
 // AI เขียนบรรทัด LIST / READ / RUN / MCP หรือบล็อก file=… → หน้าเว็บในแอปทำในเครื่อง (เฉพาะโฟลเดอร์ที่ผู้ใช้เลือก) แล้วส่งผลกลับเป็นข้อความถัดไปให้ AI ทำต่อ
 // RUN และการตั้งค่า MCP ถามอนุญาตด้วยหน้าต่างของ Windows (แอปเป็นคนถาม หน้าเว็บกดแทนไม่ได้) · เขียนไฟล์ถามในหน้านี้ก่อน
 const PCD = window.astraDesktop?.fs ? window.astraDesktop : null;
@@ -1784,7 +1866,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
-    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
+    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; (ai.use ||= []).push({ type: 'usage', agent: d.agent || null, usage: u }); ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0); const main = !d.agent || d.agent.role === 'main'; if (main) ai.rounds = (ai.rounds || 0) + 1; if (main && u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (main && u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; if (main) ai.rt = now; }
     if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });

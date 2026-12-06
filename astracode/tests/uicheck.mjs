@@ -10,7 +10,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeEnv, addModel, addPlan } from './helpers.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..'), pub = join(root, 'public'), outDir = join(root, 'tests', 'uicheck-out');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), pub = join(root, 'public'), outDir = process.env.UICHECK_OUT || join(root, 'tests', 'uicheck-out');
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req('playwright-core'); }
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/json' };
 const asset = p => { let f = join(pub, p); if (!existsSync(f) || p.endsWith('/')) f = join(pub, (p.replace(/^\//, '').split('/')[0] || 'index') + '.html'); if (!existsSync(f)) f = join(pub, 'index.html'); return new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'text/html' } }); };

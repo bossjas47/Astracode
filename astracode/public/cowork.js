@@ -20,16 +20,7 @@ const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file
 // ---------- รายการงาน (แถบข้าง) ----------
 const cwLocalTasks = () => { try { return JSON.parse(localStorage.getItem('cw_local') || '[]'); } catch { return []; } };
 const cwSaveLocal = list => { try { localStorage.setItem('cw_local', JSON.stringify(list.slice(0, 40))); } catch { /* เต็ม: ข้าม */ } };
-async function cwLoadTasks() {
-  CW.tasks = CW.local ? cwLocalTasks().map(t => ({ id: t.id, title: t.title, status: t.status, updated_at: t.updated_at })) : await api('/cowork').catch(() => []);
-  const box = $('#cwlist'); if (!box) return;
-  box.innerHTML = CW.tasks.map(t => `<a href="/chat?mode=cowork&task=${t.id}" data-cwt="${t.id}" class="${t.id === CW.id ? 'on' : ''}">${t.status === 'running' ? '<span class="cw-dot"></span>' : ''}<span>${esc(t.title)}</span></a>`).join('') || '<p class="muted cw-none">ยังไม่มีงาน</p>';
-}
-function coworkSide() {
-  return `<button type="button" class="cw-new" id="cwnew">${ic('plus', 'sm')}<span>New task</span></button>
-    <div class="list cw-list" id="cwlist"></div>
-    <p class="muted cw-note">${ic('lock', 'sm')} ${CW.local ? 'งานรันในเครื่องนี้ ในโฟลเดอร์ที่คุณเลือก' : 'งานรันในเครื่องเสมือนส่วนตัวบนคลาวด์ ปิดเว็บได้ เสร็จแล้วแจ้งเตือน'}</p>`;
-}
+async function cwLoadTasks() { chat.cw = await api('/cowork').catch(() => chat.cw || []); CW.tasks = chat.cw; drawSide(); } // รายการงานอยู่ในแถบข้างของ Chat
 
 // ---------- หน้า Kyber Cloud ----------
 async function coworkView(id) {
@@ -37,20 +28,22 @@ async function coworkView(id) {
   clearTimeout(CW.poll); CW.id = id ? (CW.local ? String(id) : +id) : null; CW.ev = []; CW.files = []; CW.total = 0; CW.status = 'idle'; CW.title = '';
   host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}">
     <section class="cw-conv">
-      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Cloud'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
+      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Chat'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
       <div class="cw-msgs" id="cwmsgs"></div>
-      <div id="cwpick" class="envpick" hidden></div><form class="cw-box" id="cwform">
+      <form class="cw-box" id="cwform">
         <div class="cw-chips" id="cwchips"></div>
         <textarea id="cwt" rows="1" placeholder="${CW.id ? 'Reply…' : 'อธิบายงานที่ต้องการ…'}"></textarea>
         <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>
           ${CW.local ? `<button type="button" class="btn out sm" id="cwfold">${ic('folder', 'sm')} <span id="cwfoldn">เลือกโฟลเดอร์</span></button>` : ''}
+          <span id="cwpick" class="envw" hidden></span>${swarmHTML('cwsw')}
           <span class="sp"></span><button class="send" id="cwgo" aria-label="ส่ง">${ic('up')}</button></div>
-      </form>
+      </form><div class="sbar" id="cwbar" hidden></div>
       <p class="cw-foot muted">AI อาจผิดพลาดได้ ตรวจผลงานสำคัญก่อนใช้ทุกครั้ง</p>
     </section>
     <aside class="cw-side" id="cwside">
       <details open><summary>Progress</summary><div id="cwprog" class="cw-prog"><p class="muted">ขั้นตอนจะขึ้นที่นี่ระหว่างทำงาน</p></div></details>
       <details open><summary>Artifacts</summary><div id="cwart"><p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p></div></details>
+      <details open id="cwused"><summary>การใช้ในแชตนี้</summary><div id="cwuse"></div></details>
       <details open><summary>Context</summary><div id="cwctx"></div></details>
     </aside></div>`;
   $('#cwmenu').onclick = () => openSide?.();
@@ -60,6 +53,7 @@ async function coworkView(id) {
   const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#cwform').requestSubmit(); } };
   $('#cwform').onsubmit = e => { e.preventDefault(); CW.busy ? cwStop() : cwSend(); };
+  $('#cwbar').onclick = e => { if (!e.target.closest('[data-use]')) return; const s = $('#cwside'), d = $('#cwused'); s.classList.add('open'); d.open = true; d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   if (!CW.local) { $('#cwatt').onclick = () => $('#cwfile').click(); $('#cwfile').onchange = e => { cwAttach([...e.target.files]); e.target.value = ''; }; }
   if (CW.local) { $('#cwfold').onclick = cwPickFolder; cwFolderName(); }
   host.ondragover = e => { if (!CW.local) e.preventDefault(); }; host.ondrop = e => { if (CW.local) return; e.preventDefault(); cwAttach([...e.dataTransfer.files]); };
@@ -92,11 +86,10 @@ function cwEnvDraw() {
     await chatNewOn(k, false); if (text) prefill('#t', text);
   });
 }
-function cwHello() {
+function cwHello() { // หน้าเริ่มแบบเดียวกับ Chat: หัวข้อ + แท็บ Chat/Code + ช่องพิมพ์
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
-  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div>${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2><p class="muted">${CW.local ? 'AI ทำงานในโฟลเดอร์ที่คุณเลือกบนเครื่องนี้ ถามก่อนรันคำสั่งเสี่ยง' : 'แนบไฟล์แล้วสั่งงาน AI วางแผน ทำทีละขั้นในเครื่องเสมือนของคุณ และส่งผลเป็นไฟล์'}</p>
-    <div class="cw-tpl">${CW_TPL.filter(x => CW.local || x[0] !== 'folder').map(([i, n, p], k) => `<button type="button" data-cwtpl="${k}">${ic(i, 'sm')}<b>${esc(n)}</b><small>${esc(p.slice(0, 60))}…</small></button>`).join('')}</div></div>`;
-  $('#cwmsgs').onclick = e => { const b = e.target.closest('[data-cwtpl]'); if (b) { const t = $('#cwt'); t.value = CW_TPL[+b.dataset.cwtpl][2] + ' '; t.focus(); t.oninput(); } };
+  $('#cwmsgs').innerHTML = `<div class="cw-hello cw-start">${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2>
+    <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div></div>`;
   cwPanels();
 }
 
@@ -166,14 +159,14 @@ function cwLive(hid) {
 }
 // ---------- ส่งงาน / ข้อความต่อ ----------
 async function cwSend() {
-  const t = $('#cwt'), text = t.value.trim(); if (!text) return;
+  const t = $('#cwt'), text = swarmText($('#cwsw'), t.value); if (!text) return;
   if (CW.local) return cwLocalSend(text);
   if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
   const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
   try {
     if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
-    t.value = ''; t.oninput(); CW.pending = []; cwChips(); $('.cw')?.classList.remove('cw-empty'); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
+    t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); $('.cw')?.classList.remove('cw-empty'); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
 }
 async function cwFetch(full) {
@@ -194,14 +187,15 @@ function cwBusy(on) { CW.busy = on; const b = $('#cwgo'); if (b) { b.innerHTML =
 // ---------- วาดบทสนทนา + แผงขวา ----------
 function cwPaint() {
   const box = $('#cwmsgs'); if (!box) return; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-  $('#cwtitle').textContent = CW.title || 'Kyber Cloud'; document.title = (CW.title || 'Kyber Cloud') + ' · Kyber';
-  const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '';
-  for (const e of CW.ev) {
+  $('#cwtitle').textContent = CW.title || 'Chat'; document.title = (CW.title || 'Chat') + ' · Kyber';
+  const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '', th = '';
+  const lastTool = new Map(CW.ev.filter(e => e.type === 'tool').map(e => [e.id, e])); // ขั้นที่ขึ้นก่อนตอนโมเดลยังสตรีมคำสั่ง ถูกแทนด้วยตัวจริงที่ id เดียวกัน
+  for (const [i, e] of CW.ev.entries()) {
     if (e.type === 'user' && /^\[แก้คลิปเอง\]/.test(e.text)) h += `<div class="msg user"><div class="b">${ic('pen', 'sm')} แก้คลิปเองแล้ว · เรนเดอร์ใหม่: ${esc((e.text.match(/only=\[([^\]]*)\]/) || [])[1]?.replace(/"/g, '').replace(/,/g, ', ') || 'ทุกคลิป')}</div></div>`; // คำสั่งภายในจากหน้าแก้คลิป: โชว์สั้นๆ
     else if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
     else if (e.type === 'text') h += `<div class="cw-say">${md(vidStrip(e.text))}${vidCards(e.text)}</div>`;
-    else if (e.type === 'think') h += `<details class="cw-think"><summary>${ic('bulb', 'sm')} Thinking</summary><p>${esc(e.text.slice(0, 3000))}</p></details>`;
-    else if (e.type === 'tool' && e.name !== 'todo_write') { const r = res.get(e.id), st = r ? (r.ok === false ? 'bad' : 'ok') : CW.status === 'running' ? 'run' : 'bad';
+    else if (e.type === 'think') { th += e.text; if (CW.ev[i + 1]?.type === 'think') continue; h += `<details class="cw-think" ${i === CW.ev.length - 1 && CW.status === 'running' ? 'open' : ''}><summary>${ic('bulb', 'sm')} Thinking</summary><p>${esc(th.slice(-3000))}</p></details>`; th = ''; } // ความคิดมาเป็นช่วง ๆ: รวมเป็นกล่องเดียว เปิดไว้ขณะยังคิด
+    else if (e.type === 'tool' && e.name !== 'todo_write' && lastTool.get(e.id) === e) { const r = res.get(e.id), st = r ? (r.ok === false ? 'bad' : 'ok') : CW.status === 'running' ? 'run' : 'bad';
       h += `<details class="cw-tool ${st}"><summary>${st === 'run' ? '<span class="cw-spin"></span>' : ic(st === 'ok' ? 'check' : 'x', 'sm')} ${esc(TOOL_TH[e.name] || e.name)} <small>${esc(cwArg(e))}</small></summary><div class="cw-req"><small class="muted">Request</small><pre>${esc(JSON.stringify(e.args || {}, null, 2).slice(0, 4000))}</pre>${r?.preview ? `<small class="muted">Result</small><pre>${esc(String(r.preview).slice(0, 3000))}</pre>` : ''}</div></details>`; }
     else if (e.type === 'video') h += `<figure class="cw-shot"><video src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}"${CW.files.some(f => f.path === e.path.replace(/\.mp4$/, '.jpg')) ? ` poster="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path.replace(/\.mp4$/, '.jpg'))}"` : ''} controls style="max-height:min(62vh,560px);width:auto;max-width:100%;display:block;margin:0 auto" playsinline preload="metadata"></video><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
     else if (e.type === 'shot') h += `<figure class="cw-shot"><img src="/api/cowork/${CW.id}/file?view=1&path=${encodeURIComponent(e.path)}" alt="ภาพหน้าจอเบราว์เซอร์" loading="lazy"><figcaption class="muted">${esc(e.path)}</figcaption></figure>`;
@@ -221,11 +215,20 @@ function cwPaint() {
   if (stick) box.scrollTop = box.scrollHeight;
   cwPanels();
 }
+// การใช้ในแชตนี้ (แถบขวา) + แถบสถานะใต้ช่องพิมพ์ · tok/s: แอปคอม = ประมาณจากข้อความที่สตรีม · คลาวด์ = token ออกเฉลี่ยตั้งแต่เริ่มรอบนี้
+function cwUse() {
+  const a = useAgg(useFromEvents(CW.ev, { name: 'Kyber Cloud', model: CW.modelName || CW_MODEL })), out = a.tot.tout || 0, run = CW.status === 'running', now = Date.now();
+  if (!run) CW.run0 = null; else if (!CW.run0) CW.run0 = { t: now, out };
+  const live = CW.ev.at(-1)?.live ? CW.ev.at(-1) : null, tps = live && CW.sf ? tpsLive({ streaming: 1, tf: CW.sf, content: live.text }) : run && CW.run0 && out > CW.run0.out && now - CW.run0.t > 1500 ? (out - CW.run0.out) / ((now - CW.run0.t) / 1000) : 0;
+  const box = $('#cwuse'); if (box) box.innerHTML = useHTML(a);
+  useRail($('#cwbar'), a, tps, run);
+}
 const cwArg = e => { const a = e.args || {}; return String(a.command || a.path || a.url || a.query || a.action && (a.action + ' ' + (a.url || a.target || '')) || '').slice(0, 70); };
 function cwPanels() {
   const todos = CW.ev.filter(e => e.type === 'todos').at(-1)?.todos || [];
   const spent = CW.ev.filter(e => e.type === 'usage' && e.usage?.astra).reduce((a, e) => ({ pct: a.pct + (e.usage.astra.week_pct || 0), thb: a.thb + (e.usage.astra.charge_thb || 0) }), { pct: 0, thb: 0 });
   const cost = spent.pct || spent.thb ? `<p class="cw-cost">${ic('pie', 'sm')}<span>งานนี้ใช้${spent.pct ? ` ลิมิตเดือน <b>${spent.pct < 0.1 ? '<0.1' : spent.pct.toFixed(1)}%</b>` : ''}${spent.pct && spent.thb ? ' ·' : ''}${spent.thb ? ` Wallet <b>฿${spent.thb.toFixed(2)}</b>` : ''}${CW.status === 'running' ? ' (กำลังนับ)' : ''}</span></p>` : '';
+  cwUse();
   $('#cwprog').innerHTML = cost + (todos.length ? `<div class="cw-dots">${todos.map(t => `<span class="${t.status}" title="${esc(t.content)}">${t.status === 'completed' ? ic('check', 'sm') : ''}</span>`).join('')}</div><ol class="cw-steps">${todos.map(t => `<li class="${t.status}">${esc(t.content)}</li>`).join('')}</ol>` : '<p class="muted">ขั้นตอนจะขึ้นที่นี่ระหว่างทำงาน</p>');
   const mine = CW.files.filter(f => f.by !== 'user' && !/(^|\/)\./.test(f.path)), inputs = CW.files.filter(f => f.by === 'user');
   const link = f => CW.local ? `<button type="button" class="cw-file" data-cwopen="${esc(f.path)}">` : `<a class="cw-file" href="/api/cowork/${CW.id}/file?path=${encodeURIComponent(f.path)}${/^(png|jpe?g|pdf)$/.test(cwExt(f.path)) ? '&view=1" target="_blank' : ''}" rel="noopener">`;
@@ -236,7 +239,7 @@ function cwPanels() {
   const conn = CW.ev.filter(e => e.type === 'info' && /^Connectors: /.test(e.text)).at(-1)?.text.slice(12).split(', ') || [];
   $('#cwctx').innerHTML = `<small class="muted">${CW.local ? 'Selected folder' : 'Workspace'}</small><div class="cw-file static">${ic(CW.local ? 'folder' : 'server', 'sm')}<span>${esc(CW.local ? CW.folder || 'ยังไม่ได้เลือก' : 'เครื่องเสมือนบนคลาวด์')}</span></div>
     ${CW.local && window.astraDesktop?.screen ? `<button type="button" class="cw-file" id="cwscreen">${ic('smartphone', 'sm')}<span>ควบคุมหน้าจอ: ${CW.screen ? 'เปิด' : 'ปิด'}</span><small>Windows</small></button>` : ''}
-    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Harness</span><small>แก้ได้</small></button>`}
+    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Kyber Cloud</span><small>แก้ได้</small></button>`}
     <small class="muted">Connectors</small><div class="cw-file static">${ic('globe', 'sm')}<span>Web search</span></div>${CW.local ? '' : `<div class="cw-file static">${ic('web', 'sm')}<span>Browser</span></div><div class="cw-file static">${ic('image', 'sm')}<span>Image &amp; OCR</span></div>`}${conn.map(c => `<div class="cw-file static">${ic('server', 'sm')}<span>${esc(c)}</span></div>`).join('')}${CW.local ? '' : `<button type="button" class="cw-file" data-cwconn>${ic('plus', 'sm')}<span>เชื่อม Gmail / Drive / อื่น ๆ</span></button>`}
     ${inputs.length ? `<small class="muted">Working files</small>${inputs.map(row).join('')}` : ''}`;
 }
@@ -245,8 +248,6 @@ document.addEventListener('click', e => {
   const a = e.target.closest?.('[data-cwans]'); if (a) cwAnswer(a.closest('[data-askid]')?.dataset.askid, a.dataset.cwans);
   if (e.target.closest?.('[data-cwconn]')) openConnectors?.();
   if (e.target.closest?.('#cwscreen')) cwScreen();
-  const n = e.target.closest?.('#cwnew'); if (n) { closeSide?.(); CW.pending = []; setUrl('/chat?mode=cowork'); coworkView(null); }
-  const t = e.target.closest?.('[data-cwt]'); if (t) { e.preventDefault(); closeSide?.(); setUrl('/chat?mode=cowork&task=' + t.dataset.cwt); coworkView(t.dataset.cwt); }
 });
 
 // ---------- แอป Desktop: รันในเครื่อง ในโฟลเดอร์ที่เลือก (ช่อง "chat") ----------
@@ -261,17 +262,17 @@ async function cwLocalSend(text) {
   if (!L) { L = { id: Date.now().toString(36), title: text.replace(/\s+/g, ' ').slice(0, 80), events: [], files: [], status: 'idle', updated_at: Date.now() }; list.unshift(L); CW.id = L.id; setUrl('/chat?mode=cowork&task=' + L.id); }
   const history = L.events.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text })).slice(-30);
   L.events.push({ type: 'user', text, t: Date.now() }); L.status = 'running'; CW.ev = L.events; CW.files = L.files; CW.title = L.title; CW.status = 'running'; cwSaveLocal(list);
-  const t = $('#cwt'); t.value = ''; t.oninput(); $('.cw')?.classList.remove('cw-empty'); cwBusy(true); cwPaint(); cwLoadTasks();
+  const t = $('#cwt'); t.value = ''; t.oninput(); swarmOn($('#cwsw'), false); $('.cw')?.classList.remove('cw-empty'); cwBusy(true); cwPaint(); cwLoadTasks();
   const sid = 'cw' + L.id; let buf = '', raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; cwPaint(); }); };
   const flush = () => { if (buf.trim()) L.events.push({ type: 'text', text: buf.trim(), t: Date.now() }); buf = ''; };
   cwSub?.(); cwSub = D.agent.onEvent(d => {
     if (d.sid !== sid) return;
-    if (d.type === 'delta') { buf += d.text; const last = L.events.at(-1); if (last?.live) last.text = buf; else L.events.push({ type: 'text', text: buf, live: true }); }
+    if (d.type === 'delta') { buf += d.text; const last = L.events.at(-1); if (last?.live) last.text = buf; else { L.events.push({ type: 'text', text: buf, live: true }); CW.sf = Date.now(); } }
     else { const last = L.events.at(-1); if (last?.live) { delete last.live; last.text = buf.trim(); buf = ''; } }
     if (d.type === 'tool') L.events.push({ type: 'tool', id: d.id, name: d.name, args: d.args });
     if (d.type === 'tool_result') L.events.push({ type: 'tool_result', id: d.id, ok: d.ok, preview: d.preview });
     if (d.type === 'todos') L.events.push({ type: 'todos', todos: d.todos });
-    if (d.type === 'usage') L.events.push({ type: 'usage', usage: { astra: d.usage?.astra || null } }); // ค่าใช้จ่ายสะสม (แสดงที่แผงความคืบหน้า)
+    if (d.type === 'usage') L.events.push({ type: 'usage', agent: d.agent || null, usage: d.usage || null }); // การใช้ต่อ agent (แผงการใช้ในแชตนี้ + ความคืบหน้า)
     if (d.type === 'info') L.events.push({ type: 'info', text: d.text });
     if (d.type === 'ask') { CW.askId = d.id; L.events.push({ type: 'ask', id: d.id, question: d.question, options: d.options }); }
     if (d.type === 'answered') L.events.push({ type: 'answered', id: CW.askId || '', text: d.text });
@@ -378,10 +379,10 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest?.('#cwmem')) {
     const m = await api('/cowork/memory').catch(x => { toast(x.message, 'bad'); return null; }); if (!m) return;
-    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Harness จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
+    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Kyber Cloud จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
       const save = async text => { await api('/cowork/memory', { method: 'PUT', body: { text } }); close(); toast('บันทึกแล้ว', 'ok'); };
       d.querySelector('#memsave').onclick = () => save(d.querySelector('#memtx').value);
-      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Harness?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
+      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Kyber Cloud?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
     });
   }
 });

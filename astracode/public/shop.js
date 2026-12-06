@@ -52,28 +52,28 @@ async function plansPage() {
     <p class="muted" style="text-align:center;font-size:13px">Wallet คงเหลือ ฿${baht(me.balance)}</p>`;
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
-    page(nav() + `<div class="wrap"><section class="shop-hero"><h1>${tab === 'topup' ? 'เติมเงิน Wallet' : tab === 'packs' ? 'แพ็กเหมา Token' : 'เลือกแพลน'}</h1>
+    page(nav() + `<div class="wrap k4-shop"><section class="shop-hero"><h1>${tab === 'topup' ? 'เติมเงิน Wallet' : tab === 'packs' ? 'แพ็กเหมา Token' : 'เลือกแพลน'}</h1>
       <div class="shop-cur"><span>แพลน <b>${esc(me.plan.name)}</b>${me.plan.expires ? ` · หมดอายุ ${when(me.plan.expires)}` : ''}</span><span>Wallet <b>฿${baht(me.balance)}</b></span></div>
       <div class="shop-ctl"><div class="seg"><button data-tab="plan" class="${tab === 'plan' ? 'on' : ''}">Buy plan</button>${tp?.packs?.length || tp?.mine?.length ? `<button data-tab="packs" class="${tab === 'packs' ? 'on' : ''}">Token packs</button>` : ''}<button data-tab="topup" class="${tab === 'topup' ? 'on' : ''}">Top up Wallet</button></div>${tab === 'plan' && hasYear ? `<div class="seg"><button data-per="month" class="${period === 'month' ? 'on' : ''}">Monthly</button><button data-per="year" class="${period === 'year' ? 'on' : ''}">Yearly</button></div>` : ''}${tab === 'plan' && hasTeam ? `<div class="seg"><button data-aud="solo" class="${aud === 'solo' ? 'on' : ''}">Personal</button><button data-aud="team" class="${aud === 'team' ? 'on' : ''}">Team</button></div>` : ''}${curSegHTML()}</div>
       <a class="shop-link" href="/pricing">${ic('tag', 'sm')} ดูราคาต่อ token ของแต่ละโมเดล</a></section>
       ${tab === 'packs' ? packsHTML() : tab === 'plan' ? `
         ${aud === 'team' ? '<p class="muted" style="text-align:center;margin:-4px 0 16px">แพ็กเกจเดียว ใช้ร่วมกันหลายคน ซื้อแล้วคุณเป็นหัวหน้าทีม เชิญสมาชิกได้ที่หน้าบัญชี</p>' : ''}
         
-        ${planTiles(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1) && (period === 'month' || x.price_year > 0)), sel, period)}
-        ${cmpTable(plans.filter(x => aud === 'team' ? x.seats > 1 : x.seats <= 1))}
-        ${p ? `<div class="card pay" id="pay" style="text-align:center">${renewSub && renewSub.plan_id === p.id ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : ''}<div style="font:600 24px var(--display)">${esc(p.name)} · ${period === 'year' ? '1 ปี' : (p.days || 30) + ' วัน'}</div>${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
-          <div class="price" style="margin:8px 0">${coupon?.discount ? `<s class="muted" style="font-size:20px">${fmtPlanPrice(priceOf(p))}</s> ` : ''}${fmtPlanPrice(total)}${getCur() === 'USD' && total > 0 ? `<div class="muted" style="font-size:13px;margin-top:4px">ยอดโอน PromptPay: ฿${baht(total)}</div>` : ''}</div>
+        <div class="k4-buy${p ? ' on' : ''}"><div class="k4-buy-l">${planTiles(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1) && (period === 'month' || x.price_year > 0)), sel, period)}</div>
+        ${p ? `<div class="card pay k4-paycard" id="pay">${renewSub && renewSub.plan_id === p.id ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : ''}<div class="k4-pay-h"><div class="k4-pay-n">${esc(p.name)} · ${period === 'year' ? '1 ปี' : (p.days || 30) + ' วัน'}</div>
+          <div class="price">${coupon?.discount ? `<s class="muted" style="font-size:20px">${fmtPlanPrice(priceOf(p))}</s> ` : ''}${fmtPlanPrice(total)}${getCur() === 'USD' && total > 0 ? `<div class="muted" style="font-size:13px;margin-top:4px">ยอดโอน PromptPay: ฿${baht(total)}</div>` : ''}</div></div>${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
           <form id="cf" class="row" style="max-width:400px;margin:0 auto;flex-wrap:nowrap"><input name="code" placeholder="โค้ดคูปอง" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">Apply</button></form>
           <div class="err" id="ce"></div>
           ${me.balance >= total && total > 0 ? `<button class="btn blue" id="wpay" style="margin:12px 0">Pay with Wallet (฿${baht(me.balance)})</button><p class="muted">หรือโอนผ่าน PromptPay</p>` : ''}
-          ${total > 0 ? qr(total) + slipForm('ส่งสลิป') : '<button class="btn blue" id="free" style="margin-top:12px">Activate free plan with coupon</button>'}</div>`
-        : '<p class="muted" style="text-align:center">แตะแพลนเพื่อชำระเงิน</p>'}
+          ${total > 0 ? `<div class="k4-qr">${qr(total)}</div>` + slipForm('ส่งสลิป') : '<button class="btn blue" id="free" style="margin-top:12px">Activate free plan with coupon</button>'}</div>` : ''}</div>
+        ${cmpTable(plans.filter(x => aud === 'team' ? x.seats > 1 : x.seats <= 1))}
+        ${p ? '' : '<p class="muted" style="text-align:center">แตะแพลนเพื่อชำระเงิน</p>'}
         <p class="shop-quote"><button type="button" class="btn out" id="quote">ขอใบเสนอราคาสำหรับองค์กร</button></p>`
       : `<div class="card pay" style="text-align:center;max-width:520px;margin:0 auto">${site.topup_promo ? `<div class="tp-box">${ic('sparkles', 'sm')} <b>${esc(site.topup_promo.label)}</b><br>เติมตั้งแต่ ฿${site.topup_promo.min} แถมเพิ่ม ${site.topup_promo.pct}% เข้า Wallet อัตโนมัติ</div>` : ''}<p class="muted">เงินใน Wallet ใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p>
           <label>จำนวนเงิน (บาท)</label><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${Math.max(+site.topup_min || 0, 100)}" style="text-align:center;font-size:24px">
           <div class="row" style="justify-content:center;margin-top:8px">${[100, 300, 500, 1000].map(v => `<button class="btn out sm" data-amt="${v}">฿${v}</button>`).join('')}</div>
           <div id="tq">${qr(Math.max(+site.topup_min || 0, 100))}</div>${slipForm('ส่งสลิปเติมเงิน')}</div>`}
-      ${pays.length ? `<div class="card"><div style="font:600 19px var(--display)">ประวัติการชำระ</div><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th><th></th></tr>
+      ${pays.length ? `<div class="card k4-hist"><h2 class="k4-hist-t">ประวัติการชำระ</h2><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th><th></th></tr>
         ${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? 'เติม Wallet' : x.kind === 'pack' ? esc(x.plan_name || 'แพ็ก Token') : esc(x.plan_name) + (x.period === 'year' ? ' (รายปี)' : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">ใบเสร็จ</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? '<span class="warn">รอแอดมินตรวจ</span>' : `<button class="btn out sm" data-rv="${x.id}">ให้แอดมินตรวจ</button>`) : ''}</td></tr>`).join('')}</table></div></div>` : ''}
       ${footer()}</div>`);
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
@@ -156,27 +156,27 @@ async function pricing() {
     <p class="pc-msg">${msgLine(m)}${m.req ? '' : ' <small class="muted">(ถาม+ประวัติ ~2,000 token · ตอบ ~500 token)</small>'}</p>
     <div class="pc-f"><span class="muted">ใช้ลิมิต ×${m.multiplier}${m.lim != null && m.lim !== 1 ? ` · หักจริง ×${m.lim}` : ''}</span><span class="muted">${m.plans.map(planName).filter(Boolean).map(esc).join(' · ') || 'ยังไม่อยู่ในแพลนไหน'}</span></div></div>`;
   const draw = () => {
-    page(nav() + `<div class="wrap"><section class="shop-hero"><h1>ราคาต่อ token</h1>
+    page(nav() + `<div class="wrap k4-shop k4-pr"><section class="shop-hero"><h1>ราคาต่อ token</h1>
       <p class="shop-sub">ราคาของแต่ละโมเดล เป็น${getCur() === 'USD' ? 'ดอลลาร์ ($)' : 'บาท (฿)'} ${unit()} โมเดลที่แพงกว่าจะใช้ลิมิตแพลนเร็วกว่า</p>
       <div class="shop-ctl">${hasOff ? `<div class="seg" style="margin:0" role="group" aria-label="เทียบราคาทางการ"><button data-off="1" class="${showOff() ? 'on' : ''}">เทียบราคาทางการ</button><button data-off="0" class="${showOff() ? '' : 'on'}">ไม่เทียบ</button></div>` : ''}<div class="seg" style="margin:0" role="group" aria-label="หน่วย"><button data-per="M" class="${per === 'M' ? 'on' : ''}">ต่อ 1M token</button><button data-per="K" class="${per === 'K' ? 'on' : ''}">ต่อ 1K token</button></div>${curSegHTML()}</div></section>
       <details class="card tok-help"><summary><b>Token คืออะไร?</b> <span class="muted">อ่าน 30 วินาที</span></summary><p>AI นับข้อความเป็น "token" ภาษาอังกฤษ 1 token ≈ 4 ตัวอักษร ภาษาไทย 1 token ≈ 1–2 ตัวอักษร ข้อความไทยยาวหนึ่งย่อหน้า (~300 ตัวอักษร) ≈ 200 token</p><p><b>Input</b> = สิ่งที่ส่งให้ AI (คำถาม ประวัติแชต ไฟล์แนบ) · <b>Output</b> = คำตอบของ AI · <b>Cache read</b> = ส่วนของประวัติแชตที่ AI จำไว้แล้ว ราคาถูกกว่ามาก</p><p>ราคาด้านล่างเป็นราคาต่อ <b>1 ล้าน token</b> (1M) ใช้เทียบกันระหว่างโมเดล ดูบรรทัด "≈ ต่อข้อความทั่วไป" จะเห็นค่าใช้จ่ายจริงง่ายกว่า ถ้าใช้ผ่านแพลน ไม่ต้องจ่ายตามนี้ แต่โมเดลที่แพงกว่าจะใช้ลิมิตเร็วกว่า</p></details>
       <div class="pgrid">${d.models.map(card).join('') || '<p class="muted">ยังไม่มีโมเดล</p>'}</div>
       ${d.note ? `<p class="muted" style="text-align:center;margin:20px auto;max-width:640px;white-space:pre-wrap">${esc(d.note)}</p>` : ''}
-      <div class="band"><h2>คำนวณค่าใช้จ่าย</h2><div class="calc">
+      <section class="k4-sec k4-pr-sec"><div><h2 class="k4-h2">คำนวณค่าใช้จ่าย</h2></div><div class="calc">
         <div class="form2">
           <div><label>โมเดล</label><select id="cm">${d.models.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>
           <div><label>ข้อความต่อวัน</label><input id="cn" type="number" inputmode="numeric" min="1" value="30"></div>
           <div><label>คำถาม + ประวัติแชต (token/ข้อความ)</label><input id="ci" type="number" inputmode="numeric" min="0" value="2000"></div>
           <div><label>คำตอบ (token/ข้อความ)</label><input id="co" type="number" inputmode="numeric" min="0" value="500"></div>
           <div><label>ส่วนที่โดน cache (%)</label><input id="cc" type="number" inputmode="numeric" min="0" max="100" value="50"></div>
-        </div><div id="cr" class="calc-r" aria-live="polite"></div></div></div>
-      <div class="band"><h2>อธิบายราคา</h2>${[
+        </div><div id="cr" class="calc-r" aria-live="polite"></div></div></section>
+      <section class="k4-sec k4-pr-sec"><div><h2 class="k4-h2">อธิบายราคา</h2></div><div>${[
         ['Token คืออะไร', 'หน่วยที่ AI ใช้นับข้อความ ภาษาไทยประมาณ 1–2 ตัวอักษรต่อ token ภาษาอังกฤษประมาณ 4 ตัวอักษรต่อ token'],
         ['Input / Output ต่างกันยังไง', 'Input คือสิ่งที่ส่งให้ AI อ่าน (คำถาม ประวัติแชต ไฟล์แนบ) Output คือคำตอบที่ AI เขียน รวมถึงตอนที่ AI คิด (Thinking) โดยทั่วไป Output แพงกว่า'],
         ['Cache คืออะไร', 'ส่วนที่ AI เคยอ่านแล้วในแชตเดียวกัน เช่น ประวัติแชต ระบบจำไว้ จึงคิดราคาถูกกว่า Input ปกติมาก Cache write คือครั้งแรกที่บันทึกลง cache'],
         ['จ่ายตามนี้จริงไหม', 'ในแพลนรายเดือน คุณจ่ายราคาแพลนคงที่ ตัวเลขในหน้านี้ใช้ดูว่าแต่ละโมเดลกินลิมิตมากน้อยแค่ไหน'],
-      ].map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
-      ${lb.length ? `<div class="band" id="rank"><h2>ความพอใจจากผู้ใช้จริง</h2><p class="muted" style="text-align:center">จากการกดถูกใจ/ไม่ถูกใจใต้คำตอบ 90 วันล่าสุด (โมเดลที่มีอย่างน้อย 5 คะแนน)</p><div class="tw"><table class="tbl"><tr><th>#</th><th>โมเดล</th><th>พอใจ</th><th>คะแนน</th></tr>${lb.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${x.pct}%</td><td class="muted">${num(x.votes)}</td></tr>`).join('')}</table></div></div>` : ''}
+      ].map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
+      ${lb.length ? `<section class="k4-sec k4-pr-sec" id="rank"><div><h2 class="k4-h2">ความพอใจจากผู้ใช้จริง</h2><p class="k4-sub">จากการกดถูกใจ/ไม่ถูกใจใต้คำตอบ 90 วันล่าสุด (โมเดลที่มีอย่างน้อย 5 คะแนน)</p></div><div class="tw"><table class="tbl"><tr><th>#</th><th>โมเดล</th><th>พอใจ</th><th>คะแนน</th></tr>${lb.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${x.pct}%</td><td class="muted">${num(x.votes)}</td></tr>`).join('')}</table></div></section>` : ''}
       ${footer()}</div>`);
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { per = b.dataset.per; localStorage.setItem('per', per); draw(); });
     app.querySelectorAll('[data-off]').forEach(b => b.onclick = () => { localStorage.setItem('offcmp', b.dataset.off); draw(); });

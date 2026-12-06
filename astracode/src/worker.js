@@ -121,7 +121,7 @@ export default {
       const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;
       if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
       const res = await env.ASSETS.fetch(path === '/' ? new Request(new URL('/home', req.url), req) : req);
-      if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404.html', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
+      if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
       return secure(versioned(res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
     }
     if (M !== 'GET' && M !== 'HEAD') {
@@ -211,7 +211,6 @@ export async function route(req, env, ctx, url, path, M) {
         const pls = (await env.DB.prepare('SELECT p.id, p.limit_week FROM plans p JOIN plan_models pm ON pm.plan_id=p.id WHERE pm.model_id=? AND p.active=1 AND p.limit_week>0').bind(m.id).all()).results;
         return json({ per1, month: per1 * n * 30, plans: pls.map(x => ({ id: x.id, pct: weekUnits / x.limit_week * 100 })) });
       }
-      if (path === '/api/status') return json(await status(env));
       if (path === '/api/leaderboard') { // อันดับความพอใจจากผู้ใช้จริง (กดถูกใจ/ไม่ถูกใจใต้คำตอบ) 90 วัน · โมเดลที่มีอย่างน้อย 5 คะแนน · เรียงด้วย Wilson lower bound กันโมเดลที่มีคะแนนน้อยขึ้นนำ
         await ensureFb(env);
         const rows = (await env.DB.prepare('SELECT m.id, m.name, SUM(f.vote>0) up, SUM(f.vote<0) down FROM feedback f JOIN models m ON m.id=f.model_id WHERE f.created_at>? AND f.vote<>0 AND m.active=1 AND m.public=1 GROUP BY m.id HAVING COUNT(*)>=5').bind(Date.now() - 90 * DAY).all()).results;
@@ -235,15 +234,16 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path.startsWith('/api/passkey/login')) { const pr = await passkeyPublic(req, env, path); if (pr) return pr; }
       if (path === '/api/auth' && M === 'POST') return await emailAuth(req, env);
-      if ((path === '/api/pricing' || path === '/api/plans') && M === 'GET') { // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
+      if ((path === '/api/pricing' || path === '/api/plans' || path === '/api/status') && M === 'GET') { const ttl = path === '/api/status' ? 300 : 30; // /api/status สแกน usage 30 วัน (ราว 10 วิบน production) จึงเก็บ 5 นาที
+        // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
         const hit = pubCache.get(path);
         if (hit && hit.exp > Date.now()) return new Response(hit.body, { headers: { 'content-type': 'application/json' } });
         const ck = new Request('https://cache.internal' + path), shared = typeof caches !== 'undefined' && caches.default; // แคชร่วมของศูนย์ข้อมูล (ทุก isolate ใช้ร่วมกัน)
         const c = shared && await shared.match(ck).catch(() => null);
-        if (c) { const body = await c.text(); pubCache.set(path, { exp: Date.now() + 30e3, body }); return new Response(body, { headers: { 'content-type': 'application/json' } }); }
-        const body = JSON.stringify(await (path === '/api/pricing' ? pricingBody : plansBody)(env));
-        pubCache.set(path, { exp: Date.now() + 30e3, body });
-        if (shared) ctx.waitUntil(shared.put(ck, new Response(body, { headers: { 'cache-control': 'max-age=30' } })).catch(() => {}));
+        if (c) { const body = await c.text(); pubCache.set(path, { exp: Date.now() + ttl * 1e3, body }); return new Response(body, { headers: { 'content-type': 'application/json' } }); }
+        const body = JSON.stringify(await (path === '/api/pricing' ? pricingBody : path === '/api/status' ? status : plansBody)(env));
+        pubCache.set(path, { exp: Date.now() + ttl * 1e3, body });
+        if (shared) ctx.waitUntil(shared.put(ck, new Response(body, { headers: { 'cache-control': 'max-age=' + ttl } })).catch(() => {}));
         return new Response(body, { headers: { 'content-type': 'application/json' } });
       }
       const [u, maint] = await Promise.all([getUser(req, env), getSetting(env, 'maintenance')]); // อ่านพร้อมกัน: ประหยัดหนึ่งรอบไป-กลับทุกคำขอ
@@ -364,7 +364,7 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path === '/api/chats') {
         const pj = url.searchParams.get('project');
-        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,COALESCE(has_code,0) has_code FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
+        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
       }
       if (path.startsWith('/api/projects')) return await projects(req, env, u, path, url);
       if (path === '/api/github/repos' && M === 'GET') { // repo ของผู้ใช้ (ล่าสุดก่อน) ให้เลือกแตะเดียวตอนเข้าหน้า Code ครั้งแรก
