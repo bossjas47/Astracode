@@ -103,12 +103,13 @@
   .adm-main .ph > a { display: inline-flex; align-items: center; min-height: 44px; }
   .adm-main .ed summary .muted { flex-basis: 100%; order: 2; }
   .dr-p { padding: 16px 16px 40px; }
-  .dr-p .row > input:not([type=checkbox]) { flex: 1 1 100% !important; }
-  .dr-p .tbl td:first-child, .adm-main .tbl tr:has(input) td:first-child { min-width: 150px; }
+  .adm-main .tbl tr:has(input) td:first-child { min-width: 150px; }
 }
 /* user drawer: same flat surface as the tabs */
 .dr-p .kpis.sm { gap: 0 20px; border-top: 1px solid var(--hair); }
 .dr-p .kpi { background: none; border-radius: 0; border-bottom: 1px solid var(--hair); padding: 12px 0 14px; }
+.dr-p .row > input:not([type=checkbox]) { flex: 1 1 100% !important; } /* drawer is narrow at every width: stack fields */
+.dr-p .tbl td:first-child { min-width: 150px; }
 .dr-p .kpi .stat { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .adm-main label, .dr-p label { margin-left: 0; }
 .adm-main code { overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@ import { err, json, limited, planOf, projectFor, rand, sha } from './core.js';
 import { applyChanges } from './agent.js';
 import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
-import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug } from './cowork.js';
+import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, keepUsage, trimEvents } from './cowork.js';
 
 const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3, TERM_IDLE = 20 * 60e3;
 export const ensureCloud = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, key_id INTEGER, status TEXT NOT NULL, prompt TEXT, model TEXT, events TEXT, final TEXT, changed TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)').run();
@@ -107,9 +107,9 @@ export class AgentBox {
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cloud_jobs WHERE id=?').bind(id).first(); if (!row) return;
   let old = []; try { old = JSON.parse(row.events || '[]'); } catch { /* แถวเก่าที่ถูกตัดกลาง JSON: เริ่มใหม่ */ }
-  const all = []; for (const e of [...old, ...evs]) { const l = all.at(-1); if (e.type === 'think' && l?.type === 'think') all[all.length - 1] = { ...l, text: (l.text + e.text).slice(0, 6000) }; else all.push(e); } // ความคิดที่ส่งมาเป็นช่วง ๆ รวมเป็นก้อนเดียว ไม่ดันเหตุการณ์เก่าหลุด
-  all.splice(0, Math.max(0, all.length - 400)); let s = JSON.stringify(all);
-  while (s.length > 500000 && all.length > 1) { all.splice(0, Math.ceil(all.length / 10)); s = JSON.stringify(all); } // ตัดเหตุการณ์เก่าทั้งก้อน ห้ามตัดกลางสตริง (JSON พัง = งานตาย)
+  let all = []; for (const e of [...old, ...evs]) { const l = all.at(-1); if (e.type === 'think' && l?.type === 'think') all[all.length - 1] = { ...l, text: (l.text + e.text).slice(0, 6000) }; else all.push(e); } // ความคิดที่ส่งมาเป็นช่วง ๆ รวมเป็นก้อนเดียว ไม่ดันเหตุการณ์เก่าหลุด
+  all = keepUsage(all, 400); let s = JSON.stringify(all); // usage ต่อ agent ไม่หายตอนตัดเหตุการณ์เก่า (ดู keepUsage)
+  while (s.length > 500000 && all.length > 1) { all = trimEvents(all, Math.ceil(all.length / 10)); s = JSON.stringify(all); } // ตัดเหตุการณ์เก่าทั้งก้อน ห้ามตัดกลางสตริง (JSON พัง = งานตาย)
   await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(s, id).run();
 }
 

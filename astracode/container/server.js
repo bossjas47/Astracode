@@ -69,6 +69,7 @@ async function start(o) {
   await putFiles(o.files, before, o.key);
   return turn(o, before);
 }
+let helperSeq = 0; // นับทั้งอายุเครื่อง: งาน Harness คุยต่อหลายรอบในเครื่องเดิม id ผู้ช่วยต้องไม่ชนกับรอบก่อน
 async function turn(o, before) {
   const ac = new AbortController(), events = []; job = { status: 'running', events, before, ac, final: '', error: null, cowork: !!o.cowork };
   let text = ''; // รวมตัวหนังสือที่สตรีมมาเป็นก้อนเดียว ไม่ให้เหตุการณ์บวม
@@ -85,7 +86,7 @@ async function turn(o, before) {
     events.push({ type: 'info', text: 'ผู้ช่วย: ' + title, t: Date.now() });
     const sub = [{ role: 'system', content: agentSystem({ root: ROOT, os: 'Linux cloud sandbox', rules: '' }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt.slice(0, 20000) }];
     const sws = new Workspace(ROOT, { ask: async () => true, search: async q => { const r = await fetch(o.site + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key }, body: JSON.stringify({ query: q }) }); return (await r.json()).results || []; } });
-    await runAgent({ base: o.site + '/v1', key: o.key, model: helperId || o.model, messages: sub, tools: AGENT_TOOLS.filter(x => SUB_TOOLS.has(x.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? sws.call(n, x) : 'Error: read-only helper', signal: ac.signal, maxRounds: 25, depth: 1, spill: (t, i) => sws.spill(t, i) }).catch(e => sub.push({ role: 'assistant', content: 'ผู้ช่วยหยุด: ' + e.message }));
+    await runAgent({ base: o.site + '/v1', key: o.key, model: helperId || o.model, agent: { id: 'helper-' + ++helperSeq, name: title, role: 'helper' }, onEvent: e => { if (e.type === 'usage') onEvent(e); }, messages: sub, tools: AGENT_TOOLS.filter(x => SUB_TOOLS.has(x.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? sws.call(n, x) : 'Error: read-only helper', signal: ac.signal, maxRounds: 25, depth: 1, spill: (t, i) => sws.spill(t, i) }).catch(e => sub.push({ role: 'assistant', content: 'ผู้ช่วยหยุด: ' + e.message }));
     return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
   } : null;
   const ws = session?.ws && o.follow ? session.ws : new Workspace(ROOT, { subagent, ask: async () => true, pageCheck: BROWSER ? (u, w) => BROWSER.pageCheck(u, w) : null, onTodos: t => events.push({ type: 'todos', todos: t, t: Date.now() }),

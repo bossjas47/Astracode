@@ -48,11 +48,30 @@ const mimeOf = p => ({ xlsx: 'application/vnd.openxmlformats-officedocument.spre
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const toB64 = buf => { const b = new Uint8Array(buf); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(o); };
 
+// usage ต่อ agent ไม่หายเมื่อเก็บเหตุการณ์แบบมีเพดาน: usage ที่ติดกันของ agent.id เดียวกันรวมเป็นก้อนเดียว
+// และ usage ในส่วนเก่าที่ถูกตัดทิ้ง รวมเป็นก้อนละ agent ไว้หน้าสุด (ยอด token / week_pct / charge_thb รวมเท่าเดิม)
+const USUM = ['week_pct', 'charge_thb', 'pack_pct'];
+const addUsage = (a, b) => {
+  const x = a.usage || {}, y = b.usage || {}, n = (u, k) => +u[k] || 0, cached = u => +(u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens) || 0;
+  const astra = x.astra || y.astra ? { ...x.astra, ...y.astra } : null;
+  if (astra) for (const k of USUM) if (x.astra?.[k] != null || y.astra?.[k] != null) astra[k] = +((+x.astra?.[k] || 0) + (+y.astra?.[k] || 0)).toFixed(6);
+  return { ...b, agent: b.agent || a.agent, usage: { prompt_tokens: n(x, 'prompt_tokens') + n(y, 'prompt_tokens'), completion_tokens: n(x, 'completion_tokens') + n(y, 'completion_tokens'), cached_tokens: cached(x) + cached(y), ...(astra ? { astra } : {}) } };
+};
+export function keepUsage(evs, max) {
+  const out = [];
+  for (const e of evs) { const l = out.at(-1); if (e?.type === 'usage' && l?.type === 'usage' && l.agent?.id === e.agent?.id) out[out.length - 1] = addUsage(l, e); else out.push(e); }
+  if (out.length <= max) return out;
+  const cut = out.length - Math.max(0, max), gone = new Map();
+  for (const e of out.slice(0, cut)) if (e?.type === 'usage') { const k = e.agent?.id ?? ''; gone.set(k, gone.has(k) ? addUsage(gone.get(k), e) : e); }
+  return [...gone.values(), ...out.slice(cut)];
+}
+export const trimEvents = (all, drop) => { const k = keepUsage(all, all.length - drop); return k.length < all.length ? k : all.slice(drop); }; // ตัดเพราะขนาด: ถ้ารวม usage แล้วไม่เล็กลง (มีแต่ usage) ตัดตรง ๆ กันวนไม่จบ
+
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cowork_tasks WHERE id=?').bind(id).first(); if (!row) return;
-  const all = [...JSON.parse(row.events || '[]'), ...evs].slice(-600);
+  let all = keepUsage([...JSON.parse(row.events || '[]'), ...evs], 600);
   const big = t => new TextEncoder().encode(t).length > 1500000; // D1 จำกัด 2 MB ต่อค่า นับเป็นไบต์ (ภาษาไทย 3 ไบต์/ตัว)
-  let s = JSON.stringify(all); while (big(s) && all.length > 5) { all.splice(0, Math.min(50, all.length - 5)); s = JSON.stringify(all); }
+  let s = JSON.stringify(all); while (big(s) && all.length > 5) { all = trimEvents(all, Math.min(50, all.length - 5)); s = JSON.stringify(all); }
   await env.DB.prepare('UPDATE cowork_tasks SET events=?, updated_at=? WHERE id=?').bind(s, Date.now(), id).run();
 }
 export const coworkEvents = appendEvents;
