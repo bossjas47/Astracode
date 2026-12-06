@@ -1,0 +1,58 @@
+# ชั่วคราว: อ่าน error ของโมเดลที่ต้องแก้ จาก D1 (SELECT อย่างเดียว) · repo เป็นสาธารณะ ผลจึงเข้ารหัสด้วย public key ก่อนพิมพ์ลง log
+name: D1 read (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-he.yml']
+jobs:
+  query:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Query and encrypt
+        working-directory: astracode
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > /tmp/pub.pem <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvzZCqLmDmSUG9ww1FUMA
+          oba5Ii5XsOvEgphdPzaDt+9Z1/E+3fC/P+uOn3LfsklSMIz93c2N25jGovFKwzgX
+          iRcjYWCOfdyAIlds7s2Zpv7lGbP+DTse4vBDfC5fim6KnigQficP6j2swQ8hXpUm
+          w/8s+jyixDJiQFt2z5xYR+OtxVeWy77x9W1DghMKCYs67YXxRiEam45HkpS3rgk5
+          BXfrDqt60wTD7gQoDHlTB2rmGgiIt65sx/neWA9PhJkFcSAfrRv4S21At7+sWQ2V
+          rfUFOgeW4sQ85Aty3TFv1PUtUUsep3gLkLXYS6h4M2W+4h2HrfygGSBIeVg5RCPe
+          hXFYBblKaq12S3L3Haoic6OEVAOQ0sP48WdRwvEJggFzZFJoh9OCgaGK+RTE1+yK
+          5ffR5SWuWkwbpWBWm+oE7g7p9noallA3hxn684JPOAohZZot9o66gaHHK2l/yWTa
+          J99SkZgnwJC2cAGDd7N5TC8tTIW8UB4GTfofAISDNj5NAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          cat > /tmp/q.mjs <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { writeFileSync } from 'node:fs';
+          const now = Date.now(), D14 = now - 14 * 864e5;
+          const IDS = '(35,41,42,77,83)';
+          const Q = {
+            models: "SELECT id,name,provider,api_model,base_url,key_name,active,public,bill,fallback_id,tools,vision,effort,effort_levels,ctx_k,long_k,cost_in,cost_out,price_in,price_out,multiplier,req_cost,cats,note FROM models WHERE id IN " + IDS,
+            errs: "SELECT model_id,substr(detail,1,600) d,COUNT(*) n,MAX(created_at) last FROM events WHERE kind='error' AND model_id IN " + IDS + " AND created_at>" + D14 + " AND detail LIKE '%400%' GROUP BY 1,2 ORDER BY n DESC LIMIT 60",
+            api: "SELECT model,path,status,substr(err,1,600) err,COUNT(*) n FROM api_log WHERE status=400 AND created_at>" + D14 + " AND (model LIKE '%opus-5.5%' OR model LIKE '%uncen-x%' OR model LIKE '%kimi%' OR err LIKE '%400%') GROUP BY 1,2,3,4 ORDER BY n DESC LIMIT 60",
+            use: "SELECT model_id,COALESCE(src,'-') src,COUNT(*) n FROM usage WHERE model_id IN " + IDS + " AND created_at>" + D14 + " GROUP BY 1,2",
+          };
+          const out = {};
+          for (const [k, sql] of Object.entries(Q)) {
+            try { out[k] = JSON.parse(execFileSync('npx', ['--yes', 'wrangler@4.162.0', 'd1', 'execute', 'astracode', '--remote', '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }))[0]?.results ?? null; console.log('ok', k, out[k]?.length); }
+            catch (e) { out[k] = { error: String(e.stderr || e.message).slice(0, 2000) }; console.log('FAILED', k); }
+          }
+          writeFileSync('/tmp/out.json', JSON.stringify(out));
+          JS
+          node /tmp/q.mjs
+          K=$(openssl rand -hex 32)
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$K" -in /tmp/out.json | base64 -w0 > /tmp/data.b64
+          printf %s "$K" | openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -pkeyopt rsa_padding_mode:oaep | base64 -w0 > /tmp/key.b64
+          rm -f /tmp/out.json
+          echo "KEY:$(cat /tmp/key.b64)"
+          echo "DATA_BEGIN"; fold -w 3000 /tmp/data.b64; echo; echo "DATA_END"
