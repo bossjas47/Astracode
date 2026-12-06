@@ -490,3 +490,9 @@ button.ctxm.ctxh.warn { color: #f5b74e; } button.ctxm.ctxh.bad { color: #ff6b6b;
   .envpick.compact .env-card .env-tx { justify-items: start; }
   .envpick.compact .env-card .env-tx b { justify-content: flex-start; }
 }
+
+/* หลังบ้าน · เงินสด/Runway: แท่งค่า AI รายวัน 30 วัน */
+.rw-bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding: 8px 0 4px; }
+.rw-bars i { flex: 1; min-width: 3px; background: var(--porcelain, #f2f2f2); opacity: .75; border-radius: 3px 3px 0 0; }
+.rw-bars i:first-child { opacity: 1; }
+.rw-ax { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px; }

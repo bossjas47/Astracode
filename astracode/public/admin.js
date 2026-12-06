@@ -79,7 +79,7 @@ function forecastHTML(f) {
     <p class="muted" style="font-size:12.5px">คาดกำไร = จ่าย − ใช้ไปแล้ว − (ต้นทุนต่อวัน × วันที่เหลือ) · แย่สุด = ถ้าใช้เต็มลิมิตทุกสัปดาห์จนแพลนหมด (ไม่นับสิทธิ์รีเซ็ตลิมิตที่แจกเพิ่ม)</p>` : ''}
   </section>`;
 }
-const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['tokenpacks', 'tag', 'แพ็ก Token'], ['tiktok', 'layers', 'TikTok Auto'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
+const TABS = [['stats', 'pie', 'ภาพรวม'], ['live', 'activity', 'ต้นทุนสด'], ['quality', 'check', 'คุณภาพ'], ['apistats', 'braces', 'API'], ['agents', 'server', 'Agent'], ['profit', 'trend', 'กำไร'], ['runway', 'bank', 'เงินสด'], ['payments', 'bank', 'ชำระเงิน'], ['users', 'users', 'ผู้ใช้'], ['teams', 'users', 'ทีม'], ['churn', 'trend', 'เลิกใช้'], ['fraud', 'alert', 'กันโกง'], ['abuse', 'shield', 'แอคหลุม'], ['roadmap', 'layers', 'Roadmap'], ['tickets', 'inbox', 'ติดต่อ'], ['artifacts', 'code', 'Artifact'], ['sites', 'globe', 'Sites'], ['plans', 'layers', 'แพลน'], ['teamplans', 'users', 'แพลนทีม'], ['models', 'cpu', 'โมเดล'], ['coupons', 'coupon', 'คูปอง'], ['tokenpacks', 'tag', 'แพ็ก Token'], ['tiktok', 'layers', 'TikTok Auto'], ['skills', 'sparkles', 'Skills'], ['connectors', 'layers', 'Connectors'], ['plugins', 'layers', 'Plugins'], ['mcp', 'server', 'MCP'], ['posts', 'news', 'บล็อก'], ['system', 'server', 'ระบบ'], ['settings', 'settings', 'ตั้งค่า']];
 // สีชุดข้อมูล (ตรวจแล้วว่าแยกได้แม้ตาบอดสี บนพื้นเข้ม): น้ำเงิน, ส้ม, เขียวน้ำทะเล
 const SERIES = ['#3987e5', '#d95926', '#199e70'];
 const compact = n => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'k' : String(Math.round(n * 100) / 100); };
@@ -368,6 +368,29 @@ const ADMIN = {
       });
     });
     clearTimeout(ADMIN._lvT); ADMIN._lvT = setTimeout(() => { if (box.isConnected && !document.querySelector('.sheet-bg') && !box.querySelector('input:focus')) ADMIN.live(box).catch(() => {}); }, 30e3);
+  },
+  async runway(box) { // เงินสด / Runway: ถ้าไม่มีเงินเข้าเพิ่มเลย 30 วันต้องเตรียมเท่าไร
+    const d = await api('/admin/runway'), P = d.parts, mx = Math.max(1, ...d.curve);
+    const kpi = (t, a, b, note) => `<div class="kpi"><div class="muted">${t}</div><div class="stat">฿${baht(a)}</div><div class="kd muted">แย่สุด ฿${baht(b)}${note ? ' · ' + note : ''}</div></div>`;
+    box.innerHTML = `<p class="muted hint">ถ้าไม่มีเงินเข้าเลย ${d.horizon} วันข้างหน้าต้องเตรียมค่า AI เท่านี้ · ไม่นับแอดมิน/ทีมงาน/บัญชีที่ติ๊ก "ไม่นับในรายงาน" · ตัวเลขแรก = น่าจะเป็น (ใช้ต่อแบบ 7 วันล่าสุด ลิมิตเต็มแล้วหยุด) · แย่สุด = ทุกคนใช้ลิมิตที่เหลือจนเต็ม${d.boost ? ` · รวมโปรลิมิต x${d.boost.xweek} ถึง ${fullWhen(d.boost.until)}` : ''}</p>
+      <div class="kpis">
+        <div class="kpi"><div class="muted">ต้องเตรียม ${d.horizon} วัน</div><div class="stat">฿${baht(d.total.likely)}</div><div class="kd muted">แย่สุด ฿${baht(d.total.worst)}</div></div>
+        ${kpi(`แพลนที่ยังไม่หมด (${num(P.plans.n)} คน)`, P.plans.likely, P.plans.worst)}
+        ${kpi(`Wallet ค้าง ฿${baht(P.wallet.balance)} (${num(P.wallet.users)} คน)`, P.wallet.likely, P.wallet.worst, `ต้นทุน ${Math.round(P.wallet.ratio * 100)}% ของเงินที่ตัด`)}
+        ${kpi('ใช้โดยไม่หักลิมิต (แพ็ก/เครดิต/ระบบ)', P.non_limit.likely, P.non_limit.worst, `฿${baht(P.non_limit.day)}/วัน`)}
+      </div>
+      <section class="panel"><div class="ph"><h2>ค่า AI ของลูกค้าแพลนรายวัน</h2><span class="muted">ลดลงตามแพลนที่หมด · ถ้าไม่มีใครต่ออายุ</span></div>
+        <div class="rw-bars" role="img" aria-label="ค่า AI ต่อวัน 30 วันข้างหน้า">${d.curve.map((v, i) => `<i style="height:${Math.max(2, v / mx * 100)}%" title="วันที่ ${i + 1}: ฿${baht(v)}"></i>`).join('')}</div>
+        <div class="rw-ax muted"><span>วันนี้ ฿${baht(d.curve[0])}/วัน</span><span>+14 วัน ฿${baht(d.curve[14])}</span><span>+29 วัน ฿${baht(d.curve[29])}</span></div>
+        <div class="kpis sm">${d.weeks.map((w, i) => `<div class="kpi"><div class="muted">สัปดาห์ที่ ${i + 1}</div><div class="stat">฿${baht(w)}</div><div class="kd muted">ควรเติมผู้ให้บริการ</div></div>`).join('')}</div></section>
+      <section class="panel"><div class="ph"><h2>แพลนจะหมดเมื่อไร</h2></div>
+        <div class="tw"><table class="tbl"><tr><th>หมดในอีก</th><th>จำนวนคน</th><th>ค่า AI ตอนนี้ของกลุ่มนี้</th></tr>
+        ${d.buckets.map(b => `<tr><td>${b.from}–${b.to === 31 ? 30 : b.to} วัน</td><td>${num(b.n)}</td><td>฿${baht(b.cost_day)}/วัน</td></tr>`).join('')}</table></div>
+        <p class="muted" style="font-size:12.5px">พอกลุ่มไหนหมด ค่า AI ต่อวันจะลดลงเท่ากับตัวเลขของกลุ่มนั้น (ถ้าไม่ต่ออายุ)</p></section>
+      <section class="panel"><div class="ph"><h2>ลิมิตที่ใช้ไปของแต่ละแพลน</h2><span class="muted">รอบ 30 วันปัจจุบัน · เทียบลิมิตปกติ</span></div>
+        <div class="tw"><table class="tbl"><tr><th>แพลน</th><th>คน</th><th>ใช้เฉลี่ย</th><th>≥80%</th><th>เต็มแล้ว</th><th>ความเร็ว</th><th>ค่า AI/วัน</th></tr>
+        ${d.plans.map(p => `<tr><td>${esc(p.plan)} <span class="muted">฿${baht(p.price)}</span></td><td>${num(p.n)}</td><td>${Math.round(p.avg_pct)}%</td><td>${num(p.hi)}</td><td class="${p.full ? 'bad' : ''}">${num(p.full)}</td><td>${p.pace == null ? '-' : `x${p.pace.toFixed(1)}`}</td><td>฿${baht(p.cost_day)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">ยังไม่มีลูกค้าแพลน</td></tr>'}</table></div>
+        <p class="muted" style="font-size:12.5px">ความเร็ว = % ลิมิตที่ใช้ ÷ % ของรอบที่ผ่านไป · x2 แปลว่าจะใช้ลิมิตหมดตอนครึ่งรอบ · เต็มแล้ว = ใช้ครบลิมิตของรอบ (รวมโปร)</p></section>`;
   },
   async profit(box) {
     const famOf = n => /uncen/i.test(n) ? 'Uncen' : /claude|haiku|sonnet|opus|fable/i.test(n) ? 'Claude' : /gemini/i.test(n) ? 'Gemini' : /deepseek/i.test(n) ? 'DeepSeek' : /chatgpt|gpt/i.test(n) ? 'ChatGPT' : 'อื่น ๆ';
