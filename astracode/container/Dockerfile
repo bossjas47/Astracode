@@ -12,7 +12,7 @@ WORKDIR /srv
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY app/ ./app/
-COPY server.js browser.js pyexec.js ./
+COPY server.js browser.js pyexec.js shexec.js ./
 ENV PATH=/opt/py/bin:$PATH WORK=/work NODE_ENV=production CHROME=/usr/bin/chromium PIP_BREAK_SYSTEM_PACKAGES=1 NODE_PATH=/srv/node_modules KYBER_CLOUD=1
 EXPOSE 8080
 CMD ["node", "server.js"]

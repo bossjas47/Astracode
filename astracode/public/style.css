@@ -2660,3 +2660,41 @@ details.fold[open] > summary .ic { transform: rotate(180deg); }
 .notice.starter>div>span{font-size:12.5px;opacity:.8}.notice.starter i{font-style:normal}.notice.starter>div>span b{font-weight:600}
 .starter-acts{display:flex;gap:8px;flex:none}
 .compose .notice .btn{width:auto;padding:0 14px;white-space:nowrap} /* ปุ่มในแถบแจ้งเตือนเหนือช่องพิมพ์ ไม่ใช้ขนาดปุ่มไอคอนของช่องพิมพ์ */
+/* หน้า Code: แถบเครื่องมือ (ปุ่มที่ใช้ไม่บ่อยอยู่ในเมนู ⋯) · ค้นหาไฟล์ Ctrl+P · แท็บ Problems · เทอร์มินัลบน Kyber Cloud */
+.ide-tools .tsp { flex: 1; min-width: 4px; }
+.ide-tools kbd, .qopen kbd { font: 500 10.5px var(--font); color: var(--slate); border: 1px solid var(--steel); border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
+.ide-tools .qopenb { display: inline-flex; align-items: center; gap: 4px; }
+.tmore-wrap { display: contents; }
+.toolmenu { position: fixed; z-index: 60; min-width: 220px; padding: 6px; background: var(--graphite); border: 1px solid var(--steel); border-radius: 14px; box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 2px; animation: fadeUp .14s ease-out both; }
+.toolmenu[hidden] { display: none; }
+.ide-tools .toolmenu button { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-start; text-align: left; min-height: 40px; padding: 0 12px; font-size: 13px; color: var(--porcelain); }
+.toolmenu button kbd { margin-left: auto; }
+.qopen-bg { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px; }
+.qopen { width: min(560px, 100%); background: var(--graphite); border: 1px solid var(--steel); border-radius: 16px; box-shadow: var(--shadow-1); overflow: hidden; display: flex; flex-direction: column; max-height: 70vh; animation: fadeUp .14s ease-out both; }
+.qopen input { border: 0; border-bottom: 1px solid var(--steel); border-radius: 0; background: transparent; min-height: 48px; padding: 0 16px; font: 15px var(--font); color: var(--porcelain); }
+.qol { overflow-y: auto; padding: 6px; }
+.qo { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--porcelain); font: 13.5px var(--font); text-align: left; cursor: pointer; }
+.qo b { font-weight: 500; white-space: nowrap; } .qo span { color: var(--slate); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.qo em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--ash); }
+.qo.on, .qo:hover { background: var(--carbon); }
+.qoh { margin: 0; padding: 8px 14px; border-top: 1px solid var(--steel); font-size: 11.5px; }
+.qoh kbd { margin: 0 2px; }
+.run-h .probn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.run-h .probn[hidden] { display: none; }
+.probs { flex: 1; min-height: 0; overflow: auto; }
+.prob-list { display: flex; flex-direction: column; padding: 4px; }
+.prob { display: grid; grid-template-columns: auto minmax(0, auto) 1fr auto; align-items: center; gap: 8px; min-height: 38px; padding: 4px 10px; border: 0; border-radius: 10px; background: none; color: var(--porcelain); font: 13px var(--font); text-align: left; cursor: pointer; }
+.prob:hover { background: var(--carbon); }
+.prob > svg { color: var(--red); }
+.prob .pf { font: 12.5px ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; } .prob .pf i { font-style: normal; color: var(--slate); }
+.prob .pm { color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prob .ps { font-size: 11px; color: var(--slate); }
+.prob-ok { display: flex; align-items: center; gap: 6px; padding: 16px; margin: 0; }
+.term .twhere { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 28px; padding: 0 9px; border: 1px solid var(--steel); border-radius: 8px; background: none; color: var(--ash); font: 500 11.5px var(--font); cursor: pointer; }
+.term .twhere[hidden] { display: none; }
+@media (max-width: 640px) {
+  .ide-tools .qopenb kbd { display: none; }
+  .prob { grid-template-columns: auto 1fr auto; } .prob .pm { grid-column: 2 / -1; white-space: normal; } .prob .pf { max-width: none; }
+  .qopen-bg { padding-top: 6vh; }
+}
+@media (hover: none) { .qopen kbd, .qoh { display: none; } }

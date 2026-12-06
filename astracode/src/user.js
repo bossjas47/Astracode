@@ -374,6 +374,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path.startsWith('/api/videos')) { const { videoApi } = await import('./video.js'); const r = await videoApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
+  if (path === '/api/cloud-term' && M === 'POST') return (await import('./cloud.js')).termApi(req, env, u);
   if (path.startsWith('/api/cloud-agent')) { const r = await cloudApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cut')) { const { cutApi } = await import('./cut.js'); const r = await cutApi(req, env, u, path, M, { limited }); if (r) return r; }
   if (path.startsWith('/api/token-packs')) { const { packsApi } = await import('./packs.js'); const r = await packsApi(req, env, u, path, M, { limited }); if (r) return r; }

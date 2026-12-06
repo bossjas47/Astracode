@@ -271,10 +271,68 @@ function lintSoon(path, ms = 700) {
   lintT = setTimeout(() => {
     const bar = $('#lintbar'); if (!bar || !IDE.view || IDE.active !== path) return;
     const probs = isImg(path) ? [] : lintText(path, IDE.view.state.doc.toString());
-    bar.hidden = !probs.length;
+    lintOne(path, probs); bar.hidden = !probs.length;
     bar.innerHTML = probs.map(p => `<button type="button" data-line="${p.line}">${ic('alert', 'sm')}<b>บรรทัด ${p.line}</b> ${esc(p.msg)}</button>`).join('');
     bar.onclick = e => { const b = e.target.closest('[data-line]'); if (!b) return; const ln = IDE.view.state.doc.line(Math.min(+b.dataset.line, IDE.view.state.doc.lines)); IDE.view.dispatch({ selection: { anchor: ln.from }, scrollIntoView: true }); IDE.view.focus(); };
   }, ms);
+}
+// ---------- แท็บ Problems: ปัญหาทั้งโปรเจกต์ในที่เดียว (ไวยากรณ์ทุกไฟล์ · error จากเทอร์มินัล · error ตอนรัน) แตะเพื่อไปบรรทัดนั้น ----------
+IDE.lintMap = new Map(); IDE.probRun = []; IDE.probCon = [];
+function lintAll() { IDE.lintMap = new Map(); let n = 0; for (const p of IDE.files.keys()) { if (isImg(p) || n++ > 400) continue; const l = lintText(p, content(p)); if (l.length) IDE.lintMap.set(p, l); } drawProblems(); }
+function lintOne(path, list) { if (list.length) IDE.lintMap.set(path, list); else IDE.lintMap.delete(path); drawProblems(); }
+const problems = () => [...[...IDE.lintMap].flatMap(([path, l]) => l.map(x => ({ path, line: x.line, msg: x.msg, src: 'syntax' }))), ...IDE.probRun.filter(x => has(x.path)), ...IDE.probCon];
+const PROB_SRC = { syntax: 'ไวยากรณ์', term: 'Terminal', console: 'ตอนรัน' };
+function drawProblems() {
+  const all = problems(), n = all.length, b = $('#probn'); if (b) { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; }
+  const box = $('#probs'); if (!box || box.hidden) return;
+  box.innerHTML = n ? `<div class="prob-list">${all.slice(0, 200).map((x, i) => `<button type="button" class="prob" data-pi="${i}">${ic('alert', 'sm')}<span class="pf">${esc(x.path || 'Console')}${x.line ? `<i>:${x.line}</i>` : ''}</span><span class="pm">${esc(x.msg)}</span><span class="ps">${PROB_SRC[x.src] || ''}</span></button>`).join('')}</div>`
+    : `<p class="muted prob-ok">${ic('check', 'sm')} ไม่พบปัญหาในโปรเจกต์</p>`;
+  box.onclick = e => { const k = e.target.closest('[data-pi]'); if (!k) return; const x = all[+k.dataset.pi]; if (x?.path) gotoLine(x.path, x.line); };
+}
+function gotoLine(path, line) {
+  if (!has(path)) return; if (IDE.active !== path) openFile(path); if (isPhone()) setPane('code');
+  if (!line || !IDE.view) return; const ln = IDE.view.state.doc.line(Math.min(Math.max(1, +line), IDE.view.state.doc.lines));
+  IDE.view.dispatch({ selection: { anchor: ln.from }, scrollIntoView: true }); IDE.view.focus();
+}
+// ชี้ไฟล์:บรรทัด จากผลลัพธ์ของคำสั่ง (node / tsc / eslint / python / jest) เก็บเฉพาะไฟล์ที่มีในโปรเจกต์
+function parseProblems(text, exists) {
+  const out = [], seen = new Set(), clean = p => String(p).replace(/^(?:\/term\/p\d+|\/work|\/pyrun\/project|file:\/\/)?\/*/, '').replace(/^\.\//, '');
+  const lastErr = (/^\s*([A-Z]\w*(?:Error|Exception)\b.*)$/m.exec(text.split('\n').reverse().join('\n')) || [])[1] || '';
+  const add = (p, line, msg) => { p = clean(p); const k = p + ':' + line; if (!exists(p) || seen.has(k) || out.length >= 50) return; seen.add(k); out.push({ path: p, line: +line || 0, msg: (msg || lastErr || 'error').trim().slice(0, 300), src: 'term' }); };
+  for (const m of text.matchAll(/File "([^"]+)", line (\d+)/g)) add(m[1], m[2], lastErr);
+  for (const m of text.matchAll(/([\w./@+-]+\.[a-zA-Z]{1,6})\((\d+),\d+\):\s*(?:error|warning)\s*(?:TS\d+:\s*)?(.*)/g)) add(m[1], m[2], m[3]);
+  for (const m of text.matchAll(/(?:^|[\s(])((?:\/|\.\/)?[\w./@+-]+\.[a-zA-Z]{1,6}):(\d+)(?::\d+)?\)?(?::\s*(.*))?/gm)) add(m[1], m[2], m[3] && !/^\d/.test(m[3]) ? m[3] : '');
+  return out;
+}
+function problemsFromOutput(text) { IDE.probRun = parseProblems(String(text || ''), has); drawProblems(); }
+// ---------- ค้นหาไฟล์ (Ctrl+P / ⌘P): พิมพ์บางส่วนของชื่อ · ↑↓ เลือก · Enter เปิด · "ไฟล์:12" = ไปบรรทัด 12 ----------
+function fuzzy(q, p) {
+  const s = p.toLowerCase(), base = s.slice(s.lastIndexOf('/') + 1); if (!q) return 1;
+  if (base.startsWith(q)) return 1000 - base.length; if (base.includes(q)) return 800 - base.indexOf(q) - base.length / 10; if (s.includes(q)) return 600 - s.indexOf(q) / 10;
+  let i = 0, run = 0, score = 0; for (const ch of s) { if (ch === q[i]) { i++; run++; score += run * 2; if (i === q.length) return 100 + score - s.length / 10; } else run = 0; }
+  return -1;
+}
+function quickOpen() {
+  if (!$('.ide') || $('.qopen')) return;
+  const d = document.createElement('div'); d.className = 'qopen-bg';
+  d.innerHTML = `<div class="qopen" role="dialog" aria-label="ค้นหาไฟล์"><input id="qoi" placeholder="พิมพ์ชื่อไฟล์ · ไฟล์:12 = ไปบรรทัด 12" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="ชื่อไฟล์"><div class="qol" id="qol" role="listbox"></div><p class="muted qoh"><kbd>↑</kbd><kbd>↓</kbd> เลือก · <kbd>Enter</kbd> เปิด · <kbd>Esc</kbd> ปิด</p></div>`;
+  document.body.append(d);
+  const inp = d.querySelector('#qoi'), list = d.querySelector('#qol'); let hits = [], sel = 0;
+  const close = () => { d.remove(); IDE.view?.focus(); };
+  const draw = () => {
+    const [q0, ln] = inp.value.trim().split(':'), q = (q0 || '').toLowerCase();
+    const files = [...IDE.files.keys()], rec = (IDE.recent || []).filter(has);
+    hits = (q ? files.map(p => [p, fuzzy(q, p)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1]).map(x => x[0]) : [...rec, ...files.filter(p => !rec.includes(p)).sort()]).slice(0, 50);
+    sel = Math.min(sel, Math.max(0, hits.length - 1)); list.dataset.line = ln || '';
+    list.innerHTML = hits.length ? hits.map((p, i) => { const k = p.lastIndexOf('/'); return `<button type="button" role="option" class="qo${i === sel ? ' on' : ''}" aria-selected="${i === sel}" data-qo="${i}">${icon(p)}<b>${esc(p.slice(k + 1))}</b><span>${esc(k > 0 ? p.slice(0, k) : '')}</span>${!q && rec.includes(p) ? '<em>ล่าสุด</em>' : ''}</button>`; }).join('') : '<p class="muted" style="padding:12px 14px;margin:0">ไม่พบไฟล์</p>';
+    list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = i => { const p = hits[i]; if (!p) return; const ln = +list.dataset.line || 0; close(); drawer(false); gotoLine(p, ln); };
+  inp.oninput = () => { sel = 0; draw(); };
+  inp.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, hits.length - 1); draw(); } else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); draw(); } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); } else if (e.key === 'Escape') close(); };
+  list.onclick = e => { const b = e.target.closest('[data-qo]'); if (b) pick(+b.dataset.qo); };
+  d.onclick = e => { if (e.target === d) close(); };
+  draw(); inp.focus();
 }
 function stateFor(path) {
   let s = IDE.states.get(path);
@@ -324,7 +382,7 @@ async function saveNow() {
     try { await api(`/projects/${IDE.pid}/file`, { method: 'PUT', body: { path: p, content: c } }); IDE.files.set(p, c); toDisk([{ path: p, content: c }]); if (content(p) === c) IDE.dirty.delete(p); }
     catch (x) { setStatus('บันทึกไม่ได้: ' + x.message, true); return; }
   }
-  setStatus(IDE.dirty.size ? 'ยังไม่บันทึก' : 'บันทึกแล้ว ✓'); drawTabs(); syntaxCheck();
+  setStatus(IDE.dirty.size ? 'ยังไม่บันทึก' : 'บันทึกแล้ว ✓'); drawTabs(); syntaxCheck(); lintAll();
 }
 // แถบ "กำลังทำงาน" ใต้ข้อความ AI: เห็นตลอดช่วงที่ AI ยังทำงาน รวมช่วงเงียบระหว่างรอบ (คิด, ใช้เครื่องมือ, สร้างรูป, รันตรวจผล)
 // ผู้ใช้จะได้ไม่เข้าใจว่าค้างแล้วกดหยุด · อัปเดตทุกครึ่งวินาทีจากสถานะที่มีอยู่แล้ว ไม่ต้องแก้ทุกจุดที่ทำงาน
@@ -471,7 +529,7 @@ async function writeFiles(files, fromDisk) { // นำเข้าหลาย�
     else if (s) IDE.states.set(f.path, s.update({ changes: { from: 0, to: s.doc.length, insert: f.content } }).state);
     IDE.dirty.delete(f.path);
   }
-  refresh(); setStatus('บันทึกแล้ว ✓');
+  refresh(); setStatus('บันทึกแล้ว ✓'); lintAll();
 }
 async function reload(openPath) {
   const d = await api('/projects/' + IDE.pid), before = [...IDE.files.keys()];
@@ -571,6 +629,7 @@ const STORAGE_SHIM = `<script>try{localStorage.getItem('_')}catch(e){for(const n
 const CAPTURE = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t,msg:a.map(x=>{try{return typeof x==='string'?x:JSON.stringify(x)}catch{return String(x)}}).join(' ')},'*');for(const k of ['log','info','warn','error'])console[k]=(...a)=>s(k,a);addEventListener('error',e=>s('error',[e.message+(e.lineno?' (บรรทัด '+e.lineno+')':'')]));addEventListener('unhandledrejection',e=>s('error',[String(e.reason)]));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{const b=document.body,bg=getComputedStyle(b).backgroundColor;htmlToImage.toJpeg(b,{quality:.8,pixelRatio:Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg}).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x)))};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
 function log(type, msg) {
   IDE.logs.push({ type, msg }); if (IDE.logs.length > 500) IDE.logs.shift();
+  if (type === 'error' && IDE.probCon.length < 30) { IDE.probCon.push({ path: '', line: 0, msg: String(msg).slice(0, 300), src: 'console' }); drawProblems(); }
   const c = $('#console'); if (!c) return;
   const fix = type === 'error' ? ` <button type="button" class="btn-fix" data-fix="${esc(msg)}">Fix with AI</button>` : '';
   c.insertAdjacentHTML('beforeend', `<div class="cl ${type}"><span>${esc(msg)}</span>${fix}</div>`); c.scrollTop = c.scrollHeight;
@@ -619,7 +678,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
 async function run() {
   await saveNow();
   const p = IDE.active || '';
-  IDE.logs = []; $('#console').innerHTML = ''; showRun(true);
+  IDE.logs = []; IDE.probCon = []; drawProblems(); $('#console').innerHTML = ''; showRun(true);
   if (/\.py$/i.test(p)) return runPython(p);
   // ไฟล์ HTML รันตัวเอง ไฟล์อื่นรัน index.html ของโปรเจกต์ ถ้าไม่มี index.html ค่อยรัน .js เดี่ยวๆ
   const target = /\.html?$/i.test(p) ? [p] : has('index.html') ? ['index.html'] : /\.m?js$/i.test(p) ? [null, p] : null;
@@ -684,7 +743,7 @@ function stopCode() {
 }
 function badge() { const b = $('[data-rtab=con]'); if (b && IDE.runTab !== 'con') b.classList.add('alert'); }
 function runTab(t) {
-  IDE.runTab = t; $('#out').hidden = t !== 'out'; $('#console').hidden = t !== 'con'; $('#term').hidden = t !== 'term';
+  IDE.runTab = t; $('#out').hidden = t !== 'out'; $('#console').hidden = t !== 'con'; $('#term').hidden = t !== 'term'; $('#probs').hidden = t !== 'prob'; if (t === 'prob') drawProblems();
   document.querySelectorAll('[data-rtab]').forEach(b => { b.classList.toggle('on', b.dataset.rtab === t); if (b.dataset.rtab === t) b.classList.remove('alert'); });
 }
 function showRun(on) { $('.ide').dataset.run = on ? '1' : ''; if (!isPhone() && $('.ide')?.dataset.rp !== 'split') setRp(on ? 'preview' : 'code', false); if (on && matchMedia('(max-width: 999px)').matches && !$('.ide').hasAttribute('data-split')) setPane('run'); } // แบ่งจอ: ผลลัพธ์อยู่ใต้โค้ดอยู่แล้ว ไม่ต้องสลับหน้า
@@ -803,8 +862,41 @@ async function syntaxCheck() { // หลังบันทึก: ไฟล์�
 }
 // ตัวแปรลับของโปรเจกต์ (.env): เก็บเข้ารหัสแยกจากไฟล์ ส่งให้เทอร์มินัลเป็นไฟล์ .env ชั่วคราวตอนรันเท่านั้น (ไม่เข้า AI, GitHub, zip)
 // รันคำสั่ง: ส่งไฟล์โปรเจกต์ไปด้วย ไฟล์ที่คำสั่งสร้าง/แก้ (ยกเว้น node_modules) จะถูกบันทึกกลับเข้าโปรเจกต์
+// ---------- เทอร์มินัลจริงบน Kyber Cloud: bash ในเครื่อง Linux ของผู้ใช้ (node / python / git / ต่อเน็ต) ----------
+// ส่งเฉพาะไฟล์ที่เปลี่ยนจากครั้งก่อน · cd ติดไปคำสั่งถัดไป · ไฟล์ที่คำสั่งสร้าง/แก้/ลบ บันทึกกลับเข้าโปรเจกต์ · ไม่มีสิทธิ์ = ใช้เทอร์มินัลในเบราว์เซอร์
+const termCloud = () => !window.DEMO && !IDE.local && codeCloudOk() && localStorage.getItem('termWhere') !== 'browser';
+function termPrompt() {
+  const w = $('#twhere'); if (!w) return;
+  w.hidden = IDE.local || !codeCloudOk(); w.innerHTML = termCloud() ? `${ic('server', 'sm')} Kyber Cloud` : `${ic('globe', 'sm')} เบราว์เซอร์`;
+  w.title = termCloud() ? 'รันบนเครื่อง Linux จริงของคุณบน Kyber Cloud · แตะเพื่อสลับไปรันในเบราว์เซอร์' : 'รันในเบราว์เซอร์ (node จำลอง) · แตะเพื่อสลับไปรันบน Kyber Cloud';
+  const ps = $('#tps'); if (ps) ps.textContent = (termCloud() && IDE.tcwd ? IDE.tcwd + ' ' : '') + '$';
+}
+async function cloudTerm(cmd) {
+  await saveNow(); showRun(true); runTab('term');
+  termOut(`${IDE.tcwd ? IDE.tcwd + ' ' : ''}$ ${cmd}\n`, 'cmd'); $('#run-status').textContent = IDE.tsent ? 'กำลังรันบน Kyber Cloud...' : 'กำลังเปิดเครื่องบน Kyber Cloud (ครั้งแรก ~20 วินาที)...';
+  IDE.env ??= (await api(`/projects/${IDE.pid}/env`).catch(() => ({ text: '' }))).text || '';
+  const all = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
+  const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, env: IDE.env, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
+  let d;
+  try { d = await send(false); if (d.need_sync) d = await send(true); }
+  catch (x) { $('#run-status').textContent = ''; termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
+  IDE.tsent = new Map(all.map(f => [f.path, f.content]));
+  $('#run-status').textContent = '';
+  if (d.out) termOut(d.out.endsWith('\n') ? d.out : d.out + '\n', d.code ? 'err' : '');
+  termOut(`[exit ${d.code}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ''}]\n`, d.code ? 'err' : 'muted', !!d.out); // มีผลลัพธ์แล้ว: ปุ่ม Fix with AI อยู่ใต้ผลลัพธ์ปุ่มเดียว
+  IDE.tcwd = d.cwd || ''; termPrompt();
+  const changed = (d.changed || []).filter(f => PATH_OK(f.path) && f.path !== '.env' && content(f.path) !== f.content);
+  const gone = (d.deleted || []).filter(p => has(p));
+  if (changed.length) { await writeFiles(changed); for (const f of changed) IDE.tsent.set(f.path, f.content); }
+  for (const p of gone) { await delFile(p).catch(() => {}); dropFile(p); IDE.tsent.delete(p); }
+  if (gone.length) refresh();
+  if (changed.length || gone.length) termOut(`บันทึกเข้าโปรเจกต์: ${[...changed.map(f => f.path), ...gone.map(p => 'ลบ ' + p)].slice(0, 12).join(', ')}${changed.length + gone.length > 12 ? ' …' : ''}\n`, 'muted');
+  problemsFromOutput(d.out || '');
+  return { code: d.code, stdout: d.out || '', stderr: d.code ? d.out || '' : '' };
+}
 async function nodeRun(cmd) {
   if (IDE.local) return localRun(cmd);
+  if (termCloud()) return cloudTerm(cmd);
   if (window.DEMO) { termOut(`$ ${cmd}\nหน้าเดโมรันเทอร์มินัลไม่ได้ บนเว็บจริงใช้ได้\n`, 'err'); return { code: 1, stdout: '', stderr: 'หน้าเดโมรันเทอร์มินัลไม่ได้' }; }
   await saveNow(); showRun(true); runTab('term');
   termOut(`$ ${cmd}\n`, 'cmd'); $('#run-status').textContent = 'กำลังรัน...';
@@ -2005,16 +2097,17 @@ async function codeView(id, prompt) {
         <input type="file" id="uplf" multiple hidden><input type="file" id="zinf" accept=".zip,application/zip" hidden></div></aside>
       <div class="ide-scrim" id="idescrim"></div>
       <section class="ide-main"><div class="ide-tabs" id="tabs"></div>
-        <div class="ide-tools"><button id="split" aria-label="แบ่งจอ: โค้ดกับผลลัพธ์" aria-pressed="false">${ic('layers', 'sm')} แบ่งจอ</button><button id="undo" aria-label="ย้อนกลับ">${ic('undo')}</button><button id="redo" aria-label="ทำซ้ำ">${ic('redo')}</button><button id="find" aria-label="ค้นหา">${ic('search')}</button>
-          <button id="fmtb" aria-label="จัดรูปแบบโค้ด" title="จัดรูปแบบโค้ด (Prettier)">${ic('code', 'sm')} จัดรูป</button><button id="wrapb" aria-label="ตัดบรรทัด">${ic('filetext', 'sm')} ตัดบรรทัด</button><button id="ghostb" aria-pressed="${localStorage.getItem('ghost') !== '0'}" title="ให้ AI เดาโค้ดต่อขณะพิมพ์ (ใช้ลิมิตเล็กน้อย)">${ic('sparkles', 'sm')} AI เดา ${localStorage.getItem('ghost') === '0' ? 'ปิด' : 'เปิด'}</button><button id="hist" aria-label="ประวัติไฟล์">${ic('activity', 'sm')} History</button><button id="save" aria-label="บันทึก">${ic('check', 'sm')} Save</button></div>
+        <div class="ide-tools"><button id="split" aria-label="แบ่งจอ: โค้ดกับผลลัพธ์" aria-pressed="false">${ic('layers', 'sm')} แบ่งจอ</button><button id="undo" aria-label="ย้อนกลับ">${ic('undo')}</button><button id="redo" aria-label="ทำซ้ำ">${ic('redo')}</button><button id="find" aria-label="ค้นหาในไฟล์" title="ค้นหาในไฟล์ (Ctrl+F)">${ic('search')}</button><button id="qopenb" class="qopenb" title="ค้นหาไฟล์ (Ctrl+P)" aria-label="ค้นหาไฟล์">${ic('file', 'sm')} ไฟล์<kbd>Ctrl P</kbd></button>
+          <span class="tsp"></span><div class="tmore-wrap"><button type="button" id="toolmore" class="toolmore" aria-label="เครื่องมืออื่น" aria-haspopup="menu" aria-expanded="false" title="เครื่องมืออื่น">${ic('more')}</button><div class="toolmenu" id="toolmenu" role="menu" hidden><button type="button" id="qopenm" role="menuitem">${ic('file', 'sm')} ค้นหาไฟล์<kbd>Ctrl P</kbd></button><button type="button" id="probm" role="menuitem">${ic('alert', 'sm')} Problems</button>
+          <button id="fmtb" aria-label="จัดรูปแบบโค้ด" title="จัดรูปแบบโค้ด (Prettier)">${ic('code', 'sm')} จัดรูป</button><button id="wrapb" aria-label="ตัดบรรทัด">${ic('filetext', 'sm')} ตัดบรรทัด</button><button id="ghostb" aria-pressed="${localStorage.getItem('ghost') !== '0'}" title="ให้ AI เดาโค้ดต่อขณะพิมพ์ (ใช้ลิมิตเล็กน้อย)">${ic('sparkles', 'sm')} AI เดา ${localStorage.getItem('ghost') === '0' ? 'ปิด' : 'เปิด'}</button><button id="hist" aria-label="ประวัติไฟล์">${ic('activity', 'sm')} History</button></div></div><button id="save" aria-label="บันทึก">${ic('check', 'sm')} Save</button></div>
         <div id="editor" class="ide-editor"></div><div id="lintbar" class="lintbar" hidden></div><div id="imgview" class="imgview" hidden></div>
         <button type="button" class="sel-ai" id="selai" hidden>${ic('sparkles', 'sm')} ถาม / แก้ส่วนที่เลือก</button>
         <form class="cmdbar" id="cmdbar"><div class="cmd-opts"><button type="button" id="bmdl" aria-haspopup="dialog"></button><button type="button" id="beff" aria-haspopup="dialog"></button><span class="muted">อัตโนมัติ: แก้ไฟล์ · รัน · ตรวจผล</span></div>
           <div class="cmd-in"><input id="cmdi" placeholder="สั่ง AI แก้ไฟล์นี้ เช่น เพิ่มปุ่มรีเซ็ต" aria-label="สั่ง AI" autocomplete="off"><button aria-label="ส่ง">${ic('up')}</button></div></form>
         <div class="mkeys" id="mkeys"><button type="button" data-mv="undo" aria-label="ย้อนกลับ">${ic('undo', 'sm')}</button><button type="button" data-mv="redo" aria-label="ทำซ้ำ">${ic('redo', 'sm')}</button><button type="button" data-mv="L" aria-label="เลื่อนซ้าย">←</button><button type="button" data-mv="R" aria-label="เลื่อนขวา">→</button><button type="button" data-mv="U" aria-label="ขึ้นบรรทัดบน">↑</button><button type="button" data-mv="D" aria-label="ลงบรรทัดล่าง">↓</button>${[['Tab', '  '], ['{ }', '{}', 1], ['( )', '()', 1], ['[ ]', '[]', 1], ['=>', ' => '], [';', ';'], ['" "', '""', 1], ["' '", "''", 1], ['< >', '<>', 1], ['/', '/'], ['=', ' = '], [':', ':'], ['.', '.'], [',', ','], ['!', '!'], ['&', '&'], ['|', '|'], ['+', '+'], ['-', '-'], ['*', '*'], ['$', '$'], ['#', '#'], ['` `', '``', 1]].map(([l, v, o]) => `<button type="button" data-ins="${esc(v)}" data-off="${o || 0}">${esc(l)}</button>`).join('')}</div>
-        <div class="ide-run"><div class="run-h"><button data-rtab="out" class="on">Output</button><button data-rtab="con">Console</button><button data-rtab="term">Terminal</button><span id="run-status" class="muted"></span><span style="flex:1"></span>
+        <div class="ide-run"><div class="run-h"><button data-rtab="out" class="on">Output</button><button data-rtab="con">Console</button><button data-rtab="term">Terminal</button><button data-rtab="prob">Problems <span class="probn" id="probn" hidden></span></button><span id="run-status" class="muted"></span><span style="flex:1"></span>
           <button id="rmob" title="สลับขนาดมือถือ">${ic('smartphone', 'sm')}</button><button id="rfull" title="ขยายเต็มจอ" aria-label="ขยายเต็มจอ">${ic('eye', 'sm')}</button><button id="stop" title="หยุด" aria-label="หยุด">${ic('stop', 'sm')}</button><button id="clr">Clear</button><button id="hiderun" aria-label="ปิดแผงรัน">${ic('x')}</button></div>
-          <div id="out" class="run-out"><p class="muted" style="padding:16px">กด รัน เพื่อดูผล</p></div><div id="console" class="console" hidden></div><div id="term" class="term" hidden><pre id="term-o"></pre><form id="term-f"><span>$</span><input id="term-i" placeholder="npm install lodash / npm test / node app.js" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="คำสั่ง"></form></div></div></section>
+          <div id="out" class="run-out"><p class="muted" style="padding:16px">กด รัน เพื่อดูผล</p></div><div id="console" class="console" hidden></div><div id="probs" class="probs" hidden></div><div id="term" class="term" hidden><pre id="term-o"></pre><form id="term-f"><button type="button" class="twhere" id="twhere" hidden></button><span id="tps">$</span><input id="term-i" placeholder="npm install lodash / npm test / node app.js" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="คำสั่ง"></form></div></div></section>
       <aside class="ide-ai"><div class="ai-h"><b class="ai-t">${ic('sparkles')} AI</b><button type="button" class="ctxm" id="cctx" hidden title="context ที่ใช้อยู่ · แตะดูรายละเอียด"></button><span class="sp"></span><button class="lim" id="clim" aria-label="ลิมิตการใช้งาน"></button><button class="icon-btn sm" id="chist" aria-label="ประวัติแชตโปรเจกต์" title="ประวัติแชต">${ic('more')}</button><button class="icon-btn sm" id="cnew" aria-label="แชตใหม่">${ic('newchat')}</button>
         <button type="button" class="icon-btn sm" id="aiclose" aria-label="ปิดแผง AI">${ic('x')}</button>
         <select id="cmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === saved ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
@@ -2032,7 +2125,8 @@ async function codeView(id, prompt) {
   if (first) openFile(first); else refresh();
   if (cl && !isPhone() && (rp0 === 'split' || rp0 === 'preview') && has('index.html')) setTimeout(() => { if (!IDE.frame && !IDE.running && $('.ide')) $('#run')?.click(); }, 300); // แบ่งจอ: เปิดตัวอย่างให้เลย
   if (cl) setPane('ai'); // แชตเป็นหลัก: มือถือเปิดที่บทสนทนา
-  setStatus('บันทึกแล้ว ✓'); applyEditorPrefs();
+  setStatus('บันทึกแล้ว ✓'); applyEditorPrefs(); setTimeout(lintAll, 300);
+  if (!IDE.qkey) { IDE.qkey = true; document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && $('.ide')) { e.preventDefault(); quickOpen(); } }); }
   if (!IDE.menuClose) { IDE.menuClose = true; document.addEventListener('click', e => { if (!e.target.closest('.tmenu, .tmore')) document.querySelector('.tmenu')?.remove(); }); }
   $('#nfold').onclick = () => newFolder();
   $('#tfilter').oninput = e => { IDE.filter = e.target.value; drawTree(); drawRecent(); }; $('#edset').onclick = editorSettings; $('#aiclose').onclick = () => openAI(false);
@@ -2052,6 +2146,7 @@ async function codeView(id, prompt) {
   $('#burger').onclick = () => drawer(!$('.ide').dataset.drawer); $('#idescrim').onclick = () => drawer(false);
   document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => { const k = b.dataset.dr; if (k === 'files') return; drawer(false); if (k === 'ai') openAI(true); else if (k === 'find') $('#gfind').click(); else if (k === 'git') $('#git').click(); });
   $('.ide-files').addEventListener('click', e => { if (e.target.closest('.dr-back, .dr-exit, .dr-tabs a')) drawer(false); });
+  $('#twhere').onclick = () => { localStorage.setItem('termWhere', termCloud() ? 'browser' : 'cloud'); termPrompt(); toast(termCloud() ? 'เทอร์มินัลรันบน Kyber Cloud (Linux จริง)' : 'เทอร์มินัลรันในเบราว์เซอร์'); $('#term-i').focus(); }; termPrompt();
   $('#term-f').onsubmit = async e => { e.preventDefault(); const i = $('#term-i'), cmd = i.value.trim(); if (!cmd || IDE.termBusy) return; i.value = ''; IDE.termBusy = true; try { await nodeRun(cmd); } finally { IDE.termBusy = false; i.focus(); } };
   $('#run').onclick = run; $('#git').onclick = () => gitPanel(); $('#stop').onclick = stopCode; $('#clr').onclick = () => { IDE.logs = []; $('#console').innerHTML = ''; };
   $('#hiderun').onclick = () => { $('.ide').classList.remove('run-full'); $('#rfull')?.classList.remove('on'); showRun(false); setPane('code'); };
@@ -2062,6 +2157,17 @@ async function codeView(id, prompt) {
   try { if (localStorage.getItem('codeSplit') === '1') splitSet(true); } catch { /* ไม่มีที่เก็บ */ }
   $('#undo').onclick = () => { CM.undo(IDE.view); IDE.view.focus(); }; $('#redo').onclick = () => { CM.redo(IDE.view); IDE.view.focus(); };
   $('#find').onclick = () => CM.openSearchPanel(IDE.view); $('#save').onclick = saveNow;
+  const tmenu = on => { // วางเมนูแบบ fixed ติดปุ่ม ⋯ (แถบเครื่องมือเลื่อนแนวนอนได้ เมนูจะไม่ถูกตัด) · พื้นที่ด้านล่างไม่พอ (มือถือ แถบอยู่ล่าง) = เปิดขึ้นบน
+    const m = $('#toolmenu'), b = $('#toolmore'); m.hidden = !on; b.setAttribute('aria-expanded', on); if (!on) return;
+    const r = b.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+    m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+    m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6) + 'px';
+  };
+  $('#toolmore').onclick = e => { e.stopPropagation(); tmenu($('#toolmenu').hidden); };
+  $('#toolmenu').addEventListener('click', e => { if (e.target.closest('button') && e.target.closest('button').id !== 'ghostb') tmenu(false); });
+  document.addEventListener('click', e => { if (!e.target.closest('.tmore-wrap')) $('#toolmenu') && tmenu(false); });
+  $('#qopenb').onclick = $('#qopenm').onclick = () => quickOpen();
+  $('#probm').onclick = () => { showRun(true); runTab('prob'); };
   $('#wrapb').onclick = () => { const on = localStorage.getItem('wrap') === '0'; localStorage.setItem('wrap', on ? '1' : '0'); IDE.view.dispatch({ effects: wrap.reconfigure(on ? CM.EditorView.lineWrapping : []) }); for (const [p, s] of IDE.states) if (p !== IDE.active) IDE.states.set(p, s.update({ effects: wrap.reconfigure(on ? CM.EditorView.lineWrapping : []) }).state); };
   $('#ghostb').onclick = e => {
     const on = localStorage.getItem('ghost') === '0'; localStorage.setItem('ghost', on ? '1' : '0');

@@ -428,6 +428,30 @@ const FLOWS = [
     const clean = await page.locator('#lintbar').isHidden().catch(() => false);
     return [!errs.length || errs.join(' | '), shown || 'no problem bar', /บรรทัด 3/.test(txt) || 'wrong line: ' + txt, clean || 'bar stays on a clean file'];
   }],
+  ['Code: Problems tab lists issues of every file, Ctrl+P opens a file, rare tools sit in the ⋯ menu, and the Terminal runs on Kyber Cloud (cd sticks, new files come back)', async () => {
+    const files = [{ path: 'app.js', content: 'const a = 1\nfunction f( {\n}\n' }, { path: 'index.html', content: '<h1>x</h1>' }, { path: 'src/util.js', content: 'export const u = 1\n' }];
+    const { page, errs, calls } = await open('/code?p=1', { '/api/me': ME(true), '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files }, '/api/projects/1/env': { text: '' },
+      '/api/cloud-term': q => { const b = JSON.parse(q.postData()); return !b.full ? { need_sync: true } : /^ls/.test(b.cmd) ? { code: 0, out: 'util.js\n', cwd: 'src', changed: [], deleted: [] } : { code: 1, out: 'Error: boom\n    at run (src/util.js:1:14)\n', ms: 900, cwd: 'src', changed: [{ path: 'gen.txt', content: 'made' }], deleted: [] }; } });
+    await page.evaluate(() => { showRun(true); runTab('prob'); }); await page.waitForTimeout(500);
+    const probs = await page.locator('#probs').innerText().catch(() => ''), badge = await page.locator('#probn').innerText().catch(() => '');
+    await page.evaluate(() => setPane('code')); await page.keyboard.press('Control+p'); await page.waitForTimeout(200);
+    const qo = await page.locator('.qopen').isVisible().catch(() => false); await page.keyboard.type('util'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+    const active = await page.evaluate(() => IDE.active);
+    await page.evaluate(() => { setPane('code'); }); await page.click('#toolmore'); await page.waitForTimeout(200);
+    const menu = await page.locator('#toolmenu').isVisible().catch(() => false), inMenu = await page.locator('#toolmenu #fmtb, #toolmenu #hist').count();
+    await page.keyboard.press('Escape'); await page.evaluate(() => { document.body.click(); showRun(true); runTab('term'); });
+    const where = await page.locator('#twhere').innerText().catch(() => '');
+    await page.fill('#term-i', 'npm test'); await page.press('#term-i', 'Enter'); await page.waitForTimeout(1500);
+    await page.evaluate(() => runTab('prob')); await page.waitForTimeout(300); const probs2 = await page.locator('#probs').innerText().catch(() => ''); await page.evaluate(() => runTab('term'));
+    await page.fill('#term-i', 'ls'); await page.press('#term-i', 'Enter'); await page.waitForTimeout(1500); // เครื่องถูกปิดไปตอนว่าง: ส่งไฟล์ทั้งหมดใหม่เอง
+    const tc = calls.filter(c => c.p === '/api/cloud-term'), out = await page.locator('#term-o').innerText().catch(() => ''), ps = await page.locator('#tps').innerText().catch(() => '');
+    const imp = calls.find(c => c.p === '/api/projects/1/import' && /gen\.txt/.test(c.body));
+    return [!errs.length || errs.join(' | '), /app\.js/.test(probs) && /:3/.test(probs) || 'Problems missing app.js:3: ' + probs.slice(0, 120), +badge >= 1 || 'no count badge', qo || 'Ctrl+P did not open', active === 'src/util.js' || 'quick open went to ' + active,
+      menu || 'menu not shown', inMenu === 2 || 'format/history not in the menu', /Kyber Cloud/.test(where) || 'terminal not on cloud: ' + where,
+      tc.length === 3 || 'cloud-term calls ' + tc.length, /"full":true/.test(tc[0]?.body || '') && /app\.js/.test(tc[0]?.body || '') || 'first command did not send the project',
+      /"full":false/.test(tc[1]?.body || '') && !/app\.js/.test(tc[1]?.body || '') || 'second command resent unchanged files', /"full":true/.test(tc[2]?.body || '') || 'no full resend after need_sync', /boom/.test(out) || 'no output', /exit 1/.test(out) || 'no exit code', /^src \$/.test(ps) || 'cd not kept: ' + ps,
+      !!imp || 'new file not saved to the project', /src\/util\.js/.test(probs2) && /Terminal/.test(probs2) || 'terminal error not in Problems: ' + probs2.slice(0, 160)];
+  }],
   ['Code: New project starts from a prompt, opens the editor in place and the AI starts right away', async () => {
     const { page, errs, calls } = await open('/code', { '/api/projects': q => q.method() === 'POST' ? { id: 7 } : [{ id: 3, name: 'Old', files: 1, size: 10, updated_at: Date.now() }], '/api/projects/7': { id: 7, name: 'เว็บร้านกาแฟ', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } });
     await page.evaluate(() => { window.__same = 1; });

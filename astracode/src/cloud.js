@@ -8,7 +8,7 @@ import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug } from './cowork.js';
 
-const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3;
+const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3, TERM_IDLE = 20 * 60e3;
 export const ensureCloud = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, key_id INTEGER, status TEXT NOT NULL, prompt TEXT, model TEXT, events TEXT, final TEXT, changed TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)').run();
 
 // ---------- Kyber Box: เครื่องบน VPS ของเราเอง (ไฟล์งาน + ไดรฟ์ส่วนตัวอยู่ถาวร) ----------
@@ -61,6 +61,11 @@ export class AgentBox {
     if (u.pathname === '/py') { // รัน Python บนคลาวด์ (เครื่องต่อผู้ใช้ · ว่าง 5 นาทีปิดเอง)
       const r = await this.box('/exec', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
       if (!await this.s.storage.get('job')) { const at = Date.now() + PY_IDLE; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); }
+      return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.pathname === '/sh') { // เทอร์มินัลหน้า Code (เครื่องต่อผู้ใช้ · ไฟล์และ node_modules อยู่จนว่างครบ 20 นาที)
+      const r = await this.box('/sh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
+      if (!await this.s.storage.get('job')) { const at = Date.now() + TERM_IDLE; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); }
       return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json' } });
     }
     if (u.pathname === '/stop') { await this.box('/stop', { method: 'POST' }).catch(() => {}); return new Response('ok'); }
@@ -124,6 +129,28 @@ export async function pyApi(req, env, u) {
   const txt = await r.text(); let d = {}; try { d = JSON.parse(txt); } catch { /* ส่งต่อแบบเดิม */ }
   await event(env, 'pyrun', null, JSON.stringify({ u: u.id, ok: d.code === 0 ? 1 : 0, ms: Math.round(+d.ms || 0), pip: /^\[ติดตั้งแพ็กเกจให้แล้ว/.test(d.out || '') ? 1 : 0 })).catch(() => {}); // สถิติหลังบ้าน (หน้า คุณภาพ)
   return new Response(txt, { headers: { 'content-type': 'application/json' } });
+}
+// ---------- เทอร์มินัลจริงบน Kyber Cloud (หน้า Code) ----------
+// ใช้ได้กับคนที่มี Kyber Cloud (แพลนที่รวม Agent / แพ็ก Agent / Cloud Add-on) · คนอื่นใช้เทอร์มินัลในเบราว์เซอร์ตามเดิม
+export async function cloudTermOk(env, u) {
+  const plan = await planOf(env, u);
+  return !!(u.role === 'admin' || plan?.agent || u.agent_pack_until > Date.now() || (await import('./cowork.js')).cloudOk(plan, u));
+}
+export async function termApi(req, env, u) {
+  if (!env.AGENTBOX) return err('ยังไม่เปิดเครื่องคลาวด์', 503);
+  if (!await cloudTermOk(env, u)) return err('เทอร์มินัลบน Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือ Cloud Add-on', 402);
+  const b = await req.json().catch(() => null); if (!b) return err('ข้อมูลไม่ถูกต้อง');
+  const p = await projectFor(env, +b.project_id, u.id); if (!p) return err('ไม่พบโปรเจกต์', 404);
+  const cmd = String(b.cmd ?? '').slice(0, 4000);
+  if (cmd.trim() && await limited(env, 'term:' + u.id, 1000, 864e5)) return err('ใช้เทอร์มินัลบนคลาวด์ครบ 1,000 คำสั่งวันนี้แล้ว', 429);
+  const files = Array.isArray(b.files) ? b.files.filter(f => f && typeof f.path === 'string').map(f => ({ path: f.path.slice(0, 300), content: String(f.content ?? '') })) : [];
+  if (JSON.stringify(files).length > 25e6) return err('ไฟล์รวมใหญ่เกินไป (สูงสุด ~20MB)', 413);
+  const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('term:' + u.id));
+  const r = await stub.fetch('https://box/sh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: p.id, cmd, cwd: String(b.cwd || '').slice(0, 300), files, full: !!b.full, del: (Array.isArray(b.del) ? b.del : []).slice(0, 2000).map(String), env: String(b.env || '').slice(0, 20000), timeoutMs: 120e3 }) })
+    .catch(e => ({ ok: false, status: 503, text: async () => e.message }));
+  if (!r.ok) return err('เครื่องคลาวด์ไม่พร้อม: ' + String(await r.text()).slice(0, 160), 503);
+  if (cmd.trim()) await event(env, 'term', null, JSON.stringify({ u: u.id })).catch(() => {});
+  return new Response(await r.text(), { headers: { 'content-type': 'application/json' } });
 }
 export async function cloudApi(req, env, u, path, M) {
   const DB = env.DB; await ensureCloud(env);
