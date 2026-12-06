@@ -160,3 +160,4 @@
 }
 @media screen and (max-width: 560px) { .k4-rcpt .paper { padding: 24px 20px; } .k4-rcpt .paper > .row { flex-wrap: wrap !important; } .k4-rcpt-meta { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .k4-rc-go, .rc-card { animation: none !important; } }
+@media screen { .k4-rcpt .paper .tot td { border-bottom: 0; } .k4-rcpt .paper table { margin-bottom: 0; } .k4-rcpt > details.card { background: rgba(var(--ov), .03); background-image: none; border: 1px solid var(--hair); box-shadow: none; } }

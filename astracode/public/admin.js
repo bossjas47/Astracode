@@ -120,6 +120,7 @@ async function adminView(tab = 'stats') {
   const link = ([k, i, l]) => `<a class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-current="page"' : ''} href="/admin?tab=${k}"><span class="ai">${ic(i)}</span>${l}${k === 'payments' && pending ? `<b class="cnt">${pending}</b>` : ''}${k === 'tickets' && open ? `<b class="cnt">${open}</b>` : ''}</a>`;
   page(nav() + `<div class="adm"><aside class="adm-nav" aria-label="เมนูหลังบ้าน">${TAB_GROUPS.map(([g, ks]) => { const ts = ks.map(k => MYTABS.find(t => t[0] === k)).filter(Boolean); return ts.length ? `<div class="k4-adm-cap">${g}</div>${ts.map(link).join('')}` : ''; }).join('')}</aside>
     <main class="adm-main"><h1 class="adm-h">${TABS.find(t => t[0] === tab)?.[2] || ''}</h1><div id="ad"></div></main></div>`);
+  const on = $('.adm-nav a.on'), an = on?.parentElement; if (on) { const r = on.getBoundingClientRect(), n = an.getBoundingClientRect(); an.scrollLeft += r.left - n.left - (n.width - r.width) / 2; an.scrollTop += r.top - n.top - (n.height - r.height) / 2; } // แถบแท็บมือถือ/เมนูยาว: ให้เห็นแท็บที่เปิดอยู่ (ไม่เลื่อนทั้งหน้า)
   const box = $('#ad'), reload = () => adminView(tab);
   try { await ADMIN[tab]?.(box, reload); if (tab === 'settings') gatePwCard(box); if (tab === 'models') lossBanner(box); } catch (x) { if (x.data?.gate) return adminGateView(tab, x.data.set); box.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
 }

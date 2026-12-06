@@ -18,13 +18,16 @@
 .k4-meta a:hover { color: var(--porcelain); }
 .k4-meta .statusb { margin: 0; padding: 0; border: 0; background: none; font-size: 14px; }
 .k4-meta .statusb[hidden] { display: none; }
-.k4-home .showcase.k4-live { max-width: none; margin: 0; border-radius: 18px; animation: h3spin 8s linear infinite; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 14px; }
+.k4-home .showcase.k4-live { max-width: none; margin: 0; border-radius: 18px; border: 1.5px solid transparent; animation: h3spin 8s linear infinite; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 14px; }
 .k4-live .sc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--hair); position: relative; isolation: isolate; }
-.k4-live .sc-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 28%, rgba(127, 227, 242, .2) 40%, rgba(169, 173, 255, .18) 47%, rgba(242, 163, 207, .2) 53%, rgba(246, 220, 160, .14) 58%, transparent 70%); background-size: 250% 100%; animation: h3sweep 6s cubic-bezier(.2, .7, .2, 1) infinite; }
+.k4-live .sc-bar::before { content: none; }
+:root:not([data-theme="light"]) .k4-live .sc-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 28%, rgba(127, 227, 242, .2) 40%, rgba(169, 173, 255, .18) 47%, rgba(242, 163, 207, .2) 53%, rgba(246, 220, 160, .14) 58%, transparent 70%); background-size: 250% 100%; animation: h3sweep 6s cubic-bezier(.2, .7, .2, 1) infinite; }
 .k4-live .sc-bar .sp { flex: 1; }
 .k4-live .sc-chat { padding: 18px 16px 20px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .k4-live .sc-u { justify-self: end; max-width: 88%; }
-.k4-live .sc-a { min-width: 0; }
+.k4-live .sc-a { min-width: 0; background: none; border: 0; padding: 0; box-shadow: none; border-radius: 0; }
+.k4-hcard pre { font-size: 12.5px; }
+.k4-live .code pre { padding: 12px 14px; }
 .k4-live .code { margin: 0; }
 /* desktop app: download in the heading column, rows + live terminal right */
 .k4-side-cta { margin-top: 26px; }
@@ -69,7 +72,7 @@
 .k4-abox .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 18px; padding: 0; border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; background: none; }
 .k4-abox .tabs button { min-height: 48px; background: none; border: 0; border-bottom: 1.5px solid transparent; border-radius: 0; margin-bottom: -1px; color: var(--ash); font: inherit; font-size: 16px; box-shadow: none; }
 .k4-abox .tabs button.on { color: var(--porcelain); font-weight: 600; border-color: var(--porcelain); background: none; }
-.k4-abox > .card { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.view .k4-abox > .card { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .k4-abox .btn { min-height: 48px; border-radius: 999px; }
 .k4-abox .social { display: grid; gap: 10px; }
 .k4-abox input:not([type=checkbox]) { min-height: 48px; border-radius: 12px; font-size: 16px; }

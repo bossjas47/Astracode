@@ -13,7 +13,7 @@
 .adm-h { font: 700 30px/1.15 var(--display); letter-spacing: -.025em; margin: 0 0 22px; }
 
 /* one surface: flat sections split by hairlines instead of filled cards */
-.adm-main .card, .adm-main .panel, .adm-main .ed, .adm-main .pay-card { background: none !important; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 18px 0 22px; margin: 0; }
+.adm .adm-main .card, .adm .adm-main .panel, .adm .adm-main .ed, .adm .adm-main .pay-card { background: none !important; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 18px 0 22px; margin: 0; }
 .adm-main .card > h3:first-child, .adm-main .card > b:first-child { display: block; font-size: 16px; font-weight: 600; letter-spacing: -.01em; margin: 0 0 12px; }
 .adm-main .panel h2, .adm-main .card h2 { font: 600 17px/1.3 var(--display); letter-spacing: -.01em; }
 .adm-main .ph { align-items: baseline; gap: 6px 14px; margin-bottom: 12px; }
@@ -36,6 +36,7 @@
 .adm-main .seg button { min-height: 38px; border-radius: 9px; font-size: 13.5px; }
 .adm-main .seg button.on { background: var(--porcelain); color: var(--on-porcelain); }
 .adm-main .legend i { width: 12px; height: 2px; border-radius: 0; vertical-align: middle; }
+.adm-main .chart { padding: 0; border: 0; border-radius: 0; background: none; margin: 4px 0 8px; }
 .adm-main .chart .grid { stroke: var(--hair); }
 .adm-main .chart .ax { font: 11px 'JetBrains Mono', ui-monospace, monospace; }
 .adm-main .tview summary { font-size: 13px; color: var(--ash); }
@@ -62,10 +63,10 @@
 
 /* editors (models, plans, posts…): accordion kept, drawn as hairline rows */
 .adm-main .ed-list { gap: 0; border-bottom: 1px solid var(--hair); }
-.adm-main .ed { padding: 0; }
+.adm .adm-main .ed { padding: 0; }
 .adm-main .ed summary { min-height: 52px; padding: 10px 4px; gap: 2px 12px; }
 .adm-main .ed summary b { font-size: 15px; font-weight: 600; }
-.adm-main .ed summary .muted { font-size: 13px; }
+.adm-main .ed summary .muted { font-size: 13px; width: auto; flex: 1 1 280px; order: 0; }
 .adm-main .ed summary:hover { background: rgba(var(--ov), .03); }
 .adm-main .ed[open] > summary { border-bottom: 1px solid var(--hair); }
 .adm-main .ed-f { border-top: 0; padding: 14px 4px 22px; }

@@ -100,3 +100,22 @@
   .cw-empty .cw-tpl small { grid-column: 2; grid-row: 2; display: block; font-size: 14.5px; line-height: 1.55; -webkit-line-clamp: unset; }
 }
 @media (prefers-reduced-motion: reduce) { .cw-box:focus-within, .cw-box:has(.send.stop), .cw-side summary::before { animation: none !important; } }
+
+/* ---------- Code: ต้นไม้ไฟล์เป็นคอลัมน์ถาวรบนจอกว้าง · ที่ทำงานเป็นปุ่มสลับแบบแคปซูล ---------- */
+@media (min-width: 1280px) {
+  .ide[data-layout="chat"] .ide-body { grid-template-columns: 384px 240px minmax(0, 1fr); }
+  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files { display: flex; grid-column: 2; border-right: 1px solid var(--hair); }
+  .ide[data-layout="chat"] .ide-main { grid-column: 3; }
+  .ide[data-layout="chat"][data-rp="files"] .ide-files { grid-column: 2 / -1; border-right: 0; }
+  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files :is(.ftools, .dr-tabs, .dr-head) { display: none; }
+  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files .dr-find { padding-top: 10px; }
+}
+.ide-ai .envpick.compact .env-cards { gap: 2px; padding: 3px; border-radius: 999px; background: rgba(var(--ov), .05); }
+.ide-ai .envpick.compact .env-card { min-height: 44px; border: 0; border-radius: 999px; background: none; padding: 6px 12px; animation: none; color: var(--ash); }
+.ide-ai .envpick.compact .env-card .env-ic { width: 20px; height: 20px; background: none; border: 0; }
+.ide-ai .envpick.compact .env-card .env-tx b { color: inherit; font-weight: 500; }
+.ide-ai .envpick.compact .env-card.on { background: rgba(var(--ov), .12); color: var(--porcelain); }
+.ide-ai .envpick.compact .env-card.on .env-tx b { font-weight: 600; }
+.ide-ai .envpick.compact .env-card .env-ck { display: none; }
+@media (min-width: 1000px) { .ide-ai .envpick.compact .env-card .env-tx b .env-tag { display: none; } }
+.ide-ai .envpick.compact .env-card:not(.on):hover { color: var(--porcelain); }

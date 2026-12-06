@@ -27,74 +27,66 @@ PAGES.developers = async () => {
     'curl': (k, m) => ['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"สวัสดี"}]}'`],
   };
   const draw = (newKey = '') => {
-    page(nav() + `<div class="wrap" style="max-width:820px"><section class="hero" style="padding:56px 0 24px"><div class="name">Kyber API</div><h1>API สำหรับนักพัฒนา</h1><p class="muted" style="margin-top:-4px">สร้างโดย Hypatia</p>
-      <p>เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p></section>
-      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    page(nav() + `<div class="wrap k4-pg k4-dev"><section class="k4-ph"><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
+      <p class="k4-lead">เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p><p class="k4-by">Kyber API · สร้างโดย Hypatia</p>
+      <div class="k4-copy"><small>Base URL</small><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
+      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></section>
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
-        <div class="card dv-status ${canUse ? 'ok' : 'warn'}">${h3k(canUse ? '✓ พร้อมใช้ API' : 'ยังใช้ API ไม่ได้')}
-          <p style="margin:0">${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
-          ${canUse ? '' : '<p style="margin:8px 0 0">เติม Wallet อย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<div class="row" style="margin-top:10px"><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a></div></div>
-        <div class="card">${h3k('💻 Kyber Desktop (Windows)')}<p class="muted" style="margin:0 0 10px">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a> <a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a> <a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a><p class="muted" style="font-size:12.5px;margin:8px 0 0">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p></div>
-        ${newKey ? `<div class="card dv-new">${h3k('🔑 API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
+        ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
+          <p>${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
+          ${canUse ? '' : '<p>เติม Wallet อย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<a class="btn out sm k4-side" href="/plans?topup=1">เติม Wallet</a>`, `
+        ${newKey ? `<div class="dv-new">${h3k('API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
           ${fld('API Key', newKey, 'nk')}${fld('Base URL', base)}<p class="muted" style="font-size:13px;margin:6px 0 0">ใส่ 2 ค่านี้ในโปรแกรมที่ใช้ แล้วเลือกโมเดล · ดูวิธีใส่ในแต่ละโปรแกรมที่แท็บ <a href="#" data-goto="connect">เชื่อมต่อโปรแกรม</a></p></div>` : ''}
-        <div class="card">${h3k('API Key ของฉัน')}
-          ${canUse ? `<form id="kf" class="row stack-m" style="flex-wrap:nowrap;margin-bottom:6px"><input name="name" placeholder="ตั้งชื่อ key เช่น cline, my-app" maxlength="40"><button class="btn blue">+ สร้าง API Key</button></form>
-            <details class="muted" style="font-size:13px;margin-bottom:10px"><summary>ตัวเลือกเพิ่ม</summary><label style="margin-top:6px">อายุ key</label><select name="days" form="kf" style="width:auto"><option value="0">ไม่หมดอายุ</option><option value="7">7 วัน</option><option value="30">30 วัน</option><option value="90">90 วัน</option></select></details><div class="err" id="ke"></div>` : ''}
+          ${canUse ? `<form id="kf" class="stack-m"><input name="name" placeholder="ตั้งชื่อ key เช่น cline, my-app" maxlength="40" aria-label="ชื่อ key"><button class="btn blue">+ สร้าง API Key</button></form>
+            <details><summary>ตัวเลือกเพิ่ม</summary><label style="margin-top:0">อายุ key</label><select name="days" form="kf" style="width:auto;margin-bottom:12px"><option value="0">ไม่หมดอายุ</option><option value="7">7 วัน</option><option value="30">30 วัน</option><option value="90">90 วัน</option></select></details><div class="err" id="ke"></div>` : ''}
           ${keys.length ? `<div class="klist">${keys.map(k => `<div class="krow"><div class="kinfo"><b>${esc(k.name)}</b><code>${esc(k.prefix)}…</code><span class="muted">เดือนนี้ ฿${money(k.spent)}${k.budget != null ? ` / งบ ฿${baht(k.budget)}` : ''} · ใช้ล่าสุด ${k.last_used ? when(k.last_used) : 'ยังไม่เคยใช้'}</span></div>
-            <div class="kbtn"><button type="button" class="btn out sm" data-ks="${k.id}">ตั้งค่า</button><button type="button" class="btn out sm" data-lg="${k.id}">ประวัติ</button><button type="button" class="btn out sm danger" data-rk="${k.id}" aria-label="ลบ key ${esc(k.name)}">ลบ</button></div></div>`).join('')}</div>` : '<p class="muted">ยังไม่มี key กดสร้างด้านบนได้เลย</p>'}
-        </div>
-            ${me ? `<div class="card">${h3k('ทดสอบ API (Playground)')}
-        <form id="pg" class="form2">
+            <div class="kbtn"><button type="button" class="btn out sm" data-ks="${k.id}">ตั้งค่า</button><button type="button" class="btn out sm" data-lg="${k.id}">ประวัติ</button><button type="button" class="btn out sm danger" data-rk="${k.id}" aria-label="ลบ key ${esc(k.name)}">ลบ</button></div></div>`).join('')}</div>` : '<p class="k4-note">ยังไม่มี key กดสร้างด้านบนได้เลย</p>'}
+          ${kstats.length ? `<h3 class="k4-sh">ยอดใช้ API 14 วันล่าสุด</h3><div class="ubars">${kstats.map(r => { const mx = Math.max(...kstats.map(x => x.n), 1); return `<div class="ubar" title="${r.d}: ${r.n} ครั้ง · ฿${baht(r.spent)}"><i style="height:${Math.max(4, Math.round(r.n / mx * 100))}%"></i><span>${r.d.slice(8)}</span></div>`; }).join('')}</div>` : ''}
+          <details style="margin-top:20px"><summary>แจ้งเตือนผ่าน Webhook (ไม่บังคับ)</summary><form id="whf" class="row stack-m" style="flex-wrap:nowrap;margin-bottom:12px"><input name="webhook_url" type="url" value="${esc(me.webhook_url || '')}" placeholder="https://... แจ้งเมื่อ key ใช้งบถึง 80% และ 100%" aria-label="Webhook URL"><button class="btn out sm">Save</button></form></details>`)}
+        ${k4Sec('ทดสอบ API (Playground)', '', `<form id="pg" class="form2">
           <div><label>API Key</label><input id="pgk" placeholder="sk-astra-..." value="${esc(newKey)}" required></div>
           <div><label>โมเดล</label><select id="pgm">${pr.models.map(m => `<option value="${esc(slug(m.name))}">${esc(m.name)} (${esc(slug(m.name))})</option>`).join('')}</select></div>
         </form>
         <label for="pgt">ข้อความทดสอบ</label><div class="row" style="flex-wrap:nowrap"><input id="pgt" value="สวัสดี ตอบสั้นๆ 1 ประโยค"><button type="button" class="btn blue sm" id="pgrun">Test</button></div>
-        <div id="pgo" class="muted" style="margin-top:10px;font-size:13px"></div></div>` : ''}
-      ${me && kstats.length ? `<div class="card">${h3k('ยอดใช้ API 14 วันล่าสุด')}<div class="ubars">${kstats.map(r => { const mx = Math.max(...kstats.map(x => x.n), 1); return `<div class="ubar" title="${r.d}: ${r.n} ครั้ง · ฿${baht(r.spent)}"><i style="height:${Math.max(4, Math.round(r.n / mx * 100))}%"></i><span>${r.d.slice(8)}</span></div>`; }).join('')}</div></div>` : ''}
-        <details class="card"><summary>${h3k('แจ้งเตือนผ่าน Webhook (ไม่บังคับ)')}</summary><form id="whf" class="row stack-m" style="flex-wrap:nowrap;margin-top:10px"><input name="webhook_url" type="url" value="${esc(me.webhook_url || '')}" placeholder="https://... แจ้งเมื่อ key ใช้งบถึง 80% และ 100%"><button class="btn out sm">Save</button></form></details>`
-        : `<div class="card" style="text-align:center"><p>เข้าสู่ระบบเพื่อสร้าง API key</p><a class="btn blue" href="/login?next=/developers">Log in</a></div>`}</div>
-      <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}><div id="livebox"><p class="muted">กำลังโหลด…</p></div></div>
-      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}><div class="card">${h3k('เชื่อมต่อโปรแกรมใน 3 ขั้น')}
+        <div id="pgo" class="muted" style="margin-top:10px;font-size:13px"></div>`)}
+        ${k4Sec('Kyber Desktop', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p>`)}`
+        : k4Sec('API Key ของฉัน', '', '<p class="k4-tx">เข้าสู่ระบบเพื่อสร้าง API key</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue" href="/login?next=/developers">Log in</a></div>')}</div>
+      <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}>${k4Sec('Live', '', '<div id="livebox"><p class="muted">กำลังโหลด…</p></div>')}</div>
+      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec('เชื่อมต่อโปรแกรมใน 3 ขั้น', '', `
         <div class="cstep"><b>1</b><span>เลือกโปรแกรม</span></div>
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="cstep"><b>2</b><span>เลือกโมเดลหลัก</span></div>
-        <select id="cm">${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
+        <select id="cm" aria-label="โมเดลหลัก">${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
         <div id="cmwarn"></div>
         <div class="cstep"><b>3</b><span>ติดตั้ง</span></div>
-        <div id="csnip"></div></div></div>
+        <div id="csnip"></div>`)}</div>
       <div data-pane="docs" ${tab === 'docs' ? '' : 'hidden'}>
-      <div class="band"><h2>เริ่มใช้</h2>
-        <p class="muted">Base URL: <code>${esc(base)}</code> · ส่ง key ใน header <code>Authorization: Bearer sk-astra-...</code></p>
+      ${k4Sec('เริ่มใช้', `Base URL: <code>${esc(base)}</code> · ส่ง key ใน header <code>Authorization: Bearer sk-astra-...</code>`, `
         ${pre(['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer $ASTRA_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${first}","messages":[{"role":"user","content":"สวัสดี"}]}'`])}
         ${pre(['python', `from openai import OpenAI\n\nclient = OpenAI(base_url="${base}", api_key="sk-astra-...")\nr = client.chat.completions.create(\n    model="${first}",\n    messages=[{"role": "user", "content": "สวัสดี"}],\n    stream=True,\n)\nfor chunk in r:\n    print(chunk.choices[0].delta.content or "", end="")`])}
-        ${pre(['javascript', `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "${base}", apiKey: process.env.ASTRA_KEY });\nconst r = await client.chat.completions.create({\n  model: "${first}",\n  messages: [{ role: "user", content: "สวัสดี" }],\n});\nconsole.log(r.choices[0].message.content);`])}
-      </div>
-      <div class="band"><h2>โมเดลและราคา</h2><p class="muted">ราคาเป็นบาทต่อ 1M token · ส่ง <code>reasoning_effort</code> = low / high / max เพื่อให้โมเดลที่รองรับคิดก่อนตอบ</p>
-        <div class="tw"><table class="tbl"><tr><th>model</th><th>Input</th><th>Output</th><th>Cache</th></tr>${pr.models.map(m => `<tr><td><code>${esc(slug(m.name))}</code>${m.promo ? ` <span class="pill sale">-${m.promo.pct}%</span>` : ''}${m.long ? `<br><small class="muted">input ตั้งแต่ ${m.long.k}K token ต่อคำขอ: Input/Cache ×${m.long.in} · Output ×${m.long.out}</small>` : ''}</td>${['in', 'out', 'cache'].map(k => `<td>${m.promo ? `<s class="muted">฿${money(m.promo[k])}</s> ` : ''}฿${money(m[k])}</td>`).join('')}</tr>`).join('')}</table></div></div>
-      <div class="band"><h2>Kyber Boost</h2>
-        <p class="muted">เปิดต่อ key ได้ที่แท็บ API Key ของฉัน → ตั้งค่า → Kyber Boost เมื่อเปิด ระบบจะต่อท้าย system prompt ของคุณด้วยกฎการทำงาน เช่น บอกวันที่ปัจจุบัน ให้คิดทีละขั้นก่อนตอบเรื่องคำนวณและโค้ด และให้ทำตามที่ขอเท่านั้น คำสั่งใน system prompt ของคุณยังมีลำดับสำคัญกว่าเสมอ</p>
-        <p class="muted">ถ้าข้อความผู้ใช้เป็นงานออกแบบหน้าเว็บหรือภาพ ระบบจะเพิ่มแนวทางการออกแบบให้อัตโนมัติ ข้อความที่ต่อท้ายยาวประมาณ 700 ตัวอักษรในงานทั่วไป และประมาณ 3,200 ตัวอักษรเมื่อเป็นงานออกแบบ คิดเป็น input token ตามราคาปกติ ไม่ต้องแก้โค้ดฝั่งคุณ</p>
-      </div>
-      <div class="band"><h2>ตัวอย่างอื่นๆ</h2>
-        <p class="muted">สร้างรูป (<code>POST /v1/images/generations</code>): ใช้ได้กับโมเดลประเภทสร้างรูปเท่านั้น คิดเงินต่อรูป ตอบกลับเป็น <code>b64_json</code> (หรือ <code>url</code> ถ้าผู้ให้บริการส่งลิงก์มา) รองรับ <code>n=1</code>, <code>size</code>, <code>quality</code></p>
+        ${pre(['javascript', `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "${base}", apiKey: process.env.ASTRA_KEY });\nconst r = await client.chat.completions.create({\n  model: "${first}",\n  messages: [{ role: "user", content: "สวัสดี" }],\n});\nconsole.log(r.choices[0].message.content);`])}`)}
+      ${k4Sec('โมเดลและราคา', 'ราคาเป็นบาทต่อ 1M token · ส่ง <code>reasoning_effort</code> = low / high / max เพื่อให้โมเดลที่รองรับคิดก่อนตอบ', `
+        <div class="tw"><table class="tbl"><tr><th>model</th><th>Input</th><th>Output</th><th>Cache</th></tr>${pr.models.map(m => `<tr><td><code>${esc(slug(m.name))}</code>${m.promo ? ` <span class="pill sale">-${m.promo.pct}%</span>` : ''}${m.long ? `<br><small class="muted">input ตั้งแต่ ${m.long.k}K token ต่อคำขอ: Input/Cache ×${m.long.in} · Output ×${m.long.out}</small>` : ''}</td>${['in', 'out', 'cache'].map(k => `<td>${m.promo ? `<s class="muted">฿${money(m.promo[k])}</s> ` : ''}฿${money(m[k])}</td>`).join('')}</tr>`).join('')}</table></div>`)}
+      ${k4Sec('Kyber Boost', '', `
+        <p class="k4-tx">เปิดต่อ key ได้ที่แท็บ API Key ของฉัน → ตั้งค่า → Kyber Boost เมื่อเปิด ระบบจะต่อท้าย system prompt ของคุณด้วยกฎการทำงาน เช่น บอกวันที่ปัจจุบัน ให้คิดทีละขั้นก่อนตอบเรื่องคำนวณและโค้ด และให้ทำตามที่ขอเท่านั้น คำสั่งใน system prompt ของคุณยังมีลำดับสำคัญกว่าเสมอ</p>
+        <p class="k4-tx">ถ้าข้อความผู้ใช้เป็นงานออกแบบหน้าเว็บหรือภาพ ระบบจะเพิ่มแนวทางการออกแบบให้อัตโนมัติ ข้อความที่ต่อท้ายยาวประมาณ 700 ตัวอักษรในงานทั่วไป และประมาณ 3,200 ตัวอักษรเมื่อเป็นงานออกแบบ คิดเป็น input token ตามราคาปกติ ไม่ต้องแก้โค้ดฝั่งคุณ</p>`)}
+      ${k4Sec('ตัวอย่างอื่นๆ', 'สร้างรูป, JSON mode, tools และพารามิเตอร์ที่รองรับ', `
+        <p class="k4-tx">สร้างรูป (<code>POST /v1/images/generations</code>): ใช้ได้กับโมเดลประเภทสร้างรูปเท่านั้น คิดเงินต่อรูป ตอบกลับเป็น <code>b64_json</code> (หรือ <code>url</code> ถ้าผู้ให้บริการส่งลิงก์มา) รองรับ <code>n=1</code>, <code>size</code>, <code>quality</code></p>
         ${pre(['curl', `curl ${base}/images/generations \\\n  -H "Authorization: Bearer $ASTRA_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"IMAGE_MODEL","prompt":"a red fox in the snow","size":"1024x1024"}'`])}
-        <p class="muted">JSON mode, tools และพารามิเตอร์ที่รองรับ: <code>temperature</code> (0–2), <code>top_p</code> (0–1), <code>presence_penalty</code> / <code>frequency_penalty</code> (-2–2), <code>seed</code>, <code>stop</code> (สูงสุด 4), <code>max_tokens</code>, <code>response_format</code> (<code>json_object</code> / <code>json_schema</code>), <code>tools</code> + <code>tool_choice</code>, <code>reasoning_effort</code>, <code>stream</code> (usage อยู่ใน chunk สุดท้ายเสมอ) · โมเดลที่กำลังคิด (ใส่ <code>reasoning_effort</code>) จะไม่รับ <code>temperature</code>/<code>top_p</code>/<code>stop</code> และโมเดลที่ไม่รองรับ JSON mode โดยตรงจะได้คำสั่งให้ตอบเป็น JSON แทน ค่าผิดรูปแบบตอบ 400</p>
-        ${pre(['python', `r = client.chat.completions.create(\n    model="${first}",\n    messages=[{"role": "user", "content": "List 3 fruits as JSON"}],\n    response_format={"type": "json_object"},\n    temperature=0.2,\n    seed=7,\n)\nprint(r.choices[0].message.content)`])}
-      </div>
-      <div class="band"><h2>เครื่องมือที่ใช้ได้เลย</h2>
-        <p class="muted">นอกจาก <code>/v1/chat/completions</code> ยังรองรับ <code>POST /v1/responses</code> (OpenAI Responses API), <code>POST /v1/messages</code> + <code>/v1/messages/count_tokens</code> (Anthropic Messages API ใช้กับ Claude Code และ SDK ของ Anthropic ได้ ส่ง key ทาง <code>x-api-key</code> หรือ <code>Authorization</code>), <code>POST /v1/embeddings</code> (เมื่อแอดมินเปิดโมเดลเวกเตอร์) และ <code>GET /v1/usage?days=30</code> (ประวัติรายวันและแยกโมเดล)</p>
+        <p class="k4-tx" style="margin-top:24px">JSON mode, tools และพารามิเตอร์ที่รองรับ: <code>temperature</code> (0–2), <code>top_p</code> (0–1), <code>presence_penalty</code> / <code>frequency_penalty</code> (-2–2), <code>seed</code>, <code>stop</code> (สูงสุด 4), <code>max_tokens</code>, <code>response_format</code> (<code>json_object</code> / <code>json_schema</code>), <code>tools</code> + <code>tool_choice</code>, <code>reasoning_effort</code>, <code>stream</code> (usage อยู่ใน chunk สุดท้ายเสมอ) · โมเดลที่กำลังคิด (ใส่ <code>reasoning_effort</code>) จะไม่รับ <code>temperature</code>/<code>top_p</code>/<code>stop</code> และโมเดลที่ไม่รองรับ JSON mode โดยตรงจะได้คำสั่งให้ตอบเป็น JSON แทน ค่าผิดรูปแบบตอบ 400</p>
+        ${pre(['python', `r = client.chat.completions.create(\n    model="${first}",\n    messages=[{"role": "user", "content": "List 3 fruits as JSON"}],\n    response_format={"type": "json_object"},\n    temperature=0.2,\n    seed=7,\n)\nprint(r.choices[0].message.content)`])}`)}
+      ${k4Sec('เครื่องมือที่ใช้ได้เลย', '', `
+        <p class="k4-tx">นอกจาก <code>/v1/chat/completions</code> ยังรองรับ <code>POST /v1/responses</code> (OpenAI Responses API), <code>POST /v1/messages</code> + <code>/v1/messages/count_tokens</code> (Anthropic Messages API ใช้กับ Claude Code และ SDK ของ Anthropic ได้ ส่ง key ทาง <code>x-api-key</code> หรือ <code>Authorization</code>), <code>POST /v1/embeddings</code> (เมื่อแอดมินเปิดโมเดลเวกเตอร์) และ <code>GET /v1/usage?days=30</code> (ประวัติรายวันและแยกโมเดล)</p>
         ${pre(['claude code', `export ANTHROPIC_BASE_URL=${location.origin}\nexport ANTHROPIC_AUTH_TOKEN=sk-astra-...\nexport ANTHROPIC_MODEL=${first}`])}
-        ${pre(['python', `import anthropic\nc = anthropic.Anthropic(base_url="${location.origin}", api_key="sk-astra-...")\nm = c.messages.create(model="${first}", max_tokens=512, messages=[{"role": "user", "content": "สวัสดี"}])\nprint(m.content[0].text)`])}
-      </div>
-      <div class="band" id="agents"><h2>ใช้กับ Agent บนคอมพิวเตอร์</h2><p class="muted">ให้ AI แก้โค้ดในเครื่อง รันคำสั่ง และคุมโปรแกรมอื่นผ่าน MCP โดยใช้โมเดลและ Wallet ของ Kyber · แนะนำให้สร้าง key แยกและตั้งงบรายเดือนของ key ไว้ เพราะ Agent ใช้ token มาก</p>
-        <p><b>Cline / Roo Code / Kilo Code (VS Code)</b>: Settings → API Provider = <code>OpenAI Compatible</code> · Base URL = <code>${base}</code> · API Key = <code>sk-astra-...</code> · Model ID = <code>${first}</code></p>
+        ${pre(['python', `import anthropic\nc = anthropic.Anthropic(base_url="${location.origin}", api_key="sk-astra-...")\nm = c.messages.create(model="${first}", max_tokens=512, messages=[{"role": "user", "content": "สวัสดี"}])\nprint(m.content[0].text)`])}`)}
+      ${k4Sec('ใช้กับ Agent บนคอมพิวเตอร์', 'ให้ AI แก้โค้ดในเครื่อง รันคำสั่ง และคุมโปรแกรมอื่นผ่าน MCP โดยใช้โมเดลและ Wallet ของ Kyber', `<p class="k4-tx">แนะนำให้สร้าง key แยกและตั้งงบรายเดือนของ key ไว้ เพราะ Agent ใช้ token มาก</p>
+        <p class="k4-tx"><b>Cline / Roo Code / Kilo Code (VS Code)</b>: Settings → API Provider = <code>OpenAI Compatible</code> · Base URL = <code>${base}</code> · API Key = <code>sk-astra-...</code> · Model ID = <code>${first}</code></p>
         ${pre(['codex ~/.codex/config.toml', `model = "${first}"\nmodel_provider = "astra"\n\n[model_providers.astra]\nname = "Kyber"\nbase_url = "${base}"\nexperimental_bearer_token = "sk-astra-..."\nwire_api = "responses"`])}
         ${pre(['opencode opencode.json', `{\n  "provider": {\n    "astra": {\n      "npm": "@ai-sdk/openai-compatible",\n      "options": { "baseURL": "${base}", "apiKey": "{env:ASTRA_KEY}" },\n      "models": { "${first}": { "limit": { "context": 160000, "output": 32000 } } }\n    }\n  }\n}`])}
-        <p><b>Claude Code</b>: ตั้ง <code>ANTHROPIC_BASE_URL</code> ตามตัวอย่างด้านบน แล้วเพิ่ม MCP ได้ตามปกติ</p>
+        <p class="k4-tx" style="margin-top:20px"><b>Claude Code</b>: ตั้ง <code>ANTHROPIC_BASE_URL</code> ตามตัวอย่างด้านบน แล้วเพิ่ม MCP ได้ตามปกติ</p>
         ${pre(['MCP: Blender / Unity', `# Blender: ลง add-on blender-mcp ใน Blender แล้วกด Connect\nclaude mcp add blender -- uvx blender-mcp\n\n# Unity: ลงแพ็กเกจ Unity MCP ผ่าน Package Manager แล้วเพิ่ม server ตามคู่มือของแพ็กเกจ`])}
-        <p class="muted" style="font-size:13px">เลือกโมเดลที่เรียก tool เก่ง (เช่นรุ่นใหญ่ของ Claude/ChatGPT) งานที่ส่งภาพหน้าจอ เช่น Blender ต้องใช้โมเดลที่อ่านรูปได้ · ถ้าเครื่องมือไหนต่อไม่ได้ แจ้งเราที่หน้า <a href="/support">ติดต่อเรา</a></p>
-      </div>
-      <div class="band"><h2>รหัสข้อผิดพลาด</h2><p class="muted">รูปแบบ <code>{"error": {"message": "...", "message_th": "...", "type": "..."}}</code> · <code>message</code> เป็นภาษาอังกฤษ ส่วน <code>message_th</code> เป็นไทย</p>
+        <p class="k4-note">เลือกโมเดลที่เรียก tool เก่ง (เช่นรุ่นใหญ่ของ Claude/ChatGPT) งานที่ส่งภาพหน้าจอ เช่น Blender ต้องใช้โมเดลที่อ่านรูปได้ · ถ้าเครื่องมือไหนต่อไม่ได้ แจ้งเราที่หน้า <a href="/support">ติดต่อเรา</a></p>`, ' id="agents"')}
+      ${k4Sec('รหัสข้อผิดพลาด', 'รูปแบบ <code>{"error": {"message": "...", "message_th": "...", "type": "..."}}</code> · <code>message</code> เป็นภาษาอังกฤษ ส่วน <code>message_th</code> เป็นไทย', `
         <div class="tw"><table class="tbl"><tr><th>HTTP</th><th>type</th><th>ความหมาย</th></tr>
           <tr><td>400</td><td><code>invalid_request_error</code></td><td>พารามิเตอร์ผิด เช่น temperature เกินช่วง, messages ว่าง, ส่งรูปให้โมเดลที่ไม่รองรับ</td></tr>
           <tr><td>401</td><td><code>invalid_api_key</code></td><td>key ผิด ถูกเพิกถอน หรือบัญชีถูกระงับ</td></tr>
@@ -105,9 +97,8 @@ PAGES.developers = async () => {
           <tr><td>429</td><td><code>rate_limit_error</code></td><td>เกิน 60 ครั้ง/นาที หรือมีคำขอ Wallet ค้างอยู่ — ดู <code>retry-after</code></td></tr>
           <tr><td>429</td><td><code>insufficient_quota</code></td><td>งบรายเดือนของ key หมด หรือลิมิตแพลนเต็ม (ไม่มี retry-after)</td></tr>
           <tr><td>502</td><td><code>api_error</code></td><td>โมเดลต้นทางตอบไม่ได้ (ระบบลองโมเดลสำรองให้แล้ว)</td></tr></table></div>
-        <p class="muted">ทุกคำตอบของ <code>/v1/chat/completions</code> / <code>/v1/images/generations</code> : <code>x-ratelimit-limit-requests</code>, <code>x-ratelimit-remaining-requests</code>, <code>x-ratelimit-reset-requests</code>, <code>x-astracode-billing</code> (plan / wallet · ชื่อใหม่ <code>x-kyber-billing</code> ค่าเดียวกัน)</p>
-      </div>
-      <div class="band"><h2>ข้อจำกัด</h2><ul class="muted"><li>60 คำขอต่อนาทีต่อ key</li><li>Wallet ต้องมียอดมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอด Wallet), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul></div>
+        <p class="k4-note">ทุกคำตอบของ <code>/v1/chat/completions</code> / <code>/v1/images/generations</code> : <code>x-ratelimit-limit-requests</code>, <code>x-ratelimit-remaining-requests</code>, <code>x-ratelimit-reset-requests</code>, <code>x-astracode-billing</code> (plan / wallet · ชื่อใหม่ <code>x-kyber-billing</code> ค่าเดียวกัน)</p>`)}
+      ${k4Sec('ข้อจำกัด', '', '<ul class="k4-ls"><li>60 คำขอต่อนาทีต่อ key</li><li>Wallet ต้องมียอดมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอด Wallet), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul>')}
       </div>
       ${footer()}</div>`);
     bindCopy();
@@ -137,7 +128,7 @@ PAGES.developers = async () => {
       box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>ลิมิตเดือนที่ API ใช้ · 24 ชม.ล่าสุด (รายชั่วโมง)</b><span class="muted" style="font-size:12px">อัปเดตทุก 30 วินาที${d.heals_24h ? ` · ซ่อมคำตอบพังให้อัตโนมัติ ${d.heals_24h} ครั้ง` : ''}</span></div>
         <div class="lv-bars">${d.hourly.map(h => `<i title="${h.n} คำขอ · ${pc(h.pct)}" style="height:${Math.max(2, (h.pct || 0) / mx * 100)}%;${(h.pct || 0) >= d.burn_pct ? 'background:#c25b3a' : ''}"></i>`).join('')}</div>
         <p class="muted" style="font-size:12px;margin:4px 0 0">ถ้าชั่วโมงไหนใช้เกิน ${d.burn_pct}% ของลิมิตเดือน แท่งจะเป็นสีส้ม และระบบอีเมลเตือน (วันละครั้ง) · ไม่ตัดการทำงาน</p></div>
-        ${d.keys.map(k => `<div class="card${k.hot ? ' lv-hot' : ''}"><div class="row" style="justify-content:space-between"><b>${esc(k.name)}</b><span class="muted" style="font-size:12px">${k.last ? 'ล่าสุด ' + new Date(k.last).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : 'ยังไม่ได้ใช้ใน 24 ชม.'}${k.memory ? ' · 🧠 Memory' : ''}</span></div>
+        ${d.keys.map(k => `<div class="card${k.hot ? ' lv-hot' : ''}"><div class="row" style="justify-content:space-between"><b>${esc(k.name)}</b><span class="muted" style="font-size:12px">${k.last ? 'ล่าสุด ' + new Date(k.last).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : 'ยังไม่ได้ใช้ใน 24 ชม.'}${k.memory ? ' · Memory' : ''}</span></div>
           ${k.hot ? `<p class="lv-warn">${ic('alert', 'sm')} 1 ชม.ที่ผ่านมาใช้ไป ${pc(k.pct1)} ของลิมิตเดือน เร็วผิดปกติ · เช็กว่ามี agent/MCP วนทำงานอยู่ไหม</p>` : ''}
           <div class="lv-grid"><div><small>1 ชม.</small><b>${k.n1}</b><span>คำขอ · ${pc(k.pct1)}</span></div><div><small>24 ชม.</small><b>${k.n24}</b><span>คำขอ · ${pc(k.pct24)}</span></div><div><small>คำขอใหญ่สุด</small><b>${k.peak_k}K</b><span>${k.peak_k >= 200 ? 'token · ใหญ่มาก: สั่ง /compact หรือเริ่มแชตใหม่ ลิมิตจะอยู่นานขึ้น' : 'token'}</span></div><div><small>error</small><b>${k.err24}</b><span>เฉลี่ย ${(k.ms / 1000).toFixed(1)} วิ</span></div></div>
           ${k.models.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>คำขอ</th><th>ลิมิต</th><th>เฉลี่ยต่อคำขอ</th></tr>${k.models.map(m => `<tr><td>${esc(m.model)}</td><td>${m.n}</td><td>${pc(m.pct)}</td><td>${m.tin_k}K token</td></tr>`).join('')}</table></div>` : ''}</div>`).join('')}`;
@@ -224,7 +215,7 @@ PAGES['desktop-auth'] = async () => {
 };
 
 // ---------- ติดต่อเรา (ticket) ----------
-const TK = { open: '<span class="warn">รอตอบ</span>', answered: '<span class="ok">ตอบแล้ว</span>', closed: '<span class="muted">ปิดแล้ว</span>' };
+const TK = { open: '<span class="k4-s warn">รอตอบ</span>', answered: '<span class="k4-s ok">ตอบแล้ว</span>', closed: '<span class="k4-s off">ปิดแล้ว</span>' };
 // ช่วยตอบเรื่องบัญชีทันที (ไม่ใช้ AI ไม่เสียลิมิต): คำถามที่เจอบ่อย ตอบจาก /api/me, /api/pay, /api/status ของบัญชีนั้นจริง
 const HELP_Q = [['limit', 'ทำไมใช้ไม่ได้ / ลิมิตเต็ม'], ['plan', 'แพลนหมดเมื่อไหร่ ต่ออายุยังไง'], ['pay', 'โอนเงินแล้วยังไม่เข้า'], ['model', 'โมเดลตอบไม่ได้']];
 async function helpAnswer(k) {
@@ -266,23 +257,23 @@ PAGES.support = async () => {
   const id = qs().get('id');
   if (id) {
     const t = await api('/tickets/' + id);
-    page(nav() + `<div class="wrap" style="max-width:680px"><p style="margin-top:24px"><a href="/support">← เรื่องทั้งหมด</a></p><h1 style="font:600 28px var(--display)">${esc(t.subject)}</h1><p>${TK[t.status] || ''}</p>
+    page(nav() + `<div class="wrap k4-pg k4-sup" style="max-width:760px"><a class="k4-back" href="/support">← เรื่องทั้งหมด</a><section class="k4-th" style="padding-top:20px"><h1>${esc(t.subject)}</h1><p>${TK[t.status] || ''}</p></section>
       <div class="thread">${t.msgs.map(m => `<div class="tmsg ${m.admin ? 'adm' : ''}"><div class="muted" style="font-size:12px">${m.admin ? 'ทีมงาน Kyber' : 'คุณ'} · ${when(m.created_at)}</div><div>${esc(m.body).replace(/\n/g, '<br>')}</div></div>`).join('')}</div>
-      <form class="card" id="rf"><textarea name="body" rows="3" maxlength="5000" placeholder="พิมพ์ข้อความ" required></textarea><div class="err" id="e"></div><button class="btn blue">Send</button></form>${footer()}</div>`);
+      <form id="rf"><textarea name="body" rows="3" maxlength="5000" placeholder="พิมพ์ข้อความ" required></textarea><div class="err" id="e"></div><button class="btn blue">Send</button></form>${footer()}</div>`);
     $('#rf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { await api('/tickets/' + id, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); boot(); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
     return;
   }
   const list = await api('/tickets');
-  page(nav() + `<div class="wrap" style="max-width:680px"><section class="hero" style="padding:48px 0 16px"><h1>ติดต่อเรา</h1><a class="btn blue fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a><p class="muted" style="margin:8px 0 0;font-size:13px">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p><p>ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p></section>
-    <div class="card" id="hlp">${h3k('ตอบจากข้อมูลบัญชีของคุณ')}<p class="muted" style="margin:0 0 10px;font-size:13.5px">เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้</p>
-      <div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla" style="margin-top:12px"></div></div>
-    <form class="card" id="nf"><label>หัวข้อ</label><input name="subject" maxlength="120" required><label>รายละเอียด</label><textarea name="body" rows="4" maxlength="5000" required></textarea>
-      <div class="err" id="e"></div><button class="btn blue">Submit</button></form>
-    ${list.length ? `<div class="card">${h3k('เรื่องของคุณ')}${list.map(t => `<a class="row tk" href="/support?id=${t.id}"><span>${esc(t.subject)}</span><span class="sp"></span>${TK[t.status] || ''}<span class="muted">${when(t.updated_at)}</span></a>`).join('')}</div>` : ''}${footer()}</div>`);
+  page(nav() + `<div class="wrap k4-pg k4-sup"><section class="k4-ph"><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
+    <div class="k4-cta"><a class="btn blue fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></section>
+    ${k4Sec('ตอบจากข้อมูลบัญชีของคุณ', 'เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้', `<div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla"></div>`, ' id="hlp"')}
+    ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
+      <div class="err" id="e"></div><button class="btn blue">Submit</button></form>`)}
+    ${list.length ? k4Sec('เรื่องของคุณ', '', list.map(t => `<a class="row tk" href="/support?id=${t.id}"><span>${esc(t.subject)}</span><span class="sp"></span>${TK[t.status] || ''}<span class="muted">${when(t.updated_at)}</span></a>`).join('')) : ''}${footer()}</div>`);
   document.querySelectorAll('[data-hq]').forEach(b => b.onclick = async () => {
     document.querySelectorAll('[data-hq]').forEach(x => { x.classList.toggle('blue', x === b); x.classList.toggle('out', x !== b); }); const box = $('#hla'); box.innerHTML = '<p class="muted">กำลังดู…</p>';
     let a; try { a = await helpAnswer(b.dataset.hq); } catch (x) { a = { html: esc(x.message) }; }
-    box.innerHTML = `<div class="hla">${a.html}</div><button type="button" class="btn out sm" id="hlno" style="margin-top:10px">ยังไม่ตรง ส่งเรื่องถึงทีม</button>`;
+    box.innerHTML = `<div class="hla">${a.html}</div><button type="button" class="btn out sm" id="hlno">ยังไม่ตรง ส่งเรื่องถึงทีม</button>`;
     $('#hlno').onclick = () => { const f = $('#nf'); f.subject.value = b.textContent; f.body.value = (a.ctx ? a.ctx + '\n\n' : '') + 'รายละเอียดเพิ่มเติม: '; f.body.focus(); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   });
   $('#nf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { const r = await api('/tickets', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); go('/support?id=' + r.id); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
@@ -290,69 +281,75 @@ PAGES.support = async () => {
 
 // ---------- บล็อก: /blog = รายการ, /blog/<slug> = บทความ ----------
 PAGES.security = async () => { // หน้าความปลอดภัยสำหรับองค์กร: เขียนเฉพาะสิ่งที่ระบบทำจริง
-  const S = (t, items) => `<section class="sec-b"><h2>${t}</h2><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></section>`;
-  page(nav() + `<div class="wrap sec" style="max-width:760px"><section class="hero" style="padding:48px 0 16px"><h1>ความปลอดภัยของข้อมูล</h1><p>สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม · Kyber สร้างโดย Hypatia</p></section>
+  let n = 0; const S = (t, items) => k4Sec(`<i>0${++n}</i>${t}`, '', `<ul class="k4-ls">${items.map(x => `<li>${x}</li>`).join('')}</ul>`);
+  page(nav() + `<div class="wrap k4-pg"><section class="k4-ph"><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p><p class="k4-by">Kyber สร้างโดย Hypatia</p></section>
+    <div class="k4-key"><div><b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b><span>ไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด</span></div><div><b>แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร</b><span>แชตเก็บไว้จนกว่าคุณจะลบ</span></div><div><b>ไม่เห็นแชตส่วนตัวของกันและกัน</b><span>หัวหน้าทีมและสมาชิก</span></div></div>
     ${S('ข้อมูลของคุณถูกใช้อย่างไร', ['Kyber <b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b> และไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด', 'ข้อความและไฟล์ที่คุณส่ง ถูกส่งต่อไปยังผู้ให้บริการโมเดลที่คุณเลือก (เช่น Claude, ChatGPT, Gemini, DeepSeek) เพื่อประมวลผลคำตอบเท่านั้น การเก็บข้อมูลฝั่งผู้ให้บริการเป็นไปตามนโยบายของผู้ให้บริการนั้น', 'งานที่เป็นความลับสูง แนะนำให้ตัดข้อมูลส่วนบุคคล (เลขบัตร รหัสผ่าน ข้อมูลลูกค้า) ออกก่อนส่ง'])}
     ${S('การเก็บและการลบ', ['แชตเก็บไว้จนกว่าคุณจะลบ · แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร', 'รูปที่ AI สร้างในแชตถูกลบอัตโนมัติหลัง 30 วัน (ดาวน์โหลดเก็บไว้ได้)', 'ระบบสำรองข้อมูลวันละครั้ง และเก็บไฟล์สำรองย้อนหลัง 14 วัน', 'ต้องการลบบัญชีและข้อมูลทั้งหมด ติดต่อแอดมินได้ที่หน้า <a href="/support">ติดต่อเรา</a>'])}
     ${S('การเข้ารหัสและบัญชี', ['เชื่อมต่อผ่าน HTTPS ทุกหน้า', 'โทเคนที่คุณเชื่อมต่อ (เช่น GitHub, Connector) ถูกเข้ารหัสด้วย AES-GCM ก่อนเก็บ', 'รหัสผ่านไม่ถูกเก็บในระบบของเรา (ใช้ระบบยืนยันตัวตนของ Firebase) · รองรับยืนยันตัวตน 2 ขั้น (แอป Authenticator) และ Passkey', 'ดูอุปกรณ์ที่ล็อกอินอยู่และสั่งออกจากระบบทุกเครื่องได้ที่หน้าบัญชี'])}
     ${S('สำหรับทีมและบริษัท', ['หัวหน้าทีมเห็นสัดส่วนการใช้งานของสมาชิก ส่งออกเป็น Excel ได้ และตั้งเพดานการใช้รายคนได้', 'หัวหน้าทีมปิดสิทธิ์ใช้ API ของสมาชิก และเพิกถอน API key ได้ทันที', 'มีประวัติการจัดการทีม (เพิ่ม/ลบสมาชิก เปลี่ยนสิทธิ์) ให้หัวหน้าทีมตรวจสอบ', 'หัวหน้าทีมและสมาชิก<b>ไม่เห็นแชตส่วนตัวของกันและกัน</b> · แชร์เฉพาะ Workspace ที่เลือกแชร์ให้ทีม'])}
     ${S('หน้าเว็บที่ AI สร้าง (Artifact)', ['เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที', 'โค้ดในหน้านั้นรันแยกจากบัญชีของคุณ (sandbox) อ่าน cookie หรือเรียกบัญชีของคุณไม่ได้', 'เว็บที่เผยแพร่ด้วย Kyber Sites (/s/...) รันแบบ sandbox เหมือนกัน คนเข้าชมไม่เสี่ยงโดนขโมยบัญชี Kyber · เว็บที่มีช่องรหัสผ่านเผยแพร่ไม่ได้ · ทุกเว็บมีปุ่มรายงาน'])}
-    <p class="muted" style="font-size:13px">มีคำถามเรื่องความปลอดภัยหรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ <a href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a> หรือ <a href="/support">ส่งเรื่อง</a></p>${footer()}</div>`);
+    <p class="k4-note" style="padding:28px 0 32px;border-top:1px solid var(--hair);margin:0;max-width:none">มีคำถามเรื่องความปลอดภัยหรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ <a href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a> หรือ <a href="/support">ส่งเรื่อง</a></p>${footer()}</div>`);
 };
 PAGES.gallery = async () => { // แกลเลอรีสาธารณะ: Artifact ที่เจ้าของเลือกโชว์
   const list = await api('/gallery').catch(() => []);
-  page(nav() + `<div class="wrap"><section class="hero" style="padding:48px 0 16px"><h1>แกลเลอรีผลงาน AI</h1><p>หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
-    <a class="btn blue" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></section>
-    ${list.length ? `<div class="gal">${list.map(a => `<a class="gal-card" href="/a/${encodeURIComponent(a.token)}" target="_blank" rel="noopener"><span class="gal-ic">${ic('code')}</span><b>${esc(a.title)}</b><small class="muted">${when(a.updated_at)}</small></a>`).join('')}</div>` : '<p class="muted" style="text-align:center">ยังไม่มีผลงานในแกลเลอรี · สร้าง Artifact ในแชตแล้วเลือก "แสดงในแกลเลอรี" ตอนแชร์</p>'}${footer()}</div>`);
+  page(nav() + `<div class="wrap k4-pg"><section class="k4-ph k4-gph"><div><h1 class="k4-h1">แกลเลอรีผลงาน AI</h1><p class="k4-lead">หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
+    <div class="k4-cta"><a class="btn blue" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></div></div>
+    <div class="k4-how"><div><i>1</i><span>สร้าง <b>Artifact</b> ในแชต</span></div><div><i>2</i><span>เลือก <b>"แสดงในแกลเลอรี"</b> ตอนแชร์</span></div><div><i>3</i><span>เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที</span></div></div></section>
+    ${k4Sec('ผลงานล่าสุด', `<p>Artifact ที่เจ้าของเลือกโชว์</p><p class="k4-cnt">${list.length} ชิ้น</p>`, list.length ? `<div class="gal">${list.map(a => `<a class="gal-card" href="/a/${encodeURIComponent(a.token)}" target="_blank" rel="noopener"><span class="gal-ic">${ic('code')}</span><b>${esc(a.title)}</b><small class="muted">${when(a.updated_at)}</small></a>`).join('')}</div>` : '<p class="k4-tx">ยังไม่มีผลงานในแกลเลอรี · สร้าง Artifact ในแชตแล้วเลือก "แสดงในแกลเลอรี" ตอนแชร์</p>')}${footer()}</div>`);
 };
+const blogHead = (h, lead, c) => `<section class="k4-ph"><h1 class="k4-h1">${h}</h1><p class="k4-lead">${lead}</p><div class="seg"><a href="/blog" class="${c ? '' : 'on'}">บทความ</a><a href="/blog?c=1" class="${c ? 'on' : ''}">มีอะไรใหม่</a></div></section>`;
 PAGES.blog = async () => {
   const slugQ = decodeURIComponent(curl().pathname.split('/')[2] || '');
   if (slugQ) {
     const p = await api('/blog/' + encodeURIComponent(slugQ));
     document.title = p.title + ' · Kyber';
-    page(nav() + `<article class="wrap post-body" style="max-width:720px"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
-      <h1>${esc(p.title)}</h1><p class="muted">${when(p.created_at)}</p>${p.cover?.startsWith('/') ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
+    page(nav() + `<article class="wrap post-body k4-pg k4-post"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
+      <h1 class="k4-h1">${esc(p.title)}</h1><p class="k4-dt">${when(p.created_at)}</p>${p.cover?.startsWith('/') ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
       <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">Try Kyber free</a></p></article>${footer()}`);
     bindCopy(); return;
   }
   if (qs().get('c')) { // มีอะไรใหม่: โพสต์ที่ติ๊ก changelog เรียงใหม่สุดก่อน เปิดแล้วถือว่าเห็นแล้ว (ลบจุดแดง)
     const [list, rm] = await Promise.all([api('/changelog').catch(() => []), api('/roadmap').catch(() => [])]);
     try { localStorage.setItem('clSeen', String(list[0]?.created_at || Date.now())); } catch { /* ไม่มีที่เก็บ */ }
-    page(nav() + `<div class="wrap" style="max-width:760px"><section class="hero" style="padding:48px 0 16px"><h1>มีอะไรใหม่</h1><p>ฟีเจอร์และการปรับปรุงล่าสุดของ Kyber</p></section>
-      ${rm.length ? `<h2 style="margin:8px 0 6px">กำลังจะมา · โหวตได้</h2><p class="muted" style="margin:0 0 10px">กดโหวตฟีเจอร์ที่อยากได้ ทีมจะทำตามเสียงส่วนใหญ่ก่อน</p>${rm.map(r => `<div class="card row" style="margin-bottom:8px;justify-content:space-between;gap:10px;flex-wrap:nowrap"><span style="min-width:0"><b>${esc(r.title)}</b> <span class="pill">${{ idea: 'ไอเดีย', planned: 'วางแผนแล้ว', doing: 'กำลังทำ', done: 'เสร็จแล้ว' }[r.status] || ''}</span>${r.body ? `<br><small class="muted">${esc(r.body)}</small>` : ''}</span><button type="button" class="btn ${r.mine ? 'blue' : 'out'} sm" data-rv="${r.id}" data-on="${r.mine ? 1 : 0}" ${r.status === 'done' ? 'disabled' : ''} aria-pressed="${r.mine}">${ic('up', 'sm')} ${r.votes}</button></div>`).join('')}<h2 style="margin:24px 0 10px">อัปเดตล่าสุด</h2>` : ''}
-      ${list.map(p => `<article class="card" style="margin-bottom:14px"><p class="muted" style="margin:0">${when(p.created_at)}</p><h2 style="margin:4px 0 8px">${esc(p.title)}</h2><div class="msg ai"><div class="b">${md(p.body || p.summary || '')}</div></div></article>`).join('') || '<p class="muted">ยังไม่มีอัปเดต</p>'}</div>${footer()}`);
+    page(nav() + `<div class="wrap k4-pg">${blogHead('มีอะไรใหม่', 'ฟีเจอร์และการปรับปรุงล่าสุดของ Kyber', 1)}
+      ${rm.length ? k4Sec('กำลังจะมา · โหวตได้', 'กดโหวตฟีเจอร์ที่อยากได้ ทีมจะทำตามเสียงส่วนใหญ่ก่อน', rm.map(r => `<div class="k4-rm"><div><b>${esc(r.title)}</b><span class="k4-badge${r.status === 'done' ? ' ok' : ''}">${{ idea: 'ไอเดีย', planned: 'วางแผนแล้ว', doing: 'กำลังทำ', done: 'เสร็จแล้ว' }[r.status] || ''}</span>${r.body ? `<small>${esc(r.body)}</small>` : ''}</div><button type="button" class="btn ${r.mine ? 'blue' : 'out'} sm" data-rv="${r.id}" data-on="${r.mine ? 1 : 0}" ${r.status === 'done' ? 'disabled' : ''} aria-pressed="${r.mine}">${ic('up', 'sm')} ${r.votes}</button></div>`).join('')) : ''}
+      ${k4Sec('อัปเดตล่าสุด', '', list.map(p => `<article class="k4-cl"><p class="k4-dt" style="margin:0">${when(p.created_at)}</p><h3>${esc(p.title)}</h3><div class="msg ai"><div class="b">${md(p.body || p.summary || '')}</div></div></article>`).join('') || '<p class="k4-tx">ยังไม่มีอัปเดต</p>')}${footer()}</div>`);
     app.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { if (!me) return go('/login?next=' + encodeURIComponent(here())); try { await api(`/roadmap/${b.dataset.rv}/vote`, { method: 'POST', body: { on: b.dataset.on !== '1' } }); PAGES.blog(); } catch (x) { toast(x.message, 'bad'); } });
     bindCopy(); return;
   }
   const posts = await api('/blog');
-  page(nav() + `<div class="wrap"><section class="hero" style="padding:56px 0 24px"><h1>บล็อก</h1><p>ข่าวสาร วิธีใช้ และเทคนิคการใช้ AI</p></section>
-    ${posts.length ? `<div class="grid">${posts.map(postTile).join('')}</div>` : '<p class="muted" style="text-align:center">ยังไม่มีบทความ</p>'}${footer()}</div>`);
+  page(nav() + `<div class="wrap k4-pg">${blogHead('บล็อก', 'ข่าวสาร วิธีใช้ และเทคนิคการใช้ AI', 0)}
+    ${k4Sec('บทความทั้งหมด', '', posts.length ? posts.map(p => `<a class="k4-po" href="/blog/${encodeURIComponent(p.slug)}"><time>${when(p.created_at).split(' ')[0]}</time><div><b>${esc(p.title)}</b><span>${esc(p.summary || '')}</span></div></a>`).join('') : '<p class="k4-tx">ยังไม่มีบทความ</p>')}${footer()}</div>`);
 };
 
 // ---------- สถานะระบบ ----------
 PAGES.status = async () => {
   const d = await api('/status'), down = d.models.filter(m => m.down);
-  page(nav() + `<div class="wrap" style="max-width:820px"><section class="hero" style="padding:56px 0 24px"><h1>สถานะระบบ</h1>
-    <p class="${down.length ? 'warn' : 'ok'}" style="font-size:19px">${down.length ? `${ic('alert', 'sm')} บางโมเดลมีปัญหา: ` + down.map(m => esc(m.name)).join(', ') : '● ระบบทำงานปกติ'}</p>
-    <p class="muted">อัปเดต ${when(d.updated)}</p></section>
-    ${d.models.map(m => `<div class="card st"><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.routed || m.state === 'down' ? `${ic('alert', 'sm')} ต้นทางขัดข้อง · ใช้ตัวสำรองให้อัตโนมัติ` : m.down ? `${ic('alert', 'sm')} ไม่เสถียร` : '● ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
+  const ms = d.models, okNow = ms.filter(m => m.state === 'ok').length, up = ms.length ? ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length : null;
+  const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
+  page(nav() + `<div class="wrap k4-pg k4-st"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>
+    <div class="k4-now${down.length ? ' warn' : ''}"><i></i><h1 class="k4-h1">${down.length ? 'บางโมเดลมีปัญหา' : 'ระบบทำงานปกติ'}</h1></div>
+    <div class="k4-up"><span class="k4-badge">อัปเดต ${when(d.updated)}</span><span>${down.length ? down.map(m => esc(m.name)).join(', ') : 'คำนวณจากการใช้งานจริงของลูกค้าทุกคน'}</span></div>
+    ${ms.length ? `<div class="k4-stats"><div class="k4-stat"><b>${okNow}/${ms.length}</b><span>ทำงานปกติตอนนี้</span></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><span>uptime เฉลี่ย 30 วัน</span></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><span>คำตอบสำเร็จ 24 ชม.</span></div>` : ''}</div>` : ''}</section>
+    <section class="k4-sec"><div><h2 class="k4-h2">โมเดล</h2><p class="k4-sub">อัตราสำเร็จรายวันย้อนหลัง 30 วัน</p>
+      <div class="k4-lg"><span><i></i>ปกติ</span><span><i style="background:var(--yellow)"></i>ผิดพลาดบางส่วน</span><span><i style="background:var(--red)"></i>ผิดพลาดมาก</span><span><i style="background:rgba(var(--ov),.12)"></i>ไม่มีการใช้งานวันนั้น</span></div>
+      <p class="k4-note">มีปัญหา? <a href="/support">แจ้งเรา</a></p></div><div>
+    ${d.models.map(m => `<div class="card st"><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="k4-s ${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.routed || m.state === 'down' ? 'ต้นทางขัดข้อง · ใช้ตัวสำรองให้อัตโนมัติ' : m.down ? 'ไม่เสถียร' : 'ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
       <div class="st-meta muted">${m.ok24 != null ? `<span>สำเร็จ 24 ชม. <b>${m.ok24}%</b></span>` : '<span>24 ชม.: ยังไม่มีการใช้งาน</span>'}${m.ttft ? `<span>เริ่มตอบเฉลี่ย <b>${(m.ttft / 1000).toFixed(1)} วิ</b></span>` : ''}${m.n24 ? `<span>${m.n24.toLocaleString(LOC)} ข้อความ</span>` : ''}</div>
       <div class="bars">${m.days.map(x => { const t = x.ok + x.err, r = t ? x.err / t : 0; return `<i class="${!t ? 'none' : r > 0.2 ? 'bad' : r > 0 ? 'mid' : 'good'}" title="${new Date(x.d).toLocaleDateString(LOC)} · สำเร็จ ${x.ok} · ผิดพลาด ${x.err}"></i>`; }).join('')}</div>
-      <div class="row muted" style="font-size:12px"><span>30 วันก่อน</span><span class="sp"></span><span>วันนี้</span></div></div>`).join('')}
-    <p class="muted" style="text-align:center">สีเทา = ไม่มีการใช้งานวันนั้น · มีปัญหา? <a href="/support">แจ้งเรา</a></p>
-    <section class="card st-open"><h2>ผลทดสอบจริงที่เราเปิดเผย</h2>
-      <p class="muted">ทดสอบผ่าน API จริงของ Kyber ด้วย Kyber Harness ตัวเดียวกับแอปบนคอม · ตรวจผลด้วยเบราว์เซอร์จริงที่โมเดลมองไม่เห็น</p>
-      <table class="st-tbl"><tr><th>งาน</th><th>โมเดล</th><th>ผลตรวจ</th><th>เวลา</th><th>ต้นทุน</th><th>Cache</th></tr>
+      <div class="row muted" style="font-size:12.5px"><span>30 วันก่อน</span><span class="sp"></span><span>วันนี้</span></div></div>`).join('')}</div></section>
+    ${k4Sec('ผลทดสอบจริงที่เราเปิดเผย', 'ทดสอบผ่าน API จริงของ Kyber ด้วย Kyber Harness ตัวเดียวกับแอปบนคอม · ตรวจผลด้วยเบราว์เซอร์จริงที่โมเดลมองไม่เห็น', `<div class="tw"><table class="st-tbl"><tr><th>งาน</th><th>โมเดล</th><th>ผลตรวจ</th><th>เวลา</th><th>ต้นทุน</th><th>Cache</th></tr>
         <tr><td rowspan="2">แอป Kanban 4 ไฟล์ แก้ต่อ 3 รอบ</td><td>Opus 5.5 Agent</td><td>16/16</td><td>5.1 นาที</td><td>฿8.82</td><td>62%</td></tr>
         <tr><td>Opus 5.5 Eco</td><td>16/16</td><td>8.4 นาที</td><td>฿10.33</td><td>20%</td></tr>
         <tr><td rowspan="2">เว็บร้านกาแฟ (เฉลี่ย 2 รอบ)</td><td>Opus 5.5 Agent</td><td>6/6</td><td>2.4 นาที</td><td>฿3.61</td><td>57%</td></tr>
-        <tr><td>Opus 5.5 Eco</td><td>6/6</td><td>4.9 นาที</td><td>฿4.61</td><td>25%</td></tr></table>
-      <p class="muted" style="font-size:12.5px">ทดสอบ 27 พ.ย. 2026 · ต้นทุน = token ที่ผู้ให้บริการรายงาน × ราคาต้นทุน · ผลของงานอื่นอาจต่างจากนี้</p></section>
-    <section class="card st-open"><h2>สิ่งที่เราทำเพื่อให้ตรวจสอบได้</h2><ul class="st-list">
+        <tr><td>Opus 5.5 Eco</td><td>6/6</td><td>4.9 นาที</td><td>฿4.61</td><td>25%</td></tr></table></div>
+      <p class="k4-note">ทดสอบ 27 พ.ย. 2026 · ต้นทุน = token ที่ผู้ให้บริการรายงาน × ราคาต้นทุน · ผลของงานอื่นอาจต่างจากนี้</p>`)}
+    ${k4Sec('สิ่งที่เราทำเพื่อให้ตรวจสอบได้', '', `<ul class="k4-ls k4-num">
       <li>ทุกคำตอบแสดง token และลิมิตที่ใช้จริงใต้ข้อความ</li>
       <li>ถ้าโมเดลที่เลือกขัดข้อง ระบบสลับไปตัวสำรองอัตโนมัติ และบอกในแชตว่าตอบด้วยตัวไหน</li>
       <li>สถานะและอัตราสำเร็จในหน้านี้ คำนวณจากการใช้งานจริงของลูกค้าทุกคน ไม่ได้ใส่ตัวเลขเอง</li>
-      <li>โมเดลที่ต้นทางเลิกให้บริการ เราซ่อนจากรายการทันที ไม่ปล่อยให้ลูกค้าเลือกแล้วเจอ error</li></ul></section>${footer()}</div>`);
+      <li>โมเดลที่ต้นทางเลิกให้บริการ เราซ่อนจากรายการทันที ไม่ปล่อยให้ลูกค้าเลือกแล้วเจอ error</li></ul>`)}${footer()}</div>`);
 };
 
 // ---------- ใบเสร็จ (พิมพ์ / บันทึกเป็น PDF) ----------
@@ -701,36 +698,35 @@ PAGES.translate = async () => {
 
 // ---------- หน้าเปิดตัว Kyber 2.5 ----------
 PAGES.kyber25 = async () => {
-  const f = (t, d) => `<div class="k25-f"><b>${t}</b><p>${d}</p></div>`;
-  page(nav() + `<div class="k25">
-  <section class="k25-hero">
-    <h1>Kyber 2.5<br><span>เร็วขึ้น เสถียรขึ้น โปร่งใสกว่าเดิม</span></h1>
-    <p class="k25-sub">อัปเดตใหญ่ทั้งเว็บ แอปบนคอม และ API: Agent ที่ฟังคุณทันที งานไม่หยุดแม้สลับแชต และโมเดลขัดข้องเมื่อไหร่ ระบบสลับตัวสำรองให้ก่อนคุณจะเห็น error</p>
-    <div class="k25-cta"><a class="btn blue" href="/chat">เริ่มใช้ Kyber 2.5</a><a class="btn out" href="/status">ดูสถานะระบบแบบสด</a></div></section>
-  <section class="k25-shot"><img src="/img/k25-agent.png" alt="การ์ดงาน Agent ของ Kyber 2.5 แสดงแผนงาน ขั้นตอน และโค้ดที่แก้แบบสด" width="1532" height="880" loading="lazy"></section>
-  <section class="k25-sec"><h2>Agent ที่ทำงานเหมือนเพื่อนร่วมทีม</h2><div class="k25-grid">
+  const f = (t, d) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`, sec = (h, body) => k4Sec(h, '', `<div class="k4-rows">${body}</div>`);
+  page(nav() + `<div class="wrap k4-pg k4-rel">
+  <section class="k4-ph k4-relh k4-floor"><div>
+    <h1 class="k4-h1"><span class="k4-split">Kyber 2.5</span><span class="k4-sub1">เร็วขึ้น เสถียรขึ้น โปร่งใสกว่าเดิม</span></h1>
+    <p class="k4-lead">อัปเดตใหญ่ทั้งเว็บ แอปบนคอม และ API: Agent ที่ฟังคุณทันที งานไม่หยุดแม้สลับแชต และโมเดลขัดข้องเมื่อไหร่ ระบบสลับตัวสำรองให้ก่อนคุณจะเห็น error</p>
+    <div class="k4-cta"><a class="btn blue" href="/chat">เริ่มใช้ Kyber 2.5</a><a class="btn out" href="/status">ดูสถานะระบบแบบสด</a></div></div>
+  <div class="k25-shot"><img src="/img/k25-agent.png" alt="การ์ดงาน Agent ของ Kyber 2.5 แสดงแผนงาน ขั้นตอน และโค้ดที่แก้แบบสด" width="1532" height="880" loading="lazy"></div></section>
+  ${sec('Agent ที่ทำงานเหมือนเพื่อนร่วมทีม', `
     ${f('เห็นทุกขั้นตอนแบบสด', 'แผนงาน ขั้นตอนที่ทำ โค้ดที่เพิ่งแก้ เวลาที่ใช้ และลิมิตที่กิน อยู่ในการ์ดเดียว')}
     ${f('พิมพ์แทรกแล้วมีผลทันที', 'สั่งเปลี่ยนกลางทาง AI หยุดสิ่งที่กำลังพิมพ์แล้วอ่านคำสั่งใหม่ทันที แนบรูปไปด้วยได้')}
     ${f('สั่งงานถัดไปไว้ในคิว', 'พิมพ์ระหว่างที่ AI ทำงาน ข้อความเข้าคิวและส่งให้เองเมื่องานเสร็จ')}
     ${f('สลับแชตได้ งานไม่หยุด', 'เปิดหลายงานพร้อมกัน งานเดิมทำต่อเบื้องหลัง เสร็จแล้วแจ้งเตือน')}
     ${f('หลุดกลางทาง ทำต่อเอง', 'การเชื่อมต่อกับโมเดลขาด ระบบทำต่อจากจุดเดิมให้อัตโนมัติ ไม่ต้องกดทำต่อ')}
-    ${f('ถามเฉพาะที่ควรถาม', 'โหมดทำเองทั้งหมดถามเฉพาะคำสั่งที่อันตรายจริง เช่น ลบไฟล์ ไม่ถามรัวๆ อีกต่อไป')}</div></section>
-  <section class="k25-sec"><h2>แชตที่จำได้และอ่านง่ายขึ้น</h2><div class="k25-grid">
+    ${f('ถามเฉพาะที่ควรถาม', 'โหมดทำเองทั้งหมดถามเฉพาะคำสั่งที่อันตรายจริง เช่น ลบไฟล์ ไม่ถามรัวๆ อีกต่อไป')}`)}
+  ${sec('แชตที่จำได้และอ่านง่ายขึ้น', `
     ${f('สลับโมเดลกลางแชต หัวข้อไม่หาย', 'แชตยาวเกิน 20 ข้อความ ระบบสรุปเรื่องที่คุยไว้ก่อนเสมอ เปลี่ยนจาก ChatGPT ไป Claude กลางทาง โมเดลใหม่ยังรู้ว่าคุยเรื่องอะไรอยู่')}
     ${f('กราฟในคำตอบ', 'ถามเรื่องตัวเลข AI วาดกราฟแท่ง เส้น หรือวงกลมให้ในแชตเลย ไม่ต้องคัดลอกไปทำต่อ')}
     ${f('กล่องเน้นสิ่งสำคัญ', 'คำเตือน เคล็ดลับ และสรุป แยกเป็นกล่องสีให้เห็นทันที ไม่จมอยู่ในย่อหน้ายาว')}
     ${f('ปุ่มถามต่อ', 'ท้ายคำตอบมีคำถามต่อที่น่าจะอยากรู้ กดครั้งเดียวถามได้เลย')}
-    ${f('คำตอบยาวมีสรุปด้านบน', 'คำตอบยาวจะโชว์สรุปก่อน รายละเอียดพับไว้ อยากอ่านค่อยกดเปิด')}</div></section>
-  <section class="k25-sec" id="k25live" hidden><h2>ตัวเลขสดจากระบบตอนนี้</h2><div class="k25-stats" id="k25ls"></div><p class="muted" style="font-size:13px">ดึงจาก <a href="/status">หน้าสถานะระบบ</a> ตอนเปิดหน้านี้ · คำนวณจากคำขอจริงของลูกค้า 30 วันล่าสุด</p></section>
-  <section class="k25-sec"><h2>เสถียรขึ้นในจุดที่คุณไม่ต้องเห็น</h2><div class="k25-grid">
+    ${f('คำตอบยาวมีสรุปด้านบน', 'คำตอบยาวจะโชว์สรุปก่อน รายละเอียดพับไว้ อยากอ่านค่อยกดเปิด')}`)}
+  ${k4Sec('ตัวเลขสดจากระบบตอนนี้', '', '<div class="k4-stats" id="k25ls"></div><p class="k4-note">ดึงจาก <a href="/status">หน้าสถานะระบบ</a> ตอนเปิดหน้านี้ · คำนวณจากคำขอจริงของลูกค้า 30 วันล่าสุด</p>', ' id="k25live" hidden')}
+  ${sec('เสถียรขึ้นในจุดที่คุณไม่ต้องเห็น', `
     ${f('สลับตัวสำรองตั้งแต่ครั้งแรก', 'ถ้าต้นทางปิดช่องทางหรือเครดิตหมด คำขอถัดไปไปตัวสำรองทันที ไม่ต้องรอ error ซ้ำ')}
     ${f('API ใช้กับโปรแกรมเขียนโค้ดได้ครบ', 'Cline, OpenCode, Claude Code และโปรแกรมที่ส่งค่า temperature ใช้ได้ทุกโมเดล')}
-    ${f('งานใหญ่ไม่โดนตัดกลางทาง', 'โมเดลรุ่น Agent รอคิดได้นานขึ้นสำหรับงานใหญ่ เช่น เขียนบอทเทรดทั้งไฟล์')}</div></section>
-  <section class="k25-sec"><h2>ทดสอบจริง เปิดเผยตัวเลข</h2>
-    <p class="muted">Opus 5.5 Agent เทียบ Opus 5.5 Eco ทำแอป Kanban 4 ไฟล์ แล้วสั่งแก้ต่อ 3 รอบ ผ่าน Kyber Harness ตรวจด้วยเบราว์เซอร์จริง 16 ข้อ</p>
-    <div class="k25-stats"><div><b>16/16</b><small>ผ่านการตรวจทั้งคู่</small></div><div><b>1.6 เท่า</b><small>Agent เร็วกว่า (5.1 เทียบ 8.4 นาที)</small></div><div><b>62%</b><small>cache ติด เทียบกับ 20%</small></div><div><b>−15%</b><small>ต้นทุนรวมต่องาน</small></div></div>
-    <p class="muted" style="font-size:13px">ดูตัวเลขทั้งหมดและอัตราสำเร็จของทุกโมเดลแบบสดได้ที่ <a href="/status">หน้าสถานะระบบ</a> ซึ่งคำนวณจากการใช้งานจริงของลูกค้าทุกคน</p></section>
-  <section class="k25-end"><h2>ลอง Kyber 2.5 วันนี้</h2><p class="muted">แอปบนคอมจะอัปเดตเอง หรือโหลดรุ่นล่าสุดได้เลย</p><div class="k25-cta"><a class="btn blue" href="/chat">เปิดแชต</a><a class="btn out" href="/download/desktop?os=win">ดาวน์โหลดแอปคอม</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
+    ${f('งานใหญ่ไม่โดนตัดกลางทาง', 'โมเดลรุ่น Agent รอคิดได้นานขึ้นสำหรับงานใหญ่ เช่น เขียนบอทเทรดทั้งไฟล์')}`)}
+  ${k4Sec('ทดสอบจริง เปิดเผยตัวเลข', 'Opus 5.5 Agent เทียบ Opus 5.5 Eco ทำแอป Kanban 4 ไฟล์ แล้วสั่งแก้ต่อ 3 รอบ ผ่าน Kyber Harness ตรวจด้วยเบราว์เซอร์จริง 16 ข้อ', `
+    <div class="k4-stats"><div class="k4-stat"><b>16/16</b><small>ผ่านการตรวจทั้งคู่</small></div><div class="k4-stat"><b>1.6 เท่า</b><small>Agent เร็วกว่า (5.1 เทียบ 8.4 นาที)</small></div><div class="k4-stat"><b>62%</b><small>cache ติด เทียบกับ 20%</small></div><div class="k4-stat"><b>−15%</b><small>ต้นทุนรวมต่องาน</small></div></div>
+    <p class="k4-note">ดูตัวเลขทั้งหมดและอัตราสำเร็จของทุกโมเดลแบบสดได้ที่ <a href="/status">หน้าสถานะระบบ</a> ซึ่งคำนวณจากการใช้งานจริงของลูกค้าทุกคน</p>`)}
+  <section class="k4-end"><h2 class="k4-h1">ลอง Kyber 2.5 วันนี้</h2><p>แอปบนคอมจะอัปเดตเอง หรือโหลดรุ่นล่าสุดได้เลย</p><div class="k4-cta"><a class="btn blue" href="/chat">เปิดแชต</a><a class="btn out" href="/download/desktop?os=win">ดาวน์โหลดแอปคอม</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
   ${footer()}</div>`);
   // ตัวเลขสดจาก /api/status (ของจริง ไม่ใช่ตัวเลขตั้งไว้): โมเดลที่เปิดอยู่, ปกติตอนนี้, uptime 30 วันเฉลี่ย, คำตอบสำเร็จ 24 ชม.
   api('/status').then(st => {
@@ -738,7 +734,7 @@ PAGES.kyber25 = async () => {
     const okNow = ms.filter(m => m.state === 'ok').length, up = ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length;
     const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
     const el = $('#k25ls'); if (!el) return;
-    el.innerHTML = `<div><b>${ms.length}</b><small>โมเดลที่เปิดให้ใช้</small></div><div><b>${okNow}/${ms.length}</b><small>ทำงานปกติตอนนี้</small></div><div><b>${up.toFixed(1)}%</b><small>uptime เฉลี่ย 30 วัน</small></div>${ok24 != null ? `<div><b>${ok24.toFixed(1)}%</b><small>คำตอบสำเร็จ 24 ชม.</small></div>` : ''}`;
+    el.innerHTML = `<div class="k4-stat"><b>${ms.length}</b><small>โมเดลที่เปิดให้ใช้</small></div><div class="k4-stat"><b>${okNow}/${ms.length}</b><small>ทำงานปกติตอนนี้</small></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><small>uptime เฉลี่ย 30 วัน</small></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><small>คำตอบสำเร็จ 24 ชม.</small></div>` : ''}`;
     $('#k25live').hidden = false;
   }).catch(() => {});
 };
@@ -966,14 +962,14 @@ PAGES.arena = async () => {
   let n = 2, runs = [], ctrl = null, busy = false, voted = false;
   const pickIds = () => { try { return JSON.parse(localStorage.getItem('arenaPick') || '[]'); } catch { return []; } };
   const sel = i => `<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map((m, j) => `<option value="${m.id}" ${String(pickIds()[i] ?? ms[Math.min(i, ms.length - 1)]?.id) === String(m.id) || (pickIds()[i] == null && j === i) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
-  page(nav() + `<div class="wrap arena"><header class="shop-hero"><h1>Arena</h1><p class="muted">ถามครั้งเดียว ดูคำตอบจากหลายโมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงานของคุณ</p></header>
+  page(nav() + `<div class="wrap arena k4-pg k4-ar"><header class="k4-th"><h1>Arena</h1><p>ถามครั้งเดียว ดูคำตอบจากหลายโมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงานของคุณ</p></header>
     ${ms.length < 2 ? `<section class="card"><p>แพลนนี้มีโมเดลให้เทียบไม่ถึง 2 ตัว</p><a class="btn blue" href="/plans">ดูแพลน</a></section>` : `
     <section class="card ar-form">
-      <div class="ar-picks" id="arp"></div>
-      <div class="ar-opts"><button type="button" class="btn out sm" id="arn"></button><label class="ar-blind"><input type="checkbox" id="arb"> ปิดชื่อโมเดล (โหวตก่อนค่อยเฉลย)</label></div>
-      <label for="art">คำถาม</label><textarea id="art" rows="3" placeholder="พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ"></textarea>
-      <div class="ar-go"><button type="button" class="btn blue" id="arg">เทียบเลย</button><small class="muted">หักลิมิตตามการใช้จริงของแต่ละโมเดล · ไม่บันทึกเป็นแชต</small></div>
-      <p class="bad" id="are" role="alert"></p>
+      <div class="ar-left"><div class="ar-picks" id="arp"></div>
+      <div class="ar-opts"><button type="button" class="btn out sm" id="arn"></button><label class="ar-blind"><input type="checkbox" id="arb"> ปิดชื่อโมเดล (โหวตก่อนค่อยเฉลย)</label></div></div>
+      <div class="ar-q"><label for="art">คำถาม</label><div class="ar-box"><textarea id="art" rows="3" placeholder="พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ"></textarea>
+      <div class="ar-go"><button type="button" class="btn blue" id="arg">เทียบเลย</button><small class="muted">หักลิมิตตามการใช้จริงของแต่ละโมเดล · ไม่บันทึกเป็นแชต</small></div></div>
+      <p class="bad" id="are" role="alert"></p></div>
     </section>
     <section class="ar-cols" id="arc" aria-live="polite"></section>
     <section class="ar-tally" id="arw"></section>`}${footer()}</div>`);
@@ -985,7 +981,7 @@ PAGES.arena = async () => {
   const stat = r => r.err ? '' : [r.tf ? `เริ่มตอบใน ${((r.tf - r.t0) / 1000).toFixed(1)} วิ` : '', r.t1 ? `รวม ${((r.t1 - r.t0) / 1000).toFixed(1)} วิ` : '', r.out ? `${r.out.toLocaleString()} token` : '', r.t1 && r.tf && r.out && r.t1 - r.tf > 500 ? `${Math.round(r.out / ((r.t1 - r.tf) / 1000))} token/วิ` : ''].filter(Boolean).join(' · ');
   const draw = () => {
     $('#arc').style.setProperty('--n', runs.length);
-    $('#arc').innerHTML = runs.map((r, i) => `<article class="ar-col${r.win ? ' win' : ''}"><h3>${esc(label(r, i))}${r.win ? ' <span class="tag">คุณเลือก</span>' : ''}</h3>
+    $('#arc').innerHTML = runs.map((r, i) => `<article class="ar-col${r.win ? ' win' : ''}${r.t1 ? '' : ' k4-live'}"><h3>${esc(label(r, i))}${r.win ? ' <span class="tag">คุณเลือก</span>' : ''}${r.err ? '' : `<span class="k4-badge${r.t1 ? ' ok' : ''}">${r.t1 ? 'ตอบเสร็จ' : 'กำลังตอบ'}</span>`}</h3>
       <div class="ar-body">${r.err ? `<p class="bad">${esc(r.err)}</p>` : r.text ? md(r.text) : `<p class="muted">${r.thinking ? 'กำลังคิด…' : 'กำลังรอคำตอบ…'}</p>`}</div>
       <footer><small class="muted">${esc(stat(r))}</small>${r.t1 && !r.err && !busy ? `<div class="ar-acts">${voted ? '' : `<button type="button" class="btn out sm" data-vote="${i}">คำตอบนี้ดีกว่า</button>`}${voted || !blind() ? `<button type="button" class="btn out sm" data-use="${i}">คุยต่อด้วยโมเดลนี้</button>` : ''}</div>` : ''}</footer></article>`).join('');
   };
@@ -1037,35 +1033,36 @@ PAGES.arena = async () => {
 
 // ---------- หน้าเปิดตัว Kyber 3.5 Extra (เฉพาะสิ่งที่ปล่อยจริงในรุ่นนี้ ไม่มีตัวเลขที่ไม่ได้วัด) ----------
 PAGES.kyber35 = async () => {
-  const f = (t, d) => `<div class="k25-f"><b>${t}</b><p>${d}</p></div>`;
-  page(nav() + `<div class="k25">
-  <section class="k25-hero">
-    <h1>Kyber 3.5 Extra<br><span>เลือกโมเดลได้ถูกตัว งานไม่หาย ระบบนิ่งกว่าเดิม</span></h1>
-    <p class="k25-sub">อัปเดตใหญ่ที่สุดตั้งแต่เปิดบริการ: เทียบคำตอบหลายโมเดลในหน้าเดียว คุยกับ AI ด้วยเสียง ให้ AI สอนทีละขั้น และแก้จุดที่ทำให้งานหายหรือค้างทั้งในหน้า Code, Agent บนคลาวด์ และ API</p>
-    <div class="k25-cta"><a class="btn blue" href="/arena">ลอง Arena</a><a class="btn out" href="/chat">เปิดแชต</a></div></section>
-  <section class="k25-sec"><h2>ของใหม่ที่ใช้ได้วันนี้</h2><div class="k25-grid">
-    ${f('Arena: เทียบโมเดลในหน้าเดียว', 'ถามครั้งเดียว ดูคำตอบ 2 หรือ 3 โมเดลพร้อมกัน เห็นว่าตัวไหนเริ่มตอบเร็วและตอบจบเร็วกว่า ปิดชื่อโมเดลแล้วโหวตก่อนเฉลยได้ เจอตัวที่ชอบก็กดคุยต่อได้เลย')}
-    ${f('คุยด้วยเสียงแบบโทรคุย', 'พูดกับ AI ต่อเนื่อง: พูด ฟังคำตอบ แล้วพูดต่อ ไม่ต้องกดส่ง แตะปุ่มกลางเพื่อพูดแทรกได้ทุกเมื่อ เปิดได้จากปุ่ม + ในแชต')}
-    ${f('โหมดติวเตอร์', 'AI ไม่เฉลยทันที แต่ถามว่ารู้อะไรแล้ว ให้คำใบ้ทีละขั้น บอกว่าผิดตรงไหนเพราะอะไร และปิดท้ายด้วยโจทย์ให้ลองเอง เหมาะกับนักเรียนและคนฝึกเขียนโค้ด')}</div></section>
-  <section class="k25-sec"><h2>หน้า Code: งานที่ทำไว้ไม่หาย</h2><div class="k25-grid">
+  const f = (t, d) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`, sec = (h, body) => k4Sec(h, '', `<div class="k4-rows">${body}</div>`);
+  let i = 0; const nw = (t, d, go = '') => `<div class="k4-nw"><i>0${++i}</i><div><b>${t} <span class="k4-tag">ใหม่</span></b><p>${d}</p>${go}</div></div>`;
+  page(nav() + `<div class="wrap k4-pg k4-rel">
+  <section class="k4-ph k4-floor">
+    <h1 class="k4-h1"><span class="k4-split">Kyber 3.5 Extra</span><span class="k4-sub1">เลือกโมเดลได้ถูกตัว งานไม่หาย ระบบนิ่งกว่าเดิม</span></h1>
+    <p class="k4-lead">อัปเดตใหญ่ที่สุดตั้งแต่เปิดบริการ: เทียบคำตอบหลายโมเดลในหน้าเดียว คุยกับ AI ด้วยเสียง ให้ AI สอนทีละขั้น และแก้จุดที่ทำให้งานหายหรือค้างทั้งในหน้า Code, Agent บนคลาวด์ และ API</p>
+    <div class="k4-cta"><a class="btn blue" href="/arena">ลอง Arena</a><a class="btn out" href="/chat">เปิดแชต</a></div></section>
+  ${k4Sec('ของใหม่ที่ใช้ได้วันนี้', '', `
+    ${nw('Arena: เทียบโมเดลในหน้าเดียว', 'ถามครั้งเดียว ดูคำตอบ 2 หรือ 3 โมเดลพร้อมกัน เห็นว่าตัวไหนเริ่มตอบเร็วและตอบจบเร็วกว่า ปิดชื่อโมเดลแล้วโหวตก่อนเฉลยได้ เจอตัวที่ชอบก็กดคุยต่อได้เลย', '<a class="k4-go" href="/arena">ลอง Arena →</a>')}
+    ${nw('คุยด้วยเสียงแบบโทรคุย', 'พูดกับ AI ต่อเนื่อง: พูด ฟังคำตอบ แล้วพูดต่อ ไม่ต้องกดส่ง แตะปุ่มกลางเพื่อพูดแทรกได้ทุกเมื่อ เปิดได้จากปุ่ม + ในแชต')}
+    ${nw('โหมดติวเตอร์', 'AI ไม่เฉลยทันที แต่ถามว่ารู้อะไรแล้ว ให้คำใบ้ทีละขั้น บอกว่าผิดตรงไหนเพราะอะไร และปิดท้ายด้วยโจทย์ให้ลองเอง เหมาะกับนักเรียนและคนฝึกเขียนโค้ด')}`)}
+  ${sec('หน้า Code: งานที่ทำไว้ไม่หาย', `
     ${f('ปิดแท็บหรือสลับโปรเจกต์ งานยังอยู่', 'ข้อความที่เพิ่งพิมพ์ถูกบันทึกก่อนเสมอ แม้ปิดแท็บทันทีหรือเปิดโปรเจกต์อื่นระหว่างบันทึก')}
     ${f('คำสั่งไม่ข้ามโปรเจกต์', 'คำสั่งที่รันค้างอยู่ในโปรเจกต์หนึ่ง จะไม่ไปเขียนหรือลบไฟล์ในอีกโปรเจกต์ที่เปิดทีหลัง')}
-    ${f('ไฟล์ฟอนต์ รูป และ PDF ปลอดภัย', 'แทนที่คำทั้งโปรเจกต์ และการ push ขึ้น GitHub ข้ามไฟล์ไบนารี ไม่ทำให้ไฟล์เสีย')}</div></section>
-  <section class="k25-sec"><h2>Agent บนคลาวด์: ไม่ค้าง ไม่ทิ้งผลงาน</h2><div class="k25-grid">
+    ${f('ไฟล์ฟอนต์ รูป และ PDF ปลอดภัย', 'แทนที่คำทั้งโปรเจกต์ และการ push ขึ้น GitHub ข้ามไฟล์ไบนารี ไม่ทำให้ไฟล์เสีย')}`)}
+  ${sec('Agent บนคลาวด์: ไม่ค้าง ไม่ทิ้งผลงาน', `
     ${f('งานยาวไม่พังกลางทาง', 'งานที่มีขั้นตอนมากและบันทึกความคืบหน้ายาว จบงานและส่งไฟล์กลับได้ครบ')}
     ${f('เครื่องสะดุด รู้ทันที', 'ถ้าเครื่องเสมือนรีสตาร์ตกลางงาน ระบบจบงานและแจ้งทันที พิมพ์ "ทำต่อ" เพื่อเริ่มต่อได้ ไม่ต้องรอจนหมดเวลา')}
-    ${f('คุยต่อแล้วเครื่องมือครบ', 'ข้อความที่สองเป็นต้นไป ค้นเว็บและผู้ช่วยย่อยทำงานได้เหมือนข้อความแรก')}</div></section>
-  <section class="k25-sec"><h2>API: เร็วขึ้นและคิดเงินตรงขึ้น</h2><div class="k25-grid">
+    ${f('คุยต่อแล้วเครื่องมือครบ', 'ข้อความที่สองเป็นต้นไป ค้นเว็บและผู้ช่วยย่อยทำงานได้เหมือนข้อความแรก')}`)}
+  ${sec('API: เร็วขึ้นและคิดเงินตรงขึ้น', `
     ${f('เริ่มตอบเร็วขึ้น', 'ลดขั้นตอนตรวจสิทธิ์ที่เคยทำเรียงกันก่อนส่งคำขอไปที่โมเดล ให้ทำพร้อมกัน')}
     ${f('ไม่ได้คำตอบ ไม่คิดเงิน', 'คำขอแบบไม่สตรีมที่ต้นทางพังกลางทางและคุณไม่ได้ข้อความกลับ จะไม่ถูกหักเงินหรือลิมิต')}
-    ${f('คนอื่นส่งผิด ไม่กระทบคุณ', 'คำขอที่ผิดรูปแบบของผู้ใช้คนหนึ่ง ไม่ทำให้โมเดลถูกสลับไปตัวสำรองสำหรับทุกคนอีกต่อไป')}</div></section>
-  <section class="k25-sec" id="k25live" hidden><h2>ตัวเลขสดจากระบบตอนนี้</h2><div class="k25-stats" id="k25ls"></div><p class="muted" style="font-size:13px">ดึงจาก <a href="/status">หน้าสถานะระบบ</a> ตอนเปิดหน้านี้ · คำนวณจากคำขอจริงของลูกค้า 30 วันล่าสุด</p></section>
-  <section class="k25-end"><h2>ลอง Kyber 3.5 Extra วันนี้</h2><p class="muted">ใช้ได้ทันทีบนเว็บ ไม่ต้องติดตั้งอะไรเพิ่ม</p><div class="k25-cta"><a class="btn blue" href="/arena">เปิด Arena</a><a class="btn out" href="/chat">เปิดแชต</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
+    ${f('คนอื่นส่งผิด ไม่กระทบคุณ', 'คำขอที่ผิดรูปแบบของผู้ใช้คนหนึ่ง ไม่ทำให้โมเดลถูกสลับไปตัวสำรองสำหรับทุกคนอีกต่อไป')}`)}
+  ${k4Sec('ตัวเลขสดจากระบบตอนนี้', '', '<div class="k4-stats" id="k25ls"></div><p class="k4-note">ดึงจาก <a href="/status">หน้าสถานะระบบ</a> ตอนเปิดหน้านี้ · คำนวณจากคำขอจริงของลูกค้า 30 วันล่าสุด</p>', ' id="k25live" hidden')}
+  <section class="k4-end"><h2 class="k4-h1">ลอง Kyber 3.5 Extra วันนี้</h2><p>ใช้ได้ทันทีบนเว็บ ไม่ต้องติดตั้งอะไรเพิ่ม</p><div class="k4-cta"><a class="btn blue" href="/arena">เปิด Arena</a><a class="btn out" href="/chat">เปิดแชต</a><a class="btn out" href="/plans">ดูแพลน</a></div></section>
   ${footer()}</div>`);
   api('/status').then(st => {
     const ms = st?.models || []; if (!ms.length) return;
     const okNow = ms.filter(m => m.state === 'ok').length, up = ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length, el = $('#k25ls'); if (!el) return;
-    el.innerHTML = `<div><b>${ms.length}</b><small>โมเดลที่เปิดให้ใช้</small></div><div><b>${okNow}/${ms.length}</b><small>ทำงานปกติตอนนี้</small></div><div><b>${up.toFixed(1)}%</b><small>uptime เฉลี่ย 30 วัน</small></div>`;
+    el.innerHTML = `<div class="k4-stat"><b>${ms.length}</b><small>โมเดลที่เปิดให้ใช้</small></div><div class="k4-stat"><b>${okNow}/${ms.length}</b><small>ทำงานปกติตอนนี้</small></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><small>uptime เฉลี่ย 30 วัน</small></div>`;
     $('#k25live').hidden = false;
   }).catch(() => {});
 };
