@@ -4452,3 +4452,16 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .cmdk-l button small { font-size: 12px; color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-e { margin: 0; padding: 22px 12px; text-align: center; color: var(--ash); font-size: 14px; }
 @media (max-width: 700px) { .cmdk-bg { padding: 8px; } .cmdk { max-height: 78dvh; } .cmdk-in kbd { display: none; } }
+
+/* ==== ดูจอของ AI สดบน Kyber Cloud (6 ธ.ค. 2569) ==== */
+:has(> .cw-watch) { position: relative; }
+.cw-watch { position: absolute; z-index: 4; top: 64px; right: 12px; width: 220px; padding: 0; border: 1px solid var(--hair); border-radius: 10px; overflow: hidden; background: var(--carbon); color: var(--porcelain); cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.cw-watch img { display: block; width: 100%; aspect-ratio: 1280 / 860; object-fit: cover; background: #fff; }
+.cw-watch span { display: flex; align-items: center; gap: 6px; padding: 5px 9px; font: 500 12px var(--font); }
+.cw-watch i { width: 7px; height: 7px; border-radius: 50%; background: #f87171; animation: cvpulse 1.4s ease-in-out infinite; }
+.cw-watch:hover, .cw-watch:focus-visible { border-color: var(--porcelain); }
+.cw-live-scr { width: min(100%, max(240px, calc((100dvh - 330px) * 1280 / 860))); margin-inline: auto; } /* จอเตี้ย: ย่อภาพให้ปุ่มด้านล่างยังอยู่ในจอ (คงสัดส่วน พิกัดคลิกไม่เพี้ยน) */
+.cw-live.ro .cw-live-scr img { cursor: default; }
+.cw-live.ro #lvf, .cw-live.ro .cw-live-keys { display: none; }
+@media (max-width: 700px) { .cw-watch { width: 132px; top: 62px; right: 8px; } .cw-watch span { padding: 4px 7px; font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .cw-watch i { animation: none; } }

@@ -72,6 +72,7 @@ async function start(o) {
 let helperSeq = 0; // นับทั้งอายุเครื่อง: งาน Harness คุยต่อหลายรอบในเครื่องเดิม id ผู้ช่วยต้องไม่ชนกับรอบก่อน
 async function turn(o, before) {
   const ac = new AbortController(), events = []; job = { status: 'running', events, before, ac, final: '', error: null, cowork: !!o.cowork };
+  const replay = async () => { if (!o.cowork || !BROWSER) return; BROWSER.takeEnd(); const rp = await BROWSER.replayMake(ROOT).catch(() => null); if (rp) events.push({ type: 'video', path: rp, t: Date.now() }); }; // วิดีโอย้อนหลังของสิ่งที่ AI ทำในเบราว์เซอร์
   let text = ''; // รวมตัวหนังสือที่สตรีมมาเป็นก้อนเดียว ไม่ให้เหตุการณ์บวม
   let th = ''; const flushTh = () => { if (th) { events.push({ type: 'think', text: th.slice(0, 6000), t: Date.now() }); th = ''; } };
   // ระหว่างโมเดลคิดนานหรือสตรีมคำสั่งเขียนไฟล์ใหญ่ หน้าจอต้องเห็นว่ายังทำอยู่ · ความคิดส่งเป็นช่วง ๆ และขั้นเขียนไฟล์ขึ้นตั้งแต่รู้ชื่อไฟล์ (หน้าเว็บรวมความคิดที่ติดกันและแทนขั้นร่างด้วยตัวจริงที่ id เดียวกัน)
@@ -214,8 +215,8 @@ async function turn(o, before) {
   Promise.all([api('/v1/plugins').then(r => r.json()).then(d => { const t = pluginPrompt(d.plugins || []); if (t && messages[0]?.role === 'system') messages[0].content += t; }).catch(() => {}), api('/v1/models').then(r => r.json()).then(d => { helperId = pickHelper(d.data || [], o.model); strongId = pickStrong(d.data || [], o.model); summaryId = pickStrong(d.data || [], o.model, true); }).catch(() => {}), hub.has().then(h => { hasConn = h; }).catch(() => {})]).then(swarmStep).then(() => runAgent({ drafts: true, notices: () => ws.drainNotices(), helperModel: helperId, summaryModel: summaryId, advisor: advisorModel ? makeAdvisor({ post, model: advisorModel }) : null, pinned: () => ws.pinnedNotes(), base: o.site + '/v1', key: o.key, model: o.model, messages, tools: toolList(), callTool: call, onEvent, signal: ac.signal, maxRounds: Math.min(o.cowork ? 2000 : 150, +o.maxRounds || 80), onStep: () => ++ws.step, effort: o.effort || null, spill: (t, i) => ws.spill(t, i),
     visualReview: o.review !== false && !o.cowork && strongId && strongId !== o.model && VISUAL_RE.test(String(o.prompt || '')) ? makeVisualReviewer({ post, model: strongId }) : null,
     checks: pmap.checks, review: o.review === false ? null : makeReviewer({ ws, model: advisorModel || strongId || o.model, task: String(o.prompt || '').slice(0, 4000), post: body => api('/v1/chat/completions', { method: 'POST', signal: ac.signal, body: JSON.stringify(body) }) }) }))
-    .then(async () => { if (text) { events.push({ type: 'text', text: text.slice(0, 4000), t: Date.now() }); job.final = text; } if (!o.cowork && o.memory !== false && ws.changed().length) { const l = await memoryLearn({ post, model: helperId || o.model, root: ROOT, task: String(o.prompt || ''), messages }).catch(() => null); if (l?.length) events.push({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)`, t: Date.now() }); } job.status = 'done'; })
-    .catch(e => { job.error = ac.signal.aborted ? 'หยุดแล้ว' : String(e.message).slice(0, 500); job.status = 'error'; })
+    .then(async () => { if (text) { events.push({ type: 'text', text: text.slice(0, 4000), t: Date.now() }); job.final = text; } if (!o.cowork && o.memory !== false && ws.changed().length) { const l = await memoryLearn({ post, model: helperId || o.model, root: ROOT, task: String(o.prompt || ''), messages }).catch(() => null); if (l?.length) events.push({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)`, t: Date.now() }); } await replay(); job.status = 'done'; })
+    .catch(async e => { job.error = ac.signal.aborted ? 'หยุดแล้ว' : String(e.message).slice(0, 500); await replay(); job.status = 'error'; })
     .finally(() => { clearInterval(thTimer); closeDrafts(); if (!o.cowork) ws.stopAll(); });
 }
 
@@ -252,11 +253,17 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/answer' && req.method === 'POST') { const b = await body(req), f = asks.get(String(b.id)); if (f) { asks.delete(String(b.id)); f(String(b.text || '').slice(0, 4000)); } return json(res, f ? 200 : 404, { ok: !!f }); }
     if (u.pathname === '/live' && req.method === 'GET') { const s = BROWSER && await BROWSER.liveShot(String(u.searchParams.get('id') || '')).catch(() => null); if (!s) return json(res, 404, { error: 'not live' }); res.writeHead(200, { 'content-type': 'image/jpeg', 'x-url': encodeURIComponent(s.url).slice(0, 1500), 'cache-control': 'no-store' }); return res.end(s.img); }
     if (u.pathname === '/live' && req.method === 'POST') { const b = await body(req); const ok = BROWSER && await BROWSER.liveInput(String(b.id || ''), b).catch(() => false); return json(res, ok ? 200 : 404, { ok: !!ok }); }
+    if (u.pathname === '/takeover' && req.method === 'POST') { // ลูกค้ากด "ให้ฉันทำเอง" / "AI ทำต่อ" ระหว่างดูจอสด
+      const b = await body(req); if (!BROWSER || job?.status !== 'running' || !job.cowork) return json(res, 409, { error: 'not running' });
+      if (b.on) { if (!await BROWSER.liveShot('watch').catch(() => null)) return json(res, 409, { error: 'no browser' }); BROWSER.takeStart(15 * 60e3); job.events.push({ type: 'takeover', on: true, t: Date.now() }); }
+      else if (BROWSER.takeEnd()) job.events.push({ type: 'takeover', on: false, t: Date.now() });
+      return json(res, 200, { ok: true, taking: BROWSER.taking() });
+    }
     if (u.pathname === '/reset' && req.method === 'POST') { session = null; await BROWSER?.closeBrowser(); return json(res, 200, { ok: true }); }
     if (u.pathname === '/run' && req.method === 'POST') { if (job?.status === 'running') return json(res, 409, { error: 'มีงานทำอยู่' }); await start(await body(req)); return json(res, 200, { ok: true }); }
     if (u.pathname === '/events') { const from = +u.searchParams.get('from') || 0; return json(res, 200, { status: job?.status || 'idle', events: job ? job.events.slice(from) : [] }); }
     if (u.pathname === '/result') return json(res, 200, job ? await result() : { status: 'idle' });
-    if (u.pathname === '/stop' && req.method === 'POST') { job?.ac.abort(); return json(res, 200, { ok: true }); }
+    if (u.pathname === '/stop' && req.method === 'POST') { BROWSER?.takeEnd(); job?.ac.abort(); return json(res, 200, { ok: true }); }
     if (u.pathname === '/exec' && req.method === 'POST') { const b = await body(req); const run = pyBusy.then(() => pyExec(b)); pyBusy = run.catch(() => {}); return json(res, 200, await run); }
     if (u.pathname === '/sh' && req.method === 'POST') { const b = await body(req); const run = shBusy.then(() => shExec(b, { scanFolder })); shBusy = run.catch(() => {}); return json(res, 200, await run); }
     if (u.pathname === '/health') return json(res, 200, { ok: true });

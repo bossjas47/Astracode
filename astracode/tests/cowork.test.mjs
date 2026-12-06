@@ -88,8 +88,13 @@ test('cowork browser handoff: the owner sees the live screen and sends clicks on
   assert.equal((await t.json(`/api/cowork/${id}/live?id=h1`, { method: 'POST', cookie: u.cookie, body: { type: 'click', x: 10, y: 20 } })).status, 200);
   assert.deepEqual(sent.at(-1).body, { type: 'click', x: 10, y: 20, id: 'h1' }); assert.equal(sent.at(-1).n, 'cw:' + id);
   const other = await t.user(); assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: other.cookie })).status, 404);
+  // ดูสดแล้วรับช่วงต่อ: เจ้าของกด "ให้ฉันทำเอง" → เครื่องของงานได้ {on:true} · คนอื่นและงานที่จบแล้วถูกปฏิเสธ
+  assert.equal((await t.json(`/api/cowork/${id}/takeover`, { method: 'POST', cookie: u.cookie, body: { on: 1 } })).status, 200);
+  assert.match(sent.at(-1).url, /\/takeover$/); assert.deepEqual(sent.at(-1).body, { on: true });
+  await t.json(`/api/cowork/${id}/takeover`, { method: 'POST', cookie: u.cookie, body: {} }); assert.deepEqual(sent.at(-1).body, { on: false });
+  assert.equal((await t.call(`/api/cowork/${id}/takeover`, { method: 'POST', cookie: other.cookie, body: JSON.stringify({ on: 1 }) })).status, 404);
   const { finishCowork } = await import('../src/cowork.js'); await finishCowork(t.env, id, { status: 'done', final: 'ok', files: [] });
-  assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: u.cookie })).status, 409);
+  assert.equal((await t.call(`/api/cowork/${id}/live?id=h1`, { cookie: u.cookie })).status, 409);  assert.equal((await t.json(`/api/cowork/${id}/takeover`, { method: 'POST', cookie: u.cookie, body: { on: 1 } })).status, 409);
 });
 
 test('long runs on the cloud: a Kyber Harness task may run for up to 8 hours and 2000 rounds', async () => {

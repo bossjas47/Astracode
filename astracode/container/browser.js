@@ -39,7 +39,14 @@ async function readPage(p) {
 }
 const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`).first(); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
 
+// เครื่องมือ browser ของ AI: รอถ้าผู้ใช้กำลังคุมเบราว์เซอร์เอง · หลังคืนให้ บอก AI ว่าหน้าอาจเปลี่ยน · เก็บภาพทุกขั้นไว้ทำวิดีโอย้อนหลัง
 async function browserTool(a, root, onShot) {
+  if (hold) await hold.p;
+  const note = touched ? 'Note: the user took control of the browser and has now handed it back. The page may have changed (for example they logged in or solved a captcha). What they typed is private.\n\n' : ''; touched = false;
+  const r = await browserAct(a, root, onShot); await snap();
+  return note && typeof r === 'string' ? note + r : r;
+}
+async function browserAct(a, root, onShot) {
   const p = await ensure(), act = a.action;
   if (act === 'open') { if (!okUrl(a.url)) return 'Error: only public http(s) URLs'; await p.goto(a.url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(800); return readPage(p); }
   if (act === 'read') return readPage(p);
@@ -65,14 +72,16 @@ async function browserTool(a, root, onShot) {
 }
 // PDF จาก HTML (ให้ make_document ทำ .pdf ได้ในเครื่องเสมือน · ฟอนต์ไทยจาก fonts-thai-tlwg)
 async function htmlToPdf(html) { await ensure(); const pg = await page.context().newPage(); try { await pg.route('**/*', route => /^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort('blockedbyclient')); await pg.setContent(html, { waitUntil: 'load' }); return await pg.pdf({ format: 'A4', printBackground: true, margin: { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' } }); } finally { await pg.close(); } }
-async function closeBrowser() { try { await br?.close(); } catch {} br = page = null; }
+async function closeBrowser() { takeEnd(); touched = false; try { await br?.close(); } catch {} br = page = null; }
 // ผู้ใช้ควบคุมเบราว์เซอร์เอง (ล็อกอิน/แคปช่า/จ่ายเงิน): หน้าเว็บของเราดึงภาพหน้าจอเป็นระยะ แล้วส่งคลิก/พิมพ์/เลื่อนกลับมา
 // สิ่งที่ผู้ใช้พิมพ์ไม่ถูกเก็บในเหตุการณ์หรือส่งให้ AI · AI เห็นแค่หน้าเว็บหลังผู้ใช้กดเสร็จ
 let live = null; // { id, until } ขณะส่งต่อให้ผู้ใช้
 const liveOn = id => live && live.id === id && Date.now() < live.until;
 function liveStart(id, ms) { live = { id, until: Date.now() + ms }; }
 function liveEnd() { live = null; }
-async function liveShot(id) { if (!liveOn(id)) return null; const p = await ensure(); return { img: await p.screenshot({ type: 'jpeg', quality: 60 }), url: p.url(), title: await p.title().catch(() => '') }; }
+// id "watch" = ลูกค้าดูจอของ AI สด (ดูอย่างเดียว) ได้ทุกเมื่อที่เบราว์เซอร์เปิดอยู่ · ไม่เปิดเบราว์เซอร์ขึ้นมาเพื่อการนี้
+async function liveShot(id) { if (id === 'watch') { if (!page || page.isClosed()) return null; return { img: await page.screenshot({ type: 'jpeg', quality: 50 }), url: page.url(), title: '' }; }
+  if (!liveOn(id)) return null; const p = await ensure(); return { img: await p.screenshot({ type: 'jpeg', quality: 60 }), url: p.url(), title: await p.title().catch(() => '') }; }
 async function liveInput(id, x) {
   if (!liveOn(id)) return false; const p = await ensure();
   if (x.type === 'click') await p.mouse.click(Math.max(0, Math.min(1280, +x.x || 0)), Math.max(0, Math.min(860, +x.y || 0)));
@@ -101,4 +110,20 @@ async function pageCheck(url, wait = 1500, local = null) { // local = origin ข
     return { image: 'data:image/jpeg;base64,' + img.toString('base64'), logs, bytes: img.length, canvases, layout, mobile, width: 1280 };
   } finally { await ctx.close().catch(() => {}); }
 }
-module.exports = { pageCheck, BROWSER_TOOL, browserTool, htmlToPdf, closeBrowser, liveStart, liveEnd, liveShot, liveInput };
+// ผู้ใช้กด "ให้ฉันทำเอง": AI หยุดรอที่การใช้เบราว์เซอร์ครั้งถัดไปจนผู้ใช้กด "AI ทำต่อ" (หรือครบเวลา) · id ของช่วงนี้คือ "user"
+let hold = null, touched = false;
+function takeStart(ms) { takeEnd(); let rel; const p = new Promise(r => { rel = r; }); hold = { p, rel, tm: setTimeout(takeEnd, ms) }; liveStart('user', ms); touched = false; }
+function takeEnd() { if (!hold) return false; clearTimeout(hold.tm); const h = hold; hold = null; if (live?.id === 'user') liveEnd(); touched = true; h.rel(); return true; }
+const taking = () => !!hold;
+// วิดีโอย้อนหลัง: ภาพหลังทุกขั้นที่ AI ทำในเบราว์เซอร์ (ไม่เก็บช่วงที่ผู้ใช้คุมเอง) → ffmpeg ต่อเป็น mp4 ตอนจบงาน
+const os = require('os'), { execFile } = require('child_process');
+const FRAME_MAX = 240, frameDir = path.join(os.tmpdir(), 'kyber-replay'); let frames = 0;
+async function snap() { if (hold || !page || page.isClosed() || frames >= FRAME_MAX) return; try { if (!frames) { await fs.rm(frameDir, { recursive: true, force: true }); await fs.mkdir(frameDir, { recursive: true }); } const img = await page.screenshot({ type: 'jpeg', quality: 55 }); await fs.writeFile(path.join(frameDir, String(++frames).padStart(4, '0') + '.jpg'), img); } catch { /* ไม่มีภาพขั้นนี้ */ } }
+async function replayMake(root, name = 'browser-replay.mp4') {
+  const n = frames; frames = 0; if (n < 3) return null;
+  try {
+    await new Promise((ok, no) => execFile('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '1.5', '-i', path.join(frameDir, '%04d.jpg'), '-vf', 'scale=960:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(root, name)], { timeout: 120e3 }, e => e ? no(e) : ok()));
+    return name;
+  } catch { return null; } finally { await fs.rm(frameDir, { recursive: true, force: true }).catch(() => {}); }
+}
+module.exports = { pageCheck, BROWSER_TOOL, browserTool, htmlToPdf, closeBrowser, liveStart, liveEnd, liveShot, liveInput, takeStart, takeEnd, taking, replayMake };

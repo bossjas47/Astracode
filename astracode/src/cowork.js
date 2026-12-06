@@ -204,7 +204,7 @@ export async function coworkApi(req, env, u, path, M, url) {
     const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
     return json({ up: tok, size: len });
   }
-  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live|\/share)?$/); if (!r) return err('not found', 404);
+  const r = path.match(/^\/api\/cowork\/(\d+)(\/say|\/stop|\/file|\/answer|\/live|\/takeover|\/share)?$/); if (!r) return err('not found', 404);
   const t = await DB.prepare('SELECT * FROM cowork_tasks WHERE id=? AND user_id=?').bind(+r[1], u.id).first(); if (!t) return err('ไม่พบงาน', 404);
   if (!r[2] && M === 'GET') {
     if (t.status === 'queued') { await dispatchCowork(env).catch(() => {}); Object.assign(t, await DB.prepare('SELECT * FROM cowork_tasks WHERE id=?').bind(t.id).first()); } // หน้าเว็บที่รออยู่ช่วยปลุกคิว (ไม่ต้องรอ cron)
@@ -222,6 +222,11 @@ export async function coworkApi(req, env, u, path, M, url) {
     const b = await req.json().catch(() => ({})); if (t.status !== 'running' || !env.AGENTBOX) return err('งานนี้ไม่ได้รอคำตอบแล้ว', 409);
     const x = await env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id)).fetch('https://box/answer', { method: 'POST', body: JSON.stringify({ id: String(b.ask_id || ''), text: String(b.text || '').slice(0, 4000) }) });
     return x.ok ? json({ ok: true }) : err('คำถามนี้หมดเวลาหรือถูกตอบไปแล้ว', 409);
+  }
+  if (r[2] === '/takeover' && M === 'POST') { // ดูจอสดแล้วกด "ให้ฉันทำเอง" (on) / "AI ทำต่อ" (off): AI รอที่การใช้เบราว์เซอร์ครั้งถัดไปจนคืนให้
+    if (t.status !== 'running' || !env.AGENTBOX) return err('งานนี้ไม่ได้ทำงานอยู่', 409);
+    const b = await req.json().catch(() => ({})), x = await env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id)).fetch('https://box/takeover', { method: 'POST', body: JSON.stringify({ on: !!b.on }) });
+    return x.ok ? json({ ok: true }) : err(b.on ? 'AI ยังไม่ได้เปิดเบราว์เซอร์ในงานนี้' : 'ส่งคำสั่งไม่ได้', 409);
   }
   if (r[2] === '/live') { // ผู้ใช้ควบคุมเบราว์เซอร์ในเครื่องของงาน (เฉพาะตอน AI ส่งต่อ · ภาพหน้าจอ / คลิก พิมพ์ เลื่อน)
     if (t.status !== 'running' || !env.AGENTBOX) return err('งานนี้ไม่ได้รอให้คุณใช้เบราว์เซอร์', 409);
