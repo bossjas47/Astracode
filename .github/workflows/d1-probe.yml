@@ -16,4 +16,4 @@ jobs:
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
           if [ "$MODE" = queue ]; then $W "INSERT OR REPLACE INTO settings (key,value) VALUES ('model_probe','83')" | head -c 300; fi
-          $W "SELECT key, value FROM settings WHERE key IN ('model_probe','model_probe_result')" | head -c 4000
+          $W "SELECT id, name, provider, api_model, base_url, key_name, active FROM models WHERE id=83 OR lower(name) LIKE '%kimi%'" | head -c 3000
