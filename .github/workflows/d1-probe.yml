@@ -1,0 +1,17 @@
+# ชั่วคราว: อ่านผลทดสอบ Kimi K3.1 Pro (ข้อมูลระบบ ไม่มีข้อมูลลูกค้า)
+name: Kimi result (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-probe.yml']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
+          $W "SELECT key, value FROM settings WHERE key IN ('model_probe','model_probe_result')" | grep -E '"(key|value)"' || true
