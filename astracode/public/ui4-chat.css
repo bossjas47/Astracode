@@ -194,3 +194,55 @@
 .cw-tool[open] > summary::after { content: "×"; }
 .cw-tool[open] > .cw-req { padding-bottom: 12px; }
 .cw-say pre { padding: 14px; overflow: auto; font-size: 13px; }
+
+/* ---------- การใช้ในแชตนี้ (แชต · Code · Harness): ตัวเลขใหญ่ · แถบ cache · ตารางเส้นบาง ไม่มีกล่อง ---------- */
+.k4-use { display: grid; gap: 16px; min-width: 0; font-size: 14px; color: var(--ash); }
+.k4-use p { margin: 0; }
+.k4-use-sum b { color: var(--porcelain); font: 600 13.5px ui-monospace, 'JetBrains Mono', Menlo, monospace; }
+.k4-use-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.k4-use-big > div { display: grid; gap: 6px; padding: 14px 12px 14px 0; min-width: 0; }
+.k4-use-big > div + div { padding-left: 12px; border-left: 1px solid var(--hair); }
+.k4-use-big b { font: 600 clamp(20px, 5.4vw, 26px)/1 ui-monospace, 'JetBrains Mono', Menlo, monospace; letter-spacing: -.03em; color: var(--porcelain); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k4-use-big span { font-size: 12.5px; }
+.k4-use-split { display: grid; gap: 8px; font-size: 13px; }
+.k4-use-bar { display: block; height: 6px; border-radius: 9px; overflow: hidden; background: rgba(var(--ov), .12); }
+.k4-use-bar i { display: block; height: 100%; min-width: 2px; border-radius: 9px; background: var(--h2); }
+.k4-use-split p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.k4-use-split p span { display: inline-flex; align-items: center; gap: 6px; }
+.k4-use-split p i { width: 8px; height: 8px; border-radius: 2px; background: rgba(var(--ov), .2); } .k4-use-split p i.c { background: var(--h2); }
+.k4-use-split b { color: var(--porcelain); font: 600 12.5px ui-monospace, 'JetBrains Mono', Menlo, monospace; }
+.k4-use-tw { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 -2px; padding: 0 2px; }
+.k4-use-tw:focus-visible { outline: 2px solid var(--h2); outline-offset: 2px; border-radius: 4px; }
+.k4-use-t { width: 100%; min-width: 440px; border-collapse: collapse; font-size: 13px; }
+.k4-use-t th, .k4-use-t td { padding: 10px 0 10px 12px; border-top: 1px solid var(--hair); text-align: right; vertical-align: top; white-space: nowrap; }
+.k4-use-t :is(th, td):first-child { padding-left: 0; text-align: left; white-space: normal; min-width: 120px; }
+.k4-use-t thead th { border-top: 0; padding-top: 0; font-size: 12px; font-weight: 500; color: var(--ash); }
+.k4-use-t td { font: 500 12.5px/1.5 ui-monospace, 'JetBrains Mono', Menlo, monospace; color: var(--porcelain); }
+.k4-use-t tbody th { font-weight: 400; }
+.k4-use-t tbody th b { font-weight: 600; color: var(--porcelain); overflow-wrap: anywhere; }
+.k4-use-t th small { display: block; margin-top: 2px; font-size: 12px; color: var(--ash); overflow-wrap: anywhere; }
+.k4-use-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--hair); border-radius: 99px; font-size: 11.5px; line-height: 18px; color: var(--ash); vertical-align: 1px; }
+.k4-use-cp { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; font-size: 11.5px; color: var(--ash); }
+.k4-use-cp i { position: relative; width: 28px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(var(--ov), .13); }
+.k4-use-cp i::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 1%); background: var(--h2); }
+.k4-use-t tfoot :is(th, td) { border-top: 1px solid rgba(var(--ov), .28); font-weight: 600; }
+.k4-use-t tfoot th b { font-weight: 700; }
+.k4-use-note, .k4-use-none { font-size: 12.5px; }
+.cw-side .k4-use { font-size: 13.5px; }
+@media (min-width: 901px) { .cw-side .k4-use-big b { font-size: 21px; } .cw-side .k4-use-t { min-width: 400px; } }
+/* แถบสถานะ: tok/s ขึ้นเฉพาะตอนกำลังตอบ · ปุ่มการใช้อยู่ท้ายแถบ (แตะง่าย) */
+.sb-use { margin-left: auto; }
+.sb-ctx + .sb-use { margin-left: 2px; }
+.sb-use .sb-v { margin-left: 2px; }
+.sbar button.sb-it { position: relative; }
+.sbar button.sb-it::after { content: ""; position: absolute; inset: -10px 0; } /* เป้าแตะ ≥ 44px โดยไม่ทำให้แถบสูงขึ้น */
+.compose > #cubar { margin: 6px 0 0; max-width: none; }
+.cw-conv > #cwbar { margin: 8px max(16px, calc(50% - 380px)) 0; max-width: none; }
+@media (min-width: 1200px) { .cw-conv > #cwbar { margin: 8px max(40px, calc(100% - 800px)) 0 40px; } }
+@media (max-width: 480px) { .sbar .sb-it { padding: 0 7px; } .sb-use .sb-k { display: none; } }
+/* Harness: ทีม AI (ข้อความถัดไปเป็น /swarm N) · ปิด = ปุ่มเรียบ · เปิด = ขอบ hologram + เลือกจำนวน */
+.k4-swarm { display: inline-flex; align-items: center; gap: 6px; }
+.k4-swarm .btn { position: relative; min-height: 36px; gap: 6px; border-radius: 999px; color: var(--ash); }
+.k4-swarm .btn.on { color: var(--porcelain); }
+.k4-swarm .btn::after { content: ""; position: absolute; inset: -4px 0; }
+.k4-swarm select { min-height: 36px; padding: 0 8px; border: 1px solid var(--hair); border-radius: 999px; background: rgb(var(--bg0)); color: var(--porcelain); font: 500 13px var(--font); }

@@ -1164,7 +1164,7 @@ function cloudApply(m, j) {
     else if (e.type === 'tool_result' && steps.has(e.id)) Object.assign(steps.get(e.id), { st: e.ok ? 'ok' : 'bad', out: e.preview });
     else if (e.type === 'info') steps.set('i' + steps.size, { name: 'info', text: e.text });
   }
-  Object.assign(m, { thinking: th, content: txt.join('\n\n') || j.final || '', steps: [...steps.values()], todos, status: j.status, error: j.error, changed: j.changed || [], streaming: j.status === 'running', model: j.model || m.model });
+  Object.assign(m, { use: (j.events || []).filter(e => e.type === 'usage'), thinking: th, content: txt.join('\n\n') || j.final || '', steps: [...steps.values()], todos, status: j.status, error: j.error, changed: j.changed || [], streaming: j.status === 'running', model: j.model || m.model });
 }
 function cloudMsgHTML(m) {
   const arg = a => a.command || a.path || a.pattern || a.url || a.query || '';
@@ -1186,7 +1186,7 @@ async function cloudSend(job) {
   let fails = 0;
   for (;;) {
     const j = await api('/cloud-agent/' + job.id).catch(() => null);
-    if (j) { fails = 0; cloudApply(ai, j); const b = $('#cmsgs'), stick = b && nearBottom(b), last = b?.lastElementChild; if (last && IDE.msgs.at(-1) === ai) { last.outerHTML = cloudMsgHTML(ai); renderRich(b); if (stick) b.scrollTop = b.scrollHeight; } if (j.status !== 'running') break; }
+    if (j) { fails = 0; cloudApply(ai, j); const b = $('#cmsgs'), stick = b && nearBottom(b), last = b?.lastElementChild; if (last && IDE.msgs.at(-1) === ai) { last.outerHTML = cloudMsgHTML(ai); renderRich(b); if (stick) b.scrollTop = b.scrollHeight; } cuUse(); if (j.status !== 'running') break; }
     else if (++fails > 20) { ai.streaming = false; ai.error = 'ติดต่อเซิร์ฟเวอร์ไม่ได้ · งานยังทำต่อบนคลาวด์ ดูได้ที่ ประวัติงานบนคลาวด์'; break; }
     await new Promise(ok => setTimeout(ok, 2500));
   }
@@ -1744,7 +1744,23 @@ function drawAI() {
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; renderRich(box);
+  box.scrollTop = box.scrollHeight; renderRich(box); cuUse();
+}
+// การใช้ในแชตนี้: แถบสถานะใต้ช่องพิมพ์ (สดระหว่างตอบ) + แผงแยกตาม AI (รวมทีม Agent เบื้องหลังของแชตนี้ · ทีมไม่มีตัวเลข cache)
+function cuUse() {
+  clearTimeout(IDE.useT); IDE.useT = 0; const el = $('#cubar'); if (!el) return;
+  const last = IDE.msgs.at(-1), live = !!last?.streaming, tps = live ? tpsLive(last) : 0;
+  useRail(el, useAgg(chatUseItems(IDE.msgs)), tps, live);
+  if (live) IDE.useT = setTimeout(cuUse, 1000);
+}
+const jobUseItems = jobs => jobs.flatMap(j => {
+  const kids = j.team || [], own = j.used_pct == null ? null : Math.max(0, Math.round((j.used_pct - kids.reduce((a, k) => a + (k.used_pct || 0), 0)) * 10) / 10); // used_pct ของหัวหน้ารวมทั้งทีม
+  return [{ key: 'j' + j.id, name: j.role === 'lead' ? 'หัวหน้าทีม' : 'Agent เบื้องหลัง', role: j.role === 'lead' ? 'lead' : 'main', model: mName(j.model_id), calls: j.rounds || 0, tin: j.tin, tout: j.tout, tcr: null, pct: own },
+    ...kids.map(k => ({ key: 'j' + k.id, name: k.role === 'review' ? 'ตรวจรวมผลงาน' : k.title, role: k.role, model: mName(k.model_id), calls: k.rounds || 0, tin: k.tin, tout: k.tout, tcr: null, pct: k.used_pct }))];
+});
+async function cuUseSheet() {
+  const jobs = window.DEMO || !IDE.pid ? [] : (await api('/agent?project=' + IDE.pid).catch(() => [])).filter(j => agBusy(j) || IDE.chatId && j.chat_id === IDE.chatId);
+  useSheet(useAgg([...chatUseItems(IDE.msgs), ...jobUseItems(jobs)]));
 }
 // ---------- ซิงก์กับเซิร์ฟเวอร์แบบ event-driven (ไม่ poll): กลับมาที่แท็บ / เน็ตกลับมา / สตรีมหลุดแล้วโหลดใหม่ ----------
 // คำตอบที่ได้มาจากการโหลดใหม่ (ไม่ผ่านสตรีม) ยังไม่ได้ใช้การแก้ไขกับไฟล์ เพราะการเขียนไฟล์ทำที่หน้าเว็บ → โหมด Auto ใช้ให้เลย และจำว่าใช้แล้ว
@@ -1862,7 +1878,7 @@ async function codeSend(auto) {
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { setUrl(`/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
-        if (d.t || d.th) { onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
+        if (d.t || d.th) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
         if (d.error) $('#ce').textContent = d.error;
         if (d.model && !ai.model) ai.model = d.model;
         if (d.fallback) { ai.model = d.fallback; ai.note = `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`; toast(ai.note, 'bad'); } // แจ้งชัดว่าโมเดลที่ตอบไม่ใช่ตัวที่เลือก (เดิมโหมด Code เงียบ)
@@ -1875,7 +1891,7 @@ async function codeSend(auto) {
         if (d.compacted) toast(`ย่อแชตอัตโนมัติแล้ว (${d.why})`, 'ok');
         if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI', 'bad');
         if (d.done && IDE.agent && document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Kyber', { body: 'AI ทำงานเสร็จแล้ว แตะเพื่อดูผล' }); } catch { /* บางเบราว์เซอร์ต้องใช้ service worker */ }
-        if (d.done) { me.usage = d; if ($('#clim')) $('#clim').innerHTML = limHTML(d); lowWarn(d); IDE.resumeTries = 0; if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; } if (d.ctx) ai.ctx = d.ctx; ctxMeter(); if (d.cost) ai.cost = d.cost; if (d.rounds > 1) ai.rounds = d.rounds; setStatus('บันทึกแล้ว ✓'); }
+        if (d.done) { me.usage = d; if ($('#clim')) $('#clim').innerHTML = limHTML(d); lowWarn(d); IDE.resumeTries = 0; if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr ?? null; } if (d.ctx) ai.ctx = d.ctx; ctxMeter(); if (d.cost) ai.cost = d.cost; if (d.rounds > 1) ai.rounds = d.rounds; setStatus('บันทึกแล้ว ✓'); }
       }
       if (done || ended) { if (!done) rd.cancel().catch(() => {}); break; } // ได้ done แล้วจบทันที ไม่รอให้เซิร์ฟเวอร์ปิดการเชื่อมต่อ
     }
@@ -2117,7 +2133,7 @@ async function codeView(id, prompt) {
         <div class="compose"><div class="err" id="ce"></div>
           <div id="cpick" class="envpick compact" hidden></div><form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
             <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><span id="cenvw" class="envw"></span><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
-              <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form></div></aside>
+              <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="cubar" hidden></div></div></aside>
     </div>
     <nav class="ide-nav">${(cl ? [['ai', 'sparkles', 'AI'], ['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['run', 'play', 'Preview']] : [['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['ai', 'sparkles', 'AI'], ['run', 'play', 'ผลลัพธ์']]).map(([k, i, l]) => `<button data-pane-btn="${k}" class="${k === (cl ? 'ai' : 'code') ? 'on' : ''}"><span>${ic(i)}</span>${l}</button>`).join('')}</nav></div>`;
 
@@ -2135,6 +2151,7 @@ async function codeView(id, prompt) {
   $('#cmdbar').onsubmit = e => { e.preventDefault(); const i = $('#cmdi'), v = i.value.trim(); if (!v || IDE.busy) return; $('#ct').value = v; $('#ct').dispatchEvent(new Event('input')); i.value = ''; openAI(true); codeSend(); };
 
   $('#cmodel').onchange = e => { localStorage.setItem('model', e.target.value); cUI(); ctxMeter(); };
+  $('#cubar').onclick = e => { if (e.target.closest('[data-use]')) cuUseSheet(); };
   $('#cctx').onclick = () => ctxSheet({ chatId: IDE.chatId, projectId: IDE.pid, modelId: +$('#cmodel')?.value || null, skills: IDE.skills, onCompact: ctxMeter, onPickModel: id => { $('#cmodel').value = id; $('#cmodel').onchange({ target: $('#cmodel') }); } });
   IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
