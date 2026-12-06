@@ -117,7 +117,7 @@
 .k4-acc-top .acc-act .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
 .k4-acc-top .acc-act .btn.red { color: var(--porcelain); box-shadow: inset 0 0 0 1px rgba(255, 99, 88, .45); }
 .k4-acc-recap { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; align-items: center; }
-.k4-acc-recap > .muted { grid-column: 1; font-size: 14px; }
+.k4-acc-recap > b { color: var(--porcelain); } .k4-acc-recap > .muted { grid-column: 1; font-size: 14px; }
 .k4-acc-recap::after { content: "→"; grid-column: 2; grid-row: 1 / span 2; color: var(--ash); }
 .k4-acc-recap:hover::after { color: var(--h2); }
 /* wallet switches: hairline rows, switch on the right */

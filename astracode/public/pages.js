@@ -748,10 +748,10 @@ PAGES.recap = async () => {
   const link = `${location.origin}/login?ref=${encodeURIComponent(r.ref || me.ref_code || '')}`;
   const stats = [[n(r.requests), 'ครั้งที่ใช้ AI'], [tok, 'token ที่ประมวลผล'], [n(r.active_days), 'วันที่เข้ามาใช้'], [n(r.streak), 'วันติดกันมากสุด'],
     ...(r.chats ? [[n(r.chats), 'แชต']] : []), ...(r.images ? [[n(r.images), 'รูปที่สร้าง']] : []), ...(r.agent_tasks ? [[n(r.agent_tasks), 'งาน Agent']] : []), ...(r.videos ? [[n(r.videos), 'วิดีโอ']] : [])].slice(0, 6);
-  if (!r.requests) return page(nav() + `<div class="wrap k4-rc k4-rc-empty"><section><h1 class="k4-h1">สรุปปี ${r.year}</h1><p class="k4-lead">ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p><a class="btn blue k4-rc-go" href="/chat">เริ่มแชต</a></section></div>`);
+  if (!r.requests) return page(nav() + `<div class="wrap k4-rc k4-rc-empty"><section><h1 class="k4-h1">สรุปปี ${r.year}</h1><p class="k4-lead">ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p><a class="btn blue k4-rc-go k4-pri" href="/chat">เริ่มแชต</a></section></div>`);
   page(nav() + `<div class="wrap rc k4-rc"><div class="k4-rc-g">
     <section class="k4-rc-l"><h1 class="k4-h1">สรุปปี ${r.year} <span class="mut">ของคุณ</span></h1><p class="k4-lead">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p>
-    <div class="row k4-rc-act"><button class="btn blue k4-rc-go" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
+    <div class="row k4-rc-act"><button class="btn blue k4-rc-go k4-pri" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
     <p class="muted k4-rc-note">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></section>
     <div class="rc-card"><div class="rc-g">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
     ${r.top_models.length ? `<div class="rc-m"><small>โมเดลที่ใช้บ่อย</small>${r.top_models.map((m, i) => `<div><i>${i + 1}</i>${esc(m.name)}<em>${n(m.n)} ครั้ง</em></div>`).join('')}</div>` : ''}</div></div></div>`);

@@ -92,7 +92,7 @@
 .k4-nf-n { font: 500 clamp(120px, 22vw, 300px)/.82 'JetBrains Mono', monospace; letter-spacing: -.08em; color: rgba(var(--ov), .06); -webkit-text-stroke: 1px var(--hair); }
 .k4-nf .k4-lead { margin: 18px 0 0; }
 /* the one primary action per screen: foil edge */
-.k4-cta .btn.blue, .k4-abox #f .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+.k4-cta .btn.blue, .k4-abox #f .btn.blue, .k4-sh-end .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
 .k4-abox input:not([type=checkbox]):focus { border: 1px solid transparent; outline: none; box-shadow: none; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
 /* cheaper-than-official: hairline ledger, saving as plain text */
 #vs .tbl { font-size: 14px; }
@@ -103,13 +103,16 @@
 #vs .pill.sale b { color: var(--porcelain); font-weight: 600; }
 /* install: hairline rows instead of boxes */
 .k4-inst .grid, .k4-acc-inst .grid { gap: 0 36px; }
-:is(.k4-inst, .k4-acc-inst) .tile { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 18px 0; gap: 4px; }
+.view :is(.k4-inst, .k4-acc-inst) .grid > .tile { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 18px 0; gap: 4px; }
 :is(.k4-inst, .k4-acc-inst) .tile::after { content: none; }
 :is(.k4-inst, .k4-acc-inst) .tile > div:first-child { font-size: 18px !important; }
 :is(.k4-inst, .k4-acc-inst) .tile .btn { align-self: start; min-height: 44px; }
 /* closing sign-in: no box, the submit carries the foil */
 .k4-end .k4-abox { border: 0; border-radius: 0; background: none; padding: 0; }
 .k4-end .auth-inline .card { background: none; border: 0; box-shadow: none; padding: 0; }
+/* page that failed to load (e.g. receipt not found): plain statement, no alert box */
+.k4-fail { padding: 88px 0 120px; max-width: 34em; } .k4-fail .k4-h2 { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .k4-fail { padding: 48px 0 80px; } .k4-fail .k4-cta .btn { flex: 0 1 auto; } }
 /* loading skeleton: hairline lines, no boxes */
 .skel { gap: 16px; padding-top: 48px; }
 .skel .sk { border-radius: 2px; }
@@ -123,7 +126,7 @@
   /* footer: wordmark row, then every link wrapping inline */
   .foot { display: flex; flex-wrap: wrap; column-gap: 20px; row-gap: 0; padding: 28px 0 32px; font-size: 13px; }
   .foot > div { display: contents; }
-  .foot > div:first-child { display: flex; width: 100%; align-items: center; min-height: 44px; }
+  .foot > div:first-child { display: flex; flex-direction: row; width: 100%; align-items: center; min-height: 44px; }
   .foot > div:first-child .muted { display: none; }
   .foot a { display: inline-flex; align-items: center; min-height: 44px; }
   .foot p { width: 100%; margin-top: 8px; font-size: 12px; }
@@ -136,4 +139,4 @@
   .k4-sh-head { padding-top: 32px; } .k4-sh-end .btn { width: 100%; }
   .k4-nf { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 40px 0 96px; align-content: center; min-height: calc(100vh - 360px); }
 }
-@media (prefers-reduced-motion: reduce) { .k4-caret, .k4-live .sc-bar::before, .k4-term .dl-step:last-of-type::after, .k4-end::before, .k4-home .showcase.k4-live, .k4-cta .btn.blue, .k4-abox #f .btn.blue, .k4-abox input:focus, .skel .sk.b::before, .skel .sk.b::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .k4-caret, .k4-live .sc-bar::before, .k4-term .dl-step:last-of-type::after, .k4-end::before, .k4-home .showcase.k4-live, .k4-cta .btn.blue, .k4-abox #f .btn.blue, .k4-sh-end .btn.blue, .k4-abox input:focus, .skel .sk.b::before, .skel .sk.b::after { animation: none !important; } }

@@ -181,3 +181,16 @@
   .cs-in > .envpick .env-card .env-dl { min-height: 36px; padding: 0 12px; margin-top: 8px; }
   .cs-in > .envpick .env-lockn { margin: 8px 0 0; }
 }
+/* แชตที่มีข้อความ (มือถือ): ชื่อโมเดลอยู่แถวเดียวกับปุ่มคัดลอก · ป้ายที่ทำงานบนหัวเหลือไอคอน ให้ชื่อแชตมีที่ */
+.msg.ai .acts > .muted:first-child { flex: 0 1 auto; max-width: 100%; margin: 0 6px 0 0; }
+@media (max-width: 480px) { .bar .env-badge > span, .cw-bar .cw-model > span { display: none; } }
+/* Harness: ขั้นตอนเครื่องมือเป็นแถวเส้นบาง (+ ดูรายละเอียด) · โค้ดในคำตอบมีระยะในกรอบ */
+.cw-tool { border: 0; border-top: 1px solid var(--hair); border-radius: 0; padding: 0 2px; background: none; }
+.cw-tool:not(:has(+ .cw-tool)) { border-bottom: 1px solid var(--hair); }
+.cw-tool + .cw-tool { margin-top: -12px; }
+.cw-tool > summary { min-height: 48px; gap: 10px; color: var(--porcelain); font-size: 14.5px; font-weight: 600; }
+.cw-tool > summary small { font-weight: 400; }
+.cw-tool > summary::after { content: "+"; margin-left: auto; padding-left: 8px; color: var(--ash); font-weight: 400; font-size: 16px; }
+.cw-tool[open] > summary::after { content: "×"; }
+.cw-tool[open] > .cw-req { padding-bottom: 12px; }
+.cw-say pre { padding: 14px; overflow: auto; font-size: 13px; }

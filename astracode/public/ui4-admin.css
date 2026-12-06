@@ -94,5 +94,22 @@
   .adm-nav .cnt { margin-left: 4px; }
   .adm-main { padding: 20px 16px 88px; } .adm-h { font-size: 26px; margin-bottom: 16px; }
   .adm-main .two { grid-template-columns: minmax(0, 1fr); }
+  /* phone: 44px targets, rows stack instead of squeezing side by side */
+  .adm-main .btn.sm, .dr-p .btn.sm, .adm-main .tbl td input, .adm-main .tbl td select { min-height: 44px; }
+  .adm-main .seg { display: flex; flex-wrap: wrap; width: fit-content; overflow: visible; }
+  .adm-main .seg button { min-height: 44px; }
+  .adm-main .tview summary { min-height: 44px; }
+  .adm-main details.card > summary { padding: 10px 0; cursor: pointer; }
+  .adm-main .ph > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .adm-main .ed summary .muted { flex-basis: 100%; order: 2; }
+  .dr-p { padding: 16px 16px 40px; }
+  .dr-p .row > input { flex: 1 1 100% !important; }
+  .dr-p .tbl td:first-child { min-width: 150px; }
 }
+/* user drawer: same flat surface as the tabs */
+.dr-p .kpis.sm { gap: 0 20px; border-top: 1px solid var(--hair); }
+.dr-p .kpi { background: none; border-radius: 0; border-bottom: 1px solid var(--hair); padding: 12px 0 14px; }
+.dr-p .kpi .stat { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.adm-main label, .dr-p label { margin-left: 0; }
+.adm-main code { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .adm-main [data-mtest]:disabled { animation: none; } }
