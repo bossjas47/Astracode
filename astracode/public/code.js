@@ -180,7 +180,8 @@ function leaveIDE() {
   if (!IDE.pid) return;
   if (IDE.busy) codeStop();
   if (IDE.dirty.size) saveNow();
-  IDE.node?.f.remove(); IDE.node = null;
+  if (IDE.node) for (const j of IDE.node.jobs.values()) j({ code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว', files: [] });
+  IDE.node?.f.remove(); IDE.node = null; IDE.termBusy = false; IDE.round = 99;
   if (IDE.worker) { IDE.worker.terminate(); IDE.worker = null; }
   document.querySelector('.tmenu')?.remove(); document.querySelector('.sheet-bg')?.remove();
   IDE.pid = null;
@@ -377,9 +378,9 @@ async function saveNow() {
   clearTimeout(IDE.saveT);
   const paths = [...IDE.dirty]; if (!paths.length) return;
   setStatus('กำลังบันทึก...');
-  for (const p of paths) {
-    const c = content(p);
-    try { await api(`/projects/${IDE.pid}/file`, { method: 'PUT', body: { path: p, content: c } }); IDE.files.set(p, c); toDisk([{ path: p, content: c }]); if (content(p) === c) IDE.dirty.delete(p); }
+  const pid = IDE.pid, items = paths.map(p => [p, content(p)]); // จับค่าไว้ก่อน: ออกจากโปรเจกต์ระหว่างบันทึก ไฟล์ที่เหลือต้องไปโปรเจกต์เดิม
+  for (const [p, c] of items) {
+    try { await api(`/projects/${pid}/file`, { method: 'PUT', body: { path: p, content: c } }); if (IDE.pid !== pid) continue; IDE.files.set(p, c); toDisk([{ path: p, content: c }]); if (content(p) === c) IDE.dirty.delete(p); }
     catch (x) { setStatus('บันทึกไม่ได้: ' + x.message, true); return; }
   }
   setStatus(IDE.dirty.size ? 'ยังไม่บันทึก' : 'บันทึกแล้ว ✓'); drawTabs(); syntaxCheck(); lintAll();
@@ -428,12 +429,12 @@ function showImg(path) {
   const raw = path ? IDE.files.get(path) : '', d = isImg(path || '') ? raw : '', on = isDataImg(d), bin = !on && isDataBin(raw);
   v.hidden = !on && !bin; main.classList.toggle('isimg', on || bin);
   if (bin) { // ไฟล์ไบนารี (ฟอนต์ เสียง PDF ...): แสดงข้อมูลแทนตัวแก้ข้อความ
-    v.innerHTML = `<div class="iv-box"><div class="iv-meta"><b>${esc(path)}</b><span class="muted">ไฟล์ไบนารี · ~${Math.round(raw.length / 1365)}KB</span></div><p class="muted" style="margin:0 0 10px;font-size:12.5px">แก้ในตัวแก้โค้ดไม่ได้ ใช้ในโค้ดด้วยพาธ ${esc(path)} · ส่งออก zip ได้ไฟล์จริง</p><div class="row"><a class="btn out sm" href="${raw}" download="${esc(path.split('/').pop())}">Download</a><button class="btn red sm" id="ivdel">Delete</button></div></div>`;
+    v.innerHTML = `<div class="iv-box"><div class="iv-meta"><b>${esc(path)}</b><span class="muted">ไฟล์ไบนารี · ~${Math.round(raw.length / 1365)}KB</span></div><p class="muted" style="margin:0 0 10px;font-size:12.5px">แก้ในตัวแก้โค้ดไม่ได้ ใช้ในโค้ดด้วยพาธ ${esc(path)} · ส่งออก zip ได้ไฟล์จริง</p><div class="row"><a class="btn out sm" href="${esc(raw)}" download="${esc(path.split('/').pop())}">Download</a><button class="btn red sm" id="ivdel">Delete</button></div></div>`;
     $('#ivdel').onclick = async () => { if (!await confirmSheet(`ลบ ${path} ?`, { title: 'ยืนยันการลบ', ok: 'Delete', danger: true })) return; try { await delFile(path); dropFile(path); refresh(); } catch (x) { setStatus(x.message, true); } };
     return;
   }
   if (!on) return;
-  v.innerHTML = `<div class="iv-box"><img alt="${esc(path)}" src="${d}"><div class="iv-meta"><b>${esc(path)}</b><span class="muted" id="ivsz">~${Math.round(d.length / 1365)}KB</span></div>
+  v.innerHTML = `<div class="iv-box"><img alt="${esc(path)}" src="${esc(d)}"><div class="iv-meta"><b>${esc(path)}</b><span class="muted" id="ivsz">~${Math.round(d.length / 1365)}KB</span></div>
     <p class="muted" style="margin:0 0 10px;font-size:12.5px">ใช้ในโค้ดด้วย &lt;img src="${esc(path)}"&gt; หรือ url(${esc(path)})</p><div class="row"><button class="btn out sm" id="ivcp">Copy path</button><button class="btn red sm" id="ivdel">Delete</button></div></div>`;
   const im = v.querySelector('img'); im.onload = () => { const z = $('#ivsz'); if (z) z.textContent = `${im.naturalWidth}×${im.naturalHeight}px · ~${Math.round(d.length / 1365)}KB`; };
   $('#ivcp').onclick = e => copy(path, e.target);
@@ -444,7 +445,7 @@ function showImg(path) {
 }
 function closeTab(path) {
   IDE.open = IDE.open.filter(p => p !== path);
-  if (IDE.active === path) { const n = IDE.open.at(-1) || [...IDE.files.keys()][0]; IDE.active = null; if (n) openFile(n); else { IDE.view.setState(CM.EditorState.create({ doc: '' })); showImg(null); } }
+  if (IDE.active === path) { if (IDE.view) IDE.states.set(path, IDE.view.state); const n = IDE.open.at(-1) || [...IDE.files.keys()][0]; IDE.active = null; if (n) openFile(n); else { IDE.view.setState(CM.EditorState.create({ doc: '' })); showImg(null); } }
   drawTabs();
 }
 function drawTabs() {
@@ -473,7 +474,7 @@ function drawTree() {
   $('#tree').querySelectorAll('[data-fmenu]').forEach(b => b.onclick = () => menu(b, b.dataset.fmenu, false));
   $('#tree').querySelectorAll('[data-dmenu]').forEach(b => b.onclick = () => menu(b, b.dataset.dmenu, true));
 }
-const icon = p => { const e = p.split('.').pop().toLowerCase(), k = { html: 'web', htm: 'web', css: 'palette', js: 'filecode', mjs: 'filecode', ts: 'filecode', tsx: 'filecode', jsx: 'filecode', py: 'py', json: 'braces2', md: 'filetext', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', ico: 'image', avif: 'image' }[e] || 'file'; return ic(k, 'f-' + e); };
+const icon = p => { const e = p.split('.').pop().toLowerCase(), k = { html: 'web', htm: 'web', css: 'palette', js: 'filecode', mjs: 'filecode', ts: 'filecode', tsx: 'filecode', jsx: 'filecode', py: 'py', json: 'braces2', md: 'filetext', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', ico: 'image', avif: 'image' }[e] || 'file'; return ic(k, 'f-' + e.replace(/[^a-z0-9]/g, '')); };
 function menu(btn, path, folder) {
   const open = document.querySelector('.tmenu'), same = open && open.previousElementSibling === btn.closest('.trow');
   open?.remove(); if (same) return; // กดซ้ำที่ปุ่มเดิม = ปิดเมนู
@@ -498,7 +499,7 @@ function menu(btn, path, folder) {
         const to = await promptSheet(folder ? 'ชื่อโฟลเดอร์ใหม่ (พาธเต็ม)' : 'ชื่อไฟล์ใหม่ (ใส่ / เพื่อย้ายเข้าโฟลเดอร์)', folder ? path.slice(0, -1) : path, { title: 'เปลี่ยนชื่อ / ย้าย' });
         if (!to || to === path) return;
         await saveNow();
-        await api(`/projects/${IDE.pid}/rename`, { method: 'POST', body: { from: path, to: folder ? to.replace(/\/?$/, '/') : to } });
+        await api(`/projects/${IDE.pid}/rename`, { method: 'POST', body: { from: path, to: folder ? to.replace(/\/?$/, '/') : to.endsWith('/') ? to + path.split('/').pop() : to } });
         if (IDE.local) await DESK.rename(lkey(), path, folder ? to.replace(/\/$/, '') : to).catch(x => setStatus('ย้ายไฟล์ในเครื่องไม่ได้: ' + x.message, true));
         return reload(folder ? null : to);
       }
@@ -784,7 +785,7 @@ function editorSettings() {
     d.querySelectorAll('.opt[data-v^="L"]').forEach(b => b.onclick = e => { e.stopImmediatePropagation(); localStorage.setItem('clayout', b.dataset.v.slice(1)); close(); codeView(IDE.pid); });
     d.querySelector('#fsr').oninput = e => { localStorage.setItem('cfont', e.target.value); d.querySelector('#fsv').textContent = e.target.value + 'px'; applyEditorPrefs(); };
     d.querySelector('#wrp').onchange = e => { if (e.target.checked !== (localStorage.getItem('wrap') !== '0')) $('#wrapb').click(); };
-    d.querySelectorAll('.opt[data-v]').forEach(b => b.onclick = () => { localStorage.setItem('aimode', b.dataset.v); applyEditorPrefs(); close(); toast('เปลี่ยนรูปแบบ AI แล้ว', 'ok'); });
+    d.querySelectorAll('.opt[data-v]:not([data-v^="L"])').forEach(b => b.onclick = () => { localStorage.setItem('aimode', b.dataset.v); applyEditorPrefs(); close(); toast('เปลี่ยนรูปแบบ AI แล้ว', 'ok'); });
   });
 }
 function setPane(p) {
@@ -877,9 +878,10 @@ async function cloudTerm(cmd) {
   IDE.env ??= (await api(`/projects/${IDE.pid}/env`).catch(() => ({ text: '' }))).text || '';
   const all = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
   const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, env: IDE.env, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
-  let d;
+  let d; const pid0 = IDE.pid;
   try { d = await send(false); if (d.need_sync) d = await send(true); }
   catch (x) { $('#run-status').textContent = ''; termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
+  if (IDE.pid !== pid0) return { code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว' }; // เปิดโปรเจกต์อื่นระหว่างรัน: ห้ามเขียนไฟล์ลงโปรเจกต์ใหม่
   IDE.tsent = new Map(all.map(f => [f.path, f.content]));
   $('#run-status').textContent = '';
   if (d.out) termOut(d.out.endsWith('\n') ? d.out : d.out + '\n', d.code ? 'err' : '');
@@ -904,7 +906,8 @@ async function nodeRun(cmd) {
   const id = Math.random().toString(36).slice(2);
   const files = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
   IDE.env ??= (await api(`/projects/${IDE.pid}/env`).catch(() => ({ text: '' }))).text || ''; if (IDE.env.trim()) files.push({ path: '.env', content: IDE.env });
-  const d = await new Promise(ok => { IDE.node.jobs.set(id, ok); IDE.node.f.contentWindow.postMessage({ id, cmd, files }, '*'); });
+  const pid0 = IDE.pid, d = await new Promise(ok => { IDE.node.jobs.set(id, ok); IDE.node.f.contentWindow.postMessage({ id, cmd, files }, '*'); });
+  if (IDE.pid !== pid0) return d;
   termOut(`[exit ${d.code}]\n`, d.code ? 'err' : 'muted'); $('#run-status').textContent = '';
   const changed = (d.files || []).filter(f => PATH_OK(f.path) && f.path !== '.env' && content(f.path) !== f.content);
   if (changed.length) { await writeFiles(changed); termOut(`บันทึกไฟล์ที่เปลี่ยน: ${changed.map(f => f.path).join(', ')}\n`, 'muted'); }
@@ -1811,7 +1814,7 @@ async function codeSend(auto) {
     if (txt || IDE.att?.images.length || IDE.att?.files.length) { (IDE.queue ||= []).push({ text: txt, att: takeAtt() }); ct.value = ''; ct.oninput?.(); drawQueue(); toast('เข้าคิวแล้ว · จะส่งต่อให้เองเมื่อ AI ทำงานนี้เสร็จ', 'ok'); return; }
     return codeStop();
   }
-  if (IDE.busy) return codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
+  if (IDE.busy) return auto ? undefined : codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
   const t = $('#ct'), text = resume ? '' : auto ? auto.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
@@ -2060,7 +2063,7 @@ async function gitPanel() {
   };
   gb.querySelector('#gf').onclick = status;
   gb.querySelector('#gp').onclick = () => pull();
-  gb.querySelector('#gun').onclick = async () => { if (!await confirmSheet('ยกเลิกการเชื่อม repo? ไฟล์ในโปรเจกต์ยังอยู่ครบ', { title: 'ยกเลิกการเชื่อม Repo', ok: 'Cancel' })) return; await api(`/projects/${IDE.pid}/github`, { method: 'DELETE' }); IDE.gh = null; $('#git').textContent = '⑂ Git'; gitPanel(); };
+  gb.querySelector('#gun').onclick = async () => { if (!await confirmSheet('ยกเลิกการเชื่อม repo? ไฟล์ในโปรเจกต์ยังอยู่ครบ', { title: 'ยกเลิกการเชื่อม Repo', ok: 'Disconnect' })) return; await api(`/projects/${IDE.pid}/github`, { method: 'DELETE' }); IDE.gh = null; $('#git').textContent = '⑂ Git'; gitPanel(); };
   gb.querySelector('#gc').onsubmit = async e => {
     e.preventDefault(); await saveNow(); e.submitter.disabled = true; say('กำลัง push...');
     try {
@@ -2078,7 +2081,7 @@ async function codeView(id, prompt) {
   if (!prompt) try { const h = JSON.parse(sessionStorage.getItem('kHandoff') || 'null'); if (h?.id === +id) { prompt = h.prompt; sessionStorage.removeItem('kHandoff'); } } catch { /* ไม่มีงานส่งต่อ */ } // ปุ่ม "ทำต่อด้วย Agent" ในแชต
   const [d] = await Promise.all([api('/projects/' + id), needCM()]);
   IDE.node?.f.remove(); IDE.node = null; // เทอร์มินัลของโปรเจกต์ก่อน
-  Object.assign(IDE, { ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
+  Object.assign(IDE, { tcwd: '', tsent: null, env: undefined, termBusy: false, ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
     dirty: new Set(), filter: '', recent: (() => { try { return JSON.parse(localStorage.getItem('recent:' + d.id) || '[]'); } catch { return []; } })(), msgs: [], chatId: null, busy: false, logs: [], frame: null });
   if (IDE.worker) { IDE.worker.terminate(); IDE.worker = null; }
   const saved = localStorage.getItem('model');
@@ -2237,7 +2240,7 @@ async function codeView(id, prompt) {
     repB.onclick = async () => { // แทนที่ทุกที่ในโปรเจกต์ (ไม่สนตัวพิมพ์เล็กใหญ่ เหมือนการค้นหา) แล้วบันทึกอัตโนมัติ · ย้อนกลับได้จากประวัติไฟล์
       const q = inp.value.trim(), rep = repI.value; if (!q) return;
       const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), todo = [];
-      for (const fp of IDE.files.keys()) { if (isImg(fp)) continue; const c = content(fp), n = (c.match(re) || []).length; if (n) todo.push([fp, c, n]); }
+      for (const fp of IDE.files.keys()) { if (isImg(fp) || isDataBin(IDE.files.get(fp))) continue; const c = content(fp), n = (c.match(re) || []).length; if (n) todo.push([fp, c, n]); }
       const total = todo.reduce((a, x) => a + x[2], 0); if (!total) return toast('ไม่พบคำที่ค้นหา');
       if (!await confirmSheet(`แทนที่ "${q}" ด้วย "${rep}" ${total} จุดใน ${todo.length} ไฟล์?`, { title: 'แทนที่ทั้งโปรเจกต์', ok: 'Replace all' })) return;
       for (const [fp, c] of todo) {
@@ -2253,7 +2256,7 @@ async function codeView(id, prompt) {
       if (!q) { res.innerHTML = '<p class="muted">พิมพ์คำที่ต้องการค้นหา</p>'; return; }
       const hits = [];
       for (const fp of IDE.files.keys()) {
-        if (isImg(fp)) continue;
+        if (isImg(fp) || isDataBin(IDE.files.get(fp))) continue;
         const lines = content(fp).split('\n');
         for (let i = 0; i < lines.length && hits.length < 80; i++) {
           if (lines[i].toLowerCase().includes(q)) hits.push({ fp, ln: i + 1, txt: lines[i].trim().slice(0, 120) });

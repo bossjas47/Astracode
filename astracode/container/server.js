@@ -86,6 +86,10 @@ async function turn(o, before) {
   const ws = session?.ws && o.follow ? session.ws : new Workspace(ROOT, { subagent, ask: async () => true, pageCheck: BROWSER ? (u, w) => BROWSER.pageCheck(u, w) : null, onTodos: t => events.push({ type: 'todos', todos: t, t: Date.now() }),
     search: async q => { const r = await fetch(o.site + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key }, body: JSON.stringify({ query: q }) }); return (await r.json()).results || []; } });
   ws.signal = ac.signal;
+  if (o.follow && session?.ws === ws) { // คุยต่อบนเครื่องเดิม: ผูกกับ key/เหตุการณ์ของรอบนี้ (key รอบก่อนถูกยกเลิกแล้ว)
+    ws.subagent = subagent; ws.onTodos = t => events.push({ type: 'todos', todos: t, t: Date.now() });
+    ws.search = async q => { const r = await fetch(o.site + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key }, body: JSON.stringify({ query: q }) }); return (await r.json()).results || []; };
+  }
   let pmap = { text: '', checks: [] }; // แผนที่โปรเจกต์ (โหมดโค้ด) + คำสั่งตรวจงาน
   const deps = await fs.readFile(path.join(ROOT, 'package.json'), 'utf8').catch(() => ''), mem = o.cowork ? '' : await memoryRead(ROOT);
   const skillText = builtinSkills({ text: String(o.prompt || ''), deps, code: !o.cowork || THREE_RE.test(String(o.prompt || '')) }) + '\n\n' + skillIndex() + memoryBlock(mem); // วินัยโค้ด + Three.js (งาน 3D) + ความจำโปรเจกต์
@@ -231,7 +235,8 @@ async function allFiles(dir = ROOT, out = []) { // Kyber Harness: ทุกไ�
 async function result() {
   if (session && job.cowork) return { status: job.status, error: job.error, final: job.final, files: await allFiles() };
   const { files, skipped } = await scanFolder(ROOT), now = new Map(files.map(f => [f.path, f.content])), skip = new Set(skipped);
-  const changed = files.filter(f => job.before.get(f.path) !== f.content), deleted = [...job.before.keys()].filter(p => !now.has(p) && !skip.has(p));
+  const changed = files.filter(f => job.before.get(f.path) !== f.content), gone = [...job.before.keys()].filter(p => !now.has(p) && !skip.has(p)), deleted = [];
+  for (const p of gone) if (!await fs.access(path.join(ROOT, p)).then(() => true, () => false)) deleted.push(p); // scanFolder ข้ามบางโฟลเดอร์ (.github, vendor, build): ไฟล์ยังอยู่ = ไม่ได้ลบ
   return { status: job.status, error: job.error, final: job.final, changed, deleted };
 }
 

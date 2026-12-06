@@ -19,12 +19,12 @@ async function vpsConf(env) {
   const s = await getSettings(env, ['box_vps_url', 'box_vps_users', 'box_vps_token']);
   return { url: s.box_vps_url.replace(/\/+$/, ''), users: s.box_vps_users, token: env.BOX_VPS_TOKEN || s.box_vps_token };
 }
-export async function pickVps(env, uid, kind) {
+export async function pickVps(env, uid, kind, had = false) { // had = งานนี้มีกล่องของตัวเองอยู่แล้ว: เครื่องเต็มก็ใช้ต่อได้ (boxd ใช้กล่องเดิม)
   if (kind !== 'cowork' || !uid) return null;
   const c = await vpsConf(env); if (!/^https:\/\//.test(c.url) || !c.token || !vpsEligible(c.users, uid)) return null;
   try {
     const r = await fetch(c.url + '/health', { headers: { 'x-box-token': c.token }, signal: AbortSignal.timeout(4000) }); const d = await r.json();
-    return r.ok && d.free > 0 ? { url: c.url } : null;
+    return r.ok && (d.free > 0 || had) ? { url: c.url } : null;
   } catch { return null; }
 }
 
@@ -51,11 +51,13 @@ export class AgentBox {
     const u = new URL(req.url);
     if (u.pathname === '/start') {
       const j = await req.json(); await this.s.storage.delete('idle');
-      const prev = await this.vps(), v = await pickVps(this.env, j.uid, j.kind || 'project'); // Kyber Box ถ้าเปิดให้ผู้ใช้นี้และเครื่องว่าง
+      const prev = await this.vps(), v = await pickVps(this.env, j.uid, j.kind || 'project', !!prev); // Kyber Box ถ้าเปิดให้ผู้ใช้นี้และเครื่องว่าง
       if (v) { if (!prev) try { if (this.s.container?.running) this.s.container.destroy?.(); } catch { /* ไม่มีเครื่องเดิม */ } await this.s.storage.put('vps', { url: v.url, box: 'cw-' + j.id, uid: j.uid }); }
       else if (prev) { await this.kill(); await this.s.storage.delete('vps'); } await this.s.storage.put('job', { id: j.id, kind: j.kind || 'project', t0: Date.now(), from: 0, err: 0 }); // kind: project = Agent บนคลาวด์ · cowork = งาน Kyber Harness (คุยต่อได้)
-      const r = await this.box('/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.run) });
-      if (!r.ok) throw new Error('เริ่มงานในเครื่องไม่สำเร็จ: ' + (await r.text()).slice(0, 200));
+      try {
+        const r = await this.box('/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.run) });
+        if (!r.ok) throw new Error('เริ่มงานในเครื่องไม่สำเร็จ: ' + (await r.text()).slice(0, 200));
+      } catch (e) { await this.s.storage.delete('job'); await this.kill(); throw e; } // เริ่มไม่ได้: ปิดเครื่องที่เปิดค้าง ไม่งั้นไม่มี alarm มาปิด
       await this.s.storage.setAlarm(Date.now() + 3000); return new Response('ok');
     }
     if (u.pathname === '/py') { // รัน Python บนคลาวด์ (เครื่องต่อผู้ใช้ · ว่าง 5 นาทีปิดเอง)
@@ -82,6 +84,10 @@ export class AgentBox {
       const cw = job.kind === 'cowork', done = cw ? finishCowork : finishJob;
       if (d.events?.length) { await (cw ? coworkEvents : appendEvents)(this.env, job.id, d.events); job.from += d.events.length; }
       const lim = job.kind === 'cowork' ? CW_MAX_MS : MAX_MS, over = Date.now() - job.t0 > lim; // Kyber Harness ทำได้นานกว่า (งานค้นคว้า/รายงานใหญ่)
+      if (d.status === 'idle') { // เครื่องรีสตาร์ตกลางงาน (งานในเครื่องหาย): จบงานเลย ไม่รอจนครบเวลา
+        await done(this.env, job.id, { status: 'error', error: 'เครื่องเสมือนรีสตาร์ตกลางงาน พิมพ์ "ทำต่อ" เพื่อเริ่มต่อ', changed: [], deleted: [] });
+        await this.s.storage.delete('job'); await this.kill(); return;
+      }
       if (d.status === 'done' || d.status === 'error' || over) {
         if (over) await this.box('/stop', { method: 'POST' }).catch(() => {});
         const res = await (await this.box('/result')).json();
@@ -99,8 +105,10 @@ export class AgentBox {
 
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cloud_jobs WHERE id=?').bind(id).first(); if (!row) return;
-  const all = [...JSON.parse(row.events || '[]'), ...evs].slice(-400);
-  await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(JSON.stringify(all).slice(-500000), id).run();
+  let old = []; try { old = JSON.parse(row.events || '[]'); } catch { /* แถวเก่าที่ถูกตัดกลาง JSON: เริ่มใหม่ */ }
+  const all = [...old, ...evs].slice(-400); let s = JSON.stringify(all);
+  while (s.length > 500000 && all.length > 1) { all.splice(0, Math.ceil(all.length / 10)); s = JSON.stringify(all); } // ตัดเหตุการณ์เก่าทั้งก้อน ห้ามตัดกลางสตริง (JSON พัง = งานตาย)
+  await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(s, id).run();
 }
 
 export async function finishJob(env, id, res) {

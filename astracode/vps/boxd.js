@@ -116,7 +116,7 @@ async function reap() {
     const box = c.Names[0].replace(/^\/kb-/, ''), seen = last.get(box) || c.Created * 1000;
     if (Date.now() - seen < IDLE_MIN * 60e3) continue;
     const port = hostPort({ NetworkSettings: { Ports: { '8080/tcp': c.Ports.filter(p => p.PrivatePort === 8080).map(p => ({ HostPort: p.PublicPort })) } } });
-    const st = port ? await new Promise(ok => http.get({ host: '127.0.0.1', port, path: '/events?from=999999', timeout: 5000 }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => { try { ok(JSON.parse(t).status); } catch { ok(null); } }); }).on('error', () => ok(null))) : null;
+    const st = port ? await new Promise(ok => http.get({ host: '127.0.0.1', port, path: '/events?from=999999', timeout: 5000 }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => { try { ok(JSON.parse(t).status); } catch { ok(null); } }); }).on('error', () => ok(null)).on('timeout', function () { this.destroy(); })) : null;
     if (st === 'running') continue;
     await destroy(box);
   }

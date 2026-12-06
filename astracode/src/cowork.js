@@ -51,7 +51,8 @@ const toB64 = buf => { const b = new Uint8Array(buf); let o = ''; for (let i = 0
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cowork_tasks WHERE id=?').bind(id).first(); if (!row) return;
   const all = [...JSON.parse(row.events || '[]'), ...evs].slice(-600);
-  let s = JSON.stringify(all); while (s.length > 900000 && all.length > 50) { all.splice(0, 50); s = JSON.stringify(all); }
+  const big = t => new TextEncoder().encode(t).length > 1500000; // D1 จำกัด 2 MB ต่อค่า นับเป็นไบต์ (ภาษาไทย 3 ไบต์/ตัว)
+  let s = JSON.stringify(all); while (big(s) && all.length > 5) { all.splice(0, Math.min(50, all.length - 5)); s = JSON.stringify(all); }
   await env.DB.prepare('UPDATE cowork_tasks SET events=?, updated_at=? WHERE id=?').bind(s, Date.now(), id).run();
 }
 export const coworkEvents = appendEvents;
