@@ -476,7 +476,9 @@ async function chatNewOn(k, carry) {
   await chatEnvPick(k);
   if (text) prefill('#t', text);
 }
+const swVis = () => { const sw = $('#pcsw'); if (sw) sw.hidden = !agentOn(); }; // ทีม AI: เฉพาะแอปคอม + ที่ทำงาน "คอมของฉัน" + โหมด Agent
 function modelUI() {
+  swVis();
   chatEnvDraw();
   const m = curModel();
   estSoon(); mpill(m);
@@ -751,7 +753,7 @@ function sbData() {
   return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming), stream: !!last?.streaming };
 }
 function sbDraw() {
-  const sw = $('#pcsw'); if (sw) sw.hidden = !(pcOn() && agentOn()); // ทีม AI: เฉพาะแอปคอม + ที่ทำงาน "คอมของฉัน" + โหมด Agent
+  swVis();
   const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
   const last = chat.msgs.at(-1), tps = d.stream ? tpsLive(last) || last?.tps || 0 : 0, has = d.tin || d.tout || d.ag || d.cx || tps; // tok/s เฉพาะตอนกำลังตอบ
   el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
@@ -802,7 +804,7 @@ function useAgg(items) {
 // event การใช้ของงาน Agent: { agent:{id,name,role}, usage:{prompt_tokens, completion_tokens, cached_tokens, astra:{week_pct}} } · event เก่าไม่มี agent = ตัวหลัก ไม่รู้ token
 function useFromEvents(ev, main = {}) {
   const us = (ev || []).filter(e => e?.type === 'usage'), mainA = us.find(e => e.agent?.role === 'main')?.agent, mainId = mainA?.id ?? 'main';
-  if (mainA?.name) main = { ...main, name: useModelName(mainA.name) }; // event เก่า (ไม่มี agent) ใช้ชื่อเดียวกับตัวหลัก
+  if (mainA?.name) main = { name: useModelName(mainA.name), model: null }; // event เก่า (ไม่มี agent) ใช้ชื่อเดียวกับตัวหลัก
   return us.map(e => {
     const a = e.agent || {}, u = e.usage || {}, id = a.id ?? mainId, isMain = id === mainId;
     return { key: id, name: (a.role === 'main' ? useModelName(a.name) : a.name) || (isMain && main.name) || 'AI หลัก', role: a.role || 'main', model: a.model || (isMain ? main.model : null) || null, calls: 0, // event เดียวอาจรวมหลายรอบ: ไม่นับเป็นจำนวนครั้ง
@@ -836,7 +838,7 @@ function useHTML(a, { who = 'AI', calls = '' } = {}) {
     <p class="k4-use-note muted">“–” = ระบบไม่ได้บันทึกตัวเลขนี้ไว้ · % ลิมิตคือส่วนของลิมิตแพลนที่แชตนี้ใช้</p></div>`;
 }
 // ทีม AI (Harness + แอปคอม): ส่งข้อความถัดไปเป็นคำสั่ง /swarm N (ข้อความเดียวกับที่พิมพ์เอง) · ส่งแล้วปิดเอง
-const swarmHTML = (id, hide) => `<span class="k4-swarm" id="${id}"${hide ? ' hidden' : ''}><button type="button" class="btn out sm" data-sw aria-pressed="false" title="ข้อความถัดไปให้ทีม AI 2–5 ตัวแบ่งงานกันทำพร้อมกัน">${ic('users', 'sm')}<span>ทีม AI</span></button><select data-swn aria-label="จำนวน AI ในทีม" hidden>${[2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ตัว</option>`).join('')}</select></span>`;
+const swarmHTML = (id, hide) => `<span class="k4-swarm" id="${id}"${hide ? ' hidden' : ''}><button type="button" class="btn out sm" data-sw aria-pressed="false" aria-label="ทีม AI" title="ข้อความถัดไปให้ทีม AI 2–5 ตัวแบ่งงานกันทำพร้อมกัน">${ic('users', 'sm')}<span>ทีม AI</span></button><select data-swn aria-label="จำนวน AI ในทีม" hidden>${[2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ตัว</option>`).join('')}</select></span>`;
 function swarmOn(box, on) { if (!box) return; const b = box.querySelector('[data-sw]'); box.classList.toggle('on', on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); box.querySelector('[data-swn]').hidden = !on; }
 const swarmText = (box, raw) => { const text = String(raw || '').trim(); return text && box?.classList.contains('on') && !/^\/swarm\b/i.test(text) ? `/swarm ${+box.querySelector('[data-swn]').value || 3} ${text}` : text; };
 document.addEventListener('click', e => { const b = e.target.closest?.('.k4-swarm [data-sw]'); if (b) swarmOn(b.parentElement, !b.parentElement.classList.contains('on')); });
