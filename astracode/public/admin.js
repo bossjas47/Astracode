@@ -952,7 +952,7 @@ async function userDrawer(id, after) {
     <h3>Wallet ฿${baht(u.balance)}</h3>${u.wallet.length ? `<div class="tw"><table class="tbl">${u.wallet.map(t => `<tr><td>${when(t.created_at)}</td><td>${esc(t.kind)}${t.ref ? ' · ' + esc(t.ref) : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '' : '+'}${baht(t.amount)}</td></tr>`).join('')}</table></div>` : ''}
     <div class="row" style="margin-top:8px"><input id="dcr" type="number" step="any" placeholder="เพิ่ม/ลด เช่น 50 หรือ -20" style="flex:1"><input id="dcn" placeholder="เหตุผล" style="flex:1"><button class="btn out sm" id="dcs">Adjust balance</button></div>
     <h3>เครดิตเฉพาะโมเดล <small class="muted" style="font-weight:400">แยกจาก Wallet · ใช้ได้เฉพาะโมเดลที่เลือก · ใช้ก่อนลิมิตแพลน (หน่วย = บาทต้นทุนจริง)</small></h3><div id="dmc"><p class="muted">กำลังโหลด...</p></div>
-    <details id="gpk" style="margin-top:6px"><summary class="btn blue sm" style="display:inline-flex">🎁 แจกแพ็ก Token</summary>
+    <details id="gpk" style="margin-top:6px"><summary class="btn blue sm" style="display:inline-flex">แจกแพ็ก Token</summary>
       <div class="sheet-form" style="margin-top:8px"><div class="row"><select id="gpp" style="flex:2"><option value="">กำลังโหลดแพ็ก…</option></select><input id="gpt" type="number" min="0.1" step="any" placeholder="ล้าน token" style="flex:1"><input id="gpd" type="number" min="1" placeholder="วัน" style="width:90px"></div>
         <p class="muted" style="font-size:12.5px;margin:0">ไม่หักเงินลูกค้า · นับ token ตามโมเดลอ้างอิงของแพ็ก · เว้นว่าง = จำนวน/อายุตามแพ็ก · ลูกค้าเห็นหลอดแพ็กทันที</p>
         <button type="button" class="btn blue sm" id="gpb">แจกเลย</button></div></details>
