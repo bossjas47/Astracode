@@ -94,3 +94,25 @@ test('upstream 400 on /v1 is logged with the request outline (no message text)',
     assert.ok(!ev.includes('private text'));
   } finally { fm.close(); }
 });
+
+test('channel that rejects extra fields (400 unsupported_parameter): thinking is dropped, the answer comes back, and later requests skip it', async () => {
+  const fm = await fakeModel((q, res, body) => {
+    if (body.thinking || 'enable_thinking' in body) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'One or more request parameters are not supported on this endpoint. Remove unsupported fields and retry.', code: 'unsupported_parameter' } })); }
+    fm.sse(res, 'OK');
+  });
+  const t = await makeEnv({ K: 'k' });
+  addModel(t.DB, { name: 'Kimi Like', base_url: fm.url, effort: 'kimi' });
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  try {
+    const ask = async () => { const r = await t.call('/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { model: 'kimi-like', messages: [{ role: 'user', content: 'hi' }] } }); const d = await r.json(); await Promise.all(t.ctx.pending); return { r, d }; };
+    const a = await ask();
+    assert.equal(a.r.status, 200, JSON.stringify(a.d).slice(0, 300));
+    assert.equal(a.d.choices[0].message.content, 'OK');
+    assert.equal(fm.hits.length, 2, 'one failed try, one retry without the extra fields');
+    assert.ok(!('thinking' in fm.hits[1].body));
+    const b = await ask();
+    assert.equal(b.r.status, 200);
+    assert.equal(fm.hits.length, 3, 'the model is remembered: no failed try the second time');
+  } finally { fm.close(); }
+});
