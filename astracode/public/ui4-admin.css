@@ -104,7 +104,7 @@
   .adm-main .ed summary .muted { flex-basis: 100%; order: 2; }
   .dr-p { padding: 16px 16px 40px; }
   .dr-p .row > input:not([type=checkbox]) { flex: 1 1 100% !important; }
-  .dr-p .tbl td:first-child { min-width: 150px; }
+  .dr-p .tbl td:first-child, .adm-main .tbl tr:has(input) td:first-child { min-width: 150px; }
 }
 /* user drawer: same flat surface as the tabs */
 .dr-p .kpis.sm { gap: 0 20px; border-top: 1px solid var(--hair); }
@@ -112,4 +112,5 @@
 .dr-p .kpi .stat { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .adm-main label, .dr-p label { margin-left: 0; }
 .adm-main code { overflow-wrap: anywhere; }
+.adm-main #gpw { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .adm-main [data-mtest]:disabled { animation: none; } }

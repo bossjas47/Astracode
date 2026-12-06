@@ -157,6 +157,8 @@
 .k4-rcpt-bar { margin-bottom: 18px; align-items: center; }
 .k4-rcpt-bar a { min-height: 44px; display: inline-flex; align-items: center; color: var(--ash); }
 .k4-rcpt-bar .btn { min-height: 44px; }
+.k4-rcpt-bar .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .k4-rcpt-bar .btn.blue { animation: none !important; } }
 .k4-rcpt-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin: 28px 0 8px; padding-top: 28px; border-top: 1px solid #d2d2d7; }
 .k4-rcpt-meta small { font-size: 13px; }
 .k4-rcpt-meta p { margin: 4px 0 0 !important; font-size: 15px !important; }
