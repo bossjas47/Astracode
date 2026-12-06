@@ -89,6 +89,20 @@ test('model stats: reliability and limit multiple per model', async () => {
   assert.equal(r2[b.id].ag, 30); assert.equal(r2[b.id].agn, 10); assert.equal(r2[b.id].ok, 80, 'agent stats merge with reliability');
 });
 
+test('model stats: our provider credit running out (402), bad client requests (400) and health checks are not "unstable"; wallet answers count as success', async () => {
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'S', base_url: 'http://x' }), now = Date.now();
+  const ins = t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,charge,flag,created_at,src) VALUES (5,?,1,1,0,?,1,?,?,?,'api')");
+  for (let i = 0; i < 20; i++) ins.run(m.id, 0.01, null, null, now); // plan
+  for (let i = 0; i < 20; i++) ins.run(m.id, 0, 0.5, null, now); // wallet
+  for (let i = 0; i < 5; i++) ins.run(m.id, 0, 0.5, 'bill-out', now); // second row of a split bill, not another answer
+  const ev = t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)");
+  for (const d of ['api: upstream 402: {"type":"error","error":{"type":"insufficient_credit"}}', 'upstream 400: {"type":"error","error":{"type":"invalid_request_error"}}', 'health check: timeout']) for (let i = 0; i < 20; i++) ev.run(m.id, d, now);
+  for (let i = 0; i < 10; i++) ev.run(m.id, 'api: upstream 503: service_unavailable', now);
+  const { modelStatsApi } = await import('../src/context.js');
+  const r = await (await modelStatsApi(t.env, null)).json();
+  assert.equal(r[m.id].n, 40); assert.equal(r[m.id].ok, 80, '40 answers, 10 real provider failures');
+});
+
 test('compact threshold: 60K for Claude Eco, 300K for others', async () => {
   const { compactAt } = await import('../src/ai.js');
   assert.equal(compactAt({ name: 'Claude Opus 5.5 Eco' }), 60e3);

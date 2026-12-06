@@ -1233,12 +1233,19 @@ const isUncen = m => /uncen/i.test(m?.name || '');
 const noAgent = m => /(^|,)\s*noagent\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด noagent = ซ่อนจากโหมด Agent (เช่น GLM 5.4 ตอบยาวรวดเดียวแทนเรียกเครื่องมือ)
 const isPricey = m => /(^|,)\s*pricey\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pricey = ป้าย "แพงพิเศษ" (ต้นทุนผู้ให้บริการสูงผิดปกติ)
 const harnessWeak = (m, flagged = []) => /uncen|flash|lite|nano|mini\b/i.test(m?.name || '') || flagged.some(x => x.model === m?.name?.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, ''));
+// ตัวแนะนำแทนโมเดลที่ไม่เสถียร: ระดับเดียวกัน (Uncen แนะนำ Uncen, DeepSeek แนะนำ DeepSeek) ค่ายเดียวกันก่อน และงาน Agent ไม่แนะนำตัวที่ไม่เก่ง Agent
+const famOf = n => String(n || '').trim().split(/\s+/)[0].toLowerCase();
+function stableAlt(m, { harness = false, flagged = [] } = {}) {
+  const ok = x => _mst?.[x.id]?.ok ?? 0, same = x => famOf(x.name) === famOf(m.name);
+  return (me?.models || []).filter(x => x.id !== m.id && !x.locked && x.provider !== 'image' && ok(x) >= 95 && isUncen(x) === isUncen(m) && /deepseek/i.test(x.name) === /deepseek/i.test(m.name) && !(harness && (noAgent(x) || harnessWeak(x, flagged))))
+    .sort((a, b) => same(b) - same(a) || ok(b) - ok(a))[0] || null;
+}
 function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
   if (!m) return '';
   const w = [];
   const st = _mst?.[m.id]; if (!_mst && !_mstP) _mstP = api('/model-stats').then(r => { _mst = r || {}; document.dispatchEvent(new Event('kyber:mst')); }).catch(() => {}); // สถิติจริง 7 วัน (โหลดครั้งเดียว แล้ววาดป้ายใหม่)
   if (isPricey(m)) w.push(['pricey', 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว · ถ้าไม่จำเป็นแนะนำโมเดลอื่นในค่ายเดียวกัน']);
-  if (st?.ok != null && st.ok < 90) { const alt = (me?.models || []).filter(x => x.id !== m.id && !x.locked && (_mst[x.id]?.ok ?? 0) >= 95 && /deepseek/i.test(x.name) === /deepseek/i.test(m.name)).sort((a, b) => (_mst[b.id].ok - _mst[a.id].ok))[0];
+  if (st?.ok != null && st.ok < 90) { const alt = stableAlt(m, { harness, flagged });
     w.push(['unstable', `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด${alt ? ` · แนะนำ ${esc(alt.name)} (${_mst[alt.id].ok}%)` : ''}`]); }
   else if (isUncen(m)) w.push(['upd', 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง']);
   if (harness && noAgent(m)) w.push(['weak', 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน']);
