@@ -57,9 +57,8 @@ const addUsage = (a, b) => {
   if (astra) for (const k of USUM) if (x.astra?.[k] != null || y.astra?.[k] != null) astra[k] = +((+x.astra?.[k] || 0) + (+y.astra?.[k] || 0)).toFixed(6);
   return { ...b, agent: b.agent || a.agent, usage: { prompt_tokens: n(x, 'prompt_tokens') + n(y, 'prompt_tokens'), completion_tokens: n(x, 'completion_tokens') + n(y, 'completion_tokens'), cached_tokens: cached(x) + cached(y), ...(astra ? { astra } : {}) } };
 };
-export function keepUsage(evs, max) {
-  const out = [];
-  for (const e of evs) { const l = out.at(-1); if (e?.type === 'usage' && l?.type === 'usage' && l.agent?.id === e.agent?.id) out[out.length - 1] = addUsage(l, e); else out.push(e); }
+export const mergeUsage = evs => { const out = []; for (const e of evs) { const l = out.at(-1); if (e?.type === 'usage' && l?.type === 'usage' && l.agent?.id === e.agent?.id) out[out.length - 1] = addUsage(l, e); else out.push(e); } return out; };
+export function keepUsage(out, max) {
   if (out.length <= max) return out;
   const cut = out.length - Math.max(0, max), gone = new Map();
   for (const e of out.slice(0, cut)) if (e?.type === 'usage') { const k = e.agent?.id ?? ''; gone.set(k, gone.has(k) ? addUsage(gone.get(k), e) : e); }
@@ -69,7 +68,7 @@ export const trimEvents = (all, drop) => { const k = keepUsage(all, all.length -
 
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cowork_tasks WHERE id=?').bind(id).first(); if (!row) return;
-  let all = keepUsage([...JSON.parse(row.events || '[]'), ...evs], 600);
+  let all = keepUsage([...JSON.parse(row.events || '[]'), ...mergeUsage(evs)], 600); // รวมเฉพาะในชุดใหม่: หน้าเว็บดึงต่อจากเลขลำดับ (from) เหตุการณ์ที่เก็บแล้วต้องไม่ถูกแก้
   const big = t => new TextEncoder().encode(t).length > 1500000; // D1 จำกัด 2 MB ต่อค่า นับเป็นไบต์ (ภาษาไทย 3 ไบต์/ตัว)
   let s = JSON.stringify(all); while (big(s) && all.length > 5) { all = trimEvents(all, Math.min(50, all.length - 5)); s = JSON.stringify(all); }
   await env.DB.prepare('UPDATE cowork_tasks SET events=?, updated_at=? WHERE id=?').bind(s, Date.now(), id).run();

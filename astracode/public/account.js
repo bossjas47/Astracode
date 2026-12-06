@@ -42,7 +42,7 @@ PAGES.account = async function account() {
     <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
       <div class="acc-id"><h1>บัญชี</h1><p>${esc(me.email)}</p></div></section>
     <div class="acc-act">
-      <a class="btn blue sm" href="/chat">${ic('msg', 'sm')} Open chat</a>
+      <a class="btn blue sm k4-pri" href="/chat">${ic('msg', 'sm')} Open chat</a>
       <a class="btn out sm" href="/plans">${ic('layers', 'sm')} Plans / Top up</a>
       <button class="btn red sm" id="outTop">Log out</button>
     </div></div>

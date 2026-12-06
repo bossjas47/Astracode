@@ -6,7 +6,7 @@ import { err, json, limited, planOf, projectFor, rand, sha } from './core.js';
 import { applyChanges } from './agent.js';
 import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
-import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, keepUsage, trimEvents } from './cowork.js';
+import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, mergeUsage, keepUsage, trimEvents } from './cowork.js';
 
 const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3, TERM_IDLE = 20 * 60e3;
 export const ensureCloud = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, key_id INTEGER, status TEXT NOT NULL, prompt TEXT, model TEXT, events TEXT, final TEXT, changed TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)').run();
@@ -108,7 +108,7 @@ async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cloud_jobs WHERE id=?').bind(id).first(); if (!row) return;
   let old = []; try { old = JSON.parse(row.events || '[]'); } catch { /* แถวเก่าที่ถูกตัดกลาง JSON: เริ่มใหม่ */ }
   let all = []; for (const e of [...old, ...evs]) { const l = all.at(-1); if (e.type === 'think' && l?.type === 'think') all[all.length - 1] = { ...l, text: (l.text + e.text).slice(0, 6000) }; else all.push(e); } // ความคิดที่ส่งมาเป็นช่วง ๆ รวมเป็นก้อนเดียว ไม่ดันเหตุการณ์เก่าหลุด
-  all = keepUsage(all, 400); let s = JSON.stringify(all); // usage ต่อ agent ไม่หายตอนตัดเหตุการณ์เก่า (ดู keepUsage)
+  all = keepUsage(mergeUsage(all), 400); let s = JSON.stringify(all); // usage ต่อ agent ไม่หายตอนตัดเหตุการณ์เก่า (ดู keepUsage)
   while (s.length > 500000 && all.length > 1) { all = trimEvents(all, Math.ceil(all.length / 10)); s = JSON.stringify(all); } // ตัดเหตุการณ์เก่าทั้งก้อน ห้ามตัดกลางสตริง (JSON พัง = งานตาย)
   await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(s, id).run();
 }
@@ -194,7 +194,7 @@ export async function cloudApi(req, env, u, path, M) {
   if (r) {
     const j = await DB.prepare('SELECT * FROM cloud_jobs WHERE id=? AND user_id=?').bind(+r[1], u.id).first(); if (!j) return err('ไม่พบงาน', 404);
     if (r[2] && M === 'POST') { if (j.status === 'running' && env.AGENTBOX) await env.AGENTBOX.get(env.AGENTBOX.idFromName('job:' + j.id)).fetch('https://box/stop', { method: 'POST' }).catch(() => {}); return json({ ok: true }); }
-    return json({ ...j, events: JSON.parse(j.events || '[]').slice(-150), changed: JSON.parse(j.changed || '[]') });
+    return json({ ...j, events: keepUsage(JSON.parse(j.events || '[]'), 150), changed: JSON.parse(j.changed || '[]') });
   }
   return null;
 }

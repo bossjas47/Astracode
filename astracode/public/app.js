@@ -612,7 +612,7 @@ async function landing() {
   page(nav() + `<div class="k4-home"><section class="k4-hero k4-floor">
     <div class="k4-hero-t"><h1 class="k4-h1"><span class="k4-split">AI ทุกตัว</span><br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
     <p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
-    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
+    <div class="k4-cta">${me ? '<a class="btn blue k4-pri" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue k4-pri" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
     <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล คุยด้วยเสียง →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
     <div class="showcase k4-live k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
@@ -696,7 +696,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="/api/oauth/line${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
-      ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue" style="width:100%">${btn[mode]}</button>
+      ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}</button>
       ${mode === 'verify' ? '<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn out sm" id="resend">Resend link</button><a href="#" data-m="login">ใช้อีเมลอื่น</a></div>' : ''}
       ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="btn out" id="pkl" style="width:100%;margin-top:10px">เข้าสู่ระบบด้วย Passkey</button>' : ''}
       ${mode === 'login' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="forgot">ลืมรหัสผ่าน?</a></p>' : ''}
@@ -1612,7 +1612,7 @@ function setUrl(p, replace) {
 }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
-  notfound: () => page(nav() + `<div class="k4-home"><section class="k4-nf k4-floor"><div class="k4-nf-n" aria-hidden="true">404</div><div><h1 class="k4-h1">ไม่พบหน้านี้</h1><p class="k4-lead">ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4-cta"><a class="btn blue" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></div></section>${footer()}</div>`),
+  notfound: () => page(nav() + `<div class="k4-home"><section class="k4-nf k4-floor"><div class="k4-nf-n" aria-hidden="true">404</div><div><h1 class="k4-h1">ไม่พบหน้านี้</h1><p class="k4-lead">ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4-cta"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></div></section>${footer()}</div>`),
   home: () => landing(),
   login: () => me ? go(safeNext(qs().get('next'))) : auth(),
   terms, // plans / pricing ลงทะเบียนใน shop.js
@@ -1626,7 +1626,7 @@ const PAGES = {
       <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user'
         ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
         : `<div class="msg ai"><div class="b">${md(m.content)}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
-      <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
+      <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue k4-pri" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
       ${footer()}</div>`);
     app.querySelectorAll('.cp-code').forEach(b => b.onclick = () => copy(b.closest('.code').querySelector('code').textContent, b)); renderRich();
   },
@@ -1677,7 +1677,7 @@ const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"><
 async function boot() {
   document.querySelector('.shade')?.remove();
   const skT = setTimeout(() => { if (!app.querySelector('.view')) app.innerHTML = nav() + SKEL; }, 250);
-  setTimeout(() => { if (!app.querySelector('.view')) app.insertAdjacentHTML('beforeend', '<div style="text-align:center;margin:24px 16px"><p class="muted">โหลดนานผิดปกติ</p><button class="btn out" data-reload>Try again</button></div>'); }, 8000);
+  setTimeout(() => { if (!app.querySelector('.view')) app.insertAdjacentHTML('beforeend', '<div class="k4-home"><section class="k4-fail k4-slow"><p class="muted">โหลดนานผิดปกติ</p><div class="k4-cta"><button class="btn out" data-reload>ลองใหม่</button></div></section></div>'); }, 8000);
   try {
     if (site.maintenance === '1' && me?.role !== 'admin' && !OPEN_IN_MAINTENANCE.includes(pageName()))
       page(nav() + `<section class="hero"><h1>ปิดปรับปรุงชั่วคราว</h1><p>เรากำลังอัปเกรดระบบ กลับมาใหม่อีกสักครู่ · <a href="/status">ดูสถานะระบบ</a></p></section>`);
@@ -1687,7 +1687,7 @@ async function boot() {
   catch (x) {
     clearTimeout(skT);
     if (!me) return go('/login?next=' + encodeURIComponent(here()));
-    page(nav() + `<div class="k4-home"><section class="k4-fail"><h1 class="k4-h2" role="alert">${esc(x.message)}</h1><div class="k4-cta"><button class="btn out" data-reload>Try again</button></div></section></div>`);
+    page(nav() + `<div class="k4-home"><section class="k4-fail"><h1 class="k4-h2" role="alert">${esc(x.message)}</h1><div class="k4-cta"><button class="btn out" data-reload>ลองใหม่</button></div></section></div>`);
   }
 }
 if (window.DEMO) addEventListener('click', e => { // เดโม: ลิงก์ภายในเว็บสลับหน้าโดยไม่โหลดใหม่

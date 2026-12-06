@@ -748,24 +748,27 @@ function sbData() {
   let cx = chat.ctx?.id === chat.id ? chat.ctx : null;
   if (!cx) { const lc = [...as].reverse().find(m => m.tctx > 0), base = s => String(s || '').replace(/ · Agent$/, ''), mm = lc && (me?.models?.find(x => x.name === base(lc.model)) || curModel?.()); if (lc) cx = { used: lc.tctx, max: (mm?.ctx_k > 0 ? mm.ctx_k : 128) * 1000 }; } // เพดานของโมเดลที่ตอบจริง (ไม่ใช่ตัวที่เลือกค้างไว้ เช่น อัตโนมัติ)
   const tps = [...as].reverse().find(m => m.tps > 0)?.tps || 0, pct = as.reduce((a, m) => a + (m.pct > 0 ? m.pct : 0) + (m.cost?.pct > 0 ? m.cost.pct : 0), 0);
-  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming) };
+  return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming), stream: !!last?.streaming };
 }
 function sbDraw() {
   const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
-  const has = d.tin || d.tout || d.ag || d.cx;
+  const last = chat.msgs.at(-1), tps = d.stream ? tpsLive(last) || last?.tps || 0 : 0, has = d.tin || d.tout || d.ag || d.cx || tps; // tok/s เฉพาะตอนกำลังตอบ
   el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
-  if (d.live && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.live && SB.t) { clearInterval(SB.t); SB.t = 0; }
+  if (d.stream && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.stream && SB.t) { clearInterval(SB.t); SB.t = 0; }
   if (!has) { el.innerHTML = ''; SB.pop = false; return; }
-  const cache = d.tin ? Math.round(d.tcr / d.tin * 100) : 0, cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
+  const uc = useCache(useAgg(chatUseItems(chat.msgs)).tot); // cache คิดเฉพาะคำตอบที่รู้ค่า (แชตเก่าบางข้อความไม่มี)
+  const cache = uc == null ? 0 : Math.round(uc), cp = d.cx ? Math.min(100, d.cx.used / d.cx.max * 100) : 0, cpT = cp < 10 ? cp.toFixed(1).replace(/\.0$/, '') : Math.round(cp);
   const lvl = cp >= 85 ? 'bad' : cp >= 60 ? 'warn' : '', cells = [];
   const k = t => `<span class="sb-k">${t}</span>`, v = (t, c = '') => `<b class="sb-v${c ? ' ' + c : ''}">${t}</b>`;
   if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
     cells.push(`<span class="sb-it sb-ag" title="${d.live ? 'Agent is working' : 'Last Agent run'}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}${k('Round')}${v(rounds)}<span class="sb-more"><i class="sb-dot" aria-hidden="true"></i>${v(steps)}${k(steps === 1 ? 'step' : 'steps')}</span>${ms ? `<span class="sb-time">${ic('clock', 'sb-ic')}${v(sbClock(ms))}</span>` : ''}</span>`); }
-  if (d.tps) cells.push(`<span class="sb-it sb-more" title="Speed of the latest reply">${ic('activity', 'sb-ic')}${v(Math.round(d.tps))}${k('tok/s')}</span>`);
-  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}<span class="sb-cache"><i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}<span class="sb-more">${k('cached')}</span></span></button>`);
+  if (tps) cells.push(`<span class="sb-it sb-tps" title="ความเร็วของคำตอบที่กำลังตอบ (ประมาณจากข้อความที่สตรีมมา)">${ic('activity', 'sb-ic')}${v(Math.round(tps))}${k('tok/s')}</span>`);
+  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}${uc == null ? '' : `<span class="sb-cache">${k('Cache')}<i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}</span>`}</button>`);
   const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><span class="sb-more">${k('Context')}</span><i class="sb-meter" style="--p:${cp.toFixed(1)}" role="img" aria-label="Context ${cpT}% used"></i>${v(cpT + '%')}</button>` : '';
   el.className = 'sbar' + (d.live ? ' live' : '');
-  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}</div>` + (SB.pop ? sbPop(d, cache) : '');
+  const use = d.tin || d.tout ? `<button type="button" class="sb-it sb-use" id="sbuse" title="การใช้ในแชตนี้ แยกตามโมเดล">${ic('pie', 'sb-ic')}${k('การใช้')}</button>` : '';
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}${use}</div>` + (SB.pop ? sbPop(d, cache) : '');
+  const ub = $('#sbuse'); if (ub) ub.onclick = () => useSheet(useAgg(chatUseItems(chat.msgs)), { who: 'โมเดล', calls: 'ตอบ' });
   const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
   const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
 }
@@ -781,6 +784,64 @@ function sbPop(d, cache) {
     <p class="sp-tip">A higher cache hit uses less of your limit · this chat only</p></div>`;
 }
 document.addEventListener('click', e => { if (SB.pop && !e.target.closest?.('.sb-pop')) { SB.pop = false; sbDraw(); } });
+// ---------- การใช้ในแชตนี้ (แชต · Code · Harness): แถวต่อ AI · ค่าที่ระบบไม่ได้บันทึกเป็น null แสดง "–" ไม่ใช่ 0 ----------
+const USE_ROLE = { main: 'หลัก', lead: 'หัวหน้า', worker: 'ลูกทีม', helper: 'ผู้ช่วย', review: 'ผู้ตรวจ' };
+const useNum = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
+function useAgg(items) {
+  const add = (a, b) => b == null ? a : (a || 0) + b, blank = o => ({ ...o, calls: 0, tin: null, tout: null, tcr: null, tinc: null, pct: null });
+  const put = (r, x) => { r.calls += x.calls ?? 1; r.tin = add(r.tin, x.tin); r.tout = add(r.tout, x.tout); r.pct = add(r.pct, x.pct); if (x.tcr != null && x.tin != null) { r.tcr = add(r.tcr, Math.min(x.tcr, x.tin)); r.tinc = add(r.tinc, x.tin); } }; // % cache คิดจากขาเข้าที่รู้ค่า cache เท่านั้น
+  const rows = new Map(), tot = blank({});
+  for (const x0 of items || []) {
+    const x = { ...x0, tin: useNum(x0.tin), tout: useNum(x0.tout), tcr: useNum(x0.tcr), pct: useNum(x0.pct) };
+    let r = rows.get(x.key); if (!r) rows.set(x.key, r = blank({ key: x.key, name: x.name, role: x.role || null, model: x.model || null }));
+    r.model ||= x.model || null; put(r, x); put(tot, x);
+  }
+  return { rows: [...rows.values()], tot };
+}
+// event การใช้ของงาน Agent: { agent:{id,name,role}, usage:{prompt_tokens, completion_tokens, cached_tokens, astra:{week_pct}} } · event เก่าไม่มี agent = ตัวหลัก ไม่รู้ token
+function useFromEvents(ev, main = {}) {
+  const us = (ev || []).filter(e => e?.type === 'usage'), mainId = us.find(e => e.agent?.role === 'main')?.agent.id ?? 'main';
+  return us.map(e => {
+    const a = e.agent || {}, u = e.usage || {}, id = a.id ?? mainId, isMain = id === mainId;
+    return { key: id, name: a.name || (isMain && main.name) || 'AI หลัก', role: a.role || 'main', model: a.model || u.model || (isMain ? main.model : null) || null, calls: +u.calls || 1,
+      tin: u.prompt_tokens, tout: u.completion_tokens, tcr: u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens, pct: u.astra ? u.astra.week_pct : null };
+  });
+}
+// แชตปกติ: แถวต่อโมเดล (Agent ที่ส่ง event รายตัวมา = แถวต่อ agent)
+function chatUseItems(msgs) {
+  return (msgs || []).filter(m => m.role === 'assistant').flatMap(m => {
+    const name = String(m.model || 'ไม่ทราบโมเดล').replace(/ · Agent$/, '');
+    if (m.use?.length) { const it = useFromEvents(m.use, { name }); if (m.cost?.pct > 0 && !it.some(x => x.pct != null)) it.push({ key: it[0].key, name, calls: 0, pct: m.cost.pct }); return it; }
+    const pct = m.pct != null || m.cost?.pct != null ? (+m.pct || 0) + (+m.cost?.pct || 0) : null;
+    return m.tin == null && m.tout == null && pct == null ? [] : [{ key: 'm:' + name, name, tin: m.tin, tout: m.tout, tcr: m.tcr, pct }];
+  });
+}
+const useCache = r => r.tinc > 0 ? r.tcr / r.tinc * 100 : null;
+const useK = v => v == null ? '–' : kTok(Math.round(v));
+const usePct = v => v == null ? '–' : v > 0 && v < 0.1 ? '<0.1%' : (v >= 10 ? Math.round(v) : +v.toFixed(1)) + '%';
+const tpsLive = m => { if (!m?.streaming || !m.tf) return 0; const s = (Date.now() - m.tf) / 1000; return s >= 1 ? ((m.content?.length || 0) + (m.thinking?.length || 0)) / 3.5 / s : 0; }; // ประมาณ token จากตัวอักษรที่สตรีมมา
+function useHTML(a, { who = 'AI', calls = 'เรียกโมเดล' } = {}) {
+  if (!a.rows.length) return '<p class="muted k4-use-none">ยังไม่มีการใช้ในแชตนี้</p>';
+  const t = a.tot, c = useCache(t), cr = c == null ? null : Math.round(c);
+  const crCell = r => { const p = useCache(r); return `<td><span>${useK(r.tcr)}</span>${p == null ? '' : `<span class="k4-use-cp"><i style="--p:${p.toFixed(1)}" aria-hidden="true"></i>${Math.round(p)}%</span>`}</td>`; };
+  const row = r => `<tr><th scope="row"><b>${esc(r.name)}</b>${r.role ? `<span class="k4-use-tag">${esc(USE_ROLE[r.role] || r.role)}</span>` : ''}${r.model && r.model !== r.name ? `<small>${esc(r.model)}</small>` : ''}</th><td>${useK(r.tin)}</td>${crCell(r)}<td>${useK(r.tout)}</td><td>${usePct(r.pct)}</td></tr>`;
+  return `<div class="k4-use"><p class="k4-use-sum">${who} <b>${a.rows.length}</b> ตัว · ${calls} <b>${t.calls}</b> ครั้ง</p>
+    <div class="k4-use-big"><div><b>${usePct(t.pct)}</b><span>ลิมิตแพลนที่ใช้</span></div><div><b>${useK(t.tin)}</b><span>Token เข้า</span></div><div><b>${useK(t.tout)}</b><span>Token ออก</span></div></div>
+    ${cr == null ? '<p class="k4-use-split muted">ยังไม่มีข้อมูล cache ของแชตนี้</p>' : `<div class="k4-use-split"><span class="k4-use-bar" role="img" aria-label="ขาเข้าอ่านจาก cache ${cr}%"><i style="width:${c.toFixed(1)}%"></i></span><p><span><i class="c"></i>อ่านจาก cache <b>${cr}%</b></span><span><i></i>ไม่ได้ cache <b>${100 - cr}%</b></span></p></div>`}
+    <div class="k4-use-tw" tabindex="0" role="region" aria-label="การใช้แยกตาม ${who}"><table class="k4-use-t"><thead><tr><th scope="col">${who}</th><th scope="col">เข้า</th><th scope="col">อ่านจาก cache</th><th scope="col">ออก</th><th scope="col">% ลิมิต</th></tr></thead>
+    <tbody>${a.rows.map(row).join('')}</tbody><tfoot>${row({ ...t, name: 'รวม', role: null, model: null })}</tfoot></table></div>
+    <p class="k4-use-note muted">“–” = ระบบไม่ได้บันทึกตัวเลขนี้ไว้ · % ลิมิตคือส่วนของลิมิตแพลนที่แชตนี้ใช้</p></div>`;
+}
+const useSheet = (a, o) => sheet('การใช้ในแชตนี้', useHTML(a, o));
+// แถบสถานะใต้ช่องพิมพ์ของ Code / Harness: tok/s (ตอนกำลังตอบ) · token รวม · Cache % · ปุ่มเปิดแผงการใช้
+function useRail(el, a, tps, live) {
+  if (!el) return; const t = a.tot, c = useCache(t), k = s => `<span class="sb-k">${s}</span>`, v = s => `<b class="sb-v">${s}</b>`, cells = [];
+  el.hidden = !a.rows.length; el.className = 'sbar' + (live ? ' live' : ''); if (el.hidden) { el.innerHTML = ''; return; }
+  if (tps) cells.push(`<span class="sb-it sb-tps" title="ความเร็วระหว่างกำลังตอบ (ประมาณ)">${ic('activity', 'sb-ic')}${v(Math.round(tps))}${k('tok/s')}</span>`);
+  if (t.tin != null || t.tout != null) cells.push(`<span class="sb-it" title="Token ของแชตนี้ (เข้า + ออก)">${ic('layers', 'sb-ic')}${v(kTok(Math.round((t.tin || 0) + (t.tout || 0))))}${k('tok')}</span>`);
+  if (c != null) cells.push(`<span class="sb-it">${k('Cache')}<i class="sb-mini${c >= 70 ? ' good' : ''}" style="--p:${Math.round(c)}" aria-hidden="true"></i>${v(Math.round(c) + '%')}</span>`);
+  el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}<button type="button" class="sb-it sb-use" data-use title="การใช้ในแชตนี้ แยกตาม AI">${ic('pie', 'sb-ic')}${k('การใช้')}${t.pct != null ? v(usePct(t.pct)) : ''}</button></div>`;
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
@@ -1799,7 +1860,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
-    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
+    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; (ai.use ||= []).push({ type: 'usage', agent: d.agent || null, usage: u }); ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
     if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });

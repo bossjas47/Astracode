@@ -92,7 +92,8 @@
 .k4-nf-n { font: 500 clamp(120px, 22vw, 300px)/.82 'JetBrains Mono', monospace; letter-spacing: -.08em; color: rgba(var(--ov), .06); -webkit-text-stroke: 1px var(--hair); }
 .k4-nf .k4-lead { margin: 18px 0 0; }
 /* the one primary action per screen: foil edge */
-.k4-cta .btn.blue, .k4-abox #f .btn.blue, .k4-sh-end .btn.blue { border: 1.5px solid transparent; color: var(--ink-btn-fg); background: linear-gradient(var(--ink-btn), var(--ink-btn)) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
+/* .k4-pri (ui4-pages.css) carries the foil; keep it on hover, where ui25's dark .btn.blue:hover would repaint it */
+.view .btn.blue.k4-pri:hover { background: linear-gradient(var(--porcelain), var(--porcelain)) padding-box, var(--foil) border-box; box-shadow: 0 14px 40px -16px rgba(169, 173, 255, .6); }
 .k4-abox input:not([type=checkbox]):focus { border: 1px solid transparent; outline: none; box-shadow: none; background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; animation: h3spin 6s linear infinite; }
 /* cheaper-than-official: hairline ledger, saving as plain text */
 #vs .tbl { font-size: 14px; }
@@ -113,8 +114,8 @@
 .k4-end .k4-abox { border: 0; border-radius: 0; background: none; padding: 0; }
 .k4-end .auth-inline .card { background: none; border: 0; box-shadow: none; padding: 0; }
 /* page that failed to load (e.g. receipt not found): plain statement, no alert box */
-.k4-fail { padding: 88px 0 120px; max-width: 34em; } .k4-fail .k4-h2 { overflow-wrap: anywhere; }
-@media (max-width: 860px) { .k4-fail { padding: 48px 0 80px; } .k4-fail .k4-cta .btn { flex: 0 1 auto; } }
+.k4-fail { margin-top: 72px; padding: 32px 0 120px; border-top: 1px solid var(--hair); max-width: 34em; } .k4-slow { margin-top: 24px; padding-bottom: 0; } .k4-fail > p { margin: 0; } .k4-fail .k4-h2 { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .k4-fail { margin-top: 40px; padding: 24px 0 80px; } .k4-fail .k4-cta .btn { flex: 0 1 auto; } }
 /* loading skeleton: hairline lines, no boxes */
 .skel { gap: 16px; padding-top: 48px; }
 .skel .sk { border-radius: 2px; }
@@ -141,4 +142,4 @@
   .k4-sh-head { padding-top: 32px; } .k4-sh-end .btn { width: 100%; }
   .k4-nf { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 40px 0 96px; align-content: center; min-height: calc(100vh - 360px); }
 }
-@media (prefers-reduced-motion: reduce) { .k4-caret, .k4-live .sc-bar::before, .k4-term .dl-step:last-of-type::after, .k4-end::before, .k4-home .showcase.k4-live, .k4-cta .btn.blue, .k4-abox #f .btn.blue, .k4-sh-end .btn.blue, .k4-abox input:focus, .skel .sk.b::before, .skel .sk.b::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .k4-caret, .k4-live .sc-bar::before, .k4-term .dl-step:last-of-type::after, .k4-end::before, .k4-home .showcase.k4-live, .k4-abox input:focus, .skel .sk.b::before, .skel .sk.b::after { animation: none !important; } }
