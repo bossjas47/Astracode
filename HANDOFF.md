@@ -136,6 +136,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 1. **Kimi K3.1 Pro (model id 83) ทดสอบแล้วไม่ผ่าน ยังปิดอยู่ (`active=0`):**
    - ผลจาก cron 05:00 UTC 6 ธ.ค.: ไม่ผ่านทั้ง 4 ข้อ ผู้ให้บริการตอบ `400 This model is unavailable on the selected Channel.` ค่าใช้จ่าย ฿0
    - ค่าตั้ง: `api_model=kimi-k3.1-pro`, `base_url=https://api.maxplus-ai.cc/uncensored-models/v1`, `key_name=UNCEN_KEY`
+   - 05:2x UTC ย้ายไปช่องทาง `https://api.maxplus-ai.cc/chinese-specials/v1` + `CN_KEY` (ช่องเดียวกับ GLM 5.4, MiniMax M4, Qwen 4 Max) แล้วตั้งคิวทดสอบใหม่ให้ cron 06:00 UTC · ถ้ายังไม่ผ่าน ย้อนค่าเดิมได้ด้วย `UPDATE models SET base_url='https://api.maxplus-ai.cc/uncensored-models/v1', key_name='UNCEN_KEY' WHERE id=83`
    - **สาเหตุ:** ช่องทาง uncensored-models ของ MaxPlus ไม่มีโมเดลนี้ ต้องถาม MaxPlus ว่า Kimi K3.1 Pro อยู่ช่องทาง (`base_url`) ไหน ใช้ชื่อ `api_model` อะไร และต้องใช้ key ไหน แล้วแก้ค่าตั้งในหลังบ้าน ถ้าเปลี่ยน key หรือ host ต้องให้เจ้าของทำ
    - **ทดสอบซ้ำ:** กดปุ่ม "ทดสอบ" ในหลังบ้าน หรือตั้งคิว `settings.model_probe='83'` แล้วรอ cron รอบถัดไปแล้วอ่าน `settings.model_probe_result`
    - **ถ้าผ่านครบ:** `UPDATE models SET active=1 WHERE id=83` ห้ามแตะราคา (`price_in/out` ยังเป็น null และ `multiplier`=1 ให้แจ้งเจ้าของว่ายังไม่ได้ตั้งราคา)
