@@ -116,6 +116,8 @@ export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, 
 // pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
 export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法|This request was blocked as it seems to violate)/; // อันท้าย: pool Kiro ตอบ 200 ว่าคำขอผิดเงื่อนไข Anthropic (ตามด้วย 请开启新对话) กับงาน Harness ปกติ
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
+const NO_EXTRA = new Set(); // โมเดลที่ช่องทางไม่รับฟิลด์เสริม (thinking / enable_thinking / prompt_cache_key) เช่น Kimi บน chinese-specials ของ MaxPlus ตอบ 400 unsupported_parameter
+export const UNSUPPORTED_RE = /unsupported_parameter|parameters? (?:are|is) not supported|unrecognized request argument|unknown (?:field|parameter)|extra inputs are not permitted/i;
 // โมเดลแบบ abliterated (ถอดตัวกรองออกจากตัวโมเดล): ตอน context ยาว (100K+) ที่ temperature 1 มักหลุดเป็นภาษารัสเซีย/จีนมั่ว ๆ
 // (เคสลูกค้า 5 ธ.ค. ผ่าน Claude Code ที่ ~138K token) → บังคับค่าสุ่มต่ำลง + ย้ำภาษาใน system (ต่อท้าย system เดิม ไม่ทำ cache เสีย)
 export const isAbliterated = m => /abliterat/i.test(m?.api_model || '') || /(^|,)\s*uncen\s*(,|$)/i.test(m?.cats || '');
@@ -525,6 +527,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     const thinking = body.reasoning_effort || body.thinking?.type === 'enabled'; // โหมดคิดไม่รับพารามิเตอร์สุ่ม
     for (const k of ['seed', 'response_format', ...(thinking ? [] : ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'stop'])]) if (extra[k] !== undefined) body[k] = extra[k];
     if (abl && !NO_SAMPLING.has(m.id)) { body.temperature = Math.min(body.temperature ?? ABL_TEMP, ABL_TEMP); body.top_p = Math.min(body.top_p ?? ABL_TOP_P, ABL_TOP_P); } // ส่งแม้โหมดคิด: เครื่องที่รันโมเดลเอง (vLLM) ใช้ค่านี้จริง
+    const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
+    if (NO_EXTRA.has(m.id)) dropExtra();
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
     let res = await busyRetry(post);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
@@ -534,6 +538,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (res.status === 400 && m.effort === 'deepseek') { const t = await res.clone().text(); if (/must be passed back/i.test(t) && rcFill(body.messages)) res = await post(); } // ต้นทางบางราย (aihub) ยังบังคับแม้ปิดคิดแล้ว: ใส่ความคิดแทนที่ให้ข้อความ assistant ที่เรียกเครื่องมือแต่ไม่มีความคิด (ทั้งบทสนทนา) แล้วส่งใหม่
     if (res.status === 413 && shrinkBody(body.messages)) res = await post(); // ต้นทางจำกัดขนาดคำขอ (เช่น maxplus Uncen): ตัดรูปเก่าและผลเครื่องมือยาวในประวัติ แล้วส่งโมเดลเดิมซ้ำก่อนสลับตัวสำรอง
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
+    if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
