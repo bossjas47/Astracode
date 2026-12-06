@@ -1,21 +1,20 @@
-# ชั่วคราว: อ่านข้อมูลระบบ (error 400 ของโมเดล, เตือนยอดผู้ให้บริการ, ช่องทาง MaxPlus) ไม่มีข้อมูลลูกค้า
-name: System read (one-off)
+# ชั่วคราว: ย้าย Kimi K3.1 Pro (id 83 ยังปิดอยู่) ไปช่องทาง chinese-specials ของ MaxPlus แล้วตั้งคิวทดสอบ (ค่าตั้งระบบ ไม่แตะราคา ไม่มีข้อมูลลูกค้า)
+name: Kimi channel (one-off)
 on:
   push:
     branches: [ccr-84ca511c-jo3r38]
     paths: ['.github/workflows/d1-probe.yml']
 jobs:
-  read:
+  run:
     runs-on: ubuntu-latest
     steps:
-      - name: Read
+      - name: Move and queue
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
-          echo "== 400 since deploy"; $W "SELECT model_id, COUNT(*) n, MAX(substr(detail,1,140)) sample FROM events WHERE kind='error' AND created_at>1796529977000 AND model_id IN (35,41,42,77) GROUP BY model_id" | grep -E '"(model_id|n|sample)"' || true
-          echo "== 400 before deploy (7d)"; $W "SELECT model_id, COUNT(*) n FROM events WHERE kind='error' AND created_at BETWEEN 1796529977000-7*86400000 AND 1796529977000 AND model_id IN (35,41,42,77) AND detail LIKE '%400%' GROUP BY model_id" | grep -E '"(model_id|n)"' || true
-          echo "== fund alerts"; $W "SELECT key, n, reset FROM rate WHERE key LIKE 'kf:%'" | grep -E '"(key|n|reset)"' || true
-          echo "== key_funds set"; $W "SELECT length(value) len FROM settings WHERE key='key_funds'" | grep -E '"len"' || true
-          echo "== maxplus channels"; $W "SELECT DISTINCT base_url, key_name FROM models WHERE base_url LIKE '%maxplus%'" | grep -E '"(base_url|key_name)"' || true
+          echo "== chinese-specials models"; $W "SELECT id, name, api_model, active FROM models WHERE base_url LIKE '%chinese-specials%'" | grep -E '"(id|name|api_model|active)"' || true
+          $W "UPDATE models SET base_url='https://api.maxplus-ai.cc/chinese-specials/v1', key_name='CN_KEY' WHERE id=83 AND active=0" | grep -E '"changes"' || true
+          $W "INSERT OR REPLACE INTO settings (key,value) VALUES ('model_probe','83')" | grep -E '"changes"' || true
+          echo "== now"; $W "SELECT id, api_model, base_url, key_name, active FROM models WHERE id=83" | grep -E '"(id|api_model|base_url|key_name|active)"' || true
