@@ -30,6 +30,11 @@ iptables -A KYBER -d 10.0.0.0/8 -j REJECT
 iptables -A KYBER -d 172.16.0.0/12 -j REJECT
 iptables -A KYBER -d 192.168.0.0/16 -j REJECT
 iptables -C DOCKER-USER -i kyber0 -j KYBER 2>/dev/null || iptables -I DOCKER-USER -i kyber0 -j KYBER
+# เครื่องงานห้ามเปิดการเชื่อมต่อใหม่เข้าตัว VPS เอง (ssh, พอร์ตของบริการอื่น) · ตอบกลับคำขอที่ boxd ส่งเข้าไปยังผ่านได้
+iptables -N KYBER-IN 2>/dev/null || iptables -F KYBER-IN
+iptables -A KYBER-IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A KYBER-IN -j DROP
+iptables -C INPUT -i kyber0 -j KYBER-IN 2>/dev/null || iptables -I INPUT -i kyber0 -j KYBER-IN
 EOF
 chmod 755 /usr/local/sbin/kyber-fw
 cat > /etc/systemd/system/kyber-fw.service <<'EOF'
@@ -46,12 +51,25 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload; systemctl enable -q kyber-fw; systemctl restart kyber-fw
 
+# GVISOR=1: รันเครื่องงานใน gVisor (runsc) = root ในเครื่องงานไม่ได้คุยกับ kernel ของ VPS ตรง ๆ · จำค่าไว้ รันซ้ำไม่ต้องใส่
+# ต้องเปิดก่อนให้ลูกค้าที่ไม่รู้จักใช้ Kyber Box · restart docker = เครื่องงานที่เปิดอยู่ถูกปิด (ไฟล์ยังอยู่)
+if [ "${GVISOR:-}" = 1 ] && ! docker info 2>/dev/null | grep -q runsc; then
+  echo "== ติดตั้ง gVisor (runsc)"
+  curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor --yes -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" > /etc/apt/sources.list.d/gvisor.list
+  apt-get update -qq && apt-get install -y -qq runsc >/dev/null
+  runsc install && systemctl restart docker && systemctl restart kyber-fw
+fi
+if docker info 2>/dev/null | grep -q runsc && [ "${GVISOR:-1}" != 0 ]; then echo runsc > "$BASE/runtime"; else rm -f "$BASE/runtime"; fi
+RUNTIME=$(cat "$BASE/runtime" 2>/dev/null || true)
+[ -n "$RUNTIME" ] && echo "เครื่องงานใช้ gVisor" || echo "เครื่องงานใช้ Docker ธรรมดา (ยังไม่ควรเปิดให้ลูกค้าทั่วไป · เปิด gVisor: GVISOR=1 bash install.sh)"
+
 echo "== 4/5 ตัวจัดการเครื่อง (boxd)"
 [ -s "$BASE/token" ] || { openssl rand -hex 32 > "$BASE/token"; chmod 600 "$BASE/token"; }
 docker rm -f kyber-boxd >/dev/null 2>&1 || true
 docker run -d --name kyber-boxd --restart unless-stopped --network host \
   -v /var/run/docker.sock:/var/run/docker.sock -v "$DATA:$DATA" -v "$SRC/astracode/vps:/app:ro" \
-  -e BOX_TOKEN="$(cat "$BASE/token")" -e DATA="$DATA" -e CAP="$CAP" -e MEM_GB="$MEM_GB" -e CPUS="$CPUS" -e QUOTA_GB="$QUOTA_GB" \
+  -e BOX_TOKEN="$(cat "$BASE/token")" -e DATA="$DATA" -e CAP="$CAP" -e MEM_GB="$MEM_GB" -e CPUS="$CPUS" -e QUOTA_GB="$QUOTA_GB" -e RUNTIME="$RUNTIME" \
   --log-opt max-size=10m --log-opt max-file=2 node:22-slim node /app/boxd.js >/dev/null
 sleep 2; curl -fsS -H "x-box-token: $(cat "$BASE/token")" http://127.0.0.1:8787/health && echo
 

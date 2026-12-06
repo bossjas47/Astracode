@@ -18,6 +18,8 @@ const MEM = +process.env.MEM_GB || 4, CPUS = +process.env.CPUS || 2;
 const IDLE_MIN = +process.env.IDLE_MIN || 20;
 const QUOTA_GB = +process.env.QUOTA_GB || 10; // พื้นที่ต่อผู้ใช้ (งาน + ไดรฟ์)
 const NET = process.env.NET || 'kyber-net';
+const RUNTIME = process.env.RUNTIME || ''; // 'runsc' = gVisor: root ในเครื่องงานแตะ kernel ของ VPS ตรง ๆ ไม่ได้ (install.sh GVISOR=1)
+const LAYER_GB = +process.env.LAYER_GB || 5; // ไฟล์ที่เขียนนอก /work และ /drive (apt, pip, /tmp) ต่อเครื่อง
 
 // ---------- Docker Engine API ผ่าน /var/run/docker.sock ----------
 function docker(method, p, body) {
@@ -35,6 +37,11 @@ const cname = box => 'kb-' + box;
 const last = new Map(); // box → เวลาที่มีคำขอล่าสุด
 const starting = new Map(); // box → Promise ของการเปิดเครื่อง (กันเปิดซ้อน)
 
+const quotaSeen = new Map(); // user → { t, over } · du ทั้งโฟลเดอร์ช้า: ตรวจซ้ำไม่เกินนาทีละครั้งต่อผู้ใช้
+async function overQuota(user) {
+  const c = quotaSeen.get(user); if (c && Date.now() - c.t < 60e3) return c.over;
+  const over = await du(`${DATA}/u${user}`) > QUOTA_GB * 1e9; quotaSeen.set(user, { t: Date.now(), over }); return over;
+}
 const du = dir => new Promise(ok => execFile('du', ['-sb', dir], { timeout: 20000 }, (e, out) => ok(e ? 0 : +String(out).split(/\s/)[0] || 0)));
 
 async function portOf(name) {
@@ -46,7 +53,7 @@ async function portOf(name) {
 const hostPort = c => +(c.NetworkSettings.Ports?.['8080/tcp']?.[0]?.HostPort || 0) || null;
 async function portOf2(name) { for (let i = 0; i < 20; i++) { const c = await docker('GET', `/containers/${name}/json`); const p = hostPort(c); if (c.State.Running && p) return p; await new Promise(r => setTimeout(r, 250)); } throw new Error('container ไม่ยอมเปิด'); }
 
-async function running() { return (await docker('GET', '/containers/json?filters=' + encodeURIComponent(JSON.stringify({ label: ['kyber.box=1'] })))) || []; }
+async function running(size) { return (await docker('GET', `/containers/json?${size ? 'size=1&' : ''}filters=` + encodeURIComponent(JSON.stringify({ label: ['kyber.box=1'] })))) || []; }
 
 async function ensure(box, user) {
   const name = cname(box), have = await portOf(name);
@@ -54,14 +61,14 @@ async function ensure(box, user) {
   if ((await running()).length >= CAP) throw Object.assign(new Error('เครื่องเต็ม'), { status: 503 });
   const home = `${DATA}/u${user}`, work = `${home}/tasks/${box}`, drive = `${home}/drive`;
   fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(drive, { recursive: true });
-  if (await du(home) > QUOTA_GB * 1e9) throw Object.assign(new Error(`พื้นที่ของผู้ใช้นี้เต็ม (เกิน ${QUOTA_GB}GB) ลบไฟล์ในไดรฟ์หรืองานเก่าก่อน`), { status: 507 });
+  quotaSeen.delete(user); if (await overQuota(user)) throw Object.assign(new Error(`พื้นที่ของผู้ใช้นี้เต็ม (เกิน ${QUOTA_GB}GB) ลบไฟล์ในไดรฟ์หรืองานเก่าก่อน`), { status: 507 });
   await docker('POST', `/containers/create?name=${name}`, {
     Image: IMAGE, Env: ['WORK=/work', 'DRIVE=/drive', 'KEEP_WORK=1'], Labels: { 'kyber.box': '1', 'kyber.user': String(user) },
     ExposedPorts: { '8080/tcp': {} },
     HostConfig: {
       Binds: [`${work}:/work`, `${drive}:/drive`], PortBindings: { '8080/tcp': [{ HostIp: '127.0.0.1', HostPort: '' }] },
       Memory: MEM * 2 ** 30, MemorySwap: MEM * 2 ** 30, NanoCpus: CPUS * 1e9, PidsLimit: 2048, ShmSize: 512 * 2 ** 20,
-      NetworkMode: NET, SecurityOpt: ['no-new-privileges'], CapDrop: ['NET_RAW', 'MKNOD', 'AUDIT_WRITE'], RestartPolicy: { Name: 'no' },
+      NetworkMode: NET, ...(RUNTIME ? { Runtime: RUNTIME } : {}), SecurityOpt: ['no-new-privileges'], CapDrop: ['NET_RAW', 'MKNOD', 'AUDIT_WRITE'], RestartPolicy: { Name: 'no' },
       LogConfig: { Type: 'json-file', Config: { 'max-size': '5m', 'max-file': '1' } },
     },
   });
@@ -103,6 +110,8 @@ const server = http.createServer(async (req, res) => {
     if (!BOX_RE.test(box)) return send(res, 400, { error: 'bad box' });
     if (rest === '/_destroy') { await destroy(box); return send(res, 200, { ok: true }); }
     if (!USER_RE.test(user)) return send(res, 400, { error: 'bad user' });
+    if (rest === '/_purge') { await destroy(box); fs.rmSync(`${DATA}/u${user}/tasks/${box}`, { recursive: true, force: true }); quotaSeen.delete(user); return send(res, 200, { ok: true }); } // ลบงาน: ไฟล์งานบนดิสก์ไปด้วย (ไดรฟ์ส่วนตัวยังอยู่)
+    if (starting.has(box) || last.has(box)) { if (await overQuota(user)) { await destroy(box); return send(res, 507, { error: `พื้นที่ของผู้ใช้นี้เต็ม (เกิน ${QUOTA_GB}GB) ลบไฟล์ในไดรฟ์หรืองานเก่าก่อน` }); } } // เครื่องที่เปิดอยู่แล้วเขียนจนเกินโควตา
     last.set(box, Date.now());
     if (!starting.has(box)) starting.set(box, ensure(box, user).finally(() => starting.delete(box)));
     const port = await starting.get(box);
@@ -112,7 +121,8 @@ const server = http.createServer(async (req, res) => {
 
 // ปิดเครื่องที่ว่างนาน (ไม่มีคำขอ IDLE_MIN นาที และไม่มีงานรันอยู่) · ไฟล์ในดิสก์ยังอยู่ เปิดใหม่ได้ทันที
 async function reap() {
-  for (const c of await running().catch(() => [])) {
+  for (const c of await running(true).catch(() => [])) {
+    if (c.SizeRw > LAYER_GB * 1e9) { await destroy(c.Names[0].replace(/^\/kb-/, '')); continue; } // เขียนดิสก์ของ VPS นอกโฟลเดอร์งานจนเกิน: ปิดเครื่อง (ไฟล์งานยังอยู่)
     const box = c.Names[0].replace(/^\/kb-/, ''), seen = last.get(box) || c.Created * 1000;
     if (Date.now() - seen < IDLE_MIN * 60e3) continue;
     const port = hostPort({ NetworkSettings: { Ports: { '8080/tcp': c.Ports.filter(p => p.PrivatePort === 8080).map(p => ({ HostPort: p.PublicPort })) } } });
