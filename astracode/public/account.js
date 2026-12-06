@@ -38,17 +38,17 @@ PAGES.account = async function account() {
   await loadMe();
   const [w, mems, ud, tm] = await Promise.all([api('/wallet'), api('/memories'), api('/usage/daily'), api('/team').catch(() => ({ team: null }))]);
   const u = me.usage, refLink = `${location.origin}/login?ref=${me.ref_code}`;
-  page(nav() + `<div class="wrap acc" style="max-width:680px">
-    <section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
+  page(nav() + `<div class="wrap acc k4-acc">
+    <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
       <div class="acc-id"><h1>บัญชี</h1><p>${esc(me.email)}</p></div></section>
     <div class="acc-act">
       <a class="btn blue sm" href="/chat">${ic('msg', 'sm')} Open chat</a>
       <a class="btn out sm" href="/plans">${ic('layers', 'sm')} Plans / Top up</a>
       <button class="btn red sm" id="outTop">Log out</button>
-    </div>
+    </div></div>
     <nav class="acc-nav" aria-label="ส่วนในหน้านี้"><a href="#sec-limit">ลิมิต</a><a href="#sec-usage">การใช้งาน</a><a href="#sec-team">ทีม</a><a href="#sec-wallet">Wallet</a><a href="#sec-look">การแสดงผล</a><a href="#sec-ai">AI ของคุณ</a><a href="#sec-security">ความปลอดภัย</a><a href="#sec-data">ข้อมูล</a></nav>
 
-    ${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
+    <div class="k4-acc-sum${me.subs?.length > 1 ? ' subs' : ''}">${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
       <p class="muted" style="margin:-4px 0 12px;font-size:13.5px">แต่ละใบมีลิมิตของตัวเอง ใช้ใบหลักก่อน ใบไหนเต็มสลับไปใบถัดไปเอง · เลือกใบที่ใช้ได้ที่ปุ่มลิมิตบนแชต</p>
       ${me.subs.map(x => `<div class="sub-card${x.primary ? ' prim' : ''}"><div class="sub-h"><b>${esc(x.name)}</b>${x.primary ? '<span class="pill">ใบหลัก</span>' : ''}<span class="sp"></span><small class="muted">หมดอายุ ${when(x.expires)}</small></div>
         ${x.use4h === false ? '' : meterRow('รอบ 4 ชม.', x.pct4h, x.reset4h ? 'รีเซ็ต ' + when(x.reset4h) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}${meterRow('รอบเดือน', x.pctWeek, x.resetWeek ? 'รีเซ็ต ' + when(x.resetWeek) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก')}
@@ -60,10 +60,10 @@ PAGES.account = async function account() {
     <div class="acc-ov">
       <div class="acc-big"><span class="muted">Wallet</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
       <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'หมดอายุ ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'}</span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
-    </div>
+    </div></div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}</b><p class="muted" style="margin:4px 0 10px">คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">ดูแพลนรายปี</a></div>` : ''}
 
-    ${new Date().getMonth() === 11 || new Date().getMonth() === 0 ? `<a class="card acc-c" href="/recap${new Date().getMonth() === 0 ? '?year=' + (new Date().getFullYear() - 1) : ''}" style="display:flex;align-items:center;gap:10px;text-decoration:none"><b>สรุปปี ${new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()} ของคุณ</b><span class="muted">ดูตัวเลขการใช้งานทั้งปีและแชร์ให้เพื่อน</span></a>` : ''}
+    ${new Date().getMonth() === 11 || new Date().getMonth() === 0 ? `<a class="card acc-c k4-acc-recap" href="/recap${new Date().getMonth() === 0 ? '?year=' + (new Date().getFullYear() - 1) : ''}" style="display:flex;align-items:center;gap:10px;text-decoration:none"><b>สรุปปี ${new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()} ของคุณ</b><span class="muted">ดูตัวเลขการใช้งานทั้งปีและแชร์ให้เพื่อน</span></a>` : ''}
     <div class="card acc-c" id="sec-usage">${h3('การใช้งาน 30 วันล่าสุด')}${(me.model_credits || []).map(c => `<div class="ls-card acc-pack">${packMeter(c)}</div>`).join('')}${usageHTML(ud)}<div id="badges" style="margin-top:16px"></div></div>
 
     
@@ -150,7 +150,7 @@ PAGES.account = async function account() {
       <div class="row"><a class="btn out sm" href="/api/me/export" download>Download all data</a><a class="btn out sm" href="/support">Contact us</a><button class="btn out sm danger" id="del">Delete account</button></div>
       <div style="margin-top:16px"><div style="font-weight:600;margin-bottom:6px">นำเข้าแชตจาก ChatGPT / Claude</div><p class="muted" style="margin:0 0 8px">ChatGPT: Settings → Data controls → Export (ไฟล์ .zip) · Claude: Settings → Privacy → Export data · เลือกไฟล์ .zip หรือ conversations.json</p><label class="btn out sm" style="cursor:pointer">เลือกไฟล์<input type="file" id="impf" accept=".zip,.json,application/json,application/zip" hidden></label> <span id="impm" class="muted"></span></div></div>
 
-    <div class="band"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`);
+    <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`);
 
   const doOut = async () => { await api('/logout', { method: 'POST' }); me = null; go('/'); };
   $('#outTop').onclick = doOut;

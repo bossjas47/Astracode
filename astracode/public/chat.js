@@ -191,7 +191,7 @@ async function chatView(id) {
       <a class="icon-btn sm" href="/chat" data-new aria-label="แชตใหม่">${ic('newchat')}</a>
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="msgs" id="msgs"></div>
+      <div class="msgs" id="msgs"></div><aside class="k4-crail" id="crail" hidden></aside>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
         <div id="envpick" class="envpick"></div><form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
@@ -1255,10 +1255,26 @@ function renderAll() {
     : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div>
        <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; head(); renderRich(box); chatEnvDraw();
+  box.scrollTop = box.scrollHeight; head(); renderRich(box); chatEnvDraw(); crailDraw();
 }
+// แชตว่างบนจอกว้าง: ลิมิต · Wallet · แพลน · การ์ดที่ทำงาน ย้ายไปแถบขวา (มือถือคงเดิม: การ์ดอยู่เหนือช่องพิมพ์)
+const CRAIL_MQ = matchMedia('(min-width: 1200px)');
+function crailDraw() {
+  const rail = $('#crail'), pick = $('#envpick'), main = rail?.parentElement; if (!rail || !pick) return;
+  const on = CRAIL_MQ.matches && !chat.msgs.length;
+  main.classList.toggle('k4-er', on); rail.hidden = !on;
+  if (!on) { if (pick.parentElement !== $('#f')?.parentElement) $('#f').before(pick); rail.innerHTML = ''; return; }
+  const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
+  rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
+    <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
+    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
+    <section class="k4-cr-env"><h2>ที่ทำงาน</h2></section>`;
+  rail.querySelector('.k4-cr-env').append(pick);
+  rail.querySelector('[data-crlim]').onclick = limitSheet;
+}
+CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
 function appendMsg(m) {
-  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) box.innerHTML = '';
+  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) { box.innerHTML = ''; crailDraw(); }
   box.insertAdjacentHTML('beforeend', msgHTML(m, chat.msgs.length - 1, true)); box.lastElementChild?.classList.add('enter');
   box.scrollTop = box.scrollHeight;
 }

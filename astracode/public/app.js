@@ -588,17 +588,16 @@ function dlBand() {
   const os = osName(), P = { win: ['Windows', '/download/desktop', 'Windows 10 / 11 · ไฟล์ .exe'], linux: ['Linux', '/download/desktop?os=linux', 'AppImage'] };
   const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => P[os] ? k !== os : k !== 'win'); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
   const feats = [['terminal', 'Agent ทำงานจนเสร็จ', 'แก้ไฟล์ รันคำสั่ง ทดสอบ แก้ซ้ำเองจนผ่าน เหมือน Claude Code'], ['cpu', 'คุมเมาส์ คีย์บอร์ด หน้าจอ', 'เปิดโปรแกรม คลิก พิมพ์ ใน Excel, Blender, เบราว์เซอร์ หยุดได้ทันทีด้วย Ctrl+Alt+Esc'], ['filetext', 'ทำไฟล์ Office ให้เลย', 'สร้าง Word, Excel, PowerPoint, PDF จากไฟล์ในโฟลเดอร์'], ['layers', 'ปลั๊กอิน MCP คลิกเดียว', 'คุมเบราว์เซอร์, GitHub, Google, ความจำถาวร ติดตั้ง Node.js ให้เอง'], ['smartphone', 'สั่งจากมือถือได้', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต'], ['bell', 'งานตั้งเวลา', 'เช่น สรุปยอดขายทุกเช้า 07:30 เป็น Excel']];
-  return `<div class="band dlband" id="download"><h2>แอป Kyber บนคอม</h2><p class="muted" style="text-align:center;margin:-8px auto 22px;max-width:620px">บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง</p>
-    <div class="dl-grid"><div class="dl-main">
-      <a class="btn blue dl-btn" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted" style="font-size:13px;margin:6px 0 14px">${main[2]} · ฟรี · อัปเดตเอง</div>
+  return `<section class="k4-sec dlband" id="download"><div><h2 class="k4-h2">แอป Kyber บนคอม</h2><p class="k4-sub">บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง</p>
+      <a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>
       ${os === 'mac' ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
-      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div>
-      <ul class="dl-feat">${feats.map(([i, t, d]) => `<li>${ic(i, 'sm')}<div><b>${t}</b><span class="muted">${d}</span></div></li>`).join('')}</ul></div>
-      <div class="showcase dl-shot" aria-hidden="true" inert><div class="sc-bar"><span class="sc-dots"><i></i><i></i><i></i></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
+      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
+    <div><div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+      <div class="showcase k4-live k4-term" aria-hidden="true" inert><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
         <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
           <div class="sc-a"><div class="dl-step"><b>✓</b> read_document <code>ใบเสร็จ/*.pdf</code> <small>32 ไฟล์</small></div><div class="dl-step"><b>✓</b> bash <code>python รวมยอด.py</code></div><div class="dl-step"><b>✓</b> make_document <code>สรุปใบเสร็จ-พ.ย.xlsx</code></div><div class="dl-step"><b>✓</b> computer <code>open excel · ตรวจสูตร</code></div><div class="dl-step"><b>✓</b> gmail_draft <code>ถึง บัญชี@บริษัท</code></div>
-          <p style="margin:10px 0 0">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง</p></div></div></div>
-    </div></div>`;
+          <p class="k4-tsum">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง<span class="k4-caret"></span></p></div></div></div>
+    </div></section>`;
 }
 // ---------- หน้าแรก ----------
 async function landing() {
@@ -607,62 +606,44 @@ async function landing() {
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา
   const vs = pr.models.filter(m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0).map(m => ({ m, pct: Math.round((1 - m.out / (m.official.out * usdRate())) * 100) })).filter(x => x.pct > 0).slice(0, 6);
   const vsRow = ({ m, pct }) => `<tr><td><b>${esc(m.name)}</b><div><span class="pill sale">ถูกกว่า <b>${pct}%</b></span></div></td><td class="vsp"><div>Input ${curSign()}${money(toCur(m.in))}<small class="muted"> · ทางการ ${curSign()}${money(toCur(m.official.in * usdRate()))}</small></div><div>Output ${curSign()}${money(toCur(m.out))}<small class="muted"> · ทางการ ${curSign()}${money(toCur(m.official.out * usdRate()))}</small></div></td></tr>`;
-  page(nav() + `<section class="hero"><div class="name">Kyber</div><p class="muted" style="margin:-6px auto 10px">สร้างโดย Hypatia · เดิมคือ AstraCode</p>
-    <h1>AI ทุกตัว<br><span class="h1-2">ที่ทำงานแทนคุณได้จริง</span></h1>
-    <p>Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
-    ${me ? `<div class="row" style="justify-content:center"><a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-dlgo>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>` : '<div id="homeAuth" class="home-auth"></div>'}
-    <div class="k25-row"><a class="k25-pill" href="/kyber35"><b>ใหม่</b>Kyber 3.5 Extra · เทียบโมเดล คุยด้วยเสียง →</a></div>
-    <a class="statusb" href="/status" id="stb" hidden></a>
-    <div class="showcase" aria-hidden="true" inert>
-      <div class="sc-bar"><span class="sc-dots"><i></i><i></i><i></i></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
-      <div class="sc-chat">
-        <div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
-        <div class="sc-a"><span class="sc-pill" style="margin-bottom:8px;display:inline-flex;gap:6px;align-items:center">${ic('sparkles', 'sm')} Thinking · 2 วินาที</span>
-          ${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0 for i in range(2, int(n**0.5) + 1))\n```')}
-        </div>
-      </div>
+  const feat = (t, d, h, tag) => `<${h ? `a href="${h}"` : 'div'} class="k4-it"><b>${t}${tag ? ' <span class="k4-tag">ใหม่</span>' : ''}</b><span>${d}</span></${h ? 'a' : 'div'}>`;
+  const grp = (h, items) => `<div class="k4-grp"><h3>${h}</h3><div class="k4-items">${items.map(x => feat(...x)).join('')}</div></div>`;
+  page(nav() + `<div class="k4-home"><section class="k4-hero k4-floor">
+    <div class="k4-hero-t"><h1 class="k4-h1"><span class="k4-split">AI ทุกตัว</span><br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
+    <p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
+    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
+    <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล คุยด้วยเสียง →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
+    <div class="showcase k4-live k4-hcard" aria-hidden="true" inert>
+      <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
+      <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
+        <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
     </div></section>
-    <div class="wrap">
-    <div class="band" id="feat"><h2>ทำอะไรได้บ้าง</h2><div class="fg">${[
-      ['layers', 'Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena'],
-      ['mic', 'คุยด้วยเสียง', 'พูดกับ AI ต่อเนื่องเหมือนโทรคุย ไม่ต้องกดส่ง'],
-      ['book', 'โหมดติวเตอร์', 'AI สอนทีละขั้น ให้ลองคิดเองก่อน แล้วปิดท้ายด้วยโจทย์'],
-      ['code', 'เขียนโค้ดบนเว็บ', 'ให้ AI แก้ไฟล์ รันผล แล้ว push ขึ้น GitHub ได้เลย', '/code'],
-      ['layers', 'Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'],
-      ['search', 'Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง'],
-      ['filetext', 'ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ'],
-      ['braces', 'API สำหรับนักพัฒนา', 'ใช้ทุกโมเดลผ่าน API แบบ OpenAI และ Anthropic หักจากลิมิตแพลนได้', '/developers'],
-      ['wallet', `จ่ายง่าย เห็นลิมิตชัด`, `PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`],
-    ].map(([i, t, d, h]) => `<${h ? `a href="${h}"` : 'div'} class="fi">${ic(i)}<b>${t}</b><span>${d}</span></${h ? 'a' : 'div'}>`).join('')}</div></div>
-    <div class="band" id="plans"><h2>แพลน</h2><div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}</div>
-    <p class="pl-all"><a href="/plans">ดูรายละเอียดและเทียบทุกแพลน →</a></p>
+    <section class="k4-sec" id="feat"><div><h2 class="k4-h2">ทำอะไรได้บ้าง</h2></div><div>
+      ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['คุยด้วยเสียง', 'พูดกับ AI ต่อเนื่องเหมือนโทรคุย ไม่ต้องกดส่ง', '', 1], ['โหมดติวเตอร์', 'AI สอนทีละขั้น ให้ลองคิดเองก่อน แล้วปิดท้ายด้วยโจทย์', '', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
+      ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
+      ${grp('สำหรับนักพัฒนา', [['เขียนโค้ดบนเว็บ', 'ให้ AI แก้ไฟล์ รันผล แล้ว push ขึ้น GitHub ได้เลย', '/code'], ['API สำหรับนักพัฒนา', 'ใช้ทุกโมเดลผ่าน API แบบ OpenAI และ Anthropic หักจากลิมิตแพลนได้', '/developers']])}
+      ${grp('จ่ายเงิน', [['จ่ายง่าย เห็นลิมิตชัด', `PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`]])}
+    </div></section>
+    <section class="k4-sec" id="plans"><div><h2 class="k4-h2">แพลน</h2><p class="k4-sub"><a href="/plans">ดูรายละเอียดและเทียบทุกแพลน →</a></p></div><div id="plansBox"><div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}</div></section>
     ${dlBand()}
-    ${vs.length ? `<div class="band" id="vs"><h2>ถูกกว่าซื้อ API ทางการ</h2><p class="muted" style="text-align:center;margin:-4px 0 14px">ราคาต่อ 1M token เทียบกับราคาทางการของเจ้าของโมเดล (คิดที่ $1 = ฿<b>${usdRate()}</b>)</p><div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ราคาต่อ 1M token</th></tr>${vs.map(vsRow).join('')}</table></div><p style="text-align:center;margin-top:12px"><a href="/pricing">ดูราคาทุกโมเดล ›</a></p></div>` : ''}
-    <div class="band"><h2>ทีม AI ทำงานแทนคุณ</h2><p class="muted" style="text-align:center;margin:-4px 0 14px">สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งทางอีเมล</p><div class="grid demos" aria-hidden="true" inert>
-      <div class="tile demo"><div class="dm-h">${ic('code', 'sm')} ทีม Agent · โหมด Code</div><div class="dm-q">ทำเว็บร้านกาแฟ หน้าแรก เมนู และฟอร์มติดต่อ</div>
-        <div class="dm-row lead"><b>หัวหน้า</b><span>แบ่งงาน 3 ชิ้น</span></div>
-        ${[['หน้าแรก', 'index.html', 1], ['หน้าเมนู', 'menu.html', 2], ['ฟอร์มติดต่อ', 'contact.html', 3]].map(([t, f, i]) => `<div class="dm-row w" style="--i:${i}"><b>ลูกทีม</b><span>${t} <small>${f}</small></span><i class="dm-bar"><i></i></i><em>✓</em></div>`).join('')}
-        <div class="dm-row rv"><b>ผู้ตรวจ</b><span>ตรวจรวม แก้ลิงก์เมนู 1 จุด · เสร็จ</span></div></div>
-      <div class="tile demo"><div class="dm-h">${ic('search', 'sm')} Deep research · แชต</div><div class="dm-q">เปรียบเทียบรถยนต์ไฟฟ้าราคาไม่เกิน 1 ล้านในไทย</div>
-        ${[['ราคาและรุ่น', 6], ['สถานีชาร์จ', 4], ['ต้นทุนต่อเดือน', 5]].map(([t, n], i) => `<div class="dm-row w" style="--i:${i + 1}"><b>ค้น</b><span>${t} <small>${n} แหล่ง</small></span><i class="dm-bar"><i></i></i><em>✓</em></div>`).join('')}
-        <div class="dm-rep"><i></i><i></i><i></i><small>รายงานพร้อมอ้างอิง [1]–[15]</small></div></div>
-    </div></div>
-    <div class="band"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>
-    <div class="band"><h2>คำถามที่พบบ่อย</h2>${faqHTML()}</div>
-    ${posts.length ? `<div class="band"><h2>บทความล่าสุด</h2><div class="grid">${posts.slice(0, 3).map(postTile).join('')}</div></div>` : ''}
+    ${vs.length ? `<section class="k4-sec" id="vs"><div><h2 class="k4-h2">ถูกกว่าซื้อ API ทางการ</h2><p class="k4-sub">ราคาต่อ 1M token เทียบกับราคาทางการของเจ้าของโมเดล (คิดที่ $1 = ฿<b>${usdRate()}</b>)</p><p class="k4-sub"><a href="/pricing">ดูราคาทุกโมเดล ›</a></p></div><div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ราคาต่อ 1M token</th></tr>${vs.map(vsRow).join('')}</table></div></section>` : ''}
+    <section class="k4-sec"><div><h2 class="k4-h2">ติดตั้งลงมือถือ</h2></div><div class="k4-inst">${installHTML()}</div></section>
+    <section class="k4-sec"><div><h2 class="k4-h2">คำถามที่พบบ่อย</h2></div><div class="k4-faq">${faqHTML()}</div></section>
+    ${posts.length ? `<section class="k4-sec"><div><h2 class="k4-h2">บทความล่าสุด</h2></div><div class="grid">${posts.slice(0, 3).map(postTile).join('')}</div></section>` : ''}
+    <section class="k4-end${me ? '' : ' k4-end-auth'}" id="start"><div><h2>เริ่มใช้ได้เลยวันนี้ <span>ไม่ต้องใช้บัตรเครดิต</span></h2><div class="k4-cta"><a class="btn out" href="/plans">ดูแพลนทั้งหมด</a></div></div>${me ? '' : '<div id="homeAuth" class="home-auth"></div>'}</section>
     ${footer()}</div>`);
   api('/status').then(d => { // สรุปสถานะโมเดลใต้ปุ่ม (ไม่รอก่อนวาดหน้า)
     const b = $('#stb'); if (!b || !d?.models?.length) return; const bad = d.models.filter(m => m.state !== 'ok').length;
     b.className = 'statusb ' + (bad ? 'warn' : 'ok'); b.innerHTML = bad ? `● โมเดลมีปัญหา <b>${bad}</b> ตัว · ดูสถานะ` : '● ทุกโมเดลทำงานปกติ'; b.hidden = false;
   }).catch(() => {});
-  app.querySelectorAll('[data-dlgo]').forEach(a => a.onclick = e => { e.preventDefault(); $('#download')?.scrollIntoView({ behavior: 'smooth' }); });
+  app.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
   if (location.hash === '#download') setTimeout(() => $('#download')?.scrollIntoView(), 300);
   const plBtn = $('a[href="#plans"]'); if (plBtn) plBtn.onclick = e => { e.preventDefault(); $('#plans')?.scrollIntoView({ behavior: 'smooth' }); };
   // สลับสกุลเงิน: วาดใหม่เฉพาะส่วนแพลนกับตารางเทียบ ไม่โหลดทั้งหน้า (กันหน้าสะดุด/ภาพแตกบนมือถือ)
   const bindCur = () => app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => {
     localStorage.setItem('cur', b.dataset.cur);
     const y = scrollY;
-    $('#plans').innerHTML = `<h2>แพลน</h2><div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}`;
+    $('#plansBox').innerHTML = `<div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}`;
     bindCur(); scrollTo(0, y);
   });
   bindCur();
@@ -671,14 +652,12 @@ async function landing() {
   if (!me && $('#homeAuth')) auth($('#homeAuth')); // ยังไม่ล็อกอิน: ฟอร์มเข้าสู่ระบบ/สมัครอยู่บนหน้าแรกเลย
 }
 
-// ลูกเล่นหน้าแรก: แสงตามเมาส์ที่ hero และขอบการ์ด, เลื่อนแล้วค่อยๆ โผล่ (ปิดเองเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว)
+// ลูกเล่นหน้าแรก: แสงตามเมาส์ที่ขอบการ์ด, เลื่อนแล้วค่อยๆ โผล่ (ปิดเองเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว)
 function homeFx() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const hero = $('.hero');
-  hero?.addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); hero.style.setProperty('--hx', e.clientX - r.left + 'px'); hero.style.setProperty('--hy', e.clientY - r.top + 'px'); });
   app.addEventListener('pointermove', e => { const t = e.target.closest?.('.tile'); if (!t) return; const r = t.getBoundingClientRect(); t.style.setProperty('--mx', e.clientX - r.left + 'px'); t.style.setProperty('--my', e.clientY - r.top + 'px'); });
   const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { threshold: .12 });
-  app.querySelectorAll('.wrap > .band').forEach(b => { b.classList.add('rv'); io.observe(b); });
+  app.querySelectorAll('.k4-home > .k4-sec').forEach(b => { b.classList.add('rv'); io.observe(b); });
 }
 
 // ---------- เข้าสู่ระบบ / สมัคร / ลืมรหัส / 2FA ----------
@@ -711,8 +690,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap'}">${host && tabs ? '' : `<h1>${title[mode]}</h1>`}
-      ${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Log in</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">Sign up</button></div>` : ''}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth'}">${host && tabs ? '' : `<div class="k4-auth-t"><h1>${title[mode]}</h1>${host ? '' : '<p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม</p>'}</div>`}
+      <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Log in</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">Sign up</button></div>` : ''}
       <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="/api/oauth/line${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
@@ -721,7 +700,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="btn out" id="pkl" style="width:100%;margin-top:10px">เข้าสู่ระบบด้วย Passkey</button>' : ''}
       ${mode === 'login' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="forgot">ลืมรหัสผ่าน?</a></p>' : ''}
       ${!tabs && mode !== 'verify' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="login">กลับไปเข้าสู่ระบบ</a></p>' : ''}
-      ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div>`;
+      ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div></div>`;
     if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else page(nav() + html);
     (host || app).querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.preventDefault(); mode = b.dataset.m; msg = ''; draw(); });
     if (site.turnstile && $('#cft')) { // กันบอท (เปิดเมื่อแอดมินตั้ง Turnstile)
@@ -1632,7 +1611,7 @@ function setUrl(p, replace) {
 }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
-  notfound: () => page(nav() + `<section class="hero" style="padding:96px 0 32px"><div class="name">404</div><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="row" style="justify-content:center;margin-top:16px"><a class="btn blue" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></section>${footer()}`),
+  notfound: () => page(nav() + `<div class="k4-home"><section class="k4-nf k4-floor"><div class="k4-nf-n" aria-hidden="true">404</div><div><h1 class="k4-h1">ไม่พบหน้านี้</h1><p class="k4-lead">ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4-cta"><a class="btn blue" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></div></section>${footer()}</div>`),
   home: () => landing(),
   login: () => me ? go(safeNext(qs().get('next'))) : auth(),
   terms, // plans / pricing ลงทะเบียนใน shop.js
@@ -1641,12 +1620,12 @@ const PAGES = {
     if (!tok) return go('/');
     const d = await api('/share/' + encodeURIComponent(tok));
     document.title = d.title + ' · Kyber';
-    page(nav() + `<div class="wrap" style="max-width:780px;padding-bottom:64px">
-      <section class="hero" style="padding:40px 0 20px"><div class="name">Kyber</div><h1>${esc(d.title)}</h1><p>${when(d.created_at)} · แชตที่แชร์</p></section>
+    page(nav() + `<div class="wrap k4-share">
+      <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · แชตที่แชร์</p></header>
       <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user'
         ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
         : `<div class="msg ai"><div class="b">${md(m.content)}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
-      <div style="text-align:center;margin-top:32px"><a class="btn blue" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
+      <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
       ${footer()}</div>`);
     app.querySelectorAll('.cp-code').forEach(b => b.onclick = () => copy(b.closest('.code').querySelector('code').textContent, b)); renderRich();
   },

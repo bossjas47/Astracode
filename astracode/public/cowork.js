@@ -48,7 +48,7 @@ async function coworkView(id) {
       </form>
       <p class="cw-foot muted">AI อาจผิดพลาดได้ ตรวจผลงานสำคัญก่อนใช้ทุกครั้ง</p>
     </section>
-    <aside class="cw-side" id="cwside">
+    <aside class="cw-side" id="cwside"><section class="k4-cwenv" id="cwenvs"><h3>ที่ทำงาน</h3></section>
       <details open><summary>Progress</summary><div id="cwprog" class="cw-prog"><p class="muted">ขั้นตอนจะขึ้นที่นี่ระหว่างทำงาน</p></div></details>
       <details open><summary>Artifacts</summary><div id="cwart"><p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p></div></details>
       <details open><summary>Context</summary><div id="cwctx"></div></details>
@@ -80,11 +80,14 @@ function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: �
 }
 // ที่ทำงาน: งานใหม่ = การ์ด 3 ใบ (Kyber Cloud ถูกเลือก · เลือกอื่น = ไปเริ่มแชตแบบนั้น พาข้อความที่พิมพ์ไปด้วย)
 // งานที่เริ่มแล้ว = ป้าย Kyber Cloud มีกุญแจ · แตะ = เริ่ม session ใหม่ (เลือกพาบริบทไปได้)
+const CWR_MQ = matchMedia('(min-width: 1200px)');
+CWR_MQ.addEventListener?.('change', () => { if ($('#cwpick')) cwEnvDraw(); });
 function cwEnvDraw() {
   const pick = $('#cwpick'), badge = $('#cwenvb'); if (!pick || !badge) return;
   const locked = !!CW.id || !!CW.busy;
   badge.innerHTML = locked ? envBadgeHTML('cloud', 'cwenvbtn') : '';
   pick.hidden = locked; pick.innerHTML = locked ? '' : envCardsHTML('cloud', ['chat', 'pc', 'cloud']);
+  if (!locked && CWR_MQ.matches) $('#cwenvs')?.append(pick); else if (pick.parentElement?.id === 'cwenvs') $('#cwform').before(pick); // จอกว้าง: การ์ดไปอยู่แถบขวา
   if (!locked) bindEnvCards(pick, async k => { const t = $('#cwt')?.value.trim(); await chatNewOn(k, false); if (t) prefill('#t', t); });
   else $('#cwenvbtn').onclick = () => envNewSheet('cloud', ['chat', 'pc', 'cloud'], async (k, carry) => {
     const text = carry ? carryText(CW.ev.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text }))) : '';
@@ -95,7 +98,7 @@ function cwEnvDraw() {
 function cwHello() {
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
   $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div>${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2><p class="muted">${CW.local ? 'AI ทำงานในโฟลเดอร์ที่คุณเลือกบนเครื่องนี้ ถามก่อนรันคำสั่งเสี่ยง' : 'แนบไฟล์แล้วสั่งงาน AI วางแผน ทำทีละขั้นในเครื่องเสมือนของคุณ และส่งผลเป็นไฟล์'}</p>
-    <div class="cw-tpl">${CW_TPL.filter(x => CW.local || x[0] !== 'folder').map(([i, n, p], k) => `<button type="button" data-cwtpl="${k}">${ic(i, 'sm')}<b>${esc(n)}</b><small>${esc(p.slice(0, 60))}…</small></button>`).join('')}</div></div>`;
+    <div class="cw-tpl">${CW_TPL.filter(x => CW.local || x[0] !== 'folder').map(([i, n, p], k) => `<button type="button" data-cwtpl="${k}">${ic(i, 'sm')}<b>${esc(n)}</b><small>${esc(p)}</small></button>`).join('')}</div></div>`;
   $('#cwmsgs').onclick = e => { const b = e.target.closest('[data-cwtpl]'); if (b) { const t = $('#cwt'); t.value = CW_TPL[+b.dataset.cwtpl][2] + ' '; t.focus(); t.oninput(); } };
   cwPanels();
 }

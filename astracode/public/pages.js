@@ -1,6 +1,8 @@
 // Kyber: หน้า API นักพัฒนา, ติดต่อเรา, บล็อก, สถานะระบบ, ใบเสร็จ
 const pre = code => `<div class="code"><div class="code-h"><span>${code[0]}</span><button class="cp-code">Copy</button></div><pre><code>${esc(code[1])}</code></pre></div>`;
 const bindCopy = () => app.querySelectorAll('.cp-code').forEach(b => b.onclick = () => copy(b.closest('.code').querySelector('code').textContent, b));
+// Kyber 4 ledger: heading column left, content right
+const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div><h2 class="k4-h2">${h}</h2>${sub ? `<div class="k4-sub">${sub}</div>` : ''}</div><div>${body}</div></section>`;
 
 // ---------- API สำหรับนักพัฒนา ----------
 PAGES.developers = async () => {
@@ -357,15 +359,16 @@ PAGES.status = async () => {
 PAGES.receipt = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const r = await api('/receipt/' + (+qs().get('id') || 0)), b = r.business;
-  page(`<div class="receipt"><div class="row no-print" style="margin-bottom:16px"><a href="/plans">← กลับ</a><span class="sp"></span><button class="btn blue sm" id="pr">Print / Save PDF</button></div>
+  page(`<div class="receipt k4-rcpt"><div class="row no-print k4-rcpt-bar"><a href="/plans">← กลับ</a><span class="sp"></span><button class="btn blue sm" id="pr">Print / Save PDF</button></div>
     <div class="paper"><div class="row"><div><h1>${esc(b.business_name || 'Kyber')}</h1>${b.business_address ? `<p>${esc(b.business_address).replace(/\n/g, '<br>')}</p>` : ''}${b.business_tax_id ? `<p>เลขประจำตัวผู้เสียภาษี ${esc(b.business_tax_id)}</p>` : ''}</div>
-      <span class="sp"></span><div style="text-align:right"><h2>ใบเสร็จรับเงิน</h2><p>เลขที่ ${esc(r.no)}<br>วันที่ ${new Date(r.date).toLocaleDateString(LOC, { dateStyle: 'long' })}</p></div></div>
-      <p><b>ลูกค้า</b> ${r.buyer?.name ? `${esc(r.buyer.name)}<br>${r.buyer.address ? esc(r.buyer.address).replace(/\n/g, '<br>') + '<br>' : ''}${r.buyer.tax_id ? 'เลขประจำตัวผู้เสียภาษี ' + esc(r.buyer.tax_id) + '<br>' : ''}<span class="muted">${esc(r.email)}</span>` : esc(r.email)}</p>
+      <span class="sp"></span><div style="text-align:right"><h2>ใบเสร็จรับเงิน</h2><p>เลขที่ ${esc(r.no)}</p></div></div>
+      <div class="k4-rcpt-meta"><div><small class="muted">ลูกค้า</small><p>${r.buyer?.name ? `${esc(r.buyer.name)}<br>${r.buyer.address ? esc(r.buyer.address).replace(/\n/g, '<br>') + '<br>' : ''}${r.buyer.tax_id ? 'เลขประจำตัวผู้เสียภาษี ' + esc(r.buyer.tax_id) + '<br>' : ''}<span class="muted">${esc(r.email)}</span>` : esc(r.email)}</p></div>
+        <div><small class="muted">วันที่</small><p>${new Date(r.date).toLocaleDateString(LOC, { dateStyle: 'long' })}</p></div></div>
       <table><tr><th>รายการ</th><th style="text-align:right">จำนวนเงิน</th></tr>
         <tr><td>${esc(r.item)}</td><td style="text-align:right">฿${baht(r.amount + (r.discount || 0))}</td></tr>
         ${r.discount ? `<tr><td>ส่วนลด${r.coupon ? ` (${esc(r.coupon)})` : ''}</td><td style="text-align:right">-฿${baht(r.discount)}</td></tr>` : ''}
         <tr class="tot"><td>รวมทั้งสิ้น</td><td style="text-align:right">฿${baht(r.amount)}</td></tr></table>
-      <p class="muted">ชำระแล้ว · ขอบคุณที่ใช้บริการ</p><p class="muted" style="font-size:12px">Kyber สร้างโดย Hypatia · © 2026 Hypatia</p></div>
+      <div class="k4-rcpt-f"><p class="muted">ชำระแล้ว · ขอบคุณที่ใช้บริการ</p><p class="muted" style="font-size:12px">Kyber สร้างโดย Hypatia · © 2026 Hypatia</p></div></div>
     ${r.mine ? `<details class="card no-print" style="margin-top:16px"><summary><b>ออกในนามบริษัท</b> <span class="muted">ใส่ชื่อ ที่อยู่ และเลขผู้เสียภาษีของผู้ซื้อ (ใช้กับใบเสร็จทุกใบ)</span></summary>
       <form id="bif" class="sheet-form" style="margin-top:10px"><input name="name" maxlength="120" placeholder="ชื่อบริษัท / ผู้ซื้อ" value="${esc(r.buyer?.name || '')}"><textarea name="address" rows="2" maxlength="400" placeholder="ที่อยู่">${esc(r.buyer?.address || '')}</textarea><input name="tax_id" inputmode="numeric" maxlength="20" placeholder="เลขประจำตัวผู้เสียภาษี 13 หลัก" value="${esc(r.buyer?.tax_id || '')}"><button class="btn blue sm">บันทึก</button></form>
       <p class="muted" style="font-size:12.5px">เอกสารนี้เป็นใบเสร็จรับเงิน ไม่ใช่ใบกำกับภาษี</p></details>` : ''}</div>`);
@@ -748,16 +751,13 @@ PAGES.recap = async () => {
   const link = `${location.origin}/login?ref=${encodeURIComponent(r.ref || me.ref_code || '')}`;
   const stats = [[n(r.requests), 'ครั้งที่ใช้ AI'], [tok, 'token ที่ประมวลผล'], [n(r.active_days), 'วันที่เข้ามาใช้'], [n(r.streak), 'วันติดกันมากสุด'],
     ...(r.chats ? [[n(r.chats), 'แชต']] : []), ...(r.images ? [[n(r.images), 'รูปที่สร้าง']] : []), ...(r.agent_tasks ? [[n(r.agent_tasks), 'งาน Agent']] : []), ...(r.videos ? [[n(r.videos), 'วิดีโอ']] : [])].slice(0, 6);
-  if (!r.requests) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>สรุปปี ${r.year}</h1><p>ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p></section><a class="btn blue" href="/chat">เริ่มแชต</a></div>`);
-  page(nav() + `<div class="wrap rc" style="max-width:620px">
-    <section class="hero" style="padding:44px 0 12px"><h1>สรุปปี ${r.year} ของคุณ</h1><p class="muted">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p></section>
+  if (!r.requests) return page(nav() + `<div class="wrap k4-rc k4-rc-empty"><section><h1 class="k4-h1">สรุปปี ${r.year}</h1><p class="k4-lead">ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p><a class="btn blue k4-rc-go" href="/chat">เริ่มแชต</a></section></div>`);
+  page(nav() + `<div class="wrap rc k4-rc"><div class="k4-rc-g">
+    <section class="k4-rc-l"><h1 class="k4-h1">สรุปปี ${r.year} <span class="mut">ของคุณ</span></h1><p class="k4-lead">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p>
+    <div class="row k4-rc-act"><button class="btn blue k4-rc-go" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
+    <p class="muted k4-rc-note">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></section>
     <div class="rc-card"><div class="rc-g">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
-    ${r.top_models.length ? `<div class="rc-m"><small>โมเดลที่ใช้บ่อย</small>${r.top_models.map((m, i) => `<div><i>${i + 1}</i>${esc(m.name)}<em>${n(m.n)} ครั้ง</em></div>`).join('')}</div>` : ''}</div>
-    <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap"><button class="btn blue" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
-    <p class="muted" style="font-size:13px;margin-top:10px">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></div>
-    <style>.rc-card{border-radius:22px;padding:22px;background:linear-gradient(rgb(var(--bg1)),rgb(var(--bg1))) padding-box,conic-gradient(from 210deg,#7fe3f2,#a9adff,#f2a3cf,#f6dca0,#7fe3f2) border-box;border:1.5px solid transparent}
-    .rc-g{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}.rc-g b{display:block;font:700 32px/1.1 var(--display);letter-spacing:-.5px}.rc-g span{font-size:13.5px;color:rgba(var(--ov),.6)}
-    .rc-m{margin-top:20px;border-top:1px solid var(--hair);padding-top:14px}.rc-m small{color:rgba(var(--ov),.6)}.rc-m div{display:flex;gap:10px;align-items:baseline;padding:6px 0}.rc-m i{font-style:normal;color:rgba(var(--ov),.6);width:14px}.rc-m em{margin-left:auto;font-style:normal;color:rgba(var(--ov),.6);font-size:13px}</style>`);
+    ${r.top_models.length ? `<div class="rc-m"><small>โมเดลที่ใช้บ่อย</small>${r.top_models.map((m, i) => `<div><i>${i + 1}</i>${esc(m.name)}<em>${n(m.n)} ครั้ง</em></div>`).join('')}</div>` : ''}</div></div></div>`);
   const draw = async () => {
     await document.fonts?.ready; const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
