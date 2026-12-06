@@ -1,4 +1,4 @@
-import { claudeCreditLeft, isClaudeEco, modelCreditIds, packTokensOf, useClaudeCredit, useModelCredit } from './credits.js';
+import { claudeCreditLeft, isClaudeEco, modelCreditIds, modelCreditLeft, packTokensOf, payModelCredit, useClaudeCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, fallbackFor, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
@@ -10,6 +10,8 @@ import { status } from './jobs.js';
 // ---------- API สำหรับนักพัฒนา: /v1/models, /v1/chat/completions (แบบ OpenAI) คิดเงินจาก wallet ----------
 export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 7); // เดือนตามเวลาไทย เช่น 2026-11
 export const WALLET_SLOTS = 8;
+// ต้นทุน input โดยประมาณของคำขอ (บาท): ตัวอักษร ÷ 4 = token แบบไม่เกินจริง (ภาษาไทย/โค้ดได้ token มากกว่านี้)
+export const estInCost = (m, b) => { const n = JSON.stringify(b?.messages ?? b?.input ?? '').length + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
 // ความยาวบทสนทนาแบบไม่นับข้อมูลรูป (base64): รูปหน้าจอ 1 รูป = 1-3 ล้านตัวอักษร แต่ใช้ ~1-2K token · นับรูปละ 8,000 ตัวอักษรแทน
 export const histChars = h => JSON.stringify(h, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(8000) : v; }).length;
@@ -199,7 +201,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     Object.assign(m, fresh); // ราคา/ตั้งค่าล่าสุดเสมอ
     if (reqCapped) return fail(`${m.name} reached its request cap (${m.req_cap} per 4 hours).`, 429, 'rate_limit_error');
     let billingMode = 'wallet';
-    if (mcIds.has(m.id) && isCall) billingMode = 'mcredit'; // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet
+    // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet · คำขอที่ค่า input อย่างเดียวเกินเครดิตที่เหลือ ไปใช้แพลน/Wallet แทน (กันใช้เกินแพ็ก)
+    if (mcIds.has(m.id) && isCall && (await modelCreditLeft(env, k.id, m.id)) >= estInCost(m, b)) billingMode = 'mcredit';
     const ccOk = onPlan && isClaudeEco(m) && (await claudeCreditLeft(env, k.id)).left > 0; // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
     if (billingMode === 'mcredit') { /* ไม่ตรวจลิมิตแพลน/Wallet */ }
     else if (onPlan && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first()).n < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
@@ -323,8 +326,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const finalU = f0 && (flag || failed) ? { ...f0, flag: [flag, f0.flag && flag ? 'est' : f0.flag, failed && 'refund', partOut && 'outonly'].filter(Boolean).join('+') } : f0;
       if (bigFp && (failed || (f0 && !(f0.out > 1) && outChars <= 2))) await limited(env, bigFp, 1e9, BIG_RETRY_MS).catch(() => {}); // นับครั้งที่ prompt ใหญ่ชุดนี้ล้ม (ต้นทางคิดเงินไปแล้ว)
       const billU = partOut ? { fresh: 0, read: 0, write: 0, out: Math.min(f0.out, Math.ceil(outChars / 2)) } : null; // out ไม่เกินตัวอักษรที่ส่งจริง/2
-      const charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'free' ? { units: activeModel.id !== m.id || finalU.fresh + finalU.read + finalU.write >= FREE_CTX, wallet: null, plan, src: 'api', billU } : billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api', billU } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true, billU } : { units: false, wallet: 'api', plan, src: 'api', billU });
-      if (finalU && !failed && billingMode === 'mcredit') { const taken = await useModelCredit(env, k.id, activeModel.id, finalU._cost || 0).catch(() => []); lg.pack_tok = await packTokensOf(env, taken).catch(() => 0); } // log แสดง token ที่หักจากแพ็กจริง (โมเดลแพงหักมากกว่า token ดิบ)
+      let charge = !finalU ? 0 : failed ? await logUsage(env, k.id, activeModel, finalU, { units: false, wallet: null, plan, src: billingMode === 'pack' ? 'agent' : 'api' }) : await logUsage(env, k.id, activeModel, finalU, billingMode === 'free' ? { units: activeModel.id !== m.id || finalU.fresh + finalU.read + finalU.write >= FREE_CTX, wallet: null, plan, src: 'api', billU } : billingMode === 'plan' || billingMode === 'credit' || billingMode === 'mcredit' ? { units: billingMode === 'plan', wallet: null, plan, src: 'api', billU } : billingMode === 'pack' ? { units: false, wallet: null, plan, src: 'agent', pack: true, billU } : { units: false, wallet: 'api', plan, src: 'api', billU });
+      if (finalU && !failed && billingMode === 'mcredit') { const pay = await payModelCredit(env, k.id, [activeModel, m], finalU._cost || 0).catch(() => ({ taken: [], charge: 0 })); lg.pack_tok = await packTokensOf(env, pay.taken).catch(() => 0); if (pay.charge > 0) { charge += pay.charge; await env.DB.prepare('UPDATE usage SET charge=COALESCE(charge,0)+? WHERE id=(SELECT MAX(id) FROM usage WHERE user_id=? AND model_id=?)').bind(pay.charge, k.id, activeModel.id).run().catch(() => {}); } } // log แสดง token ที่หักจากแพ็กจริง (โมเดลแพงหักมากกว่า token ดิบ)
       if (finalU && !failed && billingMode === 'credit') await useClaudeCredit(env, k.id, finalU._cost || 0).catch(() => {}); // หักจากเครดิตที่แถมแทนลิมิต
       if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตเดือน (แอป Desktop ใช้คุมเพดานต่องาน)
       await env.DB.prepare('UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4').bind(month, charge, Date.now(), k.kid).run();

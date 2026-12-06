@@ -1,5 +1,5 @@
 import { CRAFT } from './craft.js';
-import { claudeCreditLeft, isClaudeEco, modelCreditLeft, useClaudeCredit, useModelCredit } from './credits.js';
+import { claudeCreditLeft, isClaudeEco, modelCreditLeft, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
 import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
@@ -1297,7 +1297,7 @@ export async function runChat(env, J, send, st) {
     if (rv && !/^\s*OK\b/i.test(rv)) { const add = '\n\n---\n**🔍 ' + planner.name + ' ตรวจแล้ว:**\n' + rv; out += add; await send({ t: add }); }
   }
   const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs }) : 0;
-  if (usage && J.mc && model.id === m.id) await useModelCredit(env, u.id, model.id, usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet
+  if (usage && J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
   await unlimit(env, lock);
   const fin = await usageStatus(env, u, plan);

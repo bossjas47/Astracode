@@ -47,3 +47,40 @@ test('hidden (non-public) test model: usable over /v1 only by accounts that hold
   assert.equal(await call(await mk(a)), 200, 'credit holder can use it');
   assert.equal(await call(await mk(b)), 404, 'wallet users cannot see hidden models');
 });
+
+test('model credit: the part a request costs beyond the credit left is charged from the wallet at the normal price (never below 0), and a fallback model is paid from the chosen model credit', async () => {
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const a = addModel(t.DB, { name: 'A', base_url: 'http://x', cost_in: 10, cost_out: 10 }), b = addModel(t.DB, { name: 'B', base_url: 'http://x', cost_in: 10, cost_out: 10 });
+  t.DB.raw.prepare('UPDATE models SET price_in=30 WHERE id=?').run(a.id);
+  const u = await t.user({ balance: 10 });
+  const { grantModelCredit, payModelCredit } = await import('../src/credits.js');
+  await grantModelCredit(t.env, u.id, { models: [a.id], amount: 1, days: 7, note: 'แพ็ก X' }, null);
+  const A = t.DB.raw.prepare('SELECT * FROM models WHERE id=?').get(a.id), B = t.DB.raw.prepare('SELECT * FROM models WHERE id=?').get(b.id);
+  const p = await payModelCredit(t.env, u.id, [A], 2.5);
+  assert.equal(p.rest, 1.5); assert.equal(p.charge, 4.5, 'rest × (price ÷ cost) = 1.5 × 3');
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 5.5);
+  assert.match(t.DB.raw.prepare("SELECT ref FROM wallet_tx WHERE user_id=? AND kind='api'").get(u.id).ref, /เกินเครดิตแพ็ก/);
+  const p2 = await payModelCredit(t.env, u.id, [A], 10); // credit is empty, wallet has 5.5 left
+  assert.equal(p2.charge, 5.5); assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 0, 'never below zero');
+  await grantModelCredit(t.env, u.id, { models: [a.id], amount: 5, days: 7, note: 'แพ็ก Y' }, null);
+  const p3 = await payModelCredit(t.env, u.id, [B, A], 2); // B answered (fallback) but is not in the pack
+  assert.equal(p3.rest, 0); assert.equal(p3.charge, 0); assert.equal(t.DB.raw.prepare("SELECT used FROM model_credits WHERE note='แพ็ก Y'").get().used, 2, 'paid from the chosen model credit');
+});
+
+test('model credit over /v1: a request whose input alone costs more than the credit left does not run on the credit', async () => {
+  const fm = await fakeModel((req, res) => fm.sse(res, 'ok')); after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const m = addModel(t.DB, { name: 'Big', base_url: fm.url, cost_in: 100, cost_out: 100 });
+  const u = await t.user({ balance: 0 });
+  const { grantModelCredit } = await import('../src/credits.js');
+  await grantModelCredit(t.env, u.id, { models: [m.id], amount: 0.05, days: 7, note: 'แพ็ก X' }, null);
+  const key = (await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'k1' } })).data.key;
+  t.DB.raw.exec('DELETE FROM rate');
+  const big = await t.call('/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { model: 'big', messages: [{ role: 'user', content: 'x'.repeat(8000) }] } }); // ~2000 token × ฿100/1M = ฿0.2 > ฿0.05
+  assert.ok(big.status >= 400, 'no wallet, no plan, credit too small → refused instead of running free');
+  assert.equal(t.DB.raw.prepare('SELECT used FROM model_credits').get().used, 0);
+  t.DB.raw.exec('DELETE FROM rate');
+  const small = await t.call('/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { model: 'big', messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(small.status, 200, await small.clone().text());
+  fm.close();
+});

@@ -417,6 +417,7 @@ export async function admin(req, env, path, url, me) {
     await DB.prepare("INSERT OR REPLACE INTO settings VALUES ('key_funds',?)").bind(JSON.stringify(kf)).run();
     await ctxAudit('key funds', { k, ...kf[k] }); return json({ ok: true });
   }
+  if (path === '/api/admin/model-pnl') return json(await import('./modelpnl.js').then(P => P.modelPnl(env, P.pnlDays(url.searchParams.get('days')))));
   if (path === '/api/admin/runway') return json(await import('./runway.js').then(R => R.runway(env))); // เงินสด / Runway: ต้องเตรียมเงินเท่าไรถ้าไม่มีเงินเข้า 30 วัน
   if (path === '/api/admin/profit') { // กำไรแยกตามแพลนและผู้ใช้
     // shortcut: ต้นทุนนับตามแพลน "ปัจจุบัน" ของผู้ใช้ ถ้าผู้ใช้เปลี่ยนแพลนกลางช่วง ตัวเลขรายแพลนจะคลาดเล็กน้อย

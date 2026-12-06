@@ -72,6 +72,25 @@ export async function useModelCredit(env, uid, mid, cost, now = Date.now()) {
   for (const r of rows) { if (rest <= 0) break; const take = Math.min(r.rem, rest); await env.DB.prepare('UPDATE model_credits SET used=MIN(amount, used+?) WHERE id=? AND used<amount').bind(take, r.id).run(); rest -= take; taken.push({ id: r.id, take }); }
   return taken; // [{id, take}] เครดิตที่หักไป (บาทต้นทุน) · ว่าง = ไม่มีเครดิตครอบคลุมโมเดลนี้
 }
+// หักเครดิตแพ็ก/เครดิตเฉพาะโมเดลหลังตอบเสร็จ: โมเดลที่ตอบจริงก่อน ถ้าระบบสลับไปตัวสำรองที่ไม่อยู่ในแพ็ก หักจากเครดิตของโมเดลที่ลูกค้าเลือก
+// ส่วนที่เครดิตไม่พอจ่าย (คำขอที่ยิงพร้อมกันตอนเครดิตใกล้หมด หรือคำขอสุดท้ายที่ใหญ่กว่าเครดิตที่เหลือ) คิดจาก Wallet ตามราคาขายปกติเท่าที่มีเงิน
+// เดิมส่วนนี้ไม่คิดเงินเลย (พบ ~฿71 ใน 60 วันจากลูกค้าแพ็ก Uncen S, 6 ธ.ค. 2569)
+export const overPrice = m => (m?.price_in > 0 && m?.cost_in > 0 ? m.price_in / m.cost_in : 1.5); // บาทที่คิดลูกค้าต่อบาทต้นทุน
+export async function payModelCredit(env, uid, models, cost, now = Date.now()) {
+  let rest = cost; const taken = [];
+  for (const m of models.filter((x, i, a) => x && a.findIndex(y => y?.id === x.id) === i)) {
+    if (rest <= 1e-9) break;
+    const t = await useModelCredit(env, uid, m.id, rest, now); taken.push(...t); rest -= t.reduce((a, x) => a + x.take, 0);
+  }
+  rest = Math.max(0, rest); let charge = 0;
+  if (rest > 1e-6) {
+    const price = Math.round(rest * overPrice(models[0]) * 10000) / 10000;
+    const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(uid).first())?.balance || 0, amt = Math.round(Math.min(bal, price) * 10000) / 10000;
+    const r = amt > 0 ? await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(amt, uid).first() : null; // ตัดแบบ atomic ไม่ให้ติดลบ
+    if (r) { charge = amt; await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(uid, -charge, r.balance, 'api', `${models[0]?.name || 'โมเดล'} (เกินเครดิตแพ็ก)`, now).run(); }
+  }
+  return { taken, rest, charge };
+}
 // แปลงเครดิตที่หักไปเป็น "token ของแพ็ก" (ตามโมเดลอ้างอิงของแพ็ก) ให้ตรงกับตัวเลขที่ลูกค้าเห็นบนการ์ดแพ็ก · เครดิตที่ไม่ใช่แพ็ก = ไม่นับ
 export async function packTokensOf(env, taken) {
   if (!taken?.length) return 0;

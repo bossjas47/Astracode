@@ -371,6 +371,18 @@ const ADMIN = {
     });
     clearTimeout(ADMIN._lvT); ADMIN._lvT = setTimeout(() => { if (box.isConnected && !document.querySelector('.sheet-bg') && !box.querySelector('input:focus')) ADMIN.live(box).catch(() => {}); }, 30e3);
   },
+  async pnl(el, days) { // กำไร/ขาดทุนต่อโมเดล + ข้อเสนอราคา/ตัวคูณ (แสดงอย่างเดียว ไม่แก้ราคาเอง)
+    if (!el) return;
+    const d = await api('/admin/model-pnl?days=' + (days <= 7 ? 7 : days <= 30 ? 30 : 90)), cls = v => v < -0.005 ? 'bad' : v > 0.005 ? 'ok' : 'muted';
+    const src = m => [['Wallet', m.parts.wallet], ['แพลน', m.parts.plan], ['แพ็ก', m.parts.tpack + m.parts.apack]].filter(x => x[1] > 0.005).map(([k, v]) => `${k} ฿${baht(v)}`).join(' · ') || '<span class="muted">ไม่มี</span>';
+    const why = m => [['แพลน', m.costs.plan], ['Wallet', m.costs.wallet], ['แพ็ก', m.costs.pack], ['ไม่มีรายได้', m.costs.free], ['คืนเงินลูกค้า', m.costs.refund], ['ระบบ', m.costs.system]].filter(x => x[1] > 0.005).map(([k, v]) => `${k} ฿${baht(v)}`).join(' · ');
+    const kind = { multiplier: 'ตัวคูณลิมิต', price: 'ราคาขาย Wallet', pack: 'แพ็ก', check: 'ตรวจสอบ' };
+    el.innerHTML = `<div class="ph"><h2>กำไร / ขาดทุนต่อโมเดล</h2><span class="muted">${d.days} วัน · ค่าแพลนที่ใช้ไป ฿${baht(d.plan_rev)} แบ่งตามหน่วยลิมิต · ขายแพ็ก ฿${baht(d.tpack_rev + d.apack_rev)} แบ่งตามต้นทุนที่หักจากแพ็ก</span></div>
+      <div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ต้นทุนจริง</th><th>เงินที่ได้</th><th>กำไร</th><th>ได้ต่อต้นทุน ฿1</th><th>ต้นทุนมาจาก</th></tr>
+      ${d.models.map(m => `<tr><td>${esc(m.name || '#' + m.id)}<br><small class="muted">${num(m.n)} คำขอ${m.mult ? ' · ×' + m.mult : ''}</small></td><td>฿${baht(m.cost)}</td><td>฿${baht(m.rev)}<br><small class="muted">${src(m)}</small></td><td class="${cls(m.profit)}"><b>฿${baht(m.profit)}</b></td><td class="${m.ratio != null && m.ratio < 1 ? 'bad' : ''}">${m.ratio != null ? '฿' + m.ratio.toFixed(2) : '-'}</td><td><small class="muted">${why(m)}</small></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ยังไม่มีข้อมูล</td></tr>'}</table></div>
+      <h3 style="margin:16px 0 6px">ข้อเสนอให้อนุมัติ</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">ระบบไม่แก้ราคาหรือตัวคูณเอง · โมเดลที่ต้นทุนตั้งแต่ ฿20 และได้เงินไม่ถึง ฿1.15 ต่อต้นทุน ฿1 · เป้า ฿1.30</p>
+      ${d.proposals.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>เรื่อง</th><th>ตอนนี้</th><th>เสนอ</th><th>เหตุผล</th></tr>${d.proposals.map(p => `<tr><td>${esc(p.name)}</td><td>${kind[p.kind] || p.kind}</td><td>${p.kind === 'multiplier' ? '×' + p.now : p.kind === 'price' ? `฿${p.now.in} / ฿${p.now.out}` : '-'}</td><td><b>${p.kind === 'multiplier' ? '×' + p.next : p.kind === 'price' ? `฿${p.next.in} / ฿${p.next.out}` : '-'}</b></td><td><small>${esc(p.why)}</small></td></tr>`).join('')}</table></div>` : '<p class="muted">ไม่มีโมเดลที่ต้องปรับในช่วงนี้</p>'}`;
+  },
   async runway(box) { // เงินสด / Runway: ถ้าไม่มีเงินเข้าเพิ่มเลย 30 วันต้องเตรียมเท่าไร
     const d = await api('/admin/runway'), P = d.parts, mx = Math.max(1, ...d.curve);
     const kpi = (t, a, b, note) => `<div class="kpi"><div class="muted">${t}</div><div class="stat">฿${baht(a)}</div><div class="kd muted">แย่สุด ฿${baht(b)}${note ? ' · ' + note : ''}</div></div>`;
@@ -420,6 +432,7 @@ const ADMIN = {
       <section class="panel"><div class="ph"><h2>ต้นทุนจริงต่อโมเดล</h2><span class="muted">${days} วัน</span></div>
         <div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>คำขอ</th><th>ต้นทุน</th><th>% ของต้นทุนรวม</th><th>token เข้า</th><th>cache</th><th>ออก</th></tr>
         ${(d.models || []).map(m => `<tr><td>${esc(m.name || '#' + m.id)}</td><td>${num(m.n)}</td><td>฿${baht(m.cost)}</td><td>${pct(m.cost, t.cost)}</td><td>${num(m.tin)}</td><td>${num(m.tcache)}</td><td>${num(m.tout)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">ยังไม่มีการใช้งาน</td></tr>'}</table></div></section>
+      <section class="panel" id="pnlbox"><div class="ph"><h2>กำไร / ขาดทุนต่อโมเดล</h2><span class="muted">${Math.min(days, 90)} วัน</span></div><p class="muted">กำลังคำนวณ…</p></section>
       <section class="panel"><div class="ph"><h2>รายวัน</h2><span class="muted">เวลาไทย · รายได้ = เงินโอนเข้า · กำไร = แพลน + ใช้ Wallet จริง − ต้นทุน</span></div>
         <div class="tw"><table class="tbl"><tr><th>วัน</th><th>รายได้</th><th>ต้นทุน</th><th>กำไร</th></tr>
         ${(d.daily || []).slice(0, 31).map(x => `<tr><td>${x.date}</td><td>฿${baht(x.rev)}</td><td>฿${baht(x.cost)}</td><td class="${cls(x.profit)}">฿${baht(x.profit)}</td></tr>`).join('')}</table></div></section>
@@ -433,6 +446,7 @@ const ADMIN = {
       <section class="panel"><div class="ph"><h2>ส่งออกข้อมูล (CSV)</h2></div><p class="muted">เปิดด้วย Excel หรือ Google Sheets ได้ ใช้ทำบัญชีและยื่นภาษี</p>
         <div class="row"><select id="exd" style="width:auto">${[[31, '31 วัน'], [92, '3 เดือน'], [366, '1 ปี'], [3650, 'ทั้งหมด']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
         ${[['payments', 'การชำระเงิน'], ['wallet', 'ความเคลื่อนไหว Wallet'], ['usage', 'การใช้งานและต้นทุน']].map(([k, l]) => `<a class="btn out sm" data-ex="${k}" href="/api/admin/export?type=${k}&days=31" download>${l}</a>`).join('')}</div></section>`;
+    ADMIN.pnl(box.querySelector('#pnlbox'), Math.min(days, 90)).catch(x => { const el = box.querySelector('#pnlbox p'); if (el) el.textContent = x.message; });
     box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { localStorage.setItem('adm-pdays', b.dataset.d); ADMIN.profit(box); });
     box.querySelectorAll('[data-user]').forEach(r => r.onclick = () => userDrawer(+r.dataset.user));
     $('#exd').onchange = e => box.querySelectorAll('[data-ex]').forEach(a => a.href = `/api/admin/export?type=${a.dataset.ex}&days=${e.target.value}`);
