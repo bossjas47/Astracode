@@ -99,7 +99,7 @@
   .adm-main .seg { display: flex; flex-wrap: wrap; width: fit-content; overflow: visible; }
   .adm-main .seg button { min-height: 44px; }
   .adm-main .tview summary { min-height: 44px; }
-  .adm-main details.card > summary { padding: 10px 0; cursor: pointer; }
+  .adm-main details.card > summary { padding: 11px 0; cursor: pointer; }
   .adm-main .ph > a { display: inline-flex; align-items: center; min-height: 44px; }
   .adm-main .ed summary .muted { flex-basis: 100%; order: 2; }
   .dr-p { padding: 16px 16px 40px; }

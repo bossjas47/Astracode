@@ -105,6 +105,8 @@
 .k4-inst .grid, .k4-acc-inst .grid { gap: 0 36px; }
 .view :is(.k4-inst, .k4-acc-inst) .grid > .tile { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; box-shadow: none; padding: 18px 0; gap: 4px; }
 :is(.k4-inst, .k4-acc-inst) .tile::after { content: none; }
+.view :is(.k4-inst, .k4-acc-inst) .grid > .tile:first-child { border-top: 0; padding-top: 4px; }
+@media (min-width: 861px) { .view .k4-inst .grid > .tile:nth-child(2) { border-top: 0; padding-top: 4px; } }
 :is(.k4-inst, .k4-acc-inst) .tile > div:first-child { font-size: 18px !important; }
 :is(.k4-inst, .k4-acc-inst) .tile .btn { align-self: start; min-height: 44px; }
 /* closing sign-in: no box, the submit carries the foil */
