@@ -49,7 +49,7 @@ PAGES.developers = async () => {
         </form>
         <label for="pgt">ข้อความทดสอบ</label><div class="row" style="flex-wrap:nowrap"><input id="pgt" value="สวัสดี ตอบสั้นๆ 1 ประโยค"><button type="button" class="btn blue sm" id="pgrun">Test</button></div>
         <div id="pgo" class="muted" style="margin-top:10px;font-size:13px"></div>`)}
-        ${k4Sec('Kyber Desktop', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p>`)}`
+        ${k4Sec('Kyber Harness', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p>`)}`
         : k4Sec('API Key ของฉัน', '', '<p class="k4-tx">เข้าสู่ระบบเพื่อสร้าง API key</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue" href="/login?next=/developers">Log in</a></div>')}</div>
       <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}>${k4Sec('Live', '', '<div id="livebox"><p class="muted">กำลังโหลด…</p></div>')}</div>
       <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec('เชื่อมต่อโปรแกรมใน 3 ขั้น', '', `
@@ -197,14 +197,14 @@ PAGES.developers = async () => {
 };
 const h3k = t => `<div style="font:600 19px var(--display);margin-bottom:8px">${t}</div>`;
 
-// ---------- อนุญาตแอป Kyber Desktop: สร้าง key ชื่อ Desktop แล้วส่งกลับไปที่ 127.0.0.1 ของเครื่องผู้ใช้ ----------
+// ---------- อนุญาตแอป Kyber Harness: สร้าง key ชื่อ Desktop แล้วส่งกลับไปที่ 127.0.0.1 ของเครื่องผู้ใช้ ----------
 PAGES['desktop-auth'] = async () => {
   const q = qs(), port = +q.get('port'), state = q.get('state') || '';
   const ok = port >= 1024 && port <= 65535 && /^[0-9a-f]{32}$/.test(state);
-  const box = body => page(nav() + `<div class="wrap" style="max-width:560px"><section class="hero" style="padding:56px 0 20px"><h1>เชื่อมต่อ Kyber Desktop</h1></section><div class="card">${body}</div>${footer()}</div>`);
+  const box = body => page(nav() + `<div class="wrap" style="max-width:560px"><section class="hero" style="padding:56px 0 20px"><h1>เชื่อมต่อ Kyber Harness</h1></section><div class="card">${body}</div>${footer()}</div>`);
   if (!ok) return box('<p>ลิงก์ไม่ถูกต้อง กลับไปกด "เข้าสู่ระบบ" ในแอปอีกครั้ง</p>');
   if (!me) return box(`<p>เข้าสู่ระบบก่อน แล้วกลับมาที่หน้านี้</p><a class="btn blue" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Log in</a>`);
-  box(`<p>อนุญาตให้แอป <b>Kyber Desktop</b> ในเครื่องนี้ใช้บัญชี <b>${esc(me.email)}</b>?</p>
+  box(`<p>อนุญาตให้แอป <b>Kyber Harness</b> ในเครื่องนี้ใช้บัญชี <b>${esc(me.email)}</b>?</p>
     <p class="muted" style="font-size:13.5px">ระบบจะสร้าง API key ชื่อ "Desktop" ให้แอป ค่าใช้งานหักจากแพลนหรือ Wallet ของคุณ ลบ key ได้ทุกเมื่อที่หน้า <a href="/developers">API</a></p>
     <div class="row" style="margin-top:12px"><button class="btn blue" id="dok">อนุญาต</button><a class="btn out" href="/">ยกเลิก</a></div><div class="err" id="derr"></div>`);
   $('#dok').onclick = async e => {

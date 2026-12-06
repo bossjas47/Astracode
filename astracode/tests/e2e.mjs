@@ -112,12 +112,12 @@ const FLOWS = [
     const task = { id: 3, title: 'สรุปยอดขาย', status: 'done', files: [{ path: 'ยอดขาย.xlsx', size: 2048, by: 'user' }, { path: 'สรุป.xlsx', size: 9000, by: 'ai' }, { path: 'รายงาน.docx', size: 12000, by: 'ai' }], total: 6, model: 'Claude Sonnet 5.5 Eco',
       events: [{ type: 'user', text: 'สรุปยอดขายจากไฟล์' }, { type: 'todos', todos: [{ content: 'อ่านไฟล์', status: 'completed' }, { content: 'ทำ Excel', status: 'completed' }, { content: 'ทำรายงาน', status: 'in_progress' }] }, { type: 'tool', id: 't1', name: 'bash', args: { command: 'python3 sum.py' } }, { type: 'tool_result', id: 't1', ok: true, preview: 'total 120000' }, { type: 'text', text: 'ทำเสร็จแล้ว ได้ไฟล์ **สรุป.xlsx**' }, { type: 'end', status: 'done' }] };
     const { page, errs, calls } = await open('/chat', { '/api/me': me, '/api/cowork': q => q.method() === 'POST' ? { id: 4 } : [{ id: 3, title: 'สรุปยอดขาย', status: 'done', updated_at: Date.now() }], '/api/cowork/3': () => task, '/api/cowork/3/answer': { ok: true }, '/api/cowork/4': { ...task, id: 4, status: 'done', events: [{ type: 'user', text: 'ใหม่' }] } });
-    await page.evaluate(() => document.querySelector('#envpick [data-env="cloud"]').click()); await page.waitForTimeout(800);
+    await page.click('#envpick .env-chip'); await page.click('.env-list [data-env="cloud"]'); await page.waitForTimeout(800);
     const hello = await page.locator('#cwmain').innerText();
     await page.evaluate(() => document.querySelector('[data-cwt="3"]').click()); await page.waitForTimeout(700);
     const body = await page.locator('#cwmain').innerText();
     if (process.env.SHOT) { await page.setViewportSize({ width: 1280, height: 760 }); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT }); await page.setViewportSize({ width: 400, height: 800 }); }
-    await page.evaluate(() => document.querySelector('#cwnew').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => switchMode('cowork', '/chat?mode=cowork')); await page.waitForTimeout(400);
     await page.setInputFiles('#cwfile', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('x,1') }); await page.waitForTimeout(200);
     await page.fill('#cwt', 'ทำรายงาน'); await page.evaluate(() => document.querySelector('#cwform').requestSubmit()); await page.waitForTimeout(800);
     const post = calls.find(c => c.m === 'POST' && c.p === '/api/cowork'), url = page.url();
@@ -125,7 +125,9 @@ const FLOWS = [
     await page.evaluate(() => document.querySelector('[data-cwt="3"]')?.click()); await page.waitForTimeout(700);
     await page.evaluate(() => [...document.querySelectorAll('[data-cwans]')].find(b => b.textContent === 'Excel')?.click()); await page.waitForTimeout(500);
     const ans = calls.find(c => c.p === '/api/cowork/3/answer');
-    return [!errs.length || errs.join(' | '), /วันนี้ให้ช่วยทำงานอะไร/.test(hello) || 'hello missing', /Running command/.test(body) || 'tool card missing', /รายงาน\.docx/.test(body) || 'artifact missing', /ทำรายงาน/.test(body) || 'plan missing', /"prompt":"ทำรายงาน"/.test(post?.body || '') || 'task not created', /"name":"a\.csv"/.test(post?.body || '') || 'file not sent', /mode=cowork&task=4/.test(url) || 'url ' + url, /"ask_id":"q1".*"text":"Excel"/.test(ans?.body || '') || 'answer not sent'];
+    const inList = await page.locator('#list [data-cwt="3"]').count(); await page.evaluate(() => document.querySelector('#side a[data-chat=""]').click()); await page.waitForTimeout(500);
+    const back = await page.evaluate(() => document.querySelector('#cwmain').hidden && !document.querySelector('.chat > .main').hidden);
+    return [!errs.length || errs.join(' | '), inList === 1 || 'cloud task not in the chat list', back || 'new chat from a cloud task did not return to chat', /วันนี้ให้ช่วยทำงานอะไร/.test(hello) || 'hello missing', /Running command/.test(body) || 'tool card missing', /รายงาน\.docx/.test(body) || 'artifact missing', /ทำรายงาน/.test(body) || 'plan missing', /"prompt":"ทำรายงาน"/.test(post?.body || '') || 'task not created', /"name":"a\.csv"/.test(post?.body || '') || 'file not sent', /mode=cowork&task=4/.test(url) || 'url ' + url, /"ask_id":"q1".*"text":"Excel"/.test(ans?.body || '') || 'answer not sent'];
   }],
   ['developers: pick Codex + a plan model, create a one-line install command; Uncen model shows a wallet warning', async () => {
     const { page, errs, calls } = await open('/developers', { '/api/setup-cmd': { key: 'sk-astra-x', url: 'http://t.test/setup/abcdefghijklmnopqrst', unix: 'curl -fsSL http://t.test/setup/abcdefghijklmnopqrst | node', windows: 'irm http://t.test/setup/abcdefghijklmnopqrst | node' }, '/api/keys': [], '/api/keys/stats': [] });

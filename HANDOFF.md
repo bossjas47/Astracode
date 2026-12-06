@@ -59,6 +59,7 @@ Cloudflare Worker  src/worker.js (router)
    └─ ผู้ให้บริการ AI: MaxPlus (maxplus-ai.cc), AIHub (aihub.top), Codely (codelypixverse.com) ฯลฯ
 VPS (ทางเลือก): vps/boxd.js + vps/install.sh = Kyber Box รันงาน Harness บนเครื่องเราเอง
 Desktop: desktop/ (Electron) · Mobile: mobile/
+ชื่อ (เจ้าของสั่ง 6 ธ.ค. 2569): Harness = โปรแกรมบนคอม (แอป Desktop) ไม่ใช่หน้าเว็บ · Kyber Cloud = ที่ทำงานหนึ่งของ Chat (เลือกจากปุ่มในช่องพิมพ์) · หน้า Harness เดิม (cowork.js, `/chat?mode=cowork`) ยุบเป็นส่วนของ Chat: แถบข้างเดียวกัน งาน Cloud อยู่ในรายการแชต (ไอคอนเมฆ)
 ```
 
 ## 4. งานรอบนี้ (/goal 6 ข้อ) ทั้งหมดขึ้น main แล้ว

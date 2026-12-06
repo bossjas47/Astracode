@@ -338,7 +338,7 @@ let a11yT = 0;
 if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { clearTimeout(a11yT); a11yT = setTimeout(() => a11yFix(), 120); }).observe(document.documentElement, { childList: true, subtree: true });
 
 // ---------- ส่วนที่ใช้ซ้ำ ----------
-// แอป Kyber Desktop รุ่นเก่า (0.2.x): ปุ่มเปิดหน้าต่าง "ทำงานในเครื่อง" (ครั้งแรกสร้าง API key ชื่อ Desktop) · รุ่นใหม่ (มี .fs) ทำงานในเครื่องจากแชต/Code ได้เลย จึงไม่ต้องมีปุ่มนี้
+// แอป Kyber Harness รุ่นเก่า (0.2.x): ปุ่มเปิดหน้าต่าง "ทำงานในเครื่อง" (ครั้งแรกสร้าง API key ชื่อ Desktop) · รุ่นใหม่ (มี .fs) ทำงานในเครื่องจากแชต/Code ได้เลย จึงไม่ต้องมีปุ่มนี้
 const osName = () => /Mac/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win';
 const dlLink = (cls = '') => window.astraDesktop ? '' : `<a class="${cls}" href="/#download">${ic('download')}<span>ดาวน์โหลดแอปคอม</span></a>`;
 const deskLink = (cls = '') => window.astraDesktop && !window.astraDesktop.fs && me ? `<a class="${cls}" href="#" data-desk>${ic('code')}<span>ทำงานในเครื่อง</span></a>` : '';
@@ -392,7 +392,7 @@ const navProfile = () => `<a class="prof${curl().pathname === '/account' ? ' on'
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
 const nav = () => {
   const path = curl().pathname, inCode = path.startsWith('/code');
-  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/chat?mode=cowork" title="Kyber Harness">${ic('layers', 'sm')}<span>Harness</span></a></div>
+  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a></div>
     <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? 'New project' : 'New chat'}</span></a>
     ${inCode ? '' : sideQuick(false)}
     <div class="side-sec"><span>${inCode ? 'Projects' : 'Chats'}</span></div>
@@ -1086,25 +1086,32 @@ ICONS.laptop = '<rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="
 const ENVS = {
   chat: ['msg', 'Normal Chat', 'Normal Chat', 'แชต ค้นเว็บ ทำรูปและหน้าเว็บตัวอย่าง เร็วที่สุด'],
   web: ['globe', 'ในเบราว์เซอร์', 'เบราว์เซอร์', 'AI แก้ไฟล์ในโปรเจกต์ ดูตัวอย่างในหน้าเว็บ'],
-  pc: ['laptop', 'คอมของฉัน', 'คอมของฉัน', 'ใช้ไฟล์และโปรแกรมในคอมผ่านแอป Kyber Desktop'],
+  pc: ['laptop', 'Kyber Harness', 'Harness', 'แอปบนคอม ให้ AI ใช้ไฟล์และโปรแกรมในเครื่องคุณ'],
   cloud: ['cloud', 'Kyber Cloud', 'Kyber Cloud', 'เครื่องส่วนตัว 6 core · 16GB ไฟล์อยู่ถาวร ปิดแอปได้ งานยังทำต่อ'],
 };
 // ที่ทำงานเลือกได้ตอนเริ่ม session เท่านั้น: การ์ดตอนเริ่ม → ส่งข้อความแรกแล้วเป็นป้ายล็อก · เปลี่ยน = เริ่ม session ใหม่ (envNewSheet)
 const cloudOk = () => !!me?.plan?.cowork;
 const hasDesktop = () => !!window.astraDesktop;
 const envTagHTML = (k, ok = cloudOk) => k !== 'cloud' ? '' : ok() ? `<span class="env-tag">${me.plan.cloud_addon ? 'Add-on' : 'รวมในแพลน'}</span>` : `<span class="env-tag lock">${ic('lock', 'sm')}Add-on</span>`;
-// การ์ดตอนเริ่ม session · "คอมของฉัน" บนเว็บ = การ์ดสีเทา + ปุ่มดาวน์โหลดแอป (เลือกไม่ได้)
-function envCardsHTML(cur, opts, status = {}, ok = cloudOk) {
-  return `<div class="env-cards" role="radiogroup" aria-label="ให้ AI ทำงานที่ไหน">${opts.map(k => {
-    const [i, t, , d] = ENVS[k], off = k === 'pc' && !hasDesktop(), on = k === cur && !off;
-    const st = off ? `<a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด<span class="env-short-hide">แอป</span></a>` : status[k] ? `<span class="env-st${status[k].ok ? ' ok' : ''}">${esc(status[k].text)}</span>` : '';
-    return `<div class="env-card${on ? ' on' : ''}${off ? ' off' : ''}${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}" role="radio" aria-checked="${on}" aria-disabled="${off}" tabindex="${off ? -1 : 0}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}${envTagHTML(k, ok)}</b><small>${off ? 'ใช้ได้ในแอป Kyber Desktop (Windows · Linux)' : d}</small>${st}</span>${on ? `<i class="env-ck">${ic('check', 'sm')}</i>` : ''}</div>`;
-  }).join('')}</div><p class="env-lockn">${ic('lock', 'sm')}ที่ทำงานล็อกเมื่อส่งข้อความแรก ถ้าจะเปลี่ยนให้เริ่ม session ใหม่</p>`;
+// ตอนเริ่ม session: ปุ่มเล็กในช่องพิมพ์ บอกที่ทำงานปัจจุบัน · แตะ = แผ่นเลือก (Kyber Harness บนเว็บ = เลือกไม่ได้ มีปุ่มดาวน์โหลดแอป)
+function envCardsHTML(cur, opts, status = {}) {
+  const [i, , t] = ENVS[cur] || ENVS.chat;
+  return `<button type="button" class="cb pick env-chip${cur === 'cloud' ? ' is-cloud' : ''}" data-cur="${cur}" data-opts="${opts}" data-st="${esc(JSON.stringify(status))}" aria-haspopup="dialog" aria-label="ให้ AI ทำงานที่ไหน: ${t}" title="ให้ AI ทำงานที่ไหน">${ic(i, 'sm')}<span>${t}</span>${ic('down', 'sm')}</button>`;
 }
 function bindEnvCards(box, pick, ok = cloudOk) {
-  const go = el => { const c = el.closest?.('.env-card'); if (!c || c.classList.contains('off') || c.classList.contains('on')) return; const k = c.dataset.env; if (k === 'cloud' && !ok()) return cloudAddonSheet(() => pick('cloud')); pick(k); };
-  box.onclick = e => { if (e.target.closest('.env-dl')) return; go(e.target); };
-  box.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.env-card')) { e.preventDefault(); go(e.target); } };
+  box.onclick = e => {
+    const b = e.target.closest('.env-chip'); if (!b) return;
+    const cur = b.dataset.cur, status = JSON.parse(b.dataset.st || '{}');
+    const row = k => {
+      const [i, t, , d] = ENVS[k], off = k === 'pc' && !hasDesktop(), on = k === cur && !off, st = status[k] ? `<small>${esc(status[k].text)}</small>` : `<small>${off ? 'ใช้ได้ในแอป Kyber Harness (Windows · Linux)' : d}</small>`;
+      if (off) return `<div class="env-opt off" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}</b>${st}</span><a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด</a></div>`;
+      return `<button type="button" class="env-opt${on ? ' on' : ''}${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}" aria-pressed="${on}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}${envTagHTML(k, ok)}</b>${st}</span>${on ? ic('check', 'sm') : ''}</button>`;
+    };
+    sheet('ให้ AI ทำงานที่ไหน', `<div class="env-list">${b.dataset.opts.split(',').map(row).join('')}</div><p class="env-lockn">${ic('lock', 'sm')}ที่ทำงานล็อกเมื่อส่งข้อความแรก ถ้าจะเปลี่ยนให้เริ่ม session ใหม่</p>`, (d, close) => {
+      d.querySelector('.sheet')?.classList.add('env-sheet');
+      d.querySelector('.env-list').onclick = e => { const o = e.target.closest('button[data-env]'); if (!o) return; const k = o.dataset.env; close(); if (k === cur && !(k === 'pc' && !status.pc?.ok)) return; if (k === 'cloud' && !ok()) return cloudAddonSheet(() => pick('cloud')); pick(k); };
+    });
+  };
 }
 // ป้ายที่ทำงานของ session ที่เริ่มแล้ว (มีกุญแจ) · แตะ = envNewSheet
 const envBadgeHTML = (cur, id) => { const [i, t] = ENVS[cur] || ENVS.chat; return `<button type="button" class="env-badge${cur === 'cloud' ? ' is-cloud' : ''}" id="${id}" aria-haspopup="dialog" title="session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : ': ' + t} · แตะเพื่อเริ่ม session ใหม่ที่อื่น">${ic(i, 'sm')}<span>${t}</span>${ic('lock', 'sm')}</button>`; };
@@ -1123,7 +1130,7 @@ function envNewSheet(cur, opts, start, info = '', ok = cloudOk) {
   const row = k => {
     const [i, t] = ENVS[k];
     if (k === cur) return `<div class="env-opt cur" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>${t}</b><small>ใช้อยู่ใน session นี้</small></span></div>`;
-    if (k === 'pc' && !hasDesktop()) return `<div class="env-opt off" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>session ใหม่บน ${t}</b><small>ใช้ได้ในแอป Kyber Desktop</small></span><a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด</a></div>`;
+    if (k === 'pc' && !hasDesktop()) return `<div class="env-opt off" aria-disabled="true"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>session ใหม่บน ${t}</b><small>ใช้ได้ในแอป Kyber Harness</small></span><a class="env-dl" href="/#download">${ic('download', 'sm')}ดาวน์โหลด</a></div>`;
     return `<button type="button" class="env-opt${k === 'cloud' ? ' is-cloud' : ''}" data-env="${k}"><span class="env-ic">${ic(i)}</span><span class="env-tx"><b>session ใหม่${k === 'chat' ? 'แบบ ' : 'บน '}${t}${envTagHTML(k, ok)}</b><small>${ENVS[k][3]}</small></span>${ic('right', 'sm')}</button>`;
   };
   sheet(`session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : 'บน' + ct}`, `<p class="env-sub">${ic(ci, 'sm')} ที่ทำงานเลือกได้ตอนเริ่ม session เท่านั้น ถ้าจะเปลี่ยนให้เริ่ม session ใหม่ ${info}</p>

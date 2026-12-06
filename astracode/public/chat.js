@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
+function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -64,17 +64,17 @@ async function switchMode(mode, path, pop) {
   if (was === 'code' && mode === 'chat') host.dataset.url = location.pathname + location.search;
   document.body.dataset.page = mode; closeSide();
   $('#side').querySelectorAll('[data-mode]').forEach(b => { const on = b.dataset.mode === (mode === 'cowork' ? 'chat' : mode); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  $('#paneChat').hidden = mode !== 'chat'; $('#paneCode').hidden = mode !== 'code'; $('#paneCowork').hidden = mode !== 'cowork';
+  $('#paneChat').hidden = mode === 'code'; $('#paneCode').hidden = mode !== 'code';
   app.querySelector('.chat > .main').hidden = mode !== 'chat'; host.hidden = mode !== 'code'; $('#cwmain').hidden = mode !== 'cowork';
   if (mode !== 'chat') $('#canvas').hidden = true;
-  if (mode === 'cowork') { // โหมด Kyber Harness: งานที่ AI ทำเองจนจบ (cowork.js โหลดเมื่อเปิดครั้งแรก)
+  if (mode === 'cowork') { // แชตที่ทำงานบน Kyber Cloud: งานที่ AI ทำเองจนจบ · แถบข้างใช้ของ Chat (cowork.js โหลดเมื่อเปิดครั้งแรก)
     const target = path || '/chat?mode=cowork'; if (!pop && target !== location.pathname + location.search) setUrl(target);
     try { await loadCowork(); } catch (x) { $('#cwmain').innerHTML = `<div class="cs-load"><p class="muted">${esc(x.message)}</p></div>`; return; }
-    $('#paneCowork').innerHTML = coworkSide(); document.title = 'Kyber Cloud · Kyber';
+    document.title = 'Chat · Kyber';
     return coworkView(new URL(target, location.href).searchParams.get('task'));
   }
   if (mode === 'chat') {
-    document.title = (chat.id && $('#ctl')?.textContent) || 'Chat · Kyber';
+    document.title = (chat.id && $('#ctl')?.textContent) || 'Chat · Kyber'; if (was === 'cowork') drawSide();
     const want = path ? new URL(path, location.href).searchParams.get('id') : null;
     if (path && (+want || null) !== chat.id) { if (!pop) setUrl(path); return chatView(want); }
     if (!pop && was !== 'chat' && !path) return setUrl(chat.id ? '/chat?id=' + chat.id : '/chat');
@@ -163,14 +163,12 @@ async function chatView(id) {
         <button type="button" data-mode="chat" class="${sideMode !== 'code' ? 'on' : ''}" aria-pressed="${sideMode !== 'code'}">${ic('msg', 'sm')}<span>Chat</span></button>
         <button type="button" data-mode="code" class="${sideMode === 'code' ? 'on' : ''}" aria-pressed="${sideMode === 'code'}">${ic('code', 'sm')}<span>Code</span></button>
       </div>
-      <div class="side-pane" id="paneChat" ${sideMode === 'chat' ? '' : 'hidden'}>
+      <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
-        <a class="side-cloud" href="/chat?mode=cowork">${ic('cloud', 'sm')}<span>งานบน Kyber Cloud</span>${cloudOk() ? '' : ic('lock', 'sm')}</a>
         ${sideQuick(true)}
         <div class="side-sec"><span>แชต</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
         <div class="list" id="list"></div>
       </div>
-      <div class="side-pane" id="paneCowork" ${sideMode === 'cowork' ? '' : 'hidden'}></div>
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
         <a class="side-new" href="/code">${ic('plus', 'sm')}<span>New project</span></a>
         <nav class="side-nav"><button type="button" id="allp">${ic('code')}<span>All projects</span></button></nav>
@@ -193,11 +191,11 @@ async function chatView(id) {
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div><aside class="k4-crail" id="crail" hidden></aside>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
-        <div id="envpick" class="envpick"></div><form id="f" class="cbox"><input type="file" id="file" multiple hidden>
+        <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
-            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
+            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
             
             ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
@@ -729,7 +727,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => [])]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -985,16 +983,17 @@ function spaceSheet(id) {
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
   const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
-  const item = c => `<div class="item ${c.id === chat.id ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
+  const inCw = curMode() === 'cowork', cwId = inCw && typeof CW === 'object' ? CW.id : null; // งานบน Kyber Cloud อยู่ในรายการเดียวกับแชต (ไอคอนเมฆ) เรียงตามเวลา
+  const item = c => c.cw ? `<div class="item ${c.id === cwId ? 'on' : ''}"><a href="/chat?mode=cowork&task=${c.id}" data-cwt="${c.id}">${c.status === 'running' ? '<span class="cw-dot"></span>' : ic('cloud', 'sm ci')}<span>${esc(c.title)}</span></a></div>` : `<div class="item ${c.id === chat.id && !inCw ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
     <button data-cmenu="${c.id}" aria-label="Chat options">${ic('more')}</button></div>`;
-  const shown = chat.chats.filter(c => c.title.toLowerCase().includes(q)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
+  const shown = [...chat.chats, ...(chat.cw || []).map(t => ({ ...t, cw: 1, created_at: t.updated_at }))].filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.created_at || 0) - (a.created_at || 0)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
   const inSpace = c => !q && chat.folders.some(f => f.id === c.folder_id); // แชตใน Space แสดงเฉพาะในหน้า Spaces (ค้นหายังเจอ)
-  const running = shown.filter(c => AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
+  const running = shown.filter(c => c.cw ? c.status === 'running' : AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
   const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isRun(c));
   const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isRun(c));
   list.innerHTML = (running.length ? `<div class="side-sub run">กำลังทำงาน</div>${running.map(c => item(c).replace('class="item ', 'class="item running ')).join('')}` : '')
     + (pinned.length ? `<div class="side-sub">ปักหมุด</div>${pinned.map(item).join('')}` : '')
-    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (chat.chats.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
+    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
   list.querySelectorAll('details.folder').forEach(d => d.ontoggle = () => { const o = JSON.parse(localStorage.getItem('fopen') || '{}'); o[d.dataset.f] = d.open; localStorage.setItem('fopen', JSON.stringify(o)); });
   list.onclick = async e => {
@@ -1322,24 +1321,21 @@ function renderAll() {
   queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div><div>${chat.spaceId ? `แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button>` : isNewbie() ? 'แตะหัวข้อด้านล่างเพื่อเริ่มได้ทันที หรือพิมพ์เรื่องของคุณเอง' : 'พิมพ์คำถาม หรือแตะหัวข้อด้านล่าง'}</div>
-       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div>
-       <div class="chips${isNewbie() ? ' starter' : ''}">${SUGGEST.map(([icon, s], i) => `<button data-s="${i}">${ic(icon, 'sm')} ${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; head(); renderRich(box); chatEnvDraw(); crailDraw();
+    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
+       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div></div>`;
+  box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
 }
 // แชตว่างบนจอกว้าง: ลิมิต · Wallet · แพลน · การ์ดที่ทำงาน ย้ายไปแถบขวา (มือถือคงเดิม: การ์ดอยู่เหนือช่องพิมพ์)
 const CRAIL_MQ = matchMedia('(min-width: 1200px)');
 function crailDraw() {
-  const rail = $('#crail'), pick = $('#envpick'), main = rail?.parentElement; if (!rail || !pick) return;
+  const rail = $('#crail'), main = rail?.parentElement; if (!rail) return;
   const on = CRAIL_MQ.matches && !chat.msgs.length;
   main.classList.toggle('k4-er', on); rail.hidden = !on;
-  if (!on) { if (pick.parentElement !== $('#f')?.parentElement) $('#f').before(pick); rail.innerHTML = ''; return; }
+  if (!on) { rail.innerHTML = ''; return; }
   const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
   rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
     <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
-    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
-    <section class="k4-cr-env"><h2>ที่ทำงาน</h2></section>`;
-  rail.querySelector('.k4-cr-env').append(pick);
+    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>`;
   rail.querySelector('[data-crlim]').onclick = limitSheet;
 }
 CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
@@ -1611,7 +1607,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
-// ---------- ใช้คอมเครื่องนี้ (แอป Kyber Desktop) ----------
+// ---------- ใช้คอมเครื่องนี้ (แอป Kyber Harness) ----------
 // AI เขียนบรรทัด LIST / READ / RUN / MCP หรือบล็อก file=… → หน้าเว็บในแอปทำในเครื่อง (เฉพาะโฟลเดอร์ที่ผู้ใช้เลือก) แล้วส่งผลกลับเป็นข้อความถัดไปให้ AI ทำต่อ
 // RUN และการตั้งค่า MCP ถามอนุญาตด้วยหน้าต่างของ Windows (แอปเป็นคนถาม หน้าเว็บกดแทนไม่ได้) · เขียนไฟล์ถามในหน้านี้ก่อน
 const PCD = window.astraDesktop?.fs ? window.astraDesktop : null;

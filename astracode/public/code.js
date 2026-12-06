@@ -31,16 +31,15 @@ async function codeHome() {
   document.title = 'Kyber Code';
   const host = codeHost(); host.innerHTML = `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button></div><div class="cstart"><div class="cs-in">
     <h1 class="cs-h">What should we build?</h1>
-    <div class="repo-row"><button type="button" class="repo-chip" id="nrepo"></button></div>
-    <div id="npick" class="envpick"></div><form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
+    <div class="mode-seg sm" role="group" aria-label="Mode"><a href="/chat">${ic('msg', 'sm')}Chat</a><span class="on" aria-current="page">${ic('code', 'sm')}Code</span></div>
+    <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
       <div id="nflags" class="cflags"></div>
-      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button>
+      <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button><span id="npick" class="envw"></span>
         <button class="send" id="ngo" aria-label="เริ่มสร้าง">${ic('up')}</button></div>
       <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form>
     <div class="err" id="ne"></div>
-    <div class="cs-ideas">${CODE_IDEAS.map(([l, t]) => `<button type="button" class="cs-idea" data-idea="${esc(t)}">${esc(l)}</button>`).join('')}</div>
-    <p class="cs-foot"><button type="button" class="linkish" id="nempty">Start with an empty editor</button> · <button type="button" class="linkish" id="nall">All projects</button></p>
+    <p class="cs-foot"><button type="button" class="repo-chip" id="nrepo"></button> · <button type="button" class="linkish" id="nempty">Start with an empty editor</button> · <button type="button" class="linkish" id="nall">All projects</button></p>
   </div></div></div>`;
   host.querySelector('[data-side]').onclick = () => openSide(); host.querySelector('[data-lim]').onclick = limitSheet;
   if (!window.CM && !window.DEMO) setTimeout(() => prefetch('/cm.js'), 1500); // ตัวแก้โค้ดพร้อมก่อนกดส่ง
@@ -911,7 +910,7 @@ async function nodeRun(cmd) {
   if (changed.length) { await writeFiles(changed); termOut(`บันทึกไฟล์ที่เปลี่ยน: ${changed.map(f => f.path).join(', ')}\n`, 'muted'); }
   return d;
 }
-// ---------- โฟลเดอร์ในเครื่อง (เปิดในแอป Kyber Desktop): ไฟล์ในโปรเจกต์ = ไฟล์จริงในโฟลเดอร์ · RUN รันใน terminal ของเครื่อง ----------
+// ---------- โฟลเดอร์ในเครื่อง (เปิดในแอป Kyber Harness): ไฟล์ในโปรเจกต์ = ไฟล์จริงในโฟลเดอร์ · RUN รันใน terminal ของเครื่อง ----------
 // โปรเจกต์ยังอยู่บนเซิร์ฟเวอร์ครบ (ประวัติ เวอร์ชัน แชต เปิดจากมือถือได้) แอปเขียนตามลงเครื่อง และดึงไฟล์ที่แก้ด้วยโปรแกรมอื่นกลับขึ้นมาเมื่อกลับมาที่หน้าต่าง
 const DESK = window.astraDesktop?.fs;
 const lkey = () => 'p:' + IDE.pid;

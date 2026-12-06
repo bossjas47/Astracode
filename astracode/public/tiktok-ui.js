@@ -1,8 +1,8 @@
-// TikTok Auto (Beta): หน้าควบคุมในแอป Kyber Desktop · งานจริงทำใน Desktop (tiktok-electron.js) ผ่าน window.astraDesktop.tiktok
+// TikTok Auto (Beta): หน้าควบคุมในแอป Kyber Harness · งานจริงทำใน Desktop (tiktok-electron.js) ผ่าน window.astraDesktop.tiktok
 async function tiktokPage() {
   const tt = window.astraDesktop?.tiktok;
   const shell = body => page(nav() + `<div class="wrap tt-wrap k4-pg k4-tool"><section class="shop-hero"><h1>TikTok Auto <span class="pill">Beta</span></h1><p class="muted">โพสต์คลิปขายของลง TikTok ให้อัตโนมัติ · AI ดูคลิป เดาสินค้า เขียนแคปชัน ปักตะกร้า และตั้งเวลาโพสต์หลายบัญชี</p></section>${body}${footer()}</div>`);
-  if (!tt) return shell(`<div class="card k4-gate"><b>ใช้ได้ในแอป Kyber Desktop เท่านั้น</b><p class="muted">ระบบเปิด TikTok ในเบราว์เซอร์บนคอมของคุณเอง (ล็อกอินเอง รหัสไม่ออกจากเครื่อง) จึงต้องเปิดหน้านี้จากแอป Desktop (Windows / Linux) และเปิดคอมค้างไว้ตอนให้โพสต์</p><a class="btn blue k4-pri" href="/#download">ดาวน์โหลดแอป Desktop</a></div>`);
+  if (!tt) return shell(`<div class="card k4-gate"><b>ใช้ได้ในแอป Kyber Harness เท่านั้น</b><p class="muted">ระบบเปิด TikTok ในเบราว์เซอร์บนคอมของคุณเอง (ล็อกอินเอง รหัสไม่ออกจากเครื่อง) จึงต้องเปิดหน้านี้จากแอป Desktop (Windows / Linux) และเปิดคอมค้างไว้ตอนให้โพสต์</p><a class="btn blue k4-pri" href="/#download">ดาวน์โหลดแอป Desktop</a></div>`);
   if (!me) return go('/login?next=/tiktok');
   let st = await tt.state().catch(e => ({ error: e.message })), open = new Set(), models = await (tt.models ? tt.models().catch(() => []) : []);
   const opts = (cur, dflt) => `<option value="">อัตโนมัติ (${dflt})</option>` + models.map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.id)}${m.multiplier ? ' ×' + m.multiplier : ''}</option>`).join('');

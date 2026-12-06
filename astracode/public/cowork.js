@@ -20,16 +20,7 @@ const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file
 // ---------- รายการงาน (แถบข้าง) ----------
 const cwLocalTasks = () => { try { return JSON.parse(localStorage.getItem('cw_local') || '[]'); } catch { return []; } };
 const cwSaveLocal = list => { try { localStorage.setItem('cw_local', JSON.stringify(list.slice(0, 40))); } catch { /* เต็ม: ข้าม */ } };
-async function cwLoadTasks() {
-  CW.tasks = CW.local ? cwLocalTasks().map(t => ({ id: t.id, title: t.title, status: t.status, updated_at: t.updated_at })) : await api('/cowork').catch(() => []);
-  const box = $('#cwlist'); if (!box) return;
-  box.innerHTML = CW.tasks.map(t => `<a href="/chat?mode=cowork&task=${t.id}" data-cwt="${t.id}" class="${t.id === CW.id ? 'on' : ''}">${t.status === 'running' ? '<span class="cw-dot"></span>' : ''}<span>${esc(t.title)}</span></a>`).join('') || '<p class="muted cw-none">ยังไม่มีงาน</p>';
-}
-function coworkSide() {
-  return `<button type="button" class="cw-new" id="cwnew">${ic('plus', 'sm')}<span>New task</span></button>
-    <div class="list cw-list" id="cwlist"></div>
-    <p class="muted cw-note">${ic('lock', 'sm')} ${CW.local ? 'งานรันในเครื่องนี้ ในโฟลเดอร์ที่คุณเลือก' : 'งานรันในเครื่องเสมือนส่วนตัวบนคลาวด์ ปิดเว็บได้ เสร็จแล้วแจ้งเตือน'}</p>`;
-}
+async function cwLoadTasks() { chat.cw = await api('/cowork').catch(() => chat.cw || []); CW.tasks = chat.cw; drawSide(); } // รายการงานอยู่ในแถบข้างของ Chat
 
 // ---------- หน้า Kyber Cloud ----------
 async function coworkView(id) {
@@ -37,19 +28,19 @@ async function coworkView(id) {
   clearTimeout(CW.poll); CW.id = id ? (CW.local ? String(id) : +id) : null; CW.ev = []; CW.files = []; CW.total = 0; CW.status = 'idle'; CW.title = '';
   host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}">
     <section class="cw-conv">
-      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Kyber Cloud'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
+      <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Chat'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
       <div class="cw-msgs" id="cwmsgs"></div>
-      <div id="cwpick" class="envpick" hidden></div><form class="cw-box" id="cwform">
+      <form class="cw-box" id="cwform">
         <div class="cw-chips" id="cwchips"></div>
         <textarea id="cwt" rows="1" placeholder="${CW.id ? 'Reply…' : 'อธิบายงานที่ต้องการ…'}"></textarea>
         <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>
           ${CW.local ? `<button type="button" class="btn out sm" id="cwfold">${ic('folder', 'sm')} <span id="cwfoldn">เลือกโฟลเดอร์</span></button>` : ''}
-          ${swarmHTML('cwsw')}
+          <span id="cwpick" class="envw" hidden></span>${swarmHTML('cwsw')}
           <span class="sp"></span><button class="send" id="cwgo" aria-label="ส่ง">${ic('up')}</button></div>
       </form><div class="sbar" id="cwbar" hidden></div>
       <p class="cw-foot muted">AI อาจผิดพลาดได้ ตรวจผลงานสำคัญก่อนใช้ทุกครั้ง</p>
     </section>
-    <aside class="cw-side" id="cwside"><section class="k4-cwenv" id="cwenvs"><h3>ที่ทำงาน</h3></section>
+    <aside class="cw-side" id="cwside">
       <details open><summary>Progress</summary><div id="cwprog" class="cw-prog"><p class="muted">ขั้นตอนจะขึ้นที่นี่ระหว่างทำงาน</p></div></details>
       <details open><summary>Artifacts</summary><div id="cwart"><p class="muted">ไฟล์ที่ AI สร้างจะอยู่ที่นี่</p></div></details>
       <details open id="cwused"><summary>การใช้ในแชตนี้</summary><div id="cwuse"></div></details>
@@ -83,14 +74,11 @@ function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: �
 }
 // ที่ทำงาน: งานใหม่ = การ์ด 3 ใบ (Kyber Cloud ถูกเลือก · เลือกอื่น = ไปเริ่มแชตแบบนั้น พาข้อความที่พิมพ์ไปด้วย)
 // งานที่เริ่มแล้ว = ป้าย Kyber Cloud มีกุญแจ · แตะ = เริ่ม session ใหม่ (เลือกพาบริบทไปได้)
-const CWR_MQ = matchMedia('(min-width: 1200px)');
-CWR_MQ.addEventListener?.('change', () => { if ($('#cwpick')) cwEnvDraw(); });
 function cwEnvDraw() {
   const pick = $('#cwpick'), badge = $('#cwenvb'); if (!pick || !badge) return;
   const locked = !!CW.id || !!CW.busy;
   badge.innerHTML = locked ? envBadgeHTML('cloud', 'cwenvbtn') : '';
   pick.hidden = locked; pick.innerHTML = locked ? '' : envCardsHTML('cloud', ['chat', 'pc', 'cloud']);
-  if (!locked && CWR_MQ.matches) $('#cwenvs')?.append(pick); else if (pick.parentElement?.id === 'cwenvs') $('#cwform').before(pick); // จอกว้าง: การ์ดไปอยู่แถบขวา
   if (!locked) bindEnvCards(pick, async k => { const t = $('#cwt')?.value.trim(); await chatNewOn(k, false); if (t) prefill('#t', t); });
   else $('#cwenvbtn').onclick = () => envNewSheet('cloud', ['chat', 'pc', 'cloud'], async (k, carry) => {
     const text = carry ? carryText(CW.ev.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text }))) : '';
@@ -98,11 +86,10 @@ function cwEnvDraw() {
     await chatNewOn(k, false); if (text) prefill('#t', text);
   });
 }
-function cwHello() {
+function cwHello() { // หน้าเริ่มแบบเดียวกับ Chat: หัวข้อ + แท็บ Chat/Code + ช่องพิมพ์
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
-  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div>${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2><p class="muted">${CW.local ? 'AI ทำงานในโฟลเดอร์ที่คุณเลือกบนเครื่องนี้ ถามก่อนรันคำสั่งเสี่ยง' : 'แนบไฟล์แล้วสั่งงาน AI วางแผน ทำทีละขั้นในเครื่องเสมือนของคุณ และส่งผลเป็นไฟล์'}</p>
-    <div class="cw-tpl">${CW_TPL.filter(x => CW.local || x[0] !== 'folder').map(([i, n, p], k) => `<button type="button" data-cwtpl="${k}">${ic(i, 'sm')}<b>${esc(n)}</b><small>${esc(p)}</small></button>`).join('')}</div></div>`;
-  $('#cwmsgs').onclick = e => { const b = e.target.closest('[data-cwtpl]'); if (b) { const t = $('#cwt'); t.value = CW_TPL[+b.dataset.cwtpl][2] + ' '; t.focus(); t.oninput(); } };
+  $('#cwmsgs').innerHTML = `<div class="cw-hello cw-start">${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2>
+    <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a></div></div>`;
   cwPanels();
 }
 
@@ -200,7 +187,7 @@ function cwBusy(on) { CW.busy = on; const b = $('#cwgo'); if (b) { b.innerHTML =
 // ---------- วาดบทสนทนา + แผงขวา ----------
 function cwPaint() {
   const box = $('#cwmsgs'); if (!box) return; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-  $('#cwtitle').textContent = CW.title || 'Kyber Cloud'; document.title = (CW.title || 'Kyber Cloud') + ' · Kyber';
+  $('#cwtitle').textContent = CW.title || 'Chat'; document.title = (CW.title || 'Chat') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '', th = '';
   const lastTool = new Map(CW.ev.filter(e => e.type === 'tool').map(e => [e.id, e])); // ขั้นที่ขึ้นก่อนตอนโมเดลยังสตรีมคำสั่ง ถูกแทนด้วยตัวจริงที่ id เดียวกัน
   for (const [i, e] of CW.ev.entries()) {
@@ -252,7 +239,7 @@ function cwPanels() {
   const conn = CW.ev.filter(e => e.type === 'info' && /^Connectors: /.test(e.text)).at(-1)?.text.slice(12).split(', ') || [];
   $('#cwctx').innerHTML = `<small class="muted">${CW.local ? 'Selected folder' : 'Workspace'}</small><div class="cw-file static">${ic(CW.local ? 'folder' : 'server', 'sm')}<span>${esc(CW.local ? CW.folder || 'ยังไม่ได้เลือก' : 'เครื่องเสมือนบนคลาวด์')}</span></div>
     ${CW.local && window.astraDesktop?.screen ? `<button type="button" class="cw-file" id="cwscreen">${ic('smartphone', 'sm')}<span>ควบคุมหน้าจอ: ${CW.screen ? 'เปิด' : 'ปิด'}</span><small>Windows</small></button>` : ''}
-    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Harness</span><small>แก้ได้</small></button>`}
+    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Kyber Cloud</span><small>แก้ได้</small></button>`}
     <small class="muted">Connectors</small><div class="cw-file static">${ic('globe', 'sm')}<span>Web search</span></div>${CW.local ? '' : `<div class="cw-file static">${ic('web', 'sm')}<span>Browser</span></div><div class="cw-file static">${ic('image', 'sm')}<span>Image &amp; OCR</span></div>`}${conn.map(c => `<div class="cw-file static">${ic('server', 'sm')}<span>${esc(c)}</span></div>`).join('')}${CW.local ? '' : `<button type="button" class="cw-file" data-cwconn>${ic('plus', 'sm')}<span>เชื่อม Gmail / Drive / อื่น ๆ</span></button>`}
     ${inputs.length ? `<small class="muted">Working files</small>${inputs.map(row).join('')}` : ''}`;
 }
@@ -261,8 +248,6 @@ document.addEventListener('click', e => {
   const a = e.target.closest?.('[data-cwans]'); if (a) cwAnswer(a.closest('[data-askid]')?.dataset.askid, a.dataset.cwans);
   if (e.target.closest?.('[data-cwconn]')) openConnectors?.();
   if (e.target.closest?.('#cwscreen')) cwScreen();
-  const n = e.target.closest?.('#cwnew'); if (n) { closeSide?.(); CW.pending = []; setUrl('/chat?mode=cowork'); coworkView(null); }
-  const t = e.target.closest?.('[data-cwt]'); if (t) { e.preventDefault(); closeSide?.(); setUrl('/chat?mode=cowork&task=' + t.dataset.cwt); coworkView(t.dataset.cwt); }
 });
 
 // ---------- แอป Desktop: รันในเครื่อง ในโฟลเดอร์ที่เลือก (ช่อง "chat") ----------
@@ -394,10 +379,10 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest?.('#cwmem')) {
     const m = await api('/cowork/memory').catch(x => { toast(x.message, 'bad'); return null; }); if (!m) return;
-    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Harness จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
+    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Kyber Cloud จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
       const save = async text => { await api('/cowork/memory', { method: 'PUT', body: { text } }); close(); toast('บันทึกแล้ว', 'ok'); };
       d.querySelector('#memsave').onclick = () => save(d.querySelector('#memtx').value);
-      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Harness?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
+      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Kyber Cloud?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
     });
   }
 });
