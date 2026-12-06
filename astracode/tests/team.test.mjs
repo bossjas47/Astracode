@@ -90,11 +90,13 @@ test('backup: verify reads the latest file and compares row counts; a stale back
   const v = (await t.json('/api/admin/backups/verify', { method: 'POST', cookie: adm.cookie })).data;
   assert.equal(v.ok, true, JSON.stringify(v)); assert.equal(v.tables.find(x => x.table === 'users').backup, 1);
   const sent = []; t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('alert_discord','https://discord.test/hook')").run();
+  // pin the clock to midday Bangkok so the 03:00 daily backup does not run and refresh the stale file
+  const realNow = Date.now, noon = new Date(new Date().toISOString().slice(0, 10) + 'T05:00:00Z').getTime(); Date.now = () => noon;
   const orig = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('discord.test')) { sent.push(JSON.parse(o.body).content); return new Response('{}'); } return orig(u, o); };
   try {
     for (const o of t.env.SLIPS.m.values()) o.uploaded = new Date(Date.now() - 3 * 864e5);
     for (let i = 0; i < 2; i++) { t.ctx.pending.length = 0; t.worker.default.scheduled({}, t.env, t.ctx); await Promise.all(t.ctx.pending); }
-  } finally { globalThis.fetch = orig; }
+  } finally { globalThis.fetch = orig; Date.now = realNow; }
   assert.equal(sent.filter(x => /ไม่มีไฟล์สำรองข้อมูลใหม่/.test(x)).length, 1, 'alert once per day');
 });
 

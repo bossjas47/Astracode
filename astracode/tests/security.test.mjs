@@ -128,7 +128,7 @@ test('cron removes expired setup links (API keys inside) and stale shared files;
   await SLIPS.put('share/aaaa/0', 'old', { uploaded: new Date(Date.now() - 2 * 864e5) });
   await SLIPS.put('share/bbbb/0', 'new');
   const { cleanShared } = await import('../src/jobs.js');
-  assert.equal(await cleanShared(t.env), 1); assert.deepEqual([...SLIPS.m.keys()], ['share/bbbb/0']);
+  assert.equal(await cleanShared(t.env), 1); assert.deepEqual([...SLIPS.m.keys()].filter(k => !k.startsWith('backup/')), ['share/bbbb/0']); // the 03:00 cron run also writes a backup
 });
 
 test('payments: two requests at once from one user cannot both pass the checks', async () => {
