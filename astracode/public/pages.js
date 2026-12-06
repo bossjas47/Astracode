@@ -382,7 +382,7 @@ PAGES.sites = async () => {
     <div class="site-top"><span class="site-ic">${ic('globe')}</span><div class="site-name"><b>${esc(s.title)}</b><a href="${esc(link(s))}" target="_blank" rel="noopener">${esc(location.host)}/s/${esc(s.slug)}/</a></div><span class="pill ${ST[s.status]?.[0] || ''}">${ST[s.status]?.[1] || esc(s.status)}</span></div>
     <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (ล่าสุด v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} ครั้ง</span><span>อัปเดต ${when(s.updated_at)}</span><span>จาก${s.src === 'project' ? 'โปรเจกต์ Code' : ' Artifact'}</span></div>
     <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} คัดลอกลิงก์</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} อัปเดตจากต้นทาง</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ข้อความ${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} AI และข้อมูล</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} จัดการ</button></div></article>`;
-  page(nav() + `<div class="wrap sites-wrap"><header class="shop-hero"><h1>เว็บของฉัน</h1><p class="muted">เว็บที่คุณเผยแพร่จากหน้า Code หรือ Artifact · ใครมีลิงก์ก็เปิดได้</p>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>เว็บของฉัน</h1><p class="muted">เว็บที่คุณเผยแพร่จากหน้า Code หรือ Artifact · ใครมีลิงก์ก็เปิดได้</p>
     ${d.paid ? `<p class="site-quota">ใช้ไป <b>${d.sites.length}</b> จาก <b>${d.quota}</b> เว็บ</p>` : ''}</header>
     ${!d.paid ? `<div class="card"><p>เผยแพร่เว็บใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`
       : d.sites.length ? d.sites.map(card).join('')
@@ -427,7 +427,7 @@ PAGES.meetings = async () => {
   if (id) return meetDetail(id);
   const d = await api('/meetings');
   const row = m => `<a class="card meet-row" href="/meetings?id=${m.id}"><span class="site-ic">${ic('mic')}</span><span class="meet-name"><b>${esc(m.title)}</b><small class="muted">${when(m.created_at)} · ${meetDur(m.dur)}</small></span><span class="pill ${MEET_ST[m.status]?.[0] || ''}">${MEET_ST[m.status]?.[1] || esc(m.status)}</span></a>`;
-  page(nav() + `<div class="wrap sites-wrap"><header class="shop-hero"><h1>AI ประชุม</h1><p class="muted">อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดความแยกคนพูด สรุป ข้อตกลง และงานที่ต้องทำ</p></header>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>AI ประชุม</h1><p class="muted">อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดความแยกคนพูด สรุป ข้อตกลง และงานที่ต้องทำ</p></header>
     ${d.ready === false ? '<div class="card"><p class="muted">ยังไม่เปิดใช้ AI ประชุม (รอผู้ดูแลตั้งค่า)</p></div>' : `<div class="meet-start">
       <button type="button" class="btn blue meet-big" id="mrec">${ic('mic')} เริ่มอัดประชุม</button>
       <label class="btn out meet-big">${ic('clip')} อัปไฟล์เสียง/วิดีโอ<input type="file" id="mfile" accept="audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav" hidden></label>
@@ -462,16 +462,16 @@ async function meetStartRec() {
   };
 }
 async function meetDetail(id) {
-  let m; try { m = await api('/meetings/' + id); } catch (x) { return page(nav() + `<div class="wrap"><p class="bad">${esc(x.message)}</p><a href="/meetings">← การประชุมทั้งหมด</a></div>`); }
+  let m; try { m = await api('/meetings/' + id); } catch (x) { return page(nav() + `<div class="wrap k4-pg k4-tool"><p class="bad">${esc(x.message)}</p><a href="/meetings">← การประชุมทั้งหมด</a></div>`); }
   const sp = m.speakers || {}, name = s => sp[s] || s, sum = m.summary, busy = ['processing', 'summarizing', 'recording'].includes(m.status);
   const spk = [...new Set(m.lines.map(l => l.s))], hue = s => (spk.indexOf(s) * 67 + 200) % 360;
   const failed = m.seg_list.filter(s => s.status === 'error'), done = m.seg_list.filter(s => s.status === 'done').length;
   const sumHTML = sum ? `<section class="card meet-sum"><h2>สรุป</h2><div class="msg ai"><div class="b">${md(sum.summary || '')}</div></div>
     ${sum.decisions?.length ? `<h3>ข้อตกลง</h3><ul>${sum.decisions.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${sum.actions?.length ? `<h3>งานที่ต้องทำ</h3><div class="tw"><table class="tbl meet-act"><tr><th>ใคร</th><th>ทำอะไร</th><th>ภายใน</th></tr>${sum.actions.map(a => `<tr><td>${esc(name(a.who))}</td><td>${esc(a.what)}</td><td>${esc(a.when || '-')}</td></tr>`).join('')}</table></div>` : ''}</section>` : '';
-  page(nav() + `<div class="wrap sites-wrap meet-detail"><p><a href="/meetings">← การประชุมทั้งหมด</a></p>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap meet-detail"><p><a href="/meetings">← การประชุมทั้งหมด</a></p>
     <header class="meet-h"><h1 id="mt" title="แตะเพื่อแก้ชื่อ">${esc(m.title)}</h1><p class="muted">${when(m.created_at)} · ${meetDur(m.dur)} · ${spk.length} คนพูด <span class="pill ${MEET_ST[m.status]?.[0] || ''}">${MEET_ST[m.status]?.[1] || ''}</span></p></header>
-    ${busy ? `<div class="card meet-prog"><div class="meter"><div class="fill" style="width:${m.status === 'summarizing' ? 92 : Math.round(done / Math.max(1, m.seg_list.length) * 85)}%"></div></div><small class="muted">${m.status === 'recording' ? 'ยังอัดอยู่ หรือปิดหน้าไประหว่างอัด · ' : ''}ถอดแล้ว ${done}/${m.seg_list.length} ช่วง · หน้านี้อัปเดตเอง</small>${m.status === 'recording' ? '<button type="button" class="btn out sm" id="mfin">จบการอัดและสรุปเลย</button>' : ''}</div>` : ''}
+    ${busy ? `<div class="card meet-prog k4-live"><div class="meter"><div class="fill" style="width:${m.status === 'summarizing' ? 92 : Math.round(done / Math.max(1, m.seg_list.length) * 85)}%"></div></div><small class="muted">${m.status === 'recording' ? 'ยังอัดอยู่ หรือปิดหน้าไประหว่างอัด · ' : ''}ถอดแล้ว ${done}/${m.seg_list.length} ช่วง · หน้านี้อัปเดตเอง</small>${m.status === 'recording' ? '<button type="button" class="btn out sm" id="mfin">จบการอัดและสรุปเลย</button>' : ''}</div>` : ''}
     ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ''}${failed.length ? `<div class="card"><p class="bad">ถอดไม่สำเร็จ ${failed.length} ช่วง: ${esc(failed[0].error || '')}</p><button type="button" class="btn out sm" id="mretry">${ic('refresh', 'sm')} ลองใหม่</button></div>` : ''}
     <div class="site-act meet-tools">${sum ? `<button type="button" class="btn blue sm" id="mchat">${ic('msg', 'sm')} ถามเกี่ยวกับประชุมนี้</button>` : ''}<button type="button" class="btn out sm" id="mdoc">${ic('download', 'sm')} Word</button><button type="button" class="btn out sm" id="mcopy">${ic('copy', 'sm')} คัดลอกสรุป</button><button type="button" class="btn out sm" id="mspk">${ic('users', 'sm')} ตั้งชื่อคนพูด</button><button type="button" class="btn ghost sm" id="mdel">${ic('trash', 'sm')} ลบ</button></div>
     ${sumHTML}
@@ -529,7 +529,7 @@ PAGES.bots = async () => {
   const id = +qs().get('id');
   if (id) return botEdit(id);
   const d = await api('/bots');
-  page(nav() + `<div class="wrap sites-wrap"><header class="shop-hero"><h1>บอทตอบแชตร้าน</h1><p class="muted">AI ตอบลูกค้าบนเว็บของคุณ 24 ชม. จากข้อมูลร้านที่คุณสอน ไม่แน่ใจก็ขอเบอร์ลูกค้าส่งให้คุณทางอีเมล</p></header>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>บอทตอบแชตร้าน</h1><p class="muted">AI ตอบลูกค้าบนเว็บของคุณ 24 ชม. จากข้อมูลร้านที่คุณสอน ไม่แน่ใจก็ขอเบอร์ลูกค้าส่งให้คุณทางอีเมล</p></header>
     ${!d.paid ? `<div class="card"><p>ใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`
       : `${d.bots.map(b => `<a class="card meet-row" href="/bots?id=${b.id}"><span class="site-ic" style="background:${esc(b.color)};color:#fff">${ic('msg')}</span><span class="meet-name"><b>${esc(b.name)}</b><small class="muted">${b.chats.toLocaleString(LOC)} บทสนทนา${b.leads ? ` · <b class="bad">${b.leads} ลูกค้ารอติดต่อกลับ</b>` : ''}</small></span><span class="pill ${b.on ? 'ok' : ''}">${b.on ? 'เปิด' : 'ปิด'}</span></a>`).join('')}
       ${d.bots.length < d.max ? `<button type="button" class="btn blue meet-big" id="bnew" style="width:100%;margin-top:12px">${ic('plus')} สร้างบอทใหม่</button>` : ''}`}
@@ -541,7 +541,7 @@ PAGES.bots = async () => {
 async function botEdit(id) {
   const [b, list] = await Promise.all([api('/bots/' + id), api('/bots')]), convos = await api(`/bots/${id}/convos`);
   const code = `<script src="${location.origin}/w/${b.token}.js" async></script>`, leads = convos.filter(c => c.lead);
-  page(nav() + `<div class="wrap sites-wrap"><p><a href="/bots">← บอททั้งหมด</a></p><header class="meet-h"><h1>${esc(b.name)}</h1></header>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><p><a href="/bots">← บอททั้งหมด</a></p><header class="meet-h"><h1>${esc(b.name)}</h1></header>
     <section class="card meet-sum"><h2>ติดตั้งบนเว็บ</h2><p class="muted">วางโค้ดนี้ก่อน &lt;/body&gt; ในเว็บของคุณ (WordPress, Wix, Shopify, เว็บที่ทำด้วย Kyber ฯลฯ)</p>
       <div class="row" style="flex-wrap:nowrap;gap:8px"><input readonly value="${esc(code)}" aria-label="โค้ดติดตั้ง"><button type="button" class="btn out sm" id="bcp">คัดลอก</button></div>
       <div class="row" style="gap:8px;margin-top:10px"><a class="btn out sm" href="/w/${esc(b.token)}" target="_blank" rel="noopener">${ic('msg', 'sm')} ลองคุยกับบอท</a></div></section>
@@ -586,7 +586,7 @@ PAGES.extract = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const id = +qs().get('id'); if (id) return exJob(id);
   const d = await api('/extract');
-  page(nav() + `<div class="wrap sites-wrap"><header class="shop-hero"><h1>ดึงข้อมูลเอกสาร</h1><p class="muted">ใส่ใบเสร็จ สลิป ใบแจ้งหนี้ หรือนามบัตรทีละเยอะ (สูงสุด 200 ไฟล์) ได้ตาราง Excel ที่แยกช่องให้ครบ</p></header>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>ดึงข้อมูลเอกสาร</h1><p class="muted">ใส่ใบเสร็จ สลิป ใบแจ้งหนี้ หรือนามบัตรทีละเยอะ (สูงสุด 200 ไฟล์) ได้ตาราง Excel ที่แยกช่องให้ครบ</p></header>
     ${!d.ready ? '<div class="card"><p class="muted">แพลนของคุณยังไม่มีโมเดลที่อ่านรูปได้</p><a class="btn blue" href="/plans">ดูแพลน</a></div>' : `<section class="card meet-sum"><h2>งานใหม่</h2><div class="sheet-form">
       <label>ชนิดเอกสาร<select id="xk">${Object.entries(d.kinds).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}<option value="custom">กำหนดช่องเอง</option></select></label>
       <small class="muted" id="xf"></small><label id="xcl" hidden>ชื่อช่อง (คั่นด้วย , )<input id="xc" placeholder="ชื่อสินค้า, ราคา, จำนวน"></label>
@@ -612,7 +612,7 @@ async function exJob(id) {
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { job.rows.splice(+b.dataset.del, 1); save(); render(); });
   };
   let tm; const save = () => { clearTimeout(tm); tm = setTimeout(() => api('/extract/' + id, { method: 'PUT', body: { rows: job.rows } }).catch(x => toast(x.message, 'bad')), 600); };
-  page(nav() + `<div class="wrap ex-wrap"><p><a href="/extract">← ดึงข้อมูลเอกสาร</a></p><header class="meet-h"><h1>${esc(job.title)}</h1><p class="muted" id="xsum"></p></header>
+  page(nav() + `<div class="wrap ex-wrap k4-pg k4-tool"><p><a href="/extract">← ดึงข้อมูลเอกสาร</a></p><header class="meet-h"><h1>${esc(job.title)}</h1><p class="muted" id="xsum"></p></header>
     <div class="meet-prog card" id="xprog" hidden><div class="meter"><div class="fill" style="width:0%"></div></div><small class="muted" aria-live="polite"></small></div>
     <div class="site-act"><button type="button" class="btn blue sm" id="xdl">${ic('download', 'sm')} ดาวน์โหลด Excel</button><label class="btn out sm">${ic('plus', 'sm')} เพิ่มไฟล์<input type="file" id="xmore" multiple accept="image/*,application/pdf" hidden></label><button type="button" class="btn ghost sm" id="xrm">${ic('trash', 'sm')} ลบงาน</button></div>
     <p class="muted" style="font-size:13px">แตะช่องในตารางเพื่อแก้ได้เลย · บันทึกอัตโนมัติ</p>
@@ -622,14 +622,14 @@ async function exJob(id) {
   $('#xdl').onclick = () => exXlsx(job).catch(x => toast(x.message, 'bad'));
   $('#xrm').onclick = async () => { if (!confirm('ลบงานนี้?')) return; await api('/extract/' + id, { method: 'DELETE' }); go('/extract'); };
   const run = async list => {
-    const pg = $('#xprog'), bar = pg.querySelector('.fill'), lab = pg.querySelector('small'); pg.hidden = false; let n = 0, bad = 0, stop = false;
+    const pg = $('#xprog'), bar = pg.querySelector('.fill'), lab = pg.querySelector('small'); pg.hidden = false; pg.classList.add('k4-live'); let n = 0, bad = 0, stop = false;
     const guard = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', guard);
     const q = [...list], worker = async () => { while (q.length && !stop) { const f = q.shift();
       try { const images = await exImages(f); const r = await api(`/extract/${id}/file`, { method: 'POST', body: { name: f.name, images } }); job.rows.push(r.row); }
       catch (x) { if (/ลิมิตเต็ม/.test(x.message)) { stop = true; toast('ลิมิตเต็ม หยุดไว้ก่อน ไฟล์ที่เหลือยังไม่ได้อ่าน', 'bad'); } bad++; job.rows.push({ _file: f.name, _err: x.message, ...Object.fromEntries(job.fields.map(k => [k, ''])) }); }
       n++; bar.style.width = Math.round(n / list.length * 100) + '%'; lab.textContent = `อ่านแล้ว ${n}/${list.length}${bad ? ` · ไม่สำเร็จ ${bad}` : ''}`; render(); } };
     await Promise.all([worker(), worker(), worker()]); // ทีละ 3 ไฟล์
-    removeEventListener('beforeunload', guard); if (bad) save(); lab.textContent = `เสร็จแล้ว ${n} ไฟล์${bad ? ` · ไม่สำเร็จ ${bad} (แถวสีแดง)` : ''}`;
+    removeEventListener('beforeunload', guard); pg.classList.remove('k4-live'); if (bad) save(); lab.textContent = `เสร็จแล้ว ${n} ไฟล์${bad ? ` · ไม่สำเร็จ ${bad} (แถวสีแดง)` : ''}`;
   };
   $('#xmore').onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) run(l); };
   if (files?.length) run(files);
@@ -674,7 +674,7 @@ async function trFile(file, opt, onProg) {
 PAGES.translate = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const d = await api('/translate'); let gl = ''; try { gl = localStorage.getItem('trGloss') || ''; } catch { /* ไม่มีที่เก็บ */ }
-  page(nav() + `<div class="wrap sites-wrap"><header class="shop-hero"><h1>แปลทั้งไฟล์</h1><p class="muted">แปล Word, PowerPoint และ Excel ทั้งไฟล์ ได้ไฟล์เดิมที่หน้าตาเหมือนเดิม (ตาราง รูป ตัวหนา สี อยู่ครบ)</p></header>
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero"><h1>แปลทั้งไฟล์</h1><p class="muted">แปล Word, PowerPoint และ Excel ทั้งไฟล์ ได้ไฟล์เดิมที่หน้าตาเหมือนเดิม (ตาราง รูป ตัวหนา สี อยู่ครบ)</p></header>
     <section class="card meet-sum"><div class="sheet-form">
       <div class="form2"><div><label>แปลเป็น<select id="tto">${Object.entries(d.langs).map(([k, v]) => `<option value="${k}" ${k === (LOC.startsWith('th') ? 'en' : 'th') ? 'selected' : ''}>${{ th: 'ไทย', en: 'อังกฤษ', zh: 'จีน', ja: 'ญี่ปุ่น', ko: 'เกาหลี', vi: 'เวียดนาม', lo: 'ลาว', my: 'พม่า', km: 'เขมร', ms: 'มาเลย์', id: 'อินโดนีเซีย', fr: 'ฝรั่งเศส', de: 'เยอรมัน', es: 'สเปน', ru: 'รัสเซีย', ar: 'อาหรับ', hi: 'ฮินดี' }[k] || v}</option>`).join('')}</select></label></div>
       <div><label>โมเดล<select id="tmod"><option value="">ถูกที่สุดในแพลน</option>${d.models.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div></div>
@@ -685,11 +685,12 @@ PAGES.translate = async () => {
   const go1 = async files => {
     const opt = { to: $('#tto').value, model_id: +$('#tmod').value || null, glossary: $('#tgl').value }; try { localStorage.setItem('trGloss', opt.glossary); } catch { /* ไม่มีที่เก็บ */ }
     for (const f of [...files]) {
-      const row = document.createElement('div'); row.className = 'card site-msg'; row.innerHTML = `<b>${esc(f.name)}</b><div class="meter"><div class="fill" style="width:0%"></div></div><small class="muted">กำลังอ่านไฟล์…</small>`; $('#tlist').prepend(row);
+      const row = document.createElement('div'); row.className = 'card site-msg k4-live'; row.innerHTML = `<b>${esc(f.name)}</b><div class="meter"><div class="fill" style="width:0%"></div></div><small class="muted">กำลังอ่านไฟล์…</small>`; $('#tlist').prepend(row);
       const bar = row.querySelector('.fill'), lab = row.querySelector('small');
       try { const r = await trFile(f, opt, (a, b) => { bar.style.width = Math.round(a / b * 100) + '%'; lab.textContent = `แปลแล้ว ${a}/${b} ย่อหน้า`; });
         const url = URL.createObjectURL(r.blob); lab.innerHTML = `เสร็จแล้ว ${r.count} ย่อหน้า · <a href="${url}" download="${esc(r.name)}">ดาวน์โหลด ${esc(r.name)}</a>`; const a = document.createElement('a'); a.href = url; a.download = r.name; document.body.append(a); a.click(); a.remove(); }
       catch (x) { lab.textContent = x.message; lab.className = 'bad'; }
+      row.classList.remove('k4-live');
     }
   };
   $('#tfile').onchange = e => { go1(e.target.files); e.target.value = ''; };
@@ -783,7 +784,7 @@ PAGES.cut = async () => {
   ICONS.scissors ||= '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4 19.5 18M8.6 15.6 19.5 6"/>';
   let s = null, off = false;
   if (me) { try { s = await api('/cut'); } catch (x) { if (/ไม่พบ|404/.test(x.message)) off = true; else throw x; } }
-  if (off) return page(nav() + `<div class="wrap" style="max-width:620px"><section class="hero" style="padding:56px 0 16px"><h1>Kyber Cut</h1><p class="muted">ยังไม่เปิดให้บริการ</p></section></div>`);
+  if (off) return page(nav() + `<div class="wrap k4-pg k4-tool"><header class="shop-hero"><h1>Kyber Cut</h1><p class="muted">ยังไม่เปิดให้บริการ</p></header></div>`);
   const day = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), baht = n => '฿' + (+n).toLocaleString('en-US');
   const ok = !!s?.active, planName = { trial: 'ทดลองใช้', month: 'รายเดือน', year: 'รายปี' };
   const pill = ok ? `<span class="kc-pill ${s.plan === 'trial' ? 'amber' : 'green'}">${planName[s.plan]} · ถึง ${day(s.until)}</span>` : '';
@@ -798,7 +799,7 @@ PAGES.cut = async () => {
       <p class="muted kc-sm">จ่ายจาก Wallet (มี ${baht(Math.floor((s.balance || 0) * 100) / 100)}) · <a href="/plans?topup=1">เติม Wallet</a> · รวม AI 60 ชม./เดือน</p></div>`;
   const renew = ok && s.plan !== 'trial' ? `<p class="muted kc-sm">ต่ออายุ: <button class="kc-link" data-buy="month">${baht(s.prices.month)} / 30 วัน</button> · <button class="kc-link" data-buy="year">${baht(s.prices.year)} / 365 วัน</button> (ต่อจากวันหมดเดิม)</p>` : '';
   const PS = window.CutCore?.PRESETS || {};
-  page(nav() + `<div class="wrap kc">
+  page(nav() + `<div class="wrap kc k4-pg k4-tool">
     <header class="kc-top"><div><h1>Kyber Cut</h1><p class="muted">ตัดต่อวิดีโอพูดให้กระชับ: ตัดช่องเงียบอัตโนมัติ ให้ AI ทำคลิปสั้น และใช้ใน Premiere Pro ได้</p></div>${pill}</header>
     ${access}${renew}
     <section class="kc-tools">

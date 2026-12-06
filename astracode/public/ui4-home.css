@@ -2,6 +2,7 @@
 [data-page=home]::before { display: none; }
 .view:has(.k4-home) { overflow-x: clip; }
 .k4-home { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+.foot { border-top-color: var(--hair); }
 .k4-home .foot, .k4-share .foot { margin-top: 0; }
 .k4-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
 .k4-cta .btn { min-height: 48px; padding: 0 26px; font-size: 16px; border-radius: 999px; }

@@ -238,3 +238,4 @@
 .view .k4-pg .btn.out:hover { background: rgba(var(--ov), .05); }
 .k4-pg .chips { justify-content: flex-start; }
 .k4-sup form .err:empty { display: none; }
+.k4-pg .err:empty { display: none; }
