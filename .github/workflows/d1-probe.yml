@@ -1,4 +1,4 @@
-# ชั่วคราว: อ่านผลทดสอบ Kimi K3.1 Pro (ข้อมูลระบบ ไม่มีข้อมูลลูกค้า)
+# ชั่วคราว: เปิดใช้ Kimi K3.1 Pro ที่ทดสอบผ่าน 4/4 (เฉพาะเมื่อตั้งต้นทุนไว้แล้ว ไม่แตะราคา ไม่มีข้อมูลลูกค้า)
 name: Kimi result (one-off)
 on:
   push:
@@ -14,4 +14,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
-          $W "SELECT key, value FROM settings WHERE key IN ('model_probe','model_probe_result')" | grep -E '"(key|value)"' || true
+          echo "== before"; $W "SELECT id, active, public, cost_in, cost_out, price_in, price_out, multiplier FROM models WHERE id=83" | grep -E '"(id|active|public|cost_in|cost_out|price_in|price_out|multiplier)"' || true
+          $W "SELECT value FROM settings WHERE key='price_markup'" | grep -E '"value"' || true
+          $W "SELECT COUNT(*) plans FROM plan_models WHERE model_id=83" | grep -E '"plans"' || true
+          $W "UPDATE models SET active=1 WHERE id=83 AND cost_in>0 AND cost_out>0" | grep -E '"changes"' || true
+          echo "== after"; $W "SELECT id, active FROM models WHERE id=83" | grep -E '"(id|active)"' || true
