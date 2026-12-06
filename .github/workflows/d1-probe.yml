@@ -1,0 +1,21 @@
+# ชั่วคราว: อ่านข้อมูลระบบ (error 400 ของโมเดล, เตือนยอดผู้ให้บริการ, ช่องทาง MaxPlus) ไม่มีข้อมูลลูกค้า
+name: System read (one-off)
+on:
+  push:
+    branches: [ccr-84ca511c-jo3r38]
+    paths: ['.github/workflows/d1-probe.yml']
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          W="npx --yes wrangler@4.162.0 d1 execute astracode --remote --json --command"
+          echo "== 400 since deploy"; $W "SELECT model_id, COUNT(*) n, MAX(substr(detail,1,140)) sample FROM events WHERE kind='error' AND created_at>1796529977000 AND model_id IN (35,41,42,77) GROUP BY model_id" | grep -E '"(model_id|n|sample)"'
+          echo "== 400 before deploy (7d)"; $W "SELECT model_id, COUNT(*) n FROM events WHERE kind='error' AND created_at BETWEEN 1796529977000-7*86400000 AND 1796529977000 AND model_id IN (35,41,42,77) AND detail LIKE '%400%' GROUP BY model_id" | grep -E '"(model_id|n)"'
+          echo "== fund alerts"; $W "SELECT key, n, reset FROM rate WHERE key LIKE 'kf:%'" | grep -E '"(key|n|reset)"'
+          echo "== key_funds set"; $W "SELECT length(value) len FROM settings WHERE key='key_funds'" | grep -E '"len"'
+          echo "== maxplus channels"; $W "SELECT DISTINCT base_url, key_name FROM models WHERE base_url LIKE '%maxplus%'" | grep -E '"(base_url|key_name)"'
