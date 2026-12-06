@@ -111,7 +111,7 @@ const FLOWS = [
     const task = { id: 3, title: 'สรุปยอดขาย', status: 'done', files: [{ path: 'ยอดขาย.xlsx', size: 2048, by: 'user' }, { path: 'สรุป.xlsx', size: 9000, by: 'ai' }, { path: 'รายงาน.docx', size: 12000, by: 'ai' }], total: 6, model: 'Claude Sonnet 5.5 Eco',
       events: [{ type: 'user', text: 'สรุปยอดขายจากไฟล์' }, { type: 'todos', todos: [{ content: 'อ่านไฟล์', status: 'completed' }, { content: 'ทำ Excel', status: 'completed' }, { content: 'ทำรายงาน', status: 'in_progress' }] }, { type: 'tool', id: 't1', name: 'bash', args: { command: 'python3 sum.py' } }, { type: 'tool_result', id: 't1', ok: true, preview: 'total 120000' }, { type: 'text', text: 'ทำเสร็จแล้ว ได้ไฟล์ **สรุป.xlsx**' }, { type: 'end', status: 'done' }] };
     const { page, errs, calls } = await open('/chat', { '/api/me': me, '/api/cowork': q => q.method() === 'POST' ? { id: 4 } : [{ id: 3, title: 'สรุปยอดขาย', status: 'done', updated_at: Date.now() }], '/api/cowork/3': () => task, '/api/cowork/3/answer': { ok: true }, '/api/cowork/4': { ...task, id: 4, status: 'done', events: [{ type: 'user', text: 'ใหม่' }] } });
-    await page.evaluate(() => document.querySelector('[data-mode="cowork"]').click()); await page.waitForTimeout(800);
+    await page.evaluate(() => document.querySelector('#envpick [data-env="cloud"]').click()); await page.waitForTimeout(800);
     const hello = await page.locator('#cwmain').innerText();
     await page.evaluate(() => document.querySelector('[data-cwt="3"]').click()); await page.waitForTimeout(700);
     const body = await page.locator('#cwmain').innerText();
@@ -261,7 +261,7 @@ const FLOWS = [
     await page.click('#rmt [data-rv="yes"]'); await page.waitForTimeout(300);
     await page.fill('#rmt .rmt-say input', 'ใช้ yarn'); await page.click('#rmt .rmt-say button'); await page.waitForTimeout(300);
     const ans = calls.find(c => c.p === '/api/remote/81/answer'), say = calls.find(c => c.p === '/api/remote/81/say');
-    return [!errs.length || errs.join(' | '), /Agent บนคอม/.test(panel) && /edit_file/.test(panel) && /ขอรันคำสั่ง/.test(panel) || 'panel missing: ' + panel, /"v":"yes"/.test(ans?.body || '') || 'answer not sent', /ใช้ yarn/.test(say?.body || '') || 'message not sent'];
+    return [!errs.length || errs.join(' | '), /Agent บนคอม/.test(panel) && /แก้ไฟล์/.test(panel) && /src\/a\.js/.test(panel) && /ขอรันคำสั่ง/.test(panel) || 'panel missing: ' + panel, /"v":"yes"/.test(ans?.body || '') || 'answer not sent', /ใช้ yarn/.test(say?.body || '') || 'message not sent'];
   }],
   ['desktop app: plugin catalog installs a plugin through the app; the first agent toggle shows the guide', async () => {
     const init = () => { try { localStorage.setItem('pc', '1'); localStorage.setItem('pcAgent', '0'); } catch { return; } const log = window.__desk = [];

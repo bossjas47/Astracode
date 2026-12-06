@@ -137,7 +137,7 @@ async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   window.kbg?.sync(me.bg); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
-  chat = { ...chat, id: id ? +id : null, msgs: id ? await api('/chats/' + id).catch(() => []) : [], busy: false, images: [], files: [], agSid: null, startEnv: id ? null : (PCD && localStorage.getItem('envLast') === 'pc' ? 'pc' : 'chat') };
+  chat = { ...chat, id: id ? +id : null, msgs: id ? await api('/chats/' + id).catch(() => []) : [], busy: false, images: [], files: [], agSid: null, startEnv: id ? null : (PCD && (localStorage.getItem('envLast') ?? (localStorage.getItem('pc') === '1' ? 'pc' : 'chat')) === 'pc' ? 'pc' : 'chat') };
   autoRetry = 0;
   for (const m of chat.msgs) if (typeof m.sources === 'string') try { m.sources = JSON.parse(m.sources); } catch { m.sources = null; }
   const saved = localStorage.getItem('model'), opt = sel => me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
