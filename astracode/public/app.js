@@ -533,7 +533,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
   return `${plans.some(promo) ? `<div class="pl-promo">${ic('sparkles', 'sm')}<span><b>โปรถึง ${promoEnd()}</b> · รอบ 4 ชม. x${site.promo.x4h} · ลิมิตเดือน x${site.promo.xweek} ทุกแพลนที่ชำระเงิน</span></div>` : ''}
   <div class="pl" role="list">${plans.map(p => `<div role="listitem" class="tile plan${sel === p.id ? ' sel' : ''}${p.featured ? ' feat' : ''}${p.id === openId ? ' open' : ''}" data-plan="${p.id}" tabindex="0" aria-expanded="${p.id === openId}">
     <div class="pl-h"><div class="pl-n"><b>${esc(p.name)}</b>${p.featured ? '<span class="pl-badge">แนะนำ</span>' : ''}${p.seats > 1 ? `<small>ทีม ${p.seats} คน</small>` : ''}</div>
-      <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : 'ฟรี'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
+      <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : '฿0'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
     ${p.x_free > 1 ? `<div class="pl-x"><span>ลิมิตมากกว่า Free <b>${num(xf(p))} เท่า</b>${promo(p) ? ` <small class="muted">ช่วงโปร · ปกติ ${num(p.x_free)} เท่า</small>` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span><i class="pl-bar"><i style="width:${Math.max(4, Math.round(Math.sqrt(xf(p) / maxX) * 100))}%"></i></i></div>` : ''}
     <div class="pl-more">
       ${period === 'year' && p.price_year ? `<div class="ok pl-li">${ic('check', 'sm')} ประหยัด ${Math.round((1 - p.price_year / (p.price * 12)) * 100)}% เทียบรายเดือน</div>` : ''}
@@ -545,7 +545,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
       ${p.once ? `<div class="pl-li">${ic('clock', 'sm')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
       <div class="pm-head">ใช้ได้ ${p.models.length} โมเดล</div>
       <div class="pm-chips">${p.models.slice(0, PLAN_TOP).map(m => pmChip(m)).join('')}${p.models.length > PLAN_TOP ? `<button type="button" class="pm-more">+${p.models.length - PLAN_TOP} โมเดล</button>${p.models.slice(PLAN_TOP).map(m => pmChip(m, true)).join('')}` : ''}</div>
-      ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'เริ่มใช้ฟรี'}</a>`}
+      ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'สมัครฟรี แล้วเติม Wallet'}</a>`}
     </div></div>`).join('')}</div>
     <p class="muted pl-foot">ทุกโมเดลในแพลนใช้ลิมิตก้อนเดียวกัน โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>`;
 }
@@ -555,7 +555,7 @@ document.addEventListener('keydown', e => { const t = e.target.closest?.('.pl .t
 function compareTable(plans) {
   const names = [...new Set(plans.flatMap(p => p.models.map(m => m.name)))];
   return `<div class="tw"><table class="cmp"><tr><th></th>${plans.map(p => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr>
-    <tr><th scope="row">ราคา/เดือน</th>${plans.map(p => `<td>${p.price > 0 ? fmtPlanPrice(p.price) : 'ฟรี'}</td>`).join('')}</tr>
+    <tr><th scope="row">ราคา/เดือน</th>${plans.map(p => `<td>${p.price > 0 ? fmtPlanPrice(p.price) : '฿0 · จ่ายตามใช้'}</td>`).join('')}</tr>
     <tr><th scope="row">ใช้ได้มากกว่า Free</th>${plans.map(p => `<td>${p.x_free > 1 ? num(p.x_free) + ' เท่า' : '—'}</td>`).join('')}</tr>
     ${names.map(n => `<tr><th scope="row">${esc(n)}</th>${plans.map(p => `<td>${p.models.some(x => x.name === n) ? '<span class="ok">✓</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row">จำนวนผู้ใช้</th>${plans.map(p => `<td>${p.seats > 1 ? `${p.seats} คน (${p.shared_pool ? 'งบรวม' : 'แยกโควตา'})` : '1 คน'}</td>`).join('')}</tr>

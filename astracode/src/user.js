@@ -788,6 +788,7 @@ export async function oauth(req, env, url, path) {
     const by = ref && await env.DB.prepare('SELECT id FROM users WHERE ref_code=?').bind(ref.toUpperCase()).first();
     u = await env.DB.prepare(`INSERT INTO users (email,pass_hash,role,created_at,ref_code,referred_by,${col},email_verified,has_password) VALUES (?,?,?,?,?,?,?,?,0) RETURNING *`)
       .bind(email || `${who}-${info.sub}@users.local`, 'x', 'user', Date.now(), rand(4).toUpperCase(), by?.id || null, info.sub, verified ? 1 : 0).first();
+    if (email && verified) await import('./core.js').then(C => C.welcomeMail(env, u)).catch(() => {}); // อีเมลต้อนรับ (บัญชี LINE ที่ไม่มีอีเมลจริงไม่ส่ง)
   }
   if (u.banned) return fail('บัญชีนี้ถูกระงับ');
   if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}`, 302);

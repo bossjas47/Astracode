@@ -72,9 +72,9 @@ export async function runway(env, now = Date.now()) {
   const wallet = { balance: walletQ.bal, users: walletQ.n, ratio: r30, likely: walletQ.bal * r30, worst: walletQ.bal * Math.max(r30, r7, r30 ? 0 : 1) };
   const nlDay7 = nonLimQ.c7 / 7, nlDay3 = nonLimQ.c3 / 3;
   const nonLimit = { day: nlDay7, day3: nlDay3, likely: nlDay7 * HORIZON, worst: Math.max(nlDay7, nlDay3) * HORIZON };
-  const r = v => Math.round(v * 100) / 100;
+  const r = v => Math.round(v * 100) / 100, conv = await conversion(env, now).catch(() => null);
   return {
-    horizon: HORIZON, boost: boost ? { until: boost.until, xweek: boost.xweek } : null,
+    conv, horizon: HORIZON, boost: boost ? { until: boost.until, xweek: boost.xweek } : null,
     total: { likely: r(likelyPlans + wallet.likely + nonLimit.likely), worst: r(worstPlans + wallet.worst + nonLimit.worst) },
     parts: { plans: { likely: r(likelyPlans), worst: r(worstPlans), n: subs.length }, wallet: { ...wallet, likely: r(wallet.likely), worst: r(wallet.worst), ratio: r(r30) }, non_limit: { likely: r(nonLimit.likely), worst: r(nonLimit.worst), day: r(nlDay7), day3: r(nlDay3) } },
     curve: curve.map(r), // ต้นทุนแพลนต่อวัน (วัน 0 = วันนี้)
@@ -82,4 +82,17 @@ export async function runway(env, now = Date.now()) {
     buckets: buckets.map(b => ({ ...b, cost_day: r(b.cost_day) })),
     plans: [...plans.values()].sort((a, b) => b.price - a.price).map(p => ({ plan: p.plan, price: p.price, n: p.n, avg_pct: r(p.pct / p.n), hi: p.hi, full: p.full, pace: p.paceN ? r(p.paceSum / p.paceN) : null, cost_day: r(p.cost_day) })),
   };
+}
+
+// Free → ลูกค้า: กี่ % ของคนสมัครใหม่ที่เติม Wallet หรือซื้อแพลน/แพ็กด้วยเงินจริง ภายใน 1 วันและ 7 วันหลังสมัคร
+// นับเฉพาะคนที่สมัครมานานพอ (1 วัน = สมัครก่อน 24 ชม.ที่แล้ว · 7 วัน = สมัครก่อน 7 วันที่แล้ว) · ไม่นับแอดมิน/ทีมงาน/บัญชีที่ไม่นับในรายงาน
+export async function conversion(env, now = Date.now(), weeks = 8) {
+  const from = now - weeks * 7 * DAY;
+  const rows = (await env.DB.prepare(`SELECT u.id, u.created_at c, (SELECT MIN(COALESCE(p.approved_at,p.created_at)) FROM payments p WHERE p.user_id=u.id AND p.status='approved' AND p.amount>0
+      AND p.kind IN ('topup','plan','pack') AND COALESCE(p.slip_key,'') NOT IN ('wallet','coupon')) paid
+    FROM users u WHERE u.created_at>=? AND ${NRU}`).bind(from).all()).results;
+  const rate = (list, d) => { const el = list.filter(r => r.c <= now - d * DAY), n = el.filter(r => r.paid != null && r.paid - r.c <= d * DAY).length; return { n, of: el.length, pct: el.length ? Math.round(n / el.length * 1000) / 10 : null }; };
+  const wk = Array.from({ length: weeks }, (_, i) => { const a = now - (i + 1) * 7 * DAY, b = now - i * 7 * DAY, list = rows.filter(r => r.c >= a && r.c < b); return { from: a, to: b, signups: list.length, d1: rate(list, 1), d7: rate(list, 7) }; });
+  const last30 = rows.filter(r => r.c >= now - 30 * DAY);
+  return { signups30: last30.length, d1: rate(last30, 1), d7: rate(last30, 7), weeks: wk };
 }

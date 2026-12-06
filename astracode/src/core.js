@@ -235,6 +235,7 @@ export async function fbSession(req, env, c, b) { // c มาจาก token ท
     const by = b.ref && await env.DB.prepare('SELECT id FROM users WHERE ref_code=?').bind(String(b.ref).toUpperCase()).first();
     u = await env.DB.prepare('INSERT INTO users (email,pass_hash,role,created_at,ref_code,referred_by,fb_uid,email_verified,has_password) VALUES (?,?,?,?,?,?,?,1,0) RETURNING *')
       .bind(email, 'x', role, Date.now(), rand(4).toUpperCase(), by?.id || null, c.sub).first();
+    await welcomeMail(env, u).catch(() => {}); // อีเมลต้อนรับ: บอกตรง ๆ ว่าใช้ AI ได้ด้วยการเติม Wallet หรือซื้อแพลน (ไม่มีโควตาฟรี)
   }
   if (u.banned) return err('บัญชีนี้ถูกระงับ', 403);
   if (u.totp_on) {
@@ -243,6 +244,18 @@ export async function fbSession(req, env, c, b) { // c มาจาก token ท
     if (!await totpOk(env, u, b.code)) return err('รหัส 2FA ไม่ถูกต้อง', 401);
   }
   return await startSession(env, u.id, req);
+}
+
+// อีเมลต้อนรับผู้สมัครใหม่: สมัครฟรี แต่การใช้ AI ต้องเติม Wallet (จ่ายตามใช้) หรือซื้อแพลนถูกสุด (เช่น Go ฿69)
+export async function welcomeMail(env, u) {
+  if (!u?.email) return false;
+  const { mail, mailBox, siteUrl } = await import('./billing.js');
+  const p = await env.DB.prepare("SELECT id, name, price FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 ORDER BY (lower(name)='go') DESC, price, sort LIMIT 1").first().catch(() => null);
+  const site = siteUrl(env), body = `บัญชีของคุณพร้อมแล้ว เริ่มใช้ AI ได้ 2 แบบ<br><br>`
+    + `<b>1. เติม Wallet</b> จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล (Claude, ChatGPT, Gemini, DeepSeek)<br>`
+    + (p ? `<b>2. สมัครแพลน ${p.name} ฿${p.price}/เดือน</b> ใช้ได้ทั้งเดือนตามลิมิตของแพลน<br>` : '')
+    + `<br>เลือกได้ที่หน้าแพลน: ${site}/plans`;
+  return mail(env, u.email, 'ยินดีต้อนรับสู่ Kyber · เริ่มใช้ AI ได้ 2 แบบ', mailBox('ยินดีต้อนรับสู่ Kyber', body, p ? `ดูแพลน ${p.name} และการเติม Wallet` : 'ดูแพลนและการเติม Wallet', site + '/plans'));
 }
 
 // ---------- plan + limits ----------

@@ -397,6 +397,11 @@ const ADMIN = {
         <div class="rw-bars" role="img" aria-label="ค่า AI ต่อวัน 30 วันข้างหน้า">${d.curve.map((v, i) => `<i style="height:${Math.max(2, v / mx * 100)}%" title="วันที่ ${i + 1}: ฿${baht(v)}"></i>`).join('')}</div>
         <div class="rw-ax muted"><span>วันนี้ ฿${baht(d.curve[0])}/วัน</span><span>+14 วัน ฿${baht(d.curve[14])}</span><span>+29 วัน ฿${baht(d.curve[29])}</span></div>
         <div class="kpis sm">${d.weeks.map((w, i) => `<div class="kpi"><div class="muted">สัปดาห์ที่ ${i + 1}</div><div class="stat">฿${baht(w)}</div><div class="kd muted">ควรเติมผู้ให้บริการ</div></div>`).join('')}</div></section>
+      ${d.conv ? `<section class="panel"><div class="ph"><h2>Free → ลูกค้า</h2><span class="muted">คนสมัครใหม่ที่เติม Wallet หรือซื้อแพลน/แพ็กด้วยเงินจริง · ไม่นับแอดมิน/บัญชีที่ไม่นับในรายงาน</span></div>
+        <div class="kpis"><div class="kpi"><div class="muted">สมัคร 30 วัน</div><div class="stat">${num(d.conv.signups30)}</div></div>
+        <div class="kpi"><div class="muted">จ่ายภายใน 1 วัน</div><div class="stat">${d.conv.d1.pct ?? '-'}%</div><div class="kd muted">${d.conv.d1.n} จาก ${d.conv.d1.of} คน</div></div>
+        <div class="kpi"><div class="muted">จ่ายภายใน 7 วัน</div><div class="stat">${d.conv.d7.pct ?? '-'}%</div><div class="kd muted">${d.conv.d7.n} จาก ${d.conv.d7.of} คน</div></div></div>
+        <div class="tw"><table class="tbl"><tr><th>สมัครช่วง</th><th>คนสมัคร</th><th>จ่ายใน 1 วัน</th><th>จ่ายใน 7 วัน</th></tr>${d.conv.weeks.map(w => `<tr><td>${new Date(w.from).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} – ${new Date(w.to - 1).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}</td><td>${num(w.signups)}</td><td>${w.d1.pct != null ? w.d1.pct + '%' : '-'} <small class="muted">(${w.d1.n})</small></td><td>${w.d7.pct != null ? w.d7.pct + '%' : '<span class="muted">รอครบ 7 วัน</span>'} <small class="muted">(${w.d7.n})</small></td></tr>`).join('')}</table></div></section>` : ''}
       <section class="panel"><div class="ph"><h2>แพลนจะหมดเมื่อไร</h2></div>
         <div class="tw"><table class="tbl"><tr><th>หมดในอีก</th><th>จำนวนคน</th><th>ค่า AI ตอนนี้ของกลุ่มนี้</th></tr>
         ${d.buckets.map(b => `<tr><td>${b.from}–${b.to === 31 ? 30 : b.to} วัน</td><td>${num(b.n)}</td><td>฿${baht(b.cost_day)}/วัน</td></tr>`).join('')}</table></div>

@@ -110,7 +110,14 @@ async function walletOn() {
   catch (x) { toast(x.message, 'bad'); }
 }
 document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
+// ผู้ใช้ Free ที่ไม่มีเงินใน Wallet และไม่มีแพ็ก: บอกตั้งแต่เปิดหน้าแชตว่าต้องเติม Wallet หรือซื้อแพลน พร้อมปุ่มกดได้ทันที (ไม่ต้องส่งข้อความแล้วเจอ error)
+function starterHTML() {
+  const s = me.starter; if (!s) return '';
+  return `<div class="notice starter" role="status"><div><b>เริ่มใช้ AI ได้ 2 แบบ</b><span><i>เติม Wallet จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล หรือสมัคร</i> <b>${esc(s.name)} ฿${baht(s.price)}</b><i>/เดือน ใช้ได้ทั้งเดือนตามลิมิต</i></span></div>`
+    + `<div class="starter-acts"><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a><a class="btn blue sm" href="/plans?plan=${+s.id}"><span>ซื้อ</span>&nbsp;${esc(s.name)} ฿${baht(s.price)}</a></div></div>`;
+}
 function notice(u) {
+  if (me.starter) return starterHTML();
   if (u.pct4h >= 100 || u.pctWeek >= 100)
     return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);

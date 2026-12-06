@@ -1,7 +1,7 @@
 // ตัวช่วยทดสอบ: รัน Worker จริงใน Node กับ D1 จำลอง (node:sqlite) และโมเดลปลอมในเครื่อง ไม่แตะบริการจริง
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, mkdtempSync, cpSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -32,8 +32,10 @@ export function makeDB() {
 
 // แต่ละการทดสอบโหลด Worker ชุดใหม่ (ตัวแปรระดับโมดูลอย่างแคชตารางที่สร้างตอนรันจะไม่ข้ามฐานข้อมูล)
 let seq = 0;
+// ลบโฟลเดอร์ชั่วคราวตอนจบโปรเซส (โมดูลบางตัว import แบบ lazy ระหว่างทดสอบจึงลบทันทีไม่ได้) · เดิมไม่ลบเลย สะสมจนดิสก์เต็ม
+const dirs = []; process.once('exit', () => { for (const d of dirs) try { rmSync(d, { recursive: true, force: true }); } catch { /* ลบไม่ได้ก็ข้าม */ } });
 export async function loadWorker() {
-  const dir = mkdtempSync(join(tmpdir(), `astra-${++seq}-`)); // คัดลอกทุกโมดูลใน src (แต่ละชุดมีตัวแปรระดับโมดูลของตัวเอง)
+  const dir = mkdtempSync(join(tmpdir(), `astra-${++seq}-`)); dirs.push(dir); // คัดลอกทุกโมดูลใน src (แต่ละชุดมีตัวแปรระดับโมดูลของตัวเอง)
   cpSync(join(root, 'src'), dir, { recursive: true }); writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   return import(pathToFileURL(join(dir, 'worker.js')).href);
 }
