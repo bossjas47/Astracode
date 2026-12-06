@@ -1,4 +1,4 @@
-import { resyncPrimary, multiOn, BKK, DAY, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
+import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
 import { seal } from './projects.js';
@@ -515,6 +515,24 @@ export async function admin(req, env, path, url, me) {
         DB.prepare(`INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) SELECT id,'grant',?1,?2,?3,?4,?5 FROM users WHERE banned=0 AND ${where}${pool}`).bind(label, n, exp, me.email, now, ...arg),
       ]);
       count = Math.round(res[0].meta.changes / n);
+    } else if (b.pct != null && Math.round(+b.pct) !== 100) { // คืนลิมิตบางส่วน 1-99%: แถว usage หน่วยติดลบ (แบบเดียวกับที่ลูกค้าซื้อรีเซ็ต) ประวัติการใช้จริงไม่ถูกแก้
+      const pct = Math.round(+b.pct); if (!(pct >= 1 && pct <= 99)) return err('ใส่ 1-100%');
+      // shortcut: คำนวณทีละคน จำกัด 300 คนต่อครั้ง (เฉพาะคนที่มีการใช้ในรอบนี้) กลุ่มใหญ่กว่านี้ให้แบ่งตามแพลน
+      const us = (await DB.prepare(`SELECT * FROM users WHERE banned=0 AND ${where} AND id IN (SELECT DISTINCT user_id FROM usage WHERE created_at>? AND units>0) LIMIT 301`).bind(...args, now - PERIOD).all()).results;
+      if (us.length > 300) return err('กลุ่มนี้มีคนใช้งานเกิน 300 คน: แบ่งรีเซ็ตตามแพลน หรือใช้ 100%');
+      count = 0;
+      for (const u of us) {
+        const plan = await planOf(env, u); if (!plan || !(plan.limit_week > 0) || plan._team?.shared_pool) continue; // ทีมลิมิตรวม: ใช้ 100%
+        const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week), units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100;
+        if (!(units > 0)) continue;
+        const subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null;
+        await DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${subId ? ',?' : ''})`).bind(u.id, -units, now, ...(subId ? [subId] : [])).run();
+        await logReset(env, u.id, 'direct', `คืน ${pct}%`, { by: me.email }); count++;
+      }
+      if (b.target === 'email' && us.length && !count) return err('ผู้ใช้นี้ยังไม่ได้ใช้ลิมิตรอบนี้ หรือใช้ลิมิตรวมของทีม');
+      if (b.target === 'email' && !us.length && !(await DB.prepare(`SELECT 1 FROM users WHERE banned=0 AND ${where}`).bind(...args).first())) return err('ไม่พบผู้ใช้อีเมลนี้');
+      await ctxAudit('reset limits', { target: b.target, plan_id: b.plan_id, email: b.email, pct, count });
+      return json({ ok: true, count });
     } else {
       await creditsInit(env);
       await DB.prepare(`INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) SELECT id,'direct','ทั้งหมด',1,NULL,?1,?2 FROM users WHERE banned=0 AND ${where}`).bind(me.email, now, ...args).run(); // บันทึกก่อนรีเซ็ต

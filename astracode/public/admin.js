@@ -256,7 +256,8 @@ const ADMIN = {
     const [plans, models] = await Promise.all([api('/admin/plans'), api('/admin/models')]);
     const vendors = [...new Set(models.map(m => String(m.name).trim().split(/\s+/)[0]))];
     box.innerHTML = `<details class="ed gift"><summary><b>${ic('refresh')} แจกรีเซ็ตลิมิต</b><span class="muted">รีเซ็ตให้ทันที หรือแจกปุ่มรีเซ็ตให้ผู้ใช้กดใช้เอง (กำหนดค่าย/โมเดลและวันหมดอายุได้)</span></summary>
-      <form id="rlf" class="ed-f"><label>รูปแบบ</label><select name="mode"><option value="grant">แจกปุ่มรีเซ็ต (ผู้ใช้กดใช้เอง)</option><option value="now">รีเซ็ตทันที (ล้างทุกโมเดล)</option></select>
+      <form id="rlf" class="ed-f"><label>รูปแบบ</label><select name="mode"><option value="grant">แจกปุ่มรีเซ็ต (ผู้ใช้กดใช้เอง)</option><option value="now">รีเซ็ตทันที (คืนลิมิตตาม % ที่เลือก)</option></select>
+        <label class="ns">คืนลิมิตกี่ % ของลิมิตรอบนี้ (1-100 · 100 = ล้างทั้งหมด)</label><input name="pct" type="number" min="1" max="100" step="1" value="100" class="ns">
         <label class="gs">จำนวนสิทธิ์ต่อคน</label><input name="n" type="number" min="1" max="50" value="1" placeholder="จำนวนสิทธิ์ต่อคน" class="gs">
         <label class="gs">หมดอายุใน (วัน) เว้นว่าง = ไม่หมดอายุ</label><input name="days" type="number" min="1" max="3650" placeholder="เช่น 7" class="gs">
         <label class="gs">ขอบเขตที่ผู้ใช้จะรีเซ็ตได้ (เลือกตอนแจก ผู้ใช้เปลี่ยนเองไม่ได้)</label><select name="scope" class="gs"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${models.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select>
@@ -268,12 +269,12 @@ const ADMIN = {
     $('#rlh').ontoggle = async () => { if (!$('#rlh').open) return; try { $('#rlhb').innerHTML = resetLogTable(await api('/admin/reset-log')); } catch (x) { $('#rlhb').textContent = x.message; } };
     const rf = $('#rlf');
     rf.who.onchange = () => { rf.email.hidden = rf.who.value !== 'email'; rf.email.required = !rf.email.hidden; };
-    rf.mode.onchange = () => { const g = rf.mode.value === 'grant'; rf.querySelectorAll('.gs').forEach(e => e.hidden = !g); }; rf.mode.onchange();
+    rf.mode.onchange = () => { const g = rf.mode.value === 'grant'; rf.querySelectorAll('.gs').forEach(e => e.hidden = !g); rf.querySelectorAll('.ns').forEach(e => e.hidden = g); }; rf.mode.onchange();
     rf.onsubmit = async e => {
       e.preventDefault(); const t = rf.who.value, label = rf.who.selectedOptions[0].textContent;
-      const grant = rf.mode.value === 'grant', n = +rf.n.value || 1, who = t === 'email' ? rf.email.value : label, sv = rf.scope.value, scope = sv.startsWith('v:') ? { vendor: sv.slice(2) } : sv.startsWith('m:') ? { model_id: +sv.slice(2) } : null, sl = rf.scope.selectedOptions[0].textContent;
-      if (!await confirmSheet(grant ? `แจกปุ่มรีเซ็ต ${n} ครั้ง (${sl}${+rf.days.value ? ' · หมดอายุใน ' + +rf.days.value + ' วัน' : ' · ไม่หมดอายุ'}) ให้ ${who}?` : `รีเซ็ตลิมิตให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
-      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0 } }); rf.querySelector('.sv').textContent = grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`; }
+      const grant = rf.mode.value === 'grant', n = +rf.n.value || 1, pct = Math.min(100, Math.max(1, Math.round(+rf.pct.value || 100))), who = t === 'email' ? rf.email.value : label, sv = rf.scope.value, scope = sv.startsWith('v:') ? { vendor: sv.slice(2) } : sv.startsWith('m:') ? { model_id: +sv.slice(2) } : null, sl = rf.scope.selectedOptions[0].textContent;
+      if (!await confirmSheet(grant ? `แจกปุ่มรีเซ็ต ${n} ครั้ง (${sl}${+rf.days.value ? ' · หมดอายุใน ' + +rf.days.value + ' วัน' : ' · ไม่หมดอายุ'}) ให้ ${who}?` : `คืนลิมิต ${pct}% ให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
+      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0, pct: grant ? undefined : pct } }); rf.querySelector('.sv').textContent = grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`; }
       catch (x) { toast(x.message, 'bad'); }
     };
     const load = async () => {

@@ -51,7 +51,8 @@ const toB64 = buf => { const b = new Uint8Array(buf); let o = ''; for (let i = 0
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cowork_tasks WHERE id=?').bind(id).first(); if (!row) return;
   const all = [...JSON.parse(row.events || '[]'), ...evs].slice(-600);
-  let s = JSON.stringify(all); while (s.length > 900000 && all.length > 50) { all.splice(0, 50); s = JSON.stringify(all); }
+  const big = t => new TextEncoder().encode(t).length > 1500000; // D1 จำกัด 2 MB ต่อค่า นับเป็นไบต์ (ภาษาไทย 3 ไบต์/ตัว)
+  let s = JSON.stringify(all); while (big(s) && all.length > 5) { all.splice(0, Math.min(50, all.length - 5)); s = JSON.stringify(all); }
   await env.DB.prepare('UPDATE cowork_tasks SET events=?, updated_at=? WHERE id=?').bind(s, Date.now(), id).run();
 }
 export const coworkEvents = appendEvents;
@@ -123,12 +124,12 @@ export async function coworkApi(req, env, u, path, M, url) {
   const enqueue = async (t, prompt, m, follow) => { await DB.prepare("UPDATE cowork_tasks SET status='queued', pending=?, model_id=?, updated_at=? WHERE id=?").bind(JSON.stringify({ prompt, follow }), m.id, Date.now(), t.id).run(); await appendEvents(env, t.id, [{ type: 'user', text: prompt.slice(0, 20000), t: Date.now() }, { type: 'info', text: 'เครื่องเต็มชั่วคราว เข้าคิวไว้แล้ว จะเริ่มเองทันทีที่มีเครื่องว่าง (ปิดหน้านี้ได้)', t: Date.now() }]); return queuePos(env, t.id); };
   // ไฟล์ที่ลูกค้าแนบ: [{ name, data (base64 หรือข้อความ), text? }] → R2
   const putInputs = async (t, list) => {
-    const files = JSON.parse(t.files || '[]'), map = new Map(files.map(f => [f.path, f])); let total = 0;
+    const files = JSON.parse(t.files || '[]'), map = new Map(files.map(f => [f.path, f])), ups = []; let total = 0;
     for (const f of (Array.isArray(list) ? list : []).slice(0, 20)) {
       const p = cleanPath(f.name); if (!p) continue;
       if (f.up) { // อัปโหลดไว้ก่อนแล้วผ่าน /api/cowork/upload (ไฟล์ใหญ่ เช่น วิดีโอ): ย้ายเข้าโฟลเดอร์งาน
         const src = `cowork-up/${u.id}/${String(f.up).replace(/[^\w-]/g, '')}`, o = await env.SLIPS.get(src); if (!o) throw new Error('ไฟล์ที่อัปโหลดหมดอายุแล้ว อัปโหลดใหม่อีกครั้ง');
-        await env.SLIPS.put(r2key(t, p), o.body, { httpMetadata: { contentType: mimeOf(p) } }); await env.SLIPS.delete(src).catch(() => {});
+        await env.SLIPS.put(r2key(t, p), o.body, { httpMetadata: { contentType: mimeOf(p) } }); ups.push(src);
         map.set(p, { path: p, size: o.size, mtime: Date.now(), at: Date.now(), by: 'user', big: o.size > CW_BIG }); continue;
       }
       const body = f.b64 ? b64(String(f.b64)) : new TextEncoder().encode(String(f.text ?? '')); total += body.length;
@@ -138,6 +139,7 @@ export async function coworkApi(req, env, u, path, M, url) {
     }
     t.files = JSON.stringify([...map.values()]);
     await DB.prepare('UPDATE cowork_tasks SET files=? WHERE id=?').bind(t.files, t.id).run();
+    for (const k of ups) await env.SLIPS.delete(k).catch(() => {}); // ลบต้นฉบับหลังทุกไฟล์ผ่าน: ไฟล์อื่นพลาด ผู้ใช้ไม่ต้องอัปไฟล์ใหญ่ใหม่
   };
   if (path === '/api/cowork' && M === 'POST') {
     const b = b0 = await req.json().catch(() => ({})), prompt = String(b.prompt || '').trim().slice(0, 20000); if (!prompt) return err('พิมพ์งานที่ต้องการก่อน');
@@ -229,9 +231,11 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (r[2] === '/say' && M === 'POST') {
     const b = b0 = await req.json().catch(() => ({})), prompt = String(b.prompt || '').trim().slice(0, 20000); if (!prompt) return err('พิมพ์ข้อความก่อน');
     if (!b.model_id && t.model_id) b0.model_id = t.model_id; // ข้อความต่อ: ใช้โมเดลเดิมของงาน ถ้าไม่ได้เลือกใหม่
+    if (t.status === 'running' || t.status === 'queued') return err('งานกำลังทำอยู่ รอให้จบหรือกดหยุดก่อน แล้วส่งใหม่', 409); // shortcut: กันข้อความซ้อนด้วยสถานะ (ไม่ atomic) ถ้าเจอซ้อนจริงค่อยย้ายไปล็อกใน DO
     const m = await gate(); if (m instanceof Response) return m;
-    if (await full()) { try { await putInputs(t, b.files); } catch (e) { return err(e.message, 413); } return json({ ok: true, queued: await enqueue(t, prompt, m, true) }); }
-    try { await putInputs(t, b.files); if (m.id !== t.model_id) await DB.prepare('UPDATE cowork_tasks SET model_id=? WHERE id=?').bind(m.id, t.id).run(); await startTurn(env, u, t, prompt, m, true); }
+    try { await putInputs(t, b.files); } catch (e) { return err(e.message, 413); } // ไฟล์แนบมีปัญหา: ไม่ทำให้งานเดิมกลายเป็น error
+    if (await full()) return json({ ok: true, queued: await enqueue(t, prompt, m, true) });
+    try { if (m.id !== t.model_id) await DB.prepare('UPDATE cowork_tasks SET model_id=? WHERE id=?').bind(m.id, t.id).run(); await startTurn(env, u, t, prompt, m, true); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'ส่งข้อความไม่สำเร็จ: ' + e.message }); return err('ส่งข้อความไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ ok: true });
   }

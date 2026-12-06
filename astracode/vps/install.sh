@@ -15,7 +15,7 @@ if [ -d "$SRC/.git" ]; then git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" &&
 
 echo "== 2/5 สร้าง image kyber-box (ครั้งแรก ~5-10 นาที)"
 mkdir -p "$SRC/astracode/container/app"
-( cd "$SRC/desktop" && cp agent.js agenttools.js tools.js localfs.js android.js office.js skills.js hub.js plugmake.js swarm.js "$SRC/astracode/container/app/" )
+( cd "$SRC/desktop" && cp agent.js clip.js clipkit.js agenttools.js tools.js localfs.js android.js office.js skills.js hub.js plugmake.js swarm.js "$SRC/astracode/container/app/" && cp -r vskills "$SRC/astracode/container/app/" )
 docker build -q -t kyber-box:latest "$SRC/astracode/container" >/dev/null
 
 echo "== 3/5 เครือข่ายแยก + กฎ firewall ของเครื่องงาน"

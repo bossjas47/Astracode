@@ -125,7 +125,7 @@ export async function projects(req, env, u, path, url) {
   }
   if (sub === '/rename' && M === 'POST') { // เปลี่ยนชื่อไฟล์ หรือโฟลเดอร์ (ลงท้าย /)
     const { from, to } = await req.json();
-    if (typeof from !== 'string' || typeof to !== 'string' || !from || !PATH_RE.test(to.replace(/\/$/, ''))) return err('ชื่อไม่ถูกต้อง');
+    if (typeof from !== 'string' || typeof to !== 'string' || !from || !PATH_RE.test(to.replace(/\/$/, '')) || (!from.endsWith('/') && to.endsWith('/'))) return err('ชื่อไม่ถูกต้อง');
     const rows = (await DB.prepare('SELECT path FROM project_files WHERE project_id=?').bind(pid).all()).results.map(x => x.path);
     const moves = rows.filter(x => from.endsWith('/') ? x.startsWith(from) : x === from).map(x => [x, from.endsWith('/') ? to.replace(/\/?$/, '/') + x.slice(from.length) : to]);
     if (!moves.length) return err('ไม่พบไฟล์', 404);
@@ -240,7 +240,7 @@ export async function github(req, env, u, p, sub, now) {
   if (!tok) return err('ยังไม่ได้เชื่อม GitHub', 400);
   const ghApi = (path, opt = {}) => gh(tok, path, { ...opt, base: env.GITHUB_API });
   const head = async () => (await ghApi(`/repos/${p.gh_repo}/git/ref/heads/${encodeURIComponent(p.gh_branch)}`)).object.sha;
-  const local = async () => (await DB.prepare("SELECT path,content FROM project_files WHERE project_id=? AND content NOT LIKE 'data:image/%'").bind(p.id).all()).results; // รูปในโปรเจกต์เก็บเป็น data URL ไม่ sync ขึ้น GitHub
+  const local = async () => (await DB.prepare("SELECT path,content FROM project_files WHERE project_id=? AND content NOT LIKE 'data:%;base64,%'").bind(p.id).all()).results; // รูปในโปรเจกต์เก็บเป็น data URL ไม่ sync ขึ้น GitHub
   const save = (sha, synced) => DB.prepare('UPDATE projects SET gh_sha=?, gh_synced=?, updated_at=? WHERE id=?').bind(sha, JSON.stringify(Object.fromEntries(synced)), now, p.id).run();
 
   if (sub === '/github') {

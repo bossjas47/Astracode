@@ -496,3 +496,40 @@ button.ctxm.ctxh.warn { color: #f5b74e; } button.ctxm.ctxh.bad { color: #ff6b6b;
 .rw-bars i { flex: 1; min-width: 3px; background: var(--porcelain, #f2f2f2); opacity: .75; border-radius: 3px 3px 0 0; }
 .rw-bars i:first-child { opacity: 1; }
 .rw-ax { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px; }
+
+/* Arena: เทียบคำตอบ 2-3 โมเดล · คอลัมน์เท่ากันบนคอม ซ้อนกันบนมือถือ */
+.arena { max-width: 1180px; }
+.arena .ar-form { border-radius: 18px; display: grid; gap: 12px; max-width: 720px; margin-left: auto; margin-right: auto; }
+.ar-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.ar-picks select, .arena textarea { width: 100%; min-height: 44px; }
+.ar-opts, .ar-go { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ar-blind { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--ash); cursor: pointer; }
+.ar-cols { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.ar-col { border: 1px solid var(--hair); border-radius: 18px; padding: 16px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ar-col.win { border-color: var(--porcelain); }
+.ar-col h3 { margin: 0; font: 600 15px/1.4 var(--font); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ar-col h3 .tag { font: 600 12px/1 var(--font); padding: 4px 8px; border-radius: 999px; background: var(--porcelain); color: var(--on-porcelain, #000); }
+.ar-body { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; }
+.ar-body pre { overflow-x: auto; }
+.ar-col footer { display: grid; gap: 8px; border-top: 1px solid var(--hair); padding-top: 10px; }
+.ar-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ar-acts .btn { min-height: 44px; }
+.ar-tally h2 { font: 600 15px/1.4 var(--font); margin: 20px 0 8px; }
+.ar-wins { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ash); }
+.ar-wins span { border: 1px solid var(--hair); border-radius: 999px; padding: 6px 12px; }
+.ar-wins b { color: var(--porcelain); font-weight: 600; }
+@media (max-width: 760px) { .ar-cols { grid-template-columns: 1fr; } }
+.arena #are:empty { display: none; }
+
+/* คุยด้วยเสียง: แผ่นเต็มจอ ปุ่มกลางสีขาว (Noir) · กำลังฟัง/พูด = ขยับเบา ๆ */
+.vcall { position: fixed; inset: 0; z-index: 90; background: var(--obsidian, #000); display: grid; place-content: center; justify-items: center; gap: 22px; padding: 24px; text-align: center; }
+.vcall .vc-s { font: 600 17px var(--display, inherit); }
+.vcall .vc-h { min-height: 3em; max-width: 520px; color: var(--ash); font-size: 15px; overflow-wrap: anywhere; }
+.vcall .vc-orb { width: 132px; height: 132px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--porcelain); color: var(--on-porcelain, #000); cursor: pointer; }
+.vcall .vc-orb svg { width: 44px; height: 44px; }
+.vcall[data-s="listen"] .vc-orb { animation: vcpulse 1.4s ease-in-out infinite; }
+.vcall[data-s="think"] .vc-orb { opacity: .55; }
+.vcall[data-s="speak"] .vc-orb { animation: vcpulse .9s ease-in-out infinite; }
+.vcall .vc-x { min-height: 44px; }
+@keyframes vcpulse { 50% { transform: scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { .vcall .vc-orb { animation: none !important; } }
