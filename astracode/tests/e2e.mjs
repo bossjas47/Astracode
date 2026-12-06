@@ -34,7 +34,7 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
 const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
-const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
@@ -597,6 +597,20 @@ const FLOWS = [
     const tally = await page.$eval('#arw', e => e.textContent);
     return [!errs.length || errs.join(' | '), sent.length === 2 || 'expected 2 chat calls, got ' + sent.length, sent.every(b => b.ephemeral === true && b.text === 'เขียนแคปชันขายกาแฟ') || 'not ephemeral', new Set(sent.map(b => b.model_id)).size === 2 || 'same model twice',
       cols.length === 2 && cols.every(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answers not shown: ' + cols.join('|'), /1 ครั้ง/.test(tally) || 'vote not counted'];
+  }],
+  ['Voice call mode: what you say is sent, the answer is read aloud, then it listens again; Tutor mode sends its flag', async () => {
+    const { page, errs, calls } = await open('/chat', { init: () => {
+      try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); } catch { return; } window.__said = []; window.__starts = 0;
+      window.SpeechRecognition = class { start() { const n = ++window.__starts; setTimeout(() => { if (n === 1) this.onresult?.({ results: [[{ transcript: 'สวัสดี' }]] }); this.onend?.(); }, n === 1 ? 50 : 5000); } stop() {} abort() {} };
+      Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 20); }, cancel() {}, speaking: false } });
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+    } });
+    await page.evaluate(() => toggleVoice()); await page.waitForTimeout(1500);
+    const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body));
+    const r = await page.evaluate(() => ({ said: window.__said, starts: window.__starts, open: !!document.querySelector('#vcall') }));
+    await page.click('.vc-x'); const closed = await page.evaluate(() => !document.querySelector('#vcall'));
+    return [!errs.length || errs.join(' | '), sent.length === 1 && sent[0].text === 'สวัสดี' || 'speech not sent: ' + JSON.stringify(sent.map(b => b.text)), sent[0]?.tutor === true || 'tutor flag missing',
+      r.said.some(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answer not spoken: ' + r.said.join('|'), r.starts >= 2 || 'did not listen again', r.open || 'call sheet missing', closed || 'hang up did not close'];
   }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');

@@ -399,8 +399,8 @@ const nav = () => {
     <button type="button" class="side-user" data-acct aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}"><span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span><span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan?.name || '')} · <span class="su-pct">${Math.round(Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}</span>% used</small></span>${ic('up', 'sm')}</button>`
     : `${navL('/', 'Home', 'sparkles')}${navL('/pricing', 'Pricing', 'tag')}${navL('/plans', 'Plans', 'layers')}${navL('/developers', 'API', 'braces')}${window.astraDesktop ? '' : navL('/#download', 'Desktop app', 'download')}${navL('/blog', 'Blog', 'news')}${navL('/status', 'Status', 'activity')}
     <span class="sp"></span>${langSeg()}<a class="btn out" href="/login">Log in</a><a class="btn blue" href="/login">Get started free</a>`;
-  return `<nav class="nav"><div class="nav-top"><button class="nav-btn" type="button" aria-label="Menu" aria-expanded="false">${ic('menu')}</button><a class="logo" href="/">Kyber<span class="v25">3.0</span></a>${navRight()}</div>
-  <div class="nav-scrim"></div><div class="nav-panel"><div class="nav-head"><a class="logo" href="/">Kyber<span class="v25">3.0</span></a><button class="nav-btn nav-x" type="button" aria-label="Close menu">${ic('x')}</button></div>
+  return `<nav class="nav"><div class="nav-top"><button class="nav-btn" type="button" aria-label="Menu" aria-expanded="false">${ic('menu')}</button><a class="logo" href="/">Kyber<span class="v25">3.5</span></a>${navRight()}</div>
+  <div class="nav-scrim"></div><div class="nav-panel"><div class="nav-head"><a class="logo" href="/">Kyber<span class="v25">3.5</span></a><button class="nav-btn nav-x" type="button" aria-label="Close menu">${ic('x')}</button></div>
   ${body}</div></nav>`;
 };
 // แชตล่าสุด / โปรเจกต์ในแถบข้างของหน้าอื่น (โหลดครั้งเดียวต่อ 60 วินาที)
@@ -611,7 +611,7 @@ async function landing() {
     <h1>AI ทุกตัว<br><span class="h1-2">ที่ทำงานแทนคุณได้จริง</span></h1>
     <p>Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
     ${me ? `<div class="row" style="justify-content:center"><a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-dlgo>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>` : '<div id="homeAuth" class="home-auth"></div>'}
-    <div class="k25-row"><a class="k25-pill" href="/kyber25"><b>ใหม่</b>Kyber 2.5 · Agent ที่ฟังคุณทันที →</a></div>
+    <div class="k25-row"><a class="k25-pill" href="/kyber35"><b>ใหม่</b>Kyber 3.5 Extra · เทียบโมเดล คุยด้วยเสียง →</a></div>
     <a class="statusb" href="/status" id="stb" hidden></a>
     <div class="showcase" aria-hidden="true" inert>
       <div class="sc-bar"><span class="sc-dots"><i></i><i></i><i></i></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>

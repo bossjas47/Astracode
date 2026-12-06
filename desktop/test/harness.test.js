@@ -390,7 +390,7 @@ test('skills: coding discipline always for code work, Three.js only for 3D work 
   assert.match(builtinSkills({ text: 'สรุปรายงานยอดขายเป็น Excel', code: false }), /spreadsheets and reports/);
   assert.match(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /slide decks/); assert.doesNotMatch(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /spreadsheets and reports/);
   assert.match(builtinSkills({ text: 'ตัดคลิปเด็ดจากไลฟ์', code: false }), /video_clip/);
-  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /work fast and direct/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek' }), /Model note/);
+  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /work fast and direct/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek-v4' }), /valid JSON/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gpt-5.5' }), /keep going/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gemini-3-pro' }), /drive-by/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'kyber-x' }), /Model note/);
 });
 
 test('tools: check_page reports console errors and a blank screen with the screenshot; notes survive and are pinned', async () => {

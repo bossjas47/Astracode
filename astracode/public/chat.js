@@ -252,7 +252,7 @@ async function chatView(id) {
   });
   $('#lim').onclick = limitSheet;
   // แถบเมนูล่าง (มือถือ): แชต = รายการแชต · โค้ด = สลับไปโหมดโค้ด · การใช้งาน = ลิมิต/Wallet
-    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
+    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'tut') toggleTutor(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
     if (f === 'mc') { chat.mcps = chat.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('mcps', JSON.stringify(chat.mcps)); modelUI(); } };
   app.querySelector('[data-new]').onclick = e => { e.preventDefault(); openChat(null); };
   $('#spc').onclick = () => { $('#sclose')?.click(); spacesSheet(); }; if ($('#arts')) $('#arts').onclick = () => { $('#sclose')?.click(); artsSheet(); }; $('#newc').onclick = () => { $('#sclose').click(); openChat(null); };
@@ -490,6 +490,7 @@ function modelUI() {
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
+    + (localStorage.getItem('tutor') === '1' && !agentOn() ? `<button type="button" class="flag" data-flag="tut" aria-label="ปิดโหมดติวเตอร์">${ic('book', 'sm')}ติวเตอร์${ic('x', 'sm')}</button>` : '')
     + (localStorage.getItem('web') === '1' && site.search ? `<button type="button" class="flag" data-flag="web" aria-label="ปิดค้นเว็บ">${ic('globe', 'sm')}ค้นเว็บ${ic('x', 'sm')}</button>` : '')
     + (PCD && !pcOn() && !img ? `<button type="button" class="flag on" data-flag="pcset">${ic('folder', 'sm')}ให้ AI ทำงานในคอม: เลือกโฟลเดอร์</button>` : '') // ในแอป: ปุ่มเห็นชัด ไม่งั้นลูกค้าไม่รู้ว่าต้องเปิดเอง แล้ว AI ได้แค่บอกให้รันเอง
     + (pcOn() ? `<button type="button" class="flag" data-flag="pc" aria-label="โฟลเดอร์ที่ AI ใช้ · ตั้งค่า">${ic('folder', 'sm')}${esc(chat.pc.name)}</button>` : '')
@@ -500,7 +501,7 @@ function modelUI() {
 }
 // ปุ่ม +: แผ่นล่างแบบ "ทางลัดแถวบน + รายการไอคอนพร้อมคำอธิบาย" · ชื่อเป็นอังกฤษ คำอธิบายเป็นไทย
 const toolRow = (v, icon, title, desc, on) => `<button type="button" class="trow ${on ? 'on' : ''}" data-v="${v}"><span class="tico">${ic(icon)}</span><span class="tbody"><b>${title}</b><small>${desc}</small></span>${on ? `<i class="tchk">${ic('check')}</i>` : ''}</button>`;
-const TOOL_ORDER = ['pc', 'mcp', 'img', 'ups', 'web', 'bon', 'rsch', 'meet', 'prm', 'skl', 'exp']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
+const TOOL_ORDER = ['pc', 'mcp', 'img', 'ups', 'web', 'tut', 'voice', 'bon', 'rsch', 'meet', 'prm', 'skl', 'exp']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
 const toolUse = () => { try { return JSON.parse(localStorage.getItem('toolUse') || '{}'); } catch { return {}; } };
 const toolUsed = v => { try { const u = toolUse(); u[v] = (u[v] || 0) + 1; localStorage.setItem('toolUse', JSON.stringify(u)); } catch { /* ไม่มีที่เก็บ */ } };
 function toolRows(web) {
@@ -508,6 +509,8 @@ function toolRows(web) {
     pc: PCD && ['folder', 'ใช้คอมเครื่องนี้', chat.pc ? `${pcOn() ? 'เปิดอยู่' : 'ปิดอยู่'} · โฟลเดอร์ ${esc(chat.pc.name)}` : 'AI อ่าน/เขียนไฟล์ รันคำสั่ง และใช้ MCP (เช่น Blender) ในเครื่องนี้', pcOn()],
     img: (me.models.some(m => m.provider === 'image') || site.image) && ['palette', 'สร้างภาพ', me.models.some(m => m.provider === 'image') ? 'สลับเป็นโมเดลสร้างภาพ พิมพ์สิ่งที่อยากได้ AI ช่วยปรับ prompt ให้' : 'พิมพ์สิ่งที่อยากได้ แล้วให้ AI วาดให้', isImgMode()],
     web: site.search && ['globe', 'Web search', 'หาข้อมูลล่าสุดพร้อมแหล่งอ้างอิง', web],
+    voice: (window.SpeechRecognition || window.webkitSpeechRecognition) && !chat.project && !agentOn() && ['mic', 'คุยด้วยเสียง' + newPill('voice'), 'พูดคุยกับ AI ต่อเนื่องเหมือนโทร: พูด ฟังคำตอบ แล้วพูดต่อ', chat.voice],
+    tut: !chat.project && ['book', 'โหมดติวเตอร์' + newPill('tut'), 'AI สอนทีละขั้น ให้ลองคิดเองก่อน ไม่เฉลยทันที', localStorage.getItem('tutor') === '1'],
     bon: me.plan?.paid && !chat.project && ['sparkles', '🔥 โหมดเทพ', 'หลายโมเดลตอบพร้อมกัน แล้วรวมเป็นคำตอบที่ดีที่สุด (กินลิมิตตามจริงทุกตัว)', localStorage.getItem('bon') === '1'],
     rsch: site.search && ['search', 'Deep research' + newPill('rsch'), 'ทีม AI ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมอ้างอิง (ปิดแอปได้)'],
     ups: ['image', 'ขยายภาพให้คม' + newPill('ups'), 'ขยาย 2x/4x หรือกำหนดขนาด เช่น 1500×1000 ข้อความในภาพไม่เพี้ยน (ไม่ใช้ AI วาดใหม่)'],
@@ -562,7 +565,7 @@ function toolSheet() {
     <div class="tlist">${toolRows(web)}</div>`,
     (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
       close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
-      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: () => skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }), prm: () => promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }), exp: exportMenu })[b.dataset.v]();
+      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: () => skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }), prm: () => promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }), exp: exportMenu })[b.dataset.v]();
     }));
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล
@@ -655,6 +658,57 @@ function upscaleSheet() {
     };
   });
 }
+// โหมดเสียงแบบโทรคุย: ฟัง → ส่ง → พูดคำตอบทีละช่วงระหว่างที่ AI ยังเขียน → ฟังต่อ · แตะปุ่มกลางเพื่อพูดแทรก
+function vstate(s) {
+  const el = $('#vcall'); if (!el) return; chat.vst = s;
+  el.querySelector('.vc-s').textContent = { listen: 'กำลังฟัง… พูดได้เลย', think: 'กำลังคิด…', speak: 'กำลังพูด · แตะเพื่อพูดแทรก', idle: 'แตะเพื่อพูด' }[s] || '';
+  el.dataset.s = s;
+}
+function voiceListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!chat.voice || !SR || chat.busy) return;
+  try { chat.vrec?.abort(); } catch { /* ไม่ได้ฟังอยู่ */ }
+  const rec = chat.vrec = new SR(); rec.lang = LOC; rec.interimResults = true; let fin = '';
+  const t = $('#t'); rec.onresult = e => { fin = [...e.results].map(r => r[0].transcript).join(''); if (t) { t.value = fin; t.oninput(); } const h = $('#vcall .vc-h'); if (h) h.textContent = fin; };
+  rec.onend = () => { if (!chat.voice || chat.vrec !== rec) return; if (fin.trim()) { vstate('think'); send(); } else if (document.visibilityState === 'visible') setTimeout(voiceListen, 400); else vstate('idle'); };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { toggleVoice(); toast('ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน', 'bad'); } };
+  try { rec.start(); vstate('listen'); } catch { /* กำลังฟังอยู่แล้ว */ }
+}
+// พูดคำตอบทีละช่วง: ระหว่างสตรีมพูดเมื่อได้ข้อความยาวพอและตัดที่ช่องว่าง/ขึ้นบรรทัด (โค้ดไม่อ่าน) · done = พูดที่เหลือแล้วกลับไปฟัง
+function voiceFeed(text, done) {
+  if (!chat.voice) return;
+  if (!('speechSynthesis' in window)) { if (done) voiceListen(); return; }
+  let rest = text.slice(chat.vpos || 0);
+  if (!done) {
+    if (rest.includes('```') || rest.length < 80) return;
+    const cut = Math.max(rest.lastIndexOf('\n'), rest.lastIndexOf(' ')); if (cut < 40) return;
+    rest = rest.slice(0, cut);
+  }
+  chat.vpos = (chat.vpos || 0) + rest.length;
+  const say = rest.replace(/```[\s\S]*?(```|$)/g, ' (มีโค้ดในคำตอบ) ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[#*_`>|⁣]/g, '').trim();
+  if (say) {
+    const ut = new SpeechSynthesisUtterance(say.slice(0, 1500)); ut.lang = /[฀-๿]/.test(say) ? 'th-TH' : 'en-US';
+    chat.vpend = (chat.vpend || 0) + 1; vstate('speak');
+    ut.onend = ut.onerror = () => { chat.vpend = Math.max(0, chat.vpend - 1); if (!chat.vpend && chat.vdone && chat.voice) voiceListen(); };
+    speechSynthesis.speak(ut);
+  }
+  if (done) { chat.vdone = true; if (!chat.vpend) voiceListen(); }
+}
+const voiceSpeak = text => { chat.vpos = 0; chat.vpend = 0; voiceFeed(text, true); };
+function voiceReset() { chat.vpos = 0; chat.vpend = 0; chat.vdone = false; try { speechSynthesis?.cancel(); } catch { /* ไม่มี */ } }
+function toggleVoice() {
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return toast('เบราว์เซอร์นี้ไม่รองรับโหมดเสียง ลอง Chrome หรือ Safari', 'bad');
+  chat.voice = !chat.voice;
+  $('#vcall')?.remove();
+  if (chat.voice) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="vcall" class="vcall" role="dialog" aria-label="โหมดเสียง"><div class="vc-s" aria-live="polite"></div><button type="button" class="vc-orb" aria-label="พูด / พูดแทรก">${ic('mic')}</button><div class="vc-h"></div><button type="button" class="btn out vc-x">${ic('x', 'sm')} วางสาย</button></div>`);
+    const el = $('#vcall');
+    el.querySelector('.vc-orb').onclick = () => { if (chat.busy) { stopRun(); } voiceReset(); voiceListen(); };
+    el.querySelector('.vc-x').onclick = () => toggleVoice();
+    voiceReset(); voiceListen();
+  } else { try { chat.vrec?.abort(); } catch { /* ไม่ได้ฟังอยู่ */ } chat.vrec = null; voiceReset(); toast('ปิดโหมดเสียงแล้ว'); }
+  modelUI();
+}
+function toggleTutor() { localStorage.setItem('tutor', localStorage.getItem('tutor') === '1' ? '0' : '1'); modelUI(); }
 function toggleWeb() { localStorage.setItem('web', localStorage.getItem('web') === '1' ? '0' : '1'); modelUI(); }
 // เก็บถาวร + ถังขยะ: กู้คืนได้ · ถังขยะลบถาวรเองหลัง 30 วัน
 async function binSheet() {
@@ -1386,7 +1440,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true };
   chat.msgs.push(ai);
   if (quiet) renderAll(); else appendMsg(ai);
-  setBusy(true); chat.ctrl = new AbortController(); const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
+  setBusy(true); chat.ctrl = new AbortController(); if (chat.voice) { voiceReset(); vstate('think'); } const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
   const t0 = Date.now();
   let started = false, streamErr = null, aborted = false, raf = 0;
   // พิมพ์ตัวอักษรแบบไหลลื่น: ข้อความมาเป็นก้อน ๆ แต่แสดงทีละนิดทุกเฟรม (ค้างมากก็เร่งให้ทัน) · ผู้ใช้ที่ลดการเคลื่อนไหวเห็นทันที
@@ -1401,14 +1455,14 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
       if (d.chat_id && !chat.id) { chat.id = d.chat_id; setUrl('/chat?id=' + d.chat_id, true); }
       if (d.model) ai.model = d.model;
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
-      if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); }
+      if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
       if (d.error) streamErr = d.error;
       if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
       if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
@@ -1452,6 +1506,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
   const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
   if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ resume: true, model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
+  if (chat.voice && !aborted) { if (streamErr || empty) voiceListen(); else voiceFeed(ai.content, true); } // โหมดเสียง: พูดส่วนที่เหลือแล้วกลับไปฟัง
   if (streamErr) showErr(streamErr, true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {

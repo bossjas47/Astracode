@@ -28,3 +28,18 @@ test('admin คืนลิมิตบางส่วน: 25% ของลิ�
   t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,40,40,?)').run(u.id, m.id, Date.now());
   assert.equal((await reset(100)).status, 200); assert.equal(await pctNow(), 0);
 });
+
+import { fakeModel } from './helpers.mjs';
+test('โหมดติวเตอร์: เปิดแล้ว system prompt มีคำสั่งสอนทีละขั้น · ปิดไม่มี · โมเดลที่มี system prompt ของตัวเองไม่ถูกแตะ', async () => {
+  let fm; fm = await fakeModel((req, res) => fm.sse(res, 'ok'));
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const m = addModel(t.DB, { name: 'Flash', base_url: fm.url }), own = addModel(t.DB, { name: 'Own', base_url: fm.url });
+  t.DB.raw.prepare("UPDATE models SET sys_prompt='KEEP ME' WHERE id=?").run(own.id);
+  const p = addPlan(t.DB, { models: [m.id, own.id], limit_4h: 1e6, limit_week: 1e6, price: 299 }), u = await t.user();
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (model_id, tutor) => { fm.hits.length = 0; const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'สอนเศษส่วน', model_id, ephemeral: true, tutor } }); await r.text(); return JSON.stringify(fm.hits.at(-1)?.body || {}); };
+  assert.match(await ask(m.id, true), /Tutor mode is ON/);
+  assert.doesNotMatch(await ask(m.id, false), /Tutor mode is ON/);
+  assert.doesNotMatch(await ask(own.id, true), /Tutor mode is ON/);
+  fm.close();
+});

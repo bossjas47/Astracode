@@ -497,9 +497,12 @@ function makeReviewer({ ws, post, model, task = '' }) {
   };
 }
 
-// ข้อความเฉพาะรุ่น: Opus = วางแผน+ตรวจละเอียด · Sonnet = ทำเร็วตรงไปตรงมา (รุ่นอื่นไม่เติม)
+// ข้อความเฉพาะรุ่น: Opus = วางแผน+ตรวจละเอียด · Sonnet = ทำเร็วตรงไปตรงมา · GPT = ทำให้จบไม่หยุดถาม · Gemini = แก้เท่าที่จำเป็น · โมเดลเปิด = JSON เครื่องมือให้ถูก (ไม่รู้จัก = ไม่เติม)
 const modelNote = model => /opus|fable/i.test(String(model || '')) ? '\n- Model note: you are the strongest model in this setup. For work across several files, write a short todo plan first, then go step by step and verify each part properly; think hard on tricky logic, but do not re-check what already passed.'
-  : /sonnet/i.test(String(model || '')) ? '\n- Model note: work fast and direct. Act on clear requests right away, keep your reasoning short, batch independent tool calls, and stop to ask only for a real blocker.' : '';
+  : /sonnet/i.test(String(model || '')) ? '\n- Model note: work fast and direct. Act on clear requests right away, keep your reasoning short, batch independent tool calls, and stop to ask only for a real blocker.'
+  : /gpt|codex|\bo[34]\b/i.test(String(model || '')) ? '\n- Model note: keep going until the task is fully done and verified; do not stop to ask for permission or to offer options. Call tools instead of describing what you would do, and never end a turn with a plan only.'
+  : /gemini/i.test(String(model || '')) ? '\n- Model note: change only what the task needs: no rewrites of whole files and no drive-by edits. Read a file right before you edit it, and run the checks yourself before you say it works.'
+  : /deepseek|qwen|kimi|glm|grok|llama|mistral|minimax/i.test(String(model || '')) ? '\n- Model note: tool arguments must be valid JSON with every required field. Use tools for every action (never print code and say it is saved), do one step at a time when unsure, and stop when the request is done.' : '';
 const agentSystem = ({ root, os, rules, map = '', extra = '', model = '' }) => `You are Kyber Agent (Kyber Harness by Hypatia), an autonomous coding and computer agent running on the user's computer through the Kyber Desktop app. Reply in the user's language. Never name the API provider that serves you.
 Working folder: ${root}
 OS: ${os}
