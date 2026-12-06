@@ -1638,6 +1638,13 @@ function setUrl(p, replace) {
   if (window.DEMO) window.DEMO_URL = new URL(p, curl().href);
   else history[replace ? 'replaceState' : 'pushState'](null, '', p);
 }
+// แถบคำสั่ง Ctrl+K / Cmd+K ทุกหน้า (มือถือ: ปัดลงจากแถบบนสุด) · โค้ดอยู่ใน cmdk.js โหลดเมื่อเรียกครั้งแรก
+let cmdkJs = null;
+const openCmdk = q => { if (!me || window.DEMO) return; (cmdkJs ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/cmdk.js'; s.onload = ok; s.onerror = () => { cmdkJs = null; no(new Error('load')); }; document.head.append(s); })).then(() => cmdkOpen(q)).catch(() => toast('โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'bad')); };
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && me) { e.preventDefault(); openCmdk(); } });
+{ let y0 = null, x0 = 0; // ปัดลงจากแถบหัวหน้าจอ (ไม่ชนการเลื่อนเนื้อหา: แถบหัวไม่เลื่อน)
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; y0 = e.touches.length === 1 && t.clientY < 64 && !e.target.closest('input,textarea,select,.sheet-bg,#cmdk') ? t.clientY : null; x0 = t.clientX; }, { passive: true });
+  document.addEventListener('touchend', e => { if (y0 == null) return; const t = e.changedTouches[0]; if (t.clientY - y0 > 70 && Math.abs(t.clientX - x0) < 50) openCmdk(); y0 = null; }, { passive: true }); }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
   notfound: () => page(nav() + `<div class="k4-home"><section class="k4-nf k4-floor"><div class="k4-nf-n" aria-hidden="true">404</div><div><h1 class="k4-h1">ไม่พบหน้านี้</h1><p class="k4-lead">ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4-cta"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></div></section>${footer()}</div>`),

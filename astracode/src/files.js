@@ -183,7 +183,7 @@ export async function filesApi(req, env, u, path, M, url) {
     const b = await req.json().catch(() => ({}));
     if (b.name) await env.DB.prepare('UPDATE user_files SET name=? WHERE id=?').bind(cleanName(b.name), f.id).run();
     if (!b.data) return json({ ok: true, ver: f.ver });
-    try { return json({ ok: true, ver: await saveVer(env, f, f.kind === 'sheet' ? normBook(b.data) : { md: String(b.data.md || '') }, 'แก้โดยคุณ') }); } catch (x) { return err(x.message, 413); }
+    try { return json({ ok: true, ver: await saveVer(env, f, f.kind === 'sheet' ? normBook(b.data) : { md: String(b.data.md || '') }, String(b.note || '').trim().slice(0, 60) || 'แก้โดยคุณ') }); } catch (x) { return err(x.message, 413); }
   }
   if (m[2] && M === 'POST') { // ย้อนเวอร์ชัน = บันทึกเป็นเวอร์ชันใหม่ (ย้อนกลับไปมาได้)
     const b = await req.json().catch(() => ({})), row = await env.DB.prepare('SELECT data FROM user_file_versions WHERE file_id=? AND ver=?').bind(f.id, +b.ver || 0).first();

@@ -13,7 +13,7 @@ export function parseArr(text, n) {
   try { const v = JSON.parse(s.slice(a, b + 1)); return Array.isArray(v) && v.length === n ? v.map(x => String(x ?? '')) : null; } catch { return null; }
 }
 
-async function pickModel(env, plan, want) {
+export async function pickModel(env, plan, want) {
   const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(m => !['image', 'embedding'].includes(m.provider));
   const p = ms.find(m => m.id === +want) || ms.sort((a, b) => (a.cost_in + a.cost_out) - (b.cost_in + b.cost_out))[0];
   return p ? env.DB.prepare('SELECT * FROM models WHERE id=?').bind(p.id).first() : null;

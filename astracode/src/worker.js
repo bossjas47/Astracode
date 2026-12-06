@@ -19,6 +19,7 @@ import { meetApi } from './meetings.js';
 import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
 import { translateApi } from './translate.js';
+import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
@@ -256,6 +257,7 @@ export async function route(req, env, ctx, url, path, M) {
       const bt = await botsApi(req, env, u, path, M, url); if (bt) return bt;
       const ex = await extractApi(req, env, u, path, M, url); if (ex) return ex;
       const tr = await translateApi(req, env, u, path, M); if (tr) return tr;
+      const cvr = await canvasApi(req, env, u, path, M); if (cvr) return cvr;
       const uf = await filesApi(req, env, u, path, M, url); if (uf) return uf;
       const sch = await schedApi(req, env, u, path, M); if (sch) return sch;
 
