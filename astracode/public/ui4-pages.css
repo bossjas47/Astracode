@@ -239,3 +239,27 @@
 .k4-pg .chips { justify-content: flex-start; }
 .k4-sup form .err:empty { display: none; }
 .k4-pg .err:empty { display: none; }
+/* tool pages (sites, meetings, bots, extract, translate, cut, tiktok): left-aligned header, flat hairline cards, lists as ledger rows */
+.k4-tool { max-width: 1000px; padding-bottom: 72px; }
+.k4-tool.ex-wrap { max-width: 1160px; }
+.k4-tool > :is(.shop-hero, .meet-h, .kc-top) { max-width: none; text-align: left; padding: 56px 0 32px; margin: 0 0 32px; border-bottom: 1px solid var(--hair); }
+.k4-tool > :is(.shop-hero, .meet-h, .kc-top) h1 { font-size: clamp(32px, 4.4vw, 56px); line-height: 1.06; font-weight: 700; letter-spacing: -.03em; margin: 0; color: var(--porcelain); }
+.k4-tool > :is(.shop-hero, .meet-h, .kc-top) p.muted { font-size: 17px; color: var(--ash); margin: 14px 0 0; max-width: 40em; }
+.k4-tool > :is(.shop-hero, .meet-h) h1 .pill { font-size: 13px; font-weight: 500; letter-spacing: 0; vertical-align: middle; }
+.k4-tool > p:first-child { margin: 32px 0 0; } .k4-tool > p:first-child + .meet-h { padding-top: 20px; }
+.k4-tool > p:first-child a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ash); text-decoration: none; } .k4-tool > p:first-child a:hover { color: var(--porcelain); }
+.view .k4-tool .card, .k4-tool .kc-card { background: rgba(var(--ov), .02); border: 1px solid var(--hair); border-radius: 18px; box-shadow: none; }
+.view .k4-tool .card.k4-live { background: linear-gradient(rgb(var(--bg0)), rgb(var(--bg0))) padding-box, var(--foil) border-box; border-color: transparent; }
+.k4-tool :is(.meet-sum, .meet-tr) h2 { font-size: 20px; font-weight: 600; letter-spacing: -.015em; color: var(--porcelain); margin: 0 0 12px; }
+.view .k4-tool a.meet-row { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; margin: 0; padding: 16px 4px; min-height: 64px; box-shadow: none; }
+.view .k4-tool a.meet-row:last-of-type { border-bottom: 1px solid var(--hair); }
+.view .k4-tool a.meet-row:hover { background: rgba(var(--ov), .03); }
+.k4-tool .meet-name b { color: var(--porcelain); font-weight: 600; }
+.k4-tool .meet-big { min-height: 56px; border-radius: 999px; }
+.k4-tool .site-card { padding: 22px; margin: 14px 0; }
+.k4-tool .site-act .btn, .k4-tool .tt-acc .btn { min-height: 44px; }
+.k4-tool :is(input, select, textarea) { border-radius: 12px; }
+.k4-tool .tt-top b { display: inline-flex; align-items: center; gap: 8px; }
+.k4-tool .kc-tool { border-radius: 18px; }
+.k4-tool > p.muted:last-child, .k4-tool > .muted.k4-note { font-size: 14px; color: var(--ash); }
+@media (max-width: 860px) { .k4-tool > :is(.shop-hero, .meet-h, .kc-top) { padding: 36px 0 24px; margin-bottom: 24px; } }
