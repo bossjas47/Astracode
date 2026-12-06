@@ -459,7 +459,7 @@ test('desktop app: chat with local tools gets the tool instructions in the syste
 
 test('admin live cost page: cost per provider key, feed with flags, heavy users, key funds left', async () => {
   const t = await makeEnv(), a = await t.user({ role: 'admin' }), u = await t.user();
-  const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'http://x' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
+  const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'https://api.maxplus-ai.cc/v1' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
   const now = Date.now();
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,flag) VALUES (?,?,113000,1,0,2.26,2.26,?,'api','gone')").run(u.id, m.id, now - 60e3);
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1000,100,0,1,1,?,'chat')").run(u.id, m.id, now - 2 * 3600e3);

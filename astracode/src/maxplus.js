@@ -36,7 +36,7 @@ export async function maxplusReport(env, period = '7d', now = Date.now()) {
   const from = bkkFrom(period, now);
   const ours = (await env.DB.prepare('SELECT m.key_name k, COALESCE(SUM(g.cost),0) cost, COUNT(*) n, SUM(g.flag IS NOT NULL) flagged FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>=? GROUP BY m.key_name').bind(from).all()).results;
   const kf = await getSetting(env, 'key_funds').then(v => { try { return JSON.parse(v || '{}'); } catch { return {}; } });
-  const rateOf = k => Object.values(kf).find(a => (a.keys || []).includes(k))?.rate || 3;
+  const rateOf = k => Object.values(kf).find(a => (a.keys || []).includes(k))?.rate || kf.maxplus?.rate || 3;
   for (const r of rows) {
     r.ours_key = names.find(k => typeof env[k] === 'string' && previewMatch(r.preview, env[k])) || null;
     const o = ours.find(x => x.k === r.ours_key);

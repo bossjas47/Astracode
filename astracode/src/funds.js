@@ -1,0 +1,52 @@
+// ยอดคงเหลือที่ผู้ให้บริการ (MaxPlus / AIHub / Codely ...): แอดมินกรอกยอดที่เห็นในหน้าผู้ให้บริการครั้งเดียว
+// ระบบหักต้นทุนจริงของ "ทุกโมเดลที่ base_url ชี้ไปโดเมนของผู้ให้บริการนั้น" ที่เกิดหลังจากกรอก (ไม่ต้องเลือกชื่อ key เอง)
+// แล้วประมาณว่าพอใช้กี่วันจากต้นทุนต่อวัน (ใช้ค่าที่สูงกว่าระหว่าง 3 วันและ 7 วันล่าสุด) และยอดที่ควรเติมให้พอ 7 วัน
+import { DAY } from './core.js';
+import { getSetting } from './billing.js';
+
+export const PROVIDERS = { maxplus: 'maxplus-ai.cc', aihub: 'aihub.top', codely: 'codelypixverse.com' };
+export const ALERT_DAYS = 3, TOPUP_DAYS = 7;
+export const hostOf = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
+export const hostMatch = (h, dom) => !!h && !!dom && (h === dom || h.endsWith('.' + dom));
+// โดเมนของบัญชี: ที่กรอกไว้ > ชื่อบัญชีที่รู้จัก > ไม่มี (บัญชีเก่าแบบเลือก key เอง)
+export const domainOf = (name, f) => (f?.host ? String(f.host).toLowerCase() : PROVIDERS[name] || null);
+
+export async function readFunds(env) { try { return JSON.parse((await getSetting(env, 'key_funds')) || '{}') || {}; } catch { return {}; } }
+
+// ผู้ให้บริการทั้งหมดที่เจอจาก base_url ของโมเดล (ให้แอดมินเลือกตอนเพิ่มบัญชี) + ต้นทุน 7 วัน
+export async function providerHosts(env, now = Date.now()) {
+  const rows = (await env.DB.prepare('SELECT m.base_url u, COALESCE(SUM(g.cost),0) d7 FROM models m LEFT JOIN usage g ON g.model_id=m.id AND g.created_at>=? GROUP BY m.id').bind(now - 7 * DAY).all()).results;
+  const by = new Map();
+  for (const r of rows) { const h = hostOf(r.u); if (!h || /^(localhost|127\.|10\.|192\.168\.)/.test(h)) continue; const d = Object.values(PROVIDERS).find(p => hostMatch(h, p)) || h; by.set(d, (by.get(d) || 0) + r.d7); }
+  return [...by].map(([host, d7]) => ({ host, name: Object.keys(PROVIDERS).find(k => PROVIDERS[k] === host) || null, d7 })).sort((a, b) => b.d7 - a.d7);
+}
+
+export async function fundAccounts(env, now = Date.now(), kf = null) {
+  kf ||= await readFunds(env);
+  const models = (await env.DB.prepare('SELECT id, key_name k, base_url u FROM models').all()).results;
+  const out = [];
+  for (const [name, f] of Object.entries(kf)) {
+    if (!f || typeof f !== 'object') continue;
+    const dom = domainOf(name, f), legacy = f.keys?.length ? f.keys : [name];
+    const ms = dom ? models.filter(m => hostMatch(hostOf(m.u), dom)) : models.filter(m => legacy.includes(m.k));
+    const ids = JSON.stringify(ms.map(m => m.id)), keys = [...new Set(ms.map(m => m.k).filter(Boolean))];
+    const r = await env.DB.prepare(`SELECT COALESCE(SUM(CASE WHEN created_at>?2 THEN cost END),0) after, COALESCE(SUM(CASE WHEN created_at>=?3 THEN cost END),0) d3, COALESCE(SUM(cost),0) d7
+      FROM usage WHERE model_id IN (SELECT value FROM json_each(?1)) AND created_at>=MIN(?2, ?4)`).bind(ids, f.at || 0, now - 3 * DAY, now - 7 * DAY).first();
+    const rate = f.rate > 0 ? f.rate : 1, left = (+f.credits || 0) - r.after * rate; // เครดิต (บาท × rate)
+    const perDay = Math.max(r.d3 / 3, r.d7 / 7); // บาท/วัน · ใช้ค่าที่สูงกว่าเพื่อไม่ให้เตือนช้า
+    const days = perDay > 0 ? left / rate / perDay : null;
+    const topup = Math.max(0, perDay * TOPUP_DAYS - Math.max(0, left / rate)); // บาทที่ควรเติมให้พอใช้ 7 วัน
+    out.push({ name, host: dom, keys, models: ms.length, credits: +f.credits || 0, rate, at: f.at || null, low: f.low ?? null, left, days, perDay, d3: r.d3 / 3, d7: r.d7 / 7, topup, topup_credits: topup * rate });
+  }
+  return out;
+}
+
+// ข้อความเตือน Discord: เหลือต่ำกว่าที่ตั้ง หรือพอใช้ไม่ถึง ~3 วัน (null = ยังไม่ต้องเตือน)
+export function fundAlert(a) {
+  if (!a.at) return null;
+  const lowHit = a.low != null && a.left <= a.low, soon = a.days != null && a.days < ALERT_DAYS, empty = a.left <= 0;
+  if (!lowHit && !soon && !empty) return null;
+  const n = v => Math.round(v).toLocaleString('en-US');
+  return `🪫 ${a.name}${a.host ? ` (${a.host})` : ''}: เหลือประมาณ ${n(a.left)} เครดิต ≈ ฿${n(a.left / a.rate)} · ใช้ ~฿${n(a.perDay)}/วัน → พอใช้ ~${a.days != null ? Math.max(0, a.days).toFixed(1) : '-'} วัน`
+    + `\nควรเติม ฿${n(a.topup)}${a.rate !== 1 ? ` (${n(a.topup_credits)} เครดิต)` : ''} ให้พอ ${TOPUP_DAYS} วัน · เติมแล้วกรอกยอดใหม่ที่ หลังบ้าน → ต้นทุนสด → เครดิตคงเหลือ`;
+}
