@@ -300,3 +300,13 @@
 .ide-ai .crow .cb.env-chip span, .ide-ai .crow .env-badge span { display: none; }
 .ide-ai .crow .cb.env-chip, .ide-ai .crow .env-badge { padding: 0 8px; }
 .ide-ai .sbrow .lmini, .ide-ai .sb-use .sb-k { display: none; }
+/* ---- พื้นหลัง hologram ของ Mode Chat และ Mode Code: แสงฟอยล์ที่ขอบ + เส้นสแกนบาง · อยู่หลังเนื้อหา ไม่รับการแตะ ---- */
+.chat > .main, .ide-ai, .cs-wrap { isolation: isolate; }
+.ide-ai, .cs-wrap { position: relative; }
+.chat > .main::before, .ide-ai::before, .cs-wrap::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(62% 46% at 82% -8%, rgba(127, 227, 242, .3), transparent 72%), radial-gradient(54% 42% at 8% -10%, rgba(242, 163, 207, .22), transparent 72%),
+    radial-gradient(76% 40% at 50% 110%, rgba(169, 173, 255, .26), transparent 72%), repeating-linear-gradient(0deg, rgba(255, 255, 255, .032) 0 1px, transparent 1px 3px); }
+:root[data-theme="light"] .chat > .main::before, :root[data-theme="light"] .ide-ai::before, :root[data-theme="light"] .cs-wrap::before {
+  background: radial-gradient(62% 46% at 82% -8%, rgba(25, 169, 196, .2), transparent 72%), radial-gradient(54% 42% at 8% -10%, rgba(216, 79, 154, .14), transparent 72%), radial-gradient(76% 40% at 50% 110%, rgba(107, 111, 245, .16), transparent 72%); }
+.main.k4-er .sbrow > .lim { display: none; } /* หน้าเริ่มบนจอคอม: แผงขวาแสดงลิมิตอยู่แล้ว */
+html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ตั้งพื้นหลังเองในหน้าบัญชี: ใช้ของผู้ใช้ */
