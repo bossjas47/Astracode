@@ -44,7 +44,7 @@ async function coworkView(id) {
         <textarea id="cwt" rows="1" placeholder="${CW.id ? 'Reply…' : 'อธิบายงานที่ต้องการ…'}"></textarea>
         <div class="cw-acts"><button type="button" class="icon-btn" id="cwatt" aria-label="แนบไฟล์" ${CW.local ? 'hidden' : ''}>${ic('plus')}</button><input type="file" id="cwfile" multiple hidden>
           ${CW.local ? `<button type="button" class="btn out sm" id="cwfold">${ic('folder', 'sm')} <span id="cwfoldn">เลือกโฟลเดอร์</span></button>` : ''}
-          <span class="k4-swarm"><button type="button" class="btn out sm" id="cwsw" aria-pressed="false" title="ข้อความถัดไปให้ทีม AI แบ่งงานกันทำพร้อมกัน">${ic('users', 'sm')}<span>ทีม AI</span></button><select id="cwswn" aria-label="จำนวน AI ในทีม" hidden>${[2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ตัว</option>`).join('')}</select></span>
+          ${swarmHTML('cwsw')}
           <span class="sp"></span><button class="send" id="cwgo" aria-label="ส่ง">${ic('up')}</button></div>
       </form><div class="sbar" id="cwbar" hidden></div>
       <p class="cw-foot muted">AI อาจผิดพลาดได้ ตรวจผลงานสำคัญก่อนใช้ทุกครั้ง</p>
@@ -62,7 +62,6 @@ async function coworkView(id) {
   const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#cwform').requestSubmit(); } };
   $('#cwform').onsubmit = e => { e.preventDefault(); CW.busy ? cwStop() : cwSend(); };
-  $('#cwsw').onclick = () => cwSwarm(!CW.swarm); cwSwarm(false);
   $('#cwbar').onclick = e => { if (!e.target.closest('[data-use]')) return; const s = $('#cwside'), d = $('#cwused'); s.classList.add('open'); d.open = true; d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   if (!CW.local) { $('#cwatt').onclick = () => $('#cwfile').click(); $('#cwfile').onchange = e => { cwAttach([...e.target.files]); e.target.value = ''; }; }
   if (CW.local) { $('#cwfold').onclick = cwPickFolder; cwFolderName(); }
@@ -172,18 +171,15 @@ function cwLive(hid) {
   });
 }
 // ---------- ส่งงาน / ข้อความต่อ ----------
-// ทีม AI: ส่งข้อความถัดไปเป็นคำสั่ง /swarm N (ข้อความเดียวกับที่พิมพ์เอง) · ส่งแล้วปิดเอง
-function cwSwarm(on) { CW.swarm = on; const b = $('#cwsw'), n = $('#cwswn'); if (!b) return; b.setAttribute('aria-pressed', on); b.classList.toggle('k4-foil', on); b.classList.toggle('on', on); n.hidden = !on; }
-const cwText = raw => { const text = raw.trim(); return text && CW.swarm && !/^\/swarm\b/i.test(text) ? `/swarm ${+$('#cwswn')?.value || 3} ${text}` : text; };
 async function cwSend() {
-  const t = $('#cwt'), text = cwText(t.value); if (!text) return;
+  const t = $('#cwt'), text = swarmText($('#cwsw'), t.value); if (!text) return;
   if (CW.local) return cwLocalSend(text);
   if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
   const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
   try {
     if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
-    t.value = ''; t.oninput(); CW.pending = []; cwChips(); cwSwarm(false); $('.cw')?.classList.remove('cw-empty'); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
+    t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); $('.cw')?.classList.remove('cw-empty'); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
 }
 async function cwFetch(full) {
@@ -281,7 +277,7 @@ async function cwLocalSend(text) {
   if (!L) { L = { id: Date.now().toString(36), title: text.replace(/\s+/g, ' ').slice(0, 80), events: [], files: [], status: 'idle', updated_at: Date.now() }; list.unshift(L); CW.id = L.id; setUrl('/chat?mode=cowork&task=' + L.id); }
   const history = L.events.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text })).slice(-30);
   L.events.push({ type: 'user', text, t: Date.now() }); L.status = 'running'; CW.ev = L.events; CW.files = L.files; CW.title = L.title; CW.status = 'running'; cwSaveLocal(list);
-  const t = $('#cwt'); t.value = ''; t.oninput(); cwSwarm(false); $('.cw')?.classList.remove('cw-empty'); cwBusy(true); cwPaint(); cwLoadTasks();
+  const t = $('#cwt'); t.value = ''; t.oninput(); swarmOn($('#cwsw'), false); $('.cw')?.classList.remove('cw-empty'); cwBusy(true); cwPaint(); cwLoadTasks();
   const sid = 'cw' + L.id; let buf = '', raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; cwPaint(); }); };
   const flush = () => { if (buf.trim()) L.events.push({ type: 'text', text: buf.trim(), t: Date.now() }); buf = ''; };
   cwSub?.(); cwSub = D.agent.onEvent(d => {

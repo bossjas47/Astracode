@@ -199,7 +199,7 @@ async function chatView(id) {
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><div id="flags" class="cflags inrow"></div>
             
-            <button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -751,6 +751,7 @@ function sbData() {
   return { tin, tout, tcr, ag, cx, tps, pct, live: !!(ag && ag.streaming), stream: !!last?.streaming };
 }
 function sbDraw() {
+  const sw = $('#pcsw'); if (sw) sw.hidden = !(pcOn() && agentOn()); // ทีม AI: เฉพาะแอปคอม + ที่ทำงาน "คอมของฉัน" + โหมด Agent
   const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
   const last = chat.msgs.at(-1), tps = d.stream ? tpsLive(last) || last?.tps || 0 : 0, has = d.tin || d.tout || d.ag || d.cx || tps; // tok/s เฉพาะตอนกำลังตอบ
   el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
@@ -768,7 +769,7 @@ function sbDraw() {
   el.className = 'sbar' + (d.live ? ' live' : '');
   const use = d.tin || d.tout ? `<button type="button" class="sb-it sb-use" id="sbuse" title="การใช้ในแชตนี้ แยกตามโมเดล">${ic('pie', 'sb-ic')}${k('การใช้')}</button>` : '';
   el.innerHTML = `<div class="sb-rail">${cells.join('<i class="sb-div" aria-hidden="true"></i>')}${ring}${use}</div>` + (SB.pop ? sbPop(d, cache) : '');
-  const ub = $('#sbuse'); if (ub) ub.onclick = () => useSheet(useAgg(chatUseItems(chat.msgs)), { who: 'โมเดล', calls: 'ตอบ' });
+  const ub = $('#sbuse'); if (ub) ub.onclick = () => useSheet(useAgg(chatUseItems(chat.msgs)), { calls: 'ตอบ' });
   const tb = $('#sbtok'); if (tb) tb.onclick = e => { e.stopPropagation(); SB.pop = !SB.pop; if (SB.pop && !me?.plan?.paid && chat.id) api(`/chats/${chat.id}/cost`).then(x => { SB.cost = { id: chat.id, baht: x.baht }; sbDraw(); }).catch(() => {}); sbDraw(); };
   const cb = $('#sbctx'); if (cb) cb.onclick = () => ctxSheet({ chatId: chat.id, modelId: +curModel()?.id || null, skills: chat.skills, onCompact: () => { chat.ctx = null; head(); sbDraw(); }, onPickModel: id => { $('#model').value = id; localStorage.setItem('model', id); modelUI(); } });
 }
@@ -800,18 +801,20 @@ function useAgg(items) {
 }
 // event การใช้ของงาน Agent: { agent:{id,name,role}, usage:{prompt_tokens, completion_tokens, cached_tokens, astra:{week_pct}} } · event เก่าไม่มี agent = ตัวหลัก ไม่รู้ token
 function useFromEvents(ev, main = {}) {
-  const us = (ev || []).filter(e => e?.type === 'usage'), mainId = us.find(e => e.agent?.role === 'main')?.agent.id ?? 'main';
+  const us = (ev || []).filter(e => e?.type === 'usage'), mainA = us.find(e => e.agent?.role === 'main')?.agent, mainId = mainA?.id ?? 'main';
+  if (mainA?.name) main = { ...main, name: useModelName(mainA.name) }; // event เก่า (ไม่มี agent) ใช้ชื่อเดียวกับตัวหลัก
   return us.map(e => {
     const a = e.agent || {}, u = e.usage || {}, id = a.id ?? mainId, isMain = id === mainId;
-    return { key: id, name: a.name || (isMain && main.name) || 'AI หลัก', role: a.role || 'main', model: a.model || u.model || (isMain ? main.model : null) || null, calls: +u.calls || 1,
+    return { key: id, name: (a.role === 'main' ? useModelName(a.name) : a.name) || (isMain && main.name) || 'AI หลัก', role: a.role || 'main', model: a.model || (isMain ? main.model : null) || null, calls: 0, // event เดียวอาจรวมหลายรอบ: ไม่นับเป็นจำนวนครั้ง
       tin: u.prompt_tokens, tout: u.completion_tokens, tcr: u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens, pct: u.astra ? u.astra.week_pct : null };
   });
 }
+const useModelName = s => (s && typeof me !== 'undefined' && me?.models?.find(m => vslug(m) === s || m.name === s)?.name) || s; // ตัวหลักส่งชื่อเป็น slug ของโมเดล
 // แชตปกติ: แถวต่อโมเดล (Agent ที่ส่ง event รายตัวมา = แถวต่อ agent)
 function chatUseItems(msgs) {
   return (msgs || []).filter(m => m.role === 'assistant').flatMap(m => {
     const name = String(m.model || 'ไม่ทราบโมเดล').replace(/ · Agent$/, '');
-    if (m.use?.length) { const it = useFromEvents(m.use, { name }); if (m.cost?.pct > 0 && !it.some(x => x.pct != null)) it.push({ key: it[0].key, name, calls: 0, pct: m.cost.pct }); return it; }
+    if (m.use?.length) { const it = useFromEvents(m.use, { name }); it[0].calls = 1; if (m.cost?.pct > 0 && !it.some(x => x.pct != null)) it.push({ key: it[0].key, name, calls: 0, pct: m.cost.pct }); return it; }
     const pct = m.pct != null || m.cost?.pct != null ? (+m.pct || 0) + (+m.cost?.pct || 0) : null;
     return m.tin == null && m.tout == null && pct == null ? [] : [{ key: 'm:' + name, name, tin: m.tin, tout: m.tout, tcr: m.tcr, pct }];
   });
@@ -820,18 +823,23 @@ const useCache = r => r.tinc > 0 ? r.tcr / r.tinc * 100 : null;
 const useK = v => v == null ? '–' : kTok(Math.round(v));
 const usePct = v => v == null ? '–' : v > 0 && v < 0.1 ? '<0.1%' : (v >= 10 ? Math.round(v) : +v.toFixed(1)) + '%';
 const tpsLive = m => { if (!m?.streaming || !m.tf) return 0; const s = (Date.now() - m.tf) / 1000; return s >= 1 ? ((m.content?.length || 0) + (m.thinking?.length || 0)) / 3.5 / s : 0; }; // ประมาณ token จากตัวอักษรที่สตรีมมา
-function useHTML(a, { who = 'AI', calls = 'เรียกโมเดล' } = {}) {
+function useHTML(a, { who = 'AI', calls = '' } = {}) {
   if (!a.rows.length) return '<p class="muted k4-use-none">ยังไม่มีการใช้ในแชตนี้</p>';
   const t = a.tot, c = useCache(t), cr = c == null ? null : Math.round(c);
   const crCell = r => { const p = useCache(r); return `<td><span>${useK(r.tcr)}</span>${p == null ? '' : `<span class="k4-use-cp"><i style="--p:${p.toFixed(1)}" aria-hidden="true"></i>${Math.round(p)}%</span>`}</td>`; };
-  const row = r => `<tr><th scope="row"><b>${esc(r.name)}</b>${r.role ? `<span class="k4-use-tag">${esc(USE_ROLE[r.role] || r.role)}</span>` : ''}${r.model && r.model !== r.name ? `<small>${esc(r.model)}</small>` : ''}</th><td>${useK(r.tin)}</td>${crCell(r)}<td>${useK(r.tout)}</td><td>${usePct(r.pct)}</td></tr>`;
-  return `<div class="k4-use"><p class="k4-use-sum">${who} <b>${a.rows.length}</b> ตัว · ${calls} <b>${t.calls}</b> ครั้ง</p>
+  const row = r => { const tag = r.role ? `<span class="k4-use-tag">${esc(USE_ROLE[r.role] || r.role)}</span>` : '', mdl = r.model && r.model !== r.name ? esc(r.model) : ''; return `<tr><th scope="row"><b title="${esc(r.name)}">${esc(r.name)}</b>${tag || mdl ? `<small>${tag}${mdl}</small>` : ''}</th><td>${useK(r.tin)}</td>${crCell(r)}<td>${useK(r.tout)}</td><td>${usePct(r.pct)}</td></tr>`; };
+  return `<div class="k4-use"><p class="k4-use-sum">${who} <b>${a.rows.length}</b> ตัว${calls ? ` · ${calls} <b>${t.calls}</b> ครั้ง` : ''}</p>
     <div class="k4-use-big"><div><b>${usePct(t.pct)}</b><span>ลิมิตแพลนที่ใช้</span></div><div><b>${useK(t.tin)}</b><span>Token เข้า</span></div><div><b>${useK(t.tout)}</b><span>Token ออก</span></div></div>
     ${cr == null ? '<p class="k4-use-split muted">ยังไม่มีข้อมูล cache ของแชตนี้</p>' : `<div class="k4-use-split"><span class="k4-use-bar" role="img" aria-label="ขาเข้าอ่านจาก cache ${cr}%"><i style="width:${c.toFixed(1)}%"></i></span><p><span><i class="c"></i>อ่านจาก cache <b>${cr}%</b></span><span><i></i>ไม่ได้ cache <b>${100 - cr}%</b></span></p></div>`}
     <div class="k4-use-tw" tabindex="0" role="region" aria-label="การใช้แยกตาม ${who}"><table class="k4-use-t"><thead><tr><th scope="col">${who}</th><th scope="col">เข้า</th><th scope="col">อ่านจาก cache</th><th scope="col">ออก</th><th scope="col">% ลิมิต</th></tr></thead>
     <tbody>${a.rows.map(row).join('')}</tbody><tfoot>${row({ ...t, name: 'รวม', role: null, model: null })}</tfoot></table></div>
     <p class="k4-use-note muted">“–” = ระบบไม่ได้บันทึกตัวเลขนี้ไว้ · % ลิมิตคือส่วนของลิมิตแพลนที่แชตนี้ใช้</p></div>`;
 }
+// ทีม AI (Harness + แอปคอม): ส่งข้อความถัดไปเป็นคำสั่ง /swarm N (ข้อความเดียวกับที่พิมพ์เอง) · ส่งแล้วปิดเอง
+const swarmHTML = (id, hide) => `<span class="k4-swarm" id="${id}"${hide ? ' hidden' : ''}><button type="button" class="btn out sm" data-sw aria-pressed="false" title="ข้อความถัดไปให้ทีม AI 2–5 ตัวแบ่งงานกันทำพร้อมกัน">${ic('users', 'sm')}<span>ทีม AI</span></button><select data-swn aria-label="จำนวน AI ในทีม" hidden>${[2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ตัว</option>`).join('')}</select></span>`;
+function swarmOn(box, on) { if (!box) return; const b = box.querySelector('[data-sw]'); box.classList.toggle('on', on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); box.querySelector('[data-swn]').hidden = !on; }
+const swarmText = (box, raw) => { const text = String(raw || '').trim(); return text && box?.classList.contains('on') && !/^\/swarm\b/i.test(text) ? `/swarm ${+box.querySelector('[data-swn]').value || 3} ${text}` : text; };
+document.addEventListener('click', e => { const b = e.target.closest?.('.k4-swarm [data-sw]'); if (b) swarmOn(b.parentElement, !b.parentElement.classList.contains('on')); });
 const useSheet = (a, o) => sheet('การใช้ในแชตนี้', useHTML(a, o));
 // แถบสถานะใต้ช่องพิมพ์ของ Code / Harness: tok/s (ตอนกำลังตอบ) · token รวม · Cache % · ปุ่มเปิดแผงการใช้
 function useRail(el, a, tps, live) {
@@ -1498,7 +1506,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     }
   }
   if (!regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
-  if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); return tx ? agentSend(tx) : undefined; }
+  if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet ? [] : chat.files;
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
@@ -1860,7 +1868,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
-    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; (ai.use ||= []).push({ type: 'usage', agent: d.agent || null, usage: u }); ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.prompt_tokens_details?.cached_tokens || u.cache_read_input_tokens || 0); ai.rounds = (ai.rounds || 0) + 1; if (u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; ai.rt = now; }
+    if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; (ai.use ||= []).push({ type: 'usage', agent: d.agent || null, usage: u }); ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0); const main = !d.agent || d.agent.role === 'main'; if (main) ai.rounds = (ai.rounds || 0) + 1; if (main && u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (main && u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; if (main) ai.rt = now; }
     if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
     if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });
