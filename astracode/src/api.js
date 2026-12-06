@@ -203,7 +203,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     let billingMode = 'wallet';
     // เครดิตเฉพาะโมเดล: ใช้ก่อนแพลน/Wallet · คำขอที่ค่า input อย่างเดียวเกินเครดิตที่เหลือ ไปใช้แพลน/Wallet แทน (กันใช้เกินแพ็ก)
     if (mcIds.has(m.id) && isCall && (await modelCreditLeft(env, k.id, m.id)) >= estInCost(m, b)) billingMode = 'mcredit';
-    const ccOk = onPlan && isClaudeEco(m) && (await claudeCreditLeft(env, k.id)).left > 0; // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
+    const ccLeft = onPlan && isClaudeEco(m) ? (await claudeCreditLeft(env, k.id)).left : 0, ccOk = ccLeft > 0 && ccLeft >= estInCost(m, b); // คำขอที่ค่า input เกินเครดิตที่เหลือ ไม่ใช้เครดิต (กันใช้เกิน) // เครดิต Claude ที่แถม (Pro X2 ขึ้นไป)
     if (billingMode === 'mcredit') { /* ไม่ตรวจลิมิตแพลน/Wallet */ }
     else if (onPlan && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first()).n < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
     else if (onPlan) {
@@ -397,7 +397,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt < FB_HOPS && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
-          if (content || reasoning || tcs.size) await finish(usage, content.length + reasoning.length + 2, 'part'); // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
+          if (content || reasoning || tcs.size) await finish(usage, 0, 'part'); // ไม่สตรีม: ลูกค้าได้ 502 ไม่ได้ข้อความเลย จึงไม่คิดเงิน (ต้นทุนยังบันทึก) // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
           else if (walletKey) await unlimit(env, walletKey);
           const bad = upstreamBadRequest(badReq || e.message); if (bad) return fail(bad, 400, 'invalid_request_error');
           return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error');

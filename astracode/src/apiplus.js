@@ -7,6 +7,7 @@ const CJK = /[㐀-鿿豈-﫿]/g;
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => typeof p?.text === 'string' ? p.text : '').join('\n') : '';
 export function healReason({ content = '', reasoning = '', toolCalls = [], hist = [], finish = 'stop' }) {
   if (!content.trim() && !toolCalls.length && finish !== 'length') return reasoning.trim() ? 'empty_after_thinking' : 'empty';
+  if (finish === 'length') return null; // ตัดที่เพดาน token: รันซ้ำด้วยเพดานเดิมก็พังเหมือนเดิม
   for (const t of toolCalls) {
     const a = t?.function?.arguments;
     if (!t?.function?.name) return 'tool_no_name';

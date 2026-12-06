@@ -387,6 +387,10 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; delete body.top_k; res = await busyRetry(postA);
     }
     if (res.status === 400 && ['any', 'tool'].includes(body.tool_choice?.type) && /tool|function/i.test(await res.clone().text().catch(() => ''))) { NO_FORCE_TOOL.add(m.id); softenToolChoice(body); res = await busyRetry(postA); } // บางต้นทางไม่รับ tool_choice บังคับ: จำไว้ต่อโมเดล
+    if (res.status === 400 && rawAnthropic && /signature|thinking/i.test(await res.clone().text().catch(() => ''))) { // บล็อก thinking จากโมเดลอื่น (ตอนสลับโมเดลสำรอง) ลายเซ็นไม่ตรง: ตัดออกแล้วส่งใหม่
+      for (const x of body.messages || []) if (Array.isArray(x.content)) { const keep = x.content.filter(p => p?.type !== 'thinking' && p?.type !== 'redacted_thinking'); x.content = keep.length ? keep : [{ type: 'text', text: '…' }]; }
+      delete body.thinking; delete body.output_config; res = await busyRetry(postA);
+    }
     if (res.status === 400 && cc.ttl) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const u = { fresh: 0, read: 0, write: 0, out: 0 };
@@ -676,7 +680,7 @@ export const brokeKeys = async env => {
 export const modelDown = async (env, id) => {
   let mm = downMemo.get(env.DB); if (!mm) downMemo.set(env.DB, mm = new Map());
   const c = mm.get(id); if (c && Date.now() - c.t < (c.v ? 20e3 : 5e3)) return c.v; // ล่ม: จำ 20 วิ · ปกติ: จำ 5 วิ (ล่มเมื่อไหร่รู้เร็ว)
-  const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>?`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
+  const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>? AND detail NOT LIKE '%upstream 400%' AND detail NOT LIKE '%ตัดคำตอบ%'`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
   let v = !!r && (r.n >= 3 || r.dead >= 1);
   if (!v) { const bk = await brokeKeys(env); if (bk.size) v = bk.has((await env.DB.prepare('SELECT key_name FROM models WHERE id=?').bind(id).first().catch(() => null))?.key_name); }
   mm.set(id, { t: now, v }); return v;
