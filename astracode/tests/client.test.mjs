@@ -213,3 +213,22 @@ test('models tagged pricey get the "แพงพิเศษ" badge in the picke
   assert.equal(isPricey({ cats: 'uncen,pricey' }), true); assert.equal(isPricey({ cats: 'uncen' }), false); assert.equal(isPricey({ cats: 'priceyish' }), false); assert.equal(isPricey(null), false);
   assert.match(app, /isPricey\(m\) \? '<span class="np-hot">แพงพิเศษ<\/span>'/); assert.match(app, /w\.push\(\['pricey'/); assert.match(shop, /m\.pricey \? '<span class="pill hot">แพงพิเศษ<\/span>'/);
 });
+
+test('usage panel: rows per agent, legacy events stay unknown (null, not 0), cache % only from known input', () => {
+  const chat = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/chat.js'), 'utf8');
+  const u = new Function(chat.slice(chat.indexOf('const USE_ROLE'), chat.indexOf('const useCache')) + '\nreturn { useAgg, useFromEvents, chatUseItems };')();
+  const ev = [{ type: 'usage', usage: { astra: { week_pct: 0.5 } } }, { type: 'text', text: 'x' },
+    { type: 'usage', agent: { id: 'm', name: 'Kyber', role: 'main' }, usage: { prompt_tokens: 1000, completion_tokens: 100, cached_tokens: 600, astra: { week_pct: 1 } } },
+    { type: 'usage', agent: { id: 'lead', name: 'หัวหน้าทีม', role: 'lead' }, usage: { prompt_tokens: 200, completion_tokens: 20, cached_tokens: 0, astra: null } },
+    { type: 'usage', agent: { id: 'w1', name: 'A', role: 'worker' }, usage: { prompt_tokens: 300, completion_tokens: 30, astra: { week_pct: 0.25 } } },
+    { type: 'usage', agent: { id: 'h1', name: 'B', role: 'helper' }, usage: { prompt_tokens: 100, completion_tokens: 10, cached_tokens: 50 } }];
+  const a = u.useAgg(u.useFromEvents(ev, { name: 'Kyber Cloud', model: 'M' }));
+  assert.deepEqual(a.rows.map(r => [r.key, r.role, r.calls]), [['m', 'main', 2], ['lead', 'lead', 1], ['w1', 'worker', 1], ['h1', 'helper', 1]]);
+  const m = a.rows[0]; assert.equal(m.tin, 1000); assert.equal(m.pct, 1.5); assert.equal(m.model, 'M');
+  assert.equal(a.rows[1].pct, null, 'astra null = unknown'); assert.equal(a.rows[2].tcr, null, 'no cached_tokens = unknown');
+  assert.equal(a.tot.tin, 1600); assert.equal(a.tot.tout, 160); assert.equal(a.tot.tcr, 650); assert.equal(a.tot.tinc, 1300); assert.equal(a.tot.calls, 5);
+  const old = u.useAgg(u.useFromEvents([{ type: 'usage', usage: { astra: { week_pct: 2 } } }]));
+  assert.deepEqual([old.tot.tin, old.tot.tout, old.tot.tcr, old.tot.pct], [null, null, null, 2]);
+  const c = u.useAgg(u.chatUseItems([{ role: 'user' }, { role: 'assistant', model: 'X', tin: 100, tout: 5, tcr: null }, { role: 'assistant', model: 'X', tin: 50, tout: 5, tcr: 40, pct: 0.2 }, { role: 'assistant', model: 'Y · Agent', tin: null, tout: null }]));
+  assert.deepEqual(c.rows.map(r => [r.name, r.calls, r.tin, r.tcr, r.tinc, r.pct]), [['X', 2, 150, 40, 50, 0.2]]);
+});
