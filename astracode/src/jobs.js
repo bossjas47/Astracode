@@ -222,7 +222,7 @@ export async function status(env) {
     env.DB.prepare('SELECT model_id, COUNT(*) n FROM usage WHERE created_at>? GROUP BY model_id').bind(now - DAY).all().then(r => r.results).catch(() => []),
     env.DB.prepare("SELECT model_id, COUNT(*) n FROM events WHERE kind='error' AND created_at>? GROUP BY model_id").bind(now - DAY).all().then(r => r.results).catch(() => []),
   ]);
-  const routed = new Set(); for (const m of models.results) if (await modelDown(env, m.id).catch(() => false)) routed.add(m.id);
+  const routed = new Set((await Promise.all(models.results.map(m => modelDown(env, m.id).then(v => v && m.id, () => 0)))).filter(Boolean)); // พร้อมกัน: ถามทีละโมเดลช้าเป็นสิบวินาทีเมื่อ worker อยู่ไกลฐานข้อมูล
   const today = Math.floor((now + BKK) / DAY);
   return { updated: now, models: models.results.map(m => {
     const days = Array.from({ length: 30 }, (_, i) => { const d = today - 29 + i, o = ok.results.find(x => x.model_id === m.id && x.d === d)?.n || 0, e = bad.results.find(x => x.model_id === m.id && x.d === d)?.n || 0; return { d: d * DAY, ok: o, err: e }; });
