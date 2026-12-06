@@ -17,6 +17,7 @@ const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { b
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
+const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
 const { SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
@@ -97,7 +98,7 @@ async function cutSetup() {
 function makeTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
+    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { label: 'ถามด่วน (กล่องถามลอย)', submenu: [...QUICK_KEYS.map(k => ({ label: k.replace('Control', 'Ctrl'), type: 'radio', checked: quickKey(settings.quickKey) === k, click: () => setQuickKey(k) })), { label: 'ปิด', type: 'radio', checked: quickKey(settings.quickKey) === null, click: () => setQuickKey(false) }] }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
     tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => { tray.setContextMenu(menu()); if (!cutAvail) cutCheck().catch(() => {}); });
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
@@ -660,6 +661,73 @@ function autoUpdate() {
   } catch { /* ไม่มีโมดูล: ข้าม */ }
 }
 
+// ---------- ถามด่วน: ปุ่มลัด (เริ่มต้น Alt+Space) → กล่องถามลอยกลางจอ (หน้า /quick ของเว็บ ใช้บัญชีเดียวกับหน้าต่างหลัก) ----------
+let quick = null, quickCtx = { text: '' }, quickBusy = false;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const clipSnap = () => ({ text: clipboard.readText(), html: clipboard.readHTML(), image: clipboard.readImage() });
+const clipBack = c => { const d = {}; if (c.text) d.text = c.text; if (c.html) d.html = c.html; if (c.image && !c.image.isEmpty()) d.image = c.image; if (Object.keys(d).length) clipboard.write(d); else clipboard.clear(); };
+const xdo = args => new Promise(ok => execFile('xdotool', args, { timeout: 4000 }, e => ok(!e)));
+// ข้อความที่ผู้ใช้เลือกไว้ในโปรแกรมที่ใช้อยู่ · Linux: อ่านจาก selection ได้ตรง ๆ · Windows: ยืมคลิปบอร์ดกด Ctrl+C แล้วคืนของเดิม
+async function grabSelection() {
+  try {
+    if (process.platform === 'linux') return cleanSelection(clipboard.readText('selection'));
+    if (process.platform !== 'win32' || !canBorrowClipboard(clipboard.availableFormats())) return '';
+    const prev = clipSnap(); clipboard.clear();
+    await wait(180); // รอผู้ใช้ปล่อยปุ่มลัด ไม่งั้น Ctrl+C กลายเป็น Ctrl+Alt+C
+    await ps("Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('^c')").catch(() => {});
+    let got = ''; for (let i = 0; i < 6 && !(got = clipboard.readText()); i++) await wait(50);
+    clipBack(prev); return cleanSelection(got);
+  } catch { return ''; }
+}
+function quickWin() {
+  if (quick && !quick.isDestroyed()) return quick;
+  quick = new BrowserWindow({ ...quickBounds(screen.getPrimaryDisplay().workArea), show: false, frame: false, resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: 'Kyber', backgroundColor: '#0e1116',
+    webPreferences: { preload: path.join(__dirname, 'preload-web.js'), partition: 'persist:astra', contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+  quick.webContents.on('will-navigate', (e, u) => { if (!u.startsWith(SITE + '/quick')) e.preventDefault(); });
+  quick.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  quick.on('blur', () => { if (quick && !quick.isDestroyed()) quick.hide(); });
+  quick.on('hide', () => { quickCtx = { text: '' }; }); // ข้อความที่เลือกอยู่ในหน่วยความจำเท่านั้น ปิดกล่อง = ทิ้ง
+  quick.on('closed', () => { quick = null; });
+  quick.loadURL(SITE + '/quick');
+  return quick;
+}
+async function quickAsk() {
+  if (quickBusy) return; quickBusy = true;
+  try {
+    if (quick && !quick.isDestroyed() && quick.isVisible()) { quick.hide(); return; } // กดซ้ำ = ปิด
+    const text = await grabSelection(), w = quickWin(); quickCtx = { text };
+    w.setBounds(quickBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea));
+    if (w.webContents.isLoading()) await new Promise(r => w.webContents.once('did-stop-loading', r));
+    w.webContents.send('desk:quick'); w.show(); w.focus();
+  } catch (e) { report('quick', e); } finally { quickBusy = false; }
+}
+function setQuickKey(k) {
+  for (const x of QUICK_KEYS) { try { globalShortcut.unregister(x); } catch { /* ยังไม่เคยจอง */ } }
+  if (k !== undefined) { settings.quickKey = k; save(); }
+  const key = quickKey(settings.quickKey); if (!key) return;
+  let ok = false; try { ok = globalShortcut.register(key, quickAsk); } catch { /* ปุ่มนี้จองไม่ได้ */ }
+  if (!ok && k !== undefined) new Notification({ title: 'Kyber', body: `ใช้ปุ่ม ${key.replace('Control', 'Ctrl')} ไม่ได้ (โปรแกรมอื่นใช้อยู่) เลือกปุ่มอื่นที่ไอคอน Kyber มุมขวาล่าง → ถามด่วน` }).show();
+}
+const fromQuick = e => quick && !quick.isDestroyed() && e.sender === quick.webContents;
+h('desk:quickCtx', e => fromQuick(e) ? { text: quickCtx.text, key: quickKey(settings.quickKey) } : null);
+// ภาพจอ: จับเมื่อผู้ใช้ติ๊ก "ดูจอนี้" เท่านั้น · ทำกล่องโปร่งใสชั่วครู่ไม่ให้ติดในภาพ (Linux บางระบบทำโปร่งใสไม่ได้ กล่องจะติดในภาพ)
+h('desk:quickShot', async e => { if (!fromQuick(e)) return null; try { quick.setOpacity(0); await wait(140); return (await shot()).image; } catch { return null; } finally { if (quick && !quick.isDestroyed()) quick.setOpacity(1); } });
+h('desk:quickSize', (e, hgt) => { if (fromQuick(e)) { const b = quick.getBounds(), n = quickBounds(screen.getDisplayMatching(b).workArea, +hgt || 0); quick.setBounds({ x: b.x, y: b.y, width: b.width, height: n.height }); } return true; });
+h('desk:quickClose', e => { if (fromQuick(e)) quick.hide(); return true; });
+h('desk:quickOpen', (e, id) => { if (!fromQuick(e)) return false; quick.hide(); if (web) { web.loadURL(SITE + '/chat' + (+id ? '?id=' + +id : '')); show(); } return true; });
+// วางคำตอบกลับตำแหน่งเดิม: ซ่อนกล่อง (โฟกัสกลับโปรแกรมเดิม) → ยืมคลิปบอร์ดกด Ctrl+V → คืนของเดิม · วางเองไม่ได้ = ทิ้งคำตอบไว้ในคลิปบอร์ดแล้วบอกผู้ใช้
+h('desk:quickPaste', async (e, text) => {
+  if (!fromQuick(e)) return false; text = String(text || ''); if (!text) return false;
+  const borrow = canBorrowClipboard(clipboard.availableFormats()), prev = borrow ? clipSnap() : null;
+  quick.hide(); clipboard.writeText(text); await wait(260);
+  let ok = false;
+  if (process.platform === 'win32') ok = await ps("Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('^v')").then(() => true, () => false);
+  else if (process.platform === 'linux') ok = await xdo(['key', '--clearmodifiers', 'ctrl+v']);
+  if (!ok) { new Notification({ title: 'Kyber', body: 'คัดลอกคำตอบแล้ว กด Ctrl+V เพื่อวาง' }).show(); return 'copied'; }
+  if (prev) { await wait(500); clipBack(prev); }
+  return 'pasted';
+});
+
 // ส่ง error ของแอปให้หลังบ้าน (ไม่มีเนื้อหางาน · ตัดชื่อผู้ใช้ในพาธออก) ไม่เกิน 20 ครั้งต่อการเปิดแอป
 let reported = 0;
 function report(where, e) {
@@ -679,6 +747,7 @@ else {
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
+    setQuickKey();
     globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });
 }

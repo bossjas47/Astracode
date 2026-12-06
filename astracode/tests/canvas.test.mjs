@@ -61,3 +61,10 @@ test('command bar: every typed word must match; title-prefix hits rank first', (
   assert.deepEqual(cmdkRank(items, 'กาแฟ สูตร').map(x => x.t), ['กาแฟดริป']);
   assert.equal(cmdkRank(items, '  ').length, 4); assert.equal(cmdkRank(items, 'ไม่มี').length, 0);
 });
+
+test('quick ask (desktop): selected text is quoted under the question; no question = explain it', () => {
+  const q = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/quick.js'), 'utf8');
+  const quickPrompt = new Function(q.slice(q.indexOf('const quickPrompt'), q.indexOf("if (typeof document")) + '\nreturn quickPrompt;')();
+  assert.equal(quickPrompt(' แปลอันนี้ ', ' hello '), 'แปลอันนี้\n\n"""\nhello\n"""'); assert.equal(quickPrompt('ถามเฉย ๆ', ''), 'ถามเฉย ๆ');
+  assert.match(quickPrompt('', 'hello'), /^อธิบายข้อความนี้/); assert.equal(quickPrompt(' ', ''), '');
+});

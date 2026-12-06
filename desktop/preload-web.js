@@ -2,12 +2,13 @@
 // หน้าเว็บอ้างโฟลเดอร์ด้วยชื่อช่อง (p:<id> / chat) ที่ผู้ใช้เลือกเองผ่านหน้าต่าง Windows · รันคำสั่ง, ตั้งค่า MCP, ให้ AI คุมจอ ต้องกดอนุญาตในหน้าต่าง Windows
 const { contextBridge, ipcRenderer } = require('electron');
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const outs = new Map(), subs = { changed: new Set(), serve: new Set(), agent: new Set(), tt: new Set() };
+const outs = new Map(), subs = { changed: new Set(), serve: new Set(), agent: new Set(), tt: new Set(), quick: new Set() };
 ipcRenderer.on('desk:out', (_, d) => outs.get(d.id)?.(d));
 ipcRenderer.on('desk:changed', (_, k) => subs.changed.forEach(f => f(k)));
 ipcRenderer.on('desk:serveOut', (_, d) => subs.serve.forEach(f => f(d)));
 ipcRenderer.on('desk:agentEv', (_, d) => subs.agent.forEach(f => f(d)));
 ipcRenderer.on('desk:ttEv', (_, d) => subs.tt.forEach(f => f(d)));
+ipcRenderer.on('desk:quick', () => subs.quick.forEach(f => f()));
 const on = (set, f) => { set.add(f); return () => set.delete(f); };
 contextBridge.exposeInMainWorld('astraDesktop', {
   version: () => inv('desk:version'),
@@ -33,6 +34,8 @@ contextBridge.exposeInMainWorld('astraDesktop', {
   roblox: { state: () => inv('desk:robloxState'), install: () => inv('desk:robloxInstall') },
   // TikTok Auto (Beta): บัญชีแยกโปรไฟล์ · คิวคลิปจากโฟลเดอร์ · AI แคปชัน/เดาสินค้า · โพสต์ตามเวลา
   tiktok: { state: () => inv('desk:ttState'), models: () => inv('desk:ttModels'), consent: () => inv('desk:ttConsent'), add: label => inv('desk:ttAddAccount', String(label || '')), login: id => inv('desk:ttLogin', id), show: id => inv('desk:ttShow', id), folder: id => inv('desk:ttPickFolder', id), update: (id, p) => inv('desk:ttUpdate', id, p), remove: id => inv('desk:ttRemove', id), importClip: (id, name, data, caption) => inv('desk:ttImport', id, String(name || ''), data, String(caption || '')), run: on => inv('desk:ttRun', !!on), now: id => inv('desk:ttNow', id), onEvent: f => on(subs.tt, f) },
+  // ถามด่วน (หน้า /quick ในกล่องลอย): ข้อความที่เลือก · ภาพจอ · วางกลับ · เปิดเป็นแชต
+  quick: { ctx: () => inv('desk:quickCtx'), shot: () => inv('desk:quickShot'), size: h => inv('desk:quickSize', +h || 0), close: () => inv('desk:quickClose'), open: id => inv('desk:quickOpen', +id || 0), paste: t => inv('desk:quickPaste', String(t || '')), onShow: f => on(subs.quick, f) },
   mcp: { get: () => inv('desk:mcpGet'), set: t => inv('desk:mcpSet', String(t ?? '')), tools: () => inv('desk:mcpTools'), call: (n, a) => inv('desk:mcpCall', n, a) },
 });
 

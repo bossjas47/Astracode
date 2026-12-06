@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kyber</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/quick.css">
+</head>
+<body>
+<main class="q" id="q">
+  <form id="f" class="q-f">
+    <textarea id="t" rows="1" placeholder="ถาม Kyber…" aria-label="คำถาม" autofocus></textarea>
+    <button type="submit" id="go" class="q-go" aria-label="ส่ง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </form>
+  <div class="q-sel" id="sel" hidden><span id="selt"></span><button type="button" id="selx" aria-label="ไม่ใช้ข้อความที่เลือก">✕</button></div>
+  <div class="q-row"><label class="q-see"><input type="checkbox" id="see"> ดูจอนี้</label><span class="q-hint" id="hint">Enter ส่ง · Esc ปิด</span></div>
+  <div class="q-out" id="out" hidden aria-live="polite"></div>
+  <div class="q-acts" id="acts" hidden><button type="button" id="paste" class="pri">วางกลับ</button><button type="button" id="copy">Copy</button><button type="button" id="open">เปิดเป็นแชต</button></div>
+</main>
+<script src="/quick.js"></script>
+</body>
+</html>
