@@ -1,4 +1,4 @@
-# ชั่วคราว: แพลนที่ยังไม่หมด + ลิมิตที่ใช้ + Wallet + ต้นทุนผู้ใช้ Free (ผลเข้ารหัส)
+# ชั่วคราว (รอบ 2): แพลนที่ยังไม่หมด + ลิมิตที่ใช้ + Wallet + ต้นทุนผู้ใช้ Free (ผลเข้ารหัส)
 name: D1 runway (one-off)
 on:
   push:
@@ -35,10 +35,13 @@ jobs:
           import { execFileSync } from 'node:child_process'; import { writeFileSync } from 'node:fs';
           const N = Date.now(), D = 864e5;
           const Q = {
-            subs: `SELECT s.id sid, s.user_id uid, u.email, u.role, COALESCE(u.no_report,0) nr, s.plan_id, p.name, p.price, p.limit_week, p.limit_4h, p.once, s.period, s.starts_at, s.expires_at, s.week_start, s.legacy,
-              (SELECT COALESCE(SUM(units),0) FROM usage g WHERE g.user_id=s.user_id AND (g.sub_id=s.id OR (g.sub_id IS NULL AND s.legacy=1)) AND g.created_at>=COALESCE(s.week_start,s.starts_at)) uw,
-              (SELECT COALESCE(SUM(units),0) FROM usage g WHERE g.user_id=s.user_id AND (g.sub_id=s.id OR (g.sub_id IS NULL AND s.legacy=1)) AND g.created_at>=${N - 7 * D}) u7
-              FROM subscriptions s JOIN users u ON u.id=s.user_id JOIN plans p ON p.id=s.plan_id WHERE s.status='active' AND s.expires_at>${N}`,
+            subs: `SELECT u.id uid, u.email, u.role, COALESCE(u.no_report,0) nr, u.plan_id, p.name, p.price, p.limit_week, p.limit_4h, p.use_4h, p.once, p.seats, u.plan_expires, u.week_start, u.sess_start, COALESCE(u.usage_reset_at,0) r0,
+              (SELECT COALESCE(SUM(units),0) FROM usage g WHERE g.user_id=u.id AND g.created_at>=u.week_start) uw,
+              (SELECT COALESCE(SUM(units),0) FROM usage g WHERE g.user_id=u.id AND g.created_at>=${N - 7 * D}) u7,
+              (SELECT COUNT(DISTINCT CAST(g.created_at/14400000 AS INT)) FROM usage g WHERE g.user_id=u.id AND g.created_at>=${N - 7 * D}) blocks7
+              FROM users u JOIN plans p ON p.id=u.plan_id WHERE u.plan_expires>${N}`,
+            subs2: `SELECT status, COUNT(*) n, MAX(expires_at) mx FROM subscriptions GROUP BY status`,
+            promo: "SELECT key, value FROM settings WHERE key LIKE 'promo%' OR key LIKE '%boost%'",
             ucost: `SELECT g.user_id uid, u.email, u.role, COALESCE(u.no_report,0) nr,
               ROUND(SUM(CASE WHEN g.created_at>${N - 7 * D} THEN g.cost ELSE 0 END),2) c7, ROUND(SUM(CASE WHEN g.created_at>${N - 3 * D} THEN g.cost ELSE 0 END),2) c3,
               ROUND(SUM(CASE WHEN g.created_at>${N - 7 * D} AND COALESCE(g.charge,0)>0 THEN g.cost ELSE 0 END),2) wc7, ROUND(SUM(CASE WHEN g.created_at>${N - 7 * D} THEN COALESCE(g.charge,0) ELSE 0 END),2) wch7,
