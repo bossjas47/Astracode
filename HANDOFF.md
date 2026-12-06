@@ -133,13 +133,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 ## 5. งานค้าง / ต้องตามต่อ
 
-1. **Kimi K3.1 Pro (model id 83) ทดสอบแล้วไม่ผ่าน ยังปิดอยู่ (`active=0`):**
-   - ผลจาก cron 05:00 UTC 6 ธ.ค.: ไม่ผ่านทั้ง 4 ข้อ ผู้ให้บริการตอบ `400 This model is unavailable on the selected Channel.` ค่าใช้จ่าย ฿0
-   - ค่าตั้ง: `api_model=kimi-k3.1-pro`, `base_url=https://api.maxplus-ai.cc/uncensored-models/v1`, `key_name=UNCEN_KEY`
-   - 05:08 UTC ย้ายไปช่องทาง `https://api.maxplus-ai.cc/chinese-specials/v1` + `CN_KEY` (ช่องเดียวกับ GLM 5.4, MiniMax M4, Qwen 4 Max) แล้วตั้งคิวทดสอบใหม่ให้ cron 06:00 UTC · ถ้ายังไม่ผ่าน ย้อนค่าเดิมได้ด้วย `UPDATE models SET base_url='https://api.maxplus-ai.cc/uncensored-models/v1', key_name='UNCEN_KEY' WHERE id=83`
-   - **สาเหตุ:** ช่องทาง uncensored-models ของ MaxPlus ไม่มีโมเดลนี้ ต้องถาม MaxPlus ว่า Kimi K3.1 Pro อยู่ช่องทาง (`base_url`) ไหน ใช้ชื่อ `api_model` อะไร และต้องใช้ key ไหน แล้วแก้ค่าตั้งในหลังบ้าน ถ้าเปลี่ยน key หรือ host ต้องให้เจ้าของทำ
-   - **ทดสอบซ้ำ:** กดปุ่ม "ทดสอบ" ในหลังบ้าน หรือตั้งคิว `settings.model_probe='83'` แล้วรอ cron รอบถัดไปแล้วอ่าน `settings.model_probe_result`
-   - **ถ้าผ่านครบ:** `UPDATE models SET active=1 WHERE id=83` ห้ามแตะราคา (`price_in/out` ยังเป็น null และ `multiplier`=1 ให้แจ้งเจ้าของว่ายังไม่ได้ตั้งราคา)
+1. **Kimi K3.1 Pro (id 83) เปิดใช้แล้ว (`active=1`) 6 ธ.ค. 07:10 UTC:**
+   - ช่องทางเดิม `uncensored-models` ไม่มีโมเดลนี้ → ย้ายไป `https://api.maxplus-ai.cc/chinese-specials/v1` + `CN_KEY`
+   - ช่องทางนี้ไม่รับฟิลด์ `thinking` → แก้ใน `src/ai.js` (`NO_EXTRA`, `UNSUPPORTED_RE`): เจอ 400 unsupported_parameter แล้วตัดฟิลด์เสริมแล้วส่งใหม่ จำไว้ต่อโมเดล · test อยู่ใน `tests/tidy.test.mjs`
+   - ทดสอบรอบ cron 07:00 UTC ผ่าน 4/4 (ข้อความ, ไทย, เครื่องมือ, คิด) ค่าทดสอบ ฿0.006
+   - ราคาขายยังว่าง (`price_in/out` = null): Wallet คิดราคาเป็นต้นทุน × (1 + `price_markup` 50%) = in ฿3.92 / out ฿19.64 ต่อ 1M token · อยู่ใน 11 แพลน ตัวคูณ ×1 · ถ้าเจ้าของจะตั้งราคาเองต้องให้เจ้าของทำ
 2. **โมเดล 35/77 ที่ตอบ 400 เป็นครั้งคราว:** ดู events ที่ขึ้นต้นด้วย `api: [m.. ] upstream 400` เพื่อหารูปแบบคำขอที่ทำให้พัง
 3. **Opus ผ่าน MaxPlus นับ token สูงผิดปกติ:**
    - ข้อความเดียวกัน 37,200 ตัวอักษร: `claude-opus-5.5` รายงานราว 41,000 token (input + cache ซ้อนกัน) ส่วน `claude-opus-5.5-pure` รายงาน 12,000–17,600
