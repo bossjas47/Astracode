@@ -861,7 +861,6 @@ async function syntaxCheck() { // หลังบันทึก: ไฟล์�
     if (was) setStatus(IDE.dirty.size ? 'ยังไม่บันทึก' : 'บันทึกแล้ว ✓');
   } catch (x) { const m = /position (\d+)/.exec(x.message); if (m && x instanceof SyntaxError) x.loc = { start: { line: content(path).slice(0, +m[1]).split('\n').length } }; synFail(path, x); }
 }
-// ตัวแปรลับของโปรเจกต์ (.env): เก็บเข้ารหัสแยกจากไฟล์ ส่งให้เทอร์มินัลเป็นไฟล์ .env ชั่วคราวตอนรันเท่านั้น (ไม่เข้า AI, GitHub, zip)
 // รันคำสั่ง: ส่งไฟล์โปรเจกต์ไปด้วย ไฟล์ที่คำสั่งสร้าง/แก้ (ยกเว้น node_modules) จะถูกบันทึกกลับเข้าโปรเจกต์
 // ---------- เทอร์มินัลจริงบน Kyber Cloud: bash ในเครื่อง Linux ของผู้ใช้ (node / python / git / ต่อเน็ต) ----------
 // ส่งเฉพาะไฟล์ที่เปลี่ยนจากครั้งก่อน · cd ติดไปคำสั่งถัดไป · ไฟล์ที่คำสั่งสร้าง/แก้/ลบ บันทึกกลับเข้าโปรเจกต์ · ไม่มีสิทธิ์ = ใช้เทอร์มินัลในเบราว์เซอร์
@@ -875,9 +874,8 @@ function termPrompt() {
 async function cloudTerm(cmd) {
   await saveNow(); showRun(true); runTab('term');
   termOut(`${IDE.tcwd ? IDE.tcwd + ' ' : ''}$ ${cmd}\n`, 'cmd'); $('#run-status').textContent = IDE.tsent ? 'กำลังรันบน Kyber Cloud...' : 'กำลังเปิดเครื่องบน Kyber Cloud (ครั้งแรก ~20 วินาที)...';
-  IDE.env ??= (await api(`/projects/${IDE.pid}/env`).catch(() => ({ text: '' }))).text || '';
   const all = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
-  const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, env: IDE.env, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
+  const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
   let d; const pid0 = IDE.pid;
   try { d = await send(false); if (d.need_sync) d = await send(true); }
   catch (x) { $('#run-status').textContent = ''; termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
@@ -905,7 +903,7 @@ async function nodeRun(cmd) {
   try { await nodeFrame(); } catch (x) { termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
   const id = Math.random().toString(36).slice(2);
   const files = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
-  IDE.env ??= (await api(`/projects/${IDE.pid}/env`).catch(() => ({ text: '' }))).text || ''; if (IDE.env.trim()) files.push({ path: '.env', content: IDE.env });
+
   const pid0 = IDE.pid, d = await new Promise(ok => { IDE.node.jobs.set(id, ok); IDE.node.f.contentWindow.postMessage({ id, cmd, files }, '*'); });
   if (IDE.pid !== pid0) return d;
   termOut(`[exit ${d.code}]\n`, d.code ? 'err' : 'muted'); $('#run-status').textContent = '';
@@ -2081,7 +2079,7 @@ async function codeView(id, prompt) {
   if (!prompt) try { const h = JSON.parse(sessionStorage.getItem('kHandoff') || 'null'); if (h?.id === +id) { prompt = h.prompt; sessionStorage.removeItem('kHandoff'); } } catch { /* ไม่มีงานส่งต่อ */ } // ปุ่ม "ทำต่อด้วย Agent" ในแชต
   const [d] = await Promise.all([api('/projects/' + id), needCM()]);
   IDE.node?.f.remove(); IDE.node = null; // เทอร์มินัลของโปรเจกต์ก่อน
-  Object.assign(IDE, { tcwd: '', tsent: null, env: undefined, termBusy: false, ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
+  Object.assign(IDE, { tcwd: '', tsent: null, termBusy: false, ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
     dirty: new Set(), filter: '', recent: (() => { try { return JSON.parse(localStorage.getItem('recent:' + d.id) || '[]'); } catch { return []; } })(), msgs: [], chatId: null, busy: false, logs: [], frame: null });
   if (IDE.worker) { IDE.worker.terminate(); IDE.worker = null; }
   const saved = localStorage.getItem('model');

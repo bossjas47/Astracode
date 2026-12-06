@@ -43,3 +43,12 @@ test('โหมดติวเตอร์: เปิดแล้ว system prom
   assert.doesNotMatch(await ask(own.id, true), /Tutor mode is ON/);
   fm.close();
 });
+
+test('/v1 stream wrappers: when the client is gone during a silent phase, chatChunks stops and cancels the inner stream', async () => {
+  const { chatChunks, sseOut } = await import('../src/api.js');
+  let cancelled = false;
+  const body = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"a":1}\n')); }, cancel() { cancelled = true; } }); // ไม่ปิด = โมเดลกำลังคิด
+  const o = sseOut(': ping\n\n', 5); await o.readable.cancel(); // ลูกค้าตัดการเชื่อมต่อ: ping ถัดไปส่งไม่ออก
+  const got = []; for await (const j of chatChunks({ body }, o.gone)) got.push(j);
+  assert.deepEqual(got, [{ a: 1 }]); assert.equal(cancelled, true);
+});

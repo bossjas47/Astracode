@@ -560,11 +560,11 @@ export const innerChat = (req, env, ctx, lg, body) => {
   h.set('authorization', 'Bearer ' + key); h.set('content-type', 'application/json');
   return v1core(new Request(new URL('/v1/chat/completions', req.url), { method: 'POST', headers: h, body: JSON.stringify(body) }), env, ctx, '/v1/chat/completions', lg);
 };
-export async function* chatChunks(res) { // อ่าน SSE ของ chat/completions ทีละก้อน JSON
+export async function* chatChunks(res, gone) { // อ่าน SSE ของ chat/completions ทีละก้อน JSON
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
   try {
     for (;;) {
-      const { done, value } = await rd.read(); if (done) break;
+      const { done, value } = await (gone ? Promise.race([rd.read(), gone]) : rd.read()); if (done) break; // gone = ping ส่งไม่ออก (ลูกค้าตัดช่วงโมเดลคิดเงียบ ๆ): หยุดอ่านทันที ให้ด้านในปิดและคิดเงินตามจริง
       buf += dec.decode(value, { stream: true });
       let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith('data:') && !line.includes('[DONE]')) { try { yield JSON.parse(line.slice(5)); } catch { /* ข้าม */ } } }
     }
@@ -574,8 +574,9 @@ export async function* chatChunks(res) { // อ่าน SSE ของ chat/comp
 // ping = keepalive ทุก 15 วินาที (Anthropic: event ping ตามสเปก · Responses: comment ของ SSE) · close() ล้างตัวจับเวลาเสมอ
 export const sseOut = (ping = ': ping\n\n', every = 15e3) => {
   const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
-  const ka = ping ? setInterval(() => { w.write(enc.encode(ping)).catch(() => clearInterval(ka)); }, every) : null;
-  return { readable, w, send: (name, data) => w.write(enc.encode(`event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`)), close: () => { clearInterval(ka); return w.close().catch(() => {}); } };
+  let lost; const gone = new Promise(r => { lost = () => r({ done: true }); });
+  const ka = ping ? setInterval(() => { w.write(enc.encode(ping)).catch(() => { clearInterval(ka); lost(); }); }, every) : null;
+  return { readable, w, gone, send: (name, data) => w.write(enc.encode(`event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`)), close: () => { clearInterval(ka); return w.close().catch(() => {}); } };
 };
 export const passHeaders = res => { const h = {}; for (const k of ['retry-after', 'x-request-id', 'x-ratelimit-limit-requests', 'x-ratelimit-remaining-requests', 'x-ratelimit-reset-requests', 'x-astracode-billing', 'x-kyber-billing', 'x-astracode-model', 'x-kyber-model']) { const v = res.headers.get(k); if (v) h[k] = v; } return { ...V1_CORS, ...h }; };
 export const usageIn = u => ({ cached: u?.prompt_tokens_details?.cached_tokens || 0, input: (u?.prompt_tokens || 0) - (u?.prompt_tokens_details?.cached_tokens || 0), output: u?.completion_tokens || 0 });
@@ -643,7 +644,7 @@ export async function anthropicApi(req, env, ctx, path, lg) {
     const start = async () => { if (!started) { started = true; await o.send('message_start', { message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } } }); } };
     const close = async () => { if (open) { await o.send('content_block_stop', { index: idx }); open = false; } };
     try {
-      for await (const j of chatChunks(res)) {
+      for await (const j of chatChunks(res, o.gone)) {
         if (j.error) { await o.send('error', { error: { type: 'api_error', message: j.error.message } }); return; }
         model = j.model || model; if (j.usage) usage = j.usage;
         const ch = j.choices?.[0], dl = ch?.delta || {};
@@ -724,7 +725,7 @@ export async function responsesApi(req, env, ctx, lg) {
     };
     try {
       await send('response.created', { response: respObj(id, created, model, [], 'in_progress') });
-      for await (const j of chatChunks(res)) {
+      for await (const j of chatChunks(res, o.gone)) {
         if (j.error) { await send('error', { message: j.error.message, code: j.error.type }); return; }
         model = j.model || model; if (j.usage) usage = j.usage;
         const dl = j.choices?.[0]?.delta || {};

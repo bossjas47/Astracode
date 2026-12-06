@@ -56,7 +56,7 @@ test('anthropicToChat + callModel: preserves system blocks and places up to 4 ca
   assert.equal(sent.system[1].cache_control, undefined);
   assert.ok(sent.messages[2].content[0].cache_control);
   assert.ok(sent.messages[4].content[0].cache_control, 'skips trailing whitespace-only text block');
-  assert.equal(sent.messages[4].content[1].cache_control, undefined);
+  assert.equal(sent.messages[4].content.length, 1, 'whitespace-only text block is dropped (upstream rejects it)');
 });
 
 test('chat: a model that ends its turn with thinking only gets one nudge and the user sees a real answer (Uncen Abliterated empty replies)', async () => {

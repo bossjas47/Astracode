@@ -35,6 +35,7 @@ test('cowork: plan gate, Sonnet Eco only, files to R2, start in the sandbox, fin
   const other2 = await t.user(); assert.equal((await t.json('/api/cowork/' + id, { cookie: other2.cookie })).status, 404);
   assert.equal((await t.json(`/api/cowork/${id}/say`, { method: 'POST', cookie: u.cookie, body: { prompt: 'แก้ชื่อไฟล์' } })).status, 200);
   assert.equal(starts.filter(s => s.url.endsWith('/start')).at(-1).body.run.follow, true);
+  assert.equal((await t.json(`/api/cowork/${id}/say`, { method: 'POST', cookie: u.cookie, body: { prompt: 'ซ้อน' } })).status, 409); // งานยังทำอยู่: ไม่รับข้อความซ้อน
   // งาน Cowork ตามเวลา: เปิดงานใหม่ (ถ้างานเดิมยังทำอยู่ ต้องบอกเหตุผล ไม่เงียบ)
   await finishCowork({ DB: t.DB, SLIPS }, id, { status: 'done', final: 'ok', files: [] });
   const sc = await t.json('/api/schedules', { method: 'POST', cookie: u.cookie, body: { title: 'รายงานจันทร์', prompt: 'ทำรายงานยอดขาย', hour: 8, days: 'mon', cowork: 1 } });

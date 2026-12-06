@@ -246,7 +246,7 @@ export function tidyMsgs(msgs, fwd = new Map()) {
 // ตัดเฉพาะกรณีชัด ๆ: มีความคิดมาก่อน แล้วคำตอบขึ้นต้นด้วยตัวพิมพ์เล็ก 1 ตัวตามด้วยคำขึ้นต้นตัวใหญ่ (ยกเว้นคำอย่าง iPhone / eBay)
 export const strayLead = t => /^[a-z][A-Z][a-z]/.test(t) && !/^(i(Phone|Pad|Pod|Mac|Cloud|OS|Message|Tunes)|e(Bay|Book|Mail|Sports)|x(Box))/.test(t) ? t.slice(1) : t;
 async function* callModelTidy(env, m, msgs, opts = {}) {
-  if (m.provider === 'anthropic' || m.provider === 'image' || m.provider === 'embedding') { yield* callModelRaw(env, m, msgs, opts); return; }
+  if ((m.provider === 'anthropic' && opts.rawAnthropic) || m.provider === 'image' || m.provider === 'embedding') { yield* callModelRaw(env, m, msgs, opts); return; }
   const { fwd, back } = tidyToolNames(opts.tools);
   const o = { ...opts };
   if (fwd.size) {
@@ -279,7 +279,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       if (x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length) {
         const blocks = [];
         if (typeof x.reasoning_content === 'string' && x.reasoning_content && typeof x.reasoning_signature === 'string' && x.reasoning_signature) blocks.push({ type: 'thinking', thinking: x.reasoning_content, signature: x.reasoning_signature }); // แบบ official: ส่งความคิดของรอบเครื่องมือกลับไป ให้คิดต่อเนื่อง
-        if (x.content) blocks.push({ type: 'text', text: typeof x.content === 'string' ? x.content : String(x.content) });
+        if (x.content && String(x.content).trim()) blocks.push({ type: 'text', text: typeof x.content === 'string' ? x.content : String(x.content) }); // ข้อความมีแต่ช่องว่าง + tool_calls: Anthropic ตอบ 400
         for (const tc of x.tool_calls) {
           let inp = {};
           try { inp = typeof tc.function?.arguments === 'string' ? JSON.parse(tc.function.arguments || '{}') : (tc.function?.arguments || {}); } catch {}
@@ -294,6 +294,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     // Anthropic ต้องสลับ user/assistant: ข้อความบทบาทเดียวกันที่ติดกัน (ผลเครื่องมือ + ข้อความผู้ใช้ / ลูกค้า API ส่งมาแยก) รวมเป็นข้อความเดียว · บล็อกข้อความว่างถูกปฏิเสธ จึงตัดทิ้ง
     const blocksOf = c => (Array.isArray(c) ? c : [{ type: 'text', text: String(c ?? '') }]).filter(p => p && !(p.type === 'text' && !String(p.text || '').trim()));
     for (let i = messages.length - 1; i > 0; i--) if (messages[i].role === messages[i - 1].role) { messages[i - 1].content = [...blocksOf(messages[i - 1].content), ...blocksOf(messages[i].content)]; messages.splice(i, 1); }
+    for (const x of messages) if (Array.isArray(x.content)) { const keep = blocksOf(x.content); if (keep.length && keep.length < x.content.length) x.content = keep; } // บล็อกข้อความว่างข้างรูป/ไฟล์ (ข้อความที่ไม่ได้ถูกรวม)
     // แชตเว็บและ /v1 context ยาว: cache 1 ชม. · วาง breakpoint ได้สูงสุด 4 จุด (tools สุดท้าย, system, ข้อความก่อนล่าสุด, ข้อความล่าสุด)
     let cc = cacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
     let ccUsed = 0;
@@ -303,7 +304,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       const imgParts = images.map(d => ({ type: 'image', source: { type: 'base64', media_type: d.slice(5, d.indexOf(';')), data: d.slice(d.indexOf(',') + 1) } }));
       last.content = [...imgParts, ...baseParts];
     }
-    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || (['high', 'xhigh', 'max'].includes(effort) ? 128000 : 64000), 128000), stream: true, messages }; // ไม่ระบุ: 64K (คิดลึก high/xhigh/max ได้เต็ม 128K) · ผู้ให้บริการบางเจ้าจองเครดิตตามเพดานนี้ทั้งก้อนตอนเริ่ม เครดิตเหลือน้อยแล้วคำขอใหญ่โดนปฏิเสธ (402) · คำตอบที่ยาวเกินแชตเขียนต่อให้เอง // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
+    const body = { model: m.api_model, max_tokens: Math.min(maxTokens || (['high', 'xhigh', 'max'].includes(effort) ? 128000 : 64000), outCapSeen.get(m.id) || 128000), stream: true, messages }; // ไม่ระบุ: 64K (คิดลึก high/xhigh/max ได้เต็ม 128K) · ผู้ให้บริการบางเจ้าจองเครดิตตามเพดานนี้ทั้งก้อนตอนเริ่ม เครดิตเหลือน้อยแล้วคำขอใหญ่โดนปฏิเสธ (402) · คำตอบที่ยาวเกินแชตเขียนต่อให้เอง // เพดาน output ของ Claude ทุกรุ่น · ค่าน้อยกว่านี้โมเดลคิดจนหมดก่อนได้ตอบ (คิดเงินตามที่ใช้จริง ไม่ใช่ตามเพดาน)
     if (Array.isArray(tools) && tools.length && toolChoice !== 'none') {
       body.tools = tools.map(t => ({ name: t.function?.name || t.name, description: t.function?.description || t.description || '', input_schema: t.function?.parameters || t.parameters || { type: 'object', properties: {} } }));
       body.tools[body.tools.length - 1].cache_control = cc; ccUsed++; // ลำดับ prefix ของ Anthropic: tools → system → messages
@@ -391,7 +392,9 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
       for (const x of body.messages || []) if (Array.isArray(x.content)) { const keep = x.content.filter(p => p?.type !== 'thinking' && p?.type !== 'redacted_thinking'); x.content = keep.length ? keep : [{ type: 'text', text: '…' }]; }
       delete body.thinking; delete body.output_config; res = await busyRetry(postA);
     }
-    if (res.status === 400 && cc.ttl) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
+    if (res.status === 400 && body.output_config?.effort === 'max' && /effort/i.test(await res.clone().text().catch(() => ''))) { body.output_config.effort = 'high'; res = await busyRetry(postA); } // รุ่นที่ไม่มี effort max
+    if (res.status === 400) { const t = await res.clone().text().catch(() => ''), mx = t.match(/(?:no greater than|at most|<=|\[1,)\s*(\d{3,7})|> (\d{3,7}),? which is the maximum/i), cap = +(mx?.[1] || mx?.[2] || 0); if (cap && /max_tokens/i.test(t) && body.max_tokens > cap) { body.max_tokens = cap; outCapSeen.set(m.id, cap); res = await busyRetry(postA); } } // ต้นทางเพดาน output ต่ำกว่าที่ขอ: ลดตามที่บอกแล้วลองใหม่
+    if (res.status === 400 && (cc.ttl || rawAnthropic)) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const u = { fresh: 0, read: 0, write: 0, out: 0 };
     for await (const e of sse(res)) {
