@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
+function openChat(id, space = null) { mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -171,21 +171,20 @@ async function chatView(id) {
       </div>
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
         <a class="side-new" href="/code">${ic('plus', 'sm')}<span>New project</span></a>
-        <nav class="side-nav"><button type="button" id="allp">${ic('code')}<span>All projects</span></button></nav>
+        <nav class="side-nav"><button type="button" id="allp">${ic('folder')}<span>All projects</span></button></nav>
         <div class="side-sec"><span>Projects</span></div>
         <div class="list" id="plist"><p class="muted" style="padding:8px 12px">Loading…</p></div>
       </div>
       <div class="side-foot">
         <button type="button" class="side-user" id="acct" aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}">
           <span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span>
-          <span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan.name)} · <span class="su-pct">${Math.round(Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}</span>% used</small><span class="su-bar"><i style="width:${Math.min(100, Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}%"></i></span></span>
+          <span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan.name)}</small></span>
           ${ic('up', 'sm')}
         </button>
       </div>
     </aside>
     <div class="main" ${sideMode !== 'chat' ? 'hidden' : ''}><div class="bar"><button class="menu-btn" id="menu" aria-label="เมนู">${ic('menu')}</button>
       <div class="ctitle"><b id="ctl">Chat</b><small id="ctok"></small></div><span id="envb" class="envb"></span><button type="button" class="mpill" id="mpill" hidden aria-label="โมเดลที่ใช้และสถานะ"></button>
-      <button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button>
       <a class="icon-btn sm" href="/chat" data-new aria-label="แชตใหม่">${ic('newchat')}</a>
       <select id="model" hidden>${me.models.length > 1 ? `<option value="auto" ${saved === 'auto' || !saved ? 'selected' : ''}>อัตโนมัติ</option>` : ''}${opt(saved)}</select>
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -197,7 +196,7 @@ async function chatView(id) {
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
             
-            ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="sbar" hidden></div><div class="c25-hint">Kyber 3.5 · งานวิ่งต่อแม้สลับแชต · โมเดลขัดข้องสลับตัวสำรองให้อัตโนมัติ</div></div>
+            ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbrow"><button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button><div class="sbar" id="sbar" hidden></div></div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select><div class="seg" style="margin:0"><button type="button" data-cv="prev" class="on">Preview</button><button type="button" data-cv="code">Code</button></div><span class="sp"></span><button type="button" class="btn out sm" id="cv-sh" hidden>แชร์</button><button type="button" class="btn out sm" id="cv-cp">Copy</button><button type="button" class="icon-btn sm ghost" id="cv-dl" aria-label="ดาวน์โหลด .html">${ic('download')}</button><button type="button" class="btn out sm" id="cv-tc">ส่งไป Code</button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="ปิด Canvas">${ic('x')}</button></div>
@@ -424,11 +423,13 @@ let _stat = null, _statAt = 0;
 function mpill(m) {
   const el = $('#mpill'); if (!el) return; if (!m || m.id === 'auto' || isImgMode()) { el.hidden = true; return; }
   const s = _stat?.models?.find(x => x.name === m.name), st = s?.routed || s?.state === 'down' ? 'bad' : s?.down ? 'warn' : '';
-  el.hidden = false; el.className = 'mpill ' + st; el.innerHTML = `<i></i>${esc(m.name)} · ${st === 'bad' ? 'ใช้ตัวสำรองชั่วคราว' : st === 'warn' ? 'ไม่เสถียร' : 'ปกติ'}`;
+  el.hidden = !st; el.className = 'mpill ' + st; el.innerHTML = `<i></i>${st === 'bad' ? 'โมเดลขัดข้อง ใช้ตัวสำรองชั่วคราว' : 'โมเดลไม่เสถียร'}`; // แสดงเฉพาะตอนโมเดลที่เลือกมีปัญหาจริง (ชื่อโมเดลอยู่ในช่องพิมพ์แล้ว)
   el.onclick = () => $('#mdl')?.click();
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
-document.addEventListener('kyber:mst', () => modelUI()); // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
+document.addEventListener('kyber:mst', () => modelUI());
+document.addEventListener('click', e => document.querySelectorAll('details.amore[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.amenu button')) d.open = false; })); // เมนู ⋯ ใต้คำตอบ: แตะข้างนอกหรือเลือกแล้ว = ปิด
+document.addEventListener('toggle', e => { const d = e.target; if (d.classList?.contains('amore') && d.open) d.classList.toggle('dn', d.getBoundingClientRect().top < 300); }, true); // ใกล้ขอบบน = เปิดลงล่าง // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
 // ---------- ที่ทำงานของ AI: เลือกได้ตอนเริ่ม session เท่านั้น (การ์ด 3 ใบเหนือช่องพิมพ์) · ส่งข้อความแรกแล้วล็อกเป็นป้ายบนแถบบน ----------
 // Normal Chat · คอมของฉัน (แอป Desktop + โฟลเดอร์) · Kyber Cloud (เปิดงานบนคลาวด์ในหน้าเดียวกัน) · เปลี่ยน = เริ่ม session ใหม่ (พาบริบทไปได้)
 const chatLocked = () => !!(chat.id || chat.msgs.length);
@@ -480,8 +481,8 @@ function modelUI() {
   chatEnvDraw();
   const m = curModel();
   estSoon(); mpill(m);
-  const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [] }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
-  $('#mdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
+  const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
+  $('#mdl').innerHTML = mdlHTML(m);
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
@@ -752,9 +753,9 @@ function sbData() {
 }
 function sbDraw() {
   swVis();
-  const el = $('#sbar'); if (!el) return; const d = sbData(), hint = el.nextElementSibling;
+  const el = $('#sbar'); if (!el) return; const d = sbData();
   const last = chat.msgs.at(-1), tps = d.stream ? tpsLive(last) || last?.tps || 0 : 0, has = d.tin || d.tout || d.ag || d.cx || tps; // tok/s เฉพาะตอนกำลังตอบ
-  el.hidden = !has; if (hint?.classList.contains('c25-hint')) hint.hidden = !!has;
+  el.hidden = !has;
   if (d.stream && !SB.t) SB.t = setInterval(sbDraw, 1000); if (!d.stream && SB.t) { clearInterval(SB.t); SB.t = 0; }
   if (!has) { el.innerHTML = ''; SB.pop = false; return; }
   const uc = useCache(useAgg(chatUseItems(chat.msgs)).tot); // cache คิดเฉพาะคำตอบที่รู้ค่า (แชตเก่าบางข้อความไม่มี)
@@ -764,7 +765,7 @@ function sbDraw() {
   if (d.ag) { const rounds = d.ag.rounds || 0, steps = (d.ag.steps || []).filter(x => x.name !== 'info' && x.name !== 'sub').length, ms = d.live ? Date.now() - d.ag.t0 : d.ag.dur || 0;
     cells.push(`<span class="sb-it sb-ag" title="${d.live ? 'Agent is working' : 'Last Agent run'}">${d.live ? '<i class="sb-live" aria-hidden="true"></i>' : ic('refresh', 'sb-ic')}${k('Round')}${v(rounds)}<span class="sb-more"><i class="sb-dot" aria-hidden="true"></i>${v(steps)}${k(steps === 1 ? 'step' : 'steps')}</span>${ms ? `<span class="sb-time">${ic('clock', 'sb-ic')}${v(sbClock(ms))}</span>` : ''}</span>`); }
   if (tps) cells.push(`<span class="sb-it sb-tps" title="ความเร็วของคำตอบที่กำลังตอบ (ประมาณจากข้อความที่สตรีมมา)">${ic('activity', 'sb-ic')}${v(Math.round(tps))}${k('tok/s')}</span>`);
-  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token usage of this chat · tap for details">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}${uc == null ? '' : `<span class="sb-cache">${k('Cache')}<i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}</span>`}</button>`);
+  if (d.tin || d.tout) cells.push(`<button type="button" class="sb-it sb-tok${SB.pop ? ' on' : ''}" id="sbtok" aria-expanded="${SB.pop}" title="Token ที่ใช้ในแชตนี้ · แตะเพื่อดูรายละเอียด">${ic('layers', 'sb-ic')}${v(kTok(d.tin + d.tout))}${k('tok')}${uc == null ? '' : `<span class="sb-cache">${k('Cache')}<i class="sb-mini${cache >= 70 ? ' good' : ''}" style="--p:${cache}" aria-hidden="true"></i>${v(cache + '%', cache >= 70 ? 'good' : '')}</span>`}</button>`);
   const ring = d.cx ? `<button type="button" class="sb-it sb-ctx ${lvl}" id="sbctx" title="Context ${kTok(d.cx.used)} of ${kTok(d.cx.max)} · tap to see what fills it"><span class="sb-more">${k('Context')}</span><i class="sb-meter" style="--p:${cp.toFixed(1)}" role="img" aria-label="Context ${cpT}% used"></i>${v(cpT + '%')}</button>` : '';
   el.className = 'sbar' + (d.live ? ' live' : '');
   const use = d.tin || d.tout ? `<button type="button" class="sb-it sb-use" id="sbuse" title="การใช้ในแชตนี้ แยกตามโมเดล">${ic('pie', 'sb-ic')}${k('การใช้')}</button>` : '';
@@ -938,8 +939,8 @@ function spacesSheet() {
     <h4 class="sp-h" style="margin-top:0">เครื่องมือ</h4>
     <div class="ws-tpls">${tools.map(([k, i, n, dsc]) => k.startsWith('/') ? `<a class="ws-tpl" href="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></a>` : `<button type="button" class="ws-tpl" data-tool="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></button>`).join('')}</div>
     <h4 class="sp-h">โฟลเดอร์งาน</h4>
-    <p class="sheet-msg">Group related chats by client, project or subject. Every chat in a workspace shares the same instructions and reference files.</p>
-    <button type="button" class="ws-new" data-new>${ic('plus')}<span><b>New workspace</b><small>Name it now, add instructions and files later</small></span></button>
+    <p class="sheet-msg">จัดแชตที่เกี่ยวข้องกันไว้ด้วยกัน ตามลูกค้า โปรเจกต์ หรือหัวข้อ ทุกแชตใน Workspace ใช้คำสั่งและไฟล์อ้างอิงชุดเดียวกัน</p>
+    <button type="button" class="ws-new" data-new>${ic('plus')}<span><b>New workspace</b><small>ตั้งชื่อก่อน แล้วค่อยเพิ่มคำสั่งและไฟล์ทีหลัง</small></span></button>
     <h4 class="sp-h">Start from a template</h4>
     <div class="ws-tpls">${WS_TPL.map((x, i) => `<button type="button" class="ws-tpl" data-tpl="${i}"><span class="ws-tpl-ic">${ic(x.e)}</span><b>${x.n}</b><small>${x.d}</small></button>`).join('')}</div>
     ${chat.folders.length ? '<h4 class="sp-h">Your workspaces</h4>' : ''}
@@ -1003,12 +1004,12 @@ function drawSide() {
     if (d.unbm) return setBookmark(+d.unbm, false);
     if (d.cmenu) {
       const c = chat.chats.find(x => x.id === +d.cmenu); if (!c) return;
-      sheet(c.title, optHTML('pin', ic('star') + (c.pinned ? 'Remove bookmark' : 'Bookmark chat'), 'Starred chats stay at the top of the sidebar')
-        + optHTML('shr', ic('share') + 'Share link', c.share_token ? 'Copy or turn off the share link' : 'Create a read-only link for others')
-        + optHTML('ren', ic('pen') + 'Rename', 'Change the name shown in the sidebar')
-        + optHTML('ins', ic('settings') + 'Chat instructions', 'For example "answer in English" or "act as a math tutor", for this chat only')
-        + optHTML('mv', ic('folder') + 'Move to workspace', c.folder_id ? 'Change or remove its workspace' : 'Keep it with shared instructions and files')
-        + optHTML('cst', ic('dash') + 'Chat cost', 'Tokens used and the estimated pay-as-you-go cost')
+      sheet(c.title, optHTML('pin', ic('star') + (c.pinned ? 'Remove bookmark' : 'Bookmark chat'), 'แชตที่ติดดาวจะอยู่บนสุดของแถบข้าง')
+        + optHTML('shr', ic('share') + 'Share link', c.share_token ? 'คัดลอกลิงก์ หรือปิดการแชร์' : 'สร้างลิงก์ให้คนอื่นอ่านได้อย่างเดียว')
+        + optHTML('ren', ic('pen') + 'Rename', 'เปลี่ยนชื่อที่แสดงในแถบข้าง')
+        + optHTML('ins', ic('settings') + 'Chat instructions', 'เช่น "ตอบเป็นภาษาอังกฤษ" หรือ "เป็นติวเตอร์คณิต" ใช้เฉพาะแชตนี้')
+        + optHTML('mv', ic('folder') + 'Move to workspace', c.folder_id ? 'ย้ายหรือเอาออกจาก Workspace' : 'เก็บรวมกับคำสั่งและไฟล์ที่ใช้ร่วมกัน')
+        + optHTML('cst', ic('dash') + 'Chat cost', 'Token ที่ใช้ และค่าใช้จ่ายโดยประมาณแบบจ่ายตามใช้')
         + optHTML('arc', ic('inbox') + 'Archive', 'Hide it from the list · restore it in Settings › Archive & trash')
         + optHTML('del', ic('trash') + 'Delete', 'Moves to the trash · can be restored for 30 days'), (sd, close) => {
         sd.querySelector('[data-v=pin]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'PUT', body: { pinned: c.pinned ? 0 : 1 } }); loadSide(); toast(c.pinned ? 'Bookmark removed' : 'Bookmarked', 'ok'); };
@@ -1026,7 +1027,7 @@ function drawSide() {
         sd.querySelector('[data-v=mv]').onclick = () => {
           close();
           if (!chat.folders.length) return toast('No workspaces yet · create one from Workspace in the sidebar');
-          sheet('Move to workspace', optHTML('', ic('x') + 'No workspace', 'Show it in Chats', !c.folder_id)
+          sheet('Move to workspace', optHTML('', ic('x') + 'No workspace', 'แสดงในรายการ Chats', !c.folder_id)
             + chat.folders.map(f => optHTML(f.id, ic('folder') + esc(f.name), '', c.folder_id === f.id)).join(''), (fd, fclose) => {
             fd.querySelectorAll('[data-v]').forEach(x => x.onclick = async () => { fclose(); await api('/chats/' + c.id, { method: 'PUT', body: { folder_id: +x.dataset.v || null } }); loadSide(); toast('Moved', 'ok'); });
           });
@@ -1312,7 +1313,7 @@ function msgHTML(m, i, isNew) {
     ${vidCards(m.content)}${ufCards(m.content)}${arts.map(a => `<button type="button" class="art-card" data-art="${a.id}" data-artv="${a.v}">${ic('code', 'sm')}<span><b>${esc(a.t)}</b><small>Artifact · v${a.v} · tap to open</small></span></button>`).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
-    ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} คัดลอก</button>`}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}" title="ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน">${ic('code', 'sm')} ทำต่อด้วย Agent</button>` : ''}${i < 0 ? '' : `${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button><button data-report="${i}" aria-label="รายงานคำตอบนี้">Report</button><button data-branch="${i}" title="เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง" aria-label="แตกกิ่ง">${ic('branch')}</button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}" aria-label="อ่านออกเสียง">${ic('volume')}</button>` : ''}${last && !chat.busy && !m.agent ? '<button data-regen>Regenerate</button>' : ''}`}${tokHTML(m)}</div>`}</div>`;
+    ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} Copy</button>${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button>` : ''}${last && !chat.busy && !m.agent ? `<button data-regen>${ic('refresh', 'sm')} Regenerate</button>` : ''}<details class="amore"><summary aria-label="เพิ่มเติม">${ic('more')}</summary><div class="amenu">${m.model ? `<span class="am-m">${esc(m.model)}</span>` : ''}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}">${ic('code')}<span><b>Agent</b><small>ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน</small></span></button>` : ''}${m.id ? `<button data-branch="${i}">${ic('branch')}<span><b>Branch</b><small>เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง</small></span></button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}">${ic('volume')}<span><b>Read aloud</b><small>อ่านคำตอบนี้ออกเสียง กดซ้ำเพื่อหยุด</small></span></button>` : ''}${m.id ? `<button data-report="${i}">${ic('alert')}<span><b>Report</b><small>แจ้งทีมงานว่าคำตอบนี้มีปัญหา</small></span></button>` : ''}</div></details>`}${tokHTML(m)}</div>`}</div>`;
 }
 // token ที่ใช้ตอบ + ลิมิตที่ใช้ไป (เฉพาะข้อความที่เพิ่งตอบ)
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
@@ -1488,6 +1489,7 @@ const draft = {
 };
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null } = {}) {
   if (!regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
+  mwSeen();
   if (chat.busy) { if (!regenerate && !resume && !edit_id && $('#t').value.trim()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
     setBusy(true); const ok = await enhancePrompt(true); setBusy(false);
@@ -2013,7 +2015,7 @@ async function folderSheet(id) {
   const list = () => files.map((x, i) => `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;font-size:13px">${ic('filetext', 'sm')}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</span><span class="muted">${((x.size ?? x.text.length) / 1000).toFixed(1)}k</span><button type="button" class="icon-btn xs ghost" data-rmf="${i}" aria-label="ลบไฟล์">${ic('x')}</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin:0">ยังไม่มีเอกสาร</p>';
   sheet('Workspace instructions & files', `<form id="fdf" class="sheet-form" style="display:grid;gap:8px">
     <label>Name</label><input name="name" value="${esc(f.name)}" maxlength="40" required>
-    <label>Instructions for every chat in this workspace</label><textarea name="ins" rows="4" maxlength="4000" placeholder="เช่น ตอบในฐานะผู้ช่วยร้านกาแฟ ใช้ราคาจากเอกสารที่แนบ ตอบสั้นและสุภาพ">${esc(f.instructions || '')}</textarea>
+    <label>คำสั่งสำหรับทุกแชตใน Workspace นี้</label><textarea name="ins" rows="4" maxlength="4000" placeholder="เช่น ตอบในฐานะผู้ช่วยร้านกาแฟ ใช้ราคาจากเอกสารที่แนบ ตอบสั้นและสุภาพ">${esc(f.instructions || '')}</textarea>
     <label>Reference files · คลังความรู้ (up to 20 files, 600,000 characters · แชร์ Workspace ให้ทีมได้)</label><div id="fdl" style="display:grid;gap:4px">${list()}</div>
     <label class="btn out sm" style="justify-self:start">${ic('clip', 'sm')} Add files<input type="file" id="fdi" multiple hidden></label>
     <p class="muted" style="font-size:12px;margin:0">AI เห็นคำสั่งและเอกสารนี้ทุกครั้งที่คุยในแชตของโฟลเดอร์ ยิ่งเอกสารยาว แต่ละข้อความยิ่งใช้ลิมิตมากขึ้น</p>

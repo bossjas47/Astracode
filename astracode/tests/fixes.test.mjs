@@ -242,7 +242,7 @@ test('status bar under the composer: totals, cache share and context ceiling of 
   assert.equal(d.tin, 4000); assert.equal(d.tout, 200); assert.equal(d.tcr, 3700); assert.equal(d.tps, 90);
   assert.deepEqual(d.cx, { used: 500000, max: 1000000 }); assert.equal(d.live, false);
   chat.msgs.push({ role: 'assistant', agent: true, streaming: true, tin: 10, tout: 1 }); assert.equal(sbData().live, true);
-  assert.match(src, /<div class="sbar" id="sbar" hidden><\/div><div class="c25-hint">/);
+  assert.match(src, /<div class="sbrow"><button class="lim" id="lim"[^>]*><\/button><div class="sbar" id="sbar" hidden><\/div><\/div>/);
   const worker = fs.readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8'), ai = fs.readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
   assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /out: usage\.out, cr: usage\.read \|\| 0/);
 });

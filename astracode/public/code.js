@@ -52,7 +52,7 @@ async function codeHome() {
   const ui = () => {
     codeEnvDraw('#npick', null, on => setCloud(on), false);
     const m = curM(), efs = modelEfforts(m);
-    $('#nmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
+    $('#nmdl').innerHTML = mdlHTML(m);
     $('#neff').hidden = !efs.length;
     $('#neffort').value = effortFor(m, $('#neffort').value);
     $('#neff').innerHTML = `${effBars($('#neffort').value)}${EFFORT_INFO[$('#neffort').value]?.[0] || 'Instant'}${ic('down', 'sm')}`;
@@ -1053,8 +1053,8 @@ const codeEnvRedraw = () => codeEnvDraw('#cpick', '#cenvw', on => { IDE.cloud = 
 function cUI() {
   codeEnvRedraw();
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
-  $('#cmdl').innerHTML = `${m ? vendorLogo(m.name, 'xs') : ''}<span>${esc(m?.name || 'เลือกโมเดล')}</span>${ic('down', 'sm')}`;
-  const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true }); // หน้าโค้ด = งาน Harness เสมอ
+  $('#cmdl').innerHTML = mdlHTML(m);
+  const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true, sel: '#cmodel' }); // หน้าโค้ด = งาน Harness เสมอ
   const efs = modelEfforts(m);
   $('#ceff').hidden = !efs.length;
   $('#ceffort').value = effortFor(m, $('#ceffort').value);
@@ -1269,7 +1269,7 @@ function ctxMeter() {
     const pct = Number.isFinite(r.pct) ? r.pct : r.max ? r.used / r.max * 100 : 0;
     const left = Math.max(0, 100 - Math.round(pct));
     b.hidden = false; b.className = 'ctxm ctxh ' + (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : ''); b.title = `AI จำบทสนทนาได้อีก ${left}% (ใช้ ${k(r.used)} จาก ${k(r.max)} token) · แตะดูรายละเอียด`;
-    b.innerHTML = `<i class="ctxr" style="--p:${Math.min(100, Math.max(0, pct)).toFixed(1)}"></i><span>จำได้อีก ${left}%</span>`;
+    b.innerHTML = `<i class="ctxr" style="--p:${Math.min(100, Math.max(0, pct)).toFixed(1)}"></i><span>Context เหลือ ${left}%</span>`;
   }, 400);
 }
 function codeTools() {
@@ -1659,7 +1659,7 @@ async function openSession(s) {
   const id = s === 'new' ? null : +s || null;
   if (id && id === IDE.chatId) return;
   if (IDE.busy) codeStop();
-  IDE.chatId = id; IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
+  mwReset(); IDE.chatId = id; IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
   if (isPhone()) setPane('ai');
 }
 const sessionsChanged = () => { if (typeof refreshSessions === 'function') refreshSessions(IDE.pid); };
@@ -1820,6 +1820,7 @@ function drawQueue() {
 }
 function takeAtt() { const a = IDE.att || { images: [], files: [] }; IDE.att = { images: [], files: [] }; drawAtt(); return a; }
 async function codeSend(auto) {
+  mwSeen();
   if (IDE.busy && IDE.cloudJob) return api(`/cloud-agent/${IDE.cloudJob}/stop`, { method: 'POST' }).then(() => toast('สั่งหยุดแล้ว ไฟล์ที่ทำถึงตรงนั้นจะเข้าโปรเจกต์')).catch(() => {});
   if (IDE.cloud && !auto && !IDE.busy) return cloudSend();
   if (IDE.busy && !auto) { // กำลังทำงาน: มีข้อความ/รูปที่พิมพ์แทรก = เข้าคิว ส่งต่อให้เองเมื่องานนี้เสร็จ · ช่องว่าง = กดหยุด
@@ -2124,7 +2125,7 @@ async function codeView(id, prompt) {
         <div class="ide-run"><div class="run-h"><button data-rtab="out" class="on">Output</button><button data-rtab="con">Console</button><button data-rtab="term">Terminal</button><button data-rtab="prob">Problems <span class="probn" id="probn" hidden></span></button><span id="run-status" class="muted"></span><span style="flex:1"></span>
           <button id="rmob" title="สลับขนาดมือถือ">${ic('smartphone', 'sm')}</button><button id="rfull" title="ขยายเต็มจอ" aria-label="ขยายเต็มจอ">${ic('eye', 'sm')}</button><button id="stop" title="หยุด" aria-label="หยุด">${ic('stop', 'sm')}</button><button id="clr">Clear</button><button id="hiderun" aria-label="ปิดแผงรัน">${ic('x')}</button></div>
           <div id="out" class="run-out"><p class="muted" style="padding:16px">กด รัน เพื่อดูผล</p></div><div id="console" class="console" hidden></div><div id="probs" class="probs" hidden></div><div id="term" class="term" hidden><pre id="term-o"></pre><form id="term-f"><button type="button" class="twhere" id="twhere" hidden></button><span id="tps">$</span><input id="term-i" placeholder="npm install lodash / npm test / node app.js" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="คำสั่ง"></form></div></div></section>
-      <aside class="ide-ai"><div class="ai-h"><b class="ai-t">${ic('sparkles')} AI</b><button type="button" class="ctxm" id="cctx" hidden title="context ที่ใช้อยู่ · แตะดูรายละเอียด"></button><span class="sp"></span><button class="lim" id="clim" aria-label="ลิมิตการใช้งาน"></button><button class="icon-btn sm" id="chist" aria-label="ประวัติแชตโปรเจกต์" title="ประวัติแชต">${ic('more')}</button><button class="icon-btn sm" id="cnew" aria-label="แชตใหม่">${ic('newchat')}</button>
+      <aside class="ide-ai"><div class="ai-h"><b class="ai-t">${ic('sparkles')} AI</b><button type="button" class="ctxm" id="cctx" hidden title="context ที่ใช้อยู่ · แตะดูรายละเอียด"></button><span class="sp"></span><button class="icon-btn sm" id="chist" aria-label="ประวัติแชตโปรเจกต์" title="ประวัติแชต">${ic('more')}</button><button class="icon-btn sm" id="cnew" aria-label="แชตใหม่">${ic('newchat')}</button>
         <button type="button" class="icon-btn sm" id="aiclose" aria-label="ปิดแผง AI">${ic('x')}</button>
         <select id="cmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === saved ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
         <select id="ceffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></div>
@@ -2132,7 +2133,7 @@ async function codeView(id, prompt) {
         <div class="compose"><div class="err" id="ce"></div>
           <div id="cpick" class="envpick compact" hidden></div><form id="cf" class="cbox"><div id="catts" class="catts" hidden></div><input type="file" id="catt" multiple hidden accept="image/png,image/jpeg,image/webp,.md,.markdown,.txt,.csv,.json,.html,.css,.js,.ts,.py,.xml,.yml,.yaml,.log"><textarea id="ct" rows="1" placeholder="สั่ง AI เช่น เพิ่มปุ่มรีเซ็ต" aria-label="ข้อความถึง AI"></textarea>
             <div id="cmwarn"></div><div id="cq" class="cflags" hidden></div><div id="cflags" class="cflags"></div><div class="crow"><button type="button" class="cb" id="cplus" aria-label="เครื่องมือ">${ic('plus')}</button><span id="cenvw" class="envw"></span><button type="button" class="cb" id="cup" aria-label="แนบรูปหรือไฟล์ในข้อความ" title="แนบรูป / ไฟล์ .md ให้ AI อ่าน">${ic('clip')}</button><button type="button" class="cb pick" id="cmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="ceff" aria-haspopup="dialog"></button>
-              <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbar" id="cubar" hidden></div></div></aside>
+              <button class="send" id="cgo" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbrow"><button class="lim" id="clim" aria-label="ลิมิตการใช้งาน"></button><div class="sbar" id="cubar" hidden></div></div></div></aside>
     </div>
     <nav class="ide-nav">${(cl ? [['ai', 'sparkles', 'AI'], ['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['run', 'play', 'Preview']] : [['files', 'folder', 'ไฟล์'], ['code', 'code', 'โค้ด'], ['ai', 'sparkles', 'AI'], ['run', 'play', 'ผลลัพธ์']]).map(([k, i, l]) => `<button data-pane-btn="${k}" class="${k === (cl ? 'ai' : 'code') ? 'on' : ''}"><span>${ic(i)}</span>${l}</button>`).join('')}</nav></div>`;
 
@@ -2205,7 +2206,7 @@ async function codeView(id, prompt) {
     if (!list.length) return toast('ยังไม่มีประวัติแชตในโปรเจกต์นี้');
     sheet('ประวัติแชตในโปรเจกต์', list.map(c => optHTML(c.id, ic('msg') + esc(c.title), c.id === IDE.chatId ? 'กำลังเปิดอยู่' : '', c.id === IDE.chatId)).join(''), (d, close) => {
       d.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
-        close(); IDE.chatId = +b.dataset.v; IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => []); drawAI(); ctxMeter();
+        close(); mwReset(); IDE.chatId = +b.dataset.v; IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => []); drawAI(); ctxMeter();
       });
     });
   };

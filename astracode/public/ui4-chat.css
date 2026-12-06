@@ -5,7 +5,6 @@
   .main > .msgs > * { max-width: 760px; margin-left: 0; margin-right: auto; }
   .main > .compose { width: min(100%, 812px); padding-left: 40px; padding-right: 12px; }
   .main > .compose > *, .main > .compose > .cbox { margin-left: 0; }
-  .main > .compose .c25-hint { text-align: left; }
   .main.k4-er { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: auto minmax(0, 1fr) auto; }
   .main.k4-er > * { grid-column: 1; min-width: 0; }
   .main.k4-er > .bar { grid-column: 1 / -1; }
@@ -265,3 +264,39 @@
 .cstart .cs-foot .repo-chip .ic { width: 14px; height: 14px; }
 .cstart .cs-foot .repo-chip .rc-x { min-width: 24px; min-height: 24px; margin-left: 0; }
 @media (min-width: 901px) { .cw-empty .cw-hello.cw-start .mode-seg, .cstart .mode-seg.sm { display: none; } }
+
+/* ---- คำเตือนโมเดล: อันเดียว + ปุ่มเปลี่ยนโมเดล ---- */
+.mwarn { flex-wrap: wrap; }
+.mwarn > span { flex: 1 1 12em; min-width: 0; }
+.mwarn .mw-sw { flex: none; margin-left: auto; min-height: 28px; padding: 2px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: 500 12px/1.4 var(--font); cursor: pointer; white-space: nowrap; }
+.mwarn .mw-sw:hover { background: rgba(var(--ov), .08); }
+/* ---- ปุ่มใต้คำตอบ: บรรทัดเดียว (Copy · ดี · ไม่ดี · Regenerate) ที่เหลืออยู่ในเมนู ⋯ ---- */
+.acts .cp-msg { border: 0; color: var(--ash); }
+.acts .amore { position: relative; flex: none; }
+.acts .amore > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; border-radius: 10px; color: var(--ash); cursor: pointer; }
+.acts .amore > summary::-webkit-details-marker { display: none; }
+.acts .amore > summary:hover, .acts .amore[open] > summary { background: var(--steel); color: var(--porcelain); }
+.acts .amore > summary .ic { width: 16px; height: 16px; }
+.acts .amenu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; width: max-content; max-width: min(300px, 86vw); display: grid; gap: 2px; padding: 6px; border-radius: 14px; background: var(--carbon); border: 1px solid var(--steel); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.acts .amore.dn .amenu { bottom: auto; top: calc(100% + 6px); }
+.acts .amenu button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; white-space: normal; }
+.acts .amenu button > span { display: grid; gap: 1px; min-width: 0; }
+.acts .amenu b { font-weight: 500; font-size: 13px; color: var(--porcelain); }
+.acts .amenu small { font-size: 11.5px; line-height: 1.4; color: var(--ash); }
+.acts .am-m { display: none; padding: 4px 10px 6px; margin-bottom: 4px; font-size: 11.5px; color: var(--ash); border-bottom: 1px solid var(--hair); }
+@media (max-width: 639px) { .msg.ai .acts { flex-wrap: nowrap; } .msg.ai .acts > .muted { display: none; } .acts .am-m { display: block; } }
+/* ---- % ลิมิตแพลน: ที่เดียว ใต้ช่องพิมพ์ คู่กับแถบสถานะ ---- */
+.sbrow { display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 8px auto 0; }
+.sbrow > .lim { flex: none; min-height: 30px; padding: 0 10px; border-radius: 12px; font-size: 12px; }
+.sbrow > .sbar { flex: 1; min-width: 0; max-width: none; margin: 0; }
+.lim-k { color: var(--ash); font-weight: 500; }
+/* ---- ชื่อโมเดลในช่องพิมพ์: จอแคบและแผง AI ของ Code ใช้ชื่อสั้น ---- */
+.mn-s { display: none; }
+@media (max-width: 600px) { .mn-f { display: none; } .mn-s { display: inline; } }
+#cmdl .mn-f { display: none; } #cmdl .mn-s { display: inline; }
+/* เมนู ⋯ ยึดกับแถวปุ่ม (ไม่ล้นขอบจอมือถือ) · แผง AI ของ Code แคบ: ปุ่มที่ทำงานเหลือไอคอน ให้ชื่อโมเดลมีที่ */
+.msg.ai .acts { position: relative; }
+.acts .amore { position: static; }
+.ide-ai .crow .cb.env-chip span, .ide-ai .crow .env-badge span { display: none; }
+.ide-ai .crow .cb.env-chip, .ide-ai .crow .env-badge { padding: 0 8px; }
+.ide-ai .sbrow .lmini, .ide-ai .sb-use .sb-k { display: none; }

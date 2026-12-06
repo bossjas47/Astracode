@@ -397,7 +397,7 @@ const nav = () => {
     ${inCode ? '' : sideQuick(false)}
     <div class="side-sec"><span>${inCode ? 'Projects' : 'Chats'}</span></div>
     <div class="nav-recents" data-kind="${inCode ? 'code' : 'chat'}"><p class="muted">Loading…</p></div>
-    <button type="button" class="side-user" data-acct aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}"><span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span><span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan?.name || '')} · <span class="su-pct">${Math.round(Math.max(me.usage?.pct4h || 0, me.usage?.pctWeek || 0))}</span>% used</small></span>${ic('up', 'sm')}</button>`
+    <button type="button" class="side-user" data-acct aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}"><span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span><span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan?.name || '')}</small></span>${ic('up', 'sm')}</button>`
     : `${navL('/', 'Home', 'sparkles')}${navL('/pricing', 'Pricing', 'tag')}${navL('/plans', 'Plans', 'layers')}${navL('/developers', 'API', 'braces')}${window.astraDesktop ? '' : navL('/#download', 'Desktop app', 'download')}${navL('/blog', 'Blog', 'news')}${navL('/status', 'Status', 'activity')}
     <span class="sp"></span>${langSeg()}<a class="btn out" href="/login">Log in</a><a class="btn blue" href="/login">Get started free</a>`;
   return `<nav class="nav"><div class="nav-top"><button class="nav-btn" type="button" aria-label="Menu" aria-expanded="false">${ic('menu')}</button><a class="logo" href="/">Kyber<span class="v25">3.5</span></a>${navRight()}</div>
@@ -461,7 +461,7 @@ function settingsSheet() {
   const onChat = typeof binSheet === 'function'; // หน้าแชตเปิดถังขยะ/ข้อความที่บันทึกได้ทันที · หน้าอื่นพาไปเปิดที่หน้าแชต
   sheet('Settings', `<div class="sheet-form set-sheet">
     <h4>Plan &amp; usage</h4>
-    ${row('/plans', 'layers', 'Plan · ' + esc(me.plan?.name || ''), 'View or change your plan')}
+    ${row('/plans', 'layers', 'Plan · ' + esc(me.plan?.name || ''), 'ดูหรือเปลี่ยนแพลน')}
     ${row('/pricing', 'tag', 'Pricing', 'ราคาต่อ token ของทุกโมเดล + เครื่องคิดเลข')}
     ${row('/plans?topup=1', 'wallet', 'Top up · ฿' + baht(me.balance), 'PromptPay · for models outside your plan and when the limit is full')}
     ${btn('lim', 'clock', 'Usage limits', 'Monthly limit')}
@@ -470,12 +470,12 @@ function settingsSheet() {
     <label class="opt set-toggle"><span class="opt-t">${ic('bulb')}Auto-save memory</span><span class="opt-d">AI remembers lasting facts you share (up to 3 a day). You can undo each one.</span><input type="checkbox" data-k="automem" ${me.auto_memory ? 'checked' : ''}></label>
     <h4>Chats</h4>
     ${onChat ? btn('bin', 'trash', 'Archive &amp; trash', 'Deleted chats can be restored for 30 days') : row('/chat?open=bin', 'trash', 'Archive &amp; trash', 'Deleted chats can be restored for 30 days')}
-    ${onChat ? btn('arts', 'code', 'Artifacts', 'Pages the AI built in your chats') : row('/chat?open=arts', 'code', 'Artifacts', 'Pages the AI built in your chats')}
-    ${onChat ? btn('saved', 'book', 'Saved messages', 'Answers you bookmarked before') : row('/chat?open=saved', 'book', 'Saved messages', 'Answers you bookmarked before')}
+    ${onChat ? btn('arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ') : row('/chat?open=arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ')}
+    ${onChat ? btn('saved', 'book', 'Saved messages', 'คำตอบที่คุณบันทึกไว้') : row('/chat?open=saved', 'book', 'Saved messages', 'คำตอบที่คุณบันทึกไว้')}
     <h4>Connectors &amp; tools</h4>
-    ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'Connect Google, Notion, GitHub and more so the AI can use them in every chat')}
+    ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'เชื่อม Google, Notion, GitHub และอื่น ๆ ให้ AI ใช้ได้ในทุกแชต')}
     <h4>Developers &amp; apps</h4>
-    ${row('/developers', 'braces', 'Developer API', 'API keys and OpenAI-compatible usage')}
+    ${row('/developers', 'braces', 'Developer API', 'API key และวิธีเรียกใช้แบบ OpenAI')}
     ${row('/arena', 'compare', 'Arena', 'Ask once, compare answers from 2-3 models side by side')}
     ${row('/tiktok', 'play', 'TikTok Auto (Beta)', 'Post product clips to TikTok automatically: AI captions, product basket, schedules')}
     ${window.astraDesktop ? '' : row('/#download', 'download', 'Desktop app', 'Windows · Linux: let the AI work with files on your computer')}
@@ -864,9 +864,10 @@ document.addEventListener('click', e => { const b = e.target.closest('.dl-code')
 // หลายแพลน: ใบที่เลือกใช้ (0 = อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบ) · จำไว้ต่อเครื่อง
 const subSel = () => { try { return +localStorage.getItem('subSel') || 0; } catch { return 0; } };
 const curSub = () => { const s = me?.subs; if (!s || s.length < 2) return null; return s.find(x => x.id === subSel()) || s.find(x => x.primary) || s[0]; };
-// limHTML อัปเดตตัวเลข % used มุมล่างซ้ายด้วย (เดิมค้างค่าตอนเปิดหน้า)
-const limHTML = u0 => { const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); queueMicrotask(() => { document.querySelectorAll('.su-pct').forEach(e => { e.textContent = Math.round(p); }); document.querySelectorAll('.su-bar i').forEach(e => { e.style.width = Math.min(100, p) + '%'; }); }); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
-const limHTML0 = (u, p) => { return `<i class="lmini ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" style="--p:${Math.min(100, p)}"><b></b></i>${Math.round(p)}%${me?.reset_credits > 0 ? '<i class="gdot" title="มีสิทธิ์รีเซ็ตลิมิต"></i>' : ''}`; };
+// ปุ่มเลือกโมเดลในช่องพิมพ์: จอแคบแสดงชื่อสั้น (ตัดชื่อค่ายออก เพราะโลโก้บอกค่ายแล้ว) · CSS สลับ .mn-f / .mn-s
+const mdlHTML = m => { const lg = m ? vendorLogo(m.name, 'xs') : '', n = m?.name || 'เลือกโมเดล', sh = lg ? n.replace(/^\S+\s+(?=\S)/, '') : n; return `${lg}<span class="mn-f">${esc(n)}</span><span class="mn-s" aria-hidden="true">${esc(sh)}</span>${ic('down', 'sm')}`; };
+const limHTML = u0 => { const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
+const limHTML0 = (u, p) => { return `<span class="lim-k">Limit</span><i class="lmini ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" style="--p:${Math.min(100, p)}"><b></b></i>${Math.round(p)}%${me?.reset_credits > 0 ? '<i class="gdot" title="มีสิทธิ์รีเซ็ตลิมิต"></i>' : ''}`; };
 const EFFORT_INFO = {
   '': ['Instant', 'ตอบทันที ไม่คิดก่อน · เร็วและประหยัดลิมิตที่สุด'],
   minimal: ['Minimal', 'คิดเล็กน้อย · เร็วมาก ใช้ลิมิตเพิ่มนิดเดียว'],
@@ -1231,18 +1232,26 @@ function stableAlt(m, { harness = false, flagged = [] } = {}) {
   return (me?.models || []).filter(x => x.id !== m.id && !x.locked && x.provider !== 'image' && ok(x) >= 95 && isUncen(x) === isUncen(m) && /deepseek/i.test(x.name) === /deepseek/i.test(m.name) && !(harness && (noAgent(x) || harnessWeak(x, flagged))))
     .sort((a, b) => same(b) - same(a) || ok(b) - ok(a))[0] || null;
 }
-function modelWarnHTML(m, { harness = false, flagged = [] } = {}) {
+// ป้ายเตือนโมเดลในช่องพิมพ์: แสดงอันเดียว (สำคัญสุดก่อน) พร้อมปุ่มเปลี่ยนโมเดลในคลิกเดียว · sel = <select> ของโมเดลในหน้านั้น
+// เตือนแบบแนะนำ (ไม่เก่ง Agent / แพง) ขึ้นครั้งเดียวต่อแชต: mwSeen() ตอนส่งข้อความ · mwReset() ตอนเปิดแชตอื่น
+const _mwSeen = new Set();
+const mwReset = () => _mwSeen.clear();
+const mwSeen = () => document.querySelectorAll('.mwarn[data-once]').forEach(el => { _mwSeen.add(el.dataset.once); el.remove(); });
+const agentAlt = (m, flagged = []) => { const ok = (me?.models || []).filter(x => x.id !== m.id && !x.locked && x.provider !== 'image' && !noAgent(x) && !harnessWeak(x, flagged) && !isPricey(x)); return ok.find(x => /sonnet/i.test(x.name)) || ok[0] || null; };
+function modelWarnHTML(m, { harness = false, flagged = [], sel = '' } = {}) {
   if (!m) return '';
-  const w = [];
   const st = _mst?.[m.id]; if (!_mst && !_mstP) _mstP = api('/model-stats').then(r => { _mst = r || {}; document.dispatchEvent(new Event('kyber:mst')); }).catch(() => {}); // สถิติจริง 7 วัน (โหลดครั้งเดียว แล้ววาดป้ายใหม่)
-  if (isPricey(m)) w.push(['pricey', 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว · ถ้าไม่จำเป็นแนะนำโมเดลอื่นในค่ายเดียวกัน']);
-  if (st?.ok != null && st.ok < 90) { const alt = stableAlt(m, { harness, flagged });
-    w.push(['unstable', `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด${alt ? ` · แนะนำ ${esc(alt.name)} (${_mst[alt.id].ok}%)` : ''}`]); }
-  else if (isUncen(m)) w.push(['upd', 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง']);
-  if (harness && noAgent(m)) w.push(['weak', 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน']);
-  else if (harness && harnessWeak(m, flagged)) w.push(['weak', 'Model นี้ไม่เก่งงานด้านนี้ (Agent / เขียนโค้ดหลายขั้นตอน) อาจมีข้อผิดพลาดได้ · แนะนำ Claude Sonnet / Opus หรือ ChatGPT 6.2']);
-  return w.map(([k, t]) => `<div class="mwarn mwarn-${k}" role="status">${ic('alert', 'sm')}<span>${t}</span></div>`).join('');
+  let k, t, alt = null, once = false;
+  if (harness && noAgent(m)) { k = 'weak'; t = 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน'; alt = agentAlt(m, flagged); once = true; }
+  else if (harness && harnessWeak(m, flagged)) { k = 'weak'; t = 'Model นี้ไม่เก่งงาน Agent / เขียนโค้ดหลายขั้นตอน อาจมีข้อผิดพลาดได้'; alt = agentAlt(m, flagged); once = true; }
+  else if (st?.ok != null && st.ok < 90) { k = 'unstable'; t = `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด`; alt = stableAlt(m, { harness, flagged }); }
+  else if (isPricey(m)) { k = 'pricey'; t = 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว'; once = true; }
+  else if (isUncen(m) && site?.uncen_notice === '1') { k = 'upd'; t = 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง'; } // แอดมินเปิดปิดในหลังบ้าน (ตั้งค่า)
+  if (!k) return '';
+  const key = `${k}:${m.id}`; if (once && _mwSeen.has(key)) return '';
+  return `<div class="mwarn mwarn-${k}" role="status"${once ? ` data-once="${key}"` : ''}>${ic('alert', 'sm')}<span>${t}</span>${alt && sel ? `<button type="button" class="mw-sw" data-mwsw="${alt.id}" data-sel="${sel}">เปลี่ยนเป็น ${esc(alt.name)}</button>` : ''}</div>`;
 }
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-mwsw]'); if (!b) return; const s = document.querySelector(b.dataset.sel); if (s) { s.value = b.dataset.mwsw; s.dispatchEvent(new Event('change')); } });
 // ---------- หน้าเลือกโมเดล (UI 2.5 Noir): ค้นหา · มุมมอง แนะนำ/ทั้งหมด/ค่าย · แถวโมเดลพร้อมสถานะจริงและตัวคูณลิมิต ----------
 const PICK_GROUPS = [['code', 'สำหรับงานโค้ดและ Agent'], ['general', 'ใช้ประจำวัน'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสารและรูป'], ['math', 'คณิตและตรรกะ'], ['image', 'สร้างรูป']];
 function modelSheet(which) {

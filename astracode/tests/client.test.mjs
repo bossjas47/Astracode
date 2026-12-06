@@ -211,7 +211,7 @@ test('models tagged pricey get the "แพงพิเศษ" badge in the picke
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), shop = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/shop.js'), 'utf8');
   const isPricey = new Function(app.slice(app.indexOf('const isPricey'), app.indexOf('\n', app.indexOf('const isPricey'))) + '\nreturn isPricey;')();
   assert.equal(isPricey({ cats: 'uncen,pricey' }), true); assert.equal(isPricey({ cats: 'uncen' }), false); assert.equal(isPricey({ cats: 'priceyish' }), false); assert.equal(isPricey(null), false);
-  assert.match(app, /isPricey\(m\) \? '<span class="np-hot">แพงพิเศษ<\/span>'/); assert.match(app, /w\.push\(\['pricey'/); assert.match(shop, /m\.pricey \? '<span class="pill hot">แพงพิเศษ<\/span>'/);
+  assert.match(app, /isPricey\(m\) \? '<span class="np-hot">แพงพิเศษ<\/span>'/); assert.match(app, /k = 'pricey'/); assert.match(shop, /m\.pricey \? '<span class="pill hot">แพงพิเศษ<\/span>'/);
 });
 
 test('usage panel: rows per agent, legacy events stay unknown (null, not 0), cache % only from known input', () => {
