@@ -75,7 +75,7 @@ function repairHistory(messages) {
 // inbox(): ข้อความที่ผู้ใช้พิมพ์แทรกระหว่างทำงาน · effort: ระดับการคิด · onStep(tc): เลขขั้นตอนก่อนเรียกเครื่องมือ (ใช้ย้อนไฟล์)
 // ตัวเลือกใหม่ (ไม่ส่ง = พฤติกรรมเดิม): maxDurationMs · maxTokens (token รวมทั้งงาน) · depth (ผู้ช่วย = 1: ห้าม task ซ้อน) · toolKind(name) → 'read'|อื่นๆ
 //   spill(text, info) → path ของไฟล์ที่เก็บผลเต็ม · onCheckpoint({ round, messages, state }) · retryWaits (ระบุเอง = ไม่สุ่ม ใช้ในเทสต์)
-async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
+async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, drafts = false, signal, maxRounds = 80, fetchImpl = fetch, compactAt = COMPACT_AT, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
   verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, slimOld = true, helperModel = null, summaryModel = null, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000 }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
@@ -155,7 +155,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (lastTurn) { messages.push({ role: 'user', content: doneStop ? '[Kyber Harness] The work is verified and nothing has changed for several rounds, so tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' : '[Kyber Harness] This is the last round: tools are off now. Write the final summary for the user: what you changed, how you checked it, and anything left to do.' }); if (doneStop) { stats.doneStop = 1; onEvent({ type: 'info', text: 'งานผ่านการตรวจแล้ว: ให้ AI สรุปและจบงาน' }); } }
     const body = { model: modelNow, messages: replayView(messages), stream: true, ...(tools.length && !lastTurn ? { tools: uniqueTools(tools) } : {}), ...(effort ? { reasoning_effort: effort } : {}) };
     const tReq = Date.now(); let r, attempt = 0, msg = null, stalls = 0, failAt = 0;
-    const onEv = e => { if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
+    const onEv = e => { if (e.type === 'draft' && !drafts) return; if (e.type === 'usage') { const u = e.usage || {}; stats.promptTokens += u.prompt_tokens || 0; stats.outTokens += u.completion_tokens || 0; stats.cachedTokens += u.prompt_tokens_details?.cached_tokens || 0; } onEvent(e); };
     for (;;) { // ผู้ให้บริการล่ม/คนเยอะชั่วคราว/โมเดลเงียบ: รอแล้วลองรอบเดิมใหม่ ไม่ทิ้งงานที่ทำมาแล้ว · เคารพ Retry-After
       let netErr = null, got = false; const wd = watch(); let steered = false; if (steer) steer.cut = false; if (steer) steer.now = () => { steered = true; steer.cut = true; wd.kill(); };
       try { r = await post(body, wd.signal); } catch (e) { wd.stop(); if (signal?.aborted) throw new Error('หยุดแล้ว'); if (steered) break; netErr = wd.stalled ? wd.err() : e; }
@@ -439,7 +439,7 @@ async function compact({ post, model, messages, onEvent, state = null, pinned = 
 
 // อ่าน SSE แบบ OpenAI: ต่อข้อความและ tool_calls ที่มาเป็นชิ้น ๆ (ชิ้นแรกมี id/name ชิ้นต่อไปมีแต่ arguments) · onFirst = ได้ token/เครื่องมือแรก (วัด TTFT)
 async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { // onChunk: ได้ข้อมูลทุกครั้ง (รวม ping) ใช้รีเซ็ตนาฬิกาเฝ้าสตรีม
-  const out = { content: '', reasoning: '', sig: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false;
+  const out = { content: '', reasoning: '', sig: '', tool_calls: [], finish: null }, dec = new TextDecoder(); let buf = '', first = false; const drafted = new Set();
   const hit = () => { if (!first) { first = true; onFirst(); } };
   const take = line => {
     if (!line.startsWith('data:')) return; const data = line.slice(5).trim(); if (!data || data === '[DONE]') return;
@@ -454,6 +454,10 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
     for (const tc of d.tool_calls || []) {
       hit(); const i = tc.index ?? out.tool_calls.length, c = out.tool_calls[i] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
       if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+      if (c.id && c.function.name && !drafted.has(c.id)) { // คำสั่งเขียนไฟล์ใหญ่ใช้เวลาสตรีมเป็นนาที: บอกผู้ฟังตั้งแต่รู้ชื่อไฟล์ ไม่ให้หน้าจอเงียบ
+        const p = /"(?:path|command|url|query)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(c.function.arguments);
+        if (p || c.function.arguments.length > 200) { drafted.add(c.id); onEvent({ type: 'draft', id: c.id, name: c.function.name, arg: p ? p[1].slice(0, 200) : '' }); }
+      }
     }
   };
   try {

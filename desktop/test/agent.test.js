@@ -190,3 +190,11 @@ test('runAgent never sends two tools with the same name (upstream rejects the wh
   assert.deepEqual(sent.tools.map(x => x.function.name), ['read_file', 'browser']);
   assert.equal(sent.tools[1].function.description, 'cloud');
 });
+
+test('readStream: บอก draft ครั้งเดียวเมื่อรู้ชื่อไฟล์ของคำสั่งที่กำลังสตรีม และไม่ปนเข้า tool_calls', async () => {
+  const { readStream } = require('../agent.js'), enc = new TextEncoder(), sse = o => enc.encode('data: ' + JSON.stringify({ choices: [{ delta: o }] }) + '\n');
+  const chunks = [sse({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'write_file', arguments: '{"pa' } }] }), sse({ tool_calls: [{ index: 0, function: { arguments: 'th":"index.html","content":"<h1>' } }] }), sse({ tool_calls: [{ index: 0, function: { arguments: 'x</h1>"}' } }] })];
+  const ev = [], out = await readStream({ body: (async function* () { yield* chunks; })() }, e => ev.push(e));
+  assert.deepStrictEqual(ev.filter(e => e.type === 'draft'), [{ type: 'draft', id: 'c1', name: 'write_file', arg: 'index.html' }]);
+  assert.deepStrictEqual(Object.keys(out.tool_calls[0]).sort(), ['function', 'id', 'type']);
+});

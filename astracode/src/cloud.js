@@ -107,7 +107,8 @@ export class AgentBox {
 async function appendEvents(env, id, evs) {
   const row = await env.DB.prepare('SELECT events FROM cloud_jobs WHERE id=?').bind(id).first(); if (!row) return;
   let old = []; try { old = JSON.parse(row.events || '[]'); } catch { /* แถวเก่าที่ถูกตัดกลาง JSON: เริ่มใหม่ */ }
-  const all = [...old, ...evs].slice(-400); let s = JSON.stringify(all);
+  const all = []; for (const e of [...old, ...evs]) { const l = all.at(-1); if (e.type === 'think' && l?.type === 'think') all[all.length - 1] = { ...l, text: (l.text + e.text).slice(0, 6000) }; else all.push(e); } // ความคิดที่ส่งมาเป็นช่วง ๆ รวมเป็นก้อนเดียว ไม่ดันเหตุการณ์เก่าหลุด
+  all.splice(0, Math.max(0, all.length - 400)); let s = JSON.stringify(all);
   while (s.length > 500000 && all.length > 1) { all.splice(0, Math.ceil(all.length / 10)); s = JSON.stringify(all); } // ตัดเหตุการณ์เก่าทั้งก้อน ห้ามตัดกลางสตริง (JSON พัง = งานตาย)
   await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(s, id).run();
 }
