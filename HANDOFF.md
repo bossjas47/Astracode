@@ -278,3 +278,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   - คำขอที่ไม่เคยส่งมาก่อนก็รายงานว่าอ่าน cache ได้ราว 10K token และ `input_tokens` ของคำขอเดิมเปลี่ยนไปมา (22K–32K) ช่อง Pure (id 71) เป็นแบบเดียวกัน = ตัวเลข cache มาจากผู้ให้บริการ ไม่ใช่ prefix cache จริง
   - ทางแก้อยู่ที่ผู้ให้บริการ (MaxPlus) ไม่ใช่ `src/ai.js`
 - **ภาพเคลื่อนไหวประจำหน้า**: `k4Fig(name)` ใน `public/app.js` (dev, lock, pulse, meter, talk) วางใน hero ของ Developers, Security, Status, Pricing, Support ด้วย class `k4-phf` · CSS อยู่ท้าย `public/style.css` · หน้า Chat/Code/Cloud ตอนว่างมีเคอร์เซอร์กะพริบท้ายคำทักทาย · หน้า Plans ไม่แตะ
+- **ซ่อน/เปิดแถบข้าง (จอกว้างกว่า 760px, จำค่าใน localStorage)**:
+  - แถบซ้าย Chat/Code/Cloud: ปุ่ม `#sideoff` ในหัวแถบ, ที่จับ `#sideon` ริมจอ, class `.chat.side-off`, คีย์ `sideOff` (`sideOff()` ใน `public/chat.js`)
+  - Kyber Cloud แถบขวา: ปุ่ม `#cwpane`, class `.cw-noside`, คีย์ `cwSideOff`
+  - หน้า Code ตอนเปิดโปรเจกต์ (1000px ขึ้นไป): ปุ่ม `#tgai` และ `#tgfiles` บนแถบหัว, `data-noai` / `data-nofiles` บน `.ide`, คีย์ `ideNoAi` / `ideNoFiles` · ตอนซ่อน `.ide-body` ใช้ flex แทน grid · layout แชตที่จอแคบกว่า 1280px ช่องไฟล์เป็นแท็บ จึงไม่มีปุ่ม `#tgfiles`
+- ภาพเคลื่อนไหวชุดสอง: frames (Gallery), page (Blog), site, wave, talk, scan, swap (หน้าเครื่องมือ ขนาด 190px) · Kyber Cut, Arena, Recap ยังไม่มี
+- บัญชีทดสอบ 672 มีโปรเจกต์ Code ว่าง 1 อันจากการตรวจปุ่ม
