@@ -1252,6 +1252,7 @@ button.ctxm { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .pc-msg { margin: 10px 0 0; font-size: 14px; } .pc-msg small { display: block; font-size: 12px; }
 .tok-help { max-width: 720px; margin: 0 auto 18px; text-align: left; } .tok-help summary { cursor: pointer; } .tok-help p { margin: 10px 0 0; line-height: 1.6; font-size: 14px; }
 .pill.new { background: var(--blue); color: #fff; font-size: 10.5px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+:root:not([data-theme="light"]) .pill.new { color: #000; } /* ธีมมืด --blue เป็นขาว: ตัวหนังสือขาวอ่านไม่ออก */
 .cmp th[scope=row], .tbl th[scope=row] { font-weight: inherit; text-align: left; color: inherit; }
 /* light theme: ผ่าน contrast 4.5:1 (axe) · ปุ่มส้มเข้มขึ้นเล็กน้อย, เขียวเข้มขึ้น, หัวกล่องโค้ด (พื้นเข้มทั้งสองธีม) ใช้สีอ่อน */
 :root[data-theme="light"] .btn.blue { background: #3d41c9; }
