@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths: ['mobile/**', '.github/workflows/mobile.yml']
+concurrency: { group: mobile, cancel-in-progress: true }
 jobs:
   build:
     runs-on: ubuntu-latest
