@@ -192,6 +192,8 @@ test('a model with a flat per-request price charges that price whatever the toke
   assert.equal(row.cost, 0.5); assert.equal(row.units, 0, 'wallet mode does not touch the plan limit');
   const { logUsage } = await import('../src/ai.js'); await logUsage(t.env, 1, { ...m, bill: 'request', req_cost: 0.5 }, { fresh: 1e6, read: 0, write: 0, out: 1e6 }, { units: true });
   assert.equal(t.DB.raw.prepare('SELECT units FROM usage ORDER BY id DESC').get().units, 0.5, 'plan limit units use the flat cost');
+  await logUsage(t.env, 1, { ...m, bill: 'request', req_cost: 0.5 }, { fresh: 1, read: 0, write: 0, out: 1, n: 3 }, { units: true });
+  assert.equal(t.DB.raw.prepare('SELECT cost FROM usage ORDER BY id DESC').get().cost, 1.5, 'three upstream requests in one answer cost three flat fees');
   t.DB.raw.prepare('UPDATE users SET balance=0.8').run(); const low = await v1('/v1/chat/completions', msg); assert.equal(low.status, 402, 'balance 0.8 < 1.2 is refused up front');
   const p = (await t.json('/api/pricing')).data.models.find(x => x.id === m.id); assert.equal(p.req, 1.2);
   t.DB.raw.prepare('UPDATE users SET balance=3, plan_id=?, plan_expires=? WHERE id=?').run(paidPlan, Date.now() + 864e5, u.id); t.DB.raw.exec("DELETE FROM rate WHERE key LIKE 'walletlock:%'");

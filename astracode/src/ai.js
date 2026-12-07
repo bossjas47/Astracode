@@ -869,7 +869,8 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
     return charge;
   }
   const L = flat(m) ? null : longPart(m, usage);
-  const cost = flat(m) ? m.req_cost : (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
+  const nReq = flat(m) ? Math.max(1, usage.n | 0) : 1; // เหมาต่อ request: คำตอบที่เรียกเครื่องมือหลายรอบ = หลายคำขอที่ต้นทาง
+  const cost = flat(m) ? m.req_cost * nReq : (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
   const real = cost * (m.cost_x > 0 ? m.cost_x : 1); // ต้นทุนจริงที่ผู้ให้บริการขึ้นราคา (cost_x) บันทึกให้หลังบ้านเห็น · ลิมิตลูกค้ายังคิดจากต้นทุนเดิม (เรารับส่วนต่างเอง)
   const un = units ? Math.max(cost * limMult(m), 1e-9) : 0; // หน่วยลิมิต = ต้นทุนจริง (บาท) × ตัวคูณโมเดล · 0 = ไม่หักลิมิตผู้ใช้
   usage._units = un; usage._cost = cost; // ให้ /v1 บอกลูกค้าว่าคำขอนี้ใช้ลิมิตไปกี่ % (ไม่เปิดเผยต้นทุน)
@@ -878,7 +879,7 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
   if (units) await touchWindows(env, uid, now, plan); // เริ่มรอบก่อนบันทึก เพื่อให้แถวนี้นับอยู่ในรอบ
   let charge = 0;
   let tag = '';
-  if (wallet) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((p.req > 0 ? p.req : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; charge = at(wp.p);
+  if (wallet) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((p.req > 0 ? p.req * nReq : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; charge = at(wp.p);
     if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag = REF12_TAG; } } // โปรชวนเพื่อน: ทุน × 1.2 จนถึงเพดาน ส่วนที่เกินคิดราคาปกติ // ราคาขาย context ยาวขึ้นตามสัดส่วนเดียวกับต้นทุน
   const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null; // หลายแพลน: หักจากใบไหน (เฉพาะแถวที่หักลิมิต)
   await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,ms,ttft,src,charge,flag,pack,prep${subId ? ',sub_id' : ''}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${subId ? ',?' : ''})`)
@@ -1256,7 +1257,7 @@ export async function runChat(env, J, send, st) {
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
       const L0 = usage?.long || { fresh: 0, read: 0, write: 0, out: 0 }, L = isLong(model, ru) ? { fresh: L0.fresh + ru.fresh, read: L0.read + ru.read, write: L0.write + ru.write, out: L0.out + ru.out } : L0;
-      usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out } : { ...ru };
+      usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
     }
     const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : zipTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
