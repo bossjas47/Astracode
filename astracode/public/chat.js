@@ -1658,14 +1658,14 @@ function cwCursors(host, s, lab = true) {
   host.querySelectorAll('.cw-cur').forEach(e => seen.has(e.dataset.id) || e.remove());
 }
 // จอของทีม AI: หนึ่งช่องต่อ agent (แต่ละตัวมีเบราว์เซอร์ของตัวเอง ทำงานพร้อมกัน) · list = [{ id, name, src|image, cursors, w, h }]
-function cwGrid(grid, list) {
+function cwGrid(grid, list, keep) { // keep = id ของจอที่รอบนี้โหลดภาพไม่ทัน: คงภาพเดิมไว้ ไม่ลบ
   const seen = new Set();
   for (const s of list) {
     const id = String(s.id); seen.add(id); let t = [...grid.children].find(e => e.dataset.id === id);
     if (!t) { t = document.createElement('figure'); t.dataset.id = id; t.innerHTML = '<div class="cw-live-scr"><img alt=""></div><figcaption></figcaption>'; grid.append(t); }
     t.lastChild.textContent = s.name || id; cwCursors(t.firstChild, s, false); cwSetImg(t.querySelector('img'), s.src || s.image);
   }
-  [...grid.children].forEach(e => seen.has(e.dataset.id) || e.remove());
+  [...grid.children].forEach(e => seen.has(e.dataset.id) || keep?.has(e.dataset.id) || e.remove());
 }
 const cwSetImg = (img, src) => { const old = img.src; img.src = src; if (old.startsWith('blob:')) URL.revokeObjectURL(old); };
 // แอปคอม: จอสดของเบราว์เซอร์ซ่อนที่ Agent ใช้ในเครื่องลูกค้า + เมาส์ของแต่ละ agent · ดูอย่างเดียว (หน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของลูกค้า)

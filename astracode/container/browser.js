@@ -95,7 +95,7 @@ async function browserAct(a, root, onShot, who, p, slot) {
 }
 // PDF จาก HTML (ให้ make_document ทำ .pdf ได้ในเครื่องเสมือน · ฟอนต์ไทยจาก fonts-thai-tlwg)
 async function htmlToPdf(html) { await ensure(); const pg = await page.context().newPage(); try { await pg.route('**/*', route => /^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort('blockedbyclient')); await pg.setContent(html, { waitUntil: 'load' }); return await pg.pdf({ format: 'A4', printBackground: true, margin: { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' } }); } finally { await pg.close(); } }
-async function closeBrowser() { takeEnd(); touched = false; cursors.clear(); slots.clear(); pages.clear(); chains.clear(); try { await br?.close(); } catch {} br = page = null; }
+async function closeBrowser() { takeEnd(); touched = false; cursors.clear(); slots.clear(); pages.clear(); chains.clear(); lastShot.clear(); try { await br?.close(); } catch {} br = page = null; }
 // ผู้ใช้ควบคุมเบราว์เซอร์เอง (ล็อกอิน/แคปช่า/จ่ายเงิน): หน้าเว็บของเราดึงภาพหน้าจอเป็นระยะ แล้วส่งคลิก/พิมพ์/เลื่อนกลับมา
 // สิ่งที่ผู้ใช้พิมพ์ไม่ถูกเก็บในเหตุการณ์หรือส่งให้ AI · AI เห็นแค่หน้าเว็บหลังผู้ใช้กดเสร็จ
 let live = null; // { id, until } ขณะส่งต่อให้ผู้ใช้
@@ -104,11 +104,16 @@ function liveStart(id, ms) { live = { id, until: Date.now() + ms }; }
 function liveEnd() { live = null; }
 // id "watch" = ลูกค้าดูจอของ AI สด (ดูอย่างเดียว) ได้ทุกเมื่อที่เบราว์เซอร์เปิดอยู่ · ไม่เปิดเบราว์เซอร์ขึ้นมาเพื่อการนี้
 // "watch" = จอของ agent ที่เพิ่งทำล่าสุด · "watch:<id>" = จอของ agent ตัวนั้น · มีหลายจอ → cursors = { c: เมาส์ในจอนี้, s: รายชื่อจอ, a: จอที่ส่งมา }
+// ภาพล่าสุดของแต่ละจอ: แท็บที่ Chromium ยังไม่วาดเฟรมใหม่ (อยู่เบื้องหลัง/เครื่องหนัก) ถ่ายไม่ทัน 2.5 วิ = ส่งภาพเดิมแทนการค้าง 20 วิ
+const lastShot = new Map(), slotOfPage = p => [...pages].find(([, x]) => x === p)?.[0] || 'main';
+const freshShot = async (slot, p) => { try { const img = await p.screenshot({ type: 'jpeg', quality: 50, timeout: 2500 }); lastShot.set(slot, img); return img; } catch { return lastShot.get(slot) || null; } };
 async function liveShot(id) { if (/^watch(:|$)/.test(id)) {
-    const open = new Map([['main', page], ...pages].filter(([, p]) => p && !p.isClosed())); if (!open.size) return null;
+    const open = new Map([['main', page], ...pages].filter(([, p]) => p && !p.isClosed())); if (open.size > 1 && page?.url() === 'about:blank') open.delete('main'); // หัวหน้าทีมไม่ได้เปิดเว็บ: ไม่ต้องโชว์จอเปล่า
+    if (!open.size) return null;
     const want = id.slice(6), a = open.has(want) ? want : cursorList().map(c => c.scr || 'main').find(s => open.has(s)) || [...open.keys()][0], p = open.get(a);
     const s = [...open.keys()].map(k => ({ id: k, name: k === 'main' ? 'Kyber' : cursors.get(k)?.name || k }));
-    return { img: await p.screenshot({ type: 'jpeg', quality: 50 }), url: p.url(), title: '', cursors: s.length > 1 ? { c: cursorList(a), s, a } : cursorList() }; }
+    const img = await freshShot(a, p); if (!img) return null;
+    return { img, url: p.url(), title: '', cursors: s.length > 1 ? { c: cursorList(a), s, a } : cursorList() }; }
   if (!liveOn(id)) return null; const p = await ensure(); return { img: await p.screenshot({ type: 'jpeg', quality: 60 }), url: p.url(), title: await p.title().catch(() => '') }; }
 async function liveInput(id, x) {
   if (!liveOn(id)) return false; const p = await ensure();
@@ -148,7 +153,7 @@ const os = require('os'), { execFile } = require('child_process');
 const FRAME_MAX = 240, frameDir = path.join(os.tmpdir(), 'kyber-replay'); let frames = 0;
 let snapChain = Promise.resolve();
 const snap = p => (snapChain = snapChain.then(() => snapOne(p))); // ทีละภาพ: หลายแท็บจบขั้นพร้อมกัน เลขเฟรมไม่ชนกัน
-async function snapOne(page) { if (hold || !page || page.isClosed() || frames >= FRAME_MAX) return; try { if (!frames) { await fs.rm(frameDir, { recursive: true, force: true }); await fs.mkdir(frameDir, { recursive: true }); } const img = await page.screenshot({ type: 'jpeg', quality: 55 }); await fs.writeFile(path.join(frameDir, String(++frames).padStart(4, '0') + '.jpg'), img); } catch { /* ไม่มีภาพขั้นนี้ */ } }
+async function snapOne(page) { if (hold || !page || page.isClosed() || frames >= FRAME_MAX) return; try { if (!frames) { await fs.rm(frameDir, { recursive: true, force: true }); await fs.mkdir(frameDir, { recursive: true }); } const img = await page.screenshot({ type: 'jpeg', quality: 55 }); lastShot.set(slotOfPage(page), img); await fs.writeFile(path.join(frameDir, String(++frames).padStart(4, '0') + '.jpg'), img); } catch { /* ไม่มีภาพขั้นนี้ */ } }
 async function replayMake(root, name = 'browser-replay.mp4') {
   const n = frames; frames = 0; if (n < 3) return null;
   try {
