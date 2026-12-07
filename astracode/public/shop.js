@@ -88,7 +88,7 @@ async function plansPage() {
     });
     const submit = async (fd, btn, errBox) => {
       btn.disabled = true;
-      try { const r = await api('/pay', { method: 'POST', body: fd }); await loadMe(); if (r.approved) go(`/receipt?id=${r.id}`); else { toast('ส่งสลิปแล้ว รอแอดมินตรวจ', 'ok'); boot(); } }
+      try { const r = await api('/pay', { method: 'POST', body: fd }); await loadMe(); if (r.approved) go(`/receipt?id=${r.id}`); else { toast(r.wait_bank ? 'ส่งสลิปแล้ว ธนาคารยังไม่ส่งข้อมูลสลิปนี้ ระบบจะตรวจซ้ำเองภายใน 5 นาที' : 'ส่งสลิปแล้ว รอแอดมินตรวจ', 'ok'); boot(); } }
       catch (x) { errBox.textContent = x.message; btn.disabled = false; if (x.data?.pay_id) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn out sm'; b.style.marginTop = '8px'; b.textContent = 'ให้แอดมินตรวจสลิปนี้'; b.onclick = () => askReview(x.data.pay_id, b); errBox.append(document.createElement('br'), b); } }
     };
     document.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => { const p = plans.find(x => x.id === sel); seats = Math.min(100, Math.max(p.seats || 3, seatsOf(p) + +b.dataset.seat)); coupon = null; draw(); });

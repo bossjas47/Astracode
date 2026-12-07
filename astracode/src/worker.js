@@ -133,7 +133,7 @@ export default {
     }
     return secure(await route(req, env, ctx, url, path, M));
   },
-  scheduled(ev, env, ctx) { ctx.waitUntil(cron(env)); }, // Cron Trigger: ทุกชั่วโมง
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้

@@ -1,5 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
-import { DAY, err, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
+import { DAY, err, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
 // ---------- slip ----------
@@ -111,9 +111,9 @@ export async function useToken(env, t, kind) {
 // ตรวจสลิปผ่าน API: เลือกผู้ให้บริการในหลังบ้าน (easyslip / checkslip / slip2go / byshop / ไม่ใช้)
 // code: ผลแบบ Slip2Go (200200 = ผ่านทุกเงื่อนไข, 200401 บัญชีผู้รับไม่ตรง, 200402 ยอดไม่ตรง, 200500 สลิปปลอม, 200501 สลิปซ้ำ, 200404 ไม่พบ)
 export const SLIP_FAIL = { '200401': 'บัญชีผู้รับเงินไม่ตรงกับร้าน', '200402': 'ยอดเงินในสลิปไม่ตรงกับยอดที่ต้องจ่าย', '200403': 'สลิปหมดอายุ: ต้องอัปโหลดภายใน 15 นาทีหลังโอน (หรือวันที่ในสลิปไม่ถูกต้อง)', '200404': 'ยอดในสลิปต่ำกว่ายอดเติมขั้นต่ำ', '200500': 'สลิปไม่ถูกต้องหรือเป็นสลิปปลอม', '200501': 'สลิปนี้ถูกใช้ไปแล้ว' };
-export async function checkSlip(env, buf, type, amount, flex = false) { // flex = เติม Wallet: EasySlip เติมตามยอดในสลิป ไม่ต้องตรงกับที่กรอก
+export async function checkSlip(env, buf, type, amount, flex = false, at = 0) { // at = เวลาที่ลูกค้าส่งสลิป (ตรวจซ้ำภายหลัง: นับอายุสลิปจากตอนส่ง ไม่ใช่ตอนตรวจซ้ำ) · flex = เติม Wallet: EasySlip เติมตามยอดในสลิป ไม่ต้องตรงกับที่กรอก
   const s = await getSettings(env, ['slip_provider', 'slip_api_url', 'slip_amount_field', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'promptpay_id', 'bank_account', 'topup_min']);
-  const provider = s.slip_provider || (s.slip_api_url ? 'byshop' : '');
+  const provider = s.slip_provider || (s.slip_api_url ? 'byshop' : ''); if (at) s._at = at;
   try {
     if (provider === 'slip2go') {
       if (!s.slip2go_url || !env.SLIP2GO_KEY) return { result: null, amount: null };
@@ -232,14 +232,15 @@ export async function checkSlipCo(env, s, buf, type, amount, flex = false) {
 // ตัดสินผลสลิป (รูปแบบ EasySlip: d.data = สลิป) · ใช้ร่วมกันทุกผู้ให้บริการที่แปลงผลมาเป็นรูปแบบนี้
 export function judgeSlip(s, d, st, msg, amount, flex) {
   const slip = d.data && typeof d.data === 'object' ? d.data : null;
-  const out = (code, extra = {}) => ({ flex, result: JSON.stringify(d).slice(0, 4000), amount: slip ? slipAmount(slip) : null, ref: slip?.transRef || slip?.rawSlip?.transRef || null, code, ...extra });
+  const now = s._at || Date.now();
+  const out = (code, extra = {}) => ({ flex, result: JSON.stringify({ _code: code, ...d }).slice(0, 4000) /* _code = เหตุผลที่ระบบตัดสิน เก็บไว้ดูย้อนหลังว่าทำไมไม่อนุมัติเอง */, amount: slip ? slipAmount(slip) : null, ref: slip?.transRef || slip?.rawSlip?.transRef || null, code, ...extra });
   if (/duplicate/i.test(msg)) return out('200501');
   if (!(st === 200 || d.success === true) || !slip) return out(msg || String(st)); // ไม่ใช่สลิปที่อ่านได้: ปล่อยให้แอดมินดู (ไม่ปฏิเสธเอง)
   const got = slipAmount(slip);
   if (got == null) return out('amount_missing');
   if (!flex && Math.abs(got - amount) > 0.004) return out('200402'); // แพลนต้องตรงเป๊ะ · เติมเงิน (flex) ใช้ยอดตามสลิป
   const when = Date.parse(slip.date || slip.rawSlip?.date || '');
-  if (!Number.isFinite(when) || Date.now() - when > SLIP_MAX_AGE || when - Date.now() > 5 * 60e3) return Number.isFinite(when) ? out('200403') : out('date_missing'); // สลิปต้องโอนภายใน 15 นาที (เผื่อนาฬิกาเร็วได้ 5 นาที) · ไม่มีวันที่ = ให้แอดมินตรวจ
+  if (!Number.isFinite(when) || now - when > SLIP_MAX_AGE || when - now > 5 * 60e3) return Number.isFinite(when) ? out('200403') : out('date_missing'); // สลิปต้องโอนภายใน 15 นาที (เผื่อนาฬิกาเร็วได้ 5 นาที) · ไม่มีวันที่ = ให้แอดมินตรวจ
   const names = String(s.easyslip_receiver_names || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean);
   const wantAcc = String(s.easyslip_receiver || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean); // ไม่ตั้ง = ใช้พร้อมเพย์ + เลขบัญชีธนาคารของร้านทั้งคู่ (สลิปโอนผ่านพร้อมเพย์โชว์เบอร์ ส่วนโอนเข้าบัญชีโชว์เลขบัญชี)
   const dg = receiverMatches(slip, [...wantAcc, s.promptpay_id, s.bank_account].filter(Boolean)) /* พร้อมเพย์และเลขบัญชีร้านนับเสมอ: ลูกค้าโอนเข้าเลขบัญชีตรงๆ ก็ต้องผ่าน */, nm = names.length ? receiverNameMatches(slip, names) : null;
@@ -464,7 +465,7 @@ async function pay0(req, env, u) {
   }
   const fail = SLIP_FAIL[c.code];
   if (c.code != null) { // ระบบตรวจสลิปอัตโนมัติพัง (คีย์/URL/รูปแบบคำขอผิด) ติดกัน 3 ครั้ง = เตือนแอดมินชัดๆ ไม่ใช่ปล่อยค้างรอเงียบๆ
-    const broken = !fail && !['200000', '200200', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
+    const broken = !fail && !slipWaiting(c.code) && !['200000', '200200', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
     await env.DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind('slip_fail_streak', String(n)).run();
     if (n === 3) await notify(env, `⚠️ ตรวจสลิปอัตโนมัติไม่สำเร็จ 3 ครั้งติดกัน (ล่าสุด: ${String(c.code).slice(0, 120)}) สลิปค้างรออนุมัติเอง · เช็คคีย์/URL ในหน้าตั้งค่า แล้วกด Test connection`);
   }
@@ -479,8 +480,35 @@ async function pay0(req, env, u) {
   if (!p) return err('สลิปนี้ถูกใช้แล้ว');
   if (fail) { await notify(env, `⛔ สลิปไม่ผ่าน ฿${amount} จาก ${u.email} (${what}): ${fail}`); return json({ error: fail + ' ถ้าคิดว่าผิดพลาด กด "ให้แอดมินตรวจ" ได้เลย', pay_id: p.id }, 400); }
   if (pass) { await applyPayment(env, p); await notify(env, `✅ อนุมัติอัตโนมัติ ฿${amount} จาก ${u.email} (${what})`); return json({ ok: true, approved: true, id: p.id }); }
-  await notify(env, `💳 สลิปใหม่ ฿${amount} จาก ${u.email} (${what})${c.amount != null ? ` · API อ่านยอดได้ ฿${c.amount}` : ''}${c.code ? ` · code ${c.code}` : ''}`);
-  return json({ ok: true });
+  await notify(env, `💳 สลิปใหม่ ฿${amount} จาก ${u.email} (${what})${c.amount != null ? ` · API อ่านยอดได้ ฿${c.amount}` : ''}${c.code ? ` · code ${c.code}` : ''}${slipWaiting(c.code) ? ' · ธนาคารยังไม่ส่งข้อมูล ระบบจะตรวจซ้ำเองทุก 5 นาที' : ''}`);
+  return json({ ok: true, wait_bank: slipWaiting(c.code) || undefined });
+}
+
+// ธนาคารยังไม่ส่งข้อมูลสลิปให้ผู้ตรวจ (พบบ่อยกับธนาคารกรุงเทพ: "slip is pending. Please wait a few minutes and try again") = ยังตรวจไม่ได้ ไม่ใช่สลิปเสีย
+export const slipWaiting = x => /\bpending\b|try again/i.test(String(x || ''));
+// ตรวจสลิปที่ค้างเพราะธนาคารยังไม่พร้อมซ้ำเอง (cron ทุก 5 นาที) · ผ่าน = อนุมัติทันที ลูกค้าไม่ต้องรอแอดมิน · ยังไม่พร้อม = รอรอบหน้า (สูงสุด 3 ชั่วโมงแล้วปล่อยให้แอดมิน)
+export async function recheckSlips(env, now = Date.now()) {
+  const rows = (await env.DB.prepare("SELECT * FROM payments WHERE status='pending' AND slip_ref IS NULL AND created_at>? AND (slip_check LIKE '%pending%' OR slip_check LIKE '%try again%') ORDER BY id LIMIT 8").bind(now - 3 * 36e5).all().catch(() => ({ results: [] }))).results || [];
+  let done = 0;
+  for (const p of rows) {
+    let msg = ''; try { const d = JSON.parse(p.slip_check); msg = d.message || d.error?.message || d._code || ''; } catch { /* ผลเก่าที่ไม่ใช่ JSON: ไม่ตรวจซ้ำ */ }
+    if (!slipWaiting(msg)) continue;
+    const o = await slipGet(env, p.slip_key).catch(() => null); if (!o) continue;
+    const buf = o.arrayBuffer ? await o.arrayBuffer() : o.body.buffer, type = imageType(new Uint8Array(buf, 0, Math.min(12, buf.byteLength))); if (!type) continue;
+    const c = await checkSlip(env, buf, type, p.amount, p.kind === 'topup', p.created_at);
+    if (c.result == null || slipWaiting(c.code)) continue; // ธนาคารยังไม่พร้อม หรือผู้ตรวจล่ม: รอรอบหน้า
+    if (c.ref && await env.DB.prepare('SELECT 1 FROM payments WHERE slip_ref=? AND id<>?').bind(c.ref, p.id).first()) c.code = '200501';
+    let amount = p.amount;
+    if (p.kind === 'topup' && c.amount != null && !SLIP_FAIL[c.code]) { const min = +(await getSetting(env, 'topup_min')) || 10; if (!(c.amount >= min)) c.code = '200404'; else if (c.amount > 50000) c.code = 'over_limit'; else amount = Math.round(c.amount * 100) / 100; }
+    const fail = SLIP_FAIL[c.code], pass = !fail && (c.code === '200200' || (c.code === '200000' && c.amount === amount)) && (await getSetting(env, 'slip_auto_approve')) !== '0';
+    const upd = await env.DB.prepare("UPDATE payments SET slip_check=?, slip_amount=?, slip_ref=?, amount=?, status=?, approved_at=? WHERE id=? AND status='pending'")
+      .bind(c.result, c.amount, c.ref || null, amount, fail ? 'rejected' : pass ? 'approved' : 'pending', pass ? now : null, p.id).run().catch(e => { if (/UNIQUE/i.test(e.message)) return null; throw e; });
+    if (!upd?.meta?.changes) continue; // แอดมินจัดการไปก่อนแล้ว หรือเลขอ้างอิงซ้ำ
+    done++; p.amount = amount;
+    if (pass) { await applyPayment(env, { ...p, status: 'approved', approved_at: now, slip_ref: c.ref || null }); await notify(env, `✅ ตรวจซ้ำแล้วอนุมัติอัตโนมัติ ฿${amount} (รายการ #${p.id} · ธนาคารเพิ่งส่งข้อมูลสลิป)`).catch(() => {}); }
+    else if (fail) { await releaseCoupon(env, p.coupon, p.user_id); await notify(env, `⛔ ตรวจซ้ำแล้วสลิปไม่ผ่าน ฿${amount} (รายการ #${p.id}): ${fail}`).catch(() => {}); }
+  }
+  return done;
 }
 
 // สลิปที่ถูกปฏิเสธแต่ผล API บอกว่าสลิปจริง ยอดตรง และผู้รับเป็นบัญชีร้าน = น่าจะปฏิเสธผิด (ใช้ติดป้ายในหลังบ้าน ไม่อนุมัติเอง)

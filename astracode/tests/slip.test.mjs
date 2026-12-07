@@ -197,3 +197,27 @@ test('slip with no receiver account (CheckSlip, same-bank transfer): auto-approv
   const first = await setup(only('นาย ณัฐภูมินทร์'), names); const rf = await first.topup(200); // ชื่อต้นอย่างเดียว → ไม่อนุมัติเอง
   assert.notEqual(rf.d.approved, true); assert.equal(first.bal(), 0); first.fm.close();
 });
+
+test('slip recheck: a slip the bank has not released yet ("pending, try again") is verified again by the cron and approved without an admin; age counts from upload time; an already handled payment is left alone', async () => {
+  const WAIT = { status: 400, message: 'Bangkok Bank slip is pending. Please wait a few minutes and try again.' };
+  let reply = WAIT; const { t, fm, topup, bal, pay } = await setup(() => reply);
+  const { recheckSlips } = await import('../src/billing.js');
+  const r = await topup(200); assert.equal(r.status, 200); assert.ok(!r.d.approved); assert.equal(pay().status, 'pending');
+  assert.equal(await recheckSlips(t.env), 0, 'bank still not ready: nothing changes'); assert.equal(pay().status, 'pending'); assert.equal(bal(), 0);
+  // 40 นาทีต่อมา ธนาคารพร้อม: วันที่ในสลิปเก่ากว่า 15 นาทีเมื่อเทียบกับตอนนี้ แต่ยังใหม่เมื่อเทียบกับตอนส่ง → ต้องผ่าน
+  t.DB.raw.prepare('UPDATE payments SET created_at=created_at-?').run(40 * 60e3);
+  reply = slipData({ amount: { amount: 250 }, date: new Date(Date.now() - 42 * 60e3).toISOString() });
+  assert.equal(await recheckSlips(t.env), 1); assert.equal(pay().status, 'approved'); assert.equal(bal(), 250, 'top-up uses the amount on the slip');
+  assert.match(pay().slip_check, /"_code":"200000"/);
+  assert.equal(await recheckSlips(t.env), 0, 'approved payments are not checked again'); assert.equal(bal(), 250); fm.close();
+});
+
+test('slip recheck: a rechecked slip that fails is rejected, and one checked more than 3 hours after upload is left for the admin', async () => {
+  const WAIT = { status: 400, message: 'Bangkok Bank slip is pending. Please wait a few minutes and try again.' };
+  let reply = WAIT; const { t, fm, topup, bal, pay } = await setup(() => reply);
+  const { recheckSlips } = await import('../src/billing.js');
+  await topup(200); reply = slipData({ receiver: { account: { name: { th: 'นาย คนอื่น' }, bank: { type: 'BANKAC', account: 'x-xxx-x9999-x' }, proxy: { type: 'MSISDN', account: '099-xxx-0000' } } } });
+  assert.equal(await recheckSlips(t.env), 1); assert.equal(pay().status, 'rejected'); assert.equal(bal(), 0);
+  reply = WAIT; t.DB.raw.prepare('DELETE FROM payments').run(); await topup(300); t.DB.raw.prepare('UPDATE payments SET created_at=created_at-?').run(4 * 36e5); reply = slipData({ amount: { amount: 300 } });
+  assert.equal(await recheckSlips(t.env), 0); assert.equal(pay().status, 'pending'); fm.close();
+});
