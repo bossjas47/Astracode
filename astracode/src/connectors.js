@@ -232,7 +232,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
   if (path === '/api/connectors/custom' && M === 'POST') { // URL เอง: ไม่ต้องล็อกอิน / วาง token / ต้อง OAuth (หน้าเว็บเปิดป๊อปอัป /go?url=)
     const b = await req.json().catch(() => ({})), target = isSafeMcpUrl(b.url), name = String(b.name || '').trim().slice(0, 60);
     if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น');
-    try { const id = await addRow(env, u, { name: name || new URL(target).host, url: target, token: String(b.token || '').trim() || null }); return json({ ok: true, id }); }
+    try { const id = await addRow(env, u, { name: name || new URL(target).host, url: target, token: String(b.token || '').trim().replace(/^Bearer\s+/i, '') || null }); return json({ ok: true, id }); }
     catch (e) { if (e.http === 401 && !b.token) return json({ oauth: true }); return err(e.http === 401 ? 'token ใช้ไม่ได้' : e.message, 400); }
   }
   if ((r = path.match(/^\/api\/connectors\/mine\/(\d+)(?:\/(sync))?$/))) {
