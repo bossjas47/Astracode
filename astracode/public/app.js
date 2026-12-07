@@ -613,14 +613,14 @@ async function landing() {
     <div class="k4-hero-t"><h1 class="k4-h1"><span class="k4-split">AI ทุกตัว</span><br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
     <p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
     <div class="k4-cta">${me ? '<a class="btn blue k4-pri" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue k4-pri" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
-    <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล คุยด้วยเสียง →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
+    <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
     <div class="showcase k4-live k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
       <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
         <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
     </div></section>
     <section class="k4-sec" id="feat"><div><h2 class="k4-h2">ทำอะไรได้บ้าง</h2></div><div>
-      ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['คุยด้วยเสียง', 'พูดกับ AI ต่อเนื่องเหมือนโทรคุย ไม่ต้องกดส่ง', '', 1], ['โหมดติวเตอร์', 'AI สอนทีละขั้น ให้ลองคิดเองก่อน แล้วปิดท้ายด้วยโจทย์', '', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
+      ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
       ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
       ${grp('สำหรับนักพัฒนา', [['เขียนโค้ดบนเว็บ', 'ให้ AI แก้ไฟล์ รันผล แล้ว push ขึ้น GitHub ได้เลย', '/code'], ['API สำหรับนักพัฒนา', 'ใช้ทุกโมเดลผ่าน API แบบ OpenAI และ Anthropic หักจากลิมิตแพลนได้', '/developers']])}
       ${grp('จ่ายเงิน', [['จ่ายง่าย เห็นลิมิตชัด', `PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`]])}

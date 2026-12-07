@@ -220,7 +220,7 @@ async function chatView(id) {
   { const op = qs().get('open'), cn = qs().get('connectors'), sp = +qs().get('space'); // open=uf:ID / art:ID / space=ID มาจากแถบคำสั่ง Ctrl+K ในหน้าอื่น
     if (/^uf:\d+$/.test(op || '')) openFile(+op.slice(3)); else if (/^art:\d+$/.test(op || '')) openArtifact(+op.slice(4));
     if (sp && !qs().get('id')) { history.replaceState(null, '', '/chat'); (async () => { if (!chat.folders?.length) await loadSide(); if (chat.folders?.some(f => f.id === sp)) openChat(null, sp); })(); }
-    if (op === 'bin') binSheet(); else if (op === 'saved') bookmarksSheet(); else if (op === 'arts') artsSheet(); else if (op === 'spaces') spacesSheet(); else if (op === 'files') filesSheet(); else if (op === 'video') videoSheet(); else if (op === 'sched' && me?.plan?.artifacts) schedSheet(); else if (op === 'connectors' || cn) { openConnectors('connectors', 'mine'); if (cn === 'ok') toast('เชื่อมต่อแล้ว · AI ใช้ได้ทุกแชต', 'ok'); else if (cn === 'err') toast('เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'bad'); if (cn) history.replaceState(null, '', location.pathname + (chat.id ? '?id=' + chat.id : '')); } } // ลิงก์จากตั้งค่าของหน้าอื่น / กลับจากหน้าล็อกอิน connector
+    if (op === 'bin') binSheet(); else if (op === 'saved') bookmarksSheet(); else if (op === 'arts') artsSheet(); else if (op === 'spaces') spacesSheet(); else if (op === 'files') filesSheet(); else if (op === 'skills') skillsOpen(); else if (op === 'prompts') promptsOpen(); else if (op === 'video') videoSheet(); else if (op === 'sched' && me?.plan?.artifacts) schedSheet(); else if (op === 'connectors' || cn) { openConnectors('connectors', 'mine'); if (cn === 'ok') toast('เชื่อมต่อแล้ว · AI ใช้ได้ทุกแชต', 'ok'); else if (cn === 'err') toast('เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'bad'); if (cn) history.replaceState(null, '', location.pathname + (chat.id ? '?id=' + chat.id : '')); } } // ลิงก์จากตั้งค่าของหน้าอื่น / กลับจากหน้าล็อกอิน connector
   $('#menu').onclick = openSide; // เงาใส่ในกล่องเดียวกับเมนู ไม่งั้นเงาจะทับเมนู
   $('#model').onchange = e => { localStorage.setItem('model', e.target.value); modelUI(); };
   if (!window.DEMO && !id && sideMode === 'chat') try { // แนะนำครั้งแรก 3 ข้อ (ครั้งเดียวต่อเครื่อง)
@@ -519,7 +519,11 @@ function modelUI() {
 }
 // ปุ่ม +: แผ่นล่างแบบ "ทางลัดแถวบน + รายการไอคอนพร้อมคำอธิบาย" · ชื่อเป็นอังกฤษ คำอธิบายเป็นไทย
 const toolRow = (v, icon, title, desc, on) => `<button type="button" class="trow ${on ? 'on' : ''}" data-v="${v}"><span class="tico">${ic(icon)}</span><span class="tbody"><b>${title}</b><small>${desc}</small></span>${on ? `<i class="tchk">${ic('check')}</i>` : ''}</button>`;
-const TOOL_ORDER = ['pc', 'mcp', 'img', 'ups', 'web', 'tut', 'voice', 'bon', 'rsch', 'meet', 'prm', 'skl', 'exp']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
+// เมนู + เหลือเฉพาะของที่คนใช้ (7 ธ.ค. 2569 เจ้าของสั่ง): Skills / Prompt library / AI ประชุม / Export ย้ายไปแถบคำสั่ง Ctrl+K · ติวเตอร์ โหมดเทพ คุยด้วยเสียง ถูกตัดออก
+const TOOL_ORDER = ['pc', 'mcp', 'img', 'ups', 'web', 'rsch']; // MCP อยู่บน: ลูกค้าหาไม่เจอตอนอยู่ใต้ "เพิ่มเติม"
+try { localStorage.removeItem('tutor'); localStorage.removeItem('bon'); } catch { /* โหมดส่วนตัว */ } // โหมดที่ตัดออก: คนที่เคยเปิดค้างไว้ต้องไม่ติดอยู่ในโหมดนั้น
+function skillsOpen() { return skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }); }
+function promptsOpen() { return promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }); }
 const toolUse = () => { try { return JSON.parse(localStorage.getItem('toolUse') || '{}'); } catch { return {}; } };
 const toolUsed = v => { try { const u = toolUse(); u[v] = (u[v] || 0) + 1; localStorage.setItem('toolUse', JSON.stringify(u)); } catch { /* ไม่มีที่เก็บ */ } };
 function toolRows(web) {
@@ -583,7 +587,7 @@ function toolSheet() {
     <div class="tlist">${toolRows(web)}</div>`,
     (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
       close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
-      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: () => skillsSheet(chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); }), prm: () => promptLibSheet(p => { const t = $('#t'); t.value = p + t.value; t.oninput(); t.focus(); }), exp: exportMenu })[b.dataset.v]();
+      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[b.dataset.v]();
     }));
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล

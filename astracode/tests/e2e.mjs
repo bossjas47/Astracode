@@ -600,19 +600,15 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), sent.length === 2 || 'expected 2 chat calls, got ' + sent.length, sent.every(b => b.ephemeral === true && b.text === 'เขียนแคปชันขายกาแฟ') || 'not ephemeral', new Set(sent.map(b => b.model_id)).size === 2 || 'same model twice',
       cols.length === 2 && cols.every(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answers not shown: ' + cols.join('|'), /1 ครั้ง/.test(tally) || 'vote not counted'];
   }],
-  ['Voice call mode: what you say is sent, the answer is read aloud, then it listens again; Tutor mode sends its flag', async () => {
-    const { page, errs, calls } = await open('/chat', { init: () => {
-      try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); } catch { return; } window.__said = []; window.__starts = 0;
-      window.SpeechRecognition = class { start() { const n = ++window.__starts; setTimeout(() => { if (n === 1) this.onresult?.({ results: [[{ transcript: 'สวัสดี' }]] }); this.onend?.(); }, n === 1 ? 50 : 5000); } stop() {} abort() {} };
-      Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 20); }, cancel() {}, speaking: false } });
-      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-    } });
-    await page.evaluate(() => toggleVoice()); await page.waitForTimeout(1500);
-    const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body));
-    const r = await page.evaluate(() => ({ said: window.__said, starts: window.__starts, open: !!document.querySelector('#vcall') }));
-    await page.click('.vc-x'); const closed = await page.evaluate(() => !document.querySelector('#vcall'));
-    return [!errs.length || errs.join(' | '), sent.length === 1 && sent[0].text === 'สวัสดี' || 'speech not sent: ' + JSON.stringify(sent.map(b => b.text)), sent[0]?.tutor === true || 'tutor flag missing',
-      r.said.some(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answer not spoken: ' + r.said.join('|'), r.starts >= 2 || 'did not listen again', r.open || 'call sheet missing', closed || 'hang up did not close'];
+  ['+ menu keeps only the popular tools; Skills and Prompt library open from the Ctrl+K command bar; removed modes cannot stay stuck on', async () => {
+    const { page, errs, calls } = await open('/chat', { init: () => { try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); localStorage.setItem('bon', '1'); } catch { /* private mode */ } } });
+    await page.click('#plus'); await page.waitForSelector('.sheet .tlist');
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.sheet .tlist [data-v]')].map(b => b.dataset.v)); await page.click('.sheet .x'); await page.waitForTimeout(300);
+    const stuck = await page.evaluate(() => [localStorage.getItem('tutor'), localStorage.getItem('bon'), !!document.querySelector('#flags [data-flag=tut], #flags [data-flag=bon]')]);
+    await page.keyboard.press('Control+k'); await page.waitForSelector('#cmdk [role=option]'); await page.locator('#cmdk input').fill('prompt library'); await page.waitForTimeout(400);
+    await page.keyboard.press('Enter'); await page.waitForTimeout(700); const sheet = await page.evaluate(() => document.querySelector('.sheet')?.getAttribute('aria-label') || '');
+    return [!errs.length || errs.join(' | '), !rows.some(v => ['tut', 'voice', 'bon', 'skl', 'prm', 'exp', 'meet'].includes(v)) || 'old rows still in + menu: ' + rows.join(','), rows.includes('web') || 'web search row missing: ' + rows.join(','),
+      (stuck[0] == null && stuck[1] == null && !stuck[2]) || 'removed modes still on: ' + JSON.stringify(stuck), /prompt/i.test(sheet) || 'prompt library did not open from Ctrl+K: ' + sheet, calls.length >= 0];
   }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');
