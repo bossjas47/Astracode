@@ -9,3 +9,10 @@ test('lazy connectors: list is short, describe gives params, call maps to the re
   assert.match(lazyConn(tools, { action: 'call', name: 'zz' }).text, /^Error/);
   assert.ok(JSON.stringify(LAZY_TOOL).length < JSON.stringify(tools).length / 10);
 });
+
+test('lazyTool names the connected apps and their tools', async () => {
+  const { lazyTool } = await import('../src/ai.js');
+  const d = lazyTool(new Map([['mcp_3_get_tree', { server: 'rustudio', name: 'get_tree' }], ['mcp_3_run_luau', { server: 'rustudio', name: 'run_luau' }]])).function.description;
+  assert.match(d, /rustudio \(get_tree, run_luau\)/);
+  assert.equal(lazyTool(new Map()).function.description, LAZY_TOOL.function.description);
+});

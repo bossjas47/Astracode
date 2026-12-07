@@ -38,6 +38,12 @@ export async function imageEditCall({ base, key, model, prompt, refs, opts = {} 
 
 export const LAZY_CONN = 12;
 export const LAZY_TOOL = { type: 'function', function: { name: 'connectors', description: 'Use the apps the user connected (Gmail, Drive, Sheets, Calendar, GitHub, Notion, ...). action=list shows the tools; action=describe {name} shows one tool\'s parameters; action=call {name, args} runs it. List first, describe before the first call of a tool.', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'describe', 'call'] }, name: { type: 'string' }, args: { type: 'object' } }, required: ['action'] } } };
+// บอกชื่อแอปและชื่อเครื่องมือที่ต่ออยู่จริงในคำอธิบาย: โมเดลรู้ทันทีว่ามีอะไรให้ใช้ ไม่ต้องเสียรอบ list (เคยตอบว่า "ไม่ได้เชื่อม" ทั้งที่เชื่อมแล้ว)
+export function lazyTool(map) {
+  const by = {}; for (const v of map.values()) (by[v.server] ||= []).push(v.name);
+  const now = Object.entries(by).map(([sv, n]) => `${sv} (${n.join(', ')})`).join('; ').slice(0, 1500);
+  return { ...LAZY_TOOL, function: { ...LAZY_TOOL.function, description: LAZY_TOOL.function.description + (now ? ' Connected right now: ' + now + '. These work in this conversation; call them, never tell the user to reconnect or to paste code by hand instead.' : '') } };
+}
 export function lazyConn(tools, a = {}) {
   const sh = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 110);
   if (!a.action || a.action === 'list') return { text: 'Connector tools (describe before first use):\n' + tools.map(t => `- ${t.function.name}: ${sh(t.function.description)}`).join('\n') };
@@ -1069,7 +1075,7 @@ export async function runChat(env, J, send, st) {
   const projMem = pid ? (await env.DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(pid, MEM_PATH).first().catch(() => null))?.content || '' : '';
   const system = (pid ? SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content.slice(0, 3000) : '').join('\n')) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') : chatSystem(m, { tools: nativeTools(m) || mcpSrvs.tools.length > 0 }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + chatDesignSkill(lastText)) + systemBase + (J.summary ?  `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + imgPrompt; // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
   // ต่อ Connector หลายตัว: ส่งเครื่องมือ "connectors" ตัวเดียว (list/describe/call) แทนคำอธิบายเครื่องมือทั้งหมดทุกรอบ (ประหยัดโทเคนทุกข้อความ)
-  const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpTools = mcpLazy ? [LAZY_TOOL] : mcpSrvs.tools, mcpMap = mcpSrvs.map; let askStop = false;
+  const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpMap = mcpSrvs.map, mcpTools = mcpLazy ? [lazyTool(mcpMap)] : mcpSrvs.tools; let askStop = false;
   // zip ที่แนบไว้ในแชต ([[zipref:id]] ในข้อความผู้ใช้): ให้ AI เปิดเฉพาะไฟล์ที่ต้องใช้ด้วย read_file / grep_files
   const zipIds = !pid && env.SLIPS ? [...new Set(hist.filter(x => x.role === 'user').flatMap(x => [...String(x.content).matchAll(/\[\[zipref:([0-9a-f]{16})\]\]/g)].map(y => y[1])))] : [];
   let zipCache = null;
