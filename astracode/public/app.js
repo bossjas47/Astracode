@@ -340,7 +340,7 @@ if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { clearT
 // ---------- ส่วนที่ใช้ซ้ำ ----------
 // แอป Kyber Harness รุ่นเก่า (0.2.x): ปุ่มเปิดหน้าต่าง "ทำงานในเครื่อง" (ครั้งแรกสร้าง API key ชื่อ Desktop) · รุ่นใหม่ (มี .fs) ทำงานในเครื่องจากแชต/Code ได้เลย จึงไม่ต้องมีปุ่มนี้
 const osName = () => /Mac/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win';
-const dlLink = (cls = '') => window.astraDesktop ? '' : `<a class="${cls}" href="/#download">${ic('download')}<span>ดาวน์โหลดแอปคอม</span></a>`;
+const dlLink = (cls = '') => window.astraDesktop || window.Capacitor?.isNativePlatform?.() ? '' : `<a class="${cls}" href="/#download">${ic('download')}<span>${/Android/i.test(navigator.userAgent) ? 'ดาวน์โหลดแอปมือถือ' : 'ดาวน์โหลดแอปคอม'}</span></a>`;
 const deskLink = (cls = '') => window.astraDesktop && !window.astraDesktop.fs && me ? `<a class="${cls}" href="#" data-desk>${ic('code')}<span>ทำงานในเครื่อง</span></a>` : '';
 document.addEventListener('click', async e => {
   const b = e.target.closest?.('[data-desk]'); if (!b || !window.astraDesktop) return; e.preventDefault();
@@ -603,12 +603,12 @@ const FAQ = [
   ['Instant / Low / High / Max คืออะไร', 'คือระดับความคิดของ AI: Instant ตอบทันทีไม่คิดก่อน ส่วน Low, High และ Max ให้ AI คิดก่อนตอบ ยิ่งสูงยิ่งตอบโจทย์ยากได้ดี แต่ช้ากว่าและใช้ลิมิตมากกว่า'],
   ['จ่ายเงินยังไง', 'เลือกแพลน (รายเดือน 30 วัน หรือรายปี 365 วัน) แล้วสแกน QR PromptPay อัปโหลดสลิป ระบบตรวจสลิปอัตโนมัติและเปิดแพลนให้ทันที (หรือแอดมินตรวจให้) หรือจ่ายด้วยเงินใน Wallet ก็ได้'],
   ['แนบไฟล์อะไรได้บ้าง', 'โค้ดและไฟล์ข้อความแทบทุกชนิด, PDF, Word (.docx), Excel (.xlsx) และรูป (เฉพาะโมเดลที่อ่านรูปได้) ครั้งละไม่เกิน 5 ไฟล์ ไฟล์ยาวจะใช้ลิมิตมากขึ้น และ PDF ที่เป็นภาพสแกนอ่านไม่ได้'],
-  ['ต้องลงแอปไหม', 'ไม่ต้อง ใช้บนเว็บได้เลย หรือเพิ่มลงหน้าจอหลักเพื่อใช้เหมือนแอป'],
+  ['ต้องลงแอปไหม', 'ไม่ต้อง ใช้บนเว็บได้เลย · ถ้าอยากได้แอป มีให้โหลดสำหรับ Android, Windows และ Linux ในหน้าแรก'],
 ];
 const faqHTML = () => FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('');
 const installHTML = () => `<div class="grid">
   <div class="tile"><div style="font:600 19px var(--display)">iPhone / iPad</div><div class="muted">เปิดใน Safari → กดปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) → "เพิ่มไปยังหน้าจอโฮม"</div></div>
-  <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">เปิดใน Chrome → กด ⋮ มุมขวาบน → "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"</div>
+  <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">โหลดแอป Kyber (ไฟล์ .apk) แล้วเปิดไฟล์เพื่อติดตั้ง · มีแจ้งเตือน พิมพ์ด้วยเสียง และแชร์ไฟล์เข้า Kyber</div><a class="btn blue sm" href="/download/android" style="margin-top:8px">${ic('download', 'sm')} Download for Android</a>
   ${installEvt ? '<button class="btn blue sm" id="install" style="margin-top:8px">Install now</button>' : ''}</div></div>`;
 function bindInstall() {
   const b = $('#install'); if (!b) return;
@@ -617,14 +617,14 @@ function bindInstall() {
 
 // ส่วนดาวน์โหลดแอปคอม: ปุ่มหลักตามระบบของผู้เข้าชม + ตัวอย่าง Agent คุมเครื่อง
 function dlBand() {
-  if (window.astraDesktop) return '';
-  const os = osName(), P = { win: ['Windows', '/download/desktop', 'Windows 10 / 11 · ไฟล์ .exe'], linux: ['Linux', '/download/desktop?os=linux', 'AppImage'] };
-  const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => P[os] ? k !== os : k !== 'win'); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
+  if (window.astraDesktop || window.Capacitor?.isNativePlatform?.()) return '';
+  const droid = /Android/i.test(navigator.userAgent), os = droid ? 'android' : osName(), P = { android: ['Android', '/download/android', 'Android 7 ขึ้นไป · ไฟล์ .apk · 4 MB'], win: ['Windows', '/download/desktop', 'Windows 10 / 11 · ไฟล์ .exe'], linux: ['Linux', '/download/desktop?os=linux', 'AppImage'] };
+  const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => k !== (P[os] ? os : 'win')); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
   const feats = [['terminal', 'Agent ทำงานจนเสร็จ', 'แก้ไฟล์ รันคำสั่ง ทดสอบ แก้ซ้ำเองจนผ่าน เหมือน Claude Code'], ['cpu', 'คุมเมาส์ คีย์บอร์ด หน้าจอ', 'เปิดโปรแกรม คลิก พิมพ์ ใน Excel, Blender, เบราว์เซอร์ หยุดได้ทันทีด้วย Ctrl+Alt+Esc'], ['filetext', 'ทำไฟล์ Office ให้เลย', 'สร้าง Word, Excel, PowerPoint, PDF จากไฟล์ในโฟลเดอร์'], ['layers', 'ปลั๊กอิน MCP คลิกเดียว', 'คุมเบราว์เซอร์, GitHub, Google, ความจำถาวร ติดตั้ง Node.js ให้เอง'], ['smartphone', 'สั่งจากมือถือได้', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต'], ['bell', 'งานตั้งเวลา', 'เช่น สรุปยอดขายทุกเช้า 07:30 เป็น Excel']];
-  return `<section class="k4-sec dlband" id="download"><div><h2 class="k4-h2">แอป Kyber บนคอม</h2><p class="k4-sub">บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง</p>
+  return `<section class="k4-sec dlband" id="download"><div><h2 class="k4-h2">${droid ? 'แอป Kyber บนมือถือ' : 'แอป Kyber บนคอม'}</h2><p class="k4-sub">${droid ? 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน · แจ้งเตือนเมื่องานเสร็จ พิมพ์ด้วยเสียง และแชร์ไฟล์จากแอปอื่นเข้า Kyber ได้' : 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง'}</p>
       <a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>
-      ${os === 'mac' ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
-      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/android" title="ไฟล์ .apk">Android</a><a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
+      ${droid ? '<p class="muted dl-note">เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้</p>' : ''}${os === 'mac' ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
+      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
     <div><div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
       <div class="showcase k4-live k4-term" aria-hidden="true" inert><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
         <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
@@ -875,7 +875,7 @@ function terms() {
     <p class="muted" style="text-align:center;padding-bottom:48px">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div>`);
 }
 const footer = () => `<footer class="foot"><div><b>Kyber</b><span class="muted">AI ทุกตัวในมือถือเครื่องเดียว · สร้างโดย Hypatia</span></div>
-  <div><a href="/#download">ดาวน์โหลดแอปคอม (Windows / Linux)</a><a href="/pricing">ราคาต่อ token</a><a href="/developers">API สำหรับนักพัฒนา</a><a href="/blog">บล็อก</a></div>
+  <div><a href="/#download">ดาวน์โหลดแอป (Android / Windows / Linux)</a><a href="/pricing">ราคาต่อ token</a><a href="/developers">API สำหรับนักพัฒนา</a><a href="/blog">บล็อก</a></div>
   <div><a href="/status">สถานะระบบ</a><a href="/support">Contact us</a><a href="/security">ความปลอดภัยของข้อมูล</a><a href="/terms">เงื่อนไขและความเป็นส่วนตัว</a></div>
   <p class="muted">© ${new Date().getFullYear()} Hypatia · Kyber (เดิมคือ AstraCode) สร้างโดย Hypatia</p></footer>`;
 
