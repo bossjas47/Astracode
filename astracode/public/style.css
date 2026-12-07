@@ -4721,6 +4721,8 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
   .ide[data-pane="files"] .ide-files { display: flex; }
   .dr-head, .dr-tabs [data-dr="ai"], .dr-tabs a { display: none; }
   .dr-tabs { justify-content: flex-start; gap: 4px; padding: 6px 10px; }
+  .dr-tabs .dr-add { margin-left: auto; }
+  .ide .ide-files .ftools { display: none; } /* ปุ่มเพิ่มไฟล์ย้ายไปปุ่ม + มุมขวาบน */
   .ide .ide-files #tree .trow, .ide .ide-files #tree .tname { min-height: 44px; }
   .ide .ide-files #tree .tname { font-size: 15px; gap: 8px; }
   .ide .ide-files #tree .tname .ic { width: 18px; height: 18px; }
