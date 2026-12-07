@@ -3131,7 +3131,7 @@ button.sb-it:focus-visible { outline: 2px solid var(--h2); outline-offset: 0; }
 .crow .cb.env-chip.is-cloud, .cw-acts .env-chip.is-cloud { border-color: transparent !important; background: linear-gradient(var(--obsidian), var(--obsidian)) padding-box, var(--foil) border-box; animation: h3spin 7s linear infinite; }
 .cw-acts .env-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 9px; border: 1px solid var(--hair); border-radius: 999px; background: transparent; color: var(--porcelain); font: 500 13px var(--font); cursor: pointer; white-space: nowrap; }
 .cw-acts .env-chip .ic { width: 15px; height: 15px; }
-@media (max-width: 400px) { .crow .cb.env-chip span, .cw-acts .env-chip span { display: none; } .crow .cb.env-chip, .cw-acts .env-chip { padding: 0 8px; } }
+@media (max-width: 520px) { .crow .cb.env-chip span, .cw-acts .env-chip span { display: none; } .crow .cb.env-chip, .cw-acts .env-chip { padding: 0 8px; } }
 
 .env-sub { margin: -2px 0 12px; color: var(--ash); font-size: 13.5px; }
 .env-list { display: grid; gap: 8px; }
@@ -3746,6 +3746,7 @@ a.k4-it:hover b::after { transform: translateX(4px); color: var(--h2); }
 .sbrow { display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 8px auto 0; }
 .sbrow > .lim { flex: none; min-height: 30px; padding: 0 10px; border-radius: 12px; font-size: 12px; }
 .sbrow > .sbar { flex: 1; min-width: 0; max-width: none; margin: 0; }
+.sbrow .sb-pop { left: auto; right: 0; } /* แถบเริ่มหลังปุ่ม Limit ยึดซ้ายแล้วล้นจอขวา */
 .lim-k { color: var(--ash); font-weight: 500; }
 /* ---- ชื่อโมเดลในช่องพิมพ์: จอแคบและแผง AI ของ Code ใช้ชื่อสั้น ---- */
 .mn-s { display: none; }
