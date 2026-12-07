@@ -134,7 +134,7 @@ Rules:
         if (nm === 'team_board') return board.view();
         if (EDIT_TOOLS.has(nm)) for (const p of editPaths(nm, x, root)) { const o = p && board.claim(t.id, p); if (o) return `Error: ${p} belongs to ${o} ("${plan.tasks.find(y => y.id === o)?.title}"). Do not edit it: team_send ${o} the exact change you need${board.status.get(o) === 'done' ? ' (it already finished, so tell "lead" instead)' : ''}.`; }
         if (nm === 'bash' && INSTALL_RE.test(String(x.command || ''))) return installLock(() => callTool(nm, x));
-        return callTool(nm, x);
+        return callTool(nm, x, { agent: { id: t.id, name: t.title } }); // เครื่องบนคลาวด์ใช้ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
       },
       onEvent: e => { if (e.type === 'usage') onEvent(e); if (e.type === 'tool') onEvent({ type: 'sub', title: `${t.id} ${t.title}`, name: e.name, args: e.args }); } });
     let ok = false;

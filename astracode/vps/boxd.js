@@ -86,7 +86,7 @@ async function forward(port, p, req, res) {
     try {
       await new Promise((ok, no) => {
         const up = http.request({ host: '127.0.0.1', port, path: p, method: req.method, headers: { 'content-type': req.headers['content-type'] || 'application/json', 'content-length': body.length } }, r => {
-          const h = {}; for (const k of ['content-type', 'x-url', 'cache-control']) if (r.headers[k]) h[k] = r.headers[k];
+          const h = {}; for (const k of ['content-type', 'x-url', 'x-cursors', 'cache-control']) if (r.headers[k]) h[k] = r.headers[k];
           res.writeHead(r.statusCode, h); r.pipe(res); r.on('end', ok); r.on('error', no);
         });
         up.on('error', no); up.setTimeout(10 * 60e3, () => up.destroy(new Error('timeout'))); up.end(body);

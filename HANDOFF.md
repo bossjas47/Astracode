@@ -205,6 +205,12 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 - **แถบขวาของแชตว่าง** (7 ธ.ค. 2569 · `crailDraw()` ใน `public/chat.js`): เพิ่มทางลัดเครื่องมือ (Skills, Prompt library, AI ประชุม = ของที่ย้ายออกจากเมนู +) และแชตล่าสุด 5 รายการ ใต้ลิมิต · ขึ้นเฉพาะจอ ≥1200px
 
+- **เมาส์แยกต่อ agent บนจอสดของ Kyber Cloud** (7 ธ.ค. 2569)
+  - `container/browser.js`: จำจุดล่าสุดที่แต่ละ agent กด/พิมพ์ (`point`, `aim`, `cursorList`) · `browserTool(a, root, onShot, who)` ทำทีละคำสั่ง ไม่ให้ agent หลายตัวกดแทรกกัน
+  - ทีม AI ส่งตัวตนมากับการเรียกเครื่องมือ: `desktop/swarm.js` → `callTool(nm, x, { agent })` → `container/server.js`
+  - ตำแหน่งส่งถึงหน้าเว็บทาง header `x-cursors` (ผ่าน `vps/boxd.js`, `src/cloud.js`, `src/cowork.js`) · `cwCursors()` ใน `public/cowork.js` วาดทับจอสดและภาพย่อ · ซ่อนตอนผู้ใช้คุมเอง
+  - ยังไม่ทำ: เมาส์ในวิดีโอย้อนหลัง · ใช้ได้บน production เมื่อ VPS อัปเดต image (ข้อเดียวกับจอสด)
+
 ## 5. งานค้าง / ต้องตามต่อ
 - **ต้องให้เจ้าของทำ (7 ธ.ค. 2569):** รัน `bash /srv/kyber/src/astracode/vps/install.sh` บน VPS เพื่ออัปเดต image ของ Kyber Box แล้วทดสอบจอสด/รับช่วงต่อ/`browser-replay.mp4` อีกรอบ
 - **ต้องให้เจ้าของทำ (7 ธ.ค. 2569):** บัญชีผู้ให้บริการเงินหมดตั้งแต่ ~08:08 น.: key `SEEK_KEY` (DeepSeek) และช่องของ ChatGPT 6.1 Sol · ตอนนี้ระบบสลับไปโมเดลสำรองให้เอง

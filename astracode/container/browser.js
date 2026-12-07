@@ -40,27 +40,40 @@ async function readPage(p) {
 const loc = (p, t) => { t = String(t || '').trim(); if (/^\d+$/.test(t)) return p.locator(`[data-astra-n="${t}"]`).first(); if (/^[#.[]|^[a-z]+[#.[]/i.test(t)) return p.locator(t).first(); return p.getByText(t, { exact: false }).first(); };
 
 // เครื่องมือ browser ของ AI: รอถ้าผู้ใช้กำลังคุมเบราว์เซอร์เอง · หลังคืนให้ บอก AI ว่าหน้าอาจเปลี่ยน · เก็บภาพทุกขั้นไว้ทำวิดีโอย้อนหลัง
-async function browserTool(a, root, onShot) {
-  if (hold) await hold.p;
-  const note = touched ? 'Note: the user took control of the browser and has now handed it back. The page may have changed (for example they logged in or solved a captcha). What they typed is private.\n\n' : ''; touched = false;
-  const r = await browserAct(a, root, onShot); await snap();
-  return note && typeof r === 'string' ? note + r : r;
+// เมาส์ของแต่ละ agent: ทีม AI ใช้เบราว์เซอร์หน้าเดียวกัน · จำจุดล่าสุดที่แต่ละตัวกด/พิมพ์ ให้หน้าเว็บวาดเมาส์แยกสีทับจอสด
+const MAIN = { id: 'main', name: 'Kyber' }, cursors = new Map(); let chain = Promise.resolve();
+function point(who, x, y) {
+  const c = cursors.get(who.id) || { id: String(who.id).slice(0, 40), x: 120 + cursors.size % 8 * 130, y: 96 };
+  if (x != null) { c.x = Math.round(Math.max(0, Math.min(1280, x))); c.y = Math.round(Math.max(0, Math.min(860, y))); }
+  c.name = String(who.name || who.id).slice(0, 40); c.t = Date.now(); cursors.set(who.id, c);
 }
-async function browserAct(a, root, onShot) {
-  const p = await ensure(), act = a.action;
+const aim = async (who, l) => { const b = await l.boundingBox({ timeout: 3000 }).catch(() => null); if (b) point(who, b.x + b.width / 2, b.y + b.height / 2); };
+const cursorList = () => [...cursors.values()].filter(c => Date.now() - c.t < 120e3).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: Date.now() - c.t }));
+// ทีละคำสั่ง: agent หลายตัวสั่งพร้อมกัน ไม่ให้การกดของตัวหนึ่งไปแทรกกลางขั้นของอีกตัว
+function browserTool(a, root, onShot, who = MAIN) {
+  const run = chain.then(async () => {
+    if (hold) await hold.p;
+    const note = touched ? 'Note: the user took control of the browser and has now handed it back. The page may have changed (for example they logged in or solved a captcha). What they typed is private.\n\n' : ''; touched = false;
+    const r = await browserAct(a, root, onShot, who); await snap();
+    return note && typeof r === 'string' ? note + r : r;
+  });
+  chain = run.catch(() => {}); return run;
+}
+async function browserAct(a, root, onShot, who = MAIN) {
+  const p = await ensure(), act = a.action; point(who);
   if (act === 'open') { if (!okUrl(a.url)) return 'Error: only public http(s) URLs'; await p.goto(a.url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(800); return readPage(p); }
   if (act === 'read') return readPage(p);
   if (act === 'back') { await p.goBack(); return readPage(p); }
-  if (act === 'click') { const l = loc(p, a.target); const opt = await l.evaluate(e => e.tagName === 'OPTION' ? { v: e.value } : null).catch(() => null); if (opt) await l.locator('xpath=..').selectOption(opt.v); else await l.click(); await p.waitForTimeout(900); return readPage(p); } // คลิกตัวเลือกใน dropdown = เลือกตัวเลือกนั้น
+  if (act === 'click') { const l = loc(p, a.target); await aim(who, l); const opt = await l.evaluate(e => e.tagName === 'OPTION' ? { v: e.value } : null).catch(() => null); if (opt) await l.locator('xpath=..').selectOption(opt.v); else await l.click(); await p.waitForTimeout(900); return readPage(p); } // คลิกตัวเลือกใน dropdown = เลือกตัวเลือกนั้น
   if (act === 'select' || (act === 'type' && await loc(p, a.target).evaluate(e => e.tagName === 'SELECT').catch(() => false))) { // dropdown: เลือกตามข้อความที่เห็น หรือ value (เดิมไม่มีคำสั่งนี้ โมเดลเล็กวนกดไม่จบ)
-    const l = loc(p, a.target), want = String(a.text ?? a.value ?? '').trim();
+    const l = loc(p, a.target), want = String(a.text ?? a.value ?? '').trim(); await aim(who, l);
     const opts = await l.evaluate(e => e.tagName === 'SELECT' ? [...e.options].map(o => ({ v: o.value, t: o.text.trim() })) : null).catch(() => null);
     if (!opts) return 'Error: target is not a dropdown (<select>); use click or type';
     const hit = opts.find(o => o.t === want || o.v === want) || opts.find(o => o.t.toLowerCase().includes(want.toLowerCase()) && want);
     if (!hit) return `Error: no option "${want}". Options: ${opts.map(o => o.t).join(' | ')}`;
     await l.selectOption(hit.v); await p.waitForTimeout(700); return readPage(p);
   }
-  if (act === 'type') { if (/password|รหัสผ่าน|card|cvv/i.test(String(a.target))) return 'Error: never type passwords or payment details'; const l = loc(p, a.target); await l.fill(String(a.text ?? '')); if (a.submit) await l.press('Enter'); await p.waitForTimeout(900); return readPage(p); }
+  if (act === 'type') { if (/password|รหัสผ่าน|card|cvv/i.test(String(a.target))) return 'Error: never type passwords or payment details'; const l = loc(p, a.target); await aim(who, l); await l.fill(String(a.text ?? '')); if (a.submit) await l.press('Enter'); await p.waitForTimeout(900); return readPage(p); }
   if (act === 'press') { await p.keyboard.press(String(a.key || 'Enter')); await p.waitForTimeout(600); return readPage(p); }
   if (act === 'screenshot') {
     const rel = String(a.name || `screens/shot-${Date.now()}.png`).replace(/^\/+/, '').replace(/\.\.+/g, '.'), abs = path.resolve(root, rel);
@@ -72,7 +85,7 @@ async function browserAct(a, root, onShot) {
 }
 // PDF จาก HTML (ให้ make_document ทำ .pdf ได้ในเครื่องเสมือน · ฟอนต์ไทยจาก fonts-thai-tlwg)
 async function htmlToPdf(html) { await ensure(); const pg = await page.context().newPage(); try { await pg.route('**/*', route => /^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort('blockedbyclient')); await pg.setContent(html, { waitUntil: 'load' }); return await pg.pdf({ format: 'A4', printBackground: true, margin: { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' } }); } finally { await pg.close(); } }
-async function closeBrowser() { takeEnd(); touched = false; try { await br?.close(); } catch {} br = page = null; }
+async function closeBrowser() { takeEnd(); touched = false; cursors.clear(); try { await br?.close(); } catch {} br = page = null; }
 // ผู้ใช้ควบคุมเบราว์เซอร์เอง (ล็อกอิน/แคปช่า/จ่ายเงิน): หน้าเว็บของเราดึงภาพหน้าจอเป็นระยะ แล้วส่งคลิก/พิมพ์/เลื่อนกลับมา
 // สิ่งที่ผู้ใช้พิมพ์ไม่ถูกเก็บในเหตุการณ์หรือส่งให้ AI · AI เห็นแค่หน้าเว็บหลังผู้ใช้กดเสร็จ
 let live = null; // { id, until } ขณะส่งต่อให้ผู้ใช้
@@ -80,7 +93,7 @@ const liveOn = id => live && live.id === id && Date.now() < live.until;
 function liveStart(id, ms) { live = { id, until: Date.now() + ms }; }
 function liveEnd() { live = null; }
 // id "watch" = ลูกค้าดูจอของ AI สด (ดูอย่างเดียว) ได้ทุกเมื่อที่เบราว์เซอร์เปิดอยู่ · ไม่เปิดเบราว์เซอร์ขึ้นมาเพื่อการนี้
-async function liveShot(id) { if (id === 'watch') { if (!page || page.isClosed()) return null; return { img: await page.screenshot({ type: 'jpeg', quality: 50 }), url: page.url(), title: '' }; }
+async function liveShot(id) { if (id === 'watch') { if (!page || page.isClosed()) return null; return { img: await page.screenshot({ type: 'jpeg', quality: 50 }), url: page.url(), title: '', cursors: cursorList() }; }
   if (!liveOn(id)) return null; const p = await ensure(); return { img: await p.screenshot({ type: 'jpeg', quality: 60 }), url: p.url(), title: await p.title().catch(() => '') }; }
 async function liveInput(id, x) {
   if (!liveOn(id)) return false; const p = await ensure();

@@ -117,7 +117,7 @@ async function turn(o, before) {
   const mcpCall = async (name, args) => { const d = await (await api('/v1/mcp/call', { method: 'POST', body: JSON.stringify({ name, args }) })).json().catch(() => ({})); return String(d.text ?? d.error?.message ?? 'Error: no answer'); };
   const readB64 = async p => { const f = ws.abs(p); if (!ws.inside(f)) throw new Error('path must be inside the task folder'); const b = await fs.readFile(f); if (b.length > 15e6) throw new Error('file is over 15MB'); return b.toString('base64'); };
   const extra = o.cowork ? [...(OFFICE ? OFFICE.OFFICE_TOOLS : []), ...(BROWSER ? [BROWSER.BROWSER_TOOL] : []), ...COWORK_TOOLS.filter(t => o.adult || t.function.name !== 'adult_media'), ...conn] : [];
-  const call = async (n, a) => {
+  const call = async (n, a, c) => { // c.agent = ตัวที่เรียก (ทีม AI ส่งมา) ใช้ระบุเมาส์ของใครในเบราว์เซอร์
     if (o.cowork && OFFICE && (n === 'make_document' || n === 'read_document')) { const f = ws.abs(a.path); if (!ws.inside(f)) return 'Error: path must be inside the task folder'; return n === 'read_document' ? OFFICE.readDocument(f) : OFFICE.makeDocument(f, a, { pdf: BROWSER?.htmlToPdf, root: ROOT }); }
     if (o.cowork && n.startsWith('rmcp_')) return mcpCall(n, a);
     if (o.cowork && n === 'ask_user') {
@@ -192,7 +192,7 @@ async function turn(o, before) {
       if (ans == null) return 'The user did not take over the browser in time. Continue without it if you can, or explain what the user must do.';
       return 'The user finished in the browser (e.g. logged in). Current page:\n' + await BROWSER.browserTool({ action: 'read' }, ROOT).catch(e => 'Error: ' + e.message);
     }
-    if (o.cowork && BROWSER && n === 'browser') return BROWSER.browserTool(a, ROOT, rel => events.push({ type: 'shot', path: rel, t: Date.now() }));
+    if (o.cowork && BROWSER && n === 'browser') return BROWSER.browserTool(a, ROOT, rel => events.push({ type: 'shot', path: rel, t: Date.now() }), c?.agent);
     if (n === 'connectors') return hub.run(a);
     if (n === 'make_plugin') { // ปลั๊กอินที่ AI สร้าง: สกิล/คำสั่งลัดเข้าบัญชีผู้ใช้ (งานถัดไปใช้ได้เลย) · MCP ทำได้เฉพาะแอปคอม
       let p; try { p = normalizePlugin(a); } catch (x) { return 'Error: ' + x.message; }
@@ -251,7 +251,7 @@ http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/answer' && req.method === 'POST') { const b = await body(req), f = asks.get(String(b.id)); if (f) { asks.delete(String(b.id)); f(String(b.text || '').slice(0, 4000)); } return json(res, f ? 200 : 404, { ok: !!f }); }
-    if (u.pathname === '/live' && req.method === 'GET') { const s = BROWSER && await BROWSER.liveShot(String(u.searchParams.get('id') || '')).catch(() => null); if (!s) return json(res, 404, { error: 'not live' }); res.writeHead(200, { 'content-type': 'image/jpeg', 'x-url': encodeURIComponent(s.url).slice(0, 1500), 'cache-control': 'no-store' }); return res.end(s.img); }
+    if (u.pathname === '/live' && req.method === 'GET') { const s = BROWSER && await BROWSER.liveShot(String(u.searchParams.get('id') || '')).catch(() => null); if (!s) return json(res, 404, { error: 'not live' }); res.writeHead(200, { 'content-type': 'image/jpeg', 'x-url': encodeURIComponent(s.url).slice(0, 1500), 'x-cursors': encodeURIComponent(JSON.stringify(s.cursors || [])), 'cache-control': 'no-store' }); return res.end(s.img); }
     if (u.pathname === '/live' && req.method === 'POST') { const b = await body(req); const ok = BROWSER && await BROWSER.liveInput(String(b.id || ''), b).catch(() => false); return json(res, ok ? 200 : 404, { ok: !!ok }); }
     if (u.pathname === '/takeover' && req.method === 'POST') { // ลูกค้ากด "ให้ฉันทำเอง" / "AI ทำต่อ" ระหว่างดูจอสด
       const b = await body(req); if (!BROWSER || job?.status !== 'running' || !job.cowork) return json(res, 409, { error: 'not running' });

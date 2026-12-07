@@ -231,7 +231,7 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (r[2] === '/live') { // ผู้ใช้ควบคุมเบราว์เซอร์ในเครื่องของงาน (เฉพาะตอน AI ส่งต่อ · ภาพหน้าจอ / คลิก พิมพ์ เลื่อน)
     if (t.status !== 'running' || !env.AGENTBOX) return err('งานนี้ไม่ได้รอให้คุณใช้เบราว์เซอร์', 409);
     const hid = String(url.searchParams.get('id') || '').slice(0, 40), stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
-    if (M === 'GET') { const x = await stub.fetch('https://box/live?id=' + encodeURIComponent(hid)); return x.ok ? new Response(x.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-url': x.headers.get('x-url') || '' } }) : err('หน้าจอเบราว์เซอร์ปิดแล้ว', 404); }
+    if (M === 'GET') { const x = await stub.fetch('https://box/live?id=' + encodeURIComponent(hid)); return x.ok ? new Response(x.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-url': x.headers.get('x-url') || '', 'x-cursors': x.headers.get('x-cursors') || '' } }) : err('หน้าจอเบราว์เซอร์ปิดแล้ว', 404); }
     if (M === 'POST') { const b = await req.json().catch(() => ({})), x = await stub.fetch('https://box/live', { method: 'POST', body: JSON.stringify({ ...b, id: hid }) }); return x.ok ? json({ ok: true }) : err('ส่งคำสั่งไม่ได้ (หมดเวลาแล้ว?)', 409); }
   }
   if (r[2] === '/stop' && M === 'POST' && t.status === 'queued') { await DB.prepare("UPDATE cowork_tasks SET status='error', pending=NULL, error='ยกเลิกคิวแล้ว' WHERE id=?").bind(t.id).run(); await appendEvents(env, t.id, [{ type: 'end', status: 'error', error: 'ยกเลิกคิวแล้ว', t: Date.now() }]); return json({ ok: true }); }
