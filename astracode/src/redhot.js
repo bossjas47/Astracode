@@ -172,7 +172,10 @@ export async function syncRedHot(env) {
 export async function adultV1(req, env, k) {
   const { V1_CORS } = await import('./api.js'), out = (d, st = 200) => json(d, st, V1_CORS);
   if (req.method !== 'POST') return out({ error: { message: 'method not allowed' } }, 405);
-  if (!/^Cloud Agent/.test(k.kname || '')) return out({ error: { message: 'Adult media is available only inside Kyber Harness tasks that use an Uncen model.', type: 'permission_error' } }, 403);
+  const { dayCapHit } = await import('./billing.js');
+  // ชื่อ key อย่างเดียวปลอมได้: ต้องเป็น key ของงาน Harness ที่ระบบสร้างเองด้วย
+  if (!/^Cloud Agent/.test(k.kname || '') || !await env.DB.prepare('SELECT 1 FROM cowork_tasks WHERE key_id=? AND user_id=?').bind(k.kid, k.id).first()) return out({ error: { message: 'Adult media is available only inside Kyber Harness tasks that use an Uncen model.', type: 'permission_error' } }, 403);
+  if (await dayCapHit(env, k.id)) return out({ error: { message: 'Daily wallet limit reached (set on the account page).', type: 'insufficient_quota' } }, 429);
   const b = await req.json().catch(() => ({}));
   try { const r = await createAdult(env, { id: k.id }, b, { userText: b.user_text || '' }); return out({ id: String(r.id), object: r.kind, status: 'processing', duration: r.sec, resolution: r.res, charged_thb: r.price }); }
   catch (x) { return out({ error: { message: x.message, type: x.consent ? 'consent_required' : x.minor ? 'content_policy' : 'adult_error' } }, x.status || 500); }

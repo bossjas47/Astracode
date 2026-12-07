@@ -519,6 +519,8 @@ test('context guard: a very long agent history gets old tool results trimmed bef
 test('/v1/plugins: an agent saves skills and commands for its user, reads them back, replaces by name; secrets refused', async () => {
   const { t, v1, u } = await setup();
   const body = { name: 'team-review', title: 'รีวิวทีม', skills: [{ name: 'review', content: 'check nulls' }], commands: [{ name: 'weekly', text: 'สรุปงาน' }] };
+  assert.equal((await v1('/v1/plugins', body)).status, 403, 'an ordinary key cannot plant plugins'); assert.equal((await v1('/v1/mcp/tools')).status, 403);
+  t.DB.raw.exec("UPDATE api_keys SET name='Desktop Agent'");
   const r = await v1('/v1/plugins', body); assert.equal(r.status, 200); assert.equal(r.d.skills, 1);
   const g = await v1('/v1/plugins'); assert.equal(g.d.plugins[0].name, 'team-review'); assert.equal(g.d.plugins[0].commands[0].name, 'weekly');
   await v1('/v1/plugins', { ...body, skills: [{ name: 'review2', content: 'v2' }] });

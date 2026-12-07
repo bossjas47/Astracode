@@ -2,7 +2,7 @@
 // token ของแพ็ก นับเป็น token ขาเข้าของ "โมเดลอ้างอิง" (ref_model) · ใช้กับโมเดลอื่นในแพ็กได้ตามสัดส่วนราคา (ถูกกว่า = ได้ token มากกว่า)
 // ขาออก/cache หักตามราคาจริงของแต่ละโมเดล เพราะเครดิตเก็บเป็นบาทต้นทุน (แบบเดียวกับเครดิตเฉพาะโมเดลที่แอดมินแจก)
 import { grantModelCredit, modelCredits } from './credits.js';
-import { json } from './core.js';
+import { BUSY_MSG, json, walletBusy, walletIdle } from './core.js';
 import { getSetting, priceOf } from './billing.js';
 
 const T = 'CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, compare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)';
@@ -94,7 +94,8 @@ export async function buyPack(env, u, id) {
   if (!p || !x) return { error: 'ไม่พบแพ็กนี้ หรือปิดขายแล้ว', status: 404 };
   const models = ids(p.models).filter(i => mm.get(i)?.active); if (!models.length) return { error: 'โมเดลในแพ็กนี้ปิดใช้งานอยู่', status: 409 };
   const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first())?.balance || 0;
-  const now = Date.now(), took = await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(p.price, u.id).first(); // ตัดเงินแบบ atomic
+  const now = Date.now(), took = await env.DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(p.price, u.id).first(); // ตัดเงินแบบ atomic
+  if (!took && await walletBusy(env, u.id)) return { error: BUSY_MSG, status: 409 };
   if (!took) return { error: `ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${p.price})`, status: 402, need: r2(p.price - bal) };
   try {
     await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -p.price, took.balance, 'tokenpack', `แพ็ก ${p.name}`, now).run();

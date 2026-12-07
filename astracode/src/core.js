@@ -146,6 +146,12 @@ export async function limitedInfo(env, key, max, ms) {
     ON CONFLICT(key) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n, reset`).bind(key, now + ms, now).first();
   return { over: r.n > max, n: r.n, reset: r.reset };
 }
+// คำขอ AI ที่กำลังรันตัดเงินหลังตอบ: ระหว่างนั้นห้ามย้ายยอด Wallet ออกทางอื่น (ของขวัญ ซื้อแพ็ก/แพลน รีเซ็ตลิมิต) ไม่งั้นใช้ยอดเดียวกันได้สองรอบ
+// ใส่ใน WHERE ของคำสั่งตัดเงิน ให้เช็กกับตัดเป็นคำสั่งเดียว · ชื่อล็อกต้องตรงกับ chatSlots (ai.js) และ walletlock (api.js: WALLET_SLOTS = 8)
+const busyKeys = uid => [0, 1, 2].flatMap(i => [`chatlock:${+uid}${i ? ':s' + i : ''}`, `chatlock:${+uid}:e${i}`]).concat(Array.from({ length: 8 }, (_, i) => `walletlock:${+uid}${i ? ':' + i : ''}`));
+export const walletIdle = (uid, now = Date.now()) => `NOT EXISTS (SELECT 1 FROM rate WHERE reset>${+now} AND key IN (${busyKeys(uid).map(k => `'${k}'`).join(',')}))`;
+export const walletBusy = async (env, uid) => !!await env.DB.prepare(`SELECT 1 x WHERE NOT ${walletIdle(uid)}`).first();
+export const BUSY_MSG = 'มีคำขอ AI กำลังทำงานและใช้ยอด Wallet อยู่ รอให้ตอบเสร็จแล้วลองใหม่';
 export const unlimit = (env, key) => env.DB.prepare('DELETE FROM rate WHERE key=?').bind(key).run();
 
 export async function getUser(req, env) {

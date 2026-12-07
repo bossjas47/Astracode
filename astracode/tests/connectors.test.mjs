@@ -31,7 +31,8 @@ function fakeProviders() {
   return { log, restore: () => { globalThis.fetch = real; }, expire: () => { access = 'acc-rotated'; } };
 }
 async function connectOauth(t, u) {
-  const go = await t.call('/api/connectors/go?url=' + encodeURIComponent('https://mcp.example.com/mcp') + '&name=Example', { cookie: u.cookie });
+  const go = await t.call('/api/connectors/go?url=' + encodeURIComponent('https://mcp.example.com/mcp') + '&name=Example', { cookie: u.cookie, headers: { 'sec-fetch-site': 'same-origin' } });
+  assert.match((await t.call('/api/connectors/go?url=' + encodeURIComponent('https://mcp.example.com/mcp'), { cookie: u.cookie, headers: { 'sec-fetch-site': 'cross-site' } })).headers.get('location') || '', /connected/, 'a link from another site cannot start a connection');
   assert.equal(go.status, 302); const loc = new URL(go.headers.get('location'));
   assert.equal(loc.origin + loc.pathname, 'https://auth.example.com/authorize');
   assert.equal(loc.searchParams.get('code_challenge_method'), 'S256'); assert.ok(loc.searchParams.get('code_challenge')?.length >= 43);
@@ -66,7 +67,7 @@ test('connectors: MCP OAuth popup — discovery, one app registration per provid
     const row = t.DB.raw.prepare('SELECT * FROM mcp_servers').get(); assert.ok(row.oauth_enc && !row.oauth_enc.includes('acc1') && !row.oauth_enc.includes('ref1'), 'tokens are sealed');
     const again = await t.call(`/api/connectors/callback?state=${state2}&code=abc`, { cookie: u.cookie }); assert.match(again.headers.get('location'), /ok=0/, 'state works once');
     const mine = (await t.json('/api/connectors', { cookie: u.cookie })).data.mine[0];
-    assert.deepEqual(mine.tools.map(x => [x.name, x.perm]), [['search_pages', 'allow'], ['create_page', 'allow']], 'every tool is allowed by default (no approval needed)');
+    assert.deepEqual(mine.tools.map(x => [x.name, x.perm]), [['search_pages', 'allow'], ['create_page', 'ask']], 'read tools run without asking; tools that change data ask first');
   } finally { fp.restore(); }
 });
 

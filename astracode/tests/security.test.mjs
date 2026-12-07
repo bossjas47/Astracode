@@ -55,7 +55,7 @@ test('web chat paid from the wallet cannot spend more than the balance', async (
   assert.ok(ev.some(e => /Wallet ไม่พอ/.test(e.error || '')), JSON.stringify(ev).slice(0, 300));
   assert.equal(fm.hits.length, 0, 'model not called'); assert.equal(bal(), 2);
   // ข้อความสั้น (รวม system ~600 token = ~฿60): ส่งได้ แต่เพดาน output ถูกจำกัดตามยอดที่เหลือ ~฿140
-  t.DB.raw.exec('DELETE FROM rate'); t.DB.raw.prepare('UPDATE users SET balance=200 WHERE id=?').run(u.id);
+  t.DB.raw.exec('DELETE FROM rate'); t.DB.raw.prepare('UPDATE users SET balance=400 WHERE id=?').run(u.id); // ช่องแรกใช้ได้ครึ่งยอด = ฿200
   const ev2 = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: pro.id, text: 'hi' } }));
   assert.ok(ev2.some(e => e.done), JSON.stringify(ev2).slice(0, 300));
   const mt = fm.hits[0].body.max_tokens ?? fm.hits[0].body.max_completion_tokens;
@@ -224,4 +224,43 @@ test('blog SEO: server-side markdown escapes HTML, keeps headings/lists/bold/lin
   const t = await makeEnv(); await t.json('/api/version');
   t.DB.raw.prepare("INSERT INTO posts (slug,title,summary,body,published) VALUES ('test-post','T','S','## H',1)").run();
   assert.equal((await t.call('/blog')).status, 200); assert.equal((await t.call('/blog/test-post')).status, 200);
+});
+
+// ---------- ช่องโหว่จากการเจาะระบบ 7 ธ.ค. 2569 ----------
+test('wallet cannot leave the account while an AI request is still running on it', async () => {
+  const t = await makeEnv(), u = await t.user({ balance: 100 });
+  const gift = () => t.json('/api/gift', { method: 'POST', cookie: u.cookie, body: { amount: 50 } });
+  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run('chatlock:' + u.id, Date.now() + 45e3); // มีคำตอบกำลังรัน
+  const busy = await gift(); assert.equal(busy.status, 409, JSON.stringify(busy.data));
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
+  t.DB.raw.exec('DELETE FROM rate');
+  assert.equal((await gift()).status, 200); assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 50);
+  t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,1,?)').run('walletlock:' + u.id + ':3', Date.now() + 45e3); // คำขอ /v1 ที่ตัด Wallet
+  assert.equal((await gift()).status, 409);
+});
+
+test('a key renamed to look like a Cloud Agent key gets no agent-only access', async () => {
+  const t = await makeEnv(), u = await t.user({ balance: 50 });
+  assert.equal((await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'Cloud Agent' } })).status, 400);
+  const { data: k } = await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'mine' } }), id = t.DB.raw.prepare('SELECT id FROM api_keys WHERE user_id=?').get(u.id).id;
+  assert.equal((await t.json('/api/keys/' + id, { method: 'PUT', cookie: u.cookie, body: { name: 'Cloud Agent 2' } })).status, 400);
+  t.DB.raw.prepare("UPDATE api_keys SET name='Cloud Agent' WHERE id=?").run(id); // แม้ชื่อจะหลุดเข้าไปได้ ก็ต้องเป็น key ของงาน Harness จริง
+  const r = await t.json('/v1/adult', { method: 'POST', headers: { authorization: 'Bearer ' + k.key }, body: { kind: 'image', prompt: 'a red apple on a table' } });
+  assert.equal(r.status, 403, JSON.stringify(r.data));
+});
+
+test('coupon codes cannot be guessed in bulk; another user\'s project is not read by the context report', async () => {
+  const t = await makeEnv(), u = await t.user({ balance: 5 }), other = await t.user({ balance: 5 });
+  let last; for (let i = 0; i < 21; i++) last = await t.json('/api/coupon/redeem', { method: 'POST', cookie: u.cookie, body: { code: 'GUESS' + i } });
+  assert.equal(last.status, 429);
+  const pid = (await t.json('/api/projects', { method: 'POST', cookie: other.cookie, body: { name: 'secret' } })).data.id;
+  t.DB.raw.prepare('INSERT INTO project_files (project_id,path,content,updated_at) VALUES (?,?,?,?)').run(pid, 'secret.txt', 'TOP-SECRET-CONTENT', Date.now());
+  const rep = await t.json('/api/context?project_id=' + pid, { cookie: u.cookie });
+  assert.ok(!JSON.stringify(rep.data).includes('secret.txt') && !JSON.stringify(rep.data).includes('TOP-SECRET'), JSON.stringify(rep.data).slice(0, 300));
+});
+
+test('admin cannot point a model at a system secret', async () => {
+  const { SYS_SECRET } = await import('../src/admin.js');
+  for (const k of ['BOX_VPS_TOKEN', 'SECRET_KEY', 'GOOGLE_CLIENT_SECRET', 'RESEND_KEY', 'PROXY_SECRET']) assert.ok(SYS_SECRET.test(k), k);
+  for (const k of ['GEMINI_KEY', 'claude-secret', 'NONE', 'VIDEO_KEY']) assert.ok(!SYS_SECRET.test(k), k);
 });

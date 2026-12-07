@@ -37,7 +37,7 @@ let me = null, installEvt = null, site = {};
 const biLang = v => typeof v === 'string' ? (v.includes(' || ') ? v.split(' || ')[window.LANG === 'en' ? 1 : 0].trim() : v)
   : Array.isArray(v) ? v.map(biLang) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, biLang(x)])) : v;
 // ?next= ต้องเป็นเส้นทางในเว็บเราเท่านั้น (กัน open redirect เช่น //evil.com, https://evil.com, /\evil.com)
-const safeNext = n => /^\/(?![\/\\])/.test(String(n || '')) ? n : '/chat';
+const safeNext = n => /^\/(?![\/\\])/.test(String(n || '')) && !/[\x00-\x20\\]/.test(n) ? n : '/chat'; // เบราว์เซอร์ตัด tab/newline ออกจาก URL: "/\t/evil" จะกลายเป็น "//evil"
 // แถบที่เลื่อนข้างได้ (ซ่อน scrollbar): หมุนล้อเมาส์ = เลื่อนซ้าย-ขวา · เดิมบนคอมเลื่อนไม่ได้เลย (ได้แค่ทัชแพด/จอสัมผัส)
 if (typeof document !== 'undefined') document.addEventListener('wheel', e => {
   if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;

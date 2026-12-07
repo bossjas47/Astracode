@@ -1,5 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
-import { DAY, err, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
+import { BUSY_MSG, walletBusy, walletIdle, DAY, err, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
 // ---------- slip ----------
@@ -416,8 +416,8 @@ async function pay0(req, env, u) {
   if (await limited(env, 'pay:' + u.id, 5, 3600e3)) return err('ส่งสลิปบ่อยเกินไป รอ 1 ชั่วโมง', 429);
   if (kind === 'plan' && fd.get('wallet') === '1' && amount > 0) { // จ่ายด้วยเงินใน Wallet: เปิดแพลนทันที
     if (!await claimCoupon(env, coupon?.code, u.id)) return err('คูปองใช้ไม่ได้หรือหมดอายุ');
-    const left = await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?,4) WHERE id=? AND balance>=? RETURNING balance').bind(amount, u.id, amount).first(); // ตัดเงินแบบ atomic กันกดซ้ำพร้อมกัน
-    if (!left) { await releaseCoupon(env, coupon?.code, u.id); return err('ยอดเงินใน Wallet ไม่พอ'); }
+    const left = await env.DB.prepare(`UPDATE users SET balance=ROUND(balance-?,4) WHERE id=? AND balance>=? AND ${walletIdle(u.id)} RETURNING balance`).bind(amount, u.id, amount).first(); // ตัดเงินแบบ atomic กันกดซ้ำพร้อมกัน
+    if (!left) { await releaseCoupon(env, coupon?.code, u.id); return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('ยอดเงินใน Wallet ไม่พอ'); }
     let p = null;
     try { // เงินถูกหักแล้ว: ขั้นใดล้ม ต้องคืนเงินและคืนสิทธิ์คูปอง ไม่ให้ผู้ใช้เสียเงินโดยไม่ได้แพลน
       await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -amount, left.balance, 'plan', plan.name, Date.now()).run();

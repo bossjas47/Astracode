@@ -3,7 +3,7 @@
 // token เก็บแบบเข้ารหัส (seal) และต่ออายุเองก่อนหมด / เมื่อเซิร์ฟเวอร์ตอบ 401
 import { err, json, rand, same, userErr } from './core.js';
 import { seal, unseal } from './projects.js';
-import { isSafeMcpUrl, mcpSync, mcpCall } from './ai.js';
+import { isSafeMcpUrl, mcpSync, mcpCall, READ_NAME } from './ai.js';
 import { GOOGLE_URL } from './google.js';
 import { getSettings, origin } from './billing.js';
 
@@ -135,7 +135,7 @@ const b64url = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/
 const parseTools = sv => { try { return JSON.parse(sv.tools_json || '[]'); } catch { return []; } };
 const parsePerms = sv => { try { return JSON.parse(sv.perms_json || '{}') || {}; } catch { return {}; } };
 // สิทธิ์ของเครื่องมือ: ผู้ใช้ตั้งเอง > ค่าเริ่มต้น = allow ทุกเครื่องมือ (AI ใช้ได้เต็มที่ไม่ต้องกดอนุญาต) · ตั้งเป็นถามก่อน/ห้ามใช้รายเครื่องมือได้
-export const permOf = (sv, t, perms = parsePerms(sv)) => perms[t.name] || 'allow';
+export const permOf = (sv, t, perms = parsePerms(sv)) => perms[t.name] || ((t.ro ?? READ_NAME.test(String(t.name || ''))) ? 'allow' : 'ask'); // เครื่องมือที่แก้/ส่งข้อมูลออก ต้องให้ผู้ใช้กดอนุญาต: ข้อความจากเว็บหรืออีเมลสั่ง AI ได้
 const rowOut = (sv, dir) => {
   const perms = parsePerms(sv), tools = parseTools(sv).map(t => ({ name: t.name, description: t.description || '', perm: permOf(sv, t, perms) }));
   const c = dir.find(x => x.slug === sv.connector) || (sv.url === GOOGLE_URL ? dir.find(x => x.slug === 'google') : null);
@@ -184,6 +184,9 @@ export async function connectorRoutes(req, env, url, path, M, u) {
   }
   // ป๊อปอัปเชื่อมต่อ: เปิดหน้านี้ในหน้าต่างใหม่ (ในเว็บเดียวกัน ป๊อปอัปไม่ถูกบล็อก และแอป Desktop เปิดในแอปพร้อมคุกกี้) → ไปหน้าล็อกอินของผู้ให้บริการ
   if (path === '/api/connectors/go' && M === 'GET') {
+    // GET ที่เพิ่ม connector: รับเฉพาะที่เปิดจากหน้าเว็บเราเอง (เว็บอื่นพาผู้ใช้มาที่ลิงก์นี้ไม่ได้)
+    const sfs = req.headers.get('sec-fetch-site'), ref = req.headers.get('referer') || '';
+    if (sfs ? sfs !== 'same-origin' : !ref.startsWith(base + '/')) return done(base, { ok: 0, error: 'เปิดการเชื่อมต่อจากหน้า Connectors ของ Kyber เท่านั้น' });
     const slug = url.searchParams.get('slug'), custom = url.searchParams.get('url');
     try {
       let target, name, conn = null;

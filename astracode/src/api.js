@@ -92,6 +92,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // สั่ง Agent จากมือถือ: แอป Desktop ส่งความคืบหน้า/คำถามขออนุญาตของแชตนี้ขึ้นมา แล้วรับคำตอบ/ข้อความที่พิมพ์จากมือถือกลับไป
     if (path === '/v1/cowork/file' || path === '/v1/cowork/memory' || path === '/v1/cowork/usage' || path === '/v1/transcribe') { const { coworkV1 } = await import('./cowork.js'); return coworkV1(req, env, k, path, new URL(req.url), out, fail); } // Kyber Harness: ไฟล์ใหญ่ (วิดีโอ) ตรงกับ R2 · ถอดเสียงพร้อมเวลา (ตัดคลิป)
     if (path === '/v1/remote/push' && req.method === 'POST') {
+      if (!isAgentKey) return fail('This endpoint is only for Kyber Desktop and Kyber Cloud keys.', 403, 'permission_error');
       const b = await req.json().catch(() => ({})), cid = +b.chat_id;
       if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
       await ensureRemote(env);
@@ -130,8 +131,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // Connector (Remote MCP ที่ลูกค้าเชื่อมไว้บนเว็บ เช่น Gmail/Notion ผ่าน Zapier/Composio): Agent ในแอปเรียกผ่านเซิร์ฟเวอร์ token ไม่ออกจากเซิร์ฟเวอร์
     if (path === '/v1/adult') { const { adultV1 } = await import('./redhot.js'); return adultV1(req, env, k); } // รูป/คลิป 18+ จาก Kyber Harness (เฉพาะ key Cloud Agent ของงานที่ใช้โมเดล Uncen)
     if (path.startsWith('/v1/videos')) { const { videoV1 } = await import('./video.js'); const r = await videoV1(req, env, k, path); if (r) return r; } // สร้างวิดีโอผ่าน API (Kyber Harness บนคลาวด์ / ลูกค้า API)
+    // connector, ปลั๊กอิน และ remote เป็นของแอป Kyber: key ที่ผู้ใช้เอาไปใส่เครื่องมืออื่นเข้าไม่ได้ (key หลุด = ไม่ถึงอีเมล/ไดรฟ์)
+    if (!isAgentKey && (path.startsWith('/v1/mcp/') || (path === '/v1/plugins' && req.method !== 'GET'))) return fail('This endpoint is only for Kyber Desktop and Kyber Cloud keys.', 403, 'permission_error');
     if (path === '/v1/mcp/tools' || (path === '/v1/mcp/call' && req.method === 'POST')) {
-      const ct = await connTools(env, k.id, { ids: (await env.DB.prepare('SELECT id FROM mcp_servers WHERE user_id=0 AND enabled=1').all().catch(() => ({ results: [] }))).results.map(x => x.id), prefix: 'rmcp_' });
+      const ct = await connTools(env, k.id, { askOk: false, ids: (await env.DB.prepare('SELECT id FROM mcp_servers WHERE user_id=0 AND enabled=1').all().catch(() => ({ results: [] }))).results.map(x => x.id), prefix: 'rmcp_' });
       const tools = ct.tools.map(t => { const x = ct.map.get(t.function.name); return { name: t.function.name, description: t.function.description, parameters: t.function.parameters, sv: x.sv, tool: x.name }; }); // ไม่รวมเครื่องมือที่ผู้ใช้ตั้ง "ห้ามใช้" · แอปถามผู้ใช้เองก่อนใช้
       if (path === '/v1/mcp/tools') return out({ tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })) });
       if (await limited(env, 'vmcp:' + k.kid, 300, 3600e3)) return fail('เรียก connector บ่อยเกินไป', 429, 'rate_limit_error');

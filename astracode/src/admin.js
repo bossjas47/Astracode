@@ -46,6 +46,8 @@ export async function realProfit(DB, from, now, walletSpent, cost) {
 }
 // วันเริ่มของช่วง N วันล่าสุด (เที่ยงคืนเวลาไทย) · ใช้เหมือนกันทั้งหน้าภาพรวมและหน้ากำไร ตัวเลขจึงตรงกัน
 export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / DAY) - days + 1) * DAY - BKK;
+// ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
+export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
   plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'description', 'sort', 'active'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
@@ -114,6 +116,7 @@ export async function admin(req, env, path, url, me) {
     }
     const b = await req.json();
     if (t === 'models') { // เลือกแบบเดียว: ตาม token หรือเหมาต่อ request
+      if (SYS_SECRET.test(String(b.key_name || ''))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้');
       b.bill = b.bill === 'request' ? 'request' : null;
       if (b.bill && !(+b.req_cost > 0)) return err('คิดต่อ request ต้องใส่ต้นทุนต่อ request มากกว่า 0');
       if (!b.bill) { b.req_cost = null; b.req_price = null; } // โหมด token ล้างค่าต่อ request ทิ้ง ไม่ค้างปนกัน
@@ -181,7 +184,9 @@ export async function admin(req, env, path, url, me) {
     if (!p) return err('คืนเงินได้เฉพาะรายการที่สำเร็จแล้ว', 404);
     await ctxAudit('refund payment', { id: p.id, amount: p.amount, user: p.user_id, wallet: !!b.wallet });
     const ref = 'payment#' + p.id;
-    if (p.kind === 'topup' || p.kind === 'pack') await walletAdd(env, p.user_id, -p.amount, 'refund', ref); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว) · แพ็ก: เครดิตแพ็กที่ได้ไปยังอยู่ (แอดมินยกเลิกเองในหน้าผู้ใช้ได้)
+    if (p.kind === 'topup' || p.kind === 'pack') await walletAdd(env, p.user_id, -p.amount, 'refund', ref);
+    const fb = p.kind === 'topup' && await DB.prepare("SELECT amount FROM wallet_tx WHERE user_id=? AND kind='first_bonus' AND ref=?").bind(p.user_id, ref).first(); // โบนัสเติมครั้งแรกของรายการนี้: คืนเงินแล้วต้องดึงโบนัสกลับด้วย
+    if (fb?.amount > 0) await walletAdd(env, p.user_id, -fb.amount, 'refund', ref + ' (โบนัสเติมครั้งแรก)'); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว) · แพ็ก: เครดิตแพ็กที่ได้ไปยังอยู่ (แอดมินยกเลิกเองในหน้าผู้ใช้ได้)
     else {
       const now = Date.now(), pl = await DB.prepare('SELECT seats FROM plans WHERE id=?').bind(p.plan_id).first();
       if (pl?.seats > 1) await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run();
@@ -304,7 +309,7 @@ export async function admin(req, env, path, url, me) {
   }
   if (path === '/api/admin/settings') {
     if (M === 'PUT') await ctxAudit('update settings', Object.keys(await req.clone().json()));
-    if (M === 'PUT') { const b = await req.json(), q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
+    if (M === 'PUT') { const b = await req.json(); if (Object.keys(b).some(k => /key_name$/.test(k) && SYS_SECRET.test(String(b[k] || '')))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้'); const q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
     const rows = (await DB.prepare('SELECT * FROM settings').all()).results;
     return json({ ...Object.fromEntries(rows.filter(x => !['google_client_secret', 'admin_gate', 'box_vps_token'].includes(x.key)).map(x => [x.key, x.value])), google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });

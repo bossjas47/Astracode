@@ -274,7 +274,7 @@ PAGES.account = async function account() {
   });
   $('#taddf')?.addEventListener('submit', async e => {
     e.preventDefault();
-    try { await api('/team/add', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast('เพิ่มสมาชิกแล้ว', 'ok'); boot(); }
+    try { const r = await api('/team/invite', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast(r.sent ? 'ส่งคำเชิญแล้ว สมาชิกต้องกดรับเอง' : 'ยังส่งอีเมลไม่ได้ ให้ส่งรหัสเชิญทีมแทน', r.sent ? 'ok' : 'bad'); boot(); }
     catch (x) { toast(x.message, 'bad'); }
   });
   $('#tinvf')?.addEventListener('submit', async e => {

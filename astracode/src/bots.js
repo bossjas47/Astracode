@@ -93,7 +93,7 @@ export async function widgetServe(req, env, url, path, M) {
     else await env.DB.prepare('INSERT INTO bot_convos (bot_id,sid,msgs,lead,page,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').bind(bot.id, b.sid, '[]', JSON.stringify(lead), page, now, now).run();
     const owner = await env.DB.prepare('SELECT email FROM users WHERE id=?').bind(bot.user_id).first();
     const last = conv ? JSON.parse(conv.msgs || '[]').slice(-6).map(x => `${x.role === 'user' ? 'ลูกค้า' : 'บอท'}: ${esc(x.content)}`).join('<br>') : '';
-    if (owner) await mail(env, owner.email, `ลูกค้าทิ้งข้อมูลติดต่อ · ${bot.name}`, mailBox('มีลูกค้ารอให้ติดต่อกลับ', `<b>${esc(lead.name || 'ไม่ระบุชื่อ')}</b> · ${esc(lead.contact)}${lead.note ? '<br>' + esc(lead.note) : ''}${last ? '<br><br>' + last : ''}`, 'ดูในหลังร้าน', siteUrl(env) + '/bots')).catch(() => {});
+    if (owner && !await limited(env, 'botleadmail:' + bot.id, 50, 864e5)) await mail(env, owner.email, `ลูกค้าทิ้งข้อมูลติดต่อ · ${bot.name}`, mailBox('มีลูกค้ารอให้ติดต่อกลับ', `<b>${esc(lead.name || 'ไม่ระบุชื่อ')}</b> · ${esc(lead.contact)}${lead.note ? '<br>' + esc(lead.note) : ''}${last ? '<br><br>' + last : ''}`, 'ดูในหลังร้าน', siteUrl(env) + '/bots')).catch(() => {});
     return cj({ ok: true });
   }
   // แชต

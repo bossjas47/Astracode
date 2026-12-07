@@ -299,7 +299,11 @@ async function chatView(id) {
   t.oninput = () => { estSoon(); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; clearTimeout(chat.draftT); chat.draftT = setTimeout(() => draft.set(t.value), 400); };
   const dft = draft.get(); if (dft && !t.value) { t.value = dft; setTimeout(() => t.oninput(), 0); } // ร่างที่พิมพ์ค้างไว้ (รีเฟรช/สลับแชต/แอปรีโหลด) ไม่หาย
   const skTok = qs().get('skill'); // เปิดจากลิงก์แชร์ Skill: นำเข้าแล้วเปิดใช้ทันที
-  if (skTok) api('/skills/import', { method: 'POST', body: { token: skTok } }).then(async s => { await loadSkills(true); if (!chat.skills.includes(s.id) && chat.skills.length < 3) chat.skills.push(s.id); localStorage.setItem('skills', JSON.stringify(chat.skills)); skillModel(s); modelUI(); toast(`เพิ่ม Skill "${s.name}" แล้ว`, 'ok'); }).catch(x => toast(x.message, 'bad'));
+  if (skTok) api('/skills/import', { method: 'POST', body: { token: skTok, peek: true } }).then(async p => {
+    history.replaceState(null, '', location.pathname); // รีเฟรชแล้วไม่ถามซ้ำ
+    if (!await confirmSheet(`Skill คือคำสั่งที่ AI จะทำตามทุกครั้งที่เปิดใช้ อ่านก่อนเพิ่ม\n\n${p.name}\n${p.description || ''}\n\n${p.content}${p.size > p.content.length ? '\n…' : ''}`, { title: 'เพิ่ม Skill จากลิงก์?', ok: 'Add skill' })) return null;
+    return api('/skills/import', { method: 'POST', body: { token: skTok } });
+  }).then(async s => { if (!s) return; await loadSkills(true); if (!chat.skills.includes(s.id) && chat.skills.length < 3) chat.skills.push(s.id); localStorage.setItem('skills', JSON.stringify(chat.skills)); skillModel(s); modelUI(); toast(`เพิ่ม Skill "${s.name}" แล้ว`, 'ok'); }).catch(x => toast(x.message, 'bad'));
   const shared = [qs().get('title'), qs().get('text'), qs().get('url')].filter(Boolean).join('\n'); // ข้อความที่แชร์มาจากแอปอื่น (manifest share_target)
   if (shared && !qs().get('id')) { t.value = shared.slice(0, 20000); setTimeout(() => t.oninput(), 0); }
   const shf = (qs().get('shared') || '').match(/^([0-9a-f]{16})\.([1-4])$/); // ไฟล์ที่แชร์มาจากแอปอื่น: ดึงมาแนบในแชตใหม่

@@ -345,7 +345,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
     if (rawAnthropic && Array.isArray(rawAnthropic.messages) && rawAnthropic.messages.length) {
       const clone = x => JSON.parse(JSON.stringify(x));
       body.messages = clone(rawAnthropic.messages);
-      if (Array.isArray(rawAnthropic.tools) && rawAnthropic.tools.length && toolChoice !== 'none') body.tools = clone(rawAnthropic.tools); else if (!Array.isArray(rawAnthropic.tools)) delete body.tools;
+      const rawTools = Array.isArray(rawAnthropic.tools) ? rawAnthropic.tools.filter(t => !/^(web_search|web_fetch|code_execution|mcp_toolset)/.test(String(t?.type || ''))) : null; // เครื่องมือที่รันฝั่งผู้ให้บริการคิดเงินต่อครั้งและเราไม่ได้นับ
+      if (rawTools?.length && toolChoice !== 'none') body.tools = clone(rawTools); else if (!rawTools || !rawTools.length) delete body.tools;
       if (rawAnthropic.tool_choice) body.tool_choice = clone(rawAnthropic.tool_choice);
       const marks = [], walk = (x, path) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.cache_control) marks.push(x); for (const k of Object.keys(x)) if (k !== 'cache_control' && typeof x[k] === 'object') walk(x[k]); } };
       walk(body.messages); walk(body.tools || []);
@@ -1169,6 +1170,7 @@ export async function runChat(env, J, send, st) {
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
+  let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
@@ -1178,11 +1180,13 @@ export async function runChat(env, J, send, st) {
     const fit = fitContext(system, msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
     if (overflow) { // จ่ายจาก Wallet (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
-      const pr = await priceOf(env, model), budget = Math.max(0, +u.balance || 0) / (J.eph ? 3 : 1);
+      // ยอดจริงตอนเริ่มตอบ (ไม่ใช่ตอนล็อกอิน) · ตอบพร้อมกันหลายช่อง: ช่องแรกได้ครึ่ง ช่องที่เหลือช่องละ 1/4 รวมไม่เกินยอด (แบบเดียวกับ /v1) · เดิมทุกช่องได้เต็มยอด
+      walletBal ??= Math.max(0, +(await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first().catch(() => null))?.balance || 0);
+      const pr = await priceOf(env, model), budget = walletBal * (J.eph ? 1 / 3 : J.lock === chatSlots(u.id)[0] ? 0.5 : 0.25);
       const spent = usage ? (pr.req > 0 ? pr.req : (usage.fresh * pr.in + usage.read * pr.cache + usage.write * pr.write + usage.out * pr.out) / 1e6) : 0;
       const room = pr.req > 0 ? (round ? 1 : budget - pr.req) : budget - spent - fit.used * pr.in / 1e6; // ประมาณ input ด้วยราคาเต็ม (ไม่หัก cache) เผื่อไว้
       if (room < 0 || (!(pr.req > 0) && room * 1e6 / Math.max(pr.out, 1e-9) < 64)) {
-        if (!round) await send({ error: `ยอดเงินใน Wallet ไม่พอสำหรับข้อความนี้ (ประมาณ ฿${Math.max(0.01, budget - room).toFixed(2)} · มี ฿${budget.toFixed(2)}) เติมเงิน ย่อแชต หรือเลือกโมเดลที่ถูกกว่า` });
+        if (!round) await send({ error: `ยอดเงินใน Wallet ไม่พอสำหรับข้อความนี้ (ประมาณ ฿${Math.max(0.01, budget - room).toFixed(2)} · ใช้ได้ ฿${budget.toFixed(2)} จากยอด ฿${walletBal.toFixed(2)} กันไว้ให้คำตอบที่รันพร้อมกัน) เติมเงิน ย่อแชต หรือเลือกโมเดลที่ถูกกว่า` });
         break;
       }
       if (!(pr.req > 0)) wMax = Math.max(64, Math.floor(room * 1e6 / Math.max(pr.out, 1e-9)));

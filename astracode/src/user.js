@@ -1,6 +1,6 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
-import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
+import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
@@ -90,7 +90,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json().catch(() => ({})); if (!RESET_PCTS.includes(+b.pct)) return err('เลือก 25, 50, 75 หรือ 100%');
     const q = quote(+b.pct); if (!(q.units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ไม่ต้องรีเซ็ต');
     if (b.price != null && +b.price !== q.price) return err('ราคาเปลี่ยนแล้ว (ลิมิตที่ใช้ไปเปลี่ยน) ลองใหม่อีกครั้ง', 409);
-    const paid = await DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(q.price, u.id).first();
+    const paid = await DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(q.price, u.id).first();
+    if (!paid && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
     if (!paid) return err(`ยอดใน Wallet ไม่พอ (ต้องใช้ ฿${q.price})`, 402);
     const now = Date.now(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null;
     await DB.batch([
@@ -222,8 +223,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!(amount >= 20 && amount <= 50000)) return err('ยอดของขวัญต้องอยู่ระหว่าง ฿20–฿50,000');
     if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return err('อีเมลผู้รับไม่ถูกต้อง');
     if (to && await limited(env, 'giftmail:' + u.id, 10, DAY)) return err('ส่งของขวัญทางอีเมลได้วันละ 10 ครั้ง', 429);
-    const took = await DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(amount, u.id).first(); // ตัดแบบ atomic กันยอดติดลบ
-    if (!took) return err('ยอดเงินใน Wallet ไม่พอ', 402);
+    const took = await DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(amount, u.id).first(); // ตัดแบบ atomic กันยอดติดลบ
+    if (!took) return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('ยอดเงินใน Wallet ไม่พอ', 402);
     const code = 'GIFT-' + rand(6).toUpperCase();
     try {
       await DB.batch([DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -amount, took.balance, 'gift', code, Date.now()),
@@ -260,6 +261,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     return json({ balance: u.balance, ref_code: u.ref_code, referred: ref.n, referred_paid: ref.paid || 0, ref12: r12?.on ? r12 : null, bonus: off ? 0 : +(await getSetting(env, 'referral_bonus')) || 0, aff_pct: off ? 0 : +(await getSetting(env, 'aff_pct')) || 0, aff_total: (await DB.prepare("SELECT COALESCE(SUM(amount),0) n FROM wallet_tx WHERE user_id=? AND kind='affiliate'").bind(u.id).first()).n,
       tx: (await DB.prepare('SELECT amount,balance_after,kind,ref,created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(u.id).all()).results });
   }
+  if ((path === '/api/coupon/check' || path === '/api/coupon/redeem') && M === 'POST' && await limited(env, 'coupon:' + u.id, 20, 3600e3)) return err('ลองโค้ดคูปองบ่อยเกินไป ลองใหม่ในอีก 1 ชั่วโมง', 429); // กันเดาโค้ด
   if (path === '/api/coupon/check' && M === 'POST') {
     const b = await req.json(), plan = await DB.prepare('SELECT * FROM plans WHERE id=?').bind(b.plan_id).first();
     const c = await couponFor(env, u, b.code, 'plan'); if (!c) return err('ใส่โค้ดคูปอง');
@@ -290,7 +292,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (M === 'POST' && !((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
     if (M === 'POST' && (await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n >= 10) return err('สร้าง key ได้สูงสุด 10 อัน');
-    const kb = await req.json(), name = String(kb.name || 'default').trim().slice(0, 40) || 'default', key = 'sk-astra-' + rand(24), days = Math.min(3650, Math.max(0, Math.floor(+kb.days) || 0)); // days = อายุ key (0 = ไม่หมดอายุ)
+    const kb = await req.json(), name = String(kb.name || 'default').trim().slice(0, 40) || 'default';
+    if (/^\s*cloud agent/i.test(name)) return err('ชื่อ "Cloud Agent" สงวนไว้ให้ key ชั่วคราวของ Kyber Cloud');
+    const key = 'sk-astra-' + rand(24), days = Math.min(3650, Math.max(0, Math.floor(+kb.days) || 0)); // days = อายุ key (0 = ไม่หมดอายุ)
     await DB.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(u.id, name, await sha(key), key.slice(0, 14), Date.now(), days ? Date.now() + days * DAY : null).run();
     return json({ key }); // แสดงครั้งเดียว เก็บแค่ hash
   }
@@ -309,6 +313,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const usePlan = 'use_plan' in b ? (b.use_plan ? 1 : 0) : 1;
     const ips = String(b.ip_allow || '').split(/[\s,]+/).filter(Boolean);
     if (ips.length > 20 || ips.some(x => !/^[0-9a-fA-F:.]{3,45}(\/\d{1,2})?$/.test(x))) return err('IP ไม่ถูกต้อง (คั่นด้วยจุลภาค ได้สูงสุด 20 รายการ รองรับ IPv4 CIDR เช่น 203.0.113.0/24)');
+    if (/^\s*cloud agent/i.test(String(b.name || ''))) return err('ชื่อ "Cloud Agent" สงวนไว้ให้ key ชั่วคราวของ Kyber Cloud');
     await DB.prepare('UPDATE api_keys SET ip_allow=?, budget=?, models=?, use_plan=?, name=COALESCE(?,name) WHERE id=? AND user_id=? AND revoked=0').bind(ips.join(',') || null, budget, models, usePlan, typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 40) : null, r[1], u.id).run();
     return json({ ok: true });
   }
@@ -580,19 +585,6 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await teamLog(env, t.id, u.id, 'join', 'เข้าทีมด้วยรหัสเชิญ');
     return json({ ok: true, team_id: t.id });
   }
-  if (path === '/api/team/add' && M === 'POST') {
-    const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner' AND t.expires>?").bind(u.id, Date.now()).first();
-    if (!tm) return err('เฉพาะหัวหน้าทีมที่ยังไม่หมดอายุเท่านั้น', 403);
-    const email = String((await req.json()).email || '').trim().toLowerCase();
-    const target = email && await DB.prepare('SELECT id FROM users WHERE email=? AND banned=0').bind(email).first();
-    if (!target) return err('ไม่พบบัญชีผู้ใช้อีเมลนี้ในระบบ', 404);
-    if (await DB.prepare('SELECT 1 FROM team_members WHERE user_id=?').bind(target.id).first()) return err('ผู้ใช้นี้อยู่ในทีมอื่นแล้ว');
-    const cnt = (await DB.prepare('SELECT COUNT(*) n FROM team_members WHERE team_id=?').bind(tm.id).first()).n;
-    if (cnt >= tm.max_seats) return err(`ทีมเต็มแล้ว (สูงสุด ${tm.max_seats} คน)`);
-    await DB.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,'member',?)").bind(tm.id, target.id, Date.now()).run();
-    await teamLog(env, tm.id, u.id, 'add member', email);
-    return json({ ok: true });
-  }
   if ((r = path.match(/^\/api\/team\/members\/(\d+)$/)) && M === 'PUT') { // ตั้งเพดานต่อคน (% ของงบเดือนทีม · เฉพาะงบรวม) และเปิด/ปิดสิทธิ์ใช้ API ของสมาชิก
     const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner'").bind(u.id).first();
     if (!tm) return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);
@@ -617,7 +609,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (ch.meta.changes) { await audit(env, u, 'revoke member api key', { key: r[2] ? +r[2] : 'all', member: +r[1], n: ch.meta.changes }); await teamLog(env, own.team_id, u.id, 'revoke api key', JSON.stringify({ member: +r[1], key: r[2] ? +r[2] : 'all' })); }
     return ch.meta.changes ? json({ ok: true }) : err('ไม่พบ key', 404);
   }
-  if (path === '/api/team/invite' && M === 'POST') { // ส่งคำเชิญทางอีเมล: ลิงก์พาไปล็อกอินแล้วเข้าทีมด้วยโค้ด
+  if ((path === '/api/team/invite' || path === '/api/team/add') && M === 'POST') { // ส่งคำเชิญทางอีเมล: ลิงก์พาไปล็อกอินแล้วเข้าทีมด้วยโค้ด
     const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner' AND t.expires>?").bind(u.id, Date.now()).first();
     if (!tm) return err('เฉพาะหัวหน้าทีมที่ยังไม่หมดอายุเท่านั้น', 403);
     const email = String((await req.json()).email || '').trim().toLowerCase();
@@ -679,8 +671,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     return json({ added, found: paths.length });
   }
   if (path === '/api/skills/import' && M === 'POST') { // นำเข้า Skill จากลิงก์: คัดลอกมาเป็นของตัวเอง (ต้นฉบับแก้ทีหลังไม่กระทบ)
-    const s = await DB.prepare('SELECT name,description,content,model_id FROM skills WHERE share_token=? AND enabled=1').bind(String((await req.json()).token || '')).first();
+    const ib = await req.json(), s = await DB.prepare('SELECT name,description,content,model_id FROM skills WHERE share_token=? AND enabled=1').bind(String(ib.token || '')).first();
     if (!s) return err('ลิงก์ Skill ไม่ถูกต้องหรือถูกยกเลิกแล้ว', 404);
+    if (ib.peek) return json({ name: s.name, description: s.description, content: String(s.content || '').slice(0, 1500), size: String(s.content || '').length }); // ให้ผู้ใช้อ่านก่อนกดรับ: Skill คือคำสั่งที่ AI จะทำตาม
     const mine = await DB.prepare('SELECT id FROM skills WHERE user_id=? AND name=? AND content=?').bind(u.id, s.name, s.content).first();
     if (mine) return json({ id: mine.id, name: s.name, model_id: s.model_id });
     if ((await DB.prepare('SELECT COUNT(*) n FROM skills WHERE user_id=?').bind(u.id).first()).n >= 30) return err('สร้าง Skill ส่วนตัวได้สูงสุด 30 อัน');
@@ -699,7 +692,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/mcp') {
     if (M === 'GET') {
       const rows = (await DB.prepare('SELECT id,user_id,name,url,token_enc,tools_json,enabled FROM mcp_servers WHERE (user_id=0 AND enabled=1) OR user_id=? ORDER BY user_id, id DESC').bind(u.id).all()).results;
-      return json(rows.map(x => { let ts = []; try { ts = JSON.parse(x.tools_json || '[]'); } catch {} return { id: x.id, user_id: x.user_id, name: x.name, url: x.url, has_token: !!x.token_enc, tools: ts.map(t => t.name), enabled: x.enabled }; }));
+      return json(rows.map(x => { let ts = []; try { ts = JSON.parse(x.tools_json || '[]'); } catch {} return { id: x.id, user_id: x.user_id, name: x.name, url: x.user_id ? x.url : undefined, has_token: !!x.token_enc, tools: ts.map(t => t.name), enabled: x.enabled }; }));
     }
     if (M === 'POST') {
       const b = await req.json(), name = String(b.name || '').trim().slice(0, 60), url_ = isSafeMcpUrl(b.url), token = String(b.token || '').trim();
