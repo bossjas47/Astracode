@@ -221,3 +221,13 @@ test('slip recheck: a rechecked slip that fails is rejected, and one checked mor
   reply = WAIT; t.DB.raw.prepare('DELETE FROM payments').run(); await topup(300); t.DB.raw.prepare('UPDATE payments SET created_at=created_at-?').run(4 * 36e5); reply = slipData({ amount: { amount: 300 } });
   assert.equal(await recheckSlips(t.env), 0); assert.equal(pay().status, 'pending'); fm.close();
 });
+
+test('slip reminders: admins are reminded once a slip has waited 15 minutes, and when a bank-pending slip passes 3 hours; fresh, handled and bank-waiting slips are not counted', async () => {
+  const { makeEnv } = await import('./helpers.mjs'), { slipRemind } = await import('../src/billing.js');
+  const t = await makeEnv(), u = await t.user(), now = Date.now(), MIN = 60e3, WAIT = JSON.stringify({ message: 'slip is pending. Please wait a few minutes and try again.' });
+  const add = (ageMin, status = 'pending', check = '{}') => t.DB.raw.prepare('INSERT INTO payments (user_id,plan_id,amount,slip_key,slip_check,status,created_at) VALUES (?,?,?,?,?,?,?)').run(u.id, 0, 100, 'k' + Math.random(), check, status, now - ageMin * MIN);
+  add(5); add(17, 'approved'); add(17, 'pending', WAIT); add(60);
+  assert.equal(await slipRemind(t.env, now), 0, 'nothing in the reminder windows');
+  add(17); add(182, 'pending', WAIT);
+  assert.equal(await slipRemind(t.env, now), 2);
+});

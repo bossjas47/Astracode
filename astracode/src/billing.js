@@ -72,7 +72,7 @@ export async function notify(env, text) {
   const s = await getSettings(env, ['alert_discord', 'alert_line_to']), jobs = [];
   if (s.alert_discord) jobs.push(fetch(s.alert_discord, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: text.slice(0, 1900), allowed_mentions: { parse: [] } }) })); // กันข้อความผู้ใช้ปิง @everyone
   // แอดมินที่เปิดแจ้งเตือนในเครื่องไว้: ได้ push ด้วย (สลิปรอตรวจ, โมเดลล่ม, ticket ใหม่ ฯลฯ)
-  jobs.push(env.DB.prepare("SELECT id FROM users WHERE role='admin'").all().then(async r => { const { sendPush } = await import('./push.js'); for (const a of r.results) await sendPush(env, a.id, { title: 'Kyber แอดมิน', body: text.slice(0, 280), url: '/admin' }); }));
+  jobs.push(env.DB.prepare("SELECT id FROM users WHERE role='admin'").all().then(async r => { const { sendPush } = await import('./push.js'); for (const a of r.results) await sendPush(env, a.id, { title: 'Kyber แอดมิน', body: text.slice(0, 280), url: /สลิป/.test(text) ? '/admin?tab=payments' : '/admin' }); }));
   if (env.LINE_ALERT_TOKEN && s.alert_line_to) jobs.push(fetch('https://api.line.me/v2/bot/message/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.LINE_ALERT_TOKEN }, body: JSON.stringify({ to: s.alert_line_to, messages: [{ type: 'text', text: text.slice(0, 4900) }] }) }));
   await Promise.allSettled(jobs);
 }
@@ -486,8 +486,19 @@ async function pay0(req, env, u) {
 
 // ธนาคารยังไม่ส่งข้อมูลสลิปให้ผู้ตรวจ (พบบ่อยกับธนาคารกรุงเทพ: "slip is pending. Please wait a few minutes and try again") = ยังตรวจไม่ได้ ไม่ใช่สลิปเสีย
 export const slipWaiting = x => /\bpending\b|try again/i.test(String(x || ''));
+// เตือนแอดมินซ้ำเมื่อสลิปที่ระบบตรวจเองไม่ได้ยังค้าง: ครบ 15 นาที (สลิปทั่วไป) หรือครบ 3 ชั่วโมง (ธนาคารไม่ส่งข้อมูล ระบบเลิกตรวจซ้ำ)
+// shortcut: ไม่เก็บสถานะ "เตือนแล้ว" ใช้ช่วงเวลา 5 นาทีตามรอบ cron แทน · cron ข้ามรอบ = ไม่เตือนรายการนั้น, ถ้าต้องแม่นให้เพิ่มคอลัมน์ reminded_at
+const BANK_WAIT = "(slip_check LIKE '%pending%' OR slip_check LIKE '%try again%')";
+export async function slipRemind(env, now = Date.now()) {
+  const q = (cond, a, b) => env.DB.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) baht FROM payments WHERE status='pending' AND ${cond} AND created_at>? AND created_at<=?`).bind(now - b, now - a).first();
+  const late = await q(`NOT (slip_ref IS NULL AND ${BANK_WAIT})`, 15 * 60e3, 20 * 60e3), stuck = await q(`slip_ref IS NULL AND ${BANK_WAIT}`, 180 * 60e3, 185 * 60e3);
+  if (late?.n) await notify(env, `⏳ สลิปรอแอดมินตรวจเกิน 15 นาที ${late.n} รายการ (รวม ฿${late.baht}) · หลังบ้าน → ชำระเงิน`);
+  if (stuck?.n) await notify(env, `⚠️ สลิป ${stuck.n} รายการ (รวม ฿${stuck.baht}) ธนาคารไม่ส่งข้อมูลมา 3 ชั่วโมง ระบบเลิกตรวจซ้ำแล้ว ต้องตรวจเอง · หลังบ้าน → ชำระเงิน`);
+  return (late?.n || 0) + (stuck?.n || 0);
+}
 // ตรวจสลิปที่ค้างเพราะธนาคารยังไม่พร้อมซ้ำเอง (cron ทุก 5 นาที) · ผ่าน = อนุมัติทันที ลูกค้าไม่ต้องรอแอดมิน · ยังไม่พร้อม = รอรอบหน้า (สูงสุด 3 ชั่วโมงแล้วปล่อยให้แอดมิน)
 export async function recheckSlips(env, now = Date.now()) {
+  await slipRemind(env, now).catch(e => console.log('slipRemind', e.message));
   const rows = (await env.DB.prepare("SELECT * FROM payments WHERE status='pending' AND slip_ref IS NULL AND created_at>? AND (slip_check LIKE '%pending%' OR slip_check LIKE '%try again%') ORDER BY id LIMIT 8").bind(now - 3 * 36e5).all().catch(() => ({ results: [] }))).results || [];
   let done = 0;
   for (const p of rows) {
