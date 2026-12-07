@@ -1253,13 +1253,14 @@ export async function runChat(env, J, send, st) {
       usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out } : { ...ru };
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
     }
-    const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : zipTools.length ? 12 : 5;
+    const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : zipTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (toolCalls.length && !st.gone && round >= roundCap && pid) roundsOut = true;
-    if (toolCalls.length && !st.gone && round < roundCap) {
+    if (toolCalls.length && !st.gone && round <= roundCap) { // รอบสุดท้าย (= roundCap): ไม่รันเครื่องมือ ตอบกลับว่าครบรอบ ให้โมเดลสรุปเป็นข้อความ
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด)
       imgs = [];
       let onlyWrites = true, allOk = true, wrote = false; const doing = [];
       for (let tc of toolCalls) {
+        if (round >= roundCap) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Not run: tool round limit for this answer reached. Do not call tools again. Tell the user now what you did, what is left, and that they can say "ทำต่อ" to continue.' }); continue; }
         const tname = tc.function?.name || '';
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
         if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || (J.task && tname === 'todo_write') || WEB_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
@@ -1376,6 +1377,7 @@ export async function runChat(env, J, send, st) {
     msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }]; imgs = [];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
   }
+  if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = '_AI ใช้เครื่องมือครบรอบแล้วแต่ยังไม่ได้เขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล_'; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
   if (!usage && !rhRedirect && (st.gone || out || think)) { // rhRedirect = ข้อความแนะนำโมเดล Uncen ที่ระบบตอบเอง ไม่คิดเงิน // กดหยุดหรือ upstream ไม่ส่ง usage จริง → ประมาณจากจำนวนตัวอักษร ÷ 2
     const chars = hist.reduce((a, x) => a + String(x.content || '').length, system.length);
     usage = { fresh: Math.ceil(chars / 2), read: 0, write: 0, out: Math.ceil((out.length + think.length) / 2), flag: st.gone ? 'gone' : 'est' };
