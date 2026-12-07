@@ -4568,3 +4568,55 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 .cw-grid figure { margin: 0; min-width: 0; }
 .cw-grid figcaption { margin-top: 6px; font: 500 12.5px/1.3 var(--font); color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) { .cw-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ภาพเคลื่อนไหวประจำหน้า (k4Fig ใน app.js): เส้นบางสีเดียว วนเงียบ ๆ · ค่าเริ่มต้นของทุกชิ้น = สถานะเสร็จ (ลดการเคลื่อนไหว/ไม่มี animation ก็ยังเห็นภาพครบ) */
+.k4-phf { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 30vw, 360px); gap: 56px; align-items: center; max-width: none; }
+.k4-fig { display: block; width: 100%; height: auto; color: var(--porcelain); fill: none; stroke: none; --t: 7s; }
+.k4-fig .fr { stroke: rgba(var(--ov), .22); stroke-width: 1.5; }
+.k4-fig .dt { fill: rgba(var(--ov), .3); }
+.k4-fig .ln, .k4-fig .ans rect { fill: rgba(var(--ov), .5); transform-box: fill-box; transform-origin: 0 50%; }
+.k4-fig text { fill: currentColor; font: 500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+/* Developers: พิมพ์คำสั่ง แล้วคำตอบไหลออกทีละบรรทัด */
+.f-dev .ty { animation: fdType var(--t) steps(15) infinite; }
+.f-dev .l1 { animation: fdLn var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-dev .l2 { animation: fdLn2 var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-dev .l3 { animation: fdLn3 var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+@keyframes fdType { 0% { clip-path: inset(0 100% 0 0); } 22%, 100% { clip-path: inset(0); } }
+@keyframes fdLn { 0%, 34% { transform: scaleX(0); } 46%, 100% { transform: scaleX(1); } }
+@keyframes fdLn2 { 0%, 46% { transform: scaleX(0); } 58%, 100% { transform: scaleX(1); } }
+@keyframes fdLn3 { 0%, 53% { transform: scaleX(0); } 65%, 100% { transform: scaleX(1); } }
+/* Security: ข้อมูลเข้า แล้วกุญแจล็อก */
+.f-lock .bd, .f-lock .sh, .f-lock .kh, .f-lock .ok { stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.f-lock .in { fill: currentColor; opacity: 0; animation: flIn var(--t) linear infinite; }
+.f-lock .d2 { animation-delay: .35s; } .f-lock .d3 { animation-delay: .7s; }
+.f-lock .sh { animation: flSh var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-lock .ok { stroke: var(--green); stroke-dasharray: 1; animation: flOk var(--t) ease-out infinite; }
+@keyframes flIn { 0% { opacity: 0; transform: none; } 4% { opacity: 1; } 26% { opacity: 1; transform: translateX(74px); } 30%, 100% { opacity: 0; transform: translateX(78px); } }
+@keyframes flSh { 0%, 42% { transform: translateY(-14px); } 52%, 94% { transform: none; } 100% { transform: translateY(-14px); } }
+@keyframes flOk { 0%, 54% { stroke-dashoffset: 1; } 66%, 94% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* Status: เส้นชีพจรวิ่ง */
+.f-pulse { color: var(--green); }
+.k4-phf:has(.k4-now.warn) .f-pulse { color: var(--yellow); }
+.f-pulse .bt { stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .22 1; stroke-dashoffset: -.55; animation: fpRun 2.8s linear infinite; }
+@keyframes fpRun { from { stroke-dashoffset: .22; } to { stroke-dashoffset: -1; } }
+/* Pricing: token ไหลผ่านมิเตอร์ */
+.f-meter .tk { fill: currentColor; animation: fmRun 1.4s linear infinite; }
+.f-meter .tk.dim { fill: rgba(var(--ov), .28); }
+.f-meter .gt { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.f-meter .fill { fill: currentColor; transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(.62); animation: fmFill 11s linear infinite; }
+@keyframes fmRun { to { transform: translateX(20px); } }
+@keyframes fmFill { 0% { transform: scaleX(0); opacity: 1; } 92% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+/* Support: ถามแล้วมีคนตอบ */
+.f-talk .sol { fill: currentColor; }
+.f-talk .dots circle { fill: var(--on-porcelain); opacity: 0; animation: ftDot var(--t) ease-in-out infinite; }
+.f-talk .dots circle:nth-child(2) { animation-delay: .15s; } .f-talk .dots circle:nth-child(3) { animation-delay: .3s; }
+.f-talk .ans rect { fill: var(--on-porcelain); animation: ftAns var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-talk .b1 { animation: ftIn var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-talk .b2 { animation: ftIn2 var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+@keyframes ftIn { 0% { opacity: 0; transform: translateY(8px); } 8%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ftIn2 { 0%, 22% { opacity: 0; transform: translateY(8px); } 30%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ftDot { 0%, 30%, 56%, 100% { opacity: 0; } 34%, 42%, 50% { opacity: 1; } 38%, 46% { opacity: .35; } }
+@keyframes ftAns { 0%, 56% { transform: scaleX(0); } 68%, 100% { transform: scaleX(1); } }
+@media (max-width: 900px) { .k4-phf { grid-template-columns: minmax(0, 1fr); gap: 28px; } .k4-phf .k4-fig { width: min(100%, 260px); } }
+/* หน้าทำงาน (Chat / Code / Cloud) ตอนยังว่าง: เคอร์เซอร์กะพริบท้ายคำทักทาย ให้รู้ว่า AI รออยู่ */
+.empty .stat::after, .cw-start > h2::after { content: ''; display: inline-block; width: 2px; height: .85em; margin-left: 6px; vertical-align: -.08em; background: currentColor; animation: k4blink 1.1s steps(1) infinite; }

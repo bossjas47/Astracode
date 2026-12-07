@@ -27,10 +27,10 @@ PAGES.developers = async () => {
     'curl': (k, m) => ['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"สวัสดี"}]}'`],
   };
   const draw = (newKey = '') => {
-    page(nav() + `<div class="wrap k4-pg k4-dev"><section class="k4-ph"><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
+    page(nav() + `<div class="wrap k4-pg k4-dev"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
       <p class="k4-lead">เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p><p class="k4-by">Kyber API · สร้างโดย Hypatia</p>
       <div class="k4-copy"><small>Base URL</small><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
-      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></section>
+      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${k4Fig('dev')}</section>
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
           <p>${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
@@ -264,8 +264,8 @@ PAGES.support = async () => {
     return;
   }
   const list = await api('/tickets');
-  page(nav() + `<div class="wrap k4-pg k4-sup"><section class="k4-ph"><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
-    <div class="k4-cta"><a class="btn blue k4-pri fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></section>
+  page(nav() + `<div class="wrap k4-pg k4-sup"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
+    <div class="k4-cta"><a class="btn blue k4-pri fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></div>${k4Fig('talk')}</section>
     ${k4Sec('ตอบจากข้อมูลบัญชีของคุณ', 'เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้', `<div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla"></div>`, ' id="hlp"')}
     ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
       <div class="err" id="e"></div><button class="btn blue">Submit</button></form>`)}
@@ -282,7 +282,7 @@ PAGES.support = async () => {
 // ---------- บล็อก: /blog = รายการ, /blog/<slug> = บทความ ----------
 PAGES.security = async () => { // หน้าความปลอดภัยสำหรับองค์กร: เขียนเฉพาะสิ่งที่ระบบทำจริง
   let n = 0; const S = (t, items) => k4Sec(`<i>0${++n}</i>${t}`, '', `<ul class="k4-ls">${items.map(x => `<li>${x}</li>`).join('')}</ul>`);
-  page(nav() + `<div class="wrap k4-pg"><section class="k4-ph"><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p><p class="k4-by">Kyber สร้างโดย Hypatia</p></section>
+  page(nav() + `<div class="wrap k4-pg"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p><p class="k4-by">Kyber สร้างโดย Hypatia</p></div>${k4Fig('lock')}</section>
     <div class="k4-key"><div><b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b><span>ไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด</span></div><div><b>แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร</b><span>แชตเก็บไว้จนกว่าคุณจะลบ</span></div><div><b>ไม่เห็นแชตส่วนตัวของกันและกัน</b><span>หัวหน้าทีมและสมาชิก</span></div></div>
     ${S('ข้อมูลของคุณถูกใช้อย่างไร', ['Kyber <b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b> และไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด', 'ข้อความและไฟล์ที่คุณส่ง ถูกส่งต่อไปยังผู้ให้บริการโมเดลที่คุณเลือก (เช่น Claude, ChatGPT, Gemini, DeepSeek) เพื่อประมวลผลคำตอบเท่านั้น การเก็บข้อมูลฝั่งผู้ให้บริการเป็นไปตามนโยบายของผู้ให้บริการนั้น', 'งานที่เป็นความลับสูง แนะนำให้ตัดข้อมูลส่วนบุคคล (เลขบัตร รหัสผ่าน ข้อมูลลูกค้า) ออกก่อนส่ง'])}
     ${S('การเก็บและการลบ', ['แชตเก็บไว้จนกว่าคุณจะลบ · แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร', 'รูปที่ AI สร้างในแชตถูกลบอัตโนมัติหลัง 30 วัน (ดาวน์โหลดเก็บไว้ได้)', 'ระบบสำรองข้อมูลวันละครั้ง และเก็บไฟล์สำรองย้อนหลัง 14 วัน', 'ต้องการลบบัญชีและข้อมูลทั้งหมด ติดต่อแอดมินได้ที่หน้า <a href="/support">ติดต่อเรา</a>'])}
@@ -328,10 +328,10 @@ PAGES.status = async () => {
   const d = await api('/status'), down = d.models.filter(m => m.down);
   const ms = d.models, okNow = ms.filter(m => m.state === 'ok').length, up = ms.length ? ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length : null;
   const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
-  page(nav() + `<div class="wrap k4-pg k4-st"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>
+  page(nav() + `<div class="wrap k4-pg k4-st"><section class="k4-ph k4-phf"><div><p class="k4-kick">สถานะระบบ</p>
     <div class="k4-now${down.length ? ' warn' : ''}"><i></i><h1 class="k4-h1">${down.length ? 'บางโมเดลมีปัญหา' : 'ระบบทำงานปกติ'}</h1></div>
     <div class="k4-up"><span class="k4-badge">อัปเดต ${when(d.updated)}</span><span>${down.length ? down.map(m => esc(m.name)).join(', ') : 'คำนวณจากการใช้งานจริงของลูกค้าทุกคน'}</span></div>
-    ${ms.length ? `<div class="k4-stats"><div class="k4-stat"><b>${okNow}/${ms.length}</b><span>ทำงานปกติตอนนี้</span></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><span>uptime เฉลี่ย 30 วัน</span></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><span>คำตอบสำเร็จ 24 ชม.</span></div>` : ''}</div>` : ''}</section>
+    ${ms.length ? `<div class="k4-stats"><div class="k4-stat"><b>${okNow}/${ms.length}</b><span>ทำงานปกติตอนนี้</span></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><span>uptime เฉลี่ย 30 วัน</span></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><span>คำตอบสำเร็จ 24 ชม.</span></div>` : ''}</div>` : ''}</div>${k4Fig('pulse')}</section>
     <section class="k4-sec"><div><h2 class="k4-h2">โมเดล</h2><p class="k4-sub">อัตราสำเร็จรายวันย้อนหลัง 30 วัน</p>
       <div class="k4-lg"><span><i></i>ปกติ</span><span><i style="background:var(--yellow)"></i>ผิดพลาดบางส่วน</span><span><i style="background:var(--red)"></i>ผิดพลาดมาก</span><span><i style="background:rgba(var(--ov),.12)"></i>ไม่มีการใช้งานวันนั้น</span></div>
       <p class="k4-note">มีปัญหา? <a href="/support">แจ้งเรา</a></p></div><div>
