@@ -1,2 +1,3 @@
 .playwright-mcp/
 astracode/tests/uicheck-out/
+mobile/node_modules/

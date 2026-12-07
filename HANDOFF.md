@@ -362,3 +362,10 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 ต้องได้จากเจ้าของ (ห้ามส่งในแชต): keystore เซ็น APK เป็น GitHub secret · โปรเจกต์ Firebase + service account เป็น secret ของ Worker · ยืนยัน `appId` (เสนอ `dev.hypatir.kyber` เปลี่ยนไม่ได้หลังลงร้าน)
 
 ความเสี่ยง: APK นอกร้านจะขึ้นคำเตือน Play Protect ตอนติดตั้ง · ถ้าลง Play Store ภายหลังต้องซ่อนหน้าซื้อหรือใช้ Play Billing · ข้อ 4 เป็นงานใหญ่สุดและต้องทดสอบบนเครื่องจริง ซึ่ง session บนคลาวด์ทำไม่ได้ (ทดสอบได้แค่ emulator ใน CI)
+
+## 7 ธ.ค. 2569 · Mobile App ขั้น 1 เริ่มแล้ว (เปลือก Android)
+
+- `mobile/capacitor.config.json`: `appId` `dev.hypatir.kyber` · `server.url` `https://kyber.hypatir.dev`
+- `mobile/android/` สร้างด้วย `cap add android` (commit ไว้ใน repo) · ไอคอนและ splash ใช้ `astracode/public/icon-512.png`
+- `.github/workflows/mobile.yml`: push ที่แตะ `mobile/` = build APK แล้วอัปขึ้น GitHub release แท็ก `mobile-latest` · มี secret `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` = `Kyber.apk` เซ็นจริง · ไม่มี = `Kyber-debug.apk`
+- ยังไม่ทำในขั้น 1: ล็อกอิน Google ในแอป, อัปโหลด/ดาวน์โหลดไฟล์, ไมค์, หน้าดาวน์โหลดบนเว็บ, แจ้งเวอร์ชันใหม่

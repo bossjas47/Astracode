@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kyber</string>
+    <string name="title_activity_main">Kyber</string>
+    <string name="package_name">dev.hypatir.kyber</string>
+    <string name="custom_url_scheme">dev.hypatir.kyber</string>
+</resources>

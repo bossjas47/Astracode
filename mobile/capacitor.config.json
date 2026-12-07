@@ -1,9 +1,16 @@
 {
-  "appId": "xyz.panderx.astracode",
+  "appId": "dev.hypatir.kyber",
   "appName": "Kyber",
   "webDir": "www",
   "server": {
-    "url": "https://astracode.panderx.xyz",
-    "cleartext": false
-  }
+    "url": "https://kyber.hypatir.dev",
+    "cleartext": false,
+    "allowNavigation": [
+      "kyber.hypatir.dev"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "backgroundColor": "#000000"
 }
