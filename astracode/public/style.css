@@ -671,7 +671,7 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 .sc-a { background: rgba(var(--ov), .03); border: 1px solid var(--hair); border-radius: 18px; padding: 12px 14px; }
 .sc-a .code { margin: 8px 0 0; }
 
-.toast { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 80; max-width: min(92vw, 440px); padding: 10px 18px; border-radius: 9999px; background: rgba(28,28,34,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(var(--ov), .14); color: var(--porcelain); font: 500 13.5px var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.55); animation: fadeUp .2s ease-out both; pointer-events: none; text-align: center; }
+.toast { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9000; max-width: min(92vw, 440px); padding: 10px 18px; border-radius: 9999px; background: rgba(28,28,34,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(var(--ov), .14); color: var(--porcelain); font: 500 13.5px var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.55); animation: fadeUp .2s ease-out both; pointer-events: none; text-align: center; }
 .toast.ok { border-color: rgba(48,209,88,.45); color: var(--green); }
 .toast.bad { border-color: rgba(255,69,58,.45); color: var(--red); }
 

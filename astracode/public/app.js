@@ -1096,7 +1096,7 @@ async function ctxSheet({ chatId, modelId, projectId, skills = [], onCompact, on
 function toast(msg, kind = '', o = {}) { // o.onClick = กดแล้วทำอะไร (ค้างนานขึ้น) · o.ms = เวลาแสดง
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;
-  if (o.onClick) { t.style.cursor = 'pointer'; t.setAttribute('role', 'button'); t.onclick = () => { t.remove(); o.onClick(); }; }
+  if (o.onClick) { t.style.cursor = 'pointer'; t.style.pointerEvents = 'auto'; t.setAttribute('role', 'button'); t.onclick = () => { t.remove(); o.onClick(); }; }
   document.body.append(t); setTimeout(() => t.remove(), o.ms || (o.onClick ? 9000 : 2800)); return t;
 }
 function confirmSheet(msg, { title = 'ยืนยัน', ok = 'OK', cancel = 'Cancel', danger = false } = {}) {

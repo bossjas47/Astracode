@@ -37,7 +37,7 @@
     const name = (a.getAttribute('download') || 'kyber-file').replace(/[\\/:*?"<>|]+/g, '_'), href = a.href;
     try {
       const data = /^data:[^,]*;base64,/.test(href) ? href.slice(href.indexOf(',') + 1) : await b64(blobs.get(href) || await (await fetch(href)).blob());
-      try { await P.Filesystem.writeFile({ path: 'Download/' + name, data, directory: 'EXTERNAL_STORAGE', recursive: true }); say('บันทึกแล้วในโฟลเดอร์ Download · ' + name, 'ok'); }
+      try { await P.Filesystem.writeFile({ path: 'Download/' + name, data, directory: 'EXTERNAL_STORAGE', recursive: true }); say('บันทึกแล้วในโฟลเดอร์ Download · ' + name, 'ok', { ms: 6000 }); }
       catch { const r = await P.Filesystem.writeFile({ path: name, data, directory: 'CACHE' }); await P.Share.share({ files: [r.uri] }); }
     } catch (x) { say('บันทึกไฟล์ไม่สำเร็จ: ' + (x?.message || x), 'bad'); }
   }
@@ -52,16 +52,24 @@
     _emit(fin) { if (this._txt) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this._txt, confidence: 1 }], { isFinal: fin })] }); }
     _end() { if (!this._on) return; this._on = false; (this._h || []).forEach(h => h?.remove?.()); this._emit(true); this.onend?.(); }
     async start() {
-      const S = P.SpeechRecognition; this._on = true; this._txt = '';
+      const S = P.SpeechRecognition, t0 = Date.now(); this._on = true; this._txt = ''; this._pop = false;
       try {
         const p = await S.requestPermissions(); if (p.speechRecognition !== 'granted') throw Object.assign(new Error('denied'), { error: 'not-allowed' });
         this._h = [await S.addListener('partialResults', d => { this._txt = d?.matches?.[0] || this._txt; this._emit(false); }),
-          await S.addListener('listeningState', d => { if (d?.status === 'stopped') setTimeout(() => this._end(), 700); })]; // ผลสุดท้ายมาหลังสถานะ "หยุด" เล็กน้อย
+          await S.addListener('listeningState', d => { if (d?.status === 'stopped') setTimeout(() => this._quiet(t0), 700); })]; // ผลสุดท้ายมาหลังสถานะ "หยุด" เล็กน้อย
         this.onstart?.();
         await S.start({ language: this.lang, partialResults: true, popup: false, maxResults: 1 });
       } catch (x) { if (this._on) this.onerror?.({ error: x?.error || 'no-speech', message: String(x?.message || x) }); this._end(); }
     }
-    stop() { P.SpeechRecognition.stop().catch(() => {}); setTimeout(() => this._end(), 700); }
+    // ตัวฟังแบบเงียบล้มทันทีโดยไม่บอกสาเหตุในบางเครื่อง: เปิดหน้าต่างฟังของระบบแทน (มีหน้าจอและข้อความผิดพลาดของมันเอง)
+    _quiet(t0) {
+      if (!this._on || this._pop) return;
+      if (this._txt || Date.now() - t0 > 2500) { if (!this._txt) this.onerror?.({ error: 'no-speech' }); return this._end(); }
+      this._pop = true;
+      P.SpeechRecognition.start({ language: this.lang, partialResults: false, popup: true, maxResults: 1 })
+        .then(r => { this._txt = r?.matches?.[0] || ''; }, x => say('พิมพ์ด้วยเสียงใช้ไม่ได้บนเครื่องนี้: ' + (x?.message || x), 'bad')).then(() => this._end());
+    }
+    stop() { this._pop = true; P.SpeechRecognition.stop().catch(() => {}); setTimeout(() => this._end(), 700); }
     abort() { this.onend = null; this.stop(); }
   };
 
