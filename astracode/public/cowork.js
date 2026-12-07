@@ -231,7 +231,7 @@ function cwPaint() {
   cwPanels(); cwWatch();
 }
 // จอของ AI สด: ภาพย่อมุมขวาบนขณะงานบน Kyber Cloud ใช้เบราว์เซอร์ · แตะเพื่อขยาย ดูสด หรือรับช่วงทำเอง
-const cwWatchOn = () => CW.status === 'running' && !CW.local && !!CW.id && CW.ev.some(e => e.type === 'tool' && e.name === 'browser');
+const cwWatchOn = () => CW.status === 'running' && !CW.local && !!CW.id && CW.ev.some(e => (e.type === 'tool' && e.name === 'browser') || (e.type === 'info' && /: browser( |$)/.test(e.text || ''))); // info "<งาน>: browser <url>" = ลูกทีม /swarm บน Cloud เปิดเบราว์เซอร์
 function cwWatch() {
   const host = $('#cwmsgs')?.parentElement; let b = $('#cwwatch');
   if (!host || !cwWatchOn()) { b?.remove(); return; }
