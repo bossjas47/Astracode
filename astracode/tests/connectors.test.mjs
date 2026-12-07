@@ -104,6 +104,11 @@ test('connectors in chat: used in every chat automatically, read tools run, a to
     // ห้ามใช้ / ปิดในแชตนี้
     fm.mode = 'plain';
     await t.json(`/api/connectors/mine/${sv.id}`, { method: 'PATCH', cookie: u.cookie, body: { perms: { search_pages: 'deny' } } });
+    // "อนุญาตทุกเครื่องมือ": ทุกตัวเป็น allow ยกเว้นที่ผู้ใช้ตั้งห้ามไว้
+    const aid2 = t.DB.raw.prepare("INSERT INTO tool_approvals (user_id,server_id,server,tool,args_json,created_at) VALUES (?,?,'N','create_page','{}',?) RETURNING id").get(u.id, sv.id, Date.now()).id;
+    assert.equal((await t.json('/api/connectors/approve/' + aid2, { method: 'POST', cookie: u.cookie, body: { decision: 'all' } })).data.status, 'done');
+    const pj = JSON.parse(t.DB.raw.prepare('SELECT perms_json p FROM mcp_servers WHERE id=?').get(sv.id).p);
+    assert.equal(pj.create_page, 'allow'); assert.equal(pj.search_pages, 'deny'); assert.ok(Object.values(pj).filter(v => v === 'allow').length >= 1);
     await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'x', model_id: m.id } }));
     assert.ok(!toolsSeen.at(-1).includes(`mcp_${sv.id}_search_pages`) && toolsSeen.at(-1).includes(`mcp_${sv.id}_create_page`));
     await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'y', model_id: m.id, mcp_off: [sv.id] } }));

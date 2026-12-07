@@ -323,7 +323,7 @@ export async function approvalRoutes(req, env, path, M, u) {
   if (M === 'GET') return json(view);
   if (M !== 'POST') return null;
   const b = await req.json().catch(() => ({})), d = b.decision;
-  if (!['once', 'always', 'deny'].includes(d)) return err('เลือก อนุญาต หรือ ไม่อนุญาต');
+  if (!['once', 'always', 'all', 'deny'].includes(d)) return err('เลือก อนุญาต หรือ ไม่อนุญาต');
   if (a.status !== 'pending') return err(a.status === 'denied' ? 'ไม่อนุญาตไปแล้ว' : 'ทำไปแล้ว', 409);
   // เปลี่ยนสถานะแบบ atomic: กดซ้ำ/สองแท็บพร้อมกัน ทำได้ครั้งเดียว
   const claim = await env.DB.prepare("UPDATE tool_approvals SET status=? WHERE id=? AND status='pending'").bind(d === 'deny' ? 'denied' : 'running', a.id).run();
@@ -332,7 +332,8 @@ export async function approvalRoutes(req, env, path, M, u) {
   if (Date.now() - a.created_at > 24 * 3600e3) { await env.DB.prepare("UPDATE tool_approvals SET status='expired' WHERE id=?").bind(a.id).run(); return err('คำขอนี้เก่าเกิน 1 วัน ให้ AI ทำใหม่', 410); }
   const sv = await env.DB.prepare('SELECT * FROM mcp_servers WHERE id=? AND (user_id=? OR user_id=0) AND enabled=1').bind(a.server_id, u.id).first();
   if (!sv) { await env.DB.prepare("UPDATE tool_approvals SET status='failed' WHERE id=?").bind(a.id).run(); return err('การเชื่อมต่อนี้ถูกปิดหรือลบไปแล้ว', 404); }
-  if (d === 'always' && sv.user_id === u.id) { const perms = parsePerms(sv); perms[a.tool] = 'allow'; await env.DB.prepare('UPDATE mcp_servers SET perms_json=? WHERE id=?').bind(JSON.stringify(perms), sv.id).run(); }
+  if ((d === 'always' || d === 'all') && sv.user_id === u.id) { const perms = parsePerms(sv); for (const n of d === 'all' ? parseTools(sv).map(t => t.name) : [a.tool]) if (perms[n] !== 'deny') perms[n] = 'allow'; // all = ทุกเครื่องมือของแอปนี้ (ยกเว้นที่ผู้ใช้ตั้งห้ามไว้)
+    await env.DB.prepare('UPDATE mcp_servers SET perms_json=? WHERE id=?').bind(JSON.stringify(perms), sv.id).run(); }
   let result, ok = true;
   try { result = String(await connCall(env, sv, a.tool, args)).slice(0, 20000); }
   catch (e) { result = 'Error: ' + e.message; ok = false; }
