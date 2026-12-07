@@ -1,6 +1,6 @@
 // Kyber Canvas: AI แก้เฉพาะส่วนที่ลูกค้าเลือกในเอกสาร (หน้ากระดาษข้างแชต) · หักลิมิตแพลนเหมือนงานแปล
 import { err, json, limited, planOf, pickBucket, usageStatus } from './core.js';
-import { callModel, logUsage } from './ai.js';
+import { callModel, logUsage, fallbackFor, logFallback, FB_HOPS } from './ai.js';
 import { pickModel } from './translate.js';
 
 export const CV_MAX = 12000; // ตัวอักษรต่อการแก้หนึ่งครั้ง
@@ -28,7 +28,7 @@ export async function canvasApi(req, env, u, path, M) {
   const custom = String(b.custom || '').trim().slice(0, 500), how = CV_ACTIONS[b.action] || (custom && `Follow this instruction from the user: ${custom}`);
   if (!how) return err('ไม่รู้จักคำสั่งนี้');
   if (await limited(env, 'cv:' + u.id, 300, 3600e3)) return err('ใช้ถี่เกินไป ลองใหม่ภายหลัง', 429);
-  let plan = await planOf(env, u); const model = await pickModel(env, plan, b.model_id);
+  let plan = await planOf(env, u), model = await pickModel(env, plan, b.model_id);
   if (!model) return err('ไม่มีโมเดลที่ใช้ได้', 403);
   if (plan._subs?.length) plan = await pickBucket(env, u, plan, model.id);
   const st = await usageStatus(env, u, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
@@ -37,9 +37,15 @@ export async function canvasApi(req, env, u, path, M) {
 Reply with ONLY the rewritten passage: no preface, no explanation, no quotes, no code fence around it. Keep the Markdown structure of the passage (headings, lists, tables, bold) unless the instruction changes it. Keep the language of the passage unless the instruction is to translate.
 The text before and after the passage is context only; never repeat it.`;
   const user = `${b.title ? `Document: ${String(b.title).slice(0, 120)}\n` : ''}<before>\n${ctxOf(b.before, true)}\n</before>\n<passage>\n${text}\n</passage>\n<after>\n${ctxOf(b.after, false)}\n</after>`;
-  let out = '', usage = null;
-  try { for await (const e of callModel(env, model, [{ role: 'user', content: user }], { effort: null, system: sys, maxTokens: Math.min(16000, 1500 + text.length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } }
-  catch (e) { return err('แก้ไม่สำเร็จ: ' + String(e.message || e).slice(0, 120), 502); }
+  let out = '', usage = null; const tried = new Set();
+  for (let hop = 0; ; hop++) { // โมเดลที่เลือกล่มหรือบัญชีผู้ให้บริการเงินหมด: ไปโมเดลสำรองเหมือนแชต
+    try { for await (const e of callModel(env, model, [{ role: 'user', content: user }], { effort: null, system: sys, maxTokens: Math.min(16000, 1500 + text.length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } break; }
+    catch (e) {
+      const fb = !out && hop < FB_HOPS ? await fallbackFor(env, model, { tried }).catch(() => null) : null;
+      if (!fb) return err('แก้ไม่สำเร็จ: ' + String(e.message || e).slice(0, 120), 502);
+      await logFallback(env, model, fb, 'error: ' + String(e.message || e).slice(0, 120), 'canvas', u.id); model = fb;
+    }
+  }
   if (usage) await logUsage(env, u.id, model, usage, { plan, src: 'canvas' });
   const res = cleanRewrite(out, text); if (!res.trim()) return err('โมเดลไม่ได้ตอบ ลองใหม่ หรือเลือกโมเดลอื่น', 502);
   return json({ text: res, model: model.name });
