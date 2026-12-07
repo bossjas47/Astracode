@@ -141,20 +141,11 @@ async function cwPickModel() {
 try { const v = +localStorage.getItem('cwModel'); if (v) CW.modelId = v; } catch { /* ไม่มีที่เก็บ */ }
 // ผู้ใช้ควบคุมเบราว์เซอร์ของงานเอง (ล็อกอิน · แคปช่า): ภาพหน้าจอสด แตะเพื่อคลิก ช่องพิมพ์ ปุ่ม Enter/Tab/เลื่อน
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-cwlive]'); if (b) cwLive(b.dataset.cwlive); });
-// เมาส์ของแต่ละ agent ทับภาพจอสด: ตำแหน่งมาจากเครื่องของงาน (header x-cursors, พิกัดจอ 1280×860) · สีคงที่ต่อ agent · lab=false = ภาพย่อ ไม่มีชื่อ
-const CW_CUR = ['#ff5a4e', '#3ccf8e', '#f3b45a', '#5aa9ff', '#c084fc', '#f472b6', '#22d3ee', '#a3e635'];
-function cwCursors(host, r, lab = true) {
-  let list = []; try { list = JSON.parse(decodeURIComponent(r?.headers.get('x-cursors') || '') || '[]'); } catch { /* เครื่องรุ่นเก่าไม่ส่ง */ }
-  const seen = new Set();
-  for (const c of Array.isArray(list) ? list : []) {
-    const id = String(c.id); seen.add(id);
-    let el = [...host.querySelectorAll('.cw-cur')].find(e => e.dataset.id === id);
-    if (!el) { el = document.createElement('span'); el.className = 'cw-cur'; el.dataset.id = id; let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; el.style.setProperty('--c', id === 'main' ? '#f2f2f2' : CW_CUR[h % CW_CUR.length]);
-      el.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1l11 6.2-4.9 1.3L6.6 14z"/></svg>' + (lab ? '<b></b>' : ''); host.append(el); }
-    el.style.left = Math.max(0, Math.min(100, c.x / 1280 * 100)) + '%'; el.style.top = Math.max(0, Math.min(100, c.y / 860 * 100)) + '%';
-    el.classList.toggle('idle', c.age > 20e3); if (lab) el.lastChild.textContent = c.name || id;
-  }
-  host.querySelectorAll('.cw-cur').forEach(e => seen.has(e.dataset.id) || e.remove());
+// ภาพจอเบราว์เซอร์ของ AI 1 ภาพจากเครื่องของงาน · null = ไม่มีจอ (cwCursors, cwSetImg อยู่ใน chat.js ใช้ร่วมกับแอปคอม)
+async function cwShot(tid, id) {
+  const r = await fetch(`/api/cowork/${tid}/live?id=${encodeURIComponent(id)}&t=${Date.now()}`); if (!r.ok) return null;
+  let cursors = []; try { cursors = JSON.parse(decodeURIComponent(r.headers.get('x-cursors') || '') || '[]'); } catch { /* เครื่องรุ่นเก่าไม่ส่ง */ }
+  return { src: URL.createObjectURL(await r.blob()), url: decodeURIComponent(r.headers.get('x-url') || ''), cursors, w: 1280, h: 860 };
 }
 // hid = id ที่ AI ส่งต่อให้ (ควบคุมได้ทันที) · 'watch' = ดูจอของ AI สด ดูอย่างเดียวจนกด "ให้ฉันทำเอง" (ช่วงนั้น id = 'user')
 function cwLive(hid) {
@@ -168,7 +159,7 @@ function cwLive(hid) {
     const mode = on => { taking = on; id = on ? 'user' : 'watch'; d.querySelector('.cw-live').classList.toggle('ro', !on); d.querySelector('#lvtake').hidden = d.querySelector('#lvhint').hidden = on; d.querySelector('#lvd').hidden = d.querySelector('#lvpriv').hidden = !on; };
     if (watch) d.querySelector('#lvtake').onclick = async e => { const b = e.currentTarget; b.disabled = true; if (await take(true)) mode(true); b.disabled = false; tick(); };
     const img = d.querySelector('#lvi'), send = async x => { if (busy || (watch && !taking)) return; busy = true; try { await api(base().slice(4), { method: 'POST', body: x }); } catch (er) { toast(er.message, 'bad'); } busy = false; tick(); };
-    const tick = async () => { if (!alive || !document.body.contains(img)) { alive = false; return; } try { const r = await fetch(base() + '&t=' + Date.now()); if (!r.ok) throw new Error(); const u = decodeURIComponent(r.headers.get('x-url') || ''); d.querySelector('#lvu').textContent = u; cwCursors(img.parentElement, watch && !taking ? r : null); const old = img.src; img.src = URL.createObjectURL(await r.blob()); if (old) URL.revokeObjectURL(old); } catch { d.querySelector('#lvu').textContent = 'หน้าจอปิดแล้ว'; } };
+    const tick = async () => { if (!alive || !document.body.contains(img)) { alive = false; return; } try { const s = await cwShot(tid, id); if (!s) throw new Error(); d.querySelector('#lvu').textContent = s.url; cwCursors(img.parentElement, watch && !taking ? s : null); cwSetImg(img, s.src); } catch { d.querySelector('#lvu').textContent = 'หน้าจอปิดแล้ว'; } };
     const loop = async () => { while (alive && document.body.contains(img)) { await tick(); await new Promise(ok => setTimeout(ok, 1200)); } if (taking) { taking = false; take(false); } }; // ปิดแผงทั้งที่ยังคุมอยู่ = คืนให้ AI ไม่งั้น AI รอจนครบเวลา
     img.onclick = e => { const r = img.getBoundingClientRect(); send({ type: 'click', x: Math.round((e.clientX - r.left) / r.width * 1280), y: Math.round((e.clientY - r.top) / r.height * 860) }); };
     d.querySelector('#lvf').onsubmit = e => { e.preventDefault(); const t = d.querySelector('#lvt'); if (t.value) { send({ type: 'type', text: t.value }); t.value = ''; } };
@@ -246,7 +237,7 @@ function cwWatch() {
   b.innerHTML = '<div class="cw-watch-scr"><img alt=""></div><span><i></i>จอของ AI · สด</span>'; b.onclick = () => cwLive('watch'); host.append(b);
   const img = b.querySelector('img'), tid = CW.id;
   (async () => { while (b.isConnected && CW.id === tid && cwWatchOn()) {
-    if (!document.hidden && !document.querySelector('.cw-live')) try { const r = await fetch(`/api/cowork/${tid}/live?id=watch&t=${Date.now()}`); if (r.ok) { cwCursors(img.parentElement, r, false); const old = img.src; img.src = URL.createObjectURL(await r.blob()); if (old) URL.revokeObjectURL(old); b.hidden = false; } else b.hidden = true; } catch { /* เน็ตสะดุด: รอบหน้าลองใหม่ */ }
+    if (!document.hidden && !document.querySelector('.cw-live')) try { const s = await cwShot(tid, 'watch'); if (s) { cwCursors(img.parentElement, s, false); cwSetImg(img, s.src); b.hidden = false; } else b.hidden = true; } catch { /* เน็ตสะดุด: รอบหน้าลองใหม่ */ }
     await new Promise(ok => setTimeout(ok, 2500)); } b.remove(); })();
 }
 // การใช้ในแชตนี้ (แถบขวา) + แถบสถานะใต้ช่องพิมพ์ · tok/s: แอปคอม = ประมาณจากข้อความที่สตรีม · คลาวด์ = token ออกเฉลี่ยตั้งแต่เริ่มรอบนี้

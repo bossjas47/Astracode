@@ -749,6 +749,28 @@ test('browser tool guards: secret fields and captchas are recognised', () => {
   assert.match(LOCATE('#pw', ''), /type === 'password'/);
 });
 
+test('browser tool: each agent of a team leaves its own cursor, actions run one at a time, live() returns the screen', async () => {
+  const { createBrowser } = require('../browse');
+  let busy = 0, overlap = false; const sent = [];
+  const page = { title: 'Shop', url: 'https://shop.example/', scrollY: 0, height: 800, viewport: [1280, 800], heads: [], elems: [] };
+  const wc = { setAudioMuted() {}, setFrameRate() {}, setWindowOpenHandler() {}, on() {}, session: { setPermissionRequestHandler() {}, on() {}, webRequest: { onBeforeRequest() {}, onCompleted() {}, onErrorOccurred() {} } },
+    loadURL: async () => {}, getURL: () => 'https://shop.example/', sendInputEvent: e => sent.push(e), insertText: async () => {},
+    capturePage: async () => ({ getSize: () => ({ width: 1280 }), resize: () => ({ toJPEG: () => Buffer.from('jpg') }) }),
+    executeJavaScript: async code => { busy++; if (busy > 1) overlap = true; await new Promise(r => setTimeout(r, 5)); busy--;
+      const m = /document\.querySelector\("#(\w+)"\)/.exec(code); if (m && /scrollIntoView/.test(code)) return { x: m[1] === 'a' ? 200 : 900, y: m[1] === 'a' ? 230 : 530, sel: '#' + m[1], tag: 'button' };
+      if (/elementFromPoint/.test(code)) return {}; if (/performance\.now/.test(code)) return 1; if (/__kyb\?\.log/.test(code)) return []; if (/iframe,script/.test(code)) return ''; return page; } };
+  const b = createBrowser({ BrowserWindow: function () { return { isDestroyed: () => false, getContentSize: () => [1280, 800], setContentSize() {}, destroy() {}, loadURL: async () => {}, webContents: wc }; } });
+  assert.equal(await b.live(), null); // ยังไม่ได้เปิด = ไม่มีจอ
+  await b.run({ action: 'open', url: 'https://shop.example/', ms: 300 });
+  await Promise.all([b.run({ action: 'click', selector: '#a', ms: 0, _agent: { id: 't1', name: 'หน้าสินค้า' } }), b.run({ action: 'click', selector: '#b', ms: 0, _agent: { id: 't2', name: 'ตะกร้า' } })]);
+  assert.equal(overlap, false, 'two agents never run page code at the same moment');
+  const l = await b.live(), by = Object.fromEntries(l.cursors.map(c => [c.id, c]));
+  assert.match(l.image, /^data:image\/jpeg;base64,/); assert.deepEqual([l.w, l.h, l.url], [1280, 800, 'https://shop.example/']);
+  assert.deepEqual([by.t1.x, by.t1.y, by.t1.name], [200, 230, 'หน้าสินค้า']); assert.deepEqual([by.t2.x, by.t2.y, by.t2.name], [900, 530, 'ตะกร้า']); assert.equal(by.main.name, 'Kyber');
+  assert.ok(sent.some(e => e.type === 'mouseDown' && e.x === 900 && e.y === 530));
+  b.close(); assert.equal(await b.live(), null);
+});
+
 test('browser tool safety: sensitive sites are never opened, attack payloads only go to localhost/LAN, terms are versioned', async () => {
   const { isSensitive, isLocal, attackKind, TERMS, createBrowser } = require('../browse');
   for (const h of ['www.rd.go.th', 'chula.ac.th', 'whitehouse.gov', 'online.kasikornbank.com', 'scb.co.th', 'www.paypal.com', 'city-hospital.com', 'army.mil']) assert.ok(isSensitive(h), h);

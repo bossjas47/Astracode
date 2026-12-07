@@ -359,6 +359,7 @@ const agentSave = a => { try { fs.mkdirSync(path.dirname(agentFile(a.sid)), { re
 const agentLoad = sid => { try { return JSON.parse(fs.readFileSync(agentFile(sid), 'utf8')); } catch { return null; } };
 h('desk:agentNeedKey', () => !settings.key);
 h('desk:agentSetKey', (_, key) => { if (!/^sk-(astra|kyber)-[0-9a-f]+$/.test(String(key))) return false; settings.key = String(key); save(); return true; });
+h('desk:agentLive', async (_, sid) => { const a = agents.get(String(sid)); return a?.browser ? await a.browser.live().catch(() => null) : null; }); // จอสดของเบราว์เซอร์ซ่อน + เมาส์ของแต่ละ agent
 h('desk:agentStop', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); return true; });
 h('desk:agentSteer', (_, sid, text, images) => { const a = agents.get(String(sid)); if (!a?.ac) return false; a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + String(text).slice(0, 20000), images: Array.isArray(images) ? images.filter(u => typeof u === 'string' && /^data:image\//.test(u) && u.length < 8e6).slice(0, 4) : [] }); a.steer?.now?.(); return true; }); // แทรกแล้วมีผลทันที: ตัดคำตอบที่โมเดลกำลังพิมพ์ แล้วเริ่มรอบใหม่ (ระหว่างรันเครื่องมือ: เห็นทันทีที่เครื่องมือเสร็จ)
 h('desk:agentUndo', async (_, sid, step) => { const a = agents.get(String(sid)); return a?.ws ? await (step != null ? a.ws.undoTo(+step) : a.ws.undo()) : []; });
@@ -504,7 +505,8 @@ async function runTask(o = {}, sender) {
   if (CLIP && (o.style === 'work' || /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|video|clip|\.(mp4|mov|mkv|webm)\b/i.test(text))) tools = [...tools, CLIP.CLIP_TOOL]; // ตัดคลิป: งาน Harness หรือพูดถึงวิดีโอ
   tools = [...tools, MAKE_PLUGIN_TOOL]; // AI สร้างปลั๊กอินให้ตัวเอง (สกิล/คำสั่งลัดติดตั้งเลย · MCP ต้องยืนยัน) // Roblox: ใส่เครื่องมือเมื่อ Studio ต่ออยู่หรือคำสั่งพูดถึง Roblox
   a.asks = new Map(); a.outputs = new Set();
-  const callTool = async (name, args) => {
+  const callTool = async (name, args, c) => {
+    if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
     if (name === 'computer') return computerTool(args, await screenCtx());
     if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); return 'คำตอบของผู้ใช้: ' + ans; }

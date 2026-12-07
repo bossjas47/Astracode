@@ -210,6 +210,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   - ทีม AI ส่งตัวตนมากับการเรียกเครื่องมือ: `desktop/swarm.js` → `callTool(nm, x, { agent })` → `container/server.js`
   - ตำแหน่งส่งถึงหน้าเว็บทาง header `x-cursors` (ผ่าน `vps/boxd.js`, `src/cloud.js`, `src/cowork.js`) · `cwCursors()` ใน `public/cowork.js` วาดทับจอสดและภาพย่อ · ซ่อนตอนผู้ใช้คุมเอง
   - ยังไม่ทำ: เมาส์ในวิดีโอย้อนหลัง · ใช้ได้บน production เมื่อ VPS อัปเดต image (ข้อเดียวกับจอสด)
+  - **แอปคอม (เครื่องลูกค้า):** `desktop/browse.js` จำเมาส์ต่อ agent + `live()` (ภาพจอของหน้าต่างซ่อน) · IPC `desk:agentLive` · `astraDesktop.agent.live(sid)` · หน้าแชตเรียก `pcWatch()` ใน `public/chat.js` เมื่อ Agent ใช้เครื่องมือ browser · ดูอย่างเดียว ไม่มีรับช่วงต่อ · ต้องใช้แอปรุ่นที่มี `agent.live` (รุ่นเก่าไม่ขึ้น ไม่พัง)
+  - `cwCursors`, `cwSetImg` ย้ายมาอยู่ `public/chat.js` ใช้ร่วมกันทั้ง Cloud และแอปคอม
+  - โหมด `computer` (คุมจอจริงของลูกค้า) ใช้เมาส์จริงตัวเดียว ไม่มีเมาส์แยก
 
 ## 5. งานค้าง / ต้องตามต่อ
 - **ต้องให้เจ้าของทำ (7 ธ.ค. 2569):** รัน `bash /srv/kyber/src/astracode/vps/install.sh` บน VPS เพื่ออัปเดต image ของ Kyber Box แล้วทดสอบจอสด/รับช่วงต่อ/`browser-replay.mp4` อีกรอบ

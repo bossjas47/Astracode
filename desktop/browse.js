@@ -98,6 +98,9 @@ const TERMS = {
 
 function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.random().toString(36).slice(2) } = {}) {
   let win = null, lastAt = 0, seq = 0; const opens = new Map(), logs = [];
+  // เมาส์ของแต่ละ agent (ทีม AI ใช้หน้าต่างเดียวกัน): จุดล่าสุดที่แต่ละตัวชี้/กด/พิมพ์ ให้หน้าแชตวาดเมาส์แยกสีทับจอสด
+  const cursors = new Map(); let chain = Promise.resolve();
+  const mark = (who, x, y) => { const c = cursors.get(who.id) || { id: String(who.id).slice(0, 40), x: 120 + cursors.size % 8 * 130, y: 96 }; if (x != null) { c.x = Math.round(x); c.y = Math.round(y); } c.name = String(who.name || who.id).slice(0, 40); c.t = Date.now(); cursors.set(who.id, c); };
   const push = x => { logs.push({ n: ++seq, t: Date.now(), ...x }); if (logs.length > MAX_LOGS) logs.shift(); };
   const fmtLog = x => `- [${x.level}] ${x.msg}${x.src ? '  (' + x.src + ')' : ''}`;
   const problemsSince = n => { const l = logs.filter(x => x.n > n && ['error', 'network', 'blocked'].includes(x.level)); return l.length ? `\n\nnew console errors / failed requests (${l.length}):\n` + l.slice(-15).map(fmtLog).join('\n') : ''; };
@@ -129,10 +132,15 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
   const frames = async (n, every) => { const out = []; for (let i = 0; i < n; i++) { out.push(await shot(640)); if (i < n - 1) await wait(every); } return out; };
   const now = () => js('Math.round(performance.now())').catch(() => 0);
 
-  async function run(a = {}) {
-    const act = String(a.action || '');
+  // ทีละคำสั่ง: agent หลายตัวสั่งพร้อมกัน ไม่ให้การกดของตัวหนึ่งแทรกกลางขั้นของอีกตัว
+  const run = a => { const r = chain.then(() => runOne(a)); chain = r.catch(() => {}); return r; };
+  // ภาพจอสด + เมาส์ของทุก agent ให้หน้าแชตในแอป (null = ยังไม่ได้เปิดเบราว์เซอร์)
+  const live = async () => { if (!win || win.isDestroyed()) return null; const [w, h] = win.getContentSize(), now = Date.now(); return { image: await shot(960), url: win.webContents.getURL().slice(0, 1500), w, h, cursors: [...cursors.values()].filter(c => now - c.t < 120e3).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: now - c.t })) }; };
+  async function runOne(a = {}) {
+    const act = String(a.action || ''), who = a._agent?.id ? a._agent : { id: 'main', name: 'Kyber' };
     const gap = Date.now() - lastAt; if (gap < MIN_GAP_MS) await wait(MIN_GAP_MS - gap); lastAt = Date.now();
-    if (act === 'close') { if (win && !win.isDestroyed()) win.destroy(); win = null; return { text: 'browser closed' }; }
+    if (act === 'close') { if (win && !win.isDestroyed()) win.destroy(); win = null; cursors.clear(); return { text: 'browser closed' }; }
+    mark(who);
     const width = Math.max(320, Math.min(1920, +a.width || 1280)), height = Math.max(400, Math.min(1400, +a.height || (width < 700 ? 844 : 800)));
     if (act === 'open') {
       let u; try { u = new URL(String(a.url || '')); } catch { return { text: 'Error: give a full http(s) URL' }; }
@@ -161,7 +169,7 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
       if (hit.frame && CAPTCHA_RE.test(hit.frame)) return { text: 'Error: that is a captcha / bot check. Do not solve it; ask the user.' };
       if (act === 'type') { const k = !isLocal(host()) && attackKind(a.value); if (k) return { text: ATTACK_MSG(k, host()) }; }
       if (act === 'type' && (pt.secret || hit.secret || SECRET_RE.test(String(a.field || '')))) return { text: 'Error: this is a password / card / one-time-code field. The browser tool does not type secrets; ask the user to sign in or pay themselves.' };
-      const t0 = await now();
+      const t0 = await now(); mark(who, pt.x, pt.y);
       await mouse('mouseMove', pt.x, pt.y);
       if (act === 'hover') return after(t0, `hovered ${pt.sel} at ${pt.x},${pt.y}`);
       const clicks = act === 'double_click' ? 2 : 1;
@@ -193,7 +201,7 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
     if (act === 'inspect') { if (!a.selector) return { text: 'Error: give a selector' }; const r = await js(INSPECT(a.selector)).catch(() => null); if (!r) return { text: 'Error: no element matches ' + a.selector }; return { text: `${r.sel} box ${r.box.join(',')}${r.text ? ' "' + r.text + '"' : ''}\nstyle:\n${Object.entries(r.style).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\nhtml: ${r.html}` }; }
     return { text: 'Error: unknown action. Use open, click, double_click, hover, type, press, scroll, back, wait, screenshot, frames, animations, inspect, console or close.' };
   }
-  return { run, close: () => { if (win && !win.isDestroyed()) win.destroy(); win = null; } };
+  return { run, live, close: () => { if (win && !win.isDestroyed()) win.destroy(); win = null; cursors.clear(); } };
 }
 
 module.exports = { createBrowser, HOOK, ELEMS, ANIMS, INSPECT, LOCATE, CAPTCHA_RE, OPEN_PER_HOST, TERMS, isSensitive, isLocal, attackKind };
