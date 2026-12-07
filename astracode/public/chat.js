@@ -1671,7 +1671,7 @@ const cwSetImg = (img, src) => { const old = img.src; img.src = src; if (old.sta
 // แอปคอม: จอสดของเบราว์เซอร์ซ่อนที่ Agent ใช้ในเครื่องลูกค้า + เมาส์ของแต่ละ agent · ดูอย่างเดียว (หน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของลูกค้า)
 function pcWatch(sid, on) {
   const host = app.querySelector('.chat > .main'); if (!host || $('#pcwatch') || !PCD?.agent?.live) return;
-  const get = async () => { const s = await PCD.agent.live(sid).catch(() => null); return s?.image ? s : null; };
+  const get = async () => { const s = await PCD.agent.live(sid).catch(() => null); return s?.image?.length > 200 ? s : null; }; // หน้าต่างซ่อนที่ยังไม่วาด = ภาพว่าง: ยังไม่โชว์ (เดิมขึ้นไอคอนรูปแตก)
   const b = Object.assign(document.createElement('button'), { type: 'button', id: 'pcwatch', className: 'cw-watch', hidden: true }); b.setAttribute('aria-label', 'ดูจอของ AI สด');
   b.innerHTML = '<div class="cw-watch-scr"><img alt=""></div><span><i></i>จอของ AI · สด</span>'; host.append(b); const img = b.querySelector('img');
   b.onclick = () => sheet('จอของ AI (สด)', '<div class="cw-live ro"><div class="cw-live-url muted" id="lvu"></div><div class="cw-live-scr"><img id="lvi" alt="หน้าจอเบราว์เซอร์ของ AI"></div><div class="cw-grid" id="lvg" hidden></div><small class="muted">เบราว์เซอร์ของ AI ในเครื่องคุณ เป็นหน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของคุณ · ดูได้อย่างเดียว</small></div>', async d => {
