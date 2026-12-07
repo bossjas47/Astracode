@@ -787,7 +787,7 @@ const ADMIN = {
         <label>API URL (เว้นว่าง = https://api.checkslip.com)</label><input name="checkslip_url" value="${esc(s.checkslip_url)}" placeholder="https://api.checkslip.com">
       </div>
       <div data-sp="easyslip checkslip">
-        <label>เลขพร้อมเพย์/บัญชีผู้รับที่ต้องตรงกับสลิป (เว้นว่าง = ใช้ PromptPay ด้านบน)</label><input name="easyslip_receiver" value="${esc(s.easyslip_receiver)}" placeholder="0812345678">
+        <label>เลขพร้อมเพย์/บัญชีผู้รับที่ต้องตรงกับสลิป (เว้นว่าง = ใช้ PromptPay ด้านบน · หลายเลขคั่นด้วยจุลภาค · e-wallet ID ที่ไม่รู้เลขเต็มใส่ x แทนหลักที่สลิปปิด เช่น 004xxxxxxxx1234)</label><input name="easyslip_receiver" value="${esc(s.easyslip_receiver)}" placeholder="0812345678">
         <label>ชื่อผู้รับที่อนุญาต (คั่นด้วยจุลภาค · ตรงชื่อใดชื่อหนึ่งก็ผ่าน · ใส่ชื่อต้นอย่างเดียวไว้สำรองได้ เพราะสลิปมักตัดนามสกุลเหลือตัวอักษรแรก)</label><input name="easyslip_receiver_names" value="${esc(s.easyslip_receiver_names)}" placeholder="ณัฐภูมินทร์ จูบ้ง, ณัฐภูมินทร์">
         <p class="muted">ระบบส่งสลิปให้ EasySlip/CheckSlip ตรวจ: สลิปซ้ำ, ยอดต้องตรงเป๊ะ, โอนไม่เกิน 15 นาที สลิปที่เคยสแกนแล้วใช้ซ้ำไม่ได้ และผู้รับต้องตรงชื่อที่อนุญาต (เลขบัญชีในสลิปถูกปิดบังบางหลัก ระบบเทียบเฉพาะหลักที่เห็นและต้องไม่ขัดแย้ง) · ตรวจไม่ได้หรือไม่พบสลิป = รอแอดมินตรวจเอง ไม่ปฏิเสธเอง</p>
       </div>

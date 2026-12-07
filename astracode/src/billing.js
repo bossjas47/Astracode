@@ -166,6 +166,14 @@ export function receiverTailMatches(slip, expected) {
   const found = []; (function walk(o, k) { if (typeof o === 'string' && /account$/i.test(k || '')) found.push(o); else if (o && typeof o === 'object') for (const [kk, v] of Object.entries(o)) walk(v, kk); })(slip?.receiver ?? slip?.rawSlip?.receiver, '');
   return found.some(c => { c = String(c).replace(/[\s-]/g, ''); return /^\d{4,6}$/.test(c) && wants.some(w => w.endsWith(c)); });
 }
+// e-wallet ID ของร้าน (15 หลัก) สลิปปิดเลขกลางไว้ เช่น 004xx-xxx-xxx-1234 หรือ XXXXXXXXXXX1234 และร้านเองก็ไม่รู้เลขเต็ม: ตั้งในหลังบ้านแบบมี x (004xxxxxxxx1234)
+// true = ยาวเท่ากัน ทุกหลักที่เห็นทั้งสองฝั่งตรงกัน และเห็นตรงกันอย่างน้อย 4 หลัก · เห็นแค่ไม่กี่หลักจึงใช้คู่กับชื่อ+นามสกุลผู้รับที่ตรงเท่านั้น
+export function receiverMaskMatches(slip, expected) {
+  const wants = [].concat(expected || []).map(e => String(e || '').replace(/[\s-]/g, '')).filter(w => /^[\dxX]{8,}$/.test(w) && /[xX]/.test(w));
+  const found = []; (function walk(o, k) { if (typeof o === 'string' && /account$/i.test(k || '')) found.push(o); else if (o && typeof o === 'object') for (const [kk, v] of Object.entries(o)) walk(v, kk); })(slip?.receiver ?? slip?.rawSlip?.receiver, '');
+  const both = (c, w, i) => /\d/.test(c[i]) && /\d/.test(w[i]);
+  return found.some(c => { c = String(c).replace(/[\s-]/g, ''); return wants.some(w => w.length === c.length && [...c].every((ch, i) => !both(c, w, i) || ch === w[i]) && [...c].filter((_, i) => both(c, w, i)).length >= 4); });
+}
 export const SLIP_MAX_AGE = 15 * 60e3; // สลิปใช้ได้ภายใน 15 นาทีหลังโอนเท่านั้น
 const nameKey = x => String(x || '').normalize('NFC').replace(/(?:นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|mr\.?|mrs\.?|miss|ms\.?)/gi, '').replace(/[\s.]/g, '').toLowerCase();
 // ชื่อผู้รับในสลิป (ไทย) เทียบกับรายชื่อที่อนุญาต · true = ตรงอย่างน้อยหนึ่งชื่อ · false = มีชื่อไทยแต่ไม่ตรง · null = สลิปไม่มีชื่อไทยให้เทียบ
@@ -195,13 +203,15 @@ export async function easySlip(env, s, buf, type, amount, flex = false) {
   const tries = v2 // v2: ปลายทางมาตรฐาน /v2/verify/bank (JSON base64) · ถ้าคำขอผิดรูปแบบลองส่งไฟล์ multipart ชื่อ image ต่อ (ยังไม่ได้ทดสอบกับเอกสารจริง)
     ? [[/\/verify/.test(url) ? url : url.replace(/\/$/, '') + '/verify/bank', { headers: { ...bearer, 'content-type': 'application/json' }, body: JSON.stringify({ base64: b64(buf), checkDuplicate: true }) }], [null, form('image')]]
     : [[url, form('file')]];
-  let r, d, last;
+  let r, d, last, first;
   for (const [e, init] of tries) {
     last = e || last;
     r = await fetch(last, { method: 'POST', ...init, signal: AbortSignal.timeout(25000) });
     d = await r.json().catch(() => ({}));
     if (r.status < 400 || r.status >= 500 || [401, 403, 404].includes(r.status)) break; // ลองรูปแบบถัดไปเฉพาะคำขอผิดรูปแบบ (4xx อื่น)
+    first ||= { r, d };
   }
+  if (first && r.status >= 400) ({ r, d } = first); // ทุกรูปแบบไม่ผ่าน: เก็บคำตอบของรูปแบบหลักไว้ (คำตอบของรูปแบบสำรองบังสาเหตุจริง)
   d ||= {}; return judgeSlip(s, d, +d.status || r.status, String(d.message || d.error?.message || ''), amount, flex);
 }
 
@@ -250,6 +260,7 @@ export function judgeSlip(s, d, st, msg, amount, flex) {
     if (nm === false || dg === false) return out('200401');
     if (dg === true) return out('200000');
     if (nm === true && receiverTailMatches(slip, [...wantAcc, s.promptpay_id, s.bank_account].filter(Boolean))) return out('200000'); // ชื่อตรง + หลักท้ายบัญชีตรง (CheckSlip)
+    if (dg === null && receiverMaskMatches(slip, wantAcc) && receiverNameStrict(slip, names)) return out('200000'); // โอนเข้า e-wallet ID ของร้าน (สลิปปิดเลขกลาง): หลักที่เห็นตรงแบบที่ตั้งไว้ + ชื่อและนามสกุลตรง
     if (dg === null && !receiverHasDigits(slip) && receiverNameStrict(slip, names)) return out('200000'); // สลิปไม่มีเลขบัญชีเลย (CheckSlip โอนในธนาคารเดียวกัน): ชื่อต้น + นามสกุล (หรืออักษรแรกนามสกุล) ต้องตรงชื่อเต็มที่ตั้งไว้
     return out('receiver_unverified'); // ไม่มีเลขบัญชีในสลิป: แอดมินตรวจ
   }

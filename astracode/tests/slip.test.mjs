@@ -231,3 +231,17 @@ test('slip reminders: admins are reminded once a slip has waited 15 minutes, and
   add(17); add(182, 'pending', WAIT);
   assert.equal(await slipRemind(t.env, now), 2);
 });
+
+test('slip receiver shown as a masked e-wallet ID: auto-approved only when the visible digits fit the masked ID set in admin AND first name + surname match', async () => {
+  const { judgeSlip, receiverMaskMatches } = await import('../src/billing.js');
+  const slip = (acc, th = 'นาย สมชาย ใจดี') => ({ transRef: 'r1', date: new Date().toISOString(), amount: { amount: 100 }, receiver: { account: { name: { th }, proxy: { type: 'EWALLETID', account: acc } } } });
+  const s = { easyslip_receiver: '0812345678, 004xxxxxxxx4321', easyslip_receiver_names: 'สมชาย ใจดี, สมชาย', promptpay_id: '0812345678' };
+  const code = (acc, th) => judgeSlip(s, { success: true, data: slip(acc, th) }, 200, '', 100, false).code;
+  assert.equal(code('004xx-xxx-xxx-4321'), '200000'); assert.equal(code('XXXXXXXXXXX4321'), '200000', 'banks that show only the last 4 digits');
+  assert.equal(code('004xx-xxx-xxx-9999'), 'receiver_unverified', 'other wallet: an admin decides');
+  assert.equal(code('014xx-xxx-xxx-4321'), 'receiver_unverified', 'visible prefix differs');
+  assert.equal(code('004xx-xxx-xxx-4321', 'นาย สมชาย มั่นคง'), 'receiver_unverified', 'same first name, other surname');
+  assert.equal(code('004xx-xxx-xxx-4321', 'นาย สมศักดิ์ ใจดี'), '200401', 'name not allowed');
+  assert.equal(receiverMaskMatches(slip('XXXXXXXXXXXX321'), ['004xxxxxxxx4321']), false, 'fewer than 4 matching digits');
+  assert.equal(receiverMaskMatches(slip('004xx-xxx-xxx-4321'), ['0812345678']), false, 'only masked entries count here');
+});

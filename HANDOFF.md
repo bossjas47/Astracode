@@ -386,3 +386,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - service account เก็บใน settings คีย์ `fcm_service_account` (หลังบ้าน › ตั้งค่า › แจ้งเตือนแอปมือถือ) ไม่ส่งกลับออก API
 - แอป: `window.nativePush` ใน `native.js` ต่อกับปุ่มแจ้งเตือนเดิมในหน้าบัญชี · ปลั๊กอิน push ใส่เฉพาะตอน build ที่มี secret `GOOGLE_SERVICES_JSON` (workflow ตรวจ package name ให้)
 - เจ้าของต้องทำ: secret `GOOGLE_SERVICES_JSON` ใน GitHub · วาง service account JSON ในหลังบ้าน
+
+## 7 ธ.ค. 2569 · สลิปที่ระบบไม่ตรวจให้: สาเหตุและที่แก้
+
+- ข้อมูล 30 วัน (378 สลิป): สาเหตุหลักที่ต้องให้แอดมินกด = ผู้รับในสลิปเป็น `EWALLETID` 15 หลัก (ปิดเลขกลาง) เทียบกับพร้อมเพย์/เลขบัญชีร้านไม่ได้ → `receiver_unverified`
+- แก้: `receiverMaskMatches` ใน `src/billing.js` · ตั้งเลขแบบมี x ใน `easyslip_receiver` (เช่น `004xxxxxxxx1234`) · อนุมัติเองเมื่อหลักที่เห็นตรง + ชื่อและนามสกุลตรง (`receiverNameStrict`)
+- เตือนแอดมินซ้ำ: `slipRemind` (15 นาที / 3 ชั่วโมง) เรียกจาก cron 5 นาที · push สลิปเปิด `/admin?tab=payments`
+- EasySlip v2: ถ้ารูปแบบหลักและสำรองไม่ผ่านทั้งคู่ เก็บคำตอบของรูปแบบหลักไว้ (เดิม `VALIDATION_ERROR` ของรูปแบบสำรองบังสาเหตุจริง)
+- ยังไม่รู้สาเหตุ: สลิปธนาคารกรุงเทพ `SLIP_PENDING` ที่ตรวจซ้ำแล้วไม่ผ่านเอง (7 รายการใน 7 วัน แอดมินกดเองเฉลี่ย 47 นาที) · `INVALID_QR` ที่เป็นสลิปจริง
