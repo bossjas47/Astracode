@@ -509,16 +509,42 @@ function menu(btn, path, folder) {
 function dropFile(p) { IDE.files.delete(p); IDE.states.delete(p); IDE.dirty.delete(p); if (IDE.open.includes(p)) closeTab(p); }
 async function newFile(dir = '') {
   const p = await promptSheet('ระบุพาธและชื่อไฟล์ (เช่น src/app.js)', dir, { title: 'สร้างไฟล์ใหม่', ok: 'Create' }); if (!p || p.endsWith('/')) return;
+  return createFile(p);
+}
+async function createFile(p) {
   if (has(p)) return openFile(p);
   try { await writeFiles([{ path: p, content: '' }]); openFile(p); } catch (x) { setStatus(x.message, true); }
 }
 // โฟลเดอร์ในโปรเจกต์ = พาธของไฟล์ จึงสร้างโฟลเดอร์ว่างด้วยไฟล์ .gitkeep (git เก็บโฟลเดอร์ว่างไม่ได้ ใช้วิธีเดียวกัน)
 async function newFolder(parent = '') {
   const n = await promptSheet('ชื่อโฟลเดอร์ (เช่น src หรือ src/utils)', parent, { title: 'สร้างโฟลเดอร์ใหม่', ok: 'Create' }); if (!n) return;
+  return createFolder(n);
+}
+async function createFolder(n) {
   const dir = n.trim().replace(/^\/+|\/+$/g, '');
   if (!dir || /\.\.|\/\/|[\\<>:"|?*\x00-\x1f]/.test(dir)) return setStatus('ชื่อโฟลเดอร์ไม่ถูกต้อง', true);
   if ([...IDE.files.keys()].some(p => p.startsWith(dir + '/'))) { IDE.closed.delete(dir + '/'); return drawTree(); }
   try { await writeFiles([{ path: dir + '/.gitkeep', content: '' }]); IDE.closed.delete(dir + '/'); drawTree(); } catch (x) { setStatus(x.message, true); }
+}
+// แผ่น "New" (มือถือ): พิมพ์ชื่อแล้วสร้างได้เลย · เลือกโฟลเดอร์ปลายทาง · แตะชนิดไฟล์เพื่อเติมนามสกุล · อัปโหลด / zip อยู่แถวล่าง
+const NEW_EXT = ['html', 'css', 'js', 'ts', 'tsx', 'py', 'json', 'md'];
+function addSheet() {
+  const dirs = [...new Set([...IDE.files.keys()].flatMap(p => { const a = p.split('/').slice(0, -1); return a.map((_, i) => a.slice(0, i + 1).join('/')); }))].sort();
+  sheet('New', `<div class="seg nw-kind" role="group" aria-label="ชนิด"><button type="button" data-k="file" class="on">${ic('file', 'sm')} File</button><button type="button" data-k="dir">${ic('folder', 'sm')} Folder</button></div>
+    <form class="nw-in" id="nwf"><span class="nw-ico" id="nwico">${ic('file')}</span><input id="nwn" placeholder="ชื่อไฟล์ เช่น app.js" aria-label="ชื่อ" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn blue sm" id="nwgo" disabled>Create</button></form>
+    <div class="nw-row" id="nwext" role="group" aria-label="ชนิดไฟล์">${NEW_EXT.map(e => `<button type="button" data-e="${e}">${icon('x.' + e)} .${e}</button>`).join('')}</div>
+    <small class="muted nw-l">สร้างไว้ใน</small><div class="nw-row" id="nwdir" role="group" aria-label="โฟลเดอร์ปลายทาง">${['', ...dirs].map((d, i) => `<button type="button" data-d="${esc(d)}" class="${i ? '' : 'on'}">${ic('folder', 'sm')} ${d ? esc(d) : 'โปรเจกต์ (บนสุด)'}</button>`).join('')}</div>
+    <div class="nw-more"><button type="button" data-go="#upl">${ic('up')}<b>Upload</b><small>ไฟล์จากเครื่อง</small></button><button type="button" data-go="#zin">${ic('inbox')}<b>Import zip</b><small>แตกไฟล์ zip</small></button><button type="button" data-go="#zout">${ic('download')}<b>Export zip</b><small>โหลดเป็น zip</small></button></div>`, (d, close) => {
+    const inp = d.querySelector('#nwn'); let kind = 'file', dir = '';
+    const sync = () => { const v = inp.value.trim(); d.querySelector('#nwgo').disabled = !v; d.querySelector('#nwico').innerHTML = kind === 'dir' ? ic('folder') : icon(v || 'x'); d.querySelectorAll('[data-e]').forEach(b => b.classList.toggle('on', v.toLowerCase().endsWith('.' + b.dataset.e))); };
+    d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; d.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); d.querySelector('#nwext').hidden = kind === 'dir'; inp.placeholder = kind === 'dir' ? 'ชื่อโฟลเดอร์ เช่น components' : 'ชื่อไฟล์ เช่น app.js'; sync(); inp.focus(); });
+    d.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const base = inp.value.trim().replace(/\.[^./]*$/, '') || (b.dataset.e === 'html' ? 'index' : 'new'); inp.value = base + '.' + b.dataset.e; sync(); inp.focus(); inp.setSelectionRange(0, base.length); });
+    d.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { dir = b.dataset.d; d.querySelectorAll('[data-d]').forEach(x => x.classList.toggle('on', x === b)); });
+    d.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { close(); $(b.dataset.go)?.click(); });
+    inp.oninput = sync;
+    d.querySelector('#nwf').onsubmit = e => { e.preventDefault(); const v = inp.value.trim().replace(/^\/+/, ''); if (!v) return; const p = (dir ? dir + '/' : '') + v; close(); if (kind === 'dir') createFolder(p); else if (!p.endsWith('/')) createFile(p); };
+    setTimeout(() => inp.focus(), 60);
+  });
 }
 async function writeFiles(files, fromDisk) { // นำเข้าหลายไฟล์ แล้วอัปเดตหน้าจอ
   await api(`/projects/${IDE.pid}/import`, { method: 'POST', body: { files } });
@@ -2228,7 +2254,7 @@ async function codeView(id, prompt) {
     });
   };
   $('#idemore').onclick = async () => { const k = await sheetPick(IDE.name, [['git', 'Git'], ['pub', 'Publish'], ['hist', 'History'], ['set', 'Editor settings'], ['zip', 'Export zip'], ['exit', 'Exit Code mode']]); if (k === 'exit') return go('/chat'); $({ git: '#git', pub: '#pubb', hist: '#hist', set: '#edset', zip: '#zout' }[k])?.click(); };
-  $('#fadd').onclick = async () => $({ f: '#nfile', d: '#nfold', u: '#upl', zi: '#zin', zo: '#zout' }[await sheetPick('Add', [['f', 'New file'], ['d', 'New folder'], ['u', 'Upload'], ['zi', 'Import zip'], ['zo', 'Export zip']])])?.click();
+  $('#fadd').onclick = addSheet;
   $('#askai').onclick = () => { setPane('ai'); $('#ct')?.focus(); };
   if (window.visualViewport && !IDE.kbWatch) { IDE.kbWatch = true; visualViewport.addEventListener('resize', () => { const ide = $('.ide'); if (ide) ide.dataset.kb = visualViewport.height < innerHeight - 120 ? '1' : ''; }); } // คีย์บอร์ดขึ้น = ซ่อนแถบล่าง ให้โค้ดเต็มจอ
   $('#dvbar').onclick = e => { const b = e.target.closest('[data-cdev]'); if (b) IDE.dev = { dev: b.dataset.cdev, i: 0, rot: false }; else if (e.target.closest('#dvrot')) IDE.dev.rot = !IDE.dev.rot; else return; saveDev(); };
