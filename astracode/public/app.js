@@ -1287,7 +1287,6 @@ function modelWarnHTML(m, { harness = false, flagged = [], sel = '' } = {}) {
   const st = _mst?.[m.id]; if (!_mst && !_mstP) _mstP = api('/model-stats').then(r => { _mst = r || {}; document.dispatchEvent(new Event('kyber:mst')); }).catch(() => {}); // สถิติจริง 7 วัน (โหลดครั้งเดียว แล้ววาดป้ายใหม่)
   let k, t, alt = null, once = false;
   if (harness && noAgent(m)) { k = 'weak'; t = 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน'; alt = agentAlt(m, flagged); once = true; }
-  else if (harness && harnessWeak(m, flagged)) { k = 'weak'; t = 'Model นี้ไม่เก่งงาน Agent / เขียนโค้ดหลายขั้นตอน อาจมีข้อผิดพลาดได้'; alt = agentAlt(m, flagged); once = true; }
   else if (st?.ok != null && st.ok < 90) { k = 'unstable'; t = `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด`; alt = stableAlt(m, { harness, flagged }); }
   else if (isPricey(m)) { k = 'pricey'; t = 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว'; once = true; }
   else if (isUncen(m) && site?.uncen_notice === '1') { k = 'upd'; t = 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง'; } // แอดมินเปิดปิดในหลังบ้าน (ตั้งค่า)

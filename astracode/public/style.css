@@ -3221,10 +3221,6 @@ button.sb-it:focus-visible { outline: 2px solid var(--h2); outline-offset: 0; }
 .tree .tname .tb { margin-left: auto; }
 .tree .tname { min-width: 0; }
 .ide-nav [data-n] { position: relative; }
-.ide-nav [data-n] > span::after { content: attr(data-n); position: absolute; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #f5b74e; color: #000; font: 700 9.5px/15px var(--font); text-align: center; }
-.ide-nav [data-n] > span { position: relative; }
-.ide-nav [data-n] > span::after { content: attr(data-n); top: -4px; right: -8px; }
-.ide-nav button[data-n]::after { content: none; }
 .rv-sheet { width: min(860px, 100%); }
 .rvb { display: grid; gap: 12px; }
 .rv-sum { margin: 0; color: var(--ash); font-size: 13.5px; }
@@ -4742,3 +4738,16 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
   .ide-sb button { cursor: pointer; } .ide-sb button:hover { color: var(--porcelain); background: rgba(var(--ov), .06); }
   .ide-sb > [id]:empty { display: none; }
 }
+/* การ์ดไฟล์ที่ AI แก้ (ระยะ 3): รายการไฟล์ + Keep / View diff / Undo */
+.aisum-h { padding: 10px 12px 6px; } .aisum-h b { font-size: 12.5px; }
+.aisum-l { display: flex; flex-direction: column; padding: 0 6px; }
+.aisum-l button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--porcelain); font: 500 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; cursor: pointer; }
+.aisum-l button:hover { background: rgba(var(--ov), .06); }
+.aisum-l .ic { width: 15px; height: 15px; flex: none; }
+.aisum-l .an { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aisum-l .ad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ash); font-weight: 400; }
+.aisum-l b { font-weight: 600; font-variant-numeric: tabular-nums; } .aisum-l .am { padding: 4px 6px; font-size: 12px; }
+.aisum-a { display: flex; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--hair); margin-top: 6px; }
+.aisum.kept { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; color: var(--ash); }
+@media (max-width: 999px) { .aisum-l button { min-height: 44px; } .aisum-a .btn { flex: 1; min-height: 40px; } }
+.ide-nav button[data-n]::after { content: attr(data-n); position: absolute; top: 6px; left: calc(50% + 6px); min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #f5b74e; color: #000; font: 700 9.5px/15px var(--font); text-align: center; }

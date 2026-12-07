@@ -1499,11 +1499,13 @@ function aiEditStats(m) { // เทียบไฟล์ก่อน AI แก�
   }).filter(Boolean);
   return files.length ? { files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0) } : null;
 }
-function aiSumHTML(m, i) {
-  if (m.streaming || !m._prev?.length) return '';
+function aiSumHTML(m, i) { // การ์ดไฟล์ที่ AI แก้ในรอบนี้: Keep = รับไว้ (ปิดการ์ด) · View diff = ดู/ย้อนทีละส่วน · Undo = ย้อนทั้งรอบ
+  if (m.streaming) return '';
+  if (!m._prev?.length) return m.kept ? `<div class="aisum kept">${ic('check', 'sm')} Kept</div>` : '';
   const s = aiEditStats(m); if (!s) return '';
-  return `<div class="aisum"><div class="aisum-h"><span class="aisum-t">${ic('check', 'sm')} AI แก้ ${s.files.length} ไฟล์ <b class="ok">+${s.add}</b> <b class="bad">−${s.del}</b></span><span class="sp"></span><button type="button" class="btn out sm" data-revert="${i}">${ic('undo', 'sm')} ย้อนทั้งหมด</button><button type="button" class="btn blue sm" data-review="${i}">ตรวจ</button></div>
-    <div class="aisum-f">${s.files.slice(0, 6).map(f => `<button type="button" data-openf="${esc(f.path)}" title="${esc(f.path)}"><i class="tb ${f.kind}">${f.kind}</i>${esc(f.path.split('/').pop())}</button>`).join('')}${s.files.length > 6 ? `<span class="muted">+${s.files.length - 6}</span>` : ''}</div></div>`;
+  return `<div class="aisum"><div class="aisum-h"><span class="aisum-t">${s.files.length} ${s.files.length > 1 ? 'files' : 'file'} changed</span><b class="ok">+${s.add}</b><b class="bad">−${s.del}</b></div>
+    <div class="aisum-l">${s.files.slice(0, 8).map(f => { const k = f.path.lastIndexOf('/'); return `<button type="button" data-openf="${esc(f.path)}" title="${esc(f.path)}">${icon(f.path)}<span class="an">${esc(f.path.slice(k + 1))}</span><span class="ad">${esc(k > 0 ? f.path.slice(0, k) : '')}</span><i class="tb ${f.kind}">${f.kind}</i><b class="ok">+${f.add}</b><b class="bad">−${f.del}</b></button>`; }).join('')}${s.files.length > 8 ? `<span class="muted am">+${s.files.length - 8} more</span>` : ''}</div>
+    <div class="aisum-a"><button type="button" class="btn blue sm" data-keep="${i}">Keep</button><button type="button" class="btn out sm" data-review="${i}">View diff</button><button type="button" class="btn out sm" data-revert="${i}">${ic('undo', 'sm')} Undo</button></div></div>`;
 }
 function aiTouched() { // ไฟล์ที่ AI แก้ใน session นี้ (ยังต่างจากก่อนแก้) → 'A' ไฟล์ใหม่ · 'M' แก้
   const first = new Map();
@@ -1514,7 +1516,7 @@ function aiTouched() { // ไฟล์ที่ AI แก้ใน session น�
 }
 async function revertMsg(msg, ask = true) {
   if (!msg?._prev?.length) return false;
-  if (ask && !await confirmSheet(`ย้อน ${msg._prev.length} ไฟล์กลับเป็นแบบก่อน AI แก้ในรอบนี้?`, { title: 'ย้อนการแก้ทั้งหมด', ok: 'ย้อนทั้งหมด' })) return false;
+  if (ask && !await confirmSheet(`ย้อน ${msg._prev.length} ไฟล์กลับเป็นแบบก่อน AI แก้ในรอบนี้?`, { title: 'ย้อนการแก้ทั้งหมด', ok: 'Undo all' })) return false;
   const writes = [], dels = [];
   for (const p of msg._prev) { if (p.existed) writes.push({ path: p.path, content: p.prev }); else if (has(p.path)) dels.push(p.path); }
   if (writes.length) await writeFiles(writes);
@@ -1529,18 +1531,18 @@ function reviewSheet(i) {
     const box = d.querySelector('#rvb');
     const draw = () => {
       const s = aiEditStats(m); if (!s) { close(); drawAI(); toast('ย้อนครบทุกส่วนแล้ว', 'ok'); return; }
-      box.innerHTML = `<p class="rv-sum">${s.files.length} ไฟล์ · <b class="ok">+${s.add}</b> <b class="bad">−${s.del}</b> · ใช้แล้วทั้งหมด ไม่ชอบส่วนไหนกด "ย้อน" เฉพาะส่วนนั้น</p>` + s.files.map((f, fi) => {
+      box.innerHTML = `<p class="rv-sum">${s.files.length} ไฟล์ · <b class="ok">+${s.add}</b> <b class="bad">−${s.del}</b> · ใช้แล้วทั้งหมด ไม่ชอบส่วนไหนกด Undo เฉพาะส่วนนั้น</p>` + s.files.map((f, fi) => {
         let body;
         if (f.kind === 'M') {
           const H = /^data:/.test(f.cur) ? null : hunksOf(f.prev.split('\n'), f.cur.split('\n'));
           body = !H ? '<p class="muted rv-note">ไฟล์นี้ใหญ่หรือเป็นรูป แสดงทีละส่วนไม่ได้ ย้อนได้ทั้งไฟล์</p>' : H.hunks.map((h, hi) => {
             const a = h.ops[0], z = h.ops.at(-1), ctx = k => k >= 0 && k < H.ops.length && H.ops[k][0] === '=' ? line('', ' ', H.ops[k][1]) : '';
-            return `<div class="rv-hunk">${ctx(a - 2)}${ctx(a - 1)}${h.ops.map(k => line(H.ops[k][0] === '+' ? 'add' : 'del', H.ops[k][0], H.ops[k][1])).join('')}${ctx(z + 1)}${ctx(z + 2)}<div class="rv-hact"><button type="button" class="btn out sm" data-rvh="${fi}:${hi}">${ic('undo', 'sm')} ย้อนส่วนนี้</button></div></div>`;
+            return `<div class="rv-hunk">${ctx(a - 2)}${ctx(a - 1)}${h.ops.map(k => line(H.ops[k][0] === '+' ? 'add' : 'del', H.ops[k][0], H.ops[k][1])).join('')}${ctx(z + 1)}${ctx(z + 2)}<div class="rv-hact"><button type="button" class="btn out sm" data-rvh="${fi}:${hi}">${ic('undo', 'sm')} Undo this</button></div></div>`;
           }).join('');
         } else if (f.kind === 'A') body = /^data:/.test(f.cur) ? '<p class="muted rv-note">ไฟล์ใหม่ (รูป)</p>' : f.cur.replace(/\n$/, '').split('\n').slice(0, 30).map(t => line('add', '+', t)).join('') + (nLines(f.cur) > 30 ? `<div class="dl muted">… อีก ${nLines(f.cur) - 30} บรรทัด</div>` : '');
         else body = '<p class="muted rv-note">AI ลบไฟล์นี้</p>';
-        return `<section class="rv-file"><header><i class="tb ${f.kind}">${f.kind}</i><button type="button" class="rv-path" data-rvopen="${esc(f.path)}" title="เปิดไฟล์">${esc(f.path)}</button><b class="ok">+${f.add}</b><b class="bad">−${f.del}</b><span class="sp"></span><button type="button" class="btn out sm" data-rvf="${fi}">${f.kind === 'A' ? 'ลบไฟล์นี้' : f.kind === 'D' ? 'กู้คืนไฟล์' : 'ย้อนทั้งไฟล์'}</button></header><div class="rv-diff">${body}</div></section>`;
-      }).join('') + `<div class="rv-foot"><button type="button" class="btn out" data-rvall>${ic('undo', 'sm')} ย้อนทั้งหมด</button><button type="button" class="btn blue" data-rvok>เรียบร้อย</button></div>`;
+        return `<section class="rv-file"><header><i class="tb ${f.kind}">${f.kind}</i><button type="button" class="rv-path" data-rvopen="${esc(f.path)}" title="เปิดไฟล์">${esc(f.path)}</button><b class="ok">+${f.add}</b><b class="bad">−${f.del}</b><span class="sp"></span><button type="button" class="btn out sm" data-rvf="${fi}">${f.kind === 'A' ? 'Delete file' : f.kind === 'D' ? 'Restore file' : 'Undo file'}</button></header><div class="rv-diff">${body}</div></section>`;
+      }).join('') + `<div class="rv-foot"><button type="button" class="btn out" data-rvall>${ic('undo', 'sm')} Undo all</button><button type="button" class="btn blue" data-rvok>Done</button></div>`;
     };
     box.onclick = async e => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -2391,6 +2393,7 @@ async function codeView(id, prompt) {
       }
       if (b.dataset.revert != null) return revertMsg(IDE.msgs[+b.dataset.revert]);
       if (b.dataset.review != null) return reviewSheet(+b.dataset.review);
+      if (b.dataset.keep != null) { const m = IDE.msgs[+b.dataset.keep]; if (m) { delete m._prev; m.kept = true; drawAI(); drawTree(); } return; }
       if (b.dataset.applyall) { b.disabled = true; const m = IDE.msgs[+b.dataset.applyall], bad = await applyChanges(changesOf(m.content, undefined, activeRef()), m); if (bad.length) toast(bad[0], 'bad'); }
     } catch (x) { $('#ce').textContent = x.message; drawAI(); }
   };
