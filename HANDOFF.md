@@ -308,3 +308,21 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - โบนัสเติมครั้งแรกและค่าแนะนำยังปั่นได้ด้วยบัญชีสำรอง
 - ค่าใช้จ่ายอื่นจาก Wallet (วิดีโอ, Kyber Cut, งานตั้งเวลา) ยังไม่เช็กคำขอที่กำลังรัน
 - `/handoff` (ถ้าตั้ง `PUBLIC_URL`), การรวมบัญชี LINE, VPS ที่ไม่มี `GVISOR=1`
+
+## 7 ธ.ค. 2569 · Rework หน้า Code ระยะ 1 (มือถือ)
+
+เจ้าของอนุมัติแบบแล้ว (mockup อยู่ในแชต): โครงเดียวแบบ VS Code + AI ด้านขวาบนคอม · มือถือสั่ง AI เป็นหลัก · เลิกโหมด "แชตกว้าง" · ไอคอนไฟล์เป็นโลโก้ภาษาจริง · offline เก็บไว้ทำใน app mobile
+
+ทำแล้ว (จอ ≤999px):
+- แถบล่าง 4 หน้าตายตัว AI · Files · Code · Preview · เปิดที่ AI เสมอ · `aiMode()` คืน `page` อย่างเดียว (ตัวเลือก "รูปแบบ AI บนมือถือ" ถูกถอด · CSS ของ sheet/bar/split ยังค้างอยู่ ลบได้ตอนทำระยะ 2)
+- แถบบน: กลับ · ชื่อโปรเจกต์ · Run · `#idemore` (Git, Publish, History, Editor settings, Export zip, Exit Code mode)
+- Files เป็นหน้าเต็ม แถว 44px (ไม่ใช่ลิ้นชักแล้ว · `drawer()` ยังอยู่แต่ไม่มีผลบนมือถือ)
+- Code: ปุ่มลอย `#askai` · คีย์บอร์ดขึ้น (`data-kb`) = ซ่อนแถบล่าง
+- Preview: แถบ `#dvbar` จำลองขนาดจอ Fit / Phone / Tablet / Desktop + เลือกรุ่น + หมุน (`fitOut()` ใน `code.js` ใช้ `DEVICES` จาก `chat.js` · จำค่าใน `cdDev`) ใช้ได้ทั้งมือถือและคอม · ปุ่ม `#rmob` เดิมถูกถอด
+- `public/fileicons.js`: โลโก้ 50 ภาษา/เครื่องมือ (Simple Icons, CC0) โหลดแบบ lazy จาก `code.js` · นามสกุลที่ไม่รู้จักใช้ไอคอนเส้นเดิม
+- `tests/uicheck.mjs` เพิ่ม `SHOTS_THEME` และ `SHOTS_ONLY='/code?p=PROJ'` ไว้ถ่ายภาพหน้าเดียว
+
+ยังไม่ทำ:
+- ระยะ 2 (คอม): activity bar, แผงล่าง, status bar, ปุ่มซ่อนแผง 3 ปุ่ม, ถอด `clayout` / `data-layout="chat"`
+- ระยะ 3: การ์ดไฟล์ที่ AI แก้ (Keep / View diff / Undo)
+- Console / Terminal / Problems บนมือถือยังเป็นแถวแท็บเดิม ไม่ใช่แผ่นลอยตาม mockup

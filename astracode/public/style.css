@@ -730,8 +730,6 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 .mkeys button:active { transform: scale(.94); background: var(--steel); }
 @media (pointer: coarse) { .mkeys { display: flex; } }
 .sel-ai { position: absolute; right: 14px; bottom: 52px; z-index: 12; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9999px; border: 1px solid rgba(var(--ov), .16); background: rgba(var(--bg1), .92); backdrop-filter: blur(16px); color: var(--porcelain); font: 500 12.5px var(--font); cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.55); animation: fadeUp .15s ease-out both; }
-.run-out.mob { display: flex; justify-content: center; background: #0c0c0e; padding: 12px; overflow: auto; }
-.run-out.mob iframe { width: 375px; max-width: 100%; border-radius: 24px; border: 2px solid var(--steel); box-shadow: 0 12px 36px rgba(0,0,0,.6); }
 .run-h button.on { color: var(--porcelain); background: var(--carbon); }
 .ide.run-full .ide-run { position: fixed; inset: 0; z-index: 50; height: 100dvh; display: flex !important; }
 
@@ -4694,3 +4692,41 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
   .ide[data-nofiles="1"]:not([data-rp="files"]) .ide-files { display: none !important; }
 }
 @media (min-width: 1280px) { .ide[data-layout="chat"] #tgfiles { display: inline-grid; } .ide[data-layout="chat"]:is([data-noai="1"], [data-nofiles="1"]) .ide-ai { flex: 0 0 384px; max-width: none; } }
+
+/* ---------- Code rework ระยะ 1 (มือถือ): 4 หน้า AI · Files · Code · Preview · โลโก้ภาษา · Preview ตามขนาดอุปกรณ์ ---------- */
+.ic.fic { stroke: none; }
+.ide-tabs .tab .fic { width: 14px; height: 14px; margin-right: 6px; }
+.ide-bar .ide-more, .ask-ai { display: none; }
+.dvbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--hair); overflow-x: auto; scrollbar-width: none; flex: none; }
+.dvbar[hidden] { display: none; }
+.dvbar::-webkit-scrollbar { display: none; }
+.dvbar .seg { margin: 0; flex: none; }
+.dvbar .seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; font-size: 12.5px; }
+.dvbar select { width: auto; min-height: 32px; padding: 0 28px 0 10px; font-size: 12.5px; border-radius: 9999px; flex: none; }
+.dvbar small { flex: none; font-variant-numeric: tabular-nums; }
+.run-out { position: relative; }
+.run-out:not([data-dev=full]):not(:has(p)) { overflow: hidden; background: #0a0a0a radial-gradient(rgba(var(--ov), .08) 1px, transparent 1px) 0 0 / 18px 18px; }
+.run-out:not([data-dev=full]) iframe { position: absolute; transform-origin: 0 0; }
+.run-out[data-dev=phone] iframe { border-radius: 34px; box-shadow: 0 0 0 9px #0e1116, 0 0 0 10px #3a4152; }
+.run-out[data-dev=tablet] iframe { border-radius: 22px; box-shadow: 0 0 0 12px #0e1116, 0 0 0 13px #3a4152; }
+.run-out[data-dev=desktop] iframe { border-radius: 8px; box-shadow: 0 0 0 1px #3a4152; }
+@media (max-width: 600px) { .dvbar .seg button span { display: none; } }
+@media (max-width: 999px) {
+  /* แถบบน: กลับ · ชื่อโปรเจกต์เต็ม · Run · ⋯ (Git / Publish / History / ตั้งค่า อยู่ในเมนู) */
+  .ide-bar .ide-back, .ide-bar .ide-more { display: inline-grid; }
+  .ide .ide-bar :is(#burger, #tgai, #tgfiles, #git, #pubb), .ide-scrim, .ide-bar > span:not([id]) { display: none; }
+  .ide-bar .pname { flex: 1; min-width: 0; max-width: none; }
+  /* Files เป็นหน้าเต็ม ไม่ใช่ลิ้นชัก */
+  .ide .ide-files { display: none; position: static; transform: none; transition: none; width: auto; z-index: auto; border: 0; padding-top: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .ide[data-pane="files"] .ide-files { display: flex; }
+  .dr-head, .dr-tabs [data-dr="ai"], .dr-tabs a { display: none; }
+  .dr-tabs { justify-content: flex-start; gap: 4px; padding: 6px 10px; }
+  .ide .ide-files #tree .trow, .ide .ide-files #tree .tname { min-height: 44px; }
+  .ide .ide-files #tree .tname { font-size: 15px; gap: 8px; }
+  .ide .ide-files #tree .tname .ic { width: 18px; height: 18px; }
+  .ide .ide-files .tmore { width: 44px; height: 44px; }
+  /* Code: ปุ่ม Ask AI ลอย · คีย์บอร์ดขึ้น = ซ่อนแถบล่าง */
+  .ide[data-pane="code"] .ask-ai { display: inline-flex; }
+  #selai:not([hidden]) + .ask-ai, .ide-main.isimg .ask-ai { display: none; }
+  .ide[data-kb="1"] .ide-nav { display: none; }
+}

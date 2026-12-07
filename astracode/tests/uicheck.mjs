@@ -64,8 +64,8 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/arena', '/pricing', '/status', '/recap', '/support', '/kyber25', '/kyber35', '/'];
-const THEMES = ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
+const PAGES = process.env.SHOTS_ONLY ? [process.env.SHOTS_ONLY.replace('PROJ', proj)] : [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/arena', '/pricing', '/status', '/recap', '/support', '/kyber25', '/kyber35', '/'];
+const THEMES = process.env.SHOTS_THEME ? [process.env.SHOTS_THEME] : ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
 const SCAN = () => {
