@@ -9,9 +9,10 @@ const BROWSER_TOOL = { type: 'function', function: { name: 'browser', descriptio
   action: { type: 'string', enum: ['open', 'read', 'click', 'type', 'select', 'press', 'screenshot', 'back', 'handoff'] }, reason: S('For handoff: what the user should do, e.g. "Log in to your Shopee seller account"'), url: S('For open'), target: S('For click/type: number from the last read, a CSS selector, or visible text'), text: S('For type'), submit: { type: 'boolean' }, key: S('For press'), name: S('For screenshot: file name, e.g. screens/home.png'),
 }, required: ['action'] } } };
 
-let br = null, page = null, marks = [];
-async function ensure() {
-  if (page && !page.isClosed()) return page;
+let br = null, page = null, marks = [], boot = null;
+// หน้าเบราว์เซอร์ของหัวหน้า (main) · agent หลายตัวเรียกพร้อมกันตอนยังไม่เปิด = เปิดครั้งเดียว
+const ensure = () => page && !page.isClosed() ? Promise.resolve(page) : (boot ||= openMain().finally(() => { boot = null; }));
+async function openMain() {
   const { chromium } = require('playwright-core');
   br ||= await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); // WebGL บนเครื่องไม่มีการ์ดจอ (three.js)
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 }, locale: 'th-TH', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 KyberCowork' });
@@ -48,19 +49,28 @@ function point(who, x, y) {
   c.name = String(who.name || who.id).slice(0, 40); c.t = Date.now(); cursors.set(who.id, c);
 }
 const aim = async (who, l) => { const b = await l.boundingBox({ timeout: 3000 }).catch(() => null); if (b) point(who, b.x + b.width / 2, b.y + b.height / 2); };
-const cursorList = () => [...cursors.values()].filter(c => Date.now() - c.t < 120e3).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: Date.now() - c.t }));
-// ทีละคำสั่ง: agent หลายตัวสั่งพร้อมกัน ไม่ให้การกดของตัวหนึ่งไปแทรกกลางขั้นของอีกตัว
+const cursorList = scr => [...cursors.values()].filter(c => Date.now() - c.t < 120e3 && (!scr || (c.scr || 'main') === scr)).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: Date.now() - c.t }));
+// ทีม AI: แท็บแยกต่อ agent → ทำพร้อมกันได้จริง · เกิน MAX_AGENT_PAGES ตัว = ที่เหลือใช้แท็บของหัวหน้าร่วมกัน (กัน RAM ของเครื่องงาน)
+const MAX_AGENT_PAGES = 5, slots = new Set(), pages = new Map(), chains = new Map();
+const slotOf = who => who.id === 'main' || slots.has(who.id) ? who.id : slots.size < MAX_AGENT_PAGES ? (slots.add(who.id), who.id) : 'main';
+async function pageOf(slot) {
+  const main = await ensure(); if (slot === 'main') return main;
+  let p = pages.get(slot); if (p && !p.isClosed()) return p;
+  p = await main.context().newPage(); p.setDefaultTimeout(20000); pages.set(slot, p); return p;
+}
+// ทีละคำสั่งต่อแท็บ: ตัวที่ใช้แท็บเดียวกันไม่แทรกกลางขั้นของกัน · คนละแท็บเดินพร้อมกัน
 function browserTool(a, root, onShot, who = MAIN) {
-  const run = chain.then(async () => {
+  const slot = slotOf(who);
+  const run = (chains.get(slot) || chain).then(async () => {
     if (hold) await hold.p;
     const note = touched ? 'Note: the user took control of the browser and has now handed it back. The page may have changed (for example they logged in or solved a captcha). What they typed is private.\n\n' : ''; touched = false;
-    const r = await browserAct(a, root, onShot, who); await snap();
+    const p = await pageOf(slot), r = await browserAct(a, root, onShot, who, p, slot); await snap(p);
     return note && typeof r === 'string' ? note + r : r;
   });
-  chain = run.catch(() => {}); return run;
+  chains.set(slot, run.catch(() => {})); return run;
 }
-async function browserAct(a, root, onShot, who = MAIN) {
-  const p = await ensure(), act = a.action; point(who);
+async function browserAct(a, root, onShot, who, p, slot) {
+  const act = a.action; point(who); cursors.get(who.id).scr = slot;
   if (act === 'open') { if (!okUrl(a.url)) return 'Error: only public http(s) URLs'; await p.goto(a.url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(800); return readPage(p); }
   if (act === 'read') return readPage(p);
   if (act === 'back') { await p.goBack(); return readPage(p); }
@@ -85,7 +95,7 @@ async function browserAct(a, root, onShot, who = MAIN) {
 }
 // PDF จาก HTML (ให้ make_document ทำ .pdf ได้ในเครื่องเสมือน · ฟอนต์ไทยจาก fonts-thai-tlwg)
 async function htmlToPdf(html) { await ensure(); const pg = await page.context().newPage(); try { await pg.route('**/*', route => /^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort('blockedbyclient')); await pg.setContent(html, { waitUntil: 'load' }); return await pg.pdf({ format: 'A4', printBackground: true, margin: { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' } }); } finally { await pg.close(); } }
-async function closeBrowser() { takeEnd(); touched = false; cursors.clear(); try { await br?.close(); } catch {} br = page = null; }
+async function closeBrowser() { takeEnd(); touched = false; cursors.clear(); slots.clear(); pages.clear(); chains.clear(); try { await br?.close(); } catch {} br = page = null; }
 // ผู้ใช้ควบคุมเบราว์เซอร์เอง (ล็อกอิน/แคปช่า/จ่ายเงิน): หน้าเว็บของเราดึงภาพหน้าจอเป็นระยะ แล้วส่งคลิก/พิมพ์/เลื่อนกลับมา
 // สิ่งที่ผู้ใช้พิมพ์ไม่ถูกเก็บในเหตุการณ์หรือส่งให้ AI · AI เห็นแค่หน้าเว็บหลังผู้ใช้กดเสร็จ
 let live = null; // { id, until } ขณะส่งต่อให้ผู้ใช้
@@ -93,7 +103,12 @@ const liveOn = id => live && live.id === id && Date.now() < live.until;
 function liveStart(id, ms) { live = { id, until: Date.now() + ms }; }
 function liveEnd() { live = null; }
 // id "watch" = ลูกค้าดูจอของ AI สด (ดูอย่างเดียว) ได้ทุกเมื่อที่เบราว์เซอร์เปิดอยู่ · ไม่เปิดเบราว์เซอร์ขึ้นมาเพื่อการนี้
-async function liveShot(id) { if (id === 'watch') { if (!page || page.isClosed()) return null; return { img: await page.screenshot({ type: 'jpeg', quality: 50 }), url: page.url(), title: '', cursors: cursorList() }; }
+// "watch" = จอของ agent ที่เพิ่งทำล่าสุด · "watch:<id>" = จอของ agent ตัวนั้น · มีหลายจอ → cursors = { c: เมาส์ในจอนี้, s: รายชื่อจอ, a: จอที่ส่งมา }
+async function liveShot(id) { if (/^watch(:|$)/.test(id)) {
+    const open = new Map([['main', page], ...pages].filter(([, p]) => p && !p.isClosed())); if (!open.size) return null;
+    const want = id.slice(6), a = open.has(want) ? want : cursorList().map(c => c.scr || 'main').find(s => open.has(s)) || [...open.keys()][0], p = open.get(a);
+    const s = [...open.keys()].map(k => ({ id: k, name: k === 'main' ? 'Kyber' : cursors.get(k)?.name || k }));
+    return { img: await p.screenshot({ type: 'jpeg', quality: 50 }), url: p.url(), title: '', cursors: s.length > 1 ? { c: cursorList(a), s, a } : cursorList() }; }
   if (!liveOn(id)) return null; const p = await ensure(); return { img: await p.screenshot({ type: 'jpeg', quality: 60 }), url: p.url(), title: await p.title().catch(() => '') }; }
 async function liveInput(id, x) {
   if (!liveOn(id)) return false; const p = await ensure();
@@ -131,7 +146,9 @@ const taking = () => !!hold;
 // วิดีโอย้อนหลัง: ภาพหลังทุกขั้นที่ AI ทำในเบราว์เซอร์ (ไม่เก็บช่วงที่ผู้ใช้คุมเอง) → ffmpeg ต่อเป็น mp4 ตอนจบงาน
 const os = require('os'), { execFile } = require('child_process');
 const FRAME_MAX = 240, frameDir = path.join(os.tmpdir(), 'kyber-replay'); let frames = 0;
-async function snap() { if (hold || !page || page.isClosed() || frames >= FRAME_MAX) return; try { if (!frames) { await fs.rm(frameDir, { recursive: true, force: true }); await fs.mkdir(frameDir, { recursive: true }); } const img = await page.screenshot({ type: 'jpeg', quality: 55 }); await fs.writeFile(path.join(frameDir, String(++frames).padStart(4, '0') + '.jpg'), img); } catch { /* ไม่มีภาพขั้นนี้ */ } }
+let snapChain = Promise.resolve();
+const snap = p => (snapChain = snapChain.then(() => snapOne(p))); // ทีละภาพ: หลายแท็บจบขั้นพร้อมกัน เลขเฟรมไม่ชนกัน
+async function snapOne(page) { if (hold || !page || page.isClosed() || frames >= FRAME_MAX) return; try { if (!frames) { await fs.rm(frameDir, { recursive: true, force: true }); await fs.mkdir(frameDir, { recursive: true }); } const img = await page.screenshot({ type: 'jpeg', quality: 55 }); await fs.writeFile(path.join(frameDir, String(++frames).padStart(4, '0') + '.jpg'), img); } catch { /* ไม่มีภาพขั้นนี้ */ } }
 async function replayMake(root, name = 'browser-replay.mp4') {
   const n = frames; frames = 0; if (n < 3) return null;
   try {

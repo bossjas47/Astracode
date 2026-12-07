@@ -135,7 +135,7 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
   // ทีละคำสั่ง: agent หลายตัวสั่งพร้อมกัน ไม่ให้การกดของตัวหนึ่งแทรกกลางขั้นของอีกตัว
   const run = a => { const r = chain.then(() => runOne(a)); chain = r.catch(() => {}); return r; };
   // ภาพจอสด + เมาส์ของทุก agent ให้หน้าแชตในแอป (null = ยังไม่ได้เปิดเบราว์เซอร์)
-  const live = async () => { if (!win || win.isDestroyed()) return null; const [w, h] = win.getContentSize(), now = Date.now(); return { image: await shot(960), url: win.webContents.getURL().slice(0, 1500), w, h, cursors: [...cursors.values()].filter(c => now - c.t < 120e3).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: now - c.t })) }; };
+  const live = async () => { if (!win || win.isDestroyed()) return null; const [w, h] = win.getContentSize(), now = Date.now(); return { at: lastAt, image: await shot(960), url: win.webContents.getURL().slice(0, 1500), w, h, cursors: [...cursors.values()].filter(c => now - c.t < 120e3).sort((a, b) => b.t - a.t).slice(0, 8).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, age: now - c.t })) }; };
   async function runOne(a = {}) {
     const act = String(a.action || ''), who = a._agent?.id ? a._agent : { id: 'main', name: 'Kyber' };
     const gap = Date.now() - lastAt; if (gap < MIN_GAP_MS) await wait(MIN_GAP_MS - gap); lastAt = Date.now();
@@ -204,4 +204,25 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
   return { run, live, close: () => { if (win && !win.isDestroyed()) win.destroy(); win = null; cursors.clear(); } };
 }
 
-module.exports = { createBrowser, HOOK, ELEMS, ANIMS, INSPECT, LOCATE, CAPTCHA_RE, OPEN_PER_HOST, TERMS, isSensitive, isLocal, attackKind };
+// ทีม AI: หน้าต่างเบราว์เซอร์แยกต่อ agent (คุกกี้แยกกัน) → ทำงานพร้อมกันได้จริง ไม่ต้องรอคิวหน้าต่างเดียว
+// เกิน MAX_AGENT_WINDOWS ตัว = ตัวที่เหลือใช้หน้าต่างของหัวหน้าร่วมกัน (ผลัดกันเหมือนเดิม) กันเครื่องลูกค้าหนัก
+const MAX_AGENT_WINDOWS = 5;
+function createBrowsers({ BrowserWindow, partition = 'kyber-browse-' + Math.random().toString(36).slice(2) } = {}) {
+  const all = new Map(), names = new Map();
+  const of = who => {
+    let id = who?.id ? String(who.id).slice(0, 40) : 'main';
+    if (!all.has(id) && id !== 'main' && [...all.keys()].filter(k => k !== 'main').length >= MAX_AGENT_WINDOWS) id = 'main';
+    if (!all.has(id)) all.set(id, createBrowser({ BrowserWindow, partition: partition + '-' + id }));
+    if (id !== 'main' || !who?.id) names.set(id, String(who?.name || 'Kyber').slice(0, 40));
+    return all.get(id);
+  };
+  const run = a => of(a?._agent).run(a);
+  // จอสดของทุก agent: ตัวที่เพิ่งทำล่าสุดอยู่บนสุด (ภาพย่อในแชตใช้ตัวนั้น) · screens = ทุกจอ ให้หน้าแชตวาดเป็นตาราง
+  const live = async () => {
+    const screens = (await Promise.all([...all].map(async ([id, b]) => { const s = await b.live().catch(() => null); return s && { id, name: names.get(id) || 'Kyber', ...s }; }))).filter(Boolean).sort((a, b) => b.at - a.at);
+    return screens.length ? { ...screens[0], screens } : null;
+  };
+  return { run, live, close: () => { for (const b of all.values()) b.close(); all.clear(); names.clear(); } };
+}
+
+module.exports = { createBrowser, createBrowsers, MAX_AGENT_WINDOWS, HOOK, ELEMS, ANIMS, INSPECT, LOCATE, CAPTCHA_RE, OPEN_PER_HOST, TERMS, isSensitive, isLocal, attackKind };

@@ -788,3 +788,28 @@ test('browser tool safety: sensitive sites are never opened, attack payloads onl
   const schema = AGENT_TOOLS.find(t => t.function.name === 'browser').function;
   assert.ok(schema.parameters.properties.action.enum.includes('console')); assert.ok(schema.parameters.properties.code); assert.match(schema.description, /console/);
 });
+
+test('team browser: every agent gets its own window and they load at the same time; at most 5 extra windows', async () => {
+  const { createBrowsers, MAX_AGENT_WINDOWS } = require('../browse');
+  const wins = []; let loading = 0, peak = 0;
+  const BW = function (o) {
+    const w = { part: o.webPreferences.partition, url: '', dead: false, isDestroyed: () => w.dead, getContentSize: () => [1280, 800], setContentSize() {}, destroy() { w.dead = true; },
+      loadURL: async u => { loading++; peak = Math.max(peak, loading); await new Promise(r => setTimeout(r, 300)); loading--; w.url = u; } };
+    w.webContents = { setAudioMuted() {}, setFrameRate() {}, setWindowOpenHandler() {}, on() {}, session: { setPermissionRequestHandler() {}, on() {}, webRequest: { onBeforeRequest() {}, onCompleted() {}, onErrorOccurred() {} } },
+      getURL: () => w.url, sendInputEvent() {}, capturePage: async () => ({ getSize: () => ({ width: 1280 }), resize: () => ({ toJPEG: () => Buffer.from(w.url) }) }),
+      executeJavaScript: async code => /iframe,script/.test(code) ? '' : { title: 'p', url: w.url, scrollY: 0, height: 800, viewport: [1280, 800], heads: [], elems: [] } };
+    wins.push(w); return w;
+  };
+  const b = createBrowsers({ BrowserWindow: BW, partition: 'p' }), T = n => ({ id: 't' + n, name: 'Agent ' + n });
+  assert.equal(await b.live(), null);
+  await Promise.all([b.run({ action: 'open', url: 'https://a.example/', ms: 300 }), b.run({ action: 'open', url: 'https://b.example/', ms: 300, _agent: T(1) }), b.run({ action: 'open', url: 'https://c.example/', ms: 300, _agent: T(2) })]);
+  assert.equal(peak, 3, 'three pages loaded at the same time');
+  assert.deepEqual(wins.map(w => w.part).sort(), ['p-main', 'p-t1', 'p-t2'], 'one window and one cookie jar per agent');
+  const l = await b.live();
+  assert.deepEqual(l.screens.map(s => [s.id, s.name, s.url, s.cursors.map(c => c.id).join()]).sort(), [['main', 'Kyber', 'https://a.example/', 'main'], ['t1', 'Agent 1', 'https://b.example/', 't1'], ['t2', 'Agent 2', 'https://c.example/', 't2']]);
+  assert.ok(l.image && l.id === l.screens[0].id, 'the top-level screen is the most recent one (thumbnail)');
+  await b.run({ action: 'close', _agent: T(1) }); assert.equal((await b.live()).screens.length, 2, 'an agent closing its browser leaves the others open');
+  for (let n = 3; n <= 8; n++) await b.run({ action: 'open', url: 'https://d.example/', ms: 300, _agent: T(n) });
+  assert.equal(new Set(wins.map(w => w.part)).size, 1 + MAX_AGENT_WINDOWS, 'extra agents share the lead window');
+  b.close(); assert.ok(wins.filter(w => w.url).every(w => w.dead)); assert.equal(await b.live(), null);
+});

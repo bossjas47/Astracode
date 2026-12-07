@@ -554,12 +554,15 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
     <div class="pl-more">
       ${period === 'year' && p.price_year ? `<div class="ok pl-li">${ic('check', 'sm')} ประหยัด ${Math.round((1 - p.price_year / (p.price * 12)) * 100)}% เทียบรายเดือน</div>` : ''}
       ${p.description ? `<p class="pl-desc">${esc(p.description)}</p>` : ''}
-      ${p.compare ? `<div class="pl-li">${ic('trend', 'sm')}<span>${esc(p.compare)}</span></div>` : ''}
-      ${p.seats > 1 ? `<div class="pl-li">${ic('users', 'sm')}<span>สูงสุด ${p.seats} คน · ${p.shared_pool ? 'งบรวมทั้งทีม' : 'แยกโควตาต่อคน'}</span></div>` : ''}
-      ${p.price >= 1490 && !p.once && !(p.days > 0 && p.days <= 7) ? `<div class="pl-li">${ic('sparkles', 'sm')}<span>แถม Claude Eco เทียบเท่า $100 ทุกเดือน <small class="muted">(ตามราคา API ทางการ · สมาชิกใหม่ · ใช้ได้ 25 วัน)</small></span></div>` : ''}
-      ${p.api_limit ? `<div class="pl-li">${ic('check', 'sm')}<span>ใช้ API Key หักจากลิมิตแพลน</span></div>` : ''}
-      ${p.once ? `<div class="pl-li">${ic('clock', 'sm')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
-      <div class="pm-head">ใช้ได้ ${p.models.length} โมเดล</div>
+      ${p.compare ? `<div class="pl-li">${ic('trend')}<span>${esc(p.compare)}</span></div>` : ''}
+      ${p.seats > 1 ? `<div class="pl-li">${ic('users')}<span>สูงสุด ${p.seats} คน · ${p.shared_pool ? 'งบรวมทั้งทีม' : 'แยกโควตาต่อคน'}</span></div>` : ''}
+      ${p.price >= 1490 && !p.once && !(p.days > 0 && p.days <= 7) ? `<div class="pl-li">${ic('sparkles')}<span>แถม Claude Eco เทียบเท่า $100 ทุกเดือน <small class="muted">(ตามราคา API ทางการ · สมาชิกใหม่ · ใช้ได้ 25 วัน)</small></span></div>` : ''}
+      ${p.agent ? `<div class="pl-li">${ic('terminal')}<span>Agent ในแอปคอม ทำงานเองจนเสร็จ ใช้ลิมิตแพลน</span></div>` : ''}
+      ${p.cloud ? `<div class="pl-li">${ic('server')}<span>Kyber Cloud: AI ทำงานบนคลาวด์ให้ ดูจอสดและรับช่วงต่อได้</span></div>` : ''}
+      ${p.api_limit ? `<div class="pl-li">${ic('braces')}<span>ใช้ API Key หักจากลิมิตแพลน</span></div>` : ''}
+      ${p.price > 0 && !p.days ? `<div class="pl-li">${ic('refresh')}<span>ลิมิตรีเซ็ตทุก 30 วัน</span></div>` : ''}
+      ${p.once ? `<div class="pl-li">${ic('clock')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
+      <div class="pl-li">${ic('layers')}<span>ใช้ได้ ${p.models.length} โมเดล</span></div>
       <div class="pm-chips">${p.models.slice(0, PLAN_TOP).map(m => pmChip(m)).join('')}${p.models.length > PLAN_TOP ? `<button type="button" class="pm-more">+${p.models.length - PLAN_TOP} โมเดล</button>${p.models.slice(PLAN_TOP).map(m => pmChip(m, true)).join('')}` : ''}</div>
       ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'สมัครฟรี แล้วเติม Wallet'}</a>`}
     </div></div>`).join('')}</div>

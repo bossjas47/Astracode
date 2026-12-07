@@ -144,14 +144,15 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-cw
 // ภาพจอเบราว์เซอร์ของ AI 1 ภาพจากเครื่องของงาน · null = ไม่มีจอ (cwCursors, cwSetImg อยู่ใน chat.js ใช้ร่วมกับแอปคอม)
 async function cwShot(tid, id) {
   const r = await fetch(`/api/cowork/${tid}/live?id=${encodeURIComponent(id)}&t=${Date.now()}`); if (!r.ok) return null;
-  let cursors = []; try { cursors = JSON.parse(decodeURIComponent(r.headers.get('x-cursors') || '') || '[]'); } catch { /* เครื่องรุ่นเก่าไม่ส่ง */ }
-  return { src: URL.createObjectURL(await r.blob()), url: decodeURIComponent(r.headers.get('x-url') || ''), cursors, w: 1280, h: 860 };
+  let c = []; try { c = JSON.parse(decodeURIComponent(r.headers.get('x-cursors') || '') || '[]'); } catch { /* เครื่องรุ่นเก่าไม่ส่ง */ }
+  const many = !Array.isArray(c) && c; // ทีม AI มีจอแยกต่อ agent: { c: เมาส์ในจอนี้, s: รายชื่อจอ, a: จอที่ส่งมา }
+  return { src: URL.createObjectURL(await r.blob()), url: decodeURIComponent(r.headers.get('x-url') || ''), cursors: many ? many.c : c, screens: many ? many.s : null, agent: many ? many.a : 'main', w: 1280, h: 860 };
 }
 // hid = id ที่ AI ส่งต่อให้ (ควบคุมได้ทันที) · 'watch' = ดูจอของ AI สด ดูอย่างเดียวจนกด "ให้ฉันทำเอง" (ช่วงนั้น id = 'user')
 function cwLive(hid) {
   const watch = hid === 'watch', tid = CW.id; let id = hid, taking = false, alive = true, busy = false; const base = () => `/api/cowork/${tid}/live?id=${encodeURIComponent(id)}`;
   const take = async on => { try { await api(`/cowork/${tid}/takeover`, { method: 'POST', body: { on } }); return true; } catch (er) { if (on) toast(er.message, 'bad'); return false; } };
-  sheet(watch ? 'จอของ AI (สด)' : 'เบราว์เซอร์ของงานนี้', `<div class="cw-live${watch ? ' ro' : ''}"><div class="cw-live-url muted" id="lvu"></div><div class="cw-live-scr"><img id="lvi" alt="หน้าจอเบราว์เซอร์ แตะเพื่อคลิก"></div>
+  sheet(watch ? 'จอของ AI (สด)' : 'เบราว์เซอร์ของงานนี้', `<div class="cw-live${watch ? ' ro' : ''}"><div class="cw-live-url muted" id="lvu"></div><div class="cw-live-scr"><img id="lvi" alt="หน้าจอเบราว์เซอร์ แตะเพื่อคลิก"></div><div class="cw-grid" id="lvg" hidden></div>
     <form class="row" id="lvf"><input id="lvt" autocomplete="off" placeholder="พิมพ์ลงช่องที่เลือก (แตะช่องในภาพก่อน)" aria-label="พิมพ์"><button class="btn out sm">พิมพ์</button></form>
     <div class="row cw-live-keys">${[['Enter', 'Enter'], ['Tab', 'Tab'], ['Backspace', 'ลบ'], ['up', 'เลื่อนขึ้น'], ['down', 'เลื่อนลง'], ['back', 'ย้อนกลับ']].map(([k, l]) => `<button type="button" class="btn out sm" data-lvk="${k}">${l}</button>`).join('')}</div>
     ${watch ? `<button type="button" class="btn out" id="lvtake">${ic('hand', 'sm')} ให้ฉันทำเอง</button><small class="muted" id="lvhint">AI กำลังทำงานในเบราว์เซอร์นี้ · กด "ให้ฉันทำเอง" เมื่อต้องล็อกอิน แก้ captcha หรือตัดสินใจเอง</small>` : ''}
@@ -159,7 +160,9 @@ function cwLive(hid) {
     const mode = on => { taking = on; id = on ? 'user' : 'watch'; d.querySelector('.cw-live').classList.toggle('ro', !on); d.querySelector('#lvtake').hidden = d.querySelector('#lvhint').hidden = on; d.querySelector('#lvd').hidden = d.querySelector('#lvpriv').hidden = !on; };
     if (watch) d.querySelector('#lvtake').onclick = async e => { const b = e.currentTarget; b.disabled = true; if (await take(true)) mode(true); b.disabled = false; tick(); };
     const img = d.querySelector('#lvi'), send = async x => { if (busy || (watch && !taking)) return; busy = true; try { await api(base().slice(4), { method: 'POST', body: x }); } catch (er) { toast(er.message, 'bad'); } busy = false; tick(); };
-    const tick = async () => { if (!alive || !document.body.contains(img)) { alive = false; return; } try { const s = await cwShot(tid, id); if (!s) throw new Error(); d.querySelector('#lvu').textContent = s.url; cwCursors(img.parentElement, watch && !taking ? s : null); cwSetImg(img, s.src); } catch { d.querySelector('#lvu').textContent = 'หน้าจอปิดแล้ว'; } };
+    const tick = async () => { if (!alive || !document.body.contains(img)) { alive = false; return; } try { const s = await cwShot(tid, id); if (!s) throw new Error(); const grid = d.querySelector('#lvg'), many = watch && !taking && s.screens?.length > 1; grid.hidden = !many; img.parentElement.hidden = many;
+      if (many) { d.querySelector('#lvu').textContent = `ทีม AI ${s.screens.length} จอ ทำงานพร้อมกัน`; const list = []; for (const sc of s.screens) { const x = sc.id === s.agent ? s : await cwShot(tid, 'watch:' + sc.id).catch(() => null); if (x) list.push({ ...x, id: sc.id, name: sc.name }); } if (alive) cwGrid(grid, list); else list.forEach(x => URL.revokeObjectURL(x.src)); return; }
+      d.querySelector('#lvu').textContent = s.url; cwCursors(img.parentElement, watch && !taking ? s : null); cwSetImg(img, s.src); } catch { d.querySelector('#lvu').textContent = 'หน้าจอปิดแล้ว'; } };
     const loop = async () => { while (alive && document.body.contains(img)) { await tick(); await new Promise(ok => setTimeout(ok, 1200)); } if (taking) { taking = false; take(false); } }; // ปิดแผงทั้งที่ยังคุมอยู่ = คืนให้ AI ไม่งั้น AI รอจนครบเวลา
     img.onclick = e => { const r = img.getBoundingClientRect(); send({ type: 'click', x: Math.round((e.clientX - r.left) / r.width * 1280), y: Math.round((e.clientY - r.top) / r.height * 860) }); };
     d.querySelector('#lvf').onsubmit = e => { e.preventDefault(); const t = d.querySelector('#lvt'); if (t.value) { send({ type: 'type', text: t.value }); t.value = ''; } };

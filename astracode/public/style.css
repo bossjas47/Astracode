@@ -1343,7 +1343,6 @@ input[type=file]::file-selector-button:hover { background: var(--graphite); }
 .selbar { display: flex; gap: 6px; justify-content: center; padding: 6px 8px; animation: fadeUp .15s ease-out both; }
 .selbar button { min-height: 36px; padding: 0 14px; border-radius: 9999px; border: 1px solid var(--hair); background: var(--carbon); color: var(--porcelain); font: 500 13px var(--font); cursor: pointer; }
 /* การ์ดแพลน: กี่เท่าของ Free (เด่น) · คำอธิบายไม่เกิน 3 บรรทัด · ชื่อโมเดลเป็นชิป */
-.pm-head { margin: 12px 0 6px; font-size: 12.5px; opacity: .65; }
 .pm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pm-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--steel); font-size: 12.5px; white-space: nowrap; }
 .pm-more { padding: 3px 9px; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--link); cursor: pointer; }
@@ -2093,10 +2092,9 @@ h1, h2, h3, .display { font-family: var(--display); letter-spacing: -0.01em; }
 .pl-more { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--steel); }
 .pl .open .pl-more { display: block; }
 .pl-desc { margin: 0 0 10px; color: var(--ash); font-size: 14px; line-height: 1.6; }
-.pl-li { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 14px; line-height: 1.55; color: var(--porcelain); }
-.pl-li .ic { flex: none; margin-top: 3px; color: var(--blue); }
+.pl-li { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; font-size: 14px; line-height: 1.55; color: var(--porcelain); }
+.pl-li .ic { flex: none; margin-top: 1px; color: var(--blue); }
 .pl-li.ok .ic, .pl-li.ok { color: var(--green); }
-.pl .pm-head { margin: 14px 0 6px; font-size: 12.5px; color: var(--ash); opacity: 1; }
 .pl-cta { width: 100%; margin-top: 16px; justify-content: center; }
 .pl-foot { text-align: center; margin: 14px auto 0; max-width: 720px; font-size: 13px; }
 /* กันหน้าเลื่อนแนวนอนบนมือถือ (ของที่ล้นต้องเลื่อนในกล่องตัวเอง) */
@@ -4564,3 +4562,9 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 :root[data-radius] :is(.btn, .seg, .seg button, .opt, .card, .tile, .toast, .pill, .chips button, .tabs button, input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, .cbox, .msg.user .b, .side .item, .set-prev, pre, .code) { border-radius: var(--rad) !important; }
 :root[data-radius] .sheet { border-radius: calc(var(--rad) * 1.5) calc(var(--rad) * 1.5) 0 0 !important; }
 @media (min-width: 761px) { :root[data-radius] .sheet { border-radius: calc(var(--rad) * 1.5) !important; } }
+
+/* จอสดของทีม AI: หนึ่งช่องต่อ agent */
+.cw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cw-grid figure { margin: 0; min-width: 0; }
+.cw-grid figcaption { margin-top: 6px; font: 500 12.5px/1.3 var(--font); color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .cw-grid { grid-template-columns: minmax(0, 1fr); } }

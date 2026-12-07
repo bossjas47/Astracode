@@ -7,7 +7,7 @@ const { execFile } = require('child_process');
 const { scanFolder, writeRel, removeRel, renameRel, grepRel, editRel } = require('./localfs');
 const { startMcp } = require('./mcp');
 const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
-const { createBrowser, TERMS: BROWSE_TERMS } = require('./browse');
+const { createBrowsers, TERMS: BROWSE_TERMS } = require('./browse');
 const overlay = require('./overlay').makeOverlay({ BrowserWindow, screen }); // เมาส์ของ AI ลอยทับจอจริง แยกสีต่อ agent
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
@@ -468,7 +468,7 @@ async function runTask(o = {}, sender) {
       const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้รันคำสั่งนี้เองทุกครั้งหลัง Agent แก้ไฟล์?', detail: hooks.after_edit, buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
       if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: hooks.after_edit }; save(); } else hooks = null;
     }
-    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), browse: async x => await browseTermsOk() ? (a.browser ||= createBrowser({ BrowserWindow })).run(x) : { text: BROWSE_TERMS.refused }, onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
+    a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), browse: async x => await browseTermsOk() ? (a.browser ||= createBrowsers({ BrowserWindow })).run(x) : { text: BROWSE_TERMS.refused }, onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt, type = 'explore') => { // ผู้ช่วยตามหน้าที่ (แบบ Claude Code): explore ค้นเร็ว · plan ออกแบบแผน · general ค้นทั่วไป · บริบทแยกจากตัวหลัก

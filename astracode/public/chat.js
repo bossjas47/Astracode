@@ -1657,6 +1657,16 @@ function cwCursors(host, s, lab = true) {
   }
   host.querySelectorAll('.cw-cur').forEach(e => seen.has(e.dataset.id) || e.remove());
 }
+// จอของทีม AI: หนึ่งช่องต่อ agent (แต่ละตัวมีเบราว์เซอร์ของตัวเอง ทำงานพร้อมกัน) · list = [{ id, name, src|image, cursors, w, h }]
+function cwGrid(grid, list) {
+  const seen = new Set();
+  for (const s of list) {
+    const id = String(s.id); seen.add(id); let t = [...grid.children].find(e => e.dataset.id === id);
+    if (!t) { t = document.createElement('figure'); t.dataset.id = id; t.innerHTML = '<div class="cw-live-scr"><img alt=""></div><figcaption></figcaption>'; grid.append(t); }
+    t.lastChild.textContent = s.name || id; cwCursors(t.firstChild, s, false); cwSetImg(t.querySelector('img'), s.src || s.image);
+  }
+  [...grid.children].forEach(e => seen.has(e.dataset.id) || e.remove());
+}
 const cwSetImg = (img, src) => { const old = img.src; img.src = src; if (old.startsWith('blob:')) URL.revokeObjectURL(old); };
 // แอปคอม: จอสดของเบราว์เซอร์ซ่อนที่ Agent ใช้ในเครื่องลูกค้า + เมาส์ของแต่ละ agent · ดูอย่างเดียว (หน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของลูกค้า)
 function pcWatch(sid, on) {
@@ -1664,8 +1674,8 @@ function pcWatch(sid, on) {
   const get = async () => { const s = await PCD.agent.live(sid).catch(() => null); return s?.image ? s : null; };
   const b = Object.assign(document.createElement('button'), { type: 'button', id: 'pcwatch', className: 'cw-watch', hidden: true }); b.setAttribute('aria-label', 'ดูจอของ AI สด');
   b.innerHTML = '<div class="cw-watch-scr"><img alt=""></div><span><i></i>จอของ AI · สด</span>'; host.append(b); const img = b.querySelector('img');
-  b.onclick = () => sheet('จอของ AI (สด)', '<div class="cw-live ro"><div class="cw-live-url muted" id="lvu"></div><div class="cw-live-scr"><img id="lvi" alt="หน้าจอเบราว์เซอร์ของ AI"></div><small class="muted">เบราว์เซอร์ของ AI ในเครื่องคุณ เป็นหน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของคุณ · ดูได้อย่างเดียว</small></div>', async d => {
-    const big = d.querySelector('#lvi'); while (document.body.contains(big) && on()) { const s = await get(); if (s) { d.querySelector('#lvu').textContent = s.url || ''; cwCursors(big.parentElement, s); big.src = s.image; } await new Promise(ok => setTimeout(ok, 1200)); }
+  b.onclick = () => sheet('จอของ AI (สด)', '<div class="cw-live ro"><div class="cw-live-url muted" id="lvu"></div><div class="cw-live-scr"><img id="lvi" alt="หน้าจอเบราว์เซอร์ของ AI"></div><div class="cw-grid" id="lvg" hidden></div><small class="muted">เบราว์เซอร์ของ AI ในเครื่องคุณ เป็นหน้าต่างซ่อน ไม่ใช้เมาส์และบัญชีของคุณ · ดูได้อย่างเดียว</small></div>', async d => {
+    const big = d.querySelector('#lvi'); while (document.body.contains(big) && on()) { const s = await get(); if (s) { const many = s.screens?.length > 1, grid = d.querySelector('#lvg'); grid.hidden = !many; big.parentElement.hidden = many; if (many) { d.querySelector('#lvu').textContent = `ทีม AI ${s.screens.length} จอ ทำงานพร้อมกัน`; cwGrid(grid, s.screens); } else { d.querySelector('#lvu').textContent = s.url || ''; cwCursors(big.parentElement, s); big.src = s.image; } } await new Promise(ok => setTimeout(ok, 1200)); }
     if (document.body.contains(big)) d.querySelector('#lvu').textContent = 'หน้าจอปิดแล้ว';
   });
   (async () => { while (b.isConnected && on()) { if (!document.hidden && !document.querySelector('.cw-live')) { const s = await get(); if (s) { cwCursors(img.parentElement, s, false); img.src = s.image; } b.hidden = !s; } await new Promise(ok => setTimeout(ok, 2500)); } b.remove(); })();
