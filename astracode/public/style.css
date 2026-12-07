@@ -4618,5 +4618,62 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 @keyframes ftDot { 0%, 30%, 56%, 100% { opacity: 0; } 34%, 42%, 50% { opacity: 1; } 38%, 46% { opacity: .35; } }
 @keyframes ftAns { 0%, 56% { transform: scaleX(0); } 68%, 100% { transform: scaleX(1); } }
 @media (max-width: 900px) { .k4-phf { grid-template-columns: minmax(0, 1fr); gap: 28px; } .k4-phf .k4-fig { width: min(100%, 260px); } }
+/* ชิ้นส่วนร่วมของภาพชุดสอง */
+.k4-fig .bd { stroke: currentColor; stroke-width: 2; }
+.k4-fig .hd, .k4-fig .sol { fill: currentColor; }
+.k4-fig .st { transform: none; }
+.k4-fig .gl { font: 600 24px var(--font); }
+/* Gallery: ผลงาน 3 ชิ้นโผล่ทีละใบ */
+.f-frames .c { animation: ffIn var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-frames .c2 { animation-name: ffIn2; } .f-frames .c3 { animation-name: ffIn3; }
+@keyframes ffIn { 0% { opacity: 0; transform: translateY(12px); } 10%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ffIn2 { 0%, 8% { opacity: 0; transform: translateY(12px); } 18%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ffIn3 { 0%, 16% { opacity: 0; transform: translateY(12px); } 26%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+/* Blog / แปลไฟล์: ข้อความถูกเขียนทีละบรรทัด */
+.f-page .ln, .f-swap .ln:not(.st) { animation: fgLn var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-page .l2, .f-swap .l2 { animation-name: fgLn2; } .f-page .l3, .f-swap .l3 { animation-name: fgLn3; } .f-page .l4 { animation-name: fgLn4; } .f-page .l5 { animation-name: fgLn5; }
+@keyframes fgLn { 0%, 6% { transform: scaleX(0); } 16%, 100% { transform: scaleX(1); } }
+@keyframes fgLn2 { 0%, 16% { transform: scaleX(0); } 26%, 100% { transform: scaleX(1); } }
+@keyframes fgLn3 { 0%, 26% { transform: scaleX(0); } 36%, 100% { transform: scaleX(1); } }
+@keyframes fgLn4 { 0%, 36% { transform: scaleX(0); } 46%, 100% { transform: scaleX(1); } }
+@keyframes fgLn5 { 0%, 46% { transform: scaleX(0); } 56%, 100% { transform: scaleX(1); } }
+.f-swap .g2 { animation: fsG var(--t) ease-out infinite; }
+@keyframes fsG { 0%, 4% { opacity: 0; } 10%, 100% { opacity: 1; } }
+/* เว็บของฉัน: หน้าเว็บประกอบตัวทีละส่วน */
+.f-site :is(.b1, .b2, .b3, .b4, .b5) { animation: fwIn var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-site .b2 { animation-name: fwIn2; } .f-site .b3 { animation-name: fwIn3; } .f-site .b4, .f-site .b5 { animation-name: fwIn4; }
+@keyframes fwIn { 0%, 4% { opacity: 0; transform: translateY(6px); } 12%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes fwIn2 { 0%, 14% { opacity: 0; transform: translateY(6px); } 22%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes fwIn3 { 0%, 24% { opacity: 0; transform: translateY(6px); } 32%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes fwIn4 { 0%, 34% { opacity: 0; transform: translateY(6px); } 44%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+/* AI ประชุม: คลื่นเสียง */
+.f-wave .wv { fill: currentColor; transform-box: fill-box; transform-origin: 50% 50%; animation: fvBar 1.9s ease-in-out infinite alternate; }
+@keyframes fvBar { from { transform: scaleY(.28); } to { transform: scaleY(1); } }
+/* ดึงข้อมูลเอกสาร: เส้นสแกนวิ่งลง แล้วตารางเต็มทีละแถว */
+.f-scan .sc { stroke: currentColor; stroke-width: 2; stroke-linecap: round; opacity: 0; animation: fcScan var(--t) linear infinite; }
+.f-scan .cl { animation: fcRow var(--t) cubic-bezier(.16, 1, .3, 1) infinite; }
+.f-scan .r2 { animation-name: fcRow2; } .f-scan .r3 { animation-name: fcRow3; }
+@keyframes fcScan { 0% { opacity: 0; transform: none; } 4% { opacity: 1; } 50% { opacity: 1; transform: translateY(112px); } 54%, 100% { opacity: 0; transform: translateY(112px); } }
+@keyframes fcRow { 0%, 18% { transform: scaleX(0); } 28%, 100% { transform: scaleX(1); } }
+@keyframes fcRow2 { 0%, 32% { transform: scaleX(0); } 42%, 100% { transform: scaleX(1); } }
+@keyframes fcRow3 { 0%, 46% { transform: scaleX(0); } 56%, 100% { transform: scaleX(1); } }
+/* หน้าเครื่องมือ: ภาพเล็กลง ไม่แย่งที่ทำงาน · Gallery: ภาพอยู่เหนือขั้นตอน */
+.k4-tool .k4-phf { grid-template-columns: minmax(0, 1fr) 190px; gap: 32px; }
+.k4-gfig .k4-fig { width: min(100%, 260px); margin-bottom: 28px; }
+@media (max-width: 900px) { .k4-tool .k4-phf { grid-template-columns: minmax(0, 1fr); gap: 16px; } .k4-tool .k4-phf .k4-fig { width: 150px; } }
+
+/* ซ่อน/เปิดแถบข้าง (จอกว้าง): ปุ่มในหัวแถบซ้าย + ที่จับริมจอ · Kyber Cloud: ปุ่ม layers ซ่อนแถบขวา */
+.side-on { display: none; }
+.side-offb .ic { width: 18px; height: 18px; }
+@media (max-width: 760px) { .side-offb { display: none; } }
+@media (min-width: 761px) {
+  .chat.side-off > .side { display: none; }
+  .chat.side-off > .side-on { display: grid; place-items: center; position: fixed; left: 0; top: 50%; z-index: 45; width: 26px; height: 72px; margin-top: -36px; padding: 0; border: 1px solid var(--hair); border-left: 0; border-radius: 0 14px 14px 0; background: rgb(var(--bg1)); color: var(--ash); cursor: pointer; transition: color .15s, width .15s; }
+  .chat.side-off > .side-on:hover, .chat.side-off > .side-on:focus-visible { color: var(--porcelain); width: 32px; }
+}
+@media (min-width: 901px) {
+  .chat .cw:not(.cw-empty) .cw-bar .cw-paneb { display: inline-grid; }
+  .cw.cw-noside { grid-template-columns: minmax(0, 1fr); } .cw.cw-noside .cw-side { display: none; }
+}
 /* หน้าทำงาน (Chat / Code / Cloud) ตอนยังว่าง: เคอร์เซอร์กะพริบท้ายคำทักทาย ให้รู้ว่า AI รออยู่ */
 .empty .stat::after, .cw-start > h2::after { content: ''; display: inline-block; width: 2px; height: .85em; margin-left: 6px; vertical-align: -.08em; background: currentColor; animation: k4blink 1.1s steps(1) infinite; }

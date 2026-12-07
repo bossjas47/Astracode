@@ -26,7 +26,7 @@ async function cwLoadTasks() { chat.cw = await api('/cowork').catch(() => chat.c
 async function coworkView(id) {
   const host = $('#cwmain'); if (!host) return;
   clearTimeout(CW.poll); CW.id = id ? (CW.local ? String(id) : +id) : null; CW.ev = []; CW.files = []; CW.total = 0; CW.status = 'idle'; CW.title = '';
-  host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}">
+  host.innerHTML = `<div class="cw ${CW.id ? '' : 'cw-empty'}${localStorage.getItem('cwSideOff') ? ' cw-noside' : ''}">
     <section class="cw-conv">
       <div class="bar cw-bar"><button class="menu-btn" id="cwmenu" aria-label="เมนู">${ic('menu')}</button><b id="cwtitle">${CW.id ? '' : 'Chat'}</b><span id="cwenvb" class="envb"></span>${CW.local ? `<span class="cw-model">${ic('sparkles', 'sm')} ${CW_MODEL.replace('Claude ', '')}</span>` : `<button type="button" class="cw-model" id="cwmod" aria-label="เลือกโมเดล">${ic('sparkles', 'sm')} <span>${esc((CW.modelName || CW_MODEL).replace('Claude ', ''))}</span>${ic('down', 'sm')}</button>`}${CW.local ? '' : `<button type="button" class="icon-btn sm ghost" id="cwsched" aria-label="ตั้งเวลาให้ทำซ้ำ" title="ตั้งเวลาให้ทำซ้ำ">${ic('clock', 'sm')}</button>`}<button type="button" class="icon-btn sm ghost cw-paneb" id="cwpane" aria-label="Progress และไฟล์">${ic('layers', 'sm')}</button></div>
       <div class="cw-msgs" id="cwmsgs"></div>
@@ -47,7 +47,10 @@ async function coworkView(id) {
       <details open><summary>Context</summary><div id="cwctx"></div></details>
     </aside></div>`;
   $('#cwmenu').onclick = () => openSide?.();
-  $('#cwpane').onclick = () => $('#cwside').classList.toggle('open');
+  $('#cwpane').onclick = () => { // จอกว้าง: ซ่อน/เปิดแถบขวา (จำค่าไว้) · จอแคบ: แผ่นเลื่อนขึ้นแบบเดิม
+    if (!matchMedia('(min-width: 901px)').matches) return $('#cwside').classList.toggle('open');
+    const off = $('.cw').classList.toggle('cw-noside'); try { off ? localStorage.setItem('cwSideOff', '1') : localStorage.removeItem('cwSideOff'); } catch {}
+  };
   const sc = $('#cwsched'); if (sc) sc.onclick = cwSchedule;
   const t = $('#cwt'); t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; };
   const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง

@@ -55,7 +55,9 @@ const loadCode = () => typeof codeDispatch === 'function' ? Promise.resolve() : 
 const curMode = () => ['code', 'cowork'].includes(document.body.dataset.page) ? document.body.dataset.page : 'chat';
 let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.resolve() : (cvJs ||= loadJs('/canvas.js').catch(() => { cvJs = null; })); // โหลดไม่ได้ = ใช้มุมมองเอกสารแบบเดิม
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
-function openSide() { const side = $('#side'); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
+// จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
+function sideOff(on) { app.querySelector('.chat')?.classList.toggle('side-off', on); try { on ? localStorage.setItem('sideOff', '1') : localStorage.removeItem('sideOff'); } catch {} }
+function openSide() { const side = $('#side'); if (matchMedia('(min-width: 761px)').matches) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
 function closeSide() { $('#side')?.classList.remove('open'); document.querySelector('.chat > .shade')?.remove(); }
 // path = ที่อยู่ที่จะเปิด (เช่น /code?p=3) · ไม่ใส่ = กลับไปหน้าที่เปิดค้างไว้ของโหมดนั้น · pop = มาจากปุ่มย้อนกลับ (ไม่เพิ่มประวัติ)
 async function switchMode(mode, path, pop) {
@@ -152,10 +154,11 @@ async function chatView(id) {
   for (const m of chat.msgs) if (typeof m.sources === 'string') try { m.sources = JSON.parse(m.sources); } catch { m.sources = null; }
   const saved = localStorage.getItem('model'), opt = sel => me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   const sideMode = curMode();
-  app.innerHTML = `<div class="chat view"><aside class="side" id="side">
+  app.innerHTML = `<div class="chat view${localStorage.getItem('sideOff') ? ' side-off' : ''}"><button type="button" class="side-on" id="sideon" aria-label="เปิดแถบข้าง" title="เปิดแถบข้าง">${ic('right', 'sm')}</button><aside class="side" id="side">
       <div class="side-top">
         <a class="logo" href="/">Kyber<span class="v25">3.5</span></a>
         <span class="side-top-acts">
+          <button type="button" class="icon-btn sm ghost side-offb" id="sideoff" aria-label="ซ่อนแถบข้าง" title="ซ่อนแถบข้าง"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
           <a class="icon-btn sm ghost" href="/chat" data-chat="" aria-label="New chat" title="New chat">${ic('newchat')}</a>
           <button type="button" class="icon-btn sm ghost" id="sbtn" aria-label="Search chats">${ic('search')}</button>
           <button type="button" class="icon-btn sm ghost side-x" id="sclose" aria-label="Close sidebar">${ic('x')}</button>
@@ -210,6 +213,7 @@ async function chatView(id) {
   if (!keep && !window.DEMO) setTimeout(() => { if (typeof codeDispatch !== 'function') prefetch('/code.js'); }, 3000); // สลับไป Code ได้ทันที
   host.hidden = sideMode !== 'code'; app.querySelector('.chat').insertBefore(host, $('#canvas'));
   const side = $('#side');
+  $('#sideoff').onclick = () => sideOff(true); $('#sideon').onclick = () => sideOff(false);
   $('#allp').onclick = () => { closeSide(); loadCode().then(projectsSheet).catch(x => toast(x.message, 'bad')); };
   side.addEventListener('click', e => { const a = e.target.closest('a[data-chat]'); if (!a) return; e.preventDefault(); openChat(+a.dataset.chat || null); });
   // แถบข้าง: สลับ Chat / Code ในหน้าเดียว · ปุ่มปิดบนมือถือ · เมนูบัญชีที่ชื่อผู้ใช้
