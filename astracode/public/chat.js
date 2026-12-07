@@ -240,7 +240,7 @@ async function chatView(id) {
   $('#effort').onchange = e => { localStorage.setItem('effort', e.target.value); modelUI(); };
   $('#mdl').onclick = () => modelSheet('#model');
   $('#eff').onclick = () => effortSheet('#effort', curModel());
-  $('#plus').onclick = toolSheet; chatEnvDraw();
+  $('#plus').onclick = toolSheet; chatEnvDraw(); if ('ResizeObserver' in window) new ResizeObserver(crowFit).observe($('#f')); // ความกว้างช่องพิมพ์เปลี่ยน (ย่อหน้าต่าง, เปิดแผงข้าง): จัดแถบปุ่มใหม่
   $('#mic')?.addEventListener('click', () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('เบราว์เซอร์นี้ไม่รองรับพิมพ์ด้วยเสียง ลอง Chrome หรือ Safari', 'err');
     const btn = $('#mic');
@@ -486,10 +486,16 @@ async function chatNewOn(k, carry) {
   await chatEnvPick(k);
   if (text) prefill('#t', text);
 }
+// แถบปุ่มใต้ช่องพิมพ์ล้น (ช่องแคบ ชื่อยาว ป้ายเยอะ): ย่อป้ายเป็นไอคอนทีละขั้นจนพอดี · กฎ .fit1-.fit3 อยู่ใน style.css
+function crowFit() {
+  const row = $('#f .crow'), fl = $('#flags'), md = $('#mdl'); if (!row || !fl || !md) return;
+  row.classList.remove('fit1', 'fit2', 'fit3');
+  for (const c of ['fit1', 'fit2', 'fit3']) { if (fl.scrollWidth <= fl.clientWidth + 1 && md.scrollWidth <= md.clientWidth + 1) break; row.classList.add(c); }
+}
 const swVis = () => { const sw = $('#pcsw'); if (sw) sw.hidden = !agentOn(); }; // ทีม AI: เฉพาะแอปคอม + ที่ทำงาน "คอมของฉัน" + โหมด Agent
 function modelUI() {
   swVis();
-  chatEnvDraw();
+  chatEnvDraw(); requestAnimationFrame(crowFit);
   const m = curModel();
   estSoon(); mpill(m);
   const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน

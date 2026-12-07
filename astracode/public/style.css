@@ -4465,3 +4465,13 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .cw-live.ro #lvf, .cw-live.ro .cw-live-keys { display: none; }
 @media (max-width: 700px) { .cw-watch { width: 132px; top: 62px; right: 8px; } .cw-watch span { padding: 4px 7px; font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .cw-watch i { animation: none; } }
+
+/* ==== แถบปุ่มใต้ช่องพิมพ์: ที่แคบแล้วปุ่มไม่ทับกัน (7 ธ.ค. 2569) ====
+   crowFit() ใน chat.js วัดว่าแถบล้นจริงไหม แล้วใส่ fit1 → fit3 ทีละขั้น (ย่อป้ายเป็นไอคอน)
+   ลำดับที่ย่อ: ทีม AI → ที่ทำงาน → ป้ายโหมด · ชื่อโมเดลถูกย่อเป็นอย่างสุดท้าย */
+.crow:has(> .send) > #mdl { min-width: 92px; }
+.crow:has(> .send) .env-chip { flex: none; }
+.crow > #flags.inrow { flex-shrink: 4; }
+.crow.fit1 > .k4-swarm .btn { width: 36px; padding: 0; justify-content: center; } .crow.fit1 > .k4-swarm .btn > span { display: none; }
+.crow.fit2 .cb.env-chip span { display: none; } .crow.fit2 .cb.env-chip { padding: 0 8px; }
+.crow.fit3 > #flags.inrow .flag { font-size: 0; gap: 2px; padding: 0 9px; } .crow.fit3 > #flags.inrow .flag .ic { width: 15px; height: 15px; }
