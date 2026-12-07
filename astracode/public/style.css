@@ -649,8 +649,8 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 /* ไฟล์ที่ AI ทำให้ดาวน์โหลด */
 .code.file { box-shadow: 0 0 0 1px var(--slate); }
 .code-h .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--porcelain); font-weight: 500; margin-right: auto; }
-.code-h .dl-code.main { background: var(--blue); color: #fff; }
-.code-h .dl-code.main:hover { background: #0077ed; color: #fff; }
+.code-h .dl-code.main, .code-h .dl-code.main:hover { background: var(--ink-btn); color: var(--ink-btn-fg); }
+.code-h .dl-code.main:hover { opacity: .88; }
 .code-h { justify-content: flex-start; gap: 2px; } .code-h > span:first-child { margin-right: auto; } .code-h .dl-code { display: inline-flex; align-items: center; gap: 4px; }
 .code-h .dl-code { flex: none; width: auto; white-space: nowrap; flex-direction: row; } .code-h .dl-code.main { padding: 6px 14px; border-radius: 9999px; }
 .ed.gift { margin-bottom: 12px; } .ed.gift summary .ic { margin-right: 6px; }
