@@ -124,7 +124,7 @@ PAGES.account = async function account() {
       <label>เอฟเฟกต์กระจก (เบลอ) · Auto ปิดเองบนเครื่องสเปกต่ำ</label><div class="seg" id="seg-fx" role="group" aria-label="เอฟเฟกต์กระจก">${[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']].map(([k, l]) => `<button type="button" data-x="${k}" class="${(localStorage.getItem('fx') || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <label>ขนาดตัวอักษรในแชต</label><div class="seg" id="seg-fs" role="group" aria-label="ขนาดตัวอักษร">${[['s', 'S'], ['m', 'M'], ['l', 'L']].map(([k, l]) => `<button type="button" data-f="${k}" class="${(localStorage.getItem('fsize') || 'm') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
 
-    <div class="card acc-c" id="sec-bg">${h3('พื้นหลังแชต')}<p class="muted" style="margin:0 0 6px">ใช้ในหน้าแชตทั้งบนเว็บและแอปบนคอม · ภาพ 3D เคลื่อนไหวช้า ๆ และหยุดเองเมื่อไม่ได้เปิดหน้าแชต</p>
+    <div class="card acc-c" id="sec-bg">${h3('พื้นหลังแชต')}<p class="muted" style="margin:0 0 6px">ใช้ในหน้าแชตทั้งบนเว็บและแอปบนคอม · ทุกแบบเคลื่อนไหวช้า ๆ และหยุดเองเมื่อไม่ได้เปิดหน้าแชต</p>
       <div class="bgp" id="bgp"></div>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn out sm" id="bgup">อัปโหลดรูปของคุณ</button><input type="file" id="bgfile" accept="image/jpeg,image/png,image/webp" hidden><span class="muted" style="font-size:12.5px">JPG/PNG/WebP · ระบบย่อให้อัตโนมัติ</span></div>
       <div class="bgr"><label for="bgdim" style="margin:0">ความมืด</label><input type="range" id="bgdim" min="0" max="85" step="5"><span id="bgdimv" class="muted"></span></div>
@@ -191,11 +191,10 @@ PAGES.account = async function account() {
   // พื้นหลังแชต: เลือกแล้วบันทึกเข้าบัญชีทันที (เว็บกับแอปบนคอมใช้ค่าเดียวกัน)
   if (window.kbg) {
     let bg = (() => { try { return typeof me.bg === 'string' ? JSON.parse(me.bg) : me.bg || null; } catch { return null; } })() || window.kbg.get();
-    const K = window.kbg, tiles = [['', '', 'ไม่มี', '#000'], ...Object.entries(K.PRESETS).map(([id, p]) => ['preset', id, p.name, p.css]),
-      ...Object.entries(K.P3D).map(([id, n]) => ['3d', id, n, { stars: 'radial-gradient(circle at 30% 40%, #fff 0 1px, transparent 2px) 0 0/22px 22px, radial-gradient(circle at 70% 70%, #6b6ff5 0 1px, transparent 2px) 0 0/31px 31px, #02030a', waves: 'repeating-linear-gradient(170deg, transparent 0 9px, rgba(107,111,245,.55) 10px 11px), linear-gradient(90deg, #0b1b2b, #2a0f2f)', shapes: 'conic-gradient(from 30deg at 40% 45%, transparent 0 60deg, rgba(20,184,217,.5) 60deg 62deg, transparent 62deg), radial-gradient(circle at 40% 45%, rgba(107,111,245,.35), transparent 50%), #04040a', mesh: 'radial-gradient(circle at 20% 30%, rgba(20,184,217,.6), transparent 55%), radial-gradient(circle at 80% 70%, rgba(224,80,159,.6), transparent 55%), #070710' }[id]])];
+    const K = window.kbg, tiles = [['', '', 'ไม่มี', '#000'], ...Object.entries(K.SCENES).map(([id, [kind, n]]) => [kind, id, n, `url(${K.thumb(id)}) center/cover`])];
     const save = async g => { const prev = bg; bg = g; draw(); try { await api('/me', { method: 'PUT', body: { bg: g } }); me.bg = g; K.apply(g); } catch (x) { bg = prev; draw(); toast(x.message, 'bad'); } };
     const draw = () => {
-      $('#bgp').innerHTML = tiles.map(([k, id, n, css]) => `<button type="button" data-k="${k}" data-id="${id}" class="${(bg?.kind || '') === k && (bg?.id || '') === id ? 'on' : ''}" style="background:${css}" aria-label="พื้นหลัง ${esc(n)}">${k === '3d' ? '<small>3D</small>' : ''}<span>${esc(n)}</span></button>`).join('')
+      $('#bgp').innerHTML = tiles.map(([k, id, n, css]) => `<button type="button" data-k="${k}" data-id="${id}" class="${(bg?.kind || '') === k && (bg?.id || '') === id ? 'on' : ''}" style="background:${css}" aria-label="พื้นหลัง ${esc(n)}"><span>${esc(n)}</span></button>`).join('')
         + (bg?.kind === 'img' ? `<button type="button" class="on" style="background:url('${esc(bg.id)}') center/cover"><span>รูปของคุณ</span></button>` : '');
       $('#bgdim').value = bg?.dim ?? 35; $('#bgdimv').textContent = ($('#bgdim').value) + '%'; $('#bgblur').value = bg?.blur ?? 0; $('#bgblurv').textContent = $('#bgblur').value + 'px';
       $('#bgdim').disabled = !bg; $('#bgblur').disabled = !bg || bg.kind === '3d';
