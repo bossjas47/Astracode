@@ -369,3 +369,13 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - `mobile/android/` สร้างด้วย `cap add android` (commit ไว้ใน repo) · ไอคอนและ splash ใช้ `astracode/public/icon-512.png`
 - `.github/workflows/mobile.yml`: push ที่แตะ `mobile/` = build APK แล้วอัปขึ้น GitHub release แท็ก `mobile-latest` · มี secret `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` = `Kyber.apk` เซ็นจริง · ไม่มี = `Kyber-debug.apk`
 - ยังไม่ทำในขั้น 1: ล็อกอิน Google ในแอป, อัปโหลด/ดาวน์โหลดไฟล์, ไมค์, หน้าดาวน์โหลดบนเว็บ, แจ้งเวอร์ชันใหม่
+
+## 7 ธ.ค. 2569 · Mobile App ขั้น 1 ที่เหลือ + ขั้น 2 (ยังไม่ได้ลองบนเครื่องจริง)
+
+- APK เซ็นจริงแล้ว: เจ้าของสร้าง keystore เองใน Termux ใส่ secret 4 ตัวแล้ว · ลิงก์ `/download/android` · workflow ตรวจ secret ก่อน build และบอกสาเหตุใน annotation
+- `astracode/public/native.js` (โหลดจาก `app.js` เฉพาะในแอป ผ่าน `window.Capacitor`): ล็อกอิน Google/LINE, ปุ่มย้อนกลับ, บันทึกไฟล์ลง Download, ครอบ `webkitSpeechRecognition`, ชวนอัปเดต
+- ล็อกอิน Google/LINE ในแอป: เปิด `/api/oauth/<who>?app=<sha256 ของรหัสลับ>` ในเบราว์เซอร์ของเครื่อง → server ส่งกลับ `dev.hypatir.kyber://auth?t=<ตั๋ว>` (`appTicket` ใน `src/move.js`) → แอปเปิด `/handoff?t=&v=<รหัสลับ>` · ตั๋วใช้ได้ครั้งเดียว 2 นาที และต้องมีรหัสลับ (แอปอื่นดักลิงก์ไปใช้ไม่ได้)
+- `MainActivity.java`: ตัวดาวน์โหลดของเครื่องสำหรับลิงก์ http · รับแชร์ (SEND / SEND_MULTIPLE): ข้อความ → `/chat?text=` · ไฟล์ → POST `/share-in` แล้วเปิดหน้าที่ตอบกลับ
+- `/api/app/android` อ่าน `version.txt` ใน release `mobile-latest` (เลข run ของ workflow = `versionCode`) · ไม่มีเน็ต = `mobile/www/offline.html`
+- ยังไม่ทำ: ขั้น 3 push (รอโปรเจกต์ Firebase จากเจ้าของ) · ขั้น 4 โฟลเดอร์ในเครื่อง (ต้องทำสะพานแบบ `window.astraDesktop.fs` ด้วย SAF) · เชื่อม Google ให้ AI ใช้ (gconn) ในแอปยังไม่รองรับ
+- แถบข้างแชต: โหมดเลือกหลายแชตแล้วลบพร้อมกัน (`SEL`, `selMode`, `selDelete` ใน `chat.js`) · ลบทีละแชตไม่ถามยืนยัน มี toast กู้คืน

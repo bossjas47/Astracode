@@ -110,6 +110,13 @@ export default {
       const r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600');
       if (c && t) await c.put(ck, r.clone()).catch(() => {}); return r;
     }
+    if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
+      const ck = new Request('https://cache.local/android-latest'), c = globalThis.caches?.default, hit = c && await c.match(ck).catch(() => null); if (hit) return hit;
+      const t = await fetch('https://github.com/bossjas47/Astracode/releases/download/mobile-latest/version.txt').then(r => r.ok ? r.text() : '').catch(() => '');
+      const r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600');
+      if (c && t) await c.put(ck, r.clone()).catch(() => {}); return r;
+    }
+    if (path === '/download/android' && M === 'GET') return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/mobile-latest/Kyber.apk', 302); // APK (workflow mobile.yml)
     if (path === '/download/cli' && M === 'GET') return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/astra-cli.zip', 302); // Agent ในเทอร์มินัล (workflow desktop.yml)
     if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop (workflow desktop.yml อัปขึ้น R2)
       const os = new URL(req.url).searchParams.get('os'), f = { linux: 'AstraCode-Desktop-linux.AppImage' }[os];

@@ -52,4 +52,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view mobile-latest >/dev/null 2>&1 || gh release create mobile-latest --title "Kyber Mobile (Android)" --notes "APK ล่าสุด" --target "${{ github.sha }}"
-          gh release upload mobile-latest Kyber*.apk --clobber
+          echo "${{ github.run_number }}" > version.txt # เลข build ล่าสุด: เว็บอ่านผ่าน /api/app/android เพื่อชวนอัปเดต
+          gh release upload mobile-latest Kyber*.apk version.txt --clobber

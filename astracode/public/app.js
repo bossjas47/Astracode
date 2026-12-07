@@ -624,7 +624,7 @@ function dlBand() {
   return `<section class="k4-sec dlband" id="download"><div><h2 class="k4-h2">แอป Kyber บนคอม</h2><p class="k4-sub">บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง</p>
       <a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>
       ${os === 'mac' ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
-      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
+      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/android" title="ไฟล์ .apk">Android</a><a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
     <div><div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
       <div class="showcase k4-live k4-term" aria-hidden="true" inert><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
         <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
@@ -1904,3 +1904,6 @@ async function vidPoll() {
 }
 setInterval(() => { if (document.querySelector('.vid-card[data-vid]:not([data-ok])') && document.visibilityState === 'visible') vidPoll(); }, 10000);
 new MutationObserver(() => { if (document.querySelector('.adult-card:not([data-ok]):not([data-init])')) adultInit(); const el = document.querySelector('.vid-card[data-vid]:not([data-ok]):not([data-seen])'); if (el) { document.querySelectorAll('.vid-card:not([data-seen])').forEach(x => x.dataset.seen = '1'); setTimeout(vidPoll, 300); } }).observe(document.documentElement, { childList: true, subtree: true });
+
+// แอปมือถือ (Capacitor): โหลดโค้ดเฉพาะแอป (ล็อกอินผ่านเบราว์เซอร์ของเครื่อง, บันทึกไฟล์, ปุ่มย้อนกลับ, ไมค์, ชวนอัปเดต)
+if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) document.head.append(Object.assign(document.createElement('script'), { src: '/native.js' }));

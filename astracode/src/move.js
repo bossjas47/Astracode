@@ -28,13 +28,22 @@ export async function moveSite(req, env, url, path, M, getUser) {
   return new Response(null, { status: 302, headers: { location: `https://${nh}/handoff?t=${t}&next=${encodeURIComponent(next)}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 }
 
+// แอปมือถือ: ล็อกอิน Google/LINE ทำในเบราว์เซอร์ของเครื่อง แล้วส่งตั๋วกลับเข้าแอปทางลิงก์ dev.hypatir.kyber://
+// ตั๋วผูกกับรหัสลับที่แอปถือไว้ (ch = SHA-256 ของรหัส) แอปอื่นที่ดักลิงก์ได้จึงใช้ตั๋วไม่ได้
+export const APP_LINK = 'dev.hypatir.kyber://auth';
+export async function appTicket(env, uid, ch) {
+  await ensure(env); const t = rand(32), now = Date.now();
+  await env.DB.batch([env.DB.prepare('INSERT INTO handoffs (token,user_id,expires) VALUES (?,?,?)').bind(await sha(t + ':' + ch), uid, now + 120e3), env.DB.prepare('DELETE FROM handoffs WHERE expires<?').bind(now)]);
+  return t;
+}
+
 // โดเมนใหม่: รับตั๋ว → สร้าง session (ตั๋วใช้ได้ครั้งเดียว) → ไปหน้าที่ตั้งใจเปิด · ตั๋วหมดอายุ/ใช้แล้ว = ไปหน้านั้นเฉย ๆ (ล็อกอินเองได้)
 export async function handoff(req, env, url) {
-  const next = safeNext(url.searchParams.get('next')), t = url.searchParams.get('t') || '';
+  const next = safeNext(url.searchParams.get('next')), t = url.searchParams.get('t') || '', v = url.searchParams.get('v') || ''; // v = รหัสลับของแอปมือถือ (ตั๋วจาก appTicket)
   const go = (cookie) => new Response(null, { status: 302, headers: { location: next, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...(cookie ? { 'set-cookie': cookie } : {}) } });
   if (!/^[a-f0-9]{32,128}$/.test(t)) return go();
   await ensure(env);
-  const row = await env.DB.prepare('DELETE FROM handoffs WHERE token=? AND expires>? RETURNING user_id').bind(await sha(t), Date.now()).first();
+  const row = await env.DB.prepare('DELETE FROM handoffs WHERE token=? AND expires>? RETURNING user_id').bind(await sha(v ? t + ':' + await sha(v) : t), Date.now()).first();
   if (!row) return go();
   const ok = await env.DB.prepare('SELECT 1 FROM users WHERE id=? AND COALESCE(banned,0)=0').bind(row.user_id).first();
   return go(ok ? await sessionCookie(env, row.user_id, req) : null);

@@ -1,4 +1,5 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
+import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
@@ -753,12 +754,12 @@ export async function oauth(req, env, url, path) {
   if (!cfg?.id) return err('ยังไม่ได้เปิดการล็อกอินแบบนี้', 404);
   const fail = m => Response.redirect(`${base}/login?error=${encodeURIComponent(m)}`, 302);
   if (!step) { // ไปหน้ายินยอมของผู้ให้บริการ
-    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12);
+    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || ''; // app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
     return new Response(null, { status: 302, headers: { location: `${cfg.auth}?response_type=code&client_id=${encodeURIComponent(cfg.id)}&redirect_uri=${encodeURIComponent(cb)}&scope=${encodeURIComponent(cfg.scope)}&state=${state}${cfg.extra}`,
-      'set-cookie': `oauth=${state}.${ref}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+      'set-cookie': `oauth=${state}.${ref}.${app}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
   }
   if (who === 'google' && /(?:^|;\s*)gconn=/.test(req.headers.get('cookie') || '')) return googleConnectFinish(req, env, url, base, await getUser(req, env)); // เชื่อม Google ให้ AI ใช้ (ไม่ใช่ล็อกอิน)
-  const [state, ref] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
+  const [state, ref, app] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
   if (!state || !same(state, url.searchParams.get('state') || '')) return fail('หมดเวลา ลองใหม่อีกครั้ง'); // กันการปลอมคำขอ
   const tr = await fetch(cfg.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: cb, client_id: cfg.id, client_secret: cfg.secret || '' }) });
@@ -786,6 +787,7 @@ export async function oauth(req, env, url, path) {
     if (email && verified) await import('./core.js').then(C => C.welcomeMail(env, u)).catch(() => {}); // อีเมลต้อนรับ (บัญชี LINE ที่ไม่มีอีเมลจริงไม่ส่ง)
   }
   if (u.banned) return fail('บัญชีนี้ถูกระงับ');
+  if (app) return new Response(null, { status: 302, headers: { location: `${APP_LINK}?${u.totp_on ? 'mfa=' + await newToken(env, u.id, 'mfa', 600e3) : 't=' + await appTicket(env, u.id, app)}`, 'cache-control': 'no-store' } }); // กลับเข้าแอป: session ต้องเกิดใน WebView ของแอป ไม่ใช่ในเบราว์เซอร์
   if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}`, 302);
   return new Response(null, { status: 302, headers: { location: base + '/chat', 'set-cookie': await sessionCookie(env, u.id, req) } });
 }

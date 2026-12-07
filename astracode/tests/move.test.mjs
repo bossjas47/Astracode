@@ -33,3 +33,14 @@ test('domain move is off until PUBLIC_URL points to a new domain', async () => {
   const t = await makeEnv(); assert.equal((await at(t, 'https://astracode.panderx.xyz/plans')).status, 200);
   const o = await makeEnv({ PUBLIC_URL: 'https://astracode.panderx.xyz' }); assert.equal((await at(o, 'https://astracode.panderx.xyz/plans')).status, 200);
 });
+
+test('mobile app login ticket: works only with the secret the app holds, and only once', async () => {
+  const t = await makeEnv({ PUBLIC_URL: 'https://kyber.hypatir.dev' }), u = await t.user();
+  const { appTicket } = await import('../src/move.js'), { sha } = await import('../src/core.js');
+  const id = (await t.env.DB.prepare('SELECT id FROM users WHERE email=?').bind(u.email).first()).id, v = 'app-secret-1234', tk = await appTicket(t.env, id, await sha(v));
+  const url = x => `https://kyber.hypatir.dev/handoff?next=%2Fchat&t=${tk}${x}`;
+  assert.equal((await at(t, url(''))).headers.get('set-cookie'), null, 'ticket alone (link intercepted by another app) does not log in');
+  assert.equal((await at(t, url('&v=wrong'))).headers.get('set-cookie'), null, 'wrong secret');
+  assert.match((await at(t, url('&v=' + v))).headers.get('set-cookie') || '', /sid=[a-f0-9]+/);
+  assert.equal((await at(t, url('&v=' + v))).headers.get('set-cookie'), null, 'works once');
+});
