@@ -1,25 +1,24 @@
 🔥 โมเดลใหม่ 2 ตัว ถูกกว่าราคาทางการ 70%
 
-Claude Opus 5 Pure กับ Claude Sonnet 5 Pure เปิดให้ใช้ใน Kyber แล้ว
+Claude Sonnet 5 Pure กับ Claude Haiku 5.5 Pure เปิดให้ใช้ใน Kyber แล้ว
 
 ━━━━━━━━━━
-
-💎 Claude Opus 5 Pure
-ราคาทางการ ฿172.50 / ฿862.50
-ราคา Kyber ฿51.75 / ฿258.75
-งานยาก ระบบใหญ่ แก้บั๊กลึก
 
 ⚡ Claude Sonnet 5 Pure
 ราคาทางการ ฿69 / ฿345
 ราคา Kyber ฿20.70 / ฿103.50
 เขียนโค้ดและงานเขียนยาว
 
+🪶 Claude Haiku 5.5 Pure
+ราคาทางการ ฿3.45 / ฿17.25
+ราคา Kyber ฿1.04 / ฿5.18
+ตอบไว งานทั่วไป ใช้ได้ทั้งวัน
+
 (ราคา Input / Output ต่อ 1 ล้าน token)
 
 ━━━━━━━━━━
 
 ✅ ช่องตรง ไม่มี prompt แฝง
-✅ อ่านรูปได้ context 1 ล้าน token
 ✅ ใช้ได้ทั้งในแชต โหมด Code และ API
 
 👇 ลองเลย
