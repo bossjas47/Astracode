@@ -261,3 +261,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   Claude-Session: <ลิงก์ session>
   ```
 - อย่าสร้าง PR ถ้าเจ้าของไม่ได้ขอ
+
+## 7 ธ.ค. 2569 · ราคาโมเดล + เทสต์จอ AI ด้วยแอปจริง
+- D1 `models` (เจ้าของยืนยันแล้ว): ต้นทุน id 54, 72 ตามผู้ให้บริการ (ราคาขายเดิม) · id 68 Uncen Lite ปิด (`active=0`, ต้นทุนผู้ให้บริการขึ้น 12 เท่า) · เพิ่ม id 84 `Qwen 4 35B Uncen Lite` (ราคาขายว่าง = ต้นทุน +50%, แพลนชุดเดียวกับ id 79) และเป็นตัวสำรองแทน 68 · id 13, 15 ต้นทุนช่อง Claude Cursor Ultra ใหม่ · id 12 Haiku ย้ายไปช่อง Ultra (`CLAUDE_ULTRA_KEY`) เพราะคีย์ช่องเดิมตอบ 403 "not bound to this Channel"
+- Haiku (id 12) ยัง `public=0`: ใช้ในแชตได้ แต่โหมด Agent ของแอปคอมเรียกผ่าน `/v1` ไม่ได้ (404) · id 36 Claude Sonnet 5.5 ผู้ให้บริการตอบ `model_access_restricted` ตอนเทสต์
+- เทสต์แอป Desktop จริงบน Linux: ตัวเปิดใน scratchpad ตั้ง proxy, cookie บัญชี uicheck, แทนกล่องยืนยันของระบบ แล้ว `require` `desktop/main.js` ตรงๆ · ขับหน้าต่างผ่าน CDP พอร์ต 9333 · งาน `/swarm 3` ด้วย ChatGPT 6.2 Sol Fast เสร็จใน ~1.5 นาที
+- บั๊กที่เทสต์จริงเจอและแก้แล้ว (`public/chat.js`): ลูกทีมส่งเหตุการณ์ `sub` ปุ่มดูจอสดจึงไม่ขึ้นในโหมดทีม · ภาพย่อขึ้นไอคอนรูปแตกเมื่อหน้าต่างซ่อนยังไม่วาด
