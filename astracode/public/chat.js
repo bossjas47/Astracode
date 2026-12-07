@@ -749,7 +749,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -1351,16 +1351,23 @@ function renderAll() {
 }
 // แชตว่างบนจอกว้าง: ลิมิต · Wallet · แพลน · การ์ดที่ทำงาน ย้ายไปแถบขวา (มือถือคงเดิม: การ์ดอยู่เหนือช่องพิมพ์)
 const CRAIL_MQ = matchMedia('(min-width: 1200px)');
+// ของที่ย้ายออกจากเมนู + : วางทางลัดไว้ตรงนี้ให้หาเจอ
+const CRAIL_TOOLS = [['sparkles', 'Skills', 'สอนวิธีทำงานให้ AI · เปิดปิดหรือสร้างใหม่', () => skillsOpen()], ['book', 'Prompt library', 'คำสั่งสำเร็จรูป เลือกแล้วใช้ได้เลย', () => promptsOpen()], ['mic', 'AI ประชุม', 'อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดเสียงและสรุป', () => go('/meetings?rec=1')]];
 function crailDraw() {
   const rail = $('#crail'), main = rail?.parentElement; if (!rail) return;
   const on = CRAIL_MQ.matches && !chat.msgs.length;
   main.classList.toggle('k4-er', on); rail.hidden = !on;
   if (!on) { rail.innerHTML = ''; return; }
   const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
+  const recent = (chat.chats || []).filter(c => !c.project_id).slice(0, 5);
   rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
     <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
-    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>`;
+    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
+    <section><h2>เครื่องมือ</h2><div class="k4-cr-ls">${CRAIL_TOOLS.map(([i, t, d], n) => `<button type="button" data-crtool="${n}">${ic(i, 'sm')}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></section>
+    ${recent.length ? `<section><h2>แชตล่าสุด</h2><div class="k4-cr-ls">${recent.map(c => `<button type="button" data-crchat="${c.id}">${ic('msg', 'sm')}<span><b>${esc(c.title || 'แชตใหม่')}</b></span></button>`).join('')}</div></section>` : ''}`;
   rail.querySelector('[data-crlim]').onclick = limitSheet;
+  rail.querySelectorAll('[data-crtool]').forEach(b => b.onclick = () => CRAIL_TOOLS[+b.dataset.crtool][3]());
+  rail.querySelectorAll('[data-crchat]').forEach(b => b.onclick = () => openChat(+b.dataset.crchat));
 }
 CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
 function appendMsg(m) {

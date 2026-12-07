@@ -3595,6 +3595,13 @@ a.k4-it:hover b::after { transform: translateX(4px); color: var(--h2); }
 .k4-cr-kv { margin-top: 14px; }
 .k4-cr-kv p { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; margin: 0; border-top: 1px solid var(--hair); color: var(--ash); }
 .k4-cr-kv b { color: var(--porcelain); font-weight: 500; text-align: right; }
+.k4-cr-ls { display: grid; margin: 0 -10px; }
+.k4-cr-ls button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--porcelain); font: inherit; text-align: left; cursor: pointer; }
+.k4-cr-ls button:hover { background: rgba(var(--ov), .06); }
+.k4-cr-ls .ic { flex: none; color: var(--ash); }
+.k4-cr-ls span { display: grid; min-width: 0; }
+.k4-cr-ls b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k4-cr-ls small { color: var(--ash); font-size: 12.5px; line-height: 1.45; }
 /* การ์ดที่ทำงานในแถบขวา (แชต + Harness): แถวเรียบ ไม่มีกรอบ ตัวที่เลือกเป็นพื้นจาง */
 .k4-crail .envpick, .cw-side .envpick { margin: 0; }
 .k4-crail .env-lockn, .cw-side .env-lockn { align-items: flex-start; margin: 10px 0 0; font-size: 13px; line-height: 1.5; }
