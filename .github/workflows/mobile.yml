@@ -35,7 +35,10 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kyber.jks"
+            # ตรวจ secret ก่อน build เพื่อบอกสาเหตุให้ชัด (ไม่พิมพ์ค่า secret)
+            printf %s "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/kyber.jks" || { echo "::error::ANDROID_KEYSTORE_B64 is not valid base64"; exit 1; }
+            keytool -list -keystore "$RUNNER_TEMP/kyber.jks" -storepass:env ANDROID_KEYSTORE_PASSWORD >/dev/null 2>&1 || { echo "::error::Keystore cannot be opened: wrong ANDROID_KEYSTORE_PASSWORD or broken ANDROID_KEYSTORE_B64"; exit 1; }
+            keytool -list -keystore "$RUNNER_TEMP/kyber.jks" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::ANDROID_KEY_ALIAS not found in keystore"; exit 1; }
             ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/kyber.jks" ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Kyber.apk"
           else
