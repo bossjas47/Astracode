@@ -326,3 +326,17 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - ระยะ 2 (คอม): activity bar, แผงล่าง, status bar, ปุ่มซ่อนแผง 3 ปุ่ม, ถอด `clayout` / `data-layout="chat"`
 - ระยะ 3: การ์ดไฟล์ที่ AI แก้ (Keep / View diff / Undo)
 - Console / Terminal / Problems บนมือถือยังเป็นแถวแท็บเดิม ไม่ใช่แผ่นลอยตาม mockup
+
+## 7 ธ.ค. 2569 · Rework หน้า Code ระยะ 2 (คอม)
+
+จอ ≥1000px เป็นโครงเดียวแบบ VS Code · โหมด "แชตกว้าง" ถูกถอดทั้ง JS และ CSS (`chatLayout`, `setRp`, `clayout`, `crp`, `data-layout`, `data-rp`, `.rp-tabs`, `data-aimode`)
+
+- แถบบน: กลับ · ชื่อ · `#cmdk` (Ctrl P) · ปุ่มซ่อนแผง 3 ปุ่ม `#tgfiles` / `#tgpanel` / `#tgai` · Publish · Run
+- `.ide-act` activity bar: Explorer, Search, Git, Preview, History, Editor settings · เมนูหลักของแอป (`.side`) ซ่อนในหน้าโปรเจกต์
+- Explorer: หัว `.ex-h` + ปุ่ม `+` เปิด `addSheet()` (แผ่น New เดียวกับมือถือ) · `.ftools` ซ่อนทุกจอ แต่ยังอยู่ใน DOM เพราะปุ่มอื่นสั่ง `.click()` ผ่านมัน
+- แผงขวา `data-right` = `ai` | `prev` | ว่าง (`setRight()` · จำใน `ideRight`) · Preview ย้ายจากแท็บ Output มาอยู่ `.ide-prev` บนจอกว้าง: `placeOut()` ย้าย `#dvbar` + `#out` ตาม breakpoint แล้วรันซ้ำ
+- แผงล่าง `data-run`: Console / Terminal / Problems · `runTab('out')` บนจอกว้าง = เปิด Preview แผงขวา
+- `.ide-sb` status bar: branch, จำนวน Problems, Ln/Col, ภาษา, Limit (`setLim()` อัปเดตทั้ง `#clim` และ `#sblim`)
+- ข้อความ AI ซ่อนบล็อกแก้ไฟล์ดิบเสมอ (เดิมทำเฉพาะโหมดแชต)
+
+ยังไม่ทำ: ลากปรับขนาดแผง · AI กับ Preview เปิดพร้อมกันบนจอกว้างมาก · badge จำนวนไฟล์ที่เปลี่ยนบนไอคอน Git · ระยะ 3 (การ์ด Keep / View diff / Undo)

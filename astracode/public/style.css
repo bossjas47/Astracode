@@ -1001,12 +1001,6 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--blue); }
 .cmdbar, #aiclose { display: none; }
 @media (max-width: 999px) {
   /* AI modes: sheet / bar float over the code, split docks it below */
-  .ide[data-aimode="sheet"] .ide-ai, .ide[data-aimode="bar"] .ide-ai { display: flex; position: fixed; left: 0; right: 0; bottom: calc(54px + env(safe-area-inset-bottom)); height: 54vh; z-index: 50; border: 0; border-top: 1px solid var(--hair); border-radius: 22px 22px 0 0; transform: translateY(115%); transition: transform .3s ease; background-color: rgba(var(--bg1), .96); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); }
-  .ide[data-ai="1"][data-aimode="sheet"] .ide-ai, .ide[data-ai="1"][data-aimode="bar"] .ide-ai { transform: none; }
-  .ide[data-aimode="sheet"] #aiclose, .ide[data-aimode="bar"] #aiclose { display: inline-grid; }
-  .ide[data-aimode="bar"][data-pane="code"] .cmdbar { display: flex; flex-direction: column; gap: 6px; }
-  .ide[data-aimode="split"] .ide-body { grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
-  .ide[data-aimode="split"][data-pane="code"] .ide-ai { display: flex; border: 0; border-top: 1px solid var(--hair); }
   .cmdbar { flex: none; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--hair); background: var(--graphite); }
   .cmdbar input { flex: 1; min-width: 0; min-height: 40px; border-radius: 9999px; padding: 0 14px; font-size: 14px; }
   .cmd-in button { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: rgba(var(--ov), .24); color: #fff; display: inline-grid; place-items: center; cursor: pointer; }
@@ -1233,8 +1227,6 @@ button.ctxm { background: none; border: 0; padding: 0; font: inherit; cursor: po
 
 /* จอเตี้ย (มือถือแนวนอน): โหมดแบ่งจอให้ AI แค่ 46% ช่องพิมพ์สูงเกินจนทับแถบแท็บล่าง → ให้ AI 72% */
 @media (max-width: 999px) and (max-height: 480px) {
-  .ide[data-aimode="split"] .ide-body { grid-template-rows: minmax(0, 1fr) minmax(0, 72%); }
-  .ide[data-aimode="split"] .ide-ai { overflow-y: auto; }
   .ide-ai .ai-h { min-height: 0; padding-top: 2px; padding-bottom: 2px; } .ide-ai .ai-h .icon-btn, .ide-ai .ai-h .lim { width: 32px; height: 32px; min-height: 0; }
 }
 
@@ -1590,24 +1582,8 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .side-nav button { width: 100%; }
 
 /* Code: หน้าโปรเจกต์แบบแชตเป็นหลัก (แบบ Claude Code) */
-.rp-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: rgba(var(--ov), .06); flex: none; }
-.rp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 9999px; background: transparent; color: var(--ash); font: 500 13px var(--font); cursor: pointer; }
-.rp-tabs button.on { background: var(--carbon); color: var(--porcelain); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-@media (hover: hover) { .rp-tabs button:not(.on):hover { color: var(--porcelain); } }
 @media (min-width: 1000px) {
-  .ide[data-layout="chat"] .ide-body { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.2fr); }
-  .ide[data-layout="chat"] .ide-ai { grid-column: 1; grid-row: 1; border-left: 0; border-right: 1px solid var(--hair); }
-  .ide[data-layout="chat"] .ide-files, .ide[data-layout="chat"] .ide-main { grid-column: 2; grid-row: 1; }
-  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files { display: none; }
-  .ide[data-layout="chat"][data-rp="files"] .ide-main { display: none; }
-  .ide[data-layout="chat"][data-rp="files"] .ide-files { border-right: 0; }
-  .ide[data-layout="chat"][data-rp="code"] .ide-run { display: none; }
-  .ide[data-layout="chat"][data-rp="preview"] .ide-main > :not(.ide-run) { display: none; }
-  .ide[data-layout="chat"][data-rp="preview"] .ide-run { display: flex; flex: 1; height: auto; border-top: 0; }
-  .ide[data-layout="chat"] #aiclose, .ide[data-layout="chat"] .ide-burger { display: none; }
-  .ide[data-layout="chat"] .ide-ai .msgs, .ide[data-layout="chat"] .ide-ai .compose { width: 100%; max-width: 820px; margin-left: auto; margin-right: auto; }
 }
-@media (max-width: 999px) { .rp-tabs { display: none; } }
 .tsteps { margin: 2px 0 8px; border: 1px solid var(--hair); border-radius: 12px; background: rgba(var(--ov), .03); font-size: 13px; }
 .tsteps summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; color: var(--ash); min-height: 38px; }
 .tsteps summary::-webkit-details-marker { display: none; }
@@ -3244,8 +3220,7 @@ button.sb-it:focus-visible { outline: 2px solid var(--h2); outline-offset: 0; }
 .tb.D { color: var(--red); background: rgba(255, 69, 58, .14); }
 .tree .tname .tb { margin-left: auto; }
 .tree .tname { min-width: 0; }
-.rp-tabs [data-n], .ide-nav [data-n] { position: relative; }
-.rp-tabs [data-n]::after { content: attr(data-n); min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #f5b74e; color: #000; font: 700 9.5px/15px var(--font); text-align: center; }
+.ide-nav [data-n] { position: relative; }
 .ide-nav [data-n] > span::after { content: attr(data-n); position: absolute; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #f5b74e; color: #000; font: 700 9.5px/15px var(--font); text-align: center; }
 .ide-nav [data-n] > span { position: relative; }
 .ide-nav [data-n] > span::after { content: attr(data-n); top: -4px; right: -8px; }
@@ -3274,11 +3249,7 @@ button.ctxm.ctxh.warn { color: #f5b74e; } button.ctxm.ctxh.bad { color: #ff6b6b;
 
 /* แผงขวา "แบ่งจอ": โค้ดบน ตัวอย่างล่าง */
 @media (min-width: 1000px) {
-  .ide[data-layout="chat"][data-rp="split"] .ide-run { display: flex; flex: 0 0 46%; height: auto; min-height: 180px; border-top: 1px solid var(--hair); }
-  .ide[data-layout="chat"][data-rp="split"] .ide-main { display: flex; flex-direction: column; }
-  .ide[data-layout="chat"][data-rp="split"] .ide-editor { flex: 1; min-height: 0; }
 }
-@media (min-width: 1000px) and (max-width: 1279px) { .rp-tabs button span { display: none; } .rp-tabs button { padding: 0 10px; } }
 
 /* เปิดโปรเจกต์: แถบเมนูหลักย่อเหลือไอคอน ชี้/โฟกัสแล้วกางทับ (ไม่ดันโค้ด) */
 @media (min-width: 1000px) {
@@ -3657,12 +3628,6 @@ a.k4-it:hover b::after { transform: translateX(4px); color: var(--h2); }
 
 /* ---------- Code: ต้นไม้ไฟล์เป็นคอลัมน์ถาวรบนจอกว้าง · ที่ทำงานเป็นปุ่มสลับแบบแคปซูล ---------- */
 @media (min-width: 1280px) {
-  .ide[data-layout="chat"] .ide-body { grid-template-columns: 384px 240px minmax(0, 1fr); }
-  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files { display: flex; grid-column: 2; border-right: 1px solid var(--hair); }
-  .ide[data-layout="chat"] .ide-main { grid-column: 3; }
-  .ide[data-layout="chat"][data-rp="files"] .ide-files { grid-column: 2 / -1; border-right: 0; }
-  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files :is(.ftools, .dr-tabs, .dr-head) { display: none; }
-  .ide[data-layout="chat"]:not([data-rp="files"]) .ide-files .dr-find { padding-top: 10px; }
 }
 /* หน้าเริ่ม Code: หัวข้อใหญ่ชิดซ้าย · repo และไอเดียเป็นแถวเส้นบางมีลูกศร · ที่ทำงานเป็นแถวเรียบ (จอกว้าง 3 คอลัมน์) */
 .cstart .cs-in { gap: 14px; }
@@ -4681,17 +4646,7 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 @media (min-width: 1000px) {
   .ide-tg { display: inline-grid; color: var(--porcelain); }
   .ide-tg[aria-pressed="false"] { color: var(--ash); opacity: .55; }
-  .ide[data-layout="chat"] #tgfiles { display: none; }
-  .ide:is([data-noai="1"], [data-nofiles="1"]) .ide-body { display: flex; }
-  .ide:is([data-noai="1"], [data-nofiles="1"]) .ide-main { flex: 1 1 0; min-width: 0; }
-  .ide:is([data-noai="1"], [data-nofiles="1"]) .ide-files { flex: 0 0 240px; }
-  .ide:is([data-noai="1"], [data-nofiles="1"]) .ide-ai { flex: 0 0 380px; }
-  .ide[data-layout="chat"]:is([data-noai="1"], [data-nofiles="1"]) .ide-ai { order: -1; flex: 1 1 384px; max-width: 46%; }
-  .ide[data-layout="chat"][data-rp="files"]:is([data-noai="1"], [data-nofiles="1"]) .ide-files { flex: 1 1 0; }
-  .ide[data-noai="1"] .ide-ai { display: none !important; }
-  .ide[data-nofiles="1"]:not([data-rp="files"]) .ide-files { display: none !important; }
 }
-@media (min-width: 1280px) { .ide[data-layout="chat"] #tgfiles { display: inline-grid; } .ide[data-layout="chat"]:is([data-noai="1"], [data-nofiles="1"]) .ide-ai { flex: 0 0 384px; max-width: none; } }
 
 /* ---------- Code rework ระยะ 1 (มือถือ): 4 หน้า AI · Files · Code · Preview · โลโก้ภาษา · Preview ตามขนาดอุปกรณ์ ---------- */
 .ic.fic { stroke: none; }
@@ -4714,7 +4669,7 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 @media (max-width: 999px) {
   /* แถบบน: กลับ · ชื่อโปรเจกต์เต็ม · Run · ⋯ (Git / Publish / History / ตั้งค่า อยู่ในเมนู) */
   .ide-bar .ide-back, .ide-bar .ide-more { display: inline-grid; }
-  .ide .ide-bar :is(#burger, #tgai, #tgfiles, #git, #pubb), .ide-scrim, .ide-bar > span:not([id]) { display: none; }
+  .ide .ide-bar :is(#burger, #tgai, #tgfiles, #tgpanel, #git, #pubb), .ide-scrim, .ide-bar > span:not([id]) { display: none; }
   .ide-bar .pname { flex: 1; min-width: 0; max-width: none; }
   /* Files เป็นหน้าเต็ม ไม่ใช่ลิ้นชัก */
   .ide .ide-files { display: none; position: static; transform: none; transition: none; width: auto; z-index: auto; border: 0; padding-top: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
@@ -4748,3 +4703,42 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 .nw-more button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border: 0; border-radius: 16px; background: var(--obsidian); color: var(--porcelain); font: inherit; text-align: left; cursor: pointer; }
 .nw-more .ic { width: 20px; height: 20px; margin-bottom: 6px; color: var(--ash); }
 .nw-more b { font: 500 14px var(--font); } .nw-more small { font-size: 11.5px; color: var(--ash); line-height: 1.3; }
+
+/* ---------- Code rework ระยะ 2 (คอม): activity bar · Explorer · editor + แผงล่าง · แผงขวา (AI / Preview) · status bar ---------- */
+.ide-act, .ide-sb, .ide-prev, .ide-cmd, .ex-h { display: none; }
+@media (min-width: 1000px) {
+  /* เมนูหลักของแอปซ่อนในหน้าโปรเจกต์: ใช้ปุ่มกลับมุมซ้ายบน */
+  .chat:has(> .cmain:not([hidden]) > .ide) > .side { display: none; }
+  .ide .ide-body { display: grid; grid-template-columns: 48px auto minmax(0, 1fr) auto; }
+  .ide .ide-bar { height: 44px; gap: 6px; }
+  .ide .ide-bar .pname { font-size: 14px; max-width: 22vw; }
+  .ide .ide-bar :is(#git, #burger) { display: none; }
+  .ide-cmd { display: flex; align-items: center; gap: 8px; flex: 0 1 420px; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--hair); border-radius: 8px; background: none; color: var(--ash); font: 400 12.5px var(--font); cursor: pointer; }
+  .ide-cmd span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ide-cmd kbd { font: 500 10.5px var(--font); color: var(--slate); border: 1px solid var(--steel); border-radius: 5px; padding: 1px 5px; }
+  .ide-cmd:hover { color: var(--porcelain); border-color: var(--steel); }
+  .ide-act { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-right: 1px solid var(--hair); background: var(--graphite); }
+  .ide-act button { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--ash); cursor: pointer; }
+  .ide-act button .ic { width: 20px; height: 20px; }
+  .ide-act button:hover, .ide-act button.on, .ide:not([data-nofiles="1"]) .ide-act [data-act="files"] { color: var(--porcelain); }
+  .ide-act button.on::before, .ide:not([data-nofiles="1"]) .ide-act [data-act="files"]::before { content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 2px; background: var(--porcelain); }
+  .ide-act [data-n]::after { content: attr(data-n); position: absolute; top: 3px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #f5b74e; color: #000; font: 700 9.5px/15px var(--font); text-align: center; }
+  .ide-act { grid-column: 1; } .ide .ide-files { grid-column: 2; width: 240px; } .ide .ide-main { grid-column: 3; } .ide .ide-ai, .ide-prev { grid-column: 4; }
+  .ide-prev .dvbar .seg button span { display: none; }
+  .ide[data-nofiles="1"] .ide-files { display: none; }
+  .ide .ide-files .ftools { display: none; }
+  .ex-h { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 6px 0 14px; flex: none; }
+  .ex-h span { font: 600 11px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ash); }
+  .ide .ide-ai { width: 380px; }
+  .ide:not([data-right="ai"]) .ide-ai, .ide:not([data-right="prev"]) .ide-prev { display: none; }
+  .ide-prev { display: flex; flex-direction: column; min-height: 0; width: 460px; border-left: 1px solid var(--hair); background: var(--graphite); }
+  .ide-prev .ai-h { flex: none; }
+  .ide-prev .run-out { flex: 1; min-height: 0; }
+  .ide.prev-full .ide-prev { position: fixed; inset: 0; z-index: 50; width: auto; }
+  .ide .ide-run { height: 34%; }
+  .ide .run-h [data-rtab="out"], .ide .run-h #rfull, .ide-tools .qopenb, .ide-tools #split { display: none; }
+  .ide-sb { display: flex; align-items: center; gap: 2px; height: 24px; flex: none; padding: 0 6px; border-top: 1px solid var(--hair); background: var(--graphite); font: 400 11.5px var(--font); color: var(--ash); }
+  .ide-sb > * { display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
+  .ide-sb button { cursor: pointer; } .ide-sb button:hover { color: var(--porcelain); background: rgba(var(--ov), .06); }
+  .ide-sb > [id]:empty { display: none; }
+}
