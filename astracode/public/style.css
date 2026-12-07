@@ -1545,8 +1545,6 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .mem-saved .ic { width: 14px; height: 14px; color: var(--green, #1e8a3c); flex: none; }
 .mem-saved span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mem-saved button { border: 0; background: none; color: var(--link); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 4px 6px; min-height: 32px; }
-.set-toggle { cursor: pointer; }
-.set-toggle input { grid-row: 1 / 3; grid-column: 2; align-self: center; width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--blue); }
 /* หน้าต่างแบบเลื่อนขึ้น: พื้นทึบ อ่านง่าย (เดิมโปร่งจนเห็นตัวหนังสือด้านหลังซ้อน) */
 :root .sheet, :root[data-lite] .sheet { background: var(--carbon); -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* ลิมิตการใช้งาน */
@@ -4490,3 +4488,79 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .crow.fit1 > .k4-swarm .btn { width: 36px; padding: 0; justify-content: center; } .crow.fit1 > .k4-swarm .btn > span { display: none; }
 .crow.fit2 .cb.env-chip span { display: none; } .crow.fit2 .cb.env-chip { padding: 0 8px; }
 .crow.fit3 > #flags.inrow .flag { font-size: 0; gap: 2px; padding: 0 9px; } .crow.fit3 > #flags.inrow .flag .ic { width: 15px; height: 15px; }
+
+/* ---------- Settings: แท็บ + แถวตั้งค่า ---------- */
+.set-tabs { display: flex; margin: 0 4px 14px; }
+.set-tabs button { flex: 1; padding: 0 8px; }
+.set-pane { padding: 0 4px; }
+@media (min-width: 761px) { .sheet.set-wide { max-width: 640px; height: min(780px, 86dvh); } }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--hair); }
+.set-pane > .set-row:first-child { border-top: 0; }
+label.set-row { display: grid; margin: 0; cursor: pointer; }
+.set-l b { display: block; font: 500 15px/1.35 var(--font); color: var(--porcelain); }
+.set-l small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.5; color: var(--ash); }
+.set-row .seg, .set-row select, .set-row .sw { margin: 0; }
+.set-row > :not(.set-l) { justify-self: end; } .set-row.wide > *, .set-row.wide > :not(.set-l) { justify-self: stretch; }
+.set-row select { width: auto; max-width: 100%; }
+.set-row input[type=text] { width: 200px; max-width: 100%; }
+.set-row.wide { grid-template-columns: minmax(0, 1fr); }
+.set-row.wide textarea { width: 100%; resize: vertical; }
+@media (max-width: 560px) { .set-row { grid-template-columns: minmax(0, 1fr); } .set-row > :not(.set-l) { justify-self: start; } label.set-row > .sw { justify-self: end; } label.set-row { grid-template-columns: minmax(0, 1fr) auto; } .set-row input[type=text] { width: 100%; } }
+.set-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
+.set-foot small { color: var(--ash); font-size: 12.5px; }
+.set-pane > .set-foot { border-top: 1px solid var(--hair); }
+.set-state { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ash); }
+.set-sw { display: flex; flex-wrap: wrap; gap: 10px; }
+.set-sw button { width: 30px; height: 30px; padding: 0; border-radius: 50% !important; border: 1px solid var(--hair); background: var(--s); cursor: pointer; transition: transform .15s; }
+.set-sw button:hover { transform: scale(1.08); }
+.set-sw button.on { outline: 2px solid var(--porcelain); outline-offset: 3px; }
+.set-sw button:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.set-prev { margin-bottom: 6px; padding: 16px; border: 1px solid var(--hair); border-radius: 18px; background: var(--obsidian); }
+.set-prev .msg { margin: 0 0 10px; display: flex; justify-content: flex-end; }
+.set-prev p { margin: 0 0 12px; font-size: var(--msgfs, 16.5px); line-height: 1.6; }
+.set-prev a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.set-prev .row { margin: 0; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .set-sw button { transition: none; } }
+
+/* ---------- สไตล์ที่ลูกค้าเลือกเอง (Settings → Appearance · theme.js ใส่ attribute ที่ <html>) ---------- */
+/* สีหลัก: --ac ใช้ธีมมืด (ตัวหนังสือบนปุ่ม = ดำ) · --ac-l ใช้ธีมสว่าง (ตัวหนังสือบนปุ่ม = ขาว) */
+:root[data-accent="violet"] { --ac: #a5a8ff; --ac-l: #4b4fe0; }
+:root[data-accent="blue"] { --ac: #6cb6ff; --ac-l: #1a62d6; }
+:root[data-accent="teal"] { --ac: #3fd0c2; --ac-l: #0b756c; }
+:root[data-accent="green"] { --ac: #5fd38d; --ac-l: #177233; }
+:root[data-accent="amber"] { --ac: #f3b45a; --ac-l: #96560a; }
+:root[data-accent="coral"] { --ac: #ff8a73; --ac-l: #bd3f2b; }
+:root[data-accent="pink"] { --ac: #f58fc0; --ac-l: #b72a74; }
+:root[data-accent] { --blue: var(--ac); --link: var(--ac); --accent: var(--ac); --accent-tint: color-mix(in srgb, var(--ac) 14%, transparent); --ink-btn: var(--ac); --ink-btn-fg: #000; }
+:root[data-theme="light"][data-accent] { --blue: var(--ac-l); --link: var(--ac-l); --accent: var(--ac-l); --accent-tint: color-mix(in srgb, var(--ac-l) 12%, transparent); --ink-btn: var(--ac-l); --ink-btn-fg: #fff; }
+:root[data-accent] .btn.blue, :root[data-theme="light"][data-accent] .btn.blue { background: var(--ink-btn); color: var(--ink-btn-fg); }
+:root[data-accent] .btn.blue:hover, :root[data-theme="light"][data-accent] .btn.blue:hover { background: color-mix(in srgb, var(--ink-btn) 88%, var(--porcelain)); }
+:root[data-accent] .sw input:checked + span { background: var(--ink-btn); }
+:root[data-accent] ::selection { background: color-mix(in srgb, var(--ink-btn) 35%, transparent); }
+/* ฟอนต์ */
+:root[data-font="system"] { --noir-font: system-ui, -apple-system, 'Segoe UI', 'Prompt', sans-serif; }
+:root[data-font="inter"] { --noir-font: 'Inter', 'Anuphan', system-ui, sans-serif; }
+:root[data-font="mono"] { --noir-font: 'JetBrains Mono', 'Anuphan', ui-monospace, monospace; }
+/* ขนาดตัวอักษร: ข้อความแชตใช้ --msgfs (theme.js) · ที่นี่ขยับตัวหนังสือพื้นฐานของหน้า */
+:root[data-ts="s"] body { font-size: 14px; }
+:root[data-ts="l"] body { font-size: 16px; }
+:root[data-ts="xl"] body { font-size: 17.5px; }
+:root[data-ts="l"] .side .item a, :root[data-ts="l"] .opt-t { font-size: 15.5px; }
+:root[data-ts="xl"] .side .item a, :root[data-ts="xl"] .opt-t, :root[data-ts="xl"] .set-l b { font-size: 17px; }
+:root[data-ts="xl"] .opt-d, :root[data-ts="xl"] .set-l small { font-size: 14px; }
+/* ความแน่น */
+:root[data-density="compact"] .msg { margin-bottom: 8px; line-height: 1.55; }
+:root[data-density="compact"] .side .item a { padding: 6px 10px; }
+:root[data-density="compact"] .opt { padding: 8px 12px; margin-bottom: 2px; }
+:root[data-density="compact"] .set-row { padding: 9px 0; }
+:root[data-density="compact"] .card { padding: 16px; margin: 10px 0; }
+:root[data-density="compact"] .tile { padding: 18px; }
+:root[data-density="roomy"] .msg { margin-bottom: 26px; line-height: 1.85; }
+:root[data-density="roomy"] .side .item a { padding: 12px 12px; }
+:root[data-density="roomy"] .opt { padding: 16px 16px; margin-bottom: 8px; }
+:root[data-density="roomy"] .set-row { padding: 18px 0; }
+/* มุมโค้ง */
+:root[data-radius="sharp"] { --rad: 4px; } :root[data-radius="soft"] { --rad: 12px; }
+:root[data-radius] :is(.btn, .seg, .seg button, .opt, .card, .tile, .toast, .pill, .chips button, .tabs button, input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, .cbox, .msg.user .b, .side .item, .set-prev, pre, .code) { border-radius: var(--rad) !important; }
+:root[data-radius] .sheet { border-radius: calc(var(--rad) * 1.5) calc(var(--rad) * 1.5) 0 0 !important; }
+@media (min-width: 761px) { :root[data-radius] .sheet { border-radius: calc(var(--rad) * 1.5) !important; } }

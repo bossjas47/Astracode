@@ -8,7 +8,11 @@
     // เอฟเฟกต์กระจก: auto = ปิดเบลอบนเครื่องสเปกต่ำ (RAM ≤ 4GB หรือ ≤ 4 คอร์) หรือเมื่อระบบขอลดความโปร่งใส
     const fx = get('fx') || 'auto', weak = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4 || matchMedia('(prefers-reduced-transparency: reduce)').matches;
     root.toggleAttribute('data-lite', fx === 'off' || (fx === 'auto' && weak));
-    root.style.setProperty('--msgfs', ({ s: '14.5px', m: '16.5px', l: '18px' })[get('fsize') || 'm'] || '16.5px');
+    const fs = get('fsize') || 'm';
+    root.style.setProperty('--msgfs', ({ s: '14.5px', m: '16.5px', l: '18px', xl: '20px' })[fs] || '16.5px');
+    // สไตล์ที่ลูกค้าเลือกเองใน Settings → Appearance (ต่อเครื่อง): สีหลัก ฟอนต์ ความแน่น มุมโค้ง ขนาดตัวอักษร · ค่าเริ่มต้น = ไม่ใส่ attribute
+    for (const k of ['accent', 'font', 'density', 'radius']) { const v = get('ui_' + k); if (v && /^[a-z]{2,12}$/.test(v)) root.dataset[k] = v; else delete root.dataset[k]; }
+    if (['s', 'l', 'xl'].includes(fs)) root.dataset.ts = fs; else delete root.dataset.ts;
   };
   // ขอข้อมูลที่หน้าแรกต้องใช้ตั้งแต่หัวหน้า ขนานไปกับการโหลด CSS/JS (เดิมรอ app.js โหลดเสร็จก่อนค่อยเริ่มขอ) · app.js api() ใช้ผลนี้ครั้งเดียว
   try {

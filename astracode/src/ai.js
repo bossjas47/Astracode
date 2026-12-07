@@ -606,9 +606,27 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], system = SYSTE
   }
 }
 
+// สไตล์คำตอบที่ลูกค้าตั้งเองใน Settings → AI (เก็บใน users.prefs เป็น JSON) · รับเฉพาะค่าที่รู้จัก ค่าอื่นทิ้ง
+const STYLE = {
+  tone: { friendly: 'Tone: warm, friendly and conversational.', formal: 'Tone: formal and professional.', direct: 'Tone: direct and to the point. No filler, no praise, no hedging.' },
+  length: { short: 'Length: keep answers short. Give the answer first, then only what is needed.', long: 'Length: give thorough, detailed answers with reasoning and examples.' },
+  lang: { th: 'Language: always reply in Thai unless the user asks for another language in the message.', en: 'Language: always reply in English unless the user asks for another language in the message.' },
+};
+export function cleanPrefs(p) {
+  const o = {}; if (!p || typeof p !== 'object') return o;
+  for (const k of Object.keys(STYLE)) if (Object.hasOwn(STYLE[k], p[k])) o[k] = p[k];
+  const name = String(p.name ?? '').replace(/[\s"“”`<>]+/g, ' ').trim().slice(0, 40); if (name) o.name = name;
+  return o;
+}
+export function styleBlock(raw) {
+  let p = raw; if (typeof raw === 'string') { try { p = JSON.parse(raw); } catch { p = null; } }
+  p = cleanPrefs(p);
+  const lines = [p.name && `Call the user "${p.name}".`, ...Object.keys(STYLE).map(k => STYLE[k][p[k]])].filter(Boolean);
+  return lines.length ? `\n\nUser's reply-style preferences (follow them unless instructions for this conversation say otherwise):\n${lines.map(x => '- ' + x).join('\n')}` : '';
+}
 // ระบบพรอมต์: คำสั่งส่วนตัว + ความจำ + ผลค้นเว็บ
 export async function systemFor(env, u, base, skillIds = []) {
-  let sys = base;
+  let sys = base + styleBlock(u.prefs);
   if (u.instructions?.trim()) sys += `\n\nUser's custom instructions (follow them):\n${u.instructions.trim().slice(0, 3000)}`;
   const mem = (await env.DB.prepare('SELECT text FROM memories WHERE user_id=? ORDER BY id LIMIT 50').bind(u.id).all()).results;
   if (mem.length) sys += `\n\nThings the user asked you to remember (use them naturally when relevant; do not recite them or mention that you remember):\n${mem.map(x => '- ' + x.text).join('\n')}`;

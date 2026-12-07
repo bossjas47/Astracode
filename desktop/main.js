@@ -8,6 +8,7 @@ const { scanFolder, writeRel, removeRel, renameRel, grepRel, editRel } = require
 const { startMcp } = require('./mcp');
 const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
 const { createBrowser, TERMS: BROWSE_TERMS } = require('./browse');
+const overlay = require('./overlay').makeOverlay({ BrowserWindow, screen }); // เมาส์ของ AI ลอยทับจอจริง แยกสีต่อ agent
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
 const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
@@ -234,7 +235,7 @@ const browseTermsOk = () => settings.browseTerms?.v === BROWSE_TERMS.v || (brows
     }
   } finally { browseAsk = null; }
 })());
-h('desk:screenOff', () => { screenOk = false; settings.screenAlways = false; save(); return true; });
+h('desk:screenOff', () => { screenOk = false; overlay.close(); settings.screenAlways = false; save(); return true; });
 h('desk:screenState', () => screenOk);
 const ps = script => new Promise((ok, no) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true, timeout: 20e3 }, (e, so, se) => e ? no(new Error((se || e.message).slice(0, 300))) : ok(so)));
 const U32 = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class U{[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,int d,UIntPtr e);}';[U]::SetProcessDPIAware()|Out-Null;`;
@@ -244,11 +245,13 @@ const keyCombo = k => { const parts = String(k).toLowerCase().split('+').map(x =
 async function shot() {
   const d = screen.getPrimaryDisplay(), w = Math.min(1280, d.size.width), h = Math.round(d.size.height * w / d.size.width);
   const src = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } }))[0]; if (!src) throw new Error('จับภาพหน้าจอไม่ได้');
-  return { image: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(70).toString('base64'), w, h, sx: d.size.width * d.scaleFactor / w, sy: d.size.height * d.scaleFactor / h };
+  return { image: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(70).toString('base64'), w, h, sx: d.size.width * d.scaleFactor / w, sy: d.size.height * d.scaleFactor / h, dx: d.size.width / w, dy: d.size.height / h };
 }
 // ทำทีละชุด: ย่อหน้าต่างแอปไม่ให้บังจอ → ทำตามลำดับ → รอจอนิ่ง → จับภาพส่งกลับให้ AI → เปิดหน้าต่างแอปคืน
 h('desk:screenBatch', (_, acts) => screenRun(acts));
-async function screenRun(acts, opts = {}) {
+let screenChain = Promise.resolve(); // เครื่องมีเมาส์จริงตัวเดียว: ทีม AI หลายตัวต้องผลัดกันทำทีละชุด
+const screenRun = (acts, opts = {}) => { const p = screenChain.then(() => screenRunOne(acts, opts)); screenChain = p.catch(() => {}); return p; };
+async function screenRunOne(acts, opts = {}) {
   if (!screenOk) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
   const log = []; let s = await shot(); const minimized = web.isMinimized(); web.minimize(); await new Promise(ok => setTimeout(ok, 400));
   try {
@@ -257,6 +260,7 @@ async function screenRun(acts, opts = {}) {
       const [k, ...r] = a, X = n => Math.round(+r[n] * s.sx), Y = n => Math.round(+r[n] * s.sy);
       if (['CLICK', 'DOUBLE', 'RIGHT', 'SCROLL', 'MOVE', 'DRAG'].includes(k) && !(isFinite(r[0]) && isFinite(r[1]))) { log.push(`${k}: ต้องมีพิกัด x y`); continue; }
       if (k === 'DRAG' && !(isFinite(r[2]) && isFinite(r[3]))) { log.push('DRAG: ต้องมีพิกัดปลายทาง x2 y2'); continue; }
+      if (['CLICK', 'DOUBLE', 'RIGHT', 'SCROLL', 'MOVE', 'DRAG'].includes(k)) await overlay.point(opts.agent, r[0] * s.dx, r[1] * s.dy, k !== 'MOVE'); // โชว์บนจอจริงว่า agent ตัวไหนกำลังกดตรงไหน
       if (k === 'CLICK') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`);
       else if (k === 'DOUBLE') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;1..2|%{[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 60}`);
       else if (k === 'RIGHT') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(8,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(16,0,0,0,[UIntPtr]::Zero)`);
@@ -264,7 +268,7 @@ async function screenRun(acts, opts = {}) {
       else if (k === 'TYPE') await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(sendKeys(r.join(' ')), 'utf8').toString('base64')}')))`);
       else if (k === 'KEY') await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${keyCombo(r.join('')).replace(/'/g, "''")}')`);
       else if (k === 'MOVE') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null`);
-      else if (k === 'DRAG') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 120;1..10|%{[U]::SetCursorPos(${X(0)}+(${X(2)}-${X(0)})*$_/10,${Y(1)}+(${Y(3)}-${Y(1)})*$_/10)|Out-Null;Start-Sleep -m 25};[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`);
+      else if (k === 'DRAG') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 120;1..10|%{[U]::SetCursorPos(${X(0)}+(${X(2)}-${X(0)})*$_/10,${Y(1)}+(${Y(3)}-${Y(1)})*$_/10)|Out-Null;Start-Sleep -m 25};[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`).then(() => overlay.point(opts.agent, r[2] * s.dx, r[3] * s.dy));
       else if (k === 'OPEN') { const tgt = String(r[0] || '').trim(); if (!tgt) { log.push('OPEN: ต้องบอกโปรแกรม/ไฟล์/ลิงก์'); continue; } if (/^\\\\|\.(bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|scr|msi|com|hta|reg)$/i.test(tgt) || /^(cmd|powershell|pwsh|wscript|cscript|mshta|regedit)(\.exe)?$/i.test(path.basename(tgt))) { log.push('OPEN: ไม่อนุญาตให้เปิดสคริปต์หรือโปรแกรมระบบนี้'); continue; } await ps(`Start-Process -FilePath '${tgt.replace(/'/g, "''")}'`); await new Promise(ok => setTimeout(ok, 2500)); }
       else if (k === 'WAIT') await new Promise(ok => setTimeout(ok, Math.min(10e3, +r[0] || 1000)));
       else if (k !== 'SCREEN') { log.push('ไม่รู้จักคำสั่ง ' + k); continue; }
@@ -306,7 +310,7 @@ async function computerTool(a, ctx = {}) {
   const map = { screenshot: 'SCREEN', click: 'CLICK', double_click: 'DOUBLE', right_click: 'RIGHT', move: 'MOVE', drag: 'DRAG', type: 'TYPE', key: 'KEY', scroll: 'SCROLL', wait: 'WAIT', open: 'OPEN' };
   const wantUia = ctx.seeing === false || (Array.isArray(a.actions) && a.actions.some(x => x?.action === 'elements'));
   const acts = (Array.isArray(a.actions) ? a.actions : []).filter(x => x?.action !== 'elements').slice(0, 10).map(x => { const k = map[x?.action]; if (!k) return ['?']; if (k === 'TYPE') return [k, String(x.text ?? '')]; if (k === 'KEY') return [k, String(x.keys ?? '')]; if (k === 'WAIT') return [k, x.ms ?? 1000]; if (k === 'SCROLL') return [k, x.x, x.y, x.amount ?? 3]; if (k === 'DRAG') return [k, x.x, x.y, x.x2, x.y2]; if (k === 'OPEN') return [k, String(x.target ?? '')]; return [k, x.x, x.y]; });
-  const r = await screenRun(acts.length ? acts : [['SCREEN']], { uia: wantUia });
+  const r = await screenRun(acts.length ? acts : [['SCREEN']], { uia: wantUia, agent: ctx.agent });
   const ui = r.uia ? (r.uia.err ? `(อ่านรายชื่อปุ่มจาก Windows ไม่ได้: ${r.uia.err.slice(0, 120)})` : uiaText(r.uia)) : '';
   if (ctx.seeing === false) {
     const seen = await describeScreen({ post: ctx.post, model: ctx.eyes, image: r.image, w: r.w, h: r.h, goal: ctx.goal, uia: ui });
@@ -508,7 +512,7 @@ async function runTask(o = {}, sender) {
   const callTool = async (name, args, c) => {
     if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
-    if (name === 'computer') return computerTool(args, await screenCtx());
+    if (name === 'computer') return computerTool(args, { ...await screenCtx(), agent: c?.agent });
     if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); return 'คำตอบของผู้ใช้: ' + ans; }
     if (name === 'make_document' || name === 'read_document') {
       const f = a.ws.abs(args.path), out = !a.ws.inside(f), kind = name === 'make_document' ? 'edit' : 'read';
@@ -750,7 +754,7 @@ else {
     appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
     setQuickKey();
-    globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
+    globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; overlay.close(); if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });
 }
 app.on('before-quit', () => { quitting = true; for (const s of servers.values()) s.kill(); });

@@ -1,7 +1,7 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, WALLET_MIN } from './core.js';
-import { callModel, chat, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
+import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
 import { admin } from './admin.js';
@@ -116,6 +116,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       const v = kind ? JSON.stringify({ kind, id, dim: Math.min(85, Math.max(0, Math.round(+g.dim || 0))), blur: Math.min(20, Math.max(0, Math.round(+g.blur || 0))) }) : null;
       await DB.prepare('UPDATE users SET bg=? WHERE id=?').bind(v, u.id).run();
     }
+    if ('prefs' in b) { const p = cleanPrefs(b.prefs); await DB.prepare('UPDATE users SET prefs=? WHERE id=?').bind(Object.keys(p).length ? JSON.stringify(p) : null, u.id).run(); } // สไตล์คำตอบของ AI (โทน ความยาว ภาษา ชื่อเรียก)
     if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(b.auto_compact ? 1 : 0, u.id).run();
     if ('cc_first' in b) await DB.prepare('UPDATE users SET cc_first=? WHERE id=?').bind(b.cc_first ? 1 : null, u.id).run(); // เครดิต Claude ที่แถม: ใช้ก่อนลิมิตหรือไม่
     if ('auto_memory' in b) await DB.prepare('UPDATE users SET auto_memory=? WHERE id=?').bind(b.auto_memory ? 1 : 0, u.id).run();

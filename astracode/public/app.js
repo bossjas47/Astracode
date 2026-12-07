@@ -455,19 +455,23 @@ function openConnectors(tab, view) {
   connJs ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/connectors-ui.js'; s.onload = ok; s.onerror = () => { connJs = null; no(new Error('โหลดไม่สำเร็จ ลองใหม่')); }; document.head.append(s); });
   return connJs.then(() => window.connectorsPage(tab, view)).catch(x => toast(x.message, 'bad'));
 }
-function settingsSheet() {
+const SET_TABS = [['gen', 'General'], ['look', 'Appearance'], ['ai', 'AI'], ['agent', 'Agent']]; // Agent = ค่าตั้งของ Agent ในแอปคอม (เก็บต่อเครื่อง) จึงโชว์เฉพาะในแอปคอม
+let setJs = null;
+function settingsSheet(tab = 'gen') {
+  const tabs = SET_TABS.filter(([k]) => k !== 'agent' || window.astraDesktop?.agent);
   const row = (href, icon, t, d = '') => `<a class="opt" href="${href}"><span class="opt-t">${ic(icon)}${t}</span>${d ? `<span class="opt-d">${d}</span>` : ''}</a>`;
   const btn = (k, icon, t, d = '') => `<button type="button" class="opt" data-k="${k}"><span class="opt-t">${ic(icon)}${t}</span>${d ? `<span class="opt-d">${d}</span>` : ''}</button>`;
   const onChat = typeof binSheet === 'function'; // หน้าแชตเปิดถังขยะ/ข้อความที่บันทึกได้ทันที · หน้าอื่นพาไปเปิดที่หน้าแชต
-  sheet('Settings', `<div class="sheet-form set-sheet">
+  sheet('Settings', `<div class="seg set-tabs" role="tablist" aria-label="Settings">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === 'gen'}" class="${k === 'gen' ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <div class="set-pane" data-pane="more" hidden></div>
+  <div class="sheet-form set-sheet" data-pane="gen">
     <h4>Plan &amp; usage</h4>
     ${row('/plans', 'layers', 'Plan · ' + esc(me.plan?.name || ''), 'ดูหรือเปลี่ยนแพลน')}
     ${row('/pricing', 'tag', 'Pricing', 'ราคาต่อ token ของทุกโมเดล + เครื่องคิดเลข')}
     ${row('/plans?topup=1', 'wallet', 'Top up · ฿' + baht(me.balance), 'PromptPay · for models outside your plan and when the limit is full')}
     ${btn('lim', 'clock', 'Usage limits', 'Monthly limit')}
     <h4>Account</h4>
-    ${row('/account', 'user', 'Account &amp; security', 'Profile, 2FA, passkeys, custom instructions, memory, theme')}
-    <label class="opt set-toggle"><span class="opt-t">${ic('bulb')}Auto-save memory</span><span class="opt-d">AI remembers lasting facts you share (up to 3 a day). You can undo each one.</span><input type="checkbox" data-k="automem" ${me.auto_memory ? 'checked' : ''}></label>
+    ${row('/account', 'user', 'Account &amp; security', 'Profile, 2FA, passkeys, memory')}
     <h4>Chats</h4>
     ${onChat ? btn('bin', 'trash', 'Archive &amp; trash', 'Deleted chats can be restored for 30 days') : row('/chat?open=bin', 'trash', 'Archive &amp; trash', 'Deleted chats can be restored for 30 days')}
     ${onChat ? btn('arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ') : row('/chat?open=arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ')}
@@ -488,10 +492,20 @@ function settingsSheet() {
     ${row('/status', 'activity', 'System status')}
     <h4>Language</h4>${langSeg()}
   </div>`, (d, close) => {
+    d.querySelector('.sheet').classList.add('set-wide');
+    const gen = d.querySelector('[data-pane=gen]'), more = d.querySelector('[data-pane=more]');
+    const show = async k => { // แท็บอื่นโหลดโค้ดเมื่อเปิดครั้งแรก (ไม่ทำให้ทุกหน้าหนักขึ้น)
+      d.querySelectorAll('.set-tabs button').forEach(b => { const on = b.dataset.tab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+      gen.hidden = k !== 'gen'; more.hidden = k === 'gen'; if (k === 'gen') return;
+      more.dataset.tab = k; more.innerHTML = '<p class="muted">Loading…</p>';
+      setJs ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/settings-ui.js'; s.onload = ok; s.onerror = () => { setJs = null; no(new Error('โหลดไม่สำเร็จ ลองใหม่')); }; document.head.append(s); });
+      try { await setJs; if (more.dataset.tab === k && more.isConnected) window.settingsTab(k, more, close); } catch (x) { more.innerHTML = `<p class="muted">${esc(x.message)}</p>`; }
+    };
+    d.querySelector('.set-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); };
+    if (tabs.some(([k]) => k === tab) && tab !== 'gen') show(tab);
     d.querySelectorAll('a.opt').forEach(a => a.addEventListener('click', close));
     d.querySelector('[data-k=lim]').onclick = () => { close(); limitSheet(); };
     d.querySelector('[data-k=conn]').onclick = () => { close(); openConnectors(); };
-    d.querySelector('[data-k=automem]').onchange = async e => { const on = e.target.checked; try { await api('/me', { method: 'PUT', body: { auto_memory: on } }); me.auto_memory = on ? 1 : 0; toast(on ? 'Auto-save memory on' : 'Auto-save memory off', 'ok'); } catch (x) { e.target.checked = !on; toast(x.message, 'bad'); } };
     if (onChat) { d.querySelector('[data-k=bin]').onclick = () => { close(); binSheet(); }; d.querySelector('[data-k=saved]').onclick = () => { close(); bookmarksSheet(); }; d.querySelector('[data-k=arts]').onclick = () => { close(); artsSheet(); }; }
   });
 }

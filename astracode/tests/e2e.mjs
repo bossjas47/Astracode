@@ -398,8 +398,11 @@ const FLOWS = [
   ['auto-save memory: the settings switch saves the choice; a saved memory shows "remembered" with an undo button', async () => {
     const { page, errs, calls } = await open('/chat', { chat: () => [{ chat_id: 7 }, { t: 'ยินดีที่รู้จักครับ' }, { t: '\n\n[[mem:42|ชื่อบอส]]\n' }, { done: true, pct4h: 1, pctWeek: 1, mid: 5 }] });
     await page.click('#menu'); await page.click('#acct'); await page.click('[data-ap=settings]'); await page.waitForTimeout(200);
-    await page.evaluate(() => { const c = document.querySelector('.sheet-bg [data-k=automem]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(300);
-    const put = calls.find(c => c.m === 'PUT' && c.p === '/api/me' && /"auto_memory":true/.test(c.body));
+    await page.click('.set-tabs [data-tab=look]'); await page.click('.sheet-bg [data-ac=teal]'); // สีหลักที่ลูกค้าเลือก: มีผลทันทีและจำไว้ในเครื่อง
+    const accent = await page.evaluate(() => [document.documentElement.dataset.accent, localStorage.getItem('ui_accent')].join());
+    await page.click('.set-tabs [data-tab=ai]'); await page.click('.sheet-bg [data-seg=tone] [data-v=direct]');
+    await page.evaluate(() => { const c = document.querySelector('.sheet-bg [data-sw=auto_memory]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(300);
+    const put = calls.find(c => c.m === 'PUT' && c.p === '/api/me' && /"auto_memory":true/.test(c.body)) && calls.find(c => c.m === 'PUT' && c.p === '/api/me' && /"prefs":\{"tone":"direct"\}/.test(c.body)) && accent === 'teal,teal';
     await page.evaluate(() => document.querySelector('.sheet-bg .x')?.click());
     await page.fill('#t', 'ผมชื่อบอส'); await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(800);
     const note = await page.locator('.mem-saved').innerText().catch(() => '');
