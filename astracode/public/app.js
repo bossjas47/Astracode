@@ -1308,12 +1308,13 @@ function modelSheet(which) {
   const views = {
     rec: () => [...PICK_GROUPS, ['other', 'อื่น ๆ']].map(([k, l]) => { const g = ms.filter(m => groupOf(m) === k); return g.length ? `<div class="np-sec">${l}</div>${g.map(row).join('')}` : ''; }).join(''),
     all: () => ms.map(row).join(''),
+    price: () => `<div class="np-sec">ถูกไปแพง · นับจากตัวคูณลิมิตต่อ token</div>${[...ms].sort((x, y) => (free(x) ? 0 : x.multiplier) - (free(y) ? 0 : y.multiplier)).map(row).join('')}`, // ลูกค้าขอ: เรียงตามราคาต่อ token
     vendor: () => [...new Map(ms.map(m => [vendorOf(m.name), 1])).keys()].map(v => `<div class="np-sec">${esc(v)}</div>${ms.filter(m => vendorOf(m.name) === v).map(row).join('')}`).join(''),
   };
   let view = 'rec'; try { view = localStorage.getItem('pickView') || 'rec'; } catch { /* */ } if (!views[view]) view = 'rec';
   sheet(which.endsWith('2') ? 'โมเดลที่ 2 (เทียบ)' : 'เลือกโมเดล', `<div class="np">
       <label class="np-search">${ic('search', 'sm')}<input type="search" placeholder="ค้นหาโมเดล หรือพิมพ์งานที่จะทำ…" aria-label="ค้นหาโมเดล" autocomplete="off"></label>
-      <div class="np-seg" role="tablist" aria-label="มุมมอง">${[['rec', 'แนะนำ'], ['all', 'ทั้งหมด'], ['vendor', 'ค่าย']].map(([k, l]) => `<button type="button" role="tab" data-pv="${k}" aria-selected="${k === view}" class="${k === view ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="np-seg" role="tablist" aria-label="มุมมอง">${[['rec', 'แนะนำ'], ['all', 'ทั้งหมด'], ['vendor', 'ค่าย'], ['price', 'ราคา']].map(([k, l]) => `<button type="button" role="tab" data-pv="${k}" aria-selected="${k === view}" class="${k === view ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${auto ? `<button type="button" class="np-auto${cur === 'auto' ? ' on' : ''}" data-v="auto"><span class="vlogo auto">${ic('sparkles')}</span><span class="np-t"><b>อัตโนมัติ</b><small>ระบบเลือกให้: ถามทั่วไปใช้โมเดลประหยัด โจทย์ยากหรือโค้ดใช้โมเดลเก่ง</small></span>${cur === 'auto' ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>` : ''}
       <div class="np-list" id="npList">${views[view]()}</div>
       <p class="np-empty" hidden>ไม่พบโมเดลที่ตรงกับคำค้น</p>
