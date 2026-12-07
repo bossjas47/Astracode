@@ -10,6 +10,7 @@ const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length
 const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[\w-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)$/;
 
 async function ensure(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS fcm_tokens (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(); // แอป Android (WebView ใช้ Web Push ไม่ได้)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
 }
 async function vapid(env) {
@@ -38,13 +39,39 @@ export async function encrypt(payload, p256dh, auth, salt = crypto.getRandomValu
   return cat(salt, new Uint8Array([0, 0, 16, 0, 65]), asPub, ct); // rs=4096, idlen=65
 }
 
+// ---------- แอป Android: Firebase Cloud Messaging (HTTP v1) · service account เก็บใน settings (หลังบ้าน › ตั้งค่า) ----------
+let fcmTok = null; // { email, token, exp } access token ของ Google ใช้ซ้ำจนใกล้หมดอายุ
+async function fcmAuth(sa) {
+  const now = Math.floor(Date.now() / 1000); if (fcmTok && fcmTok.email === sa.client_email && fcmTok.exp > now + 60) return fcmTok.token;
+  const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const unsigned = b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))) + '.' + b64u(enc.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })));
+  const jwt = unsigned + '.' + b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(unsigned)));
+  const r = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }), signal: AbortSignal.timeout(10e3) })).json();
+  if (!r.access_token) throw new Error('fcm auth: ' + (r.error_description || r.error || 'failed'));
+  fcmTok = { email: sa.client_email, token: r.access_token, exp: now + (r.expires_in || 3600) }; return fcmTok.token;
+}
+async function sendFcm(env, userId, msg) {
+  const rows = (await env.DB.prepare('SELECT token FROM fcm_tokens WHERE user_id=?').bind(userId).all()).results; if (!rows.length) return 0;
+  let sa; try { sa = JSON.parse(await getSetting(env, 'fcm_service_account') || ''); } catch { return 0; } if (!sa?.private_key || !sa.project_id) return 0;
+  const at = await fcmAuth(sa); let n = 0;
+  await Promise.all(rows.map(async ({ token }) => {
+    const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + at, 'content-type': 'application/json' }, signal: AbortSignal.timeout(10e3),
+      body: JSON.stringify({ message: { token, notification: { title: String(msg.title || 'Kyber').slice(0, 80), body: String(msg.body || '').slice(0, 300) }, data: { url: String(msg.url || '/') }, android: { priority: 'HIGH' } } }) }).catch(() => null);
+    if (r?.ok) n++; else if (r && [400, 404].includes(r.status) && /UNREGISTERED|INVALID_ARGUMENT/.test(await r.clone().text().catch(() => ''))) await env.DB.prepare('DELETE FROM fcm_tokens WHERE token=?').bind(token).run(); // ถอนแอป/โทเคนหมดอายุ
+    else if (r) console.log('fcm', r.status, (await r.text().catch(() => '')).slice(0, 200));
+  }));
+  return n;
+}
+
 // ส่งแจ้งเตือนถึงทุกอุปกรณ์ของผู้ใช้ · อุปกรณ์ที่ยกเลิกแล้ว (404/410) ลบทิ้ง · ไม่ throw
 export async function sendPush(env, userId, msg) {
   try {
     await ensure(env);
-    const subs = (await env.DB.prepare('SELECT * FROM push_subs WHERE user_id=?').bind(userId).all()).results; if (!subs.length) return 0;
+    const app = await sendFcm(env, userId, msg).catch(e => { console.log('fcm', e.message); return 0; });
+    const subs = (await env.DB.prepare('SELECT * FROM push_subs WHERE user_id=?').bind(userId).all()).results; if (!subs.length) return app;
     const v = await vapid(env), body = JSON.stringify({ title: String(msg.title || 'Kyber').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: msg.url || '/' });
-    let n = 0;
+    let n = app;
     await Promise.all(subs.map(async s => {
       const u = new URL(s.endpoint), now = Math.floor(Date.now() / 1000);
       const h = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), p = b64u(enc.encode(JSON.stringify({ aud: u.origin, exp: now + 12 * 3600, sub: 'mailto:noreply@astracode.app' })));
@@ -61,6 +88,14 @@ export async function pushApi(req, env, u, path) {
   await ensure(env);
   if (path === '/api/push/key') return json({ key: (await vapid(env)).pub });
   if (path === '/api/push/test' && req.method === 'POST') { const n = await sendPush(env, u.id, { title: 'Kyber', body: 'ทดสอบแจ้งเตือน: ใช้ได้แล้ว', url: '/account' }); return n ? json({ ok: true, n }) : err('ส่งไม่ถึงอุปกรณ์ไหนเลย ลองปิดแล้วเปิดแจ้งเตือนใหม่', 502); }
+  if (path === '/api/push/fcm') { // แอป Android ลงทะเบียน/ถอนโทเคนของเครื่อง
+    const tk = String((await req.json().catch(() => ({}))).token || ''); if (!/^[\w:.-]{50,400}$/.test(tk)) return err('token ไม่ถูกต้อง');
+    if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
+    if (req.method !== 'POST') return err('not found', 404);
+    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at) VALUES (?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id').bind(tk, u.id, Date.now()),
+      env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token NOT IN (SELECT token FROM fcm_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 10)').bind(u.id, u.id)]); // เก็บไม่เกิน 10 เครื่องต่อคน
+    return json({ ok: true });
+  }
   if (path !== '/api/push/sub') return err('not found', 404);
   const b = await req.json().catch(() => ({})), ep = String(b.endpoint || '');
   if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM push_subs WHERE user_id=? AND endpoint=?').bind(u.id, ep).run(); return json({ ok: true }); }

@@ -829,6 +829,9 @@ const ADMIN = {
       <label>Google OAuth Client ID (เว้นว่าง = ซ่อนปุ่ม Google)</label><input name="google_client_id" value="${esc(s.google_client_id)}" placeholder="xxxx.apps.googleusercontent.com">
       <label>Google OAuth Client Secret ${s.google_secret_set ? '<span class="ok">✓ ตั้งแล้ว (เว้นว่าง = ใช้ค่าเดิม)</span>' : ''}</label><input name="google_client_secret" type="password" autocomplete="off">
       <p class="muted">Google Cloud → APIs &amp; Services → Credentials → OAuth client (Web) → Authorized redirect URI: <code>${location.origin}/api/oauth/google/callback</code></p>
+      <h2 style="margin-top:28px">แจ้งเตือนแอปมือถือ (Android)</h2>
+      <label>Firebase service account (JSON) ${s.fcm_set ? '<span class="ok">✓ ตั้งแล้ว (เว้นว่าง = ใช้ค่าเดิม)</span>' : ''}</label><textarea name="fcm_service_account" rows="3" autocomplete="off" placeholder='{"type":"service_account", ...}'></textarea>
+      <p class="muted">Firebase Console → Project settings → Service accounts → Generate new private key → เปิดไฟล์ .json แล้ววางทั้งไฟล์ที่นี่ · ใช้ส่งแจ้งเตือนเข้าแอป Android เท่านั้น</p>
       <h2 style="margin-top:28px">ลดต้นทุน</h2>
       <p class="muted">"อัตโนมัติ" ในหน้าแชต: คำถามทั่วไปใช้โมเดลถูก คำถามยาก/โค้ด/รูป/ไฟล์ใช้โมเดลเก่ง (เลือกจากโมเดลในแพลนของผู้ใช้) · แชตยาวเกิน ~30,000 ตัวอักษร ระบบจะสรุปข้อความเก่าด้วยโมเดลถูก ไม่หักลิมิตผู้ใช้</p>
       <label>โมเดลถูกสำหรับคำถามทั่วไป (เว้นว่าง = ตัวคูณต่ำสุดในแพลน)</label><select name="auto_cheap_model"><option value="">อัตโนมัติ</option>${models.map(m => `<option value="${m.id}" ${String(m.id) === s.auto_cheap_model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>

@@ -65,6 +65,20 @@
     abort() { this.onend = null; this.stop(); }
   };
 
+  // 6) แจ้งเตือน (FCM): ปลั๊กอินมีเฉพาะ APK ที่ build พร้อม google-services.json · ปุ่มเปิด/ปิดใช้ของเดิมในหน้าบัญชี (pushState/enablePush/disablePush ใน app.js)
+  const PN = P.PushNotifications;
+  if (PN) {
+    const post = (m, token) => api('/push/fcm', { method: m, body: { token } });
+    PN.addListener('registration', t => { if (!t?.value) return; localStorage.setItem('fcmt', t.value); if (localStorage.getItem('fcmon') === '1') post('POST', t.value).catch(() => {}); });
+    PN.addListener('pushNotificationActionPerformed', a => { const u = a?.notification?.data?.url; if (typeof u === 'string' && /^\/(?![/\\])/.test(u)) location.href = u; });
+    window.nativePush = {
+      state: async () => localStorage.getItem('fcmon') === '1' && (await PN.checkPermissions()).receive === 'granted',
+      on: async () => { if ((await PN.requestPermissions()).receive !== 'granted') throw new Error('ไม่ได้รับอนุญาตให้แจ้งเตือน เปิดได้ที่การตั้งค่าแอปของเครื่อง'); localStorage.setItem('fcmon', '1'); await PN.register(); },
+      off: async () => { localStorage.setItem('fcmon', '0'); const t = localStorage.getItem('fcmt'); if (t) await post('DELETE', t).catch(() => {}); },
+    };
+    if (localStorage.getItem('fcmon') === '1') PN.checkPermissions().then(p => p.receive === 'granted' && PN.register()).catch(() => {}); // โทเคนเปลี่ยนได้: ลงทะเบียนซ้ำทุกครั้งที่เปิดแอป
+  }
+
   // 5) ชวนอัปเดตเมื่อมี APK ใหม่ (เช็กไม่เกิน 6 ชม. ครั้ง)
   setTimeout(async () => {
     try {

@@ -379,3 +379,10 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - `/api/app/android` อ่าน `version.txt` ใน release `mobile-latest` (เลข run ของ workflow = `versionCode`) · ไม่มีเน็ต = `mobile/www/offline.html`
 - ยังไม่ทำ: ขั้น 3 push (รอโปรเจกต์ Firebase จากเจ้าของ) · ขั้น 4 โฟลเดอร์ในเครื่อง (ต้องทำสะพานแบบ `window.astraDesktop.fs` ด้วย SAF) · เชื่อม Google ให้ AI ใช้ (gconn) ในแอปยังไม่รองรับ
 - แถบข้างแชต: โหมดเลือกหลายแชตแล้วลบพร้อมกัน (`SEL`, `selMode`, `selDelete` ใน `chat.js`) · ลบทีละแชตไม่ถามยืนยัน มี toast กู้คืน
+
+## 7 ธ.ค. 2569 · Mobile App ขั้น 3 push (FCM) โค้ดพร้อม รอเจ้าของใส่กุญแจ
+
+- `src/push.js`: ตาราง `fcm_tokens` · `POST/DELETE /api/push/fcm` · `sendFcm` (HTTP v1, JWT RS256) ถูกเรียกจาก `sendPush` เดิม จึงได้ทุกเหตุการณ์ที่ Web Push ส่งอยู่แล้ว
+- service account เก็บใน settings คีย์ `fcm_service_account` (หลังบ้าน › ตั้งค่า › แจ้งเตือนแอปมือถือ) ไม่ส่งกลับออก API
+- แอป: `window.nativePush` ใน `native.js` ต่อกับปุ่มแจ้งเตือนเดิมในหน้าบัญชี · ปลั๊กอิน push ใส่เฉพาะตอน build ที่มี secret `GOOGLE_SERVICES_JSON` (workflow ตรวจ package name ให้)
+- เจ้าของต้องทำ: secret `GOOGLE_SERVICES_JSON` ใน GitHub · วาง service account JSON ในหลังบ้าน

@@ -1855,10 +1855,11 @@ async function passkeyAdd() {
   await api('/passkey/register', { method: 'POST', body: { id: c.id, clientDataJSON: pkB64(c.response.clientDataJSON), publicKey: pkB64(pub), alg: c.response.getPublicKeyAlgorithm(), name: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad' : /Android/.test(navigator.userAgent) ? 'Android' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows' : 'อุปกรณ์' } });
 }
 // แจ้งเตือนเข้ามือถือ (Web Push): ใช้ service worker แยกที่รับแค่ push · iPhone ต้องเพิ่มเว็บลงหน้าจอโฮมก่อน
-const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOK = () => !!window.nativePush || 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; // nativePush = แอป Android (public/native.js)
 async function pushReg() { return navigator.serviceWorker.register('/push-sw.js', { scope: '/push/' }); }
-async function pushState() { if (!pushOK() || Notification.permission !== 'granted') return false; const r = await navigator.serviceWorker.getRegistration('/push/'); return !!(await r?.pushManager.getSubscription()); }
+async function pushState() { if (window.nativePush) return nativePush.state(); if (!pushOK() || Notification.permission !== 'granted') return false; const r = await navigator.serviceWorker.getRegistration('/push/'); return !!(await r?.pushManager.getSubscription()); }
 async function enablePush() {
+  if (window.nativePush) return nativePush.on();
   if (!pushOK()) throw new Error(/iP(hone|ad)/.test(navigator.userAgent) ? 'iPhone/iPad: กดแชร์ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดจากไอคอนนั้นก่อน' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน');
   if (await Notification.requestPermission() !== 'granted') throw new Error('ไม่ได้รับอนุญาตให้แจ้งเตือน เปิดได้ที่การตั้งค่าเว็บไซต์ของเบราว์เซอร์');
   const reg = await pushReg(), { key } = await api('/push/key');
@@ -1867,6 +1868,7 @@ async function enablePush() {
   await api('/push/sub', { method: 'POST', body: sub.toJSON() });
 }
 async function disablePush() {
+  if (window.nativePush) return nativePush.off();
   const r = await navigator.serviceWorker.getRegistration('/push/'), sub = await r?.pushManager.getSubscription();
   if (sub) { await api('/push/sub', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
 }
