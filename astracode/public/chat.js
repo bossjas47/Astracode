@@ -172,7 +172,8 @@ async function chatView(id) {
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
         ${sideQuick(true)}
-        <div class="side-sec"><span>แชต</span><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></div>
+        <div class="side-sec"><span>แชต</span><span class="side-sec-b"><button type="button" class="selb" id="selb">Select</button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
+        <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red">${ic('trash', 'sm')} Delete</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
       </div>
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
@@ -1010,6 +1011,18 @@ function spaceSheet(id) {
     };
   });
 }
+let SEL = null; // โหมดเลือกหลายรายการในแถบข้าง: Set ของ 'c<id>' (แชต) / 'w<id>' (งานบน Kyber Cloud) · null = ปิด
+const selKey = it => { const a = it?.querySelector('a[data-chat], a[data-cwt]'); return a ? (a.dataset.cwt ? 'w' + a.dataset.cwt : 'c' + a.dataset.chat) : null; };
+function selMode(on, first) { SEL = on ? new Set(first ? [first] : []) : null; drawSide(); }
+async function selDelete() {
+  const ks = [...SEL], cw = ks.filter(k => k[0] === 'w').length; if (!ks.length) return;
+  if (!await confirmSheet(`ลบ ${ks.length} รายการที่เลือก? แชตย้ายเข้าถังขยะ กู้คืนได้ภายใน 30 วัน` + (cw ? ` · งานบน Kyber Cloud ${cw} งานจะถูกลบถาวร` : ''), { title: 'ลบที่เลือก', ok: 'Delete', danger: true })) return;
+  let bad = 0;
+  for (let i = 0; i < ks.length; i += 6) bad += (await Promise.allSettled(ks.slice(i, i + 6).map(k => api((k[0] === 'w' ? '/cowork/' : '/chats/') + k.slice(1), { method: 'DELETE' })))).filter(r => r.status === 'rejected').length; // ทีละ 6 กันชนลิมิตคำขอ
+  const cur = ks.includes('c' + chat.id); SEL = null;
+  if (cur) openChat(null); else await loadSide();
+  toast(bad ? `ลบไม่สำเร็จ ${bad} จาก ${ks.length} รายการ` : `ลบแล้ว ${ks.length} รายการ`, bad ? 'bad' : 'ok');
+}
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
   const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
@@ -1025,6 +1038,15 @@ function drawSide() {
     + (pinned.length ? `<div class="side-sub">ปักหมุด</div>${pinned.map(item).join('')}` : '')
     + (recent.length && (pinned.length || running.length) ? '<div class="side-sub">ล่าสุด</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
+  const items = [...list.querySelectorAll('.item:not(.hit)')], bar = $('#selbar');
+  list.classList.toggle('selecting', !!SEL); items.forEach(it => it.classList.toggle('picked', !!SEL?.has(selKey(it))));
+  if (bar) { bar.hidden = !SEL; $('#selb').hidden = !!SEL || !items.length; $('#seln').textContent = (SEL?.size || 0) + ' selected'; $('#seldel').disabled = !SEL?.size;
+    $('#selb').onclick = () => selMode(true); $('#seldone').onclick = () => selMode(false); $('#seldel').onclick = selDelete;
+    $('#selall').onclick = () => { const all = items.map(selKey).filter(Boolean); SEL = new Set(SEL.size === all.length ? [] : all); drawSide(); }; }
+  if (!list._sel) { list._sel = 1; // แตะแถวตอนเลือก = ติ๊ก (ดักก่อนตัวเปิดแชต) · กดค้าง/คลิกขวา = เข้าโหมดเลือก
+    list.addEventListener('click', e => { if (!SEL) return; const k = selKey(e.target.closest('.item:not(.hit)')); if (!k) return; e.preventDefault(); e.stopPropagation(); SEL.has(k) ? SEL.delete(k) : SEL.add(k); drawSide(); }, true);
+    list.addEventListener('contextmenu', e => { const k = selKey(e.target.closest('.item:not(.hit)')); if (!k) return; e.preventDefault(); if (!SEL) selMode(true, k); });
+  }
   list.querySelectorAll('details.folder').forEach(d => d.ontoggle = () => { const o = JSON.parse(localStorage.getItem('fopen') || '{}'); o[d.dataset.f] = d.open; localStorage.setItem('fopen', JSON.stringify(o)); });
   list.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1040,7 +1062,9 @@ function drawSide() {
         + optHTML('mv', ic('folder') + 'Move to workspace', c.folder_id ? 'ย้ายหรือเอาออกจาก Workspace' : 'เก็บรวมกับคำสั่งและไฟล์ที่ใช้ร่วมกัน')
         + optHTML('cst', ic('dash') + 'Chat cost', 'Token ที่ใช้ และค่าใช้จ่ายโดยประมาณแบบจ่ายตามใช้')
         + optHTML('arc', ic('inbox') + 'Archive', 'Hide it from the list · restore it in Settings › Archive & trash')
-        + optHTML('del', ic('trash') + 'Delete', 'Moves to the trash · can be restored for 30 days'), (sd, close) => {
+        + optHTML('del', ic('trash') + 'Delete', 'Moves to the trash · can be restored for 30 days')
+        + optHTML('sel', ic('check') + 'Select several', 'เลือกหลายแชตแล้วลบพร้อมกัน'), (sd, close) => {
+        sd.querySelector('[data-v=sel]').onclick = () => { close(); selMode(true, 'c' + c.id); };
         sd.querySelector('[data-v=pin]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'PUT', body: { pinned: c.pinned ? 0 : 1 } }); loadSide(); toast(c.pinned ? 'Bookmark removed' : 'Bookmarked', 'ok'); };
         sd.querySelector('[data-v=shr]').onclick = async () => {
           close();
@@ -1063,7 +1087,7 @@ function drawSide() {
         };
         sd.querySelector('[data-v=cst]').onclick = async () => { close(); const x = await api(`/chats/${c.id}/cost`).catch(() => null); if (!x) return toast('โหลดไม่สำเร็จ', 'bad'); sheet('ต้นทุนแชตนี้', `<div class="sheet-form"><p style="margin:0">ตอบแล้ว <b>${x.replies}</b> ครั้ง · โทเคนเข้า <b>${kTok(x.tin)}</b> · โทเคนออก <b>${kTok(x.tout)}</b></p><p style="margin:0">ค่าใช้จ่ายโดยประมาณที่ราคาจ่ายตามใช้ (Wallet/API): <b>฿${x.baht.toFixed(2)}</b></p><p class="muted" style="margin:0">ถ้าใช้ผ่านแพลน ค่านี้ไม่ถูกเรียกเก็บ แต่ใช้เทียบว่าแชตไหนกินลิมิตมาก ไม่นับ cache จึงสูงกว่าจริงเล็กน้อย</p></div>`); };
         sd.querySelector('[data-v=arc]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'PUT', body: { archived: 1 } }); if (chat.id === c.id) openChat(null); else loadSide(); toast('เก็บถาวรแล้ว'); };
-        sd.querySelector('[data-v=del]').onclick = async () => { close(); if (!await confirmSheet(`ลบแชต "${c.title}"? ย้ายเข้าถังขยะ กู้คืนได้ภายใน 30 วัน`, { title: 'ลบแชต', ok: 'Delete', danger: true })) return; await api('/chats/' + c.id, { method: 'DELETE' }); if (chat.id === c.id) openChat(null); else loadSide(); toast('ย้ายเข้าถังขยะแล้ว'); };
+        sd.querySelector('[data-v=del]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'DELETE' }); if (chat.id === c.id) openChat(null); else loadSide(); toast('ย้ายเข้าถังขยะแล้ว · แตะเพื่อกู้คืน', '', { onClick: async () => { await api(`/chats/${c.id}/restore`, { method: 'POST' }); loadSide(); } }); }; // อยู่ในถังขยะ 30 วัน จึงไม่ถามยืนยัน
       });
     }
     if (d.fren) folderSheet(+d.fren);
