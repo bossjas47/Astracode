@@ -30,6 +30,7 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
             node -e "const j=JSON.parse(require('fs').readFileSync('android/app/google-services.json','utf8'));if(!j.client.some(c=>c.client_info.android_client_info.package_name==='dev.hypatir.kyber'))throw 0" || { echo "::error::GOOGLE_SERVICES_JSON is not valid JSON or has no app with package dev.hypatir.kyber"; exit 1; }
             npm install --no-audit --no-fund --no-save @capacitor/push-notifications@6
+            echo "::notice::Push plugin included (Firebase config found)"
           fi
           npx cap sync android
       # มี keystore ใน secret = APK ตัวจริง (เซ็นด้วยกุญแจเดิมทุกครั้ง อัปเดตทับได้) · ยังไม่มี = APK ทดลอง (debug) ติดตั้งทับรุ่นก่อนไม่ได้
