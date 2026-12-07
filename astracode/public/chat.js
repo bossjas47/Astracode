@@ -1933,7 +1933,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'delta') { ai.content += d.text; if (d.text.includes('[[uf:') && here()) ufLive(ai.content); }
     if (d.type === 'think') ai.thinking += d.text;
     if (d.type === 'tool') ai.steps.push({ id: d.id, name: d.name, args: d.args, step: d.step, st: 'run' });
-    if (d.type === 'tool' && d.name === 'browser') pcWatch(sid, () => ai.streaming && here());
+    if ((d.type === 'tool' || d.type === 'sub') && d.name === 'browser') pcWatch(sid, () => ai.streaming && here()); // sub = ลูกทีม /swarm เปิดเบราว์เซอร์: ต้องโชว์ปุ่มดูจอด้วย
     if (d.type === 'sub') ai.steps.push({ name: 'sub', title: d.title, tool: d.name, args: d.args });
     if (d.type === 'tool_result') { const s = ai.steps.findLast(x => x.id === d.id) || ai.steps.findLast(x => x.st === 'run'); if (s) { s.st = d.ok ? 'ok' : 'bad'; s.preview = d.preview; } }
     if (d.type === 'todos') ai.todos = d.todos;
