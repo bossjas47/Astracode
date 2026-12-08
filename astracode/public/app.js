@@ -647,7 +647,7 @@ async function landing() {
   page(nav() + `<div class="k4-home"><section class="k4-hero">
     <h1 class="k4-h1">AI ทุกตัว<br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
     <div class="k4-hero-b"><div><p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
-    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
+    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop || window.Capacitor ? '' : /Android/i.test(navigator.userAgent) ? `<a class="btn out" href="/download/android">${ic('smartphone', 'sm')} ดาวน์โหลดแอปมือถือ</a>` : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
     <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
     <div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
