@@ -12,7 +12,8 @@ const curSegHTML = () => `<div class="seg" role="group" aria-label="สกุล
 
 const FB_PAGE = 'https://www.facebook.com/share/1cxdtuiuEt/'; // เพจ Facebook สำหรับติดต่อแอดมิน
 const LOC = window.LANG === 'en' ? 'en-GB' : 'th-TH'; // รูปแบบตัวเลขและวันที่ตามภาษา
-const baht = n => ((Math.round(Number(n || 0) * 100) / 100) || 0).toLocaleString(LOC, { maximumFractionDigits: 2 }); // || 0 กัน "-0"
+const BAHT_FMT = new Intl.NumberFormat(LOC, { maximumFractionDigits: 2 }); // สร้างครั้งเดียว: toLocaleString สร้างตัวจัดรูปแบบใหม่ทุกครั้งที่เรียก
+const baht = n => BAHT_FMT.format((Math.round(Number(n || 0) * 100) / 100) || 0); // || 0 กัน "-0"
 // ป้าย "ใหม่" ข้างฟีเจอร์ที่เพิ่งเพิ่ม: หายเมื่อกดใช้ครั้งแรก หรือหลังสิ้นปี 2026
 const NEW_UNTIL = Date.UTC(2027, 0, 1);
 const seen = k => { try { localStorage.setItem('seen:' + k, '1'); } catch { /* ไม่มีที่เก็บ */ } };

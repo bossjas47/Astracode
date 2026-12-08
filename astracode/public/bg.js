@@ -1,6 +1,7 @@
 // พื้นหลังแชต: ฉากเคลื่อนไหว 10 แบบ · รูปของผู้ใช้
 // ตั้งในหน้าบัญชี → เก็บในบัญชี (me.bg) ใช้ได้ทั้งเว็บและแอปบนคอม · แคชใน localStorage ให้ขึ้นทันทีก่อนโหลดข้อมูลบัญชี
 // ฉากวาดด้วย canvas 2D (ไม่มีไลบรารี): ≤30fps, หยุดเมื่อแท็บซ่อน, ผู้ใช้ตั้ง "ลดการเคลื่อนไหว" = ภาพนิ่งเฟรมเดียว
+// เครื่องอ่อน: ลดความละเอียด → ลดเฟรมเรต → ภาพนิ่ง เองตามเวลาวาดที่วัดได้ (ดู start) · วัดด้วย node tests/bench/bg-fps.mjs
 // วิธีวาด: ส่วนที่ไม่ขยับวาดครั้งเดียวเก็บไว้ · สนามสี/แสงคำนวณทีละพิกเซลบนบัฟเฟอร์เล็กแล้วขยาย · ปิดท้ายทุกฉากด้วยแสงฟุ้ง (bloom) + เกรนฟิล์ม + ขอบมืด
 (() => {
   // ทุกแบบวาดสด · kind เดิม (preset / 3d) คงไว้เพราะค่าที่ลูกค้าเลือกเก็บอยู่ในบัญชีแล้ว
@@ -13,7 +14,7 @@
   let layer = null, cv = null, raf = 0, cur = null, draw = null, last = 0, onSize = null;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function clear() { cancelAnimationFrame(raf); raf = 0; draw = null; if (onSize) removeEventListener('resize', onSize); onSize = null; layer?.remove(); layer = cv = null; document.documentElement.classList.remove('has-kbg'); }
+  function clear() { cancelAnimationFrame(raf); raf = 0; draw = null; if (onSize) removeEventListener('resize', onSize); onSize = null; layer?.remove(); layer = cv = null; document.documentElement.classList.remove('has-kbg', 'kbg-lite'); }
   const onChat = () => /^\/chat(\/|$)/.test(location.pathname); // ใช้เฉพาะหน้าแชต (แอปบนคอมเปิดหน้าแชตเหมือนกัน)
   function mount(g) {
     clear(); if (!g || !g.kind || !onChat()) return;
@@ -629,12 +630,35 @@
     };
   }
 
+  // ลดระดับเองบนเครื่องอ่อน: จับเวลาวาดจริงทุกเฟรม ถ้างานวาดกินเธรดหลักเกินราว 1 ใน 4 (แชตเริ่มหน่วง)
+  // → ลดความละเอียด canvas (CSS ขยายให้เต็มจอ) → ลดเฟรมเรต → หยุดเป็นภาพนิ่ง · ระดับที่ได้จำไว้ต่อฉากและความกว้างจอ เปิดครั้งหน้าไม่ต้องวัดใหม่
+  const LV = [[1, 33], [.7, 33], [.5, 33], [.35, 33], [.35, 50], [.25, 66]], STILL = LV.length; // [ตัวคูณความละเอียด, ms ต่อเฟรม]
   function start(id) {
-    const ctx = cv.getContext('2d'), S = { W: 0, H: 0, d: 1 };
-    onSize = () => { S.d = Math.min(1.5, devicePixelRatio || 1); S.W = cv.width = Math.round(innerWidth * S.d); S.H = cv.height = Math.round(innerHeight * S.d); cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; };
-    onSize(); addEventListener('resize', onSize); draw = scene(id, ctx, S);
-    const loop = ts => { raf = requestAnimationFrame(loop); if (document.hidden || ts - last < 33) return; const dt = Math.min(100, ts - (last || ts)); last = ts; draw?.(dt); };
-    if (still) { for (let i = 0; i < 24; i++) draw(33); } else raf = requestAnimationFrame(loop);
+    const ctx = cv.getContext('2d'), S = { W: 0, H: 0, d: 1 }, root = document.documentElement, key = id + '@' + innerWidth;
+    let lv = root.hasAttribute('data-lite') ? 2 : 0, n = 0, sum = 0, upOk = true; // data-lite = theme.js เห็นว่าเครื่องสเปกต่ำ
+    try { const m = JSON.parse(localStorage.getItem('kbgq') || 'null'); if (m?.k === key) lv = m.l === STILL && Date.now() - m.t > 7 * 864e5 ? 3 : Math.max(0, Math.min(STILL, m.l | 0)); } catch { /* โหมดส่วนตัว */ } // ภาพนิ่งเกิน 7 วัน: ลองขยับใหม่ เผื่อครั้งก่อนเครื่องแค่ยุ่งชั่วคราว
+    const size = () => { S.d = Math.min(1.5, devicePixelRatio || 1) * (lv >= STILL ? .35 : LV[lv][0]); S.W = cv.width = Math.round(innerWidth * S.d); S.H = cv.height = Math.round(innerHeight * S.d); cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; };
+    // ภาพนิ่ง: วาดต่ออีก k เฟรมให้อนุภาคกระจายตัว ครั้งละไม่เกินราว 8 ms แล้วหยุด (เดิมวาด 24 เฟรมรวดเดียว หน้าค้างบนเครื่องอ่อน)
+    const settle = (k, hide) => {
+      cancelAnimationFrame(raf); if (hide) cv.style.visibility = 'hidden';
+      const step = () => { const t0 = performance.now(); do draw(66); while (--k > 0 && performance.now() - t0 < 8); if (k > 0) raf = requestAnimationFrame(step); else { raf = 0; cv.style.visibility = ''; } };
+      step();
+    };
+    const setLv = l => { lv = l; n = sum = 0; try { localStorage.setItem('kbgq', JSON.stringify({ k: key, l: lv, t: Date.now() })); } catch { /* โหมดส่วนตัว */ } root.classList.toggle('kbg-lite', lv >= 2); size(); if (lv >= STILL) settle(12); };
+    const loop = ts => {
+      raf = requestAnimationFrame(loop); const gap = LV[lv][1];
+      if (document.hidden || ts - last < gap - 4) return;
+      const dt = Math.min(100, ts - (last || ts)); last = ts;
+      const t0 = performance.now(); draw?.(dt); const ms = performance.now() - t0;
+      if (++n <= 3) return; // 3 เฟรมแรกหลังเปลี่ยนขนาดต้องสร้างภาพส่วนที่ไม่ขยับใหม่ ไม่นับ
+      sum += ms; const m = n - 3, avg = sum / m, budget = gap / 4;
+      if (avg > budget && (m >= 12 || (m >= 4 && avg > budget * 3))) setLv(Math.min(STILL, lv + (avg > budget * 3 && lv < 2 ? 2 : 1)));
+      else if (m >= 150 && avg < budget / 4 && lv > 0 && upOk) { upOk = false; setLv(lv - 1); } // เครื่องเหลือแรงมาก: ขยับคุณภาพขึ้นได้ครั้งเดียวต่อการเปิดหน้า (กันสลับไปมา)
+      else if (m >= 300) { n = 3; sum = 0; }
+    };
+    onSize = () => { size(); if (!raf) settle(2); }; // ภาพนิ่ง: เปลี่ยนขนาดจอแล้ววาดใหม่ (canvas ถูกล้างเมื่อเปลี่ยนขนาด)
+    root.classList.toggle('kbg-lite', lv >= 2); size(); addEventListener('resize', onSize); draw = scene(id, ctx, S);
+    if (still || lv >= STILL) settle(12, still); else raf = requestAnimationFrame(loop);
   }
   // ภาพนิ่งของฉาก (ตัวอย่างในหน้าบัญชี): วาดล่วงหน้าหลายเฟรมให้อนุภาคกระจายตัวก่อน
   function thumb(id, w = 220, h = 140) { const k = document.createElement('canvas'); k.width = w; k.height = h; const f = scene(id, k.getContext('2d'), { W: w, H: h, d: Math.max(.5, w / 900) }); for (let i = 0; i < 30; i++) f(33); return k.toDataURL('image/jpeg', .85); }

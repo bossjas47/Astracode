@@ -22,9 +22,11 @@
   P.App?.addListener?.('appUrlOpen', d => authBack(d?.url));
   P.App?.getLaunchUrl?.().then(r => r?.url && authBack(r.url)).catch(() => {});
 
-  // 2) ปุ่มย้อนกลับของเครื่อง: ปิดแผ่นที่เปิดอยู่ก่อน → ย้อนหน้า → พับแอป
+  // 2) ปุ่มย้อนกลับของเครื่อง: ปิดของที่เปิดทับอยู่ก่อน (แผ่น · แถบคำสั่ง · แถบแชตด้านข้าง) → ย้อนหน้า → พับแอป
   P.App?.addListener?.('backButton', ({ canGoBack }) => {
     const s = document.querySelector('.sheet-bg:not(.out)'); if (s) return s.querySelector('.x')?.click();
+    const k = document.querySelector('#cmdk'); if (k) return k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (document.querySelector('#side.open') && typeof closeSide === 'function') return closeSide();
     if (canGoBack) history.back(); else P.App.minimizeApp?.();
   });
 

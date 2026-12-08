@@ -248,3 +248,17 @@ test('local chat cache keeps the 20 newest answered chats and is wiped on logout
   k.kcPut(5, done); k.kcClear(); assert.equal([...store.keys()].filter(x => x.startsWith('kc:')).length, 0);
   assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\);\n  me = null; kcClear\(\);/); assert.match(app, /disablePush\(\)\.catch[\s\S]{0,120}clearKey\?\.\(\)/); // ออกจากระบบ: ปิดแจ้งเตือน + ล้าง key แอปคอม ก่อนล้างแคช assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
 });
+
+test('chat background: bg.js loads only for users who set one, and steps its quality down on slow devices', () => {
+  const pub = join(dirname(fileURLToPath(import.meta.url)), '../public'), rd = f => readFileSync(join(pub, f), 'utf8');
+  assert.ok(!rd('chat.html').includes('bg.js'), 'the chat page no longer ships bg.js to everyone');
+  assert.ok(rd('account.html').includes('/bg.js'), 'the account page still needs it for the picker thumbnails');
+  const chat = rd('chat.js'), bg = rd('bg.js');
+  assert.match(chat, /if \(localStorage\.getItem\('kbg'\)\) loadBg\(\)/, 'a device that has a background starts loading at once');
+  assert.match(chat, /if \(bgJs \|\| window\.kbg \|\| \(me\.bg && me\.bg !== 'null'\)\) loadBg\(\)\.then\(\(\) => window\.kbg\?\.sync\(me\.bg\)\)/, 'account setting wins, including "no background"');
+  // ladder: each step must not raise the pixel count or the frame rate
+  const lv = JSON.parse(bg.match(/const LV = (\[\[.*?\]\]),/)[1].replace(/(\D)\./g, '$10.'));
+  for (let i = 1; i < lv.length; i++) assert.ok(lv[i][0] <= lv[i - 1][0] && lv[i][1] >= lv[i - 1][1] && (lv[i][0] < lv[i - 1][0] || lv[i][1] > lv[i - 1][1]), 'level ' + i + ' is cheaper than level ' + (i - 1));
+  assert.match(bg, /classList\.remove\('has-kbg', 'kbg-lite'\)/, 'turning the background off also drops the lite flag');
+  assert.match(rd('style.css'), /html\.kbg-lite \.main \.bar \{[^}]*backdrop-filter: none/, 'no blur over a moving canvas once quality stepped down');
+});

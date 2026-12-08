@@ -50,6 +50,9 @@ PAGES.code = () => switchMode('code', here(), true);
 // แชตที่กำลังตอบยังตอบต่อขณะอยู่โหมด Code (แค่ซ่อนไว้) · โค้ดโหมด Code (code.js) และตัวแก้โค้ด (cm.js) โหลดเมื่อใช้ครั้งแรก
 const prefetch = href => { const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = href; document.head.append(l); };
 const loadJs = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); document.head.append(s); });
+// พื้นหลังแชต (bg.js 68 KB): โหลดเฉพาะคนที่ตั้งไว้ · เครื่องที่เคยตั้งเริ่มโหลดทันทีจากค่าที่จำไว้ ไม่รอข้อมูลบัญชี
+let bgJs = null; const loadBg = () => window.kbg ? Promise.resolve() : (bgJs ||= loadJs('/bg.js').catch(x => { bgJs = null; throw x; }));
+try { if (localStorage.getItem('kbg')) loadBg().catch(() => {}); } catch { /* โหมดส่วนตัว */ }
 let codeJs = null;
 const loadCode = () => typeof codeDispatch === 'function' ? Promise.resolve() : (codeJs ||= loadJs('/code.js').catch(x => { codeJs = null; throw x; }));
 const curMode = () => ['code', 'cowork'].includes(document.body.dataset.page) ? document.body.dataset.page : 'chat';
@@ -145,7 +148,7 @@ const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m
 
 async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  window.kbg?.sync(me.bg); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
+  if (bgJs || window.kbg || (me.bg && me.bg !== 'null')) loadBg().then(() => window.kbg?.sync(me.bg)).catch(() => {}); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
   const kc = id ? kcRaw(+id) : null, net = id ? api('/chats/' + id).catch(() => null) : null; // มีแคชในเครื่อง: วาดทันที แล้วอัปเดตตามหลัง
   let cached = null; try { cached = kc && JSON.parse(kc); } catch { /* แคชเสีย: โหลดตามปกติ */ }

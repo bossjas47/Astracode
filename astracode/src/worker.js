@@ -158,13 +158,20 @@ export function sandboxed(res, path) {
   return r;
 }
 // เก็บ JS/CSS ในเครื่องผู้ใช้ได้ยาว: HTML อ้างไฟล์เป็น /app.js?v=<commit> แล้วไฟล์ที่มี ?v= ตอบแบบ immutable
-// deploy ใหม่ = ?v ใหม่ = โหลดไฟล์ใหม่ทันที · ETag ของ HTML ผูกกับ commit ด้วย ไม่งั้น cache ตรวจซ้ำแล้วได้ HTML เก่าที่ชี้ ?v เก่า
+// ไฟล์ที่แก้ = ?v ใหม่ = โหลดไฟล์ใหม่ทันที · ETag ของ HTML ผูกกับ commit ด้วย ไม่งั้น cache ตรวจซ้ำแล้วได้ HTML เก่าที่ชี้ ?v เก่า
+// เลขเวอร์ชันของไฟล์ในหน้า HTML = ETag ของไฟล์นั้น (แฮชเนื้อหา) · deploy ที่ไม่ได้แก้ไฟล์ ลิงก์จึงเหมือนเดิม เบราว์เซอร์ใช้ของที่เก็บไว้ต่อ
+// (เดิมใช้เลข commit: ทุก deploy ทุกคนโหลด CSS/JS ใหม่ทั้งชุดราว 260 KB) · จำต่อ isolate ซึ่งผูกกับ deploy เดียว · ถาม ETag ไม่ได้ = เลข commit แบบเดิม
+const FILE_V = new Map();
+const fileV = (env, url, p, v) => FILE_V.get(p) || (FILE_V.set(p, (async () => {
+  try { const r = await env.ASSETS.fetch(new Request(new URL(p, url), { method: 'HEAD' })), m = /[0-9a-f]{10}/i.exec(r.headers.get('etag') || ''); if (r.ok && m) return m[0]; } catch { /* ใช้เลข commit */ }
+  return v;
+})()), FILE_V.get(p));
 export function versioned(res, path, url, env) {
   const v = String(env.VERSION || '').slice(0, 10);
   if (!v || !res.ok) return res;
   if (/\.(js|css)$/.test(path) && url.searchParams.get('v')) { const r = new Response(res.body, res); r.headers.set('cache-control', 'public, max-age=31536000, immutable'); return r; }
   if (!(res.headers.get('content-type') || '').includes('text/html') || typeof HTMLRewriter === 'undefined') return res;
-  const add = attr => ({ element(e) { const x = e.getAttribute(attr); if (x && /^\/[\w./-]+\.(js|css)$/.test(x)) e.setAttribute(attr, x + '?v=' + v); } });
+  const add = attr => ({ async element(e) { const x = e.getAttribute(attr); if (x && /^\/[\w./-]+\.(js|css)$/.test(x)) e.setAttribute(attr, x + '?v=' + await fileV(env, url, x, v)); } });
   const r = new HTMLRewriter().on('script[src]', add('src')).on('link[rel="stylesheet"][href]', add('href')).transform(res);
   const out = new Response(r.body, res), et = res.headers.get('etag'); if (et) out.headers.set('etag', 'W/"' + v + '-' + et.replace(/^W\/|"/g, '') + '"');
   return out;
