@@ -190,7 +190,7 @@ async function chatView(id) {
         <button type="button" class="side-user" id="acct" aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}">
           <span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span>
           <span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan.name)}</small></span>
-          ${ic('up', 'sm')}
+          ${ic('gear', 'sm')}
         </button>
       </div>
     </aside>
@@ -322,7 +322,7 @@ async function chatView(id) {
   // เลือกข้อความในคำตอบ → แถบลอย "อธิบาย / แปล / ถามต่อ" เหนือช่องพิมพ์ (มือถือ: เมนูคัดลอกของระบบบังบริเวณข้อความ จึงไม่วางติดข้อความ)
   let selT = null;
   document.onselectionchange = () => { clearTimeout(selT); selT = setTimeout(() => { // ตั้งแทนที่ (ไม่ใช่ addEventListener): เปิดแชตใหม่กี่ครั้งก็มีตัวฟังตัวเดียว แถบเดียว
-    let selBar = document.querySelector('.selbar');
+    let selBar = document.querySelector('.selbar:not(#selbar)'); // ไม่นับแถบ Select ของรายการแชต: เดิมแตะตรงไหนก็ลบแถบนั้นทิ้ง กด Select แล้วเลยไม่มีปุ่ม Delete ขึ้น
     const sel = getSelection(), txt = sel?.toString().trim() || '', node = sel?.anchorNode?.parentElement;
     if (!txt || txt.length < 2 || !node?.closest('#msgs .msg')) { selBar?.remove(); selBar = null; return; }
     if (!selBar) { selBar = document.createElement('div'); selBar.className = 'selbar'; $('#f').before(selBar); }
