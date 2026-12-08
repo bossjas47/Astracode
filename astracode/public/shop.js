@@ -19,6 +19,7 @@ const cmpTable = ps => ps.length < 2 ? '' : `<details class="faq" style="max-wid
 async function plansPage() {
   const plans = await api('/plans');
   const hasYear = plans.some(p => p.price_year > 0);
+  if (!me && qs().get('plan')) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
   if (!me) { page(nav() + `<div class="wrap"><section class="hero" style="padding-bottom:24px"><h1>เลือกแพลน</h1><div style="margin-top:12px">${curSegHTML()}</div></section>${planTiles(plans.filter(x => x.seats <= 1))}${plans.some(x => x.seats > 1) ? `<h2 style="text-align:center;margin:36px 0 4px">Team</h2><p class="muted" style="text-align:center;margin:0 0 16px">หนึ่งแพ็กเกจ ใช้ร่วมกันหลายคน</p>${planTiles(plans.filter(x => x.seats > 1))}` : ''}<p style="text-align:center;margin:28px"><a class="btn blue" href="/login">Sign up</a></p><div class="band"><h2>เทียบแพลน</h2>${compareTable(plans)}<p style="text-align:center;margin:8px 0 0"><button type="button" class="btn out" id="quote">ขอใบเสนอราคาสำหรับองค์กร</button></p></div>${footer()}</div>`); $('#quote')?.addEventListener('click', () => quoteSheet(plans)); app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); plansPage(); }); return; }
   const [pays, tp] = await Promise.all([api('/pay'), api('/token-packs').catch(() => null)]); // tp = แพ็กเหมา Token
   const hasTeam = plans.some(x => x.seats > 1), wantPlan = +qs().get('plan') || null;
@@ -122,8 +123,8 @@ async function plansPage() {
   };
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
-  if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period } }); draw(); $('#pay')?.scrollIntoView({ block: 'center' }); } catch (x) { toast(x.message, 'bad'); }
-  else if (wantPlan && sel && tab === 'plan') $('#pay')?.scrollIntoView({ block: 'center' }); // ลิงก์ต่ออายุที่ไม่มีโค้ด: เลื่อนไปที่ช่องจ่ายเงินเลย
+  if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period } }); draw(); } catch (x) { toast(x.message, 'bad'); }
+  if ((cq || wantPlan) && sel && tab === 'plan') $('#pay')?.scrollIntoView({ block: 'center' }); // ลิงก์ต่ออายุ: เลื่อนไปที่ช่องจ่ายเงินเลย แม้โค้ดหมดอายุแล้ว (เดิมโค้ดใช้ไม่ได้ = ค้างอยู่บนสุดของหน้า)
 }
 
 

@@ -148,6 +148,7 @@ const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m
 
 async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
+  try { const n = sessionStorage.getItem('next'); sessionStorage.removeItem('next'); if (n && !safeNext(n).startsWith('/chat')) return go(safeNext(n)); } catch {} // ปลายทางที่จำไว้ก่อนล็อกอินด้วย Google/LINE
   if (bgJs || window.kbg || (me.bg && me.bg !== 'null')) loadBg().then(() => window.kbg?.sync(me.bg)).catch(() => {}); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
   const kc = id ? kcRaw(+id) : null, net = id ? api('/chats/' + id).catch(() => null) : null; // มีแคชในเครื่อง: วาดทันที แล้วอัปเดตตามหลัง
