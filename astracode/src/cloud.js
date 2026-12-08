@@ -149,7 +149,7 @@ export async function cloudTermOk(env, u) {
 }
 export async function termApi(req, env, u) {
   if (!env.AGENTBOX) return err('ยังไม่เปิดเครื่องคลาวด์', 503);
-  if (!await cloudTermOk(env, u)) return err('เทอร์มินัลบน Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือ Cloud Add-on', 402);
+  if (!await cloudTermOk(env, u)) return err('เทอร์มินัลบน Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือ Cloud Add-on', 402);
   const b = await req.json().catch(() => null); if (!b) return err('ข้อมูลไม่ถูกต้อง');
   const p = await projectFor(env, +b.project_id, u.id); if (!p) return err('ไม่พบโปรเจกต์', 404);
   const cmd = String(b.cmd ?? '').slice(0, 4000);
@@ -177,7 +177,7 @@ export async function cloudApi(req, env, u, path, M) {
     if ((await DB.prepare("SELECT COUNT(*) n FROM cloud_jobs WHERE user_id=? AND status='running'").bind(u.id).first()).n) return err('มีงานบนคลาวด์ทำอยู่แล้ว รอให้เสร็จก่อน', 429);
     if ((await DB.prepare("SELECT COUNT(*) n FROM cloud_jobs WHERE status='running' AND created_at>?").bind(Date.now() - MAX_MS - 120e3).first()).n >= MAX_RUNNING) return err('เครื่องบนคลาวด์เต็ม ลองใหม่อีกสักครู่', 429);
     const plan = await planOf(env, u), packOk = u.agent_pack_until > Date.now();
-    if (!plan?.agent && !packOk && !(await import('./cowork.js')).cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
+    if (!plan?.agent && !packOk && !(await import('./cowork.js')).cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     const m = await DB.prepare('SELECT * FROM models WHERE id=? AND active=1 AND public=1').bind(+b.model_id).first() || await DB.prepare("SELECT * FROM models WHERE active=1 AND public=1 AND name LIKE '%Sonnet%' ORDER BY id DESC LIMIT 1").first();
     if (!m) return err('ไม่พบโมเดล', 404);
     const files = (await DB.prepare('SELECT path, content FROM project_files WHERE project_id=?').bind(pid).all()).results;

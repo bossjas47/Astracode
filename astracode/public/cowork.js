@@ -1,6 +1,6 @@
 // ---------- โหมด Kyber Cloud (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
 // เว็บ: รันในเครื่องเสมือนบนคลาวด์ (/api/cowork) · แอป Desktop: รันในเครื่องลูกค้า ในโฟลเดอร์ที่เลือก (astraDesktop.agent)
-// โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Cloud (Pro ขึ้นไป)
+// โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Cloud (Plus ขึ้นไป)
 const CW_MODEL = 'Claude Sonnet 5.5';
 const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: false, folder: null, busy: false };
 const CW_TPL = [
@@ -70,7 +70,7 @@ async function coworkView(id) {
   await cwFetch(true);
 }
 function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: ชวนเพิ่ม Add-on (หรืออัปเกรด) · ซื้อเสร็จเปิดหน้าเริ่มงานต่อทันที
-  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Pro ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;
+  $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Plus ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;
   $('#cwform').hidden = true;
   $('#cwaddon').onclick = () => cloudAddonSheet(() => coworkView(null));
   $('#cwback').onclick = () => switchMode('chat', '/chat');

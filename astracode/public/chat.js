@@ -1562,7 +1562,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!regenerate && !resume && !edit_id && agentOn() && me.plan?.paid && !me.plan.agent && !(me.balance >= 1)) {
     const pk = await api('/agent-pack').catch(() => null);
     if (!pk?.active) {
-      const off = await confirmSheet(`แพลน ${me.plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Pro ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent แล้วส่งเป็นแชตปกติด้วยลิมิตแพลนได้เลย`, { title: 'โหมด Agent', ok: 'ปิด Agent แล้วส่ง', cancel: 'ดูแพลน' });
+      const off = await confirmSheet(`แพลน ${me.plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Plus ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent แล้วส่งเป็นแชตปกติด้วยลิมิตแพลนได้เลย`, { title: 'โหมด Agent', ok: 'ปิด Agent แล้วส่ง', cancel: 'ดูแพลน' });
       if (!off) return go('/plans');
       localStorage.setItem('pcAgent', '0'); modelUI();
     }
@@ -1743,7 +1743,7 @@ function pcSheet() {
     d.querySelector('#pcags')?.addEventListener('change', e => localStorage.setItem('pcAgentStyle', e.target.value));
     const pk = d.querySelector('#pcpack'); // ค่าใช้ Agent: แพลนที่รวม Agent / แพ็กเสริม / Wallet
     if (pk) api('/agent-pack').then(p => {
-      pk.innerHTML = p.inPlan ? `${ic('check', 'sm')} แพลนของคุณรวม Agent แล้ว (หักลิมิตแพลน)` : p.active ? `${ic('check', 'sm')} แพ็ก Agent ใช้ไป ${p.pct.toFixed(1)}% · หมดอายุ ${when(p.until)}` : p.enabled ? `Agent หักจาก Wallet ตามจริง · หรือซื้อ<b>แพ็ก Agent ฿${p.price}/${p.days} วัน</b> <button type="button" class="btn blue sm" id="pcbuy">ซื้อด้วย Wallet</button>` : 'Agent หักจาก Wallet ตามจริง (แพลน Pro ขึ้นไปใช้ลิมิตแพลนได้)';
+      pk.innerHTML = p.inPlan ? `${ic('check', 'sm')} แพลนของคุณรวม Agent แล้ว (หักลิมิตแพลน)` : p.active ? `${ic('check', 'sm')} แพ็ก Agent ใช้ไป ${p.pct.toFixed(1)}% · หมดอายุ ${when(p.until)}` : p.enabled ? `Agent หักจาก Wallet ตามจริง · หรือซื้อ<b>แพ็ก Agent ฿${p.price}/${p.days} วัน</b> <button type="button" class="btn blue sm" id="pcbuy">ซื้อด้วย Wallet</button>` : 'Agent หักจาก Wallet ตามจริง (แพลน Plus ขึ้นไปใช้ลิมิตแพลนได้)';
       pk.querySelector('#pcbuy')?.addEventListener('click', async () => { if (!await confirmSheet(`ซื้อแพ็ก Agent ฿${p.price} (ใช้ได้ ${p.days} วัน) โดยหักจาก Wallet?`, { title: 'แพ็ก Agent', ok: 'ซื้อ' })) return; try { const r = await api('/agent-pack', { method: 'POST' }); me.balance = r.balance; toast('ซื้อแพ็ก Agent แล้ว', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } });
     }).catch(() => {});
     d.querySelector('#pcagrem')?.addEventListener('change', e => localStorage.setItem('pcAgentRemote', e.target.checked ? '1' : '0'));

@@ -79,7 +79,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       isAgentKey && k.agent_pack_until > Date.now() ? env.DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(k.id, k.agent_pack_from || 0).first().then(r => r.x) : null,
       isCall ? limitedInfo(env, 'api:' + k.kid, 60, 60e3) : null, isCall ? readBody(req, path) : null,
       isCall && k.balance >= WALLET_MIN ? dayCapHit(env, k.id) : false]);
-    // แอป Desktop / Agent บนคลาวด์ ใช้ key ชื่อ "Desktop Agent" / "Cloud Agent": แพลนที่รวม Agent (Pro ขึ้นไป) ใช้ลิมิตแพลน · แพลนอื่นใช้แพ็ก Agent ก่อน แล้วค่อย Wallet
+    // แอป Desktop / Agent บนคลาวด์ ใช้ key ชื่อ "Desktop Agent" / "Cloud Agent": แพลนที่รวม Agent (Plus ขึ้นไป) ใช้ลิมิตแพลน · แพลนอื่นใช้แพ็ก Agent ก่อน แล้วค่อย Wallet
     if (path === '/v1/usage/summary' && req.method === 'GET') { const r = new URL(req.url).searchParams.get('range'), { usageSummary } = await import('./usagesum.js'); return out(await usageSummary(env, k, plan, ['7', '30', 'all'].includes(r) ? r : '7')); } // /usage ใน CLI / แอป Desktop (ใช้ API key)
     const packLeft = packUsed == null ? 0 : (k.agent_pack_units || 0) - packUsed;
     if (!(plan?.price > 0) && !(k.balance >= WALLET_MIN) && !(packLeft > 0) && !(await mcP).size) return fail('ยอดเงินใน Wallet ไม่พอ เติมเงินที่ /plans?topup=1 (ขั้นต่ำ ฿1)', 402, 'insufficient_quota'); // ไม่มีแพลนเสียเงิน: ใช้ได้ทุกโมเดลจาก Wallet ตามราคาขาย
@@ -223,7 +223,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     } else if (packLeft > 0) billingMode = 'pack';
     else if (!(k.balance >= WALLET_MIN)) {
       // โมเดลอยู่ในแพลน แต่เรียกจากโหมด Agent และแพลนไม่รวม Agent: บอกตรงๆ (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้" ทำให้ลูกค้างง)
-      if (canPlan && isAgentKey && !plan.agent && planIds.has(m.id)) return fail(`แพลน ${plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Pro ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent เพื่อแชตตามปกติด้วยลิมิตแพลน หรือเติม Wallet เพื่อใช้ Agent แบบจ่ายตามใช้`, 402, 'insufficient_quota');
+      if (canPlan && isAgentKey && !plan.agent && planIds.has(m.id)) return fail(`แพลน ${plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Plus ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent เพื่อแชตตามปกติด้วยลิมิตแพลน หรือเติม Wallet เพื่อใช้ Agent แบบจ่ายตามใช้`, 402, 'insufficient_quota');
       return fail(canPlan ? `แพลน ${plan.name} ไม่รวมโมเดลนี้ และยอดเงินใน Wallet ไม่พอ` : 'ยอดเงินใน Wallet ไม่พอ เติมเงินที่ /plans', 402, 'insufficient_quota');
     }
     if (billingMode === 'wallet' && dayCapped) return fail('Daily wallet limit reached (set on the account page).', 429, 'insufficient_quota');

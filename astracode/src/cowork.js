@@ -1,6 +1,6 @@
 // ---------- Kyber Harness (แบบ Claude Cowork): งานออฟฟิศที่ AI ทำเองจนจบในเครื่องเสมือนบนคลาวด์ ----------
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
-// ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Pro ขึ้นไป)
+// ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Plus ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
 import { err, json, limited, planOf, rand, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
@@ -39,7 +39,7 @@ export async function cwModels(env, plan) {
   const rank = m => { const i = names.indexOf(m.name); return i < 0 ? names.length : i; };
   return rows.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
-// สิทธิ์ใช้ Kyber Cloud: แพลนที่เปิด cowork (Pro ขึ้นไป / ช่วงทดลอง) หรือซื้อ Cloud Add-on ที่ยังไม่หมดอายุ
+// สิทธิ์ใช้ Kyber Cloud: แพลนที่เปิด cowork (Plus ขึ้นไป / ช่วงทดลอง) หรือซื้อ Cloud Add-on ที่ยังไม่หมดอายุ
 export const cloudOk = (plan, u) => !!plan?.cowork || +u?.cloud_until > Date.now();
 const r2key = (t, p) => `cowork/${t.user_id}/${t.id}/${p}`;
 const cleanPath = p => String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(x => x && x !== '..' && x !== '.').join('/').slice(0, 300);
@@ -128,7 +128,7 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (path === '/api/cowork' && M === 'GET') return json((await DB.prepare('SELECT id, title, status, updated_at FROM cowork_tasks WHERE user_id=? ORDER BY updated_at DESC LIMIT 60').bind(u.id).all()).results);
   const gate = async () => {
     const plan = await planOf(env, u);
-    if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
+    if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     if (!env.AGENTBOX) return err('Kyber Cloud บนคลาวด์ยังไม่เปิดในระบบ (รอเครื่องเสมือน) · ใช้ในแอป Desktop ได้', 503);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
     if ((await DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND status IN ('running','queued')").bind(u.id).first()).n) return err('มีงาน Kyber Cloud ทำอยู่หรือรอคิวอยู่แล้ว รอให้เสร็จหรือกดหยุดก่อน', 429);
@@ -175,7 +175,7 @@ export async function coworkApi(req, env, u, path, M, url) {
   if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
   const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
   if (path.startsWith('/api/cowork/upload/')) { // อัปไฟล์ใหญ่ระดับ GB แบบแบ่งชิ้น: start → part (ทีละชิ้น) → done (หรือ abort)
-    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
+    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     if (!env.SLIPS?.createMultipartUpload) return err('ระบบเก็บไฟล์ยังไม่รองรับไฟล์ใหญ่', 503);
     const step = path.slice(19), q = k => String(url.searchParams.get(k) || ''), key = tok => `cowork-up/${u.id}/${String(tok).replace(/[^\w-]/g, '')}`;
     if (step === 'start' && M === 'POST') {
@@ -198,7 +198,7 @@ export async function coworkApi(req, env, u, path, M, url) {
     return err('not found', 404);
   }
   if (path === '/api/cowork/upload' && M === 'POST') { // ไฟล์ใหญ่ (วิดีโอ) ส่งตรงเข้า R2 ก่อน แล้วแนบด้วย { name, up } ตอนสั่งงาน
-    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
+    const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     if (!env.SLIPS) return err('ระบบเก็บไฟล์ (R2) ยังไม่เปิด', 503);
     const len = +req.headers.get('content-length') || 0; if (!len) return err('ไม่มีไฟล์'); if (len > CW_UP_MAX) return err(`ไฟล์ใหญ่เกิน (ไม่เกิน ${Math.round(CW_UP_MAX / 1e6)}MB ต่อไฟล์) · ลดความละเอียดหรือตัดให้สั้นลงก่อน`, 413);
     const tok = rand(20); await env.SLIPS.put(`cowork-up/${u.id}/${tok}`, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });

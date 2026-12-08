@@ -1192,7 +1192,7 @@ const prefill = (sel, text) => { const t = $(sel); if (!t || !text || t.value.tr
 // Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud): ซื้อด้วย Wallet ในแตะเดียว · done() เรียกหลังซื้อสำเร็จ
 async function cloudAddonSheet(done) {
   const info = await api('/cloud-addon').catch(() => null);
-  if (!info?.enabled) return sheet('Kyber Cloud', `<div class="sheet-form"><p class="sheet-msg">Kyber Cloud ใช้ได้กับแพลน Pro ขึ้นไป</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
+  if (!info?.enabled) return sheet('Kyber Cloud', `<div class="sheet-form"><p class="sheet-msg">Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
   const rig = `<svg class="ca-rig" viewBox="0 0 300 140" aria-hidden="true"><defs><linearGradient id="caf" x1="0" x2="1"><stop offset="0" stop-color="var(--h1,#7fe3f2)"/><stop offset=".35" stop-color="var(--h2,#a9adff)"/><stop offset=".7" stop-color="var(--h3,#f2a3cf)"/><stop offset="1" stop-color="var(--h4,#f6dca0)"/></linearGradient></defs>
     <path d="M0 118h300M0 130h300" stroke="currentColor" opacity=".12"/><rect x="28" y="50" width="50" height="68" rx="8" fill="none" stroke="currentColor" opacity=".14"/><rect x="222" y="50" width="50" height="68" rx="8" fill="none" stroke="currentColor" opacity=".14"/>
     <rect x="96" y="22" width="108" height="96" rx="10" fill="var(--ca-box,#0e0e12)" stroke="url(#caf)" stroke-width="1.5"/>
