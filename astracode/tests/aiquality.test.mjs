@@ -41,6 +41,7 @@ test('upstream problems are classified and re-alerted every 6h; /v1/models hides
   assert.equal(supplyIssue('api: missing key OPENAI_KEY').type, 'nokey');
   assert.equal(supplyIssue('upstream 403: {"code":"INSUFFICIENT_BALANCE"}').type, 'credit');
   assert.equal(supplyIssue('upstream 402: insufficient_credit').type, 'credit');
+  assert.equal(supplyIssue('api: upstream 403: {"error":{"message":"You have no active subscription and your wallet balance is zero. Please purchase a plan or top up"}}').type, 'credit', 'the wording that kept a channel down for a week unnoticed');
   assert.equal(supplyIssue('upstream 403: {"code":"GROUP_DISABLED"}').type, 'channel');
   assert.equal(supplyIssue('This Channel is currently disabled').type, 'channel');
   assert.equal(supplyIssue('โมเดลไม่ตอบภายใน 90 วินาที'), null);

@@ -699,12 +699,12 @@ export async function putImage(env, uid, mime, b64s) {
 }
 // ตัวตัดวงจร: ถือว่าโมเดลล่มเมื่อ (ก) error ≥3 ครั้งใน 5 นาที หรือ (ข) เจอ error ที่ลองใหม่ยังไงก็ไม่หาย (channel ถูกปิด / key ไม่ผูก / เครดิตต้นทางหมด / ไม่มีโมเดล) แม้ครั้งเดียวใน 3 นาที
 // → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน · cache ในหน่วยความจำ 20 วินาที กัน query ซ้ำทุกคำขอ
-const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR detail LIKE '%nsufficient%' OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%insufficient_credit%')";
+const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR detail LIKE '%nsufficient%' OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%insufficient_credit%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
 const downMemo = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
 // บัญชีผู้ให้บริการที่เงินหมด (402/insufficient credit) ใน 2 นาทีล่าสุด: ทุกโมเดลที่ใช้ key เดียวกันล่มพร้อมกัน
 // ข้อมูล 1-4 ธ.ค.: เครดิตหมดทำให้แชตใหม่ไม่ได้คำตอบถึง 40-60% ในบางวัน เพราะตัวสำรองไปลงโมเดลที่ใช้ key เดียวกัน (เช่น Uncen Pro → Uncen Lite) แล้วล่มซ้ำ
 // ไม่มีข้อผิดพลาดใหม่ 2 นาที = กลับมาใช้ key นั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
-const CREDIT_SQL = "(e.detail LIKE '%insufficient%' OR e.detail LIKE '% 402%' OR e.detail LIKE '%INSUFFICIENT_BALANCE%')", brokeMemo = new WeakMap();
+const CREDIT_SQL = "(e.detail LIKE '%insufficient%' OR e.detail LIKE '% 402%' OR e.detail LIKE '%INSUFFICIENT_BALANCE%' OR e.detail LIKE '%no active subscription%' OR e.detail LIKE '%balance is zero%')", brokeMemo = new WeakMap();
 export const brokeKeys = async env => {
   const c = brokeMemo.get(env.DB); if (c && Date.now() - c.t < 15e3) return c.v;
   const rows = (await env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(Date.now() - 120e3).all().catch(() => ({ results: [] }))).results;

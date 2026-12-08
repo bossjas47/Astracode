@@ -101,7 +101,7 @@ export async function event(env, kind, model_id, detail) {
 export function supplyIssue(d) {
   d = String(d || '');
   if (/missing key/i.test(d)) return { type: 'nokey', hint: `🔑 Worker ไม่มีคีย์ ${(d.match(/missing key (\w+)/i) || [])[1] || ''}: ตั้ง secret ใน Cloudflare หรือปิดโมเดลนี้`, label: 'ไม่มีคีย์ใน Worker' };
-  if (/insufficient[_ ]?(credit|balance|funds|quota)|\b402\b|exceeded your current quota|available credit|เครดิต/i.test(d)) return { type: 'credit', hint: '💳 เงิน/เครดิตที่ผู้ขายต้นทางหมด: เติมเงินกับผู้ขาย', label: 'เงินต้นทางหมด' };
+  if (/insufficient[_ ]?(credit|balance|funds|quota)|\b402\b|exceeded your current quota|available credit|no active subscription|balance is zero|เครดิต/i.test(d)) return { type: 'credit', hint: '💳 เงิน/เครดิตที่ผู้ขายต้นทางหมด: เติมเงินกับผู้ขาย', label: 'เงินต้นทางหมด' };
   if (/GROUP_DISABLED|channel is currently disabled|分组已停用|account (is )?(disabled|suspended)/i.test(d)) return { type: 'channel', hint: '⛔ ผู้ขายปิดช่องทาง/กลุ่มคีย์นี้: ติดต่อผู้ขาย หรือปิดโมเดล/เปลี่ยนช่องทาง', label: 'ต้นทางปิดช่องทาง' };
   if (/invalid.?api.?key|\b401\b|unauthori[sz]ed|not bound/i.test(d)) return { type: 'key', hint: '🔑 คีย์ใช้ไม่ได้/ไม่ผูกช่องทาง: ตรวจ Worker secret ของโมเดลนี้', label: 'คีย์ใช้ไม่ได้' };
   return null;
