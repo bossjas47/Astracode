@@ -499,7 +499,7 @@ async function meetDetail(id) {
 // แอป AI: เปิดให้เว็บเรียก AI (หักลิมิตของคุณ) + ดูข้อมูลที่เว็บเก็บ
 async function siteAppSheet(s) {
   let a; try { a = await api(`/sites/${s.id}/app`); } catch (x) { return toast(x.message, 'bad'); }
-  const csv = rows => { const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))], q = v => `"${String(v ?? '').replace(/"/g, '""')}"`; return '﻿' + ['เวลา', ...keys].map(q).join(',') + '\n' + rows.map(r => [new Date(r.created_at).toLocaleString(LOC), ...keys.map(k => typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k])].map(q).join(',')).join('\n'); };
+  const csv = rows => { const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))], q = v => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; return '﻿' + ['เวลา', ...keys].map(q).join(',') + '\n' + rows.map(r => [new Date(r.created_at).toLocaleString(LOC), ...keys.map(k => typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k])].map(q).join(',')).join('\n'); };
   sheet('AI และข้อมูล · ' + s.title, `<div class="sheet-form">
     <label class="sw-row"><span class="sw"><input type="checkbox" id="aon" ${a.ai_on ? 'checked' : ''}><span></span></span> ให้เว็บนี้ใช้ AI ได้ (หักลิมิตแพลนของคุณ)</label>
     <label>โมเดล<select id="amod"><option value="">ถูกที่สุดในแพลน (แนะนำ)</option>${a.models.map(m => `<option value="${m.id}" ${m.id === a.ai_model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>

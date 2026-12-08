@@ -1,6 +1,9 @@
 // เครื่องมือของ agent (แบบ Claude Code): อ่าน/เขียน/แก้ไฟล์, ค้นไฟล์, เทอร์มินัลที่จำโฟลเดอร์ปัจจุบัน, งานเบื้องหลัง, เว็บ, รายการงาน
 // สิทธิ์: อ่านในโฟลเดอร์งานได้เลย · แก้ไฟล์/รันคำสั่งตามโหมดที่ผู้ใช้เลือก · แตะนอกโฟลเดอร์งานต้องถามทุกครั้ง · คำสั่งอันตรายถามเสมอ (ตัดสินใน main.js)
 const fs = require('fs/promises');
+const { realpathSync } = require('fs');
+// พาธจริงของไฟล์ (ไฟล์ที่ยังไม่มี: ใช้พาธจริงของโฟลเดอร์แม่ที่มีอยู่)
+const realOf = p => { for (let d = p, rest = []; ;) { try { return path.join(realpathSync(d), ...rest); } catch { const up = path.dirname(d); if (up === d) return p; rest.unshift(path.basename(d)); d = up; } } };
 const path = require('path');
 const { execFile } = require('child_process');
 const { runCmd, isDanger } = require('./tools');
@@ -158,7 +161,7 @@ class Workspace {
   // อ่าน/ค้นหลายอันพร้อมกันได้ แต่หน้าต่างขออนุญาตต้องขึ้นทีละอัน
   askOne(req) { const p = this.askQ.then(() => this.ask(req)); this.askQ = p.catch(() => {}); return p; }
   abs(p) { return path.resolve(this.cwd, String(p ?? '.')); }
-  inside(a) { return a === this.root || a.startsWith(this.root + path.sep); }
+  inside(a) { const r = realOf(a), root = this.rootReal ||= realOf(this.root); return r === root || r.startsWith(root + path.sep); } // เทียบพาธจริง: symlink / junction ในโฟลเดอร์งานที่ชี้ออกนอก นับเป็นนอกโฟลเดอร์
   rel(a) { return this.inside(a) ? path.relative(this.root, a).split(path.sep).join('/') || '.' : a; }
   // ก่อนแก้ไฟล์ทุกครั้ง: เก็บเนื้อหาเดิมพร้อมเลขขั้นตอน (null = ไฟล์ใหม่ ย้อน = ลบทิ้ง) → ย้อนไปขั้นไหนก็ได้
   // diff ของทุกไฟล์ที่แก้ตั้งแต่ขั้นตอน step (เทียบเนื้อหาก่อนแก้ครั้งแรกกับตอนนี้) · ใช้ให้ผู้ตรวจรอบสองอ่าน

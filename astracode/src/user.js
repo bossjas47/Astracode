@@ -394,8 +394,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       if (!info.enabled) return err('ยังไม่เปิดขาย Cloud Add-on', 403);
       if (info.inPlan) return err('แพลนของคุณรวม Kyber Cloud อยู่แล้ว ไม่ต้องซื้อเพิ่ม', 400);
       if (await limited(env, 'caddon:' + u.id, 5, 3600e3)) return err('ลองใหม่ภายหลัง', 429);
-      const until = Math.max(now, +u.cloud_until || 0) + days * DAY;
-      const took = await DB.prepare('UPDATE users SET balance=balance-?1, cloud_until=?2 WHERE id=?3 AND balance>=?1 RETURNING balance').bind(price, until, u.id).first();
+      const took = await DB.prepare(`UPDATE users SET balance=balance-?1, cloud_until=MAX(?2, COALESCE(cloud_until,0))+?3 WHERE id=?4 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance, cloud_until`).bind(price, now, days * DAY, u.id).first(); // ต่อวันใน SQL: กดซื้อพร้อมกันสองครั้ง = ได้สองรอบ (เดิมจ่ายสองครั้งได้รอบเดียว)
+      if (!took && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
+      const until = took?.cloud_until;
       if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'cloudaddon', `Kyber Cloud Add-on ${days} วัน`, now).run();
       return json({ ...info, until, balance: took.balance });
@@ -408,8 +409,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (M === 'GET') return json(info);
     if (M === 'POST') {
       if (!info.enabled) return err('ยังไม่เปิดขายแพ็ก Agent', 403);
+      if (info.active && info.pct < 100) return err('แพ็ก Agent ยังใช้ได้อยู่ ซื้อใหม่ได้เมื่อใช้หมดหรือหมดอายุ', 409); // ซื้อซ้ำตอนยังเหลือ = วันและหน่วยที่เหลือถูกทับหาย
       if (await limited(env, 'apack:' + u.id, 5, 3600e3)) return err('ลองใหม่ภายหลัง', 429);
-      const took = await DB.prepare('UPDATE users SET balance=balance-?1, agent_pack_from=?2, agent_pack_until=?3, agent_pack_units=?4 WHERE id=?5 AND balance>=?1 RETURNING balance').bind(price, now, now + days * DAY, units, u.id).first();
+      const took = await DB.prepare(`UPDATE users SET balance=balance-?1, agent_pack_from=?2, agent_pack_until=?3, agent_pack_units=?4 WHERE id=?5 AND balance>=?1 AND COALESCE(agent_pack_from,0)=?6 AND ${walletIdle(u.id)} RETURNING balance`).bind(price, now, now + days * DAY, units, u.id, u.agent_pack_from || 0).first(); // agent_pack_from เดิมต้องตรง: สองคำขอพร้อมกันผ่านได้คำขอเดียว
+      if (!took && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
       if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'agentpack', `แพ็ก Agent ${days} วัน`, now).run();
       return json({ ...info, active: true, until: now + days * DAY, pct: 0, balance: took.balance });

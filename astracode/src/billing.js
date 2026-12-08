@@ -356,6 +356,8 @@ export async function applyPayment(env, p) {
       const ex = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=? ORDER BY id DESC LIMIT 1').bind(u.id).first();
       let base = ex && ex.plan_id === p.plan_id && ex.expires > now ? ex.expires : now;
       if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(ex.plan_id).first(), u.plan_period, ex.expires - now, pl, p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
+      const seatsNew = p.seats || pl.seats;
+      if (ex && ex.plan_id === p.plan_id && ex.expires > now && ex.max_seats > 0 && ex.max_seats !== seatsNew) base = now + Math.round((ex.expires - now) * ex.max_seats / seatsNew); // ต่ออายุด้วยจำนวนที่นั่งใหม่: เวลาที่เหลือแปลงตามที่นั่ง-วันที่จ่ายไว้ (เดิมที่นั่งใหม่ได้เวลาที่เหลือทั้งหมด = ซื้อ 1 เดือน 100 ที่นั่ง ได้ 100 ที่นั่งทั้งปี)
       const exp = base + days * DAY;
       if (ex) {
         await env.DB.prepare('UPDATE teams SET plan_id=?, expires=?, max_seats=?, shared_pool=? WHERE id=?').bind(pl.id, exp, p.seats || pl.seats, pl.shared_pool ? 1 : 0, ex.id).run();
@@ -496,7 +498,7 @@ async function pay0(req, env, u) {
   const now = Date.now(), what = kind === 'topup' ? 'เติม Wallet' : plan.name + (period === 'year' ? ' รายปี' : '');
   // ดัชนี unique (slip_key, slip_ref) กันสลิปเดียวส่งพร้อมกันสองครั้งแล้วอนุมัติซ้ำ: ตัวที่สองชนดัชนีและถูกปฏิเสธก่อนถึง applyPayment
   const p = await env.DB.prepare('INSERT INTO payments (user_id,plan_id,amount,slip_key,slip_check,slip_amount,slip_ref,status,approved_at,created_at,kind,period,coupon,discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *')
-    .bind(u.id, plan?.id || 0, amount, key, c.result, c.amount, c.ref || null, fail ? 'rejected' : pass ? 'approved' : 'pending', pass ? now : null, now, kind, period, fail ? null : coupon?.code || null, discount).first().catch(async e => { if (/UNIQUE/i.test(e.message)) return null; await releaseCoupon(env, coupon?.code, u.id); throw e; });
+    .bind(u.id, plan?.id || 0, amount, key, c.result, c.amount, c.ref || null, fail ? 'rejected' : pass ? 'approved' : 'pending', pass ? now : null, now, kind, period, coupon?.code || null, discount).first().catch(async e => { if (/UNIQUE/i.test(e.message)) return null; await releaseCoupon(env, coupon?.code, u.id); throw e; });
   await setSeats(env, p, seats); if (renewSub && p) { await env.DB.prepare('UPDATE payments SET sub_id=? WHERE id=?').bind(renewSub, p.id).run(); p.sub_id = renewSub; }
   if (!p || fail) await releaseCoupon(env, coupon?.code, u.id);
   if (!p) return err('สลิปนี้ถูกใช้แล้ว');

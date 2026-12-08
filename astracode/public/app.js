@@ -340,7 +340,6 @@ if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { clearT
 // ---------- ส่วนที่ใช้ซ้ำ ----------
 // แอป Kyber Harness รุ่นเก่า (0.2.x): ปุ่มเปิดหน้าต่าง "ทำงานในเครื่อง" (ครั้งแรกสร้าง API key ชื่อ Desktop) · รุ่นใหม่ (มี .fs) ทำงานในเครื่องจากแชต/Code ได้เลย จึงไม่ต้องมีปุ่มนี้
 const osName = () => /Mac/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win';
-const dlLink = (cls = '') => window.astraDesktop || window.Capacitor?.isNativePlatform?.() ? '' : `<a class="${cls}" href="/#download">${ic('download')}<span>${/Android/i.test(navigator.userAgent) ? 'ดาวน์โหลดแอปมือถือ' : 'ดาวน์โหลดแอปคอม'}</span></a>`;
 const deskLink = (cls = '') => window.astraDesktop && !window.astraDesktop.fs && me ? `<a class="${cls}" href="#" data-desk>${ic('code')}<span>ทำงานในเครื่อง</span></a>` : '';
 document.addEventListener('click', async e => {
   const b = e.target.closest?.('[data-desk]'); if (!b || !window.astraDesktop) return; e.preventDefault();
@@ -387,7 +386,6 @@ const sideQuick = (onChat = false) => {
   </nav>`;
 };
 // การ์ดโปรไฟล์ในเมนูข้าง: วงกลมตัวอักษร + อีเมล + แพลน (กดไปหน้าบัญชี)
-const navProfile = () => `<a class="prof${curl().pathname === '/account' ? ' on' : ''}" href="/account"><span class="nav-av">${esc((me.email || '?')[0].toUpperCase())}</span><span class="pi"><b>${esc(me.email)}</b><small>${esc(me.plan?.name || '')}${me.role === 'admin' ? ' · Admin' : ''}</small></span></a>`;
 // แถบข้างเดียวกับหน้าแชตทุกหน้า: จอกว้างแสดงค้างไว้ · มือถือเป็นลิ้นชักจากปุ่มเมนู
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
 const nav = () => {
@@ -445,7 +443,7 @@ function acctMenu(btn, host) {
     close();
     if (it.dataset.ap === 'settings') { e.preventDefault(); settingsSheet(); }
     if (it.dataset.ap === 'bug') { e.preventDefault(); bugSheet(); }
-    if (it.dataset.ap === 'out') { e.preventDefault(); await api('/logout', { method: 'POST' }).catch(() => {}); me = null; kcClear(); go('/'); }
+    if (it.dataset.ap === 'out') { e.preventDefault(); await signOut(); }
   };
 }
 // ตั้งค่า (ทุกหน้า): แพลน, เติมเงิน, ลิมิต, บัญชี, แชต (ถังขยะ/ข้อความที่บันทึก), นักพัฒนา, แอปคอม, ช่วยเหลือ, ภาษา
@@ -769,6 +767,15 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
 // แคชแชตในเครื่อง: เปิดแชตเก่าได้ทันทีจากข้อมูลในเบราว์เซอร์ แล้วอัปเดตจากเซิร์ฟเวอร์ตามหลัง
 // เก็บ 20 แชตล่าสุดของบัญชีที่ล็อกอินอยู่ · ลบทั้งหมดเมื่อออกจากระบบ, session หมด หรือเปลี่ยนบัญชี (เครื่องที่ใช้ร่วมกัน)
 const KC = 'kc:', KC_MAX = 20, KC_BYTES = 3e5;
+// ออกจากระบบ: ปิดแจ้งเตือนของเครื่องนี้ ล้าง key ของแอปคอม แคชแชต และข้อความที่พิมพ์ค้าง (คนถัดไปที่ใช้เครื่องนี้ต้องไม่ได้ของบัญชีเดิม)
+const signOut = async () => {
+  await disablePush().catch(() => {});
+  try { await window.astraDesktop?.agent?.clearKey?.(); } catch { /* แอปคอมรุ่นเก่า */ }
+  await api('/logout', { method: 'POST' }).catch(() => {});
+  me = null; kcClear();
+  try { Object.keys(sessionStorage).filter(k => k.startsWith('draft:')).forEach(k => sessionStorage.removeItem(k)); } catch { /* ไม่มีที่เก็บ */ }
+  go('/');
+};
 const kcClear = () => { try { Object.keys(localStorage).filter(k => k.startsWith(KC)).forEach(k => localStorage.removeItem(k)); } catch { /* ไม่มีที่เก็บ */ } };
 const kcRaw = id => { try { return localStorage.getItem(KC + 'c' + id); } catch { return null; } };
 const kcPut = (id, list) => { try {
@@ -802,7 +809,7 @@ const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonc|xml|ya?ml|toml|ini|env|l
 const loading = {};
 LIBS.katexCss = CDN + 'katex@0.16.11/dist/katex.min.css';
 LIBS.katex = [CDN + 'katex@0.16.11/dist/katex.min.js', 'sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg'];
-LIBS.mermaid = [CDN + 'mermaid@10.9.3/dist/mermaid.min.js', 'sha384-R63zfMfSwJF4xCR11wXii+QUsbiBIdiDzDbtxia72oGWfkT7WHJfmD/I/eeHPJyT'];
+LIBS.mermaid = [CDN + 'mermaid@10.9.8/dist/mermaid.min.js', 'sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP']; // 10.9.4+ ปิดช่อง XSS ในป้ายข้อความของแผนภาพ
 let katexCssLoaded = false;
 async function renderRich(root = app) {
   root.querySelectorAll('.msg table:not([data-x])').forEach(tb => { // ตารางในคำตอบ: ดาวน์โหลดเป็นไฟล์ Excel ได้ (CSV + BOM ให้ Excel อ่านภาษาไทยถูก)
@@ -824,7 +831,7 @@ async function renderRich(root = app) {
   if (diagrams.length) {
     await lib('mermaid').catch(() => null);
     if (window.mermaid) {
-      try { mermaid.initialize({ startOnLoad: false, theme: 'dark' }); await mermaid.run({ nodes: [...diagrams] }); } catch {}
+      try { mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' }); await mermaid.run({ nodes: [...diagrams] }); } catch {}
     }
   }
 }
@@ -1256,7 +1263,6 @@ function vendorLogo(name, cls = '') {
   const inner = /^data:image\//.test(custom || '') ? `<img src="${esc(custom)}" alt="">` : VENDOR_SVG[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${VENDOR_SVG[k]}</svg>` : `<b>${esc((vendorOf(name)[0] || '?').toUpperCase())}</b>`;
   return `<span class="vlogo ${cls}">${inner}</span>`;
 }
-const vOpt = (v, logo, title, tags, mult, on, vk = '', vc = '') => `<button class="vopt ${on ? 'on' : ''} ${me?.models.find(m => String(m.id) === String(v))?.locked ? 'lock' : ''}" data-v="${esc(v)}" data-vk="${esc(vk)}" data-vc="${esc(vc)}">${logo}<span class="vtxt"><b>${title}</b><small>${tags}</small></span>${mult}${on ? `<i class="vck">${ic('check')}</i>` : ''}</button>`;
 // โมเดลใหม่ (new_until ยังไม่หมด) ขึ้นบนสุดจนผู้ใช้เปิดหน้าเลือกโมเดลเห็นครั้งหนึ่ง แล้วกลับไปตามลำดับปกติ (ป้าย "ใหม่" ยังอยู่จนหมดเวลา)
 const seenNew = () => { try { return JSON.parse(localStorage.getItem('newSeen') || '[]'); } catch { return []; } };
 const pickOrder = ms => { const s = seenNew(), fresh = m => m.new_until > Date.now() && !s.includes(m.id); return [...ms.filter(fresh), ...ms.filter(m => !fresh(m))]; };
@@ -1265,7 +1271,6 @@ const newSeen = ms => { try { localStorage.setItem('newSeen', JSON.stringify([..
 const MODEL_CATS = [['general', 'ทั่วไป'], ['code', 'เขียนโค้ด'], ['math', 'คณิต/ตรรกะ'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสาร'], ['image', 'สร้างรูป'], ['fast', 'เร็ว/ประหยัด'], ['special', 'เฉพาะทาง'], ['uncen', 'Uncensored']];
 const catsOf = m => [...new Set([...String(m.cats || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), ...(m.provider === 'image' ? ['image'] : [])])];
 let _mst = null, _mstP = null; // คุณภาพจริงต่อโมเดล (เสถียร % · ลิมิตกี่เท่า) ดึงครั้งเดียวต่อหน้า
-const mstTag = s => s && (s.ok != null || s.ag != null) ? `<span class="vq" title="7 วันล่าสุด: คำขอที่สำเร็จ · กินลิมิตต่อข้อความเทียบตัวที่ประหยัดสุด${s.pass != null ? ' · ผ่านแบบทดสอบโค้ด' : ''}">${s.ok != null ? `${s.ok >= 98 ? '✓' : s.ok >= 90 ? '•' : '⚠'} เสถียร ${s.ok}%` : ''}${s.x ? ` · ลิมิต ${s.x}x` : ''}${s.pass != null ? ` · ผ่านเทสต์ ${s.pass}%` : ''}${s.ag != null ? ` · Agent จบงาน ${s.ag}% (${s.agn} งาน)` : ''}</span>` : '';
 // ป้ายเตือนใต้กล่องพิมพ์ตามโมเดลที่เลือก (หน้าแชต + หน้าโค้ด)
 // ตระกูล Uncen: กำลังปรับคุณภาพ · Harness (Agent/Code) + โมเดลที่ไม่เหมาะกับงานหลายขั้นตอน: เตือนว่าอาจพลาด
 const isUncen = m => /uncen/i.test(m?.name || '');

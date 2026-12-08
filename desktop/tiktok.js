@@ -84,7 +84,6 @@ function makeFlowRunner(driver, flow = FLOW, { sleep = ms => new Promise(r => se
     throw new StepError(step, `ไม่เจอ ${JSON.stringify(cands).slice(0, 160)} ภายใน ${Math.round(ms / 1000)} วินาที`);
   };
   const humanPause = () => sleep(jitter(600, 1600)); // เว้นจังหวะแบบคนใช้งานปกติ (ไม่ใช่การปลอมตัวหลบระบบ: แค่ไม่กดรัว)
-  const click = async (cands, step, ms = 20000, opts) => { const r = await waitFor(cands, ms, step, opts); await humanPause(); await driver.click(r.x, r.y); return r; };
   // หาองค์ประกอบตามขั้นตอนก่อน (รวมปุ่มที่เคยเรียนรู้) · ไม่เจอ = ให้ AI ดูหน้าจอแล้วเลือกเอง (สูงสุด 5 การกระทำ) · สำเร็จ = จำไว้ใช้ครั้งหน้า
   // kind: 'click' (กดให้ด้วย) | 'locate' (คืนตำแหน่งช่อง ไม่กด)
   const need = async (key, kind, step, ms = 20000, opts = {}) => {

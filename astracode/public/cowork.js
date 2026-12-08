@@ -354,8 +354,6 @@ async function cwScreen() {
 
 // ---------- AI ตัดคลิป: ลูกค้าแก้ clips/edit.json เอง (เวลา ซับ สไตล์ แคปชัน) แล้วสั่งเรนเดอร์ใหม่ · ส่งคลิปเข้า TikTok Auto (แอปคอม) ----------
 const cwFileUrl = (p, view) => `/api/cowork/${CW.id}/file?${view ? 'view=1&' : ''}path=${encodeURIComponent(p)}`;
-const tsec = s => { const v = String(s).trim(), m = v.match(/^(\d+):(\d+(?:\.\d+)?)$/); return m ? +m[1] * 60 + +m[2] : +v; };
-const tfmt = x => { x = Math.max(0, +x || 0); return `${Math.floor(x / 60)}:${(x % 60).toFixed(1).padStart(4, '0')}`; };
 document.addEventListener('click', e => { if (e.target.closest?.('#cwclipedit')) cwClipEditor(); });
 // ที่อ่าน/เขียนไฟล์ของหน้าแก้คลิป: คลาวด์ = ไฟล์ของงาน · แอป Desktop = โฟลเดอร์ที่เลือก (เรนเดอร์บนคอมลูกค้า)
 const clipIO = () => CW.local ? {

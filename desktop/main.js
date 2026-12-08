@@ -104,11 +104,11 @@ function makeTray() {
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
 // ลิงก์ astracode://open?path=/code?p=12 จากเว็บ/อีเมล เปิดแอปที่หน้านั้น (ใช้ได้เฉพาะพาธในเว็บเรา)
-const deepPath = argv => { const u = argv.find(a => /^(astracode|kyber):\/\//i.test(a)); if (!u) return null; try { const p = new URL(u).searchParams.get('path') || '/chat'; return /^\/(?!\/)[\w\-./?=&%]*$/.test(p) ? p : '/chat'; } catch { return '/chat'; } };
+const deepPath = argv => { const u = argv.find(a => /^(astracode|kyber):\/\//i.test(a)); if (!u) return null; try { const p = new URL(u).searchParams.get('path') || '/chat'; return /^\/(?!\/)[\w\-./?=&%]*$/.test(p) && !USER_CONTENT.test(p.split('?')[0]) ? p : '/chat'; } catch { return '/chat'; } };
 
 // ทุกช่องทางที่หน้าเว็บเรียกได้ต้องมาจาก astracode.panderx.xyz เท่านั้น (หน้าล็อกอิน Google/LINE ที่เปิดในหน้าต่างเดียวกันเรียกไม่ได้)
 // หน้าที่แสดงเนื้อหาของผู้ใช้ (Artifact ที่แชร์, พรีวิวโค้ด, เทอร์มินัล Node, ไฟล์ที่แชร์เข้ามา) อยู่โดเมนเดียวกันแต่เป็น sandbox: ห้ามเรียกสะพานเด็ดขาด
-const USER_CONTENT = /^\/(a\/|preview(\.html)?$|node-runner(\.html)?$|pyworker\.js$|api\/(shared|img|artifacts|files|cowork|a)\/)/; // ไม่รวม /api/oauth (ล็อกอิน Google/LINE ต้องอยู่ในหน้าต่างแอป)
+const USER_CONTENT = /^\/(a\/|s(\/|$)|h\/|w\/|preview(\.html)?$|node-runner(\.html)?$|pyworker\.js$|api\/(shared|img|artifacts|files|cowork|a)\/)/; // ไม่รวม /api/oauth (ล็อกอิน Google/LINE ต้องอยู่ในหน้าต่างแอป)
 const fromSite = e => { try { const u = new URL(e.senderFrame?.url || ''); return SITES.includes(u.origin) && !USER_CONTENT.test(u.pathname) && e.senderFrame === e.sender.mainFrame; } catch { return false; } };
 const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!fromSite(e)) throw new Error('ไม่อนุญาต'); return fn(e, ...a); });
 
@@ -289,7 +289,7 @@ async function makePlugin(args) {
   const hasMcp = Object.keys(p.mcpServers).length > 0;
   let local; try { local = cleanPlugin({ name: 'ai-' + p.name, title: p.title, description: p.description || 'ปลั๊กอินที่ AI สร้าง', mcpServers: p.mcpServers, commands: p.commands, rules: p.skills.map(s => `${s.name}: ${s.content}`).join('\n\n').slice(0, 4000) }); } catch (x) { return 'Error: ' + x.message; }
   if (hasMcp) {
-    const what = Object.entries(local.mcpServers).map(([n, c]) => `• MCP ${n}: ${c.command} ${c.args.join(' ')}`).join('\n');
+    const what = Object.entries(local.mcpServers).map(([n, c]) => `• MCP ${n}: ${c.command} ${c.args.join(' ')}${envLine(c)}`).join('\n');
     const r = await dialog.showMessageBox(web, { type: 'warning', title: 'AI ขอติดตั้งปลั๊กอิน', message: `AI ขอติดตั้งปลั๊กอิน "${p.title}" ที่รันโปรแกรมในเครื่อง`, detail: `${p.description}\n\n${what}\n\nติดตั้งเฉพาะเมื่อคุณรู้จักและไว้ใจโปรแกรมนี้`, buttons: ['ติดตั้ง', 'ไม่ติดตั้ง'], defaultId: 1, cancelId: 1 });
     if (r.response !== 0) return 'ผู้ใช้ไม่อนุญาตให้ติดตั้งส่วน MCP: ไม่ได้ติดตั้งอะไร บอกผู้ใช้ และทำงานต่อโดยไม่ใช้มัน';
   }
@@ -344,10 +344,12 @@ const rbxUp = () => { if (!rbx && settings.robloxToken) rbx = startBridge({ toke
 h('desk:robloxState', () => { const f = path.join(pluginDir(), 'KyberStudio.lua'); rbxUp(); return { installed: !!settings.robloxToken && fs.existsSync(f), connected: !!rbx?.connected(), seen: !!rbx?.seenEver(), place: rbx?.place() || '', file: f }; });
 // กดปุ่มติดตั้งในแอปครั้งเดียวพอ (ไม่ต้องยืนยันซ้ำ) · ขั้นใน Studio มีแค่เปิด Studio แล้วกด Allow
 h('desk:robloxInstall', async () => { settings.robloxToken ||= newToken(); save(); const file = installPlugin(settings.robloxToken); rbxUp(); return { file }; });
+const envLine = c => { const e = Object.entries(c?.env || {}); return e.length ? `\n   ตัวแปร: ${e.map(([k, v]) => `${k}=${String(v).slice(0, 60)}`).join(' · ')}` : ''; }; // env เปลี่ยนพฤติกรรมโปรแกรมได้ (NODE_OPTIONS, PATH) ต้องโชว์ด้วย
 h('desk:mcpGet', () => ({ config: settings.mcp || '', log: mcpLog }));
 h('desk:mcpSet', async (_, text) => {
-  const cfg = JSON.parse(text || '{}'), list = Object.entries(cfg.mcpServers || {}).map(([n, c]) => `• ${n}: ${c.command} ${(c.args || []).join(' ')}`).join('\n');
-  if (list) { const a = await dialog.showMessageBox(web, { type: 'warning', title: 'ยืนยันการตั้งค่า MCP', message: 'แอปจะรันโปรแกรมเหล่านี้ในเครื่องของคุณ', detail: list.slice(0, 2000), buttons: ['บันทึก', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response !== 0) return false; }
+  const cfg = JSON.parse(text || '{}'), list = Object.entries(cfg.mcpServers || {}).map(([n, c]) => `• ${n}: ${c.command} ${(c.args || []).join(' ')}${envLine(c)}`).join('\n');
+  if (list.length > 4000) throw new Error('รายการ MCP ยาวเกินกว่าจะแสดงให้ยืนยันครบ ลดจำนวนหรือความยาวคำสั่ง'); // ไม่ตัดรายการ: ทุกโปรแกรมที่จะรันต้องเห็นก่อนกดบันทึก
+  if (list) { const a = await dialog.showMessageBox(web, { type: 'warning', title: 'ยืนยันการตั้งค่า MCP', message: 'แอปจะรันโปรแกรมเหล่านี้ในเครื่องของคุณ', detail: list, buttons: ['บันทึก', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response !== 0) return false; }
   settings.mcp = text ? JSON.stringify(cfg, null, 2) : ''; save(); await mcp?.close(); mcp = null; mcpLog.length = 0; return true;
 });
 h('desk:mcpTools', async () => hasMcp() ? (await mcpUp()).tools.map(t => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) : []);
@@ -362,6 +364,7 @@ const agentFile = sid => path.join(app.getPath('userData'), 'agents', sid.replac
 const agentSave = a => { try { fs.mkdirSync(path.dirname(agentFile(a.sid)), { recursive: true }); fs.writeFileSync(agentFile(a.sid), JSON.stringify({ root: a.ws.root, messages: a.messages.slice(-400) })); } catch { /* ดิสก์เต็ม/สิทธิ์: ยังทำงานต่อได้ แค่ไม่จำหลังปิดแอป */ } };
 const agentLoad = sid => { try { return JSON.parse(fs.readFileSync(agentFile(sid), 'utf8')); } catch { return null; } };
 h('desk:agentNeedKey', () => !settings.key);
+h('desk:agentClearKey', () => { settings.key = ''; save(); return true; }); // ออกจากระบบที่เว็บ: คนถัดไปที่ล็อกอินต้องได้ key ของตัวเอง ไม่ใช่ของบัญชีก่อนหน้า
 h('desk:agentSetKey', (_, key) => { if (!/^sk-(astra|kyber)-[0-9a-f]+$/.test(String(key))) return false; settings.key = String(key); save(); return true; });
 h('desk:agentLive', async (_, sid) => { const a = agents.get(String(sid)); return a?.browser ? await a.browser.live().catch(() => null) : null; }); // จอสดของเบราว์เซอร์ซ่อน + เมาส์ของแต่ละ agent
 h('desk:agentStop', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); return true; });
@@ -369,7 +372,8 @@ h('desk:agentSteer', (_, sid, text, images) => { const a = agents.get(String(sid
 h('desk:agentUndo', async (_, sid, step) => { const a = agents.get(String(sid)); return a?.ws ? await (step != null ? a.ws.undoTo(+step) : a.ws.undo()) : []; });
 h('desk:agentAnswer', (_, sid, id, text) => { const a = agents.get(String(sid)), f = a?.asks?.get(String(id)); if (!f) return false; a.asks.delete(String(id)); f(String(text ?? '').slice(0, 4000)); return true; });
 // เปิดไฟล์ผลลัพธ์ที่ Agent ทำ (เฉพาะในโฟลเดอร์งาน) ด้วยโปรแกรมของเครื่อง
-h('desk:agentOpen', async (_, k, p) => { const r = rootOf(k || 'chat'), f = path.resolve(r, String(p || '.')); if (f !== r && !f.startsWith(r + path.sep)) throw new Error('ไฟล์อยู่นอกโฟลเดอร์งาน'); const e = await shell.openPath(f); if (e) throw new Error(e); return true; });
+const RUNNABLE = /\.(exe|com|scr|pif|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|lnk|url|reg|jar|cpl|dll|appref-ms|application|sh|command|desktop|appimage|app|scpt|py|pyw)$/i;
+h('desk:agentOpen', async (_, k, p) => { const r = rootOf(k || 'chat'), f = path.resolve(r, String(p || '.')); if (f !== r && !f.startsWith(r + path.sep)) throw new Error('ไฟล์อยู่นอกโฟลเดอร์งาน'); if (RUNNABLE.test(f)) { shell.showItemInFolder(f); return true; } const e = await shell.openPath(f); if (e) throw new Error(e); return true; }); // ไฟล์ที่รันได้: เปิดโฟลเดอร์ให้ดูแทน ไม่รันให้
 h('desk:agentReset', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); a?.remote?.stop(); agents.delete(String(sid)); try { fs.rmSync(agentFile(String(sid)), { force: true }); } catch { /* ไม่มีไฟล์ */ } return true; });
 h('desk:agentCommands', async (_, k) => [...await projectCommands(rootOf(k || 'chat')), ...Object.values(settings.plugins || {}).flatMap(p => p.commands || [])]);
 // ---------- ปลั๊กอิน (แบบ Claude Code): ชุด MCP server + คำสั่งลัด + กติกา + hook ติดตั้งจากแคตตาล็อกของเว็บหรือลิงก์ manifest ----------
@@ -378,7 +382,7 @@ h('desk:pluginInstall', async (_, src, envValues = {}) => {
   let m = src;
   if (typeof src === 'string') { if (!/^https:\/\//.test(src)) throw new Error('ต้องเป็นลิงก์ https ของไฟล์ manifest (.json)'); const r = await fetch(src, { signal: AbortSignal.timeout(15e3) }); if (!r.ok) throw new Error('โหลด manifest ไม่ได้ HTTP ' + r.status); m = await r.json(); }
   const p = cleanPlugin(m);
-  const what = [...Object.entries(p.mcpServers).map(([n, c]) => `• MCP ${n}: ${c.command} ${c.args.join(' ')}`), p.hooks ? `• รันหลังแก้ไฟล์ทุกครั้ง: ${p.hooks.after_edit}` : '', p.commands.length ? `• คำสั่งลัด: ${p.commands.map(c => '/' + c.name).join(' ')}` : '', p.rules ? '• เพิ่มกติกาให้ Agent' : ''].filter(Boolean).join('\n');
+  const what = [...Object.entries(p.mcpServers).map(([n, c]) => `• MCP ${n}: ${c.command} ${c.args.join(' ')}${envLine(c)}`), p.hooks ? `• รันหลังแก้ไฟล์ทุกครั้ง: ${p.hooks.after_edit}` : '', p.commands.length ? `• คำสั่งลัด: ${p.commands.map(c => '/' + c.name).join(' ')}` : '', p.rules ? '• เพิ่มกติกาให้ Agent' : ''].filter(Boolean).join('\n');
   const r = await dialog.showMessageBox(web, { type: Object.keys(p.mcpServers).length || p.hooks ? 'warning' : 'question', title: 'ติดตั้งปลั๊กอิน', message: `ติดตั้ง "${p.title}"?`, detail: `${p.description}\n\n${what}\n\nโปรแกรมด้านบนจะรันในเครื่องคุณเมื่อ Agent ทำงาน ติดตั้งเฉพาะปลั๊กอินที่เชื่อถือได้`, buttons: ['ติดตั้ง', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true });
   if (r.response !== 0) return false;
   p.envValues = Object.fromEntries(p.envAsk.map(k => [k, String(envValues?.[k] ?? '').slice(0, 500)]));
@@ -424,13 +428,8 @@ async function htmlToPdf(html) {
   try { await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)); return await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } }); } finally { w.destroy(); }
 }
 // Connector ออนไลน์ (Remote MCP ที่เชื่อมบนเว็บ) ผ่านเซิร์ฟเวอร์: token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่อง
-let rmcpCache = { at: 0, tools: [] }, mlist = { at: 0, data: [] };
+let mlist = { at: 0, data: [] };
 const modelList = async () => { if (Date.now() - mlist.at < 10 * 60e3 && mlist.data.length) return mlist.data; const r = await fetch(SITE + '/v1/models', { headers: { authorization: 'Bearer ' + settings.key } }); const d = r.ok ? await r.json() : {}; mlist = { at: Date.now(), data: d.data || [] }; return mlist.data; };
-async function remoteTools() {
-  if (Date.now() - rmcpCache.at < 5 * 60e3) return rmcpCache.tools;
-  const r = await fetch(SITE + '/v1/mcp/tools', { headers: { authorization: 'Bearer ' + settings.key } }).catch(() => null), d = r?.ok ? await r.json().catch(() => ({})) : {};
-  rmcpCache = { at: Date.now(), tools: (d.tools || []).slice(0, 60).map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) }; return rmcpCache.tools;
-}
 const remoteCall = async (name, args) => { const r = await fetch(SITE + '/v1/mcp/call', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ name, args }) }); const d = await r.json().catch(() => ({})); return d.text ?? ('Error: ' + (d.error?.message_th || d.error?.message || 'HTTP ' + r.status)); };
 // จับภาพหน้าเว็บ (เช่น dev server) ในหน้าต่างซ่อน ให้ Agent ตรวจ UI ด้วยตา
 async function shotUrl(url, width, wait = 1500) {
@@ -439,7 +438,7 @@ async function shotUrl(url, width, wait = 1500) {
   try { const res = w.loadURL(url).catch(x => logs.push('[load] ' + x.message)); await Promise.race([res, new Promise((_, no) => setTimeout(() => no(new Error('โหลดหน้าเว็บไม่ทันใน 20 วินาที')), 20e3))]); await new Promise(ok => setTimeout(ok, wait)); const img = await w.webContents.capturePage(), jpg = img.resize({ width: Math.min(width, 1280) }).toJPEG(75); const canvases = await w.webContents.executeJavaScript('document.querySelectorAll("canvas").length').catch(() => null), layout = await w.webContents.executeJavaScript(LAYOUT_PROBE).catch(() => []); return { image: 'data:image/jpeg;base64,' + jpg.toString('base64'), logs, bytes: jpg.length, canvases, layout, width }; }
   finally { w.destroy(); }
 }
-h('desk:agentRun', (e, o = {}) => runTask(o, e.sender));
+h('desk:agentRun', (e, o = {}) => runTask({ ...o, preApproved: false }, e.sender)); // preApproved ใช้ได้เฉพาะงานที่แอปสั่งเอง (มือถือ / คิว) หน้าเว็บตั้งเองไม่ได้
 async function runTask(o = {}, sender) {
   if (!settings.key) throw new Error('ยังไม่ได้เชื่อม API key ของแอป');
   const sid = String(o.sid || '').slice(0, 80), mode = MODES.includes(o.mode) ? o.mode : 'ask', model = String(o.model || '').slice(0, 120), root = rootOf(o.slot || 'chat');
@@ -463,10 +462,11 @@ async function runTask(o = {}, sender) {
     const saved = agentLoad(sid);
     a = { sid, messages: saved && path.resolve(saved.root) === path.resolve(root) ? saved.messages : [], mode, inbox: [] };
     // hooks ในโฟลเดอร์ (.astra/hooks.json) = คำสั่งที่จะรันเองหลังแก้ไฟล์ → ต้องยืนยันครั้งแรกต่อโฟลเดอร์/เนื้อหา
-    let hooks = await projectHooks(root) || Object.values(settings.plugins || {}).find(p => p.hooks)?.hooks || null; // hook ของปลั๊กอินยืนยันแล้วตอนติดตั้ง
-    if (hooks && !Object.values(settings.plugins || {}).some(p => p.hooks?.after_edit === hooks.after_edit) && settings.trustedHooks?.[path.resolve(root)] !== hooks.after_edit) {
-      const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้รันคำสั่งนี้เองทุกครั้งหลัง Agent แก้ไฟล์?', detail: hooks.after_edit, buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
-      if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: hooks.after_edit }; save(); } else hooks = null;
+    const ph = await projectHooks(root), sig = ph && [ph.after_edit, ph.before_bash].filter(Boolean).join('\n'); // จำทั้งสองคำสั่ง: แก้ไฟล์ hooks.json ทีหลังต้องยืนยันใหม่
+    let hooks = ph || Object.values(settings.plugins || {}).find(p => p.hooks)?.hooks || null; // hook ของปลั๊กอินยืนยันแล้วตอนติดตั้ง
+    if (ph && settings.trustedHooks?.[path.resolve(root)] !== sig) {
+      const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้ Agent รันคำสั่งของโปรเจกต์นี้เอง?', detail: [ph.after_edit && 'หลังแก้ไฟล์ทุกครั้ง: ' + ph.after_edit, ph.before_bash && 'ก่อนรันคำสั่งทุกครั้ง: ' + ph.before_bash].filter(Boolean).join('\n'), buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
+      if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: sig }; save(); } else hooks = null;
     }
     a.ws = new Workspace(root, { hooks, ask: req => approve(a, req), browse: async x => await browseTermsOk() ? (a.browser ||= createBrowsers({ BrowserWindow })).run(x) : { text: BROWSE_TERMS.refused }, onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
@@ -489,7 +489,7 @@ async function runTask(o = {}, sender) {
   // ข้อความผู้ใช้: แนบรูป (ภาพหน้าจอ) และเนื้อหาไฟล์ที่อ้างด้วย @พาธ (เฉพาะในโฟลเดอร์งาน สูงสุด 5 ไฟล์)
   let text = String(o.text || '').slice(0, 100000);
   const refs = [...new Set([...text.matchAll(/(?:^|\s)@([\w./\\-]+)/g)].map(m => m[1]))].slice(0, 5);
-  for (const p of refs) { const f = path.resolve(a.ws.root, p); if (f.startsWith(a.ws.root) && fs.existsSync(f) && fs.statSync(f).isFile() && fs.statSync(f).size < 300e3) text += `\n\n[ไฟล์ ${p}]\n${fs.readFileSync(f, 'utf8').slice(0, 30000)}`; }
+  for (const p of refs) { const f = path.resolve(a.ws.root, p); if (f.startsWith(a.ws.root + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile() && fs.statSync(f).size < 300e3) text += `\n\n[ไฟล์ ${p}]\n${fs.readFileSync(f, 'utf8').slice(0, 30000)}`; }
   if (!a.rbxOn && settings.robloxToken && (ROBLOX_RE.test(text) || rbxUp()?.connected())) { a.rbxOn = true; text += `\n\n[Kyber skill]\n${ROBLOX_SKILL}${rbx?.connected() ? `\n(Roblox Studio is connected now: place "${rbx.place()}")` : '\n(Roblox Studio is not connected yet: if the roblox tool says so, ask the user to open Studio with the Kyber Studio plugin and allow 127.0.0.1.)'}`; } // งาน Roblox: ใส่สกิลครั้งแรก
   a.skillsLoaded ||= new Set(a.threeOn ? ['threejs'] : []); if (a.rbxOn) a.skillsLoaded.add('roblox'); text += skillsFor(text, a.skillsLoaded); a.threeOn = a.skillsLoaded.has('threejs'); // สกิลที่ตรงกับคำสั่ง (ภาพ / 3D): ใส่ครั้งแรกที่เจอ ที่เหลือโหลดด้วยเครื่องมือ skill // งาน 3D: ใส่สกิล Three.js ครั้งแรกที่เจอ (ไม่ใส่ซ้ำทุกข้อความ)
   if (o.style === 'work') text += '\n\n[โหมดงานทั่วไป] ผู้ใช้ไม่ใช่โปรแกรมเมอร์: อธิบายด้วยภาษาง่าย ไม่โชว์โค้ดถ้าไม่จำเป็น ทำผลลัพธ์เป็นไฟล์ที่เปิดใช้ได้เลย (Word/Excel/PowerPoint/PDF ด้วย make_document) บอกชื่อไฟล์ที่ได้ตอนจบ ถามด้วย ask_user เมื่อข้อมูลไม่พอ';
@@ -749,7 +749,8 @@ else {
   app.on('second-instance', (_, argv) => { const p = deepPath(argv); if (p && web) web.loadURL(SITE + p); show(); });
   app.on('open-url', (e, u) => { e.preventDefault(); const p = deepPath([u]); if (web && p) { web.loadURL(SITE + p); show(); } else settings.openPath = p; }); // macOS
   app.whenReady().then(() => {
-    settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม screenOk = process.platform === 'win32' && settings.screenAlways === true;
+    settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม
+    screenOk = process.platform === 'win32' && settings.screenAlways === true;
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)

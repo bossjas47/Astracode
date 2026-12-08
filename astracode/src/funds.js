@@ -30,7 +30,7 @@ export async function fundAccounts(env, now = Date.now(), kf = null) {
     const dom = domainOf(name, f), legacy = f.keys?.length ? f.keys : [name];
     const ms = dom ? models.filter(m => hostMatch(hostOf(m.u), dom)) : models.filter(m => legacy.includes(m.k));
     const ids = JSON.stringify(ms.map(m => m.id)), keys = [...new Set(ms.map(m => m.k).filter(Boolean))];
-    const r = await env.DB.prepare(`SELECT COALESCE(SUM(CASE WHEN created_at>?2 THEN cost END),0) after, COALESCE(SUM(CASE WHEN created_at>=?3 THEN cost END),0) d3, COALESCE(SUM(cost),0) d7
+    const r = await env.DB.prepare(`SELECT COALESCE(SUM(CASE WHEN created_at>?2 THEN cost END),0) after, COALESCE(SUM(CASE WHEN created_at>=?3 THEN cost END),0) d3, COALESCE(SUM(CASE WHEN created_at>=?4 THEN cost END),0) d7
       FROM usage WHERE model_id IN (SELECT value FROM json_each(?1)) AND created_at>=MIN(?2, ?4)`).bind(ids, f.at || 0, now - 3 * DAY, now - 7 * DAY).first();
     const rate = f.rate > 0 ? f.rate : 1, left = (+f.credits || 0) - r.after * rate; // เครดิต (บาท × rate)
     const perDay = Math.max(r.d3 / 3, r.d7 / 7); // บาท/วัน · ใช้ค่าที่สูงกว่าเพื่อไม่ให้เตือนช้า

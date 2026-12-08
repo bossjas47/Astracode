@@ -246,5 +246,5 @@ test('local chat cache keeps the 20 newest answered chats and is wiped on logout
   k.kcPut(21, [{ role: 'assistant', content: 'x'.repeat(4e5) }]); assert.equal(k.kcRaw(21), null, 'a very large chat is not cached');
   k.setMe({ email: 'b@x.test' }); k.kcOwner(); assert.equal(k.kcRaw(20), null, 'another account never sees the previous cache');
   k.kcPut(5, done); k.kcClear(); assert.equal([...store.keys()].filter(x => x.startsWith('kc:')).length, 0);
-  assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\); me = null; kcClear\(\)/); assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
+  assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\);\n  me = null; kcClear\(\);/); assert.match(app, /disablePush\(\)\.catch[\s\S]{0,120}clearKey\?\.\(\)/); // ออกจากระบบ: ปิดแจ้งเตือน + ล้าง key แอปคอม ก่อนล้างแคช assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
 });

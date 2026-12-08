@@ -387,7 +387,7 @@ function runPyChat(block) {
   w.onmessage = e => { const d = e.data;
     if (d.status && !txt) pre.textContent = d.status;
     if (d.out != null || d.err) { txt += (d.out ?? d.err) + '\n'; pre.textContent = txt.slice(-20000); pre.classList.toggle('muted', false); }
-    if (d.img) out.insertAdjacentHTML('beforeend', `<img src="data:image/png;base64,${d.img}" alt="กราฟ">`);
+    if (d.img && /^[A-Za-z0-9+/=]+$/.test(d.img)) out.insertAdjacentHTML('beforeend', `<img src="data:image/png;base64,${d.img}" alt="กราฟ">`);
     if (d.done) { clearTimeout(kill); if (!txt && !out.querySelector('img')) pre.textContent = 'รันเสร็จ (ไม่มีผลลัพธ์ ลองใส่ print())'; }
   };
   w.postMessage({ files: [...[...files].map(([path, content]) => ({ path, content })), { path: '__main__.py', content: code }], main: '__main__.py' });
@@ -435,7 +435,6 @@ function openCanvas(code) {
 
 // คำทักหน้าแชตว่าง: สุ่มทุกครั้งที่เปิด
 const HELLO = ['วันนี้ให้ช่วยอะไรดี?', 'เริ่มจากเรื่องที่อยากทำได้เลย', 'ถามอะไรก็ได้', 'พร้อมช่วยแล้ว']; // เดิมเป็นอังกฤษล้วนบนเว็บภาษาไทย (English ยังแปลให้ผ่าน i18n-en.js)
-const isNewbie = () => { try { return !localStorage.getItem('sent1'); } catch { return false; } };
 // โมเดลสำรองเมื่อคำตอบแรกล้ม: ตัวที่ใช้ได้ในแพลน ไม่ใช่ตัวที่เพิ่งล้ม ถูกสุดก่อน (เดิมมีแค่ปุ่ม Try again: ผู้ใช้ใหม่ 13% ส่งข้อความแรกแล้วไม่ได้คำตอบเลย)
 const altModel = (failedName, cur) => (me?.models || []).filter(x => !x.locked && x.id !== cur?.id && x.name !== failedName && !/image|video|tts|embed/i.test(x.name + ' ' + (x.provider || ''))).sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1))[0] || null;
 // ป้ายโมเดลบนแถบหัว: ชื่อ + สถานะจริงจากหน้าสถานะระบบ (โหลดทุก 5 นาที) · แตะ = เปิดหน้าเลือกโมเดล
@@ -724,7 +723,6 @@ function voiceFeed(text, done) {
   }
   if (done) { chat.vdone = true; if (!chat.vpend) voiceListen(); }
 }
-const voiceSpeak = text => { chat.vpos = 0; chat.vpend = 0; voiceFeed(text, true); };
 function voiceReset() { chat.vpos = 0; chat.vpend = 0; chat.vdone = false; try { speechSynthesis?.cancel(); } catch { /* ไม่มี */ } }
 function toggleVoice() {
   if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return toast('เบราว์เซอร์นี้ไม่รองรับโหมดเสียง ลอง Chrome หรือ Safari', 'bad');
@@ -1349,7 +1347,7 @@ async function toAgent(prompt) {
 }
 function msgHTML(m, i, isNew) {
   if (m.role === 'user' && m.content.startsWith(APPR_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('check', 'sm')} ผลจากเครื่องมือที่อนุญาต</summary><pre>${esc(m.content.slice(APPR_RES.length).trim())}</pre></details></div>`;
-  if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).trim())}</pre></details></div>`;
+  if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${esc(d)}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user' && m.content.startsWith(PC_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('folder', 'sm')} ผลจากเครื่อง</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PC_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
@@ -2144,7 +2142,7 @@ function toolCards(m, i, files, py, asks = []) {
   if (!files.length && !py.length && !m.pyOut && !asks.length) return '';
   const fileBtn = (f, k) => `<button type="button" class="dl-card" data-dl="${i}:${k}">${ic('download', 'sm')}<span><b>${esc(f.name)}</b><small>${{ xlsx: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF (พิมพ์/บันทึก)', md: 'Markdown', txt: 'ข้อความ', html: 'HTML', json: 'JSON' }[f.name.split('.').pop().toLowerCase()] || 'ไฟล์'} · กดเพื่อดาวน์โหลด</small></span></button>`;
   const pyBox = code => `<details class="pyrun"><summary>${ic('terminal', 'sm')} Python ${m.pyOut ? '' : '· กำลังรอรัน'}</summary><pre><code>${esc(code)}</code></pre></details>`;
-  const out = m.pyOut ? `<div class="pyout"><pre>${esc(m.pyOut.text)}</pre>${m.pyOut.imgs.map(d => `<img src="${d}" alt="กราฟจาก Python">`).join('')}</div>` : '';
+  const out = m.pyOut ? `<div class="pyout"><pre>${esc(m.pyOut.text)}</pre>${m.pyOut.imgs.map(d => `<img src="${esc(d)}" alt="กราฟจาก Python">`).join('')}</div>` : '';
   return `<div class="tool-cards">${files.map(fileBtn).join('')}${py.map(pyBox).join('')}${out}${asks.map(a => approveHTML(a, i)).join('')}</div>`;
 }
 // สร้างไฟล์ในเบราว์เซอร์: Excel ด้วย SheetJS, Word = HTML เปิดใน Word (.doc), PDF = หน้าพิมพ์ (บันทึกเป็น PDF), ที่เหลือเป็นข้อความ
@@ -2213,7 +2211,7 @@ async function pyRun(ai) {
     ai.pyOut.text = 'กำลังรัน Python ในเบราว์เซอร์…'; renderAll();
     let out = ''; const imgs = [], outs = [], w = new Worker('/pyworker.js');
     const end = extra => { clearTimeout(t); w.terminate(); ok({ out: out + (extra || ''), imgs, outs }); }, t = setTimeout(() => end('\n[หยุด: รันนานเกิน 90 วินาที]'), 90e3);
-    w.onmessage = e => { const d = e.data; if (d.outFile) outs.push(d.outFile); if (d.out != null) out += d.out + '\n'; if (d.err) out += d.err + '\n'; if (d.img) imgs.push(d.img.startsWith('data:') ? d.img : 'data:image/png;base64,' + d.img); if (d.status) { ai.pyOut.text = d.status; renderAll(); } if (d.done) end(); };
+    w.onmessage = e => { const d = e.data; if (d.outFile) outs.push(d.outFile); if (d.out != null) out += d.out + '\n'; if (d.err) out += d.err + '\n'; if (d.img) { const b = String(d.img).replace(/^data:image\/png;base64,/, ''); if (/^[A-Za-z0-9+/=]+$/.test(b)) imgs.push('data:image/png;base64,' + b); } /* โค้ด Python ส่งข้อความจาก worker เองได้: รับเฉพาะ base64 (กันแทรก HTML ผ่าน src) */ if (d.status) { ai.pyOut.text = d.status; renderAll(); } if (d.done) end(); };
     w.onerror = e => end('\nError: ' + (e.message || 'โหลด Python ไม่สำเร็จ'));
     w.postMessage({ files: [...files, { path: 'main.py', content: code }], main: 'main.py' });
   });
@@ -2532,27 +2530,6 @@ async function mdPdf(src, name, raw = false) {
 // ---------- โหมดงาน (แบบ Kyber Harness): สั่งงานใหญ่ครั้งเดียว AI วางแผน (checklist) แล้วทำเองจนจบบนเซิร์ฟเวอร์ แม้ปิดหน้าเว็บ · ผลงานอยู่ใน "โฟลเดอร์งาน" ----------
 const isTask = () => !!(chat.taskNew && !chat.id) || !!chat.chats?.find(c => c.id === chat.id)?.task || chat.taskId === chat.id && !!chat.id;
 const taskTodoHTML = m => m.todos?.length && !m.agent ? `<div class="task-todo"><b>${ic('check', 'sm')} แผนงาน · ${m.todos.filter(x => x.status === 'completed').length}/${m.todos.length}</b>${m.todos.map(x => `<div class="tt ${x.status}">${x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '●' : '○'} ${esc(x.content)}</div>`).join('')}</div>` : '';
-const TASK_TPL = [
-  ['sheet', 'ปิดยอดรายเดือน', 'สรุปยอดขาย/รายจ่ายจากไฟล์ที่แนบ ทำ Excel สรุปรายเดือน (มีสูตรรวม กำไร % เติบโต) และรายงาน Word 1 หน้า สรุปตัวเลขสำคัญและข้อสังเกต'],
-  ['filetext', 'ใบเสนอราคา', 'ทำใบเสนอราคาเป็น Excel จากรายการสินค้าในไฟล์/ข้อความนี้ (ราคาต่อหน่วย จำนวน รวม ส่วนลด VAT 7% ยอดสุทธิ เป็นสูตร) และ PDF ส่งลูกค้า'],
-  ['msg', 'สรุปประชุม', 'สรุปบันทึกประชุมที่แนบเป็น Word: ประเด็นหลัก มติ งานที่ต้องทำ (ใคร ทำอะไร ภายในเมื่อไร) เป็นตาราง'],
-  ['layers', 'สไลด์นำเสนอ', 'ทำสไลด์ PowerPoint 8-10 หน้าจากเนื้อหา/ไฟล์ที่แนบ มีหน้าปก สรุปตัวเลขเป็นตาราง และหน้าสรุปข้อเสนอแนะ พร้อมโน้ตผู้พูด'],
-  ['pie', 'วิเคราะห์ข้อมูล', 'วิเคราะห์ข้อมูลในไฟล์ Excel/CSV ที่แนบ ด้วย Python: หาแนวโน้ม กลุ่มที่ขายดี/แย่ ค่าผิดปกติ ทำกราฟ แล้วสรุปเป็นรายงาน Word และ Excel ตารางสรุป'],
-  ['users', 'งาน HR', 'จากข้อมูลพนักงานที่แนบ ทำตารางเงินเดือน/วันลาเป็น Excel (มีสูตร) และร่างประกาศหรือจดหมายถึงพนักงานเป็น Word'],
-  ['mail', 'ตอบอีเมลลูกค้า', 'อ่านอีเมล/ข้อความลูกค้าที่แนบ จัดกลุ่มตามเรื่อง ร่างคำตอบแต่ละฉบับอย่างสุภาพ และทำตารางสรุปใน Excel'],
-];
-function taskSheet() {
-  sheet('งานใหม่ · AI ทำให้จนจบ', `<div class="sheet-form">
-    <p class="sheet-msg">สั่งงานครั้งเดียว AI จะวางแผน ทำทีละขั้น และส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF ในโฟลเดอร์งาน · ปิดหน้าเว็บได้ เสร็จแล้วแจ้งเตือน</p>
-    <div class="task-tpl">${TASK_TPL.map(([i, n], k) => `<button type="button" data-tt="${k}">${ic(i, 'sm')}<span>${esc(n)}</span></button>`).join('')}</div>
-    <textarea id="taskt" rows="5" placeholder="อธิบายงานที่ต้องการ เช่น &quot;รวมยอดขาย 3 สาขาจากไฟล์ที่แนบ ทำ Excel สรุป + รายงาน Word&quot;"></textarea>
-    <small class="muted">แนบไฟล์ได้หลังกดเริ่ม (ปุ่ม + ในช่องพิมพ์) หรือแนบก่อนเปิดหน้านี้ · ใช้ลิมิตตามปกติ ทำได้สูงสุด 40 ขั้นต่อครั้ง</small>
-    <button type="button" class="btn blue" id="taskgo">${ic('play', 'sm')} เริ่มงาน</button></div>`, (d, close) => {
-    d.querySelector('.task-tpl').onclick = e => { const b = e.target.closest('[data-tt]'); if (b) { d.querySelector('#taskt').value = TASK_TPL[+b.dataset.tt][2]; d.querySelector('#taskt').focus(); } };
-    d.querySelector('#taskgo').onclick = () => { const v = d.querySelector('#taskt').value.trim(); if (!v) return toast('พิมพ์งานที่ต้องการก่อน', 'bad');
-      const keepF = chat.files, keepI = chat.images; close(); openChat(null); chat.files = keepF || []; chat.images = keepI || []; chat.taskNew = true; drawThumbs?.(); $('#t').value = v; send().then(() => { chat.taskId = chat.id; chat.taskNew = false; const c = chat.chats?.find(x => x.id === chat.id); if (c) c.task = 1; head(); }); };
-  });
-}
 async function taskFolder(cid) {
   const L = await api('/files?chat_id=' + cid).catch(() => []);
   sheet('โฟลเดอร์งาน', `<div class="sheet-form">${L.length ? L.map(f => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-tfo="${f.id}" style="flex:1;text-align:left;color:inherit">${ic(ufIcon(f.name), 'sm')} <b>${esc(f.name)}</b><br><small class="muted">${ufLabel(f.name)} · v${f.ver} · ${when(f.updated_at)}</small></button></div>`).join('') + `<button type="button" class="btn blue" id="tfzip">${ic('download', 'sm')} ดาวน์โหลดทั้งหมด (.zip)</button>` : '<p class="muted">ยังไม่มีไฟล์ · ไฟล์ที่ AI สร้างหรือไฟล์ Excel/Word ที่แนบในงานนี้จะมาอยู่ที่นี่</p>'}</div>`, (d, close) => {

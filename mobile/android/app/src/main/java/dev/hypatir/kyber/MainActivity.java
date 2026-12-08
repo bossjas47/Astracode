@@ -67,6 +67,8 @@ public class MainActivity extends BridgeActivity {
             ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (l != null) uris.addAll(l);
         }
+        // รับเฉพาะ content:// (แอปอื่นส่ง file:// ชี้ไฟล์ภายในของแอปเราให้อัปโหลดเองไม่ได้)
+        for (int i = uris.size() - 1; i >= 0; i--) if (!"content".equals(uris.get(i).getScheme())) uris.remove(i);
         in.setAction(Intent.ACTION_MAIN); // หมุนจอ/เปิดแอปซ้ำ ไม่ส่งของเดิมอีกรอบ
         new Thread(() -> {
             String go = null;

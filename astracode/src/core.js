@@ -8,7 +8,6 @@ import { EX_TABLES } from './extract.js';
 import { event, getSettings, mail, mailBox, origin } from './billing.js';
 import { projects } from './projects.js';
 import { admin } from './admin.js';
-import { CSP, sandboxed } from './worker.js';
 import { totpOk } from './user.js';
 import { v1 } from './api.js';
 import { status } from './jobs.js';

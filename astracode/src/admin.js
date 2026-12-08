@@ -160,6 +160,7 @@ export async function admin(req, env, path, url, me) {
     if (!p) return err('ไม่พบคำขอที่จัดการได้', 404);
     const fix = r[2] === 'approve' && p.kind === 'topup' ? +(await req.json().catch(() => ({}))).amount : 0; // เติมเงิน: แอดมินใส่ยอดตามสลิปจริง
     if (fix && !(fix > 0 && fix <= 50000)) return err('ยอดเงินไม่ถูกต้อง');
+    if (fix && me.role !== 'admin' && fix > Math.max(+p.amount || 0, +p.slip_amount || 0)) return err('ยอดที่สูงกว่ายอดในคำขอและในสลิป ต้องให้แอดมินหลักอนุมัติ', 403); // ทีมงาน support ใส่ยอดเกินสลิปเองไม่ได้
     if (fix) { p.amount = Math.round(fix * 100) / 100; await DB.prepare('UPDATE payments SET amount=? WHERE id=?').bind(p.amount, p.id).run(); }
     const upd = await DB.prepare(`UPDATE payments SET status=?, approved_at=?, review=NULL WHERE id=? AND ${from}`).bind(r[2] === 'approve' ? 'approved' : 'rejected', Date.now(), p.id).run().catch(e => { if (/UNIQUE/i.test(e.message)) return null; throw e; });
     if (!upd) return err('สลิปนี้ (เลขอ้างอิงเดียวกัน) ถูกอนุมัติกับรายการอื่นไปแล้ว', 409);
@@ -185,10 +186,11 @@ export async function admin(req, env, path, url, me) {
     if (!p) return err('คืนเงินได้เฉพาะรายการที่สำเร็จแล้ว', 404);
     await ctxAudit('refund payment', { id: p.id, amount: p.amount, user: p.user_id, wallet: !!b.wallet });
     const ref = 'payment#' + p.id;
-    if (p.kind === 'topup' || p.kind === 'pack') await walletAdd(env, p.user_id, -p.amount, 'refund', ref);
+    const viaWallet = p.kind === 'topup' || p.kind === 'pack'; // เงินของรายการนี้เข้า Wallet ไปแล้ว (แพ็ก: เข้าแล้วซื้อแพ็กทันที) · plan_id ของแพ็กคือ id แพ็ก ห้ามใช้ปิดแพลน
+    if (viaWallet && !(p.kind === 'pack' && b.wallet)) await walletAdd(env, p.user_id, -p.amount, 'refund', ref); // แพ็ก + คืนเป็นเครดิต = เงินอยู่ใน Wallet ตามเดิม
     const fb = p.kind === 'topup' && await DB.prepare("SELECT amount FROM wallet_tx WHERE user_id=? AND kind='first_bonus' AND ref=?").bind(p.user_id, ref).first(); // โบนัสเติมครั้งแรกของรายการนี้: คืนเงินแล้วต้องดึงโบนัสกลับด้วย
     if (fb?.amount > 0) await walletAdd(env, p.user_id, -fb.amount, 'refund', ref + ' (โบนัสเติมครั้งแรก)'); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว) · แพ็ก: เครดิตแพ็กที่ได้ไปยังอยู่ (แอดมินยกเลิกเองในหน้าผู้ใช้ได้)
-    else {
+    if (!viaWallet) {
       const now = Date.now(), pl = await DB.prepare('SELECT seats FROM plans WHERE id=?').bind(p.plan_id).first();
       if (pl?.seats > 1) await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run();
       else if (await multiOn(env) && (p.sub_id || await DB.prepare('SELECT 1 FROM subscriptions WHERE payment_id=?').bind(p.id).first().catch(() => null))) { // หลายแพลน: ปิดเฉพาะใบที่ซื้อด้วยรายการนี้ · รายการต่ออายุ = หักวันที่เพิ่มคืน
@@ -312,7 +314,8 @@ export async function admin(req, env, path, url, me) {
     if (M === 'PUT') await ctxAudit('update settings', Object.keys(await req.clone().json()));
     if (M === 'PUT') { const b = await req.json(); if (Object.keys(b).some(k => /key_name$/.test(k) && SYS_SECRET.test(String(b[k] || '')))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้'); const q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token', 'fcm_service_account'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
     const rows = (await DB.prepare('SELECT * FROM settings').all()).results;
-    return json({ ...Object.fromEntries(rows.filter(x => !['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account'].includes(x.key)).map(x => [x.key, x.value])), google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
+    const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
+    return json({ ...Object.fromEntries(rows.filter(x => !hide(x.key)).map(x => [x.key, x.value])), google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });
   }
   if (path.startsWith('/api/admin/tiktok')) { const { tiktokAdmin } = await import('./tiktok.js'); const r = await tiktokAdmin(req, env, path, ctxAudit); if (r) return r; }

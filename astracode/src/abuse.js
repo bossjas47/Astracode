@@ -32,26 +32,6 @@ export async function signalApi(req, env, u) {
 }
 
 const DAY = 864e5;
-// หา "วง" ของบัญชีที่โยงกับ uid นี้: ใช้ IP เต็มเดียวกัน หรือลายนิ้วมือเดียวกัน · คืนรายการ user_id พร้อมเหตุผลที่โยง
-export async function ringOf(env, uid, depth = 2) {
-  await ensure(env);
-  const seen = new Set([uid]), reasons = new Map(); // uid → Set(เหตุผล)
-  let frontier = [uid];
-  for (let d = 0; d < depth && frontier.length; d++) {
-    const ph = frontier.map(() => '?').join(',');
-    // บัญชีอื่นที่เคยใช้ IP เต็ม หรือ fp เดียวกับบัญชีในชั้นนี้
-    const rows = (await env.DB.prepare(
-      `SELECT DISTINCT b.user_id, CASE WHEN a.ip=b.ip AND a.ip IS NOT NULL AND a.ip<>'local' THEN 'ip:'||a.ip ELSE 'fp:'||a.fp END why
-       FROM account_signals a JOIN account_signals b ON ((a.ip=b.ip AND a.ip IS NOT NULL AND a.ip<>'local') OR (a.fp=b.fp AND a.fp IS NOT NULL AND length(a.fp)>=8))
-       WHERE a.user_id IN (${ph}) AND b.user_id NOT IN (${ph})`).bind(...frontier, ...frontier).all()).results;
-    const next = [];
-    for (const r of rows) { if (!reasons.has(r.user_id)) reasons.set(r.user_id, new Set()); reasons.get(r.user_id).add(r.why); if (!seen.has(r.user_id)) { seen.add(r.user_id); next.push(r.user_id); } }
-    frontier = next;
-  }
-  // บัญชีที่ผู้ใช้คนเดียวกันแนะนำ (referred_by) ก็นับว่าโยงกัน
-  return { ids: [...seen], reasons };
-}
-
 // ให้คะแนนความเสี่ยงของบัญชีกลุ่มหนึ่ง + สรุปธงเตือน (ใช้ทั้งในสแกนและหน้าเคส)
 export async function scoreGroup(env, ids) {
   if (!ids.length) return { score: 0, flags: [] };

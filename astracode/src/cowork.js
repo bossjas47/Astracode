@@ -326,7 +326,8 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
   if (path === '/v1/cowork/usage' && req.method === 'POST') { // เวลาเครื่องที่ใช้เรนเดอร์/ถอดไฟล์วิดีโอ → หักลิมิตตามต้นทุนจริง (แอป Desktop เรนเดอร์บนคอมลูกค้า ไม่ถูกหัก)
     const sec = Math.min(4 * 3600, Math.max(0, +(await req.json().catch(() => ({}))).seconds || 0)); if (!sec) return out({ ok: true });
     const plan = await planOf(env, k), cost = Math.round(sec * CW_SEC_COST * 10000) / 10000, now = Date.now(); await touchWindows(env, k.id, now, plan).catch(() => {});
-    await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'render')").bind(k.id, plan?.price > 0 ? plan.count_req ? reqUnits(plan, cost) : cost : 0, cost, now).run();
+    const subId = plan?._sub ? (plan._sub.sid ?? plan._sub.id) || null : null; // หลายแพลน: ผูกกับใบที่ใช้อยู่ ไม่งั้นใบที่ซื้อใหม่ไม่ถูกนับเวลาเรนเดอร์
+    await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,?,?,'render'${subId ? ',?' : ''})`).bind(k.id, plan?.price > 0 ? plan.count_req ? reqUnits(plan, cost) : cost : 0, cost, now, ...(subId ? [subId] : [])).run();
     return out({ ok: true, cost_thb: cost });
   }
   if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า (เพิ่มทีละข้อ · ซ้ำไม่บันทึก · เต็มแล้วตัดข้อเก่าสุด)

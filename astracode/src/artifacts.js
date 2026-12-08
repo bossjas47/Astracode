@@ -76,7 +76,7 @@ export function artPage(html, { share = false } = {}) {
 
 // หน้าแชร์สาธารณะ /a/:token: กรอบของเว็บเรา (ชื่อ · รายงาน · ทำแบบนี้ให้ฉัน) + iframe โหลดเนื้อหาจริงที่ /a/:token/raw (sandbox)
 export async function artShell(env, token) {
-  const a = await env.DB.prepare('SELECT title FROM artifacts WHERE share_token=?').bind(token).first();
+  const a = await env.DB.prepare('SELECT a.title FROM artifacts a JOIN users u ON u.id=a.user_id WHERE a.share_token=? AND u.banned=0').bind(token).first(); // บัญชีถูกแบน: ลิงก์แชร์ปิดตาม (แบบเดียวกับ Kyber Sites)
   if (!a) return new Response('ไม่พบหน้านี้ หรือเจ้าของปิดการแชร์แล้ว', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex' } });
   const t = esc(a.title);
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${t} · สร้างด้วย Kyber</title>
@@ -105,7 +105,7 @@ export async function artAdmin(req, env, path, M) {
   return null;
 }
 export async function artPublic(env, token) {
-  const a = await env.DB.prepare('SELECT id, ver, share_ver FROM artifacts WHERE share_token=?').bind(token).first();
+  const a = await env.DB.prepare('SELECT a.id, a.ver, a.share_ver FROM artifacts a JOIN users u ON u.id=a.user_id WHERE a.share_token=? AND u.banned=0').bind(token).first();
   if (!a) return new Response('ไม่พบหน้านี้ หรือเจ้าของปิดการแชร์แล้ว', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex' } });
   const v = await env.DB.prepare('SELECT html FROM artifact_versions WHERE artifact_id=? AND ver<=? ORDER BY ver DESC LIMIT 1').bind(a.id, a.share_ver || a.ver).first();
   return artPage(v?.html || '', { share: true });

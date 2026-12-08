@@ -115,7 +115,8 @@ export async function discover(url) {
   if (!as) { const o = new URL(issuer).origin; as = { issuer: o, authorization_endpoint: o + '/authorize', token_endpoint: o + '/token', registration_endpoint: o + '/register', guessed: true }; }
   if (!as.authorization_endpoint || !as.token_endpoint) throw userErr('ผู้ให้บริการนี้ไม่ได้บอกวิธีล็อกอิน (OAuth) ไว้ ลองวาง token แทน');
   for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) if (as[k] && !isSafeMcpUrl(as[k])) throw userErr('ที่อยู่ล็อกอินของผู้ให้บริการไม่ปลอดภัย');
-  return { resource: meta?.resource || url, issuer: as.issuer || issuer, as, scope: (meta?.scopes_supported || []).join(' ') || '' };
+  const own = (() => { try { return new URL(as.issuer).origin === new URL(issuer).origin; } catch { return false; } })(); // issuer ที่ metadata อ้างต้องเป็น origin เดียวกับที่ดึงมา (RFC 8414 §3.3) ไม่งั้นเว็บอื่นเขียนทับ client ของผู้ให้บริการจริงในแคชได้
+  return { resource: meta?.resource || url, issuer: own ? as.issuer : issuer, as, scope: (meta?.scopes_supported || []).join(' ') || '' };
 }
 // ลงทะเบียนแอปกับ auth server ครั้งเดียวต่อผู้ให้บริการ (Dynamic Client Registration) แล้วใช้ซ้ำทุกผู้ใช้
 async function clientFor(env, d, redirect, conn) {

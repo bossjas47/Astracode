@@ -95,7 +95,8 @@ export async function schedApi(req, env, u, path, M) {
   const m = path.match(/^\/api\/schedules\/(\d+)(\/run)?$/); if (!m) return err('not found', 404);
   const s = await DB.prepare('SELECT * FROM schedules WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!s) return err('ไม่พบงาน', 404);
   if (m[2] && M === 'POST') { // รันตอนนี้ (ทดสอบ) · กันกดรัว: ห่างกันอย่างน้อย 2 นาที
-    if (s.last_run && Date.now() - s.last_run < 120e3) return err('เพิ่งรันไป รออีกสักครู่', 429);
+    const t = Date.now(); // จองก่อนรัน: กดพร้อมกันหลายครั้งได้รอบเดียว (เดิมเช็กก่อน เขียนหลังรันจบ)
+    if (!await DB.prepare('UPDATE schedules SET last_run=?1 WHERE id=?2 AND user_id=?3 AND (last_run IS NULL OR last_run<?4) RETURNING id').bind(t, s.id, u.id, t - 120e3).first()) return err('เพิ่งรันไป รออีกสักครู่', 429);
     return json(await runSchedule(env, s, u));
   }
   if (M === 'DELETE') { await DB.prepare('DELETE FROM schedules WHERE id=?').bind(s.id).run(); return json({ ok: true }); }

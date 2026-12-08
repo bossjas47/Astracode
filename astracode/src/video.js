@@ -76,10 +76,10 @@ export async function checkVideo(env, v, c) {
     if (!f?.ok) return v; // ลองใหม่รอบหน้า
     const mime = v.kind === 'image' ? (/^image\/(png|jpeg|webp|gif)/.exec(f.headers.get('content-type') || '')?.[0] || 'image/png') : 'video/mp4';
     await env.SLIPS.put(fileKey(v), await f.arrayBuffer(), { httpMetadata: { contentType: mime } });
-    await env.DB.prepare("UPDATE videos SET status='done', mime=?, updated_at=? WHERE id=?").bind(mime, Date.now(), v.id).run();
+    await env.DB.prepare("UPDATE videos SET status='done', mime=?, updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(mime, Date.now(), v.id).run();
     return { ...v, status: 'done', mime };
   }
-  if (d.status && d.status !== v.status) await env.DB.prepare('UPDATE videos SET status=?, updated_at=? WHERE id=?').bind(d.status === 'queued' ? 'queued' : 'processing', Date.now(), v.id).run();
+  if (d.status && d.status !== v.status) await env.DB.prepare("UPDATE videos SET status=?, updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(d.status === 'queued' ? 'queued' : 'processing', Date.now(), v.id).run();
   return v;
 }
 export const fileKey = v => `video/${v.user_id}/${v.id}.${v.kind === 'image' ? 'img' : 'mp4'}`;

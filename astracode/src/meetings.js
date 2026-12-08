@@ -205,7 +205,9 @@ async function meetGet(env, id) {
   return json({ ...view(m), speakers: JSON.parse(m.speakers || '{}'), summary: m.summary ? JSON.parse(m.summary) : null, lines: tr.lines, seg_list: tr.segs });
 }
 async function wipeAudio(env, uid, meet) {
-  const keys = Array.from({ length: Math.max(meet.segs, 0) }, (_, i) => `meet/${uid}/${meet.id}/${i}.wav`);
+  if (!env.SLIPS) return;
+  const listed = await env.SLIPS.list?.({ prefix: `meet/${uid}/${meet.id}/` }).catch(() => null); // เลขช่วงมาจากฝั่งผู้ใช้ (0-69) ไม่จำเป็นต้องเรียงติดกัน: ลบตามที่มีจริง
+  const keys = listed?.objects?.length ? listed.objects.map(o => o.key) : Array.from({ length: Math.max(meet.segs, 0) }, (_, i) => `meet/${uid}/${meet.id}/${i}.wav`);
   if (keys.length && env.SLIPS) await env.SLIPS.delete(keys).catch(() => {});
 }
 

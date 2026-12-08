@@ -39,13 +39,23 @@ export async function claudeCreditLeft(env, uid, now = Date.now()) {
   const r = await env.DB.prepare('SELECT COALESCE(SUM(amount-used),0) rem, MIN(expires_at) exp FROM claude_credits WHERE user_id=? AND expires_at>? AND used<amount').bind(uid, now).first();
   return { left: Math.max(0, r?.rem || 0), exp: r?.exp || null };
 }
+// หักเครดิตหนึ่งแถวแบบ atomic · คืนจำนวนที่หักได้จริง · คำขอที่ยิงพร้อมกันตอนเครดิตใกล้หมดไม่ได้ส่วนเดียวกันซ้ำ (เดิมทั้งสองคำขอบันทึกว่าหักได้เต็ม ส่วนเกินจึงไม่ถูกคิด)
+async function takeCredit(env, table, r, want) {
+  let rem = r.rem;
+  for (let i = 0; i < 3 && rem > 1e-9; i++) {
+    const take = Math.min(rem, want);
+    if ((await env.DB.prepare(`UPDATE ${table} SET used=used+?1 WHERE id=?2 AND amount-used>=?1`).bind(take, r.id).run()).meta?.changes) return take;
+    rem = (await env.DB.prepare(`SELECT amount-used rem FROM ${table} WHERE id=?`).bind(r.id).first())?.rem || 0; // มีคำขออื่นหักไปก่อน: อ่านยอดใหม่แล้วลองอีกครั้ง
+  }
+  return 0;
+}
 // หักต้นทุนจากเครดิตที่ใกล้หมดอายุก่อน · คืน true ถ้าหักได้ (ส่วนที่เกินเครดิตเล็กน้อยในข้อความสุดท้ายปล่อยไป)
 export async function useClaudeCredit(env, uid, cost, now = Date.now()) {
   await ensure(env);
   const rows = (await env.DB.prepare('SELECT id, amount-used rem FROM claude_credits WHERE user_id=? AND expires_at>? AND used<amount ORDER BY expires_at').bind(uid, now).all()).results;
   if (!rows.length) return false;
   let rest = cost;
-  for (const r of rows) { if (rest <= 0) break; const take = Math.min(r.rem, rest); await env.DB.prepare('UPDATE claude_credits SET used=MIN(amount, used+?) WHERE id=? AND used<amount').bind(take, r.id).run(); rest -= take; }
+  for (const r of rows) { if (rest <= 0) break; rest -= await takeCredit(env, 'claude_credits', r, rest); }
   return true;
 }
 
@@ -69,7 +79,7 @@ export async function useModelCredit(env, uid, mid, cost, now = Date.now()) {
   await mcEnsure(env);
   const rows = (await env.DB.prepare(`SELECT id, amount-used rem FROM model_credits WHERE user_id=? AND expires_at>? AND used<amount AND ${covers} ORDER BY expires_at`).bind(uid, now, String(mid)).all()).results;
   let rest = cost; const taken = [];
-  for (const r of rows) { if (rest <= 0) break; const take = Math.min(r.rem, rest); await env.DB.prepare('UPDATE model_credits SET used=MIN(amount, used+?) WHERE id=? AND used<amount').bind(take, r.id).run(); rest -= take; taken.push({ id: r.id, take }); }
+  for (const r of rows) { if (rest <= 0) break; const take = await takeCredit(env, 'model_credits', r, rest); rest -= take; if (take > 0) taken.push({ id: r.id, take }); }
   return taken; // [{id, take}] เครดิตที่หักไป (บาทต้นทุน) · ว่าง = ไม่มีเครดิตครอบคลุมโมเดลนี้
 }
 // หักเครดิตแพ็ก/เครดิตเฉพาะโมเดลหลังตอบเสร็จ: โมเดลที่ตอบจริงก่อน ถ้าระบบสลับไปตัวสำรองที่ไม่อยู่ในแพ็ก หักจากเครดิตของโมเดลที่ลูกค้าเลือก

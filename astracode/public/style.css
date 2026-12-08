@@ -1835,9 +1835,6 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .task-todo b { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .task-todo .tt.completed { color: var(--ash); text-decoration: line-through; }
 .task-todo .tt.in_progress { font-weight: 600; color: var(--blue); }
-.task-tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.task-tpl button { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid rgba(var(--ov),.14); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; text-align: left; }
-.task-tpl button:hover { background: rgba(var(--ov),.06); }
 .task-fold { margin-left: 8px; }
 /* ---------- โหมด Cowork: บทสนทนาตรงกลาง + แผง Progress / Artifacts / Context ด้านขวา ---------- */
 .mode-seg button span { white-space: nowrap; }

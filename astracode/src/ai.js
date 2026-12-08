@@ -1,5 +1,5 @@
 import { CRAFT } from './craft.js';
-import { claudeCreditLeft, isClaudeEco, modelCreditLeft, payModelCredit, useClaudeCredit } from './credits.js';
+import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
 import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
@@ -14,7 +14,6 @@ import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
 import { v1 } from './api.js';
-import { cron, status } from './jobs.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
 // ผลเครื่องมือ/Connector (MCP) ของรอบเก่าในคำตอบเดียวกัน: เก็บแค่หัว+ท้าย (เดิมผลยาว 20K ตัวอักษรถูกส่งซ้ำทุกรอบ = กินลิมิตเร็ว) · 2 รอบล่าสุดเต็ม · ทำซ้ำไม่เปลี่ยน (cache ส่วนต้นยังใช้ได้)
@@ -1022,7 +1021,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { cc: ccM, mc: mcM, free: freeM, u, plan, m, hist, cid, pid, effort, images, overflow, lock, eph: ephemeral, search: !!b.search, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, overflow, lock, eph: ephemeral, search: !!b.search, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1178,6 +1177,7 @@ export async function runChat(env, J, send, st) {
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
   let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
+  let credLeft; // เครดิตแพ็ก / เครดิต Claude ที่เหลือตอนเริ่มตอบ (บาทต้นทุน)
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
@@ -1197,6 +1197,17 @@ export async function runChat(env, J, send, st) {
         break;
       }
       if (!(pr.req > 0)) wMax = Math.max(64, Math.floor(room * 1e6 / Math.max(pr.out, 1e-9)));
+    }
+    const byCredit = J.mc && model.id === m.id ? 'mc' : J.cc && isClaudeEco(model) ? 'cc' : null;
+    if (byCredit) { // จ่ายจากเครดิต: ค่า input ของรอบนี้ต้องไม่เกินเครดิตที่เหลือ (แบบเดียวกับ /v1) · เดิมเช็กแค่เครดิต > 0 → เครดิตเหลือ ฿0.01 ตอบได้ทั้งคำตอบ ส่วนเกินไม่ถูกคิด
+      if (byCredit === 'mc') walletBal ??= Math.max(0, +(await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first().catch(() => null))?.balance || 0);
+      credLeft ??= byCredit === 'mc' ? await modelCreditLeft(env, u.id, m.id).catch(() => 0) + walletBal / overPrice(model) : (await claudeCreditLeft(env, u.id).catch(() => ({ left: 0 }))).left; // เครดิตแพ็ก: ส่วนเกินคิดจาก Wallet ได้
+      const fl = flat(model), ci = +model.cost_in || 0, co = +model.cost_out || 0;
+      const spent = fl ? model.req_cost * round : usage ? ((usage.fresh + usage.read + usage.write) * ci + usage.out * co) / 1e6 : 0;
+      const room = credLeft - spent - (fl ? model.req_cost : fit.used * ci / 1e6);
+      if (room < 0 && !round && J.credAlt) J.mc = J.cc = false; // เครดิตไม่พอสำหรับข้อความนี้ และลิมิตแพลนยังเหลือ: คำตอบนี้หักลิมิตแพลนแทน
+      else if (room < 0) { if (!round) await send({ error: `เครดิตที่เหลือ (ประมาณ ฿${credLeft.toFixed(2)}) ไม่พอสำหรับข้อความนี้ ย่อแชต เริ่มแชตใหม่ เติม Wallet หรือเลือกโมเดลอื่น` }); break; }
+      else if (!fl && co > 0 && room * 1e6 / co < 64000) wMax = Math.max(64, Math.floor(room * 1e6 / co));
     }
     for (let attempt = 0; attempt <= FB_HOPS; attempt++) {
       // นาฬิกาเฝ้าโมเดล: ไม่มีข้อความ/ความคิดตัวแรกภายใน 90 วิ (effort สูงสุด 150 วิ) หรือเงียบเกิน 60 วิกลางทาง = ตัดการเชื่อมต่อ แล้วใช้ทางสลับโมเดลสำรอง/แจ้งข้อผิดพลาด แทนที่ผู้ใช้จะรอไม่จบ
@@ -1253,6 +1264,7 @@ export async function runChat(env, J, send, st) {
         break;
       }
     }
+    if (!ru && st.gone && usage && (part || partTh)) ru = { fresh: fit.used, read: 0, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'gone' }; // กดหยุดกลางรอบที่ 2 ขึ้นไป: ผู้ให้บริการคิดเงินรอบนี้แล้วแต่ไม่ส่ง usage → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น

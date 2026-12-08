@@ -198,3 +198,18 @@ test('readStream: บอก draft ครั้งเดียวเมื่อ�
   assert.deepStrictEqual(ev.filter(e => e.type === 'draft'), [{ type: 'draft', id: 'c1', name: 'write_file', arg: 'index.html' }]);
   assert.deepStrictEqual(Object.keys(out.tool_calls[0]).sort(), ['function', 'id', 'type']);
 });
+
+// ตรวจความปลอดภัย (8 ธ.ค. 2569): symlink ในโฟลเดอร์งานที่ชี้ออกนอก = นอกโฟลเดอร์ · หน้าเนื้อหาผู้ใช้เรียกสะพานของแอปไม่ได้
+test('security: symlink ออกนอกโฟลเดอร์งานนับเป็นนอกโฟลเดอร์ และพาธเนื้อหาผู้ใช้ถูกกันจากสะพาน', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-in-')), out = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-out-'));
+  const ws = new Workspace(root, {});
+  assert.equal(ws.inside(path.join(root, 'new', 'file.txt')), true); // ไฟล์ที่ยังไม่มี
+  let linked = false; try { fs.symlinkSync(out, path.join(root, 'link'), 'junction'); linked = true; } catch { /* เครื่องที่สร้าง symlink ไม่ได้ */ }
+  if (linked) { assert.equal(ws.inside(path.join(root, 'link', 'x.txt')), false); assert.equal(ws.inside(path.join(root, 'link')), false); }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const re = new RegExp(src.match(/const USER_CONTENT = \/(.+?)\/;/)[1]);
+  for (const p of ['/s/shop', '/s', '/h/abc', '/w/1', '/a/tok', '/preview.html', '/api/files/1']) assert.equal(re.test(p), true, p);
+  for (const p of ['/chat', '/code', '/settings', '/share', '/api/oauth/google']) assert.equal(re.test(p), false, p);
+  assert.match(src, /runTask\(\{ \.\.\.o, preApproved: false \}, e\.sender\)/); // หน้าเว็บข้ามหน้าต่างยืนยันโหมดทำเองไม่ได้
+  assert.match(src, /if \(RUNNABLE\.test\(f\)\) \{ shell\.showItemInFolder\(f\)/); // ไม่เปิดไฟล์ที่รันได้
+});
