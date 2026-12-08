@@ -1,6 +1,6 @@
 {
   "name": "astracode-desktop",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "description": "Kyber Desktop (formerly AstraCode Desktop) by Hypatia: the Kyber website in an app window, with access to files, commands and MCP tools on your computer",
   "main": "main.js",
   "author": "Hypatia",
@@ -79,7 +79,8 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/bossjas47/Astracode/releases/download/desktop-latest"
+        "url": "https://kyber.hypatir.dev/download/desktop",
+        "useMultipleRangeRequest": false
       }
     ],
     "protocols": [

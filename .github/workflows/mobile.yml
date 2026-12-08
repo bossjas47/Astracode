@@ -65,7 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           gh release view mobile-latest >/dev/null 2>&1 || gh release create mobile-latest --title "Kyber Mobile (Android)" --notes "APK ล่าสุด" --target "${{ github.sha }}"
           echo "${{ github.run_number }}" > version.txt # เลข build ล่าสุด: เว็บอ่านผ่าน /api/app/android เพื่อชวนอัปเดต
           gh release upload mobile-latest Kyber*.apk version.txt --clobber
+          # R2 (dl/<ไฟล์>): ลิงก์ /download/android และ /api/app/android ของเว็บอ่านจากที่นี่ก่อน · อัปไม่ได้ = เว็บส่งต่อไป GitHub Release เหมือนเดิม
+          if [ -f Kyber.apk ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then for f in Kyber.apk version.txt; do npx --yes wrangler@4.162.0 r2 object put "astracode/dl/$f" --file "$f" --remote; done; fi

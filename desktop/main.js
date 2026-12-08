@@ -649,7 +649,7 @@ h('desk:notify', (_, title, body) => {
 });
 h('desk:version', () => app.getVersion());
 
-// อัปเดตอัตโนมัติจาก GitHub Release (desktop-latest): โหลดเบื้องหลัง ติดตั้งตอนปิดแอปครั้งถัดไป
+// อัปเดตอัตโนมัติจาก kyber.hypatir.dev/download/desktop (ไฟล์ใน R2 · รุ่น ≤ 0.17.1 ยังดึงจาก GitHub Release desktop-latest): โหลดเบื้องหลัง ติดตั้งตอนปิดแอปครั้งถัดไป
 function autoUpdate() {
   if (!app.isPackaged) return;
   try {

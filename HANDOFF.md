@@ -637,3 +637,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - กันได้: ไฟล์ใน Release ถูกเปลี่ยนโดยคนที่ไม่มีสิทธิ์รัน workflow พร้อม secret · ไฟล์รุ่นเก่าที่อ้างเลขรุ่นใหม่
 - กันไม่ได้: คนที่ push เข้า `main` ได้ (เขาแก้โค้ดแอปหรือ workflow ได้เอง) · การติดตั้งครั้งแรกจากลิงก์ดาวน์โหลด · ทางแก้ที่เหลือคือใบรับรอง code signing ของ Windows ที่เจ้าของถือเอง
 - เริ่มมีผลกับแอปรุ่น 0.17.1 ขึ้นไป · ปิดอัปเดตฉุกเฉินได้โดยลบค่า `desktop_pin` ใน D1
+
+## ไฟล์ติดตั้งและอัปเดตย้ายไป R2 (8 ธ.ค. 2026)
+
+- เหตุผล: เจ้าของอยากปิด repo เป็น private ได้ ไฟล์ใน GitHub Release ของ repo private โหลดไม่ได้ถ้าไม่ล็อกอิน
+- R2 bucket `astracode` คีย์ `dl/<ชื่อไฟล์>`: workflow `desktop.yml` อัป exe, blockmap, AppImage, `astra-cli.zip`, `latest*.yml` (yml ทีหลังสุด) · `mobile.yml` อัป `Kyber.apk`, `version.txt`
+- เว็บ (`dlFile` / `dlText` ใน `src/worker.js`): `/download/desktop?os=`, `/download/desktop/<ไฟล์>` (ช่องอัปเดตของแอป รองรับ Range ช่วงเดียว), `/download/android`, `/download/cli`, `/api/desktop/latest`, `/api/app/android` อ่าน R2 ก่อน ไม่มีไฟล์จึงส่งต่อไป GitHub Release
+- แอปคอมรุ่น 0.17.2 ขึ้นไปดึงอัปเดตจาก `https://kyber.hypatir.dev/download/desktop` (`useMultipleRangeRequest: false`) · รุ่น ≤ 0.17.1 ยังดึงจาก GitHub Release จึงยังอัป Release คู่ไปด้วย
+- **ก่อนปิด repo เป็น private:** รอให้เครื่องลูกค้าขึ้น 0.17.2 ก่อน (เครื่องที่ยังเป็นรุ่นเก่าจะอัปเดตเองไม่ได้อีก ต้องโหลดตัวติดตั้งใหม่จากเว็บ) · ลบ fallback ไป GitHub ใน `dlFile` ได้หลังปิด

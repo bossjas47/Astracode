@@ -69,6 +69,21 @@ async function plansBody(env) {
   return plans;
 }
 
+// ไฟล์ติดตั้งและไฟล์อัปเดตของแอป: เก็บใน R2 (dl/<ชื่อไฟล์>, workflow desktop.yml / mobile.yml อัปขึ้น) เพื่อไม่ต้องพึ่ง GitHub Release ที่ต้องเป็น repo สาธารณะ
+// ยังไม่มีใน R2 (ช่วงย้าย หรืออัปไม่สำเร็จ): ส่งต่อไป GitHub Release เหมือนเดิม
+const GH_DL = 'https://github.com/bossjas47/Astracode/releases/download/';
+const DL_DESKTOP = new Set(['latest.yml', 'latest-linux.yml', 'AstraCode-Desktop-Setup.exe', 'AstraCode-Desktop-Setup.exe.blockmap', 'AstraCode-Desktop-linux.AppImage']);
+export async function dlFile(env, req, name, tag, type = 'application/octet-stream') {
+  const o = env.SLIPS && await env.SLIPS.get('dl/' + name, { range: req.headers }).catch(() => null); // range: แอปโหลดอัปเดตเฉพาะส่วนที่เปลี่ยน (Range ช่วงเดียว)
+  if (!o) return Response.redirect(GH_DL + tag + '/' + name, 302);
+  const h = { 'content-type': type, 'accept-ranges': 'bytes', etag: o.httpEtag, 'cache-control': /\.(yml|txt)$/.test(name) ? 'no-cache' : 'public, max-age=300' };
+  if (type === 'application/octet-stream' || name.endsWith('.apk') || name.endsWith('.zip')) h['content-disposition'] = `attachment; filename="${name.replace('AstraCode', 'Kyber')}"`;
+  const part = req.headers.get('range') && o.range && o.range.length !== o.size;
+  if (part) { const off = o.range.offset ?? o.size - o.range.suffix, len = o.range.length ?? o.range.suffix; h['content-range'] = `bytes ${off}-${off + len - 1}/${o.size}`; h['content-length'] = String(len); }
+  else h['content-length'] = String(o.size);
+  return new Response(o.body, { status: part ? 206 : 200, headers: h });
+}
+const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIPS.get('dl/' + name).catch(() => null); return o ? o.text() : fetch(GH_DL + tag + '/' + name).then(r => r.ok ? r.text() : '').catch(() => ''); };
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, M = req.method; let r;
@@ -110,26 +125,21 @@ export default {
       const r = json(p); r.headers.set('cache-control', 'no-store'); return r;
     }
     if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
-      const ck = new Request('https://cache.local/desktop-latest'), c = globalThis.caches?.default, hit = c && await c.match(ck).catch(() => null); if (hit) return hit;
-      const t = await fetch('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/latest.yml').then(r => r.ok ? r.text() : '').catch(() => '');
-      const r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600');
-      if (c && t) await c.put(ck, r.clone()).catch(() => {}); return r;
+      const t = await dlText(env, 'latest.yml', 'desktop-latest'), r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
     }
     if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
-      const ck = new Request('https://cache.local/android-latest'), c = globalThis.caches?.default, hit = c && await c.match(ck).catch(() => null); if (hit) return hit;
-      const t = await fetch('https://github.com/bossjas47/Astracode/releases/download/mobile-latest/version.txt').then(r => r.ok ? r.text() : '').catch(() => '');
-      const r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600');
-      if (c && t) await c.put(ck, r.clone()).catch(() => {}); return r;
+      const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
     }
-    if (path === '/download/android' && M === 'GET') return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/mobile-latest/Kyber.apk', 302); // APK (workflow mobile.yml)
-    if (path === '/download/cli' && M === 'GET') return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/astra-cli.zip', 302); // Agent ในเทอร์มินัล (workflow desktop.yml)
-    if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop (workflow desktop.yml อัปขึ้น R2)
-      const os = new URL(req.url).searchParams.get('os'), f = { linux: 'AstraCode-Desktop-linux.AppImage' }[os];
+    if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
+    if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
+    if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop
+      const os = new URL(req.url).searchParams.get('os');
       if (os === 'mac') return Response.redirect(new URL('/#download', req.url).href, 302); // หยุดพัฒนาแอป Mac แล้ว: ใช้ผ่านเว็บ
-      if (f) return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/' + f, 302);
-      const o = env.SLIPS && await env.SLIPS.get('dl/AstraCode-Desktop-Setup.exe');
-      if (!o) return Response.redirect('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/AstraCode-Desktop-Setup.exe', 302); // ไฟล์อยู่ที่ GitHub Release (workflow desktop.yml)
-      return new Response(o.body, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Kyber-Desktop-Setup.exe"', 'content-length': String(o.size), 'cache-control': 'public, max-age=300' } });
+      return dlFile(env, req, os === 'linux' ? 'AstraCode-Desktop-linux.AppImage' : 'AstraCode-Desktop-Setup.exe', 'desktop-latest');
+    }
+    if (path.startsWith('/download/desktop/') && M === 'GET') { // ช่องอัปเดตของแอป (electron-updater, provider generic): latest*.yml + ตัวติดตั้ง + blockmap
+      const f = path.slice(18); if (!DL_DESKTOP.has(f)) return new Response('not found', { status: 404 });
+      return dlFile(env, req, f, 'desktop-latest', f.endsWith('.yml') ? 'text/yaml; charset=utf-8' : undefined);
     }
     if (!path.startsWith('/api/')) { // URL สะอาด: ไม่มี .html, หน้าแรกอยู่ที่ / (ไฟล์ home.html)
       const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;
