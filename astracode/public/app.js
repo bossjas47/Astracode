@@ -565,7 +565,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
     <div class="pl-h"><div class="pl-n"><b>${esc(p.name)}</b>${p.featured ? '<span class="pl-badge">แนะนำ</span>' : ''}${p.seats > 1 ? `<small>ทีม ${p.seats} คน</small>` : ''}</div>
       <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : '฿0'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
     ${p.req ? `<div class="pl-x"><span>เหมา <b>${num(p.req.month)} request</b> ต่อเดือน${p.req.h4 ? ` · ${num(p.req.h4)} ต่อ 4 ชม.` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span></div>` : ''}
-    ${p.x_free > 1 ? `<div class="pl-x"><span>ลิมิตมากกว่า Free <b>${num(xf(p))} เท่า</b>${promo(p) ? ` <small class="muted">ช่วงโปร · ปกติ ${num(p.x_free)} เท่า</small>` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span><i class="pl-bar"><i style="width:${Math.max(4, Math.round(Math.sqrt(xf(p) / maxX) * 100))}%"></i></i></div>` : ''}
+    ${p.x_free > 1 ? `<div class="pl-x"><span>ลิมิตมากกว่า Free <b>${num(xf(p))} เท่า</b>${promo(p) ? ` <small class="muted">ช่วงโปร · ปกติ ${num(p.x_free)} เท่า</small>` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span><i class="pl-bar"><i style="width:${Math.max(4, Math.round(Math.sqrt(xf(p) / maxX) * 100))}%"></i></i></div>` : !p.req && p.compare ? `<div class="pl-x pl-x0"><span>${esc(p.compare)}</span></div>` : ''}
     <div class="pl-more">
       ${period === 'year' && p.price_year ? `<div class="ok pl-li">${ic('check', 'sm')} ประหยัด ${Math.round((1 - p.price_year / (p.price * 12)) * 100)}% เทียบรายเดือน</div>` : ''}
       ${p.description ? `<p class="pl-desc">${esc(p.description)}</p>` : ''}
@@ -623,16 +623,16 @@ function dlBand() {
   const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => k !== (P[os] ? os : 'win')); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
   const feats = [['terminal', 'Agent ทำงานจนเสร็จ', 'แก้ไฟล์ รันคำสั่ง ทดสอบ แก้ซ้ำเองจนผ่าน เหมือน Claude Code'], ['cpu', 'คุมเมาส์ คีย์บอร์ด หน้าจอ', 'เปิดโปรแกรม คลิก พิมพ์ ใน Excel, Blender, เบราว์เซอร์ หยุดได้ทันทีด้วย Ctrl+Alt+Esc'], ['filetext', 'ทำไฟล์ Office ให้เลย', 'สร้าง Word, Excel, PowerPoint, PDF จากไฟล์ในโฟลเดอร์'], ['layers', 'ปลั๊กอิน MCP คลิกเดียว', 'คุมเบราว์เซอร์, GitHub, Google, ความจำถาวร ติดตั้ง Node.js ให้เอง'], ['smartphone', 'สั่งจากมือถือได้', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต'], ['bell', 'งานตั้งเวลา', 'เช่น สรุปยอดขายทุกเช้า 07:30 เป็น Excel']];
   if (droid) feats.splice(0, feats.length, ...[['', 'แจ้งเตือนเมื่องานเสร็จ', 'Agent, Deep research และงานตั้งเวลา เด้งบอกแม้ปิดแอป'], ['', 'พิมพ์ด้วยเสียง', 'กดไมค์แล้วพูด ไม่ต้องพิมพ์'], ['', 'แชร์เข้า Kyber', 'ส่งรูป ไฟล์ หรือข้อความจากแอปอื่นมาถามต่อได้เลย'], ['', 'บันทึกไฟล์ลงเครื่อง', 'ไฟล์ที่ AI สร้างเก็บในโฟลเดอร์ Download'], ['', 'สั่งคอมจากมือถือ', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต']]); // มือถือ: บอกเฉพาะสิ่งที่แอปมือถือทำได้
-  return `<section class="k4-sec dlband" id="download"><div><h2 class="k4-h2">${droid ? 'แอป Kyber บนมือถือ' : 'แอป Kyber บนคอม'}</h2><p class="k4-sub">${droid ? 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน · แจ้งเตือนเมื่องานเสร็จ พิมพ์ด้วยเสียง และแชร์ไฟล์จากแอปอื่นเข้า Kyber ได้' : 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง'}</p>
+  return `<section class="k4-sec dlband" id="download"><div class="k4-dl"><div><h2 class="k4-h2">${droid ? 'แอป Kyber บนมือถือ' : 'แอป Kyber บนคอม'}</h2><p class="k4-sub">${droid ? 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน · แจ้งเตือนเมื่องานเสร็จ พิมพ์ด้วยเสียง และแชร์ไฟล์จากแอปอื่นเข้า Kyber ได้' : 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง'}</p>
       <a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>
       ${droid ? '<p class="muted dl-note">เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้</p>' : ''}${os === 'mac' ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
       <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
-    <div><div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
-      <div class="showcase k4-live k4-term" aria-hidden="true" inert${droid ? ' hidden' : ''}><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
+      <div class="showcase k4-term" aria-hidden="true" inert${droid ? ' hidden' : ''}><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
         <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
           <div class="sc-a"><div class="dl-step"><b>✓</b> read_document <code>ใบเสร็จ/*.pdf</code> <small>32 ไฟล์</small></div><div class="dl-step"><b>✓</b> bash <code>python รวมยอด.py</code></div><div class="dl-step"><b>✓</b> make_document <code>สรุปใบเสร็จ-พ.ย.xlsx</code></div><div class="dl-step"><b>✓</b> computer <code>open excel · ตรวจสูตร</code></div><div class="dl-step"><b>✓</b> gmail_draft <code>ถึง บัญชี@บริษัท</code></div>
-          <p class="k4-tsum">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง<span class="k4-caret"></span></p></div></div></div>
-    </div></section>`;
+          <p class="k4-tsum">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง<span class="k4-caret"></span></p></div></div></div></div>
+    <div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+    </section>`;
 }
 // ---------- หน้าแรก ----------
 async function landing() {
@@ -640,31 +640,32 @@ async function landing() {
   const cheapest = plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา
   const vs = pr.models.filter(m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0).map(m => ({ m, pct: Math.round((1 - m.out / (m.official.out * usdRate())) * 100) })).filter(x => x.pct > 0).slice(0, 6);
-  const vsRow = ({ m, pct }) => `<tr><td><b>${esc(m.name)}</b><div><span class="pill sale">ถูกกว่า <b>${pct}%</b></span></div></td><td class="vsp"><div>Input ${curSign()}${money(toCur(m.in))}<small class="muted"> · ทางการ ${curSign()}${money(toCur(m.official.in * usdRate()))}</small></div><div>Output ${curSign()}${money(toCur(m.out))}<small class="muted"> · ทางการ ${curSign()}${money(toCur(m.official.out * usdRate()))}</small></div></td></tr>`;
+  const vsCell = (l, ours, off) => `<td><span class="vs-l">${l}</span>${curSign()}${money(toCur(ours))}<small>ทางการ ${curSign()}${money(toCur(off * usdRate()))}</small></td>`;
+  const vsRow = ({ m, pct }) => `<tr><th scope="row">${esc(m.name)}</th><td class="vs-pct"><span class="vs-l">ถูกกว่า</span>${pct}%</td>${vsCell('Input', m.in, m.official.in)}${vsCell('Output', m.out, m.official.out)}</tr>`;
   const feat = (t, d, h, tag) => `<${h ? `a href="${h}"` : 'div'} class="k4-it"><b>${t}${tag ? ' <span class="k4-tag">ใหม่</span>' : ''}</b><span>${d}</span></${h ? 'a' : 'div'}>`;
   const grp = (h, items) => `<div class="k4-grp"><h3>${h}</h3><div class="k4-items">${items.map(x => feat(...x)).join('')}</div></div>`;
-  page(nav() + `<div class="k4-home"><section class="k4-hero k4-floor">
-    <div class="k4-hero-t"><h1 class="k4-h1"><span class="k4-split">AI ทุกตัว</span><br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
-    <p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
-    <div class="k4-cta">${me ? '<a class="btn blue k4-pri" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue k4-pri" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
+  page(nav() + `<div class="k4-home"><section class="k4-hero">
+    <h1 class="k4-h1">AI ทุกตัว<br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
+    <div class="k4-hero-b"><div><p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
+    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop ? '' : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
     <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
-    <div class="showcase k4-live k4-hcard" aria-hidden="true" inert>
+    <div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
       <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
         <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
-    </div></section>
-    <section class="k4-sec" id="feat"><div><h2 class="k4-h2">ทำอะไรได้บ้าง</h2></div><div>
+    </div></div></section>
+    <section class="k4-sec" id="feat"><h2 class="k4-h2">ทำอะไรได้บ้าง</h2><div>
       ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
       ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
       ${grp('สำหรับนักพัฒนา', [['เขียนโค้ดบนเว็บ', 'ให้ AI แก้ไฟล์ รันผล แล้ว push ขึ้น GitHub ได้เลย', '/code'], ['API สำหรับนักพัฒนา', 'ใช้ทุกโมเดลผ่าน API แบบ OpenAI และ Anthropic หักจากลิมิตแพลนได้', '/developers']])}
       ${grp('จ่ายเงิน', [['จ่ายง่าย เห็นลิมิตชัด', `PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`]])}
     </div></section>
-    <section class="k4-sec" id="plans"><div><h2 class="k4-h2">แพลน</h2><p class="k4-sub"><a href="/plans">ดูรายละเอียดและเทียบทุกแพลน →</a></p></div><div id="plansBox"><div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}</div></section>
+    <section class="k4-sec" id="plans"><div class="k4-head"><h2 class="k4-h2">แพลน</h2><div class="k4-head-r"><a href="/plans">ดูรายละเอียดและเทียบทุกแพลน →</a><span id="curBox">${curSegHTML()}</span></div></div><div id="plansBox">${planTiles(plans)}</div></section>
     ${dlBand()}
-    ${vs.length ? `<section class="k4-sec" id="vs"><div><h2 class="k4-h2">ถูกกว่าซื้อ API ทางการ</h2><p class="k4-sub">ราคาต่อ 1M token เทียบกับราคาทางการของเจ้าของโมเดล (คิดที่ $1 = ฿<b>${usdRate()}</b>)</p><p class="k4-sub"><a href="/pricing">ดูราคาทุกโมเดล ›</a></p></div><div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ราคาต่อ 1M token</th></tr>${vs.map(vsRow).join('')}</table></div></section>` : ''}
-    <section class="k4-sec"><div><h2 class="k4-h2">ติดตั้งลงมือถือ</h2></div><div class="k4-inst">${installHTML()}</div></section>
-    <section class="k4-sec"><div><h2 class="k4-h2">คำถามที่พบบ่อย</h2></div><div class="k4-faq">${faqHTML()}</div></section>
-    ${posts.length ? `<section class="k4-sec"><div><h2 class="k4-h2">บทความล่าสุด</h2></div><div class="grid">${posts.slice(0, 3).map(postTile).join('')}</div></section>` : ''}
+    ${vs.length ? `<section class="k4-sec" id="vs"><div class="k4-head"><h2 class="k4-h2">ถูกกว่าซื้อ API ทางการ</h2><div class="k4-head-t"><p>ราคาต่อ 1M token เทียบกับราคาทางการของเจ้าของโมเดล (คิดที่ $1 = ฿<b>${usdRate()}</b>)</p><a href="/pricing">ดูราคาทุกโมเดล ›</a></div></div><div class="tw"><table class="k4-vs"><tr><th scope="col">โมเดล</th><th scope="col">ถูกกว่า</th><th scope="col">Input</th><th scope="col">Output</th></tr>${vs.map(vsRow).join('')}</table></div></section>` : ''}
+    <section class="k4-sec"><h2 class="k4-h2">ติดตั้งลงมือถือ</h2><div class="k4-inst">${installHTML()}</div></section>
+    <section class="k4-sec k4-two"><h2 class="k4-h2">คำถามที่พบบ่อย</h2><div class="k4-faq">${faqHTML().replace('<details class="faq">', '<details class="faq" open>')}</div></section>
+    ${posts.length ? `<section class="k4-sec"><h2 class="k4-h2">บทความล่าสุด</h2><div class="grid">${posts.slice(0, 3).map(postTile).join('')}</div></section>` : ''}
     <section class="k4-end${me ? '' : ' k4-end-auth'}" id="start"><div><h2>เริ่มใช้ได้เลยวันนี้ <span>ไม่ต้องใช้บัตรเครดิต</span></h2><div class="k4-cta"><a class="btn out" href="/plans">ดูแพลนทั้งหมด</a></div></div>${me ? '' : '<div id="homeAuth" class="home-auth"></div>'}</section>
     ${footer()}</div>`);
   api('/status').then(d => { // สรุปสถานะโมเดลใต้ปุ่ม (ไม่รอก่อนวาดหน้า)
@@ -678,21 +679,12 @@ async function landing() {
   const bindCur = () => app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => {
     localStorage.setItem('cur', b.dataset.cur);
     const y = scrollY;
-    $('#plansBox').innerHTML = `<div style="text-align:center;margin-bottom:14px">${curSegHTML()}</div>${planTiles(plans)}`;
+    $('#curBox').innerHTML = curSegHTML(); $('#plansBox').innerHTML = planTiles(plans);
     bindCur(); scrollTo(0, y);
   });
   bindCur();
   bindInstall();
-  homeFx();
   if (!me && $('#homeAuth')) auth($('#homeAuth')); // ยังไม่ล็อกอิน: ฟอร์มเข้าสู่ระบบ/สมัครอยู่บนหน้าแรกเลย
-}
-
-// ลูกเล่นหน้าแรก: แสงตามเมาส์ที่ขอบการ์ด, เลื่อนแล้วค่อยๆ โผล่ (ปิดเองเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว)
-function homeFx() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  app.addEventListener('pointermove', e => { const t = e.target.closest?.('.tile'); if (!t) return; const r = t.getBoundingClientRect(); t.style.setProperty('--mx', e.clientX - r.left + 'px'); t.style.setProperty('--my', e.clientY - r.top + 'px'); });
-  const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { threshold: .12 });
-  app.querySelectorAll('.k4-home > .k4-sec').forEach(b => { b.classList.add('rv'); io.observe(b); });
 }
 
 // ---------- เข้าสู่ระบบ / สมัคร / ลืมรหัส / 2FA ----------
