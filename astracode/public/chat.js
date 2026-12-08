@@ -527,6 +527,7 @@ function modelUI() {
     + (agentOn() ? `<button type="button" class="flag on" data-flag="pcag" aria-label="ปิดโหมด Agent">${ic('sparkles', 'sm')}Agent · ${esc(AG_MODES.find(x => x[0] === agMode())[2])}${ic('x', 'sm')}</button>` : pcOn() && PCD?.agent && !img ? `<button type="button" class="flag" data-flag="pcagon" aria-label="เปิดโหมด Agent">${ic('plus', 'sm')}เปิดโหมด Agent</button>` : '') // ปิดแล้วต้องเปิดคืนได้ในที่เดิม (ลูกค้ากด x แล้วหาทางเปิดไม่เจอ)
     + (chat.skills.length && _skillsCache ? chat.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-flag="sk" data-sid="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
     + (chat.mcps.length && _mcpCache ? chat.mcps.map(id => { const mc = _mcpCache.find(x => x.id === id); return mc ? `<button type="button" class="flag" data-flag="mc" data-mid="${id}">${ic('server', 'sm')}${esc(mc.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '');
+  if (!m?.audio && chat.audio?.length) { chat.audio = []; drawThumbs(); showErr('โมเดลนี้ฟังเสียงไม่ได้ จึงเอาไฟล์เสียงออกแล้ว · เลือก Gemini'); }
   if (!m?.vision && m?.provider !== 'image' && chat.images.length) { chat.images = []; drawThumbs(); showErr('โมเดลนี้อ่านรูปไม่ได้ จึงเอารูปออกแล้ว'); } // โมเดลสร้างรูป: รูปที่แนบ = รูปอ้างอิง
 }
 // ปุ่ม +: แผ่นล่างแบบ "ทางลัดแถวบน + รายการไอคอนพร้อมคำอธิบาย" · ชื่อเป็นอังกฤษ คำอธิบายเป็นไทย
@@ -1264,10 +1265,17 @@ async function readFile(f) {
   if (text.length > FILE_MAX) text = text.slice(0, FILE_MAX) + `\n…(ไฟล์ยาวเกิน ตัดเหลือ ${FILE_MAX.toLocaleString()} ตัวอักษรแรก)`;
   return text;
 }
+const AUDIO_MAX_S = 300;
 async function addFiles(list) {
   $('#e').textContent = '';
   for (const f of list) {
-    if ((f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|opus|flac)$/i.test(f.name)) && typeof meetFileSheet === 'function') { meetFileSheet(f); continue; } // ไฟล์เสียง: ถอดเป็นบันทึกประชุม
+    if (f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|opus|flac)$/i.test(f.name)) {
+      if (curModel()?.audio && typeof meetDecode === 'function') { // Gemini: ฟังไฟล์เสียงในแชตได้เลย (ไม่เกิน 5 นาที) · ยาวกว่านั้นหรือโมเดลอื่น: ถอดเป็นบันทึกประชุม
+        try { const x = await meetDecode(f); if (x.length <= MEET_RATE * AUDIO_MAX_S) { const d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(meetWav(x)); }); chat.audio = [{ name: f.name.replace(/[\[\]\r\n]/g, '').slice(0, 120) || 'audio', data: d, s: Math.round(x.length / MEET_RATE) }]; drawThumbs(); continue; } toast('ไฟล์ยาวเกิน 5 นาที ใช้ถอดเสียงเป็นบันทึกประชุมแทน'); }
+        catch { showErr('เปิดไฟล์เสียงนี้ไม่ได้ ลองไฟล์ mp3, m4a หรือ wav'); continue; }
+      }
+      if (typeof meetFileSheet === 'function') { meetFileSheet(f); continue; }
+    }
     if (f.type.startsWith('image/') && !/\.svg$/i.test(f.name)) {
       const cm = curModel(), isGen = cm?.provider === 'image';
       if (!cm?.vision && !isGen) { showErr('โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลที่อ่านรูปได้ เช่น Claude หรือโมเดลสร้างรูป (ใช้เป็นรูปอ้างอิง)'); continue; }
@@ -1291,8 +1299,10 @@ async function addFiles(list) {
 function drawThumbs() {
   const box = $('#thumbs'); if (!box) return;
   box.innerHTML = chat.images.map((d, i) => `<div class="thumb"><img src="${d}" alt=""><button data-rm="${i}" aria-label="ลบรูป">${ic('x')}</button></div>`).join('')
+    + (chat.audio || []).map(a => `<div class="fchip">${ic('mic')}<span>${esc(a.name)}</span><small>${Math.floor(a.s / 60)}:${String(a.s % 60).padStart(2, '0')}</small><button data-rma aria-label="ลบไฟล์เสียง">${ic('x')}</button></div>`).join('')
     + chat.files.map((f, i) => `<div class="fchip">${ic('filetext')}<span>${esc(f.name)}</span><small>${f.text == null ? 'กำลังอ่าน...' : tok(f.text.length)}</small><button data-rmf="${i}" aria-label="ลบไฟล์">${ic('x')}</button></div>`).join('');
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { chat.images.splice(+b.dataset.rm, 1); drawThumbs(); });
+  box.querySelectorAll('[data-rma]').forEach(b => b.onclick = () => { chat.audio = []; drawThumbs(); });
   box.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { chat.files.splice(+b.dataset.rmf, 1); drawThumbs(); });
 }
 // ไฟล์ที่ AI เขียน (```lang file=path) → ปุ่มดาวน์โหลด .zip
@@ -1572,17 +1582,17 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = quiet ? [] : chat.images, m = forced || curModel();
-  const files = quiet ? [] : chat.files;
+  const files = quiet ? [] : chat.files, audio = quiet || !m?.audio ? [] : chat.audio || [];
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
   if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน');
-  if (!quiet && !text && !imgs.length && !files.length) return;
+  if (!quiet && !text && !imgs.length && !files.length && !audio.length) return;
   $('#e').textContent = '';
   if (edit_id) { /* already sliced */ } else if (resume) { if (chat.msgs.at(-1)?.role !== 'user') return; } // ต่อคำตอบ: ต้องมีคำถามค้างอยู่
   else if (regenerate) { if (chat.msgs.at(-1)?.role === 'assistant') chat.msgs.pop(); }
   else {
     autoRetry = 0; try { localStorage.setItem('sent1', '1'); } catch { /* */ } if (!chat.pcAuto) chat.pcRound = 0; chat.pcAuto = false; if (!chat.pyAuto) chat.pyRound = 0; chat.pyAuto = false;
-    draft.del(); t.value = ''; t.style.height = 'auto'; chat.images = []; chat.files = []; drawThumbs();
-    chat.msgs.push({ role: 'user', content: withFiles(text || (files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้'), files), imgs: imgs.length ? imgs : null });
+    draft.del(); t.value = ''; t.style.height = 'auto'; chat.images = []; chat.files = []; chat.audio = []; drawThumbs();
+    chat.msgs.push({ role: 'user', content: withFiles(text || (audio.length ? 'ฟังเสียงนี้แล้วสรุปให้หน่อย' : files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้'), files) + audio.map(a => `\n\n[แนบเสียง: ${a.name}]`).join(''), imgs: imgs.length ? imgs : null });
     appendMsg(chat.msgs.at(-1));
   }
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true };
@@ -1603,7 +1613,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
       if (d.chat_id && !chat.id) { chat.id = d.chat_id; setUrl('/chat?id=' + d.chat_id, true); }

@@ -581,7 +581,7 @@ export const estTokens = s => { s = String(s || ''); const ascii = s.replace(/[^
 // ขนาด context ของโมเดล (token) · ตั้งต่อโมเดลในหลังบ้าน (ctx_k = พัน token) ไม่ตั้ง = 128k
 export const ctxMax = m => (m?.ctx_k > 0 ? m.ctx_k : 128) * 1000;
 // รูปในข้อความ (image_url / image) นับเหมาตัวละ ~1,600 token ตามจริงของผู้ให้บริการ · เดิมนับความยาว base64 ทั้งก้อน (รูปเดียว = หลายแสน token) ทำให้ประวัติถูกตัดทิ้งเกินจริง
-const partTok = p => p?.type === 'text' ? estTokens(p.text) : p?.type === 'image_url' || p?.type === 'image' || p?.type === 'input_image' ? 1600 : estTokens(JSON.stringify(p ?? ''));
+const partTok = p => p?.type === 'text' ? estTokens(p.text) : p?.type === 'image_url' || p?.type === 'image' || p?.type === 'input_image' ? 1600 : p?.type === 'input_audio' ? Math.ceil(String(p.input_audio?.data || '').length / 1333) : estTokens(JSON.stringify(p ?? '')); // เสียง WAV 16kHz: ~32 token ต่อวินาที
 const msgTok = x => (typeof x.content === 'string' ? estTokens(x.content) : Array.isArray(x.content) ? x.content.reduce((a, p) => a + partTok(p), 0) : estTokens(JSON.stringify(x.content ?? ''))) + (x.tool_calls ? estTokens(JSON.stringify(x.tool_calls)) : 0) + 4;
 // ให้ system + ข้อความพอดี context: ทิ้งข้อความเก่าสุดก่อน (ข้อความแรกต้องเป็นของผู้ใช้) ถ้ายังเกินค่อยตัดเนื้อหาที่ยาวสุด · เผื่อที่ให้คำตอบ 15% (ไม่เกิน 16k)
 export function fitContext(system, msgs, max) {
@@ -608,11 +608,13 @@ export const flat = m => m.bill === 'request' && m.req_cost > 0;
 export const reqUnits = (plan, cost, n = 1) => { const per = plan.price > 0 && plan.limit_week > 0 ? plan.price / plan.limit_week / 2 : 0; return Math.max(n, per > 0 ? Math.ceil(cost / per - 1e-9) : n); };
 export const msgCost = m => flat(m) ? m.req_cost : (20000 * m.cost_cache + 1000 * m.cost_in + 1000 * m.cost_out) / 1e6;
 // โมเดลที่จ่ายจาก Wallet ได้ (สาธารณะ เปิดอยู่ มีคีย์) รูปแบบเดียวกับ allowedModels
-export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()
-  .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, ...m }) => m));
+// โมเดลที่ฟังไฟล์เสียงในแชตได้: ตระกูล Gemini ผ่าน API แบบ OpenAI (input_audio)
+export const hearsAudio = m => m?.provider === 'openai' && /gemini/i.test(`${m.name} ${m.api_model}`);
+export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats,api_model FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()
+  .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, api_model, ...m }) => ({ ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0 })));
 export const allowedModels = (env, planId) => { const ids = [...new Set([].concat(planId).filter(x => x != null))]; return env.DB.prepare( // planId = id เดียว หรือหลาย id (หลายแพลน: รวมโมเดลทุกใบ)
-  'SELECT DISTINCT m.id,m.name,m.provider,m.multiplier,m.vision,m.effort,m.effort_levels,m.cost_in,m.cost_out,m.cost_cache,m.cap_pct,m.key_name,m.ctx_k,m.new_until,m.note,m.cats FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id IN (' + (ids.map(() => '?').join(',') || 'NULL') + ') AND m.active=1 AND m.provider<>\'embedding\' ORDER BY m.sort,m.id').bind(...ids).all()
-  .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, ...m }) => m)); }; // ซ่อนโมเดลที่ Worker ยังไม่มีคีย์ (เรียกไปก็ error)
+  'SELECT DISTINCT m.id,m.name,m.provider,m.multiplier,m.vision,m.effort,m.effort_levels,m.cost_in,m.cost_out,m.cost_cache,m.cap_pct,m.key_name,m.ctx_k,m.new_until,m.note,m.cats,m.api_model FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id IN (' + (ids.map(() => '?').join(',') || 'NULL') + ') AND m.active=1 AND m.provider<>\'embedding\' ORDER BY m.sort,m.id').bind(...ids).all()
+  .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, api_model, ...m }) => ({ ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0 }))); }; // ซ่อนโมเดลที่ Worker ยังไม่มีคีย์ (เรียกไปก็ error)
 // รอบที่เราตัดทิ้งเพราะโมเดลไม่ตอบทันเวลา: ผู้ให้บริการส่วนใหญ่ยังประมวลผลต่อและคิดค่า input เต็ม · บันทึกต้นทุนประมาณ (input ทั้งหมดคิดราคา fresh) ให้หลังบ้านเห็น
 // ไม่หักลิมิต ไม่คิดเงินลูกค้า (flag='lost') · เดิมไม่บันทึกเลย ต้นทุนในระบบจึงต่ำกว่าเครดิตที่หายจริงมาก (3 ธ.ค. 2569: Uncen Pro หมดเวลา 282 ครั้งใน 11 ชม.)
 export const histTokens = msgs => (msgs || []).reduce((a, x) => a + msgTok(x), 0);
