@@ -137,9 +137,21 @@ export const softenToolChoice = body => {
   body.system = [...(Array.isArray(body.system) ? body.system : body.system ? [{ type: 'text', text: String(body.system) }] : []), { type: 'text', text: say }];
   return true;
 };
+// ต้นทางบางราย (pool ai-model-request, ทดสอบ 8 ธ.ค. 2026) สลับ "\n" กับ "<" หน้าแท็ก: "```svg<\nsvg …" และ "</\nsvg>" → ไฟล์ที่ลูกค้า copy ไปเปิดไม่ขึ้น · ย้ายขึ้นบรรทัดกลับที่เดิม
+// จำกัดเฉพาะแท็กเปิดเอกสาร: โค้ดทั่วไปที่จบบรรทัดด้วย "<" (เช่น a <\n b) ไม่ถูกแตะ
+const TAG_BREAK = /(<\/?)\n(?=(?:svg|html|!doctype|\?xml|head|body|script|style|div)\b)/gi;
+export async function* fixTagBreak(gen) {
+  let hold = '';
+  for await (const e of gen) {
+    if (typeof e.t !== 'string') { if (hold && !e.ka && !e.th) { yield { t: hold }; hold = ''; } yield e; continue; }
+    const s = (hold + e.t).replace(TAG_BREAK, '\n$1'), k = s.search(/<\/?(?:\n[a-z!?]{0,8})?$/i); // ท้ายชิ้นอาจเป็นแท็กที่ถูกตัดข้ามชิ้น: เก็บไว้รอชิ้นถัดไป
+    hold = k >= 0 ? s.slice(k) : ''; const out = k >= 0 ? s.slice(0, k) : s; if (out) yield { ...e, t: out };
+  }
+  if (hold) yield { t: hold };
+}
 async function* callModelGuard(...args) {
   let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
-  try { for await (const e0 of callModelTidy(...args)) {
+  try { for await (const e0 of fixTagBreak(callModelTidy(...args))) {
     if (e0.ka) { yield e0; continue; } // สัญญาณว่ายังทำงาน: ไม่ใช่ข้อความ ไม่นับในการตรวจข้อความปฏิเสธ
     let e = e0;
     if (typeof e.t === 'string' && ZW_ANY.test(e.t)) { const t = stripZW(e.t); if (!t) continue; e = { ...e, t }; }

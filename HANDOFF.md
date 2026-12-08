@@ -628,3 +628,4 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 - model id 91 ใน D1: `deepseek-v4.1-flash-1017` pool `ai-model-request` คีย์ `CHINESE_REQUEST` คิดต่อ request ต้นทุน ฿0.0392 ราคาขาย ฿0.24 ตัวคูณ 1 แพลนชุดเดียวกับ Kimi K3 Request (เจ้าของสั่งและอนุมัติแบบราคา)
 - ทดสอบ pelican ผ่าน `/v1/chat/completions` effort max: 216 วินาที, ออก 27,545 token, ต้นทางคิด 1 request · ต้นทางสลับตำแหน่งขึ้นบรรทัดรอบแท็ก `<svg` และ `</svg>` (ได้ `<\nsvg`) โค้ดฝั่งเราไม่ได้แตะข้อความส่วนนี้
+- ซ่อมอัตโนมัติแล้ว: `fixTagBreak` ใน `src/ai.js` (ครอบ `callModelTidy` ใน `callModelGuard` ใช้กับทุกโมเดล ทั้งแชตและ API) ย้ายขึ้นบรรทัดกลับไปหน้า `<` เฉพาะแท็ก svg, html, !doctype, ?xml, head, body, script, style, div · เทสต์อยู่ใน `tests/audio.test.mjs`
