@@ -565,6 +565,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
   <div class="pl" role="list">${plans.map(p => `<div role="listitem" class="tile plan${sel === p.id ? ' sel' : ''}${p.featured ? ' feat' : ''}${p.id === openId ? ' open' : ''}" data-plan="${p.id}" tabindex="0" aria-expanded="${p.id === openId}">
     <div class="pl-h"><div class="pl-n"><b>${esc(p.name)}</b>${p.featured ? '<span class="pl-badge">แนะนำ</span>' : ''}${p.seats > 1 ? `<small>ทีม ${p.seats} คน</small>` : ''}</div>
       <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : '฿0'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
+    ${p.req ? `<div class="pl-x"><span>เหมา <b>${num(p.req.month)} request</b> ต่อเดือน${p.req.h4 ? ` · ${num(p.req.h4)} ต่อ 4 ชม.` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span></div>` : ''}
     ${p.x_free > 1 ? `<div class="pl-x"><span>ลิมิตมากกว่า Free <b>${num(xf(p))} เท่า</b>${promo(p) ? ` <small class="muted">ช่วงโปร · ปกติ ${num(p.x_free)} เท่า</small>` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span><i class="pl-bar"><i style="width:${Math.max(4, Math.round(Math.sqrt(xf(p) / maxX) * 100))}%"></i></i></div>` : ''}
     <div class="pl-more">
       ${period === 'year' && p.price_year ? `<div class="ok pl-li">${ic('check', 'sm')} ประหยัด ${Math.round((1 - p.price_year / (p.price * 12)) * 100)}% เทียบรายเดือน</div>` : ''}
@@ -577,11 +578,12 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
       ${p.api_limit ? `<div class="pl-li">${ic('braces')}<span>ใช้ API Key หักจากลิมิตแพลน</span></div>` : ''}
       ${p.price > 0 && !p.days ? `<div class="pl-li">${ic('refresh')}<span>ลิมิตรีเซ็ตทุก 30 วัน</span></div>` : ''}
       ${p.once ? `<div class="pl-li">${ic('clock')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
+      ${p.req ? `<div class="pl-li">${ic('msg')}<span>ส่ง 1 ครั้ง = 1 request ทุกโมเดล · AI เรียกเครื่องมือกี่รอบนับเท่านั้น</span></div>` : ''}
       <div class="pl-li">${ic('layers')}<span>ใช้ได้ ${p.models.length} โมเดล</span></div>
       <div class="pm-chips">${p.models.slice(0, PLAN_TOP).map(m => pmChip(m)).join('')}${p.models.length > PLAN_TOP ? `<button type="button" class="pm-more">+${p.models.length - PLAN_TOP} โมเดล</button>${p.models.slice(PLAN_TOP).map(m => pmChip(m, true)).join('')}` : ''}</div>
       ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'สมัครฟรี แล้วเติม Wallet'}</a>`}
     </div></div>`).join('')}</div>
-    <p class="muted pl-foot">ทุกโมเดลในแพลนใช้ลิมิตก้อนเดียวกัน โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>`;
+    <p class="muted pl-foot">ทุกโมเดลในแพลนใช้ลิมิตก้อนเดียวกัน โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า${plans.some(p => p.req) ? ' · แพลนเหมา request นับเป็นจำนวนครั้ง' : ''}</p>`;
 }
 // แตะแถวแพลนเพื่อกาง/หุบ (หน้า /plans ผูก onclick เลือกแพลนเพิ่มเอง)
 document.addEventListener('click', e => { const t = e.target.closest?.('.pl .tile.plan'); if (!t || e.target.closest('a,button:not(.pl-pick)')) return; const on = !t.classList.contains('open') || t.classList.contains('sel'); t.classList.toggle('open', on); t.setAttribute('aria-expanded', on); });
@@ -590,7 +592,7 @@ function compareTable(plans) {
   const names = [...new Set(plans.flatMap(p => p.models.map(m => m.name)))];
   return `<div class="tw"><table class="cmp"><tr><th></th>${plans.map(p => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr>
     <tr><th scope="row">ราคา/เดือน</th>${plans.map(p => `<td>${p.price > 0 ? fmtPlanPrice(p.price) : '฿0 · จ่ายตามใช้'}</td>`).join('')}</tr>
-    <tr><th scope="row">ใช้ได้มากกว่า Free</th>${plans.map(p => `<td>${p.x_free > 1 ? num(p.x_free) + ' เท่า' : '—'}</td>`).join('')}</tr>
+    <tr><th scope="row">ใช้ได้มากกว่า Free</th>${plans.map(p => `<td>${p.req ? num(p.req.month) + ' request/เดือน' : p.x_free > 1 ? num(p.x_free) + ' เท่า' : '—'}</td>`).join('')}</tr>
     ${names.map(n => `<tr><th scope="row">${esc(n)}</th>${plans.map(p => `<td>${p.models.some(x => x.name === n) ? '<span class="ok">✓</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row">จำนวนผู้ใช้</th>${plans.map(p => `<td>${p.seats > 1 ? `${p.seats} คน (${p.shared_pool ? 'งบรวม' : 'แยกโควตา'})` : '1 คน'}</td>`).join('')}</tr>
     <tr><th scope="row">API Key</th>${plans.map(p => `<td>${p.api_limit ? '<span class="ok">หักลิมิตแพลนได้</span>' : '<span class="muted">หัก Wallet</span>'}</td>`).join('')}</tr>
@@ -1617,19 +1619,19 @@ function limitSheet() {
     ${list.map(x => `<button class="btn blue rst-b" data-k="${esc(x.k)}"><span>รีเซ็ต: ${esc(x.label)}${x.exp ? `<small class="rst-e">หมดอายุ ${when(x.exp)}</small>` : ''}</span><span class="pill">เหลือ ${x.n}</span></button>`).join('')}<div class="err" id="rse"></div></div>` : '';
   // การ์ดต่อรอบ: % ตัวใหญ่ + แถบสีตามระดับ (ปกติ / ใกล้เต็ม / เต็ม) + เวลาที่เหลือก่อนรีเซ็ต
   const left = t => { if (!t) return 'เริ่มนับเมื่อส่งข้อความแรก'; const ms = t - Date.now(); if (ms <= 0) return 'รีเซ็ตแล้ว'; const h = ms / 3600e3; return `รีเซ็ตใน ${h < 1 ? Math.max(1, Math.round(ms / 60e3)) + ' นาที' : h < 48 ? Math.round(h) + ' ชม.' : Math.round(h / 24) + ' วัน'} · ${when(t)}`; };
-  const card = (label, p, t) => { const v = Math.min(100, Math.max(0, +p || 0)), lv = v >= 100 ? 'full' : v >= 80 ? 'hi' : '', rest = Math.max(0, 100 - (v >= 10 ? Math.round(v) : v)), f = x => x < 10 && x > 0 ? x.toFixed(1) : Math.round(x);
-    return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${left(t)}</span></div></div>`; };
+  const card = (label, p, t, n) => { const v = Math.min(100, Math.max(0, +p || 0)), lv = v >= 100 ? 'full' : v >= 80 ? 'hi' : '', rest = Math.max(0, 100 - (v >= 10 ? Math.round(v) : v)), f = x => x < 10 && x > 0 ? x.toFixed(1) : Math.round(x);
+    return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : n != null ? `เหลือ <b>${num(n)}</b> request` : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${left(t)}</span></div></div>`; };
   const multi = me.subs?.length > 1, sel = subSel(), cs = curSub();
   const subCard = x => `<div class="ls-sub${x.id === cs?.id ? ' on' : ''}"><div class="ls-head"><span class="ls-plan">${esc(x.name)}${x.primary ? ' <span class="pill">ใบหลัก</span>' : ''}</span><span class="muted">หมดอายุ ${when(x.expires)}</span></div>
-    ${x.use4h === false ? '' : card('รอบ 4 ชั่วโมง', x.pct4h, x.reset4h)}${card('เดือนนี้', x.pctWeek, x.resetWeek)}
+    ${x.use4h === false ? '' : card('รอบ 4 ชั่วโมง', x.pct4h, x.reset4h, x.req?.left4)}${card('เดือนนี้', x.pctWeek, x.resetWeek, x.req?.left)}
     <div class="ls-sub-acts"><button type="button" class="btn sm ${sel === x.id ? 'blue' : 'out'}" data-subuse="${x.id}">${sel === x.id ? ic('check', 'sm') + ' ใช้ใบนี้อยู่' : 'ใช้ใบนี้'}</button>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`;
   sheet('ลิมิตการใช้งาน', `<div class="ls">
     ${(me.model_credits || []).filter(c => c.pack).map(c => `<a class="ls-card ls-pack ls-pack-top" href="/plans?packs=1">${packMeter(c)}</a>`).join('')}
     ${multi ? `<div class="ls-head"><span class="ls-plan">แพลนของคุณ ${me.subs.length} ใบ</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     <button type="button" class="btn sm ${sel ? 'out' : 'blue'} ls-auto" data-subuse="0">${sel ? '' : ic('check', 'sm') + ' '}อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบถัดไป</button>
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
-    ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h)}${card('เดือนนี้', u.pctWeek, u.resetWeek)}`}
-    <p class="muted ls-note">ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า</p>${reset}
+    ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h, u.req?.left4)}${card('เดือนนี้', u.pctWeek, u.resetWeek, u.req?.left)}`}
+    <p class="muted ls-note">${(cs || u).req ? 'แพลนนี้นับเป็นจำนวน request: ส่ง 1 ครั้ง = 1 request ทุกโมเดล AI เรียกเครื่องมือกี่รอบนับเท่านั้น' : 'ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า'}</p>${reset}
     ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจาก Wallet · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {

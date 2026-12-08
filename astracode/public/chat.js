@@ -136,7 +136,7 @@ function upNext(link) {
   const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
   return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
-function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
+function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
 // ข้อความที่ดูเป็นข้อมูลส่วนตัว/ความชอบถาวร: เน้นปุ่มจำ ให้กดบันทึกเป็นความจำได้ในคลิกเดียว

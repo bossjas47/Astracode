@@ -2,7 +2,7 @@
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, fitContext, flat, json, limMult, limited, planOf, touchWindows, usageStatus } from './core.js';
+import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, fitContext, flat, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus } from './core.js';
 import { bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
@@ -40,7 +40,7 @@ async function makeImages(env, u, plan, pid, list) {
       if (data.length > FILE_LIMIT) throw new Error(`รูปใหญ่เกิน ${Math.round(FILE_LIMIT / 1000)}KB (ได้ ${Math.round(data.length / 1000)}KB)`);
       const wr = await applyChanges(env, pid, [{ path: it.path, content: data }], true); if (wr.problems.length) throw new Error(wr.problems[0]);
       const now = Date.now(); await touchWindows(env, u.id, now, plan);
-      await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'image')").bind(u.id, Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now).run();
+      await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'image')").bind(u.id, plan?.count_req ? reqUnits(plan, +s.image_cost || 0) : Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now).run();
       text += `\n\nสร้างแล้ว: ${it.path} (~${Math.round(data.length / 1365)}KB) ใช้ใน HTML ด้วย <img src="${it.path}"> หรือใน CSS ด้วย url(${it.path})`;
     } catch (x) { text += `\n\nสร้าง ${it.path} ไม่สำเร็จ: ${String(x.message).slice(0, 120)} (ใช้ CSS หรือ SVG แทนได้)`; }
   }
@@ -363,9 +363,9 @@ export async function pageErrors(env, files) {
 }
 // ประเมินต้นทุนงาน Agent เป็น % ของลิมิตเดือน: token ≈ ตัวอักษร/3 · ช่วงต่ำ = รอบน้อย+แคชเยอะ · ช่วงสูง = รอบมาก ไม่มีแคช
 // shortcut: สูตรหยาบจากพฤติกรรมเฉลี่ย ไม่ได้ดูความยากของงาน ถ้าจะแม่นขึ้นให้เก็บสถิติงานจริง (tin/tout ต่องาน) มาเทียบ
-export function estimateAgent(lead, wm, chars, files, limitWeek) {
+export function estimateAgent(lead, wm, chars, files, limitWeek, count = false) { // count = แพลนเหมา request: 1 รอบ = 1
   const proj = Math.min(chars / 3, 60000), sys = 3500 + files * 12;
-  const calls = (m, n, inTok, out, cache) => (flat(m) ? m.req_cost * n : n * (inTok * ((1 - cache) * m.cost_in + cache * (m.cost_cache || m.cost_in)) + out * m.cost_out) / 1e6) * limMult(m);
+  const calls = (m, n, inTok, out, cache) => count ? n : (flat(m) ? m.req_cost * n : n * (inTok * ((1 - cache) * m.cost_in + cache * (m.cost_cache || m.cost_in)) + out * m.cost_out) / 1e6) * limMult(m);
   const one = (hi) => {
     const k = hi ? 1 : 0, cache = hi ? 0 : 0.5;
     if (!wm) return calls(lead, hi ? 10 : 4, sys + proj * (hi ? 0.8 : 0.4), hi ? 5000 : 2500, cache);
@@ -436,7 +436,7 @@ export async function agentApi(req, env, u, path) {
     const lead = ms.find(x => x.id === +b.model_id), wm = b.team ? (await workerModel(env, plan, +b.worker_model_id || null)) || lead : null;
     if (!lead || !(plan.limit_week > 0)) return json({ ok: false });
     const sz = (await DB.prepare('SELECT COALESCE(SUM(length(content)),0) n, COUNT(*) c FROM project_files WHERE project_id=?').bind((await projectFor(env, +b.project_id, u.id))?.id || 0).first());
-    return json({ ok: true, ...estimateAgent(lead, wm, sz.n, sz.c, plan.limit_week) });
+    return json({ ok: true, ...estimateAgent(lead, wm, sz.n, sz.c, plan.limit_week, !!plan.count_req) });
   }
   const rs = path.match(/^\/api\/agent\/(\d+)\/resume$/);
   if (rs && M === 'POST') { // ทำต่อจากงานที่หยุด: สั่งงานใหม่ (Agent เดี่ยว โมเดลเดิม) พร้อมสรุปของรอบก่อน

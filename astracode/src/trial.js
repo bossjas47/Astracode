@@ -45,12 +45,12 @@ let plansCache = null;
 export async function nextPlan(env, plan, now = Date.now()) {
   if (!plan || plan._team) return null;
   if (!plansCache || plansCache.db !== env.DB || plansCache.exp < now) {
-    const [rows, pm] = await Promise.all([env.DB.prepare('SELECT id,name,price,limit_week FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 AND COALESCE(per_seat,0)=0 AND COALESCE(seats,0)<=1 ORDER BY price').all(), env.DB.prepare('SELECT pm.plan_id p, pm.model_id m FROM plan_models pm JOIN models x ON x.id=pm.model_id AND x.active=1').all()]);
+    const [rows, pm] = await Promise.all([env.DB.prepare('SELECT id,name,price,limit_week,count_req FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 AND COALESCE(per_seat,0)=0 AND COALESCE(seats,0)<=1 ORDER BY price').all(), env.DB.prepare('SELECT pm.plan_id p, pm.model_id m FROM plan_models pm JOIN models x ON x.id=pm.model_id AND x.active=1').all()]);
     const ms = new Map(); for (const r of pm.results) { if (!ms.has(r.p)) ms.set(r.p, new Set()); ms.get(r.p).add(r.m); }
     plansCache = { db: env.DB, exp: now + 60e3, rows: rows.results, ms };
   }
   // ต้องมีโมเดลครบทุกตัวที่แพลนเดิมมี (เดิมแนะนำ Go → Lite ซึ่งไม่มี ChatGPT Sol ลูกค้าอัปแล้วใช้โมเดลเดิมไม่ได้)
   const mine = plansCache.ms.get(plan.id) || new Set(), covers = id => { const s = plansCache.ms.get(id) || new Set(); for (const m of mine) if (!s.has(m)) return false; return true; };
-  const cur = +plan.limit_week || 0, n = plansCache.rows.find(p => p.id !== plan.id && p.limit_week > cur && (p.price > (+plan.price || 0) || plan.once) && covers(p.id));
+  const cur = +plan.limit_week || 0, n = plansCache.rows.find(p => p.id !== plan.id && !p.count_req === !plan.count_req && p.limit_week > cur && (p.price > (+plan.price || 0) || plan.once) && covers(p.id));
   return n ? { id: n.id, name: n.name, price: n.price, x: cur > 0 ? Math.round(n.limit_week / cur * 10) / 10 : null } : null;
 }

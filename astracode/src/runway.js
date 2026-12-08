@@ -11,7 +11,7 @@ const HORIZON = 30;
 
 // จำลองต่อคน · คืน [ต้นทุนรายวัน 30 วัน] สำหรับกรณีน่าจะเป็น และยอดรวมกรณีแย่สุด
 export function simulate(x, now, boost) {
-  const daysLeft = Math.max(0, (x.plan_expires - now) / DAY), unitCost = x.units7 > 0 ? x.cost7 / x.units7 : 1;
+  const daysLeft = Math.max(0, (x.plan_expires - now) / DAY), unitCost = x.units7 > 0 ? x.cost7 / x.units7 : x.count_req ? x.price / x.limit_week : 1; // ยังไม่มีข้อมูล: แพลนเหมา request แย่สุด = ต้นทุนเท่าราคาขายต่อครั้ง
   const limOf = t => x.limit_week * (boost && !x.once && t < boost.until ? boost.xweek : 1); // ลิมิตของรอบ (หน่วย) ช่วงโปรได้เพิ่ม
   const ws = x.week_start && now < x.week_start + PERIOD && x.week_start >= (x.r0 || 0) ? x.week_start : null;
   const left = ws ? Math.max(0, limOf(now) - x.uw) : limOf(now); // หน่วยลิมิตที่เหลือในรอบนี้ (ยังไม่เริ่มรอบ = เต็ม)
@@ -34,7 +34,7 @@ export function simulate(x, now, boost) {
 export async function runway(env, now = Date.now()) {
   const DB = env.DB, d7 = now - 7 * DAY, d3 = now - 3 * DAY, d30 = now - 30 * DAY;
   const [subsQ, walletQ, nonLimQ, boost] = await Promise.all([
-    DB.prepare(`SELECT u.id, pl.id plan_id, pl.name plan, pl.price, pl.limit_week, pl.once, u.plan_expires, u.week_start, COALESCE(u.usage_reset_at,0) r0,
+    DB.prepare(`SELECT u.id, pl.id plan_id, pl.name plan, pl.price, pl.limit_week, pl.once, pl.count_req, u.plan_expires, u.week_start, COALESCE(u.usage_reset_at,0) r0,
       COALESCE((SELECT SUM(g.units) FROM usage g WHERE g.user_id=u.id AND g.created_at>=u.week_start),0) uw,
       COALESCE((SELECT SUM(g.cost) FROM usage g WHERE g.user_id=u.id AND g.units>0 AND g.created_at>=?2),0) cost7,
       COALESCE((SELECT SUM(g.units) FROM usage g WHERE g.user_id=u.id AND g.units>0 AND g.created_at>=?2),0) units7,

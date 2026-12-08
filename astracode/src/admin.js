@@ -828,7 +828,7 @@ export async function profitForecast(env, now = Date.now()) {
       COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev,
       COALESCE((SELECT SUM(amount) FROM wallet_tx WHERE kind IN ('promo_bonus','first_bonus','referral','affiliate') AND ${NR} AND created_at>=?1),0) bonus`).bind(mStart).first(),
     DB.prepare(`SELECT COALESCE((SELECT SUM(cost) FROM usage WHERE created_at>=?1 AND ${NR}),0) cost, COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev`).bind(now - win).first(),
-    DB.prepare(`SELECT u.id, u.email, pl.name plan, pl.price, pl.limit_week, pl.once, u.plan_expires,
+    DB.prepare(`SELECT u.id, u.email, pl.name plan, pl.price, pl.limit_week, pl.once, pl.count_req, u.plan_expires,
       (SELECT amount FROM payments x WHERE x.user_id=u.id AND x.status='approved' AND x.kind='plan' AND x.plan_id=u.plan_id ORDER BY COALESCE(x.approved_at,x.created_at) DESC LIMIT 1) paid,
       (SELECT COALESCE(x.approved_at,x.created_at) FROM payments x WHERE x.user_id=u.id AND x.status='approved' AND x.kind='plan' AND x.plan_id=u.plan_id ORDER BY COALESCE(x.approved_at,x.created_at) DESC LIMIT 1) paid_at,
       COALESCE((SELECT SUM(g.cost) FROM usage g WHERE g.user_id=u.id AND g.units>0 AND g.created_at>=?2),0) cost7,
@@ -851,6 +851,7 @@ export async function profitForecast(env, now = Date.now()) {
   const walletDayAfter = walletDay + byModel.results.reduce((a, x) => a + x.c * ((factor.get(x.model_id) || 1) - 1), 0) / 3;
   let planNow = 0, planAfter = 0;
   const people = await Promise.all(subs.results.map(async x => {
+    if (x.count_req) x.units_after7 = x.units7; // แพลนเหมา request: หน่วยลิมิตคือจำนวนครั้ง ไม่ขึ้นกับตัวคูณโมเดล
     const start = x.paid_at || x.plan_expires - 30 * DAY, periodLeft = Math.max(0, (x.plan_expires - now) / DAY);
     const spent = (await DB.prepare('SELECT COALESCE(SUM(cost),0) c FROM usage WHERE user_id=? AND units>0 AND created_at>=?').bind(x.id, start).first()).c;
     const usedDays = Math.min(7, x.first7 ? Math.max(1, (now - x.first7) / DAY) : 7), costRate = x.cost7 / usedDays;
@@ -859,8 +860,8 @@ export async function profitForecast(env, now = Date.now()) {
     const rate = costRate * scale(x.units7 / usedDays, capNow), rateAfter = costRate * scale(x.units_after7 / usedDays, capAfter);
     planNow += rate; planAfter += rateAfter;
     const future = rate * Math.min(periodLeft, untilEnd) + rateAfter * Math.max(0, periodLeft - untilEnd), paid = x.paid || 0;
-    const unitCost = x.units_after7 > 0 ? x.cost7 / x.units_after7 : 1; // บาทต้นทุนต่อหน่วยลิมิตหลังโปร (แย่สุด = ใช้เต็มลิมิต)
-    const worstRate = d => (d < untilEnd ? capNow * (x.units7 > 0 ? x.cost7 / x.units7 : 1) : capAfter * unitCost);
+    const unitCost = x.units_after7 > 0 ? x.cost7 / x.units_after7 : x.count_req ? x.price / x.limit_week : 1; // บาทต้นทุนต่อหน่วยลิมิตหลังโปร (แย่สุด = ใช้เต็มลิมิต)
+    const worstRate = d => (d < untilEnd ? capNow * (x.units7 > 0 ? x.cost7 / x.units7 : unitCost) : capAfter * unitCost);
     const worst = paid - spent - worstRate(0) * Math.min(periodLeft, untilEnd) - worstRate(untilEnd) * Math.max(0, periodLeft - untilEnd);
     return { id: x.id, email: x.email, plan: x.plan, price: x.price, paid, free: !x.paid, spent, rate, rate_after: rateAfter, days_left: periodLeft, future, total: spent + future, profit: paid - spent - future, worst };
   }));

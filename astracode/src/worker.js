@@ -1,6 +1,6 @@
 import { CC, claudeCreditLeft } from './credits.js';
 import { trialOffer, nextPlan } from './trial.js';
-import { BKK, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { BKK, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, logUsage } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
@@ -54,16 +54,17 @@ async function pricingBody(env) {
     };
 }
 async function plansBody(env) {
-  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork FROM plans WHERE active=1 ORDER BY sort').all()).results;
+  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork FROM plans WHERE active=1 ORDER BY sort').all()).results;
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
-  const free = plans.find(p => !(p.price > 0))?.limit_week || 0;
+  const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
   plans.forEach((p, i) => { // ประมาณจำนวนข้อความ/สัปดาห์ ตามต้นทุนจริงของ 1 ข้อความทั่วไป
-    p.x_free = free > 0 && p.price > 0 ? Math.round(p.limit_week / free * 10) / 10 : null; // ใช้ได้มากกว่าแพลนฟรีกี่เท่า (คิดจากงบลิมิตเดือน)
+    if (p.count_req) p.req = { month: +p.limit_week, h4: p.use_4h === 0 ? null : +p.limit_4h }; // แพลนเหมา request: จำนวนครั้งคือสิ่งที่ขาย เปิดเผยได้
+    p.x_free = free > 0 && p.price > 0 && !p.count_req ? Math.round(p.limit_week / free * 10) / 10 : null; // ใช้ได้มากกว่าแพลนฟรีกี่เท่า (คิดจากงบลิมิตเดือน)
     const fr = freeIds(p); delete p.free_models;
-    p.models = lists[i].map(m => ({ name: m.name, week: Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
+    p.models = lists[i].map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     p.featured = p.id === +featured;
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
-    delete p.limit_week;
+    delete p.limit_week; delete p.limit_4h; delete p.use_4h; delete p.count_req;
   });
   return plans;
 }
@@ -216,9 +217,9 @@ export async function route(req, env, ctx, url, path, M) {
         if (!m) return err('ไม่พบโมเดล', 404);
         const num = (v, max) => Math.min(max, Math.max(0, +v || 0)), n = num(b.n, 1e5), i = num(b.i, 2e6), o = num(b.o, 2e6), c = num(b.c, 100) / 100, p = await priceOf(env, m);
         const per1 = p.req > 0 ? p.req : (i * (1 - c) * p.in + i * c * p.cache + o * p.out) / 1e6;
-        const weekUnits = n * 7 * (flat(m) ? m.req_cost : (i * (1 - c) * m.cost_in + i * c * m.cost_cache + o * m.cost_out) / 1e6) * limMult(m); // วิธีนับเดียวกับระบบลิมิต: ต้นทุนจริง × ตัวคูณโมเดล
-        const pls = (await env.DB.prepare('SELECT p.id, p.limit_week FROM plans p JOIN plan_models pm ON pm.plan_id=p.id WHERE pm.model_id=? AND p.active=1 AND p.limit_week>0').bind(m.id).all()).results;
-        return json({ per1, month: per1 * n * 30, plans: pls.map(x => ({ id: x.id, pct: weekUnits / x.limit_week * 100 })) });
+        const perMsg = (flat(m) ? m.req_cost : (i * (1 - c) * m.cost_in + i * c * m.cost_cache + o * m.cost_out) / 1e6) * limMult(m), weekUnits = n * 7 * perMsg; // วิธีนับเดียวกับระบบลิมิต: ต้นทุนจริง × ตัวคูณโมเดล
+        const pls = (await env.DB.prepare('SELECT p.id, p.limit_week, p.price, p.count_req FROM plans p JOIN plan_models pm ON pm.plan_id=p.id WHERE pm.model_id=? AND p.active=1 AND p.limit_week>0').bind(m.id).all()).results;
+        return json({ per1, month: per1 * n * 30, plans: pls.map(x => ({ id: x.id, pct: (x.count_req ? n * 7 * (flat(m) ? 1 : reqUnits(x, perMsg)) : weekUnits) / x.limit_week * 100 })) }); // แพลนเหมา request: 1 ข้อความ ≈ 1 request
       }
       if (path === '/api/leaderboard') { // อันดับความพอใจจากผู้ใช้จริง (กดถูกใจ/ไม่ถูกใจใต้คำตอบ) 90 วัน · โมเดลที่มีอย่างน้อย 5 คะแนน · เรียงด้วย Wilson lower bound กันโมเดลที่มีคะแนนน้อยขึ้นนำ
         await ensureFb(env);

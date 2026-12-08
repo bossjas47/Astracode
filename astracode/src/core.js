@@ -411,7 +411,7 @@ export async function usageStatus(env, u, plan) {
     // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบเดือนของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
     const cap = sw && plan.limit_week > 0 ? (await env.DB.prepare('SELECT cap_pct FROM team_members WHERE team_id=? AND user_id=?').bind(plan._team.id, u.id).first())?.cap_pct : 0;
     if (cap > 0) { const mu = (await env.DB.prepare('SELECT COALESCE(SUM(units),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(u.id, sw).first()).x; pw = Math.max(pw, pct(mu, plan.limit_week * cap / 100)); }
-    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
+    return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pw, reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD }, r);
   }
   if (plan?._sub) { // หลายแพลน: นับเฉพาะการใช้งานของใบนี้ (ใบที่ย้ายมาจากแพลนเดิมนับการใช้งานเก่าที่ไม่มี sub_id ด้วย)
     const s = await env.DB.prepare(`SELECT sess_start, week_start, legacy,
@@ -420,7 +420,7 @@ export async function usageStatus(env, u, plan) {
       FROM subscriptions WHERE id=?2`).bind(u.id, plan._sub.sid ?? plan._sub.id).first() || {};
     const s4 = s.sess_start && now < s.sess_start + H4 && s.sess_start >= r0 ? s.sess_start : null, sw = s.week_start && now < s.week_start + PERIOD && s.week_start >= r0 ? s.week_start : null;
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
-    return win4(plan, { pct4h: pct(s4 ? s.u4 || 0 : 0, plan.limit_4h), pctWeek: pct(sw ? s.uw || 0 : 0, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD, sub_id: plan._sub.sid ?? plan._sub.id });
+    return win4(plan, { pct4h: pct(s4 ? s.u4 || 0 : 0, plan.limit_4h), pctWeek: pct(sw ? s.uw || 0 : 0, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD, sub_id: plan._sub.sid ?? plan._sub.id }, { u4: s4 ? s.u4 || 0 : 0, uw: sw ? s.uw || 0 : 0 });
   }
   // รอบเวลา + ยอดใช้ในรอบ อ่านในคำสั่งเดียว (เดิมสองรอบไป-กลับ) · อ่านรอบใหม่เสมอ เพราะเพิ่งอาจเริ่มรอบตอนบันทึกการใช้งาน
   const w = await env.DB.prepare(`SELECT sess_start, week_start,
@@ -430,10 +430,13 @@ export async function usageStatus(env, u, plan) {
   const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD && w.week_start >= r0 ? w.week_start : null;
   const r = { u4: s4 ? w.u4 || 0 : 0, uw: sw ? w.uw || 0 : 0 };
   const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
-  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD });
+  return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD }, r);
 }
 // แพลนที่ปิดรอบ 4 ชม. (use_4h=0): ไม่นับ/ไม่บล็อกด้วยรอบ 4 ชม. เหลือแค่รอบสัปดาห์ · use4h ให้หน้าเว็บซ่อนมิเตอร์
-export const win4 = (plan, st) => plan?.use_4h === 0 ? { ...st, pct4h: 0, reset4h: null, use4h: false } : { ...st, use4h: true };
+export const win4 = (plan, st, r) => {
+  if (plan?.count_req && r) st.req = { left: Math.max(0, Math.floor(plan.limit_week - r.uw)), lim: +plan.limit_week, ...(plan.use_4h === 0 ? {} : { left4: Math.max(0, Math.floor(plan.limit_4h - r.u4)), lim4: +plan.limit_4h }) }; // แพลนเหมา request: หน้าเว็บแสดงจำนวนที่เหลือแทน %
+  return plan?.use_4h === 0 ? { ...st, pct4h: 0, reset4h: null, use4h: false } : { ...st, use4h: true };
+};
 // คอลัมน์ที่เพิ่มทีหลัง: เพิ่มเองครั้งแรกต่อ isolate (ไม่ต้องรัน migrate-19 ด้วยมือ)
 export let colsDone;
 // เดิมสั่ง ALTER ทีละคำสั่งทุกครั้งที่ isolate เริ่ม (13 รอบไป-กลับ D1 ก่อนตอบคำขอแรก) ตอนนี้ถามโครงสร้างครั้งเดียวแล้วเพิ่มเฉพาะที่ขาด
@@ -601,6 +604,9 @@ export function fitContext(system, msgs, max) {
 }
 // คิดเงินแบบใดแบบหนึ่งต่อโมเดล ไม่ผสม: bill='request' (และตั้ง req_cost แล้ว) = เหมาต่อ request · อื่นๆ = ตาม token
 export const flat = m => m.bill === 'request' && m.req_cost > 0;
+// แพลนเหมา request: ค่าใช้ที่ไม่ได้คิดต่อ request (โมเดลคิดตาม token, รูป, เรนเดอร์) แปลงเป็นจำนวน request จากงบต้นทุนต่อ request ของแพลน (ราคา ÷ จำนวน request ÷ 2 = กำไร 50%) กันขาดทุน · แพลนฟรี = นับตามจำนวนคำขอ
+// shortcut: แพลนทีมแยกโควตาใช้ราคารวมทั้งทีม งบต่อ request จึงสูงไป ถ้าจะขายแพลนทีมแบบเหมา request ให้หารด้วยจำนวนที่นั่งด้วย
+export const reqUnits = (plan, cost, n = 1) => { const per = plan.price > 0 && plan.limit_week > 0 ? plan.price / plan.limit_week / 2 : 0; return Math.max(n, per > 0 ? Math.ceil(cost / per - 1e-9) : n); };
 export const msgCost = m => flat(m) ? m.req_cost : (20000 * m.cost_cache + 1000 * m.cost_in + 1000 * m.cost_out) / 1e6;
 // โมเดลที่จ่ายจาก Wallet ได้ (สาธารณะ เปิดอยู่ มีคีย์) รูปแบบเดียวกับ allowedModels
 export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()

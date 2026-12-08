@@ -69,7 +69,7 @@ export async function estimateApi(req, env, u) {
   const q = new URL(req.url).searchParams, cid = +q.get('chat_id') || 0, chars = Math.min(+q.get('chars') || 0, 2e6), smart = q.get('smart') === '1';
   const m = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(+q.get('model_id') || 0).first();
   if (!m || ['image', 'embedding'].includes(m.provider) || m.req_cost > 0) return json({ pct: null });
-  const plan = await planOf(env, u); if (!(plan?.limit_week > 0)) return json({ pct: null });
+  const plan = await planOf(env, u); if (!(plan?.limit_week > 0) || plan.count_req) return json({ pct: null }); // แพลนเหมา request: ไม่ขึ้นกับความยาว
   const own = cid && await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first();
   const prev = own ? (await env.DB.prepare("SELECT tctx FROM messages WHERE chat_id=? AND role='assistant' AND tctx>0 ORDER BY id DESC LIMIT 1").bind(cid).first())?.tctx || 0 : 0;
   const tokIn = prev + Math.ceil(chars / 3) + 3000, cache = prev ? (isClaudeEco(m) ? 0.2 : 0.6) : 0;

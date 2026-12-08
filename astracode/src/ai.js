@@ -2,7 +2,7 @@ import { CRAFT } from './craft.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletAdd, walletPrice } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
@@ -856,7 +856,7 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
     await logUsage(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job });
     const B = { fresh: billU.fresh || 0, read: billU.read || 0, write: billU.write || 0, out: billU.out || 0 };
     const bc = flat(m) ? 0 : (B.fresh * m.cost_in + B.read * m.cost_cache + B.write * m.cost_cache_write + B.out * m.cost_out) / 1e6;
-    const un = units ? plan?.count_req ? Math.max(1, usage.n | 0) : Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
+    const un = units ? plan?.count_req ? flat(m) ? Math.max(1, usage.n | 0) : reqUnits(plan, bc * limMult(m), Math.max(1, usage.n | 0)) : Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
     let charge = 0;
     let tag1 = '';
     if (wallet && !flat(m)) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((B.fresh * p.in + B.read * p.cache + B.write * p.write + B.out * p.out) / 1e6 * 10000) / 10000; charge = at(wp.p);
@@ -872,7 +872,7 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
   const nAll = Math.max(1, usage.n | 0), nReq = flat(m) ? nAll : 1; // เหมาต่อ request: คำตอบที่เรียกเครื่องมือหลายรอบ = หลายคำขอที่ต้นทาง
   const cost = flat(m) ? m.req_cost * nReq : (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
   const real = cost * (m.cost_x > 0 ? m.cost_x : 1); // ต้นทุนจริงที่ผู้ให้บริการขึ้นราคา (cost_x) บันทึกให้หลังบ้านเห็น · ลิมิตลูกค้ายังคิดจากต้นทุนเดิม (เรารับส่วนต่างเอง)
-  const un = units ? plan?.count_req ? nAll : Math.max(cost * limMult(m), 1e-9) : 0; // แพลนเหมา request: 1 คำขอที่ส่งต้นทาง = 1 หน่วย ทุกโมเดล // หน่วยลิมิต = ต้นทุนจริง (บาท) × ตัวคูณโมเดล · 0 = ไม่หักลิมิตผู้ใช้
+  const un = units ? plan?.count_req ? flat(m) ? nAll : reqUnits(plan, cost * limMult(m), nAll) : Math.max(cost * limMult(m), 1e-9) : 0; // แพลนเหมา request: 1 คำขอที่ส่งต้นทาง = 1 หน่วย (โมเดลคิดตาม token นับตามต้นทุนจริงถ้าแพงกว่า) // หน่วยลิมิต = ต้นทุนจริง (บาท) × ตัวคูณโมเดล · 0 = ไม่หักลิมิตผู้ใช้
   usage._units = un; usage._cost = cost; // ให้ /v1 บอกลูกค้าว่าคำขอนี้ใช้ลิมิตไปกี่ % (ไม่เปิดเผยต้นทุน)
   const pk = pack ? Math.max(cost * limMult(m), 1e-9) : null; usage._pack = pk; // แพ็ก Agent: หักจากโควตาแพ็ก (คอลัมน์ pack) ไม่ใช่ลิมิตแพลน
   const now = Date.now();
