@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS plans (
   limit_week REAL NOT NULL,                 -- งบต้นทุนจริงต่อสัปดาห์ (บาท)
   description TEXT NOT NULL DEFAULT '',
   price_year REAL,
+  count_req INTEGER,                        -- 1 = แพลนเหมา request: ลิมิตนับเป็นจำนวน request (ไม่ใช่ต้นทุน)
   min_margin REAL,                          -- กำไรขั้นต่ำ % (ตั้งแล้วระบบคำนวณลิมิตจากราคาให้)
   compare TEXT,                             -- ข้อความเทียบคู่แข่งบนการ์ดแพลน (แก้ในหลังบ้าน)
   cowork INTEGER,                           -- 1 = ใช้โหมด Cowork ได้ (Pro ขึ้นไป)

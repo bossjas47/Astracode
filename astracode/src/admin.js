@@ -49,7 +49,7 @@ export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / D
 // ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
 export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
-  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'description', 'sort', 'active'],
+  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
@@ -121,6 +121,7 @@ export async function admin(req, env, path, url, me) {
       if (b.bill && !(+b.req_cost > 0)) return err('คิดต่อ request ต้องใส่ต้นทุนต่อ request มากกว่า 0');
       if (!b.bill) { b.req_cost = null; b.req_price = null; } // โหมด token ล้างค่าต่อ request ทิ้ง ไม่ค้างปนกัน
     }
+    if (t === 'plans' && +b.count_req) b.min_margin = null; // แพลนเหมา request: ลิมิตเป็นจำนวนครั้ง คำนวณจากกำไรไม่ได้
     if (t === 'plans' && b.min_margin != null && b.min_margin !== '' && +b.price > 0) { // กำไรขั้นต่ำ: ลิมิตรายเดือน = ราคา × (1 − กำไร%) (กรณีลูกค้าใช้เต็มทุกเดือน)
       const m = +b.min_margin; if (!(m >= 0 && m < 100)) return err('กำไรขั้นต่ำต้องอยู่ระหว่าง 0–99%');
       const weeks = +b.days > 30 ? +b.days / 30 : 1, /* รอบลิมิต 30 วัน: แพลนสั้นได้งบทั้งแพลนในรอบเดียว */ members = +b.seats > 1 && !+b.shared_pool && !+b.per_seat ? +b.seats : 1; // แพลนทีมแยกโควตาต่อคน: แบ่งเงินตามจำนวนคน

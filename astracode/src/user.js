@@ -82,6 +82,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if ((await getSetting(env, 'reset_buy_on')) !== '1') return err('ยังไม่เปิดขายรีเซ็ตลิมิต', 404); // แอดมินเปิดในหลังบ้าน (reset_buy_on = 1)
     if (!plan || !(plan.price > 0) || !(plan.limit_week > 0)) return err('ซื้อรีเซ็ตได้เฉพาะแพลนที่เสียเงิน', 400);
     if (plan._team?.shared_pool) return err('แพลนทีมใช้ลิมิตรวมกัน ซื้อรีเซ็ตเองไม่ได้ ติดต่อแอดมิน', 400);
+    if (plan.count_req) return err('แพลนเหมา request ซื้อรีเซ็ตไม่ได้', 400); // ราคารีเซ็ตคิดจากต้นทุน แต่แพลนนี้นับเป็นจำนวนครั้ง
     const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week);
     const mk = +(await getSetting(env, 'reset_markup')) > 0 ? +(await getSetting(env, 'reset_markup')) : RESET_MARKUP;
     const quote = pct => { const units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100; return { pct, units, restore_pct: Math.round(units / plan.limit_week * 1000) / 10, price: units > 0 ? Math.max(5, Math.ceil(units * mk)) : 0 }; };
