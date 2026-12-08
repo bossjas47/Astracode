@@ -290,7 +290,7 @@ export async function admin(req, env, path, url, me) {
       return { day: d * DAY, tin: u.tin || 0, tout: u.tout || 0, tc: u.tc || 0, cost: u.cost || 0, msgs: u.msgs || 0, au: u.au || 0, rev: P.get(d) || 0, reg: R.get(d) || 0 };
     });
     const bySrc = (await DB.prepare("SELECT COALESCE(src,'-') src, COUNT(*) n, COALESCE(SUM(cost),0) cost, COALESCE(SUM(charge),0) charge FROM usage WHERE created_at>=? GROUP BY src ORDER BY cost DESC").bind(from).all()).results; // charge = เงินที่หักจาก Wallet จริง (ใช้ในลิมิตแพลน = 0)
-    return json({ days, cur, prev: old, daily, models: models.results, top: top.results, users, pending: pending.n, by_src: bySrc });
+    return json({ days, cur, prev: old, daily, models: models.results, top: top.results, users, pending: pending.n, by_src: bySrc, renew: await import('./renew.js').then(R => R.renewStats(env, days)).catch(() => null) });
   }
   if ((r = path.match(/^\/api\/admin\/users\/(\d+)$/)) && M === 'GET') { // รายละเอียดผู้ใช้ 30 วันล่าสุด
     const u = await DB.prepare('SELECT u.id,u.email,u.role,u.plan_id,u.plan_expires,u.banned,u.created_at,u.usage_reset_at,u.sess_start,u.week_start,u.balance,u.email_verified,u.totp_on,u.google_id,u.line_id,u.plan_period,p.name plan_name FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id=?').bind(r[1]).first();

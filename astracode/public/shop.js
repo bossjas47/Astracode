@@ -123,6 +123,7 @@ async function plansPage() {
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
   if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period } }); draw(); $('#pay')?.scrollIntoView({ block: 'center' }); } catch (x) { toast(x.message, 'bad'); }
+  else if (wantPlan && sel && tab === 'plan') $('#pay')?.scrollIntoView({ block: 'center' }); // ลิงก์ต่ออายุที่ไม่มีโค้ด: เลื่อนไปที่ช่องจ่ายเงินเลย
 }
 
 

@@ -1723,7 +1723,14 @@ function trialStrip() { // คนทดลองใกล้หมด/หมด�
   b.innerHTML = `<span>${ic('sparkles', 'sm')} ${left > 0 ? `แพลนทดลองเหลือ ${left} วัน` : 'แพลนทดลองหมดแล้ว'} · อัปเกรดลด ${o.pct}%${o.pct_high ? ` (Pro ขึ้นไปลด ${o.pct_high}%)` : ''} ด้วยโค้ด <b>${esc(o.code)}</b> · <a href="/plans?coupon=${encodeURIComponent(o.code)}">เลือกแพลน</a></span>`;
   annAdd(b);
 }
-function banner() { trialStrip(); promoStrip(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+function renewStrip() { // แพลนรายเดือนใกล้หมด (3 วัน) หรือหมดแล้วไม่เกิน 14 วัน: ปุ่มไปหน้าจ่ายเงินของแพลนเดิม ใส่โค้ดให้ถ้ามี (จาก /api/me)
+  const o = me?.renew; if (!o || ['plans', 'admin', 'receipt'].includes(pageName())) return;
+  const left = Math.ceil((o.exp - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
+  const link = `/plans?plan=${o.plan_id}${o.code ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
+  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? 'หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ' : left <= 1 ? 'หมดอายุภายในวันนี้' : `หมดอายุในอีก ${left} วัน`}</span>${o.code ? ` · <span>ต่ออายุลด</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''} · <a href="${link}">Renew plan</a></span>`;
+  annAdd(b);
+}
+function banner() { trialStrip(); renewStrip(); promoStrip(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;

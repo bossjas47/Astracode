@@ -62,11 +62,14 @@ export async function walletAdd(env, uid, amount, kind, ref) {
 }
 // อีเมล (Resend) และแจ้งเตือนแอดมิน (Discord webhook / LINE Messaging API)
 export const mailBox = (title, body, btn, link) => `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:28px;background:#000;color:#f5f5f7;border-radius:20px"><h2 style="margin:0 0 12px">${title}</h2><p style="color:#c7c7cc;line-height:1.6">${body}</p>${btn ? `<a href="${link}" style="display:inline-block;margin-top:12px;background:#0071e3;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none">${btn}</a>` : ''}<p style="color:#86868b;font-size:12px;margin-top:28px">Kyber · สร้างโดย Hypatia</p></div>`;
+// อีเมลส่งไม่ออก: บันทึกเหตุผลชั่วโมงละครั้ง (ไม่เก็บที่อยู่ผู้รับ) ให้หลังบ้านเห็น · เดิมล้มเหลวเงียบ เตือนต่ออายุไม่ถึงลูกค้าก็ไม่มีใครรู้
+const mailFail = (env, why) => limited(env, 'mailfail', 1, 3600e3).then(over => over ? null : env.DB.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('mailfail',?,?)").bind(String(why).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 200), Date.now()).run()).catch(() => {});
 export async function mail(env, to, subject, html) {
-  if (!env.RESEND_KEY || !to || to.endsWith('.local')) return false;
+  if (!to || to.endsWith('.local')) return false;
+  if (!env.RESEND_KEY) { await mailFail(env, 'ยังไม่ได้ตั้ง RESEND_KEY ใน Worker'); return false; }
   const from = (await getSetting(env, 'mail_from')) || 'Kyber by Hypatia <onboarding@resend.dev>';
-  try { return (await fetch('https://api.resend.com/emails', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.RESEND_KEY }, body: JSON.stringify({ from, to, subject, html }) })).ok; }
-  catch { return false; }
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.RESEND_KEY }, body: JSON.stringify({ from, to, subject, html }) }); if (!r.ok) await mailFail(env, `Resend ${r.status}: ${await r.text().catch(() => '')}`); return r.ok; }
+  catch (e) { await mailFail(env, 'ต่อ Resend ไม่ได้: ' + e.message); return false; }
 }
 export async function notify(env, text) {
   const s = await getSettings(env, ['alert_discord', 'alert_line_to']), jobs = [], got = { discord: 0, line: 0, push: 0, mail: 0 };
