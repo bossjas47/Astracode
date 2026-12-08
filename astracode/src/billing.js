@@ -1,5 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
-import { BUSY_MSG, walletBusy, walletIdle, DAY, err, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
+import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
 // ---------- slip ----------
@@ -69,12 +69,20 @@ export async function mail(env, to, subject, html) {
   catch { return false; }
 }
 export async function notify(env, text) {
-  const s = await getSettings(env, ['alert_discord', 'alert_line_to']), jobs = [];
-  if (s.alert_discord) jobs.push(fetch(s.alert_discord, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: text.slice(0, 1900), allowed_mentions: { parse: [] } }) })); // กันข้อความผู้ใช้ปิง @everyone
+  const s = await getSettings(env, ['alert_discord', 'alert_line_to']), jobs = [], got = { discord: 0, line: 0, push: 0, mail: 0 };
+  const admins = (await env.DB.prepare("SELECT id, email FROM users WHERE role='admin'").all().catch(() => ({ results: [] }))).results;
+  if (s.alert_discord) jobs.push(fetch(s.alert_discord, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: text.slice(0, 1900), allowed_mentions: { parse: [] } }) }).then(r => { got.discord = +r.ok; })); // กันข้อความผู้ใช้ปิง @everyone
   // แอดมินที่เปิดแจ้งเตือนในเครื่องไว้: ได้ push ด้วย (สลิปรอตรวจ, โมเดลล่ม, ticket ใหม่ ฯลฯ)
-  jobs.push(env.DB.prepare("SELECT id FROM users WHERE role='admin'").all().then(async r => { const { sendPush } = await import('./push.js'); for (const a of r.results) await sendPush(env, a.id, { title: 'Kyber แอดมิน', body: text.slice(0, 280), url: /สลิป/.test(text) ? '/admin?tab=payments' : '/admin' }); }));
-  if (env.LINE_ALERT_TOKEN && s.alert_line_to) jobs.push(fetch('https://api.line.me/v2/bot/message/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.LINE_ALERT_TOKEN }, body: JSON.stringify({ to: s.alert_line_to, messages: [{ type: 'text', text: text.slice(0, 4900) }] }) }));
+  jobs.push((async () => { const { sendPush } = await import('./push.js'); for (const a of admins) got.push += await sendPush(env, a.id, { title: 'Kyber แอดมิน', body: text.slice(0, 280), url: /สลิป/.test(text) ? '/admin?tab=payments' : '/admin' }) || 0; })());
+  if (env.LINE_ALERT_TOKEN && s.alert_line_to) jobs.push(fetch('https://api.line.me/v2/bot/message/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.LINE_ALERT_TOKEN }, body: JSON.stringify({ to: s.alert_line_to, messages: [{ type: 'text', text: text.slice(0, 4900) }] }) }).then(r => { got.line = +r.ok; }));
   await Promise.allSettled(jobs);
+  // ไม่มีช่องไหนส่งถึงใครเลย (ยังไม่ตั้ง Discord/LINE และไม่มีเครื่องไหนเปิดแจ้งเตือน): ส่งอีเมลหาแอดมินแทน ไม่เกิน 6 ฉบับต่อชั่วโมง · เดิมเตือนโมเดลล่มหายเงียบ
+  if (!got.discord && !got.line && !got.push && !(await limited(env, 'notify:mail', 6, 3600e3).catch(() => true)))
+    for (const a of admins.slice(0, 5)) if (await mail(env, a.email, 'Kyber แจ้งเตือน: ' + text.replace(/\s+/g, ' ').slice(0, 70), mailBox('แจ้งเตือนแอดมิน', esc(text.slice(0, 1500)).replace(/\n/g, '<br>'), 'เปิดหลังบ้าน', siteUrl(env) + '/admin'))) got.mail++;
+  // บันทึกว่าเตือนเรื่องอะไร ถึงช่องไหน (หลังบ้าน → เหตุการณ์) · ตัดโดเมนอีเมลออกจากบันทึก
+  const via = Object.entries(got).filter(x => x[1]).map(x => x.join(':')).join(' ') || 'ไม่ถึงใคร';
+  await env.DB.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('notify',?,?)").bind(`${via} · ${text.replace(/@[\w.-]+/g, '@…').slice(0, 300)}`, Date.now()).run().catch(() => {});
+  return got;
 }
 export async function event(env, kind, model_id, detail) {
   await env.DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind(kind, model_id ?? null, detail ?? null, Date.now()).run();

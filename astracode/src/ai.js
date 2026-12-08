@@ -100,8 +100,8 @@ export const rcFill = messages => { let n = 0; for (const x of messages) if (x.r
 // error ที่ลองซ้ำแล้วไม่หาย (channel ถูกปิด / key ไม่ผูก / ไม่มีโมเดล) → ไม่ลองซ้ำ สลับตัวสำรองทันที
 export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
 export async function busyRetry(post, waits = [1500, 4000, 8000]) {
-  let res = await post();
-  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
+  let res = await post(), gw = 0;
+  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
   return res;
 }
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];

@@ -102,6 +102,9 @@ export async function cron(env) {
   // 3.5) โมเดลที่ error ตั้งแต่ 10 ครั้งในชั่วโมงที่ผ่านมา: สรุปแจ้งแอดมิน (cron รายชั่วโมง = แจ้งไม่เกินชั่วโมงละครั้ง)
   const spike = (await DB.prepare("SELECT e.model_id, md.name, COUNT(*) n FROM events e LEFT JOIN models md ON md.id=e.model_id WHERE e.kind='error' AND e.created_at>? GROUP BY e.model_id HAVING n>=10 ORDER BY n DESC").bind(now - 3600e3).all()).results;
   if (spike.length) await notify(env, '🔥 error พุ่งในชั่วโมงที่ผ่านมา: ' + spike.map(s => `${s.name || 'ระบบ'} ${s.n} ครั้ง`).join(' · ') + ' (เช็คคีย์/เครดิต upstream)');
+  // 3.6) โมเดลล่ม: error ตั้งแต่ 3 ครั้งและไม่มีคำตอบสำเร็จเลยในชั่วโมงที่ผ่านมา · เตือนซ้ำทุก 6 ชม. ต่อโมเดลจนกว่าจะกลับมา (โมเดลคนใช้น้อยไม่ถึงเกณฑ์ 10 ครั้งข้างบน เคยล่มเป็นวันโดยไม่มีใครรู้)
+  const dead = (await DB.prepare("SELECT e.model_id id, md.name, fb.name fb, COUNT(*) n FROM events e JOIN models md ON md.id=e.model_id AND md.active=1 LEFT JOIN models fb ON fb.id=md.fallback_id AND fb.active=1 WHERE e.kind='error' AND e.created_at>?1 AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.model_id=e.model_id AND u.created_at>?1 AND u.tokens_out>0) GROUP BY e.model_id HAVING n>=3").bind(now - 3600e3).all()).results;
+  for (const d of dead) if (!await limited(env, 'down:' + d.id, 1, 6 * 3600e3)) await notify(env, `🛑 โมเดลล่ม: ${d.name} (#${d.id}) error ${d.n} ครั้ง ไม่มีคำตอบสำเร็จเลยใน 1 ชม. · ${d.fb ? 'ลูกค้าถูกสลับไป ' + d.fb : 'ไม่มีโมเดลสำรอง ลูกค้าเห็น error'} · ตรวจช่องทางกับผู้ขาย หรือปิดโมเดลไว้ก่อน`);
   });
   await reapAgentJobs(env).catch(e => console.log('agent reap', e.message));
   await import('./cloud.js').then(m => m.reapCloud(env)).catch(e => console.log('cloud reap', e.message));
