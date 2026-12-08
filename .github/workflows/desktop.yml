@@ -60,7 +60,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           ls -la out
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "ไม่มี CLOUDFLARE_API_TOKEN: เขียนค่ายืนยันไม่ได้ ไม่ปล่อยรุ่นนี้"; exit 1; }
+          # ค่ายืนยันของตัวติดตั้ง (รุ่น + sha512) ลงฐานข้อมูลของเว็บก่อนอัปไฟล์: แอปติดตั้งอัปเดตเฉพาะไฟล์ที่ตรงกับค่านี้ (desktop/updatepin.js) · เขียนไม่ได้ = ไม่ปล่อยรุ่นนี้
+          V=$(node -p "require('./desktop/package.json').version"); PIN='{}'
+          for pair in "win:out/AstraCode-Desktop-Setup.exe" "linux:out/AstraCode-Desktop-linux.AppImage"; do k=${pair%%:*}; f=${pair#*:}; [ -f "$f" ] || continue
+            PIN=$(node -e "const p=JSON.parse(process.argv[1]);p[process.argv[2]]={version:process.argv[3],sha512:process.argv[4]};console.log(JSON.stringify(p))" "$PIN" "$k" "$V" "$(openssl dgst -sha512 -binary "$f" | base64 -w0)"); done
+          echo "pin: $PIN"; [ "$PIN" != '{}' ] || { echo "ไม่มีตัวติดตั้งให้ปล่อย"; exit 1; }
+          echo "INSERT INTO settings (key,value) VALUES ('desktop_pin','$PIN') ON CONFLICT(key) DO UPDATE SET value=json_patch(settings.value, excluded.value);" > pin.sql
+          (cd astracode && npx --yes wrangler@4.162.0 d1 execute astracode --remote --yes --file ../pin.sql)
           gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "AstraCode Desktop" --notes "ตัวติดตั้งล่าสุด Windows / Linux" --target "${{ github.sha }}"
           gh release upload desktop-latest out/* astra-cli.zip --clobber

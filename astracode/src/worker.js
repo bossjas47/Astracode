@@ -105,6 +105,10 @@ export default {
       }
       return new Response(null, { status: 303, headers: { location: '/chat?' + q } });
     }
+    if (path === '/api/desktop/pin' && M === 'GET') { // รุ่น + sha512 ของตัวติดตั้งที่ workflow desktop.yml build จริง: แอปเทียบก่อนติดตั้งอัปเดต (desktop/updatepin.js)
+      let p = {}; try { p = JSON.parse(await getSetting(env, 'desktop_pin') || '{}'); } catch { /* ค่าเสีย: ตอบว่าง แอปจะไม่ติดตั้ง */ }
+      const r = json(p); r.headers.set('cache-control', 'no-store'); return r;
+    }
     if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
       const ck = new Request('https://cache.local/desktop-latest'), c = globalThis.caches?.default, hit = c && await c.match(ck).catch(() => null); if (hit) return hit;
       const t = await fetch('https://github.com/bossjas47/Astracode/releases/download/desktop-latest/latest.yml').then(r => r.ok ? r.text() : '').catch(() => '');

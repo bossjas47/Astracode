@@ -629,3 +629,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - model id 91 ใน D1: `deepseek-v4.1-flash-1017` pool `ai-model-request` คีย์ `CHINESE_REQUEST` คิดต่อ request ต้นทุน ฿0.0392 ราคาขาย ฿0.24 ตัวคูณ 1 แพลนชุดเดียวกับ Kimi K3 Request (เจ้าของสั่งและอนุมัติแบบราคา)
 - ทดสอบ pelican ผ่าน `/v1/chat/completions` effort max: 216 วินาที, ออก 27,545 token, ต้นทางคิด 1 request · ต้นทางสลับตำแหน่งขึ้นบรรทัดรอบแท็ก `<svg` และ `</svg>` (ได้ `<\nsvg`) โค้ดฝั่งเราไม่ได้แตะข้อความส่วนนี้
 - ซ่อมอัตโนมัติแล้ว: `fixTagBreak` ใน `src/ai.js` (ครอบ `callModelTidy` ใน `callModelGuard` ใช้กับทุกโมเดล ทั้งแชตและ API) ย้ายขึ้นบรรทัดกลับไปหน้า `<` เฉพาะแท็ก svg, html, !doctype, ?xml, head, body, script, style, div · เทสต์อยู่ใน `tests/audio.test.mjs`
+
+## อัปเดตแอปคอม: ตรวจไฟล์ก่อนติดตั้ง (8 ธ.ค. 2026)
+
+- ที่มา: มีคนวิจารณ์ว่าแอปดึงอัปเดตจาก GitHub Release, ไม่ได้เซ็น, อัปเดตอัตโนมัติ ถ้า Release โดนเปลี่ยนไฟล์ เครื่องลูกค้ารันโค้ดนั้นเลย ตรวจแล้วจริง (`electron-updater` + `provider: generic` ชี้ `releases/download/desktop-latest`, `CSC_IDENTITY_AUTO_DISCOVERY: false`)
+- อุด: workflow `desktop.yml` เขียนรุ่น + sha512 ของตัวติดตั้งที่ build จริงลง D1 setting `desktop_pin` (ด้วย `CLOUDFLARE_API_TOKEN` เดิม) ก่อนอัปไฟล์ · เว็บตอบที่ `GET /api/desktop/pin` · แอป (`desktop/updatepin.js`, เรียกใน `autoUpdate` ของ `main.js`) ติดตั้งอัปเดตเฉพาะไฟล์ที่รุ่นและ sha512 ตรง ตรวจไม่ได้หรือไม่ตรง = ไม่ติดตั้ง ลองใหม่รอบถัดไป (3 ชม.)
+- กันได้: ไฟล์ใน Release ถูกเปลี่ยนโดยคนที่ไม่มีสิทธิ์รัน workflow พร้อม secret · ไฟล์รุ่นเก่าที่อ้างเลขรุ่นใหม่
+- กันไม่ได้: คนที่ push เข้า `main` ได้ (เขาแก้โค้ดแอปหรือ workflow ได้เอง) · การติดตั้งครั้งแรกจากลิงก์ดาวน์โหลด · ทางแก้ที่เหลือคือใบรับรอง code signing ของ Windows ที่เจ้าของถือเอง
+- เริ่มมีผลกับแอปรุ่น 0.17.1 ขึ้นไป · ปิดอัปเดตฉุกเฉินได้โดยลบค่า `desktop_pin` ใน D1
