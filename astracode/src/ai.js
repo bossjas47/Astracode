@@ -1506,7 +1506,7 @@ export async function mcpRpc(url, token, method, params = {}, sessionId = null, 
   if (sessionId) headers['mcp-session-id'] = sessionId;
   const id = notifyOnly ? undefined : Math.floor(Math.random() * 1e9);
   const body = notifyOnly ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params };
-  const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(10000) });
+  const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(method === 'tools/call' ? 60000 : 10000) }); // เครื่องมือที่ค้นหรือสร้างไฟล์ใช้เกิน 10 วินาทีได้ (เดิมถูกตัดทิ้ง)
   const sid = r.headers.get('mcp-session-id') || sessionId;
   if (notifyOnly) return { data: null, sessionId: sid };
   if (!r.ok) throw Object.assign(userErr(r.status === 401 || r.status === 403 ? 'ต้องเชื่อมต่อใหม่ (สิทธิ์หมดอายุหรือถูกถอน)' : `MCP ตอบกลับ HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 150)}`, 502), { http: r.status, auth: r.headers.get('www-authenticate') || '' });

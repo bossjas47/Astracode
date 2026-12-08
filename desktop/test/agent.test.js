@@ -213,3 +213,33 @@ test('security: symlink ออกนอกโฟลเดอร์งานน�
   assert.match(src, /runTask\(\{ \.\.\.o, preApproved: false \}, e\.sender\)/); // หน้าเว็บข้ามหน้าต่างยืนยันโหมดทำเองไม่ได้
   assert.match(src, /if \(RUNNABLE\.test\(f\)\) \{ shell\.showItemInFolder\(f\)/); // ไม่เปิดไฟล์ที่รันได้
 });
+
+test('mcp over a local link: http://127.0.0.1 server (JSON or SSE replies) lists and calls tools, and a restarted server gets a fresh session', async () => {
+  const http = require('http'), { startMcp, mcpUrl, describe } = require('../mcp');
+  let sessions = new Set(), seen = [];
+  const srv = http.createServer((q, s) => { let b = ''; q.on('data', d => b += d); q.on('end', () => {
+    if (q.method === 'DELETE') { s.writeHead(200).end(); return; }
+    const m = JSON.parse(b), sid = q.headers['mcp-session-id']; seen.push(m.method + (q.headers['x-key'] ? '+key' : ''));
+    if (m.method !== 'initialize' && !sessions.has(sid)) { s.writeHead(404).end('no session'); return; }
+    if (m.id === undefined) { s.writeHead(202).end(); return; }
+    const res = m.method === 'initialize' ? { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: 't', version: '1' } }
+      : m.method === 'tools/list' ? (m.params.cursor ? { tools: [{ name: 'b', description: 'second page' }] } : { tools: [{ name: 'a', inputSchema: { type: 'object', properties: { x: { type: 'number' } } } }], nextCursor: 'p2' })
+      : { content: [{ type: 'text', text: 'got ' + m.params.arguments.x }] };
+    const out = JSON.stringify({ jsonrpc: '2.0', id: m.id, result: res }), h = {}; if (m.method === 'initialize') { const n = 's' + sessions.size + Math.random(); sessions.add(n); h['mcp-session-id'] = n; }
+    if (m.method === 'tools/call') { s.writeHead(200, { ...h, 'content-type': 'text/event-stream' }); s.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: {} })}\n\ndata: ${out}\n\n`); return; } // สตรีมไม่ปิด: client ต้องไม่รอจนจบ
+    s.writeHead(200, { ...h, 'content-type': 'application/json' }).end(out);
+  }); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${srv.address().port}/mcp`, log = [];
+  try {
+    const m = await startMcp({ mcpServers: { studio: { url, headers: { 'x-key': 'k' } }, dead: { url: 'http://127.0.0.1:1/mcp' }, bad: { url: 'http://example.com/mcp' } } }, x => log.push(x));
+    assert.deepEqual(m.tools.map(t => t.function.name), ['mcp_studio_a', 'mcp_studio_b'], 'both pages of tools');
+    assert.match(log.join('\n'), /ต่อ MCP "studio" แล้ว/); assert.match(log.join('\n'), /"dead" ไม่ได้: ไม่มีโปรแกรมเปิดรับ/); assert.match(log.join('\n'), /"bad" ไม่ได้: ลิงก์ต้องเป็น/);
+    assert.deepEqual(await m.call('mcp_studio_a', { x: 7 }), { text: 'got 7', images: [] }); assert.ok(seen.every(x => x.endsWith('+key')), 'custom headers go on every request');
+    sessions = new Set(); assert.equal((await m.call('mcp_studio_a', { x: 8 })).text, 'got 8', 'server restarted: new session, same call');
+    await m.close();
+  } finally { srv.closeAllConnections(); srv.close(); }
+  assert.equal(mcpUrl('http://localhost:3000/mcp?key=1'), 'http://localhost:3000/mcp?key=1'); assert.ok(mcpUrl('http://192.168.1.5:8080/')); assert.ok(mcpUrl('https://mcp.example.com/x'));
+  for (const u of ['http://example.com/mcp', 'file:///etc/passwd', 'ftp://localhost/', 'localhost:3000', '']) assert.equal(mcpUrl(u), null, u);
+  assert.match(describe('s', { url, headers: { authorization: 'secret' } }), /^เชื่อมต่อ http:\/\/127\.0\.0\.1:\d+\/mcp \(ส่ง header: authorization\)$/); assert.equal(describe('b', { command: 'uvx', args: ['blender-mcp'] }), 'uvx blender-mcp');
+  assert.throws(() => describe('x', { args: ['a'] }), /ต้องมี command หรือ url/); assert.throws(() => describe('x', { url: 'http://example.com' }), /ลิงก์ต้องเป็น/);
+});

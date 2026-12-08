@@ -192,7 +192,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
     try {
       let target, name, conn = null;
       if (slug) { conn = await DB.prepare('SELECT * FROM connectors WHERE slug=? AND enabled=1').bind(slug).first(); if (!conn) throw userErr('ไม่พบ connector นี้'); target = conn.url; name = conn.name; }
-      else { target = isSafeMcpUrl(custom); if (!target) throw userErr('URL ต้องเป็น https:// สาธารณะเท่านั้น'); name = String(url.searchParams.get('name') || '').trim().slice(0, 60) || new URL(target).host; }
+      else { target = isSafeMcpUrl(custom); if (!target) throw userErr('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง'); name = String(url.searchParams.get('name') || '').trim().slice(0, 60) || new URL(target).host; }
       if (conn?.auth === 'google') return Response.redirect(`${base}/api/google/connect?popup=1`, 302);
       const r = await oauthStart(env, base, u, { url: target, name, slug: conn?.slug || null, conn });
       if (r.open) { const id = await addRow(env, u, { name, url: target, slug: conn?.slug || null }); return done(base, { ok: 1, id }); }
@@ -225,14 +225,14 @@ export async function connectorRoutes(req, env, url, path, M, u) {
       if (!g?.gh_token) return err('ยังไม่ได้ใส่ GitHub token', 409);
       token = await unseal(env, g.gh_token);
     } else if (c.auth === 'token') { token = String(b.token || '').trim(); if (!token) return err('วาง token ก่อน'); }
-    else if (c.auth === 'url') { target = isSafeMcpUrl(b.url); if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น'); }
+    else if (c.auth === 'url') { target = isSafeMcpUrl(b.url); if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง'); }
     else if (c.auth !== 'none') return err('connector นี้ต้องล็อกอินผ่านป๊อปอัป', 400);
     try { const id = await addRow(env, u, { name: c.name, url: target, slug: c.slug, token }); return json({ ok: true, id }); }
     catch (e) { return err(e.http === 401 ? 'token ใช้ไม่ได้ ตรวจแล้วลองใหม่' : e.message, 400); }
   }
   if (path === '/api/connectors/custom' && M === 'POST') { // URL เอง: ไม่ต้องล็อกอิน / วาง token / ต้อง OAuth (หน้าเว็บเปิดป๊อปอัป /go?url=)
     const b = await req.json().catch(() => ({})), target = isSafeMcpUrl(b.url), name = String(b.name || '').trim().slice(0, 60);
-    if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น');
+    if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง');
     try { const id = await addRow(env, u, { name: name || new URL(target).host, url: target, token: String(b.token || '').trim().replace(/^Bearer\s+/i, '') || null }); return json({ ok: true, id }); }
     catch (e) { if (e.http === 401 && !b.token) return json({ oauth: true }); return err(e.http === 401 ? 'token ใช้ไม่ได้' : e.message, 400); }
   }

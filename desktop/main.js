@@ -5,7 +5,7 @@ const fs = require('fs');
 const { localTool, runCmd, isDanger, isServer, portOf } = require('./tools');
 const { execFile } = require('child_process');
 const { scanFolder, writeRel, removeRel, renameRel, grepRel, editRel } = require('./localfs');
-const { startMcp } = require('./mcp');
+const { startMcp, describe: mcpLine } = require('./mcp');
 const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
 const { createBrowsers, TERMS: BROWSE_TERMS } = require('./browse');
 const overlay = require('./overlay').makeOverlay({ BrowserWindow, screen }); // เมาส์ของ AI ลอยทับจอจริง แยกสีต่อ agent
@@ -347,9 +347,9 @@ h('desk:robloxInstall', async () => { settings.robloxToken ||= newToken(); save(
 const envLine = c => { const e = Object.entries(c?.env || {}); return e.length ? `\n   ตัวแปร: ${e.map(([k, v]) => `${k}=${String(v).slice(0, 60)}`).join(' · ')}` : ''; }; // env เปลี่ยนพฤติกรรมโปรแกรมได้ (NODE_OPTIONS, PATH) ต้องโชว์ด้วย
 h('desk:mcpGet', () => ({ config: settings.mcp || '', log: mcpLog }));
 h('desk:mcpSet', async (_, text) => {
-  const cfg = JSON.parse(text || '{}'), list = Object.entries(cfg.mcpServers || {}).map(([n, c]) => `• ${n}: ${c.command} ${(c.args || []).join(' ')}${envLine(c)}`).join('\n');
+  const cfg = JSON.parse(text || '{}'), list = Object.entries(cfg.mcpServers || {}).map(([n, c]) => `• ${n}: ${mcpLine(n, c)}${envLine(c)}`).join('\n');
   if (list.length > 4000) throw new Error('รายการ MCP ยาวเกินกว่าจะแสดงให้ยืนยันครบ ลดจำนวนหรือความยาวคำสั่ง'); // ไม่ตัดรายการ: ทุกโปรแกรมที่จะรันต้องเห็นก่อนกดบันทึก
-  if (list) { const a = await dialog.showMessageBox(web, { type: 'warning', title: 'ยืนยันการตั้งค่า MCP', message: 'แอปจะรันโปรแกรมเหล่านี้ในเครื่องของคุณ', detail: list, buttons: ['บันทึก', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response !== 0) return false; }
+  if (list) { const a = await dialog.showMessageBox(web, { type: 'warning', title: 'ยืนยันการตั้งค่า MCP', message: 'แอปจะรันโปรแกรมหรือเชื่อมต่อลิงก์เหล่านี้จากเครื่องของคุณ', detail: list, buttons: ['บันทึก', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response !== 0) return false; }
   settings.mcp = text ? JSON.stringify(cfg, null, 2) : ''; save(); await mcp?.close(); mcp = null; mcpLog.length = 0; return true;
 });
 h('desk:mcpTools', async () => hasMcp() ? (await mcpUp()).tools.map(t => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) : []);

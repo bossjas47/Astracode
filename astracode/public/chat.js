@@ -1766,7 +1766,7 @@ function mcpHub() {
   const need = !pcOn() ? ' · ต้องเลือกโฟลเดอร์ก่อน' : '';
   sheet('MCP / ปลั๊กอิน', `<p class="sheet-msg">MCP = ตัวเชื่อมให้ AI ใช้แอปอื่นได้ เลือกแบบที่ต้องการ</p>`
     + (PCD.plugins ? optHTML('plug', ic('layers') + 'ปลั๊กอินสำเร็จรูป (แนะนำ)', 'กดติดตั้งคลิกเดียว: คุมเบราว์เซอร์, GitHub, ความจำ, เอกสาร' + need) : '')
-    + optHTML('local', ic('server') + 'MCP ในเครื่อง', 'ใส่คำสั่ง MCP เอง เช่น Blender, ฐานข้อมูล, ไฟล์ config จาก Claude Desktop' + need)
+    + optHTML('local', ic('server') + 'MCP ในเครื่อง', 'ใส่คำสั่งหรือลิงก์ MCP เอง เช่น Blender, http://localhost:3000/mcp, ไฟล์ config จาก Claude Desktop' + need)
     + optHTML('remote', ic('globe') + 'Connectors ออนไลน์', 'Google, Notion, GitHub ฯลฯ · ใช้ได้ทั้งเว็บและแอป'),
   (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
     close(); const v = b.dataset.v;
@@ -1801,16 +1801,16 @@ async function mcpLocalSheet() {
   const cur = await PCD.mcp.get(); let cfg = {}; try { cfg = JSON.parse(cur.config || '{}'); } catch { cfg = {}; }
   const srv = cfg.mcpServers ||= {};
   const draw = () => `<div class="sheet-form"><p class="sheet-msg">MCP = ปลั๊กอินให้ AI คุมโปรแกรมในเครื่อง ใช้ได้เมื่อเปิด "ใช้คอมเครื่องนี้"</p>
-    ${Object.entries(srv).map(([n, c]) => `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${ic('server', 'sm')} <b>${esc(n)}</b> <code>${esc(c.command + ' ' + (c.args || []).join(' '))}</code></span><button type="button" class="icon-btn xs ghost" data-rm="${esc(n)}" aria-label="ลบ ${esc(n)}">${ic('x')}</button></div>`).join('') || '<p class="muted" style="margin:0">ยังไม่มี MCP</p>'}
+    ${Object.entries(srv).map(([n, c]) => `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${ic('server', 'sm')} <b>${esc(n)}</b> <code>${esc(c.url || c.command + ' ' + (c.args || []).join(' '))}</code></span><button type="button" class="icon-btn xs ghost" data-rm="${esc(n)}" aria-label="ลบ ${esc(n)}">${ic('x')}</button></div>`).join('') || '<p class="muted" style="margin:0">ยังไม่มี MCP</p>'}
     <b>เพิ่มแบบสำเร็จรูป</b><div class="row">${MCP_PRESETS.filter(p => !srv[p[0]]).map(p => `<button type="button" class="btn out sm" data-pre="${p[0]}" title="${esc(p[4])}">+ ${esc(p[1])}</button>`).join('')}</div>
-    <b>เพิ่มเอง</b><div class="row" style="flex-wrap:nowrap"><input id="mcn" placeholder="ชื่อ" style="width:90px"><input id="mcc" placeholder="คำสั่ง เช่น npx -y some-mcp" style="flex:1"><button type="button" class="btn out sm" id="mca">เพิ่ม</button></div>
+    <b>เพิ่มเอง</b><div class="row" style="flex-wrap:nowrap"><input id="mcn" placeholder="ชื่อ" style="width:90px"><input id="mcc" placeholder="คำสั่ง เช่น npx -y some-mcp หรือลิงก์ http://localhost:3000/mcp" style="flex:1"><button type="button" class="btn out sm" id="mca">เพิ่ม</button></div>
     ${cur.log?.length ? `<small class="muted">${cur.log.map(esc).join('<br>')}</small>` : ''}
     <button type="button" class="btn blue" id="mcs">บันทึก</button></div>`;
   sheet('MCP ในเครื่อง', draw(), function bind(d, close) {
     const redo = () => { d.querySelector('.sheet-b').innerHTML = draw(); bind(d, close); };
     d.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { delete srv[b.dataset.rm]; redo(); });
     d.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { const p = MCP_PRESETS.find(x => x[0] === b.dataset.pre); srv[p[0]] = { command: p[2], args: p[3].split(' ') }; toast(p[4]); redo(); });
-    d.querySelector('#mca').onclick = () => { const n = d.querySelector('#mcn').value.trim().replace(/[^\w-]/g, ''), c = d.querySelector('#mcc').value.trim().split(/\s+/); if (!n || !c[0]) return toast('ใส่ชื่อและคำสั่ง', 'bad'); srv[n] = { command: c[0], args: c.slice(1) }; redo(); };
+    d.querySelector('#mca').onclick = () => { const n = d.querySelector('#mcn').value.trim().replace(/[^\w-]/g, ''), c = (d.querySelector('#mcc').value.match(/"[^"]*"|\S+/g) || []).map(x => x.replace(/^"|"$/g, '')); if (!n || !c[0]) return toast('ใส่ชื่อและคำสั่งหรือลิงก์', 'bad'); srv[n] = /^https?:\/\//i.test(c[0]) ? { url: c[0] } : { command: c[0], args: c.slice(1) }; redo(); }; // "…" = พาธที่มีช่องว่าง (เดิมถูกหั่นเป็นหลายท่อน) · ขึ้นต้น http = ลิงก์ MCP ของโปรแกรมในเครื่อง
     d.querySelector('#mcs').onclick = async () => { try { if (await PCD.mcp.set(Object.keys(srv).length ? JSON.stringify(cfg) : '')) { close(); chat.pcTools = null; pcTools(); toast('บันทึก MCP แล้ว', 'ok'); } } catch (x) { toast(x.message, 'bad'); } };
   });
 }
