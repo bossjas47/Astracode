@@ -75,7 +75,11 @@ export async function cron(env) {
       if (await limited(env, 'winback:' + r.id, 1, 60 * DAY)) continue;
       if (credit > 0) await walletAdd(env, r.id, credit, 'winback', 'ดึงกลับ');
       const gone = r.pname && r.plan_expires < now; // เคยจ่ายแพลนแล้วหมด: บอกว่าของยังอยู่ และพาไปหน้าจ่ายเงิน (เดิมทุกคนได้ปุ่ม "เปิด Kyber" ไปหน้าแชตที่ใช้ไม่ได้แล้ว)
-      await mail(env, r.email, gone ? `Kyber: แพลน ${r.pname} หมดแล้ว แชตของคุณยังอยู่ครบ` : 'Kyber: คิดถึงนะ มีของใหม่รออยู่', mailBox(gone ? 'กลับมาใช้ต่อได้ทันที' : 'กลับมาลองของใหม่กัน', `${gone ? `แพลน ${r.pname} ของคุณหมดอายุแล้ว แชต โปรเจกต์ และไฟล์ยังอยู่ครบ<br><br>` : ''}ช่วงที่ผ่านมาเราเพิ่มโมเดลใหม่ ระบบทีม Agent ในโหมด Code และโหมดสร้างภาพที่ AI ช่วยเขียน prompt${credit > 0 ? `<br><br>เราเติมเครดิต <b>฿${credit}</b> เข้า Wallet ให้แล้ว ใช้กับโมเดลไหนก็ได้` : ''}`, gone ? (r.pid ? 'Renew plan' : 'ดูแพลน') : 'เปิด Kyber', siteUrl(env) + (gone ? (r.pid ? renewLink(r.pid) : '/plans') : '/chat'))).catch(() => {});
+      const link = gone ? (r.pid ? renewLink(r.pid) : '/plans') : '/chat';
+      const pushed = await sendPush(env, r.id, gone ? { title: `แพลน ${r.pname} หมดแล้ว`, body: 'แชต โปรเจกต์ และไฟล์ยังอยู่ครบ กลับมาใช้ต่อได้ทันที', url: link } : { title: 'Kyber มีของใหม่', body: `โมเดลใหม่ ทีม Agent ในโหมด Code และโหมดสร้างภาพ${credit > 0 ? ` · เติมเครดิต ฿${credit} ให้แล้ว` : ''}`, url: link });
+      const mailed = await mail(env, r.email, gone ? `Kyber: แพลน ${r.pname} หมดแล้ว แชตของคุณยังอยู่ครบ` : 'Kyber: คิดถึงนะ มีของใหม่รออยู่', mailBox(gone ? 'กลับมาใช้ต่อได้ทันที' : 'กลับมาลองของใหม่กัน', `${gone ? `แพลน ${r.pname} ของคุณหมดอายุแล้ว แชต โปรเจกต์ และไฟล์ยังอยู่ครบ<br><br>` : ''}ช่วงที่ผ่านมาเราเพิ่มโมเดลใหม่ ระบบทีม Agent ในโหมด Code และโหมดสร้างภาพที่ AI ช่วยเขียน prompt${credit > 0 ? `<br><br>เราเติมเครดิต <b>฿${credit}</b> เข้า Wallet ให้แล้ว ใช้กับโมเดลไหนก็ได้` : ''}`, gone ? (r.pid ? 'Renew plan' : 'ดูแพลน') : 'เปิด Kyber', siteUrl(env) + link)).catch(() => false);
+      // อีเมลกับ push ไม่ถึงทั้งคู่ (เช่นยังไม่ได้ตั้ง RESEND_KEY): คืนสิทธิ์ 60 วัน ให้แคมเปญดึงคนกลับในหลังบ้านส่งถึงคนนี้ได้ภายหลัง
+      if (!pushed && !mailed && !credit) await unlimit(env, 'winback:' + r.id); // แจกเครดิตไปแล้วไม่คืนสิทธิ์ กันแจกซ้ำ
     }
   });
   // 2) เตือนแพลนใกล้หมด (3 วัน) ครั้งเดียวต่อรอบ

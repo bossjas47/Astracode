@@ -51,6 +51,13 @@ test('win-back email: someone whose paid plan ran out gets a Renew button to tha
     const a = m.mails.find(x => x.to === paid.email), b = m.mails.find(x => x.to === free.email);
     assert.match(a.subject, /แพลน Plus หมดแล้ว/); assert.ok(a.html.includes(`href="https://k.test/plans?plan=${plus.id}"`)); assert.match(a.html, /Renew plan/);
     assert.match(b.subject, /คิดถึงนะ/); assert.ok(b.html.includes('href="https://k.test/chat"'));
+    const held = () => t.DB.raw.prepare("SELECT COUNT(*) n FROM rate WHERE key LIKE 'winback:%'").get().n;
+    assert.equal(held(), 2, 'delivered: not contacted again for 60 days');
+    // อีเมลไม่ออกและไม่มี push: ไม่ใช้สิทธิ์ 60 วันของลูกค้าทิ้ง และแคมเปญในหลังบ้านไม่ออกโค้ดเปล่า
+    t.DB.raw.prepare("DELETE FROM rate WHERE key LIKE 'winback:%'").run(); delete t.env.RESEND_KEY; await cron(t.env);
+    assert.equal(held(), 0, 'nothing reached the user, so the 60-day slot is released');
+    const adm = await t.user({ role: 'admin' }), run = await t.json('/api/admin/winback', { method: 'POST', cookie: adm.cookie, body: { segment: 'paid_lapsed', percent: 15, days: 14, dry_run: false, confirm: 'SEND' } });
+    assert.equal(run.status, 400); assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM coupons WHERE code LIKE 'BACK%'").get().n, 0, 'no code issued for an email that cannot be sent');
   } finally { Date.now = realNow; m.stop(); }
 });
 

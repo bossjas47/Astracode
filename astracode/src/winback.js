@@ -37,6 +37,7 @@ export async function winbackRun(env, b, now = Date.now()) {
   const rows = (await winbackCandidates(env, seg, { now })).slice(0, max);
   const live = b.dry_run === false && b.confirm === 'SEND';
   if (!live) return { dry_run: true, segment: seg, would_send: rows.length, sample: rows.slice(0, 8).map(r => mask(r.email)), mail: winbackMail(pct, days) };
+  if (!env.RESEND_KEY) throw new Error('ยังส่งอีเมลไม่ได้: Worker ยังไม่มี RESEND_KEY'); // กันออกโค้ดและใช้สิทธิ์ 60 วันของลูกค้าไปกับอีเมลที่ไม่ออก
   let sent = 0, skipped = 0;
   for (const r of rows) {
     if (await limited(env, 'winback:' + r.id, 1, 60 * DAY)) { skipped++; continue; }
