@@ -609,7 +609,10 @@ export const reqUnits = (plan, cost, n = 1) => { const per = plan.price > 0 && p
 export const msgCost = m => flat(m) ? m.req_cost : (20000 * m.cost_cache + 1000 * m.cost_in + 1000 * m.cost_out) / 1e6;
 // โมเดลที่จ่ายจาก Wallet ได้ (สาธารณะ เปิดอยู่ มีคีย์) รูปแบบเดียวกับ allowedModels
 // โมเดลที่ฟังไฟล์เสียงในแชตได้: ตระกูล Gemini ผ่าน API แบบ OpenAI (input_audio)
-export const hearsAudio = m => m?.provider === 'openai' && /gemini/i.test(`${m.name} ${m.api_model}`);
+// ปิดไว้ (8 ธ.ค. 2026): pool gemini-max ไม่ส่งเสียงถึงโมเดล (แชต: ตอบว่าไม่มีไฟล์ + นับ base64 เป็น token · ถอดเสียงประชุม: upstream ตัดสตรีม) เปิดเป็น true เมื่อต้นทางรับ input_audio ได้
+export const AUDIO_CHAT = false;
+export const geminiOai = m => m?.provider === 'openai' && /gemini/i.test(`${m.name} ${m.api_model}`);
+export const hearsAudio = m => AUDIO_CHAT && geminiOai(m);
 export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats,api_model FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()
   .then(r => r.results.filter(m => env[m.key_name]).map(({ key_name, api_model, ...m }) => ({ ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0 })));
 export const allowedModels = (env, planId) => { const ids = [...new Set([].concat(planId).filter(x => x != null))]; return env.DB.prepare( // planId = id เดียว หรือหลาย id (หลายแพลน: รวมโมเดลทุกใบ)

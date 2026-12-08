@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hearsAudio, histTokens } from '../src/core.js';
+import { geminiOai as hearsAudio, histTokens } from '../src/core.js';
 
 test('only Gemini models on the OpenAI-style API take audio in chat', () => {
   assert.equal(hearsAudio({ provider: 'openai', name: 'Gemini 4 Neon', api_model: 'x' }), true);
