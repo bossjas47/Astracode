@@ -1731,7 +1731,16 @@ function renewStrip() { // แพลนรายเดือนใกล้ห�
   b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? 'หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ' : left <= 1 ? 'หมดอายุภายในวันนี้' : `หมดอายุในอีก ${left} วัน`}</span>${o.code ? ` · <span>ต่ออายุลด</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''} · <a href="${link}">Renew plan</a></span>`;
   annAdd(b);
 }
-function banner() { trialStrip(); renewStrip(); promoStrip(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+// ป๊อปอัปประกาศจากแอดมิน: ขึ้นครั้งเดียวต่อข้อความ · ล็อกอินและมีสิทธิ์รีเซ็ต = มีปุ่มไปหน้าลิมิต
+function popupNote() {
+  const t = site.popup; let seen = ''; try { seen = localStorage.getItem('popup'); } catch { /* ไม่มีที่เก็บ */ }
+  if (!t || seen === t || ['admin', 'code', 'receipt'].includes(pageName()) || document.querySelector('.sheet-bg')) return;
+  const mark = () => { try { localStorage.setItem('popup', t); } catch { /* ไม่มีที่เก็บ */ } }, go = me && me.reset_list?.length;
+  sheet(site.popup_title || 'ประกาศ', `<div class="pop-note">${t.split(/\n+/).map(l => `<p>${inline(esc(l))}</p>`).join('')}</div><div class="row" style="margin-top:14px;gap:8px">${go ? `<button class="btn blue" data-pgo>${ic('refresh', 'sm')} Use reset</button>` : ''}<button class="btn ${go ? 'out' : 'blue'}" data-pok>OK</button></div>`, (d, close) => {
+    mark(); d.querySelector('[data-pok]').onclick = close; const g = d.querySelector('[data-pgo]'); if (g) g.onclick = () => { close(); limitSheet(); };
+  });
+}
+function banner() { trialStrip(); renewStrip(); promoStrip(); popupNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;

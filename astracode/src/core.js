@@ -555,6 +555,7 @@ export async function creditsInit(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS reset_log_user ON reset_log(user_id, created_at)'),
   ]);
   try { await env.DB.prepare('ALTER TABLE reset_grants ADD COLUMN expires_at INTEGER').run(); } catch { /* มีคอลัมน์แล้ว */ }
+  try { await env.DB.prepare('ALTER TABLE reset_grants ADD COLUMN pct INTEGER').run(); } catch { /* มีคอลัมน์แล้ว */ } // 1-99 = คืนลิมิตบางส่วน · ว่าง = รีเซ็ตเต็ม
   creditsReady = true;
 }
 export const logReset = async (env, uid, kind, scope, { n = 1, exp = null, by = null } = {}) => { await creditsInit(env); await env.DB.prepare('INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) VALUES (?,?,?,?,?,?,?)').bind(uid, kind, scope, n, exp, by, Date.now()).run(); };
@@ -564,12 +565,13 @@ export async function creditList(env, uid) {
   const now = Date.now();
   const [legacy, gs] = await Promise.all([
     env.DB.prepare('SELECT n FROM reset_credits WHERE user_id=?').bind(uid).first(),
-    env.DB.prepare('SELECT g.vendor, g.model_id, m.name mname, COUNT(*) n, MIN(g.expires_at) exp FROM reset_grants g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id=? AND (g.expires_at IS NULL OR g.expires_at>?) GROUP BY g.vendor, g.model_id').bind(uid, now).all(),
+    env.DB.prepare('SELECT g.vendor, g.model_id, g.pct, m.name mname, COUNT(*) n, MIN(g.expires_at) exp FROM reset_grants g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id=? AND (g.expires_at IS NULL OR g.expires_at>?) GROUP BY g.vendor, g.model_id, g.pct').bind(uid, now).all(),
   ]);
   const out = [];
   let all = { k: 'all', label: 'ทั้งหมด (ทุกโมเดล)', n: legacy?.n || 0, exp: null };
   for (const g of gs.results) {
-    if (!g.vendor && !g.model_id) { all.n += g.n; all.exp = g.exp; } // ขอบเขตทั้งหมด
+    if (g.pct > 0 && g.pct < 100) out.push({ k: 'p:' + g.pct, label: `ทุกโมเดล คืน ${g.pct}%`, n: g.n, exp: g.exp, pct: g.pct }); // สิทธิ์คืนลิมิตบางส่วน
+    else if (!g.vendor && !g.model_id) { all.n += g.n; all.exp = g.exp; } // ขอบเขตทั้งหมด
     else out.push(g.vendor ? { k: 'v:' + g.vendor, label: 'ค่าย ' + g.vendor, n: g.n, exp: g.exp } : { k: 'm:' + g.model_id, label: 'โมเดล ' + (g.mname || g.model_id), n: g.n, exp: g.exp });
   }
   return [...(all.n > 0 ? [all] : []), ...out];

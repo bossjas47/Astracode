@@ -53,7 +53,7 @@ export const TABLES = {
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
-export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap', 'promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'maintenance',
+export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap', 'promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance',
   'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret', 'fcm_service_account',
   'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
@@ -514,13 +514,16 @@ export async function admin(req, env, path, url, me) {
       await creditsInit(env);
       const sc = b.scope?.vendor ? { vendor: String(b.scope.vendor).replace(/[%_]/g, '').trim().slice(0, 40) } : b.scope?.model_id ? { model_id: +b.scope.model_id } : null;
       if (sc?.vendor === '') return err('เลือกค่ายที่จะแจก');
-      let label = 'ทั้งหมด';
+      const gp = b.pct != null && Math.round(+b.pct) !== 100 ? Math.round(+b.pct) : null; // สิทธิ์คืนลิมิตบางส่วน 1-99%
+      if (gp != null && !(gp >= 1 && gp <= 99)) return err('ใส่ 1-100%');
+      if (gp && sc) return err('สิทธิ์คืนลิมิตบางส่วนแจกได้เฉพาะขอบเขตทั้งหมด (ทุกโมเดล)');
+      let label = gp ? `ทุกโมเดล คืน ${gp}%` : 'ทั้งหมด';
       if (sc?.model_id) { const m = await DB.prepare('SELECT name FROM models WHERE id=?').bind(sc.model_id).first(); if (!m) return err('ไม่พบโมเดล', 404); label = 'โมเดล ' + m.name; } else if (sc?.vendor) label = 'ค่าย ' + sc.vendor;
       const days = Math.round(+b.days || 0), exp = days > 0 ? now + Math.min(days, 3650) * DAY : null; // ว่าง/0 = ไม่หมดอายุ
       // สมาชิกทีมที่ใช้ลิมิตรวมใช้สิทธิ์เองไม่ได้ จึงไม่แจกให้ · แจกทั้งก้อนใน batch เดียว (n รอบด้วย CTE) พร้อมบันทึกประวัติ
       const pool = ' AND id NOT IN (SELECT tm.user_id FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE t.shared_pool=1 AND t.expires>?)', arg = [...args, now];
       const res = await DB.batch([
-        DB.prepare(`WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<?5) INSERT INTO reset_grants (user_id,vendor,model_id,created_at,expires_at) SELECT id,?1,?2,?3,?4 FROM users, s WHERE banned=0 AND ${where}${pool}`).bind(sc?.vendor ?? null, sc?.model_id ?? null, now, exp, n, ...arg),
+        DB.prepare(`WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<?5) INSERT INTO reset_grants (user_id,vendor,model_id,created_at,expires_at,pct) SELECT id,?1,?2,?3,?4,${gp ?? 'NULL'} FROM users, s WHERE banned=0 AND ${where}${pool}`).bind(sc?.vendor ?? null, sc?.model_id ?? null, now, exp, n, ...arg),
         DB.prepare(`INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) SELECT id,'grant',?1,?2,?3,?4,?5 FROM users WHERE banned=0 AND ${where}${pool}`).bind(label, n, exp, me.email, now, ...arg),
       ]);
       count = Math.round(res[0].meta.changes / n);

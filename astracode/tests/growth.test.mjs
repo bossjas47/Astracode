@@ -286,3 +286,20 @@ test('win-back campaign: picks lapsed payers and gone free users, dry run sends 
     assert.equal((await t.json('/api/admin/winback', { cookie: payer.cookie })).status, 403);
   } finally { globalThis.fetch = real; }
 });
+
+test('partial reset grant: admin gives 10% resets, user restores 10% per use, full-reset key does not spend them', async () => {
+  const t = await makeEnv(); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Opus', base_url: 'http://127.0.0.1:9' }), adm = await t.user({ role: 'admin' });
+  const { u, p } = await paidUser(t, 299, [m.id]);
+  t.DB.raw.prepare('UPDATE plans SET limit_week=100, limit_4h=100, use_4h=0 WHERE id=?').run(p.id);
+  t.DB.raw.prepare('UPDATE users SET week_start=? WHERE id=?').run(Date.now() - 1000, u.id);
+  const g = b => t.json('/api/admin/reset-credits', { method: 'POST', cookie: adm.cookie, body: { target: 'email', email: u.email, n: 2, days: 30, ...b } });
+  assert.equal((await g({ pct: 10, scope: { model_id: m.id } })).status, 400, 'partial grants are all-models only');
+  assert.equal((await g({ pct: 10 })).data.count, 1);
+  const list = (await t.json('/api/me', { cookie: u.cookie })).data.reset_list;
+  assert.deepEqual(list.map(x => [x.k, x.n]), [['p:10', 2]]);
+  assert.equal((await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'all' } })).status, 403, 'a 10% grant is not a full reset');
+  assert.equal((await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'p:10' } })).status, 400, 'nothing used yet: the grant is kept');
+  t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,60,60,?)').run(u.id, m.id, Date.now() - 500);
+  const r = await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'p:10' } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.usage.pctWeek, 50); assert.equal(r.data.left, 1);
+});

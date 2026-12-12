@@ -261,7 +261,7 @@ const ADMIN = {
     const vendors = [...new Set(models.map(m => String(m.name).trim().split(/\s+/)[0]))];
     box.innerHTML = `<details class="ed gift"><summary><b>${ic('refresh')} แจกรีเซ็ตลิมิต</b><span class="muted">รีเซ็ตให้ทันที หรือแจกปุ่มรีเซ็ตให้ผู้ใช้กดใช้เอง (กำหนดค่าย/โมเดลและวันหมดอายุได้)</span></summary>
       <form id="rlf" class="ed-f"><label>รูปแบบ</label><select name="mode"><option value="grant">แจกปุ่มรีเซ็ต (ผู้ใช้กดใช้เอง)</option><option value="now">รีเซ็ตทันที (คืนลิมิตตาม % ที่เลือก)</option></select>
-        <label class="ns">คืนลิมิตกี่ % ของลิมิตรอบนี้ (1-100 · 100 = ล้างทั้งหมด)</label><input name="pct" type="number" min="1" max="100" step="1" value="100" class="ns">
+        <label>คืนลิมิตกี่ % ของลิมิตรอบนี้ (1-100 · 100 = ล้างทั้งหมด · แจกปุ่มแบบไม่ถึง 100% ได้เฉพาะขอบเขตทั้งหมด)</label><input name="pct" type="number" min="1" max="100" step="1" value="100">
         <label class="gs">จำนวนสิทธิ์ต่อคน</label><input name="n" type="number" min="1" max="50" value="1" placeholder="จำนวนสิทธิ์ต่อคน" class="gs">
         <label class="gs">หมดอายุใน (วัน) เว้นว่าง = ไม่หมดอายุ</label><input name="days" type="number" min="1" max="3650" placeholder="เช่น 7" class="gs">
         <label class="gs">ขอบเขตที่ผู้ใช้จะรีเซ็ตได้ (เลือกตอนแจก ผู้ใช้เปลี่ยนเองไม่ได้)</label><select name="scope" class="gs"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${models.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select>
@@ -277,8 +277,8 @@ const ADMIN = {
     rf.onsubmit = async e => {
       e.preventDefault(); const t = rf.who.value, label = rf.who.selectedOptions[0].textContent;
       const grant = rf.mode.value === 'grant', n = +rf.n.value || 1, pct = Math.min(100, Math.max(1, Math.round(+rf.pct.value || 100))), who = t === 'email' ? rf.email.value : label, sv = rf.scope.value, scope = sv.startsWith('v:') ? { vendor: sv.slice(2) } : sv.startsWith('m:') ? { model_id: +sv.slice(2) } : null, sl = rf.scope.selectedOptions[0].textContent;
-      if (!await confirmSheet(grant ? `แจกปุ่มรีเซ็ต ${n} ครั้ง (${sl}${+rf.days.value ? ' · หมดอายุใน ' + +rf.days.value + ' วัน' : ' · ไม่หมดอายุ'}) ให้ ${who}?` : `คืนลิมิต ${pct}% ให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
-      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0, pct: grant ? undefined : pct } }); rf.querySelector('.sv').textContent = grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`; }
+      if (!await confirmSheet(grant ? `แจกปุ่มรีเซ็ต${pct < 100 ? ' คืน ' + pct + '%' : ''} ${n} ครั้ง (${sl}${+rf.days.value ? ' · หมดอายุใน ' + +rf.days.value + ' วัน' : ' · ไม่หมดอายุ'}) ให้ ${who}?` : `คืนลิมิต ${pct}% ให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
+      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0, pct } }); rf.querySelector('.sv').textContent = grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`; }
       catch (x) { toast(x.message, 'bad'); }
     };
     const load = async () => {
@@ -644,6 +644,8 @@ const ADMIN = {
       <label class="sw-row"><span class="sw"><input type="checkbox" name="maintenance" ${s.maintenance === '1' ? 'checked' : ''}><span></span></span> ปิดเว็บชั่วคราว (แอดมินยังใช้ได้ หน้าแรก/สถานะ/บล็อกยังเปิด)</label>
       <h2 style="margin-top:24px">ประกาศ</h2><label>ข้อความ (เว้นว่าง = ไม่แสดง) ใส่ลิงก์แบบ [ข้อความ](https://...) ได้</label><textarea name="announcement" rows="2">${esc(s.announcement)}</textarea>
       <label>ระดับ</label><select name="announcement_level">${[['info', 'ทั่วไป'], ['warn', 'เตือน'], ['critical', 'สำคัญมาก']].map(([k, l]) => `<option value="${k}" ${s.announcement_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <h2 style="margin-top:24px">ป๊อปอัปตอนเข้าเว็บ</h2><label>หัวข้อ</label><input name="popup_title" value="${esc(s.popup_title)}" placeholder="เช่น แจกรีเซ็ตลิมิต">
+      <label>ข้อความ (เว้นว่าง = ไม่แสดง) ขึ้นครั้งเดียวต่อเครื่อง แก้ข้อความแล้วจะขึ้นใหม่ · ใส่ลิงก์แบบ [ข้อความ](https://...) ได้</label><textarea name="popup" rows="3">${esc(s.popup)}</textarea>
       <h2 style="margin-top:24px">ย่อแชตอัตโนมัติ</h2><label>ย่อแชตเมื่อ context ใช้ถึงกี่ % ของหน้าต่างโมเดล (เว้นว่าง = 75 · 0 = ปิดทั้งระบบ · ผู้ใช้ปิดของตัวเองได้)</label><input name="compact_pct" type="number" min="0" max="95" value="${esc(s.compact_pct || '')}" placeholder="75">
       <h2 style="margin-top:24px">โปรเพิ่มลิมิต</h2><label>หมดเขตโปร (เวลาไทย · เว้นว่าง = ไม่มีโปร) แพลนเสียเงินได้ลิมิตเพิ่มตามตัวคูณจนถึงเวลานี้ แล้วกลับเป็นปกติเอง</label><input name="promo_until_dt" type="datetime-local" value="${+s.promo_until ? new Date(+s.promo_until - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : ''}">
       <div class="form2"><div><label>ตัวคูณรอบ 4 ชม.</label><input name="promo_x4h" type="number" min="1" step="0.1" value="${esc(s.promo_x4h || '')}"></div><div><label>ตัวคูณรายสัปดาห์</label><input name="promo_xweek" type="number" min="1" step="0.1" value="${esc(s.promo_xweek || '')}"></div></div>

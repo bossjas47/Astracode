@@ -60,17 +60,26 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     let sc = null, used, now = Date.now();
     // ใช้สิทธิ์ที่ใกล้หมดอายุก่อน · ไม่นับสิทธิ์ที่หมดอายุแล้ว
     const take = (cond, ...args) => DB.prepare(`DELETE FROM reset_grants WHERE id=(SELECT id FROM reset_grants WHERE user_id=?1 AND (expires_at IS NULL OR expires_at>?2) AND ${cond} ORDER BY expires_at IS NULL, expires_at LIMIT 1)`).bind(u.id, now, ...args).run();
-    if (k === 'all') {
-      used = await take('vendor IS NULL AND model_id IS NULL');
+    let part = null; // สิทธิ์คืนลิมิตบางส่วน: คำนวณหน่วยก่อนตัดสิทธิ์ ยังไม่ได้ใช้ลิมิตก็ไม่เสียสิทธิ์
+    if (k.startsWith('p:')) {
+      const pct = Math.round(+k.slice(2)); if (!(pct >= 1 && pct <= 99)) return err('เลือกสิทธิ์ที่จะใช้');
+      if (!(plan?.limit_week > 0)) return err('แพลนนี้ไม่มีลิมิตให้คืน', 400);
+      const st = await usageStatus(env, u, plan), units = Math.round(Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week, plan.limit_week * pct / 100) * 100) / 100;
+      if (!(units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ยังไม่ต้องรีเซ็ต');
+      part = { pct, units, subId: plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null };
+      used = await take('vendor IS NULL AND model_id IS NULL AND pct=?3', pct);
+    } else if (k === 'all') {
+      used = await take('vendor IS NULL AND model_id IS NULL AND (pct IS NULL OR pct>=100)');
       if (!used.meta.changes) used = await DB.prepare('UPDATE reset_credits SET n=n-1 WHERE user_id=? AND n>0').bind(u.id).run(); // สิทธิ์รุ่นเก่า (ไม่มีวันหมดอายุ)
     } else if (k.startsWith('v:') || k.startsWith('m:')) {
       const v = k.startsWith('v:'); sc = v ? { vendor: k.slice(2) } : { model_id: +k.slice(2) };
       used = await take(v ? 'vendor=?3' : 'model_id=?3', v ? sc.vendor : sc.model_id);
     } else return err('เลือกสิทธิ์ที่จะใช้');
     if (!used.meta.changes) return err('ไม่มีสิทธิ์รีเซ็ตเหลือ', 403);
-    await resetUsage(env, u.id, sc);
-    await audit(env, u, 'use reset credit', sc || 'all');
-    const lbl = sc?.vendor ? 'ค่าย ' + sc.vendor : sc?.model_id ? 'โมเดล ' + ((await DB.prepare('SELECT name FROM models WHERE id=?').bind(sc.model_id).first())?.name || sc.model_id) : 'ทั้งหมด';
+    if (part) await DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${part.subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${part.subId ? ',?' : ''})`).bind(u.id, -part.units, now, ...(part.subId ? [part.subId] : [])).run(); // แบบเดียวกับซื้อรีเซ็ต
+    else await resetUsage(env, u.id, sc);
+    await audit(env, u, 'use reset credit', part ? { pct: part.pct, units: part.units } : sc || 'all');
+    const lbl = part ? `ทุกโมเดล คืน ${part.pct}%` : sc?.vendor ? 'ค่าย ' + sc.vendor : sc?.model_id ? 'โมเดล ' + ((await DB.prepare('SELECT name FROM models WHERE id=?').bind(sc.model_id).first())?.name || sc.model_id) : 'ทั้งหมด';
     await logReset(env, u.id, 'use', lbl, { by: u.email });
     const u2 = await DB.prepare('SELECT * FROM users WHERE id=?').bind(u.id).first(), list = await creditList(env, u.id);
     return json({ ok: true, credits: list, left: list.reduce((a, x) => a + x.n, 0), usage: await usageStatus(env, u2, plan) });
