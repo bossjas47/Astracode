@@ -153,7 +153,7 @@ async function chatView(id) {
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
   const kc = id ? kcRaw(+id) : null, net = id ? api('/chats/' + id).catch(() => null) : null; // มีแคชในเครื่อง: วาดทันที แล้วอัปเดตตามหลัง
   let cached = null; try { cached = kc && JSON.parse(kc); } catch { /* แคชเสีย: โหลดตามปกติ */ }
-  chat = { ...chat, id: id ? +id : null, msgs: id ? cached || await net || [] : [], busy: false, images: [], files: [], agSid: null, startEnv: id ? null : (PCD && (localStorage.getItem('envLast') ?? (localStorage.getItem('pc') === '1' ? 'pc' : 'chat')) === 'pc' ? 'pc' : 'chat') };
+  chat = { ...chat, id: id ? +id : null, msgs: id ? cached || await net || [] : [], busy: false, images: [], files: [], audio: [], agSid: null, startEnv: id ? null : (PCD && (localStorage.getItem('envLast') ?? (localStorage.getItem('pc') === '1' ? 'pc' : 'chat')) === 'pc' ? 'pc' : 'chat') };
   autoRetry = 0;
   for (const m of chat.msgs) if (typeof m.sources === 'string') try { m.sources = JSON.parse(m.sources); } catch { m.sources = null; }
   const saved = localStorage.getItem('model'), opt = sel => me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
@@ -1653,7 +1653,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       chat.msgs.pop(); chat.imgWake = 'resume'; setBusy(false); renderAll(); if (document.visibilityState === 'visible') imgWake(); return;
     }
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่
-      chat.msgs.splice(-2, 2); t.value = text; chat.images = imgs; chat.files = files; drawThumbs(); setBusy(false); renderAll(); showErr(x.message); return;
+      chat.msgs.splice(-2, 2); t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); setBusy(false); renderAll(); showErr(x.message); return;
     } else streamErr = x.message;
   }
   cancelAnimationFrame(raf);

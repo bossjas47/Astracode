@@ -1,14 +1,14 @@
 import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
-import { seal } from './projects.js';
+import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
 import { backup, lossModels, status, verifyBackup } from './jobs.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 // ---------- admin ----------
 // ใช้ร่วมกันทุกหน้า · วันตามเวลาไทย
-// rev (รายได้ที่แสดง) = เงินที่โอนเข้าจริง: ค่าแพลน + เติม Wallet (ไม่นับแพลนที่จ่ายจาก Wallet/คูปองซ้ำ)
+// rev (รายได้ที่แสดง) = เงินที่โอนเข้าจริง: ค่าแพลน + เติม Wallet + แพ็ก Token ที่จ่ายด้วยสลิป (ไม่นับแพลนที่จ่ายจาก Wallet/คูปองซ้ำ)
 // earned (ใช้คิดกำไร) = ค่าแพลนที่อนุมัติทุกช่องทาง + เงินที่หักจาก Wallet เป็นค่าใช้จริง (API / เกินลิมิต / แพ็ก) · เงินเติมที่ยังไม่ใช้ไม่นับเป็นกำไร
 export const WALLET_SPEND = "('api','overflow','agentpack','tokenpack','cut','wallet')";
 const NOREP = "user_id NOT IN (SELECT id FROM users WHERE no_report=1 OR role<>'user')"; // บัญชีที่ไม่นับในรายงาน (แอดมิน/ทีม/ติ๊กไว้)
@@ -17,7 +17,7 @@ export async function revenueByDay(DB, from, to = 9e15) {
   const [pl, wl, tp] = await Promise.all([
     DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE kind='plan' AND status='approved' AND ${NOREP} AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
     DB.prepare(`SELECT ${day('created_at')} d, -SUM(amount) v FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NOREP} AND created_at>=? AND created_at<? GROUP BY d`).bind(from, to).all(),
-    DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE status='approved' AND ${NOREP} AND kind IN ('plan','topup') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
+    DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE status='approved' AND ${NOREP} AND kind IN ('plan','topup','pack') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
   ]);
   const m = new Map(), put = (rows, k) => rows.results.forEach(r => { const o = m.get(r.d) || { d: r.d, plan: 0, wallet: 0, cash: 0 }; o[k] += r.v || 0; m.set(r.d, o); });
   put(pl, 'plan'); put(wl, 'wallet'); put(tp, 'cash');
@@ -266,6 +266,7 @@ export async function admin(req, env, path, url, me) {
       await DB.batch([DB.prepare('UPDATE users SET role=? WHERE id=?').bind(b.role, r[1]), DB.prepare('UPDATE sessions SET admin_ok=NULL WHERE user_id=?').bind(r[1])]);
     }
     if ('banned' in b) { if (b.banned && +r[1] === me.id) return err('แบนตัวเองไม่ได้'); await DB.prepare('UPDATE users SET banned=? WHERE id=?').bind(b.banned ? 1 : 0, r[1]).run(); }
+    if ('plan_id' in b && !b.plan_id && await multiOn(env) && await DB.prepare("SELECT 1 FROM subscriptions WHERE user_id=? AND status='active' AND expires_at>?").bind(r[1], Date.now()).first().catch(() => null)) return err('โหมดหลายแพลน: ผู้ใช้ยังมีใบแพลนที่ใช้งานอยู่ ให้กด "ปิดใบ" ในตารางแพลนแทน');
     if ('plan_id' in b) await DB.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').bind(b.plan_id || null, b.plan_id ? Date.now() + (b.days || 30) * DAY : null, r[1]).run();
     if (b.banned) await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r[1]).run();
     return json(scopedRows == null ? { ok: true } : { ok: true, rows: scopedRows });
@@ -295,7 +296,8 @@ export async function admin(req, env, path, url, me) {
     return json({ days, cur, prev: old, daily, models: models.results, top: top.results, users, pending: pending.n, by_src: bySrc, renew: await import('./renew.js').then(R => R.renewStats(env, days)).catch(() => null) });
   }
   if ((r = path.match(/^\/api\/admin\/users\/(\d+)$/)) && M === 'GET') { // รายละเอียดผู้ใช้ 30 วันล่าสุด
-    const u = await DB.prepare('SELECT u.id,u.email,u.role,u.plan_id,u.plan_expires,u.banned,u.created_at,u.usage_reset_at,u.sess_start,u.week_start,u.balance,u.email_verified,u.totp_on,u.google_id,u.line_id,u.plan_period,p.name plan_name FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id=?').bind(r[1]).first();
+    const u = await DB.prepare('SELECT u.id,u.email,u.role,u.plan_id,u.plan_expires,u.banned,u.created_at,u.usage_reset_at,u.sess_start,u.week_start,u.balance,u.email_verified,u.totp_on,u.google_id,u.line_id,u.plan_period,u.no_report,p.name plan_name FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id=?').bind(r[1]).first();
+    if (u) u.primary_sub_id = (await DB.prepare('SELECT primary_sub_id x FROM users WHERE id=?').bind(r[1]).first().catch(() => null))?.x ?? null; // คอลัมน์นี้สร้างเมื่อเปิดโหมดหลายแพลน
     if (!u) return err('ไม่พบผู้ใช้', 404);
     const since = Date.now() - 30 * DAY;
     const [models, pays, chats] = await Promise.all([
@@ -471,7 +473,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/export') { // CSV สำหรับทำบัญชี (เปิดใน Excel ภาษาไทยได้)
     const type = url.searchParams.get('type'), days = Math.min(3650, Math.max(1, +url.searchParams.get('days') || 31)), from = Date.now() - days * DAY;
     const q = {
-      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติม Wallet' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'Wallet' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
+      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติม Wallet' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' WHEN 'refunded' THEN 'คืนเงิน' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'Wallet' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
         ['เลขที่', 'วันที่ส่ง', 'วันที่อนุมัติ', 'อีเมล', 'ชนิด', 'แพลน', 'รอบ', 'ยอด (บาท)', 'ส่วนลด', 'คูปอง', 'สถานะ', 'ช่องทาง', 'เลขอ้างอิงธนาคาร']],
       wallet: ['SELECT w.id,w.created_at,u.email,w.kind,w.amount,w.balance_after,w.ref FROM wallet_tx w JOIN users u ON u.id=w.user_id WHERE w.created_at>=? ORDER BY w.id',
         ['ลำดับ', 'วันที่', 'อีเมล', 'รายการ', 'จำนวน (บาท)', 'คงเหลือ', 'อ้างอิง']],
@@ -605,7 +607,9 @@ export async function admin(req, env, path, url, me) {
     if (M === 'DELETE' && mid) { await ctxAudit('delete mcp', { id: mid }); await DB.prepare('DELETE FROM mcp_servers WHERE id=? AND user_id=0').bind(mid).run(); return json({ ok: true }); }
     const b = await req.json(), name = String(b.name || '').trim().slice(0, 60), url_ = isSafeMcpUrl(b.url), token = String(b.token || '').trim();
     if (!name || !url_) return err('ใส่ชื่อและ URL (https:// สาธารณะ)');
-    const tools = await mcpSync(url_, token || null);
+    // แก้ไขโดยเว้น token ว่าง = ใช้ค่าเดิม (เฉพาะเมื่อ URL เดิม ไม่ส่ง token เก่าไปโฮสต์ใหม่)
+    const old = !token && M === 'PUT' && mid ? await DB.prepare('SELECT url,token_enc FROM mcp_servers WHERE id=? AND user_id=0').bind(mid).first() : null;
+    const tools = await mcpSync(url_, token || (old?.token_enc && old.url === url_ ? await unseal(env, old.token_enc).catch(() => null) : null));
     const tokEnc = token ? await seal(env, token) : null;
     await ctxAudit((M === 'POST' ? 'create' : 'update') + ' mcp', { id: mid, name });
     if (M === 'POST') return json(await DB.prepare('INSERT INTO mcp_servers (user_id,name,url,token_enc,tools_json,enabled,created_at) VALUES (0,?,?,?,?,?,?) RETURNING id,name,url,enabled').bind(name, url_, tokEnc, JSON.stringify(tools), b.enabled === 0 ? 0 : 1, Date.now()).first());

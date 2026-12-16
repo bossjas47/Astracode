@@ -79,7 +79,7 @@ export async function dlFile(env, req, name, tag, type = 'application/octet-stre
   const h = { 'content-type': type, 'accept-ranges': 'bytes', etag: o.httpEtag, 'cache-control': /\.(yml|txt)$/.test(name) ? 'no-cache' : 'public, max-age=300' };
   if (type === 'application/octet-stream' || name.endsWith('.apk') || name.endsWith('.zip')) h['content-disposition'] = `attachment; filename="${name.replace('AstraCode', 'Kyber')}"`;
   const part = req.headers.get('range') && o.range && o.range.length !== o.size;
-  if (part) { const off = o.range.offset ?? o.size - o.range.suffix, len = o.range.length ?? o.range.suffix; h['content-range'] = `bytes ${off}-${off + len - 1}/${o.size}`; h['content-length'] = String(len); }
+  if (part) { const off = o.range.offset ?? o.size - o.range.suffix, len = o.range.length ?? o.range.suffix ?? o.size - off; h['content-range'] = `bytes ${off}-${off + len - 1}/${o.size}`; h['content-length'] = String(len); }
   else h['content-length'] = String(o.size);
   return new Response(o.body, { status: part ? 206 : 200, headers: h });
 }

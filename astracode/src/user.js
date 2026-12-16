@@ -77,7 +77,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     } else return err('เลือกสิทธิ์ที่จะใช้');
     if (!used.meta.changes) return err('ไม่มีสิทธิ์รีเซ็ตเหลือ', 403);
     if (part) await DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${part.subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${part.subId ? ',?' : ''})`).bind(u.id, -part.units, now, ...(part.subId ? [part.subId] : [])).run(); // แบบเดียวกับซื้อรีเซ็ต
-    else await resetUsage(env, u.id, sc);
+    else await resetUsage(env, u.id, sc, false);
     await audit(env, u, 'use reset credit', part ? { pct: part.pct, units: part.units } : sc || 'all');
     const lbl = part ? `ทุกโมเดล คืน ${part.pct}%` : sc?.vendor ? 'ค่าย ' + sc.vendor : sc?.model_id ? 'โมเดล ' + ((await DB.prepare('SELECT name FROM models WHERE id=?').bind(sc.model_id).first())?.name || sc.model_id) : 'ทั้งหมด';
     await logReset(env, u.id, 'use', lbl, { by: u.email });
@@ -247,7 +247,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/gift/redeem' && M === 'POST') {
     if (await limited(env, 'gift:' + u.id, 10, 3600e3)) return err('ลองหลายครั้งเกินไป รอสักครู่', 429);
     const code = String((await req.json()).code || '').trim().toUpperCase();
-    const at = Date.now(); // ทำใน batch เดียว (ทรานแซกชัน): ทำเครื่องหมายว่าใช้แล้ว + เติมเงิน + บันทึกบัญชี สำเร็จพร้อมกันหรือไม่สำเร็จเลย ไม่ทำให้โค้ดถูกใช้แล้วแต่เงินไม่เข้า
+    const at = Date.now() + Math.random(); // เศษสุ่ม: คำขอ 2 อันในมิลลิวินาทีเดียวกันจะไม่จับแถวของกันและกัน (กันเงินเข้าซ้ำ) · ทำใน batch เดียว (ทรานแซกชัน): ทำเครื่องหมายว่าใช้แล้ว + เติมเงิน + บันทึกบัญชี สำเร็จพร้อมกันหรือไม่สำเร็จเลย ไม่ทำให้โค้ดถูกใช้แล้วแต่เงินไม่เข้า
     const who = [code, u.id, at], got = 'FROM gift_codes WHERE code=?1 AND used_by=?2 AND used_at=?3';
     const rs = code ? await DB.batch([DB.prepare('UPDATE gift_codes SET used_by=?2, used_at=?3 WHERE code=?1 AND used_by IS NULL RETURNING amount').bind(...who),
       DB.prepare(`UPDATE users SET balance=ROUND(balance+(SELECT amount ${got}),4) WHERE id=?2 AND EXISTS (SELECT 1 ${got})`).bind(...who),

@@ -1647,19 +1647,21 @@ function limitSheet() {
         o.querySelectorAll('[data-rbuy]').forEach(btn => btn.onclick = async () => {
           const pct = +btn.dataset.rbuy, price = +btn.dataset.price;
           if (q.balance < price) { d.querySelector('#rbe').innerHTML = `ยอดใน Wallet ไม่พอ (มี ฿${baht(q.balance)} ต้องใช้ ฿${baht(price)}) · <a href="/plans?topup=1">เติมเงิน</a>`; return; }
-          if (!await confirmSheet(`ซื้อรีเซ็ตลิมิต ${pct}% ราคา ฿${baht(price)}? ตัดจาก Wallet ทันที`, { title: 'ซื้อรีเซ็ตลิมิต', ok: 'ซื้อ' })) return;
-          try { const r = await api('/limits/buy', { method: 'POST', body: { pct, price } }); me.usage = r.usage; me.balance = r.balance; const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(r.usage); toast(`คืนลิมิต ${r.restore_pct}% แล้ว`, 'ok'); close(); limitSheet(); }
-          catch (e) { d.querySelector('#rbe').textContent = e.message; }
+          if (!await confirmSheet(`ซื้อรีเซ็ตลิมิต ${pct}% ราคา ฿${baht(price)}? ตัดจาก Wallet ทันที`, { title: 'ซื้อรีเซ็ตลิมิต', ok: 'ซื้อ' })) return limitSheet(); // confirmSheet ปิดแผ่นนี้ไปแล้ว: เปิดกลับ
+          try { const r = await api('/limits/buy', { method: 'POST', body: { pct, price } }); me.usage = r.usage; me.balance = r.balance; if (me.subs?.length > 1) await refreshUsage(); const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(me.usage); toast(`คืนลิมิต ${r.restore_pct}% แล้ว`, 'ok'); }
+          catch (e) { toast(e.message, 'bad'); }
+          limitSheet();
         });
       }).catch(() => rb.remove());
       d.querySelectorAll('.rst-b').forEach(btn => btn.onclick = async () => {
         const x = list.find(y => y.k === btn.dataset.k);
-        if (!await confirmSheet(`รีเซ็ตลิมิต: ${x.label}? จะใช้ 1 สิทธิ์`, { title: 'รีเซ็ตลิมิต', ok: 'Reset' })) return;
+        if (!await confirmSheet(`รีเซ็ตลิมิต: ${x.label}? จะใช้ 1 สิทธิ์`, { title: 'รีเซ็ตลิมิต', ok: 'Reset' })) return limitSheet(); // confirmSheet ปิดแผ่นนี้ไปแล้ว: เปิดกลับ
         try {
           const r = await api('/limits/reset', { method: 'POST', body: { k: x.k } });
-          me.reset_list = r.credits; me.reset_credits = r.left; me.usage = r.usage; const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(r.usage);
-          toast('รีเซ็ตลิมิตแล้ว: ' + x.label); close(); limitSheet();
-        } catch (e) { d.querySelector('#rse').textContent = e.message; }
+          me.reset_list = r.credits; me.reset_credits = r.left; me.usage = r.usage; if (me.subs?.length > 1) await refreshUsage(); const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(me.usage);
+          toast('รีเซ็ตลิมิตแล้ว: ' + x.label);
+        } catch (e) { toast(e.message, 'bad'); }
+        limitSheet();
       });
     });
 }
@@ -1737,7 +1739,8 @@ function popupNote() {
   if (!t || seen === t || ['admin', 'code', 'receipt'].includes(pageName()) || document.querySelector('.sheet-bg')) return;
   const mark = () => { try { localStorage.setItem('popup', t); } catch { /* ไม่มีที่เก็บ */ } }, go = me && me.reset_list?.length;
   sheet(site.popup_title || 'ประกาศ', `<div class="pop-note">${t.split(/\n+/).map(l => `<p>${inline(esc(l))}</p>`).join('')}</div><div class="row" style="margin-top:14px;gap:8px">${go ? `<button class="btn blue" data-pgo>${ic('refresh', 'sm')} Use reset</button>` : ''}<button class="btn ${go ? 'out' : 'blue'}" data-pok>OK</button></div>`, (d, close) => {
-    mark(); d.querySelector('[data-pok]').onclick = close; const g = d.querySelector('[data-pgo]'); if (g) g.onclick = () => { close(); limitSheet(); };
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('.x, [data-pok], [data-pgo]')) mark(); }, true);
+    d.querySelector('[data-pok]').onclick = close; const g = d.querySelector('[data-pgo]'); if (g) g.onclick = () => { close(); limitSheet(); };
   });
 }
 function banner() { trialStrip(); renewStrip(); promoStrip(); popupNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)

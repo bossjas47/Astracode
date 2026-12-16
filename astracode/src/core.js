@@ -402,9 +402,9 @@ export async function usageStatus(env, u, plan) {
     const w = await env.DB.prepare('SELECT sess_start,week_start FROM teams WHERE id=?').bind(plan._team.id).first() || {};
     const s4 = w.sess_start && now < w.sess_start + H4 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD ? w.week_start : null;
     const r = s4 || sw ? await env.DB.prepare(`SELECT
-        COALESCE(SUM(CASE WHEN created_at>=?1 THEN units END),0) u4,
-        COALESCE(SUM(CASE WHEN created_at>=?2 THEN units END),0) uw
-      FROM usage WHERE user_id IN (SELECT user_id FROM team_members WHERE team_id=?3) AND created_at>=?4`).bind(s4 || 1e18, sw || 1e18, plan._team.id, Math.min(s4 || 1e18, sw || 1e18)).first() : { u4: 0, uw: 0 };
+        MAX(0,COALESCE(SUM(CASE WHEN created_at>=?1 THEN units END),0)) u4,
+        MAX(0,COALESCE(SUM(CASE WHEN created_at>=?2 THEN units END),0)) uw
+      FROM usage WHERE user_id IN (SELECT user_id FROM team_members WHERE team_id=?3) AND created_at>=?4 AND COALESCE(src,'')<>'reset'`).bind(s4 || 1e18, sw || 1e18, plan._team.id, Math.min(s4 || 1e18, sw || 1e18)).first() : { u4: 0, uw: 0 };
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
     let pw = pct(r.uw, plan.limit_week);
     // เพดานต่อคนที่หัวหน้าทีมตั้ง (% ของงบเดือนของทีม): ใช้ถึงเพดานนี้แล้วคนนั้นเต็ม แม้งบทีมยังเหลือ
@@ -414,8 +414,8 @@ export async function usageStatus(env, u, plan) {
   }
   if (plan?._sub) { // หลายแพลน: นับเฉพาะการใช้งานของใบนี้ (ใบที่ย้ายมาจากแพลนเดิมนับการใช้งานเก่าที่ไม่มี sub_id ด้วย)
     const s = await env.DB.prepare(`SELECT sess_start, week_start, legacy,
-        (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.sess_start) u4,
-        (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.week_start) uw
+        (SELECT MAX(0,COALESCE(SUM(units),0)) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.sess_start) u4,
+        (SELECT MAX(0,COALESCE(SUM(units),0)) FROM usage WHERE user_id=?1 AND (sub_id=?2 OR (sub_id IS NULL AND subscriptions.legacy=1)) AND created_at>=subscriptions.week_start) uw
       FROM subscriptions WHERE id=?2`).bind(u.id, plan._sub.sid ?? plan._sub.id).first() || {};
     const s4 = s.sess_start && now < s.sess_start + H4 && s.sess_start >= r0 ? s.sess_start : null, sw = s.week_start && now < s.week_start + PERIOD && s.week_start >= r0 ? s.week_start : null;
     const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 1000) / 10) : 100;
@@ -423,8 +423,8 @@ export async function usageStatus(env, u, plan) {
   }
   // รอบเวลา + ยอดใช้ในรอบ อ่านในคำสั่งเดียว (เดิมสองรอบไป-กลับ) · อ่านรอบใหม่เสมอ เพราะเพิ่งอาจเริ่มรอบตอนบันทึกการใช้งาน
   const w = await env.DB.prepare(`SELECT sess_start, week_start,
-      (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.sess_start) u4,
-      (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=?1 AND created_at>=users.week_start) uw
+      (SELECT MAX(0,COALESCE(SUM(units),0)) FROM usage WHERE user_id=?1 AND created_at>=users.sess_start) u4,
+      (SELECT MAX(0,COALESCE(SUM(units),0)) FROM usage WHERE user_id=?1 AND created_at>=users.week_start) uw
     FROM users WHERE id=?1`).bind(u.id).first() || {};
   const s4 = w.sess_start && now < w.sess_start + H4 && w.sess_start >= r0 ? w.sess_start : null, sw = w.week_start && now < w.week_start + PERIOD && w.week_start >= r0 ? w.week_start : null;
   const r = { u4: s4 ? w.u4 || 0 : 0, uw: sw ? w.uw || 0 : 0 };
@@ -526,18 +526,21 @@ export async function capHit(env, u, plan, m) {
   return r.x >= plan.limit_week * m.cap_pct / 100;
 }
 // ---------- รีเซ็ตลิมิต: ทั้งหมด / ค่าย (ชื่อโมเดลขึ้นต้นด้วยชื่อค่าย) / โมเดลเดียว ----------
-export async function resetUsage(env, uid, scope) {
+export async function resetUsage(env, uid, scope, team = true) { // team=false: ผู้ใช้กดเอง ไม่เริ่มรอบใหม่ให้ทีมลิมิตรวม
   if (scope?.vendor || scope?.model_id) {
     const byModel = !!scope.model_id, key = byModel ? +scope.model_id : String(scope.vendor).replace(/[%_]/g, '').trim().slice(0, 40);
     if (!key) throw userErr('เลือกค่ายหรือโมเดลที่จะรีเซ็ต');
     const sel = byModel ? 'model_id=?2' : "model_id IN (SELECT id FROM models WHERE lower(name)=lower(?2) OR lower(name) LIKE lower(?2)||' %')";
     // shortcut: ลดหน่วยลิมิตของแถวในรอบ 7 วันเหลือ 1e-12 (ไม่ใช่ 0 เพราะรายงานแยก "ใช้ผ่านแพลน" ด้วย units>0 · ต้นทุนจริง cost ไม่เปลี่ยน) ถ้าต้องเก็บประวัติรีเซ็ต ให้เพิ่มคอลัมน์ใน usage
-    return (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, Date.now() - PERIOD).run()).meta?.changes ?? 0;
+    const now = Date.now(), n = (await env.DB.prepare(`UPDATE usage SET units=1e-12 WHERE user_id=?1 AND units>1e-12 AND created_at>=?3 AND ${sel}`).bind(uid, key, now - PERIOD).run()).meta?.changes ?? 0;
+    // เคยคืนลิมิตบางส่วน (แถวหน่วยติดลบ) ไว้ก่อน: ล้างการใช้แล้วผลรวมจะติดลบ = ได้ลิมิตเกิน จึงเติมแถวชดเชยให้ผลรวมเป็น 0 (แยกตามใบแพลน)
+    await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,sub_id) SELECT ?1,0,0,0,0,-SUM(units),0,?2,'reset',sub_id FROM usage WHERE user_id=?1 AND created_at>=?3 GROUP BY sub_id HAVING SUM(units)<0").bind(uid, now, now - PERIOD).run();
+    return n;
   }
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(Date.now(), uid),
     // สมาชิกทีมที่ใช้ลิมิตรวม: ลิมิตนับจากรอบของทีม จึงต้องเริ่มรอบทีมใหม่ด้วย (มีผลกับทั้งทีม)
-    env.DB.prepare('UPDATE teams SET sess_start=NULL, week_start=NULL WHERE shared_pool=1 AND id IN (SELECT team_id FROM team_members WHERE user_id=?)').bind(uid),
+    ...(team ? [env.DB.prepare('UPDATE teams SET sess_start=NULL, week_start=NULL WHERE shared_pool=1 AND id IN (SELECT team_id FROM team_members WHERE user_id=?)').bind(uid)] : []),
   ]);
   return 1;
 }

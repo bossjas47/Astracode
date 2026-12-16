@@ -303,3 +303,20 @@ test('partial reset grant: admin gives 10% resets, user restores 10% per use, fu
   const r = await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'p:10' } });
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.usage.pctWeek, 50); assert.equal(r.data.left, 1);
 });
+
+test('reset stacking: partial restore then a vendor reset never leaves the limit below zero, and later usage counts again', async () => {
+  const t = await makeEnv(); await t.json('/api/version'); const m = addModel(t.DB, { name: 'DeepSeek V3', base_url: 'http://127.0.0.1:9' }), adm = await t.user({ role: 'admin' });
+  const { u, p } = await paidUser(t, 299, [m.id]);
+  t.DB.raw.prepare('UPDATE plans SET limit_week=100, limit_4h=100, use_4h=1 WHERE id=?').run(p.id);
+  t.DB.raw.prepare('UPDATE users SET week_start=?, sess_start=? WHERE id=?').run(Date.now() - 5000, Date.now() - 1000, u.id);
+  const use = (n, ago) => t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,?,?,?)').run(u.id, m.id, n, n, Date.now() - ago);
+  use(75, 4000); use(5, 500); // 5 หน่วยอยู่ในรอบ 4 ชม.
+  const g = b => t.json('/api/admin/reset-credits', { method: 'POST', cookie: adm.cookie, body: { target: 'email', email: u.email, n: 1, ...b } });
+  await g({ pct: 50 }); await g({ scope: { vendor: 'DeepSeek' } });
+  const r1 = (await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'p:50' } })).data.usage;
+  assert.equal(r1.pctWeek, 30); assert.equal(r1.pct4h, 0, '4h window is floored at 0, not negative');
+  const r2 = (await t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k: 'v:DeepSeek' } })).data.usage;
+  assert.equal(r2.pctWeek, 0);
+  use(10, 0);
+  assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.usage.pctWeek, 10, 'no hidden negative balance left over');
+});
