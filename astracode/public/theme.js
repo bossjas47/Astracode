@@ -25,9 +25,9 @@
   } catch { /* เบราว์เซอร์เก่า: app.js ขอเองตามปกติ */ }
   // ฟอนต์จาก Google ไม่บล็อกการวาดหน้า (หน้าโหลดด้วย media=print แล้วสลับเป็น all เมื่อโหลดเสร็จ · ตัวอักษรเหมือนเดิมเมื่อฟอนต์มาถึง)
   const fl = document.querySelector('link[data-fonts]'); if (fl) { const on = () => { fl.media = 'all'; }; if (fl.sheet) on(); else fl.addEventListener('load', on); }
-  // ยังไม่เคยเลือกภาษา = ตามภาษาเครื่อง (ไทย = ไทย, อื่น ๆ = อังกฤษ) · บอตค้นหาได้หน้าไทยเสมอ
+  // ยังไม่เคยเลือกภาษา = อังกฤษ (ภาษาหลักของเว็บ) · เลือกไทยได้จากปุ่มสลับภาษา · บอตค้นหาได้หน้าไทยเสมอ
   const lg = get('lang'), bot = /bot|crawl|spider|slurp|preview|lighthouse/i.test(navigator.userAgent);
-  window.LANG = lg ? (lg === 'en' ? 'en' : 'th') : (bot || /^th\b/i.test(navigator.language || 'th') ? 'th' : 'en');
+  window.LANG = lg ? (lg === 'en' ? 'en' : 'th') : (bot ? 'th' : 'en');
   if (window.LANG === 'en') document.write('<script src="/i18n-en.js"><\/script><script src="/i18n.js"><\/script>'); // แปลทั้งเว็บเป็นอังกฤษ (โหลดแบบซิงก์ เพื่อไม่ให้เห็นภาษาไทยแวบก่อน)
   root.lang = window.LANG; root.setAttribute('translate', 'no'); // กัน Chrome แปลหน้าซ้อนกับระบบแปลของเว็บเอง (ทำให้ DOM เปลี่ยนวนจนค้าง)
   apply(); mq.addEventListener?.('change', apply);

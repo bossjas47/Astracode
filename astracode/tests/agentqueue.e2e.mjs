@@ -40,6 +40,7 @@ const FAKE = () => { if (window !== window.top) return;
   localStorage.setItem('pc', '1'); localStorage.setItem('pcAgent', '1');
 };
 const exe = process.env.CHROME_PATH || undefined, browser = await pw.chromium.launch(exe ? { executablePath: exe, args: ['--no-sandbox'] } : {}), ctx = await browser.newContext({ viewport: { width: 1280, height: 850 }, locale: 'th-TH' });
+await ctx.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
 await ctx.addCookies([{ name: 'sid', value: u.cookie.split('=')[1], domain: 'localhost', path: '/' }]); await ctx.addInitScript(FAKE);
 const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
 const fails = []; const ok = (n, v) => { console.log((v ? 'ok   ' : 'FAIL ') + n); if (!v) fails.push(n); };

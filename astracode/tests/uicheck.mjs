@@ -93,6 +93,7 @@ mkdirSync(outDir, { recursive: true });
 const problems = [];
 for (const theme of THEMES) for (const [sz, vp] of SIZES) {
   const ctx = await browser.newContext({ viewport: vp, locale: 'th-TH', deviceScaleFactor: process.env.SHOTS ? 2 : 1, ...(process.env.SHOTS_ALL ? { reducedMotion: 'reduce' } : {}) }); // SHOTS_ALL: ปิด animation เลื่อนแล้วค่อยโผล่ ให้ภาพเต็มหน้าเห็นครบ // ภาพที่ส่งให้คนดู: คมชัด 2 เท่า
+await ctx.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
   await ctx.addCookies([{ name: 'sid', value: sid, domain: 'localhost', path: '/' }]);
   await ctx.addInitScript(() => { if (location.pathname !== '/tiktok') return; const now = Date.now(); // สะพานแอป Desktop จำลอง (หน้า TikTok Auto)
     const st = { allowed: true, consent: true, running: true, busy: false, accounts: [{ id: 'a1', label: 'ร้านหลัก', folder: 'C:\\Users\\shop\\TikTok คลิป', pending: 12, today: 3, paused: null, products: ['ครีมกันแดด SPF50', 'เซรั่มวิตามินซี'], settings: { perDay: 6, gapMin: 45, from: '09:00', to: '22:00' } }, { id: 'a2', label: 'บัญชีรอง', folder: '', pending: 0, today: 0, paused: 'captcha', products: [], settings: { perDay: 4, gapMin: 60, from: '10:00', to: '21:00' } }],
