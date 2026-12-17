@@ -92,6 +92,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!plan || !(plan.price > 0) || !(plan.limit_week > 0)) return err('ซื้อรีเซ็ตได้เฉพาะแพลนที่เสียเงิน', 400);
     if (plan._team?.shared_pool) return err('แพลนทีมใช้ลิมิตรวมกัน ซื้อรีเซ็ตเองไม่ได้ ติดต่อแอดมิน', 400);
     if (plan.count_req) return err('แพลนเหมา request ซื้อรีเซ็ตไม่ได้', 400); // ราคารีเซ็ตคิดจากต้นทุน แต่แพลนนี้นับเป็นจำนวนครั้ง
+    const last = (await DB.prepare("SELECT COALESCE(MAX(id),0) x FROM usage WHERE user_id=? AND src='reset'").bind(u.id).first()).x; // อ่านก่อนคำนวณราคา: มีแถวคืนลิมิตใหม่กว่านี้ = ราคาที่คำนวณไว้เก่าแล้ว
     const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week);
     const mk = +(await getSetting(env, 'reset_markup')) > 0 ? +(await getSetting(env, 'reset_markup')) : RESET_MARKUP;
     const quote = pct => { const units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100; return { pct, units, restore_pct: Math.round(units / plan.limit_week * 1000) / 10, price: units > 0 ? Math.max(5, Math.ceil(units * mk)) : 0 }; };
@@ -101,14 +102,18 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json().catch(() => ({})); if (!RESET_PCTS.includes(+b.pct)) return err('เลือก 25, 50, 75 หรือ 100%');
     const q = quote(+b.pct); if (!(q.units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ไม่ต้องรีเซ็ต');
     if (b.price != null && +b.price !== q.price) return err('ราคาเปลี่ยนแล้ว (ลิมิตที่ใช้ไปเปลี่ยน) ลองใหม่อีกครั้ง', 409);
-    const paid = await DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(q.price, u.id).first();
+    // คืนลิมิต + ตัดเงิน + บันทึกบัญชี ใน batch เดียว (ทรานแซกชัน) · แถวคืนลิมิตถูกเพิ่มเฉพาะเมื่อยังไม่มีการคืนลิมิตอื่นแทรกหลังคำนวณราคา
+    // คำขอซ้อน (กดซ้ำ/สองแท็บ) จึงสำเร็จอันเดียว อีกอันไม่ถูกหักเงิน · at มีเศษสุ่ม ใช้ระบุแถวของคำขอนี้
+    const now = Date.now(), at = now + Math.random(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null, mine = "EXISTS (SELECT 1 FROM usage WHERE user_id=?1 AND src='reset' AND created_at=?2)";
+    const rs = await DB.batch([
+      DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,sub_id) SELECT ?1,0,0,0,0,?3,0,?2,'reset',?4 FROM users WHERE id=?1 AND balance>=?5 AND ${walletIdle(u.id)} AND NOT EXISTS (SELECT 1 FROM usage WHERE user_id=?1 AND src='reset' AND id>?6)`).bind(u.id, at, -q.units, subId, q.price, last),
+      DB.prepare(`UPDATE users SET balance=ROUND(balance-?3,4) WHERE id=?1 AND ${mine} RETURNING balance`).bind(u.id, at, q.price),
+      DB.prepare(`INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) SELECT ?1,?3,(SELECT balance FROM users WHERE id=?1),'reset',?4,?5 WHERE ${mine}`).bind(u.id, at, -q.price, `รีเซ็ตลิมิต ${q.pct}%`, now),
+    ]);
+    const paid = rs[1]?.results?.[0];
+    if (!paid && await DB.prepare("SELECT 1 FROM usage WHERE user_id=? AND src='reset' AND id>?").bind(u.id, last).first()) return err('ลิมิตเพิ่งถูกคืนไปแล้ว ราคาเปลี่ยน ลองใหม่อีกครั้ง', 409);
     if (!paid && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
     if (!paid) return err(`ยอดใน Wallet ไม่พอ (ต้องใช้ ฿${q.price})`, 402);
-    const now = Date.now(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null;
-    await DB.batch([
-      DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -q.price, paid.balance, 'reset', `รีเซ็ตลิมิต ${q.pct}%`, now),
-      DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,0,?,'reset'${subId ? ',?' : ''})`).bind(u.id, -q.units, now, ...(subId ? [subId] : [])),
-    ]);
     await logReset(env, u.id, 'buy', `${q.pct}% (฿${q.price})`, { by: u.email });
     await audit(env, u, 'buy limit reset', { pct: q.pct, units: q.units, price: q.price });
     return json({ ok: true, ...q, balance: paid.balance, usage: await usageStatus(env, u, plan) });

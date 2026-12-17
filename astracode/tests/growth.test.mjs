@@ -320,3 +320,26 @@ test('reset stacking: partial restore then a vendor reset never leaves the limit
   use(10, 0);
   assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.usage.pctWeek, 10, 'no hidden negative balance left over');
 });
+
+test('buy limit reset: two requests at once charge the Wallet once', async () => {
+  const t = await makeEnv(); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Opus', base_url: 'http://127.0.0.1:9' });
+  const { u, p } = await paidUser(t, 299, [m.id]);
+  t.DB.raw.prepare('UPDATE plans SET limit_week=100, limit_4h=100, use_4h=0 WHERE id=?').run(p.id);
+  t.DB.raw.prepare('UPDATE users SET balance=500, week_start=? WHERE id=?').run(Date.now() - 1000, u.id);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('reset_buy_on','1')").run();
+  t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,60,60,?)').run(u.id, m.id, Date.now() - 500);
+  const buy = () => t.json('/api/limits/buy', { method: 'POST', cookie: u.cookie, body: { pct: 100, price: 78 } });
+  // จำลองคำขออีกอันที่แทรกเข้ามาหลังคำนวณราคา: แถวคืนลิมิตของมันถูกเขียนก่อน batch ของคำขอนี้
+  const batch = t.env.DB.batch.bind(t.env.DB); let raced = false;
+  t.env.DB.batch = async st => { if (!raced) { raced = true; t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,-60,0,?,'reset')").run(u.id, Date.now()); } return batch(st); };
+  const stale = await buy();
+  assert.equal(stale.status, 409, JSON.stringify(stale.data));
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 500, 'the late request is not charged');
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM wallet_tx WHERE user_id=? AND kind='reset'").get(u.id).n, 0);
+  t.DB.raw.prepare("DELETE FROM usage WHERE user_id=? AND src='reset'").run(u.id);
+  const rs = await Promise.all([buy(), buy(), buy()]);
+  assert.equal(rs.filter(r => r.status === 200).length, 1, JSON.stringify(rs.map(r => r.data)));
+  assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 422, 'charged once');
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM wallet_tx WHERE user_id=? AND kind='reset'").get(u.id).n, 1);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='reset'").get(u.id).n, 1);
+});
