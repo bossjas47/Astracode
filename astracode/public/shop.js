@@ -128,43 +128,64 @@ async function plansPage() {
 }
 
 
-// ---------- หน้าราคาต่อ token (ตั้งค่าในหลังบ้าน → โมเดล / ตั้งค่า) ----------
+// ---------- หน้าราคาต่อ token · Kyber 4.0 (ตั้งค่าในหลังบ้าน → โมเดล / ตั้งค่า) ----------
+// พื้นกระดาษ + เส้นคั่นบาง ไม่มีการ์ด · จุดขาย: ผลงานจริงของโมเดล (SHOWCASE ใน app.js) และ % ที่ถูกกว่าราคาทางการ
 async function pricing() {
   const [d, lb] = await Promise.all([api('/pricing'), api('/leaderboard').catch(() => [])]);
-  let per = localStorage.getItem('per') || 'M';
-  const unit = () => per === 'M' ? 'ต่อ 1M token' : 'ต่อ 1K token', u1 = () => per === 'M' ? '1M token' : '1K token', f = v => money(toCur(per === 'M' ? v : v / 1000));
+  const L = L4;
+  let per = localStorage.getItem('per') || 'M', famOn = '';
+  const unit = () => per === 'M' ? L('ต่อ 1M token', 'per 1M tokens') : L('ต่อ 1K token', 'per 1K tokens'), f = v => money(toCur(per === 'M' ? v : v / 1000));
   const planName = id => d.plans.find(p => p.id === id)?.name;
   const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: '2-digit' });
   const period = p => 'โปรโมชั่น' + (p.start && p.end ? ` ${day(p.start)} – ${day(p.end)}` : p.end ? 'ถึง ' + day(p.end) : p.start ? 'ตั้งแต่ ' + day(p.start) : '');
-  const hasOff = d.models.some(m => m.official), showOff = () => hasOff && localStorage.getItem('offcmp') !== '0';
-  // เทียบราคาทางการ (ตั้งเป็น USD ต่อ 1M token ในหลังบ้าน) กับราคาของเรา: ถูกกว่า/แพงกว่ากี่ %
-  const offLine = (m, k) => {
-    const o = +m.official?.[k]; if (!showOff() || !(o > 0) || !(m[k] > 0)) return '';
-    const thb = o * usdRate(), pct = Math.round((1 - m[k] / thb) * 100);
-    return `<small class="oc">ทางการ ${curSign()}${f(thb)} · <span class="${pct >= 0 ? 'ok' : 'bad'}">${pct === 0 ? 'เท่ากัน' : pct > 0 ? 'ถูกกว่า ' + pct + '%' : 'แพงกว่า ' + -pct + '%'}</span></small>`;
-  };
-  const cell = (m, k) => `<span class="pc-v"><b>${m.promo ? `<s class="muted">${curSign()}${f(m.promo[k])}</s> ` : ''}${curSign()}${f(m[k])}</b>${offLine(m, k)}</span>`;
+  const fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek'].find(k => n.startsWith(k)) || 'Other';
+  const fams = ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek', 'Other'].filter(k => d.models.some(m => fam(m.name) === k));
+  // ถูกกว่าราคาทางการกี่ % (เทียบที่ Output เหมือนหน้าแรก) · ราคาทางการตั้งเป็น USD ต่อ 1M token ในหลังบ้าน
+  const offPct = m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0 ? Math.round((1 - m.out / (m.official.out * usdRate())) * 100) : 0;
+  const vs = d.models.filter(m => offPct(m) > 0 && !m.req), rest = d.models.filter(m => !vs.includes(m));
+  const best = Math.max(0, ...vs.map(offPct)), cheapest = d.plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
+  const pr = (m, k) => `${m.promo ? `<s class="muted">${curSign()}${f(m.promo[k])}</s> ` : ''}${curSign()}${f(m[k])}`;
+  const off = (m, k) => +m.official?.[k] > 0 ? `<s>${curSign()}${f(m.official[k] * usdRate())}</s>` : '';
   // ค่าใช้จ่ายต่อข้อความทั่วไป: ถูกมาก (ต่ำกว่า 0.1) บอกเป็น "กี่ข้อความต่อ 1 บาท/ดอลลาร์" จะอ่านง่ายกว่าเลขทศนิยมเล็กๆ
-  const msgLine = m => { const v = toCur(m.req || (2000 * m.in + 500 * m.out) / 1e6); return v > 0 && v < 0.1 ? `≈ <b>${num(Math.floor(1 / v))} ข้อความ</b> ต่อ ${curSign()}1` : `≈ <b>${curSign()}${money(v)}</b> ต่อข้อความ${m.req ? '' : 'ทั่วไป'}`; };
-  const card = m => `<div class="pc ${m.promo ? 'promo' : ''}"><div class="pc-h"><b>${esc(m.name)}</b><span class="pc-tags">${m.promo ? `<span class="pill sale">ลด ${m.promo.pct}%</span>` : ''}${m.pricey ? '<span class="pill hot">แพงพิเศษ</span>' : ''}${m.vision ? '<span class="pill">อ่านรูป</span>' : ''}${m.effort ? '<span class="pill">Thinking</span>' : ''}</span></div>
-    ${m.promo ? `<p class="sale-t">${period(m.promo)}</p>` : ''}
-    ${m.note ? `<p class="muted">${esc(m.note)}</p>` : ''}
-    <div class="pc-rows">
-      ${m.req ? `<div><span>ต่อ 1 request</span><span class="pc-v"><b>${curSign()}${money(toCur(m.req))}</b></span></div>` : `<div><span>Input <small class="muted">/ ${u1()}</small></span>${cell(m, 'in')}</div>
-      <div><span>Output <small class="muted">/ ${u1()}</small></span>${cell(m, 'out')}</div>
-      <div><span>Cache read <small class="muted">/ ${u1()}</small></span>${cell(m, 'cache')}</div>
-      ${m.cache_write ? `<div><span>Cache write <small class="muted">/ ${u1()}</small></span>${cell(m, 'cache_write')}</div>` : ''}`}
-    </div>
-    <p class="pc-msg">${msgLine(m)}${m.req ? '' : ' <small class="muted">(ถาม+ประวัติ ~2,000 token · ตอบ ~500 token)</small>'}</p>
-    <div class="pc-f"><span class="muted">ใช้ลิมิต ×${m.multiplier}${m.lim != null && m.lim !== 1 ? ` · หักจริง ×${m.lim}` : ''}</span><span class="muted">${m.plans.map(planName).filter(Boolean).map(esc).join(' · ') || 'ยังไม่อยู่ในแพลนไหน'}</span></div></div>`;
+  const msgLine = m => { const v = toCur(m.req || (2000 * m.in + 500 * m.out) / 1e6); return v > 0 && v < 0.1 ? L(`≈ <b>${num(Math.floor(1 / v))} ข้อความ</b> ต่อ ${curSign()}1`, `≈ <b>${num(Math.floor(1 / v))} messages</b> per ${curSign()}1`) : L(`≈ <b>${curSign()}${money(v)}</b> ต่อข้อความ${m.req ? '' : 'ทั่วไป'}`, `≈ <b>${curSign()}${money(v)}</b> per ${m.req ? '' : 'typical '}message`); };
+  const pills = m => `${m.promo ? `<span class="pill sale">ลด ${m.promo.pct}%</span>` : ''}${m.pricey ? '<span class="pill hot">แพงพิเศษ</span>' : ''}`;
+  const tags = m => [m.vision ? L('อ่านรูป', 'Vision') : '', m.effort ? 'Thinking' : '', L(`ใช้ลิมิต ×${m.multiplier}`, `Uses limit ×${m.multiplier}`) + (m.lim != null && m.lim !== 1 ? L(` · หักจริง ×${m.lim}`, ` · billed ×${m.lim}`) : '')].filter(Boolean).join(' <i>·</i> ');
+  const inPlans = m => m.plans.map(planName).filter(Boolean).map(esc).join(' · ') || L('ยังไม่อยู่ในแพลนไหน', 'Not in any plan yet');
+  const by = m => `<p class="k6-by"><span class="k6-dot" data-st="${esc(m.name)}"></span><span data-stl="${esc(m.name)}"></span>${fam(m.name) === 'Other' ? '' : fam(m.name)}</p>`;
+  const tryBtn = (m, cls, t) => `<a class="btn ${cls}" href="/chat" data-try="${m.id}">${t}</a>`;
+  // โมเดลที่มีราคาทางการ: เลข % ตัวใหญ่ + ราคาเราเหนือราคาทางการที่ขีดฆ่า
+  const row = m => `<article class="k6-row${m.promo ? ' promo' : ''}" data-fam="${fam(m.name)}">
+    <div class="k6-id">${by(m)}<h3>${esc(m.name)} ${pills(m)}</h3>${m.promo ? `<p class="sale-t">${period(m.promo)}</p>` : ''}${m.note ? `<p class="k6-note">${esc(m.note)}</p>` : ''}<p class="k6-tags">${tags(m)}</p><p class="k6-plans">${inPlans(m)}</p></div>
+    <div class="k6-save"><b>${offPct(m)}%</b><span>${L('ถูกกว่าราคาทางการ', 'under the official price')}</span></div>
+    <dl class="k6-pr"><div><dt>Input</dt><dd>${pr(m, 'in')}</dd>${off(m, 'in')}</div><div><dt>Cache read</dt><dd>${pr(m, 'cache')}</dd>${off(m, 'cache')}</div><div><dt>Output</dt><dd>${pr(m, 'out')}</dd>${off(m, 'out')}</div>${m.cache_write ? `<div class="k6-cw"><dt>Cache write</dt><dd>${pr(m, 'cache_write')}</dd>${off(m, 'cache_write')}</div>` : ''}</dl>
+    <div class="k6-act">${tryBtn(m, 'blue', 'Try it')}<span class="k6-msg">${msgLine(m)}</span></div></article>`;
+  // โมเดลอื่น: บรรทัดเดียว กดเปิดดูรายละเอียด
+  const line = m => `<details class="k6-line${m.promo ? ' promo' : ''}" data-fam="${fam(m.name)}"><summary><span class="k6-n"><span class="k6-dot" data-st="${esc(m.name)}"></span><b>${esc(m.name)}</b> ${pills(m)}</span>
+    ${m.req ? `<span class="k6-req">${curSign()}${money(toCur(m.req))} <small>${L('ต่อ 1 request', 'per request')}</small></span>` : `<span class="k6-c"><small>Input</small>${pr(m, 'in')}</span><span class="k6-c k6-cc"><small>Cache read</small>${pr(m, 'cache')}</span><span class="k6-c"><small>Output</small>${pr(m, 'out')}</span>`}</summary>
+    <div class="k6-more">${m.promo ? `<p class="sale-t">${period(m.promo)}</p>` : ''}${m.note ? `<p class="k6-note">${esc(m.note)}</p>` : ''}
+      <p class="k6-tags">${tags(m)}${!m.req && m.cache_write ? ` <i>·</i> Cache write ${pr(m, 'cache_write')}` : ''}</p><p class="k6-plans">${inPlans(m)}</p>
+      <p class="k6-msg">${msgLine(m)}${m.req ? '' : ` <small class="muted">${L('(ถาม+ประวัติ ~2,000 token · ตอบ ~500 token)', '(question and history ~2,000 tokens · answer ~500 tokens)')}</small>`}</p>${tryBtn(m, 'out', 'Try it')}</div></details>`;
+  const show = SHOWCASE[0], sm = show && d.models.find(m => m.name.startsWith(show.model));
+  const proof = () => !sm ? '' : `<section class="k6-sec"><div class="k6-sh"><div><h2>${L('ดูผลงานก่อนจ่าย', 'See it before you pay')}</h2><p>${L('prompt เดียว ส่งครั้งเดียวผ่าน API ของเรา ที่เห็นคือสิ่งที่โมเดลตอบกลับมา', 'One prompt, sent once through our API. What you see is what the model returned.')}</p></div></div>
+    <div class="k6-proof"><div>${by(sm)}<h3>${esc(show.model)}</h3><p class="k6-note">${L('เขียนฉาก 3D ทั้งฉากนี้จาก prompt เดียวในรอบเดียว', 'It wrote this whole 3D scene from a single prompt in one pass.')}</p>
+      <dl class="k6-big"><div><dt>Input</dt><dd>${pr(sm, 'in')}</dd></div><div><dt>Cache read</dt><dd>${pr(sm, 'cache')}</dd></div><div><dt>Output</dt><dd>${pr(sm, 'out')}</dd></div></dl><p class="k6-per">${unit()}</p>
+      <div class="k6-pa">${tryBtn(sm, 'blue k6-gr', L('ลองโมเดลนี้', 'Try this model'))}<a class="k6-tl" href="/developers">${L('วิธีเรียก API', 'API and specs')}</a></div></div>
+      <div class="k6-stage"><div class="k6-fr"><iframe id="prImg" src="/showcase/${show.file}" title="${esc(L(show.alt_th, show.alt_en))}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe><button type="button" class="k5-live" id="prLive">${L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D')}</button></div>
+        <p><span><b>Prompt</b> “${esc(show.prompt)}”</span><span>${num(show.tokens)} tokens · ${Math.round(show.secs / 60)} ${L('นาที', 'min')} · <span class="k6-raw">${L('ไม่ได้แก้', 'unedited')}</span></span></p></div></div></section>`;
+  const tools = () => `<div class="k6-tools"><div class="k6-chips" role="group" aria-label="${L('ค่ายโมเดล', 'Model family')}"><button type="button" data-fam="" class="${famOn ? '' : 'on'}">All</button>${fams.map(k => `<button type="button" data-fam="${k}" class="${famOn === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+    <div class="seg" style="margin:0" role="group" aria-label="หน่วย"><button data-per="M" class="${per === 'M' ? 'on' : ''}">1M</button><button data-per="K" class="${per === 'K' ? 'on' : ''}">1K</button></div>${curSegHTML()}</div>`;
   const draw = () => {
-    page(nav() + `<div class="wrap k4-shop k4-pr"><section class="shop-hero k4-phf"><div><h1>ราคาต่อ token</h1>
-      <p class="shop-sub">ราคาของแต่ละโมเดล เป็น${getCur() === 'USD' ? 'ดอลลาร์ ($)' : 'บาท (฿)'} ${unit()} โมเดลที่แพงกว่าจะใช้ลิมิตแพลนเร็วกว่า</p>
-      <div class="shop-ctl">${hasOff ? `<div class="seg" style="margin:0" role="group" aria-label="เทียบราคาทางการ"><button data-off="1" class="${showOff() ? 'on' : ''}">เทียบราคาทางการ</button><button data-off="0" class="${showOff() ? '' : 'on'}">ไม่เทียบ</button></div>` : ''}<div class="seg" style="margin:0" role="group" aria-label="หน่วย"><button data-per="M" class="${per === 'M' ? 'on' : ''}">ต่อ 1M token</button><button data-per="K" class="${per === 'K' ? 'on' : ''}">ต่อ 1K token</button></div>${curSegHTML()}</div></div>${k4Fig('meter')}</section>
-      <details class="card tok-help"><summary><b>Token คืออะไร?</b> <span class="muted">อ่าน 30 วินาที</span></summary><p>AI นับข้อความเป็น "token" ภาษาอังกฤษ 1 token ≈ 4 ตัวอักษร ภาษาไทย 1 token ≈ 1–2 ตัวอักษร ข้อความไทยยาวหนึ่งย่อหน้า (~300 ตัวอักษร) ≈ 200 token</p><p><b>Input</b> = สิ่งที่ส่งให้ AI (คำถาม ประวัติแชต ไฟล์แนบ) · <b>Output</b> = คำตอบของ AI · <b>Cache read</b> = ส่วนของประวัติแชตที่ AI จำไว้แล้ว ราคาถูกกว่ามาก</p><p>ราคาด้านล่างเป็นราคาต่อ <b>1 ล้าน token</b> (1M) ใช้เทียบกันระหว่างโมเดล ดูบรรทัด "≈ ต่อข้อความทั่วไป" จะเห็นค่าใช้จ่ายจริงง่ายกว่า ถ้าใช้ผ่านแพลน ไม่ต้องจ่ายตามนี้ แต่โมเดลที่แพงกว่าจะใช้ลิมิตเร็วกว่า</p></details>
-      <div class="pgrid">${d.models.map(card).join('') || '<p class="muted">ยังไม่มีโมเดล</p>'}</div>
-      ${d.note ? `<p class="muted" style="text-align:center;margin:20px auto;max-width:640px;white-space:pre-wrap">${esc(d.note)}</p>` : ''}
-      <section class="k4-sec k4-pr-sec"><div><h2 class="k4-h2">คำนวณค่าใช้จ่าย</h2></div><div class="calc">
+    page(k5Top(cheapest ? fmtPlanPrice(cheapest.price) : '', false, '/pricing') + `<div class="k6"><section class="k6-head">
+      <p class="k6-crumb"><a href="/">Home</a> / Pricing</p>
+      <h1>${L('ราคาต่อ token', 'Price per million tokens.')} <span>${L('พร้อมผลงานจริงให้ดู', 'With the output to prove it.')}</span></h1>
+      <p class="k6-lead">${L('ราคาของทุกโมเดลใน Kyber คิดตาม token จ่ายเป็นเงินบาท ราคาของเราวางคู่กับราคาทางการ และมีคำตอบจริงที่ไม่ได้แก้ของโมเดลให้ดูคุณภาพก่อนจ่าย', 'Every model on Kyber, priced per token and billed in baht. Each price sits next to the official one, with a real, unedited answer so you can judge the quality before you pay.')}</p>
+      <div class="k6-facts">${best ? `<div><b class="g">${best}%</b><span>${L('ถูกกว่าราคา API ทางการสูงสุด', 'largest saving against an official API price')}</span></div>` : ''}<div><b>${d.models.length}</b><span>${L('โมเดล ในบัญชีเดียว API key เดียว', 'models on one account and one API key')}</span></div><div><b>฿ · $</b><span>${L(`จ่ายเป็นบาทผ่าน PromptPay ดูเป็นดอลลาร์ได้ที่ ฿${usdRate()}`, `charged in baht by PromptPay, shown in dollars at ฿${usdRate()}`)}</span></div></div></section>
+      ${proof()}
+      <section class="k6-sec" id="models"><div class="k6-sh"><div><h2>${vs.length ? L('ถูกกว่า API ทางการ', 'Cheaper than the official API') : L('ราคาทุกโมเดล', 'Every model')}</h2><p>${L(`ราคา${unit()} เป็น${getCur() === 'USD' ? 'ดอลลาร์ ($)' : 'บาท (฿)'} ตัวเลขที่ขีดฆ่าคือราคาทางการ โมเดลที่แพงกว่าจะใช้ลิมิตแพลนเร็วกว่า`, `Prices ${unit()} in ${getCur() === 'USD' ? 'dollars ($)' : 'baht (฿)'}. The struck-through figure is the official price. Pricier models use your plan limit faster.`)}</p></div>${tools()}</div>
+        ${vs.map(row).join('')}</section>
+      ${rest.length ? `<section class="k6-sec"><div class="k6-sh"><div><h2>${vs.length ? L('โมเดลอื่นทั้งหมด', 'Every other model') : ''}</h2><p>${L('แตะที่ชื่อโมเดลเพื่อดูรายละเอียด บางโมเดลขายเหมาต่อ request', 'Tap a model for details. Some models are sold at a flat price per request.')}</p></div></div>${rest.map(line).join('')}</section>` : d.models.length ? '' : '<p class="muted">ยังไม่มีโมเดล</p>'}
+      ${d.note ? `<p class="muted" style="text-align:center;margin:28px auto 0;max-width:640px;white-space:pre-wrap">${esc(d.note)}</p>` : ''}
+      <section class="k6-sec k6-two"><div><h2>คำนวณค่าใช้จ่าย</h2><p class="k6-sub">${L('เลือกโมเดล ใส่จำนวนข้อความและความยาว ยอดรวมคิดจากรายการราคาเดียวกับที่ระบบหักจริง', 'Pick a model and enter how much you send. The total comes from the same price list you are billed from.')}</p></div><div class="calc">
         <div class="form2">
           <div><label>โมเดล</label><select id="cm">${d.models.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>
           <div><label>ข้อความต่อวัน</label><input id="cn" type="number" inputmode="numeric" min="1" value="30"></div>
@@ -172,17 +193,26 @@ async function pricing() {
           <div><label>คำตอบ (token/ข้อความ)</label><input id="co" type="number" inputmode="numeric" min="0" value="500"></div>
           <div><label>ส่วนที่โดน cache (%)</label><input id="cc" type="number" inputmode="numeric" min="0" max="100" value="50"></div>
         </div><div id="cr" class="calc-r" aria-live="polite"></div></div></section>
-      <section class="k4-sec k4-pr-sec"><div><h2 class="k4-h2">อธิบายราคา</h2></div><div>${[
-        ['Token คืออะไร', 'หน่วยที่ AI ใช้นับข้อความ ภาษาไทยประมาณ 1–2 ตัวอักษรต่อ token ภาษาอังกฤษประมาณ 4 ตัวอักษรต่อ token'],
+      <section class="k6-sec k6-two"><div><h2>อธิบายราคา</h2></div><div>${[
+        ['Token คืออะไร', L('หน่วยที่ AI ใช้นับข้อความ ภาษาไทยประมาณ 1–2 ตัวอักษรต่อ token ภาษาอังกฤษประมาณ 4 ตัวอักษรต่อ token ข้อความไทยยาวหนึ่งย่อหน้า (~300 ตัวอักษร) ≈ 200 token', 'The unit an AI counts text in. English is about 4 characters per token and Thai about 1–2. A 300-word English page is roughly 400 tokens.')],
         ['Input / Output ต่างกันยังไง', 'Input คือสิ่งที่ส่งให้ AI อ่าน (คำถาม ประวัติแชต ไฟล์แนบ) Output คือคำตอบที่ AI เขียน รวมถึงตอนที่ AI คิด (Thinking) โดยทั่วไป Output แพงกว่า'],
         ['Cache คืออะไร', 'ส่วนที่ AI เคยอ่านแล้วในแชตเดียวกัน เช่น ประวัติแชต ระบบจำไว้ จึงคิดราคาถูกกว่า Input ปกติมาก Cache write คือครั้งแรกที่บันทึกลง cache'],
         ['จ่ายตามนี้จริงไหม', 'ในแพลนรายเดือน คุณจ่ายราคาแพลนคงที่ ตัวเลขในหน้านี้ใช้ดูว่าแต่ละโมเดลกินลิมิตมากน้อยแค่ไหน'],
       ].map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
-      ${lb.length ? `<section class="k4-sec k4-pr-sec" id="rank"><div><h2 class="k4-h2">ความพอใจจากผู้ใช้จริง</h2><p class="k4-sub">จากการกดถูกใจ/ไม่ถูกใจใต้คำตอบ 90 วันล่าสุด (โมเดลที่มีอย่างน้อย 5 คะแนน)</p></div><div class="tw"><table class="tbl"><tr><th>#</th><th>โมเดล</th><th>พอใจ</th><th>คะแนน</th></tr>${lb.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${x.pct}%</td><td class="muted">${num(x.votes)}</td></tr>`).join('')}</table></div></section>` : ''}
+      ${lb.length ? `<section class="k6-sec k6-two" id="rank"><div><h2>ความพอใจจากผู้ใช้จริง</h2><p class="k6-sub">จากการกดถูกใจ/ไม่ถูกใจใต้คำตอบ 90 วันล่าสุด (โมเดลที่มีอย่างน้อย 5 คะแนน)</p></div><div class="tw"><table class="tbl"><tr><th>#</th><th>โมเดล</th><th>พอใจ</th><th>คะแนน</th></tr>${lb.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${x.pct}%</td><td class="muted">${num(x.votes)}</td></tr>`).join('')}</table></div></section>` : ''}
+      <section class="k6-end"><h2>${L('เริ่มด้วย key เดียว', 'Start with one key.')} <span>${L('จ่ายเท่าที่ใช้', 'Pay only for what you use.')}</span></h2><div><a class="btn blue" href="/developers">${L('รับ API key', 'Get an API key')}</a><a class="btn out" href="/plans">${L('ดูแพลนรายเดือน', 'See monthly plans')}</a></div></section>
       ${footer()}</div>`);
+    k5TopBind();
+    const filt = () => app.querySelectorAll('.k6-row, .k6-line').forEach(x => x.hidden = !!famOn && x.dataset.fam !== famOn);
+    app.querySelectorAll('.k6-chips [data-fam]').forEach(b => b.onclick = () => { famOn = b.dataset.fam; app.querySelectorAll('.k6-chips [data-fam]').forEach(x => x.classList.toggle('on', x === b)); filt(); }); filt();
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { per = b.dataset.per; localStorage.setItem('per', per); draw(); });
-    app.querySelectorAll('[data-off]').forEach(b => b.onclick = () => { localStorage.setItem('offcmp', b.dataset.off); draw(); });
     app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); draw(); });
+    app.querySelectorAll('[data-try]').forEach(a => a.onclick = () => { try { localStorage.setItem('model', a.dataset.try); } catch { /* ไม่มีที่เก็บ */ } }); // เปิดแชตด้วยโมเดลนี้
+    const lv = $('#prLive'); if (lv) lv.onclick = () => { const st = lv.parentElement.classList.toggle('live'); lv.textContent = st ? L('เสร็จแล้ว', 'Done') : L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D'); };
+    // จุดสถานะจริงรายโมเดล จากหน้า /status (ไม่รอก่อนวาดหน้า · ไม่มีข้อมูล = ไม่โชว์จุด)
+    api('/status').then(st => { const by = new Map((st?.models || []).map(m => [m.name, m.state]));
+      app.querySelectorAll('[data-st]').forEach(x => { const s = by.get(x.dataset.st); if (s) x.classList.add(s === 'ok' ? 'ok' : 'bad'); });
+      app.querySelectorAll('[data-stl]').forEach(x => { const s = by.get(x.dataset.stl); if (s) x.textContent = (s === 'ok' ? 'Live' : L('มีปัญหา', 'Degraded')) + (x.nextSibling?.textContent ? ' ·\u00a0' : ''); }); }).catch(() => {});
     // คำนวณที่เซิร์ฟเวอร์ (/pricing/calc) เพื่อไม่ต้องส่งราคาทุนโมเดลมาให้เบราว์เซอร์
     let calcT = 0, calcSeq = 0;
     const calc = () => {

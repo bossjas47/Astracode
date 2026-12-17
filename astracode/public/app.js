@@ -641,6 +641,23 @@ function dlBand() {
 const SHOWCASE = [
   { file: 'pelican-1', model: 'ChatGPT 6.3 Astra', prompt: 'Create a single self-contained HTML file with a beautiful animated 3D pelican riding a bicycle, built with Three.js. …', alt_th: 'นกกระทุง 3 มิติปั่นจักรยาน เขียนโดย ChatGPT 6.3 Astra', alt_en: '3D pelican riding a bicycle, written by ChatGPT 6.3 Astra', tokens: 30873, secs: 565 },
 ];
+// แถบประกาศ + แถบเมนูลอยของ Kyber 4.0 (หน้าแรก และหน้า pricing) · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า)
+const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
+function k5Top(price, home, here) {
+  const lk = (h, t) => `<a href="${h}"${here === h ? ' class="on" aria-current="page"' : ''}>${t}</a>`;
+  const links = lk('/pricing', 'Pricing') + lk('/plans', 'Plans') + lk('/developers', 'API') + lk('/blog', 'Blog') + lk('/status', 'Status');
+  const light = document.documentElement.dataset.theme === 'light';
+  const tools = `${langSeg()}<div class="seg k5-theme" role="group" aria-label="Theme"><button type="button" data-k5t="light" class="${light ? 'on' : ''}">Light</button><button type="button" data-k5t="dark" class="${light ? '' : 'on'}">Dark</button></div>`;
+  return `<div class="k5-bar"><span>${L4('Kyber 4.0 มาแล้ว', 'Kyber 4.0 is here.')}${price ? ' ' + L4(`แพลนเริ่ม ${price} ต่อเดือน`, `Plans from ${price} a month.`) : ''}</span><a href="${home ? '#plans" data-go' : '/plans"'}>See plans →</a></div>
+    <header class="k5-nav"><div class="k5-wrap"><a class="k5-logo" href="/"><svg viewBox="100 110 300 292" aria-hidden="true"><g stroke="currentColor" stroke-width="58" fill="none"><line x1="143" y1="120" x2="143" y2="392"/><line x1="126" y1="316" x2="322" y2="120"/><line x1="216" y1="236" x2="350" y2="392"/></g></svg>Kyber</a>
+      <nav class="k5-links">${links}</nav><div class="k5-tools">${tools}${me ? '<a class="btn blue" href="/chat">Open Chat</a>' : `<a class="btn out k5-in" href="/login">Log in</a><a class="btn blue" href="${home ? '#start" data-go' : '/#start"'}>Try it now</a>`}
+      <button type="button" class="k5-burger" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6h14M2 12h14"/></svg></button></div></div>
+      <div class="k5-sheet" hidden><div class="k5-wrap">${links}${me ? '<a href="/account">My account</a>' : '<a href="/login">Log in</a>'}<div class="k5-row">${tools}</div></div></div></header>`;
+}
+function k5TopBind() {
+  const bg = $('.k5-burger'), sh = $('.k5-sheet'); if (bg) bg.onclick = () => { sh.hidden = !sh.hidden; bg.setAttribute('aria-expanded', String(!sh.hidden)); };
+  app.querySelectorAll('[data-k5t]').forEach(b => b.onclick = () => { try { localStorage.setItem('theme', b.dataset.k5t); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); app.querySelectorAll('[data-k5t]').forEach(x => x.classList.toggle('on', x.dataset.k5t === b.dataset.k5t)); });
+}
 async function landing() {
   const [plans, posts, pr] = await Promise.all([api('/plans').catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
   const cheapest = plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -652,17 +669,10 @@ async function landing() {
   const grp = (h, items) => `<div class="k4-grp"><h3>${h}</h3><div class="k4-items">${items.map(x => feat(...x)).join('')}</div></div>`;
   const L = (th, en) => window.LANG === 'en' ? en : th; // ข้อความใหม่ของหน้าแรก 4.0: เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
   const price = cheapest ? fmtPlanPrice(cheapest.price) : '';
-  const links = `<a href="/pricing">Pricing</a><a href="/plans">Plans</a><a href="/developers">API</a><a href="/blog">Blog</a><a href="/status">Status</a>`;
-  const light = document.documentElement.dataset.theme === 'light';
-  const tools = `${langSeg()}<div class="seg k5-theme" role="group" aria-label="Theme"><button type="button" data-k5t="light" class="${light ? 'on' : ''}">Light</button><button type="button" data-k5t="dark" class="${light ? '' : 'on'}">Dark</button></div>`;
   let fan = ''; // ลายเส้นใต้หัวข้อ: หลายเส้นรวมเข้าหาเส้นเดียวตรงกลาง (หลายโมเดล บัญชีเดียว)
   for (let i = -24; i <= 24; i++) { const t = i / 24, a = Math.abs(t), sg = Math.sign(t), x1 = 500 + sg * (40 + 440 * a ** .8), x2 = 500 + sg * (12 + 480 * a ** 1.25);
     fan += i ? `<line${a < .05 ? ' class="g"' : ''} x1="${x1.toFixed(1)}" y1="${(96 * a * a).toFixed(1)}" x2="${x2.toFixed(1)}" y2="300" opacity="${(1 - a * .75).toFixed(2)}"/>` : '<line class="c" x1="500" y1="0" x2="500" y2="300"/>'; }
-  page(`<div class="k5-bar"><span>${L('Kyber 4.0 มาแล้ว', 'Kyber 4.0 is here.')}${price ? ' ' + L(`แพลนเริ่ม ${price} ต่อเดือน`, `Plans from ${price} a month.`) : ''}</span><a href="#plans" data-go>See plans →</a></div>
-    <header class="k5-nav"><div class="k5-wrap"><a class="k5-logo" href="/"><svg viewBox="100 110 300 292" aria-hidden="true"><g stroke="currentColor" stroke-width="58" fill="none"><line x1="143" y1="120" x2="143" y2="392"/><line x1="126" y1="316" x2="322" y2="120"/><line x1="216" y1="236" x2="350" y2="392"/></g></svg>Kyber</a>
-      <nav class="k5-links">${links}</nav><div class="k5-tools">${tools}${me ? '<a class="btn blue" href="/chat">Open Chat</a>' : '<a class="btn out k5-in" href="/login">Log in</a><a class="btn blue" href="#start" data-go>Try it now</a>'}
-      <button type="button" class="k5-burger" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6h14M2 12h14"/></svg></button></div></div>
-      <div class="k5-sheet" hidden><div class="k5-wrap">${links}${me ? '<a href="/account">My account</a>' : '<a href="/login">Log in</a>'}<div class="k5-row">${tools}</div></div></div></header>
+  page(k5Top(price, true) + `
     <div class="k4-home"><section class="k5-hero">
     <a class="statusb k5-badge" href="/status" id="stb" hidden></a>
     <h1 class="k5-h1">${L('AI ชั้นนำทุกตัว', 'Every frontier model.')} <span class="mut">${L('ในบัญชีเดียว', 'One account.')}</span></h1>
@@ -706,8 +716,7 @@ async function landing() {
     app.querySelectorAll('[data-pel]').forEach(b => b.classList.toggle('on', +b.dataset.pel === i)); };
   if (SHOWCASE.length) { pel(0); $('#pelLive').onclick = () => { const st = $('.k5-stage').classList.toggle('live'); $('#pelLive').textContent = st ? L('เสร็จแล้ว', 'Done') : L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D'); }; // ปกติ iframe ไม่รับนิ้ว: เลื่อนหน้าผ่านได้ ไม่ติดอยู่ในฉาก 3D
     app.querySelectorAll('[data-pel]').forEach(b => b.onclick = () => pel(+b.dataset.pel)); }
-  const bg = $('.k5-burger'), sh = $('.k5-sheet'); if (bg) bg.onclick = () => { sh.hidden = !sh.hidden; bg.setAttribute('aria-expanded', String(!sh.hidden)); };
-  app.querySelectorAll('[data-k5t]').forEach(b => b.onclick = () => { try { localStorage.setItem('theme', b.dataset.k5t); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); app.querySelectorAll('[data-k5t]').forEach(x => x.classList.toggle('on', x.dataset.k5t === b.dataset.k5t)); });
+  k5TopBind();
   if (location.hash === '#download') setTimeout(() => $('#download')?.scrollIntoView(), 300);
   const plBtn = $('a[href="#plans"]'); if (plBtn) plBtn.onclick = e => { e.preventDefault(); $('#plans')?.scrollIntoView({ behavior: 'smooth' }); };
   // สลับสกุลเงิน: วาดใหม่เฉพาะส่วนแพลนกับตารางเทียบ ไม่โหลดทั้งหน้า (กันหน้าสะดุด/ภาพแตกบนมือถือ)
