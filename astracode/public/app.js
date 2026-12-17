@@ -671,13 +671,13 @@ async function landing() {
     ${cheapest ? `<p class="k5-fine">${L(`แพลนเสียเงินเริ่ม <b>${price}</b> ต่อเดือน · แพลนฟรีไม่ต้องใช้บัตร`, `Paid plans from <b>${price}</b> a month${/฿/.test(price) ? ` (about $${Math.max(1, Math.round(cheapest.price / 33))})` : ''}. No card needed for the free plan.`)}</p>` : ''}
     <a class="k5-tlink" href="/developers">${L('รับ API key', 'Get an API key')} →</a>
     <p class="k5-claim">${L('<u>ใช้แทน OpenAI ได้</u>: เปลี่ยน base URL แล้วใช้โค้ดเดิมต่อได้เลย', '<u>OpenAI-compatible</u>: change the base URL and keep the code you already have.')}</p>
-    <svg class="k5-fan" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">${fan}</svg>
-    </section>
-    <section class="k5-show">${SHOWCASE.length ? `<div class="showcase k5-pel">
+    ${SHOWCASE.length ? `<div class="showcase k5-pel">
       <div class="sc-bar"><span class="k4-dot"></span>${SHOWCASE.map((x, i) => `<button type="button" class="sc-pill${i ? '' : ' on'}" data-pel="${i}">${esc(x.model)}</button>`).join('')}<span class="sp"></span><span class="k5-raw">${L('ผลลัพธ์จริงจากโมเดล ไม่ได้แก้', 'Raw model output, unedited')}</span></div>
       <div class="k5-stage"><iframe id="pelImg" title="${esc(L(SHOWCASE[0].alt_th, SHOWCASE[0].alt_en))}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe><button type="button" class="k5-live" id="pelLive">${L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D')}</button></div>
       <p class="k5-cap" id="pelCap"></p>
-    </div>` : `<div class="showcase k4-hcard" aria-hidden="true" inert>
+    </div>` : `<svg class="k5-fan" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">${fan}</svg>`}
+    </section>
+    <section class="k5-show">${SHOWCASE.length ? '' : `<div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
       <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
         <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
