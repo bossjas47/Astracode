@@ -36,7 +36,7 @@ const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null
 const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
 const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
-  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => errs.push(e.message + (process.env.STACK ? ' @ ' + String(e.stack).split('\n').slice(1, 4).join(' < ') : '')));
   await page.route('**/*', r => {
@@ -64,7 +64,7 @@ for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EX
 
 // ---------- เส้นทางหลัก: กดใช้งานจริงกับ API จำลอง แล้วตรวจว่าส่งคำขอถูกและหน้าแสดงผลถูก ----------
 async function open(url, extra = {}) {
-  const page = await browser.newPage({ viewport: { width: 400, height: 800 } }), errs = [], calls = [], api = { ...API(0, 1), ...extra };
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], calls = [], api = { ...API(0, 1), ...extra };
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
   await page.addInitScript(first => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); } catch {} }, !!extra.firstCode);
@@ -379,7 +379,7 @@ const FLOWS = [
     await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(300);
     const sent = g.calls.find(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body));
     const u = await open('/');
-    const cta = await u.page.locator('a.btn.blue[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
+    const cta = await u.page.locator('.k5-hero a.btn.blue[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
     return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
   ['chat tools: a file the AI made shows a download button; run_python runs in the browser and sends the output back', async () => {
