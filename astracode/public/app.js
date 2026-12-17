@@ -686,7 +686,7 @@ async function landing() {
       ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
       ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
       ${grp('สำหรับนักพัฒนา', [['เขียนโค้ดบนเว็บ', 'ให้ AI แก้ไฟล์ รันผล แล้ว push ขึ้น GitHub ได้เลย', '/code'], ['API สำหรับนักพัฒนา', 'ใช้ทุกโมเดลผ่าน API แบบ OpenAI และ Anthropic หักจากลิมิตแพลนได้', '/developers']])}
-      ${grp('จ่ายเงิน', [['จ่ายง่าย เห็นลิมิตชัด', `PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`]])}
+      ${grp('จ่ายเงิน', [['จ่ายง่าย เห็นลิมิตชัด', L(`PromptPay${cheapest ? ` เริ่มต้น ${fmtPlanPrice(cheapest.price)}/เดือน` : ''} ไม่ต้องใช้บัตร · ลิมิตรีเซ็ตทุก 4 ชม.`, `PromptPay${cheapest ? ` from ${fmtPlanPrice(cheapest.price)} a month` : ''}, no card needed · limits reset every 4 hours`)]])}
     </div></section>
     <section class="k4-sec" id="plans"><div class="k4-head"><h2 class="k4-h2">แพลน</h2><div class="k4-head-r"><a href="/plans">ดูรายละเอียดและเทียบทุกแพลน →</a><span id="curBox">${curSegHTML()}</span></div></div><div id="plansBox">${planTiles(plans)}</div></section>
     ${dlBand()}
