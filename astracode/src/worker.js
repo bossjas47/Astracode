@@ -14,7 +14,7 @@ import { pushApi } from './push.js';
 import { passkeyApi, passkeyPublic } from './passkey.js';
 import { schedApi } from './schedules.js';
 import { filesApi } from './files.js';
-import { artPaid, artApi, artAdmin, artGallery, artPublic, artReport, artShell } from './artifacts.js';
+import { artPaid, artApi, artAdmin, artGallery, artPublic, artReport, artShell, artPage } from './artifacts.js';
 import { meetApi } from './meetings.js';
 import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
@@ -140,6 +140,14 @@ export default {
     if (path.startsWith('/download/desktop/') && M === 'GET') { // ช่องอัปเดตของแอป (electron-updater, provider generic): latest*.yml + ตัวติดตั้ง + blockmap
       const f = path.slice(18); if (!DL_DESKTOP.has(f)) return new Response('not found', { status: 404 });
       return dlFile(env, req, f, 'desktop-latest', f.endsWith('.yml') ? 'text/yaml; charset=utf-8' : undefined);
+    }
+    // งานจริงจากโมเดลที่โชว์บนหน้าแรก (HTML ที่โมเดลเขียน เก็บเป็น public/showcase/<ชื่อ>.txt): เสิร์ฟแบบเดียวกับ Artifact + sandbox ไม่มี origin ของเว็บ
+    if (M === 'GET' && /^\/showcase\/[a-z0-9-]{1,40}$/.test(path)) {
+      const a = await env.ASSETS.fetch(new Request(new URL(path + '.txt', req.url)));
+      if (!a.ok) return new Response('not found', { status: 404 });
+      const r = artPage(await a.text()), h = new Headers(r.headers);
+      h.set('content-security-policy', h.get('content-security-policy') + '; sandbox allow-scripts'); h.set('cache-control', 'public, max-age=3600');
+      return new Response(r.body, { headers: h });
     }
     if (!path.startsWith('/api/')) { // URL สะอาด: ไม่มี .html, หน้าแรกอยู่ที่ / (ไฟล์ home.html)
       const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;

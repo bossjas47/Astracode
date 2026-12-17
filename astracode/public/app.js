@@ -636,9 +636,11 @@ function dlBand() {
     </section>`;
 }
 // ---------- หน้าแรก ----------
-// งานจริงจากโมเดลบน Kyber ที่โชว์บนหน้าแรก: ไฟล์อยู่ใน public/showcase/ ตามที่โมเดลตอบมา ห้ามแก้เนื้อไฟล์ · ว่าง = แสดงการ์ดตัวอย่างโค้ดแทน
+// งานจริงจากโมเดลบน Kyber ที่โชว์บนหน้าแรก: HTML ที่โมเดลตอบมาเก็บเป็น public/showcase/<file>.txt ห้ามแก้เนื้อไฟล์ · เปิดผ่าน /showcase/<file> (sandbox) · ว่าง = แสดงการ์ดตัวอย่างโค้ดแทน
 // { file, model, prompt, alt_th, alt_en, tokens, secs }
-const SHOWCASE = [];
+const SHOWCASE = [
+  { file: 'pelican-1', model: 'ChatGPT 6.3 Astra', prompt: 'Create a single self-contained HTML file with a beautiful animated 3D pelican riding a bicycle, built with Three.js. …', alt_th: 'นกกระทุง 3 มิติปั่นจักรยาน เขียนโดย ChatGPT 6.3 Astra', alt_en: '3D pelican riding a bicycle, written by ChatGPT 6.3 Astra', tokens: 30873, secs: 565 },
+];
 async function landing() {
   const [plans, posts, pr] = await Promise.all([api('/plans').catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
   const cheapest = plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -673,7 +675,7 @@ async function landing() {
     </section>
     <section class="k5-show">${SHOWCASE.length ? `<div class="showcase k5-pel">
       <div class="sc-bar"><span class="k4-dot"></span>${SHOWCASE.map((x, i) => `<button type="button" class="sc-pill${i ? '' : ' on'}" data-pel="${i}">${esc(x.model)}</button>`).join('')}<span class="sp"></span><span class="k5-raw">${L('ผลลัพธ์จริงจากโมเดล ไม่ได้แก้', 'Raw model output, unedited')}</span></div>
-      <div class="k5-stage"><img id="pelImg" src="/showcase/${SHOWCASE[0].file}" alt="${esc(L(SHOWCASE[0].alt_th, SHOWCASE[0].alt_en))}" decoding="async"></div>
+      <div class="k5-stage"><iframe id="pelImg" title="${esc(L(SHOWCASE[0].alt_th, SHOWCASE[0].alt_en))}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe><button type="button" class="k5-live" id="pelLive">${L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D')}</button></div>
       <p class="k5-cap" id="pelCap"></p>
     </div>` : `<div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
@@ -699,10 +701,11 @@ async function landing() {
     b.className = 'statusb k5-badge ' + (bad ? 'warn' : 'ok'); b.innerHTML = bad ? `● โมเดลมีปัญหา <b>${bad}</b> ตัว · ดูสถานะ` : '● ทุกโมเดลทำงานปกติ'; b.hidden = false;
   }).catch(() => {});
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
-  const pel = i => { const x = SHOWCASE[i]; if (!x) return; $('#pelImg').src = '/showcase/' + x.file; $('#pelImg').alt = L(x.alt_th, x.alt_en);
+  const pel = i => { const x = SHOWCASE[i]; if (!x) return; $('#pelImg').src = '/showcase/' + x.file; $('#pelImg').title = L(x.alt_th, x.alt_en);
     $('#pelCap').innerHTML = `<b>Prompt</b> “${esc(x.prompt)}”${x.tokens ? ` · ${num(x.tokens)} tokens` : ''}${x.secs ? ` · ${L(`${Math.round(x.secs / 60)} นาที`, `${Math.round(x.secs / 60)} min`)}` : ''}`;
     app.querySelectorAll('[data-pel]').forEach(b => b.classList.toggle('on', +b.dataset.pel === i)); };
-  if (SHOWCASE.length) { pel(0); app.querySelectorAll('[data-pel]').forEach(b => b.onclick = () => pel(+b.dataset.pel)); }
+  if (SHOWCASE.length) { pel(0); $('#pelLive').onclick = () => { const st = $('.k5-stage').classList.toggle('live'); $('#pelLive').textContent = st ? L('เสร็จแล้ว', 'Done') : L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D'); }; // ปกติ iframe ไม่รับนิ้ว: เลื่อนหน้าผ่านได้ ไม่ติดอยู่ในฉาก 3D
+    app.querySelectorAll('[data-pel]').forEach(b => b.onclick = () => pel(+b.dataset.pel)); }
   const bg = $('.k5-burger'), sh = $('.k5-sheet'); if (bg) bg.onclick = () => { sh.hidden = !sh.hidden; bg.setAttribute('aria-expanded', String(!sh.hidden)); };
   app.querySelectorAll('[data-k5t]').forEach(b => b.onclick = () => { try { localStorage.setItem('theme', b.dataset.k5t); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); app.querySelectorAll('[data-k5t]').forEach(x => x.classList.toggle('on', x.dataset.k5t === b.dataset.k5t)); });
   if (location.hash === '#download') setTimeout(() => $('#download')?.scrollIntoView(), 300);

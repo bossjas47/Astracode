@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#8ed8f2">
+  <link rel="icon" href="data:,">
+  <title>Pelican • The Seaside Ride</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #a8e2f4; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+    canvas:active { cursor: grabbing; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<canvas id="view" aria-label="An animated white pelican in a red scarf riding a turquoise bicycle along a sunny seaside path. Drag to orbit and pinch or scroll to zoom."></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// ── The little seaside world ────────────────────────────────────────────────
+const canvas = document.getElementById('view');
+const mobile = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc3eaf1);
+scene.fog = new THREE.Fog(0xd1edf0, 13, 67);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.08, 180);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0.08, 2.87, 0);
+camera.position.set(4.35, 4.48, 11.3);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.enablePan = false;
+controls.rotateSpeed = 0.64;
+controls.zoomSpeed = 0.83;
+controls.minPolarAngle = 0.48;
+controls.maxPolarAngle = Math.PI / 2 - 0.032;
+controls.autoRotateSpeed = 0.23;
+controls.update();
+let interacting = false, lastInteraction = performance.now();
+controls.addEventListener('start', () => { interacting = true; controls.autoRotate = false; });
+controls.addEventListener('end', () => { interacting = false; lastInteraction = performance.now(); });
+
+const PI = Math.PI, TAU = PI * 2;
+const sin = Math.sin, cos = Math.cos;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+const clamp = THREE.MathUtils.clamp;
+const mod = THREE.MathUtils.euclideanModulo;
+let seed = 8192;
+function rand() {
+  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+const range = (a, b) => a + (b - a) * rand();
+
+// Shared geometry and materials keep the scene light enough for small screens.
+const sphere = new THREE.SphereGeometry(1, mobile ? 22 : 30, mobile ? 15 : 20);
+const smallSphere = new THREE.SphereGeometry(1, 14, 10);
+const pebble = new THREE.SphereGeometry(1, 9, 7);
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const materials = new Map();
+function paint(color, metal = false) {
+  if (color && color.isMaterial) return color;
+  const id = String(color) + (metal ? 'm' : 'p');
+  if (!materials.has(id)) materials.set(id, new THREE.MeshStandardMaterial({
+    color, roughness: metal ? 0.29 : 0.62, metalness: metal ? 0.48 : 0.025
+  }));
+  return materials.get(id);
+}
+function group(parent, x = 0, y = 0, z = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+function mesh(parent, geometry, color, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, paint(color));
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function ball(parent, color, x, y, z, rx, ry = rx, rz = rx, geo = sphere) {
+  const m = mesh(parent, geo, color, x, y, z);
+  m.scale.set(rx, ry, rz);
+  return m;
+}
+function box(parent, color, x, y, z, w, h, d) {
+  const m = mesh(parent, cube, color, x, y, z);
+  m.scale.set(w, h, d);
+  return m;
+}
+function bar(parent, color, a, b, r, r2 = r, sides = 12) {
+  const start = V(...a), end = V(...b), dir = end.clone().sub(start);
+  const m = mesh(parent, new THREE.CylinderGeometry(r2, r, dir.length(), sides), color);
+  m.position.copy(start).lerp(end, 0.5);
+  m.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return m;
+}
+function oval(parent, color, a, b, r, depth = r, geo = smallSphere) {
+  const start = V(...a), end = V(...b), dir = end.clone().sub(start);
+  const m = ball(parent, color, 0, 0, 0, r, dir.length() / 2, depth, geo);
+  m.position.copy(start).lerp(end, 0.5);
+  m.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return m;
+}
+function tube(parent, color, points, radius, segments = 22, sides = 8) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => V(...p)));
+  return mesh(parent, new THREE.TubeGeometry(curve, segments, radius, sides, false), color);
+}
+function ring(parent, color, x, y, z, radius, thickness, arc = TAU, steps = 64) {
+  return mesh(parent, new THREE.TorusGeometry(radius, thickness, 9, steps, arc), color, x, y, z);
+}
+
+// Loft elliptical cross sections along a smooth centreline. Each knot is
+// [x, y, z, in-plane radius, depth radius]. Used for the neck, beak and feathers.
+function loft(parent, color, knots, steps = 32, sides = 22, vertical = false) {
+  const pos = [], indices = [];
+  const last = knots.length - 1;
+  function sample(t) {
+    t = clamp(t, 0, 1) * last;
+    const i = Math.min(last - 1, Math.floor(t)), u = t - i;
+    const a = knots[Math.max(i - 1, 0)], b = knots[i];
+    const c = knots[i + 1], d = knots[Math.min(i + 2, last)];
+    return b.map((v, j) => 0.5 * (2 * v + (-a[j] + c[j]) * u +
+      (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * u * u +
+      (-a[j] + 3 * v - 3 * c[j] + d[j]) * u * u * u));
+  }
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, p = sample(t);
+    const a = sample(t - 0.001), b = sample(t + 0.001);
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = vertical ? 0 : -dy / len;
+    const ny = vertical ? 1 : dx / len;
+    for (let j = 0; j < sides; j++) {
+      const angle = j * TAU / sides;
+      const r = Math.max(0.0002, p[3]) * cos(angle);
+      pos.push(p[0] + nx * r, p[1] + ny * r, p[2] + Math.max(0.0002, p[4]) * sin(angle));
+      if (i < steps) {
+        const k = i * sides + j, l = i * sides + (j + 1) % sides;
+        indices.push(k, l, k + sides, l, l + sides, k + sides);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return mesh(parent, geo, color);
+}
+
+// Bake static assemblies to a handful of vertex-coloured draw calls.
+const matteBatch = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.61, metalness: 0.025 });
+const metalBatch = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.29, metalness: 0.48 });
+function bake(root, shadows = true) {
+  root.updateWorldMatrix(true, true);
+  const inverse = root.matrixWorld.clone().invert();
+  const bins = [[], []];
+  root.traverse(m => {
+    if (!m.isMesh) return;
+    const geo = m.geometry.clone();
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
+    geo.deleteAttribute('uv');
+    const n = geo.attributes.position.count;
+    const c = m.material.color;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      colors[3 * i] = c.r; colors[3 * i + 1] = c.g; colors[3 * i + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!geo.index) geo.setIndex(Array.from({ length: n }, (_, i) => i));
+    bins[m.material.metalness > 0.2 ? 1 : 0].push(geo);
+  });
+  root.clear();
+  bins.forEach((geos, i) => {
+    if (!geos.length) return;
+    const combined = mergeGeometries(geos, false);
+    const m = new THREE.Mesh(combined, i ? metalBatch : matteBatch);
+    m.castShadow = m.receiveShadow = shadows;
+    root.add(m);
+    geos.forEach(g => g.dispose());
+  });
+  return root;
+}
+
+// ── Sunshine, skylight and soft contact shadows ────────────────────────────
+scene.add(new THREE.HemisphereLight(0xf4fbff, 0xffdfc5, 1.82));
+const sun = new THREE.DirectionalLight(0xfff0d7, 2.25);
+sun.position.set(6.2, 12, 6.8);
+sun.target.position.set(0, 2.2, 0);
+sun.castShadow = true;
+sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -5.1, right: 5.1, top: 5.1, bottom: -5.1, near: 1, far: 28 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.normalBias = 0.016;
+sun.shadow.bias = -0.00016;
+scene.add(sun, sun.target);
+const rimLight = new THREE.DirectionalLight(0xc4e9ff, 1.16);
+rimLight.position.set(-4, 6, -7);
+scene.add(rimLight);
+
+const sky = new THREE.Mesh(new THREE.SphereGeometry(118, 40, 24), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: {
+    horizon: { value: new THREE.Color(0xe5f4ec) },
+    lowSky: { value: new THREE.Color(0x86d3f0) },
+    highSky: { value: new THREE.Color(0x419edc) }
+  },
+  vertexShader: `
+    varying vec3 vDir;
+    void main() {
+      vDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    varying vec3 vDir;
+    uniform vec3 horizon, lowSky, highSky;
+    void main() {
+      vec3 dir = normalize(vDir);
+      float h = max(0.0, dir.y);
+      vec3 c = mix(horizon, lowSky, smoothstep(0.0, 0.19, h));
+      c = mix(c, highSky, smoothstep(0.15, 0.78, h));
+      float glow = max(0.0, dot(dir, normalize(vec3(-0.6,0.34,-0.77))));
+      c += vec3(0.26,0.18,0.08) * pow(glow, 14.0);
+      c += vec3(0.5,0.41,0.20) * pow(glow, 600.0);
+      gl_FragColor = vec4(c,1.0);
+      #include <colorspace_fragment>
+    }`
+}));
+sky.renderOrder = -10;
+scene.add(sky);
+
+const shadowSize = 64;
+const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4);
+for (let y = 0; y < shadowSize; y++) for (let x = 0; x < shadowSize; x++) {
+  const r = ((x + 0.5) / 32 - 1) ** 2 + ((y + 0.5) / 32 - 1) ** 2;
+  const i = (x + y * shadowSize) * 4;
+  shadowPixels[i] = shadowPixels[i + 1] = shadowPixels[i + 2] = 255;
+  shadowPixels[i + 3] = Math.round(255 * Math.max(0, 1 - r) ** 3);
+}
+const shadowTex = new THREE.DataTexture(shadowPixels, shadowSize, shadowSize);
+shadowTex.magFilter = shadowTex.minFilter = THREE.LinearFilter;
+shadowTex.needsUpdate = true;
+function contact(x, z, w, d, opacity) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
+    map: shadowTex, color: 0x674b42, transparent: true, opacity, depthWrite: false
+  }));
+  m.rotation.x = -PI / 2;
+  m.position.set(x, 0.009, z);
+  scene.add(m);
+}
+contact(-0.08, 0, 5.4, 1.42, 0.19);
+for (const x of [-1.64, 1.64]) contact(x, 0, 1.12, 0.42, 0.42);
+
+// ── A classic enamel beach cruiser ─────────────────────────────────────────
+const ink = 0x233449, rubber = 0x202c3b, cream = 0xffedc4;
+const teal = paint(0x079eaa, true), tealLight = paint(0x23bec1, true);
+const steel = paint(0xbdd2d8, true), brass = paint(0xf3af42, true);
+const chrome = paint(0xe4f2ec, true), leather = 0x9a4930;
+const bike = group(scene);
+const wheels = [];
+for (const x of [-1.64, 1.64]) {
+  const w = group(bike, x, 1, 0);
+  // Tyres, cream sidewalls, polished rims and crossed spokes.
+  ring(w, rubber, 0, 0, 0, 0.899, 0.101);
+  ring(w, 0x344457, 0, 0, 0, 0.914, 0.087);
+  for (const s of [-1, 1]) {
+    ring(w, cream, 0, 0, s * 0.068, 0.87, 0.033);
+    ring(w, chrome, 0, 0, s * 0.045, 0.81, 0.027);
+    ring(w, tealLight, 0, 0, s * 0.058, 0.79, 0.009);
+  }
+  ring(w, steel, 0, 0, 0, 0.801, 0.035);
+  for (let i = 0; i < 24; i++) {
+    const a = i * TAU / 24, b = a + (i % 2 ? 0.43 : -0.43);
+    const s = i % 2 ? 1 : -1;
+    bar(w, steel, [0.075 * cos(b), 0.075 * sin(b), s * 0.105],
+      [0.79 * cos(a), 0.79 * sin(a), s * 0.014], 0.009, 0.007, 6);
+  }
+  bar(w, steel, [0, 0, -0.143], [0, 0, 0.143], 0.087, 0.087, 20);
+  for (const s of [-1, 1]) {
+    bar(w, brass, [0, 0, s * 0.08], [0, 0, s * 0.12], 0.112, 0.112, 18);
+    bar(w, ink, [0, 0, s * 0.144], [0, 0, s * 0.177], 0.055, 0.055, 12);
+    // Amber spoke reflectors make the rotation easy to read.
+    const a = s === 1 ? 0.45 : PI + 0.45;
+    const reflect = box(w, 0xff9c30, 0.62 * cos(a), 0.62 * sin(a), 0, 0.14, 0.055, 0.048);
+    reflect.rotation.z = a + PI / 2;
+  }
+  bar(w, ink, [0, 0.705, 0], [0, 0.79, 0], 0.013);
+  bake(w);
+  wheels.push(w);
+}
+
+const frame = group(bike);
+const B = [0, 1.03, 0], S = [-0.47, 2.28, 0], H = [1.18, 2.34, 0], F = [1.34, 1.84, 0];
+bar(frame, teal, B, S, 0.079, 0.072, 18);
+bar(frame, teal, B, F, 0.083, 0.073, 18);
+tube(frame, tealLight, [S, [0.0, 2.26, 0], [0.64, 2.32, 0], H], 0.07);
+bar(frame, teal, F, H, 0.096, 0.097, 20);
+bar(frame, brass, [1.325, 1.88, 0], [1.305, 1.94, 0], 0.099);
+bar(frame, brass, [1.211, 2.24, 0], [1.19, 2.31, 0], 0.102);
+bar(frame, cream, [0.33, 1.23, 0], [0.52, 1.345, 0], 0.085);
+bar(frame, brass, [0.55, 1.364, 0], [0.59, 1.388, 0], 0.084);
+bar(frame, cream, [-0.418, 2.14, 0], [-0.445, 2.21, 0], 0.079);
+for (const s of [-1, 1]) {
+  const rear = [-1.64, 1, s * 0.151];
+  bar(frame, teal, rear, [-0.47, 2.28, s * 0.043], 0.042, 0.052);
+  bar(frame, teal, rear, [0, 1.03, s * 0.065], 0.042, 0.05);
+  tube(frame, tealLight, [[1.33, 1.89, s * 0.069], [1.405, 1.61, s * 0.15],
+    [1.49, 1.22, s * 0.16], [1.64, 1, s * 0.16]], 0.052, 20, 10);
+  ball(frame, teal, -1.64, 1, s * 0.16, 0.08, 0.08, 0.042, smallSphere);
+  for (const x of [-1.64, 1.64]) {
+    bar(frame, brass, [x, 1, s * 0.17], [x, 1, s * 0.207], 0.047, 0.047, 6);
+  }
+}
+// Curved mudguards with rolled silver edges.
+for (const [x, start, arc] of [[-1.64, 0.73, 2.63], [1.64, 0.34, 2.06]]) {
+  const fender = ring(frame, teal, x, 1, 0, 1.071, 0.045, arc, 40);
+  fender.rotation.z = start;
+  fender.scale.z = 2.65;
+  for (const s of [-1, 1]) {
+    const edge = ring(frame, chrome, x, 1, s * 0.105, 1.07, 0.012, arc, 40);
+    edge.rotation.z = start;
+    const a = x < 0 ? 2.98 : 0.52;
+    bar(frame, steel, [x, 1, s * 0.14], [x + 1.069 * cos(a), 1 + 1.069 * sin(a), s * 0.101], 0.014);
+  }
+}
+ball(frame, 0xe94332, -2.692, 1.07, 0, 0.063, 0.089, 0.088, smallSphere);
+// Saddle and post.
+bar(frame, steel, S, [-0.61, 2.65, 0], 0.051);
+bar(frame, brass, [-0.46, 2.25, 0], [-0.487, 2.32, 0], 0.088);
+ball(frame, ink, -0.59, 2.565, 0, 0.42, 0.085, 0.263);
+loft(frame, leather, [
+  [-1.055, 2.64, 0, 0, 0], [-0.94, 2.64, 0, 0.112, 0.26],
+  [-0.72, 2.635, 0, 0.126, 0.318], [-0.42, 2.628, 0, 0.088, 0.19],
+  [-0.17, 2.63, 0, 0.061, 0.11], [-0.11, 2.63, 0, 0, 0]
+], 26, 18, true);
+for (const s of [-1, 1]) {
+  for (let i = 0; i < 3; i++) ball(frame, brass, -0.9 + i * 0.11, 2.645, s * 0.296, 0.018, 0.018, 0.018, pebble);
+}
+// Swept-back handlebars, bell and a little brass headlamp.
+tube(frame, chrome, [H, [1.12, 2.53, 0], [1.11, 2.68, 0], [1.21, 2.8, 0]], 0.048);
+bar(frame, brass, [1.21, 2.8, -0.09], [1.21, 2.8, 0.09], 0.068);
+for (const s of [-1, 1]) {
+  tube(frame, chrome, [[1.21, 2.8, 0], [1.22, 2.81, s * 0.29],
+    [1.13, 2.88, s * 0.47], [0.92, 2.9, s * 0.52]], 0.037);
+  bar(frame, leather, [1.07, 2.892, s * 0.498], [0.805, 2.91, s * 0.545], 0.053, 0.058);
+  ball(frame, brass, 0.805, 2.91, s * 0.545, 0.029, 0.058, 0.058, smallSphere);
+  tube(frame, ink, [[1.12, 2.87, s * 0.455], [1.15, 2.8, s * 0.495], [0.965, 2.822, s * 0.55]], 0.016, 10);
+}
+bar(frame, ink, [1.19, 2.82, 0.26], [1.19, 2.91, 0.26], 0.028);
+ball(frame, brass, 1.19, 2.94, 0.26, 0.103, 0.071, 0.103, smallSphere);
+ball(frame, ink, 1.19, 3.011, 0.26, 0.024, 0.015, 0.024, pebble);
+bar(frame, steel, [1.23, 2.27, 0], [1.47, 2.47, 0], 0.027);
+ball(frame, teal, 1.49, 2.49, 0, 0.18, 0.147, 0.147);
+bar(frame, brass, [1.55, 2.49, 0], [1.635, 2.49, 0], 0.15, 0.15, 24);
+ball(frame, 0xfff2bc, 1.638, 2.49, 0, 0.045, 0.132, 0.132);
+// Bottom bracket and chain.
+bar(frame, teal, [0, 1.03, -0.18], [0, 1.03, 0.18], 0.129, 0.129, 22);
+const chainZ = 0.224;
+ring(frame, ink, -1.64, 1, chainZ, 0.158, 0.022);
+ring(frame, steel, -1.64, 1, chainZ, 0.115, 0.027);
+bar(frame, ink, [-1.65, 1.16, chainZ], [-0.01, 1.303, chainZ], 0.019);
+bar(frame, ink, [-1.65, 0.84, chainZ], [-0.01, 0.757, chainZ], 0.019);
+bar(frame, steel, [-1.65, 1.17, chainZ], [-0.01, 1.313, chainZ], 0.006);
+bake(frame);
+
+const crank = group(bike, 0, 1.03, 0);
+ring(crank, ink, 0, 0, chainZ, 0.273, 0.023);
+ring(crank, brass, 0, 0, chainZ + 0.011, 0.245, 0.03);
+for (let i = 0; i < 5; i++) {
+  const a = i * TAU / 5;
+  bar(crank, brass, [0, 0, chainZ], [0.231 * cos(a), 0.231 * sin(a), chainZ], 0.037, 0.024);
+  ball(crank, steel, 0.195 * cos(a), 0.195 * sin(a), chainZ + 0.028, 0.017, 0.017, 0.015, pebble);
+}
+const crankLength = 0.438;
+for (const s of [-1, 1]) {
+  bar(crank, chrome, [0, 0, s * 0.278], [s * crankLength, 0, s * 0.299], 0.047, 0.033);
+  bar(crank, steel, [s * crankLength, 0, s * 0.295], [s * crankLength, 0, s * 0.55], 0.03);
+  ball(crank, brass, 0, 0, s * 0.289, 0.068, 0.068, 0.033, smallSphere);
+}
+bake(crank);
+
+// ── Our pelican ────────────────────────────────────────────────────────────
+const white = 0xfffcf1, snow = 0xf9fbfb, pearl = 0xeaf1f3, shade = 0xd4e3ea;
+const wingBlue = 0x40546b, wingDark = 0x283b50;
+const orange = 0xf58a28, footOrange = 0xff9e31;
+const red = 0xe83936, redLight = 0xff5440;
+const rider = group(scene);
+const body = group(rider);
+
+// A plump, pear-shaped body tapering into a fan of tail feathers.
+for (const s of [-1, 0, 1]) {
+  loft(body, s === 0 ? white : pearl, [
+    [-2.47 + Math.abs(s) * 0.14, 3.78 - Math.abs(s) * 0.09, s * 0.34, 0, 0],
+    [-2.24, 3.69 - Math.abs(s) * 0.07, s * 0.29, 0.1, 0.14],
+    [-1.88, 3.55, s * 0.24, 0.17, 0.2], [-1.36, 3.5, s * 0.18, 0, 0]
+  ], 16, 12, true);
+}
+loft(body, white, [
+  [-2.05, 3.61, 0, 0, 0], [-1.86, 3.57, 0, 0.36, 0.39],
+  [-1.49, 3.5, 0, 0.62, 0.625], [-0.98, 3.45, 0, 0.78, 0.785],
+  [-0.49, 3.445, 0, 0.825, 0.805], [-0.025, 3.48, 0, 0.732, 0.671],
+  [0.334, 3.56, 0, 0.51, 0.48], [0.515, 3.61, 0, 0.21, 0.246],
+  [0.55, 3.63, 0, 0, 0]
+], 46, 34, true);
+// The curved neck is one continuous sculpted surface.
+loft(body, white, [
+  [-0.13, 3.38, 0, 0.52, 0.55], [0.14, 3.6, 0, 0.49, 0.48],
+  [0.302, 3.87, 0, 0.416, 0.42], [0.306, 4.102, 0, 0.351, 0.37],
+  [0.17, 4.355, 0, 0.307, 0.326], [0.047, 4.616, 0, 0.284, 0.303],
+  [0.081, 4.853, 0, 0.282, 0.303], [0.246, 5.057, 0, 0.306, 0.327],
+  [0.475, 5.194, 0, 0.346, 0.355], [0.648, 5.245, 0, 0.276, 0.29]
+], 60, 30);
+// A few soft, layered breast feathers.
+for (let i = 0; i < 3; i++) {
+  const z = (i - 1) * 0.178;
+  oval(body, i === 1 ? white : snow, [0.435, 3.6, z], [0.33, 3.14 + Math.abs(i - 1) * 0.08, z], 0.115, 0.14);
+}
+bake(body);
+
+const wings = [];
+function feather(parent, color, tx, ty, tz, bx, by, bz, width, thick) {
+  const d = bx - tx;
+  loft(parent, color, [
+    [tx, ty, tz, 0, 0],
+    [tx + d * 0.14, ty + (by - ty) * 0.08, tz, width * 0.58, thick * 0.55],
+    [tx + d * 0.49, ty + (by - ty) * 0.46, (tz + bz) * 0.5, width, thick],
+    [tx + d * 0.82, ty + (by - ty) * 0.84, bz, width * 0.77, thick * 0.78],
+    [bx, by, bz, 0, 0]
+  ], 18, 14, true);
+}
+for (const s of [-1, 1]) {
+  const w = group(rider, -0.025, 3.65, s * 0.545);
+  w.scale.z = s;
+  const plumage = group(w);
+  // Dark primary tips, blue-grey flight feathers and overlapping white coverts.
+  feather(plumage, wingDark, -2.15, 0.035, 0.015, -0.54, -0.22, 0.065, 0.16, 0.105);
+  feather(plumage, wingBlue, -2.015, -0.165, 0.095, -0.39, -0.215, 0.1, 0.169, 0.114);
+  feather(plumage, wingDark, -1.8, -0.352, 0.161, -0.33, -0.23, 0.119, 0.157, 0.1);
+  feather(plumage, 0x62778a, -1.565, -0.474, 0.18, -0.27, -0.14, 0.133, 0.147, 0.09);
+  loft(plumage, pearl, [
+    [-1.94, 0.1, 0.048, 0, 0], [-1.72, 0.018, 0.115, 0.211, 0.12],
+    [-1.31, -0.038, 0.189, 0.367, 0.167], [-0.81, -0.065, 0.229, 0.457, 0.183],
+    [-0.38, -0.042, 0.199, 0.443, 0.17], [-0.065, 0.015, 0.095, 0.276, 0.144],
+    [0.02, 0.055, 0.02, 0, 0]
+  ], 36, 24, true);
+  feather(plumage, shade, -1.83, 0.07, 0.19, -0.54, 0.06, 0.275, 0.158, 0.09);
+  feather(plumage, snow, -1.61, -0.105, 0.292, -0.32, 0.101, 0.255, 0.194, 0.112);
+  feather(plumage, 0xe0eaf0, -1.43, -0.282, 0.32, -0.27, -0.011, 0.27, 0.166, 0.088);
+  feather(plumage, snow, -1.15, -0.398, 0.301, -0.156, 0.038, 0.19, 0.16, 0.105);
+  feather(plumage, white, -1.38, 0.094, 0.304, -0.17, 0.185, 0.193, 0.207, 0.115);
+  feather(plumage, white, -0.991, -0.13, 0.345, 0.005, 0.117, 0.135, 0.201, 0.125);
+  feather(plumage, snow, -0.741, -0.29, 0.302, -0.033, 0.022, 0.14, 0.145, 0.096);
+  bake(plumage);
+  wings.push({ w, s });
+}
+
+// Knotted, wind-blown red neckerchief.
+const scarf = group(rider, 0.284, 4.138, 0);
+scarf.rotation.z = 0.355;
+ball(scarf, red, 0, -0.025, 0, 0.426, 0.161, 0.423);
+ball(scarf, redLight, 0, 0.055, 0, 0.405, 0.115, 0.405);
+const piping = ring(scarf, 0xffb04c, 0, 0.086, 0, 0.392, 0.017, TAU, 36);
+piping.rotation.x = PI / 2;
+ball(scarf, 0xcc2930, -0.397, -0.015, 0.11, 0.163, 0.148, 0.159, smallSphere);
+bake(scarf);
+const ribbons = [];
+for (let i = 0; i < 2; i++) {
+  const r = group(rider, -0.095, 4.032, i === 0 ? 0.145 : -0.048);
+  const length = i === 0 ? 1.4 : 1.07;
+  const lift = i === 0 ? 0.22 : 0.06;
+  loft(r, i ? red : redLight, [
+    [-length, lift + 0.053, 0, 0.009, 0.019], [-length * 0.91, lift, 0.017, 0.095, 0.042],
+    [-length * 0.72, lift - 0.025, 0.029, 0.125, 0.051],
+    [-length * 0.4, lift * 0.9, 0.022, 0.104, 0.048],
+    [-length * 0.13, 0.03, 0.015, 0.088, 0.039], [0.04, 0, 0, 0.056, 0.047]
+  ], 34, 12, true);
+  const stripe = ball(r, 0xffca67, -length * 0.808, lift - 0.018, 0.022, 0.023, 0.108, 0.053, smallSphere);
+  stripe.rotation.z = -0.1;
+  bake(r);
+  const geo = r.children[0].geometry;
+  ribbons.push({ geo, rest: geo.attributes.position.array.slice(), length, i });
+}
+
+// ── Head, expressive eyes, long hooked bill and pendulous gular pouch ───────
+const head = group(rider, 0.6, 5.249, 0);
+const skull = group(head);
+ball(skull, white, 0, 0.025, 0, 0.566, 0.53, 0.492);
+for (const s of [-1, 1]) {
+  ball(skull, white, 0.04, -0.126, s * 0.168, 0.444, 0.346, 0.342);
+  // Warm bare skin surrounding the eye and meeting the base of the bill.
+  const lore = ball(skull, 0xffbe50, 0.373, 0.017, s * 0.341, 0.21, 0.143, 0.086);
+  lore.rotation.y = s * 0.49;
+}
+// Swept crest feathers.
+feather(skull, 0xf6e6be, -0.783, 0.371, 0, 0.102, 0.37, 0, 0.126, 0.144);
+feather(skull, 0xfff1c9, -0.64, 0.57, -0.064, 0.102, 0.405, -0.044, 0.142, 0.131);
+feather(skull, white, -0.526, 0.61, 0.125, 0.173, 0.375, 0.071, 0.128, 0.136);
+for (const s of [-1, 1]) {
+  feather(skull, pearl, -0.646, 0.23, s * 0.198, 0.009, 0.236, s * 0.197, 0.143, 0.131);
+}
+bake(skull);
+const eyes = [];
+for (const s of [-1, 1]) {
+  const eye = group(head, 0.302, 0.102, s * 0.399);
+  eye.rotation.y = s > 0 ? 0.56 : PI - 0.56;
+  const details = group(eye);
+  ball(details, 0xffc954, 0, 0, -0.005, 0.173, 0.19, 0.051);
+  ball(details, 0x253948, 0, 0.009, 0.023, 0.142, 0.161, 0.054);
+  ball(details, 0x95d9dd, 0, 0.008, 0.047, 0.125, 0.145, 0.052);
+  ball(details, 0x122434, s * 0.017, 0.013, 0.068, 0.103, 0.123, 0.052);
+  ball(details, 0xffffff, -0.024, 0.069, 0.115, 0.036, 0.04, 0.015, smallSphere);
+  ball(details, 0xe8ffff, 0.049, -0.022, 0.12, 0.014, 0.016, 0.008, pebble);
+  bake(details);
+  eyes.push(details);
+}
+const bill = group(head, 0.133, -0.035, 0);
+bill.rotation.z = -0.132;
+// Soft coral pouch, wide at the throat and drawn taut towards the tip.
+loft(bill, 0xff8d45, [
+  [-0.184, -0.176, 0, 0.04, 0.068], [-0.05, -0.26, 0, 0.207, 0.296],
+  [0.175, -0.353, 0, 0.307, 0.351], [0.452, -0.407, 0, 0.367, 0.354],
+  [0.754, -0.389, 0, 0.351, 0.313], [1.087, -0.327, 0, 0.284, 0.255],
+  [1.46, -0.223, 0, 0.182, 0.186], [1.801, -0.137, 0, 0.092, 0.117],
+  [1.986, -0.085, 0, 0.035, 0.048], [2.02, -0.07, 0, 0, 0]
+], 52, 32, true);
+// The lower mandible, lip line and broad upper bill are distinct surfaces.
+loft(bill, 0xffb32f, [
+  [-0.096, -0.074, 0, 0.037, 0.292], [0.116, -0.089, 0, 0.065, 0.383],
+  [0.515, -0.097, 0, 0.057, 0.359], [1.096, -0.1, 0, 0.046, 0.264],
+  [1.634, -0.085, 0, 0.038, 0.174], [1.954, -0.066, 0, 0.03, 0.085],
+  [2.022, -0.071, 0, 0.008, 0.021]
+], 38, 22, true);
+loft(bill, 0x8c472c, [
+  [-0.068, -0.037, 0, 0.011, 0.313], [0.128, -0.047, 0, 0.019, 0.391],
+  [0.553, -0.056, 0, 0.017, 0.364], [1.087, -0.061, 0, 0.015, 0.274],
+  [1.602, -0.048, 0, 0.013, 0.18], [1.97, -0.036, 0, 0.008, 0.082]
+], 36, 18, true);
+loft(bill, 0xffbd37, [
+  [-0.105, 0.019, 0, 0.043, 0.267], [0.058, 0.071, 0, 0.146, 0.355],
+  [0.244, 0.079, 0, 0.153, 0.389], [0.545, 0.051, 0, 0.121, 0.369],
+  [1.026, 0.029, 0, 0.098, 0.293], [1.53, 0.024, 0, 0.076, 0.199],
+  [1.843, 0.028, 0, 0.064, 0.128], [1.996, 0.019, 0, 0.075, 0.088],
+  [2.058, -0.032, 0, 0.055, 0.058], [2.065, -0.089, 0, 0.005, 0.016]
+], 50, 30, true);
+loft(bill, 0xf17a27, [
+  [1.881, 0.024, 0, 0.023, 0.057], [1.984, 0.022, 0, 0.078, 0.095],
+  [2.057, -0.027, 0, 0.069, 0.071], [2.08, -0.099, 0, 0.044, 0.043],
+  [2.052, -0.168, 0, 0.003, 0.005]
+], 22, 17);
+for (const s of [-1, 1]) {
+  const nostril = ball(bill, 0xa55a2c, 0.505, 0.1, s * 0.336, 0.073, 0.024, 0.018, smallSphere);
+  nostril.rotation.z = -0.11;
+  // Fine creases follow the stretched underside of the pouch.
+  tube(bill, 0xf57b37, [[0.123, -0.412, s * 0.332], [0.46, -0.553, s * 0.325],
+    [0.76, -0.544, s * 0.278], [1.09, -0.457, s * 0.224], [1.46, -0.296, s * 0.168],
+    [1.796, -0.167, s * 0.106]], 0.008, 28, 6);
+}
+bake(bill);
+
+// ── Articulated legs, pedals, and sculpted webbed feet ─────────────────────
+const legParts = [];
+const limbCylinder = new THREE.CylinderGeometry(0.84, 1, 1, 14);
+function pointLimb(m, a, b, radius, depth = radius) {
+  const delta = b.clone().sub(a);
+  m.position.copy(a).lerp(b, 0.5);
+  m.quaternion.setFromUnitVectors(UP, delta.clone().normalize());
+  m.scale.set(radius, delta.length(), depth);
+}
+for (const s of [-1, 1]) {
+  const pedal = group(scene);
+  const pedalBody = group(pedal);
+  box(pedalBody, ink, 0, 0, 0, 0.36, 0.086, 0.285);
+  for (const side of [-1, 1]) {
+    box(pedalBody, brass, 0, 0.003, side * 0.142, 0.34, 0.059, 0.018);
+    box(pedalBody, 0xff7c28, 0, 0.002, side * 0.155, 0.224, 0.033, 0.012);
+  }
+  for (const x of [-0.14, 0, 0.14]) box(pedalBody, rubber, x, 0.049, 0, 0.032, 0.018, 0.26);
+  bake(pedalBody);
+  const foot = group(pedal);
+  const web = new THREE.Shape();
+  web.moveTo(-0.239, 0);
+  web.quadraticCurveTo(-0.2, -0.105, -0.055, -0.131);
+  web.quadraticCurveTo(0.125, -0.168, 0.294, -0.239);
+  web.quadraticCurveTo(0.355, -0.256, 0.345, -0.202);
+  web.quadraticCurveTo(0.304, -0.108, 0.441, -0.023);
+  web.quadraticCurveTo(0.478, 0, 0.441, 0.023);
+  web.quadraticCurveTo(0.304, 0.108, 0.345, 0.202);
+  web.quadraticCurveTo(0.355, 0.256, 0.294, 0.239);
+  web.quadraticCurveTo(0.125, 0.168, -0.055, 0.131);
+  web.quadraticCurveTo(-0.2, 0.105, -0.239, 0);
+  const membrane = mesh(foot, new THREE.ExtrudeGeometry(web, {
+    depth: 0.042, bevelEnabled: true, bevelThickness: 0.022,
+    bevelSize: 0.022, bevelSegments: 3, curveSegments: 5
+  }), orange, 0, 0.132, 0);
+  membrane.rotation.x = PI / 2;
+  ball(foot, footOrange, -0.129, 0.159, 0, 0.164, 0.105, 0.132, smallSphere);
+  for (const toe of [-1, 0, 1]) {
+    const tip = toe === 0 ? 0.443 : 0.333;
+    tube(foot, footOrange, [[-0.17, 0.177, 0], [0.012, 0.158, toe * 0.087],
+      [0.183, 0.146, toe * 0.153], [tip, 0.115, toe * 0.221]], 0.041, 12, 8);
+    ball(foot, footOrange, tip, 0.114, toe * 0.221, 0.048, 0.041, 0.042, smallSphere);
+  }
+  bake(foot);
+  const thigh = mesh(scene, limbCylinder, orange);
+  const shin = mesh(scene, limbCylinder, footOrange);
+  const knee = ball(scene, orange, 0, 0, 0, 0.112, 0.115, 0.108, smallSphere);
+  const shorts = ball(scene, snow, 0, 0, 0, 1, 1, 1);
+  const ankle = ball(scene, orange, 0, 0, 0, 0.093, 0.099, 0.089, smallSphere);
+  legParts.push({ s, pedal, thigh, shin, knee, shorts, ankle });
+}
+
+// ── Promenade, sandy verges and the moving world ───────────────────────────
+function groundPlane(color, width, depth, y, z = 0) {
+  const p = mesh(scene, new THREE.PlaneGeometry(width, depth), color, 0, y, z);
+  p.rotation.x = -PI / 2;
+  p.castShadow = false;
+  p.receiveShadow = true;
+  return p;
+}
+const sea = groundPlane(0x4ac3ca, 230, 220, -0.44);
+sea.receiveShadow = false;
+const sand = box(scene, 0xf4d39a, 0, -0.275, 0, 216, 0.49, 11.4);
+sand.castShadow = false;
+const road = groundPlane(0xeab98c, 216, 5.9, 0);
+for (const s of [-1, 1]) {
+  groundPlane(0xffe9bd, 216, 0.096, 0.003, s * 2.69);
+  groundPlane(0xdba378, 216, 0.047, 0.003, s * 2.82);
+  groundPlane(0xffdfaa, 216, 0.14, -0.023, s * 3.02);
+  groundPlane(0x99e4d8, 216, 0.93, -0.424, s * 6.04).receiveShadow = false;
+  groundPlane(0xd5f2df, 216, 0.12, -0.418, s * 5.77).receiveShadow = false;
+}
+const tileLength = 24;
+const roadTemplate = group(scene);
+for (const s of [-1, 1]) {
+  for (let i = 0; i < 8; i++) {
+    box(roadTemplate, 0xffeaca, i * 3 + 0.2, 0.003, s * 2.32, 1.23, 0.004, 0.085);
+  }
+  for (let i = 0; i < 45; i++) {
+    const x = range(0, tileLength), z = s * range(2.98, 5.53);
+    const size = range(0.04, 0.2);
+    ball(roadTemplate, [0xe3bb86, 0xffdfae, 0xd4b28e, 0xf9e7bf][i % 4],
+      x, -0.027, z, size, size * 0.41, size * 0.71, pebble);
+  }
+  for (let i = 0; i < 13; i++) {
+    const x = range(0, tileLength), z = s * range(3.4, 5.41);
+    const size = range(0.6, 1.26);
+    for (let j = 0; j < 5; j++) {
+      const a = j * 2.4 + x;
+      const h = range(0.14, 0.4) * size;
+      const dx = cos(a) * range(0.086, 0.192), dz = sin(a) * 0.155;
+      bar(roadTemplate, [0x73a96c, 0x9cbe69, 0x4b9880][j % 3],
+        [x, -0.033, z], [x + dx, h, z + dz], 0.046 * size, 0.003, 5);
+    }
+    if (i % 3 === 0) {
+      const h = 0.31 * size;
+      bar(roadTemplate, 0x559772, [x, 0, z], [x, h, z], 0.012, 0.012, 5);
+      for (let j = 0; j < 5; j++) {
+        const a = j * TAU / 5;
+        ball(roadTemplate, 0xfff6da, x + cos(a) * 0.051, h + sin(a) * 0.051, z,
+          0.041, 0.042, 0.025, pebble);
+      }
+      ball(roadTemplate, 0xffb523, x, h, z + 0.012, 0.038, 0.038, 0.032, pebble);
+    }
+  }
+  // Small painted coastal bollards.
+  for (let i = 0; i < 3; i++) {
+    const x = 3.1 + 8 * i + s * 1.5, z = s * 4.96;
+    bar(roadTemplate, 0xa97552, [x, -0.035, z], [x, 0.48, z], 0.105, 0.09, 10);
+    bar(roadTemplate, 0xfff0cc, [x, 0.34, z], [x, 0.578, z], 0.093, 0.091, 10);
+    bar(roadTemplate, 0xebb456, [x, 0.453, z], [x, 0.52, z], 0.095, 0.093, 10);
+    ball(roadTemplate, 0x996545, x, 0.58, z, 0.096, 0.029, 0.096, pebble);
+  }
+}
+// Small flecks of aggregate on the path, never obscuring the silhouette.
+for (let i = 0; i < 155; i++) {
+  const x = range(0, tileLength), z = range(-2.8, 2.8);
+  const w = range(0.013, 0.064);
+  const m = box(roadTemplate, i % 3 ? 0xe2af83 : 0xf5cda3, x, 0.002, z, w, 0.002, w * 0.43);
+  m.rotation.y = range(-1.5, 1.5);
+}
+bake(roadTemplate, false);
+roadTemplate.removeFromParent();
+const roadTiles = [];
+for (let i = -3; i <= 3; i++) {
+  const copy = roadTemplate.clone();
+  scene.add(copy);
+  roadTiles.push({ copy, i });
+}
+
+// Animated strips of glinting turquoise water.
+const waterBands = [];
+for (let layer = 0; layer < 2; layer++) {
+  const template = group(scene);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 110; i++) {
+      const x = range(0, 40), z = s * range(6.1, 43);
+      const w = range(0.09, 1.23);
+      ball(template, [0xa7e9e4, 0x75d8d7, 0x31b4bf, 0xd1f3e8][i % 4],
+        x, 0, z, w, 0.012, range(0.022, 0.095), pebble);
+    }
+  }
+  bake(template, false);
+  template.removeFromParent();
+  for (let i = -2; i <= 2; i++) {
+    const copy = template.clone();
+    scene.add(copy);
+    waterBands.push({ copy, i, layer });
+  }
+}
+
+// Distant scenery drifts more slowly than the foreground for gentle parallax.
+const distant = [];
+function drift(object, x, z, speed, span = 144, bob = 0) {
+  object.position.x = x;
+  object.position.z = z;
+  distant.push({ object, x, y: object.position.y, z, speed, span, bob, phase: range(0, TAU) });
+}
+function island(x, z, scale, lighthouse = false) {
+  const g = group(scene, 0, -0.47, 0);
+  g.scale.setScalar(scale);
+  ball(g, 0x94b7ac, 0, 0.05, 0, 4.71, 0.92, 2.15, smallSphere);
+  ball(g, 0x8bbba3, -0.48, 0.38, 0, 3.73, 1.15, 1.87, smallSphere);
+  ball(g, 0x8ec478, -0.38, 0.755, -0.05, 3.09, 0.883, 1.658, smallSphere);
+  for (let i = 0; i < 10; i++) {
+    const a = i * TAU / 10, r = range(0.41, 0.91);
+    ball(g, i % 2 ? 0x9daea4 : 0x8aabac, 3.7 * cos(a), 0.21, 1.7 * sin(a), r, r * 0.78, r * 0.83, pebble);
+  }
+  for (let i = 0; i < 7; i++) {
+    const tx = range(-2.55, 2.47), tz = range(-0.83, 0.66);
+    if (lighthouse && Math.abs(tx) < 1.1) continue;
+    const h = range(0.69, 1.58);
+    bar(g, 0x857357, [tx, 1.11, tz], [tx, 1.62, tz], 0.067, 0.067, 7);
+    ball(g, i % 2 ? 0x4b9b83 : 0x609f78, tx, 1.44 + h * 0.37, tz, 0.315, h * 0.58, 0.321, smallSphere);
+  }
+  if (lighthouse) {
+    const tower = group(g, 0, 1.45, 0);
+    for (let i = 0; i < 5; i++) {
+      const r = 0.73 - i * 0.059;
+      bar(tower, i % 2 ? 0xe34a40 : 0xfff6df, [0, i * 0.74, 0], [0, (i + 1) * 0.74, 0], r, r - 0.059, 22);
+    }
+    for (let i = 0; i < 3; i++) {
+      const r = 0.676 - i * 0.116;
+      for (const s of [-1, 1]) {
+        ball(tower, 0x355165, 0, 0.41 + i * 1.48, s * r, 0.112, 0.209, 0.037, smallSphere);
+      }
+    }
+    bar(tower, ink, [0, 3.64, 0], [0, 3.81, 0], 0.635, 0.673, 22);
+    bar(tower, 0xffda83, [0, 3.79, 0], [0, 4.47, 0], 0.406, 0.406, 12);
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8, x = 0.414 * cos(a), z = 0.414 * sin(a);
+      bar(tower, ink, [x, 3.8, z], [x, 4.47, z], 0.025, 0.025, 6);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12, x = 0.61 * cos(a), z = 0.61 * sin(a);
+      bar(tower, ink, [x, 3.81, z], [x, 4.055, z], 0.018, 0.018, 5);
+    }
+    ring(tower, ink, 0, 4.055, 0, 0.61, 0.025, TAU, 24).rotation.x = PI / 2;
+    bar(tower, 0xdc4a39, [0, 4.44, 0], [0, 4.9, 0], 0.609, 0.074, 20);
+    ball(tower, brass, 0, 4.95, 0, 0.099, 0.099, 0.099, smallSphere);
+  }
+  bake(g, false);
+  drift(g, x, z, 0.24);
+}
+island(-15.4, -19.2, 1.13, true);
+island(18, -31, 1.51);
+island(42, -22, 1.04);
+island(-47, -28, 1.75);
+island(-13, 27, 1.51);
+island(21, 22, 1.04, true);
+island(46, 31, 1.62);
+island(-40, 21, 0.96);
+
+// Rounded, distant headlands.
+for (const s of [-1, 1]) {
+  for (let i = 0; i < 7; i++) {
+    const g = group(scene, 0, -0.7, 0);
+    const w = range(7, 15);
+    ball(g, i % 2 ? 0x77b8b7 : 0x84bdb5, 0, 0, 0, w, range(2.1, 5.8), 3.9, smallSphere);
+    ball(g, 0x80bcac, w * 0.41, 0, 0, w * 0.72, range(1.41, 4), 3.2, smallSphere);
+    bake(g, false);
+    drift(g, i * 22 - 65, s * range(37, 48), 0.115, 154);
+  }
+}
+
+// Tiny sailing boats, entirely geometric, out beyond the breakers.
+function sailboat(x, z, scale, color) {
+  const boat = group(scene, 0, -0.397, 0);
+  boat.scale.setScalar(scale);
+  ball(boat, 0x34546b, 0, 0.12, 0, 0.97, 0.196, 0.304, smallSphere);
+  box(boat, 0xfff2d4, 0, 0.223, 0, 1.69, 0.105, 0.368);
+  bar(boat, 0x705d4a, [-0.093, 0.21, 0], [-0.093, 2.4, 0], 0.027, 0.021, 7);
+  function sail(points, col) {
+    const shape = new THREE.Shape();
+    shape.moveTo(...points[0]);
+    shape.lineTo(...points[1]); shape.lineTo(...points[2]); shape.closePath();
+    mesh(boat, new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: false }), col);
+  }
+  sail([[-0.17, 2.29], [-0.93, 0.43], [-0.17, 0.43]], 0xfffcdf);
+  sail([[-0.015, 2.03], [0.837, 0.45], [-0.015, 0.45]], color);
+  sail([[-0.084, 2.39], [0.418, 2.303], [-0.084, 2.199]], 0xf25b44);
+  bake(boat, false);
+  drift(boat, x, z, 0.31, 124, 0.044);
+}
+sailboat(5.3, -16.8, 0.94, 0xffb34a);
+sailboat(-25.5, -26.2, 0.81, 0xec6656);
+sailboat(31, -19.7, 1.04, 0xffebe3);
+sailboat(4.4, 19.6, 1.13, 0xf28663);
+sailboat(-25.3, 16, 0.74, 0xffc75a);
+
+// A few soft storybook clouds and distant gulls.
+for (const s of [-1, 1]) {
+  for (let i = 0; i < 10; i++) {
+    const cloud = group(scene, 0, range(5.5, 12.7), 0);
+    const size = range(0.67, 1.5);
+    cloud.scale.setScalar(size);
+    const col = i % 2 ? 0xfffcf0 : 0xf6fbff;
+    ball(cloud, col, 0, -0.2, 0, 3.59, 0.65, 1.25, smallSphere);
+    ball(cloud, col, -1.67, 0.3, 0, 1.5, 0.95, 1.13, smallSphere);
+    ball(cloud, col, -0.3, 0.65, 0, 1.73, 1.38, 1.32, smallSphere);
+    ball(cloud, col, 1.32, 0.32, 0, 1.54, 0.99, 1.25, smallSphere);
+    ball(cloud, col, 2.53, -0.02, 0, 1.16, 0.57, 0.87, smallSphere);
+    bake(cloud, false);
+    drift(cloud, i * 14.4 - 65 + range(-3, 3), s * range(25, 46), 0.064, 144);
+  }
+}
+for (let i = 0; i < 7; i++) {
+  const gull = group(scene, 0, range(5.8, 8.5), 0);
+  const k = range(0.54, 0.92);
+  gull.scale.setScalar(k);
+  for (const s of [-1, 1]) {
+    tube(gull, 0x698fa0, [[0, 0, 0], [s * 0.22, 0.18, 0.03],
+      [s * 0.44, 0.21, 0.026], [s * 0.64, 0.145, 0]], 0.032, 10, 5);
+  }
+  bake(gull, false);
+  drift(gull, i * 3.9 - 13, i < 4 ? -24 : 24, 0.18, 105, 0.13);
+}
+
+// ── Motion ─────────────────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+let elapsed = 0, travel = 0;
+const hip = V(), anklePoint = V(), kneePoint = V(), axis = V(), temp = V();
+function animateLeg(part, angle, bob, sway) {
+  const { s, pedal, thigh, shin, knee, shorts, ankle } = part;
+  const px = s * crankLength * cos(angle);
+  const py = 1.03 + s * crankLength * sin(angle);
+  const pitch = -0.072 + s * 0.155 * cos(angle - 0.29);
+  pedal.position.set(px, py, s * 0.506);
+  pedal.rotation.z = pitch;
+  hip.set(-0.39 + sway, 2.99 + bob, s * 0.488);
+  anklePoint.set(px - 0.155 * cos(pitch) - 0.189 * sin(pitch),
+    py - 0.155 * sin(pitch) + 0.189 * cos(pitch), s * 0.506);
+  // Analytic two-bone inverse kinematics: the foot stays glued to its pedal.
+  axis.copy(anklePoint).sub(hip);
+  const distance = axis.length(), L1 = 1.144, L2 = 1.209;
+  axis.divideScalar(distance);
+  const along = (L1 * L1 - L2 * L2 + distance * distance) / (2 * distance);
+  const bend = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+  kneePoint.copy(hip).addScaledVector(axis, along);
+  temp.set(-axis.y, axis.x, 0).normalize();
+  kneePoint.addScaledVector(temp, bend);
+  kneePoint.z += s * 0.043;
+  pointLimb(thigh, hip, kneePoint, 0.114, 0.109);
+  pointLimb(shin, kneePoint, anklePoint, 0.093, 0.087);
+  knee.position.copy(kneePoint);
+  ankle.position.copy(anklePoint);
+  temp.copy(hip).lerp(kneePoint, 0.585);
+  pointLimb(shorts, hip, temp, 0.236, 0.221);
+  shorts.scale.y *= 0.69;
+}
+
+function updateRider(t, phase) {
+  const bob = 0.042 * sin(phase * 2 + 0.23) + 0.012 * sin(t * 1.73);
+  const sway = 0.025 * cos(phase * 2 - 0.31);
+  rider.position.set(sway, bob, 0.022 * sin(phase));
+  rider.rotation.y = 0.009 * sin(phase);
+  head.rotation.z = -0.011 + 0.035 * sin(phase * 2 - 0.72) + 0.032 * sin(t * 1.11);
+  head.rotation.y = 0.052 * sin(t * 0.91) + 0.024 * sin(t * 2.01);
+  head.rotation.x = 0.026 * sin(t * 1.47);
+  head.position.y = 5.249 + 0.018 * sin(phase * 2 - 0.67);
+  const cycle = mod(t + 0.64, 5.74);
+  const blink = Math.max(0.065, 1 - 0.984 * Math.exp(-Math.pow((cycle - 3.8) / 0.078, 2))
+    - 0.93 * Math.exp(-Math.pow((cycle - 4.117) / 0.062, 2)));
+  for (const eye of eyes) eye.scale.y = blink;
+  for (const { w, s } of wings) {
+    w.rotation.z = 0.034 * sin(phase * 2 - 0.6) + 0.024 * sin(t * 1.53);
+    w.rotation.y = s * (0.026 + 0.034 * sin(phase * 2 + 0.36));
+    w.position.y = 3.65 + 0.019 * cos(phase * 2);
+  }
+  for (const { geo, rest, length, i } of ribbons) {
+    const attr = geo.attributes.position;
+    for (let k = 0; k < attr.count; k++) {
+      const x = rest[k * 3], u = clamp(-x / length, 0, 1);
+      attr.array[k * 3 + 1] = rest[k * 3 + 1] + u * (0.071 * sin(6.6 * t - u * 5.5 + i * 0.9)
+        + 0.036 * sin(t * 3.21 - u * 2.4));
+      attr.array[k * 3 + 2] = rest[k * 3 + 2] + u * 0.048 * cos(t * 4.7 - u * 4.1 + i);
+    }
+    attr.needsUpdate = true;
+  }
+  for (const part of legParts) animateLeg(part, phase, bob, sway);
+}
+
+function updateScenery(t, distance) {
+  const offset = mod(distance, tileLength);
+  for (const { copy, i } of roadTiles) copy.position.x = i * tileLength - offset;
+  for (const { copy, i, layer } of waterBands) {
+    copy.position.x = i * 40 - mod(distance * (0.56 + 0.16 * layer), 40);
+    copy.position.y = -0.426 + 0.006 * sin(t * 2.12 + layer * 1.8);
+    copy.position.z = 0.084 * sin(t * 0.89 + layer * PI);
+  }
+  for (const item of distant) {
+    const { object, x, y, speed, span, bob, phase } = item;
+    object.position.x = mod(x - distance * speed + span / 2, span) - span / 2;
+    if (bob) {
+      object.position.y = y + sin(t * 1.5 + phase) * bob;
+      object.rotation.z = 0.034 * sin(t * 1.8 + phase);
+    }
+  }
+}
+
+let nominalDistance = 0;
+function resize() {
+  const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
+  const pixelBudget = mobile ? 1450000 : 3200000;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.65 : 2,
+    Math.sqrt(pixelBudget / (width * height))));
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  // Preserve the viewer's zoom when the orientation or window size changes.
+  const visibleHeight = Math.max(7.35, 6.12 / camera.aspect);
+  const nextDistance = visibleHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
+  const offset = camera.position.clone().sub(controls.target);
+  const zoom = nominalDistance ? offset.length() / nominalDistance : 1;
+  nominalDistance = nextDistance;
+  offset.setLength(nextDistance * zoom);
+  camera.position.copy(controls.target).add(offset);
+  controls.minDistance = Math.max(4.7, nominalDistance * 0.39);
+  controls.maxDistance = nominalDistance * 2.18;
+  controls.update();
+}
+window.addEventListener('resize', resize, { passive: true });
+resize();
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) clock.getDelta();
+});
+function draw() {
+  const dt = Math.min(0.05, clock.getDelta());
+  elapsed += dt;
+  travel += dt * (4.55 + 0.105 * sin(elapsed * 0.83));
+  const phase = -0.42 - travel / 1.705;
+  for (const wheel of wheels) wheel.rotation.z = -travel;
+  crank.rotation.z = phase;
+  updateRider(elapsed, phase);
+  updateScenery(elapsed, travel);
+  controls.autoRotate = !interacting && performance.now() - lastInteraction > 4600;
+  controls.update(dt);
+  sky.position.copy(camera.position);
+  const d = camera.position.distanceTo(controls.target);
+  scene.fog.near = d + 1.6;
+  scene.fog.far = d + 54;
+  renderer.render(scene, camera);
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
