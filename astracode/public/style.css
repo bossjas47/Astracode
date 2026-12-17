@@ -5069,3 +5069,14 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
   .k6-line summary { grid-template-columns: minmax(0, 1fr) 84px 18px; gap: 10px; } .k6-line summary .k6-c:nth-of-type(2) { display: none; } .k6-req { grid-column: 2 / 3; }
   .k6-end { padding: 72px 0 56px; }
 }
+/* ปุ่มหน้า pricing เป็น Liquid Glass ชุดเดียวกับหน้าแรก: ปุ่มรองเป็นกระจกใส ปุ่มหลัก (ต่อส่วน 1 ปุ่ม) เป็นหมึกมีขอบแสง */
+.k6-row .btn.blue, .k6 .btn.out, .k6-chips button, .k6-tools .seg { background: var(--g-bg2); border: 1px solid var(--g-brd); color: var(--porcelain); box-shadow: var(--g-sh); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); transition: background .18s ease, transform .18s ease; }
+.k6-row .btn.blue:hover, .k6 .btn.out:hover, .k6-chips button:hover { background: var(--g-bg); transform: translateY(-1px); }
+.k6-row .btn.blue:active, .k6 .btn.out:active, .k6-chips button:active { transform: none; }
+.k6-chips button { box-shadow: inset 0 1px 0 var(--g-brd); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.k6-chips button.on { background: var(--porcelain); border-color: var(--porcelain); color: var(--obsidian); }
+.k6-proof .btn.blue, .k6-end .btn.blue { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 10px 26px rgba(20, 30, 26, .22); }
+:root[data-lite] :is(.k6-row .btn.blue, .k6 .btn.out, .k6-tools .seg) { background: var(--g-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { .k6 .btn, .k6-chips button { transition: none; } .k6 .btn:hover, .k6-chips button:hover { transform: none; } }
+[data-page=pricing] .k6 .k6-row .btn.blue, [data-page=pricing] .k6 .btn.out { color: var(--porcelain); border-color: rgba(var(--ov), .14); }
+[data-page=pricing] .k6-chips button:not(.on) { border-color: rgba(var(--ov), .12); }
