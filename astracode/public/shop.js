@@ -95,22 +95,24 @@ async function plansPage() {
     <div class="err" id="e"></div><button class="btn blue" style="width:100%">${label}</button><p class="muted" style="margin:12px 0 0">การชำระเงินถือว่ายอมรับ<a href="/terms">เงื่อนไขการคืนเงิน</a></p></form>`;
   let selPack = +qs().get('pack') || null;
   const fmtT = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + ' ล้าน' : Math.round(n).toLocaleString();
-  const packsHTML = () => `<p class="muted" style="text-align:center;margin:-4px 0 16px">จ่ายครั้งเดียว (โอน PromptPay หรือ Wallet) ใช้ได้ทั้งแชท, Kyber Code, Desktop และ API · ระบบหักจากแพ็กก่อนลิมิตแพลน · ไม่ต้องมีแพลนก็ซื้อได้</p>
-    ${tp.mine.length ? `<div class="card"><div style="font:600 17px var(--display);margin-bottom:8px">แพ็กของฉัน</div>${tp.mine.map(c => `<div class="pi-r"><span>${esc(c.note.replace(/^แพ็ก /, ''))}<br><span class="muted" style="font-size:13px">${c.per_model.map(m => esc(m.name)).join(' · ')}<br>เหลือ ~${fmtT(c.per_model.find(m => m.id === c.ref)?.tokens ?? c.per_model[0]?.tokens ?? 0)} token · หมดอายุ ${when(c.expires_at)}</span></span></div>`).join('')}</div>` : ''}
-    <div class="tp-grid">${tp.packs.map(p => `<div class="card tp-card"><h3>${esc(p.name)}</h3>${p.note ? `<div class="muted" style="font-size:14px">${esc(p.note)}</div>` : ''}
-      <div class="tp-price">฿${baht(p.price)}${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s>` : ''}</div>${p.discount && p.discount >= 1 ? `<span class="tp-off">ประหยัด ${Math.round(p.discount)}%</span>` : ''}
-      <div><b>${fmtT(p.tokens)} token</b> · ใช้ได้ ${p.days} วัน</div>
-      <div class="tp-ms">${p.per_model.map(m => `<span>${esc(m.name)}${m.x ? `<em class="tp-x">คุ้มขึ้น ~${m.x} เท่า</em>` : ''}</span>`).join('')}</div>
-      ${p.per_model.some(m => m.x) ? '<p class="tp-rate">เทียบกับจ่ายต่อ token ปกติ คิดจากสัดส่วน token ขาเข้า ขาออก และ cache ที่ลูกค้าใช้จริงใน 30 วันล่าสุด</p>' : ''}
-      ${packRate(p)}
-      <button class="btn ${selPack === p.id ? 'blue' : 'out'}" data-pack="${p.id}">${selPack === p.id ? ic('check', 'sm') + ' เลือกแล้ว' : 'ซื้อแพ็กนี้'}</button></div>`).join('')}</div>
-    ${(() => { const p = tp.packs.find(x => x.id === selPack); if (!p) return '<p class="muted" style="text-align:center">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'; return `<div class="card pay" id="pay" style="text-align:center"><div style="font:600 19px var(--display)">${esc(p.name)} · ${fmtT(p.tokens)} token · ${p.days} วัน</div><div class="price" style="margin:8px 0">฿${baht(p.price)}</div>
-      ${me.balance >= p.price ? `<button class="btn blue" data-buy="${p.id}" style="margin:12px 0">จ่ายด้วย Wallet (มี ฿${baht(me.balance)})</button><p class="muted">หรือโอนผ่าน PromptPay</p>` : ''}${qr(p.price)}${slipForm('ส่งสลิปซื้อแพ็ก')}</div>`; })()}
-    <p class="muted" style="text-align:center;font-size:13px">Wallet คงเหลือ ฿${baht(me.balance)}</p>`;
+  const packsHTML = () => { const L = L4, sp = tp.packs.find(x => x.id === selPack);
+    const mine = tp.mine.length ? `<div class="k6-sh k7-sub0"><div><h2>${L('แพ็กของฉัน', 'My packs')}</h2></div></div>${tp.mine.map(c => `<div class="k7-payg"><p><b>${esc(c.note.replace(/^แพ็ก /, ''))}</b> ${c.per_model.map(m => esc(m.name)).join(' · ')}</p><span class="k7-left">${L('เหลือ', 'Left')} ~${fmtT(c.per_model.find(m => m.id === c.ref)?.tokens ?? c.per_model[0]?.tokens ?? 0)} token · ${L('หมดอายุ', 'expires')} ${when(c.expires_at)}</span></div>`).join('')}` : '';
+    const row = p => `<article class="k7-row k7-pack${selPack === p.id ? ' sel' : ''}">
+      <div class="k6-id"><h3>${esc(p.name)}</h3>${p.note ? `<p class="k6-note">${esc(p.note)}</p>` : ''}<p class="k6-tags">${p.per_model.map(m => esc(m.name) + (m.x ? ` <em class="k7-x">${L(`คุ้มขึ้น ~${m.x} เท่า`, `~${m.x}× better value`)}</em>` : '')).join(' <i>·</i> ')}</p>${packRate(p)}</div>
+      <div class="k6-save">${p.discount && p.discount >= 1 ? `<b>${Math.round(p.discount)}%</b><span>${L('ถูกกว่าราคาปกติ', 'under the normal price')}</span>` : p.tokens > 0 ? `<b>฿${baht(Math.round(p.price / p.tokens * 1e8) / 100)}</b><span>${L('ต่อ 1 ล้าน token', 'per million tokens')}</span>` : ''}</div>
+      <dl class="k7-buy"><div><dd>${fmtT(p.tokens)}</dd><dt>token</dt></div><div><dd>${p.days}</dd><dt>${L('วัน ใช้ได้นับจากวันซื้อ', 'days to use them')}</dt></div></dl>
+      <div class="k7-cost"><p class="k7-price">${p.normal && p.normal > p.price ? `<s>฿${baht(p.normal)}</s> ` : ''}฿${baht(p.price)}</p><button type="button" class="btn ${selPack === p.id ? 'blue' : 'out'}" data-pack="${p.id}">${selPack === p.id ? ic('check', 'sm') + ' เลือกแล้ว' : 'ซื้อแพ็กนี้'}</button></div></article>`;
+    return `<div class="k6 k7 k7-in"><p class="k6-sub k7-lead">จ่ายครั้งเดียว (โอน PromptPay หรือ Wallet) ใช้ได้ทั้งแชท, Kyber Code, Desktop และ API · ระบบหักจากแพ็กก่อนลิมิตแพลน · ไม่ต้องมีแพลนก็ซื้อได้</p>${mine}
+      ${mine ? `<div class="k6-sh k7-sub"><div><h2>${L('ซื้อแพ็กเพิ่ม', 'Buy a pack')}</h2></div></div>` : ''}
+      <div class="k4-buy${sp ? ' on' : ''}"><div class="k4-buy-l"><div class="k7-list">${tp.packs.map(row).join('')}</div>
+        ${tp.packs.some(p => p.per_model.some(m => m.x)) ? '<p class="tp-rate k7-foot">เทียบกับจ่ายต่อ token ปกติ คิดจากสัดส่วน token ขาเข้า ขาออก และ cache ที่ลูกค้าใช้จริงใน 30 วันล่าสุด</p>' : ''}</div>
+        ${sp ? `<div class="card pay k4-paycard" id="pay"><div class="k4-pay-h"><div class="k4-pay-n">${esc(sp.name)} · ${fmtT(sp.tokens)} token · ${sp.days} วัน</div><div class="price">฿${baht(sp.price)}</div></div>
+          ${me.balance >= sp.price ? `<button class="btn blue" data-buy="${sp.id}" style="margin:12px 0">จ่ายด้วย Wallet (มี ฿${baht(me.balance)})</button><p class="muted">หรือโอนผ่าน PromptPay</p>` : ''}<div class="k4-qr">${qr(sp.price)}</div>${slipForm('ส่งสลิปซื้อแพ็ก')}</div>` : ''}</div>
+      ${sp ? '' : '<p class="muted k7-hint">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'}</div>`; };
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
     page(nav() + `<div class="wrap k4-shop"><section class="shop-hero"><h1>${tab === 'topup' ? 'เติมเงิน Wallet' : tab === 'packs' ? 'แพ็กเหมา Token' : 'เลือกแพลน'}</h1>
-      <div class="shop-cur"><span>แพลน <b>${esc(me.plan.name)}</b>${me.plan.expires ? ` · หมดอายุ ${when(me.plan.expires)}` : ''}</span><span>Wallet <b>฿${baht(me.balance)}</b></span></div>
+      <div class="k6-facts k7-facts"><div><b>${esc(me.plan.name)}</b><span>${me.plan.expires ? `แพลนปัจจุบัน · หมดอายุ ${when(me.plan.expires)}` : 'แพลนปัจจุบัน'}</span></div><div><b>฿${baht(me.balance)}</b><span>Wallet</span></div></div>
       <div class="shop-ctl"><div class="seg"><button data-tab="plan" class="${tab === 'plan' ? 'on' : ''}">Buy plan</button>${tp?.packs?.length || tp?.mine?.length ? `<button data-tab="packs" class="${tab === 'packs' ? 'on' : ''}">Token packs</button>` : ''}<button data-tab="topup" class="${tab === 'topup' ? 'on' : ''}">Top up Wallet</button></div>${tab === 'plan' && hasYear ? `<div class="seg"><button data-per="month" class="${period === 'month' ? 'on' : ''}">Monthly</button><button data-per="year" class="${period === 'year' ? 'on' : ''}">Yearly</button></div>` : ''}${tab === 'plan' && hasTeam ? `<div class="seg"><button data-aud="solo" class="${aud === 'solo' ? 'on' : ''}">Personal</button><button data-aud="team" class="${aud === 'team' ? 'on' : ''}">Team</button></div>` : ''}${curSegHTML()}</div>
       <a class="shop-link" href="/pricing">${ic('tag', 'sm')} ดูราคาต่อ token ของแต่ละโมเดล</a></section>
       ${tab === 'packs' ? packsHTML() : tab === 'plan' ? `
@@ -126,10 +128,11 @@ async function plansPage() {
         ${cmpTable(plans.filter(x => aud === 'team' ? x.seats > 1 : x.seats <= 1))}
         ${p ? '' : '<p class="muted" style="text-align:center">แตะแพลนเพื่อชำระเงิน</p>'}
         <p class="shop-quote"><button type="button" class="btn out" id="quote">ขอใบเสนอราคาสำหรับองค์กร</button></p>`
-      : `<div class="card pay" style="text-align:center;max-width:520px;margin:0 auto">${site.topup_promo ? `<div class="tp-box">${ic('sparkles', 'sm')} <b>${esc(site.topup_promo.label)}</b><br>เติมตั้งแต่ ฿${site.topup_promo.min} แถมเพิ่ม ${site.topup_promo.pct}% เข้า Wallet อัตโนมัติ</div>` : ''}<p class="muted">เงินใน Wallet ใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p>
-          <label>จำนวนเงิน (บาท)</label><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${Math.max(+site.topup_min || 0, 100)}" style="text-align:center;font-size:24px">
-          <div class="row" style="justify-content:center;margin-top:8px">${[100, 300, 500, 1000].map(v => `<button class="btn out sm" data-amt="${v}">฿${v}</button>`).join('')}</div>
-          <div id="tq">${qr(Math.max(+site.topup_min || 0, 100))}</div>${slipForm('ส่งสลิปเติมเงิน')}</div>`}
+      : `<div class="k6 k7 k7-in k7-top"><div class="k7-amt">${site.topup_promo ? `<p class="k6-by k7-promo"><span class="k6-dot ok"></span><b>${esc(site.topup_promo.label)}</b>&nbsp;· เติมตั้งแต่ ฿${site.topup_promo.min} แถมเพิ่ม ${site.topup_promo.pct}% เข้า Wallet อัตโนมัติ</p>` : ''}
+          <label for="amt">จำนวนเงิน (บาท)</label><div class="k7-amt-in"><span>฿</span><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${Math.max(+site.topup_min || 0, 100)}"></div>
+          <div class="k6-chips">${[100, 300, 500, 1000].map(v => `<button type="button" data-amt="${v}">฿${v}</button>`).join('')}</div>
+          <p class="k6-sub">เงินใน Wallet ใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p></div>
+        <div class="card pay k4-paycard"><div id="tq" class="k4-qr">${qr(Math.max(+site.topup_min || 0, 100))}</div>${slipForm('ส่งสลิปเติมเงิน')}</div></div>`}
       ${pays.length ? `<div class="card k4-hist"><h2 class="k4-hist-t">ประวัติการชำระ</h2><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th><th></th></tr>
         ${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? 'เติม Wallet' : x.kind === 'pack' ? esc(x.plan_name || 'แพ็ก Token') : esc(x.plan_name) + (x.period === 'year' ? ' (รายปี)' : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">ใบเสร็จ</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? '<span class="warn">รอแอดมินตรวจ</span>' : `<button class="btn out sm" data-rv="${x.id}">ให้แอดมินตรวจ</button>`) : ''}</td></tr>`).join('')}</table></div></div>` : ''}
       ${footer()}</div>`);

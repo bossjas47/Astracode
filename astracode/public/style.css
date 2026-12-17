@@ -5127,3 +5127,26 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
   .k7-two > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--hair); }
 }
 @media (max-width: 560px) { .k7-price { font-size: 32px; } .k7-row h3, .k7-two h3 { font-size: 25px; } .k7-two > div { flex-direction: column; align-items: flex-start; } .k7-two .k7-cost { align-items: flex-start; } }
+
+/* Kyber 4.0 · หน้าร้านตอนล็อกอิน: ส่วนหัว, แพ็กเหมา Token, เติม Wallet */
+.k4-shop .shop-hero { max-width: none; }
+.k4-shop .shop-hero h1 { font-family: var(--serif4); font-weight: 400; letter-spacing: -.022em; }
+:lang(th) .k4-shop .shop-hero h1 { letter-spacing: 0; line-height: 1.25; }
+.k7-facts { margin: 0 0 22px; } .k7-facts b { font-size: 34px; } .k7-facts div { padding: 20px 0 18px; }
+.k7-in { max-width: none; padding: 0; }
+.k7-lead { margin: 0 0 8px; max-width: 70ch; font-size: 15px; }
+.k7-sub0 { margin-top: 28px; }
+.k7-left { color: var(--slate); font-size: 14px; }
+.k7-x { font-style: normal; color: var(--accent); font-weight: 500; }
+.k7-pack .tp-rate { margin-top: 6px; } .k7-foot { margin: 14px 0 0; } .k7-hint { margin-top: 20px; }
+.k7-price s { font-size: 18px; color: var(--slate); }
+.k7-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 8px; border-top: 1px solid var(--hair); }
+.k7-amt { padding-top: 28px; } .k7-amt label { display: block; margin: 0 0 8px; color: var(--slate); font-size: 14px; }
+.k7-promo { margin: 0 0 24px; color: var(--ash); } .k7-promo b { color: var(--porcelain); font-weight: 500; }
+.k7-amt-in { display: flex; align-items: baseline; gap: 8px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--steel); font: 400 56px/1 var(--serif4); color: var(--porcelain); }
+.k7-amt-in:focus-within { border-color: var(--porcelain); }
+.k7-amt-in input { width: 100%; min-width: 0; height: auto; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; outline: 0; font: inherit !important; color: inherit; text-align: left !important; letter-spacing: -.02em; -moz-appearance: textfield; }
+.k7-amt-in input::-webkit-outer-spin-button, .k7-amt-in input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.k7-amt .k6-sub { margin-top: 22px; }
+.k7-top .k4-paycard { margin-top: 28px; }
+@media (max-width: 860px) { .k7-top { grid-template-columns: minmax(0, 1fr); gap: 8px; } .k7-amt-in { font-size: 44px; } .k7-facts b { font-size: 28px; } }
