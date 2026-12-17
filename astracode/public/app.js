@@ -389,7 +389,10 @@ const sideQuick = (onChat = false) => {
 // การ์ดโปรไฟล์ในเมนูข้าง: วงกลมตัวอักษร + อีเมล + แพลน (กดไปหน้าบัญชี)
 // แถบข้างเดียวกับหน้าแชตทุกหน้า: จอกว้างแสดงค้างไว้ · มือถือเป็นลิ้นชักจากปุ่มเมนู
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
+// หน้าสาธารณะชุด Kyber 4.0: คนที่ยังไม่ล็อกอินได้แถบประกาศ + แถบเมนูลอย (k5Top) · คนล็อกอินแล้วยังได้เมนูข้างแบบแชตเหมือนเดิม · ต้องตรงกับรายชื่อ data-page ใน style.css
+const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
 const nav = () => {
+  if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
   const path = curl().pathname, inCode = path.startsWith('/code');
   const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a></div>
     <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? 'New project' : 'New chat'}</span></a>
@@ -534,7 +537,7 @@ const K4FIG = {
   swap: `<rect class="fr" x="18" y="40" width="104" height="120" rx="14"/><text class="gl" x="36" y="78">ก</text>${[96, 112, 128].map((y, i) => `<rect class="ln st" x="36" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}<path class="fr" d="M130 100h20m-7-7 7 7-7 7"/><rect class="bd" x="158" y="40" width="104" height="120" rx="14"/><text class="gl g2" x="176" y="78">A</text>${[96, 112, 128].map((y, i) => `<rect class="ln l${i + 1}" x="176" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}`,
 };
 const k4Fig = n => `<svg class="k4-fig f-${n}" viewBox="0 0 280 200" aria-hidden="true">${K4FIG[n]}</svg>`;
-const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
+const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
 // การ์ดแพลน: บอกแค่ใช้ได้กี่เท่าของ Free + ชื่อโมเดล (ตามลำดับที่ตั้งในหลังบ้าน ที่เหลือพับไว้) · ไม่โชว์จำนวนข้อความ
 // หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
@@ -644,6 +647,7 @@ const SHOWCASE = [
 // แถบประกาศ + แถบเมนูลอยของ Kyber 4.0 (หน้าแรก และหน้า pricing) · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า)
 const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 function k5Top(price, home, here) {
+  if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ }
   const lk = (h, t) => `<a href="${h}"${here === h ? ' class="on" aria-current="page"' : ''}>${t}</a>`;
   const links = lk('/pricing', 'Pricing') + lk('/plans', 'Plans') + lk('/developers', 'API') + lk('/blog', 'Blog') + lk('/status', 'Status');
   const light = document.documentElement.dataset.theme === 'light';
