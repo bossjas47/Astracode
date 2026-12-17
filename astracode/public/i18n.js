@@ -23,12 +23,13 @@
     for (const a of ATTR) if (n.hasAttribute?.(a)) { const v = n.getAttribute(a); if (TH.test(v)) { const t = tr(v); if (t !== v) n.setAttribute(a, t); } }
     for (const c of n.childNodes) doNode(c);
   };
+  const setTitle = () => { const t = document.title; if (!TH.test(t)) return; const v = tr(t); if (v !== t) document.title = v; }; // ตั้งซ้ำค่าเดิม = MutationObserver วนไม่จบ หน้าค้าง
   let pending = 0;
-  const run = () => { pending = 0; doNode(document.body); if (TH.test(document.title)) document.title = tr(document.title); };
+  const run = () => { pending = 0; doNode(document.body); setTitle(); };
   window.i18nMissing = () => [...missing];
   new MutationObserver(ms => {
     for (const m of ms) { if (m.type === 'characterData') doNode(m.target); else if (m.type === 'attributes') doNode(m.target); else m.addedNodes.forEach(doNode); }
-    if (TH.test(document.title)) document.title = tr(document.title);
+    setTitle();
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTR });
   addEventListener('DOMContentLoaded', run); if (document.body) run();
   document.documentElement.lang = 'en';

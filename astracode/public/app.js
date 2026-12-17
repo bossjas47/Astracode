@@ -578,7 +578,7 @@ function planTiles(plans, sel, period) { // UI 2.0: รายการแนว�
       ${p.price > 0 && !p.days ? `<div class="pl-li">${ic('refresh')}<span>ลิมิตรีเซ็ตทุก 30 วัน</span></div>` : ''}
       ${p.once ? `<div class="pl-li">${ic('clock')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
       ${p.req ? `<div class="pl-li">${ic('msg')}<span>ส่ง 1 ครั้ง = 1 request ทุกโมเดล · AI เรียกเครื่องมือกี่รอบนับเท่านั้น</span></div>` : ''}
-      <div class="pl-li">${ic('layers')}<span>ใช้ได้ ${p.models.length} โมเดล</span></div>
+      <div class="pl-li">${ic('layers')}<span>${window.LANG === 'en' ? `${p.models.length} models` : `ใช้ได้ ${p.models.length} โมเดล`}</span></div>
       <div class="pm-chips">${p.models.slice(0, PLAN_TOP).map(m => pmChip(m)).join('')}${p.models.length > PLAN_TOP ? `<button type="button" class="pm-more">+${p.models.length - PLAN_TOP} โมเดล</button>${p.models.slice(PLAN_TOP).map(m => pmChip(m, true)).join('')}` : ''}</div>
       ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'สมัครฟรี แล้วเติม Wallet'}</a>`}
     </div></div>`).join('')}</div>
@@ -645,16 +645,34 @@ async function landing() {
   const vsRow = ({ m, pct }) => `<tr><th scope="row">${esc(m.name)}</th><td class="vs-pct"><span class="vs-l">ถูกกว่า</span>${pct}%</td>${vsCell('Input', m.in, m.official.in)}${vsCell('Output', m.out, m.official.out)}</tr>`;
   const feat = (t, d, h, tag) => `<${h ? `a href="${h}"` : 'div'} class="k4-it"><b>${t}${tag ? ' <span class="k4-tag">ใหม่</span>' : ''}</b><span>${d}</span></${h ? 'a' : 'div'}>`;
   const grp = (h, items) => `<div class="k4-grp"><h3>${h}</h3><div class="k4-items">${items.map(x => feat(...x)).join('')}</div></div>`;
-  page(nav() + `<div class="k4-home"><section class="k4-hero">
-    <h1 class="k4-h1">AI ทุกตัว<br><span class="mut">ที่ทำงานแทนคุณได้จริง</span></h1>
-    <div class="k4-hero-b"><div><p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอมที่ให้ Agent คุมเครื่องทำงานจนเสร็จ${cheapest ? ` · เริ่มต้น <b>${fmtPlanPrice(cheapest.price)}</b>/เดือน` : ''}</p>
-    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>สมัครหรือเข้าสู่ระบบ</a>'}${window.astraDesktop || window.Capacitor ? '' : /Android/i.test(navigator.userAgent) ? `<a class="btn out" href="/download/android">${ic('smartphone', 'sm')} ดาวน์โหลดแอปมือถือ</a>` : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
-    <div class="k4-meta"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a><a class="statusb" href="/status" id="stb" hidden></a></div></div>
-    <div class="showcase k4-hcard" aria-hidden="true" inert>
+  const L = (th, en) => window.LANG === 'en' ? en : th; // ข้อความใหม่ของหน้าแรก 4.0: เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
+  const price = cheapest ? fmtPlanPrice(cheapest.price) : '';
+  const links = `<a href="/pricing">Pricing</a><a href="/plans">Plans</a><a href="/developers">API</a><a href="/blog">Blog</a><a href="/status">Status</a>`;
+  const light = document.documentElement.dataset.theme === 'light';
+  const tools = `${langSeg()}<div class="seg k5-theme" role="group" aria-label="Theme"><button type="button" data-k5t="light" class="${light ? 'on' : ''}">Light</button><button type="button" data-k5t="dark" class="${light ? '' : 'on'}">Dark</button></div>`;
+  let fan = ''; // ลายเส้นใต้หัวข้อ: หลายเส้นรวมเข้าหาเส้นเดียวตรงกลาง (หลายโมเดล บัญชีเดียว)
+  for (let i = -24; i <= 24; i++) { const t = i / 24, a = Math.abs(t), sg = Math.sign(t), x1 = 500 + sg * (40 + 440 * a ** .8), x2 = 500 + sg * (12 + 480 * a ** 1.25);
+    fan += i ? `<line${a < .05 ? ' class="g"' : ''} x1="${x1.toFixed(1)}" y1="${(96 * a * a).toFixed(1)}" x2="${x2.toFixed(1)}" y2="300" opacity="${(1 - a * .75).toFixed(2)}"/>` : '<line class="c" x1="500" y1="0" x2="500" y2="300"/>'; }
+  page(`<div class="k5-bar"><span>${L('Kyber 4.0 มาแล้ว', 'Kyber 4.0 is here.')}${price ? ' ' + L(`แพลนเริ่ม ${price} ต่อเดือน`, `Plans from ${price} a month.`) : ''}</span><a href="#plans" data-go>See plans →</a></div>
+    <header class="k5-nav"><div class="k5-wrap"><a class="k5-logo" href="/"><svg viewBox="100 110 300 292" aria-hidden="true"><g stroke="currentColor" stroke-width="58" fill="none"><line x1="143" y1="120" x2="143" y2="392"/><line x1="126" y1="316" x2="322" y2="120"/><line x1="216" y1="236" x2="350" y2="392"/></g></svg>Kyber</a>
+      <nav class="k5-links">${links}</nav><div class="k5-tools">${tools}${me ? '<a class="btn blue" href="/chat">Open Chat</a>' : '<a class="btn out k5-in" href="/login">Log in</a><a class="btn blue" href="#start" data-go>Try it now</a>'}
+      <button type="button" class="k5-burger" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6h14M2 12h14"/></svg></button></div></div>
+      <div class="k5-sheet" hidden><div class="k5-wrap">${links}${me ? '<a href="/account">My account</a>' : '<a href="/login">Log in</a>'}<div class="k5-row">${tools}</div></div></div></header>
+    <div class="k4-home"><section class="k5-hero">
+    <a class="statusb k5-badge" href="/status" id="stb" hidden></a>
+    <h1 class="k5-h1">${L('AI ชั้นนำทุกตัว', 'Every frontier model.')} <span class="mut">${L('ในบัญชีเดียว', 'One account.')}</span></h1>
+    <p class="k5-lead">${L('Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว พร้อม Agent ที่แก้ไฟล์และรันคำสั่งบนเครื่องคุณ และ API ที่ใช้แทน OpenAI ได้ทันที', 'Claude, ChatGPT, Gemini and DeepSeek in one workspace, with a coding agent that edits files and runs commands on your machine, and an OpenAI-compatible API.')}</p>
+    <div class="k4-cta">${me ? '<a class="btn blue" href="/chat">Open Chat</a><a class="btn out" href="/account">My account</a>' : '<a class="btn blue" href="#start" data-go>Try it now</a>'}${window.astraDesktop || window.Capacitor ? '' : /Android/i.test(navigator.userAgent) ? `<a class="btn out" href="/download/android">${ic('smartphone', 'sm')} ดาวน์โหลดแอปมือถือ</a>` : `<a class="btn out" href="#download" data-go>${ic('download', 'sm')} ดาวน์โหลดแอปคอม</a>`}</div>
+    ${cheapest ? `<p class="k5-fine">${L(`แพลนเสียเงินเริ่ม <b>${price}</b> ต่อเดือน · แพลนฟรีไม่ต้องใช้บัตร`, `Paid plans from <b>${price}</b> a month${/฿/.test(price) ? ` (about $${Math.max(1, Math.round(cheapest.price / 33))})` : ''}. No card needed for the free plan.`)}</p>` : ''}
+    <a class="k5-tlink" href="/developers">${L('รับ API key', 'Get an API key')} →</a>
+    <p class="k5-claim">${L('<u>ใช้แทน OpenAI ได้</u>: เปลี่ยน base URL แล้วใช้โค้ดเดิมต่อได้เลย', '<u>OpenAI-compatible</u>: change the base URL and keep the code you already have.')}</p>
+    <svg class="k5-fan" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">${fan}</svg>
+    </section>
+    <section class="k5-show"><div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
       <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
         <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
-    </div></div></section>
+    </div><p class="k5-new"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a></p></section>
     <section class="k4-sec" id="feat"><h2 class="k4-h2">ทำอะไรได้บ้าง</h2><div>
       ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
       ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
@@ -671,9 +689,11 @@ async function landing() {
     ${footer()}</div>`);
   api('/status').then(d => { // สรุปสถานะโมเดลใต้ปุ่ม (ไม่รอก่อนวาดหน้า)
     const b = $('#stb'); if (!b || !d?.models?.length) return; const bad = d.models.filter(m => m.state !== 'ok').length;
-    b.className = 'statusb ' + (bad ? 'warn' : 'ok'); b.innerHTML = bad ? `● โมเดลมีปัญหา <b>${bad}</b> ตัว · ดูสถานะ` : '● ทุกโมเดลทำงานปกติ'; b.hidden = false;
+    b.className = 'statusb k5-badge ' + (bad ? 'warn' : 'ok'); b.innerHTML = bad ? `● โมเดลมีปัญหา <b>${bad}</b> ตัว · ดูสถานะ` : '● ทุกโมเดลทำงานปกติ'; b.hidden = false;
   }).catch(() => {});
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
+  const bg = $('.k5-burger'), sh = $('.k5-sheet'); if (bg) bg.onclick = () => { sh.hidden = !sh.hidden; bg.setAttribute('aria-expanded', String(!sh.hidden)); };
+  app.querySelectorAll('[data-k5t]').forEach(b => b.onclick = () => { try { localStorage.setItem('theme', b.dataset.k5t); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); app.querySelectorAll('[data-k5t]').forEach(x => x.classList.toggle('on', x.dataset.k5t === b.dataset.k5t)); });
   if (location.hash === '#download') setTimeout(() => $('#download')?.scrollIntoView(), 300);
   const plBtn = $('a[href="#plans"]'); if (plBtn) plBtn.onclick = e => { e.preventDefault(); $('#plans')?.scrollIntoView({ behavior: 'smooth' }); };
   // สลับสกุลเงิน: วาดใหม่เฉพาะส่วนแพลนกับตารางเทียบ ไม่โหลดทั้งหน้า (กันหน้าสะดุด/ภาพแตกบนมือถือ)
