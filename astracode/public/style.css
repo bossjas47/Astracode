@@ -5090,3 +5090,40 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 :is([data-page=home], [data-page=pricing], [data-page=login], [data-page=developers], [data-page=blog], [data-page=status], [data-page=terms], [data-page=security], [data-page=support], [data-page=gallery], [data-page=notfound], [data-page=share], [data-page=plans]) .wrap .btn.out { background: var(--g-bg2); border: 1px solid rgba(var(--ov), .14); color: var(--porcelain); box-shadow: var(--g-sh); }
 :is([data-page=home], [data-page=pricing], [data-page=login], [data-page=developers], [data-page=blog], [data-page=status], [data-page=terms], [data-page=security], [data-page=support], [data-page=gallery], [data-page=notfound], [data-page=share], [data-page=plans]) .wrap :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { background: var(--g-bg2); border: 1px solid rgba(var(--ov), .14); box-shadow: none; border-radius: 14px; }
 :is([data-page=home], [data-page=pricing], [data-page=login], [data-page=developers], [data-page=blog], [data-page=status], [data-page=terms], [data-page=security], [data-page=support], [data-page=gallery], [data-page=notfound], [data-page=share], [data-page=plans]) .wrap :is(input, select, textarea):focus-visible { border-color: var(--accent); outline: 2px solid var(--accent-tint); outline-offset: 1px; }
+
+/* Kyber 4.0 · หน้า plans (แถวแพลนคั่นด้วยเส้น แนวเดียวกับ /pricing) */
+.k7-row { display: grid; grid-template-columns: minmax(0, 1.45fr) 170px minmax(0, 1.2fr) minmax(170px, auto); gap: 32px; align-items: center; padding: 30px 0; border-bottom: 1px solid var(--hair); }
+.k7-row h3, .k7-two h3 { margin: 6px 0; font-size: 28px; line-height: 1.15; letter-spacing: -.014em; }
+.k7-row.feat { background: linear-gradient(90deg, transparent, var(--accent-tint) 28%, var(--accent-tint) 72%, transparent); }
+.k7-row[role=button], .k7-two > [role=button] { cursor: pointer; }
+.k7-row.sel, .k7-two > .sel { box-shadow: inset 3px 0 0 var(--accent); padding-left: 18px; }
+.k7-bar { display: block; height: 3px; margin-top: 14px; border-radius: 3px; background: var(--hair); overflow: hidden; }
+.k7-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.k7-buy { display: grid; gap: 14px; margin: 0; }
+.k7-buy div { display: flex; flex-direction: column; }
+.k7-buy dd { margin: 0; font: 400 24px/1.2 var(--serif4); letter-spacing: -.01em; color: var(--porcelain); }
+.k7-buy dt { color: var(--slate); font-size: 13px; line-height: 1.5; }
+.k7-cost { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.k7-price { margin: 0; font: 400 40px/1 var(--serif4); letter-spacing: -.02em; color: var(--porcelain); white-space: nowrap; }
+.k7-price small { margin-left: 6px; font: 400 13px/1 var(--font); letter-spacing: 0; color: var(--slate); }
+.k7-off { margin: -4px 0 0; color: var(--accent); font-size: 13px; font-weight: 500; }
+.k7-sub { margin-top: 56px; }
+.k7-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); border-bottom: 1px solid var(--hair); }
+.k7-two > div { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 32px 0; }
+.k7-two > div + div { border-left: 1px solid var(--hair); padding-left: 32px; }
+.k7-two .k6-note { max-width: 34ch; }
+.k7-payg { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; padding: 28px 0; border-bottom: 1px solid var(--hair); }
+.k7-payg p { margin: 0; max-width: 62ch; color: var(--ash); line-height: 1.6; } .k7-payg b { color: var(--porcelain); font-weight: 500; }
+.k7-cmp { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 15px; }
+.k7-cmp th, .k7-cmp td { padding: 16px 12px 16px 0; border-bottom: 1px solid var(--hair); text-align: left; font-weight: 400; color: var(--porcelain); }
+.k7-cmp tr:first-child th { font: 400 20px/1.2 var(--serif4); } .k7-cmp th[scope=row] { font-weight: 500; }
+.k4-buy .k7 { max-width: none; padding: 0; }
+.k4-buy.on .k7-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 24px; } .k4-buy.on .k7-row .k6-id, .k4-buy.on .k7-row .k7-buy { grid-column: 1 / -1; } .k4-buy.on .k7-buy { grid-template-columns: 1fr 1fr; order: 3; }
+.k4-buy.on .k7-two { grid-template-columns: minmax(0, 1fr); } .k4-buy.on .k7-two > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--hair); }
+@media (max-width: 980px) {
+  .k7-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 24px; }
+  .k7-row .k6-id, .k7-row .k7-buy { grid-column: 1 / -1; } .k7-row .k7-buy { grid-template-columns: 1fr 1fr; order: 3; }
+  .k7-row.feat { background: var(--accent-tint); margin: 0 -20px; padding-left: 20px; padding-right: 20px; }
+  .k7-two > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--hair); }
+}
+@media (max-width: 560px) { .k7-price { font-size: 32px; } .k7-row h3, .k7-two h3 { font-size: 25px; } .k7-two > div { flex-direction: column; align-items: flex-start; } .k7-two .k7-cost { align-items: flex-start; } }
