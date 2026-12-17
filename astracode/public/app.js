@@ -636,6 +636,9 @@ function dlBand() {
     </section>`;
 }
 // ---------- หน้าแรก ----------
+// งานจริงจากโมเดลบน Kyber ที่โชว์บนหน้าแรก: ไฟล์อยู่ใน public/showcase/ ตามที่โมเดลตอบมา ห้ามแก้เนื้อไฟล์ · ว่าง = แสดงการ์ดตัวอย่างโค้ดแทน
+// { file, model, prompt, alt_th, alt_en, tokens, secs }
+const SHOWCASE = [];
 async function landing() {
   const [plans, posts, pr] = await Promise.all([api('/plans').catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
   const cheapest = plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -668,11 +671,15 @@ async function landing() {
     <p class="k5-claim">${L('<u>ใช้แทน OpenAI ได้</u>: เปลี่ยน base URL แล้วใช้โค้ดเดิมต่อได้เลย', '<u>OpenAI-compatible</u>: change the base URL and keep the code you already have.')}</p>
     <svg class="k5-fan" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">${fan}</svg>
     </section>
-    <section class="k5-show"><div class="showcase k4-hcard" aria-hidden="true" inert>
+    <section class="k5-show">${SHOWCASE.length ? `<div class="showcase k5-pel">
+      <div class="sc-bar"><span class="k4-dot"></span>${SHOWCASE.map((x, i) => `<button type="button" class="sc-pill${i ? '' : ' on'}" data-pel="${i}">${esc(x.model)}</button>`).join('')}<span class="sp"></span><span class="k5-raw">${L('ผลลัพธ์จริงจากโมเดล ไม่ได้แก้', 'Raw model output, unedited')}</span></div>
+      <div class="k5-stage"><img id="pelImg" src="/showcase/${SHOWCASE[0].file}" alt="${esc(L(SHOWCASE[0].alt_th, SHOWCASE[0].alt_en))}" decoding="async"></div>
+      <p class="k5-cap" id="pelCap"></p>
+    </div>` : `<div class="showcase k4-hcard" aria-hidden="true" inert>
       <div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">Claude Sonnet 5.5</span><span class="sc-pill">Thinking · High</span><span class="sp"></span><span class="lim"><i class="lmini" style="--p:24"><b></b></i>24%</span></div>
       <div class="sc-chat"><div class="sc-u">เขียนฟังก์ชัน Python เช็กเลขเฉพาะ พร้อมตัวอย่างทดสอบ</div>
         <div class="sc-a">${md('```python\ndef is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    return all(n % i != 0\n        for i in range(2, int(n**0.5) + 1))\n```')}</div></div>
-    </div><p class="k5-new"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a></p></section>
+    </div>`}<p class="k5-new"><a href="/kyber35"><span class="k4-tag">ใหม่</span>Kyber 3.5 Extra · เทียบโมเดล งานไม่หาย →</a></p></section>
     <section class="k4-sec" id="feat"><h2 class="k4-h2">ทำอะไรได้บ้าง</h2><div>
       ${grp('คุยและเรียนรู้', [['Arena: เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงาน', '/arena', 1], ['Deep research', 'ค้นเว็บหลายหัวข้อพร้อมกัน แล้วเขียนรายงานพร้อมแหล่งอ้างอิง']])}
       ${grp('ให้ AI ทำงานแทน', [['Agent ทำงานจนเสร็จ', 'สั่งครั้งเดียวแล้วปิดแอปได้ ทำงานต่อบนเซิร์ฟเวอร์ เสร็จแล้วแจ้งเตือน'], ['ทำเอกสารให้เลย', 'สร้างและแก้ Excel, Word, PowerPoint, PDF จากไฟล์ของคุณ']])}
@@ -692,6 +699,10 @@ async function landing() {
     b.className = 'statusb k5-badge ' + (bad ? 'warn' : 'ok'); b.innerHTML = bad ? `● โมเดลมีปัญหา <b>${bad}</b> ตัว · ดูสถานะ` : '● ทุกโมเดลทำงานปกติ'; b.hidden = false;
   }).catch(() => {});
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
+  const pel = i => { const x = SHOWCASE[i]; if (!x) return; $('#pelImg').src = '/showcase/' + x.file; $('#pelImg').alt = L(x.alt_th, x.alt_en);
+    $('#pelCap').innerHTML = `<b>Prompt</b> “${esc(x.prompt)}”${x.tokens ? ` · ${num(x.tokens)} tokens` : ''}${x.secs ? ` · ${L(`${Math.round(x.secs / 60)} นาที`, `${Math.round(x.secs / 60)} min`)}` : ''}`;
+    app.querySelectorAll('[data-pel]').forEach(b => b.classList.toggle('on', +b.dataset.pel === i)); };
+  if (SHOWCASE.length) { pel(0); app.querySelectorAll('[data-pel]').forEach(b => b.onclick = () => pel(+b.dataset.pel)); }
   const bg = $('.k5-burger'), sh = $('.k5-sheet'); if (bg) bg.onclick = () => { sh.hidden = !sh.hidden; bg.setAttribute('aria-expanded', String(!sh.hidden)); };
   app.querySelectorAll('[data-k5t]').forEach(b => b.onclick = () => { try { localStorage.setItem('theme', b.dataset.k5t); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); app.querySelectorAll('[data-k5t]').forEach(x => x.classList.toggle('on', x.dataset.k5t === b.dataset.k5t)); });
   if (location.hash === '#download') setTimeout(() => $('#download')?.scrollIntoView(), 300);

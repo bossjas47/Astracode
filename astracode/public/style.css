@@ -4952,3 +4952,11 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 [data-page=home] { isolation: isolate; } [data-page=home] .view { padding-top: 12px; } .k5-bar { margin-top: 0; }
 [data-page=home] .k4-home .sc-pill { box-shadow: none; background: var(--g-bg2); border-color: var(--g-brd); }
 [data-page=home] .k4-end .home-auth input:not([type=checkbox]) { background: var(--g-bg2); border: 1px solid rgba(var(--ov), .14); box-shadow: none; border-radius: 14px; }
+/* โชว์งานจริงจากโมเดล (SVG เคลื่อนไหว) แทนการ์ดตัวอย่างโค้ด */
+.k5-pel .sc-pill { cursor: pointer; font: inherit; color: var(--ash); min-height: 34px; }
+.k5-pel .sc-pill.on { background: var(--porcelain); color: var(--on-porcelain); border-color: transparent; }
+.k5-raw { font-size: 12.5px; color: var(--ash); white-space: nowrap; }
+.k5-stage { display: grid; place-items: center; aspect-ratio: 16 / 10; margin: 14px; border-radius: 18px; overflow: hidden; background: #fff; }
+.k5-stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.k5-cap { margin: 0; padding: 0 18px 18px; font-size: 13.5px; color: var(--ash); text-align: left; } .k5-cap b { color: var(--porcelain); font-weight: 500; margin-right: 6px; }
+@media (max-width: 520px) { .k5-raw { display: none; } .k5-stage { aspect-ratio: 4 / 3; margin: 10px; } }
