@@ -1908,7 +1908,7 @@ function whatsNew() {
     ['wn-look', `<div class="wn-card wn-page"><span class="wn-brand">${mark}Kyber</span><b>Every model.</b><em>One account.</em><i></i><i></i><span class="wn-btn"></span></div><div class="wn-card wn-chip">4.0</div>`,
       'A new look', L('Kyber 4.0 โล่งและอ่านง่ายขึ้น เครื่องมือเดิมยังอยู่ที่เดิม แค่รกน้อยลง', 'Kyber 4.0 is calmer and easier to read. The same tools are where you left them, with less clutter around them.')],
     ['wn-team', `<div class="wn-card wn-msg wn-m1"><span class="wn-av a1">M</span><i></i><i></i></div><div class="wn-card wn-msg wn-m2"><span class="wn-av a2">P</span><i></i><i></i></div><div class="wn-card wn-msg wn-m3"><span class="wn-av a3">${mark}</span><i></i><i></i><i></i></div>`,
-      'Chat with your team', L('ชวนคนอื่นเข้าแชตเดียวกัน ทุกคนเห็นคำตอบเดียวกันและถามต่อได้', 'Invite people into one chat. Everyone sees the same answers and can ask the next question.')],
+      'Share a chat with your team', L('แชตใน Workspace ของทีม เปิดให้สมาชิกในทีมอ่านได้ในปุ่มเดียว แชตอื่นยังเป็นส่วนตัว', 'Open a chat in a team Workspace for your team to read, with one button. Your other chats stay private.')],
     ['wn-read', `<div class="wn-card wn-doc"><span>PDF</span><i></i><i></i><i></i><i></i><i></i></div><div class="wn-card wn-find"><i></i><i></i><i></i></div><div class="wn-lens"></div>`,
       'Read PDFs and search deeper', L('ส่งลิงก์ PDF ในแชตแล้ว AI เปิดอ่านได้ทั้งไฟล์ และการค้นเว็บดึงผลลัพธ์มากขึ้นและละเอียดขึ้น', 'Send a PDF link in chat and the AI can open and read the whole document. Web search now brings back more results, in more detail.')],
     ['wn-theme', `<div class="wn-card wn-light">${sun}<i></i><i></i><i></i></div><div class="wn-card wn-dark">${moon}<i></i><i></i><i></i></div>`,
