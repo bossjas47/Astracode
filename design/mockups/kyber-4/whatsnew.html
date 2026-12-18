@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,opsz,wght@0,60,450;0,60,500;1,60,450&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;family=Noto+Serif+Thai:wght@500;600&amp;display=swap">
 <style>
 /* Base and shared controls */
 :root {
@@ -2817,6 +2818,27 @@ dialog[open] {
 .wn-three h3 { margin: 26px 0 10px; font: 500 36px/1.1 var(--serif); letter-spacing: -0.02em; }
 .wn-three p { font-size: 19px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 @media (max-width: 560px) { .wn { margin-bottom: 0; width: 100%; max-width: 100%; border-radius: 26px 26px 0 0; } .wn-slide h3 { font-size: 26px; } }
+
+/* Facebook posts, 1080 x 1350, English with Thai */
+.wn-fb { display: none; }
+[data-mode="fb"] .wn-stage, [data-mode="fb"] .wn-poster, [data-mode="fb"] .wn-board { display: none; }
+[data-mode="fb"] .wn-fb:not([hidden]) { display: flex; }
+.wn-fb { width: 1080px; height: 1350px; padding: 60px 64px 52px; flex-direction: column; background: var(--paper); color: var(--ink); }
+.wn-fb > header, .wn-fb > footer { display: flex; align-items: center; justify-content: space-between; }
+.wn-fb .wn-sig { font-size: 30px; } .wn-fb .wn-sig .logo { width: 42px; height: 42px; }
+.fb-tag { padding: 9px 20px; border: 1.500px solid var(--line-hi); border-radius: 99px; font: 550 22px var(--sans); }
+.fb-art { margin-top: 44px; container-type: inline-size; }
+.fb-art .tool-art { height: 640px; border-radius: 48px; }
+.fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 44px; }
+.fb-grid > div { container-type: inline-size; }
+.fb-grid .tool-art { height: 300px; border-radius: 34px; }
+.wn-fb h2 { margin: 46px 0 0; font: 500 92px/1 "Newsreader", "Noto Serif Thai", serif; letter-spacing: -0.035em; }
+.wn-fb.cover h2 { font-size: 112px; }
+.wn-fb h2 em { font-style: italic; color: var(--accent); }
+.fb-th { margin: 22px 0 0; font: 600 46px/1.4 "Noto Serif Thai", "Newsreader", serif; letter-spacing: 0; color: var(--accent); }
+.fb-desc { margin: 12px 0 0; max-width: none; text-wrap: balance; font: 400 32px/1.6 "Inter", "IBM Plex Sans Thai", sans-serif; letter-spacing: 0; color: var(--body); word-break: normal; line-break: strict; }
+.wn-fb > footer { margin-top: auto; padding-top: 22px; border-top: 1.500px solid var(--line); font: 500 24px "Inter", "IBM Plex Sans Thai", sans-serif; color: var(--muted); }
+.wn-fb > footer span:first-child { color: var(--ink); font-weight: 600; }
 </style>
 </head>
 <body class="wn-body" data-mode="dialog">
@@ -2896,6 +2918,27 @@ dialog[open] {
       <div class="wn-run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.9l10-6.400a1 1 0 0 0 0-1.700l-10-6.400A1 1 0 0 0 8 5.600z" fill="currentColor"/></svg></div></div><div class="wn-ptext"><span class="pill">New in Kyber 4.0</span><h2>A full code workspace</h2><p>Edit files, run the project and see the result side by side. Ask the agent to change a file and review what it did.</p><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span></div></section><section class="wn-poster" data-poster="3"><div class="tool-art wn-theme" aria-hidden="true">
       <div class="wn-card wn-light"><svg class="icon" aria-hidden="true"><use href="#sun"/></svg><i></i><i></i><i></i></div>
       <div class="wn-card wn-dark"><svg class="icon" aria-hidden="true"><use href="#moon"/></svg><i></i><i></i><i></i></div></div><div class="wn-ptext"><span class="pill">New in Kyber 4.0</span><h2>Light and dark</h2><p>Kyber opens in light mode. Switch to dark from the top bar at any time.</p><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span></div></section>
+<section class="wn-fb cover" data-fb="0"><header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="fb-tag">Update</span></header><div class="fb-grid"><div><div class="tool-art wn-look" aria-hidden="true">
+      <div class="wn-card wn-page"><span class="wn-brand"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><b>Every model.</b><em>One account.</em><i></i><i></i><span class="wn-btn"></span></div>
+      <div class="wn-card wn-chip">4.0</div></div></div><div><div class="tool-art wn-team" aria-hidden="true">
+      <div class="wn-card wn-msg wn-m1"><span class="wn-av a1">M</span><i></i><i></i></div>
+      <div class="wn-card wn-msg wn-m2"><span class="wn-av a2">P</span><i></i><i></i></div>
+      <div class="wn-card wn-msg wn-m3"><span class="wn-av a3"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg></span><i></i><i></i><i></i></div></div></div><div><div class="tool-art wn-code" aria-hidden="true">
+      <div class="wn-card wn-editor"><div class="wn-dots"><s></s><s></s><s></s></div><i class="k"></i><i class="s"></i><i></i><i class="g"></i><i class="s"></i><i></i></div>
+      <div class="wn-card wn-prev"><span></span><b>24:59</b></div>
+      <div class="wn-run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.9l10-6.400a1 1 0 0 0 0-1.700l-10-6.400A1 1 0 0 0 8 5.600z" fill="currentColor"/></svg></div></div></div><div><div class="tool-art wn-theme" aria-hidden="true">
+      <div class="wn-card wn-light"><svg class="icon" aria-hidden="true"><use href="#sun"/></svg><i></i><i></i><i></i></div>
+      <div class="wn-card wn-dark"><svg class="icon" aria-hidden="true"><use href="#moon"/></svg><i></i><i></i><i></i></div></div></div></div><h2>Kyber 4.0 <em>is here</em></h2><p class="fb-th">อัปเดตใหญ่ 4.0 มาแล้ว</p><p class="fb-desc">หน้าตาใหม่ แชตกับทีมได้ และพื้นที่เขียนโค้ดเต็มรูปแบบ</p><footer><span>kyber.hypatir.dev</span><span>Kyber 4.0</span></footer></section><section class="wn-fb" data-fb="1"><header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="fb-tag">1 / 4</span></header><div class="fb-art"><div class="tool-art wn-look" aria-hidden="true">
+      <div class="wn-card wn-page"><span class="wn-brand"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><b>Every model.</b><em>One account.</em><i></i><i></i><span class="wn-btn"></span></div>
+      <div class="wn-card wn-chip">4.0</div></div></div><h2>A new look</h2><p class="fb-th">หน้าตาใหม่ อ่านง่ายขึ้น</p><p class="fb-desc">จัดหน้าใหม่ให้โล่งและสบายตา เครื่องมือเดิมยังอยู่ที่เดิม</p><footer><span>kyber.hypatir.dev</span><span>Kyber 4.0</span></footer></section><section class="wn-fb" data-fb="2"><header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="fb-tag">2 / 4</span></header><div class="fb-art"><div class="tool-art wn-team" aria-hidden="true">
+      <div class="wn-card wn-msg wn-m1"><span class="wn-av a1">M</span><i></i><i></i></div>
+      <div class="wn-card wn-msg wn-m2"><span class="wn-av a2">P</span><i></i><i></i></div>
+      <div class="wn-card wn-msg wn-m3"><span class="wn-av a3"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg></span><i></i><i></i><i></i></div></div></div><h2>Chat with your team</h2><p class="fb-th">แชตกับทีมในห้องเดียว</p><p class="fb-desc">ชวนเพื่อนร่วมทีมเข้าแชตเดียวกัน ทุกคนเห็นคำตอบเดียวกันและถามต่อได้เลย</p><footer><span>kyber.hypatir.dev</span><span>Kyber 4.0</span></footer></section><section class="wn-fb" data-fb="3"><header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="fb-tag">3 / 4</span></header><div class="fb-art"><div class="tool-art wn-code" aria-hidden="true">
+      <div class="wn-card wn-editor"><div class="wn-dots"><s></s><s></s><s></s></div><i class="k"></i><i class="s"></i><i></i><i class="g"></i><i class="s"></i><i></i></div>
+      <div class="wn-card wn-prev"><span></span><b>24:59</b></div>
+      <div class="wn-run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.9l10-6.400a1 1 0 0 0 0-1.700l-10-6.400A1 1 0 0 0 8 5.600z" fill="currentColor"/></svg></div></div></div><h2>A full code workspace</h2><p class="fb-th">เขียนโค้ด รัน และดูผลในหน้าเดียว</p><p class="fb-desc">แก้ไฟล์ กด Run แล้วดูผลข้างกัน สั่ง Agent แก้ไฟล์และตรวจสิ่งที่แก้ได้</p><footer><span>kyber.hypatir.dev</span><span>Kyber 4.0</span></footer></section><section class="wn-fb" data-fb="4"><header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="fb-tag">4 / 4</span></header><div class="fb-art"><div class="tool-art wn-theme" aria-hidden="true">
+      <div class="wn-card wn-light"><svg class="icon" aria-hidden="true"><use href="#sun"/></svg><i></i><i></i><i></i></div>
+      <div class="wn-card wn-dark"><svg class="icon" aria-hidden="true"><use href="#moon"/></svg><i></i><i></i><i></i></div></div></div><h2>Light and dark</h2><p class="fb-th">โหมดสว่างและโหมดมืด</p><p class="fb-desc">เปิดมาเป็นโหมดสว่าง สลับเป็นโหมดมืดได้จากแถบบน</p><footer><span>kyber.hypatir.dev</span><span>Kyber 4.0</span></footer></section>
 <section class="wn-board">
   <header><span class="wn-sig"><svg class="logo mark" aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="pill">Update</span></header>
   <h2>What's new in <em>Kyber 4.0</em></h2>
@@ -2915,6 +2958,7 @@ const one = (s) => document.querySelector(s), all = (s) => document.querySelecto
 const q = new URLSearchParams(location.search), dlg = one("#wn");
 if (q.has("poster")) { document.body.dataset.mode = "poster"; for (const p of all("[data-poster]")) p.hidden = p.dataset.poster !== q.get("poster"); }
 else if (q.has("board")) document.body.dataset.mode = "board";
+else if (q.has("fb")) { document.body.dataset.mode = "fb"; for (const p of all("[data-fb]")) p.hidden = p.dataset.fb !== q.get("fb"); }
 else {
   let at = 0; const n = all(".wn-slide").length;
   const show = (k) => {

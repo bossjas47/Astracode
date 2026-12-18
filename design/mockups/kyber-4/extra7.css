@@ -87,3 +87,24 @@
 .wn-three h3 { margin: 26px 0 10px; font: 500 36px/1.1 var(--serif); letter-spacing: -0.02em; }
 .wn-three p { font-size: 19px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 @media (max-width: 560px) { .wn { margin-bottom: 0; width: 100%; max-width: 100%; border-radius: 26px 26px 0 0; } .wn-slide h3 { font-size: 26px; } }
+
+/* Facebook posts, 1080 x 1350, English with Thai */
+.wn-fb { display: none; }
+[data-mode="fb"] .wn-stage, [data-mode="fb"] .wn-poster, [data-mode="fb"] .wn-board { display: none; }
+[data-mode="fb"] .wn-fb:not([hidden]) { display: flex; }
+.wn-fb { width: 1080px; height: 1350px; padding: 60px 64px 52px; flex-direction: column; background: var(--paper); color: var(--ink); }
+.wn-fb > header, .wn-fb > footer { display: flex; align-items: center; justify-content: space-between; }
+.wn-fb .wn-sig { font-size: 30px; } .wn-fb .wn-sig .logo { width: 42px; height: 42px; }
+.fb-tag { padding: 9px 20px; border: 1.500px solid var(--line-hi); border-radius: 99px; font: 550 22px var(--sans); }
+.fb-art { margin-top: 44px; container-type: inline-size; }
+.fb-art .tool-art { height: 640px; border-radius: 48px; }
+.fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 44px; }
+.fb-grid > div { container-type: inline-size; }
+.fb-grid .tool-art { height: 300px; border-radius: 34px; }
+.wn-fb h2 { margin: 46px 0 0; font: 500 92px/1 "Newsreader", "Noto Serif Thai", serif; letter-spacing: -0.035em; }
+.wn-fb.cover h2 { font-size: 112px; }
+.wn-fb h2 em { font-style: italic; color: var(--accent); }
+.fb-th { margin: 22px 0 0; font: 600 46px/1.4 "Noto Serif Thai", "Newsreader", serif; letter-spacing: 0; color: var(--accent); }
+.fb-desc { margin: 12px 0 0; max-width: none; text-wrap: balance; font: 400 32px/1.6 "Inter", "IBM Plex Sans Thai", sans-serif; letter-spacing: 0; color: var(--body); word-break: normal; line-break: strict; }
+.wn-fb > footer { margin-top: auto; padding-top: 22px; border-top: 1.500px solid var(--line); font: 500 24px "Inter", "IBM Plex Sans Thai", sans-serif; color: var(--muted); }
+.wn-fb > footer span:first-child { color: var(--ink); font-weight: 600; }

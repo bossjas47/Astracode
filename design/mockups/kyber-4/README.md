@@ -68,3 +68,5 @@ Class names `.sheet`, `.pick`, `.switch`, `.steps`, `.wrap` and the id `#code` a
 `build7.py` and `extra7.css` build `whatsnew.html`: the dialog a returning user sees once after the update (4 slides, Back, Next, dots, arrow keys). The slide art is drawn in the same style as the landing feature cards.
 
 The same page renders the promo images in `promo/`: `?poster=0` to `?poster=3` give the four 1200 × 1200 images and `?board` gives the 1600 × 900 one.
+
+Facebook posts: `whatsnew.html?fb=0` to `?fb=4` give five 1080 × 1350 images (`promo/fb-*.png`) with an English headline and Thai text. Thai uses Noto Serif Thai for the headline and IBM Plex Sans Thai for the body, loaded from Google Fonts. Render them only after `document.fonts.ready`, or the Thai falls back to a system font.
