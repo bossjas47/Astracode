@@ -292,3 +292,35 @@ test('Kyber Box: AgentBox sends box calls to the VPS with token + user, and kill
     await assert.rejects(() => b.box('/run', { method: 'POST' }), /Kyber Box/);
   } finally { globalThis.fetch = real; }
 });
+
+test('ultra fast: fast:true sends the request to the fast lane row and bills by its multiplier; without the lane in the plan it is refused, and the model list only offers a lane the user can call', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs');
+  const hits = [];
+  const fm = await fakeModel((req, res, body) => {
+    hits.push(body.model); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' } }] }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.write('data: [DONE]\n\n'); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
+  const fast = addModel(t.DB, { name: 'G Fast', base_url: fm.url, api_model: 'g-fast', multiplier: 12 }), slow = addModel(t.DB, { name: 'G', base_url: fm.url, api_model: 'g-slow', multiplier: 4 });
+  t.DB.raw.prepare('UPDATE models SET fast_id=? WHERE id=?').run(fast.id, slow.id); t.DB.raw.prepare('UPDATE models SET multiplier=12 WHERE id=?').run(fast.id);
+  const both = addPlan(t.DB, { models: [slow.id, fast.id], limit_4h: 1e6, limit_week: 1e6 }), only = addPlan(t.DB, { models: [slow.id], limit_4h: 1e6, limit_week: 1e6 });
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(both.id, Date.now() + 864e5, u.id);
+  const { allowedModels } = await import('../src/core.js');
+  const list = await allowedModels(t.env, both.id), row = list.find(m => m.id === slow.id);
+  assert.equal(row.fast_id, fast.id); assert.equal(row.fast_mult, 12);
+  assert.equal((await allowedModels(t.env, only.id)).find(m => m.id === slow.id).fast_id, undefined);
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id } }));
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi again', model_id: slow.id, fast: true } }));
+  assert.deepEqual(hits.filter(h => /^g-/.test(h)).slice(0, 2), ['g-slow', 'g-fast']);
+  assert.deepEqual(t.DB.raw.prepare('SELECT model_id FROM usage WHERE user_id=? ORDER BY id').all(u.id).map(r => r.model_id).slice(0, 2), [slow.id, fast.id]);
+  const lax = addModel(t.DB, { name: 'G Lax', base_url: fm.url, api_model: 'g-lax' }); t.DB.raw.prepare('UPDATE models SET lax_id=? WHERE id=?').run(lax.id, slow.id); t.DB.raw.prepare('INSERT INTO plan_models (plan_id,model_id) VALUES (?,?)').run(both.id, lax.id);
+  assert.equal((await allowedModels(t.env, both.id)).find(m => m.id === slow.id).lax_id, lax.id);
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'third', model_id: slow.id, lane: 'lax' } }));
+  assert.equal(hits.filter(h => /^g-/.test(h)).at(-1), 'g-lax');
+  assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'no lane', model_id: fast.id, lane: 'lax' } })).status, 403, 'a model without that lane says so instead of answering on the normal lane');
+  t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(only.id, u.id);
+  const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, fast: true } });
+  fm.close();
+  assert.equal(r.status, 403);
+});
