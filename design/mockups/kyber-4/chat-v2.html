@@ -465,10 +465,29 @@ function laneSwitch(){
  return `<button class="lane ${ultra?'on':''}" data-act="lane" role="switch" aria-checked="${ultra}" ${locked?'aria-disabled="true"':''} title="${reason} · Alt + U" aria-keyshortcuts="Alt+U" aria-label="Ultra fast, ${rate}${locked?', '+reason:''}">
  ${icon(locked?'lock':'bolt')}<span>Ultra fast<em>${rate}</em>${locked?'<em>'+reason+'</em>':''}</span><i aria-hidden="true"></i></button>`
 }
-function setLane(on){
+// Ultra fast sound: synthesized, no audio files. On = rising sweep with a rush of air, then a bright tick as the rim settles (matches the 680ms strike). Off = one short falling note.
+let sfx=true,actx
+try{sfx=localStorage.getItem('k4-sfx')!=='0'}catch{}
+function laneSound(on){
+ if(!sfx)return
+ try{
+  actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()
+  const t=actx.currentTime,out=actx.createGain();out.gain.value=.16;out.connect(actx.destination)
+  const tone=(type,f0,f1,at,dur,vol)=>{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t+at);o.frequency.exponentialRampToValueAtTime(f1,t+at+dur);g.gain.setValueAtTime(.0001,t+at);g.gain.exponentialRampToValueAtTime(vol,t+at+.02);g.gain.exponentialRampToValueAtTime(.0001,t+at+dur);o.connect(g).connect(out);o.start(t+at);o.stop(t+at+dur+.02)}
+  if(!on)return tone('sine',880,330,0,.18,.5)
+  tone('triangle',196,1568,0,.42,.55);tone('sine',392,3136,.04,.4,.25)
+  const n=actx.createBufferSource(),b=actx.createBuffer(1,actx.sampleRate*.5,actx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
+  const f=actx.createBiquadFilter(),g=actx.createGain();f.type='bandpass';f.Q.value=1.4;f.frequency.setValueAtTime(500,t);f.frequency.exponentialRampToValueAtTime(7000,t+.45)
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.3);g.gain.exponentialRampToValueAtTime(.0001,t+.5);n.buffer=b;n.connect(f).connect(g).connect(out);n.start(t)
+  tone('sine',2093,2093,.6,.22,.5);tone('sine',3136,3136,.6,.16,.22)
+ }catch{}
+}
+function setLane(on,replay){
  if(menu.hidden)menu.querySelector('.lane')?.remove()
+ const was=ultra
  ultra=on && !!lanes[model] && !locked
  document.body.classList.toggle('ultra',ultra)
+ if(ultra!==was||(ultra&&replay))laneSound(ultra)
  bar();estimate()
 }
 function chooseModel(next){
@@ -594,7 +613,7 @@ $('#account').insertAdjacentHTML('beforeend',icon('down'))
 html('dialog button',icon('x'))
 function bar(){
  html('#thumbLane',laneSwitch())
- html('#lanePreview',btn('replayLane','rotate','Replay Ultra fast')+btn('lockLane','lock','Locked',locked?'on':'').replace('<button','<button aria-pressed="'+locked+'"'))
+ html('#lanePreview',btn('replayLane','rotate','Replay Ultra fast')+btn('laneSfx','voice','Sound '+(sfx?'on':'off'),sfx?'on':'').replace('<button','<button aria-pressed="'+sfx+'"')+btn('lockLane','lock','Locked',locked?'on':'').replace('<button','<button aria-pressed="'+locked+'"'))
  html('#bar',ib('expand','side','Open sidebar') .replace('<button','<button id="expand"')+
  btn('models',ultra?'bolt':'spark',model+icon('down'),'model','Choose model · '+model+(ultra?' · Ultra fast':''))+laneSwitch()+
  btn('effort','think','<span class="desktop">'+effort+'</span>'+icon('down'),'small','Thinking effort · '+effort)+
@@ -811,10 +830,11 @@ function handle(a,k,v){
  setLane(!ultra)
  document.querySelectorAll('main .lane').forEach(el=>{if(el.offsetWidth)el.focus()})
  break
+ case 'laneSfx':sfx=!sfx;try{localStorage.setItem('k4-sfx',sfx?'1':'0')}catch{};bar();if(sfx)laneSound(true);break
  case 'replayLane':case 'lockLane':
  if(!lanes[model])model='GPT Core'
  locked=k==='lockLane'&&!locked
- setLane(k==='replayLane')
+ setLane(k==='replayLane',true)
  if(ultra)$('#trace').getAnimations().forEach(anim=>{anim.currentTime=0;anim.play()})
  $('[data-act='+k+']').focus()
  break
