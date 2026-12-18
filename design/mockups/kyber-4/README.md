@@ -19,3 +19,9 @@ They reuse the styles and artwork inside `landing.html`.
 
 Stand-ins: the 3D model viewer, the PromptPay QR, every form, and the two payment history rows.
 Account figures belong to the internal test account. `packs.json` is a snapshot of the token pack list.
+
+## Payment pages
+
+- `checkout.html` — full payment page: order, exact amount, PromptPay QR placeholder, slip upload, and the waiting / approved / not approved states (switch them with the "Design preview" bar at the bottom). Opens from the payment box in `billing.html` with `?item=&amount=&per=`.
+- `receipt.html` — receipt with print styles and the "Issue in a company name" form.
+- Built by `build3.py` with `extra3.css`. Account name, PromptPay number and receipt number are samples.

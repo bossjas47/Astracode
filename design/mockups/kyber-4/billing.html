@@ -3344,6 +3344,7 @@ table.simple { width: 100%; border-collapse: collapse; font-size: 14.5px; min-wi
   <ol class="pay-steps"><li>Scan with any Thai banking app.</li><li>Transfer the exact amount shown.</li><li>Upload the slip. Your purchase is applied after the slip is checked.</li></ol>
   <label class="btn primary wide upload"><input type="file" accept="image/*" class="sr-only" id="slip">Upload slip <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></label>
   <p class="notice" role="status" id="pay-notice"></p>
+  <a class="text-btn" id="pay-full" href="checkout.html">Open the full payment page <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
 </aside>
   </div>
 </section>
@@ -3353,8 +3354,8 @@ table.simple { width: 100%; border-collapse: collapse; font-size: 14.5px; min-wi
   <div class="table-scroll"><table class="simple">
     <thead><tr><th scope="col">Date</th><th scope="col">Item</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Receipt</span></th></tr></thead>
     <tbody>
-      <tr><td>6 Dec 2026</td><td>Pro</td><td data-thb="749">฿749</td><td><span class="pill ok">Approved</span></td><td><a href="#">Receipt</a></td></tr>
-      <tr><td>29 Nov 2026</td><td>Wallet top-up</td><td data-thb="100">฿100</td><td><span class="pill ok">Approved</span></td><td><a href="#">Receipt</a></td></tr>
+      <tr><td>6 Dec 2026</td><td>Pro</td><td data-thb="749">฿749</td><td><span class="pill ok">Approved</span></td><td><a href="receipt.html">Receipt</a></td></tr>
+      <tr><td>29 Nov 2026</td><td>Wallet top-up</td><td data-thb="100">฿100</td><td><span class="pill ok">Approved</span></td><td><a href="receipt.html">Receipt</a></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -3455,6 +3456,7 @@ function openPay(what, amount, per) {
   one("#pay-per").textContent = per;
   const total = one("#pay-amount"); total.dataset.thb = amount; total.textContent = money(amount);
   one("#pay-notice").textContent = "";
+  one("#pay-full").href = "checkout.html?" + new URLSearchParams({ item: what, amount, per });
   pay.hidden = false;
   for (const b of all("[data-pay]")) b.classList.toggle("picked", b.dataset.pay === what);
   if (matchMedia("(max-width: 1040px)").matches) pay.scrollIntoView({ behavior: "smooth", block: "start" });
