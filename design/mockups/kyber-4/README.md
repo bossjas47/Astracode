@@ -41,3 +41,12 @@ Built by `build4.py` with `extra4.css`: `blog.html` (articles and "What's new" w
 - The dashed "New / Chat / Canvas" switch in the top bar is a design-preview control. It is not part of the product.
 - Sending a message streams a fixed sample answer. No model is called.
 - Chat titles, token figures and the Pomodoro artifact are samples.
+
+## Code page
+
+`build6.py` and `extra6.css` build `code.html`. It reuses the chat page styles (`extra5.css`) and has two screens, switched by the dashed design-preview control or by the `#ide` hash:
+
+- Start: a project box, template chips and a list of recent projects.
+- Editor: file list, file tabs, a read-only code view, the run panel (Output, Console, Problems, Terminal), the Agent panel and Preview. Under 900px the four panels become bottom tabs.
+
+All projects, files and agent steps are sample data. The Chat and Code switch in both sidebars now links the two pages.

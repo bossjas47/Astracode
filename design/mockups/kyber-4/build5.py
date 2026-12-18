@@ -119,7 +119,7 @@ PAGE = f'''<!doctype html>
     <button type="button" class="ib" id="side-off" aria-label="Hide sidebar">{i('side')}</button>
   </div>
   <div class="side-search" id="side-search" hidden><label class="sr-only" for="q">Search chats</label><input id="q" type="search" placeholder="Search chats" autocomplete="off"></div>
-  <div class="mode" role="group" aria-label="Mode"><button type="button" aria-pressed="true">{i('msg')}Chat</button><button type="button" aria-pressed="false">{i('code')}Code</button></div>
+  <nav class="mode" aria-label="Mode"><a href="chat.html" aria-current="page">{i('msg')}Chat</a><a href="code.html">{i('code')}Code</a></nav>
   <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#" data-new>{i('new')}<span>New chat</span></a>{quick('grid', 'Workspace')}{quick('cube', 'Artifacts')}</nav>
   <div class="side-list" id="side-list">{side_chats}<p class="side-none" id="side-none" hidden>No chat matches.</p></div>
   <div class="menu-wrap me-wrap">
