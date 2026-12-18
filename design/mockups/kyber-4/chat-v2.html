@@ -209,7 +209,7 @@ footer{padding-bottom:6px}
 #routes .steps button[aria-current]{color:var(--accent);font-weight:600}
 #routes .summary{border-top:1px solid var(--line)}
 #routes .options{overflow:auto;padding:8px 10px}
-#routes .option{width:100%;justify-content:flex-start;padding:11px 10px;gap:6px;border:1px solid transparent}
+#routes .option{display:flex;align-items:center;width:100%;justify-content:flex-start;padding:11px 10px;gap:6px;border:1px solid transparent}
 #routes .option[aria-pressed=true]{background:var(--wash);border-color:var(--line-hi)}
 #routes .option svg{width:15px;color:var(--accent)}
 #routes .option small{display:block;margin-top:2px}
@@ -407,7 +407,7 @@ const catalog=[
  ['Kyber','Core','Balanced project work',[pool(100,3,3),pool(94,2,2),pool(86,1.4,1,'Fast')]],
  ['Northstar','Fast','Quick edits and summaries',[pool(100,.5,1,'Fast')]],
  ['Northstar','Deep','Complex reasoning',[pool(100,5,3),pool(98,4,3,'Standard','Down'),pool(91,2.8,2,'Fast')]],
- ['Northstar','Summit','Long research tasks',[pool(100,8,3)],true],
+ ['Northstar','Summit','Long research tasks',[pool(100,8,3),pool(97,6,2,'Fast')],true],
  ['Lumen Labs','Lumen','Visuals and layout',[pool(100,2,2),pool(93,1.5,1,'Fast')]],
  ['Lumen Labs','Lumen Max','Detailed visual analysis',[pool(100,5,3),pool(95,4,2)],true]
 ].map(([family,name,desc,pools,locked])=>{
@@ -428,7 +428,7 @@ document.body.append(routes)
 function modelsMenu(anchor){
  let m=model,r=route,e=effort,step=0,note=''
  const find=s=>routes.querySelector(s)
- const option=(j,label,on,disabled=false)=>`<button class="option" data-choice="${j}" aria-pressed="${on}" ${disabled?'disabled':''}>${label}${disabled?'':on?icon('check'):''}</button>`
+ const option=(j,label,on,disabled=false,cls='')=>`<button class="option${cls}" data-choice="${j}" aria-pressed="${on}" ${disabled?'disabled':''}>${label}${disabled?'':on?icon('check'):''}</button>`
  function list(query=''){
  let last='',out=''
  catalog.forEach((x,j)=>{
@@ -441,12 +441,17 @@ function modelsMenu(anchor){
  find('.options').innerHTML=out||'<small class="hint">No matching models</small>'
  }
  function pools(){
- return '<small class="hint">Capability compared with the official model, set by Kyber.</small>'+m.pools.map((p,j)=>option(j,`
+ const intro='<small class="hint">Capability compared with the official model, set by Kyber.</small>'
+ return intro+m.pools.map((p,j)=>{
+ const label=`
  <span class="grow"><span class="row"><b>${p.name}</b><small class="grow ${p.status==='Available'?'available':''}">${p.status}</small><b>${p.price}×</b></span>
  <small>${p.cap}% capability · ${p.speed}</small>
  <span class="track row"><span style="width:${p.cap}%"></span></span>
  <span class="row tags">${levels.slice(0,p.max+1).map(l=>'<span class="tag">'+l+'</span>').join('')}</span>
- ${p===m.best?'<small class="available">Default · lowest price</small>':''}</span>`,p===r,p.status!=='Available').replace('class="option"','class="option pool"')).join('')
+ ${p===m.best?'<small class="available">Default · lowest price</small>':''}</span>`
+ if(m.pools.length===1)return '<div class="option pool row">'+label+icon('check')+'</div>'
+ return option(j,label,p===r,p.status!=='Available',' pool')
+ }).join('')
  }
  function choose(p){
  r=p
@@ -466,7 +471,8 @@ function modelsMenu(anchor){
  const above=a.top>innerHeight/2
  routes.style.top=above?'auto':Math.max(6,Math.min(a.bottom+5,innerHeight-routes.offsetHeight-6))+'px'
  routes.style.bottom=above?Math.max(6,Math.min(innerHeight-a.top+5,innerHeight-routes.offsetHeight-6))+'px':'auto'
- ;(find('input')||find('.option:not(.pool)[aria-pressed=true]')||find('[aria-pressed=true]')).focus()
+ const focus=find('input')||find('[aria-pressed=true]')
+ focus.focus()
  }
  routes.onclick=ev=>{
  const b=ev.target.closest('button')
@@ -477,14 +483,14 @@ function modelsMenu(anchor){
  }
  const d=b.dataset,j=+d.choice
  if('close' in d)return routes.close()
- if('step' in d)return draw(+d.step)
+ if('step' in d){note='';return draw(+d.step)}
  if('confirm' in d){
  model=m;route=r;effort=e;routes.close();refreshRoute();$('.route')?.focus();return
  }
  note=''
  if(!step){if(m!==catalog[j]){m=catalog[j];choose(m.best)}draw(1)}
  else if(step===1){choose(m.pools[j]);draw(2)}
- else if(!b.classList.contains('pool')){e=j;draw(2);find('[data-confirm]').focus()}
+ else {e=j;draw(2);find('[data-confirm]').focus()}
  }
  routes.onkeydown=ev=>{
  ev.stopPropagation()
@@ -494,7 +500,7 @@ function modelsMenu(anchor){
  const tab=k==='Tab'
  if(!tab&&(!k.startsWith('Arrow')||t.tagName==='INPUT'&&['ArrowLeft','ArrowRight'].includes(k)))return
  ev.preventDefault()
- const nodes=[...routes.querySelectorAll(tab?'button:enabled,input':step===1?'.pool:enabled':'.option:enabled:not(.pool)')]
+ const nodes=[...routes.querySelectorAll(tab?'button:enabled,input':'.option:enabled')]
  const back=tab?ev.shiftKey:['ArrowUp','ArrowLeft'].includes(k)
  const index=nodes.indexOf(t)
  nodes[index<0?(back?nodes.length-1:0):(index+(back?-1:1)+nodes.length)%nodes.length]?.focus()
@@ -513,10 +519,10 @@ function failover(action,reply){
  effort=Math.min(effort,model.best.max)
  reply.fail=action==='keepPool'?'':action==='waitPool'?'wait':'preview'
  reply.answerModel='Sonnet · Pool B'
- refreshRoute()
+ bar();render()
  $('.failNotice')?.scrollIntoView({block:'center'})
 }
-function refreshRoute(){bar();render()}
+function refreshRoute(){bar();estimate()}
 function toast(t){
  clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false
  toastTimer=setTimeout(()=>$('#toast').hidden=true,2400)
@@ -590,7 +596,7 @@ function render(){
  ${actions(-1,'Sonnet · Pool A')}
  ${c.notice?'':'<div class="row flow panel">'+icon('spark')+'<span class="grow">Switch to Fast for quick copy edits?</span>'+btn('fast','','Switch to Fast','pill')+ib('skip','x','Dismiss')+'</div>'}`:
  c.id<11?ask('Help me outline '+c.name.toLowerCase()+'.',-1)+by+'<h2>'+esc(c.name)+'</h2><p>Start with the reader’s goal. Add one concrete example and finish with a short checklist.</p>'+actions(-1,'Fast · Pool A'):''
- c.extra.forEach(({q,a,m},i)=>out+=ask(q,i)+(a?by+'<p>'+esc(a)+'</p>'+actions(i,m):''))
+ c.extra.forEach(({q,a},i)=>out+=ask(q,i)+(a?by+'<p>'+esc(a)+'</p>'+actions(i):''))
  if(c.busy)out+=`<div class="row panel">${icon('spark')} Preparing response… <span class="grow"></span>${btn('stop','stop','Stop','pill')}</div>`
  if(c.stopped)out+='<div class="row panel">Response stopped '+btn('retry:'+c.index,'rotate','Retry','pill')+'</div>'
  if(c.queue)out+=btn('unqueue','clock','<span class="cut">Queued · '+esc(c.queue)+'</span>'+icon('x'),'chip')
@@ -703,7 +709,7 @@ function handle(a,k,v){
  case 'settings':modal('Settings',btn('theme','moon','Switch to '+(document.body.dataset.theme==='dark'?'light':'dark')+' theme','wide')+btn('usage','grid','Plan and usage','wide'));break
  case 'theme':document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';break
  case 'models':modelsMenu(a);break
- case 'failover':case 'keepPool':case 'waitPool':return failover(k,c.extra.findLast(x=>x.fail)||c.extra.findLast(x=>x.a)||c)
+ case 'failover':case 'keepPool':case 'waitPool':return failover(k,(c.fail?c:c.extra.findLast(x=>x.fail)||c.extra.findLast(x=>x.a)||c))
  case 'usage':modal('Monthly limit','<p>Pro · 38% used · Resets January 1</p><progress max="100" value="38"></progress><p>Wallet balance · ฿840.00</p>');break
  case 'context':modal('Context window','<p>12,800 of 128,000 tokens used</p><progress max="100" value="10"></progress><p>115,200 tokens available</p>');break
  case 'share':case 'shareTarget':{let x=k==='share'?c:target;share(x?.name||'new chat',x?.id??'draft');break}
