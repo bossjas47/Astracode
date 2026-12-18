@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfbf8">
+<title>Code · Kyber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,opsz,wght@0,60,450;0,60,500;1,60,450&amp;display=swap">
+<style>
+/* Base and shared controls */
+:root {
+  color-scheme: light;
+  --paper: #fdfcf9;
+  --ink: #191a18;
+  --body: #464743;
+  --muted: #62635e;
+  --line: #e3e2dc;
+  --line-hi: #d8d8d3;
+  --surface: #fff;
+  --wash: #f5f4ef;
+  --accent: #c3441e;
+  --sun: #ee5a27;
+  --green: #237353;
+  --nav: rgba(253, 252, 249, 0.85);
+  --serif: "Newsreader", "Times New Roman", Times, serif;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --depth: 0 12px 48px -22px rgba(42, 35, 21, 0.16), 0 2px 7px rgba(35, 32, 16, 0.035);
+  --btn-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 2px 4px rgba(30, 28, 20, 0.075);
+  --width: 1248px;
+  --bar: 80px;
+  --space: clamp(76px, 8vw, 122px);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171817;
+  --ink: #fcfaf4;
+  --body: #d4d4ce;
+  --muted: #acaca7;
+  --line: #383a37;
+  --line-hi: #454844;
+  --surface: #21221f;
+  --wash: #1d1f1d;
+  --accent: #ff885d;
+  --sun: #ff7543;
+  --green: #79d5a7;
+  --nav: rgba(23, 24, 23, 0.85);
+  --depth: 0 15px 54px -20px rgba(0, 0, 0, 0.55);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);letter-spacing:-.014em;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;border:none;background:none;min-width:0}
+button,.row{display:flex;align-items:center;gap:9px}
+button{cursor:pointer;padding:8px;border-radius:9px;text-align:left;justify-content:center;line-height:1.4;transition:background .15s}
+button:hover,summary:hover{background:var(--wash);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:29px;height:29px;stroke:none}
+.grow,main,#thread,#scroll,.history{flex:1;min-width:0;min-height:0}
+.col,main,#thread,aside{display:flex;flex-direction:column;min-height:0}
+small,.small,summary{font-size:12px;color:var(--muted);font-weight:400}
+strong,b{font-weight:600}
+.accent,.on{color:var(--accent)}
+.on,#lists .active{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+.pill,.chip,.primary{border:1px solid var(--line);border-radius:30px;padding:7px 13px;font-size:13px;font-weight:500}
+.primary{background:var(--ink);color:var(--paper);border-color:transparent}
+.primary:hover{background:var(--accent);color:var(--paper)}
+main{container-type:inline-size}
+aside{width:257px;background:var(--wash);border-right:1px solid var(--line);padding:0 14px;flex:none;font-size:13px}
+aside button:hover,#lists>div:hover{background:var(--line)}
+header,.brand{height:66px;flex:none}
+.brand{padding:0 4px;gap:2px}
+.brand b{font-size:21px;letter-spacing:-.055em;margin-left:7px}
+.switch{background:var(--line);padding:3px;border-radius:11px;gap:2px;margin:7px 1px 16px}
+.switch button{flex:1;font-weight:500;padding:6px}
+.switch .chosen,.new{background:var(--surface);box-shadow:0 1px 4px #0000000d}
+nav button,.menu button,.wide{justify-content:flex-start;width:100%;gap:12px;padding:10px 11px;font-weight:500}
+.new{border:1px solid var(--line);margin-bottom:5px}
+.new svg{color:var(--accent)}
+.history,#scroll,#screen,.menu{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}
+.history{margin:13px 0 0;border-top:1px solid var(--line)}
+#lists h4{margin:17px 9px 6px;color:var(--muted);font-size:12px;font-weight:500;height:24px}
+#lists h4 svg,small svg,.chip svg,.small svg,summary svg{width:15px;height:15px}
+#lists>div{border-radius:9px;gap:0}
+#lists button{background:none;padding:9px 10px;justify-content:start}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lists button:last-child{opacity:0}
+#lists :is(.active,:hover,:focus-within) button:last-child{opacity:1}
+#account{border-top:1px solid var(--line);border-radius:0;padding:15px 4px;margin-top:8px}
+.avatar{display:grid;place-items:center;border-radius:50%;background:#eadccb;color:#664b39;width:35px;height:35px;font-weight:600}
+header{padding:0 24px;border-bottom:1px solid var(--line);font-size:13px}
+header .model{font-size:15px;font-weight:600}
+#expand,.collapsed aside{display:none}
+.collapsed #expand{display:flex}
+.meter{border-radius:50%;width:17px;height:17px;background:conic-gradient(var(--accent) 38%,var(--line) 0);mask:radial-gradient(transparent 46%,black 48%)}
+footer{padding:8px 0 12px}
+#box{background:var(--surface);border:1px solid var(--line-hi);box-shadow:var(--depth);border-radius:23px;padding:12px}
+#box:focus-within{border-color:var(--muted)}
+textarea:focus-visible{outline:2px solid var(--accent)!important;border-radius:8px}
+textarea{width:100%;display:block;resize:none;min-height:49px;max-height:122px;padding:4px 7px;font-size:15px;outline:none!important}
+.chip{font-size:12px;padding:7px 10px;gap:6px}
+#send{padding:9px}
+#estimate{text-align:center;margin-top:9px;font-size:11px}
+#chips{display:contents}
+#empty{padding-top:14vh;text-align:center}
+#empty h1{font-size:42px;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid button{margin:0;justify-content:start;padding:20px}
+.menu,dialog{position:fixed;z-index:10;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:16px;box-shadow:0 12px 42px #0002;padding:7px;width:min(290px,96vw);max-height:80dvh;font-size:13px}
+.menu small{display:block;padding:7px 11px}
+.menu input,dialog input{width:100%;padding:12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+dialog{width:min(460px,94vw);padding:21px}
+dialog::backdrop,#veil{background:#15171855}
+dialog h2{font-size:26px;margin:0}
+#content{margin-top:14px;overflow-wrap:anywhere}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:24px;z-index:30;font-size:13px}
+.flow{flex-wrap:wrap;gap:6px}
+.auto{margin-left:auto}
+.scroll{overflow:auto;scrollbar-width:thin;min-height:0}
+h1,h2{font:500 32px var(--serif);letter-spacing:-.035em}
+h1{font-size:46px;text-align:center;margin:14px 0 25px}
+h1 i{color:var(--accent)}
+.home{width:min(740px,100% - 36px);margin:clamp(38px,10vh,128px) auto 36px}
+#draft{min-height:78px;font-size:16px}
+#send,.solid{background:var(--accent);color:var(--paper);border-radius:30px}
+#send:hover,.solid:hover{background:var(--ink);color:var(--paper)}
+.recent{margin:48px 0 12px}
+.recent b{font-size:16px}
+.field,input[type=search],select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);width:100%;font-size:13px}
+.recent input{width:200px}
+.project{border-top:1px solid var(--line);padding:7px 0}
+.project .grow{justify-content:start;gap:15px;text-align:left}
+.project small{display:block;margin-top:4px}
+.art{width:72px;height:48px;border-radius:9px;stroke:none}
+.sub{color:var(--muted)}
+#veil{position:fixed;inset:0;z-index:4}
+.mobile{display:none}
+dialog{overflow-wrap:anywhere}
+dialog .wide{margin-top:4px}
+.pad{padding:12px}
+.ide header{height:54px;padding:0 13px;gap:5px}
+.ide main,.ide aside{font-size:13px}
+.ide aside{width:248px;padding:0 10px}
+.ide .brand{height:54px}
+.ide .switch{margin:3px 0 12px}
+.ide button:not(.pill,.primary,.chip,#account,#send){padding:6px;gap:6px;border-radius:7px}
+.ide svg:not(.logo,.art){width:16px;height:16px}
+.line,.strip,.status{display:flex;align-items:center;gap:3px;border-bottom:1px solid var(--line);padding:5px;flex:none}
+.strip{overflow:auto;scrollbar-width:none;white-space:nowrap;color:var(--muted)}
+.strip>*{flex:none}
+.space{justify-content:space-between}
+#panel{overflow-wrap:anywhere;padding:6px 2px}
+#panel .wide{font-weight:400}
+#panel p{margin:12px 4px 5px;color:var(--muted);font-size:12px}
+#panel input{margin:6px 0}
+#panel .row{gap:3px}
+.work{display:flex;min-height:0;flex:1}
+#editor,#ai,#preview{min-width:0;display:flex;flex-direction:column;min-height:0}
+#editor{flex:1;background:var(--surface)}
+#ai,#preview{border-left:1px solid var(--line);width:min(35%,380px)}
+#preview{width:42%}
+#preview.only{width:100%}
+.tab{display:flex;align-items:center;border-right:1px solid var(--line);padding:2px 5px}
+.selected{background:var(--surface);box-shadow:inset 0 2px var(--accent);color:var(--ink)}
+#tabs{display:flex;overflow:auto;scrollbar-width:none}
+#tools{gap:2px}
+.divider{height:16px;border-left:1px solid var(--line);margin:0 3px}
+#source{position:relative;overflow:hidden}
+#paint,#edit{position:absolute;inset:0;margin:0;padding:16px 12px 32px 52px;font:var(--size)/1.68 var(--mono);letter-spacing:0;white-space:pre;tab-size:2;overflow:auto;width:100%;height:100%;max-height:none;min-height:0;scrollbar-width:thin}
+#edit{color:transparent;caret-color:var(--ink);-webkit-text-fill-color:transparent}
+#edit:focus-visible{outline-offset:-2px!important}
+#edit::selection{background:#639add55}
+#paint{pointer-events:none}
+.wrap :is(#paint,#edit){white-space:pre-wrap;overflow-wrap:anywhere}
+#paint i{display:inline-block;width:38px;margin-left:-46px;margin-right:8px;text-align:right;padding-right:12px;color:var(--muted);opacity:.65;font-style:normal}
+.kw{color:light-dark(#845493,#d0a0ec)}.str,.ok{color:var(--green)}.num{color:light-dark(#246499,#99caff)}
+.status{border-top:1px solid var(--line);border-bottom:none;font-size:11px;padding:0 8px;gap:10px;overflow:auto;white-space:nowrap}
+.status button{flex:none}
+#bottom{height:26%;min-height:105px;border-top:1px solid var(--line);background:var(--paper)}
+pre,.mono{font:12px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.stage{background:var(--wash);overflow:auto;flex:1;padding:12px}
+.site{transform-origin:top left;background:#f9f6ee;color:#254337;overflow:auto;box-shadow:var(--depth);margin:auto;text-align:center}
+.site .art,#image .art{width:100%;height:auto;border-radius:0}
+.site h2{font-size:42px;margin:22px auto 6px}
+#image{margin:auto;width:85%;text-align:center}
+#preview.full{position:fixed;inset:0;width:100%;z-index:3;background:var(--paper)}
+#feed{padding:15px;overflow-wrap:anywhere}
+.question{background:var(--wash);padding:12px;border-radius:15px 15px 4px;margin:0 0 15px 22px}
+.card{border:1px solid var(--line);background:var(--surface);padding:12px;border-radius:14px;margin:12px 0}
+.diff{background:color-mix(in srgb,var(--green) 8%,transparent);color:var(--green);padding:7px;margin:8px 0}
+.del{background:#de73521a;color:light-dark(#a04736,#ffaa92)}
+#ai footer{padding:8px 12px}
+#ai #draft{min-height:50px;font-size:14px}
+#ai .chip{padding:5px 7px}
+#ai #box{padding:8px}
+#ai #send{padding:7px}
+#ai .flow{gap:3px}
+@media(max-width:1050px){.desktop{display:none!important}.ide #ai{width:310px}}
+@media(max-width:840px){
+aside,.ide aside{display:none;position:fixed;inset:0 auto 0 0;z-index:5;width:min(310px,87vw)}
+.drawer aside,.mobile,#expand{display:flex}
+header,.ide header{padding:0 8px;gap:3px;height:55px}
+h1{font-size:33px}.home{margin-top:7vh}.recent{margin-top:32px}.recent input{width:136px}
+.project .art{width:54px;height:42px}.project .grow{gap:9px}.project{gap:1px}
+#box{padding:9px}.chip{padding:6px}.flow{gap:3px}
+.ide #ai,#preview{width:100%;border:none}
+.status{gap:4px;font-size:10px}
+#toast{width:max-content;max-width:95vw;bottom:70px}
+#bottom{height:29%}
+.mobile button{flex:1;font-size:12px}
+#tools{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>
+    </symbol>
+</svg>
+<div id="veil" hidden data-act="hide"></div>
+<aside>
+<div class="brand row"></div>
+<div class="switch row"></div>
+<nav></nav>
+<div class="history"><div id="select" class="row flow"></div><div id="lists"></div></div>
+<button id="account" data-act="account"><span class="avatar">FS</span><span class="grow"><b>Field Studio</b><br><small>Pro · Wallet ฿840</small></span></button>
+</aside>
+<main>
+</main><dialog></dialog><div id="toast" hidden></div>
+<script>
+const $=s=>document.querySelector(s), html=(s,v)=>$(s).innerHTML=v
+const paths={
+search:'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+side:'M3 4h18v16H3z M9 4v16',chat:'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z',
+code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+plus:'M12 4v16M4 12h16',folder:'M2 6V4h8l2 3h10v13H2z',
+grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+save:'M6 3h12v18l-6-4-6 4z',pin:'M15 2l7 7-4 1-5 5-1 5-8-8 5-1 5-5z M8 16l-6 6',
+more:'M5 12h.2m6.7 0h.2m6.7 0h.2', down:'M6 9l6 6 6-6',up:'M12 20V4m-7 7 7-7 7 7',
+share:'M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2',
+edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',select:'M3 3h18v18H3zM7 12l3 3 7-7',check:'M4 12l5 5L20 6',
+clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+spark:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6',
+think:'M12 6a4 4 0 0 0-8 1q-4 4 0 8a4 4 0 0 0 8 3V6a4 4 0 0 1 8 1q4 4 0 8a4 4 0 0 1-8 3M4 15l3-2M20 15l-3-2M12 10l4-2',
+open:'M6 18 18 6M7 6h11v11', x:'M6 6l12 12M18 6 6 18',
+web:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4',
+voice:'M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4',
+copy:'M9 9h12v12H9zM15 6V3H3v12h3',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',
+rotate:'M4 10a8 8 0 1 1 1 7M4 4v6h6',minus:'M4 12h16',
+like:'M7 10v11H3V10h4l5-8q4 0 2 7h5q3 0 2 4l-2 8H7',
+audio:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z',
+lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+photo:'M2 4h20v16H2zM3 17l6-6 5 5 3-3 5 5M16 8h.5',
+camera:'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+file:'M5 2h9l5 5v15H5zM14 2v6h5',trash:'M3 6h18M9 3h6M6 6l1 15h10l1-15',
+team:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21a8 6 0 0 1 16 0M19 7v6m-3-3h6',
+plug:'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3',
+book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+stop:'M6 6h12v12H6z'}
+const icon=k=>k?'<svg aria-hidden="true" viewBox="0 0 24 24" style="'+(k==='dislike'?'transform:rotate(180deg)':k==='more'?'stroke-width:3':'')+'"><path d="'+paths[k==='dislike'?'like':k]+'"/></svg>':''
+const logo='<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>'
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(a,k,t='',c='',label='')=>`<button data-act="${a}" class="${c}" ${label?'title="'+esc(label)+'" aria-label="'+esc(label)+'"':''}>${icon(k)}${t}</button>`
+const ib=(a,k,l,c)=>btn(a,k,'',c,l)
+Object.assign(paths,{
+ git:'M6 8v8M6 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M6 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 8q0 11-9 11',
+ warn:'M12 3 2 21h20zM12 9v5m0 3v.2',play:'M6 3v18l15-9z',screen:'M2 4h20v13H2zM12 17v4m-4 0h8',
+ left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',disk:'M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-8h10v8',
+ undo:'M8 4 3 9l5 5M3 9h11q7 0 7 10',redo:'M16 4l5 5-5 5M21 9H10q-7 0-7 10',
+ format:'M3 5h18M8 10h9M8 15h13M3 20h15',wrap:'M3 5h18M3 11h14a4 4 0 0 1 0 8h-5m3-3-3 3 3 3M3 18h5',
+ settings:'M3 6h4m4 0h10M3 18h10m4 0h4M7 3h4v6H7zM13 15h4v6h-4z',
+ ghost:'M4 20V10a8 8 0 1 1 16 0v10l-4-3-4 3-4-3zM9 10v2m6-2v2',
+ term:'M4 6l6 6-6 6m9 0h8',burger:'M3 5h18M3 12h18M3 19h18',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ flag:'M5 22V3q4-2 7 0t8 0v11q-4 2-8 0t-7 0',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2'
+})
+const b=btn,i=ib,join=(a,f)=>a.map(f).join(''),sp='<span class="grow"></span>',phone=matchMedia('(max-width:840px)'),dialog=$('dialog')
+function art(n=0){
+ const [sky,sun,hill,wood]=[['#f2dcb2','#e77942','#91a699','#234e46'],['#d7e0f0','#fff5da','#869bc1','#3d4b70'],['#f6d2bb','#ffefc6','#d38b73','#863e38'],['#d9e2ca','#fdf3c5','#97ad71','#435236']][n%4]
+ return `<svg class="art" viewBox="0 0 360 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="${sky}" d="M0 0h360v220H0z"/><circle fill="${sun}" cx="${225-n%4*31}" cy="78" r="37"/><path fill="${hill}" d="M0 98 68 45 147 102 176 84 228 122 310 53 360 83V220H0"/><path fill="${wood}" opacity=".65" d="M0 76Q96 88 158 132L360 84V153H0"/><path fill="${sky}" d="M0 149H360V220H0"/>${join(Array.from({length:30}),(_,j)=>`<path stroke="${hill}" stroke-width="2" d="M${j*83%330} ${151+j*11%68}h${12+j%6*6}"/>`)}<g fill="${wood}"><path d="M0 132 177 154 49 165 144 179 0 220M360 120 211 170 333 164 193 220h167"/>${join(Array.from({length:47}),(_,j)=>{let x=j*3.2;return `<path transform="translate(${j%2?x:360-x} ${j%2?151:161}) scale(${(160-x)*(.003+.004*Math.sin(j*17)**2)})" d="M0-130l-16 56h7l-15 36h10L-30 0h60L14-38h10L9-74h7z"/>`})}</g></svg>`
+}
+const sample=`import { trails } from './trails.js'
+
+const journal = document.querySelector('#journal')
+const title = "Stillwater"
+
+// Render the latest entries
+function renderTrail(trail) {
+  const entry = document.createElement('article')
+  entry.className = 'trail-card'
+  entry.innerHTML = \`
+    <span>\${trail.date}</span>
+    <h2>\${trail.name}</h2>
+    <p>\${trail.notes}</p>
+  \`
+  return entry
+}
+
+function renderJournal(entries) {
+  journal.replaceChildren()
+  for (const trail of entries) {
+    journal.append(renderTrail(trail))
+  }
+}
+
+renderJournal(trails)
+`
+function project(name,n,kind,files){
+ let data=files||{'index.html':'<main>\n  <h1>'+name+'</h1>\n  <section id="journal"></section>\n</main>', 'journal.js':sample.replace('Stillwater',name.split(' ')[0]),'styles.css':'body {\n  background: #faf7ee;\n  color: #254337;\n}\n.trail-card { padding: 24px; }','trails.js':"export const trails = [{\n  name: 'North ridge',\n  date: 'October 12',\n  notes: 'First frost on the boardwalk.'\n}]","assets/lake.svg":art(n),'README.md':'# '+name}
+ return {name,n,kind,files:Object.entries(data).map(([name,text],j)=>({name,text,saved:text,base:!files&&j===1?text.replace('latest','recent'):!files&&j===2?'body { color: green; }':text,dirty:!files&&j===1,stage:!files&&j===2,history:[text]})),branches:['main','feature/cards'],branch:'main',connected:!files,folders:[],chats:[{title:'Trail cards',sample:!files,msg:[],busy:!files,queue:files?[]:['Check mobile spacing']}],flags:files?[]:['Auto test']}
+}
+let projects=['Stillwater trail journal','Northline atlas','Ember studio','Fern field notes'].map((x,n)=>project(x,n,['Vanilla JS','React','HTML & CSS','TypeScript'][n]))
+let p,f,tabs=[],panel='Files',ai=true,preview=false,split=false,full=false,running=false,bottom='',logs=[],terminal=[],wrap=false,ghost=true,size=14,find=false,model='Core',effort='Medium',agent=true,draft='',attachments=[],folded=new Set(),device=0,angle=false,zoom=100,chat,timer,modalAction,hiddenSide=false,selection='',pos=0
+const panels={'Files':'folder','Search in files':'search',Git:'git',Problems:'warn',Tools:'grid'}
+function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2400)}
+function modal(title,body,ok,fn){
+ modalAction=fn
+ dialog.innerHTML='<div class="row"><h2 class="grow">'+esc(title)+'</h2>'+i('close','x','Close')+'</div><div id="content">'+body+'</div>'+(ok?'<br><div class="row">'+sp+b('close','','Cancel')+b('ok','',ok,'primary')+'</div>':'')
+ dialog.showModal();dialog.querySelector('input')?.focus()
+}
+const field=(hint,value='')=>`<input id="value" aria-label="${esc(hint)}" placeholder="${esc(hint)}" value="${esc(value)}">`
+function ask(title,hint,value,ok,fn){modal(title,field(hint,value),ok,fn)}
+function choices(title,list,fn){
+ modal(title,join(list,(x,j)=>b('choice:'+j,'',esc(x),'wide')))
+ modalAction=j=>fn(list[j],j)
+}
+const limit=b('limit','','<span class="meter"></span><span class="desktop">Monthly limit</span>38%','pill')
+function composer(){
+ return `<div id="box"><div class="row flow">${join(attachments,(x,j)=>b('detach:'+j,'x',esc(x),'chip'))}${p?join(p.flags,(x,j)=>b('removeFlag:'+j,'x',esc(x),'chip')):''}</div><textarea id="draft" rows="2" placeholder="${p?'Ask about your project…':'Describe what to build…'}">${esc(draft)}</textarea><div class="row flow">${i('attach','plus','Attach files','chip')+(p?i('flags','flag','Add flag'):'')+b('model',p?'':'spark',model+icon('down'),'chip','Model')+b('effort',p?'':'think',effort+icon('down'),'chip','Effort')+b('agent',p?'':'team','Agent','chip '+(agent?'on':''),'Agent mode')+sp+i('send','up','Send','solid').replace('<button','<button id="send"')}</div></div><div id="estimate" class="small">Estimated cost · ฿${([1,3,6][['Low','Medium','High'].indexOf(effort)]*(model==='Pro'?2:1)*(agent?3:1)).toFixed(2)} per request</div>`
+}
+function drawer(v){document.body.classList.toggle('drawer',v);$('#veil').hidden=!v}
+function render(){
+ let scroll=$('#feed')?.scrollTop||0,top=$('#edit')?.scrollTop||0
+ document.body.className=(p?'ide ':'')+(hiddenSide&&!phone.matches?'collapsed':'')
+ drawer(false)
+ html('.brand',logo+'<b class="grow">Kyber</b>'+i(p?'quick':'search','search',p?'Quick open':'Search projects')+i('side','side','Collapse sidebar'))
+ html('.switch',b('chat','chat','Chat')+b('home','code','Code','chosen'))
+ html('#account .grow','<b>Field Studio</b><br><small>Pro · Wallet ฿840</small>')
+ html('nav',p?'<div class="line space">'+join(Object.keys(panels),x=>i('panel:'+x,panels[x],x,panel===x?'on':''))+'</div>':b('new','plus','New project','new')+b('repo','git','Import from GitHub')+b('local','folder','Open local folder'))
+ html('.history',p?'<div id="panel"></div>':'<div id="lists"><h4 class="row">'+icon('clock')+'Recent</h4>'+join(projects,(x,j)=>'<div class="row">'+b('open:'+j,'','<span class="cut">'+esc(x.name)+'</span>','grow')+i('project:'+j,'more','Project menu')+'</div>')+'</div>')
+ const burger=i('side',phone.matches?'burger':'side','Open sidebar').replace('<button','<button id="expand"'),theme=i('theme',document.documentElement.dataset.theme?'sun':'moon','Toggle theme')
+ if(!p){
+ html('main','<header class="row">'+burger+b('projects','code','Code'+icon('down'),'model')+sp+limit+theme+'</header><div class="scroll grow"><div class="home"><h1>What will you <i>build?</i></h1>'+composer()+'<div class="recent row"><b class="grow">Recent projects</b><input type="search" id="search" placeholder="Search projects…">'+b('new','plus','<span class="desktop">New project</span>','primary','New project')+'</div><div id="results"></div></div></div>')
+ results();return
+ }
+ let showAI=ai&&(!phone.matches||!preview),showPreview=preview&&(!phone.matches||!ai)
+ html('main','<header class="row">'+burger+i('home','left','Back to projects')+b('projects','','<b class="cut">'+esc(p.name)+'</b>'+icon('down'))+sp+i('palette','search','Command palette · Ctrl+K','desktop')+b('run',running?'stop':'play',running?'Stop':'Run','primary')+(running?i('rerun','rotate','Re-run'):'')+i('preview','screen','Preview',preview?'on':'')+b('publish','share','<span class="desktop">Publish</span>','','Publish')+theme+i('ai','spark','Toggle AI',showAI?'on':'')+'</header><div class="work">'+
+ ((!showPreview||split&&!phone.matches)&&!(phone.matches&&showAI)?'<section id="editor"></section>':'')+(showPreview?'<section id="preview" class="'+(full?'full ': '')+(!split||phone.matches?'only':'')+'"></section>':'')+(showAI?'<section id="ai"></section>':'')+
+ '</div><div class="status"></div><div class="mobile line">'+join(['Files','Editor','Preview','AI'],(x,j)=>b('mobile:'+j,['folder','code','screen','spark'][j],x,(showAI?3:showPreview?2:1)===j?'on':''))+'</div>')
+ tree();status()
+ if($('#editor')){editor();if($('#edit'))$('#edit').scrollTop=top}
+ if(showPreview)view()
+ if(showAI){assistant();$('#feed').scrollTop=scroll}
+}
+function results(q=''){
+ html('#results',join(projects,(x,j)=>x.name.toLowerCase().includes(q.toLowerCase())?'<div class="project row">'+b('open:'+j,'',art(x.n)+'<span class="cut"><b>'+esc(x.name)+'</b><small>'+x.kind+' · '+x.files.length+' files</small></span>','grow')+'<small>'+(['12 min ago','Yesterday','3 days ago','Last week'][j]||'Last week')+'</small>'+i('project:'+j,'more','Options for '+x.name)+'</div>':'')||'<p>No matching projects</p>')
+}
+function openProject(x){
+ p=x;chat=p.chats[0];tabs=p.files.slice(0,4);f=tabs[1]||tabs[0];panel='Files';running=preview=split=full=false;ai=!phone.matches;bottom='';logs=[];terminal=[];draft='';attachments=[];folded.clear();hiddenSide=false;pos=0;render()
+}
+function openFile(x){
+ if(x&&!tabs.includes(x))tabs.push(x)
+ f=x;pos=0;selection='';if(phone.matches)ai=false
+ if(!split||phone.matches)preview=false
+ render();if($('#edit'))$('#edit').scrollTop=0
+}
+const idx=x=>p.files.indexOf(x),fileIcon=x=>/\.(svg|jpg|png|webp|jpeg)$/i.test(x.name)?'photo':x.name.endsWith('.js')?'code':'file'
+const issue=()=>p.files.find(x=>x.text.includes('const title ='))
+const changed=()=>p.files.filter(x=>x.base!==x.text)
+function status(){
+ html('.status',b('branch','git',esc(p.branch))+b('panel:Problems','warn',+!!issue())+sp+'<span id="cursor">Ln 1, Col 1</span> '+({js:'JavaScript',css:'CSS',html:'HTML',json:'JSON',md:'Markdown',ts:'TypeScript'}[f?.name.split('.').pop()]||'Text')+b('limit','','38%')+b('console','term',running?'Running':'Idle',running?'ok':''))
+}
+function tree(){
+ let s='<div class="row"><b class="grow">'+panel+'</b>'+i('palette','search','Command palette · Ctrl+K')+'</div>'
+ if(panel==='Files'){
+ s+='<div class="line">'+b('quick','search','Ctrl P','small grow','Quick open')+i('file','plus','New file')+i('folder','folder','New folder')+i('upload','share','Upload files')+'</div>'
+ const folders=[...new Set([...p.folders,...p.files.map(x=>x.name.split('/').slice(0,-1).join('/')).filter(Boolean)])]
+ s+=join([...folders,''],dir=>(dir?b('fold:'+folders.indexOf(dir),'folder',esc(dir)+sp+icon(folded.has(dir)?'right':'down'),'wide'):'')+(folded.has(dir)?'':join(p.files.filter(x=>x.name.split('/').slice(0,-1).join('/')===dir),x=>'<div class="row '+(x===f?'on':'')+'" style="padding-left:'+(dir?12:0)+'px">'+b('fileOpen:'+idx(x),fileIcon(x),'<span class="cut">'+esc(x.name.split('/').pop())+'</span>','wide grow')+(x.dirty?'•':'')+i('fileMenu:'+idx(x),'more','File menu for '+x.name)+'</div>')))
+ p.dirs=folders
+ }else if(panel==='Search in files')s+='<input id="grep" type="search" placeholder="Search in files…"><div id="hits"></div>'
+ else if(panel==='Problems')s+=issue()?b('fileOpen:'+idx(issue()),'warn',esc(issue().name)+' · Unused title','wide')+b('fix','spark','Auto fix','chip'):'<p>No problems found</p>'
+ else if(panel==='Tools')s+=join(['palette','quick','terminal','console','preview','settings','history','publish'],a=>b(a,commands[a][0],commands[a][1],'wide'))
+ else {
+ s+=b('branch','git',esc(p.branch)+sp+icon('down'),'wide')+b('newBranch','plus','New branch','wide')
+ for(let stage of [true,false]){
+ let list=changed().filter(x=>!!x.stage===stage)
+ s+='<p>'+(stage?'Staged':'Unstaged')+' · '+list.length+'</p>'+join(list,x=>'<div class="row">'+b('diff:'+idx(x),'file',esc(x.name),'wide grow')+i('stage:'+idx(x),stage?'minus':'plus',stage?'Unstage':'Stage')+'</div>')
+ }
+ s+='<textarea id="commit" class="field" placeholder="Commit message">'+esc(p.message||'')+'</textarea><div class="line">'+b('suggest','spark','Suggest')+b('commit','check','Commit','primary')+'</div>'+b('connect','git',(p.connected?'Disconnect':'Connect')+' GitHub','wide')
+ if(p.connected)s+=b('push','up','Push','wide')+b('pull','download','Pull','wide')+b('pr','open','Open pull request','wide')+b('auto',p.auto?'select':'stop','Auto-push','wide')
+ }
+ html('#panel',s)
+}
+const commands={
+ save:['disk','Save · Ctrl+S'],undo:['undo','Undo'],redo:['redo','Redo'],format:['format','Format'],find:['search','Find and replace'],wrap:['wrap','Word wrap'],minus:['minus','Zoom out'],plus:['plus','Zoom in'],split:['side','Split view'],history:['clock','File history'],settings:['settings','Editor settings'],ask:['spark','Ask AI about selection'],ghost:['ghost','Ghost-text completion'],terminal:['term','Terminal'],console:['screen','Console'],quick:['file','Quick open · Ctrl+P'],palette:['search','Command palette · Ctrl+K'],preview:['screen','Preview'],publish:['share','Publish'],run:['play','Run / Stop'],rerun:['rotate','Re-run'],file:['plus','New file'],folder:['folder','New folder'],upload:['share','Upload files'],ai:['spark','Toggle AI'],theme:['moon','Toggle theme']}
+function editor(){
+ html('#editor','<div class="line" style="padding:0;background:var(--paper)">'+i('left','left','Scroll tabs left')+'<div id="tabs" class="grow">'+join(tabs,x=>'<div class="tab '+(x===f?'selected':'')+'">'+b('fileOpen:'+idx(x),fileIcon(x),esc(x.name))+'<span id="dot'+idx(x)+'">'+(x.dirty?'•':'')+'</span>'+i('tab:'+idx(x),'x','Close '+x.name)+'</div>')+'</div>'+i('right','right','Scroll tabs right')+'</div>'+
+ '<div class="strip" id="tools">'+join(Object.keys(commands).slice(0,14),(a,j)=>([3,6,9,11,13].includes(j)?'<span class="divider"></span>':'')+i(a,...commands[a],{wrap,split,ghost}[a]?'on':''))+'</div>'+
+ (!f?'<div class="grow pad">'+b('quick','file','Open file')+b('file','plus','New file')+'</div>':fileIcon(f)==='photo'?'<div class="grow scroll col"><div id="image">'+(f.image?'<img style="max-width:100%" src="'+f.image+'">':art(p.n))+'<p>'+esc(f.name)+'</p></div></div>':
+ (find?'<div class="line"><input class="field grow" id="find" placeholder="Find"><input class="field grow" id="replace" placeholder="Replace">'+i('next','down','Find next')+b('replace','','Replace all')+i('find','x','Close find')+'</div>':'')+
+ '<div id="source" style="--size:'+size+'px" class="grow '+(wrap?'wrap':'')+'"><pre id="paint"></pre><textarea id="edit" aria-label="Code editor" spellcheck="false" autocapitalize="off">'+esc(f.text)+'</textarea></div>')+
+ '<div class="line small" id="lint"></div><div id="bottom" class="col" hidden></div><div class="mobile line">'+b('moveUp','up','Line')+b('moveDown','down','Line')+b('outdent','left','Outdent')+b('indent','right','Indent')+'</div>')
+ $('.selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ paint();output()
+}
+function paint(){
+ const e=$('#edit')
+ if(e){
+ let data=esc(e.value).split('\n')
+ html('#paint',join(data,(line,j)=>'<i>'+(j+1)+'</i>'+line.replace(/(\/\/.*|&quot;.*?&quot;|'[^']*'|\b(?:const|let|import|export|from|function|return|for|of|class|true|false)\b|&lt;\/?\w+|\b\d+\b|\w+(?=\())/g,m=>'<span class="'+(m.startsWith('//')?'sub':/^('|&quot;)/.test(m)?'str':/^(\d|render|query|create|append)/.test(m)?'num':'kw')+'">'+m+'</span>')+(ghost&&j===data.length-1&&!line&&e.value.endsWith('\n')?'<span style="opacity:.35">// Add a new entry</span>':'')+'\n'))
+ e.onscroll=()=>{$('#paint').scrollTop=e.scrollTop;$('#paint').scrollLeft=e.scrollLeft};e.onscroll()
+ }
+ html('#lint',(issue()&&issue()===f?icon('warn')+'Unused variable “title”'+b('fix','spark','Auto fix','ok'):icon('check')+'No issues')+sp+b('console','','Console')+b('terminal','term','Terminal'))
+}
+function edit(text){
+ if(!f)return
+ ;(f.undo??=[]).push(f.text);f.redo=[];setText(text)
+}
+function setText(text){
+ f.text=text;f.dirty=text!==f.saved
+ let e=$('#edit')
+ if(e&&e.value!==text)e.value=text
+ if(e)$('#dot'+idx(f)).textContent=f.dirty?'•':''
+ tree();status();if($('#editor'))paint()
+}
+function output(){
+ if(!$('#bottom'))return
+ $('#bottom').hidden=!bottom
+ if(!bottom)return
+ html('#bottom','<div class="line">'+b('console','','Console',bottom==='console'?'on':'')+b('terminal','term','Terminal',bottom==='terminal'?'on':'')+sp+i('clear','trash','Clear')+i('hideOutput','x','Close output')+'</div><div class="scroll grow pad mono" id="logs">'+esc((bottom==='console'?logs:terminal).join('\n'))+(bottom==='terminal'?'<div class="row ok">$ <input class="grow" id="term" placeholder="Enter command"></div>':'')+'</div>')
+ $('#logs').scrollTop=$('#logs').scrollHeight;$('#term')?.focus()
+}
+const devices=[['Responsive',0,0],['Phone 14',390,844],['Phone mini',375,812],['Tablet',768,1024],['Desktop',1280,800]]
+function view(){
+ let [label,w,h]=devices[device];if(angle)[w,h]=[h,w]
+ html('#preview','<div class="line flow">'+b('device','screen',label+icon('down'))+b('dimensions','',w?w+' × '+h:'Fit','small')+i('angle','rotate','Rotate')+i('out','minus','Zoom out')+zoom+'%'+i('in','plus','Zoom in')+sp+i('reload','rotate','Reload')+i('full','full','Full screen')+i('closePreview','x','Close preview')+'</div><div class="stage"><div class="site" style="zoom:'+zoom+'%;width:'+(w?w+'px':'100%')+';height:'+(h?h+'px':'100%')+'">'+(p.files.length?'<div class="pad">FIELD NOTES &nbsp; / &nbsp; 01</div>'+art(p.n)+'<h2>'+esc(p.files.find(x=>x.name==='index.html')?.text.match(/<h1>(.*?)<\/h1>/)?.[1]||p.name)+'</h2><p>North ridge · October 12</p><p>First frost on the boardwalk.</p>':'Empty project')+'</div></div>')
+}
+function diffBody(old,next){
+ let a=old.split('\n'),c=next.split('\n')
+ return '<pre class="diff del">'+esc(a.filter((l,j)=>l!==c[j]).map(l=>'− '+l).join('\n'))+'</pre><pre class="diff">'+esc(c.filter((l,j)=>l!==a[j]).map(l=>'+ '+l).join('\n'))+'</pre>'
+}
+function assistant(){
+ let x=p.files.find(y=>y.name.endsWith('.css'))
+ html('#ai','<div class="line">'+icon('spark')+'<b>Kyber</b>'+sp+limit+i('chats','clock','Chat history')+i('newChat','plus','New chat')+i('ai','x','Hide AI')+'</div><div id="feed" class="scroll grow">'+
+ (chat.sample?'<div class="question">Refresh the trail cards and check the layout on mobile.</div>':'')+
+ join(chat.msg,m=>'<div class="question">'+esc(m)+'</div>')+
+ (!chat.sample&&!chat.msg.length?'<p>What should we work on?</p>':
+ '<b class="row">'+logo+'Kyber '+(chat.started||chat.sample?'· Agent':'')+'</b>'+
+ (chat.started||chat.sample?'<div class="card"><b>Plan · '+(chat.applied?2:1)+'/3</b><p class="row ok">'+icon('check')+'Review project files</p><p class="row">'+icon(chat.applied?'check':'code')+'Update the layout</p><p class="row">'+icon('clock')+'Verify on mobile</p><hr style="border:0;border-top:1px solid var(--line)"><p class="row">'+icon('team')+'Design agent'+sp+'<small class="ok">Done</small></p><div class="row">'+icon('team')+'Test agent'+sp+'<small>'+(chat.busy?chat.permission?'Running':'Waiting':'Stopped')+'</small></div></div><small>Currently working on · '+(chat.busy?'Mobile layout':'Paused')+'</small>':'<p>I can help review the layout. Select a file or highlight code for more context.</p>')+
+ (x&&(chat.sample||chat.started)?'<div class="card"><b class="row">'+icon('file')+esc(x.name)+sp+'<small>+1 −1</small></b>'+diffBody('  padding: 24px;','  padding: 16px;')+'<div class="row">'+b('apply','check',chat.applied?'Applied':'Apply','primary')+b('revert','undo',chat.reverted?'Reverted':'Revert','chip')+'</div></div>':'')+
+ (chat.busy&&!chat.permission?'<div class="card"><b>Allow terminal command?</b><pre class="pad">npm test</pre><div class="row flow">'+b('once','','Allow once','primary')+b('always','','Always allow','chip')+b('deny','','Deny')+'</div></div>':chat.permission?'<p>'+esc(chat.permission)+'</p>':''))+
+ '</div><footer><div class="row flow small">'+b('context','','◔ 12.8k / 128k','small','Context · 10% used')+sp+(chat.queue.length?b('queue','clock',chat.queue.length+' queued','chip'):'')+(chat.busy?b('stop','stop','Stop','small'):'')+'</div>'+composer()+'</footer>')
+}
+function newProject(name,data){let x=project(name,0,'Local',data);projects.unshift(x);openProject(x)}
+function upload(mode){
+ let input=document.createElement('input');input.type='file';input.multiple=true;input.webkitdirectory=mode==='local'
+ input.onchange=async()=>{
+ let data=Object.create(null)
+ for(let file of input.files){
+ let name=file.webkitRelativePath.split('/').slice(1).join('/')||file.name
+ if(mode==='attach'){attachments.push(name);continue}
+ data[name]=file.type.startsWith('image/')?'':await file.text()
+ }
+ if(mode==='upload')for(let [name,text] of Object.entries(data)){if(!p.files.some(x=>x.name===name))p.files.push({name,text,base:'',saved:text,history:[text]})}
+ else if(mode!=='attach')newProject(input.files[0]?.webkitRelativePath.split('/')[0]||'Uploaded project',data)
+ if(mode!=='attach')for(let file of input.files)if(file.type.startsWith('image/')){let x=p.files.find(x=>x.name===(file.webkitRelativePath.split('/').slice(1).join('/')||file.name));if(x)x.image=URL.createObjectURL(file)}
+ render()
+ };input.click()
+}
+function picker(quick){
+ modal(quick?'Quick open':'Command palette','<input type="search" id="filter" placeholder="'+(quick?'Search file names…':'Search commands…')+'"><div id="matches"></div>')
+ $('#filter').oninput=()=>html('#matches',join(quick?p.files:Object.keys(commands),(x,j)=>{
+ let [k,label]=quick?[fileIcon(x),x.name]:commands[x]
+ return label.toLowerCase().includes($('#filter').value.toLowerCase())?b(quick?'fileOpen:'+j:x,k,esc(label),'wide'):''
+ })||'No results')
+ $('#filter').oninput()
+}
+function showPanel(name){panel=name;hiddenSide=false;render();if(phone.matches)drawer(true);$('#grep')?.focus()}
+function send(){
+ let q=draft.trim();if(!q&&!attachments.length){$('#draft').focus();return}
+ q=[q,...attachments].join(' ')
+ function start(){
+ if(!p)newProject(q.slice(0,32),{})
+ if(chat.busy)chat.queue.push(q)
+ else{chat.msg.push(q);chat.title=q.slice(0,32);chat.started=agent;chat.busy=agent;chat.permission=p.allow?'Always allowed':''}
+ draft='';attachments=[];ai=true;if(phone.matches)preview=false;render();$('#feed').scrollTop=$('#feed').scrollHeight
+ }
+ if(agent&&!chat?.busy)modal('Start Agent?',esc(q)+'<p>Review files, implement changes and test with a team of agents.</p><b>'+$('#estimate').textContent+'</b>','Confirm and start',start)
+ else start()
+}
+function run(){
+ running=true;bottom='console';logs.push('› Starting '+p.name,'✓ Ready · Preview available');preview=split=!phone.matches;ai=false;render()
+}
+function action(key){
+ const [a,v]=key.split(':'),j=Number(v),x=p?.files[j],pr=projects[j],e=$('#edit')
+ if(dialog.open)dialog.close()
+ switch(a){
+ case 'close':return
+ case 'ok':return modalAction?.($('#value')?.value.trim())
+ case 'choice':return modalAction(j)
+ case 'hide':drawer(false);return
+ case 'side':if(phone.matches)return drawer(!document.body.classList.contains('drawer'));hiddenSide=!hiddenSide;break
+ case 'theme':document.documentElement.dataset.theme=document.documentElement.dataset.theme?'':'dark';break
+ case 'account':return modal('Field Studio','Pro · Wallet ฿840'+b('theme','moon','Toggle theme','wide')+b('limit','clock','Monthly usage','wide'))
+ case 'limit':return modal('Monthly limit','<meter style="width:100%" value=".38"></meter><p>38% used · 62% remaining</p>')
+ case 'context':return modal('Context window','12.8k of 128k tokens used · 10%')
+ case 'chat':return modal('Chat','This mockup covers the Code workspace.'+b('home','code','Code projects','wide'))
+ case 'home':p=f=chat=null;draft='';attachments=[];hiddenSide=false;break
+ case 'search':drawer(false);$('#search').focus();return
+ case 'projects':return modal('Projects',b('home','grid','All projects','wide')+b('new','plus','New project','wide')+join(projects,(y,k)=>b('open:'+k,'folder',esc(y.name),'wide')))
+ case 'open':return openProject(pr)
+ case 'project':return modal(pr.name,b('renameProject:'+j,'edit','Rename','wide')+b('deleteProject:'+j,'trash','Delete','wide'))
+ case 'renameProject':return ask('Rename project','Project name',pr.name,'Rename',name=>{pr.name=name||pr.name;render()})
+ case 'deleteProject':return modal('Delete project?',esc(pr.name),'Delete',()=>{projects.splice(j,1);render()})
+ case 'new':return modal('New project',b('empty','plus','Empty project','wide')+b('repo','git','From a GitHub repo','wide')+b('local','folder','From a local folder','wide')+b('files','share','Upload files','wide'))
+ case 'empty':return ask('Empty project','Project name','Untitled project','Create',name=>newProject(name||'Untitled',{}))
+ case 'repo':return ask('Import from GitHub','Repository URL','github.com/field-studio/stillwater','Import',url=>{let y=project(url.split('/').pop()||'Repository',0,'GitHub');projects.unshift(y);openProject(y)})
+ case 'local':case 'files':case 'upload':case 'attach':return upload(a)
+ case 'mobile':if(!j)return showPanel('Files');ai=j===3;preview=j===2;split=full=false;break
+ case 'panel':return showPanel(v)
+ case 'fold':{let d=p.dirs[j];folded.has(d)?folded.delete(d):folded.add(d);return tree()}
+ case 'quick':case 'palette':return picker(a==='quick')
+ case 'fileOpen':return openFile(x)
+ case 'file':case 'folder':case 'renameFile':return ask(a==='file'?'New file':a==='folder'?'New folder':'Rename file','Name or path',x?.name||(a==='folder'?'':'untitled.js'),a==='renameFile'?'Rename':'Create',name=>{
+ if(!name||p.files.some(y=>y.name===name)||p.dirs?.includes(name))return toast('Choose a unique name')
+ if(a==='folder'){p.folders.push(name);return showPanel('Files')}
+ let y=x||{text:'',base:null,saved:'',history:['']};y.name=name;if(!x)p.files.push(y);openFile(y)
+ })
+ case 'fileMenu':return modal(x.name,b('renameFile:'+j,'edit','Rename','wide')+b('history:'+j,'clock','History','wide')+b('deleteFile:'+j,'trash','Delete','wide'))
+ case 'deleteFile':return modal('Delete file?',esc(x.name),'Delete',()=>{p.files.splice(j,1);action('tab:'+j)})
+ case 'tab':tabs=tabs.filter(y=>y!==x);if(x===f)return openFile(tabs.at(-1));break
+ case 'history':{let y=x||f;if(!y)return toast('Open a file first');return modal(y.name+' · History',join(y.history,(t,k)=>b('version:'+idx(y)+'-'+k,'clock','Version '+(k+1)+' · '+t.length+' characters','wide')))}
+ case 'version':{let [n,k]=v.split('-'),y=p.files[n];return modal('Version '+(+k+1),'<pre>'+esc(y.history[k])+'</pre>','Restore',()=>{openFile(y);edit(y.history[k])})}
+ case 'left':case 'right':return $('#tabs').scrollBy({left:a==='left'?-180:180})
+ case 'save':if(f){f.history.push(f.text);f.saved=f.text;f.dirty=false;toast('Saved '+f.name)}break
+ case 'undo':case 'redo':if(f?.[a]?.length){(f[a==='undo'?'redo':'undo']??=[]).push(f.text);setText(f[a].pop())}return
+ case 'format':if(f){let depth=0;edit(f.text.split('\n').map(l=>{l=l.trim();if(l.startsWith('}'))depth=Math.max(0,depth-1);let line='  '.repeat(depth)+l;if(l.endsWith('{'))depth++;return line}).join('\n'));toast('Formatted '+f.name)}return
+ case 'find':find=!find;render();$('#find')?.focus();return
+ case 'next':{let q=$('#find').value,n=e.value.indexOf(q,e.selectionEnd);if(n<0)n=e.value.indexOf(q);if(n<0)return toast('No match');e.focus();e.setSelectionRange(n,n+q.length);return}
+ case 'replace':if($('#find').value)edit(e.value.split($('#find').value).join($('#replace').value));return
+ case 'wrap':wrap=!wrap;break
+ case 'ghost':ghost=!ghost;toast('Ghost text '+(ghost?'enabled':'disabled'));break
+ case 'minus':case 'plus':size=Math.min(22,Math.max(10,size+(a==='plus'?1:-1)));break
+ case 'settings':return modal('Editor settings','<label>Font size · '+size+' px<input id="font" type="range" min="10" max="22" value="'+size+'"></label>'+b('wrap',wrap?'select':'stop','Word wrap','wide')+b('ghost',ghost?'select':'stop','Ghost-text completion','wide'),'Done',()=>render())
+ case 'ask':draft='Explain '+(selection||f?.name||'this project')+' ';ai=true;if(phone.matches)preview=false;render();$('#draft').focus();return
+ case 'fix':{let y=issue();if(y){openFile(y);edit(y.text.replace(/const title = .*\n?/,''))}return}
+ case 'indent':case 'outdent':case 'moveUp':case 'moveDown':{
+ if(!e)return
+ let lines=e.value.split('\n'),n=e.value.slice(0,e.selectionStart).split('\n').length-1
+ if(a==='indent')lines[n]='  '+lines[n]
+ else if(a==='outdent')lines[n]=lines[n].replace(/^ {1,2}/,'')
+ else{let k=n+(a==='moveUp'?-1:1);if(lines[k]===undefined)return;[lines[k],lines[n]]=[lines[n],lines[k]];n=k}
+ edit(lines.join('\n'));e.focus();e.selectionStart=e.selectionEnd=lines.slice(0,n+1).join('\n').length;return}
+ case 'run':if(!running)return run();running=false;logs.push('Process stopped');break
+ case 'rerun':return run()
+ case 'terminal':case 'console':bottom=a;preview=phone.matches?false:preview;split=preview;if(phone.matches)ai=false;render();$('#term')?.focus();return
+ case 'clear':if(bottom==='terminal')terminal=[];else logs=[];return output()
+ case 'hideOutput':bottom='';return output()
+ case 'preview':preview=!preview;full=split=false;if(phone.matches)ai=false;break
+ case 'split':preview=split=!split;if(preview)ai=false;break
+ case 'closePreview':preview=full=split=false;break
+ case 'device':case 'dimensions':return choices('Device model',devices.map(([m,w,h])=>m+(w?' · '+w+' × '+h:'')),(_,k)=>{device=k;angle=false;view()})
+ case 'angle':if(!device)device=1;angle=!angle;return view()
+ case 'in':case 'out':zoom=Math.max(25,Math.min(200,zoom+(a==='in'?10:-10)));return view()
+ case 'full':full=!full;return view()
+ case 'reload':view();return toast('Preview reloaded')
+ case 'publish':return modal('Publish project?',esc(p.name)+' · Demo deployment','Publish',()=>toast('Published to the demo workspace'))
+ case 'branch':return modal('Switch branch',join(p.branches,(y,k)=>b('switch:'+k,y===p.branch?'check':'git',esc(y),'wide'))+b('newBranch','plus','New branch','wide'))
+ case 'switch':p.branch=p.branches[j];break
+ case 'newBranch':return ask('New branch','Branch name','','Create',name=>{if(name){if(!p.branches.includes(name))p.branches.push(name);p.branch=name;render()}})
+ case 'stage':x.stage=!x.stage;return tree()
+ case 'diff':return modal(x.name,diffBody(x.base||'',x.text)+'<div class="row">'+b('discard:'+j,'trash','Discard','chip')+b('stageDiff:'+j,'check','Apply','primary')+'</div>')
+ case 'stageDiff':x.stage=true;break
+ case 'discard':x.text=x.saved=x.base||'';x.dirty=x.stage=false;break
+ case 'suggest':p.message='Update '+changed().filter(y=>y.stage).map(y=>y.name).join(', ');return tree()
+ case 'commit':{let list=changed().filter(y=>y.stage);if(!list.length||!p.message?.trim())return toast('Stage files and enter a commit message');for(let y of list){y.base=y.saved=y.text;y.stage=y.dirty=false}p.message='';toast(p.auto&&p.connected?'Committed and pushed':'Committed to '+p.branch);break}
+ case 'connect':p.connected=!p.connected;return tree()
+ case 'auto':p.auto=!p.auto;return tree()
+ case 'push':return choices('Push to remote branch',p.branches.map(y=>'origin/'+y),name=>toast('Pushed to '+name))
+ case 'pull':return toast('Already up to date')
+ case 'pr':return ask('Open pull request','Pull request title','Update '+p.branch,'Create',()=>toast('Pull request #12 opened'))
+ case 'ai':ai=!ai;if(phone.matches)preview=false;break
+ case 'model':return choices('Model',['Core','Pro','Fast'],y=>{model=y;render()})
+ case 'effort':return choices('Thinking effort',['Low','Medium','High'],y=>{effort=y;render()})
+ case 'agent':agent=!agent;break
+ case 'flags':return choices('Request flags',['Auto test','Read only','Plan first'],y=>{if(!p.flags.includes(y))p.flags.push(y);render()})
+ case 'removeFlag':p.flags.splice(j,1);break
+ case 'detach':attachments.splice(j,1);break
+ case 'send':return send()
+ case 'stop':chat.busy=false;break
+ case 'queue':return choices('Edit queued message',chat.queue,(_,k)=>{draft=chat.queue.splice(k,1)[0];render()})
+ case 'chats':return choices('Chat history',p.chats.map(y=>y.title),(_,k)=>{chat=p.chats[k];draft='';render()})
+ case 'newChat':chat={title:'New chat',msg:[],queue:[]};p.chats.unshift(chat);draft='';attachments=[];break
+ case 'once':case 'always':case 'deny':if(a==='always')p.allow=true;chat.permission={once:'Allowed once',always:'Always allowed',deny:'Permission denied'}[a];if(a==='deny')chat.busy=false;break
+ case 'apply':case 'revert':{let y=p.files.find(y=>y.name.endsWith('.css'));chat.applied=a==='apply';chat.reverted=!chat.applied;y.text=chat.applied?y.text.replace('24px','16px'):y.text.replace('16px','24px');y.dirty=y.text!==y.saved;toast(chat.applied?'Changes applied':'Changes reverted');break}
+ }
+ render()
+}
+document.addEventListener('click',ev=>{let el=ev.target.closest('[data-act]');if(el)action(el.dataset.act)})
+document.addEventListener('input',({target:t})=>{
+ switch(t.id){
+ case 'draft':draft=t.value;break
+ case 'commit':p.message=t.value;break
+ case 'search':results(t.value);break
+ case 'font':size=+t.value;t.parentNode.firstChild.textContent='Font size · '+size+' px';$('#source')?.style.setProperty('--size',size+'px');break
+ case 'edit':edit(t.value);break
+ case 'grep':html('#hits',join(p.files.filter(y=>y.text.toLowerCase().includes(t.value.toLowerCase())),y=>b('fileOpen:'+idx(y),'file',esc(y.name),'wide'))||'No matches')
+ }
+})
+document.addEventListener('selectionchange',()=>{
+ let e=$('#edit');if(!e||document.activeElement!==e)return
+ pos=e.selectionStart;selection=e.value.slice(pos,e.selectionEnd)
+ let lines=e.value.slice(0,pos).split('\n')
+ $('#cursor').textContent='Ln '+lines.length+', Col '+(lines.at(-1).length+1)
+})
+document.addEventListener('keydown',ev=>{
+ let t=ev.target,k=ev.key
+ if(dialog.open){if(k==='Enter'&&t.tagName==='INPUT'){ev.preventDefault();dialog.querySelector('#matches button,[data-act=ok]')?.click()}return}
+ if(k==='Escape'){drawer(false);if(full)action('full');else if(find&&$('#find'))action('find');return}
+ if(p&&(ev.ctrlKey||ev.metaKey)){
+ let cmd={p:'quick',k:'palette',s:'save',f:'find'}[k.toLowerCase()]
+ if(cmd){ev.preventDefault();action(cmd);return}
+ }
+ if(k==='Enter'&&t.id==='term'){
+ let cmd=t.value.trim();terminal.push('$ '+cmd,cmd==='ls'?p.files.map(y=>y.name).join('  '):cmd==='pwd'?'/workspace':cmd==='npm test'?'3 tests passed':cmd==='git status'?changed().length+' changes':'Demo shell · try ls, pwd, git status or npm test');output()
+ }
+ if(k==='Enter'&&!ev.shiftKey&&t.id==='draft'){ev.preventDefault();send()}
+})
+phone.onchange=()=>{if(phone.matches)ai=false;render()}
+$('#account').insertAdjacentHTML('beforeend',icon('down'))
+render()
+</script>
+</body>
+</html>
