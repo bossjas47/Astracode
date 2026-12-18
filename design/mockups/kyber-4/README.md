@@ -33,3 +33,11 @@ Built by `build4.py` with `extra4.css`: `blog.html` (articles and "What's new" w
 - `status.json` is a snapshot of the public `/api/status` taken on 18 Dec 2026. The page renders it as is.
 - Blog, roadmap, changelog and gallery are empty on the live site today, so those pages show sample content with a "Sample" tag. The "Design preview" bar switches to the empty state.
 - Security and terms are English translations of the Thai text in `astracode/public/pages.js` and `app.js`. They have not had a legal review.
+
+## Chat
+
+`chat.html`, built by `build5.py` with `extra5.css`. A full-screen app layout, with no site header or footer.
+
+- The dashed "New / Chat / Canvas" switch in the top bar is a design-preview control. It is not part of the product.
+- Sending a message streams a fixed sample answer. No model is called.
+- Chat titles, token figures and the Pomodoro artifact are samples.
