@@ -314,6 +314,11 @@ test('ultra fast: fast:true sends the request to the fast lane row and bills by 
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi again', model_id: slow.id, fast: true } }));
   assert.deepEqual(hits.filter(h => /^g-/.test(h)).slice(0, 2), ['g-slow', 'g-fast']);
   assert.deepEqual(t.DB.raw.prepare('SELECT model_id FROM usage WHERE user_id=? ORDER BY id').all(u.id).map(r => r.model_id).slice(0, 2), [slow.id, fast.id]);
+  const lax = addModel(t.DB, { name: 'G Lax', base_url: fm.url, api_model: 'g-lax' }); t.DB.raw.prepare('UPDATE models SET lax_id=? WHERE id=?').run(lax.id, slow.id); t.DB.raw.prepare('INSERT INTO plan_models (plan_id,model_id) VALUES (?,?)').run(both.id, lax.id);
+  assert.equal((await allowedModels(t.env, both.id)).find(m => m.id === slow.id).lax_id, lax.id);
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'third', model_id: slow.id, lane: 'lax' } }));
+  assert.equal(hits.filter(h => /^g-/.test(h)).at(-1), 'g-lax');
+  assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'no lane', model_id: fast.id, lane: 'lax' } })).status, 403, 'a model without that lane says so instead of answering on the normal lane');
   t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(only.id, u.id);
   const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, fast: true } });
   fm.close();

@@ -3,7 +3,7 @@ import { pdfText } from './pdftext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { LANES, hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletAdd, walletPrice } from './billing.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
@@ -995,9 +995,11 @@ export async function chat(req, env, u, ctx) {
   let [plan, mPre] = await Promise.all([planOf(env, u), autoPick ? null : modelQ(b.model_id)]);
   if (autoPick) b.model_id = await autoModel(env, plan, u, { text, images, files, effort, regenerate: b.regenerate, code: !!b.project_id });
   let mRow = autoPick ? await modelQ(b.model_id) : mPre;
-  if (b.fast && mRow?.fast_id && mRow.fast_id !== mRow.id) { // Ultra fast: สลับไปแถวช่องเร็ว คิดลิมิตตามตัวคูณของแถวนั้น · ช่องเร็วปิดหรือไม่อยู่ในแพลน = บอกตรง ๆ ไม่แอบหัก Wallet
-    const f = await modelQ(mRow.fast_id);
-    if (!f || !(await env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, f.id).first())) return err('Ultra fast ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403);
+  const laneCol = LANES[b.lane] || (b.fast ? LANES.fast : null), laneId = laneCol && mRow?.[laneCol]; // ช่องพิเศษ: Ultra fast / ปฏิเสธน้อยลง · ทีละช่อง (แถวหนึ่ง = ช่องหนึ่ง)
+  if (laneCol && mRow && !laneId) return err('โมเดลนี้ไม่มีช่องที่เลือก', 403);
+  if (laneId && laneId !== mRow.id) { // สลับไปแถวของช่องนั้น คิดลิมิตตามตัวคูณของแถวนั้น · ช่องปิดหรือไม่อยู่ในแพลน = บอกตรง ๆ ไม่แอบหัก Wallet
+    const f = await modelQ(laneId);
+    if (!f || !(await env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, f.id).first())) return err('ช่องนี้ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403);
     mRow = f; b.model_id = f.id;
   }
   if (mRow && plan?._subs?.length) plan = await pickBucket(env, u, plan, mRow.id, b.sub_id); // หลายแพลน: หักจากใบที่ผู้ใช้เลือก/ใบหลัก/ใบที่ว่าง

@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS models (
   note TEXT NOT NULL DEFAULT '',            -- คำอธิบายในหน้าราคา
   fallback_id INTEGER,                      -- โมเดลสำรองเมื่อตัวนี้ล่ม
   fast_id INTEGER,                          -- แถวช่อง Ultra fast ของโมเดลเดียวกัน (ว่าง = ไม่มี)
+  lax_id INTEGER,                           -- แถวช่องปฏิเสธน้อยลงของโมเดลเดียวกัน (ว่าง = ไม่มี)
   promo_pct REAL, promo_start INTEGER, promo_end INTEGER, -- โปรลดราคา % ช่วงเวลา (unix ms)
   cap_pct INTEGER NOT NULL DEFAULT 0,       -- เพดานโมเดลนี้เป็น % ของงบสัปดาห์ (0 = ไม่จำกัด) เช่น Opus 50
   use_mult REAL, cost_x REAL, promo_mult REAL,           -- ตัวคูณหน่วยลิมิต (ว่าง = 1) / ช่วงโปร

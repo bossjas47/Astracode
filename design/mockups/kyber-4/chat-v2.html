@@ -250,7 +250,7 @@ footer{padding-bottom:6px}
 .ultra #box{border-color:var(--accent)}
 .ultra #send{background:var(--accent);color:var(--surface)}
 .ultra #bar .model svg:first-child{display:block;color:var(--accent);fill:currentColor}
-.ultra .lane svg{fill:currentColor}
+.ultra .lane[data-act=lane] svg{fill:currentColor}
 @media(prefers-reduced-motion:no-preference){
  #box{transition:border-color .16s}
  .lane i:before{transition:transform .14s}
@@ -267,13 +267,46 @@ footer{padding-bottom:6px}
  }
 }
 @media(prefers-reduced-motion:reduce){.lane,#send{transition:none}}
+/* Fewer refusals */
+:root{--cool:#176d80}
+[data-theme=dark]{--cool:#83d6e6}
+.fewer #bar .model svg:first-child{display:block;color:var(--cool);width:16px;height:16px}
+.fewer #box{border-color:var(--cool)}
+.fewer #send,#laneConfirm [data-act=acceptFewer]{background:var(--cool);color:var(--surface)}
+.lane[data-act=fewer][aria-checked=true],#fewerPreview .on{
+ color:var(--cool);border-color:var(--cool);background:color-mix(in srgb,var(--cool) 8%,var(--surface))
+}
+.lane[data-act=fewer][aria-checked=true] i{background:var(--cool)}
+.lane i{flex:none}
+:is(#bar,.menu) .lane[aria-disabled]{display:grid;grid-template-columns:auto 1fr auto;row-gap:0;padding-block:5px}
+:is(#bar,.menu) .lane>em{grid-column:2/4}
+@container(min-width:961px){#bar:has(.lane){gap:5px;padding-inline:12px}}
+#bar .lane{flex:none}
+#laneConfirm{padding:10px 12px;margin-bottom:8px;border-radius:14px;background:var(--wash);font-size:13px;line-height:1.5}
+#laneConfirm button{flex:none;font-weight:600;padding:8px 12px}
+#fewerPreview{gap:2px;color:var(--muted);font-size:11px}
+#fewerPreview button{padding:4px 6px}
+#fewerPreview span{margin-right:4px}
+@media(prefers-reduced-motion:no-preference){
+ .fewer #box{animation:settle 300ms ease-out}
+ @keyframes settle{from{box-shadow:0 0 0 4px color-mix(in srgb,var(--cool) 18%,transparent)}}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@container(max-width:1140px){
+ #bar:has(.lane) .desktop{display:none}
+}
 @container(max-width:960px){
  #bar .lane{display:none}
- #thumbLane:not(:empty){display:flex;justify-content:end;margin-top:6px}
- #thumbLane .lane{min-height:44px;gap:10px;padding-inline:13px}
- #thumbLane .lane:not([aria-disabled]) span{flex-direction:row;align-items:center;gap:9px}
+ #thumbLane:not(:empty){display:flex;gap:6px;justify-content:end;margin-top:6px}
+ #thumbLane .lane{min-height:46px;gap:5px;padding:6px 7px;flex:1 1 0;max-width:205px}
+ #thumbLane .lane[aria-disabled]{flex-wrap:wrap;row-gap:1px}
+ #thumbLane .lane>em{width:100%;text-align:center}
+ #laneConfirm{flex-wrap:wrap;justify-content:end;gap:5px}
+ #laneConfirm span{width:100%}
+ #laneConfirm button{min-height:44px}
 }
 @container(max-width:480px){
+ #bar:has(.lane) button{padding-inline:5px}
  #bar .model{max-width:none;white-space:nowrap;font-size:13px}
  #bar button{padding:6px}
  #bar [data-act=effort] svg:last-child{display:none}
@@ -300,6 +333,10 @@ footer{padding-bottom:6px}
 <section id="thread">
 <div id="scroll"><div class="wrap" id="messages"></div></div>
 <footer><div class="wrap">
+<div id="laneConfirm" class="row" role="group" aria-labelledby="laneTerms" hidden>
+<span id="laneTerms">This lane declines fewer requests. Kyber's terms still apply to what you make with it.</span>
+<button data-act="cancelFewer">Cancel</button><button data-act="acceptFewer" aria-describedby="laneTerms">Turn on</button>
+</div>
 <div id="box">
 <svg id="trace" aria-hidden="true"><rect width="100%" height="100%" rx="22" pathLength="100"/></svg>
 <button id="waiting" class="small accent" data-act="jumpDecision" hidden>Waiting for your answer</button>
@@ -312,7 +349,10 @@ footer{padding-bottom:6px}
 <option value="single">Single</option><option value="multi">Multi</option><option value="several">Several questions</option>
 <option value="typing">Typing own</option><option value="answered">Answered</option><option value="skipped">Skipped</option>
 </select></label>
-<div class="row" id="lanePreview" role="group" aria-label="Ultra fast preview"></div></div>
+<div class="row" id="lanePreview" role="group" aria-label="Ultra fast preview"></div>
+<div id="fewerPreview" class="row" role="group" aria-label="Fewer refusals preview">
+<span>Fewer refusals</span><button data-act="previewFewer">On</button><button data-act="previewConfirm">First use</button><button data-act="lockFewer">Locked</button>
+</div></div>
 </div></footer>
 </section>
 </main>
@@ -327,6 +367,7 @@ footer{padding-bottom:6px}
 <script>
 const $=s=>document.querySelector(s), html=(s,v)=>$(s).innerHTML=v
 const paths={
+ feather:'M3 21 16 8M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-3 3h-4l2 2-3 3Z',
 bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
 search:'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
 side:'M3 4h18v16H3z M9 4v16',chat:'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z',
@@ -457,13 +498,20 @@ const glyph=['web','book','spark','photo','plug','grid','think']
 const enabled=new Set([0,5])
 const models=['Auto','Fast','Deep','Summit','Lumen','Lumen Max','GPT Core','GPT Mini','GPT Lite'],prices=[1,.5,2,4,1.5,5,4,2,1]
 const lanes={'GPT Core':12.7,'GPT Mini':6}
-let ultra=false,locked=false
+const fewerRates={'GPT Core':4,'GPT Mini':1.5}
+let ultra=false,fewer=false,locked=false,fewerLocked=false,confirmed=false
+try{confirmed=sessionStorage.getItem('k4-fewer')==='1'}catch{}
 function laneSwitch(){
- if(!lanes[model])return ''
- const rate=prices[models.indexOf(model)]+'× → '+lanes[model]+'×'
- const reason=locked?'Unavailable on this plan':'Ultra fast'
- return `<button class="lane ${ultra?'on':''}" data-act="lane" role="switch" aria-checked="${ultra}" ${locked?'aria-disabled="true"':''} title="${reason} · Alt + U" aria-keyshortcuts="Alt+U" aria-label="Ultra fast, ${rate}${locked?', '+reason:''}">
- ${icon(locked?'lock':'bolt')}<span>Ultra fast<em>${rate}</em>${locked?'<em>'+reason+'</em>':''}</span><i aria-hidden="true"></i></button>`
+ function toggle(action,name,glyph,price,on,disabled){
+ if(!price)return ''
+ const rate=prices[models.indexOf(model)]+'× → '+price+'×'
+ const reason=disabled?'Not in this plan':''
+ const shortcut=action==='lane'?'aria-keyshortcuts="Alt+U"':''
+ return `<button class="lane ${on?'on':''}" data-act="${action}" role="switch" aria-checked="${on}" ${disabled?'aria-disabled="true"':''} ${shortcut} title="${reason||name}${shortcut?' · Alt + U':''}" aria-label="${name}, ${rate}${reason?', '+reason:''}">
+ ${icon(disabled?'lock':glyph)}<span>${name}<em>${rate}</em></span><i aria-hidden="true"></i>${reason?'<em>'+reason+'</em>':''}</button>`
+ }
+ return toggle('lane','Ultra fast','bolt',lanes[model],ultra,locked)+
+ toggle('fewer','Fewer refusals','feather',fewerRates[model],fewer,fewerLocked)
 }
 // Ultra fast sound: synthesized, no audio files. On = rising sweep with a rush of air, then a bright tick as the rim settles (matches the 680ms strike). Off = one short falling note.
 let sfx=true,actx
@@ -482,18 +530,30 @@ function laneSound(on){
   tone('sine',2093,2093,.6,.22,.5);tone('sine',3136,3136,.6,.16,.22)
  }catch{}
 }
-function setLane(on,replay){
- if(menu.hidden)menu.querySelector('.lane')?.remove()
- const was=ultra
- ultra=on && !!lanes[model] && !locked
+function setLane(next,replay=false){
+ if(menu.hidden)menu.querySelectorAll('.lane').forEach(el=>el.remove())
+ $('#laneConfirm').hidden=true
+ const was=ultra,hadFewer=fewer
+ ultra=next==='Ultra fast' && !!lanes[model] && !locked
+ fewer=next==='Fewer refusals' && !!fewerRates[model] && !fewerLocked
  document.body.classList.toggle('ultra',ultra)
+ document.body.classList.toggle('fewer',fewer)
  if(ultra!==was||(ultra&&replay))laneSound(ultra)
+ if((was&&fewer)||(hadFewer&&ultra))toast((was?'Ultra fast':'Fewer refusals')+' turned off. One lane at a time.')
  bar();estimate()
+}
+function focusLane(action){
+ for(const el of document.querySelectorAll('main [data-act="'+action+'"]'))if(el.offsetWidth)el.focus()
+}
+function confirmLane(){
+ $('#laneConfirm').hidden=false
+ $('[data-act=acceptFewer]').focus()
 }
 function chooseModel(next){
  model=next
- if(ultra&&!lanes[model])toast('Ultra fast turned off for '+model)
- setLane(ultra)
+ const active=ultra?'Ultra fast':fewer?'Fewer refusals':''
+ setLane(active)
+ if(active&&!ultra&&!fewer)toast(active+' turned off for '+model)
 }
 function toast(t){
  clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false
@@ -613,9 +673,12 @@ $('#account').insertAdjacentHTML('beforeend',icon('down'))
 html('dialog button',icon('x'))
 function bar(){
  html('#thumbLane',laneSwitch())
+ const lock=$('[data-act=lockFewer]')
+ lock.classList.toggle('on',fewerLocked)
+ lock.setAttribute('aria-pressed',fewerLocked)
  html('#lanePreview',btn('replayLane','rotate','Replay Ultra fast')+btn('laneSfx','voice','Sound '+(sfx?'on':'off'),sfx?'on':'').replace('<button','<button aria-pressed="'+sfx+'"')+btn('lockLane','lock','Locked',locked?'on':'').replace('<button','<button aria-pressed="'+locked+'"'))
  html('#bar',ib('expand','side','Open sidebar') .replace('<button','<button id="expand"')+
- btn('models',ultra?'bolt':'spark',model+icon('down'),'model','Choose model · '+model+(ultra?' · Ultra fast':''))+laneSwitch()+
+ btn('models',ultra?'bolt':fewer?'feather':'spark',model+icon('down'),'model','Choose model · '+model+(ultra?' · Ultra fast':fewer?' · Fewer refusals':''))+laneSwitch()+
  btn('effort','think','<span class="desktop">'+effort+'</span>'+icon('down'),'small','Thinking effort · '+effort)+
  '<span class="grow"></span>'+btn('usage','','<span class="meter"></span><span class="desktop">Monthly limit</span>38%','pill','Monthly limit used')+
  btn('context','', '<span class="meter" style="background:conic-gradient(var(--muted) 10%,var(--line) 0)"></span><span class="desktop">12.8k / 128k</span>','small','Context · 10% used')+
@@ -631,7 +694,7 @@ function controls(){
 }
 function estimate(){
  let n=32+Math.ceil(draft.value.length/4)+enabled.size*24
- $('#estimate').textContent='Estimated cost · '+n+' tokens · ฿'+(n*.0005*(ultra?lanes[model]:prices[models.indexOf(model)])).toFixed(2)
+ $('#estimate').textContent='Estimated cost · '+n+' tokens · ฿'+(n*.0005*(ultra?lanes[model]:fewer?fewerRates[model]:prices[models.indexOf(model)])).toFixed(2)
 }
 const question='Design a homepage for Stillwater, a trail journal. Generate a mountain illustration and build a responsive HTML preview.'
 const intro='I paired a vintage alpine print with a quiet serif wordmark. The first trail entry sits just below the landscape.'
@@ -679,7 +742,7 @@ function openChat(c){
 function run(c,i){
  c.index=i;c.busy=true;c.stopped=false
  clearTimeout(c.timer)
- const quick=ultra,meta=model+(quick?' · Ultra fast · 212 tok/s':'')
+ const quick=ultra,meta=model+(quick?' · Ultra fast · 212 tok/s':fewer?' · Fewer refusals':'')
  const prompt=c.extra[i]?.q||''
  const response=/CSS grid/i.test(prompt)?'Grid places items in tracks. Set display: grid and grid-template-columns: 1fr 1fr on the parent for two equal columns.':/two-day hike/i.test(prompt)?'Day one · Walk the spruce loop to the lakeside camp. Day two · Follow the east shore back to Cedar Pass after breakfast.':/welcome note/i.test(prompt)?'Welcome to Stillwater. Every Sunday we’ll send you one trail, a field sketch, and a small detail worth slowing down for.':''
  const answerText=response||(mode==='Code'?'I prepared a responsive HTML layout. Open Artifacts to inspect the source.':'I’d keep the opening short and lead with a sensory detail. For example, “At dawn, the lake was still enough to hold the whole sky.”')
@@ -827,14 +890,35 @@ function handle(a,k,v){
  case 'settings':modal('Settings',btn('theme','moon','Switch to '+(document.body.dataset.theme==='dark'?'light':'dark')+' theme','wide')+btn('usage','grid','Plan and usage','wide'));break
  case 'theme':document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';break
  case 'lane':
- setLane(!ultra)
- document.querySelectorAll('main .lane').forEach(el=>{if(el.offsetWidth)el.focus()})
+ setLane(ultra?'':'Ultra fast')
+ focusLane('lane')
+ break
+ case 'fewer':
+ if(!fewer&&!confirmed)return confirmLane()
+ setLane(fewer?'':'Fewer refusals')
+ focusLane('fewer')
+ break
+ case 'acceptFewer':
+ confirmed=true
+ try{sessionStorage.setItem('k4-fewer','1')}catch{}
+ setLane('Fewer refusals')
+ focusLane('fewer')
+ break
+ case 'cancelFewer':
+ $('#laneConfirm').hidden=true
+ focusLane('fewer')
+ break
+ case 'previewFewer':case 'previewConfirm':case 'lockFewer':
+ if(!fewerRates[model])model='GPT Core'
+ fewerLocked=k==='lockFewer'&&!fewerLocked
+ setLane(k==='previewFewer'?'Fewer refusals':'')
+ if(k==='previewConfirm')confirmLane()
  break
  case 'laneSfx':sfx=!sfx;try{localStorage.setItem('k4-sfx',sfx?'1':'0')}catch{};bar();if(sfx)laneSound(true);break
  case 'replayLane':case 'lockLane':
  if(!lanes[model])model='GPT Core'
  locked=k==='lockLane'&&!locked
- setLane(k==='replayLane',true)
+ setLane(k==='replayLane'?'Ultra fast':'',true)
  if(ultra)$('#trace').getAnimations().forEach(anim=>{anim.currentTime=0;anim.play()})
  $('[data-act='+k+']').focus()
  break
@@ -903,6 +987,7 @@ $('#attach').onchange=e=>{
 }
 document.onclick=e=>{
  const a=e.target.closest('[data-act]')
+ if(a?.getAttribute('aria-disabled')==='true')return
  if(!menu.contains(e.target)||a)menu.hidden=true
  if(!a)return
  if(dialog.open)dialog.close()
@@ -910,10 +995,11 @@ document.onclick=e=>{
 }
 document.onkeydown=e=>{
  if(e.altKey&&e.code==='KeyU'&&!e.repeat&&!dialog.open&&lanes[model]&&!locked){
- e.preventDefault();menu.hidden=true;setLane(!ultra)
+ e.preventDefault();menu.hidden=true;setLane(ultra?'':'Ultra fast')
  }
  if(e.key==='Escape'&&!dialog.open){
  if(!menu.hidden)menu.hidden=true
+ else if(!$('#laneConfirm').hidden)handle(null,'cancelFewer')
  else if(!canvas.hidden)handle(null,'close')
  else document.body.classList.remove('drawer')
  }
