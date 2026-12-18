@@ -45,6 +45,8 @@ I = {
     'monitor': '<rect x="3" y="4" width="18" height="12.500" rx="3"/><path d="M9 20.500h6M12 16.500v4"/>',
     'moon': '<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>',
     'logout': '<path d="M14 4.500H7.500a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H14"/><path d="M10.500 12H20M16.500 8.500 20 12l-3.500 3.500"/>',
+    'grid': '<rect x="3.500" y="3.500" width="7.500" height="9" rx="2.500"/><rect x="13" y="3.500" width="7.500" height="5" rx="2.500"/><rect x="13" y="11" width="7.500" height="9.500" rx="2.500"/><rect x="3.500" y="15" width="7.500" height="5.500" rx="2.500"/>',
+    'cube': '<path d="M12 3.500 4.500 7.500v9L12 20.500l7.500-4v-9z"/><path d="M4.500 7.500 12 11.500l7.500-4M12 11.500v9"/>',
     'canvas': '<rect x="3.500" y="4" width="17" height="16" rx="3.500"/><path d="M12 4v16"/>',
 }
 i = lambda k, cls='': ico(I[k], cls)
@@ -118,7 +120,7 @@ PAGE = f'''<!doctype html>
   </div>
   <div class="side-search" id="side-search" hidden><label class="sr-only" for="q">Search chats</label><input id="q" type="search" placeholder="Search chats" autocomplete="off"></div>
   <div class="mode" role="group" aria-label="Mode"><button type="button" aria-pressed="true">{i('msg')}Chat</button><button type="button" aria-pressed="false">{i('code')}Code</button></div>
-  <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#" data-new>{i('new')}<span>New chat</span></a>{quick('folder', 'Workspace')}{quick('code', 'Artifacts')}</nav>
+  <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#" data-new>{i('new')}<span>New chat</span></a>{quick('grid', 'Workspace')}{quick('cube', 'Artifacts')}</nav>
   <div class="side-list" id="side-list">{side_chats}<p class="side-none" id="side-none" hidden>No chat matches.</p></div>
   <div class="menu-wrap me-wrap">
     <div class="pop up me-pop" id="me-pop" role="menu" aria-label="Account" hidden>
@@ -163,7 +165,7 @@ PAGE = f'''<!doctype html>
           <div class="bubble"><p>Build me a Pomodoro timer I can open on my phone. 25 minutes of work, 5 of rest, and a count of how many rounds I have done today.</p></div>
           <article class="answer">
             <p>Here it is. One page, no install. It keeps today's count on your phone, so closing the tab does not lose it.</p>
-            <button type="button" class="art-card" data-set="canvas"><span class="art-ico">{i('code')}</span><span><b>Pomodoro timer</b><small>Artifact · HTML · tap to open</small></span>{i('canvas')}</button>
+            <button type="button" class="art-card" data-set="canvas"><span class="art-ico">{i('cube')}</span><span><b>Pomodoro timer</b><small>Artifact · HTML · tap to open</small></span>{i('canvas')}</button>
             <ul><li><b>Start</b> runs 25 minutes, then switches to a 5-minute rest by itself.</li><li>The ring fills as time passes, and the page title shows the time left.</li><li>The count resets at midnight.</li></ul>
             <p>Want a sound when a round ends, or a longer rest after every fourth round?</p>
             {ACTIONS}<span class="use">ChatGPT 6.2 Sol · 2,140 tokens · 0.2% of limit</span></div>
