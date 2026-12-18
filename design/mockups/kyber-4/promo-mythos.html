@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mythos 5.2 on Kyber</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,60,400;0,60,500;1,60,400&amp;family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap">
+<style>
+:root { --ground: #121311; --ground-2: #1b1c19; --ink: #fcfaf4; --mid: #b3b0a6; --dim: #7c7a72; --line: #2f302c; --accent: #ff885d; --accent-deep: #c3441e;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif; --serif: "Newsreader", "Times New Roman", Times, serif; --thai: "IBM Plex Sans Thai", "Inter", sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--ground); }
+body { color: var(--ink); font: 400 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+/* u = one design unit; every size below is a multiple, so the three formats share one drawing */
+.poster { position: relative; overflow: hidden; width: 100vw; height: 100vh; background: var(--ground); padding: calc(var(--u) * 4); display: grid; grid-template-rows: auto 1fr auto; }
+.wide { --u: 1.25vw; } .post { --u: 1.85vw; } .square { --u: 1.67vw; }
+[hidden] { display: none !important; }
+
+.top, .foot { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 2; }
+.sig { display: inline-flex; align-items: center; gap: calc(var(--u) * .7); font: 600 calc(var(--u) * 1.5) / 1 var(--sans); letter-spacing: -.02em; }
+.sig svg { width: calc(var(--u) * 2.3); height: calc(var(--u) * 2.3); border-radius: 24%; box-shadow: 0 0 0 1px #3a3b36; }
+.tag { font: 500 calc(var(--u) * .95) / 1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: calc(var(--u) * .62) calc(var(--u) * 1.1); border-radius: 99px; }
+.foot { border-top: 1px solid var(--line); padding-top: calc(var(--u) * 1.5); font: 500 calc(var(--u) * 1.05) / 1 var(--sans); }
+.foot span:last-child { color: var(--dim); font-weight: 400; }
+
+/* the mark of the model: a horizon of contour lines with one lit ridge, and the version set very large behind the text */
+.art { position: absolute; inset: 0; z-index: 0; }
+.art svg { position: absolute; width: 100%; height: 100%; }
+.num { position: absolute; z-index: 1; font: italic 400 calc(var(--u) * 34) / .8 var(--serif); letter-spacing: -.06em; color: transparent; -webkit-text-stroke: 1px #3b3c37; white-space: nowrap; }
+.num b { font-weight: 400; color: var(--accent); -webkit-text-stroke: 0; }
+
+.body { position: relative; z-index: 2; align-self: end; padding-bottom: calc(var(--u) * 3); max-width: calc(var(--u) * 44); }
+.eyebrow { font: 500 calc(var(--u) * 1.05) / 1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--mid); display: flex; align-items: center; gap: calc(var(--u) * .9); }
+.eyebrow::before { content: ""; width: calc(var(--u) * 2.6); height: 1px; background: var(--accent); }
+h1 { font: 400 calc(var(--u) * 7.4) / .96 var(--serif); letter-spacing: -.035em; margin: calc(var(--u) * 1.6) 0 calc(var(--u) * 1.5); }
+h1 em { font-style: italic; color: var(--accent); }
+.th { font: 600 calc(var(--u) * 2.05) / 1.35 var(--thai); color: var(--ink); }
+.desc { font: 400 calc(var(--u) * 1.42) / 1.6 var(--thai); color: var(--mid); margin-top: calc(var(--u) * .7); max-width: calc(var(--u) * 36); }
+.facts { display: flex; gap: calc(var(--u) * 3); margin-top: calc(var(--u) * 2.4); }
+.facts div { border-left: 1px solid var(--line); padding-left: calc(var(--u) * 1.3); }
+.facts b { display: block; font: 400 calc(var(--u) * 2.5) / 1 var(--serif); letter-spacing: -.02em; }
+.facts span { display: block; margin-top: calc(var(--u) * .6); font: 400 calc(var(--u) * 1) / 1.3 var(--sans); color: var(--dim); }
+
+.wide .num { right: calc(var(--u) * -1); top: calc(var(--u) * 9); }
+.wide .art svg { left: 30%; width: 70%; top: -24%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); }
+.wide .num { font-size: calc(var(--u) * 26); top: calc(var(--u) * 6); }
+.wide .body { max-width: none; padding-bottom: calc(var(--u) * 2.4); }
+.wide h1 { font-size: calc(var(--u) * 6); white-space: nowrap; margin: calc(var(--u) * 1.2) 0 calc(var(--u) * 1.2); }
+.wide .facts { margin-top: calc(var(--u) * 1.8); }
+.wide .desc { max-width: none; }
+.post .num, .square .num { right: calc(var(--u) * -2); top: calc(var(--u) * 8); font-size: calc(var(--u) * 28); }
+.post .art svg { top: -18%; }
+.square .art svg { top: -30%; }
+.square .num { font-size: calc(var(--u) * 24); top: calc(var(--u) * 7); }
+.square h1 { font-size: calc(var(--u) * 6.6); }
+.square .body { padding-bottom: calc(var(--u) * 2.2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>
+  </symbol>
+</svg>
+
+<main class="poster" id="p">
+  <div class="art" aria-hidden="true">
+    <svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" fill="none" id="ridges"></svg>
+    <div class="num">5<b>.</b>2</div>
+  </div>
+  <header class="top"><span class="sig"><svg aria-hidden="true"><use href="#mark"/></svg>Kyber</span><span class="tag">New model</span></header>
+  <section class="body">
+    <p class="eyebrow">Now on Kyber</p>
+    <h1>Claude Mythos <em>5.2</em></h1>
+    <p class="th">Claude Mythos 5.2 มาถึง Kyber แล้ว</p>
+    <p class="desc">อ่านงานยาวได้ในครั้งเดียวด้วย context 1.05 ล้าน token และอ่านรูปภาพได้</p>
+    <div class="facts">
+      <div><b>1.05M</b><span>Context window</span></div>
+      <div><b>Vision</b><span>Reads images</span></div>
+    </div>
+  </section>
+  <footer class="foot"><span>kyber.hypatir.dev</span><span>Claude Mythos 5.2</span></footer>
+</main>
+
+<script>
+"use strict";
+// ?s=wide (1600x900) | post (1080x1350) | square (1200x1200)
+const s = new URLSearchParams(location.search).get("s") || "wide";
+document.getElementById("p").classList.add(s);
+// contour lines: a stack of ridges that flatten toward the bottom; one ridge is lit
+const svg = document.getElementById("ridges"), N = 26, lit = 9;
+let out = "";
+for (let i = 0; i < N; i++) {
+  const y = 250 + i * 26, amp = 150 * Math.pow(1 - i / N, 1.6), pts = [];
+  for (let x = -40; x <= 1240; x += 16) {
+    const t = x / 1200;
+    const peak = Math.exp(-Math.pow((t - .62) / .16, 2)) * amp * 1.5 + Math.exp(-Math.pow((t - .3) / .2, 2)) * amp * .7 + Math.sin(t * 9 + i * .55) * amp * .09;
+    pts.push(`${x},${(y - peak).toFixed(1)}`);
+  }
+  out += `<polyline points="${pts.join(" ")}" stroke="${i === lit ? "#ff885d" : "#fcfaf4"}" stroke-opacity="${i === lit ? 1 : (.05 + .2 * (1 - i / N)).toFixed(3)}" stroke-width="${i === lit ? 1.8 : 1}"/>`;
+}
+svg.innerHTML = out;
+</script>
+</body>
+</html>
