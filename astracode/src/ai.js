@@ -1,4 +1,5 @@
 import { CRAFT } from './craft.js';
+import { pdfText } from './pdftext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
@@ -479,7 +480,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const body = { model: m.api_model, stream: true, store: false, input };
     if (system) body.instructions = system;
     const mt = capOut(m, maxTokens); if (mt) body.max_output_tokens = mt;
-    if (m.effort === 'openai' && effort) body.reasoning = { effort: { on: 'medium', max: 'high' }[effort] || effort };
+    if (m.effort === 'openai' && effort) body.reasoning = { effort: { on: 'medium', max: topEffort(m) }[effort] || effort };
     if (Array.isArray(tools) && tools.length && toolChoice !== 'none') {
       body.tools = tools.map(t => ({ type: 'function', name: t.function?.name || t.name, description: t.function?.description || t.description || '', parameters: t.function?.parameters || t.parameters || { type: 'object', properties: {} } }));
       if (toolChoice === 'auto' || toolChoice === 'required') body.tool_choice = toolChoice;
@@ -539,7 +540,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       if (toolChoice) body.tool_choice = toolChoice;
     }
     const mt = capOut(m, maxTokens); if (mt) body[/api\.openai\.com/.test(m.base_url) ? 'max_completion_tokens' : 'max_tokens'] = mt; // OpenAI รุ่นคิด (GPT-5, o-series) ไม่รับ max_tokens
-    if (m.effort === 'openai' && effort) body.reasoning_effort = { on: 'medium', max: 'high', minimal: 'low' }[effort] || effort; // GPT รุ่นใหม่ไม่มี minimal
+    if (m.effort === 'openai' && effort) body.reasoning_effort = { on: 'medium', max: topEffort(m), minimal: 'low' }[effort] || effort; // GPT รุ่นใหม่ไม่มี minimal
     else if (m.effort === 'openai' && /minimax/i.test(m.api_model || '')) body.reasoning_effort = 'low'; // MiniMax คิดเสมอ: ไม่ส่งระดับ = คิดยาวจน token หมดแล้วไม่ตอบ (ทดสอบ 5 ธ.ค. 3/3 คำตอบว่าง · low ตอบได้)
     if (m.effort === 'openai' && userId) body.prompt_cache_key = 'astra-' + userId; // ให้คำขอของผู้ใช้คนเดิมไปเครื่องที่มี cache อยู่
     if (m.effort === 'gemini') body.reasoning_effort = effort ? ({ xhigh: 'high', max: 'high', on: 'medium' }[effort] || effort) : 'none';
@@ -663,6 +664,8 @@ export async function systemFor(env, u, base, skillIds = []) {
 export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date().toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
 // ค้นเว็บอัตโนมัติเมื่อคำถามดูเป็นข้อมูลสด (ข่าว ราคา อากาศ ผลแข่ง เวอร์ชันล่าสุด) · แอดมินปิดได้ที่ search_auto · shortcut: ใช้ regex ไม่เรียกโมเดลจัดประเภท ถ้าพลาดบ่อยค่อยเปลี่ยนเป็นโมเดลเล็ก
 export const FRESH = /ล่าสุด|วันนี้|ตอนนี้|เมื่อวาน|พรุ่งนี้|ข่าว|ราคา(?:ทอง|น้ำมัน|หุ้น|บิทคอยน์|ล่าสุด)|อัตราแลกเปลี่ยน|สภาพอากาศ|พยากรณ์|ผลบอล|ผลการแข่งขัน|ปัจจุบัน|\b(?:latest|today|tonight|news|current(?:ly)?|right now|this (?:week|month|year)|weather|score|release date|stock price)\b|\b202[5-9]\b/i;
+// Max ของโมเดลแบบ OpenAI: ส่ง xhigh เมื่อโมเดลมีระดับนี้ (ระดับคิดหนักสุดจริง) · ไม่มี = high เหมือนเดิม · ผู้ให้บริการไม่รับ → nearEffort ถอยให้เอง
+const topEffort = m => /\bxhigh\b/i.test(m.effort_levels || '') ? 'xhigh' : 'high';
 export const autoSearch = async (env, text) => typeof text === 'string' && FRESH.test(text) && (await getSetting(env, 'search_auto')) !== '0';
 // บอกโมเดลว่าสร้างรูปได้ (เฉพาะเมื่อแอดมินเปิดระบบสร้างรูปและตั้ง key แล้ว): Code = บรรทัด IMAGE · แชต = บล็อก ```image ให้หน้าเว็บเรียก /api/image ให้เอง
 export async function imagePrompt(env, code) {
@@ -788,25 +791,49 @@ export function bundleProject(files, page = null) { // page = หน้า .html
 }
 // อ่านลิงก์ในข้อความล่าสุด (สูงสุด 2 ลิงก์): ดึงหน้าเว็บแล้วตัดเหลือข้อความ ให้ AI สรุป/ตอบจากเนื้อหาจริง
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local
-export async function readLinks(text) {
+// อ่านลิงก์ในข้อความ (สูงสุด 2 ลิงก์): หน้าเว็บ → ข้อความ · PDF → ข้อความผ่าน pdfText (เฉลยข้อสอบ/เอกสารส่วนใหญ่เป็น PDF)
+// opts.env = อนุญาตทางสำรอง Tavily Extract เมื่ออ่านเองไม่ได้ (เว็บบล็อก, PDF สแกน/เข้ารหัส) · start/max = อ่านต่อจากตำแหน่งเดิมของเอกสารยาว
+export async function readLinks(text, { env = null, max = 20000, start = 0 } = {}) {
   const urls = [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
+  const cut = (url, title, body) => { const more = Math.max(0, body.length - start - max); return { url, title, text: body.slice(start, start + max) + (more ? `\n\n[${more} more characters not shown. To read on, call web_fetch again with the same url and start=${start + max}.]` : ''), more }; };
   return (await Promise.all(urls.map(async url => {
     let u; try { u = new URL(url); } catch { return null; }
     if (!/^https?:$/.test(u.protocol) || /^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname) || u.port) return null;
-    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept: 'text/html,text/plain,application/json' }, redirect: 'follow', signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (!r?.ok || !/text\/|json/.test(r.headers.get('content-type') || '')) return null;
-    const raw = (await r.text()).slice(0, 600000), title = /<title[^>]*>([^<]{1,200})/i.exec(raw)?.[1]?.trim() || '';
-    const body = raw.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-    return body.length > 80 ? { url, title, text: body.slice(0, 20000) } : null;
+    let title = '', body = '';
+    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept: 'text/html,text/plain,application/json,application/pdf' }, redirect: 'follow', signal: AbortSignal.timeout(12000) }).catch(() => null);
+    const ct = r?.headers.get('content-type') || '';
+    if (r?.ok && (/application\/pdf/i.test(ct) || (/octet-stream/i.test(ct) && /\.pdf$/i.test(u.pathname)))) {
+      if (+(r.headers.get('content-length') || 0) <= PDF_MAX) try {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.length <= PDF_MAX) { body = await pdfText(buf); title = decodeURIComponent(u.pathname.split('/').pop() || '').slice(0, 200); }
+      } catch { /* ไฟล์เสีย/ใหญ่เกิน: ไปทางสำรอง */ }
+    } else if (r?.ok && /text\/|json/.test(ct)) {
+      const raw = (await r.text()).slice(0, 600000); title = /<title[^>]*>([^<]{1,200})/i.exec(raw)?.[1]?.trim() || '';
+      body = raw.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+    }
+    if (body.length <= 80 && env) { body = await webExtract(env, url); title ||= u.hostname; }
+    return body.length > 80 ? cut(url, title, body) : null;
   }))).filter(Boolean);
 }
-export async function webSearch(env, q) { // Tavily
+const PDF_MAX = 12e6; // Worker มีหน่วยความจำ 128MB: ไฟล์ + ข้อความที่แตกออกต้องอยู่ในนั้น
+// ทางสำรองของการเปิดลิงก์: ให้ Tavily ดึงเนื้อหาแทน (ใช้เมื่อเราอ่านเองไม่ได้เท่านั้น เพราะคิดเครดิตต่อครั้ง)
+async function webExtract(env, url) {
+  if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return '';
+  try {
+    const r = await fetch('https://api.tavily.com/extract', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
+      body: JSON.stringify({ urls: [url], extract_depth: 'basic', format: 'text' }), signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return '';
+    return String((await r.json()).results?.[0]?.raw_content || '').slice(0, 400000);
+  } catch { return ''; }
+}
+// ค้นเว็บ (Tavily): advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า ไม่ใช่แค่คำโปรย · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร (เดิม basic 5 ผล 1,200 ตัว: ค้นของเฉพาะอย่างเฉลยข้อสอบไม่เจอ)
+export async function webSearch(env, q) {
   if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return [];
   try {
     const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
-      body: JSON.stringify({ query: q.slice(0, 400), max_results: 5, search_depth: 'basic' }) });
+      body: JSON.stringify({ query: q.slice(0, 400), max_results: 8, search_depth: 'advanced' }) });
     if (!r.ok) return [];
-    return ((await r.json()).results || []).slice(0, 5).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 1200) }));
+    return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
   } catch { return []; }
 }
 // คำแนะนำเพิ่มตามตระกูลโมเดลในโหมด Code (ใช้เมื่อแอดมินไม่ได้ตั้ง code_prompt ของโมเดลนั้นเอง) · จุดที่แต่ละตระกูลพลาดบ่อย
@@ -1325,9 +1352,9 @@ export async function runChat(env, J, send, st) {
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
             r = { result: found.length ? found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n') : 'No results.', ok: found.length > 0, label: 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
-            const pg = (await readLinks(String(args.url || '')).catch(() => []))[0];
+            const pg = (await readLinks(String(args.url || ''), { env, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
-            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not text, or not reachable).', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
+            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
           }
           if (!r.ok) allOk = false;
           if (r.ok && tname === 'generate_image') imgUsed = true;

@@ -174,8 +174,8 @@ export function codeTool(ws, name, a = {}) {
 
 // ---------- แชต: ค้นเว็บ/เปิดลิงก์เมื่อโมเดลเห็นว่าจำเป็น (แทนการค้นทุกครั้งที่ข้อความมีคำว่า "วันนี้" ก่อนเริ่มตอบ) ----------
 export const webTools = search => [
-  ...(search ? [fn('web_search', `Search the web for current or factual information you do not know (news, prices, schedules, recent releases, facts after your training). Today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)} (Thailand). Do not search for things you can answer yourself. Several searches may go in one turn. Cite the sources you used.`, { query: S('Search query, in the language most likely to find good results') }, ['query'])] : []),
-  fn('web_fetch', 'Open a web page (http/https URL) and read its text, e.g. a link the user mentions or a search result you need in full.', { url: S('http(s) URL') }, ['url']),
+  ...(search ? [fn('web_search', `Search the web for current or factual information you do not know (news, prices, schedules, recent releases, facts after your training). Today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)} (Thailand). Do not search for things you can answer yourself. When the user asks you to find a specific document or its contents (an exam answer key or official solution, a paper, a law, a manual), do search: put the exact name, edition or year and words like "solutions" or "answer key" in the query, try the original language and English, open the most promising result with web_fetch, and try 2-3 different queries before saying it cannot be found. Several searches may go in one turn. Cite the sources you used.`, { query: S('Search query, in the language most likely to find good results') }, ['query'])] : []),
+  fn('web_fetch', 'Open a web page or a PDF file (http/https URL) and read its text, e.g. a link the user mentions or a search result you need in full. Long documents come in parts: the result says how to read on with start.', { url: S('http(s) URL'), start: N('Character offset to continue reading a long document from (default 0)') }, ['url']),
 ];
 export const WEB_TOOL_NAMES = new Set(['web_search', 'web_fetch']);
 
