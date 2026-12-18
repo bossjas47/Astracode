@@ -69,7 +69,7 @@ async function open(url, extra = {}) {
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
-  await page.addInitScript(first => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); } catch {} }, !!extra.firstCode);
+  await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', '4.0'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
   if (extra.init) await page.addInitScript(extra.init); // เช่น จำลองแอป Desktop (window.astraDesktop)
   await page.route('**/*', r => {
     const q = r.request(), u = new URL(q.url()); if (u.hostname !== 't.test') return r.abort();
@@ -381,8 +381,21 @@ const FLOWS = [
     await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(300);
     const sent = g.calls.find(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body));
     const u = await open('/');
-    const cta = await u.page.locator('.k5-hero a.btn.blue[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
+    const cta = await u.page.locator('.k-hero a.k-btn.primary[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
     return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
+  }],
+  ['whats new 4.0: shows once to a signed-in user, steps with Next/Back/arrow keys, the last button starts Kyber and marks it seen', async () => {
+    const { page, errs } = await open('/chat', { whatsNew: 1 }); await page.waitForTimeout(300);
+    const shown = await page.locator('dialog.wn[open]').count(), slides = await page.locator('dialog.wn .wn-slide').count();
+    await page.keyboard.press('ArrowRight'); const second = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
+    await page.click('dialog.wn [data-wn-back]'); const first = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
+    for (let i = 1; i < slides; i++) await page.click('dialog.wn [data-wn-next]');
+    const last = await page.locator('dialog.wn [data-wn-next]').textContent(); await page.click('dialog.wn [data-wn-next]'); await page.waitForTimeout(100);
+    const gone = await page.locator('dialog.wn').count(), seen = await page.evaluate(() => localStorage.getItem('kyberWhatsNew'));
+    await page.reload(); await page.waitForTimeout(400); const again = await page.locator('dialog.wn').count();
+    const g = await open('/', { '/api/me': null, whatsNew: 1 }); await g.page.waitForTimeout(300); const guest = await g.page.locator('dialog.wn').count();
+    return [!errs.length || errs.join(' | '), shown === 1 || 'dialog not shown', slides === 4 || 'expected 4 slides, got ' + slides, /team/i.test(second) || 'arrow key did not move to slide 2: ' + second, /new look/i.test(first) || 'Back did not return to slide 1',
+      last === 'Start using Kyber' || 'last button reads ' + last, gone === 0 && seen === '4.0' || 'closing did not mark it seen', again === 0 || 'shown again after reload', guest === 0 || 'shown to a guest'];
   }],
   ['chat tools: a file the AI made shows a download button; run_python runs in the browser and sends the output back', async () => {
     const b64 = s => Buffer.from(s, 'utf8').toString('base64');

@@ -4,6 +4,11 @@ const bindCopy = () => app.querySelectorAll('.cp-code').forEach(b => b.onclick =
 // Kyber 4 ledger: heading column left, content right
 const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div><h2 class="k4-h2">${h}</h2>${sub ? `<div class="k4-sub">${sub}</div>` : ''}</div><div>${body}</div></section>`;
 
+// หน้าสาธารณะ: คนที่ยังไม่ล็อกอินได้แถบหัว/ท้ายแบบ 4.0 (k4Head/k4Foot ใน app.js) · ล็อกอินแล้วใช้แถบข้างเดิม
+const k4Pub = () => !me && !!window.K4ART;
+const pubFoot = () => k4Pub() ? '' : footer();
+const pubPage = (here, html) => { if (!k4Pub()) return page(nav() + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
+
 // ---------- API สำหรับนักพัฒนา ----------
 PAGES.developers = async () => {
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
@@ -281,56 +286,60 @@ PAGES.support = async () => {
 
 // ---------- บล็อก: /blog = รายการ, /blog/<slug> = บทความ ----------
 PAGES.security = async () => { // หน้าความปลอดภัยสำหรับองค์กร: เขียนเฉพาะสิ่งที่ระบบทำจริง
+  if (!me) await k4Need();
   let n = 0; const S = (t, items) => k4Sec(`<i>${++n}</i><span>${t}</span>`, '', `<ul class="k4-ls">${items.map(x => `<li>${x}</li>`).join('')}</ul>`);
-  page(nav() + `<div class="wrap k4-pg k4m k4m-sec"><section class="k4-ph"><p class="k4-kick">Kyber สร้างโดย Hypatia</p><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p></section>
+  pubPage('/security', `<div class="wrap k4-pg k4m k4m-sec"><section class="k4-ph"><p class="k4-kick">Kyber สร้างโดย Hypatia</p><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p></section>
     <div class="k4-key"><div><b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b><span>ไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด</span></div><div><b>แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร</b><span>แชตเก็บไว้จนกว่าคุณจะลบ</span></div><div><b>ไม่มีใครเห็นแชตส่วนตัวของคนอื่น</b><span>รวมถึงหัวหน้าทีมและสมาชิก</span></div></div>
     ${S('ข้อมูลของคุณถูกใช้อย่างไร', ['Kyber <b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b> และไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด', 'ข้อความและไฟล์ที่คุณส่ง ถูกส่งต่อไปยังผู้ให้บริการโมเดลที่คุณเลือก (เช่น Claude, ChatGPT, Gemini, DeepSeek) เพื่อประมวลผลคำตอบเท่านั้น การเก็บข้อมูลฝั่งผู้ให้บริการเป็นไปตามนโยบายของผู้ให้บริการนั้น', 'งานที่เป็นความลับสูง แนะนำให้ตัดข้อมูลส่วนบุคคล (เลขบัตร รหัสผ่าน ข้อมูลลูกค้า) ออกก่อนส่ง'])}
     ${S('การเก็บและการลบ', ['แชตเก็บไว้จนกว่าคุณจะลบ · แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร', 'รูปที่ AI สร้างในแชตถูกลบอัตโนมัติหลัง 30 วัน (ดาวน์โหลดเก็บไว้ได้)', 'ระบบสำรองข้อมูลวันละครั้ง และเก็บไฟล์สำรองย้อนหลัง 14 วัน', 'ต้องการลบบัญชีและข้อมูลทั้งหมด ติดต่อแอดมินได้ที่หน้า <a href="/support">ติดต่อเรา</a>'])}
     ${S('การเข้ารหัสและบัญชี', ['เชื่อมต่อผ่าน HTTPS ทุกหน้า', 'โทเคนที่คุณเชื่อมต่อ (เช่น GitHub, Connector) ถูกเข้ารหัสด้วย AES-GCM ก่อนเก็บ', 'รหัสผ่านไม่ถูกเก็บในระบบของเรา (ใช้ระบบยืนยันตัวตนของ Firebase) · รองรับยืนยันตัวตน 2 ขั้น (แอป Authenticator) และ Passkey', 'ดูอุปกรณ์ที่ล็อกอินอยู่และสั่งออกจากระบบทุกเครื่องได้ที่หน้าบัญชี'])}
     ${S('สำหรับทีมและบริษัท', ['หัวหน้าทีมเห็นสัดส่วนการใช้งานของสมาชิก ส่งออกเป็น Excel ได้ และตั้งเพดานการใช้รายคนได้', 'หัวหน้าทีมปิดสิทธิ์ใช้ API ของสมาชิก และเพิกถอน API key ได้ทันที', 'มีประวัติการจัดการทีม (เพิ่ม/ลบสมาชิก เปลี่ยนสิทธิ์) ให้หัวหน้าทีมตรวจสอบ', 'หัวหน้าทีมและสมาชิก<b>ไม่เห็นแชตส่วนตัวของกันและกัน</b> · แชร์เฉพาะ Workspace ที่เลือกแชร์ให้ทีม'])}
     ${S('หน้าเว็บที่ AI สร้าง (Artifact)', ['เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที', 'โค้ดในหน้านั้นรันแยกจากบัญชีของคุณ (sandbox) อ่าน cookie หรือเรียกบัญชีของคุณไม่ได้', 'เว็บที่เผยแพร่ด้วย Kyber Sites (/s/...) รันแบบ sandbox เหมือนกัน คนเข้าชมไม่เสี่ยงโดนขโมยบัญชี Kyber · เว็บที่มีช่องรหัสผ่านเผยแพร่ไม่ได้ · ทุกเว็บมีปุ่มรายงาน'])}
-    <section class="k4-end k4-end-sm"><h2>มีคำถามเรื่องความปลอดภัย <span>หรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ</span></h2><div class="k4-cta"><a class="btn blue k4-pri" href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a><a class="btn out" href="/support">ส่งเรื่อง</a></div></section>${footer()}</div>`);
+    <section class="k4-end k4-end-sm"><h2>มีคำถามเรื่องความปลอดภัย <span>หรือต้องการเอกสารสำหรับฝ่ายจัดซื้อ</span></h2><div class="k4-cta"><a class="btn blue k4-pri" href="${FB_PAGE}" target="_blank" rel="noopener">แชตกับแอดมิน</a><a class="btn out" href="/support">ส่งเรื่อง</a></div></section>${pubFoot()}</div>`);
 };
 PAGES.gallery = async () => { // แกลเลอรีสาธารณะ: Artifact ที่เจ้าของเลือกโชว์
   const list = await api('/gallery').catch(() => []);
-  page(nav() + `<div class="wrap k4-pg k4m k4m-gal"><section class="k4-ph"><div><h1 class="k4-h1">แกลเลอรีผลงาน AI</h1><p class="k4-lead">หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
+  if (!me) await k4Need();
+  pubPage('/gallery', `<div class="wrap k4-pg k4m k4m-gal"><section class="k4-ph"><div><h1 class="k4-h1">แกลเลอรีผลงาน AI</h1><p class="k4-lead">หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
     <div class="k4-cta"><a class="btn blue k4-pri" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></div></div>
     <div class="k4-gfig"><div class="k4-how"><div><i>1</i><span>สร้าง <b>Artifact</b> ในแชต</span></div><div><i>2</i><span>เลือก <b>"แสดงในแกลเลอรี"</b> ตอนแชร์</span></div><div><i>3</i><span>เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที</span></div></div></div></section>
-    ${k4Sec('ผลงานล่าสุด', `<p>Artifact ที่เจ้าของเลือกโชว์</p><p class="k4-cnt">${list.length} ชิ้น</p>`, list.length ? `<div class="gal">${list.map(a => `<a class="gal-card" href="/a/${encodeURIComponent(a.token)}" target="_blank" rel="noopener"><span class="gal-ic">${ic('code')}</span><b>${esc(a.title)}</b><small class="muted">${when(a.updated_at)}</small></a>`).join('')}</div>` : '<p class="k4-tx">ยังไม่มีผลงานในแกลเลอรี · สร้าง Artifact ในแชตแล้วเลือก "แสดงในแกลเลอรี" ตอนแชร์</p>')}${footer()}</div>`);
+    ${k4Sec('ผลงานล่าสุด', `<p>Artifact ที่เจ้าของเลือกโชว์</p><p class="k4-cnt">${list.length} ชิ้น</p>`, list.length ? `<div class="gal">${list.map(a => `<a class="gal-card" href="/a/${encodeURIComponent(a.token)}" target="_blank" rel="noopener"><span class="gal-ic">${ic('code')}</span><b>${esc(a.title)}</b><small class="muted">${when(a.updated_at)}</small></a>`).join('')}</div>` : '<p class="k4-tx">ยังไม่มีผลงานในแกลเลอรี · สร้าง Artifact ในแชตแล้วเลือก "แสดงในแกลเลอรี" ตอนแชร์</p>')}${pubFoot()}</div>`);
 };
 const dayOf = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
 const blogHead = (h, lead, c) => `<section class="k4-ph"><div><h1 class="k4-h1">${h}</h1><p class="k4-lead">${lead}</p><div class="seg"><a href="/blog" class="${c ? '' : 'on'}">บทความ</a><a href="/blog?c=1" class="${c ? 'on' : ''}">มีอะไรใหม่</a></div></div></section>`;
 PAGES.blog = async () => {
   const slugQ = decodeURIComponent(curl().pathname.split('/')[2] || '');
+  if (!me) await k4Need();
   if (slugQ) {
     const p = await api('/blog/' + encodeURIComponent(slugQ));
     document.title = p.title + ' · Kyber';
-    page(nav() + `<article class="wrap post-body k4-pg k4-post k4m"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
+    pubPage('/blog', `<article class="wrap post-body k4-pg k4-post k4m"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
       <h1 class="k4-h1">${esc(p.title)}</h1><p class="k4-dt">${when(p.created_at)}</p>${p.cover?.startsWith('/') ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
-      <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">Try Kyber free</a></p></article>${footer()}`);
+      <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">Try Kyber free</a></p></article>${pubFoot()}`);
     bindCopy(); return;
   }
   if (qs().get('c')) { // มีอะไรใหม่: โพสต์ที่ติ๊ก changelog เรียงใหม่สุดก่อน เปิดแล้วถือว่าเห็นแล้ว (ลบจุดแดง)
     const [list, rm] = await Promise.all([api('/changelog').catch(() => []), api('/roadmap').catch(() => [])]);
     try { localStorage.setItem('clSeen', String(list[0]?.created_at || Date.now())); } catch { /* ไม่มีที่เก็บ */ }
-    page(nav() + `<div class="wrap k4-pg k4m k4m-blog">${blogHead('มีอะไรใหม่', 'ฟีเจอร์และการปรับปรุงล่าสุดของ Kyber', 1)}
+    pubPage('/blog', `<div class="wrap k4-pg k4m k4m-blog">${blogHead('มีอะไรใหม่', 'ฟีเจอร์และการปรับปรุงล่าสุดของ Kyber', 1)}
       ${rm.length ? k4Sec('กำลังจะมา · โหวตได้', 'กดโหวตฟีเจอร์ที่อยากได้ ทีมจะทำตามเสียงส่วนใหญ่ก่อน', rm.map(r => `<div class="k4-rm"><div><b>${esc(r.title)}</b><span class="k4-badge${r.status === 'done' ? ' ok' : ''}">${{ idea: 'ไอเดีย', planned: 'วางแผนแล้ว', doing: 'กำลังทำ', done: 'เสร็จแล้ว' }[r.status] || ''}</span>${r.body ? `<small>${esc(r.body)}</small>` : ''}</div><button type="button" class="btn ${r.mine ? 'blue' : 'out'} sm" data-rv="${r.id}" data-on="${r.mine ? 1 : 0}" ${r.status === 'done' ? 'disabled' : ''} aria-pressed="${r.mine}">${ic('up', 'sm')} ${r.votes}</button></div>`).join('')) : ''}
-      ${k4Sec('อัปเดตล่าสุด', '', list.map(p => `<article class="k4-cl"><p class="k4-dt" style="margin:0">${dayOf(p.created_at)}</p><h3>${esc(p.title)}</h3><div class="msg ai"><div class="b">${md(p.body || p.summary || '')}</div></div></article>`).join('') || '<p class="k4-tx">ยังไม่มีอัปเดต</p>')}${footer()}</div>`);
+      ${k4Sec('อัปเดตล่าสุด', '', list.map(p => `<article class="k4-cl"><p class="k4-dt" style="margin:0">${dayOf(p.created_at)}</p><h3>${esc(p.title)}</h3><div class="msg ai"><div class="b">${md(p.body || p.summary || '')}</div></div></article>`).join('') || '<p class="k4-tx">ยังไม่มีอัปเดต</p>')}${pubFoot()}</div>`);
     app.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { if (!me) return go('/login?next=' + encodeURIComponent(here())); try { await api(`/roadmap/${b.dataset.rv}/vote`, { method: 'POST', body: { on: b.dataset.on !== '1' } }); PAGES.blog(); } catch (x) { toast(x.message, 'bad'); } });
     bindCopy(); return;
   }
   const posts = await api('/blog');
-  page(nav() + `<div class="wrap k4-pg k4m k4m-blog">${blogHead('บล็อก', 'ข่าวสาร วิธีใช้ และเทคนิคการใช้ AI', 0)}
-    ${k4Sec('บทความทั้งหมด', '', posts.length ? posts.map(p => `<a class="k4-po" href="/blog/${encodeURIComponent(p.slug)}"><time>${dayOf(p.created_at)}</time><div><b>${esc(p.title)}</b><span>${esc(p.summary || '')}</span></div></a>`).join('') : '<p class="k4-tx">ยังไม่มีบทความ</p>')}${footer()}</div>`);
+  pubPage('/blog', `<div class="wrap k4-pg k4m k4m-blog">${blogHead('บล็อก', 'ข่าวสาร วิธีใช้ และเทคนิคการใช้ AI', 0)}
+    ${k4Sec('บทความทั้งหมด', '', posts.length ? posts.map(p => `<a class="k4-po" href="/blog/${encodeURIComponent(p.slug)}"><time>${dayOf(p.created_at)}</time><div><b>${esc(p.title)}</b><span>${esc(p.summary || '')}</span></div></a>`).join('') : '<p class="k4-tx">ยังไม่มีบทความ</p>')}${pubFoot()}</div>`);
 };
 
 // ---------- สถานะระบบ ----------
 const ST_FIRST = 10;
 PAGES.status = async () => {
   const d = await api('/status'), down = d.models.filter(m => m.down);
+  if (!me) await k4Need();
   const ms = d.models, okNow = ms.filter(m => m.state === 'ok').length, up = ms.length ? ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length : null;
   const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
-  page(nav() + `<div class="wrap k4-pg k4-st k4m"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>
+  pubPage('/status', `<div class="wrap k4-pg k4-st k4m"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>
     <div class="k4-now${down.length ? ' warn' : ''}"><i></i><h1 class="k4-h1">${down.length ? 'บางโมเดลมีปัญหา' : 'ระบบทำงานปกติ'}</h1></div>
     <div class="k4-up"><span>${down.length ? down.map(m => esc(m.name)).join(', ') : 'คำนวณจากการใช้งานจริงของลูกค้าทุกคน'}</span><span class="k4-badge">อัปเดต ${when(d.updated)}</span></div>
     ${ms.length ? `<div class="k4-stats"><div class="k4-stat"><b>${okNow}/${ms.length}</b><span>ทำงานปกติตอนนี้</span></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><span>uptime เฉลี่ย 30 วัน</span></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><span>คำตอบสำเร็จ 24 ชม.</span></div>` : ''}</div>` : ''}</section>
@@ -354,7 +363,7 @@ PAGES.status = async () => {
       <li>ทุกคำตอบแสดง token และลิมิตที่ใช้จริงใต้ข้อความ</li>
       <li>ถ้าโมเดลที่เลือกขัดข้อง ระบบสลับไปตัวสำรองอัตโนมัติ และบอกในแชตว่าตอบด้วยตัวไหน</li>
       <li>สถานะและอัตราสำเร็จในหน้านี้ คำนวณจากการใช้งานจริงของลูกค้าทุกคน ไม่ได้ใส่ตัวเลขเอง</li>
-      <li>โมเดลที่ต้นทางเลิกให้บริการ เราซ่อนจากรายการทันที ไม่ปล่อยให้ลูกค้าเลือกแล้วเจอ error</li></ul>`)}${footer()}</div>`);
+      <li>โมเดลที่ต้นทางเลิกให้บริการ เราซ่อนจากรายการทันที ไม่ปล่อยให้ลูกค้าเลือกแล้วเจอ error</li></ul>`)}${pubFoot()}</div>`);
   // รายการโมเดล: โชว์ 10 ตัวแรก · ค้นหาหรือกด Show all เพื่อดูทั้งหมด
   const cards = [...app.querySelectorAll('#stl .st')], q = $('#stq'), all = $('#stall'); let open = false;
   const draw = () => { const t = (q?.value || '').trim().toLowerCase(); let n = 0; cards.forEach((c, i) => { const on = t ? c.dataset.n.includes(t) : open || i < ST_FIRST; c.hidden = !on; if (on) n++; }); $('#stn').hidden = n > 0; if (all) all.parentNode.hidden = open || !!t; };
