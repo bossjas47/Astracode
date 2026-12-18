@@ -252,6 +252,43 @@ main,.work,#ai,#editor,#preview{overflow:hidden}
  #ai .line:first-child{min-height:38px}
 }
 @media(min-width:841px){.mobile{display:none!important}}
+
+/* Model, pool and effort */
+.route{white-space:nowrap}
+.route .brief{display:none}
+#routes{margin:0;padding:0;width:min(424px,96vw);max-width:100vw;max-height:min(640px,94dvh);overflow:hidden;inset:auto}
+#routes[open]{display:flex;flex-direction:column}
+#routes::backdrop{background:transparent}
+#routes :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#routes .steps,#routes .summary{padding:10px 14px;flex:none;background:var(--paper)}
+#routes .steps{border-bottom:1px solid var(--line);gap:3px}
+#routes .steps button[aria-current]{color:var(--accent);font-weight:600}
+#routes .summary{border-top:1px solid var(--line)}
+#routes .options{overflow:auto;padding:8px 10px}
+#routes .option{width:100%;justify-content:flex-start;padding:11px 10px;gap:6px;border:1px solid transparent}
+#routes .option[aria-pressed=true]{background:var(--wash);border-color:var(--line-hi)}
+#routes .option svg{width:15px;color:var(--accent)}
+#routes .option small{display:block;margin-top:2px}
+#routes .family{display:block;padding:8px 10px 3px;font-weight:600}
+#routes .pool{margin:6px 0;border-color:var(--line);padding:12px}
+#routes .track{height:4px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0 10px}
+#routes .track span{display:block;background:var(--green);height:100%}
+#routes .tag{font-size:11px;border:1px solid var(--line-hi);padding:2px 6px;border-radius:6px}
+#routes .hint{display:block;padding:6px 10px}
+#routes .available{color:var(--green)}
+#routes .tags{gap:4px;flex-wrap:wrap}
+#routes input{font-size:16px}
+#routes .price{text-align:right;white-space:nowrap}
+.failPreview{display:inline-flex;font-size:11px;padding:3px 5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.failNotice{padding:12px;background:var(--wash);border:1px solid var(--line);border-radius:12px;font-size:13px;margin:10px 0}
+.failNotice .row{margin-top:8px}
+@media(max-width:620px){
+ .route .brief{display:inline}
+ .route .long{display:none}
+ #routes{inset:auto 0 0!important;width:100%;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ #routes::backdrop{background:#15171855}
+ #routes .steps button{padding:8px 6px}
+}
 </style>
 </head>
 <body>
@@ -354,7 +391,7 @@ function project(name,n,kind,files){
  return {name,n,kind,files:Object.entries(data).map(([name,text],j)=>({name,text,saved:text,base:!files&&j===1?text.replace('latest','recent'):!files&&j===2?'body { color: green; }':text,dirty:!files&&j===1,stage:!files&&j===2,history:[text]})),branches:['main','feature/cards'],branch:'main',connected:!files,folders:[],chats:[{title:'Trail cards',sample:!files,msg:[],busy:!files,queue:files?[]:['Check mobile spacing']}],flags:files?[]:['Auto test']}
 }
 let projects=['Stillwater trail journal','Northline atlas','Ember studio','Fern field notes'].map((x,n)=>project(x,n,['Vanilla JS','React','HTML & CSS','TypeScript'][n]))
-let p,f,tabs=[],panel='Files',ai=true,preview=false,split=false,full=false,running=false,bottom='',logs=[],terminal=[],wrap=false,ghost=true,size=14,find=false,model='Core',effort='Medium',agent=true,draft='',attachments=[],folded=new Set(),device=0,angle=false,zoom=100,chat,timer,modalAction,hiddenSide=false,selection='',pos=0
+let p,f,tabs=[],panel='Files',ai=true,preview=false,split=false,full=false,running=false,bottom='',logs=[],terminal=[],wrap=false,ghost=true,size=14,find=false,agent=true,draft='',attachments=[],folded=new Set(),device=0,angle=false,zoom=100,chat,timer,modalAction,hiddenSide=false,selection='',pos=0
 const panels={'Files':'folder','Search in files':'search',Git:'git',Problems:'warn',Tools:'grid'}
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2400)}
 function modal(title,body,ok,fn){
@@ -368,9 +405,126 @@ function choices(title,list,fn){
  modal(title,join(list,(x,j)=>b('choice:'+j,'',esc(x),'wide')))
  modalAction=j=>fn(list[j],j)
 }
+const levels=['Instant','Low','Medium','High']
+const pool=(cap,price,max,speed='Standard',status='Available')=>({cap,price,max,speed,status})
+const catalog=[
+ ['Kyber','Sonnet','Writing and everyday code',[pool(100,6,3),pool(96,4.7,2,'Fast'),pool(88,2.8,1,'Fast','Busy')]],
+ ['Kyber','Core','Balanced project work',[pool(100,3,3),pool(94,2,2),pool(86,1.4,1,'Fast')]],
+ ['Northstar','Fast','Quick edits and summaries',[pool(100,.5,1,'Fast')]],
+ ['Northstar','Deep','Complex reasoning',[pool(100,5,3),pool(98,4,3,'Standard','Down'),pool(91,2.8,2,'Fast')]],
+ ['Northstar','Summit','Long research tasks',[pool(100,8,3)],true],
+ ['Lumen Labs','Lumen','Visuals and layout',[pool(100,2,2),pool(93,1.5,1,'Fast')]],
+ ['Lumen Labs','Lumen Max','Detailed visual analysis',[pool(100,5,3),pool(95,4,2)],true]
+].map(([family,name,desc,pools,locked])=>{
+ pools.forEach((p,j)=>p.name='Pool '+'ABC'[j])
+ const best=pools.filter(p=>p.status==='Available').sort((a,b)=>a.price-b.price)[0]
+ return {family,name,desc,pools,locked,best}
+})
+let model=catalog[0],route=model.best,effort=2
+const used=()=>model.name+' · '+route.name
+const summary=()=>used()+' · '+levels[effort]
+function trigger(cls,key){
+ return btn('models',key,'<span class="long">'+summary()+'</span><span class="brief">'+model.name+' · '+route.name.slice(-1)+'</span>'+icon('down'),'route '+cls,'Choose model · '+summary())
+}
+const routes=document.createElement('dialog')
+routes.id='routes'
+routes.setAttribute('aria-label','Model, pool and effort')
+document.body.append(routes)
+function modelsMenu(anchor){
+ let m=model,r=route,e=effort,step=0,note=''
+ const find=s=>routes.querySelector(s)
+ const option=(j,label,on,disabled=false)=>`<button class="option" data-choice="${j}" aria-pressed="${on}" ${disabled?'disabled':''}>${label}${disabled?'':on?icon('check'):''}</button>`
+ function list(query=''){
+ let last='',out=''
+ catalog.forEach((x,j)=>{
+ if(!(x.family+' '+x.name+' '+x.desc).toLowerCase().includes(query.trim().toLowerCase()))return
+ if(last!==x.family)out+='<small class="family">'+(last=x.family)+'</small>'
+ const n=x.pools.length
+ out+=option(j,`<span class="grow"><b>${x.name}</b><small>${x.desc}</small></span>
+ <span class="price">from ${Math.min(...x.pools.map(p=>p.price))}×<small>${n} pool${n===1?'':'s'}</small></span>${x.locked?'<span title="Ultra plan" aria-label="Ultra plan">'+icon('lock')+'</span>':''}`,x===m,x.locked)
+ })
+ find('.options').innerHTML=out||'<small class="hint">No matching models</small>'
+ }
+ function pools(){
+ return '<small class="hint">Capability compared with the official model, set by Kyber.</small>'+m.pools.map((p,j)=>option(j,`
+ <span class="grow"><span class="row"><b>${p.name}</b><small class="grow ${p.status==='Available'?'available':''}">${p.status}</small><b>${p.price}×</b></span>
+ <small>${p.cap}% capability · ${p.speed}</small>
+ <span class="track row"><span style="width:${p.cap}%"></span></span>
+ <span class="row tags">${levels.slice(0,p.max+1).map(l=>'<span class="tag">'+l+'</span>').join('')}</span>
+ ${p===m.best?'<small class="available">Default · lowest price</small>':''}</span>`,p===r,p.status!=='Available').replace('class="option"','class="option pool"')).join('')
+ }
+ function choose(p){
+ r=p
+ if(e>r.max){note=levels[e]+' isn’t on '+r.name+'. Switched to '+levels[r.max]+'.';e=r.max}
+ }
+ function draw(next){
+ step=next===1&&m.pools.length===1?2:next
+ routes.innerHTML=`<div class="row steps">${['Model','Pool','Effort'].map((l,j)=>'<button data-step="'+j+'" '+(step===j?'aria-current="step"':'')+'>'+(j+1)+' · '+l+'</button>').join('')}<span class="grow"></span><button data-close aria-label="Close picker">${icon('x')}</button></div>
+ ${step===0?'<input type="search" placeholder="Find a model" aria-label="Find a model">':''}
+ <div class="options">${step===1?pools():step===2?(m.pools.length===1?pools():'')+levels.map((l,j)=>option(j,'<span class="grow">'+l+'</span>'+(j>r.max?'<small>Not on '+r.name+'</small>':''),e===j,j>r.max)).join(''):''}</div>
+ ${note?'<small class="hint" role="status">'+note+'</small>':''}
+ <div class="row summary"><span class="grow"><b>${m.name}</b> · ${r.name} · ${levels[e]}<br><small>${r.price}×</small></span><button class="primary" data-confirm>Apply</button></div>`
+ if(!step){list();find('input').oninput=ev=>list(ev.target.value)}
+ if(!routes.open)routes.showModal()
+ const a=anchor.getBoundingClientRect()
+ routes.style.left=Math.max(6,Math.min(a.left,innerWidth-routes.offsetWidth-8))+'px'
+ const above=a.top>innerHeight/2
+ routes.style.top=above?'auto':Math.max(6,Math.min(a.bottom+5,innerHeight-routes.offsetHeight-6))+'px'
+ routes.style.bottom=above?Math.max(6,Math.min(innerHeight-a.top+5,innerHeight-routes.offsetHeight-6))+'px':'auto'
+ ;(find('input')||find('.option:not(.pool)[aria-pressed=true]')||find('[aria-pressed=true]')).focus()
+ }
+ routes.onclick=ev=>{
+ const b=ev.target.closest('button')
+ if(!b){
+ const a=routes.getBoundingClientRect()
+ if(ev.clientX<a.left||ev.clientX>a.right||ev.clientY<a.top||ev.clientY>a.bottom)routes.close()
+ return
+ }
+ const d=b.dataset,j=+d.choice
+ if('close' in d)return routes.close()
+ if('step' in d)return draw(+d.step)
+ if('confirm' in d){
+ model=m;route=r;effort=e;routes.close();refreshRoute();$('.route')?.focus();return
+ }
+ note=''
+ if(!step){if(m!==catalog[j]){m=catalog[j];choose(m.best)}draw(1)}
+ else if(step===1){choose(m.pools[j]);draw(2)}
+ else if(!b.classList.contains('pool')){e=j;draw(2);find('[data-confirm]').focus()}
+ }
+ routes.onkeydown=ev=>{
+ ev.stopPropagation()
+ const k=ev.key,t=ev.target
+ if(k==='Escape'){ev.preventDefault();routes.close();return}
+ if(t.tagName==='INPUT'&&k==='Enter'){ev.preventDefault();find('.option:enabled')?.click();return}
+ const tab=k==='Tab'
+ if(!tab&&(!k.startsWith('Arrow')||t.tagName==='INPUT'&&['ArrowLeft','ArrowRight'].includes(k)))return
+ ev.preventDefault()
+ const nodes=[...routes.querySelectorAll(tab?'button:enabled,input':step===1?'.pool:enabled':'.option:enabled:not(.pool)')]
+ const back=tab?ev.shiftKey:['ArrowUp','ArrowLeft'].includes(k)
+ const index=nodes.indexOf(t)
+ nodes[index<0?(back?nodes.length-1:0):(index+(back?-1:1)+nodes.length)%nodes.length]?.focus()
+ }
+ draw(0)
+}
+const previewFail=btn('failover','','Preview failover','failPreview','Design preview · Sonnet failover')
+function failNotice(reply){
+ if(!reply.fail)return ''
+ return '<div class="failNotice" role="status">'+(reply.fail==='wait'?'Waiting for Pool A…':'Pool A is down. Switched to Pool B (96%, 4.7×) for this reply.')+
+ '<div class="row flow">'+btn('keepPool','','Keep Pool B','chip')+(reply.fail==='wait'?'':btn('waitPool','','Wait for Pool A','chip'))+'</div></div>'
+}
+function failover(action,reply){
+ model=catalog[0]
+ route=model.pools[action==='keepPool'?1:0]
+ effort=Math.min(effort,model.best.max)
+ reply.fail=action==='keepPool'?'':action==='waitPool'?'wait':'preview'
+ reply.answerModel='Sonnet · Pool B'
+ refreshRoute()
+ $('.failNotice')?.scrollIntoView({block:'center'})
+}
+function refreshRoute(){render()}
 const limit=b('limit','','<span class="meter"></span><span class="desktop">Monthly limit</span>38%','pill')
 function composer(){
- return `<div id="box"><div class="row flow">${join(attachments,(x,j)=>b('detach:'+j,'x',esc(x),'chip'))}${p?join(p.flags,(x,j)=>b('removeFlag:'+j,'x',esc(x),'chip')):''}</div><textarea id="draft" rows="2" placeholder="${p?'Ask about your project…':'Describe what to build…'}">${esc(draft)}</textarea><div class="row flow">${i('attach','plus','Attach files','chip')+(p?i('flags','flag','Add flag'):'')+b('model',p?'':'spark',model+icon('down'),'chip','Model')+b('effort',p?'':'think',effort+icon('down'),'chip','Effort')+b('agent',p?'':'team','Agent','chip '+(agent?'on':''),'Agent mode')+sp+i('send','up','Send','solid').replace('<button','<button id="send"')}</div></div><div id="estimate" class="small">Estimated cost · ฿${([1,3,6][['Low','Medium','High'].indexOf(effort)]*(model==='Pro'?2:1)*(agent?3:1)).toFixed(2)} per request</div>`
+ return `<div id="box"><div class="row flow">${join(attachments,(x,j)=>b('detach:'+j,'x',esc(x),'chip'))}${p?join(p.flags,(x,j)=>b('removeFlag:'+j,'x',esc(x),'chip')):''}</div><textarea id="draft" rows="2" placeholder="${p?'Ask about your project…':'Describe what to build…'}">${esc(draft)}</textarea><div class="row flow">${i('attach','plus','Attach files','chip')+(p?i('flags','flag','Add flag'):'')+trigger('chip',p?'':'spark')+b('agent',p?'':'team','Agent','chip '+(agent?'on':''),'Agent mode')+sp+i('send','up','Send','solid').replace('<button','<button id="send"')}</div></div><div id="estimate" class="small">Estimated cost · ฿${([.5,1,3,6][effort]*route.price*(agent?3:1)).toFixed(2)} per request${p&&(chat.sample||chat.msg.length)?' · '+previewFail:''}</div>`
 }
 function drawer(v){document.body.classList.toggle('drawer',v);$('#veil').hidden=!v}
 function render(){
@@ -494,7 +648,8 @@ function assistant(){
  '<b class="row">'+logo+'Kyber '+(chat.started||chat.sample?'· Agent':'')+'</b>'+
  (chat.started||chat.sample?'<div class="card"><b>Plan · '+(chat.applied?2:1)+'/3</b><p class="row ok">'+icon('check')+'Review project files</p><p class="row">'+icon(chat.applied?'check':'code')+'Update the layout</p><p class="row">'+icon('clock')+'Verify on mobile</p><hr style="border:0;border-top:1px solid var(--line)"><p class="row">'+icon('team')+'Design agent'+sp+'<small class="ok">Done</small></p><div class="row">'+icon('team')+'Test agent'+sp+'<small>'+(chat.busy?chat.permission?'Running':'Waiting':'Stopped')+'</small></div></div><small>Currently working on · '+(chat.busy?'Mobile layout':'Paused')+'</small>':'<p>I can help review the layout. Select a file or highlight code for more context.</p>')+
  (x&&(chat.sample||chat.started)?'<div class="card"><b class="row">'+icon('file')+esc(x.name)+sp+'<small>+1 −1</small></b>'+diffBody('  padding: 24px;','  padding: 16px;')+'<div class="row">'+b('apply','check',chat.applied?'Applied':'Apply','primary')+b('revert','undo',chat.reverted?'Reverted':'Revert','chip')+'</div></div>':'')+
- (chat.busy&&!chat.permission?'<div class="card"><b>Allow terminal command?</b><pre class="pad">npm test</pre><div class="row flow">'+b('once','','Allow once','primary')+b('always','','Always allow','chip')+b('deny','','Deny')+'</div></div>':chat.permission?'<p>'+esc(chat.permission)+'</p>':''))+
+ (chat.busy&&!chat.permission?'<div class="card"><b>Allow terminal command?</b><pre class="pad">npm test</pre><div class="row flow">'+b('once','','Allow once','primary')+b('always','','Always allow','chip')+b('deny','','Deny')+'</div></div>':chat.permission?'<p>'+esc(chat.permission)+'</p>':'')+
+ '<small>'+(chat.answerModel||'Sonnet · Pool A')+' · 2,140 tokens</small>'+failNotice(chat))+
  '</div><footer><div class="row flow small">'+b('context','','<span class="meter"></span>12.8k / 128k','small','Context · 10% used')+sp+(chat.queue.length?b('queue','clock',chat.queue.length+' queued','chip'):'')+(chat.busy?b('stop','stop','Stop','small'):'')+'</div>'+composer()+'</footer>')
 }
 function newProject(name,data){let x=project(name,0,'Local',data);projects.unshift(x);openProject(x)}
@@ -528,7 +683,7 @@ function send(){
  function start(){
  if(!p)newProject(q.slice(0,32),{})
  if(chat.busy)chat.queue.push(q)
- else{chat.msg.push(q);chat.title=q.slice(0,32);chat.started=agent;chat.busy=agent;chat.permission=p.allow?'Always allowed':''}
+ else{chat.answerModel=used();chat.fail=false;chat.msg.push(q);chat.title=q.slice(0,32);chat.started=agent;chat.busy=agent;chat.permission=p.allow?'Always allowed':''}
  draft='';attachments=[];ai=true;if(phone.matches)preview=false;render();$('#feed').scrollTop=$('#feed').scrollHeight
  }
  if(agent&&!chat?.busy)modal('Start Agent?',esc(q)+'<p>Review files, implement changes and test with a team of agents.</p><b>'+$('#estimate').textContent+'</b>','Confirm and start',start)
@@ -627,8 +782,8 @@ function action(key){
  case 'pull':return toast('Already up to date')
  case 'pr':return ask('Open pull request','Pull request title','Update '+p.branch,'Create',()=>toast('Pull request #12 opened'))
  case 'ai':ai=!ai;if(phone.matches)preview=false;break
- case 'model':return choices('Model',['Core','Pro','Fast'],y=>{model=y;render()})
- case 'effort':return choices('Thinking effort',['Low','Medium','High'],y=>{effort=y;render()})
+ case 'models':return modelsMenu($('.route'))
+ case 'failover':case 'keepPool':case 'waitPool':return failover(a,chat)
  case 'agent':agent=!agent;break
  case 'flags':return choices('Request flags',['Auto test','Read only','Plan first'],y=>{if(!p.flags.includes(y))p.flags.push(y);render()})
  case 'removeFlag':p.flags.splice(j,1);break
