@@ -46,14 +46,14 @@ def fmt_tok(n):
 
 # ------------------------------------------------------------------ billing
 PLANS = [  # name, tagline, includes, [(big, label) x3], price THB
-    ('Lite', 'Budget monthly plan with the same models as Plus.', 'API key on plan limit · 49 models · Agent mode not included', [('7.9×', 'the Free allowance'), ('~105', 'DeepSeek Flash messages a day'), ('~85', 'DeepSeek Uncen messages a day')], 169),
-    ('Plus', 'Best value to start. Claude Sonnet, GPT 6.1 Sol, Gemini 4 Argon and image generation.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models', [('16.3×', 'the Free allowance'), ('~19', 'Claude Sonnet messages a day'), ('~220', 'DeepSeek Flash messages a day')], 349),
+    ('Lite', 'Budget monthly plan with the same models as Plus.', 'API key on plan limit · 49 models · Agent mode not included', [('~8×', 'the Free allowance'), ('~105', 'DeepSeek Flash messages a day'), ('~85', 'DeepSeek Uncen messages a day')], 169),
+    ('Plus', 'Best value to start. Claude Sonnet, GPT 6.1 Sol, Gemini 4 Argon and image generation.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models', [('~16×', 'the Free allowance'), ('~19', 'Claude Sonnet messages a day'), ('~220', 'DeepSeek Flash messages a day')], 349),
     ('Pro', 'Built for daily coding and work.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models', [('35×', 'the Free allowance'), ('~40', 'Claude Sonnet messages a day'), ('~43–103', 'Agent jobs a month')], 749),
-    ('Max', 'For heavy all-day use.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('69.6×', 'the Free allowance'), ('~80', 'Claude Sonnet messages a day'), ('~86–206', 'Agent jobs a month')], 1490),
-    ('Max x5', 'Large projects and long-running agents.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('158.3×', 'the Free allowance'), ('~185', 'Claude Sonnet messages a day'), ('~193–471', 'Agent jobs a month')], 3390),
-    ('Eternal', 'The largest budget, for teams and automation.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('317×', 'the Free allowance'), ('~375', 'Claude Sonnet messages a day'), ('~386–943', 'Agent jobs a month')], 6790),
+    ('Max', 'For heavy all-day use.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('~70×', 'the Free allowance'), ('~80', 'Claude Sonnet messages a day'), ('~86–206', 'Agent jobs a month')], 1490),
+    ('Max x5', 'Large projects and long-running agents.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('~160×', 'the Free allowance'), ('~185', 'Claude Sonnet messages a day'), ('~193–471', 'Agent jobs a month')], 3390),
+    ('Eternal', 'The largest budget, for teams and automation.', 'Agent mode · Kyber Cloud · API key on plan limit · 49 models · Claude Eco worth $100 every month', [('~320×', 'the Free allowance'), ('~375', 'Claude Sonnet messages a day'), ('~386–943', 'Agent jobs a month')], 6790),
 ]
-TEAMS = [('Team 3', '50.9× the Free plan limit, shared by 3 members.', 1090), ('Team 5', '83.6× the Free plan limit, shared by 5 members.', 1790)]
+TEAMS = [('Team 3', '~51× the Free plan limit, shared by 3 members.', 1090), ('Team 5', '~84× the Free plan limit, shared by 5 members.', 1790)]
 WEEK = [('Go', 'Try Plus models and limits for 7 days. One purchase per account.', 69), ('Max 7 days (trial)', 'Full Max for 7 days, every model including Uncen.', 499)]
 CURRENT = 'Pro'
 
@@ -87,8 +87,7 @@ def plan_row(p):
         icon = next(v for k, v in ICONS.items() if k in a + b)
         items += li(icon, f'<b>{a}</b> {b}')
     have = [x.strip() for x in inc.split('·')]
-    if name == 'Plus':
-        items += li('i-image', 'Image generation')
+    items += li('i-image', 'Image generation')
     items += ''.join(li(*FEATURES[k], off=k.endswith('not included')) for k in ORDER if k in have)
     return f'''<article class="plan-row{' is-current' if name == CURRENT else ''}">
       <div class="plan-id"><h3>{name}{rec}</h3><p>{tag}</p>
