@@ -5182,3 +5182,9 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 [data-page=cowork] .cw-box { background: var(--k8-glass2); border: 1px solid rgba(var(--ov), .12); box-shadow: var(--g-sh); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
 [data-page=cowork] .cw-box:focus-within { border-color: rgba(var(--ov), .26); }
 :root[data-lite] [data-page=cowork] .cw-box { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* แถวแชตในหน้า Workspace: ปุ่มเปิดให้ทีมอ่านอยู่ท้ายแถว */
+.sp-row { display: flex; align-items: center; gap: 8px; }
+.sp-row > .opt { flex: 1; min-width: 0; }
+.sp-row > .sp-tsh { flex: none; white-space: nowrap; }
+.sp-row > .sp-tsh.on { border-color: var(--accent); color: var(--accent); }
