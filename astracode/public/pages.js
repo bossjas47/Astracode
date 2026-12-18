@@ -5,12 +5,10 @@ const bindCopy = () => app.querySelectorAll('.cp-code').forEach(b => b.onclick =
 const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div><h2 class="k4-h2">${h}</h2>${sub ? `<div class="k4-sub">${sub}</div>` : ''}</div><div>${body}</div></section>`;
 
 // หน้าสาธารณะ: คนที่ยังไม่ล็อกอินได้แถบหัว/ท้ายแบบ 4.0 (k4Head/k4Foot ใน app.js) · ล็อกอินแล้วใช้แถบข้างเดิม
-const k4Pub = () => !me && !!window.K4ART;
-const pubFoot = () => k4Pub() ? '' : footer();
-const pubPage = (here, html) => { if (!k4Pub()) return page(nav() + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
 
 // ---------- API สำหรับนักพัฒนา ----------
 PAGES.developers = async () => {
+  if (!me) await k4Need();
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
@@ -32,7 +30,7 @@ PAGES.developers = async () => {
     'curl': (k, m) => ['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"สวัสดี"}]}'`],
   };
   const draw = (newKey = '') => {
-    page(nav() + `<div class="wrap k4-pg k4-dev"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
+    pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
       <p class="k4-lead">เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p><p class="k4-by">Kyber API · สร้างโดย Hypatia</p>
       <div class="k4-copy"><small>Base URL</small><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
       <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${k4Fig('dev')}</section>
@@ -105,7 +103,7 @@ PAGES.developers = async () => {
         <p class="k4-note">ทุกคำตอบของ <code>/v1/chat/completions</code> / <code>/v1/images/generations</code> : <code>x-ratelimit-limit-requests</code>, <code>x-ratelimit-remaining-requests</code>, <code>x-ratelimit-reset-requests</code>, <code>x-astracode-billing</code> (plan / wallet · ชื่อใหม่ <code>x-kyber-billing</code> ค่าเดียวกัน)</p>`)}
       ${k4Sec('ข้อจำกัด', '', '<ul class="k4-ls"><li>60 คำขอต่อนาทีต่อ key</li><li>Wallet ต้องมียอดมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอด Wallet), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul>')}
       </div>
-      ${footer()}</div>`);
+      ${pubFoot()}</div>`);
     bindCopy();
     $('#pgrun')?.addEventListener('click', async () => {
       const k = $('#pgk').value.trim(), mdl = $('#pgm').value, msg = $('#pgt').value.trim(), out = $('#pgo');
@@ -374,7 +372,7 @@ PAGES.status = async () => {
 PAGES.receipt = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const r = await api('/receipt/' + (+qs().get('id') || 0)), b = r.business;
-  page(`<div class="receipt k4-rcpt"><div class="row no-print k4-rcpt-bar"><a href="/plans">← กลับ</a><span class="sp"></span><button class="btn blue sm" id="pr">Print / Save PDF</button></div>
+  page(`<div class="receipt k4-rcpt k4m k4m-rcpt"><div class="row no-print k4-rcpt-bar"><a href="/plans">← กลับ</a><span class="sp"></span><button class="btn blue sm" id="pr">Print / Save PDF</button></div>
     <div class="paper"><div class="row"><div><h1>${esc(b.business_name || 'Kyber')}</h1>${b.business_address ? `<p>${esc(b.business_address).replace(/\n/g, '<br>')}</p>` : ''}${b.business_tax_id ? `<p>เลขประจำตัวผู้เสียภาษี ${esc(b.business_tax_id)}</p>` : ''}</div>
       <span class="sp"></span><div style="text-align:right"><h2>ใบเสร็จรับเงิน</h2><p>เลขที่ ${esc(r.no)}</p></div></div>
       <div class="k4-rcpt-meta"><div><small class="muted">ลูกค้า</small><p>${r.buyer?.name ? `${esc(r.buyer.name)}<br>${r.buyer.address ? esc(r.buyer.address).replace(/\n/g, '<br>') + '<br>' : ''}${r.buyer.tax_id ? 'เลขประจำตัวผู้เสียภาษี ' + esc(r.buyer.tax_id) + '<br>' : ''}<span class="muted">${esc(r.email)}</span>` : esc(r.email)}</p></div>
