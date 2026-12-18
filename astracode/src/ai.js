@@ -994,7 +994,12 @@ export async function chat(req, env, u, ctx) {
   const autoPick = b.model_id === 'auto', modelQ = id => env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(id).first();
   let [plan, mPre] = await Promise.all([planOf(env, u), autoPick ? null : modelQ(b.model_id)]);
   if (autoPick) b.model_id = await autoModel(env, plan, u, { text, images, files, effort, regenerate: b.regenerate, code: !!b.project_id });
-  const mRow = autoPick ? await modelQ(b.model_id) : mPre;
+  let mRow = autoPick ? await modelQ(b.model_id) : mPre;
+  if (b.fast && mRow?.fast_id && mRow.fast_id !== mRow.id) { // Ultra fast: สลับไปแถวช่องเร็ว คิดลิมิตตามตัวคูณของแถวนั้น · ช่องเร็วปิดหรือไม่อยู่ในแพลน = บอกตรง ๆ ไม่แอบหัก Wallet
+    const f = await modelQ(mRow.fast_id);
+    if (!f || !(await env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, f.id).first())) return err('Ultra fast ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403);
+    mRow = f; b.model_id = f.id;
+  }
   if (mRow && plan?._subs?.length) plan = await pickBucket(env, u, plan, mRow.id, b.sub_id); // หลายแพลน: หักจากใบที่ผู้ใช้เลือก/ใบหลัก/ใบที่ว่าง
   const pid = b.project_id || null; // โหมด Code
   let cid = ephemeral ? null : b.chat_id;
