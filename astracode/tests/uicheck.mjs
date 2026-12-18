@@ -110,7 +110,7 @@ await ctx.addInitScript(() => { try { if (!localStorage.getItem('lang')) localSt
       log: [{ at: now - 6e4, acc: 'ร้านหลัก', text: '✅ โพสต์ clip-07.mp4 แล้ว · ปักตะกร้า ครีมกันแดด SPF50', kind: 'ok' }, { at: now - 9e5, acc: 'บัญชีรอง', text: '❌ clip-02.mp4: TikTok ขอยืนยันตัวตน (CAPTCHA) หยุดบัญชีนี้ไว้', kind: 'bad' }, { at: now - 2e6, acc: 'ร้านหลัก', text: 'AI: สินค้า "ครีมกันแดด SPF50"', kind: 'info' }] };
     const r = () => Promise.resolve(JSON.parse(JSON.stringify(st)));
     window.astraDesktop = { tiktok: { models: () => Promise.resolve([{ id: 'gemini-3.8-flash', multiplier: 1.1 }, { id: 'gemini-4-hydrogen', multiplier: 5.7 }]), state: r, consent: r, add: r, login: r, show: r, folder: r, update: r, remove: r, run: r, now: r, onEvent: () => () => {} } }; });
-  await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
+  await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); localStorage.setItem('kyberWhatsNew', '4.0'); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
   for (const path of PAGES) {
     const p = await ctx.newPage(), errs = [];
     p.on('pageerror', e => errs.push('JS error: ' + e.message.split('\n')[0]));
