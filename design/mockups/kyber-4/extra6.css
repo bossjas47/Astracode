@@ -331,3 +331,5 @@ kbd { padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; font:
 #sheet-b { display: block; flex: 1; min-height: 0; }
 #sheet-b > * + * { margin-top: 4px; }
 #sheet-b > input, #sheet-b > .seg { margin-bottom: 6px; }
+.lpane .lrow { flex-wrap: wrap; }
+.lview > header .pill { font-size: 11px; padding: 2px 8px; }
