@@ -32,7 +32,7 @@ SLIDES = [
 slide = lambda n, s: f'<article class="wn-slide" data-n="{n}"{"" if n == 0 else " hidden"}>{ART[s[0]]}<h3>{s[1]}</h3><p>{s[2]}</p></article>'
 poster = lambda n, s: f'<section class="wn-poster" data-poster="{n}">{ART[s[0]]}<div class="wn-ptext"><span class="pill">New in Kyber 4.0</span><h2>{s[1]}</h2><p>{s[2]}</p><span class="wn-sig">{sym("mark", "logo mark")}Kyber</span></div></section>'
 
-TH_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;family=Noto+Serif+Thai:wght@500;600&amp;display=swap">'
+TH_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap">'
 FB = [
     (None, 'Kyber 4.0 <em>is here</em>', 'อัปเดตใหญ่ 4.0 มาแล้ว', 'หน้าตาใหม่ แชตกับทีมได้ และพื้นที่เขียนโค้ดเต็มรูปแบบ'),
     ('look', 'A new look', 'หน้าตาใหม่ อ่านง่ายขึ้น', 'จัดหน้าใหม่ให้โล่งและสบายตา เครื่องมือเดิมยังอยู่ที่เดิม'),

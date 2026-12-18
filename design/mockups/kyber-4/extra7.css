@@ -101,10 +101,10 @@
 .fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 44px; }
 .fb-grid > div { container-type: inline-size; }
 .fb-grid .tool-art { height: 300px; border-radius: 34px; }
-.wn-fb h2 { margin: 46px 0 0; font: 500 92px/1 "Newsreader", "Noto Serif Thai", serif; letter-spacing: -0.035em; }
+.wn-fb h2 { margin: 46px 0 0; font: 500 92px/1 "Newsreader", serif; letter-spacing: -0.035em; }
 .wn-fb.cover h2 { font-size: 112px; }
 .wn-fb h2 em { font-style: italic; color: var(--accent); }
-.fb-th { margin: 22px 0 0; font: 600 46px/1.4 "Noto Serif Thai", "Newsreader", serif; letter-spacing: 0; color: var(--accent); }
+.fb-th { margin: 24px 0 0; font: 600 44px/1.4 "Inter", "IBM Plex Sans Thai", sans-serif; letter-spacing: 0; color: var(--accent); }
 .fb-desc { margin: 12px 0 0; max-width: none; text-wrap: balance; font: 400 32px/1.6 "Inter", "IBM Plex Sans Thai", sans-serif; letter-spacing: 0; color: var(--body); word-break: normal; line-break: strict; }
 .wn-fb > footer { margin-top: auto; padding-top: 22px; border-top: 1.500px solid var(--line); font: 500 24px "Inter", "IBM Plex Sans Thai", sans-serif; color: var(--muted); }
 .wn-fb > footer span:first-child { color: var(--ink); font-weight: 600; }
