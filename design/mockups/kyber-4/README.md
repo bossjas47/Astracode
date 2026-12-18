@@ -44,9 +44,21 @@ Built by `build4.py` with `extra4.css`: `blog.html` (articles and "What's new" w
 
 ## Code page
 
-`build6.py` and `extra6.css` build `code.html`. It reuses the chat page styles (`extra5.css`) and has two screens, switched by the dashed design-preview control or by the `#ide` hash:
+`build6.py` and `extra6.css` build `code.html`. It reuses the chat page styles (`extra5.css`) and has two screens, switched by the dashed design-preview control or by the `#ide` hash.
 
-- Start: a project box, template chips and a list of recent projects.
-- Editor: file list, file tabs, a read-only code view, the run panel (Output, Console, Problems, Terminal), the Agent panel and Preview. Under 900px the four panels become bottom tabs.
+Start screen: project box with tools, model, thinking level, GitHub repo, templates and recent projects.
 
-All projects, files and agent steps are sample data. The Chat and Code switch in both sidebars now links the two pages.
+Editor screen, following the layout of the real `code.js`:
+
+- Top bar: find a file (Ctrl+P), panel toggles, Git, Publish, Run, project menu.
+- Activity bar and side panel: Explorer (filter, folders, new, rename, duplicate, delete, upload), project search with replace all, Git, History.
+- Editor: tabs, editable code with colours and line numbers, Split, Undo, Redo, Find, Format, Wrap, AI suggest, Save, a quick command bar and Ask AI for the selection.
+- Run panel: Output, Console, Terminal, Problems.
+- Right panel: AI chat with tools, attachments, model, thinking level and option chips, or Preview with screen sizes.
+- Status bar: branch, problems, cursor position, language, limit.
+
+These parts really work in the mockup: editing, save, history restore, problems check for JS and JSON, Run (the project runs in a sandboxed frame and its console output is captured), project search and replace, file operations, export as one HTML file, and a small terminal (`ls`, `cat`, `node --check`, `clear`).
+
+These parts are for show and say so in a message: the AI answers, zip import and export, Git push and pull request, Publish, sub-agent team, Kyber Cloud, page audit scores and the linked local folder.
+
+Class names `.sheet`, `.pick`, `.switch`, `.steps`, `.wrap` and the id `#code` are taken by the landing styles or the icon sprite, so this page uses `.dlg`, `.sel`, `.onoff`, `.did`, `.softwrap` and `#hl`.
