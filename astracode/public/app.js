@@ -1737,12 +1737,13 @@ const PAGES = {
   login: () => me ? go(safeNext(qs().get('next'))) : auth(),
   terms, // plans / pricing ลงทะเบียนใน shop.js
   share: async () => {
-    const tok = qs().get('t');
-    if (!tok) return go('/');
-    const d = await api('/share/' + encodeURIComponent(tok));
+    const tok = qs().get('t'), tc = +qs().get('team'); // ?team=<id> = แชตที่เพื่อนร่วมทีมเปิดให้อ่าน (ต้องล็อกอินและอยู่ทีมเดียวกัน)
+    if (!tok && !tc) return go('/');
+    if (tc && !me) return go('/login?next=' + encodeURIComponent('/share?team=' + tc));
+    const d = await api(tc ? '/team-chats/' + tc : '/share/' + encodeURIComponent(tok));
     document.title = d.title + ' · Kyber';
     page(nav() + `<div class="wrap k4-share">
-      <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · แชตที่แชร์</p></header>
+      <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · ${tc ? esc(d.owner.split('@')[0]) + ' · ' + esc(d.workspace) + ' · ' + L4('แชตของทีม อ่านได้อย่างเดียว', 'Team chat, read only') : 'แชตที่แชร์'}</p></header>
       <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user'
         ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
         : `<div class="msg ai"><div class="b">${md(m.content)}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>

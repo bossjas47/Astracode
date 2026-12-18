@@ -1003,11 +1003,17 @@ function spaceSheet(id) {
     <div class="sheet-acts" style="flex-wrap:wrap"><button type="button" class="btn blue" data-chat-new>${ic('plus', 'sm')} New chat here</button>${mine ? `<button type="button" class="btn out" data-cust>${ic('settings', 'sm')} Instructions &amp; files</button><button type="button" class="btn out" data-share hidden>${ic('users', 'sm')} <span>${f.shared ? 'เลิกแชร์กับทีม' : 'แชร์ให้ทีม'}</span></button>` : ''}</div>
     <h4 class="sp-h">Chats (${cs.length})</h4>
     <div class="spaces">${cs.map(c => `<button type="button" class="opt" data-open="${c.id}"><span class="opt-t">${ic(c.pinned ? 'star' : 'msg', c.pinned ? 'bm-on' : '')}${esc(c.title.replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span></button>`).join('') || '<p class="muted">No chats in this space yet</p>'}</div>
+    ${f.shared ? '<div id="tcs"></div>' : ''}
     ${mine ? `<button type="button" class="btn out sm sp-del" data-del>${ic('trash', 'sm')} Delete workspace</button>` : ''}</div>`, (d, close) => {
     d.querySelector('[data-chat-new]').onclick = () => { close(); $('#sclose')?.click(); openChat(null, id); };
     const cu = d.querySelector('[data-cust]'); if (cu) cu.onclick = () => { close(); folderSheet(id); };
     const sh = d.querySelector('[data-share]'); if (sh) { api('/team').then(r => { if (r.team) sh.hidden = false; }).catch(() => {}); sh.onclick = async () => { try { const r = await api('/folders/' + id + '/share', { method: 'POST', body: { on: !f.shared } }); f.shared = r.shared ? 1 : 0; sh.querySelector('span').textContent = f.shared ? 'เลิกแชร์กับทีม' : 'แชร์ให้ทีม'; toast(f.shared ? 'แชร์ให้ทีมแล้ว · สมาชิกใช้คำสั่งและเอกสารนี้ได้' : 'เลิกแชร์แล้ว', 'ok'); loadSide(); } catch (x) { toast(x.message, 'bad'); } }; }
     d.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { close(); $('#sclose')?.click(); openChat(+b.dataset.open); });
+    if (f.shared) api('/folders/' + id + '/team-chats').then(l => { // แชตที่เพื่อนร่วมทีมเปิดให้อ่าน
+      const box = d.querySelector('#tcs'), o = l.filter(c => !c.mine); if (!box) return;
+      box.innerHTML = `<h4 class="sp-h">Team chats (${o.length})</h4><div class="spaces">${o.map(c => `<a class="opt" href="/share?team=${c.id}"><span class="opt-t">${ic('users')}${esc(c.title.replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span><span class="opt-d">${esc(c.owner.split('@')[0])} · ${when(c.created_at)}</span></a>`).join('') || '<p class="muted">ยังไม่มีแชตที่ทีมเปิดให้อ่าน · เปิดได้จากเมนู ⋯ ของแชต › Show to team</p>'}</div>`;
+      box.querySelectorAll('a').forEach(a => a.onclick = e => { e.preventDefault(); close(); go(a.getAttribute('href')); });
+    }).catch(() => {});
     const dl = d.querySelector('[data-del]'); if (dl) dl.onclick = async () => {
       close(); if (!await confirmSheet(`Delete the workspace "${f.name}"? Its chats move back to Chats; nothing is deleted.`, { title: 'Delete workspace', ok: 'Delete', danger: true })) return;
       await api('/folders/' + id, { method: 'DELETE' }); loadSide();
@@ -1060,6 +1066,7 @@ function drawSide() {
       const c = chat.chats.find(x => x.id === +d.cmenu); if (!c) return;
       sheet(c.title, optHTML('pin', ic('star') + (c.pinned ? 'Remove bookmark' : 'Bookmark chat'), 'แชตที่ติดดาวจะอยู่บนสุดของแถบข้าง')
         + optHTML('shr', ic('share') + 'Share link', c.share_token ? 'คัดลอกลิงก์ หรือปิดการแชร์' : 'สร้างลิงก์ให้คนอื่นอ่านได้อย่างเดียว')
+        + (chat.folders.find(f => f.id === c.folder_id)?.shared ? optHTML('tsh', ic('users') + (c.team_shared ? 'Hide from team' : 'Show to team'), c.team_shared ? 'ทีมอ่านแชตนี้อยู่ กดเพื่อปิด' : 'ให้สมาชิกทีมใน Workspace นี้อ่านแชตนี้ได้ (แก้ไขไม่ได้)') : '')
         + optHTML('ren', ic('pen') + 'Rename', 'เปลี่ยนชื่อที่แสดงในแถบข้าง')
         + optHTML('ins', ic('settings') + 'Chat instructions', 'เช่น "ตอบเป็นภาษาอังกฤษ" หรือ "เป็นติวเตอร์คณิต" ใช้เฉพาะแชตนี้')
         + optHTML('mv', ic('folder') + 'Move to workspace', c.folder_id ? 'ย้ายหรือเอาออกจาก Workspace' : 'เก็บรวมกับคำสั่งและไฟล์ที่ใช้ร่วมกัน')
@@ -1078,6 +1085,7 @@ function drawSide() {
             d2.querySelector('[data-rev]').onclick = async () => { await api(`/chats/${c.id}/share`, { method: 'DELETE' }); c2(); loadSide(); toast('ยกเลิกลิงก์แชร์แล้ว'); };
           });
         };
+        const tsh = sd.querySelector('[data-v=tsh]'); if (tsh) tsh.onclick = async () => { close(); try { await api('/chats/' + c.id, { method: 'PUT', body: { team_shared: c.team_shared ? 0 : 1 } }); loadSide(); toast(c.team_shared ? 'ปิดไม่ให้ทีมเห็นแล้ว' : 'ทีมอ่านแชตนี้ได้แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } };
         sd.querySelector('[data-v=ins]').onclick = () => { close(); chatInsSheet(c.id, c.instructions || ''); };
         sd.querySelector('[data-v=ren]').onclick = async () => { close(); const title = await promptSheet('ชื่อแชตใหม่', c.title, { title: 'เปลี่ยนชื่อแชต' }); if (title?.trim()) { await api('/chats/' + c.id, { method: 'PUT', body: { title } }); loadSide(); } };
         sd.querySelector('[data-v=mv]').onclick = () => {

@@ -404,7 +404,7 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path === '/api/chats') {
         const pj = url.searchParams.get('project');
-        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
+        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code,COALESCE(team_shared,0) team_shared FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
       }
       if (path.startsWith('/api/projects')) return await projects(req, env, u, path, url);
       if (path === '/api/github/repos' && M === 'GET') { // repo ของผู้ใช้ (ล่าสุดก่อน) ให้เลือกแตะเดียวตอนเข้าหน้า Code ครั้งแรก
@@ -451,6 +451,15 @@ export async function route(req, env, ctx, url, path, M) {
         if (await limited(env, 'compact:' + u.id, 10, 3600e3)) return err('ย่อแชตบ่อยเกินไป ลองใหม่ภายหลัง', 429);
         return json({ ok: await compact(env, u, +r[1], true) });
       }
+      // แชตที่สมาชิกเปิดให้ทีมอ่าน: เห็นได้เฉพาะคนในทีมเดียวกับ Workspace ตอนที่เปิดอ่าน (ออกจากทีม/เลิกแชร์ Workspace = หายทันที)
+      const TEAM_CHAT = `FROM chats c JOIN folders f ON f.id=c.folder_id JOIN users ow ON ow.id=c.user_id WHERE c.team_shared=1 AND c.deleted_at IS NULL AND f.team_id IS NOT NULL AND f.team_id=(SELECT team_id FROM team_members WHERE user_id=?1) AND c.user_id IN (SELECT user_id FROM team_members WHERE team_id=f.team_id)`;
+      if ((r = path.match(/^\/api\/folders\/(\d+)\/team-chats$/)) && M === 'GET') return json((await env.DB.prepare(`SELECT c.id,c.title,c.created_at,ow.email owner,(c.user_id=?1) mine ${TEAM_CHAT} AND f.id=?2 ORDER BY c.id DESC LIMIT 100`).bind(u.id, r[1]).all()).results);
+      if ((r = path.match(/^\/api\/team-chats\/(\d+)$/)) && M === 'GET') {
+        const c = await env.DB.prepare(`SELECT c.id,c.title,c.created_at,ow.email owner,f.name workspace ${TEAM_CHAT} AND c.id=?2`).bind(u.id, r[1]).first();
+        if (!c) return err('ไม่พบแชตของทีม หรือเจ้าของเลิกแชร์แล้ว', 404);
+        const ms = (await env.DB.prepare('SELECT m.role,m.content,m.sources,md.name model FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=? ORDER BY m.id').bind(c.id).all()).results;
+        return json({ ...c, messages: ms });
+      }
       if ((r = path.match(/^\/api\/chats\/(\d+)\/share$/))) {
         if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(r[1], u.id).first()) return err('ไม่พบแชต', 404);
         if (M === 'DELETE') { await env.DB.prepare('UPDATE chats SET share_token=NULL WHERE id=?').bind(r[1]).run(); return json({ ok: true }); }
@@ -488,7 +497,11 @@ export async function route(req, env, ctx, url, path, M) {
           if ('instructions' in b) await env.DB.prepare('UPDATE chats SET instructions=? WHERE id=?').bind(String(b.instructions || '').trim().slice(0, 2000) || null, r[1]).run(); // คำสั่งเฉพาะแชตนี้
           if ('folder_id' in b) {
             if (b.folder_id && !await env.DB.prepare('SELECT 1 FROM folders WHERE id=? AND (user_id=?2 OR (team_id IS NOT NULL AND team_id=(SELECT team_id FROM team_members WHERE user_id=?2)))').bind(b.folder_id, u.id).first()) return err('ไม่พบโฟลเดอร์', 404);
-            await env.DB.prepare('UPDATE chats SET folder_id=? WHERE id=?').bind(b.folder_id || null, r[1]).run();
+            await env.DB.prepare('UPDATE chats SET folder_id=?, team_shared=NULL WHERE id=?').bind(b.folder_id || null, r[1]).run(); // ย้าย Workspace = เลิกให้ทีมเห็น (ต้องเปิดใหม่เอง)
+          }
+          if ('team_shared' in b) { // ให้ทีมอ่านแชตนี้ได้ · เฉพาะแชตที่อยู่ใน Workspace ที่แชร์กับทีมของตัวเอง
+            if (b.team_shared && !await env.DB.prepare('SELECT 1 FROM chats c JOIN folders f ON f.id=c.folder_id WHERE c.id=?1 AND f.team_id IS NOT NULL AND f.team_id=(SELECT team_id FROM team_members WHERE user_id=?2)').bind(r[1], u.id).first()) return err('ย้ายแชตเข้า Workspace ที่แชร์กับทีมก่อน');
+            await env.DB.prepare('UPDATE chats SET team_shared=? WHERE id=?').bind(b.team_shared ? 1 : null, r[1]).run();
           }
           return json({ ok: true });
         }

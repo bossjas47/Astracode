@@ -50,6 +50,16 @@ t.DB.raw.prepare('INSERT INTO cowork_tasks (user_id,title,status,events,files,cr
 const chat = t.DB.raw.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').get(u.id, 'แชตตัวอย่าง', now).id;
 t.DB.raw.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').run(chat, 'user', 'ช่วยเขียนโค้ด', ids[0], now);
 t.DB.raw.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').run(chat, 'assistant', 'ได้ครับ ใช้ `npm run dev` แล้วดูตาราง\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```bash\nnpm install\n```', ids[0], now + 1);
+if (process.env.SHOTS_TEAM) { // ภาพแชตของทีม: ui เป็นหัวหน้าทีม มีเพื่อนร่วมทีมเปิดแชตให้อ่านใน Workspace ที่แชร์ (id โฟลเดอร์ 1 · แชตเพื่อน = id 2)
+  const mate = await t.user({ email: 'mint@kyber.test' }), R = t.DB.raw;
+  const tid = R.prepare("INSERT INTO teams (name,owner_id,plan_id,expires,invite_code,max_seats,shared_pool,created_at) VALUES ('ACME',?,?,?,'ACME1',5,0,?) RETURNING id").get(u.id, plan.id, now + 20 * 864e5, now).id;
+  for (const [id, role] of [[u.id, 'owner'], [mate.id, 'member']]) R.prepare('INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,?,?)').run(tid, id, role, now);
+  const fid = R.prepare("INSERT INTO folders (user_id,name,created_at,instructions,team_id) VALUES (?,'ฝ่ายขาย',?,'ตอบแบบฝ่ายขาย',?) RETURNING id").get(u.id, now, tid).id;
+  R.prepare('UPDATE chats SET folder_id=? WHERE id=?').run(fid, chat);
+  const c2 = R.prepare("INSERT INTO chats (user_id,title,created_at,folder_id,team_shared) VALUES (?,'ใบเสนอราคาลูกค้า A',?,?,1) RETURNING id").get(mate.id, now, fid).id;
+  R.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').run(c2, 'user', 'ร่างใบเสนอราคา 3 แพ็กเกจ', ids[0], now);
+  R.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').run(c2, 'assistant', 'ได้ครับ\n\n| แพ็กเกจ | ราคา |\n|---|---|\n| Starter | ฿9,900 |\n| Pro | ฿24,900 |', ids[0], now);
+}
 const proj = t.DB.raw.prepare('INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,?,?,?) RETURNING id').get(u.id, 'demo', now, now)?.id;
 if (proj) t.DB.raw.prepare('INSERT INTO project_files (project_id,path,content,updated_at) VALUES (?,?,?,?)').run(proj, 'index.html', '<h1>hi</h1>', now);
 

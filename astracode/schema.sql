@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS chats (
   , pinned INTEGER NOT NULL DEFAULT 0, share_token TEXT       -- สรุปข้อความเก่า (ย่อแชตยาว) ถึงข้อความ id นี้
   , deleted_at INTEGER, archived INTEGER   -- ถังขยะ (ลบจริงหลัง 30 วัน) และเก็บถาวร
   , instructions TEXT                       -- คำสั่งเฉพาะแชตนี้
+  , team_shared INTEGER                     -- 1 = เจ้าของเปิดให้ทีมอ่าน (ต้องอยู่ใน Workspace ที่แชร์กับทีม)
   , has_code INTEGER                        -- มีบล็อกโค้ดในแชต (ทริกเกอร์ messages_has_code ตั้งให้)
 );
 CREATE INDEX IF NOT EXISTS chats_user ON chats(user_id, created_at);
