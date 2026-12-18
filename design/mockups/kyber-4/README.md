@@ -25,3 +25,11 @@ Account figures belong to the internal test account. `packs.json` is a snapshot 
 - `checkout.html` — full payment page: order, exact amount, PromptPay QR placeholder, slip upload, and the waiting / approved / not approved states (switch them with the "Design preview" bar at the bottom). Opens from the payment box in `billing.html` with `?item=&amount=&per=`.
 - `receipt.html` — receipt with print styles and the "Issue in a company name" form.
 - Built by `build3.py` with `extra3.css`. Account name, PromptPay number and receipt number are samples.
+
+## Public pages
+
+Built by `build4.py` with `extra4.css`: `blog.html` (articles and "What's new" with roadmap votes), `post.html` (article), `status.html`, `support.html` (signed in, with a request thread), `security.html`, `terms.html`, `gallery.html`, `share.html` (shared chat), `404.html`.
+
+- `status.json` is a snapshot of the public `/api/status` taken on 18 Dec 2026. The page renders it as is.
+- Blog, roadmap, changelog and gallery are empty on the live site today, so those pages show sample content with a "Sample" tag. The "Design preview" bar switches to the empty state.
+- Security and terms are English translations of the Thai text in `astracode/public/pages.js` and `app.js`. They have not had a legal review.
