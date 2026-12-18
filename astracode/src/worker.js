@@ -218,6 +218,22 @@ export function burstHit(key, max, ms) {
 }
 export async function route(req, env, ctx, url, path, M) {
   let r;
+  if (path === '/api/upstream-catalog') { // รายการโมเดลที่แต่ละ pool ของ vendor มีจริง (ใช้ตอนจัด pool/ราคาใหม่) · เปิดด้วย token ชั่วคราวใน settings เท่านั้น ไม่ส่ง key ออกไป
+    const tok = req.headers.get('x-catalog-token') || '', row = await env.DB.prepare("SELECT value FROM settings WHERE key='catalog_token'").first().catch(() => null);
+    const [hash, exp] = String(row?.value || '').split(':');
+    const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (!tok || !hash || hex !== hash || Date.now() > +exp) return err('ไม่พบ', 404);
+    const pools = (await env.DB.prepare('SELECT DISTINCT base_url, key_name, provider FROM models').all()).results.filter(p => env[p.key_name] && /^https:/.test(p.base_url));
+    const out = await Promise.all(pools.map(async p => {
+      const base = p.base_url.replace(/\/+$/, ''), url = /\/v1$/.test(base) ? base + '/models' : base + '/v1/models';
+      try {
+        const r = await fetch(url, { headers: { authorization: 'Bearer ' + env[p.key_name], 'x-api-key': env[p.key_name], 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(15000) });
+        const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch { /* ไม่ใช่ JSON */ }
+        return { base_url: p.base_url, key_name: p.key_name, status: r.status, models: d?.data || d?.models || null, raw: d ? undefined : t.slice(0, 300) };
+      } catch (x) { return { base_url: p.base_url, key_name: p.key_name, error: String(x.message || x).slice(0, 200) }; }
+    }));
+    return json({ pools: out });
+  }
   if (path === '/api/version') return json({ version: env.VERSION || 'dev' }); // workflow ใช้ยืนยันว่า deploy ขึ้นจริง
   if (path === '/api/clienterr' && M === 'POST') { // error ที่เกิดในเบราว์เซอร์ผู้ใช้ → events (แอดมินดูที่แท็บระบบ)
     if (burstHit('ce:' + ip(req, env), 10, 600e3) || await limited(env, 'ce:' + ip(req, env), 30, 3600e3)) return new Response(null, { status: 204 }); // ในหน่วยความจำ + ในฐานข้อมูล (กันถูกยิงข้าม isolate จนตาราง events บวม)
