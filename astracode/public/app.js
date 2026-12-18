@@ -669,6 +669,9 @@ const k4i = (id, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use h
 const k4Art = k => window.K4ART?.[k] || '';
 // โหลดภาพและไอคอน 4.0 เมื่อหน้าแรกที่เปิดไม่ได้โหลดไว้ (เช่น เข้าจาก /status แล้วกดมาหน้าแรก)
 const k4Need = () => window.K4ART ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/k4art.js'; s.onload = s.onerror = r; document.head.appendChild(s); });
+const k4Pub = () => !me && !!window.K4ART;
+const pubFoot = () => k4Pub() ? '' : footer();
+const pubPage = (here, html) => { if (!k4Pub()) return page(nav() + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
 const K4_LOGO = { ChatGPT: 'openai', Claude: 'claude', Gemini: 'gemini', DeepSeek: 'deepseek' };
 const k4Fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek'].find(k => String(n || '').startsWith(k)) || 'Other';
 const k4Logo = n => { const f = K4_LOGO[k4Fam(n)]; return f ? k4i(f, 'k-logo ' + f) : k4i('other'); };
@@ -870,7 +873,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth'}">${host && tabs ? '' : `<div class="k4-auth-t"><h1>${title[mode]}</h1>${host ? '' : '<p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม</p>'}</div>`}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth'}">${host || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-hidden="true">${k4Art('horizon')}<p>Every frontier model. <i>One account.</i></p></aside>`}${host && tabs ? '' : `<div class="k4-auth-t"><h1>${title[mode]}</h1>${host ? '' : '<p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม</p>'}</div>`}
       <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Log in</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">Sign up</button></div>` : ''}
       <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="/api/oauth/line${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
@@ -881,10 +884,10 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       ${mode === 'login' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="forgot">ลืมรหัสผ่าน?</a></p>' : ''}
       ${!tabs && mode !== 'verify' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="login">กลับไปเข้าสู่ระบบ</a></p>' : ''}
       ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div></div>`;
-    if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else page(nav() + html);
+    if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else pubPage('/login', html);
     (host || app).querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.preventDefault(); mode = b.dataset.m; msg = ''; draw(); });
     if (site.turnstile && $('#cft')) { // กันบอท (เปิดเมื่อแอดมินตั้ง Turnstile)
-      const go = () => window.turnstile.render('#cft', { sitekey: site.turnstile, theme: 'dark' });
+      const go = () => window.turnstile.render('#cft', { sitekey: site.turnstile, theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' });
       if (window.turnstile) go(); else { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.onload = go; document.head.append(sc); }
     }
     const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
@@ -1024,11 +1027,16 @@ const PRIVACY = [
   ['ความจำและคำสั่งส่วนตัว', 'ข้อความที่คุณให้ AI จำไว้ และคำสั่งส่วนตัว จะถูกส่งไปกับทุกแชต ดูและลบได้ที่หน้าบัญชี'],
   ['การค้นเว็บ', 'เมื่อเปิดค้นเว็บ ข้อความล่าสุดของคุณจะถูกส่งไปยังบริการค้นหา (Tavily) เพื่อหาข้อมูล'],
 ];
-function terms() {
-  const sec = (t, rows) => `<div class="band legal"><h2>${t}</h2>${rows.map(([h, p]) => `<div class="tile"><div style="font:600 17px var(--display)">${h}</div><p class="muted" style="font-size:15px;margin:0">${p}</p></div>`).join('')}</div>`;
-  page(nav() + `<div class="wrap" style="max-width:760px"><section class="hero" style="padding:48px 0 8px"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 5 ธันวาคม 2569 (เพิ่มข้อ 6.1)</p></section>
-    ${sec('เงื่อนไขการใช้บริการ', TERMS)}${sec('นโยบายความเป็นส่วนตัว', PRIVACY)}
-    <p class="muted" style="text-align:center;padding-bottom:48px">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div>`);
+async function terms() {
+  if (!me) await k4Need();
+  const id = (g, i) => `tm-${g}-${i}`;
+  const sec = (g, t, rows) => `<section class="k4m-tsec"><h2>${t}</h2>${rows.map(([h, p], i) => `<div class="k4m-trow" id="${id(g, i)}"><h3>${h}</h3><p>${p}</p></div>`).join('')}</section>`;
+  const toc = (g, t, rows) => `<b>${t}</b>${rows.map(([h], i) => `<a href="#${id(g, i)}" data-tm="${id(g, i)}">${h}</a>`).join('')}`;
+  pubPage('/terms', `<div class="wrap k4-pg k4m k4m-terms"><header class="k4m-thead"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 5 ธันวาคม 2569 (เพิ่มข้อ 6.1)</p></header>
+    <div class="k4m-tgrid"><nav class="k4m-toc" aria-label="Contents">${toc(0, 'เงื่อนไขการใช้บริการ', TERMS)}${toc(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}</nav>
+    <div>${sec(0, 'เงื่อนไขการใช้บริการ', TERMS)}${sec(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}
+    <p class="k4m-tend">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div></div>${pubFoot()}</div>`);
+  app.querySelectorAll('[data-tm]').forEach(l => l.onclick = e => { e.preventDefault(); document.getElementById(l.dataset.tm)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
 }
 const footer = () => `<footer class="foot"><div><b>Kyber</b><span class="muted">AI ทุกตัวในมือถือเครื่องเดียว · สร้างโดย Hypatia</span></div>
   <div><a href="/#download">ดาวน์โหลดแอป (Android / Windows / Linux)</a><a href="/pricing">ราคาต่อ token</a><a href="/developers">API สำหรับนักพัฒนา</a><a href="/blog">บล็อก</a></div>
@@ -1835,9 +1843,9 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.s
   document.addEventListener('touchend', e => { if (y0 == null) return; const t = e.changedTouches[0]; if (t.clientY - y0 > 70 && Math.abs(t.clientX - x0) < 50) openCmdk(); y0 = null; }, { passive: true }); }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
-  notfound: () => page(nav() + `<div class="k4-home"><section class="k4-nf k4-floor"><div class="k4-nf-n" aria-hidden="true">404</div><div><h1 class="k4-h1">ไม่พบหน้านี้</h1><p class="k4-lead">ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4-cta"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div></div></section>${footer()}</div>`),
+  notfound: async () => { if (!me) await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div></section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); },
   home: () => landing(),
-  login: () => me ? go(safeNext(qs().get('next'))) : auth(),
+  login: () => me ? go(safeNext(qs().get('next'))) : k4Need().then(() => auth()),
   terms, // plans / pricing ลงทะเบียนใน shop.js
   share: async () => {
     const tok = qs().get('t'), tc = +qs().get('team'); // ?team=<id> = แชตที่เพื่อนร่วมทีมเปิดให้อ่าน (ต้องล็อกอินและอยู่ทีมเดียวกัน)
@@ -1845,13 +1853,14 @@ const PAGES = {
     if (tc && !me) return go('/login?next=' + encodeURIComponent('/share?team=' + tc));
     const d = await api(tc ? '/team-chats/' + tc : '/share/' + encodeURIComponent(tok));
     document.title = d.title + ' · Kyber';
-    page(nav() + `<div class="wrap k4-share">
+    if (!me) await k4Need();
+    pubPage('', `<div class="wrap k4-share k4m k4m-share">
       <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · ${tc ? esc(d.owner.split('@')[0]) + ' · ' + esc(d.workspace) + ' · ' + L4('แชตของทีม อ่านได้อย่างเดียว', 'Team chat, read only') : 'แชตที่แชร์'}</p></header>
       <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user'
         ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
         : `<div class="msg ai"><div class="b">${md(m.content)}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
       <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue k4-pri" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
-      ${footer()}</div>`);
+      ${pubFoot()}</div>`);
     app.querySelectorAll('.cp-code').forEach(b => b.onclick = () => copy(b.closest('.code').querySelector('code').textContent, b)); renderRich();
   },
 };
