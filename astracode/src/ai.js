@@ -826,13 +826,23 @@ async function webExtract(env, url) {
     return String((await r.json()).results?.[0]?.raw_content || '').slice(0, 400000);
   } catch { return ''; }
 }
+// ผู้ให้บริการค้นเว็บปฏิเสธ (เครดิตหมด, key ผิด, โดนจำกัด): เดิมเงียบ → โมเดลได้ "No results." ทุกครั้งโดยไม่มีใครรู้ (8–18 ธ.ค. 2026)
+// บันทึกเหตุการณ์ไม่เกินชั่วโมงละครั้ง และแจ้งแอดมินไม่เกิน 6 ชม. ครั้ง · ข้อความตอบกลับของผู้ให้บริการไม่มี key
+async function searchFail(env, status, body) {
+  try {
+    if (await limited(env, 'searchfail:log', 1, 3600e3)) return;
+    const why = `Tavily ${status} ${String(body).replace(/\s+/g, ' ').slice(0, 200)}`;
+    await env.DB.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('search_fail',?,?)").bind(why, Date.now()).run();
+    if (!(await limited(env, 'searchfail:notify', 1, 6 * 3600e3))) await notify(env, 'ค้นเว็บใช้ไม่ได้: ' + why + '\nโมเดลจะตอบโดยไม่มีข้อมูลจากเว็บจนกว่าจะแก้ (ตรวจเครดิต/คีย์ Tavily)');
+  } catch { /* การแจ้งเตือนพังต้องไม่ทำให้แชตพัง */ }
+}
 // ค้นเว็บ (Tavily): advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า ไม่ใช่แค่คำโปรย · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร (เดิม basic 5 ผล 1,200 ตัว: ค้นของเฉพาะอย่างเฉลยข้อสอบไม่เจอ)
 export async function webSearch(env, q) {
   if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return [];
   try {
     const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
       body: JSON.stringify({ query: q.slice(0, 400), max_results: 8, search_depth: 'advanced' }) });
-    if (!r.ok) return [];
+    if (!r.ok) { await searchFail(env, r.status, await r.text().catch(() => '')); return []; }
     return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
   } catch { return []; }
 }

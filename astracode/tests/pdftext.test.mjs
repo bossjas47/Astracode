@@ -71,3 +71,15 @@ test('OpenAI-style effort: Max is sent as xhigh when the model lists xhigh, othe
     assert.deepEqual(sent.map(b => b.reasoning_effort), ['xhigh', 'high', 'high']);
   } finally { globalThis.fetch = f0; }
 });
+
+test('web search: a provider refusal is recorded once an hour instead of failing silently', async () => {
+  const { makeEnv } = await import('./helpers.mjs'), { webSearch } = await import('../src/ai.js');
+  const t = await makeEnv({ TAVILY_KEY: 'k' }), f0 = globalThis.fetch;
+  globalThis.fetch = async u => String(u).includes('tavily.com') ? new Response('{"detail":{"error":"This request exceeds your plan\'s set usage limit."}}', { status: 432 }) : new Response('ok');
+  try {
+    assert.deepEqual(await webSearch(t.env, 'a'), []); assert.deepEqual(await webSearch(t.env, 'b'), []);
+    const rows = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='search_fail'").all();
+    assert.equal(rows.length, 1); assert.match(rows[0].detail, /^Tavily 432 .*usage limit/);
+    assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM events WHERE kind='notify' AND detail LIKE '%ค้นเว็บใช้ไม่ได้%'").get().n, 1);
+  } finally { globalThis.fetch = f0; }
+});
