@@ -99,6 +99,10 @@ test('Responses API: asks for a reasoning summary, streams it as thinking, and d
     refuse = true; sent.length = 0; t = '';
     for await (const e of callModel({ K: 'k' }, { ...m, id: 9202 }, [{ role: 'user', content: 'hi' }], { effort: 'high' })) if (e.t) t += e.t;
     assert.equal(t, '42'); assert.equal(sent.length, 2); assert.deepEqual(sent[1].b.reasoning, { effort: 'high' });
+    const whole = globalThis.fetch;
+    globalThis.fetch = async () => new Response('data: {"type":"response.output_item.done","item":{"type":"reasoning","summary":[{"type":"summary_text","text":"Step one"},{"type":"summary_text","text":"Step two"}]}}\n\ndata: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\n', { status: 200 });
+    th = ''; for await (const e of callModel({ K: 'k' }, { ...m, id: 9204 }, [{ role: 'user', content: 'hi' }], { effort: 'low' })) if (e.th) th += e.th;
+    assert.equal(th, 'Step one\n\nStep two', 'a summary sent whole at the end is shown too'); globalThis.fetch = whole;
     sent.length = 0; refuse = false;
     for await (const _ of callModel({ K: 'k' }, { ...m, id: 9203 }, [{ role: 'user', content: 'hi' }], {})) {}
     assert.equal(sent[0].b.reasoning, undefined, 'Instant: no reasoning block');
