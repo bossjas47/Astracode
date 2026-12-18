@@ -480,7 +480,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const body = { model: m.api_model, stream: true, store: false, input };
     if (system) body.instructions = system;
     const mt = capOut(m, maxTokens); if (mt) body.max_output_tokens = mt;
-    if (m.effort === 'openai' && effort) body.reasoning = { effort: { on: 'medium', max: topEffort(m) }[effort] || effort };
+    if (m.effort === 'openai' && effort) body.reasoning = { effort: { on: 'medium', max: topEffort(m) }[effort] || effort, summary: 'auto' }; // summary = ขอสรุปความคิดระหว่างคิด ให้หน้าแชตแสดงแทนการรอเงียบ (ไม่ขอ = ไม่ส่งมาเลย)
+    if (m.effort === 'openai' && userId) body.prompt_cache_key = 'astra-' + userId; // เหมือนทาง /chat/completions: คำขอของผู้ใช้คนเดิมไปเครื่องที่มี cache
     if (Array.isArray(tools) && tools.length && toolChoice !== 'none') {
       body.tools = tools.map(t => ({ type: 'function', name: t.function?.name || t.name, description: t.function?.description || t.description || '', parameters: t.function?.parameters || t.parameters || { type: 'object', properties: {} } }));
       if (toolChoice === 'auto' || toolChoice === 'required') body.tool_choice = toolChoice;
@@ -488,7 +489,11 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     }
     const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
     let res = await busyRetry(post); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
-    if (res.status === 400 && body.reasoning) { const t = await res.text(), ne = nearEffort(t, body.reasoning.effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning.effort = ne; res = await post(); }
+    if (res.status === 400 && body.reasoning) { // ต้นทางไม่รับสรุปความคิด/prompt_cache_key → ถอดแล้วส่งใหม่ · ไม่รับระดับ effort → ถอยไประดับใกล้สุด
+      let t = await res.text();
+      if (/summary|prompt_cache_key/i.test(t)) { if (/summary/i.test(t)) delete body.reasoning.summary; if (/prompt_cache_key/i.test(t)) delete body.prompt_cache_key; res = await post(); t = res.status === 400 ? await res.text() : ''; }
+      if (res.status === 400) { const ne = nearEffort(t, body.reasoning.effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning.effort = ne; res = await post(); }
+    }
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
     let usage = null;
     for await (const e of sse(res)) {
