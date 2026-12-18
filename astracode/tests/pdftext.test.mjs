@@ -83,3 +83,24 @@ test('web search: a provider refusal is recorded once an hour instead of failing
     assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM events WHERE kind='notify' AND detail LIKE '%ค้นเว็บใช้ไม่ได้%'").get().n, 1);
   } finally { globalThis.fetch = f0; }
 });
+
+test('Responses API: asks for a reasoning summary, streams it as thinking, and drops the request if the provider refuses it', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const f0 = globalThis.fetch, sent = [];
+  const ok = () => new Response('data: {"type":"response.reasoning_summary_text.delta","delta":"Checking units"}\n\ndata: {"type":"response.output_text.delta","delta":"42"}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":5,"output_tokens":9}}}\n\n', { status: 200 });
+  let refuse = false;
+  globalThis.fetch = async (u, init) => { const b = JSON.parse(init.body); sent.push({ url: String(u), b }); return refuse && b.reasoning?.summary ? new Response('{"error":{"message":"Unknown parameter: reasoning.summary"}}', { status: 400 }) : ok(); };
+  try {
+    const m = { id: 9201, provider: 'responses', effort: 'openai', effort_levels: 'low,medium,high,xhigh,max', api_model: 'gpt-x', base_url: 'https://mock.local', key_name: 'K' };
+    let th = '', t = '';
+    for await (const e of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], { effort: 'max', userId: 7 })) { if (e.th) th += e.th; if (e.t) t += e.t; }
+    assert.equal(th, 'Checking units'); assert.equal(t, '42'); assert.match(sent[0].url, /\/responses$/);
+    assert.deepEqual(sent[0].b.reasoning, { effort: 'xhigh', summary: 'auto' }); assert.equal(sent[0].b.prompt_cache_key, 'astra-7');
+    refuse = true; sent.length = 0; t = '';
+    for await (const e of callModel({ K: 'k' }, { ...m, id: 9202 }, [{ role: 'user', content: 'hi' }], { effort: 'high' })) if (e.t) t += e.t;
+    assert.equal(t, '42'); assert.equal(sent.length, 2); assert.deepEqual(sent[1].b.reasoning, { effort: 'high' });
+    sent.length = 0; refuse = false;
+    for await (const _ of callModel({ K: 'k' }, { ...m, id: 9203 }, [{ role: 'user', content: 'hi' }], {})) {}
+    assert.equal(sent[0].b.reasoning, undefined, 'Instant: no reasoning block');
+  } finally { globalThis.fetch = f0; }
+});
