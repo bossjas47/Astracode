@@ -62,3 +62,9 @@ These parts really work in the mockup: editing, save, history restore, problems 
 These parts are for show and say so in a message: the AI answers, zip import and export, Git push and pull request, Publish, sub-agent team, Kyber Cloud, page audit scores and the linked local folder.
 
 Class names `.sheet`, `.pick`, `.switch`, `.steps`, `.wrap` and the id `#code` are taken by the landing styles or the icon sprite, so this page uses `.dlg`, `.sel`, `.onoff`, `.did`, `.softwrap` and `#hl`.
+
+## What's new dialog and promo images
+
+`build7.py` and `extra7.css` build `whatsnew.html`: the dialog a returning user sees once after the update (4 slides, Back, Next, dots, arrow keys). The slide art is drawn in the same style as the landing feature cards.
+
+The same page renders the promo images in `promo/`: `?poster=0` to `?poster=3` give the four 1200 × 1200 images and `?board` gives the 1600 × 900 one.
