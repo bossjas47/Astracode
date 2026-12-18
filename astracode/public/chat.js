@@ -144,6 +144,37 @@ function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
 // ข้อความที่ดูเป็นข้อมูลส่วนตัว/ความชอบถาวร: เน้นปุ่มจำ ให้กดบันทึกเป็นความจำได้ในคลิกเดียว
 const MEM_RE = /(^|\s)(ฉัน|ผม|หนู|เรา|ดิฉัน)(ชื่อ|ชอบ|ไม่ชอบ|ทำงาน|เป็น|ใช้|อยาก|ถนัด)|จำไว้|ต่อไปนี้ให้|ทุกครั้งให้|\b(my name is|i am a|i work|i prefer|i always|remember that|from now on|call me)\b/i;
+// ช่องของโมเดล (Ultra fast / Fewer refusals): โมเดลเดิมบน pool อีกตัว ส่ง lane ไปกับคำขอ เปิดได้ทีละช่อง · เซิร์ฟเวอร์คิดตามตัวคูณของช่องนั้น
+const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
+const laneOf = m => { const l = localStorage.getItem('lane'); return l && m?.[l + '_id'] ? l : ''; };
+let laneCtx = null;
+function laneSound(on) { // เสียงสั้นตอนเปิด/ปิด Ultra fast · ปิดได้ที่ปุ่มลำโพงข้างสวิตช์
+  if (localStorage.getItem('k4-sfx') === '0') return;
+  try {
+    laneCtx = laneCtx || new (window.AudioContext || window.webkitAudioContext)(); laneCtx.resume();
+    const t = laneCtx.currentTime, out = laneCtx.createGain(); out.gain.value = .14; out.connect(laneCtx.destination);
+    const tone = (type, f0, f1, at, dur, vol) => { const o = laneCtx.createOscillator(), g = laneCtx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + dur); g.gain.setValueAtTime(.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + .02); g.gain.exponentialRampToValueAtTime(.0001, t + at + dur); o.connect(g).connect(out); o.start(t + at); o.stop(t + at + dur + .02); };
+    if (!on) return tone('sine', 880, 330, 0, .18, .5);
+    tone('triangle', 196, 1568, 0, .42, .55); tone('sine', 392, 3136, .04, .4, .25); tone('sine', 2093, 2093, .5, .22, .5);
+  } catch { /* เครื่องไม่มีเสียง */ }
+}
+function laneDraw() {
+  const el = $('#lanes'); if (!el) return; const m = curModel(), on = laneOf(m), have = LANES.filter(([k]) => m?.[k + '_id']), svg = d => `<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  el.innerHTML = have.map(([k, t, d]) => `<button type="button" class="cb lane ${k}${on === k ? ' on' : ''}" data-lane="${k}" aria-pressed="${on === k}" title="${t} · ×${m.multiplier} → ×${m[k + '_mult']}">${svg(d)}<span>${t}</span>${on === k ? `<i>×${m[k + '_mult']}</i>` : ''}</button>`).join('')
+    + (have.some(([k]) => k === 'fast') ? `<button type="button" class="cb lane-sfx" data-sfx aria-pressed="${localStorage.getItem('k4-sfx') !== '0'}" aria-label="Ultra fast sound" title="Ultra fast sound">${ic('volume', 'sm')}</button>` : '');
+  const box = $('#f .cbox'); box?.classList.toggle('lane-fast', on === 'fast'); box?.classList.toggle('lane-lax', on === 'lax');
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sfx !== undefined) { localStorage.setItem('k4-sfx', localStorage.getItem('k4-sfx') === '0' ? '1' : '0'); return laneDraw(); }
+    const k = b.dataset.lane, was = laneOf(curModel());
+    if (was === k) { localStorage.removeItem('lane'); if (k === 'fast') laneSound(false); return laneDraw(); }
+    if (k === 'lax' && !sessionStorage.getItem('laxOk')) { if (!confirm('This lane declines fewer requests. Kyber\'s terms still apply to what you make with it.')) return; sessionStorage.setItem('laxOk', '1'); }
+    localStorage.setItem('lane', k); laneDraw();
+    if (was) toast(`${LANES.find(l => l[0] === was)[1]} turned off. One lane at a time.`);
+    const bx = $('#f .cbox'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
+    if (k === 'fast') laneSound(true);
+  };
+}
 const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m => m.id === +$('#model')?.value) || me.models[0];
 
 async function chatView(id) {
@@ -160,7 +191,7 @@ async function chatView(id) {
   const sideMode = curMode();
   app.innerHTML = `<div class="chat view${localStorage.getItem('sideOff') ? ' side-off' : ''}"><button type="button" class="side-on" id="sideon" aria-label="เปิดแถบข้าง" title="เปิดแถบข้าง">${ic('right', 'sm')}</button><aside class="side" id="side">
       <div class="side-top">
-        <a class="logo" href="/">Kyber<span class="v25">3.5</span></a>
+        <a class="logo" href="/">Kyber<span class="v25">4.0</span></a>
         <span class="side-top-acts">
           <button type="button" class="icon-btn sm ghost side-offb" id="sideoff" aria-label="ซ่อนแถบข้าง" title="ซ่อนแถบข้าง"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
           <a class="icon-btn sm ghost" href="/chat" data-chat="" aria-label="New chat" title="New chat">${ic('newchat')}</a>
@@ -205,7 +236,7 @@ async function chatView(id) {
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
-            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
+            <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="lanes" class="lanes"></span><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
             
             ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbrow"><button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button><div class="sbar" id="sbar" hidden></div></div></div>
       </div>
@@ -512,6 +543,7 @@ function modelUI() {
   estSoon(); mpill(m);
   const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
   $('#mdl').innerHTML = mdlHTML(m);
+  laneDraw();
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
@@ -1625,7 +1657,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
       if (d.chat_id && !chat.id) { chat.id = d.chat_id; setUrl('/chat?id=' + d.chat_id, true); }
