@@ -5,6 +5,16 @@
       "astracode/tests/bench/results/promo-k3/p11.html",
       "astracode/tests/bench/results/**"
     ],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "design/mockups/kyber-4/extra6.css"
+        ],
+        "createdAt": "2026-12-18T12:22:17.390Z",
+        "reason": "agent decided: the 3px green bar is the code editor gutter mark for lines the AI changed, a standard editor convention, not a card accent"
+      }
+    ]
   }
 }
