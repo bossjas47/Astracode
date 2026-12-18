@@ -495,17 +495,25 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       if (res.status === 400) { const ne = nearEffort(t, body.reasoning.effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning.effort = ne; res = await post(); }
     }
     if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    let usage = null;
+    let usage = null, sawTh = false; const types = new Set();
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ต้นทางยังส่งอะไรมา (ช่วงคิด / keep-alive)
+      if (e.type) types.add(e.type);
       if (e.type === 'response.output_text.delta' && e.delta) yield { t: e.delta };
-      else if ((e.type === 'response.reasoning_summary_text.delta' || e.type === 'response.reasoning_text.delta') && e.delta) yield { th: e.delta };
+      else if ((e.type === 'response.reasoning_summary_text.delta' || e.type === 'response.reasoning_text.delta') && e.delta) { sawTh = true; yield { th: e.delta }; }
+      else if (e.type === 'response.reasoning_summary_part.added' && sawTh) yield { th: '\n\n' }; // สรุปความคิดมาเป็นหลายตอน
+      else if (e.type === 'response.output_item.done' && e.item?.type === 'reasoning' && !sawTh) { // ต้นทางบางเจ้าไม่ส่งทีละท่อน: ส่งสรุปทั้งก้อนตอนคิดจบ
+        const txt = [...(e.item.summary || []), ...(e.item.content || [])].map(x => x?.text || '').filter(Boolean).join('\n\n');
+        if (txt) { sawTh = true; yield { th: txt }; }
+      }
       else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call') yield { tc: [{ index: e.output_index ?? 0, id: e.item.call_id || e.item.id, function: { name: e.item.name || '', arguments: '' } }] };
       else if (e.type === 'response.function_call_arguments.delta' && e.delta) yield { tc: [{ index: e.output_index ?? 0, function: { arguments: e.delta } }] };
       else if (e.type === 'response.completed' || e.type === 'response.incomplete') { usage = e.response?.usage || usage; yield { stop_reason: e.type === 'response.completed' ? 'stop' : 'length' }; }
       else if (e.type === 'response.failed' || e.type === 'error') throw new Error(`upstream: ${String(e.response?.error?.message || e.message || e.error?.message || 'failed').slice(0, 300)}`);
     }
     if (usage) { const inp = usage.input_tokens || 0, read = usage.input_tokens_details?.cached_tokens || 0; yield { usage: { fresh: Math.max(0, inp - read), read, write: 0, out: usage.output_tokens || 0 } }; }
+    // ขอสรุปความคิดแล้วไม่ได้: จดว่าต้นทางส่ง event อะไรมาบ้าง (ไม่มีเนื้อหา) ชั่วโมงละครั้งต่อโมเดล เพื่อดูว่าต้นทางตัดความคิดทิ้งหรือส่งรูปแบบอื่น
+    if (body.reasoning && !sawTh && env?.DB) try { if (!(await limited(env, 'respdiag:' + m.id, 1, 3600e3))) await env.DB.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('resp_diag',?,?,?)").bind(m.id, `summary ${body.reasoning.summary ? 'asked' : 'refused'} · reasoning tokens ${usage?.output_tokens_details?.reasoning_tokens ?? '?'} · ${[...types].join(' ')}`.slice(0, 900), Date.now()).run(); } catch { /* จดไม่ได้ไม่เป็นไร */ }
   } else { // OpenAI-compatible: OpenAI, DeepSeek, Kimi, Gemini
     // DeepSeek โหมดคิด + เครื่องมือ: ส่ง reasoning_content ของรอบก่อนในงานเดียวกันกลับไปด้วย (แบบ DeepSeek Harness) โมเดลไม่ต้องคิดใหม่ตั้งแต่ต้นทุกรอบ · ตัวกลางไม่รับ = ถอดแล้วส่งใหม่
     const replayRc = m.effort === 'deepseek' && msgs.some(x => x.role === 'assistant' && x.reasoning_content);
