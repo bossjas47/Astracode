@@ -214,6 +214,44 @@ h1{font-size:33px}.home{margin-top:7vh}.recent{margin-top:32px}.recent input{wid
 .mobile button{flex:1;font-size:12px}
 #tools{flex-wrap:wrap}
 }
+
+/* Keep oversized buffers and device canvases inside their own panes. */
+main,.work,#ai,#editor,#preview{overflow:hidden}
+.tab{flex:none;white-space:nowrap}
+#tabs .tab button:first-child{max-width:220px;overflow:hidden;justify-content:start}
+#tabs .tab:not(.selected){color:var(--muted)}
+#tools button:hover{color:var(--ink);background:var(--wash)}
+#panel .on{border-radius:7px}
+#panel .row:not(.on):hover{background:var(--line);border-radius:7px}
+#panel .wide{overflow-wrap:anywhere}
+#box .chip{max-width:100%;overflow-wrap:anywhere}
+#box .meter,#ai .small .meter{width:14px;height:14px;background:conic-gradient(var(--muted) 10%,var(--line) 0)}
+#feed .card p{margin:9px 0}
+#feed .logo{width:22px;height:22px}
+#ai .line:first-child{min-height:44px}
+#ai .pill{font-size:12px;padding:5px 8px;gap:5px}
+#ai .pill .desktop{display:none}
+#ai footer{border-top:1px solid var(--line)}
+#ai footer>div:first-child{margin-bottom:5px}
+#lists .row button.grow{min-width:0}
+#draft{max-height:110px}
+#tabs button:focus-visible,.strip button:focus-visible{outline-offset:-2px}
+@media(max-width:840px){
+ .project .grow{padding:7px 2px}
+ .project small{font-size:11px}
+ .project b{font-size:13px}
+ .recent b{font-size:14px}
+ .ide header button{flex:none}
+ .ide header button[data-act=projects]{flex:0 1 auto}
+ .ide #tools{padding:3px 6px}
+ .ide .status button{padding:4px}
+ .ide .status{justify-content:space-between}
+ .ide .status .grow{display:none}
+ .ide .status button:first-child{max-width:80px;overflow:hidden}
+ .ide .mobile.line{background:var(--paper)}
+ #ai .line:first-child{min-height:38px}
+}
+@media(min-width:841px){.mobile{display:none!important}}
 </style>
 </head>
 <body>
@@ -336,9 +374,10 @@ function composer(){
 }
 function drawer(v){document.body.classList.toggle('drawer',v);$('#veil').hidden=!v}
 function render(){
+ let keepDrawer=phone.matches&&document.body.classList.contains('drawer')&&p&&$('#panel')?.textContent?.startsWith(panel)&&panel==='Git'
  let scroll=$('#feed')?.scrollTop||0,top=$('#edit')?.scrollTop||0
  document.body.className=(p?'ide ':'')+(hiddenSide&&!phone.matches?'collapsed':'')
- drawer(false)
+ drawer(!!keepDrawer)
  html('.brand',logo+'<b class="grow">Kyber</b>'+i(p?'quick':'search','search',p?'Quick open':'Search projects')+i('side','side','Collapse sidebar'))
  html('.switch',b('chat','chat','Chat')+b('home','code','Code','chosen'))
  html('#account .grow','<b>Field Studio</b><br><small>Pro · Wallet ฿840</small>')
@@ -365,6 +404,7 @@ function openProject(x){
  p=x;chat=p.chats[0];tabs=p.files.slice(0,4);f=tabs[1]||tabs[0];panel='Files';running=preview=split=full=false;ai=!phone.matches;bottom='';logs=[];terminal=[];draft='';attachments=[];folded.clear();hiddenSide=false;pos=0;render()
 }
 function openFile(x){
+ drawer(false)
  if(x&&!tabs.includes(x))tabs.push(x)
  f=x;pos=0;selection='';if(phone.matches)ai=false
  if(!split||phone.matches)preview=false
@@ -416,7 +456,7 @@ function paint(){
  html('#paint',join(data,(line,j)=>'<i>'+(j+1)+'</i>'+line.replace(/(\/\/.*|&quot;.*?&quot;|'[^']*'|\b(?:const|let|import|export|from|function|return|for|of|class|true|false)\b|&lt;\/?\w+|\b\d+\b|\w+(?=\())/g,m=>'<span class="'+(m.startsWith('//')?'sub':/^('|&quot;)/.test(m)?'str':/^(\d|render|query|create|append)/.test(m)?'num':'kw')+'">'+m+'</span>')+(ghost&&j===data.length-1&&!line&&e.value.endsWith('\n')?'<span style="opacity:.35">// Add a new entry</span>':'')+'\n'))
  e.onscroll=()=>{$('#paint').scrollTop=e.scrollTop;$('#paint').scrollLeft=e.scrollLeft};e.onscroll()
  }
- html('#lint',(issue()&&issue()===f?icon('warn')+'Unused variable “title”'+b('fix','spark','Auto fix','ok'):icon('check')+'No issues')+sp+b('console','','Console')+b('terminal','term','Terminal'))
+ html('#lint',(issue()&&issue()===f?icon('warn')+'Unused variable “title”'+b('fix','spark','Auto fix','ok'):icon('check')+'No issues')+sp+(!running&&logs.length?i('rerun','rotate','Re-run'):'')+b('console','','Console')+b('terminal','term','Terminal'))
 }
 function edit(text){
  if(!f)return
@@ -455,7 +495,7 @@ function assistant(){
  (chat.started||chat.sample?'<div class="card"><b>Plan · '+(chat.applied?2:1)+'/3</b><p class="row ok">'+icon('check')+'Review project files</p><p class="row">'+icon(chat.applied?'check':'code')+'Update the layout</p><p class="row">'+icon('clock')+'Verify on mobile</p><hr style="border:0;border-top:1px solid var(--line)"><p class="row">'+icon('team')+'Design agent'+sp+'<small class="ok">Done</small></p><div class="row">'+icon('team')+'Test agent'+sp+'<small>'+(chat.busy?chat.permission?'Running':'Waiting':'Stopped')+'</small></div></div><small>Currently working on · '+(chat.busy?'Mobile layout':'Paused')+'</small>':'<p>I can help review the layout. Select a file or highlight code for more context.</p>')+
  (x&&(chat.sample||chat.started)?'<div class="card"><b class="row">'+icon('file')+esc(x.name)+sp+'<small>+1 −1</small></b>'+diffBody('  padding: 24px;','  padding: 16px;')+'<div class="row">'+b('apply','check',chat.applied?'Applied':'Apply','primary')+b('revert','undo',chat.reverted?'Reverted':'Revert','chip')+'</div></div>':'')+
  (chat.busy&&!chat.permission?'<div class="card"><b>Allow terminal command?</b><pre class="pad">npm test</pre><div class="row flow">'+b('once','','Allow once','primary')+b('always','','Always allow','chip')+b('deny','','Deny')+'</div></div>':chat.permission?'<p>'+esc(chat.permission)+'</p>':''))+
- '</div><footer><div class="row flow small">'+b('context','','◔ 12.8k / 128k','small','Context · 10% used')+sp+(chat.queue.length?b('queue','clock',chat.queue.length+' queued','chip'):'')+(chat.busy?b('stop','stop','Stop','small'):'')+'</div>'+composer()+'</footer>')
+ '</div><footer><div class="row flow small">'+b('context','','<span class="meter"></span>12.8k / 128k','small','Context · 10% used')+sp+(chat.queue.length?b('queue','clock',chat.queue.length+' queued','chip'):'')+(chat.busy?b('stop','stop','Stop','small'):'')+'</div>'+composer()+'</footer>')
 }
 function newProject(name,data){let x=project(name,0,'Local',data);projects.unshift(x);openProject(x)}
 function upload(mode){
@@ -481,7 +521,7 @@ function picker(quick){
  })||'No results')
  $('#filter').oninput()
 }
-function showPanel(name){panel=name;hiddenSide=false;render();if(phone.matches)drawer(true);$('#grep')?.focus()}
+function showPanel(name){panel=name;hiddenSide=false;document.body.classList.remove('collapsed');tree();if(phone.matches)drawer(true);$('#grep')?.focus()}
 function send(){
  let q=draft.trim();if(!q&&!attachments.length){$('#draft').focus();return}
  q=[q,...attachments].join(' ')
@@ -500,12 +540,13 @@ function run(){
 function action(key){
  const [a,v]=key.split(':'),j=Number(v),x=p?.files[j],pr=projects[j],e=$('#edit')
  if(dialog.open)dialog.close()
+ if(!['panel','stage','stageDiff','discard','suggest','commit','connect','auto','switch','newBranch','branch','diff','ok','close','side','fold','fileMenu','renameFile','deleteFile','history','file','folder'].includes(a))drawer(false)
  switch(a){
  case 'close':return
  case 'ok':return modalAction?.($('#value')?.value.trim())
  case 'choice':return modalAction(j)
  case 'hide':drawer(false);return
- case 'side':if(phone.matches)return drawer(!document.body.classList.contains('drawer'));hiddenSide=!hiddenSide;break
+ case 'side':if(phone.matches){if(p&&!document.body.classList.contains('drawer'))return showPanel('Files');return drawer(!document.body.classList.contains('drawer'))}hiddenSide=!hiddenSide;break
  case 'theme':document.documentElement.dataset.theme=document.documentElement.dataset.theme?'':'dark';break
  case 'account':return modal('Field Studio','Pro · Wallet ฿840'+b('theme','moon','Toggle theme','wide')+b('limit','clock','Monthly usage','wide'))
  case 'limit':return modal('Monthly limit','<meter style="width:100%" value=".38"></meter><p>38% used · 62% remaining</p>')
@@ -557,7 +598,7 @@ function action(key){
  else if(a==='outdent')lines[n]=lines[n].replace(/^ {1,2}/,'')
  else{let k=n+(a==='moveUp'?-1:1);if(lines[k]===undefined)return;[lines[k],lines[n]]=[lines[n],lines[k]];n=k}
  edit(lines.join('\n'));e.focus();e.selectionStart=e.selectionEnd=lines.slice(0,n+1).join('\n').length;return}
- case 'run':if(!running)return run();running=false;logs.push('Process stopped');break
+ case 'run':if(!running)return run();running=false;logs.push('Process stopped');preview=split=full=false;bottom='console';break
  case 'rerun':return run()
  case 'terminal':case 'console':bottom=a;preview=phone.matches?false:preview;split=preview;if(phone.matches)ai=false;render();$('#term')?.focus();return
  case 'clear':if(bottom==='terminal')terminal=[];else logs=[];return output()
@@ -622,6 +663,7 @@ document.addEventListener('selectionchange',()=>{
 document.addEventListener('keydown',ev=>{
  let t=ev.target,k=ev.key
  if(dialog.open){if(k==='Enter'&&t.tagName==='INPUT'){ev.preventDefault();dialog.querySelector('#matches button,[data-act=ok]')?.click()}return}
+ if(k==='Tab'&&t.id==='edit'&&ghost&&t.selectionStart===t.value.length&&t.value.endsWith('\n')){ev.preventDefault();edit(t.value+'// Add a new entry');return}
  if(k==='Escape'){drawer(false);if(full)action('full');else if(find&&$('#find'))action('find');return}
  if(p&&(ev.ctrlKey||ev.metaKey)){
  let cmd={p:'quick',k:'palette',s:'save',f:'find'}[k.toLowerCase()]
