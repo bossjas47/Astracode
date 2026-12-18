@@ -192,3 +192,23 @@ body.side-off #side-on { display: grid; }
   [data-state="new"] .dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   [data-state="new"] .scroll { padding-bottom: 18px; }
 }
+
+/* Sidebar v2: three plain rows on top, everything about the account in one menu at the bottom */
+.quicks { margin-top: 12px; padding-bottom: 8px; }
+.quick { min-height: 40px; }
+.quick .icon { color: var(--ink); }
+.me-wrap { margin-top: 8px; }
+button.me { width: 100%; margin-top: 0; text-align: left; }
+.me[aria-expanded="true"] { background: var(--surface); box-shadow: 0 1px 3px #00000012; }
+.me[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.me-pop { left: 0; right: 0; min-width: 0; }
+.me-pop a { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 10px; border-radius: 11px; font-size: 14.5px; }
+.me-pop a:hover, .me-pop a:focus-visible { background: var(--wash); outline: none; }
+.me-pop a span { flex: 1; font-weight: 500; }
+.me-pop small { font-size: 12.5px; color: var(--muted); }
+.me-pop .icon { color: var(--body); }
+.me-pop hr { height: 1px; margin: 6px 4px; border: 0; background: var(--line); }
+.me-pop .limit-row { display: block; padding: 10px 10px 12px; margin-bottom: 4px; }
+.limit-row span { display: flex; justify-content: space-between; font-size: 13px; color: var(--body); }
+.limit-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.limit-row i { display: block; height: 6px; margin-top: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--accent) calc(var(--p) * 1%), var(--line-hi) 0); }

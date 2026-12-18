@@ -2923,6 +2923,26 @@ body.side-off #side-on { display: grid; }
   [data-state="new"] .dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   [data-state="new"] .scroll { padding-bottom: 18px; }
 }
+
+/* Sidebar v2: three plain rows on top, everything about the account in one menu at the bottom */
+.quicks { margin-top: 12px; padding-bottom: 8px; }
+.quick { min-height: 40px; }
+.quick .icon { color: var(--ink); }
+.me-wrap { margin-top: 8px; }
+button.me { width: 100%; margin-top: 0; text-align: left; }
+.me[aria-expanded="true"] { background: var(--surface); box-shadow: 0 1px 3px #00000012; }
+.me[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.me-pop { left: 0; right: 0; min-width: 0; }
+.me-pop a { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 10px; border-radius: 11px; font-size: 14.5px; }
+.me-pop a:hover, .me-pop a:focus-visible { background: var(--wash); outline: none; }
+.me-pop a span { flex: 1; font-weight: 500; }
+.me-pop small { font-size: 12.5px; color: var(--muted); }
+.me-pop .icon { color: var(--body); }
+.me-pop hr { height: 1px; margin: 6px 4px; border: 0; background: var(--line); }
+.me-pop .limit-row { display: block; padding: 10px 10px 12px; margin-bottom: 4px; }
+.limit-row span { display: flex; justify-content: space-between; font-size: 13px; color: var(--body); }
+.limit-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.limit-row i { display: block; height: 6px; margin-top: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--accent) calc(var(--p) * 1%), var(--line-hi) 0); }
 </style>
 </head>
 <body class="chat-app" data-state="new">
@@ -2980,10 +3000,21 @@ body.side-off #side-on { display: grid; }
   </div>
   <div class="side-search" id="side-search" hidden><label class="sr-only" for="q">Search chats</label><input id="q" type="search" placeholder="Search chats" autocomplete="off"></div>
   <div class="mode" role="group" aria-label="Mode"><button type="button" aria-pressed="true"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg>Chat</button><button type="button" aria-pressed="false"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 7.5-4.5 4.5 4.500 4.500M15.500 7.500l4.500 4.500-4.500 4.500"/></svg>Code</button></div>
-  <a class="new-chat" href="#" data-new><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5V17a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4.5"/><path d="m10 14 .6-3.1 7.2-7.2a1.800 1.800 0 0 1 2.500 2.500l-7.200 7.200z"/></svg>New chat</a>
-  <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a3 3 0 0 1 3-3h2.600a2 2 0 0 1 1.500.700l1.300 1.600h5.600a3 3 0 0 1 3 3v6.700a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"/></svg><span>Workspace</span><small>Tools and folders</small></a><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 7.5-4.5 4.5 4.500 4.500M15.500 7.500l4.500 4.500-4.500 4.500"/></svg><span>Artifacts</span></a><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4C6.6 4 6 5 6 6.800v2.400c0 1.400-.700 2.300-2 2.800 1.300.500 2 1.400 2 2.800v2.400C6 19 6.600 20 8.500 20M15.500 4c1.900 0 2.500 1 2.500 2.800v2.400c0 1.400.700 2.300 2 2.800-1.300.500-2 1.400-2 2.800v2.400c0 1.800-.600 2.800-2.500 2.800"/></svg><span>Developer API</span><small>Keys and docs</small></a><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.500"/><path d="m7.500 10 4.500 4.500 4.500-4.500"/><path d="M5 16v1a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-1"/></svg><span>Desktop app</span><small>Windows · Linux</small></a><a class="quick" href="billing.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.300L12 12.600 3.500 8.300z"/><path d="m3.500 12.300 8.500 4.300 8.500-4.300"/><path d="m3.500 16 8.500 4.300 8.500-4.300"/></svg><span>Plans and top-up</span><small>฿0</small></a></nav>
+  <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#" data-new><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5V17a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4.5"/><path d="m10 14 .6-3.1 7.2-7.2a1.800 1.800 0 0 1 2.500 2.500l-7.200 7.200z"/></svg><span>New chat</span></a><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a3 3 0 0 1 3-3h2.600a2 2 0 0 1 1.500.700l1.300 1.600h5.600a3 3 0 0 1 3 3v6.700a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"/></svg><span>Workspace</span></a><a class="quick" href="#"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 7.5-4.5 4.5 4.500 4.500M15.500 7.500l4.500 4.500-4.500 4.500"/></svg><span>Artifacts</span></a></nav>
   <div class="side-list" id="side-list"><p class="side-sub">Pinned</p><a class="chat-item" href="#" aria-current="page" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v4.500"/><path d="M8.500 4h7l-1 5.200 3 3.800h-11l3-3.800z"/></svg><span>Pomodoro timer app</span></a><p class="side-sub">Recent</p><a class="chat-item" href="#" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Debounce a search box</span></a><a class="chat-item" href="#" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Sales post for cold brew</span></a><a class="chat-item" href="#" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Translate the supplier email</span></a><a class="chat-item" href="#" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Plan for week 51</span></a><a class="chat-item" href="#" data-chat><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Unit converter</span></a><p class="side-none" id="side-none" hidden>No chat matches.</p></div>
-  <a class="me" href="account.html"><span class="avatar" aria-hidden="true">U</span><span><b>uicheck</b><small>Pro · limit 8% used</small></span><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.200"/><circle cx="9" cy="16" r="2.200"/></svg></a>
+  <div class="menu-wrap me-wrap">
+    <div class="pop up me-pop" id="me-pop" role="menu" aria-label="Account" hidden>
+      <a class="limit-row" href="account.html#limit" role="menuitem"><span>Limit used this cycle<b>8%</b></span><i style="--p:8"></i></a>
+      <a role="menuitem" href="billing.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.300L12 12.600 3.500 8.300z"/><path d="m3.500 12.300 8.500 4.300 8.500-4.300"/><path d="m3.500 16 8.500 4.300 8.500-4.300"/></svg><span>Plans and top-up</span><small>Wallet ฿0</small></a>
+      <a role="menuitem" href="developers.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4C6.6 4 6 5 6 6.800v2.400c0 1.400-.700 2.300-2 2.800 1.300.500 2 1.400 2 2.800v2.400C6 19 6.600 20 8.500 20M15.500 4c1.900 0 2.500 1 2.500 2.800v2.400c0 1.400.700 2.300 2 2.800-1.300.500-2 1.400-2 2.800v2.400c0 1.800-.600 2.800-2.500 2.800"/></svg><span>Developer API</span></a>
+      <a role="menuitem" href="landing.html#desktop"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.500"/><path d="m7.500 10 4.500 4.500 4.500-4.500"/><path d="M5 16v1a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-1"/></svg><span>Desktop app</span><small>Windows · Linux</small></a>
+      <hr>
+      <a role="menuitem" href="account.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.200"/><circle cx="9" cy="16" r="2.200"/></svg><span>Settings</span></a>
+      <a role="menuitem" href="support.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A1.500 1.500 0 0 1 4 15.500z"/></svg><span>Contact us</span></a>
+      <a role="menuitem" href="login.html"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.500H7.500a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H14"/><path d="M10.500 12H20M16.500 8.500 20 12l-3.500 3.500"/></svg><span>Log out</span></a>
+    </div>
+    <button type="button" class="me" id="me-btn" aria-haspopup="menu" aria-expanded="false"><span class="avatar" aria-hidden="true">U</span><span><b>uicheck</b><small>Pro · limit 8% used</small></span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 9.500 5.500 5.500 5.500-5.500"/></svg></button>
+  </div>
 </aside>
 
 <div class="main">
@@ -3130,10 +3161,10 @@ for (const b of all(".mode button")) b.addEventListener("click", () => { for (co
 
 // Popovers
 function pop(button, panel, open) { panel.hidden = !open; button.setAttribute("aria-expanded", open); }
-const pops = [[one("#model-btn"), one("#model-pop")], [one("#effort-btn"), one("#effort-list")]];
+const pops = [[one("#model-btn"), one("#model-pop")], [one("#effort-btn"), one("#effort-list")], [one("#me-btn"), one("#me-pop")]];
 for (const [button, panel] of pops) button.addEventListener("click", () => {
   const open = panel.hidden; for (const [b, p] of pops) pop(b, p, false); pop(button, panel, open);
-  if (open) (panel.querySelector("input") || panel.querySelector('[aria-selected="true"]')).focus();
+  if (open) (panel.querySelector("input") || panel.querySelector('[aria-selected="true"]') || panel.querySelector("a")).focus();
 });
 document.addEventListener("pointerdown", (e) => { for (const [b, p] of pops) if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) pop(b, p, false); });
 document.addEventListener("keydown", (e) => {

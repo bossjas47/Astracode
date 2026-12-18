@@ -44,6 +44,7 @@ I = {
     'phone': '<rect x="6.500" y="3" width="11" height="18" rx="3"/><path d="M11 17.500h2"/>',
     'monitor': '<rect x="3" y="4" width="18" height="12.500" rx="3"/><path d="M9 20.500h6M12 16.500v4"/>',
     'moon': '<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>',
+    'logout': '<path d="M14 4.500H7.500a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H14"/><path d="M10.500 12H20M16.500 8.500 20 12l-3.500 3.500"/>',
     'canvas': '<rect x="3.500" y="4" width="17" height="16" rx="3.500"/><path d="M12 4v16"/>',
 }
 i = lambda k, cls='': ico(I[k], cls)
@@ -117,10 +118,21 @@ PAGE = f'''<!doctype html>
   </div>
   <div class="side-search" id="side-search" hidden><label class="sr-only" for="q">Search chats</label><input id="q" type="search" placeholder="Search chats" autocomplete="off"></div>
   <div class="mode" role="group" aria-label="Mode"><button type="button" aria-pressed="true">{i('msg')}Chat</button><button type="button" aria-pressed="false">{i('code')}Code</button></div>
-  <a class="new-chat" href="#" data-new>{i('new')}New chat</a>
-  <nav class="quicks" aria-label="Shortcuts">{quick('folder', 'Workspace', 'Tools and folders')}{quick('code', 'Artifacts')}{quick('braces', 'Developer API', 'Keys and docs')}{quick('download', 'Desktop app', 'Windows · Linux')}<a class="quick" href="billing.html">{i('layers')}<span>Plans and top-up</span><small>฿0</small></a></nav>
+  <nav class="quicks" aria-label="Shortcuts"><a class="quick" href="#" data-new>{i('new')}<span>New chat</span></a>{quick('folder', 'Workspace')}{quick('code', 'Artifacts')}</nav>
   <div class="side-list" id="side-list">{side_chats}<p class="side-none" id="side-none" hidden>No chat matches.</p></div>
-  <a class="me" href="account.html"><span class="avatar" aria-hidden="true">U</span><span><b>uicheck</b><small>Pro · limit 8% used</small></span>{i('gear')}</a>
+  <div class="menu-wrap me-wrap">
+    <div class="pop up me-pop" id="me-pop" role="menu" aria-label="Account" hidden>
+      <a class="limit-row" href="account.html#limit" role="menuitem"><span>Limit used this cycle<b>8%</b></span><i style="--p:8"></i></a>
+      <a role="menuitem" href="billing.html">{i('layers')}<span>Plans and top-up</span><small>Wallet ฿0</small></a>
+      <a role="menuitem" href="developers.html">{i('braces')}<span>Developer API</span></a>
+      <a role="menuitem" href="landing.html#desktop">{i('download')}<span>Desktop app</span><small>Windows · Linux</small></a>
+      <hr>
+      <a role="menuitem" href="account.html">{i('gear')}<span>Settings</span></a>
+      <a role="menuitem" href="support.html">{i('msg')}<span>Contact us</span></a>
+      <a role="menuitem" href="login.html">{i('logout')}<span>Log out</span></a>
+    </div>
+    <button type="button" class="me" id="me-btn" aria-haspopup="menu" aria-expanded="false"><span class="avatar" aria-hidden="true">U</span><span><b>uicheck</b><small>Pro · limit 8% used</small></span>{i('down', 'chev')}</button>
+  </div>
 </aside>
 
 <div class="main">
@@ -251,10 +263,10 @@ for (const b of all(".mode button")) b.addEventListener("click", () => {{ for (c
 
 // Popovers
 function pop(button, panel, open) {{ panel.hidden = !open; button.setAttribute("aria-expanded", open); }}
-const pops = [[one("#model-btn"), one("#model-pop")], [one("#effort-btn"), one("#effort-list")]];
+const pops = [[one("#model-btn"), one("#model-pop")], [one("#effort-btn"), one("#effort-list")], [one("#me-btn"), one("#me-pop")]];
 for (const [button, panel] of pops) button.addEventListener("click", () => {{
   const open = panel.hidden; for (const [b, p] of pops) pop(b, p, false); pop(button, panel, open);
-  if (open) (panel.querySelector("input") || panel.querySelector('[aria-selected="true"]')).focus();
+  if (open) (panel.querySelector("input") || panel.querySelector('[aria-selected="true"]') || panel.querySelector("a")).focus();
 }});
 document.addEventListener("pointerdown", (e) => {{ for (const [b, p] of pops) if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) pop(b, p, false); }});
 document.addEventListener("keydown", (e) => {{
