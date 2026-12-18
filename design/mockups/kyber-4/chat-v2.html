@@ -196,6 +196,40 @@ footer{padding-bottom:6px}
 #estimate{margin-top:5px}
 #tools button{padding:6px}
 }
+
+/* Decisions in the Stillwater thread */
+#decision{margin:0;border-radius:20px;padding:20px;box-shadow:var(--depth)}
+#decision h3{font-size:27px;margin:16px 0}
+#decision .chip{border:0;padding:5px 10px}
+#decision .pick{cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-top:7px;gap:12px;line-height:1.5}
+.pick:hover{background:var(--wash)}
+#decision .pick:has(:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.pick:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+#decisionTitle:focus-visible{outline:0}
+.pick input{width:17px;height:17px;margin:0;accent-color:var(--accent);flex:none}
+.pick small{display:block;margin-top:2px;font-size:13px}
+.pick em{font:500 11px var(--sans);color:var(--green);margin-left:8px}
+.pick kbd{font:11px var(--mono);border:1px solid var(--line);padding:3px 6px;border-radius:5px;color:var(--muted)}
+.decision-actions{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;font-size:13px}
+#ownAnswer{width:100%;padding:10px;border:1px solid var(--line-hi);border-radius:10px;background:var(--paper);font-size:16px}
+#decision.summary{padding:6px 12px;font-size:13px;box-shadow:none}
+.summary button{font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.wait-dot{width:7px;height:7px;background:var(--sun);border-radius:50%;flex:none}
+#waiting{padding:5px 8px;margin-bottom:3px}
+#previewRow{justify-content:center;margin-top:6px;flex-wrap:wrap;gap:4px 12px}
+#previewRow #estimate{margin:0}
+#decisionPreview{cursor:pointer;padding:4px;background:var(--paper);font-size:11px}
+@container(max-width:540px){
+ #decision{padding:13px}
+ #decision h3{font-size:24px;margin:12px 0}
+ #decision .pick{padding:10px;gap:9px}
+ .pick kbd,.decision-actions svg{display:none}
+ .pick small{font-size:12px}
+ .decision-actions button,#decision.summary button{min-height:44px;padding:7px 9px}
+ .decision-actions{margin-top:12px;padding-top:8px;gap:2px}
+ #previewRow{gap:3px}
+ #decisionPreview{max-width:145px}
+}
 </style>
 </head>
 <body>
@@ -218,10 +252,15 @@ footer{padding-bottom:6px}
 <div id="scroll"><div class="wrap" id="messages"></div></div>
 <footer><div class="wrap">
 <div id="box">
+<button id="waiting" class="small accent" data-act="jumpDecision" hidden>Waiting for your answer</button>
 <textarea rows="1" id="draft" aria-label="Message" placeholder="Ask Kyber anything…"></textarea>
 <div class="row flow" id="controls"></div>
 </div>
-<div class="small" id="estimate"></div>
+<div id="previewRow" class="row"><div class="small" id="estimate"></div>
+<label class="small">Preview<select id="decisionPreview" aria-label="Question preview">
+<option value="single">Single</option><option value="multi">Multi</option><option value="several">Several questions</option>
+<option value="typing">Typing own</option><option value="answered">Answered</option><option value="skipped">Skipped</option>
+</select></label></div>
 </div></footer>
 </section>
 </main>
@@ -378,11 +417,103 @@ function pop(body,anchor){
  menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,r.bottom+menu.offsetHeight<innerHeight?r.bottom+4:r.top-menu.offsetHeight-4))+'px'
  menu.querySelector('input,button')?.focus({preventScroll:true})
 }
+// The preview and the live controls share one draft per question.
+const decisions=[
+ {title:'How should readers browse older entries?',options:[
+  ['Timeline','List walks by date, newest first.'],
+  ['Trail map','Pin each entry to its starting point.'],
+  ['Photo grid','Show a cover image for each walk.']]},
+ {title:'Which details should each entry show?',multi:true,options:[
+  ['Distance','Show the full route length in kilometres.'],
+  ['Elevation','Include the total climb in metres.'],
+  ['Walking time','Give readers an estimate in hours.']]},
+ {title:'Where should the archive link go?',options:[
+  ['Below the story','Invite readers to keep exploring.'],
+  ['Top navigation','Keep the archive one tap away.']]}
+]
+let steps,step,decisionStatus,typing
+function setDecision(state){
+ steps=(state==='several'?decisions:[decisions[state==='multi'?1:0]]).map(q=>({...q,picks:[],own:'',draft:''}))
+ step=0
+ typing=state==='typing'
+ decisionStatus=['answered','skipped'].includes(state)?state:'waiting'
+ if(decisionStatus==='answered')steps[0].picks=[0]
+}
+setDecision('single')
+const answer=q=>q.own||q.picks.map(i=>q.options[i][0]).join(', ')
+function decisionCard(){
+ const q=steps[step],many=steps.length>1,review=!q
+ const summary=steps.map(answer).join(' · ')
+ if(decisionStatus!=='waiting'){
+  const skip=decisionStatus==='skipped'
+  return `<div id="decision" class="panel row summary">${icon(skip?'spark':'check')}<span class="grow">${skip?'Skipped · Kyber chose '+steps.map(x=>x.options[0][0]).join(' · '):(many?'How should the archive work?':q.title)+' <b>'+esc(summary)+'</b>'}</span>${btn('reopen','',skip?'Undo':'Change','accent')}</div>`
+ }
+ const title=review?'Review your answers':q.title
+ const group=review?'<p>'+esc(summary)+'</p>':`
+ <div role="${q.multi?'group':'radiogroup'}" aria-labelledby="decisionTitle">
+ ${q.options.map(([label,desc],i)=>`<label class="row pick">
+ <input type="${q.multi?'checkbox':'radio'}" name="decision" value="${i}" ${q.picks.includes(i)&&!typing?'checked':''}>
+ <span class="grow"><b>${label}</b>${i?'':'<em>Recommended</em>'}<small>${desc}</small></span>
+ <kbd aria-hidden="true">${i+1}</kbd></label>`).join('')}${q.own&&!typing?'<small>Your answer · '+esc(q.own)+'</small>':''}</div>`
+ const sendLabel=many&&!review?(step===steps.length-1?'Review':'Next'):typing?'Send':'Send answer'
+ return `<section class="panel" id="decision" aria-labelledby="decisionTitle">
+ <div class="row"><span class="row chip on">${icon('chat')}Needs your answer</span><span class="grow"></span>
+ <small>${many&&!review?(step+1)+' of '+steps.length+' · ':''}${review?steps.length+' of '+steps.length:q.multi?'Pick any':'Pick one'}</small></div>
+ <h3 id="decisionTitle" tabindex="-1">${title}</h3>${group}
+ <div class="row flow decision-actions">
+ ${typing?'<input id="ownAnswer" aria-labelledby="decisionTitle" placeholder="Your answer…" value="'+esc(q.draft)+'">'+btn('cancelOwn','','Cancel'):
+ (step?btn('previous','','Back'):'')+btn('pass','','Skip','','Skip and let Kyber choose')+(review?'':btn('custom','edit','Type my own'))}
+ <span class="grow"></span>${btn('confirmAnswer','',sendLabel,'primary').replace('<button',!review&&!(typing?q.draft.trim():answer(q))?'<button disabled':'<button')}
+ </div></section>`
+}
+function syncDecision(){
+ const active=current?.id===0
+ $('#previewRow label').hidden=!active
+ $('#waiting').hidden=!active||decisionStatus!=='waiting'
+}
+function refreshDecision(focus){
+ $('#decision').outerHTML=decisionCard()
+ sidebar();syncDecision()
+ $(focus||(decisionStatus!=='waiting'?'[data-act="reopen"]':typing?'#ownAnswer':'#decisionTitle')).focus({preventScroll:true})
+ $('#decision').scrollIntoView({block:'nearest'})
+}
+$('#decisionPreview').onchange=e=>{setDecision(e.target.value);refreshDecision()}
+$('#messages').oninput=e=>{
+ const q=steps[step]
+ if(e.target.id==='ownAnswer'){
+  q.draft=e.target.value
+  $('#decision .primary').disabled=!q.draft.trim()
+ }
+ if(e.target.name!=='decision')return
+ q.picks=Array.from(document.querySelectorAll('.pick input:checked'),el=>+el.value)
+ q.own=q.draft=''
+ if(typing){typing=false;refreshDecision('.pick input[value="'+e.target.value+'"]')}
+ else $('#decision .primary').disabled=!q.picks.length
+}
+$('#messages').onkeydown=e=>{
+ if(!e.target.closest('#decision')||decisionStatus!=='waiting'||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return
+ const inputs=[...document.querySelectorAll('.pick input')],key=e.key
+ if(key==='Escape'){
+  if(e.repeat)return
+  handle(null,'pass')
+ }else if(key==='Enter'&&!e.target.closest('button'))$('#decision .primary').click()
+ else if(e.target.id==='ownAnswer')return
+ else if(/^[1-4]$/.test(key)&&inputs[key-1]){
+  inputs[key-1].focus();inputs[key-1].click()
+ }else if(/^Arrow(Up|Down|Left|Right)$/.test(key)&&inputs.length){
+  const i=inputs.indexOf(e.target),forward=/Down|Right/.test(key)
+  const next=inputs[((i<0&&!forward?0:i)+(forward?1:-1)+inputs.length)%inputs.length]
+  next.focus()
+  if(next.type==='radio')next.click()
+ }else return
+ e.preventDefault();e.stopPropagation()
+}
+$('#waiting').insertAdjacentHTML('afterbegin',icon('chat'))
 function sidebar(){
  html('.switch',['Chat','Code'].map(m=>btn('mode:'+m,m.toLowerCase(),m,m===mode?'chosen':'')).join(''))
  html('#select',selected?btn('all','','Select all')+btn('delete','trash','Delete ('+selected.size+')')+btn('done','','Done'):'')
  html('#lists',[true,false].map(pin=>`<h4 class="row">${icon(pin?'pin':'clock')}${pin?'Pinned':'Recent'}<span class="grow"></span>${pin&&!selected?ib('select','select','Select chats'):''}</h4>`+
- chats.filter(c=>c.pin===pin).map(c=>`<div class="row ${c===current?'active':''}">${btn('chat:'+c.id,selected?(selected.has(c)?'check':'plus'):'','<span class="cut">'+esc(c.name)+'</span>','grow',c.name)}${selected?'':ib('options:'+c.id,'more','Options for '+c.name)}</div>`).join('')).join(''))
+ chats.filter(c=>c.pin===pin).map(c=>`<div class="row ${c===current?'active':''}">${btn('chat:'+c.id,selected?(selected.has(c)?'check':'plus'):'','<span class="cut">'+esc(c.name)+'</span>','grow',c.name)}${c.id===0&&decisionStatus==='waiting'?'<span class="wait-dot" role="img" aria-label="Waiting for your answer" title="Waiting for your answer"></span>':''}${selected?'':ib('options:'+c.id,'more','Options for '+c.name)}</div>`).join('')).join(''))
 }
 html('.brand',logo+'<b class="grow">Kyber</b>'+ib('search','search','Search chats')+ib('collapse','side','Collapse sidebar'))
 html('nav',choices([['new','plus','New chat','new'],['workspace','folder','Workspace'],['artifacts','grid','Artifacts'],['bookmarks','save','Bookmarks']]))
@@ -411,12 +542,13 @@ function estimate(){
 const question='Design a homepage for Stillwater, a trail journal. Generate a mountain illustration and build a responsive HTML preview.'
 const intro='I paired a vintage alpine print with a quiet serif wordmark. The first trail entry sits just below the landscape.'
 const card=()=>btn('canvas','','<span class="tile row">'+icon('code')+'</span><span class="grow"><b>Stillwater — Trail journal</b><small>Artifact · HTML · v1</small></span><span class="small row"><span class="desktop">Open Canvas</span>'+icon('open')+'</span>','card')
-const ask=(q,i)=>'<div class="row ask">'+ib('edit:'+i,'edit','Edit message','small')+'<div class="bubble">'+esc(q)+'</div></div>'
+const ask=(q,i)=>'<div class="row ask">'+(i==null?'':ib('edit:'+i,'edit','Edit message','small'))+'<div class="bubble">'+esc(q)+'</div></div>'
 const by='<div class="row by">'+logo+'<b>Kyber</b></div>'
 function actions(i,m){
  return '<div class="row actions flow">'+[['copy','copy','Copy'],['like','like','Like'],['dislike','dislike','Dislike'],['read','audio','Read aloud'],['retry','rotate','Regenerate']].map(([a,k,l])=>ib(a+':'+i,k,l,current['vote'+i]===a?'on':'')).join('')+ib('bookmark','save','Bookmark chat',current.saved?'on':'')+'<small>'+m+' · '+(i<0?'2,140':'124')+' tokens</small></div>'
 }
 function render(){
+ syncDecision()
  controls()
  if(!current){
  html('#messages','<div id="empty"><h1>What shall we make today?</h1><div class="grid">'+['Design a trail journal','Plan a weekend hike','Explain a CSS grid','Draft a welcome note'].map((t,i)=>btn('prompt:'+i,['photo','web','code','edit'][i],t,'card')).join('')+'</div></div>')
@@ -437,6 +569,7 @@ function render(){
  ${actions(-1,c.answerModel||'Deep')}
  ${c.notice?'':'<div class="row flow panel">'+icon('spark')+'<span class="grow">Switch to Fast for quick copy edits?</span>'+btn('fast','','Switch to Fast','pill')+ib('skip','x','Dismiss')+'</div>'}`:
  c.id<11?ask('Help me outline '+c.name.toLowerCase()+'.',-1)+by+'<h2>'+esc(c.name)+'</h2><p>Start with the reader’s goal. Add one concrete example and finish with a short checklist.</p>'+actions(-1,c.answerModel||'Fast'):''
+ if(c.id===0)out+=ask('Add an archive so readers can find past walks.')+by+decisionCard()
  c.extra.forEach(({q,a,m},i)=>out+=ask(q,i)+(a?by+'<p>'+esc(a)+'</p>'+actions(i,m):''))
  if(c.busy)out+=`<div class="row panel">${icon('spark')} Preparing response… <span class="grow"></span>${btn('stop','stop','Stop','pill')}</div>`
  if(c.stopped)out+='<div class="row panel">Response stopped '+btn('retry:'+c.index,'rotate','Retry','pill')+'</div>'
@@ -524,6 +657,23 @@ function removeChats(){
 function handle(a,k,v){
  let c=current,i=Number(v),msg=c?.extra[i]
  switch(k){
+ case 'pass':decisionStatus='skipped';refreshDecision();break
+ case 'reopen':
+  if(decisionStatus==='answered'){step=0;typing=false}
+  decisionStatus='waiting';refreshDecision();break
+ case 'previous':step--;typing=false;refreshDecision();break
+ case 'custom':typing=true;refreshDecision();break
+ case 'cancelOwn':typing=false;steps[step].draft=steps[step].own;refreshDecision();break
+ case 'confirmAnswer':
+  if(typing){
+   steps[step].own=steps[step].draft.trim()
+   steps[step].picks=[]
+  }
+  if(steps[step]&&!answer(steps[step]))return
+  if(steps.length>1&&step<steps.length){step++;typing=false}
+  else decisionStatus='answered'
+  refreshDecision();break
+ case 'jumpDecision':refreshDecision();break
  case 'expand':document.body.classList.remove('collapsed');document.body.classList.add('drawer');break
  case 'collapse':document.body.classList.add('collapsed')
  case 'hide':document.body.classList.remove('drawer');break
@@ -642,7 +792,7 @@ document.onkeydown=e=>{
  }
 }
 window.onresize=()=>{menu.hidden=true;if(!canvas.hidden)preview()}
-sidebar();bar();render()
+sidebar();bar();render();bottom()
 </script>
 </body>
 </html>
