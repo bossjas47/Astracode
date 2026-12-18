@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfbf8">
+<title>Chat · Kyber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,opsz,wght@0,60,450;0,60,500;1,60,450&amp;display=swap">
+<style>
+/* Base and shared controls */
+:root {
+  color-scheme: light;
+  --paper: #fdfcf9;
+  --ink: #191a18;
+  --body: #464743;
+  --muted: #62635e;
+  --line: #e3e2dc;
+  --line-hi: #d8d8d3;
+  --surface: #fff;
+  --wash: #f5f4ef;
+  --accent: #c3441e;
+  --sun: #ee5a27;
+  --green: #237353;
+  --nav: rgba(253, 252, 249, 0.85);
+  --serif: "Newsreader", "Times New Roman", Times, serif;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --depth: 0 12px 48px -22px rgba(42, 35, 21, 0.16), 0 2px 7px rgba(35, 32, 16, 0.035);
+  --btn-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 2px 4px rgba(30, 28, 20, 0.075);
+  --width: 1248px;
+  --bar: 80px;
+  --space: clamp(76px, 8vw, 122px);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171817;
+  --ink: #fcfaf4;
+  --body: #d4d4ce;
+  --muted: #acaca7;
+  --line: #383a37;
+  --line-hi: #454844;
+  --surface: #21221f;
+  --wash: #1d1f1d;
+  --accent: #ff885d;
+  --sun: #ff7543;
+  --green: #79d5a7;
+  --nav: rgba(23, 24, 23, 0.85);
+  --depth: 0 15px 54px -20px rgba(0, 0, 0, 0.55);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);letter-spacing:-.014em;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;border:none;background:none;min-width:0}
+button,.row{display:flex;align-items:center;gap:9px}
+button{cursor:pointer;padding:8px;border-radius:9px;text-align:left;justify-content:center;line-height:1.4;transition:background .15s}
+button:hover,summary:hover{background:var(--wash);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:29px;height:29px;stroke:none}
+.grow,main,#thread,#scroll,.history{flex:1;min-width:0;min-height:0}
+.col,main,#thread,aside{display:flex;flex-direction:column;min-height:0}
+small,.small,summary{font-size:12px;color:var(--muted);font-weight:400}
+strong,b{font-weight:600}
+.accent,.on{color:var(--accent)}
+.on,#lists .active{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+.pill,.chip,.primary{border:1px solid var(--line);border-radius:30px;padding:7px 13px;font-size:13px;font-weight:500}
+.primary{background:var(--ink);color:var(--paper);border-color:transparent}
+.primary:hover{background:var(--accent);color:var(--paper)}
+main{container-type:inline-size}
+aside{width:257px;background:var(--wash);border-right:1px solid var(--line);padding:0 14px;flex:none;font-size:13px}
+aside button:hover,#lists>div:hover{background:var(--line)}
+header,.brand{height:66px;flex:none}
+.brand{padding:0 4px;gap:2px}
+.brand b{font-size:21px;letter-spacing:-.055em;margin-left:7px}
+.switch{background:var(--line);padding:3px;border-radius:11px;gap:2px;margin:7px 1px 16px}
+.switch button{flex:1;font-weight:500;padding:6px}
+.switch .chosen,.new{background:var(--surface);box-shadow:0 1px 4px #0000000d}
+nav button,.menu button,.wide{justify-content:flex-start;width:100%;gap:12px;padding:10px 11px;font-weight:500}
+.new{border:1px solid var(--line);margin-bottom:5px}
+.new svg{color:var(--accent)}
+.history,#scroll,#screen,.menu{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}
+.history{margin:13px 0 0;border-top:1px solid var(--line)}
+#lists h4{margin:17px 9px 6px;color:var(--muted);font-size:12px;font-weight:500;height:24px}
+#lists h4 svg,small svg,.chip svg,.small svg,summary svg{width:15px;height:15px}
+#lists>div{border-radius:9px;gap:0}
+#lists button{background:none;padding:9px 10px;justify-content:start}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lists button:last-child{opacity:0}
+#lists :is(.active,:hover,:focus-within) button:last-child{opacity:1}
+#account{border-top:1px solid var(--line);border-radius:0;padding:15px 4px;margin-top:8px}
+.avatar{display:grid;place-items:center;border-radius:50%;background:#eadccb;color:#664b39;width:35px;height:35px;font-weight:600}
+header{padding:0 24px;border-bottom:1px solid var(--line);font-size:13px}
+header .model{font-size:15px;font-weight:600}
+#expand,.collapsed aside{display:none}
+.collapsed #expand{display:flex}
+.meter{border-radius:50%;width:17px;height:17px;background:conic-gradient(var(--accent) 38%,var(--line) 0);mask:radial-gradient(transparent 46%,black 48%)}
+.wrap{width:min(744px,100% - 44px);margin:auto}
+#messages{padding:34px 0 28px;font-size:16px;line-height:1.65;overflow-wrap:anywhere}
+.ask{justify-content:end;align-items:end;margin:0 0 26px}
+.bubble{border-radius:20px 20px 5px 20px;background:var(--wash);padding:13px 19px;max-width:81%;white-space:pre-wrap;font-size:15px}
+.by{font-size:15px;gap:10px;margin-bottom:12px}
+.by:has(details[open]){align-items:start}
+.by .logo{width:26px;height:26px}
+summary{cursor:pointer;width:fit-content;border-radius:6px;font-size:13px}
+summary.row{list-style:none}
+summary::-webkit-details-marker{display:none}
+details[open] summary svg:last-child{transform:rotate(180deg)}
+details p{border-left:2px solid var(--line);padding-left:14px;color:var(--muted);font-size:14px}
+h1,h2,h3{font:500 32px/1.15 var(--serif);letter-spacing:-.035em;margin:21px 0 8px}
+p{margin:8px 0 16px}
+.art{width:100%;padding:0;display:block;position:relative;border-radius:16px;overflow:hidden}
+img{display:block;width:100%}
+.art span{position:absolute;bottom:12px;right:12px;border-radius:20px;padding:5px 10px;background:#111a20aa;color:white;font-size:11px}
+.card,pre,.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin:13px 0;padding:14px;font-size:14px}
+.card{text-align:left;width:100%;gap:14px;padding:12px 16px}
+.tile{border-radius:10px;padding:12px;background:color-mix(in srgb,var(--accent) 9%,var(--paper));color:var(--accent)}
+.card small{display:block;margin-top:3px}
+pre{background:var(--wash);overflow:auto;font:13px/1.7 var(--mono)}
+pre button{margin-left:auto}
+.flow{flex-wrap:wrap;gap:5px}
+.actions{color:var(--muted);margin-bottom:16px}
+footer{padding:8px 0 12px}
+#box{background:var(--surface);border:1px solid var(--line-hi);box-shadow:var(--depth);border-radius:23px;padding:12px}
+#box:focus-within{border-color:var(--muted)}
+textarea:focus-visible{outline:2px solid var(--accent)!important;border-radius:8px}
+textarea{width:100%;display:block;resize:none;min-height:49px;max-height:122px;padding:4px 7px;font-size:15px;outline:none!important}
+.chip{font-size:12px;padding:7px 10px;gap:6px}
+#send{padding:9px}
+#estimate{text-align:center;margin-top:9px;font-size:11px}
+#chips{display:contents}
+#empty{padding-top:14vh;text-align:center}
+#empty h1{font-size:42px;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid button{margin:0;justify-content:start;padding:20px}
+.menu,dialog{position:fixed;z-index:10;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:16px;box-shadow:0 12px 42px #0002;padding:7px;width:min(290px,96vw);max-height:80dvh;font-size:13px}
+.menu small{display:block;padding:7px 11px}
+.menu input,dialog input{width:100%;padding:12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+dialog{width:min(460px,94vw);padding:21px}
+dialog::backdrop,#veil{background:#15171855}
+dialog h2{font-size:26px;margin:0}
+#content{margin-top:14px;overflow-wrap:anywhere}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:24px;z-index:30;font-size:13px}
+#canvas{width:48%;background:var(--wash);border-left:1px solid var(--line);min-width:0}
+#canvas header{padding:0 12px;background:var(--paper)}
+#tools{padding:8px;gap:3px}
+#screen{flex:1;text-align:center;padding:12px}
+iframe{border:0;background:white;border-radius:8px;transform-origin:top left}
+#source{white-space:pre-wrap;text-align:left;overflow-wrap:anywhere}
+@container (max-width:760px){
+.desktop{display:none}
+#bar{padding:0 6px;gap:2px}
+#bar button{padding:7px;gap:4px}
+#bar .model svg:first-child{display:none}
+#bar .model{max-width:105px;overflow:hidden}
+#controls{gap:4px}
+#controls .chip{padding:7px;gap:4px}
+}
+@container (max-width:480px){
+#chips .chip:nth-child(n+2) .toolname{display:none}
+#controls>button:first-child{padding:7px}
+#controls>button{padding:6px}
+}
+@container (max-width:380px){
+#bar button{padding:5px}
+#bar .model{font-size:13px;max-width:80px}
+}
+@media(max-width:1100px){body:has(#canvas:not([hidden])) aside{display:none}.secondary{display:none}}
+@media(max-width:850px){
+aside,.collapsed aside{display:none;position:fixed;inset:0 auto 0 0;z-index:6;width:min(300px,88vw)}
+.drawer aside,.drawer #veil{display:flex!important}
+#veil{position:fixed;inset:0;z-index:5}
+#expand{display:flex}
+#canvas{position:fixed;inset:0;width:100%;z-index:7}
+#lists button:last-child{opacity:1}
+}
+@media(max-width:620px){
+header{padding:0 7px;height:56px;gap:1px!important}
+header button{gap:4px;padding:7px}
+header .pill{padding:6px 8px;font-size:11px}
+.desktop,header .model svg:first-child{display:none}
+.wrap{width:calc(100% - 28px)}
+#messages{font-size:15px;padding-top:22px}
+.bubble{max-width:88%;font-size:14px}
+h2{font-size:28px}
+.by{gap:7px}
+.grid{grid-template-columns:1fr}
+#empty{padding-top:6vh}
+#empty h1{font-size:34px}
+#box{padding:8px}
+.chip{padding:7px;gap:4px}
+
+footer{padding-bottom:6px}
+#estimate{margin-top:5px}
+#tools button{padding:6px}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>
+    </symbol>
+</svg>
+<div id="veil" hidden data-act="hide"></div>
+<aside>
+<div class="brand row"></div>
+<div class="switch row"></div>
+<nav></nav>
+<div class="history"><div id="select" class="row flow"></div><div id="lists"></div></div>
+<button id="account" data-act="account"><span class="avatar">FS</span><span class="grow"><b>Field Studio</b><br><small>Pro · Wallet ฿840</small></span></button>
+</aside>
+<main>
+<header class="row" id="bar"></header>
+<section id="thread">
+<div id="scroll"><div class="wrap" id="messages"></div></div>
+<footer><div class="wrap">
+<div id="box">
+<textarea rows="1" id="draft" aria-label="Message" placeholder="Ask Kyber anything…"></textarea>
+<div class="row flow" id="controls"></div>
+</div>
+<div class="small" id="estimate"></div>
+</div></footer>
+</section>
+</main>
+<section id="canvas" class="col" hidden aria-label="Canvas">
+<header class="row"></header><div class="row flow" id="tools"></div>
+<div id="screen"><iframe title="Trail journal preview" sandbox></iframe><pre id="source" hidden></pre></div>
+</section>
+<div class="menu" hidden></div>
+<dialog><div class="row"><h2 class="grow"></h2><button data-act="dismiss" aria-label="Close"></button></div><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" hidden id="attach" multiple>
+<script>
+const $=s=>document.querySelector(s), html=(s,v)=>$(s).innerHTML=v
+const paths={
+search:'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+side:'M3 4h18v16H3z M9 4v16',chat:'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z',
+code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+plus:'M12 4v16M4 12h16',folder:'M2 6V4h8l2 3h10v13H2z',
+grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+save:'M6 3h12v18l-6-4-6 4z',pin:'M15 2l7 7-4 1-5 5-1 5-8-8 5-1 5-5z M8 16l-6 6',
+more:'M5 12h.2m6.7 0h.2m6.7 0h.2', down:'M6 9l6 6 6-6',up:'M12 20V4m-7 7 7-7 7 7',
+share:'M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2',
+edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',select:'M3 3h18v18H3zM7 12l3 3 7-7',check:'M4 12l5 5L20 6',
+clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+spark:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6',
+think:'M12 6a4 4 0 0 0-8 1q-4 4 0 8a4 4 0 0 0 8 3V6a4 4 0 0 1 8 1q4 4 0 8a4 4 0 0 1-8 3M4 15l3-2M20 15l-3-2M12 10l4-2',
+open:'M6 18 18 6M7 6h11v11', x:'M6 6l12 12M18 6 6 18',
+web:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4',
+voice:'M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4',
+copy:'M9 9h12v12H9zM15 6V3H3v12h3',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',
+rotate:'M4 10a8 8 0 1 1 1 7M4 4v6h6',minus:'M4 12h16',
+like:'M7 10v11H3V10h4l5-8q4 0 2 7h5q3 0 2 4l-2 8H7',
+audio:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z',
+lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+photo:'M2 4h20v16H2zM3 17l6-6 5 5 3-3 5 5M16 8h.5',
+camera:'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+file:'M5 2h9l5 5v15H5zM14 2v6h5',trash:'M3 6h18M9 3h6M6 6l1 15h10l1-15',
+team:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21a8 6 0 0 1 16 0M19 7v6m-3-3h6',
+plug:'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3',
+book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+stop:'M6 6h12v12H6z'}
+const icon=k=>k?'<svg aria-hidden="true" viewBox="0 0 24 24" style="'+(k==='dislike'?'transform:rotate(180deg)':k==='more'?'stroke-width:3':'')+'"><path d="'+paths[k==='dislike'?'like':k]+'"/></svg>':''
+const logo='<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>'
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(a,k,t='',c='',label='')=>`<button data-act="${a}" class="${c}" ${label?'title="'+esc(label)+'" aria-label="'+esc(label)+'"':''}>${icon(k)}${t}</button>`
+const ib=(a,k,l,c)=>btn(a,k,'',c,l)
+const choices=arr=>arr.map(x=>btn(...x)).join('')
+
+// Layered, seeded landscape for the image and the standalone journal.
+function landscape(){
+ const el=document.createElement('canvas'),g=el.getContext('2d')
+ el.width=1920;el.height=660;g.scale(2,2)
+ let seed=137
+ const rand=()=> (seed=seed*16807%2147483647)/2147483647
+ function poly(color,...points){
+  g.fillStyle=color;g.beginPath()
+  for(let i=0;i<points.length;i+=2)g.lineTo(points[i],points[i+1])
+  g.fill()
+ }
+ const sky=g.createLinearGradient(0,0,0,225)
+ sky.addColorStop(0,'#ecdcbf');sky.addColorStop(1,'#fff0cf')
+ g.fillStyle=sky;g.fillRect(0,0,960,330)
+ g.fillStyle='#e76132';g.beginPath();g.arc(646,102,59,0,7);g.fill()
+ for(let i=0;i<42;i++){
+  let x=rand()*960,y=40+rand()*110
+  poly('#fff5d866',x,y,x+80,y-rand()*4,x+190,y)
+ }
+ function ridge(color,points,trees=0){
+  let line=[]
+  for(let j=2;j<points.length;j+=2){
+   let [x,y,u,v]=points.slice(j-2,j+2)
+   for(let i=x;i<u;i++){
+    let h=y+(v-y)*(i-x)/(u-x)+rand()*3+Math.sin(i*.3)*1.4+Math.sin(i*.09)*2
+    line.push(i,h)
+    if(trees&&rand()<.42)pine(i,h+4,trees*(rand()+.15))
+   }
+  }
+  poly(color,...line,points.at(-2),330,points[0],330)
+  function pine(x,y,h){
+   for(let j=0;j<9;j++){
+    let w=h*(.025+j*.012)*(.6+rand()*.65),t=y-h+j*h*.094
+    poly(color,x,t,x-w,t+h*.29,x,t+h*.23,x+w,t+h*.28)
+   }
+  }
+ }
+ ridge('#c8bba1',[0,98,135,135,228,102,304,132,425,107,522,149,607,124,652,145,765,89,824,111,960,65])
+ ridge('#8e9d99',[0,95,120,160,241,122,340,149,470,110,579,161,650,153,728,128,796,147,960,82])
+ ridge('#536e78',[0,105,91,96,160,143,214,131,277,80,307,91,364,39,387,65,401,63,452,108,478,100,570,161,671,195,960,155])
+ poly('#344f60',364,39,349,94,305,161,392,105,379,134,417,105,526,166,401,63,387,65)
+ poly('#fff0d3',261,128,316,83,364,39,347,79,323,98,338,77,304,108,309,94)
+ poly('#fbe6c1',364,39,386,66,401,63,449,107,402,82,397,91,380,66,384,86)
+ poly('#f7e5c8',215,132,277,80,307,91,277,89,254,113,261,99)
+ ridge('#46646a',[0,116,157,155,250,144,332,168,399,151,517,188,638,200,763,140,960,97],8)
+ ridge('#284c54',[0,98,106,141,189,151,287,192,393,199,430,210,610,207,701,182,797,166,960,104],17)
+ g.fillStyle='#95b0ac';g.fillRect(0,213,960,118)
+ for(let i=0;i<2000;i++){
+  let x=rand()*960,y=rand()*118
+  g.fillStyle=Math.abs(x-600)<40+y*rand()?'#ffdfaa99':rand()<.5?'#fff1cc55':'#28566233'
+  g.fillRect(x,y+213,rand()*66,rand()*1.6)
+ }
+ ridge('#183d40',[0,139,97,171,218,208,366,229,440,235,441,329],27)
+ ridge('#16383c',[666,330,667,238,792,211,960,152],38)
+ ridge('#102a2c',[0,166,101,207,168,253,284,287,384,306,449,330],74)
+ ridge('#10292c',[743,330,835,290,919,246,960,199],90)
+ for(let [x,y,s] of [[516,62,8],[539,50,6],[557,63,4],[493,82,5]]){
+  poly('#243d43',x-s,y-3,x,y,x+s,y-3,x,y+2)
+ }
+ let pix=g.getImageData(0,0,1920,660)
+ for(let i=0;i<pix.data.length;i+=4){
+  let d=(rand()-.5)*24
+  for(let j=0;j<3;j++)pix.data[i+j]+=d
+ }
+ g.putImageData(pix,0,0)
+ return el.toDataURL('image/jpeg',.93)
+}
+const scene=landscape()
+const snippet='header { max-width: 72rem; margin: auto; }\nh1 { font: 500 clamp(3rem, 8vw, 6rem) Georgia; }'
+const journal=`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Stillwater</title>
+<style>
+body { margin: 6%; background: #fcf7ea; color: #173738; font: 16px/1.6 Georgia }
+${snippet}
+h1 { margin: .3em 0 }
+small { font: bold 11px Arial; letter-spacing: .16em; color: #ac4220 }
+img { width: 100% }
+</style>
+<header>
+<small>FIELD NOTES &nbsp; / &nbsp; VOL. 01</small>
+<h1>Stillwater</h1>
+<img src="${scene}" alt="Sunrise over a mountain lake">
+<h2>The first mile</h2>
+<p>We left before the kettle had time to cool. Beyond the last stand of spruce, the lake held two mornings, one on either side of the waterline.</p>
+<small>CEDAR PASS · 8.4 KM · 3 HOURS</small>
+</header></html>`
+const chats=['Stillwater trail journal','Brand voice guide','Research notebook','Autumn launch copy','Map markers in SVG','Cabin booking flow','A guide to film grain','Weekly planning','Color palette ideas','Packing list for a hike','Newsletter outline'].map((name,id)=>({name,id,pin:id<2,saved:id===1,extra:[]}))
+let current=chats[0],target=current,selected=null,mode='Chat',model='Auto',effort='Medium',size='Landscape',tab='Preview',zoom=100,rotated=false,device='Fit',toastTimer
+const menu=$('.menu'),dialog=$('dialog'),draft=$('#draft'),canvas=$('#canvas'),scrollBox=$('#scroll')
+const tools=['Web search','Tutor mode','Enhance prompt','Image size','MCP · Grove','Skill · Design','Agent mode']
+const glyph=['web','book','spark','photo','plug','grid','think']
+const enabled=new Set([0,5])
+const models=['Auto','Fast','Deep','Summit','Lumen','Lumen Max'],prices=[1,.5,2,4,1.5,5]
+function toast(t){
+ clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false
+ toastTimer=setTimeout(()=>$('#toast').hidden=true,2400)
+}
+function modal(title,body){
+ menu.hidden=true;dialog.querySelector('h2').textContent=title;html('#content',body);dialog.showModal()
+}
+function pop(body,anchor){
+ menu.innerHTML=body;menu.hidden=false
+ const r=anchor.getBoundingClientRect()
+ menu.style.left=Math.max(6,Math.min(r.left,innerWidth-menu.offsetWidth-7))+'px'
+ menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,r.bottom+menu.offsetHeight<innerHeight?r.bottom+4:r.top-menu.offsetHeight-4))+'px'
+ menu.querySelector('input,button')?.focus({preventScroll:true})
+}
+function sidebar(){
+ html('.switch',['Chat','Code'].map(m=>btn('mode:'+m,m.toLowerCase(),m,m===mode?'chosen':'')).join(''))
+ html('#select',selected?btn('all','','Select all')+btn('delete','trash','Delete ('+selected.size+')')+btn('done','','Done'):'')
+ html('#lists',[true,false].map(pin=>`<h4 class="row">${icon(pin?'pin':'clock')}${pin?'Pinned':'Recent'}<span class="grow"></span>${pin&&!selected?ib('select','select','Select chats'):''}</h4>`+
+ chats.filter(c=>c.pin===pin).map(c=>`<div class="row ${c===current?'active':''}">${btn('chat:'+c.id,selected?(selected.has(c)?'check':'plus'):'','<span class="cut">'+esc(c.name)+'</span>','grow',c.name)}${selected?'':ib('options:'+c.id,'more','Options for '+c.name)}</div>`).join('')).join(''))
+}
+html('.brand',logo+'<b class="grow">Kyber</b>'+ib('search','search','Search chats')+ib('collapse','side','Collapse sidebar'))
+html('nav',choices([['new','plus','New chat','new'],['workspace','folder','Workspace'],['artifacts','grid','Artifacts'],['bookmarks','save','Bookmarks']]))
+$('#account').insertAdjacentHTML('beforeend',icon('down'))
+html('dialog button',icon('x'))
+function bar(){
+ html('#bar',ib('expand','side','Open sidebar') .replace('<button','<button id="expand"')+
+ btn('models','spark',model+icon('down'),'model','Choose model')+
+ btn('effort','think','<span class="desktop">'+effort+'</span>'+icon('down'),'small','Thinking effort · '+effort)+
+ '<span class="grow"></span>'+btn('usage','','<span class="meter"></span><span class="desktop">Monthly limit</span>38%','pill','Monthly limit used')+
+ btn('context','', '<span class="meter" style="background:conic-gradient(var(--muted) 10%,var(--line) 0)"></span><span class="desktop">12.8k / 128k</span>','small','Context · 10% used')+
+ ib('theme','moon','Toggle theme')+btn('share','share','<span class="desktop">Share</span>','pill','Share chat'))
+}
+function controls(){
+ html('#controls',ib('add','plus','Attachments and tools','pill')+
+ '<div id="chips">'+[...enabled].map(i=>btn('remove:'+i,glyph[i],'<span class="toolname">'+(i===3?size:tools[i])+'</span>'+icon('x'),'chip on','Remove '+tools[i])).join('')+'</div>'+
+ (current?.file?btn('detach','file','<span class="cut">'+esc(current.file)+'</span>'+icon('x'),'chip'):'')+
+ '<span class="grow"></span>'+ib('mic','mic','Dictate')+ib('voice','voice','Voice call')+
+ (current?.busy?ib('queue','up','Queue message','pill'):'')+ib('send',current?.busy?'stop':'up',current?.busy?'Stop response':'Send message','primary').replace('<button','<button id="send"'))
+ estimate()
+}
+function estimate(){
+ let n=32+Math.ceil(draft.value.length/4)+enabled.size*24
+ $('#estimate').textContent='Estimated cost · '+n+' tokens · ฿'+(n*.0005*prices[models.indexOf(model)]).toFixed(2)
+}
+const question='Design a homepage for Stillwater, a trail journal. Generate a mountain illustration and build a responsive HTML preview.'
+const intro='I paired a vintage alpine print with a quiet serif wordmark. The first trail entry sits just below the landscape.'
+const card=()=>btn('canvas','','<span class="tile row">'+icon('code')+'</span><span class="grow"><b>Stillwater — Trail journal</b><small>Artifact · HTML · v1</small></span><span class="small row"><span class="desktop">Open Canvas</span>'+icon('open')+'</span>','card')
+const ask=(q,i)=>'<div class="row ask">'+ib('edit:'+i,'edit','Edit message','small')+'<div class="bubble">'+esc(q)+'</div></div>'
+const by='<div class="row by">'+logo+'<b>Kyber</b></div>'
+function actions(i,m){
+ return '<div class="row actions flow">'+[['copy','copy','Copy'],['like','like','Like'],['dislike','dislike','Dislike'],['read','audio','Read aloud'],['retry','rotate','Regenerate']].map(([a,k,l])=>ib(a+':'+i,k,l,current['vote'+i]===a?'on':'')).join('')+ib('bookmark','save','Bookmark chat',current.saved?'on':'')+'<small>'+m+' · '+(i<0?'2,140':'124')+' tokens</small></div>'
+}
+function render(){
+ controls()
+ if(!current){
+ html('#messages','<div id="empty"><h1>What shall we make today?</h1><div class="grid">'+['Design a trail journal','Plan a weekend hike','Explain a CSS grid','Draft a welcome note'].map((t,i)=>btn('prompt:'+i,['photo','web','code','edit'][i],t,'card')).join('')+'</div></div>')
+ return
+ }
+ let c=current
+ let out=c.id===0?ask(c.q||question,-1)+`
+ <div class="row by">${logo}<b>Kyber</b><small>·</small><details class="grow"><summary class="row">Thinking · 8s ${icon('down')}</summary><p>Reviewed two design references, compared aspect ratios, and checked the layout at phone and desktop widths.</p></details></div>
+ <h2>Stillwater, a trail journal</h2>
+ <p>${intro}</p>
+ <button class="art" data-act="image"><img src="${scene}" alt="Vintage alpine print with a vermilion sun above a pine-lined lake"><span class="row">${icon('photo')}1920 × 660</span></button>
+ ${card()}
+ <p><strong>Responsive type.</strong> The title scales with the viewport, from 48 to 96 pixels.</p>
+ <pre><div class="row small">CSS<span class="grow"></span>${btn('css','copy','Copy')}</div><code>${snippet}</code></pre>
+ ${btn('sources','web','2 sources · Web search '+icon('down'),'pill')}
+ <div class="panel"><b class="row">${icon('plug')} Grove · File access</b><p>${c.permission||'Allow Kyber to save stillwater.html in the Fieldwork workspace?'}</p>
+ ${c.permission?'':'<div class="row flow">'+['Allow once','Always allow','Deny'].map((t,i)=>btn('allow:'+t,'',t,i?'pill':'primary')).join('')+'</div>'}</div>
+ ${actions(-1,c.answerModel||'Deep')}
+ ${c.notice?'':'<div class="row flow panel">'+icon('spark')+'<span class="grow">Switch to Fast for quick copy edits?</span>'+btn('fast','','Switch to Fast','pill')+ib('skip','x','Dismiss')+'</div>'}`:
+ c.id<11?ask('Help me outline '+c.name.toLowerCase()+'.',-1)+by+'<h2>'+esc(c.name)+'</h2><p>Start with the reader’s goal. Add one concrete example and finish with a short checklist.</p>'+actions(-1,c.answerModel||'Fast'):''
+ c.extra.forEach(({q,a,m},i)=>out+=ask(q,i)+(a?by+'<p>'+esc(a)+'</p>'+actions(i,m):''))
+ if(c.busy)out+=`<div class="row panel">${icon('spark')} Preparing response… <span class="grow"></span>${btn('stop','stop','Stop','pill')}</div>`
+ if(c.stopped)out+='<div class="row panel">Response stopped '+btn('retry:'+c.index,'rotate','Retry','pill')+'</div>'
+ if(c.queue)out+=btn('unqueue','clock','<span class="cut">Queued · '+esc(c.queue)+'</span>'+icon('x'),'chip')
+ html('#messages',out)
+}
+function bottom(){scrollBox.scrollTop=scrollBox.scrollHeight}
+function openChat(c){
+ mode='Chat';draft.placeholder='Ask Kyber anything…';current=c;document.body.classList.remove('drawer');canvas.hidden=true;draft.value='';draft.oninput()
+ sidebar();render();scrollBox.scrollTop=0
+}
+function run(c,i){
+ c.index=i;c.busy=true;c.stopped=false
+ clearTimeout(c.timer)
+ c.timer=setTimeout(()=>{
+ c.busy=false
+ const prompt=c.extra[i]?.q||''
+ const response=/CSS grid/i.test(prompt)?'Grid places items in tracks. Set display: grid and grid-template-columns: 1fr 1fr on the parent for two equal columns.':/two-day hike/i.test(prompt)?'Day one · Walk the spruce loop to the lakeside camp. Day two · Follow the east shore back to Cedar Pass after breakfast.':/welcome note/i.test(prompt)?'Welcome to Stillwater. Every Sunday we’ll send you one trail, a field sketch, and a small detail worth slowing down for.':''
+ if(i>=0)Object.assign(c.extra[i],{a:response||(mode==='Code'?'I prepared a responsive HTML layout. Open Artifacts to inspect the source.':'I’d keep the opening short and lead with a sensory detail. For example, “At dawn, the lake was still enough to hold the whole sky.”'),m:model})
+ else c.answerModel=model
+ if(c===current){render();bottom();if(i<0)toast('Response regenerated')}
+ if(c.queue){let q=c.queue;c.queue='';c.extra.push({q});run(c,c.extra.length-1)}
+ },3800)
+ if(c===current){render();bottom()}
+}
+let nextId=11
+function send(){
+ let q=draft.value.trim()||current?.file
+ if(!q)return draft.focus()
+ if(!current&&q===question&&chats.some(x=>x.id===0))return openChat(chats.find(x=>x.id===0))
+ if(!current){current={name:q.slice(0,36),id:nextId++,extra:[]};chats.unshift(current);sidebar()}
+ if(current.file&&draft.value.trim())q+=' · '+current.file
+ current.file='';draft.value='';draft.oninput()
+ if(current.busy){current.queue=current.queue?current.queue+' · '+q:q;render();bottom();return}
+ current.extra.push({q});run(current,current.extra.length-1)
+}
+draft.oninput=()=>{draft.style.height='auto';draft.style.height=draft.scrollHeight+'px';estimate()}
+draft.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
+function preview(){
+ html('#canvas header','<b class="grow cut">Stillwater</b>'+ib('copyHTML','copy','Copy HTML')+ib('download','download','Download HTML')+ib('artShare','share','Share artifact')+ib('close','x','Close Canvas'))
+ html('#tools',['Preview','Code'].map(t=>btn('tab:'+t,'',t,tab===t?'on':'')).join('')+'<span class="grow"></span>'+btn('device','',device+icon('down'),'small')+ib('rotate','rotate','Rotate')+ib('out','minus','Zoom out')+btn('reset','',zoom+'%','small')+ib('in','plus','Zoom in'))
+ let frame=$('iframe')
+ frame.hidden=tab==='Code';$('#source').hidden=!frame.hidden
+ $('#source').style.fontSize=13*zoom/100+'px'
+ let w={Phone:390,Tablet:768,Desktop:1280,Fit:$('#screen').clientWidth-24}[device],h=device==='Phone'?844:device==='Tablet'?1024:760
+ if(rotated)[w,h]=[h,w]
+ frame.style.cssText='width:'+w+'px;height:'+h+'px;transform:scale('+zoom/100+');display:'+(frame.hidden?'none':'block')
+}
+$('iframe').srcdoc=journal;$('#source').textContent=journal.replace(scene,'[embedded JPEG — included in copy and download]')
+function download(url,name){
+ let a=document.createElement('a');a.download=name;a.href=url;a.click()
+}
+async function copy(t){
+ try{await navigator.clipboard.writeText(t);toast('Copied')}
+ catch{modal('Copy text','<textarea readonly>'+esc(t)+'</textarea>');$('#content textarea').select()}
+}
+function findChats(list){
+ return list.map(c=>btn('chat:'+c.id,'chat',esc(c.name),'wide')).join('')||'<p>No chats here yet.</p>'
+}
+function share(name,id){
+ modal('Share '+name,'<p>Preview link · Only visible in this mockup</p><input readonly value="https://kyber.example/s/'+id+'">'+btn('link','copy','Copy link','primary'))
+}
+function modelsMenu(anchor){
+ pop('<input placeholder="Find a model" aria-label="Find a model"><div id="results"></div>',anchor)
+ const filter=menu.querySelector('input')
+ filter.oninput=()=>{
+ let out=''
+ for(let provider of ['Kyber','Northstar','Lumen Labs']){
+ let rows=models.map((m,i)=>{
+ if(['Kyber','Northstar','Lumen Labs'][i===0?0:i<4?1:2]!==provider||!(m+' '+provider).toLowerCase().includes(filter.value.toLowerCase()))return ''
+ return btn('model:'+i,[3,5].includes(i)?'lock':model===m?'check':'spark','<span class="grow">'+m+'</span>'+(i===0?'<span class="accent">Recommended</span>':[3,5].includes(i)?'Ultra':'')+prices[i]+'×')
+ }).join('')
+ if(rows)out+='<small>'+provider+'</small>'+rows
+ }
+ html('#results',out||'<small>No matching models</small>')
+ }
+ filter.oninput()
+}
+const picker=(a,list,key,value)=>pop(list.map(t=>btn(key+':'+t,t===value?'check':'',t)).join(''),a)
+function removeChats(){
+ const list=selected||new Set([target])
+ if(!list.size)return toast('Select a chat first')
+ modal('Delete '+list.size+' chat'+(list.size>1?'s':'')+'?','<p>This removes the selection from this session.</p>'+btn('confirm','trash','Delete','primary'))
+}
+function handle(a,k,v){
+ let c=current,i=Number(v),msg=c?.extra[i]
+ switch(k){
+ case 'expand':document.body.classList.remove('collapsed');document.body.classList.add('drawer');break
+ case 'collapse':document.body.classList.add('collapsed')
+ case 'hide':document.body.classList.remove('drawer');break
+ case 'mode':mode=v;sidebar();draft.placeholder=v==='Code'?'Describe what to build…':'Ask Kyber anything…';if(mode==='Code')handle(a,'canvas');else canvas.hidden=true;break
+ case 'search':
+ modal('Search chats','<input placeholder="Search titles" aria-label="Search titles"><div id="hits">'+findChats(chats)+'</div>')
+ $('#content input').oninput=e=>html('#hits',findChats(chats.filter(x=>x.name.toLowerCase().includes(e.target.value.toLowerCase()))))
+ $('#content input').focus();break
+ case 'new':selected=null;openChat(null);draft.focus();break
+ case 'workspace':modal('Workspace','<p>Fieldwork</p>'+findChats(chats.filter(x=>x.space==='Fieldwork'||(!x.space&&x.id===0)))+'<p>Studio</p>'+findChats(chats.filter(x=>x.space==='Studio')));break
+ case 'artifacts':modal('Artifacts',card());break
+ case 'bookmarks':modal('Bookmarks',findChats(chats.filter(x=>x.saved)));break
+ case 'select':selected=new Set();sidebar();break
+ case 'done':selected=null;sidebar();break
+ case 'all':selected=new Set(chats);sidebar();break
+ case 'chat':{
+ let x=chats.find(x=>x.id===i)
+ if(selected){if(selected.has(x))selected.delete(x);else selected.add(x);sidebar()}
+ else openChat(x)
+ break}
+ case 'options':
+ target=chats.find(x=>x.id===i)
+ pop(choices([['rename','edit','Rename'],['pin','pin',target.pin?'Unpin':'Pin'],['shareTarget','share','Share'],['team','team','Share with team'],['move','folder','Move to workspace'],['save','save',target.saved?'Remove bookmark':'Bookmark'],['select','select','Select chats'],['delete','trash','Delete','accent']]),a);break
+ case 'rename':modal('Rename chat','<input maxlength="70" aria-label="Chat name" value="'+esc(target.name)+'">'+btn('renamed','','Save','primary'));$('#content input').select();break
+ case 'renamed':target.name=$('#content input').value.trim()||target.name;sidebar();break
+ case 'pin':target.pin=!target.pin;sidebar();break
+ case 'bookmark':target=c
+ case 'save':target.saved=!target.saved;render();toast(target.saved?'Bookmarked':'Bookmark removed');break
+ case 'move':modal('Move to workspace',choices([['place:Studio','folder','Studio','wide'],['place:Fieldwork','folder','Fieldwork','wide']]));break
+ case 'place':target.space=v;toast('Moved to '+v);break
+ case 'team':modal('Share with team','<p>Give the Field Studio team view access to “'+esc(target.name)+'”?</p>'+btn('give','team','Share with team','primary'));break
+ case 'give':target.shared=true;toast('Team access enabled · Demo');break
+ case 'delete':removeChats();break
+ case 'confirm':{
+ const list=selected||new Set([target])
+ list.forEach(x=>{clearTimeout(x.timer);chats.splice(chats.indexOf(x),1)})
+ selected=null;if(list.has(c))openChat(null);else sidebar();break}
+ case 'account':pop('<small>Field Studio · Pro</small>'+choices([['usage','grid','Plan & Wallet · ฿840'],['settings','edit','Settings'],['theme','moon','Toggle theme']]),a);break
+ case 'settings':modal('Settings',btn('theme','moon','Switch to '+(document.body.dataset.theme==='dark'?'light':'dark')+' theme','wide')+btn('usage','grid','Plan and usage','wide'));break
+ case 'theme':document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';break
+ case 'models':modelsMenu(a);break
+ case 'model':if(i===3||i===5)return modal('Ultra model','<p>'+models[i]+' requires an Ultra plan. Your current plan is Pro.</p>')
+ model=models[i];bar();estimate();break
+ case 'effort':picker(a,['Instant','Low','Medium','High'],'level',effort);break
+ case 'level':effort=v;bar();break
+ case 'usage':modal('Monthly limit','<p>Pro · 38% used · Resets January 1</p><progress max="100" value="38"></progress><p>Wallet balance · ฿840.00</p>');break
+ case 'context':modal('Context window','<p>12,800 of 128,000 tokens used</p><progress max="100" value="10"></progress><p>115,200 tokens available</p>');break
+ case 'share':case 'shareTarget':{let x=k==='share'?c:target;share(x?.name||'new chat',x?.id??'draft');break}
+ case 'artShare':share('Stillwater','stillwater');break
+ case 'link':copy($('#content input').value);break
+ case 'image':modal('1920 × 660','<img src="'+scene+'" alt="Stillwater landscape">'+btn('jpg','download','Download image'));break
+ case 'jpg':download(scene,'stillwater.jpg');break
+ case 'sources':modal('Web search sources','<p><b>01 · Ridge Print Archive</b><br>How limited palettes shaped alpine travel posters.<br><small>ridgeprint.example</small></p><p><b>02 · Typeset Field Notes</b><br>Fluid type for long-form journals.<br><small>typeset.example</small></p>');break
+ case 'allow':c.permission=v==='Deny'?'Access denied.':v==='Allow once'?'Allowed once · File saved in this demo.':'Always allowed for Grove in this demo.';render();break
+ case 'fast':model='Fast';bar()
+ case 'skip':c.notice=true;render();break
+ case 'like':case 'dislike':c['vote'+i]=c['vote'+i]===k?'':k;render();break
+ case 'css':copy(snippet);break
+ case 'copy':case 'read':{
+ let t=msg?.a||(c.id===0?'Stillwater, a trail journal. '+intro+' Responsive type. The title scales with the viewport, from 48 to 96 pixels. '+snippet:'Start with the reader’s goal. Add one concrete example and finish with a short checklist.')
+ if(k==='copy')copy(t)
+ else if(window.speechSynthesis){
+ if(speechSynthesis.speaking)speechSynthesis.cancel()
+ else {let voice=new SpeechSynthesisUtterance(t);voice.voice=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith('en'))||null
+ if(voice.voice)speechSynthesis.speak(voice);else toast('No local English voice available')}
+ }else toast('Speech unavailable')
+ break}
+ case 'edit':modal('Edit message','<textarea rows="5">'+esc(msg?.q||c.q||(c.id===0?question:'Help me outline '+c.name.toLowerCase()+'.'))+'</textarea>'+btn('update:'+i,'check','Save edit','primary'));break
+ case 'update':(msg||c).q=$('#content textarea').value.trim()||(msg||c).q;render();break
+ case 'retry':run(c,i);break
+ case 'queue':return send()
+ case 'send':if(!c?.busy)return send()
+ case 'stop':clearTimeout(c.timer);c.busy=false;c.stopped=true;render();bottom();break
+ case 'unqueue':draft.value=c.queue;c.queue='';draft.oninput();render();break
+ case 'prompt':draft.value=[question,'Plan a two-day hike around Cedar Pass with one night at the lake.','Explain CSS grid with a two-column example.','Draft a warm welcome note for new Stillwater readers.'][i];draft.oninput();draft.focus();break
+ case 'add':pop(choices([['file:file','file','File'],['file:photos','photo','Photos'],['file:camera','camera','Camera']])+'<small>Tools</small>'+tools.map((t,j)=>btn('tool:'+j,glyph[j],'<span class="grow">'+t+'</span>'+(enabled.has(j)?icon('check'):'')+(j===3?icon('down'):''))).join(''),a);break
+ case 'tool':if(i===3)return picker($('#controls button'),['Square','Portrait','Landscape'],'size',size)
+ if(!enabled.has(i)){enabled.add(i);controls();break}
+ case 'remove':enabled.delete(i);controls();break
+ case 'size':size=v;enabled.add(3);controls();break
+ case 'file':{
+ const f=$('#attach');f.accept=v==='file'?'':'image/*';f.removeAttribute('capture')
+ if(v==='camera')f.setAttribute('capture','environment')
+ f.click();break}
+ case 'detach':c.file='';controls();break
+ case 'voice':case 'mic':modal(k==='voice'?'Voice call':'Dictation','<p class="row">'+icon('voice')+'Listening · Simulated audio</p>'+btn('transcript','mic','Use sample transcript','pill')+btn('dismiss','x','End'));break
+ case 'transcript':draft.value='Make the heading a little smaller.';draft.oninput();break
+ case 'canvas':document.body.classList.remove('drawer');canvas.hidden=false;tab=mode==='Code'?'Code':'Preview';preview();break
+ case 'close':canvas.hidden=true;mode='Chat';draft.placeholder='Ask Kyber anything…';sidebar();break
+ case 'tab':tab=v;preview();break
+ case 'device':picker(a,['Fit','Phone','Tablet','Desktop'],'resize',device);break
+ case 'resize':device=v;preview();break
+ case 'rotate':rotated=!rotated;preview();break
+ case 'in':case 'out':case 'reset':zoom=k==='reset'?100:Math.min(200,Math.max(25,zoom+(k==='in'?25:-25)));preview();break
+ case 'copyHTML':copy(journal);break
+ case 'download':download('data:text/html;charset=utf-8,'+encodeURIComponent(journal),'stillwater.html');break
+ }
+}
+$('#attach').onchange=e=>{
+ if(!e.target.files.length)return
+ if(!current){current={name:'Attachments',id:nextId++,extra:[]};chats.unshift(current);sidebar();render()}
+ current.file=Array.from(e.target.files,f=>f.name).join(', ');e.target.value='';controls()
+}
+document.onclick=e=>{
+ const a=e.target.closest('[data-act]')
+ if(!menu.contains(e.target)||a)menu.hidden=true
+ if(!a)return
+ if(dialog.open)dialog.close()
+ handle(a,...a.dataset.act.split(':'))
+}
+document.onkeydown=e=>{
+ if(e.key==='Escape'&&!dialog.open){
+ if(!menu.hidden)menu.hidden=true
+ else if(!canvas.hidden)handle(null,'close')
+ else document.body.classList.remove('drawer')
+ }
+}
+window.onresize=()=>{menu.hidden=true;if(!canvas.hidden)preview()}
+sidebar();bar();render()
+</script>
+</body>
+</html>
