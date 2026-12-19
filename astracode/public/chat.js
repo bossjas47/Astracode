@@ -144,6 +144,29 @@ function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
 // ข้อความที่ดูเป็นข้อมูลส่วนตัว/ความชอบถาวร: เน้นปุ่มจำ ให้กดบันทึกเป็นความจำได้ในคลิกเดียว
 const MEM_RE = /(^|\s)(ฉัน|ผม|หนู|เรา|ดิฉัน)(ชื่อ|ชอบ|ไม่ชอบ|ทำงาน|เป็น|ใช้|อยาก|ถนัด)|จำไว้|ต่อไปนี้ให้|ทุกครั้งให้|\b(my name is|i am a|i work|i prefer|i always|remember that|from now on|call me)\b/i;
+// แถบบนแบบ Kyber 4: โมเดล + ระดับคิดอยู่ซ้าย · ลิมิต, context, ธีม, Share อยู่ขวา (ย้ายปุ่มเดิมขึ้นมา ตัวจัดการเดิมยังติดอยู่กับปุ่ม)
+async function chatShare(c) {
+  if (!c?.id) return toast('Send a message first, then share the chat.');
+  try {
+    const r = await api(`/chats/${c.id}/share`, { method: 'POST' }), link = `${location.origin}/share?t=${r.share_token}`;
+    sheet('แชร์แชต', `<div class="sheet-form"><p class="sheet-msg">ใครที่มีลิงก์นี้สามารถอ่านแชตนี้ได้ (แก้ไขไม่ได้)</p><input readonly value="${esc(link)}" id="shl"><div class="sheet-acts"><button type="button" class="btn red" data-rev>Stop sharing</button><button type="button" class="btn blue" data-cp>Copy link</button></div></div>`, (d2, c2) => {
+      d2.querySelector('[data-cp]').onclick = () => { navigator.clipboard?.writeText(link); c2(); toast('คัดลอกลิงก์แชร์แล้ว', 'ok'); };
+      d2.querySelector('[data-rev]').onclick = async () => { await api(`/chats/${c.id}/share`, { method: 'DELETE' }); c2(); loadSide(); toast('ยกเลิกลิงก์แชร์แล้ว'); };
+    });
+  } catch (x) { toast(x.message, 'bad'); }
+}
+function k4Bar() {
+  const bar = $('.chat .main > .bar'), menu = $('#menu'); if (!bar || !menu || $('#k4bl')) return;
+  const L = Object.assign(document.createElement('div'), { id: 'k4bl', className: 'k4-bl' }), R = Object.assign(document.createElement('div'), { id: 'k4br', className: 'k4-br' });
+  const wide = matchMedia('(min-width: 841px)').matches;
+  L.append($('#mdl'), $('#eff'), ...(wide ? [$('#lanes')] : [])); menu.after(L);
+  const moon = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  R.innerHTML = `<span id="k4ctx" class="k4-ctx" hidden></span><button type="button" class="k4-ib" id="k4th" aria-label="Switch theme" title="Switch theme">${moon}</button><button type="button" class="k4-sh" id="k4sh">${ic('share', 'sm')}<span>Share</span></button>`;
+  R.prepend($('#lim')); bar.append(R); R.before($('#envb'), $('#mpill'));
+  $('#k4th').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
+  $('#k4sh').onclick = () => chatShare(chat.chats.find(c => c.id === chat.id));
+  const su = $('#acct'); if (su) { su.querySelector(':scope > .ic')?.remove(); su.insertAdjacentHTML('beforeend', ic('down', 'sm')); const sm = su.querySelector('small'); if (sm) sm.textContent = `${me.plan.name} · Wallet ฿${baht(me.balance)}`; }
+}
 // ช่องของโมเดล (Ultra fast / Fewer refusals): โมเดลเดิมบน pool อีกตัว ส่ง lane ไปกับคำขอ เปิดได้ทีละช่อง · เซิร์ฟเวอร์คิดตามตัวคูณของช่องนั้น
 const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
 const laneOf = m => { const l = localStorage.getItem('lane'); return l && m?.[l + '_id'] ? l : ''; };
@@ -205,9 +228,9 @@ async function chatView(id) {
         <button type="button" data-mode="code" class="${sideMode === 'code' ? 'on' : ''}" aria-pressed="${sideMode === 'code'}">${ic('code', 'sm')}<span>Code</span></button>
       </div>
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
-        <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>งานใหม่</span></a>
+        <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
         ${sideQuick(true)}
-        <div class="side-sec"><span>แชต</span><span class="side-sec-b"><button type="button" class="selb" id="selb">Select</button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
+        <div class="side-sec"><span>Recent</span><span class="side-sec-b"><button type="button" class="selb" id="selb">Select</button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
         <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red">${ic('trash', 'sm')} Delete</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
       </div>
@@ -279,6 +302,7 @@ async function chatView(id) {
   } catch { /* ไม่มีที่เก็บ */ }
   $('#effort').onchange = e => { localStorage.setItem('effort', e.target.value); modelUI(); };
   $('#mdl').onclick = () => modelSheet('#model');
+  k4Bar();
   $('#eff').onclick = () => effortSheet('#effort', curModel());
   $('#plus').onclick = toolSheet; chatEnvDraw(); if ('ResizeObserver' in window) new ResizeObserver(crowFit).observe($('#f')); // ความกว้างช่องพิมพ์เปลี่ยน (ย่อหน้าต่าง, เปิดแผงข้าง): จัดแถบปุ่มใหม่
   $('#mic')?.addEventListener('click', () => {
@@ -801,6 +825,7 @@ function head() {
   let tb = $('#taskfold'); if (isTask() && chat.id) { if (!tb) { tb = Object.assign(document.createElement('button'), { type: 'button', id: 'taskfold', className: 'btn out sm task-fold', innerHTML: ic('folder', 'sm') + ' โฟลเดอร์งาน' }); tb.onclick = () => taskFolder(chat.id); ctl.after(tb); } } else tb?.remove();
   // แถบ context: ใช้ไปเท่าไรจากขนาด context ของโมเดล (จากคำตอบล่าสุด) · เกิน 70% มีปุ่มย่อแชต
   const cx = chat.ctx?.id === chat.id ? chat.ctx : null, pct = cx ? Math.min(100, cx.used / cx.max * 100) : 0, pctT = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct); // context ใหญ่ (1M): ปัดเป็นจำนวนเต็มจะค้างที่ 0% นาน
+  const kx = $('#k4ctx'); if (kx) { kx.hidden = !cx; if (cx) kx.innerHTML = `<i class="k4-ring" style="--p:${Math.round(pct)}"></i>${kTok(cx.used)} / ${kTok(cx.max).replace('.0k', 'k')}`; }
   $('#ctok').innerHTML = cx ? `${pct >= 70 && chat.id ? '<button type="button" class="linkb" id="cmpct">ย่อแชต</button>' : ''}` : '';
   const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; try { const r = await api(`/chats/${chat.id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); };
 }
