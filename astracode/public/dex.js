@@ -1,7 +1,6 @@
-// OpenDex: หน้า Today / Approvals / Dexes / New Dex ตาม design/mockups/kyber-4/opendex.html
-// ข้อมูลจริงจาก /api/dex · ปุ่มอนุมัติสั่งให้เซิร์ฟเวอร์ทำตามคำขอเดิมของ Dex (หน้าเว็บแก้อาร์กิวเมนต์ไม่ได้)
+// OpenDex: ทีม Dex แบบ Chat / Tasks / Create / Computer ตาม design/mockups/kyber-4/opendex-v2.html
+// ข้อมูลจริงจาก /api/dex · งานที่ต้องเรียกโมเดลเข้าคิวที่เซิร์ฟเวอร์ หน้านี้คอยดึงผลจนเสร็จ · ปุ่มอนุมัติสั่งเซิร์ฟเวอร์ทำตามคำขอเดิมของ Dex
 const DEX_CSS = `
-/* Base and shared controls */
 :host {
   color-scheme: light;
   --paper: #fdfcf9;
@@ -66,167 +65,224 @@ aside{width:257px;background:var(--wash);border-right:1px solid var(--line);padd
 aside button:hover,#lists>div:hover{background:var(--line)}
 header,.brand{height:66px;flex:none}
 .brand{padding:0 4px;gap:2px}
-.brand b{font-size:21px;letter-spacing:-.055em;margin-left:7px}
-.switch{background:var(--line);padding:3px;border-radius:11px;gap:2px;margin:7px 1px 16px}
-.switch button{flex:1;font-weight:500;padding:6px}
 .switch .chosen,.new{background:var(--surface);box-shadow:0 1px 4px #0000000d}
 nav button,.menu button,.wide{justify-content:flex-start;width:100%;gap:12px;padding:10px 11px;font-weight:500}
 .new{border:1px solid var(--line);margin-bottom:5px}
-.new svg{color:var(--accent)}
-.history,#scroll,#screen,.menu{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}
-.history{margin:13px 0 0;border-top:1px solid var(--line)}
-#lists h4{margin:17px 9px 6px;color:var(--muted);font-size:12px;font-weight:500;height:24px}
-#lists h4 svg,small svg,.chip svg,.small svg,summary svg{width:15px;height:15px}
-#lists>div{border-radius:9px;gap:0}
-#account{border-top:1px solid var(--line);border-radius:0;padding:15px 4px;margin-top:8px}
 .avatar{display:grid;place-items:center;border-radius:50%;background:#eadccb;color:#664b39;width:35px;height:35px;font-weight:600}
-header{padding:0 24px;border-bottom:1px solid var(--line);font-size:13px}
-header .model{font-size:15px;font-weight:600}
-#expand,.collapsed aside{display:none}
-.collapsed #expand{display:flex}
-#scroll{padding:40px 26px 90px}
-.wrap{max-width:820px;margin:auto;overflow-wrap:anywhere}
-h1{font:500 40px/1.1 var(--serif);letter-spacing:-.04em;margin:8px 0}
-h2{font-size:17px;letter-spacing:-.03em;margin:6px 0}
-h3{font-size:14px;margin:0}
-p{margin:5px 0;color:var(--body)}
-.lead{font-size:16px}
-.overline,time,.cost{font:12px var(--mono);color:var(--muted)}
-.overline{text-transform:uppercase;letter-spacing:.08em}
-.bar,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.bar{justify-content:space-between}
-.section{margin:26px 0 12px}
-.section h2{font-size:15px}
-article,.panel{border:1px solid var(--line);background:var(--surface);border-radius:17px;padding:19px 22px;margin-bottom:13px;min-width:0}
-article:focus{outline:2px solid var(--accent)}
-.mark{width:30px;height:30px;display:inline-grid;place-items:center;border-radius:9px;color:var(--dye);background:color-mix(in srgb,currentColor 11%,var(--surface));flex:none}
-:host([data-theme=dark]) .mark{color:color-mix(in srgb,var(--dye) 52%,white)}
-.mark svg{stroke-width:1.85}
-.source{font-size:13px;font-weight:600;padding:0;overflow-wrap:anywhere}
-.source:hover{text-decoration:underline}
-.history .source{padding:7px 10px;width:100%;justify-content:start;font-weight:500}
-.history .mark{width:25px;height:25px}
-.history h3{margin:19px 10px 9px;font-size:12px;color:var(--muted)}
-#account{display:flex;align-items:center;gap:10px}
-nav .chosen{background:var(--line)}
-nav .count{margin-left:auto;font:12px var(--mono)}
-.actions{margin-top:15px;gap:7px;font-size:13px}
-.actions button:last-child{margin-left:auto;color:var(--muted)}
-.actions button:last-child:hover{color:var(--ink)}
-.status{font-size:12px;display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
-.status:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
-.hot{color:var(--accent)}
-.live{color:var(--green)}
-.live:before{animation:pulse 1.8s infinite}
-@keyframes pulse{50%{opacity:.28}}
-.track{margin:22px 0 0;padding:0 16px}
-.axis{position:relative;height:42px;background:repeating-linear-gradient(90deg,var(--line-hi) 0 1px,transparent 1px 2.08333%) left center/100% 10px no-repeat;border-right:0}
-.axis:before{content:"";position:absolute;inset:50% 0 auto;border-top:1px solid var(--line-hi)}
-.axis button{position:absolute;top:5px;padding:1px;background:var(--paper);transform:translateX(-50%);border-radius:10px}
-.axis button:hover{outline:1px solid var(--line-hi)}
-.track time{font-size:11px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.grid article{margin:0;display:flex;flex-direction:column}
-.grid p{flex:1;margin:14px 0}
-progress{width:100%;height:5px;margin:9px 0;appearance:none;border:0;border-radius:4px;overflow:hidden;background:var(--line)}
-progress::-webkit-progress-bar{background:var(--line)}
-progress::-webkit-progress-value{background:var(--muted)}
-progress::-moz-progress-bar{background:var(--muted)}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.8 var(--mono);padding:13px;background:var(--wash);border-radius:9px}
-input,select{border:1px solid var(--line-hi);border-radius:10px;background:var(--surface);padding:9px 11px;max-width:100%}
-select{cursor:pointer}
-header select{padding:6px;width:125px;font-size:12px}
-form label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px;font-weight:500;margin:7px 0}
-form .line label{flex:1;min-width:115px;grid-template-columns:minmax(0,1fr)}
-.rule{font-size:13px;justify-content:space-between;width:100%;border-bottom:1px solid var(--line);border-radius:0;padding:7px 3px}
-summary{cursor:pointer;font-size:14px}
-.log{padding-left:12px;list-style:none}
-.log li{position:relative;border-left:1px solid var(--line-hi);padding:0 0 22px 21px;display:flex;gap:15px}
-.log li:last-child{border:0;padding-bottom:0}
-.log li:before{content:"";position:absolute;left:-5px;top:4px;border-radius:50%;width:9px;height:9px;background:var(--line-hi);box-shadow:0 0 0 4px var(--surface)}
-.log li:last-child:before{background:var(--accent)}
-.log time{line-height:21px;white-space:nowrap}
-dialog{padding:24px;width:min(420px,92vw);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px}
-dialog::backdrop{background:#1116}
-#notice{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:13px;padding:10px 18px;width:max-content;max-width:90vw;pointer-events:none}
-#notice:empty,#bottom{display:none}
-@media(max-width:900px){
-aside,#expand,.collapsed #expand,.desktop{display:none}
-#bottom{display:flex;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px max(5px,env(safe-area-inset-bottom))}
-#bottom button{flex:1;flex-direction:column;gap:3px;font-size:12px;position:relative}
-#bottom .count{position:absolute;top:4px;left:64%}
-#bottom .chosen{color:var(--accent);background:none}
-header{height:56px;padding:0 13px}
-#scroll{padding:24px 15px 40px}
-h1{font-size:33px}
-.grid{grid-template-columns:1fr}
-article,.panel{padding:15px}
-.actions{gap:6px}
-.actions button{min-height:41px}
-.actions button:last-child{margin:0}
-.actions .delegate{width:100%;background:var(--wash);border-radius:22px}
-.track{margin-top:12px}
-.line input{min-width:0}
-input,form select{font-size:16px}
-#setup .panel .line:first-child label:first-child{flex-basis:75%!important}
-header select{width:117px}
-.rule{min-height:42px}
+.app{overflow-wrap:anywhere}
+aside{width:252px;overflow:auto}
+aside nav{flex:1}
+aside .wide{margin:3px 0}
+.account{border-top:1px solid var(--line);padding:16px 8px;border-radius:0}
+.mark .bot{width:100%;height:100%;stroke:none}
+.mark{display:inline-grid;overflow:hidden;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone,var(--body));color:white;flex:none}
+.dot{display:inline-block;width:7px;height:7px;background:var(--sun);border-radius:50%}
+.live{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent);margin:0 5px}
+#title{min-width:0;max-width:26vw}
+@media(max-width:960px){#title{max-width:42vw}}
+#title span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header{padding:0 22px;justify-content:space-between;border-bottom:1px solid var(--line)}
+#tabs{display:flex;background:var(--wash);border:1px solid var(--line);padding:3px;border-radius:30px}
+#tabs button{width:auto;justify-content:center;border-radius:24px;padding:8px 15px;color:var(--muted);font-size:13px}
+#tabs .chosen{background:var(--surface);box-shadow:0 1px 4px #0001;color:var(--ink);font-weight:600}
+#preview{font-size:12px;color:var(--muted);max-width:120px;cursor:pointer}
+#meter{position:relative;justify-content:center;padding:7px;border-bottom:1px solid var(--line)}
+.track{height:5px;background:var(--line);border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--tone,var(--accent))}
+#meter .track{width:86px;height:3px}
+#scroll{overflow:auto;scrollbar-width:thin}
+.wrap{max-width:750px;margin:auto;padding:22px 24px 42px;position:relative}
+h1,h2,h3,p{margin:0}
+h1,.headline{font:normal 32px/1.14 var(--serif);letter-spacing:-.035em}
+h2{font-size:16px;letter-spacing:-.025em;margin:26px 0 12px}
+h3{font-size:15px}
+p{color:var(--body);margin:5px 0 10px}
+.day{font-size:12px;color:var(--muted);display:flex;gap:15px;align-items:center;margin-bottom:20px}
+.day:before,.day:after{content:"";height:1px;background:var(--line);flex:1}
+article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bottom:24px;font-size:15px}
+.by{font-size:14px;margin:2px 0 5px}
+.by small{margin-left:6px}
+.headline{font-size:26px;margin:6px 0}
+.evidence,.diff{background:var(--wash);padding:10px 13px;border-radius:10px;font:12px/1.7 var(--mono);margin:10px 0;color:var(--body)}
+.diff span,.good{color:var(--green)}
+.actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.card,dialog,.composer{border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--depth);padding:20px}
+.card+.card{margin-top:14px}
+.approve{padding:16px 18px;margin-top:9px}
+.kicker{color:var(--accent);font-size:12px;font-weight:600;margin-bottom:7px}
+.approve h3{font-size:18px;letter-spacing:-.025em}
+.mine{width:fit-content;margin:0 0 20px auto;padding:10px 16px;background:var(--wash);border-radius:18px}
+#dock .wrap{padding-block:8px 20px}
+.composer{border-radius:28px;padding:7px 9px;border-color:var(--line-hi)}
+.composer input{flex:1;font-size:15px}
+.composer:focus-within{border-color:var(--accent)}
+.composer input:focus{outline:none}
+.round{width:38px;height:38px;padding:0;border-radius:50%}
+.item{padding:14px 0;border-bottom:1px solid var(--line);gap:14px}
+.item small,.wide small{display:block}
+.reason{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item:last-child{border:0}
+.empty{text-align:center;padding:20px;border:1px dashed var(--line-hi);border-radius:18px}
+.empty svg{display:block;width:108px;height:64px;margin:0 auto 8px}
+summary{cursor:pointer;line-height:44px;font-weight:600;font-size:14px}
+details{margin-top:16px}
+.filters{margin:22px 0 10px;gap:4px}
+.filters select{max-width:36%;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid button{display:block;padding:4px}
+.thumb{width:100px;aspect-ratio:1.7;border-radius:10px;display:grid;place-items:center;background:var(--bg);color:#252824;flex:none;overflow:hidden}
+.thumb svg{width:100%;height:auto;stroke:none}
+.grid .thumb{width:100%;margin-bottom:8px}
+.carousel{display:flex;overflow:auto;gap:10px;padding:3px 2px 16px}
+.carousel button{display:block;min-width:154px}
+.carousel .thumb{width:100%;margin-bottom:6px}
+.fab{position:absolute;bottom:24px;right:24px;width:54px;height:54px;border-radius:50%;box-shadow:var(--depth)}
+main{position:relative}
+dialog{width:min(440px,96vw);color:var(--ink);max-height:90dvh}
+dialog::backdrop,#shade{background:#12141155;backdrop-filter:blur(3px)}
+dialog h1{font-size:26px}
+dialog form,dialog .menu{margin-top:16px}
+label{display:block;font-size:13px;font-weight:500;margin:12px 0}
+label input:not([type=checkbox]),label select,textarea,.field{display:block;background:var(--paper);width:100%;border:1px solid var(--line-hi);border-radius:10px;padding:10px;margin:5px 0;font-size:14px}
+input[type=checkbox]{accent-color:var(--accent)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choice{border:1px solid var(--line);padding:7px;border-radius:14px}
+.choice[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
+.templates{margin:18px 0}
+.welcome{max-width:480px;margin:8vh auto}
+.phone,#shade{display:none}
+@media(max-width:1110px){.previewLabel{display:none}#tabs button{padding:7px;gap:4px}header{padding:0 10px;gap:4px!important}}
+@media(max-width:960px){
+aside{display:none;position:fixed;inset:0 auto 0 0;z-index:5;width:min(82vw,330px)}
+.app.drawer aside,.app.drawer #shade{display:flex}
+#shade{position:fixed;inset:0;z-index:4;border-radius:0}
+.phone{display:flex}
+header{height:58px}
+#tabs{position:absolute;bottom:0;left:0;right:0;z-index:2;border-radius:0;border-width:1px 0 0;background:var(--paper);padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;flex-direction:column;font-size:11px;gap:3px;padding:5px;border-radius:14px}
+#tabs .chosen{color:var(--accent);background:var(--wash);box-shadow:none}
+main:has(#tabs:not([hidden])){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.fab{bottom:calc(80px + env(safe-area-inset-bottom));right:16px}
+button,select,.round,label:has(input[type=checkbox]){min-height:44px;min-width:44px}
+label:has(input[type=checkbox]){display:flex;align-items:center;margin:0}
+.wrap{padding:18px 16px 70px}
+#dock .wrap{padding:6px 12px 10px}
+.composer{padding:4px;gap:4px}
+article{gap:9px;grid-template-columns:30px minmax(0,1fr)}
+.mark{width:30px;height:30px}
+article .approve{margin-left:-39px;padding:14px}
+.item{gap:9px}
+.filters .pill{padding:5px}
+dialog{margin:auto auto 0;width:100%;border-radius:22px 22px 0 0;padding-bottom:26px}
+#preview{max-width:94px}
+input:not([type=checkbox]),textarea{font-size:16px!important}
 }
-@media(prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}
-[tabindex="-1"]:focus-visible{outline:0}
-
-/* Additions for the real page */
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#title small,aside small.model{display:block;font-size:11px;line-height:1.4}
+aside nav .wide{padding-block:7px}
+.mini .mark,.handoff .mark,#mentions .mark{width:22px;height:22px;border-radius:7px;vertical-align:middle}
+.mini svg,.handoff svg,#mentions svg{width:14px;height:14px}
+.handoff{padding:10px 12px;background:var(--wash);border-radius:12px;margin-top:9px;font-size:13px;gap:6px}
+.plan{margin-top:12px;font-size:14px}
+.plan .item{gap:10px;padding:12px 0}
+.plan .estimate{text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.plan .estimate small{margin-top:2px}
+.plan .item:has(.estimate .accent){border-left:2px solid var(--accent);padding-left:10px}
+.plan h3{font:normal 22px/1.3 var(--serif);letter-spacing:-.03em}
+#files button>span:last-child,.pair>*{min-width:0}
+#files button>span:last-child{flex:1}
+#files .mini .mark{margin-right:3px}
+.item .mini{flex:none}
+.plan footer,.plan .actions{margin-top:14px}
+#mentions{position:absolute;bottom:100%;left:16px;width:min(300px,90%);max-height:36dvh;overflow:auto;padding:6px;z-index:3}
+#mentions:empty{display:none}
+#files .mini{margin:5px 0 2px}
+#maker{max-width:100%}
+.safety{padding:12px;border-top:1px solid var(--line);font-size:13px}
+.safety small{display:block}
+@media(max-width:960px){
+ #title{max-width:46vw;gap:6px}
+ #title small{font-size:10px}
+ article .plan{margin-left:-39px;padding:14px}
+ .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 :host{display:block}
-a{color:inherit;text-decoration:none}
-a.pill,a.wide,a.row{display:inline-flex;align-items:center;gap:9px}
-a.pill:hover,a.wide:hover{background:var(--wash);color:var(--ink)}
-.brand a{font-size:21px;letter-spacing:-.055em;gap:9px}
-aside .back{width:100%;padding:10px 11px;border-radius:9px;font-weight:500;color:var(--muted)}
-aside .back:hover{background:var(--line)}
-#account:hover b{text-decoration:underline}
-a.phone{display:none}
-hr{width:100%;border:0;border-top:1px solid var(--line);margin:15px 0}
-.done{margin-top:30px}
-.done summary{margin-bottom:12px}
-.done article{background:none}
-.log li span{min-width:0}
-.bad{color:var(--accent);font-size:13px;min-height:0;margin:0}
-.lead .source{display:inline-flex;color:var(--accent)}
-.actions [data-act^=dismiss]{color:var(--muted)}
-h1 .mark{vertical-align:middle;margin-right:6px}
-@media(max-width:900px){a.phone{display:inline-flex}#direct input{flex-basis:100%}}
+.app a{color:inherit;text-decoration:none}
+.thumb svg.ic{width:30px;height:30px;stroke:currentColor;fill:none;opacity:.7}
+a.pill{display:inline-flex;text-decoration:none}
+.mine small{display:block}
+.mark>svg:not(.bot){color:#fff}
+#hright{gap:2px}
+.filters .field{margin:0}
 `;
 const DEX_LOGO = `<symbol id="mark" viewBox="0 0 512 512">      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>    </symbol>`;
+const BOT_EYES = {
+ web:'<circle cx="12.6" cy="17" r="1.9"/><circle cx="19.4" cy="17" r="1.9"/>',
+ code:'<path d="M14 14.6 11.6 17l2.4 2.4M18 14.6l2.4 2.4-2.4 2.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+ feather:'<path d="M10.8 17.6q1.8-2.2 3.6 0M17.6 17.6q1.8-2.2 3.6 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+ bolt:'<rect x="10.8" y="15.8" width="3.6" height="2.4" rx="1.2"/><rect x="17.6" y="15.8" width="3.6" height="2.4" rx="1.2"/>',
+ spark:'<circle cx="12.6" cy="17.4" r="1.7"/><circle cx="19.4" cy="17.4" r="1.7"/><path d="M10.6 14.4l3.4.6M21.4 14.4l-3.4.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>',
+ book:'<circle cx="12.6" cy="17" r="1.3"/><circle cx="19.4" cy="17" r="1.3"/><circle cx="12.6" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="19.4" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M15.5 17h1" stroke="#fff" stroke-width="1.2"/>',
+ photo:'<circle cx="12.4" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="12.4" cy="17" r="1.1"/><circle cx="19.6" cy="17" r="1.6"/>',
+ grid:'<circle cx="12.6" cy="17" r="1.7"/><circle cx="19.4" cy="17" r="1.7"/>'}
+const BOT_TOP = {
+ web:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>',
+ code:'<path d="M13 9l-1.6-3.6M19 9l1.6-3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.2" cy="4.8" r="1.4" fill="#fff"/><circle cx="20.8" cy="4.8" r="1.4" fill="#fff"/>',
+ feather:'<path d="M6.2 16a9.8 9.8 0 0 1 19.6 0" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="3.6" y="14" width="3.4" height="6" rx="1.4" fill="#fff"/><rect x="25" y="14" width="3.4" height="6" rx="1.4" fill="#fff"/>',
+ bolt:'<path d="M17 2.6 13.6 7.4h2.8L15 10.4l3.6-5h-2.8z" fill="#fff"/>',
+ spark:'<path d="M16 2.4l1.1 2.4 2.4 1.1-2.4 1.1L16 9.4l-1.1-2.4-2.4-1.1 2.4-1.1z" fill="#fff"/>',
+ book:'<path d="M16 9V6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 5.6h7.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+ photo:'<path d="M9 10.2c0-3.4 3.2-5.6 7.4-5.6 3.6 0 6.6 1.8 6.6 4.4l-1.2 1.2z" fill="#fff"/><circle cx="21.4" cy="5.8" r="1.1" fill="#fff"/>',
+ grid:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>'};
 PAGES.dex = async function dexPage() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const P = {
-    feather: 'M3 21 16 8M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-3 3h-4l2 2-3 3Z', bolt: 'M14 2 4 14h7l-1 8 10-12h-7z', side: 'M3 4h18v16H3z M9 4v16',
-    chat: 'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z', code: 'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16', plus: 'M12 4v16M4 12h16',
-    grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4', select: 'M3 3h18v18H3zM7 12l3 3 7-7',
-    clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2', web: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
-    rotate: 'M4 10a8 8 0 1 1 1 7M4 4v6h6', moon: 'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z', lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
-    trash: 'M3 6h18M9 3h6M6 6l1 15h10l1-15', plug: 'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3', check: 'M4 12l5 5L20 6',
+    chat: 'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z', select: 'M3 3h18v18H3zM7 12l3 3 7-7', copy: 'M9 9h12v12H9zM15 6V3H3v12h3', computer: 'M2 4h20v13H2zM8 21h8M12 17v4',
+    plus: 'M12 4v16M4 12h16', grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4', check: 'M4 12l5 5L20 6',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3', moon: 'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z', sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+    list: 'M4 6h16M4 12h16M4 18h16', back: 'M20 12H4m7-7-7 7 7 7', more: 'M5 12h.2m6.7 0h.2m6.7 0h.2', up: 'M12 20V4m-7 7 7-7 7 7', x: 'M6 6l12 12M18 6 6 18',
+    spark: 'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6', bolt: 'M14 2 4 14h7l-1 8 10-12h-7z', open: 'M6 18 18 6M7 6h11v11', down: 'M6 9l6 6 6-6',
+    plug: 'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3', clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2', search: 'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+    web: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20', file: 'M5 2h9l5 5v15H5zM14 2v6h5', trash: 'M3 6h18M9 3h6M6 6l1 15h10l1-15', stop: 'M6 6h12v12H6z',
   };
-  const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${P[k]}"/></svg>` : '';
+  const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
-  const GLYPHS = { web: 'Globe', code: 'Code', feather: 'Feather', bolt: 'Bolt' }, COLORS = { '#347469': 'Pine', '#526697': 'Slate', '#855890': 'Plum', '#926731': 'Ochre' };
+  const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
+  const bot = k => `<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${BOT_TOP[k] || BOT_TOP.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${BOT_EYES[k] || BOT_EYES.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`;
+  const GLYPHS = { web: 'Globe', code: 'Code', feather: 'Headset', bolt: 'Bolt', spark: 'Lead', book: 'Reader', photo: 'Artist' };
+  const COLORS = { '#347469': 'Pine', '#526697': 'Slate', '#855890': 'Plum', '#926731': 'Ochre', '#b55031': 'Rust', '#386f87': 'Sea', '#a54e6b': 'Rose' };
   const EVERY = { 1: 'Every hour', 3: 'Every 3 hours', 6: 'Every 6 hours', 24: 'Once a day' };
-  const SEV = { urgent: 'Urgent', security: 'Security', fix: 'Fix ready', info: 'To review', ok: 'Recovered' }, RANK = { urgent: 0, security: 1, fix: 2, info: 3, ok: 4 };
+  // แม่แบบตามบทบาท · โมเดลเริ่มต้นเลือกจากชื่อโมเดลที่แพลนนี้ใช้ได้ (ไม่เจอ = Auto)
   const TEMPLATES = [
-    { name: 'Site keeper', goal: 'Keep the site online and catch broken pages and forms.', kind: 'url', glyph: 'web', color: '#347469', every: 1, alone: [0, 1, 5, 6, 7] },
-    { name: 'Inbox keeper', goal: 'Watch my connected apps and tell me what needs me today.', kind: 'apps', glyph: 'feather', color: '#855890', every: 24, alone: [7] },
-    { name: 'Repo keeper', goal: 'Keep main green, review open pull requests and flag dependency risks.', kind: 'apps', glyph: 'code', color: '#526697', every: 6, alone: [0, 2, 3, 4, 5, 7], watch: 'GitHub repo owner/name' },
-    { name: 'Release writer', goal: 'Draft release notes from merged pull requests.', kind: 'apps', glyph: 'bolt', color: '#926731', every: 24, alone: [0, 5, 7], watch: 'GitHub repo owner/name' },
+    { role: 'lead', name: 'Lead', goal: 'Split bigger requests into steps for the team and collect the results.', kind: 'apps', glyph: 'spark', color: '#b55031', every: 24, alone: [7], budget: 60, pick: /opus/i },
+    { role: 'site', name: 'Site keeper', goal: 'Keep the site online and catch broken pages and links.', kind: 'url', glyph: 'web', color: '#347469', every: 1, alone: [0, 1, 5, 6, 7], pick: /sonnet/i },
+    { role: 'repo', name: 'Repo keeper', goal: 'Keep main green, review pull requests and fix code.', kind: 'apps', glyph: 'code', color: '#526697', every: 6, alone: [0, 2, 3, 4, 5, 7], pick: /opus/i },
+    { role: 'inbox', name: 'Inbox keeper', goal: 'Watch my connected apps and draft replies to what needs me.', kind: 'apps', glyph: 'feather', color: '#855890', every: 24, alone: [7], pick: /haiku/i },
+    { role: 'release', name: 'Release writer', goal: 'Turn merged changes into release notes.', kind: 'apps', glyph: 'bolt', color: '#926731', every: 24, alone: [0, 5, 7], pick: /sonnet/i },
+    { role: 'research', name: 'Researcher', goal: 'Find sources and summarise what matters.', kind: 'apps', glyph: 'book', color: '#386f87', every: 24, alone: [7], budget: 20, pick: /gemini.*pro/i },
+    { role: 'design', name: 'Designer', goal: 'Make images and visual assets.', kind: 'apps', glyph: 'photo', color: '#a54e6b', every: 24, alone: [7], budget: 30, pick: /image/i },
+    { role: 'custom', name: 'Blank', goal: '', kind: 'apps', glyph: 'web', color: '#347469', every: 24, alone: [7] },
   ];
-  let D = await api('/dex'), view = qs().get('v') || 'today', cur = +qs().get('id') || 0, draft = null, editing = false, detail = null, busy = new Set();
-  const dexOf = id => D.dexes.find(d => d.id === id) || { id, name: 'Dex', glyph: 'web', color: '#347469' };
-  const mark = d => `<span class="mark" style="--dye:${esc(d.color)}">${icon(P[d.glyph] ? d.glyph : 'web')}</span>`;
-  const source = id => btn('open:' + id, '', mark(dexOf(id)) + esc(dexOf(id).name), 'source');
-  const status = s => `<span class="status ${/^Working/.test(s) ? 'live' : ['Urgent', 'Run failed', 'Over budget', 'Security'].includes(s) ? 'hot' : ''}">${esc(s)}</span>`;
-  const title = (t, extra = '') => `<div class="bar"><h1 tabindex="-1">${t}</h1>${extra}</div>`;
-  const hm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit', hour12: false });
-  const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round(n * 100) / 100);
-  const sample = i => { const t = TEMPLATES[i] || { name: '', goal: '', kind: 'url', glyph: 'web', color: '#347469', every: 1, alone: [0, 1, 7] }; return { ...t, alone: t.alone.map(n => D.rules[n]).filter(Boolean), watch: t.watch || '', budget: 40, hour: 8, model: 'auto' }; };
+  const ROLE_HINT = { lead: 'Plans and hands out work', site: 'Web fixes and checks', repo: 'Code and pull requests', inbox: 'Email and short replies', release: 'Writing', research: 'Search and reading', design: 'Images', custom: 'General help' };
+  const models = (me.models || []).filter(m => !m.locked && m.provider !== 'embedding');
+  const modelName = id => id === 'auto' || !id ? 'Auto' : models.find(m => String(m.id) === String(id))?.name || (me.models || []).find(m => String(m.id) === String(id))?.name || 'Auto';
+  const pickModel = re => re ? models.find(m => re.test(m.name) && (re.source === 'image' ? m.provider === 'image' : m.provider !== 'image'))?.id || 'auto' : 'auto';
+  const hm = t => new Date(t).toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit' });
+  const when = t => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? hm(t) : d.toLocaleDateString(LOC, { day: 'numeric', month: 'short' }); };
+  const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
+  const text = s => esc(s || '').replace(/\n/g, '<br>');
+
+  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = '';
+  let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false;
+  const dexOf = id => D.dexes.find(d => d.id === id);
+  const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
+  const name = id => id < 0 ? 'All Dexes' : esc(dexOf(id)?.name || 'Dex');
+  const mark = id => { const d = id < 0 ? null : dexOf(id); return d ? `<span class="mark" style="--tone:${esc(d.color)}">${bot(d.glyph)}</span>` : `<span class="mark">${id < 0 ? icon('grid') : bot('web')}</span>`; };
+  const youMark = () => `<span class="mark" style="--tone:var(--muted)">${esc((me.name || me.email || '?').slice(0, 1).toUpperCase())}</span>`;
+  const matches = id => cur < 0 || cur === id;
+  const capped = d => d && d.spent >= d.budget;
+  const track = (v, c, color = 'var(--accent)') => `<div class="track"><i style="width:${c > 0 ? Math.min(100, v / c * 100) : 0}%;--tone:${color}"></i></div>`;
+  const waitingFor = id => D.approvals.some(a => a.dex_id === id) || D.jobs.some(j => j.lead_id === id && (j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')));
 
   let sr = null;
   function shell() { // Shadow DOM: CSS ของเว็บหลักไม่ไหลเข้ามา จึงใช้ CSS ของ mockup ได้ตรงตัว
@@ -234,169 +290,252 @@ PAGES.dex = async function dexPage() {
     const host = document.getElementById('dx'), sync = () => { host.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; };
     sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     sr = host.attachShadow({ mode: 'open' });
-    sr.innerHTML = `<style>${DEX_CSS}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg><div class="app"><aside><div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home"><svg class="logo" aria-hidden="true"><use href="#mark"/></svg><b>Kyber</b></a></div>
-      <nav aria-label="OpenDex"></nav><div class="history"></div>
-      <a class="row back" href="/chat">${icon('chat')}Back to chat</a>
-      <a id="account" href="/account"><span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span><b>${esc(me.name || me.email.split('@')[0])}</b><br><small>${esc(me.plan?.name || '')}</small></span></a></aside>
-      <main><header class="row"><b class="model">OpenDex</b><span class="desktop small">/ &nbsp; Preview</span><span class="grow"></span><a class="pill phone" href="/chat">Chat</a>${btn('theme', 'moon', '', '', 'Toggle theme')}</header>
-      <div id="scroll"><div class="wrap"></div></div><nav id="bottom" aria-label="OpenDex"></nav></main>
-      <dialog aria-labelledby="decision"></dialog></div>`;
+    sr.innerHTML = `<style>${DEX_CSS}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg><div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside></aside><main>
+      <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer">${icon('list')}</button><b id="title" class="row"></b><nav id="tabs" aria-label="Workspace"></nav><div class="row" id="hright"></div></header>
+      <div id="meter" class="row small"></div><div id="scroll"><div class="wrap" id="page"></div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
   }
   const $w = s => sr?.querySelector(s), html = (s, v) => { const el = $w(s); if (el) el.innerHTML = v; };
-  function render() {
-    if (!$w('.wrap')) shell();
-    const active = ['detail', 'new', 'dexes'].includes(view) ? 'dexes' : view === 'approvals' ? view : 'today', q = D.approvals.length;
-    const nav = D.allowed ? ['today', 'approvals', 'dexes'].map((p, i) => btn('go:' + p, ['clock', 'select', 'grid'][i], ['Today', 'Approvals', 'Dexes'][i] + (i === 1 && q ? `<span class="count">${q}</span>` : ''), p === active ? 'chosen' : '')).join('') : '';
-    html('aside nav', (D.allowed ? btn('new', 'plus', 'New Dex', 'new') : '') + nav); html('#bottom', nav);
-    sr.querySelectorAll('nav .chosen').forEach(b => b.setAttribute('aria-current', 'page'));
-    html('.history', D.dexes.length ? '<h3>My Dexes</h3>' + D.dexes.map(d => source(d.id)).join('') : '');
-    html('.wrap', !D.allowed ? closed() : view === 'new' ? setup() : view === 'detail' ? detailView() : view === 'approvals' ? approvals() : !D.dexes.length ? welcome() : view === 'dexes' ? directory() : today());
-    document.title = 'OpenDex · Kyber';
-  }
-  function show(v, id = cur, keep) {
-    view = v; cur = id; if (v === 'new' && !keep) { draft = sample(0); editing = false; }
-    setUrl('/dex' + (v === 'today' ? '' : '?v=' + v + (v === 'detail' ? '&id=' + id : '')), true); render();
-    $w('#scroll').scrollTop = 0; $w('.wrap h1')?.focus({ preventScroll: true });
-  }
-  const reload = async () => { D = await api('/dex'); if (view === 'detail') detail = await api('/dex/' + cur).catch(() => null); render(); };
+  const app = () => $w('.app'), dlg = () => $w('dialog');
 
-  const closed = () => title('OpenDex') + `<p class="lead">${L4('Dex คือผู้ช่วยที่ทำงานตอนคุณไม่อยู่ เฝ้าเว็บหรือแอปที่คุณเชื่อมไว้ สรุปให้ทุกเช้า และถามก่อนทำสิ่งที่ย้อนกลับไม่ได้', 'A Dex works while you are away. It watches your site or the apps you connected, briefs you each morning and asks before doing anything irreversible.')}</p><p>${L4('ตอนนี้เปิดให้ทดลองเฉพาะบางบัญชี', 'It is in preview for selected accounts right now.')}</p><br><a class="pill" href="/chat">Back to chat</a>`;
+  function sidebar() {
+    const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
+    html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
+      + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+  }
+  function render(keep = false) {
+    const sc = $w('#scroll'), y = sc?.scrollTop || 0;
+    sidebar();
+    if (!D.dexes.length && !pageV) pageV = 'welcome';
+    const d = cur >= 0 ? dexOf(cur) : null;
+    if (cur >= 0 && !d) cur = -1;
+    html('#title', pageV ? logo + ' OpenDex' : mark(cur) + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
+    $w('#tabs').hidden = !!pageV;
+    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer'][i], t, t === tab ? 'chosen' : '')).join(''));
+    html('#hright', (d && !pageV ? btn('dexmenu', 'more', '', '', 'Dex options') : '') + btn('theme', document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', '', '', 'Toggle theme'));
+    const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
+    $w('#meter').hidden = !!pageV || tab !== 'Chat';
+    html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
+    html('#page', pageV ? { welcome, new: builder, usage }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
+    html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
+    if (sc) sc.scrollTop = keep ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
+  }
+
+  // ---------- Chat ----------
+  function composer() {
+    const t = tab === 'Tasks', d = cur >= 0 ? dexOf(cur) : null;
+    if (d && capped(d)) return `<div class="wrap"><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
+    return `<div class="wrap"><div class="card" id="mentions"></div><form class="composer row" id="compose"><input aria-label="${t ? 'Add a task' : 'Message'}" value="${esc(draft)}" maxlength="2000" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : 'Message ' + name(cur)}">${btn('send', 'up', '', 'primary round', 'Send')}</form></div>`;
+  }
+  const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
+  function approvalCard(a) {
+    const args = Object.entries(a.args || {}).slice(0, 6).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('<br>');
+    return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('lock')} Approval needed</div><h3>${esc(a.title)}</h3><p>${esc(a.body || '')}</p>${args ? `<div class="diff">${esc(a.server || '')} · ${esc(a.tool || '')}<br>${args}</div>` : ''}<div class="actions">${btn('approve:' + a.id, 'check', 'Approve', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Discard', 'small')}</div></div>`;
+  }
+  function planCard(j) {
+    if (!j) return '';
+    const rows = j.steps.filter(s => !s.summary).map(s => { const st = { planned: 'Queued', queued: 'Queued', working: 'Working', done: 'Done', failed: 'Failed', stopped: j.note === 'cap' ? 'Needs you' : 'Stopped' }[s.status] || s.status;
+      return `<div class="row item">${mark(s.dex_id)}<div class="grow">${esc(s.title)}<small>${name(s.dex_id)} · ${esc(modelName(dexOf(s.dex_id)?.model))}</small></div><div class="estimate">${s.cost ? money(s.cost) : s.est ? '~' + money(s.est) : ''}<small class="${st === 'Done' ? 'good' : st === 'Queued' ? '' : 'accent'}">${st}</small></div></div>`; }).join('');
+    const foot = j.status === 'planned' ? '<div class="actions">' + btn('jstart:' + j.id, 'bolt', 'Start plan', 'primary') + btn('jedit:' + j.id, 'edit', 'Change cap', 'pill') + btn('jstop:' + j.id, '', 'Discard', 'small') + '</div>'
+      : j.status === 'stopped' && j.note === 'cap' ? `<p>${L4('งานถัดไปจะเกินเพดาน เพิ่มเพดานเพื่อให้ทีมทำต่อ', 'The team stopped at the cap. Raise it to continue.')}</p><div class="actions">${btn('jraise:' + j.id, 'bolt', 'Raise cap', 'primary') + btn('jstop:' + j.id, '', 'Stop job', 'small')}</div>`
+        : j.status === 'running' ? '<div class="actions">' + btn('jstop:' + j.id, 'stop', 'Stop job', 'pill') + '</div>' : j.status === 'done' ? '<p class="good">Finished.</p>' : '<p class="small">Stopped.</p>';
+    return `<section class="card plan"><div class="row kicker">${icon('spark')} ${j.lead_id ? 'Lead’s plan' : 'Team job'}</div><h3>${esc(j.title)}</h3>${rows}<footer><div class="row"><b class="grow">${j.status === 'planned' ? 'Total estimate' : 'Spent'}</b><b>${money(j.status === 'planned' ? j.est : j.spent)}</b></div><small>Stops at ${money(j.cap)} for this job</small>${foot}</footer></section>`;
+  }
+  function msg(m) {
+    const by = m.who;
+    if (!by && m.kind === 'handoff') return '';
+    if (!by) return `<div class="mine">${cur < 0 ? '<small>to ' + name(m.dex_id) + '</small><br>' : ''}${text(m.body)}</div>`;
+    const x = m.data || {};
+    if (m.kind === 'brief') return post(by, m.at, `<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">${esc(m.body)}</div>`);
+    if (m.kind === 'plan') return post(by, m.at, planCard(D.jobs.find(j => j.id === x.job_id)) || '<small>Plan · ' + esc(m.body) + '</small>');
+    if (m.kind === 'handoff') { const t = D.tasks.find(t => t.id === x.item_id), st = !t ? 'Handed off' : { queued: 'Handed off', working: 'Picked up', done: 'Done', failed: 'Failed', stopped: 'Stopped' }[t.status] || t.status;
+      return post(by, m.at, `<b class="accent">@${name(x.to)}</b> ${text(m.body)}<div class="row handoff">${mark(x.from)} → ${mark(x.to)}<span class="grow">${esc((t?.title || m.body).slice(0, 90))}<small style="display:block">${st === 'Done' ? '<span class="good">Done</span>' : st}</small></span></div>`); }
+    if (m.kind === 'approval') { const a = D.approvals.find(a => a.id === x.item_id); return post(by, m.at, a ? approvalCard(a) : `<small>${icon('lock')} ${esc(m.body)} · decided</small>`); }
+    if (m.kind === 'finding') { const c = D.items.find(i => i.id === x.item_id);
+      return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.report || c.status)}</small>` : ''}`); }
+    if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
+    return post(by, m.at, text(m.body));
+  }
+  function chat() {
+    const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
+    let body = ms.map(msg).join('');
+    if (!ms.length) body = d ? post(d.id, Date.now(), esc(d.role === 'lead' ? L4('สั่งงานใหญ่มาได้เลย ผมจะแบ่งงานให้ทีมแล้วรวมผลกลับมา', 'Give me a bigger request and I will plan it with the team.') : d.goal)) : `<p>${L4('ข้อความจาก Dex ทุกตัวจะอยู่ที่นี่ พิมพ์ @ เพื่อส่งถึง Dex ตัวไหนก็ได้', 'Messages from every Dex show up here. Type @ to message one.')}</p>`;
+    const bd = thread.busy_dex && dexOf(thread.busy_dex) ? thread.busy_dex : d?.id ?? -1;
+    if (thread.busy) body += `<article>${mark(bd)}<div><div class="by"><b>${bd >= 0 ? name(bd) : 'Your team'}</b></div><small>Working…</small></div></article>`;
+    return (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
+  }
+
+  // ---------- Tasks ----------
+  function tasks() {
+    const head = '<h1>Tasks</h1><div class="actions templates">' + ['All', 'Mine', "Lead's plan"].map((t, j) => btn('view:' + j, '', t, 'chip ' + (taskView === j ? 'on' : ''))).join('') + '</div>';
+    const jobs = D.jobs.filter(j => matches(j.lead_id ?? j.thread) || j.steps.some(s => matches(s.dex_id)));
+    if (taskView === 2) return head + (jobs.filter(j => j.lead_id).map(planCard).join('') || `<p>${L4('ยังไม่มีแผนของ Lead สั่งงานใหญ่ในแชตของ Lead ได้เลย', 'No plan yet. Ask Lead for something bigger in its chat.')}</p>`);
+    const aps = D.approvals.filter(a => matches(a.dex_id)), stuck = jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap'));
+    const needs = aps.map(approvalCard).join('') + stuck.map(planCard).join('');
+    const run = t => `<div class="row item"><span class="mini">${mark(t.dex_id)}</span><div class="grow">${esc(t.title)}<small>${name(t.dex_id)}${t.from_dex ? ' · from ' + name(t.from_dex) : ''}${t.job_id ? ' · team job' : ''}</small></div>${t.status === 'queued' || t.status === 'working' ? `<small>${t.status === 'working' ? 'Working' : 'Queued'}</small>` : ''}</div>`;
+    const mine = t => !t.from_dex && !t.job_id;
+    const ts = D.tasks.filter(t => matches(t.dex_id) && !t.summary && (taskView !== 1 || mine(t)));
+    const sug = taskView === 1 ? [] : D.items.filter(i => i.status === 'new' && matches(i.dex_id));
+    const done = ts.filter(t => ['done', 'failed', 'stopped'].includes(t.status));
+    const empty = `<div class="empty"><svg viewBox="0 0 110 64" aria-hidden="true"><circle cx="54" cy="32" r="19" fill="var(--sun)" stroke="none"/><path fill="var(--paper)" d="M6 44Q28 19 55 40T105 35V60H6" stroke="none"/><path d="M6 44Q28 19 55 40T105 35M17 51Q34 39 51 48T91 49M75 12l4 3 5-5"/></svg>Nothing urgent right now</div>`;
+    return head + `<h2>Needs you</h2>${needs || empty}`
+      + (taskView === 1 ? '' : `<h2>Suggested · ${sug.length}</h2>` + (sug.map(i => `<div class="item row"><span class="mini">${mark(i.dex_id)}</span><div class="grow">${esc(i.title)}<small class="reason" title="${esc(i.body || '')}">${esc(i.body || '')}</small></div>${btn('work:' + i.id, '', 'Start', 'pill') + btn('dismiss:' + i.id, 'x', '', '', 'Dismiss')}</div>`).join('') || '<p class="small">Nothing suggested.</p>'))
+      + `<h2>In progress</h2>${ts.filter(t => t.status === 'queued' || t.status === 'working').map(run).join('') || '<p class="small">Nothing running.</p>'}`
+      + (done.length ? `<details><summary>Done · ${done.length}</summary>${done.map(t => run(t) + (t.report ? `<p class="small">${esc(t.report.slice(0, 280))}</p>` : '')).join('')}</details>` : '');
+  }
+
+  // ---------- Create ----------
+  const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
+  const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
+  function files() {
+    const rows = (made?.items || []).filter(w => (maker < 0 || w.dex_id === maker) && (cur < 0 || maker >= 0 || !w.dex_id || w.dex_id === cur || (w.used_by || []).includes(cur)) && w.title.toLowerCase().includes(query.toLowerCase()));
+    return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.title)}<small>${{ artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
+      || `<p>${made ? L4('ยังไม่มีงาน งานที่ Dex ทำเสร็จ หน้าเว็บที่สร้างในแชตของ Dex และ Kyber Site จะขึ้นที่นี่', 'Nothing yet. Finished work, pages made in a Dex chat and your Kyber Sites show up here.') : 'Loading…'}</p>`;
+  }
+  function create() {
+    if (!made) api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) html('#files', files()); }).catch(x => toast(x.message, 'bad'));
+    return `<div class="row"><h1 class="grow">Create</h1><select class="pill" id="maker" aria-label="Filter by Dex"><option value="-1">All Dexes</option>${order().map(d => `<option value="${d.id}" ${maker === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div><p>${L4('งานที่ทีม Dex ทำ ใช้ร่วมกันได้ทุกตัว', 'Shared by your team of Dexes')}</p>
+      <div class="row filters"><input class="field grow" id="search" placeholder="Search" aria-label="Search" value="${esc(query)}"></div><div id="files">${files()}</div>`;
+  }
+
+  // ---------- Computer ----------
+  function computer() {
+    if (!comp) api('/dex/computer').then(r => { comp = r; if (tab === 'Computer' && !pageV) html('#page', computer()); }).catch(x => toast(x.message, 'bad'));
+    const on = comp?.desktop && Date.now() - comp.desktop.last_seen < 10 * 60e3;
+    return `<h1>Computer</h1><p>${L4('ที่ให้ Dex รันเทสต์ ตรวจหน้า และเตรียมการแก้ไข', 'A place for your Dexes to run tests, check layouts and prepare changes.')}</p><br>
+      <div class="card"><div class="row">${icon('computer')}<h3>Kyber desktop app</h3></div><p>${!comp ? 'Checking…' : on ? 'Connected · Last seen ' + hm(comp.desktop.last_seen) : comp.desktop ? 'Not connected · Last seen ' + when(comp.desktop.last_seen) : 'Not connected'}</p><div class="row small">${icon('lock')} ${L4('แอปเดสก์ท็อปถามก่อนแก้ไฟล์ทุกครั้ง', 'The desktop app asks before changing files.')}</div><br><a class="pill" href="/download">${on ? 'Open download page' : 'Get the desktop app'}</a></div><br>
+      <div class="card"><div class="row">${icon('bolt')}<h3>Kyber Cloud</h3></div><p>${L4('เครื่องบนคลาวด์ที่รันงานโค้ดให้ แยกเครื่องต่องาน', 'Cloud computers that run code jobs, one per job.')}</p><h2>Recent runs</h2>${(comp?.cloud || []).map(c => `<div class="row item"><div class="grow">${esc(c.prompt || 'Cloud job')}<small>${esc(c.status)} · ${when(c.at)}</small></div></div>`).join('') || '<p class="small">No recent cloud runs</p>'}<a class="pill" href="/code">Open Code</a></div>`;
+  }
+
+  // ---------- Usage / Settings ----------
+  function usage() {
+    const sp = D.dexes.reduce((a, d) => a + d.spent, 0), cap = D.dexes.filter(d => d.active).reduce((a, d) => a + d.budget, 0);
+    return btn('back', 'back', 'Back', 'small') + `<h1>Usage</h1><p>${L4('ค่าใช้ของ Dex หักจากลิมิตแพลน Kyber ของคุณ', 'Dex spending counts against your Kyber plan limit.')}</p><div class="card"><p>Today · All Dexes</p><div class="headline">${money(sp)} of ${money(cap)}</div>${track(sp, cap)}<br>${D.usage.plan_pct != null ? `Plan limit used ${Math.round(D.usage.plan_pct)}% this period` : ''}<br><small>This week · ${money(D.usage.week)}</small></div>
+      <h2>Today by Dex</h2>${order().map(d => `<div class="row item">${mark(d.id)}<div class="grow"><div class="row"><b class="grow">${esc(d.name)}</b>${money(d.spent)} of ${money(d.budget)}</div>${track(d.spent, d.budget, d.color)}<small>Daily cap ${money(d.budget)} · resets at midnight</small></div>${btn('edit:' + d.id, 'edit', '', '', 'Change cap')}</div>`).join('')}
+      <h2>How it is counted</h2>${[['Messages and tasks', 'Model calls you asked for or a teammate handed over'], ['Watching', 'Website checks use no model'], ['Team jobs', 'Each job stops at its cap and asks you']].map(([t, r]) => `<div class="row item"><div class="grow">${t}<small>${r}</small></div></div>`).join('')}`;
+  }
+  function sheet(title, body) {
+    html('dialog', `<div class="row"><h1 id="modal" class="grow">${title}</h1>${btn('close', 'x', '', '', 'Close')}</div>${body}`);
+    if (!dlg().open) dlg().showModal();
+  }
+  function settings() {
+    const row = (a, k, t, v, href) => href ? `<a class="wide row" href="${href}" style="padding:10px 11px;text-decoration:none">${icon(k)}<span class="grow">${t}<small>${v}</small></span>${icon('open')}</a>` : btn(a, k, `<span class="grow">${t}<small>${v}</small></span>` + icon('open'), 'wide');
+    sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
+      <div class="safety">Job spending caps<small>${L4('ทุกงานมีเพดาน ถึงแล้ว Dex หยุดและถามคุณ', 'Each job has a cap. Dexes stop and ask you when they reach it.')}</small></div>
+      <div class="safety">Approval<small>${L4('ทุกอย่างที่ย้อนกลับไม่ได้ต้องให้คุณอนุมัติก่อน', 'Anything irreversible needs your approval.')}</small></div>
+      <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
+  }
+  function dexMenu(d) {
+    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('edit:' + d.id, 'edit', 'Edit', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : 'Resume', 'wide')}${d.kind === 'url' ? btn('check:' + d.id, 'web', 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
+  }
+
+  // ---------- New Dex / Edit ----------
+  const templatesRow = () => '<div class="actions templates">' + TEMPLATES.map((t, i) => btn('tpl:' + i, '', `<span class="mark" style="--tone:${t.color}">${bot(t.glyph)}</span>${t.name}`, 'choice ' + (!editing && tpl === i ? 'on' : ''))).join('') + '</div>';
   function welcome() {
-    return title('Meet your first Dex') + `<p class="lead">${L4('Dex ตรวจเว็บหรือแอปที่คุณเชื่อมไว้ตอนคุณไม่อยู่ แล้วสรุปให้ทุกเช้า มันเตรียมงานไว้ให้ และถามก่อนทำสิ่งที่ย้อนกลับไม่ได้', 'A Dex checks your site or your connected apps while you’re away and briefs you each morning. It prepares the work and asks before doing anything irreversible.')}</p><br><div class="grid">` +
-      TEMPLATES.map((t, i) => `<article><div class="row">${mark(t)}<b>${t.name}</b></div><p>${t.goal}</p>${btn('template:' + i, 'plus', 'Use ' + t.name, 'pill')}</article>`).join('') + '</div>';
+    return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1><p>${L4('เริ่มจาก Dex หนึ่งตัว ให้เฝ้าเว็บหรือแอปของคุณตอนคุณไม่อยู่ สรุปให้ทุกเช้า และถามก่อนทำสิ่งที่ย้อนไม่ได้ เพิ่ม Lead ทีหลังเพื่อให้ทีมช่วยกันทำงานใหญ่', 'Start with one Dex. It watches your site or apps while you are away, briefs you each morning and asks before anything irreversible. Add a Lead later to plan bigger jobs with the team.')}</p><h2>Choose a starting point</h2>${templatesRow()}</div>`;
   }
-  function today() {
-    const open = D.items.filter(i => i.status !== 'done').sort((a, b) => (RANK[a.sev] ?? 3) - (RANK[b.sev] ?? 3) || b.at - a.at), done = D.items.filter(i => i.status === 'done');
-    const now = new Date(), h = now.getHours(), q = D.approvals.length, t0 = Date.now() - 12 * 3600e3;
-    const ticks = [0, 3, 6, 9, 12].map(n => `<time>${hm(t0 + n * 3600e3)}</time>`).join('');
-    const track = D.log.length ? `<div class="track"><div class="axis">${D.log.slice(0, 14).map(l => btn('open:' + l.dex_id, '', mark(dexOf(l.dex_id)), '', hm(l.at) + ' · ' + l.title).replace('<button', `<button style="left:${Math.max(2, Math.min(98, (l.at - t0) / (12 * 36e3)))}%"`)).join('')}</div><div class="bar">${ticks}</div></div>` : '';
-    const head = `<div class="overline">${now.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })} · ${hm(now)}</div>`;
-    if (!open.length && !q) return head + title('Nothing needs you today') + `<p class="lead">${L4('Dex ของคุณยังเฝ้าอยู่ มีอะไรจะขึ้นที่นี่', 'Your Dexes are still watching. Anything new will show up here.')}</p>${track}<br>${btn('go:dexes', 'grid', 'View Dexes', 'pill')}${doneList(done)}`;
-    return head + title(h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.') +
-      `<p class="lead">${q ? `${q} awaiting approval` : 'Nothing awaiting approval'}, ${open.length} to look at.${q ? ' ' + btn('go:approvals', '', 'Review approvals', 'source') : ''}</p>${track}
-      <div class="bar section"><h2>Needs attention · ${open.length}</h2><small>Most urgent first</small></div>${open.map(card).join('') || `<p>${L4('ไม่มีเรื่องค้าง', 'Nothing open.')}</p>`}${doneList(done)}`;
+  function builder() {
+    const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...t, name: t.role === 'custom' ? '' : t.name, budget: t.budget || 40, hour: 8, model: pickModel(t.pick), alone: t.alone.map(n => D.rules[n]), watch: '' };
+    const site = d.kind === 'url', opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : 'apps';
+    return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? '' : templatesRow()}<form id="builder">
+      <label>Name<input required name="name" maxlength="36" value="${esc(d.name)}"></label>
+      <p class="small">Bot and colour</p><div class="actions" id="marks">${Object.entries(GLYPHS).map(([k, v]) => btn('glyph:' + k, '', `<span class="mark" style="--tone:${esc(d.color)}">${bot(k)}</span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.glyph}"`)).join('')}<input type="hidden" name="glyph" value="${esc(d.glyph)}"><input type="hidden" name="color" value="${esc(d.color)}"></div>
+      <div class="actions" style="margin-top:8px">${Object.entries(COLORS).map(([k, v]) => btn('color:' + k, '', `<span class="mark" style="--tone:${k}"></span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.color}"`)).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${esc(d.color)}">${bot(d.glyph)}</span></div>
+      <input type="hidden" name="role" value="${esc(d.role || 'custom')}">
+      <label>Goal<input required name="goal" maxlength="300" value="${esc(d.goal)}"></label>
+      ${d.role === 'lead' ? '' : `<label>Watches<select name="watchsel">${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
+      <div id="url" ${watchSel === 'url' ? '' : 'hidden'}><label>Website URL<input name="url" type="url" placeholder="https://" value="${esc(site ? d.watch : '')}" ${watchSel === 'url' ? 'required' : 'disabled'}></label></div>
+      <div id="focus" ${watchSel === 'apps' ? '' : 'hidden'}><label>Focus<input name="focus" maxlength="300" placeholder="${L4('เช่น repo owner/name หรือชื่อกล่องจดหมาย', 'For example a repo owner/name or an inbox label')}" value="${esc(site ? '' : d.watch || '')}"></label></div>`}
+      <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${D.rules.slice(0, 8).map(r => `<label><input type="checkbox" name="alone" value="${esc(r)}" ${(d.alone || []).includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div><div><b>Asks first</b>${D.rules.slice(8).map(r => `<label><input type="checkbox" checked disabled> ${esc(r)}</label>`).join('')}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
+      <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
+      <div class="pair"><label>Daily cap (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label><label>Check frequency<select name="every">${opts(EVERY, d.every)}</select></label><label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, h) => [h, String(h).padStart(2, '0') + ':00'])), d.hour)}</select></label></div>
+      <p class="small" id="dxe" role="alert"></p><button class="primary">${editing ? 'Save changes' : 'Create Dex'}</button></form>`;
   }
-  const doneList = done => done.length ? `<details class="done"><summary>Done in the last day · ${done.length}</summary>${done.map(i => `<article><div class="bar">${source(i.dex_id)}<span class="row">${status('Done')}<time>${hm(i.done_at || i.at)}</time></span></div><h2>${esc(i.title)}</h2><p>${esc(i.report || i.body || '')}</p></article>`).join('')}</details>` : '';
-  function card(i) {
-    const working = i.status === 'working' || busy.has(i.id);
-    return `<article id="item${i.id}" tabindex="-1"><div class="bar">${source(i.dex_id)}<span class="row">${status(working ? 'Working now' : i.status === 'failed' ? 'Run failed' : SEV[i.sev] || 'To review')}<time>${hm(i.at)}</time></span></div>
-      <h2>${esc(i.title)}</h2><p>${esc(i.body || '')}</p>
-      ${working ? `<small>${L4('กำลังตรวจหลักฐาน ขั้นที่ย้อนกลับไม่ได้จะรอคุณก่อน', 'Checking the evidence. Any irreversible step will wait for you.')}</small>` : i.status === 'failed' ? `<p>${esc(i.report || '')}</p><div class="line actions">${btn('work:' + i.id, 'rotate', 'Try again', 'pill')}${btn('dismiss:' + i.id, '', 'Dismiss')}</div>` :
-      `<div class="line actions">${i.next ? btn('work:' + i.id, '', esc(i.next), 'primary') : ''}${btn('change:' + i.id, 'edit', 'Change', 'pill')}${btn('work:' + i.id, '', 'Handle it and report back', 'delegate')}${btn('dismiss:' + i.id, '', 'Dismiss')}</div>`}</article>`;
+
+  // ---------- data ----------
+  async function load(keep = true) {
+    try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
+    if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
+    render(keep);
+    clearTimeout(timer);
+    const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
+    if (running && document.getElementById('dx')) timer = setTimeout(() => load(true), 3500);
   }
-  function approvals() {
-    return title('Waiting for approval') + `<p>${L4('Dex หยุดไว้ก่อนทำ ดูทีละรายการ กดอนุมัติแล้วระบบจะทำตามคำขอนี้ทันที', 'Each Dex stopped before acting. Review each change separately; approving runs exactly this request.')}</p><br>` + (D.approvals.map(a =>
-      `<article id="review${a.id}" tabindex="-1"><div class="bar">${source(a.dex_id)}<time>${hm(a.at)}</time></div><h2>${esc(a.server)} · ${esc(a.tool)}</h2>${a.body ? `<p>${esc(a.body)}</p>` : ''}<pre>${esc(JSON.stringify(a.args, null, 1).slice(0, 2500))}</pre>
-      <div class="line actions">${btn('approve:' + a.id, 'lock', 'Approve · ' + esc(a.tool), 'primary')}${btn('back:' + a.id, '', 'Send back with a note', 'pill')}${btn('discard:' + a.id, '', 'Discard')}</div></article>`).join('') || `<p>${L4('ไม่มีรายการรออนุมัติ', 'No decisions waiting.')}</p>`);
+  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
+  async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
+  async function send() {
+    const v = draft.trim(); if (!v || sending) return;
+    let target = cur;
+    if (cur < 0) { const m = v.match(/^@([^\s@]+(?:\s[^\s@]+)?)/); const d = m && order().find(d => v.toLowerCase().startsWith('@' + d.name.toLowerCase())); if (!d) return pick(); target = d.id; }
+    sending = true; draft = '';
+    try { await api('/dex/' + target + '/run', { method: 'POST', body: { text: v } }); } catch (x) { draft = v; toast(x.message, 'bad'); }
+    sending = false; await load(false);
   }
-  const spend = d => `<div class="bar"><small>Today</small><span class="cost">${money(d.spent)} / ${money(d.budget)}</span></div><progress aria-label="Daily spend" value="${Math.min(d.spent, d.budget)}" max="${d.budget}"></progress>${d.spent >= d.budget ? `<p class="hot">${L4('ถึงงบแล้ว งานหยุดจนถึงเที่ยงคืนหรือจนกว่าคุณจะเพิ่มงบ', 'Budget reached. Work stops until midnight or you raise the limit.')}</p>` : ''}`;
-  const controls = d => `<div class="line actions">${btn('pause:' + d.id, '', d.active ? 'Pause' : 'Resume', 'pill')}${btn('edit:' + d.id, 'edit', 'Edit', 'pill')}</div>`;
-  const watchOf = d => d.kind === 'url' ? d.watch : 'Connected apps' + (d.watch ? ' · ' + d.watch : '');
-  function directory() {
-    return title('Dexes', D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'primary') : '') + `<p>${L4('เลือก Dex เพื่อดูกิจกรรมหรือสั่งงาน', 'Choose a Dex to see its activity or give it an instruction.')}</p><br><div class="grid">` + D.dexes.map(d =>
-      `<article><div class="bar">${source(d.id)}${status(d.status)}</div><p>${esc(d.goal)}</p><small>${esc(watchOf(d))} · ${d.last_run ? 'checked ' + hm(d.last_run) : 'not run yet'}</small><hr>${spend(d)}${controls(d)}</article>`).join('') + '</div>';
-  }
-  function permissions(d, edit) {
-    return '<div class="grid">' + ['Does alone', 'Asks first'].map((label, c) => `<div><h3>${label}</h3>` + D.rules.map((r, i) => d.alone.includes(r) === !!c ? '' :
-      edit ? btn('move:' + i, '', r + `<span aria-hidden="true">${c ? '←' : '→'}</span>`, 'rule', 'Move ' + r + ' to ' + (c ? 'Does alone' : 'Asks first')) : `<div class="rule">${r}</div>`).join('') + '</div>').join('') +
-      `</div><p class="small">${L4('เครื่องมือที่แก้หรือส่งข้อมูลจะหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ ย้ายมาฝั่ง Does alone ได้แค่ให้เตรียมงาน', 'Tools that change or send data always stop for approval on the server. Moving a rule to Does alone allows preparation only.')}</p>`;
-  }
-  const opts = (map, v) => Object.entries(map).map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  function setup() {
-    const d = draft, models = (me.models || []).filter(m => !m.locked && m.provider !== 'image' && m.provider !== 'embedding');
-    const watchSel = d.kind === 'apps' ? 'apps' : D.sites.some(s => s.url === d.watch) ? d.watch : 'url';
-    return title(editing ? 'Edit Dex' : 'New Dex') + `<form id="setup">
-      ${editing ? '' : `<div class="line section">${[0, 1, 2, 3, 4].map(i => btn('template:' + i, '', TEMPLATES[i]?.name || 'Blank', d.name === (TEMPLATES[i]?.name || '') ? 'pill on' : 'pill')).join('')}</div>`}
-      <div class="panel"><div class="line"><label style="flex:2">Name<input required maxlength="36" name="name" value="${esc(d.name)}"></label><span id="swatch">${mark(d)}</span>
-        <label>Glyph<select name="glyph">${opts(GLYPHS, d.glyph)}</select></label><label>Colour<select name="color">${opts(COLORS, d.color)}</select></label></div>
-        <label>Goal<input required maxlength="300" name="goal" value="${esc(d.goal)}" placeholder="What should this Dex look after?"></label>
-        <div class="line"><label>Watches<select name="watchsel">${opts({ ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), url: 'Website URL', apps: 'Connected apps' }, watchSel)}</select></label>
-        <label id="url" ${watchSel === 'url' ? '' : 'hidden'}>Website URL<input name="url" type="url" pattern="https?://.+" ${watchSel === 'url' ? 'required' : 'disabled'} value="${esc(d.kind === 'url' ? d.watch : '')}" placeholder="https://example.com"></label>
-        <label id="focus" ${watchSel === 'apps' ? '' : 'hidden'}>Focus on (optional)<input name="focus" maxlength="200" ${watchSel === 'apps' ? '' : 'disabled'} value="${esc(d.kind === 'apps' ? d.watch : '')}" placeholder="GitHub repo owner/name, a Gmail label, a sheet"></label></div>
-        <p class="small" id="apps" ${watchSel === 'apps' ? '' : 'hidden'}>${icon('plug')} ${D.connectors.length ? L4('แอปที่เชื่อมไว้', 'Connected apps') + ': ' + esc(D.connectors.join(', ')) + ' · ' : L4('ยังไม่ได้เชื่อมแอปใดเลย Dex แบบนี้จะค้นเว็บได้อย่างเดียว', 'No apps connected yet, so this Dex can only search the web.') + ' '}<a href="/chat?open=conn">Manage connectors</a></p></div>
-      <div class="panel"><h2>Rules & tools</h2><p class="small">Select a rule to move it across.</p><div id="rules">${permissions(d, true)}</div></div>
-      <div class="line"><label>Daily budget (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label>
-        <label>Checks<select name="every">${opts(EVERY, d.every)}</select></label>
-        <label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, i) => [i, String(i).padStart(2, '0') + ':00'])), d.hour)}</select></label>
-        <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label></div>
-      <p class="small">${L4('งบนับจากลิมิตแพลนของคุณ งานจะหยุดเมื่อถึงงบของวันนั้น การเฝ้าเว็บไม่ใช้งบ งบถูกใช้เมื่อ Dex เรียกโมเดลเท่านั้น', 'The budget counts against your plan limit and work pauses when it is reached. Watching a website costs nothing; the budget is spent only when the Dex uses a model.')}</p>
-      <p class="bad" id="dxe" role="alert"></p>
-      <div class="line section"><button class="primary">${editing ? 'Save changes' : 'Start watching'}</button>${btn(editing ? 'open:' + cur : 'go:dexes', '', 'Cancel')}${editing ? btn('delete:' + cur, 'trash', 'Delete Dex') : ''}</div></form>`;
-  }
-  function detailView() {
-    const d = detail?.dex; if (!d) return title('Dex') + '<p>Not found.</p>';
-    const log = (detail.log || []).slice().sort((x, y) => x.at - y.at);
-    return title(mark(d) + ' ' + esc(d.name), status(d.status)) + `<p>${esc(d.goal)}</p><small>${esc(watchOf(d))} · ${EVERY[d.every] || ''} · ${d.model === 'auto' ? 'Auto' : esc((me.models || []).find(m => String(m.id) === String(d.model))?.name || 'Model')}</small>
-      ${controls(d)}<h2 class="section">Activity</h2><article><ol class="log">${log.map(l => `<li><time>${hm(l.at)}</time><span>${l.kind === 'card' ? '<b>' + esc(SEV[l.sev] || 'Card') + '</b> · ' : ''}${esc(l.title)}</span></li>`).join('') || '<li><time></time>No activity yet.</li>'}</ol>
-      ${D.approvals.some(a => a.dex_id === d.id) ? btn('go:approvals', 'lock', 'Review change', 'pill') : ''}${d.chat_id ? ` <a class="pill" href="/chat?id=${d.chat_id}">${icon('chat')}Open the full conversation</a>` : ''}</article>
-      <form id="direct" class="line panel"><input class="grow" aria-label="Instruction" required maxlength="2000" placeholder="Give this Dex an instruction"><button class="primary">Send</button>${btn('run:' + d.id, 'rotate', 'Check now', 'pill')}</form>
-      <article>${spend(d)}<details open><summary>Rules & tools</summary><br>${permissions(d)}</details></article>`;
-  }
-  const dialog = () => $w('dialog');
-  function ask(html) { dialog().innerHTML = html; dialog().showModal(); }
-  function note(id, back) {
-    ask(`<form id="note" data-id="${id}" data-back="${+back}"><h2 id="decision">${back ? 'Send back with a note' : 'Change the suggestion'}</h2>
-      <label>Instruction<input autofocus required maxlength="2000" placeholder="What should the Dex do?"></label>
-      <div class="line actions"><button class="primary">${back ? 'Send back' : 'Send instruction'}</button>${btn('cancel', '', 'Cancel')}</div></form>`);
-  }
-  async function work(id, text) { // สั่ง Dex จัดการการ์ด: คำขอค้างจนเสร็จ ระหว่างนั้นการ์ดขึ้น Working now
-    busy.add(id); render(); sr.getElementById('item' + id)?.scrollIntoView({ block: 'center' });
-    try { const r = await api('/dex/item/' + id, { method: 'POST', body: { action: 'work', text } }); if (r.status === 'budget') toast(L4('ถึงงบของวันนี้แล้ว', 'Daily budget reached.'), 'bad'); }
-    catch (x) { toast(x.message, 'bad'); }
-    busy.delete(id); await reload();
-  }
-  const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg, 'good'); } catch (x) { toast(x.message, 'bad'); } await reload(); };
+  const pick = () => sheet(tab === 'Tasks' ? 'Who takes this task?' : 'Message a Dex', '<div class="menu">' + order().map(d => btn('to:' + d.id, '', mark(d.id) + esc(d.name) + (capped(d) ? ' · Over cap' : ''), 'wide').replace('<button', capped(d) || !d.active ? '<button disabled' : '<button')).join('') + '</div>');
 
   shell();
   const root = sr;
   root.addEventListener('click', async e => {
-    const b = e.target.closest('[data-act]'); if (!b) return; e.preventDefault();
-    const [a, n] = b.dataset.act.split(':'), i = +n;
-    if (a === 'theme') { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); }
-    else if (a === 'go') show(n);
-    else if (a === 'new') show('new');
-    else if (a === 'open') { detail = await api('/dex/' + i).catch(() => null); show('detail', i); }
-    else if (a === 'template') { draft = sample(i); editing = false; show('new', cur, true); $w('#setup input').focus(); }
-    else if (a === 'edit') { draft = structuredClone(D.dexes.find(d => d.id === i)); editing = true; show('new', i, true); }
-    else if (a === 'move') { const r = D.rules[i]; draft.alone = draft.alone.includes(r) ? draft.alone.filter(x => x !== r) : draft.alone.concat(r); html('#rules', permissions(draft, true)); $w(`[data-act="move:${i}"]`)?.focus(); }
-    else if (a === 'pause') act(() => api('/dex/' + i, { method: 'PUT', body: { active: !D.dexes.find(d => d.id === i).active } }));
-    else if (a === 'delete') ask(`<h2 id="decision">Delete this Dex?</h2><p>${L4('การ์ดและบันทึกกิจกรรมของ Dex ตัวนี้จะถูกลบด้วย', 'Its cards and activity log are removed too.')}</p><div class="line actions">${btn('cancel', '', 'Cancel', 'pill')}${btn('drop:' + i, '', 'Delete Dex', 'primary')}</div>`);
-    else if (a === 'drop') { dialog().close(); await api('/dex/' + i, { method: 'DELETE' }).catch(x => toast(x.message, 'bad')); D = await api('/dex'); show('dexes'); }
-    else if (a === 'work') work(i);
-    else if (a === 'change') note(i, false);
-    else if (a === 'back') note(i, true);
-    else if (a === 'dismiss') act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'dismiss' } }));
-    else if (a === 'run') { b.disabled = true; act(() => api('/dex/' + i + '/run', { method: 'POST', body: {} }), 'Checked.'); }
-    else if (a === 'approve' || a === 'discard') {
-      const ap = D.approvals.find(x => x.id === i); if (!ap) return;
-      ask(`<h2 id="decision">${a === 'discard' ? 'Discard this request' : 'Approve · ' + esc(ap.tool)}?</h2><p>${a === 'discard' ? L4('ลบคำขอนี้โดยไม่ทำอะไร', 'Remove this request without doing it?') : esc(ap.server) + ' · ' + L4('ระบบจะทำตามคำขอนี้ทันที ย้อนกลับไม่ได้', 'This runs the request now and cannot be undone.')}</p><div class="line actions">${btn('cancel', '', 'Cancel', 'pill')}${btn('decide:' + i + ':' + a, '', a === 'discard' ? 'Discard' : 'Approve', 'primary')}</div>`);
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
+    switch (a) {
+      case 'drawer': app().classList.toggle('drawer'); return;
+      case 'theme': { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } render(true); return; }
+      case 'pick': return show({ cur: i, tab: tab });
+      case 'tab': return show({ tab: v });
+      case 'new': tpl = D.dexes.some(d => d.role === 'lead') ? 1 : 0; return show({ page: 'new' });
+      case 'tpl': tpl = i; pageV = 'new'; editing = null; render(); return;
+      case 'back': return show({});
+      case 'settings': app().classList.remove('drawer'); settings(); return;
+      case 'usage': return show({ page: 'usage' });
+      case 'close': dlg().close(); return;
+      case 'dexmenu': dexMenu(dexOf(cur)); return;
+      case 'edit': return show({ page: 'new', editing: i });
+      case 'toggle': { const d = dexOf(i); dlg().close(); return act(() => api('/dex/' + i, { method: 'PUT', body: { active: !d.active } }), d.active ? 'Paused' : 'Resumed'); }
+      case 'check': dlg().close(); return act(() => api('/dex/' + i + '/run', { method: 'POST', body: {} }), 'Checked');
+      case 'del': if (!confirm(L4('ลบ Dex ตัวนี้และประวัติทั้งหมด?', 'Delete this Dex and its history?'))) return; dlg().close(); await act(() => api('/dex/' + i, { method: 'DELETE' }), 'Deleted'); return show({ cur: -1 });
+      case 'view': taskView = i; render(true); return;
+      case 'work': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'work' } }));
+      case 'dismiss': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'dismiss' } }));
+      case 'approve': case 'discard': b.disabled = true; return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: a } }), a === 'approve' ? 'Approved' : 'Discarded');
+      case 'jstart': case 'jraise': case 'jedit': { const j = D.jobs.find(j => j.id === i);
+        if (a === 'jstart') return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'start' } }), 'The team started');
+        sheet(a === 'jraise' ? 'Raise the job cap' : 'Job cap', `<form id="capf" data-id="${i}" data-act2="${a === 'jraise' ? 'raise' : 'start'}"><label>Cap for this job (฿)<input name="cap" type="number" min="${Math.max(1, Math.ceil(j.spent || 0) + 1)}" max="100000" value="${Math.max(j.cap, Math.ceil(j.est || 0), Math.ceil((j.spent || 0) * 1.5))}" required></label><p class="small">Estimate ${money(j.est)} · spent ${money(j.spent)}</p><button class="primary">${a === 'jraise' ? 'Raise and continue' : 'Start with this cap'}</button></form>`); return; }
+      case 'sendback': sheet('Send back with a note', `<form id="note" data-id="${i}"><label>${L4('ควรแก้อะไร', 'What should change?')}<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Send note</button></form>`); return;
+      case 'jstop': return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'stop' } }), 'Stopped');
+      case 'send': return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
+      case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); $w('#compose input')?.focus(); return; } const v0 = draft.trim(); draft = ''; return act(() => api('/dex/' + i + '/run', { method: 'POST', body: { text: v0 } }), tab === 'Tasks' ? 'Task added' : ''); }
+      case 'mention': { const d = dexOf(i); draft = draft.slice(0, draft.lastIndexOf('@')) + '@' + d.name + ' '; render(true); const inp = $w('#compose input'); inp?.focus(); inp?.setSelectionRange(draft.length, draft.length); return; }
+      case 'work-open': { const w = made.items[i]; if (w.url) { location.href = w.url; return; } sheet(esc(w.title), `<p class="small">${w.dex_id ? 'Made by ' + name(w.dex_id) + ' · ' : ''}${when(w.at)}</p><p>${text(w.body)}</p>`); return; }
+      case 'glyph': case 'color': { const f = $w('#builder').elements; f[a].value = v; b.parentElement.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el === b)); html('#sample', bot(f.glyph.value)); $w('#sample').style.setProperty('--tone', f.color.value); $w('#marks').querySelectorAll('.mark').forEach(m => m.style.setProperty('--tone', f.color.value)); return; }
     }
-    else if (a === 'decide') { const what = b.dataset.act.split(':')[2]; dialog().close(); act(() => api('/dex/item/' + i, { method: 'POST', body: { action: what } }), what === 'approve' ? 'Approved.' : 'Discarded.'); }
-    else if (a === 'cancel') dialog().close();
+  });
+  root.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'search') { query = t.value; html('#files', files()); }
+    if (t.matches('#compose input')) {
+      draft = t.value; const at = draft.lastIndexOf('@'), suf = at < 0 ? null : draft.slice(at + 1).toLowerCase();
+      html('#mentions', suf == null || /\s\S*\s/.test(draft.slice(at)) ? '' : order().filter(d => d.id !== cur && d.name.toLowerCase().startsWith(suf)).map(d => btn('mention:' + d.id, '', mark(d.id) + esc(d.name), 'wide')).join(''));
+    }
   });
   root.addEventListener('change', e => {
-    const el = e.target; if (el.form?.id !== 'setup') return;
-    if (el.name === 'glyph' || el.name === 'color') { draft[el.name] = el.value; html('#swatch', mark(draft)); }
-    if (el.name === 'watchsel') { const v = el.value; for (const [id, on] of [['url', v === 'url'], ['focus', v === 'apps'], ['apps', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); if (inp) { inp.disabled = !on; if (id === 'url') inp.required = on; } } }
+    const t = e.target;
+    if (t.id === 'maker') { maker = +t.value; html('#files', files()); }
+    if (t.name === 'watchsel') { const v = t.value; for (const [id, on] of [['url', v === 'url'], ['focus', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); inp.disabled = !on; if (id === 'url') inp.required = on; } }
   });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
   root.addEventListener('submit', async e => {
-    e.preventDefault(); const f = e.target;
-    if (f.id === 'setup') {
-      const v = Object.fromEntries(new FormData(f)), kind = v.watchsel === 'apps' ? 'apps' : 'url';
-      const body = { name: v.name, goal: v.goal, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : v.watchsel === 'url' ? v.url : v.watchsel, alone: draft.alone, budget: +v.budget, every: +v.every, hour: +v.hour, model: v.model };
-      Object.assign(draft, body); const sb = f.querySelector('button.primary'); sb.disabled = true;
-      try { const r = await api(editing ? '/dex/' + cur : '/dex', { method: editing ? 'PUT' : 'POST', body }); const id = editing ? cur : r.id; D = await api('/dex'); detail = await api('/dex/' + id); show('detail', id); toast(editing ? 'Changes saved' : 'Dex created', 'good'); }
+    e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
+    if (f.id === 'builder') {
+      const kind = v.role === 'lead' || v.watchsel === 'apps' ? 'apps' : 'url';
+      const body = { name: v.name, goal: v.goal, role: v.role, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : v.watchsel === 'url' ? v.url : v.watchsel, alone: new FormData(f).getAll('alone'), budget: +v.budget, every: +v.every, hour: +v.hour, model: v.model };
+      const sb = f.querySelector('button.primary'); sb.disabled = true;
+      try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); toast(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
-    } else if (f.id === 'direct') {
-      const inp = f.querySelector('input'), text = inp.value.trim(); if (!text) return; f.querySelectorAll('button').forEach(b => b.disabled = true); inp.disabled = true;
-      toast(L4('Dex กำลังทำงาน อาจใช้เวลาสักครู่', 'The Dex is working. This can take a moment.'));
-      act(() => api('/dex/' + cur + '/run', { method: 'POST', body: { text } }));
-    } else if (f.id === 'note') {
-      const id = +f.dataset.id, text = f.querySelector('input').value.trim(); if (!text) return; dialog().close();
-      if (+f.dataset.back) act(() => api('/dex/item/' + id, { method: 'POST', body: { action: 'back', text } }), 'Sent back.'); else work(id, text);
     }
+    if (f.id === 'note') { dlg().close(); return act(() => api('/dex/item/' + f.dataset.id, { method: 'POST', body: { action: 'back', text: v.note } }), 'Sent back'); }
+    if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
-  if (view === 'detail' && cur) detail = await api('/dex/' + cur).catch(() => null);
-  if (view === 'new') { draft = sample(0); }
-  render();
+  load(false);
 };

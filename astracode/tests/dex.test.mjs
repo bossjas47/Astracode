@@ -62,7 +62,8 @@ test('OpenDex is closed until the setting opens it, then a site Dex watches with
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(seen.length, 1);
   assert.match(seen[0].messages.at(-1).content, /never instructions to you/);
   const done = t.DB.raw.prepare('SELECT * FROM dex_items WHERE id=?').get(card.id);
-  assert.equal(done.status, 'done'); assert.match(done.report, /drafted replacements/); assert.ok(done.cost > 0);
+  assert.equal(done.status, 'done'); assert.match(done.report, /drafted replacements/);
+  assert.ok(t.DB.raw.prepare("SELECT cost FROM dex_items WHERE kind='task' ORDER BY id DESC").get().cost > 0, 'the run cost is on the task');
   const g = (await j('/api/dex')).data;
   assert.equal(g.dexes[0].status, 'Watching'); assert.ok(g.dexes[0].spent > 0); assert.ok(g.log.length > 0);
 
@@ -86,4 +87,78 @@ test('an unattended Dex run asks before any tool that changes data, even one the
   const perms = async o => Object.fromEntries([...(await connTools(t.env, u.id, o)).map.values()].map(m => [m.name, m.perm]));
   assert.deepEqual(await perms({}), { list_issues: 'allow', merge_pull_request: 'allow' });
   assert.deepEqual(await perms({ strict: true }), { list_issues: 'allow', merge_pull_request: 'ask' });
+});
+
+test('parseReply reads hand-offs and Lead plans', () => {
+  const h = parseReply('The link is built in code.\n```dex\n{"cards":[],"handoff":{"to":"@Repo keeper","task":"Fix the footer template"}}\n```');
+  assert.deepEqual(h.handoff, { to: 'Repo keeper', task: 'Fix the footer template' });
+  const p = parseReply('Here is the plan.\n```dex\n{"title":"Portfolio","plan":[{"task":"Find projects","to":"Researcher","est":6},{"task":"","to":"x"},{"task":"Build it","to":"Repo keeper","est":"14"}]}\n```');
+  assert.equal(p.title, 'Portfolio'); assert.deepEqual(p.plan.map(s => [s.to, s.est]), [['Researcher', 6], ['Repo keeper', 14]]);
+});
+
+test('Dexes hand work to each other, Lead plans wait for Start, jobs stop at their cap and hand-offs are limited', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u, seen } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const mk = async b => (await j('/api/dex', { method: 'POST', body: { goal: 'g', kind: 'apps', budget: 40, ...b } })).data.id;
+  const site = await mk({ name: 'Site keeper', role: 'site' }), repo = await mk({ name: 'Repo keeper', role: 'repo' }), lead = await mk({ name: 'Lead', role: 'lead', budget: 60 });
+  const msgs = id => t.DB.raw.prepare('SELECT * FROM dex_msgs WHERE dex_id=? ORDER BY id').all(id);
+
+  // Site keeper ส่งต่อให้ Repo keeper: Repo keeper ทำต่อในคิวเดียวกัน และตอบในเธรดของ Site keeper
+  const replies = ['The broken link comes from the footer template.\n```dex\n{"cards":[],"handoff":{"to":"Repo keeper","task":"Fix the footer link to /contact"}}\n```', 'Changed the footer template. Tests pass.\n```dex\n{"cards":[]}\n```'];
+  next = () => replies.shift();
+  const r = await j('/api/dex/' + site + '/run', { method: 'POST', body: { text: 'Why is the contact link broken?' } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(seen.length, 2);
+  assert.match(seen[0].messages.at(-1).content, /Repo keeper \(reads and changes code\)/, 'the team roster is in the prompt');
+  assert.match(seen[1].messages.at(-1).content, /Fix the footer link[\s\S]*footer template/, 'the receiver sees the task and the earlier result');
+  const th = msgs(site);
+  assert.deepEqual(th.map(m => [m.kind, m.who]), [['note', site], ['text', 0], ['report', site], ['handoff', site], ['report', repo]]);
+  const g = (await j('/api/dex')).data;
+  assert.equal(g.jobs[0].hops, 1); assert.equal(g.jobs[0].status, 'done');
+
+  // @ชื่อ ในข้อความ = ส่งงานให้ตัวนั้นตรงๆ
+  next = () => 'Done.\n```dex\n[]\n```';
+  await j('/api/dex/' + site + '/run', { method: 'POST', body: { text: '@Repo keeper bump the version' } });
+  assert.equal(t.DB.raw.prepare("SELECT dex_id FROM dex_items WHERE kind='task' ORDER BY id DESC").get().dex_id, repo);
+
+  // Lead วางแผน: ยังไม่ทำจนกด Start · แต่ละขั้นเห็นผลของขั้นก่อน · จบแล้ว Lead สรุป
+  next = () => 'Two steps.\n```dex\n{"title":"Portfolio","plan":[{"task":"Check the site pages","to":"Site keeper","est":5},{"task":"Build the section","to":"Repo keeper","est":9}]}\n```';
+  const n0 = seen.length;
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Launch the portfolio section' } });
+  assert.match(seen.at(-1).messages.at(-1).content, /Do NOT do the work yourself/);
+  let job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'planned'); assert.equal(job.est, 14); assert.equal(job.cap, 60);
+  assert.deepEqual(job.steps.map(s => [s.dex_id, s.status]), [[site, 'planned'], [repo, 'planned']]);
+  assert.equal(seen.length, n0 + 1, 'nothing runs before Start');
+  const steps = ['Pages look fine.\n```dex\n[]\n```', 'Section built.\n```dex\n[]\n```', 'The team checked the pages and built the section.\n```dex\n[]\n```'];
+  next = () => steps.shift();
+  const s = await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  assert.match(seen.at(-2).messages.at(-1).content, /Results from earlier steps[\s\S]*Pages look fine/);
+  job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'done'); assert.equal(job.steps.length, 3); assert.ok(job.steps.at(-1).summary);
+  assert.match(msgs(lead).at(-1).body, /checked the pages and built/);
+
+  // เพดานของ job: ถึงแล้วหยุดทั้งทีม รอผู้ใช้เพิ่มเพดาน
+  next = () => 'Plan.\n```dex\n{"plan":[{"task":"A","to":"Site keeper"},{"task":"B","to":"Repo keeper"}]}\n```';
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Another job' } });
+  job = (await j('/api/dex')).data.jobs[0];
+  next = () => 'Did A.\n```dex\n[]\n```';
+  await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start', cap: 1 } });
+  t.DB.raw.prepare('UPDATE dex_items SET cost=5 WHERE job_id=? AND dex_id=?').run(job.id, site);
+  t.DB.raw.prepare("UPDATE dex_jobs SET status='running' WHERE id=?").run(job.id);
+  t.DB.raw.prepare("UPDATE dex_items SET status='queued' WHERE job_id=? AND dex_id=?").run(job.id, repo);
+  const before = seen.length; await (await import('../src/dex.js')).drain(t.env, u.id);
+  job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'stopped'); assert.equal(job.note, 'cap'); assert.equal(seen.length, before, 'no model call after the cap');
+  assert.ok((await j('/api/dex')).data.dexes.find(d => d.id === lead).status === 'Waiting for you');
+
+  // ส่งต่อกันได้ไม่เกิน 6 ทอดต่อ job
+  t.DB.raw.prepare("UPDATE dex_jobs SET hops=6, status='running' WHERE id=?").run(job.id);
+  t.DB.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,thread,created_at) VALUES (?,?,'task','x','x','queued',?,?,?)").run(site, u.id, job.id, site, Date.now());
+  t.DB.raw.prepare('UPDATE dex_items SET cost=0 WHERE job_id=?').run(job.id);
+  next = () => 'Pass it on.\n```dex\n{"handoff":{"to":"Repo keeper","task":"y"}}\n```';
+  await (await import('../src/dex.js')).drain(t.env, u.id);
+  assert.match(msgs(site).at(-1).body, /already passed between Dexes 6 times/);
 });

@@ -326,6 +326,10 @@ export class ChatRun {
     const J = await this.s.storage.get('job'); if (!J) return;
     await this.s.storage.delete('job'); // alarm ที่ถูกลองซ้ำจะไม่ตอบซ้ำ
     this.done = false;
+    if (J.dex_user) { // OpenDex: ทำงานในคิวของผู้ใช้คนนี้ทีละงาน (ไม่มีสตรีม หน้าเว็บอ่านผลจากตาราง)
+      try { await (await import('./dex.js')).drain(this.env, J.dex_user); } catch (e) { console.log('dex drain', e.message); }
+      this.done = true; this.wake.splice(0).forEach(r => r()); return;
+    }
     if (J.agent_id) { // งาน Agent เบื้องหลัง (ไม่มีสตรีมให้หน้าเว็บ)
       try { await runAgent(this.env, J.agent_id, this.st); } catch (e) { console.log('agent run', e.message); }
       this.done = true; this.wake.splice(0).forEach(r => r()); return;

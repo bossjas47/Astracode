@@ -689,6 +689,19 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - 18 ธ.ค. 2026: เจ้าของสั่งขึ้น production ทั้งหมด · Kyber 4.0 + แชตของทีมอยู่บน `main` แล้ว (commit `13ee805` · merge แบบ `-s ours` ทับ revert สองตัวบน main) · ตรวจบนเว็บจริงด้วยบัญชีทดสอบแล้ว
 - แชตของทีม (18 ธ.ค.): สมาชิกเปิดแชตใน Workspace ที่แชร์กับทีมให้เพื่อนร่วมทีมอ่านได้ (ปิดเป็นค่าเริ่มต้น เปิดทีละแชตจากเมนู ⋯ › Show to team) · คอลัมน์ `chats.team_shared` · `GET /api/folders/:id/team-chats`, `GET /api/team-chats/:id` ใน `worker.js` · อ่านที่ `/share?team=<id>` · ย้ายแชตออกจาก Workspace, เลิกแชร์ Workspace หรือออกจากทีม = ทีมไม่เห็นทันที · เทสต์ใน `tests/team.test.mjs` · ภาพตัวอย่าง: `SHOTS_TEAM=1` ใน uicheck
 
+## 19 ธ.ค. 2569 · OpenDex v2: ทีม Dex (ยังไม่ deploy · อยู่บน branch งานเท่านั้น)
+
+ทำตาม `design/mockups/kyber-4/opendex-v2.html` · production ยังเป็นของเดิม (OpenDex ระยะ 1 ถูก revert ออกจาก main แล้ว) **ห้าม deploy จนกว่าเจ้าของสั่ง**
+
+- **โครงข้อมูล:** `dexes.role` (lead/site/repo/inbox/release/research/design/custom) · `dex_items.kind='task'` = งานที่ต้องเรียกโมเดล (planned/queued/working/done/failed/stopped) มี `job_id`, `from_dex`, `thread`, `est` · `dex_msgs` = ข้อความในเธรดของแต่ละ Dex (who 0 = ผู้ใช้) · `dex_jobs` = งานที่หลาย Dex ทำร่วมกัน (cap, hops, status)
+- **คิวงาน:** ทุกข้อความ/การ์ดที่สั่งทำ = task เข้าคิว → `kick()` ปลุก Durable Object `ChatRun` ชื่อ `dex:<user id>` (`J.dex_user`) → `drain()` ทำทีละงาน · ไม่มี DO (ทดสอบ) = ทำในคำขอ · cron ปลุกคิวที่ค้างเกิน 10 นาที และคืนงาน working ที่ค้างเกิน 15 นาทีเข้าคิว
+- **ส่งงานต่อ:** โมเดลตอบบล็อก ```dex `{"cards":[],"handoff":{"to","task"}}` → สร้าง task ให้ Dex ปลายทางใน job เดียวกัน (ตัวรับเห็นผลขั้นก่อนใน prompt) · ส่งต่อได้ไม่เกิน 6 ทอดต่อ job (`JOB_HOPS`) · ผู้ใช้พิมพ์ `@ชื่อ Dex` = ส่งงานให้ตัวนั้นตรงๆ
+- **Lead:** ไม่ทำงานเอง ตอบแผน `{"title","plan":[{task,to,est}]}` → job สถานะ planned ไม่มีอะไรรันจนผู้ใช้กด Start (`POST /api/dex/job/:id` action start/stop/raise) · ทำทีละขั้นตามลำดับ · จบแล้วคิว task `key='summary'` ให้ Lead สรุป
+- **เพดาน:** เพดานรายวันต่อ Dex (เดิม) + เพดานต่อ job (ค่าเริ่ม = งบรายวันของ Lead/ตัวที่ส่งต่อ) · ถึงแล้ว job หยุด สถานะ `stopped/cap` รอผู้ใช้เพิ่มเพดาน · ค่าใช้หักลิมิตแพลนผ่าน `chat()` เหมือนเดิม
+- **หน้า `/dex`:** Chat (เธรด + การ์ดอนุมัติ/แผนในเธรด + @mention) · Tasks (Needs you / Suggested / In progress / Done + กรอง All/Mine/Lead's plan) · Create (`GET /api/dex/create`: Artifact ในแชตของ Dex, รายงานของงานที่เสร็จ, Kyber Site) · Computer (`GET /api/dex/computer`: แอปเดสก์ท็อปที่เห็นล่าสุด + งาน Kyber Cloud ล่าสุด แค่แสดงสถานะ ยังไม่ให้ Dex สั่งเครื่อง) · Usage · หน้าโปรไฟล์บอท 7 แบบ
+- **ทดสอบ:** `tests/dex.test.mjs` (ส่งต่อ, @mention, แผน Lead รอ Start, เพดาน job, จำกัด 6 ทอด) · e2e flow OpenDex
+- **ยังไม่ได้ทำ:** Computer tab ยังให้ Dex ใช้เครื่องจริงไม่ได้ · Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ปุ่ม Edit plan แก้ได้แค่เพดาน (แก้ขั้นตอนไม่ได้) · ยังไม่ได้ทดสอบกับโมเดลจริงบน production
+
 ## 19 ธ.ค. 2569 · OpenDex ระยะ 1 (Preview)
 
 ผู้ช่วยเบื้องหลัง ("Dex") ที่ทำงานตอนผู้ใช้ไม่อยู่ หน้า `/dex` ตาม `design/mockups/kyber-4/opendex.html`
