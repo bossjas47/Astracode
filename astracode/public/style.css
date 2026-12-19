@@ -6496,7 +6496,8 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 /* Kyber 4.0 · chat layout from design/mockups/kyber-4/chat-v2.html: model and effort on the left of the top bar, limit / context / theme / Share on the right, quiet sidebar, "Kyber" above each reply */
 :is([data-page=chat], [data-page=cowork]) .chat .bar { min-height: 66px; padding: 0 24px; gap: 8px; }
 :is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle { flex: 1 1 0; padding: 0; }
-:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle { min-width: 0; text-align: center; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 14px var(--font); color: var(--ash); padding: 0 12px; }
 :is([data-page=chat], [data-page=cowork]) .chat .bar a[data-new] { display: none; }
 .k4-bl, .k4-br { display: flex; align-items: center; flex: none; min-width: 0; }
 .k4-bl { gap: 2px; } .k4-br { gap: 10px; }
@@ -6518,7 +6519,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is(.k4-ib, .k4-sh, .k4-bl .cb):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* sidebar: Workspace and Artifacts only (the rest lives in the account menu on the user chip), plain chat rows */
 :is([data-page=chat], [data-page=cowork]) .side { width: 257px; }
-:is([data-page=chat], [data-page=cowork]) .side-qn .qn:is([href="/developers"], [href="/#download"], [href="/plans"]), :is([data-page=chat], [data-page=cowork]) .side-qn .qn small { display: none; }
+:is([data-page=chat], [data-page=cowork]) .side-qn .qn small { display: none; }
 :is([data-page=chat], [data-page=cowork]) .side-qn { border-bottom: 1px solid var(--steel); padding-bottom: 12px; margin-bottom: 12px; }
 :is([data-page=chat], [data-page=cowork]) .side-qn .qn { min-height: 38px; font: 400 14px var(--font); color: var(--porcelain); border-radius: 8px; }
 :is([data-page=chat], [data-page=cowork]) .side-qn .qn .ic { color: var(--porcelain); width: 18px; height: 18px; }
@@ -6546,7 +6547,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 @media (max-width: 840px) {
   :is([data-page=chat], [data-page=cowork]) .chat .bar { min-height: 56px; padding: 0 8px; gap: 2px; }
   :is([data-page=chat], [data-page=cowork]) .chat .bar .menu-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; }
-  .k4-br { gap: 2px; } .k4-bl #mdl { font-size: 15px; max-width: 34vw; padding: 0 6px; } .k4-bl #eff { padding: 0 6px; font-size: 0; gap: 0; } .k4-bl #eff .ic { display: none; }
+  .k4-br { gap: 2px; } .k4-bl #mdl { font-size: 15px; max-width: 34vw; padding: 0 6px; } .k4-bl #eff { padding: 0 6px; font-size: 13px; }
   .k4-br .lim { padding: 0 9px; gap: 6px; font-size: 13px; min-height: 34px; } .k4-br .lim .lim-k, .k4-sh span { display: none; }
   .k4-ctx { font-size: 0; gap: 0; padding: 0 6px; } .k4-sh { padding: 0; width: 36px; justify-content: center; }
   :is([data-page=chat], [data-page=cowork]) .msgs { padding: 20px 14px 12px; } :is([data-page=chat], [data-page=cowork]) .side { width: min(86vw, 320px); }
@@ -6568,3 +6569,4 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is([data-page=chat], [data-page=cowork]) .chat .bar .k4-br > * { margin: 0 !important; }
 :is([data-page=chat], [data-page=cowork]) .compose .crow button#plus.cb { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
 @media (max-width: 840px) { .k4-br #k4th { display: none; } .k4-bl #mdl { max-width: 30vw; } }
+@media (max-width: 840px) { :is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { display: none; } }
