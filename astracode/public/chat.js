@@ -158,7 +158,7 @@ async function chatShare(c) {
 function k4Bar() {
   const bar = $('.chat .main > .bar'), menu = $('#menu'); if (!bar || !menu || $('#k4bl')) return;
   const L = Object.assign(document.createElement('div'), { id: 'k4bl', className: 'k4-bl' }), R = Object.assign(document.createElement('div'), { id: 'k4br', className: 'k4-br' });
-  L.append($('#mdl'), $('#eff')); menu.after(L); $('#f')?.after($('#lanes'));
+  L.append($('#mdl'), $('#eff')); menu.after(L); $('#f')?.after($('#lanes')); if ($('#est')) $('#lanes').after($('#est'));
   menu.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
   const moon = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   R.innerHTML = `<span id="k4ctx" class="k4-ctx" hidden></span><button type="button" class="k4-ib" id="k4th" aria-label="Switch theme" title="Switch theme">${moon}</button><button type="button" class="k4-sh" id="k4sh">${ic('share', 'sm')}<span>Share</span></button>`;
@@ -255,9 +255,9 @@ async function chatView(id) {
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div><aside class="k4-crail" id="crail" hidden></aside>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
-        <form id="f" class="cbox"><input type="file" id="file" multiple hidden>
+        <form id="f" class="cbox"><input type="file" id="file" multiple hidden><div id="k4await" class="k4-await" hidden>${ic('msg', 'sm')}Waiting for your answer</div>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
-          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}
+          <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}${(window.SpeechRecognition || window.webkitSpeechRecognition) ? `<button type="button" class="cb" id="k4wave" aria-label="Voice chat" title="Voice chat"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M9 6v12M13 9v6M17 4v16M21 10v4"/></svg></button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
             <button type="button" class="cb pick" id="eff" aria-haspopup="dialog"></button><span id="lanes" class="lanes"></span><span id="envpick" class="envw"></span><div id="flags" class="cflags inrow"></div>
             
@@ -304,7 +304,7 @@ async function chatView(id) {
   $('#mdl').onclick = () => modelSheet('#model');
   k4Bar();
   $('#eff').onclick = () => effortSheet('#effort', curModel());
-  $('#plus').onclick = toolSheet; chatEnvDraw(); if ('ResizeObserver' in window) new ResizeObserver(crowFit).observe($('#f')); // ความกว้างช่องพิมพ์เปลี่ยน (ย่อหน้าต่าง, เปิดแผงข้าง): จัดแถบปุ่มใหม่
+  $('#plus').onclick = toolSheet; if ($('#k4wave')) $('#k4wave').onclick = () => { if (chat.project || agentOn()) return toast('Voice chat is not available in this mode'); toggleVoice(); }; chatEnvDraw(); if ('ResizeObserver' in window) new ResizeObserver(crowFit).observe($('#f')); // ความกว้างช่องพิมพ์เปลี่ยน (ย่อหน้าต่าง, เปิดแผงข้าง): จัดแถบปุ่มใหม่
   $('#mic')?.addEventListener('click', () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('เบราว์เซอร์นี้ไม่รองรับพิมพ์ด้วยเสียง ลอง Chrome หรือ Safari', 'err');
     const btn = $('#mic');
@@ -653,11 +653,13 @@ function toolSheet() {
       <button type="button" class="tq" data-v="file">${ic('clip')}<span>Files</span></button>
     </div>
     ${vision ? '' : '<p class="tnote">โมเดลที่เลือกอ่านรูปไม่ได้ · เลือกโมเดลที่มีไอคอนตา (เช่น Claude) ถ้าจะส่งรูป</p>'}
-    <div class="tlist">${toolRows(web)}</div>`,
+    <div class="tsub k4-tl">Tools</div><div class="tlist">${toolRows(web)}</div>`,
     (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
       close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
       ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[b.dataset.v]();
     }));
+  // ตาม mockup chat-v2: เมนู + เป็นป๊อปเล็กเหนือปุ่ม ไม่ใช่แผ่นเต็มจอ
+  const bg = document.querySelector('.sheet-bg'), pb = $('#plus'); if (bg && pb) { const r = pb.getBoundingClientRect(), sh = bg.querySelector('.sheet'); bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - 288)) + 'px'; sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; }
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล
 async function researchSheet() {
@@ -684,7 +686,7 @@ function estSoon() {
     const r = await api(`/estimate?model_id=${m.id}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
     if (!r || r.pct == null) { el.hidden = true; return; }
     el.hidden = false; el.className = 'est' + (r.pct >= 2 ? ' hi' : '');
-    el.innerHTML = `ข้อความนี้ใช้ลิมิตเดือน ~${r.pct < 0.1 ? '<0.1' : r.pct}%` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">ใช้ ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
+    el.innerHTML = `Estimated cost · ~${num(Math.ceil(chars / 3.5))} tokens · ${r.pct < 0.1 ? 'under 0.1' : '~' + r.pct}% of monthly limit` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">Use ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
     el.querySelector('[data-alt]')?.addEventListener('click', b => { const id = +b.currentTarget.dataset.alt; $('#model').value = id; localStorage.setItem('model', id); modelUI(); estSoon(); });
   }, 700);
 }
@@ -1453,6 +1455,7 @@ function msgHTML(m, i, isNew) {
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
 const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>${ic('globe', 'sm')}<span>ค้นเว็บ · ${m.sources.length} แหล่งที่มา</span><span class="src-fav">${[...new Set(m.sources.map(x => { try { return new URL(x.url).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 4).map(h => `<i>${esc(h.replace(/^www\./, '')[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${m.sources.map((x, k) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${k + 1}</b>${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div></details>` : '';
 function renderAll() {
+  { const w = $('#k4await'), lm = chat.msgs.at(-1); if (w) w.hidden = !(lm && lm.role !== 'user' && !lm.streaming && !chat.busy && /```ask[ \t]*\n/.test(lm.content || '')); }
   queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')

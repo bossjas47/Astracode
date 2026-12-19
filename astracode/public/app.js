@@ -258,10 +258,16 @@ const thinkHTML = (m, i = 1, n = 1) => m.thinking ? `<details class="think${m.st
 // นับวินาทีสดของกล่องที่กำลังคิด (ทุกกล่องในหน้า)
 if (typeof document !== 'undefined' && !window.__thinkTick) window.__thinkTick = setInterval(() => { for (const e of document.querySelectorAll('.think-t[data-t0]')) e.textContent = Math.max(0, Math.round((Date.now() - +e.dataset.t0) / 1000)) + ' วิ'; }, 1000);
 // กล่องตัวเลือกจากบล็อก ```ask ที่ parseAsk() แยกออกมา
+// ตัวเลือกของการ์ดคำถาม: "ชื่อ (Recommended) — คำอธิบาย" → [ชื่อ, คำอธิบาย, แนะนำไหม]
+function askOpt(o) {
+  let s = String(o).replace(/\*\*/g, '').trim(); const rec = /[(\[]\s*(recommended|แนะนำ)\s*[)\]]/i.test(s); s = s.replace(/\s*[(\[]\s*(recommended|แนะนำ)\s*[)\]]/i, '');
+  const m = s.match(/^(.{1,60}?)\s+[—–]\s+(.+)$/) || s.match(/^(.{1,40}?)\s+-\s+(.+)$/) || s.match(/^([^:]{1,40}):\s+(.+)$/);
+  return m ? [m[1].trim(), m[2].trim(), rec] : [s, '', rec];
+}
 function askHTML(asks, active = true) {
   if (!Array.isArray(asks) || !asks.length) return '';
   const dis = active ? '' : 'disabled';
-  return `<div class="asks">${asks.map(a => `<div class="ask k4-ask"><div class="ask-top"><span class="ask-tag">${ic('msg', 'sm')}${active ? 'Needs your answer' : 'Answered'}</span><span class="ask-hint">Pick one</span></div><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o" role="radiogroup">${(a.opts || []).map(o => `<button type="button" role="radio" aria-checked="false" data-askpick="${esc(String(o))}" ${dis}><i></i><span>${esc(String(o))}</span></button>`).join('')}</div><div class="ask-f"><button type="button" class="ask-l" data-ask="Skip this question and use your best judgment." ${dis}>Skip</button><button type="button" class="ask-l" data-askown ${dis}>Type my own</button><button type="button" class="ask-send" data-asksend disabled>Send answer</button></div></div>`).join('')}</div>`;
+  return `<div class="asks">${asks.map(a => `<div class="ask k4-ask"><div class="ask-top"><span class="ask-tag">${ic('msg', 'sm')}${active ? 'Needs your answer' : 'Answered'}</span><span class="ask-hint">Pick one</span></div><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o" role="radiogroup">${(a.opts || []).map(o => { const [t, d, rec] = askOpt(o); return `<button type="button" role="radio" aria-checked="false" data-askpick="${esc(t)}" ${dis}><i></i><span class="ask-ot"><b>${esc(t)}${rec ? '<em>Recommended</em>' : ''}</b>${d ? `<small>${esc(d)}</small>` : ''}</span></button>`; }).join('')}</div><div class="ask-f"><button type="button" class="ask-l" data-ask="Skip this question and use your best judgment." ${dis}>Skip</button><button type="button" class="ask-l" data-askown ${dis}>Type my own</button><button type="button" class="ask-send" data-asksend disabled>Send answer</button></div></div>`).join('')}</div>`;
 }
 // การ์ดคำถาม: เลือกตัวเลือกก่อนแล้วกด Send answer · Skip ส่งทันที · Type my own ย้ายไปช่องพิมพ์ · คืนข้อความที่จะส่ง หรือ null
 function askAnswer(e) {
