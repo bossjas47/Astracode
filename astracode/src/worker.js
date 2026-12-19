@@ -89,6 +89,10 @@ export default {
     const url = new URL(req.url), path = url.pathname, M = req.method; let r;
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
+    if (path.startsWith('/hooks/dex/')) { // เว็บฮุกขาเข้าของ OpenDex: ไม่มีคุกกี้ ไม่มี CORS ไม่ redirect · ห้าม log path (มี token)
+      try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }
+      catch { return new Response(JSON.stringify({ error: 'Webhook failed' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
+    }
     if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
     if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
     if (path.startsWith('/s/') || path === '/s') { await ensureCols(env); const sr = await siteServe(req, env, ctx, url, path, M); if (sr) return sr; } // Kyber Sites: เว็บของผู้ใช้ (sandbox · ไม่ผ่าน secure() เพราะมี CSP ของตัวเอง)
@@ -164,7 +168,7 @@ export default {
     }
     return secure(await route(req, env, ctx, url, path, M));
   },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? Promise.all([import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message))]) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้

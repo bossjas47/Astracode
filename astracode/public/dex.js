@@ -227,6 +227,27 @@ a.pill{display:inline-flex;text-decoration:none}
 .step label{margin:8px 0}
 .shot{display:block;width:min(100%,360px);height:auto;border-radius:12px;margin-top:10px;border:1px solid var(--line)}
 .run .progress{display:block;margin-top:6px;font:12px/1.5 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Studio */
+.seg{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:18px 0 6px;scrollbar-width:none}
+.seg button{flex:none;border-radius:9px 9px 0 0;padding:9px 12px;font-weight:500;color:var(--muted);border-bottom:2px solid transparent}
+.seg .chosen{color:var(--ink);border-bottom-color:var(--accent);background:none}
+.studio .pair:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.tick{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-weight:500;cursor:pointer}
+.tick input{margin-top:3px;flex:none}
+.tick small{display:block;font-weight:400}
+.ticks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.item .tick{margin:0;flex:1;min-width:0}
+.studio-inline{gap:8px;margin:10px 0}
+.studio-inline input,.studio-inline select{border:1px solid var(--line-hi);border-radius:10px;padding:9px 10px;background:var(--paper)}
+.studio-inline input{flex:1}
+.sticky{position:sticky;bottom:0;background:var(--paper);padding:12px 0;border-top:1px solid var(--line);margin-top:20px}
+.once{border-color:var(--accent);margin:14px 0}
+.once input{font:12px var(--mono)}
+pre.code{white-space:pre-wrap;word-break:break-word;background:var(--wash);border-radius:10px;padding:12px 14px;font:12px/1.6 var(--mono);max-height:420px;overflow:auto;color:var(--body)}
+details.card{margin-top:18px}
+details.card summary{cursor:pointer;font-size:14px;color:var(--ink)}
+hr{border:none;border-top:1px solid var(--line);margin:18px 0}
+@media(max-width:640px){.studio .pair:has(>:nth-child(3)),.ticks{grid-template-columns:1fr}}
 `;
 const DEX_LOGO = `<symbol id="mark" viewBox="0 0 512 512">      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>    </symbol>`;
 const BOT_EYES = {
@@ -330,7 +351,7 @@ PAGES.dex = async function dexPage() {
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
+    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
     html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
@@ -471,7 +492,7 @@ PAGES.dex = async function dexPage() {
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
   }
   function dexMenu(d) {
-    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('edit:' + d.id, 'edit', 'Edit', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : 'Resume', 'wide')}${d.kind !== 'apps' ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
+    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : 'Resume', 'wide')}${d.kind !== 'apps' ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
   }
 
   // ---------- New Dex / Edit ----------
@@ -483,7 +504,7 @@ PAGES.dex = async function dexPage() {
     const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...t, name: t.role === 'custom' ? '' : t.name, budget: t.budget || 40, hour: 8, model: pickModel(t.pick), alone: t.alone.map(n => D.rules[n]), watch: '' };
     const site = d.kind === 'url', opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
     const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : d.kind === 'github' ? 'github' : 'apps';
-    return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? '' : templatesRow()}<form id="builder">
+    return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? `<p class="small">${btn('studio:' + editing, 'spark', 'Open Studio for instructions, effort, sub-agents, tools, APIs and webhooks', 'pill')}</p>` : templatesRow() + `<div class="actions">${btn('tpls', 'grid', 'More templates', 'pill')}${btn('importcard', 'file', 'Import a Dex card', 'pill')}</div>`}<form id="builder">
       <label>Name<input required name="name" maxlength="36" value="${esc(d.name)}"></label>
       <p class="small">Bot and colour</p><div class="actions" id="marks">${Object.entries(GLYPHS).map(([k, v]) => btn('glyph:' + k, '', `<span class="mark" style="--tone:${esc(d.color)}">${bot(k)}</span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.glyph}"`)).join('')}<input type="hidden" name="glyph" value="${esc(d.glyph)}"><input type="hidden" name="color" value="${esc(d.color)}"></div>
       <div class="actions" style="margin-top:8px">${Object.entries(COLORS).map(([k, v]) => btn('color:' + k, '', `<span class="mark" style="--tone:${k}"></span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.color}"`)).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${esc(d.color)}">${bot(d.glyph)}</span></div>
@@ -497,6 +518,129 @@ PAGES.dex = async function dexPage() {
       <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
       <div class="pair"><label>Daily cap (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label><label>Check frequency<select name="every">${opts(EVERY, d.every)}</select></label><label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, h) => [h, String(h).padStart(2, '0') + ':00'])), d.hour)}</select></label></div>
       <p class="small" id="dxe" role="alert"></p><button class="primary">${editing ? 'Save changes' : 'Create Dex'}</button></form>`;
+  }
+
+  // ---------- Studio: ปรับแต่ง Dex ทุกส่วน (คำสั่ง, โมเดล, effort, sub-agent, เครื่องมือ, API, กฎ, ความจำ, webhook, เวอร์ชัน, ทดสอบ) ----------
+  const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'];
+  const DEX_LEVELS = { openai: 'low,medium,high,xhigh', anthropic: 'low,medium,high,max', deepseek: 'low,medium,high,max', kimi: 'on', qwen: 'on', gemini: 'minimal,low,medium,high', auto: 'low,medium,high,max' }; // ตรงกับ dexSettings ฝั่งเซิร์ฟเวอร์
+  const levelsOf = id => { const m = (me.models || []).find(x => String(x.id) === String(id)); const l = id === 'auto' ? DEX_LEVELS.auto : (m?.effort_levels || '').trim() || DEX_LEVELS[m?.effort] || ''; return EFFORTS.filter(e => l.split(',').map(x => x.trim()).includes(e)); };
+  const effortOpts = (id, v) => ({ '': 'Default', ...Object.fromEntries(levelsOf(id).map(e => [e, e === 'on' ? 'Thinking on' : e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1)])) });
+  const SECS = [['behavior', 'Behavior'], ['tools', 'Tools and APIs'], ['memory', 'Rules and memory'], ['triggers', 'Webhooks'], ['versions', 'Versions'], ['test', 'Test']];
+  const TOOLS = { web_search: ['Web search', 'Search the web for each task'], web_fetch: ['Read web pages', 'Open a public page by its link'], generate_image: ['Make images', 'Create images with your image model'] };
+  const EVENT_NAME = { 'task.done': 'Task finished', 'task.failed': 'Task failed', 'job.planned': 'Job planned', 'job.done': 'Job finished', 'job.stopped': 'Job stopped', 'card.created': 'Card created', 'card.decided': 'Card decided', 'watch.changed': 'Watched page changed' };
+  const FIELD_MSG = { custom: 'Custom instructions can be up to 8,000 characters.', personality: 'Personality can be up to 500 characters.', tone: 'Tone can be up to 80 characters.', language: 'Use a language code such as en or th, or auto.', effort: 'This model does not support that effort level. Pick another level or Default.', temperature: 'Temperature must be between 0 and 1.', subagents: 'Sub-agents must be between 0 and 4.', baseRev: 'A newer version was saved somewhere else. Studio reloaded it; make your change again.', model: 'That model is not available on your plan.', api: 'One of the chosen APIs no longer exists.', connectors: 'A connection is no longer available. Reconnect it or turn it off here.', rules: 'Each rule needs a tool name.', skills: 'One of the chosen skills is no longer available.', budget: "This Dex has used today's cap.", studio: 'Too many Studio requests. Wait a minute and try again.', prompt: 'The prompt is too long. Shorten the custom instructions.', blocked: 'The instructions contain text Kyber does not allow.', text: 'Notes are 1 to 240 characters.', memory: 'A Dex keeps up to 20 notes. Delete one first.', spec: 'Kyber could not read that spec. It must be OpenAPI 3.0 or 3.1 as JSON, up to 512 KB.', hash: 'The spec changed after the preview. Preview it again.', card: 'That is not a Dex card exported from Kyber.', name: 'Give it a name.', goal: 'Give it a goal.' };
+  const studioErr = x => FIELD_MSG[x?.data?.field || x?.message] || x?.message || 'Something went wrong.';
+  let S = null;
+  async function studioLoad(id, sec = 'behavior') {
+    try { const r = await api('/dex/' + id + '/studio'); S = { id, rev: r.rev, c: r.config, sec: '', once: null, test: null, preview: null }; }
+    catch (x) { toast(studioErr(x), 'bad'); return show({ cur: id }); }
+    return studioSec(sec);
+  }
+  async function studioSec(sec) {
+    const id = S.id; S.sec = sec;
+    try {
+      if (sec === 'tools') [S.apis, S.lib] = await Promise.all([api('/dex/apis').then(r => r.apis), api('/dex/library').catch(() => ({ skills: [], connectors: [] }))]);
+      if (sec === 'memory') [S.notes, S.decisions] = await Promise.all([api(`/dex/${id}/memory`).then(r => r.items), api(`/dex/${id}/decisions`).then(r => r.items).catch(() => [])]);
+      if (sec === 'triggers') [S.hook, S.subs, S.dels] = await Promise.all([api(`/dex/${id}/hook`), api(`/dex/${id}/subscriptions`), api(`/dex/${id}/deliveries`).then(r => r.deliveries).catch(() => [])]);
+      if (sec === 'versions') S.versions = (await api(`/dex/${id}/versions`)).items;
+    } catch (x) { toast(studioErr(x), 'bad'); }
+    pageV = 'studio'; render();
+  }
+  async function studioSave(patch, ok = 'Saved') {
+    try { const r = await api('/dex/' + S.id + '/studio', { method: 'PUT', body: { baseRev: S.rev, config: patch } }); S.rev = r.rev ?? S.rev + 1; toast(ok); }
+    catch (x) { toast(studioErr(x), 'bad'); if (x.status === 409 && x.data?.field === 'baseRev') { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; render(true); } } return false; }
+    const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; }
+    D = await api('/dex').catch(() => D); render(true); return true;
+  }
+  const sel = (name, o, v, extra = '') => `<select name="${name}" ${extra}>${Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v ?? '') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  const chk = (name, value, on, label, hint = '', dis = false) => `<label class="tick"><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}${hint ? `<small>${hint}</small>` : ''}</span></label>`;
+  const empty = t => `<p class="small">${t}</p>`;
+  function studio() {
+    if (!S) return empty('Loading Studio…');
+    const d = dexOf(S.id) || { name: 'Dex' }, c = S.c;
+    const tabs = `<div class="seg" role="tablist" aria-label="Studio sections">${SECS.map(([k, t]) => `<button type="button" role="tab" data-act="ssec:${k}" aria-selected="${S.sec === k}" class="${S.sec === k ? 'chosen' : ''}">${t}</button>`).join('')}</div>`;
+    const once = S.once ? `<div class="card once" role="status"><div class="row"><b class="grow">${esc(S.once.title)}</b>${btn('sonce', 'x', '', '', 'Hide')}</div><p class="small">Copy these now. Kyber shows them only once.</p>${S.once.rows.map(([k, v], n) => `<label>${k}<div class="row"><input readonly value="${esc(v)}">${btn('scopy:' + n, 'copy', '', 'pill', 'Copy ' + k)}</div></label>`).join('')}</div>` : '';
+    const body = { behavior: sBehavior, tools: sTools, memory: sMemory, triggers: sTriggers, versions: sVersions, test: sTest }[S.sec || 'behavior'](c, d);
+    return btn('pick:' + S.id, 'back', 'Back to ' + esc(d.name), 'small') + `<div class="row"><span class="mark" style="--tone:${esc(d.color || '#347469')}">${bot(d.glyph || 'web')}</span><div class="grow"><h1>Studio</h1><small>${esc(d.name)} · version ${S.rev}</small></div>${btn('sexport', 'file', 'Export', 'pill')}</div>${tabs}${once}${body}`;
+  }
+  function sBehavior(c) {
+    const allModels = { auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) };
+    return `<form id="sbeh" class="studio">
+      <label>Custom instructions<textarea name="custom" maxlength="8000" rows="9" placeholder="${L4('สิ่งที่ Dex ตัวนี้ต้องรู้หรือทำเสมอ', 'What this Dex should always know or do. Kyber adds its own safety rules after yours.')}">${esc(c.custom)}</textarea></label><small id="ccount">${(c.custom || '').length} / 8,000</small>
+      <label>Personality<input name="personality" maxlength="500" value="${esc(c.personality)}" placeholder="For example: a careful editor who explains each change"></label>
+      <div class="pair"><label>Tone<input name="tone" maxlength="80" value="${esc(c.tone)}" placeholder="Plain and friendly"></label><label>Language<input name="language" maxlength="64" value="${esc(c.language)}" placeholder="auto"></label><label>Reply format${sel('format', { text: 'Plain text', markdown: 'Markdown', json: 'JSON' }, c.format)}</label></div>
+      <h2>Model</h2><div class="pair"><label>Model${sel('model', allModels, c.model)}</label><label>Effort${sel('effort', effortOpts(c.model), c.effort, levelsOf(c.model).length ? '' : 'disabled')}</label><label>Temperature<input name="temperature" type="number" min="0" max="1" step="0.05" value="${c.temperature ?? ''}" placeholder="Default"></label></div>
+      <small>${L4('แต่ละโมเดลแสดงเฉพาะระดับที่รองรับ · effort สูงขึ้น = คิดนานและแพงขึ้น', 'Effort sets how long the model thinks before it answers. Higher effort costs more. Each model lists only the levels it supports.')}</small>
+      <h2>Sub-agents</h2><div class="pair"><label>Helpers per run${sel('subagents', { 0: 'Off', 1: '1', 2: '2', 3: '3', 4: '4' }, c.subagents)}</label><label>Daily cap (฿)<input name="budget" type="number" min="1" max="100000" step="1" value="${c.budget}" required></label></div>
+      <small>${L4('ผู้ช่วยชั่วคราวใช้โมเดลและ effort เดียวกับ Dex ทำงานย่อยพร้อมกัน แล้ว Dex รวมผล ค่าใช้นับในเพดานรายวันของ Dex', 'Short-lived helpers on this Dex\'s model and effort. The Dex splits a task, the helpers work on the parts at the same time, then the Dex merges their results. Their cost counts toward this Dex\'s daily cap.')}</small>
+      <h2>Memory</h2>${chk('memoryEnabled', '1', c.memoryEnabled, 'Remember notes between tasks', 'Up to 20 short notes you can read and edit under Rules and memory')}
+      <div class="actions sticky"><button class="primary">Save changes</button></div></form>`;
+  }
+  function sTools(c) {
+    const lib = S.lib || { skills: [], connectors: [] }, apis = S.apis || [];
+    const conn = (lib.connectors || []).map(s => chk('conn', s.id, c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length + ' tools')).join('');
+    const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
+    const apiRows = apis.map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
+    const pv = S.apiPreview;
+    return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}
+      <h2>Connected apps</h2>${conn || empty(L4('ยังไม่มีแอปที่เชื่อม', 'No connected apps yet.') + ' <a class="accent" href="/chat?connectors=1">Connect an app</a>')}
+      <h2>Skills</h2>${skills || empty('No skills yet.')}
+      <h2>Your APIs</h2><p class="small">${L4('อ่านข้อมูลได้ทันที คำขอที่แก้หรือส่งข้อมูลต้องให้คุณอนุมัติทุกครั้ง', 'Reads run right away. Calls that change or send data wait for your approval every time.')} Up to 5 per Dex.</p>${apiRows || empty('No APIs imported yet.')}
+      <div class="actions sticky"><button class="primary">Save tools</button></div></form>
+      <details class="card" ${pv ? 'open' : ''}><summary><b>Import an API</b> · OpenAPI 3.0 or 3.1 JSON</summary><form id="sapi" class="studio">
+        <label>Spec (JSON)<textarea name="spec" rows="6" placeholder='{"openapi":"3.1.0", ...}' required>${esc(S.apiSpec || '')}</textarea></label><label>Server URL (if the spec has more than one)<input name="origin" type="url" placeholder="https://api.example.com" value="${esc(S.apiOrigin || '')}"></label>
+        ${pv ? `<div class="diff"><b>${esc(pv.title || 'API')}</b> · ${esc(pv.origin)}<br>${pv.operations.map(o => `${esc(o.method)} ${esc(o.path)}${o.risk !== 'read' ? ' · asks first' : ''}`).slice(0, 40).join('<br>')}${pv.warnings?.length ? '<br><small>' + pv.warnings.map(esc).join('<br>') + '</small>' : ''}</div>
+          <div class="pair"><label>Name<input name="name" maxlength="60" value="${esc(pv.title || '')}"></label><label>Sign-in${sel('auth', { none: 'None', bearer: 'Bearer token', header: 'API key header' }, 'none')}</label></div><div class="pair"><label>Header name<input name="header" placeholder="X-Api-Key"></label><label>Credential<input name="value" type="password" autocomplete="off" placeholder="Stored encrypted, never shown again"></label></div>
+          <div class="actions"><button class="primary" name="go" value="save">Save API</button>${btn('apiclear', '', 'Start over', 'small')}</div>` : '<div class="actions"><button class="pill" name="go" value="preview">Check spec</button></div>'}
+      </form></details>`;
+  }
+  function sMemory(c) {
+    const notes = S.notes || [], dec = S.decisions || [];
+    const rules = (c.rules || []).map((r, n) => `<div class="row item"><span class="chip">${esc(r.effect === 'allow' ? 'Does alone' : r.effect === 'deny' ? 'Never' : 'Asks first')}</span><span class="grow">${esc(r.tool || r.operation)}${r.server ? ` <small>connection ${r.server}</small>` : ''}</span>${btn('rdel:' + n, 'trash', '', '', 'Remove rule')}</div>`).join('');
+    return `<h2>Rules</h2><p class="small">${L4('กฎของ Dex ตัวนี้ใช้ร่วมกับกฎของทั้ง workspace · Never ชนะเสมอ', 'Rules for this Dex add to your workspace rules. "Never" always wins. Anything irreversible still asks first unless you allow it here.')}</p>${rules || empty('No rules for this Dex yet.')}
+      <form id="srule" class="row studio-inline">${sel('effect', { ask: 'Asks first', allow: 'Does alone', deny: 'Never' }, 'ask')}<input name="tool" maxlength="120" required placeholder="Tool name, for example send_email or *" aria-label="Tool name"><button class="pill">Add rule</button></form>
+      <h2>Memory</h2>${c.memoryEnabled ? '' : `<p class="small">Memory is off for this Dex. Turn it on under Behavior.</p>`}
+      ${notes.map(n => `<div class="row item"><span class="grow">${esc(n.text)}<small>${esc(n.source || 'manual')}</small></span>${btn('ndel:' + n.id + ':' + n.rev, 'trash', '', '', 'Delete note')}</div>`).join('') || empty('No notes yet.')}
+      ${notes.length < 20 ? `<form id="snote" class="row studio-inline"><input name="text" maxlength="240" required placeholder="Add a note this Dex should remember" aria-label="New note"><button class="pill">Add note</button></form>` : ''}
+      <h2>Decision history</h2>${dec.length ? dec.slice(0, 40).map(x => `<div class="row item"><span class="chip">${esc(x.effect)}</span><span class="grow">${esc(x.operation)}${x.target ? ' · ' + esc(String(x.target).slice(0, 80)) : ''}<small>${when(x.at)} · ${esc(x.result || '')}${x.reason ? ' · ' + esc(x.reason) : ''}</small></span>${x.suggestion && c.memoryEnabled ? btn('nsugg:' + x.cardId, 'plus', 'Remember', 'small') : ''}</div>`).join('') : empty('Nothing decided yet.')}`;
+  }
+  function sTriggers() {
+    const h = S.hook || { enabled: false, recent: [] }, subs = S.subs || { events: [], subscriptions: [] }, dels = S.dels || [];
+    return `<h2>Inbound webhook</h2><p class="small">${L4('ให้ระบบอื่นส่งงานหรือข้อมูลเข้ามาที่ Dex นี้ ข้อมูลที่ได้รับถือเป็นข้อมูลเท่านั้น ไม่ใช่คำสั่ง', 'Let another service send work to this Dex. What it sends is treated as data, never as instructions. Up to 10 deliveries a minute, 64 KB each.')}</p>
+      <form id="shook" class="studio">${chk('enabled', '1', h.enabled, 'Accept webhooks')}
+        <div class="pair"><label>Verify with${sel('verify', { signed: 'Kyber signature', github: 'GitHub signature', none: 'Nothing (URL only)' }, h.verify || 'signed')}</label><label>When one arrives${sel('mode', { card: 'Show a card', task: 'Start a task' }, h.mode || 'card')}</label></div>
+        <label>Instruction for each delivery (task mode)<textarea name="instruction" maxlength="2000" rows="3" placeholder="For example: Triage this GitHub issue and draft a reply">${esc(h.instruction || '')}</textarea></label>
+        <div class="actions"><button class="primary">Save webhook</button>${h.enabled ? btn('hrot', '', 'New URL and secret', 'pill') + btn('hdel', 'trash', 'Remove', 'small') : ''}</div></form>
+      ${(h.recent || []).length ? '<h3>Recent deliveries</h3>' + h.recent.map(r => `<div class="row item"><span class="chip">${esc(r.status)}</span><span class="grow small">${when(r.at)}${r.reason ? ' · ' + esc(r.reason) : ''}${r.expired ? ' · payload deleted after 7 days' : ''}</span></div>`).join('') : ''}
+      <h2>Send events</h2><p class="small">${L4('ส่งเหตุการณ์ที่ลงชื่อไว้ไปยัง endpoint ของคุณ', 'Kyber sends signed events to your HTTPS endpoint and retries after 1, 4 and 12 hours.')} <a class="accent" href="/developers?tab=docs">How to verify</a></p>
+      ${subs.subscriptions.map(s => `<div class="row item"><span class="grow">${esc(s.url)}<small>${s.events.map(e => esc(EVENT_NAME[e] || e)).join(', ')}</small></span>${btn('srot:' + s.id, '', 'New secret', 'small')}${btn('sdel:' + s.id, 'trash', '', '', 'Delete subscription')}</div>`).join('') || empty('No subscriptions yet.')}
+      ${subs.subscriptions.length < 5 ? `<form id="ssub" class="studio"><label>Endpoint<input name="url" type="url" required placeholder="https://example.com/kyber-events"></label><div class="ticks">${subs.events.map(e => chk('ev', e, ['task.done', 'card.created'].includes(e), esc(EVENT_NAME[e] || e))).join('')}</div><button class="pill">Add subscription</button></form>` : ''}
+      ${dels.length ? '<h3>Delivery log</h3>' + dels.slice(0, 20).map(x => `<div class="row item"><span class="chip">${esc(x.status)}</span><span class="grow small">${esc(EVENT_NAME[x.type] || x.type)} · ${when(x.at)}${x.http ? ' · HTTP ' + x.http : ''}${x.attempt ? ' · try ' + x.attempt : ''}</span>${x.status === 'failed' ? btn('dretry:' + x.id, '', 'Retry', 'small') : ''}</div>`).join('') : ''}`;
+  }
+  function sVersions() {
+    const v = S.versions || [];
+    return `<p class="small">${L4('ทุกครั้งที่บันทึกจะเก็บเวอร์ชันไว้ ย้อนกลับได้', 'Every save keeps a version. Restoring one saves it again as the newest version.')}</p>` + (v.map(x => `<div class="row item"><span class="chip">v${x.rev}</span><span class="grow">${esc(x.reason || 'edit')}<small>${when(x.at)} · ${esc(x.actor || 'you')}</small></span>${x.rev === S.rev ? '<small>Current</small>' : btn('vback:' + x.rev, '', 'Restore', 'small')}</div>`).join('') || empty('No versions yet.'));
+  }
+  function sTest() {
+    const t = S.test, p = S.preview;
+    return `<form id="stest" class="studio"><label>Sample message<textarea name="sample" rows="4" maxlength="4000" placeholder="Write what you would ask this Dex">${esc(S.sample || '')}</textarea></label>
+      <div class="actions">${btn('tprev', 'file', 'Show the prompt', 'pill')}<button class="primary">Run a test</button></div><small>${L4('ทดสอบเรียกโมเดลจริงหนึ่งครั้ง (คิดเงิน) เครื่องมือเป็นแบบจำลอง ไม่มีอะไรถูกแก้หรือส่งออกไป', 'A test makes one real model call, which is billed. Tools are simulated: nothing is changed or sent.')}</small></form>
+      ${p ? `<h2>Prompt</h2><pre class="code">${esc(p.systemAppend || '')}${p.userText ? '\n\n— message —\n' + esc(p.userText) : ''}</pre>${(p.warnings || []).length ? `<p class="small">${p.warnings.map(esc).join(' · ')}</p>` : ''}` : ''}
+      ${t ? `<h2>Result</h2><div class="card"><p>${text(typeof t.output === 'string' ? t.output : JSON.stringify(t.output, null, 2))}</p><small>${t.cost ? money(t.cost) + ' · ' : ''}${(t.tools || []).map(x => esc(x.name)).join(', ')}${(t.warnings || []).length ? ' · ' + t.warnings.map(esc).join(' · ') : ''}</small></div>` : ''}`;
+  }
+  async function exportDex(id) {
+    try { const card = await api('/dex/' + id + '/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(card, null, 2)], { type: 'application/json' })); a.download = (dexOf(id)?.name || 'dex').replace(/[^\w-]+/g, '-').toLowerCase() + '.dex.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    catch (x) { toast(studioErr(x), 'bad'); }
+  }
+  async function templateSheet() {
+    let items = []; try { items = (await api('/dex/templates')).items; } catch (x) { return toast(studioErr(x), 'bad'); }
+    S = S || {}; S.tpls = items;
+    sheet('Start from a template', `<div class="menu">${items.map((t, n) => btn('tpick:' + n, '', `<span class="mark" style="--tone:#347469">${bot(t.glyph)}</span><span class="grow">${esc(t.title)}<small>${esc(t.description)}</small></span>`, 'wide')).join('')}</div><hr><p class="small">Or bring a Dex someone exported.</p>${btn('importcard', 'file', 'Import a Dex card', 'pill')}`);
+  }
+  async function templateForm(n) {
+    const t = S.tpls[n]; let conns = [];
+    if (t.fields.some(f => f.type === 'connector')) conns = (await api('/dex/library').catch(() => ({ connectors: [] }))).connectors || [];
+    sheet(esc(t.title), `<p>${esc(t.description)}</p><form id="tplf" data-n="${n}">${t.fields.map(f => `<label>${esc(f.label)}${f.type === 'connector' ? sel('v_' + f.key, Object.fromEntries(conns.map(c => [c.id, c.name || 'Connection ' + c.id])), '', 'required') : f.type === 'boolean' ? `<input type="checkbox" name="v_${esc(f.key)}" value="1">` : f.options?.length ? sel('v_' + f.key, Object.fromEntries(f.options.map(o => [o, o])), '') : `<input name="v_${esc(f.key)}" type="${f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text'}" ${f.required ? 'required' : ''} maxlength="300">`}</label>`).join('')}<p class="small" id="tple" role="alert"></p><button class="primary">Create Dex</button></form>`);
   }
 
   // ---------- data ----------
@@ -564,12 +708,37 @@ PAGES.dex = async function dexPage() {
       case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); $w('#compose input')?.focus(); return; } const v0 = draft.trim(); draft = ''; return act(() => api('/dex/' + i + '/run', { method: 'POST', body: { text: v0 } }), tab === 'Tasks' ? 'Task added' : ''); }
       case 'mention': { const d = dexOf(i); draft = draft.slice(0, draft.lastIndexOf('@')) + '@' + d.name + ' '; render(true); const inp = $w('#compose input'); inp?.focus(); inp?.setSelectionRange(draft.length, draft.length); return; }
       case 'work-open': { const w = made.items[i]; if (w.url) { location.href = w.url; return; } sheet(esc(w.title), `<p class="small">${w.dex_id ? 'Made by ' + name(w.dex_id) + ' · ' : ''}${when(w.at)}</p><p>${text(w.body)}</p>`); return; }
+      case 'studio': dlg()?.open && dlg().close(); S = null; cur = i; pageV = 'studio'; editing = null; render(); return studioLoad(i);
+      case 'ssec': S.once = null; S.test = null; S.preview = null; return studioSec(v);
+      case 'sonce': S.once = null; render(true); return;
+      case 'scopy': try { await navigator.clipboard.writeText(S.once.rows[i][1]); toast('Copied'); } catch { toast('Select the text and copy it', 'bad'); } return;
+      case 'sexport': return exportDex(S.id);
+      case 'export': return exportDex(i);
+      case 'dup': { dlg().close(); try { const r = await api('/dex/' + i + '/duplicate', { method: 'POST' }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } }); toast('Duplicated. The copy starts paused.'); return show({ cur: c.id }); } catch (x) { return toast(studioErr(x), 'bad'); } }
+      case 'apidel': if (!confirm(L4('ลบ API นี้? Dex ที่ใช้จะเรียกไม่ได้อีก', 'Remove this API? Dexes that use it can no longer call it, and its pending calls are cancelled.'))) return; try { await api('/dex/apis/' + i, { method: 'DELETE' }); toast('Removed'); } catch (x) { toast(studioErr(x), 'bad'); } { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; } } return studioSec('tools');
+      case 'apiclear': S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; render(true); return;
+      case 'rdel': { const rules = S.c.rules.filter((_, n) => n !== i); return studioSave({ rules }, 'Rule removed'); }
+      case 'ndel': { const [nid, rev] = v.split(':').map(Number); try { await api(`/dex/${S.id}/memory/${nid}`, { method: 'DELETE', body: { rev } }); toast('Deleted'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory'); }
+      case 'nsugg': try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { cardId: i } }); toast('Remembered'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory');
+      case 'hrot': if (!confirm(L4('URL เดิมจะใช้ไม่ได้ทันที', 'The current URL stops working right away. Continue?'))) return; try { const r = await api(`/dex/${S.id}/hook/rotate`, { method: 'POST' }); S.once = { title: 'New webhook URL and secret', rows: [['URL', r.url], ['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'hdel': if (!confirm('Remove the webhook? Its URL stops working.')) return; try { await api(`/dex/${S.id}/hook`, { method: 'DELETE' }); toast('Removed'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'srot': try { const r = await api(`/dex/${S.id}/subscriptions/${i}/rotate`, { method: 'POST' }); S.once = { title: 'New signing secret', rows: [['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'sdel': if (!confirm('Delete this subscription? Pending deliveries are cancelled.')) return; try { await api(`/dex/${S.id}/subscriptions/${i}`, { method: 'DELETE' }); toast('Deleted'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'dretry': try { await api(`/dex/${S.id}/deliveries/${v}/retry`, { method: 'POST' }); toast('Queued again'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'vback': { const send = confirm => api(`/dex/${S.id}/rollback`, { method: 'POST', body: { baseRev: S.rev, rev: i, ...(confirm ? { confirm: true } : {}) } });
+        try { await send(false); } catch (x) { if (x.data?.field !== 'confirm') { toast(studioErr(x), 'bad'); return; } if (!confirm(L4('เวอร์ชันนี้เปลี่ยนสิ่งที่ Dex ทำเองได้ ยืนยันย้อนกลับ?', 'This version changes what the Dex may do on its own (tools, rules or connections). Restore it anyway?'))) return; try { await send(true); } catch (y) { toast(studioErr(y), 'bad'); return; } }
+        toast('Restored version ' + i); return studioLoad(S.id, 'versions'); }
+      case 'tprev': { const f = $w('#stest'); S.sample = f?.elements.sample.value || ''; b.disabled = true; try { S.preview = await api('/dex/studio/preview', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: S.sample } }); } catch (x) { toast(studioErr(x), 'bad'); } render(true); return; }
+      case 'tpls': return templateSheet();
+      case 'tpick': return templateForm(i);
+      case 'importcard': sheet('Import a Dex card', `<form id="impf"><label>Dex card file<input type="file" name="file" accept="application/json,.json"></label><label>Or paste it<textarea name="card" rows="6" placeholder='{"schema":"kyber.dex/1", ...}'></textarea></label><p class="small">${L4('Dex ที่นำเข้าเริ่มแบบหยุดไว้ ตรวจก่อนเปิดใช้', 'Imported Dexes start paused so you can check them first. Cards never carry secrets, history or memory.')}</p><p class="small" id="impe" role="alert"></p><button class="primary">Import</button></form>`); return;
       case 'glyph': case 'color': { const f = $w('#builder').elements; f[a].value = v; b.parentElement.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el === b)); html('#sample', bot(f.glyph.value)); $w('#sample').style.setProperty('--tone', f.color.value); $w('#marks').querySelectorAll('.mark').forEach(m => m.style.setProperty('--tone', f.color.value)); return; }
     }
   });
   root.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'search') { query = t.value; html('#files', files()); }
+    if (t.name === 'custom' && t.closest('#sbeh')) html('#ccount', t.value.length + ' / 8,000');
     if (t.matches('#compose input')) {
       draft = t.value; const at = draft.lastIndexOf('@'), suf = at < 0 ? null : draft.slice(at + 1).toLowerCase();
       html('#mentions', suf == null || /\s\S*\s/.test(draft.slice(at)) ? '' : order().filter(d => d.id !== cur && d.name.toLowerCase().startsWith(suf)).map(d => btn('mention:' + d.id, '', mark(d.id) + esc(d.name), 'wide')).join(''));
@@ -580,6 +749,7 @@ PAGES.dex = async function dexPage() {
     if (t.id === 'maker') { maker = +t.value; html('#files', files()); }
     if (t.dataset.machine) { const v = t.value, c = !v ? null : v === 'desktop' ? { place: 'desktop' } : { place: 'cloud', project_id: +v.split(':')[1] }; t.disabled = true;
       api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { toast('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => toast(x.message, 'bad')).finally(() => { t.disabled = false; }); }
+    if (t.name === 'model' && t.closest('#sbeh')) { const e = t.form.elements.effort, keep = e.value, o = effortOpts(t.value); e.innerHTML = Object.entries(o).map(([k, x]) => `<option value="${k}" ${k === keep ? 'selected' : ''}>${x}</option>`).join(''); e.disabled = Object.keys(o).length < 2; }
     if (t.name === 'watchsel') { const v = t.value; for (const [id, on] of [['url', v === 'url'], ['gh', v === 'github'], ['focus', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); inp.disabled = !on; if (id !== 'focus') inp.required = on; } }
   });
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
@@ -593,6 +763,38 @@ PAGES.dex = async function dexPage() {
       try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); toast(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
     }
+    if (f.id === 'sbeh') { const sb = f.querySelector('button.primary'); sb.disabled = true;
+      const patch = { custom: v.custom, personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, subagents: +v.subagents, budget: +v.budget, memoryEnabled: !!v.memoryEnabled };
+      await studioSave(patch); sb.disabled = false; return; }
+    if (f.id === 'stools') { const fd = new FormData(f), lib = S.lib || { connectors: [] };
+      const connectors = fd.getAll('conn').map(Number).map(id => S.c.connectors.find(x => x.id === id) || { id, tools: lib.connectors.find(x => x.id === id)?.tools || [] });
+      const api0 = fd.getAll('api').map(Number); if (api0.length > 5) return toast('Pick up to 5 APIs for one Dex.', 'bad');
+      return studioSave({ tools: fd.getAll('tool'), connectors, skills: fd.getAll('skill'), api: api0 }, 'Tools saved'); }
+    if (f.id === 'sapi') { const go = e.submitter?.value || 'preview', sb = e.submitter; if (sb) sb.disabled = true; S.apiSpec = v.spec; S.apiOrigin = v.origin;
+      try {
+        if (go === 'preview' || !S.apiPreview) S.apiPreview = await api('/dex/apis/preview', { method: 'POST', body: { spec: v.spec, ...(v.origin ? { origin: v.origin } : {}) } });
+        else { const auth = v.auth === 'none' ? { type: 'none' } : { type: v.auth, value: v.value, ...(v.auth === 'header' ? { header: v.header } : {}) };
+          const r = await api('/dex/apis', { method: 'POST', body: { spec: v.spec, origin: S.apiPreview.origin, hash: S.apiPreview.hash, name: v.name || S.apiPreview.title || 'API', auth } });
+          S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; toast('API saved');
+          if (S.c.api.length < 5) await studioSave({ api: [...S.c.api, r.id] }, 'API saved and turned on for this Dex'); }
+      } catch (x) { toast(studioErr(x), 'bad'); }
+      return studioSec('tools'); }
+    if (f.id === 'srule') return studioSave({ rules: [...(S.c.rules || []), { effect: v.effect, tool: v.tool.trim() }] }, 'Rule added');
+    if (f.id === 'snote') { try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { text: v.text.trim() } }); toast('Note added'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory'); }
+    if (f.id === 'shook') { try { const r = await api(`/dex/${S.id}/hook`, { method: 'PUT', body: { enabled: !!v.enabled, verify: v.verify, mode: v.mode, instruction: v.instruction } }); if (r.url) S.once = { title: 'Webhook URL and secret', rows: [['URL', r.url], ...(r.verify === 'none' ? [] : [['Signing secret', r.secret]])] }; toast('Webhook saved'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers'); }
+    if (f.id === 'ssub') { try { const r = await api(`/dex/${S.id}/subscriptions`, { method: 'POST', body: { url: v.url, events: new FormData(f).getAll('ev') } }); S.once = { title: 'Signing secret for ' + r.url, rows: [['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers'); }
+    if (f.id === 'stest') { const sb = f.querySelector('button.primary'); sb.disabled = true; sb.textContent = 'Running…'; S.sample = v.sample;
+      try { S.test = await api('/dex/studio/test', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: v.sample } }); } catch (x) { toast(studioErr(x), 'bad'); }
+      render(true); return; }
+    if (f.id === 'tplf') { const t = S.tpls[+f.dataset.n], values = {}, sb = f.querySelector('button.primary'); sb.disabled = true;
+      for (const fl of t.fields) { const x = v['v_' + fl.key]; values[fl.key] = fl.type === 'boolean' ? !!x : fl.type === 'number' || fl.type === 'connector' ? +x : String(x || '').trim(); }
+      try { const r = await api('/dex/templates/' + t.slug, { method: 'POST', body: { version: t.version, values, activate: true } }); toast('Dex created'); return show({ cur: r.id, tab: 'Chat' }); }
+      catch (x) { $w('#tple').textContent = (FIELD_MSG[x.data?.field] || (x.data?.field ? 'Check "' + (t.fields.find(fl => fl.key === x.data.field)?.label || x.data.field) + '".' : x.message)); sb.disabled = false; } return; }
+    if (f.id === 'impf') { const sb = f.querySelector('button.primary'); sb.disabled = true;
+      try { const raw = f.elements.file.files[0] ? await f.elements.file.files[0].text() : v.card; let card; try { card = JSON.parse(raw); } catch { throw new Error('card'); }
+        const r = await api('/dex/import', { method: 'POST', body: { card } }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } });
+        dlg().close(); toast(r.unresolved?.length ? 'Imported. Some parts need you: ' + r.unresolved.map(u => u.name).join(', ') : 'Imported. It starts paused.'); return show({ cur: c.id }); }
+      catch (x) { $w('#impe').textContent = studioErr(x); sb.disabled = false; } return; }
     if (f.id === 'note') { dlg().close(); return act(() => api('/dex/item/' + f.dataset.id, { method: 'POST', body: { action: 'back', text: v.note } }), 'Sent back'); }
     if (f.id === 'planf') {
       readPlan(); const sb = f.querySelector('button.primary'); sb.disabled = true;
