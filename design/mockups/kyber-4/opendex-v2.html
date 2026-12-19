@@ -80,7 +80,8 @@ aside{width:252px;overflow:auto}
 aside nav{flex:1}
 aside .wide{margin:3px 0}
 .account{border-top:1px solid var(--line);padding:16px 8px;border-radius:0}
-.mark{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone,var(--body));color:white;flex:none}
+.mark .bot{width:100%;height:100%;stroke:none}
+.mark{display:inline-grid;overflow:hidden;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone,var(--body));color:white;flex:none}
 .dot{display:inline-block;width:7px;height:7px;background:var(--sun);border-radius:50%}
 .live{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent);margin:0 5px}
 #title{min-width:0;max-width:26vw}
@@ -268,7 +269,26 @@ const icon=k=>k?'<svg aria-hidden="true" viewBox="0 0 24 24" style="'+(k==='disl
 const logo='<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>'
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(a,k,t='',c='',label='')=>`<button type="button" data-act="${a}" class="${c}" ${label?'title="'+esc(label)+'" aria-label="'+esc(label)+'"':''}>${icon(k)}${t}</button>`
-const glyphs={web:'Globe',code:'Code',feather:'Feather',bolt:'Bolt'}
+const botEyes={
+ web:'<circle cx="12.6" cy="17" r="1.9"/><circle cx="19.4" cy="17" r="1.9"/>',
+ code:'<path d="M14 14.6 11.6 17l2.4 2.4M18 14.6l2.4 2.4-2.4 2.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+ feather:'<path d="M10.8 17.6q1.8-2.2 3.6 0M17.6 17.6q1.8-2.2 3.6 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+ bolt:'<rect x="10.8" y="15.8" width="3.6" height="2.4" rx="1.2"/><rect x="17.6" y="15.8" width="3.6" height="2.4" rx="1.2"/>',
+ spark:'<circle cx="12.6" cy="17.4" r="1.7"/><circle cx="19.4" cy="17.4" r="1.7"/><path d="M10.6 14.4l3.4.6M21.4 14.4l-3.4.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>',
+ book:'<circle cx="12.6" cy="17" r="1.3"/><circle cx="19.4" cy="17" r="1.3"/><circle cx="12.6" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="19.4" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M15.5 17h1" stroke="#fff" stroke-width="1.2"/>',
+ photo:'<circle cx="12.4" cy="17" r="2.9" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="12.4" cy="17" r="1.1"/><circle cx="19.6" cy="17" r="1.6"/>',
+ grid:'<circle cx="12.6" cy="17" r="1.7"/><circle cx="19.4" cy="17" r="1.7"/>'}
+const botTop={
+ web:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>',
+ code:'<path d="M13 9l-1.6-3.6M19 9l1.6-3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.2" cy="4.8" r="1.4" fill="#fff"/><circle cx="20.8" cy="4.8" r="1.4" fill="#fff"/>',
+ feather:'<path d="M6.2 16a9.8 9.8 0 0 1 19.6 0" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="3.6" y="14" width="3.4" height="6" rx="1.4" fill="#fff"/><rect x="25" y="14" width="3.4" height="6" rx="1.4" fill="#fff"/>',
+ bolt:'<path d="M17 2.6 13.6 7.4h2.8L15 10.4l3.6-5h-2.8z" fill="#fff"/>',
+ spark:'<path d="M16 2.4l1.1 2.4 2.4 1.1-2.4 1.1L16 9.4l-1.1-2.4-2.4-1.1 2.4-1.1z" fill="#fff"/>',
+ book:'<path d="M16 9V6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 5.6h7.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+ photo:'<path d="M9 10.2c0-3.4 3.2-5.6 7.4-5.6 3.6 0 6.6 1.8 6.6 4.4l-1.2 1.2z" fill="#fff"/><circle cx="21.4" cy="5.8" r="1.1" fill="#fff"/>',
+ grid:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>'}
+const bot=k=>`<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${botTop[k]||botTop.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${botEyes[k]||botEyes.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`
+const glyphs={web:'Globe',code:'Code',feather:'Feather',bolt:'Bolt',spark:'Lead',book:'Reader',photo:'Artist'}
 const colors={'#347469':'Pine','#526697':'Slate','#855890':'Plum','#926731':'Ochre'}
 Object.assign(paths,{
  computer:'M2 4h20v13H2zM8 21h8M12 17v4',
@@ -312,7 +332,7 @@ html('#theme',icon('moon'))
 let id=0,tab='Chat',page='',decision='',finding='',more=false,grid=false,filter='All types',sort='Recent',query='',search=false,online=true,cloud=false,template=0,first=false,model='Auto',brief='08:00',quiet='22:00',checks=true,apps=['GitHub','Gmail','Google Sheets'],rules=['Publish changes','Send messages'],draft='',address=null
 const messages=[],jobs=[]
 const name=i=>i<0?'All Dexes':esc(dex[i].name)
-const mark=i=>i<0?'<span class="mark">'+icon('grid')+'</span>':`<span class="mark" style="--tone:${dex[i].color}">${icon(dex[i].glyph)}</span>`
+const mark=i=>i<0?'<span class="mark">'+icon('grid')+'</span>':`<span class="mark" style="--tone:${dex[i].color}">${bot(dex[i].glyph)}</span>`
 const matches=i=>id<0||id===i
 const capped=i=>i>=0&&dex[i].spent>=dex[i].cap
 const status=i=>capped(i)?"Over today's cap":dex[i].status
@@ -458,7 +478,7 @@ function usage(){
  <h2>This week</h2>${[['Messages','Chats and tasks you asked for','฿49'],['Check-ins','When a Dex contacted you first','฿18'],['Morning briefs','Daily summaries','฿12'],['Watching','Website checks use no model','Free']].map(([t,r,c])=>'<div class="row item"><div class="grow">'+t+'<small>'+r+'</small></div>'+c+'</div>').join('')}`
 }
 function templates(){
- return '<div class="actions templates">'+seeds.map(([n,g,k,c],i)=>btn('seed:'+i,'','<span class="mark" style="--tone:'+c+'">'+icon(k)+'</span>'+n,'choice '+(page==='New Dex'&&template===i?'on':''))).join('')+'</div>'
+ return '<div class="actions templates">'+seeds.map(([n,g,k,c],i)=>btn('seed:'+i,'','<span class="mark" style="--tone:'+c+'">'+bot(k)+'</span>'+n,'choice '+(page==='New Dex'&&template===i?'on':''))).join('')+'</div>'
 }
 function welcome(){
  return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1><p>Start with one Dex. It can watch your site or apps while you’re away and bring you a morning brief. You decide what goes live.</p><h2>Choose a starting point</h2>${templates()}</div>`
@@ -473,8 +493,8 @@ function builder(){
  const chosen=model==='Auto'&&template!==4&&!dex[0].custom?dex[template].model:model
  return back()+'<h1>New Dex</h1>'+templates()+`<form id="builder">
  ${field('Name','name',template===4?'':n,'text','maxlength="32" pattern=".*\\S.*"')}
- <p class="small">Mark and colour</p><div class="actions" id="marks">${Object.entries(glyphs).map(([key,v])=>btn('glyph:'+key,key,'','choice',v).replace('<button','<button aria-pressed="'+(key===k)+'"')).join('')}<input type="hidden" name="glyph" value="${k}"><input type="hidden" name="color" value="${c}"></div>
- <div class="actions" style="margin-top:8px">${Object.entries(colors).map(([key,v])=>btn('color:'+key,'','<span class="mark" style="--tone:'+key+'"></span>','choice',v).replace('<button','<button aria-pressed="'+(key===c)+'"')).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${c}">${icon(k)}</span></div>
+ <p class="small">Bot and colour</p><div class="actions" id="marks">${Object.entries(glyphs).map(([key,v])=>btn('glyph:'+key,'','<span class="mark" style="--tone:'+c+'">'+bot(key)+'</span>','choice',v).replace('<button','<button aria-pressed="'+(key===k)+'"')).join('')}<input type="hidden" name="glyph" value="${k}"><input type="hidden" name="color" value="${c}"></div>
+ <div class="actions" style="margin-top:8px">${Object.entries(colors).map(([key,v])=>btn('color:'+key,'','<span class="mark" style="--tone:'+key+'"></span>','choice',v).replace('<button','<button aria-pressed="'+(key===c)+'"')).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${c}">${bot(k)}</span></div>
  ${field('Goal','goal',g)}${select('Watches','watch',['Website URL','Kyber Site',...apps],w)}<div id="focus">${field(w==='Website URL'?'Website URL':'Focus','focus',f,w==='Website URL'?'url':'text')}</div>
  <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${check('Read updates',true)+check('Prepare drafts',true)+check('Run tests',false)}</div><div><b>Asks first</b>${check('Change files',true)+check('Open a pull request',true)}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
  ${select('Model','model',models,chosen)}<small id="hint">${hints[chosen]}</small>
@@ -594,7 +614,7 @@ document.addEventListener('click',e=>{
  case 'glyph':case 'color':{
  const f=$('#builder').elements;f[a].value=v
  b.parentElement.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===b))
- html('#sample',icon(f.glyph.value));$('#sample').style.setProperty('--tone',f.color.value);return}
+ html('#sample',bot(f.glyph.value));$('#sample').style.setProperty('--tone',f.color.value);return}
  }
  render(true)
  if(a==='search'&&search)$('#search').focus()
