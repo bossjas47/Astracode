@@ -25,6 +25,17 @@ function planBuys(p) { // แตก compare เป็นคู่ [ตัวเ�
   }
   return out;
 }
+// การ์ดแพลนตอนล็อกอินแล้ว: หน้าตาเดียวกับ design/mockups/kyber-4/pricing.html (การ์ด 5 ใบ + ตาราง For heavy use) · ปุ่ม Choose เลือกแพลนแล้วเลื่อนไปกล่องชำระเงิน
+function planCards(list, sel, period = 'month') {
+  const byP = (a, b) => a.price - b.price, all = [...list].sort(byP), feat = all.find(p => p.featured);
+  let cards = all.slice(0, 5); if (feat && !cards.includes(feat)) cards = [...cards.slice(0, 4), feat];
+  if (feat) cards = [feat, ...cards.filter(p => p !== feat)];
+  const heavy = all.filter(p => !cards.includes(p));
+  const pick = (h, p) => h.replace(/<a class="(k-btn[^"]*|k-icon-btn)" href="[^"]*"/, `<button type="button" class="$1${sel === p.id ? ' primary' : ''}" data-plan="${p.id}"`).replace(/<\/a>(<\/article>|<\/td><\/tr>)$/, '</button>$1').replace('class="k-plan', `class="k-plan${sel === p.id ? ' k4-sel' : ''}`).replace(`>Choose ${esc(p.name)}</button>`, `>${sel === p.id ? 'Selected' : 'Choose ' + esc(p.name)}</button>`);
+  return `<div class="k4 k4-pricing k4-inshop"><div class="plans"><div class="plan-grid${cards.length < 5 ? ' k4-few' : ''}">${cards.map(p => pick(k4Plan(p, period).trim(), p)).join('')}</div>
+    <p class="plan-note">${k4i('info')}${L4('ทุกโมเดลในแพลนใช้ลิมิตก้อนเดียวกัน โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า', 'All models in a plan share one limit. Stronger models use it faster.')}</p>
+    ${heavy.length ? `<section class="heavy" aria-labelledby="k4HeavyIn"><h2 id="k4HeavyIn">For heavy use</h2>${k4PlanTable(heavy, period, 'Heavy use plans').replace(/<tr><th scope="row">[\s\S]*?<\/tr>/g, m => { const p = heavy.find(x => m.includes(`/plans?plan=${x.id}"`) || m.includes(encodeURIComponent('/plans?plan=' + x.id))); return p ? pick(m, p) : m; })}</section>` : ''}</div></div>`;
+}
 // แถวแพลนแบบเดิม (หน้าเลือกแพลน + ชำระเงินตอนล็อกอินแล้ว)
 function planLadder(list, { sel, period = 'month', shop = false } = {}) {
   const L = L4, promo = p => p.price > 0 && !p.once && promoOn(), xf = p => promo(p) ? Math.round(p.x_free * site.promo.xweek) : p.x_free;
@@ -134,7 +145,7 @@ async function plansPage() {
       ${tab === 'packs' ? packsHTML() : tab === 'plan' ? `
         ${aud === 'team' ? '<p class="muted" style="text-align:center;margin:-4px 0 16px">แพ็กเกจเดียว ใช้ร่วมกันหลายคน ซื้อแล้วคุณเป็นหัวหน้าทีม เชิญสมาชิกได้ที่หน้าบัญชี</p>' : ''}
         
-        <div class="k4-buy${p ? ' on' : ''}"><div class="k4-buy-l"><div class="k6 k7">${planLadder(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1) && (period === 'month' || x.price_year > 0)), { sel, period, shop: true })}</div></div>
+        <div class="k4-buy${p ? ' on' : ''}"><div class="k4-buy-l">${planCards(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1) && (period === 'month' || x.price_year > 0)), sel, period)}</div>
         ${p ? `<div class="card pay k4-paycard" id="pay">${renewSub && renewSub.plan_id === p.id ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : ''}<div class="k4-pay-h"><div class="k4-pay-n">${esc(p.name)} · ${period === 'year' ? '1 ปี' : (p.days || 30) + ' วัน'}</div>
           <div class="price">${coupon?.discount ? `<s class="muted" style="font-size:20px">${fmtPlanPrice(priceOf(p))}</s> ` : ''}${fmtPlanPrice(total)}${getCur() === 'USD' && total > 0 ? `<div class="muted" style="font-size:13px;margin-top:4px">ยอดโอน PromptPay: ฿${baht(total)}</div>` : ''}</div></div>${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
           <form id="cf" class="row" style="max-width:400px;margin:0 auto;flex-wrap:nowrap"><input name="code" placeholder="โค้ดคูปอง" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">Apply</button></form>

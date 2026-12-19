@@ -6741,3 +6741,14 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is([data-page=chat], [data-page=cowork]) .main .empty .stat { font: 400 42px/1.15 var(--serif4, Georgia, serif) !important; letter-spacing: -.035em !important; margin-bottom: 26px; }
 :is([data-page=chat], [data-page=cowork]) .main :is(.empty, .cw-hello) .mode-seg { display: none !important; }
 @media (max-width: 840px) { :is([data-page=chat], [data-page=cowork]) .main .empty { margin-top: 6vh !important; } :is([data-page=chat], [data-page=cowork]) .main .empty .stat { font-size: 34px !important; } }
+/* plans page when signed in: the plan cards and heavy-use table from design/mockups/kyber-4/pricing.html, inside the shop layout */
+.k4.k4-inshop { background: none; padding: 0; margin: 0 0 20px; min-height: 0; }
+.k4.k4-inshop .plans { padding: 0; background: none; border: 0; margin: 0; }
+.k4.k4-inshop .plan-grid { margin: 0; }
+.k4.k4-inshop .plan-note { display: flex; gap: 10px; align-items: flex-start; margin: 18px 4px 0; }
+.k4.k4-inshop .heavy { margin-top: 40px; } .k4.k4-inshop .heavy h2 { margin: 0 0 14px; }
+.k4.k4-inshop .k-plan.k4-sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.k4.k4-inshop button.k-btn, .k4.k4-inshop button.k-icon-btn { cursor: pointer; font-family: inherit; }
+.k4.k4-inshop button.k-icon-btn { display: inline-grid; place-items: center; color: inherit; }
+.k4.k4-inshop button.k-icon-btn.primary { background: var(--porcelain); color: var(--obsidian); }
+.k4.k4-inshop button.k-icon-btn { border: 1px solid var(--line-hi, var(--steel)); background: var(--surface, var(--carbon)); color: var(--ink, var(--porcelain)); padding: 0; } .k4.k4-inshop button.k-icon-btn svg { width: 18px; height: 18px; display: block; }
