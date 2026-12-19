@@ -11,7 +11,7 @@ import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
 
 export const SITE_DEFAULT = 3, SITE_VERS = 5, SITE_FILES = 300, SITE_FILE_MAX = 10e6, SITE_TOTAL = 25e6, FORM_MAX = 10e3, SITE_REPORT_ALERT = 3;
 export const SITE_TABLES = [
-  "CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0, live_ver INTEGER, status TEXT NOT NULL DEFAULT 'live', reports INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ai_on INTEGER, ai_model INTEGER, ai_day INTEGER, db_public TEXT)",
+  "CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0, live_ver INTEGER, status TEXT NOT NULL DEFAULT 'live', reports INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ai_on INTEGER, ai_model INTEGER, ai_day INTEGER, db_public TEXT, preview TEXT)",
   'CREATE INDEX IF NOT EXISTS sites_user ON sites(user_id)',
   'CREATE TABLE IF NOT EXISTS site_versions (site_id INTEGER NOT NULL, ver INTEGER NOT NULL, files TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (site_id, ver))',
   'CREATE TABLE IF NOT EXISTS site_forms (id INTEGER PRIMARY KEY AUTOINCREMENT, site_id INTEGER NOT NULL, data TEXT NOT NULL, seen INTEGER, created_at INTEGER NOT NULL)',
@@ -109,9 +109,35 @@ async function publishVersion(env, u, site) {
   return { ver, files: files.length, size };
 }
 
+// พรีวิว: สร้างจากต้นทางปัจจุบันแต่ไม่แตะเว็บจริง · เปิดที่ /s/<ชื่อ>~<token>/ (ลิงก์เดาไม่ได้ · ไม่ถูก index) · เก็บได้หนึ่งพรีวิวต่อเว็บ
+// OpenDex ใช้หลังแก้ต้นทางให้ แล้วถามเจ้าของก่อนเผยแพร่จริง (sitePublish)
+const previewOf = s => { try { return JSON.parse(s.preview || 'null'); } catch { return null; } };
+async function dropPreview(env, site) {
+  const pv = previewOf(site); if (!pv) return;
+  const keys = (pv.files || []).map(p => `sites/${site.id}/pv/${pv.tok}/${p}`); if (keys.length) await env.SLIPS.delete(keys).catch(() => {});
+  await env.DB.prepare('UPDATE sites SET preview=NULL WHERE id=?').bind(site.id).run();
+}
+export async function sitePreview(env, u, site) {
+  site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(site.id, u.id).first(); if (!site) throw new Error('ไม่พบเว็บ');
+  const tok = [...crypto.getRandomValues(new Uint8Array(5))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const { files } = buildFiles(await sourceFiles(env, u, site.src, site.src_id), `${site.slug}~${tok}`);
+  await dropPreview(env, site);
+  await Promise.all(files.map(f => env.SLIPS.put(`sites/${site.id}/pv/${tok}/${f.path}`, f.bytes, { httpMetadata: { contentType: mimeOf(f.path) } })));
+  await env.DB.prepare('UPDATE sites SET preview=? WHERE id=?').bind(JSON.stringify({ tok, files: files.map(f => f.path), at: Date.now() }), site.id).run();
+  return { tok, path: `/s/${site.slug}~${tok}/` };
+}
+export async function sitePublish(env, u, siteId) {
+  const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(siteId, u.id).first(); if (!site) throw new Error('ไม่พบเว็บ');
+  if (site.status === 'banned') throw new Error('เว็บนี้ถูกระงับโดยผู้ดูแล');
+  if (!await siteQuota(env, u)) throw new Error('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน');
+  const r = await publishVersion(env, u, site); await dropPreview(env, site).catch(() => {});
+  return r;
+}
+
 async function wipe(env, site) {
   const vers = (await env.DB.prepare('SELECT ver, files FROM site_versions WHERE site_id=?').bind(site.id).all()).results;
   for (const o of vers) { const keys = JSON.parse(o.files || '[]').map(p => `sites/${site.id}/${o.ver}/${p}`); if (keys.length) await env.SLIPS.delete(keys).catch(() => {}); }
+  await dropPreview(env, site).catch(() => {});
   await env.DB.batch(['site_versions', 'site_forms', 'site_views', 'site_data'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE site_id=?`).bind(site.id)).concat(env.DB.prepare('DELETE FROM sites WHERE id=?').bind(site.id)));
   await dropMeta(site.slug);
 }
@@ -213,10 +239,11 @@ async function siteMeta(env, slug) {
 }
 
 export async function siteServe(req, env, ctx, url, path, M) {
-  const m = path.match(/^\/s\/([a-z0-9-]{3,40})(\/.*)?$/); if (!m) return null;
-  const slug = m[1]; let rest = m[2];
-  if (rest === undefined) return new Response(null, { status: 301, headers: { location: `/s/${slug}/` + url.search } }); // ให้ลิงก์แบบ relative ในเว็บใช้ได้
+  const m = path.match(/^\/s\/([a-z0-9-]{3,40})(?:~([a-f0-9]{10}))?(\/.*)?$/); if (!m) return null;
+  const slug = m[1], tok = m[2]; let rest = m[3];
+  if (rest === undefined) return new Response(null, { status: 301, headers: { location: `/s/${slug}${tok ? '~' + tok : ''}/` + url.search } }); // ให้ลิงก์แบบ relative ในเว็บใช้ได้
   if (!env.SLIPS) return page(503, 'ยังไม่พร้อม', 'ระบบเก็บไฟล์ยังไม่พร้อม');
+  if (tok) return previewServe(env, slug, tok, rest, M);
   const meta = await siteMeta(env, slug);
   if (!meta || !meta.ver) return page(404, 'ไม่พบเว็บนี้', 'ลิงก์อาจผิด หรือเจ้าของลบเว็บไปแล้ว');
   if (meta.status === 'banned') return page(451, 'เว็บนี้ถูกระงับ', 'เว็บนี้ถูกปิดเพราะผิดเงื่อนไขการใช้งาน');
@@ -245,6 +272,22 @@ export async function siteServe(req, env, ctx, url, path, M) {
   return new Response(M === 'HEAD' ? null : obj.body, { status, headers: h });
 }
 
+async function previewServe(env, slug, tok, rest, M) {
+  if (M !== 'GET' && M !== 'HEAD') return page(405, 'พรีวิว', 'หน้าพรีวิวส่งฟอร์มไม่ได้ ทดสอบฟอร์มบนเว็บจริงหลังเผยแพร่');
+  const s = await env.DB.prepare('SELECT id, status, preview FROM sites WHERE slug=?').bind(slug).first().catch(() => null), pv = s && previewOf(s);
+  if (!pv || pv.tok !== tok || s.status === 'banned') return page(404, 'ไม่พบพรีวิวนี้', 'พรีวิวนี้ถูกเผยแพร่หรือแทนที่ไปแล้ว');
+  try { rest = decodeURIComponent(rest); } catch { return page(400, 'ลิงก์ไม่ถูกต้อง', ''); }
+  rest = rest.replace(/^\/+/, ''); if (rest.includes('..')) return page(400, 'ลิงก์ไม่ถูกต้อง', '');
+  const pre = `sites/${s.id}/pv/${tok}/`, tries = !rest || rest.endsWith('/') ? [rest + 'index.html'] : /\.[a-z0-9]{1,12}$/i.test(rest) ? [rest] : [rest, rest + '.html', rest + '/index.html'];
+  let obj = null, hit = ''; for (const t of tries) { obj = await env.SLIPS.get(pre + t); if (obj) { hit = t; break; } }
+  if (!obj) return page(404, 'ไม่พบหน้านี้', 'ไม่มีหน้านี้ในพรีวิว');
+  const h = { 'content-type': mimeOf(hit), 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+  if (!/\.html?$/i.test(hit)) return new Response(M === 'HEAD' ? null : obj.body, { headers: h });
+  let html = await obj.text(); const tag = '<div style="position:fixed;left:8px;bottom:8px;z-index:2147483647;font:12px/1 system-ui,sans-serif;background:#c3441e;color:#fff;padding:6px 9px;border-radius:999px">Preview · not live yet</div>';
+  html = (/<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, x => x + STORAGE_SHIM + COOKIE_SHIM) : STORAGE_SHIM + COOKIE_SHIM + html);
+  html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, tag + '</body>') : html + tag;
+  return new Response(M === 'HEAD' ? null : html, { headers: h });
+}
 async function countView(env, id) {
   const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // วันตามเวลาไทย
   await env.DB.batch([

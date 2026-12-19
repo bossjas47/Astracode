@@ -14,8 +14,8 @@ test('the site watcher only accepts public web addresses', () => {
 
 test('checkSite reports status and the same-site links that are broken', async () => {
   const r = await checkSite('https://field.example/', site({ '/': page(['/docs', '/plans', 'https://other.example/x', '/ok']), '/ok': 200, '/plans': 500 }));
-  assert.equal(r.ok, true); assert.equal(r.title, 'Field'); assert.equal(r.checked, 3);
-  assert.deepEqual(r.broken, [{ path: '/docs', status: 404 }, { path: '/plans', status: 500 }]);
+  assert.equal(r.ok, true); assert.equal(r.title, 'Field'); assert.equal(r.checked, 4, 'the start page and its three same-site links');
+  assert.deepEqual(r.broken, [{ path: '/docs', status: 404, from: '/' }, { path: '/plans', status: 500, from: '/' }]);
   assert.equal((await checkSite('https://field.example/', site({ '/': 503 }))).ok, false);
 });
 
@@ -277,4 +277,142 @@ test('a team job waits for a step\'s computer run, then the Lead sums up with th
   await j('/api/dex/item/' + ap2.id, { method: 'POST', body: { action: 'discard' } });
   job = (await j('/api/dex')).data.jobs.find(x => x.id === job.id);
   assert.equal(job.status, 'done'); assert.equal(job.steps[0].status, 'stopped'); assert.match(last(), /discarded the computer run/);
+});
+
+// ---------- ขั้นใน job ที่ขออนุมัติแอป · แก้แผน · คิว Kyber Cloud · พรีวิว Kyber Site · ตัวเฝ้า GitHub ----------
+const approvalsTable = t => t.DB.raw.prepare("CREATE TABLE IF NOT EXISTS tool_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER, server_id INTEGER NOT NULL, server TEXT, tool TEXT NOT NULL, args_json TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT, created_at INTEGER NOT NULL)").run();
+const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => m.has(k) ? { body: m.get(k), text: async () => new TextDecoder().decode(m.get(k)) } : null, delete: async k => { for (const x of [].concat(k)) m.delete(x); } }; };
+
+test('a job step that asks to approve an app action waits for the decision, then the team goes on', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u, seen } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run(); approvalsTable(t);
+  const last = () => String(seen.at(-1)?.messages?.at(-1)?.content || ''), j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const mk = async b => (await j('/api/dex', { method: 'POST', body: { goal: 'g', kind: 'apps', budget: 40, ...b } })).data.id;
+  const inbox = await mk({ name: 'Inbox keeper', role: 'inbox' }), lead = await mk({ name: 'Lead', role: 'lead', budget: 60 });
+  const ask = () => t.DB.raw.prepare("INSERT INTO tool_approvals (user_id,server_id,server,tool,args_json,created_at) VALUES (?,1,'Gmail','send_email','{}',?) RETURNING id").get(u.id, Date.now()).id;
+  const run = async (title, id) => {
+    next = () => `Plan.\n\`\`\`dex\n{"title":"${title}","plan":[{"task":"Reply to the supplier","to":"Inbox keeper","est":3}]}\n\`\`\``;
+    await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: title } });
+    const job = (await j('/api/dex')).data.jobs.find(x => x.title === title);
+    next = () => `Drafted the reply.\n[[approve:${id}|Gmail · send_email]]\n\`\`\`dex\n[]\n\`\`\``;
+    await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+    next = () => 'Summary.\n```dex\n[]\n```';
+    return job.id;
+  };
+  const a1 = ask(), j1 = await run('Supplier', a1);
+  let d = (await j('/api/dex')).data, job = d.jobs.find(x => x.id === j1);
+  assert.deepEqual(job.steps.map(s => s.status), ['waiting'], 'the step waits for the approval'); assert.equal(job.status, 'running');
+  assert.ok(d.approvals.some(a => a.approval_id === a1), 'the approval card is out');
+  t.DB.raw.prepare("UPDATE tool_approvals SET status='done', result='sent' WHERE id=?").run(a1); // ผู้ใช้กดอนุมัติในแชต
+  job = (await j('/api/dex')).data.jobs.find(x => x.id === j1);
+  assert.equal(job.status, 'done'); assert.equal(job.steps.find(s => !s.summary).status, 'done');
+  assert.match(last(), /Drafted the reply\..*Decided in chat: done/, 'the Lead sees the step and the decision');
+
+  const a2 = ask(), j2 = await run('Supplier 2', a2);
+  const card = (await j('/api/dex')).data.approvals.find(a => a.approval_id === a2);
+  await j('/api/dex/item/' + card.id, { method: 'POST', body: { action: 'discard' } });
+  job = (await j('/api/dex')).data.jobs.find(x => x.id === j2);
+  assert.equal(job.status, 'done'); assert.equal(job.steps.find(s => !s.summary).status, 'stopped'); assert.match(last(), /did not approve "Gmail · send_email"/);
+});
+
+test('a Lead plan can be edited before it starts: reorder, remove, add and reassign steps', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const mk = async b => (await j('/api/dex', { method: 'POST', body: { goal: 'g', kind: 'apps', budget: 40, ...b } })).data.id;
+  const res = await mk({ name: 'Researcher', role: 'research' }), wri = await mk({ name: 'Writer', role: 'release' }), lead = await mk({ name: 'Lead', role: 'lead' });
+  next = () => 'Plan.\n```dex\n{"title":"Launch","plan":[{"task":"Research","to":"Researcher","est":4},{"task":"Write","to":"Writer","est":6},{"task":"Check","to":"Researcher","est":2}]}\n```';
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Launch post' } });
+  let job = (await j('/api/dex')).data.jobs[0];
+  const edit = steps => j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'edit', cap: 30, steps } });
+  assert.equal((await edit([])).status, 400, 'a plan needs a step');
+  assert.equal((await edit([{ dex_id: lead, task: 'x' }])).status, 400, 'the Lead does not take steps');
+  assert.equal((await edit([{ dex_id: res, task: '' }])).status, 400);
+  const r = await edit([{ dex_id: wri, task: 'Write first', est: 5 }, { dex_id: res, task: 'Fact check', est: 3 }, { dex_id: wri, task: 'Polish', est: 2 }]);
+  assert.equal(r.status, 200);
+  job = r.data.job;
+  assert.deepEqual(job.steps.map(s => [s.dex_id, s.text, s.status]), [[wri, 'Write first', 'planned'], [res, 'Fact check', 'planned'], [wri, 'Polish', 'planned']]);
+  assert.equal(job.cap, 30); assert.equal(job.est, 10);
+  next = () => 'Done.\n```dex\n[]\n```';
+  await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+  assert.equal((await edit([{ dex_id: res, task: 'x' }])).status, 409, 'a running plan cannot be edited');
+  job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'done'); assert.deepEqual(job.steps.filter(s => !s.summary).map(s => s.status), ['done', 'done', 'done']);
+});
+
+test('a second cloud run waits for Kyber Cloud, then starts by itself; a site fix goes to a preview before it is published', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  t.DB.raw.prepare('UPDATE users SET cloud_until=? WHERE id=?').run(Date.now() + 864e5, u.id);
+  const starts = []; t.env.AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async (url, init) => { starts.push(JSON.parse(init.body)); return new Response('{}'); } }) };
+  t.env.SLIPS = r2();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const pid = t.DB.raw.prepare("INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,'shop',?,?) RETURNING id").get(u.id, Date.now(), Date.now()).id;
+  t.DB.raw.prepare("INSERT INTO project_files (project_id,path,content,updated_at) VALUES (?, 'index.html', '<html><head></head><body><a href=\"/faq\">FAQ</a></body></html>', 1)").run(pid);
+  const site = (await j('/api/sites', { method: 'POST', body: { slug: 'shop-site', src: 'project', src_id: pid, title: 'Shop' } })).data.site;
+  const { siteUrl } = await import('../src/billing.js'), url = siteUrl(t.env) + '/s/shop-site/';
+  // Dex ที่ดูแล Kyber Site: ไม่ต้องตั้งเครื่อง ใช้โปรเจกต์ต้นทางบน Kyber Cloud ได้เลย
+  const keeper = (await j('/api/dex', { method: 'POST', body: { name: 'Site keeper', role: 'site', goal: 'g', kind: 'url', watch: url, budget: 40 } })).data.id;
+  next = () => 'Two fixes.\n```dex\n{"cards":[],"computer":{"task":"Fix the FAQ link"}}\n```';
+  await j('/api/dex/' + keeper + '/run', { method: 'POST', body: { text: 'Fix the FAQ link' } });
+  next = () => 'Also.\n```dex\n{"cards":[],"computer":{"task":"Compress the images"}}\n```';
+  await j('/api/dex/' + keeper + '/run', { method: 'POST', body: { text: 'And the images' } });
+  let aps = (await j('/api/dex')).data.approvals.filter(a => a.run_id);
+  assert.equal(aps.length, 2, 'a Dex can have more than one run waiting');
+  assert.equal((await j('/api/dex/item/' + aps[1].id, { method: 'POST', body: { action: 'approve' } })).data.status, 'running');
+  assert.equal((await j('/api/dex/item/' + aps[0].id, { method: 'POST', body: { action: 'approve' } })).data.status, 'queued', 'Kyber Cloud is busy');
+  assert.equal(starts.length, 1);
+  const first = t.DB.raw.prepare("SELECT * FROM dex_runs WHERE status='running'").get(), second = t.DB.raw.prepare("SELECT * FROM dex_runs WHERE status='queued'").get();
+  t.DB.raw.prepare("UPDATE cloud_jobs SET events=? WHERE id=?").run(JSON.stringify([{ type: 'tool', id: 'a', name: 'edit_file', args: { path: 'index.html' } }]), first.cloud_job);
+  const runs = (await j('/api/dex/computer')).data.runs;
+  assert.match(runs.find(r => r.id === first.id).progress, /Step 1 · edit_file index\.html/, 'a running cloud run shows its latest step');
+  t.DB.raw.prepare("UPDATE project_files SET content='<html><head></head><body><a href=\"/faq.html\">FAQ</a></body></html>' WHERE project_id=?").run(pid);
+  t.DB.raw.prepare("UPDATE cloud_jobs SET status='done', final='Summary: Fixed the link.', changed=? WHERE id=?").run(JSON.stringify([{ path: 'index.html' }]), first.cloud_job);
+  await j('/api/dex');
+  assert.equal(t.DB.raw.prepare('SELECT status FROM dex_runs WHERE id=?').get(second.id).status, 'running', 'the waiting run starts once the machine is free');
+  assert.equal(starts.length, 2);
+
+  // งานเสร็จและแก้ไฟล์ = พรีวิว + การ์ดขอเผยแพร่ · เว็บจริงยังไม่เปลี่ยน
+  const pub = (await j('/api/dex')).data.approvals.find(a => a.publish);
+  assert.ok(pub, 'a publish card is out'); assert.match(pub.preview, /\/s\/shop-site~[a-f0-9]{10}\/$/);
+  const path = new URL(pub.preview).pathname, live = () => t.DB.raw.prepare('SELECT ver, live_ver FROM sites WHERE id=?').get(site.id);
+  const pv = await t.call(path);
+  assert.equal(pv.status, 200); const html = await pv.text(); assert.match(html, /faq\.html/); assert.match(html, /Preview · not live yet/);
+  assert.match(html, new RegExp(path.replace(/[~.]/g, '\\$&') + 'faq\\.html'), 'absolute links stay inside the preview');
+  assert.equal(live().ver, 1, 'the live site has not changed');
+  assert.equal((await t.call(path.replace(/~[a-f0-9]+/, '~0000000000'))).status, 404, 'a wrong preview token shows nothing');
+  assert.equal((await j('/api/dex/item/' + pub.id, { method: 'POST', body: { action: 'approve' } })).status, 200);
+  assert.equal(live().ver, 2, 'publishing makes a new live version');
+  assert.equal((await t.call(path)).status, 404, 'the preview is gone after publishing');
+  assert.ok(!(await j('/api/dex')).data.approvals.some(a => a.publish));
+});
+
+test('a GitHub Dex watches a repo without calling the model', async tt => {
+  const { t, u, seen } = await setup(tt, () => 'ok\n```dex\n[]\n```');
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  assert.equal((await j('/api/dex', { method: 'POST', body: { name: 'Repo', role: 'repo', goal: 'g', kind: 'github', watch: 'not a repo', budget: 5 } })).status, 400);
+  const id = (await j('/api/dex', { method: 'POST', body: { name: 'Repo', role: 'repo', goal: 'g', kind: 'github', watch: 'https://github.com/acme/shop.git', budget: 5 } })).data.id;
+  const dex = () => t.DB.raw.prepare('SELECT * FROM dexes WHERE id=?').get(id), cards = () => t.DB.raw.prepare("SELECT * FROM dex_items WHERE kind='card' AND dex_id=? ORDER BY id").all(id);
+  assert.equal(dex().watch, 'acme/shop');
+  assert.ok(cards().some(c => c.key === 'gh-token'), 'asks to connect GitHub first');
+  t.env.SECRET_KEY = 's'; const { seal } = await import('../src/projects.js');
+  t.DB.raw.prepare('UPDATE users SET gh_token=? WHERE id=?').run(await seal(t.env, 'ghp_test'), u.id);
+  const now = new Date().toISOString(), old = new Date(Date.now() - 10 * 864e5).toISOString();
+  const api = { '': { default_branch: 'main' }, '/commits/main/status': { sha: 'abc1234567890', statuses: [] }, '/pulls?state=open&per_page=50': [{ number: 4, title: 'Old PR', updated_at: old }],
+    '/issues?state=open&sort=created&direction=desc&per_page=20': [{ number: 9, title: 'Crash on login', created_at: now, html_url: 'x' }], '/dependabot/alerts?state=open&per_page=100': null,
+    '/releases/latest': null, '/commits/abc1234567890/check-runs?per_page=50': { check_runs: [{ name: 'test', conclusion: 'failure' }] } };
+  const fetch = async u0 => { const p = String(u0).replace('https://api.github.com/repos/acme/shop', ''), v = api[p]; return v ? { ok: true, status: 200, text: async () => JSON.stringify(v) } : { ok: false, status: 403 }; };
+  const { runDex } = await import('../src/dex.js'), row = () => t.DB.raw.prepare('SELECT * FROM users WHERE id=?').get(u.id);
+  await runDex(t.env, dex(), row(), { fetch }); await runDex(t.env, dex(), row(), { fetch });
+  const open = cards().filter(c => c.status === 'new');
+  assert.deepEqual(open.map(c => c.key.split(':')[0]).sort(), ['gh-fail', 'gh-issues', 'gh-stale'], 'one card each, not repeated');
+  assert.equal(open.find(c => c.key.startsWith('gh-fail')).sev, 'urgent');
+  api['/commits/abc1234567890/check-runs?per_page=50'] = { check_runs: [{ name: 'test', conclusion: 'success' }] };
+  await runDex(t.env, dex(), row(), { fetch });
+  assert.equal(cards().find(c => c.key.startsWith('gh-fail')).status, 'done', 'the failing card closes when checks pass');
+  assert.equal(seen.length, 0, 'no model calls');
 });
