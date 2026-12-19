@@ -633,9 +633,11 @@ const dexState = () => ({ on: !!settings.dex?.on, folder: settings.dex?.on && se
 h('desk:dexState', () => dexState());
 h('desk:dexSetup', (_, on) => dexSetup(!!on));
 const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({}));
+// ความคืบหน้าสั้นๆ ให้หน้า /dex: เครื่องมือล่าสุดที่ Agent เรียก
+const dexNote = a => { const f = a?.messages?.filter(m => m.role === 'assistant' && m.tool_calls?.length).at(-1)?.tool_calls?.at(-1)?.function; if (!f) return a ? 'Starting' : ''; let x = {}; try { x = JSON.parse(f.arguments || '{}'); } catch { /* ยังไม่ครบ */ } return `Step ${a.ws?.step || 1} · ${f.name} ${String(x.command || x.path || x.pattern || x.url || '').slice(0, 90)}`.trim(); };
 async function dexPoll() {
   if (!settings.dex?.on || !settings.key || !settings.links?.dex) return;
-  if (dexRun) { const x = await dexApi('next', { running: dexRun.id, folder: path.basename(settings.links.dex), version: app.getVersion() }); if (x.stop) { const a = agents.get('dex' + dexRun.id); a?.ac?.abort(); a?.ws?.stopAll(); dexRun.stopped = true; } return; }
+  if (dexRun) { const x = await dexApi('next', { running: dexRun.id, note: dexNote(agents.get('dex' + dexRun.id)), folder: path.basename(settings.links.dex), version: app.getVersion() }); if (x.stop) { const a = agents.get('dex' + dexRun.id); a?.ac?.abort(); a?.ws?.stopAll(); dexRun.stopped = true; } return; }
   if (!fs.existsSync(settings.links.dex)) return;
   const x = await dexApi('next', { ready: 1, folder: path.basename(settings.links.dex), version: app.getVersion() }); if (!x.run) return;
   const run = dexRun = x.run, sid = 'dex' + run.id;

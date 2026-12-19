@@ -700,7 +700,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - **เพดาน:** เพดานรายวันต่อ Dex (เดิม) + เพดานต่อ job (ค่าเริ่ม = งบรายวันของ Lead/ตัวที่ส่งต่อ) · ถึงแล้ว job หยุด สถานะ `stopped/cap` รอผู้ใช้เพิ่มเพดาน · ค่าใช้หักลิมิตแพลนผ่าน `chat()` เหมือนเดิม
 - **หน้า `/dex`:** Chat (เธรด + การ์ดอนุมัติ/แผนในเธรด + @mention) · Tasks (Needs you / Suggested / In progress / Done + กรอง All/Mine/Lead's plan) · Create (`GET /api/dex/create`: Artifact ในแชตของ Dex, รายงานของงานที่เสร็จ, Kyber Site) · Computer (`GET /api/dex/computer`: แอปเดสก์ท็อปที่เห็นล่าสุด + งาน Kyber Cloud ล่าสุด แค่แสดงสถานะ ยังไม่ให้ Dex สั่งเครื่อง) · Usage · หน้าโปรไฟล์บอท 7 แบบ
 - **ทดสอบ:** `tests/dex.test.mjs` (ส่งต่อ, @mention, แผน Lead รอ Start, เพดาน job, จำกัด 6 ทอด) · e2e flow OpenDex
-- **ยังไม่ได้ทำ:** Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ปุ่ม Edit plan แก้ได้แค่เพดาน (แก้ขั้นตอนไม่ได้) · ยังไม่ได้ทดสอบกับโมเดลจริงบน production
+- **ยังไม่ได้ทำ:** Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ยังไม่ได้ทดสอบทั้งทีมกับโมเดลจริงบน production
 - **ใช้เครื่องจริง (Computer):** ตั้งต่อ Dex ในแท็บ Computer (`dexes.computer` = `{"place":"cloud","project_id"}` หรือ `{"place":"desktop"}` · Lead ใช้ไม่ได้) → prompt บอกว่ามีเครื่อง โมเดลตอบ `"computer":{"task"}` → แถว `dex_runs` สถานะ `ask` + การ์ดอนุมัติ (`dex_items.approval_id` ติดลบ = id ของ `dex_runs`) · ขอได้ครั้งละงานต่อ Dex
   - อนุมัติ Kyber Cloud = เรียก `cloudApi` POST `/api/cloud-agent` ภายใน (เงื่อนไขแพลน/Cloud Add-on/งานละเครื่องเหมือนเดิม) · `syncRuns()` (GET `/api/dex*` และ cron) ดู `cloud_jobs` จบแล้วโพสต์รายงาน + ไฟล์ที่แก้ลงเธรด
   - อนุมัติ My computer = `queued` · แอปเดสก์ท็อปดึงทาง `/v1/dex/next` (key ชื่อ `Desktop Agent` เท่านั้น) ทุก 20 วิ เมื่อผู้ใช้เปิด "ให้ OpenDex ใช้เครื่องนี้" ที่ถาด (ยืนยัน + เลือกโฟลเดอร์ = ช่อง `dex`) · รัน Agent โหมด auto ในโฟลเดอร์นั้น ส่งผล `/v1/dex/done` · กด Stop บนเว็บ → แอปเห็นตอนเช็กรอบถัดไปแล้วหยุด · ไม่มีใครรับ 1 วัน / วิ่งเกิน 3 ชม. = failed
@@ -710,6 +710,13 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   - หน้า /dex: ระหว่างมีงานบนเครื่องหรือ job ยังวิ่ง เช็กซ้ำทุก 8 วิ (งานทั่วไป 3.5 วิ) · อยู่ท้ายเธรด = เลื่อนตามข้อความใหม่
   - วิดีโอโปร: อัดจากหน้า /dex จริง (Worker จริง + โมเดลจำลอง) แล้วตัดต่อด้วย HyperFrames · สคริปต์อัดและโปรเจกต์วิดีโออยู่นอก repo (scratchpad ของ session)
   - แอปเดสก์ท็อปต้องออกรุ่นใหม่ถึงจะใช้ My computer ได้ (แก้ `desktop/main.js`, `preload-web.js` · ยังไม่ปล่อย)
+- **เพิ่ม 19 ธ.ค. (ข้อ 4-10 ของรายการที่ขาด · ยังไม่ deploy):**
+  - Edit plan: `POST /api/dex/job/:id` action `edit` {steps:[{dex_id,task,est}], cap} · แก้ได้ตอน planned หรือหยุดที่เพดาน · ลบขั้นที่ยังไม่ทำแล้วใส่ใหม่ตามลำดับ (คิวทำตาม id) · ไม่เกิน `STEP_MAX` 10 ขั้น · Lead รับขั้นไม่ได้
+  - ขั้นใน job ที่ขออนุมัติแอป (`[[approve:id]]`) เป็น `waiting` เหมือนขอใช้เครื่อง · การ์ดมี `dex_items.step_id` · `stepUpdate` ต่อท้ายผล (อนุมัติ/ไม่อนุมัติ/ตัดสินในแชต/หมดอายุ/Not now) แล้ว `stepSettle` ปิดขั้นเมื่อไม่มีอะไรค้าง (มีผลสำเร็จอย่างน้อยหนึ่ง = done ไม่งั้น stopped) · อนุมัตินอก job = โพสต์ผลลงเธรดโดยไม่เรียกโมเดล
+  - Kyber Site: Dex ที่เฝ้า URL `/s/<slug>/` ของตัวเอง ใช้โปรเจกต์ต้นทางบน Kyber Cloud ได้โดยไม่ต้องตั้งเครื่อง · งานคลาวด์จบและแก้ไฟล์ของโปรเจกต์ที่เป็นต้นทางของเว็บ = สร้างพรีวิว (`sitePreview` ใน sites.js, R2 `sites/<id>/pv/<token>/`, เปิดที่ `/s/<slug>~<token>/` noindex) + การ์ด `publish:<site id>` → Publish = `sitePublish` (เวอร์ชันใหม่) · เว็บจาก Artifact: โมเดลตอบ `"edits":[{find,replace}]` → Artifact เวอร์ชันใหม่ + พรีวิว · คอลัมน์ `sites.preview` (SCHEMA_VER 2026-12-19b)
+  - ตัวเฝ้าแบบโค้ดอยู่ใน `src/dexwatch.js` (เขียนโดย Astra 6.3 ผ่าน Codex แล้วตรวจ/แก้): เว็บไล่ได้ 25 หน้า ลึก 2 ชั้น ไม่เกิน 60 คำขอ ตรวจลิงก์ ไฟล์ (รูป/สคริปต์/CSS) หน้าช้า ฟอร์ม (ส่งจริงเฉพาะฟอร์ม GET · ไม่ POST เด็ดขาด) · หน้าแรกย้ายโดเมนตามไปได้ · Dex ชนิด `github` (`watch`=owner/name) ใช้ `users.gh_token` เช็ก check ที่ล้ม, PR ค้างเกิน 7 วัน, issue ใหม่, Dependabot alerts ไม่เรียกโมเดล
+  - ใช้เครื่อง: Dex ขอค้างได้ 3 งาน (`RUN_MAX`) · Kyber Cloud ทีละงานต่อคน: งานที่อนุมัติตอนเครื่องไม่ว่าง = `queued` แล้ว `syncRuns` เริ่มให้ (รอเกิน 1 วัน = failed) · ความคืบหน้า: คลาวด์อ่านจาก `cloud_jobs.events` (เครื่องมือล่าสุด) · เดสก์ท็อปส่ง `note` มากับการเช็กหยุด → `dex_runs.progress` (ต้องออกแอปรุ่นใหม่)
+  - แจ้งเตือนทันที (`alert`, ไม่เกิน 8/ชม./คน): การ์ดรออนุมัติ/ขอเผยแพร่ · การ์ด urgent/security · แผนของ Lead พร้อม · job จบ · job หยุดที่เพดาน
 
 ## 19 ธ.ค. 2569 · OpenDex ระยะ 1 (Preview)
 
