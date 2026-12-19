@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS models (
   public INTEGER NOT NULL DEFAULT 1,        -- แสดงในหน้าราคา
   note TEXT NOT NULL DEFAULT '',            -- คำอธิบายในหน้าราคา
   fallback_id INTEGER,                      -- โมเดลสำรองเมื่อตัวนี้ล่ม
+  archived INTEGER,                         -- 1 = โมเดลเก่าที่เลิกใช้ เก็บแถวไว้ให้ประวัติการใช้ยังมีชื่อ ไม่โชว์ในหลังบ้าน
   fast_id INTEGER,                          -- แถวช่อง Ultra fast ของโมเดลเดียวกัน (ว่าง = ไม่มี)
   lax_id INTEGER,                           -- แถวช่องปฏิเสธน้อยลงของโมเดลเดียวกัน (ว่าง = ไม่มี)
   promo_pct REAL, promo_start INTEGER, promo_end INTEGER, -- โปรลดราคา % ช่วงเวลา (unix ms)
