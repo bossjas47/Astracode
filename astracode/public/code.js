@@ -29,8 +29,8 @@ const nameFor = t => { // ชื่อโปรเจกต์จากบรร
 async function codeHome() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   document.title = 'Kyber Code';
-  const host = codeHost(); host.innerHTML = `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button></div><div class="cstart"><div class="cs-in">
-    <h1 class="cs-h">What should we build?</h1>
+  const host = codeHost(); host.innerHTML = `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>${ic('code', 'sm')}Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button><button type="button" class="k4-ib" id="csth" aria-label="Switch theme" title="Switch theme"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div><div class="cstart"><div class="cs-in">
+    <h1 class="cs-h">What will you <em>build?</em></h1>
     <div class="mode-seg sm" role="group" aria-label="Mode"><a href="/chat">${ic('msg', 'sm')}Chat</a><span class="on" aria-current="page">${ic('code', 'sm')}Code</span></div>
     <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
       <div id="nflags" class="cflags"></div>
@@ -40,8 +40,16 @@ async function codeHome() {
       <select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form>
     <div class="err" id="ne"></div>
     <p class="cs-foot"><button type="button" class="repo-chip" id="nrepo"></button> · <button type="button" class="linkish" id="nempty">Start with an empty editor</button> · <button type="button" class="linkish" id="nall">All projects</button></p>
+    <section class="cs-rec" id="csrec" hidden><div class="cs-rec-h"><h2>Recent projects</h2><input type="search" id="csq" placeholder="Search projects..." aria-label="Search projects"><button type="button" class="cs-newp" id="csnew">${ic('plus', 'sm')}New project</button></div><div id="csl"></div></section>
   </div></div></div>`;
   host.querySelector('[data-side]').onclick = () => openSide(); host.querySelector('[data-lim]').onclick = limitSheet;
+  $('#csth').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
+  { // โปรเจกต์ล่าสุดใต้ช่องพิมพ์ (ตาม mockup code-v2): ค้นชื่อได้ · กดแถวเพื่อเปิด
+    const recDraw = ps => { const q = ($('#csq')?.value || '').toLowerCase(), l = ps.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
+      $('#csl').innerHTML = l.length ? l.map(p => `<a class="cs-row" href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'cs-row-i')}<span class="cs-row-t"><b>${esc(p.name)}</b><small>${p.files} files${p.shared ? ' · shared with me' : ''}</small></span><time>${when(p.updated_at)}</time></a>`).join('') : '<p class="muted">No projects match</p>'; };
+    api('/projects').then(ps => { if (!$('#csrec') || !ps?.length) return; $('#csrec').hidden = false; recDraw(ps); $('#csq').oninput = () => recDraw(ps); }).catch(() => {});
+    $('#csnew').onclick = () => $('#nempty').click();
+  }
   if (!window.CM && !window.DEMO) setTimeout(() => prefetch('/cm.js'), 1500); // ตัวแก้โค้ดพร้อมก่อนกดส่ง
   const ta = $('#nt'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 260) + 'px'; };
   ta.oninput = grow; if (!isPhone()) ta.focus();
