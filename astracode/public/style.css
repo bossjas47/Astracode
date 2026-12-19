@@ -6492,3 +6492,79 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 @keyframes lanego { to { transform: translateX(350%); } }
 @media (max-width: 640px) { .cb.lane span { display: none; } .cb.lane { padding: 0 8px; } }
 @media (max-width: 640px) { .cb.lane-sfx, .cb.lane i { display: none; } .cb.lane { padding: 0 6px; } .lanes { gap: 0; } }
+
+/* Kyber 4.0 · chat layout from design/mockups/kyber-4/chat-v2.html: model and effort on the left of the top bar, limit / context / theme / Share on the right, quiet sidebar, "Kyber" above each reply */
+:is([data-page=chat], [data-page=cowork]) .chat .bar { min-height: 66px; padding: 0 24px; gap: 8px; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle { flex: 1 1 0; padding: 0; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar a[data-new] { display: none; }
+.k4-bl, .k4-br { display: flex; align-items: center; flex: none; min-width: 0; }
+.k4-bl { gap: 2px; } .k4-br { gap: 10px; }
+.k4-bl .cb { border: 0; background: none; min-height: 40px; padding: 0 10px; border-radius: 10px; }
+.k4-bl .cb:hover { background: var(--graphite); }
+.k4-bl #mdl { font: 600 16px var(--font); letter-spacing: -.01em; max-width: 300px; }
+.k4-bl #eff { font: 500 14px var(--font); color: var(--ash); }
+.k4-bl .cb.lane { min-height: 34px; margin-left: 4px; }
+.k4-br .lim { min-height: 36px; padding: 0 14px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); color: var(--porcelain); font: 500 14px var(--font); gap: 8px; box-shadow: none; }
+.k4-br .lim .lim-k { color: var(--porcelain); } .k4-br .lim .lim-k::before { content: "Monthly "; } .k4-br .lim .lim-k { text-transform: lowercase; } .k4-br .lim .lim-k::first-letter { text-transform: uppercase; }
+.k4-br .lim .lmini, .k4-ring { order: -1; flex: none; width: 17px; height: 17px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--steel) 0); -webkit-mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); }
+.k4-br .lim .lmini b { display: none; }
+.k4-ctx { display: inline-flex; align-items: center; gap: 8px; font: 400 13px var(--font); color: var(--ash); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k4-ctx[hidden] { display: none; }
+.k4-ib { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--porcelain); cursor: pointer; }
+.k4-ib:hover { background: var(--graphite); } .k4-ib .ic { width: 19px; height: 19px; }
+.k4-sh { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); color: var(--porcelain); font: 500 14px var(--font); cursor: pointer; }
+.k4-sh:hover { border-color: var(--slate); }
+:is(.k4-ib, .k4-sh, .k4-bl .cb):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* sidebar: Workspace and Artifacts only (the rest lives in the account menu on the user chip), plain chat rows */
+:is([data-page=chat], [data-page=cowork]) .side { width: 257px; }
+:is([data-page=chat], [data-page=cowork]) .side-qn .qn:is([href="/developers"], [href="/#download"], [href="/plans"]), :is([data-page=chat], [data-page=cowork]) .side-qn .qn small { display: none; }
+:is([data-page=chat], [data-page=cowork]) .side-qn { border-bottom: 1px solid var(--steel); padding-bottom: 12px; margin-bottom: 12px; }
+:is([data-page=chat], [data-page=cowork]) .side-qn .qn { min-height: 38px; font: 400 14px var(--font); color: var(--porcelain); border-radius: 8px; }
+:is([data-page=chat], [data-page=cowork]) .side-qn .qn .ic { color: var(--porcelain); width: 18px; height: 18px; }
+:is([data-page=chat], [data-page=cowork]) .side-sec { font: 400 13px var(--font); letter-spacing: 0; color: var(--ash); padding: 8px 10px 6px; }
+:is([data-page=chat], [data-page=cowork]) #list .item a .ci { display: none; }
+:is([data-page=chat], [data-page=cowork]) #list .item a { font-size: 14px; padding: 8px 10px; }
+:is([data-page=chat], [data-page=cowork]) .side-foot { border-top: 1px solid var(--steel); }
+:is([data-page=chat], [data-page=cowork]) .side-user .av.sm { background: var(--graphite); color: var(--porcelain); box-shadow: inset 0 0 0 1px var(--steel); font-weight: 500; }
+:is([data-page=chat], [data-page=cowork]) .side-user .su-t b { font-weight: 600; font-size: 14px; } :is([data-page=chat], [data-page=cowork]) .side-user .su-t small { color: var(--ash); font-size: 12.5px; }
+/* thread: 744px column, "Kyber" above each reply, serif headings */
+:is([data-page=chat], [data-page=cowork]) .msgs { padding: 34px 20px 16px; }
+:is([data-page=chat], [data-page=cowork]) :is(.msg, .compose .cbox, .sbrow) { max-width: 744px; }
+:is([data-page=chat], [data-page=cowork]) .msg { margin-bottom: 22px; font-size: 16px; }
+:is([data-page=chat], [data-page=cowork]) .msg.user .b { padding: 13px 19px; max-width: 81%; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai::before { content: "Kyber"; display: flex; align-items: center; height: 26px; padding-left: 36px; margin-bottom: 12px; font: 600 15px var(--font); color: var(--porcelain); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%23191a18'/%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23fdfcf9' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") left center/26px no-repeat; }
+:root:not([data-theme="light"]) :is([data-page=chat], [data-page=cowork]) .msg.ai::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%23f3f2ec'/%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23171817' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:is([data-page=chat], [data-page=cowork]) .msgs .msg.ai :is(h1, h2) { font-family: var(--serif4, Georgia, serif); font-weight: 400; letter-spacing: -.025em; line-height: 1.12; }
+:is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1 { font-size: 34px; } :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h2 { font-size: 26px; }
+:lang(th) :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai :is(h1, h2) { letter-spacing: 0; line-height: 1.3; }
+/* composer: round outlined +, quiet tools */
+:is([data-page=chat], [data-page=cowork]) .compose .cbox { box-shadow: var(--g-sh); padding: 10px 12px 12px; }
+:is([data-page=chat], [data-page=cowork]) .crow .cb { border: 0; background: none; }
+:is([data-page=chat], [data-page=cowork]) .crow #plus { width: 38px; min-height: 38px; padding: 0; border: 1px solid var(--steel); background: var(--carbon); }
+:is([data-page=chat], [data-page=cowork]) .crow .cb:hover { background: var(--graphite); }
+@media (max-width: 840px) {
+  :is([data-page=chat], [data-page=cowork]) .chat .bar { min-height: 56px; padding: 0 8px; gap: 2px; }
+  :is([data-page=chat], [data-page=cowork]) .chat .bar .menu-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; }
+  .k4-br { gap: 2px; } .k4-bl #mdl { font-size: 15px; max-width: 34vw; padding: 0 6px; } .k4-bl #eff { padding: 0 6px; font-size: 0; gap: 0; } .k4-bl #eff .ic { display: none; }
+  .k4-br .lim { padding: 0 9px; gap: 6px; font-size: 13px; min-height: 34px; } .k4-br .lim .lim-k, .k4-sh span { display: none; }
+  .k4-ctx { font-size: 0; gap: 0; padding: 0 6px; } .k4-sh { padding: 0; width: 36px; justify-content: center; }
+  :is([data-page=chat], [data-page=cowork]) .msgs { padding: 20px 14px 12px; } :is([data-page=chat], [data-page=cowork]) .side { width: min(86vw, 320px); }
+  :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1 { font-size: 28px; }
+}
+/* chat-v2: column centred in the main area (the older 4.0 rule pinned it left), fixed 66px bar, one row */
+@media (min-width: 1200px) {
+  :is([data-page=chat], [data-page=cowork]) .main > .msgs > * { max-width: 744px; margin-left: auto; margin-right: auto; }
+  :is([data-page=chat], [data-page=cowork]) .main > .compose { width: 100%; padding-left: 20px; padding-right: 20px; }
+  :is([data-page=chat], [data-page=cowork]) .main > .compose > *, :is([data-page=chat], [data-page=cowork]) .main > .compose > .cbox { margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 841px) {
+  :is([data-page=chat], [data-page=cowork]) .chat .bar { height: 66px; flex-wrap: nowrap; align-items: center; }
+  :is([data-page=chat], [data-page=cowork]) .chat .bar > * { margin-top: 0; margin-bottom: 0; align-self: center; }
+}
+:is([data-page=chat], [data-page=cowork]) .compose .crow button#plus.cb { width: 38px; height: 38px; min-height: 38px; padding: 0; border: 1px solid var(--steel); border-radius: 50%; background: var(--carbon); }
+:is([data-page=chat], [data-page=cowork]) .side-top-acts a[data-chat] { display: none; }
+:is([data-page=chat], [data-page=cowork]) .side-top-acts { display: flex; flex-direction: row-reverse; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .k4-br > * { margin: 0 !important; }
+:is([data-page=chat], [data-page=cowork]) .compose .crow button#plus.cb { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
+@media (max-width: 840px) { .k4-br #k4th { display: none; } .k4-bl #mdl { max-width: 30vw; } }
