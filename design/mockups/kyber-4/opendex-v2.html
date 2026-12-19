@@ -183,6 +183,34 @@ dialog{margin:auto auto 0;width:100%;border-radius:22px 22px 0 0;padding-bottom:
 input:not([type=checkbox]),textarea{font-size:16px!important}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#title small,aside small.model{display:block;font-size:11px;line-height:1.4}
+aside nav .wide{padding-block:7px}
+.mini .mark,.handoff .mark,#mentions .mark{width:22px;height:22px;border-radius:7px;vertical-align:middle}
+.mini svg,.handoff svg,#mentions svg{width:14px;height:14px}
+.handoff{padding:10px 12px;background:var(--wash);border-radius:12px;margin-top:9px;font-size:13px;gap:6px}
+.plan{margin-top:12px;font-size:14px}
+.plan .item{gap:10px;padding:12px 0}
+.plan .estimate{text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.plan .estimate small{margin-top:2px}
+.plan .item:has(.estimate .accent){border-left:2px solid var(--accent);padding-left:10px}
+.plan h3{font:normal 22px/1.3 var(--serif);letter-spacing:-.03em}
+#files button>span:last-child,.pair>*{min-width:0}
+#files button>span:last-child{flex:1}
+#files .mini .mark{margin-right:3px}
+.item .mini{flex:none}
+.plan footer,.plan .actions{margin-top:14px}
+#mentions{position:absolute;bottom:100%;left:16px;width:min(300px,90%);max-height:36dvh;overflow:auto;padding:6px;z-index:3}
+#mentions:empty{display:none}
+#files .mini{margin:5px 0 2px}
+#maker{max-width:100%}
+.safety{padding:12px;border-top:1px solid var(--line);font-size:13px}
+.safety small{display:block}
+@media(max-width:960px){
+ #title{max-width:46vw;gap:6px}
+ #title small{font-size:10px}
+ article .plan{margin-left:-39px;padding:14px}
+ .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 </head>
 <body>
@@ -248,7 +276,7 @@ Object.assign(paths,{
  list:'M4 6h16M4 12h16M4 18h16',back:'M20 12H4m7-7-7 7 7 7',
  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'
 })
-const tabs=['Chat','Tasks','Create','Computer'], modes=[...tabs,'All Dexes','Usage','Settings','New Dex','First run','Over cap','Tasks · clear','Offline']
+const tabs=['Chat','Tasks','Create','Computer'], modes=[...tabs,'All Dexes','Usage','Settings','New Dex','First run','Over cap','Tasks · clear','Offline','Team plan']
 const seeds=[
  ['Site keeper','Keep field.studio healthy and fix broken links.','web','#347469','Kyber Site','field.studio'],
  ['Repo keeper','Keep tests passing on the main branch.','code','#526697','GitHub','field/studio'],
@@ -256,7 +284,26 @@ const seeds=[
  ['Release writer','Turn merged changes into release notes.','bolt','#926731','GitHub','field/studio · main'],
  ['Blank','','web','#347469','Website URL','']
 ]
-const dex=seeds.slice(0,4).map(([name,goal,glyph,color,watch,focus],i)=>({name,goal,glyph,color,watch,focus,spent:[6,9,2,0][i],cap:[40,30,15,10][i],status:['Waiting for you','Working','Watching','Paused'][i],unread:i===1||i===2}))
+const hints={
+ 'Claude Sonnet 5.5':'Web fixes and writing',
+ 'Claude Opus 5.5':'Code and planning',
+ 'Claude Haiku 5.5':'Email and short replies',
+ 'Gemini 3.5 Pro':'Search and reading',
+ 'ChatGPT Image 2.6':'Images and illustrations',
+ Auto:'Choose a model for each job',Fast:'Quick replies',Reasoning:'Multi-step work'
+}
+const models=Object.keys(hints)
+const dex=seeds.slice(0,4).map(([name,goal,glyph,color,watch,focus],i)=>({name,goal,glyph,color,watch,focus,model:models[[0,1,2,0][i]],spent:[6,9,2,0][i],cap:[40,30,15,10][i],status:['Waiting for you','Working','Watching','Paused'][i],unread:i===1||i===2}))
+const lead=4,research=5,design=6
+dex.push(
+ {name:'Lead',goal:'I split requests into tasks, assign them and collect the results.',glyph:'spark',color:'#b55031',model:models[1],spent:0,cap:60,status:'Plan ready'},
+ {name:'Researcher',goal:'Find sources and summarize what matters.',glyph:'book',color:'#386f87',model:models[3],spent:0,cap:20,status:'Ready'},
+ {name:'Designer',goal:'Make images for Field Studio.',glyph:'photo',color:'#a54e6b',model:models[4],spent:0,cap:30,status:'Ready'}
+)
+function team(){
+ const ids=dex.map((_,i)=>i)
+ return dex[0].custom?ids:[lead,...ids.filter(i=>i!==lead)]
+}
 const dialog=$('dialog'),preview=$('#preview'), scroller=$('#scroll')
 const options=(list,value)=>list.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')
 preview.innerHTML=options(modes)
@@ -272,16 +319,16 @@ const status=i=>capped(i)?"Over today's cap":dex[i].status
 const track=(v,c,color='var(--accent)')=>`<div class="track"><i style="width:${Math.min(100,v/c*100)}%;--tone:${color}"></i></div>`
 const sum=k=>dex.reduce((a,d)=>a+d[k],0)
 function sidebar(){
- const row=i=>btn('pick:'+i,'',mark(i)+`<span class="grow"><b>${name(i)}</b><small>${i<0?'Combined feed':status(i)}</small></span>`+(dex[i]?.unread?'<i class="dot" aria-label="Unread"></i>':''),'wide '+(i===id&&!page?'on':''))
- html('aside',`<div class="brand row">${logo}<b>Kyber</b><span class="grow"></span><small>OpenDex</small></div><nav>${first?'':row(-1)+'<h2 class="small">Your Dexes</h2>'+dex.map((_,i)=>row(i)).join('')}</nav>`+btn('new','plus','New Dex','wide new')+btn('settings','','<span class="avatar">FS</span><span class="grow">Field Studio<small>Settings</small></span>'+icon('more'),'wide account'))
+ const row=i=>btn('pick:'+i,'',mark(i)+`<span class="grow"><b>${name(i)}</b><small>${i<0?'Combined feed':status(i)}</small>${i<0?'':`<small class="model">${esc(dex[i].model)}</small>`}</span>`+(dex[i]?.unread?'<i class="dot" aria-label="Unread"></i>':''),'wide '+(i===id&&!page?'on':''))
+ html('aside',`<div class="brand row">${logo}<b>Kyber</b><span class="grow"></span><small>OpenDex</small></div><nav>${first?'':row(-1)+'<h2 class="small">Your Dexes</h2>'+team().map(row).join('')}</nav>`+btn('new','plus','New Dex','wide new')+btn('settings','','<span class="avatar">FS</span><span class="grow">Field Studio<small>Settings</small></span>'+icon('more'),'wide account'))
 }
 function render(keep=false){
  const y=scroller.scrollTop
  sidebar()
- html('#title',page?logo+' OpenDex':mark(id)+'<span>'+name(id)+'</span>')
+ html('#title',page?logo+' OpenDex':mark(id)+'<span>'+name(id)+(id<0?'':'<small>'+esc(dex[id].model)+'</small>')+'</span>')
  $('#tabs').hidden=!!page
  html('#tabs',tabs.map((t,i)=>btn('tab:'+t,['chat','select','copy','computer'][i],t,t===tab?'chosen':'')).join(''))
- preview.value=page||(tab==='Chat'?(capped(id)?'Over cap':id<0?'All Dexes':'Chat'):tab)
+ preview.value=page||(tab==='Tasks'&&clearPreview?'Tasks · clear':tab==='Computer'&&!online?'Offline':tab==='Chat'?(capped(id)?'Over cap':id<0?'All Dexes':id===lead&&!dex[id].custom?'Team plan':'Chat'):tab)
  const spent=id<0?sum('spent'):dex[id].spent,cap=id<0?sum('cap'):dex[id].cap
  $('#meter').hidden=!!page||tab!=='Chat'
  html('#meter',track(spent,cap)+'฿'+spent+' of ฿'+cap+' today')
@@ -291,20 +338,26 @@ function render(keep=false){
 }
 function composer(){
  const task=tab==='Tasks'
- return `<div class="wrap"><form class="composer row" id="compose">${task||capped(id)?'':btn('tools','plus','','round','Attach or pick a tool')}${capped(id)?'<small class="grow" style="padding-left:8px">Paused until midnight or raise the cap</small>'+btn('caps','','Raise cap','pill'):`<input aria-label="${task?'Add a task':'Message'}" value="${esc(draft)}" placeholder="${task?'Add a task…':id<0?'Message @ a Dex':'Message '+name(id)}">${btn('send',draft?'up':'mic','','primary round',draft?'Send':'Microphone')}`}</form></div>`
+ return `<div class="wrap"><div class="card" id="mentions"></div><form class="composer row" id="compose">${task||capped(id)?'':btn('tools','plus','','round','Attach or pick a tool')}${capped(id)?'<small class="grow" style="padding-left:8px">Paused until midnight or raise the cap</small>'+btn('caps','','Raise cap','pill'):`<input aria-label="${task?'Add a task':'Message'}" value="${esc(draft)}" placeholder="${task?'Add a task…':id<0?'Message @ a Dex':'Message '+name(id)}">${btn('send',draft?'up':'mic','','primary round',draft?'Send':'Microphone')}`}</form></div>`
 }
-function post(i,time,body){
- return matches(i)?`<article>${mark(i)}<div><div class="by"><b>${name(i)}</b><small>${time}</small></div>${body}</div></article>`:''
+function post(i,time,body,thread=i){
+ return matches(thread)?`<article>${mark(i)}<div><div class="by"><b>${name(i)}</b><small>${time}</small></div>${body}</div></article>`:''
 }
 function approval(){
- return `<div class="card approve"><div class="row kicker">${icon('lock')} Approval needed</div><h3>Publish the fix to the live site</h3><p>Update the Contact link in the footer on all 14 pages.</p><div class="diff">− href="/contact-us"<br><span>+ href="/contact"</span></div><p class="small">field.studio &nbsp; · &nbsp; ฿6 so far</p><div class="actions">${btn('approve','check','Approve and publish','primary')+btn('note','','Send back with a note','pill')+btn('discard','','Discard','small')}</div></div>`
+ return `<div class="card approve"><div class="row kicker mini">${mark(0)} Site keeper · ${icon('lock')} Approval needed</div><h3>Publish the fix to the live site</h3><p>Update the Contact link in the footer on all 14 pages.</p><div class="diff">− href="/contact-us"<br><span>+ href="/contact"</span></div><p class="small">field.studio &nbsp; · &nbsp; ฿6 so far</p><div class="actions">${btn('approve','check','Approve and publish','primary')+btn('note','','Send back with a note','pill')+btn('discard','','Discard','small')}</div></div>`
 }
 function chat(){
  let content=dex[0].custom?'':post(0,'8:00 AM',`<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">Overnight: checked 14 pages, 1 broken link, 1 waiting for you</div>`)+
  post(2,'8:06 AM','I drafted a reply to Northline about the new project. It’s in Gmail drafts.')+
  post(0,'8:12 AM',`The Contact link in your footer leads to a missing page. I found the right address.<div class="evidence">field.studio/contact-us &nbsp; <b class="accent">404</b><br>field.studio/contact &nbsp;&nbsp;&nbsp; <b class="good">200 OK</b></div>${finding||decision?'<small>'+esc(finding||'Reviewed')+'</small>':'<div class="actions">'+btn('fix','edit','Fix it','pill')+btn('later','','Not now','pill')+'</div>'}`)+
  post(1,'8:18 AM','I’m running the mobile tests on field/studio. 18 of 24 have passed.')+
- post(0,'8:24 AM',`<div class="row good">${icon('check')} Preview ready</div>I fixed the link in a draft and checked all 14 pages. ${decision?esc(decision):'The live site hasn’t changed.'+approval()}`)
+ post(0,'8:19 AM',`I found the code that generates the broken link in the repo. <b class="accent">@Repo keeper</b> can you fix the footer template?
+ <div class="row handoff">${mark(0)} → ${mark(1)}<span class="grow">Fix the footer template<small style="display:block">Handed off · <span class="good">Picked up</span></small></span></div>`)+
+ post(1,'8:22 AM','I updated the shared template to use /contact. The link test passes.',0)+
+ post(0,'8:24 AM',`<div class="row good">${icon('check')} Preview ready</div>I checked the draft on all 14 pages. ${decision?esc(decision):'The live site hasn’t changed.'+approval()}`)
+ if(matches(lead)&&!dex[0].custom)content+=`<div class="mine">Launch the new portfolio section this week</div>`+
+ post(lead,'Just now','I’ll split this into four tasks and bring the drafts back for review.'+planCard())+
+ (step===plan.length?post(lead,'Just now','The research note, images and page template are ready. Site keeper checked the preview. Nothing is live. I need your approval to publish.'):'')
  if(!content)content=post(Math.max(0,id),'Just now',dex[Math.max(0,id)].status==='Paused'?'I’m paused. Your release drafts are saved.':'I’m ready to help. '+esc(dex[Math.max(0,id)].goal))
  return '<div class="day">Today</div>'+(capped(id)?'<div class="card" style="margin-bottom:20px">Daily cap reached. Work resumes at midnight.</div>':'')+content+messages.filter(m=>matches(m.i)).map(m=>m.mine?'<div class="mine">'+(id<0?'@'+name(m.i)+' · ':'')+esc(m.text)+'</div>':post(m.i,'Just now',esc(m.text))).join('')
 }
@@ -318,18 +371,53 @@ const suggestions=[
 const other=[
  ['Review recent changes','Two commits landed this morning.'],['Summarize open questions','Three comments still need replies.'],['Prepare a weekly update','Five items changed since Monday.'],['Group client requests','Two requests mention the same page.'],['Draft a checklist','The next launch is on Friday.']
 ]
+const initialPlan=[
+ [research,'Choose projects from the brief',6],
+ [design,'Prepare the portfolio images',18],
+ [1,'Build the section template',14],
+ [0,'Check the mobile preview',8]
+]
+let plan=initialPlan.map(row=>row.slice())
+let step=-1,jobCap=60,taskView=0
+const estimate=n=>plan.slice(0,n).reduce((sum,row)=>sum+row[2],0)
+const blocked=()=>step>=0&&step<plan.length&&estimate(step+1)>jobCap
+function planCard(){
+ const done=step===plan.length
+ const rows=plan.map(([i,title,cost],j)=>{
+  const state=j<step?'Done':j!==step?'Queued':blocked()?'Needs you':'Working'
+  return `<div class="row item">${mark(i)}<div class="grow">${esc(title)}<small>${name(i)} · ${dex[i].model}</small></div>
+  <div class="estimate">฿${cost}<small class="${state==='Done'?'good':state==='Queued'?'':'accent'}">${state}</small></div></div>`
+ }).join('')
+ return `<section class="card plan"><div class="row kicker">${icon('spark')} Lead’s plan</div><h3>Field Studio portfolio</h3>${rows}
+ <footer><div class="row"><b class="grow">Total estimate</b><b>฿${estimate(plan.length)}</b></div>
+ <small>Stops at ฿${jobCap} for this job</small>
+ ${blocked()?'<p>The next task would exceed the cap. Can you raise it?</p>':''}
+ ${done?'<p class="good">All four drafts are ready for review.</p>':'<div class="actions">'+
+ (blocked()?'':btn('advance',step<0?'bolt':'check',step<0?'Start plan':'Finish task','primary'))+
+ btn('editPlan','edit','Edit plan','pill')+'</div>'}</footer></section>`
+}
 function tasks(){
+ const owner=id<0?0:id
+ const head='<h1>Tasks</h1><div class="actions templates">'+['All','Mine',"Lead's plan"].map((t,j)=>btn('view:'+j,'',t,'chip '+(taskView===j?'on':''))).join('')+'</div>'
+ const shared=dex[0].custom?'':planCard()
+ if(taskView===2)return head+(shared||'<p>No team plan yet.</p>')
+ const pending=!dex[0].custom&&!decision
+ if(taskView===1)return head+'<h2>Needs you</h2>'+(pending?approval():'')+(blocked()?shared:'')+(!pending&&!blocked()?'<p>Nothing urgent right now</p>':'')
+
  const list=(matches(0)&&!dex[0].custom?suggestions:other).filter(([t])=>!jobs.some(j=>matches(j.i)&&j.text===t))
- const run=(i,text)=>`<div class="row item"><i class="dot live"></i><div>${name(i)}<small>${esc(text)}</small></div></div>`
- return `<h1>Tasks</h1><h2>Needs you</h2>${matches(0)&&!dex[0].custom&&!decision?approval():`<div class="empty"><svg viewBox="0 0 110 64" aria-hidden="true"><circle cx="54" cy="32" r="19" fill="var(--sun)" stroke="none"/><path fill="var(--paper)" d="M6 44Q28 19 55 40T105 35V60H6" stroke="none"/><path d="M6 44Q28 19 55 40T105 35M17 51Q34 39 51 48T91 49M75 12l4 3 5-5"/></svg>Nothing urgent right now</div>`}
- <h2>Suggested · ${list.length}</h2>${list.slice(0,more?5:3).map(([t,r])=>`<div class="item row"><span class="accent">${icon('bulb')}</span><div class="grow">${t}<small class="reason" title="${r}">${r}</small></div>${btn('start:'+t,'','Start','pill')}</div>`).join('')}
+ const run=(i,text)=>`<div class="row item"><span class="mini">${mark(i)}</span><div>${name(i)}<small>${esc(text)}</small></div></div>`
+ return head+`<h2>Needs you</h2>${matches(0)&&!dex[0].custom&&!decision?approval():`<div class="empty"><svg viewBox="0 0 110 64" aria-hidden="true"><circle cx="54" cy="32" r="19" fill="var(--sun)" stroke="none"/><path fill="var(--paper)" d="M6 44Q28 19 55 40T105 35V60H6" stroke="none"/><path d="M6 44Q28 19 55 40T105 35M17 51Q34 39 51 48T91 49M75 12l4 3 5-5"/></svg>Nothing urgent right now</div>`}
+ <h2>Suggested · ${list.length}</h2>${list.slice(0,more?5:3).map(([t,r])=>`<div class="item row"><span class="mini" title="${name(owner)}">${mark(owner)}</span><div class="grow">${t}<small class="reason" title="${r}">${r}</small></div>${btn('start:'+t,'','Start','pill')}</div>`).join('')}
  ${list.length>3?btn('more','down',more?'Show fewer':'Show '+(list.length-3)+' more','small'):''}
  <h2>In progress</h2>${capped(id)||dex[id]?.status==="Paused"?"<p>Work is paused.</p>":jobs.filter(j=>matches(j.i)).map(j=>run(j.i,j.text)).join('')+run(id<0?Math.min(1,dex.length-1):id,id===1||id<0&&dex.length>1?'Running mobile tests · 18 of 24':'Checking for updates · Step 1 of 3')}
- <details><summary>Done · 2</summary><p>Prepared the morning brief</p><p>Checked yesterday’s activity</p></details>`
+ <details><summary>Done · 2</summary>${run(owner,'Prepared the morning brief')+run(owner,'Checked yesterday’s activity')}</details>
+ ${shared?'<h2>Team plan</h2>'+shared:''}`
 }
 const types=['Web page','Document','Design','Spreadsheet','Slides','Whiteboard'],allTypes=[...types,'Kyber Site']
+let maker=-1,clearPreview=false
 const works=[
- ['Contact page',0,'12 min ago',0],['Field Studio',6,'Yesterday',0],['Launch checklist',1,'2 days ago',0],['Summer palette',2,'3 days ago',0],['Page speed log',3,'4 days ago',0],['Studio introduction',4,'5 days ago',0],
+ ['Portfolio image set',2,'Just now',design,[1,0]],['Portfolio research note',1,'5 min ago',research,[design,lead]],
+ ['Contact page',0,'12 min ago',0,[1]],['Field Studio',6,'Yesterday',0],['Launch checklist',1,'2 days ago',0],['Summer palette',2,'3 days ago',0],['Page speed log',3,'4 days ago',0],['Studio introduction',4,'5 days ago',0],
  ['Build timings',3,'Today',1],['Project inquiries',1,'Yesterday',2],['Release notes',1,'Monday',3]
 ]
 function thumb(i){
@@ -344,13 +432,16 @@ function thumb(i){
  ]
  return `<span class="thumb" style="--bg:${['#e9c9af','#d2d6df','#e7ded0','#cde0d5','#614534','#e7e3da','#b7cbc9'][i]}"><svg viewBox="0 0 120 71" aria-hidden="true" fill="#222" style="fill:#222;font-family:Georgia">${art[i]}</svg></span>`
 }
+function credits([,,,i,used=[]]){
+ return `<small class="mini">${mark(i)} Made by ${name(i)}</small><small>${used.length?'Used by '+used.map(name).join(', '):'No other Dex has used this yet.'}</small>`
+}
 function files(){
- let rows=works.filter(([t,k,a,i])=>matches(i)&&(filter==='All types'||allTypes[k]===filter)&&t.toLowerCase().includes(query.toLowerCase()))
+ let rows=works.filter(([t,k,a,i])=>(maker<0||maker===i)&&(filter==='All types'||allTypes[k]===filter)&&t.toLowerCase().includes(query.toLowerCase()))
  if(sort==='Oldest')rows.reverse()
- return rows.map(w=>btn('work:'+works.indexOf(w),'',thumb(w[1])+'<span>'+esc(w[0])+'<small>'+allTypes[w[1]]+' · '+w[2]+'</small></span>','wide')).join('')||'<p>No matches</p>'
+ return rows.map(w=>btn('work:'+works.indexOf(w),'',thumb(w[1])+'<span>'+esc(w[0])+'<small>'+allTypes[w[1]]+' · '+w[2]+'</small>'+credits(w)+'</span>','wide')).join('')||'<p>No matches</p>'
 }
 function create(){
- return `<h1>Create</h1><div class="row filters"><select class="pill" aria-label="Sort" id="sort">${options(['Recent','Oldest'],sort)}</select><select class="pill" aria-label="Filter type" id="filter">${options(['All types',...allTypes],filter)}</select><span class="grow"></span>${btn('search','search','','','Search')+btn('grid',grid?'list':'grid','','',grid?'List view':'Grid view')}</div>
+ return `<div class="row"><h1 class="grow">Create</h1><select class="pill" id="maker" aria-label="Filter by Dex"><option value="-1">All Dexes</option>${team().map(i=>`<option value="${i}" ${maker===i?'selected':''}>${name(i)}</option>`).join('')}</select></div><p>Shared by the Field Studio team</p><div class="row filters"><select class="pill" aria-label="Sort" id="sort">${options(['Recent','Oldest'],sort)}</select><select class="pill" aria-label="Filter type" id="filter">${options(['All types',...allTypes],filter)}</select><span class="grow"></span>${btn('search','search','','','Search')+btn('grid',grid?'list':'grid','','',grid?'List view':'Grid view')}</div>
  ${search?'<input class="field" id="search" placeholder="Search creations" aria-label="Search creations" value="'+esc(query)+'">':''}<div id="files" class="${grid?'grid':''}">${files()}</div>
  <h2>Templates</h2><div class="carousel">${['Landing page','Project brief','Brand palette','Budget tracker','Pitch deck','Site map'].map((t,i)=>btn('make:'+i,'',thumb(i)+t,'choice')).join('')}</div>`
 }
@@ -362,7 +453,7 @@ function computer(){
 }
 const back=()=>btn('back','back','Back','small')
 function usage(){
- return back()+`<h1>Usage</h1><p>Daily spending counts against your plan limit.</p><div class="card"><p>Today · All Dexes</p><div class="headline">฿${sum('spent')} of ฿${sum('cap')}</div>${track(sum('spent'),sum('cap'))}<br>Plan limit used 34% this month</div>
+ return back()+`<h1>Usage</h1><p>Daily spending counts against your Kyber plan limit.</p><div class="card"><p>Today · All Dexes</p><div class="headline">฿${sum('spent')} of ฿${sum('cap')}</div>${track(sum('spent'),sum('cap'))}<br>Plan limit used 34% this month</div>
  <h2>Today by Dex</h2>${dex.map((d,i)=>`<div class="row item">${mark(i)}<div class="grow"><div class="row"><b class="grow">${name(i)}</b>฿${d.spent} of ฿${d.cap}</div>${track(d.spent,d.cap,d.color)}<small>Daily cap ฿${d.cap} · resets at midnight</small></div></div>`).join('')}${btn('caps','edit','Change daily caps','accent')}
  <h2>This week</h2>${[['Messages','Chats and tasks you asked for','฿49'],['Check-ins','When a Dex contacted you first','฿18'],['Morning briefs','Daily summaries','฿12'],['Watching','Website checks use no model','Free']].map(([t,r,c])=>'<div class="row item"><div class="grow">'+t+'<small>'+r+'</small></div>'+c+'</div>').join('')}`
 }
@@ -376,16 +467,19 @@ const field=(title,key,value,type='text',extra='')=>`<label>${title}<input requi
 const select=(title,key,list,v)=>`<label>${title}<select name="${key}">${options(list,v)}</select></label>`
 const check=(v,on,disabled=false)=>`<label><input type="checkbox" name="choice" value="${v}" ${on?'checked':''} ${disabled?'disabled':''}> ${v}</label>`
 const save=t=>'<button class="primary">'+t+'</button>'
-const models=['Auto','Fast','Reasoning']
+
 function builder(){
  const [n,g,k,c,w,f]=seeds[template]
+ const chosen=model==='Auto'&&template!==4&&!dex[0].custom?dex[template].model:model
  return back()+'<h1>New Dex</h1>'+templates()+`<form id="builder">
  ${field('Name','name',template===4?'':n,'text','maxlength="32" pattern=".*\\S.*"')}
  <p class="small">Mark and colour</p><div class="actions" id="marks">${Object.entries(glyphs).map(([key,v])=>btn('glyph:'+key,key,'','choice',v).replace('<button','<button aria-pressed="'+(key===k)+'"')).join('')}<input type="hidden" name="glyph" value="${k}"><input type="hidden" name="color" value="${c}"></div>
  <div class="actions" style="margin-top:8px">${Object.entries(colors).map(([key,v])=>btn('color:'+key,'','<span class="mark" style="--tone:'+key+'"></span>','choice',v).replace('<button','<button aria-pressed="'+(key===c)+'"')).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${c}">${icon(k)}</span></div>
  ${field('Goal','goal',g)}${select('Watches','watch',['Website URL','Kyber Site',...apps],w)}<div id="focus">${field(w==='Website URL'?'Website URL':'Focus','focus',f,w==='Website URL'?'url':'text')}</div>
  <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${check('Read updates',true)+check('Prepare drafts',true)+check('Run tests',false)}</div><div><b>Asks first</b>${check('Change files',true)+check('Open a pull request',true)}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
- <div class="pair">${select('Model','model',models,model)+field('Daily cap (฿)','cap',40,'number','min="1"')+select('Check frequency','frequency',['Every 15 min','Hourly','Daily'],'Hourly')+field('Morning brief','brief',brief,'time')}</div>${save('Create Dex')}</form>`
+ ${select('Model','model',models,chosen)}<small id="hint">${hints[chosen]}</small>
+ <p class="small">Usage counts against your Kyber plan limit.</p>
+ <div class="pair">${field('Daily cap (฿)','cap',40,'number','min="1"')+select('Check frequency','frequency',['Every 15 min','Hourly','Daily'],'Hourly')+field('Morning brief','brief',brief,'time')}</div>${save('Create Dex')}</form>`
 }
 function sheet(title,body){
  html('dialog','<div class="row"><h1 id="modal" class="grow">'+title+'</h1>'+btn('close','x','','','Close')+'</div>'+body)
@@ -395,7 +489,10 @@ function sheet(title,body){
 const form=(key,body,label='Save changes')=>'<form id="'+key+'">'+body+save(label)+'</form>'
 function settings(){
  const row=(key,k,t,value)=>btn(key,k,'<span class="grow">'+t+'<small>'+value+'</small></span>'+icon('open'),'wide')
- sheet('Settings','<p>Field Studio</p><div class="menu">'+(first?'':row('usage','bolt','Usage','Spending and daily caps'))+row('model','spark','Default model',model)+row('apps','plug','Connected apps',apps.length+' connected · Manage')+row('rules','lock','Rules','Always ask before…')+row('notifications','clock','Notifications','Morning brief '+brief+' · Check-ins '+(checks?'on':'off')+' · Quiet hours')+'</div>')
+ sheet('Settings','<p>Field Studio</p><div class="menu">'+(first?'':row('usage','bolt','Usage','Spending and daily caps'))+row('model','spark','Default model',model)+row('apps','plug','Connected apps',apps.length+' connected · Manage')+row('rules','lock','Rules','Always ask before…')+row('notifications','clock','Notifications','Morning brief '+brief+' · Check-ins '+(checks?'on':'off')+' · Quiet hours')+`
+ <div class="safety">Job spending caps<small>Each job has a cap. Dexes stop and ask you when they reach it.</small></div>
+ <div class="safety">Approval<small>Anything irreversible needs your approval.</small></div>
+ <div class="safety">Hand-offs<small>A job can pass between Dexes at most 6 times</small></div></div>`)
  preview.value='Settings'
 }
 function pickFor(task){
@@ -406,9 +503,13 @@ function send(){
   sheet('Voice input','<p>Try a sample voice message in this preview.</p>'+btn('voice','mic','Use sample recording','pill'))
   return
  }
- if(tab==='Tasks')return pickFor(true)
+ if(tab==='Tasks'){
+ if(address===null||capped(address))return pickFor(true)
+ jobs.push({i:address,text:draft});draft='';address=null;render();return
+ }
+ if(id<0&&address!==null&&capped(address))return pickFor(false)
  if(id<0&&address===null)return pickFor(false)
- messages.push({i:id<0?address:id,text:address===null?draft:draft.replace('@'+dex[address].name+' ',''),mine:true})
+ messages.push({i:id<0?address:id,text:id>=0||address===null?draft:draft.replace('@'+dex[address].name+' ',''),mine:true})
  draft='';address=null;render();scroller.scrollTop=scroller.scrollHeight
 }
 function go(){
@@ -423,9 +524,14 @@ preview.onchange=()=>{
   jobs.length=messages.length=0
  }
  const v=preview.value
+ taskView=0;maker=-1;clearPreview=v==='Tasks · clear'
+ if(v==='Team plan'){
+  plan=initialPlan.map(row=>row.slice())
+  step=-1;jobCap=60;dex[lead].status='Plan ready'
+ }
  first=v==='First run';page=['Usage','New Dex','First run'].includes(v)?v:''
  tab=tabs.includes(v)?v:v==='Tasks · clear'?'Tasks':v==='Offline'?'Computer':'Chat'
- id=v==='All Dexes'?-1:0
+ id=v==='All Dexes'?-1:v==='Team plan'?lead:0
  dex[0].cap=v==='Over cap'?6:40
  decision=v==='Tasks · clear'?'Published. The live link now opens /contact.':''
  dex[0].status=decision?'Watching':'Waiting for you'
@@ -441,8 +547,8 @@ document.addEventListener('click',e=>{
  case 'theme':{
  const dark=document.documentElement.dataset.theme!=='dark'
  document.documentElement.dataset.theme=dark?'dark':'light';html('#theme',icon(dark?'sun':'moon'));return}
- case 'pick':id=i;page='';filter='All types';query='';if(i>=0)dex[i].unread=false;go();return
- case 'tab':tab=v;go();return
+ case 'pick':clearPreview=false;id=i;maker=-1;taskView=0;page='';filter='All types';query='';if(i>=0)dex[i].unread=false;go();return
+ case 'tab':clearPreview=false;tab=v;go();return
  case 'new':case 'seed':template=a==='new'?0:i;page='New Dex';go();return
  case 'back':{const usagePage=page==='Usage';page=first?'First run':'';go();if(usagePage)settings();return}
  case 'settings':document.body.classList.remove('drawer');$('main').inert=false;settings();return
@@ -457,20 +563,32 @@ document.addEventListener('click',e=>{
  case 'note':sheet('Send back with a note',form('feedback','<label>What should change?<textarea name="note" required></textarea></label>','Send note'));return
  case 'fix':finding='Draft ready · Review below';render(true);$('.approve')?.scrollIntoView({block:'nearest'});return
  case 'later':finding='Reminder dismissed';break
+ case 'view':taskView=i;break
+ case 'advance':
+ if(!blocked()&&step<plan.length)step++
+ dex[lead].status=blocked()?'Needs you':step===plan.length?'Ready for review':'Working'
+ render(true)
+ if(step===plan.length&&tab==='Chat')scroller.scrollTop=scroller.scrollHeight
+ return
+ case 'editPlan':sheet('Edit plan',form('planForm',plan.map((row,j)=>field(name(row[0]),'task'+j,row[1],'text',j<step?'readonly':'maxlength="80"')).join('')+field('Job cap (฿)','budget',jobCap,'number','min="'+Math.max(1,estimate(Math.max(step,0)))+'"')));return
  case 'more':more=!more;break
  case 'start':if(capped(id))return sheet('Daily cap reached',btn('caps','','Raise cap','pill'));jobs.push({i:id<0?0:id,text:v});break
- case 'assign':jobs.push({i,text:draft});draft='';dialog.close();break
+ case 'assign':jobs.push({i,text:draft});draft='';address=null;dialog.close();break
  case 'tools':sheet('Add to message','<div class="menu">'+btn('attach','file','Attach file','wide')+btn('tool','web','Check website','wide')+btn('tool','code','Review code','wide')+'</div>');return
  case 'attach':dialog.close();$('#file').click();return
  case 'tool':draft+=b.textContent+' ';dialog.close();break
  case 'voice':draft='Check the homepage on mobile';dialog.close();break
  case 'send':send();return
+ case 'mention':
+ draft=draft.slice(0,draft.lastIndexOf('@'))+'@'+dex[i].name+' '
+ address=i
+ render(true);$('#compose input').focus();return
  case 'address':address=i;dialog.close();if(draft.trim()&&draft!=='@')return send();draft='@'+dex[i].name+' ';break
  case 'grid':grid=!grid;break
  case 'search':search=!search;query='';break
  case 'types':sheet('Create','<div class="menu">'+types.map((t,j)=>btn('make:'+j,['web','file','edit','grid','computer','copy'][j],t,'wide')).join('')+'</div>');return
  case 'make':sheet('New '+types[i].toLowerCase(),form('make',field('Title','title',b.textContent===types[i]?'':b.textContent)+'<input type="hidden" name="kind" value="'+i+'">','Create draft'));return
- case 'work':sheet(esc(works[i][0]),'<div class="grid" style="display:block">'+thumb(works[i][1])+'</div><p>'+allTypes[works[i][1]]+' · '+works[i][2]+'</p>');return
+ case 'work':sheet(esc(works[i][0]),'<div class="grid" style="display:block">'+thumb(works[i][1])+'</div><p>'+allTypes[works[i][1]]+' · '+works[i][2]+'</p>'+credits(works[i]));return
  case 'connect':online=!online;break
  case 'cloud':cloud=!cloud;break
  case 'glyph':case 'color':{
@@ -482,21 +600,25 @@ document.addEventListener('click',e=>{
  if(a==='search'&&search)$('#search').focus()
  if(['address','voice','tool'].includes(a))$('#compose input').focus()
 })
-document.onkeydown=e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer'))$('#shade').click()}
-dialog.onclose=()=>{if(preview.value==='Settings')preview.value=page||tab}
+document.onkeydown=e=>{if(e.key==='Escape'&&$('#mentions'))html('#mentions','');if(e.key==='Escape'&&document.body.classList.contains('drawer'))$('#shade').click()}
+dialog.onclose=()=>{if(preview.value==='Settings')render(true)}
 document.oninput=e=>{
  const t=e.target
  if(t.id==='search'){query=t.value;html('#files',files())}
  if(t.matches('#compose input')){
  draft=t.value
- if(address!==null&&!draft.startsWith('@'+dex[address].name))address=null
- if(id<0&&tab==='Chat'&&draft==='@'){address=null;pickFor(false)}
+ if(address!==null&&!draft.includes('@'+dex[address].name))address=null
+ const at=draft.lastIndexOf('@')
+ const suffix=draft.slice(at+1).toLowerCase()
+ html('#mentions',at<0?'':team().filter(i=>dex[i].name.toLowerCase().startsWith(suffix)).map(i=>btn('mention:'+i,'',mark(i)+name(i),'wide')).join(''))
  const b=$('[data-act="send"]');b.innerHTML=icon(draft?'up':'mic');b.title=draft?'Send':'Microphone';b.setAttribute('aria-label',b.title)
  }
 }
 document.onchange=e=>{
  const t=e.target
+ if(t.id==='maker'){maker=+t.value;html('#files',files())}
  if(t.id==='sort'||t.id==='filter'){sort=$('#sort').value;filter=$('#filter').value;html('#files',files())}
+ if(t.name==='model'&&$('#hint'))$('#hint').textContent=hints[t.value]
  if(t.name==='watch')html('#focus',t.value==='Website URL'?field('Website URL','focus','','url'):field('Focus','focus',t.value==='Kyber Site'?'field.studio':''))
  if(t.id==='file'&&t.files.length){draft+='['+t.files[0].name+'] ';render(true)}
 }
@@ -505,11 +627,17 @@ document.onsubmit=e=>{
  const data=new FormData(e.target),d=Object.fromEntries(data),choices=data.getAll('choice')
  switch(e.target.id){
  case 'compose':send();return
+ case 'planForm':
+ plan.forEach((row,j)=>{if(d['task'+j].trim())row[1]=d['task'+j].trim()})
+ jobCap=+d.budget
+ dex[lead].status=blocked()?'Needs you':step<0?'Plan ready':'Working'
+ break
  case 'limits':dex.forEach((item,i)=>item.cap=+d['cap'+i]);break
  case 'feedback':decision='Sent back for revision: '+d.note;dex[0].status='Working';break
- case 'make':works.unshift([d.title,+d.kind,'Just now',id<0?0:id]);query='';filter='All types';sort='Recent';go();return
+ case 'make':maker=-1;works.unshift([d.title,+d.kind,'Just now',id<0?0:id]);query='';filter='All types';sort='Recent';go();return
  case 'builder':
- if(first){dex.length=jobs.length=messages.length=works.length=0;first=false;decision=''}
+ clearPreview=false
+ if(first){maker=-1;taskView=0;dex.length=jobs.length=messages.length=works.length=0;first=false;decision=''}
  id=dex.push({...d,cap:+d.cap,spent:0,status:'Watching',choices,custom:true})-1
  page='';tab='Chat';go();return
  case 'defaultModel':model=d.model;return settings()
