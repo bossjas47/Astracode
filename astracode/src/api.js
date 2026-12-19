@@ -63,6 +63,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   const en = m => { for (const [r, f] of EN) { const g = m.match(r); if (g) return f(...g); } return m; };
   const fail = (m, s, type = 'invalid_request_error', h = {}) => { lg.err = en(m); return out({ error: { message: en(m), message_th: m, type } }, s, h); };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (path === '/v1/dex/openapi.json' && req.method === 'GET') { const { DEX_OPENAPI } = await import('./dexspec.js'); return out(DEX_OPENAPI, 200, { 'cache-control': 'public, max-age=300' }); } // สเปก OpenDex Public API: ไม่ต้องใช้ key
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
@@ -70,6 +71,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
+    if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
     if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเงินใน Wallet
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน พร้อมกัน · เดิมรอทีละคำสั่ง
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);

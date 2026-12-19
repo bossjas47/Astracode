@@ -746,3 +746,13 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - **แก้:** `ChatRun` (src/jobs.js) ส่ง SSE comment `: ping` ทุก 15 วิเมื่อไม่มี event (วนรอใน pull เพราะ pull ที่ไม่ enqueue ทำให้สตรีมค้าง) และทางสำรองไม่มี DO ใน `src/ai.js` ส่งแบบเดียวกันด้วย setInterval · ช่วงเวลาปรับได้ด้วย `env.SSE_PING_MS` (ใช้ในเทสต์ แบบเดียวกับ /v1 ที่มีอยู่แล้ว) · ตัวอ่านทุกตัว (chat.js, code.js, pages.js, quick.js, dex.js, schedules.js) ข้ามบรรทัดที่ไม่ขึ้นต้นด้วย `data: ` อยู่แล้ว
 - เทสต์ใหม่ใน tests/core.test.mjs (ไม่มีการแก้ = fail) · ทั้งชุด 595 pass
 
+
+## 20 ธ.ค. 2569 · OpenDex ระยะ 2: Studio, sub-agent, webhook, OpenAPI, Public API
+- **Studio** (`src/dexcreative.js`, UI ใน `public/dex.js` หน้า `studio`): ปรับต่อ Dex ได้ทุกอย่าง คำสั่งเอง (8,000 ตัว), บุคลิก, โทน, ภาษา, รูปแบบคำตอบ, โมเดล, effort (ช่องแสดงเฉพาะระดับที่โมเดลรองรับ ตรงกับ `dexSettings`), temperature, sub-agent 0–4, ความจำ, เครื่องมือ, แอปที่เชื่อม, skill, API ที่นำเข้า, กฎ allow/ask/deny · ทุกการบันทึกเป็นเวอร์ชัน (`dex_versions`) ย้อนกลับได้ · ส่งออก/นำเข้าการ์ด `kyber.dex/1` (ไม่มี secret/ประวัติ/ความจำ) · แม่แบบ 7 ตัว (`src/dextpl.js`)
+- **Sub-agent** (`src/dexsub.js`): Dex แตกงานย่อยได้สูงสุด 4 ตัวพร้อมกัน ใช้โมเดลและ effort ของ Dex เอง เครื่องมือแค่ web_search/web_fetch · ค่าใช้นับรวมในเพดานรายวันของ Dex · lock แยก `chatlock:uid:x0..x3`
+- **Webhook เข้า** (`src/dexhook.js`, `/hooks/dex/:token`): โทเคน 43 ตัว เก็บแค่ SHA-256 · verify ได้ 3 แบบ (Kyber signature, GitHub, none) · 10 ครั้ง/นาทีต่อ Dex, 60 ต่อผู้ใช้, 64 KiB · payload เก็บ 7 วัน ส่งให้โมเดลแบบ "ข้อมูล ไม่ใช่คำสั่ง" · **event ออก**: สูงสุด 5 subscription ต่อ Dex ลงชื่อ `X-Dex-Signature` ส่งซ้ำ 1/4/12 ชม. (cron `*/5` เรียก `sweepOutbox`)
+- **OpenAPI** (`src/dexopenapi.js`, `src/dexnet.js`): นำเข้าสเปก JSON 3.0/3.1 ≤512 KiB ≤40 operation · GET รันทันที, คำขอเขียนสร้างการ์ดอนุมัติ `act:` ทุกครั้ง · credential เข้ารหัส ใส่ตอนส่งเท่านั้น
+- **กฎ/ความจำ/บันทึกการตัดสินใจ** (`src/dexrules.js`)
+- **Public API** (`src/dexpublic.js`, `src/dexspec.js`): `/v1/dex*` ด้วย API key สิทธิ์เท่าเจ้าของ (ไม่รวมไฟล์ เครื่องคอม Desktop Agent) 120 ครั้ง/นาทีต่อ key · สเปกสาธารณะ `/v1/dex/openapi.json` · คู่มือในหน้า /developers แท็บคู่มือ
+- เทสต์: `tests/dex*.test.mjs` และฉากใช้งานจริง `tests/dexscenario.test.mjs` · ภาพหน้าจอ Studio: `node tests/studioshot.mjs <dir>`
+- **ความเสี่ยงที่รู้อยู่**: (1) ถ้าไม่ได้ผูก `DEX_EGRESS` การเรียก API ภายนอกใช้ fetch ของ Worker หลังเช็ก DNS ผ่าน DoH (กัน DNS rebinding ไม่ได้ 100%) (2) URL webhook มีโทเคนใน path: ถ้าเปิด log ระดับ URL ใน Cloudflare observability โทเคนจะเห็นใน log ให้หมุน URL ได้ที่ Studio → Webhooks (3) rate limit ใช้ตาราง `rate` ใน D1 ทนการยิงหนักมากไม่ได้เท่า Durable Object
