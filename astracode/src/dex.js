@@ -7,7 +7,7 @@ import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
 import { approvalRoutes } from './connectors.js';
-import { checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
+import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
 import { unseal } from './projects.js';
 
 export const DEX_MAX = 8, DEX_CARDS = 5, DEX_STALE = 15 * 60e3, JOB_HOPS = 6, PLAN_MAX = 6, DRAIN_MAX = 10, RUN_MAX = 3, STEP_MAX = 10;
@@ -194,6 +194,7 @@ export async function runDex(env, d0, u, opt = {}) {
   let state = {}; try { state = JSON.parse(d.state || '{}') || {}; } catch { /* เริ่มใหม่ */ }
   try {
     let evidence = '';
+    if (d.kind === 'watch' || (d.kind === 'url' && watchConfig(d))) return runConfiguredWatch(env, d, u, state, now, opt, unseal, alert);
     if (d.kind === 'url') {
       const s = await checkSite(d.watch, opt.fetch || ownFetch(env)), was = state.sig;
       const sig = s.ok ? 'up|' + s.sig : 'down', list = (a, n = 6) => a.slice(0, n).map(x => `${x.path} (${x.status})${x.from && x.from !== x.path ? ' on ' + x.from : ''}`).join(' · ') + (a.length > n ? ` · +${a.length - n} more` : '');

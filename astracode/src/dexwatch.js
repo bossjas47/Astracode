@@ -1,3 +1,5 @@
+import { selected, xml } from './dexparse.js';
+
 // ตัวเฝ้าของ OpenDex ที่เป็นโค้ดธรรมดา (ไม่เรียกโมเดล): เว็บ (ไล่หน้า/ไฟล์/ฟอร์ม) และ GitHub repo · ทุกฟังก์ชันรับตัวดึง f เพื่อทดสอบ
 export function safeUrl(s) {
   let u; try { u = new URL(String(s || '').trim()); } catch { return null; }
@@ -208,4 +210,354 @@ export async function checkGithub(repo, token, f = ghFetch, since = 0) {
   if (release) out.release = { tag: release.tag_name, at: Date.parse(release.published_at) };
   out.sig = sig([out.failing.map(c => c.name).sort(), out.prs.stale.map(p => p.number).sort(), out.alerts]);
   return out;
+}
+
+// Configured checks never use the legacy crawler or its internal routes.
+
+const bytes = new TextEncoder();
+async function digest(value, size = 24) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes.encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('').slice(0, size);
+}
+class WatchError extends Error {}
+function valid(ok, reason = 'Invalid check or response') {
+  if (!ok) throw new WatchError(reason);
+}
+function hostname(name, env) {
+  valid(typeof name === 'string' && name.length <= 253);
+  const h = name.toLowerCase().replace(/\.$/, '');
+  valid(h.includes('.') && h.split('.').every(p => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p)));
+  valid(safeUrl('https://' + h)?.hostname === h && !/(^|\.)(home|corp|arpa|kyber|panderx\.xyz|kyber\.ai)$/.test(h));
+  if (env.PUBLIC_URL) {
+    const own = new URL(env.PUBLIC_URL).hostname;
+    valid(h !== own && !h.endsWith('.' + own));
+  }
+  return h;
+}
+function publicUrl(value, env) {
+  const u = safeUrl(value);
+  valid(/^https:\/\/[^/]/i.test(value) && u?.protocol === 'https:' && !/[#\\\s]/.test(value) && !/^https:\/\/[^/]*@/i.test(value));
+  hostname(u.hostname, env);
+  return u;
+}
+
+const records = { A: 1, AAAA: 28, CNAME: 5, MX: 15, TXT: 16, NS: 2 };
+function target(c, watch, opt) {
+  const env = opt.env || {}, headers = { 'User-Agent': 'KyberDex/1.0' };
+  let url, host, request = opt.fetch || fetch;
+  if (c.type === 'release') {
+    valid(/^[a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/i.test(watch));
+    valid(['tag','release'].includes(c.mode));
+    url = new URL('https://api.github.com/repos/' + watch + (c.mode === 'tag' ? '/tags' : '/releases') + '?per_page=50');
+    if (opt.token) headers.Authorization = 'Bearer ' + opt.token;
+  } else if (c.type === 'dns') {
+    host = hostname(watch, env);
+    valid(Object.hasOwn(records, c.rr));
+    url = new URL('https://cloudflare-dns.com/dns-query?name=' + host + '&type=' + c.rr);
+    headers.Accept = 'application/dns-json';
+  } else if (c.type === 'tls') {
+    host = hostname(watch, env);
+    const probe = env.DEX_TLS_PROBE || env.DEX_TLS_PROBE_URL;
+    valid(probe, 'TLS unavailable. Configure a managed certificate probe or use latency for reachability.');
+    const binding = typeof probe.fetch === 'function';
+    url = new URL('/certificate?host=' + host, binding ? 'https://probe.invalid' : probe);
+    valid(url.protocol === 'https:' && !url.username && !url.password && !url.port);
+    if (binding) request = probe.fetch.bind(probe);
+  } else {
+    valid(['price','text','latency','sitemap','feed'].includes(c.type));
+    url = publicUrl(watch, env);
+    // The operator binding must validate all DNS answers and pin the public
+    // destination on each connection. Injected fetch is a trusted test adapter.
+    // ไม่มี DEX_EGRESS: ใช้ fetch ของ Worker (ยิงเครือข่ายภายใน/IP ส่วนตัวไม่ได้อยู่แล้ว · publicUrl กรอง IP/ชื่อภายใน/โดเมน Kyber ก่อน)
+    if (!opt.fetch) request = env.DEX_EGRESS?.fetch ? env.DEX_EGRESS.fetch.bind(env.DEX_EGRESS) : (u, i) => fetch(u, i);
+  }
+  return { url, request, headers, host };
+}
+
+async function readWatch({ url, request, headers }, latency, clock) {
+  const controller = new AbortController();
+  let reader, timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new WatchError('Check timed out'));
+      controller.abort();
+      reader?.cancel().catch(() => {});
+    }, 8000);
+  });
+  async function load() {
+    const start = clock();
+    const r = await request(url.href, { method: 'GET', headers, redirect: 'manual',
+      signal: controller.signal, ...(latency ? { cache: 'no-store' } : {}) });
+    const elapsed = clock() - start;
+    if (latency || !r.ok || r.redirected || r.status === 206 || controller.signal.aborted) {
+      void cancel(r.body);
+      valid(r.ok && !r.redirected && r.status !== 206 && !controller.signal.aborted, 'HTTP ' + Number(r.status));
+      return elapsed;
+    }
+    const max = 400 * 1024;
+    if (!r.body) {
+      valid(!Number(r.headers?.get('content-length')));
+      const body = await r.text();
+      valid(bytes.encode(body).length <= max);
+      return body;
+    }
+    reader = r.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let size = 0, body = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        const declared = r.headers?.get('content-length');
+        if (declared != null && !r.headers.get('content-encoding')) valid(size === Number(declared), 'Incomplete response');
+        return body + decoder.decode();
+      }
+      size += value.byteLength;
+      valid(size <= max, 'Response too large');
+      body += decoder.decode(value, { stream: true });
+    }
+  }
+  try { return await Promise.race([load(), deadline]); }
+  catch (e) { controller.abort(); reader?.cancel().catch(() => {}); throw e; }
+  finally { clearTimeout(timer); }
+}
+
+const unique = list => [...new Set(list)].sort();
+function difference(old, current, label) {
+  if (!old) return;
+  const before = new Set(old), after = new Set(current);
+  const added = current.filter(x => !before.has(x)), removed = old.filter(x => !after.has(x));
+  if (added.length || removed.length) return {
+    title: label + ' changed · +' + added.length + ' / −' + removed.length,
+    examples: [...removed.slice(0, 5).map(x => x + ' removed'), ...added.slice(0, 5).map(x => x + ' added')]
+  };
+}
+function dns(data, rr) {
+  valid(!data.TC && [0,3].includes(data.Status) && Array.isArray(data.Answer ?? []));
+  if (data.Status === 3) return ['NXDOMAIN'];
+  const lower = s => s.toLowerCase().replace(/\.$/, '');
+  const rows = [];
+  for (const a of data.Answer || []) {
+    valid(typeof a.name === 'string' && typeof a.data === 'string' && Number.isInteger(a.type));
+    if (a.type !== records[rr] && a.type !== 5) continue;
+    const type = a.type === 5 ? 'CNAME' : rr;
+    let value = type === 'TXT' ? a.data : lower(a.data.trim());
+    if (type === 'MX') {
+      valid(/^\d+\s+\S+$/.test(value));
+      value = value.replace(/\s+/, ' ');
+    }
+    rows.push(lower(a.name) + ' ' + type + ' ' + value);
+  }
+  return unique(rows);
+}
+const children = (node, name) => node.children.filter(x => x.name === name);
+const field = (node, name) => children(node, name)[0]?.text.trim();
+function sitemap(root, url, limit = 1000) {
+  valid(root.name === 'urlset' && Number.isInteger(limit) && limit <= 1000 && root.children.length && root.children.length <= limit);
+  const urls = unique(root.children.map(row => {
+    const loc = field(row, 'loc');
+    valid(row.name === 'url' && loc && children(row,'loc').length === 1 && !children(row,'loc')[0].children.length);
+    const u = new URL(loc, url);
+    valid(u.origin === url.origin && !u.username && !u.password);
+    u.hash = '';
+    return u.href;
+  }));
+  valid(bytes.encode(JSON.stringify(urls)).length <= 128 * 1024);
+  return urls;
+}
+async function feed(root, url, limit = 20) {
+  const atom = root.name === 'feed', channel = atom ? root : children(root,'channel')[0];
+  valid((atom || root.name === 'rss' && channel) && Number.isInteger(limit) && limit >= 1 && limit <= 50);
+  return Promise.all(children(channel, atom ? 'entry' : 'item').slice(0, limit).map(async row => {
+    const title = field(row,'title'), date = field(row,'pubDate') || field(row,'published') || field(row,'updated');
+    const link = atom ? children(row,'link').find(x => !x.attrs.rel || x.attrs.rel === 'alternate')?.attrs.href : field(row,'link');
+    const id = field(row, atom ? 'id' : 'guid') || (link && new URL(link, url).href);
+    valid(id || title);
+    return [await digest(id || [title, date]), title || id];
+  }));
+}
+function releases(data, c) {
+  valid(Array.isArray(data));
+  const rows = [];
+  for (const row of data.slice(0,50)) {
+    if (row.draft || c.mode === 'release' && !c.prerelease && row.prerelease) continue;
+    const id = c.mode === 'tag' ? row.name : row.id;
+    valid(typeof id === 'string' && id.length || Number.isSafeInteger(id));
+    rows.push([String(id), row.tag_name || row.name || String(id)]);
+  }
+  return rows;
+}
+function windowChanges(s, rows, label) {
+  const known = new Set(s.seen), fresh = [];
+  for (const [id, name] of rows) {
+    if (known.has(id)) continue;
+    known.add(id);
+    fresh.push(name);
+  }
+  s.seen = [...known].slice(-500);
+  const seeded = s.baseline;
+  s.baseline = true;
+  if (seeded && fresh.length) return { title: fresh.length + ' new ' + label, examples: fresh };
+}
+
+function price(s, c, value) {
+  const match = /^(?:([A-Z]{3}|[$€£¥])\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*([A-Z]{3}|[$€£¥]))?$/.exec(value);
+  valid(match && !(match[1] && match[4]), 'Ambiguous or missing price');
+  const marker = match[1] || match[4];
+  const currency = ({ '$':'USD', '€':'EUR', '£':'GBP', '¥':'JPY' })[marker] || marker || c.currency;
+  valid(currency && (!c.currency || c.currency === currency) && (!s.baseline || s.baseline.currency === currency));
+  const digits = new Intl.NumberFormat('en', { style:'currency', currency }).resolvedOptions().maximumFractionDigits;
+  const fraction = match[3] || '';
+  const minor = Number(match[2].replaceAll(',', '') + fraction.padEnd(digits,'0'));
+  valid(fraction.length <= digits && minor > 0 && Number.isSafeInteger(minor));
+  const direction = c.direction ?? 'either', threshold = c.percent ?? 0;
+  valid(['up','down','either'].includes(direction) && Number.isFinite(threshold) && threshold >= 0);
+  const old = s.baseline?.minor;
+  if (!old) { s.baseline = { currency, minor }; return; }
+  const delta = minor - old, change = 100 * Math.abs(delta) / old, way = delta > 0 ? 'up' : 'down';
+  if (!delta || change < threshold || direction !== 'either' && direction !== way) return;
+  s.baseline = { currency, minor };
+  const show = n => (n / 10 ** digits).toFixed(digits);
+  return { title: currency + ' ' + show(old) + ' → ' + show(minor) + ' · ' + way + ' ' + Number(change.toFixed(2)) + '%' };
+}
+function certificate(s, c, data, host) {
+  const { fingerprint, notAfter, observedAt } = data;
+  const utc = x => typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(x) ? Date.parse(x) : NaN;
+  const remaining = (utc(notAfter) - s.checked_at) / 864e5;
+  valid(host === data.host && typeof fingerprint === 'string' && fingerprint.length && fingerprint.length <= 256 &&
+    Number.isFinite(remaining) && Math.abs(utc(observedAt) - s.checked_at) <= 3600000, 'Invalid or stale certificate observation');
+  const days = c.days ?? [30,14,7,1,0];
+  valid(Array.isArray(days) && days.length && days.every(x => Number.isInteger(x) && x >= 0));
+  const band = [...days].sort((a,b) => a-b).find(x => remaining <= x);
+  if (s.baseline?.fingerprint !== fingerprint) s.baseline = { fingerprint, notAfter, band: null };
+  if (band == null || s.baseline.band != null && band >= s.baseline.band) return;
+  s.baseline.band = band;
+  return { sev:'urgent', title: remaining <= 0 ? 'Certificate expired' : 'Certificate expires in ' + Math.ceil(remaining) + ' days', examples:[notAfter] };
+}
+function latency(s, c, ms) {
+  const ratio = c.ratio ?? 1.5, min = c.minMs ?? 500;
+  valid(Number.isFinite(ratio) && ratio > 1 && Number.isFinite(min) && min >= 0 && ms >= 0);
+  s.samples = [...s.samples, ms].slice(-10);
+  if (s.samples.length < 10) return;
+  const median = values => values.sort((a,b) => a-b)[Math.floor(values.length / 2)];
+  const ref = s.alarm ? s.baseline : median(s.samples.slice(0,7)), recent = median(s.samples.slice(-3));
+  s.baseline = ref;
+  const slow = recent >= min && recent >= ref * ratio;
+  const latched = s.alarm === 'slow' || s.alarm === 'recovering';
+  if (!latched && slow && s.alarm === 'rising') {
+    s.alarm = 'slow';
+    return { title: 'Response rose ' + ref + ' → ' + recent + ' ms', examples:['Edge timing varies by region.'] };
+  }
+  if (latched && !slow && s.alarm === 'recovering') {
+    s.alarm = null;
+    return { sev:'ok', title: 'Response recovered to ' + recent + ' ms' };
+  }
+  s.alarm = latched ? (slow ? 'slow' : 'recovering') : (slow ? 'rising' : null);
+}
+async function compare(s, c, body, dest, opt) {
+  switch (c.type) {
+    case 'price': return price(s, c, await selected(body, c.selector, opt.HTMLRewriter));
+    case 'text': {
+      let value = await selected(body, c.selector, opt.HTMLRewriter);
+      if (c.contains) value = (value.match(/[^.!?。！？]+[.!?。！？]*/gu) || []).filter(x => x.includes(c.contains.normalize('NFC'))).join(' ').replace(/\s+/g,' ').trim();
+      const old = s.baseline;
+      s.baseline = { hash: await digest(value,64), excerpt: value.slice(0,200) };
+      if (old && old.hash !== s.baseline.hash) return { title:'Text changed', examples:[(old.excerpt || '∅') + ' → ' + (s.baseline.excerpt || '∅')] };
+      return;
+    }
+    case 'tls': return certificate(s, c, JSON.parse(body), dest.host);
+    case 'latency': return latency(s, c, body);
+    case 'feed': return windowChanges(s, await feed(xml(body), dest.url, c.limit), 'posts');
+    case 'release': return windowChanges(s, releases(JSON.parse(body), c), 'versions');
+    case 'dns':
+    case 'sitemap': {
+      const old = s.baseline;
+      s.baseline = c.type === 'dns' ? dns(JSON.parse(body), c.rr) : sitemap(xml(body), dest.url, c.limit);
+      return difference(old, s.baseline, c.rr || 'Sitemap');
+    }
+  }
+}
+const escapeCard = value => String(value).replace(/[&<>"']/g, x => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[x]);
+
+export async function checkWatch(check, watch, state, opt = {}) {
+  const clock = typeof opt.now === 'function' ? opt.now : Date.now;
+  const now = typeof opt.now === 'number' ? opt.now : clock();
+  const configHash = await digest([watch, Object.entries(check).sort(([a],[b]) => a.localeCompare(b))]);
+  const s = { configHash, seq:0, baseline:null, seen:[], samples:[], alarm:null, errors:0,
+    ...(state?.configHash === configHash ? state : {}), checked_at:now };
+  const cards = [];
+  let event, source, log = 'Checked. No change.';
+  try {
+    const dest = target(check, watch, opt);
+    source = check.type === 'release' ? 'https://github.com/' + watch : check.type === 'tls' ? 'https://' + dest.host : dest.url.href;
+    const body = await readWatch(dest, check.type === 'latency', clock);
+    event = await compare(s, check, body, dest, opt);
+    if (s.errors >= 3) { if (!event) s.seq++; log = 'Check recovered.'; }
+    s.errors = 0;
+    delete s.errorKey;
+    if (event) log = 'Change detected.';
+  } catch (e) {
+    log = e instanceof WatchError ? e.message : 'Check failed. Could not read the response.';
+    if (log.includes('unavailable')) return { state:s, cards, log };
+    if (++s.errors === 3) event = { sev:'fix', title:'Check failed three times', examples:[log] };
+  }
+  if (event) {
+    const type = typeof check.type === 'string' && /^[a-z]{1,16}$/.test(check.type) ? check.type : 'unknown';
+    const key = 'w:' + type + ':' + configHash + ':' + ++s.seq + ':' + await digest(event);
+    if (s.errors) s.errorKey = key;
+    const lines = (event.examples || []).slice(0,5).map(x => String(x).slice(0,410));
+    if (['feed','release'].includes(type)) lines.push('A limited window can miss bursts of updates.');
+    if (source) lines.push(source);
+    lines.push(new Date(now).toISOString());
+    cards.push({ key, sev:event.sev || 'info', title:escapeCard(event.title), body:escapeCard(lines.join('\n')), next:'View source', source });
+  }
+  return { state:s, cards, log };
+}
+
+export function watchConfig(d) {
+  let config = d.config ?? d.extra_json;
+  if (typeof config === 'string') {
+    try { config = JSON.parse(config); } catch { return null; }
+  }
+  const check = config?.check ?? d.check;
+  return check && typeof check === 'object' && !Array.isArray(check) ? check : null;
+}
+
+// The caller owns the busy timestamp. Guard every write in the same D1 batch.
+export async function runConfiguredWatch(env, d, u, state, busy, opt, unseal, alert) {
+  const { DB } = env, check = watchConfig(d);
+  const release = () => DB.prepare('UPDATE dexes SET busy=NULL WHERE id=? AND user_id=? AND busy=?').bind(d.id,d.user_id,busy).run();
+  try {
+    valid(u.id === d.user_id && check);
+    const token = check.type === 'release' && u.gh_token && await unseal(env, u.gh_token).catch(() => null);
+    const result = await checkWatch(check, d.watch, state, { ...opt, env, token });
+    const card = result.cards[0], now = Date.now();
+    const status = result.log.includes('unavailable') ? 'unavailable' : result.state.errors ? 'failed' : 'ok';
+    let guard = 'id=? AND user_id=? AND busy=? AND state IS ? AND watch IS ? AND kind=?';
+    const args = [d.id,u.id,busy,d.state,d.watch,d.kind];
+    if (d.rev != null) { guard += ' AND rev=?'; args.push(d.rev); }
+    const statements = [];
+    if (card) {
+      statements.push(DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,sev,key,title,body,next,thread,status,created_at) " +
+        "SELECT id,user_id,'card',?,?,?,?,?,id,'new',? FROM dexes WHERE " + guard +
+        " AND NOT EXISTS (SELECT 1 FROM dex_items WHERE user_id=? AND dex_id=? AND kind='card' AND key=? AND status IN ('new','working'))")
+        .bind(card.sev,card.key,card.title,card.body,card.next,now,...args,u.id,d.id,card.key));
+      statements.push(DB.prepare("INSERT INTO dex_msgs (user_id,dex_id,who,kind,body,data,created_at) " +
+        "SELECT user_id,dex_id,dex_id,'finding',title,json_object('item_id',id),? FROM dex_items WHERE changes()=1 AND id=last_insert_rowid() AND user_id=? AND dex_id=? AND key=?")
+        .bind(now,u.id,d.id,card.key));
+    }
+    if (state.errorKey && !result.state.errors) {
+      statements.push(DB.prepare("UPDATE dex_items SET status='done',done_at=? WHERE user_id=? AND dex_id=? AND kind='card' AND key=? AND status='new' AND EXISTS (SELECT 1 FROM dexes WHERE " + guard + ')')
+        .bind(now,u.id,d.id,state.errorKey,...args));
+    }
+    statements.push(DB.prepare('UPDATE dexes SET busy=NULL,last_run=?,last_note=?,state=? WHERE ' + guard)
+      .bind(now,status === 'ok' ? null : result.log,JSON.stringify(result.state),...args));
+    const batch = await DB.batch(statements);
+    if (!batch.at(-1).meta.changes) { await release(); return { status:'stale', cards:0 }; }
+    const cards = card ? batch[0].meta.changes : 0;
+    if (cards && card.sev === 'urgent') await alert(env,u.id,d.name + ' found something urgent',card.title).catch(() => {});
+    return { status, cards, log:result.log };
+  } catch {
+    await release();
+    return { status:'failed', cards:0 };
+  }
 }
