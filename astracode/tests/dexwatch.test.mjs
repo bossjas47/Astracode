@@ -316,7 +316,7 @@ test('runDex batches state, thread, dismissal and recovery without model calls',
   const {env,DB,user} = await makeEnv(), u = await user();
   addModel(DB,{name:'M',base_url:'https://model.example'});
   await runDex(env,{id:-1},u);
-  DB.raw.exec('ALTER TABLE dexes ADD COLUMN extra_json TEXT');
+  try { DB.raw.exec('ALTER TABLE dexes ADD COLUMN extra_json TEXT'); } catch { /* Studio already added it */ }
   const id = DB.raw.prepare("INSERT INTO dexes(user_id,name,goal,kind,watch,extra_json,created_at) VALUES (?,'News','Read','watch',?,?,?)").run(u.id,url,JSON.stringify({check:{type:'feed'}}),now).lastInsertRowid;
   const row = () => DB.raw.prepare('SELECT * FROM dexes WHERE id=?').get(id);
   const run = (value, d = row()) => runDex(env,d,u,{fetch:async () => new Response(value)});
