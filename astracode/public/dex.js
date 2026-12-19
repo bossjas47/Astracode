@@ -313,7 +313,7 @@ PAGES.dex = async function dexPage() {
       + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
-    const sc = $w('#scroll'), y = sc?.scrollTop || 0;
+    const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
     sidebar();
     if (!D.dexes.length && !pageV) pageV = 'welcome';
     const d = cur >= 0 ? dexOf(cur) : null;
@@ -327,7 +327,7 @@ PAGES.dex = async function dexPage() {
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
     html('#page', pageV ? { welcome, new: builder, usage }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
     html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
-    if (sc) sc.scrollTop = keep ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
+    if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
 
   // ---------- Chat ----------
@@ -343,7 +343,7 @@ PAGES.dex = async function dexPage() {
   }
   function planCard(j) {
     if (!j) return '';
-    const rows = j.steps.filter(s => !s.summary).map(s => { const st = { planned: 'Queued', queued: 'Queued', working: 'Working', done: 'Done', failed: 'Failed', stopped: j.note === 'cap' ? 'Needs you' : 'Stopped' }[s.status] || s.status;
+    const rows = j.steps.filter(s => !s.summary).map(s => { const st = { planned: 'Queued', queued: 'Queued', working: 'Working', waiting: 'On a computer', done: 'Done', failed: 'Failed', stopped: j.note === 'cap' ? 'Needs you' : 'Stopped' }[s.status] || s.status;
       return `<div class="row item">${mark(s.dex_id)}<div class="grow">${esc(s.title)}<small>${name(s.dex_id)} · ${esc(modelName(dexOf(s.dex_id)?.model))}</small></div><div class="estimate">${s.cost ? money(s.cost) : s.est ? '~' + money(s.est) : ''}<small class="${st === 'Done' ? 'good' : st === 'Queued' ? '' : 'accent'}">${st}</small></div></div>`; }).join('');
     const foot = j.status === 'planned' ? '<div class="actions">' + btn('jstart:' + j.id, 'bolt', 'Start plan', 'primary') + btn('jedit:' + j.id, 'edit', 'Change cap', 'pill') + btn('jstop:' + j.id, '', 'Discard', 'small') + '</div>'
       : j.status === 'stopped' && j.note === 'cap' ? `<p>${L4('งานถัดไปจะเกินเพดาน เพิ่มเพดานเพื่อให้ทีมทำต่อ', 'The team stopped at the cap. Raise it to continue.')}</p><div class="actions">${btn('jraise:' + j.id, 'bolt', 'Raise cap', 'primary') + btn('jstop:' + j.id, '', 'Stop job', 'small')}</div>`
@@ -488,7 +488,8 @@ PAGES.dex = async function dexPage() {
     render(keep);
     clearTimeout(timer);
     const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
-    if (running && document.getElementById('dx')) timer = setTimeout(() => load(true), 3500);
+    const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
+    if ((running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
   const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
