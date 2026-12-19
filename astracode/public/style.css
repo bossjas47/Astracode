@@ -6448,26 +6448,26 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code]) {
 html:has(body:is([data-page=chat], [data-page=cowork], [data-page=code])) { background: #171817; }
 html[data-theme="light"]:has(body:is([data-page=chat], [data-page=cowork], [data-page=code])) { background: #fdfcf9; }
 body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { display: none !important; }
-:is([data-page=chat], [data-page=cowork]) .side, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork]) .side { background: var(--obsidian); border-right: 1px solid var(--steel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork], [data-page=code]) .side { background: var(--obsidian); border-right: 1px solid var(--steel); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :is([data-page=chat], [data-page=cowork]) .chat .bar { border-bottom: 1px solid var(--steel); background: var(--obsidian); }
 :is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { font: 500 16px/1.3 var(--font); letter-spacing: -.005em; }
 /* logo: the K mark from the mockups, version chip dropped to a quiet label */
-:is([data-page=chat], [data-page=cowork]) .side-top .logo { display: inline-flex; align-items: center; gap: 9px; font: 600 20px var(--font); letter-spacing: -.045em; }
-:is([data-page=chat], [data-page=cowork]) .side-top .logo::before { content: ""; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--porcelain) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23fdfcf9' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/28px no-repeat; }
-:root:not([data-theme="light"]) :is([data-page=chat], [data-page=cowork]) .side-top .logo::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23171817' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-:is([data-page=chat], [data-page=cowork]) .logo .v25, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork]) .logo .v25 { border: 0; padding: 0; margin-left: -2px; font: 500 11px var(--font); letter-spacing: 0; color: var(--slate); background: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo { display: inline-flex; align-items: center; gap: 9px; font: 600 20px var(--font); letter-spacing: -.045em; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo::before { content: ""; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--porcelain) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23fdfcf9' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/28px no-repeat; }
+:root:not([data-theme="light"]) :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23171817' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25 { border: 0; padding: 0; margin-left: -2px; font: 500 11px var(--font); letter-spacing: 0; color: var(--slate); background: none; }
 /* Chat / Code: one segmented pill */
-:is([data-page=chat], [data-page=cowork]) .mode-seg { background: var(--graphite); border: 0; border-radius: 10px; padding: 4px; gap: 4px; }
-:is([data-page=chat], [data-page=cowork]) .mode-seg button { min-height: 32px; border-radius: 7px; }
-:is([data-page=chat], [data-page=cowork]) .mode-seg .ic { display: inline-block; }
-:is([data-page=chat], [data-page=cowork]) .mode-seg .on { background: var(--carbon); color: var(--porcelain); box-shadow: 0 1px 2px rgba(30, 28, 20, .1); }
-:is([data-page=chat], [data-page=cowork]) .mode-seg .on::after { display: none; }
-:is([data-page=chat], [data-page=cowork]) :is(.side-new, .side-new25), :is([data-page=chat], [data-page=cowork]) :is(.side-new, .side-new25):hover, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork]) :is(.side-new, .side-new25):hover { background: var(--carbon); border: 1px solid var(--steel); border-radius: 10px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; font-weight: 500; }
-:is([data-page=chat], [data-page=cowork]) :is(.side-new, .side-new25) .ic { color: var(--accent); }
-:is([data-page=chat], [data-page=cowork]) .side .item { border-radius: 8px; }
-:is([data-page=chat], [data-page=cowork]) .side .item.on { background: var(--accent-tint); box-shadow: none; }
-:is([data-page=chat], [data-page=cowork]) .side .item.on a, :is([data-page=chat], [data-page=cowork]) .side .item.on a .ci { color: var(--accent); }
-:is([data-page=chat], [data-page=cowork]) .side .item:hover:not(.on) { background: var(--graphite); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg { background: var(--graphite); border: 0; border-radius: 10px; padding: 4px; gap: 4px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg button { min-height: 32px; border-radius: 7px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .ic { display: inline-block; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .on { background: var(--carbon); color: var(--porcelain); box-shadow: 0 1px 2px rgba(30, 28, 20, .1); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .on::after { display: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) :is(.side-new, .side-new25), :is([data-page=chat], [data-page=cowork], [data-page=code]) :is(.side-new, .side-new25):hover, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork], [data-page=code]) :is(.side-new, .side-new25):hover { background: var(--carbon); border: 1px solid var(--steel); border-radius: 10px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; font-weight: 500; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) :is(.side-new, .side-new25) .ic { color: var(--accent); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side .item { border-radius: 8px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side .item.on { background: var(--accent-tint); box-shadow: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side .item.on a, :is([data-page=chat], [data-page=cowork], [data-page=code]) .side .item.on a .ci { color: var(--accent); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side .item:hover:not(.on) { background: var(--graphite); }
 /* messages: the user's line sits on wash, not on ink */
 :is([data-page=chat], [data-page=cowork]) .msg.user .b { background: var(--graphite); color: var(--porcelain); border-radius: 16px 16px 4px 16px; }
 :is([data-page=chat], [data-page=cowork]) .compose .cbox, :is([data-page=chat], [data-page=cowork]) .compose .cbox:has(.send.stop), :root[data-theme="light"] :is([data-page=chat], [data-page=cowork]) .compose .cbox:has(.send.stop) { background: var(--carbon); border: 1px solid var(--steel); border-radius: 20px; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -6475,7 +6475,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 [data-page=cowork] .cw-box { background: var(--carbon); border-color: var(--steel); -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* code workspace: hairlines follow the palette instead of fixed greys */
 [data-page=code] :is(.ide-bar, .ide-files, .ide-ai) { border-color: var(--steel); }
-:is([data-page=chat], [data-page=cowork]) .side-top .logo { text-transform: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo { text-transform: none; }
 /* Ultra fast / Fewer refusals: lane switches beside the model, shown only on models that have the lane */
 .lanes { display: inline-flex; align-items: center; gap: 4px; }
 .lanes:empty { display: none; }
@@ -6506,10 +6506,10 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 .k4-bl #mdl { font: 600 16px var(--font); letter-spacing: -.01em; max-width: 300px; }
 .k4-bl #eff { font: 500 14px var(--font); color: var(--ash); }
 .k4-bl .cb.lane { min-height: 34px; margin-left: 4px; }
-.k4-br .lim { min-height: 36px; padding: 0 14px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); color: var(--porcelain); font: 500 14px var(--font); gap: 8px; box-shadow: none; }
-.k4-br .lim .lim-k { color: var(--porcelain); } .k4-br .lim .lim-k::before { content: "Monthly "; } .k4-br .lim .lim-k { text-transform: lowercase; } .k4-br .lim .lim-k::first-letter { text-transform: uppercase; }
-.k4-br .lim .lmini, .k4-ring { order: -1; flex: none; width: 17px; height: 17px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--steel) 0); -webkit-mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); }
-.k4-br .lim .lmini b { display: none; }
+:is(.k4-br, .cs-bar) .lim { min-height: 36px; padding: 0 14px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); color: var(--porcelain); font: 500 14px var(--font); gap: 8px; box-shadow: none; }
+:is(.k4-br, .cs-bar) .lim .lim-k { color: var(--porcelain); } :is(.k4-br, .cs-bar) .lim .lim-k::before { content: "Monthly "; } :is(.k4-br, .cs-bar) .lim .lim-k { text-transform: lowercase; } :is(.k4-br, .cs-bar) .lim .lim-k::first-letter { text-transform: uppercase; }
+:is(.k4-br, .cs-bar) .lim .lmini, .k4-ring { order: -1; flex: none; width: 17px; height: 17px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--steel) 0); -webkit-mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); mask: radial-gradient(circle, transparent 5.2px, #000 5.8px); }
+:is(.k4-br, .cs-bar) .lim .lmini b { display: none; }
 .k4-ctx { display: inline-flex; align-items: center; gap: 8px; font: 400 13px var(--font); color: var(--ash); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .k4-ctx[hidden] { display: none; }
 .k4-ib { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--porcelain); cursor: pointer; }
@@ -6518,17 +6518,17 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 .k4-sh:hover { border-color: var(--slate); }
 :is(.k4-ib, .k4-sh, .k4-bl .cb):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* sidebar: Workspace and Artifacts only (the rest lives in the account menu on the user chip), plain chat rows */
-:is([data-page=chat], [data-page=cowork]) .side { width: 257px; }
-:is([data-page=chat], [data-page=cowork]) .side-qn .qn small { display: none; }
-:is([data-page=chat], [data-page=cowork]) .side-qn { border-bottom: 1px solid var(--steel); padding-bottom: 12px; margin-bottom: 12px; }
-:is([data-page=chat], [data-page=cowork]) .side-qn .qn { min-height: 38px; font: 400 14px var(--font); color: var(--porcelain); border-radius: 8px; }
-:is([data-page=chat], [data-page=cowork]) .side-qn .qn .ic { color: var(--porcelain); width: 18px; height: 18px; }
-:is([data-page=chat], [data-page=cowork]) .side-sec { font: 400 13px var(--font); letter-spacing: 0; color: var(--ash); padding: 8px 10px 6px; }
-:is([data-page=chat], [data-page=cowork]) #list .item a .ci { display: none; }
-:is([data-page=chat], [data-page=cowork]) #list .item a { font-size: 14px; padding: 8px 10px; }
-:is([data-page=chat], [data-page=cowork]) .side-foot { border-top: 1px solid var(--steel); }
-:is([data-page=chat], [data-page=cowork]) .side-user .av.sm { background: var(--graphite); color: var(--porcelain); box-shadow: inset 0 0 0 1px var(--steel); font-weight: 500; }
-:is([data-page=chat], [data-page=cowork]) .side-user .su-t b { font-weight: 600; font-size: 14px; } :is([data-page=chat], [data-page=cowork]) .side-user .su-t small { color: var(--ash); font-size: 12.5px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side { width: 257px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-qn .qn small { display: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-qn { border-bottom: 1px solid var(--steel); padding-bottom: 12px; margin-bottom: 12px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-qn .qn { min-height: 38px; font: 400 14px var(--font); color: var(--porcelain); border-radius: 8px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-qn .qn .ic { color: var(--porcelain); width: 18px; height: 18px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-sec { font: 400 13px var(--font); letter-spacing: 0; color: var(--ash); padding: 8px 10px 6px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) #list .item a .ci { display: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) #list .item a { font-size: 14px; padding: 8px 10px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-foot { border-top: 1px solid var(--steel); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-user .av.sm { background: var(--graphite); color: var(--porcelain); box-shadow: inset 0 0 0 1px var(--steel); font-weight: 500; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-user .su-t b { font-weight: 600; font-size: 14px; } :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-user .su-t small { color: var(--ash); font-size: 12.5px; }
 /* thread: 744px column, "Kyber" above each reply, serif headings */
 :is([data-page=chat], [data-page=cowork]) .msgs { padding: 34px 20px 16px; }
 :is([data-page=chat], [data-page=cowork]) :is(.msg, .compose .cbox, .sbrow) { max-width: 744px; }
@@ -6548,7 +6548,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
   :is([data-page=chat], [data-page=cowork]) .chat .bar { min-height: 56px; padding: 0 8px; gap: 2px; }
   :is([data-page=chat], [data-page=cowork]) .chat .bar .menu-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; }
   .k4-br { gap: 2px; } .k4-bl #mdl { font-size: 15px; max-width: 34vw; padding: 0 6px; } .k4-bl #eff { padding: 0 6px; font-size: 13px; }
-  .k4-br .lim { padding: 0 9px; gap: 6px; font-size: 13px; min-height: 34px; } .k4-br .lim .lim-k, .k4-sh span { display: none; }
+  :is(.k4-br, .cs-bar) .lim { padding: 0 9px; gap: 6px; font-size: 13px; min-height: 34px; } :is(.k4-br, .cs-bar) .lim .lim-k, .k4-sh span { display: none; }
   .k4-ctx { font-size: 0; gap: 0; padding: 0 6px; } .k4-sh { padding: 0; width: 36px; justify-content: center; }
   :is([data-page=chat], [data-page=cowork]) .msgs { padding: 20px 14px 12px; } :is([data-page=chat], [data-page=cowork]) .side { width: min(86vw, 320px); }
   :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1 { font-size: 28px; }
@@ -6564,9 +6564,57 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
   :is([data-page=chat], [data-page=cowork]) .chat .bar > * { margin-top: 0; margin-bottom: 0; align-self: center; }
 }
 :is([data-page=chat], [data-page=cowork]) .compose .crow button#plus.cb { width: 38px; height: 38px; min-height: 38px; padding: 0; border: 1px solid var(--steel); border-radius: 50%; background: var(--carbon); }
-:is([data-page=chat], [data-page=cowork]) .side-top-acts a[data-chat] { display: none; }
-:is([data-page=chat], [data-page=cowork]) .side-top-acts { display: flex; flex-direction: row-reverse; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top-acts a[data-chat] { display: none; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top-acts { display: flex; flex-direction: row-reverse; }
 :is([data-page=chat], [data-page=cowork]) .chat .bar .k4-br > * { margin: 0 !important; }
 :is([data-page=chat], [data-page=cowork]) .compose .crow button#plus.cb { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
 @media (max-width: 840px) { .k4-br #k4th { display: none; } .k4-bl #mdl { max-width: 30vw; } }
 @media (max-width: 840px) { :is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { display: none; } }
+/* chat-v2: Pinned / Recent group labels with icons, thinking summary on the "Kyber" line, tinted composer chips */
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-sub { display: flex; align-items: center; gap: 9px; padding: 12px 10px 6px; font: 400 13px var(--font); letter-spacing: 0; color: var(--ash); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-sub .ic { width: 15px; height: 15px; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai { position: relative; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think { margin: 0; max-width: none; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think > summary { position: absolute; top: -2px; left: 92px; height: 26px; padding: 0 6px; border: 0; background: none; box-shadow: none; border-radius: 6px; font: 400 13.5px var(--font); color: var(--ash); max-width: calc(100% - 100px); white-space: nowrap; overflow: hidden; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think > summary::before { content: "·"; display: inline; margin-right: 6px; font-size: 14px; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think > summary .think-ic { display: none; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think > summary:hover { color: var(--porcelain); }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think[open] > .think-b { margin: 0 0 14px; }
+:is([data-page=chat], [data-page=cowork]) #flags .flag { min-height: 34px; padding: 0 11px; gap: 6px; border: 1px solid var(--steel); background: var(--carbon); color: var(--ash); font: 500 12.5px var(--font); border-radius: 9999px; }
+:is([data-page=chat], [data-page=cowork]) #flags .flag:is(.on, [data-flag=web]) { border-color: color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 11%, var(--carbon)); color: var(--accent); }
+:is([data-page=chat], [data-page=cowork]) #flags .flag .ic { width: 15px; height: 15px; }
+/* Kyber 4.0 · Code home from design/mockups/kyber-4/code-v2.html: 66px bar, serif question, centred composer, recent projects list */
+[data-page=code] .side { width: 257px; }
+[data-page=code] .cs-bar { min-height: 66px; padding: 0 24px; gap: 10px; border-bottom: 1px solid var(--steel); }
+[data-page=code] .cs-bar .ctitle b { display: inline-flex; align-items: center; gap: 10px; font: 600 16px var(--font); letter-spacing: -.01em; }
+[data-page=code] .cs-bar .lim { min-height: 36px; padding: 0 14px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); color: var(--porcelain); font: 500 14px var(--font); gap: 8px; box-shadow: none; display: inline-flex; align-items: center; }
+[data-page=code] .cstart { align-items: flex-start; padding: 84px 20px 48px; }
+[data-page=code] .cstart .cs-in { max-width: 740px; gap: 0; }
+[data-page=code] .cstart .cs-h { text-align: center; font: 400 clamp(34px, 5vw, 50px)/1.08 var(--serif4, Georgia, serif); letter-spacing: -.035em; margin: 0 0 28px; }
+[data-page=code] .cstart .cs-h em { font-style: italic; color: var(--accent); }
+[data-page=code] .cstart .mode-seg.sm { display: none; }
+[data-page=code] .cstart .cs-box { box-shadow: var(--g-sh); padding: 12px 12px 12px; border-radius: 22px; }
+[data-page=code] .cstart .cs-box textarea { min-height: 62px; padding: 6px 8px; font-size: 16px; }
+[data-page=code] .cstart .crow .cb { min-height: 32px; padding: 0 11px; border: 1px solid var(--steel); border-radius: 9999px; background: var(--carbon); font: 500 13px var(--font); }
+[data-page=code] .cstart .crow #nplus { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+[data-page=code] .cstart .send { background: var(--accent); color: #fff; }
+[data-page=code] .cstart .cs-foot { text-align: center; margin-top: 14px; font-size: 13px; }
+.cs-rec { margin-top: 52px; }
+.cs-rec[hidden] { display: none; }
+.cs-rec-h { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--steel); }
+.cs-rec-h h2 { flex: 1; margin: 0; font: 600 16px var(--font); letter-spacing: -.01em; }
+.cs-rec-h input { width: 200px; min-height: 36px; padding: 0 12px; border: 1px solid var(--steel); border-radius: 8px; background: var(--carbon); color: var(--porcelain); font: 400 13.5px var(--font); }
+.cs-newp { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 9999px; background: var(--porcelain); color: var(--obsidian); font: 500 13.5px var(--font); cursor: pointer; white-space: nowrap; }
+.cs-row { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 10px 8px; border-bottom: 1px solid var(--steel); color: var(--porcelain); text-decoration: none; }
+.cs-row:hover { background: var(--graphite); }
+.cs-row-i { width: 20px; height: 20px; padding: 13px; box-sizing: content-box; border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--carbon)); color: var(--accent); flex: none; }
+.cs-row-t { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cs-row-t b { font: 600 15px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-row-t small, .cs-row time { font: 400 13px var(--font); color: var(--ash); white-space: nowrap; }
+:is(.cs-row, .cs-newp, .cs-rec-h input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  [data-page=code] .cs-bar { min-height: 56px; padding: 0 8px; } [data-page=code] .cstart { padding: 36px 14px 32px; }
+  .cs-rec-h { flex-wrap: wrap; } .cs-rec-h input { order: 3; width: 100%; } .cs-row time { display: none; }
+}
+[data-page=code] .cstart .cs-box .crow button.cb { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
+[data-page=code] .cs-wrap .cs-bar button.lim { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }

@@ -381,6 +381,7 @@ const sideQuick = (onChat = false) => {
   return `<nav class="side-qn" aria-label="ทางลัด">
     ${onChat ? it('button', 'type="button" id="spc"', 'folder', 'Workspace', 'เครื่องมือ + โฟลเดอร์') : it('a', 'href="/chat?open=spaces"', 'folder', 'Workspace')}
     ${me?.plan?.artifacts ? (onChat ? it('button', 'type="button" id="arts"', 'code', 'Artifacts') : it('a', 'href="/chat?open=arts"', 'code', 'Artifacts')) : ''}
+    ${me ? `<${onChat ? 'button type="button" id="bms"' : 'a href="/chat?open=saved"'} class="qn"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Bookmarks</span></${onChat ? 'button' : 'a'}>` : ''}
     ${it('a', 'href="/developers"', 'braces', 'API นักพัฒนา', 'คีย์ · เอกสาร')}
     ${window.astraDesktop ? deskLink('qn') : it('a', 'href="/#download"', 'download', 'แอปบนคอม', 'Windows · Linux')}
     ${it('a', 'href="/plans"', 'layers', 'แพลนและเติมเงิน', me ? '฿' + baht(me.balance) : '')}
