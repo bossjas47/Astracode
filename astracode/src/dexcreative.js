@@ -43,7 +43,7 @@ const scalars = 'name goal glyph color role kind watch budget model every hour a
 const defaults = {
   personality: '', custom: '', tone: '', language: 'auto', format: 'text', effort: null, temperature: null,
   avatar: null, files: [], tools: [], connectors: [], skills: [], disabledSkills: [], rules: [], memoryEnabled: false,
-  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }
+  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4
 };
 const encode = JSON.stringify;
 const unique = a => [...new Set(a)];
@@ -156,6 +156,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   }
   if (!['text','markdown','json'].includes(c.format)) fail('format');
   if (c.temperature !== null && !(Number.isFinite(c.temperature) && c.temperature >= 0 && c.temperature <= 1)) fail('temperature');
+  if (!Number.isInteger(c.subagents) || c.subagents < 0 || c.subagents > 4) fail('subagents'); // sub-agent ชั่วคราวต่อรอบ (0 = ปิด)
   if (!legacy) await validateCommon(env, uid, c);
   list(c.disabledSkills, 'disabledSkills', 12);
   for (const s of c.disabledSkills) await skill(env, uid, s);
