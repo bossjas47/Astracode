@@ -647,6 +647,7 @@ async function enhancePrompt(auto) { // ให้ AI ช่วยเขียน
 }
 function toolSheet() {
   const web = localStorage.getItem('web') === '1', vision = curModel()?.vision;
+  k4Pop($('#plus'));
   sheet('Add', `<div class="tquick">
       <button type="button" class="tq" data-v="photos">${ic('image')}<span>Photos</span></button>
       <button type="button" class="tq" data-v="camera">${ic('camera')}<span>Camera</span></button>
@@ -658,8 +659,6 @@ function toolSheet() {
       close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
       ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[b.dataset.v]();
     }));
-  // ตาม mockup chat-v2: เมนู + เป็นป๊อปเล็กเหนือปุ่ม ไม่ใช่แผ่นเต็มจอ
-  const bg = document.querySelector('.sheet-bg'), pb = $('#plus'); if (bg && pb) { const r = pb.getBoundingClientRect(), sh = bg.querySelector('.sheet'); bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - 288)) + 'px'; sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; }
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล
 async function researchSheet() {
@@ -1127,6 +1126,7 @@ function drawSide() {
     if (d.unbm) return setBookmark(+d.unbm, false);
     if (d.cmenu) {
       const c = chat.chats.find(x => x.id === +d.cmenu); if (!c) return;
+      k4Pop(document.querySelector(`#list [data-cmenu="${c.id}"]`));
       sheet(c.title, optHTML('pin', ic('star') + (c.pinned ? 'Remove bookmark' : 'Bookmark chat'), 'แชตที่ติดดาวจะอยู่บนสุดของแถบข้าง')
         + optHTML('shr', ic('share') + 'Share link', c.share_token ? 'คัดลอกลิงก์ หรือปิดการแชร์' : 'สร้างลิงก์ให้คนอื่นอ่านได้อย่างเดียว')
         + (chat.folders.find(f => f.id === c.folder_id)?.shared ? optHTML('tsh', ic('users') + (c.team_shared ? 'Hide from team' : 'Show to team'), c.team_shared ? 'ทีมอ่านแชตนี้อยู่ กดเพื่อปิด' : 'ให้สมาชิกทีมใน Workspace นี้อ่านแชตนี้ได้ (แก้ไขไม่ได้)') : '')

@@ -6716,3 +6716,28 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is([data-page=chat], [data-page=cowork]) .compose .est { text-align: center; font: 400 11px var(--font); color: var(--ash); margin: 9px auto 0; max-width: 744px; background: none; border: 0; padding: 0; }
 :is([data-page=chat], [data-page=cowork]) .compose .est[hidden] { display: none; }
 .crow #k4wave { order: 98; } .crow #mic ~ #k4wave ~ .send, .crow #k4wave ~ .send { margin-left: 4px; }
+/* chat-v2 popover menus: chat row menu and effort picker use the same small one-line list as the + menu */
+.sheet-bg.k4-plus .sheet { width: 290px; }
+.sheet-bg.k4-plus .opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 0 11px; margin: 0; border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--porcelain); text-align: left; }
+.sheet-bg.k4-plus .opt:hover { background: var(--graphite); }
+.sheet-bg.k4-plus .opt .opt-t { display: flex; align-items: center; gap: 12px; font: 500 13px var(--font); flex: 1; min-width: 0; }
+.sheet-bg.k4-plus .opt .opt-t .ic { width: 16px; height: 16px; flex: none; }
+.sheet-bg.k4-plus .opt .opt-d { display: none; }
+.sheet-bg.k4-plus .opt[data-v=del] { color: var(--accent); }
+.sheet-bg.k4-plus .opt.on > i { margin-left: auto; color: var(--accent); background: none; }
+.sheet-bg.k4-plus .ef { display: flex; flex-direction: column; gap: 1px; padding: 0; }
+.sheet-bg.k4-plus .ef-row { gap: 12px; min-height: 38px; padding: 0 11px; border-radius: 9px; background: none; }
+.sheet-bg.k4-plus .ef-row:hover { background: var(--graphite); } .sheet-bg.k4-plus .ef-row.on { color: var(--accent); background: none; }
+.sheet-bg.k4-plus .ef-row .ef-bars { width: 16px; height: 14px; gap: 2px; } .sheet-bg.k4-plus .ef-row .ef-bars i { width: 2.5px; }
+.sheet-bg.k4-plus .ef-t b { font: 500 13px var(--font); } .sheet-bg.k4-plus .ef-t small, .sheet-bg.k4-plus .ef-m, .sheet-bg.k4-plus .ef-note { display: none; }
+.sheet-bg.k4-plus .ef-row.on > i:last-child, .sheet-bg.k4-plus .ef-row .ef-chk { background: none; color: var(--accent); }
+/* phone bar: effort is an icon only (the label was clipped); empty chat: centred serif question, no second Chat / Code switch */
+@media (max-width: 840px) {
+  :is([data-page=chat], [data-page=cowork]) .chat .bar .k4-bl #eff { font-size: 0; gap: 0; width: 36px; min-width: 36px; padding: 0; justify-content: center; overflow: hidden; }
+  :is([data-page=chat], [data-page=cowork]) .chat .bar .k4-bl #eff > .ic { display: none; }
+  :is([data-page=chat], [data-page=cowork]) .chat .bar .k4-bl #mdl { max-width: 40vw; }
+}
+:is([data-page=chat], [data-page=cowork]) .main .empty { text-align: center !important; margin-top: 14vh !important; padding: 0 0 26px !important; }
+:is([data-page=chat], [data-page=cowork]) .main .empty .stat { font: 400 42px/1.15 var(--serif4, Georgia, serif) !important; letter-spacing: -.035em !important; margin-bottom: 26px; }
+:is([data-page=chat], [data-page=cowork]) .main :is(.empty, .cw-hello) .mode-seg { display: none !important; }
+@media (max-width: 840px) { :is([data-page=chat], [data-page=cowork]) .main .empty { margin-top: 6vh !important; } :is([data-page=chat], [data-page=cowork]) .main .empty .stat { font-size: 34px !important; } }

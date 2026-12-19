@@ -1116,12 +1116,21 @@ function modelEfforts(m) {
   return DEFAULT_EFFORTS[m.effort] || ['', 'low', 'medium', 'high', 'max'];
 }
 // แผ่นเลือกจากด้านล่าง (สไตล์แอปมือถือ)
+// เมนูแบบป๊อปเล็กตาม mockup chat-v2: เรียก k4Pop(ปุ่ม) ก่อน sheet() แล้วแผ่นถัดไปจะเปิดเป็นป๊อปติดปุ่มนั้น (รายการบรรทัดเดียว)
+let K4_ANCHOR = null;
+function k4Pop(el) { K4_ANCHOR = el || null; }
+function k4Place(bg) {
+  const a = K4_ANCHOR; K4_ANCHOR = null; if (!a || !a.isConnected) return; const r = a.getBoundingClientRect(), sh = bg.querySelector('.sheet'), up = r.top > innerHeight / 2;
+  bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - 298)) + 'px';
+  if (up) { sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; } else { sh.style.top = (r.bottom + 8) + 'px'; sh.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px'; }
+}
 function sheet(title, html, bind) {
   document.querySelector('.sheet-bg')?.remove();
   const d = document.createElement('div'); d.className = 'sheet-bg';
   d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="sheet-h"><b>${esc(title)}</b><button class="x" aria-label="ปิด">${ic('x')}</button></div><div class="sheet-b">${html}</div></div>`;
   const close = () => { if (d.classList.contains('out')) return; d.classList.add('out'); setTimeout(() => d.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180); }; // ปิดแบบเลื่อนลง/จางหาย
   d.onclick = e => { if (e.target === d || e.target.closest('.x')) close(); };
+  k4Place(d);
   d.onkeydown = e => { if (e.key === 'Escape') close(); };
   document.body.append(d); const sh = d.querySelector('.sheet'); sh?.setAttribute('tabindex', '-1'); (d.querySelector('.opt.on') || sh)?.focus({ preventScroll: true });
   bind?.(d, close);
@@ -1522,6 +1531,7 @@ function effortSheet(sel, m) {
   const cur = $(sel).value, list = modelEfforts(m), rec = list.includes('medium') ? 'medium' : list.includes('on') ? 'on' : '';
   const row = v => { const [n, d] = EFFORT_INFO[v], r = EFFORT_RANK[v] ?? 0;
     return `<button type="button" class="ef-row${v === cur ? ' on' : ''}" data-v="${esc(v)}">${effBars(v)}<span class="ef-t"><b>${n}${v === rec ? '<span class="ef-rec">แนะนำ</span>' : ''}</b><small>${d}</small><span class="ef-m">${effDots('ความเร็ว', Math.max(1, 5 - r))}<em>เร็ว</em>${effDots('ลิมิต', Math.max(1, r))}<em>ใช้ลิมิต</em></span></span>${v === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`; };
+  k4Pop(document.querySelector(sel === '#effort' ? '#eff' : sel === '#neffort' ? '#neff' : '#x-none'));
   sheet('ระดับความคิด', `<div class="ef">${list.map(row).join('')}<p class="ef-note">ยิ่งคิดมาก คำตอบยิ่งดีกับโจทย์ยาก แต่ช้าขึ้นและใช้ลิมิตมากขึ้น${m?.name ? ` · โมเดล: ${esc(m.name)}` : ''}</p></div>`, (d, close) => { pickTo(sel)(d, close); d.querySelector('.sheet')?.classList.add('np-sheet'); });
 }
 
