@@ -127,7 +127,7 @@ export function parseReply(text) {
   const h = o.handoff && typeof o.handoff === 'object' && clip(o.handoff.to, 40) && clip(o.handoff.task, 1500) ? { to: clip(o.handoff.to, 40).replace(/^@/, ''), task: clip(o.handoff.task, 1500) } : null;
   const plan = (Array.isArray(o.plan) ? o.plan : []).filter(p => p && clip(p.task, 600) && clip(p.to, 40)).slice(0, PLAN_MAX).map(p => ({ task: clip(p.task, 600), to: clip(p.to, 40).replace(/^@/, ''), est: Math.min(500, Math.max(0, +p.est || 0)) }));
   const approvals = [...t.matchAll(/\[\[approve:(\d+)\|([^\]]*)\]\]/g)].map(a => ({ id: +a[1], label: a[2] }));
-  const summary = t.replace(/```dex[\s\S]*?(```|$)/, '').replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim();
+  const summary = t.replace(/```dex[\s\S]*?(```|$)/, '').replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:\.{2,}|…)\s*)+/, '');
   const computer = o.computer && typeof o.computer === 'object' && clip(o.computer.task, 4000) ? { task: keepLines(o.computer.task, 4000) } : null;
   return { cards, handoff: h, plan, title: clip(o.title, 80), approvals, summary, computer };
 }
