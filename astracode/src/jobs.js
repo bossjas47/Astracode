@@ -317,7 +317,12 @@ export class ChatRun {
       const o = this.o;
       // ปิดสตรีมทันทีที่ส่ง done: งานหลังตอบ (ย่อแชตซึ่งเรียกโมเดลอีกรอบ, อีเมลแจ้งลิมิต) ทำต่อเบื้องหลังได้ แต่หน้าเว็บต้องรู้ว่าจบแล้ว
       // เดิมสตรีมค้างจนงานเหล่านั้นเสร็จ → ปุ่ม Stop ค้าง, การ์ดไฟล์/Apply ไม่ขึ้น, ต้องรีเฟรชถึงเห็นผล
-      while (i >= o.ev.length && !o.done && !o.ended) await new Promise(r => o.wake.push(r));
+      // ช่วงโมเดลคิดนาน (xhigh หลายนาที) ไม่มี event: ส่ง SSE comment ทุก 15 วิ (SSE_PING_MS ใช้ในเทสต์) ให้การเชื่อมต่อไม่ถูก proxy/เบราว์เซอร์ตัดเพราะเงียบ (ตัวอ่านทุกตัวข้ามบรรทัดที่ไม่ใช่ data:)
+      // pull ต้อง enqueue หรือ close ทุกครั้ง (จบเปล่าๆ = สตรีมค้าง) จึงวนรอในนี้
+      while (i >= o.ev.length && !o.done && !o.ended) {
+        let t; const woke = await Promise.race([new Promise(r => o.wake.push(() => r(true))), new Promise(r => { t = setTimeout(() => r(false), +o.env.SSE_PING_MS || 15e3); })]); clearTimeout(t);
+        if (!woke) { c.enqueue(enc.encode(': ping\n\n')); return; }
+      }
       if (i < o.ev.length) c.enqueue(enc.encode('data: ' + JSON.stringify(o.ev[i++]) + '\n\n')); else c.close();
     }, o: this }), SSE);
   }

@@ -665,6 +665,21 @@ test('chat stream closes as soon as done is sent, even while work after the answ
   assert.equal(cr.done, false, 'the run itself is still going');
 });
 
+test('chat stream sends a keep-alive comment while the model thinks with no events, then the answer still arrives and the stream closes', async () => {
+  const { ChatRun } = await import('../src/jobs.js');
+  const store = new Map(), cr = new ChatRun({ storage: { get: async k => store.get(k), put: async (k, v) => store.set(k, v), delete: async k => store.delete(k), setAlarm: async () => {} } }, { SSE_PING_MS: 40 });
+  await cr.fetch(new Request('https://run/start', { method: 'POST', body: '{}' })); await store.delete('job');
+  const res = await cr.fetch(new Request('https://run/stream?from=0')), text = res.text();
+  await new Promise(r => setTimeout(r, 150)); // เงียบนานกว่าช่วง ping หลายรอบ (เหมือนโมเดลคิด xhigh)
+  cr.push({ t: 'คำตอบ' }); cr.push({ done: true });
+  const body = await Promise.race([text, new Promise(r => setTimeout(() => r('TIMEOUT'), 1500))]);
+  assert.notEqual(body, 'TIMEOUT');
+  assert.ok((body.match(/^: ping$/gm) || []).length >= 2, 'pings while silent');
+  assert.ok(body.indexOf(': ping') < body.indexOf('คำตอบ'), 'pings come before the answer');
+  const events = body.split('\n\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)));
+  assert.deepEqual(events, [{ t: 'คำตอบ' }, { done: true }], 'pings are not data events');
+});
+
 test('Code: which files an AI reply was applied to is saved on the message, only by its owner, and comes back with the chat', async () => {
   const t = await makeEnv(), u = await t.user(), other = await t.user(); await t.json('/api/version');
   const cid = t.DB.raw.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').get(u.id, 'c', Date.now()).id;

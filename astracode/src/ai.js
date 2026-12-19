@@ -1106,7 +1106,8 @@ export async function chat(req, env, u, ctx) {
   }
   const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder(), st = { gone: false };
   const send = async o => { if (st.gone) return; try { await w.write(enc.encode('data: ' + JSON.stringify(o) + '\n\n')); } catch { st.gone = true; } };
-  ctx.waitUntil(runChat(env, J, send, st).catch(() => unlimit(env, lock)).then(() => w.close().catch(() => {})));
+  const ping = setInterval(() => { if (!st.gone) w.write(enc.encode(': ping\n\n')).catch(() => { st.gone = true; }); }, +env.SSE_PING_MS || 15e3); // ช่วงคิดนานไม่มี event: กันการเชื่อมต่อถูกตัดเพราะเงียบ (เหมือน ChatRun)
+  ctx.waitUntil(runChat(env, J, send, st).catch(() => unlimit(env, lock)).finally(() => clearInterval(ping)).then(() => w.close().catch(() => {})));
   return new Response(readable, SSE);
   } catch (e) { await unlimit(env, lock); throw e; }
 }
