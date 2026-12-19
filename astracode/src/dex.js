@@ -327,6 +327,7 @@ export async function cronDex(env, now = Date.now()) {
 
 // ---------- ใช้เครื่อง: Kyber Cloud (โปรเจกต์ในโหมด Code) หรือแอปเดสก์ท็อป (โฟลเดอร์ที่ผู้ใช้เลือกในแอป) ----------
 // Dex ขอได้ครั้งละงาน · ทุกงานรออนุมัติ (การ์ดที่ approval_id ติดลบ = id ของ dex_runs) · ผลกลับเข้าเธรดของ Dex
+const short = (s, n) => { const t = clip(s, 500); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; };
 const PLACES = { cloud: 'Kyber Cloud', desktop: 'My computer' };
 const parseMc = s => { try { const o = JSON.parse(s || 'null'); return o && PLACES[o.place] ? o : null; } catch { return null; } };
 async function machineOf(env, d) {
@@ -338,7 +339,7 @@ async function machineOf(env, d) {
 async function askComputer(env, d, u, mc, task, thread) {
   if (await env.DB.prepare("SELECT 1 FROM dex_runs WHERE dex_id=? AND status IN ('ask','queued','running')").bind(d.id).first()) return false; // งานค้างอยู่แล้ว: ไม่ขอซ้อน
   const run = await env.DB.prepare('INSERT INTO dex_runs (user_id,dex_id,thread,place,project_id,task,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(u.id, d.id, thread, mc.place, mc.project_id || null, task, Date.now()).first();
-  const id = await addCard(env, d, { key: 'computer:' + run.id, sev: 'fix', title: `Use ${PLACES[mc.place]}: ${clip(task, 60)}`, body: task, approval_id: -run.id }, thread);
+  const id = await addCard(env, d, { key: 'computer:' + run.id, sev: 'fix', title: `Use ${PLACES[mc.place]}: ${short(task, 64)}`, body: task, approval_id: -run.id }, thread);
   if (id) await env.DB.prepare('UPDATE dex_runs SET item_id=? WHERE id=?').bind(id, run.id).run();
   return !!id;
 }

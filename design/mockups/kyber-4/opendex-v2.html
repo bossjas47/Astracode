@@ -212,6 +212,8 @@ aside nav .wide{padding-block:7px}
  article .plan{margin-left:-39px;padding:14px}
  .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.mark img.bot{display:block;width:100%;height:100%;object-fit:cover}
+.mark:has(img.bot){outline:2px solid var(--tone);outline-offset:-2px}
 </style>
 </head>
 <body>
@@ -287,7 +289,9 @@ const botTop={
  book:'<path d="M16 9V6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 5.6h7.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
  photo:'<path d="M9 10.2c0-3.4 3.2-5.6 7.4-5.6 3.6 0 6.6 1.8 6.6 4.4l-1.2 1.2z" fill="#fff"/><circle cx="21.4" cy="5.8" r="1.1" fill="#fff"/>',
  grid:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>'}
-const bot=k=>`<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${botTop[k]||botTop.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${botEyes[k]||botEyes.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`
+const BOTS=['web','code','feather','bolt','spark','book','photo']
+const bot=k=>BOTS.includes(k)?`<img class="bot" src="bots/${k}.webp" alt="" width="64" height="64">`:svgBot(k)
+const svgBot=k=>`<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${botTop[k]||botTop.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${botEyes[k]||botEyes.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`
 const glyphs={web:'Globe',code:'Code',feather:'Feather',bolt:'Bolt',spark:'Lead',book:'Reader',photo:'Artist'}
 const colors={'#347469':'Pine','#526697':'Slate','#855890':'Plum','#926731':'Ochre'}
 Object.assign(paths,{
