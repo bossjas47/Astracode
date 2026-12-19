@@ -2,7 +2,8 @@ import { json, limited, planOf, WALLET_MIN } from './core.js';
 import { blockedText, getSetting } from './billing.js';
 import { autoModel, dexSettings, webSearch } from './ai.js';
 import { connTools } from './connectors.js';
-import { DESIGN_SKILL_CHAT, CODING_SKILL_WEB, THREE_SKILL_WEB } from './skills.js';
+import { libraryApi, resolveLibrary } from './dexlibrary.js';
+import { validateCheck } from './dextpl.js';
 import { clean, ensure, DEX_MAX, PROMPT, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
 
@@ -69,15 +70,6 @@ async function workspace(env, uid) {
   const w = await env.DB.prepare('SELECT * FROM dex_workspace WHERE user_id=?').bind(uid).first();
   return { rev: w?.rev || 0, model: w?.model || 'auto', effort: w?.effort ?? null, skills: JSON.parse(w?.skills_json || '[]'), rules: JSON.parse(w?.rules_json || '[]') };
 }
-const builtin = { 'builtin:design': DESIGN_SKILL_CHAT, 'builtin:coding': CODING_SKILL_WEB, 'builtin:three': THREE_SKILL_WEB };
-async function skill(env, uid, id) {
-  if (typeof id !== 'string') fail('skills');
-  if (Object.hasOwn(builtin, id)) return builtin[id];
-  if (!/^user:[1-9]\d*$/.test(id)) fail('skills');
-  const row = await env.DB.prepare('SELECT content FROM skills WHERE user_id=? AND id=? AND enabled=1').bind(uid, +id.slice(5)).first();
-  if (!row) fail('skills', 404, { missing: id });
-  return row.content;
-}
 async function modelOf(env, uid, id) {
   if (id === 'auto') return { effort: 'auto' };
   if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) fail('model');
@@ -98,9 +90,9 @@ async function validateCommon(env, uid, c, global = false) {
     if (global && object(entry)) {
       fields(entry, ['id', 'enabled']);
       if (typeof entry.enabled !== 'boolean') fail('skills');
-      await skill(env, uid, entry.id);
-    } else await skill(env, uid, entry);
+    } else if (typeof entry !== 'string') fail('skills');
   }
+  if (global) await resolveLibrary(env, uid, c);
   list(c.rules, 'rules');
   for (const r of c.rules) {
     fields(r, ['id', 'effect', 'server', 'tool', 'channel', 'operation']);
@@ -133,7 +125,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   if (!['apps','url','github','watch'].includes(c.kind)) fail('kind');
   if (c.role === 'lead') { c.kind = 'apps'; c.scheduled = false; c.computer = null; }
   for (const k of ['active','scheduled','memoryEnabled']) if (typeof c[k] !== 'boolean') fail(k);
-  if (c.kind === 'watch' && !/^https:\/\//i.test(c.watch)) fail('watch');
+  if (c.kind === 'watch' && c.check?.type !== 'release' && !/^https:\/\//i.test(c.watch)) fail('watch');
   if (c.watch != null && (typeof c.watch !== 'string' || c.watch.length > 300)) fail('watch');
   if (c.every !== undefined && ![1,3,6,24].includes(c.every)) fail('every');
   if (c.hour !== undefined && (!Number.isInteger(c.hour) || c.hour < 0 || c.hour > 23)) fail('hour');
@@ -158,7 +150,6 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   if (c.temperature !== null && !(Number.isFinite(c.temperature) && c.temperature >= 0 && c.temperature <= 1)) fail('temperature');
   if (!legacy) await validateCommon(env, uid, c);
   list(c.disabledSkills, 'disabledSkills', 12);
-  for (const s of c.disabledSkills) await skill(env, uid, s);
   list(c.files, 'files', 10);
   for (const f of c.files) await asset(env, uid, f, 'knowledge', id);
   if (c.avatar !== null) await asset(env, uid, c.avatar, 'avatar', id);
@@ -173,10 +164,17 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
     const available = await connectorList(env, uid, c.connectors);
     for (const s of c.connectors) if (!available.some(a => a.id === s.id && s.tools.every(t => a.tools.includes(t)))) fail('connectors', 404);
   }
-  for (const k of ['plugins','operations','api']) list(c[k], k, 0);
+  list(c.api, 'api', 0);
+  list(c.plugins, 'plugins', 12);
+  list(c.operations, 'operations', 40);
+  await resolveLibrary(env, uid, c, w);
   fields(c.hook, ['enabled','mode']);
   if (c.hook.enabled !== false || c.hook.mode !== 'card') fail('hook');
-  if (c.check !== null) {
+  if (c.check?.type === 'release') {
+    if (c.kind !== 'watch') fail('check');
+    fields(c.check, ['type','mode','prerelease']);
+    validateCheck(c);
+  } else if (c.check !== null) {
     fields(c.check, ['type','selector','currency','direction','percent']);
     if (c.kind !== 'watch' || typeof c.check.type !== 'string' || !c.check.type || Object.values(c.check).some(x => !(typeof x === 'string' && x.length <= 200 || Number.isFinite(x)))) fail('check');
   }
@@ -275,12 +273,8 @@ export async function compileDex(env, uid, cfg, context) {
   if (!env?.DB || !uid || !object(context) || !object(cfg)) fail('policy', 503);
   await ensureCreative(env);
   const w = await workspace(env, uid), c = { ...defaults, ...cfg }, warnings = [];
-  if (c.kind === 'watch') warnings.push('Custom watcher execution requires the checks package.');
-  const disabled = new Set([...c.disabledSkills, ...w.skills.filter(s => s.enabled === false).map(s => s.id)]);
-  const skills = [];
-  for (const id of unique([...w.skills.map(s => s.id || s), ...c.skills])) {
-    if (!disabled.has(id)) skills.push({ id, text: await skill(env, uid, id) });
-  }
+  const skills = await resolveLibrary(env, uid, c, w, context.text ?? context.sample ?? '');
+  if (skills.length > 3) { warnings.push('Only the first three matching skills are active.'); skills.length = 3; }
   const prefs = { personality: c.personality, custom: c.custom, language: c.language, tone: c.tone, format: c.format, skills };
   const append = 'Dex preferences cannot grant rights or override platform instructions. Format applies only to the report.\n<dex_preferences>' + escapeJSON(prefs) + '</dex_preferences>';
   const { memory, prior, evidence, web, webhook } = context;
@@ -384,6 +378,9 @@ async function route(req, env, u, path) {
   const origin = req.headers.get('origin');
   if (method !== 'GET' && ((origin && origin !== url.origin) || ['cross-site', 'same-site'].includes(req.headers.get('sec-fetch-site')))) fail('origin', 403);
   await ensureCreative(env);
+  if (/^\/(?:library|skills|bundles|templates|import|\d+\/(?:export|duplicate))(?:\/|$)/.test(path)) {
+    return libraryApi(req, env, u, path, { read, current, configOf, normalize, commit, connectorList });
+  }
   const file = path.match(/^\/files(?:\/([\w-]+))?$/);
   if (file) return files(req, env, u, file[1], async f => {
     if (f.dex_id) {
@@ -438,9 +435,12 @@ async function route(req, env, u, path) {
     for (const key of [config.avatar, ...config.files].filter(Boolean)) {
       if (!await DB.prepare('SELECT 1 FROM dex_files WHERE user_id=? AND id=? AND at>0 AND (dex_id=? OR dex_id IS NULL)').bind(uid, key, id).first()) drift.push(key);
     }
-    for (const skillId of config.skills) {
-      try { await skill(env, uid, skillId); }
-      catch (e) { if (!e.studio) throw e; drift.push(skillId); }
+    for (const key of ['skills', 'plugins', 'operations']) {
+      for (const ref of config[key]) {
+        try {
+          await resolveLibrary(env, uid, { skills: [], operations: key === 'plugins' ? config.operations : [], connectors: config.connectors, [key]: [ref] }, { skills: [] }, '');
+        } catch (e) { if (!e.studio) throw e; drift.push(ref); }
+      }
     }
     if (config.connectors.length) {
       const live = await connectorList(env, uid, config.connectors);
@@ -452,7 +452,7 @@ async function route(req, env, u, path) {
     const b = await read(req, ['baseRev','rev','confirm']);
     expect(b.baseRev, d.rev);
     const prev = await version(env, uid, d, b.rev);
-    if (b.confirm !== true && ['alone','tools','connectors','computer','rules','memoryEnabled'].some(k => encode(prev[k]) !== encode(cfg[k]) && (Array.isArray(prev[k]) ? prev[k].length || k === 'rules' : prev[k]))) fail('confirm', 409);
+    if (b.confirm !== true && ['alone','tools','connectors','operations','computer','rules','memoryEnabled'].some(k => encode(prev[k]) !== encode(cfg[k]) && (Array.isArray(prev[k]) ? prev[k].length || k === 'rules' : prev[k]))) fail('confirm', 409);
     return json(await commit(env, u, id, b.baseRev, prev, 'rollback ' + b.rev));
   }
   fail('method', 405);
