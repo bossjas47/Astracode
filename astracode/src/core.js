@@ -474,6 +474,8 @@ const PERF = [
 // เพิ่มเมื่อแก้ NEW_COLS / PERF / ตารางที่สร้างเอง: isolate ใหม่เห็นเลขตรงกันแล้วข้ามทั้งหมด (เดิมสั่ง CREATE ~15 คำสั่งทีละรอบทุก isolate ก่อนตอบคำขอแรก)
 export const SCHEMA_VER = '2026-12-19b'; // models.archived · chats.team_shared · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
 export const SCHEMA_FINGERPRINT = 'cols:113';
+// คีย์แคช migration: ใน Worker binding D1 อาจเป็น object ใหม่ทุกคำขอ (WeakMap ตาม env.DB จะ migrate ซ้ำทุกคำขอ) · เทสต์ใช้ DB จำลองแยกตัว (.raw)
+export const dbKey = db => db?.raw || 'd1';
 export const ensureCols = env => colsDone ||= (async () => {
   try { if ((await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first())?.value === SCHEMA_VER) return; } catch { /* ยังไม่มีตาราง settings: ทำต่อ */ }
   let todo = NEW_COLS.map(([t, c, ty]) => `ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`), apiLog = true;

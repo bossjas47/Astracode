@@ -1,5 +1,5 @@
 import { bindRules, notes, rulesApi } from './dexrules.js';
-import { json, limited, planOf, WALLET_MIN } from './core.js';
+import { json, limited, planOf, WALLET_MIN, dbKey } from './core.js';
 import { blockedText, getSetting } from './billing.js';
 import { autoModel, dexSettings, webSearch } from './ai.js';
 import { connTools } from './connectors.js';
@@ -10,11 +10,11 @@ const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await 
 import { clean, ensure, DEX_MAX, PROMPT, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
 
-const ready = new WeakMap();
+const ready = new Map();
 export function ensureCreative(env) {
   const db = env.DB;
-  if (!ready.has(db)) ready.set(db, migrate(env).catch(e => { ready.delete(db); throw e; }));
-  return ready.get(db);
+  if (!ready.has(dbKey(db))) ready.set(dbKey(db), migrate(env).catch(e => { ready.delete(dbKey(db)); throw e; }));
+  return ready.get(dbKey(db));
 }
 async function migrate(env) {
   await ensure(env);
