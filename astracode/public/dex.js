@@ -225,6 +225,7 @@ a.pill{display:inline-flex;text-decoration:none}
 .step{padding:12px 14px;margin-top:10px;box-shadow:none}
 .step textarea{min-height:64px;resize:vertical}
 .step label{margin:8px 0}
+.shot{display:block;width:min(100%,360px);height:auto;border-radius:12px;margin-top:10px;border:1px solid var(--line)}
 .run .progress{display:block;margin-top:6px;font:12px/1.5 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 const DEX_LOGO = `<symbol id="mark" viewBox="0 0 512 512">      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>    </symbol>`;
@@ -370,7 +371,7 @@ PAGES.dex = async function dexPage() {
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
-    return post(by, m.at, text(m.body));
+    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);

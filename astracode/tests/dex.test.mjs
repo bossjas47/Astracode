@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addPlan, addModel, fakeModel, sha } from './helpers.mjs';
-import { brief, checkSite, cronDex, parseReply, safeUrl } from '../src/dex.js';
+import { brief, checkSite, cronDex, ownFetch, parseReply, safeUrl } from '../src/dex.js';
 
 const page = (links, status = 200) => ({ ok: status < 400, status, headers: new Map([['content-type', 'text/html']]), text: async () => `<title>Field</title><form></form>${links.map(l => `<a href="${l}">x</a>`).join('')}` });
 const site = map => async u => { const s = map[u.pathname]; return s === undefined ? { ok: false, status: 404 } : typeof s === 'number' ? { ok: s < 400, status: s } : s; };
@@ -415,4 +415,30 @@ test('a GitHub Dex watches a repo without calling the model', async tt => {
   await runDex(t.env, dex(), row(), { fetch });
   assert.equal(cards().find(c => c.key.startsWith('gh-fail')).status, 'done', 'the failing card closes when checks pass');
   assert.equal(seen.length, 0, 'no model calls');
+});
+
+test('a site watcher on Kyber’s own domain goes through the Worker, not the network (which returns 522)', async () => {
+  const t = await makeEnv(); t.env.PUBLIC_URL = 'https://kyber.example';
+  const f = ownFetch(t.env), r = await f('https://kyber.example/robots.txt', 5000);
+  assert.equal(r.status, 200); assert.match(await r.text(), /User-agent/i);
+  const s = await checkSite('https://kyber.example/robots.txt', f); assert.equal(s.ok, true);
+});
+
+test('a Designer makes the image itself on the server and the report shows it', async tt => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64').toString('base64'), seen = [];
+  const fm = await fakeModel((q, res, body) => {
+    if (q.url.endsWith('/images/generations')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ b64_json: PNG }] })); }
+    seen.push(body); fm.sse(res, 'Made the hero image.\n\n```image sq\nA pour-over coffee on a wooden counter, warm light\n```\n```dex\n{"cards":[]}\n```');
+  }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k', IMGK: 'k' }), m = addModel(t.DB, { name: 'M', base_url: fm.url }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: 500, limit_week: 5000 });
+  for (const [k, v] of Object.entries({ image_enabled: '1', image_base_url: fm.url, image_model: 'img-x', image_key_name: 'IMGK', image_cost: '0.5', opendex: 'all' })) t.DB.raw.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(k, v);
+  const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 30 * 864e5, u.id);
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const id = (await j('/api/dex', { method: 'POST', body: { name: 'Designer', role: 'design', goal: 'Make images', kind: 'apps', budget: 40, model: String(m.id) } })).data.id;
+  assert.equal((await j('/api/dex/' + id + '/run', { method: 'POST', body: { text: 'Make a hero image for the coffee shop' } })).status, 200);
+  assert.match(seen[0].messages.at(-1).content, /Making images is your job/);
+  const rep = t.DB.raw.prepare("SELECT * FROM dex_msgs WHERE dex_id=? AND kind='report'").get(id), data = JSON.parse(rep.data);
+  assert.match(data.image, /^\/api\/img\//); assert.doesNotMatch(rep.body, /```|pour-over/, 'the image prompt is not left in the report');
+  assert.match(t.DB.raw.prepare("SELECT report FROM dex_items WHERE kind='task' AND dex_id=?").get(id).report, /Image: .*\/api\/img\//, 'later steps get the link');
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='image' AND user_id=?").get(u.id).n, 1);
 });
