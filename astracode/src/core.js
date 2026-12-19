@@ -475,7 +475,21 @@ const PERF = [
 export const SCHEMA_VER = '2026-12-19b'; // models.archived · chats.team_shared · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
 export const SCHEMA_FINGERPRINT = 'cols:113';
 // คีย์แคช migration: ใน Worker binding D1 อาจเป็น object ใหม่ทุกคำขอ (WeakMap ตาม env.DB จะ migrate ซ้ำทุกคำขอ) · เทสต์ใช้ DB จำลองแยกตัว (.raw)
-export const dbKey = db => db?.raw || 'd1';
+export const dbKey = db => (typeof db?.raw?.prepare === 'function' ? db.raw : 'd1');
+const sigHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const schemaReady = new Map();
+// สร้างตาราง/คอลัมน์ครั้งเดียว: แคชต่อ isolate + จดเวอร์ชันไว้ใน settings (isolate ใหม่อ่านแค่ 1 query แทน CREATE/ALTER หลายสิบคำสั่ง)
+export function schemaOnce(env, name, sig, fn) {
+  const k = name + ':' + sigHash(sig), m = schemaReady.get(dbKey(env.DB)) || new Map();
+  schemaReady.set(dbKey(env.DB), m);
+  if (!m.has(k)) m.set(k, (async () => {
+    const key = 'schema:' + name, v = sigHash(sig);
+    if ((await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first().catch(() => null))?.value === v) return;
+    await fn();
+    await env.DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind(key, v).run().catch(() => {});
+  })().catch(e => { m.delete(k); throw e; }));
+  return m.get(k);
+}
 export const ensureCols = env => colsDone ||= (async () => {
   try { if ((await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first())?.value === SCHEMA_VER) return; } catch { /* ยังไม่มีตาราง settings: ทำต่อ */ }
   let todo = NEW_COLS.map(([t, c, ty]) => `ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`), apiLog = true;
