@@ -30,10 +30,15 @@ PAGES.developers = async () => {
     'curl': (k, m) => ['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"สวัสดี"}]}'`],
   };
   const draw = (newKey = '') => {
-    pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev"><section class="k4-ph k4-phf"><div><h1 class="k4-h1">API สำหรับ<span class="k4-split">นักพัฒนา</span></h1>
-      <p class="k4-lead">เรียกทุกโมเดลผ่าน API แบบ OpenAI ใช้กับ SDK และเครื่องมือที่รองรับ OpenAI ได้ทันที จ่ายตามจริงจาก Wallet</p><p class="k4-by">Kyber API · สร้างโดย Hypatia</p>
-      <div class="k4-copy"><small>Base URL</small><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
-      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${k4Fig('dev')}</section>
+    pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev k4d"><section class="k4d-hero"><div><p class="k4d-eye"><span aria-hidden="true">{ }</span> Kyber API · by Hypatia</p><h1>One API for every <em>frontier model.</em></h1>
+      <p class="k4-lead">Call every model through an OpenAI-style API. It works right away with OpenAI-compatible SDKs and tools, and you pay as you go from your Wallet.</p>
+      <div class="k4-copy"><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
+      <div class="k4d-act"><a class="k-btn primary" href="${me ? '#' : '/login?next=/developers'}"${me ? ' data-goto="keys"' : ''}>Get an API key ${k4i('arrow')}</a><a class="k-btn secondary" href="/pricing">See model prices</a></div>
+      <p class="k4d-fine">Change the base URL and keep the code you already have.</p></div>
+      <div class="k4 k4m-art k4d-art" aria-hidden="true">${k4Art('horizon')}<div class="k4d-term"><div class="k4d-term-h">&gt;_ curl</div><pre>$ curl ${esc(base)}/chat/completions \\
+  -H <i>"Authorization: Bearer sk-astra-..."</i> \\
+  -d <i>'{"model":"${esc(pick0)}", ...}'</i></pre></div></div></section>
+      <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
           <p>${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
@@ -55,11 +60,12 @@ PAGES.developers = async () => {
         ${k4Sec('Kyber Harness', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p>`)}`
         : k4Sec('API Key ของฉัน', '', '<p class="k4-tx">เข้าสู่ระบบเพื่อสร้าง API key</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue" href="/login?next=/developers">Log in</a></div>')}</div>
       <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}>${k4Sec('Live', '', '<div id="livebox"><p class="muted">กำลังโหลด…</p></div>')}</div>
-      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec('เชื่อมต่อโปรแกรมใน 3 ขั้น', '', `
+      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec('Connect a tool in three steps', 'Pick your tool and a model. The snippet updates as you choose.', `
         <div class="cstep"><b>1</b><span>เลือกโปรแกรม</span></div>
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="cstep"><b>2</b><span>เลือกโมเดลหลัก</span></div>
-        <select id="cm" aria-label="โมเดลหลัก">${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
+        <div class="vchips k4d-ms" id="cmchips">${(planMs.length ? planMs : cms).slice(0, 6).map(m => `<button type="button" data-cm="${esc(m.slug)}" class="${m.slug === cmodel ? 'on' : ''}">${k4Logo(m.name)}${esc(m.name)}</button>`).join('')}</div>
+        <select id="cm" aria-label="โมเดลหลัก"${cms.length > 6 ? '' : ' hidden'}>${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
         <div id="cmwarn"></div>
         <div class="cstep"><b>3</b><span>ติดตั้ง</span></div>
         <div id="csnip"></div>`)}</div>
@@ -162,7 +168,9 @@ PAGES.developers = async () => {
         box.querySelector('#mkkey')?.addEventListener('click', async e => { e.target.disabled = true; try { newKey = (await api('/keys', { method: 'POST', body: { name: ctool } })).key; snip(); toast('สร้าง key แล้ว คัดลอกเก็บไว้ ระบบจะไม่แสดงอีก', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; } });
       }
       bindCopy(); };
-    $('#cm')?.addEventListener('change', e => { cmodel = e.target.value; snip(); });
+    const cmSync = () => { app.querySelectorAll('[data-cm]').forEach(x => x.classList.toggle('on', x.dataset.cm === cmodel)); const sel = $('#cm'); if (sel) sel.value = cmodel; };
+    $('#cm')?.addEventListener('change', e => { cmodel = e.target.value; cmSync(); snip(); });
+    app.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { cmodel = b.dataset.cm; cmSync(); snip(); });
     app.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { ctool = b.dataset.ct; app.querySelectorAll('[data-ct]').forEach(x => x.classList.toggle('on', x === b)); snip(); });
     snip();
     app.querySelectorAll('[data-ks]').forEach(b => b.onclick = () => { // ตั้งค่า key (งบ / โมเดล / IP) ในหน้าต่างแยก ไม่รกหน้าหลัก
