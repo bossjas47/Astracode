@@ -8,7 +8,7 @@ const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div
 
 // ---------- API สำหรับนักพัฒนา ----------
 PAGES.developers = async () => {
-  if (!me) await k4Need();
+  await k4Need();
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
@@ -256,18 +256,19 @@ async function helpAnswer(k) {
   return { html: ul(xs), ctx: bad.length ? 'โมเดลที่มีปัญหาตอนนั้น: ' + bad.map(m => m.name).join(', ') : '' };
 }
 PAGES.support = async () => {
+  await k4Need();
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const id = qs().get('id');
   if (id) {
     const t = await api('/tickets/' + id);
-    page(nav() + `<div class="wrap k4-pg k4-sup k4m" style="max-width:760px"><a class="k4-back" href="/support">← เรื่องทั้งหมด</a><section class="k4-th" style="padding-top:20px"><h1>${esc(t.subject)}</h1><p>${TK[t.status] || ''}</p></section>
+    page(appNav('/support') + `<div class="wrap k4-pg k4-sup k4m" style="max-width:760px"><a class="k4-back" href="/support">← เรื่องทั้งหมด</a><section class="k4-th" style="padding-top:20px"><h1>${esc(t.subject)}</h1><p>${TK[t.status] || ''}</p></section>
       <div class="thread">${t.msgs.map(m => `<div class="tmsg ${m.admin ? 'adm' : ''}"><div class="muted" style="font-size:12px">${m.admin ? 'ทีมงาน Kyber' : 'คุณ'} · ${when(m.created_at)}</div><div>${esc(m.body).replace(/\n/g, '<br>')}</div></div>`).join('')}</div>
       <form id="rf"><textarea name="body" rows="3" maxlength="5000" placeholder="พิมพ์ข้อความ" required></textarea><div class="err" id="e"></div><button class="btn blue">Send</button></form>${footer()}</div>`);
     $('#rf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { await api('/tickets/' + id, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); boot(); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
     return;
   }
   const list = await api('/tickets');
-  page(nav() + `<div class="wrap k4-pg k4-sup k4m"><section class="k4-ph"><div><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
+  page(appNav('/support') + `<div class="wrap k4-pg k4-sup k4m"><section class="k4-ph"><div><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
     <div class="k4-cta"><a class="btn blue k4-pri fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></div></section>
     ${k4Sec('ตอบจากข้อมูลบัญชีของคุณ', 'เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้', `<div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla"></div>`, ' id="hlp"')}
     ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
@@ -284,7 +285,7 @@ PAGES.support = async () => {
 
 // ---------- บล็อก: /blog = รายการ, /blog/<slug> = บทความ ----------
 PAGES.security = async () => { // หน้าความปลอดภัยสำหรับองค์กร: เขียนเฉพาะสิ่งที่ระบบทำจริง
-  if (!me) await k4Need();
+  await k4Need();
   let n = 0; const S = (t, items) => k4Sec(`<i>${++n}</i><span>${t}</span>`, '', `<ul class="k4-ls">${items.map(x => `<li>${x}</li>`).join('')}</ul>`);
   pubPage('/security', `<div class="wrap k4-pg k4m k4m-sec"><section class="k4-ph"><p class="k4-kick">Kyber สร้างโดย Hypatia</p><h1 class="k4-h1">ความปลอดภัยของข้อมูล</h1><p class="k4-lead">สรุปสั้น ๆ ว่าเราเก็บ ใช้ และลบข้อมูลของคุณอย่างไร สำหรับคนทำงานและทีม</p></section>
     <div class="k4-key"><div><b>ไม่นำแชตหรือไฟล์ของคุณไปเทรนโมเดล</b><span>ไม่ขายหรือแชร์ให้บุคคลอื่นเพื่อการตลาด</span></div><div><b>แชตที่ลบอยู่ในถังขยะ 30 วัน แล้วถูกลบถาวร</b><span>แชตเก็บไว้จนกว่าคุณจะลบ</span></div><div><b>ไม่มีใครเห็นแชตส่วนตัวของคนอื่น</b><span>รวมถึงหัวหน้าทีมและสมาชิก</span></div></div>
@@ -297,7 +298,7 @@ PAGES.security = async () => { // หน้าความปลอดภัย�
 };
 PAGES.gallery = async () => { // แกลเลอรีสาธารณะ: Artifact ที่เจ้าของเลือกโชว์
   const list = await api('/gallery').catch(() => []);
-  if (!me) await k4Need();
+  await k4Need();
   pubPage('/gallery', `<div class="wrap k4-pg k4m k4m-gal"><section class="k4-ph"><div><h1 class="k4-h1">แกลเลอรีผลงาน AI</h1><p class="k4-lead">หน้าเว็บ แอป และเกม ที่ผู้ใช้สร้างด้วยการพิมพ์บอก AI · แตะเพื่อเปิดลองใช้</p>
     <div class="k4-cta"><a class="btn blue k4-pri" href="${me ? '/chat' : '/login?next=/chat'}">${ic('sparkles', 'sm')} สร้างของคุณเอง</a></div></div>
     <div class="k4-gfig"><div class="k4-how"><div><i>1</i><span>สร้าง <b>Artifact</b> ในแชต</span></div><div><i>2</i><span>เลือก <b>"แสดงในแกลเลอรี"</b> ตอนแชร์</span></div><div><i>3</i><span>เป็นส่วนตัวจนกว่าเจ้าของกดแชร์ · ปิดแชร์แล้วลิงก์ใช้ไม่ได้ทันที</span></div></div></div></section>
@@ -307,7 +308,7 @@ const dayOf = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 
 const blogHead = (h, lead, c) => `<section class="k4-ph"><div><h1 class="k4-h1">${h}</h1><p class="k4-lead">${lead}</p><div class="seg"><a href="/blog" class="${c ? '' : 'on'}">บทความ</a><a href="/blog?c=1" class="${c ? 'on' : ''}">มีอะไรใหม่</a></div></div></section>`;
 PAGES.blog = async () => {
   const slugQ = decodeURIComponent(curl().pathname.split('/')[2] || '');
-  if (!me) await k4Need();
+  await k4Need();
   if (slugQ) {
     const p = await api('/blog/' + encodeURIComponent(slugQ));
     document.title = p.title + ' · Kyber';
@@ -334,7 +335,7 @@ PAGES.blog = async () => {
 const ST_FIRST = 10;
 PAGES.status = async () => {
   const d = await api('/status'), down = d.models.filter(m => m.down);
-  if (!me) await k4Need();
+  await k4Need();
   const ms = d.models, okNow = ms.filter(m => m.state === 'ok').length, up = ms.length ? ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length : null;
   const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
   pubPage('/status', `<div class="wrap k4-pg k4-st k4m"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>

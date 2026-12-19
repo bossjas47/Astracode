@@ -358,7 +358,7 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), new URL(page.url()).search === '' || 'still on the old chat: ' + page.url(), await page.locator('#msgs .empty').count() === 1 || 'empty chat not shown'];
   }],
   ['every page has the chat-style sidebar: recents, account menu and settings work outside the chat page too', async () => {
-    const { page, errs } = await open('/plans', { '/api/chats': [{ id: 91, title: 'แชตล่าสุด', pinned: 1 }] });
+    const { page, errs } = await open('/arena', { '/api/chats': [{ id: 91, title: 'แชตล่าสุด', pinned: 1 }] }); // บัญชี แพลน ช่วยเหลือ ใช้แถบหัว 4.0 แทนแถบข้าง
     await page.waitForTimeout(300);
     const recent = await page.locator('.nav-recents a[href="/chat?id=91"]').count();
     await page.click('.nav-top .nav-btn'); await page.waitForTimeout(300);
@@ -621,7 +621,7 @@ const FLOWS = [
   ['+ menu keeps only the popular tools; Skills and Prompt library open from the Ctrl+K command bar; removed modes cannot stay stuck on', async () => {
     const { page, errs, calls } = await open('/chat', { init: () => { try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); localStorage.setItem('bon', '1'); } catch { /* private mode */ } } });
     await page.click('#plus'); await page.waitForSelector('.sheet .tlist');
-    const rows = await page.evaluate(() => [...document.querySelectorAll('.sheet .tlist [data-v]')].map(b => b.dataset.v)); await page.click('.sheet .x'); await page.waitForTimeout(300);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.sheet .tlist [data-v]')].map(b => b.dataset.v)); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     const stuck = await page.evaluate(() => [localStorage.getItem('tutor'), localStorage.getItem('bon'), !!document.querySelector('#flags [data-flag=tut], #flags [data-flag=bon]')]);
     await page.keyboard.press('Control+k'); await page.waitForSelector('#cmdk [role=option]'); await page.locator('#cmdk input').fill('prompt library'); await page.waitForTimeout(400);
     await page.keyboard.press('Enter'); await page.waitForTimeout(700); const sheet = await page.evaluate(() => document.querySelector('.sheet')?.getAttribute('aria-label') || '');
