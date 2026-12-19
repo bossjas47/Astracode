@@ -238,3 +238,43 @@ test('a hand-off from a scheduled run starts the receiver right away instead of 
   const task = t.DB.raw.prepare("SELECT status, report FROM dex_items WHERE kind='task' AND dex_id=?").get(repo);
   assert.equal(task.status, 'done'); assert.match(task.report, /Fixed/);
 });
+
+test('a team job waits for a step\'s computer run, then the Lead sums up with the real result', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u, seen } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  t.DB.raw.prepare('UPDATE users SET cloud_until=? WHERE id=?').run(Date.now() + 864e5, u.id);
+  t.env.AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async () => new Response('{}') }) };
+  const last = () => String(seen.at(-1)?.messages?.at(-1)?.content || '');
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const pid = t.DB.raw.prepare("INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,'shop',?,?) RETURNING id").get(u.id, Date.now(), Date.now()).id;
+  const mk = async b => (await j('/api/dex', { method: 'POST', body: { goal: 'g', kind: 'apps', budget: 40, ...b } })).data.id;
+  const repo = await mk({ name: 'Repo keeper', role: 'repo' }), lead = await mk({ name: 'Lead', role: 'lead', budget: 60 });
+  await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'cloud', project_id: pid } } });
+  next = () => 'One step.\n```dex\n{"title":"FAQ","plan":[{"task":"Build faq.html","to":"Repo keeper","est":9}]}\n```';
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Add an FAQ page' } });
+  const replies = ['I need the project.\n```dex\n{"computer":{"task":"Create faq.html"}}\n```', 'The FAQ page is built.\n```dex\n[]\n```'];
+  next = () => replies.shift() || 'ok\n```dex\n[]\n```';
+  let job = (await j('/api/dex')).data.jobs[0];
+  await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+  job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'running', 'the job waits'); assert.deepEqual(job.steps.map(s => s.status), ['waiting'], 'no summary before the run');
+  const ap = (await j('/api/dex')).data.approvals.find(a => a.run_id);
+  await j('/api/dex/item/' + ap.id, { method: 'POST', body: { action: 'approve' } });
+  const run = t.DB.raw.prepare('SELECT * FROM dex_runs').get(); assert.equal(run.task_id, job.steps[0].id);
+  t.DB.raw.prepare("UPDATE cloud_jobs SET status='done', final='Made faq.html.\n\nSummary: Added the FAQ page and it loads.', changed=? WHERE id=?").run(JSON.stringify([{ path: 'faq.html' }]), run.cloud_job);
+  job = (await j('/api/dex')).data.jobs[0];
+  assert.equal(job.status, 'done'); assert.equal(job.steps[0].status, 'done');
+  assert.match(last(), /Finished on Kyber Cloud \(1 file changed\)\. Added the FAQ page and it loads/, 'the Lead sees the run result');
+
+  // ไม่อนุมัติ = ขั้นนั้นหยุด แล้ว job ไปต่อ (Lead สรุปว่าไม่ได้ทำ)
+  next = () => 'One step.\n```dex\n{"title":"FAQ 2","plan":[{"task":"Build it again","to":"Repo keeper","est":9}]}\n```';
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Again' } });
+  replies.push('I need the project.\n```dex\n{"computer":{"task":"Create faq2.html"}}\n```'); next = () => replies.shift() || 'Not done.\n```dex\n[]\n```';
+  job = (await j('/api/dex')).data.jobs.find(x => x.status === 'planned');
+  await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+  const ap2 = (await j('/api/dex')).data.approvals.find(a => a.run_id);
+  await j('/api/dex/item/' + ap2.id, { method: 'POST', body: { action: 'discard' } });
+  job = (await j('/api/dex')).data.jobs.find(x => x.id === job.id);
+  assert.equal(job.status, 'done'); assert.equal(job.steps[0].status, 'stopped'); assert.match(last(), /discarded the computer run/);
+});
