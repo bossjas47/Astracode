@@ -132,6 +132,7 @@ export async function cron(env) {
   // 4.3) สรุปการใช้รายเดือนทางอีเมล: วันที่ 1 ตั้งแต่ 10 โมง (เวลาไทย) ทีละ 40 คนต่อชั่วโมง จำคนล่าสุดไว้ไม่ส่งซ้ำ
   await step('digest', () => monthlyDigest(env, now));
   await step('schedules', () => cronSchedules(env, now));
+  await step('opendex', () => import('./dex.js').then(m => m.cronDex(env, now))); // OpenDex: ตัวเฝ้าเว็บ/แอปที่ถึงรอบ + สรุปเช้า
   await step('claude-credit', () => remindClaudeCredits(env, now));
   await step('meetings', () => import('./meetings.js').then(m => m.meetCron(env, now, log))); // AI ประชุม: ถอดช่วงที่ค้าง สรุป ลบเสียงเก่า 30 วัน
   await step('videos', () => import('./video.js').then(m => m.cronVideos(env)));
@@ -325,6 +326,10 @@ export class ChatRun {
     const J = await this.s.storage.get('job'); if (!J) return;
     await this.s.storage.delete('job'); // alarm ที่ถูกลองซ้ำจะไม่ตอบซ้ำ
     this.done = false;
+    if (J.dex_user) { // OpenDex: ทำงานในคิวของผู้ใช้คนนี้ทีละงาน (ไม่มีสตรีม หน้าเว็บอ่านผลจากตาราง)
+      try { await (await import('./dex.js')).drain(this.env, J.dex_user); } catch (e) { console.log('dex drain', e.message); }
+      this.done = true; this.wake.splice(0).forEach(r => r()); return;
+    }
     if (J.agent_id) { // งาน Agent เบื้องหลัง (ไม่มีสตรีมให้หน้าเว็บ)
       try { await runAgent(this.env, J.agent_id, this.st); } catch (e) { console.log('agent run', e.message); }
       this.done = true; this.wake.splice(0).forEach(r => r()); return;

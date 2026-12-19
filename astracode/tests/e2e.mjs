@@ -34,7 +34,7 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
 const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
-const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/dex', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
@@ -617,6 +617,31 @@ const FLOWS = [
     const tally = await page.$eval('#arw', e => e.textContent);
     return [!errs.length || errs.join(' | '), sent.length === 2 || 'expected 2 chat calls, got ' + sent.length, sent.every(b => b.ephemeral === true && b.text === 'เขียนแคปชันขายกาแฟ') || 'not ephemeral', new Set(sent.map(b => b.model_id)).size === 2 || 'same model twice',
       cols.length === 2 && cols.every(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answers not shown: ' + cols.join('|'), /1 ครั้ง/.test(tally) || 'vote not counted'];
+  }],
+  ['OpenDex: the Dex thread shows findings, hand-offs and the Lead plan, approving posts once, a message queues a task and a new site Dex is created from the form', async () => {
+    const dx = (id, name, role, glyph, color, o = {}) => ({ id, name, role, glyph, color, goal: 'g', kind: role === 'site' ? 'url' : 'apps', watch: role === 'site' ? 'https://field.example/' : '', budget: 40, every: 1, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Watching', ...o });
+    const dexes = [dx(1, 'Site keeper', 'site', 'web', '#347469'), dx(2, 'Repo keeper', 'repo', 'code', '#526697'), dx(3, 'Lead', 'lead', 'spark', '#b55031', { budget: 60 })];
+    const now = Date.now(), steps = [{ id: 21, dex_id: 1, title: 'Check the pages', status: 'planned', est: 5, cost: 0 }, { id: 22, dex_id: 2, title: 'Build the section', status: 'planned', est: 9, cost: 0 }];
+    const D = { allowed: true, max: 8, hops: 6, rules: ['Read code', 'Read the site', 'Run tests', 'Open a branch', 'Open a draft PR', 'Write a draft fix', 'Build a preview', 'Summarise', 'Merge'], dexes, connectors: ['GitHub'], sites: [], log: [], usage: { plan_pct: 12, week: 3 },
+      items: [{ id: 5, dex_id: 1, sev: 'fix', title: '1 broken link on /', body: '/docs returned 404', next: 'Draft link fixes', status: 'new', at: now - 6e5 }],
+      approvals: [{ id: 9, dex_id: 2, sev: 'fix', title: 'GitHub · merge_pull_request', body: 'Merging PR 42.', status: 'new', at: now, server: 'GitHub', tool: 'merge_pull_request', args: { pull_number: 42 } }],
+      tasks: [{ id: 30, dex_id: 2, title: 'Fix the footer', status: 'working', from_dex: 1, thread: 1, at: now }, ...steps.map(s => ({ ...s, job_id: 7, from_dex: 3, thread: 3, at: now }))],
+      jobs: [{ id: 7, lead_id: 3, thread: 3, title: 'Portfolio', cap: 60, hops: 0, status: 'planned', steps, spent: 0, est: 14 }] };
+    const msgs = [{ id: 1, dex_id: 1, who: 1, kind: 'finding', body: '1 broken link on /', data: { item_id: 5 }, at: now - 6e5 }, { id: 2, dex_id: 1, who: 1, kind: 'handoff', body: 'Fix the footer', data: { from: 1, to: 2, item_id: 30 }, at: now - 5e5 }];
+    const { page, errs, calls } = await open('/dex?id=1', { '/api/dex': D, '/api/dex/thread/1': { msgs, busy: false }, '/api/dex/thread/3': { msgs: [{ id: 3, dex_id: 3, who: 3, kind: 'plan', body: 'Portfolio', data: { job_id: 7 }, at: now }], busy: false }, '/api/dex/item/9': { ok: true, status: 'done' }, '/api/dex/1/run': { ok: true, task_id: 31, status: 'queued' }, '/api/dex/thread/0': { msgs: [], busy: false } });
+    await page.waitForSelector('#dx article'); const sr = s => page.locator('#dx ' + s);
+    const thread = await sr('#page').innerText();
+    await sr('#compose input').fill('Check again'); await sr('#compose [data-act=send]').click(); await page.waitForTimeout(300);
+    const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/1/run').map(c => JSON.parse(c.body));
+    await sr('[data-act="pick:-1"]').dispatchEvent('click'); await page.waitForTimeout(300); await sr('[data-act="tab:Tasks"]').click(); await page.waitForTimeout(300); const tasks = await sr('#page').innerText();
+    await sr('[data-act="approve:9"]').click(); await page.waitForTimeout(300);
+    const dec = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/item/9').map(c => JSON.parse(c.body));
+    await sr('[data-act="new"]').dispatchEvent('click'); await sr('[data-act="tpl:1"]').click(); await sr('input[name=url]').fill('https://shop.example/'); await sr('#builder button.primary').click(); await page.waitForTimeout(300);
+    const made = calls.filter(c => c.m === 'POST' && c.p === '/api/dex').map(c => JSON.parse(c.body))[0] || {};
+    return [!errs.length || errs.join(' | '), /1 broken link/.test(thread) && /@Repo keeper/.test(thread) && /Picked up/.test(thread) || 'thread: ' + thread.slice(0, 300),
+      sent.length === 1 && sent[0].text === 'Check again' || 'message: ' + JSON.stringify(sent), /Needs you[\s\S]*merge_pull_request[\s\S]*Portfolio[\s\S]*Start plan/.test(tasks) || 'tasks: ' + tasks.slice(0, 300),
+      dec.length === 1 && dec[0].action === 'approve' || 'approve: ' + JSON.stringify(dec),
+      made.kind === 'url' && made.role === 'site' && made.watch === 'https://shop.example/' && made.name === 'Site keeper' && Array.isArray(made.alone) || 'create body: ' + JSON.stringify(made)];
   }],
   ['+ menu keeps only the popular tools; Skills and Prompt library open from the Ctrl+K command bar; removed modes cannot stay stuck on', async () => {
     const { page, errs, calls } = await open('/chat', { init: () => { try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); localStorage.setItem('bon', '1'); } catch { /* private mode */ } } });
