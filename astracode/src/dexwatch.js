@@ -6,7 +6,7 @@ export function safeUrl(s) {
   u.hash = ''; return u;
 }
 const UA = { 'user-agent': 'Mozilla/5.0 (compatible; KyberDex/1.0)', accept: 'text/html,*/*' };
-const get = (u, ms, init) => fetch(u, { headers: UA, ...init, redirect: 'manual', signal: AbortSignal.timeout(ms) }).catch(e => ({ ok: false, status: 0, _err: String(e.message || e).slice(0, 80) }));
+export const get = (u, ms, init) => fetch(u, { headers: UA, ...init, redirect: 'manual', signal: AbortSignal.timeout(ms) }).catch(e => ({ ok: false, status: 0, _err: String(e.message || e).slice(0, 80) }));
 const bad = s => !s || s === 404 || s === 410 || s >= 500;
 const binary = /\.(zip|pdf|png|jpe?g|gif|webp|svg|ico|bmp|avif|tiff?|mp4|exe|dmg|apk)$/i;
 const byPath = (a, b) => a.path.localeCompare(b.path);
