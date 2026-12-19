@@ -1,3 +1,4 @@
+import { beginNative, completeNative, dispatchConnector } from './dexrules.js';
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
@@ -982,11 +983,7 @@ export function dexSettings(m, cfg) {
 
 async function studioConnectors(env, uid, studio) {
   if (studio.draft || !studio.connectors.length) return { tools: [], map: new Map() };
-  const { tools, map } = await connTools(env, uid, { ids: studio.connectors.map(s => s.id), strict: true });
-  for (const [key, { sv, name }] of map) {
-    if (sv.user_id !== uid || !studio.connectors.some(s => s.id === sv.id && s.tools.includes(name))) map.delete(key);
-  }
-  return { tools: tools.filter(t => map.has(t.function.name)), map };
+  return connTools(env, uid, { ids: studio.connectors.map(s => s.id), strict: true, selected: studio.connectors });
 }
 
 export async function chat(req, env, u, ctx) {
@@ -1120,7 +1117,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1398,8 +1395,10 @@ export async function runChat(env, J, send, st) {
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
         if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || (J.task && tname === 'todo_write') || WEB_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* อาร์กิวเมนต์เสีย: ให้เครื่องมือตอบ error */ }
+          const native = J.dexPolicy && await beginNative(env, J.dexPolicy, tname, args, toolsNow().find(t => t.function.name === tname)?.function.parameters);
           let r;
-          if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
+          if (J.dexPolicy && !native) r = { result: 'Tool blocked by policy.', ok: false };
+          else if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
           else if (tname === 'adult_media') r = ++adults > 1 ? { result: 'Already handled in this answer: adult_media was called once already (one image or video per answer). Do not call it again; tell the user what is being created.', ok: false, label: 'สร้างสื่อ 18+' } : await adultTool(env, u, cid, args, lastAsk);
           else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images });
           else if (tname === 'todo_write') { const todo = todosOf(args); lastTodo = todo; await send({ todo }); r = { result: todo.length ? 'Checklist updated.' : 'Error: todos is empty.', ok: todo.length > 0, label: '' }; }
@@ -1423,6 +1422,7 @@ export async function runChat(env, J, send, st) {
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
           }
+          if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
           if (!r.ok) allOk = false;
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && tname === 'run_python') pyStop = true;
@@ -1445,7 +1445,12 @@ export async function runChat(env, J, send, st) {
         }
         const meta = mcpMap.get(tc.function?.name);
         let resText = 'ไม่พบเครื่องมือนี้', ok = false;
-        if (meta) {
+        if (meta && J.dexPolicy) {
+          const action = await dispatchConnector(env, { ...J.dexPolicy, callId: tc.id }, cid, meta, tc.function.arguments);
+          if (action.effect === 'ask') askStop = true;
+          resText = action.result || action.reason;
+          await send({ mcp: { server: meta.server, tool: meta.name, ok: action.effect !== 'deny' && action.status !== 'failed' } });
+        } else if (meta) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
           if (meta.perm === 'ask') { // แก้/ส่งข้อมูลออกไป: ยังไม่ทำ ขึ้นปุ่มให้ผู้ใช้อนุญาตก่อน (กดแล้วหน้าเว็บส่งผลกลับมาเป็นข้อความถัดไป)
             const aid = await askApproval(env, u.id, cid, meta, args), mk = `\n\n[[approve:${aid}|${meta.server} · ${meta.name}]]\n`;

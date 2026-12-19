@@ -27,7 +27,13 @@ test('parseReply reads the card block, approval markers and a clean summary', ()
 });
 
 async function setup(tt, reply) {
-  const seen = [], fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, reply()); }); tt.after(() => fm.close());
+  const seen = [], fm = await fakeModel((q, res, body) => {
+    seen.push(body);
+    const response = reply();
+    if (typeof response === 'string') return fm.sse(res, response);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta: response, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n');
+  }); tt.after(() => fm.close());
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'M', base_url: fm.url }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: 500, limit_week: 5000 });
   const u = await t.user();
   t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 30 * 864e5, u.id);
@@ -280,27 +286,26 @@ test('a team job waits for a step\'s computer run, then the Lead sums up with th
 });
 
 // ---------- ขั้นใน job ที่ขออนุมัติแอป · แก้แผน · คิว Kyber Cloud · พรีวิว Kyber Site · ตัวเฝ้า GitHub ----------
-const approvalsTable = t => t.DB.raw.prepare("CREATE TABLE IF NOT EXISTS tool_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER, server_id INTEGER NOT NULL, server TEXT, tool TEXT NOT NULL, args_json TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT, created_at INTEGER NOT NULL)").run();
 const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => m.has(k) ? { body: m.get(k), text: async () => new TextDecoder().decode(m.get(k)) } : null, delete: async k => { for (const x of [].concat(k)) m.delete(x); } }; };
 
 test('a job step that asks to approve an app action waits for the decision, then the team goes on', async tt => {
   let next = () => 'ok\n```dex\n[]\n```';
   const { t, u, seen } = await setup(tt, () => next());
-  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run(); approvalsTable(t);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  t.DB.raw.prepare("INSERT INTO mcp_servers(user_id,name,url,tools_json,created_at) VALUES (?,'Gmail','https://mcp.example',?,1)").run(u.id, JSON.stringify([{ name: 'send_email', inputSchema: {} }]));
   const last = () => String(seen.at(-1)?.messages?.at(-1)?.content || ''), j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
   const mk = async b => (await j('/api/dex', { method: 'POST', body: { goal: 'g', kind: 'apps', budget: 40, ...b } })).data.id;
   const inbox = await mk({ name: 'Inbox keeper', role: 'inbox' }), lead = await mk({ name: 'Lead', role: 'lead', budget: 60 });
-  const ask = () => t.DB.raw.prepare("INSERT INTO tool_approvals (user_id,server_id,server,tool,args_json,created_at) VALUES (?,1,'Gmail','send_email','{}',?) RETURNING id").get(u.id, Date.now()).id;
-  const run = async (title, id) => {
+  const run = async title => {
     next = () => `Plan.\n\`\`\`dex\n{"title":"${title}","plan":[{"task":"Reply to the supplier","to":"Inbox keeper","est":3}]}\n\`\`\``;
     await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: title } });
     const job = (await j('/api/dex')).data.jobs.find(x => x.title === title);
-    next = () => `Drafted the reply.\n[[approve:${id}|Gmail · send_email]]\n\`\`\`dex\n[]\n\`\`\``;
+    next = () => ({ content: 'Drafted the reply.', tool_calls: [{ index: 0, id: 'send', type: 'function', function: { name: 'mcp_1_send_email', arguments: '{}' } }] });
     await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
     next = () => 'Summary.\n```dex\n[]\n```';
-    return job.id;
+    return [job.id, t.DB.raw.prepare('SELECT max(id) id FROM tool_approvals').get().id];
   };
-  const a1 = ask(), j1 = await run('Supplier', a1);
+  const [j1, a1] = await run('Supplier');
   let d = (await j('/api/dex')).data, job = d.jobs.find(x => x.id === j1);
   assert.deepEqual(job.steps.map(s => s.status), ['waiting'], 'the step waits for the approval'); assert.equal(job.status, 'running');
   assert.ok(d.approvals.some(a => a.approval_id === a1), 'the approval card is out');
@@ -309,7 +314,7 @@ test('a job step that asks to approve an app action waits for the decision, then
   assert.equal(job.status, 'done'); assert.equal(job.steps.find(s => !s.summary).status, 'done');
   assert.match(last(), /Drafted the reply\..*Decided in chat: done/, 'the Lead sees the step and the decision');
 
-  const a2 = ask(), j2 = await run('Supplier 2', a2);
+  const [j2, a2] = await run('Supplier 2');
   const card = (await j('/api/dex')).data.approvals.find(a => a.approval_id === a2);
   await j('/api/dex/item/' + card.id, { method: 'POST', body: { action: 'discard' } });
   job = (await j('/api/dex')).data.jobs.find(x => x.id === j2);

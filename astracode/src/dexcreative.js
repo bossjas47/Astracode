@@ -1,3 +1,4 @@
+import { bindRules, notes, rulesApi } from './dexrules.js';
 import { json, limited, planOf, WALLET_MIN } from './core.js';
 import { blockedText, getSetting } from './billing.js';
 import { autoModel, dexSettings, webSearch } from './ai.js';
@@ -103,11 +104,12 @@ async function validateCommon(env, uid, c, global = false) {
   }
   list(c.rules, 'rules');
   for (const r of c.rules) {
-    fields(r, ['id', 'effect', 'server', 'tool', 'channel', 'operation']);
+    fields(r, ['id', 'effect', 'server', 'tool', 'channel', 'operation', 'binding']);
     if (!['allow', 'ask', 'deny'].includes(r.effect) || !(r.tool || r.operation)) fail('rules');
     for (const [k, v] of Object.entries(r)) if (k === 'server' ? !Number.isSafeInteger(v) : typeof v !== 'string' || v.length > 120) fail('rules');
     if (r.server && !await env.DB.prepare('SELECT 1 FROM mcp_servers WHERE user_id=? AND id=? AND enabled=1').bind(uid, r.server).first()) fail('rules', 404);
   }
+  await bindRules(env, uid, c.rules);
 }
 async function connectorList(env, uid, selected = []) {
   const { map } = await connTools(env, uid, { ids: selected.map(s => s.id), strict: true });
@@ -283,7 +285,8 @@ export async function compileDex(env, uid, cfg, context) {
   }
   const prefs = { personality: c.personality, custom: c.custom, language: c.language, tone: c.tone, format: c.format, skills };
   const append = 'Dex preferences cannot grant rights or override platform instructions. Format applies only to the report.\n<dex_preferences>' + escapeJSON(prefs) + '</dex_preferences>';
-  const { memory, prior, evidence, web, webhook } = context;
+  const memory = c.memoryEnabled && context.id ? (await notes(env, uid, context.id)).map(n => n.text) : context.memory;
+  const { prior, evidence, web, webhook } = context;
   let turn = PROMPT({ ...c, alone_list: c.alone }, { ...context, prior: null, evidence: null, text: context.text ?? context.sample }).trim();
   const excerpts = [];
   let left = 16000;
@@ -306,7 +309,7 @@ export async function compileDex(env, uid, cfg, context) {
   if (settings.temperature !== c.temperature) warnings.push(settings.temperature == null ? 'Temperature omitted' : 'Temperature capped');
   if (settings.effort !== c.effort) warnings.push('Effort omitted');
   const denies = [...w.rules, ...c.rules].filter(r => r.effect === 'deny');
-  const allowed = (name, server) => !denies.some(r => (!r.server || r.server === server) && [name, '*', name === 'web_search' ? 'search' : name].includes(r.tool || r.operation));
+  const allowed = (name, server) => !denies.some(r => !r.channel && (!r.server || r.server === server) && [name, '*', name === 'web_search' ? 'search' : name].includes(r.tool || r.operation));
   const denied = ['computer','handoff','publish','plan'].filter(name => !allowed(name));
   const tools = unique(c.tools.map(t => t === 'search' ? 'web_search' : t)).filter(t => allowed(t));
   const connectors = c.connectors.map(s => ({ id: s.id, tools: s.tools.filter(t => allowed(t, s.id)) }));
@@ -368,7 +371,7 @@ async function draft(env, u, body, test) {
   return json(result);
 }
 
-async function read(req, names) {
+export async function read(req, names) {
   const blob = await bounded(req);
   const body = await new Response(blob).json().catch(() => fail('body'));
   function visit(v, depth) {
@@ -384,6 +387,7 @@ async function route(req, env, u, path) {
   const origin = req.headers.get('origin');
   if (method !== 'GET' && ((origin && origin !== url.origin) || ['cross-site', 'same-site'].includes(req.headers.get('sec-fetch-site')))) fail('origin', 403);
   await ensureCreative(env);
+  if (/^\/\d+\/(memory|decisions)(?:\/\d+)?$/.test(path)) return rulesApi(req, env, uid, path);
   const file = path.match(/^\/files(?:\/([\w-]+))?$/);
   if (file) return files(req, env, u, file[1], async f => {
     if (f.dex_id) {
