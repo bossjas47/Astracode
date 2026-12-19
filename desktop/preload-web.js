@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('astraDesktop', {
   tiktok: { state: () => inv('desk:ttState'), models: () => inv('desk:ttModels'), consent: () => inv('desk:ttConsent'), add: label => inv('desk:ttAddAccount', String(label || '')), login: id => inv('desk:ttLogin', id), show: id => inv('desk:ttShow', id), folder: id => inv('desk:ttPickFolder', id), update: (id, p) => inv('desk:ttUpdate', id, p), remove: id => inv('desk:ttRemove', id), importClip: (id, name, data, caption) => inv('desk:ttImport', id, String(name || ''), data, String(caption || '')), run: on => inv('desk:ttRun', !!on), now: id => inv('desk:ttNow', id), onEvent: f => on(subs.tt, f) },
   // ถามด่วน (หน้า /quick ในกล่องลอย): ข้อความที่เลือก · ภาพจอ · วางกลับ · เปิดเป็นแชต
   quick: { ctx: () => inv('desk:quickCtx'), shot: () => inv('desk:quickShot'), size: h => inv('desk:quickSize', +h || 0), close: () => inv('desk:quickClose'), open: id => inv('desk:quickOpen', +id || 0), paste: t => inv('desk:quickPaste', String(t || '')), onShow: f => on(subs.quick, f) },
+  // OpenDex ใช้เครื่องนี้: เปิด/ปิดได้จากหน้า /dex (เปิด = หน้าต่างยืนยัน + เลือกโฟลเดอร์ของแอป)
+  dex: { state: () => inv('desk:dexState'), setup: on => inv('desk:dexSetup', !!on) },
   mcp: { get: () => inv('desk:mcpGet'), set: t => inv('desk:mcpSet', String(t ?? '')), tools: () => inv('desk:mcpTools'), call: (n, a) => inv('desk:mcpCall', n, a) },
 });
 

@@ -75,6 +75,13 @@ aside nav{flex:1}
 aside .wide{margin:3px 0}
 .account{border-top:1px solid var(--line);padding:16px 8px;border-radius:0}
 .mark .bot{width:100%;height:100%;stroke:none}
+.mark img.bot{display:block;object-fit:cover}
+.mark:has(img.bot){outline:2px solid var(--tone);outline-offset:-2px}
+.run{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.files{font:12px/1.5 ui-monospace,monospace;color:var(--muted);margin-top:6px;word-break:break-all}
+.machine{display:grid;grid-template-columns:auto 1fr minmax(0,220px);gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.machine select{width:100%}
+@media (max-width:560px){.machine{grid-template-columns:auto 1fr}.machine select{grid-column:1/-1}}
 .mark{display:inline-grid;overflow:hidden;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone,var(--body));color:white;flex:none}
 .dot{display:inline-block;width:7px;height:7px;background:var(--sun);border-radius:50%}
 .live{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent);margin:0 5px}
@@ -248,7 +255,9 @@ PAGES.dex = async function dexPage() {
   const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
   const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
-  const bot = k => `<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${BOT_TOP[k] || BOT_TOP.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${BOT_EYES[k] || BOT_EYES.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`;
+  const BOT_IMG = ['web', 'code', 'feather', 'bolt', 'spark', 'book', 'photo'];
+  const bot = k => BOT_IMG.includes(k) ? `<img class="bot" src="/img/dex/${k}.webp" alt="" width="64" height="64" decoding="async">` : svgBot(k);
+  const svgBot = k => `<svg class="bot" aria-hidden="true" viewBox="0 0 32 32">${BOT_TOP[k] || BOT_TOP.web}<rect x="6" y="9" width="20" height="17" rx="6.5" fill="#fff"/><rect x="8.6" y="12.2" width="14.8" height="10" rx="5" fill="var(--tone,#333)"/><g fill="#fff">${BOT_EYES[k] || BOT_EYES.web}</g><rect x="13.6" y="23.4" width="4.8" height="1.2" rx=".6" fill="var(--tone,#333)" opacity=".35"/></svg>`;
   const GLYPHS = { web: 'Globe', code: 'Code', feather: 'Headset', bolt: 'Bolt', spark: 'Lead', book: 'Reader', photo: 'Artist' };
   const COLORS = { '#347469': 'Pine', '#526697': 'Slate', '#855890': 'Plum', '#926731': 'Ochre', '#b55031': 'Rust', '#386f87': 'Sea', '#a54e6b': 'Rose' };
   const EVERY = { 1: 'Every hour', 3: 'Every 3 hours', 6: 'Every 6 hours', 24: 'Once a day' };
@@ -328,8 +337,8 @@ PAGES.dex = async function dexPage() {
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
-    const args = Object.entries(a.args || {}).slice(0, 6).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('<br>');
-    return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('lock')} Approval needed</div><h3>${esc(a.title)}</h3><p>${esc(a.body || '')}</p>${args ? `<div class="diff">${esc(a.server || '')} · ${esc(a.tool || '')}<br>${args}</div>` : ''}<div class="actions">${btn('approve:' + a.id, 'check', 'Approve', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Discard', 'small')}</div></div>`;
+    const args = a.run_id ? (a.args?.project ? 'Project: ' + esc(a.args.project) : 'In the folder you chose in the desktop app') : Object.entries(a.args || {}).slice(0, 6).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('<br>');
+    return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('lock')} Approval needed</div><h3>${esc(a.title)}</h3><p>${esc(a.body || '')}</p>${args ? `<div class="diff">${a.run_id ? icon(a.place === 'cloud' ? 'bolt' : 'computer') + ' ' : esc(a.server || '') + ' · '}${esc(a.tool || '')}<br>${args}</div>` : ''}<div class="actions">${btn('approve:' + a.id, 'check', 'Approve', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Discard', 'small')}</div></div>`;
   }
   function planCard(j) {
     if (!j) return '';
@@ -353,7 +362,16 @@ PAGES.dex = async function dexPage() {
     if (m.kind === 'finding') { const c = D.items.find(i => i.id === x.item_id);
       return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.report || c.status)}</small>` : ''}`); }
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
+    if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
+    if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
     return post(by, m.at, text(m.body));
+  }
+  const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
+  const PLACE = { cloud: 'Kyber Cloud', desktop: 'My computer' };
+  function runCard(r, task) {
+    if (!r) return `<small>${icon('computer')} ${esc((task || '').slice(0, 160))}</small>`;
+    const live = r.status === 'queued' || r.status === 'running';
+    return `<div class="run"><div class="row kicker mini">${icon(r.place === 'cloud' ? 'bolt' : 'computer')} ${PLACE[r.place]} · <span class="${r.status === 'done' ? 'good' : live ? 'accent' : ''}">${RUN_ST[r.status] || esc(r.status)}</span>${r.done_at ? ' · ' + hm(r.done_at) : ''}</div><div>${esc(r.task.slice(0, 400))}</div>${live ? '<div class="actions">' + btn('rstop:' + r.id, 'stop', 'Stop', 'pill') + '</div>' : ''}</div>`;
   }
   function chat() {
     const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
@@ -399,11 +417,21 @@ PAGES.dex = async function dexPage() {
 
   // ---------- Computer ----------
   function computer() {
-    if (!comp) api('/dex/computer').then(r => { comp = r; if (tab === 'Computer' && !pageV) html('#page', computer()); }).catch(x => toast(x.message, 'bad'));
-    const on = comp?.desktop && Date.now() - comp.desktop.last_seen < 10 * 60e3;
-    return `<h1>Computer</h1><p>${L4('ที่ให้ Dex รันเทสต์ ตรวจหน้า และเตรียมการแก้ไข', 'A place for your Dexes to run tests, check layouts and prepare changes.')}</p><br>
-      <div class="card"><div class="row">${icon('computer')}<h3>Kyber desktop app</h3></div><p>${!comp ? 'Checking…' : on ? 'Connected · Last seen ' + hm(comp.desktop.last_seen) : comp.desktop ? 'Not connected · Last seen ' + when(comp.desktop.last_seen) : 'Not connected'}</p><div class="row small">${icon('lock')} ${L4('แอปเดสก์ท็อปถามก่อนแก้ไฟล์ทุกครั้ง', 'The desktop app asks before changing files.')}</div><br><a class="pill" href="/download">${on ? 'Open download page' : 'Get the desktop app'}</a></div><br>
-      <div class="card"><div class="row">${icon('bolt')}<h3>Kyber Cloud</h3></div><p>${L4('เครื่องบนคลาวด์ที่รันงานโค้ดให้ แยกเครื่องต่องาน', 'Cloud computers that run code jobs, one per job.')}</p><h2>Recent runs</h2>${(comp?.cloud || []).map(c => `<div class="row item"><div class="grow">${esc(c.prompt || 'Cloud job')}<small>${esc(c.status)} · ${when(c.at)}</small></div></div>`).join('') || '<p class="small">No recent cloud runs</p>'}<a class="pill" href="/code">Open Code</a></div>`;
+    if (!comp) { comp = { loading: true }; api('/dex/computer').then(async r => { comp = r; if (window.astraDesktop?.dex) comp.here = await window.astraDesktop.dex.state().catch(() => null); if (tab === 'Computer' && !pageV) html('#page', computer()); }).catch(x => { comp = null; toast(x.message, 'bad'); }); }
+    if (comp.loading) return `<h1>Computer</h1><p class="small">Checking…</p>`;
+    const dk = comp.desktop, here = comp.here, team = D.dexes.filter(d => d.role !== 'lead');
+    const deskLine = here ? (here.on ? `${L4('เปิดอยู่บนเครื่องนี้', 'On for this computer')} · ${esc(here.folder || '')}${here.busy ? ' · ' + L4('กำลังทำงานให้', 'working for') + ' ' + esc(here.busy.dex) : ''}` : L4('ยังไม่ได้เปิดบนเครื่องนี้', 'Off on this computer'))
+      : dk?.online ? `${L4('โฟลเดอร์', 'Folder')}: ${esc(dk.folder || '')}` : dk ? `${L4('ออฟไลน์', 'Offline')} · ${L4('เห็นล่าสุด', 'last seen')} ${when(dk.seen)}` : L4('ยังไม่ได้เปิด', 'Not set up');
+    const deskAct = here ? btn('desk:' + (here.on ? 0 : 1), here.on ? '' : 'computer', here.on ? 'Turn off' : 'Allow this computer', here.on ? 'pill' : 'primary')
+      : `<p class="small">${L4('เปิดในแอป Kyber บนคอม: คลิกขวาที่ไอคอนถาด แล้วเลือก "ให้ OpenDex ใช้เครื่องนี้"', 'In the Kyber desktop app, right-click the tray icon and choose "Let OpenDex use this computer".')}</p><a class="pill" href="/download">Get the desktop app</a>`;
+    const opt = d => { const c = d.computer, v = !c ? '' : c.place === 'desktop' ? 'desktop' : 'cloud:' + c.project_id;
+      return `<option value="" ${v === '' ? 'selected' : ''}>No computer</option><option value="desktop" ${v === 'desktop' ? 'selected' : ''}>My computer</option>${(comp.projects || []).map(p => `<option value="cloud:${p.id}" ${v === 'cloud:' + p.id ? 'selected' : ''}>Kyber Cloud · ${esc(p.name)}</option>`).join('')}`; };
+    const runs = (comp.runs || []).map(r => `<div class="row item">${mark(r.dex_id)}<div class="grow">${esc(r.task.slice(0, 120))}<small>${name(r.dex_id)} · ${PLACE[r.place]} · ${RUN_ST[r.status] || esc(r.status)} · ${when(r.at)}</small>${r.final && !['queued', 'running'].includes(r.status) ? `<small>${esc(r.final.slice(0, 200))}</small>` : ''}</div>${['queued', 'running'].includes(r.status) ? btn('rstop:' + r.id, 'stop', 'Stop', 'pill') : ''}</div>`).join('');
+    return `<h1>Computer</h1><p>${L4('ให้ Dex ทำงานบนเครื่องจริง: แก้ไฟล์ รันคำสั่ง รันเทสต์ ทุกครั้งต้องกดอนุมัติก่อน', 'Let your Dexes work on a real machine: change files, run commands and tests. Every run waits for your approval.')}</p><br>
+      <div class="card"><div class="row">${icon('computer')}<h3 class="grow">My computer</h3><small class="${here?.on || dk?.online ? 'good' : ''}">${here?.on || dk?.online ? 'Online' : ''}</small></div><p>${deskLine}</p><div class="row small">${icon('lock')} ${L4('Dex ใช้ได้เฉพาะโฟลเดอร์ที่คุณเลือกในแอป คำสั่งอันตรายยังถามบนเครื่อง', 'Dexes only work in the folder you chose in the app. Risky commands still ask on the computer.')}</div><br>${deskAct}</div><br>
+      <div class="card"><div class="row">${icon('bolt')}<h3 class="grow">Kyber Cloud</h3><small>${comp.cloud ? '' : 'Not available yet'}</small></div><p>${L4('เครื่องบนคลาวด์ที่ทำงานกับโปรเจกต์ในโหมด Code แยกเครื่องต่องาน ไฟล์ที่แก้กลับเข้าโปรเจกต์เป็นเวอร์ชันใหม่', 'A fresh cloud machine per run, working on a project from Code. Changed files come back as a new project version.')}</p>${(comp.projects || []).length ? '' : `<p class="small">${L4('ยังไม่มีโปรเจกต์', 'No projects yet.')}</p>`}<a class="pill" href="/code">Open Code</a></div><br>
+      <div class="card"><h3>${L4('Dex ตัวไหนใช้เครื่องไหน', 'Which Dex can use what')}</h3>${team.map(d => `<div class="machine">${mark(d.id)}<div>${esc(d.name)}<small style="display:block">${esc(modelName(d.model))}</small></div><select data-machine="${d.id}" aria-label="Computer for ${esc(d.name)}">${opt(d)}</select></div>`).join('') || `<p class="small">${L4('ยังไม่มี Dex', 'No Dexes yet.')}</p>`}</div><br>
+      <div class="card"><h3>Recent runs</h3>${runs || `<p class="small">${L4('ยังไม่มีงานบนเครื่อง', 'No runs yet.')}</p>`}</div>`;
   }
 
   // ---------- Usage / Settings ----------
@@ -502,6 +530,8 @@ PAGES.dex = async function dexPage() {
         if (a === 'jstart') return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'start' } }), 'The team started');
         sheet(a === 'jraise' ? 'Raise the job cap' : 'Job cap', `<form id="capf" data-id="${i}" data-act2="${a === 'jraise' ? 'raise' : 'start'}"><label>Cap for this job (฿)<input name="cap" type="number" min="${Math.max(1, Math.ceil(j.spent || 0) + 1)}" max="100000" value="${Math.max(j.cap, Math.ceil(j.est || 0), Math.ceil((j.spent || 0) * 1.5))}" required></label><p class="small">Estimate ${money(j.est)} · spent ${money(j.spent)}</p><button class="primary">${a === 'jraise' ? 'Raise and continue' : 'Start with this cap'}</button></form>`); return; }
       case 'sendback': sheet('Send back with a note', `<form id="note" data-id="${i}"><label>${L4('ควรแก้อะไร', 'What should change?')}<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Send note</button></form>`); return;
+      case 'rstop': b.disabled = true; comp = null; return act(() => api('/dex/run/' + i, { method: 'POST', body: {} }), 'Stopped');
+      case 'desk': { const st = await window.astraDesktop?.dex?.setup(!!i).catch(x => { toast(x.message, 'bad'); return null; }); if (st && comp) { comp.here = st; html('#page', computer()); } return; }
       case 'jstop': return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'stop' } }), 'Stopped');
       case 'send': return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
       case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); $w('#compose input')?.focus(); return; } const v0 = draft.trim(); draft = ''; return act(() => api('/dex/' + i + '/run', { method: 'POST', body: { text: v0 } }), tab === 'Tasks' ? 'Task added' : ''); }
@@ -521,6 +551,8 @@ PAGES.dex = async function dexPage() {
   root.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'maker') { maker = +t.value; html('#files', files()); }
+    if (t.dataset.machine) { const v = t.value, c = !v ? null : v === 'desktop' ? { place: 'desktop' } : { place: 'cloud', project_id: +v.split(':')[1] }; t.disabled = true;
+      api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { toast('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => toast(x.message, 'bad')).finally(() => { t.disabled = false; }); }
     if (t.name === 'watchsel') { const v = t.value; for (const [id, on] of [['url', v === 'url'], ['focus', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); inp.disabled = !on; if (id === 'url') inp.required = on; } }
   });
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });

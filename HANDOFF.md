@@ -700,7 +700,13 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - **เพดาน:** เพดานรายวันต่อ Dex (เดิม) + เพดานต่อ job (ค่าเริ่ม = งบรายวันของ Lead/ตัวที่ส่งต่อ) · ถึงแล้ว job หยุด สถานะ `stopped/cap` รอผู้ใช้เพิ่มเพดาน · ค่าใช้หักลิมิตแพลนผ่าน `chat()` เหมือนเดิม
 - **หน้า `/dex`:** Chat (เธรด + การ์ดอนุมัติ/แผนในเธรด + @mention) · Tasks (Needs you / Suggested / In progress / Done + กรอง All/Mine/Lead's plan) · Create (`GET /api/dex/create`: Artifact ในแชตของ Dex, รายงานของงานที่เสร็จ, Kyber Site) · Computer (`GET /api/dex/computer`: แอปเดสก์ท็อปที่เห็นล่าสุด + งาน Kyber Cloud ล่าสุด แค่แสดงสถานะ ยังไม่ให้ Dex สั่งเครื่อง) · Usage · หน้าโปรไฟล์บอท 7 แบบ
 - **ทดสอบ:** `tests/dex.test.mjs` (ส่งต่อ, @mention, แผน Lead รอ Start, เพดาน job, จำกัด 6 ทอด) · e2e flow OpenDex
-- **ยังไม่ได้ทำ:** Computer tab ยังให้ Dex ใช้เครื่องจริงไม่ได้ · Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ปุ่ม Edit plan แก้ได้แค่เพดาน (แก้ขั้นตอนไม่ได้) · ยังไม่ได้ทดสอบกับโมเดลจริงบน production
+- **ยังไม่ได้ทำ:** Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ปุ่ม Edit plan แก้ได้แค่เพดาน (แก้ขั้นตอนไม่ได้) · ยังไม่ได้ทดสอบกับโมเดลจริงบน production
+- **ใช้เครื่องจริง (Computer):** ตั้งต่อ Dex ในแท็บ Computer (`dexes.computer` = `{"place":"cloud","project_id"}` หรือ `{"place":"desktop"}` · Lead ใช้ไม่ได้) → prompt บอกว่ามีเครื่อง โมเดลตอบ `"computer":{"task"}` → แถว `dex_runs` สถานะ `ask` + การ์ดอนุมัติ (`dex_items.approval_id` ติดลบ = id ของ `dex_runs`) · ขอได้ครั้งละงานต่อ Dex
+  - อนุมัติ Kyber Cloud = เรียก `cloudApi` POST `/api/cloud-agent` ภายใน (เงื่อนไขแพลน/Cloud Add-on/งานละเครื่องเหมือนเดิม) · `syncRuns()` (GET `/api/dex*` และ cron) ดู `cloud_jobs` จบแล้วโพสต์รายงาน + ไฟล์ที่แก้ลงเธรด
+  - อนุมัติ My computer = `queued` · แอปเดสก์ท็อปดึงทาง `/v1/dex/next` (key ชื่อ `Desktop Agent` เท่านั้น) ทุก 20 วิ เมื่อผู้ใช้เปิด "ให้ OpenDex ใช้เครื่องนี้" ที่ถาด (ยืนยัน + เลือกโฟลเดอร์ = ช่อง `dex`) · รัน Agent โหมด auto ในโฟลเดอร์นั้น ส่งผล `/v1/dex/done` · กด Stop บนเว็บ → แอปเห็นตอนเช็กรอบถัดไปแล้วหยุด · ไม่มีใครรับ 1 วัน / วิ่งเกิน 3 ชม. = failed
+  - รูปบอท 7 ตัวเจนด้วย GPT: ต้นฉบับ 512px `design/mockups/kyber-4/bots/*.webp` · ที่ใช้จริง 192px `public/img/dex/<glyph>.webp` (สีที่เลือกเป็นขอบรอบรูป)
+  - ทดสอบ: `tests/dex.test.mjs` เคส "a Dex asks to use a computer…" (คลาวด์ + เดสก์ท็อป + key อื่นโดน 403 + หยุดงาน)
+  - แอปเดสก์ท็อปต้องออกรุ่นใหม่ถึงจะใช้ My computer ได้ (แก้ `desktop/main.js`, `preload-web.js` · ยังไม่ปล่อย)
 
 ## 19 ธ.ค. 2569 · OpenDex ระยะ 1 (Preview)
 

@@ -1,7 +1,7 @@
 // OpenDex: ตัวเฝ้าเว็บไม่เรียกโมเดล · การ์ดไม่ซ้ำ · สั่งจัดการการ์ดจึงเรียกโมเดล · งบต่อวัน · เปิดเฉพาะบัญชีที่อนุญาต
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeEnv, addPlan, addModel, fakeModel } from './helpers.mjs';
+import { makeEnv, addPlan, addModel, fakeModel, sha } from './helpers.mjs';
 import { checkSite, parseReply, safeUrl } from '../src/dex.js';
 
 const page = (links, status = 200) => ({ ok: status < 400, status, headers: new Map([['content-type', 'text/html']]), text: async () => `<title>Field</title><form></form>${links.map(l => `<a href="${l}">x</a>`).join('')}` });
@@ -161,4 +161,60 @@ test('Dexes hand work to each other, Lead plans wait for Start, jobs stop at the
   next = () => 'Pass it on.\n```dex\n{"handoff":{"to":"Repo keeper","task":"y"}}\n```';
   await (await import('../src/dex.js')).drain(t.env, u.id);
   assert.match(msgs(site).at(-1).body, /already passed between Dexes 6 times/);
+});
+
+test('a Dex asks to use a computer, runs only after approval, and the result comes back to its thread (cloud and desktop app)', async tt => {
+  let next = () => 'ok\n```dex\n[]\n```';
+  const { t, u, seen } = await setup(tt, () => next());
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  t.DB.raw.prepare('UPDATE users SET cloud_until=? WHERE id=?').run(Date.now() + 864e5, u.id);
+  const starts = []; t.env.AGENTBOX = { idFromName: n => n, get: () => ({ fetch: async (url, init) => { starts.push(JSON.parse(init.body)); return new Response('{}'); } }) };
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const pid = t.DB.raw.prepare("INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,'shop',?,?) RETURNING id").get(u.id, Date.now(), Date.now()).id;
+  const other = await t.user(), theirs = t.DB.raw.prepare("INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,'x',?,?) RETURNING id").get(other.id, Date.now(), Date.now()).id;
+  const repo = (await j('/api/dex', { method: 'POST', body: { name: 'Repo keeper', role: 'repo', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
+  assert.equal((await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'cloud', project_id: theirs } } })).status, 404, 'another user\'s project');
+  assert.equal((await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'cloud', project_id: pid } } })).status, 200);
+
+  // Dex ขอใช้เครื่อง → การ์ดรออนุมัติ · ยังไม่เปิดเครื่อง
+  next = () => 'The fix needs a test run.\n```dex\n{"cards":[],"computer":{"task":"Fix the footer link in footer.html and run the tests"}}\n```';
+  await j('/api/dex/' + repo + '/run', { method: 'POST', body: { text: 'fix the footer' } });
+  assert.match(seen.at(-1).messages.at(-1).content, /Kyber Cloud machine that holds the user's project "shop"/);
+  let g = (await j('/api/dex')).data, ap = g.approvals.find(a => a.run_id);
+  assert.ok(ap, 'approval card'); assert.equal(ap.tool, 'Kyber Cloud'); assert.equal(ap.args.project, 'shop'); assert.equal(starts.length, 0);
+  // ขอซ้ำระหว่างรอ = ไม่เพิ่ม
+  await j('/api/dex/' + repo + '/run', { method: 'POST', body: { text: 'again' } });
+  assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM dex_runs').get().n, 1);
+
+  assert.equal((await j('/api/dex/item/' + ap.id, { method: 'POST', body: { action: 'approve' } })).data.status, 'running');
+  assert.equal(starts.length, 1); assert.match(starts[0].run.prompt, /Fix the footer link/);
+  const run = t.DB.raw.prepare('SELECT * FROM dex_runs').get(); assert.equal(run.status, 'running');
+  t.DB.raw.prepare("UPDATE cloud_jobs SET status='done', final='Fixed the link. 12 tests pass.', changed=? WHERE id=?").run(JSON.stringify([{ path: 'footer.html' }]), run.cloud_job);
+  const th = (await j('/api/dex/thread/' + repo)).data;
+  const rep = th.msgs.at(-1); assert.equal(rep.kind, 'report'); assert.match(rep.body, /Finished on Kyber Cloud · 1 file changed\. Fixed the link/);
+  assert.deepEqual(th.runs.find(r => r.id === run.id).changed, ['footer.html']);
+  assert.ok(th.msgs.some(m => m.kind === 'computer'));
+
+  // แอปเดสก์ท็อป: รับเฉพาะงานที่อนุมัติแล้ว · key อื่นใช้ไม่ได้ · ผู้ใช้กดหยุดได้
+  assert.equal((await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'desktop' } } })).status, 200);
+  next = () => 'Needs a local build.\n```dex\n{"computer":{"task":"Run npm test in the project"}}\n```';
+  await j('/api/dex/' + repo + '/run', { method: 'POST', body: { text: 'run the tests on my machine' } });
+  const key = 'sk-astra-' + Math.random().toString(36).slice(2, 12), bad = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now());
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'my script', await sha(bad), bad.slice(0, 14), Date.now());
+  const v1 = (p, b, k = key) => t.json('/v1/dex/' + p, { method: 'POST', headers: { authorization: 'Bearer ' + k }, body: b });
+  assert.equal((await v1('next', { ready: 1 }, bad)).status, 403);
+  assert.equal((await v1('next', { ready: 1, folder: 'shop' })).data.run, null, 'nothing before approval');
+  g = (await j('/api/dex')).data; ap = g.approvals.find(a => a.run_id);
+  assert.equal(ap.tool, 'My computer');
+  assert.equal((await j('/api/dex/item/' + ap.id, { method: 'POST', body: { action: 'approve' } })).data.status, 'queued');
+  const got = (await v1('next', { ready: 1, folder: 'shop' })).data.run; assert.match(got.task, /npm test/); assert.equal(got.dex, 'Repo keeper');
+  assert.equal((await v1('next', { ready: 1 })).data.run, null, 'claimed once');
+  assert.equal((await v1('next', { running: got.id })).data.stop, false);
+  const c = (await j('/api/dex/computer')).data; assert.equal(c.desktop.online, true); assert.equal(c.desktop.folder, 'shop'); assert.equal(c.runs[0].status, 'running');
+  await j('/api/dex/run/' + got.id, { method: 'POST', body: {} });
+  assert.equal((await v1('next', { running: got.id })).data.stop, true);
+  await v1('done', { id: got.id, stopped: true, final: 'stopped' });
+  assert.equal(t.DB.raw.prepare('SELECT status FROM dex_runs WHERE id=?').get(got.id).status, 'stopped');
+  assert.match(t.DB.raw.prepare("SELECT body FROM dex_msgs WHERE kind='report' ORDER BY id DESC").get().body, /^Stopped by you|Stopped on My computer/);
 });

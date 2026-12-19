@@ -91,6 +91,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path.startsWith('/v1/models/')) { const m = models.find(x => slugIs(x, decodeURIComponent(path.slice(11)))); return m ? out({ id: slug(m), object: 'model', created: 0, owned_by: m.provider }) : fail(`ไม่พบโมเดล "${decodeURIComponent(path.slice(11)).slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404); }
     // สั่ง Agent จากมือถือ: แอป Desktop ส่งความคืบหน้า/คำถามขออนุญาตของแชตนี้ขึ้นมา แล้วรับคำตอบ/ข้อความที่พิมพ์จากมือถือกลับไป
     if (path === '/v1/cowork/file' || path === '/v1/cowork/memory' || path === '/v1/cowork/usage' || path === '/v1/transcribe') { const { coworkV1 } = await import('./cowork.js'); return coworkV1(req, env, k, path, new URL(req.url), out, fail); } // Kyber Harness: ไฟล์ใหญ่ (วิดีโอ) ตรงกับ R2 · ถอดเสียงพร้อมเวลา (ตัดคลิป)
+    if ((path === '/v1/dex/next' || path === '/v1/dex/done') && req.method === 'POST') { // OpenDex ใช้เครื่องผู้ใช้: แอปเดสก์ท็อปรับงานที่ผู้ใช้อนุมัติแล้ว
+      if (!/^Desktop Agent/.test(k.kname || '')) return fail('This endpoint is only for the Kyber desktop app.', 403, 'permission_error');
+      return (await import('./dex.js')).dexV1(req, env, k, path, out, fail);
+    }
     if (path === '/v1/remote/push' && req.method === 'POST') {
       if (!isAgentKey) return fail('This endpoint is only for Kyber Desktop and Kyber Cloud keys.', 403, 'permission_error');
       const b = await req.json().catch(() => ({})), cid = +b.chat_id;

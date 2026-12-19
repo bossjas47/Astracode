@@ -99,7 +99,7 @@ async function cutSetup() {
 function makeTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { label: 'ถามด่วน (กล่องถามลอย)', submenu: [...QUICK_KEYS.map(k => ({ label: k.replace('Control', 'Ctrl'), type: 'radio', checked: quickKey(settings.quickKey) === k, click: () => setQuickKey(k) })), { label: 'ปิด', type: 'radio', checked: quickKey(settings.quickKey) === null, click: () => setQuickKey(false) }] }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
+    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'ให้ OpenDex ใช้เครื่องนี้', type: 'checkbox', checked: !!settings.dex?.on, click: i => dexSetup(i.checked).catch(() => {}) }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { label: 'ถามด่วน (กล่องถามลอย)', submenu: [...QUICK_KEYS.map(k => ({ label: k.replace('Control', 'Ctrl'), type: 'radio', checked: quickKey(settings.quickKey) === k, click: () => setQuickKey(k) })), { label: 'ปิด', type: 'radio', checked: quickKey(settings.quickKey) === null, click: () => setQuickKey(false) }] }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
     tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => { tray.setContextMenu(menu()); if (!cutAvail) cutCheck().catch(() => {}); });
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
@@ -113,7 +113,7 @@ const fromSite = e => { try { const u = new URL(e.senderFrame?.url || ''); retur
 const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!fromSite(e)) throw new Error('ไม่อนุญาต'); return fn(e, ...a); });
 
 // โฟลเดอร์ในเครื่อง: เว็บอ้างถึงด้วยชื่อช่อง (p:<id โปรเจกต์> หรือ chat) ไม่เคยส่งพาธเต็มมาเอง · ผู้ใช้เลือกโฟลเดอร์ผ่านหน้าต่างของ Windows เท่านั้น
-const slot = k => { if (!/^(p:\d{1,12}|chat)$/.test(String(k))) throw new Error('ช่องโฟลเดอร์ไม่ถูกต้อง'); return String(k); };
+const slot = k => { if (!/^(p:\d{1,12}|chat|dex)$/.test(String(k))) throw new Error('ช่องโฟลเดอร์ไม่ถูกต้อง'); return String(k); };
 const rootOf = k => { const r = (settings.links || {})[slot(k)]; if (!r || !fs.existsSync(r)) throw new Error('ยังไม่ได้เชื่อมโฟลเดอร์ในเครื่อง หรือโฟลเดอร์ถูกย้าย/ลบไปแล้ว'); return r; };
 const info = r => ({ name: path.basename(r), path: r, auto: settings.autoRun?.[r] ?? true }); // false | true (รันเองยกเว้นอันตราย) | 'all' (รันเองทุกคำสั่ง)
 h('desk:link', async (_, k) => {
@@ -617,6 +617,39 @@ setInterval(async () => {
     const n = new Notification({ title: '⏰ ' + (x.name || 'งานตั้งเวลา') + ' เสร็จแล้ว', body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); if (c.chat_id) web.loadURL(SITE + '/chat?id=' + c.chat_id); }); n.show(); void t0;
   }
 }, 30e3);
+// ---------- OpenDex ใช้เครื่องนี้: ผู้ใช้เปิดเองในแอป (เลือกโฟลเดอร์ครั้งเดียว) · ดึงงานที่ผู้ใช้กดอนุมัติบนเว็บแล้วเท่านั้น · ทำในโฟลเดอร์นั้น แล้วส่งผลกลับเข้าเธรดของ Dex ----------
+let dexRun = null;
+async function dexSetup(on) {
+  if (!on) { settings.dex = { ...settings.dex, on: false }; save(); return dexState(); }
+  if (!settings.key) { await dialog.showMessageBox(web, { type: 'info', message: 'เปิด Agent ในแอปนี้สักครั้งก่อน', detail: 'OpenDex ใช้บัญชีและ key เดียวกับ Agent ในแอป', noLink: true }); return dexState(); }
+  const c = await dialog.showMessageBox(web, { type: 'warning', title: 'ให้ OpenDex ใช้เครื่องนี้?', message: 'ให้ Dex ทำงานบนเครื่องนี้เมื่อคุณกดอนุมัติบนเว็บ?', detail: 'ทุกงานต้องกดอนุมัติในหน้า OpenDex ก่อน · Agent ทำได้เฉพาะในโฟลเดอร์ที่เลือกต่อจากนี้ · แก้ไฟล์และรันคำสั่งเองได้ (คำสั่งอันตรายยังถาม) · ปิดได้ที่ไอคอนถาด', buttons: ['เลือกโฟลเดอร์', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
+  if (c.response !== 0) return dexState();
+  const r = await dialog.showOpenDialog(web, { title: 'โฟลเดอร์ที่ OpenDex ใช้ได้', properties: ['openDirectory', 'createDirectory'] });
+  const dir = r.filePaths?.[0]; if (r.canceled || !dir) return dexState();
+  if (path.dirname(dir) === dir || dir === app.getPath('home')) { await dialog.showMessageBox(web, { type: 'warning', message: 'เลือกทั้งไดรฟ์หรือโฟลเดอร์ผู้ใช้ทั้งหมดไม่ได้', detail: 'เลือกโฟลเดอร์โปรเจกต์โฟลเดอร์เดียว', noLink: true }); return dexState(); }
+  settings.links = { ...settings.links, dex: dir }; settings.dex = { on: true }; save(); dexPoll(); return dexState();
+}
+const dexState = () => ({ on: !!settings.dex?.on, folder: settings.dex?.on && settings.links?.dex ? path.basename(settings.links.dex) : null, busy: dexRun ? { id: dexRun.id, dex: dexRun.dex } : null });
+h('desk:dexState', () => dexState());
+h('desk:dexSetup', (_, on) => dexSetup(!!on));
+const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({}));
+async function dexPoll() {
+  if (!settings.dex?.on || !settings.key || !settings.links?.dex) return;
+  if (dexRun) { const x = await dexApi('next', { running: dexRun.id, folder: path.basename(settings.links.dex), version: app.getVersion() }); if (x.stop) { const a = agents.get('dex' + dexRun.id); a?.ac?.abort(); a?.ws?.stopAll(); dexRun.stopped = true; } return; }
+  if (!fs.existsSync(settings.links.dex)) return;
+  const x = await dexApi('next', { ready: 1, folder: path.basename(settings.links.dex), version: app.getVersion() }); if (!x.run) return;
+  const run = dexRun = x.run, sid = 'dex' + run.id;
+  let ok = false, final = '';
+  try {
+    await runTask({ sid, text: `[OpenDex · ${run.dex}] งานที่ผู้ใช้อนุมัติบนเว็บแล้ว ผู้ใช้ไม่ได้นั่งดูอยู่ ทำให้เสร็จแล้วสรุปสั้นๆ ว่าทำอะไรไปและไฟล์ไหนเปลี่ยน\n\n${run.task}`, model: run.model || 'claude-sonnet-5.5-pure', mode: 'auto', style: 'code', slot: 'dex', preApproved: true, maxRounds: 80, notify: false }, null);
+    const a = agents.get(sid); final = a?.messages.filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content || ''; ok = !run.stopped && !!final;
+  } catch (e) { final = e.message; }
+  const a = agents.get(sid), changed = a?.ws?.changed?.() || [];
+  await dexApi('done', { id: run.id, ok, stopped: !!run.stopped, final: String(final || '(no reply)').slice(0, 8000), changed: changed.slice(0, 200) });
+  agents.delete(sid); dexRun = null;
+  if (!run.stopped) { const n = new Notification({ title: `OpenDex · ${run.dex} ${ok ? 'ทำเสร็จแล้ว' : 'ทำไม่สำเร็จ'}`, body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); web.loadURL(SITE + '/dex'); }); n.show(); }
+}
+setInterval(() => { dexPoll().catch(e => { dexRun = null; report('dex', e); }); }, 20e3);
 // ---------- สั่ง/อนุญาตจากมือถือ: แอปส่งความคืบหน้าขึ้นเซิร์ฟเวอร์ (ผูกกับแชต) มือถือเปิดแชตเดียวกันเห็นสด กดอนุญาต/พิมพ์แทรกได้ ----------
 // งานที่สั่งจากมือถือ: บันทึกคำตอบสุดท้ายลงแชตบนเซิร์ฟเวอร์ (ข้อความที่พิมพ์จากมือถือ เซิร์ฟเวอร์บันทึกให้แล้วตอนส่ง) → มือถือ/คอม/เว็บเห็นแชตเดียวกัน
 async function saveReply(a, n0) {
