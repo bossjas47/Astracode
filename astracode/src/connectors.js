@@ -77,14 +77,14 @@ export async function connToken(env, sv, force = false) {
   return sv.token_enc ? await unseal(env, sv.token_enc).catch(() => null) : null;
 }
 // เรียกเครื่องมือ: token หมดอายุกลางทาง (401) → ต่ออายุแล้วลองอีกครั้งเดียว
-export async function connCall(env, sv, name, args) {
+export async function connCall(env, sv, name, args, retryAuth = true) {
   // สถานะการเชื่อมต่อ: เรียกล้มเพราะเซิร์ฟเวอร์/สิทธิ์ = บันทึก last_error (หน้าแชตเตือน + หน้า Connectors มีปุ่มเชื่อมใหม่) · สำเร็จ = ล้างสถานะ
   const mark = msg => env.DB.prepare('UPDATE mcp_servers SET last_error=? WHERE id=?').bind(msg ? String(msg).slice(0, 200) : null, sv.id).run().catch(() => {});
   try {
     let tok = await connToken(env, sv), out;
     try { out = await mcpCall(sv.url, tok, name, args, env); }
     catch (e) {
-      if (!(e.http === 401 && sv.oauth_enc)) throw e;
+      if (!(retryAuth && e.http === 401 && sv.oauth_enc)) throw e;
       const fresh = await env.DB.prepare('SELECT * FROM mcp_servers WHERE id=?').bind(sv.id).first();
       tok = await connToken(env, fresh, true); out = await mcpCall(sv.url, tok, name, args, env);
     }
@@ -291,17 +291,19 @@ export async function adminConnectors(req, env, url, path, M) {
 // เครื่องมือของการเชื่อมที่เปิดใช้ (แชต/โหมด Code/API): คืนรายการเครื่องมือแบบ function calling + แผนที่ชื่อ → การเชื่อม
 // opt.off = id ที่ผู้ใช้ปิดในแชตนี้ · opt.ids = id ที่เลือกเพิ่ม (รวมของกลางที่แอดมินตั้ง) · opt.askOk = แชตรองรับปุ่มอนุญาต
 // opt.strict (OpenDex ทำงานตอนผู้ใช้ไม่อยู่): เครื่องมือที่แก้/ส่งข้อมูลต้องรออนุมัติเสมอ แม้ผู้ใช้เคยกด "อนุญาตเสมอ" ในแชต
-export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_', strict = false } = {}) {
+export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_', strict = false, selected } = {}) {
   const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id));
   const tools = [], map = new Map();
   for (const sv of rows) {
     const perms = parsePerms(sv);
     for (const t of parseTools(sv)) {
+      if (selected && (sv.user_id !== uid || !selected.some(s => s.id === sv.id && s.tools.includes(t.name)))) continue;
       let perm = permOf(sv, t, perms);
       if (strict && perm === 'allow' && !(t.ro ?? READ_NAME.test(String(t.name || '')))) perm = 'ask';
       if (perm === 'deny' || (perm === 'ask' && !askOk) || tools.length >= MAX_TOOLS) continue;
       const safe = `${prefix}${sv.id}_${String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)}`;
-      map.set(safe, { sv, name: t.name, server: sv.name.replace(/ · .*/, ''), perm });
+      if (map.has(safe)) continue;
+      map.set(safe, { sv, permission: perms[t.name], schema: t.inputSchema, name: t.name, server: sv.name.replace(/ · .*/, ''), perm });
       tools.push({ type: 'function', function: { name: safe, description: `[${sv.name.replace(/ · .*/, '')}] ${t.description || t.name}`.slice(0, 400), parameters: t.inputSchema } });
     }
   }
@@ -311,10 +313,13 @@ export async function connTools(env, uid, { ids = [], off = [], askOk = true, pr
 // ---------- ขออนุญาตก่อนใช้เครื่องมือที่แก้/ส่งข้อมูล ----------
 // AI เรียกเครื่องมือ "ask" → ยังไม่ทำ เก็บคำขอไว้ แชตขึ้นปุ่ม อนุญาตครั้งนี้ / อนุญาตเสมอ / ไม่อนุญาต
 // กดอนุญาต → เซิร์ฟเวอร์ทำตามคำขอเดิม (อาร์กิวเมนต์ที่ AI ส่งมา ผู้ใช้แก้ไม่ได้) แล้วหน้าเว็บส่งผลกลับให้ AI ทำต่อ
-const ensureApprovals = env => env.DB.prepare("CREATE TABLE IF NOT EXISTS tool_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER, server_id INTEGER NOT NULL, server TEXT, tool TEXT NOT NULL, args_json TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT, created_at INTEGER NOT NULL)").run();
-export async function askApproval(env, uid, cid, meta, args) {
+export const ensureApprovals = env => env.DB.prepare("CREATE TABLE IF NOT EXISTS tool_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER, server_id INTEGER NOT NULL, server TEXT, tool TEXT NOT NULL, args_json TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT, created_at INTEGER NOT NULL)").run();
+export async function askApproval(env, uid, cid, meta, args, deferred = false) {
   await ensureApprovals(env);
-  return (await env.DB.prepare('INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(uid, cid || null, meta.sv.id, meta.server, meta.name, JSON.stringify(args || {}).slice(0, 20000), Date.now()).first()).id;
+  const encoded = JSON.stringify(args || {});
+  if (deferred && encoded.length > 20000) throw userErr('Arguments too large', 413);
+  const stmt = env.DB.prepare('INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(uid, cid || null, meta.sv.id, meta.server, meta.name, encoded.slice(0, 20000), Date.now());
+  return deferred ? stmt : (await stmt.first()).id;
 }
 export async function approvalRoutes(req, env, path, M, u) {
   const r = path.match(/^\/api\/connectors\/approve\/(\d+)$/); if (!r) return null;
@@ -323,11 +328,14 @@ export async function approvalRoutes(req, env, path, M, u) {
   if (!a) return err('ไม่พบคำขอ', 404);
   let args = {}; try { args = JSON.parse(a.args_json || '{}'); } catch { /* เสีย */ }
   const view = { id: a.id, server: a.server, tool: a.tool, args, status: a.status, result: a.status === 'done' ? a.result : null };
-  if (M === 'GET') return json(view);
+  const { settleApproval } = await import('./dexrules.js');
+  if (M === 'GET') return await settleApproval(env, u, a, 'view') || json(view);
   if (M !== 'POST') return null;
   const b = await req.json().catch(() => ({})), d = b.decision;
   if (!['once', 'always', 'all', 'deny'].includes(d)) return err('เลือก อนุญาต หรือ ไม่อนุญาต');
   if (a.status !== 'pending') return err(a.status === 'denied' ? 'ไม่อนุญาตไปแล้ว' : 'ทำไปแล้ว', 409);
+  const settled = await settleApproval(env, u, a, d);
+  if (settled) return settled;
   // เปลี่ยนสถานะแบบ atomic: กดซ้ำ/สองแท็บพร้อมกัน ทำได้ครั้งเดียว
   const claim = await env.DB.prepare("UPDATE tool_approvals SET status=? WHERE id=? AND status='pending'").bind(d === 'deny' ? 'denied' : 'running', a.id).run();
   if (!claim.meta.changes) return err('ทำไปแล้ว', 409);
