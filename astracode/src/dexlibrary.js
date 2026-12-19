@@ -1,13 +1,9 @@
-import { json, limited, dbKey } from './core.js';
+import { json, limited, schemaOnce } from './core.js';
 import { digest, fail } from './dexassets.js';
 import { DESIGN_SKILL_CHAT, CODING_SKILL_WEB, THREE_SKILL_WEB } from './skills.js';
 import { TEMPLATES, expandTemplate, publicTarget, validateCheck } from './dextpl.js';
 
-const ready = new Map();
-export function ensureLibrary({ DB }) {
-  if (!ready.has(dbKey(DB))) ready.set(dbKey(DB), migrate(DB).catch(e => { ready.delete(dbKey(DB)); throw e; }));
-  return ready.get(dbKey(DB));
-}
+export function ensureLibrary(env) { return schemaOnce(env, 'dexlibrary', migrate.toString(), () => migrate(env.DB)); }
 async function migrate(db) {
   try { await db.prepare("ALTER TABLE skills ADD COLUMN dex_trigger TEXT DEFAULT 'always'").run(); }
   catch (e) { if (!(await db.prepare('PRAGMA table_info(skills)').all()).results.some(c => c.name === 'dex_trigger')) throw e; }

@@ -1,7 +1,7 @@
 // นำเข้า API ภายนอกจากไฟล์ OpenAPI (JSON 3.0/3.1) ให้ Dex เรียกได้เป็นเครื่องมือ
 // อ่าน (GET) เรียกได้เลย · เขียน (POST/PUT/PATCH/DELETE) เก็บคำขอไว้แล้วขึ้นการ์ดให้ผู้ใช้อนุมัติก่อนทุกครั้ง
 // credential เข้ารหัสด้วย SECRET_KEY ใส่ตอนส่งจริงเท่านั้น · ไม่เคยเข้าไปใน schema, prompt, การ์ด หรือ log
-import { err, json, sha, dbKey } from './core.js';
+import { err, json, sha, schemaOnce } from './core.js';
 import { seal, unseal } from './projects.js';
 import { publicFetch, publicUrl } from './dexnet.js';
 
@@ -11,17 +11,14 @@ const BAD_HEADERS = /^(host|cookie|set-cookie|content-length|content-type|transf
 const clip = (s, n) => String(s ?? '').slice(0, n);
 const bad = (m, status = 400) => Object.assign(new Error(m), { status, openapi: true });
 
-const ready = new Map();
-export function ensureApi(env) {
-  if (!ready.has(dbKey(env.DB))) ready.set(dbKey(env.DB), (async () => {
-    for (const s of [
+const API_SQL = [
       'CREATE TABLE IF NOT EXISTS dex_specs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, origin TEXT NOT NULL, hash TEXT NOT NULL, manifest_json TEXT NOT NULL, auth_type TEXT NOT NULL, header TEXT, credential_enc TEXT, at INTEGER NOT NULL)',
       'CREATE INDEX IF NOT EXISTS dex_specs_owner ON dex_specs(user_id, id)',
       'CREATE TABLE IF NOT EXISTS dex_actions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, dex_id INTEGER NOT NULL, card_id INTEGER, spec_id INTEGER NOT NULL, rev INTEGER NOT NULL, operation TEXT NOT NULL, args_enc TEXT, args_hash TEXT NOT NULL, status TEXT NOT NULL, result TEXT, http INTEGER, at INTEGER NOT NULL, done_at INTEGER)',
       'CREATE INDEX IF NOT EXISTS dex_actions_owner ON dex_actions(user_id, dex_id, at)',
-    ]) await env.DB.prepare(s).run();
-  })().catch(e => { ready.delete(dbKey(env.DB)); throw e; }));
-  return ready.get(dbKey(env.DB));
+];
+export function ensureApi(env) {
+  return schemaOnce(env, 'dexapi', API_SQL.join(';'), async () => { for (const s of API_SQL) await env.DB.prepare(s).run(); });
 }
 
 // ---------- อ่านไฟล์ OpenAPI ----------

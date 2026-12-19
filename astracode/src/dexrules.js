@@ -1,24 +1,20 @@
-import { err, json, planOf, dbKey } from './core.js';
+import { err, json, planOf, schemaOnce } from './core.js';
 import { bounded, digest, fail } from './dexassets.js';
 import { ensureCreative, read } from './dexcreative.js';
 import { dexAllowed, stepUpdate } from './dex.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 
-const ready = new Map();
-export function ensureRules(env) {
-  const db = env.DB;
-  if (!ready.has(dbKey(db))) ready.set(dbKey(db), ensureCreative(env).then(() => db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
+const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
       exec_id TEXT,call_id TEXT,step_id INTEGER,approval_id INTEGER UNIQUE,card_id INTEGER,kind TEXT,operation TEXT,target TEXT,
       resource_rev TEXT,args_hash TEXT,rule_id TEXT,rule_rev INTEGER,effect TEXT,reason TEXT,status TEXT,at INTEGER,
-      UNIQUE(exec_id,call_id))`),
-    db.prepare('CREATE INDEX IF NOT EXISTS decisions_owner ON dex_decisions(user_id,dex_id,id)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS decisions_due ON dex_decisions(status,at)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS dex_notes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER,dex_id INTEGER,text TEXT,source TEXT,card_id INTEGER,rev INTEGER,at INTEGER)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS notes_owner ON dex_notes(user_id,dex_id,id)')
-  ])).catch(e => { ready.delete(dbKey(db)); throw e; }));
-  return ready.get(dbKey(db));
+      UNIQUE(exec_id,call_id))`,
+  'CREATE INDEX IF NOT EXISTS decisions_owner ON dex_decisions(user_id,dex_id,id)',
+  'CREATE INDEX IF NOT EXISTS decisions_due ON dex_decisions(status,at)',
+  'CREATE TABLE IF NOT EXISTS dex_notes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER,dex_id INTEGER,text TEXT,source TEXT,card_id INTEGER,rev INTEGER,at INTEGER)',
+  'CREATE INDEX IF NOT EXISTS notes_owner ON dex_notes(user_id,dex_id,id)'];
+export function ensureRules(env) {
+  return ensureCreative(env).then(() => schemaOnce(env, 'dexrules', RULES_SQL.join(';'), () => env.DB.batch(RULES_SQL.map(s => env.DB.prepare(s)))));
 }
 
 const hash = value => digest(new TextEncoder().encode(JSON.stringify(value)));
