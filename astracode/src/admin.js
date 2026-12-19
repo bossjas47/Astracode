@@ -105,7 +105,7 @@ export async function admin(req, env, path, url, me) {
     if (M === 'GET') {
       const rows = (await DB.prepare(`SELECT * FROM ${t} ORDER BY ${t === 'posts' ? 'id DESC' : 'sort,id'}`).all()).results;
       if (t === 'plans') { const pm = (await DB.prepare('SELECT * FROM plan_models').all()).results; rows.forEach(p => p.model_ids = pm.filter(x => x.plan_id === p.id).map(x => x.model_id)); }
-      else if (t === 'models') rows.forEach(m => m.has_key = !!env[m.key_name]);
+      else if (t === 'models') { rows.forEach(m => m.has_key = !!env[m.key_name]); if (!url.searchParams.get('all')) return json(rows.filter(m => !m.archived)); } // โมเดลเก่าที่เก็บไว้เพื่อประวัติการใช้ (archived=1) ไม่โชว์ในหลังบ้าน
       return json(rows);
     }
     if (M === 'DELETE' && id) {
