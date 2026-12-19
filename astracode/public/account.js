@@ -35,10 +35,10 @@ function parseExport(d) {
 }
 PAGES.account = async function account() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  await loadMe();
+  await Promise.all([loadMe(), k4Need()]);
   const [w, mems, ud, tm] = await Promise.all([api('/wallet'), api('/memories'), api('/usage/daily'), api('/team').catch(() => ({ team: null }))]);
   const u = me.usage, refLink = me.ref_code ? `${location.origin}/login?ref=${me.ref_code}` : '';
-  page(nav() + `<div class="wrap acc k4-acc k4m k4a">
+  page(appNav('/account') + `<div class="wrap acc k4-acc k4m k4a">
     <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
       <div class="acc-id"><h1>บัญชี</h1><p>${esc(me.email)}</p></div></section>
     <div class="acc-act">

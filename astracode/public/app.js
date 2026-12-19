@@ -549,7 +549,7 @@ const K4FIG = {
   swap: `<rect class="fr" x="18" y="40" width="104" height="120" rx="14"/><text class="gl" x="36" y="78">ก</text>${[96, 112, 128].map((y, i) => `<rect class="ln st" x="36" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}<path class="fr" d="M130 100h20m-7-7 7 7-7 7"/><rect class="bd" x="158" y="40" width="104" height="120" rx="14"/><text class="gl g2" x="176" y="78">A</text>${[96, 112, 128].map((y, i) => `<rect class="ln l${i + 1}" x="176" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}`,
 };
 const k4Fig = n => `<svg class="k4-fig f-${n}" viewBox="0 0 280 200" aria-hidden="true">${K4FIG[n]}</svg>`;
-const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
+const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (app.querySelector('.k4-apph')) k4Bind(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
 // การ์ดแพลน: บอกแค่ใช้ได้กี่เท่าของ Free + ชื่อโมเดล (ตามลำดับที่ตั้งในหลังบ้าน ที่เหลือพับไว้) · ไม่โชว์จำนวนข้อความ
 // หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
@@ -683,7 +683,9 @@ const k4Art = k => window.K4ART?.[k] || '';
 const k4Need = () => window.K4ART ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/k4art.js'; s.onload = s.onerror = r; document.head.appendChild(s); });
 const k4Pub = () => !me && !!window.K4ART;
 const pubFoot = () => k4Pub() ? '' : footer();
-const pubPage = (here, html) => { if (!k4Pub()) return page(nav() + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
+const pubPage = (here, html) => { if (!k4Pub()) return page((me ? appNav(here) : nav()) + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
+// แถบหัวของหน้าที่ล็อกอินแล้ว · ยังโหลด k4art.js ไม่ได้ก็ใช้แถบเดิม
+const appNav = here => me && window.K4ART ? `<div class="k4 k4-page k4-pubh k4-apph">${k4Head({ here, app: true })}</div>` : nav();
 const K4_LOGO = { ChatGPT: 'openai', Claude: 'claude', Gemini: 'gemini', DeepSeek: 'deepseek' };
 const k4Fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek'].find(k => String(n || '').startsWith(k)) || 'Other';
 const k4Logo = n => { const f = K4_LOGO[k4Fam(n)]; return f ? k4i(f, 'k-logo ' + f) : k4i('other'); };
@@ -691,6 +693,16 @@ const k4NoDl = () => !!(window.astraDesktop || window.Capacitor?.isNativePlatfor
 // แถบหัวของหน้าสาธารณะ 4.0 · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า) · here = path ของหน้านี้ (ไฮไลต์เมนู)
 function k4Head({ here = '', home = false } = {}) {
   const a = (h, t) => `<a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a>`, dark = document.documentElement.dataset.theme === 'dark';
+  if (me && arguments[0]?.app) { // ล็อกอินแล้ว (บัญชี แพลน ช่วยเหลือ API): ตาม billing.html / account.html
+    const pct = Math.round(+me.usage?.pctWeek || 0), nm = esc(me.email.split('@')[0]), av = esc((me.email || 'A')[0].toUpperCase());
+    return `${k4Art('defs')}<header class="site-head"><div class="k-wrap head-inner">
+    <a class="brand" href="/chat" aria-label="Kyber">${k4i('mark', 'k-logo mark')}Kyber</a>
+    <nav aria-label="Main" id="k4Nav">${a('/chat', 'Chat')}${a('/code', 'Code')}${a('/plans', 'Plans and top-up')}${a('/developers', 'API')}${a('/account', 'Account')}<span class="k4-navx">${a('/support', 'Support')}</span><span class="k4-navx">${langSeg()}</span></nav>
+    <div class="head-actions"><button type="button" class="k-icon-btn k-switch" id="k4Theme" aria-label="${dark ? 'Use light theme' : 'Use dark theme'}">${k4i('moon', 'icon moon')}${k4i('sun', 'icon sun')}</button><button type="button" class="k-icon-btn nav-bell" aria-label="Notifications">${ic('bell')}<i hidden></i></button><span class="separator"></span>
+      <button type="button" class="limit-chip nav-lim" aria-label="Limit used ${pct} percent"><span class="ring" style="--p:${pct}"></span>Limit ${pct}%</button>
+      <a class="me-chip" href="/account"${here === '/account' ? ' aria-current="page"' : ''} title="${esc(me.email)}"><span class="avatar" aria-hidden="true">${av}</span><span>${nm}<small>${esc(me.plan?.name || '')}</small></span></a>
+      <button type="button" class="k-icon-btn k-switch" id="k4NavToggle" aria-controls="k4Nav" aria-expanded="false" aria-label="Open navigation">${k4i('menu', 'icon menu')}${k4i('close', 'icon close')}</button></div></div></header>`;
+  }
   const links = a(home ? '#features' : '/#features', 'Features') + (k4NoDl() ? '' : a(home ? '#download' : '/#download', 'Desktop')) + a('/plans', 'Plans') + a('/pricing', 'Pricing') + a('/developers', 'API');
   const acct = me ? '<a class="login" href="/account">My account</a>' : '<a class="login" href="/login">Log in</a>';
   const go = me ? `<a class="k-btn primary small" href="/chat">Open Chat ${k4i('up-right')}</a>` : `<a class="k-btn primary small" href="${home ? '#start" data-go' : '/#start"'}>Try it now ${k4i('up-right')}</a>`;
@@ -715,8 +727,9 @@ const k4Xf = p => k4Promo(p) ? Math.round(p.x_free * site.promo.xweek) : p.x_fre
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
 const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
+const k4RoundX = x => { const r = x >= 100 ? Math.round(x / 10) * 10 : Math.round(x); return (r === x ? '' : '~') + num(r) + '×'; }; // เลขกลมแบบ mockup: 158.3 → ~160× · 35 → 35×
 const k4Lim = p => p.req ? L4(`<b>${num(p.req.month)}</b> request ต่อเดือน`, `<b>${num(p.req.month)}</b> requests a month`)
-  : k4Xf(p) > 1 ? L4(`ลิมิต <b>~${num(k4Xf(p))}×</b> ของแพลน Free`, `<b>~${num(k4Xf(p))}×</b> the Free plan limit`) + (k4Promo(p) ? ` <small>${L4(`ช่วงโปร ปกติ ${num(p.x_free)}×`, `promo, normally ${num(p.x_free)}×`)}</small>` : '') : '';
+  : k4Xf(p) > 1 ? L4(`ลิมิต <b>${k4RoundX(k4Xf(p))}</b> ของแพลน Free`, `<b>${k4RoundX(k4Xf(p))}</b> the Free plan limit`) + (k4Promo(p) ? ` <small>${L4(`ช่วงโปร ปกติ ${num(p.x_free)}×`, `promo, normally ${num(p.x_free)}×`)}</small>` : '') : '';
 function k4Benefit(p, period = 'month') {
   if (!(p.price > 0)) return L4('ใช้ได้ทุกโมเดล จ่ายตามที่ใช้จริงจาก Wallet', 'Use every model and pay as you go from your Wallet.');
   const seats = p.seats > 1 ? (p.shared_pool ? L4(` ใช้งบรวมกัน ${p.seats} คน`, `, shared by ${p.seats} members.`) : L4(` สำหรับ ${p.seats} คน แยกโควตา`, ` for ${p.seats} members, each with their own quota.`)) : '';
@@ -727,7 +740,7 @@ const k4Plan = (p, period = 'month') => `<article class="k-plan${p.featured ? ' 
   <p class="k-price"><span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
   <p class="benefit">${k4Benefit(p, period)}</p><a class="k-btn ${p.featured ? 'primary' : 'secondary'}" href="${k4Href(p)}">Choose ${esc(p.name)}</a></article>`;
 const k4PlanRow = (p, period = 'month') => `<tr><th scope="row">${esc(p.name)}</th>
-  <td>${p.req ? num(p.req.month) + ' req' : k4Xf(p) > 1 ? '~' + num(k4Xf(p)) + '×' : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
+  <td>${p.req ? num(p.req.month) + ' req' : k4Xf(p) > 1 ? k4RoundX(k4Xf(p)) : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
   <td>${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
   <td><a class="k-icon-btn" href="${k4Href(p)}" aria-label="Choose ${esc(p.name)}">${k4i('arrow', 'icon arrow')}</a></td></tr>`;
 const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิตเทียบ Free', 'Limit vs Free')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
@@ -742,7 +755,7 @@ function k4Bind() {
   if (th) th.onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } window.applyTheme?.(); th.setAttribute('aria-label', dark ? 'Use light theme' : 'Use dark theme'); };
   app.querySelectorAll('.k4 [data-go]').forEach(a => a.onclick = e => { const t = $(a.getAttribute('href')); if (!t) return; e.preventDefault(); menu(false); t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
   if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('arrive'); io.unobserve(x.target); } }), { threshold: 0.06 }); app.querySelectorAll('.k4 .reveal').forEach(n => io.observe(n)); }
-  api('/status').then(d => { const b = $('#k4St'); if (!b || !d?.models?.length) return; const bad = d.models.filter(m => m.state !== 'ok').length; // สถานะโมเดลจริงจาก /status
+  if ($('#k4St')) api('/status').then(d => { const b = $('#k4St'); if (!b || !d?.models?.length) return; const bad = d.models.filter(m => m.state !== 'ok').length; // สถานะโมเดลจริงจาก /status
     b.classList.toggle('warn', !!bad); b.querySelector('span').textContent = bad ? L4(`โมเดลมีปัญหา ${bad} ตัว`, `${bad} model${bad > 1 ? 's' : ''} with issues`) : L4('ทุกโมเดลทำงานปกติ', 'All models running normally'); b.hidden = false; }).catch(() => {});
 }
 // ส่วนแอปบนคอม (หรือแอปมือถือเมื่อเปิดจาก Android): ปุ่มหลักตามระบบของผู้เข้าชม · ลิงก์ดาวน์โหลดเดิมครบ
@@ -1865,7 +1878,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.s
   document.addEventListener('touchend', e => { if (y0 == null) return; const t = e.changedTouches[0]; if (t.clientY - y0 > 70 && Math.abs(t.clientX - x0) < 50) openCmdk(); y0 = null; }, { passive: true }); }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
-  notfound: async () => { if (!me) await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div></section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); },
+  notfound: async () => { await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div></section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); },
   home: () => landing(),
   login: () => me ? go(safeNext(qs().get('next'))) : k4Need().then(() => auth()),
   terms, // plans / pricing ลงทะเบียนใน shop.js
