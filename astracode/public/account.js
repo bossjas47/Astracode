@@ -4,6 +4,9 @@ const TX_KIND = { topup: 'เติมเงิน', coupon: 'คูปอง', 
 const h3 = t => `<div class="acc-t">${t}</div>`;
 const meterRow = (label, p, sub, n) => { const v = Math.min(100, Math.max(0, +p || 0)), lv = v >= 100 ? 'full' : v >= 80 ? 'hi' : '', f = x => x < 10 && x > 0 ? x.toFixed(1) : Math.round(x), rest = Math.max(0, 100 - (v >= 10 ? Math.round(v) : v)); // UI 2.5: แบบเดียวกับหน้าลิมิต
   return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : n != null ? `เหลือ <b>${Number(n).toLocaleString(LOC)}</b> request` : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${sub}</span></div></div>`; };
+// แถวลิมิตแบบ account.html: "92% left" ตัวใหญ่ + หลอด + ใช้ไปเท่าไร รีเซ็ตเมื่อไร · small = รอบ 4 ชม. (ตัวเล็ก)
+const winRow = (label, p, reset, n, small) => { const v = Math.min(100, Math.max(0, +p || 0)), f = x => x < 10 && x > 0 ? x.toFixed(1) : Math.round(x), left = Math.max(0, 100 - (v >= 10 ? Math.round(v) : v));
+  return `<div class="k4a-win${small ? ' sm' : ''}${v >= 100 ? ' full' : ''}"><span>${label}</span><b>${v >= 100 ? 'Limit full' : n != null ? Number(n).toLocaleString(LOC) + ' requests left' : f(left) + '% left'}</b><div class="meter" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><small>${f(v)}% used · ${reset ? 'resets ' + when(reset) : 'starts when you send the first message'}</small></div>`; };
 const sw = (id, on, label, hint) => `<label class="tg"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${label}</b><small class="muted">${hint}</small></span></label>`;
 
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0);
@@ -42,24 +45,23 @@ PAGES.account = async function account() {
     <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
       <div class="acc-id"><h1>บัญชี</h1><p>${esc(me.email)}</p></div></section>
     <div class="acc-act">
-      <a class="btn blue sm k4-pri" href="/chat">${ic('msg', 'sm')} Open chat</a>
-      <a class="btn out sm" href="/plans">${ic('layers', 'sm')} Plans / Top up</a>
+      <a class="btn out sm" href="/chat">Open chat</a>
+      <a class="btn out sm" href="/plans">Plans and top-up</a>
       <button class="btn red sm" id="outTop">Log out</button>
     </div></div>
     <nav class="acc-nav" aria-label="ส่วนในหน้านี้"><a href="#sec-limit">ลิมิต</a><a href="#sec-usage">การใช้งาน</a><a href="#sec-team">ทีม</a><a href="#sec-wallet">Wallet</a><a href="#sec-look">การแสดงผล</a><a href="#sec-ai">AI ของคุณ</a><a href="#sec-security">ความปลอดภัย</a><a href="#sec-data">ข้อมูล</a></nav>
 
-    <div class="k4-acc-sum${me.subs?.length > 1 ? ' subs' : ''}">${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
+    <div class="k4-acc-sum${me.subs?.length > 1 ? ' subs' : ' one'}">${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
       <p class="muted" style="margin:-4px 0 12px;font-size:13.5px">แต่ละใบมีลิมิตของตัวเอง ใช้ใบหลักก่อน ใบไหนเต็มสลับไปใบถัดไปเอง · เลือกใบที่ใช้ได้ที่ปุ่มลิมิตบนแชต</p>
       ${me.subs.map(x => `<div class="sub-card${x.primary ? ' prim' : ''}"><div class="sub-h"><b>${esc(x.name)}</b>${x.primary ? '<span class="pill">ใบหลัก</span>' : ''}<span class="sp"></span><small class="muted">หมดอายุ ${when(x.expires)}</small></div>
         ${x.use4h === false ? '' : meterRow('รอบ 4 ชม.', x.pct4h, x.reset4h ? 'รีเซ็ต ' + when(x.reset4h) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก', x.req?.left4)}${meterRow('รอบเดือน', x.pctWeek, x.resetWeek ? 'รีเซ็ต ' + when(x.resetWeek) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก', x.req?.left)}
         <div class="sub-acts"><label class="sw-l"><span class="sw"><input type="checkbox" data-subrenew="${x.id}" ${x.auto_renew ? 'checked' : ''}><span></span></span>ต่ออายุอัตโนมัติจาก Wallet</label><span class="sp"></span>
           <a class="btn out sm" href="/plans?plan=${x.plan_id}&sub=${x.id}">ต่ออายุใบนี้</a>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`).join('')}
       <a class="btn blue sm" href="/plans" style="margin-top:6px">${ic('plus', 'sm')} ซื้อแพลนเพิ่ม</a></div>` : `<div class="card acc-c" id="sec-limit">${h3('ลิมิตการใช้งาน')}
-      ${u.use4h === false ? '' : meterRow('รอบ 4 ชม.', u.pct4h, u.reset4h ? 'รีเซ็ต ' + when(u.reset4h) : 'เริ่มนับเมื่อส่งข้อความแรก', u.req?.left4)}
-      ${meterRow('รอบเดือน', u.pctWeek, u.resetWeek ? 'รีเซ็ต ' + when(u.resetWeek) : 'เริ่มนับเมื่อส่งข้อความแรก', u.req?.left)}</div>`}
+      <div class="k4a-wins">${winRow('Monthly window', u.pctWeek, u.resetWeek, u.req?.left)}${u.use4h === false ? '' : winRow('4-hour window', u.pct4h, u.reset4h, u.req?.left4, true)}</div></div>`}
     <div class="acc-ov">
       <div class="acc-big"><span class="muted">Wallet</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
-      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'หมดอายุ ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'}</span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
+      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'Expires ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">Change plan</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
     </div></div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}</b><p class="muted" style="margin:4px 0 10px">คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">ดูแพลนรายปี</a></div>` : ''}
 

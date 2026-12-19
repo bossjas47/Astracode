@@ -875,9 +875,9 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   let mode = q.get('mfa') ? 'mfa' : 'login', msg = q.get('error') || '', cred = null;
   const forms = {
     login: () => `<label>อีเมล</label><input name="email" type="email" autocomplete="email" required>
-      <label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" required>`,
+      <div class="k4-lrow"><label>รหัสผ่าน</label><a href="#" data-m="forgot">Forgot password?</a></div><div class="k4-pw"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="k4-show" aria-pressed="false">Show</button></div>`,
     register: () => `<label>อีเมล</label><input name="email" type="email" autocomplete="email" required>
-      <label>รหัสผ่าน (อย่างน้อย 8 ตัว)</label><input name="password" type="password" minlength="8" autocomplete="new-password" required>
+      <label>รหัสผ่าน (อย่างน้อย 8 ตัว)</label><div class="k4-pw"><input name="password" type="password" minlength="8" autocomplete="new-password" required><button type="button" class="k4-show" aria-pressed="false">Show</button></div>
       ${ref ? `<p class="muted">ชวนโดยโค้ด <b>${esc(ref)}</b> · จ่ายครั้งแรกได้เครดิตทั้งคู่</p>` : ''}
       <label class="agree" style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:14px;line-height:1.5;cursor:pointer"><input type="checkbox" name="agree" id="agree" required style="margin-top:3px;flex:none"><span>ฉันอ่านและยอมรับ<a href="/terms" target="_blank" rel="noopener">เงื่อนไขการใช้บริการและนโยบายความเป็นส่วนตัว</a> รวมถึงจะไม่ใช้ AI เข้าถึงหรือทดสอบเจาะระบบที่ไม่ได้รับอนุญาต</span></label>`,
     forgot: () => `<p class="muted">ใส่อีเมลที่สมัครไว้ เราจะส่งลิงก์ตั้งรหัสผ่านใหม่ให้</p><label>อีเมล</label><input name="email" type="email" autocomplete="email" required>`,
@@ -898,15 +898,14 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth'}">${host || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-hidden="true">${k4Art('horizon')}<p>Every frontier model. <i>One account.</i></p></aside>`}${host && tabs ? '' : `<div class="k4-auth-t"><h1>${title[mode]}</h1>${host ? '' : '<p class="k4-lead">Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม</p>'}</div>`}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth'}">${host || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed for the free plan', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t"><h1>${!host && mode === 'login' ? 'Welcome back' : !host && mode === 'register' ? 'Create your account' : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${mode === 'login' ? 'Log in to pick up where you left off.' : mode === 'register' ? 'Start on the free plan. No card needed.' : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
       <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Log in</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">Sign up</button></div>` : ''}
-      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with Google</a>` : ''}
+      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="/api/oauth/line${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
-      ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}</button>
+      ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}${host ? '' : ' ' + k4i('arrow')}</button>
       ${mode === 'verify' ? '<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn out sm" id="resend">Resend link</button><a href="#" data-m="login">ใช้อีเมลอื่น</a></div>' : ''}
-      ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="btn out" id="pkl" style="width:100%;margin-top:10px">เข้าสู่ระบบด้วย Passkey</button>' : ''}
-      ${mode === 'login' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="forgot">ลืมรหัสผ่าน?</a></p>' : ''}
+      ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="k4-pk" id="pkl"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2.5 20a6.5 6.5 0 0 1 10.2-5.3M17.5 12.5a2.5 2.5 0 1 1 1.6 2.3V17l-1 1 1 1-1.6 1.6-1.4-1.4v-4.4a2.5 2.5 0 0 1 1.4-2.3Z"/></svg>Log in with a Passkey</button>' : ''}
       ${!tabs && mode !== 'verify' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="login">กลับไปเข้าสู่ระบบ</a></p>' : ''}
       ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div></div>`;
     if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else pubPage('/login', html);
@@ -916,7 +915,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
       if (window.turnstile) go(); else { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.onload = go; document.head.append(sc); }
     }
     const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
-    $('#pkl')?.addEventListener('click', async e => { busy(e.target, true); $('#e').textContent = ''; try { await passkeyLogin(); await done(); } catch (x) { if (x.name !== 'NotAllowedError') $('#e').textContent = x.message; busy(e.target, false); } });
+    (host || app).querySelectorAll('.k4-show').forEach(b => b.onclick = () => { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', String(on)); });
+    $('#pkl')?.addEventListener('click', async e => { const pb = e.currentTarget; busy(pb, true); $('#e').textContent = ''; try { await passkeyLogin(); await done(); } catch (x) { if (x.name !== 'NotAllowedError') $('#e').textContent = x.message; busy(pb, false); } });
     $('#resend')?.addEventListener('click', async e => {
       busy(e.target, true);
       try { await send('login'); } catch (x) { $('#e').textContent = x.message; busy(e.target, false); }
