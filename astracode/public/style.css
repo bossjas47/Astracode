@@ -6690,3 +6690,29 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
   :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1, :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h2 { font-size: 26px; }
   .k4-ask .ask-q { font-size: 24px; margin: 0 0 12px; }
 }
+/* chat-v2: + menu as a small popover above the button (File / Photos / Camera, then Tools) */
+.sheet-bg.k4-plus { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: stretch; }
+.sheet-bg.k4-plus .sheet { position: fixed; width: 280px; max-width: calc(100vw - 16px); margin: 0; padding: 8px; border: 1px solid var(--steel); border-radius: 16px; background: var(--carbon); box-shadow: 0 12px 42px rgba(0, 0, 0, .14); overflow: auto; transform: none; animation: k4pop .14s ease-out; }
+@keyframes k4pop { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .sheet-bg.k4-plus .sheet { animation: none; } }
+.sheet-bg.k4-plus .sheet-h, .sheet-bg.k4-plus .sheet::before, .sheet-bg.k4-plus .tnote { display: none; }
+.sheet-bg.k4-plus .sheet-b { padding: 0; }
+.sheet-bg.k4-plus .tquick { display: flex; flex-direction: column; gap: 1px; padding: 0; }
+.sheet-bg.k4-plus .tq { flex-direction: row; justify-content: flex-start; gap: 11px; min-height: 36px; padding: 0 10px; border-radius: 9px; background: none; font: 400 13px var(--font); color: var(--porcelain); }
+.sheet-bg.k4-plus .tq[data-v=file] { order: -1; }
+.sheet-bg.k4-plus .tq .ic, .sheet-bg.k4-plus .trow .tico .ic { width: 16px; height: 16px; }
+.sheet-bg.k4-plus :is(.tq, .trow):hover { background: var(--graphite); }
+.sheet-bg.k4-plus .tsub { padding: 10px 10px 4px; font: 400 12px var(--font); color: var(--ash); letter-spacing: 0; text-transform: none; border-top: 1px solid var(--steel); margin-top: 6px; }
+.sheet-bg.k4-plus .tsub:not(.k4-tl) { border-top: 0; margin-top: 0; }
+.sheet-bg.k4-plus .trow { gap: 11px; min-height: 36px; padding: 0 10px; border-radius: 9px; }
+.sheet-bg.k4-plus .trow .tico { width: auto; height: auto; background: none !important; color: inherit !important; padding: 0; border-radius: 0; box-shadow: none; }
+.sheet-bg.k4-plus .trow .tbody b { font: 400 13px var(--font); } .sheet-bg.k4-plus .trow .tbody small { display: none; }
+.sheet-bg.k4-plus .trow.on { color: var(--accent); } .sheet-bg.k4-plus .trow .tchk { margin-left: auto; position: static; background: none; color: var(--accent); width: 16px; height: 16px; }
+/* question options with description + Recommended, waiting line, estimate line, voice button */
+.ask-ot { display: grid; gap: 2px; min-width: 0; } .ask-ot b { font: 500 14px var(--font); } .ask-ot small { font: 400 13px var(--font); color: var(--ash); }
+.ask-ot em { font: 500 11px var(--font); color: #2f7d57; margin-left: 8px; }
+.k4-await { display: flex; align-items: center; gap: 8px; padding: 4px 8px 2px; font: 400 13px var(--font); color: var(--accent); }
+.k4-await[hidden] { display: none; }
+:is([data-page=chat], [data-page=cowork]) .compose .est { text-align: center; font: 400 11px var(--font); color: var(--ash); margin: 9px auto 0; max-width: 744px; background: none; border: 0; padding: 0; }
+:is([data-page=chat], [data-page=cowork]) .compose .est[hidden] { display: none; }
+.crow #k4wave { order: 98; } .crow #mic ~ #k4wave ~ .send, .crow #k4wave ~ .send { margin-left: 4px; }
