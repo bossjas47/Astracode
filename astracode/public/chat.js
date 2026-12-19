@@ -158,8 +158,8 @@ async function chatShare(c) {
 function k4Bar() {
   const bar = $('.chat .main > .bar'), menu = $('#menu'); if (!bar || !menu || $('#k4bl')) return;
   const L = Object.assign(document.createElement('div'), { id: 'k4bl', className: 'k4-bl' }), R = Object.assign(document.createElement('div'), { id: 'k4br', className: 'k4-br' });
-  const wide = matchMedia('(min-width: 841px)').matches;
-  L.append($('#mdl'), $('#eff'), ...(wide ? [$('#lanes')] : [])); menu.after(L);
+  L.append($('#mdl'), $('#eff')); menu.after(L); $('#f')?.after($('#lanes'));
+  menu.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
   const moon = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   R.innerHTML = `<span id="k4ctx" class="k4-ctx" hidden></span><button type="button" class="k4-ib" id="k4th" aria-label="Switch theme" title="Switch theme">${moon}</button><button type="button" class="k4-sh" id="k4sh">${ic('share', 'sm')}<span>Share</span></button>`;
   R.prepend($('#lim')); bar.append(R); R.before($('#envb'), $('#mpill'));
@@ -183,9 +183,9 @@ function laneSound(on) { // เสียงสั้นตอนเปิด/ป
 }
 function laneDraw() {
   const el = $('#lanes'); if (!el) return; const m = curModel(), on = laneOf(m), have = LANES.filter(([k]) => m?.[k + '_id']), svg = d => `<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  el.innerHTML = have.map(([k, t, d]) => `<button type="button" class="cb lane ${k}${on === k ? ' on' : ''}" data-lane="${k}" aria-pressed="${on === k}" title="${t} · ×${m.multiplier} → ×${m[k + '_mult']}">${svg(d)}<span>${t}</span>${on === k ? `<i>×${m[k + '_mult']}</i>` : ''}</button>`).join('')
+  el.innerHTML = have.map(([k, t, d]) => `<button type="button" class="lane-card ${k}${on === k ? ' on' : ''}" data-lane="${k}" role="switch" aria-checked="${on === k}">${svg(d)}<span class="lc-t"><b>${t}</b><small>${m.multiplier}× → ${m[k + '_mult']}×</small></span><i class="lc-sw"></i></button>`).join('')
     + (have.some(([k]) => k === 'fast') ? `<button type="button" class="cb lane-sfx" data-sfx aria-pressed="${localStorage.getItem('k4-sfx') !== '0'}" aria-label="Ultra fast sound" title="Ultra fast sound">${ic('volume', 'sm')}</button>` : '');
-  const box = $('#f .cbox'); box?.classList.toggle('lane-fast', on === 'fast'); box?.classList.toggle('lane-lax', on === 'lax');
+  const box = $('#f'); box?.classList.toggle('lane-fast', on === 'fast'); box?.classList.toggle('lane-lax', on === 'lax');
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sfx !== undefined) { localStorage.setItem('k4-sfx', localStorage.getItem('k4-sfx') === '0' ? '1' : '0'); return laneDraw(); }
@@ -194,7 +194,7 @@ function laneDraw() {
     if (k === 'lax' && !sessionStorage.getItem('laxOk')) { if (!confirm('This lane declines fewer requests. Kyber\'s terms still apply to what you make with it.')) return; sessionStorage.setItem('laxOk', '1'); }
     localStorage.setItem('lane', k); laneDraw();
     if (was) toast(`${LANES.find(l => l[0] === was)[1]} turned off. One lane at a time.`);
-    const bx = $('#f .cbox'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
+    const bx = $('#f'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
     if (k === 'fast') laneSound(true);
   };
 }
@@ -230,7 +230,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
         ${sideQuick(true)}
-        <div class="side-sec"><span>Chats</span><span class="side-sec-b"><button type="button" class="selb" id="selb">Select</button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
+        <div class="side-sec k4-sec"><span>Chats</span><span class="side-sec-b"><button type="button" class="selb" id="selb" aria-label="Select chats" title="Select chats"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Select</span></button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
         <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red">${ic('trash', 'sm')} Delete</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
       </div>

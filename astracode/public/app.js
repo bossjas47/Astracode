@@ -260,11 +260,17 @@ if (typeof document !== 'undefined' && !window.__thinkTick) window.__thinkTick =
 // กล่องตัวเลือกจากบล็อก ```ask ที่ parseAsk() แยกออกมา
 function askHTML(asks, active = true) {
   if (!Array.isArray(asks) || !asks.length) return '';
-  return `<div class="asks">${asks.map(a => `<div class="ask"><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o">${(a.opts || []).map(o => `<button type="button" data-ask="${esc(String(o))}" ${active ? '' : 'disabled'}>${esc(String(o))}</button>`).join('')}</div></div>`).join('')}</div>`;
+  const dis = active ? '' : 'disabled';
+  return `<div class="asks">${asks.map(a => `<div class="ask k4-ask"><div class="ask-top"><span class="ask-tag">${ic('msg', 'sm')}${active ? 'Needs your answer' : 'Answered'}</span><span class="ask-hint">Pick one</span></div><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o" role="radiogroup">${(a.opts || []).map(o => `<button type="button" role="radio" aria-checked="false" data-askpick="${esc(String(o))}" ${dis}><i></i><span>${esc(String(o))}</span></button>`).join('')}</div><div class="ask-f"><button type="button" class="ask-l" data-ask="Skip this question and use your best judgment." ${dis}>Skip</button><button type="button" class="ask-l" data-askown ${dis}>Type my own</button><button type="button" class="ask-send" data-asksend disabled>Send answer</button></div></div>`).join('')}</div>`;
 }
+// การ์ดคำถาม: เลือกตัวเลือกก่อนแล้วกด Send answer · Skip ส่งทันที · Type my own ย้ายไปช่องพิมพ์ · คืนข้อความที่จะส่ง หรือ null
 function askAnswer(e) {
-  const b = e?.target?.closest?.('button[data-ask]');
-  return b && !b.disabled ? (b.dataset.ask ?? null) : null;
+  const b = e?.target?.closest?.('button[data-ask], .ask button'); if (!b || b.disabled) return null;
+  const card = b.closest('.ask'); if (!card) return b.dataset.ask ?? null;
+  if (b.dataset.askpick !== undefined) { card.querySelectorAll('[data-askpick]').forEach(x => x.setAttribute('aria-checked', x === b)); const sb = card.querySelector('[data-asksend]'); if (sb) sb.disabled = false; return null; }
+  if (b.dataset.askown !== undefined) { (document.querySelector('#t') || document.querySelector('#ct'))?.focus(); return null; }
+  if (b.dataset.asksend !== undefined) return card.querySelector('[data-askpick][aria-checked="true"]')?.dataset.askpick ?? null;
+  return b.dataset.ask ?? null;
 }
 // อัปเดตข้อความ AI ที่กำลังพิมพ์ โดยไม่ปิดกล่อง Thinking ที่ผู้ใช้เปิดไว้
 // ความคิดหลายรอบ: thinking คั่นด้วย \u0001 และข้อความมีตัวคั่นมองไม่เห็น \u2063\u2063 ตรงจุดที่ความคิดรอบใหม่เริ่ม → แสดงเป็น Thinking · ข้อความ · Thinking · ข้อความ ตามลำดับจริง
@@ -377,14 +383,12 @@ document.addEventListener('submit', e => { if (e.target.matches?.('form[data-nos
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-lang]'); if (!b || b.dataset.lang === (window.LANG || 'th')) return; try { localStorage.setItem('lang', b.dataset.lang); } catch { /* ไม่มีที่เก็บ */ } location.reload(); });
 // ทางลัดในแถบข้าง (UI 2.5): ของที่ลูกค้าหาไม่เจอเดิมซ่อนอยู่ในตั้งค่า ยกขึ้นมาไว้แถวเดียวกัน · onChat = หน้าแชตเปิดแผ่นในหน้าเดียว
 const sideQuick = (onChat = false) => {
-  const it = (tag, attrs, icon, t, sub = '') => `<${tag} class="qn" ${attrs}>${ic(icon, 'sm')}<span>${t}</span>${sub ? `<small${tag === 'button' && attrs.includes('spc') ? ' id="spcN"' : ''}>${sub}</small>` : ''}</${tag}>`;
+  const it = (tag, attrs, icon, t, sub = '') => `<${tag} class="qn" ${attrs}>${icon[0] === '<' ? icon : ic(icon, 'sm')}<span>${t}</span>${sub ? `<small${tag === 'button' && attrs.includes('spc') ? ' id="spcN"' : ''}>${sub}</small>` : ''}</${tag}>`;
   return `<nav class="side-qn" aria-label="ทางลัด">
     ${onChat ? it('button', 'type="button" id="spc"', 'folder', 'Workspace', 'เครื่องมือ + โฟลเดอร์') : it('a', 'href="/chat?open=spaces"', 'folder', 'Workspace')}
-    ${me?.plan?.artifacts ? (onChat ? it('button', 'type="button" id="arts"', 'code', 'Artifacts') : it('a', 'href="/chat?open=arts"', 'code', 'Artifacts')) : ''}
+    ${me?.plan?.artifacts ? (onChat ? it('button', 'type="button" id="arts"', '<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>', 'Artifacts') : it('a', 'href="/chat?open=arts"', 'code', 'Artifacts')) : ''}
     ${me ? `<${onChat ? 'button type="button" id="bms"' : 'a href="/chat?open=saved"'} class="qn"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Bookmarks</span></${onChat ? 'button' : 'a'}>` : ''}
-    ${it('a', 'href="/developers"', 'braces', 'API นักพัฒนา', 'คีย์ · เอกสาร')}
-    ${window.astraDesktop ? deskLink('qn') : it('a', 'href="/#download"', 'download', 'แอปบนคอม', 'Windows · Linux')}
-    ${it('a', 'href="/plans"', 'layers', 'แพลนและเติมเงิน', me ? '฿' + baht(me.balance) : '')}
+    ${window.astraDesktop ? deskLink('qn') : ''}
   </nav>`;
 };
 // การ์ดโปรไฟล์ในเมนูข้าง: วงกลมตัวอักษร + อีเมล + แพลน (กดไปหน้าบัญชี)
@@ -430,6 +434,7 @@ function acctMenu(btn, host) {
     <button type="button" role="menuitem" data-ap="settings">${ic('settings')}<span>Settings</span></button>
     <a role="menuitem" href="/plans">${ic('layers')}<span>Plans &amp; upgrade</span></a>
     <a role="menuitem" href="/pricing">${ic('tag')}<span>Pricing (ราคาต่อโมเดล)</span></a>
+    ${window.astraDesktop ? '' : `<a role="menuitem" href="/#download">${ic('download')}<span>Desktop app</span></a>`}
     <a role="menuitem" href="/developers">${ic('braces')}<span>API สำหรับนักพัฒนา</span></a>
     <a role="menuitem" href="/plans?topup=1">${ic('wallet')}<span>Top up</span><small>฿${baht(me.balance)}</small></a>
     <hr>

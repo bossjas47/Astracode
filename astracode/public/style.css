@@ -6618,3 +6618,75 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 }
 [data-page=code] .cstart .cs-box .crow button.cb { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
 [data-page=code] .cs-wrap .cs-bar button.lim { border: 1px solid var(--steel) !important; background: var(--carbon) !important; }
+/* chat-v2 (phone + desktop): lane cards with switches under the composer, question card, three-link sidebar, compact phone bar */
+:is([data-page=chat], [data-page=cowork]) .compose > .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 744px; margin: 8px auto 0; align-items: stretch; }
+:is([data-page=chat], [data-page=cowork]) .compose > .lanes:empty { display: none; }
+.lane-card { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--steel); border-radius: 14px; background: var(--carbon); color: var(--porcelain); text-align: left; cursor: pointer; min-width: 0; font: inherit; }
+.lane-card > .ic { width: 20px; height: 20px; flex: none; }
+.lc-t { flex: 1; min-width: 0; display: grid; gap: 1px; } .lc-t b { font: 500 14px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lc-t small { font: 400 12.5px var(--font); color: var(--ash); font-variant-numeric: tabular-nums; }
+.lc-sw { flex: none; width: 38px; height: 22px; border-radius: 9999px; background: var(--steel); position: relative; transition: background .18s; }
+.lc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+.lane-card.on .lc-sw::after { transform: translateX(16px); }
+.lane-card.fast.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); } .lane-card.fast.on .lc-sw { background: var(--accent); } .lane-card.fast.on > .ic { color: var(--accent); }
+.lane-card.lax.on { border-color: #176d80; } .lane-card.lax.on .lc-sw { background: #176d80; } .lane-card.lax.on > .ic { color: #2b98b0; }
+:is([data-page=chat], [data-page=cowork]) .compose > .lanes .lane-sfx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lane-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .lc-sw, .lc-sw::after { transition: none; } }
+.k4-ask.ask { padding: 22px 22px 18px; border-radius: 22px; margin: 4px 0 12px; }
+.ask-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.ask-tag { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 9999px; background: color-mix(in srgb, var(--accent) 12%, var(--carbon)); color: var(--accent); font: 500 13.5px var(--font); }
+.ask-hint { font: 400 13.5px var(--font); color: var(--ash); }
+.k4-ask .ask-q { font: 400 26px/1.15 var(--serif4, Georgia, serif); letter-spacing: -.025em; margin-bottom: 18px; }
+:lang(th) .k4-ask .ask-q { letter-spacing: 0; line-height: 1.35; }
+.k4-ask .ask-o { display: grid; gap: 8px; }
+.k4-ask .ask-o button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 10px 16px; border: 1px solid var(--steel); border-radius: 14px; background: var(--carbon); color: var(--porcelain); font: 500 15.5px var(--font); text-align: left; cursor: pointer; }
+.k4-ask .ask-o button i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--slate); }
+.k4-ask .ask-o button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--carbon)); }
+.k4-ask .ask-o button[aria-checked="true"] i { border: 5.5px solid var(--accent); }
+.ask-f { display: flex; align-items: center; gap: 4px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--steel); }
+.ask-l { min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--porcelain); font: 400 14.5px var(--font); cursor: pointer; } .ask-l:hover { background: var(--graphite); }
+.ask-send { margin-left: auto; min-height: 44px; padding: 0 20px; border: 0; border-radius: 9999px; background: var(--porcelain); color: var(--obsidian); font: 500 14.5px var(--font); cursor: pointer; } .ask-send:disabled { opacity: .45; cursor: default; }
+.k4-ask button:disabled { cursor: default; } .k4-ask :is(.ask-l, .ask-o button):disabled { opacity: .55; }
+.k4-ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* sidebar: no "Chats" header row; Select is a checkbox icon on the first group line; row menu always visible */
+:is([data-page=chat], [data-page=cowork]) .k4-sec { position: relative; height: 0; padding: 0; overflow: visible; z-index: 1; }
+:is([data-page=chat], [data-page=cowork]) .k4-sec > span:first-child, :is([data-page=chat], [data-page=cowork]) .k4-sec #newc, :is([data-page=chat], [data-page=cowork]) .k4-sec .selb span { display: none; }
+:is([data-page=chat], [data-page=cowork]) .k4-sec .side-sec-b { position: absolute; right: 6px; top: 6px; }
+:is([data-page=chat], [data-page=cowork]) .k4-sec .selb { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; border: 0; background: none; color: var(--ash); border-radius: 8px; }
+:is([data-page=chat], [data-page=cowork]) .k4-sec .selb[hidden] { display: none; }
+:is([data-page=chat], [data-page=cowork]) #list { padding-top: 2px; }
+:is([data-page=chat], [data-page=cowork]) #list .item .bm-star { display: none; }
+@media (max-width: 840px) {
+  .k4-br #k4th { display: inline-grid; } .k4-br .envb, :is([data-page=chat], [data-page=cowork]) .chat .bar .envb { display: none; }
+  .k4-bl #eff { font-size: 0; gap: 0; width: 36px; padding: 0; justify-content: center; } .k4-bl #eff .ic:last-child { display: none; }
+  .k4-ctx { display: inline-flex; } .k4-sh { border-radius: 50%; }
+  :is([data-page=chat], [data-page=cowork]) #list .item :is(.more, [data-more]) { opacity: 1; }
+  .k4-ask .ask-q { font-size: 23px; } .k4-ask.ask { padding: 18px 16px 14px; }
+}
+:is([data-page=chat], [data-page=cowork]) .side-qn + :is(hr, .side-hr) { display: none; }
+:is([data-page=chat], [data-page=cowork]) .k4-sec { border: 0 !important; margin: 0 !important; min-height: 0; }
+/* chat-v2 type scale: sidebar 13, bar 13 (model 15), thread 16 (phone 15), chips and lanes 12 */
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side { font-size: 13px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-qn .qn, :is([data-page=chat], [data-page=cowork], [data-page=code]) #list .item a, :is([data-page=chat], [data-page=cowork], [data-page=code]) :is(.side-new, .side-new25), :is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg :is(a, button, span) { font-size: 13px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-sub, :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-sec { font-size: 12px; font-weight: 500; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-user .su-t b { font-size: 13px; } :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-user .su-t small { font-size: 12px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo { font-size: 21px; }
+.k4-bl #mdl { font-size: 15px; } .k4-bl #eff, .k4-ctx, .k4-sh, :is(.k4-br, .cs-bar) .lim, [data-page=code] .cs-bar .lim { font-size: 13px; }
+:is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { font-size: 13px; }
+:is([data-page=chat], [data-page=cowork]) .msg { font-size: 16px; line-height: 1.65; }
+:is([data-page=chat], [data-page=cowork]) .msg.user .b { font-size: 15px; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai::before { font-size: 15px; }
+:is([data-page=chat], [data-page=cowork]) .msg.ai > .think > summary { font-size: 13px; }
+:is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1 { font-size: 32px; } :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h2 { font-size: 26px; }
+:is([data-page=chat], [data-page=cowork]) .compose textarea { font-size: 15px; }
+:is([data-page=chat], [data-page=cowork]) #flags .flag { font-size: 12px; min-height: 30px; }
+.lane-card { min-height: 46px; padding: 6px 10px; border-radius: 13px; gap: 9px; } .lc-t b { font-size: 12px; font-weight: 600; } .lc-t small { font-size: 11px; } .lane-card > .ic { width: 17px; height: 17px; } .lc-sw { width: 34px; height: 20px; } .lc-sw::after { width: 14px; height: 14px; } .lane-card.on .lc-sw::after { transform: translateX(14px); }
+.k4-ask .ask-q { font-size: 27px; margin: 0 0 16px; } .k4-ask .ask-o button { font-size: 14px; min-height: 50px; } .ask-tag, .ask-hint, .ask-l, .ask-send { font-size: 13px; } .ask-send { min-height: 40px; } .ask-tag { min-height: 30px; }
+[data-page=code] .cs-bar .ctitle b { font-size: 15px; } [data-page=code] .cstart .cs-box textarea { font-size: 15px; } [data-page=code] .cstart .crow .cb { font-size: 12px; }
+.cs-rec-h h2 { font-size: 15px; } .cs-row-t b { font-size: 14px; } .cs-row-t small, .cs-row time { font-size: 12px; } .cs-newp, .cs-rec-h input { font-size: 13px; }
+@media (max-width: 840px) {
+  .k4-bl #mdl { font-size: 13px; } :is(.k4-br, .cs-bar) .lim { font-size: 11px; padding: 0 8px; min-height: 30px; }
+  :is([data-page=chat], [data-page=cowork]) .msg { font-size: 15px; } :is([data-page=chat], [data-page=cowork]) .msg.user .b { font-size: 14px; }
+  :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h1, :is([data-page=chat], [data-page=cowork]) .msgs .msg.ai h2 { font-size: 26px; }
+  .k4-ask .ask-q { font-size: 24px; margin: 0 0 12px; }
+}
