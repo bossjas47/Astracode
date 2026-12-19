@@ -2,7 +2,7 @@
 // ขาเข้า: POST /hooks/dex/:token · เก็บแค่ SHA-256 ของ token · ตรวจลายเซ็นกับไบต์ดิบก่อน parse · กันส่งซ้ำ · payload เข้ารหัสและลบหลัง 7 วัน
 // ขาออก: เก็บลง dex_outbox ก่อน แล้วค่อยส่ง (cron ทุก 5 นาที + ทันทีเมื่อมี ctx) · ลงลายเซ็นทุกครั้ง · ลองใหม่ 1/4/12 ชั่วโมง
 // ห้าม log token, header, body หรือ secret ในไฟล์นี้
-import { err, json, limitedInfo, planOf, sha } from './core.js';
+import { err, json, limitedInfo, planOf, sha, dbKey } from './core.js';
 import { seal, unseal } from './projects.js';
 import { safeUrl } from './dexwatch.js';
 import { dexAllowed, kick, spentToday, addCard } from './dex.js';
@@ -13,10 +13,10 @@ export const RETRY = [36e5, 4 * 36e5, 12 * 36e5];
 const SUBS_MAX = 5, SWEEP_MAX = 20, LEASE_MS = 60e3;
 const VERIFY = ['none', 'github', 'signed'], MODES = ['card', 'task'];
 
-const ready = new WeakMap();
+const ready = new Map();
 export function ensureHook(env) {
-  if (!ready.has(env.DB)) ready.set(env.DB, init(env).catch(e => { ready.delete(env.DB); throw e; }));
-  return ready.get(env.DB);
+  if (!ready.has(dbKey(env.DB))) ready.set(dbKey(env.DB), init(env).catch(e => { ready.delete(dbKey(env.DB)); throw e; }));
+  return ready.get(dbKey(env.DB));
 }
 async function init(env) {
   for (const s of [

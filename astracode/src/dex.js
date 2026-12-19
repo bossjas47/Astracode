@@ -3,7 +3,7 @@ import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, man
 // หลัก: ตัวเฝ้าเว็บเป็นโค้ดธรรมดา (ไม่เรียกโมเดล) · งานที่ต้องคิดเป็น "task" เข้าคิว แล้วตัวรันใน Durable Object (ต่อผู้ใช้ 1 ตัว) ทำทีละงาน
 // Dex ส่งงานต่อกันได้ (handoff) · Lead แตกงานใหญ่เป็นแผน (job) ผู้ใช้กด Start ก่อนจึงเริ่ม · ทุก job มีเพดานเงินและจำกัดการส่งต่อ
 // โมเดลวิ่งผ่าน chat() เดิม จึงผ่านแพลน/ลิมิต/การนับการใช้เหมือนพิมพ์เอง · เครื่องมือที่แก้หรือส่งข้อมูลหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ (dex: 1)
-import { BKK, err, json, limited, planOf, usageStatus } from './core.js';
+import { BKK, err, json, limited, planOf, usageStatus, dbKey } from './core.js';
 import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.js';
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
@@ -36,10 +36,10 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS dex_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, lead_id INTEGER, thread INTEGER NOT NULL, title TEXT NOT NULL, ask TEXT, cap REAL NOT NULL, hops INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'planned', note TEXT, created_at INTEGER NOT NULL, done_at INTEGER)",
 ];
 const COLS = [['dexes', 'role', 'TEXT'], ['dex_items', 'job_id', 'INTEGER'], ['dex_items', 'from_dex', 'INTEGER'], ['dex_items', 'thread', 'INTEGER'], ['dex_items', 'text', 'TEXT'], ['dex_items', 'est', 'REAL'], ['dex_items', 'started_at', 'INTEGER'], ['dexes', 'computer', 'TEXT'], ['dex_runs', 'task_id', 'INTEGER'], ['dex_items', 'step_id', 'INTEGER'], ['dex_runs', 'progress', 'TEXT']];
-const ready = new WeakMap();
+const ready = new Map();
 export function ensure(env) {
-  if (!ready.has(env.DB)) ready.set(env.DB, init(env).catch(e => { ready.delete(env.DB); throw e; }));
-  return ready.get(env.DB);
+  if (!ready.has(dbKey(env.DB))) ready.set(dbKey(env.DB), init(env).catch(e => { ready.delete(dbKey(env.DB)); throw e; }));
+  return ready.get(dbKey(env.DB));
 }
 async function init(env) {
   for (const s of TABLES) await env.DB.prepare(s).run();
