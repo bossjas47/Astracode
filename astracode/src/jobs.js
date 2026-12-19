@@ -132,7 +132,6 @@ export async function cron(env) {
   // 4.3) สรุปการใช้รายเดือนทางอีเมล: วันที่ 1 ตั้งแต่ 10 โมง (เวลาไทย) ทีละ 40 คนต่อชั่วโมง จำคนล่าสุดไว้ไม่ส่งซ้ำ
   await step('digest', () => monthlyDigest(env, now));
   await step('schedules', () => cronSchedules(env, now));
-  await step('opendex', () => import('./dex.js').then(m => m.cronDex(env, now))); // OpenDex: ตัวเฝ้าเว็บ/แอปที่ถึงรอบ + สรุปเช้า
   await step('claude-credit', () => remindClaudeCredits(env, now));
   await step('meetings', () => import('./meetings.js').then(m => m.meetCron(env, now, log))); // AI ประชุม: ถอดช่วงที่ค้าง สรุป ลบเสียงเก่า 30 วัน
   await step('videos', () => import('./video.js').then(m => m.cronVideos(env)));
