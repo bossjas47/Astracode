@@ -689,7 +689,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - 18 ธ.ค. 2026: เจ้าของสั่งขึ้น production ทั้งหมด · Kyber 4.0 + แชตของทีมอยู่บน `main` แล้ว (commit `13ee805` · merge แบบ `-s ours` ทับ revert สองตัวบน main) · ตรวจบนเว็บจริงด้วยบัญชีทดสอบแล้ว
 - แชตของทีม (18 ธ.ค.): สมาชิกเปิดแชตใน Workspace ที่แชร์กับทีมให้เพื่อนร่วมทีมอ่านได้ (ปิดเป็นค่าเริ่มต้น เปิดทีละแชตจากเมนู ⋯ › Show to team) · คอลัมน์ `chats.team_shared` · `GET /api/folders/:id/team-chats`, `GET /api/team-chats/:id` ใน `worker.js` · อ่านที่ `/share?team=<id>` · ย้ายแชตออกจาก Workspace, เลิกแชร์ Workspace หรือออกจากทีม = ทีมไม่เห็นทันที · เทสต์ใน `tests/team.test.mjs` · ภาพตัวอย่าง: `SHOTS_TEAM=1` ใน uicheck
 
-## 19 ธ.ค. 2569 · OpenDex v2: ทีม Dex (ยังไม่ deploy · อยู่บน branch งานเท่านั้น)
+## 19 ธ.ค. 2569 · OpenDex v2: ทีม Dex (deploy แล้ว)
 
 ทำตาม `design/mockups/kyber-4/opendex-v2.html` · production ยังเป็นของเดิม (OpenDex ระยะ 1 ถูก revert ออกจาก main แล้ว) **ห้าม deploy จนกว่าเจ้าของสั่ง**
 
@@ -710,7 +710,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   - หน้า /dex: ระหว่างมีงานบนเครื่องหรือ job ยังวิ่ง เช็กซ้ำทุก 8 วิ (งานทั่วไป 3.5 วิ) · อยู่ท้ายเธรด = เลื่อนตามข้อความใหม่
   - วิดีโอโปร: อัดจากหน้า /dex จริง (Worker จริง + โมเดลจำลอง) แล้วตัดต่อด้วย HyperFrames · สคริปต์อัดและโปรเจกต์วิดีโออยู่นอก repo (scratchpad ของ session)
   - แอปเดสก์ท็อปต้องออกรุ่นใหม่ถึงจะใช้ My computer ได้ (แก้ `desktop/main.js`, `preload-web.js` · ยังไม่ปล่อย)
-- **เพิ่ม 19 ธ.ค. (ข้อ 4-10 ของรายการที่ขาด · ยังไม่ deploy):**
+- **เพิ่ม 19 ธ.ค. (ข้อ 4-10 ของรายการที่ขาด · deploy แล้ว main 133f07a, desktop 0.17.3 ออกแล้ว):**
   - Edit plan: `POST /api/dex/job/:id` action `edit` {steps:[{dex_id,task,est}], cap} · แก้ได้ตอน planned หรือหยุดที่เพดาน · ลบขั้นที่ยังไม่ทำแล้วใส่ใหม่ตามลำดับ (คิวทำตาม id) · ไม่เกิน `STEP_MAX` 10 ขั้น · Lead รับขั้นไม่ได้
   - ขั้นใน job ที่ขออนุมัติแอป (`[[approve:id]]`) เป็น `waiting` เหมือนขอใช้เครื่อง · การ์ดมี `dex_items.step_id` · `stepUpdate` ต่อท้ายผล (อนุมัติ/ไม่อนุมัติ/ตัดสินในแชต/หมดอายุ/Not now) แล้ว `stepSettle` ปิดขั้นเมื่อไม่มีอะไรค้าง (มีผลสำเร็จอย่างน้อยหนึ่ง = done ไม่งั้น stopped) · อนุมัตินอก job = โพสต์ผลลงเธรดโดยไม่เรียกโมเดล
   - Kyber Site: Dex ที่เฝ้า URL `/s/<slug>/` ของตัวเอง ใช้โปรเจกต์ต้นทางบน Kyber Cloud ได้โดยไม่ต้องตั้งเครื่อง · งานคลาวด์จบและแก้ไฟล์ของโปรเจกต์ที่เป็นต้นทางของเว็บ = สร้างพรีวิว (`sitePreview` ใน sites.js, R2 `sites/<id>/pv/<token>/`, เปิดที่ `/s/<slug>~<token>/` noindex) + การ์ด `publish:<site id>` → Publish = `sitePublish` (เวอร์ชันใหม่) · เว็บจาก Artifact: โมเดลตอบ `"edits":[{find,replace}]` → Artifact เวอร์ชันใหม่ + พรีวิว · คอลัมน์ `sites.preview` (SCHEMA_VER 2026-12-19b)
