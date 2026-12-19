@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfbf8">
+<title>OpenDex · Kyber</title>
+<style>
+/* Base and shared controls */
+:root {
+  color-scheme: light;
+  --paper: #fdfcf9;
+  --ink: #191a18;
+  --body: #464743;
+  --muted: #62635e;
+  --line: #e3e2dc;
+  --line-hi: #d8d8d3;
+  --surface: #fff;
+  --wash: #f5f4ef;
+  --accent: #c3441e;
+  --sun: #ee5a27;
+  --green: #237353;
+  --nav: rgba(253, 252, 249, 0.85);
+  --serif: "Newsreader", "Times New Roman", Times, serif;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --depth: 0 12px 48px -22px rgba(42, 35, 21, 0.16), 0 2px 7px rgba(35, 32, 16, 0.035);
+  --btn-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 2px 4px rgba(30, 28, 20, 0.075);
+  --width: 1248px;
+  --bar: 80px;
+  --space: clamp(76px, 8vw, 122px);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171817;
+  --ink: #fcfaf4;
+  --body: #d4d4ce;
+  --muted: #acaca7;
+  --line: #383a37;
+  --line-hi: #454844;
+  --surface: #21221f;
+  --wash: #1d1f1d;
+  --accent: #ff885d;
+  --sun: #ff7543;
+  --green: #79d5a7;
+  --nav: rgba(23, 24, 23, 0.85);
+  --depth: 0 15px 54px -20px rgba(0, 0, 0, 0.55);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);letter-spacing:-.014em;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;border:none;background:none;min-width:0}
+button,.row{display:flex;align-items:center;gap:9px}
+button{cursor:pointer;padding:8px;border-radius:9px;text-align:left;justify-content:center;line-height:1.4;transition:background .15s}
+button:hover,summary:hover{background:var(--wash);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:29px;height:29px;stroke:none}
+.grow,main,#thread,#scroll,.history{flex:1;min-width:0;min-height:0}
+.col,main,#thread,aside{display:flex;flex-direction:column;min-height:0}
+small,.small,summary{font-size:12px;color:var(--muted);font-weight:400}
+strong,b{font-weight:600}
+.accent,.on{color:var(--accent)}
+.on,#lists .active{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+.pill,.chip,.primary{border:1px solid var(--line);border-radius:30px;padding:7px 13px;font-size:13px;font-weight:500}
+.primary{background:var(--ink);color:var(--paper);border-color:transparent}
+.primary:hover{background:var(--accent);color:var(--paper)}
+main{container-type:inline-size}
+aside{width:257px;background:var(--wash);border-right:1px solid var(--line);padding:0 14px;flex:none;font-size:13px}
+aside button:hover,#lists>div:hover{background:var(--line)}
+header,.brand{height:66px;flex:none}
+.brand{padding:0 4px;gap:2px}
+.switch .chosen,.new{background:var(--surface);box-shadow:0 1px 4px #0000000d}
+nav button,.menu button,.wide{justify-content:flex-start;width:100%;gap:12px;padding:10px 11px;font-weight:500}
+.new{border:1px solid var(--line);margin-bottom:5px}
+.avatar{display:grid;place-items:center;border-radius:50%;background:#eadccb;color:#664b39;width:35px;height:35px;font-weight:600}
+body{overflow-wrap:anywhere}
+aside{width:252px;overflow:auto}
+aside nav{flex:1}
+aside .wide{margin:3px 0}
+.account{border-top:1px solid var(--line);padding:16px 8px;border-radius:0}
+.mark{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--tone,var(--body));color:white;flex:none}
+.dot{display:inline-block;width:7px;height:7px;background:var(--sun);border-radius:50%}
+.live{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent);margin:0 5px}
+#title{min-width:0;max-width:26vw}
+@media(max-width:960px){#title{max-width:42vw}}
+#title span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header{padding:0 22px;justify-content:space-between;border-bottom:1px solid var(--line)}
+#tabs{display:flex;background:var(--wash);border:1px solid var(--line);padding:3px;border-radius:30px}
+#tabs button{width:auto;justify-content:center;border-radius:24px;padding:8px 15px;color:var(--muted);font-size:13px}
+#tabs .chosen{background:var(--surface);box-shadow:0 1px 4px #0001;color:var(--ink);font-weight:600}
+#preview{font-size:12px;color:var(--muted);max-width:120px;cursor:pointer}
+#meter{position:relative;justify-content:center;padding:7px;border-bottom:1px solid var(--line)}
+.track{height:5px;background:var(--line);border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--tone,var(--accent))}
+#meter .track{width:86px;height:3px}
+#scroll{overflow:auto;scrollbar-width:thin}
+.wrap{max-width:750px;margin:auto;padding:22px 24px 42px;position:relative}
+h1,h2,h3,p{margin:0}
+h1,.headline{font:normal 32px/1.14 var(--serif);letter-spacing:-.035em}
+h2{font-size:16px;letter-spacing:-.025em;margin:26px 0 12px}
+h3{font-size:15px}
+p{color:var(--body);margin:5px 0 10px}
+.day{font-size:12px;color:var(--muted);display:flex;gap:15px;align-items:center;margin-bottom:20px}
+.day:before,.day:after{content:"";height:1px;background:var(--line);flex:1}
+article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bottom:24px;font-size:15px}
+.by{font-size:14px;margin:2px 0 5px}
+.by small{margin-left:6px}
+.headline{font-size:26px;margin:6px 0}
+.evidence,.diff{background:var(--wash);padding:10px 13px;border-radius:10px;font:12px/1.7 var(--mono);margin:10px 0;color:var(--body)}
+.diff span,.good{color:var(--green)}
+.actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.card,dialog,.composer{border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--depth);padding:20px}
+.card+.card{margin-top:14px}
+.approve{padding:16px 18px;margin-top:9px}
+.kicker{color:var(--accent);font-size:12px;font-weight:600;margin-bottom:7px}
+.approve h3{font-size:18px;letter-spacing:-.025em}
+.mine{width:fit-content;margin:0 0 20px auto;padding:10px 16px;background:var(--wash);border-radius:18px}
+#dock .wrap{padding-block:8px 20px}
+.composer{border-radius:28px;padding:7px 9px;border-color:var(--line-hi)}
+.composer input{flex:1;font-size:15px}
+.composer:focus-within{border-color:var(--accent)}
+.composer input:focus{outline:none}
+.round{width:38px;height:38px;padding:0;border-radius:50%}
+.item{padding:14px 0;border-bottom:1px solid var(--line);gap:14px}
+.item small,.wide small{display:block}
+.reason{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item:last-child{border:0}
+.empty{text-align:center;padding:20px;border:1px dashed var(--line-hi);border-radius:18px}
+.empty svg{display:block;width:108px;height:64px;margin:0 auto 8px}
+summary{cursor:pointer;line-height:44px;font-weight:600;font-size:14px}
+details{margin-top:16px}
+.filters{margin:22px 0 10px;gap:4px}
+.filters select{max-width:36%;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid button{display:block;padding:4px}
+.thumb{width:100px;aspect-ratio:1.7;border-radius:10px;display:grid;place-items:center;background:var(--bg);color:#252824;flex:none;overflow:hidden}
+.thumb svg{width:100%;height:auto;stroke:none}
+.grid .thumb{width:100%;margin-bottom:8px}
+.carousel{display:flex;overflow:auto;gap:10px;padding:3px 2px 16px}
+.carousel button{display:block;min-width:154px}
+.carousel .thumb{width:100%;margin-bottom:6px}
+.fab{position:absolute;bottom:24px;right:24px;width:54px;height:54px;border-radius:50%;box-shadow:var(--depth)}
+main{position:relative}
+dialog{width:min(440px,96vw);color:var(--ink);max-height:90dvh}
+dialog::backdrop,#shade{background:#12141155;backdrop-filter:blur(3px)}
+dialog h1{font-size:26px}
+dialog form,dialog .menu{margin-top:16px}
+label{display:block;font-size:13px;font-weight:500;margin:12px 0}
+label input:not([type=checkbox]),label select,textarea,.field{display:block;background:var(--paper);width:100%;border:1px solid var(--line-hi);border-radius:10px;padding:10px;margin:5px 0;font-size:14px}
+input[type=checkbox]{accent-color:var(--accent)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choice{border:1px solid var(--line);padding:7px;border-radius:14px}
+.choice[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
+.templates{margin:18px 0}
+.welcome{max-width:480px;margin:8vh auto}
+.phone,#shade{display:none}
+@media(max-width:1110px){.previewLabel{display:none}#tabs button{padding:7px;gap:4px}header{padding:0 10px;gap:4px!important}}
+@media(max-width:960px){
+aside{display:none;position:fixed;inset:0 auto 0 0;z-index:5;width:min(82vw,330px)}
+.drawer aside,.drawer #shade{display:flex}
+#shade{position:fixed;inset:0;z-index:4;border-radius:0}
+.phone{display:flex}
+header{height:58px}
+#tabs{position:absolute;bottom:0;left:0;right:0;z-index:2;border-radius:0;border-width:1px 0 0;background:var(--paper);padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;flex-direction:column;font-size:11px;gap:3px;padding:5px;border-radius:14px}
+#tabs .chosen{color:var(--accent);background:var(--wash);box-shadow:none}
+main:has(#tabs:not([hidden])){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.fab{bottom:calc(80px + env(safe-area-inset-bottom));right:16px}
+button,select,.round,label:has(input[type=checkbox]){min-height:44px;min-width:44px}
+label:has(input[type=checkbox]){display:flex;align-items:center;margin:0}
+.wrap{padding:18px 16px 70px}
+#dock .wrap{padding:6px 12px 10px}
+.composer{padding:4px;gap:4px}
+article{gap:9px;grid-template-columns:30px minmax(0,1fr)}
+.mark{width:30px;height:30px}
+article .approve{margin-left:-39px;padding:14px}
+.item{gap:9px}
+.filters .pill{padding:5px}
+dialog{margin:auto auto 0;width:100%;border-radius:22px 22px 0 0;padding-bottom:26px}
+#preview{max-width:94px}
+input:not([type=checkbox]),textarea{font-size:16px!important}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>
+    </symbol>
+</svg>
+<button id="shade" aria-label="Close drawer" data-act="drawer"></button>
+<aside></aside>
+<main>
+<header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer"></button><b id="title" class="row"></b><nav id="tabs" aria-label="Workspace"></nav><div class="row"><small class="previewLabel">Preview</small><select id="preview" aria-label="Preview screen"></select><button id="theme" aria-label="Toggle theme" data-act="theme"></button></div></header>
+<div id="meter" class="row small"></div>
+<div id="scroll"><div class="wrap" id="page"></div></div>
+<div id="dock"></div>
+</main>
+<dialog aria-labelledby="modal"></dialog>
+<input hidden type="file" id="file">
+
+<script>
+const $=s=>document.querySelector(s), html=(s,v)=>$(s).innerHTML=v
+const paths={
+ feather:'M3 21 16 8M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-3 3h-4l2 2-3 3Z',
+bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+search:'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+side:'M3 4h18v16H3z M9 4v16',chat:'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z',
+code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+plus:'M12 4v16M4 12h16',folder:'M2 6V4h8l2 3h10v13H2z',
+grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+save:'M6 3h12v18l-6-4-6 4z',pin:'M15 2l7 7-4 1-5 5-1 5-8-8 5-1 5-5z M8 16l-6 6',
+more:'M5 12h.2m6.7 0h.2m6.7 0h.2', down:'M6 9l6 6 6-6',up:'M12 20V4m-7 7 7-7 7 7',
+share:'M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2',
+edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',select:'M3 3h18v18H3zM7 12l3 3 7-7',check:'M4 12l5 5L20 6',
+clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+spark:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6',
+think:'M12 6a4 4 0 0 0-8 1q-4 4 0 8a4 4 0 0 0 8 3V6a4 4 0 0 1 8 1q4 4 0 8a4 4 0 0 1-8 3M4 15l3-2M20 15l-3-2M12 10l4-2',
+open:'M6 18 18 6M7 6h11v11', x:'M6 6l12 12M18 6 6 18',
+web:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4',
+voice:'M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4',
+copy:'M9 9h12v12H9zM15 6V3H3v12h3',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',
+rotate:'M4 10a8 8 0 1 1 1 7M4 4v6h6',minus:'M4 12h16',
+like:'M7 10v11H3V10h4l5-8q4 0 2 7h5q3 0 2 4l-2 8H7',
+audio:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z',
+lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+photo:'M2 4h20v16H2zM3 17l6-6 5 5 3-3 5 5M16 8h.5',
+camera:'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+file:'M5 2h9l5 5v15H5zM14 2v6h5',trash:'M3 6h18M9 3h6M6 6l1 15h10l1-15',
+team:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21a8 6 0 0 1 16 0M19 7v6m-3-3h6',
+plug:'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3',
+book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+stop:'M6 6h12v12H6z'}
+const icon=k=>k?'<svg aria-hidden="true" viewBox="0 0 24 24" style="'+(k==='dislike'?'transform:rotate(180deg)':k==='more'?'stroke-width:3':'')+'"><path d="'+paths[k==='dislike'?'like':k]+'"/></svg>':''
+const logo='<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>'
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(a,k,t='',c='',label='')=>`<button type="button" data-act="${a}" class="${c}" ${label?'title="'+esc(label)+'" aria-label="'+esc(label)+'"':''}>${icon(k)}${t}</button>`
+const glyphs={web:'Globe',code:'Code',feather:'Feather',bolt:'Bolt'}
+const colors={'#347469':'Pine','#526697':'Slate','#855890':'Plum','#926731':'Ochre'}
+Object.assign(paths,{
+ computer:'M2 4h20v13H2zM8 21h8M12 17v4',
+ bulb:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
+ list:'M4 6h16M4 12h16M4 18h16',back:'M20 12H4m7-7-7 7 7 7',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'
+})
+const tabs=['Chat','Tasks','Create','Computer'], modes=[...tabs,'All Dexes','Usage','Settings','New Dex','First run','Over cap','Tasks · clear','Offline']
+const seeds=[
+ ['Site keeper','Keep field.studio healthy and fix broken links.','web','#347469','Kyber Site','field.studio'],
+ ['Repo keeper','Keep tests passing on the main branch.','code','#526697','GitHub','field/studio'],
+ ['Inbox keeper','Spot new client requests and draft replies.','feather','#855890','Gmail','Studio inquiries'],
+ ['Release writer','Turn merged changes into release notes.','bolt','#926731','GitHub','field/studio · main'],
+ ['Blank','','web','#347469','Website URL','']
+]
+const dex=seeds.slice(0,4).map(([name,goal,glyph,color,watch,focus],i)=>({name,goal,glyph,color,watch,focus,spent:[6,9,2,0][i],cap:[40,30,15,10][i],status:['Waiting for you','Working','Watching','Paused'][i],unread:i===1||i===2}))
+const dialog=$('dialog'),preview=$('#preview'), scroller=$('#scroll')
+const options=(list,value)=>list.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')
+preview.innerHTML=options(modes)
+html('header .phone',icon('list'))
+html('#theme',icon('moon'))
+let id=0,tab='Chat',page='',decision='',finding='',more=false,grid=false,filter='All types',sort='Recent',query='',search=false,online=true,cloud=false,template=0,first=false,model='Auto',brief='08:00',quiet='22:00',checks=true,apps=['GitHub','Gmail','Google Sheets'],rules=['Publish changes','Send messages'],draft='',address=null
+const messages=[],jobs=[]
+const name=i=>i<0?'All Dexes':esc(dex[i].name)
+const mark=i=>i<0?'<span class="mark">'+icon('grid')+'</span>':`<span class="mark" style="--tone:${dex[i].color}">${icon(dex[i].glyph)}</span>`
+const matches=i=>id<0||id===i
+const capped=i=>i>=0&&dex[i].spent>=dex[i].cap
+const status=i=>capped(i)?"Over today's cap":dex[i].status
+const track=(v,c,color='var(--accent)')=>`<div class="track"><i style="width:${Math.min(100,v/c*100)}%;--tone:${color}"></i></div>`
+const sum=k=>dex.reduce((a,d)=>a+d[k],0)
+function sidebar(){
+ const row=i=>btn('pick:'+i,'',mark(i)+`<span class="grow"><b>${name(i)}</b><small>${i<0?'Combined feed':status(i)}</small></span>`+(dex[i]?.unread?'<i class="dot" aria-label="Unread"></i>':''),'wide '+(i===id&&!page?'on':''))
+ html('aside',`<div class="brand row">${logo}<b>Kyber</b><span class="grow"></span><small>OpenDex</small></div><nav>${first?'':row(-1)+'<h2 class="small">Your Dexes</h2>'+dex.map((_,i)=>row(i)).join('')}</nav>`+btn('new','plus','New Dex','wide new')+btn('settings','','<span class="avatar">FS</span><span class="grow">Field Studio<small>Settings</small></span>'+icon('more'),'wide account'))
+}
+function render(keep=false){
+ const y=scroller.scrollTop
+ sidebar()
+ html('#title',page?logo+' OpenDex':mark(id)+'<span>'+name(id)+'</span>')
+ $('#tabs').hidden=!!page
+ html('#tabs',tabs.map((t,i)=>btn('tab:'+t,['chat','select','copy','computer'][i],t,t===tab?'chosen':'')).join(''))
+ preview.value=page||(tab==='Chat'?(capped(id)?'Over cap':id<0?'All Dexes':'Chat'):tab)
+ const spent=id<0?sum('spent'):dex[id].spent,cap=id<0?sum('cap'):dex[id].cap
+ $('#meter').hidden=!!page||tab!=='Chat'
+ html('#meter',track(spent,cap)+'฿'+spent+' of ฿'+cap+' today')
+ html('#page',({'Usage':usage,'New Dex':builder,'First run':welcome,Chat:chat,Tasks:tasks,Create:create,Computer:computer})[page||tab]())
+ html('#dock',page?'':tab==='Create'?btn('types','plus','','primary fab','Create something'):tab==='Computer'?'':composer())
+ scroller.scrollTop=keep?y:0
+}
+function composer(){
+ const task=tab==='Tasks'
+ return `<div class="wrap"><form class="composer row" id="compose">${task||capped(id)?'':btn('tools','plus','','round','Attach or pick a tool')}${capped(id)?'<small class="grow" style="padding-left:8px">Paused until midnight or raise the cap</small>'+btn('caps','','Raise cap','pill'):`<input aria-label="${task?'Add a task':'Message'}" value="${esc(draft)}" placeholder="${task?'Add a task…':id<0?'Message @ a Dex':'Message '+name(id)}">${btn('send',draft?'up':'mic','','primary round',draft?'Send':'Microphone')}`}</form></div>`
+}
+function post(i,time,body){
+ return matches(i)?`<article>${mark(i)}<div><div class="by"><b>${name(i)}</b><small>${time}</small></div>${body}</div></article>`:''
+}
+function approval(){
+ return `<div class="card approve"><div class="row kicker">${icon('lock')} Approval needed</div><h3>Publish the fix to the live site</h3><p>Update the Contact link in the footer on all 14 pages.</p><div class="diff">− href="/contact-us"<br><span>+ href="/contact"</span></div><p class="small">field.studio &nbsp; · &nbsp; ฿6 so far</p><div class="actions">${btn('approve','check','Approve and publish','primary')+btn('note','','Send back with a note','pill')+btn('discard','','Discard','small')}</div></div>`
+}
+function chat(){
+ let content=dex[0].custom?'':post(0,'8:00 AM',`<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">Overnight: checked 14 pages, 1 broken link, 1 waiting for you</div>`)+
+ post(2,'8:06 AM','I drafted a reply to Northline about the new project. It’s in Gmail drafts.')+
+ post(0,'8:12 AM',`The Contact link in your footer leads to a missing page. I found the right address.<div class="evidence">field.studio/contact-us &nbsp; <b class="accent">404</b><br>field.studio/contact &nbsp;&nbsp;&nbsp; <b class="good">200 OK</b></div>${finding||decision?'<small>'+esc(finding||'Reviewed')+'</small>':'<div class="actions">'+btn('fix','edit','Fix it','pill')+btn('later','','Not now','pill')+'</div>'}`)+
+ post(1,'8:18 AM','I’m running the mobile tests on field/studio. 18 of 24 have passed.')+
+ post(0,'8:24 AM',`<div class="row good">${icon('check')} Preview ready</div>I fixed the link in a draft and checked all 14 pages. ${decision?esc(decision):'The live site hasn’t changed.'+approval()}`)
+ if(!content)content=post(Math.max(0,id),'Just now',dex[Math.max(0,id)].status==='Paused'?'I’m paused. Your release drafts are saved.':'I’m ready to help. '+esc(dex[Math.max(0,id)].goal))
+ return '<div class="day">Today</div>'+(capped(id)?'<div class="card" style="margin-bottom:20px">Daily cap reached. Work resumes at midnight.</div>':'')+content+messages.filter(m=>matches(m.i)).map(m=>m.mine?'<div class="mine">'+(id<0?'@'+name(m.i)+' · ':'')+esc(m.text)+'</div>':post(m.i,'Just now',esc(m.text))).join('')
+}
+const suggestions=[
+ ['Compress the home page photo','The hero image is 3.8 MB on mobile.'],
+ ['Add missing image descriptions','Three portfolio images have no alt text.'],
+ ['Refresh the social preview','The share card still shows last year’s logo.'],
+ ['Update the contact page title','Two pages share the title “Field Studio”.'],
+ ['Review slow pages','The work archive took 4.2 seconds to load.']
+]
+const other=[
+ ['Review recent changes','Two commits landed this morning.'],['Summarize open questions','Three comments still need replies.'],['Prepare a weekly update','Five items changed since Monday.'],['Group client requests','Two requests mention the same page.'],['Draft a checklist','The next launch is on Friday.']
+]
+function tasks(){
+ const list=(matches(0)&&!dex[0].custom?suggestions:other).filter(([t])=>!jobs.some(j=>matches(j.i)&&j.text===t))
+ const run=(i,text)=>`<div class="row item"><i class="dot live"></i><div>${name(i)}<small>${esc(text)}</small></div></div>`
+ return `<h1>Tasks</h1><h2>Needs you</h2>${matches(0)&&!dex[0].custom&&!decision?approval():`<div class="empty"><svg viewBox="0 0 110 64" aria-hidden="true"><circle cx="54" cy="32" r="19" fill="var(--sun)" stroke="none"/><path fill="var(--paper)" d="M6 44Q28 19 55 40T105 35V60H6" stroke="none"/><path d="M6 44Q28 19 55 40T105 35M17 51Q34 39 51 48T91 49M75 12l4 3 5-5"/></svg>Nothing urgent right now</div>`}
+ <h2>Suggested · ${list.length}</h2>${list.slice(0,more?5:3).map(([t,r])=>`<div class="item row"><span class="accent">${icon('bulb')}</span><div class="grow">${t}<small class="reason" title="${r}">${r}</small></div>${btn('start:'+t,'','Start','pill')}</div>`).join('')}
+ ${list.length>3?btn('more','down',more?'Show fewer':'Show '+(list.length-3)+' more','small'):''}
+ <h2>In progress</h2>${capped(id)||dex[id]?.status==="Paused"?"<p>Work is paused.</p>":jobs.filter(j=>matches(j.i)).map(j=>run(j.i,j.text)).join('')+run(id<0?Math.min(1,dex.length-1):id,id===1||id<0&&dex.length>1?'Running mobile tests · 18 of 24':'Checking for updates · Step 1 of 3')}
+ <details><summary>Done · 2</summary><p>Prepared the morning brief</p><p>Checked yesterday’s activity</p></details>`
+}
+const types=['Web page','Document','Design','Spreadsheet','Slides','Whiteboard'],allTypes=[...types,'Kyber Site']
+const works=[
+ ['Contact page',0,'12 min ago',0],['Field Studio',6,'Yesterday',0],['Launch checklist',1,'2 days ago',0],['Summer palette',2,'3 days ago',0],['Page speed log',3,'4 days ago',0],['Studio introduction',4,'5 days ago',0],
+ ['Build timings',3,'Today',1],['Project inquiries',1,'Yesterday',2],['Release notes',1,'Monday',3]
+]
+function thumb(i){
+ const art=[
+ '<rect x="12" y="9" width="96" height="54" fill="#fffaf2"/><text x="18" y="32" font-size="12">Say hello.</text><path d="M18 41h33m-33 5h20" stroke="#878579"/><circle cx="85" cy="35" r="16" fill="#ed6936"/>',
+ '<path fill="white" d="M35 6h50v65H35z"/><path stroke="#89877e" stroke-width="2" d="M43 18h19m-19 10h34m-34 6h28m-28 6h34m-34 6h24"/>',
+ '<circle cx="34" cy="35" r="20" fill="#354f47"/><circle cx="60" cy="35" r="20" fill="#dd6234"/><circle cx="86" cy="35" r="20" fill="#f8c37f"/>',
+ '<path fill="white" d="M12 13h96v46H12z"/><path fill="#49816b" d="M12 13h96v9H12z"/><path stroke="#c9d6ce" d="M12 31h96M12 40h96M12 49h96M44 22v37M76 22v37"/>',
+ '<text x="12" y="39" font-size="16" fill="white">Field Studio</text><path stroke="white" d="M12 49h80"/>',
+ '<path fill="#ffc972" d="M22 13h37v36H22z"/><path fill="#c5dce9" d="M65 23h32v36H65z"/>',
+ '<circle cx="90" cy="22" r="13" fill="#ffc387"/><path d="M0 63 46 19 120 65V71H0" fill="#466356"/><text x="12" y="49" font-size="20" fill="#fff">Field.</text>'
+ ]
+ return `<span class="thumb" style="--bg:${['#e9c9af','#d2d6df','#e7ded0','#cde0d5','#614534','#e7e3da','#b7cbc9'][i]}"><svg viewBox="0 0 120 71" aria-hidden="true" fill="#222" style="fill:#222;font-family:Georgia">${art[i]}</svg></span>`
+}
+function files(){
+ let rows=works.filter(([t,k,a,i])=>matches(i)&&(filter==='All types'||allTypes[k]===filter)&&t.toLowerCase().includes(query.toLowerCase()))
+ if(sort==='Oldest')rows.reverse()
+ return rows.map(w=>btn('work:'+works.indexOf(w),'',thumb(w[1])+'<span>'+esc(w[0])+'<small>'+allTypes[w[1]]+' · '+w[2]+'</small></span>','wide')).join('')||'<p>No matches</p>'
+}
+function create(){
+ return `<h1>Create</h1><div class="row filters"><select class="pill" aria-label="Sort" id="sort">${options(['Recent','Oldest'],sort)}</select><select class="pill" aria-label="Filter type" id="filter">${options(['All types',...allTypes],filter)}</select><span class="grow"></span>${btn('search','search','','','Search')+btn('grid',grid?'list':'grid','','',grid?'List view':'Grid view')}</div>
+ ${search?'<input class="field" id="search" placeholder="Search creations" aria-label="Search creations" value="'+esc(query)+'">':''}<div id="files" class="${grid?'grid':''}">${files()}</div>
+ <h2>Templates</h2><div class="carousel">${['Landing page','Project brief','Brand palette','Budget tracker','Pitch deck','Site map'].map((t,i)=>btn('make:'+i,'',thumb(i)+t,'choice')).join('')}</div>`
+}
+function computer(){
+ const site=matches(0)&&!dex[0].custom
+ return `<h1>Computer</h1><p>Give ${id<0?'your Dexes':name(id)} a place to run tests, check layouts and prepare changes.</p><br>
+ <div class="card"><div class="row">${icon('computer')}<h3>Kyber desktop app</h3></div><p>${online?'Connected · Last seen just now':'Not connected · Last seen yesterday'}</p><p>Allowed folder · ~/Projects/field-studio</p><div class="row small">${icon('lock')} The desktop app asks before changing files.</div><h2>Recent runs</h2><p>${site?"Checked mobile layouts · 8:20 AM</p><p>Built the site · Yesterday":"No recent desktop runs"}</p>${btn('connect','',online?'Disconnect':'Connect desktop','pill')}</div>
+ <div class="card"><div class="row">${icon('bolt')}<h3>Kyber Cloud</h3></div><p>Cloud computer · ${cloud?'Running':'Stopped'}</p>${btn('cloud','',cloud?'Stop computer':'Start computer','primary')}<h2>Recent runs</h2><p>${site?"Checked 14 pages · 7:50 AM</p><p>Ran unit tests · Yesterday":id===1?"Ran mobile tests · Yesterday":"No recent cloud runs"}</p></div>`
+}
+const back=()=>btn('back','back','Back','small')
+function usage(){
+ return back()+`<h1>Usage</h1><p>Daily spending counts against your plan limit.</p><div class="card"><p>Today · All Dexes</p><div class="headline">฿${sum('spent')} of ฿${sum('cap')}</div>${track(sum('spent'),sum('cap'))}<br>Plan limit used 34% this month</div>
+ <h2>Today by Dex</h2>${dex.map((d,i)=>`<div class="row item">${mark(i)}<div class="grow"><div class="row"><b class="grow">${name(i)}</b>฿${d.spent} of ฿${d.cap}</div>${track(d.spent,d.cap,d.color)}<small>Daily cap ฿${d.cap} · resets at midnight</small></div></div>`).join('')}${btn('caps','edit','Change daily caps','accent')}
+ <h2>This week</h2>${[['Messages','Chats and tasks you asked for','฿49'],['Check-ins','When a Dex contacted you first','฿18'],['Morning briefs','Daily summaries','฿12'],['Watching','Website checks use no model','Free']].map(([t,r,c])=>'<div class="row item"><div class="grow">'+t+'<small>'+r+'</small></div>'+c+'</div>').join('')}`
+}
+function templates(){
+ return '<div class="actions templates">'+seeds.map(([n,g,k,c],i)=>btn('seed:'+i,'','<span class="mark" style="--tone:'+c+'">'+icon(k)+'</span>'+n,'choice '+(page==='New Dex'&&template===i?'on':''))).join('')+'</div>'
+}
+function welcome(){
+ return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1><p>Start with one Dex. It can watch your site or apps while you’re away and bring you a morning brief. You decide what goes live.</p><h2>Choose a starting point</h2>${templates()}</div>`
+}
+const field=(title,key,value,type='text',extra='')=>`<label>${title}<input required name="${key}" type="${type}" value="${esc(value)}" ${extra}></label>`
+const select=(title,key,list,v)=>`<label>${title}<select name="${key}">${options(list,v)}</select></label>`
+const check=(v,on,disabled=false)=>`<label><input type="checkbox" name="choice" value="${v}" ${on?'checked':''} ${disabled?'disabled':''}> ${v}</label>`
+const save=t=>'<button class="primary">'+t+'</button>'
+const models=['Auto','Fast','Reasoning']
+function builder(){
+ const [n,g,k,c,w,f]=seeds[template]
+ return back()+'<h1>New Dex</h1>'+templates()+`<form id="builder">
+ ${field('Name','name',template===4?'':n,'text','maxlength="32" pattern=".*\\S.*"')}
+ <p class="small">Mark and colour</p><div class="actions" id="marks">${Object.entries(glyphs).map(([key,v])=>btn('glyph:'+key,key,'','choice',v).replace('<button','<button aria-pressed="'+(key===k)+'"')).join('')}<input type="hidden" name="glyph" value="${k}"><input type="hidden" name="color" value="${c}"></div>
+ <div class="actions" style="margin-top:8px">${Object.entries(colors).map(([key,v])=>btn('color:'+key,'','<span class="mark" style="--tone:'+key+'"></span>','choice',v).replace('<button','<button aria-pressed="'+(key===c)+'"')).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${c}">${icon(k)}</span></div>
+ ${field('Goal','goal',g)}${select('Watches','watch',['Website URL','Kyber Site',...apps],w)}<div id="focus">${field(w==='Website URL'?'Website URL':'Focus','focus',f,w==='Website URL'?'url':'text')}</div>
+ <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${check('Read updates',true)+check('Prepare drafts',true)+check('Run tests',false)}</div><div><b>Asks first</b>${check('Change files',true)+check('Open a pull request',true)}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
+ <div class="pair">${select('Model','model',models,model)+field('Daily cap (฿)','cap',40,'number','min="1"')+select('Check frequency','frequency',['Every 15 min','Hourly','Daily'],'Hourly')+field('Morning brief','brief',brief,'time')}</div>${save('Create Dex')}</form>`
+}
+function sheet(title,body){
+ html('dialog','<div class="row"><h1 id="modal" class="grow">'+title+'</h1>'+btn('close','x','','','Close')+'</div>'+body)
+ if(!dialog.open)dialog.showModal()
+ dialog.scrollTop=0
+}
+const form=(key,body,label='Save changes')=>'<form id="'+key+'">'+body+save(label)+'</form>'
+function settings(){
+ const row=(key,k,t,value)=>btn(key,k,'<span class="grow">'+t+'<small>'+value+'</small></span>'+icon('open'),'wide')
+ sheet('Settings','<p>Field Studio</p><div class="menu">'+(first?'':row('usage','bolt','Usage','Spending and daily caps'))+row('model','spark','Default model',model)+row('apps','plug','Connected apps',apps.length+' connected · Manage')+row('rules','lock','Rules','Always ask before…')+row('notifications','clock','Notifications','Morning brief '+brief+' · Check-ins '+(checks?'on':'off')+' · Quiet hours')+'</div>')
+ preview.value='Settings'
+}
+function pickFor(task){
+ sheet(task?'Who takes this task?':'Message a Dex','<div class="menu">'+dex.map((d,i)=>btn((task?'assign:':'address:')+i,'',mark(i)+name(i)+(capped(i)?' · Over cap':''),'wide').replace('<button',capped(i)?'<button disabled':'<button')).join('')+'</div>')
+}
+function send(){
+ if(!draft.trim()){
+  sheet('Voice input','<p>Try a sample voice message in this preview.</p>'+btn('voice','mic','Use sample recording','pill'))
+  return
+ }
+ if(tab==='Tasks')return pickFor(true)
+ if(id<0&&address===null)return pickFor(false)
+ messages.push({i:id<0?address:id,text:address===null?draft:draft.replace('@'+dex[address].name+' ',''),mine:true})
+ draft='';address=null;render();scroller.scrollTop=scroller.scrollHeight
+}
+function go(){
+ dialog.close();document.body.classList.remove('drawer');$('main').inert=false
+ draft='';address=null;render()
+}
+const defaults=JSON.stringify([dex,works])
+preview.onchange=()=>{
+ if(dex[0].custom){
+  const [sample,items]=JSON.parse(defaults)
+  dex.splice(0,dex.length,...sample);works.splice(0,works.length,...items)
+  jobs.length=messages.length=0
+ }
+ const v=preview.value
+ first=v==='First run';page=['Usage','New Dex','First run'].includes(v)?v:''
+ tab=tabs.includes(v)?v:v==='Tasks · clear'?'Tasks':v==='Offline'?'Computer':'Chat'
+ id=v==='All Dexes'?-1:0
+ dex[0].cap=v==='Over cap'?6:40
+ decision=v==='Tasks · clear'?'Published. The live link now opens /contact.':''
+ dex[0].status=decision?'Watching':'Waiting for you'
+ finding='';online=v!=='Offline';template=0
+ go();if(v==='Settings')settings()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]')
+ if(!b)return
+ const [a,v]=b.dataset.act.split(':'),i=Number(v)
+ switch(a){
+ case 'drawer':$('main').inert=document.body.classList.toggle('drawer');$(document.body.classList.contains('drawer')?'aside button':'header .phone').focus();return
+ case 'theme':{
+ const dark=document.documentElement.dataset.theme!=='dark'
+ document.documentElement.dataset.theme=dark?'dark':'light';html('#theme',icon(dark?'sun':'moon'));return}
+ case 'pick':id=i;page='';filter='All types';query='';if(i>=0)dex[i].unread=false;go();return
+ case 'tab':tab=v;go();return
+ case 'new':case 'seed':template=a==='new'?0:i;page='New Dex';go();return
+ case 'back':{const usagePage=page==='Usage';page=first?'First run':'';go();if(usagePage)settings();return}
+ case 'settings':document.body.classList.remove('drawer');$('main').inert=false;settings();return
+ case 'close':dialog.close();return
+ case 'usage':page='Usage';go();return
+ case 'caps':sheet('Daily caps',form('limits',dex.map((d,j)=>field(name(j)+' (฿)','cap'+j,d.cap,'number','min="1"')).join(''),'Save caps'));return
+ case 'model':sheet('Default model',form('defaultModel',select('Model','model',models,model)));return
+ case 'apps':sheet('Connected apps',form('connections',['GitHub','Gmail','Google Sheets'].map(t=>check(t,apps.includes(t))).join('')));return
+ case 'rules':sheet('Always ask before',form('globalRules',['Publish changes','Send messages','Open pull requests'].map(t=>check(t,rules.includes(t))).join('')+check('Anything irreversible',true,true)));return
+ case 'notifications':sheet('Notifications',form('notices',field('Morning brief','brief',brief,'time')+check('Check-ins',checks)+field('Quiet hours start','quiet',quiet,'time')+'<p>Quiet hours end at the morning brief.</p>'));return
+ case 'approve':case 'discard':decision=a==='approve'?'Published. The live link now opens /contact.':'Draft discarded. The live site is unchanged.';dex[0].status='Watching';break
+ case 'note':sheet('Send back with a note',form('feedback','<label>What should change?<textarea name="note" required></textarea></label>','Send note'));return
+ case 'fix':finding='Draft ready · Review below';render(true);$('.approve')?.scrollIntoView({block:'nearest'});return
+ case 'later':finding='Reminder dismissed';break
+ case 'more':more=!more;break
+ case 'start':if(capped(id))return sheet('Daily cap reached',btn('caps','','Raise cap','pill'));jobs.push({i:id<0?0:id,text:v});break
+ case 'assign':jobs.push({i,text:draft});draft='';dialog.close();break
+ case 'tools':sheet('Add to message','<div class="menu">'+btn('attach','file','Attach file','wide')+btn('tool','web','Check website','wide')+btn('tool','code','Review code','wide')+'</div>');return
+ case 'attach':dialog.close();$('#file').click();return
+ case 'tool':draft+=b.textContent+' ';dialog.close();break
+ case 'voice':draft='Check the homepage on mobile';dialog.close();break
+ case 'send':send();return
+ case 'address':address=i;dialog.close();if(draft.trim()&&draft!=='@')return send();draft='@'+dex[i].name+' ';break
+ case 'grid':grid=!grid;break
+ case 'search':search=!search;query='';break
+ case 'types':sheet('Create','<div class="menu">'+types.map((t,j)=>btn('make:'+j,['web','file','edit','grid','computer','copy'][j],t,'wide')).join('')+'</div>');return
+ case 'make':sheet('New '+types[i].toLowerCase(),form('make',field('Title','title',b.textContent===types[i]?'':b.textContent)+'<input type="hidden" name="kind" value="'+i+'">','Create draft'));return
+ case 'work':sheet(esc(works[i][0]),'<div class="grid" style="display:block">'+thumb(works[i][1])+'</div><p>'+allTypes[works[i][1]]+' · '+works[i][2]+'</p>');return
+ case 'connect':online=!online;break
+ case 'cloud':cloud=!cloud;break
+ case 'glyph':case 'color':{
+ const f=$('#builder').elements;f[a].value=v
+ b.parentElement.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===b))
+ html('#sample',icon(f.glyph.value));$('#sample').style.setProperty('--tone',f.color.value);return}
+ }
+ render(true)
+ if(a==='search'&&search)$('#search').focus()
+ if(['address','voice','tool'].includes(a))$('#compose input').focus()
+})
+document.onkeydown=e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer'))$('#shade').click()}
+dialog.onclose=()=>{if(preview.value==='Settings')preview.value=page||tab}
+document.oninput=e=>{
+ const t=e.target
+ if(t.id==='search'){query=t.value;html('#files',files())}
+ if(t.matches('#compose input')){
+ draft=t.value
+ if(address!==null&&!draft.startsWith('@'+dex[address].name))address=null
+ if(id<0&&tab==='Chat'&&draft==='@'){address=null;pickFor(false)}
+ const b=$('[data-act="send"]');b.innerHTML=icon(draft?'up':'mic');b.title=draft?'Send':'Microphone';b.setAttribute('aria-label',b.title)
+ }
+}
+document.onchange=e=>{
+ const t=e.target
+ if(t.id==='sort'||t.id==='filter'){sort=$('#sort').value;filter=$('#filter').value;html('#files',files())}
+ if(t.name==='watch')html('#focus',t.value==='Website URL'?field('Website URL','focus','','url'):field('Focus','focus',t.value==='Kyber Site'?'field.studio':''))
+ if(t.id==='file'&&t.files.length){draft+='['+t.files[0].name+'] ';render(true)}
+}
+document.onsubmit=e=>{
+ e.preventDefault()
+ const data=new FormData(e.target),d=Object.fromEntries(data),choices=data.getAll('choice')
+ switch(e.target.id){
+ case 'compose':send();return
+ case 'limits':dex.forEach((item,i)=>item.cap=+d['cap'+i]);break
+ case 'feedback':decision='Sent back for revision: '+d.note;dex[0].status='Working';break
+ case 'make':works.unshift([d.title,+d.kind,'Just now',id<0?0:id]);query='';filter='All types';sort='Recent';go();return
+ case 'builder':
+ if(first){dex.length=jobs.length=messages.length=works.length=0;first=false;decision=''}
+ id=dex.push({...d,cap:+d.cap,spent:0,status:'Watching',choices,custom:true})-1
+ page='';tab='Chat';go();return
+ case 'defaultModel':model=d.model;return settings()
+ case 'globalRules':rules=choices;return settings()
+ case 'connections':apps=choices;return settings()
+ case 'notices':brief=d.brief;quiet=d.quiet;checks=!!d.choice;return settings()
+ }
+ dialog.close();render(true)
+}
+render()
+</script>
+</body>
+</html>
