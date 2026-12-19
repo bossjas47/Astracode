@@ -604,7 +604,9 @@ export function clean(b, old = {}) {
   const v = { ...old, ...b }, name = clip(v.name, 36), goal = clip(v.goal, 300), role = ROLES[v.role] ? v.role : 'custom', kind = role === 'lead' ? 'apps' : ['apps', 'github', 'watch'].includes(v.kind) ? v.kind : 'url';
   if (!name || !goal) throw new Error('ใส่ชื่อและเป้าหมายของ Dex');
   let watch = clip(v.watch, 300);
-  if (kind === 'url' || kind === 'watch') { const u = safeUrl(watch); if (!u) throw new Error('URL ต้องเป็นเว็บสาธารณะที่ขึ้นต้นด้วย https://'); watch = u.href; }
+  if (kind === 'watch' && (v.check ?? watchConfig(old))?.type === 'release') {
+    if (!/^[a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/i.test(watch)) throw new Error('Invalid GitHub repository');
+  } else if (kind === 'url' || kind === 'watch') { const u = safeUrl(watch); if (!u) throw new Error('URL ต้องเป็นเว็บสาธารณะที่ขึ้นต้นด้วย https://'); watch = u.href; }
   if (kind === 'github') { watch = watch.replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$|\/+$/g, ''); if (!/^[\w.-]+\/[\w.-]+$/.test(watch)) throw new Error('ใส่ repo GitHub แบบ owner/name'); }
   const budget = +v.budget, every = [1, 3, 6, 24].includes(+v.every) ? +v.every : kind === 'apps' ? 24 : 1, hour = Math.floor(+v.hour);
   if (!(budget >= 1 && budget <= 100000)) throw new Error('งบต่อวันต้องอยู่ระหว่าง 1 ถึง 100,000');
@@ -688,7 +690,7 @@ export async function dexApi(req, env, u, path, M) {
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
   }
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
-  if (/^\/api\/dex\/(?:studio|files|workspace|\d+\/(?:studio|versions|rollback))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
+  if (/^\/api\/dex\/(?:studio|files|workspace|library|skills|bundles|templates|import|\d+\/(?:studio|versions|rollback|export|duplicate))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
   if (/^\/api\/dex\/\d+\/(?:hook|inputs|subscriptions|deliveries)(?:\/|$)/.test(path)) return await hookApi(req, env, u, path, M) || err('not found', 404);
   let m = path.match(/^\/api\/dex\/thread\/(\d+)$/);
   if (m && M === 'GET') { // เธรดของ Dex หนึ่งตัว (0 = ทุกตัว)
