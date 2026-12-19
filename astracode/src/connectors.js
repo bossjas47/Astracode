@@ -290,13 +290,15 @@ export async function adminConnectors(req, env, url, path, M) {
 }
 // เครื่องมือของการเชื่อมที่เปิดใช้ (แชต/โหมด Code/API): คืนรายการเครื่องมือแบบ function calling + แผนที่ชื่อ → การเชื่อม
 // opt.off = id ที่ผู้ใช้ปิดในแชตนี้ · opt.ids = id ที่เลือกเพิ่ม (รวมของกลางที่แอดมินตั้ง) · opt.askOk = แชตรองรับปุ่มอนุญาต
-export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_' } = {}) {
+// opt.strict (OpenDex ทำงานตอนผู้ใช้ไม่อยู่): เครื่องมือที่แก้/ส่งข้อมูลต้องรออนุมัติเสมอ แม้ผู้ใช้เคยกด "อนุญาตเสมอ" ในแชต
+export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_', strict = false } = {}) {
   const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id));
   const tools = [], map = new Map();
   for (const sv of rows) {
     const perms = parsePerms(sv);
     for (const t of parseTools(sv)) {
-      const perm = permOf(sv, t, perms);
+      let perm = permOf(sv, t, perms);
+      if (strict && perm === 'allow' && !(t.ro ?? READ_NAME.test(String(t.name || '')))) perm = 'ask';
       if (perm === 'deny' || (perm === 'ask' && !askOk) || tools.length >= MAX_TOOLS) continue;
       const safe = `${prefix}${sv.id}_${String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)}`;
       map.set(safe, { sv, name: t.name, server: sv.name.replace(/ · .*/, ''), perm });

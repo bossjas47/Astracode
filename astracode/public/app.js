@@ -493,6 +493,7 @@ function settingsSheet(tab = 'gen') {
     <h4>Connectors &amp; tools</h4>
     ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'เชื่อม Google, Notion, GitHub และอื่น ๆ ให้ AI ใช้ได้ในทุกแชต')}
     <h4>Developers &amp; apps</h4>
+    ${me?.role === 'admin' || (me?.plan?.price > 0 && (site.opendex === 'all' || String(site.opendex || '').split(/[\s,]+/).includes(String(me?.id)))) ? row('/dex', 'sparkles', 'OpenDex (Preview)', 'ผู้ช่วยเบื้องหลัง เฝ้าเว็บและแอปที่เชื่อมไว้ สรุปให้ทุกเช้า') : ''}
     ${row('/developers', 'braces', 'Developer API', 'API key และวิธีเรียกใช้แบบ OpenAI')}
     ${row('/arena', 'compare', 'Arena', 'Ask once, compare answers from 2-3 models side by side')}
     ${row('/tiktok', 'play', 'TikTok Auto (Beta)', 'Post product clips to TikTok automatically: AI captions, product basket, schedules')}

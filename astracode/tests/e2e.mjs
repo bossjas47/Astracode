@@ -34,7 +34,7 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
 const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
-const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
+const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/bots', 0, 1], ['/extract', 0, 1], ['/tiktok', 0, 1], ['/kyber25', 0, 0], ['/kyber35', 0, 0], ['/arena', 0, 1], ['/dex', 0, 1], ['/receipt?id=' + (SWEEP_API._receipt_id || 1), 0, 1], ['/translate', 0, 1], ...'stats live quality apistats agents profit payments users teams churn fraud abuse roadmap tickets artifacts sites plans teamplans models coupons tokenpacks tiktok skills connectors plugins mcp posts system settings'.split(' ').map(k => ['/admin?tab=' + k, 1, 1]).filter(([u]) => !PAGES.some(([p]) => p === u))]; // หน้าที่เทส e2e ปกติยังไม่ครอบ: เปิดดูเฉพาะตอน SWEEP
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
@@ -617,6 +617,22 @@ const FLOWS = [
     const tally = await page.$eval('#arw', e => e.textContent);
     return [!errs.length || errs.join(' | '), sent.length === 2 || 'expected 2 chat calls, got ' + sent.length, sent.every(b => b.ephemeral === true && b.text === 'เขียนแคปชันขายกาแฟ') || 'not ephemeral', new Set(sent.map(b => b.model_id)).size === 2 || 'same model twice',
       cols.length === 2 && cols.every(t => /สวัสดีครับ ทดสอบ/.test(t)) || 'answers not shown: ' + cols.join('|'), /1 ครั้ง/.test(tally) || 'vote not counted'];
+  }],
+  ['OpenDex: Today lists the cards, approving posts the decision for that card only after a confirm, and a new site Dex is created from the form', async () => {
+    const dexes = [{ id: 1, name: 'Site keeper', glyph: 'web', color: '#347469', goal: 'Keep the site online', kind: 'url', watch: 'https://field.example/', budget: 40, every: 1, hour: 8, model: 'auto', active: 1, alone: ['Read the site'], spent: 0, status: 'Waiting for you' }];
+    const D = { allowed: true, max: 4, rules: ['Read code', 'Read the site', 'Merge'], dexes, connectors: ['GitHub'], sites: [], log: [{ dex_id: 1, title: 'Found 1 broken link.', at: Date.now() - 36e5 }],
+      items: [{ id: 5, dex_id: 1, sev: 'urgent', title: 'The site is not responding', body: 'GET returned 503.', next: 'Check the cause', status: 'new', at: Date.now() - 6e5 }],
+      approvals: [{ id: 9, dex_id: 1, sev: 'fix', title: 'GitHub · merge_pull_request', body: 'Merging PR 42.', status: 'new', at: Date.now(), server: 'GitHub', tool: 'merge_pull_request', args: { pull_number: 42 } }] };
+    const { page, errs, calls } = await open('/dex', { '/api/dex': D, '/api/dex/item/9': { ok: true, status: 'done' }, '/api/dex/1': { dex: dexes[0], log: [] } });
+    await page.waitForSelector('#dx article'); const sr = s => page.locator('#dx ' + s);
+    const cards = await sr('article h2').allTextContents(), count = await sr('aside nav .count, #bottom .count').first().textContent();
+    await sr('#bottom [data-act="go:approvals"]').click(); await sr('[data-act="approve:9"]').click();
+    const before = calls.filter(c => c.m === 'POST').length; await sr('dialog [data-act^="decide:9"]').click(); await page.waitForTimeout(300);
+    const dec = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/item/9').map(c => JSON.parse(c.body));
+    await sr('#bottom [data-act="go:dexes"]').click(); await sr('.wrap [data-act=new]').click(); await sr('input[name=url]').fill('https://shop.example/'); await sr('#setup button.primary').click(); await page.waitForTimeout(300);
+    const made = calls.filter(c => c.m === 'POST' && c.p === '/api/dex').map(c => JSON.parse(c.body))[0] || {};
+    return [!errs.length || errs.join(' | '), cards.includes('The site is not responding') || 'card missing: ' + cards.join('|'), count === '1' || 'approval count: ' + count, before === 0 || 'posted before the confirm', dec.length === 1 && dec[0].action === 'approve' || 'decision: ' + JSON.stringify(dec),
+      made.kind === 'url' && made.watch === 'https://shop.example/' && made.name === 'Site keeper' && Array.isArray(made.alone) || 'create body: ' + JSON.stringify(made)];
   }],
   ['+ menu keeps only the popular tools; Skills and Prompt library open from the Ctrl+K command bar; removed modes cannot stay stuck on', async () => {
     const { page, errs, calls } = await open('/chat', { init: () => { try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); localStorage.setItem('bon', '1'); } catch { /* private mode */ } } });
