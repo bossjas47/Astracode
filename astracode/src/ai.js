@@ -1185,8 +1185,8 @@ export async function runChat(env, J, send, st) {
   const ws = codeRows ? codeWorkspace(codeRows) : null;
   const vconf = useTools ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
-  let vids = 0, adults = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name))]) : [...mcpTools, ...zipTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...zipTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   // แชตธรรมดา + ขอเขียนโปรแกรม/หน้าเว็บ: ให้วางแผนสั้น ๆ ก่อนเขียน แล้วให้โค้ดครบไฟล์เดียว (โมเดลเล็กพลาดน้อยลงมาก) · ผลทดลองดู CHAT_CODE_SYS
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
@@ -1442,6 +1442,13 @@ export async function runChat(env, J, send, st) {
           const lz = lazyConn(mcpSrvs.tools, a);
           if (lz.text != null) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: lz.text }); continue; }
           tc = { ...tc, function: { name: lz.name, arguments: JSON.stringify(a.args || {}) } };
+        }
+        if (studio?.apiTools?.length && /^oa_\d+_/.test(tc.function?.name || '') && !studio.draft) { // API ที่นำเข้าจาก OpenAPI (OpenDex): อ่านทำเลย · เขียนรอผู้ใช้อนุมัติ · ไม่เกิน 10 ครั้งต่อคำตอบ
+          let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch { /* ตรวจใน apiTool */ }
+          const r = ++apiCalls > 10 ? { ok: false, result: 'Error: at most 10 API calls per run.', label: tc.function.name } : await (await import('./dexopenapi.js')).apiTool(env, u, studio, tc.function.name, a);
+          if (r.marker) { out += r.marker; await send({ t: r.marker }); lastKind = 't'; askStop = true; }
+          await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
+          msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result }); continue;
         }
         const meta = mcpMap.get(tc.function?.name);
         let resText = 'ไม่พบเครื่องมือนี้', ok = false;

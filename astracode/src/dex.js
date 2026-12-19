@@ -7,6 +7,7 @@ import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.j
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
+import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
@@ -124,11 +125,12 @@ export function parseReply(text) {
   const h = o.handoff && typeof o.handoff === 'object' && clip(o.handoff.to, 40) && clip(o.handoff.task, 1500) ? { to: clip(o.handoff.to, 40).replace(/^@/, ''), task: clip(o.handoff.task, 1500) } : null;
   const plan = (Array.isArray(o.plan) ? o.plan : []).filter(p => p && clip(p.task, 600) && clip(p.to, 40)).slice(0, PLAN_MAX).map(p => ({ task: clip(p.task, 600), to: clip(p.to, 40).replace(/^@/, ''), est: Math.min(500, Math.max(0, +p.est || 0)) }));
   const approvals = [...t.matchAll(/\[\[approve:(\d+)\|([^\]]*)\]\]/g)].map(a => ({ id: +a[1], label: a[2] }));
+  const actions = [...t.matchAll(/\[\[dexact:([0-9a-f-]{36})\|([^\]]*)\]\]/g)].map(a => ({ id: a[1], label: a[2] })).slice(0, 3);
   const summary = t.replace(/```dex[\s\S]*?(```|$)/, '').replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:\.{2,}|…)\s*)+/, '');
   const computer = o.computer && typeof o.computer === 'object' && clip(o.computer.task, 4000) ? { task: keepLines(o.computer.task, 4000) } : null;
   const edits = (Array.isArray(o.edits) ? o.edits : []).filter(e => e && typeof e.find === 'string' && e.find && typeof e.replace === 'string' && e.find.length <= 20000 && e.replace.length <= 20000).slice(0, 20).map(e => ({ find: e.find, replace: e.replace }));
   const subagents = (Array.isArray(o.subagents) ? o.subagents : []).map(s => clip(typeof s === 'string' ? s : s?.task, 1500).trim()).filter(Boolean).slice(0, SUB_MAX);
-  return { cards, handoff: h, plan, title: clip(o.title, 80), approvals, summary, computer, edits, subagents };
+  return { cards, handoff: h, plan, title: clip(o.title, 80), approvals, actions, summary, computer, edits, subagents };
 }
 export async function askModel(env, d, u, extra, draft = null) {
   let compiled = draft;
@@ -316,6 +318,12 @@ async function think(env, d, u, x) {
   await say(env, u.id, x.thread, d.id, 'report', p.summary || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(x.task_id ? { task_id: x.task_id } : {}), ...(r.image ? { image: r.image } : {}) } : null, r.cid);
   if (r.imageErr) await say(env, u.id, x.thread, d.id, 'note', `I could not create the image: ${r.imageErr}`);
   const step = x.job_id ? x.task_id : null; // ขั้นใน job: รอคำขออนุมัติ/งานบนเครื่องของขั้นนี้ก่อน ทีมจึงทำต่อ
+  for (const a of p.actions) { // คำขอเขียนไปยัง API ที่นำเข้า: เชื่อเฉพาะ id ที่มีจริงและยังรออยู่ของ Dex ตัวนี้ (ข้อความที่โมเดลแต่งเองไม่มีผล)
+    const act = await env.DB.prepare("SELECT id FROM dex_actions WHERE id=? AND user_id=? AND dex_id=? AND status='pending' AND card_id IS NULL").bind(a.id, u.id, d.id).first().catch(() => null);
+    if (!act) continue;
+    const cid = await addCard(env, d, { key: 'act:' + a.id, sev: 'fix', title: clip(a.label, 90) || 'API call waiting for approval', body: clip(p.summary, 600), step_id: step }, x.thread);
+    if (cid) { await env.DB.prepare('UPDATE dex_actions SET card_id=? WHERE id=?').bind(cid, a.id).run(); out.cards++; out.held = true; }
+  }
   for (const a of p.approvals) if (await addCard(env, d, { key: 'approve:' + a.id, sev: 'fix', title: clip(a.label, 90) || 'Action waiting for approval', body: clip(p.summary, 600), approval_id: a.id, step_id: step }, x.thread)) { out.cards++; out.held = true; }
   for (const c of p.cards) if (await addCard(env, d, { sev: c.sev, title: c.title, body: c.evidence, next: c.next }, x.thread)) out.cards++;
   if (!r.denied.includes('computer') && mc && p.computer && await askComputer(env, d, u, mc, p.computer.task, x.thread, step)) { out.cards++; out.held = true; }
@@ -627,7 +635,12 @@ const msgOut = m => ({ id: m.id, dex_id: m.dex_id, who: m.who, kind: m.kind, bod
 
 async function approvalsOf(env, u) { // สถานะจริงของคำขออยู่ที่ tool_approvals: ถ้าผู้ใช้กดในแชตไปแล้ว ปิดการ์ดตาม
   const DB = env.DB, out = [];
-  for (const i of (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND (approval_id IS NOT NULL OR key LIKE 'publish:%') AND status='new' ORDER BY id DESC LIMIT 20").bind(u.id).all()).results) {
+  for (const i of (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND (approval_id IS NOT NULL OR key LIKE 'publish:%' OR key LIKE 'act:%') AND status='new' ORDER BY id DESC LIMIT 20").bind(u.id).all()).results) {
+    if (/^act:/.test(i.key)) { // เรียก API ภายนอกที่นำเข้า (เขียนข้อมูล)
+      const a = await actionView(env, u.id, i.key.slice(4));
+      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); continue; }
+      out.push({ ...cardOut(i), server: a.server, tool: a.tool, args: a.args || {}, action_id: a.id }); continue;
+    }
     if (!i.approval_id) { // ขอเผยแพร่ Kyber Site จากพรีวิว
       const site = await DB.prepare('SELECT id, title, slug FROM sites WHERE id=? AND user_id=?').bind(+String(i.key).split(':')[1], u.id).first().catch(() => null);
       if (!site) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report='The site is gone.' WHERE id=?").bind(Date.now(), i.id).run(); continue; }
@@ -676,7 +689,7 @@ export async function dexApi(req, env, u, path, M) {
     await syncRuns(env, u.id).catch(() => {});
     const rows = (await DB.prepare('SELECT * FROM dexes WHERE user_id=? ORDER BY id').bind(u.id).all()).results;
     await DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run();
-    const items = (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND approval_id IS NULL AND COALESCE(key,'') NOT LIKE 'publish:%' AND (status IN ('new','working','failed') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 864e5).all()).results;
+    const items = (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND approval_id IS NULL AND COALESCE(key,'') NOT LIKE 'publish:%' AND COALESCE(key,'') NOT LIKE 'act:%' AND (status IN ('new','working','failed') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 864e5).all()).results;
     const approvals = await approvalsOf(env, u), jobs = await jobsOf(env, u.id);
     const tasks = (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='task' AND (status IN ('queued','working','planned','waiting','stopped') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 3 * 864e5).all()).results.map(taskOut);
     const waiting = new Set([...approvals.map(a => a.dex_id), ...jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')).map(j => j.lead_id)]);
@@ -690,7 +703,11 @@ export async function dexApi(req, env, u, path, M) {
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
   }
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
+  let m0;
   if (/^\/api\/dex\/(?:studio|files|workspace|library|skills|bundles|templates|import|\d+\/(?:studio|versions|rollback|export|duplicate))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
+  if (path.startsWith('/api/dex/apis')) return await apisApi(req, env, u, path, M) || err('not found', 404);
+  m0 = path.match(/^\/api\/dex\/(\d+)\/actions$/);
+  if (m0 && M === 'GET') return await DB.prepare('SELECT 1 FROM dexes WHERE id=? AND user_id=?').bind(+m0[1], u.id).first() ? json({ actions: await actionsList(env, u.id, +m0[1]) }) : err('not found', 404);
   if (/^\/api\/dex\/\d+\/(?:hook|inputs|subscriptions|deliveries)(?:\/|$)/.test(path)) return await hookApi(req, env, u, path, M) || err('not found', 404);
   let m = path.match(/^\/api\/dex\/thread\/(\d+)$/);
   if (m && M === 'GET') { // เธรดของ Dex หนึ่งตัว (0 = ทุกตัว)
@@ -775,7 +792,16 @@ export async function dexApi(req, env, u, path, M) {
     if (i.kind === 'card' && b.action && ['new', 'working'].includes(i.status)) await emit(env, u.id, i.dex_id, 'card.decided', { cardId: i.id, action: String(b.action).slice(0, 20) }, String(i.id));
     if (b.action === 'dismiss') { await DB.prepare("UPDATE dex_items SET status=?, done_at=?, report=COALESCE(report,'Dismissed.') WHERE id=?").bind(i.kind === 'task' ? 'stopped' : 'done', now, i.id).run(); if (i.kind === 'card') await stepUpdate(env, i.step_id, u.id, false, `The user dismissed "${i.title}".`); return json({ ok: true }); }
     if (!d) return err('ไม่พบ Dex', 404);
-    if (/^publish:\d+$/.test(i.key || '') && ['approve', 'discard', 'back'].includes(b.action)) { // เผยแพร่พรีวิวของ Kyber Site
+    if (/^act:/.test(i.key || '') && ['approve', 'discard', 'back'].includes(b.action)) { // เรียก API ที่นำเข้า: อนุมัติ = ส่งค่าที่เก็บไว้ครั้งเดียว
+      if (i.status !== 'new') return err('รายการนี้ตัดสินไปแล้ว', 409);
+      const r = await settleAction(env, u, i.key.slice(4), b.action === 'approve');
+      if (r.error) { if (r.status === 409) await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, r.error, i.id).run(); return err(r.error, r.status); }
+      await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, clip(r.text, 1500), i.id).run();
+      await say(env, u.id, i.thread || d.id, d.id, 'note', (r.status === 'denied' ? 'Not sent: ' : r.ok ? 'Sent: ' : 'The API call failed: ') + i.title + (r.status === 'denied' ? '' : '\n' + clip(r.text, 1500)));
+      await stepUpdate(env, i.step_id, u.id, !!r.ok, `${i.title}: ${r.status === 'denied' ? 'the user denied it' : clip(r.text, 600)}`);
+      if (b.action !== 'back' || !clip(b.text, 2000)) return json({ ok: true, status: r.status });
+      b.text = 'I did not allow that API call. ' + b.text; b.action = 'instruct';
+    } else if (/^publish:\d+$/.test(i.key || '') && ['approve', 'discard', 'back'].includes(b.action)) { // เผยแพร่พรีวิวของ Kyber Site
       if (i.status !== 'new') return err('รายการนี้ตัดสินไปแล้ว', 409);
       if (b.action === 'approve') {
         const { sitePublish } = await import('./sites.js'); let r;

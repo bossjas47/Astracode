@@ -4,6 +4,8 @@ import { autoModel, dexSettings, webSearch } from './ai.js';
 import { connTools } from './connectors.js';
 import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
+import { ensureApi, toolsFor } from './dexopenapi.js';
+const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare('SELECT 1 FROM dex_specs WHERE id=? AND user_id=?').bind(id, uid).first(); };
 import { clean, ensure, DEX_MAX, PROMPT, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
 
@@ -165,7 +167,8 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
     const available = await connectorList(env, uid, c.connectors);
     for (const s of c.connectors) if (!available.some(a => a.id === s.id && s.tools.every(t => a.tools.includes(t)))) fail('connectors', 404);
   }
-  list(c.api, 'api', 0);
+  list(c.api, 'api', 5); // API ที่นำเข้า (dexopenapi) ที่ Dex ตัวนี้ใช้ได้
+  for (const a of c.api) if (!Number.isSafeInteger(a) || !await apiOwned(env, uid, a)) fail('api', 404);
   list(c.plugins, 'plugins', 12);
   list(c.operations, 'operations', 40);
   await resolveLibrary(env, uid, c, w);
@@ -307,7 +310,7 @@ export async function compileDex(env, uid, cfg, context) {
   const connectors = c.connectors.map(s => ({ id: s.id, tools: s.tools.filter(t => allowed(t, s.id)) }));
   const prompt = { systemAppend: settings.uncen ? '' : append, userText: settings.uncen ? turn + '\n\n' + append : turn };
   const hash = await digest(new TextEncoder().encode(encode([model.id ?? c.model, prompt, tools, connectors, settings, w.rev])));
-  return { ...prompt, tools, denied, warnings: unique(warnings), hash, workspaceRev: w.rev, studio: { append, turn, tools, connectors, workspaceRev: w.rev, effort: c.effort, temperature: c.temperature } };
+  return { ...prompt, tools, denied, warnings: unique(warnings), hash, workspaceRev: w.rev, studio: { append, turn, tools, connectors, workspaceRev: w.rev, effort: c.effort, temperature: c.temperature, dexId: context.id ?? null, apis: c.api, apiTools: allowed('api') ? await toolsFor(env, uid, c.api) : [] } };
 }
 
 async function draft(env, u, body, test) {
