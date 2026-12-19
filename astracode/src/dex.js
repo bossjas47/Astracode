@@ -83,7 +83,7 @@ export async function checkSite(url, f = get) {
 
 // ---------- การ์ด บันทึก และข้อความ ----------
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const short = (s, n) => { const t = clip(s, 2000); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; }; // ตัดที่ช่องว่าง ไม่ตัดกลางคำ
+const short = (s, n) => { const t = clip(s, 2000); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s,;:·-]+$/, '') + '…'; }; // ตัดที่ช่องว่าง ไม่ตัดกลางคำ
 const keepLines = (s, n) => String(s ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const addLog = (env, d, title, cost = 0) => env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log',?,'done',?,?)").bind(d.id, d.user_id, clip(title, 300), cost, Date.now()).run();
 const say = (env, uid, thread, who, kind, body, data = null, chatId = null) => env.DB.prepare('INSERT INTO dex_msgs (user_id,dex_id,who,kind,body,data,chat_id,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
