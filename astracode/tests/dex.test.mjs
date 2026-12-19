@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addPlan, addModel, fakeModel, sha } from './helpers.mjs';
-import { checkSite, parseReply, safeUrl } from '../src/dex.js';
+import { brief, checkSite, cronDex, parseReply, safeUrl } from '../src/dex.js';
 
 const page = (links, status = 200) => ({ ok: status < 400, status, headers: new Map([['content-type', 'text/html']]), text: async () => `<title>Field</title><form></form>${links.map(l => `<a href="${l}">x</a>`).join('')}` });
 const site = map => async u => { const s = map[u.pathname]; return s === undefined ? { ok: false, status: 404 } : typeof s === 'number' ? { ok: s < 400, status: s } : s; };
@@ -217,4 +217,24 @@ test('a Dex asks to use a computer, runs only after approval, and the result com
   await v1('done', { id: got.id, stopped: true, final: 'stopped' });
   assert.equal(t.DB.raw.prepare('SELECT status FROM dex_runs WHERE id=?').get(got.id).status, 'stopped');
   assert.match(t.DB.raw.prepare("SELECT body FROM dex_msgs WHERE kind='report' ORDER BY id DESC").get().body, /^Stopped by you|Stopped on My computer/);
+});
+
+test('computer run reports use the Summary line or the first paragraph, and drop leading search dots', () => {
+  assert.equal(brief('Ran checks.\n\n- **git** failed in /work\n\nSummary: Added a 3-question FAQ to index.html. Checks pass.'), 'Added a 3-question FAQ to index.html. Checks pass.');
+  assert.equal(brief('Fixed the link.\n\n- detail one\n- detail two'), 'Fixed the link.');
+  const long = brief('word '.repeat(200)); assert.ok(long.length <= 321 && long.endsWith('…') && !/wor…$/.test(long));
+  assert.equal(parseReply('... ... Research done.\n```dex\n{"cards":[]}\n```').summary, 'Research done.');
+});
+
+test('a hand-off from a scheduled run starts the receiver right away instead of waiting for the hourly cron', async tt => {
+  const replies = ['Found the cause.\n```dex\n{"cards":[],"handoff":{"to":"Repo keeper","task":"Fix the footer link"}}\n```', 'Fixed.\n```dex\n{"cards":[]}\n```'];
+  const { t, u } = await setup(tt, () => replies.shift() || 'ok\n```dex\n[]\n```');
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const res = (await j('/api/dex', { method: 'POST', body: { name: 'Researcher', role: 'research', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
+  const repo = (await j('/api/dex', { method: 'POST', body: { name: 'Repo keeper', role: 'repo', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
+  t.DB.raw.prepare('UPDATE dexes SET last_run=NULL WHERE id=?').run(res); t.DB.raw.prepare('UPDATE dexes SET last_run=? WHERE id=?').run(Date.now(), repo);
+  await cronDex(t.env);
+  const task = t.DB.raw.prepare("SELECT status, report FROM dex_items WHERE kind='task' AND dex_id=?").get(repo);
+  assert.equal(task.status, 'done'); assert.match(task.report, /Fixed/);
 });

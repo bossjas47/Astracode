@@ -78,6 +78,7 @@ aside .wide{margin:3px 0}
 .mark img.bot{display:block;object-fit:cover}
 .mark:has(img.bot){outline:2px solid var(--tone);outline-offset:-2px}
 .run{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.full{margin-top:6px}.full summary{cursor:pointer;color:var(--muted);font-size:13px}.full>div,.full>p{margin-top:6px}
 .files{font:12px/1.5 ui-monospace,monospace;color:var(--muted);margin-top:6px;word-break:break-all}
 .machine{display:grid;grid-template-columns:auto 1fr minmax(0,220px);gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .machine select{width:100%}
@@ -363,7 +364,7 @@ PAGES.dex = async function dexPage() {
       return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.report || c.status)}</small>` : ''}`); }
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
-    if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
+    if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
     return post(by, m.at, text(m.body));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };

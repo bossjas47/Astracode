@@ -641,7 +641,7 @@ async function dexPoll() {
   const run = dexRun = x.run, sid = 'dex' + run.id;
   let ok = false, final = '';
   try {
-    await runTask({ sid, text: `[OpenDex · ${run.dex}] งานที่ผู้ใช้อนุมัติบนเว็บแล้ว ผู้ใช้ไม่ได้นั่งดูอยู่ ทำให้เสร็จแล้วสรุปสั้นๆ ว่าทำอะไรไปและไฟล์ไหนเปลี่ยน\n\n${run.task}`, model: run.model || 'claude-sonnet-5.5-pure', mode: 'auto', style: 'code', slot: 'dex', preApproved: true, maxRounds: 80, notify: false }, null);
+    await runTask({ sid, text: `[OpenDex · ${run.dex}] งานที่ผู้ใช้อนุมัติบนเว็บแล้ว ผู้ใช้ไม่ได้นั่งดูอยู่ ทำให้เสร็จ แล้วปิดท้ายคำตอบด้วยบรรทัดเดียวที่ขึ้นต้นว่า "Summary:" บอกเป็นภาษาง่ายๆ 1-2 ประโยคว่าแก้อะไรและใช้ได้ไหม\n\n${run.task}`, model: run.model || 'claude-sonnet-5.5-pure', mode: 'auto', style: 'code', slot: 'dex', preApproved: true, maxRounds: 80, notify: false }, null);
     const a = agents.get(sid); final = a?.messages.filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content || ''; ok = !run.stopped && !!final;
   } catch (e) { final = e.message; }
   const a = agents.get(sid), changed = a?.ws?.changed?.() || [];

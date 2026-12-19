@@ -83,6 +83,7 @@ export async function checkSite(url, f = get) {
 
 // ---------- การ์ด บันทึก และข้อความ ----------
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const short = (s, n) => { const t = clip(s, 2000); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; }; // ตัดที่ช่องว่าง ไม่ตัดกลางคำ
 const keepLines = (s, n) => String(s ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const addLog = (env, d, title, cost = 0) => env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log',?,'done',?,?)").bind(d.id, d.user_id, clip(title, 300), cost, Date.now()).run();
 const say = (env, uid, thread, who, kind, body, data = null, chatId = null) => env.DB.prepare('INSERT INTO dex_msgs (user_id,dex_id,who,kind,body,data,chat_id,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
@@ -225,7 +226,7 @@ async function makePlan(env, d, u, p, x) {
   const job = await env.DB.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,?,?,?,'planned',?) RETURNING *").bind(u.id, d.id, x.thread, p.title || clip(x.text, 80) || 'Team job', clip(x.text, 2000), Math.max(1, d.budget), now).first();
   for (const s of p.plan) {
     const who = byName(team.filter(t => t.active && t.id !== d.id), s.to) || d;
-    await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at) VALUES (?,?,'task',?,?,'planned',?,?,?,?,?)").bind(who.id, u.id, clip(s.task, 90), s.task, job.id, d.id, x.thread, s.est, now).run();
+    await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at) VALUES (?,?,'task',?,?,'planned',?,?,?,?,?)").bind(who.id, u.id, short(s.task, 120), s.task, job.id, d.id, x.thread, s.est, now).run();
   }
   await say(env, u.id, x.thread, d.id, 'plan', job.title, { job_id: job.id });
   return job.id;
@@ -238,8 +239,9 @@ async function handoff(env, d, u, h, x) {
   if (x.task_id && !x.job_id) await env.DB.prepare('UPDATE dex_items SET job_id=? WHERE id=?').bind(job.id, x.task_id).run(); // งานต้นทางอยู่ใน job เดียวกัน ตัวรับจึงเห็นผลของมัน
   if (job.hops >= JOB_HOPS) { await say(env, u.id, x.thread, d.id, 'note', `This job has already passed between Dexes ${JOB_HOPS} times, so I stopped instead of handing it to ${to.name}.`); return null; }
   await env.DB.prepare('UPDATE dex_jobs SET hops=hops+1 WHERE id=?').bind(job.id).run();
-  const t = await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,created_at) VALUES (?,?,'task',?,?,'queued',?,?,?,?) RETURNING id").bind(to.id, u.id, clip(h.task, 90), h.task, job.id, d.id, x.thread, Date.now()).first();
+  const t = await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,created_at) VALUES (?,?,'task',?,?,'queued',?,?,?,?) RETURNING id").bind(to.id, u.id, short(h.task, 120), h.task, job.id, d.id, x.thread, Date.now()).first();
   await say(env, u.id, x.thread, d.id, 'handoff', h.task, { from: d.id, to: to.id, item_id: t.id });
+  if (!x.task_id) await kick(env, u.id).catch(() => {}); // ส่งต่อจากรอบ cron (ไม่ได้อยู่ในคิว) = ไม่มีตัวรันคิว: ปลุกเลย · ในคิวอยู่แล้ว drain หยิบต่อเอง
   return t.id;
 }
 
@@ -327,7 +329,6 @@ export async function cronDex(env, now = Date.now()) {
 
 // ---------- ใช้เครื่อง: Kyber Cloud (โปรเจกต์ในโหมด Code) หรือแอปเดสก์ท็อป (โฟลเดอร์ที่ผู้ใช้เลือกในแอป) ----------
 // Dex ขอได้ครั้งละงาน · ทุกงานรออนุมัติ (การ์ดที่ approval_id ติดลบ = id ของ dex_runs) · ผลกลับเข้าเธรดของ Dex
-const short = (s, n) => { const t = clip(s, 500); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; };
 const PLACES = { cloud: 'Kyber Cloud', desktop: 'My computer' };
 const parseMc = s => { try { const o = JSON.parse(s || 'null'); return o && PLACES[o.place] ? o : null; } catch { return null; } };
 async function machineOf(env, d) {
@@ -344,12 +345,20 @@ async function askComputer(env, d, u, mc, task, thread) {
   return !!id;
 }
 const runOut = r => ({ id: r.id, dex_id: r.dex_id, place: r.place, project_id: r.project_id, task: r.task, status: r.status, final: r.final, changed: (() => { try { return JSON.parse(r.changed || '[]'); } catch { return []; } })(), at: r.created_at, started_at: r.started_at, done_at: r.done_at });
+// สรุปสั้นของงานบนเครื่องสำหรับเธรด: บรรทัด "Summary:" ที่ขอไว้ ไม่มีก็ย่อหน้าแรก (รายงานเต็มอยู่ใน dex_runs.final)
+export function brief(s, n = 320) {
+  const raw = String(s || '').replace(/```[\s\S]*?```/g, ''), m = raw.match(/(?:^|\n)\s*\**(?:Summary|สรุป)\**\s*[:：]\s*(.+)/i);
+  const t = (m ? m[1] : raw.split(/\n\s*\n|\n\s*[-•*]\s/)[0]).replace(/[*`#>_]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('。'));
+  return end > n / 2 ? cut.slice(0, end + 1) : short(t, n);
+}
 export async function finishRun(env, run, ok, final, changed = []) {
   const now = Date.now(), st = ok === 'stopped' ? 'stopped' : ok ? 'done' : 'failed';
   if (!await env.DB.prepare("UPDATE dex_runs SET status=?, final=?, changed=?, done_at=? WHERE id=? AND status IN ('queued','running') RETURNING id").bind(st, keepLines(final, 8000), JSON.stringify(changed.slice(0, 200).map(String)), now, run.id).first()) return false;
   const d = await env.DB.prepare('SELECT * FROM dexes WHERE id=?').bind(run.dex_id).first(); if (!d) return true;
   const where = PLACES[run.place], n = changed.length;
-  await say(env, run.user_id, run.thread, d.id, 'report', `${st === 'done' ? 'Finished on' : st === 'stopped' ? 'Stopped on' : 'Failed on'} ${where}${n ? ` · ${n} file${n > 1 ? 's' : ''} changed` : ''}. ${clip(final, 1500)}`, { run_id: run.id });
+  await say(env, run.user_id, run.thread, d.id, 'report', `${st === 'done' ? 'Finished on' : st === 'stopped' ? 'Stopped on' : 'Failed on'} ${where}${n ? ` · ${n} file${n > 1 ? 's' : ''} changed` : ''}. ${brief(final)}`, { run_id: run.id });
   await addLog(env, d, `${st === 'done' ? 'Finished' : st === 'stopped' ? 'Stopped' : 'Failed'} on ${where}: ${clip(run.task, 80)}`);
   if (st !== 'stopped') await sendPush(env, run.user_id, { title: `${d.name} ${st === 'done' ? 'finished' : 'failed'} on ${where}`, body: clip(final, 140), url: '/dex' }).catch(() => {});
   return true;
@@ -368,7 +377,7 @@ export async function syncRuns(env, uid = null) {
 async function startRun(env, u, d, run) {
   if (run.place === 'cloud') {
     const { cloudApi } = await import('./cloud.js');
-    const r = await cloudApi(new Request('https://internal/api/cloud-agent', { method: 'POST', body: JSON.stringify({ project_id: run.project_id, prompt: `[OpenDex · ${d.name}] ${run.task}`, model_id: +d.model || undefined }) }), env, u, '/api/cloud-agent', 'POST');
+    const r = await cloudApi(new Request('https://internal/api/cloud-agent', { method: 'POST', body: JSON.stringify({ project_id: run.project_id, prompt: `[OpenDex · ${d.name}] ${run.task}\n\nThe user is not watching and may not be technical. End your final reply with one line that starts with "Summary:" and says in one or two plain sentences what you changed and whether it works.`, model_id: +d.model || undefined }) }), env, u, '/api/cloud-agent', 'POST');
     const x = await r.json().catch(() => ({}));
     if (!r.ok) return { error: x.error || 'Kyber Cloud did not start', status: r.status };
     await env.DB.prepare("UPDATE dex_runs SET status='running', cloud_job=?, started_at=? WHERE id=?").bind(x.id, Date.now(), run.id).run();
@@ -446,7 +455,7 @@ async function jobsOf(env, uid, where = 'user_id=? ORDER BY id DESC LIMIT 8', ..
   return jobs;
 }
 const newTask = (env, d, uid, text, o = {}) => env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,next,status,from_dex,thread,job_id,created_at) VALUES (?,?,'task',?,?,?,'queued',?,?,?,?) RETURNING id")
-  .bind(d.id, uid, clip(o.title || text, 90), text, o.card ? String(o.card) : null, o.from ?? 0, o.thread || d.id, o.job || null, Date.now()).first();
+  .bind(d.id, uid, short(o.title || text, 120), text, o.card ? String(o.card) : null, o.from ?? 0, o.thread || d.id, o.job || null, Date.now()).first();
 // ผลของการสั่งงาน: ไม่มี DO = ทำเสร็จในคำขอนี้แล้ว จึงคืนสถานะจริง · มี DO = คืน queued ให้หน้าเว็บคอยดู
 async function started(env, u, id) {
   await kick(env, u.id);
