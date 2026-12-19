@@ -153,6 +153,28 @@ async function plansPage() {
       ${sp ? '' : '<p class="muted k7-hint">แตะ "ซื้อแพ็กนี้" เพื่อชำระเงิน</p>'}</div>`; };
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
+    if (tab === 'plan' && p) { // หน้าจ่ายเงินของแพลนที่เลือก (ตาม design/mockups/kyber-4/checkout.html) · id ของฟอร์มและปุ่มคงเดิม
+      const renew = renewSub && renewSub.plan_id === p.id, len = period === 'year' ? '1 year' : (p.days || 30) === 30 ? '1 month' : (p.days || 30) + ' days';
+      page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b k4c"><a class="k4c-back" href="/plans" data-back>${k4i('arrow', 'icon flip')}Plans and top-up</a>
+        <h1>${renew ? 'Renew' : 'Pay for'} <em>${esc(p.name)}</em></h1>
+        <ol class="k4c-steps" aria-label="Payment steps"><li aria-current="step"><span>1</span>Transfer</li><li><span>2</span>Upload slip</li><li><span>3</span>Done</li></ol>
+        <div class="k4c-grid" id="pay"><div class="k4c-main">${total > 0 ? `
+          ${me.balance >= total ? `<section class="k4c-card k4c-wal"><div><h2>Pay with Wallet</h2><p>Balance ฿${baht(me.balance)}. The plan starts right away.</p></div><button class="k-btn primary" id="wpay">Pay ฿${baht(total)} with Wallet</button></section>` : ''}
+          <section class="k4c-card"><h2><span class="num">1</span>Scan and transfer</h2><div class="k4c-scan"><div class="k4-qr">${qr(total)}</div>
+            <div class="k4c-info"><p class="exact"><span>Transfer exactly</span><b>฿${baht(total)}</b><button type="button" class="k4c-copy" data-cp="${total}">Copy</button></p>
+            <p class="rule"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg>The amount must match to the baht. Scan with any Thai banking app.</p></div></div></section>
+          <section class="k4c-card"><h2><span class="num">2</span>Upload your slip</h2>${slipForm('Send slip')}<ul class="k4c-rules"><li>Upload within 15 minutes of the transfer.</li><li>Each slip works once.</li></ul></section>`
+          : `<section class="k4c-card"><h2>Nothing to pay</h2><p>Your coupon covers this plan.</p><button class="k-btn primary" id="free">Activate free plan with coupon</button></section>`}</div>
+          <aside class="k4c-card k4c-order"><h2>Order</h2>
+            ${renew ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : ''}
+            <dl><div><dt>${esc(p.name)}</dt><dd>${len}</dd></div><div><dt>Price</dt><dd>${fmtPlanPrice(priceOf(p))}</dd></div>${coupon?.discount ? `<div><dt>Coupon ${esc(coupon.code)}</dt><dd>−${fmtPlanPrice(coupon.discount)}</dd></div>` : ''}<div class="tot"><dt>Total</dt><dd class="price">${fmtPlanPrice(total)}</dd></div></dl>
+            ${getCur() === 'USD' && total > 0 ? `<p class="k4c-fine">You pay in baht. PromptPay transfer amount: ฿${baht(total)}</p>` : ''}
+            ${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
+            <form id="cf" class="k4c-coupon"><input name="code" placeholder="Coupon code" aria-label="Coupon code" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">Apply</button></form>
+            <div class="err" id="ce"></div>${curSegHTML()}</aside></div>
+        ${footer()}</div>`);
+      app.querySelector('[data-back]').onclick = e => { e.preventDefault(); sel = null; coupon = null; draw(); scrollTo(0, 0); };
+    } else
     page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b"><section class="shop-hero"><h1>Plans and top-up</h1>
       <dl class="k4b-sum"><div><dt>Current plan</dt><dd>${esc(me.plan.name)}</dd>${me.plan.expires ? `<p>Expires ${when(me.plan.expires)}</p>` : ''}</div>
         ${me.usage ? `<div><dt>Limit used</dt><dd>${Math.round(+me.usage.pctWeek || 0)}%</dd><div class="meter" role="img" aria-label="${Math.round(+me.usage.pctWeek || 0)} percent of the monthly limit used"><i style="width:${Math.min(100, Math.max(0, +me.usage.pctWeek || 0))}%"></i></div>${me.usage.resetWeek ? `<p>Resets ${when(me.usage.resetWeek)}</p>` : ''}</div>` : ''}
@@ -183,7 +205,7 @@ async function plansPage() {
     app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); draw(); });
     app.querySelectorAll('[data-aud]').forEach(b => b.onclick = () => { aud = b.dataset.aud; sel = null; coupon = null; draw(); });
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { period = b.dataset.per; coupon = null; if (sel && !plans.find(x => x.id === sel)?.price_year && period === 'year') sel = null; draw(); });
-    app.querySelectorAll('[data-plan]').forEach(t => t.onclick = () => { sel = +t.dataset.plan; coupon = null; draw(); $('#pay')?.scrollIntoView({ behavior: 'smooth' }); });
+    app.querySelectorAll('[data-plan]').forEach(t => t.onclick = () => { sel = +t.dataset.plan; coupon = null; draw(); scrollTo(0, 0); });
     $('#cf')?.addEventListener('submit', async e => {
       e.preventDefault(); const code = new FormData(e.target).get('code').trim();
       if (!code) { coupon = null; return draw(); }
@@ -226,7 +248,7 @@ async function plansPage() {
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
   if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period } }); draw(); } catch (x) { toast(x.message, 'bad'); }
-  if ((cq || wantPlan) && sel && tab === 'plan') $('#pay')?.scrollIntoView({ block: 'center' }); // ลิงก์ต่ออายุ: เลื่อนไปที่ช่องจ่ายเงินเลย แม้โค้ดหมดอายุแล้ว (เดิมโค้ดใช้ไม่ได้ = ค้างอยู่บนสุดของหน้า)
+  if ((cq || wantPlan) && sel && tab === 'plan') scrollTo(0, 0); // ลิงก์ต่ออายุ: เลื่อนไปที่ช่องจ่ายเงินเลย แม้โค้ดหมดอายุแล้ว (เดิมโค้ดใช้ไม่ได้ = ค้างอยู่บนสุดของหน้า)
 }
 
 
