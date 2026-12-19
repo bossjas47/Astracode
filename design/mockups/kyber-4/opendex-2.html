@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfbf8">
+<title>OpenDex Studio · Kyber</title>
+<style>
+/* Base and shared controls */
+:root {
+  color-scheme: light;
+  --paper: #fdfcf9;
+  --ink: #191a18;
+  --body: #464743;
+  --muted: #62635e;
+  --line: #e3e2dc;
+  --line-hi: #d8d8d3;
+  --surface: #fff;
+  --wash: #f5f4ef;
+  --accent: #c3441e;
+  --sun: #ee5a27;
+  --green: #237353;
+  --nav: rgba(253, 252, 249, 0.85);
+  --serif: "Newsreader", "Times New Roman", Times, serif;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --depth: 0 12px 48px -22px rgba(42, 35, 21, 0.16), 0 2px 7px rgba(35, 32, 16, 0.035);
+  --btn-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 2px 4px rgba(30, 28, 20, 0.075);
+  --width: 1248px;
+  --bar: 80px;
+  --space: clamp(76px, 8vw, 122px);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171817;
+  --ink: #fcfaf4;
+  --body: #d4d4ce;
+  --muted: #acaca7;
+  --line: #383a37;
+  --line-hi: #454844;
+  --surface: #21221f;
+  --wash: #1d1f1d;
+  --accent: #ff885d;
+  --sun: #ff7543;
+  --green: #79d5a7;
+  --nav: rgba(23, 24, 23, 0.85);
+  --depth: 0 15px 54px -20px rgba(0, 0, 0, 0.55);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);letter-spacing:-.014em;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;border:none;background:none;min-width:0}
+button,.row{display:flex;align-items:center;gap:9px}
+button{cursor:pointer;padding:8px;border-radius:9px;text-align:left;justify-content:center;line-height:1.4;transition:background .15s}
+button:hover,summary:hover{background:var(--wash);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:29px;height:29px;stroke:none}
+.grow,main,#thread,#scroll,.history{flex:1;min-width:0;min-height:0}
+.col,main,#thread,aside{display:flex;flex-direction:column;min-height:0}
+small,.small,summary{font-size:12px;color:var(--muted);font-weight:400}
+strong,b{font-weight:600}
+.accent,.on{color:var(--accent)}
+.on,#lists .active{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+.pill,.chip,.primary{border:1px solid var(--line);border-radius:30px;padding:7px 13px;font-size:13px;font-weight:500}
+.primary{background:var(--ink);color:var(--paper);border-color:transparent}
+.primary:hover{background:var(--accent);color:var(--paper)}
+main{container-type:inline-size}
+aside{width:257px;background:var(--wash);border-right:1px solid var(--line);padding:0 14px;flex:none;font-size:13px}
+aside button:hover,#lists>div:hover{background:var(--line)}
+header,.brand{height:66px;flex:none}
+.brand{padding:0 4px;gap:2px}
+.brand b{font-size:21px;letter-spacing:-.055em;margin-left:7px}
+.switch{background:var(--line);padding:3px;border-radius:11px;gap:2px;margin:7px 1px 16px}
+.switch button{flex:1;font-weight:500;padding:6px}
+.switch .chosen,.new{background:var(--surface);box-shadow:0 1px 4px #0000000d}
+nav button,.menu button,.wide{justify-content:flex-start;width:100%;gap:12px;padding:10px 11px;font-weight:500}
+.new{border:1px solid var(--line);margin-bottom:5px}
+.new svg{color:var(--accent)}
+.history,#scroll,#screen,.menu{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}
+.history{margin:13px 0 0;border-top:1px solid var(--line)}
+#lists h4{margin:17px 9px 6px;color:var(--muted);font-size:12px;font-weight:500;height:24px}
+#lists h4 svg,small svg,.chip svg,.small svg,summary svg{width:15px;height:15px}
+#lists>div{border-radius:9px;gap:0}
+#account{border-top:1px solid var(--line);border-radius:0;padding:15px 4px;margin-top:8px}
+.avatar{display:grid;place-items:center;border-radius:50%;background:#eadccb;color:#664b39;width:35px;height:35px;font-weight:600}
+header{padding:0 24px;border-bottom:1px solid var(--line);font-size:13px}
+header .model{font-size:15px;font-weight:600}
+#expand,.collapsed aside{display:none}
+.collapsed #expand{display:flex}
+#scroll{padding:40px 26px 90px}
+.wrap{max-width:820px;margin:auto;overflow-wrap:anywhere}
+h1{font:500 40px/1.1 var(--serif);letter-spacing:-.04em;margin:8px 0}
+h2{font-size:17px;letter-spacing:-.03em;margin:6px 0}
+h3{font-size:14px;margin:0}
+body{height:auto;min-height:100dvh;overflow:auto}
+aside{height:100dvh;position:sticky;top:0;overflow:auto;width:240px}
+nav a{display:block;padding:7px 12px;border-radius:9px;font-weight:500}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--accent);background:var(--wash)}
+nav small{display:block;margin:18px 12px 6px}
+main{container-type:normal}
+header{position:sticky;top:0;background:var(--paper);z-index:2}
+.wrap{width:100%;max-width:980px;margin:0 auto;padding:44px 34px 92px}
+p{color:var(--muted);margin:5px 0 20px}
+.grid,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+article{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:21px;box-shadow:var(--depth);min-width:0}
+article>h2:first-child{margin:0 0 15px}
+article.full{grid-column:1/-1}
+label{display:block;font-size:13px;font-weight:500;margin-bottom:14px}
+input:not([type=checkbox]),textarea,select,pre{margin-top:5px;display:block;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:10px 12px;resize:vertical}
+textarea,pre,code{font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+pre{padding:16px;background:var(--wash);border:none}
+.actions,.entry{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.actions{margin-top:14px}
+.entry{border-top:1px solid var(--line);padding:13px 0}
+.entry>span:first-child{flex:1;min-width:110px}
+.entry small{display:block;margin-top:3px}
+input{accent-color:var(--green)}
+.tag{color:var(--green);background:#2373530e;font-size:12px;padding:4px 9px;border-radius:25px;font-weight:500}
+.bot{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#347469;color:white;font:26px var(--serif);flex:none}
+.intro{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+.intro p{margin:0}
+.eyebrow{font:11px var(--mono);color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+#jump{display:none}
+details{border-top:1px solid var(--line);padding:13px 0}
+summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:14px;margin-bottom:8px}
+header .bot{width:31px;height:31px;border-radius:10px;font-size:19px}
+@media(max-width:940px){aside{display:none}#jump{display:block;margin:0;width:auto;max-width:43%}.grid{grid-template-columns:minmax(0,1fr)}.wrap{padding:28px 16px 72px}header{padding:0 14px}header small,header .pill{display:none}}
+@media(max-width:520px){h1{font-size:32px}.intro{gap:11px}.fields{display:block}article{padding:16px}input,textarea,select{font-size:16px}header{gap:5px!important}.intro .bot{width:40px;height:40px}}
+</style></head><body>
+<svg aria-hidden="true" style="display:none">
+    <symbol id="mark" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>
+    </symbol>
+</svg>
+<aside><div class="brand row"><svg class="logo"><use href="#mark"/></svg><b>Kyber</b></div><nav></nav></aside>
+<main><header class="row"><span class="bot">✦</span><b>Piper</b><small> / OpenDex</small><span class="grow"></span><select id="jump" aria-label="Section"></select><small>Draft · v8</small><a class="pill" href="#test">Test</a><button class="primary">Save draft</button></header><div class="wrap"></div></main>
+<script>
+const $=s=>document.querySelector(s), pages={}, jump=$('#jump')
+function group(s){$('nav').innerHTML+='<small>'+s+'</small>'}
+function page(id,name,title,subtitle,body){
+ $('nav').innerHTML+='<a href="#'+id+'">'+name+'</a>'
+ jump.add(new Option(name,id))
+ pages[id]='<div class="intro"><div><span class="eyebrow">OpenDex &nbsp; / &nbsp; '+name+'</span><h1>'+title+'</h1><p>'+subtitle+'</p></div></div><div class="grid">'+body+'</div>'
+}
+const box=(title,body,full=false)=>'<article class="'+(full?'full':'')+'"><h2>'+title+'</h2>'+body+'</article>',
+field=(s,v='')=>'<label>'+s+'<input value="'+v+'"></label>',
+pick=(s,v)=>'<label>'+s+'<select>'+v.split('|').map(x=>'<option>'+x+'</option>').join('')+'</select></label>',
+area=(s,v,n=4)=>'<label>'+s+'<textarea rows="'+n+'">'+v+'</textarea></label>',
+pair=(a,b)=>'<div class="fields">'+a+b+'</div>',
+tag=x=>'<span class="tag">'+x+'</span>',
+entry=(s,d='',a='')=>'<div class="entry"><span><b>'+s+'</b><small>'+d+'</small></span>'+a+'</div>',
+check=(s,d='',on=true)=>entry(s,d,'<input type="checkbox" aria-label="'+s+'" '+(on?'checked':'')+'>'),
+note=s=>'<p>'+s+'</p>',pre=s=>'<pre>'+s+'</pre>',
+btn=(s,id='',c='pill')=>id?'<a class="'+c+'" href="#'+id+'">'+s+'</a>':'<button class="'+c+'">'+s+'</button>',
+act=(s,id='',extra='')=>'<div class="actions">'+btn(s,id,'primary')+extra+'</div>',
+detail=(s,b,open=false)=>'<details '+(open?'open':'')+'><summary>'+s+'</summary>'+b+'</details>',
+bot=(g,c='#347469')=>'<span class="bot" style="background:'+c+'">'+g+'</span>'
+group('Create')
+const templates=[
+['Price tracker','shop.example/kit','Product URL · USD · .price · 5% drop','3 hours','✦','#347469'],
+['Competitor watch','rival.example','Page URL · #plans','6 hours','◎','#526697'],
+['Daily news brief','Battery technology','Topic · English · Web search','Daily','☼','#b55031',1],
+['Site caretaker','studio.example','Public website URL','Hourly','⌂','#926731'],
+['Inbox triage','Support','Gmail · Folder · Draft only','3 hours','✉','#855890',1],
+['GitHub releases','field/kit','Repository · Release or tag','Hourly','⑂','#386f87'],
+['Social mentions','Field Goods','Brand · Social search connector','6 hours','＠','#a54e6b',1]]
+page('templates','Templates','Start with a job','Choose a starting point. Review the schedule and connections before activating.',
+box('Find a template',pair(field('Search',''),pick('Run type','All templates|Code only|Uses a model'))+btn('Import Dex card','share'),true)+templates.map(([name,val,desc,time,g,c,m])=>box(name,'<div class="row">'+bot(g,c)+tag(m?'Model turn':'0 model units')+'<small>'+time+'</small></div>'+note(desc)+detail('Set up '+name,field(desc.split(' · ')[0],val)+(name==='Price tracker'?pair(field('Currency','USD'),field('Drop %','5'))+field('Selector','.price'):name==='Competitor watch'?field('Selector','#plans'):name==='GitHub releases'?pick('Watch','Release|Tag')+check('Include prereleases','',false):m?pick('Connection',name==='Inbox triage'?'Gmail · Connected':name==='Social mentions'?'Connect account|Social search':'Web search')+field('Language','English'):'')+note('Daily budget 30 · Editable after creation')+act('Use template','profile'),name==='Price tracker'))).join(''))
+page('profile','Identity','Make Piper yours','A careful researcher for the Field Goods team.',
+box('Profile','<div class="row">'+bot('✦')+bot('◈','#526697')+bot('☼','#b55031')+bot('✎','#855890')+'</div>'+act('Upload image','',btn('Remove'))+note('PNG, JPEG or WebP · 1 MB maximum')+pair(field('Name','Piper'),pick('Role','Research|Lead|Site|Repo|Inbox|Design|Release|Custom'))+pair(pick('Glyph','✦ Spark|Code|Book|Bolt|Photo|Web|Feather'),pick('Colour','Pine · #347469|Blue|Plum|Rust|Gold|Ocean|Rose'))+area('Goal','Track the Field Kit price and explain important changes.',3))+
+box('Voice',area('Personality','A curious editor who checks every number twice.',3)+pair(pick('Language','English|Thai|Auto'),field('Tone','Concise'))+pick('Output format','Markdown|Text|JSON')+entry('Reply preview','Today · 09:15',tag('Piper'))+note('The Field Kit is down 8% to $92. That saves $8 per kit.')+act('Edit prompt','prompt',btn('Test draft','test'))))
+group('Piper · Studio')
+page('prompt','System prompt','Give Piper direction','Personal instructions follow locked Kyber safeguards. They cannot grant tool access.',
+box('Custom system prompt',area('Instructions','Quote the old price.\nLead with the biggest change.\nUse short sentences.\nCite the product page.',9)+act('Preview','prompt',btn('Reset to default')))+
+box('Final prompt preview',entry('Kyber platform','Safety, plan limits, budget and approval checks',tag('Locked'))+pre('&lt;dex_preferences&gt;\n{\n "personality": "Curious editor",\n "custom": "Quote the old price.",\n "language": "en",\n "tone": "concise",\n "format": "markdown"\n}\n&lt;/dex_preferences&gt;')+detail('User turn · untrusted context',pre('[OpenDex · Piper]\nGoal: Track the Field Kit price.\nMemory: Use USD.\nInput: Compare the two prices.\nReturn report and dex block. '),true)+note('Illustrative excerpt · Private platform instructions stay hidden.')))
+page('runtime','Model & schedule','When Piper works','Schedule code checks independently from the model used for requested tasks.',
+box('Model',pick('Model','Auto|Gemini|ChatGPT')+pick('Reasoning effort','Medium|Low|High|Default')+field('Temperature','0.4')+note('Omitted when the selected model does not support sampling.')+entry('Today’s usage','6.20 of 30 units',tag('23.80 left'))+field('Daily budget','30')+note('Resets at midnight in Bangkok. Tasks stop at the cap.'))+
+box('Schedule',check('Active')+check('Scheduled checks')+pick('Check every','3 hours|1 hour|6 hours|24 hours')+field('Morning brief · Bangkok','08:00')+entry('Price tracker','Next check at 12:00 · No model',btn('Edit','watch'))+pick('Computer','Off|My computer|Kyber Cloud')+note('Computer runs always need confirmation.')+act('Choose tools','tools')))
+const watchers=[
+['Price change','Product URL','https://shop.example/kit',field('Selector','.price')+pair(field('Currency','USD'),field('Threshold %','5'))+pick('Direction','Down|Up|Either'),'Field Kit · $100 → $92','Down 8% since the last alert'],
+['RSS / Atom','Feed URL','https://field.example/feed',field('Items to inspect','20'),'3 new posts','Field notes · A guide to repairs · Spring kit'],
+['GitHub release / tag','Repository','field/kit',pick('Track','Release|Tag')+check('Include prereleases','',false),'Field 2.4 published','Release notes available · GitHub connected'],
+['TLS expiry','Hostname','field.example',field('Days remaining','30, 14, 7, 1, 0')+check('Use managed certificate probe','Shares this hostname with the probe'),'Certificate expires in 6 days','Renew by 14 Jan · Without probe, reachability only'],
+['DNS records','Hostname','field.example',pick('Record type','MX|A|AAAA|CNAME|TXT|NS'),'Mail route changed','10 old.example → 20 new.example'],
+['Sitemap','Sitemap URL','https://field.example/sitemap.xml',field('Page limit','1000'),'3 added · 1 removed','/kits added · /offers removed'],
+['Response time','Page URL','https://field.example',pair(field('Slowdown ratio','1.5'),field('Minimum ms','500')),'310 → 820 ms','Two slow windows · Time to headers'],
+['Watched text','Page URL','https://field.example/terms',field('Selector','#terms')+field('Contains · optional','Returns'),'Return policy changed','30 days → 14 days']]
+page('watch','Watchers','Watch for a change','Open any check to configure it and inspect its finding. The first successful check sets a baseline.',
+watchers.map(([n,k,v,f,t,d],i)=>box(n,tag('Code only')+note(d)+detail('Configure check',field(k,v)+f+act('Test check','',btn('Use check')),i===0)+entry(t,d)+btn('View source')+' '+btn('Ask Piper','test'))).join(''))
+page('tools','Tools & knowledge','What Piper can use','Only selected tools are available. Review writes under Approval rules.',
+box('Tools',check('Web search','Read public sources')+check('Generate images','Uses image allowance',false)+check('Hand off tasks','Active teammates only',false)+check('Edit site preview','Publication needs approval',false)+entry('Slack','Field Goods · Connected',tag('Selected'))+check('Read channel')+check('Post message','Approval rules apply')+check('Gmail','Connect account',false)+act('Approval rules','rules'))+
+box('Knowledge files',entry('field-kit.md','12 KB · Markdown',btn('Remove'))+entry('prices.csv','4 KB · CSV',btn('Remove'))+act('Upload files')+note('Up to 10 text files · 256 KB each. Excerpts are sent to the model.')+entry('Catalog API','1 read · 1 write',btn('Manage','external'))+entry('Skills & plugins','3 skills selected',btn('Choose','library'))))
+page('library','Skills & plugins','Build a working library','Select up to three active skills. Plugin tools also need explicit permission.',
+box('Attached skills',check('Price check','My skill · contains:price')+entry('Price check','Edited yesterday',btn('Edit','skill'))+check('Visual work','Built-in · Design')+check('Coding discipline','Built-in',false)+check('Three.js','Built-in · Off in workspace',false)+check('Summarise releases','Market plugin')+act('New skill','skill'))+
+box('Installed plugins',check('Market','Directory · 1 skill · Slack')+check('Copy desk','AI plugin · 2 skills',false)+check('Field tools','My bundle · 2 skills · Catalog API',false)+entry('Data room','Missing connector',btn('Connect'))+act('Build bundle','bundle',btn('Install plugin'))))
+page('skill','Skill editor','Teach a repeatable skill','My skills / Price check',
+box('Skill details',field('Name','Price check')+field('Description','Compare prices in one currency.')+pick('Trigger','Contains text|Always')+field('Match text','price')+check('Enabled'))+
+box('Markdown',area('Instructions','## Compare prices\n- Verify the currency.\n- Show the original price.\n- Round to two decimal places.',7)+detail('Preview','<h3>Compare prices</h3><ul><li>Verify the currency.</li><li>Show the original price.</li><li>Round to two decimal places.</li></ul>',true)+act('Save skill','library',btn('Delete'))))
+page('bundle','Bundle editor','Package related skills','A bundle can include a connector and selected OpenAPI tools.',
+box('Field tools',field('Name','Field tools')+field('Slug','field-tools')+check('Price check')+check('Weekly recap')+check('Release notes','',false)+btn('Create skill','skill'))+
+box('Optional tools',pick('Connector','Slack · Field Goods|None')+check('Catalog · getQuote','GET /quotes/{sku}')+check('Catalog · createAlert','POST /alerts',false)+note('Installing this bundle grants no new permissions.')+act('Save bundle','library',btn('Remove'))))
+group('Permissions & events')
+page('rules','Approval rules','Decide what needs you','Workspace and personal denials take priority. Unmatched writes wait for review.',
+box('Active rules',entry('Never post publicly','Workspace · r2 · All tools',tag('Deny'))+entry('Allow Slack in #alerts','Piper · r1 · Private channel C42',btn('Edit'))+pick('Decision','Allow|Ask|Deny')+pick('Operation','Slack · Post message|Public post|Catalog · Create alert')+field('Destination','#alerts · C42')+note('Matched private channel · Field Goods')+act('Save rule','',btn('Delete')))+
+box('Decision history',entry('Posted to #alerts','09:32 · Auto-approved by r1 · v8',tag('Sent'))+entry('Publish update','09:20 · Blocked by workspace r2',tag('Denied'))+entry('Slack · #team','09:10 · No rule matched',tag('Waiting'))+pre('Field Kit now $92. Review the new price?')+check('Remember my decision','',false)+field('Note','Ask before posting to #team.')+act('Approve once','',btn('Reject')+btn('Memory','memory'))))
+page('memory','Memory','What Piper remembers','Notes guide replies. Only approval rules can authorize an action.',
+box('Saved notes',check('Use memory','3 of 20 notes')+entry('Quote prices in USD.','Manual · Today',btn('Edit'))+entry('Prefer #alerts for updates.','From approval · Yesterday',btn('Delete'))+entry('Avoid public launch drafts.','From rejection · 12 Dec',btn('Edit')))+
+box('Edit note',area('Note · 240 characters','Quote prices in USD.',5)+note('Deleting a note removes it from future prompts. Notes stay out of exports and version history.')+act('Save note','',btn('Delete')+btn('Add note'))))
+page('hooks','Inbound webhook','Wake Piper with an event','Each Dex has its own secret address. Rotate it to invalidate the old URL immediately.',
+box('Inbound URL',check('Enabled')+pre('https://kyber.example/hooks/dex/••••6H2')+detail('Rotate and reveal once',note('Update the sending service with both new values.')+field('New URL · example only','https://kyber.example/hooks/dex/DEMO')+field('Signing secret · example only','DEMO_ONLY')+act('Copy URL','',btn('Copy secret')+btn('Rotate')))+pick('Verification','GitHub HMAC SHA-256|Signed event|Secret URL only')+pick('On receipt','Run model task|Create card only')+area('Task instruction','Summarise the push. List affected products.',3)+act('Save webhook'))+
+box('Recent deliveries',note('64 KB maximum · 10/min per Dex · 60/min per user')+entry('GitHub push · run 17','09:32 · Signature verified',tag('Done'))+detail('View stored input',pre('{ "ref": "refs/heads/main",\n  "after": "e431c5a" }')+note('Private · Removed after 7 days'),true)+entry('Repeated delivery','09:31 · No task created',tag('Duplicate'))+entry('Payment received','08:47 · Daily cap reached',tag('Stopped'))+btn('Review budget','runtime')))
+page('access','API access','Connect a Kyber key','Grant each key only the permissions it needs for Piper.',
+box('Key permissions',pick('Existing API key','Reporting · …82df|Build service · …90aa')+['Read results','Run tasks & plans','Manage profile','Decide approvals','Subscribe to events'].map((x,i)=>check(x,'',i<2)).join('')+field('Daily key limit · units','20')+check('Allow wallet billing','Existing wallet limits apply',false)+act('Save access','',btn('Revoke')))+
+box('Audit log',entry('GET /v1/dex/42/tasks','Reporting · req_41 · 09:42',tag('200'))+entry('POST /v1/dex/42/tasks','Reporting · req_40 · 09:41',tag('202'))+entry('PATCH /v1/dex/42','Reporting · req_39 · 09:39',tag('403'))+note('60 requests per minute per key. Existing monthly budget and plan limits apply.')+act('API docs','docs',btn('Event delivery','events'))))
+page('events','Outbound events','Send signed updates','Send status changes to your service without sharing task inputs.',
+box('Subscription',field('HTTPS endpoint','https://events.example/kyber')+check('Task completed')+check('Task failed')+check('Job planned')+check('Job done or stopped','',false)+check('Card created or decided','',false)+check('Watcher changed')+act('Subscribe','',btn('Delete'))+detail('Signing secret',field('Shown once','DEMO_ONLY')+btn('Copy secret')+btn('Rotate')))+
+box('Delivery log',entry('task.done · evt_8','HTTP 204 · Attempt 2',tag('Delivered'))+entry('watch.changed · evt_7','HTTP 503 · Attempt 4',btn('Retry'))+pre('{ "id":"evt_8", "type":"task.done",\n  "dexId":42, "taskId":17,\n  "at":1800000000000 }')+btn('Verify signatures','docs')))
+page('external','Import API','Turn a spec into tools','Import OpenAPI 3.0 or 3.1 JSON. Review the destination before adding credentials.',
+box('Catalog API',field('Specification · 512 KB maximum','catalog.json')+btn('Choose file')+field('Confirmed server','https://catalog.example/v1')+pick('Authentication','Bearer token|API key header|None')+field('Encrypted credential','••••••••••')+act('Preview tools','',btn('Rotate credential')))+
+box('Select operations',check('GET /quotes/{sku}','getQuote · Read freely')+check('POST /alerts','createAlert · Approval gate')+check('DELETE /alerts/{id}','removeAlert · Approval gate',false)+entry('Skipped · uploadPhoto','Multipart bodies are unsupported')+note('10 second timeout · 256 KB response limit. Private destinations and redirects blocked.')+act('Attach tools','tools',btn('Disconnect'))))
+group('Review & share')
+page('test','Test draft','Try Piper before saving','Uses the unsaved draft. Reads may contact services. Writes are simulated.',
+box('Sample input',pick('Test mode','Model task · Billed|Code check · Free')+area('Message','The kit was $100. Check SKU F1 and alert the team if it dropped.',5)+entry('Available today','23.80 units remaining',tag('Auto'))+act('Run test')+detail('Prompt used',pre('&lt;dex_preferences&gt;\n{"custom":"Quote the old price.","tone":"concise","language":"en"}\n&lt;/dex_preferences&gt;\n[OpenDex · Piper]\nMemory: Quote prices in USD.\nInput: The kit was $100. Check SKU F1 and alert the team if it dropped.'),true))+
+box('Test result',entry('Completed','Medium effort · 2.1 s',tag('0.12 units'))+pre('Field Kit fell 8%, from $100 to $92.\nSource: Catalog · F1')+entry('01 · Catalog / getQuote','GET /quotes/F1 · 230 ms',tag('Read'))+entry('02 · Slack / post_message','#alerts · r1 would allow',tag('Simulated'))+note('No messages sent. No changes saved.')+act('Save draft','profile',btn('Edit prompt','prompt'))))
+page('versions','Version history','Review changes','Restoring an earlier configuration creates a new version. Current secrets stay private.',
+box('History',entry('v8 · Current','Mina · Today 09:42 · Budget',tag('Live'))+entry('v7 · Prompt update','Mina · Yesterday 17:20',btn('Compare'))+entry('v6 · Attach Market','Mina · 12 Dec',btn('Compare'))+entry('v5 · New profile','Mina · 10 Dec',btn('Compare')))+
+box('Restore v7',pair(pick('From','v8|v7'),pick('To','v7|v6|v5'))+pre('<span class="accent">− Daily budget  30</span>\n<span style="color:var(--green)">+ Daily budget  20</span>')+note('1 change · No missing resources. Memory, credentials and revoked permissions are excluded.')+detail('Confirm rollback',note('Piper will use 20 units per day starting with v9.')+act('Restore as v9','',btn('Cancel')),true)))
+page('share','Dex card','Share a starting point','Review the exact JSON before sharing. Files, credentials, notes and permissions stay private.',
+box('Export Piper',check('Include custom prompt','Check free text for private details.',false)+pre('{\n "schema": "kyber.dex/1",\n "config": {\n  "name": "Piper",\n  "role": "research",\n  "goal": "Track kit prices",\n  "budget": 30\n },\n "requires": [{"type":"connector",\n  "name":"Slack"}]\n}')+act('Download JSON','',btn('Share')+btn('Duplicate')))+
+box('Import or duplicate',btn('Choose JSON file')+field('New name','Piper copy')+entry('Valid Dex card','kyber.dex/1',tag('Paused'))+entry('Slack required','Choose a connection before activation',btn('Link','tools'))+note('Review permissions and create a new webhook after saving.')+act('Open draft','profile')))
+group('Workspace')
+page('workspace','Defaults','OpenDex workspace','Set starting values for new assistants and shared rules for everyone on your team.',
+box('New Dex defaults',pick('Model','Auto|Gemini|ChatGPT')+pick('Effort','Medium|Low|High')+entry('Workspace rules','Denials apply to every Dex',btn('Add rule','rules'))+check('Never post publicly','Deny · All connectors')+check('Ask before sending email','Ask · All send tools')+act('Save defaults'))+
+box('Global skills',check('Visual work','Enabled by default')+check('Coding discipline')+check('Three.js','Excluded from every Dex',false)+entry('API keys','Workspace creation permission')+check('Reporting · …82df','Allow creating new Dexes',false)+btn('Manage access','access')))
+page('docs','Developer docs','OpenDex API','Developers / OpenDex · v1',
+box('Send a task',note('Enable Read and Run on a Kyber key. Use a different idempotency key for each request.')+pre('POST /v1/dex/42/tasks\nAuthorization: Bearer $KYBER_KEY\nIdempotency-Key: kit-17\nContent-Type: application/json\n\n{"text":"Compare kits"}\n\n202  {"taskId":17,"status":"queued"}')+btn('Copy request')+pre('GET /v1/dex/42/tasks/17')+note('Poll for status, report and cost. A 429 response includes Retry-After.'))+
+box('Reference',entry('OpenAPI 3.1','/v1/dex/openapi.json',btn('Download spec'))+detail('Lead plans',pre('POST /v1/dex/1/plan\n{"text":"Review releases"}\nGET /v1/dex/1/tasks/18\nPOST /v1/dex/1/jobs/5/start\n{"cap":20}'),true)+detail('Decisions',pre('POST /v1/dex/42/cards/6/approve\n{}'))+detail('Signed events',note('Verify X-Dex-Signature with HMAC SHA-256 over timestamp, dot, event ID, dot and raw body. Reject timestamps outside five minutes and deduplicate event IDs.'),true)+btn('Import supported APIs','external')))
+function show(){
+ const id=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'profile'
+ $('.wrap').innerHTML=pages[id];jump.value=id
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id))
+ document.title=jump.selectedOptions[0].text+' · OpenDex'
+ window.scrollTo(0,0)
+}
+jump.onchange=()=>location.hash=jump.value
+window.onhashchange=show
+show()
+</script></body></html>
