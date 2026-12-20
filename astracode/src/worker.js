@@ -89,6 +89,7 @@ export default {
     const url = new URL(req.url), path = url.pathname, M = req.method; let r;
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
+    if (path.startsWith('/dex/replay/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexlive.js')).replayPage(env, path.slice(12)));
     if (path.startsWith('/dex/team/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexteam.js')).teamPage(env, path.slice(10)));
     if (path.startsWith('/hooks/dex/')) { // เว็บฮุกขาเข้าของ OpenDex: ไม่มีคุกกี้ ไม่มี CORS ไม่ redirect · ห้าม log path (มี token)
       try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }

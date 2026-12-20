@@ -43,7 +43,7 @@ const scalars = 'name goal glyph color role kind watch budget model every hour a
 const defaults = {
   personality: '', custom: '', tone: '', language: 'auto', format: 'text', effort: null, temperature: null,
   avatar: null, files: [], tools: [], connectors: [], skills: [], disabledSkills: [], rules: [], memoryEnabled: false,
-  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4, subEffort: null
+  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4, subEffort: null, retro: false
 };
 const encode = JSON.stringify;
 const unique = a => [...new Set(a)];
@@ -124,7 +124,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   if (!Object.hasOwn(ROLES, c.role)) fail('role');
   if (!['apps','url','github','watch'].includes(c.kind)) fail('kind');
   if (c.role === 'lead') { c.kind = 'apps'; c.scheduled = false; c.computer = null; }
-  for (const k of ['active','scheduled','memoryEnabled']) if (typeof c[k] !== 'boolean') fail(k);
+  for (const k of ['active','scheduled','memoryEnabled','retro']) if (typeof c[k] !== 'boolean') fail(k);
   if (c.kind === 'watch' && c.check?.type !== 'release' && !/^https:\/\//i.test(c.watch)) fail('watch');
   if (c.watch != null && (typeof c.watch !== 'string' || c.watch.length > 300)) fail('watch');
   if (c.every !== undefined && ![1,3,6,24].includes(c.every)) fail('every');
