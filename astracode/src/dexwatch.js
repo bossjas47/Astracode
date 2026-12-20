@@ -523,7 +523,7 @@ export function watchConfig(d) {
 }
 
 // The caller owns the busy timestamp. Guard every write in the same D1 batch.
-export async function runConfiguredWatch(env, d, u, state, busy, opt, unseal, alert) {
+export async function runConfiguredWatch(env, d, u, state, busy, opt, unseal, notify) {
   const { DB } = env, check = watchConfig(d);
   const release = () => DB.prepare('UPDATE dexes SET busy=NULL WHERE id=? AND user_id=? AND busy=?').bind(d.id,d.user_id,busy).run();
   try {
@@ -554,7 +554,7 @@ export async function runConfiguredWatch(env, d, u, state, busy, opt, unseal, al
     const batch = await DB.batch(statements);
     if (!batch.at(-1).meta.changes) { await release(); return { status:'stale', cards:0 }; }
     const cards = card ? batch[0].meta.changes : 0;
-    if (cards && card.sev === 'urgent') await alert(env,u.id,d.name + ' found something urgent',card.title).catch(() => {});
+    if (cards && card.sev === 'urgent') await notify(env,u.id,'finding',{ itemId: batch[0].meta.last_row_id, dexId: d.id, title: d.name + ' found something urgent', body: card.title });
     return { status, cards, log:result.log };
   } catch {
     await release();

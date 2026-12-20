@@ -405,7 +405,7 @@ const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 't
 const nav = () => {
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
   const path = curl().pathname, inCode = path.startsWith('/code');
-  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/dex" aria-label="Dex">${ic('sparkles', 'sm')}<span>Dex</span></a></div>
+  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/dex" aria-label="Dex" data-dex-mode>${ic('sparkles', 'sm')}<span>Dex</span></a></div>
     <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? 'New project' : 'New chat'}</span></a>
     ${inCode ? '' : sideQuick(false)}
     <div class="side-sec"><span>${inCode ? 'Projects' : 'Chats'}</span></div>
@@ -2007,6 +2007,10 @@ async function boot() {
       page(nav() + `<section class="hero"><h1>ปิดปรับปรุงชั่วคราว</h1><p>เรากำลังอัปเกรดระบบ กลับมาใหม่อีกสักครู่ · <a href="/status">ดูสถานะระบบ</a></p></section>`);
     else await (PAGES[pageName()] || PAGES.home)();
     banner();
+    // หน้าแชตสร้างสวิตช์ใหม่ได้ ใช้สถานะเดียวทั้งหน้าและขอแค่ครั้งเดียว
+    const dex = String(site.opendex || '').trim();
+    if (document.querySelector('.mode-seg [data-dex-mode]') && (me?.role === 'admin' || (me?.plan?.paid && !me.plan.once && (dex === 'all' || dex.split(/[\s,]+/).includes(String(me.id))))))
+      api('/dex/inbox').then(r => document.documentElement.classList.toggle('dex-pending', r.needs > 0)).catch(() => {});
   }
   catch (x) {
     clearTimeout(skT);

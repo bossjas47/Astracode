@@ -226,7 +226,7 @@ async function chatView(id) {
       <div class="mode-seg" role="group" aria-label="Mode">
         <button type="button" data-mode="chat" class="${sideMode !== 'code' ? 'on' : ''}" aria-pressed="${sideMode !== 'code'}">${ic('msg', 'sm')}<span>Chat</span></button>
         <button type="button" data-mode="code" class="${sideMode === 'code' ? 'on' : ''}" aria-pressed="${sideMode === 'code'}">${ic('code', 'sm')}<span>Code</span></button>
-        <a href="/dex" aria-label="Dex">${ic('sparkles', 'sm')}<span>Dex</span></a>
+        <a href="/dex" aria-label="Dex" data-dex-mode>${ic('sparkles', 'sm')}<span>Dex</span></a>
       </div>
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
@@ -1461,7 +1461,7 @@ function renderAll() {
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
-       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex">${ic('sparkles', 'sm')}Dex</a></div></div>`;
+       <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
   box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length) { const pin = () => { if (box.isConnected && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
