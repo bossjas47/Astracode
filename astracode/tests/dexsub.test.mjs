@@ -21,7 +21,10 @@ async function setup(tt, answer) {
 
 test('parseReply reads up to four sub-agent tasks and the limit comes from Studio', () => {
   const p = parseReply('Splitting.\n```dex\n{"subagents":[{"task":"A"},"B",{"task":""},{"task":"C"},{"task":"D"},{"task":"E"}]}\n```');
-  assert.deepEqual(p.subagents, ['A', 'B', 'C', 'D']);
+  assert.deepEqual(p.subagents.map(s => s.task), ['A', 'B', 'C', 'D']);
+  const q = parseReply('```dex\n{"contract":"ids: cart","subagents":[{"task":"Hero","slot":" Slot:Hero Art "},{"task":"Cart","file":"cart.js"},{"task":"Bad","file":"../x.js"}]}\n```');
+  assert.deepEqual(q.subagents, [{ task: 'Hero', slot: 'hero-art', file: null }, { task: 'Cart', slot: null, file: 'cart.js' }, { task: 'Bad', slot: null, file: null }]);
+  assert.equal(q.contract, 'ids: cart');
   assert.deepEqual(parseReply('```dex\n{"cards":[]}\n```').subagents, []);
   assert.equal(subLimit({}), 4); assert.equal(subLimit({ extra_json: '{"subagents":2}' }), 2);
   assert.equal(subLimit({ extra_json: '{"subagents":0}' }), 0); assert.equal(subLimit({ extra_json: '{"subagents":9}' }), 4);
