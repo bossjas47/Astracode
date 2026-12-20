@@ -266,6 +266,24 @@ a.pill{display:inline-flex;text-decoration:none}
 pre.code{white-space:pre-wrap;word-break:break-word;background:var(--wash);border-radius:10px;padding:12px 14px;font:12px/1.6 var(--mono);max-height:420px;overflow:auto;color:var(--body)}
 details.card{margin-top:18px}
 details.card summary{cursor:pointer;font-size:14px;color:var(--ink)}
+dialog:has(#pv){width:min(1380px,96vw);height:94dvh;max-height:94dvh}
+dialog[open]:has(#pv),#pv{display:flex;flex-direction:column;gap:12px}
+#pv{flex:1;min-height:0}
+#pv select{max-width:220px;font-weight:600}
+#pv [aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--wash)}
+#pv [role=status]{overflow-wrap:anywhere;max-height:4.5em;overflow:auto}
+.pvStage,.pvDiff{border:1px solid var(--line);border-radius:14px;background:var(--wash);overflow:auto;min-height:160px}
+.pvStage iframe{display:block;width:100%;height:100%;border:none;background:white;margin:auto}
+.pvStage.narrow iframe{max-width:390px}
+.pvEdit{display:flex;align-items:center;gap:12px}
+.pvEdit label{flex:1}
+.pvDiff{font:13px/1.6 ui-monospace,monospace;background:white;color:#272c2a;white-space:pre-wrap;overflow-wrap:anywhere}
+.pvDiff div{padding:0 12px 0 38px;min-height:1.6em}
+.pvDiff b{display:inline-block;margin-left:-28px;width:28px;text-align:center}
+.pvDiff .plus{background:#e1f6ec;color:#195b43}
+.pvDiff .minus{background:#ffece8;color:#8a3028}
+.pvDiff summary{padding:6px 14px;color:#52605b;background:#f4f6f5}
+@media(max-width:680px){dialog:has(#pv){width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border:0;border-radius:0;padding:12px 12px max(12px,env(safe-area-inset-bottom))}#pv .pill{padding:6px 9px}#pv [role=status]{flex-basis:100%}#pv select{max-width:140px}.pvStage:not(.narrow) iframe{min-width:1024px}}
 .runActions{margin-top:9px}
 .runActions .pill{padding:6px 11px}
 dialog:has(#room){width:min(1120px,96vw)}
@@ -472,7 +490,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
-    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, status: 'done' }) : ''));
+    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }) : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -568,11 +586,122 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     html('dialog', `<div class="row"><h1 id="modal" class="grow">${title}</h1>${btn('close', 'x', '', '', 'Close')}</div>${body}`);
     if (!dlg().open) dlg().showModal();
   }
+  // ---------- พรีวิวและแก้เฉพาะจุด ----------
+  function lineDiff({ before, after }) {
+    const lines = s => s.split(/\r?\n/, 4001), a = lines(before), b = lines(after);
+    const capped = a.length > 4000 || b.length > 4000;
+    if (a.length > 4000) a.pop();
+    if (b.length > 4000) b.pop();
+    // LCS เก็บความยาวแถวเดียว และทิศย้อนกลับหนึ่งไบต์ต่อช่อง
+    const row = new Uint16Array(b.length + 1), down = new Uint8Array(a.length * b.length);
+    for (let i = a.length - 1; i >= 0; i--) {
+      let diag = 0;
+      for (let j = b.length - 1; j >= 0; j--) {
+        const old = row[j];
+        if (a[i] === b[j]) row[j] = diag + 1;
+        else if (old >= row[j + 1]) down[i * b.length + j] = 1;
+        else row[j] = row[j + 1];
+        diag = old;
+      }
+    }
+    const out = [], line = (s, sign = ' ') => '<div class="' + (sign === '+' ? 'plus' : sign === '-' ? 'minus' : '') + '"><b>' + sign + '</b>' + esc(s) + '</div>';
+    for (let i = 0, j = 0; i < a.length || j < b.length;) {
+      if (a[i] === b[j]) {
+        const start = i;
+        while (i < a.length && a[i] === b[j]) { i++; j++; }
+        const same = a.slice(start, i).map(s => line(s));
+        if (same.length > 6) same.splice(3, same.length - 6, '<details><summary>' + (same.length - 6) + ' unchanged lines</summary>' + same.slice(3, -3).join('') + '</details>');
+        out.push(...same);
+      } else if (j === b.length || down[i * b.length + j]) out.push(line(a[i++], '-'));
+      else out.push(line(b[j++], '+'));
+    }
+    return (capped ? '<p>Showing the first 4,000 lines of each file.</p>' : '') + out.join('');
+  }
+  async function previewSheet(id) {
+    const base = '/dex/item/' + id;
+    sheet('Preview', '<div id="pv">Loading…</div>');
+    const box = $w('#pv'), dialog = dlg();
+    let info;
+    try { info = await api(base + '/files'); } catch (x) { box.textContent = x.message; return; }
+    if (!box.isConnected || !dialog.open) return;
+    const names = info.files.map(f => f.name).filter(n => /\.html$/i.test(n));
+    if (!names.length) { box.textContent = 'No HTML file found.'; return; }
+    html('#pv', `<div class="actions"><select aria-label="File">${names.map(n => '<option>' + esc(n) + '</option>').join('')}</select>
+      ${btn('desktop', 'computer', 'Desktop', 'pill') + btn('narrow', '', 'Phone', 'pill') + (info.rev_of ? btn('compare', '', 'Compare', 'pill') : '')}
+      <span class="grow"></span><a class="pill" download>Download</a>${btn('publish-file:' + id, '', 'Publish', 'pill')}</div>
+      <div class="pvStage grow"><iframe title="Page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div><div class="pvDiff grow" hidden></div>
+      <div class="actions">${btn('point', 'select', 'Point to fix', 'pill') + btn('whole', '', 'Fix whole page', 'pill')}<span class="grow small" role="status"></span></div>
+      <div class="pvEdit" hidden><label>What should change?<textarea rows="2" maxlength="600" required></textarea></label>${btn('fix', '', 'Fix this', 'primary')}</div>`);
+    const el = s => box.querySelector(s), control = a => el('[data-act="' + a + '"]'), frame = el('iframe'), stage = el('.pvStage'), diff = el('.pvDiff'), edit = el('.pvEdit'), msg = el('[role=status]'), field = el('textarea'), file = el('select');
+    let picking = false, target = {}, comparing = false;
+    const query = () => '?name=' + encodeURIComponent(file.value);
+    function device(phone) {
+      stage.classList.toggle('narrow', phone);
+      control('desktop').setAttribute('aria-pressed', !phone);
+      control('narrow').setAttribute('aria-pressed', phone);
+    }
+    function point(on) {
+      picking = on; target = {}; edit.hidden = true;
+      msg.textContent = on ? 'Click an element in the preview. Esc cancels.' : '';
+      control('point').setAttribute('aria-pressed', on);
+      frame.src = '/api' + base + '/preview' + query() + (on ? '&pick=1' : '');
+    }
+    function selectFile() {
+      el('a').href = '/api' + base + '/file' + query();
+      el('a').download = file.value;
+      control('publish-file:' + id).dataset.name = file.value;
+      field.value = ''; point(false); compare(false);
+    }
+    async function compare(on) {
+      comparing = on; stage.hidden = on; diff.hidden = !on;
+      control('compare')?.setAttribute('aria-pressed', on);
+      if (!on) return;
+      const q = query();
+      diff.textContent = 'Loading…';
+      try { const data = await api(base + '/revision' + q); if (comparing && q === query()) diff.innerHTML = lineDiff(data); }
+      catch (x) { diff.textContent = x.message; }
+    }
+    function picked(e) {
+      const d = e.data;
+      if (!picking || comparing || !dialog.open || !frame.isConnected || e.source !== frame.contentWindow) return;
+      if (d?.kyberPick === 0) return point(false);
+      if (d?.kyberPick !== 1 || typeof d.selector !== 'string' || !d.selector || typeof d.html !== 'string' || typeof d.text !== 'string') return;
+      if (d.selector.length > 1500) { msg.textContent = 'Choose a smaller element or fix the whole page.'; return; }
+      point(false);
+      target = { selector: d.selector, html: d.html.slice(0, 1500) };
+      msg.textContent = target.selector + ' · ' + d.text.slice(0, 200);
+      edit.hidden = false; field.focus();
+    }
+    // ปิด iframe และถอด listener เมื่อปิดหรือเปลี่ยน sheet
+    const stop = () => { window.removeEventListener('message', picked); dialog.removeEventListener('close', stop); obs.disconnect(); box.remove(); };
+    const obs = new MutationObserver(() => { if (!box.isConnected) stop(); });
+    obs.observe(dialog, { childList: true });
+    dialog.addEventListener('close', stop); window.addEventListener('message', picked);
+    file.onchange = selectFile; device(false); selectFile();
+    box.onclick = async e => {
+      const b = e.target.closest('button'), a = b?.dataset.act;
+      if (!a || a.startsWith('publish-file:')) return;
+      e.stopPropagation();
+      if (a === 'compare') return compare(!comparing);
+      if (a === 'desktop' || a === 'narrow') { compare(false); return device(a === 'narrow'); }
+      if (a === 'point') { compare(false); point(!picking); frame.focus(); }
+      if (a === 'whole') { compare(false); point(false); msg.textContent = 'Whole page'; edit.hidden = false; field.focus(); }
+      if (a === 'fix' && field.reportValidity()) {
+        b.disabled = true;
+        try {
+          const r = await api(base + '/revise', { method: 'POST', body: { name: file.value, ...target, note: field.value } });
+          if (box.isConnected && dialog.open) watch(r.task_id);
+          load(true);
+        } catch (x) { msg.textContent = x.message; } finally { b.disabled = false; }
+      }
+    };
+  }
+
   // ---------- War Room ----------
   const finished = t => ['done', 'failed', 'stopped', 'waiting'].includes(t.status);
   function runActions(t) {
     const actions = t.status === 'working' ? btn('watch:' + t.id, 'bolt', 'Watch live', 'pill accent') : finished(t) ?
-      btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.') : '';
+      (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '') + btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.') : '';
     return actions ? `<div class="actions runActions">${actions}</div>` : '';
   }
   const elapsed = ms => Math.floor(Math.max(0, ms) / 60000) + ':' + String(Math.floor(Math.max(0, ms) / 1000) % 60).padStart(2, '0');
@@ -630,11 +759,15 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
         const data = await api('/dex/live/' + id);
         if (!visible()) return;
         note.hidden = true; paintRoom(room, data);
-        if (last || data.task.status !== 'working') {
+        if (last || !['working', 'queued'].includes(data.task.status)) {
           if (last || !finished(data.task)) return stop();
           last = true; clearInterval(tick); // อ่านอีกครั้งหลังเขียนขั้นสุดท้าย
           const final = await api('/dex/live/' + id);
-          if (visible()) { paintRoom(room, final); stop(); }
+          if (final.task.status === 'done') {
+            const list = await api('/dex/item/' + id + '/files').catch(() => null);
+            final.task.html = list?.files.filter(f => /\.html$/i.test(f.name));
+          }
+          if (visible()) { room.querySelector('.result').replaceChildren(); paintRoom(room, final); stop(); }
         }
       } catch (x) {
         note.hidden = false; note.textContent = x.message;
@@ -937,6 +1070,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
+      case 'preview': return previewSheet(i);
       case 'watch': return watch(i);
       case 'review': case 'retry': case 'replay': case 'replays': return runSheet(a, i);
       case 'add': case 'skip': return decide(b.closest('.review'), i, a);
