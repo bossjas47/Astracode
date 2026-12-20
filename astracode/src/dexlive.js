@@ -117,7 +117,7 @@ export async function replaySnapshot(env, uid, taskId) {
   const out = {
     v: 1,
     title: scrubText(job?.title || t.title, 120),
-    ask: scrubText(job?.ask || t.text || t.title, 1200),
+    ask: scrubText(t.rev_of ? t.title : job?.ask || t.text || t.title, 1200), // งานแก้มีไฟล์เดิมทั้งหน้าในคำสั่ง
     started_at: t0, duration: Math.max(0, t1 - t0),
     dexes: dexes.map(d => ({ id: d.id, name: clip(d.name, 36), glyph: d.glyph, color: d.color, model: models.find(m => m.id === +d.model)?.name || (d.model === 'auto' ? 'Auto' : null), effort: parse(d.extra_json, {}).effort || null })),
     steps: tasks.map(x => {

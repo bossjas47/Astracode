@@ -209,8 +209,8 @@ export function secure(res, reportOnly = false) {
   const r = new Response(res.body, res), h = r.headers;
   if (!h.has('content-security-policy')) h.set(reportOnly ? 'content-security-policy-report-only' : 'content-security-policy', CSP);
   h.set('x-content-type-options', 'nosniff');
-  h.set('x-frame-options', 'DENY');
-  h.set('referrer-policy', 'strict-origin-when-cross-origin');
+  if (h.get('x-frame-options') !== 'SAMEORIGIN' || !h.get('content-security-policy')?.startsWith('sandbox ')) h.set('x-frame-options', 'DENY');
+  if (h.get('referrer-policy') !== 'no-referrer') h.set('referrer-policy', 'strict-origin-when-cross-origin');
   h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
   h.set('permissions-policy', 'camera=(), microphone=(self), geolocation=()');
   return r;
