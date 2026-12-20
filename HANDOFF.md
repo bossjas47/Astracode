@@ -787,3 +787,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - Retro: `POST /api/dex/item/:id/retro` ใช้โมเดลของ Dex · เงินนับเข้างบรายวันของ Dex (แถว log) · กด Add to Studio = ต่อท้าย `custom` ผ่าน `commit(..., 'retro')` มีเวอร์ชันย้อนได้ · Studio `retro: true` = ทบทวนอัตโนมัติหลังทุกงาน (ค่าเริ่มต้นปิด)
 - Frontend ทำโดย Codex (Astra 6.3 medium) · เทส `tests/dexlive.test.mjs` · ทั้งชุด 690 ผ่าน
 - ยังไม่ได้ตรวจบน production ด้วยงานจริง (ต้องใช้โมเดล = ต้องถามเจ้าของก่อน)
+
+## เปิด OpenDex ให้ทุกแพลนเสียเงิน (20 ธ.ค. 2569, deploy 88f7142)
+- settings `opendex` = `all` (เดิม 672) · แพลนฟรียังใช้ไม่ได้ (`paid()` ใน dex.js)
+- ทางเข้า: สวิตช์ Chat | Code | Dex ในแถบซ้าย (app.js + chat.js), ลิงก์ OpenDex ใน `#k4Nav` ถัดจาก Code, แถวบนสุดของเมนูบัญชี (แสดงให้ทุกคนที่ล็อกอิน)
+- คนที่ใช้ไม่ได้เข้า /dex = หน้าแนะนำ (คลิป `public/vid/opendex-{plan,subs,site}.mp4`, ปุ่ม Upgrade → /plans, ลิงก์ Gallery) · `GET /api/dex` ส่ง `paid`, `demo_replay` (ตั้งใน settings `dex_demo_replay` = `/dex/replay/<token>`; ยังไม่ได้ตั้ง)
+- ผู้ใช้ใหม่ที่ยังไม่มี Dex: ปุ่ม "Start with a ready team" สร้าง Lead + Coder + Designer
