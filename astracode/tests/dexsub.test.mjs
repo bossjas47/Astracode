@@ -100,8 +100,12 @@ test('a task that asks for sub-agents is told to split now; other tasks keep the
   const { PROMPT } = await import('../src/dex.js');
   const d = { name: 'Astra', goal: 'Build sites', role: 'custom', kind: 'apps', watch: '', custom: 'Use sub-agents for full sites.' };
   const asked = PROMPT(d, { text: 'Split the build across four sub-agents and assemble it', subOk: 4 });
+  const plain0 = () => PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
   assert.match(asked, /Your instructions ask for sub-agents, so split this work now/);
   assert.doesNotMatch(asked, /Skip them for small tasks/);
+  assert.match(asked, /You do not need a tool for this/); // โมเดลเคยตอบว่า "ใช้ sub-agent ไม่ได้" เพราะแบบฟอร์มไม่มีช่อง subagents
+  assert.match(asked, /"subagents":\[\{"task":"part 1/);
+  assert.doesNotMatch(plain0(), /You do not need a tool/);
   const plain = PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
   assert.match(plain, /you may hand up to 4 parts/);
   assert.match(plain, /Skip them for small tasks/);
