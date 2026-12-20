@@ -158,6 +158,14 @@ main{position:relative}
 dialog{width:min(440px,96vw);color:var(--ink);max-height:90dvh}
 dialog::backdrop,#shade{background:#12141155;backdrop-filter:blur(3px)}
 dialog h1{font-size:26px}
+#needs{border-radius:16px;padding:1px 8px;background:var(--accent);color:white}#needs:empty{display:none}
+.inboxCard,#inspect,#notify{margin-top:16px;overflow-wrap:anywhere}
+.inboxCard .wide{padding:0;text-align:left;white-space:normal}
+.inboxCard button,#inspect button,#notify button{min-height:48px}
+#inspect .actions{position:sticky;bottom:0;background:var(--surface);padding-top:12px}
+#inspect button,.inboxCard .actions button,#notify button{flex:1;justify-content:center}
+#inspect .wide{flex-basis:100%}
+#notify input{width:20px;height:20px}
 dialog form,dialog .menu{margin-top:16px}
 label{display:block;font-size:13px;font-weight:500;margin:12px 0}
 label input:not([type=checkbox]),label select,textarea,.field{display:block;background:var(--paper);width:100%;border:1px solid var(--line-hi);border-radius:10px;padding:10px;margin:5px 0;font-size:14px}
@@ -434,6 +442,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
+      + btn('inbox', 'select', '<span class="grow">Inbox</span><span id="needs">' + (pending?.needs || '') + '</span>', 'wide' + (pageV === 'inbox' ? ' on' : ''))
       + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
@@ -449,7 +458,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
+    html('#page', pageV ? { welcome, new: builder, usage, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
     html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
@@ -502,8 +511,9 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function chat() {
     const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
-    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.map(m => m.data?.task_id));
-    let body = ms.map(msg).join('');
+    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.filter(m => m.kind === 'report').map(m => m.data?.task_id));
+    const task = +qs().get('task');
+    let body = ms.map(m => task && m.data?.task_id === task ? '<div id="taskTarget">' + msg(m) + '</div>' : msg(m)).join('');
     if (!ms.length) body = d ? post(d.id, Date.now(), esc(d.role === 'lead' ? L4('สั่งงานใหญ่มาได้เลย ผมจะแบ่งงานให้ทีมแล้วรวมผลกลับมา', 'Give me a bigger request and I will plan it with the team.') : d.goal)) : `<p>${L4('ข้อความจาก Dex ทุกตัวจะอยู่ที่นี่ พิมพ์ @ เพื่อส่งถึง Dex ตัวไหนก็ได้', 'Messages from every Dex show up here. Type @ to message one.')}</p>`;
     const bd = thread.busy_dex && dexOf(thread.busy_dex) ? thread.busy_dex : d?.id ?? -1;
     const other = local.filter(t => finished(t) && !reported.has(t.id) && !t.summary);
@@ -697,6 +707,73 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     };
   }
 
+  // ---------- Inbox · ใช้คำขอเดิมที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ----------
+  let pending = null;
+  const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
+  function inbox() {
+    return `<div class="row"><h1 class="grow">Inbox</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
+      (!pending ? '<p>Could not load the inbox.</p>' : !pending.needs ? '<p>No approvals waiting.</p>' :
+        `<p>${pending.needs} awaiting approval</p>` + pending.items.map(i => `<div class="card inboxCard">
+          <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
+          <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));
+  }
+  function clearItem() {
+    if (!qs().has('item')) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('item');
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  async function inspect(id) {
+    sheet('Approval', '<div id="inspect" role="status">Loading…</div>');
+    const el = $w('#inspect');
+    try {
+      const i = await api('/dex/inbox/' + id);
+      const effect = i.publish ? 'Publish the preview to ' + i.args.site : i.ask ? [i.server,i.tool].filter(Boolean).join(' · ') : i.next || 'Ask this Dex to handle the finding';
+      const args = i.args && !i.publish ? Object.entries(i.args).map(([k,v]) => `<div>${esc(k)} · ${text(typeof v === 'string' ? v : JSON.stringify(v))}</div>`).join('') : '';
+      el.innerHTML = `<div class="row">${mark(i.dex_id)}<b>${name(i.dex_id)}</b></div><h3>${esc(i.title)}</h3><p>${text(i.body)}</p>
+        <div class="diff"><b>${i.ask ? 'On approval' : 'Next step · uses your plan'}</b><br>${text(effect || i.next || i.title)}${args}</div>
+        <div class="actions">${decisions(id, i.ask)}${btn('inthread:' + i.thread, 'chat', 'Open in thread', 'wide')}</div>`;
+    } catch (x) { el.textContent = x.message; clearItem(); }
+  }
+  async function resolveCard(b, id, action) {
+    const box = b.closest('.inboxCard,#inspect'), buttons = box.querySelectorAll('button');
+    buttons.forEach(el => el.disabled = true);
+    try {
+      const r = await api('/dex/item/' + id, { method: 'POST', body: { action } });
+      clearItem();
+      if (box.id && box.isConnected) dlg().close();
+      toast(r.status === 'failed' ? 'The action failed. Check the thread.' : { approve: 'Approved', discard: 'Discarded', work: 'Task started', dismiss: 'Dismissed' }[action], r.status === 'failed' ? 'bad' : 'ok');
+      pending = null; await load(true);
+    } catch (x) {
+      buttons.forEach(el => el.disabled = false);
+      if (box.id) { let error = box.querySelector('[role=alert]'); if (!error) { error = document.createElement('p'); error.role = 'alert'; box.append(error); } error.textContent = x.message; }
+      else toast(x.message, 'bad');
+      if (x.status === 409 || x.status === 404) { clearItem(); await load(true); }
+    }
+  }
+  async function notifications() {
+    sheet('Notifications', '<div id="notify">Loading…</div>');
+    const el = $w('#notify');
+    try {
+      const p = await api('/dex/prefs');
+      const hour = (k, title) => `<label class="grow">${title}<select name="${k}"><option value="">Off</option>${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${p[k] === h ? ' selected' : ''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select></label>`;
+      el.innerHTML = Object.entries({ approvals: 'Approvals and alerts', finished: 'Finished tasks', failed: 'Failed tasks' }).map(([k,t]) => `<label class="row item"><span class="grow">${t}</span><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}></label>`).join('') +
+        `<h3>Quiet hours · Bangkok</h3><div class="row">${hour('quiet_from','From')}${hour('quiet_to','To')}</div><p>Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.</p>
+        <div class="actions">${btn('testpush', '', 'Send a test', 'pill')}${btn('savepush', 'check', 'Save', 'primary')}</div><p role="status"></p>`;
+    } catch (x) { el.textContent = x.message; }
+  }
+  async function savePush(b, test) {
+    const el = $w('#notify'), note = el.querySelector('[role=status]'), body = {};
+    el.querySelectorAll('[name]').forEach(f => body[f.name] = f.type === 'checkbox' ? +f.checked : f.value === '' ? null : +f.value);
+    b.disabled = true;
+    try {
+      await api(test ? '/push/test' : '/dex/prefs', { method: 'POST', body: test ? {} : body });
+      if (test) note.textContent = 'Test sent.';
+      else if (el.isConnected) { dlg().close(); toast('Notifications saved'); }
+    } catch (x) { note.textContent = test ? 'Could not send. Check push permissions in Account.' : x.message; }
+    finally { b.disabled = false; }
+  }
+
   // ---------- War Room ----------
   const finished = t => ['done', 'failed', 'stopped', 'waiting'].includes(t.status);
   function runActions(t) {
@@ -851,7 +928,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function settings() {
     const row = (a, k, t, v, href) => href ? `<a class="wide row" href="${href}" style="padding:10px 11px;text-decoration:none">${icon(k)}<span class="grow">${t}<small>${v}</small></span>${icon('open')}</a>` : btn(a, k, `<span class="grow">${t}<small>${v}</small></span>` + icon('open'), 'wide');
-    sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
+    sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('notifications', 'clock', 'Notifications', 'Push alerts and quiet hours')}${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
       <div class="safety">Job spending caps<small>${L4('ทุกงานมีเพดาน ถึงแล้ว Dex หยุดและถามคุณ', 'Each job has a cap. Dexes stop and ask you when they reach it.')}</small></div>
       <div class="safety">Approval<small>${L4('ทุกอย่างที่ย้อนกลับไม่ได้ต้องให้คุณอนุมัติก่อน', 'Anything irreversible needs your approval.')}</small></div>
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
@@ -1045,6 +1122,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
     if (D.allowed === false) return intro();
+    if (!keep || pageV === 'inbox' || !pending || pending.items.slice(0,20).map(i => i.id).join() !== D.approvals.map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
     render(keep);
     clearTimeout(timer);
     const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
@@ -1071,6 +1149,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
       case 'preview': return previewSheet(i);
+      case 'inbox': return show({ page: 'inbox' });
+      case 'inspect': return inspect(i);
+      case 'inthread': return show({ cur: i, tab: 'Chat' });
+      case 'accept': case 'reject': case 'handle': case 'ignore': return resolveCard(b, i, { accept: 'approve', reject: 'discard', handle: 'work', ignore: 'dismiss' }[a]);
+      case 'notifications': return notifications();
+      case 'savepush': case 'testpush': return savePush(b, a === 'testpush');
       case 'watch': return watch(i);
       case 'review': case 'retry': case 'replay': case 'replays': return runSheet(a, i);
       case 'add': case 'skip': return decide(b.closest('.review'), i, a);
@@ -1243,7 +1327,15 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     }
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
-  load(false);
+  dlg().addEventListener('close', clearItem);
+  load(false).then(() => {
+    $w('#taskTarget')?.scrollIntoView({ block: 'center' });
+  });
+  if (qs().has('item')) {
+    const id = +qs().get('item');
+    if (Number.isSafeInteger(id) && id > 0) return inspect(id);
+    clearItem();
+  }
   try {
     const changes = JSON.parse(sessionStorage.getItem('dexCopied'));
     if (changes) {
