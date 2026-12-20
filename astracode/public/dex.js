@@ -104,6 +104,28 @@ header{padding:0 22px;justify-content:space-between;border-bottom:1px solid var(
 .track{height:5px;background:var(--line);border-radius:8px;overflow:hidden}
 .track i{display:block;height:100%;background:var(--tone,var(--accent))}
 #meter .track{width:86px;height:3px}
+#costBody{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#costBody .item{width:100%;flex-wrap:wrap}
+#costBody .item:last-child{border:0}
+#costBody small{display:block;margin:3px 0}
+#costBody .track{height:4px}
+.costSum{text-align:right}
+.costStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.costStats b{font-size:22px}
+#costBody .costEdit input{width:94px;padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+.costScroll{overflow-x:auto;scrollbar-width:thin;display:flex}
+.costAxis{position:sticky;left:0;background:var(--surface);font-size:11px;line-height:50px;padding:0 8px 0 0;margin-top:-7px;color:var(--muted);text-align:right;flex:none}
+.costScroll svg{display:block;width:100%;height:198px;flex:1;stroke:none;fill:var(--muted);font-size:11px}
+.costScroll .hit{fill:transparent}
+.costScroll g{cursor:pointer}
+.costScroll g:hover .hit,.costScroll g:focus .hit{fill:var(--wash)}
+#costTip{padding:9px 12px;background:var(--wash);border-radius:9px;margin-top:8px}
+@container (max-width:640px){
+  .costEdit{width:100%;justify-content:flex-end}
+  .costEdit label{margin:0}
+  .costStats b{font-size:18px}
+  #costBody .card{padding:12px}
+}
 #scroll{overflow:auto;scrollbar-width:thin}
 .wrap{max-width:750px;margin:auto;padding:22px 24px 42px;position:relative}
 h1,h2,h3,p{margin:0}
@@ -371,7 +393,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = '';
+  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
   let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
@@ -416,7 +438,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
-      + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+      + btn('spending', 'grid', 'Spending', 'wide' + (pageV === 'spending' ? ' on' : '')) + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
@@ -431,7 +453,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
+    html('#page', pageV ? { welcome, new: builder, usage, spending, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
+    if (pageV === 'spending') loadCosts();
     html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
@@ -548,6 +571,60 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- Usage / Settings ----------
+  // ---------- Spending ----------
+  let costPeriod = 7;
+  const baht = n => '฿' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function costChart(days, dexes) {
+    const step = days.length === 7 ? 76 : 25, width = step * days.length;
+    const unit = Math.max(1, Math.ceil(Math.max(...days.map(d => d.total)) * 100 / 3)) / 100;
+    const axis = [3, 2, 1].map(i => baht(unit * i)).join('<br>');
+    const grid = [1, 2, 3].map(i => `<path stroke="var(--line)" d="M0 ${168 - i * 50}H${width}"/>`).join('');
+    const bars = days.map(({ day, by, total }, i) => {
+      const x = i * step, active = dexes.filter(d => by[d.id] > 0);
+      const label = [day, baht(total), ...active.map(d => d.name + ' ' + baht(by[d.id]))].join(' · ');
+      let y = 168;
+      const stack = active.map(d => {
+        const h = by[d.id] * 50 / unit; y -= h;
+        return `<rect x="${step * .18}" y="${y}" width="${step * .64}" height="${h}" fill="${esc(d.color)}"/>`;
+      }).join('');
+      return `<g transform="translate(${x} 0)" tabindex="0" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><rect class="hit" width="${step}" height="170"/>${stack}${step > 50 || i % 3 === 1 ? `<text x="${step / 2}" y="188" text-anchor="middle">${day.slice(5)}</text>` : ''}</g>`;
+    }).join('');
+    return `<div class="costScroll"><div class="costAxis">${axis}</div><svg viewBox="0 0 ${width} 198" preserveAspectRatio="none" style="min-width:${width}px" aria-label="Daily spending by Dex"><title>Daily spending in baht, Bangkok time</title>${grid}${bars}</svg></div><div id="costTip" role="tooltip" class="small">Hover or tap a day for the breakdown.</div>`;
+  }
+  function costBody({ days, dexes, top, month }) {
+    const total = dexes.reduce((sum, d) => sum + d.period_total, 0);
+    const stats = [['Last ' + days.length + ' days', total], ['This month', month.to_date], ['Projected month', month.projected]];
+    const rows = dexes.map(d => {
+      const ratio = d.spent_today / d.budget;
+      return `<form class="item row" data-budget="${d.id}">${mark(d.id)}<div class="grow"><b>${esc(d.name)}</b><small>Today · ${baht(d.spent_today)} of ${baht(d.budget)}</small>${track(d.spent_today, d.budget, ratio >= 1 ? '#c83232' : ratio >= .8 ? '#c18419' : esc(d.color))}</div>
+        <div class="costSum"><b>${baht(d.period_total)}</b><small>${d.runs} run${d.runs === 1 ? '' : 's'}</small></div>
+        <div class="row costEdit"><label class="row">Daily budget <input name="budget" type="number" min="1" max="100000" step=".01" required value="${d.budget}"></label><button class="pill">Save</button></div></form>`;
+    }).join('');
+    return `<div class="card"><div class="costStats">${stats.map(([title, amount]) => `<div><small>${title}</small><b>${baht(amount)}</b></div>`).join('')}</div>
+      <p class="small">Projection adds the last 7 full days’ average × ${month.days_left} remaining days to this month’s spend.</p>
+      ${total ? costChart(days, dexes) : '<p role="status">No spending in this period yet.</p>'}</div>
+      ${rows ? '<h2>Daily budgets</h2><div class="card">' + rows + '</div>' : ''}
+      ${top.length ? '<h2>Most expensive runs</h2><div class="card">' + top.map(t => btn('watch:' + t.task_id, '', mark(t.dex_id) + `<span class="grow">${esc(t.title)}<small>${name(t.dex_id)} · ${new Date(t.at + 7 * 3600e3).toISOString().slice(0, 10)}</small></span><b>${baht(t.cost)}</b>` + icon('open'), 'item wide')).join('') + '</div>' : ''}`;
+  }
+  async function loadCosts() {
+    const node = $w('#costBody');
+    try {
+      const data = await api('/dex/costs?days=' + costPeriod);
+      if (!node?.isConnected) return;
+      html('#costBody', costBody(data));
+      const chart = $w('.costScroll');
+      if (!chart) return;
+      chart.scrollLeft = chart.scrollWidth;
+      for (const type of ['pointerover', 'focusin', 'click']) chart.addEventListener(type, e => {
+        const bar = e.target.closest('g');
+        if (bar) $w('#costTip').textContent = bar.getAttribute('aria-label');
+      });
+    } catch (x) { if (node?.isConnected) node.textContent = x.message; }
+  }
+  function spending() {
+    return btn('back', 'back', 'Back', 'small') + `<div class="actions"><h1 class="grow">Spending</h1>${[7, 30, 90].map(n => btn('period:' + n, '', n + ' days', 'pill' + (costPeriod === n ? ' on' : ''))).join('')}</div><p>Team spending in baht · Bangkok time</p><div id="costBody"><p role="status">Loading…</p></div>`;
+  }
+
   function usage() {
     const sp = D.dexes.reduce((a, d) => a + d.spent, 0), cap = D.dexes.filter(d => d.active).reduce((a, d) => a + d.budget, 0);
     return btn('back', 'back', 'Back', 'small') + `<h1>Usage</h1><p>${L4('ค่าใช้ของ Dex หักจากลิมิตแพลน Kyber ของคุณ', 'Dex spending counts against your Kyber plan limit.')}</p><div class="card"><p>Today · All Dexes</p><div class="headline">${money(sp)} of ${money(cap)}</div>${track(sp, cap)}<br>${D.usage.plan_pct != null ? `Plan limit used ${Math.round(D.usage.plan_pct)}% this period` : ''}<br><small>This week · ${money(D.usage.week)}</small></div>
@@ -916,9 +993,9 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     clearTimeout(timer);
     const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
-    if ((running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
+    if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
-  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
+  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
   async function send() {
     const v = draft.trim(); if (!v || sending) return;
@@ -937,6 +1014,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
+      case 'spending': return show({ page: 'spending' });
+      case 'period': costPeriod = i; return render(true);
       case 'watch': return watch(i);
       case 'review': case 'retry': case 'replay': case 'replays': return runSheet(a, i);
       case 'add': case 'skip': return decide(b.closest('.review'), i, a);
@@ -1058,6 +1137,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
   root.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.dataset.budget) {
+      f.querySelector('button').disabled = true;
+      return act(() => api('/dex/' + f.dataset.budget, { method: 'PUT', body: { budget: +v.budget } }), 'Daily budget saved');
+    }
     if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
     if (f.id === 'builder') {
       if (editing && dexOf(editing).kind === 'watch') v.watchsel = f.elements.watchsel.value;
