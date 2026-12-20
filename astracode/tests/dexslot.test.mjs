@@ -63,7 +63,7 @@ test('parts map to real slots; a wrong slot name becomes an ordinary part', () =
   assert.deepEqual(parts, [{ task: 'css', slot: 'styles', ctx: 'css' }, { task: 'css again' }, { task: 'nav' }, { task: 'data', file: 'books.json' }, { task: 'dup' }]);
   const a = assembleParts(sk, [{ task: 'css', slot: 'styles', text: '```css\n.a{}\n```' }, { task: 'data', file: 'books.json', text: '```json\n[1]\n```' }, { task: 'x', file: 'more.js', text: 'sorry, no code' }]);
   assert.deepEqual(a.files.map(f => f.name), ['index.html', 'books.json']);
-  assert.ok(a.warnings.includes('more.js: no code block'));
+  assert.ok(a.warnings.includes('more.js: no code found'));
   const p = SUB_PROMPT({ name: 'Astra', goal: 'g' }, { task: 'Write the styles', slot: 'styles', ctx: 'css' }, { plan: { contract: 'Cart drawer id: #cart', skeleton: sk } });
   assert.match(p, /marker "slot:styles"/); assert.match(p, /write CSS only, without a <style> tag/); assert.match(p, /#cart/); assert.match(p, /<!-- slot:hero -->/);
   assert.equal(subEffort({ extra_json: '{"subEffort":"low"}' }, 'high'), 'low'); assert.equal(subEffort({ extra_json: '{}' }, 'high'), 'high'); assert.equal(subEffort({ extra_json: 'bad' }, null), null);
@@ -155,4 +155,24 @@ test('Studio keeps a separate helper effort and checks it against the model', as
   const ok = await j('/api/dex/studio', { method: 'POST', body: { config: { name: 'A', goal: 'g', model: String(m.id), effort: 'high', subEffort: 'low' } } });
   assert.equal(ok.status, 201, JSON.stringify(ok.data));
   assert.equal(JSON.parse(t.DB.raw.prepare('SELECT extra_json FROM dexes WHERE id=?').get(ok.data.id).extra_json).subEffort, 'low');
+});
+
+// รอบทดสอบจริง: Dex สั่ง "ส่งโค้ดดิบ" ผู้ช่วยทั้ง 4 ตัวจึงตอบโค้ดโดยไม่มี ``` แล้วถูกนับว่าไม่ส่งทั้งหมด
+test('unfenced code is taken when it is clearly code for its slot; prose never is', async () => {
+  const { assembledSection } = await import('../src/dexslot.js');
+  const html = '<!--\n- Pair an introduction with an engraving.\n-->\n<style>\n.hero{position:relative}\n</style>\n<section class="hero"></section>';
+  const css = '/* • Establish the press typography. */\n:root{\n  --rule:rgba(130,95,42,.38);\n}\nhtml{scroll-behavior:smooth}';
+  const js1 = "(() => {\n  'use strict';\n  const byId = id => document.getElementById(id);\n})();";
+  const js2 = "/*\n * Build each edition.\n */\nconst createCover = (() => { let serial = 0; return () => serial++; })();";
+  assert.equal(codeOf(html, 'html'), html); assert.equal(codeOf(css, 'css'), css); assert.equal(codeOf(js1, 'js'), js1); assert.equal(codeOf(js2, 'js'), js2);
+  for (const ctx of ['html', 'css', 'js']) assert.equal(codeOf('I could not finish this part because the contract was unclear.', ctx), null, ctx);
+  assert.equal(codeOf('Sure! Here is the CSS: body { color: red }', 'css'), null);
+  assert.equal(codeOf(css), null, 'without a slot context only fenced code counts');
+  const sk = findSkeleton(reply(SKEL, {}));
+  const a = assembleParts(sk, [{ task: 'h', slot: 'hero', text: html }, { task: 's', slot: 'styles', text: css }, { task: 'a', slot: 'app', text: js1 }, { task: 'c', slot: 'cart', text: 'Sorry, I could not do it.' }]);
+  assert.deepEqual(a.filled, ['styles', 'hero', 'app']);
+  assert.deepEqual(a.missing.map(m => [m.slot, m.reason]), [['cart', 'no code found']]);
+  const sec = assembledSection(a);
+  assert.match(sec, /output of the sub-agent for slot cart \(not inserted: no code found\) ---\nSorry, I could not do it\./);
+  assert.match(SUB_PROMPT({ name: 'A', goal: 'g' }, { task: 'Return raw CSS', slot: 'styles', ctx: 'css' }, {}), /one fenced block even when your part says raw code/);
 });

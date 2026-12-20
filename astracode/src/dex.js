@@ -8,7 +8,7 @@ import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.j
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
-import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
+import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
@@ -343,14 +343,14 @@ export function planParts(skel, subs) {
 }
 // ประกอบไฟล์หลัก (โครง + ช่อง) และไฟล์แยกของผู้ช่วย
 export function assembleParts(skel, results) {
-  const parts = {};
-  for (const s of results) if (s.slot) { const c = s.text ? codeOf(s.text) : null; parts[s.slot] = c != null ? { code: c } : { code: null, reason: s.text ? 'no code block' : 'sub-agent failed: ' + clip(s.status, 80) }; }
+  const parts = {}, ctx = skel ? slotContexts(skel) : {};
+  for (const s of results) if (s.slot) { const c = s.text ? codeOf(s.text, ctx[s.slot]) : null; parts[s.slot] = c != null ? { code: c, raw: s.text } : { code: null, raw: s.text || null, reason: s.text ? 'no code found' : 'sub-agent failed: ' + clip(s.status, 80) }; }
   const main = skel && results.some(s => s.slot) ? assemble(skel, parts) : null;
   const files = main ? [{ name: main.name, content: main.content }] : [], warnings = main ? [...main.warnings] : [];
   let extra = 0;
   for (const s of results) if (s.file) {
-    const c = s.text ? codeOf(s.text) : null;
-    if (c == null) { warnings.push(`${s.file}: ${s.text ? 'no code block' : 'sub-agent failed'}`); continue; }
+    const c = s.text ? codeOf(s.text, ctxOfFile(s.file)) : null;
+    if (c == null) { warnings.push(`${s.file}: ${s.text ? 'no code found' : 'sub-agent failed'}`); continue; }
     files.push({ name: s.file, content: c.slice(0, SLOT_FILE_MAX) }); extra++;
   }
   return { files, filled: main?.filled || [], missing: main?.missing || [], warnings, extra, failed: [] };
