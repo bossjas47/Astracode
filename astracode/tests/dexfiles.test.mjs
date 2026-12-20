@@ -80,3 +80,26 @@ test('a team job hands a long HTML file to the next steps through the real chat 
   const checker = seen.map(b => JSON.stringify(b.messages)).find(x => x.includes('Check the page') && x.includes('line 1499'));
   assert.ok(checker, 'the Studio-configured checker saw the end of the long file');
 });
+
+// ตัวรันหายกลางงาน: งานค้าง 'working' เกิน 15 นาที ต้องกลับเข้าคิวและทำต่อได้จาก cron 5 นาที
+test('a task left working by a lost runner is queued again and finished', async tt => {
+  const { makeEnv, addPlan, addModel, fakeModel } = await import('./helpers.mjs');
+  const { recoverTasks } = await import('../src/dex.js');
+  let calls = 0;
+  const fm = await fakeModel((q, res) => { calls++; fm.sse(res, 'Done.\n```dex\n[]\n```'); }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'M', base_url: fm.url }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: 500, limit_week: 5000 });
+  const u = await t.user();
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 30 * 864e5, u.id);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const id = (await j('/api/dex', { method: 'POST', body: { name: 'Builder', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
+  await j('/api/dex/' + id + '/run', { method: 'POST', body: { text: 'Build the page' } });
+  const task = t.DB.raw.prepare("SELECT id FROM dex_items WHERE kind='task' ORDER BY id DESC").get();
+  assert.ok(task); const before = calls;
+  const old = Date.now() - 20 * 60e3;
+  t.DB.raw.prepare("UPDATE dex_items SET status='working', started_at=?, created_at=?, report=NULL WHERE id=?").run(old, old, task.id);
+  t.DB.raw.prepare('UPDATE dexes SET busy=NULL WHERE id=?').run(id);
+  await recoverTasks(t.env);
+  assert.equal(t.DB.raw.prepare('SELECT status FROM dex_items WHERE id=?').get(task.id).status, 'done');
+  assert.equal(calls, before + 1);
+});

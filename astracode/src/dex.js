@@ -466,6 +466,12 @@ async function advance(env, jid, u) {
   await alert(env, job.user_id, 'Done: ' + job.title, s?.report || 'The team finished this job.');
 }
 
+// งานในทีมที่ตัวรันหายกลางทาง (Durable Object ถูกปิด) ค้าง 'working' ตลอด: คืนเข้าคิวแล้วปลุกตัวรันใหม่ · เรียกทุก 5 นาที (เดิมทุกชั่วโมง ทำให้งานค้างได้เกินชั่วโมง)
+export async function recoverTasks(env, now = Date.now(), userOk = null) {
+  await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
+  const ok = userOk || (async uid => { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); return u && await dexAllowed(env, u, await planOf(env, u)) ? u : null; });
+  for (const r of (await env.DB.prepare("SELECT DISTINCT user_id FROM dex_items WHERE kind='task' AND status='queued' AND created_at<? LIMIT 20").bind(now - 10 * 60e3).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {});
+}
 // cron ทุกชั่วโมง: Dex ที่ถึงรอบ · Dex แบบแอปเรียกโมเดลทุกรอบ จึงจำกัดจำนวนต่อชั่วโมง · งานค้างในคิว (ตัวรันถูกตัด) เริ่มใหม่
 export async function cronDex(env, now = Date.now()) {
   await ensureCreative(env);
@@ -480,9 +486,8 @@ export async function cronDex(env, now = Date.now()) {
     const u = await userOk(d.user_id); if (!u) continue;
     await runDex(env, d, u).catch(() => {}); n++;
   }
-  await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
   await syncRuns(env).catch(e => console.log('dex runs', e.message));
-  for (const r of (await env.DB.prepare("SELECT DISTINCT user_id FROM dex_items WHERE kind='task' AND status='queued' AND created_at<? LIMIT 20").bind(now - 10 * 60e3).all()).results) if (await userOk(r.user_id)) await kick(env, r.user_id).catch(() => {});
+  await recoverTasks(env, now, userOk);
   // สรุปเช้า: วันละครั้งต่อคน ตามชั่วโมงของ Dex ตัวแรก · ข้อความสรุปลงเธรดของ Dex ที่มีความเคลื่อนไหว · push เฉพาะวันที่มีเรื่องรออยู่
   const hour = new Date(now + BKK).getUTCHours();
   for (const r of (await env.DB.prepare('SELECT user_id FROM dexes WHERE active=1 GROUP BY user_id HAVING MIN(hour)=? LIMIT 200').bind(hour).all()).results) {
