@@ -405,7 +405,7 @@ const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 't
 const nav = () => {
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
   const path = curl().pathname, inCode = path.startsWith('/code');
-  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a></div>
+  const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/dex" aria-label="Dex">${ic('sparkles', 'sm')}<span>Dex</span></a></div>
     <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? 'New project' : 'New chat'}</span></a>
     ${inCode ? '' : sideQuick(false)}
     <div class="side-sec"><span>${inCode ? 'Projects' : 'Chats'}</span></div>
@@ -479,6 +479,7 @@ function settingsSheet(tab = 'gen') {
   sheet('Settings', `<div class="seg set-tabs" role="tablist" aria-label="Settings">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === 'gen'}" class="${k === 'gen' ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="set-pane" data-pane="more" hidden></div>
   <div class="sheet-form set-sheet" data-pane="gen">
+    ${row('/dex', 'sparkles', 'OpenDex', 'Your AI team: plan, split work across helpers, build and watch your sites')}
     <h4>Plan &amp; usage</h4>
     ${row('/plans', 'layers', 'Plan · ' + esc(me.plan?.name || ''), 'ดูหรือเปลี่ยนแพลน')}
     ${row('/pricing', 'tag', 'Pricing', 'ราคาต่อ token ของทุกโมเดล + เครื่องคิดเลข')}
@@ -493,7 +494,6 @@ function settingsSheet(tab = 'gen') {
     <h4>Connectors &amp; tools</h4>
     ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'เชื่อม Google, Notion, GitHub และอื่น ๆ ให้ AI ใช้ได้ในทุกแชต')}
     <h4>Developers &amp; apps</h4>
-    ${me?.role === 'admin' || (me?.plan?.price > 0 && (site.opendex === 'all' || String(site.opendex || '').split(/[\s,]+/).includes(String(me?.id)))) ? row('/dex', 'sparkles', 'OpenDex (Preview)', 'ผู้ช่วยเบื้องหลัง เฝ้าเว็บและแอปที่เชื่อมไว้ สรุปให้ทุกเช้า') : ''}
     ${row('/developers', 'braces', 'Developer API', 'API key และวิธีเรียกใช้แบบ OpenAI')}
     ${row('/arena', 'compare', 'Arena', 'Ask once, compare answers from 2-3 models side by side')}
     ${row('/tiktok', 'play', 'TikTok Auto (Beta)', 'Post product clips to TikTok automatically: AI captions, product basket, schedules')}
@@ -698,7 +698,7 @@ function k4Head({ here = '', home = false } = {}) {
     const pct = Math.round(+me.usage?.pctWeek || 0), nm = esc(me.email.split('@')[0]), av = esc((me.email || 'A')[0].toUpperCase());
     return `${k4Art('defs')}<header class="site-head"><div class="k-wrap head-inner">
     <a class="brand" href="/chat" aria-label="Kyber">${k4i('mark', 'k-logo mark')}Kyber</a>
-    <nav aria-label="Main" id="k4Nav">${a('/chat', 'Chat')}${a('/code', 'Code')}${a('/plans', 'Plans and top-up')}${a('/developers', 'API')}${a('/account', 'Account')}<span class="k4-navx">${a('/support', 'Support')}</span><span class="k4-navx">${langSeg()}</span></nav>
+    <nav aria-label="Main" id="k4Nav">${a('/chat', 'Chat')}${a('/code', 'Code')}${a('/dex', 'OpenDex')}${a('/plans', 'Plans and top-up')}${a('/developers', 'API')}${a('/account', 'Account')}<span class="k4-navx">${a('/support', 'Support')}</span><span class="k4-navx">${langSeg()}</span></nav>
     <div class="head-actions"><button type="button" class="k-icon-btn k-switch" id="k4Theme" aria-label="${dark ? 'Use light theme' : 'Use dark theme'}">${k4i('moon', 'icon moon')}${k4i('sun', 'icon sun')}</button><button type="button" class="k-icon-btn nav-bell" aria-label="Notifications">${ic('bell')}<i hidden></i></button><span class="separator"></span>
       <button type="button" class="limit-chip nav-lim" aria-label="Limit used ${pct} percent"><span class="ring" style="--p:${pct}"></span>Limit ${pct}%</button>
       <a class="me-chip" href="/account"${here === '/account' ? ' aria-current="page"' : ''} title="${esc(me.email)}"><span class="avatar" aria-hidden="true">${av}</span><span>${nm}<small>${esc(me.plan?.name || '')}</small></span></a>

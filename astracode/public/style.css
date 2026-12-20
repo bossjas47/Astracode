@@ -6461,7 +6461,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25 { border: 0; padding: 0; margin-left: -2px; font: 500 11px var(--font); letter-spacing: 0; color: var(--slate); background: none; }
 /* Chat / Code: one segmented pill */
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg { background: var(--graphite); border: 0; border-radius: 10px; padding: 4px; gap: 4px; }
-:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg button { min-height: 32px; border-radius: 7px; }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg :is(button, a) { min-height: 32px; border-radius: 7px; }
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .ic { display: inline-block; }
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .on { background: var(--carbon); color: var(--porcelain); box-shadow: 0 1px 2px rgba(30, 28, 20, .1); }
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .mode-seg .on::after { display: none; }
