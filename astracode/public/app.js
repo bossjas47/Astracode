@@ -1939,39 +1939,38 @@ function popupNote() {
     d.querySelector('[data-pok]').onclick = close; const g = d.querySelector('[data-pgo]'); if (g) g.onclick = () => { close(); limitSheet(); };
   });
 }
-// "มีอะไรใหม่ใน 4.0": โชว์ครั้งเดียวต่อเครื่องให้คนที่ล็อกอินแล้ว (จำใน localStorage kyberWhatsNew) · ใส่เฉพาะสิ่งที่ใช้ได้จริงแล้ว
-// ไอคอนเขียนไว้ในนี้เอง เพราะหน้าแชต/โค้ดไม่ได้โหลด k4art.js · ภาพประกอบเป็น CSS (style.css ส่วน "K4 whats new")
-const K4_WN = '4.0';
+// "มีอะไรใหม่": โชว์ครั้งเดียวต่อเครื่องให้คนที่ล็อกอินแล้ว (จำใน localStorage kyberWhatsNew) · ใส่เฉพาะสิ่งที่ใช้ได้จริงแล้ว
+// เปลี่ยน K4_WN เมื่อมีอัปเดตใหม่ คนที่เคยปิดไปแล้วจะเห็นอีกครั้งเดียว · ภาพอยู่ใน public/img/wn (style.css ส่วน "K4 whats new")
+const K4_WN = '4.1-opendex';
 function whatsNew() {
   let seen = ''; try { seen = localStorage.getItem('kyberWhatsNew') || ''; } catch { return; } // ไม่มีที่เก็บ = จำไม่ได้ ไม่โชว์ดีกว่าโชว์ทุกครั้ง
   if (!me || window.DEMO || seen === K4_WN || ['admin', 'receipt', 'share', 'desktop-auth'].includes(pageName()) || document.querySelector('.sheet-bg, dialog[open]') || typeof HTMLDialogElement !== 'function') return;
-  const L = L4, svg = (v, b) => `<svg class="icon" viewBox="${v}" aria-hidden="true">${b}</svg>`;
-  const mark = `<svg class="k-logo mark" viewBox="100 110 300 292" aria-hidden="true"><g stroke="currentColor" stroke-width="58" fill="none"><line x1="143" y1="120" x2="143" y2="392"/><line x1="126" y1="316" x2="322" y2="120"/><line x1="216" y1="236" x2="350" y2="392"/></g></svg>`;
-  const sun = svg('0 0 24 24', '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>');
-  const moon = svg('0 0 24 24', '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>');
+  const L = L4;
+  // อัปเดต OpenDex: ภาพจริงจากหน้า /dex (public/img/wn) · ภาษาไทย/อังกฤษผ่าน L4
+  const shot = f => `<img src="/img/wn/${f}.webp" width="1040" height="650" alt="" decoding="async">`;
   const slides = [
-    ['wn-look', `<div class="wn-card wn-page"><span class="wn-brand">${mark}Kyber</span><b>Every model.</b><em>One account.</em><i></i><i></i><span class="wn-btn"></span></div><div class="wn-card wn-chip">4.0</div>`,
-      'A new look', L('Kyber 4.0 โล่งและอ่านง่ายขึ้น เครื่องมือเดิมยังอยู่ที่เดิม แค่รกน้อยลง', 'Kyber 4.0 is calmer and easier to read. The same tools are where you left them, with less clutter around them.')],
-    ['wn-team', `<div class="wn-card wn-msg wn-m1"><span class="wn-av a1">M</span><i></i><i></i></div><div class="wn-card wn-msg wn-m2"><span class="wn-av a2">P</span><i></i><i></i></div><div class="wn-card wn-msg wn-m3"><span class="wn-av a3">${mark}</span><i></i><i></i><i></i></div>`,
-      'Share a chat with your team', L('แชตใน Workspace ของทีม เปิดให้สมาชิกในทีมอ่านได้ในปุ่มเดียว แชตอื่นยังเป็นส่วนตัว', 'Open a chat in a team Workspace for your team to read, with one button. Your other chats stay private.')],
-    ['wn-read', `<div class="wn-card wn-doc"><span>PDF</span><i></i><i></i><i></i><i></i><i></i></div><div class="wn-card wn-find"><i></i><i></i><i></i></div><div class="wn-lens"></div>`,
-      'Read PDFs and search deeper', L('ส่งลิงก์ PDF ในแชตแล้ว AI เปิดอ่านได้ทั้งไฟล์ และการค้นเว็บดึงผลลัพธ์มากขึ้นและละเอียดขึ้น', 'Send a PDF link in chat and the AI can open and read the whole document. Web search now brings back more results, in more detail.')],
-    ['wn-theme', `<div class="wn-card wn-light">${sun}<i></i><i></i><i></i></div><div class="wn-card wn-dark">${moon}<i></i><i></i><i></i></div>`,
-      'Light and dark', L('Kyber เปิดมาเป็นโหมดสว่าง เปลี่ยนเป็นโหมดมืดได้ที่ ตั้งค่า → Appearance', 'Kyber opens in light mode. Switch to dark any time in Settings, under Appearance.')],
+    ['wn-shot', shot('opendex-team'), 'OpenDex is open',
+      L('สร้างทีม AI ของคุณเองในคลิกเดียว Lead วางแผน Coder เขียนเว็บ Designer ทำภาพ', 'Start an AI team in one click. Your Lead plans the job, your Coder builds the pages and your Designer makes the visuals.')],
+    ['wn-shot', shot('opendex-warroom'), 'Watch the team work',
+      L('งานใหญ่จะถูกแบ่งให้ผู้ช่วยหลายตัวเขียนพร้อมกัน ดูสดได้ใน War Room', 'Big jobs are split between helpers that write at the same time. Watch every one of them live in the War Room.')],
+    ['wn-shot', shot('opendex-replay'), 'Share a replay',
+      L('งานเสร็จแล้วแชร์เป็นลิงก์ replay ให้คนอื่นดูย้อนหลังได้ ข้อมูลส่วนตัวถูกตัดออกให้', 'Turn a finished run into a replay link anyone can watch. Emails, links and keys are removed for you.')],
+    ['wn-shot', shot('opendex-review'), 'Your Dex learns',
+      L('ให้ Dex รีวิวงานที่ทำเสร็จ แล้วกดเพิ่มคำแนะนำเข้า Studio งานถัดไปจะดีขึ้น', 'Ask a Dex to review a finished run, then add its suggested instructions to Studio so the next run is better.')],
   ];
   const n = slides.length, host = document.createElement('div');
   host.className = 'k4 k4-wn-host';
-  host.innerHTML = `<dialog class="wn" aria-labelledby="k4WnT"><header><span class="k-pill" id="k4WnT">${L('ใหม่ใน Kyber 4.0', 'New in Kyber 4.0')}</span><span class="wn-count"></span><button type="button" class="k-icon-btn" data-wn-x aria-label="Close">${ic('x')}</button></header>
+  host.innerHTML = `<dialog class="wn" aria-labelledby="k4WnT"><header><span class="k-pill" id="k4WnT">${L('ใหม่: OpenDex', 'New: OpenDex')}</span><span class="wn-count"></span><button type="button" class="k-icon-btn" data-wn-x aria-label="Close">${ic('x')}</button></header>
     <div class="wn-slides" aria-live="polite">${slides.map(([c, art, h, p], i) => `<article class="wn-slide"${i ? ' hidden' : ''}><div class="tool-art ${c}" aria-hidden="true">${art}</div><h3>${h}</h3><p>${p}</p></article>`).join('')}</div>
     <footer><div class="wn-dots" role="group" aria-label="Slide">${slides.map(([, , h], i) => `<button type="button" data-wn-go="${i}" aria-label="Slide ${i + 1}: ${h}"></button>`).join('')}</div><button type="button" class="k-btn secondary small" data-wn-back>Back</button><button type="button" class="k-btn primary small" data-wn-next>Next</button></footer></dialog>`;
   document.body.append(host);
   const dlg = host.querySelector('dialog'), q = s => host.querySelector(s); let at = 0;
   const show = k => { at = Math.max(0, Math.min(n - 1, k)); host.querySelectorAll('.wn-slide').forEach((s, i) => s.hidden = i !== at);
     host.querySelectorAll('[data-wn-go]').forEach((d, i) => d.setAttribute('aria-current', String(i === at)));
-    q('[data-wn-back]').disabled = at === 0; q('[data-wn-next]').textContent = at === n - 1 ? 'Start using Kyber' : 'Next'; q('.wn-count').textContent = L(`${at + 1} จาก ${n}`, `${at + 1} of ${n}`); };
+    q('[data-wn-back]').disabled = at === 0; q('[data-wn-next]').textContent = at === n - 1 ? 'Open OpenDex' : 'Next'; q('.wn-count').textContent = L(`${at + 1} จาก ${n}`, `${at + 1} of ${n}`); };
   host.querySelectorAll('[data-wn-go]').forEach(d => d.onclick = () => show(+d.dataset.wnGo));
   q('[data-wn-back]').onclick = () => show(at - 1);
-  q('[data-wn-next]').onclick = () => at === n - 1 ? dlg.close() : show(at + 1);
+  q('[data-wn-next]').onclick = () => { if (at < n - 1) return show(at + 1); dlg.close(); if (pageName() !== 'dex') location.href = '/dex'; };
   q('[data-wn-x]').onclick = () => dlg.close();
   dlg.addEventListener('keydown', e => { if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); });
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });

@@ -793,3 +793,8 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - ทางเข้า: สวิตช์ Chat | Code | Dex ในแถบซ้าย (app.js + chat.js), ลิงก์ OpenDex ใน `#k4Nav` ถัดจาก Code, แถวบนสุดของเมนูบัญชี (แสดงให้ทุกคนที่ล็อกอิน)
 - คนที่ใช้ไม่ได้เข้า /dex = หน้าแนะนำ (คลิป `public/vid/opendex-{plan,subs,site}.mp4`, ปุ่ม Upgrade → /plans, ลิงก์ Gallery) · `GET /api/dex` ส่ง `paid`, `demo_replay` (ตั้งใน settings `dex_demo_replay` = `/dex/replay/<token>`; ยังไม่ได้ตั้ง)
 - ผู้ใช้ใหม่ที่ยังไม่มี Dex: ปุ่ม "Start with a ready team" สร้าง Lead + Coder + Designer
+
+## หน้าต่าง "มีอะไรใหม่" ของ OpenDex (20 ธ.ค. 2569)
+- `whatsNew()` ใน `public/app.js`: `K4_WN = '4.1-opendex'` ทุกคนที่ล็อกอินเห็นอีกครั้งเดียวต่อเครื่อง 4 สไลด์ (ทีมเริ่มต้น · War Room · Replay · Review) ปุ่มสุดท้าย "Open OpenDex" พาไป `/dex` (แพลนฟรีเจอหน้าแนะนำ/อัปเกรด)
+- ภาพจริงจากหน้า /dex ใน `public/img/wn/opendex-*.webp` (1040x650 = 2x ของกรอบ 520px) ถ่ายจาก harness ในเครื่อง ไม่มีข้อมูลลูกค้า · อัปเดตครั้งหน้า: เปลี่ยน `K4_WN` แล้วเปลี่ยน slides
+- แก้บั๊ก dexlive: ข้อความ stage ไม่ทับ tail ของ lane หลัก, ตัด ``` ออกจาก lane/replay, title replay ไม่ซ้ำกับ ask, ลิงก์ site ใน live ใช้ `siteUrl`

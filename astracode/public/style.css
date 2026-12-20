@@ -6250,6 +6250,8 @@ body:has(.k4-page)::before { display: none !important; }
 .k4 .wn .k-pill { display: inline-block; font: 600 12px/1 var(--sans); letter-spacing: 0; padding: 6px 10px; border-radius: 99px; background: var(--wash); color: var(--body); }
 .k4 .wn .k-icon-btn .ic { width: 18px; height: 18px; }
 .k4 .wn .tool-art { aspect-ratio: 1.6; border-radius: 20px; }
+.k4 .wn .tool-art.wn-shot { overflow: hidden; border: 1px solid var(--line); background: #f7f5f0; }
+.k4 .wn .wn-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .k4 .wn-read { --from: #fbe8dd; --to: #f1c9b3; }
 .k4 .wn-doc { width: 40%; height: 70%; top: 14%; left: 16%; padding: 4.6cqw 4.4cqw; transform: rotate(-6deg); }
 .k4 .wn-doc span { display: inline-block; padding: 1cqw 2.2cqw; border-radius: 1.4cqw; background: #c3441e; color: #fff; font: 650 3cqw/1 var(--sans); letter-spacing: 0.02em; }
