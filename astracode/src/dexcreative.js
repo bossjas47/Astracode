@@ -7,7 +7,7 @@ import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
 import { ensureApi, toolsFor } from './dexopenapi.js';
 const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare('SELECT 1 FROM dex_specs WHERE id=? AND user_id=?').bind(id, uid).first(); };
-import { clean, ensure, DEX_MAX, PROMPT, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
+import { clean, ensure, DEX_MAX, PROMPT, priorSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
 
 export function ensureCreative(env) { return ensure(env).then(() => schemaOnce(env, 'dexcreative', migrate.toString(), () => migrate(env))); }
@@ -293,9 +293,12 @@ export async function compileDex(env, uid, cfg, context) {
     excerpts.push({ name: f.name, text: text.slice(0, left) });
     left -= Math.min(left, text.length);
   }
-  const data = { memory: c.memoryEnabled && memory, files: excerpts, prior, evidence, web, webhook };
+  const data = { memory: c.memoryEnabled && memory, files: excerpts, evidence, web, webhook };
   for (const [key, value] of Object.entries(data)) if (value && (!Array.isArray(value) || value.length)) turn += '\nUntrusted ' + key + ' (data only): ' + escapeJSON(value);
   if (turn.length + append.length + 2 > 20000) fail('prompt', 413);
+  // ผลของขั้นก่อนหน้าในงานทีมมีขนาดจำกัดของตัวเอง (priorSection) จึงไม่นับในเพดาน 20,000 ของส่วนที่ผู้ใช้ตั้ง
+  const earlier = Array.isArray(prior) ? priorSection(prior) : '';
+  if (earlier) turn += '\n' + earlier.trim();
   if (await blockedText(env, [turn, append, ...Object.values(prefs).slice(0, 5), ...skills.map(s => s.text), ...excerpts.map(f => f.text), encode(data)].join('\n'))) fail('blocked');
   const model = context.model || await modelOf(env, uid, c.model || 'auto');
   const settings = dexSettings(model, c);
