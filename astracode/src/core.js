@@ -473,7 +473,7 @@ const PERF = [
 ];
 // เพิ่มเมื่อแก้ NEW_COLS / PERF / ตารางที่สร้างเอง: isolate ใหม่เห็นเลขตรงกันแล้วข้ามทั้งหมด (เดิมสั่ง CREATE ~15 คำสั่งทีละรอบทุก isolate ก่อนตอบคำขอแรก)
 export const SCHEMA_VER = '2026-12-20f'; // models.archived · chats.team_shared · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
-export const SCHEMA_FINGERPRINT = 'cols:116';
+export const SCHEMA_FINGERPRINT = 'cols:117';
 // คีย์แคช migration: ใน Worker binding D1 อาจเป็น object ใหม่ทุกคำขอ (WeakMap ตาม env.DB จะ migrate ซ้ำทุกคำขอ) · เทสต์ใช้ DB จำลองแยกตัว (.raw)
 export const dbKey = db => (typeof db?.raw?.prepare === 'function' ? db.raw : 'd1');
 const sigHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };

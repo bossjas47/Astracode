@@ -798,3 +798,16 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - `whatsNew()` ใน `public/app.js`: `K4_WN = '4.1-opendex'` ทุกคนที่ล็อกอินเห็นอีกครั้งเดียวต่อเครื่อง 4 สไลด์ (ทีมเริ่มต้น · War Room · Replay · Review) ปุ่มสุดท้าย "Open OpenDex" พาไป `/dex` (แพลนฟรีเจอหน้าแนะนำ/อัปเกรด)
 - ภาพจริงจากหน้า /dex ใน `public/img/wn/opendex-*.webp` (1040x650 = 2x ของกรอบ 520px) ถ่ายจาก harness ในเครื่อง ไม่มีข้อมูลลูกค้า · อัปเดตครั้งหน้า: เปลี่ยน `K4_WN` แล้วเปลี่ยน slides
 - แก้บั๊ก dexlive: ข้อความ stage ไม่ทับ tail ของ lane หลัก, ตัด ``` ออกจาก lane/replay, title replay ไม่ซ้ำกับ ask, ลิงก์ site ใน live ใช้ `siteUrl`
+
+## OpenDex: Preview · Inbox/push · Schedule · Spending (20 ธ.ค. 2569)
+เขียนโดย Astra 6.3 ผ่าน Codex 4 งานคู่ขนาน (worktree `w8`) แล้วผมรวม/แก้ชน/รีวิว/เทส
+- **Preview + ชี้แก้** (`src/dexpreview.js`): `GET /api/dex/item/:id/preview?name=&pick=1` เสิร์ฟ HTML ของงานด้วย CSP `sandbox allow-scripts allow-forms allow-popups` (ไม่มี allow-same-origin = origin ทึบ อ่าน cookie ของ Kyber ไม่ได้) · `connect-src 'none'` · รูป/ฟอนต์/CSS จาก https ได้ · inline .css/.js ของงานเดียวกัน · `POST .../revise {name, selector, html, note}` สร้างงานใหม่ `rev_of` (คอลัมน์ใหม่ `dex_items.rev_of`, cols:117) 20/ชม. · `GET .../revision` ให้ UI เทียบ diff · `secure()` ใน worker.js คง `x-frame-options: SAMEORIGIN` เฉพาะ response ที่ CSP ขึ้นต้นด้วย `sandbox `
+- **แจ้งเตือน/Inbox** (`src/dexnotify.js`): `notify(env, uid, kind, {...})` แทน `alert()` เดิม ลิงก์ตรง `/dex?item=<card>` หรือ `/dex?id=&task=` · ตาราง `dex_prefs` (approvals/finished/failed, ช่วงเงียบเวลาไทย เก็บยอดไว้ส่งสรุปตอน cron รายชั่วโมง) · `GET/POST /api/dex/prefs`, `GET /api/dex/inbox`, `GET /api/dex/inbox/:id` · จุดนับบนปุ่ม Dex ใน Chat|Code|Dex · `/api/me` มี `id` เพิ่ม
+- **ตั้งเวลา** (`src/dexsched.js`): `dex_schedules` + `dex_sched_runs` · รันจาก cron `*/5` (worker.js) · 10 ต่อคน · กันยิงซ้ำ 20 ชม. · เกินงบวันนั้น = ข้าม + แจ้ง · ล้ม 3 ครั้งติด/หมดสิทธิ์ OpenDex = หยุด · แท็บ Schedule ใน /dex + Upcoming ในหน้า All Dexes
+- **ค่าใช้จ่าย** (`src/dexcost.js`): `GET /api/dex/costs?days=7|30|90` · `spentToday` ย้ายมาที่นี่ (dex.js re-export) · แจ้งเตือนงบ 80%/100% ครั้งเดียวต่อ Dex ต่อวัน (`dex_budget_alerts`) ผ่าน `sendPush` ตรง (ยังไม่ผ่าน prefs/ช่วงเงียบ) · หน้า `/dex?view=spending`
+- เทสต์: `tests/dexpreview|dexnotify|dexsched|dexcost.test.mjs` · ทั้งชุด 714 ผ่าน · e2e ตก 3 ตัวเดิมที่ตกมาก่อน (admin profit, selection bar 2 แถบ, ถังขยะ 30 วัน)
+- ยังไม่ได้ทดสอบกับโมเดลจริงและ push บนมือถือจริง
+
+## แก้แอปมือถือ (20 ธ.ค. 2569, deploy 066141c)
+- แท็บ Computer ใน /dex ลิงก์ไป `/download` (404) · speculation rules prerender หน้านั้น WebView ของ Android มองว่าโหลดหน้าหลักล้มเหลว เลยขึ้นหน้า offline · แก้เป็น `/#download`, ซ่อนลิงก์ในแอป และปิด speculation rules เมื่อมี `window.Capacitor`
+- แถบต่ออายุแพลนปิดได้ (`localStorage renewX` = plan:exp:lapsed) · ซ่อนแถบประกาศเมื่อเปิดแถบข้าง/drawer บนมือถือ

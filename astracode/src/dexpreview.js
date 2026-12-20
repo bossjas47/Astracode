@@ -42,7 +42,7 @@ function preview(file, files, pick) {
   if (pick) page = /<\/body\s*>/i.test(page) ? page.replace(/<\/body\s*>/i, m => PICK + m) : page + PICK;
   return new Response(page, { headers: {
     'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'SAMEORIGIN',
-    'content-security-policy': "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    'content-security-policy': "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; base-uri 'none'"
   } });
 }
 
