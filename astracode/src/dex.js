@@ -15,6 +15,8 @@ import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js'
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
+import { budgetWatch, dexCosts, pruneAlerts, spentToday } from './dexcost.js';
+export { spentToday };
 import { approvalRoutes } from './connectors.js';
 import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
 import { unseal } from './projects.js';
@@ -74,7 +76,10 @@ export { checkSite, safeUrl, checkGithub };
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const short = (s, n) => { const t = clip(s, 2000); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s,;:·-]+$/, '') + '…'; }; // ตัดที่ช่องว่าง ไม่ตัดกลางคำ
 const keepLines = (s, n) => String(s ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
-const addLog = (env, d, title, cost = 0) => env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log',?,'done',?,?)").bind(d.id, d.user_id, clip(title, 300), cost, Date.now()).run();
+const addLog = async (env, d, title, cost = 0) => {
+  await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log',?,'done',?,?)").bind(d.id, d.user_id, clip(title, 300), cost, Date.now()).run();
+  if (cost > 0) await budgetWatch(env, d);
+};
 const REPORT_MAX = 8000;
 // ไฟล์โค้ดในคำตอบของขั้นหนึ่ง (บล็อก ``` ยาว) ส่งต่อให้ขั้นถัดไปเต็มไฟล์ ไม่ผ่านรายงานที่ถูกตัด/ยุบช่องว่าง
 const FENCE = /```([\w.+-]*)[^\n]*\n([\s\S]*?)```/g, FILE_MIN = 1500, FILE_MAX = 120000, FILES_TOTAL = 160000, PRIOR_FILES = 120000;
@@ -116,8 +121,6 @@ export async function addCard(env, d, c, thread = d.id) {
   if (ask || sev === 'urgent' || sev === 'security') await notify(env, d.user_id, ask ? 'approval' : 'finding', { itemId: id, sev, title: `${d.name} ${ask ? 'needs your OK' : sev === 'security' ? 'found a security issue' : 'found something urgent'}`, body: c.title });
   return id;
 }
-const dayStart = (now = Date.now()) => Math.floor((now + BKK) / 864e5) * 864e5 - BKK;
-export const spentToday = async (env, id, uid) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE dex_id=? AND user_id=? AND created_at>=?').bind(id, uid, dayStart()).first()).s;
 const jobSpent = async (env, jid) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE job_id=?').bind(jid).first()).s;
 
 // ---------- เรียกโมเดลหนึ่งรอบ (ผ่านแชตปกติ) ----------
@@ -493,7 +496,10 @@ export async function drain(env, uid, max = DRAIN_MAX) {
 }
 async function runTask(env, t, u) {
   const DB = env.DB, d0 = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(t.dex_id, u.id).first(), thread = t.thread || t.dex_id;
-  const end = (status, report, cost = 0, files = null) => DB.prepare('UPDATE dex_items SET status=?, report=?, cost=cost+?, done_at=?, files=? WHERE id=?').bind(status, clip(report, REPORT_MAX), cost, Date.now(), files?.length ? JSON.stringify(files) : null, t.id).run();
+  const end = async (status, report, cost = 0, files = null) => {
+    await DB.prepare('UPDATE dex_items SET status=?, report=?, cost=cost+?, done_at=?, files=? WHERE id=?').bind(status, clip(report, REPORT_MAX), cost, Date.now(), files?.length ? JSON.stringify(files) : null, t.id).run();
+    if (cost > 0) await budgetWatch(env, d0);
+  };
   if (!d0) return end('failed', 'The Dex was removed.');
   const d = { ...d0, alone_list: parseAlone(d0) };
   const job = t.job_id ? await DB.prepare('SELECT * FROM dex_jobs WHERE id=?').bind(t.job_id).first() : null;
@@ -555,6 +561,7 @@ export async function cronDex(env, now = Date.now()) {
   await sweepOutbox(env, now).catch(e => console.log('dex outbox', e.message));
   await import('./dexsched.js').then(S => S.pruneSchedules(env, now)).catch(e => console.log('dex schedules', e.message));
   await pruneLive(env, now).catch(e => console.log('dex lanes', e.message));
+  await pruneAlerts(env, now).catch(e => console.log('dex alerts', e.message));
   const rows = (await env.DB.prepare("SELECT * FROM dexes WHERE active=1 AND COALESCE(json_extract(extra_json,'$.scheduled'),1)=1 AND COALESCE(role,'')<>'lead' AND (last_run IS NULL OR last_run<=?-every*3600000+300000) ORDER BY COALESCE(last_run,0) LIMIT 60").bind(now).all()).results;
   let apps = 0, n = 0; const users = new Map();
   const userOk = async uid => { if (!users.has(uid)) { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); users.set(uid, u && await dexAllowed(env, u, await planOf(env, u)) ? u : null); } return users.get(uid); };
@@ -838,6 +845,7 @@ export async function dexApi(req, env, u, path, M) {
   if (/^\/api\/dex\/(?:item\/\d+\/replay|replays(?:\/|$))/.test(path)) return await replayApi(req, env, u, path, M, allowed) || err('not found', 404); // เจ้าของยกเลิกลิงก์ได้แม้แพลนหมด
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
   if (/^\/api\/dex\/schedules(?:\/\d+)?$/.test(path)) return (await import('./dexsched.js')).scheduleApi(req, env, u, path, M);
+  if (path === '/api/dex/costs' && M === 'GET') return json(await dexCosts(env, u.id, new URL(req.url).searchParams.get('days'), now));
   if (path === '/api/dex/prefs' && (M === 'GET' || M === 'POST')) return prefsApi(req, env, u.id);
   if (path === '/api/dex/inbox' && M === 'GET') return inbox(env, u.id);
   let m0 = path.match(/^\/api\/dex\/inbox\/(\d+)$/);
