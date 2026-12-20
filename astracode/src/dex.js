@@ -810,7 +810,7 @@ export async function dexApi(req, env, u, path, M) {
   await ensureCreative(env);
   const DB = env.DB, plan = await planOf(env, u), allowed = await dexAllowed(env, u, plan), now = Date.now();
   if (path === '/api/dex' && M === 'GET') {
-    if (!allowed) return json({ allowed: false, dexes: [], items: [], approvals: [], tasks: [], jobs: [], log: [] });
+    if (!allowed) return json({ allowed: false, paid: paid(plan), demo_replay: String(await getSetting(env, 'dex_demo_replay').catch(() => '') || '').match(/^\/dex\/replay\/[a-f0-9]{48}$/)?.[0] || null, dexes: [], items: [], approvals: [], tasks: [], jobs: [], log: [] }); // หน้าแนะนำสำหรับคนที่ยังใช้ไม่ได้ · demo_replay ตั้งในแอดมิน (settings)
     await syncRuns(env, u.id).catch(() => {});
     const rows = (await DB.prepare('SELECT * FROM dexes WHERE user_id=? ORDER BY id').bind(u.id).all()).results;
     await DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run();
