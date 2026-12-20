@@ -1923,10 +1923,12 @@ function trialStrip() { // คนทดลองใกล้หมด/หมด�
   annAdd(b);
 }
 function renewStrip() { // แพลนรายเดือนใกล้หมด (3 วัน) หรือหมดแล้วไม่เกิน 14 วัน: ปุ่มไปหน้าจ่ายเงินของแพลนเดิม ใส่โค้ดให้ถ้ามี (จาก /api/me)
-  const o = me?.renew; if (!o || ['plans', 'admin', 'receipt'].includes(pageName())) return;
+  const o = me?.renew, key = `${o?.plan_id}:${o?.exp}:${o?.lapsed ? 1 : 0}`; if (!o || ['plans', 'admin', 'receipt'].includes(pageName())) return;
+  try { if (localStorage.getItem('renewX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
   const left = Math.ceil((o.exp - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
   const link = `/plans?plan=${o.plan_id}${o.code ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
-  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? 'หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ' : left <= 1 ? 'หมดอายุภายในวันนี้' : `หมดอายุในอีก ${left} วัน`}</span>${o.code ? ` · <span>ต่ออายุลด</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''} · <a href="${link}">Renew plan</a></span>`;
+  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? 'หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ' : left <= 1 ? 'หมดอายุภายในวันนี้' : `หมดอายุในอีก ${left} วัน`}</span>${o.code ? ` · <span>ต่ออายุลด</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''} · <a href="${link}">Renew plan</a></span><button type="button" aria-label="Close">${ic('x')}</button>`;
+  b.querySelector('button').onclick = () => { try { localStorage.setItem('renewX', key); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; // ปิดแล้วไม่ขึ้นอีกจนสถานะเปลี่ยน (ใกล้หมด → หมดแล้ว หรือแพลนใหม่)
   annAdd(b);
 }
 // ป๊อปอัปประกาศจากแอดมิน: ขึ้นครั้งเดียวต่อข้อความ · ล็อกอินและมีสิทธิ์รีเซ็ต = มีปุ่มไปหน้าลิมิต
@@ -2089,7 +2091,7 @@ async function refreshUsage() {
 addEventListener('focus', refreshUsage); document.addEventListener('visibilitychange', refreshUsage); setInterval(refreshUsage, 120e3);
 Promise.all([loadMe(), loadSite(), domReady]).then(boot).then(sendFp);
 // เริ่มโหลดหน้าถัดไปตั้งแต่นิ้วแตะลิงก์ (prerender) และโหลด HTML ล่วงหน้าเมื่อชี้/ใกล้แตะ · ไม่แตะ /api (ดาวน์โหลด, OAuth) และลิงก์ที่เปิดแท็บใหม่
-if (!window.DEMO && HTMLScriptElement.supports?.('speculationrules')) {
+if (!window.DEMO && !window.Capacitor && HTMLScriptElement.supports?.('speculationrules')) { // แอปมือถือ (WebView): หน้าที่ prerender แล้วได้ 404 ทำให้แอปขึ้นหน้า "เชื่อมต่อไม่ได้" จึงไม่ใช้
   const where = { and: [{ href_matches: '/*' }, { not: { href_matches: ['/api/*', '/v1/*', '/share*'] } }, { not: { selector_matches: '[download], [target=_blank], [data-new], [data-chat]' } }] };
   const sr = document.createElement('script'); sr.type = 'speculationrules';
   sr.textContent = JSON.stringify({ prerender: [{ where, eagerness: 'moderate' }], prefetch: [{ where, eagerness: 'eager' }] }); // ชี้/ใกล้แตะ = เตรียมหน้าไว้ทั้งหน้า (รวม JS) เปลี่ยนหน้าแล้วขึ้นทันที

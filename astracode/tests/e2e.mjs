@@ -384,6 +384,14 @@ const FLOWS = [
     const cta = await u.page.locator('.k-hero a.k-btn.primary[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
     return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
+  ['renew strip: an expired plan shows Renew plan with a close button; closing hides it and it stays hidden after reload', async () => {
+    const me = { ...ME(0), renew: { plan_id: 3, name: 'Max', exp: Date.now() - 864e5, lapsed: true, code: 'RENEWTEST', pct: 10 } };
+    const { page, errs } = await open('/chat', { '/api/me': me }); await page.waitForTimeout(400);
+    const strip = page.locator('.ann-dock .ann', { hasText: 'Renew plan' }), shown = await strip.count();
+    await strip.locator('button[aria-label="Close"]').click().catch(() => {}); await page.waitForTimeout(100); const gone = await strip.count();
+    await page.reload(); await page.waitForTimeout(500); const again = await page.locator('.ann-dock .ann', { hasText: 'Renew plan' }).count();
+    return [!errs.length || errs.join(' | '), shown === 1 || 'renew strip not shown', gone === 0 || 'close did not hide it', again === 0 || 'shown again after reload'];
+  }],
   ['whats new (OpenDex): shows once to a signed-in user, steps with Next/Back/arrow keys, the last button opens OpenDex and marks it seen', async () => {
     const { page, errs } = await open('/chat', { whatsNew: 1 }); await page.waitForTimeout(300);
     const shown = await page.locator('dialog.wn[open]').count(), slides = await page.locator('dialog.wn .wn-slide').count();
