@@ -104,6 +104,28 @@ header{padding:0 22px;justify-content:space-between;border-bottom:1px solid var(
 .track{height:5px;background:var(--line);border-radius:8px;overflow:hidden}
 .track i{display:block;height:100%;background:var(--tone,var(--accent))}
 #meter .track{width:86px;height:3px}
+#costBody{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#costBody .item{width:100%;flex-wrap:wrap}
+#costBody .item:last-child{border:0}
+#costBody small{display:block;margin:3px 0}
+#costBody .track{height:4px}
+.costSum{text-align:right}
+.costStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.costStats b{font-size:22px}
+#costBody .costEdit input{width:94px;padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+.costScroll{overflow-x:auto;scrollbar-width:thin;display:flex}
+.costAxis{position:sticky;left:0;background:var(--surface);font-size:11px;line-height:50px;padding:0 8px 0 0;margin-top:-7px;color:var(--muted);text-align:right;flex:none}
+.costScroll svg{display:block;width:100%;height:198px;flex:1;stroke:none;fill:var(--muted);font-size:11px}
+.costScroll .hit{fill:transparent}
+.costScroll g{cursor:pointer}
+.costScroll g:hover .hit,.costScroll g:focus .hit{fill:var(--wash)}
+#costTip{padding:9px 12px;background:var(--wash);border-radius:9px;margin-top:8px}
+@container (max-width:640px){
+  .costEdit{width:100%;justify-content:flex-end}
+  .costEdit label{margin:0}
+  .costStats b{font-size:18px}
+  #costBody .card{padding:12px}
+}
 #scroll{overflow:auto;scrollbar-width:thin}
 .wrap{max-width:750px;margin:auto;padding:22px 24px 42px;position:relative}
 h1,h2,h3,p{margin:0}
@@ -124,6 +146,18 @@ article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bo
 .diff span,.good{color:var(--green)}
 .actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .card,dialog,.composer{border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--depth);padding:20px}
+.sched{overflow-wrap:anywhere}
+.sdots{gap:0;margin:0 0 12px}
+.sdots button,.sdots>span{display:grid;place-items:center;width:24px;height:28px;padding:0}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.sdot.done{background:var(--green)}
+.sdot.failed{background:#bd5234}
+.sdot.skipped,.sdot.stopped{background:var(--muted)}
+#schedform .pill{position:relative;cursor:pointer;margin:4px 0;padding:6px 10px}
+#schedform .pill input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+#schedform .pill:has(:checked){background:var(--wash);color:var(--accent);border-color:var(--accent)}
+#schedform .pill:focus-within{outline:2px solid var(--accent)}
+#schedform:not(:has([value=pick]:checked)) .pickdays{display:none}
 .card+.card{margin-top:14px}
 .approve{padding:16px 18px;margin-top:9px}
 .kicker{color:var(--accent);font-size:12px;font-weight:600;margin-bottom:7px}
@@ -158,6 +192,14 @@ main{position:relative}
 dialog{width:min(440px,96vw);color:var(--ink);max-height:90dvh}
 dialog::backdrop,#shade{background:#12141155;backdrop-filter:blur(3px)}
 dialog h1{font-size:26px}
+#needs{border-radius:16px;padding:1px 8px;background:var(--accent);color:white}#needs:empty{display:none}
+.inboxCard,#inspect,#notify{margin-top:16px;overflow-wrap:anywhere}
+.inboxCard .wide{padding:0;text-align:left;white-space:normal}
+.inboxCard button,#inspect button,#notify button{min-height:48px}
+#inspect .actions{position:sticky;bottom:0;background:var(--surface);padding-top:12px}
+#inspect button,.inboxCard .actions button,#notify button{flex:1;justify-content:center}
+#inspect .wide{flex-basis:100%}
+#notify input{width:20px;height:20px}
 dialog form,dialog .menu{margin-top:16px}
 label{display:block;font-size:13px;font-weight:500;margin:12px 0}
 label input:not([type=checkbox]),label select,textarea,.field{display:block;background:var(--paper);width:100%;border:1px solid var(--line-hi);border-radius:10px;padding:10px;margin:5px 0;font-size:14px}
@@ -266,6 +308,25 @@ a.pill{display:inline-flex;text-decoration:none}
 pre.code{white-space:pre-wrap;word-break:break-word;background:var(--wash);border-radius:10px;padding:12px 14px;font:12px/1.6 var(--mono);max-height:420px;overflow:auto;color:var(--body)}
 details.card{margin-top:18px}
 details.card summary{cursor:pointer;font-size:14px;color:var(--ink)}
+dialog:has(#pv){width:min(1380px,96vw);height:94dvh;max-height:94dvh}
+dialog[open]:has(#pv),#pv{display:flex;flex-direction:column;gap:12px}
+#pv{flex:1;min-height:0}
+#pv select{max-width:220px;font-weight:600}
+#pv [aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--wash)}
+#pv [role=status]{overflow-wrap:anywhere;max-height:4.5em;overflow:auto}
+.pvStage,.pvDiff{border:1px solid var(--line);border-radius:14px;background:var(--wash);overflow:auto;min-height:160px}
+.pvStage iframe{display:block;width:100%;height:100%;border:none;background:white;margin:auto}
+.pvStage.narrow iframe{max-width:390px}
+.spendHead{flex-wrap:wrap}.spendHead h1{min-width:10ch;overflow-wrap:normal}
+.pvEdit{display:flex;align-items:center;gap:12px}
+.pvEdit label{flex:1}
+.pvDiff{font:13px/1.6 ui-monospace,monospace;background:white;color:#272c2a;white-space:pre-wrap;overflow-wrap:anywhere}
+.pvDiff div{padding:0 12px 0 38px;min-height:1.6em}
+.pvDiff b{display:inline-block;margin-left:-28px;width:28px;text-align:center}
+.pvDiff .plus{background:#e1f6ec;color:#195b43}
+.pvDiff .minus{background:#ffece8;color:#8a3028}
+.pvDiff summary{padding:6px 14px;color:#52605b;background:#f4f6f5}
+@media(max-width:680px){dialog:has(#pv){width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border:0;border-radius:0;padding:12px 12px max(12px,env(safe-area-inset-bottom))}#pv .pill{padding:6px 9px}#pv [role=status]{flex-basis:100%}#pv select{max-width:140px}.pvStage:not(.narrow) iframe{min-width:1024px}}
 .runActions{margin-top:9px}
 .runActions .pill{padding:6px 11px}
 dialog:has(#room){width:min(1120px,96vw)}
@@ -371,7 +432,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = '';
+  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
   let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
@@ -416,7 +477,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
-      + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+      + btn('inbox', 'select', '<span class="grow">Inbox</span><span id="needs">' + (pending?.needs || '') + '</span>', 'wide' + (pageV === 'inbox' ? ' on' : ''))
+      + btn('spending', 'grid', 'Spending', 'wide' + (pageV === 'spending' ? ' on' : '')) + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
@@ -426,13 +488,14 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (cur >= 0 && !d) cur = -1;
     html('#title', pageV ? logo + ' OpenDex' : mark(cur) + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
     $w('#tabs').hidden = !!pageV;
-    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer'][i], t, t === tab ? 'chosen' : '')).join(''));
+    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer', 'clock'][i], t, t === tab ? 'chosen' : '')).join(''));
     html('#hright', (d && !pageV ? btn('dexmenu', 'more', '', '', 'Dex options') : '') + btn('theme', document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', '', '', 'Toggle theme'));
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
-    html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
+    html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]());
+    if (pageV === 'spending') loadCosts();
+    html('#dock', pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer());
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
 
@@ -472,7 +535,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
-    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, status: 'done' }) : ''));
+    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }) : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -484,15 +547,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function chat() {
     const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
-    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.map(m => m.data?.task_id));
-    let body = ms.map(msg).join('');
+    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.filter(m => m.kind === 'report').map(m => m.data?.task_id));
+    const task = +qs().get('task');
+    let body = ms.map(m => task && m.data?.task_id === task ? '<div id="taskTarget">' + msg(m) + '</div>' : msg(m)).join('');
     if (!ms.length) body = d ? post(d.id, Date.now(), esc(d.role === 'lead' ? L4('สั่งงานใหญ่มาได้เลย ผมจะแบ่งงานให้ทีมแล้วรวมผลกลับมา', 'Give me a bigger request and I will plan it with the team.') : d.goal)) : `<p>${L4('ข้อความจาก Dex ทุกตัวจะอยู่ที่นี่ พิมพ์ @ เพื่อส่งถึง Dex ตัวไหนก็ได้', 'Messages from every Dex show up here. Type @ to message one.')}</p>`;
     const bd = thread.busy_dex && dexOf(thread.busy_dex) ? thread.busy_dex : d?.id ?? -1;
     const other = local.filter(t => finished(t) && !reported.has(t.id) && !t.summary);
     if (other.length) body += `<details><summary>Other finished runs · ${other.length}</summary>${other.map(t => `<div class="item runTitle">${esc(t.title)} · ${esc(t.status)}${runActions(t)}</div>`).join('')}</details>`;
     const active = local.find(t => t.status === 'working' && (!thread.busy_dex || t.dex_id === bd));
     if (thread.busy) body += `<article>${mark(bd)}<div><div class="by"><b>${bd >= 0 ? name(bd) : 'Your team'}</b></div><small>Working…</small>${active ? runActions(active) : ''}</div></article>`;
-    return (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
+    return (!d ? upcoming() : '') + (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
   }
 
   // ---------- Tasks ----------
@@ -548,6 +612,60 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- Usage / Settings ----------
+  // ---------- Spending ----------
+  let costPeriod = 7;
+  const baht = n => '฿' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function costChart(days, dexes) {
+    const step = days.length === 7 ? 76 : 25, width = step * days.length;
+    const unit = Math.max(1, Math.ceil(Math.max(...days.map(d => d.total)) * 100 / 3)) / 100;
+    const axis = [3, 2, 1].map(i => baht(unit * i)).join('<br>');
+    const grid = [1, 2, 3].map(i => `<path stroke="var(--line)" d="M0 ${168 - i * 50}H${width}"/>`).join('');
+    const bars = days.map(({ day, by, total }, i) => {
+      const x = i * step, active = dexes.filter(d => by[d.id] > 0);
+      const label = [day, baht(total), ...active.map(d => d.name + ' ' + baht(by[d.id]))].join(' · ');
+      let y = 168;
+      const stack = active.map(d => {
+        const h = by[d.id] * 50 / unit; y -= h;
+        return `<rect x="${step * .18}" y="${y}" width="${step * .64}" height="${h}" fill="${esc(d.color)}"/>`;
+      }).join('');
+      return `<g transform="translate(${x} 0)" tabindex="0" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><rect class="hit" width="${step}" height="170"/>${stack}${step > 50 || i % 3 === 1 ? `<text x="${step / 2}" y="188" text-anchor="middle">${day.slice(5)}</text>` : ''}</g>`;
+    }).join('');
+    return `<div class="costScroll"><div class="costAxis">${axis}</div><svg viewBox="0 0 ${width} 198" preserveAspectRatio="none" style="min-width:${width}px" aria-label="Daily spending by Dex"><title>Daily spending in baht, Bangkok time</title>${grid}${bars}</svg></div><div id="costTip" role="tooltip" class="small">Hover or tap a day for the breakdown.</div>`;
+  }
+  function costBody({ days, dexes, top, month }) {
+    const total = dexes.reduce((sum, d) => sum + d.period_total, 0);
+    const stats = [['Last ' + days.length + ' days', total], ['This month', month.to_date], ['Projected month', month.projected]];
+    const rows = dexes.map(d => {
+      const ratio = d.spent_today / d.budget;
+      return `<form class="item row" data-budget="${d.id}">${mark(d.id)}<div class="grow"><b>${esc(d.name)}</b><small>Today · ${baht(d.spent_today)} of ${baht(d.budget)}</small>${track(d.spent_today, d.budget, ratio >= 1 ? '#c83232' : ratio >= .8 ? '#c18419' : esc(d.color))}</div>
+        <div class="costSum"><b>${baht(d.period_total)}</b><small>${d.runs} run${d.runs === 1 ? '' : 's'}</small></div>
+        <div class="row costEdit"><label class="row">Daily budget <input name="budget" type="number" min="1" max="100000" step=".01" required value="${d.budget}"></label><button class="pill">Save</button></div></form>`;
+    }).join('');
+    return `<div class="card"><div class="costStats">${stats.map(([title, amount]) => `<div><small>${title}</small><b>${baht(amount)}</b></div>`).join('')}</div>
+      <p class="small">Projection adds the last 7 full days’ average × ${month.days_left} remaining days to this month’s spend.</p>
+      ${total ? costChart(days, dexes) : '<p role="status">No spending in this period yet.</p>'}</div>
+      ${rows ? '<h2>Daily budgets</h2><div class="card">' + rows + '</div>' : ''}
+      ${top.length ? '<h2>Most expensive runs</h2><div class="card">' + top.map(t => btn('watch:' + t.task_id, '', mark(t.dex_id) + `<span class="grow">${esc(t.title)}<small>${name(t.dex_id)} · ${new Date(t.at + 7 * 3600e3).toISOString().slice(0, 10)}</small></span><b>${baht(t.cost)}</b>` + icon('open'), 'item wide')).join('') + '</div>' : ''}`;
+  }
+  async function loadCosts() {
+    const node = $w('#costBody');
+    try {
+      const data = await api('/dex/costs?days=' + costPeriod);
+      if (!node?.isConnected) return;
+      html('#costBody', costBody(data));
+      const chart = $w('.costScroll');
+      if (!chart) return;
+      chart.scrollLeft = chart.scrollWidth;
+      for (const type of ['pointerover', 'focusin', 'click']) chart.addEventListener(type, e => {
+        const bar = e.target.closest('g');
+        if (bar) $w('#costTip').textContent = bar.getAttribute('aria-label');
+      });
+    } catch (x) { if (node?.isConnected) node.textContent = x.message; }
+  }
+  function spending() {
+    return btn('back', 'back', 'Back', 'small') + `<div class="actions spendHead"><h1 class="grow">Spending</h1>${[7, 30, 90].map(n => btn('period:' + n, '', n + ' days', 'pill' + (costPeriod === n ? ' on' : ''))).join('')}</div><p>Team spending in baht · Bangkok time</p><div id="costBody"><p role="status">Loading…</p></div>`;
+  }
+
   function usage() {
     const sp = D.dexes.reduce((a, d) => a + d.spent, 0), cap = D.dexes.filter(d => d.active).reduce((a, d) => a + d.budget, 0);
     return btn('back', 'back', 'Back', 'small') + `<h1>Usage</h1><p>${L4('ค่าใช้ของ Dex หักจากลิมิตแพลน Kyber ของคุณ', 'Dex spending counts against your Kyber plan limit.')}</p><div class="card"><p>Today · All Dexes</p><div class="headline">${money(sp)} of ${money(cap)}</div>${track(sp, cap)}<br>${D.usage.plan_pct != null ? `Plan limit used ${Math.round(D.usage.plan_pct)}% this period` : ''}<br><small>This week · ${money(D.usage.week)}</small></div>
@@ -568,11 +686,192 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     html('dialog', `<div class="row"><h1 id="modal" class="grow">${title}</h1>${btn('close', 'x', '', '', 'Close')}</div>${body}`);
     if (!dlg().open) dlg().showModal();
   }
+  // ---------- พรีวิวและแก้เฉพาะจุด ----------
+  function lineDiff({ before, after }) {
+    const lines = s => s.split(/\r?\n/, 4001), a = lines(before), b = lines(after);
+    const capped = a.length > 4000 || b.length > 4000;
+    if (a.length > 4000) a.pop();
+    if (b.length > 4000) b.pop();
+    // LCS เก็บความยาวแถวเดียว และทิศย้อนกลับหนึ่งไบต์ต่อช่อง
+    const row = new Uint16Array(b.length + 1), down = new Uint8Array(a.length * b.length);
+    for (let i = a.length - 1; i >= 0; i--) {
+      let diag = 0;
+      for (let j = b.length - 1; j >= 0; j--) {
+        const old = row[j];
+        if (a[i] === b[j]) row[j] = diag + 1;
+        else if (old >= row[j + 1]) down[i * b.length + j] = 1;
+        else row[j] = row[j + 1];
+        diag = old;
+      }
+    }
+    const out = [], line = (s, sign = ' ') => '<div class="' + (sign === '+' ? 'plus' : sign === '-' ? 'minus' : '') + '"><b>' + sign + '</b>' + esc(s) + '</div>';
+    for (let i = 0, j = 0; i < a.length || j < b.length;) {
+      if (a[i] === b[j]) {
+        const start = i;
+        while (i < a.length && a[i] === b[j]) { i++; j++; }
+        const same = a.slice(start, i).map(s => line(s));
+        if (same.length > 6) same.splice(3, same.length - 6, '<details><summary>' + (same.length - 6) + ' unchanged lines</summary>' + same.slice(3, -3).join('') + '</details>');
+        out.push(...same);
+      } else if (j === b.length || down[i * b.length + j]) out.push(line(a[i++], '-'));
+      else out.push(line(b[j++], '+'));
+    }
+    return (capped ? '<p>Showing the first 4,000 lines of each file.</p>' : '') + out.join('');
+  }
+  async function previewSheet(id) {
+    const base = '/dex/item/' + id;
+    sheet('Preview', '<div id="pv">Loading…</div>');
+    const box = $w('#pv'), dialog = dlg();
+    let info;
+    try { info = await api(base + '/files'); } catch (x) { box.textContent = x.message; return; }
+    if (!box.isConnected || !dialog.open) return;
+    const names = info.files.map(f => f.name).filter(n => /\.html$/i.test(n));
+    if (!names.length) { box.textContent = 'No HTML file found.'; return; }
+    html('#pv', `<div class="actions"><select aria-label="File">${names.map(n => '<option>' + esc(n) + '</option>').join('')}</select>
+      ${btn('desktop', 'computer', 'Desktop', 'pill') + btn('narrow', '', 'Phone', 'pill') + (info.rev_of ? btn('compare', '', 'Compare', 'pill') : '')}
+      <span class="grow"></span><a class="pill" download>Download</a>${btn('publish-file:' + id, '', 'Publish', 'pill')}</div>
+      <div class="pvStage grow"><iframe title="Page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div><div class="pvDiff grow" hidden></div>
+      <div class="actions">${btn('point', 'select', 'Point to fix', 'pill') + btn('whole', '', 'Fix whole page', 'pill')}<span class="grow small" role="status"></span></div>
+      <div class="pvEdit" hidden><label>What should change?<textarea rows="2" maxlength="600" required></textarea></label>${btn('fix', '', 'Fix this', 'primary')}</div>`);
+    const el = s => box.querySelector(s), control = a => el('[data-act="' + a + '"]'), frame = el('iframe'), stage = el('.pvStage'), diff = el('.pvDiff'), edit = el('.pvEdit'), msg = el('[role=status]'), field = el('textarea'), file = el('select');
+    let picking = false, target = {}, comparing = false;
+    const query = () => '?name=' + encodeURIComponent(file.value);
+    function device(phone) { // จอแคบ: โหมด Desktop วาดหน้ากว้าง 1280 แล้วย่อให้พอดีกรอบ ไม่ตัดขอบ
+      stage.classList.toggle('narrow', phone);
+      const w = stage.clientWidth, k = !phone && w && w < 1000 ? w / 1280 : 0;
+      Object.assign(frame.style, k ? { width: '1280px', maxWidth: 'none', height: Math.round(stage.clientHeight / k) + 'px', transform: `scale(${k})`, transformOrigin: '0 0' } : { width: '', maxWidth: '', height: '', transform: '', transformOrigin: '' });
+      stage.style.overflow = k ? 'hidden' : '';
+      control('desktop').setAttribute('aria-pressed', !phone);
+      control('narrow').setAttribute('aria-pressed', phone);
+    }
+    function point(on) {
+      picking = on; target = {}; edit.hidden = true;
+      msg.textContent = on ? 'Click an element in the preview. Esc cancels.' : '';
+      control('point').setAttribute('aria-pressed', on);
+      frame.src = '/api' + base + '/preview' + query() + (on ? '&pick=1' : '');
+    }
+    function selectFile() {
+      el('a').href = '/api' + base + '/file' + query();
+      el('a').download = file.value;
+      control('publish-file:' + id).dataset.name = file.value;
+      field.value = ''; point(false); compare(false);
+    }
+    async function compare(on) {
+      comparing = on; stage.hidden = on; diff.hidden = !on;
+      control('compare')?.setAttribute('aria-pressed', on);
+      if (!on) return;
+      const q = query();
+      diff.textContent = 'Loading…';
+      try { const data = await api(base + '/revision' + q); if (comparing && q === query()) diff.innerHTML = lineDiff(data); }
+      catch (x) { diff.textContent = x.message; }
+    }
+    function picked(e) {
+      const d = e.data;
+      if (!picking || comparing || !dialog.open || !frame.isConnected || e.source !== frame.contentWindow) return;
+      if (d?.kyberPick === 0) return point(false);
+      if (d?.kyberPick !== 1 || typeof d.selector !== 'string' || !d.selector || typeof d.html !== 'string' || typeof d.text !== 'string') return;
+      if (d.selector.length > 1500) { msg.textContent = 'Choose a smaller element or fix the whole page.'; return; }
+      point(false);
+      target = { selector: d.selector, html: d.html.slice(0, 1500) };
+      msg.textContent = target.selector + ' · ' + d.text.slice(0, 200);
+      edit.hidden = false; field.focus();
+    }
+    // ปิด iframe และถอด listener เมื่อปิดหรือเปลี่ยน sheet
+    const stop = () => { window.removeEventListener('message', picked); dialog.removeEventListener('close', stop); obs.disconnect(); box.remove(); };
+    const obs = new MutationObserver(() => { if (!box.isConnected) stop(); });
+    obs.observe(dialog, { childList: true });
+    dialog.addEventListener('close', stop); window.addEventListener('message', picked);
+    file.onchange = selectFile; device(innerWidth < 700); selectFile();
+    box.onclick = async e => {
+      const b = e.target.closest('button'), a = b?.dataset.act;
+      if (!a || a.startsWith('publish-file:')) return;
+      e.stopPropagation();
+      if (a === 'compare') return compare(!comparing);
+      if (a === 'desktop' || a === 'narrow') { compare(false); return device(a === 'narrow'); }
+      if (a === 'point') { compare(false); point(!picking); frame.focus(); }
+      if (a === 'whole') { compare(false); point(false); msg.textContent = 'Whole page'; edit.hidden = false; field.focus(); }
+      if (a === 'fix' && field.reportValidity()) {
+        b.disabled = true;
+        try {
+          const r = await api(base + '/revise', { method: 'POST', body: { name: file.value, ...target, note: field.value } });
+          if (box.isConnected && dialog.open) watch(r.task_id);
+          load(true);
+        } catch (x) { msg.textContent = x.message; } finally { b.disabled = false; }
+      }
+    };
+  }
+
+  // ---------- Inbox · ใช้คำขอเดิมที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ----------
+  let pending = null;
+  const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
+  function inbox() {
+    return `<div class="row"><h1 class="grow">Inbox</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
+      (!pending ? '<p>Could not load the inbox.</p>' : !pending.needs ? '<p>No approvals waiting.</p>' :
+        `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
+          <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
+          <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));
+  }
+  function clearItem() {
+    if (!qs().has('item')) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('item');
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  async function inspect(id) {
+    sheet('Approval', '<div id="inspect" role="status">Loading…</div>');
+    const el = $w('#inspect');
+    try {
+      const i = await api('/dex/inbox/' + id);
+      const effect = i.publish ? 'Publish the preview to ' + i.args.site : i.ask ? [i.server,i.tool].filter(Boolean).join(' · ') : i.next || 'Ask this Dex to handle the finding';
+      const args = i.args && !i.publish ? Object.entries(i.args).map(([k,v]) => `<div>${esc(k)} · ${text(typeof v === 'string' ? v : JSON.stringify(v))}</div>`).join('') : '';
+      el.innerHTML = `<div class="row">${mark(i.dex_id)}<b>${name(i.dex_id)}</b></div><h3>${esc(i.title)}</h3><p>${text(i.body)}</p>
+        <div class="diff"><b>${i.ask ? 'On approval' : 'Next step · uses your plan'}</b><br>${text(effect || i.next || i.title)}${args}</div>
+        <div class="actions">${decisions(id, i.ask)}${btn('inthread:' + i.thread, 'chat', 'Open in thread', 'wide')}</div>`;
+    } catch (x) { el.textContent = x.message; clearItem(); }
+  }
+  async function resolveCard(b, id, action) {
+    const box = b.closest('.inboxCard,#inspect'), buttons = box.querySelectorAll('button');
+    buttons.forEach(el => el.disabled = true);
+    try {
+      const r = await api('/dex/item/' + id, { method: 'POST', body: { action } });
+      clearItem();
+      if (box.id && box.isConnected) dlg().close();
+      toast(r.status === 'failed' ? 'The action failed. Check the thread.' : { approve: 'Approved', discard: 'Discarded', work: 'Task started', dismiss: 'Dismissed' }[action], r.status === 'failed' ? 'bad' : 'ok');
+      pending = null; await load(true);
+    } catch (x) {
+      buttons.forEach(el => el.disabled = false);
+      if (box.id) { let error = box.querySelector('[role=alert]'); if (!error) { error = document.createElement('p'); error.role = 'alert'; box.append(error); } error.textContent = x.message; }
+      else toast(x.message, 'bad');
+      if (x.status === 409 || x.status === 404) { clearItem(); await load(true); }
+    }
+  }
+  async function notifications() {
+    sheet('Notifications', '<div id="notify">Loading…</div>');
+    const el = $w('#notify');
+    try {
+      const p = await api('/dex/prefs');
+      const hour = (k, title) => `<label class="grow">${title}<select name="${k}"><option value="">Off</option>${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${p[k] === h ? ' selected' : ''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select></label>`;
+      el.innerHTML = Object.entries({ approvals: 'Approvals and alerts', finished: 'Finished tasks', failed: 'Failed tasks' }).map(([k,t]) => `<label class="row item"><span class="grow">${t}</span><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}></label>`).join('') +
+        `<h3>Quiet hours · Bangkok</h3><div class="row">${hour('quiet_from','From')}${hour('quiet_to','To')}</div><p>Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.</p>
+        <div class="actions">${btn('testpush', '', 'Send a test', 'pill')}${btn('savepush', 'check', 'Save', 'primary')}</div><p role="status"></p>`;
+    } catch (x) { el.textContent = x.message; }
+  }
+  async function savePush(b, test) {
+    const el = $w('#notify'), note = el.querySelector('[role=status]'), body = {};
+    el.querySelectorAll('[name]').forEach(f => body[f.name] = f.type === 'checkbox' ? +f.checked : f.value === '' ? null : +f.value);
+    b.disabled = true;
+    try {
+      await api(test ? '/push/test' : '/dex/prefs', { method: 'POST', body: test ? {} : body });
+      if (test) note.textContent = 'Test sent.';
+      else if (el.isConnected) { dlg().close(); toast('Notifications saved'); }
+    } catch (x) { note.textContent = test ? 'Could not send. Check push permissions in Account.' : x.message; }
+    finally { b.disabled = false; }
+  }
+
   // ---------- War Room ----------
   const finished = t => ['done', 'failed', 'stopped', 'waiting'].includes(t.status);
   function runActions(t) {
     const actions = t.status === 'working' ? btn('watch:' + t.id, 'bolt', 'Watch live', 'pill accent') : finished(t) ?
-      btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.') : '';
+      (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '') + btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.') : '';
     return actions ? `<div class="actions runActions">${actions}</div>` : '';
   }
   const elapsed = ms => Math.floor(Math.max(0, ms) / 60000) + ':' + String(Math.floor(Math.max(0, ms) / 1000) % 60).padStart(2, '0');
@@ -630,11 +929,15 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
         const data = await api('/dex/live/' + id);
         if (!visible()) return;
         note.hidden = true; paintRoom(room, data);
-        if (last || data.task.status !== 'working') {
+        if (last || !['working', 'queued'].includes(data.task.status)) {
           if (last || !finished(data.task)) return stop();
           last = true; clearInterval(tick); // อ่านอีกครั้งหลังเขียนขั้นสุดท้าย
           const final = await api('/dex/live/' + id);
-          if (visible()) { paintRoom(room, final); stop(); }
+          if (final.task.status === 'done') {
+            const list = await api('/dex/item/' + id + '/files').catch(() => null);
+            final.task.html = list?.files.filter(f => /\.html$/i.test(f.name));
+          }
+          if (visible()) { room.querySelector('.result').replaceChildren(); paintRoom(room, final); stop(); }
         }
       } catch (x) {
         note.hidden = false; note.textContent = x.message;
@@ -718,7 +1021,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function settings() {
     const row = (a, k, t, v, href) => href ? `<a class="wide row" href="${href}" style="padding:10px 11px;text-decoration:none">${icon(k)}<span class="grow">${t}<small>${v}</small></span>${icon('open')}</a>` : btn(a, k, `<span class="grow">${t}<small>${v}</small></span>` + icon('open'), 'wide');
-    sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
+    sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('notifications', 'clock', 'Notifications', 'Push alerts and quiet hours')}${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
       <div class="safety">Job spending caps<small>${L4('ทุกงานมีเพดาน ถึงแล้ว Dex หยุดและถามคุณ', 'Each job has a cap. Dexes stop and ask you when they reach it.')}</small></div>
       <div class="safety">Approval<small>${L4('ทุกอย่างที่ย้อนกลับไม่ได้ต้องให้คุณอนุมัติก่อน', 'Anything irreversible needs your approval.')}</small></div>
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
@@ -907,18 +1210,96 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     sheet(esc(t.title), `<p>${esc(t.description)}</p><form id="tplf" data-n="${n}">${t.fields.map(f => `<label>${esc(f.label)}${f.type === 'connector' ? sel('v_' + f.key, Object.fromEntries(conns.map(c => [c.id, c.name || 'Connection ' + c.id])), '', 'required') : f.type === 'boolean' ? `<input type="checkbox" name="v_${esc(f.key)}" value="1">` : f.options?.length ? sel('v_' + f.key, Object.fromEntries(f.options.map(o => [o, o])), '') : `<input name="v_${esc(f.key)}" type="${f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text'}" ${f.required ? 'required' : ''} maxlength="300">`}</label>`).join('')}<p class="small" id="tple" role="alert"></p><button class="primary">Create Dex</button></form>`);
   }
 
+  // ---------- Schedule · แสดงวันและเวลาไทยให้ตรงกับ cron แม้เครื่องอยู่ต่างประเทศ ----------
+  let schedules = [], schedError = '';
+  const schedDays = 'sun mon tue wed thu fri sat'.split(' '), dayName = x => x[0].toUpperCase() + x.slice(1);
+  const schedTime = (h, m) => [h, m].map(x => String(x).padStart(2, '0')).join(':');
+  function schedWhen(at) {
+    const bkk = 7 * 3600e3, d = new Date(at + bkk), gap = Math.floor(+d / 864e5) - Math.floor((Date.now() + bkk) / 864e5);
+    const day = gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return day + ' ' + schedTime(d.getUTCHours(), d.getUTCMinutes());
+  }
+  async function loadSchedules() {
+    const view = tab, id = cur;
+    schedError = '';
+    try {
+      const r = await api('/dex/schedules' + (view === 'Chat' ? '?upcoming=1' : id >= 0 ? '?dex=' + id : ''));
+      if (view === tab && id === cur) schedules = Array.isArray(r?.schedules) ? r.schedules : [];
+    } catch (x) { if (view === tab && id === cur) { schedules = []; schedError = x.message; } }
+  }
+  function upcoming() {
+    const rows = (schedules || []).filter(s => s.active && dexOf(s.dex_id)?.active).slice(0, 5);
+    return rows.length ? '<div class="card sched"><div class="row">' + icon('clock') + '<b class="grow">Upcoming</b><small>Bangkok time</small></div>' + rows.map(s => btn('schedgo:' + s.dex_id, '', mark(s.dex_id) + '<span class="grow">' + name(s.dex_id) + ' · ' + esc(s.title) + '</span><small>' + schedWhen(s.next_run) + '</small>', 'wide')).join('') + '</div>' : '';
+  }
+  function schedDot(r) {
+    const st = r.task_status || r.status, label = schedWhen(r.at) + ' · ' + st + (r.note ? ' · ' + r.note : '');
+    const dot = '<i class="sdot ' + esc(st) + '"></i>';
+    return r.task_id ? btn('watch:' + r.task_id, '', dot, '', label) : '<span title="' + esc(label) + '" aria-label="' + esc(label) + '">' + dot + '</span>';
+  }
+  function schedulePage() {
+    const rows = (schedules || []).filter(s => s.id && matches(s.dex_id));
+    const top = '<div class="row"><h2 class="grow">Schedule</h2>' + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
+    if (schedError) return top + '<p role="alert">' + esc(schedError) + '</p>';
+    return top + (cur < 0 ? upcoming() : '') + (rows.map(s => {
+      const days = s.days === 'daily' ? 'Every day' : s.days === 'weekdays' ? 'Every weekday' : 'Every ' + s.days.split(',').map(dayName).join(', ');
+      const status = s.active ? 'Active' : 'Paused' + (s.paused_reason ? ': ' + esc(s.paused_reason) : '');
+      return `<div class="card sched"><div class="actions"><h3 class="grow">${cur < 0 ? name(s.dex_id) + ' · ' : ''}${esc(s.title)}</h3><span class="chip ${s.active ? 'good' : ''}">${status}</span></div>
+        <p>${days} at ${schedTime(s.hour, s.minute)}${s.active ? ' · <span class="accent">Next ' + schedWhen(s.next_run) + '</span>' : ''}</p>
+        ${!dexOf(s.dex_id)?.active ? '<p class="small">Resume this Dex to run tasks.</p>' : ''}
+        ${s.history?.length ? '<div class="actions sdots"><small>Recent runs</small>' + s.history.map(schedDot).join('') + '</div>' : ''}
+        <div class="actions">${btn('schedrun:' + s.id, '', 'Run now', 'pill')}${btn('schedpause:' + s.id, '', s.active ? 'Pause' : 'Resume', 'pill')}${btn('schedit:' + s.id, 'edit', 'Edit')}${btn('scheddel:' + s.id, 'trash', 'Delete')}</div></div>`;
+    }).join('') || '<p class="empty">No schedules yet. Choose a task and a time for your Dex.</p>');
+  }
+  function scheduleEditor(s, dex = cur) {
+    if (!s && dex < 0) return sheet('Choose a Dex', order().map(d => btn('schedpick:' + d.id, '', mark(d.id) + name(d.id), 'wide')).join(''));
+    const d = dexOf(s?.dex_id || dex), days = s?.days || 'daily', picked = !['daily','weekdays'].includes(days);
+    const chip = (value, label, checked, day = false) => `<label class="pill"><input type="${day ? 'checkbox' : 'radio'}" name="${day ? 'day' : 'days'}" value="${value}" ${checked ? 'checked' : ''}>${label}</label>`;
+    sheet(s ? 'Edit schedule' : 'New schedule', `<form id="schedform" data-dex="${d.id}" data-id="${s?.id || ''}">
+      <label>Title<input name="title" maxlength="120" required value="${esc(s?.title || '')}" placeholder="Competitor news"></label>
+      <label>What to do<textarea name="prompt" rows="4" maxlength="2000" required placeholder="Summarize competitor news and link to the sources.">${esc(s?.prompt || '')}</textarea></label>
+      Days<div class="actions">${chip('daily','Every day',days === 'daily')}${chip('weekdays','Weekdays',days === 'weekdays')}${chip('pick','Pick days',picked)}</div>
+      <div class="actions pickdays">${schedDays.map(x => chip(x, dayName(x), days.split(',').includes(x), true)).join('')}</div>
+      <label>Time in Bangkok (UTC+7)<select name="slot">${Array.from({ length: 96 }, (_, k) => '<option value="' + k + '"' + (k === (s ? s.hour * 4 + s.minute / 15 : 36) ? ' selected' : '') + '>' + schedTime(Math.floor(k / 4), k % 4 * 15) + '</option>').join('')}</select></label>
+      <p class="small">${name(d.id)} has spent ${money(d.spent)} of ${money(d.budget)} today. Each run uses this daily budget.</p>
+      <p role="alert"></p><button class="primary">${s ? 'Save changes' : 'Create schedule'}</button></form>`);
+  }
+  async function saveSchedule(f, v) {
+    const days = v.days === 'pick' ? new FormData(f).getAll('day').join(',') : v.days;
+    const sb = f.querySelector('button'), error = f.querySelector('[role=alert]');
+    if (!days) { error.textContent = 'Choose at least one day.'; return; }
+    sb.disabled = true;
+    try {
+      await api('/dex/schedules' + (f.dataset.id ? '/' + f.dataset.id : ''), { method: 'POST', body: { dex_id: +f.dataset.dex, title: v.title, prompt: v.prompt, days, hour: Math.floor(v.slot / 4), minute: v.slot % 4 * 15 } });
+      dlg().close(); await load(true);
+    } catch (x) { error.textContent = x.message; sb.disabled = false; }
+  }
+  async function scheduleAction(a, id, b) {
+    const s = schedules.find(x => x.id === id);
+    if (a === 'schedpick') return scheduleEditor(null, id);
+    if (a === 'schedgo') return show({ cur: id, tab: 'Schedule' });
+    if (a === 'schednew' || a === 'schedit') return scheduleEditor(s);
+    if (!s || (a === 'scheddel' && !confirm('Delete this schedule and its run history?'))) return;
+    b.disabled = true;
+    return act(async () => {
+      const r = await api('/dex/schedules/' + id, a === 'scheddel' ? { method: 'DELETE' } : { method: 'POST', body: a === 'schedrun' ? { run_now: true } : { active: !s.active } });
+      if (a === 'schedrun') toast(r.note ? 'Skipped · ' + r.note : 'Task queued');
+    });
+  }
+
   // ---------- data ----------
   async function load(keep = true) {
     try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
+    if (!pageV && D.allowed && D.dexes.length && (tab === 'Schedule' || (tab === 'Chat' && cur < 0))) await loadSchedules();
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
     if (D.allowed === false) return intro();
+    if (!keep || pageV === 'inbox' || !pending || (pending.items || []).slice(0,20).map(i => i.id).join() !== (D.approvals || []).map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
     render(keep);
     clearTimeout(timer);
     const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
-    if ((running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
+    if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
-  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
+  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
   async function send() {
     const v = draft.trim(); if (!v || sending) return;
@@ -937,6 +1318,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
+      case 'preview': return previewSheet(i);
+      case 'inbox': return show({ page: 'inbox' });
+      case 'inspect': return inspect(i);
+      case 'inthread': return show({ cur: i, tab: 'Chat' });
+      case 'accept': case 'reject': case 'handle': case 'ignore': return resolveCard(b, i, { accept: 'approve', reject: 'discard', handle: 'work', ignore: 'dismiss' }[a]);
+      case 'notifications': return notifications();
+      case 'savepush': case 'testpush': return savePush(b, a === 'testpush');
+      case 'schednew': case 'schedpick': case 'schedit': case 'schedgo': case 'schedrun': case 'schedpause': case 'scheddel': return scheduleAction(a, i, b);
+      case 'spending': return show({ page: 'spending' });
+      case 'period': costPeriod = i; return render(true);
       case 'watch': return watch(i);
       case 'review': case 'retry': case 'replay': case 'replays': return runSheet(a, i);
       case 'add': case 'skip': return decide(b.closest('.review'), i, a);
@@ -1058,6 +1449,11 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
   root.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.id === 'schedform') return saveSchedule(f, v);
+    if (f.dataset.budget) {
+      f.querySelector('button').disabled = true;
+      return act(() => api('/dex/' + f.dataset.budget, { method: 'PUT', body: { budget: +v.budget } }), 'Daily budget saved');
+    }
     if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
     if (f.id === 'builder') {
       if (editing && dexOf(editing).kind === 'watch') v.watchsel = f.elements.watchsel.value;
@@ -1109,7 +1505,15 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     }
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
-  load(false);
+  dlg().addEventListener('close', clearItem);
+  load(false).then(() => {
+    $w('#taskTarget')?.scrollIntoView({ block: 'center' });
+  });
+  if (qs().has('item')) {
+    const id = +qs().get('item');
+    if (Number.isSafeInteger(id) && id > 0) return inspect(id);
+    clearItem();
+  }
   try {
     const changes = JSON.parse(sessionStorage.getItem('dexCopied'));
     if (changes) {

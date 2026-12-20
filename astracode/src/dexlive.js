@@ -3,6 +3,7 @@
 // 2) Replay: เจ้าของกดแชร์ = ถ่ายสำเนางาน (คำสั่ง แผน เลน ไฟล์) ที่ตัดข้อมูลส่วนตัวแล้ว · ลิงก์สาธารณะ /dex/replay/<token> · ยกเลิกได้
 // 3) Retro: หลังจบงาน Dex ทบทวนตัวเองแล้วเสนอกฎใหม่ไม่เกิน 3 ข้อ · ผู้ใช้กดรับ = ต่อท้าย custom ใน Studio (มีประวัติเวอร์ชัน)
 import { schemaOnce, limited, err, json, rand, esc } from './core.js';
+import { budgetWatch } from './dexcost.js';
 import { siteUrl } from './billing.js';
 
 const clip = (s, n) => String(s ?? '').slice(0, n);
@@ -117,7 +118,7 @@ export async function replaySnapshot(env, uid, taskId) {
   const out = {
     v: 1,
     title: scrubText(job?.title || t.title, 120),
-    ask: scrubText(job?.ask || t.text || t.title, 1200),
+    ask: scrubText(t.rev_of ? t.title : job?.ask || t.text || t.title, 1200), // งานแก้มีไฟล์เดิมทั้งหน้าในคำสั่ง
     started_at: t0, duration: Math.max(0, t1 - t0),
     dexes: dexes.map(d => ({ id: d.id, name: clip(d.name, 36), glyph: d.glyph, color: d.color, model: models.find(m => m.id === +d.model)?.name || (d.model === 'auto' ? 'Auto' : null), effort: parse(d.extra_json, {}).effort || null })),
     steps: tasks.map(x => {
@@ -217,6 +218,7 @@ export async function runRetro(env, u, taskId, { ask } = {}) {
   const cost = (await DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src IN ('chat','image')").bind(u.id, t0).first().catch(() => null))?.s || 0;
   const p = r.text ? parseRetro(r.text) : null, now = Date.now();
   await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at,done_at) VALUES (?,?,'log',?,'done',?,?,?)").bind(d.id, u.id, p ? `Reviewed a run: ${p.rules.length} suggestion${p.rules.length === 1 ? '' : 's'}.` : 'Run review failed.', cost, now, now).run();
+  if (cost > 0) await budgetWatch(env, d);
   const row = await DB.prepare(`INSERT INTO dex_retros(user_id,dex_id,task_id,status,went_well,issues,rules,cost,created_at) VALUES (?,?,?,?,?,?,?,?,?)
     ON CONFLICT(user_id,task_id) DO UPDATE SET status=excluded.status, went_well=excluded.went_well, issues=excluded.issues, rules=excluded.rules, cost=cost+excluded.cost, created_at=excluded.created_at RETURNING *`)
     .bind(u.id, d.id, t.id, p ? 'ready' : 'failed', p?.went_well || clip(r.status, 200), JSON.stringify(p?.issues || []), JSON.stringify(p?.rules || []), cost, now).first();

@@ -171,7 +171,7 @@ export default {
     }
     return secure(await route(req, env, ctx, url, path, M));
   },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? Promise.all([import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message))]) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? Promise.all([import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message))]) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้
@@ -209,8 +209,8 @@ export function secure(res, reportOnly = false) {
   const r = new Response(res.body, res), h = r.headers;
   if (!h.has('content-security-policy')) h.set(reportOnly ? 'content-security-policy-report-only' : 'content-security-policy', CSP);
   h.set('x-content-type-options', 'nosniff');
-  h.set('x-frame-options', 'DENY');
-  h.set('referrer-policy', 'strict-origin-when-cross-origin');
+  if (h.get('x-frame-options') !== 'SAMEORIGIN' || !h.get('content-security-policy')?.startsWith('sandbox ')) h.set('x-frame-options', 'DENY');
+  if (h.get('referrer-policy') !== 'no-referrer') h.set('referrer-policy', 'strict-origin-when-cross-origin');
   h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
   h.set('permissions-policy', 'camera=(), microphone=(self), geolocation=()');
   return r;
@@ -375,7 +375,7 @@ export async function route(req, env, ctx, url, path, M) {
         return json({
           // แพลนเสียเงินที่ถูกที่สุด (เช่น Go ฿69): หน้าแชตของผู้ใช้ Free ที่ไม่มีเงินใน Wallet แสดงปุ่มซื้อได้ทันที
           starter: !(plan.price > 0) && !models.length && !(u.balance >= WALLET_MIN) && !mcList.some(c => c.active) ? await env.DB.prepare('SELECT id, name, price FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 ORDER BY (lower(name)=\'go\') DESC, price, sort LIMIT 1').first().catch(() => null) : null,
-          email: u.email, role: u.role, trial_offer: trial, renew: renewO, next_plan: (usage?.pct4h >= 80 || usage?.pctWeek >= 80 || plan.once) ? await nextPlan(env, plan).catch(() => null) : null, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, once: !!plan.once, reset_buy: plan.price > 0 && !plan.count_req && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork || +u.cloud_until > Date.now(), cloud_addon: !plan.cowork && +u.cloud_until > Date.now() ? u.cloud_until : null, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
+          id: u.id, email: u.email, role: u.role, trial_offer: trial, renew: renewO, next_plan: (usage?.pct4h >= 80 || usage?.pctWeek >= 80 || plan.once) ? await nextPlan(env, plan).catch(() => null) : null, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, once: !!plan.once, reset_buy: plan.price > 0 && !plan.count_req && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork || +u.cloud_until > Date.now(), cloud_addon: !plan.cowork && +u.cloud_until > Date.now() ? u.cloud_until : null, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
           upsell_year: yearAsk && paidN >= 1 ? { save: Math.round(plan.price * 12 - plan.price_year), price_year: plan.price_year, plan_id: plan.id } : null, // ต่อรายเดือนมาแล้ว 2 ครั้ง: ชวนเปลี่ยนเป็นรายปี
           balance: u.balance, ref_code: u.ref_code, email_verified: !!u.email_verified, totp_on: !!u.totp_on, google: !!u.google_id, line: !!u.line_id, has_password: !!u.has_password,
           bg: u.bg || null, prefs: cleanPrefs((() => { try { return JSON.parse(u.prefs || '{}'); } catch { return {}; } })()), instructions: u.instructions, webhook_url: u.webhook_url || '', auto_compact: u.auto_compact !== 0, auto_memory: u.auto_memory ? 1 : 0, digest: !u.digest_off, wallet_overflow: !!u.wallet_overflow, wallet_day_cap: u.wallet_day_cap || null, auto_renew: !!u.auto_renew,
