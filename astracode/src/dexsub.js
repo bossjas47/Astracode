@@ -2,6 +2,7 @@
 // ผู้ช่วยใช้โมเดลและ effort เดียวกับ Dex · ค้นเว็บได้ แต่แก้หรือส่งอะไรไม่ได้ · ไม่บันทึกเป็นแชต · เงินนับรวมงบรายวันของ Dex และเพดานของ job
 import { chat } from './ai.js';
 import { compileSaved } from './dexcreative.js';
+import { lanesStart, ticker, stage } from './dexlive.js';
 
 export const SUB_MAX = 4;
 const clip = (s, n) => String(s ?? '').slice(0, n);
@@ -32,10 +33,10 @@ export function subEffort(d, fallback) {
   return fallback ?? null;
 }
 
-async function oneSub(env, d, u, part, x, studio) {
-  const task = typeof part === 'string' ? part : part.task;
-  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub: true, studio };
-  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: SUB_PROMPT(d, part, x), model_id: d.model === 'auto' ? 'auto' : +d.model, effort: studio.effort || undefined, ephemeral: true, dex: 1 }) });
+// เรียกโมเดลแบบชั่วคราว (ไม่บันทึกแชต) แล้วอ่านสตรีม · onText = ข้อความที่ไหลเข้า (War Room)
+async function streamAsk(env, d, u, prompt, studio, onText = null, sub = true) {
+  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub, studio };
+  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: prompt, model_id: d.model === 'auto' ? 'auto' : +d.model, effort: studio.effort || undefined, ephemeral: true, dex: 1 }) });
   let status = 'ok', text = '';
   try {
     const res = await chat(req, env, u, ctx);
@@ -48,13 +49,26 @@ async function oneSub(env, d, u, part, x, studio) {
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const line = buf.slice(0, i); buf = buf.slice(i + 2);
           if (!line.startsWith('data: ')) continue; // ': ping' keep-alive
-          try { const e = JSON.parse(line.slice(6)); if (e.t) text += e.t; if (e.error) status = clip(e.error, 200); } catch { /* ไม่ใช่ JSON */ }
+          try { const e = JSON.parse(line.slice(6)); if (e.t) { text += e.t; onText?.(e.t); } if (e.error) status = clip(e.error, 200); } catch { /* ไม่ใช่ JSON */ }
         }
       }
     }
   } catch (e) { status = clip(e.message || e, 200); }
   await Promise.all(pending);
-  return { task, slot: part.slot || null, file: part.file || null, status, text: text.trim() ? clip(text.trim(), 60000) : '' };
+  return { status, text };
+}
+// คำถามสั้นถึงโมเดลของ Dex โดยไม่มีเครื่องมือ (เช่น ทบทวนงาน) · effort ค่าเริ่มต้นของโมเดล
+export async function quickAsk(env, d, u, prompt) {
+  const studio = { draft: false, connectors: [], tools: [], append: '', effort: null, temperature: null };
+  return streamAsk(env, d, u, prompt, studio);
+}
+
+async function oneSub(env, d, u, part, x, studio, idx = 0) {
+  const task = typeof part === 'string' ? part : part.task, tk = ticker(env, x.live, idx);
+  const { status, text } = await streamAsk(env, d, u, SUB_PROMPT(d, part, x), studio, t => tk.push(t));
+  const ok = !!text.trim();
+  await tk.end(ok, text.trim(), status);
+  return { task, slot: part.slot || null, file: part.file || null, status, text: ok ? clip(text.trim(), 60000) : '' };
 }
 
 // เปิดผู้ช่วยพร้อมกัน · งบรายวันของ Dex หรือเพดานของ job หมด = ไม่เปิด (คืน null แล้ว Dex ตอบจากรอบแรก)
@@ -70,8 +84,9 @@ export async function spawnSubs(env, d, u, tasks, x = {}) {
   }
   let compiled = null; try { compiled = await compileSaved(env, u.id, d, { text: x.text }); } catch { /* ไม่มี Studio = ค่าเดิม */ }
   const studio = { draft: false, connectors: [], tools: ['web_search', 'web_fetch'], append: compiled?.studio?.append || '', effort: subEffort(d, compiled?.studio?.effort ?? null), temperature: compiled?.studio?.temperature ?? null };
-  const t0 = Date.now();
-  const results = await Promise.all(tasks.slice(0, SUB_MAX).map(t => oneSub(env, d, u, typeof t === 'string' ? { task: t } : t, x, studio)));
+  const t0 = Date.now(), parts = tasks.slice(0, SUB_MAX).map(t => typeof t === 'string' ? { task: t } : t);
+  await stage(env, x.live, 'split', `${parts.length} helpers`); await lanesStart(env, x.live, parts);
+  const results = await Promise.all(parts.map((p, i) => oneSub(env, d, u, p, x, studio, i)));
   // เงินของทั้งชุดวัดจาก usage ช่วงที่ผู้ช่วยทำงาน (ทำพร้อมกันจึงแยกรายตัวไม่ได้)
   const cost = (await DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src IN ('chat','image')").bind(u.id, t0).first().catch(() => null))?.s || 0;
   const now = Date.now();

@@ -8,6 +8,7 @@ import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.j
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
+import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
@@ -205,7 +206,7 @@ export async function askModel(env, d, u, extra, draft = null) {
             if (x.done) { complete = true; billed = x.cost || 0; }
             if (x.dexTrace) trace.push(...x.dexTrace);
             if (x.chat_id) cid = x.chat_id;
-            if (x.t) text += x.t;
+            if (x.t) { text += x.t; extra.onText?.(x.t); }
             if (x.error) status = String(x.error).slice(0, 200);
           } catch { /* ไม่ใช่ JSON */ }
         }
@@ -237,6 +238,7 @@ export async function askModel(env, d, u, extra, draft = null) {
 }
 export const teamOf = async (env, uid, notId) => (await env.DB.prepare('SELECT id,name,role,goal,active FROM dexes WHERE user_id=? AND id<>? ORDER BY id').bind(uid, notId || 0).all()).results;
 const byName = (team, name) => { const n = clip(name, 40).toLowerCase(); return team.find(t => t.name.toLowerCase() === n) || team.find(t => t.name.toLowerCase().startsWith(n) || n.startsWith(t.name.toLowerCase())) || null; };
+const autoRetro = d => { try { return JSON.parse(d.extra_json || '{}').retro === true; } catch { return false; } };
 const parseAlone = d => { try { return JSON.parse(d.alone || '[]'); } catch { return []; } };
 
 // เว็บบนโดเมนของ Kyber เอง (รวม Kyber Site ที่ /s/...): Worker ดึงโดเมนตัวเองผ่านเน็ตไม่ได้ (ได้ 522) จึงส่งเข้า handler ของ Worker ตรง ๆ
@@ -364,8 +366,10 @@ async function think(env, d, u, x) {
   const page = site?.src === 'artifact' && (x.item || x.text) ? (await env.DB.prepare('SELECT v.html FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(site.src_id, u.id).first().catch(() => null))?.html : null;
   await ensureRules(env);
   const dexPolicy = { uid: u.id, dexId: d.id, rev: d.rev, thread: x.thread, step: x.job_id ? x.task_id : null, execId: crypto.randomUUID() };
-  const subN = lead || x.summary ? 0 : subLimit(d), base = { ...x, dexPolicy, open, team: team.filter(t => t.active), lead, machine, page: page != null ? { title: site.title, html: page } : null, subOk: subN };
-  let r = await askModel(env, d, u, base);
+  const live = x.task_id ? { task_id: x.task_id, user_id: u.id, dex_id: d.id } : null; // War Room: ขั้นและเลนของงานนี้
+  await stage(env, live, 'think');
+  const subN = lead || x.summary ? 0 : subLimit(d), base = { ...x, dexPolicy, open, team: team.filter(t => t.active), lead, machine, page: page != null ? { title: site.title, html: page } : null, subOk: subN, live };
+  let r = await askModel(env, d, u, { ...base, onText: mainTicker(env, live) });
   let approvals = await pendingCalls(env, dexPolicy);
   if (r.status !== 'ok') {
     if (!approvals.length) return { status: 'failed', error: r.status, cost: r.cost };
@@ -381,16 +385,18 @@ async function think(env, d, u, x) {
   if (subN && p.subagents.length && !approvals.length) { // แตก sub-agent ชั่วคราว (ขนานกัน โมเดลเดียวกับ Dex) แล้วให้ Dex รวมผลเป็นคำตอบเดียว · เงินนับรวมงบของ Dex/job
     // งานโค้ด: Dex เขียนโครงไฟล์พร้อมป้าย slot · ผู้ช่วยเขียนทีละช่อง · เซิร์ฟเวอร์ประกอบเอง · Dex ตรวจและแก้ด้วย find/replace
     const skel = findSkeleton(r.text), parts = planParts(skel, p.subagents.slice(0, subN));
-    const sub = await spawnSubs(env, d, u, parts, { ...x, plan: parts.some(s => s.slot) ? { contract: p.contract, skeleton: skel } : p.contract ? { contract: p.contract } : null });
+    const sub = await spawnSubs(env, d, u, parts, { ...x, live, plan: parts.some(s => s.slot) ? { contract: p.contract, skeleton: skel } : p.contract ? { contract: p.contract } : null });
     if (sub) {
       await say(env, u.id, x.thread, d.id, 'note', `I split this into ${sub.results.length} sub-agents working in parallel: ` + sub.results.map(s => `${s.text ? '✓' : '✗'} ${s.slot ? `[${s.slot}] ` : s.file ? `[${s.file}] ` : ''}${short(s.task, 60)}`).join(' · '), { subagents: sub.results.map(s => ({ task: short(s.task, 200), ok: !!s.text, slot: s.slot || undefined, file: s.file || undefined })) });
       let a = sub.results.some(s => s.slot || s.file) ? assembleParts(skel, sub.results) : null;
       if (a && !a.files.length) a = null;
+      if (a) await stage(env, live, 'assemble', a.files.map(f => f.name).join(', '));
       if (a) await say(env, u.id, x.thread, d.id, 'note', `Kyber assembled ${a.files.map(f => f.name).join(', ')} from ${a.filled.length + a.extra} parts` + (a.missing.length ? `; still missing: ${a.missing.map(m => m.slot).join(', ')}` : '') + '. Checking it now.');
       const plain = sub.results.filter(s => !s.slot && !s.file);
       let cost = r.cost + sub.cost, r2 = null;
       for (let round = 0; round < 2; round++) { // รอบตรวจ: ครั้งแรกเสมอ · ครั้งที่สองเมื่อยังมีช่องว่างหรือการแก้ที่ใช้ไม่ได้
-        const rr = await askModel(env, d, u, { ...base, subOk: 0, subs: round ? [] : plain, assembled: a });
+        await stage(env, live, 'check');
+        const rr = await askModel(env, d, u, { ...base, subOk: 0, subs: round ? [] : plain, assembled: a, onText: mainTicker(env, live) });
         cost += rr.cost;
         if (rr.status !== 'ok' && round) break; // รอบตรวจซ้ำล้ม: ใช้ผลรอบแรก (การแก้ของรอบแรกใส่ไปแล้ว)
         r2 = rr;
@@ -501,8 +507,10 @@ async function runTask(env, t, u) {
   await inputDone(env, t.id, r.status === 'ok');
   await emit(env, u.id, d.id, r.status === 'ok' ? 'task.done' : 'task.failed', { taskId: t.id, jobId: job?.id || null }, String(t.id));
   if (item) await DB.prepare('UPDATE dex_items SET status=?, done_at=?, report=? WHERE id=?').bind(r.status === 'ok' ? 'done' : 'failed', Date.now(), clip(r.status === 'ok' ? r.summary || 'Done.' : r.error, 1500), item.id).run();
-  if (r.status !== 'ok') { await say(env, u.id, thread, d.id, 'note', 'This run failed: ' + r.error); await end('failed', r.error, r.cost); }
-  else await end(r.held && job ? 'waiting' : 'done', r.summary || 'Done.', r.cost, r.files); // ขั้นที่ขออนุมัติ/ใช้เครื่อง: รอจนผู้ใช้ตัดสินและงานบนเครื่องจบ แล้วทีมค่อยทำต่อ
+  const live = { task_id: t.id, user_id: u.id, dex_id: d.id };
+  if (r.status !== 'ok') { await say(env, u.id, thread, d.id, 'note', 'This run failed: ' + r.error); await end('failed', r.error, r.cost); await stage(env, live, 'failed', clip(r.error, 200)); }
+  else { await end(r.held && job ? 'waiting' : 'done', r.summary || 'Done.', r.cost, r.files); await stage(env, live, 'done'); } // ขั้นที่ขออนุมัติ/ใช้เครื่อง: รอจนผู้ใช้ตัดสินและงานบนเครื่องจบ แล้วทีมค่อยทำต่อ
+  if (!summary && autoRetro(d)) await runRetro(env, u, t.id).catch(e => console.log('dex retro', e.message)); // Studio เปิด "ทบทวนทุกงาน": เสนอกฎใหม่หลังจบงาน (เงินนับเข้างบของ Dex)
   if (r.held && job) return stepSettle(env, t.id, u.id); // ตัดสินไปก่อนสถานะเป็น waiting = ปิดขั้นเลย
   if (job) await advance(env, job.id, u);
 }
@@ -540,6 +548,7 @@ export async function cronDex(env, now = Date.now()) {
   await expireRules(env, now);
   await cleanup(env, now);
   await sweepOutbox(env, now).catch(e => console.log('dex outbox', e.message));
+  await pruneLive(env, now).catch(e => console.log('dex lanes', e.message));
   const rows = (await env.DB.prepare("SELECT * FROM dexes WHERE active=1 AND COALESCE(json_extract(extra_json,'$.scheduled'),1)=1 AND COALESCE(role,'')<>'lead' AND (last_run IS NULL OR last_run<=?-every*3600000+300000) ORDER BY COALESCE(last_run,0) LIMIT 60").bind(now).all()).results;
   let apps = 0, n = 0; const users = new Map();
   const userOk = async uid => { if (!users.has(uid)) { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); users.set(uid, u && await dexAllowed(env, u, await planOf(env, u)) ? u : null); } return users.get(uid); };
@@ -819,6 +828,7 @@ export async function dexApi(req, env, u, path, M) {
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
   }
   if (path === '/api/dex/teams' || path.startsWith('/api/dex/teams/')) return (await import('./dexteam.js')).teamApi(req, env, u.id, path, allowed);
+  if (/^\/api\/dex\/(?:item\/\d+\/replay|replays(?:\/|$))/.test(path)) return await replayApi(req, env, u, path, M, allowed) || err('not found', 404); // เจ้าของยกเลิกลิงก์ได้แม้แพลนหมด
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
   let m0;
   if (/^\/api\/dex\/(?:studio|files|workspace|library|skills|bundles|templates|import|\d+\/(?:studio|versions|rollback|export|duplicate|memory|decisions))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
@@ -826,6 +836,9 @@ export async function dexApi(req, env, u, path, M) {
   m0 = path.match(/^\/api\/dex\/(\d+)\/actions$/);
   if (m0 && M === 'GET') return await DB.prepare('SELECT 1 FROM dexes WHERE id=? AND user_id=?').bind(+m0[1], u.id).first() ? json({ actions: await actionsList(env, u.id, +m0[1]) }) : err('not found', 404);
   if (/^\/api\/dex\/\d+\/(?:hook|inputs|subscriptions|deliveries)(?:\/|$)/.test(path)) return await hookApi(req, env, u, path, M) || err('not found', 404);
+  if (/^\/api\/dex\/(?:item\/\d+\/retro|retros$|retro\/\d+$)/.test(path)) return await retroApi(req, env, u, path, M) || err('not found', 404);
+  m0 = path.match(/^\/api\/dex\/live\/(\d+)$/);
+  if (m0 && M === 'GET') { const v = await liveView(env, u.id, +m0[1]); return v ? json(v) : err('not found', 404); }
   let m = path.match(/^\/api\/dex\/thread\/(\d+)$/);
   if (m && M === 'GET') { // เธรดของ Dex หนึ่งตัว (0 = ทุกตัว)
     const id = +m[1], after = +new URL(req.url).searchParams.get('after') || 0;
