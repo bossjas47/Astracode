@@ -779,3 +779,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - หลังบ้าน: หน้ากำไรมีบรรทัดต้นทุนเครื่องมือ · หน้าผู้ใช้มีบล็อก "กำไรจากลูกค้าคนนี้" (30 วัน/ทั้งหมด)
 - `src/dexteam.js`: ลิงก์ `/dex/team/<token>` (ตาราง `dex_teams`) snapshot ตัดข้อมูลส่วนตัวฝั่งเซิร์ฟเวอร์ · สำเนาเริ่มแบบหยุดพัก · จำกัด 20 ลิงก์/คน · คัดลอก 10 ครั้ง/ชม.
 - ปุ่ม Publish ไฟล์ .html ในเธรด Dex → Kyber Site (`sites.dex_task`, `dex_made`) · ป้าย "Made with OpenDex · รายงาน" · `/dex/gallery` เฉพาะเว็บที่เจ้าของเปิด `gallery` · **ยังไม่มีตัวเลือกซ่อนป้าย (รอเจ้าของตัดสิน)**
+
+## OpenDex: War Room · Replay · Retro (20 ธ.ค. 2569, deploy 840cd6e)
+- โค้ดหลัก `astracode/src/dexlive.js` · ตาราง `dex_lanes` (เลนสดของผู้ช่วย idx 0–3, แถว idx -1 = ขั้นของงาน + ข้อความสดของ Dex หลัก · ลบเมื่อเกิน 14 วันใน cronDex), `dex_replays`, `dex_retros`
+- War Room: `GET /api/dex/live/:taskId` · ผู้ช่วยเขียนความคืบหน้าไม่ถี่กว่า 1.2 วิ/เลน (`ticker` ใน dexsub.js) · ขั้น think → split → assemble → check → done/failed
+- Replay: `POST /api/dex/item/:id/replay` (เจ้าของกดเอง, งานต้องจบแล้ว, สูงสุด 50 ลิงก์/คน, ลิงก์เดียวต่องาน) · `GET/DELETE /api/dex/replays` (ยกเลิกได้แม้แพลนหมด) · หน้า `/dex/replay/<token>` + `public/dexreplay.js` · snapshot ผ่าน `scrubText` (ตัดอีเมล ลิงก์ เบอร์ คีย์)
+- Retro: `POST /api/dex/item/:id/retro` ใช้โมเดลของ Dex · เงินนับเข้างบรายวันของ Dex (แถว log) · กด Add to Studio = ต่อท้าย `custom` ผ่าน `commit(..., 'retro')` มีเวอร์ชันย้อนได้ · Studio `retro: true` = ทบทวนอัตโนมัติหลังทุกงาน (ค่าเริ่มต้นปิด)
+- Frontend ทำโดย Codex (Astra 6.3 medium) · เทส `tests/dexlive.test.mjs` · ทั้งชุด 690 ผ่าน
+- ยังไม่ได้ตรวจบน production ด้วยงานจริง (ต้องใช้โมเดล = ต้องถามเจ้าของก่อน)
