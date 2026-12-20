@@ -6924,3 +6924,105 @@ body.dex-gallery{min-height:100vh;color-scheme:light;background:#f6f7fa;color:#1
 .dex-gallery strong{color:#182033;font-size:20px}
 .dex-gallery small{margin-top:auto;padding-top:18px;color:#536079}
 .dex-gallery nav{display:flex;align-items:center;justify-content:center;gap:18px}
+
+/* OpenDex replay */
+.replay-page{--ink:#191a18;--muted:#62635e;--line:#e3e2dc;--accent:#c3441e;--wash:#f6f5f0;--green:#237353;color-scheme:light;background:#fdfcf9!important;color:var(--ink);min-height:100dvh;font:15px/1.5 "Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
+.replay-page #replay,.replay-page .replay-gone{width:min(1120px,92%);margin:auto;padding:32px 0 64px}
+.replay-page :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.replay-page :is(h1,h2,h3,p,pre,ol){margin:0;font-family:inherit}
+.replay-page h1{font:normal clamp(32px,4vw,52px)/1.06 Georgia,serif;letter-spacing:-.04em;margin:28px 0 10px}
+.replay-page h2{font-size:20px;line-height:1.25}
+.replay-page h3{font-size:16px;margin:22px 0 8px}
+.replay-page .rp-row,.replay-page .rp-chip{display:flex;align-items:center;gap:10px;min-width:0}
+.replay-page .rp-brand{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:19px;letter-spacing:-.04em}
+.replay-page .rp-brand:before,.replay-page .rp-play:before{content:"";display:block;width:1em;height:1em;background:currentColor;clip-path:polygon(16% 0,100% 50%,16% 100%)}
+.replay-page .rp-brand:before{background:#ee5a27;clip-path:polygon(0 0,50% 30%,50% 0,100% 50%,50% 100%,50% 70%,0 100%)}
+.replay-page .rp-chip{gap:7px;background:white;border:1px solid var(--line);border-radius:32px;padding:5px 12px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.replay-page .rp-chip strong{color:var(--ink)}
+.replay-page .rp-ask,.replay-page .rp-result p,.replay-page article p{white-space:pre-wrap;color:#494a45}
+.replay-page .rp-ask{font-size:17px;max-width:95ch;max-height:7.5em;overflow:auto}
+.replay-page .rp-team{flex-wrap:wrap;margin:18px 0 24px}
+.replay-page .rp-team .rp-chip{padding:4px 14px 4px 4px}
+.replay-page .rp-avatar{position:relative;display:grid;place-items:center;width:30px;aspect-ratio:1;flex:none;overflow:hidden;border-radius:50%;background:color-mix(in srgb,var(--tint,#347469) 14%,white);border:1px solid var(--tint,#347469)}
+.replay-page .rp-avatar img{position:absolute;width:100%;height:100%;background:inherit}
+.replay-page main{background:white;border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 48px -22px #2a231529,0 2px 7px #23201009}
+.replay-page button,.replay-page a{display:inline-flex;justify-content:center;align-items:center;flex:none;border-radius:24px;min-height:40px;padding:0 16px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:white;color:var(--ink)}
+.replay-page button:hover,.replay-page summary:hover{background:var(--wash)}
+.replay-page a{color:white;background:var(--ink);border:none;padding:12px 20px}
+.replay-page a:after{content:"↗";margin-left:10px}
+.replay-page a:hover,.replay-page .rp-play:hover{opacity:.86}
+.replay-page .rp-controls{padding:16px 22px;border-bottom:1px solid var(--line);gap:14px;font:14px monospace;font-variant-numeric:tabular-nums}
+.replay-page .rp-controls button{width:42px;height:42px;padding:0}
+.replay-page .rp-play,.replay-page .rp-site{background:var(--accent);border:none;color:white}
+.replay-page .rp-playing:before{clip-path:polygon(10% 0,40% 0,40% 100%,60% 100%,60% 0,90% 0,90% 100%,10% 100%)}
+.replay-page .rp-controls .rp-reset{font:26px Arial;border:0;width:32px}
+.replay-page input[type=range]{appearance:none;min-width:0;flex:1;height:44px;padding:0;margin:0;background:linear-gradient(to right,#ee5a27 var(--pct),var(--line) var(--pct)) center/100% 6px no-repeat;box-shadow:none;border:0;cursor:pointer;accent-color:var(--accent)}
+.replay-page input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid white;box-shadow:0 1px 4px #191a1840}
+.replay-page .rp-step{padding:24px;display:flex;align-items:center;gap:24px}
+.replay-page .rp-step .rp-avatar{width:54px}
+.replay-page small,.replay-page time{color:var(--muted);font-size:13px}
+.replay-page ol{display:flex;list-style:none;padding:0;flex:none;margin-left:auto;gap:7px;color:var(--muted);font-size:13px}
+.replay-page li{display:flex;align-items:center;text-transform:capitalize;gap:7px}
+.replay-page li+li:before{content:"";height:1px;width:20px;background:var(--line)}
+.replay-page .rp-past,.replay-page [data-stage=done] .rp-current,.replay-page [data-state=done] .rp-row span{color:var(--green)}
+.replay-page .rp-current,.replay-page [data-state=working] .rp-row span,.replay-page .replay-gone strong{font-weight:bold;color:var(--accent)}
+.replay-page [data-stage=failed] .rp-current,.replay-page [data-state=failed] .rp-row span{color:#b42929}
+.replay-page .rp-work{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:0 20px 20px}
+.replay-page .rp-lane{border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:14px}
+.replay-page .rp-lane .rp-row{padding:14px 14px 6px;justify-content:space-between}
+.replay-page .rp-lane .rp-row:before{content:"";width:8px;height:8px;background:#347469;flex:none;border-radius:50%}
+.replay-page .rp-lane:nth-child(2) .rp-row:before{background:#526697}
+.replay-page .rp-lane:nth-child(3) .rp-row:before{background:#855890}
+.replay-page .rp-lane:nth-child(4) .rp-row:before{background:#926731}
+.replay-page .rp-lane strong{margin-right:auto}
+.replay-page .rp-lane .rp-row span{font-size:12px;flex:none}
+.replay-page .rp-lane p{margin:0 14px 12px;height:3em;overflow:auto;color:var(--muted)}
+.replay-page pre{font:13px/1.55 Consolas,"Liberation Mono",monospace;white-space:pre-wrap;background:var(--wash);color:#37433f;padding:14px;overflow:auto;max-height:45vh;scrollbar-width:thin}
+.replay-page .rp-lane pre{height:180px;border-top:1px solid var(--line)}
+.replay-page [data-state=working] pre:after{content:"";display:inline-block;height:1em;width:2px;background:var(--accent);vertical-align:middle}
+.replay-page .rp-thread{padding:26px 20px;display:grid;grid-template-columns:15% 1fr}
+.replay-page .rp-thread>div{max-height:240px;overflow:auto}
+.replay-page article{display:flex;align-items:start;gap:12px;font-size:14px;padding:0 0 18px}
+.replay-page article small{margin-left:8px;text-transform:capitalize}
+.replay-page article time{margin-left:auto;flex:none}
+.replay-page article:first-child:last-child{padding-bottom:0}
+.replay-page .rp-result{border-top:1px solid var(--line);padding:24px}
+.replay-page .rp-result p,.replay-page .replay-gone p{margin:8px 0 20px}
+.replay-page .rp-site{font-size:16px;padding:15px 26px}
+.replay-page details{border-top:1px solid var(--line)}
+.replay-page summary{padding:14px 4px;cursor:pointer}
+.replay-page summary small{float:right}
+.replay-page details button{margin:0 0 8px}
+.replay-page .rp-actions{margin-top:20px;flex-wrap:wrap}
+.replay-page .rp-actions a{margin-right:auto}
+.replay-page .replay-gone{max-width:620px;padding:40px;position:relative;top:12vh}
+@media(max-width:950px){
+  .replay-page .rp-step{align-items:stretch;flex-direction:column;gap:16px}
+  .replay-page ol{margin:0;justify-content:center}
+  .replay-page .rp-work{grid-template-columns:repeat(min(2,var(--cols)),minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .replay-page #replay{padding-top:16px}
+  .replay-page .rp-brand{font-size:16px;gap:6px}
+  .replay-page .rp-row{gap:6px}
+  .replay-page .rp-chip{font-size:12px;padding:4px 8px}
+  .replay-page h1{margin-top:20px}
+  .replay-page .rp-ask{font-size:15px}
+  .replay-page .rp-team{margin:12px 0 16px}
+  .replay-page .rp-controls{padding:8px 10px;font-size:12px;gap:5px}
+  .replay-page .rp-controls button{width:36px;height:36px;min-height:36px}
+  .replay-page .rp-step,.replay-page .rp-result{padding:16px 12px}
+  .replay-page .rp-step .rp-avatar{width:44px}
+  .replay-page h2{font-size:17px}
+  .replay-page ol{font-size:12px;justify-content:space-between;gap:0}
+  .replay-page li{gap:5px}
+  .replay-page li+li:before{width:10px}
+  .replay-page .rp-work{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:12px;padding:0 12px 14px;gap:9px}
+  .replay-page .rp-lane{flex:0 0 91%;scroll-snap-align:start}
+  .replay-page .rp-lane:only-child{flex-basis:100%}
+  .replay-page .rp-lane pre{height:150px}
+  .replay-page .rp-thread{display:block;padding:20px 4px}
+  .replay-page .rp-thread h2{margin-bottom:14px}
+  .replay-page .rp-result a{width:100%;padding:14px 8px}
+  .replay-page .rp-actions button{flex:1}
+}

@@ -3,6 +3,7 @@
 // 2) Replay: เจ้าของกดแชร์ = ถ่ายสำเนางาน (คำสั่ง แผน เลน ไฟล์) ที่ตัดข้อมูลส่วนตัวแล้ว · ลิงก์สาธารณะ /dex/replay/<token> · ยกเลิกได้
 // 3) Retro: หลังจบงาน Dex ทบทวนตัวเองแล้วเสนอกฎใหม่ไม่เกิน 3 ข้อ · ผู้ใช้กดรับ = ต่อท้าย custom ใน Studio (มีประวัติเวอร์ชัน)
 import { schemaOnce, limited, err, json, rand, esc } from './core.js';
+import { siteUrl } from './billing.js';
 
 const clip = (s, n) => String(s ?? '').slice(0, n);
 const TAIL = 900, TEXT_MAX = 6000, TRACE_MAX = 60, TICK_MS = 1200, LIVE_DAYS = 14;
@@ -71,7 +72,7 @@ export async function liveView(env, uid, taskId) {
   return {
     task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at },
     stage: head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
-    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: head.tail || '' } : null,
+    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: String(head.tail || '').replace(/```dex[\s\S]*$/, '').trimEnd() } : null, // บล็อกคำสั่ง ```dex ไม่ใช่ข้อความที่ผู้ใช้ควรเห็น
     lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: r.tail || '', ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
     now
   };
@@ -126,7 +127,7 @@ export async function replaySnapshot(env, uid, taskId) {
     }),
     msgs: msgs.map(m => ({ at: m.created_at - t0, who: m.who, kind: m.kind, body: scrubText(m.body, 600) })),
     files: files.slice(0, 6),
-    site: site ? `/s/${site.slug}/` : null
+    site: site ? `${siteUrl(env)}/s/${site.slug}/` : null
   };
   out.helpers = helpers;
   return out;
