@@ -95,3 +95,15 @@ test('code from each sub-agent reaches the merge in full, also for a Studio-conf
   assert.match(merge, /Files from your sub-agents/);
   assert.match(merge, /assemble the parts/);
 });
+
+test('a task that asks for sub-agents is told to split now; other tasks keep the optional offer', async () => {
+  const { PROMPT } = await import('../src/dex.js');
+  const d = { name: 'Astra', goal: 'Build sites', role: 'custom', kind: 'apps', watch: '', custom: 'Use sub-agents for full sites.' };
+  const asked = PROMPT(d, { text: 'Split the build across four sub-agents and assemble it', subOk: 4 });
+  assert.match(asked, /Your instructions ask for sub-agents, so split this work now/);
+  assert.doesNotMatch(asked, /Skip them for small tasks/);
+  const plain = PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
+  assert.match(plain, /you may hand up to 4 parts/);
+  assert.match(plain, /Skip them for small tasks/);
+  assert.doesNotMatch(PROMPT(d, { text: 'Split across sub-agents', subOk: 0 }), /sub-agents, so split/);
+});
