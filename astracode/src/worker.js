@@ -20,7 +20,7 @@ import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
 import { translateApi } from './translate.js';
 import { canvasApi } from './canvas.js';
-import { sitesApi, sitesAdmin, siteServe, siteReport, reportPage } from './sites.js';
+import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
 // ---------- router ----------
@@ -89,6 +89,7 @@ export default {
     const url = new URL(req.url), path = url.pathname, M = req.method; let r;
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
+    if (path.startsWith('/dex/team/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexteam.js')).teamPage(env, path.slice(10)));
     if (path.startsWith('/hooks/dex/')) { // เว็บฮุกขาเข้าของ OpenDex: ไม่มีคุกกี้ ไม่มี CORS ไม่ redirect · ห้าม log path (มี token)
       try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }
       catch { return new Response(JSON.stringify({ error: 'Webhook failed' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
@@ -97,6 +98,7 @@ export default {
     if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
     if (path.startsWith('/s/') || path === '/s') { await ensureCols(env); const sr = await siteServe(req, env, ctx, url, path, M); if (sr) return sr; } // Kyber Sites: เว็บของผู้ใช้ (sandbox · ไม่ผ่าน secure() เพราะมี CSP ของตัวเอง)
     if (path.startsWith('/w/')) { await ensureCols(env); const wr = await widgetServe(req, env, url, path, M); if (wr) return wr; } // บอทตอบแชตของร้าน (ฝังบนเว็บอื่น)
+    if (path === '/dex/gallery' && M === 'GET') { await ensureCols(env); return secure(await dexGallery(env, url)); }
     if (path === '/sites/report' && M === 'GET') return secure(reportPage(url));
     if (path === '/handoff' && M === 'GET') return secure(await handoff(req, env, url)); // ย้ายโดเมน: รับตั๋วล็อกอินจากโดเมนเดิม
     if ((r = await moveSite(req, env, url, path, M, getUser))) return r; // ย้ายโดเมน: หน้าเว็บที่โดเมนเดิมพาไปโดเมนใหม่ (ไม่แตะ /api /v1)

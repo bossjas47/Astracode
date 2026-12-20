@@ -741,7 +741,7 @@ export function clean(b, old = {}) {
 }
 const view = async (env, d, waiting, working) => {
   const spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
-  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, watch: d.watch, budget: d.budget, every: d.every, hour: d.hour, model: d.model, active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
+  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, hour: d.hour, model: d.model, active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
     status: !d.active ? 'Paused' : spent >= d.budget ? 'Over budget' : busy ? 'Working' : waiting.has(d.id) ? 'Waiting for you' : d.last_note === 'failed' ? 'Run failed' : d.kind === 'url' ? 'Watching' : ['lead', 'research', 'design', 'custom'].includes(d.role || 'custom') ? 'Ready' : 'Watching' };
 };
 const cardOut = i => ({ id: i.id, dex_id: i.dex_id, sev: i.sev, title: i.title, body: i.body, next: i.next, report: i.report, status: i.status, approval_id: i.approval_id, cost: i.cost, at: i.created_at, done_at: i.done_at });
@@ -818,6 +818,7 @@ export async function dexApi(req, env, u, path, M) {
     return json({ allowed: true, github, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes: await Promise.all(rows.map(d => view(env, d, waiting, working))), items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
   }
+  if (path === '/api/dex/teams' || path.startsWith('/api/dex/teams/')) return (await import('./dexteam.js')).teamApi(req, env, u.id, path, allowed);
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
   let m0;
   if (/^\/api\/dex\/(?:studio|files|workspace|library|skills|bundles|templates|import|\d+\/(?:studio|versions|rollback|export|duplicate|memory|decisions))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
@@ -901,13 +902,14 @@ export async function dexApi(req, env, u, path, M) {
     }
     return err('not found', 404);
   }
-  m = path.match(/^\/api\/dex\/item\/(\d+)\/files?$/);
-  if (m && M === 'GET') { // ไฟล์โค้ดของงาน (เช่นหน้าเว็บที่ประกอบจากผู้ช่วย) · ส่งเป็นไฟล์แนบ text/plain เสมอ: HTML ที่โมเดลเขียนไม่รันบนโดเมนของ Kyber
+  m = path.match(/^\/api\/dex\/item\/(\d+)\/(files?|publish)$/);
+  if (m && M === (m[2] === 'publish' ? 'POST' : 'GET')) { // ไฟล์โค้ดของงาน (เช่นหน้าเว็บที่ประกอบจากผู้ช่วย) · ส่งเป็นไฟล์แนบ text/plain เสมอ: HTML ที่โมเดลเขียนไม่รันบนโดเมนของ Kyber
     const i = await DB.prepare("SELECT files FROM dex_items WHERE id=? AND user_id=? AND kind='task'").bind(+m[1], u.id).first(); if (!i) return err('ไม่พบรายการ', 404);
     let files = []; try { files = JSON.parse(i.files || '[]'); } catch { /* ข้อมูลเสีย = ไม่มีไฟล์ */ }
     if (!Array.isArray(files)) files = [];
     if (path.endsWith('/files')) return json({ files: files.map(f => ({ name: f.name, size: String(f.content || '').length, cut: !!f.cut })) });
     const f = files.find(f => f.name === new URL(req.url).searchParams.get('name')); if (!f) return err('ไม่พบไฟล์', 404);
+    if (m[2] === 'publish') return (await import('./sites.js')).publishDexFile(env, u, +m[1], f, new URL(req.url).origin);
     const safe = String(f.name).replace(/[^\w.-]/g, '_');
     return new Response(String(f.content || ''), { headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="${safe}"`, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } });
   }

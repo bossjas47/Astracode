@@ -69,7 +69,7 @@ async function workspace(env, uid) {
   const w = await env.DB.prepare('SELECT * FROM dex_workspace WHERE user_id=?').bind(uid).first();
   return { rev: w?.rev || 0, model: w?.model || 'auto', effort: w?.effort ?? null, skills: JSON.parse(w?.skills_json || '[]'), rules: JSON.parse(w?.rules_json || '[]') };
 }
-async function modelOf(env, uid, id) {
+export async function modelOf(env, uid, id) {
   if (id === 'auto') return { effort: 'auto' };
   if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) fail('model');
   const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(uid).first();
@@ -349,7 +349,7 @@ async function draft(env, u, body, test) {
     const web = [];
     if (test && search) {
       const start = Date.now();
-      const hits = await webSearch(env, sample, true);
+      const hits = await webSearch(env, sample, true, { uid: u.id, src: 'studio' });
       result.tools.push({ name: 'web_search', decision: 'outbound read', ms: Date.now() - start });
       web.push(...hits.slice(0, 3).map(({ title, url, content }) => ({ title, url, content: content.slice(0, 800) })));
     }

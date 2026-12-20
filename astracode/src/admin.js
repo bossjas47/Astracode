@@ -1,11 +1,13 @@
 import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
+import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
 import { backup, lossModels, status, verifyBackup } from './jobs.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
+import { toolTotals } from './toolcost.js';
 // ---------- admin ----------
 // ใช้ร่วมกันทุกหน้า · วันตามเวลาไทย
 // rev (รายได้ที่แสดง) = เงินที่โอนเข้าจริง: ค่าแพลน + เติม Wallet + แพ็ก Token ที่จ่ายด้วยสลิป (ไม่นับแพลนที่จ่ายจาก Wallet/คูปองซ้ำ)
@@ -54,6 +56,7 @@ export const TABLES = {
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
 export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap', 'promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance',
+  'tool_cost_search', 'tool_cost_extract', 'tool_cost_container_hour', 'dex_sub_search_max',
   'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret', 'fcm_service_account',
   'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
@@ -85,6 +88,37 @@ export async function adminGate(req, env, u) {
   return json({ ok: true, set: true });
 }
 export const ensureRoadmap = env => env.DB.batch([env.DB.prepare("CREATE TABLE IF NOT EXISTS roadmap (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'planned', created_at INTEGER NOT NULL)"), env.DB.prepare('CREATE TABLE IF NOT EXISTS roadmap_votes (item_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (item_id, user_id))')]);
+// แยกยอดก่อน/หลังจุดตัดใน SQL ครั้งเดียว แล้วรวมเฉพาะกลุ่มย่อยเพื่อดูยอดตลอดอายุบัญชี
+async function userProfit(env, uid, since, min_margin) {
+  const [groups, recent, all] = await Promise.all([
+    env.DB.prepare(`SELECT 'payments' section, kind, COALESCE(approved_at,created_at)>=?2 recent, SUM(amount) amount, COUNT(*) n, 0 refunded, 0 metered, 0 units
+      FROM payments WHERE user_id=?1 AND status='approved' AND slip_key NOT IN ('wallet','coupon') GROUP BY 2,3
+      UNION ALL SELECT 'wallet', kind, created_at>=?2, -SUM(amount), COUNT(*), 0, 0, 0
+      FROM wallet_tx WHERE user_id=?1 AND amount<0 GROUP BY 2,3
+      UNION ALL SELECT 'sources', COALESCE(src,'chat'), created_at>=?2, SUM(cost), COUNT(*),
+        SUM(CASE WHEN flag LIKE '%refund%' THEN cost ELSE 0 END),
+        SUM(CASE WHEN units>0 THEN cost ELSE 0 END), SUM(CASE WHEN units>0 THEN units ELSE 0 END)
+      FROM usage WHERE user_id=?1 GROUP BY 2,3`).bind(uid, since).all(),
+    toolTotals(env, since, uid), toolTotals(env, 0, uid),
+  ]);
+  const period = (rows, tools) => {
+    const payments = Object.create(null), wallet = Object.create(null), sources = Object.create(null);
+    const parts = { payments, wallet, sources };
+    let resets = 0, refunded = 0, metered = 0, units = 0;
+    for (const r of rows) {
+      const group = parts[r.section];
+      group[r.kind] = (group[r.kind] || 0) + r.amount;
+      if (r.section === 'wallet' && r.kind === 'reset') resets += r.n;
+      refunded += r.refunded; metered += r.metered; units += r.units;
+    }
+    // ยอดคืนเงินอยู่ในต้นทุนตามที่มาแล้ว ส่วน Wallet เป็นการใช้เงินที่เคยเติม
+    const sum = group => Object.values(group).reduce((a, b) => a + b, 0);
+    const paid = sum(payments), model = sum(sources), gross = paid - model - tools.total, margin = paid > 0 ? gross * 100 / paid : null;
+    return { ...parts, paid, spent: sum(wallet), resets, model, refunded, unit_cost: units ? metered / units : null, tools, gross, margin, low: gross < 0 || (margin != null && margin < (min_margin ?? 0)) };
+  };
+  return { min_margin, recent: period(groups.results.filter(r => r.recent), recent), all: period(groups.results, all) };
+}
+
 export async function admin(req, env, path, url, me) {
   const M = req.method, DB = env.DB;
   const ctxAudit = M === 'GET' ? async () => {} : (action, detail) => audit(env, me, action, detail); // บันทึกทุกการแก้ไขของแอดมิน
@@ -296,28 +330,29 @@ export async function admin(req, env, path, url, me) {
     return json({ days, cur, prev: old, daily, models: models.results, top: top.results, users, pending: pending.n, by_src: bySrc, renew: await import('./renew.js').then(R => R.renewStats(env, days)).catch(() => null) });
   }
   if ((r = path.match(/^\/api\/admin\/users\/(\d+)$/)) && M === 'GET') { // รายละเอียดผู้ใช้ 30 วันล่าสุด
-    const u = await DB.prepare('SELECT u.id,u.email,u.role,u.plan_id,u.plan_expires,u.banned,u.created_at,u.usage_reset_at,u.sess_start,u.week_start,u.balance,u.email_verified,u.totp_on,u.google_id,u.line_id,u.plan_period,u.no_report,p.name plan_name FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id=?').bind(r[1]).first();
+    const u = await DB.prepare('SELECT u.id,u.email,u.role,u.plan_id,u.plan_expires,u.banned,u.created_at,u.usage_reset_at,u.sess_start,u.week_start,u.balance,u.email_verified,u.totp_on,u.google_id,u.line_id,u.plan_period,u.no_report,p.name plan_name,(SELECT COUNT(*) FROM chats WHERE user_id=u.id) chats FROM users u LEFT JOIN plans p ON p.id=u.plan_id WHERE u.id=?').bind(r[1]).first();
     if (u) u.primary_sub_id = (await DB.prepare('SELECT primary_sub_id x FROM users WHERE id=?').bind(r[1]).first().catch(() => null))?.x ?? null; // คอลัมน์นี้สร้างเมื่อเปิดโหมดหลายแพลน
     if (!u) return err('ไม่พบผู้ใช้', 404);
     const since = Date.now() - 30 * DAY;
-    const [models, pays, chats] = await Promise.all([
+    const plan = await planOf(env, u);
+    const [profit, models, pays] = await Promise.all([
+      userProfit(env, u.id, since, plan.min_margin ?? null),
       DB.prepare('SELECT m.name, COUNT(*) msgs, SUM(x.tokens_in+x.tokens_out+x.tokens_cache) tok, SUM(x.tokens_in) tin, SUM(x.tokens_out) tout, SUM(x.tokens_cache) tc, SUM(x.cost) cost FROM usage x JOIN models m ON m.id=x.model_id WHERE x.user_id=? AND x.created_at>=? GROUP BY m.id ORDER BY cost DESC').bind(u.id, since).all(),
       DB.prepare('SELECT p.id,p.amount,p.status,p.created_at,pl.name plan_name FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.user_id=? ORDER BY p.id DESC LIMIT 10').bind(u.id).all(),
-      DB.prepare('SELECT COUNT(*) n FROM chats WHERE user_id=?').bind(u.id).first(),
     ]);
     u.wallet = (await DB.prepare('SELECT amount,balance_after,kind,ref,created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT 15').bind(u.id).all()).results;
     u.recent = (await DB.prepare("SELECT x.created_at,x.tokens_in tin,x.tokens_out tout,x.tokens_cache tc,x.cost,x.ms,x.src,x.charge,COALESCE(m.name,'รูปภาพ') name FROM usage x LEFT JOIN models m ON m.id=x.model_id WHERE x.user_id=? ORDER BY x.id DESC LIMIT 30").bind(u.id).all()).results;
     u.keys = (await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n;
-    const plan = await planOf(env, u);
     const subs = await multiOn(env) ? (await DB.prepare("SELECT s.id, s.plan_id, s.status, s.starts_at, s.expires_at, s.auto_renew, s.payment_id, s.legacy, p.name FROM subscriptions s LEFT JOIN plans p ON p.id=s.plan_id WHERE s.user_id=? ORDER BY (s.status='active' AND s.expires_at>?) DESC, s.expires_at DESC LIMIT 20").bind(u.id, Date.now()).all().catch(() => ({ results: [] }))).results : null;
-    return json({ ...u, usage: await usageStatus(env, u, plan), current_plan: plan.name, models: models.results, payments: pays.results, chats: chats.n, subs });
+    return json({ ...u, usage: await usageStatus(env, u, plan), current_plan: plan.name, profit, models: models.results, payments: pays.results, subs });
   }
   if (path === '/api/admin/settings') {
     if (M === 'PUT') await ctxAudit('update settings', Object.keys(await req.clone().json()));
     if (M === 'PUT') { const b = await req.json(); if (Object.keys(b).some(k => /key_name$/.test(k) && SYS_SECRET.test(String(b[k] || '')))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้'); const q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token', 'fcm_service_account'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
     const rows = (await DB.prepare('SELECT * FROM settings').all()).results;
+    const machines = await ensureToolCost(env).then(async () => (await DB.prepare("SELECT src, SUM(qty)/3600.0 hours, SUM(cost) cost FROM tool_usage WHERE kind='container' AND created_at>=? GROUP BY src ORDER BY src").bind(Date.now() - 7 * DAY).all()).results).catch(() => null);
     const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
-    return json({ ...Object.fromEntries(rows.filter(x => !hide(x.key)).map(x => [x.key, x.value])), google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
+    return json({ ...Object.fromEntries(rows.filter(x => !hide(x.key)).map(x => [x.key, x.value])), machines, google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });
   }
   if (path.startsWith('/api/admin/tiktok')) { const { tiktokAdmin } = await import('./tiktok.js'); const r = await tiktokAdmin(req, env, path, ctxAudit); if (r) return r; }

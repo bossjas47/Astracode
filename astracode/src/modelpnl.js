@@ -2,6 +2,7 @@
 // รายได้ต่อโมเดล = เงินที่ตัดจาก Wallet ตรง ๆ + ส่วนแบ่งค่าแพลน (ค่าแพลนที่ใช้ไปในช่วงนี้ แบ่งตามหน่วยลิมิตที่โมเดลนั้นกิน)
 //                 + ส่วนแบ่งค่าแพ็ก Token (ยอดขายแพ็กในช่วงนี้ แบ่งตามต้นทุนที่หักจากเครดิตแพ็กของโมเดลในแพ็ก) + ส่วนแบ่งแพ็ก Agent
 // ไม่นับแอดมิน/ทีมงาน/บัญชีที่ติ๊ก "ไม่นับในรายงาน" · ข้อเสนอราคา/ตัวคูณเป็นแค่รายการให้แอดมินอนุมัติ ระบบไม่แก้ราคาเอง
+import { toolTotals } from './toolcost.js';
 import { realProfit, rangeFrom } from './admin.js';
 
 const NR = "user_id NOT IN (SELECT id FROM users WHERE COALESCE(no_report,0)=1 OR role<>'user')";
@@ -10,7 +11,7 @@ export const TARGET = 1.3; // รายได้ที่ควรได้ต�
 export async function modelPnl(env, days = 30, now = Date.now()) {
   const DB = env.DB, from = rangeFrom(days, now);
   const packModels = new Set((await DB.prepare('SELECT models FROM token_packs').all().catch(() => ({ results: [] }))).results.flatMap(r => String(r.models).split(',').map(Number).filter(Boolean)));
-  const [rows, sales, rp] = await Promise.all([
+  const [rows, sales, rp, tools] = await Promise.all([
     DB.prepare(`SELECT g.model_id id, m.name, m.multiplier mult, m.price_in, m.cost_in, m.price_out, m.cost_out, m.bill, COUNT(*) n,
       COALESCE(SUM(g.cost),0) cost, COALESCE(SUM(CASE WHEN g.units>0 THEN g.cost END),0) cost_plan, COALESCE(SUM(CASE WHEN g.units>0 THEN g.units END),0) units,
       COALESCE(SUM(g.charge),0) charge, COALESCE(SUM(CASE WHEN COALESCE(g.charge,0)>0 OR g.flag='bill-out' THEN g.cost END),0) cost_wallet,
@@ -20,6 +21,7 @@ export async function modelPnl(env, days = 30, now = Date.now()) {
       FROM usage g LEFT JOIN models m ON m.id=g.model_id WHERE g.created_at>=? AND g.${NR} AND g.model_id>0 GROUP BY g.model_id`).bind(from).all(),
     DB.prepare(`SELECT COALESCE(SUM(CASE WHEN kind='tokenpack' THEN -amount END),0) tpack, COALESCE(SUM(CASE WHEN kind='agentpack' THEN -amount END),0) apack FROM wallet_tx WHERE created_at>=? AND ${NR}`).bind(from).first(),
     realProfit(DB, from, now, 0, 0),
+    toolTotals(env, from),
   ]);
   const R = rows.results, sum = f => R.reduce((a, r) => a + f(r), 0);
   const units = sum(r => r.units), credCost = sum(r => (packModels.has(r.id) ? r.cost_free : 0)), apCost = sum(r => r.cost_apack);
@@ -32,7 +34,7 @@ export async function modelPnl(env, days = 30, now = Date.now()) {
       costs: { plan: r2(r.cost_plan), wallet: r2(r.cost_wallet), pack: r2((packModels.has(r.id) ? r.cost_free : 0) + r.cost_apack), free: r2(packModels.has(r.id) ? 0 : r.cost_free), refund: r2(r.cost_refund), system: r2(r.cost_system) },
       price: { in: r.price_in, out: r.price_out, cost_in: r.cost_in, cost_out: r.cost_out } };
   }).sort((a, b) => a.profit - b.profit);
-  return { days, from, plan_rev: r2(planRev), tpack_rev: r2(sales.tpack), apack_rev: r2(sales.apack), models: out, proposals: proposals(out) };
+  return { days, from, plan_rev: r2(planRev), tpack_rev: r2(sales.tpack), apack_rev: r2(sales.apack), models: out, tools, proposals: proposals(out) };
 }
 
 // ข้อเสนอต่อโมเดลที่ขาดทุนหรือกำไรบาง (ต้นทุนในช่วงนี้ตั้งแต่ ฿20): ดูว่าเงินหายจากช่องไหนมากสุดแล้วเสนอปรับตรงนั้น

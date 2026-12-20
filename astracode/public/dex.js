@@ -41,6 +41,12 @@ const DEX_CSS = `
   --depth: 0 15px 54px -20px rgba(0, 0, 0, 0.55);
 }
 *{box-sizing:border-box}
+.preview{max-width:620px;margin:auto;padding:clamp(24px,6vw,64px) 16px;color:var(--ink);font:16px/1.5 var(--sans);overflow-wrap:anywhere}
+.preview strong{color:var(--accent)}
+.preview h1{font:normal clamp(34px,6vw,48px)/1.1 var(--serif);margin:16px 0 28px}
+.preview .primary{width:100%;padding:14px;font-size:16px}
+.preview .mark{width:44px;height:44px}
+.preview small,.preview>p{color:var(--muted);font-size:14px}
 [hidden]{display:none!important}
 .app{height:100dvh;display:flex;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);letter-spacing:-.014em;overflow:hidden}
 button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit;border:none;background:none;min-width:0}
@@ -111,6 +117,7 @@ article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bo
 .by{font-size:14px;margin:2px 0 5px}
 .by small{margin-left:6px}
 .dfiles{font-size:13px;margin:8px 0 0}
+.dfiles button{margin-left:5px;padding:3px 8px;font-size:12px;border:1px solid currentColor;border-radius:9px}
 .dfiles a{text-decoration:underline;text-underline-offset:3px}
 .headline{font-size:26px;margin:6px 0}
 .evidence,.diff{background:var(--wash);padding:10px 13px;border-radius:10px;font:12px/1.7 var(--mono);margin:10px 0;color:var(--body)}
@@ -270,7 +277,22 @@ const BOT_TOP = {
  book:'<path d="M16 9V6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 5.6h7.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
  photo:'<path d="M9 10.2c0-3.4 3.2-5.6 7.4-5.6 3.6 0 6.6 1.8 6.6 4.4l-1.2 1.2z" fill="#fff"/><circle cx="21.4" cy="5.8" r="1.1" fill="#fff"/>',
  grid:'<path d="M16 9V5.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="4.6" r="1.8" fill="#fff"/>'};
-PAGES.dex = async function dexPage() {
+if (document.querySelector('main.preview') && location.pathname.startsWith('/dex/team/')) {
+  const main = document.querySelector('main.preview'), root = document.body.attachShadow({ mode: 'open' }), button = main.querySelector('button');
+  root.innerHTML = '<style>' + DEX_CSS + ':host{background:var(--paper)}</style>';
+  root.append(main);
+  if (button) button.onclick = async () => {
+    button.disabled = true;
+    try {
+      const res = await fetch('/api/dex/teams/' + location.pathname.split('/').pop() + '/copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (res.status === 401) return location.assign('/login?next=' + encodeURIComponent(location.pathname));
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error);
+      try { sessionStorage.setItem('dexCopied', JSON.stringify(result.fallbacks)); } catch { /* ที่เก็บถูกปิด */ }
+      location.assign('/dex');
+    } catch (e) { main.querySelector('[role=alert]').textContent = e.message; button.disabled = false; }
+  };
+} else PAGES.dex = async function dexPage() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const P = {
     chat: 'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z', select: 'M3 3h18v18H3zM7 12l3 3 7-7', copy: 'M9 9h12v12H9zM15 6V3H3v12h3', computer: 'M2 4h20v13H2zM8 21h8M12 17v4',
@@ -338,7 +360,7 @@ PAGES.dex = async function dexPage() {
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
-      + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+      + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
@@ -394,7 +416,7 @@ PAGES.dex = async function dexPage() {
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
-    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>`).join(' · ')}</p>` : ''));
+    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -486,6 +508,17 @@ PAGES.dex = async function dexPage() {
     html('dialog', `<div class="row"><h1 id="modal" class="grow">${title}</h1>${btn('close', 'x', '', '', 'Close')}</div>${body}`);
     if (!dlg().open) dlg().showModal();
   }
+  async function shareTeam() {
+    const { links } = await api('/dex/teams');
+    sheet('Share team', (D.dexes.length ? `<p>Anyone with the link can copy these settings, including Studio instructions. Remove private details first.</p>
+      <label>Title (optional)<input id="teamtitle" maxlength="80" placeholder="OpenDex team"></label>
+      ${order().map(d => `<label class="row"><input type="checkbox" name="teamdex" value="${d.id}" checked>${mark(d.id)}${name(d.id)}</label>`).join('')}
+      ${btn('maketeam', 'plus', 'Create link', 'primary')}` : '<p>Create a Dex to share a team.</p>') +
+      `<p id="teamerror" role="alert"></p><h2>Your links · ${links.length}/20</h2>` + links.map(l => `<div class="card">
+        <a href="/dex/team/${l.token}" target="_blank" rel="noopener">${esc(l.title)}</a><small>Copied ${l.copies} times</small>
+        <input class="field" aria-label="Team link" readonly value="${esc(location.origin)}/dex/team/${l.token}">
+        <div class="row">${btn('copyteam:' + l.token, 'copy', 'Copy link', 'pill')}${btn('stopteam:' + l.token, '', 'Stop sharing', 'pill')}</div></div>`).join(''));
+  }
   function settings() {
     const row = (a, k, t, v, href) => href ? `<a class="wide row" href="${href}" style="padding:10px 11px;text-decoration:none">${icon(k)}<span class="grow">${t}<small>${v}</small></span>${icon('open')}</a>` : btn(a, k, `<span class="grow">${t}<small>${v}</small></span>` + icon('open'), 'wide');
     sheet('Settings', `<p>${esc(me.name || me.email)} · ${esc(me.plan?.name || '')}</p><div class="menu">${row('usage', 'bolt', 'Usage', 'Spending and daily caps')}${row('', 'plug', 'Connected apps', (D.connectors.length ? D.connectors.length + ' connected' : 'None yet') + ' · Manage', '/chat?connectors=1')}
@@ -494,7 +527,7 @@ PAGES.dex = async function dexPage() {
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
   }
   function dexMenu(d) {
-    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : 'Resume', 'wide')}${d.kind !== 'apps' ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
+    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : d.kind !== 'apps' && !d.watch ? 'Set watch target' : 'Resume', 'wide')}${d.kind !== 'apps' && d.watch ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
   }
 
   // ---------- New Dex / Edit ----------
@@ -504,17 +537,17 @@ PAGES.dex = async function dexPage() {
   }
   function builder() {
     const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...t, name: t.role === 'custom' ? '' : t.name, budget: t.budget || 40, hour: 8, model: pickModel(t.pick), alone: t.alone.map(n => D.rules[n]), watch: '' };
-    const site = d.kind === 'url', opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
-    const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : d.kind === 'github' ? 'github' : 'apps';
+    const site = d.kind === 'url' || (d.kind === 'watch' && !d.release), opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : d.kind === 'github' || d.release ? 'github' : 'apps';
     return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? `<p class="small">${btn('studio:' + editing, 'spark', 'Open Studio for instructions, effort, sub-agents, tools, APIs and webhooks', 'pill')}</p>` : templatesRow() + `<div class="actions">${btn('tpls', 'grid', 'More templates', 'pill')}${btn('importcard', 'file', 'Import a Dex card', 'pill')}</div>`}<form id="builder">
       <label>Name<input required name="name" maxlength="36" value="${esc(d.name)}"></label>
       <p class="small">Bot and colour</p><div class="actions" id="marks">${Object.entries(GLYPHS).map(([k, v]) => btn('glyph:' + k, '', `<span class="mark" style="--tone:${esc(d.color)}">${bot(k)}</span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.glyph}"`)).join('')}<input type="hidden" name="glyph" value="${esc(d.glyph)}"><input type="hidden" name="color" value="${esc(d.color)}"></div>
       <div class="actions" style="margin-top:8px">${Object.entries(COLORS).map(([k, v]) => btn('color:' + k, '', `<span class="mark" style="--tone:${k}"></span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.color}"`)).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${esc(d.color)}">${bot(d.glyph)}</span></div>
       <input type="hidden" name="role" value="${esc(d.role || 'custom')}">
       <label>Goal<input required name="goal" maxlength="300" value="${esc(d.goal)}"></label>
-      ${d.role === 'lead' ? '' : `<label>Watches<select name="watchsel">${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), github: 'GitHub repo', apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
+      ${d.role === 'lead' ? '' : `<label>Watches<select name="watchsel" ${d.kind === 'watch' ? 'disabled' : ''}>${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), github: 'GitHub repo', apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
       <div id="url" ${watchSel === 'url' ? '' : 'hidden'}><label>Website URL<input name="url" type="url" placeholder="https://" value="${esc(site ? d.watch : '')}" ${watchSel === 'url' ? 'required' : 'disabled'}></label></div>
-      <div id="gh" ${watchSel === 'github' ? '' : 'hidden'}><label>Repo<input name="gh" placeholder="owner/name" value="${esc(d.kind === 'github' ? d.watch : '')}" ${watchSel === 'github' ? 'required' : 'disabled'}></label><small>${D.github ? L4('เช็กด้วย GitHub ที่เชื่อมไว้ในโหมด Code ไม่เรียกโมเดล', 'Checked with the GitHub connection from Code. No model calls.') : L4('เชื่อม GitHub ในโหมด Code ก่อน', 'Connect GitHub in Code first.') + ' <a class="accent" href="/code">Open Code</a>'}</small></div>
+      <div id="gh" ${watchSel === 'github' ? '' : 'hidden'}><label>Repo<input name="gh" placeholder="owner/name" value="${esc(d.kind === 'github' || d.release ? d.watch : '')}" ${watchSel === 'github' ? 'required' : 'disabled'}></label><small>${D.github ? L4('เช็กด้วย GitHub ที่เชื่อมไว้ในโหมด Code ไม่เรียกโมเดล', 'Checked with the GitHub connection from Code. No model calls.') : L4('เชื่อม GitHub ในโหมด Code ก่อน', 'Connect GitHub in Code first.') + ' <a class="accent" href="/code">Open Code</a>'}</small></div>
       <div id="focus" ${watchSel === 'apps' ? '' : 'hidden'}><label>Focus<input name="focus" maxlength="300" placeholder="${L4('เช่น repo owner/name หรือชื่อกล่องจดหมาย', 'For example a repo owner/name or an inbox label')}" value="${esc(site ? '' : d.watch || '')}"></label></div>`}
       <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${D.rules.slice(0, 8).map(r => `<label><input type="checkbox" name="alone" value="${esc(r)}" ${(d.alone || []).includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div><div><b>Asks first</b>${D.rules.slice(8).map(r => `<label><input type="checkbox" checked disabled> ${esc(r)}</label>`).join('')}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
       <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
@@ -673,6 +706,28 @@ PAGES.dex = async function dexPage() {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
+      case 'shareteam': case 'maketeam': case 'stopteam': case 'copyteam':
+        b.disabled = true;
+        try {
+          app().classList.remove('drawer');
+          if (a === 'copyteam') { await navigator.clipboard.writeText(location.origin + '/dex/team/' + v); b.textContent = 'Copied'; return; }
+          if (a === 'stopteam') await api('/dex/teams/' + v, { method: 'DELETE' });
+          if (a === 'maketeam') await api('/dex/teams', { method: 'POST', body: { title: $w('#teamtitle').value, ids: [...dlg().querySelectorAll('[name=teamdex]:checked')].map(x => +x.value) } });
+          await shareTeam();
+          if (a === 'maketeam') $w('dialog input[readonly]')?.select();
+          else dlg().scrollTop = 0;
+        } catch (x) { if (dlg().open && $w('#teamerror')) $w('#teamerror').textContent = x.message; else toast(x.message, 'bad'); }
+        finally { b.disabled = false; }
+        return;
+      case 'publish-file': {
+        if (!confirm('Publish ' + b.dataset.name + ' publicly? This replaces any site previously published from this task.')) return;
+        b.disabled = true;
+        try {
+          const r = await api('/dex/item/' + i + '/publish?name=' + encodeURIComponent(b.dataset.name), { method: 'POST', body: {} });
+          sheet('Site published', `<p><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></p><a href="/sites">Manage sites</a>`);
+        } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
+        return;
+      }
       case 'drawer': app().classList.toggle('drawer'); return;
       case 'theme': { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } render(true); return; }
       case 'pick': return show({ cur: i, tab: tab });
@@ -685,7 +740,7 @@ PAGES.dex = async function dexPage() {
       case 'close': dlg().close(); return;
       case 'dexmenu': dexMenu(dexOf(cur)); return;
       case 'edit': return show({ page: 'new', editing: i });
-      case 'toggle': { const d = dexOf(i); dlg().close(); return act(() => api('/dex/' + i, { method: 'PUT', body: { active: !d.active } }), d.active ? 'Paused' : 'Resumed'); }
+      case 'toggle': { const d = dexOf(i); if (!d.active && d.kind !== 'apps' && !d.watch) return show({ page: 'new', editing: i }); dlg().close(); return act(() => api('/dex/' + i, { method: 'PUT', body: { active: !d.active } }), d.active ? 'Paused' : 'Resumed'); }
       case 'check': dlg().close(); return act(() => api('/dex/' + i + '/run', { method: 'POST', body: {} }), 'Checked');
       case 'del': if (!confirm(L4('ลบ Dex ตัวนี้และประวัติทั้งหมด?', 'Delete this Dex and its history?'))) return; dlg().close(); await act(() => api('/dex/' + i, { method: 'DELETE' }), 'Deleted'); return show({ cur: -1 });
       case 'view': taskView = i; render(true); return;
@@ -759,8 +814,10 @@ PAGES.dex = async function dexPage() {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
     if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
     if (f.id === 'builder') {
+      if (editing && dexOf(editing).kind === 'watch') v.watchsel = f.elements.watchsel.value;
       const kind = v.role === 'lead' || v.watchsel === 'apps' ? 'apps' : v.watchsel === 'github' ? 'github' : 'url';
       const body = { name: v.name, goal: v.goal, role: v.role, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : kind === 'github' ? v.gh : v.watchsel === 'url' ? v.url : v.watchsel, alone: new FormData(f).getAll('alone'), budget: +v.budget, every: +v.every, hour: +v.hour, model: v.model };
+      if (editing && dexOf(editing).kind === 'watch') body.kind = 'watch';
       const sb = f.querySelector('button.primary'); sb.disabled = true;
       try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); toast(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
@@ -807,4 +864,11 @@ PAGES.dex = async function dexPage() {
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
   load(false);
+  try {
+    const changes = JSON.parse(sessionStorage.getItem('dexCopied'));
+    if (changes) {
+      sessionStorage.removeItem('dexCopied');
+      sheet('Team copied', '<p>Your Dexes are paused. Review their instructions and watch targets before resuming.</p>' + (changes.length ? '<p>Some models weren’t available on your plan. We used your default instead.</p>' + changes.map(d => `<p>${esc(d.name)} → ${esc(d.model)}</p>`).join('') : ''));
+    }
+  } catch { /* ที่เก็บถูกปิด */ }
 };

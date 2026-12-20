@@ -180,7 +180,7 @@ async function runResearch(env, J, u, plan, m) {
     if (!topics?.length) topics = [{ title: J.prompt.slice(0, 100), queries: [J.prompt.slice(0, 200)] }];
     log.push(`แบ่ง ${topics.length} หัวข้อ: ${topics.map(t => t.title).join(' · ')}`); await setJob(env, J.id, { rounds: 1, log: log.join('\n') });
     const seen = new Map(); // url → เลขอ้างอิงรวม (หัวข้อต่างกันเจอเว็บเดียวกันใช้เลขเดียวกัน)
-    const found = await Promise.all(topics.map(async t => (await Promise.all(t.queries.map(q => webSearch(env, q)))).flat()));
+    const found = await Promise.all(topics.map(async t => (await Promise.all(t.queries.map(q => webSearch(env, q, false, { uid: u.id, src: 'agent' })))).flat()));
     const per = found.map(list => { const mine = []; for (const r of list) { if (!seen.has(r.url)) { seen.set(r.url, sources.length + 1); sources.push({ title: r.title, url: r.url, content: r.content }); } const n = seen.get(r.url); if (!mine.includes(n) && mine.length < 6) mine.push(n); } return mine; });
     if (!sources.length) throw new Error('ค้นเว็บไม่เจอข้อมูล (หรือระบบค้นเว็บใช้ไม่ได้ตอนนี้)');
     if (await stop()) { status = 'stopped'; throw new Error('หยุดแล้ว'); }
