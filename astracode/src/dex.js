@@ -8,7 +8,7 @@ import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.j
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
-import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
+import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
@@ -374,6 +374,10 @@ async function think(env, d, u, x) {
   }
   let p = parseReply(r.text);
   let made = null; // ไฟล์ที่เซิร์ฟเวอร์ประกอบจากชิ้นของผู้ช่วย (แทนไฟล์ในคำตอบ)
+  if (subN && !p.subagents.length && !approvals.length && askedSubs(d, x.text, x.item)) { // สั่งให้แตกงาน แต่ Dex ส่งแค่โครง (ไม่มีรายการในบล็อก): เปิดผู้ช่วยตามป้ายในโครงเอง
+    const skel = findSkeleton(r.text);
+    if (skel) { const auto = autoParts(skel, r.text, subN); p.subagents = auto.tasks; p.contract = p.contract || auto.contract; }
+  }
   if (subN && p.subagents.length && !approvals.length) { // แตก sub-agent ชั่วคราว (ขนานกัน โมเดลเดียวกับ Dex) แล้วให้ Dex รวมผลเป็นคำตอบเดียว · เงินนับรวมงบของ Dex/job
     // งานโค้ด: Dex เขียนโครงไฟล์พร้อมป้าย slot · ผู้ช่วยเขียนทีละช่อง · เซิร์ฟเวอร์ประกอบเอง · Dex ตรวจและแก้ด้วย find/replace
     const skel = findSkeleton(r.text), parts = planParts(skel, p.subagents.slice(0, subN));

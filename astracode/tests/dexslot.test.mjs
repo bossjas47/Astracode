@@ -176,3 +176,32 @@ test('unfenced code is taken when it is clearly code for its slot; prose never i
   assert.match(sec, /output of the sub-agent for slot cart \(not inserted: no code found\) ---\nSorry, I could not do it\./);
   assert.match(SUB_PROMPT({ name: 'A', goal: 'g' }, { task: 'Return raw CSS', slot: 'styles', ctx: 'css' }, {}), /one fenced block even when your part says raw code/);
 });
+
+// รอบทดสอบจริง: Dex เขียนโครง 4 ช่องและแผนเป็นข้อความ แต่ไม่มีบล็อก dex (ไม่มีรายการ subagents) งานจึงไม่ถูกแตก
+test('a skeleton without a subagents list still gets one sub-agent per slot when the task asks for sub-agents', async tt => {
+  const { autoParts } = await import('../src/dexslot.js');
+  const text = 'I will coordinate four components.\n```html file=index.html\n' + SKEL + '\n```\n\n**Component plan**\n\n- **Hero:** Original animated literary landscape with motion controls.\n- **Styles:** Responsive editorial layout, warm ivory paper.\n- **App:** Cart logic with state.cart and demo checkout.\n\nNo sub-agent execution has occurred.';
+  const a = autoParts(findSkeleton(text), text, 4);
+  assert.deepEqual(a.tasks.map(t => t.slot), ['styles', 'hero', 'cart', 'app']);
+  assert.match(a.tasks[0].task, /^Write the "styles" part: Styles: Responsive editorial layout/);
+  assert.match(a.tasks[1].task, /Original animated literary landscape/);
+  assert.match(a.tasks[2].task, /^Write the "cart" part of index.html/);
+  assert.match(a.contract, /Component plan/); assert.doesNotMatch(a.contract, /slot:styles/);
+  assert.equal(autoParts(findSkeleton(text), text, 2).tasks.length, 2);
+  const { t, u, seen, j, m } = await setup(tt, msg => {
+    if (msg.includes('[OpenDex sub-agent')) return '```css\n.x{color:red}\n```';
+    if (msg.includes('Kyber assembled your files')) return 'Checked.\n```dex\n{"cards":[]}\n```';
+    return text;
+  });
+  const id = t.DB.raw.prepare("INSERT INTO dexes (user_id,name,goal,kind,watch,alone,budget,model,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id").get(u.id, 'Coder', 'Build pages', 'apps', '', '[]', 20, String(m.id), 1).id;
+  await j(`/api/dex/${id}/run`, { method: 'POST', body: { text: 'Build the page with four sub-agents' } });
+  await Promise.all(t.ctx.pending);
+  const { drain } = await import('../src/dex.js'); await drain(t.env, u.id);
+  assert.equal(seen.filter(b => JSON.stringify(b.messages?.at(-1)?.content ?? '').includes('[OpenDex sub-agent')).length, 4);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM dex_items WHERE kind='sub'").get().n, 4);
+  // ไม่ได้สั่งให้แตกงาน: โครงอย่างเดียวไม่เปิดผู้ช่วย
+  seen.length = 0;
+  await j(`/api/dex/${id}/run`, { method: 'POST', body: { text: 'Build the page' } });
+  await Promise.all(t.ctx.pending); await drain(t.env, u.id);
+  assert.equal(seen.length, 1);
+});
