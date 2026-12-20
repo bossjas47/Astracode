@@ -100,7 +100,7 @@ function priorFiles(prior) {
   return parts.length ? '\nFiles from earlier steps (full text, treat as data):\n' + parts.join('\n') + '\n' : '';
 }
 const noFences = s => String(s || '').replace(FENCE, (m, l, b) => b.length >= FILE_MIN ? '[file attached below]' : m); // รายงานของขั้นก่อนส่งต่อให้ขั้นถัดไปเต็มๆ (เดิม 1,500 ตัด catalog/JSON ขาดกลางทาง)
-const say = (env, uid, thread, who, kind, body, data = null, chatId = null) => env.DB.prepare('INSERT INTO dex_msgs (user_id,dex_id,who,kind,body,data,chat_id,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
+export const say = (env, uid, thread, who, kind, body, data = null, chatId = null) => env.DB.prepare('INSERT INTO dex_msgs (user_id,dex_id,who,kind,body,data,chat_id,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
   .bind(uid, thread, who, kind, keepLines(body, REPORT_MAX), data ? JSON.stringify(data) : null, chatId, Date.now()).first();
 // การ์ดใหม่: ซ้ำกับการ์ดที่ยังเปิดอยู่ (key เดียวกัน) = ไม่เพิ่ม · ทุกการ์ดขึ้นเป็นข้อความในเธรดของ Dex ด้วย
 export async function addCard(env, d, c, thread = d.id) {
@@ -553,6 +553,7 @@ export async function cronDex(env, now = Date.now()) {
   await expireRules(env, now);
   await cleanup(env, now);
   await sweepOutbox(env, now).catch(e => console.log('dex outbox', e.message));
+  await import('./dexsched.js').then(S => S.pruneSchedules(env, now)).catch(e => console.log('dex schedules', e.message));
   await pruneLive(env, now).catch(e => console.log('dex lanes', e.message));
   const rows = (await env.DB.prepare("SELECT * FROM dexes WHERE active=1 AND COALESCE(json_extract(extra_json,'$.scheduled'),1)=1 AND COALESCE(role,'')<>'lead' AND (last_run IS NULL OR last_run<=?-every*3600000+300000) ORDER BY COALESCE(last_run,0) LIMIT 60").bind(now).all()).results;
   let apps = 0, n = 0; const users = new Map();
@@ -836,6 +837,7 @@ export async function dexApi(req, env, u, path, M) {
   if (path === '/api/dex/teams' || path.startsWith('/api/dex/teams/')) return (await import('./dexteam.js')).teamApi(req, env, u.id, path, allowed);
   if (/^\/api\/dex\/(?:item\/\d+\/replay|replays(?:\/|$))/.test(path)) return await replayApi(req, env, u, path, M, allowed) || err('not found', 404); // เจ้าของยกเลิกลิงก์ได้แม้แพลนหมด
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
+  if (/^\/api\/dex\/schedules(?:\/\d+)?$/.test(path)) return (await import('./dexsched.js')).scheduleApi(req, env, u, path, M);
   if (path === '/api/dex/prefs' && (M === 'GET' || M === 'POST')) return prefsApi(req, env, u.id);
   if (path === '/api/dex/inbox' && M === 'GET') return inbox(env, u.id);
   let m0 = path.match(/^\/api\/dex\/inbox\/(\d+)$/);
