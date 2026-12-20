@@ -167,6 +167,17 @@ input[type=checkbox]{accent-color:var(--accent)}
 .choice[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
 .templates{margin:18px 0}
 .welcome{max-width:480px;margin:8vh auto}
+.welcome .card{margin:22px 0}
+.welcome .primary{width:100%;padding:12px;font-size:15px}
+.intro{height:100dvh;overflow:auto;background:var(--paper);color:var(--ink);font:16px/1.5 var(--sans);text-align:center;padding:clamp(24px,5vh,64px) 18px}
+.intro h1{font-size:clamp(36px,5vw,54px);margin:14px 0}
+.intro .actions{justify-content:center;gap:12px 22px;margin:22px auto 30px;font-size:14px}
+.intro a{color:inherit;text-underline-offset:4px}
+.intro a.primary{color:var(--paper);padding:12px 20px;text-decoration:none;font-size:15px}
+.clips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 16px;max-width:830px;margin:auto}
+.clips figure{margin:0;font-size:14px;font-weight:500}
+.clips video{display:block;width:100%;aspect-ratio:9/16;border:1px solid var(--line);border-radius:16px;margin-bottom:10px;background:var(--surface)}
+@media(max-width:680px){.clips{grid-template-columns:1fr;max-width:300px}.intro .actions{flex-direction:column}}
 .phone,#shade{display:none}
 @media(max-width:1110px){.previewLabel{display:none}#tabs button{padding:7px;gap:4px}header{padding:0 10px;gap:4px!important}}
 @media(max-width:960px){
@@ -378,12 +389,29 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const host = document.getElementById('dx'), sync = () => { host.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; };
     sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     sr = host.attachShadow({ mode: 'open' });
+    if (D.allowed === false) return intro();
     sr.innerHTML = `<style>${DEX_CSS}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg><div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside></aside><main>
       <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer">${icon('list')}</button><b id="title" class="row"></b><nav id="tabs" aria-label="Workspace"></nav><div class="row" id="hright"></div></header>
       <div id="meter" class="row small"></div><div id="scroll"><div class="wrap" id="page"></div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
   }
   const $w = s => sr?.querySelector(s), html = (s, v) => { const el = $w(s); if (el) el.innerHTML = v; };
   const app = () => $w('.app'), dlg = () => $w('dialog');
+
+  function intro() {
+    const clips = [['plan', 'A Lead plans the job'], ['subs', 'Helpers build in parallel'], ['site', 'Publish a real site']];
+    sr.innerHTML = `<style>${DEX_CSS}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>
+      <div class="intro" role="main"><a href="/chat" aria-label="Kyber home">${logo}</a>
+      <h1>OpenDex is your AI team</h1><p>A Lead plans the job, helpers split the work and run in parallel, and Kyber assembles the result for you to approve.</p>
+      <div class="actions">${D.paid ? '<span>OpenDex is not available on your account yet. <a href="/support">Support</a></span>' : '<a class="primary" href="/plans">Upgrade to use OpenDex</a>'}
+        ${D.demo_replay ? `<a href="${esc(D.demo_replay)}">Watch a real run</a>` : ''}<a href="/dex/gallery">See sites made with OpenDex</a></div>
+      <div class="clips">${clips.map(([key, caption]) => `<figure><video playsinline muted loop preload="none" controls aria-label="${caption}" poster="/vid/opendex-${key}.jpg" src="/vid/opendex-${key}.mp4"></video><figcaption>${caption}</figcaption></figure>`).join('')}</div></div>`;
+    const videos = sr.querySelectorAll('video'), hover = matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
+    for (const video of videos) {
+      video.onmouseenter = () => { if (hover.matches && video.muted) video.play().catch(() => {}); };
+      video.onmouseleave = () => { if (video.muted) video.pause(); };
+      video.onplay = () => { for (const other of videos) if (other !== video) other.pause(); };
+    }
+  }
 
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
@@ -412,7 +440,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function composer() {
     const t = tab === 'Tasks', d = cur >= 0 ? dexOf(cur) : null;
     if (d && capped(d)) return `<div class="wrap"><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
-    return `<div class="wrap"><div class="card" id="mentions"></div><form class="composer row" id="compose"><input aria-label="${t ? 'Add a task' : 'Message'}" value="${esc(draft)}" maxlength="2000" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : 'Message ' + name(cur)}">${btn('send', 'up', '', 'primary round', 'Send')}</form></div>`;
+    return `<div class="wrap"><div class="card" id="mentions"></div><form class="composer row" id="compose"><input aria-label="${t ? 'Add a task' : 'Message'}" value="${esc(draft)}" maxlength="2000" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}">${btn('send', 'up', '', 'primary round', 'Send')}</form></div>`;
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
@@ -707,11 +735,36 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
 
   // ---------- New Dex / Edit ----------
   const templatesRow = () => '<div class="actions templates">' + TEMPLATES.map((t, i) => btn('tpl:' + i, '', `<span class="mark" style="--tone:${t.color}">${bot(t.glyph)}</span>${t.name}`, 'choice ' + (!editing && tpl === i ? 'on' : ''))).join('') + '</div>';
+  let starterLead = null;
+  const defaults = ({ name, goal, role, glyph, color, kind, alone, budget, every, pick }) => ({
+    name, goal, role, glyph, color, kind, watch: '', alone: alone.map(n => D.rules[n]), budget: budget || 40, every, hour: 8, model: String(pickModel(pick)),
+  });
   function welcome() {
-    return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1><p>${L4('เริ่มจาก Dex หนึ่งตัว ให้เฝ้าเว็บหรือแอปของคุณตอนคุณไม่อยู่ สรุปให้ทุกเช้า และถามก่อนทำสิ่งที่ย้อนไม่ได้ เพิ่ม Lead ทีหลังเพื่อให้ทีมช่วยกันทำงานใหญ่', 'Start with one Dex. It watches your site or apps while you are away, briefs you each morning and asks before anything irreversible. Add a Lead later to plan bigger jobs with the team.')}</p><h2>Choose a starting point</h2>${templatesRow()}</div>`;
+    return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1>
+      <div class="card"><h3>Lead, Coder and Designer</h3><p>Your Lead plans the job. Your Coder builds the pages and your Designer creates the visuals.</p>
+      ${btn('starter', 'spark', 'Start with a ready team', 'primary')}<div role="status" class="small" id="progress"></div></div>
+      <h2>Or create one Dex</h2>${templatesRow()}</div>`;
+  }
+  async function startTeam() {
+    const template = role => TEMPLATES.find(t => t.role === role);
+    const team = [template('lead'), { ...template('custom'), name: 'Coder', glyph: 'code', goal: 'Write and fix code and web pages. Split bigger builds across helpers.' }, template('design')];
+    // สร้างทีละตัว ถ้าพลาดให้เปิด Lead ที่สร้างสำเร็จไว้แล้ว
+    for (const button of sr.querySelectorAll('aside button, header button, .welcome button')) button.disabled = true;
+    let done = 0;
+    try {
+      for (const t of team) {
+        $w('#progress').textContent = `Creating ${t.name} (${done + 1} of ${team.length})…`;
+        const r = await api('/dex', { method: 'POST', body: defaults(t) });
+        if (!done) starterLead = r.id;
+        done++;
+      }
+    } catch (x) {
+      toast(`Could not create ${team[done].name}. ${x.message}`, 'bad');
+    }
+    show({ cur: starterLead || -1, tab: 'Chat' });
   }
   function builder() {
-    const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...t, name: t.role === 'custom' ? '' : t.name, budget: t.budget || 40, hour: 8, model: pickModel(t.pick), alone: t.alone.map(n => D.rules[n]), watch: '' };
+    const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...defaults(t), name: t.role === 'custom' ? '' : t.name };
     const site = d.kind === 'url' || (d.kind === 'watch' && !d.release), opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
     const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : d.kind === 'github' || d.release ? 'github' : 'apps';
     return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? `<p class="small">${btn('studio:' + editing, 'spark', 'Open Studio for instructions, effort, sub-agents, tools, APIs and webhooks', 'pill')}</p>` : templatesRow() + `<div class="actions">${btn('tpls', 'grid', 'More templates', 'pill')}${btn('importcard', 'file', 'Import a Dex card', 'pill')}</div>`}<form id="builder">
@@ -858,6 +911,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   async function load(keep = true) {
     try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
+    if (D.allowed === false) return intro();
     render(keep);
     clearTimeout(timer);
     const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
@@ -877,6 +931,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const pick = () => sheet(tab === 'Tasks' ? 'Who takes this task?' : 'Message a Dex', '<div class="menu">' + order().map(d => btn('to:' + d.id, '', mark(d.id) + esc(d.name) + (capped(d) ? ' · Over cap' : ''), 'wide').replace('<button', capped(d) || !d.active ? '<button disabled' : '<button')).join('') + '</div>');
 
   shell();
+  if (D.allowed === false) return;
   const root = sr;
   root.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -923,6 +978,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       case 'pick': return show({ cur: i, tab: tab });
       case 'tab': return show({ tab: v });
       case 'new': tpl = D.dexes.some(d => d.role === 'lead') ? 1 : 0; return show({ page: 'new' });
+      case 'starter': return startTeam();
       case 'tpl': tpl = i; pageV = 'new'; editing = null; render(); return;
       case 'back': return show({});
       case 'settings': app().classList.remove('drawer'); settings(); return;
