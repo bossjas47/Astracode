@@ -72,3 +72,26 @@ test('no sub-agents when the Studio limit is zero or the daily budget is spent',
   await Promise.all(t.ctx.pending); await drain(t.env, u.id);
   assert.equal(seen.filter(b => last(b).includes('[OpenDex sub-agent')).length, 0);
 });
+
+// ผู้ช่วยเขียนโค้ด: โค้ดยาวของแต่ละตัวต้องถึงรอบรวมครบ (เดิมตัดที่ 6,000 แล้วเหลือ 2,500 ตัว) ทั้ง Dex ธรรมดาและ Dex ที่ตั้งใน Studio
+test('code from each sub-agent reaches the merge in full, also for a Studio-configured Dex', async tt => {
+  const part = n => `/* part ${n} start */\n` + Array.from({ length: 1000 }, (_, i) => `.p${n}-${i} { color: #${String(i).padStart(3, '0')}; }`).join('\n') + `\n/* part ${n} end */`;
+  const { t, u, seen, j, m } = await setup(tt, body => {
+    const msg = last(body);
+    if (msg.includes('[OpenDex sub-agent')) { const n = msg.includes('styles A') ? 'A' : msg.includes('styles B') ? 'B' : 'C'; return 'Here it is.\n```css\n' + part(n) + '\n```'; }
+    if (msg.includes('Results from your sub-agents')) return 'Assembled the page.\n```dex\n{"cards":[]}\n```';
+    return 'Splitting.\n```dex\n{"subagents":[{"task":"styles A"},{"task":"styles B"},{"task":"styles C"}]}\n```';
+  });
+  const studio = await j('/api/dex/studio', { method: 'POST', body: { config: { name: 'Coder', goal: 'Build pages', model: String(m.id), custom: 'Be exact.', subagents: 4, budget: 40 } } });
+  assert.equal(studio.status, 201, JSON.stringify(studio.data));
+  assert.ok(part('A').length > 20000);
+  const r = await j(`/api/dex/${studio.data.id}/run`, { method: 'POST', body: { text: 'Build the stylesheet in three parts' } });
+  assert.ok(r.status < 300, JSON.stringify(r.data));
+  await Promise.all(t.ctx.pending);
+  const { drain } = await import('../src/dex.js'); await drain(t.env, u.id);
+  const merge = seen.map(last).find(x => x.includes('Results from your sub-agents'));
+  assert.ok(merge, 'the merge ran');
+  for (const n of ['A', 'B', 'C']) assert.ok(merge.includes(`/* part ${n} end */`), 'part ' + n + ' arrives whole');
+  assert.match(merge, /Files from your sub-agents/);
+  assert.match(merge, /assemble the parts/);
+});
