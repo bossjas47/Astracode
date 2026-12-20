@@ -52,3 +52,31 @@ test('a Studio-configured Dex gets the full earlier file instead of failing on s
   assert.ok(c.userText.includes('<!-- line 899 -->'), 'end of the file reaches the prompt');
   assert.ok(c.userText.includes('Check every link'));
 });
+
+// ทางจริงทั้งงาน: ขั้นแรกส่งไฟล์ HTML ยาวกว่า 20,000 ตัว ขั้นถัดไป (ทั้ง Dex ธรรมดาและ Dex ที่ตั้งใน Studio) ต้องได้รับครบและไม่ล้ม
+test('a team job hands a long HTML file to the next steps through the real chat path', async tt => {
+  const { makeEnv, addPlan, addModel, fakeModel } = await import('./helpers.mjs');
+  const seen = []; let next = () => 'ok\n```dex\n[]\n```';
+  const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, next()); }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'M', base_url: fm.url }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: 500, limit_week: 5000 });
+  const u = await t.user();
+  t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 30 * 864e5, u.id);
+  t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
+  const builder = (await j('/api/dex', { method: 'POST', body: { name: 'Builder', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
+  const studio = await j('/api/dex/studio', { method: 'POST', body: { config: { name: 'Checker', goal: 'Check the page', model: String(m.id), custom: 'Be exact.', budget: 40 } } });
+  assert.equal(studio.status, 201, JSON.stringify(studio.data));
+  const lead = (await j('/api/dex', { method: 'POST', body: { name: 'Lead', role: 'lead', goal: 'g', kind: 'apps', budget: 60 } })).data.id;
+  next = () => 'Plan.\n```dex\n{"title":"Shop","plan":[{"task":"Build the page","to":"Builder","est":5},{"task":"Check the page","to":"Checker","est":5}]}\n```';
+  await j('/api/dex/' + lead + '/run', { method: 'POST', body: { text: 'Build a shop' } });
+  const job = (await j('/api/dex')).data.jobs[0];
+  const big = page + '\n' + Array.from({ length: 1500 }, (_, i) => `<!-- line ${i} -->`).join('\n');
+  const steps = ['Built it.\n```html\n' + big + '\n```\n```dex\n[]\n```', 'All six links work.\n```dex\n[]\n```', 'The team built and checked the page.\n```dex\n[]\n```'];
+  next = () => steps.shift();
+  const s = await j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } });
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  const done = (await j('/api/dex')).data.jobs[0];
+  assert.deepEqual(done.steps.map(x => x.status), ['done', 'done', 'done'], JSON.stringify(t.DB.raw.prepare("SELECT status, report FROM dex_items WHERE kind='task' ORDER BY id").all()));
+  const checker = seen.map(b => JSON.stringify(b.messages)).find(x => x.includes('Check the page') && x.includes('line 1499'));
+  assert.ok(checker, 'the Studio-configured checker saw the end of the long file');
+});
