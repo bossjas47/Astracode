@@ -67,7 +67,7 @@ test('no sub-agents when the Studio limit is zero or the daily budget is spent',
   t.DB.raw.prepare(`UPDATE dexes SET extra_json='{"subagents":0}' WHERE id=?`).run(id);
   await j(`/api/dex/${id}/run`, { method: 'POST', body: { text: 'Do it' } });
   const { drain } = await import('../src/dex.js'); await Promise.all(t.ctx.pending); await drain(t.env, u.id);
-  assert.equal(seen.length, 1); assert.doesNotMatch(last(seen[0]), /sub-agents that run at the same time/);
+  assert.equal(seen.length, 1); assert.doesNotMatch(last(seen[0]), /workers can do them at the same time|Kyber can run up to/);
   t.DB.raw.prepare(`UPDATE dexes SET extra_json='{}', budget=1 WHERE id=?`).run(id);
   t.DB.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log','x','done',0.999,?)").run(id, u.id, Date.now());
   t.DB.raw.prepare("UPDATE usage SET units=0").run();
@@ -104,13 +104,14 @@ test('a task that asks for sub-agents is told to split now; other tasks keep the
   const d = { name: 'Astra', goal: 'Build sites', role: 'custom', kind: 'apps', watch: '', custom: 'Use sub-agents for full sites.' };
   const asked = PROMPT(d, { text: 'Split the build across four sub-agents and assemble it', subOk: 4 });
   const plain0 = () => PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
-  assert.match(asked, /Your instructions ask for sub-agents, so split this work now/);
-  assert.doesNotMatch(asked, /Skip them for small tasks/);
-  assert.match(asked, /You do not need a tool for this/); // โมเดลเคยตอบว่า "ใช้ sub-agent ไม่ได้" เพราะแบบฟอร์มไม่มีช่อง subagents
+  assert.match(asked, /Your instructions ask for sub-agents\. Kyber can run up to 4 workers/);
+  assert.match(asked, /this reply is only the plan/); assert.doesNotMatch(asked, /Finish with a short plain summary/); // แบบฟอร์มรายงานเดิมขัดกับคำสั่งให้แตกงาน (โมเดลทำเองทั้งหมด)
+  assert.doesNotMatch(asked, /Skip workers for small tasks/);
+  assert.match(asked, /They are not a tool call/);
   assert.match(asked, /"subagents":\[\{"task":"part 1/);
-  assert.doesNotMatch(plain0(), /You do not need a tool/);
+  assert.doesNotMatch(plain0(), /this reply is only the plan/);
   const plain = PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
-  assert.match(plain, /you may hand up to 4 parts/);
-  assert.match(plain, /Skip them for small tasks/);
-  assert.doesNotMatch(PROMPT(d, { text: 'Split across sub-agents', subOk: 0 }), /sub-agents, so split/);
+  assert.match(plain, /up to 4 workers can do them/); assert.match(plain, /Finish with a short plain summary/);
+  assert.match(plain, /Skip workers for small tasks/);
+  assert.doesNotMatch(PROMPT(d, { text: 'Split across sub-agents', subOk: 0 }), /Kyber can run up to|workers can do them/);
 });
