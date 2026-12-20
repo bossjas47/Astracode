@@ -385,6 +385,13 @@ const ADMIN = {
     el.innerHTML = `<div class="ph"><h2>กำไร / ขาดทุนต่อโมเดล</h2><span class="muted">${d.days} วัน · ค่าแพลนที่ใช้ไป ฿${baht(d.plan_rev)} แบ่งตามหน่วยลิมิต · ขายแพ็ก ฿${baht(d.tpack_rev + d.apack_rev)} แบ่งตามต้นทุนที่หักจากแพ็ก</span></div>
       <div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ต้นทุนจริง</th><th>เงินที่ได้</th><th>กำไร</th><th>ได้ต่อต้นทุน ฿1</th><th>ต้นทุนมาจาก</th></tr>
       ${d.models.map(m => `<tr><td>${esc(m.name || '#' + m.id)}<br><small class="muted">${num(m.n)} คำขอ${m.mult ? ' · ×' + m.mult : ''}</small></td><td>฿${baht(m.cost)}</td><td>฿${baht(m.rev)}<br><small class="muted">${src(m)}</small></td><td class="${cls(m.profit)}"><b>฿${baht(m.profit)}</b></td><td class="${m.ratio != null && m.ratio < 1 ? 'bad' : ''}">${m.ratio != null ? '฿' + m.ratio.toFixed(2) : '-'}</td><td><small class="muted">${why(m)}</small></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ยังไม่มีข้อมูล</td></tr>'}</table></div>
+      <h3 style="margin:16px 0 6px">ต้นทุนเครื่องมือทั้งระบบ · ฿${baht(d.tools.total)}</h3>
+      <p class="muted">รวมทุกบัญชี แยกจากต้นทุนโมเดล ไม่หักลิมิตหรือเงินลูกค้า</p>
+      <div class="tw"><table class="tbl"><tr><th>เครื่องมือ</th><th>ปริมาณใช้งาน</th><th>ต้นทุน</th></tr>
+        <tr><td>ค้นเว็บ</td><td>${num(d.tools.search.n)} ครั้ง</td><td>฿${baht(d.tools.search.cost)}</td></tr>
+        <tr><td>ดึงเนื้อหาหน้าเว็บ</td><td>${num(d.tools.extract.n)} ครั้ง</td><td>฿${baht(d.tools.extract.cost)}</td></tr>
+        <tr><td>เวลาเปิดเครื่อง</td><td>${num(d.tools.container.qty / 3600)} ชั่วโมง</td><td>฿${baht(d.tools.container.cost)}</td></tr>
+      </table></div>
       <h3 style="margin:16px 0 6px">ข้อเสนอให้อนุมัติ</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">ระบบไม่แก้ราคาหรือตัวคูณเอง · โมเดลที่ต้นทุนตั้งแต่ ฿20 และได้เงินไม่ถึง ฿1.15 ต่อต้นทุน ฿1 · เป้า ฿1.30</p>
       ${d.proposals.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>เรื่อง</th><th>ตอนนี้</th><th>เสนอ</th><th>เหตุผล</th></tr>${d.proposals.map(p => `<tr><td>${esc(p.name)}</td><td>${kind[p.kind] || p.kind}</td><td>${p.kind === 'multiplier' ? '×' + p.now : p.kind === 'price' ? `฿${p.now.in} / ฿${p.now.out}` : '-'}</td><td><b>${p.kind === 'multiplier' ? '×' + p.next : p.kind === 'price' ? `฿${p.next.in} / ฿${p.next.out}` : '-'}</b></td><td><small>${esc(p.why)}</small></td></tr>`).join('')}</table></div>` : '<p class="muted">ไม่มีโมเดลที่ต้องปรับในช่วงนี้</p>'}`;
   },
@@ -549,8 +556,9 @@ const ADMIN = {
   async sites(box) { // Kyber Sites: เว็บที่ผู้ใช้เผยแพร่ /s/<ชื่อ>/ · ถูกรายงานมากสุดอยู่บน · ระงับ / ปลดระงับ / ลบ
     const list = await api('/admin/sites'), ST = { live: 'ออนไลน์', off: 'เจ้าของปิด', banned: 'ระงับ' };
     box.innerHTML = `<section class="panel"><div class="ph"><h2>Kyber Sites</h2><span class="muted">เว็บที่ผู้ใช้เผยแพร่ · ถูกรายงานมากสุดอยู่บน · รายงานครบ 3 ครั้งแจ้งเตือนแอดมิน</span></div>
-      ${list.length ? `<div class="tw"><table class="tbl"><tr><th>เว็บ</th><th>เจ้าของ</th><th>สถานะ</th><th>เข้าชม</th><th>รายงาน</th><th></th></tr>${list.map(s => `<tr><td><a href="/s/${esc(s.slug)}/" target="_blank" rel="noopener">/s/${esc(s.slug)}</a><br><small class="muted">${esc(s.title)} · v${s.ver}</small></td><td class="muted">${esc(s.email)}</td><td class="${s.status === 'banned' ? 'bad' : ''}">${ST[s.status] || esc(s.status)}</td><td>${Number(s.views).toLocaleString()}</td><td class="${s.reports ? 'bad' : ''}">${s.reports}</td><td class="row" style="gap:6px;flex-wrap:nowrap">${s.status === 'banned' ? `<button class="btn out sm" data-sun="${s.id}">ปลดระงับ</button>` : `<button class="btn out sm" data-sban="${s.id}">ระงับ</button>`}<button class="btn red sm" data-sdel="${s.id}">ลบ</button></td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีเว็บที่เผยแพร่</p>'}</section>`;
+      ${list.length ? `<div class="tw"><table class="tbl"><tr><th>เว็บ</th><th>เจ้าของ</th><th>สถานะ</th><th>เข้าชม</th><th>รายงาน</th><th></th></tr>${list.map(s => `<tr><td><a href="/s/${esc(s.slug)}/" target="_blank" rel="noopener">/s/${esc(s.slug)}</a><br><small class="muted">${esc(s.title)} · v${s.ver}</small></td><td class="muted">${esc(s.email)}</td><td class="${s.status === 'banned' ? 'bad' : ''}">${ST[s.status] || esc(s.status)}</td><td>${Number(s.views).toLocaleString()}</td><td class="${s.reports ? 'bad' : ''}">${s.reports}</td><td class="row" style="gap:6px;flex-wrap:nowrap">${s.status === 'banned' ? `<button class="btn out sm" data-sun="${s.id}">ปลดระงับ</button>` : `<button class="btn out sm" data-sban="${s.id}">ระงับ</button>`}${s.gallery ? `<button class="btn out sm" data-sunlist="${s.id}">นำออกจากแกลเลอรี</button>` : ''}<button class="btn red sm" data-sdel="${s.id}">ลบ</button></td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีเว็บที่เผยแพร่</p>'}</section>`;
     const act = async (id, body) => { try { await api('/admin/sites/' + id, body ? { method: 'PATCH', body } : { method: 'DELETE' }); toast('บันทึกแล้ว', 'ok'); ADMIN.sites(box); } catch (x) { toast(x.message, 'bad'); } };
+    box.querySelectorAll('[data-sunlist]').forEach(b => b.onclick = () => act(b.dataset.sunlist, { gallery: false }));
     box.querySelectorAll('[data-sban]').forEach(b => b.onclick = async () => { if (await confirmSheet('ระงับเว็บนี้? คนเข้าชมจะเห็นหน้า "เว็บนี้ถูกระงับ" และเจ้าของเปิดเองไม่ได้', { title: 'ระงับเว็บ', ok: 'ระงับ', danger: true })) act(b.dataset.sban, { status: 'banned' }); });
     box.querySelectorAll('[data-sun]').forEach(b => b.onclick = () => act(b.dataset.sun, { status: 'live' }));
     box.querySelectorAll('[data-sdel]').forEach(b => b.onclick = async () => { if (await confirmSheet('ลบเว็บนี้ถาวร? ไฟล์ทุกเวอร์ชันและข้อความฟอร์มจะหายทั้งหมด', { title: 'ลบเว็บ', ok: 'ลบ', danger: true })) act(b.dataset.sdel); });
@@ -655,7 +663,9 @@ const ADMIN = {
       <label>เฉพาะแพลน (id คั่นด้วย , · เว้นว่าง = ทุกแพลนเสียเงิน)</label><input name="open_plans" value="${esc(s.open_plans || '')}" placeholder="เช่น 2">
       <h2 style="margin-top:24px">ทีม Agent</h2><label>เพดานลิมิตต่อหนึ่งงานทีม (% ของลิมิตเดือน · เว้นว่าง = 30)</label><input name="team_budget_pct" type="number" min="1" max="100" step="any" value="${esc(s.team_budget_pct || '')}">
       <label>โมเดลลูกทีม (id ของโมเดล · เว้นว่าง = DeepSeek 4.1 Flash ถ้าแพลนมี ไม่งั้นตัวที่ถูกสุด)</label><input name="team_worker_model" type="number" min="1" value="${esc(s.team_worker_model || '')}">
-      <h2 style="margin-top:24px">Kyber Harness</h2><div class="form2"><div><label>เครื่องพร้อมกันทั้งเว็บ (เว้นว่าง = 15 · ห้ามเกิน max_instances ของ container = 20) เกินนี้เข้าคิว</label><input name="cw_running" type="number" min="1" max="20" value="${esc(s.cw_running || '')}"></div>
+      <h2 style="margin-top:24px">Kyber Harness</h2>
+      <p class="muted">ต้นทุนเครื่อง Cloudflare 7 วันล่าสุด · ${s.machines?.map(r => esc(r.src) + ' ' + r.hours.toFixed(2) + ' ชม. ฿' + r.cost.toFixed(2)).join(' · ') || (s.machines ? 'ยังไม่มีการใช้งาน' : 'ไม่พบข้อมูล')}</p>
+      <div class="form2"><div><label>เครื่องพร้อมกันทั้งเว็บ (เว้นว่าง = 15 · ห้ามเกิน max_instances ของ container = 20) เกินนี้เข้าคิว</label><input name="cw_running" type="number" min="1" max="20" value="${esc(s.cw_running || '')}"></div>
       <div><label>โมเดลให้เลือก (ชื่อคั่นด้วย , · ตัวแรก = ค่าเริ่มต้น · เว้นว่าง = Sonnet 5.5 Eco, Opus 5.5 Eco, Opus 5.5)</label><input name="cw_models" value="${esc(s.cw_models || '')}"></div></div>
       <h2 style="margin-top:24px">Kyber Box (เครื่อง VPS ของเรา)</h2><p class="muted" style="margin:0 0 8px">Kyber Harness ของผู้ใช้ที่เลือกจะรันบน VPS: ไฟล์งานและไดรฟ์ส่วนตัวอยู่ถาวร · VPS ล่มหรือเต็ม = ใช้เครื่องคลาวด์ตามเดิม</p><div class="form2"><div><label>URL ของ boxd (https://… เว้นว่าง = ปิด)</label><input name="box_vps_url" value="${esc(s.box_vps_url || '')}" placeholder="https://box.example.com"></div>
       <div><label>ผู้ใช้ที่ได้ใช้ (all หรือ user id คั่นด้วย , · เว้นว่าง = ปิด)</label><input name="box_vps_users" value="${esc(s.box_vps_users || '')}" placeholder="เช่น 1,603 หรือ all"></div>
@@ -845,6 +855,11 @@ const ADMIN = {
       <label>Turnstile site key (กันบอทสมัคร/ล็อกอิน · ต้องตั้ง Secret <code>TURNSTILE_SECRET</code> ที่ Worker ด้วย ${s.env.TURNSTILE_SECRET ? '<span class="ok">✓</span>' : '<span class="warn">ยังไม่ตั้ง</span>'} · เว้นว่าง = ปิด)</label><input name="turnstile_site" value="${esc(s.turnstile_site)}" autocomplete="off">
       <label class="sw-row"><span class="sw"><input type="checkbox" data-b="health_check" ${s.health_check === '1' ? 'checked' : ''}><span></span></span> เช็กสุขภาพโมเดลทุกชั่วโมง (ยิงข้อความสั้นมากไปยังโมเดลที่ไม่มีคนใช้ · เสียโควตาน้อยมาก)</label>
       <label class="sw-row"><span class="sw"><input type="checkbox" data-b="search_auto" ${s.search_auto !== '0' ? 'checked' : ''}><span></span></span> ค้นเว็บเองเมื่อคำถามต้องใช้ข้อมูลล่าสุด (ข่าว ราคา อากาศ) โดยผู้ใช้ไม่ต้องกดเปิด · เสียโควตา Tavily</label>
+      <label>จำนวนครั้งที่ผู้ช่วย Dex แต่ละคนค้นเว็บได้ต่องาน (เว้นว่าง = 4 · 0 = ปิด)</label><input name="dex_sub_search_max" type="number" min="0" step="1" value="${esc(s.dex_sub_search_max ?? '')}" placeholder="4">
+      <label>ต้นทุนค้นเว็บ (บาทต่อครั้ง)</label><input name="tool_cost_search" type="number" min="0" step="any" value="${esc(s.tool_cost_search ?? '')}" placeholder="0.55"><small class="muted">ต่อคำค้นที่ Tavily ตอบสำเร็จ · เว้นว่างใช้ 0.55 บาท</small>
+      <label>ต้นทุนดึงเนื้อหาหน้าเว็บ (บาทต่อครั้ง)</label><input name="tool_cost_extract" type="number" min="0" step="any" value="${esc(s.tool_cost_extract ?? '')}" placeholder="0.28"><small class="muted">นับเฉพาะเมื่อใช้ Tavily อ่านหน้าเว็บแทน · เว้นว่างใช้ 0.28 บาท</small>
+      <label>ต้นทุนเปิดเครื่อง (บาทต่อชั่วโมง)</label><input name="tool_cost_container_hour" type="number" min="0" step="any" value="${esc(s.tool_cost_container_hour ?? '')}" placeholder="2.6"><small class="muted">คำนวณตามจำนวนวินาทีที่เปิดเครื่อง · เว้นว่างใช้ 2.60 บาท</small>
+      <p class="muted">ราคาทั้งสามใช้บันทึกต้นทุนเท่านั้น ไม่หักลิมิตหรือเงินลูกค้า</p>
       <label>โมเดลสำหรับเติมโค้ดอัตโนมัติ (เว้นว่าง = ตัวที่ถูกที่สุดในแพลน)</label><select name="autocomplete_model"><option value="">อัตโนมัติ</option>${models.map(m => `<option value="${m.id}" ${String(m.id) === s.autocomplete_model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <label class="sw-row"><span class="sw"><input type="checkbox" data-b="uncen_notice" ${s.uncen_notice === '1' ? 'checked' : ''}><span></span></span> ป้าย "กำลังอัปเดตคุณภาพ" ในช่องพิมพ์เมื่อเลือกโมเดล Uncen (เปิดเฉพาะช่วงที่กำลังอัปเดตจริง)</label>
       <label class="sw-row"><span class="sw"><input type="checkbox" data-b="image_enabled" ${s.image_enabled === '1' ? 'checked' : ''}><span></span></span> สร้างรูป (API แบบ OpenAI images)</label>
@@ -939,12 +954,32 @@ async function modelUsageSheet(id, days) {
     <h3>คำขอล่าสุด</h3><div class="tw"><table class="tbl"><tr><th>เวลา</th><th>ผู้ใช้</th><th>in/out/cache</th><th>ต้นทุน</th><th>เวลาตอบ</th></tr>${d.recent.map(x => `<tr class="click" data-user="${x.id}"><td>${when(x.t)}</td><td>${esc(x.email || '#' + x.id)}<br><span class="muted">${esc(src(x.src || '-'))}</span></td><td>${compact(x.tin)}/${compact(x.tout)}/${compact(x.tc)}</td><td>฿${baht(x.cost)}${x.charge ? `<br><span class="muted">เก็บ ฿${baht(x.charge)}</span>` : ''}</td><td>${x.ms ? (x.ms / 1000).toFixed(1) + ' วิ' : '-'}</td></tr>`).join('')}</table></div>`,
     (box, close) => box.querySelectorAll('[data-user]').forEach(r => r.onclick = () => { close(); userDrawer(+r.dataset.user); }));
 }
+function userProfitTable(p) {
+  const periods = [p.recent, p.all], money = n => '฿' + baht(n);
+  const row = (label, value, main = false, warn = false) => `<tr${main ? ' style="font-weight:600"' : ''}><td class="${main ? '' : 'muted'}">${label}</td>${periods.map(x => `<td class="${warn && x.low ? 'bad' : ''}">${value(x)}</td>`).join('')}</tr>`;
+  const names = new Map(Object.entries({ plan: 'ค่าแพลน', topup: 'เติม Wallet', pack: 'แพ็ก Token', reset: 'รีเซ็ตลิมิต', tokenpack: 'แพ็ก Token', agentpack: 'แพ็ก Agent', api: 'API', chat: 'แชต', overflow: 'เกินลิมิต', system: 'ระบบ (เราจ่ายเอง)', agent: 'เอเจนต์', image: 'สร้างรูป', task: 'งานตั้งเวลา', complete: 'เติมโค้ด' }));
+  const split = (key, defaults = []) => [...new Set([...defaults, ...Object.keys(p.all[key])])].map(k => row(esc(names.get(k) || k), x => money(x[key][k] || 0))).join('');
+  return `<h3>กำไรจากลูกค้าคนนี้</h3>
+    <p class="muted" style="margin:0 0 6px;font-size:12.5px">คิดตามเงินสดรับจริง นับค่าแพลนเต็มจำนวนวันรับเงิน ไม่เฉลี่ยรายวัน</p>
+    <div class="tw"><table class="tbl user-profit"><tr><th>รายการ</th><th>30 วัน</th><th>ทั้งหมด</th></tr>
+      ${row('กำไรขั้นต้น', x => money(x.gross), true, true)}
+      ${row('อัตรากำไร' + (p.min_margin == null ? '' : ' (ขั้นต่ำ ' + esc(String(p.min_margin)) + '%)'), x => x.margin == null ? '—' : x.margin.toFixed(1) + '%', true, true)}
+      ${row('เงินที่จ่ายเข้ามา', x => money(x.paid), true)}${split('payments', ['plan', 'topup'])}
+      ${row('ใช้ Wallet ไปกับ', x => money(x.spent), true)}${split('wallet')}
+      ${row('ซื้อรีเซ็ตลิมิต', x => num(x.resets) + ' ครั้ง')}
+      ${row('ต้นทุนโมเดล', x => money(x.model), true)}${split('sources')}
+      ${row('ในนี้คืนเงินแล้ว', x => money(x.refunded))}
+      ${row('เฉลี่ยต่อหน่วยลิมิต', x => x.unit_cost == null ? '—' : '฿' + x.unit_cost.toFixed(4))}
+      ${row('ต้นทุนเครื่องมือ', x => money(x.tools.total), true)}
+      ${row('ค้นเว็บ', x => money(x.tools.search.cost))}${row('ดึงหน้าเว็บ', x => money(x.tools.extract.cost))}${row('เวลาเปิดเครื่อง', x => money(x.tools.container.cost))}
+    </table></div>`;
+}
 async function userDrawer(id, after) {
   const [u, plans, allModels, rlog] = await Promise.all([api('/admin/users/' + id), api('/admin/plans'), api('/admin/models'), api('/admin/reset-log?user_id=' + id).catch(() => [])]);
   const vendors = [...new Set(allModels.map(m => String(m.name).trim().split(/\s+/)[0]))];
   document.querySelector('.drawer')?.remove();
   const d = document.createElement('div'); d.className = 'drawer';
-  const total = u.models.reduce((a, m) => a + m.cost, 0);
+  const total = u.profit?.recent.model ?? u.models.reduce((a, m) => a + m.cost, 0);
   d.innerHTML = `<div class="dr-shade"></div><aside class="dr-p" role="dialog" aria-label="ผู้ใช้ ${esc(u.email)}">
     <div class="dr-h"><span class="av lg">${esc(u.email[0].toUpperCase())}</span><div><b>${esc(u.email)}</b><div class="muted">สมัคร ${when(u.created_at)} · ${u.chats} แชต</div></div><span style="flex:1"></span><button class="btn out sm" id="dx">Close</button></div>
     <div class="kpis sm">
@@ -954,6 +989,7 @@ async function userDrawer(id, after) {
       <div class="kpi"><div class="muted">ต้นทุน 30 วัน</div><div class="stat">฿${baht(total)}</div></div>
     </div>
     ${u.subs ? `<h3>แพลนที่ถือ (${u.subs.filter(x => x.status === 'active' && x.expires_at > Date.now()).length} ใบใช้งานอยู่)</h3>${u.subs.length ? `<div class="tw"><table class="tbl"><tr><th>แพลน</th><th>สถานะ</th><th>หมดอายุ</th><th>ต่ออายุเอง</th><th></th></tr>${u.subs.map(x => { const on = x.status === 'active' && x.expires_at > Date.now(); return `<tr><td>${esc(x.name || '#' + x.plan_id)}${x.id === u.primary_sub_id ? ' <span class="pill">ใบหลัก</span>' : ''}${x.legacy ? ' <small class="muted">(ย้ายจากแพลนเดิม)</small>' : ''}</td><td class="${on ? 'ok' : 'muted'}">${on ? 'ใช้งาน' : x.status === 'refunded' ? 'คืนเงิน' : 'หมดแล้ว'}</td><td>${when(x.expires_at)}</td><td>${x.auto_renew ? '✓' : '—'}</td><td style="white-space:nowrap"><button type="button" class="btn out sm" data-subext="${x.id}">+วัน</button>${on ? ` <button type="button" class="btn red sm" data-subend="${x.id}">ปิดใบ</button>` : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="muted">ยังไม่มีแพลนแบบหลายใบ</p>'}` : ''}
+    ${u.profit ? userProfitTable(u.profit) : ''}
     <h3>ใช้โมเดลไหน (30 วัน)</h3>${u.models.length ? `<div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ครั้ง</th><th>Input</th><th>Output</th><th>Cache</th><th>รวม</th><th>ต้นทุน</th></tr>${u.models.map(m => `<tr><td>${esc(m.name)}</td><td>${num(m.msgs)}</td><td title="${num(m.tin)}">${compact(m.tin)}</td><td title="${num(m.tout)}">${compact(m.tout)}</td><td title="${num(m.tc)}">${compact(m.tc)}</td><td>${compact(m.tok)}</td><td>฿${baht(m.cost)}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีการใช้งาน</p>'}
     ${u.recent?.length ? `<h3>ใช้งานล่าสุด ${u.recent.length} ครั้ง</h3><p class="muted" style="margin:0 0 6px;font-size:12.5px">Cache = token ที่อ่านจากแคช (ราคาถูกกว่า Input) · ต้นทุน = ที่เราจ่ายผู้ให้บริการ</p><div class="tw"><table class="tbl"><tr><th>เวลา</th><th>ที่มา</th><th>โมเดล</th><th>Input</th><th>Output</th><th>Cache</th><th>ต้นทุน</th><th>หัก Wallet</th><th>ใช้เวลา</th></tr>${u.recent.map(x => `<tr><td style="white-space:nowrap">${when(x.created_at)}</td><td style="white-space:nowrap">${{ chat: 'แชต', api: 'API', agent: 'Agent', task: 'งานตั้งเวลา', complete: 'เติมโค้ด', image: 'สร้างรูป', system: 'ระบบ (ค้นเว็บ/ย่อแชต)' }[x.src] || '-'}</td><td>${esc(x.name)}</td><td>${num(x.tin)}</td><td>${num(x.tout)}</td><td>${num(x.tc)}</td><td>฿${(+x.cost).toFixed(4)}</td><td>${x.charge ? '฿' + (+x.charge).toFixed(4) : '-'}</td><td>${x.ms ? (x.ms / 1000).toFixed(1) + ' วิ' : '-'}</td></tr>`).join('')}</table></div>` : ''}
     <h3>Wallet ฿${baht(u.balance)}</h3>${u.wallet.length ? `<div class="tw"><table class="tbl">${u.wallet.map(t => `<tr><td>${when(t.created_at)}</td><td>${esc(t.kind)}${t.ref ? ' · ' + esc(t.ref) : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '' : '+'}${baht(t.amount)}</td></tr>`).join('')}</table></div>` : ''}

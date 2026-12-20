@@ -4450,6 +4450,9 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .dr-p .kpi { background: none; border-radius: 0; border-bottom: 1px solid var(--hair); padding: 12px 0 14px; }
 .dr-p .row > input:not([type=checkbox]) { flex: 1 1 100% !important; } /* drawer is narrow at every width: stack fields */
 .dr-p .tbl td:first-child { min-width: 150px; }
+.dr-p .user-profit :is(td, th) { padding: 5px 3px; text-align: right; font-variant-numeric: tabular-nums; }
+.dr-p .user-profit :is(td, th):first-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.dr-p .user-profit td:not(:first-child) { white-space: nowrap; }
 .dr-p .kpi .stat { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .adm-main label, .dr-p label { margin-left: 0; }
 .adm-main code { overflow-wrap: anywhere; }
@@ -6909,3 +6912,15 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 .k4c-coupon { display: flex; gap: 8px; margin: 18px 0 0; } .k4c-coupon input { flex: 1; min-width: 0; min-height: 44px; border-radius: 99px; } .k4c-coupon .btn { min-height: 44px; }
 .k4c-order .seg { margin: 16px 0 0 !important; } .k4c-fine { margin: 12px 0 0; font-size: 13px; color: var(--ash); } .k4c-order .sub-note { margin: 0 0 16px; }
 @media (max-width: 900px) { .k4c-grid { grid-template-columns: minmax(0, 1fr); } .k4c-order { order: -1; } .k4c-scan { grid-template-columns: minmax(0, 1fr); } .k4c-scan .k4-qr img.qr { margin: 0 auto; } }
+
+/* OpenDex gallery */
+body.dex-gallery{min-height:100vh;color-scheme:light;background:#f6f7fa;color:#182033;overflow:auto}
+.dex-gallery main{max-width:1140px;margin:auto;padding:clamp(24px,6vw,72px) 20px}
+.dex-gallery h1{font-size:clamp(32px,6vw,56px);letter-spacing:-.045em;margin:24px 0 4px}
+.dex-gallery a{color:#334eb1}
+.dex-gallery section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px;margin:32px 0}
+.dex-gallery section a{display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;background:white;padding:22px;border:1px solid #dce0ea;border-radius:18px;text-decoration:none}
+.dex-gallery section a:hover,.dex-gallery section a:focus-visible{border-color:#334eb1}
+.dex-gallery strong{color:#182033;font-size:20px}
+.dex-gallery small{margin-top:auto;padding-top:18px;color:#536079}
+.dex-gallery nav{display:flex;align-items:center;justify-content:center;gap:18px}

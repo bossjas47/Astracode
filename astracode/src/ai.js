@@ -1,3 +1,4 @@
+import { logTool } from './toolcost.js';
 import { beginNative, completeNative, dispatchConnector } from './dexrules.js';
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
@@ -808,7 +809,7 @@ export function bundleProject(files, page = null) { // page = หน้า .html
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local
 // อ่านลิงก์ในข้อความ (สูงสุด 2 ลิงก์): หน้าเว็บ → ข้อความ · PDF → ข้อความผ่าน pdfText (เฉลยข้อสอบ/เอกสารส่วนใหญ่เป็น PDF)
 // opts.env = อนุญาตทางสำรอง Tavily Extract เมื่ออ่านเองไม่ได้ (เว็บบล็อก, PDF สแกน/เข้ารหัส) · start/max = อ่านต่อจากตำแหน่งเดิมของเอกสารยาว
-export async function readLinks(text, { env = null, max = 20000, start = 0 } = {}) {
+export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0 } = {}) {
   const urls = [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
   const cut = (url, title, body) => { const more = Math.max(0, body.length - start - max); return { url, title, text: body.slice(start, start + max) + (more ? `\n\n[${more} more characters not shown. To read on, call web_fetch again with the same url and start=${start + max}.]` : ''), more }; };
   return (await Promise.all(urls.map(async url => {
@@ -826,18 +827,19 @@ export async function readLinks(text, { env = null, max = 20000, start = 0 } = {
       const raw = (await r.text()).slice(0, 600000); title = /<title[^>]*>([^<]{1,200})/i.exec(raw)?.[1]?.trim() || '';
       body = raw.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     }
-    if (body.length <= 80 && env) { body = await webExtract(env, url); title ||= u.hostname; }
+    if (body.length <= 80 && env) { body = await webExtract(env, url, { uid, src }); title ||= u.hostname; }
     return body.length > 80 ? cut(url, title, body) : null;
   }))).filter(Boolean);
 }
 const PDF_MAX = 12e6; // Worker มีหน่วยความจำ 128MB: ไฟล์ + ข้อความที่แตกออกต้องอยู่ในนั้น
 // ทางสำรองของการเปิดลิงก์: ให้ Tavily ดึงเนื้อหาแทน (ใช้เมื่อเราอ่านเองไม่ได้เท่านั้น เพราะคิดเครดิตต่อครั้ง)
-async function webExtract(env, url) {
+async function webExtract(env, url, { uid, src } = {}) {
   if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return '';
   try {
     const r = await fetch('https://api.tavily.com/extract', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
       body: JSON.stringify({ urls: [url], extract_depth: 'basic', format: 'text' }), signal: AbortSignal.timeout(20000) });
     if (!r.ok) return '';
+    await logTool(env, uid, 'extract', { src });
     return String((await r.json()).results?.[0]?.raw_content || '').slice(0, 400000);
   } catch { return ''; }
 }
@@ -852,12 +854,13 @@ async function searchFail(env, status, body) {
   } catch { /* การแจ้งเตือนพังต้องไม่ทำให้แชตพัง */ }
 }
 // ค้นเว็บ (Tavily): advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า ไม่ใช่แค่คำโปรย · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร (เดิม basic 5 ผล 1,200 ตัว: ค้นของเฉพาะอย่างเฉลยข้อสอบไม่เจอ)
-export async function webSearch(env, q, draft = false) {
+export async function webSearch(env, q, draft = false, { uid, src } = {}) {
   if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return [];
   try {
     const r = await fetch('https://api.tavily.com/search', { method: 'POST', ...(draft ? { signal: AbortSignal.timeout(8000), redirect: 'manual' } : {}), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
       body: JSON.stringify({ query: q.slice(0, 400), max_results: 8, search_depth: 'advanced' }) });
     if (!r.ok) { if (!draft) await searchFail(env, r.status, await r.text().catch(() => '')); return []; }
+    await logTool(env, uid, 'search', { src });
     return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
   } catch { return []; }
 }
@@ -871,7 +874,7 @@ export const familyHint = m => {
   return 'Copy SEARCH text exactly from the file, and put path=<file> on the opening fence line of every file block.';
 };
 // ค้นเว็บแบบหลายคำค้น: ให้โมเดลถูกสุดเขียนคำค้น 1-3 คำจากบทสนทนา (คำถามต่อเนื่องอย่าง "แล้วราคาล่ะ" ค้นตรงๆ ไม่เจอ) แล้วค้นพร้อมกัน รวมผลไม่ซ้ำ
-export async function smartSearch(env, u, hist) {
+export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' }) {
   const last = String(hist.at(-1)?.content || '').replace(/\n\n\[\[file:[\s\S]*$/, '').slice(0, 1500);
   let queries = [last];
   if (env.TAVILY_KEY && (hist.length > 1 || last.length > 120)) try {
@@ -886,7 +889,7 @@ export async function smartSearch(env, u, hist) {
     }
   } catch { /* ใช้คำถามเดิม */ }
   const seen = new Set(), out = [];
-  for (const list of await Promise.all(queries.map(q => webSearch(env, q)))) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
+  for (const list of await Promise.all(queries.map(q => webSearch(env, q, false, meta)))) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
   return out.slice(0, 8);
 }
 // ไฟล์แนบที่ยาวมาก: ส่งเฉพาะท่อนที่เกี่ยวกับคำถาม (เทียบคำ/ชุดอักษร 3 ตัว) แทนการส่งทั้งไฟล์จนล้น context · ไฟล์สั้นส่งเต็ม
@@ -1118,7 +1121,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1142,6 +1145,10 @@ export async function runChat(env, J, send, st) {
   const tPrep = Date.now();
   await send({ chat_id: cid, model: m.name, overflow: overflow === 'overflow', wallet: overflow === 'wallet' });
   const { studio } = J;
+  const webMeta = { uid: u.id, src: J.dex || J.sub || J.dexPolicy || studio ? 'dex' : 'chat' };
+  // ผู้ช่วยใช้ studio เสมอ จึงค้นผ่าน tool อย่างเดียว · นับแยกต่อคนตลอดทุกลูป
+  const subMax = J.sub ? (await getSetting(env, 'dex_sub_search_max')).trim() : '';
+  let searchesLeft = J.sub ? (subMax && Number.isSafeInteger(+subMax) && +subMax >= 0 ? +subMax : 4) : Infinity;
   const lastText = hist.at(-1).content;
   // tools แบบ native: โหมด Code อ่าน/แก้ไฟล์ผ่าน tool · แชตค้นเว็บ/เปิดลิงก์ผ่าน tool เมื่อโมเดลเห็นว่าจำเป็น · โมเดลที่ไม่รองรับใช้แบบเดิม
   let useTools = nativeTools(m);
@@ -1153,16 +1160,16 @@ export async function runChat(env, J, send, st) {
   const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt] = await Promise.all([
     !pid && getSetting(env, 'search_enabled').then(async v => {
       const on = v !== '0' && !!env.TAVILY_KEY;
-      if (!studio && on && useTools && !J.search && hist.length <= 1 && qText.length <= 120 && await autoSearch(env, lastText)) spec = webSearch(env, qText);
+      if (!studio && on && useTools && !J.search && hist.length <= 1 && qText.length <= 120 && await autoSearch(env, lastText)) spec = webSearch(env, qText, false, webMeta);
       return on;
     }),
     // ค้นเว็บก่อนตอบเฉพาะเมื่อผู้ใช้กดค้นเอง หรือโมเดลใช้ tool ไม่ได้ (โมเดลที่ใช้ tool ได้ค้นเองเมื่อจำเป็น)
-    (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist) : [])(),
+    (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist, webMeta) : [])(),
     pid ? env.DB.batch([env.DB.prepare("SELECT path, content FROM project_files WHERE project_id=? AND path IN ('KYBER.md','ASTRA.md','CLAUDE.md','AGENTS.md') ORDER BY CASE path WHEN 'KYBER.md' THEN 0 WHEN 'ASTRA.md' THEN 1 WHEN 'CLAUDE.md' THEN 2 ELSE 3 END LIMIT 1").bind(pid), env.DB.prepare('SELECT instructions, gh_skipped FROM projects WHERE id=?').bind(pid)]).then(r => r.map(x => x.results?.[0])) : [],
     studio ? '' : systemFor(env, u, '', J.skill_ids),
     studio ? studioConnectors(env, u.id, studio) : connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid, strict: !!J.dex }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
     modelDown(env, model.id), // ตัวตัดวงจร: ไม่มี fallback_id ก็ไปรุ่นเดียวกันช่องอื่นได้ (fallbackFor)
-    !studio && !pid ? readLinks(lastText).catch(() => []) : [],
+    !studio && !pid ? readLinks(lastText, webMeta).catch(() => []) : [],
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
   ]);
@@ -1412,14 +1419,16 @@ export async function runChat(env, J, send, st) {
             if (r.ok && tname === 'read_file' && p0) H.read.add(p0);
           }
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
+          else if (tname === 'web_search' && searchesLeft <= 0) r = { result: 'Search limit for this helper reached. Work with what you have.', ok: false, label: 'ครบจำนวนครั้งที่ผู้ช่วยค้นเว็บได้แล้ว' };
           else if (tname === 'web_search') {
             const q = String(args.query || '').slice(0, 400), pre = spec; spec = null; // ผลค้นล่วงหน้าใช้กับการค้นครั้งแรกเท่านั้น
-            let found = pre ? await pre : []; if (!found.length && searchOn && q) found = await webSearch(env, q);
+            let found = pre ? await pre : [];
+            if (!found.length && searchOn && q) { searchesLeft--; found = await webSearch(env, q, false, webMeta); }
             for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
             r = { result: found.length ? found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n') : 'No results.', ok: found.length > 0, label: 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
-            const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
+            const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
           }

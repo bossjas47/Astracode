@@ -3,11 +3,13 @@
 // ไฟล์โปรเจกต์ (โหมด Code) ถูกส่งเข้าเครื่อง → Agent ทำเองทั้งหมด (เครื่องแยก ทิ้งหลังจบ) → ไฟล์ที่เปลี่ยนเขียนกลับเข้าโปรเจกต์ (มีประวัติให้ย้อน)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราวชื่อ "Cloud Agent" ของลูกค้า → หักแพลนที่รวม Agent / แพ็ก Agent / Wallet ตามจริง
 import { err, json, limited, planOf, projectFor, rand, sha } from './core.js';
+import { logTool } from './toolcost.js';
 import { applyChanges } from './agent.js';
 import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, mergeUsage, keepUsage, trimEvents } from './cowork.js';
 
+const METER_MS = 5 * 60e3;
 const MAX_MS = 30 * 60e3, MAX_RUNNING = 5, PY_IDLE = 5 * 60e3, TERM_IDLE = 20 * 60e3;
 export const ensureCloud = env => env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, key_id INTEGER, status TEXT NOT NULL, prompt TEXT, model TEXT, events TEXT, final TEXT, changed TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)').run();
 
@@ -37,13 +39,45 @@ export class AgentBox {
     if (r.status >= 500 && /^\/(run|events|result)/.test(p)) throw new Error('Kyber Box: ' + (await r.text()).slice(0, 200));
     return r;
   }
+  // เรียงเฉพาะตอนเปิด/ปิดและตัดรอบ ป้องกัน alarm กับ monitor นับช่วงเดียวกันซ้ำ
+  meter(action, owner, watch) {
+    const next = (this.pending || Promise.resolve()).then(async () => {
+      if (watch && watch !== this.watch) return;
+      const c = this.s.container, db = this.s.storage, m = await db.get('meter'), now = Date.now();
+      if (action === 'kill' && c?.running) try { await c.destroy(); } catch { /* ปิดอยู่แล้ว */ }
+      const stop = !c?.running || action === 'exit';
+      if (stop) this.watch = null;
+      if (m && (stop || now - m.at >= METER_MS)) {
+        // เลื่อนจุดเริ่มก่อนเขียน D1 เผื่อ DO รีสตาร์ตหรือ alarm ถูกเรียกซ้ำ
+        if (stop) await db.delete('meter'); else await db.put('meter', { ...m, at: now });
+        const qty = Math.min(900, (now - m.at) / 1000);
+        if (qty > 0) await logTool(this.env, m.uid, 'container', { qty, src: m.src, ref: m.ref });
+      }
+      if (action === 'use' && stop) {
+        if (!owner) throw new Error('เครื่องปิดแล้ว'); // คำสั่งควบคุมที่มาช้าไม่ควรเปิดเครื่องใหม่
+        c.start({ enableInternet: true });
+      }
+      if (owner && (!m || stop)) await db.put('meter', { ...owner, at: Date.now() });
+      if (action !== 'exit' && c?.running && !this.watch && c.monitor) {
+        const token = this.watch = {};
+        const exit = () => this.meter('exit', null, token);
+        c.monitor().then(exit, exit).catch(e => console.log('container monitor', e.message));
+      }
+    });
+    this.pending = next.catch(() => {});
+    return next;
+  }
+  async idle(at) {
+    await this.s.storage.put('idle', at);
+    await this.s.storage.setAlarm(Math.min(at, Date.now() + METER_MS));
+  }
   // ปิดเครื่องของงานนี้ (Kyber Box: ไฟล์ยังอยู่บนดิสก์)
-  async kill() { const v = await this.vps(); if (v) return this.vpsFetch(v, '/_destroy', { method: 'POST' }).catch(() => {}); try { this.s.container?.destroy?.(); } catch { /* ปิดอยู่แล้ว */ } }
+  async kill() { const v = await this.vps(); if (v) return this.vpsFetch(v, '/_destroy', { method: 'POST' }).catch(() => {}); await this.meter('kill'); }
   // ส่งคำขอเข้าเครื่องเสมือน (เปิดเครื่องถ้ายังไม่เปิด แล้วรอโปรแกรมพร้อม ~20 วินาที)
-  async box(p, init) {
+  async box(p, init, owner) {
     const v = await this.vps(); if (v) return this.vpsFetch(v, p, init);
     const c = this.s.container; if (!c) throw new Error('บัญชีนี้ยังไม่เปิดใช้ Containers');
-    if (!c.running) c.start({ enableInternet: true });
+    await this.meter('use', owner);
     let last; for (let i = 0; i < 40; i++) { try { return await c.getTcpPort(8080).fetch('http://box' + p, init); } catch (e) { last = e; await new Promise(ok => setTimeout(ok, 500)); } }
     throw last;
   }
@@ -52,22 +86,23 @@ export class AgentBox {
     if (u.pathname === '/start') {
       const j = await req.json(); await this.s.storage.delete('idle');
       const prev = await this.vps(), v = await pickVps(this.env, j.uid, j.kind || 'project', !!prev); // Kyber Box ถ้าเปิดให้ผู้ใช้นี้และเครื่องว่าง
-      if (v) { if (!prev) try { if (this.s.container?.running) this.s.container.destroy?.(); } catch { /* ไม่มีเครื่องเดิม */ } await this.s.storage.put('vps', { url: v.url, box: 'cw-' + j.id, uid: j.uid }); }
-      else if (prev) { await this.kill(); await this.s.storage.delete('vps'); } await this.s.storage.put('job', { id: j.id, kind: j.kind || 'project', t0: Date.now(), from: 0, err: 0 }); // kind: project = Agent บนคลาวด์ · cowork = งาน Kyber Harness (คุยต่อได้)
+      if (v) { if (!prev) await this.kill(); await this.s.storage.put('vps', { url: v.url, box: 'cw-' + j.id, uid: j.uid }); }
+      else if (prev) { await this.kill(); await this.s.storage.delete('vps'); }
+      const owner = { uid: j.uid, src: j.kind === 'cowork' ? 'cowork' : 'agent', ref: (j.kind === 'cowork' ? 'cw:' : 'job:') + j.id };
+      await this.s.storage.put('job', { owner, id: j.id, kind: j.kind || 'project', t0: Date.now(), from: 0, err: 0 }); // kind: project = Agent บนคลาวด์ · cowork = งาน Kyber Harness (คุยต่อได้)
       try {
-        const r = await this.box('/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.run) });
+        if (!v) await this.s.storage.setAlarm(Date.now() + METER_MS); // กัน DO รีสตาร์ตระหว่างรอ /run
+        const r = await this.box('/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.run) }, owner);
         if (!r.ok) throw new Error('เริ่มงานในเครื่องไม่สำเร็จ: ' + (await r.text()).slice(0, 200));
       } catch (e) { await this.s.storage.delete('job'); await this.kill(); throw e; } // เริ่มไม่ได้: ปิดเครื่องที่เปิดค้าง ไม่งั้นไม่มี alarm มาปิด
       await this.s.storage.setAlarm(Date.now() + 3000); return new Response('ok');
     }
-    if (u.pathname === '/py') { // รัน Python บนคลาวด์ (เครื่องต่อผู้ใช้ · ว่าง 5 นาทีปิดเอง)
-      const r = await this.box('/exec', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
-      if (!await this.s.storage.get('job')) { const at = Date.now() + PY_IDLE; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); }
-      return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json' } });
-    }
-    if (u.pathname === '/sh') { // เทอร์มินัลหน้า Code (เครื่องต่อผู้ใช้ · ไฟล์และ node_modules อยู่จนว่างครบ 20 นาที)
-      const r = await this.box('/sh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
-      if (!await this.s.storage.get('job')) { const at = Date.now() + TERM_IDLE; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); }
+    if (u.pathname === '/py' || u.pathname === '/sh') { // เครื่องต่อผู้ใช้ · Python ว่าง 5 นาที เทอร์มินัล 20 นาที
+      const py = u.pathname === '/py', uid = +req.headers.get('x-box-user'), ttl = py ? PY_IDLE : TERM_IDLE;
+      const body = await req.text();
+      await this.idle(Date.now() + ttl); // เปิดไม่สำเร็จหรือคำขอขาดกลางทางก็ยังมี alarm ปิดเครื่อง
+      const r = await this.box(py ? '/exec' : '/sh', { method: 'POST', headers: { 'content-type': 'application/json' }, body }, { uid, src: py ? 'python' : 'cloud', ref: (py ? 'py:' : 'term:') + uid });
+      await this.idle(Date.now() + ttl);
       return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json' } });
     }
     if (u.pathname === '/purge') { const v = await this.vps(); if (v) await this.vpsFetch(v, '/_purge', { method: 'POST' }).catch(() => {}); else await this.kill(); return new Response('ok'); } // ลบงาน: Kyber Box ลบโฟลเดอร์งานบนดิสก์ด้วย
@@ -80,9 +115,14 @@ export class AgentBox {
   // ทุก 4 วินาที: ดึงความคืบหน้าเข้า D1 (หน้าเว็บ/มือถือดูสด) · จบ/เกิน 30 นาที → เอาผลเขียนเข้าโปรเจกต์ แล้วปิดเครื่อง
   async alarm() {
     const job = await this.s.storage.get('job');
-    if (!job) { const idle = await this.s.storage.get('idle'); if (idle && Date.now() >= idle) { await this.s.storage.delete('idle'); await this.kill(); } return; } // Kyber Harness ว่างครบ 15 นาที: ปิดเครื่อง (ข้อความถัดไปเปิดใหม่จากไฟล์ใน R2)
+    if (!job) {
+      const idle = await this.s.storage.get('idle');
+      if (idle && Date.now() < idle) { await this.s.storage.setAlarm(Math.min(idle, Date.now() + METER_MS)); await this.meter('tick'); return; }
+      if (idle) await this.s.storage.delete('idle');
+      await this.kill(); return;
+    } // Kyber Harness ว่างครบ 15 นาที: ปิดเครื่อง (ข้อความถัดไปเปิดใหม่จากไฟล์ใน R2)
     try {
-      const d = await (await this.box('/events?from=' + job.from)).json();
+      const d = await (await this.box('/events?from=' + job.from, undefined, job.owner)).json();
       const cw = job.kind === 'cowork', done = cw ? finishCowork : finishJob;
       if (d.events?.length) { await (cw ? coworkEvents : appendEvents)(this.env, job.id, d.events); job.from += d.events.length; }
       const lim = job.kind === 'cowork' ? CW_MAX_MS : MAX_MS, over = Date.now() - job.t0 > lim; // Kyber Harness ทำได้นานกว่า (งานค้นคว้า/รายงานใหญ่)
@@ -94,7 +134,7 @@ export class AgentBox {
         if (over) await this.box('/stop', { method: 'POST' }).catch(() => {});
         const res = await (await this.box('/result')).json();
         await done(this.env, job.id, over ? { ...res, status: 'error', error: `เกินเวลา ${Math.round(lim / 60e3)} นาที หยุดให้แล้ว (ไฟล์ที่ทำถึงตรงนั้นบันทึกแล้ว · พิมพ์ "ทำต่อ" เพื่อทำต่อจากจุดนี้)` } : res);
-        await this.s.storage.delete('job'); if (!cw) await this.kill(); else { const at = Date.now() + 15 * 60e3; await this.s.storage.put('idle', at); await this.s.storage.setAlarm(at); } return; // Kyber Harness: เก็บเครื่องไว้คุยต่อ (ปิดเองเมื่อว่างนาน)
+        await this.s.storage.delete('job'); if (!cw) await this.kill(); else await this.idle(Date.now() + 15 * 60e3); return; // Kyber Harness: เก็บเครื่องไว้คุยต่อ (ปิดเองเมื่อว่างนาน)
       }
       job.err = 0; await this.s.storage.put('job', job); await this.s.storage.setAlarm(Date.now() + 4000);
     } catch (e) {
@@ -135,7 +175,7 @@ export async function pyApi(req, env, u) {
   const b = await req.json().catch(() => null); if (!b || !Array.isArray(b.files) || !b.files.length) return err('ไม่มีโค้ดที่จะรัน');
   if (JSON.stringify(b.files).length > 25e6) return err('ไฟล์รวมใหญ่เกินไป (สูงสุด ~20MB)', 413);
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('py:' + u.id));
-  const r = await stub.fetch('https://box/py', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files: b.files, main: String(b.main || 'main.py'), timeoutMs: 90e3 }) }).catch(e => ({ ok: false, status: 503, text: async () => e.message }));
+  const r = await stub.fetch('https://box/py', { method: 'POST', headers: { 'x-box-user': String(u.id), 'content-type': 'application/json' }, body: JSON.stringify({ files: b.files, main: String(b.main || 'main.py'), timeoutMs: 90e3 }) }).catch(e => ({ ok: false, status: 503, text: async () => e.message }));
   if (!r.ok) { await event(env, 'pyrun', null, JSON.stringify({ u: u.id, ok: 0, down: 1 })).catch(() => {}); return err('เครื่องคลาวด์ไม่พร้อม: ' + String(await r.text()).slice(0, 160), 503); }
   const txt = await r.text(); let d = {}; try { d = JSON.parse(txt); } catch { /* ส่งต่อแบบเดิม */ }
   await event(env, 'pyrun', null, JSON.stringify({ u: u.id, ok: d.code === 0 ? 1 : 0, ms: Math.round(+d.ms || 0), pip: /^\[ติดตั้งแพ็กเกจให้แล้ว/.test(d.out || '') ? 1 : 0 })).catch(() => {}); // สถิติหลังบ้าน (หน้า คุณภาพ)
@@ -157,7 +197,7 @@ export async function termApi(req, env, u) {
   const files = Array.isArray(b.files) ? b.files.filter(f => f && typeof f.path === 'string').map(f => ({ path: f.path.slice(0, 300), content: String(f.content ?? '') })) : [];
   if (JSON.stringify(files).length > 25e6) return err('ไฟล์รวมใหญ่เกินไป (สูงสุด ~20MB)', 413);
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('term:' + u.id));
-  const r = await stub.fetch('https://box/sh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: p.id, cmd, cwd: String(b.cwd || '').slice(0, 300), files, full: !!b.full, del: (Array.isArray(b.del) ? b.del : []).slice(0, 2000).map(String), env: String(b.env || '').slice(0, 20000), timeoutMs: 120e3 }) })
+  const r = await stub.fetch('https://box/sh', { method: 'POST', headers: { 'x-box-user': String(u.id), 'content-type': 'application/json' }, body: JSON.stringify({ pid: p.id, cmd, cwd: String(b.cwd || '').slice(0, 300), files, full: !!b.full, del: (Array.isArray(b.del) ? b.del : []).slice(0, 2000).map(String), env: String(b.env || '').slice(0, 20000), timeoutMs: 120e3 }) })
     .catch(e => ({ ok: false, status: 503, text: async () => e.message }));
   if (!r.ok) return err('เครื่องคลาวด์ไม่พร้อม: ' + String(await r.text()).slice(0, 160), 503);
   if (cmd.trim()) await event(env, 'term', null, JSON.stringify({ u: u.id })).catch(() => {});
@@ -186,7 +226,7 @@ export async function cloudApi(req, env, u, path, M) {
     const id = (await DB.prepare("INSERT INTO cloud_jobs (user_id,project_id,key_id,status,prompt,model,events,created_at) VALUES (?,?,?,'running',?,?,'[]',?) RETURNING id").bind(u.id, pid, kid, prompt, m.name, now).first()).id;
     try {
       const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('job:' + id));
-      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, run: { site: siteUrl(env), key, model: slug(m), prompt, files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), memory: b.memory !== false } }) });
+      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, uid: u.id, run: { site: siteUrl(env), key, model: slug(m), prompt, files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), memory: b.memory !== false } }) });
       if (!r.ok) throw new Error(await r.text());
     } catch (e) { await finishJob(env, id, { status: 'error', error: 'เปิดเครื่องบนคลาวด์ไม่สำเร็จ: ' + String(e.message).slice(0, 300), changed: [], deleted: [] }); return err('เปิดเครื่องบนคลาวด์ไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
     return json({ id });

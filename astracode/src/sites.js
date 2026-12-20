@@ -5,13 +5,14 @@
 // กันหลอกลวงบนโดเมนเรา: แพลนจ่ายเงินเท่านั้น · ห้ามมีช่องรหัสผ่าน · ป้ายเล็ก "รายงาน" มุมจอ · แอดมินระงับได้
 // ไฟล์เก็บใน R2: sites/<id>/<ver>/<path> · เก็บ 5 เวอร์ชันล่าสุด (ย้อนกลับได้)
 import { err, esc, json, limited, planOf, ip, allowedModels, pickBucket, usageStatus } from './core.js';
-import { artPaid } from './artifacts.js';
+import { artPaid, artifactTool } from './artifacts.js';
 import { notify } from './billing.js';
 import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
 
 export const SITE_DEFAULT = 3, SITE_VERS = 5, SITE_FILES = 300, SITE_FILE_MAX = 10e6, SITE_TOTAL = 25e6, FORM_MAX = 10e3, SITE_REPORT_ALERT = 3;
 export const SITE_TABLES = [
-  "CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0, live_ver INTEGER, status TEXT NOT NULL DEFAULT 'live', reports INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ai_on INTEGER, ai_model INTEGER, ai_day INTEGER, db_public TEXT, preview TEXT)",
+  "CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0, live_ver INTEGER, status TEXT NOT NULL DEFAULT 'live', reports INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ai_on INTEGER, ai_model INTEGER, ai_day INTEGER, db_public TEXT, preview TEXT, dex_made INTEGER NOT NULL DEFAULT 0, gallery INTEGER NOT NULL DEFAULT 0, dex_task INTEGER)",
+  'CREATE UNIQUE INDEX IF NOT EXISTS sites_dex_task ON sites(user_id,dex_task) WHERE dex_task IS NOT NULL',
   'CREATE INDEX IF NOT EXISTS sites_user ON sites(user_id)',
   'CREATE TABLE IF NOT EXISTS site_versions (site_id INTEGER NOT NULL, ver INTEGER NOT NULL, files TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (site_id, ver))',
   'CREATE TABLE IF NOT EXISTS site_forms (id INTEGER PRIMARY KEY AUTOINCREMENT, site_id INTEGER NOT NULL, data TEXT NOT NULL, seen INTEGER, created_at INTEGER NOT NULL)',
@@ -93,13 +94,13 @@ const metaKey = slug => 'https://cache.internal/site-meta/' + slug;
 async function dropMeta(slug) { try { if (typeof caches !== 'undefined') await caches.default.delete(metaKey(slug)); } catch { /* ไม่มีแคช */ } }
 
 // อัปโหลดเวอร์ชันใหม่จากต้นทางปัจจุบัน
-async function publishVersion(env, u, site) {
+async function publishVersion(env, u, site, dex = false) {
   const { files, size } = buildFiles(await sourceFiles(env, u, site.src, site.src_id), site.slug);
   const ver = site.ver + 1, now = Date.now();
   await Promise.all(files.map(f => env.SLIPS.put(`sites/${site.id}/${ver}/${f.path}`, f.bytes, { httpMetadata: { contentType: mimeOf(f.path) } })));
   await env.DB.batch([
     env.DB.prepare('INSERT OR REPLACE INTO site_versions (site_id,ver,files,size,created_at) VALUES (?,?,?,?,?)').bind(site.id, ver, JSON.stringify(files.map(f => f.path)), size, now),
-    env.DB.prepare('UPDATE sites SET ver=?, live_ver=NULL, updated_at=? WHERE id=?').bind(ver, now, site.id),
+    env.DB.prepare('UPDATE sites SET ver=?, live_ver=NULL, updated_at=?, dex_made=MAX(dex_made,?) WHERE id=?').bind(ver, now, dex ? 1 : 0, site.id),
   ]);
   // ล้างเวอร์ชันเก่า (เก็บ 5 ล่าสุด)
   const old = (await env.DB.prepare('SELECT ver, files FROM site_versions WHERE site_id=? AND ver<=?').bind(site.id, ver - SITE_VERS).all()).results;
@@ -130,7 +131,7 @@ export async function sitePublish(env, u, siteId) {
   const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(siteId, u.id).first(); if (!site) throw new Error('ไม่พบเว็บ');
   if (site.status === 'banned') throw new Error('เว็บนี้ถูกระงับโดยผู้ดูแล');
   if (!await siteQuota(env, u)) throw new Error('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน');
-  const r = await publishVersion(env, u, site); await dropPreview(env, site).catch(() => {});
+  const r = await publishVersion(env, u, site, true); await dropPreview(env, site).catch(() => {});
   return r;
 }
 
@@ -142,7 +143,44 @@ async function wipe(env, site) {
   await dropMeta(site.slug);
 }
 
-const view = s => ({ id: s.id, slug: s.slug, title: s.title, src: s.src, src_id: s.src_id, ver: s.ver, live: s.live_ver || s.ver, status: s.status, views: s.views, unread: s.unread || 0, created_at: s.created_at, updated_at: s.updated_at });
+const view = s => ({ id: s.id, slug: s.slug, title: s.title, src: s.src, src_id: s.src_id, dex_made: !!s.dex_made, gallery: !!s.gallery, ver: s.ver, live: s.live_ver || s.ver, status: s.status, views: s.views, unread: s.unread || 0, created_at: s.created_at, updated_at: s.updated_at });
+
+// ผูกงานกับเว็บเดียว แม้เลือก HTML คนละไฟล์ · รับไฟล์จากเซิร์ฟเวอร์เท่านั้น
+export async function publishDexFile(env, u, task, file, origin) {
+  if (!env.SLIPS) return err('Storage unavailable', 503);
+  if (!/\.html$/i.test(file.name)) return err('Choose an HTML file');
+  const existing = await env.DB.prepare('SELECT * FROM sites WHERE user_id=? AND dex_task=?').bind(u.id, task).first();
+  if (existing && existing.status !== 'live') return err('This site is offline. Check its status in My Sites.', 403);
+  const slug = existing?.slug || 'dex-' + crypto.randomUUID().slice(0, 12);
+  return publishSource(env, u, { slug, title: existing?.title || file.name.slice(0, -5), src: 'artifact' }, { task, file, existing, origin });
+}
+
+async function publishSource(env, u, b, dex) {
+  const c = slugOk(b.slug); if (c.error) return err(c.error);
+  const existing = dex?.existing, src = b.src === 'artifact' ? 'artifact' : 'project';
+  const plan = await planOf(env, u), q = await siteQuota(env, u, plan);
+  if (!q) return err('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน', 403);
+  if (!existing && (await env.DB.prepare('SELECT COUNT(*) n FROM sites WHERE user_id=?').bind(u.id).first()).n >= q) return err(`แพลนของคุณเผยแพร่ได้ ${q} เว็บ ลบเว็บเก่าก่อน หรืออัปเกรดแพลน`, 403);
+  if (await limited(env, 'sitepub:' + u.id, 30, 3600e3)) return err('เผยแพร่ถี่เกินไป ลองใหม่ภายหลัง', 429);
+  const now = Date.now(), title = String(b.title || c.slug).replace(/\s+/g, ' ').trim().slice(0, 80) || c.slug;
+  let site = existing, srcId = +b.src_id || 0;
+  if (dex) {
+    const html = String(dex.file.content || '');
+    try { buildFiles([{ path: 'index.html', content: html }], c.slug); } catch (e) { return err(e.message); }
+    const art = await artifactTool(env, u, null, { id: site?.src_id, title, html });
+    if (!art.ok) return err(art.result);
+    srcId = art.id;
+  } else {
+    try { await sourceFiles(env, u, src, srcId); } catch (e) { return err(e.message); }
+  }
+  if (!site) {
+    try { site = await env.DB.prepare('INSERT INTO sites (user_id,slug,title,src,src_id,created_at,updated_at,dex_task) VALUES (?,?,?,?,?,?,?,?) RETURNING *').bind(u.id, c.slug, title, src, srcId, now, now, dex?.task || null).first(); } catch { return err('ชื่อนี้มีคนใช้แล้ว'); }
+  }
+  try {
+    const r = await publishVersion(env, u, site, !!dex);
+    return json({ ok: true, site: view({ ...site, ver: r.ver, live_ver: null, dex_made: !!dex }), ...r, url: dex && dex.origin + '/s/' + site.slug + '/' });
+  } catch (e) { if (!existing) await wipe(env, site); return err(e.message); }
+}
 
 // API ของเจ้าของ /api/sites*
 export async function sitesApi(req, env, u, path, M, url) {
@@ -159,19 +197,7 @@ export async function sitesApi(req, env, u, path, M, url) {
     const taken = await env.DB.prepare('SELECT 1 FROM sites WHERE slug=?').bind(c.slug).first();
     return json({ ok: !taken, slug: c.slug, error: taken ? 'ชื่อนี้มีคนใช้แล้ว' : null });
   }
-  if (path === '/api/sites' && M === 'POST') {
-    const b = await body(), c = slugOk(b.slug); if (c.error) return err(c.error);
-    const src = b.src === 'artifact' ? 'artifact' : 'project', srcId = +b.src_id || 0;
-    const plan = await planOf(env, u), q = await siteQuota(env, u, plan);
-    if (!q) return err('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน', 403);
-    if ((await env.DB.prepare('SELECT COUNT(*) n FROM sites WHERE user_id=?').bind(u.id).first()).n >= q) return err(`แพลนของคุณเผยแพร่ได้ ${q} เว็บ ลบเว็บเก่าก่อน หรืออัปเกรดแพลน`, 403);
-    if (await limited(env, 'sitepub:' + u.id, 30, 3600e3)) return err('เผยแพร่ถี่เกินไป ลองใหม่ภายหลัง', 429);
-    try { await sourceFiles(env, u, src, srcId); } catch (e) { return err(e.message); }
-    const now = Date.now(), title = String(b.title || c.slug).replace(/\s+/g, ' ').trim().slice(0, 80) || c.slug;
-    let site;
-    try { site = await env.DB.prepare('INSERT INTO sites (user_id,slug,title,src,src_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?) RETURNING *').bind(u.id, c.slug, title, src, srcId, now, now).first(); } catch { return err('ชื่อนี้มีคนใช้แล้ว'); }
-    try { const r = await publishVersion(env, u, site); return json({ ok: true, site: view({ ...site, ver: r.ver }), ...r }); } catch (e) { await wipe(env, site); return err(e.message); }
-  }
+  if (path === '/api/sites' && M === 'POST') return publishSource(env, u, await body());
   const m = path.match(/^\/api\/sites\/(\d+)(\/publish|\/rollback|\/forms(?:\/(\d+))?|\/forms\/seen|\/app|\/data(?:\/\d+)?)?$/); if (!m) return err('not found', 404);
   const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!site) return err('ไม่พบเว็บ', 404);
@@ -184,6 +210,10 @@ export async function sitesApi(req, env, u, path, M, url) {
   }
   if (!sub && M === 'PATCH') {
     const b = await body(), sets = [], vals = [];
+    if (typeof b.gallery === 'boolean') {
+      if (b.gallery && (!site.dex_made || site.status === 'banned')) return err('This site cannot be listed', 403);
+      sets.push('gallery=?'); vals.push(b.gallery ? 1 : 0);
+    }
     if (b.title != null) { sets.push('title=?'); vals.push(String(b.title).replace(/\s+/g, ' ').trim().slice(0, 80) || site.slug); }
     if (b.status === 'live' || b.status === 'off') { if (site.status === 'banned') return err('เว็บนี้ถูกระงับโดยผู้ดูแล ติดต่อฝ่ายช่วยเหลือ', 403); sets.push('status=?'); vals.push(b.status); }
     if (!sets.length) return err('ไม่มีอะไรเปลี่ยน');
@@ -221,18 +251,22 @@ function page(status, title, msg) {
     { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 }
 // ป้ายเล็กมุมจอ: บอกว่าเป็นเว็บของผู้ใช้ + ลิงก์รายงาน (กันหน้าหลอกลวงบนโดเมนเรา)
-export const badge = slug => `<a href="/sites/report?s=${encodeURIComponent(slug)}" target="_blank" rel="noopener" style="position:fixed;right:8px;bottom:8px;z-index:2147483647;font:12px/1 system-ui,sans-serif;background:rgba(14,17,22,.72);color:#fff;padding:6px 9px;border-radius:999px;text-decoration:none;opacity:.75">Kyber Sites · รายงาน</a>`;
+export function badge(slug, dex = false) {
+  const style = "position:fixed;right:8px;bottom:8px;z-index:2147483647;font:12px/1 system-ui,sans-serif;background:rgba(14,17,22,.72);color:#fff;padding:6px 9px;border-radius:999px;text-decoration:none;opacity:.75", report = `href="/sites/report?s=${encodeURIComponent(slug)}" target="_blank" rel="noopener"`;
+  if (!dex) return `<a ${report} style="${style}">Kyber Sites · รายงาน</a>`;
+  return `<span style="${style}"><a href="/dex/gallery" target="_blank" rel="noopener" style="color:#fff">Made with OpenDex</a> · <a ${report} style="color:#fff">รายงาน</a></span>`;
+}
 
 // ข้อมูลเว็บ + เจ้าของยังมีสิทธิ์ไหม (แคช 30 วิ ต่อศูนย์ข้อมูล)
 async function siteMeta(env, slug) {
   const ck = metaKey(slug), cache = typeof caches !== 'undefined' ? caches.default : null;
   const hit = cache && await cache.match(ck).catch(() => null); if (hit) return hit.json();
-  const s = await env.DB.prepare('SELECT id, user_id, ver, live_ver, status, ai_on FROM sites WHERE slug=?').bind(slug).first();
+  const s = await env.DB.prepare('SELECT id, user_id, ver, live_ver, status, ai_on, dex_made FROM sites WHERE slug=?').bind(slug).first();
   let meta = null;
   if (s) {
     const owner = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(s.user_id).first();
     const paid = owner && !owner.banned && artPaid(await planOf(env, owner));
-    meta = { id: s.id, ver: s.live_ver || s.ver, status: s.status, paid: !!paid, ai: !!s.ai_on };
+    meta = { id: s.id, ver: s.live_ver || s.ver, status: s.status, paid: !!paid, dex: !!s.dex_made, ai: !!s.ai_on };
   }
   if (cache) await cache.put(ck, new Response(JSON.stringify(meta), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=30' } })).catch(() => {});
   return meta;
@@ -264,7 +298,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   const h = { 'content-type': mimeOf(hit), 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'cache-control': 'public, max-age=60' };
   if (/\.html?$/i.test(hit)) {
     if (status === 200 && M === 'GET') ctx?.waitUntil?.(countView(env, meta.id));
-    let html = await obj.text(); const b = badge(slug);
+    let html = await obj.text(); const b = badge(slug, meta.dex);
     html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
     const body = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, b + '</body>') : html + b;
     return new Response(M === 'HEAD' ? null : body, { status, headers: h });
@@ -323,6 +357,23 @@ async function siteForm(req, env, meta, slug, url) {
   return reply(true, 'ขอบคุณ เราได้รับข้อความของคุณแล้ว');
 }
 
+// กรองแพลนก่อนแบ่งหน้า · เลือกแพลนทีม/ส่วนตัวตาม limit_week แบบ planOf0 โดยไม่ต้องอ่านทีละเจ้าของ
+export async function dexGallery(env, url) {
+  const n = Math.max(1, Math.min(1e6, parseInt(url.searchParams.get('page'), 10) || 1)), now = Date.now();
+  const rows = (await env.DB.prepare(`SELECT s.slug,s.title,s.views FROM sites s JOIN users u ON u.id=s.user_id
+    WHERE s.gallery=1 AND s.dex_made=1 AND s.status='live' AND s.ver>0 AND u.banned=0
+    AND (SELECT paid FROM (
+      SELECT p.price>0 AND NOT COALESCE(p.once,0) paid,p.limit_week,0 team,u.plan_expires expiry FROM plans p WHERE p.id=u.plan_id AND u.plan_expires>?
+      UNION ALL SELECT p.price>0 AND NOT COALESCE(p.once,0),p.limit_week,1,t.expires FROM team_members m JOIN teams t ON t.id=m.team_id JOIN plans p ON p.id=t.plan_id WHERE m.user_id=u.id AND t.expires>?
+    ) ORDER BY limit_week DESC,team DESC,expiry DESC LIMIT 1)
+    ORDER BY s.created_at DESC,s.id DESC LIMIT 25 OFFSET ?`).bind(now, now, (n - 1) * 24).all()).results;
+  const cards = rows.slice(0, 24).map(s => `<a href="/s/${esc(s.slug)}/" target="_blank" rel="noopener"><strong>${esc(s.title)}</strong><span>/s/${esc(s.slug)}/ ↗</span><small>${Number(s.views).toLocaleString('en-US')} ${s.views === 1 ? 'view' : 'views'}</small></a>`).join('');
+  return new Response(`<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenDex Gallery · Kyber Sites</title><link rel="stylesheet" href="/style.css"></head>
+<body class="dex-gallery"><main><a href="/dex">OpenDex</a><h1>OpenDex Gallery</h1><p>Explore Kyber Sites made with OpenDex.</p>
+<section>${cards || '<p>No sites to show yet.</p>'}</section>
+<nav aria-label="Gallery pages">${n > 1 ? `<a href="?page=${n - 1}">← Previous</a>` : ''} Page ${n} ${rows.length > 24 ? `<a href="?page=${n + 1}">Next →</a>` : ''}</nav></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 // หน้ารายงานเว็บ (อยู่ origin หลัก ไม่ใช่ sandbox) · POST /api/sites/report
 export function reportPage(url) {
   const s = (url.searchParams.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
@@ -342,11 +393,12 @@ export async function siteReport(req, env) {
 
 // หลังบ้าน /api/admin/sites
 export async function sitesAdmin(req, env, path, M) {
-  if (path === '/api/admin/sites' && M === 'GET') return json((await env.DB.prepare('SELECT s.id, s.slug, s.title, s.status, s.reports, s.views, s.ver, s.updated_at, u.email FROM sites s JOIN users u ON u.id=s.user_id ORDER BY s.reports DESC, s.updated_at DESC LIMIT 300').all()).results);
+  if (path === '/api/admin/sites' && M === 'GET') return json((await env.DB.prepare('SELECT s.id, s.slug, s.title, s.status, s.reports, s.views, s.gallery, s.ver, s.updated_at, u.email FROM sites s JOIN users u ON u.id=s.user_id ORDER BY s.reports DESC, s.updated_at DESC LIMIT 300').all()).results);
   const m = path.match(/^\/api\/admin\/sites\/(\d+)$/); if (!m) return null;
   const s = await env.DB.prepare('SELECT * FROM sites WHERE id=?').bind(+m[1]).first(); if (!s) return err('ไม่พบเว็บ', 404);
   if (M === 'PATCH') {
     const b = await req.json().catch(() => ({}));
+    if (b.gallery === false) await env.DB.prepare('UPDATE sites SET gallery=0 WHERE id=?').bind(s.id).run();
     if (b.status === 'banned' || b.status === 'live') await env.DB.prepare('UPDATE sites SET status=?, reports=CASE WHEN ?=\'live\' THEN 0 ELSE reports END WHERE id=?').bind(b.status, b.status, s.id).run();
     await dropMeta(s.slug);
     return json({ ok: true });

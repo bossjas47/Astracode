@@ -174,7 +174,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path === '/v1/web_search' && req.method === 'POST') {
       if (await limited(env, 'vws:' + k.kid, 60, 3600e3)) return fail('ค้นเว็บบ่อยเกินไป (60 ครั้ง/ชม.)', 429, 'rate_limit_error');
       const q = String((await req.json().catch(() => ({}))).query || '').trim(); if (!q) return fail('ไม่มีคำค้น', 400);
-      return out({ results: await webSearch(env, q) });
+      return out({ results: await webSearch(env, q, false, { uid: k.id, src: 'api' }) });
     }
     // แบบ OpenRouter: Cline / Kilo / Roo เรียกดูเครดิตที่เหลือทุกไม่กี่วินาที (เดิมตอบ 404 เต็มหน้าแอดมิน) · หน่วยเป็นบาทของ Wallet
     if (path === '/v1/credits' || path === '/v1/key' || path === '/v1/auth/key') {
