@@ -27,8 +27,8 @@ export async function stage(env, live, name, note = null) {
   await ensureLive(env);
   const now = Date.now();
   await env.DB.prepare(`INSERT INTO dex_lanes(task_id,idx,user_id,dex_id,task,status,tail,trace,started_at,updated_at) VALUES (?1,-1,?2,?3,?4,?5,?6,json_array(json_array(0,?5)),?7,?7)
-    ON CONFLICT(task_id,idx) DO UPDATE SET status=?5, tail=COALESCE(?6,tail), trace=json_insert(COALESCE(trace,'[]'),'$[#]',json_array(?7-started_at,?5)), updated_at=?7`)
-    .bind(live.task_id, live.user_id, live.dex_id, clip(note, 200) || null, name, note == null ? null : clip(note, TAIL), now).run().catch(e => console.log('dex lane', e.message));
+    ON CONFLICT(task_id,idx) DO UPDATE SET status=?5, task=COALESCE(?4,task), trace=json_insert(COALESCE(trace,'[]'),'$[#]',json_array(?7-started_at,?5)), updated_at=?7`)
+    .bind(live.task_id, live.user_id, live.dex_id, clip(note, 200) || null, name, null, now).run().catch(e => console.log('dex lane', e.message));
 }
 // เลนของผู้ช่วยแต่ละตัว: สร้างพร้อมกันตอนแตกงาน (ล้างของรอบก่อนในงานเดียวกัน)
 export async function lanesStart(env, live, parts) {
@@ -62,6 +62,8 @@ export function mainTicker(env, live) {
   return t => { text += t; const now = Date.now(); if (now - last < TICK_MS) return; last = now; env.DB.prepare('UPDATE dex_lanes SET chars=?, tail=?, updated_at=? WHERE task_id=? AND idx=-1').bind(text.length, text.slice(-TAIL), now, live.task_id).run().catch(() => {}); };
 }
 
+// รั้วโค้ด ```lang ที่โมเดลเขียนครอบไว้ ไม่ใช่โค้ดจริง
+export const unfence = s => String(s ?? '').replace(/^\s*```[\w-]*[ \t]*\n?/, '').replace(/\n?```\s*$/, '');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 export async function liveView(env, uid, taskId) {
   await ensureLive(env);
@@ -73,7 +75,7 @@ export async function liveView(env, uid, taskId) {
     task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at },
     stage: head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
     stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: String(head.tail || '').replace(/```dex[\s\S]*$/, '').trimEnd() } : null, // บล็อกคำสั่ง ```dex ไม่ใช่ข้อความที่ผู้ใช้ควรเห็น
-    lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: r.tail || '', ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
+    lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
     now
   };
 }
@@ -123,13 +125,15 @@ export async function replaySnapshot(env, uid, taskId) {
       helpers += subs.length;
       return { id: x.id, dex_id: x.dex_id, title: scrubText(x.title, 120), status: x.status, at: (x.started_at || x.created_at) - t0, end: (x.done_at || x.created_at) - t0, report: scrubText(x.report, 1500),
         stages: parse(head?.trace, []).map(([ms, s]) => [ms + (head.started_at - t0), s]),
-        lanes: subs.map(l => ({ task: scrubText(l.task, 300), slot: l.slot, file: l.file, ok: l.status === 'done', at: l.started_at - t0, end: l.updated_at - t0, trace: parse(l.trace, []), text: scrubText(l.text, TEXT_MAX) })) };
+        lanes: subs.map(l => ({ task: scrubText(l.task, 300), slot: l.slot, file: l.file, ok: l.status === 'done', at: l.started_at - t0, end: l.updated_at - t0, trace: parse(l.trace, []), text: scrubText(unfence(l.text), TEXT_MAX) })) };
     }),
     msgs: msgs.map(m => ({ at: m.created_at - t0, who: m.who, kind: m.kind, body: scrubText(m.body, 600) })),
     files: files.slice(0, 6),
     site: site ? `${siteUrl(env)}/s/${site.slug}/` : null
   };
   out.helpers = helpers;
+  const head = out.title.replace(/[.…\s]+$/, ''); // หัวข้อที่ตัดมาจากคำสั่ง: ใช้คำสั่งเป็นหัวข้อ (สั้นพอ) และไม่แสดงซ้ำ
+  if (out.ask.startsWith(head)) { if (out.ask.length <= 160) out.title = out.ask; if (out.title === out.ask) out.ask = ''; }
   return out;
 }
 
