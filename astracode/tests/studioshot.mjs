@@ -33,7 +33,7 @@ const errs = [];
 for (const [sz, vp] of [['pc', { width: 1360, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
   const ctx = await browser.newContext({ viewport: vp });
   await ctx.addCookies([{ name: 'sid', value: u.cookie.split('=')[1], domain: 'localhost', path: '/' }]);
-  await ctx.addInitScript(() => { try { localStorage.setItem('lang', 'en'); localStorage.setItem('kyberWhatsNew', '4.0'); } catch { /* */ } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lang', 'en'); localStorage.setItem('kyberWhatsNew', '4.1-opendex'); } catch { /* */ } });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(sz + ' ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push(sz + ' console ' + m.text()));
   await p.goto(base + '/dex?id=' + id); await p.waitForTimeout(1200);
   const h = p.locator('#dx');
