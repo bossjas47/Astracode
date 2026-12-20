@@ -124,6 +124,18 @@ article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bo
 .diff span,.good{color:var(--green)}
 .actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .card,dialog,.composer{border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--depth);padding:20px}
+.sched{overflow-wrap:anywhere}
+.sdots{gap:0;margin:0 0 12px}
+.sdots button,.sdots>span{display:grid;place-items:center;width:24px;height:28px;padding:0}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.sdot.done{background:var(--green)}
+.sdot.failed{background:#bd5234}
+.sdot.skipped,.sdot.stopped{background:var(--muted)}
+#schedform .pill{position:relative;cursor:pointer;margin:4px 0;padding:6px 10px}
+#schedform .pill input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+#schedform .pill:has(:checked){background:var(--wash);color:var(--accent);border-color:var(--accent)}
+#schedform .pill:focus-within{outline:2px solid var(--accent)}
+#schedform:not(:has([value=pick]:checked)) .pickdays{display:none}
 .card+.card{margin-top:14px}
 .approve{padding:16px 18px;margin-top:9px}
 .kicker{color:var(--accent);font-size:12px;font-weight:600;margin-bottom:7px}
@@ -371,7 +383,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = '';
+  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = '';
   let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
@@ -426,13 +438,13 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (cur >= 0 && !d) cur = -1;
     html('#title', pageV ? logo + ' OpenDex' : mark(cur) + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
     $w('#tabs').hidden = !!pageV;
-    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer'][i], t, t === tab ? 'chosen' : '')).join(''));
+    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer', 'clock'][i], t, t === tab ? 'chosen' : '')).join(''));
     html('#hright', (d && !pageV ? btn('dexmenu', 'more', '', '', 'Dex options') : '') + btn('theme', document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', '', '', 'Toggle theme'));
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer }[tab]());
-    html('#dock', pageV || tab === 'Create' || tab === 'Computer' ? '' : composer());
+    html('#page', pageV ? { welcome, new: builder, usage, studio }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]());
+    html('#dock', pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer());
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
 
@@ -492,7 +504,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (other.length) body += `<details><summary>Other finished runs · ${other.length}</summary>${other.map(t => `<div class="item runTitle">${esc(t.title)} · ${esc(t.status)}${runActions(t)}</div>`).join('')}</details>`;
     const active = local.find(t => t.status === 'working' && (!thread.busy_dex || t.dex_id === bd));
     if (thread.busy) body += `<article>${mark(bd)}<div><div class="by"><b>${bd >= 0 ? name(bd) : 'Your team'}</b></div><small>Working…</small>${active ? runActions(active) : ''}</div></article>`;
-    return (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
+    return (!d ? upcoming() : '') + (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
   }
 
   // ---------- Tasks ----------
@@ -907,9 +919,86 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     sheet(esc(t.title), `<p>${esc(t.description)}</p><form id="tplf" data-n="${n}">${t.fields.map(f => `<label>${esc(f.label)}${f.type === 'connector' ? sel('v_' + f.key, Object.fromEntries(conns.map(c => [c.id, c.name || 'Connection ' + c.id])), '', 'required') : f.type === 'boolean' ? `<input type="checkbox" name="v_${esc(f.key)}" value="1">` : f.options?.length ? sel('v_' + f.key, Object.fromEntries(f.options.map(o => [o, o])), '') : `<input name="v_${esc(f.key)}" type="${f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text'}" ${f.required ? 'required' : ''} maxlength="300">`}</label>`).join('')}<p class="small" id="tple" role="alert"></p><button class="primary">Create Dex</button></form>`);
   }
 
+  // ---------- Schedule · แสดงวันและเวลาไทยให้ตรงกับ cron แม้เครื่องอยู่ต่างประเทศ ----------
+  let schedules = [], schedError = '';
+  const schedDays = 'sun mon tue wed thu fri sat'.split(' '), dayName = x => x[0].toUpperCase() + x.slice(1);
+  const schedTime = (h, m) => [h, m].map(x => String(x).padStart(2, '0')).join(':');
+  function schedWhen(at) {
+    const bkk = 7 * 3600e3, d = new Date(at + bkk), gap = Math.floor(+d / 864e5) - Math.floor((Date.now() + bkk) / 864e5);
+    const day = gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return day + ' ' + schedTime(d.getUTCHours(), d.getUTCMinutes());
+  }
+  async function loadSchedules() {
+    const view = tab, id = cur;
+    schedError = '';
+    try {
+      const r = await api('/dex/schedules' + (view === 'Chat' ? '?upcoming=1' : id >= 0 ? '?dex=' + id : ''));
+      if (view === tab && id === cur) schedules = r.schedules;
+    } catch (x) { if (view === tab && id === cur) { schedules = []; schedError = x.message; } }
+  }
+  function upcoming() {
+    const rows = schedules.filter(s => s.active && dexOf(s.dex_id)?.active).slice(0, 5);
+    return rows.length ? '<div class="card sched"><div class="row">' + icon('clock') + '<b class="grow">Upcoming</b><small>Bangkok time</small></div>' + rows.map(s => btn('schedgo:' + s.dex_id, '', mark(s.dex_id) + '<span class="grow">' + name(s.dex_id) + ' · ' + esc(s.title) + '</span><small>' + schedWhen(s.next_run) + '</small>', 'wide')).join('') + '</div>' : '';
+  }
+  function schedDot(r) {
+    const st = r.task_status || r.status, label = schedWhen(r.at) + ' · ' + st + (r.note ? ' · ' + r.note : '');
+    const dot = '<i class="sdot ' + esc(st) + '"></i>';
+    return r.task_id ? btn('watch:' + r.task_id, '', dot, '', label) : '<span title="' + esc(label) + '" aria-label="' + esc(label) + '">' + dot + '</span>';
+  }
+  function schedulePage() {
+    const rows = schedules.filter(s => s.id && matches(s.dex_id));
+    const top = '<div class="row"><h2 class="grow">Schedule</h2>' + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
+    if (schedError) return top + '<p role="alert">' + esc(schedError) + '</p>';
+    return top + (cur < 0 ? upcoming() : '') + (rows.map(s => {
+      const days = s.days === 'daily' ? 'Every day' : s.days === 'weekdays' ? 'Every weekday' : 'Every ' + s.days.split(',').map(dayName).join(', ');
+      const status = s.active ? 'Active' : 'Paused' + (s.paused_reason ? ': ' + esc(s.paused_reason) : '');
+      return `<div class="card sched"><div class="actions"><h3 class="grow">${cur < 0 ? name(s.dex_id) + ' · ' : ''}${esc(s.title)}</h3><span class="chip ${s.active ? 'good' : ''}">${status}</span></div>
+        <p>${days} at ${schedTime(s.hour, s.minute)}${s.active ? ' · <span class="accent">Next ' + schedWhen(s.next_run) + '</span>' : ''}</p>
+        ${!dexOf(s.dex_id)?.active ? '<p class="small">Resume this Dex to run tasks.</p>' : ''}
+        ${s.history?.length ? '<div class="actions sdots"><small>Recent runs</small>' + s.history.map(schedDot).join('') + '</div>' : ''}
+        <div class="actions">${btn('schedrun:' + s.id, '', 'Run now', 'pill')}${btn('schedpause:' + s.id, '', s.active ? 'Pause' : 'Resume', 'pill')}${btn('schedit:' + s.id, 'edit', 'Edit')}${btn('scheddel:' + s.id, 'trash', 'Delete')}</div></div>`;
+    }).join('') || '<p class="empty">No schedules yet. Choose a task and a time for your Dex.</p>');
+  }
+  function scheduleEditor(s, dex = cur) {
+    if (!s && dex < 0) return sheet('Choose a Dex', order().map(d => btn('schedpick:' + d.id, '', mark(d.id) + name(d.id), 'wide')).join(''));
+    const d = dexOf(s?.dex_id || dex), days = s?.days || 'daily', picked = !['daily','weekdays'].includes(days);
+    const chip = (value, label, checked, day = false) => `<label class="pill"><input type="${day ? 'checkbox' : 'radio'}" name="${day ? 'day' : 'days'}" value="${value}" ${checked ? 'checked' : ''}>${label}</label>`;
+    sheet(s ? 'Edit schedule' : 'New schedule', `<form id="schedform" data-dex="${d.id}" data-id="${s?.id || ''}">
+      <label>Title<input name="title" maxlength="120" required value="${esc(s?.title || '')}" placeholder="Competitor news"></label>
+      <label>What to do<textarea name="prompt" rows="4" maxlength="2000" required placeholder="Summarize competitor news and link to the sources.">${esc(s?.prompt || '')}</textarea></label>
+      Days<div class="actions">${chip('daily','Every day',days === 'daily')}${chip('weekdays','Weekdays',days === 'weekdays')}${chip('pick','Pick days',picked)}</div>
+      <div class="actions pickdays">${schedDays.map(x => chip(x, dayName(x), days.split(',').includes(x), true)).join('')}</div>
+      <label>Time in Bangkok (UTC+7)<select name="slot">${Array.from({ length: 96 }, (_, k) => '<option value="' + k + '"' + (k === (s ? s.hour * 4 + s.minute / 15 : 36) ? ' selected' : '') + '>' + schedTime(Math.floor(k / 4), k % 4 * 15) + '</option>').join('')}</select></label>
+      <p class="small">${name(d.id)} has spent ${money(d.spent)} of ${money(d.budget)} today. Each run uses this daily budget.</p>
+      <p role="alert"></p><button class="primary">${s ? 'Save changes' : 'Create schedule'}</button></form>`);
+  }
+  async function saveSchedule(f, v) {
+    const days = v.days === 'pick' ? new FormData(f).getAll('day').join(',') : v.days;
+    const sb = f.querySelector('button'), error = f.querySelector('[role=alert]');
+    if (!days) { error.textContent = 'Choose at least one day.'; return; }
+    sb.disabled = true;
+    try {
+      await api('/dex/schedules' + (f.dataset.id ? '/' + f.dataset.id : ''), { method: 'POST', body: { dex_id: +f.dataset.dex, title: v.title, prompt: v.prompt, days, hour: Math.floor(v.slot / 4), minute: v.slot % 4 * 15 } });
+      dlg().close(); await load(true);
+    } catch (x) { error.textContent = x.message; sb.disabled = false; }
+  }
+  async function scheduleAction(a, id, b) {
+    const s = schedules.find(x => x.id === id);
+    if (a === 'schedpick') return scheduleEditor(null, id);
+    if (a === 'schedgo') return show({ cur: id, tab: 'Schedule' });
+    if (a === 'schednew' || a === 'schedit') return scheduleEditor(s);
+    if (!s || (a === 'scheddel' && !confirm('Delete this schedule and its run history?'))) return;
+    b.disabled = true;
+    return act(async () => {
+      const r = await api('/dex/schedules/' + id, a === 'scheddel' ? { method: 'DELETE' } : { method: 'POST', body: a === 'schedrun' ? { run_now: true } : { active: !s.active } });
+      if (a === 'schedrun') toast(r.note ? 'Skipped · ' + r.note : 'Task queued');
+    });
+  }
+
   // ---------- data ----------
   async function load(keep = true) {
     try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
+    if (!pageV && D.allowed && D.dexes.length && (tab === 'Schedule' || (tab === 'Chat' && cur < 0))) await loadSchedules();
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
     if (D.allowed === false) return intro();
     render(keep);
@@ -937,6 +1026,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
+      case 'schednew': case 'schedpick': case 'schedit': case 'schedgo': case 'schedrun': case 'schedpause': case 'scheddel': return scheduleAction(a, i, b);
       case 'watch': return watch(i);
       case 'review': case 'retry': case 'replay': case 'replays': return runSheet(a, i);
       case 'add': case 'skip': return decide(b.closest('.review'), i, a);
@@ -1058,6 +1148,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
   root.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.id === 'schedform') return saveSchedule(f, v);
     if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
     if (f.id === 'builder') {
       if (editing && dexOf(editing).kind === 'watch') v.watchsel = f.elements.watchsel.value;
