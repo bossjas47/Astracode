@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 import { err, json, planOf, schemaOnce } from './core.js';
 import { bounded, digest, fail } from './dexassets.js';
 import { ensureCreative, read } from './dexcreative.js';
@@ -277,6 +278,7 @@ export async function rulesApi(req, env, uid, path) {
   if (note && (!Number.isSafeInteger(b.rev) || b.rev < 1)) fail('rev');
   if (!note && b.rev != null && b.rev !== 0) fail('rev',409);
   const text = typeof b.text === 'string' && b.text.trim();
+  const blocked = secretGate(b.text); if (blocked) return blocked;
   if (method !== 'DELETE' && (!text || text.length > 240)) fail('text');
   const ret = ' RETURNING id,text,rev,source';
   const stmt = !note ? db.prepare(`INSERT INTO dex_notes(user_id,dex_id,text,source,card_id,rev,at) SELECT ?,?,?,?,?,1,?

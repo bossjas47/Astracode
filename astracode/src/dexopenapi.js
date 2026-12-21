@@ -12,7 +12,7 @@ const clip = (s, n) => String(s ?? '').slice(0, n);
 const bad = (m, status = 400) => Object.assign(new Error(m), { status, openapi: true });
 
 const API_SQL = [
-      'CREATE TABLE IF NOT EXISTS dex_specs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, origin TEXT NOT NULL, hash TEXT NOT NULL, manifest_json TEXT NOT NULL, auth_type TEXT NOT NULL, header TEXT, credential_enc TEXT, credential_hint TEXT, status TEXT, at INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS dex_specs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, origin TEXT NOT NULL, hash TEXT NOT NULL, manifest_json TEXT NOT NULL, auth_type TEXT NOT NULL, header TEXT, credential_enc TEXT, credential_hint TEXT, last_used_at INTEGER, status TEXT, at INTEGER NOT NULL)',
       'CREATE INDEX IF NOT EXISTS dex_specs_owner ON dex_specs(user_id, id)',
       'CREATE TABLE IF NOT EXISTS dex_actions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, dex_id INTEGER NOT NULL, card_id INTEGER, spec_id INTEGER NOT NULL, rev INTEGER NOT NULL, operation TEXT NOT NULL, args_enc TEXT, args_hash TEXT NOT NULL, status TEXT NOT NULL, result TEXT, http INTEGER, at INTEGER NOT NULL, done_at INTEGER)',
       'CREATE INDEX IF NOT EXISTS dex_actions_owner ON dex_actions(user_id, dex_id, at)',
@@ -206,6 +206,7 @@ export async function invoke(env, spec, op, args, opt = {}) {
   }
   try {
     const res = await publicFetch(env, r.url, { method: r.method, headers, body: r.body }, { maxBytes: RES_MAX, timeoutMs: 10e3, ...opt });
+    if (secret && spec.user_id && env.DB) await env.DB.prepare('UPDATE dex_specs SET last_used_at=? WHERE id=? AND user_id=? AND credential_enc=?').bind(Date.now(), spec.id, spec.user_id, spec.credential_enc).run().catch(() => {});
     const text = redact(res.text, secret);
     return { ok: res.status >= 200 && res.status < 300, http: res.status, text: `HTTP ${res.status}${res.cut ? ' (response cut at 256 KiB)' : ''}\n` + clip(text, OUT_MAX) + (text.length > OUT_MAX ? '\n…[clipped]' : '') };
   } catch (e) {
@@ -290,24 +291,21 @@ export async function settleAction(env, u, id, approve, opt = {}) {
 // ---------- API ของเจ้าของ ----------
 export function specView(s) {
   const m = JSON.parse(s.manifest_json);
-  return { id: s.id, name: s.name, rev: s.rev, origin: s.origin, auth: s.auth_type, header: s.header || null, has_credential: !!s.credential_enc, credential_hint: s.credential_hint || null,
+  return { id: s.id, name: s.name, rev: s.rev, origin: s.origin, auth: s.auth_type, header: s.header || null, has_credential: !!s.credential_enc, credential_hint: s.credential_hint || null, last_used_at: s.last_used_at || null,
     status: s.status || 'active', dex_id: m.dex_id, warnings: m.warnings || [], can_test: m.operations.some(testable),
     operations: m.operations.map(o => ({ id: o.id, method: o.method, path: o.path, risk: o.risk, summary: o.summary })), at: s.at };
 }
 export const testable = o => o.method === 'GET' && !o.params.length && !o.body;
 export const safeHeader = h => /^[A-Za-z0-9-]{1,40}$/.test(h) && !BAD_HEADERS.test(h);
-async function authOf(env, a) {
+export async function authOf(env, a) {
   const type = a?.type || 'none';
   if (type === 'none') return { auth_type: 'none', header: null, credential_enc: null, credential_hint: null };
   const value = String(a.value || '');
-  if (!value || value.length > 4000 || /[\r\n]/.test(value)) throw bad('The credential is missing or invalid');
-  if (type === 'bearer') return { auth_type: 'bearer', header: null, credential_enc: await seal(env, value), credential_hint: value.length >= 12 ? value.slice(-4) : null };
-  if (type === 'header') {
-    const h = String(a.header || '');
-    if (!safeHeader(h)) throw bad('Pick a plain API key header name such as X-Api-Key');
-    return { auth_type: 'header', header: h, credential_enc: await seal(env, value), credential_hint: value.length >= 12 ? value.slice(-4) : null };
-  }
-  throw bad('Auth must be none, bearer or header');
+  if (!value.trim() || value.length > 4000 || /[\r\n]/.test(value)) throw bad('The credential is missing or invalid');
+  if (!['bearer','header'].includes(type)) throw bad('Auth must be none, bearer or header');
+  const header = type === 'header' ? String(a.header || '') : null;
+  if (header !== null && (!/^[A-Za-z0-9-]{1,40}$/.test(header) || BAD_HEADERS.test(header) || header === value || (value.length >= 6 && header.includes(value)))) throw bad('Pick a plain API key header name such as X-Api-Key');
+  return { auth_type: type, header, credential_enc: await seal(env, value), credential_hint: value.length >= 12 ? value.slice(-4) : null };
 }
 export async function apisApi(req, env, u, path, M) {
   const m = path.match(/^\/api\/dex\/apis(?:\/(preview)|\/(\d+)(\/credential)?)?$/); if (!m) return null;
@@ -340,8 +338,8 @@ export async function apisApi(req, env, u, path, M) {
       if (s.status === 'draft' && (auth?.type !== s.auth_type || (s.header && auth.header !== s.header))) return err('Use the authentication shown on the draft.');
       if (!env.SECRET_KEY && auth?.type !== 'none') return err('Credential storage is unavailable.', 503);
       const a = await authOf(env, auth);
-      await DB.prepare('UPDATE dex_specs SET auth_type=?, header=?, credential_enc=?, credential_hint=? WHERE id=? AND user_id=?').bind(a.auth_type, a.header, a.credential_enc, a.credential_hint, id, u.id).run();
-      return json({ ok: true, api: specView({ ...s, ...a }) });
+      await DB.prepare('UPDATE dex_specs SET auth_type=?, header=?, credential_enc=?, credential_hint=?, last_used_at=NULL WHERE id=? AND user_id=?').bind(a.auth_type, a.header, a.credential_enc, a.credential_hint, id, u.id).run();
+      return json({ ok: true, api: specView({ ...s, ...a, last_used_at: null }) });
     }
     if (!m[3] && M === 'GET') return json({ api: specView(s) });
     if (!m[3] && M === 'DELETE') {

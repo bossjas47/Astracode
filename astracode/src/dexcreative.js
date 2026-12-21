@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 import { bindRules, notes, rulesApi } from './dexrules.js';
 import { json, limited, planOf, WALLET_MIN, schemaOnce } from './core.js';
 import { blockedText, getSetting } from './billing.js';
@@ -427,6 +428,7 @@ async function route(req, env, u, path) {
     if (await limited(env, 'studio:' + uid, 60, 60000)) fail('studio', 429);
     const create = path === '/studio';
     const b = await read(req, create ? ['config','draftId'] : ['id','baseRev','draftId','config','sample']);
+    const blocked = secretGate(b.sample, b.config?.custom, b.config?.goal, b.config?.name); if (blocked) return blocked;
     if (b.draftId !== undefined && (typeof b.draftId !== 'string' || !await DB.prepare('SELECT 1 FROM dex_drafts WHERE id=? AND user_id=? AND expires>?').bind(b.draftId, uid, Date.now()).first())) fail('draftId', 404);
     if (!create) return draft(env, u, b, path.endsWith('/test'));
     return json(await commit(env, u, null, 0, b.config, 'create'), 201);
@@ -438,6 +440,7 @@ async function route(req, env, u, path) {
     if (method === 'GET') return json({ id, rev: d.rev, config: cfg, ...(d.extra_json === '{}' ? { autoConnectors: await connectorList(env, uid) } : {}) });
     if (method === 'PUT') {
       const b = await read(req, ['baseRev','config']);
+      const blocked = secretGate(b.config?.custom, b.config?.goal, b.config?.name); if (blocked) return blocked;
       return json(await commit(env, u, id, b.baseRev, b.config));
     }
   }

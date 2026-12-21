@@ -1,3 +1,4 @@
+import { secretGate, vaultApi } from './dexvault.js';
 import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, manualResult, runNative } from './dexrules.js';
 // OpenDex: ทีมผู้ช่วยเบื้องหลัง ("Dex") ที่ทำงานตอนผู้ใช้ไม่อยู่ · แต่ละตัวมีงานที่ถนัดและโมเดลของตัวเอง
 // หลัก: ตัวเฝ้าเว็บเป็นโค้ดธรรมดา (ไม่เรียกโมเดล) · งานที่ต้องคิดเป็น "task" เข้าคิว แล้วตัวรันใน Durable Object (ต่อผู้ใช้ 1 ตัว) ทำทีละงาน
@@ -849,6 +850,7 @@ export async function dexApi(req, env, u, path, M) {
   if (/^\/api\/dex\/(?:item\/\d+\/replay|replays(?:\/|$))/.test(path)) return await replayApi(req, env, u, path, M, allowed) || err('not found', 404); // เจ้าของยกเลิกลิงก์ได้แม้แพลนหมด
   if (!allowed) return err('OpenDex ยังไม่เปิดให้บัญชีนี้', 403);
   if (/^\/api\/dex\/schedules(?:\/\d+)?$/.test(path)) return (await import('./dexsched.js')).scheduleApi(req, env, u, path, M);
+  if (path.startsWith('/api/dex/vault')) return vaultApi(req, env, u, path, M);
   if (path === '/api/dex/costs' && M === 'GET') return json(await dexCosts(env, u.id, new URL(req.url).searchParams.get('days'), now));
   if (path === '/api/dex/prefs' && (M === 'GET' || M === 'POST')) return prefsApi(req, env, u.id);
   if (path === '/api/dex/inbox' && M === 'GET') return inbox(env, u.id);
@@ -902,7 +904,7 @@ export async function dexApi(req, env, u, path, M) {
     return json({ ok: true });
   }
   if (path === '/api/dex' && M === 'POST') {
-    let v; try { v = clean(await req.json()); } catch (e) { return err(e.message); }
+    let v; try { const b = await req.json(), blocked = secretGate(b?.goal, b?.name); if (blocked) return blocked; v = clean(b); } catch (e) { return err(e.message); }
     if (v.computer && !await projectOk(env, u, v.computer)) return err('ไม่พบโปรเจกต์', 404);
     if ((await DB.prepare('SELECT COUNT(*) n FROM dexes WHERE user_id=?').bind(u.id).first()).n >= DEX_MAX) return err(`You can have up to ${DEX_MAX} Dexes`, 403);
     const row = await DB.prepare('INSERT INTO dexes (user_id,name,role,glyph,color,goal,kind,watch,alone,budget,model,hour,every,computer,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM dexes WHERE user_id=?)<? RETURNING *').bind(u.id, v.name, v.role, v.glyph, v.color, v.goal, v.kind, v.watch, v.alone, v.budget, v.model, v.hour, v.every, v.computer, now, u.id, DEX_MAX).first();
@@ -916,6 +918,7 @@ export async function dexApi(req, env, u, path, M) {
   if (m && M === 'POST') { // แผนของ Lead: start / stop / raise (เพิ่มเพดาน)
     const job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!job) return err('ไม่พบงาน', 404);
     const b = await req.json().catch(() => ({}));
+    if (Array.isArray(b.steps)) for (const step of b.steps) { const blocked = secretGate(step?.task); if (blocked) return blocked; }
     if (b.action === 'stop') { await DB.batch([DB.prepare("UPDATE dex_jobs SET status='stopped', note='user' WHERE id=?").bind(job.id), DB.prepare("UPDATE dex_items SET status='stopped' WHERE job_id=? AND status IN ('queued','planned','waiting')").bind(job.id)]); await say(env, u.id, job.thread, 0, 'text', 'Stop this job.'); return json({ ok: true }); }
     if (b.action === 'start' || b.action === 'raise') {
       if (b.action === 'start' && job.status !== 'planned') return err('งานนี้เริ่มไปแล้ว', 409);
@@ -962,6 +965,7 @@ export async function dexApi(req, env, u, path, M) {
   if (m && M === 'POST') {
     const i = await DB.prepare("SELECT * FROM dex_items WHERE id=? AND user_id=? AND kind IN ('card','task')").bind(+m[1], u.id).first(); if (!i) return err('ไม่พบรายการ', 404);
     const b = await req.json().catch(() => ({})), d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(i.dex_id, u.id).first();
+    const blocked = secretGate(b.text); if (blocked) return blocked;
     if (i.approval_id || i.key?.startsWith('publish:') || i.key?.startsWith('act:')) {
       if (b.action === 'dismiss') b.action = 'discard';
       if (!['approve','discard','back'].includes(b.action)) return err('Decision required', 409);
@@ -1036,7 +1040,7 @@ export async function dexApi(req, env, u, path, M) {
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!d) return err('ไม่พบ Dex', 404);
   if (m[2] && M === 'POST') { // ข้อความถึง Dex · @ชื่อ Dex ตัวอื่น = ส่งงานให้ตัวนั้น (คำตอบยังอยู่ในเธรดนี้) · task = เพิ่มงานจากหน้า Tasks
     const b = await req.json().catch(() => ({})), text = clip(b.text, 2000);
-    if (hasCredential(text)) return err('Keep credentials out of chat. Enter your key only on the connection card.');
+    const blocked = secretGate(b.text, b.title); if (blocked) return blocked;
     if (!text) { if (d.kind === 'apps') return err('พิมพ์ข้อความก่อน'); const r = await runDex(env, d, u); return r.status === 'busy' ? err('Dex ตัวนี้กำลังทำงานอยู่', 409) : json(r); }
     if (!d.active) return err('Dex ตัวนี้หยุดอยู่ กด Resume ก่อน', 409);
     if (await limited(env, 'dexrun:' + u.id, 20, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
@@ -1072,6 +1076,7 @@ export async function dexApi(req, env, u, path, M) {
     const body = await req.json().catch(() => null);
     if (!body) return err('config');
     try {
+      const blocked = secretGate(body.goal, body.name); if (blocked) return blocked;
       const v = clean(body, d);
       const patch = { ...v, alone: JSON.parse(v.alone), computer: JSON.parse(v.computer), active: !!(body.active ?? d.active) };
       await commit(env, u, d.id, d.rev, patch, 'legacy');
