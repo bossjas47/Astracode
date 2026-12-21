@@ -534,7 +534,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id) + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     html('aside', `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div><nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
       + btn('inbox', 'select', '<span class="grow">Inbox</span><span id="needs">' + (pending?.needs || '') + '</span>', 'wide' + (pageV === 'inbox' ? ' on' : ''))
-      + btn('spending', 'grid', 'Spending', 'wide' + (pageV === 'spending' ? ' on' : '')) + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : '') + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+      + btn('spending', 'grid', 'Spending', 'wide' + (pageV === 'spending' ? ' on' : '')) + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : btn('newmax', 'plus', `New Dex · ${D.dexes.length}/${D.max}`, 'wide new')) + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
   }
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
@@ -1628,6 +1628,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       case 'theme': { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } render(true); return; }
       case 'pick': return show({ cur: i, tab: tab });
       case 'tab': return show({ tab: v });
+      case 'newmax': return toast(`You have ${D.max} Dexes, the most one account can have. Delete one from its ··· menu to add another.`);
       case 'new': tpl = D.dexes.some(d => d.role === 'lead') ? 1 : 0; return show({ page: 'new' });
       case 'starter': return startTeam();
       case 'tpl': tpl = i; pageV = 'new'; editing = null; render(); return;
