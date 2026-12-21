@@ -1,6 +1,6 @@
 // ทางออกเน็ตของ OpenDex ไปยัง API ภายนอกที่ผู้ใช้นำเข้า: เฉพาะ https สาธารณะ · ตรวจ DNS ทุกครั้งว่าเป็น IP สาธารณะ · ไม่ตาม redirect
 // มี service binding DEX_EGRESS = ส่งผ่านตัวนั้น (ตรวจซ้ำและล็อก IP ได้) · ไม่มี = fetch ของ Worker หลังตรวจ DNS (Worker เข้า IP ภายในไม่ได้อยู่แล้ว)
-export const OWN_HOSTS = /(^|\.)(hypatir\.dev|kyber\.test|workers\.dev|pages\.dev|cloudflare\.com|cloudflare-dns\.com)$/i;
+export const OWN_HOSTS = /(^|\.)(hypatir\.dev|astracode\.panderx\.xyz|kyber\.test|workers\.dev|pages\.dev|cloudflare\.com|cloudflare-dns\.com)$/i;
 const LOCAL = /(^|\.)(localhost|local|internal|lan|intranet|home|corp|localdomain|arpa|test|invalid|example)$/i;
 
 export function publicUrl(s) {
