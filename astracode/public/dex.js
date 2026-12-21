@@ -488,7 +488,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  let D = await api('/dex'), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
+  let D = await api('/dex'), dAt = Date.now(), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
   let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
@@ -1402,12 +1402,21 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- data ----------
-  async function load(keep = true, have = false) { // have = เพิ่งโหลด D ตอนเปิดหน้า ไม่ต้องเรียก /dex ซ้ำ
-    if (!have) try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
-    if (!pageV && D.allowed && D.dexes.length && (tab === 'Schedule' || (tab === 'Chat' && cur < 0))) await loadSchedules();
-    if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
+  async function load(keep = true, have = false) { // have = ใช้ D ที่มีอยู่ (เพิ่งโหลดตอนเปิดหน้า หรือสลับแท็บไม่นาน) ไม่ต้องเรียก /dex ซ้ำ
+    // เรียกพร้อมกันทีเดียว: เดิมรอ /dex → ตาราง → เธรด → inbox ทีละตัว สลับแท็บทีรอ 7–10 วินาที
+    const view = tab, id = cur, ok = () => view === tab && id === cur, has = D?.allowed && D.dexes?.length;
+    const inboxFirst = !keep || pageV === 'inbox' || !pending;
+    const [nd, th, inb] = await Promise.all([
+      have ? D : api('/dex').then(r => { dAt = Date.now(); return r; }).catch(x => { toast(x.message, 'bad'); return D; }),
+      tab === 'Chat' && !pageV && has ? api('/dex/thread/' + Math.max(0, cur)).catch(() => null) : null,
+      inboxFirst ? api('/dex/inbox').catch(() => null) : undefined,
+      !pageV && has && (tab === 'Schedule' || (tab === 'Chat' && cur < 0)) ? loadSchedules() : null]);
+    if (!ok()) return; // ผู้ใช้สลับไปหน้าอื่นระหว่างรอ: ให้รอบของหน้าใหม่วาดเอง
+    D = nd;
+    if (Array.isArray(th?.msgs)) thread = th;
     if (D.allowed === false) return intro();
-    if (!keep || pageV === 'inbox' || !pending || (pending.items || []).slice(0,20).map(i => i.id).join() !== (D.approvals || []).map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
+    if (inb !== undefined) pending = inb;
+    else if ((pending.items || []).slice(0, 20).map(i => i.id).join() !== (D.approvals || []).map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
     // ระหว่างพิมพ์ key อย่าสร้าง input ใหม่ทุกครั้งที่เช็กงาน
     if (!keep || !sr.activeElement?.matches('.connection input')) render(keep);
     clearTimeout(timer);
@@ -1415,7 +1424,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
     if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
-  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; load(false); };
+  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; load(false, cached).then(() => cached && load(true)); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
   // เก็บแค่ id หลังบันทึก · ไม่คัดลอกข้อความจากแชตเข้าแอตทริบิวต์
   function addKey(host, changed) {

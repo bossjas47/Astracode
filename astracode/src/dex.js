@@ -845,14 +845,15 @@ export async function started(env, u, id) {
 
 export async function dexApi(req, env, u, path, M) {
   if (!path.startsWith('/api/dex')) return null;
+  const T = [Date.now()], mark = () => T.push(Date.now()); // Server-Timing ของ /api/dex: หาว่าขั้นไหนช้า
   await ensureCreative(env);
   const DB = env.DB, plan = await planOf(env, u), allowed = await dexAllowed(env, u, plan), now = Date.now();
   if (path === '/api/dex' && M === 'GET') {
     if (!allowed) return json({ allowed: false, paid: paid(plan), demo_replay: String(await getSetting(env, 'dex_demo_replay').catch(() => '') || '').match(/^\/dex\/replay\/[a-f0-9]{48}$/)?.[0] || null, dexes: [], items: [], approvals: [], tasks: [], jobs: [], log: [] }); // หน้าแนะนำสำหรับคนที่ยังใช้ไม่ได้ · demo_replay ตั้งในแอดมิน (settings)
-    await syncRuns(env, u.id).catch(() => {});
-    await DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run();
+    mark(); await syncRuns(env, u.id).catch(() => {}); mark();
+    await DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run(); mark();
     // อ่านพร้อมกันทีเดียว: เดิมรอทีละคำสั่ง ~20 รอบ หน้า /dex ค้างที่โครงโหลด
-    const approvals = await approvalsOf(env, u), jobs = await jobsOf(env, u.id); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
+    const approvals = await approvalsOf(env, u); mark(); const jobs = await jobsOf(env, u.id); mark(); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
     const [rows, items, tasks, log, conns, sites, us, week, github] = await Promise.all([
       DB.prepare('SELECT * FROM dexes WHERE user_id=? ORDER BY id').bind(u.id).all().then(r => r.results),
       (async () => (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND approval_id IS NULL AND COALESCE(key,'') NOT LIKE 'publish:%' AND COALESCE(key,'') NOT LIKE 'act:%' AND (status IN ('new','working','failed') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 864e5).all()).results)(),
@@ -862,10 +863,14 @@ export async function dexApi(req, env, u, path, M) {
       (async () => (await DB.prepare("SELECT slug, title FROM sites WHERE user_id=? AND status='live' ORDER BY id LIMIT 20").bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => ({ title: s.title, url: `${siteUrl(env)}/s/${s.slug}/` })))(),
       usageStatus(env, u, plan).catch(() => null), (async () => (await DB.prepare('SELECT COALESCE(SUM(cost),0) s, COUNT(*) n FROM dex_items WHERE user_id=? AND created_at>?').bind(u.id, now - 7 * 864e5).first()))(),
       (async () => !!(await DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first())?.g)()]);
+    mark();
     const waiting = new Set([...approvals.map(a => a.dex_id), ...jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')).map(j => j.lead_id)]);
     const working = new Set(tasks.filter(t => t.status === 'working' || t.status === 'queued').map(t => t.dex_id));
-    return json({ allowed: true, github, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes: await Promise.all(rows.map(d => view(env, d, waiting, working))), items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
+    const dexes = await Promise.all(rows.map(d => view(env, d, waiting, working))); mark();
+    const res = json({ allowed: true, github, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes, items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
+    res.headers.set('server-timing', ['setup', 'sync', 'stale', 'approvals', 'jobs', 'reads', 'views'].map((k, i) => `${k};dur=${(T[i + 1] ?? T[i]) - T[i]}`).join(', '));
+    return res;
   }
   if (path === '/api/dex/teams' || path.startsWith('/api/dex/teams/')) return (await import('./dexteam.js')).teamApi(req, env, u.id, path, allowed);
   if (/^\/api\/dex\/(?:item\/\d+\/replay|replays(?:\/|$))/.test(path)) return await replayApi(req, env, u, path, M, allowed) || err('not found', 404); // เจ้าของยกเลิกลิงก์ได้แม้แพลนหมด
