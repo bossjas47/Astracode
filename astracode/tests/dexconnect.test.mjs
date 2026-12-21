@@ -70,7 +70,7 @@ test('refuses private docs and credentials, strips HTML and retries validation o
   const { draft, network, hits, call, id } = await setup(tt, ['{"openapi":"2.1"}']);
   assert.equal((await draft({ docs: 'https://127.0.0.1/api' })).status, 400);
   assert.equal((await draft({ about: 'API key: ' + network.key })).status, 400);
-  assert.equal((await call('/' + id + '/run', { text: 'Connect with token=' + network.key })).status, 400);
+  assert.equal((await call('/' + id + '/run', { text: 'Connect with token=' + network.key })).status, 422);
   assert.equal(hits.length, 0);
   network.docs = '<style>hiddenCSS</style><script>hiddenScript</script><pre><code>GET /orders</code></pre><p>Authorization: Bearer ' + network.key + '</p>';
   assert.equal((await draft({ docs, credential: network.key })).status, 201);

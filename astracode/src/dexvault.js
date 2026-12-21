@@ -20,6 +20,8 @@ export function looksSecret(text) {
     for (const m of s.matchAll(re)) if (!accept || accept(m[0])) found.push({ start: m.index, end: m.index + m[0].length, kind });
   }
   scan(/\bapi[_-]?key["']?\s*[:=]\s*\S+/gi, 'api_key');
+  // ป้ายบอกชัดว่าเป็นความลับ + ค่าหน้าตาเหมือนคีย์ (รวม UUID) เช่น token=..., client_secret: ...
+  scan(/\b(?:api[ _-]?key|access[_-]?token|refresh[_-]?token|token|secret|client[_-]?secret|password|passwd|private[_-]?key)["']?\s*[:=]\s*["']?[\w.~+\/=-]{12,}/gi, 'labelled');
   scan(/\bBearer\s+[\w.~+\/=-]+/gi, 'bearer');
   scan(/(?<![a-zA-Z0-9])(?:sk-|sk_live_|sk_test_|pk_live_|rk_live_|ghp_|gho_|github_pat_|xox[abprs]-|AIza|ya29\.|glpat-|shpat_|EAAG)[\w.+\/=-]{6,}|(?:AKIA|ASIA)[A-Z0-9]{16}/g, 'key');
   scan(/eyJ[\w-]+\.eyJ[\w-]+\.[\w-]*/g, 'jwt');

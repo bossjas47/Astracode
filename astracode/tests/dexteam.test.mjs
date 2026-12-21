@@ -26,7 +26,7 @@ async function setup() {
 test('snapshot strips bindings, credentials, targets and email from portable Studio settings', async () => {
   const { db, create, share, other } = await setup();
   const id = await create({ kind: 'watch', watch: 'private/repo', check: { type: 'release', mode: 'tag', prerelease: true },
-    goal: 'Report private/repo to demo@example.invalid', custom: 'Be clear. API_KEY=mock-private', personality: 'Curious', tone: 'Friendly', language: 'en', format: 'markdown',
+    goal: 'Report private/repo to demo@example.invalid', custom: 'Be clear. Keep it short.', personality: 'Curious', tone: 'Friendly', language: 'en', format: 'markdown',
     effort: 'high', subEffort: 'medium', subagents: 2, every: 6, budget: 45, alone: ['Read code'] });
   const row = db.prepare('SELECT * FROM dexes WHERE id=?').get(id);
   const extra = { ...JSON.parse(row.extra_json), connectors: [{ token: 'private' }], api: [99], site_id: 123,

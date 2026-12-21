@@ -73,7 +73,7 @@ export async function siteApiOwner(req, env, u, site, M) {
     else await db.prepare('DELETE FROM site_api_ops WHERE site_id=? AND spec_id=? AND op_id=?').bind(id, s.id, b.op_id).run();
   } else {
     const keys = ['on', 'origin_lock', 'per_min', 'per_day'].filter(k => Object.hasOwn(b, k));
-    if (!keys.length || keys.some(k => k.startsWith('per_') ? !Number.isSafeInteger(b[k]) || b[k] < 1 : ![0, 1, true, false].includes(b[k]))) return err('Invalid settings');
+    if (!keys.length || keys.some(k => k.startsWith('per_') ? !Number.isSafeInteger(b[k]) || b[k] < 1 || b[k] > (k === 'per_min' ? 600 : 100000) : ![0, 1, true, false].includes(b[k]))) return err('Invalid settings');
     const cols = keys.map(k => '"' + k + '"');
     await db.prepare(`INSERT INTO site_api_cfg(site_id,${cols}) VALUES (?${',?'.repeat(keys.length)}) ON CONFLICT(site_id) DO UPDATE SET ${cols.map(c => c + '=excluded.' + c)}`).bind(id, ...keys.map(k => +b[k])).run();
   }
