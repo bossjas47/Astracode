@@ -31,7 +31,17 @@ async function readDocs(env, url) {
   if (r.cut || r.status < 200 || r.status >= 300 || !r.text.trim()) fail('Use a public documentation page or JSON file up to 600 KiB.');
   let spec;
   try { spec = JSON.parse(r.text); } catch { /* HTML */ }
-  return spec?.openapi || spec?.swagger ? { spec } : { text: docsText(spec ? JSON.stringify(spec, null, 2) : r.text) };
+  if (spec?.openapi || spec?.swagger) return { spec };
+  // หน้าเอกสารลิงก์ไปไฟล์ OpenAPI บนโฮสต์เดียวกัน: ใช้ไฟล์นั้นตรงๆ แม่นกว่าให้โมเดลร่าง
+  if (!spec) for (const m of r.text.matchAll(/href\s*=\s*["']([^"'#]*(?:openapi|swagger)[^"'#]*\.json[^"'#]*)["']/gi)) {
+    let link; try { link = new URL(m[1].replace(/&amp;/g, '&'), u.href); } catch { continue; }
+    if (link.host !== u.host || link.protocol !== 'https:' || hasCredential(decodeURIComponent(link.href))) continue;
+    const j = await publicFetch(env, link.href, { headers: { accept: 'application/json' } }, { maxBytes: 600 * 1024, timeoutMs: 15000 }).catch(() => null);
+    let linked; try { linked = j && !j.cut && j.status === 200 ? JSON.parse(j.text) : null; } catch { /* not JSON */ }
+    if (linked?.openapi || linked?.swagger) return { spec: linked };
+    break;
+  }
+  return { text: docsText(spec ? JSON.stringify(spec, null, 2) : r.text) };
 }
 
 // แปลงเฉพาะส่วนของ Swagger 2 ที่ตัวเรียก API รองรับ
