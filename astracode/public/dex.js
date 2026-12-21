@@ -555,9 +555,15 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if ($w('#studioKeys') && S.keys && S.apis) studioKeys($w('#studioKeys'));
     const dockHtml = pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer(), dock = $w('#dock');
     // รอบเช็กงาน (ทุก 3.5 วิ) ห้ามสร้างช่องพิมพ์ใหม่ถ้าหน้าตาเหมือนเดิม: เดิมเคอร์เซอร์เด้งไปต้นบรรทัด ข้อความที่พิมพ์ต่อไปอยู่ข้างหน้า
-    if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab)) && !(keep && dock?.dataset.sig === dockHtml)) {
-      html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml;
-      if ($w('#compose input')) $w('#compose input').value = draft;
+    if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab))) {
+      const box = dock?.dataset.sig === dockHtml && $w('#compose input'); // draft ตามช่องพิมพ์ทุกตัวอักษร: เขียนทับเฉพาะตอนต่างกัน (เช่นส่งแล้วล้าง)
+      const live = !box && $w('#compose input'), typing = live && live.getRootNode().activeElement === live && dockHtml.includes('id="compose"');
+      if (box) { if (box.value !== draft) box.value = draft; }
+      else if (typing) { // กำลังพิมพ์อยู่แต่ป้ายในช่องเปลี่ยน: แก้ป้ายในที่เดิม ไม่สร้างช่องใหม่
+        const t = document.createElement('template'); t.innerHTML = dockHtml; const ni = t.content.querySelector('#compose input');
+        for (const a of ['placeholder', 'aria-label']) live.setAttribute(a, ni.getAttribute(a));
+        dock.dataset.sig = dockHtml;
+      } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose input')) $w('#compose input').value = draft; }
     }
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
