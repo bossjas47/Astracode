@@ -67,9 +67,10 @@ test('sandbox requires matching slug, rejects conflicting headers and missing or
   assert.equal((await app.call('/s/shop/__api/1/list', { method: 'OPTIONS' })).status, 204);
   assert.equal((await call('list', { origin: 'null', referer })).status, 200);
   assert.equal((await call('list', { origin: 'null' })).status, 200); // sandbox ส่ง Origin null ไม่มี Referer
+  assert.equal((await call('list', { origin: 'null' }, { q: null })).status, 200); // null = ไม่ใส่
   await owner({ origin_lock: 0 });
   assert.equal((await call('list', {})).status, 200);
-  assert.equal(hits.length, 3);
+  assert.equal(hits.length, 4);
 });
 
 test('draft and offline sites cannot invoke, prompt contains enabled ids and params only', async t => {
