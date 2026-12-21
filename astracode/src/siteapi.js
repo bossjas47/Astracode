@@ -29,7 +29,7 @@ async function specsFor(db, uid, id, enabledOnly) {
   return rows.filter(active).map(s => ({ id: s.id, name: s.name, operations: operations(s).flatMap(o => {
     const enabled = grants.has(opKey(s.id, o.id));
     if (enabledOnly && !enabled) return [];
-    return [enabledOnly ? { id: o.id, params: paramNames(o.schema) } : { id: o.id, example: example(o.schema), method: o.method, path: o.path, enabled }];
+    return [enabledOnly ? { id: o.id, params: paramNames(o.schema), ...(o.returns ? { returns: o.returns } : {}) } : { id: o.id, example: example(o.schema), method: o.method, path: o.path, enabled }];
   }) })).filter(s => s.operations.length);
 }
 function example(s) {
@@ -58,7 +58,7 @@ export async function dexApiOps(env, uid, ids) {
   if (!ids.length) return '';
   await ensure(env);
   const rows = (await env.DB.prepare(`SELECT * FROM dex_specs WHERE user_id=? AND id IN (${ids.map(() => '?').join(',')}) ORDER BY id`).bind(uid, ...ids).all()).results.filter(active);
-  return rows.length ? JSON.stringify(rows.map(s => ({ id: s.id, name: s.name, operations: operations(s).map(o => ({ id: o.id, method: o.method, params: paramNames(o.schema) })) }))) : '';
+  return rows.length ? JSON.stringify(rows.map(s => ({ id: s.id, name: s.name, operations: operations(s).map(o => ({ id: o.id, method: o.method, params: paramNames(o.schema), ...(o.returns ? { returns: o.returns } : {}) })) }))) : '';
 }
 
 // sitesApi ตรวจเจ้าของเว็บก่อนเข้าเสมอ

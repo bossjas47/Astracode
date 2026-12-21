@@ -21,6 +21,9 @@ async function authed(req) {
   return !!m && await sha(m[1]) === KEY_SHA;
 }
 
+const PRODUCT = { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, category: { type: 'string', enum: ['cake', 'pastry', 'dessert', 'bread'] }, price: { type: 'number', description: 'THB' }, stock: { type: 'integer' }, description: { type: 'string' } } };
+const ORDER = { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string', enum: ['received', 'baking', 'ready', 'picked_up'] }, customer_name: { type: 'string' }, phone: { type: 'string' }, pickup_time: { type: 'string' }, total: { type: 'number', description: 'THB' }, created_at: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { product_id: { type: 'string' }, name: { type: 'string' }, qty: { type: 'integer' }, price: { type: 'number' } } } } } };
+const ok = (description, schema) => ({ description, content: { 'application/json': { schema } } });
 const SPEC = {
   openapi: '3.0.3',
   info: { title: 'Baan Bakery API', version: '1.0.0', description: 'Products and pickup orders for Baan Bakery.' },
@@ -28,17 +31,17 @@ const SPEC = {
   components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
   security: [{ bearer: [] }],
   paths: {
-    '/products': { get: { operationId: 'listProducts', summary: 'List products', parameters: [{ name: 'category', in: 'query', schema: { type: 'string', enum: ['cake', 'pastry', 'dessert', 'bread'] } }], responses: { 200: { description: 'Products' } } } },
-    '/products/{id}': { get: { operationId: 'getProduct', summary: 'Get one product', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Product' } } } },
-    '/orders': { post: { operationId: 'createOrder', summary: 'Place a pickup order', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['customer_name', 'items'], properties: { customer_name: { type: 'string', maxLength: 80 }, phone: { type: 'string', maxLength: 20 }, pickup_time: { type: 'string', maxLength: 40 }, items: { type: 'array', maxItems: 20, items: { type: 'object', required: ['product_id', 'qty'], properties: { product_id: { type: 'string' }, qty: { type: 'integer', minimum: 1, maximum: 20 } } } } } } } } }, responses: { 201: { description: 'Order' } } } },
-    '/orders/{id}': { get: { operationId: 'getOrder', summary: 'Get an order', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Order' } } } },
+    '/products': { get: { operationId: 'listProducts', summary: 'List products', parameters: [{ name: 'category', in: 'query', schema: { type: 'string', enum: ['cake', 'pastry', 'dessert', 'bread'] } }], responses: { 200: ok('Products', { type: 'object', properties: { products: { type: 'array', items: PRODUCT } } }) } } },
+    '/products/{id}': { get: { operationId: 'getProduct', summary: 'Get one product', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: ok('Product', { type: 'object', properties: { product: PRODUCT } }) } } },
+    '/orders': { post: { operationId: 'createOrder', summary: 'Place a pickup order', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['customer_name', 'items'], properties: { customer_name: { type: 'string', maxLength: 80 }, phone: { type: 'string', maxLength: 20 }, pickup_time: { type: 'string', maxLength: 40 }, items: { type: 'array', maxItems: 20, items: { type: 'object', required: ['product_id', 'qty'], properties: { product_id: { type: 'string' }, qty: { type: 'integer', minimum: 1, maximum: 20 } } } } } } } } }, responses: { 201: ok('Order', { type: 'object', properties: { order: ORDER } }) } } },
+    '/orders/{id}': { get: { operationId: 'getOrder', summary: 'Get an order', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: ok('Order', { type: 'object', properties: { order: ORDER } }) } } },
   },
 };
 
 const DOCS = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Baan Bakery API</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#222}code,pre{background:#f4f1ec;border-radius:6px}pre{padding:12px;overflow:auto}code{padding:1px 5px}h2{margin-top:32px}</style>
 <h1>Baan Bakery API</h1>
-<p>Read our menu and take pickup orders. Base URL: <code>https://bakery-api.panderx.xyz/v1</code>. OpenAPI: <a href="/openapi.json">/openapi.json</a></p>
+<p>Read our menu and take pickup orders. Prices are numbers in THB; there is no currency field. Base URL: <code>https://bakery-api.panderx.xyz/v1</code>. OpenAPI: <a href="/openapi.json">/openapi.json</a></p>
 <h2>Authentication</h2><p>Send your secret key in every request: <code>Authorization: Bearer bk_live_…</code>. Never put the key in browser code.</p>
 <h2>GET /products</h2><p>List products. Optional query <code>category</code>: cake, pastry, dessert, bread.</p>
 <pre>{"products":[{"id":"p1","name":"Pandan chiffon cake","category":"cake","price":180,"stock":12,"description":"…"}]}</pre>

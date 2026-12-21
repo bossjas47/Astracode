@@ -48,6 +48,22 @@ function typeOf(s) {
   if (!t && s.properties) t = 'object';
   return t;
 }
+// รูปแบบคำตอบแบบย่อ (ชื่อช่อง → ชนิด) ให้ Dex เขียนโค้ดอ่านข้อมูลได้ถูก · สเปกที่อธิบายไม่ได้ = ไม่ใส่ ไม่ทำให้ทั้ง operation ตก
+function shapeOf(s, depth = 0) {
+  if (depth > 5 || !s) return 'any';
+  if (s.type === 'object') return Object.fromEntries(Object.entries(s.properties || {}).slice(0, 30).map(([k, v]) => [k, shapeOf(v, depth + 1)]));
+  if (s.type === 'array') return [shapeOf(s.items, depth + 1)];
+  return s.enum ? s.enum.slice(0, 8).join('|') : s.type || 'any';
+}
+function returnsOf(op, deref) {
+  try {
+    const codes = Object.keys(op.responses || {}).filter(c => /^2\d\d$/.test(c)).sort();
+    const res = deref(op.responses[codes[0]]), sch = res?.content?.['application/json']?.schema;
+    if (!sch) return null;
+    const shape = shapeOf(toSchema(sch, deref));
+    return JSON.stringify(shape).length <= 1500 ? shape : null;
+  } catch { return null; }
+}
 function toSchema(node, deref, depth = 0, stack = []) {
   const s = deref(node, stack);
   if (!s || typeof s !== 'object') throw bad('A schema is missing');
@@ -135,7 +151,7 @@ export async function compileSpec(src, origin) {
         if (!id || ids.has(id)) id = opName(method, path);
         if (ids.has(id)) throw bad('duplicate operation name');
         ids.add(id);
-        ops.push({ id, method: method.toUpperCase(), path, risk: method === 'get' ? 'read' : 'write', summary: clip(op.summary || op.description || label, 200), params, body, schema: { type: 'object', properties: props, ...(required.length ? { required } : {}), additionalProperties: false } });
+        ops.push({ id, method: method.toUpperCase(), path, risk: method === 'get' ? 'read' : 'write', summary: clip(op.summary || op.description || label, 200), params, body, returns: returnsOf(op, deref), schema: { type: 'object', properties: props, ...(required.length ? { required } : {}), additionalProperties: false } });
       } catch (e) { if (!e.openapi) throw e; warnings.push(`Skipped ${label}: ${e.message}`); }
       if (ops.length >= OPS_MAX) break;
     }
