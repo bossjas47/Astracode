@@ -297,14 +297,14 @@ export async function settleAction(env, u, id, approve, opt = {}) {
   const a = await DB.prepare('SELECT * FROM dex_actions WHERE id=? AND user_id=?').bind(id, u.id).first();
   if (!a) return { status: 404, error: 'Not found' };
   if (a.status !== 'pending') return { status: 409, error: 'Already decided' };
-  if (now - a.at > 864e5) { await DB.prepare("UPDATE dex_actions SET status='expired', args_enc=NULL, done_at=? WHERE id=? AND status='pending'").bind(now, id).run(); return { status: 409, error: 'This request expired after one day' }; }
+  if (now - a.at > 864e5) { await DB.prepare("UPDATE dex_actions SET status='expired', args_enc=NULL, done_at=? WHERE id=? AND user_id=? AND status='pending'").bind(now, id, u.id).run(); return { status: 409, error: 'This request expired after one day' }; }
   if (!approve) {
-    const r = await DB.prepare("UPDATE dex_actions SET status='denied', args_enc=NULL, done_at=? WHERE id=? AND status='pending' RETURNING id").bind(now, id).first();
+    const r = await DB.prepare("UPDATE dex_actions SET status='denied', args_enc=NULL, done_at=? WHERE id=? AND user_id=? AND status='pending' RETURNING id").bind(now, id, u.id).first();
     return r ? { ok: true, status: 'denied', text: 'Denied. Nothing was sent.' } : { status: 409, error: 'Already decided' };
   }
-  const claim = await DB.prepare("UPDATE dex_actions SET status='running' WHERE id=? AND status='pending' RETURNING *").bind(id).first();
+  const claim = await DB.prepare("UPDATE dex_actions SET status='running' WHERE id=? AND user_id=? AND status='pending' RETURNING *").bind(id, u.id).first();
   if (!claim) return { status: 409, error: 'Already decided' };
-  const fail = async text => { await DB.prepare("UPDATE dex_actions SET status='failed', args_enc=NULL, result=?, done_at=? WHERE id=?").bind(clip(text, 2000), Date.now(), id).run(); return { ok: false, status: 'failed', text }; };
+  const fail = async text => { await DB.prepare("UPDATE dex_actions SET status='failed', args_enc=NULL, result=?, done_at=? WHERE id=? AND user_id=?").bind(clip(text, 2000), Date.now(), id, u.id).run(); return { ok: false, status: 'failed', text }; };
   const s = await DB.prepare('SELECT * FROM dex_specs WHERE id=? AND user_id=?').bind(a.spec_id, u.id).first();
   if (!s) return fail('The API was removed.');
   if (s.rev !== a.rev) return fail('The API changed after this request, so it was not sent. Ask the Dex again.');
@@ -313,7 +313,7 @@ export async function settleAction(env, u, id, approve, opt = {}) {
   let args; try { args = JSON.parse(await unseal(env, a.args_enc)); } catch { return fail('The stored request could not be read.'); }
   if (await sha(JSON.stringify(args)) !== a.args_hash) return fail('The stored request changed.');
   const r = await invoke(env, s, op, args, opt);
-  await DB.prepare('UPDATE dex_actions SET status=?, args_enc=NULL, result=?, http=?, done_at=? WHERE id=?').bind(r.ok ? 'done' : 'failed', clip(r.text, 2000), r.http, Date.now(), id).run();
+  await DB.prepare('UPDATE dex_actions SET status=?, args_enc=NULL, result=?, http=?, done_at=? WHERE id=? AND user_id=?').bind(r.ok ? 'done' : 'failed', clip(r.text, 2000), r.http, Date.now(), id, u.id).run();
   return { ok: r.ok, status: r.ok ? 'done' : 'failed', text: r.text };
 }
 
