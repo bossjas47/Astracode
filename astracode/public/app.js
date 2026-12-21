@@ -1149,6 +1149,43 @@ function sheet(title, html, bind) {
   document.body.append(d); const sh = d.querySelector('.sheet'); sh?.setAttribute('tabindex', '-1'); (d.querySelector('.opt.on') || sh)?.focus({ preventScroll: true });
   bind?.(d, close);
 }
+// ---------- ถามกลับก่อนงานใหญ่: /api/clarify คืนคำถามแบบกดเลือก (หรือว่าง = เริ่มเลย) ----------
+// clarifyRun(host, kind, text, o) → ข้อความงานที่ต่อท้ายคำตอบแล้ว · null = ผู้ใช้กดยกเลิก · o.en = ปุ่มภาษาอังกฤษ (หน้า Dex)
+const CLARIFY_MARK = '[คำตอบก่อนเริ่มงาน]';
+const clarifyOff = () => { try { return localStorage.getItem('clarify') === '0'; } catch { return false; } };
+function clarifyText(text, answers) {
+  const rows = answers.filter(a => a.a).map(a => `- ${a.q}: ${a.a}`);
+  return rows.length ? `${text.trim()}\n\n${CLARIFY_MARK}\n${rows.join('\n')}` : text.trim();
+}
+async function clarifyRun(host, kind, text, o = {}) {
+  if (clarifyOff() || text.includes(CLARIFY_MARK)) return text;
+  const T = o.en ? { wait: 'Checking whether anything needs your call first…', head: 'A few quick choices before it starts', sub: 'It works on its own after this and can\u2019t ask you later.', rec: 'Suggested', other: 'Other…', go: 'Start', skip: 'Skip, start as written', never: 'Don\u2019t ask before big tasks' }
+    : { wait: 'กำลังดูว่ามีอะไรต้องให้คุณเลือกก่อนไหม…', head: 'ขอถามสั้น ๆ ก่อนเริ่มงาน', sub: 'เริ่มแล้วจะทำเองจนจบ ถามคุณกลางทางไม่ได้', rec: 'แนะนำ', other: 'อื่น ๆ…', go: 'เริ่มงาน', skip: 'ข้าม เริ่มตามที่พิมพ์', never: 'ไม่ต้องถามก่อนงานใหญ่อีก' };
+  const keep = [...host.children]; keep.forEach(n => { n.hidden = true; });
+  const box = document.createElement('div'); box.className = 'clar'; box.innerHTML = `<p class="muted clar-wait">${esc(T.wait)}</p>`; host.prepend(box);
+  const done = v => { box.remove(); keep.forEach(n => { n.hidden = false; }); return v; };
+  let qs = [];
+  try { qs = (await api('/clarify', { method: 'POST', body: { kind, text, project_id: o.project_id || null }, signal: AbortSignal.timeout(20e3) }))?.questions || []; } catch { qs = []; }
+  if (!box.isConnected) return null; // ปิดหน้าต่างไประหว่างรอ
+  if (!qs.length) return done(text);
+  box.innerHTML = `<b class="clar-h">${esc(T.head)}</b><p class="muted clar-sub">${esc(T.sub)}</p>
+    ${qs.map((q, i) => `<fieldset class="clar-q"><legend>${esc(q.q)}</legend><div class="clar-opts">${q.options.map((x, j) => `<label class="clar-o"><input type="radio" name="cq${i}" value="${esc(x)}"${j ? '' : ' checked'}><span>${esc(x)}${j ? '' : ` <small>${esc(T.rec)}</small>`}</span></label>`).join('')}<label class="clar-o"><input type="radio" name="cq${i}" value=""><span>${esc(T.other)}</span></label></div><input class="clar-x" data-x="${i}" maxlength="200" hidden aria-label="${esc(q.q)}"></fieldset>`).join('')}
+    <div class="clar-act"><button type="button" class="btn blue" data-cgo>${esc(T.go)}</button><button type="button" class="btn out sm" data-cskip>${esc(T.skip)}</button></div>
+    <label class="clar-never"><input type="checkbox" data-cnever> ${esc(T.never)}</label>`;
+  box.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { const i = r.name.slice(2), x = box.querySelector(`[data-x="${i}"]`); x.hidden = r.value !== '' || !r.checked; if (!x.hidden) x.focus(); });
+  box.querySelector('[data-cgo]').focus();
+  return new Promise(res => {
+    const fin = v => { if (box.querySelector('[data-cnever]')?.checked) { try { localStorage.setItem('clarify', '0'); } catch { /* โหมดส่วนตัว */ } } res(done(v)); };
+    box.querySelector('[data-cskip]').onclick = () => fin(text);
+    box.querySelector('[data-cgo]').onclick = () => fin(clarifyText(text, qs.map((q, i) => { const r = box.querySelector(`[name=cq${i}]:checked`); return { q: q.q, a: r?.value === '' ? box.querySelector(`[data-x="${i}"]`).value.trim() : r?.value || '' }; })));
+    new MutationObserver((_, ob) => { if (!box.isConnected) { ob.disconnect(); res(null); } }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+// เปิดเป็นหน้าต่างของตัวเอง (หน้าที่ไม่มี sheet เปิดอยู่ เช่น Dex)
+function clarifyAsk(kind, text, o = {}) {
+  if (clarifyOff() || text.includes(CLARIFY_MARK)) return Promise.resolve(text);
+  return new Promise(res => sheet(o.en ? 'Before it starts' : 'ก่อนเริ่มงาน', '<div class="sheet-form"></div>', (d, close) => clarifyRun(d.querySelector('.sheet-form'), kind, text, o).then(v => { if (v !== null) close(); res(v); })));
+}
 // ---------- AI ประชุม: เสียง → WAV 16kHz mono ช่วงละ 3 นาที → ส่งทีละช่วง (ถอดทันทีที่เซิร์ฟเวอร์) ----------
 const MEET_RATE = 16000, MEET_SEG_S = 180;
 function meetWav(f32) { // Float32 [-1,1] → WAV PCM16

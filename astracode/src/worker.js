@@ -6,6 +6,7 @@ import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, orig
 import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
+import { clarifyApi } from './clarify.js';
 import { contextApi, estimateApi, modelStatsApi } from './context.js';
 import { abuseApi, recordSignal, signalApi } from './abuse.js';
 import { autoJoinTeam, oauth, totpOk, userRoutes } from './user.js';
@@ -397,6 +398,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path === '/api/model-stats' && M === 'GET') return await modelStatsApi(env);
       if (path === '/api/estimate' && M === 'GET') return await estimateApi(req, env, u);
       if (path === '/api/signal' && M === 'POST') return await signalApi(req, env, u);
+      if (path === '/api/clarify' && M === 'POST') return await clarifyApi(req, env, u);
       if (path === '/api/agent' || path.startsWith('/api/agent/')) return await agentApi(req, env, u, path);
       if (path.startsWith('/api/push/')) return await pushApi(req, env, u, path);
       if ((r = path.match(/^\/api\/roadmap\/(\d+)\/vote$/)) && M === 'POST') { // โหวต/ถอนโหวต 1 คน 1 เสียงต่อข้อ

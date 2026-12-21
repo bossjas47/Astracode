@@ -7039,3 +7039,22 @@ body.dex-gallery{min-height:100vh;color-scheme:light;background:#f6f7fa;color:#1
 .site-apis .row input[type=checkbox] { width: 16px; height: 16px; accent-color: #2364d2; }
 .site-apis .api-write { display: inline-block; border-radius: 99px; padding: 2px 7px; color: #973800; background: #ffead2; }
 .site-apis :is(td,th) { padding: 6px; text-align: left; border-bottom: 1px solid var(--hair); font-size: 13px; }
+
+/* ถามกลับก่อนงานใหญ่ (clarifyRun ใน app.js) */
+.clar { display: flex; flex-direction: column; gap: 14px; }
+.clar-wait { margin: 6px 0; font-size: 14px; }
+.clar-h { font: 600 16px var(--display); }
+.clar-sub { margin: -10px 0 0; font-size: 13px; }
+.clar-q { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.clar-q legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--porcelain); }
+.clar-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.clar-o { position: relative; cursor: pointer; }
+.clar-o input { position: absolute; opacity: 0; pointer-events: none; }
+.clar-o span { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair) inset; font-size: 13.5px; color: var(--ash); }
+.clar-o span small { font-size: 11px; color: var(--slate); }
+.clar-o input:checked + span { background: var(--porcelain); color: var(--on-porcelain); box-shadow: none; }
+.clar-o input:checked + span small { color: var(--on-porcelain); opacity: .6; }
+.clar-o input:focus-visible + span { outline: 2px solid var(--porcelain); outline-offset: 2px; }
+.clar-x { min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--hair); background: transparent; color: var(--porcelain); font: inherit; font-size: 14px; }
+.clar-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.clar-never { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--slate); cursor: pointer; }

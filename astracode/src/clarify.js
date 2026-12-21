@@ -1,0 +1,70 @@
+// ถามกลับก่อนเริ่มงานใหญ่ (Agent เบื้องหลัง / Deep research / งานของ Dex)
+// งานพวกนี้ทำต่อเองตอนผู้ใช้ไม่อยู่และถามกลางทางไม่ได้ ถ้าโจทย์ขาดตัวเลือกที่เปลี่ยนผลงานมาก ให้ถามสั้น ๆ แบบกดเลือกก่อนเริ่ม
+// โมเดลถูกตอบ JSON · พังหรือช้าเกิน = ไม่ถาม (หน้าเว็บเริ่มงานต่อเลย ไม่ขวางผู้ใช้)
+import { allowedModels, json, limited, planOf, usageStatus } from './core.js';
+import { callModel, logUsage } from './ai.js';
+import { getSetting } from './billing.js';
+
+export const CLARIFY_MARK = '[คำตอบก่อนเริ่มงาน]';
+const KINDS = { agent: 'a background coding agent that edits the files of a web project', research: 'a background research agent that searches the web and writes a report', dex: 'a background AI teammate (a "Dex") that works on the task alone' };
+
+export const CLARIFY_SYS = `You review a task before an AI agent starts it in the background. The agent cannot ask the user anything once it starts.
+Decide whether the task is missing a decision that would substantially change the result: scope, audience, style or look, data source, technology, output format, length, or a must-have.
+Return {"questions":[]} when the task is clear enough, when a sensible default obviously exists, or when the task is small.
+Otherwise return 1 to 3 questions. Each question has 2 to 4 short options. Put your recommended default first.
+Never ask about something the task already states. Never ask for secrets, passwords, personal data or permission. Never ask "are you sure".
+Write the questions and options in the same language as the task. Keep each question under 90 characters and each option under 40.
+Reply with JSON only, no prose: {"questions":[{"q":"...","options":["...","..."]}]}`;
+
+const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+// อ่าน JSON จากคำตอบโมเดล (อาจมี <think> หรือ ``` ห่อ) · คืนเฉพาะคำถามที่ใช้ได้ สูงสุด 3 ข้อ
+export function parseQuestions(raw) {
+  const s = String(raw || '').replace(/<think>[\s\S]*?<\/think>/g, ''), a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) return [];
+  let o; try { o = JSON.parse(s.slice(a, b + 1)); } catch { return []; }
+  const out = [];
+  for (const x of Array.isArray(o?.questions) ? o.questions : []) {
+    const q = clip(x?.q, 140), opts = [...new Set((Array.isArray(x?.options) ? x.options : []).map(y => clip(y, 60)).filter(Boolean))].slice(0, 4);
+    if (q.length >= 4 && opts.length >= 2) out.push({ q, options: opts });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+// ไม่ต้องเรียกโมเดล: ตอบไปแล้ว หรือสั้น/ยาวจนไม่ใช่งานที่ควรถาม
+export function skipClarify(text) {
+  const t = String(text || '').trim();
+  return t.length < 10 || t.includes(CLARIFY_MARK);
+}
+
+export function clarifyUser(kind, text, files) {
+  const list = (Array.isArray(files) ? files : []).map(f => clip(f, 120)).filter(Boolean).slice(0, 60);
+  return `Agent: ${KINDS[kind] || KINDS.agent}\n${list.length ? `Files in the project: ${list.join(', ')}\n` : ''}\nTask:\n${String(text).slice(0, 4000)}`;
+}
+
+export async function clarifyApi(req, env, u) {
+  const b = await req.json().catch(() => ({})), text = String(b.text || '').trim(), kind = KINDS[b.kind] ? b.kind : 'agent';
+  if (skipClarify(text) || (await getSetting(env, 'clarify_on')) === '0') return json({ questions: [] });
+  const plan = await planOf(env, u), st = await usageStatus(env, u, plan);
+  if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ questions: [] }); // ลิมิตเต็ม: ไม่ถาม ให้ endpoint ของงานจริงตอบเรื่องลิมิตเอง
+  if (await limited(env, 'clarify:' + u.id, 40, 3600e3)) return json({ questions: [] });
+  const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'clarify_model'));
+  const pick = ms.find(x => x.id === set) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
+  if (!pick) return json({ questions: [] });
+  const m = await env.DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first(); if (!m) return json({ questions: [] });
+  let files = [];
+  if (kind === 'agent' && +b.project_id) files = (await env.DB.prepare('SELECT f.path FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.project_id=? AND p.user_id=? ORDER BY f.path LIMIT 60').bind(+b.project_id, u.id).all().catch(() => ({ results: [] }))).results.map(r => r.path);
+  let out = '', us = null;
+  try {
+    for await (const e of callModel(env, m, [{ role: 'user', content: clarifyUser(kind, text, files) }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, maxTokens: 600, userId: u.id, signal: AbortSignal.timeout(14e3), system: CLARIFY_SYS })) { if (e.t) out += e.t; if (e.usage) us = e.usage; }
+  } catch { return json({ questions: [] }); }
+  finally { if (us) await logUsage(env, u.id, m, us, { plan }).catch(() => {}); }
+  return json({ questions: parseQuestions(out) });
+}
+
+// ใช้ได้ทั้งหน้าเว็บและเทสต์: รวมคำตอบเป็นข้อความต่อท้ายคำสั่งงาน
+export function withAnswers(text, answers) {
+  const rows = (Array.isArray(answers) ? answers : []).filter(a => a && clip(a.a, 300)).map(a => `- ${clip(a.q, 140)}: ${clip(a.a, 300)}`);
+  return rows.length ? `${String(text).trim()}\n\n${CLARIFY_MARK}\n${rows.join('\n')}` : String(text).trim();
+}

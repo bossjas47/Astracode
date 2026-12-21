@@ -1191,8 +1191,8 @@ async function bgAgentSheet() {
       ${jobs.filter(j => !agBusy(j)).slice(0, 4).map(j => `<div class="mem tm" style="display:block"><b>${AG_LABEL[j.status] || j.status}</b> · ${j.rounds} รอบ${agUsed(j)} · ${when(j.created_at)}<br><small class="muted">${esc(j.prompt.slice(0, 100))}</small>${j.summary ? `<br><small>${esc(j.summary.slice(0, 220))}</small>` : ''}${j.chat_id ? ` <a href="/chat?id=${j.chat_id}">ดูรายละเอียด</a>` : ''}${['stopped', 'limit', 'timeout', 'failed'].includes(j.status) && !busy && j.role !== 'research' ? ` <button type="button" class="btn out sm" data-agres="${j.id}">ทำต่อจากที่หยุด</button>` : ''}</div>`).join('')}
     </div>`;
     box.querySelector('#agg')?.addEventListener('click', async e => {
-      const prompt = box.querySelector('#agp').value.trim(); if (prompt.length < 10) return toast('อธิบายงานให้ละเอียดขึ้นอีกหน่อย', 'bad');
-      e.target.disabled = true; if (box.querySelector('#agpush')?.checked) pushState().then(on => on || enablePush()).catch(x => toast(x.message, 'bad')); await saveNow();
+      const typed = box.querySelector('#agp').value.trim(); if (typed.length < 10) return toast('อธิบายงานให้ละเอียดขึ้นอีกหน่อย', 'bad');
+      e.target.disabled = true; const prompt = (await clarifyRun(box.querySelector('.sheet-form'), 'agent', typed, { project_id: IDE.pid }))?.slice(0, 4000); if (prompt == null) { e.target.disabled = false; return; } if (box.querySelector('#agpush')?.checked) pushState().then(on => on || enablePush()).catch(x => toast(x.message, 'bad')); await saveNow();
       const team = box.querySelector('#agteam')?.checked;
       try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: $('#ceffort')?.value || '', prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
     });
