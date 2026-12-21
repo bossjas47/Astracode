@@ -55,7 +55,9 @@ export async function resolvePublic(host, opt = {}) {
 export async function publicFetch(env, url, init = {}, opt = {}) {
   const u = publicUrl(url); if (!u) throw new Error('Blocked address');
   await resolvePublic(u.hostname, opt);
-  const send = opt.fetch || (env?.DEX_EGRESS?.fetch ? env.DEX_EGRESS.fetch.bind(env.DEX_EGRESS) : (a, b) => fetch(a, b));
+  // ร้านจำลองของเดโม่ (demo-shop/) อยู่ใต้ route ของ Kyber เอง: เรียกจาก Worker นี้ต้องผ่าน service binding ไม่งั้น Cloudflare ตอบ 522
+  const demo = u.hostname === 'bakery-api.panderx.xyz' && env?.DEMO_SHOP?.fetch ? (a, b) => env.DEMO_SHOP.fetch(new Request(a, b)) : null;
+  const send = opt.fetch || demo || (env?.DEX_EGRESS?.fetch ? env.DEX_EGRESS.fetch.bind(env.DEX_EGRESS) : (a, b) => fetch(a, b));
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(new Error('timeout')), opt.timeoutMs || 10e3);
   try {
     const r = await send(u.href, { method: init.method || 'GET', headers: init.headers || {}, body: init.body, redirect: 'manual', signal: ac.signal });
