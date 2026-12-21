@@ -18,9 +18,10 @@ async function fixture(t, slack = false) {
   const schema = { type: 'object', properties: { channel: { type: 'string' }, text: { type: 'string' } }, required: ['channel','text'] };
   const tools = [{ name: 'post_message', ro: true, inputSchema: schema }, { name: 'hidden', ro: true, inputSchema: {} }];
   db.prepare('INSERT INTO mcp_servers(user_id,name,url,tools_json,created_at,connector,token_enc) VALUES (?,?,?,?,1,?,?)')
-    .run(uid,'Messages',slack ? 'https://mcp.slack.com/mcp' : 'https://tools.example',JSON.stringify(tools),slack ? 'slack' : null,slack ? await seal(app.env,crypto.randomUUID()) : null);
+    .run(uid,'Messages',slack ? 'https://mcp.slack.com/mcp' : 'https://tools.example.com',JSON.stringify(tools),slack ? 'slack' : null,slack ? await seal(app.env,crypto.randomUUID()) : null);
   const state = { writes: [], inputs: [], private: true, channel: 'C42', team: 'T1' };
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (String(url).startsWith('https://cloudflare-dns.com/')) return Response.json({ Answer: [{ type: 1, data: '93.184.216.34' }] });
     if (String(url).startsWith('https://slack.com/api/')) {
       const channel = { id: 'C42', name: 'alerts', is_shared: false, is_private: state.private };
       return Response.json({ ok: true, team_id: state.team, user_id: 'U1', channel, channels: [channel] });

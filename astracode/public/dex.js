@@ -302,6 +302,19 @@ a.pill{display:inline-flex;text-decoration:none}
 .seg{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:18px 0 6px;scrollbar-width:none}
 .seg button{flex:none;border-radius:9px 9px 0 0;padding:9px 12px;font-weight:500;color:var(--muted);border-bottom:2px solid transparent}
 .seg .chosen{color:var(--ink);border-bottom-color:var(--accent);background:none}
+#studioConnections{overflow-wrap:anywhere}
+#studioConnections .connIcon{display:grid;place-items:center;border-radius:10px;width:32px;height:32px;color:white}
+#studioConnections summary{cursor:pointer;margin-top:10px;font-size:13px;color:var(--muted)}
+#studioConnections [role=switch]{appearance:none;width:38px;height:22px;cursor:pointer;border-radius:20px;background:var(--line-hi);padding:3px}
+#studioConnections [role=switch]:before{content:"";display:block;width:16px;height:16px;background:white;border-radius:50%}
+#studioConnections [role=switch]:checked{background:var(--green)}
+#studioConnections [role=switch]:checked:before{transform:translateX(16px)}
+.connTool{flex-wrap:wrap;margin-top:10px;font-size:13px}
+.connTool .grow{min-width:120px}
+.connTool small{display:inline-block;background:var(--wash);padding:2px 6px;border-radius:6px}
+.connPerm{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px}
+.connPerm button{font-size:12px;padding:7px;border-radius:9px}
+.connPerm [aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .studio .pair:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
 .tick{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-weight:500;cursor:pointer}
 .tick input{margin-top:3px;flex:none}
@@ -538,6 +551,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
     html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]());
     if (pageV === 'spending') loadCosts();
+    if ($w('#studioConnections')) studioConnections($w('#studioConnections'));
     if ($w('#studioKeys') && S.keys && S.apis) studioKeys($w('#studioKeys'));
     if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab))) {
       html('#dock', pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer());
@@ -1197,14 +1211,14 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
 
   let S = null;
   async function studioLoad(id, sec = 'behavior') {
-    try { const r = await api('/dex/' + id + '/studio'); S = { id, rev: r.rev, c: r.config, sec: '', once: null, test: null, preview: null }; }
+    try { const r = await api('/dex/' + id + '/studio'); S = { id, rev: r.rev, c: { ...r.config, connectors: r.autoConnectors ?? r.config.connectors }, sec: '', once: null, test: null, preview: null }; }
     catch (x) { toast(studioErr(x), 'bad'); return show({ cur: id }); }
     return studioSec(sec);
   }
   async function studioSec(sec) {
     const id = S.id; S.sec = sec;
     try {
-      if (sec === 'tools') [S.apis, S.lib, S.keys] = await Promise.all([api('/dex/apis').then(r => r.apis), api('/dex/library').catch(() => ({ skills: [], connectors: [] })), api('/dex/vault').then(r => r.keys)]);
+      if (sec === 'tools') [S.apis, S.lib, S.keys] = await Promise.all([api('/dex/apis').then(r => r.apis), api('/dex/library').catch(() => null), api('/dex/vault').then(r => r.keys)]);
       if (sec === 'memory') [S.notes, S.decisions] = await Promise.all([api(`/dex/${id}/memory`).then(r => r.items), api(`/dex/${id}/decisions`).then(r => r.items).catch(() => [])]);
       if (sec === 'triggers') [S.hook, S.subs, S.dels] = await Promise.all([api(`/dex/${id}/hook`), api(`/dex/${id}/subscriptions`), api(`/dex/${id}/deliveries`).then(r => r.deliveries).catch(() => [])]);
       if (sec === 'versions') S.versions = (await api(`/dex/${id}/versions`)).items;
@@ -1244,16 +1258,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function sTools(c) {
     const lib = S.lib || { skills: [], connectors: [] }, apis = S.apis || [];
-    const conn = (lib.connectors || []).map(s => chk('conn', s.id, c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length + ' tools')).join('');
     const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
     const apiRows = apis.filter(a => a.status !== 'draft').map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
     const pv = S.apiPreview;
     return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}
-      <h2>Connected apps</h2>${conn || empty(L4('ยังไม่มีแอปที่เชื่อม', 'No connected apps yet.') + ' <a class="accent" href="/chat?connectors=1">Connect an app</a>')}
+      <h2>This Dex can use</h2><div id="dexAccess">${dexAccess(lib, c)}</div>
       <h2>Skills</h2>${skills || empty('No skills yet.')}
       <h2>Your APIs</h2><p class="small">${L4('อ่านข้อมูลได้ทันที คำขอที่แก้หรือส่งข้อมูลต้องให้คุณอนุมัติทุกครั้ง', 'Reads run right away. Calls that change or send data wait for your approval every time.')} Up to 5 per Dex.</p>${apiRows || empty('No APIs imported yet.')}
       <div class="actions sticky"><button class="primary">Save tools</button></div></form>
       <div class="actions">${btn('cdocs', 'plug', 'Connect from docs')}${apis.filter(a => a.status === 'draft' && a.dex_id === S.id).map(a => btn('creview:' + a.id, '', 'Review · ' + esc(a.name))).join('')}</div>
+      <section class="card" id="studioConnections"></section>
       <section class="card" id="studioKeys"></section>
       <details class="card" ${pv ? 'open' : ''}><summary><b>Import an API</b> · OpenAPI 3.0 or 3.1 JSON</summary><form id="sapi" class="studio">
         <label>Spec (JSON)<textarea name="spec" rows="6" placeholder='{"openapi":"3.1.0", ...}' required>${esc(S.apiSpec || '')}</textarea></label><label>Server URL (if the spec has more than one)<input name="origin" type="url" placeholder="https://api.example.com" value="${esc(S.apiOrigin || '')}"></label>
@@ -1427,6 +1441,80 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     addKey($w('#keyEntry'), row => { if (row) strip(); });
     remove.onclick = () => { strip(); close(); };
     cancel.onclick = close;
+  }
+  function dexAccess(lib, c, checks) {
+    return (lib.connectors || []).map(s => chk('conn', s.id, checks?.get(s.id) ?? c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length + ' tools')).join('') || empty('Add or enable a connection below to use its tools.');
+  }
+  function studioConnections(host) {
+    const state = S;
+    const badge = s => /^#[0-9a-f]{6}$/i.test(s.icon) ? `<b class="connIcon" style="background:${s.icon}">${esc(s.name.slice(0,1))}</b>` : icon('plug');
+    const choices = [['allow','Allow'],['ask','Ask first'],['deny','Never']];
+    async function refresh(initial = false) {
+      const [data, lib] = await Promise.all([api('/connectors?studio=1'), initial && state.lib ? state.lib : api('/dex/library')]);
+      if (state !== S || !host.isConnected) return;
+      if (!state.lib) { state.lib = lib; return render(true); }
+      const checks = new Map([...$w('#dexAccess').querySelectorAll('input')].map(x => [+x.value,x.checked]));
+      state.lib = lib;
+      html('#dexAccess', dexAccess(lib, state.c, checks));
+      const open = new Set([...host.querySelectorAll('details[open]')].map(x => x.dataset.id));
+      const rows = data.mine.filter(s => !s.global);
+      host.innerHTML = '<div class="row"><h2 class="grow">Connections</h2>' + btn('addconn','plus','Add connection','pill') + '</div><p class="small">Switches and tool permissions apply across your account. Dex rules can still require approval.</p><div class="directory"></div>' +
+        rows.map(s => `<div class="item"><div class="row">${badge(s)}<div class="grow"><b>${esc(s.name)}</b><small>${esc(s.host)} · ${!s.enabled ? 'Disabled' : s.status === 'ok' ? 'Connected' : 'Needs attention'}${s.has_token ? ' · Saved' + (s.credential_hint ? ' · ends with …' + esc(s.credential_hint) : '') : ''}</small></div>
+          <input role="switch" aria-label="Enable ${esc(s.name)}" type="checkbox" ${s.enabled ? 'checked' : ''}></div>
+          <details data-id="${s.id}" ${open.has(String(s.id)) ? 'open' : ''}><summary>${s.tools.length} tools</summary>${s.tools.map(t => `<div class="row connTool"><span class="grow">${esc(t.name)} ${t.ro ? '' : '<small>changes data</small>'}</span><div class="connPerm" role="group" aria-label="${esc(t.name)}">${choices.map(([k,label]) => `<button type="button" value="${k}" aria-pressed="${t.perm === k}">${label}</button>`).join('')}</div></div>`).join('')}</details></div>`).join('');
+      host.querySelectorAll('.item').forEach((line,i) => {
+        const s = rows[i], toggle = line.querySelector('input');
+        const patch = async body => {
+          host.inert = true;
+          try { await api('/connectors/mine/' + s.id, { method: 'PATCH', body }); await refresh(); }
+          catch { toggle.checked = s.enabled; toast('Could not update connections. Reload to check.', 'bad'); }
+          finally { host.inert = false; }
+        };
+        toggle.onchange = () => patch({ enabled: toggle.checked });
+        line.querySelectorAll('.connPerm').forEach((group,j) => {
+          for (const b of group.children) b.onclick = () => patch({ perms: { [s.tools[j].name]: b.value } });
+        });
+      });
+      const dir = host.querySelector('.directory');
+      host.querySelector('button').onclick = async () => {
+        if (dir.childElementCount) return dir.replaceChildren();
+        try { if (!window.connectorPopup) await import('/connectors-ui.js'); }
+        catch { return toast('Could not load connections.', 'bad'); }
+        const entries = [{ name: 'Custom MCP server', auth: 'custom' }, ...data.directory];
+        dir.innerHTML = '<p class="small">New connections are also available in chat. Select them above and save tools for this Dex.</p>' + entries.map(c => {
+          const custom = c.auth === 'custom', token = c.auth === 'token' || (c.auth === 'github' && !data.github);
+          return `<form class="studio item"><div class="row">${badge(c)}<b class="grow">${esc(c.name)}</b><button class="pill" ${c.auth === 'google' && !data.google ? 'disabled' : ''}>${c.auth === 'google' && !data.google ? 'Unavailable' : 'Connect'}</button></div>
+            ${custom || c.auth === 'url' ? '<label>Public MCP URL<input name="url" type="url" placeholder="https://example.com/mcp" autocomplete="off" required></label>' : ''}
+            ${custom || token ? `<label>Bearer token${custom ? ' (optional)' : ''}<input type="password" name="token" autocomplete="off" spellcheck="false" ${token ? 'required' : ''}></label>` : ''}</form>`;
+        }).join('');
+        dir.querySelectorAll('form').forEach((f,i) => {
+          f.onsubmit = async e => {
+            e.preventDefault(); e.stopPropagation(); // ไม่ส่ง token ไปตัวจัดการฟอร์มรวม
+            const c = entries[i], go = f.querySelector('button'), popup = q => window.connectorPopup('/api/connectors/go?studio=1&' + new URLSearchParams(q));
+            go.disabled = true;
+            try {
+              let result;
+              if (['google','oauth'].includes(c.auth)) result = await popup({ slug: c.slug });
+              else {
+                const url = f.elements.url?.value.trim(), github = c.auth === 'github' && !data.github;
+                const path = '/connectors/' + (c.slug ? 'add/' + encodeURIComponent(c.slug) : 'custom') + '?studio=1';
+                const request = api(github ? '/github' : path, { method: github ? 'PUT' : 'POST', body: { url, token: f.elements.token?.value.trim() } });
+                f.reset();
+                result = await request;
+                if (github) result = await api(path, { method: 'POST', body: {} });
+                if (result.oauth) result = await popup({ url });
+              }
+              if (!result) return;
+              if (!result.ok) throw new Error();
+              await refresh(); toast('Connected');
+            } catch { toast('Could not connect. Check your details and try again.', 'bad'); }
+            finally { go.disabled = false; }
+          };
+        });
+      };
+    }
+    host.textContent = 'Loading connections…';
+    refresh(true).catch(() => { host.innerHTML = btn('retryconn','','Retry loading connections'); host.querySelector('button').onclick = () => studioConnections(host); });
   }
   function studioKeys(host) {
     const list = S.keys, apis = S.apis;
@@ -1622,8 +1710,11 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (f.id === 'sbeh') { const sb = f.querySelector('button.primary'); sb.disabled = true;
       const patch = { custom: v.custom, personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, subagents: +v.subagents, subEffort: v.subEffort || null, budget: +v.budget, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro };
       await studioSave(patch); sb.disabled = false; return; }
-    if (f.id === 'stools') { const fd = new FormData(f), lib = S.lib || { connectors: [] };
-      const connectors = fd.getAll('conn').map(Number).map(id => S.c.connectors.find(x => x.id === id) || { id, tools: lib.connectors.find(x => x.id === id)?.tools || [] });
+    if (f.id === 'stools') {
+      if (!S.lib) return toast('Reload Tools and APIs before saving.', 'bad');
+      const fd = new FormData(f), lib = S.lib;
+      const connectors = fd.getAll('conn').map(Number).map(id => { const tools = lib.connectors.find(x => x.id === id)?.tools || []; return { id, tools: S.c.connectors.find(x => x.id === id)?.tools.filter(t => tools.includes(t)) ?? tools }; });
+      if (connectors.length > 10) return toast('Pick up to 10 connections for one Dex.', 'bad');
       const api0 = fd.getAll('api').map(Number); if (api0.length > 5) return toast('Pick up to 5 APIs for one Dex.', 'bad');
       return studioSave({ tools: fd.getAll('tool'), connectors, skills: fd.getAll('skill'), api: api0 }, 'Tools saved'); }
     if (f.id === 'sapi') { const go = e.submitter?.value || 'preview', sb = e.submitter; if (sb) sb.disabled = true; S.apiSpec = v.spec; S.apiOrigin = v.origin;

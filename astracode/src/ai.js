@@ -1637,13 +1637,13 @@ export function isSafeMcpUrl(raw) {
   if (/^\d+$/.test(h) || h.includes(':')) return null;
   return u.href;
 }
-export async function mcpRpc(url, token, method, params = {}, sessionId = null, notifyOnly = false) {
+export async function mcpRpc(url, token, method, params = {}, sessionId = null, notifyOnly = false, send = fetch) {
   const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'Kyber-MCP/1.0' };
   if (token) headers.authorization = 'Bearer ' + token;
   if (sessionId) headers['mcp-session-id'] = sessionId;
   const id = notifyOnly ? undefined : Math.floor(Math.random() * 1e9);
   const body = notifyOnly ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params };
-  const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(method === 'tools/call' ? 60000 : 10000) }); // เครื่องมือที่ค้นหรือสร้างไฟล์ใช้เกิน 10 วินาทีได้ (เดิมถูกตัดทิ้ง)
+  const r = await send(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(method === 'tools/call' ? 60000 : 10000) }); // เครื่องมือที่ค้นหรือสร้างไฟล์ใช้เกิน 10 วินาทีได้ (เดิมถูกตัดทิ้ง)
   const sid = r.headers.get('mcp-session-id') || sessionId;
   if (notifyOnly) return { data: null, sessionId: sid };
   if (!r.ok) throw Object.assign(userErr(r.status === 401 || r.status === 403 ? 'ต้องเชื่อมต่อใหม่ (สิทธิ์หมดอายุหรือถูกถอน)' : `MCP ตอบกลับ HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 150)}`, 502), { http: r.status, auth: r.headers.get('www-authenticate') || '' });
@@ -1666,11 +1666,11 @@ export async function mcpRpc(url, token, method, params = {}, sessionId = null, 
 }
 // ชื่อเครื่องมือที่ดูเป็นการอ่าน (ใช้เมื่อเซิร์ฟเวอร์ไม่ได้บอก readOnlyHint)
 export const READ_NAME = /^(get|list|search|read|fetch|find|query|lookup|describe|view|show|retrieve|count|check|resolve|ask|explain)(?:[_-]|[A-Z]|$)|(?:[_-])(get|list|search|read|fetch|find|query|lookup|view|retrieve)(?:[_-]|$)/i;
-export async function mcpSync(url, token) {
+export async function mcpSync(url, token, send) {
   if (url === GOOGLE_URL) return GOOGLE_TOOLS;
-  const init = await mcpRpc(url, token, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } });
-  await mcpRpc(url, token, 'notifications/initialized', {}, init.sessionId, true).catch(() => {});
-  const res = await mcpRpc(url, token, 'tools/list', {}, init.sessionId);
+  const init = await mcpRpc(url, token, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } }, null, false, send);
+  await mcpRpc(url, token, 'notifications/initialized', {}, init.sessionId, true, send).catch(() => {});
+  const res = await mcpRpc(url, token, 'tools/list', {}, init.sessionId, false, send);
   const tools = (res.data?.tools || []).slice(0, 40).map(t => ({
     name: String(t.name || '').slice(0, 60),
     description: String(t.description || '').slice(0, 300),
@@ -1679,11 +1679,11 @@ export async function mcpSync(url, token) {
   })).filter(t => t.name);
   return tools;
 }
-export async function mcpCall(url, token, name, args, env) {
+export async function mcpCall(url, token, name, args, env, send) {
   if (url === GOOGLE_URL) return String(await googleCall(env, token, name, args || {})).slice(0, 12000); // เชื่อม Google แบบปุ่มเดียว: เรียกตรงในเซิร์ฟเวอร์
-  const init = await mcpRpc(url, token, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } });
-  await mcpRpc(url, token, 'notifications/initialized', {}, init.sessionId, true).catch(() => {});
-  const res = await mcpRpc(url, token, 'tools/call', { name, arguments: args || {} }, init.sessionId);
+  const init = await mcpRpc(url, token, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } }, null, false, send);
+  await mcpRpc(url, token, 'notifications/initialized', {}, init.sessionId, true, send).catch(() => {});
+  const res = await mcpRpc(url, token, 'tools/call', { name, arguments: args || {} }, init.sessionId, false, send);
   const c = res.data?.content;
   const txt = Array.isArray(c) ? c.map(x => x?.type === 'text' ? x.text : JSON.stringify(x)).join('\n') : JSON.stringify(res.data ?? '');
   return String(txt || '(ไม่มีผลลัพธ์)').slice(0, 12000);

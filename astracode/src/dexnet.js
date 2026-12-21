@@ -62,6 +62,7 @@ export async function publicFetch(env, url, init = {}, opt = {}) {
   try {
     const r = await send(u.href, { method: init.method || 'GET', headers: init.headers || {}, body: init.body, redirect: 'manual', signal: ac.signal });
     if (r.status >= 300 && r.status < 400) { await r.body?.cancel?.().catch(() => {}); throw new Error('The API answered with a redirect, which is not followed'); }
+    opt.onHeaders?.(r.headers);
     const max = opt.maxBytes || 256 * 1024, rd = r.body?.getReader?.(), parts = []; let n = 0, cut = false;
     if (rd) for (;;) {
       const { done, value } = await rd.read(); if (done) break;
