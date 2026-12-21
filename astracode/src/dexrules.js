@@ -3,6 +3,7 @@ import { err, json, planOf, schemaOnce } from './core.js';
 import { bounded, digest, fail } from './dexassets.js';
 import { ensureCreative, read } from './dexcreative.js';
 import { dexAllowed, stepUpdate } from './dex.js';
+import { connectorFetch } from './dexconn.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 
@@ -147,7 +148,7 @@ export async function dispatchConnector(env, ctx, cid, original, raw) {
   const r = await recordDecision(env, ctx, p, meta, args, resource, () => askApproval(env, ctx.uid, cid, live, args, true));
   if (r.effect !== 'allow') return r;
   let result, status = 'done';
-  try { result = String(await connCall(env, live.sv, live.name, args, false)).slice(0, 20000); }
+  try { result = String(await connCall(env, live.sv, live.name, args, false, connectorFetch(env))).slice(0, 20000); }
   catch { status = 'failed'; result = 'Connector failed'; }
   await env.DB.batch([
     env.DB.prepare('UPDATE dex_decisions SET status=? WHERE user_id=? AND id=?').bind(status, ctx.uid, r.id),
@@ -209,7 +210,7 @@ export async function settleApproval(env, u, a, decision) {
   ]);
   if (!claim.results.length) return err('Already claimed', 409);
   if (live) {
-    try { result = String(await connCall(env, live.sv, a.tool, args, false)).slice(0, 20000); status = 'done'; }
+    try { result = String(await connCall(env, live.sv, a.tool, args, false, connectorFetch(env))).slice(0, 20000); status = 'done'; }
     catch { status = 'failed'; result = 'Connector failed'; }
   }
   await finish(env, row, status, result);

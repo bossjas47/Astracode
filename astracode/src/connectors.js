@@ -4,6 +4,7 @@
 import { err, json, rand, same, userErr } from './core.js';
 import { seal, unseal } from './projects.js';
 import { isSafeMcpUrl, mcpSync, mcpCall, READ_NAME } from './ai.js';
+import { connectionAddress, connectorFetch } from './dexconn.js';
 import { GOOGLE_URL } from './google.js';
 import { getSettings, origin } from './billing.js';
 
@@ -51,9 +52,9 @@ export const ensureConnectors = env => ready ||= (async () => {
 
 // ---------- token ของการเชื่อม: OAuth (ต่ออายุเอง) หรือ token ที่วางไว้ ----------
 const form = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== ''));
-async function tokenReq(endpoint, params, secret) {
+async function tokenReq(endpoint, params, secret, send = fetch) {
   if (!isSafeMcpUrl(endpoint)) throw userErr('ที่อยู่ขอ token ไม่ปลอดภัย');
-  const r = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ ...params, client_secret: secret || undefined }), redirect: 'manual', signal: AbortSignal.timeout(12000) });
+  const r = await send(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ ...params, client_secret: secret || undefined }), redirect: 'manual', signal: AbortSignal.timeout(12000) });
   const txt = await r.text(); let d; try { d = JSON.parse(txt); } catch { d = Object.fromEntries(new URLSearchParams(txt)); } // บางเจ้า (เช่น GitHub) ตอบเป็น form
   if (!r.ok || !d.access_token) throw Object.assign(userErr(d.error_description || d.error || `ขอ token ไม่สำเร็จ (HTTP ${r.status})`, 502), { grant: d.error });
   return d;
@@ -66,7 +67,7 @@ export async function connToken(env, sv, force = false) {
     if (!force && o.access && (!o.exp || o.exp > Date.now() + 60e3)) return o.access;
     if (!o.refresh) { await env.DB.prepare("UPDATE mcp_servers SET last_error='ต้องเชื่อมต่อใหม่' WHERE id=?").bind(sv.id).run(); throw userErr('การเชื่อมต่อหมดอายุ เปิดตั้งค่า → Connectors แล้วกดเชื่อมใหม่', 401); }
     try {
-      const d = await tokenReq(o.token_endpoint, { grant_type: 'refresh_token', refresh_token: o.refresh, client_id: o.client_id, resource: o.resource }, o.secret);
+      const d = await tokenReq(o.token_endpoint, { grant_type: 'refresh_token', refresh_token: o.refresh, client_id: o.client_id, resource: o.resource }, o.secret, o.studio ? connectorFetch(env) : fetch);
       Object.assign(o, { access: d.access_token, refresh: d.refresh_token || o.refresh, exp: d.expires_in ? Date.now() + d.expires_in * 1000 : null });
       await saveOauth(env, sv.id, o); return o.access;
     } catch (e) {
@@ -77,16 +78,16 @@ export async function connToken(env, sv, force = false) {
   return sv.token_enc ? await unseal(env, sv.token_enc).catch(() => null) : null;
 }
 // เรียกเครื่องมือ: token หมดอายุกลางทาง (401) → ต่ออายุแล้วลองอีกครั้งเดียว
-export async function connCall(env, sv, name, args, retryAuth = true) {
+export async function connCall(env, sv, name, args, retryAuth = true, send) {
   // สถานะการเชื่อมต่อ: เรียกล้มเพราะเซิร์ฟเวอร์/สิทธิ์ = บันทึก last_error (หน้าแชตเตือน + หน้า Connectors มีปุ่มเชื่อมใหม่) · สำเร็จ = ล้างสถานะ
   const mark = msg => env.DB.prepare('UPDATE mcp_servers SET last_error=? WHERE id=?').bind(msg ? String(msg).slice(0, 200) : null, sv.id).run().catch(() => {});
   try {
     let tok = await connToken(env, sv), out;
-    try { out = await mcpCall(sv.url, tok, name, args, env); }
+    try { out = await mcpCall(sv.url, tok, name, args, env, send); }
     catch (e) {
       if (!(retryAuth && e.http === 401 && sv.oauth_enc)) throw e;
       const fresh = await env.DB.prepare('SELECT * FROM mcp_servers WHERE id=?').bind(sv.id).first();
-      tok = await connToken(env, fresh, true); out = await mcpCall(sv.url, tok, name, args, env);
+      tok = await connToken(env, fresh, true); out = await mcpCall(sv.url, tok, name, args, env, send);
     }
     if (sv.last_error) await mark(null);
     return out;
@@ -99,19 +100,19 @@ export async function connCall(env, sv, name, args, retryAuth = true) {
 const connSync = async (env, sv) => mcpSync(sv.url, await connToken(env, sv));
 
 // ---------- ค้นหา OAuth ของ MCP server (MCP Authorization spec) ----------
-const getJson = async u => { if (!isSafeMcpUrl(u)) return null; const r = await fetch(u, { headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
+const getJson = async (u, send) => { if (!isSafeMcpUrl(u)) return null; const r = await send(u, { headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
 const wellKnown = (base, name) => { const u = new URL(base), p = u.pathname.replace(/\/$/, ''); return [...(p ? [`${u.origin}/.well-known/${name}${p}`] : []), `${u.origin}/.well-known/${name}`]; };
-export async function discover(url) {
+export async function discover(url, send = fetch) {
   // 1) ถามเซิร์ฟเวอร์ตรงๆ: 401 + WWW-Authenticate บอกที่อยู่ข้อมูล protected resource
   let meta = null, hint = null;
-  const probe = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } } }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
+  const probe = await send(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Kyber', version: '1.0.0' } } }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
   if (probe && probe.ok) return { open: true }; // ไม่ต้องล็อกอิน
   const wa = probe?.headers.get('www-authenticate') || '';
   hint = wa.match(/resource_metadata="([^"]+)"/i)?.[1] || null;
-  for (const u of [hint, ...wellKnown(url, 'oauth-protected-resource')].filter(Boolean)) if ((meta = await getJson(u))) break;
+  for (const u of [hint, ...wellKnown(url, 'oauth-protected-resource')].filter(Boolean)) if ((meta = await getJson(u, send))) break;
   const issuer = meta?.authorization_servers?.[0] || new URL(url).origin; // spec เก่า (2025-03-26): auth server อยู่ที่ origin เดียวกับ MCP
   let as = null;
-  for (const u of [...wellKnown(issuer, 'oauth-authorization-server'), ...wellKnown(issuer, 'openid-configuration')]) if ((as = await getJson(u))) break;
+  for (const u of [...wellKnown(issuer, 'oauth-authorization-server'), ...wellKnown(issuer, 'openid-configuration')]) if ((as = await getJson(u, send))) break;
   if (!as) { const o = new URL(issuer).origin; as = { issuer: o, authorization_endpoint: o + '/authorize', token_endpoint: o + '/token', registration_endpoint: o + '/register', guessed: true }; }
   if (!as.authorization_endpoint || !as.token_endpoint) throw userErr('ผู้ให้บริการนี้ไม่ได้บอกวิธีล็อกอิน (OAuth) ไว้ ลองวาง token แทน');
   for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) if (as[k] && !isSafeMcpUrl(as[k])) throw userErr('ที่อยู่ล็อกอินของผู้ให้บริการไม่ปลอดภัย');
@@ -119,12 +120,12 @@ export async function discover(url) {
   return { resource: meta?.resource || url, issuer: own ? as.issuer : issuer, as, scope: (meta?.scopes_supported || []).join(' ') || '' };
 }
 // ลงทะเบียนแอปกับ auth server ครั้งเดียวต่อผู้ให้บริการ (Dynamic Client Registration) แล้วใช้ซ้ำทุกผู้ใช้
-async function clientFor(env, d, redirect, conn) {
+async function clientFor(env, d, redirect, conn, send = fetch) {
   if (conn?.client_id) return { id: conn.client_id, secret: conn.client_secret_enc ? await unseal(env, conn.client_secret_enc) : null };
   const key = d.issuer || d.as.token_endpoint, hit = await env.DB.prepare('SELECT * FROM oauth_clients WHERE issuer=? AND redirect=?').bind(key, redirect).first();
   if (hit) return { id: hit.client_id, secret: hit.client_secret_enc ? await unseal(env, hit.client_secret_enc) : null };
   if (!d.as.registration_endpoint) throw userErr('ผู้ให้บริการนี้ไม่เปิดให้แอปลงทะเบียนเอง ให้แอดมินใส่ Client ID ในหลังบ้าน หรือวาง token แทน');
-  const r = await fetch(d.as.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ client_name: 'Kyber', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_uri: new URL(redirect).origin }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
+  const r = await send(d.as.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ client_name: 'Kyber', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_uri: new URL(redirect).origin }), redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(() => null);
   const c = r?.ok ? await r.json().catch(() => null) : null;
   if (!c?.client_id) throw userErr(`ลงทะเบียนแอปกับผู้ให้บริการไม่สำเร็จ${r ? ` (HTTP ${r.status})` : ''} ลองใหม่ภายหลัง หรือวาง token แทน`, 502);
   await env.DB.prepare('INSERT OR REPLACE INTO oauth_clients (issuer,redirect,client_id,client_secret_enc,created_at) VALUES (?,?,?,?,?)').bind(key, redirect, c.client_id, c.client_secret ? await seal(env, c.client_secret) : null, Date.now()).run();
@@ -137,33 +138,36 @@ const parseTools = sv => { try { return JSON.parse(sv.tools_json || '[]'); } cat
 const parsePerms = sv => { try { return JSON.parse(sv.perms_json || '{}') || {}; } catch { return {}; } };
 // สิทธิ์ของเครื่องมือ: ผู้ใช้ตั้งเอง > ค่าเริ่มต้น = allow ทุกเครื่องมือ (AI ใช้ได้เต็มที่ไม่ต้องกดอนุญาต) · ตั้งเป็นถามก่อน/ห้ามใช้รายเครื่องมือได้
 export const permOf = (sv, t, perms = parsePerms(sv)) => perms[t.name] || ((t.ro ?? READ_NAME.test(String(t.name || ''))) ? 'allow' : 'ask'); // เครื่องมือที่แก้/ส่งข้อมูลออก ต้องให้ผู้ใช้กดอนุญาต: ข้อความจากเว็บหรืออีเมลสั่ง AI ได้
-const rowOut = (sv, dir) => {
-  const perms = parsePerms(sv), tools = parseTools(sv).map(t => ({ name: t.name, description: t.description || '', perm: permOf(sv, t, perms) }));
+const rowOut = (sv, dir, studio) => {
+  const perms = parsePerms(sv), tools = parseTools(sv).map(t => ({ name: t.name, description: t.description || '', ro: t.ro ?? READ_NAME.test(t.name), perm: permOf(sv, t, perms) }));
   const c = dir.find(x => x.slug === sv.connector) || (sv.url === GOOGLE_URL ? dir.find(x => x.slug === 'google') : null);
   let host = ''; try { host = sv.url === GOOGLE_URL ? 'google.com' : new URL(sv.url).host; } catch { /* url เสีย */ }
-  return { id: sv.id, connector: c?.slug || null, name: sv.name, host, url: sv.user_id && !c ? sv.url : undefined, icon: c?.icon || null, by: c?.by_name || null, global: sv.user_id === 0, auto: sv.auto !== 0, enabled: !!sv.enabled, oauth: !!sv.oauth_enc, status: sv.last_error ? 'error' : 'ok', error: sv.last_error || null, tools };
+  return { id: sv.id, has_token: sv.url !== GOOGLE_URL && !!sv.token_enc, credential_hint: sv.credential_hint || null, connector: c?.slug || null, name: sv.name, host, url: !studio && sv.user_id && !c ? sv.url : undefined, icon: c?.icon || null, by: c?.by_name || null, global: sv.user_id === 0, auto: sv.auto !== 0, enabled: !!sv.enabled, oauth: !!sv.oauth_enc, status: sv.last_error ? 'error' : 'ok', error: studio ? undefined : sv.last_error || null, tools };
 };
-async function addRow(env, u, { name, url, slug = null, token = null, oauth = null }) {
+async function addRow(env, u, { name, url, slug = null, token = null, oauth = null, studio = false }) {
+  if (studio && !connectionAddress(url, name, token)) throw userErr('Use a public URL and a separate token');
   const old = await env.DB.prepare('SELECT id FROM mcp_servers WHERE user_id=? AND ((connector IS NOT NULL AND connector=?) OR url=?)').bind(u.id, slug, url).first();
   if (!old && (await env.DB.prepare('SELECT COUNT(*) n FROM mcp_servers WHERE user_id=?').bind(u.id).first()).n >= MAX_CONN) throw userErr(`เชื่อมต่อได้สูงสุด ${MAX_CONN} ตัว ลบตัวที่ไม่ใช้ก่อน`);
   const tokEnc = token ? await seal(env, token) : null, oEnc = oauth ? await seal(env, JSON.stringify(oauth)) : null;
-  const tools = await mcpSync(url, oauth ? oauth.access : token);
-  const id = old ? (await env.DB.prepare('UPDATE mcp_servers SET name=?, url=?, connector=?, token_enc=?, oauth_enc=?, tools_json=?, enabled=1, last_error=NULL WHERE id=? RETURNING id').bind(name, url, slug, tokEnc, oEnc, JSON.stringify(tools), old.id).first()).id
-    : (await env.DB.prepare('INSERT INTO mcp_servers (user_id,name,url,connector,token_enc,oauth_enc,tools_json,enabled,auto,created_at) VALUES (?,?,?,?,?,?,?,1,1,?) RETURNING id').bind(u.id, name, url, slug, tokEnc, oEnc, JSON.stringify(tools), Date.now()).first()).id;
+  const hint = token?.length >= 12 ? token.slice(-4) : null;
+  const tools = await mcpSync(url, oauth ? oauth.access : token, studio ? connectorFetch(env) : fetch);
+  const id = old ? (await env.DB.prepare('UPDATE mcp_servers SET name=?, url=?, connector=?, token_enc=?, oauth_enc=?, credential_hint=?, tools_json=?, enabled=1, last_error=NULL WHERE id=? AND user_id=? RETURNING id').bind(name, url, slug, tokEnc, oEnc, hint, JSON.stringify(tools), old.id, u.id).first()).id
+    : (await env.DB.prepare('INSERT INTO mcp_servers (user_id,name,url,connector,token_enc,oauth_enc,credential_hint,tools_json,enabled,auto,created_at) VALUES (?,?,?,?,?,?,?,?,1,1,?) RETURNING id').bind(u.id, name, url, slug, tokEnc, oEnc, hint, JSON.stringify(tools), Date.now()).first()).id;
   return id;
 }
 const dirList = async env => (await env.DB.prepare('SELECT * FROM connectors ORDER BY sort, id').all()).results;
 const pub = c => ({ slug: c.slug, name: c.name, description: c.description, auth: c.auth, category: c.category, by: c.by_name, icon: c.icon, enabled: !!c.enabled });
 
 // เริ่ม OAuth: เก็บข้อมูลรอไว้ (เข้ารหัส) แล้วคืนที่อยู่หน้าล็อกอินของผู้ให้บริการ
-async function oauthStart(env, base, u, { url, name, slug, conn }) {
-  const d = await discover(url);
+async function oauthStart(env, base, u, { url, name, slug, conn, studio }) {
+  if (studio && !connectionAddress(url, name)) throw userErr('Use a public MCP URL');
+  const send = studio ? connectorFetch(env) : fetch, d = await discover(url, send);
   if (d.open) return { open: true };
-  const redirect = `${base}/api/connectors/callback`, cl = await clientFor(env, d, redirect, conn);
+  const redirect = `${base}/api/connectors/callback`, cl = await clientFor(env, d, redirect, conn, send);
   const verifier = rand(32), challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), state = rand(24);
   const scope = conn?.scope || d.scope;
   await env.DB.prepare('DELETE FROM oauth_pending WHERE created_at<?').bind(Date.now() - 20 * 60e3).run();
-  await env.DB.prepare('INSERT INTO oauth_pending (state,user_id,data_enc,created_at) VALUES (?,?,?,?)').bind(state, u.id, await seal(env, JSON.stringify({ url, name, slug, verifier, client_id: cl.id, secret: cl.secret, token_endpoint: d.as.token_endpoint, resource: d.resource, redirect })), Date.now()).run();
+  await env.DB.prepare('INSERT INTO oauth_pending (state,user_id,data_enc,created_at) VALUES (?,?,?,?)').bind(state, u.id, await seal(env, JSON.stringify({ url, name, slug, studio, verifier, client_id: cl.id, secret: cl.secret, token_endpoint: d.as.token_endpoint, resource: d.resource, redirect })), Date.now()).run();
   const q = form({ response_type: 'code', client_id: cl.id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state, resource: d.resource, scope });
   return { url: d.as.authorization_endpoint + (d.as.authorization_endpoint.includes('?') ? '&' : '?') + q };
 }
@@ -173,7 +177,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
   if (!path.startsWith('/api/connectors')) return null;
   if (path.startsWith('/api/connectors/approve/')) return approvalRoutes(req, env, path, M, u);
   await ensureConnectors(env);
-  const DB = env.DB, base = origin(req, env);
+  const DB = env.DB, base = origin(req, env), studio = url.searchParams.get('studio') === '1';
   if (path === '/api/connectors/health' && M === 'GET') { // หน้าแชตเตือนเมื่อ Connector ใช้ไม่ได้ (เบา: ไม่โหลดไดเรกทอรี)
     const rows = (await DB.prepare('SELECT id, name, last_error FROM mcp_servers WHERE user_id=? AND enabled=1 AND last_error IS NOT NULL LIMIT 10').bind(u.id).all()).results;
     return json({ broken: rows.map(r => ({ id: r.id, name: r.name, error: r.last_error })) });
@@ -181,7 +185,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
   if (path === '/api/connectors' && M === 'GET') {
     const [dir, rows, gh] = await Promise.all([dirList(env), DB.prepare('SELECT * FROM mcp_servers WHERE user_id=? OR (user_id=0 AND enabled=1) ORDER BY user_id DESC, id DESC').bind(u.id).all(), DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first()]);
     const live = dir.filter(c => c.enabled);
-    return json({ directory: live.map(pub), mine: rows.results.map(r => rowOut(r, dir)), github: !!gh?.g, google: !!(env.GOOGLE_CLIENT_ID || (await getSettings(env, ['google_client_id'])).google_client_id) });
+    return json({ directory: live.map(pub), mine: rows.results.filter(r => !studio || r.user_id === u.id).map(r => rowOut(r, dir, studio)), github: !!gh?.g, google: !!(env.GOOGLE_CLIENT_ID || (await getSettings(env, ['google_client_id'])).google_client_id) });
   }
   // ป๊อปอัปเชื่อมต่อ: เปิดหน้านี้ในหน้าต่างใหม่ (ในเว็บเดียวกัน ป๊อปอัปไม่ถูกบล็อก และแอป Desktop เปิดในแอปพร้อมคุกกี้) → ไปหน้าล็อกอินของผู้ให้บริการ
   if (path === '/api/connectors/go' && M === 'GET') {
@@ -194,8 +198,8 @@ export async function connectorRoutes(req, env, url, path, M, u) {
       if (slug) { conn = await DB.prepare('SELECT * FROM connectors WHERE slug=? AND enabled=1').bind(slug).first(); if (!conn) throw userErr('ไม่พบ connector นี้'); target = conn.url; name = conn.name; }
       else { target = isSafeMcpUrl(custom); if (!target) throw userErr('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง'); name = String(url.searchParams.get('name') || '').trim().slice(0, 60) || new URL(target).host; }
       if (conn?.auth === 'google') return Response.redirect(`${base}/api/google/connect?popup=1`, 302);
-      const r = await oauthStart(env, base, u, { url: target, name, slug: conn?.slug || null, conn });
-      if (r.open) { const id = await addRow(env, u, { name, url: target, slug: conn?.slug || null }); return done(base, { ok: 1, id }); }
+      const r = await oauthStart(env, base, u, { url: target, name, slug: conn?.slug || null, conn, studio });
+      if (r.open) { const id = await addRow(env, u, { name, url: target, slug: conn?.slug || null, studio }); return done(base, { ok: 1, id }); }
       return Response.redirect(r.url, 302);
     } catch (e) { return done(base, { ok: 0, error: e.message || 'เชื่อมต่อไม่สำเร็จ' }); }
   }
@@ -206,13 +210,14 @@ export async function connectorRoutes(req, env, url, path, M, u) {
     await DB.prepare('DELETE FROM oauth_pending WHERE state=?').bind(state).run(); // ใช้ได้ครั้งเดียว
     if (p.user_id !== u.id) return done(base, { ok: 0, error: 'บัญชีที่ล็อกอินอยู่ไม่ตรงกับคนที่กดเชื่อม' }); // กันเอา token ของคนอื่นมาผูกบัญชี
     if (url.searchParams.get('error')) return done(base, { ok: 0, error: url.searchParams.get('error') === 'access_denied' ? 'ยกเลิกการเชื่อมต่อ' : 'ผู้ให้บริการปฏิเสธ: ' + String(url.searchParams.get('error_description') || url.searchParams.get('error')).slice(0, 120) });
+    let guarded = false;
     try {
-      const d = JSON.parse(await unseal(env, p.data_enc));
-      const tk = await tokenReq(d.token_endpoint, { grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: d.redirect, client_id: d.client_id, code_verifier: d.verifier, resource: d.resource }, d.secret);
-      const oauth = { access: tk.access_token, refresh: tk.refresh_token || null, exp: tk.expires_in ? Date.now() + tk.expires_in * 1000 : null, token_endpoint: d.token_endpoint, client_id: d.client_id, secret: d.secret || null, resource: d.resource };
-      const id = await addRow(env, u, { name: d.name, url: d.url, slug: d.slug, oauth });
+      const d = JSON.parse(await unseal(env, p.data_enc)); guarded = d.studio;
+      const tk = await tokenReq(d.token_endpoint, { grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: d.redirect, client_id: d.client_id, code_verifier: d.verifier, resource: d.resource }, d.secret, d.studio ? connectorFetch(env) : fetch);
+      const oauth = { studio: d.studio, access: tk.access_token, refresh: tk.refresh_token || null, exp: tk.expires_in ? Date.now() + tk.expires_in * 1000 : null, token_endpoint: d.token_endpoint, client_id: d.client_id, secret: d.secret || null, resource: d.resource };
+      const id = await addRow(env, u, { name: d.name, url: d.url, slug: d.slug, oauth, studio: d.studio });
       return done(base, { ok: 1, id });
-    } catch (e) { return done(base, { ok: 0, error: e.message || 'เชื่อมต่อไม่สำเร็จ' }); }
+    } catch (e) { return done(base, { ok: 0, error: guarded ? 'Connection failed' : e.message || 'เชื่อมต่อไม่สำเร็จ' }); }
   }
   // เชื่อมแบบไม่ใช้ป๊อปอัป: none / token / url / github
   let r;
@@ -227,14 +232,14 @@ export async function connectorRoutes(req, env, url, path, M, u) {
     } else if (c.auth === 'token') { token = String(b.token || '').trim(); if (!token) return err('วาง token ก่อน'); }
     else if (c.auth === 'url') { target = isSafeMcpUrl(b.url); if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง'); }
     else if (c.auth !== 'none') return err('connector นี้ต้องล็อกอินผ่านป๊อปอัป', 400);
-    try { const id = await addRow(env, u, { name: c.name, url: target, slug: c.slug, token }); return json({ ok: true, id }); }
-    catch (e) { return err(e.http === 401 ? 'token ใช้ไม่ได้ ตรวจแล้วลองใหม่' : e.message, 400); }
+    try { const id = await addRow(env, u, { name: c.name, url: target, slug: c.slug, token, studio }); return json({ ok: true, id }); }
+    catch (e) { return err(e.http === 401 ? 'token ใช้ไม่ได้ ตรวจแล้วลองใหม่' : studio ? 'Connection failed' : e.message, 400); }
   }
   if (path === '/api/connectors/custom' && M === 'POST') { // URL เอง: ไม่ต้องล็อกอิน / วาง token / ต้อง OAuth (หน้าเว็บเปิดป๊อปอัป /go?url=)
     const b = await req.json().catch(() => ({})), target = isSafeMcpUrl(b.url), name = String(b.name || '').trim().slice(0, 60);
     if (!target) return err('URL ต้องเป็น https:// สาธารณะเท่านั้น · ลิงก์ในเครื่อง (localhost) ใช้ได้ในแอปคอม: MCP › MCP ในเครื่อง');
-    try { const id = await addRow(env, u, { name: name || new URL(target).host, url: target, token: String(b.token || '').trim().replace(/^Bearer\s+/i, '') || null }); return json({ ok: true, id }); }
-    catch (e) { if (e.http === 401 && !b.token) return json({ oauth: true }); return err(e.http === 401 ? 'token ใช้ไม่ได้' : e.message, 400); }
+    try { const id = await addRow(env, u, { name: name || new URL(target).host, url: target, studio, token: String(b.token || '').trim().replace(/^Bearer\s+/i, '') || null }); return json({ ok: true, id }); }
+    catch (e) { if (e.http === 401 && !b.token) return json({ oauth: true }); return err(e.http === 401 ? 'token ใช้ไม่ได้' : studio ? 'Connection failed' : e.message, 400); }
   }
   if ((r = path.match(/^\/api\/connectors\/mine\/(\d+)(?:\/(sync))?$/))) {
     const sv = await DB.prepare('SELECT * FROM mcp_servers WHERE id=? AND user_id=?').bind(+r[1], u.id).first();
@@ -246,7 +251,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
     if (M === 'PATCH') {
       const b = await req.json().catch(() => ({})), perms = parsePerms(sv);
       if (b.perms && typeof b.perms === 'object') for (const [k, v] of Object.entries(b.perms).slice(0, 80)) if (['allow', 'ask', 'deny'].includes(v)) perms[String(k).slice(0, 80)] = v;
-      await DB.prepare('UPDATE mcp_servers SET auto=?, enabled=?, perms_json=? WHERE id=?').bind(b.auto == null ? (sv.auto ?? 1) : b.auto ? 1 : 0, b.enabled == null ? sv.enabled : b.enabled ? 1 : 0, JSON.stringify(perms), sv.id).run();
+      await DB.prepare('UPDATE mcp_servers SET auto=?, enabled=?, perms_json=? WHERE id=? AND user_id=?').bind(b.auto == null ? (sv.auto ?? 1) : b.auto ? 1 : 0, b.enabled == null ? sv.enabled : b.enabled ? 1 : 0, JSON.stringify(perms), sv.id, u.id).run();
       return json({ ok: true });
     }
     if (M === 'DELETE') {
@@ -292,12 +297,12 @@ export async function adminConnectors(req, env, url, path, M) {
 // opt.off = id ที่ผู้ใช้ปิดในแชตนี้ · opt.ids = id ที่เลือกเพิ่ม (รวมของกลางที่แอดมินตั้ง) · opt.askOk = แชตรองรับปุ่มอนุญาต
 // opt.strict (OpenDex ทำงานตอนผู้ใช้ไม่อยู่): เครื่องมือที่แก้/ส่งข้อมูลต้องรออนุมัติเสมอ แม้ผู้ใช้เคยกด "อนุญาตเสมอ" ในแชต
 export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_', strict = false, selected } = {}) {
-  const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id));
+  const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id) && (!selected || (x.user_id === uid && selected.some(s => s.id === x.id))));
   const tools = [], map = new Map();
   for (const sv of rows) {
     const perms = parsePerms(sv);
     for (const t of parseTools(sv)) {
-      if (selected && (sv.user_id !== uid || !selected.some(s => s.id === sv.id && s.tools.includes(t.name)))) continue;
+      if (selected && !selected.some(s => s.id === sv.id && s.tools.includes(t.name))) continue;
       let perm = permOf(sv, t, perms);
       if (strict && perm === 'allow' && !(t.ro ?? READ_NAME.test(String(t.name || '')))) perm = 'ask';
       if (perm === 'deny' || (perm === 'ask' && !askOk) || tools.length >= MAX_TOOLS) continue;
