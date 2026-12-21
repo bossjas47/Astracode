@@ -135,3 +135,16 @@ test('existing API rows migrate with null status and stay usable', async () => {
   assert.equal(old.status, null); assert.equal(old.credential_hint, null);
   assert.equal((await toolsFor(env, 1, [1])).length, 2);
 });
+
+test('an HTML docs page that links its OpenAPI file on the same host is used directly, without the model', async tt => {
+  const { draft, network, hits } = await setup(tt, []);
+  const json = network.docs, linked = new URL('/openapi.json', docs).href, real = globalThis.fetch;
+  network.docs = '<h1>Orders API</h1><p>OpenAPI: <a href="/openapi.json">/openapi.json</a> · <a href="https://elsewhere.example/openapi.json">mirror</a></p>';
+  const seen = [];
+  globalThis.fetch = async (url, init) => { seen.push(String(url)); return String(url) === linked ? new Response(json) : real(url, init); };
+  tt.after(() => { globalThis.fetch = real; });
+  const r = await draft({ docs });
+  assert.equal(r.status, 201);
+  assert.equal(hits.length, 0);
+  assert.ok(seen.includes(linked) && !seen.some(u => u.includes('elsewhere.example')));
+});
