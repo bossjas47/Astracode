@@ -1,6 +1,7 @@
 // สิทธิ์แยกต่อเว็บและ operation · อ่านสวิตช์จาก D1 ทุกครั้ง ไม่ใช้แคชหน้าเว็บ
 import { err, ip, json, limited, planOf, schemaOnce } from './core.js';
 import { ensureApi, invoke, validate } from './dexopenapi.js';
+import { notify } from './dexnotify.js';
 import { dexAllowed } from './dex.js';
 
 const DAY = 864e5, SQL = [
@@ -63,10 +64,14 @@ export async function dexApiOps(env, uid, ids) {
 }
 
 // sitesApi ตรวจเจ้าของเว็บก่อนเข้าเสมอ
-export async function siteApiOwner(req, env, u, site, M) {
+export async function siteApiOwner(req, env, u, site, M, sub) {
   if (site.user_id !== u.id || !await allowed(env, u)) return err('Unavailable', 403);
   const db = env.DB, id = site.id;
   await ensure(env);
+  if (sub === '/apis/log') {
+    if (M !== 'GET') return err('Use GET', 405);
+    return json((await db.prepare('SELECT at,spec_id,op_id,status,ms FROM site_api_log WHERE site_id=? ORDER BY at DESC,rowid DESC LIMIT 50').bind(id).all()).results);
+  }
   if (M === 'GET') {
     const cfg = await config(db, id) || { on: 0, per_min: 30, per_day: 1000, origin_lock: 1 };
     const usage = (await db.prepare('SELECT spec_id,op_id,COUNT(*) calls,SUM(CASE WHEN status BETWEEN 200 AND 299 THEN 0 ELSE 1 END) errors FROM site_api_log WHERE site_id=? AND at>=? GROUP BY spec_id,op_id').bind(id, Date.now() - 7 * DAY).all()).results;
@@ -75,7 +80,12 @@ export async function siteApiOwner(req, env, u, site, M) {
   if (M !== 'POST') return err('Use GET or POST', 405);
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object' || Array.isArray(b)) return err('Invalid settings');
-  if ('enabled' in b) {
+  if (b.stop_all === true) {
+    await db.batch([
+      db.prepare('INSERT INTO site_api_cfg(site_id,"on") VALUES (?,0) ON CONFLICT(site_id) DO UPDATE SET "on"=0').bind(id),
+      db.prepare('DELETE FROM site_api_ops WHERE site_id=?').bind(id)
+    ]);
+  } else if ('enabled' in b) {
     if (!Number.isSafeInteger(b.spec_id) || typeof b.op_id !== 'string' || typeof b.enabled !== 'boolean') return err('Invalid operation');
     const s = await db.prepare('SELECT * FROM dex_specs WHERE id=? AND user_id=?').bind(b.spec_id, u.id).first();
     if (!active(s) || !operations(s).some(o => o.id === b.op_id)) return err('Operation unavailable', 403);
@@ -112,7 +122,7 @@ async function readArgs(req) {
   }
   return JSON.parse(text + decoder.decode());
 }
-export async function siteProxy(req, env, id, slug, rest, cors) {
+export async function siteProxy(req, env, id, slug, rest, cors, { ctx, send } = {}) {
   const start = Date.now(), db = env.DB, fail = status => json({ ok: false, status, data: null, error: 'API request failed' }, status, cors);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return fail(405);
@@ -123,7 +133,7 @@ export async function siteProxy(req, env, id, slug, rest, cors) {
   const deny = code => fail(status = code);
   try {
     await ensure(env);
-    const cfg = await db.prepare('SELECT c.*,s.user_id FROM sites s JOIN site_api_cfg c ON c.site_id=s.id WHERE s.id=? AND s.slug=? AND s.status=\'live\' AND s.ver>0 AND c."on"=1').bind(id, slug).first();
+    const cfg = await db.prepare('SELECT c.*,s.user_id,s.title FROM sites s JOIN site_api_cfg c ON c.site_id=s.id WHERE s.id=? AND s.slug=? AND s.status=\'live\' AND s.ver>0 AND c."on"=1').bind(id, slug).first();
     if (!cfg) return deny(403);
     const s = await db.prepare('SELECT d.* FROM site_api_ops g JOIN dex_specs d ON d.id=g.spec_id WHERE g.site_id=? AND g.spec_id=? AND g.op_id=? AND d.user_id=?').bind(id, spec, op, cfg.user_id).first();
     if (!active(s)) return deny(403);
@@ -139,6 +149,10 @@ export async function siteProxy(req, env, id, slug, rest, cors) {
     const result = await invoke(env, s, operation, args, { site: true }).catch(() => null);
     if (!result?.http) return deny(502);
     status = result.http;
+    if (result.ok && operation.method !== 'GET') {
+      const push = notify(env, owner.id, 'site_write', { siteId: id, siteTitle: cfg.title, op }, send);
+      if (ctx?.waitUntil) ctx.waitUntil(push); else await push; // ไม่ให้เวลาส่ง push รวมในเวลาเรียก API
+    }
     return json({ ok: result.ok, status, data: result.data }, 200, cors);
   } catch { return deny(500); }
   finally {

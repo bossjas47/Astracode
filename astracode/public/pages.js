@@ -406,24 +406,24 @@ PAGES.receipt = async () => {
 PAGES.sites = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const d = await api('/sites'), link = s => location.origin + '/s/' + s.slug + '/';
-  const ST = { live: ['ok', 'ออนไลน์'], off: ['muted', 'ปิดอยู่'], banned: ['bad', 'ถูกระงับ'] };
+  const ST = { live: ['ok', 'Live'], off: ['muted', 'Offline'], banned: ['bad', 'Suspended'] };
   const card = s => `<article class="card site-card" data-site="${s.id}">
     <div class="site-top"><span class="site-ic">${ic('globe')}</span><div class="site-name"><b>${esc(s.title)}</b><a href="${esc(link(s))}" target="_blank" rel="noopener">${esc(location.host)}/s/${esc(s.slug)}/</a></div><span class="pill ${ST[s.status]?.[0] || ''}">${ST[s.status]?.[1] || esc(s.status)}</span></div>
-    <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (ล่าสุด v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} ครั้ง</span><span>อัปเดต ${when(s.updated_at)}</span><span>จาก${s.src === 'project' ? 'โปรเจกต์ Code' : ' Artifact'}</span></div>
-    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} คัดลอกลิงก์</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} อัปเดตจากต้นทาง</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ข้อความ${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} AI และข้อมูล</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} จัดการ</button></div></article>`;
-  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero k4-phf"><div><h1>เว็บของฉัน</h1><p class="muted">เว็บที่คุณเผยแพร่จากหน้า Code หรือ Artifact · ใครมีลิงก์ก็เปิดได้</p>
-    ${d.paid ? `<p class="site-quota">ใช้ไป <b>${d.sites.length}</b> จาก <b>${d.quota}</b> เว็บ</p>` : ''}</div>${k4Fig('site')}</header>
-    ${!d.paid ? `<div class="card k4-gate"><p>เผยแพร่เว็บใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue k4-pri" href="/plans">ดูแพลน</a></div>`
+    <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (latest v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} views</span><span>Updated ${when(s.updated_at)}</span><span>From ${s.src === 'project' ? 'Code project' : 'Artifact'}</span></div>
+    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} Copy link</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} Update from source</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} Messages${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} AI and data</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} Manage</button></div></article>`;
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero k4-phf"><div><h1>My sites</h1><p class="muted">Anyone with the link can open a site you publish from Code or an Artifact.</p>
+    ${d.paid ? `<p class="site-quota">Using <b>${d.sites.length}</b> of <b>${d.quota}</b> sites</p>` : ''}</div>${k4Fig('site')}</header>
+    ${!d.paid ? `<div class="card k4-gate"><p>Publishing sites requires a paid plan.</p><a class="btn blue k4-pri" href="/plans">View plans</a></div>`
       : d.sites.length ? d.sites.map(card).join('')
-      : `<div class="card site-empty k4-gate"><h2>ยังไม่มีเว็บ</h2><p class="muted">ให้ AI ทำเว็บก่อน แล้วกดปุ่ม <b>เผยแพร่</b> ที่หน้า Code หรือปุ่มแชร์ของ Artifact ในแชต</p><div class="row"><a class="btn blue k4-pri" href="/code">${ic('code', 'sm')} ไปหน้า Code</a><a class="btn out" href="/chat">${ic('sparkles', 'sm')} สร้างในแชต</a></div></div>`}
-    <details class="card site-help k4-open" open><summary><b>ฟอร์มติดต่อทำยังไง</b></summary><p class="muted">ฟอร์มในเว็บที่ส่งไปที่ <code>__form</code> จะเข้ากล่องข้อความของเว็บนั้น เช่น</p><pre><code>${esc('<form method="post" action="__form">\n  <input name="email" type="email" required>\n  <textarea name="message"></textarea>\n  <input name="_gotcha" style="display:none">\n  <input type="hidden" name="_next" value="thanks.html">\n  <button>ส่ง</button>\n</form>')}</code></pre><p class="muted">บอก AI ว่า "ทำฟอร์มติดต่อส่งไปที่ __form" ก็ได้ · เว็บรันแยกจากบัญชี Kyber (sandbox) ข้อมูลที่เก็บใน localStorage / cookie จึงหายเมื่อปิดหน้า และห้ามมีช่องรหัสผ่าน</p></details>
+      : `<div class="card site-empty k4-gate"><h2>No sites yet</h2><p class="muted">Ask AI to build a site, then select <b>Publish</b> in Code or use the Share button on an Artifact in Chat.</p><div class="row"><a class="btn blue k4-pri" href="/code">${ic('code', 'sm')} Open Code</a><a class="btn out" href="/chat">${ic('sparkles', 'sm')} Create in Chat</a></div></div>`}
+    <details class="card site-help k4-open" open><summary><b>How do I add a contact form?</b></summary><p class="muted">Forms that post to <code>__form</code> send messages to this site’s inbox. Try this example.</p><pre><code>${esc('<form method="post" action="__form">\n  <input name="email" type="email" required>\n  <textarea name="message"></textarea>\n  <input name="_gotcha" style="display:none">\n  <input type="hidden" name="_next" value="thanks.html">\n  <button>Send</button>\n</form>')}</code></pre><p class="muted">You can also ask AI to add a contact form that posts to __form. Sites run in a sandbox separate from your Kyber account. Cookies and local storage disappear when the page closes. Password fields are prohibited.</p></details>
     ${footer()}</div>`);
   const find = id => d.sites.find(s => s.id === +id);
   app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
-  app.querySelectorAll('[data-pub]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/sites/${b.dataset.pub}/publish`, { method: 'POST' }); toast(`อัปเดตแล้ว v${r.ver} · ${r.files} ไฟล์`, 'ok'); PAGES.sites(); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } });
+  app.querySelectorAll('[data-pub]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/sites/${b.dataset.pub}/publish`, { method: 'POST' }); toast(`Updated to v${r.ver} · ${r.files} files`, 'ok'); PAGES.sites(); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } });
   app.querySelectorAll('[data-inbox]').forEach(b => b.onclick = async () => {
     const s = find(b.dataset.inbox); let list; try { list = await api(`/sites/${s.id}/forms`); } catch (x) { return toast(x.message, 'bad'); }
-    sheet('ข้อความจาก ' + s.title, list.length ? `<div class="site-inbox">${list.map(f => `<div class="card site-msg${f.seen ? '' : ' new'}" data-f="${f.id}"><div class="row"><small class="muted">${when(f.created_at)}</small><span class="sp"></span><button type="button" class="icon-btn sm ghost" data-fdel="${f.id}" aria-label="ลบข้อความ">${ic('trash', 'sm')}</button></div>${Object.entries(f.data).map(([k, v]) => `<p><b>${esc(k)}</b> ${esc(v)}</p>`).join('')}</div>`).join('')}</div>` : '<p class="muted">ยังไม่มีข้อความ · ฟอร์มที่ส่งไป <code>__form</code> จะมาอยู่ที่นี่</p>', dd => {
+    sheet('Messages from ' + s.title, list.length ? `<div class="site-inbox">${list.map(f => `<div class="card site-msg${f.seen ? '' : ' new'}" data-f="${f.id}"><div class="row"><small class="muted">${when(f.created_at)}</small><span class="sp"></span><button type="button" class="icon-btn sm ghost" data-fdel="${f.id}" aria-label="Delete message">${ic('trash', 'sm')}</button></div>${Object.entries(f.data).map(([k, v]) => `<p><b>${esc(k)}</b> ${esc(v)}</p>`).join('')}</div>`).join('')}</div>` : '<p class="muted">No messages yet. Forms submitted to <code>__form</code> will appear here.</p>', dd => {
       dd.querySelectorAll('[data-fdel]').forEach(x => x.onclick = async () => { try { await api(`/sites/${s.id}/forms/${x.dataset.fdel}`, { method: 'DELETE' }); x.closest('.site-msg').remove(); } catch (e) { toast(e.message, 'bad'); } });
     });
     if (s.unread) { await api(`/sites/${s.id}/forms/seen`, { method: 'POST' }).catch(() => {}); s.unread = 0; b.querySelector('.site-badge')?.remove(); }
@@ -434,17 +434,17 @@ PAGES.sites = async () => {
   app.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => {
     const s = find(b.dataset.man); let x; try { x = await api('/sites/' + s.id); } catch (e) { return toast(e.message, 'bad'); }
     const max = Math.max(1, ...x.days.map(v => v.n)), days = x.days.slice().reverse();
-    sheet('จัดการเว็บ', `<div class="sheet-form"><label>ชื่อที่แสดง<input id="smt" maxlength="80" value="${esc(s.title)}"></label><button type="button" class="btn out sm" id="sms">บันทึกชื่อ</button>
-      ${s.status !== 'banned' ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="smo" ${s.status === 'live' ? 'checked' : ''}><span></span></span> เปิดให้คนเข้าชม</label>` : '<p class="bad">เว็บนี้ถูกผู้ดูแลระงับ ติดต่อ <a href="/support">ฝ่ายช่วยเหลือ</a></p>'}
+    sheet('Manage site', `<div class="sheet-form"><label>Display name<input id="smt" maxlength="80" value="${esc(s.title)}"></label><button type="button" class="btn out sm" id="sms">Save name</button>
+      ${s.status !== 'banned' ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="smo" ${s.status === 'live' ? 'checked' : ''}><span></span></span> Make site public</label>` : '<p class="bad">An administrator suspended this site. Contact <a href="/support">support</a></p>'}
       ${x.site.dex_made ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="smg" ${x.site.gallery ? 'checked' : ''}><span></span></span> Show in OpenDex gallery</label>` : ''}
-      <b>คนเข้าชม 14 วันล่าสุด</b>${days.length ? `<div class="site-chart" role="img" aria-label="ยอดเข้าชมรายวัน">${days.map(v => `<i style="height:${Math.max(4, v.n / max * 100)}%" title="${esc(v.day)} · ${v.n} ครั้ง"></i>`).join('')}</div>` : '<small class="muted">ยังไม่มีคนเข้าชม</small>'}
-      <b>เวอร์ชัน</b><div class="site-vers">${x.versions.map(v => `<div class="row"><span>v${v.ver}</span><small class="muted">${when(v.created_at)} · ${Math.max(1, Math.round(v.size / 1024))}KB</small><span class="sp"></span><button type="button" class="btn out sm" data-rb="${v.ver}">ใช้เวอร์ชันนี้</button></div>`).join('')}</div>
-      <button type="button" class="btn red" id="smd">${ic('trash', 'sm')} ลบเว็บนี้</button></div>`, (dd, close) => {
-      dd.querySelector('#sms').onclick = async () => { try { await api('/sites/' + s.id, { method: 'PATCH', body: { title: dd.querySelector('#smt').value } }); toast('บันทึกแล้ว', 'ok'); close(); PAGES.sites(); } catch (e) { toast(e.message, 'bad'); } };
+      <b>Views in the last 14 days</b>${days.length ? `<div class="site-chart" role="img" aria-label="Daily views">${days.map(v => `<i style="height:${Math.max(4, v.n / max * 100)}%" title="${esc(v.day)} · ${v.n} views"></i>`).join('')}</div>` : '<small class="muted">No views yet</small>'}
+      <b>Versions</b><div class="site-vers">${x.versions.map(v => `<div class="row"><span>v${v.ver}</span><small class="muted">${when(v.created_at)} · ${Math.max(1, Math.round(v.size / 1024))}KB</small><span class="sp"></span><button type="button" class="btn out sm" data-rb="${v.ver}">Use this version</button></div>`).join('')}</div>
+      <button type="button" class="btn red" id="smd">${ic('trash', 'sm')} Delete this site</button></div>`, (dd, close) => {
+      dd.querySelector('#sms').onclick = async () => { try { await api('/sites/' + s.id, { method: 'PATCH', body: { title: dd.querySelector('#smt').value } }); toast('Saved', 'ok'); close(); PAGES.sites(); } catch (e) { toast(e.message, 'bad'); } };
       const g = dd.querySelector('#smg'); if (g) g.onchange = async () => { g.disabled = true; try { await api('/sites/' + s.id, { method: 'PATCH', body: { gallery: g.checked } }); toast('Saved', 'ok'); } catch (e) { g.checked = !g.checked; toast(e.message, 'bad'); } finally { g.disabled = false; } };
-      const o = dd.querySelector('#smo'); if (o) o.onchange = async () => { try { await api('/sites/' + s.id, { method: 'PATCH', body: { status: o.checked ? 'live' : 'off' } }); toast(o.checked ? 'เปิดเว็บแล้ว' : 'ปิดเว็บแล้ว · ลิงก์ยังเก็บไว้', 'ok'); PAGES.sites(); } catch (e) { o.checked = !o.checked; toast(e.message, 'bad'); } };
-      dd.querySelectorAll('[data-rb]').forEach(r => r.onclick = async () => { try { await api(`/sites/${s.id}/rollback`, { method: 'POST', body: { ver: +r.dataset.rb } }); toast(`เว็บแสดง v${r.dataset.rb} แล้ว`, 'ok'); close(); } catch (e) { toast(e.message, 'bad'); } });
-      dd.querySelector('#smd').onclick = async () => { if (!confirm(`ลบเว็บ ${s.slug} ถาวร? ลิงก์จะใช้ไม่ได้ทันที และข้อความในฟอร์มจะหายด้วย`)) return; try { await api('/sites/' + s.id, { method: 'DELETE' }); toast('ลบเว็บแล้ว', 'ok'); close(); PAGES.sites(); } catch (e) { toast(e.message, 'bad'); } };
+      const o = dd.querySelector('#smo'); if (o) o.onchange = async () => { try { await api('/sites/' + s.id, { method: 'PATCH', body: { status: o.checked ? 'live' : 'off' } }); toast(o.checked ? 'Site is live' : 'Site is offline. Your link is reserved.', 'ok'); PAGES.sites(); } catch (e) { o.checked = !o.checked; toast(e.message, 'bad'); } };
+      dd.querySelectorAll('[data-rb]').forEach(r => r.onclick = async () => { try { await api(`/sites/${s.id}/rollback`, { method: 'POST', body: { ver: +r.dataset.rb } }); toast(`Site now shows v${r.dataset.rb}`, 'ok'); close(); } catch (e) { toast(e.message, 'bad'); } });
+      dd.querySelector('#smd').onclick = async () => { if (!confirm(`Permanently delete ${s.slug}? The link will stop working immediately and all form messages will be deleted.`)) return; try { await api('/sites/' + s.id, { method: 'DELETE' }); toast('Site deleted', 'ok'); close(); PAGES.sites(); } catch (e) { toast(e.message, 'bad'); } };
     });
   });
 };
@@ -538,27 +538,51 @@ async function connectedApis(box, id, focus) {
   const { cfg, specs, usage } = a;
   const toggle = (attr, on, label) => `<label class="sw-row"><span class="sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span></span></span>${label}</label>`;
   box.innerHTML = `<b>Connected APIs</b>
+    <button type="button" class="btn red" data-stop>Turn off all API access</button>
     ${toggle('data-cfg="on"', cfg.on, 'Let this site use connected APIs')}
     <small class="muted">Anyone visiting this public site can run enabled operations with your account. Never put keys in site code.</small>
     ${toggle('data-cfg="origin_lock"', cfg.origin_lock, 'Block calls from other websites')}
     <div class="row"><label>Calls per minute<input type="number" min="1" required value="${cfg.per_min}"></label><label>Calls per day<input type="number" min="1" required value="${cfg.per_day}"></label></div>
     <small class="muted">Each IP can make up to 10 calls per minute within these limits.</small>
-    <button type="button" class="btn out sm">Save limits</button>
+    <button type="button" class="btn out sm" data-limits>Save limits</button>
     ${specs.map(s => `<details class="site-help" open><summary><b>${esc(s.name)}</b> · #${s.id}</summary>${s.operations.map(o => {
       const write = o.method !== 'GET';
       return `<label class="row"><input type="checkbox" data-spec="${s.id}" data-op="${esc(o.id)}" ${write ? 'data-write' : ''} ${o.enabled ? 'checked' : ''}><span>${esc(o.method)} ${esc(o.path)} ${write ? '<small class="api-write">changes data</small>' : ''}</span></label>
         <pre><code>${esc(`await kyber.api(${s.id}, '${o.id}', ${JSON.stringify(o.example)})`)}</code></pre>`;
     }).join('')}</details>`).join('') || '<small class="muted">Connect an API in <a href="/dex">OpenDex</a> to choose operations here.</small>'}
     <b>Last 7 days</b><table><thead><tr><th>Operation</th><th>Calls</th><th>Errors</th></tr></thead><tbody>
-    ${usage.map(r => `<tr><td>#${r.spec_id} · ${esc(r.op_id)}</td><td>${r.calls}</td><td>${r.errors}</td></tr>`).join('') || '<tr><td colspan="3">No calls yet</td></tr>'}</tbody></table>`;
-  box.querySelectorAll('[type=checkbox]').forEach(c => c.onchange = async () => {
+    ${usage.map(r => `<tr><td>#${r.spec_id} · ${esc(r.op_id)}</td><td>${r.calls}</td><td>${r.errors}</td></tr>`).join('') || '<tr><td colspan="3">No calls yet</td></tr>'}</tbody></table>
+    <div class="row"><b>Recent calls</b><button type="button" class="btn out sm" data-refresh>Refresh</button></div>
+    <div class="tw"><table><thead><tr><th>Time</th><th>Operation</th><th>Status</th><th>Duration</th></tr></thead><tbody data-calls></tbody></table></div>`;
+  const refresh = box.querySelector('[data-refresh]'), calls = box.querySelector('[data-calls]');
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    try {
+      const rows = await api(path + '/log');
+      calls.innerHTML = rows.map(r => `<tr><td>${new Date(r.at).toLocaleString('en-GB')}</td><td>#${r.spec_id} · ${esc(r.op_id)}</td><td>${r.status}</td><td>${r.ms} ms</td></tr>`).join('') || '<tr><td colspan="4">No calls yet</td></tr>';
+    } catch { calls.innerHTML = '<tr><td colspan="4">Could not load recent calls.</td></tr>'; }
+    finally { refresh.disabled = false; }
+  };
+  refresh.onclick();
+  const stop = box.querySelector('[data-stop]'), switches = box.querySelectorAll('[type=checkbox]');
+  stop.onclick = async () => {
+    if (!confirm('Turn off all API access for this site? You will need to enable each operation again.')) return;
+    stop.disabled = true; switches.forEach(c => c.disabled = true);
+    try {
+      await save({ stop_all: true });
+      box.querySelectorAll('[data-cfg="on"],[data-op]').forEach(c => c.checked = false);
+      toast('All API access is off', 'ok');
+    } catch { toast('Could not turn off API access', 'bad'); }
+    finally { stop.disabled = false; switches.forEach(c => c.disabled = false); }
+  };
+  switches.forEach(c => c.onchange = async () => {
     if (c.checked && c.hasAttribute('data-write') && !confirm(`Allow public visitors to run ${c.dataset.op}? This can change data in your account.`)) { c.checked = false; return; }
-    c.disabled = true;
+    c.disabled = stop.disabled = true;
     try { await save(c.dataset.cfg ? { [c.dataset.cfg]: c.checked } : { spec_id: +c.dataset.spec, op_id: c.dataset.op, enabled: c.checked }); }
     catch { c.checked = !c.checked; toast('Could not save API access', 'bad'); }
-    finally { c.disabled = false; }
+    finally { c.disabled = false; stop.disabled = !!box.querySelector('[type=checkbox]:disabled'); }
   });
-  box.querySelector('button').onclick = async () => {
+  box.querySelector('[data-limits]').onclick = async () => {
     const [min, day] = box.querySelectorAll('[type=number]');
     if (!min.reportValidity() || !day.reportValidity()) return;
     try { await save({ per_min: +min.value, per_day: +day.value }); toast('Limits saved', 'ok'); } catch { toast('Could not save limits', 'bad'); }
@@ -568,26 +592,26 @@ async function connectedApis(box, id, focus) {
 
 async function siteAppSheet(s, focusApis = false) {
   let a; try { a = await api(`/sites/${s.id}/app`); } catch (x) { return toast(x.message, 'bad'); }
-  const csv = rows => { const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))], q = v => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; return '﻿' + ['เวลา', ...keys].map(q).join(',') + '\n' + rows.map(r => [new Date(r.created_at).toLocaleString(LOC), ...keys.map(k => typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k])].map(q).join(',')).join('\n'); };
-  sheet('AI และข้อมูล · ' + s.title, `<div class="sheet-form">
-    <label class="sw-row"><span class="sw"><input type="checkbox" id="aon" ${a.ai_on ? 'checked' : ''}><span></span></span> ให้เว็บนี้ใช้ AI ได้ (หักลิมิตแพลนของคุณ)</label>
-    <label>โมเดล<select id="amod"><option value="">ถูกที่สุดในแพลน (แนะนำ)</option>${a.models.map(m => `<option value="${m.id}" ${m.id === a.ai_model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-    <label>เพดานต่อวัน (ครั้ง) · คนเข้าชมแต่ละคนใช้ได้ 20 ครั้ง/ชม.<input id="aday" type="number" min="1" max="5000" value="${a.ai_day}"></label>
-    <button type="button" class="btn blue" id="asave">บันทึก</button>
-    <details class="site-help"><summary><b>ใช้ในโค้ดยังไง</b></summary><pre><code>${esc("const reply = await kyber.ai('แนะนำเมนูกาแฟ', { system: 'คุณคือพนักงานร้านกาแฟ' });\nconst data = await kyber.ai('ให้คะแนน 1-10', { json: true });\nawait kyber.db.add('orders', { name: 'นก', qty: 2 });\nconst list = await kyber.db.list('guestbook');  // ต้องเปิด 'อ่านได้ทุกคน'")}</code></pre><p class="muted">หรือบอก AI ในหน้า Code ว่า "ทำแชตบอตร้านที่ใช้ kyber.ai" ก็ได้</p></details>
+  const csv = rows => { const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))], q = v => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; return '﻿' + ['Time', ...keys].map(q).join(',') + '\n' + rows.map(r => [new Date(r.created_at).toLocaleString(LOC), ...keys.map(k => typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k])].map(q).join(',')).join('\n'); };
+  sheet('AI and data · ' + s.title, `<div class="sheet-form">
+    <label class="sw-row"><span class="sw"><input type="checkbox" id="aon" ${a.ai_on ? 'checked' : ''}><span></span></span> Allow this site to use AI (counts toward your plan limits)</label>
+    <label>Model<select id="amod"><option value="">Lowest cost on your plan (recommended)</option>${a.models.map(m => `<option value="${m.id}" ${m.id === a.ai_model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label>Daily call limit · Each visitor can make 20 calls per hour<input id="aday" type="number" min="1" max="5000" value="${a.ai_day}"></label>
+    <button type="button" class="btn blue" id="asave">Save</button>
+    <details class="site-help"><summary><b>How to use AI and data in your code</b></summary><pre><code>${esc("const reply = await kyber.ai('Recommend a coffee', { system: 'You are a barista' });\nconst data = await kyber.ai('Rate it from 1 to 10', { json: true });\nawait kyber.db.add('orders', { name: 'Sam', qty: 2 });\nconst list = await kyber.db.list('guestbook');  // Requires public read access")}</code></pre><p class="muted">Or ask AI in Code to build a shop chatbot using kyber.ai.</p></details>
     <section class="site-apis"></section>
-    <b>ข้อมูลที่เว็บเก็บ</b>${a.colls.length ? `<div class="site-vers">${a.colls.map(c => `<div class="row"><span><b>${esc(c.coll)}</b> <small class="muted">${c.n} รายการ</small></span><span class="sp"></span><label class="sw-row" title="คนเข้าชมอ่านตารางนี้ได้ (เช่น สมุดเยี่ยม คะแนนเกม)"><span class="sw"><input type="checkbox" data-pubc="${esc(c.coll)}" ${c.public ? 'checked' : ''}><span></span></span><small>อ่านได้ทุกคน</small></label><button type="button" class="btn out sm" data-view="${esc(c.coll)}">ดู</button></div>`).join('')}</div>` : '<small class="muted">ยังไม่มีข้อมูล · เว็บเก็บข้อมูลด้วย kyber.db.add()</small>'}
-    <small class="muted">ค่าเริ่มต้นทุกตารางเป็นส่วนตัว: คนเข้าชมเพิ่มได้อย่างเดียว อ่านไม่ได้ · เก็บได้สูงสุด 5,000 รายการต่อเว็บ</small></div>`, (d, close) => {
+    <b>Site data</b>${a.colls.length ? `<div class="site-vers">${a.colls.map(c => `<div class="row"><span><b>${esc(c.coll)}</b> <small class="muted">${c.n} rows</small></span><span class="sp"></span><label class="sw-row" title="Visitors can read this table, such as a guestbook or leaderboard"><span class="sw"><input type="checkbox" data-pubc="${esc(c.coll)}" ${c.public ? 'checked' : ''}><span></span></span><small>Public read access</small></label><button type="button" class="btn out sm" data-view="${esc(c.coll)}">View</button></div>`).join('')}</div>` : '<small class="muted">No data yet. Use kyber.db.add() to save data.</small>'}
+    <small class="muted">Tables are private by default. Visitors can add rows but cannot read them. Each site can store up to 5,000 rows.</small></div>`, (d, close) => {
     connectedApis(d.querySelector('.site-apis'), s.id, focusApis);
-    d.querySelector('#asave').onclick = async () => { try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { ai_on: d.querySelector('#aon').checked, ai_model: +d.querySelector('#amod').value || null, ai_day: +d.querySelector('#aday').value } }); toast('บันทึกแล้ว', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } };
-    d.querySelectorAll('[data-pubc]').forEach(c => c.onchange = async () => { const list = [...d.querySelectorAll('[data-pubc]:checked')].map(x => x.dataset.pubc); try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { db_public: list } }); toast(c.checked ? 'คนเข้าชมอ่านตารางนี้ได้แล้ว' : 'ตารางนี้เป็นส่วนตัวแล้ว', 'ok'); } catch (x) { c.checked = !c.checked; toast(x.message, 'bad'); } });
+    d.querySelector('#asave').onclick = async () => { try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { ai_on: d.querySelector('#aon').checked, ai_model: +d.querySelector('#amod').value || null, ai_day: +d.querySelector('#aday').value } }); toast('Saved', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } };
+    d.querySelectorAll('[data-pubc]').forEach(c => c.onchange = async () => { const list = [...d.querySelectorAll('[data-pubc]:checked')].map(x => x.dataset.pubc); try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { db_public: list } }); toast(c.checked ? 'Visitors can now read this table' : 'This table is now private', 'ok'); } catch (x) { c.checked = !c.checked; toast(x.message, 'bad'); } });
     d.querySelectorAll('[data-view]').forEach(v => v.onclick = async () => {
       const coll = v.dataset.view; let rows; try { rows = await api(`/sites/${s.id}/data?coll=${encodeURIComponent(coll)}`); } catch (x) { return toast(x.message, 'bad'); }
       const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))].slice(0, 8);
-      sheet(coll + ` (${rows.length})`, `<div class="row" style="gap:8px;margin-bottom:8px"><button type="button" class="btn out sm" id="dcsv">${ic('download', 'sm')} Excel (CSV)</button><button type="button" class="btn ghost sm" id="dclr">${ic('trash', 'sm')} ล้างทั้งตาราง</button></div>
-        <div class="tw"><table class="tbl"><tr><th>เวลา</th>${keys.map(k => `<th>${esc(k)}</th>`).join('')}<th></th></tr>${rows.map(r => `<tr><td class="muted">${when(r.created_at)}</td>${keys.map(k => `<td>${esc(typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k] ?? '')}</td>`).join('')}<td><button type="button" class="icon-btn sm ghost" data-rdel="${r.id}" aria-label="ลบ">${ic('trash', 'sm')}</button></td></tr>`).join('')}</table></div>`, (dd, cl) => {
+      sheet(coll + ` (${rows.length})`, `<div class="row" style="gap:8px;margin-bottom:8px"><button type="button" class="btn out sm" id="dcsv">${ic('download', 'sm')} Excel (CSV)</button><button type="button" class="btn ghost sm" id="dclr">${ic('trash', 'sm')} Clear table</button></div>
+        <div class="tw"><table class="tbl"><tr><th>Time</th>${keys.map(k => `<th>${esc(k)}</th>`).join('')}<th></th></tr>${rows.map(r => `<tr><td class="muted">${when(r.created_at)}</td>${keys.map(k => `<td>${esc(typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k] ?? '')}</td>`).join('')}<td><button type="button" class="icon-btn sm ghost" data-rdel="${r.id}" aria-label="Delete">${ic('trash', 'sm')}</button></td></tr>`).join('')}</table></div>`, (dd, cl) => {
         dd.querySelector('#dcsv').onclick = () => { const x = document.createElement('a'); x.href = URL.createObjectURL(new Blob([csv(rows)], { type: 'text/csv' })); x.download = `${s.slug}-${coll}.csv`; x.click(); };
-        dd.querySelector('#dclr').onclick = async () => { if (!confirm(`ลบข้อมูลทั้งหมดในตาราง ${coll}?`)) return; await api(`/sites/${s.id}/data?coll=${encodeURIComponent(coll)}`, { method: 'DELETE' }); cl(); toast('ล้างแล้ว', 'ok'); };
+        dd.querySelector('#dclr').onclick = async () => { if (!confirm(`Delete all rows in ${coll}?`)) return; await api(`/sites/${s.id}/data?coll=${encodeURIComponent(coll)}`, { method: 'DELETE' }); cl(); toast('Table cleared', 'ok'); };
         dd.querySelectorAll('[data-rdel]').forEach(x => x.onclick = async () => { await api(`/sites/${s.id}/data/${x.dataset.rdel}`, { method: 'DELETE' }); x.closest('tr').remove(); });
       });
     });

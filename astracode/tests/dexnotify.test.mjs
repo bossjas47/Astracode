@@ -25,7 +25,7 @@ test('Dex links go to the card, task, thread or combined tasks', async () => {
 
 test('Preferences are private, validated and suppress pushes before spending quota', async () => {
   const { get, save, push, sent, user } = await setup();
-  assert.deepEqual((await get('prefs')).data, { approvals: 1, finished: 1, failed: 1, quiet_from: null, quiet_to: null });
+  assert.deepEqual((await get('prefs')).data, { approvals: 1, finished: 1, failed: 1, site_write: 1, quiet_from: null, quiet_to: null });
   assert.equal((await save({ quiet_from: 24, quiet_to: 0 })).status, 400);
   assert.equal((await save({ quiet_from: 1 })).status, 400);
   assert.equal((await save({ approvals: false, finished: 0, failed: 0 })).status, 200);

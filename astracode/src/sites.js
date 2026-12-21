@@ -198,11 +198,11 @@ export async function sitesApi(req, env, u, path, M, url) {
     return json({ ok: !taken, slug: c.slug, error: taken ? 'ชื่อนี้มีคนใช้แล้ว' : null });
   }
   if (path === '/api/sites' && M === 'POST') return publishSource(env, u, await body());
-  const m = path.match(/^\/api\/sites\/(\d+)(\/publish|\/rollback|\/forms(?:\/(\d+))?|\/forms\/seen|\/app|\/apis|\/data(?:\/\d+)?)?$/); if (!m) return err('not found', 404);
+  const m = path.match(/^\/api\/sites\/(\d+)(\/publish|\/rollback|\/forms(?:\/(\d+))?|\/forms\/seen|\/app|\/apis(?:\/log)?|\/data(?:\/\d+)?)?$/); if (!m) return err('not found', 404);
   const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!site) return err('ไม่พบเว็บ', 404);
   const sub = m[2] || '';
-  if (sub === '/apis') return import('./siteapi.js').then(a => a.siteApiOwner(req, env, u, site, M));
+  if (sub === '/apis' || sub === '/apis/log') return import('./siteapi.js').then(a => a.siteApiOwner(req, env, u, site, M, sub));
   if (/^\/(app|data)/.test(sub)) { const r = await siteAppOwner(req, env, u, site, sub, M, url); if (r) return r; }
   if (!sub && M === 'GET') {
     const vers = (await env.DB.prepare('SELECT ver, size, created_at FROM site_versions WHERE site_id=? ORDER BY ver DESC').bind(site.id).all()).results;
@@ -285,7 +285,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (meta.status !== 'live') return page(404, 'เว็บนี้ปิดอยู่', 'เจ้าของปิดเว็บนี้ชั่วคราว');
   if (!meta.paid) return page(402, 'เว็บนี้ปิดชั่วคราว', 'แพลนของเจ้าของเว็บหมดอายุ');
   if (rest === '/__form' && M === 'POST') return siteForm(req, env, meta, slug, url);
-  if (rest.startsWith('/__api/')) return import('./siteapi.js').then(a => a.siteProxy(req, env, meta.id, slug, rest, cors));
+  if (rest.startsWith('/__api/')) return import('./siteapi.js').then(a => a.siteProxy(req, env, meta.id, slug, rest, cors, { ctx }));
   if (rest === '/__ai' || rest.startsWith('/__db/')) return siteAppApi(req, env, ctx, meta, rest, M, url);
   if (M !== 'GET' && M !== 'HEAD') return new Response('Method not allowed', { status: 405 });
   try { rest = decodeURIComponent(rest); } catch { return page(400, 'ลิงก์ไม่ถูกต้อง', ''); }
