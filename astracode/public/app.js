@@ -1159,7 +1159,7 @@ function clarifyText(text, answers) {
 }
 async function clarifyRun(host, kind, text, o = {}) {
   if (clarifyOff() || text.includes(CLARIFY_MARK)) return text;
-  const T = o.en ? { wait: 'Checking whether anything needs your call first…', head: 'A few quick choices before it starts', sub: 'It works on its own after this and can\u2019t ask you later.', rec: 'Suggested', other: 'Other…', go: 'Start', skip: 'Skip, start as written', never: 'Don\u2019t ask before big tasks' }
+  const T = (o.en ?? window.LANG === 'en') ? { wait: 'Checking whether anything needs your call first…', head: 'A few quick choices before it starts', sub: 'It works on its own after this and can\u2019t ask you later.', rec: 'Suggested', other: 'Other…', go: 'Start', skip: 'Skip, start as written', never: 'Don\u2019t ask before big tasks' }
     : { wait: 'กำลังดูว่ามีอะไรต้องให้คุณเลือกก่อนไหม…', head: 'ขอถามสั้น ๆ ก่อนเริ่มงาน', sub: 'เริ่มแล้วจะทำเองจนจบ ถามคุณกลางทางไม่ได้', rec: 'แนะนำ', other: 'อื่น ๆ…', go: 'เริ่มงาน', skip: 'ข้าม เริ่มตามที่พิมพ์', never: 'ไม่ต้องถามก่อนงานใหญ่อีก' };
   const keep = [...host.children]; keep.forEach(n => { n.hidden = true; });
   const box = document.createElement('div'); box.className = 'clar'; box.innerHTML = `<p class="muted clar-wait">${esc(T.wait)}</p>`; host.prepend(box);
@@ -1169,7 +1169,7 @@ async function clarifyRun(host, kind, text, o = {}) {
   if (!box.isConnected) return null; // ปิดหน้าต่างไประหว่างรอ
   if (!qs.length) return done(text);
   box.innerHTML = `<b class="clar-h">${esc(T.head)}</b><p class="muted clar-sub">${esc(T.sub)}</p>
-    ${qs.map((q, i) => `<fieldset class="clar-q"><legend>${esc(q.q)}</legend><div class="clar-opts">${q.options.map((x, j) => `<label class="clar-o"><input type="radio" name="cq${i}" value="${esc(x)}"${j ? '' : ' checked'}><span>${esc(x)}${j ? '' : ` <small>${esc(T.rec)}</small>`}</span></label>`).join('')}<label class="clar-o"><input type="radio" name="cq${i}" value=""><span>${esc(T.other)}</span></label></div><input class="clar-x" data-x="${i}" maxlength="200" hidden aria-label="${esc(q.q)}"></fieldset>`).join('')}
+    ${qs.map((q, i) => `<fieldset class="clar-q"><legend data-notr>${esc(q.q)}</legend><div class="clar-opts">${q.options.map((x, j) => `<label class="clar-o"><input type="radio" name="cq${i}" value="${esc(x)}"${j ? '' : ' checked'}><span><span data-notr>${esc(x)}</span>${j ? '' : ` <small>${esc(T.rec)}</small>`}</span></label>`).join('')}<label class="clar-o"><input type="radio" name="cq${i}" value=""><span>${esc(T.other)}</span></label></div><input class="clar-x" data-x="${i}" maxlength="200" hidden aria-label="${esc(q.q)}"></fieldset>`).join('')}
     <div class="clar-act"><button type="button" class="btn blue" data-cgo>${esc(T.go)}</button><button type="button" class="btn out sm" data-cskip>${esc(T.skip)}</button></div>
     <label class="clar-never"><input type="checkbox" data-cnever> ${esc(T.never)}</label>`;
   box.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { const i = r.name.slice(2), x = box.querySelector(`[data-x="${i}"]`); x.hidden = r.value !== '' || !r.checked; if (!x.hidden) x.focus(); });
@@ -1184,7 +1184,7 @@ async function clarifyRun(host, kind, text, o = {}) {
 // เปิดเป็นหน้าต่างของตัวเอง (หน้าที่ไม่มี sheet เปิดอยู่ เช่น Dex)
 function clarifyAsk(kind, text, o = {}) {
   if (clarifyOff() || text.includes(CLARIFY_MARK)) return Promise.resolve(text);
-  return new Promise(res => sheet(o.en ? 'Before it starts' : 'ก่อนเริ่มงาน', '<div class="sheet-form"></div>', (d, close) => clarifyRun(d.querySelector('.sheet-form'), kind, text, o).then(v => { if (v !== null) close(); res(v); })));
+  return new Promise(res => sheet((o.en ?? window.LANG === 'en') ? 'Before it starts' : 'ก่อนเริ่มงาน', '<div class="sheet-form"></div>', (d, close) => clarifyRun(d.querySelector('.sheet-form'), kind, text, o).then(v => { if (v !== null) close(); res(v); })));
 }
 // ---------- AI ประชุม: เสียง → WAV 16kHz mono ช่วงละ 3 นาที → ส่งทีละช่วง (ถอดทันทีที่เซิร์ฟเวอร์) ----------
 const MEET_RATE = 16000, MEET_SEG_S = 180;
