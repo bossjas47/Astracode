@@ -1402,8 +1402,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- data ----------
-  async function load(keep = true) {
-    try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
+  async function load(keep = true, have = false) { // have = เพิ่งโหลด D ตอนเปิดหน้า ไม่ต้องเรียก /dex ซ้ำ
+    if (!have) try { D = await api('/dex'); } catch (x) { toast(x.message, 'bad'); }
     if (!pageV && D.allowed && D.dexes.length && (tab === 'Schedule' || (tab === 'Chat' && cur < 0))) await loadSchedules();
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
     if (D.allowed === false) return intro();
@@ -1753,7 +1753,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
   dlg().addEventListener('close', clearItem);
-  load(false).then(() => {
+  load(false, true).then(() => {
     $w('#taskTarget')?.scrollIntoView({ block: 'center' });
   });
   if (qs().has('item')) {
