@@ -46,7 +46,7 @@ test('sites: publish a Code project, serve it sandboxed, rewrite paths, count vi
   const redir = await S.t.call('/s/myshop'); assert.equal(redir.status, 301); assert.equal(redir.headers.get('location'), '/s/myshop/');
   const home = await S.t.call('/s/myshop/'); const body = await home.text();
   assert.equal(home.status, 200); assert.match(home.headers.get('content-security-policy'), /sandbox allow-scripts/); assert.doesNotMatch(home.headers.get('content-security-policy'), /allow-same-origin/);
-  assert.match(body, /href="\/s\/myshop\/style\.css"/); assert.match(body, /Kyber Sites · รายงาน/);
+  assert.match(body, /href="\/s\/myshop\/style\.css"/); assert.match(body, /Kyber Sites · Report/);
   const css = await S.t.call('/s/myshop/style.css'); assert.equal(css.headers.get('content-type'), 'text/css; charset=utf-8'); assert.match(css.headers.get('content-security-policy'), /sandbox/);
   assert.equal((await S.t.call('/s/myshop/about')).status, 200, 'clean URL → about.html');
   assert.equal((await S.t.call('/s/myshop/img/a.png')).headers.get('content-type'), 'image/png');
