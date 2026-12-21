@@ -18,6 +18,7 @@ export async function pruneSiteApi(env, now) {
   await ensure(env);
   await env.DB.prepare('DELETE FROM site_api_log WHERE at<?').bind(now - 30 * DAY).run();
 }
+const noNulls = a => a && typeof a === 'object' && !Array.isArray(a) ? Object.fromEntries(Object.entries(a).filter(([, v]) => v != null)) : a;
 const active = s => s && (s.status == null || s.status === 'active');
 const operations = s => JSON.parse(s.manifest_json).operations;
 const allowed = async (env, u) => u && !u.banned && await dexAllowed(env, u, await planOf(env, u));
@@ -133,7 +134,7 @@ export async function siteProxy(req, env, id, slug, rest, cors) {
     if (await limited(env, `siteapi:${id}:ip:${ip(req, env)}`, Math.min(10, cfg.per_min), 6e4) ||
         await limited(env, `siteapi:${id}:min`, cfg.per_min, 6e4) ||
         await limited(env, `siteapi:${id}:day`, cfg.per_day, DAY)) return deny(429);
-    const args = await readArgs(req).catch(() => null);
+    const args = noNulls(await readArgs(req).catch(() => null)); // เว็บมักส่ง {category:null} แทนการไม่ใส่ ให้นับเป็นไม่ใส่
     if (validate(operation.schema, args)) return deny(400);
     const result = await invoke(env, s, operation, args, { site: true }).catch(() => null);
     if (!result?.http) return deny(502);
