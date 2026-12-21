@@ -425,7 +425,7 @@ async function think(env, d, u, x) {
   if (x.revision) {
     made = revisedFiles(x.revision, r.text);
     p.summary = 'Updated ' + x.revision.name + '.'; // ไม่แสดงโค้ดทั้งหน้าในเธรด
-    if (!made) return { status: 'failed', error: 'Dex did not return a complete HTML file within the size limit.', cost: r.cost };
+    if (!made) return { status: 'failed', error: x.revision.selector ? 'Could not place the changed element back into the page. The page was not changed.' : 'Dex did not return a complete HTML file within the size limit. The page was not changed.', cost: r.cost };
   }
   const out = { status: 'ok', cost: r.cost, summary: p.summary, cards: 0, files: x.task_id ? made || codeFiles(r.text) : [] }; // ไฟล์เก็บกับงาน (ดาวน์โหลดได้จากเธรด และส่งต่อให้ขั้นถัดไปใน job)
   if (r.image) out.summary = `${p.summary || 'Made an image.'} Image: ${siteUrl(env)}${r.image}`; // ขั้นต่อไปใน job เห็นลิงก์รูป

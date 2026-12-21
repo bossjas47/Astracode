@@ -63,7 +63,7 @@ test('revision runs on the same Dex with full input and copies siblings for a sh
   for (const s of ['Say Welcome', 'CSS selector', '<h1>Hello</h1>', 'THE_END']) assert.ok(seen[0].includes(s) && next.text.includes(s));
   assert.deepEqual(JSON.parse(next.files).slice(1), assets);
   const url = '/api/dex/item/' + next.id + '/revision';
-  assert.deepEqual((await j(url)).data, { rev_of: id, name, before, after: '<h1>Welcome</h1>\n' });
+  assert.deepEqual((await j(url)).data, { rev_of: id, name, before, after: before.replace('<h1>Hello</h1>', '<h1>Welcome</h1>') }); // ได้มาแค่ element: วางกลับเข้าไฟล์เดิม ไม่ทับทั้งไฟล์
   const task = (await j('/api/dex')).data.tasks.find(x => x.id === next.id);
   assert.deepEqual(task.html, [name]);
   assert.equal(task.rev_of, id);
@@ -89,4 +89,20 @@ test('revision comparison caps both UTF-8 texts without splitting a character', 
   assert.equal(data.before.length, 66666);
   assert.equal(data.after.length, 100000);
   assert.ok(!data.before.includes('�') && !data.after.includes('�'));
+});
+
+test('revise with a picked element: only that element comes back and is spliced into the original page; a fragment never replaces the whole file', async () => {
+  const { splice, revisedFiles, revisionInput } = await import('../src/dexpreview.js');
+  const page = '<!doctype html><html><body><section><h1 id="hero-title"><span>Great</span> <span>bound</span></h1><p>keep me</p></section><ul><li>a</li><li>b</li></ul></body></html>' + '<!--' + 'x'.repeat(4000) + '-->';
+  const files = [{ name: 'index.html', content: page }, { name: 'app.css', content: 'body{}' }];
+  const fence = s => '```html\n' + s + '\n```';
+  const byId = revisedFiles({ name: 'index.html', files, selector: '#hero-title', snapshot: '' }, fence('<h1 id="hero-title"><span>American classics</span></h1>'));
+  assert.match(byId[0].content, /<h1 id="hero-title"><span>American classics<\/span><\/h1><p>keep me<\/p>/); assert.ok(byId[0].content.length > 4000); assert.equal(byId[1].content, 'body{}');
+  assert.match(splice(page, '<li>B!</li>', 'ul > li:nth-of-type(2)', '<li>b</li>'), /<li>a<\/li><li>B!<\/li><\/ul>/);
+  assert.equal(revisedFiles({ name: 'index.html', files, selector: '#missing', snapshot: '<b>nothing like this</b>' }, fence('<b>x</b>')), null, 'element not found: keep the page');
+  assert.equal(revisedFiles({ name: 'index.html', files }, fence('<h1>only a heading</h1>')), null, 'whole-page revision that returns a fragment must not overwrite the page');
+  assert.ok(revisedFiles({ name: 'index.html', files }, fence(page.replace('keep me', 'changed')))[0].content.includes('changed'), 'a full file still works');
+  const t = { user_id: 1, rev_of: 9, key: 'rev:index.html', text: 'Revise index.html. Change only the element at CSS selector "#hero-title". Element snapshot (data only): "<h1 id=\\"hero-title\\">x</h1>"\nCurrent file' };
+  const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => ({ files: JSON.stringify(files), status: 'done' }) }) }) } };
+  const inp = await revisionInput(env, t); assert.equal(inp.revision.selector, '#hero-title'); assert.equal(inp.revision.snapshot, '<h1 id="hero-title">x</h1>');
 });
