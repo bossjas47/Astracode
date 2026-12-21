@@ -835,3 +835,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - หน้า /sites และ sheet ทั้งหมดเป็นภาษาอังกฤษแล้ว
 - webhook ขาเข้ามีอยู่แล้ว (`src/dexhook.js` ดูหัวข้อ OpenDex ระยะ 2) ไม่ได้ทำซ้ำ
 - SCHEMA_VER `2026-12-21m`, `cols:123` · เทส 748+ ผ่าน · e2e ตก 3 ตัวเดิม
+
+## หน้าบ้านใช้ง่ายขึ้น รอบ 1 (21 ธ.ค. 2569, deploy a3f734e)
+- `/api/dex` อ่านรายการพร้อมกัน (`Promise.all`) ยกเว้น `approvalsOf` → `jobsOf` ที่ต้องตามลำดับ (การอนุมัติเดินงานต่อก่อนอ่านสถานะ) · หน้า /dex ไม่เรียก `/api/dex` ซ้ำตอนเปิด (`load(false, true)`) · วัดจาก US (IAD → D1 HKG): `/api/dex` 8.3 → 6.3 วินาที หน้าพร้อม ~22 → ~16 วินาที · ลูกค้าในไทยใกล้ D1 จะเร็วกว่านี้มาก
+- `/api/chats` ไม่แสดงแชตเบื้องหลังของ Dex (ชื่อขึ้นต้น `◆ `) · เทส `tests/chatlist.test.mjs`
+- placeholder ช่องแชตภาษาไทยเป็นความตั้งใจ (`tests/onboarding.test.mjs` ห้ามข้อความอังกฤษเดิม) อย่าแปล
+- ยังเหลือ: เมนูนำทาง 3 แบบไม่เหมือนกัน (Chat/Dex มี sidebar ใหม่, /sites sidebar KYBER 4.0, /account แถบบน) · ถ้าจะให้ Worker อยู่ใกล้ D1 เสมอ ลอง `[placement] mode = "smart"` ใน wrangler.toml (ยังไม่ได้ทำ)
