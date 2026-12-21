@@ -1168,7 +1168,7 @@ async function clarifyRun(host, kind, text, o = {}) {
   try { qs = (await api('/clarify', { method: 'POST', body: { kind, text, project_id: o.project_id || null }, signal: AbortSignal.timeout(20e3) }))?.questions || []; } catch { qs = []; }
   if (!box.isConnected) return null; // ปิดหน้าต่างไประหว่างรอ
   if (!qs.length) return done(text);
-  box.innerHTML = `<b class="clar-h">${esc(T.head)}</b><p class="muted clar-sub">${esc(T.sub)}</p>
+  box.innerHTML = `${o.inSheet ? '' : `<b class="clar-h">${esc(T.head)}</b>`}<p class="muted clar-sub">${esc(T.sub)}</p>
     ${qs.map((q, i) => `<fieldset class="clar-q"><legend data-notr>${esc(q.q)}</legend><div class="clar-opts">${q.options.map((x, j) => `<label class="clar-o"><input type="radio" name="cq${i}" value="${esc(x)}"${j ? '' : ' checked'}><span><span data-notr>${esc(x)}</span>${j ? '' : ` <small>${esc(T.rec)}</small>`}</span></label>`).join('')}<label class="clar-o"><input type="radio" name="cq${i}" value=""><span>${esc(T.other)}</span></label></div><input class="clar-x" data-x="${i}" maxlength="200" hidden aria-label="${esc(q.q)}"></fieldset>`).join('')}
     <div class="clar-act"><button type="button" class="btn blue" data-cgo>${esc(T.go)}</button><button type="button" class="btn out sm" data-cskip>${esc(T.skip)}</button></div>
     <label class="clar-never"><input type="checkbox" data-cnever> ${esc(T.never)}</label>`;
@@ -1184,7 +1184,7 @@ async function clarifyRun(host, kind, text, o = {}) {
 // เปิดเป็นหน้าต่างของตัวเอง (หน้าที่ไม่มี sheet เปิดอยู่ เช่น Dex)
 function clarifyAsk(kind, text, o = {}) {
   if (clarifyOff() || text.includes(CLARIFY_MARK)) return Promise.resolve(text);
-  return new Promise(res => sheet((o.en ?? window.LANG === 'en') ? 'Before it starts' : 'ก่อนเริ่มงาน', '<div class="sheet-form"></div>', (d, close) => clarifyRun(d.querySelector('.sheet-form'), kind, text, o).then(v => { if (v !== null) close(); res(v); })));
+  return new Promise(res => sheet((o.en ?? window.LANG === 'en') ? 'Before it starts' : 'ก่อนเริ่มงาน', '<div class="sheet-form"></div>', (d, close) => clarifyRun(d.querySelector('.sheet-form'), kind, text, { ...o, inSheet: true }).then(v => { if (v !== null) close(); res(v); })));
 }
 // ---------- AI ประชุม: เสียง → WAV 16kHz mono ช่วงละ 3 นาที → ส่งทีละช่วง (ถอดทันทีที่เซิร์ฟเวอร์) ----------
 const MEET_RATE = 16000, MEET_SEG_S = 180;

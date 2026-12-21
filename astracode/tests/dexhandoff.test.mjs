@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, lastThreadFiles } from '../src/dex.js';
+import { parseReply, lastThreadFiles, enErr } from '../src/dex.js';
 
 test('parseReply drops long code fences from the summary but keeps short ones', () => {
   const css = '```css\n' + 'body{color:#111;margin:0}\n'.repeat(20) + '```';
@@ -25,4 +25,9 @@ test('lastThreadFiles returns the previous job files for the same thread', async
 test('lastThreadFiles returns null with no files or bad json', async () => {
   assert.equal(await lastThreadFiles(fakeEnv(null), 1, 't', 2), null);
   assert.equal(await lastThreadFiles(fakeEnv({ who: 'x', files: '{bad' }), 1, 't', 2), null);
+});
+
+test('enErr turns Thai chat errors into English for the Dex page', () => {
+  assert.match(enErr('ตอนนี้มีคนใช้โมเดลนี้เยอะ ลองใหม่อีกครั้งในไม่กี่วินาที หรือเลือกโมเดลอื่น'), /busy/);
+  assert.equal(enErr('HTTP 500'), 'HTTP 500');
 });

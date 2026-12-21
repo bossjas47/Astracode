@@ -254,8 +254,8 @@ function page(status, title, msg) {
 // ป้ายเล็กมุมจอ: บอกว่าเป็นเว็บของผู้ใช้ + ลิงก์รายงาน (กันหน้าหลอกลวงบนโดเมนเรา)
 export function badge(slug, dex = false) {
   const style = "position:fixed;right:8px;bottom:8px;z-index:2147483647;font:12px/1 system-ui,sans-serif;background:rgba(14,17,22,.72);color:#fff;padding:6px 9px;border-radius:999px;text-decoration:none;opacity:.75", report = `href="/sites/report?s=${encodeURIComponent(slug)}" target="_blank" rel="noopener"`;
-  if (!dex) return `<a ${report} style="${style}">Kyber Sites · รายงาน</a>`;
-  return `<span style="${style}"><a href="/dex/gallery" target="_blank" rel="noopener" style="color:#fff">Made with OpenDex</a> · <a ${report} style="color:#fff">รายงาน</a></span>`;
+  if (!dex) return `<a ${report} style="${style}">Kyber Sites · Report</a>`;
+  return `<span style="${style}"><a href="/dex/gallery" target="_blank" rel="noopener" style="color:#fff">Made with OpenDex</a> · <a ${report} style="color:#fff">Report</a></span>`;
 }
 
 // ข้อมูลเว็บ + เจ้าของยังมีสิทธิ์ไหม (แคช 30 วิ ต่อศูนย์ข้อมูล)

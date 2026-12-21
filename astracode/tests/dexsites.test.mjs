@@ -41,9 +41,9 @@ test('Dex HTML uses one owned, versioned site per task and keeps Sites checks', 
 });
 
 test('both badges keep the report link, only Dex links to the gallery', () => {
-  assert.match(badge('demo'), /Kyber Sites · รายงาน/); assert.doesNotMatch(badge('demo'), /OpenDex/);
+  assert.match(badge('demo'), /Kyber Sites · Report/); assert.doesNotMatch(badge('demo'), /OpenDex/);
   assert.match(badge('demo', true), /href="\/dex\/gallery"[^>]*>Made with OpenDex/);
-  for (const dex of [true, false]) assert.match(badge('demo', dex), /href="\/sites\/report\?s=demo".*รายงาน/);
+  for (const dex of [true, false]) assert.match(badge('demo', dex), /href="\/sites\/report\?s=demo".*Report/);
 });
 
 test('publishing a Dex preview marks a previously ordinary site', async () => {
