@@ -392,7 +392,7 @@ function secretBox({ label, onSave, onRemove, saved }) {
   box.className = 'keyBox actions';
   function show(row) {
     box.innerHTML = '<span class="grow"></span><button type="button" class="pill">Replace</button><button type="button" class="pill">Remove</button>';
-    box.firstChild.textContent = 'Saved' + (row.credential_hint ? ' · ends with …' + row.credential_hint : '');
+    box.firstChild.textContent = 'Saved' + (row.credential_hint ? ' · ends\u00a0with\u00a0…' + row.credential_hint : '');
     const [replace, remove] = box.querySelectorAll('button');
     replace.onclick = edit;
     remove.onclick = async () => {

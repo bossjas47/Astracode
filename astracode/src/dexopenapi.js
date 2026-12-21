@@ -308,7 +308,7 @@ export function specView(s) {
     status: s.status || 'active', dex_id: m.dex_id, warnings: m.warnings || [], can_test: m.operations.some(testable),
     operations: m.operations.map(o => ({ id: o.id, method: o.method, path: o.path, risk: o.risk, summary: o.summary })), at: s.at };
 }
-export const testable = o => o.method === 'GET' && !o.params.length && !o.body;
+export const testable = o => o.method === 'GET' && !o.body && !o.params.some(p => p.in === 'path') && !(o.schema?.required || []).length;
 export const safeHeader = h => /^[A-Za-z0-9-]{1,40}$/.test(h) && !BAD_HEADERS.test(h);
 export async function authOf(env, a) {
   const type = a?.type || 'none';
