@@ -553,8 +553,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (pageV === 'spending') loadCosts();
     if ($w('#studioConnections')) studioConnections($w('#studioConnections'));
     if ($w('#studioKeys') && S.keys && S.apis) studioKeys($w('#studioKeys'));
-    if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab))) {
-      html('#dock', pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer());
+    const dockHtml = pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer(), dock = $w('#dock');
+    // รอบเช็กงาน (ทุก 3.5 วิ) ห้ามสร้างช่องพิมพ์ใหม่ถ้าหน้าตาเหมือนเดิม: เดิมเคอร์เซอร์เด้งไปต้นบรรทัด ข้อความที่พิมพ์ต่อไปอยู่ข้างหน้า
+    if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab)) && !(keep && dock?.dataset.sig === dockHtml)) {
+      html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml;
       if ($w('#compose input')) $w('#compose input').value = draft;
     }
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
@@ -593,7 +595,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       return post(by, m.at, `<b class="accent">@${name(x.to)}</b> ${text(m.body)}<div class="row handoff">${mark(x.from)} → ${mark(x.to)}<span class="grow">${esc((t?.title || m.body).slice(0, 90))}<small style="display:block">${st === 'Done' ? '<span class="good">Done</span>' : st}</small></span></div>`); }
     if (m.kind === 'approval') { const a = D.approvals.find(a => a.id === x.item_id); return post(by, m.at, a ? approvalCard(a) : `<small>${icon('lock')} ${esc(m.body)} · decided</small>`); }
     if (m.kind === 'finding') { const c = D.items.find(i => i.id === x.item_id);
-      return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.report || c.status)}</small>` : ''}`); }
+      return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.status === 'done' && (c.report || '').length > 120 ? 'Done · the full reply is in this thread' : c.report || c.status)}</small>` : ''}`); } // รายงานยาวมีเป็นข้อความของ Dex อยู่แล้ว ไม่ซ้ำใต้การ์ด
     if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
