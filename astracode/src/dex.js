@@ -11,6 +11,7 @@ import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
 import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
+import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
@@ -76,7 +77,7 @@ export { checkSite, safeUrl, checkGithub };
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const short = (s, n) => { const t = clip(s, 2000); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s,;:·-]+$/, '') + '…'; }; // ตัดที่ช่องว่าง ไม่ตัดกลางคำ
 const keepLines = (s, n) => String(s ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
-const addLog = async (env, d, title, cost = 0) => {
+export const addLog = async (env, d, title, cost = 0) => {
   await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log',?,'done',?,?)").bind(d.id, d.user_id, clip(title, 300), cost, Date.now()).run();
   if (cost > 0) await budgetWatch(env, d);
 };
@@ -139,6 +140,7 @@ const splitNow = n => `Your instructions ask for sub-agents. Kyber can run up to
 export const PROMPT = (d, { evidence, open, text, item, team = [], job, prior, lead, machine, page, subs, subOk, assembled }) => `[OpenDex · ${d.name} · ${new Date(Date.now() + BKK).toISOString().slice(0, 16).replace('T', ' ')}]
 You are "${d.name}", a background agent on the user's team of agents. The user is not watching, so never ask questions: decide, act within your rules and report.
 Write in the language of the user's request${job || text ? '' : ' (or of the goal)'}.
+Only when the user asks to connect or integrate an external API, put "connect":{"name":"API name","docs":"public https docs URL if supplied","about":"what the user wants to do"} in the dex block for review. Omit missing docs. Never request or include credentials in chat.
 Goal: ${d.goal}
 Watching: ${d.kind === 'url' || d.kind === 'watch' ? d.watch : d.kind === 'github' ? 'the GitHub repo ' + d.watch + ' (the GitHub connector can read and change it)' : 'the apps this user connected' + (d.watch ? ' · ' + d.watch : '')}
 You may do alone: ${(d.alone_list || []).join(', ') || 'read and summarise only'}. Anything else, and anything irreversible, needs approval: tools that change or send data pause automatically until the user approves. Request at most one such action in this run and say plainly what it will do.
@@ -167,7 +169,8 @@ export function parseReply(text) {
   const computer = o.computer && typeof o.computer === 'object' && clip(o.computer.task, 4000) ? { task: keepLines(o.computer.task, 4000) } : null;
   const edits = (Array.isArray(o.edits) ? o.edits : []).filter(e => e && typeof e.find === 'string' && e.find && typeof e.replace === 'string' && e.find.length <= 20000 && e.replace.length <= 20000).slice(0, 20).map(e => ({ find: e.find, replace: e.replace }));
   const subagents = (Array.isArray(o.subagents) ? o.subagents : []).map(s => typeof s === 'string' ? { task: clip(s, 1500), slot: null, file: null } : { task: clip(s?.task, 1500), slot: slotKey(s?.slot) || null, file: fileName(s?.file) || null }).filter(s => s.task).slice(0, SUB_MAX);
-  return { cards, handoff: h, plan, title: clip(o.title, 80), approvals, actions, summary, computer, edits, subagents, contract: keepLines(typeof o.contract === 'string' ? o.contract : o.contract ? JSON.stringify(o.contract) : '', 3000), fixes: parseFixes(o) };
+  const connect = typeof o.connect?.about === 'string' ? { name: clip(o.connect.name, 60), docs: clip(o.connect.docs, 2048), about: clip(o.connect.about, 2000) } : null;
+  return { connect, cards, handoff: h, plan, title: clip(o.title, 80), approvals, actions, summary, computer, edits, subagents, contract: keepLines(typeof o.contract === 'string' ? o.contract : o.contract ? JSON.stringify(o.contract) : '', 3000), fixes: parseFixes(o) };
 }
 export async function askModel(env, d, u, extra, draft = null) {
   let compiled = draft;
@@ -430,6 +433,7 @@ async function think(env, d, u, x) {
   const out = { status: 'ok', cost: r.cost, summary: p.summary, cards: 0, files: x.task_id ? made || codeFiles(r.text) : [] }; // ไฟล์เก็บกับงาน (ดาวน์โหลดได้จากเธรด และส่งต่อให้ขั้นถัดไปใน job)
   if (r.image) out.summary = `${p.summary || 'Made an image.'} Image: ${siteUrl(env)}${r.image}`; // ขั้นต่อไปใน job เห็นลิงก์รูป
   await say(env, u.id, x.thread, d.id, 'report', p.summary || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(x.task_id ? { task_id: x.task_id } : {}), ...(r.image ? { image: r.image } : {}), ...(out.files.length ? { files: out.files.map(f => f.name) } : {}) } : null, r.cid);
+  if (p.connect && x.text) await connectMessage(env, u, d, p.connect, x.thread);
   if (r.imageErr) await say(env, u.id, x.thread, d.id, 'note', `I could not create the image: ${r.imageErr}`);
   const step = x.job_id ? x.task_id : null; // ขั้นใน job: รอคำขออนุมัติ/งานบนเครื่องของขั้นนี้ก่อน ทีมจึงทำต่อ
   for (const a of p.actions) { // คำขอเขียนไปยัง API ที่นำเข้า: เชื่อเฉพาะ id ที่มีจริงและยังรออยู่ของ Dex ตัวนี้ (ข้อความที่โมเดลแต่งเองไม่มีผล)
@@ -857,6 +861,7 @@ export async function dexApi(req, env, u, path, M) {
     return item ? json({ ...item, ask, thread: i.thread || i.dex_id }) : err('This request is no longer pending.', 409);
   }
   if (/^\/api\/dex\/(?:studio|files|workspace|library|skills|bundles|templates|import|\d+\/(?:studio|versions|rollback|export|duplicate|memory|decisions))(?:\/|$)/.test(path)) return studioApi(req, env, u, path.slice(8));
+  if (path === '/api/dex/connect' || /^\/api\/dex\/apis\/\d+\/(activate|test|discard)$/.test(path)) return connectApi(req, env, u, path, M);
   if (path.startsWith('/api/dex/apis')) return await apisApi(req, env, u, path, M) || err('not found', 404);
   m0 = path.match(/^\/api\/dex\/(\d+)\/actions$/);
   if (m0 && M === 'GET') return await DB.prepare('SELECT 1 FROM dexes WHERE id=? AND user_id=?').bind(+m0[1], u.id).first() ? json({ actions: await actionsList(env, u.id, +m0[1]) }) : err('not found', 404);
@@ -872,7 +877,7 @@ export async function dexApi(req, env, u, path, M) {
     const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
     const rids = [...new Set(msgs.map(x => x.data?.run_id).filter(Boolean))];
     const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT * FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
-    return json({ msgs, runs, busy: !!busy, busy_dex: busy?.dex_id || null });
+    return json({ msgs, runs, connections: await threadConnections(env, u.id, msgs), busy: !!busy, busy_dex: busy?.dex_id || null });
   }
   if (path === '/api/dex/create' && M === 'GET') { // งานที่ทีมทำ: Artifact ในแชตของ Dex · รายงานของงานที่เสร็จ · Kyber Site
     const arts = (await DB.prepare("SELECT a.id, a.title, a.chat_id, a.created_at at, (SELECT dm.dex_id FROM dex_msgs dm WHERE dm.chat_id=a.chat_id AND dm.user_id=a.user_id LIMIT 1) dex_id FROM artifacts a WHERE a.user_id=? AND a.chat_id IN (SELECT chat_id FROM dex_msgs WHERE user_id=? AND chat_id IS NOT NULL) ORDER BY a.id DESC LIMIT 30").bind(u.id, u.id).all().catch(() => ({ results: [] }))).results;
@@ -1031,6 +1036,7 @@ export async function dexApi(req, env, u, path, M) {
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!d) return err('ไม่พบ Dex', 404);
   if (m[2] && M === 'POST') { // ข้อความถึง Dex · @ชื่อ Dex ตัวอื่น = ส่งงานให้ตัวนั้น (คำตอบยังอยู่ในเธรดนี้) · task = เพิ่มงานจากหน้า Tasks
     const b = await req.json().catch(() => ({})), text = clip(b.text, 2000);
+    if (hasCredential(text)) return err('Keep credentials out of chat. Enter your key only on the connection card.');
     if (!text) { if (d.kind === 'apps') return err('พิมพ์ข้อความก่อน'); const r = await runDex(env, d, u); return r.status === 'busy' ? err('Dex ตัวนี้กำลังทำงานอยู่', 409) : json(r); }
     if (!d.active) return err('Dex ตัวนี้หยุดอยู่ กด Resume ก่อน', 409);
     if (await limited(env, 'dexrun:' + u.id, 20, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);

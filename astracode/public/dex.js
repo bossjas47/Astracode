@@ -146,6 +146,11 @@ article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bo
 .diff span,.good{color:var(--green)}
 .actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .card,dialog,.composer{border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--depth);padding:20px}
+.connection{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere;margin-top:12px}
+.connection .row{padding:10px 0;border-top:1px solid var(--line);gap:8px}
+.connection .pill{font-size:11px;padding:4px 7px;white-space:nowrap}
+.connection code,.connection small{display:block}
+.connection .grow{min-width:0}
 .sched{overflow-wrap:anywhere}
 .sdots{gap:0;margin:0 0 12px}
 .sdots button,.sdots>span{display:grid;place-items:center;width:24px;height:28px;padding:0}
@@ -525,6 +530,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (!by && m.kind === 'handoff') return '';
     if (!by) return `<div class="mine">${cur < 0 ? '<small>to ' + name(m.dex_id) + '</small><br>' : ''}${text(m.body)}</div>`;
     const x = m.data || {};
+    if (m.kind === 'connect') return post(by, m.at, connectionCard(thread.connections?.find(a => a.id === x.spec_id)));
     if (m.kind === 'brief') return post(by, m.at, `<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">${esc(m.body)}</div>`);
     if (m.kind === 'plan') return post(by, m.at, planCard(D.jobs.find(j => j.id === x.job_id)) || '<small>Plan · ' + esc(m.body) + '</small>');
     if (m.kind === 'handoff') { const t = D.tasks.find(t => t.id === x.item_id), st = !t ? 'Handed off' : { queued: 'Handed off', working: 'Picked up', done: 'Done', failed: 'Failed', stopped: 'Stopped' }[t.status] || t.status;
@@ -1096,6 +1102,57 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const EVENT_NAME = { 'task.done': 'Task finished', 'task.failed': 'Task failed', 'job.planned': 'Job planned', 'job.done': 'Job finished', 'job.stopped': 'Job stopped', 'card.created': 'Card created', 'card.decided': 'Card decided', 'watch.changed': 'Watched page changed' };
   const FIELD_MSG = { custom: 'Custom instructions can be up to 8,000 characters.', personality: 'Personality can be up to 500 characters.', tone: 'Tone can be up to 80 characters.', language: 'Use a language code such as en or th, or auto.', effort: 'This model does not support that effort level. Pick another level or Default.', temperature: 'Temperature must be between 0 and 1.', subagents: 'Sub-agents must be between 0 and 4.', subEffort: 'This model does not support that helper effort. Pick another level or Same as Dex.', baseRev: 'A newer version was saved somewhere else. Studio reloaded it; make your change again.', model: 'That model is not available on your plan.', api: 'One of the chosen APIs no longer exists.', connectors: 'A connection is no longer available. Reconnect it or turn it off here.', rules: 'Each rule needs a tool name.', skills: 'One of the chosen skills is no longer available.', budget: "This Dex has used today's cap.", studio: 'Too many Studio requests. Wait a minute and try again.', prompt: 'The prompt is too long. Shorten the custom instructions.', blocked: 'The instructions contain text Kyber does not allow.', text: 'Notes are 1 to 240 characters.', memory: 'A Dex keeps up to 20 notes. Delete one first.', spec: 'Kyber could not read that spec. It must be OpenAPI 3.0 or 3.1 as JSON, up to 512 KB.', hash: 'The spec changed after the preview. Preview it again.', card: 'That is not a Dex card exported from Kyber.', name: 'Give it a name.', goal: 'Give it a goal.' };
   const studioErr = x => FIELD_MSG[x?.data?.field || x?.message] || x?.message || 'Something went wrong.';
+  // การ์ดเดียวกันใน Studio กับเธรด · ไม่เก็บค่าช่องรหัสใน state หรือ FormData
+  function connectionCard(a) {
+    if (!a) return '<small>Connection removed</small>';
+    const active = a.status === 'active', key = a.auth !== 'none', saved = a.has_credential;
+    const rows = a.operations.map(o => `<div class="row"><b class="pill">${esc(o.method)}</b><div class="grow"><code>${esc(o.path)}</code><small>${esc(o.summary)}</small></div><span class="pill ${o.risk === 'read' ? 'good' : ''}">${o.risk === 'read' ? 'reads' : 'changes data'}</span></div>`).join('');
+    return `<div class="card connection" data-spec="${a.id}" data-auth="${esc(a.auth)}" data-header="${esc(a.header || '')}">
+      <div><b>${esc(a.name)}</b> · ${name(a.dex_id)}</div>
+      <code>${esc(a.origin)}</code><small>Authentication · ${a.auth === 'header' ? 'API key in ' + esc(a.header) : key ? 'Bearer token' : 'None'}</small>
+      ${active ? `<strong class="good">Connected · ${a.operations.length} actions${saved ? ' · key saved' : ''}</strong>` : ''}
+      <details ${active ? '' : 'open'}><summary>${a.operations.length} actions</summary>${rows}</details>
+      ${a.warnings.map(w => `<small>${esc(w)}</small>`).join('')}
+      ${saved ? `<small>Saved${a.credential_hint ? ' · ends with …' + esc(a.credential_hint) : ''}</small>` : !active && key ? '<label>Check the server above before entering your API key<input type="password" autocomplete="off" maxlength="4000" required></label>' : ''}
+      <div class="actions">${active ? a.can_test ? btn('ctest:' + a.id, '', 'Test') : '' : btn('cactivate:' + a.id, 'plug', 'Connect', 'primary') + btn('cdiscard:' + a.id, '', 'Discard')}<small role="status"></small></div></div>`;
+  }
+  function reviewConnection(a) {
+    sheet('Review connection', connectionCard(a));
+    const input = $w('dialog .connection input');
+    if (input) dlg().addEventListener('close', () => { input.value = ''; }, { once: true });
+  }
+  async function requestConnection(f, values) {
+    const b = f.querySelector('button');
+    b.disabled = true; b.textContent = 'Drafting…';
+    try {
+      const r = await api('/dex/connect', { method: 'POST', body: { dex_id: +f.dataset.dex, docs: values.docs, about: values.about } });
+      if (f.isConnected && dlg().open) reviewConnection(r.api);
+      if (pageV === 'studio' && S.id === r.api.dex_id) await studioSec('tools');
+    } catch (x) { toast(x.message, 'bad'); }
+    finally { b.disabled = false; b.textContent = 'Draft connection'; }
+  }
+  async function connectionAction(b, action, id) {
+    const card = b.closest('.connection'), input = card.querySelector('input'), status = card.querySelector('[role=status]'), base = '/dex/apis/' + id;
+    if (action === 'activate' && input && !input.reportValidity()) return;
+    card.querySelectorAll('button').forEach(el => { el.disabled = true; });
+    try {
+      if (input && action === 'activate') {
+        const pending = api(base + '/credential', { method: 'PUT', body: { auth: { type: card.dataset.auth, header: card.dataset.header, value: input.value } } });
+        input.value = ''; input.disabled = true;
+        const saved = await pending;
+        if (card.isConnected) card.querySelector('label').textContent = 'Saved' + (saved.api.credential_hint ? ' · ends with …' + saved.api.credential_hint : '');
+      }
+      if (input) input.value = '';
+      const r = await api(base + '/' + action, { method: 'POST' });
+      if (action === 'test') { status.textContent = 'HTTP ' + r.http + (r.preview ? ' · ' + r.preview : ''); return; }
+      if (card.isConnected && card.closest('dialog')) {
+        if (r.api) reviewConnection(r.api); else dlg().close();
+      }
+      if (pageV === 'studio') await studioLoad(S.id, 'tools'); else await load();
+    } catch (x) { status.textContent = x.data?.error || 'Connection request failed.'; }
+    finally { if (input) input.disabled = false; card.querySelectorAll('button').forEach(el => { el.disabled = false; }); }
+  }
+
   let S = null;
   async function studioLoad(id, sec = 'behavior') {
     try { const r = await api('/dex/' + id + '/studio'); S = { id, rev: r.rev, c: r.config, sec: '', once: null, test: null, preview: null }; }
@@ -1147,13 +1204,14 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const lib = S.lib || { skills: [], connectors: [] }, apis = S.apis || [];
     const conn = (lib.connectors || []).map(s => chk('conn', s.id, c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length + ' tools')).join('');
     const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
-    const apiRows = apis.map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
+    const apiRows = apis.filter(a => a.status !== 'draft').map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
     const pv = S.apiPreview;
     return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}
       <h2>Connected apps</h2>${conn || empty(L4('ยังไม่มีแอปที่เชื่อม', 'No connected apps yet.') + ' <a class="accent" href="/chat?connectors=1">Connect an app</a>')}
       <h2>Skills</h2>${skills || empty('No skills yet.')}
       <h2>Your APIs</h2><p class="small">${L4('อ่านข้อมูลได้ทันที คำขอที่แก้หรือส่งข้อมูลต้องให้คุณอนุมัติทุกครั้ง', 'Reads run right away. Calls that change or send data wait for your approval every time.')} Up to 5 per Dex.</p>${apiRows || empty('No APIs imported yet.')}
       <div class="actions sticky"><button class="primary">Save tools</button></div></form>
+      <div class="actions">${btn('cdocs', 'plug', 'Connect from docs')}${apis.filter(a => a.status === 'draft' && a.dex_id === S.id).map(a => btn('creview:' + a.id, '', 'Review · ' + esc(a.name))).join('')}</div>
       <details class="card" ${pv ? 'open' : ''}><summary><b>Import an API</b> · OpenAPI 3.0 or 3.1 JSON</summary><form id="sapi" class="studio">
         <label>Spec (JSON)<textarea name="spec" rows="6" placeholder='{"openapi":"3.1.0", ...}' required>${esc(S.apiSpec || '')}</textarea></label><label>Server URL (if the spec has more than one)<input name="origin" type="url" placeholder="https://api.example.com" value="${esc(S.apiOrigin || '')}"></label>
         ${pv ? `<div class="diff"><b>${esc(pv.title || 'API')}</b> · ${esc(pv.origin)}<br>${pv.operations.map(o => `${esc(o.method)} ${esc(o.path)}${o.risk !== 'read' ? ' · asks first' : ''}`).slice(0, 40).join('<br>')}${pv.warnings?.length ? '<br><small>' + pv.warnings.map(esc).join('<br>') + '</small>' : ''}</div>
@@ -1293,9 +1351,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (tab === 'Chat' && !pageV && D.dexes.length) { const r = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (Array.isArray(r?.msgs)) thread = r; }
     if (D.allowed === false) return intro();
     if (!keep || pageV === 'inbox' || !pending || (pending.items || []).slice(0,20).map(i => i.id).join() !== (D.approvals || []).map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
-    render(keep);
+    // ระหว่างพิมพ์ key อย่าสร้าง input ใหม่ทุกครั้งที่เช็กงาน
+    if (!keep || !sr.activeElement?.matches('.connection input')) render(keep);
     clearTimeout(timer);
-    const running = thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
+    const running = sr.activeElement?.matches('.connection input') || thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
     if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
@@ -1409,6 +1468,9 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       case 'sexport': return exportDex(S.id);
       case 'export': return exportDex(i);
       case 'dup': { dlg().close(); try { const r = await api('/dex/' + i + '/duplicate', { method: 'POST' }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } }); toast('Duplicated. The copy starts paused.'); return show({ cur: c.id }); } catch (x) { return toast(studioErr(x), 'bad'); } }
+      case 'cdocs': return sheet('Connect from docs', `<form id="cdocs" data-dex="${S.id}"><label>Public docs URL (optional)<input name="docs" type="url" maxlength="2048" placeholder="https://docs.example.com/api"></label><label>What do you want to do?<textarea required name="about" maxlength="2000" rows="4" placeholder="List orders and check delivery dates"></textarea></label><p class="small">Leave out keys and passwords. You can add a key after reviewing the server and actions.</p><button class="primary">Draft connection</button></form>`);
+      case 'creview': return reviewConnection(S.apis.find(x => x.id === i));
+      case 'cactivate': case 'cdiscard': case 'ctest': return connectionAction(b, a.slice(1), i);
       case 'apidel': if (!confirm(L4('ลบ API นี้? Dex ที่ใช้จะเรียกไม่ได้อีก', 'Remove this API? Dexes that use it can no longer call it, and its pending calls are cancelled.'))) return; try { await api('/dex/apis/' + i, { method: 'DELETE' }); toast('Removed'); } catch (x) { toast(studioErr(x), 'bad'); } { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; } } return studioSec('tools');
       case 'apiclear': S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; render(true); return;
       case 'rdel': { const rules = S.c.rules.filter((_, n) => n !== i); return studioSave({ rules }, 'Rule removed'); }
@@ -1449,6 +1511,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
   root.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.id === 'cdocs') return requestConnection(f, v);
     if (f.id === 'schedform') return saveSchedule(f, v);
     if (f.dataset.budget) {
       f.querySelector('button').disabled = true;
