@@ -812,3 +812,10 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - แท็บ Computer ใน /dex ลิงก์ไป `/download` (404) · speculation rules prerender หน้านั้น WebView ของ Android มองว่าโหลดหน้าหลักล้มเหลว เลยขึ้นหน้า offline · แก้เป็น `/#download`, ซ่อนลิงก์ในแอป และปิด speculation rules เมื่อมี `window.Capacitor`
 - แถบต่ออายุแพลนปิดได้ (`localStorage renewX` = plan:exp:lapsed) · ซ่อนแถบประกาศเมื่อเปิดแถบข้าง/drawer บนมือถือ
 - **ทดสอบโมเดลจริง 21 ธ.ค. (uicheck, รวม ≈฿0.45):** ชี้แก้ #hero-title บนไฟล์ 82 KB ของ Astra ครั้งแรกเจอบั๊ก (โมเดลส่งมาเฉพาะ element แล้วเขียนทับทั้งไฟล์ เหลือ 122 ไบต์ งาน 201) แก้ใน b3aeed0: ขอเฉพาะ element แล้ว `splice()` กลับตาม id หรือภาพ element · หาไม่เจอ = fail ไม่แตะไฟล์ · ทดสอบซ้ำ (งาน 204) เปลี่ยนแค่บรรทัดเดียว ฿0.17 · ตั้งเวลา: Run now (งาน 202) และรอบอัตโนมัติ 10:15 (งาน 203) รันตรงเวลา ลบตารางทดสอบแล้ว · Spending แสดงยอดจริง · push บนมือถือจริงยังไม่ได้ทดสอบ
+
+## OpenDex: เชื่อม API ด้วยคีย์ที่ปลอดภัย (deploy d174694)
+- เชื่อมจากเอกสาร (`src/dexconnect.js`): ลูกค้าส่งลิงก์ docs ใน chat หรือกด "Connect from docs" ใน Studio · Dex ร่าง OpenAPI เก็บเป็น `dex_specs.status='draft'` (Dex ยังใช้ไม่ได้) · การ์ด `connect` ในเธรดให้ใส่คีย์แล้วกด Connect / Test / Discard
+- คีย์ (`src/dexvault.js`): `looksSecret` ดักคีย์ในข้อความแชต งาน และ Public API → 422 `{secret:true}` ไม่บันทึก ไม่ส่งให้โมเดล · ตู้คีย์ `dex_vault` (เข้ารหัสด้วย seal, แสดงแค่ 4 ตัวท้าย) · ส่วน Keys ใน Studio > Tools and APIs
+- เว็บเรียก API (`src/siteapi.js`): `POST /s/<slug>/__api/<spec>/<op>` · เจ้าของเปิดทีละ operation ที่ /sites#apis-<id> · ล็อก origin, จำกัดต่อ IP/นาที/วัน (สูงสุด 600/นาที, 100000/วัน), สวิตช์ปิด · log ไม่เก็บ args · SDK `kyber.api(spec, op, args)` (body ส่งใน `args.body`)
+- `OWN_HOSTS` เพิ่ม `astracode.panderx.xyz` (โดเมนสำรองของ Kyber เอง เดิมหลุดตัวกัน SSRF)
+- `demo-shop/`: API ร้านขนมจำลอง (Baan Bakery) สำหรับเดโม่/คลิป · worker แยก `baan-bakery-api` ที่ `bakery-api.panderx.xyz` · KV `7b20af7fa24d47488d922f44ef013a6e` · ใน repo มีแค่ SHA-256 ของคีย์ · deploy ผ่าน `.github/workflows/demo-shop.yml` (ยังไม่ได้ deploy: รอเจ้าของอนุมัติการ push ไป main)
