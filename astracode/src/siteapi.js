@@ -52,6 +52,15 @@ export async function siteOps(env, uid, site, revision, project) {
   return JSON.stringify(await specsFor(env.DB, uid, site.id, true));
 }
 
+// API ที่ Dex ตัวนี้เชื่อมไว้ (ยังไม่มีเว็บ): บอกโมเดลแค่เลข ชื่อ operation และชื่อพารามิเตอร์ ให้เขียน kyber.api ได้ถูกตั้งแต่ครั้งแรก
+export async function dexApiOps(env, uid, ids) {
+  ids = (Array.isArray(ids) ? ids : []).filter(Number.isSafeInteger).slice(0, 5);
+  if (!ids.length) return '';
+  await ensure(env);
+  const rows = (await env.DB.prepare(`SELECT * FROM dex_specs WHERE user_id=? AND id IN (${ids.map(() => '?').join(',')}) ORDER BY id`).bind(uid, ...ids).all()).results.filter(active);
+  return rows.length ? JSON.stringify(rows.map(s => ({ id: s.id, name: s.name, operations: operations(s).map(o => ({ id: o.id, method: o.method, params: paramNames(o.schema) })) }))) : '';
+}
+
 // sitesApi ตรวจเจ้าของเว็บก่อนเข้าเสมอ
 export async function siteApiOwner(req, env, u, site, M) {
   if (site.user_id !== u.id || !await allowed(env, u)) return err('Unavailable', 403);
