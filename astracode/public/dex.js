@@ -1360,7 +1360,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
         b.disabled = true;
         try {
           const r = await api('/dex/item/' + i + '/publish?name=' + encodeURIComponent(b.dataset.name), { method: 'POST', body: {} });
-          sheet('Site published', `<p><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></p><a href="/sites">Manage sites</a>`);
+          sheet('Site published', `<p><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></p><a href="/sites">Manage sites</a><p class="mini"><a href="/sites#apis-${r.site.id}">Let this site use your APIs</a></p>`);
         } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
         return;
       }

@@ -202,9 +202,22 @@ export async function invoke(env, spec, op, args, opt = {}) {
   }
   try {
     const res = await publicFetch(env, r.url, { method: r.method, headers, body: r.body }, { maxBytes: RES_MAX, timeoutMs: 10e3, ...opt });
+    if (opt.site) { // เว็บต้องได้ JSON เต็มก่อนตัดข้อความสำหรับโมเดล · ไม่ส่งเนื้อหาข้อผิดพลาด
+      if (res.cut) throw new Error('Response too large');
+      if (res.status < 200 || res.status >= 300) return { ok: false, http: res.status, data: null };
+      let data, parsed = false;
+      try { data = JSON.parse(res.text); parsed = true; } catch { /* ข้อความธรรมดา */ }
+      // ทำ JSON ให้เป็นรูปมาตรฐานก่อนลบคีย์ที่ถูก escape รวมถึงคีย์สั้น
+      let text = parsed ? JSON.stringify(data) : res.text;
+      if (secret) text = text.split(parsed ? JSON.stringify(secret).slice(1, -1) : secret).join('[redacted]');
+      text = redact(text, secret);
+      if (new TextEncoder().encode(text).length > RES_MAX) throw new Error('Response too large');
+      return { ok: true, http: res.status, data: parsed ? JSON.parse(text) : text };
+    }
     const text = redact(res.text, secret);
     return { ok: res.status >= 200 && res.status < 300, http: res.status, text: `HTTP ${res.status}${res.cut ? ' (response cut at 256 KiB)' : ''}\n` + clip(text, OUT_MAX) + (text.length > OUT_MAX ? '\n…[clipped]' : '') };
   } catch (e) {
+    if (opt.site) return { ok: false, http: null, data: null };
     return { ok: false, http: null, text: 'Error: ' + clip(redact(e.message || e, secret), 300) };
   }
 }

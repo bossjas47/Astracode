@@ -429,6 +429,8 @@ PAGES.sites = async () => {
     if (s.unread) { await api(`/sites/${s.id}/forms/seen`, { method: 'POST' }).catch(() => {}); s.unread = 0; b.querySelector('.site-badge')?.remove(); }
   });
   app.querySelectorAll('[data-app]').forEach(b => b.onclick = () => siteAppSheet(find(b.dataset.app)));
+  const apiSite = location.hash.match(/^#apis-(\d+)$/);
+  if (apiSite && find(apiSite[1])) siteAppSheet(find(apiSite[1]), true);
   app.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => {
     const s = find(b.dataset.man); let x; try { x = await api('/sites/' + s.id); } catch (e) { return toast(e.message, 'bad'); }
     const max = Math.max(1, ...x.days.map(v => v.n)), days = x.days.slice().reverse();
@@ -528,7 +530,43 @@ async function meetDetail(id) {
 }
 
 // แอป AI: เปิดให้เว็บเรียก AI (หักลิมิตของคุณ) + ดูข้อมูลที่เว็บเก็บ
-async function siteAppSheet(s) {
+// บันทึกทีละสิทธิ์ ไม่เปิดทั้ง API พร้อมกัน
+async function connectedApis(box, id, focus) {
+  const path = `/sites/${id}/apis`, save = body => api(path, { method: 'POST', body });
+  let a;
+  try { a = await api(path); } catch (e) { box.textContent = e.status === 403 ? 'Connected APIs require OpenDex access.' : 'Could not load connected APIs.'; return; }
+  const { cfg, specs, usage } = a;
+  const toggle = (attr, on, label) => `<label class="sw-row"><span class="sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span></span></span>${label}</label>`;
+  box.innerHTML = `<b>Connected APIs</b>
+    ${toggle('data-cfg="on"', cfg.on, 'Let this site use connected APIs')}
+    <small class="muted">Anyone visiting this public site can run enabled operations with your account. Never put keys in site code.</small>
+    ${toggle('data-cfg="origin_lock"', cfg.origin_lock, 'Require this site’s origin')}
+    <div class="row"><label>Calls per minute<input type="number" min="1" required value="${cfg.per_min}"></label><label>Calls per day<input type="number" min="1" required value="${cfg.per_day}"></label></div>
+    <small class="muted">Each IP can make up to 10 calls per minute within these limits.</small>
+    <button type="button" class="btn out sm">Save limits</button>
+    ${specs.map(s => `<details class="site-help" open><summary><b>${esc(s.name)}</b> · #${s.id}</summary>${s.operations.map(o => {
+      const write = o.method !== 'GET';
+      return `<label class="row"><input type="checkbox" data-spec="${s.id}" data-op="${esc(o.id)}" ${write ? 'data-write' : ''} ${o.enabled ? 'checked' : ''}><span>${esc(o.method)} ${esc(o.path)} ${write ? '<small class="api-write">changes data</small>' : ''}</span></label>
+        <pre><code>${esc(`await kyber.api(${s.id}, '${o.id}', ${JSON.stringify(o.example)})`)}</code></pre>`;
+    }).join('')}</details>`).join('') || '<small class="muted">Connect an API in <a href="/dex">OpenDex</a> to choose operations here.</small>'}
+    <b>Last 7 days</b><table><thead><tr><th>Operation</th><th>Calls</th><th>Errors</th></tr></thead><tbody>
+    ${usage.map(r => `<tr><td>#${r.spec_id} · ${esc(r.op_id)}</td><td>${r.calls}</td><td>${r.errors}</td></tr>`).join('') || '<tr><td colspan="3">No calls yet</td></tr>'}</tbody></table>`;
+  box.querySelectorAll('[type=checkbox]').forEach(c => c.onchange = async () => {
+    if (c.checked && c.hasAttribute('data-write') && !confirm(`Allow public visitors to run ${c.dataset.op}? This can change data in your account.`)) { c.checked = false; return; }
+    c.disabled = true;
+    try { await save(c.dataset.cfg ? { [c.dataset.cfg]: c.checked } : { spec_id: +c.dataset.spec, op_id: c.dataset.op, enabled: c.checked }); }
+    catch { c.checked = !c.checked; toast('Could not save API access', 'bad'); }
+    finally { c.disabled = false; }
+  });
+  box.querySelector('button').onclick = async () => {
+    const [min, day] = box.querySelectorAll('[type=number]');
+    if (!min.reportValidity() || !day.reportValidity()) return;
+    try { await save({ per_min: +min.value, per_day: +day.value }); toast('Limits saved', 'ok'); } catch { toast('Could not save limits', 'bad'); }
+  };
+  if (focus) box.scrollIntoView({ block: 'start' });
+}
+
+async function siteAppSheet(s, focusApis = false) {
   let a; try { a = await api(`/sites/${s.id}/app`); } catch (x) { return toast(x.message, 'bad'); }
   const csv = rows => { const keys = [...new Set(rows.flatMap(r => Object.keys(r.data)))], q = v => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; return '﻿' + ['เวลา', ...keys].map(q).join(',') + '\n' + rows.map(r => [new Date(r.created_at).toLocaleString(LOC), ...keys.map(k => typeof r.data[k] === 'object' ? JSON.stringify(r.data[k]) : r.data[k])].map(q).join(',')).join('\n'); };
   sheet('AI และข้อมูล · ' + s.title, `<div class="sheet-form">
@@ -537,8 +575,10 @@ async function siteAppSheet(s) {
     <label>เพดานต่อวัน (ครั้ง) · คนเข้าชมแต่ละคนใช้ได้ 20 ครั้ง/ชม.<input id="aday" type="number" min="1" max="5000" value="${a.ai_day}"></label>
     <button type="button" class="btn blue" id="asave">บันทึก</button>
     <details class="site-help"><summary><b>ใช้ในโค้ดยังไง</b></summary><pre><code>${esc("const reply = await kyber.ai('แนะนำเมนูกาแฟ', { system: 'คุณคือพนักงานร้านกาแฟ' });\nconst data = await kyber.ai('ให้คะแนน 1-10', { json: true });\nawait kyber.db.add('orders', { name: 'นก', qty: 2 });\nconst list = await kyber.db.list('guestbook');  // ต้องเปิด 'อ่านได้ทุกคน'")}</code></pre><p class="muted">หรือบอก AI ในหน้า Code ว่า "ทำแชตบอตร้านที่ใช้ kyber.ai" ก็ได้</p></details>
+    <section class="site-apis"></section>
     <b>ข้อมูลที่เว็บเก็บ</b>${a.colls.length ? `<div class="site-vers">${a.colls.map(c => `<div class="row"><span><b>${esc(c.coll)}</b> <small class="muted">${c.n} รายการ</small></span><span class="sp"></span><label class="sw-row" title="คนเข้าชมอ่านตารางนี้ได้ (เช่น สมุดเยี่ยม คะแนนเกม)"><span class="sw"><input type="checkbox" data-pubc="${esc(c.coll)}" ${c.public ? 'checked' : ''}><span></span></span><small>อ่านได้ทุกคน</small></label><button type="button" class="btn out sm" data-view="${esc(c.coll)}">ดู</button></div>`).join('')}</div>` : '<small class="muted">ยังไม่มีข้อมูล · เว็บเก็บข้อมูลด้วย kyber.db.add()</small>'}
     <small class="muted">ค่าเริ่มต้นทุกตารางเป็นส่วนตัว: คนเข้าชมเพิ่มได้อย่างเดียว อ่านไม่ได้ · เก็บได้สูงสุด 5,000 รายการต่อเว็บ</small></div>`, (d, close) => {
+    connectedApis(d.querySelector('.site-apis'), s.id, focusApis);
     d.querySelector('#asave').onclick = async () => { try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { ai_on: d.querySelector('#aon').checked, ai_model: +d.querySelector('#amod').value || null, ai_day: +d.querySelector('#aday').value } }); toast('บันทึกแล้ว', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } };
     d.querySelectorAll('[data-pubc]').forEach(c => c.onchange = async () => { const list = [...d.querySelectorAll('[data-pubc]:checked')].map(x => x.dataset.pubc); try { await api(`/sites/${s.id}/app`, { method: 'PATCH', body: { db_public: list } }); toast(c.checked ? 'คนเข้าชมอ่านตารางนี้ได้แล้ว' : 'ตารางนี้เป็นส่วนตัวแล้ว', 'ok'); } catch (x) { c.checked = !c.checked; toast(x.message, 'bad'); } });
     d.querySelectorAll('[data-view]').forEach(v => v.onclick = async () => {
