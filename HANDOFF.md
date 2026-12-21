@@ -818,4 +818,11 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - คีย์ (`src/dexvault.js`): `looksSecret` ดักคีย์ในข้อความแชต งาน และ Public API → 422 `{secret:true}` ไม่บันทึก ไม่ส่งให้โมเดล · ตู้คีย์ `dex_vault` (เข้ารหัสด้วย seal, แสดงแค่ 4 ตัวท้าย) · ส่วน Keys ใน Studio > Tools and APIs
 - เว็บเรียก API (`src/siteapi.js`): `POST /s/<slug>/__api/<spec>/<op>` · เจ้าของเปิดทีละ operation ที่ /sites#apis-<id> · ล็อก origin, จำกัดต่อ IP/นาที/วัน (สูงสุด 600/นาที, 100000/วัน), สวิตช์ปิด · log ไม่เก็บ args · SDK `kyber.api(spec, op, args)` (body ส่งใน `args.body`)
 - `OWN_HOSTS` เพิ่ม `astracode.panderx.xyz` (โดเมนสำรองของ Kyber เอง เดิมหลุดตัวกัน SSRF)
-- `demo-shop/`: API ร้านขนมจำลอง (Baan Bakery) สำหรับเดโม่/คลิป · worker แยก `baan-bakery-api` ที่ `bakery-api.panderx.xyz` · KV `7b20af7fa24d47488d922f44ef013a6e` · ใน repo มีแค่ SHA-256 ของคีย์ · deploy ผ่าน `.github/workflows/demo-shop.yml` (ยังไม่ได้ deploy: รอเจ้าของอนุมัติการ push ไป main)
+- `demo-shop/`: API ร้านขนมจำลอง (Baan Bakery) สำหรับเดโม่/คลิป · worker แยก `baan-bakery-api` ที่ `bakery-api.panderx.xyz` · KV `7b20af7fa24d47488d922f44ef013a6e` · ใน repo มีแค่ SHA-256 ของคีย์ · deploy ผ่าน `.github/workflows/demo-shop.yml` (deploy แล้ว)
+- route wildcard ของ panderx.xyz ชี้มา Kyber จึงต้องมีทางผ่าน `bakery-api.panderx.xyz` ใน worker.js และ Kyber เรียกร้านผ่าน service binding `DEMO_SHOP` (เรียกผ่านโดเมนจะวนกลับมาตัวเอง ได้ 522)
+- `readDocs` ตามลิงก์ `openapi.json`/`swagger.json` ในหน้า docs (โฮสต์เดียวกัน) แล้วใช้ spec นั้นตรงๆ ไม่ให้โมเดลร่าง
+- manifest เก็บรูปร่างผลลัพธ์ (`returns`) ของแต่ละ operation และส่งให้ Dex ในพรอมต์ ไม่งั้นโมเดลเดา field เอง (เช่น `available`) แล้วเว็บตรวจข้อมูลไม่ผ่าน
+- Kyber Sites อยู่ใน sandbox: Origin เป็น `null` ไม่มี Referer · `ownOrigin` ยอมรับแบบนี้ ปฏิเสธ origin จริงที่ไม่ใช่ host และ Referer ต้องเป็น `/` หรือ `/s/<slug>/`
+- argument ที่เป็น `null` นับเป็นไม่ได้ใส่ (เว็บที่โมเดลเขียนชอบส่ง `{category:null}`)
+- รายงานงานในเธรดตัดบล็อกโค้ดออก (ไฟล์โหลดจากปุ่มได้อยู่แล้ว)
+- คลิปโปรโมท: Dex "Baker" (id 28) ของบัญชีทดสอบ, เว็บ site 7 `/s/dex-467e3579-11d/` เปิด listProducts + createOrder ไว้
