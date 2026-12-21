@@ -89,12 +89,14 @@ export async function siteApiOwner(req, env, u, site, M) {
   return json({ ok: true });
 }
 
-// sandbox ส่ง Origin: null จึงต้องตรวจ path ของ Referer ด้วย เพราะทุกเว็บใช้ host เดียวกัน
+// เว็บ Kyber Site อยู่ใน sandbox: Origin เป็น null และเบราว์เซอร์ไม่ส่ง Referer มาเลย จึงแยกเว็บใน Kyber ออกจากกันในเบราว์เซอร์ไม่ได้
+// สิ่งที่กันได้: เว็บภายนอก (Origin จริงที่ไม่ใช่ Kyber) และ Referer ที่ชี้เว็บอื่น · ที่เหลือคุมด้วยลิมิตต่อ IP/นาที/วัน
 function ownOrigin(req, slug) {
   const origin = req.headers.get('origin'), ref = req.headers.get('referer'), host = new URL(req.url).origin;
-  if (origin !== null && origin !== 'null' && origin !== host) return false;
-  if (!ref) return origin === host;
-  try { const r = new URL(ref); return r.origin === host && r.pathname.startsWith('/s/' + slug + '/'); } catch { return false; }
+  if (origin === null) return false;
+  if (origin !== 'null' && origin !== host) return false;
+  if (!ref) return true;
+  try { const r = new URL(ref); return r.origin === host && (r.pathname === '/' || r.pathname.startsWith('/s/' + slug + '/')); } catch { return false; }
 }
 // จำกัดก่อนแปลง JSON แม้ไม่มี Content-Length
 async function readArgs(req) {

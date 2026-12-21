@@ -63,12 +63,13 @@ test('sandbox requires matching slug, rejects conflicting headers and missing or
   const { app, owner, toggle, call, hits } = await setup(t);
   await owner({ on: 1 }); await toggle('list');
   const referer = 'https://t.test/s/shop/cart';
-  for (const h of [{}, { origin: 'null' }, { origin: 'https://evil.test', referer }, { origin: 'null', referer: referer.replace('shop', 'shop2') }, { referer: 'https://evil.test/s/shop/' }]) assert.equal((await call('list', h)).status, 403);
+  for (const h of [{}, { origin: 'https://evil.test', referer }, { origin: 'null', referer: referer.replace('shop', 'shop2') }, { referer: 'https://evil.test/s/shop/' }]) assert.equal((await call('list', h)).status, 403);
   assert.equal((await app.call('/s/shop/__api/1/list', { method: 'OPTIONS' })).status, 204);
   assert.equal((await call('list', { origin: 'null', referer })).status, 200);
+  assert.equal((await call('list', { origin: 'null' })).status, 200); // sandbox ส่ง Origin null ไม่มี Referer
   await owner({ origin_lock: 0 });
   assert.equal((await call('list', {})).status, 200);
-  assert.equal(hits.length, 2);
+  assert.equal(hits.length, 3);
 });
 
 test('draft and offline sites cannot invoke, prompt contains enabled ids and params only', async t => {

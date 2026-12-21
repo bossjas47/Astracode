@@ -540,7 +540,7 @@ async function connectedApis(box, id, focus) {
   box.innerHTML = `<b>Connected APIs</b>
     ${toggle('data-cfg="on"', cfg.on, 'Let this site use connected APIs')}
     <small class="muted">Anyone visiting this public site can run enabled operations with your account. Never put keys in site code.</small>
-    ${toggle('data-cfg="origin_lock"', cfg.origin_lock, 'Require this site’s origin')}
+    ${toggle('data-cfg="origin_lock"', cfg.origin_lock, 'Block calls from other websites')}
     <div class="row"><label>Calls per minute<input type="number" min="1" required value="${cfg.per_min}"></label><label>Calls per day<input type="number" min="1" required value="${cfg.per_day}"></label></div>
     <small class="muted">Each IP can make up to 10 calls per minute within these limits.</small>
     <button type="button" class="btn out sm">Save limits</button>
