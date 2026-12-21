@@ -1,3 +1,4 @@
+import { looksSecret } from './dexvault.js';
 // OpenDex สด + ย้อนดู + ทบทวนงาน
 // 1) War Room: ความคืบหน้าของผู้ช่วยแต่ละตัว (เลน) และขั้นของ Dex หลัก เก็บใน dex_lanes ระหว่างงาน · หน้าเว็บดึงทุก ~1.5 วิ
 // 2) Replay: เจ้าของกดแชร์ = ถ่ายสำเนางาน (คำสั่ง แผน เลน ไฟล์) ที่ตัดข้อมูลส่วนตัวแล้ว · ลิงก์สาธารณะ /dex/replay/<token> · ยกเลิกได้
@@ -88,7 +89,10 @@ export async function pruneLive(env, now = Date.now()) {
 // ---------- Replay ----------
 // ตัดข้อมูลส่วนตัว: อีเมล ลิงก์ เบอร์โทร คีย์/โทเคน (โค้ดเก็บไว้ได้ แต่ตัดค่าลับกับอีเมล)
 export function scrubText(s, max) {
-  return String(s ?? '')
+  const raw = String(s ?? '');
+  let clean = '', pos = 0;
+  for (const { start, end } of looksSecret(raw)) { clean += raw.slice(pos, start) + '[removed]'; pos = end; }
+  return (clean + raw.slice(pos))
     .replace(/(?:api[_ -]?key|authorization|password|passwd|secret|token|bearer)\b["']?\s*[:=]\s*["']?(?:(?:bearer|basic)\s+)?[^\s"',;]+/gi, m => m.replace(/[:=]\s*["']?.*$/, ': [removed]'))
     .replace(/\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza|eyJ)[\w.-]+/g, '[removed]')
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')

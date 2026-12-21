@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 // พรีวิวรันโค้ดจากโมเดลได้ แต่ต้องอยู่ใน sandbox ที่ไม่มี origin ของ Kyber เสมอ
 import { err, json, limited } from './core.js';
 import { newTask, started } from './dex.js';
@@ -58,6 +59,7 @@ export async function previewApi(req, env, u, id, action) {
   if (!t) return err('Task not found.', 404);
   if (t.status !== 'done') return err('Task is not finished.', 409);
   const q = new URL(req.url).searchParams, body = action === 'revise' ? await req.json().catch(() => null) : null;
+  const blocked = secretGate(body?.note, body?.selector, body?.html); if (blocked) return blocked;
   const files = filesOf(t);
   const fallback = action === 'revision' && t.rev_of ? t.key?.slice(4) || htmlNames(t)[0] : null;
   const name = action === 'revise' ? body?.name : q.get('name') ?? fallback;
