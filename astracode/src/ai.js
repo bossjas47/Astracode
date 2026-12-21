@@ -440,7 +440,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (!u.fresh && !u.read && !u.write && u.out) { u.fresh = estInTokens(body); u.est = true; } else floorIn(u, body); // ต้นทางไม่บอก input เลย: ประมาณจากขนาดคำขอ (ไม่นับรูป) กันหักลิมิตแค่ขาออก
     yield { usage: u };
   } else if (m.provider === 'image') { // โมเดลสร้างรูป (gpt-image-*): ข้อความล่าสุดของผู้ใช้ = คำบรรยายรูป ตอบกลับเป็นรูปในแชต · ทุน output = ราคาต่อ 1 รูป
-    const last = msgs.findLast(x => x.role === 'user'), prompt = (Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(last?.content || '')).replace(/\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\][\s\S]*$/, '').trim().slice(0, 4000);
+    const last = msgs.findLast(x => x.role === 'user'), prompt = (Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(last?.content || '')).replace(/\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\][\s\S]*$/, '').replace(/^Web search results \(today is [^)]*\)\.[\s\S]*?\n\nUser message:\n/, '').trim().slice(0, 4000); // ผลค้นเว็บที่ withSources แนบไว้ไม่ใช่คำบรรยายรูป
     if (!prompt) throw new Error('บอกว่าอยากได้รูปแบบไหน');
     const base0 = m.base_url.replace(/\/$/, '');
     // รูปอ้างอิง (แนบมากับข้อความ หรือส่งผ่าน API): ใช้ /images/edits แทน (สูงสุด IMG_REF_MAX รูป)

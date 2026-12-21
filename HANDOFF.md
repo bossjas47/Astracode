@@ -688,3 +688,168 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - ค้าง: แชตและโหมด Cowork ทำ 4.0 แล้ว (แก้ CSS อย่างเดียวในบล็อก "Kyber 4.0 · หน้าแชต" ท้าย `style.css` · `chat.js` ตั้ง `data-page` ตามโหมด จึงต้องใส่ทั้ง `chat` และ `cowork`) · Code / บัญชี ยังไม่ทำ 4.0
 - 18 ธ.ค. 2026: เจ้าของสั่งขึ้น production ทั้งหมด · Kyber 4.0 + แชตของทีมอยู่บน `main` แล้ว (commit `13ee805` · merge แบบ `-s ours` ทับ revert สองตัวบน main) · ตรวจบนเว็บจริงด้วยบัญชีทดสอบแล้ว
 - แชตของทีม (18 ธ.ค.): สมาชิกเปิดแชตใน Workspace ที่แชร์กับทีมให้เพื่อนร่วมทีมอ่านได้ (ปิดเป็นค่าเริ่มต้น เปิดทีละแชตจากเมนู ⋯ › Show to team) · คอลัมน์ `chats.team_shared` · `GET /api/folders/:id/team-chats`, `GET /api/team-chats/:id` ใน `worker.js` · อ่านที่ `/share?team=<id>` · ย้ายแชตออกจาก Workspace, เลิกแชร์ Workspace หรือออกจากทีม = ทีมไม่เห็นทันที · เทสต์ใน `tests/team.test.mjs` · ภาพตัวอย่าง: `SHOTS_TEAM=1` ใน uicheck
+
+## 19 ธ.ค. 2569 · OpenDex v2: ทีม Dex (deploy แล้ว)
+
+ทำตาม `design/mockups/kyber-4/opendex-v2.html` · production ยังเป็นของเดิม (OpenDex ระยะ 1 ถูก revert ออกจาก main แล้ว) **ห้าม deploy จนกว่าเจ้าของสั่ง**
+
+- **โครงข้อมูล:** `dexes.role` (lead/site/repo/inbox/release/research/design/custom) · `dex_items.kind='task'` = งานที่ต้องเรียกโมเดล (planned/queued/working/done/failed/stopped) มี `job_id`, `from_dex`, `thread`, `est` · `dex_msgs` = ข้อความในเธรดของแต่ละ Dex (who 0 = ผู้ใช้) · `dex_jobs` = งานที่หลาย Dex ทำร่วมกัน (cap, hops, status)
+- **คิวงาน:** ทุกข้อความ/การ์ดที่สั่งทำ = task เข้าคิว → `kick()` ปลุก Durable Object `ChatRun` ชื่อ `dex:<user id>` (`J.dex_user`) → `drain()` ทำทีละงาน · ไม่มี DO (ทดสอบ) = ทำในคำขอ · cron ปลุกคิวที่ค้างเกิน 10 นาที และคืนงาน working ที่ค้างเกิน 15 นาทีเข้าคิว
+- **ส่งงานต่อ:** โมเดลตอบบล็อก ```dex `{"cards":[],"handoff":{"to","task"}}` → สร้าง task ให้ Dex ปลายทางใน job เดียวกัน (ตัวรับเห็นผลขั้นก่อนใน prompt) · ส่งต่อได้ไม่เกิน 6 ทอดต่อ job (`JOB_HOPS`) · ผู้ใช้พิมพ์ `@ชื่อ Dex` = ส่งงานให้ตัวนั้นตรงๆ
+- **Lead:** ไม่ทำงานเอง ตอบแผน `{"title","plan":[{task,to,est}]}` → job สถานะ planned ไม่มีอะไรรันจนผู้ใช้กด Start (`POST /api/dex/job/:id` action start/stop/raise) · ทำทีละขั้นตามลำดับ · จบแล้วคิว task `key='summary'` ให้ Lead สรุป
+- **เพดาน:** เพดานรายวันต่อ Dex (เดิม) + เพดานต่อ job (ค่าเริ่ม = งบรายวันของ Lead/ตัวที่ส่งต่อ) · ถึงแล้ว job หยุด สถานะ `stopped/cap` รอผู้ใช้เพิ่มเพดาน · ค่าใช้หักลิมิตแพลนผ่าน `chat()` เหมือนเดิม
+- **หน้า `/dex`:** Chat (เธรด + การ์ดอนุมัติ/แผนในเธรด + @mention) · Tasks (Needs you / Suggested / In progress / Done + กรอง All/Mine/Lead's plan) · Create (`GET /api/dex/create`: Artifact ในแชตของ Dex, รายงานของงานที่เสร็จ, Kyber Site) · Computer (`GET /api/dex/computer`: แอปเดสก์ท็อปที่เห็นล่าสุด + งาน Kyber Cloud ล่าสุด แค่แสดงสถานะ ยังไม่ให้ Dex สั่งเครื่อง) · Usage · หน้าโปรไฟล์บอท 7 แบบ
+- **ทดสอบ:** `tests/dex.test.mjs` (ส่งต่อ, @mention, แผน Lead รอ Start, เพดาน job, จำกัด 6 ทอด) · e2e flow OpenDex
+- **ยังไม่ได้ทำ:** Designer ที่ใช้โมเดลรูปยังไม่ได้ทดสอบกับโมเดลจริง · ยังไม่ได้ทดสอบทั้งทีมกับโมเดลจริงบน production
+- **ใช้เครื่องจริง (Computer):** ตั้งต่อ Dex ในแท็บ Computer (`dexes.computer` = `{"place":"cloud","project_id"}` หรือ `{"place":"desktop"}` · Lead ใช้ไม่ได้) → prompt บอกว่ามีเครื่อง โมเดลตอบ `"computer":{"task"}` → แถว `dex_runs` สถานะ `ask` + การ์ดอนุมัติ (`dex_items.approval_id` ติดลบ = id ของ `dex_runs`) · ขอได้ครั้งละงานต่อ Dex
+  - อนุมัติ Kyber Cloud = เรียก `cloudApi` POST `/api/cloud-agent` ภายใน (เงื่อนไขแพลน/Cloud Add-on/งานละเครื่องเหมือนเดิม) · `syncRuns()` (GET `/api/dex*` และ cron) ดู `cloud_jobs` จบแล้วโพสต์รายงาน + ไฟล์ที่แก้ลงเธรด
+  - อนุมัติ My computer = `queued` · แอปเดสก์ท็อปดึงทาง `/v1/dex/next` (key ชื่อ `Desktop Agent` เท่านั้น) ทุก 20 วิ เมื่อผู้ใช้เปิด "ให้ OpenDex ใช้เครื่องนี้" ที่ถาด (ยืนยัน + เลือกโฟลเดอร์ = ช่อง `dex`) · รัน Agent โหมด auto ในโฟลเดอร์นั้น ส่งผล `/v1/dex/done` · กด Stop บนเว็บ → แอปเห็นตอนเช็กรอบถัดไปแล้วหยุด · ไม่มีใครรับ 1 วัน / วิ่งเกิน 3 ชม. = failed
+  - รูปบอท 7 ตัวเจนด้วย GPT: ต้นฉบับ 512px `design/mockups/kyber-4/bots/*.webp` · ที่ใช้จริง 192px `public/img/dex/<glyph>.webp` (สีที่เลือกเป็นขอบรอบรูป)
+  - ทดสอบ: `tests/dex.test.mjs` เคส "a Dex asks to use a computer…" (คลาวด์ + เดสก์ท็อป + key อื่นโดน 403 + หยุดงาน)
+  - ขั้นใน job ที่ขอใช้เครื่อง: ขั้นนั้นเป็น `waiting` (`dex_runs.task_id` ชี้ขั้น) · job ไม่เดินต่อ/Lead ไม่สรุปจนงานบนเครื่องจบ · `runEnded` ปิดขั้นด้วยผลจริง (จบ/ล้มเหลว/ไม่อนุมัติ/หมดอายุ) แล้ว `advance` + `kick` · prior ของขั้นถัดไปรวมขั้นที่ stopped/failed ด้วย (Lead รู้ว่าไม่ได้ทำ)
+  - หน้า /dex: ระหว่างมีงานบนเครื่องหรือ job ยังวิ่ง เช็กซ้ำทุก 8 วิ (งานทั่วไป 3.5 วิ) · อยู่ท้ายเธรด = เลื่อนตามข้อความใหม่
+  - วิดีโอโปร: อัดจากหน้า /dex จริง (Worker จริง + โมเดลจำลอง) แล้วตัดต่อด้วย HyperFrames · สคริปต์อัดและโปรเจกต์วิดีโออยู่นอก repo (scratchpad ของ session)
+  - แอปเดสก์ท็อปต้องออกรุ่นใหม่ถึงจะใช้ My computer ได้ (แก้ `desktop/main.js`, `preload-web.js` · ยังไม่ปล่อย)
+- **19 ธ.ค. key `Gemini_Max` ย้าย pool เป็น Gemini VIP:** maxplus ผูก key กับ channel → base_url ของ 10 โมเดลที่ใช้ key นี้เปลี่ยน `/gemini-max/v1` → `/gemini-vip/v1` (ถ้าไม่เปลี่ยน = 403 "not bound to this Channel" และระบบจำว่าล่ม 3 นาที) · ทุนใหม่ตามหน้า pool (บาท/1M, ≥272K คูณ long_in/long_out): Flash id 9 = 3.13/3.91/1.56/3.13 · Argon id 10 = 5.23/18.24/2.61/13.04 · Carbon id 17 = 10.43/52.3/2.61/14.33 · Hydrogen id 18,27,28 = 3.91/19.53/1.56/4.91 · Neon id 40 = 25.54/127.8/2.55/31.93 · Helium เพิ่มใหม่ id 113 (ปิดอยู่, ทุน 2.09/6.78/0.2086/1.04, ราคาขายยังว่าง = ทุน+markup 50%, ตัวคูณคัดลอกจาก Hydrogen 5.7) · ยังไม่ได้ราคา Flash High (id 19,29,30) · ราคาขาย cache แก้แล้วตามสั่ง: id 9 read 2.34 / write 4.70, id 27,28 read 2.34 · เทส pelican: Helium วาดอ่อน (medium ฿0.022, xhigh ฿0.058) Hydrogen ดีมาก (฿0.30–0.40) แต่ pool gemini-vip ปฏิเสธ prompt "Generate an SVG of a pelican riding a bicycle" ด้วยข้อความ "violates our content safety policy" ทุกครั้ง (ระบบยังไม่นับเป็น error จึงไม่สลับโมเดลสำรอง)
+- **19 ธ.ค. key `Claude_Native` ย้าย pool เป็น Claude Secret:** base_url ของ id 12, 35, 36 เปลี่ยนเป็น `/claude-secret/v1` (ทั้ง 3 ยังปิดอยู่) · ทุน Haiku id 12 ใหม่ = 0.2605/1.30/0.1304/0.523, req 0.0261, ≥272K คูณ 2.02/1.51 · ราคาขาย cache read ของ Haiku ปรับ 0.138 → 0.196 (ทุน+50%) ตามสั่ง · ทุน Sonnet id 36 ใหม่ = 7.81/39.06/3.91/10.43, req 0.0261, ≥272K คูณ 2.01/1.50 (แพงขึ้นจาก pool เก่า · ราคาขาย cache read ปรับ 2.3013 → 5.87 (ทุน+50%) ตามสั่ง) · ยังไม่มีราคา Opus ใน pool นี้ · ทุน Opus id 35 = 13.04/65.21/6.52/16.30, req 0.0261, ≥272K คูณ 2.0/1.5 · ราคาขาย cache read Opus ปรับ 4.5988 → 9.78 ตามสั่ง · เทสรวมผ่านครบ (ping + pelican medium: Haiku ฿0.02, Sonnet ฿0.57, Opus ฿1.16) · **Claude ทั้ง 3 ตัวเปิดใช้งานแล้ว (active=1)** ส่วน auto_cheap/strong ยังเป็น 9/94
+- **19 ธ.ค. Helium (id 113) วาดแย่ในแชตแต่ดีผ่าน API:** ผ่าน /v1 แบบไม่มี system prompt ได้ภาพระดับเดียวกับหน้าโชว์ของ maxplus ส่วนในแชต (system ~4.6K token + "Match length to the question" + เครื่องมือ artifact) Helium ทำแบบมินิมอล · แก้ด้วย `models.sys_prompt` ของ id 113 (ย่อหน้า "Visual work: ... give it your full effort ...") ไม่ต้อง deploy → แชต medium 2/2 รอบได้ฉากเต็ม (ต้นทุน ฿0.13–0.15 ต่อรอบ) · **Helium เปิดแล้ว** ราคาขาย = ทุน+50% (3.14/10.17/0.313/1.56) public=1, สำรอง = id 18, อยู่ใน 11 แพลนเดียวกับ Hydrogen · ตัวคูณ 5.7 → 2.0 ตามสั่ง (สัดส่วนทุนเทียบ Hydrogen)
+- **19 ธ.ค. เจ้าของสั่งปิด Claude ทั้ง 3 ตัว (Haiku id 12, Opus id 35, Sonnet id 36 · ผ่าน maxplus):** `active=0` · ย้าย `auto_cheap_model` 12→9 (Gemini 3.8 Flash) และ `auto_strong_model` 36→94 (ChatGPT 6.2 Sol) ไม่งั้น Auto จะเลือกตัวที่ตัวคูณสูงสุด (Gemini 4 Neon 37.6) · AIHub: เพิ่ม id 112 "Gemini 4 Hydrogen · AIHub (test)" (key `Aihub_gemini`, ปิดอยู่, ทุน/ราคายังคัดลอกจาก id 18 · ทุนจริงประมาณ in ฿8.28 / cache ฿0.28 / out ฿27.6 ต่อ 1M ที่ ¥1≈฿4.6, กลุ่ม S086 ×0.8 รายงาน input เกิน +50%) · ทดสอบ pelican ผ่าน แต่รอบหนึ่งไม่ตอบใน 60 วิ → ถ้าจะใช้ตั้ง `first_token_s` ~150 · กลุ่ม Claude ของ AIHub (S033/S013) เป็นพูลบัญชี Claude Max/ต้องสงสัย ไม่ใช้
+- **ทดสอบกับโมเดลจริง 19 ธ.ค. (บัญชี uicheck · ฿0.29 + ทดสอบซ้ำ ฿1.12) · แก้แล้ว deploy main a4f384a · Designer สร้างรูปจริงบน production ผ่าน:**
+  - Dex เฝ้าเว็บที่ชี้โดเมน Kyber เอง (รวม Kyber Site `/s/...`) ได้ 522 เพราะ Worker ดึงโดเมนตัวเองผ่านเน็ตไม่ได้ → `ownFetch` ส่งเข้า handler ของ Worker ตรง
+  - Designer ไม่สร้างรูปจริง: บล็อก ```image ในแชตปกติให้หน้าเว็บสร้าง แต่ Dex ไม่มีหน้าเว็บ → `askModel` เรียก `imageGen` เอง เก็บ `data.image` ในรายงาน + ลิงก์ในผลของขั้น · prompt ของ role design บอกว่าสร้างรูปได้เลยไม่ต้องขออนุมัติ
+  - Auto เลือก Sonnet ที่ล่ม → Dex ที่ตั้ง Auto ลองซ้ำหนึ่งครั้งด้วย `auto_cheap_model`
+  - ในแผนของ Lead ตัวทำขั้นส่งงานซ้ำให้ Dex ที่มีขั้นรออยู่แล้ว (รูปซ้ำ/ค่าใช้จ่ายเพิ่ม) → `handoff` ไม่สร้างงานถ้าตัวรับมีขั้นค้างในแผน + prompt บอกให้ทำแค่ขั้นตัวเอง
+  - Researcher ตอบไทยปนจีนกับคำขอภาษาอังกฤษ → prompt บอกให้ตอบภาษาเดียวกับคำขอ · ผลของขั้นก่อนส่งต่อ 1500 ตัวอักษร (เดิม 700 ทำให้ Lead เห็นข้อมูลขาด)
+  - ที่ผ่านแล้วบน production: Lead วางแผน, Edit plan, Start, ส่งผลต่อขั้น, Lead สรุป, ขออนุมัติใช้ Kyber Cloud → รัน 68 วิ → รายงานกลับเธรด, Dex GitHub ขึ้นการ์ดให้ต่อ GitHub · ยังไม่ได้ลอง: พรีวิว/Publish Kyber Site (uicheck ไม่มีเว็บ)
+- **เพิ่ม 19 ธ.ค. (ข้อ 4-10 ของรายการที่ขาด · deploy แล้ว main 133f07a, desktop 0.17.3 ออกแล้ว):**
+  - Edit plan: `POST /api/dex/job/:id` action `edit` {steps:[{dex_id,task,est}], cap} · แก้ได้ตอน planned หรือหยุดที่เพดาน · ลบขั้นที่ยังไม่ทำแล้วใส่ใหม่ตามลำดับ (คิวทำตาม id) · ไม่เกิน `STEP_MAX` 10 ขั้น · Lead รับขั้นไม่ได้
+  - ขั้นใน job ที่ขออนุมัติแอป (`[[approve:id]]`) เป็น `waiting` เหมือนขอใช้เครื่อง · การ์ดมี `dex_items.step_id` · `stepUpdate` ต่อท้ายผล (อนุมัติ/ไม่อนุมัติ/ตัดสินในแชต/หมดอายุ/Not now) แล้ว `stepSettle` ปิดขั้นเมื่อไม่มีอะไรค้าง (มีผลสำเร็จอย่างน้อยหนึ่ง = done ไม่งั้น stopped) · อนุมัตินอก job = โพสต์ผลลงเธรดโดยไม่เรียกโมเดล
+  - Kyber Site: Dex ที่เฝ้า URL `/s/<slug>/` ของตัวเอง ใช้โปรเจกต์ต้นทางบน Kyber Cloud ได้โดยไม่ต้องตั้งเครื่อง · งานคลาวด์จบและแก้ไฟล์ของโปรเจกต์ที่เป็นต้นทางของเว็บ = สร้างพรีวิว (`sitePreview` ใน sites.js, R2 `sites/<id>/pv/<token>/`, เปิดที่ `/s/<slug>~<token>/` noindex) + การ์ด `publish:<site id>` → Publish = `sitePublish` (เวอร์ชันใหม่) · เว็บจาก Artifact: โมเดลตอบ `"edits":[{find,replace}]` → Artifact เวอร์ชันใหม่ + พรีวิว · คอลัมน์ `sites.preview` (SCHEMA_VER 2026-12-19b)
+  - ตัวเฝ้าแบบโค้ดอยู่ใน `src/dexwatch.js` (เขียนโดย Astra 6.3 ผ่าน Codex แล้วตรวจ/แก้): เว็บไล่ได้ 25 หน้า ลึก 2 ชั้น ไม่เกิน 60 คำขอ ตรวจลิงก์ ไฟล์ (รูป/สคริปต์/CSS) หน้าช้า ฟอร์ม (ส่งจริงเฉพาะฟอร์ม GET · ไม่ POST เด็ดขาด) · หน้าแรกย้ายโดเมนตามไปได้ · Dex ชนิด `github` (`watch`=owner/name) ใช้ `users.gh_token` เช็ก check ที่ล้ม, PR ค้างเกิน 7 วัน, issue ใหม่, Dependabot alerts ไม่เรียกโมเดล
+  - ใช้เครื่อง: Dex ขอค้างได้ 3 งาน (`RUN_MAX`) · Kyber Cloud ทีละงานต่อคน: งานที่อนุมัติตอนเครื่องไม่ว่าง = `queued` แล้ว `syncRuns` เริ่มให้ (รอเกิน 1 วัน = failed) · ความคืบหน้า: คลาวด์อ่านจาก `cloud_jobs.events` (เครื่องมือล่าสุด) · เดสก์ท็อปส่ง `note` มากับการเช็กหยุด → `dex_runs.progress` (ต้องออกแอปรุ่นใหม่)
+  - แจ้งเตือนทันที (`alert`, ไม่เกิน 8/ชม./คน): การ์ดรออนุมัติ/ขอเผยแพร่ · การ์ด urgent/security · แผนของ Lead พร้อม · job จบ · job หยุดที่เพดาน
+
+## 19 ธ.ค. 2569 · OpenDex ระยะ 1 (Preview)
+
+ผู้ช่วยเบื้องหลัง ("Dex") ที่ทำงานตอนผู้ใช้ไม่อยู่ หน้า `/dex` ตาม `design/mockups/kyber-4/opendex.html`
+
+- **ไฟล์:** `src/dex.js` (ตาราง `dexes`, `dex_items` สร้างเองตอนเรียกครั้งแรก · API `/api/dex*` · `cronDex` รันทุกชั่วโมงจาก `jobs.js`), `public/dex.js` + `public/dex.html` (หน้าเว็บอยู่ใน Shadow DOM จึงใช้ CSS ของ mockup ได้ตรงตัว ไม่ชนกับ `style.css`), เทส `tests/dex.test.mjs` และหนึ่งข้อใน `tests/e2e.mjs`
+- **Dex มี 2 แบบ:** `url` = ตัวเฝ้าเว็บเป็นโค้ดธรรมดา (เว็บล่ม, ลิงก์เสีย, กลับมาแล้ว) ไม่เรียกโมเดล · `apps` = เรียกโมเดลตามรอบ ใช้ connectors ที่ผู้ใช้เชื่อมไว้กับค้นเว็บ
+- **เรียกโมเดลเมื่อไร:** Dex แบบ `apps` ตามรอบ, ผู้ใช้กดให้จัดการการ์ด หรือพิมพ์คำสั่ง · วิ่งผ่าน `chat()` เดิม จึงหักลิมิตแพลนเหมือนพิมพ์เอง · งบต่อวันต่อ Dex นับจาก `usage.units`
+- **ประตูอนุมัติ:** `chat()` รับ `dex: 1` → `connTools(strict)` ทำให้เครื่องมือที่แก้/ส่งข้อมูลต้องรออนุมัติเสมอ แม้ผู้ใช้เคยกด "อนุญาตเสมอ" · กดอนุมัติในหน้า Approvals = เซิร์ฟเวอร์ทำตามคำขอเดิมผ่าน `approvalRoutes`
+- **เปิดให้ใคร:** แอดมินเสมอ · คนอื่นต้องเป็นแพลนจ่ายเงินและ `settings.opendex` = `all` หรือรายการ user id (ค่าเริ่มต้นว่าง = ปิด)
+- **ยังไม่ได้ทำ:** เปิดให้ลูกค้า (`settings.opendex` ยังเป็น 672) · ทดสอบทั้งทีมกับโมเดลจริง · ข้อที่เหลือในรายการเดิมทำแล้ว (ดูหัวข้อ 'เพิ่ม 19 ธ.ค.')
+
+## 19 ธ.ค. 2569 · สตรีมแชตเงียบตอนโมเดลคิดนาน (รอ deploy)
+
+- **อาการ:** ChatGPT 6.3 Astra ระดับ xhigh คิด 10 นาทีก่อนตัวอักษรแรก ระหว่างนั้น `/api/chat` ไม่ส่งอะไรเลย การเชื่อมต่อหลุดที่ ~5 นาที (เทสด้วย Node fetch และ curl) server ทำต่อจนเสร็จและคิดเงิน แต่ผู้ใช้ไม่เห็นคำตอบจนกว่าจะรีเฟรช
+- **แก้:** `ChatRun` (src/jobs.js) ส่ง SSE comment `: ping` ทุก 15 วิเมื่อไม่มี event (วนรอใน pull เพราะ pull ที่ไม่ enqueue ทำให้สตรีมค้าง) และทางสำรองไม่มี DO ใน `src/ai.js` ส่งแบบเดียวกันด้วย setInterval · ช่วงเวลาปรับได้ด้วย `env.SSE_PING_MS` (ใช้ในเทสต์ แบบเดียวกับ /v1 ที่มีอยู่แล้ว) · ตัวอ่านทุกตัว (chat.js, code.js, pages.js, quick.js, dex.js, schedules.js) ข้ามบรรทัดที่ไม่ขึ้นต้นด้วย `data: ` อยู่แล้ว
+- เทสต์ใหม่ใน tests/core.test.mjs (ไม่มีการแก้ = fail) · ทั้งชุด 595 pass
+
+
+## 20 ธ.ค. 2569 · OpenDex ระยะ 2: Studio, sub-agent, webhook, OpenAPI, Public API
+- **Studio** (`src/dexcreative.js`, UI ใน `public/dex.js` หน้า `studio`): ปรับต่อ Dex ได้ทุกอย่าง คำสั่งเอง (8,000 ตัว), บุคลิก, โทน, ภาษา, รูปแบบคำตอบ, โมเดล, effort (ช่องแสดงเฉพาะระดับที่โมเดลรองรับ ตรงกับ `dexSettings`), temperature, sub-agent 0–4, ความจำ, เครื่องมือ, แอปที่เชื่อม, skill, API ที่นำเข้า, กฎ allow/ask/deny · ทุกการบันทึกเป็นเวอร์ชัน (`dex_versions`) ย้อนกลับได้ · ส่งออก/นำเข้าการ์ด `kyber.dex/1` (ไม่มี secret/ประวัติ/ความจำ) · แม่แบบ 7 ตัว (`src/dextpl.js`)
+- **Sub-agent** (`src/dexsub.js`): Dex แตกงานย่อยได้สูงสุด 4 ตัวพร้อมกัน ใช้โมเดลและ effort ของ Dex เอง เครื่องมือแค่ web_search/web_fetch · ค่าใช้นับรวมในเพดานรายวันของ Dex · lock แยก `chatlock:uid:x0..x3`
+- **Webhook เข้า** (`src/dexhook.js`, `/hooks/dex/:token`): โทเคน 43 ตัว เก็บแค่ SHA-256 · verify ได้ 3 แบบ (Kyber signature, GitHub, none) · 10 ครั้ง/นาทีต่อ Dex, 60 ต่อผู้ใช้, 64 KiB · payload เก็บ 7 วัน ส่งให้โมเดลแบบ "ข้อมูล ไม่ใช่คำสั่ง" · **event ออก**: สูงสุด 5 subscription ต่อ Dex ลงชื่อ `X-Dex-Signature` ส่งซ้ำ 1/4/12 ชม. (cron `*/5` เรียก `sweepOutbox`)
+- **OpenAPI** (`src/dexopenapi.js`, `src/dexnet.js`): นำเข้าสเปก JSON 3.0/3.1 ≤512 KiB ≤40 operation · GET รันทันที, คำขอเขียนสร้างการ์ดอนุมัติ `act:` ทุกครั้ง · credential เข้ารหัส ใส่ตอนส่งเท่านั้น
+- **กฎ/ความจำ/บันทึกการตัดสินใจ** (`src/dexrules.js`)
+- **Public API** (`src/dexpublic.js`, `src/dexspec.js`): `/v1/dex*` ด้วย API key สิทธิ์เท่าเจ้าของ (ไม่รวมไฟล์ เครื่องคอม Desktop Agent) 120 ครั้ง/นาทีต่อ key · สเปกสาธารณะ `/v1/dex/openapi.json` · คู่มือในหน้า /developers แท็บคู่มือ
+- เทสต์: `tests/dex*.test.mjs` และฉากใช้งานจริง `tests/dexscenario.test.mjs` · ภาพหน้าจอ Studio: `node tests/studioshot.mjs <dir>`
+- **ความเสี่ยงที่รู้อยู่**: (1) ถ้าไม่ได้ผูก `DEX_EGRESS` การเรียก API ภายนอกใช้ fetch ของ Worker หลังเช็ก DNS ผ่าน DoH (กัน DNS rebinding ไม่ได้ 100%) (2) URL webhook มีโทเคนใน path: ถ้าเปิด log ระดับ URL ใน Cloudflare observability โทเคนจะเห็นใน log ให้หมุน URL ได้ที่ Studio → Webhooks (3) rate limit ใช้ตาราง `rate` ใน D1 ทนการยิงหนักมากไม่ได้เท่า Durable Object
+- **schema ครั้งเดียวต่อ isolate** (`schemaOnce` ใน `src/core.js`): migration ของ dex* เช็กแถว `settings` `schema:<ชื่อ>` (hash ของ SQL) แทนการรัน CREATE/ALTER ราว 40 คำสั่งทุก cold start · แก้ SQL แล้ว hash เปลี่ยน ระบบรัน migration ใหม่เอง
+- **รายงานส่งต่อในทีม** ยาวได้ 8,000 ตัว (`REPORT_MAX`) ขั้นถัดไปเห็นรายงานก่อนหน้า 6,000 ตัว
+- **ทดสอบจริง (19 ธ.ค. 2569, บัญชี uicheck)**: ทีม Lead (Opus 5.5 high) + Helium (Gemini 4 Helium medium, sub-agent 4) + Astra (ChatGPT 6.3 Astra medium) สร้างร้าน Classic Shelf เผยแพร่ที่ `/s/classic-shelf` (project 506, site 5) ค่าโมเดลรวม ฿2.65 · **ข้อจำกัดที่เจอ**: ไฟล์ HTML ยาว ~38 KB ส่งต่อให้ผู้ตรวจผ่านรายงานไม่ได้ทั้งไฟล์ (ถูกตัดที่ 6,000 ตัว) ผู้ตรวจจึงแจ้งการ์ด "index.html ถูกตัด" แทนการตรวจ ถ้าจะให้ตรวจโค้ดยาวได้ ต้องส่งต่อเป็นไฟล์/artifact แทนข้อความรายงาน
+- **งานทีมกับไฟล์ยาว (20 ธ.ค. 2569)**: ขั้นที่ได้ไฟล์โค้ดยาวจากขั้นก่อน เคยล้มทุกครั้งด้วยเหตุ 2 ชั้น: (1) Dex ที่ตั้งค่าใน Studio รับผลขั้นก่อนเป็น JSON ภายในเพดาน 20,000 ตัวของ `compileDex` → "Studio prompt unavailable" (แก้: ใช้ `priorSection` นอกเพดาน) (2) `/api/chat` รับข้อความไม่เกิน 20,000 ตัว → แก้ให้คำขอของ OpenDex (ctx.dexPolicy/ctx.studio ตั้งจากเซิร์ฟเวอร์เท่านั้น) รับได้ 200,000 · เทสใน `tests/dexfiles.test.mjs` รันงานทีมผ่าน /api/chat จริง
+- **งานค้าง 'working'**: ถ้า Durable Object ที่รันงานหายหลังโมเดลตอบแล้ว งานค้าง · `recoverTasks` คืนเข้าคิวหลัง 15 นาที และตอนนี้เรียกจาก cron ทุก 5 นาที (เดิมทุกชั่วโมง)
+- **ช่องว่างที่ยังเหลือ**: ไฟล์ที่ทีมสร้าง (`dex_items.files`) ยังไม่มีปุ่มดาวน์โหลด/เผยแพร่ใน UI · เธรดตัดข้อความยาว · ทางเดียวตอนนี้คือแชตของ Dex (`dexes.chat_id`, GET /api/chats/:id) · ทดสอบรอบ 3: Lead=ChatGPT 6.3 Astra (Opus 5.5 ล่มทั้ง pool claude-secret) เว็บที่ได้เผยแพร่ทับ `/s/classic-shelf` (ver 2) ค่าโมเดลรวม 3 รอบ ~฿1.4
+
+## 20 ธ.ค. 2569 · Sub-agent ประกอบไฟล์เอง (slot assembly)
+- **การทำงาน** (`src/dexslot.js` ฟังก์ชันล้วน · ใช้ใน `think()` ของ `src/dex.js`): งานโค้ด Dex เขียนโครงไฟล์ในคำตอบแรก วางป้าย `<!-- slot:ชื่อ -->` หรือ `/* slot:ชื่อ */` (ใน `<style>`/`<script>`) แล้วส่ง `"subagents":[{"task","slot"}|{"task","file"}]` พร้อม `"contract"` (ชื่อ id/class/ฟังก์ชัน/ข้อมูลที่ทุกชิ้นต้องใช้) · ผู้ช่วยได้ contract + โครง + บอกว่าช่องอยู่ใน CSS/JS/HTML · เซิร์ฟเวอร์ใส่โค้ดแทนป้ายเอง (รอบเดียว ไม่แทนซ้ำ) · Dex ตรวจไฟล์ที่ประกอบแล้วและแก้ด้วย `"fixes":[{"file","find","replace"}]` (find ต้องเจอพอดีหนึ่งที่) · ยังมีช่องว่าง/การแก้ใช้ไม่ได้ = ตรวจอีกหนึ่งรอบเท่านั้น แล้วรายงาน "Not finished: ..." · Dex ไม่ต้องเขียนไฟล์ใหม่ทั้งไฟล์ (ถ้าเขียนมาเองครบ ใช้ไฟล์นั้น)
+- **กันปัญหา**: ชื่อช่องเทียบแบบไม่สนตัวพิมพ์/ช่องว่าง · ชื่อไม่ตรงโครง = งานธรรมดา · ช่องละหนึ่งผู้ช่วย · แกะ `<style>`/`<script>` ที่ห่อมาเกิน · หน้าเต็มในช่อง HTML เหลือเฉพาะเนื้อ `<body>` · HTML ในช่อง CSS/JS = ไม่ใส่ (ป้ายยังอยู่ให้ Dex แก้) · `</script` ในโค้ด → `<\/script` · เตือน id ซ้ำ, ชื่อตัวแปรระดับบนสุดซ้ำข้ามชิ้น, ป้ายซ้ำ, ไฟล์เกิน 120,000 ตัว · ไม่มีบล็อกโค้ด = ถือว่าไม่ส่ง (ไม่เดาจากข้อความ)
+- **ไฟล์ของงาน**: เก็บใน `dex_items.files` ทุกงานที่มี task (เดิมเฉพาะงานใน job) · ดาวน์โหลด `GET /api/dex/item/:id/files` (รายการ) และ `/file?name=` (ส่งเป็นไฟล์แนบ `text/plain` + nosniff เสมอ HTML ของโมเดลจึงไม่รันบนโดเมน Kyber) · ลิงก์ "Files:" ใต้รายงานในเธรด
+- **Studio**: "Helper effort" (`extra_json.subEffort`, ไม่ตั้ง = เท่ากับ Dex) ตรวจกับระดับที่โมเดลรองรับ · เปลี่ยนโมเดลแล้วค่าเดิมใช้ไม่ได้ = กลับเป็นค่าเริ่มต้น
+- ทดสอบ: `tests/dexslot.test.mjs`
+- **ทดสอบจริงรอบ 5–9 (20 ธ.ค., ChatGPT 6.3 Astra)**: โมเดลไม่ยอมแตกงานถ้ารอบเดียวกันยังมีแบบฟอร์ม "สรุป + cards/handoff" → งานที่สั่งให้ใช้ sub-agent ได้รอบวางแผนอย่างเดียว (`splitNow` ใน `src/dex.js`) · ผู้ช่วยมักส่งโค้ดไม่ครอบ ``` → รับโค้ดดิบที่ดูเป็นโค้ดของช่องนั้นจริง (`codeOf(text, ctx)`) · โมเดลบางรอบส่งแค่โครงไม่มีรายการ subagents → เซิร์ฟเวอร์เปิดผู้ช่วยตามป้ายเอง (`autoParts`) · รอบ 9: Astra 5.1 นาที (วางแผน 1.5 · ผู้ช่วย 4 ตัวพร้อมกัน 3.3 · ตรวจ 0.3) ประกอบ index.html 82 KB จาก 4 ชิ้น เผยแพร่ `/s/classic-shelf/` ver 3
+
+## ต้นทุนเครื่องมือ · กำไรรายลูกค้า · แชร์ทีม Dex · แกลเลอรี OpenDex (20 ธ.ค. 2569, deploy 8fa2764)
+- เขียนโดย ChatGPT 6.3 Astra (medium) ผ่าน Codex 5 งานคู่ขนาน แล้วรวม/รีวิว/เทส (683 ผ่าน)
+- `src/toolcost.js`: ตาราง `tool_usage` (search / extract / container) · ราคาต้นทุนตั้งต้น ฿0.55 / ฿0.28 / ฿2.6 ต่อชม. แก้ได้ที่ settings `tool_cost_*` · **ไม่คิดเงินลูกค้า** (ถ้าจะคิด = เรื่องราคา ต้องถามเจ้าของ)
+- ค้นเว็บ: บันทึกทุกครั้งที่ Tavily ตอบ OK · ผู้ช่วย (sub-agent) ค้นได้ไม่เกิน `dex_sub_search_max` (ค่าเริ่ม 4) ต่อรอบ
+- เครื่อง: `AgentBox.meter()` ใน `src/cloud.js` จดเวลาเครื่องเปิดใน DO storage ตัดรอบทุก 5 นาที ช่วงเดียวไม่เกิน 900 วินาที · เครื่อง VPS (Kyber Box) ไม่นับ · ยังไม่ได้ยืนยันกับเครื่องจริงบน Cloudflare
+- หลังบ้าน: หน้ากำไรมีบรรทัดต้นทุนเครื่องมือ · หน้าผู้ใช้มีบล็อก "กำไรจากลูกค้าคนนี้" (30 วัน/ทั้งหมด)
+- `src/dexteam.js`: ลิงก์ `/dex/team/<token>` (ตาราง `dex_teams`) snapshot ตัดข้อมูลส่วนตัวฝั่งเซิร์ฟเวอร์ · สำเนาเริ่มแบบหยุดพัก · จำกัด 20 ลิงก์/คน · คัดลอก 10 ครั้ง/ชม.
+- ปุ่ม Publish ไฟล์ .html ในเธรด Dex → Kyber Site (`sites.dex_task`, `dex_made`) · ป้าย "Made with OpenDex · รายงาน" · `/dex/gallery` เฉพาะเว็บที่เจ้าของเปิด `gallery` · **ยังไม่มีตัวเลือกซ่อนป้าย (รอเจ้าของตัดสิน)**
+
+## OpenDex: War Room · Replay · Retro (20 ธ.ค. 2569, deploy 840cd6e)
+- โค้ดหลัก `astracode/src/dexlive.js` · ตาราง `dex_lanes` (เลนสดของผู้ช่วย idx 0–3, แถว idx -1 = ขั้นของงาน + ข้อความสดของ Dex หลัก · ลบเมื่อเกิน 14 วันใน cronDex), `dex_replays`, `dex_retros`
+- War Room: `GET /api/dex/live/:taskId` · ผู้ช่วยเขียนความคืบหน้าไม่ถี่กว่า 1.2 วิ/เลน (`ticker` ใน dexsub.js) · ขั้น think → split → assemble → check → done/failed
+- Replay: `POST /api/dex/item/:id/replay` (เจ้าของกดเอง, งานต้องจบแล้ว, สูงสุด 50 ลิงก์/คน, ลิงก์เดียวต่องาน) · `GET/DELETE /api/dex/replays` (ยกเลิกได้แม้แพลนหมด) · หน้า `/dex/replay/<token>` + `public/dexreplay.js` · snapshot ผ่าน `scrubText` (ตัดอีเมล ลิงก์ เบอร์ คีย์)
+- Retro: `POST /api/dex/item/:id/retro` ใช้โมเดลของ Dex · เงินนับเข้างบรายวันของ Dex (แถว log) · กด Add to Studio = ต่อท้าย `custom` ผ่าน `commit(..., 'retro')` มีเวอร์ชันย้อนได้ · Studio `retro: true` = ทบทวนอัตโนมัติหลังทุกงาน (ค่าเริ่มต้นปิด)
+- Frontend ทำโดย Codex (Astra 6.3 medium) · เทส `tests/dexlive.test.mjs` · ทั้งชุด 690 ผ่าน
+- ยังไม่ได้ตรวจบน production ด้วยงานจริง (ต้องใช้โมเดล = ต้องถามเจ้าของก่อน)
+
+## เปิด OpenDex ให้ทุกแพลนเสียเงิน (20 ธ.ค. 2569, deploy 88f7142)
+- settings `opendex` = `all` (เดิม 672) · แพลนฟรียังใช้ไม่ได้ (`paid()` ใน dex.js)
+- ทางเข้า: สวิตช์ Chat | Code | Dex ในแถบซ้าย (app.js + chat.js), ลิงก์ OpenDex ใน `#k4Nav` ถัดจาก Code, แถวบนสุดของเมนูบัญชี (แสดงให้ทุกคนที่ล็อกอิน)
+- คนที่ใช้ไม่ได้เข้า /dex = หน้าแนะนำ (คลิป `public/vid/opendex-{plan,subs,site}.mp4`, ปุ่ม Upgrade → /plans, ลิงก์ Gallery) · `GET /api/dex` ส่ง `paid`, `demo_replay` (ตั้งใน settings `dex_demo_replay` = `/dex/replay/<token>`; ยังไม่ได้ตั้ง)
+- ผู้ใช้ใหม่ที่ยังไม่มี Dex: ปุ่ม "Start with a ready team" สร้าง Lead + Coder + Designer
+
+## หน้าต่าง "มีอะไรใหม่" ของ OpenDex (20 ธ.ค. 2569)
+- `whatsNew()` ใน `public/app.js`: `K4_WN = '4.1-opendex'` ทุกคนที่ล็อกอินเห็นอีกครั้งเดียวต่อเครื่อง 4 สไลด์ (ทีมเริ่มต้น · War Room · Replay · Review) ปุ่มสุดท้าย "Open OpenDex" พาไป `/dex` (แพลนฟรีเจอหน้าแนะนำ/อัปเกรด)
+- ภาพจริงจากหน้า /dex ใน `public/img/wn/opendex-*.webp` (1040x650 = 2x ของกรอบ 520px) ถ่ายจาก harness ในเครื่อง ไม่มีข้อมูลลูกค้า · อัปเดตครั้งหน้า: เปลี่ยน `K4_WN` แล้วเปลี่ยน slides
+- แก้บั๊ก dexlive: ข้อความ stage ไม่ทับ tail ของ lane หลัก, ตัด ``` ออกจาก lane/replay, title replay ไม่ซ้ำกับ ask, ลิงก์ site ใน live ใช้ `siteUrl`
+
+## OpenDex: Preview · Inbox/push · Schedule · Spending (20 ธ.ค. 2569)
+เขียนโดย Astra 6.3 ผ่าน Codex 4 งานคู่ขนาน (worktree `w8`) แล้วผมรวม/แก้ชน/รีวิว/เทส
+- **Preview + ชี้แก้** (`src/dexpreview.js`): `GET /api/dex/item/:id/preview?name=&pick=1` เสิร์ฟ HTML ของงานด้วย CSP `sandbox allow-scripts allow-forms allow-popups` (ไม่มี allow-same-origin = origin ทึบ อ่าน cookie ของ Kyber ไม่ได้) · `connect-src 'none'` · รูป/ฟอนต์/CSS จาก https ได้ · inline .css/.js ของงานเดียวกัน · `POST .../revise {name, selector, html, note}` สร้างงานใหม่ `rev_of` (คอลัมน์ใหม่ `dex_items.rev_of`, cols:117) 20/ชม. · `GET .../revision` ให้ UI เทียบ diff · `secure()` ใน worker.js คง `x-frame-options: SAMEORIGIN` เฉพาะ response ที่ CSP ขึ้นต้นด้วย `sandbox `
+- **แจ้งเตือน/Inbox** (`src/dexnotify.js`): `notify(env, uid, kind, {...})` แทน `alert()` เดิม ลิงก์ตรง `/dex?item=<card>` หรือ `/dex?id=&task=` · ตาราง `dex_prefs` (approvals/finished/failed, ช่วงเงียบเวลาไทย เก็บยอดไว้ส่งสรุปตอน cron รายชั่วโมง) · `GET/POST /api/dex/prefs`, `GET /api/dex/inbox`, `GET /api/dex/inbox/:id` · จุดนับบนปุ่ม Dex ใน Chat|Code|Dex · `/api/me` มี `id` เพิ่ม
+- **ตั้งเวลา** (`src/dexsched.js`): `dex_schedules` + `dex_sched_runs` · รันจาก cron `*/5` (worker.js) · 10 ต่อคน · กันยิงซ้ำ 20 ชม. · เกินงบวันนั้น = ข้าม + แจ้ง · ล้ม 3 ครั้งติด/หมดสิทธิ์ OpenDex = หยุด · แท็บ Schedule ใน /dex + Upcoming ในหน้า All Dexes
+- **ค่าใช้จ่าย** (`src/dexcost.js`): `GET /api/dex/costs?days=7|30|90` · `spentToday` ย้ายมาที่นี่ (dex.js re-export) · แจ้งเตือนงบ 80%/100% ครั้งเดียวต่อ Dex ต่อวัน (`dex_budget_alerts`) ผ่าน `sendPush` ตรง (ยังไม่ผ่าน prefs/ช่วงเงียบ) · หน้า `/dex?view=spending`
+- เทสต์: `tests/dexpreview|dexnotify|dexsched|dexcost.test.mjs` · ทั้งชุด 714 ผ่าน · e2e ตก 3 ตัวเดิมที่ตกมาก่อน (admin profit, selection bar 2 แถบ, ถังขยะ 30 วัน)
+- ยังไม่ได้ทดสอบกับโมเดลจริงและ push บนมือถือจริง
+
+## แก้แอปมือถือ (20 ธ.ค. 2569, deploy 066141c)
+- แท็บ Computer ใน /dex ลิงก์ไป `/download` (404) · speculation rules prerender หน้านั้น WebView ของ Android มองว่าโหลดหน้าหลักล้มเหลว เลยขึ้นหน้า offline · แก้เป็น `/#download`, ซ่อนลิงก์ในแอป และปิด speculation rules เมื่อมี `window.Capacitor`
+- แถบต่ออายุแพลนปิดได้ (`localStorage renewX` = plan:exp:lapsed) · ซ่อนแถบประกาศเมื่อเปิดแถบข้าง/drawer บนมือถือ
+- **ทดสอบโมเดลจริง 21 ธ.ค. (uicheck, รวม ≈฿0.45):** ชี้แก้ #hero-title บนไฟล์ 82 KB ของ Astra ครั้งแรกเจอบั๊ก (โมเดลส่งมาเฉพาะ element แล้วเขียนทับทั้งไฟล์ เหลือ 122 ไบต์ งาน 201) แก้ใน b3aeed0: ขอเฉพาะ element แล้ว `splice()` กลับตาม id หรือภาพ element · หาไม่เจอ = fail ไม่แตะไฟล์ · ทดสอบซ้ำ (งาน 204) เปลี่ยนแค่บรรทัดเดียว ฿0.17 · ตั้งเวลา: Run now (งาน 202) และรอบอัตโนมัติ 10:15 (งาน 203) รันตรงเวลา ลบตารางทดสอบแล้ว · Spending แสดงยอดจริง · push บนมือถือจริงยังไม่ได้ทดสอบ
+
+## OpenDex: เชื่อม API ด้วยคีย์ที่ปลอดภัย (deploy d174694)
+- เชื่อมจากเอกสาร (`src/dexconnect.js`): ลูกค้าส่งลิงก์ docs ใน chat หรือกด "Connect from docs" ใน Studio · Dex ร่าง OpenAPI เก็บเป็น `dex_specs.status='draft'` (Dex ยังใช้ไม่ได้) · การ์ด `connect` ในเธรดให้ใส่คีย์แล้วกด Connect / Test / Discard
+- คีย์ (`src/dexvault.js`): `looksSecret` ดักคีย์ในข้อความแชต งาน และ Public API → 422 `{secret:true}` ไม่บันทึก ไม่ส่งให้โมเดล · ตู้คีย์ `dex_vault` (เข้ารหัสด้วย seal, แสดงแค่ 4 ตัวท้าย) · ส่วน Keys ใน Studio > Tools and APIs
+- เว็บเรียก API (`src/siteapi.js`): `POST /s/<slug>/__api/<spec>/<op>` · เจ้าของเปิดทีละ operation ที่ /sites#apis-<id> · ล็อก origin, จำกัดต่อ IP/นาที/วัน (สูงสุด 600/นาที, 100000/วัน), สวิตช์ปิด · log ไม่เก็บ args · SDK `kyber.api(spec, op, args)` (body ส่งใน `args.body`)
+- `OWN_HOSTS` เพิ่ม `astracode.panderx.xyz` (โดเมนสำรองของ Kyber เอง เดิมหลุดตัวกัน SSRF)
+- `demo-shop/`: API ร้านขนมจำลอง (Baan Bakery) สำหรับเดโม่/คลิป · worker แยก `baan-bakery-api` ที่ `bakery-api.panderx.xyz` · KV `7b20af7fa24d47488d922f44ef013a6e` · ใน repo มีแค่ SHA-256 ของคีย์ · deploy ผ่าน `.github/workflows/demo-shop.yml` (deploy แล้ว)
+- route wildcard ของ panderx.xyz ชี้มา Kyber จึงต้องมีทางผ่าน `bakery-api.panderx.xyz` ใน worker.js และ Kyber เรียกร้านผ่าน service binding `DEMO_SHOP` (เรียกผ่านโดเมนจะวนกลับมาตัวเอง ได้ 522)
+- `readDocs` ตามลิงก์ `openapi.json`/`swagger.json` ในหน้า docs (โฮสต์เดียวกัน) แล้วใช้ spec นั้นตรงๆ ไม่ให้โมเดลร่าง
+- manifest เก็บรูปร่างผลลัพธ์ (`returns`) ของแต่ละ operation และส่งให้ Dex ในพรอมต์ ไม่งั้นโมเดลเดา field เอง (เช่น `available`) แล้วเว็บตรวจข้อมูลไม่ผ่าน
+- Kyber Sites อยู่ใน sandbox: Origin เป็น `null` ไม่มี Referer · `ownOrigin` ยอมรับแบบนี้ ปฏิเสธ origin จริงที่ไม่ใช่ host และ Referer ต้องเป็น `/` หรือ `/s/<slug>/`
+- argument ที่เป็น `null` นับเป็นไม่ได้ใส่ (เว็บที่โมเดลเขียนชอบส่ง `{category:null}`)
+- รายงานงานในเธรดตัดบล็อกโค้ดออก (ไฟล์โหลดจากปุ่มได้อยู่แล้ว)
+- คลิปโปรโมท: Dex "Baker" (id 28) ของบัญชีทดสอบ, เว็บ site 7 `/s/dex-467e3579-11d/` เปิด listProducts + createOrder ไว้
+
+## OpenDex Connections · แจ้งเตือนเว็บ · หน้า Sites อังกฤษ (21 ธ.ค. 2569, deploy 2463e34)
+เขียนโดย Astra 6.3 ผ่าน Codex 2 งานคู่ขนาน (worktree `w10`) แล้วผมรวม/แก้ชน/เทส
+- **Connections ใน Studio** (Tools and APIs ข้าง Keys): ดู/เปิดปิดการเชื่อมต่อ ตั้งสิทธิ์ทีละเครื่องมือ Allow / Ask first / Never (ใช้ `perms_json` เดิม) · ปุ่ม Add connection ใช้ flow เดิมของหน้า Account · Dex แต่ละตัวเลือกได้ว่าใช้การเชื่อมต่อไหน (ตรวจฝั่งเซิร์ฟเวอร์) · `GET /api/connectors?studio=1` เรียก MCP/OAuth ผ่าน `connectorFetch` (`src/dexconn.js`, ตรวจ DNS ทุกคำขอ) และ URL ที่มีคีย์ถูกปฏิเสธ · คอลัมน์ใหม่ `mcp_servers.credential_hint`
+- **แจ้งเตือนเว็บ** (`src/sitealerts.js`): เว็บเรียกคำสั่งที่ไม่ใช่ GET สำเร็จ → `notify(kind 'site_write')` ตาม prefs/ช่วงเงียบ · ไม่ใส่ args/ผลลัพธ์ · 1 ครั้ง/นาที/เว็บ ที่เหลือรวมเป็น "and N more" (ตาราง `site_api_alerts`) · คอลัมน์ `dex_prefs.site_write`, `held_site_write`
+- **Connected APIs**: ตาราง Recent calls 50 รายการ (`GET /api/sites/:id/apis/log`) · ปุ่ม Turn off all API access (`{stop_all:true}` ปิด cfg และลบสิทธิ์ทุกคำสั่ง)
+- หน้า /sites และ sheet ทั้งหมดเป็นภาษาอังกฤษแล้ว
+- webhook ขาเข้ามีอยู่แล้ว (`src/dexhook.js` ดูหัวข้อ OpenDex ระยะ 2) ไม่ได้ทำซ้ำ
+- SCHEMA_VER `2026-12-21m`, `cols:123` · เทส 748+ ผ่าน · e2e ตก 3 ตัวเดิม
+
+## หน้าบ้านใช้ง่ายขึ้น รอบ 1 (21 ธ.ค. 2569, deploy a3f734e)
+- `/api/dex` อ่านรายการพร้อมกัน (`Promise.all`) ยกเว้น `approvalsOf` → `jobsOf` ที่ต้องตามลำดับ (การอนุมัติเดินงานต่อก่อนอ่านสถานะ) · หน้า /dex ไม่เรียก `/api/dex` ซ้ำตอนเปิด (`load(false, true)`) · วัดจาก US (IAD → D1 HKG): `/api/dex` 8.3 → 6.3 วินาที หน้าพร้อม ~22 → ~16 วินาที · ลูกค้าในไทยใกล้ D1 จะเร็วกว่านี้มาก
+- `/api/chats` ไม่แสดงแชตเบื้องหลังของ Dex (ชื่อขึ้นต้น `◆ `) · เทส `tests/chatlist.test.mjs`
+- placeholder ช่องแชตภาษาไทยเป็นความตั้งใจ (`tests/onboarding.test.mjs` ห้ามข้อความอังกฤษเดิม) อย่าแปล
+- ยังเหลือ: เมนูนำทาง 3 แบบไม่เหมือนกัน (Chat/Dex มี sidebar ใหม่, /sites sidebar KYBER 4.0, /account แถบบน) · ถ้าจะให้ Worker อยู่ใกล้ D1 เสมอ ลอง `[placement] mode = "smart"` ใน wrangler.toml (ยังไม่ได้ทำ)
+
+## ถามกลับก่อนงานใหญ่ (Agent เบื้องหลัง · Deep research · งานของ Dex)
+- `POST /api/clarify` (`src/clarify.js`): โมเดลถูก (setting `clarify_model` → DeepSeek 4.1 Flash → ถูกสุดในแพลน) ตอบ JSON คำถาม 0–3 ข้อ ตัวเลือก 2–4 · ปิดทั้งระบบด้วย setting `clarify_on=0`
+- พัง / ช้าเกิน 14 วิ / ลิมิตเต็ม / เกิน 40 ครั้งต่อชม. = ไม่ถาม เริ่มงานต่อเลย · ค่าโมเดลนับลิมิตผู้ใช้แบบเดียวกับปุ่มช่วยเขียน prompt (logUsage)
+- หน้าเว็บ: `clarifyRun` / `clarifyAsk` ใน `public/app.js` · ใช้ใน `code.js` (Agent), `chat.js` (Deep research), `dex.js` (แท็บ Tasks หรือข้อความ ≥120 ตัวอักษร)
+- คำตอบต่อท้ายคำสั่งงานใต้ `[คำตอบก่อนเริ่มงาน]` (เจอแล้วไม่ถามซ้ำ) · ผู้ใช้ติ๊ก "ไม่ต้องถามอีก" = localStorage `clarify=0`
+- ทดสอบ prompt กับ GPT: งานเล็ก (แก้สีปุ่ม) ไม่ถาม · งานกว้าง (ทำเว็บร้านกาแฟ, เปรียบเทียบรถ EV) ถาม 2–3 ข้อ
+
+## งานต่อเนื่องในทีม Dex (ธ.ค. 2026)
+- งานใหม่ในเธรดเดิมจะได้ไฟล์ล่าสุดจากงานก่อนหน้าในเธรดนั้น (`lastThreadFiles` ใน `src/dex.js`, ย้อนหลัง 14 วัน) ใส่เป็น prior step ให้แก้ต่อ ไม่เริ่มใหม่
+- prompt สั่งให้ส่งไฟล์ทั้งไฟล์เมื่อแก้ไฟล์ของขั้นก่อน
+- สรุปในเธรดตัดโค้ดบล็อกยาว (>240 ตัวอักษร) และตัด alt ของรูปที่สร้าง · prompt รูปไม่ส่งผลค้นเว็บให้โมเดลรูป
