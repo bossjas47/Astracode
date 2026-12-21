@@ -796,40 +796,44 @@ const taskOut = i => ({ id: i.id, dex_id: i.dex_id, title: i.title, text: i.rev_
 const msgOut = m => ({ id: m.id, dex_id: m.dex_id, who: m.who, kind: m.kind, body: m.body, data: (() => { try { return JSON.parse(m.data || 'null'); } catch { return null; } })(), at: m.created_at });
 
 async function approvalsOf(env, u, card) { // สถานะจริงของคำขออยู่ที่ tool_approvals: ถ้าผู้ใช้กดในแชตไปแล้ว ปิดการ์ดตาม
-  const DB = env.DB, out = [];
-  for (const i of card ? [card] : (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND (approval_id IS NOT NULL OR key LIKE 'publish:%' OR key LIKE 'act:%') AND status='new' ORDER BY id DESC LIMIT 20").bind(u.id).all()).results) {
+  const DB = env.DB, list = card ? [card] : (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND (approval_id IS NOT NULL OR key LIKE 'publish:%' OR key LIKE 'act:%') AND status='new' ORDER BY id DESC LIMIT 20").bind(u.id).all()).results;
+  const out = []; for (const i of list) { const v = await approvalOne(env, u, i); if (v) out.push(v); } // ทีละใบ: ใบที่ปิดแล้วอาจเดินงานต่อ (stepUpdate) ห้ามชนกัน
+  return out;
+}
+async function approvalOne(env, u, i) {
+  const DB = env.DB;
     if (/^act:/.test(i.key)) { // เรียก API ภายนอกที่นำเข้า (เขียนข้อมูล)
       const a = await actionView(env, u.id, i.key.slice(4));
-      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); continue; }
-      out.push({ ...cardOut(i), server: a.server, tool: a.tool, args: a.args || {}, action_id: a.id }); continue;
+      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); return null; }
+      return { ...cardOut(i), server: a.server, tool: a.tool, args: a.args || {}, action_id: a.id };
     }
     if (!i.approval_id) { // ขอเผยแพร่ Kyber Site จากพรีวิว
       const site = await DB.prepare('SELECT id, title, slug FROM sites WHERE id=? AND user_id=?').bind(+String(i.key).split(':')[1], u.id).first().catch(() => null);
-      if (!site) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report='The site is gone.' WHERE id=?").bind(Date.now(), i.id).run(); continue; }
-      out.push({ ...cardOut(i), server: 'Kyber Sites', tool: 'Publish', args: { site: site.title }, publish: true, preview: (String(i.body || '').match(/Preview: (\S+)/) || [])[1] || null }); continue;
+      if (!site) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report='The site is gone.' WHERE id=?").bind(Date.now(), i.id).run(); return null; }
+      return { ...cardOut(i), server: 'Kyber Sites', tool: 'Publish', args: { site: site.title }, publish: true, preview: (String(i.body || '').match(/Preview: (\S+)/) || [])[1] || null };
     }
     if (i.approval_id < 0) { // ขอใช้เครื่อง
       const r = await DB.prepare('SELECT * FROM dex_runs WHERE id=? AND user_id=?').bind(-i.approval_id, u.id).first();
-      if (!r || r.status !== 'ask' || Date.now() - r.created_at > 864e5) { if (r?.status === 'ask') { await DB.prepare("UPDATE dex_runs SET status='denied', done_at=? WHERE id=?").bind(Date.now(), r.id).run(); await stepUpdate(env, r.task_id, r.user_id, false, 'The computer run was not approved within a day.'); } await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), r?.status === 'ask' || !r ? 'Expired after one day.' : 'Decided.', i.id).run(); continue; }
+      if (!r || r.status !== 'ask' || Date.now() - r.created_at > 864e5) { if (r?.status === 'ask') { await DB.prepare("UPDATE dex_runs SET status='denied', done_at=? WHERE id=?").bind(Date.now(), r.id).run(); await stepUpdate(env, r.task_id, r.user_id, false, 'The computer run was not approved within a day.'); } await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), r?.status === 'ask' || !r ? 'Expired after one day.' : 'Decided.', i.id).run(); return null; }
       const p = r.project_id ? await DB.prepare('SELECT name FROM projects WHERE id=?').bind(r.project_id).first() : null;
-      out.push({ ...cardOut(i), server: 'Computer', tool: PLACES[r.place], args: { task: r.task, ...(p ? { project: p.name } : {}) }, run_id: r.id, place: r.place }); continue;
+      return { ...cardOut(i), server: 'Computer', tool: PLACES[r.place], args: { task: r.task, ...(p ? { project: p.name } : {}) }, run_id: r.id, place: r.place };
     }
     const a = await DB.prepare('SELECT id, server, tool, args_json, status, created_at FROM tool_approvals WHERE id=? AND user_id=?').bind(i.approval_id, u.id).first().catch(() => null);
-    if (a?.status === 'running') continue;
+    if (a?.status === 'running') return null;
     if (!a || a.status !== 'pending' || Date.now() - a.created_at > 864e5) {
       const why = !a ? 'Request removed.' : a.status === 'pending' ? 'Expired after one day.' : 'Decided in chat: ' + a.status + '.';
       await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), why, i.id).run();
-      await stepUpdate(env, i.step_id, u.id, a?.status === 'done', `"${i.title}": ${why}`); continue;
+      await stepUpdate(env, i.step_id, u.id, a?.status === 'done', `"${i.title}": ${why}`); return null;
     }
     let args = {}; try { args = JSON.parse(a.args_json || '{}'); } catch { /* เสีย */ }
-    out.push({ ...cardOut(i), server: a.server, tool: a.tool, args });
-  }
-  return out;
+    return { ...cardOut(i), server: a.server, tool: a.tool, args };
 }
 async function jobsOf(env, uid, where = 'user_id=? ORDER BY id DESC LIMIT 8', ...args) {
   const jobs = (await env.DB.prepare('SELECT * FROM dex_jobs WHERE ' + where).bind(uid, ...args).all()).results;
+  // ขั้นของทุกงานในคำสั่งเดียว: เดิมถามทีละงาน (8 รอบ) หน้า /dex ช้าหลายวินาที
+  const all = jobs.length ? (await env.DB.prepare(`SELECT * FROM dex_items WHERE job_id IN (${jobs.map(() => '?').join(',')}) AND kind='task' ORDER BY id`).bind(...jobs.map(j => j.id)).all()).results : [];
   for (const j of jobs) {
-    j.steps = (await env.DB.prepare("SELECT * FROM dex_items WHERE job_id=? AND kind='task' ORDER BY id").bind(j.id).all()).results.map(taskOut);
+    j.steps = all.filter(i => i.job_id === j.id).map(taskOut);
     j.spent = Math.round(j.steps.reduce((a, s) => a + s.cost, 0) * 1e4) / 1e4; j.est = j.steps.reduce((a, s) => a + (s.est || 0), 0);
   }
   return jobs;
@@ -850,8 +854,8 @@ export async function dexApi(req, env, u, path, M) {
   const DB = env.DB, plan = await planOf(env, u), allowed = await dexAllowed(env, u, plan), now = Date.now();
   if (path === '/api/dex' && M === 'GET') {
     if (!allowed) return json({ allowed: false, paid: paid(plan), demo_replay: String(await getSetting(env, 'dex_demo_replay').catch(() => '') || '').match(/^\/dex\/replay\/[a-f0-9]{48}$/)?.[0] || null, dexes: [], items: [], approvals: [], tasks: [], jobs: [], log: [] }); // หน้าแนะนำสำหรับคนที่ยังใช้ไม่ได้ · demo_replay ตั้งในแอดมิน (settings)
-    mark(); await syncRuns(env, u.id).catch(() => {}); mark();
-    await DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run(); mark();
+    mark(); await Promise.all([syncRuns(env, u.id).catch(() => {}), // สองอย่างนี้ไม่เกี่ยวกัน: ทำพร้อมกัน
+      DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run()]); mark(); mark();
     // อ่านพร้อมกันทีเดียว: เดิมรอทีละคำสั่ง ~20 รอบ หน้า /dex ค้างที่โครงโหลด
     const approvals = await approvalsOf(env, u); mark(); const jobs = await jobsOf(env, u.id); mark(); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
     const [rows, items, tasks, log, conns, sites, us, week, github] = await Promise.all([
