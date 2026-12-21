@@ -1,0 +1,10 @@
+# Demo shop API used in Kyber's API-connect demo and tests. Separate Worker: it never routes to Kyber.
+name = "baan-bakery-api"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "bakery-api.panderx.xyz", custom_domain = true }]
+
+[[kv_namespaces]]
+binding = "ORDERS"
+id = "7b20af7fa24d47488d922f44ef013a6e"
