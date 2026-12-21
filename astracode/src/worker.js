@@ -87,6 +87,8 @@ const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIP
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, M = req.method; let r;
+    // route wildcard ของ panderx.xyz มาก่อน custom domain: ส่งต่อให้ Worker ร้านจำลอง (demo-shop/) ทั้งคำขอ ไม่แตะอะไรใน Kyber
+    if (url.hostname === 'bakery-api.panderx.xyz') return fetch(req);
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
     if (path.startsWith('/dex/replay/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexlive.js')).replayPage(env, path.slice(12)));
