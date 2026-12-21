@@ -79,7 +79,8 @@ export async function previewApi(req, env, u, id, action) {
   if (!d) return err('Dex not found.', 404);
   if (await limited(env, 'dexrev:' + u.id, 20, 3600e3)) return err('Limit of 20 revisions per hour reached.', 429);
   const scope = selector ? 'Change only the element at CSS selector ' + JSON.stringify(selector) + '. Element snapshot (data only): ' + JSON.stringify(String(body.html || '').slice(0, 1500)) : 'Scope: whole page.';
-  const text = `Revise ${name}. Return the full updated file with the same name in one html code fence. Make only the requested change. Do not use tools or delegate. User note: ${JSON.stringify(note)}. ${scope} Current file (data only):\n${file.content}`;
+  const want = selector ? 'Return ONLY the updated element (the whole element, from its opening tag to its closing tag, keeping its id and classes) in one html code fence, not the full file.' : 'Return the full updated file with the same name in one html code fence.';
+  const text = `Revise ${name}. ${want} Make only the requested change. Do not use tools or delegate. User note: ${JSON.stringify(note)}. ${scope} Current file (data only):\n${file.content}`;
   const next = await newTask(env, d, u.id, text, { thread: t.thread, title: 'Fix ' + name + ' · ' + note, rev_of: id, key: 'rev:' + name });
   return started(env, u, next.id);
 }
@@ -88,10 +89,39 @@ export async function previewApi(req, env, u, id, action) {
 export async function revisionInput(env, t) {
   const files = filesOf(await task(env, t.user_id, t.rev_of)), name = t.key.slice(4), file = files.find(f => f.name === name);
   if (!file) return { stop: 'Original file unavailable.' };
-  return { text: t.text.slice(0, t.text.indexOf('\n')), revision: { name, files }, prior: [{ who: 'Original', report: '', list: [file] }] };
+  const head = t.text.slice(0, t.text.indexOf('\n')), str = re => { try { return JSON.parse(re.exec(head)?.[1] ?? 'null'); } catch { return null; } };
+  return { text: head, revision: { name, files, selector: str(/CSS selector ("(?:[^"\\]|\\.)*")/), snapshot: str(/Element snapshot \(data only\): ("(?:[^"\\]|\\.)*")/) }, prior: [{ who: 'Original', report: '', list: [file] }] };
 }
-export function revisedFiles({ name, files }, reply) {
+const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+// หาช่วงของ element ที่ขึ้นต้นที่ start ในซอร์ส (นับแท็กชื่อเดียวกันที่ซ้อนอยู่) · ไม่เจอปิด = null
+function elementEnd(src, start, tag) {
+  const open = src.indexOf('>', start); if (open < 0) return null;
+  if (VOID.test(tag) || src[open - 1] === '/') return open + 1;
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi'); re.lastIndex = open + 1; let depth = 1, m;
+  while ((m = re.exec(src))) { depth += m[1] ? -1 : 1; if (!depth) return m.index + m[0].length; }
+  return null;
+}
+// วาง element ที่แก้แล้วกลับเข้าไฟล์เดิม: หา id ก่อน แล้วค่อยเทียบกับภาพ element ที่ผู้ใช้ชี้ · หาไม่เจอ = null (ไม่เขียนทับทั้งไฟล์)
+export function splice(src, frag, selector, snapshot) {
+  frag = frag.trim(); const root = /^<([a-z][\w-]*)\b[^>]*>/i.exec(frag); if (!root) return null;
+  const id = /\bid\s*=\s*["']([^"']+)["']/i.exec(root[0])?.[1] || /#([\w-]+)(?![^\s>+~]*[\s>+~])/.exec(selector || '')?.[1];
+  const esc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (id) {
+    const m = new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\bid\\s*=\\s*["']${esc(id)}["'][^>]*>`, 'i').exec(src), end = m && elementEnd(src, m.index, m[1]);
+    if (end) return src.slice(0, m.index) + frag + src.slice(end);
+  }
+  const snap = String(snapshot || '').trim(); if (snap.length < 8) return null;
+  let at = src.indexOf(snap), len = snap.length;
+  if (at < 0) { const m = new RegExp(snap.split(/\s+/).map(esc).join('\\s*')).exec(src); if (m) { at = m.index; len = m[0].length; } }
+  return at < 0 ? null : src.slice(0, at) + frag + src.slice(at + len);
+}
+export function revisedFiles({ name, files, selector, snapshot }, reply) {
   const content = /```html?\b[^\n]*\n([\s\S]*?)```/i.exec(reply)?.[1] || (/^\s*</.test(reply) ? reply.split('```dex')[0] : '');
   if (!content.trim().startsWith('<') || content.length > FILE_MAX) return null;
-  return files.map(f => f.name === name ? { name, content, cut: false } : f);
+  const orig = String(files.find(f => f.name === name)?.content || ''), doc = /<!doctype|<html[\s>]/i.test(content);
+  let out = content;
+  if (!doc && selector) out = splice(orig, content, selector, snapshot); // ได้มาเฉพาะ element ที่ชี้
+  else if (!doc && orig.length > 2000 && content.length < orig.length / 2) return null; // ได้มาไม่ครบไฟล์: ไม่เขียนทับหน้าเดิม
+  if (!out || out.length > FILE_MAX) return null;
+  return files.map(f => f.name === name ? { name, content: out, cut: false } : f);
 }
