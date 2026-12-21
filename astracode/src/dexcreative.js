@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 import { bindRules, notes, rulesApi } from './dexrules.js';
 import { json, limited, planOf, WALLET_MIN, schemaOnce } from './core.js';
 import { blockedText, getSetting } from './billing.js';
@@ -6,7 +7,7 @@ import { connTools } from './connectors.js';
 import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
 import { ensureApi, toolsFor } from './dexopenapi.js';
-const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare('SELECT 1 FROM dex_specs WHERE id=? AND user_id=?').bind(id, uid).first(); };
+const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare("SELECT 1 FROM dex_specs WHERE id=? AND user_id=? AND status IS NOT 'draft'").bind(id, uid).first(); };
 import { assembledSection } from './dexslot.js';
 import { clean, ensure, DEX_MAX, PROMPT, priorSection, subsSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
@@ -111,7 +112,7 @@ async function connectorList(env, uid, selected = []) {
   }
   return [...byId.values()];
 }
-export async function normalize(env, uid, patch, old = {}, id = null, legacy = false) {
+export async function normalize(env, uid, patch, old = {}, id = null, legacy = false, activate = null) {
   await ensureCreative(env);
   fields(patch, [...scalars, ...Object.keys(defaults)]);
   if (old.extra_json !== undefined) { id = old.id; old = configOf(old); }
@@ -171,7 +172,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
     for (const s of c.connectors) if (!available.some(a => a.id === s.id && s.tools.every(t => a.tools.includes(t)))) fail('connectors', 404);
   }
   list(c.api, 'api', 5); // API ที่นำเข้า (dexopenapi) ที่ Dex ตัวนี้ใช้ได้
-  for (const a of c.api) if (!Number.isSafeInteger(a) || !await apiOwned(env, uid, a)) fail('api', 404);
+  for (const a of c.api) if (!Number.isSafeInteger(a) || (a !== activate && !await apiOwned(env, uid, a))) fail('api', 404);
   list(c.plugins, 'plugins', 12);
   list(c.operations, 'operations', 40);
   await resolveLibrary(env, uid, c, w);
@@ -203,13 +204,13 @@ function storage(c) {
   return [...scalars.map(k => ['alone','computer'].includes(k) && c[k] ? encode(c[k]) : k === 'active' ? +c.active : c[k]), encode(extra)];
 }
 const columns = [...scalars, 'extra_json'];
-export async function commit(env, actor, id, baseRev, config, reason = 'edit', remove = null) {
+export async function commit(env, actor, id, baseRev, config, reason = 'edit', remove = null, activate = null) {
   await ensureCreative(env);
   const db = env.DB, uid = actor.user_id ?? actor.id, now = Date.now(), row = id == null ? null : await current(env, uid, id);
   if (row) expect(baseRev, row.rev);
   const old = row ? configOf(row) : {};
   const legacy = reason === 'legacy' && row?.extra_json === '{}';
-  const c = await normalize(env, uid, config, old, id, legacy);
+  const c = await normalize(env, uid, config, old, id, legacy, activate);
   const values = storage(c);
   if (legacy) values[values.length - 1] = '{}';
   const batch = [];
@@ -220,14 +221,17 @@ export async function commit(env, actor, id, baseRev, config, reason = 'edit', r
     batch.push(db.prepare(`INSERT INTO dex_versions SELECT user_id,id,rev,?,?,?,? FROM dexes
       WHERE user_id=? AND id=last_insert_rowid() AND changes()=1`).bind(encode(c), 'user', reason, now, uid));
   } else {
+    // ตรวจร่างใน batch ด้วย เผื่อผู้ใช้ทิ้งร่างจากอีกแท็บระหว่างตรวจ config
+    const guard = activate ? " AND EXISTS (SELECT 1 FROM dex_specs WHERE user_id=? AND id=? AND status='draft')" : '', args = activate ? [uid, activate] : [];
     const snapshot = (rev, cfg, label) => db.prepare(`INSERT INTO dex_versions SELECT user_id,id,?,?,?,?,? FROM dexes
-      WHERE user_id=? AND id=? AND rev=?`).bind(rev, encode(cfg), 'user', label, now, uid, id, baseRev);
+      WHERE user_id=? AND id=? AND rev=?${guard}`).bind(rev, encode(cfg), 'user', label, now, uid, id, baseRev, ...args);
     if (!baseRev) batch.push(snapshot(0, old, 'original'));
     batch.push(snapshot(baseRev + 1, c, reason));
     index = batch.length;
     const reset = old.watch !== c.watch || old.kind !== c.kind || diff(old.check, c.check).length > 0;
     batch.push(db.prepare(`UPDATE dexes SET ${columns.map(k => k + '=?')}, rev=rev+1,chat_id=NULL,state=CASE WHEN ? THEN NULL ELSE state END
-      WHERE user_id=? AND id=? AND rev=? RETURNING id,rev`).bind(...values, +reset, uid, id, baseRev));
+      WHERE user_id=? AND id=? AND rev=?${guard} RETURNING id,rev`).bind(...values, +reset, uid, id, baseRev, ...args));
+    if (activate) batch.push(db.prepare("UPDATE dex_specs SET status='active' WHERE id=? AND user_id=? AND status='draft' AND changes()=1").bind(activate, uid));
     if (remove) batch.push(db.prepare('UPDATE dex_files SET at=0 WHERE user_id=? AND id=? AND dex_id IS NULL AND changes()=1').bind(uid, remove));
   }
   const results = await db.batch(batch).catch(e => {
@@ -424,6 +428,7 @@ async function route(req, env, u, path) {
     if (await limited(env, 'studio:' + uid, 60, 60000)) fail('studio', 429);
     const create = path === '/studio';
     const b = await read(req, create ? ['config','draftId'] : ['id','baseRev','draftId','config','sample']);
+    const blocked = secretGate(b.sample, b.config?.custom, b.config?.goal, b.config?.name); if (blocked) return blocked;
     if (b.draftId !== undefined && (typeof b.draftId !== 'string' || !await DB.prepare('SELECT 1 FROM dex_drafts WHERE id=? AND user_id=? AND expires>?').bind(b.draftId, uid, Date.now()).first())) fail('draftId', 404);
     if (!create) return draft(env, u, b, path.endsWith('/test'));
     return json(await commit(env, u, null, 0, b.config, 'create'), 201);
@@ -435,6 +440,7 @@ async function route(req, env, u, path) {
     if (method === 'GET') return json({ id, rev: d.rev, config: cfg, ...(d.extra_json === '{}' ? { autoConnectors: await connectorList(env, uid) } : {}) });
     if (method === 'PUT') {
       const b = await read(req, ['baseRev','config']);
+      const blocked = secretGate(b.config?.custom, b.config?.goal, b.config?.name); if (blocked) return blocked;
       return json(await commit(env, u, id, b.baseRev, b.config));
     }
   }

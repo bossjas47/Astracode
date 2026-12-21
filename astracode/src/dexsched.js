@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 // ตั้งเวลาสั่งงานในเธรดเดิม แยกจากรอบตรวจเว็บของตัวเฝ้า
 import { BKK, err, json, limited, planOf, schemaOnce } from './core.js';
 import { notify } from './dexnotify.js';
@@ -57,6 +58,11 @@ async function fire(env, s, now, manual = false) {
     await DB.prepare("UPDATE dex_schedules SET active=0,paused_reason='plan',updated_at=? WHERE id=? AND user_id=?").bind(now, s.id, uid).run();
     return err('OpenDex access required', 403);
   }
+  const blocked = secretGate(s.prompt, s.title);
+  if (blocked) {
+    if (!manual) await DB.prepare("UPDATE dex_schedules SET active=0,paused_reason='Check for keys',updated_at=? WHERE id=? AND user_id=?").bind(now, s.id, uid).run();
+    return blocked;
+  }
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(s.dex_id, uid).first();
   if (!d?.active && manual) return err('Resume this Dex first', 409);
   const note = !d?.active ? 'Dex is paused' : await spentToday(env, d.id, uid) >= d.budget ? "today's budget is used" : null;
@@ -114,6 +120,7 @@ export async function scheduleApi(req, env, u, path, M) {
   const dex = old ? old.dex_id : Number(b.dex_id);
   if (!Number.isSafeInteger(dex) || !await DB.prepare('SELECT id FROM dexes WHERE id=? AND user_id=?').bind(dex, uid).first()) return err('Dex not found', 404);
   const { title, prompt, days, hour, minute = 0, active = true } = { ...old, ...b };
+  const blocked = secretGate(prompt, title); if (blocked) return blocked;
   if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 2000) return err('Enter a title (up to 120 characters) and instructions (up to 2000 characters)');
   if (typeof days !== 'string' || !(['daily','weekdays'].includes(days) || (days.split(',').length <= 7 && days.split(',').every(x => DAYS.includes(x))))) return err('Choose days');
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 || ![0,15,30,45].includes(minute) || ![true,false,1,0].includes(active)) return err('Invalid time or status');

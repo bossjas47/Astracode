@@ -1,3 +1,4 @@
+import { secretGate } from './dexvault.js';
 // OpenDex events: เว็บฮุกขาเข้า (ระบบภายนอกปลุก Dex) และขาออก (Dex แจ้งระบบภายนอกเมื่องานเปลี่ยนสถานะ)
 // ขาเข้า: POST /hooks/dex/:token · เก็บแค่ SHA-256 ของ token · ตรวจลายเซ็นกับไบต์ดิบก่อน parse · กันส่งซ้ำ · payload เข้ารหัสและลบหลัง 7 วัน
 // ขาออก: เก็บลง dex_outbox ก่อน แล้วค่อยส่ง (cron ทุก 5 นาที + ทันทีเมื่อมี ctx) · ลงลายเซ็นทุกครั้ง · ลองใหม่ 1/4/12 ชั่วโมง
@@ -100,6 +101,7 @@ export async function hookInbound(req, env, ctx, token, now = Date.now()) {
   } else eventId = 'b:' + digest + ':' + Math.floor(now / 864e5); // URL ลับอย่างเดียว: กันซ้ำภายในวันเดียวกัน
   let body; try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return reply(400, { error: 'Body is not valid JSON' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { error: 'Send a JSON object' });
+  const blocked = secretGate(JSON.stringify(body), h.instruction); if (blocked) return blocked;
   const dup = async () => {
     const x = await DB.prepare('SELECT id, digest FROM dex_inputs WHERE dex_id=? AND generation=? AND event_id=?').bind(d.id, h.generation, eventId).first();
     if (!x) return null;
@@ -218,6 +220,7 @@ export async function hookApi(req, env, u, path, M) {
     const b = await req.json().catch(() => ({}));
     const verify = VERIFY.includes(b.verify) ? b.verify : h?.verify || 'signed', mode = MODES.includes(b.mode) ? b.mode : h?.mode || 'card';
     const instruction = b.instruction !== undefined ? String(b.instruction || '').trim() : h?.instruction || '';
+    const blocked = secretGate(instruction); if (blocked) return blocked;
     if (mode === 'task' && (instruction.length < 1 || instruction.length > 2000)) return err('Task mode needs an instruction of 1 to 2,000 characters');
     const enabled = b.enabled === false ? 0 : 1;
     if (!h) {
