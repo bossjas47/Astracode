@@ -1539,7 +1539,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     sending = true;
     const input = $w('#compose input'); if (input) input.readOnly = true;
     try {
-      await api('/dex/' + target + '/run', { method: 'POST', body: { text: draft } });
+      let text = draft.trim();
+      if ((tab === 'Tasks' || text.length >= 120) && text.length <= 1600 && typeof clarifyAsk === 'function') { // งานใหญ่: ถามตัวเลือกที่ขาดก่อน Dex ลงมือ (ทำเองจนจบ ถามกลางทางไม่ได้)
+        const t = await clarifyAsk('dex', text, { en: true }); if (t === null) return;
+        text = t.slice(0, 2000);
+      }
+      await api('/dex/' + target + '/run', { method: 'POST', body: { text } });
       draft = ''; if (chosen && tab === 'Tasks') toast('Task added');
     } catch (x) {
       if (x.data?.secret) { $w('#keyFix')?.remove(); keyWarning(x.data); return; }

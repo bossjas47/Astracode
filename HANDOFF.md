@@ -841,3 +841,10 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - `/api/chats` ไม่แสดงแชตเบื้องหลังของ Dex (ชื่อขึ้นต้น `◆ `) · เทส `tests/chatlist.test.mjs`
 - placeholder ช่องแชตภาษาไทยเป็นความตั้งใจ (`tests/onboarding.test.mjs` ห้ามข้อความอังกฤษเดิม) อย่าแปล
 - ยังเหลือ: เมนูนำทาง 3 แบบไม่เหมือนกัน (Chat/Dex มี sidebar ใหม่, /sites sidebar KYBER 4.0, /account แถบบน) · ถ้าจะให้ Worker อยู่ใกล้ D1 เสมอ ลอง `[placement] mode = "smart"` ใน wrangler.toml (ยังไม่ได้ทำ)
+
+## ถามกลับก่อนงานใหญ่ (Agent เบื้องหลัง · Deep research · งานของ Dex)
+- `POST /api/clarify` (`src/clarify.js`): โมเดลถูก (setting `clarify_model` → DeepSeek 4.1 Flash → ถูกสุดในแพลน) ตอบ JSON คำถาม 0–3 ข้อ ตัวเลือก 2–4 · ปิดทั้งระบบด้วย setting `clarify_on=0`
+- พัง / ช้าเกิน 14 วิ / ลิมิตเต็ม / เกิน 40 ครั้งต่อชม. = ไม่ถาม เริ่มงานต่อเลย · ค่าโมเดลนับลิมิตผู้ใช้แบบเดียวกับปุ่มช่วยเขียน prompt (logUsage)
+- หน้าเว็บ: `clarifyRun` / `clarifyAsk` ใน `public/app.js` · ใช้ใน `code.js` (Agent), `chat.js` (Deep research), `dex.js` (แท็บ Tasks หรือข้อความ ≥120 ตัวอักษร)
+- คำตอบต่อท้ายคำสั่งงานใต้ `[คำตอบก่อนเริ่มงาน]` (เจอแล้วไม่ถามซ้ำ) · ผู้ใช้ติ๊ก "ไม่ต้องถามอีก" = localStorage `clarify=0`
+- ทดสอบ prompt กับ GPT: งานเล็ก (แก้สีปุ่ม) ไม่ถาม · งานกว้าง (ทำเว็บร้านกาแฟ, เปรียบเทียบรถ EV) ถาม 2–3 ข้อ
