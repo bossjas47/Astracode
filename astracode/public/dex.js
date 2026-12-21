@@ -898,7 +898,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     try {
       const p = await api('/dex/prefs');
       const hour = (k, title) => `<label class="grow">${title}<select name="${k}"><option value="">Off</option>${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${p[k] === h ? ' selected' : ''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select></label>`;
-      el.innerHTML = Object.entries({ approvals: 'Approvals and alerts', finished: 'Finished tasks', failed: 'Failed tasks' }).map(([k,t]) => `<label class="row item"><span class="grow">${t}</span><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}></label>`).join('') +
+      el.innerHTML = Object.entries({ approvals: 'Approvals and alerts', finished: 'Finished tasks', failed: 'Failed tasks', site_write: 'Site API writes' }).map(([k,t]) => `<label class="row item"><span class="grow">${t}</span><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}></label>`).join('') +
         `<h3>Quiet hours · Bangkok</h3><div class="row">${hour('quiet_from','From')}${hour('quiet_to','To')}</div><p>Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.</p>
         <div class="actions">${btn('testpush', '', 'Send a test', 'pill')}${btn('savepush', 'check', 'Save', 'primary')}</div><p role="status"></p>`;
     } catch (x) { el.textContent = x.message; }
