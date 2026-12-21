@@ -811,3 +811,4 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 ## แก้แอปมือถือ (20 ธ.ค. 2569, deploy 066141c)
 - แท็บ Computer ใน /dex ลิงก์ไป `/download` (404) · speculation rules prerender หน้านั้น WebView ของ Android มองว่าโหลดหน้าหลักล้มเหลว เลยขึ้นหน้า offline · แก้เป็น `/#download`, ซ่อนลิงก์ในแอป และปิด speculation rules เมื่อมี `window.Capacitor`
 - แถบต่ออายุแพลนปิดได้ (`localStorage renewX` = plan:exp:lapsed) · ซ่อนแถบประกาศเมื่อเปิดแถบข้าง/drawer บนมือถือ
+- **ทดสอบโมเดลจริง 21 ธ.ค. (uicheck, รวม ≈฿0.45):** ชี้แก้ #hero-title บนไฟล์ 82 KB ของ Astra ครั้งแรกเจอบั๊ก (โมเดลส่งมาเฉพาะ element แล้วเขียนทับทั้งไฟล์ เหลือ 122 ไบต์ งาน 201) แก้ใน b3aeed0: ขอเฉพาะ element แล้ว `splice()` กลับตาม id หรือภาพ element · หาไม่เจอ = fail ไม่แตะไฟล์ · ทดสอบซ้ำ (งาน 204) เปลี่ยนแค่บรรทัดเดียว ฿0.17 · ตั้งเวลา: Run now (งาน 202) และรอบอัตโนมัติ 10:15 (งาน 203) รันตรงเวลา ลบตารางทดสอบแล้ว · Spending แสดงยอดจริง · push บนมือถือจริงยังไม่ได้ทดสอบ
