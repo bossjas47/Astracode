@@ -826,3 +826,12 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - argument ที่เป็น `null` นับเป็นไม่ได้ใส่ (เว็บที่โมเดลเขียนชอบส่ง `{category:null}`)
 - รายงานงานในเธรดตัดบล็อกโค้ดออก (ไฟล์โหลดจากปุ่มได้อยู่แล้ว)
 - คลิปโปรโมท: Dex "Baker" (id 28) ของบัญชีทดสอบ, เว็บ site 7 `/s/dex-467e3579-11d/` เปิด listProducts + createOrder ไว้
+
+## OpenDex Connections · แจ้งเตือนเว็บ · หน้า Sites อังกฤษ (21 ธ.ค. 2569, deploy 2463e34)
+เขียนโดย Astra 6.3 ผ่าน Codex 2 งานคู่ขนาน (worktree `w10`) แล้วผมรวม/แก้ชน/เทส
+- **Connections ใน Studio** (Tools and APIs ข้าง Keys): ดู/เปิดปิดการเชื่อมต่อ ตั้งสิทธิ์ทีละเครื่องมือ Allow / Ask first / Never (ใช้ `perms_json` เดิม) · ปุ่ม Add connection ใช้ flow เดิมของหน้า Account · Dex แต่ละตัวเลือกได้ว่าใช้การเชื่อมต่อไหน (ตรวจฝั่งเซิร์ฟเวอร์) · `GET /api/connectors?studio=1` เรียก MCP/OAuth ผ่าน `connectorFetch` (`src/dexconn.js`, ตรวจ DNS ทุกคำขอ) และ URL ที่มีคีย์ถูกปฏิเสธ · คอลัมน์ใหม่ `mcp_servers.credential_hint`
+- **แจ้งเตือนเว็บ** (`src/sitealerts.js`): เว็บเรียกคำสั่งที่ไม่ใช่ GET สำเร็จ → `notify(kind 'site_write')` ตาม prefs/ช่วงเงียบ · ไม่ใส่ args/ผลลัพธ์ · 1 ครั้ง/นาที/เว็บ ที่เหลือรวมเป็น "and N more" (ตาราง `site_api_alerts`) · คอลัมน์ `dex_prefs.site_write`, `held_site_write`
+- **Connected APIs**: ตาราง Recent calls 50 รายการ (`GET /api/sites/:id/apis/log`) · ปุ่ม Turn off all API access (`{stop_all:true}` ปิด cfg และลบสิทธิ์ทุกคำสั่ง)
+- หน้า /sites และ sheet ทั้งหมดเป็นภาษาอังกฤษแล้ว
+- webhook ขาเข้ามีอยู่แล้ว (`src/dexhook.js` ดูหัวข้อ OpenDex ระยะ 2) ไม่ได้ทำซ้ำ
+- SCHEMA_VER `2026-12-21m`, `cols:123` · เทส 748+ ผ่าน · e2e ตก 3 ตัวเดิม
