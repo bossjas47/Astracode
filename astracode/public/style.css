@@ -7050,8 +7050,8 @@ body.dex-gallery{min-height:100vh;color-scheme:light;background:#f6f7fa;color:#1
 .clar-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .clar-o { position: relative; cursor: pointer; }
 .clar-o input { position: absolute; opacity: 0; pointer-events: none; }
-.clar-o span { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair) inset; font-size: 13.5px; color: var(--ash); }
-.clar-o span small { font-size: 11px; color: var(--slate); }
+.clar-o > span { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair) inset; font-size: 13.5px; color: var(--ash); }
+.clar-o > span small { font-size: 11px; color: var(--slate); }
 .clar-o input:checked + span { background: var(--porcelain); color: var(--on-porcelain); box-shadow: none; }
 .clar-o input:checked + span small { color: var(--on-porcelain); opacity: .6; }
 .clar-o input:focus-visible + span { outline: 2px solid var(--porcelain); outline-offset: 2px; }
