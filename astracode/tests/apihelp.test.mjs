@@ -117,7 +117,7 @@ test('a replacement is used only at the same or a lower real price, and only wit
   assert.equal((await s.say('chat-one')).d.model, 'chat-two'); const bal = () => s.t.DB.raw.prepare('SELECT balance FROM users').get().balance; assert.equal(bal(), 100);
   const z = await s.say('chat-zero'); assert.equal(z.status, 404, 'the replacement is outside the plan: the Wallet is not charged without asking'); assert.match(z.d.error.message, /Did you mean: chat-three/); assert.equal(bal(), 100);
   assert.equal((await s.say('chat-cheap')).status, 404); assert.equal((await s.say('other-preview')).status, 404, 'an exact old name is checked as the old model, not cut down to a dearer one');
-  s.t.DB.raw.prepare("UPDATE models SET use_mult=8 WHERE name='Chat Two'").run(); assert.equal((await s.say('chat-one')).status, 200, 'served from the 30 s model list'); s.fm.close();
+  s.t.DB.raw.prepare("UPDATE models SET use_mult=8 WHERE name='Chat Two'").run(); assert.equal((await s.say('chat-one')).status, 404, 'a dearer replacement is refused from the very next call'); s.fm.close();
   for (const [set, why] of [[{ use_mult: 8 }, 'uses the plan 8 times faster'], [{ cost_cache: 5 }, 'cached input costs more'], [{ long_k: 100 }, 'long prompts cost more'], [{ price_in: 1, price_out: 1 }, null]]) {
     const v = await setup({ plan: {}, models: [{ name: 'Chat Two', set }] }); down(v, { name: 'Chat One', fallback_id: v.M['Chat Two'].id }); assert.equal((await v.say('chat-one')).status, why ? 404 : 200, why || 'a lower Wallet price is fine'); v.fm.close();
   }

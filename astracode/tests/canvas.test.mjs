@@ -55,7 +55,7 @@ test('canvas: rewrite sends only the passage as the thing to change, charges the
 test('canvas: a model whose provider fails hands the rewrite to its fallback model', async () => {
   const bad = await fakeModel((q, res) => { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"code":"INSUFFICIENT_BALANCE"}'); }), good = await fakeModel((q, res) => good.sse(res, 'จากตัวสำรอง'));
   try {
-    const t = await makeEnv({ K: 'k' }); const b = addModel(t.DB, { name: 'Backup', base_url: good.url }), m = addModel(t.DB, { name: 'Main', base_url: bad.url, fallback_id: b.id });
+    const t = await makeEnv({ K: 'k', K2: 'k2' }); const b = addModel(t.DB, { name: 'Backup', base_url: good.url, key_name: 'K2' }), m = addModel(t.DB, { name: 'Main', base_url: bad.url, fallback_id: b.id });
     const plan = addPlan(t.DB, { price: 100, models: [m.id, b.id], limit_4h: 1000, limit_week: 1000 });
     const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e6, u.id);
     const r = await t.json('/api/canvas/rewrite', { method: 'POST', cookie: u.cookie, body: { text: 'ข้อความ', action: 'fix', model_id: m.id } });

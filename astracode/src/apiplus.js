@@ -20,6 +20,21 @@ export function healReason({ content = '', reasoning = '', toolCalls = [], hist 
   }
   return null;
 }
+// ===== ตรวจคำสั่งเครื่องมือ (นับอย่างเดียว ลง api_log.tool_bad: ใช้ตัดสินว่าต้องทำระบบซ่อมในโหมดสตรีมไหม) =====
+// นับกี่คำสั่งที่โปรแกรมลูกค้าทำต่อไม่ได้: JSON เสีย · ชื่อที่ไม่ได้ส่งมา · ขาดช่องบังคับ · ชนิดหรือค่าไม่ตรง (ดูเฉพาะชั้นบนสุด)
+const typeOk = (v, t) => t === 'string' ? typeof v === 'string' : t === 'number' ? typeof v === 'number' : t === 'integer' ? Number.isInteger(v) : t === 'boolean' ? typeof v === 'boolean' : t === 'array' ? Array.isArray(v) : t === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : t === 'null' ? v === null : true;
+export function toolBad(calls, tools) {
+  const defs = new Map((Array.isArray(tools) ? tools : []).filter(t => t?.function?.name).map(t => [t.function.name, t.function.parameters]));
+  let n = 0;
+  for (const c of calls || []) {
+    const f = c?.function || {}; let a;
+    if (!defs.has(f.name)) { n++; continue; }
+    try { a = JSON.parse(String(f.arguments || '').trim() || '{}'); } catch { n++; continue; }
+    const sch = defs.get(f.name) || {};
+    if (!typeOk(a, 'object') || (Array.isArray(sch.required) && sch.required.some(k => a[k] === undefined)) || Object.entries(sch.properties || {}).some(([k, p]) => a[k] !== undefined && ((p?.type && ![].concat(p.type).some(t => typeOk(a[k], t))) || (Array.isArray(p?.enum) && !p.enum.includes(a[k]))))) n++;
+  }
+  return n;
+}
 export const HEAL_TRIES = 2; // ลองโมเดลเดิมซ้ำได้สูงสุด 2 ครั้ง (ตามที่เจ้าของระบบเลือก: ไม่สลับโมเดล)
 
 // ===== Kyber Memory =====

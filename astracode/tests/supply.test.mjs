@@ -1,0 +1,144 @@
+// API 2.0 เฟส 1 "ไม่ล้ม": เงินที่ผู้ให้บริการหมด → ข้ามทั้งก้อน ตอบชัดภายใน 1 วินาที ไม่คิดเงิน · อ่านยอดจริง เตือนก่อนหมด · เรื่องไม่ด่วนวันละข้อความ
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeEnv, addModel, addPlan, fakeModel, sha } from './helpers.mjs';
+import { groupMap, outOfCredit, RESERVED_RE } from '../src/supply.js';
+import { busyRetry } from '../src/ai.js';
+
+const HOUR = 3600e3, NO_MONEY = '{"type":"error","error":{"type":"insufficient_credit","message":"Your credit balance is $0. Please top up"}}';
+const HELD = '{"error":{"message":"insufficient credit: need ~$0.5, ~$0.2 free while other requests of this account are running"}}';
+const refuse = (res, status, body, h = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...h }); res.end(body); };
+
+// ร้านปลอม: key ของลูกค้า 1 คน + ผู้ให้บริการปลอมตามจำนวนที่ขอ
+async function shop({ wallet = 0, settings = {}, env = {} } = {}) {
+  const t = await makeEnv({ K1: 'a', K2: 'b', K3: 'c', ...env }); await t.json('/api/version');
+  for (const [k, v] of Object.entries(settings)) t.DB.raw.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, typeof v === 'string' ? v : JSON.stringify(v));
+  const u = await t.user({ balance: wallet }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const plan = models => { const p = addPlan(t.DB, { name: 'Paid', limit_4h: 1000, limit_week: 1000, api_limit: 1, agent: 1, models: models.map(m => m.id) }); t.DB.raw.prepare('UPDATE users SET plan_id=?,plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id); };
+  const ask = async (body = {}, path = '/v1/chat/completions') => { const t0 = Date.now(), r = await t.call(path, { method: 'POST', body: { model: 'deepseek-a', messages: [{ role: 'user', content: 'hi' }], ...body }, headers: { authorization: 'Bearer ' + key } }), text = await r.text(), ms = Date.now() - t0; await Promise.all(t.ctx.pending); return { status: r.status, text, ms, h: r.headers, d: (() => { try { return JSON.parse(text); } catch { return null; } })() }; };
+  const all = (sql, ...a) => t.DB.raw.prepare(sql).all(...a), notes = kind => all('SELECT detail FROM events WHERE kind=? ORDER BY id', kind).map(x => x.detail);
+  return { t, u, plan, ask, all, notes };
+}
+
+test('which refusals mean our money at the provider ran out', () => {
+  for (const m of ['upstream 402: ' + NO_MONEY, 'upstream 403: {"error":{"message":"Insufficient account balance"}}', 'upstream 403: insufficient_user_quota', 'upstream 429: You exceeded your current quota', 'upstream 403: no active subscription', 'upstream 429: The spending limit of this key is reached', 'api: upstream 402: x', 'agent: upstream 403: insufficient_quota']) assert.ok(outOfCredit(m), m);
+  for (const m of ['upstream 402: ' + HELD, 'upstream 429: Too many requests', 'upstream 403: Insufficient permissions', 'upstream 503: temporarily unavailable', 'upstream 400: max_tokens 402 is too low', 'api: [m9 402k] upstream 400: tool "insufficient credit" is not valid', '', null]) assert.ok(!outOfCredit(m), String(m));
+  assert.ok(RESERVED_RE.test(HELD));
+});
+
+test('keys that spend the same money are one group: real account id first, then the account typed by the admin, then the provider', () => {
+  const rows = [{ k: 'A', u: 'https://api.maxplus-ai.cc/v1' }, { k: 'B', u: 'https://api.maxplus-ai.cc/v1' }, { k: 'C', u: 'https://x.test/v1' }, { k: 'D', u: 'https://x.test:81/v1' }, { k: 'E', u: 'https://y.test/v1' }, { k: 'F', u: 'https://z.test/v1' }];
+  const g = groupMap(rows, { mine: { keys: ['E', 'F'], credits: 1 } }, {});
+  assert.equal(g.get('A'), g.get('B')); assert.notEqual(g.get('C'), g.get('D'), 'another port is another server'); assert.equal(g.get('E'), g.get('F')); assert.notEqual(g.get('A'), g.get('C'));
+  const w = groupMap(rows, {}, { w: { 'w:1': { keys: ['A'] }, 'w:2': { keys: ['B'] } } }); assert.notEqual(w.get('A'), w.get('B'), 'two accounts at one provider are two wallets');
+});
+
+for (const stream of [false, true]) test(`one key out of credit: the whole wallet is skipped, another wallet answers, the next request does not even try it (stream: ${stream})`, async () => {
+  const s = await shop({ settings: { key_funds: { mine: { keys: ['K1', 'K2'], credits: 100, rate: 1, at: Date.now() } } } });
+  const a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), b = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), c = await fakeModel((q, res) => c.sse(res, 'from another wallet'));
+  const B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: b.url, key_name: 'K2', cost_in: 1, cost_out: 1 }), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id }), C = addModel(s.t.DB, { name: 'DeepSeek C', base_url: c.url, key_name: 'K3', cost_in: 2, cost_out: 2 });
+  s.plan([A, B, C]);
+  const r1 = await s.ask({ stream }); assert.equal(r1.status, 200); assert.match(r1.text, /from another wallet/); assert.ok(r1.ms < 1000, r1.ms + ' ms');
+  assert.deepEqual([a.hits.length, b.hits.length, c.hits.length], [1, 0, 1], 'the fallback on the same money is not tried');
+  const r2 = await s.ask({ stream }); assert.match(r2.text, /from another wallet/); assert.ok(r2.ms < 1000, r2.ms + ' ms');
+  assert.deepEqual([a.hits.length, b.hits.length, c.hits.length], [1, 0, 2], 'the second request goes straight to the healthy wallet');
+  a.close(); b.close(); c.close();
+});
+
+for (const stream of [false, true]) test(`every wallet is empty: a clear answer within a second, nothing charged, the wallet slot is free, and it works again as soon as the provider answers (stream: ${stream})`, async () => {
+  const s = await shop({ wallet: 100 }); let empty = true;
+  const a = await fakeModel((q, res) => (empty ? refuse(res, 402, NO_MONEY) : a.sse(res, 'back again')));
+  const B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2', cost_in: 1, cost_out: 1 }); addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id });
+  for (let i = 1; i <= 2; i++) {
+    const r = await s.ask({ stream }), log = s.all('SELECT * FROM api_log ORDER BY id DESC LIMIT 1')[0]; assert.ok(r.ms < 1000, r.ms + ' ms'); assert.equal(a.hits.length, i, 'one try, no walk through the other models');
+    if (stream) { assert.equal(r.status, 200); assert.match(r.text, /paused for a short time[\s\S]*not charged[\s\S]*"message_th":"โมเดลนี้หยุดพักชั่วคราว[\s\S]*\[DONE\]/); } else { assert.equal(r.status, 503); assert.match(r.d.error.message, /problem on our side/); assert.doesNotMatch(r.d.error.message, /another model/, 'every model is on the empty wallet: do not send the customer to another one'); assert.equal(r.h.get('retry-after'), '120'); assert.equal(r.h.get('x-should-retry'), 'false'); }
+    assert.equal(log.status, 503); assert.match(log.err, /paused for a short time/);
+    assert.equal(s.all('SELECT balance b FROM users WHERE id=?', s.u.id)[0].b, 100); assert.equal(s.all('SELECT COUNT(*) n FROM usage')[0].n, 0); assert.equal(s.all("SELECT COUNT(*) n FROM rate WHERE key LIKE 'walletlock:%' AND reset>?", Date.now())[0].n, 0);
+  }
+  for (const path of ['/v1/messages', '/v1/responses']) { const r = await s.ask({ stream, max_tokens: 50, input: 'hi' }, path); assert.match(r.text, /paused for a short time/, path); }
+  empty = false; const ok = await s.ask({ stream }); assert.equal(ok.status, 200); assert.match(ok.text, /back again/); a.close();
+});
+
+test('money held by other running requests: wait and ask the same model once more, nobody is alerted, the wallet is not blocked', async () => {
+  for (const stream of [false, true]) {
+    const s = await shop(); let n = 0; const a = await fakeModel((q, res) => (++n === 1 ? refuse(res, 402, HELD) : a.sse(res, 'after a short wait'))), b = await fakeModel((q, res) => b.sse(res, 'from the fallback'));
+    const B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: b.url, key_name: 'K2', cost_in: 1, cost_out: 1 }), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id }); s.plan([A, B]);
+    const r = await s.ask({ stream }); assert.match(r.text, /after a short wait/); assert.ok(r.ms >= 2900 && r.ms < 5000, r.ms + ' ms'); assert.equal(b.hits.length, 0);
+    assert.deepEqual([s.notes('error').length, s.notes('notify').length, s.notes('heal').length], [0, 0, 1]); assert.match(s.notes('heal')[0], /"why":"held"/); a.close(); b.close();
+  }
+});
+
+test('a busy channel (429): one wait, then the same model on a cheaper channel; without such a channel it waits as before', async () => {
+  let hits = 0; const post = async () => { hits++; return new Response('{}', { status: 429 }); };
+  await busyRetry(post, [1, 1, 1], true); assert.equal(hits, 2); hits = 0; await busyRetry(post, [1, 1, 1]); assert.equal(hits, 4);
+  hits = 0; await busyRetry(async () => { hits++; return new Response('{}', { status: hits < 4 ? 500 : 200 }); }, [1, 1, 1], true); assert.equal(hits, 4, 'other errors keep all their tries');
+  const s = await shop(), a = await fakeModel((q, res) => refuse(res, 429, '{"error":{"message":"Service capacity was reached"}}')), b = await fakeModel((q, res) => b.sse(res, 'same model, other channel'));
+  const B = addModel(s.t.DB, { name: 'DeepSeek B', api_model: 'ds', base_url: b.url, key_name: 'K2', cost_in: 1, cost_out: 1 }), A = addModel(s.t.DB, { name: 'DeepSeek A', api_model: 'ds', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id }); s.plan([A, B]);
+  const r = await s.ask(); assert.match(r.text, /same model, other channel/); assert.equal(a.hits.length, 2); assert.ok(r.ms < 3000, r.ms + ' ms'); a.close(); b.close();
+});
+
+test('the breaker counts a model the provider took away, not requests that only had to wait for money', async () => {
+  const s = await shop(), A = await import('../src/ai.js'), m = addModel(s.t.DB, { name: 'Gone', base_url: 'http://x' }), h = addModel(s.t.DB, { name: 'Held', base_url: 'http://y' }), c = addModel(s.t.DB, { name: 'Client', base_url: 'http://z' }), w = addModel(s.t.DB, { name: 'Works For Others', base_url: 'http://z' });
+  const ev = (id, d) => s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)").run(id, d, Date.now());
+  for (const id of [m.id, m.id, w.id, w.id, w.id]) ev(id, 'api: [m1 u1 a0 tc0 t0 0k] upstream 400: {"error":{"message":"Requested resource or model is not available"}}'); s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,0.01,?,'api')").run(s.u.id, w.id, Date.now() - 60e3); for (let i = 0; i < 4; i++) { ev(h.id, 'api: upstream 402: ' + HELD); ev(c.id, 'api: upstream 400: {"error":{"message":"bad image"}}'); }
+  assert.equal(await A.modelDown(s.t.env, m.id), true); assert.equal(await A.modelDown(s.t.env, h.id), false); assert.equal(await A.modelDown(s.t.env, c.id), false); assert.equal(await A.modelDown(s.t.env, w.id), false, 'it still answers other customers: the request asked for something missing, the model is not gone');
+});
+
+test('one alert per empty wallet, one per model for a bad key, none for an ordinary error', async () => {
+  const s = await shop(), { event } = await import('../src/billing.js'), ids = ['A', 'B', 'C'].map(n => addModel(s.t.DB, { name: 'M ' + n, base_url: 'http://x', key_name: 'K1' }).id);
+  for (const id of ids) await event(s.t.env, 'error', id, 'api: upstream 402: ' + NO_MONEY);
+  assert.equal(s.notes('notify').length, 1); assert.match(s.notes('notify')[0], /เครดิต x หมด.*โมเดล 3 ตัว/);
+  await event(s.t.env, 'error', ids[0], 'api: upstream 502: bad gateway'); await event(s.t.env, 'error', ids[0], 'api: upstream 402: ' + HELD); assert.equal(s.notes('notify').length, 1);
+  await event(s.t.env, 'error', ids[1], 'missing key K1'); await event(s.t.env, 'error', ids[1], 'missing key K1'); assert.equal(s.notes('notify').length, 2); assert.match(s.notes('notify')[1], /M B \(#\d+\) ตอบไม่ได้/);
+});
+
+const withFetch = async (fn, body) => { const real = globalThis.fetch; globalThis.fetch = async (url, o) => (await fn(String(url), o)) ?? real(url, o); try { return await body(); } finally { globalThis.fetch = real; } };
+
+test('the real balance is read every 5 minutes: no account name or email is kept, one alert at 24 h, one at 3 h, one when empty, and again after a top-up', async () => {
+  const s = await shop({ env: { K1: 'ccsk-one', K2: 'ccsk-two', K3: 'ccsk-other', K4: 'plain' } }), U = await import('../src/supply.js'), { fundAccounts } = await import('../src/funds.js'), env = s.t.env;
+  const mp = 'https://api.maxplus-ai.cc/v1', m1 = addModel(s.t.DB, { name: 'One', base_url: mp, key_name: 'K1' }), m2 = addModel(s.t.DB, { name: 'Two', base_url: mp, key_name: 'K2' }); addModel(s.t.DB, { name: 'Three', base_url: mp, key_name: 'K3' }); addModel(s.t.DB, { name: 'Four', base_url: 'https://other.test/v1', key_name: 'K4' });
+  s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,60,?,'api')").run(s.u.id, m1.id, Date.now() - HOUR); // ฿60 ใน 6 ชม. = ฿10/ชม. = 30 เครดิต/ชม.
+  const acct = { a: 3000, b: 5000 }, asked = []; let capped = false, down = false;
+  const me = (url, o) => { if (!url.startsWith('https://api.maxplus-ai.cc/v1/me')) return null; if (down) return new Response('no', { status: 503 }); const k = o.headers.authorization.slice(7), w = k === 'ccsk-other' ? 'b' : 'a'; asked.push(k); return Response.json({ user: { email: `owner-${w}@shop.example`, display_name: 'Somchai Shop' }, credit_usd: acct[w] - 1, daily_free_credit: { enabled: true, remaining_usd: 1 }, key: { active: true, limit_usd: 10, limit_used_usd: capped && k === 'ccsk-two' ? 10 : 1 } }); };
+  const poll = (at = 0) => withFetch(me, () => U.pollWallets(env, Date.now() + at)), alerts = () => s.notes('notify');
+  await poll(); assert.deepEqual(asked.sort(), ['ccsk-one', 'ccsk-other', 'ccsk-two'], 'only keys that work there are asked');
+  const raw = s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v, st = JSON.parse(raw); assert.doesNotMatch(raw, /shop\.example|Somchai|ccsk/); assert.equal(Object.keys(st.w).length, 2); const id = Object.keys(st.w).find(k => st.w[k].keys.includes('K1')); assert.deepEqual(st.w[id].keys, ['K1', 'K2']); assert.equal(st.w[id].credits, 3000); assert.equal(st.w[id].hours, 100); assert.equal(alerts().length, 0);
+  acct.a = 600; await poll(); await poll(); assert.equal(alerts().length, 1, '20 h left'); assert.match(alerts()[0], /เหลือใช้ได้อีกราว 20 ชั่วโมง.*600 เครดิต.*฿200/); assert.ok(alerts()[0].replace(/^[^·]*· /, '').length < 280, 'fits in one phone notification');
+  const accts = await fundAccounts(env); assert.equal(accts.length, 2); assert.equal(accts[0].left, 600); assert.ok(accts[0].real_at); assert.equal(accts[0].at, null); assert.equal(Math.round(accts[0].days * 24), 20);
+  acct.a = 60; await poll(); await poll(); assert.equal(alerts().length, 2, '2 h left'); assert.match(alerts()[1], /^[^·]*· 🔴.*2\.0 ชั่วโมง/);
+  acct.a = 0; await poll(); await poll(); assert.equal(alerts().length, 3); assert.match(alerts()[2], /เครดิต maxplus หมด/); const bk = await U.brokeKeys(env); assert.deepEqual([...bk].sort(), ['K1', 'K2'], 'the empty wallet is skipped before any customer hits it, the other account is not');
+  down = true; await poll(); assert.ok(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w[id], 'an unreadable balance keeps the last known state'); down = false;
+  acct.a = 3000; await poll(); assert.equal((await U.brokeKeys(env)).size, 0, 'topped up: usable at the next reading'); acct.a = 600; await poll(); assert.equal(alerts().length, 4, 'a new round of alerts after a top-up');
+  acct.a = 3000; capped = true; await poll(); await poll(); assert.deepEqual([...await U.brokeKeys(env)], ['K2'], 'a key at its own cap blocks only itself'); assert.equal(alerts().length, 5); assert.match(alerts()[4], /คีย์ K2 ใช้ครบเพดาน/); assert.ok(m2.id);
+});
+
+test('AI down for most customers: one alert in two hours; out-of-credit errors and bad requests do not count', async () => {
+  const s = await shop(), U = await import('../src/supply.js'), m = addModel(s.t.DB, { name: 'M', base_url: 'http://x' }), now = Date.now();
+  const ev = (d, n) => { for (let i = 0; i < n; i++) s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)").run(m.id, d, now - 60e3); }, ok = n => { for (let i = 0; i < n; i++) s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,0.01,?,'api')").run(s.u.id, m.id, now - 60e3); };
+  ev('api: upstream 402: ' + NO_MONEY, 20); ev('api: upstream 400: {"error":{"message":"bad"}}', 20); ev('api: upstream 503: x', 9); ok(4); assert.equal(await U.outageCheck(s.t.env, now), false);
+  ev('api: upstream 503: x', 1); assert.equal(await U.outageCheck(s.t.env, now), true); assert.match(s.notes('notify')[0], /ล้ม 10 ครั้ง สำเร็จ 4 ครั้ง/); assert.equal(await U.outageCheck(s.t.env, now), false);
+  s.t.DB.raw.exec('DELETE FROM rate'); ok(6); assert.equal(await U.outageCheck(s.t.env, now), false, 'as many answers as errors: customers are being served');
+});
+
+test('things that can wait are kept for the 8 o’clock message and listed in the admin page', async () => {
+  const s = await shop({ env: { RESEND_KEY: 'r' } }), adm = await s.t.user({ role: 'admin' }), mails = [], m = addModel(s.t.DB, { name: 'Often Broken', base_url: 'http://x' });
+  const eight = Math.floor((Date.now() + 7 * HOUR) / 864e5) * 864e5 - 7 * HOUR + 8 * HOUR + 5 * 60e3, realNow = Date.now; Date.now = () => eight;
+  try {
+    const { notifyLater } = await import('../src/supply.js'), { cron } = await import('../src/jobs.js');
+    await notifyLater(s.t.env, '📉 ขาดทุน: someone@customer.dev ต้นทุน'); await notifyLater(s.t.env, '📉 ขาดทุน: someone@customer.dev ต้นทุน'); s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'upstream 503: x',?)").run(m.id, eight - HOUR);
+    assert.equal(s.notes('notify').length, 0, 'nothing is sent at once');
+    await withFetch((url, o) => (url.includes('api.resend.com') ? (mails.push(JSON.parse(o.body)), new Response('{}')) : null), async () => { await cron(s.t.env); await cron(s.t.env); });
+    const day = mails.filter(x => /สรุปเมื่อวาน/.test(x.html)); assert.equal(day.length, 1); assert.match(day[0].html, /เรื่องไม่ด่วน 2 เรื่อง[\s\S]*Often Broken 1 ครั้ง[\s\S]*ขาดทุน: someone/); assert.doesNotMatch(day[0].html, /customer\.dev/);
+    s.t.DB.raw.prepare('UPDATE sessions SET expires=?, admin_ok=?').run(eight + 864e5, eight + 864e5);
+    const list = (await s.t.json('/api/admin/alerts', { cookie: adm.cookie })).data; assert.equal(list.find(x => x.kind === 'later').n, 2); assert.ok(list.some(x => x.kind === 'notify')); assert.equal((await s.t.json('/api/admin/alerts', { cookie: s.u.cookie })).status, 403);
+  } finally { Date.now = realNow; }
+});
+
+test('switched off (api2_guard = 0): the old behaviour, model by model', async () => {
+  const s = await shop({ settings: { api2_guard: '0', key_funds: { mine: { keys: ['K1', 'K2'], credits: 100, rate: 1, at: Date.now() } } } });
+  const a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), b = await fakeModel((q, res) => refuse(res, 402, HELD));
+  const B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: b.url, key_name: 'K2', cost_in: 1, cost_out: 1 }), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id }); s.plan([A, B]);
+  const r = await s.ask(); assert.equal(r.status, 502); assert.match(r.d.error.message, /could not answer right now/); assert.deepEqual([a.hits.length, b.hits.length], [1, 1], 'the fallback in the same wallet is tried'); assert.ok(r.ms < 1500, 'and there is no wait for held money');
+  assert.equal(s.notes('notify').length, 2, 'one alert per model'); const U = await import('../src/supply.js'); assert.equal(await U.pollWallets(s.t.env), null); await U.notifyLater(s.t.env, 'x'); assert.equal(s.notes('later').length, 0); a.close(); b.close();
+});

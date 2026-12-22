@@ -61,20 +61,20 @@ Worker       src/worker.js (router, CSP, cron)
 |---|---|---|
 | auth แพลน ลิมิต | `core.js`, `user.js`, `passkey.js` | `app.js`, `account.js` |
 | แชต เรียกโมเดล บันทึกการใช้ | `ai.js` (`callModelGuard` → `callModelTidy` → `callModelRaw`, `logUsage`), `context.js`, `clarify.js` | `chat.js` |
-| API สาธารณะ | `api.js`, `apiplus.js`, `apihelp.js` (ข้อความลิมิต เตือน ชื่อโมเดลเก่า โมเดลแทน) | `pages.js` (developers) |
+| API สาธารณะ | `prefetch.js` (อ่านทุกอย่างรอบเดียว) → `api.js` → `bill.js` (ลงบัญชีหลังตอบครบ) · `apiplus.js`, `apispeed.js`, `apihelp.js` (ข้อความลิมิต เตือน ชื่อโมเดลเก่า โมเดลแทน) | `pages.js` (developers) |
 | จ่ายเงิน แพ็ก Wallet | `billing.js`, `packs.js`, `credits.js`, `renew.js`, `trial.js` | `shop.js` |
 | Code และ GitHub | `projects.js`, `edits.js`, `codetools.js` | `code.js`, `cm.js` |
 | Agent, Deep research, Cloud | `agent.js`, `harness.js`, `cloud.js`, `cowork.js` | `chat.js`, `cowork.js` |
 | OpenDex | `dex.js` (คิวและแผน), `dex*.js` แยกตามเรื่อง | `dex.js` (shadow root), `dexreplay.js` |
 | เว็บลูกค้า | `sites.js`, `siteapi.js`, `sitealerts.js` | `pages.js` |
 | ไฟล์ เอกสาร ประชุม | `files.js`, `canvas.js`, `meetings.js` | `chat.js`, `canvas.js`, `pages.js` |
-| หลังบ้าน ต้นทุน | `admin.js`, `runway.js`, `funds.js`, `modelpnl.js`, `toolcost.js` | `admin.js` |
+| หลังบ้าน ต้นทุน | `admin.js`, `runway.js`, `funds.js`, `supply.js`, `modelpnl.js`, `toolcost.js` | `admin.js` |
 | งานตามเวลา | `jobs.js`, `schedules.js`, `push.js` | |
 | แอปมือถือ 2.0 | `appapi.js` (โทเคน ตั๋วล็อกอิน ซิงก์แชต กล่องรวม), `push.js` (แจ้งเตือนตามชนิด), `ChatRun` ใน `jobs.js` (ต่อสตรีม) | `/app/auth`, `/app/return` ใน `app.js` |
 
 แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript ยังไม่ปล่อย) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
-แผนแอปมือถือ 2.0 (ทำก่อน): `docs/APP-PLAN.md` · แผนแอปคอม 1.0: `docs/DESKTOP-PLAN.md`
+แผนแอปมือถือ 2.0 (ทำก่อน): `docs/APP-PLAN.md` · แผนแอปคอม 1.0: `docs/DESKTOP-PLAN.md` · แผน API 2.0: `docs/API-PLAN.md`
 
 แอปคอมคุมจอ (Windows): `screenhost.js` (PowerShell ตัวเดียวเปิดค้าง: เมาส์ คีย์บอร์ด ภาพจอ รายชื่อปุ่ม) → `hands.js` (ทำทีละชุด รอจอนิ่ง) → `guard.js` (อะไรต้องถามก่อน) · `bar.js` แถบสั่งงานลอย · `main.js` ต่อกับ Agent
 
@@ -99,7 +99,15 @@ Worker       src/worker.js (router, CSP, cron)
   - Codex แสดงข้อความของเราเฉพาะ `429 usage_limit_reached` + header `x-codex-promo-message` แบบอื่นขึ้นข้อความกลางๆ หรือลองซ้ำ 5 รอบ · Claude Code ต้องมี `x-should-retry: false` ไม่งั้นค้างเงียบเกิน 1 นาที
   - ลิงก์จ่ายเงินสั้น: `/topup?amt=100` → หน้า Plans แท็บเติมเงินพร้อม QR ตามยอด
   - โมเดลแทน (ชื่อเก่า หรือสวิตช์ต่อ key `flex`) ต้องไม่แพงกว่าในวิธีคิดเงินของคำขอนั้น อยู่ในแพลนใบเดิม และเป็นโมเดลที่ key อนุญาต
-  - ผลวัด: หลังบ้าน › API › "เจอ error แล้วกลับมาไหม"
+  - ผลวัด: หลังบ้าน › API › "เจอ error แล้วกลับมาไหม" · ช้าที่เราหรือที่ต้นทาง: หัวข้อ "ช้าที่ใคร" ในหน้าเดียวกัน (`src/apispeed.js` อ่านคอลัมน์เวลาใน `api_log`)
+- **ความเร็วของ `/v1`:** ฐานข้อมูลอยู่ไกลจาก Worker สิ่งที่แพงคือจำนวนรอบที่รอ ไม่ใช่จำนวนคำสั่ง
+  - ข้อมูลใหม่ที่ทุกคำขอต้องรู้ก่อนเรียกโมเดล ให้เพิ่มเป็นคำสั่งในชุดของ `prefetch.js` อย่า `await` เพิ่มอีกรอบ · ดัชนีที่ผิดมองไม่เห็นในเทสต์เพราะข้อมูลน้อย ลองคำสั่งนั้นบน D1 จริงแล้วดู `rows_read` (ห่อด้วย `COUNT(*)`)
+  - เงินของหนึ่งคำตอบต้องลงในชุดเดียวของ `bill.js` · ล้มครั้งแรกหรือเงียบเกิน 2 วินาที พักเป็นไฟล์ใน R2 `pending/` ก่อนแล้วค่อยลองต่อ เพราะ Cloudflare ตัดงานเบื้องหลังที่ 30 วินาที · งานทุก 5 นาทีลงไฟล์ที่ค้างให้ เกิน 2 วันไม่ลงเอง (เสี่ยงคิดซ้ำ) แต่เตือนแอดมิน
+  - สองคอลัมน์ต้องเป็น `NOT NULL` เสมอ โค้ดใช้การล้มของมันหยุดทั้งชุด: `rate.n` (key มั่วหยุดที่คำสั่งแรกของ `prefetch.js`) และ `model_credits.used` (แพ็กถูกคำขออื่นใช้หมดระหว่างตอบ แล้วไปหักส่วนที่ขาดจาก Wallet)
+  - สวิตช์ปิดกลับไปแบบเดิม: หลังบ้าน › ตั้งค่า › "API ตอบเร็ว" (`api2_fast`) และ "กันล่ม" (`api2_guard`)
+- **เงินที่ผู้ให้บริการ (`src/supply.js`):** งานทุก 5 นาทีอ่านยอดจริงเก็บใน `settings.key_wallets` (ไม่เก็บชื่อหรืออีเมลบัญชี) · คีย์ที่ใช้เงินก้อนเดียวกันถูกข้ามพร้อมกันทันทีที่ตัวหนึ่งตอบว่าเงินหมด · ไม่มีก้อนไหนเหลือ = ลูกค้าได้ 503 ที่บอกว่าเป็นปัญหาฝั่งเราและไม่คิดเงิน · ปิดทั้งหมดได้ด้วย `settings.api2_guard='0'`
+- **เตือนแอดมิน:** `notify` = ส่งทันที (เงินใกล้หมดหรือหมด, AI ล่ม, สลิป, เรื่องติดต่อ, ต้นทุนเกิน) · `notifyLater` = รวมในข้อความ 8 โมงเช้า อ่านเต็มที่ หลังบ้าน › ระบบ เรื่องใหม่ที่ไม่ต้องทำทันทีให้ใช้ตัวนี้
+- **สำรองข้อมูล:** `src/backup.js` ทุกคืนตี 3 → R2 `backup/*.json.gz` หนึ่งแถวต่อหนึ่งบรรทัด อ่านกลับมานับทุกครั้ง ผลอยู่ใน `events` ชนิด `backup` · ห้ามอ่านทั้งตารางในคำสั่งเดียว D1 ตอบได้ไม่เกิน 50 MB (เคยทำให้ไม่มีไฟล์ 31 วัน) · ทางกู้แรกคือ `wrangler d1 time-travel` ย้อนได้ 30 วัน
 - **เผยแพร่เว็บ:** จองเลขเวอร์ชันก่อนอัปไฟล์ · แถวที่ `files='[]'` คือเวอร์ชันที่อัปไม่จบ
 - **เงิน:** `cost` เป็นบาทต้นทุนจริง `units` คือหน่วยลิมิต · ต้นทุนเครื่องมือบันทึกไว้แต่ไม่คิดลูกค้า
 

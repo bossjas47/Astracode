@@ -194,17 +194,13 @@ test('long-context price tier: a request from 272K input tokens costs input/cach
   assert.equal(Math.round(cost().cost * 1e4) / 1e4, 2.85); // ฐาน 1.6+0.04 + ส่วนเพิ่มของรอบยาว 1.2+0.01
 });
 
-test('hourly alerts: a customer whose 30-day cost is above what they paid is reported to the admin once a day', async () => {
-  const sent = []; const { fakeModel } = await import('./helpers.mjs');
-  const hook = await fakeModel((q, res, body) => { sent.push(body.content); res.writeHead(204); res.end(); });
+test('hourly job: a customer whose 30-day cost is above what they paid is noted for the morning summary once a day', async () => {
   const t = await makeEnv(), u = await t.user(), now = Date.now();
-  t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('alert_discord',?)").run(hook.url);
   t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,period,created_at,approved_at) VALUES (?,?,?,?,?,?,?,?,?)").run(u.id, 1, 69, 'slip/x', 'approved', 'plan', 'month', now, now);
   t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,?,?,?,?,?,?)').run(u.id, 1, 10, 5, 0, 1, 90, now - 60e3);
   for (let i = 0; i < 2; i++) { t.ctx.pending.length = 0; await t.worker.default.scheduled({}, t.env, t.ctx); await Promise.all(t.ctx.pending); }
-  const loss = sent.filter(x => /ขาดทุน/.test(x || ''));
-  assert.equal(loss.length, 1, 'once a day: ' + JSON.stringify(sent)); assert.match(loss[0], /฿90\.00/); assert.match(loss[0], /฿69\.00/);
-  hook.close();
+  const loss = t.DB.raw.prepare("SELECT detail d FROM events WHERE kind='later'").all().map(x => x.d).filter(x => /ขาดทุน/.test(x));
+  assert.equal(loss.length, 1, 'once a day: ' + JSON.stringify(loss)); assert.match(loss[0], /฿90\.00/); assert.match(loss[0], /฿69\.00/);
 });
 
 test('/v1 paths with a trailing slash work (/v1/credits/)', async () => {

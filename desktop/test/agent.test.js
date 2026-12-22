@@ -214,6 +214,17 @@ test('security: symlink ออกนอกโฟลเดอร์งานน�
   assert.match(src, /if \(RUNNABLE\.test\(f\)\) \{ shell\.showItemInFolder\(f\)/); // ไม่เปิดไฟล์ที่รันได้
 });
 
+test('remote control stops when the chat was deleted (404): it used to ask again every 3 seconds until the app was closed', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), body = src.match(/async function remoteStart\(a, chatId\) \{[\s\S]+?\n\}/)[0], tick = () => new Promise(r => setTimeout(r, 5));
+  let hits = 0, status = 200; const timers = [];
+  const start = new Function('dialog', 'web', 'SITE', 'settings', 'fetch', 'app', 'setInterval', 'clearInterval', body + '; return remoteStart;')(
+    { showMessageBox: async () => ({ response: 0 }) }, null, 'https://x', { key: 'k' }, async () => { hits++; return { status, json: async () => ({}) }; }, { on() {} }, f => timers.push(f), i => { timers[i - 1] = null; });
+  const a = { ac: {}, inbox: [] }, me = a.remote = await start(a, 7);
+  timers[0](); await tick(); assert.equal(hits, 1); assert.ok(a.remote, 'still on while the chat is there');
+  status = 404; timers[0](); await tick(); assert.equal(hits, 2); assert.equal(timers[0], null, 'the timer is gone'); assert.equal(a.remote, null); assert.equal(a.remoteGone, 7);
+  me.push({ type: 'info', text: 'x' }); await me.flush(); assert.equal(hits, 2, 'nothing is sent any more');
+});
+
 test('mcp over a local link: http://127.0.0.1 server (JSON or SSE replies) lists and calls tools, and a restarted server gets a fresh session', async () => {
   const http = require('http'), { startMcp, mcpUrl, describe } = require('../mcp');
   let sessions = new Set(), seen = [];

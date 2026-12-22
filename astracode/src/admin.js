@@ -5,7 +5,8 @@ import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
-import { backup, lossModels, status, verifyBackup } from './jobs.js';
+import { lossModels, status } from './jobs.js';
+import { backup, verifyBackup } from './backup.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 import { toolTotals } from './toolcost.js';
 // ---------- admin ----------
@@ -59,7 +60,7 @@ export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref
   'tool_cost_search', 'tool_cost_extract', 'tool_cost_container_hour', 'dex_sub_search_max',
   'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret', 'fcm_service_account',
-  'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
+  'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'official_prices', 'block_words', 'api2_guard', 'api2_fast', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
 
 // ---------- รหัสผ่านชั้นที่สองของหน้าแอดมิน (ตั้งครั้งแรกเอง · ปลดล็อกต่อ session 12 ชม.) ----------
 const GATE_MS = 12 * 36e5;
@@ -351,7 +352,7 @@ export async function admin(req, env, path, url, me) {
     if (M === 'PUT') { const b = await req.json(); if (Object.keys(b).some(k => /key_name$/.test(k) && SYS_SECRET.test(String(b[k] || '')))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้'); const q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token', 'fcm_service_account'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
     const rows = (await DB.prepare('SELECT * FROM settings').all()).results;
     const machines = await ensureToolCost(env).then(async () => (await DB.prepare("SELECT src, SUM(qty)/3600.0 hours, SUM(cost) cost FROM tool_usage WHERE kind='container' AND created_at>=? GROUP BY src ORDER BY src").bind(Date.now() - 7 * DAY).all()).results).catch(() => null);
-    const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
+    const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds|key_wallets)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
     return json({ ...Object.fromEntries(rows.filter(x => !hide(x.key)).map(x => [x.key, x.value])), machines, google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });
   }
@@ -388,6 +389,7 @@ export async function admin(req, env, path, url, me) {
     const total = S.reduce((a, x) => ({ n: a.n + x.n, sold: a.sold + x.sold, cost_wallet: a.cost_wallet + x.cost_wallet, cost_plan: a.cost_plan + x.cost_plan }), { n: 0, sold: 0, cost_wallet: 0, cost_plan: 0 });
     return json({ nd, models: models.results, keys: keys.results, errors: errors.results, days: days.results, sales: S, total });
   }
+  if (path === '/api/admin/apispeed') { const { apiSpeedCached } = await import('./apispeed.js'); return json(await apiSpeedCached(env, url.searchParams.get('h'))); } // คำแรกช้าที่เราหรือที่ต้นทาง ต่อโมเดล 24 ชม. / 7 วัน
   if (path === '/api/admin/apiback') { const { comeBackCached } = await import('./apihelp.js'); return json(await comeBackCached(env)); } // เจอ error แล้วกลับมาใช้ภายใน 24 ชม. กี่คน
   if (path === '/api/admin/quality') { // คะแนน 👍/👎 ต่อโมเดล (30 วัน) + รายงานคำตอบ
     await ensureFb(env);
@@ -779,6 +781,7 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
     const ms = (await DB.prepare('SELECT id,name,active FROM models ORDER BY id').all()).results;
     return json(ms.map(m => ({ id: m.id, name: m.name, active: m.active, fallback: fbs.find(x => x.model_id === m.id)?.n || 0, issue: supplyIssue(last.find(x => x.model_id === m.id)?.detail)?.label || '', ok: ok.find(x => x.model_id === m.id)?.n || 0, ttft: Math.round(ok.find(x => x.model_id === m.id)?.ttft || 0), ms: Math.round(ok.find(x => x.model_id === m.id)?.ms || 0), prep: Math.round(ok.find(x => x.model_id === m.id)?.prep || 0), err: er.find(x => x.model_id === m.id)?.n || 0, last_at: er.find(x => x.model_id === m.id)?.at || null, last: last.find(x => x.model_id === m.id)?.detail || '' })).filter(x => x.ok || x.err || x.fallback));
   }
+  if (path === '/api/admin/alerts') return json((await DB.prepare("SELECT kind, detail, MAX(created_at) created_at, COUNT(*) n FROM events WHERE kind IN ('notify','later') AND created_at>? GROUP BY kind, detail ORDER BY 3 DESC LIMIT 100").bind(Date.now() - 7 * DAY).all()).results); // ที่ส่งแล้ว + เรื่องไม่ด่วนที่รวมส่ง 8 โมงเช้า (supply.js)
   if (path === '/api/admin/events') return json((await DB.prepare('SELECT e.*,m.name model FROM events e LEFT JOIN models m ON m.id=e.model_id ORDER BY e.id DESC LIMIT 200').all()).results);
   if (path === '/api/admin/backups') {
     if (!env.SLIPS) return err('ต้องผูก R2 (SLIPS) ก่อน');
@@ -787,7 +790,7 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
   }
   if ((r = path.match(/^\/api\/admin\/backups\/(backup\/[\w.-]+)$/))) {
     const o = env.SLIPS && await env.SLIPS.get(r[1]);
-    return o ? new Response(o.body, { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${r[1].split('/')[1]}"` } }) : err('not found', 404);
+    return o ? new Response(o.body, { headers: { 'content-type': r[1].endsWith('.gz') ? 'application/gzip' : 'application/json', 'content-disposition': `attachment; filename="${r[1].split('/')[1]}"` } }) : err('not found', 404);
   }
   return err('not found', 404);
 }

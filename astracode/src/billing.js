@@ -2,6 +2,7 @@ import { grantClaudeCredit } from './credits.js';
 import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
+import { errorAlert, guardOn } from './supply.js';
 // ---------- slip ----------
 export async function getSetting(env, k) { return (await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(k).first())?.value || ''; }
 export async function getSettings(env, keys) {
@@ -25,8 +26,10 @@ export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEM
 // → ใช้โมเดล ref12_model จาก Wallet ในราคาทุน × ref12_x ได้ไม่เกิน ref12_cap บาท ต่อ 30 วัน (เกินแล้วกลับราคาปกติ)
 // เปิดโปรนี้ (ref12_on=1) = ปิดโบนัสชวนเพื่อนแบบเดิม (เครดิตทั้งคู่ + ค่าคอม %) ไม่ให้ซ้อนกันจนขาดทุน
 export const REF12_TAG = ' · ref12';
-export async function ref12Conf(env) {
-  const s = await getSettings(env, ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap']);
+const REF12_KEYS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap'];
+export const PRICE_KEYS = [...REF12_KEYS, 'price_markup']; // ทุกค่าตั้งที่ใช้คิดราคา Wallet
+export async function ref12Conf(env, set = null) {
+  const s = set || await getSettings(env, REF12_KEYS);
   return { on: s.ref12_on === '1', x: +s.ref12_x >= 1 ? +s.ref12_x : 1.2, min: +s.ref12_min > 0 ? +s.ref12_min : 100, model: (s.ref12_model || 'Claude Fable 5.1 Pure').trim(), cap: +s.ref12_cap > 0 ? +s.ref12_cap : 100 };
 }
 export async function ref12Status(env, uid, c) {
@@ -42,11 +45,11 @@ export async function ref12Status(env, uid, c) {
 }
 export const ref12Price = (m, x) => { const r = v => r4((+v || 0) * x); return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
 // ราคาที่คิดจาก Wallet สำหรับคำขอนี้: คืน { p, ref12 } · ref12 = { left } เมื่อได้ราคาโปร (ต้องแบ่งส่วนที่เกินเพดาน)
-export async function walletPrice(env, uid, m, plan) {
+export async function walletPrice(env, uid, m, plan, set = null) { // set = ค่าตั้ง PRICE_KEYS ที่อ่านมาแล้ว
   if (isMember(plan)) return { p: memberPrice(m) };
-  const c = await ref12Conf(env);
-  if (c.on && m?.name === c.model) { const st = await ref12Status(env, uid, c).catch(() => null); if (st?.unlocked && st.left > 0) return { p: ref12Price(m, c.x), base: await priceOf(env, m), ref12: st }; }
-  return { p: await priceOf(env, m) };
+  set ||= await getSettings(env, PRICE_KEYS); const c = await ref12Conf(env, set), full = await priceOf(env, m, false, set.price_markup || '');
+  if (c.on && m?.name === c.model) { const st = await ref12Status(env, uid, c).catch(() => null); if (st?.unlocked && st.left > 0) return { p: ref12Price(m, c.x), base: full, ref12: st }; }
+  return { p: full };
 }
 // ส่วนที่เกินเพดานโปร คิดราคาปกติ: promo = ราคาโปรเต็มคำขอ, full = ราคาปกติเต็มคำขอ
 export const splitCap = (promo, full, left) => { if (promo <= left) return { charge: promo, promo }; const f = left / promo; return { charge: r4(left + full * (1 - f)), promo: r4(left) }; };
@@ -91,6 +94,7 @@ export async function event(env, kind, model_id, detail) {
   await env.DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind(kind, model_id ?? null, detail ?? null, Date.now()).run();
   if (kind === 'error') { // แจ้งแอดมินครั้งแรกของแต่ละโมเดลในรอบ 30 นาที · ปัญหาฝั่งต้นทาง (เงินหมด/คีย์/ช่องทางปิด) แจ้งซ้ำทุก 6 ชม. จนกว่าจะแก้ (เดิมล่มยาวแจ้งครั้งเดียว)
     const d = String(detail), sup = supplyIssue(d);
+    if (await guardOn(env)) { await errorAlert(env, model_id, d, sup); return; } // เงินหมด = เตือนครั้งเดียวต่อเงินหนึ่งก้อน · โมเดลสะดุดทั่วไปรวมในสรุป 8 โมงเช้า (supply.js)
     const n = await env.DB.prepare("SELECT COUNT(*) n FROM events WHERE kind='error' AND model_id IS ? AND created_at>?").bind(model_id ?? null, Date.now() - 1800e3).first();
     const again = sup && !(await limited(env, `supply:${model_id ?? 0}:${sup.type}`, 1, 6 * 3600e3));
     if (n.n === 1 || again) {

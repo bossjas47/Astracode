@@ -12,9 +12,11 @@ class Stmt {
   constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
   bind(...a) { this.args = a.map(x => x === undefined ? null : Array.isArray(x) ? new Uint8Array(x) : x); return this; } // D1 รับ array เป็น BLOB
   _s() { return this.db.prepare(this.sql); }
+  _all() { return { results: this._s().all(...this.args), success: true, meta: { changes: 0 } }; }
+  _run() { const r = this._s().run(...this.args); return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
   async first(col) { const r = this._s().get(...this.args) ?? null; return col && r ? r[col] : r; }
-  async all() { const results = this._s().all(...this.args); return { results, success: true, meta: { changes: 0 } }; }
-  async run() { const r = this._s().run(...this.args); return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
+  async all() { return this._all(); }
+  async run() { return this._run(); }
 }
 // D1 จำลอง: prepare().bind().first()/all()/run() และ batch() (ทำในทรานแซกชัน)
 export function makeDB() {
@@ -25,7 +27,10 @@ export function makeDB() {
     raw: db,
     prepare: sql => new Stmt(db, sql),
     // batch: statement ที่มี RETURNING/SELECT รันครั้งเดียวด้วย all() (เดิมรันซ้ำสองรอบ ต่างจาก D1 จริง)
-    async batch(stmts) { db.exec('BEGIN'); try { const out = []; for (const s of stmts) out.push(await (/\bRETURNING\b|^\s*SELECT\b/i.test(s.sql) ? s.all() : s.run())); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } },
+    async batch(stmts) { // ทั้งชุดรวดเดียวแบบ D1 จริง: ไม่ await ระหว่างทาง คำสั่งของคำขออื่นจึงแทรกเข้ามาในทรานแซกชันไม่ได้
+      db.exec('BEGIN');
+      try { const out = stmts.map(s => /\bRETURNING\b|^\s*SELECT\b/i.test(s.sql) ? s._all() : s._run()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
     async exec(sql) { db.exec(sql); },
   };
 }

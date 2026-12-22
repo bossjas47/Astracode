@@ -6,8 +6,9 @@ import { pdfText } from './pdftext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { isUncen, LANES, hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, same, touchWindows, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
-import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletAdd, walletPrice } from './billing.js';
+import { isUncen, LANES, hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
+import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
@@ -17,6 +18,7 @@ import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOLS_NOTE, CODE_TOOL_NAMES, FILE_EXT
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
+import { brokeKeys, brokeModels, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { v1 } from './api.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
@@ -101,10 +103,10 @@ export const rcFill = messages => { let n = 0; for (const x of messages) if (x.r
 // ผู้ให้บริการล่ม/คนแน่นชั่วคราว (429/5xx ก่อนเริ่มตอบ): ลองใหม่เอง 2 ครั้ง รอ 1.5 และ 4 วินาที ไม่ให้ลูกค้าเห็น "ตอบไม่ได้" ทันที
 // ผู้ให้บริการคนเยอะ/ล่มชั่วคราว: ลองใหม่เอง 3 ครั้ง (ใช้เวลาจาก retry-after ถ้าบอกมา แต่ไม่เกิน 10 วินาที) ก่อนแจ้งผู้ใช้
 // error ที่ลองซ้ำแล้วไม่หาย (channel ถูกปิด / key ไม่ผูก / ไม่มีโมเดล) → ไม่ลองซ้ำ สลับตัวสำรองทันที
-export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
-export async function busyRetry(post, waits = [1500, 4000, 8000]) {
-  let res = await post(), gw = 0;
-  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
+export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable|spending limit/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
+export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = false) { // leave429: มีช่องอื่นของโมเดลเดียวกันรออยู่ → คนแน่นรอรอบเดียวพอ
+  let res = await post(), gw = 0, i = 0;
+  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (leave429 && i++ && res.status === 429) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
   return res;
 }
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -286,10 +288,11 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   }
   if (lead) yield { t: lead };
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
   const key = env[m.key_name];
   const fetch = (url, init) => globalThis.fetch(url, { ...init, signal }); // signal = ตัดการเชื่อมต่อเมื่อโมเดลเงียบนานเกินไป
   if (!key) throw new Error('missing key ' + m.key_name);
+  const upErr = (status, text) => { const msg = `upstream ${status}: ${text.slice(0, 300)}`; if (outOfCredit(msg)) noteBroke(env, m.key_name, /spending limit/i.test(msg)); return new Error(msg); }; // เงินหมด: จำทันที คำขอนี้ไม่ต้องไล่ล้มทีละคีย์ที่ใช้เงินก้อนเดียวกัน
   if (m.provider === 'anthropic') {
     const messages = [];
     for (const x of msgs) {
@@ -405,7 +408,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const sid = rawAnthropic?.metadata?.user_id || (userId ? 'kyber-' + userId : null);
     if (sid) body.metadata = { user_id: String(sid).slice(0, 256) };
     if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
-    let res = await busyRetry(postA);
+    let res = await busyRetry(postA, undefined, leave429);
     if (res.status === 400 && body.metadata && /metadata/i.test(await res.clone().text().catch(() => ''))) { delete body.metadata; res = await busyRetry(postA); } // ตัวกลางไม่รับ metadata: ถอดแล้วส่งใหม่
     // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
@@ -419,7 +422,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && body.output_config?.effort === 'max' && /effort/i.test(await res.clone().text().catch(() => ''))) { body.output_config.effort = 'high'; res = await busyRetry(postA); } // รุ่นที่ไม่มี effort max
     if (res.status === 400) { const t = await res.clone().text().catch(() => ''), mx = t.match(/(?:no greater than|at most|<=|\[1,)\s*(\d{3,7})|> (\d{3,7}),? which is the maximum/i), cap = +(mx?.[1] || mx?.[2] || 0); if (cap && /max_tokens/i.test(t) && body.max_tokens > cap) { body.max_tokens = cap; outCapSeen.set(m.id, cap); res = await busyRetry(postA); } } // ต้นทางเพดาน output ต่ำกว่าที่ขอ: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && (cc.ttl || rawAnthropic)) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     const u = { fresh: 0, read: 0, write: 0, out: 0 };
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
@@ -454,7 +457,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) res = await call({}); // ผู้ให้บริการบางรายไม่รับพารามิเตอร์ข้างบน ลองใหม่แบบเรียบง่าย
     if (res.status === 400 && imageOpts.size && imageOpts.size !== '1024x1024') { imageOpts = { ...imageOpts, size: '1024x1024' }; res = await call({}); } // ไม่รับขนาดที่เลือก: ใช้จัตุรัส
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${JSON.stringify(d.error || d).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, JSON.stringify(d.error || d));
     const item = d.data?.[0]; let src;
     if (item?.b64_json) {
       const mime = item.b64_json.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
@@ -491,13 +494,13 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       else if (toolChoice?.function?.name) body.tool_choice = { type: 'function', name: toolChoice.function.name };
     }
     const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
+    let res = await busyRetry(post, undefined, leave429); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
     if (res.status === 400 && body.reasoning) { // ต้นทางไม่รับสรุปความคิด/prompt_cache_key → ถอดแล้วส่งใหม่ · ไม่รับระดับ effort → ถอยไประดับใกล้สุด
       let t = await res.text();
       if (/summary|prompt_cache_key/i.test(t)) { if (/summary/i.test(t)) delete body.reasoning.summary; if (/prompt_cache_key/i.test(t)) delete body.prompt_cache_key; res = await post(); t = res.status === 400 ? await res.text() : ''; }
       if (res.status === 400) { const ne = nearEffort(t, body.reasoning.effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning.effort = ne; res = await post(); }
     }
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     let usage = null, sawTh = false; const types = new Set();
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ต้นทางยังส่งอะไรมา (ช่วงคิด / keep-alive)
@@ -576,7 +579,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
     if (NO_EXTRA.has(m.id)) dropExtra();
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post);
+    let res = await busyRetry(post, undefined, leave429);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
@@ -587,7 +590,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     let usage = null, inThink = false, tagBuf = '';
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
@@ -732,26 +735,22 @@ export async function putImage(env, uid, mime, b64s) {
   return `/api/img/${uid}/${key}.${ext}`;
 }
 // ตัวตัดวงจร: ถือว่าโมเดลล่มเมื่อ (ก) error ≥3 ครั้งใน 5 นาที หรือ (ข) เจอ error ที่ลองใหม่ยังไงก็ไม่หาย (channel ถูกปิด / key ไม่ผูก / เครดิตต้นทางหมด / ไม่มีโมเดล) แม้ครั้งเดียวใน 3 นาที
-// → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน · cache ในหน่วยความจำ 20 วินาที กัน query ซ้ำทุกคำขอ
-const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR detail LIKE '%nsufficient%' OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%insufficient_credit%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
-const downMemo = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-// บัญชีผู้ให้บริการที่เงินหมด (402/insufficient credit) ใน 2 นาทีล่าสุด: ทุกโมเดลที่ใช้ key เดียวกันล่มพร้อมกัน
-// ข้อมูล 1-4 ธ.ค.: เครดิตหมดทำให้แชตใหม่ไม่ได้คำตอบถึง 40-60% ในบางวัน เพราะตัวสำรองไปลงโมเดลที่ใช้ key เดียวกัน (เช่น Uncen Pro → Uncen Lite) แล้วล่มซ้ำ
-// ไม่มีข้อผิดพลาดใหม่ 2 นาที = กลับมาใช้ key นั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
-const CREDIT_SQL = "(e.detail LIKE '%insufficient%' OR e.detail LIKE '% 402%' OR e.detail LIKE '%INSUFFICIENT_BALANCE%' OR e.detail LIKE '%no active subscription%' OR e.detail LIKE '%balance is zero%')", brokeMemo = new WeakMap();
-export const brokeKeys = async env => {
-  const c = brokeMemo.get(env.DB); if (c && Date.now() - c.t < 15e3) return c.v;
-  const rows = (await env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(Date.now() - 120e3).all().catch(() => ({ results: [] }))).results;
-  const v = new Set(rows.map(r => r.k).filter(Boolean)); brokeMemo.set(env.DB, { t: Date.now(), v }); return v;
+// → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน
+const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR (detail LIKE '%nsufficient%' AND detail NOT LIKE '%while other requests%') OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
+const GONE_SQL = "detail LIKE '%upstream 400%' AND (detail LIKE '%model is not available%' OR detail LIKE '%unavailable on the selected Channel%')"; // ต้นทางถอดโมเดล/ช่องออก แต่ตอบเป็น 400
+// บัญชีผู้ให้บริการที่เงินหมด: ทุกโมเดลที่ใช้เงินก้อนเดียวกันล่มพร้อมกัน ข้ามทั้งก้อน (supply.js)
+export { brokeKeys };
+// + หน้าคอลัมน์ = ให้ฐานข้อมูลไล่จากดัชนีเวลา (events_time) เท่านั้น: ไม่ใส่แล้วมันเลือก events_model เพราะจัดกลุ่มตามโมเดล = อ่าน error ทั้งประวัติทุกคำขอ
+export const downStmt = (env, now = Date.now()) => env.DB.prepare(`SELECT model_id id, SUM(detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone,
+    CASE WHEN SUM(created_at>?1 AND ${GONE_SQL})>=2 THEN EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) END alive
+  FROM events WHERE +kind='error' AND created_at>?2 AND +model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY +model_id`).bind(now - 180e3, now - 300e3, now - 600e3);
+const downMemo = new WeakMap(); // โมเดลที่ล่มอยู่ จำ 5 วินาที · แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
+export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive)).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
+export const downCheck = async env => { // คืนฟังก์ชันถามว่าโมเดลไหนล่ม (ถามกี่ตัวก็อ่านฐานข้อมูลครั้งเดียว)
+  const broke = await brokeModels(env), c = downMemo.get(env.DB), ids = c && Date.now() - c.t < 5e3 ? c.v : downSet(env, (await downStmt(env).all().catch(() => ({ results: [] }))).results);
+  return id => broke.has(id) || ids.has(id);
 };
-export const modelDown = async (env, id) => {
-  let mm = downMemo.get(env.DB); if (!mm) downMemo.set(env.DB, mm = new Map());
-  const c = mm.get(id); if (c && Date.now() - c.t < (c.v ? 20e3 : 5e3)) return c.v; // ล่ม: จำ 20 วิ · ปกติ: จำ 5 วิ (ล่มเมื่อไหร่รู้เร็ว)
-  const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>? AND detail NOT LIKE '%upstream 400%' AND detail NOT LIKE '%ตัดคำตอบ%'`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
-  let v = !!r && (r.n >= 3 || r.dead >= 1);
-  if (!v) { const bk = await brokeKeys(env); if (bk.size) v = bk.has((await env.DB.prepare('SELECT key_name FROM models WHERE id=?').bind(id).first().catch(() => null))?.key_name); }
-  mm.set(id, { t: now, v }); return v;
-};
+export const modelDown = async (env, id) => (await downCheck(env))(id);
 // ตัวสำรองถัดไปเมื่อโมเดลตอบไม่ได้ (แชตเว็บและ /v1 ใช้ร่วมกัน)
 // 1) ตัวที่แอดมินตั้งไว้ (fallback_id) · 2) ไม่มี/ใช้ไม่ได้ = รุ่นเดียวกัน (api_model เดียวกัน) จากช่องอื่น ที่ราคาขายไม่แพงกว่าตัวที่ลูกค้าเลือก (ไม่เก็บเงินเพิ่มโดยไม่บอก)
 // ข้าม: ตัวที่ลองแล้วในคำขอนี้ (กันวนแบบ 35↔70), ไม่มี key, ไม่อ่านรูปแต่มีรูป · รุ่นเดียวกันข้ามเพิ่ม: ล่มอยู่ (ตัวตัดวงจร), มีบุคลิกเฉพาะ (sys_prompt), สลับสาย Uncen ↔ ปกติ, คิดเหมาต่อ request
@@ -760,6 +759,7 @@ export const FB_HOPS = 2;
 export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vision = false } = {}) {
   tried.add(cur.id); tried.add(base.id);
   const bk = await brokeKeys(env); // ตัวสำรองที่ใช้ key ที่เงินหมดอยู่ = ล่มซ้ำแน่นอน ข้ามไปเลย
+  if (bk.size && !await canReroute(env)) return null; // เงินหมดทุกก้อน: ไม่มีตัวไหนตอบได้ ไม่ต้องไล่ถามฐานข้อมูลให้ลูกค้ารอ
   const ok = f => f && f.active && env[f.key_name] && !tried.has(f.id) && (!vision || f.vision) && !bk.has(f.key_name);
   if (cur.fallback_id) { const f = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(cur.fallback_id).first(); if (ok(f)) return f; }
   if (!base.api_model || flat(base)) return null;
@@ -918,52 +918,43 @@ export const longExtra = (m, L, r) => { // r = ราคา/ต้นทุน�
   if (!L) return 0; const li = m.long_in > 0 ? m.long_in : 2, lo = m.long_out > 0 ? m.long_out : 1.5;
   return ((L.fresh * r.in + L.read * r.cache + L.write * r.write) * (li - 1) + L.out * r.out * (lo - 1)) / 1e6;
 };
-// บันทึกการใช้งาน + คิดเงิน wallet เมื่อจ่ายแบบตามใช้ (API / ลิมิตเต็มแล้วใช้ wallet)
 // บันทึกทุกครั้งที่ตอบด้วยโมเดลสำรองแทนตัวที่ผู้ใช้เลือก (events kind='fallback') · ตรวจย้อนหลังได้ว่าใคร เมื่อไร สลับจากอะไรเป็นอะไร เพราะอะไร
 export const logFallback = (env, from, to, why, src, uid) => event(env, 'fallback', from.id, JSON.stringify({ from: from.name, to: to.name, to_id: to.id, why: String(why).slice(0, 160), src, user: uid ?? null })).catch(() => {});
-export async function logUsage(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null, billU = null, ref = null } = {}) { // ref = รอบงานของ Dex ที่ก่อค่าใช้จ่ายนี้ (นับงบของ Dex เฉพาะของตัวเอง)
-  // billU = ส่วนที่คิดลูกค้า (เช่น พังกลางคำตอบ: คิดเฉพาะ output ที่ส่งถึงลูกค้าแล้ว) · ต้นทุนบันทึกจาก usage เต็มเสมอ
-  if (billU) { // สองแถว: แถวต้นทุนเต็ม (ไม่คิดลูกค้า) + แถวคิดเงินเฉพาะส่วนที่ลูกค้าได้รับ (ต้นทุน 0) · ยอดต้นทุน/ลิมิต/ค่าบริการในหลังบ้านจึงรวมได้ตรง
-    await logUsage(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job, ref });
-    const B = { fresh: billU.fresh || 0, read: billU.read || 0, write: billU.write || 0, out: billU.out || 0 };
-    const bc = flat(m) ? 0 : (B.fresh * m.cost_in + B.read * m.cost_cache + B.write * m.cost_cache_write + B.out * m.cost_out) / 1e6;
-    const un = units ? plan?.count_req ? flat(m) ? Math.max(1, usage.n | 0) : reqUnits(plan, bc * limMult(m), Math.max(1, usage.n | 0)) : Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
-    let charge = 0;
-    let tag1 = '';
-    if (wallet && !flat(m)) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((B.fresh * p.in + B.read * p.cache + B.write * p.write + B.out * p.out) / 1e6 * 10000) / 10000; charge = at(wp.p);
-      if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag1 = REF12_TAG; } }
-    if (units) await touchWindows(env, uid, Date.now(), plan);
-    const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null;
-    await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge,flag,pack,ref${subId ? ',sub_id' : ''}) VALUES (?,?,0,?,0,?,0,?,?,?,'bill-out',?,?${subId ? ',?' : ''})`).bind(uid, m.id, B.out, un, Date.now(), src || null, charge || null, pk, ref, ...(subId ? [subId] : [])).run();
-    if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name + tag1);
-    usage._units = un; usage._cost = bc; usage._pack = pk;
-    return charge;
-  }
-  const L = flat(m) ? null : longPart(m, usage);
-  const nAll = Math.max(1, usage.n | 0), nReq = flat(m) ? nAll : 1; // เหมาต่อ request: คำตอบที่เรียกเครื่องมือหลายรอบ = หลายคำขอที่ต้นทาง
-  const cost = flat(m) ? m.req_cost * nReq : (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
+// คิดยอดของหนึ่งคำตอบโดยยังไม่เขียนฐานข้อมูล · คืน { charge: บาทที่ตัดจาก Wallet, real: ต้นทุนจริง, items: รายการที่ต้องลงบัญชี (bill.js), row: แถว usage ใน items }
+// billU = ส่วนที่คิดลูกค้า (เช่น พังกลางคำตอบ: คิดเฉพาะ output ที่ส่งถึงลูกค้าแล้ว) · ต้นทุนบันทึกจาก usage เต็มเสมอ
+//   → สองแถว: แถวต้นทุนเต็ม (ไม่คิดลูกค้า) + แถวคิดเงินเฉพาะส่วนที่ลูกค้าได้รับ (ต้นทุน 0) · ยอดต้นทุน/ลิมิต/ค่าบริการในหลังบ้านจึงรวมได้ตรง
+// ref = รอบงานของ Dex ที่ก่อค่าใช้จ่ายนี้ (นับงบของ Dex เฉพาะของตัวเอง) · set = ค่าตั้งราคาที่อ่านมาแล้ว (ไม่ต้องถามฐานข้อมูลอีก)
+export async function usageBill(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null, billU = null, ref = null, set = null } = {}) {
+  const full = billU ? await usageBill(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job, ref }) : null;
+  const T = billU ? { fresh: billU.fresh || 0, read: billU.read || 0, write: billU.write || 0, out: billU.out || 0 } : usage, now = Date.now(), fl = flat(m), L = fl || billU ? null : longPart(m, usage);
+  const nAll = Math.max(1, usage.n | 0), nReq = fl ? nAll : 1; // เหมาต่อ request: คำตอบที่เรียกเครื่องมือหลายรอบ = หลายคำขอที่ต้นทาง
+  const sum = p => (T.fresh * p.in + T.read * p.cache + T.write * p.write + T.out * p.out) / 1e6 + longExtra(m, L, p); // context ยาวขึ้นราคาตามสัดส่วนเดียวกันทั้งต้นทุนและราคาขาย
+  const cost = fl ? billU ? 0 : m.req_cost * nReq : sum({ in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out }); // โมเดลคิดเหมาต่อ request: ต้นทุนคงที่ ไม่ขึ้นกับ token
   const real = cost * (m.cost_x > 0 ? m.cost_x : 1); // ต้นทุนจริงที่ผู้ให้บริการขึ้นราคา (cost_x) บันทึกให้หลังบ้านเห็น · ลิมิตลูกค้ายังคิดจากต้นทุนเดิม (เรารับส่วนต่างเอง)
-  const un = units ? plan?.count_req ? flat(m) ? nAll : reqUnits(plan, cost * limMult(m), nAll) : Math.max(cost * limMult(m), 1e-9) : 0; // แพลนเหมา request: 1 คำขอที่ส่งต้นทาง = 1 หน่วย (โมเดลคิดตาม token นับตามต้นทุนจริงถ้าแพงกว่า) // หน่วยลิมิต = ต้นทุนจริง (บาท) × ตัวคูณโมเดล · 0 = ไม่หักลิมิตผู้ใช้
-  usage._units = un; usage._cost = cost; // ให้ /v1 บอกลูกค้าว่าคำขอนี้ใช้ลิมิตไปกี่ % (ไม่เปิดเผยต้นทุน)
-  const pk = pack ? Math.max(cost * limMult(m), 1e-9) : null; usage._pack = pk; // แพ็ก Agent: หักจากโควตาแพ็ก (คอลัมน์ pack) ไม่ใช่ลิมิตแพลน
-  const now = Date.now();
-  if (units) await touchWindows(env, uid, now, plan); // เริ่มรอบก่อนบันทึก เพื่อให้แถวนี้นับอยู่ในรอบ
-  let charge = 0;
-  let tag = '';
-  if (wallet) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((p.req > 0 ? p.req * nReq : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; charge = at(wp.p);
-    if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag = REF12_TAG; } } // โปรชวนเพื่อน: ทุน × 1.2 จนถึงเพดาน ส่วนที่เกินคิดราคาปกติ // ราคาขาย context ยาวขึ้นตามสัดส่วนเดียวกับต้นทุน
-  const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null; // หลายแพลน: หักจากใบไหน (เฉพาะแถวที่หักลิมิต)
-  await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,ms,ttft,src,charge,flag,pack,prep,ref${subId ? ',sub_id' : ''}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${subId ? ',?' : ''})`)
-    .bind(uid, m.id, usage.fresh + usage.write, usage.out, usage.read, un, real, now, ms, ttft || null, src || (job ? 'agent' : null), charge || null, flag || usage.flag || null, pk, prep, ref, ...(subId ? [subId] : [])).run(); // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
+  const lim = cost * limMult(m), un = !units ? 0 : plan?.count_req ? fl ? nAll : reqUnits(plan, lim, nAll) : Math.max(lim, 1e-9); // หน่วยลิมิต = ต้นทุนจริง (บาท) × ตัวคูณโมเดล · 0 = ไม่หักลิมิตผู้ใช้ · แพลนเหมา request: 1 คำขอที่ส่งต้นทาง = 1 หน่วย (โมเดลคิดตาม token นับตามต้นทุนจริงถ้าแพงกว่า)
+  const pk = pack ? Math.max(lim, 1e-9) : null; // แพ็ก Agent: หักจากโควตาแพ็ก (คอลัมน์ pack) ไม่ใช่ลิมิตแพลน
+  usage._units = un; usage._cost = cost; usage._pack = pk; // ให้ /v1 บอกลูกค้าว่าคำขอนี้ใช้ลิมิตไปกี่ % (ไม่เปิดเผยต้นทุน)
+  let charge = 0, tag = '';
+  if (wallet && !(billU && fl)) { const wp = await walletPrice(env, uid, m, plan, set), at = p => Math.round((p.req > 0 ? p.req * nReq : sum(p)) * 10000) / 10000; charge = at(wp.p);
+    if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag = REF12_TAG; } } // โปรชวนเพื่อน: ทุน × 1.2 จนถึงเพดาน ส่วนที่เกินคิดราคาปกติ
+  const row = { user_id: uid, model_id: m.id, tokens_in: billU ? 0 : usage.fresh + usage.write, tokens_out: T.out, tokens_cache: billU ? 0 : usage.read, units: un, cost: billU ? 0 : real, created_at: now, charge: charge || null, pack: pk, ref,
+    sub_id: units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null, // หลายแพลน: หักจากใบไหน (เฉพาะแถวที่หักลิมิต)
+    ...(billU ? { src, flag: 'bill-out' } : { ms, ttft: ttft || null, prep, src: src || (job ? 'agent' : null), flag: flag || usage.flag || null }) }; // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
+  return { charge, row, real: full?.real ?? real, job: full?.job || { cost, un }, items: [...(full?.items || []), ...(units ? roundItems(uid, now, plan) : []), ['usage', row], ...(charge > 0 ? payItems(uid, -charge, wallet, m.name + tag, now) : [])] };
+}
+// บันทึกการใช้งาน + คิดเงิน Wallet ทันที (แชต, Agent, งานของระบบ) · คืนยอดที่ตัดจาก Wallet (0 ถ้าไม่ได้ตัด)
+export async function logUsage(env, uid, m, usage, o = {}) {
+  const b = await usageBill(env, uid, m, usage, o);
+  await runItems(env, b.items);
   // ต้นทุน/token ต่องาน Agent · ctx_peak = input ของรอบที่ใหญ่สุด (ใช้แสดง context ของทีม)
-  if (job) { const tin = usage.fresh + usage.read + usage.write; await env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, units=COALESCE(units,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, un, tin, usage.out, tin, job).run()
-    .catch(() => env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, tin, usage.out, tin, job).run()); } // ฐานข้อมูลที่ยังไม่มีคอลัมน์ units (เพิ่มตอนเริ่มงาน Agent ครั้งแรก): บันทึกแบบเดิม
-  if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name + tag);
-  if (real >= 0.5) await costWatch(env, uid, m, now).catch(() => {});
-  return charge; // ยอดที่ตัดจาก wallet (0 ถ้าไม่ได้ตัด)
+  if (o.job) { const { cost, un } = b.job, tin = usage.fresh + usage.read + usage.write; await env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, units=COALESCE(units,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, un, tin, usage.out, tin, o.job).run()
+    .catch(() => env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, tin, usage.out, tin, o.job).run()); } // ฐานข้อมูลที่ยังไม่มีคอลัมน์ units (เพิ่มตอนเริ่มงาน Agent ครั้งแรก): บันทึกแบบเดิม
+  await costWatch(env, uid, m, b.real).catch(() => {});
+  return b.charge;
 }
 // เตือนแอดมินทันที (ไม่รอ cron) เมื่อคำขอแพงทำให้ต้นทุน 1 ชม. ล่าสุดของผู้ใช้คนนี้ หรือของทั้งระบบ เกินที่ตั้งไว้ · แจ้งซ้ำได้ชั่วโมงละครั้ง
-export async function costWatch(env, uid, m, now = Date.now()) {
+export async function costWatch(env, uid, m, real, now = Date.now()) { // real = ต้นทุนคำขอนี้ (บาท) · ถูกกว่า ฿0.5 ไม่ต้องตรวจ
+  if (!(real >= 0.5)) return;
   const s = await getSettings(env, ['alert_user_hour', 'alert_hour_cost']), userLim = s.alert_user_hour === '' || s.alert_user_hour == null ? 15 : +s.alert_user_hour, allLim = s.alert_hour_cost === '' || s.alert_hour_cost == null ? 50 : +s.alert_hour_cost;
   const r = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN user_id=?1 THEN cost END),0) mine, COALESCE(SUM(cost),0) total, (SELECT email FROM users WHERE id=?1) email, (SELECT role FROM users WHERE id=?1) role FROM usage WHERE created_at>=?2").bind(uid, now - 3600e3).first();
   if (userLim > 0 && r.mine >= userLim && r.role !== 'admin' && !await limited(env, 'cw:u:' + uid, 1, 3600e3)) await notify(env, `🚨 ${r.email} ใช้ต้นทุน ฿${r.mine.toFixed(2)} ใน 1 ชม. ล่าสุด (ล่าสุด: ${m.name}) · หลังบ้าน → ต้นทุนสด`);
@@ -1368,7 +1359,7 @@ export async function runChat(env, J, send, st) {
         const broke = !stalled && /\b402\b|insufficient[_ ]?(credit|balance|funds|quota)|exceeded your current quota/i.test(e.message); // เครดิตบัญชีผู้ให้บริการหมด
         if (st.gone) break; // ผู้ใช้กดหยุด: ไม่ต้องลอง/แจ้ง error
         if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !out.trim() && !think && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
-        if (broke && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
+        if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
         const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs?.length });
         if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
