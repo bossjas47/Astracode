@@ -127,6 +127,10 @@ test('a replacement never moves the payment: token packs, several plans and Agen
   const pack = async (s, ids) => { await s.say('zzz'); q(s, 'INSERT INTO model_credits (user_id,models,amount,used,expires_at,created_at) VALUES (?,?,50,0,?,?)', s.u.id, ids.join(','), Date.now() + DAY, Date.now()); };
   const p = await setup({ balance: 50, models: one }), id = old(p); await pack(p, [id]); assert.equal((await p.say('chat-one')).status, 404, 'the pack covers only the old model: the Wallet is not used instead'); assert.equal(p.t.DB.raw.prepare('SELECT balance FROM users').get().balance, 50); p.fm.close();
   const c = await setup({ balance: 50, models: [{ name: 'Chat Two', cost_in: 30, set: { price_in: 11, price_out: 22, price_cache: 0.1, price_cache_write: 1 } }] }); const cid = old(c); await pack(c, [cid, c.M['Chat Two'].id]); assert.equal((await c.say('chat-one')).status, 404, 'same Wallet price but uses the pack faster'); c.fm.close();
+  for (const [mult, want] of [[8, 404], [1, 200]]) { // แพ็ก Agent จ่ายเป็นหน่วย: ตัวแทนที่กินหน่วยเร็วกว่าไม่ถูกสลับให้
+    const g = await setup({ balance: 0, models: [{ name: 'Chat Two', set: { use_mult: mult } }] }); old(g); q(g, "UPDATE api_keys SET name='Desktop Agent'"); q(g, 'UPDATE users SET agent_pack_until=?, agent_pack_from=?, agent_pack_units=100 WHERE id=?', Date.now() + DAY, Date.now() - DAY, g.u.id);
+    assert.equal((await g.say('chat-one')).status, want, 'Agent pack, use_mult ' + mult); g.fm.close();
+  }
   const m = await setup({ multi: true, balance: 0, plan: { models: ['Chat Two'] }, models: [{ name: 'Chat Two' }, { name: 'Other' }] }); old(m); const p2 = addPlan(m.t.DB, { name: 'Pro', price: 749, api_limit: 1, limit_4h: 100, limit_week: 100, models: [m.M.Other.id] }), n = Date.now();
   assert.equal((await m.say('chat-one')).d.model, 'chat-two'); for (const [i, x] of [m.plan.id, p2.id].entries()) q(m, "INSERT INTO subscriptions (user_id,plan_id,starts_at,expires_at,status,created_at) VALUES (?,?,?,?,'active',?)", m.u.id, x, n - 1000, n + (20 - i) * DAY, n);
   assert.equal((await m.say('chat-one')).status, 404, 'only one of the two plans has the replacement'); m.fm.close();
