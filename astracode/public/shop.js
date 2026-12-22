@@ -117,12 +117,15 @@ async function plansPage() {
   await k4Need();
   const plans = await api('/plans');
   const hasYear = plans.some(p => p.price_year > 0);
-  if (!me && qs().get('plan')) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
+  if (!me && (qs().get('plan') || qs().get('topup'))) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
   if (!me) return plansGuest(plans);
   const [pays, tp] = await Promise.all([api('/pay'), api('/token-packs').catch(() => null)]); // tp = แพ็กเหมา Token
   const hasTeam = plans.some(x => x.seats > 1), wantPlan = +qs().get('plan') || null;
   const renewSub = me.subs?.find(x => x.id === +qs().get('sub') && x.plan_id === wantPlan) || null; // หลายแพลน: ต่ออายุใบนี้ (ไม่ใช่ซื้อใบใหม่)
   let aud = hasTeam && (qs().get('team') || me.plan.team) ? 'team' : 'solo', sel = plans.find(x => x.id === wantPlan && x.price > 0)?.id || null, period = qs().get('period') === 'year' && plans.some(x => x.price_year > 0) ? 'year' : 'month', coupon = null, tab = qs().get('topup') ? 'topup' : qs().get('packs') && tp?.packs?.length ? 'packs' : 'plan';
+  // มาจากลิงก์ /topup?amt=… (ข้อความลิมิตเต็มใน Codex / Claude Code): เลือกยอดใน QR ให้แล้ว
+  const amt0 = Math.min(50000, Math.max(+site.topup_min || 0, Math.round(+qs().get('amt')) || 100)), full = Math.max(+me.usage?.pctWeek || 0, me.usage?.use4h === false ? 0 : +me.usage?.pct4h || 0) >= 100;
+  const overflow = async on => { try { await api('/me', { method: 'PUT', body: { wallet_overflow: on } }); me.wallet_overflow = on ? 1 : 0; toast(on ? L4('เปิดแล้ว กลับไปส่งคำสั่งเดิมได้เลย', 'On. Send your last prompt again.') : L4('ปิดแล้ว', 'Off'), 'ok'); } catch (x) { toast(x.message, 'bad'); } };
   let seats = 0; const seatsOf = p => p?.per_seat ? Math.min(100, Math.max(p.seats || 3, seats || p.seats || 3)) : 1;
   const priceOf = p => (period === 'year' && p.price_year ? p.price_year : p.price) * seatsOf(p);
   const payInfo = () => { // ข้อมูลบัญชีรับเงิน + QR Thai QR รูปนิ่ง (สแกนได้จากแอปธนาคารไหนก็ได้ ใส่ยอดเอง)
@@ -194,10 +197,11 @@ async function plansPage() {
         ${p ? '' : '<p class="muted" style="text-align:center">แตะแพลนเพื่อชำระเงิน</p>'}
         <p class="shop-quote"><button type="button" class="btn out" id="quote">ขอใบเสนอราคาสำหรับองค์กร</button> <a class="btn out" href="/pricing">See per-token pricing</a></p>`
       : `<div class="k6 k7 k7-in k7-top"><div class="k7-amt">${site.topup_promo ? `<p class="k6-by k7-promo"><span class="k6-dot ok"></span><b>${esc(site.topup_promo.label)}</b>&nbsp;· เติมตั้งแต่ ฿${site.topup_promo.min} แถมเพิ่ม ${site.topup_promo.pct}% เข้า Wallet อัตโนมัติ</p>` : ''}
-          <label for="amt">จำนวนเงิน (บาท)</label><div class="k7-amt-in"><span>฿</span><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${Math.max(+site.topup_min || 0, 100)}"></div>
+          <label for="amt">จำนวนเงิน (บาท)</label><div class="k7-amt-in"><span>฿</span><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${amt0}"></div>
           <div class="k6-chips">${[100, 300, 500, 1000].map(v => `<button type="button" data-amt="${v}">฿${v}</button>`).join('')}</div>
-          <p class="k6-sub">เงินใน Wallet ใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p></div>
-        <div class="card pay k4-paycard"><div id="tq" class="k4-qr">${qr(Math.max(+site.topup_min || 0, 100))}</div>${slipForm('ส่งสลิปเติมเงิน')}</div></div>`}
+          <p class="k6-sub">เงินใน Wallet ใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p>
+          ${me.plan?.paid ? `<div class="tp-over${full ? ' on' : ''}"><label class="sw-row"><span class="sw"><input type="checkbox" id="tpov" ${me.wallet_overflow ? 'checked' : ''}><span></span></span><span><b>${L4('ใช้ Wallet ต่อเมื่อลิมิตแพลนเต็ม', 'Keep going on Wallet when the plan is full')}</b><small>${full ? L4(`ลิมิตเต็มอยู่ตอนนี้ เปิดแล้วใช้ API และแชตต่อได้ทันที (มี ฿${baht(me.balance)})`, `Your plan is full now. Turn this on to continue at once (฿${baht(me.balance)} left)`) : L4('คิดตามราคาขายต่อ token ปิดได้ทุกเมื่อ', 'Billed per token. Turn it off any time.')}</small></span></label></div>` : ''}</div>
+        <div class="card pay k4-paycard"><div id="tq" class="k4-qr">${qr(amt0)}</div>${slipForm('ส่งสลิปเติมเงิน')}</div></div>`}
       ${pays.length ? `<div class="card k4-hist"><h2 class="k4-hist-t">ประวัติการชำระ</h2><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th><th></th></tr>
         ${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? 'เติม Wallet' : x.kind === 'pack' ? esc(x.plan_name || 'แพ็ก Token') : esc(x.plan_name) + (x.period === 'year' ? ' (รายปี)' : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">ใบเสร็จ</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? '<span class="warn">รอแอดมินตรวจ</span>' : `<button class="btn out sm" data-rv="${x.id}">ให้แอดมินตรวจ</button>`) : ''}</td></tr>`).join('')}</table></div></div>` : ''}
       ${footer()}</div>`);
@@ -213,13 +217,14 @@ async function plansPage() {
     });
     const submit = async (fd, btn, errBox) => {
       btn.disabled = true;
-      try { const r = await api('/pay', { method: 'POST', body: fd }); await loadMe(); if (r.approved) go(`/receipt?id=${r.id}`); else { toast(r.wait_bank ? 'ส่งสลิปแล้ว ธนาคารยังไม่ส่งข้อมูลสลิปนี้ ระบบจะตรวจซ้ำเองภายใน 5 นาที' : 'ส่งสลิปแล้ว รอแอดมินตรวจ', 'ok'); boot(); } }
+      try { const r = await api('/pay', { method: 'POST', body: fd }); await loadMe(); if (r.approved && tab === 'topup' && full && !me.wallet_overflow && await confirmSheet(L4(`เงินเข้า Wallet แล้ว ฿${baht(me.balance)} แต่ลิมิตแพลนยังเต็มอยู่ ให้ใช้ Wallet ต่อเลยไหม?`, `฿${baht(me.balance)} is in your Wallet, but your plan is still full. Keep going on Wallet?`), { title: L4('ใช้ Wallet ต่อ', 'Keep going on Wallet'), ok: L4('ใช้ Wallet ต่อ', 'Use Wallet') })) await overflow(true); if (r.approved) go(`/receipt?id=${r.id}`); else { toast(r.wait_bank ? 'ส่งสลิปแล้ว ธนาคารยังไม่ส่งข้อมูลสลิปนี้ ระบบจะตรวจซ้ำเองภายใน 5 นาที' : 'ส่งสลิปแล้ว รอแอดมินตรวจ', 'ok'); boot(); } }
       catch (x) { errBox.textContent = x.message; btn.disabled = false; if (x.data?.pay_id) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn out sm'; b.style.marginTop = '8px'; b.textContent = 'ให้แอดมินตรวจสลิปนี้'; b.onclick = () => askReview(x.data.pay_id, b); errBox.append(document.createElement('br'), b); } }
     };
     document.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => { const p = plans.find(x => x.id === sel); seats = Math.min(100, Math.max(p.seats || 3, seatsOf(p) + +b.dataset.seat)); coupon = null; draw(); });
     const planFd = () => { const fd = new FormData(); fd.append('plan_id', sel); fd.append('period', period); if (renewSub && renewSub.plan_id === sel) fd.append('sub_id', renewSub.id); if (seats) fd.append('seats', seats); if (coupon) fd.append('coupon', coupon.code); return fd; };
     $('#wpay')?.addEventListener('click', async e => { if (!await confirmSheet(`ตัดเงิน ฿${baht(total)} จาก Wallet เพื่อเปิดแพลนนี้?`, { title: 'ยืนยันการชำระเงิน', ok: 'Pay now' })) return; const fd = planFd(); fd.append('wallet', '1'); submit(fd, e.target, $('#ce')); });
     $('#free')?.addEventListener('click', e => submit(planFd(), e.target, $('#ce')));
+    const ov = $('#tpov'); if (ov) ov.onchange = async () => { ov.disabled = true; await overflow(ov.checked); ov.checked = !!me.wallet_overflow; ov.disabled = false; };
     const amt = $('#amt');
     if (amt) {
       const upd = () => { $('#tq').innerHTML = qr(Math.max(0, Math.round(+amt.value || 0))); };

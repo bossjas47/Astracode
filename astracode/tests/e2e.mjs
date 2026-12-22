@@ -691,6 +691,39 @@ const FLOWS = [
     await page.locator('#dx [data-act="spending"]').first().dispatchEvent('click', {}, { timeout: 6000 }); const seen = []; for (let i = 0; i < 25; i++) { const t = await page.locator('#dx #costBody').innerText().catch(() => ''); const k = /Projected/.test(t) ? 'N' : 'L'; if (seen.at(-1) !== k) seen.push(k); await page.waitForTimeout(100); }
     const n = calls.filter(c => c.p === '/api/dex/costs').length; return [!errs.length || errs.join(' | '), seen.join('') === 'LN' || 'screen went ' + seen.join(''), n === 1 || n + ' requests'];
   }],
+  ['bugs: chat has no blank gap when thinking restarts before any text, and keeps every thinking round while streaming', async () => {
+    const { page, errs } = await open('/chat'), M = '\u2063\u2063';
+    const r = await page.evaluate(M => { chat.msgs = [{ role: 'assistant', content: 'LIST .', thinking: 'x' }, { role: 'assistant', content: `${M}\n\n${M}\n\n${M}\n\nLIST .`, thinking: 'x' }, { role: 'assistant', content: `\u200b\n\n\u200b\n\nLIST .`, thinking: 'x' }]; renderAll(); const h = [...document.querySelectorAll('#msgs .msg.ai .b')].map(b => Math.round(b.getBoundingClientRect().height));
+      const live = { role: 'assistant', content: '', thinking: '', streaming: true }; for (const d of [{ th: 'a' }, { t: 'one' }, { t: M }, { th: 'b' }, { t: 'two' }]) onStreamEvent(live, d); return { h, th: live.thinking, segs: hasSegs(live) }; }, M);
+    return [!errs.length || errs.join(' | '), r.h[1] === r.h[0] && r.h[2] === r.h[0] || 'heights ' + r.h, r.segs && r.th === 'a\u0001b' || JSON.stringify(r.th)];
+  }],
+  ['bugs: the chat select bar never overlaps its buttons, at phone and desktop width', async () => {
+    const res = [];
+    for (const vp of [{ width: 1000, height: 600 }, { width: 390, height: 700 }]) {
+      const { page, errs } = await open('/chat', { vp, '/api/chats': Array.from({ length: 12 }, (_, i) => ({ id: i + 1, title: 'Chat ' + i, created_at: Date.now() })) });
+      const r = await page.evaluate(() => { selMode(true); document.querySelector('#selall').click(); const box = document.querySelector('#selbar'); if (!box.offsetWidth) document.body.append(box); const t = [...box.children].map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }); return { n: document.querySelector('#seln').textContent, ok: t.every((x, i) => !i || x.left >= t[i - 1].right + 4) && t.at(-1).right <= box.getBoundingClientRect().right }; });
+      res.push(!errs.length || errs.join(' | '), r.ok && r.n === '12 selected' || vp.width + ' ' + JSON.stringify(r));
+    }
+    return res;
+  }],
+  ['api help: the short pay link opens the QR with the amount, and turning Wallet on is one tap', async () => {
+    const full = { ...usage, pctWeek: 100 }, { page, errs, calls } = await open('/plans?topup=1&amt=250', { '/api/me': { ...ME(0), usage: full }, '/api/pay': [] });
+    const amt = await page.inputValue('#amt'), qr = await page.locator('#tq img.qr').getAttribute('src'); await page.locator('.tp-over .sw').click(); await page.waitForTimeout(300);
+    const put = calls.find(c => c.m === 'PUT' && c.p === '/api/me'), out = await open('/plans?topup=1&amt=250', { '/api/me': null }); await out.page.waitForTimeout(300);
+    return [!errs.length || errs.join(' | '), amt === '250' && /\/250\.png$/.test(qr) || amt + ' ' + qr, JSON.parse(put?.body || '{}').wallet_overflow === true || 'no PUT', await page.locator('.tp-over.on #tpov').isChecked() || 'switch off', decodeURIComponent(out.page.url()).includes('/login?next=/plans?topup=1&amt=250') || out.page.url()];
+  }],
+  ['api help: the developers page warns before the limit, and the similar-model switch saves', async () => {
+    const key = { id: 9, name: 'codex', prefix: 'sk-astra-abc', created_at: Date.now(), last_used: Date.now(), budget: null, models: null, use_plan: 1, spent: 0, flex: null };
+    const at = async (u, me = {}) => { const o = await open('/developers', { '/api/keys': [key], '/api/keys/9': { ok: true }, '/api/me': { ...ME(0), ...me, usage: { ...usage, ...u } } }); return { ...o, note: (await o.page.locator('.dv-note').allInnerTexts()).join('') }; };
+    const calm = await at({}), hi = await at({ pctWeek: 84 }), fu = await at({ pctWeek: 100 }), low = await at({}, { balance: 3, plan: { ...ME(0).plan, api_limit: false, paid: false } });
+    await calm.page.locator('[data-ks="9"]').click(); await calm.page.locator('label:has(#kflex) .sw').click(); await calm.page.waitForTimeout(300); const put = calm.calls.find(c => c.m === 'PUT' && c.p === '/api/keys/9');
+    return [![calm, hi, fu, low].some(x => x.errs.length) || [calm, hi, fu, low].flatMap(x => x.errs).join(' | '), calm.note === '' || calm.note, /84%/.test(hi.note) || hi.note, /เต็มแล้ว/.test(fu.note) || fu.note, /฿3/.test(low.note) || low.note, put?.body === '{"flex":true}' || JSON.stringify(put)];
+  }],
+  ['api help: admin sees who came back after an error', async () => {
+    const wk = (n, back, paid = 0, wait = 0) => ({ n, back, paid, wait }), t = Date.now(), { page, errs } = await open('/admin?tab=apistats', { admin: 1, '/api/me': ME(1), '/api/admin/apistats': { nd: 7, models: [], keys: [], errors: [], days: [], sales: [], total: { n: 0, sold: 0, cost_wallet: 0, cost_plan: 0 } }, '/api/admin/apiback': { weeks: [0, 1, 2, 3].map(i => ({ from: t - (4 - i) * 6048e5, to: t - (3 - i) * 6048e5 })), rows: [{ k: 'plan', label: 'ลิมิตแพลนเต็ม', w: [wk(10, 3), wk(8, 4, 1), wk(0, 0), wk(5, 4, 2, 3)] }] } });
+    await page.waitForTimeout(400); const x = (await page.locator('#apiback').innerText()).replace(/\s+/g, ' ');
+    return [!errs.length || errs.join(' | '), /30% 3\/10/.test(x) && /80% 4\/5 · จ่ายเงิน 2 รอผล 3/.test(x) || x.slice(0, 300)];
+  }],
   ['bugs: a queued message in one new chat does not leak into the next new chat', async () => {
     const { page, errs } = await open('/chat');
     const r = await page.evaluate(() => { const a = cqKey(); CQ.set(a, [{ text: 'ของแชตแรก' }]); setChatId(41); const moved = CQ.get(41)?.[0]?.text, gone = !CQ.has(a); chat = { ...chat, id: null, qk: null }; const b = cqKey(); return { moved, gone, leak: CQ.has(b), diff: a !== b }; });

@@ -1050,7 +1050,6 @@ export async function chat(req, env, u, ctx) {
   if (capped && !offPlan && !mcM) return bail(json({ error: `${m.name} ใช้ถึงเพดานรายเดือนแล้ว ลองโมเดลอื่นได้เลย`, cap: true }, 429));
   if (reqCapped) return bail(json({ error: `${m.name} ใช้ครบ ${m.req_cap} ครั้งใน 4 ชั่วโมงแล้ว ลองโมเดลอื่นหรือรอสักครู่`, cap: true }, 429));
   if (blocked) return bail(err('ข้อความนี้มีเนื้อหาที่ระบบไม่รับ'));
-  const pw0 = st.pctWeek;
   const freeM = !offPlan && !mcM && !ephemeral && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(u.id, m.id, Date.now() - DAY).first()).n < freeCap(plan); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
   // ครบโควตาฟรีต่อวันแล้ว: ใช้ต่อแบบหักลิมิตตามปกติ (ไม่ตัดจบ)
   // ลิมิตเต็ม: ใช้เงินใน wallet ต่อได้ ถ้าผู้ใช้เปิดไว้
@@ -1121,7 +1120,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1554,10 +1553,7 @@ export async function runChat(env, J, send, st) {
   if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
   await send({ done: true, tok, mid, ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
   if (studio?.draft) return;
-  for (const lv of [100, 80]) if (J.pw0 < lv && fin.pctWeek >= lv) { // ข้ามเส้น 80% / 100% ของลิมิตเดือน: อีเมลครั้งเดียวตอนข้าม
-    await mail(env, u.email, `Kyber: ใช้ลิมิตเดือนไป ${lv}% แล้ว`, mailBox(`ใช้ลิมิตเดือนไป ${lv}% แล้ว`, lv === 100 ? 'ลิมิตของแพลนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อได้ทันที' : 'ใกล้เต็มแล้ว ถ้าใช้ต่อเนื่องแนะนำอัปเกรดแพลนเพื่อไม่ให้งานสะดุด', 'ดูแพลน', siteUrl(env) + '/plans')).catch(() => {});
-    break;
-  }
+  if (fin.pctWeek >= 80) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึง 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
   if (cid && (out || think) && u.auto_compact !== 0) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) หรือแชตยาวเกินเกณฑ์ตัวอักษร
     const pctSet = await getSetting(env, 'compact_pct'), pctLim = pctSet === '' ? 75 : +pctSet, cur = Math.max(ctxUsed, lastCtx), full = (pctLim > 0 && cur >= ctxMax(model) * pctLim / 100) || cur >= compactAt(model); // compactAt: Claude Eco 60K (cache ผู้ให้บริการติดแค่ ~20% = ส่ง context เต็มราคาทุกรอบ) · ตัวอื่น 120K
     const did = await compact(env, u, cid, false, full).catch(e => { console.log('compact', e.message); return false; }); // ไม่ทำให้ผู้ใช้รอ: สตรีมปิดหลังงานนี้เสร็จ

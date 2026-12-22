@@ -7,6 +7,16 @@ const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div
 // หน้าสาธารณะ: คนที่ยังไม่ล็อกอินได้แถบหัว/ท้ายแบบ 4.0 (k4Head/k4Foot ใน app.js) · ล็อกอินแล้วใช้แถบข้างเดิม
 
 // ---------- API สำหรับนักพัฒนา ----------
+// ใกล้เต็ม/เต็ม/เงินใกล้หมด: บอกก่อนงานใน Codex หรือ Claude Code หยุดกลางทาง
+const devNote = keys => {
+  if (!me || !keys?.length) return '';
+  const u = me.usage || {}, p = me.plan?.api_limit ? Math.max(+u.pctWeek || 0, u.use4h === false ? 0 : +u.pct4h || 0) : 0, at = (+u.pctWeek || 0) >= 80 ? u.resetWeek : u.reset4h, over = me.wallet_overflow && me.balance >= 1;
+  const box = (cls, text, btn) => `<div class="dv-note ${cls}" role="status"><span>${text}</span>${btn ? `<a class="btn blue sm" href="/plans?topup=1&amt=100">${btn}</a>` : ''}</div>`;
+  if (p >= 100) return box('full', L4(`<b>ลิมิตแพลนเต็มแล้ว</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}${over ? ` · กำลังใช้ Wallet ต่อ (฿${baht(me.balance)})` : ''}`, `<b>Your plan limit is full</b>${at ? ` · resets ${when(at)}` : ''}${over ? ` · running on Wallet (฿${baht(me.balance)})` : ''}`), over ? '' : L4('ใช้ Wallet ต่อ', 'Keep going on Wallet'));
+  if (p >= 80) return box('hi', L4(`<b>ใช้ลิมิตแพลนไป ${Math.floor(p)}%</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}`, `<b>${Math.floor(p)}% of your plan limit used</b>${at ? ` · resets ${when(at)}` : ''}`), over ? '' : L4('เตรียม Wallet ไว้', 'Set up Wallet'));
+  if (!me.plan?.api_limit && me.balance < 20) return box(me.balance < 1 ? 'full' : 'hi', L4(`<b>เงินใน Wallet เหลือ ฿${baht(me.balance)}</b> · API หยุดเมื่อเงินหมด`, `<b>฿${baht(me.balance)} left in your Wallet</b> · the API stops at zero`), L4('เติมเงิน', 'Top up'));
+  return '';
+};
 PAGES.developers = async () => {
   await k4Need();
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
@@ -39,6 +49,7 @@ PAGES.developers = async () => {
   -H <i>"Authorization: Bearer sk-astra-..."</i> \\
   -d <i>'{"model":"${esc(pick0)}", ...}'</i></pre></div></div></section>
       <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${devNote(keys)}
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
           <p>${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
@@ -186,9 +197,12 @@ PAGES.developers = async () => {
         <p class="muted" style="font-size:12.5px;margin:2px 0 6px">AI จำโครงสร้าง การตัดสินใจ และบั๊กที่เคยแก้ของแต่ละโปรเจกต์ (แยกตามโฟลเดอร์ที่เปิด Claude Code/OpenCode) เปิดใหม่ไม่ต้องอ่านทั้งโปรเจกต์ซ้ำ · ไม่เก็บรหัสผ่าน/คีย์ · <a href="#" id="kmemv">ดู/ล้างความจำ</a></p>
         <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" id="kboost" ${k.boost ? 'checked' : ''}><span></span></span>Kyber Boost: ให้ AI ทำงานรอบคอบขึ้น</label>
         <p class="muted" style="font-size:12.5px;margin:2px 0 6px">เพิ่มกฎของ Kyber ต่อท้าย prompt ของโปรแกรมคุณ: รู้วันที่ปัจจุบัน คิดทีละขั้นและตรวจก่อนตอบ บอกตรงๆ เมื่อยังไม่ได้ทดสอบ และสกิลดีไซน์เมื่อขอทำหน้าเว็บหรือแอนิเมชัน · ใช้ token เพิ่มเล็กน้อยต่อคำขอ</p>
+        <label class="sw-row" style="margin-top:10px"><span class="sw"><input type="checkbox" id="kflex" ${k.flex ? 'checked' : ''}><span></span></span>${L4('โมเดลล่ม ใช้โมเดลใกล้เคียงแทน', 'Use a similar model when mine is down')}</label>
+        <p class="muted" style="font-size:12.5px;margin:2px 0 6px">${L4('เลือกจากโมเดลที่ key นี้ใช้ได้ ตระกูลเดียวกันก่อน ราคาใกล้กันแต่ไม่แพงกว่าตัวที่ขอ · ชื่อโมเดลที่ตอบจริงอยู่ในคำตอบทุกครั้ง', 'Picks from the models this key can use, same family first, at a similar but never higher price. The reply always names the model that answered.')}</p>
         <details style="margin-top:10px"><summary class="muted">จำกัด IP (สำหรับเซิร์ฟเวอร์)</summary><input name="ip_allow" value="${esc(k.ip_allow || '')}" placeholder="203.0.113.7, 198.51.100.0/24" style="margin-top:6px"></details>
         <button class="btn blue" style="margin-top:14px">บันทึก</button></form>`, (d, close) => {
         d.querySelector('#kboost').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { boost: e.target.checked } }); k.boost = e.target.checked ? 1 : null; toast(e.target.checked ? 'เปิด Kyber Boost แล้ว' : 'ปิด Kyber Boost แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
+        d.querySelector('#kflex').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { flex: e.target.checked } }); k.flex = e.target.checked ? 1 : null; toast(e.target.checked ? L4('เปิดแล้ว', 'On') : L4('ปิดแล้ว', 'Off'), 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
         d.querySelector('#kmem').onchange = async e => { try { await api('/keys/' + k.id, { method: 'PUT', body: { memory: e.target.checked } }); k.memory = e.target.checked ? 1 : null; toast(e.target.checked ? 'เปิด Kyber Memory แล้ว' : 'ปิด Kyber Memory แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.checked = !e.target.checked; } };
         d.querySelector('#kmemv').onclick = async e => { e.preventDefault(); const rows = await api('/keys/' + k.id + '/memory').catch(() => []);
           sheet('ความจำของ ' + esc(k.name), (rows.length ? rows.map(r => `<div class="card"><b>${esc(r.name || 'project')}</b> <span class="muted">· ${r.reqs} คำขอ</span><pre style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(r.summary || 'ยังไม่ได้สรุป (สรุปครั้งแรกหลังคำขอที่ 3)')}</pre></div>`).join('') : '<p class="muted">ยังไม่มีความจำ · เปิดสวิตช์แล้วใช้งานผ่าน Claude Code/OpenCode สักพัก</p>') + (rows.length ? '<button class="btn red sm" id="kmemx">ล้างความจำทั้งหมดของ key นี้</button>' : ''),

@@ -59,7 +59,7 @@ Worker       src/worker.js (router, CSP, cron)
 |---|---|---|
 | auth แพลน ลิมิต | `core.js`, `user.js`, `passkey.js` | `app.js`, `account.js` |
 | แชต เรียกโมเดล บันทึกการใช้ | `ai.js` (`callModelGuard` → `callModelTidy` → `callModelRaw`, `logUsage`), `context.js`, `clarify.js` | `chat.js` |
-| API สาธารณะ | `api.js`, `apiplus.js` | `pages.js` (developers) |
+| API สาธารณะ | `api.js`, `apiplus.js`, `apihelp.js` (ข้อความลิมิต เตือน ชื่อโมเดลเก่า โมเดลแทน) | `pages.js` (developers) |
 | จ่ายเงิน แพ็ก Wallet | `billing.js`, `packs.js`, `credits.js`, `renew.js`, `trial.js` | `shop.js` |
 | Code และ GitHub | `projects.js`, `edits.js`, `codetools.js` | `code.js`, `cm.js` |
 | Agent, Deep research, Cloud | `agent.js`, `harness.js`, `cloud.js`, `cowork.js` | `chat.js`, `cowork.js` |
@@ -83,6 +83,11 @@ Worker       src/worker.js (router, CSP, cron)
   - ขั้นในแผนทำตามลำดับ ขั้นถัดไปรอจนขั้นก่อนปิด · เต็มงบวัน = `queued` + `hold_until` ถึงเที่ยงคืนไทย ไม่ใช่หยุด
   - ค่าใช้จ่ายของงานนับจาก `usage.ref` ห้ามนับจากช่วงเวลา · เงินลงวันที่งานทำเสร็จ ไม่ใช่วันที่สั่ง
   - ทุกอย่างที่ส่งออกข้างนอกหรือย้อนไม่ได้ต้องผ่านการ์ดอนุมัติ
+- **ข้อผิดพลาดของ `/v1`:**
+  - Codex แสดงข้อความของเราเฉพาะ `429 usage_limit_reached` + header `x-codex-promo-message` แบบอื่นขึ้นข้อความกลางๆ หรือลองซ้ำ 5 รอบ · Claude Code ต้องมี `x-should-retry: false` ไม่งั้นค้างเงียบเกิน 1 นาที
+  - ลิงก์จ่ายเงินสั้น: `/topup?amt=100` → หน้า Plans แท็บเติมเงินพร้อม QR ตามยอด
+  - โมเดลแทน (ชื่อเก่า หรือสวิตช์ต่อ key `flex`) ต้องไม่แพงกว่าในวิธีคิดเงินของคำขอนั้น อยู่ในแพลนใบเดิม และเป็นโมเดลที่ key อนุญาต
+  - ผลวัด: หลังบ้าน › API › "เจอ error แล้วกลับมาไหม"
 - **เผยแพร่เว็บ:** จองเลขเวอร์ชันก่อนอัปไฟล์ · แถวที่ `files='[]'` คือเวอร์ชันที่อัปไม่จบ
 - **เงิน:** `cost` เป็นบาทต้นทุนจริง `units` คือหน่วยลิมิต · ต้นทุนเครื่องมือบันทึกไว้แต่ไม่คิดลูกค้า
 

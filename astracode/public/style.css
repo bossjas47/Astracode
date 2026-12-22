@@ -543,6 +543,10 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 
 .sw-row { display: flex; align-items: center; gap: 12px; color: var(--porcelain); font-size: 15px; margin: 12px 0; cursor: pointer; }
 .sw-row .sw { margin: 0; flex: none; }
+.tp-over { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: 14px; } .tp-over.on { border-color: var(--porcelain); }
+.k7-amt .tp-over label, .tp-over label { display: flex; align-items: center; gap: 14px; margin: 0; padding: 0; border: 0; color: var(--porcelain); cursor: pointer; } .tp-over .sw { flex: none; } .tp-over b { display: block; font-size: 14px; font-weight: 600; color: var(--porcelain); } .tp-over small { color: var(--ash); font-size: 13px; line-height: 1.5; }
+.dv-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--hair); border-radius: 14px; font-size: 14px; }
+.dv-note.hi { border-color: var(--yellow); } .dv-note.full { border-color: var(--red); } .dv-note span { flex: 1 1 220px; }
 .form2.one { grid-template-columns: 1fr; }
 .envs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); font-size: 14px; }
 .envs code { font-size: 11px; color: var(--ash); }
@@ -4848,8 +4852,8 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 .selb:hover, #selbar button:hover { color: var(--porcelain); background: var(--carbon); }
 #selbar { display: flex; align-items: center; gap: 2px; margin: 4px 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--hair); border-radius: 999px; font-size: 12.5px; color: var(--porcelain); }
 #selbar[hidden] { display: none; }
-#selbar b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; }
-#selbar button { display: inline-flex; align-items: center; gap: 5px; }
+#selbar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap; }
+#selbar button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 5px; }
 #selbar button.red { color: var(--red, #ff6b6b); }
 #selbar button:disabled { opacity: .4; cursor: default; }
 .list.selecting .item > button { display: none; }

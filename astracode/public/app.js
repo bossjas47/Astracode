@@ -133,7 +133,8 @@ function hlCode(raw) {
   return out + esc(raw.slice(last));
 }
 function md(s) {
-  s = String(s).replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
+  s = String(s).replace(/\u2063/g, '').replace(/^[ \t]*[\u200b-\u200d\u2060-\u2064\ufeff][ \t\u200b-\u200d\u2060-\u2064\ufeff]*$/gm, '') // ตัวคั่นและอักขระที่มองไม่เห็น: บรรทัดที่มีแค่นี้เคยกลายเป็นย่อหน้าเปล่า = ช่องว่างใหญ่ใต้ "คิดไป N วินาที"
+   .replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
   const parts = String(s).split(/```/);
   return parts.map((part, i) => {
     if (!(i % 2)) return blocks(part);
@@ -323,7 +324,7 @@ function paintStreaming(el, m) {
 // นับเวลาคิด: จากความคิดคำแรก ถึงคำตอบคำแรก
 function onStreamEvent(m, d) {
   if (d.th) { m.thinking = (m.thinking || '') + d.th; m.t0 ||= Date.now(); }
-  if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; }
+  if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; if (m.thinking) m.thinking += '\u0001'.repeat(d.t.split(SEG_MARK).length - 1); } // รอบคิดใหม่: เซิร์ฟเวอร์คั่นใน thinking ที่บันทึก แต่สตรีมส่งมาแค่ตัวคั่นในข้อความ
 }
 // คัดลอก: มี html = วางใน Word/Docs ได้หน้าตาเดิม ส่วนแอปแชตได้ข้อความล้วน · clipboard API ใช้ไม่ได้ (เบราว์เซอร์เก่า/ในแอป) ใช้ textarea แทน
 async function copy(text, btn, html) {
