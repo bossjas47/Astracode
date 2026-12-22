@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# เปิด Android emulator บน GitHub Actions (Ubuntu มี KVM) แล้วรอจนพร้อมใช้ · emulator.sh <api> <default|google_apis>
+set -euo pipefail
+API=$1 TAG=$2
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+SDK=$ANDROID_HOME/cmdline-tools/latest/bin
+yes | "$SDK/sdkmanager" --install platform-tools emulator "system-images;android-$API;$TAG;x86_64" >/dev/null 2>&1 || true
+echo no | "$SDK/avdmanager" create avd --force -n kyber -k "system-images;android-$API;$TAG;x86_64" >/dev/null
+# จอ 360x800dp ของมือถือราคากลาง ๆ · การ์ดจอเป็นซอฟต์แวร์ จอละเอียดกว่านี้จะวัดความช้าของเครื่องจำลองแทนแอป
+cat >> "$HOME/.android/avd/kyber.avd/config.ini" <<INI
+hw.lcd.width=720
+hw.lcd.height=1600
+hw.lcd.density=320
+hw.ramSize=4096
+hw.cpu.ncore=4
+hw.keyboard=yes
+disk.dataPartition.size=6G
+INI
+export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+nohup emulator -avd kyber -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "${@:3}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+timeout 240 adb wait-for-device
+timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+adb shell svc power stayon true
+adb shell input keyevent 82
+adb shell settings put secure immersive_mode_confirmations confirmed
+echo "API $(adb shell getprop ro.build.version.sdk) · $(adb shell wm size | tr '\n' ' ')· $(adb shell nproc) คอร์"

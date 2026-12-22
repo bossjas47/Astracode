@@ -1,0 +1,12 @@
+import { memo } from 'react';
+import { Linking } from 'react-native';
+import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
+import { useTheme } from './theme';
+
+const open = ({ url }: { url: string }) => { if (/^https?:\/\//i.test(url)) Linking.openURL(url).catch(() => {}); };
+
+/** ข้อความหนึ่งช่วง · live = ช่วงท้ายที่ยังไหลเข้ามา */
+export const Markdown = memo(function Markdown({ text, live = false }: { text: string; live?: boolean }) {
+  const { md } = useTheme();
+  return <EnrichedMarkdownText markdown={text} flavor="github" markdownStyle={md} streamingAnimation={live} onLinkPress={open} />;
+});
