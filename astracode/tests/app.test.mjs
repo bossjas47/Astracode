@@ -206,6 +206,7 @@ test('a database from before the app gets the columns, the triggers and the time
   for (const q of ['UPDATE messages SET content=? WHERE id=?', 'UPDATE messages SET starred=? WHERE id=?']) { raw.prepare('UPDATE chats SET updated_at=5 WHERE id=?').run(c); raw.prepare(q).run('1', m); assert.ok(at(c) > 5, q); }
   raw.prepare('UPDATE chats SET updated_at=5 WHERE id=?').run(c); raw.prepare('DELETE FROM messages WHERE id=?').run(m); assert.ok(at(c) > 5);
   assert.match(await login(t, u), /^kya_/);
+  const plan = raw.prepare('EXPLAIN QUERY PLAN DELETE FROM sessions WHERE token=?1 OR parent=?1').all('x').map(r => r.detail).join(' | '); assert.ok(!/SCAN/.test(plan), 'logging out does not read every session: ' + plan);
 });
 
 test('messages of a chat: newest page first, attached files as names, only live chats', async () => {
@@ -352,7 +353,9 @@ test('the Agent on the computer asks: phones hear it once per question, and long
     t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now()); t.DB.raw.prepare('UPDATE users SET balance=10 WHERE id=?').run(u.id);
     await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: NEW } }); const push = async ask => { const r = await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { chat_id: c, running: true, ...(ask ? { ask } : {}) } }); assert.equal(r.status, 200, JSON.stringify(r.data)); await Promise.all(t.ctx.pending); return r.data; };
     const q = { id: 1, title: 'รันคำสั่ง', detail: 'echo "x"\n'.repeat(2000), allowAll: true }; await push(q); await push(q); await push(q); assert.equal(F.sent.length, 1, 'the computer repeats the question every 3 seconds'); assert.equal(F.sent[0].data.channelId, 'needs_you'); assert.ok(!/echo/.test(JSON.stringify(F.sent[0])));
-    const box = (await t.json('/api/app/inbox', as(token))).data; assert.equal(box.count, 1); assert.equal(box.items[0].detail.length, 3000);
+    const box = (await t.json('/api/app/inbox', as(token))).data; assert.equal(box.count, 1); assert.equal(box.items[0].detail, q.detail, 'the whole command is visible');
     await t.json(box.items[0].allow.path, { method: 'POST', ...as(token), body: box.items[0].allow.body }); assert.deepEqual((await push(q)).answer, { id: 1, v: 'yes' }); await push(); await push({ ...q, id: 2, detail: 'rm x' }); assert.equal(F.sent.length, 2, 'a new question is announced');
+    await push({ id: 3, title: 'รันคำสั่ง', detail: 'x'.repeat(30000) + 'rm -rf /', allowAll: true }); const cut = (await t.json('/api/app/inbox', as(token))).data.items[0], web = (await t.json('/api/remote/' + c, { cookie: u.cookie })).data.ask;
+    assert.match(cut.detail, /ยังมีอีก 10008 ตัวอักษร/); assert.equal(cut.allow, undefined, 'cannot approve what is not shown'); assert.ok(cut.deny); assert.match(web.detail, /ยังมีอีก 10008/); assert.equal(web.allowAll, false);
   } finally { F.restore(); }
 });

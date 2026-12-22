@@ -13,6 +13,7 @@ import { bkkMidnight, codexLimit, codexUsage, findModel, freeLeft, isCodex, limi
 export const INFO_PATHS = new Set(['/v1/usage', '/v1/credits', '/v1/key', '/v1/auth/key', '/v1/keys', '/v1/me', '/v1/account', '/v1/balance', '/v1/wallet', '/v1/plan', '/v1/limits', '/v1/model/info', '/v1/dashboard/billing/subscription', '/v1/dashboard/billing/usage', '/v1/usage/summary']);
 export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 7); // เดือนตามเวลาไทย เช่น 2026-11
 export const WALLET_SLOTS = 8;
+const ASK_MAX = 20000; // รายละเอียดของคำขออนุญาตจาก Agent บนคอมที่มือถือเห็นได้
 // ต้นทุน input โดยประมาณของคำขอ (บาท): ตัวอักษร ÷ 4 = token แบบไม่เกินจริง (ภาษาไทย/โค้ดได้ token มากกว่านี้)
 export const estInCost = (m, b) => { const n = JSON.stringify(b?.messages ?? b?.input ?? '').length + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
@@ -119,7 +120,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const ev = [...(row ? parse(row.events || '[]', []) : []), ...(Array.isArray(b.events) ? b.events.slice(0, 200) : [])].slice(-300);
       let evJson = JSON.stringify(ev); // เกิน 400KB: ทิ้งเหตุการณ์เก่าสุดทีละชุด (เดิมตัดท้ายสตริง JSON → อ่านกลับไม่ได้)
       while (evJson.length > 400000 && ev.length) { ev.splice(0, Math.max(1, Math.ceil(ev.length / 10))); evJson = JSON.stringify(ev); }
-      const ask = b.ask?.id ? JSON.stringify({ id: +b.ask.id, title: String(b.ask.title || '').slice(0, 300), detail: String(b.ask.detail || '').slice(0, 3000), allowAll: !!b.ask.allowAll }) : null; // ตัดที่ข้อความ ไม่ใช่ที่ JSON (เดิมตัดท้าย JSON ที่ 5,000 ตัว: คำสั่งยาวที่มีขึ้นบรรทัดใหม่มาก ๆ มือถืออ่านไม่ออก เลยไม่เห็นปุ่มอนุญาต)
+      const full = String(b.ask?.detail || ''), cut = full.length > ASK_MAX; // ตัดที่ข้อความ ไม่ใช่ที่ JSON (เดิมตัดท้าย JSON ที่ 5,000 ตัว: คำสั่งยาวทำให้มือถืออ่านไม่ออก เลยไม่เห็นปุ่มอนุญาต) · ตัดแล้วต้องบอก ไม่งั้นผู้ใช้อนุญาตสิ่งที่มองไม่เห็น
+      const ask = b.ask?.id ? JSON.stringify({ id: +b.ask.id, title: String(b.ask.title || '').slice(0, 300), detail: cut ? `${full.slice(0, ASK_MAX)}\n… ยังมีอีก ${full.length - ASK_MAX} ตัวอักษร ดูทั้งหมดที่คอม` : full, allowAll: !!b.ask.allowAll && !cut, ...(cut ? { cut: true } : {}) }) : null;
       await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, ask, b.running ? 1 : 0, Date.now()).run();
       // คำถามใหม่: บอกแอปมือถือครั้งเดียว · แอปคอมส่งคำถามเดิมซ้ำทุก 3 วินาที และส่งมาอีกครั้งหลังตอบแล้ว จึงจำด้วยเนื้อหา
       if (ask && row?.ask !== ask && !await limited(env, `askpush:${cid}:${(await sha(ask)).slice(0, 16)}`, 1, 3600e3)) ctx.waitUntil(import('./push.js').then(p => p.pushApp(env, k.id, { kind: 'needs_you', chat_id: cid, url: '/chat?id=' + cid, en: ['Your computer needs your OK', 'The Agent is waiting. Tap to see what it wants to do'], th: ['คอมของคุณรอให้อนุญาต', 'Agent รออยู่ แตะดูว่าจะทำอะไร'] })));

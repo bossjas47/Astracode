@@ -493,7 +493,8 @@ const PERF = [
   `CREATE TRIGGER IF NOT EXISTS chats_touch_edit AFTER UPDATE OF content, starred ON messages BEGIN ${TOUCH} WHERE id=NEW.chat_id; END`,
   `CREATE TRIGGER IF NOT EXISTS chats_touch_del AFTER DELETE ON messages BEGIN ${TOUCH} WHERE id=OLD.chat_id; END`,
   `CREATE TRIGGER IF NOT EXISTS chats_touch AFTER UPDATE OF title, folder_id, pinned, archived, deleted_at, instructions ON chats BEGIN ${TOUCH} WHERE id=NEW.id; END`,
-  'UPDATE chats SET updated_at=COALESCE((SELECT MAX(created_at) FROM messages WHERE chat_id=chats.id), created_at) WHERE updated_at IS NULL',
+  'UPDATE chats SET updated_at=COALESCE((SELECT created_at FROM messages WHERE chat_id=chats.id ORDER BY id DESC LIMIT 1), created_at) WHERE updated_at IS NULL', // เติมย้อนหลังครั้งเดียว อ่านแค่ข้อความสุดท้ายของแต่ละแชต
+  'CREATE INDEX IF NOT EXISTS sessions_parent ON sessions(parent) WHERE parent IS NOT NULL', // ออกจากระบบแอป = ลบหน้าเว็บในแอปด้วย ไม่ต้องไล่ทั้งตาราง
 ];
 // เพิ่มเมื่อแก้ NEW_COLS / PERF / ตารางที่สร้างเอง: isolate ใหม่เห็นเลขตรงกันแล้วข้ามทั้งหมด (เดิมสั่ง CREATE ~15 คำสั่งทีละรอบทุก isolate ก่อนตอบคำขอแรก)
 export const SCHEMA_VER = '2026-12-22c'; // sessions.app/parent · chats.updated_at · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
