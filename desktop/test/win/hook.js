@@ -26,10 +26,11 @@ if (process.env.KYBER_FAKE === '1') global.fetch = async (u, o = {}) => {
 };
 else global.fetch = async (u, o = {}) => { // โมเดลจริง: จดเวลา โทเคน และคำสั่งของแต่ละรอบ
   if (!String(u).endsWith('/v1/chat/completions')) return real(u, o);
+  let saw = ''; try { saw = String(JSON.parse(o.body).messages.filter(m => m.role === 'tool').at(-1)?.content || '').replace(/\s+/g, ' ').slice(0, 500); } catch { /* อ่านไม่ได้ */ }
   const t0 = Date.now(), r = await real(u, o), [a, b] = r.body ? r.body.tee() : [null, null];
   if (b) new Response(b).text().then(t => {
     let args = '', text = '', use = null; for (const l of t.split('\n')) { if (!l.startsWith('data: {')) continue; try { const j = JSON.parse(l.slice(6)), d = j.choices?.[0]?.delta || {}; use = j.usage || use; text += d.content || ''; for (const c of d.tool_calls || []) args += (c.function?.name || '') + (c.function?.arguments || ''); } catch { /* บรรทัดไม่ครบ */ } }
-    log('usage.jsonl', { t: t0, ms: Date.now() - t0, status: r.status, tin: use?.prompt_tokens, tout: use?.completion_tokens, act: (args || text || t).slice(0, 700) });
+    log('usage.jsonl', { t: t0, ms: Date.now() - t0, status: r.status, tin: use?.prompt_tokens, tout: use?.completion_tokens, saw, act: (args || text || t).slice(0, 700) });
   }).catch(() => {});
   return a ? new Response(a, { status: r.status, headers: r.headers }) : r;
 };

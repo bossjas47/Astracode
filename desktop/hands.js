@@ -19,6 +19,13 @@ const RESERVED = [[17, 18, 32], [17, 18, 27], [18, 32]].map(a => a.sort().join()
 const reserved = codes => RESERVED.includes([...codes].sort().join());
 // OPEN: สคริปต์ โปรแกรมระบบ และไฟล์บนเครื่องอื่น เปิดไม่ได้
 const badOpen = t => !/^https?:\/\//i.test(t) && (/^[\\/]{2}|\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|scr|pif|msi|msp|com|hta|reg|lnk|url|cpl|jar)$/i.test(t) || /^(cmd|powershell|powershell_ise|pwsh|wscript|cscript|mshta|regedit|regedt32|rundll32|regsvr32|msiexec|wt|bash|wsl|schtasks|diskpart|format|shutdown)(\.exe)?$/i.test(t.split(/[\\/]/).pop() || '') || /^(?:javascript|vbscript|data|search-ms|ms-msdt|ms-officecmd|shell|file):/i.test(t));
+// OPEN ด้วยชื่อในเมนู Start ("Google Chrome", "Microsoft Word", "เครื่องคิดเลข"): ตรงคำ → ขึ้นต้น → มีคำนั้น → ชื่อที่ขอยาวกว่าชื่อจริง · หน้าต่างคำสั่งและตัวแก้รีจิสทรีเปิดไม่ได้เหมือนกัน
+const badApp = a => badOpen(String(a.id).split(/[\\/]/).pop()) || /powershell|terminal|command prompt|พร้อ?มท?์?คำสั่ง|รับคำสั่ง|registry|รีจิสทรี|regedit|git bash|git cmd|\bwsl\b|ubuntu|debian|^run$|^เรียกใช้$/i.test(a.name + ' ' + a.id);
+function pickApp(apps, target, exact = false) {
+  const q = plain(target).replace(/\.exe$/, ''), best = f => apps.filter(a => f(plain(a.name))).sort((a, b) => a.name.length - b.name.length)[0]; if (!q) return null;
+  return best(n => n === q) || (exact ? null : best(n => n.startsWith(q)) || best(n => n.includes(q)) || apps.filter(a => plain(a.name).length > 3 && q.includes(plain(a.name))).sort((a, b) => b.name.length - a.name.length)[0] || null);
+}
+const isPath = t => /[\\/:]|\.[a-z0-9]{2,5}$/i.test(t);
 const MAP = { screenshot: 'SCREEN', click: 'CLICK', double_click: 'DOUBLE', right_click: 'RIGHT', move: 'MOVE', drag: 'DRAG', type: 'TYPE', key: 'KEY', scroll: 'SCROLL', wait: 'WAIT', open: 'OPEN' };
 // คำสั่งจากเครื่องมือของ AI ({action:'click',…}) หรือจากหน้าแชต (['CLICK', x, y]) → รูปเดียวกัน
 function readAct(x) {
@@ -49,13 +56,20 @@ const label = (a, el) => { const n = String(a.name || el?.name || '').slice(0, 6
 // host = screenhost.makeHost · stopped() · confirm({kind, what, all}) → 'yes' | 'all' | 'no' · app.away()/back() ย่อ/คืนหน้าต่างแอป
 // bar.through(on) = แถบสั่งงานปล่อยคลิกทะลุ (AI กดปุ่มอนุญาตของตัวเองไม่ได้) · bar.letGo() = คืนโฟกัสให้โปรแกรมเดิม · tell([ทำอะไร, กับอะไร]) = ขึ้นสถานะ
 function makeHands({ host, overlay = null, stopped = () => false, confirm = async () => 'no', app = {}, bar = {}, tell = () => {}, capture = null, dip = () => 0, now = Date.now, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  let chain = Promise.resolve(), started = false, held = false, size = null, sig = null;
+  let apps = null, seen = '', chain = Promise.resolve(), started = false, held = false, size = null, sig = null;
   const halted = () => stopped() || !!sig?.aborted; // หยุดทั้งแอป (Ctrl+Alt+Esc) หรือหยุดงานนี้
   const scale = () => { const w = Math.min(MAX_W, size.W), h = Math.round(size.H * w / size.W), d = dip() || size.W; return { w, h, sx: size.W / w, sy: size.H / h, dx: d / w }; };
   const look = async () => {
     const s = await host.shot(MAX_W, 70); size = { W: s.W, H: s.H };
     if (s.bright <= 1 && capture) { const c = await capture().catch(() => null); if (c) return { ...s, image: c }; } // จอดำสนิท (เกมเต็มจอ/วิดีโอที่กันจับภาพ): ใช้ทางจับภาพอีกแบบ
     return s;
+  };
+  const allApps = async () => (apps && now() - apps.at < 10 * 60e3 ? apps : apps = { at: now(), list: await host.apps().catch(() => []) }).list;
+  const front = async () => { const w = await host.fg().catch(() => null); return w ? w.id + '|' + w.title : ''; };
+  // เปิดโปรแกรมหรือกดปุ่มมาแล้วพิมพ์ต่อทันที: หน้าต่างใหม่อาจยังโหลดอยู่ ตัวอักษรชุดแรกจะหาย → รอจนจอนิ่งและมีช่องพิมพ์รับโฟกัส
+  const readyToType = async () => {
+    const field = async () => /^(Edit|Document|ComboBox|DataItem|Custom|Spinner)$/.test((await host.focus().catch(() => null))?.type || ''), fresh = await front() !== seen; if (!fresh && await field()) return;
+    if (fresh) await host.settle(300, 3000); for (const t0 = now(), max = fresh ? 3500 : 1200; now() - t0 < max && !halted() && !await field();) await wait(150); seen = await front();
   };
   const list = async s => parseUia(await host.elements(), s);
   // ผู้ใช้กำลังขยับเมาส์/พิมพ์เอง: รอจนหยุดราว 1 วินาที · หน้าจอเปลี่ยนจากที่ AI เห็น = ต้องดูใหม่ก่อน
@@ -102,6 +116,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     }
     let codes = null; if (a.k === 'KEY') { try { codes = keyCodes(a.keys); } catch (e) { log.push('KEY: ' + e.message); return; } if (reserved(codes)) { log.push(`KEY ${a.keys}: ปุ่มนี้เป็นของแอป Kyber กดไม่ได้`); return; } }
     if (a.k === 'TYPE' || a.k === 'KEY') await bar.letGo?.(); // ผู้ใช้กำลังพิมพ์ในแถบสั่งงาน: คืนโฟกัสก่อน ไม่งั้นตัวอักษรของ AI ไปลงแถบ
+    if (a.k === 'TYPE') await readyToType();
     const r = await risky(a, x, y, el, o);
     if (r === 'stop') return r;
     if (r === 'no') { log.push(`${a.k}: ผู้ใช้ไม่อนุญาต ("${el?.name || a.keys || a.text || ''}") ห้ามหาทางอื่นทำแทน ให้ถามผู้ใช้หรือจบงานแค่นี้`); return 'break'; }
@@ -124,16 +139,19 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     else if (a.k === 'OPEN') {
       const t = String(a.target || '').trim(); if (!t) { log.push('OPEN: ต้องบอกโปรแกรม/ไฟล์/ลิงก์'); return; }
       if (badOpen(t)) { log.push('OPEN: ไม่อนุญาตให้เปิดสคริปต์หรือโปรแกรมระบบนี้'); return; }
-      const was = (await host.fg()).id; await host.open(t);
+      const direct = isPath(t), all = direct ? [] : await allApps(); let hit = pickApp(all, t, true), sent = false; const was = (await host.fg()).id;
+      if (!hit) { try { await host.open(t); sent = true; } catch (e) { if (direct) { log.push(`OPEN ${t}: เปิดไม่ได้ (${e.message.slice(0, 120)})`); return 'break'; } hit = pickApp(all, t); } }
+      if (!sent && !hit) { log.push(`OPEN: ไม่เจอโปรแกรม "${t}" ในเครื่องนี้ · ที่มี เช่น ${all.filter(a => !badApp(a)).slice(0, 40).map(a => a.name).join(', ')}`); return 'break'; }
+      if (!sent) { if (badApp(hit)) { log.push('OPEN: ไม่อนุญาตให้เปิดสคริปต์หรือโปรแกรมระบบนี้'); return 'break'; } await host.open('shell:AppsFolder\\' + hit.id); }
       for (const t0 = now(); now() - t0 < 6000 && !halted() && (await host.fg()).id === was;) await wait(120); // รอหน้าต่างใหม่ขึ้นมาหน้าสุด
-      log.push(`OPEN ${t} ✓`); await host.settle(700, 5000);
+      log.push(`OPEN ${hit?.name || t} ✓`); await host.settle(700, 5000);
     } else log.push('ไม่รู้จักคำสั่ง ' + a.k);
   }
   async function batch(acts, o) {
     sig = o.signal || null; if (halted()) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
     const t0 = now(), log = []; size = await host.size();
-    const front = await host.fg().catch(() => null);
-    if (await app.away?.()) { if (front?.id) await host.front?.(front.id).catch?.(() => {}); await host.settle(250, 1000); } // ย่อหน้าต่าง Kyber แล้ว Windows ดันโปรแกรมอื่นขึ้นมา: คืนโปรแกรมที่ผู้ใช้ใช้อยู่
+    const before = await host.fg().catch(() => null);
+    if (await app.away?.()) { if (before?.id) await host.front?.(before.id).catch?.(() => {}); await host.settle(250, 1000); } // ย่อหน้าต่าง Kyber แล้ว Windows ดันโปรแกรมอื่นขึ้นมา: คืนโปรแกรมที่ผู้ใช้ใช้อยู่
     if (!started || !held) { await host.call('begin'); started = true; } held = !!o.hold;
     try {
       const todo = [].concat(acts || []).map(readAct).slice(0, MAX_ACTS);
@@ -146,13 +164,14 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     } catch (x) { log.push('Error: ' + x.message); }
     try {
       tell(['look', '']); const s = await look(), uia = o.uia ? await list(scale()).catch(x => ({ window: '', items: [], err: x.message })) : null; // รายชื่อปุ่มก่อนเปิดหน้าต่างแอปคืน ให้หน้าต่างเป้าหมายยังอยู่หน้าสุด
-      return { image: s.image, w: s.w, h: s.h, log, uia, ms: now() - t0 };
+      seen = await front(); return { image: s.image, w: s.w, h: s.h, log, uia, front: seen.slice(seen.indexOf('|') + 1), ms: now() - t0 };
     } finally { if (!o.hold) await app.back?.(true); }
   }
   return {
     // o: { agent, uia, signal, hold (หน้าต่างแอปหลบไว้จนจบงาน), allowed (Set ของเรื่องที่อนุญาตทั้งงาน) }
     run(acts, o = {}) { const p = chain.then(() => batch(acts, o)); chain = p.catch(() => {}); return p; },
+    warm: () => allApps().catch(() => {}), // อ่านรายชื่อโปรแกรมไว้ก่อนตอนเปิดแถบ
     async done(back = true) { held = started = false; overlay?.close?.(); await app.back?.(back); },
   };
 }
-module.exports = { makeHands, keyCodes, readAct, findNamed, badOpen, reserved };
+module.exports = { makeHands, keyCodes, readAct, findNamed, badOpen, badApp, pickApp, reserved };

@@ -7,11 +7,11 @@ on:
     paths: ['desktop/**', '.github/workflows/desktop-win-test.yml']
 permissions:
   contents: read
-concurrency:
-  group: desktop-win-test-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   win:
+    concurrency:
+      group: desktop-win-test-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -77,10 +77,9 @@ jobs:
           $c = Start-Process choco -ArgumentList 'install libreoffice-fresh -y --no-progress' -PassThru -NoNewWindow
           Push-Location desktop; npm install --no-audit --no-fund; node test/win/live.win.js key; Pop-Location
           if ($env:MODE -eq 'film') { cmd /c mklink /J "$env:OLD_APP\node_modules" "$env:GITHUB_WORKSPACE\desktop\node_modules" }
-          # หน้าแรกของ Chrome ครั้งแรกปิดไว้ (เครื่องผู้ใช้จริงผ่านไปแล้ว) · ค้นด้วย Bing เพราะ Google ขอ CAPTCHA กับเครื่องของ GitHub
+          # หน้าแนะนำตอนเปิด Chrome ครั้งแรกปิดไว้ (เครื่องผู้ใช้จริงผ่านไปแล้ว)
           $k = 'HKLM:\Software\Policies\Google\Chrome'; New-Item $k -Force | Out-Null
-          foreach ($n in 'BrowserSignin','DefaultBrowserSettingEnabled','PromotionalTabsEnabled','MetricsReportingEnabled','SyncDisabled') { Set-ItemProperty $k $n ([int]($n -eq 'SyncDisabled')) -Type DWord }
-          Set-ItemProperty $k DefaultSearchProviderEnabled 1 -Type DWord; Set-ItemProperty $k DefaultSearchProviderName 'Bing'; Set-ItemProperty $k DefaultSearchProviderSearchURL 'https://www.bing.com/search?q={searchTerms}'
+          foreach ($n in 'BrowserSignin','DefaultBrowserSettingEnabled','PromotionalTabsEnabled','MetricsReportingEnabled') { Set-ItemProperty $k $n 0 -Type DWord }
           Set-DisplayResolution -Width 1280 -Height 720 -Force
           $c.WaitForExit(); Test-Path "$env:ProgramFiles\LibreOffice\program\soffice.exe"
       - uses: actions/upload-artifact@v4

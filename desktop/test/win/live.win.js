@@ -2,7 +2,7 @@
 // node live.win.js key          สร้าง key
 // node live.win.js live <โมเดล>  รันทุกงานด้วยแอปรุ่นนี้ผ่านแถบสั่งงาน แล้วพิมพ์บรรทัด LIVE
 // node live.win.js film <โมเดล>  งานเดียวกัน รุ่นก่อน (OLD_APP) สลับกับรุ่นนี้ อัดหน้าจอทุกรอบ
-const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process'), { makeHost } = require('../../screenhost');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process'), { makeHost } = require('../../screenhost'), { makeHands } = require('../../hands');
 const OUT = process.env.KYBER_SHOTS, KEYF = path.join(os.tmpdir(), 'kyber.key'), wait = ms => new Promise(r => setTimeout(r, ms)), [mode, WANT] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
 const sha = k => crypto.createHash('sha256').update(k).digest('hex');
 if (mode === 'key') { const k = 'sk-kyber-' + crypto.randomBytes(20).toString('hex'); fs.writeFileSync(KEYF, k); console.log('::add-mask::' + k); fs.mkdirSync('hash', { recursive: true }); fs.writeFileSync(path.join('hash', 'sha256.txt'), sha(k)); process.exit(0); }
@@ -38,6 +38,16 @@ async function startApp(ver, tag) {
   const bar = () => { try { return JSON.parse(fs.readFileSync(path.join(out, 'bar.json'), 'utf8')); } catch { return {}; } }; for (const t0 = Date.now(); !bar().web && Date.now() - t0 < 60e3;) await wait(200); await wait(4000);
   return { ver, out, bar, stop: async () => { quiet('taskkill', ['/pid', String(el.pid), '/t', '/f']); await wait(1200); } };
 }
+// ไม่ใช้โมเดล: เปิดโปรแกรมจากชื่อแล้วพิมพ์ต่อทันทีในชุดเดียว ตัวอักษรต้องครบตั้งแต่ตัวแรก
+async function scripted() {
+  const hands = makeHands({ host, confirm: async () => 'yes' }), clip = () => quiet('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw']).replace(/\r/g, '').trim(), say = 'บรรทัดแรกต้องไม่หาย\nบรรทัดสอง 2,565';
+  const go = async (name, acts, want) => { await clean(); quiet('powershell.exe', ['-NoProfile', '-Command', 'Set-Clipboard -Value x']); const t0 = Date.now(), r = await hands.run([...acts, { action: 'key', keys: 'ctrl+a' }, { action: 'key', keys: 'ctrl+c' }]), ms = Date.now() - t0, got = clip(); console.log(`SCRIPT ${got === want ? 'ok' : 'FAIL'} ${name} ${ms}ms · ${r.log.join(' | ').slice(0, 300)}${got === want ? '' : ' · got ' + JSON.stringify(got.slice(0, 200))}`); };
+  const t0 = Date.now(), a = await host.apps(); console.log('SCRIPT apps', a.length, Date.now() - t0 + 'ms', a.slice(0, 60).map(x => x.name).join(', '));
+  await go('Writer by name', [{ action: 'open', target: 'LibreOffice Writer' }, { action: 'type', text: say }], say);
+  await go('Writer from Start Center', [{ action: 'open', target: 'LibreOffice' }, { action: 'click', name: 'Writer Document' }, { action: 'type', text: say }], say);
+  await go('Notepad', [{ action: 'open', target: 'Notepad' }, { action: 'type', text: say }], say);
+  await go('Chrome address bar', [{ action: 'open', target: 'Google Chrome' }, { action: 'key', keys: 'ctrl+l' }, { action: 'type', text: 'ดอยอินทนนท์' }], 'ดอยอินทนนท์');
+}
 let cmdId = 0;
 async function order(a, t, film) {
   await clean(); await host.call('click', 500, 420, 'l', 1); await wait(600); // ผู้ใช้กำลังใช้หน้าต่างอื่นอยู่
@@ -63,7 +73,7 @@ async function order(a, t, film) {
   if (rec) { stopAt = Date.now(); rec.stdin.write('q'); await new Promise(r => rec.once('close', r)); }
   const u = readLog(path.join(out, 'usage.jsonl')).map(l => JSON.parse(l)), r = { model: MODEL, app: a.ver, task: t.id, ok: !!end && !!t.ok(d), sec: end ? +((end - t0) / 1000).toFixed(1) : null, calls: u.length, modelSec: +(u.reduce((s, x) => s + x.ms, 0) / 1000).toFixed(1), tin: u.reduce((s, x) => s + (x.tin || 0), 0), tout: u.reduce((s, x) => s + (x.tout || 0), 0), asked: d.asked, t0, end, stopAt, file: film ? path.relative(OUT, file).replace(/\\/g, '/') : undefined, answer: d.answer.slice(0, 300) };
   const s = await host.shot(1280, 80); fs.writeFileSync(path.join(out, `end-${t.id}.jpg`), Buffer.from(s.image.split(',')[1], 'base64')); fs.appendFileSync(path.join(OUT, 'results.jsonl'), JSON.stringify(r) + '\n'); console.log('LIVE ' + JSON.stringify(r));
-  if (process.env.LIVE_LOG !== '0') for (const x of u) console.log(`   ${((x.t - t0) / 1000).toFixed(1)}s ${x.ms}ms ${x.tin || ''}/${x.tout || ''} ${x.act}`); if (!r.ok) console.log('   form:', lines().slice(-10).join(' | '), '· windows:', d.titles.replace(/\s+/g, ' ')); return r;
+  if (process.env.LIVE_LOG !== '0') for (const x of u) console.log(`   ${((x.t - t0) / 1000).toFixed(1)}s ${x.ms}ms ${x.tin || ''}/${x.tout || ''} ${x.saw ? '← ' + x.saw + '\n      ' : ''}${x.act}`); if (!r.ok) console.log('   form:', lines().slice(-10).join(' | '), '· windows:', d.titles.replace(/\s+/g, ' ')); return r;
 }
 (async () => {
   console.log('waiting for key', sha(key).slice(0, 8));
@@ -71,7 +81,7 @@ async function order(a, t, film) {
   fs.mkdirSync(docs, { recursive: true }); fs.writeFileSync(LOG, ''); const f = path.join(base, 'form.ps1'); fs.writeFileSync(f, '\ufeff' + fs.readFileSync(path.join(__dirname, 'form.ps1.txt'), 'utf8').replace('$f.TopMost=$true', '$f.TopMost=$false'));
   host = makeHost({ spawn }); await host.start(); await warm();
   form = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { env: { ...process.env, KYBER_TEST_LOG: LOG }, stdio: 'ignore' }); await wait(4000);
-  const res = [];
+  await scripted(); const res = [];
   if (mode === 'film') for (let i = 1; i <= +(process.env.REPS || 3); i++) for (const ver of i % 2 ? ['old', 'new'] : ['new', 'old']) { const a = await startApp(ver, `${ver}-${i}`); for (const t of TASKS) res.push(await order(a, t, true)); await a.stop(); }
   else { const a = await startApp('new', 'live'); for (const t of TASKS) res.push(await order(a, t, false)); await a.stop(); }
   const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null; };

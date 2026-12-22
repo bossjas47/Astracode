@@ -2,7 +2,7 @@
 // เดิมเปิด powershell.exe ใหม่ทุกคลิก แล้วรอเวลาตายตัว 250 + 600 ms · ตอนนี้คลิกทันที แล้วรอจนจอนิ่งจริง
 // โค้ด C# ต้องใช้ได้กับคอมไพเลอร์ C# 5 ของ Windows PowerShell 5.1 (ห้าม $"" · ?. · => ที่ระดับเมธอด) และห้ามมีบรรทัดที่ขึ้นต้นด้วย '@
 const CS = String.raw`
-using System;using System.Collections.Generic;using System.Diagnostics;using System.Drawing;using System.Drawing.Imaging;using System.IO;using System.Runtime.InteropServices;using System.Text;using System.Threading;using System.Windows.Automation;
+using System;using System.Collections.Generic;using System.Diagnostics;using System.Drawing;using System.Drawing.Imaging;using System.IO;using System.Runtime.InteropServices;using System.Text;using System.Threading;using System.Reflection;using System.Windows.Automation;
 public class KyberHost{
 [StructLayout(LayoutKind.Sequential)]struct MI{public int dx,dy;public int d;public uint f,t;public IntPtr e;}
 [StructLayout(LayoutKind.Sequential)]struct KI{public ushort v,s;public uint f,t;public IntPtr e;}
@@ -38,6 +38,8 @@ public class KyberHost{
 const int TW=320,TH=180;
 static int W,H;static uint inj;static uint real;static bool hasReal;static byte[] seen,before;static PT mine;
 static int Sz=Marshal.SizeOf(typeof(IN));
+static object Com(object o,string n,BindingFlags f,params object[] a){return o.GetType().InvokeMember(n,f,null,o,a);}
+static string Apps(){BindingFlags g=BindingFlags.GetProperty,m=BindingFlags.InvokeMethod;object sh=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")),it=Com(Com(sh,"NameSpace",m,"shell:AppsFolder"),"Items",m);int n=Math.Min(800,Convert.ToInt32(Com(it,"Count",g)));StringBuilder s=new StringBuilder();for(int i=0;i<n;i++){try{object o=Com(it,"Item",m,i);s.Append(Com(o,"Name",g)).Append('\t').Append(Com(o,"Path",g)).Append('\n');}catch{}}return s.ToString();}
 static uint Now(){return (uint)Environment.TickCount;}
 static bool Is(IntPtr h){for(int i=0;i<15;i++){if(GetForegroundWindow()==h)return true;Thread.Sleep(10);}return false;}
 static bool Front(IntPtr h){if(GetForegroundWindow()==h)return true;IN[] n=new IN[1];n[0].t=0;SendInput(1,n,Sz);SetForegroundWindow(h);if(Is(h))return true;uint p,me=GetCurrentThreadId(),fg=GetWindowThreadProcessId(GetForegroundWindow(),out p);bool on=fg!=0&&fg!=me&&AttachThreadInput(me,fg,true);BringWindowToTop(h);SetForegroundWindow(h);if(on)AttachThreadInput(me,fg,false);return Is(h);}
@@ -87,6 +89,7 @@ case "settle":{int[] r=Settle(int.Parse(a[2]),int.Parse(a[3]));return r[0]+"\t"+
 case "shot":{Size();int w=Math.Min(int.Parse(a[2]),W),h=(int)Math.Round((double)H*w/W);using(Bitmap b=Grab(w,h))using(MemoryStream m=new MemoryStream()){ImageCodecInfo j=null;foreach(ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())if(c.MimeType=="image/jpeg")j=c;EncoderParameters q=new EncoderParameters(1);q.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,long.Parse(a[3]));b.Save(m,j,q);seen=Thumb();long s=0;foreach(byte t in seen)s+=t;return w+"\t"+h+"\t"+W+"\t"+H+"\t"+(s/seen.Length)+"\t"+Convert.ToBase64String(m.ToArray());}}
 case "at":{int x=int.Parse(a[2]),y=int.Parse(a[3]);return B64(Within(900,delegate(){return Info(AutomationElement.FromPoint(new System.Windows.Point(x,y)));}));}
 case "focus":return B64(Within(900,delegate(){return Info(AutomationElement.FocusedElement);}));
+case "apps":return B64(Apps());
 case "els":return B64(Within(6000,Els));
 case "open":{ProcessStartInfo i=new ProcessStartInfo(Un(a[2]));i.UseShellExecute=true;Process.Start(i);return "";}
 case "fg":return GetForegroundWindow().ToInt64()+"\t"+B64(Title(GetForegroundWindow()));
@@ -139,6 +142,7 @@ function makeHost({ spawn, idleMs = 10 * 60e3, startMs = 25e3, log = () => {} } 
     user: async () => { const r = await call('user'); return { quiet: +r[0], far: +r[1], diff: +r[2] }; },
     size: async () => { const r = await call('size'); return { W: +r[0], H: +r[1] }; },
     fg: async () => { const r = await call('fg'); return { id: r[0], title: un64(r[1]) }; }, front: async id => (await call('front', id))[0] === '1',
+    apps: async () => un64((await call('apps'))[0]).split('\n').filter(Boolean).map(l => { const [name, id = ''] = l.split('\t'); return { name: name.trim(), id }; }).filter(a => a.name && a.id),
     down: async codes => (await call('down', codes.join(',')))[0] === '1',
     settle: async (first, max) => { const r = await call('settle', first, max); return { ms: +r[0], changed: +r[1] }; },
   };
