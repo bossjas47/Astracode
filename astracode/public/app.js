@@ -324,6 +324,7 @@ function paintStreaming(el, m) {
 // นับเวลาคิด: จากความคิดคำแรก ถึงคำตอบคำแรก
 function onStreamEvent(m, d) {
   if (d.th) { m.thinking = (m.thinking || '') + d.th; m.t0 ||= Date.now(); }
+  if (d.cut) m.content = m.content.slice(0, -d.cut); // โมเดลพิมพ์คำเดิมวน: เซิร์ฟเวอร์ตัดท้ายคำตอบออกแล้วให้ตอบใหม่
   if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; if (m.thinking) m.thinking += '\u0001'.repeat(d.t.split(SEG_MARK).length - 1); } // รอบคิดใหม่: เซิร์ฟเวอร์คั่นใน thinking ที่บันทึก แต่สตรีมส่งมาแค่ตัวคั่นในข้อความ
 }
 // คัดลอก: มี html = วางใน Word/Docs ได้หน้าตาเดิม ส่วนแอปแชตได้ข้อความล้วน · clipboard API ใช้ไม่ได้ (เบราว์เซอร์เก่า/ในแอป) ใช้ textarea แทน

@@ -406,7 +406,7 @@ function workTick() {
   const last = IDE.msgs.at(-1), len = last ? String(last.content || '').length + String(last.thinking || '').length : 0;
   if (len !== WORK.lastLen) { WORK.lastLen = len; WORK.lastTok = now; }
   const quiet = now - WORK.lastTok, sec = Math.floor((now - WORK.since) / 1000);
-  const what = stepping ? IDE.status.replace(/(\.\.\.|…)$/, '') : !IDE.busy ? 'กำลังเตรียมขั้นต่อไป' : quiet > 2500 ? (last?.thinking && !last?.content ? 'AI กำลังคิด' : 'AI กำลังทำงานต่อ') : 'AI กำลังเขียน';
+  const what = stepping ? IDE.status.replace(/(\.\.\.|…)$/, '') : !IDE.busy ? 'กำลังเตรียมขั้นต่อไป' : last?.thinking && !last?.content ? 'AI กำลังคิด' : quiet > 2500 ? 'AI กำลังทำงานต่อ' : 'AI กำลังเขียน';
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(what)}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(workTick, 500);
@@ -1938,7 +1938,7 @@ async function codeSend(auto) {
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { setUrl(`/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
-        if (d.t || d.th) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
+        if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
         if (d.error) $('#ce').textContent = d.error;
         if (d.model && !ai.model) ai.model = d.model;
         if (d.fallback) { ai.model = d.fallback; ai.note = `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`; toast(ai.note, 'bad'); } // แจ้งชัดว่าโมเดลที่ตอบไม่ใช่ตัวที่เลือก (เดิมโหมด Code เงียบ)

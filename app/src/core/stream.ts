@@ -6,6 +6,8 @@ export type StreamEvent = {
   model?: string;
   t?: string;
   th?: string;
+  /** โมเดลพิมพ์คำเดิมวน: ลบท้ายคำตอบออกเท่านี้ตัวอักษร แล้วคำตอบใหม่จะตามมา */
+  cut?: number;
   round?: number;
   of?: number;
   doing?: string;
@@ -76,6 +78,7 @@ export function applyEvent(a: Answer, d: StreamEvent, now = Date.now()): void {
     a.thinking += d.th;
     a.t0 ||= now;
   }
+  if (d.cut) a.content = a.content.slice(0, -d.cut);
   if (d.t) {
     if (a.t0 && !a.thinkSec) a.thinkSec = Math.max(1, Math.round((now - a.t0) / 1000));
     a.content += d.t;

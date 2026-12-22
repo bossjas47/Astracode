@@ -60,7 +60,7 @@ test('Kyber Boost system text stays identical turn after turn once a design requ
 
 test('a scheduled task sends only the previous result and the new prompt, not the whole chat (runs are a day apart so the cache is always cold)', async tt => {
   const seen = [];
-  const fm = await fakeModel((q, res, body) => { seen.push(body.messages); fm.sse(res, 'รายงานวันนี้ ' + 'ก'.repeat(9000)); });
+  const fm = await fakeModel((q, res, body) => { seen.push(body.messages); fm.sse(res, 'รายงานวันนี้ ' + Array.from({ length: 700 }, (_, i) => `ข่าวที่ ${i} `).join('')); }); // ยาวเกิน 9,000 ตัวอักษรแบบข้อความจริง (ตัวเดียวซ้ำยาว ๆ จะถูกตัดเป็นคำตอบที่วน)
   const t = await makeEnv({ K: 'k' });
   const m = addModel(t.DB, { name: 'Daily', base_url: fm.url, cost_in: 1, cost_out: 2 }); tt.after(() => fm.close());
   const { u } = await keyFor(t);

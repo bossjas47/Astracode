@@ -1545,7 +1545,7 @@ function chatWorkTick() {
   const last = chat.msgs.at(-1), len = last ? String(last.content || '').length + String(last.thinking || '').length : 0;
   if (len !== CHWORK.len) { CHWORK.len = len; CHWORK.at = now; }
   const sec = Math.floor((now - CHWORK.since) / 1000), quiet = now - CHWORK.at > 2500;
-  const what = last?.mcps?.length && quiet ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet ? (last?.content ? 'AI กำลังทำงานต่อ' : 'AI กำลังคิด') : 'AI กำลังเขียน';
+  const what = last?.mcps?.length && quiet ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด';
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(String(what).slice(0, 80))}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(chatWorkTick, 500);
@@ -1697,7 +1697,8 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.model) ai.model = d.model;
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
-      if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
+      if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
       if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
       if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }

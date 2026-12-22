@@ -17,6 +17,7 @@ import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
+import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
 import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
@@ -165,6 +166,7 @@ async function* callModelGuard(...args) {
     if (e0.ka) { yield e0; continue; } // สัญญาณว่ายังทำงาน: ไม่ใช่ข้อความ ไม่นับในการตรวจข้อความปฏิเสธ
     let e = e0;
     if (typeof e.t === 'string' && ZW_ANY.test(e.t)) { const t = stripZW(e.t); if (!t) continue; e = { ...e, t }; }
+    if (e.th && !held.length) { yield e; continue; } // ความคิดส่งต่อทันที ข้อความปฏิเสธสำเร็จรูปมาเป็นข้อความเสมอ (เดิมกักความคิดไว้จนคำตอบเริ่ม ลูกค้าเห็นจอเงียบเป็นนาที)
     if (open) {
       if (typeof e.t === 'string') head += e.t;
       if (typeof e.t === 'string' || e.th) { held.push(e); if (head.length < 48 && !e.usage) continue; }
@@ -1309,13 +1311,14 @@ export async function runChat(env, J, send, st) {
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
+  let stuckN = 0; // จำนวนครั้งที่โมเดลพิมพ์คำเดิมวนไม่หยุดแล้วเราตัดให้ตอบใหม่
   let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
   let credLeft; // เครดิตแพ็ก / เครดิต Claude ที่เหลือตอนเริ่มตอบ (บาทต้นทุน)
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
-    let part = '', partTh = '', ru = null, roundStop = '';
+    let part = '', partTh = '', ru = null, roundStop = '', stuck = -1; const out0 = out.length, loopT = stuckWatch(lastAsk), loopTh = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
     const tcs = new Map(), anthIdx = new Map();
     const fit = fitContext(studio ? system + studio.append : system, msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
@@ -1360,8 +1363,8 @@ export async function runChat(env, J, send, st) {
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
           if (Date.now() - beat > 15e3) { beat = Date.now(); await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(beat + LOCK_MS, lock).run(); }
           if ((e.t || e.th) && !ttft) ttft = Date.now() - tStart;
-          if (e.t) { lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); }
-          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); }
+          if (e.t) { lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); if ((stuck = loopT(part)) >= 0) break; }
+          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; } }
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -1373,7 +1376,7 @@ export async function runChat(env, J, send, st) {
           if (e.stop_reason) stopR = roundStop = e.stop_reason;
           if (e.raw) rawT = e.raw;
         }
-        clearTimeout(wd);
+        clearTimeout(wd); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
         if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง'; out += t; part += t; await send({ t }); }
         if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
@@ -1403,12 +1406,25 @@ export async function runChat(env, J, send, st) {
       }
     }
     if (!ru && st.gone && usage && (part || partTh)) ru = { fresh: fit.used, read: 0, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'gone' }; // กดหยุดกลางรอบที่ 2 ขึ้นไป: ผู้ให้บริการคิดเงินรอบนี้แล้วแต่ไม่ส่ง usage → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)
+    if (stuck >= 0) { // พิมพ์คำเดิมวนไม่หยุด: เอาส่วนที่ซ้ำออกจากคำตอบและจากจอ (เดิมปล่อยจนเต็มเพดานความยาว)
+      ru ||= { fresh: 0, read: fit.used, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'est' }; // ปิดสายกลางทาง ผู้ให้บริการไม่ส่งยอดมา · คิด input เป็นราคาแคช เพราะเป็นความผิดของโมเดล ไม่ใช่ของลูกค้า
+      const good = trimTail(out, part.length - (stuck >= STUCK_KEEP || stuckN >= 2 ? stuck : 0), out0, '\u2063\u2063'), cut = out.length - good.length;
+      if (cut) { out = good; part = part.slice(0, -cut); await send({ cut }); } // cut = จำนวนตัวอักษรท้ายคำตอบที่หน้าเว็บต้องลบ
+    }
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
       const L0 = usage?.long || { fresh: 0, read: 0, write: 0, out: 0 }, L = isLong(model, ru) ? { fresh: L0.fresh + ru.fresh, read: L0.read + ru.read, write: L0.write + ru.write, out: L0.out + ru.out } : L0;
       usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
+    }
+    if (stuck >= 0 && !st.gone) {
+      await event(env, 'stuck', model.id, JSON.stringify({ n: stuckN, kept: part.length, code: !!pid })).catch(() => {});
+      if (stuckN++ < 2) { // เขียนดีมายาวแล้ว = ให้เขียนต่อ · เพิ่งเริ่ม = ส่งคำขอเดิมอีกครั้ง
+        if (part.trim()) { msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: STUCK_NUDGE }]; imgs = []; aud = []; }
+        await send({ round: round + 2, of: round + 3, doing: 'ข้อความวนซ้ำ ตัดออกแล้วตอบใหม่' }); continue;
+      }
+      const t = (part.trim() ? '\n\n' : '') + stuckEnd(lastAsk); out += t; await send({ t }); break;
     }
     const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {

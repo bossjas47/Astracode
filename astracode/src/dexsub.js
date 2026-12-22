@@ -51,7 +51,7 @@ async function streamAsk(env, d, u, prompt, studio, onText = null, ref = null) {
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const line = buf.slice(0, i); buf = buf.slice(i + 2);
           if (!line.startsWith('data: ')) continue; // ': ping' keep-alive
-          try { const e = JSON.parse(line.slice(6)); if (e.t) { text += e.t; onText?.(e.t); } if (e.error) status = clip(e.error, 200); } catch { /* ไม่ใช่ JSON */ }
+          try { const e = JSON.parse(line.slice(6)); if (e.cut) text = text.slice(0, -e.cut); if (e.t) { text += e.t; onText?.(e.t); } if (e.error) status = clip(e.error, 200); } catch { /* ไม่ใช่ JSON */ }
         }
       }
     }

@@ -1107,6 +1107,7 @@ PAGES.arena = async () => {
           const line = buf.slice(0, i); buf = buf.slice(i + 2); if (!line.startsWith('data: ')) continue;
           const d = JSON.parse(line.slice(6));
           if (d.th) r.thinking = true;
+          if (d.cut) r.text = r.text.slice(0, -d.cut);
           if (d.t) { r.tf ||= Date.now(); r.text += d.t; }
           if (d.fallback) r.name = d.fallback;
           if (d.tok) r.out = d.tok.out;

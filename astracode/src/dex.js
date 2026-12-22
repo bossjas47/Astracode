@@ -224,6 +224,7 @@ export async function askModel(env, d, u, extra, draft = null) {
             if (x.done) { complete = true; billed = x.cost || 0; }
             if (x.dexTrace) trace.push(...x.dexTrace);
             if (x.chat_id) cid = x.chat_id;
+            if (x.cut) text = text.slice(0, -x.cut);
             if (x.t) { text += x.t; extra.onText?.(x.t); }
             if (x.error) status = enErr(x.error).slice(0, 200);
           } catch { /* ไม่ใช่ JSON */ }
