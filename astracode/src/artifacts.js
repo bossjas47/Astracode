@@ -2,6 +2,7 @@
 // ความปลอดภัย: หน้าที่แชร์ส่งพร้อม CSP sandbox (origin ทึบ อ่าน cookie / เรียก API ในชื่อผู้ใช้ไม่ได้) และ noindex
 import { err, esc, json, limited, planOf, rand } from './core.js';
 import { notify } from './billing.js';
+import { htmlWarning } from './edits.js';
 
 export const ART_MAX = 2e6, ART_VERS = 30, ART_SHARES = 20, ART_REPORT_OFF = 5;
 export const artPaid = plan => plan?.price > 0 && !plan.once; // แพลนทดลอง (once) และฟรีใช้ไม่ได้
@@ -61,7 +62,8 @@ export async function artifactTool(env, u, cid, a) {
     id = (await env.DB.prepare('INSERT INTO artifacts (user_id,chat_id,title,created_at,updated_at) VALUES (?,?,?,?,?) RETURNING id').bind(u.id, cid || null, title, now, now).first()).id;
     await env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, 1, html, now).run();
   }
-  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
+  const broken = htmlWarning(html); // วงเล็บ/เครื่องหมายคำพูดใน <script> ไม่ครบ = ทั้งหน้าไม่ทำงาน: บอกโมเดลให้แก้ในคำตอบเดียวกัน
+  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.${broken ? ` Warning: a syntax error keeps its script from running: ${broken}. Fix it now: call artifact with id=${id} and edits.` : ''}`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
 }
 
 const badge = '<div style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:12px system-ui,sans-serif;background:rgba(20,20,24,.82);color:#fff;padding:5px 10px;border-radius:999px;pointer-events:none">สร้างด้วย Kyber</div>';

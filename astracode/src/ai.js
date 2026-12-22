@@ -5,8 +5,10 @@ import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
+import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { isUncen, LANES, hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { CODE_IMAGE, buildKind, buildPrompt, chatPrompt, codePrompt } from './prompts.js';
+import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -680,7 +682,7 @@ export async function systemFor(env, u, base, skillIds = []) {
   return sys;
 }
 // ผลค้นเว็บแปะหน้าข้อความล่าสุด ไม่ต่อท้าย system เพราะ system ที่เปลี่ยนจะทำให้ prefix cache ของทั้งแชตหลุด
-export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date().toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
+export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
 // ค้นเว็บอัตโนมัติเมื่อคำถามดูเป็นข้อมูลสด (ข่าว ราคา อากาศ ผลแข่ง เวอร์ชันล่าสุด) · แอดมินปิดได้ที่ search_auto · shortcut: ใช้ regex ไม่เรียกโมเดลจัดประเภท ถ้าพลาดบ่อยค่อยเปลี่ยนเป็นโมเดลเล็ก
 export const FRESH = /ล่าสุด|วันนี้|ตอนนี้|เมื่อวาน|พรุ่งนี้|ข่าว|ราคา(?:ทอง|น้ำมัน|หุ้น|บิทคอยน์|ล่าสุด)|อัตราแลกเปลี่ยน|สภาพอากาศ|พยากรณ์|ผลบอล|ผลการแข่งขัน|ปัจจุบัน|\b(?:latest|today|tonight|news|current(?:ly)?|right now|this (?:week|month|year)|weather|score|release date|stock price)\b|\b202[5-9]\b/i;
 // Max ของโมเดลแบบ OpenAI: ส่ง xhigh เมื่อโมเดลมีระดับนี้ (ระดับคิดหนักสุดจริง) · ไม่มี = high เหมือนเดิม · ผู้ให้บริการไม่รับ → nearEffort ถอยให้เอง
@@ -1174,7 +1176,6 @@ export async function runChat(env, J, send, st) {
   const projIns = pid ? [projRows[1]?.instructions?.trim(), projFile && !projFile.startsWith('data:') ? `From the project file ${projRows[0]?.path || 'ASTRA.md'}:\n` + projFile.slice(0, 3000) : '', ghSkip.length ? `These ${ghSkip.length} files exist in the linked GitHub repo but are not loaded here because they are images, fonts or other binary/large files. They are NOT missing: never report them as missing, never recreate or delete them; reference them by path as usual:\n` + ghSkip.slice(0, 300).join('\n') + (ghSkip.length > 300 ? `\n…and ${ghSkip.length - 300} more` : '') : ''].filter(Boolean).join('\n\n') : '';
   // systemFor ต่อท้ายคำสั่งผู้ใช้/ความจำ/Skills หลังข้อความหลัก จึงคำนวณส่วนท้ายครั้งเดียวแล้ววางต่อจากข้อความหลักของโหมดนั้น
   const projMem = pid ? (await env.DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(pid, MEM_PATH).first().catch(() => null))?.content || '' : '';
-  const system = (pid ? SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content.slice(0, 3000) : '').join('\n')) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') : chatSystem(m, { tools: nativeTools(m) || mcpSrvs.tools.length > 0 }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (studio ? '' : chatDesignSkill(lastText))) + systemBase + (J.summary ?  `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + imgPrompt; // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
   // ต่อ Connector หลายตัว: ส่งเครื่องมือ "connectors" ตัวเดียว (list/describe/call) แทนคำอธิบายเครื่องมือทั้งหมดทุกรอบ (ประหยัดโทเคนทุกข้อความ)
   const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpMap = mcpSrvs.map, mcpTools = mcpLazy ? [lazyTool(mcpMap)] : mcpSrvs.tools; let askStop = false;
   // zip ที่แนบไว้ในแชต ([[zipref:id]] ในข้อความผู้ใช้): ให้ AI เปิดเฉพาะไฟล์ที่ต้องใช้ด้วย read_file / grep_files
@@ -1182,19 +1183,37 @@ export async function runChat(env, J, send, st) {
   let zipCache = null;
   const zipLoad = async () => zipCache ||= Object.assign({}, ...await Promise.all(zipIds.map(async id => { const o = await env.SLIPS.get(`zip/${u.id}/${id}.json`); return o ? await o.json().catch(() => ({})) : {}; })));
   const zipTools = zipIds.length ? ZIP_TOOLS : [];
-  const ws = codeRows ? codeWorkspace(codeRows) : null;
+  const ws = codeRows ? codeWorkspace(codeRows, ghSkip) : null;
   const vconf = useTools ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...zipTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...zipTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  // โมเดลทั่วไปที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js · Uncen, แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
+  const un = isUncen(m), asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = un || pid || dexRun ? '' : buildKind(asked);
+  const buildSystem = native => {
+    const own = !un && native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
+    const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
+      : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY }) : chatSystem(m, { tools: (un ? nativeTools(m) : native) || mcpSrvs.tools.length > 0 }))
+        + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (un ? (studio ? '' : chatDesignSkill(lastText)) : buildPrompt(kind, { art: have.has('artifact') }));
+    const pic = !own ? imgPrompt : pid ? imgPrompt && CODE_IMAGE : studio?.tools.includes('generate_image') ? imgPrompt : ''; // แชต: เครื่องมือ generate_image อยู่ใน chatPrompt แล้ว · Dex ที่ตั้งค่าเองไม่มีเครื่องมือนี้ ใช้บล็อก ```image
+    return main + systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + pic;
+  };
+  let system = buildSystem(useTools), sysTools = useTools;
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   // แชตธรรมดา + ขอเขียนโปรแกรม/หน้าเว็บ: ให้วางแผนสั้น ๆ ก่อนเขียน แล้วให้โค้ดครบไฟล์เดียว (โมเดลเล็กพลาดน้อยลงมาก) · ผลทดลองดู CHAT_CODE_SYS
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
-  const buildAsk = !pid && !J.agent && !J.task && CHAT_BUILD_RE.test(lastAsk);
+  const buildAsk = un && !pid && !J.agent && !J.task && CHAT_BUILD_RE.test(lastAsk); // โมเดลทั่วไปใช้ buildPrompt ท้าย system แทน (ไม่ทำ cache หลุด)
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
   const rhRedirect = !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
-  const sysNow = () => (buildAsk ? CHAT_CODE_SYS : '') + extraSys + (zipIds.length ? system + ZIP_SYS : system) + (useTools && ws ? CODE_TOOLS_NOTE : '') + (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
+  const sysNow = () => {
+    if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
+    const base = zipIds.length ? system + ZIP_SYS : system;
+    const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
+    if (un) return (buildAsk ? CHAT_CODE_SYS : '') + extraSys + base + (useTools && ws ? CODE_TOOLS_NOTE : '') + end;
+    return base + end + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
+  };
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
     const fb = await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs0?.length });
@@ -1235,32 +1254,40 @@ export async function runChat(env, J, send, st) {
   // ความคิดหลายรอบ: เมื่อโมเดลกลับมาคิดอีกหลังมีข้อความ/ขั้นตอนไปแล้ว เริ่มส่วนความคิดใหม่ (\u0001 คั่นใน thinking) และวางตัวคั่นที่มองไม่เห็น (\u2063\u2063) ในข้อความตรงจุดนั้น ให้หน้าเว็บแสดง Thinking หลายกล่องสลับกับข้อความ
   let round_ = 1; // จำนวนรอบที่โมเดลตอบ (รวมรอบอ่านไฟล์) ใช้แสดงในหน้า Code
   const maxRounds = J.agent ? AGENT_ROUNDS : J.task ? TASK_ROUNDS : TOOL_ROUNDS, inMax = J.agent ? AGENT_IN_MAX : ANSWER_IN_MAX; // โหมด Agent: ทำงานยาวได้มากรอบกว่า
-  // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ตรวจได้ไม่เกิน 2 ครั้งต่อคำตอบ กันวนไม่จบ
-  const touched = new Set(); let lastTodo = null, checks = 0;
-  const reviewNote = async round => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
-    const open0 = (lastTodo || []).some(x => x.status !== 'completed');
-    // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · ตรวจได้ไม่เกิน 3 ครั้งต่อคำตอบ
-    if ((!ws && !J.task) || (!touched.size && !open0) || checks >= 3 || st.gone || J.perm === 'plan') return '';
+  // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ให้ทำต่อตราบที่ของที่เหลือน้อยลง (งาน 8 ข้อทำทีละข้อก็จบได้ในคำตอบเดียว)
+  // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
+  const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
+  const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
+  const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
+    const open = openTodo();
+    // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · รอหน้าเว็บ (RUN / IMAGE) หรือรอผู้ใช้ตอบ = ยังไม่จบงาน ไม่ต้องตรวจ
+    if ((!ws && !J.task) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || waitsForPage(part, !!pid)) return '';
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' });
       const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files)).catch(() => null);
       if (errs?.length) probs.push('The page shows JavaScript errors when it loads: ' + errs.slice(0, 6).join(' | '));
     }
-    const open = (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
-    // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน
+    // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน, selfcheck_same = ให้แก้แล้วเหลือเท่าเดิม จึงจบ
     if (!probs.length && !open.length) { if (checks) await event(env, 'selfcheck_ok', model.id, String(checks)).catch(() => {}); return ''; }
-    await event(env, 'selfcheck', model.id, JSON.stringify({ probs: probs.length, open: open.length, n: checks + 1 })).catch(() => {});
-    checks++;
-    if (!touched.size && !probs.length) return `[Automatic check] You stopped before doing the work. Your checklist still has unfinished items:\n${open.map(x => '- ' + x).join('\n')}\nDo not just describe the next step: call the tools now and keep going until every item is done, then update the checklist and give a short summary. If an item truly cannot be done, say why in one line.`;
-    return `[Automatic check before you finish]\n${probs.length ? 'Problems found in the files you changed:\n' + probs.map(x => '- ' + x).join('\n') + '\n' : ''}${open.length ? 'Your checklist still has unfinished items:\n' + open.map(x => '- ' + x).join('\n') + '\n' : ''}Fix these now with the tools (read the exact lines first if needed), then update the checklist and give a short summary. If an item is truly not needed, say why in one line.`;
+    const n = probs.length + open.length;
+    if (n < fewest) stale = 0; else if (edits === editsAt || ++stale > 2) { await event(env, 'selfcheck_same', model.id, String(checks)).catch(() => {}); return ''; }
+    fewest = Math.min(fewest, n); editsAt = edits; checks++;
+    await event(env, 'selfcheck', model.id, JSON.stringify({ probs: probs.length, open: open.length, n: checks })).catch(() => {});
+    return checkNote(probs, open, touched.size > 0);
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
   let chatChecked = 0;
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || st.gone || chatChecked >= 2 || !part) return '';
-    const blocks = [...part.matchAll(/```([\w+-]*)[^\n]*\n([\s\S]*?)```/g)];
+    const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
     const html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1);
+    // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
+    const broken = (html && htmlWarning(html)) || blocks.map(b => b[3] && !/\.html?$/i.test(b[3]) && codeWarning(b[3], b[2])).map((w, i) => w && `${blocks[i][3]}: ${w}`).find(Boolean);
+    if (broken) {
+      chatChecked++; await event(env, 'chatcheck', model.id, 'syntax').catch(() => {});
+      return `[Automatic check] The code in your answer has a syntax error, so it will not run: ${broken}. Fix it now: one short line saying what was wrong, then the COMPLETE corrected file in one code block with the same opening line (no placeholders). This is an automatic scan: if the code is right as it is, say so in one line and do not repeat it.`;
+    }
     if (html && html.split('\n').length >= 10) {
       await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' });
       const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null);
@@ -1410,7 +1437,7 @@ export async function runChat(env, J, send, st) {
             const p0 = String(args.path || '').replace(/^\.?\//, '');
             // เขียนทับทั้งไฟล์ที่มีอยู่แล้วโดยยังไม่ได้อ่านในคำตอบนี้ = ไม่ยอม (กันทับงานเดิมของผู้ใช้) · edit_file ต้องรู้ข้อความเดิมอยู่แล้วจึงผ่านได้
             if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
-            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) touched.add(p0); }
+            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; } }
             if (r.ok && tname === 'read_file' && p0) H.read.add(p0);
           }
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
@@ -1486,8 +1513,11 @@ export async function runChat(env, J, send, st) {
         if (h) msgs.push({ role: 'user', content: /วนซ้ำ/.test(h) ? '[Kyber Harness · loop] You called the same tools with the same arguments 3 rounds in a row and nothing changed. Stop repeating: read the results above, try a different approach (another part of the file, a shorter exact old_string, or write the whole file), or explain what blocks you.' : '[Kyber Harness · same error] The same tool error happened 3 rounds in a row. Re-read the file with read_file, copy old_string exactly from it, or rewrite the whole file with write_file.' });
       }
       // รอบที่มีแต่การแก้ไฟล์และสำเร็จทุกอัน = งานเสร็จ (โมเดลเขียนสรุปมาในรอบเดียวกันแล้ว) ไม่ต้องเรียกโมเดลอีกรอบให้ผู้ใช้รอ
-      if (ws && useTools && onlyWrites && wrote && allOk) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
-        const note = await reviewNote(round); if (!note) break;
+      // รอบที่มีแต่การติ๊กรายการงานครบทุกข้อหลังแก้ไฟล์แล้ว และเขียนสรุปแล้ว (ในรอบนี้ หรือก่อนที่ระบบทักให้ปิดรายการ) = จบเช่นกัน เดิมต้องเรียกโมเดลอีกรอบเพื่อพูดว่าเสร็จซ้ำ
+      const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
+      const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
+      if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
+        const note = await reviewNote(round, part); if (!note) break;
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
       if (pyStop || askStop) break; // หน้าเว็บรัน Python / รอผู้ใช้อนุญาต แล้วส่งผลกลับเป็นข้อความถัดไป
@@ -1509,7 +1539,7 @@ export async function runChat(env, J, send, st) {
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
     }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
-      const note = round < maxRounds + 2 ? (await reviewNote(round) || await chatCheck(part, round)) : '';
+      const note = round < maxRounds + 2 ? (await reviewNote(round, part) || await chatCheck(part, round)) : '';
       if (!note) break;
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
       msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: note }]; imgs = []; aud = [];
@@ -1750,6 +1780,19 @@ export const TASK_SYS = `\n\nTASK MODE: the user handed you a whole piece of wor
 2. Do every step with your tools, updating the checklist as you go. Do not stop to ask unless something is truly impossible to decide; make sensible assumptions and say what you assumed at the end.
 3. Put every deliverable in a real file: create_file (.xlsx with live formulas, .docx, .pptx for slides, .pdf) or edit_account_file to change the user's files. Files the user attached are listed with their file_id. Use run_python for heavy calculations; files Python writes to /out/ are saved into this task's folder.
 4. Finish with a short summary: what you made (file names), key numbers, and anything the user should check.`;
+// คำตอบที่หยุดรอหน้าเว็บทำงานให้ (Code: บรรทัด RUN / IMAGE) หรือรอผู้ใช้เลือก (บล็อก ask): ยังไม่ใช่การจบงาน
+export function waitsForPage(part, code = false) {
+  const t = String(part || ''); if (/^```ask\s*$/m.test(t)) return true;
+  const bare = t.replace(/```[\s\S]*?```/g, ''); return code && (/^\s*RUN\s+\S/m.test(bare) || /^[\u2063 \t]*IMAGE[ \t]+\S.*?(?:->|→)[ \t]*\S+[ \t]*$/m.test(bare));
+}
+// ข้อความที่ระบบส่งให้โมเดลเมื่อตรวจแล้วยังเหลืองาน · เหลือแค่ปิดรายการ = ให้ติ๊กแล้วจบ ไม่ต้องอ่านไฟล์หรือสรุปซ้ำ
+export const CHECK_MAX = 12;
+export function checkNote(probs, open, edited) {
+  const items = open.map(x => '- ' + x).join('\n');
+  if (!edited && !probs.length) return `[Automatic check] You stopped before doing the work. Your checklist still has unfinished items:\n${items}\nDo not just describe the next step: call the tools now and keep going until every item is done, then update the checklist and give a short summary. If an item truly cannot be done, say why in one line.`;
+  if (!probs.length) return `[Automatic check] Your file changes are saved, but your checklist still shows these items as not completed:\n${items}\nIf they are already done, call todo_write once with every item completed and stop there: no re-reading, no second summary. If something is really left, do it now with the tools. If an item is not needed, mark it completed and say why in one line.`;
+  return `[Automatic check before you finish]\nProblems found in the files you changed:\n${probs.map(x => '- ' + x).join('\n')}\n${open.length ? 'Your checklist still has unfinished items:\n' + items + '\n' : ''}Fix what is really wrong now with the tools (read the exact lines first if needed) and finish what is left, with the checklist updated in the same turn. This is an automatic scan and it can be mistaken: if the code is right as it is, leave it and say so in one line. Never delete the user's own code just to silence it.`;
+}
 export const TOOL_ROUNDS = 40, READ_MAX = 100e3, ANSWER_IN_MAX = 1.2e6; // ANSWER_IN_MAX = input token รวมทุกรอบของคำตอบเดียว
 // หน้า Code แนบเนื้อหาไฟล์ที่เปิดอยู่และข้อความที่เลือกท้ายข้อความ ([เนื้อหาไฟล์ที่เปิดอยู่] … ถึงท้ายสุด)
 // ข้อความเก่าของผู้ใช้ในโหมด Code: ตัดรายชื่อไฟล์ทั้งโปรเจกต์ (สูงสุด 15,000 ตัวอักษร) และเนื้อหาไฟล์ที่แนบไว้ออก เหลือเฉพาะในข้อความล่าสุด

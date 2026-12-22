@@ -1,0 +1,90 @@
+// คำสั่งระบบของทุกโหมด · Uncen ต้องเหมือนเดิมทุกตัวอักษร (เจ้าของเป็นคนอนุญาตเท่านั้น) · โมเดลทั่วไปต้องพูดถึงเฉพาะเครื่องมือที่ส่งไปจริงในคำขอนั้น
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { addModel, addPlan, fakeModel, makeEnv, readSSE, sha } from './helpers.mjs';
+
+const ZIP = 'แก้ไฟล์ให้หน่อย\n\n[[file:p.zip]]\n[zip: 2 ไฟล์ข้อความ] [[zipref:0123456789abcdef]]\nproj/main.py\nproj/README.md\n[[/file]]';
+const LOCAL = { os: 'win32', folder: 'work', screen: true, mcp: [{ name: 'files', description: 'List files', parameters: { properties: { p: {} } } }] };
+// price 0 = แพลนฟรี (ไม่มี artifact) · pics = เปิดระบบสร้างรูป · code = หน้า Code · sys/codeP = คำสั่งที่แอดมินตั้งให้โมเดล · more = ข้อความถัดไปในแชตเดิม (ตรวจคำขอสุดท้าย)
+const SCENES = {
+  plain: { text: 'สวัสดี' }, free: { text: 'สวัสดี', price: 0 }, pics: { text: 'วาดรูปแมว', pics: 1 }, noTools: { text: 'สวัสดี', tools: 'off' },
+  page: { text: 'ทำหน้าเว็บขายเสื้อให้หน่อย' }, program: { text: 'เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด' }, pageThenColour: { text: 'ทำหน้าเว็บขายเสื้อให้หน่อย', more: ['เปลี่ยนสีปุ่มเป็นเขียว'] },
+  designWord: { text: 'ออกแบบตารางออกกำลังกายให้หน่อย' }, why: { text: 'ทำไมเว็บนี้เข้าไม่ได้' }, modelPrompt: { text: 'สวัสดี', sys: 'Speak like a pirate.' },
+  zip: { text: ZIP }, local: { text: 'สวัสดี', body: { local: LOCAL } }, task: { text: 'ทำรายงานยอดขาย', body: { task: true } }, tutor: { text: 'สอนเศษส่วนหน่อย', body: { tutor: true } }, dex: { text: 'check the page', body: { dex: 1 } },
+  code: { text: 'แก้ a เป็น 2', code: 1 }, codePics: { text: 'ทำเว็บให้หน่อย', code: 1, pics: 1 }, codePlan: { text: 'แก้ a เป็น 2', code: 1, body: { perm: 'plan' } }, codeNoTools: { text: 'แก้ a เป็น 2', code: 1, tools: 'off' }, code3d: { text: 'ทำฉาก 3D หมุนได้', code: 1 }, codePrompt: { text: 'แก้ a เป็น 2', code: 1, codeP: 'Use tabs.' }, codeLocal: { text: 'แก้ a เป็น 2', code: 1, body: { local: LOCAL } },
+};
+const DAY = /(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day \d{4}-\d\d-\d\d/g;
+async function capture(s, model, reply) {
+  const fm = await fakeModel(reply || ((q, res) => fm.sse(res, 'ok'))), t = await makeEnv({ K: 'k', IMGK: 'k', SLIPS: { get: async () => null, put: async () => {}, delete: async () => {}, list: async () => ({ objects: [] }) } });
+  try {
+    const m = addModel(t.DB, { ...model, base_url: fm.url });
+    t.DB.raw.prepare('UPDATE models SET cats=?, tools=?, sys_prompt=?, code_prompt=? WHERE id=?').run(model.cats || null, s.tools || 'on', s.sys || null, s.codeP || null, m.id);
+    if (s.pics) t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('image_enabled','1'),('image_key_name','IMGK')").run();
+    const plan = addPlan(t.DB, { models: [m.id], price: s.price ?? 100 }), u = await t.user();
+    t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9e8, u.id);
+    let project_id, chat_id;
+    if (s.code) { project_id = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'p', empty: true } })).data.id; await t.json(`/api/projects/${project_id}/file`, { method: 'PUT', cookie: u.cookie, body: { path: 'a.js', content: 'let a = 1\n' } }); }
+    for (const text of [s.text, ...(s.more || [])]) { const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text, project_id, chat_id, ...s.body } })); assert.ok(fm.hits.length, JSON.stringify(ev)); chat_id = ev.find(e => e.chat_id)?.chat_id ?? chat_id; }
+    const sysOf = b => b.messages.filter(x => x.role === 'system').map(x => typeof x.content === 'string' ? x.content : x.content.map(c => c.text).join('')).join('\n').replace(DAY, 'DAY'), b = fm.hits.at(-1).body;
+    return { sys: sysOf(b), first: sysOf(fm.hits[0].body), tools: (b.tools || []).map(x => x.function.name) };
+  } finally { fm.close(); }
+}
+const UNCEN = { name: 'X Uncen', cats: 'uncen' }, NORMAL = { name: 'GLM 5.4' };
+
+// ลายนิ้วมือของข้อความที่ Uncen ได้รับ · เปลี่ยนได้เมื่อเจ้าของอนุญาตเท่านั้น (รัน PRINT_PROMPTS=<โฟลเดอร์> เพื่อดูข้อความเต็ม)
+const UNCEN_SHA = {
+  plain: '29f9b07b555b9fec', free: '29f9b07b555b9fec', pics: '4b3b3b332c20ac13', noTools: 'c242fd39a25941ad',
+  page: 'bf7a3e83e9785409', program: '9b6bfa674bf9594d', pageThenColour: '29f9b07b555b9fec', designWord: 'd27081102ee19204',
+  why: '9b6bfa674bf9594d', modelPrompt: 'b91abb07aa4e032a', zip: '3f8dca44ff25cc4d', local: '8dca22a36b8e9a3c',
+  task: 'f63cc603cea67fc7', tutor: '3c18c0d42ed6b467', dex: '29f9b07b555b9fec', code: 'bd133f5ea05cfb30',
+  codePics: '9c5590c7ba51560e', codePlan: 'b0b16cf95a4fdae9', codeNoTools: '6d6e04d4dd297baf', code3d: 'b3d950c9ef3f89a7',
+  codePrompt: 'feaa882f4b8703bc', codeLocal: '04cf7d6871cbe887',
+};
+test('Uncen: the system prompt of every mode is the text the owner approved, to the letter', async () => {
+  const got = {}, dir = process.env.PRINT_PROMPTS;
+  await Promise.all(Object.entries(SCENES).map(async ([k, s]) => { const r = await capture(s, UNCEN); got[k] = (await sha(r.sys)).slice(0, 16); if (dir) { mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/uncen-${k}.txt`, r.sys); } }));
+  if (dir) { console.log(JSON.stringify(Object.fromEntries(Object.keys(SCENES).map(k => [k, got[k]])))); return; }
+  assert.deepEqual(got, UNCEN_SHA);
+});
+
+// ---------- โมเดลทั่วไป ----------
+const NAMES = ['run_python', 'create_file', 'edit_account_file', 'artifact', 'generate_image', 'save_memory', 'read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'delete_file', 'todo_write'];
+const TYPED = /SEARCH\/REPLACE|<<<<<<< SEARCH|READ path=|path=<|```remember|You have no tools|NATIVE TOOLS ARE ON/; // วิธีแบบพิมพ์ ใช้เมื่อไม่มีเครื่องมือเท่านั้น
+test('normal models: the prompt names only tools that are really sent, and never the typed way next to a tool', async () => {
+  const got = Object.fromEntries(await Promise.all(Object.entries(SCENES).map(async ([k, s]) => [k, await capture(s, NORMAL)])));
+  for (const [k, r] of Object.entries(got)) {
+    if (k === 'noTools' || k === 'codeNoTools' || k === 'local') { assert.match(r.sys, k === 'codeNoTools' ? /READ path=/ : k === 'local' ? /write each call on its own line/ : /You have no tools/, k); continue; }
+    if (k === 'codePlan') continue; // PLAN_NOTE สั่งห้ามแก้ไฟล์โดยเอ่ยชื่อทุกวิธี
+    assert.doesNotMatch(r.sys, TYPED, k);
+    for (const n of NAMES) if (new RegExp(`\\b${n}\\b`).test(r.sys.replace(/\bartifacts?\b(?! tool\b|\.\n)/g, ''))) assert.ok(r.tools.includes(n), `${k}: the prompt names ${n} but it is not sent`);
+  }
+  assert.match(got.plain.sys, /call run_python/); assert.match(got.plain.sys, /call artifact/); assert.doesNotMatch(got.free.sys, /call artifact/, 'the free plan has no artifacts');
+  assert.match(got.pics.sys, /call generate_image/); assert.doesNotMatch(got.pics.sys, /```image/); assert.doesNotMatch(got.plain.sys, /generate_image/);
+  assert.match(got.modelPrompt.sys, /Speak like a pirate/); assert.match(got.task.sys, /TASK MODE/); assert.match(got.tutor.sys, /Tutor mode is ON/); assert.match(got.zip.sys, /read_file/);
+  // OpenDex: ไม่มีหน้าเว็บเปิดอยู่ จึงไม่มีคนรัน Python หรือกดปุ่มให้
+  assert.ok(!got.dex.tools.includes('run_python') && got.dex.tools.includes('create_file')); assert.match(got.dex.sys, /not watching/); assert.doesNotMatch(got.dex.sys, /```ask|followups|About Kyber/);
+  assert.match(got.code.sys, /edit_file \(old_string copied exactly/); assert.match(got.codePics.sys, /IMAGE <detailed English description>/); assert.match(got.codePlan.sys, /PLAN MODE IS ON/); assert.match(got.code3d.sys, /Three\.js/); assert.match(got.codePrompt.sys, /Use tabs\./); assert.match(got.codeLocal.sys, /real shell in that folder/);
+  // งานสร้าง: เปิดเมื่อสั่งสร้างจริง และคงอยู่ในข้อความถัดไป (system เดิมทุกตัวอักษร = prompt cache ไม่หลุด)
+  for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, /When the user asks you to build a page/, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
+  assert.match(got.program.sys, /When the user asks you to write a program/); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, /When the user asks you to/, k);
+});
+test('normal models: a provider that refuses tools half way gets the typed instructions instead', async () => {
+  const noTools = (q, res, b) => { if (b.tools) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: 'tools are not supported by this model' } })); } res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' } }] }) + '\n\n'); res.end('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 2 } }) + '\n\ndata: [DONE]\n\n'); };
+  const chat = await capture(SCENES.plain, NORMAL, noTools), code = await capture(SCENES.code, NORMAL, noTools);
+  assert.doesNotMatch(chat.first, TYPED); assert.match(chat.sys, /You have no tools/); assert.equal(chat.tools.length, 0);
+  assert.doesNotMatch(code.first, TYPED); assert.match(code.sys, /READ path=/); assert.equal(code.tools.length, 0);
+});
+test('build rules switch on for "make me a page / a program", not because a word like design, game or UI appears', async () => {
+  const { buildKind, buildPrompt } = await import('../src/prompts.js');
+  const CASES = {
+    visual: ['ทำหน้าเว็บขายเสื้อให้หน่อย', 'สร้างเกมงูให้เล่นหน่อย', 'เขียนเว็บร้านกาแฟ มีเมนูกับแผนที่', 'ออกแบบแดชบอร์ดยอดขาย', 'ช่วยทำแอนิเมชันนกกระทุงขี่จักรยาน', 'Create an SVG-based 2D animation of a pelican riding a bicycle', 'build me a landing page for a bakery', 'Make a snake game in HTML', 'อยากได้เว็บพอร์ตโฟลิโอสวยๆ', 'ขอเกมเตตริสหน่อย', 'write a three.js scene with a rotating planet', 'สร้างแอปเครื่องคิดเลข', 'ช่วยสร้างเว็บไซต์ให้หน่อยได้ไหม แล้วบอกด้วยว่าใช้ยังไง', 'i need a dashboard for my shop', 'ทำอินโฟกราฟิกเรื่องน้ำท่วมเป็น html', 'ทำเป็นหน้าเว็บให้ที'],
+    program: ['เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด', 'เขียนฟังก์ชันเช็คเลขบัตรประชาชน', 'write a python script to rename files', 'สร้างบอท discord ตอบข้อความอัตโนมัติ', 'ช่วยเขียนโปรแกรมคิดเกรดให้หน่อย', 'Create a REST API in Go', 'เขียน SQL ดึงยอดขายรายเดือน'],
+    '': ['ทำไมเว็บนี้เข้าไม่ได้', 'ทำไมแอปเด้ง', 'ช่วยสรุปบทความนี้ให้หน่อย', 'แนะนำเกมน่าเล่นหน่อย', 'ออกแบบตารางออกกำลังกายให้หน่อย', 'ทำเว็บยังไงให้ติด google', 'design thinking คืออะไร', 'what is a UI designer?', 'how do I make a website?', 'Explain the description of the game', 'write an essay about apple farming', 'วาดรูปแมวน่ารัก', 'ทำงานที่บริษัทเกมดีไหม', 'why does my app crash', 'ขอบคุณครับ เว็บสวยมาก', 'ขอถามเรื่องเกมหน่อย', 'write a story about a girl who loves a video camera', 'เขียนอีเมลลาป่วย', 'เปรียบเทียบ UI ของสองแอปนี้', '[ผลรัน Python]\nsales total 3 สร้างเว็บ', 'อธิบายโค้ดนี้หน่อย', 'สรุปให้หน่อย\n\n[[file:a.txt]]\nสร้างหน้าเว็บขายเสื้อ\n[[/file]]'],
+  };
+  for (const [want, list] of Object.entries(CASES)) for (const t of list) assert.equal(buildKind(t), want, t);
+  assert.equal(buildKind(['ทำหน้าเว็บขายเสื้อให้หน่อย', 'แปลคำนี้เป็นอังกฤษ']), 'visual', 'an earlier request keeps the rules on'); assert.equal(buildPrompt(''), '');
+  const v = buildPrompt('visual', { art: true }), p = buildPrompt('program');
+  assert.match(v, /with the artifact tool/); assert.match(v, /Seamless loops/); assert.match(v, /Quality floor/); assert.match(buildPrompt('visual'), /```html file=/);
+  for (const x of [v, p]) assert.match(x, /never hardcode secrets/); assert.match(p, /handle errors/); assert.ok(v.length < 3500 && p.length < 1000, `${v.length} ${p.length}`);
+});

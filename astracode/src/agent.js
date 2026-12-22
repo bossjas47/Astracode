@@ -9,7 +9,7 @@ import { sendPush } from './push.js';
 import { event, getSetting, getSettings, mail, mailBox, siteUrl } from './billing.js';
 import { notifyLater } from './supply.js';
 import { FILE_LIMIT, FILES_PER_PROJECT, PATH_RE, PROJECT_LIMIT, snapshot } from './projects.js';
-import { changesOf, problemOf, syntaxWarning } from './edits.js';
+import { changesOf, codeWarning, problemOf } from './edits.js';
 
 export const AGENT_MAX_ROUNDS = 20, AGENT_MAX_IN = 1.5e6, AGENT_MAX_MS = 12 * 60e3;
 const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
@@ -70,7 +70,7 @@ export async function applyChanges(env, pid, changes, raw = false) {
     const p = raw ? '' : problemOf(c.path, c.content, cur.get(c.path)); if (p) { problems.push(`${c.path}: ${p}`); continue; }
     if (cur.get(c.path) === c.content) continue;
     writes.push({ path: c.path, content: c.content }); applied.push(c.path);
-    const w = raw ? '' : syntaxWarning(c.path, c.content); if (w) warnings.push(`${c.path}: ${w}`);
+    const w = raw ? '' : codeWarning(c.path, c.content); if (w) warnings.push(`${c.path}: ${w}`);
   }
   const sizes = new Map(cur); for (const d of dels) sizes.delete(d); for (const w of writes) sizes.set(w.path, w.content);
   if (sizes.size > FILES_PER_PROJECT || [...sizes.values()].reduce((a, b) => a + b.length, 0) > PROJECT_LIMIT) return { applied: [], problems: ['โปรเจกต์ใหญ่เกินขีดจำกัด (เกิน 1,000 ไฟล์หรือ 20MB) ไม่ได้เขียนไฟล์รอบนี้'] };
