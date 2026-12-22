@@ -95,7 +95,7 @@ async function order(a, t, film) {
   host = makeHost({ spawn }); await host.start(); await warm();
   if (mode !== 'film') form = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { env: { ...process.env, KYBER_TEST_LOG: LOG }, stdio: 'ignore' }); await wait(4000);
   if (mode !== 'film') await scripted(); const res = [];
-  if (mode === 'film') for (let i = 1; i <= +(process.env.REPS || 3); i++) for (const ver of i % 2 ? ['old', 'new'] : ['new', 'old']) { const a = await startApp(ver, `${ver}-${i}`); for (const t of TASKS) res.push(await order(a, t, true)); await a.stop(); }
+  if (mode === 'film') for (let i = 1; i <= +(process.env.REPS || 3); i++) for (const ver of i % 2 ? ['old', 'new'] : ['new', 'old']) { quiet('powershell.exe', ['-NoProfile', '-Command', '(New-Object -ComObject Shell.Application).MinimizeAll()']); const a = await startApp(ver, `${ver}-${i}`); for (const t of TASKS) res.push(await order(a, t, true)); await a.stop(); }
   else { const a = await startApp('new', 'live'); for (const t of TASKS) res.push(await order(a, t, false)); await a.stop(); }
   const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null; };
   for (const ver of ['old', 'new']) for (const t of TASKS) { const r = res.filter(x => x.app === ver && x.task === t.id); if (r.length) console.log(`LIVE SUM ${MODEL} ${ver} ${t.id}: ok ${r.filter(x => x.ok).length}/${r.length} · median ${med(r.filter(x => x.ok).map(x => x.sec))}s · calls ${med(r.map(x => x.calls))}`); }

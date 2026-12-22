@@ -795,7 +795,7 @@ async function barSend(text) {
     if (!screenOk && !await askScreen()) { bar.set({ phase: 'idle' }); return; }
     const model = settings.barModel || pickBar(await modelList()); if (!model) { barFail('ไม่มีโมเดลที่ดูหน้าจอได้ในบัญชีนี้', 'This account has no model that can see the screen.'); return; }
     host.start().catch(() => {}); post(barChat.id ? { chat_id: barChat.id, messages: [{ role: 'user', content: text }] } : { title: text.slice(0, 60), messages: [{ role: 'user', content: text }] }).then(c => { if (c.chat_id && barChat.sid === sid) barChat.id = c.chat_id; });
-    setTimeout(() => { barStarting = false; }, 3000); const look = await firstLook(); await runTask({ sid, text: text + look.text, images: look.images, model, mode: 'auto', style: 'bar', slot: 'chat', preApproved: true, maxRounds: 60, notify: false, budget: BAR_CAP, effort: 'low', verifyGate: false, review: false, memory: false }, null);
+    setTimeout(() => { barStarting = false; }, 3000); const look = await firstLook(); barLine(['think', '']); await runTask({ sid, text: text + look.text, images: look.images, model, mode: 'auto', style: 'bar', slot: 'chat', preApproved: true, maxRounds: 60, notify: false, budget: BAR_CAP, effort: 'low', verifyGate: false, review: false, memory: false }, null);
     const final = agents.get(sid)?.messages.filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content;
     if (final && barChat.id) await post({ chat_id: barChat.id, messages: [{ role: 'assistant', content: final }] });
   } catch (e) { bar.set({ phase: 'error', answer: e.message }); } finally { barStarting = false; hands.done(false); barChat.at = Date.now(); if (barSid === sid && !agents.get(sid)?.ac) barSid = null; }

@@ -43,7 +43,7 @@ app.whenReady().then(() => { fs.mkdirSync(path.join(out, 'film'), { recursive: t
   if (busy) return; busy = true;
   try {
     const w = byUrl(/bar\.html/), web = byUrl(/^https:\/\/(kyber\.hypatir\.dev|astracode\.panderx\.xyz)\//), s = w ? await w.webContents.executeJavaScript(READ).catch(() => null) : null;
-    if (web && !signed && !web.webContents.isLoading()) { signed = true; await web.webContents.session.cookies.set({ url: 'https://kyber.hypatir.dev', name: 'sid', value: process.env.KYBER_SID, httpOnly: true, secure: true, sameSite: 'lax' }); web.loadURL('https://kyber.hypatir.dev/chat').catch(() => {}); return; } // ล็อกอินบัญชีทดสอบ
+    if (web && !signed && !web.webContents.isLoading()) { signed = true; await web.webContents.session.cookies.set({ url: 'https://kyber.hypatir.dev', name: 'sid', value: process.env.KYBER_SID, httpOnly: true, secure: true, sameSite: 'lax' }); await web.webContents.executeJavaScript("try { localStorage.setItem('kyberWhatsNew', K4_WN); } catch { /* หน้าไม่มีป๊อปอัป */ }").catch(() => {}); web.loadURL('https://kyber.hypatir.dev/chat').catch(() => {}); return; } // ล็อกอินบัญชีทดสอบ
     if (!s || w.isDestroyed()) put('bar.json', { web: !!web && signed });
     else {
       const b = w.getBounds(), vis = w.isVisible(), k = screen.getPrimaryDisplay().scaleFactor, sig = JSON.stringify([s.phase, s.line, s.q, s.out, s.val, vis, b]); put('bar.json', { ...s, b, k, vis, web: !!web && signed });
