@@ -505,14 +505,15 @@ export async function kick(env, uid) {
   if (env.CHATRUN) await env.CHATRUN.get(env.CHATRUN.idFromName('dex:' + uid)).fetch('https://run/start', { method: 'POST', body: JSON.stringify({ dex_user: uid }) });
   else await drain(env, uid);
 }
+const FIRST_STEP = `NOT EXISTS (SELECT 1 FROM dex_items p WHERE p.job_id=q.job_id AND p.kind='task' AND p.id<q.id AND p.status IN ('queued','working','waiting'))`;
 export async function drain(env, uid, max = DRAIN_MAX) {
   await ensureCreative(env);
-  const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); if (!u) return 0;
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); if (!u || !await dexAllowed(env, u, await planOf(env, u))) return 0; // หมดสิทธิ์แล้ว: งานค้างในคิวรอไว้ ไม่เรียกโมเดล
   let n = 0;
   for (; n < max; n++) {
     // ขั้นในแผนทำตามลำดับ: ขั้นก่อนหน้ายังไม่จบ (รออนุมัติ รอเครื่อง หรือรองบวันใหม่) ขั้นถัดไปยังไม่เริ่ม · งานที่พักเพราะเต็มงบวันนี้ข้ามไปจนถึงเวลา
     const t = await env.DB.prepare(`UPDATE dex_items SET status='working', started_at=?1, hold_until=NULL WHERE id=(SELECT q.id FROM dex_items q WHERE q.user_id=?2 AND q.kind='task' AND q.status='queued' AND COALESCE(q.hold_until,0)<=?1
-      AND NOT EXISTS (SELECT 1 FROM dex_items p WHERE p.job_id=q.job_id AND p.kind='task' AND p.id<q.id AND p.status IN ('queued','working','waiting')) ORDER BY q.id LIMIT 1) AND status='queued' RETURNING *`).bind(Date.now(), uid).first();
+      AND ${FIRST_STEP} ORDER BY q.id LIMIT 1) AND status='queued' RETURNING *`).bind(Date.now(), uid).first();
     if (!t) break;
     await runTask(env, t, u).catch(async e => { await env.DB.prepare("UPDATE dex_items SET status='failed', report=?, done_at=? WHERE id=?").bind(clip(e.message, 300), Date.now(), t.id).run(); });
   }
@@ -582,7 +583,7 @@ async function advance(env, jid, u) {
 export async function recoverTasks(env, now = Date.now(), userOk = null) {
   await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
   const ok = userOk || (async uid => { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); return u && await dexAllowed(env, u, await planOf(env, u)) ? u : null; });
-  for (const r of (await env.DB.prepare("SELECT DISTINCT user_id FROM dex_items WHERE kind='task' AND status='queued' AND created_at<? AND COALESCE(hold_until,0)<=? LIMIT 20").bind(now - 10 * 60e3, now).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {});
+  for (const r of (await env.DB.prepare(`SELECT DISTINCT q.user_id FROM dex_items q WHERE q.kind='task' AND q.status='queued' AND q.created_at<? AND COALESCE(q.hold_until,0)<=? AND ${FIRST_STEP} LIMIT 20`).bind(now - 10 * 60e3, now).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {});
 }
 // Dex ไหนทำงานเองตามรอบ: ตั้งไว้ใน Studio ("Check on its own") = ตามนั้น · ไม่ได้ตั้ง: ตัวเฝ้าเว็บ/GitHub ทำเอง ส่วน Dex แบบแอปทำเองเฉพาะตัวที่มีเรื่องให้เฝ้า (Inbox, Release หรือกรอก Focus) และเชื่อมแอปไว้แล้ว
 // เดิม Dex แบบแอปทุกตัว (เช่น Coder, Designer) เรียกโมเดลเองวันละครั้งทั้งที่ไม่มีใครสั่ง
@@ -827,7 +828,7 @@ async function approvalOne(env, u, i) {
   const DB = env.DB;
     if (/^act:/.test(i.key)) { // เรียก API ภายนอกที่นำเข้า (เขียนข้อมูล)
       const a = await actionView(env, u.id, i.key.slice(4));
-      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); if (a?.status !== 'running') await stepUpdate(env, i.step_id, u.id, a?.status === 'done', `"${i.title}": ${a?.status === 'done' ? 'the call was made.' : 'the call was not made.'}`); return null; }
+      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), ['pending', 'expired'].includes(a?.status) ? 'Expired after one day.' : 'Decided.', i.id).run(); if (a?.status !== 'running') await stepUpdate(env, i.step_id, u.id, a?.status === 'done', `"${i.title}": ${a?.status === 'done' ? 'the call was made.' : 'the call was not made.'}`); return null; }
       return { ...cardOut(i), server: a.server, tool: a.tool, args: a.args || {}, action_id: a.id };
     }
     if (!i.approval_id) { // ขอเผยแพร่ Kyber Site จากพรีวิว
@@ -1031,7 +1032,7 @@ export async function dexApi(req, env, u, path, M) {
     if (/^act:/.test(i.key || '') && ['approve', 'discard', 'back'].includes(b.action)) { // เรียก API ที่นำเข้า: อนุมัติ = ส่งค่าที่เก็บไว้ครั้งเดียว
       if (i.status !== 'new') return err('รายการนี้ตัดสินไปแล้ว', 409);
       const r = await settleAction(env, u, i.key.slice(4), b.action === 'approve');
-      if (r.error) { if (r.status === 409) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, r.error, i.id).run(); await stepUpdate(env, i.step_id, u.id, false, `"${i.title}": ${r.error}`); } return err(r.error, r.status); }
+      if (r.error) { if (r.status === 409) await approvalOne(env, u, i); return err(r.error, r.status); } // ชนกับอีกแท็บ: ปิดการ์ดเฉพาะเมื่อคำขอจบแล้วจริง (กำลังส่งอยู่ = ให้แท็บแรกปิดเอง)
       await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, clip(r.text, 1500), i.id).run();
       await say(env, u.id, i.thread || d.id, d.id, 'note', (r.status === 'denied' ? 'Not sent: ' : r.ok ? 'Sent: ' : 'The API call failed: ') + i.title + (r.status === 'denied' ? '' : '\n' + clip(r.text, 1500)));
       await stepUpdate(env, i.step_id, u.id, !!r.ok, `${i.title}: ${r.status === 'denied' ? 'the user denied it' : clip(r.text, 600)}`);

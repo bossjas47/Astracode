@@ -679,6 +679,11 @@ const FLOWS = [
     const b = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body)), text = await page.locator('#app').innerText();
     return [!errs.length || errs.join(' | '), b.length === 2 || 'calls: ' + b.length, b[1]?.regenerate === true && !b[1]?.resume && b[1]?.model_id !== b[0]?.model_id || 'second call: ' + JSON.stringify(b[1]).slice(0, 300), /คำตอบจากตัวแทน/.test(text) || 'no answer shown'];
   }],
+  ['bugs: when a connected app was already used, a failed answer is not asked again by itself', async () => {
+    const { page, errs, calls } = await open('/chat', { chat: () => [{ chat_id: 7 }, { mcp: { server: 'Gmail', tool: 'send_email', ok: true } }, { error: 'โมเดลไม่ว่าง' }] });
+    await page.fill('#t', 'ส่งเมล'); await page.click('#go'); await page.waitForTimeout(1800);
+    const n = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').length; return [!errs.length || errs.join(' | '), n === 1 || 'asked ' + n + ' times', await page.locator('#retry').count() === 1 || 'no retry button'];
+  }],
   ['bugs: a queued message in one new chat does not leak into the next new chat', async () => {
     const { page, errs } = await open('/chat');
     const r = await page.evaluate(() => { const a = cqKey(); CQ.set(a, [{ text: 'ของแชตแรก' }]); setChatId(41); const moved = CQ.get(41)?.[0]?.text, gone = !CQ.has(a); chat = { ...chat, id: null, qk: null }; const b = cqKey(); return { moved, gone, leak: CQ.has(b), diff: a !== b }; });

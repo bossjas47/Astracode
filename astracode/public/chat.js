@@ -1570,8 +1570,9 @@ document.addEventListener('click', async e => { // แก้ไขข้อค�
   const ed = e.target.closest?.('[data-cqedit]'); if (!ed) return;
   const k = cqKey(), q = CQ.get(k) || [], i = +ed.dataset.cqedit, cur = q[i]; if (!cur) return;
   const next = await promptSheet('แก้ไขข้อความที่รอในคิว', cur.text, { title: `แก้ไขคิว ${i + 1}`, ok: 'บันทึก', type: 'textarea' }); if (next == null) return;
-  const q2 = CQ.get(k) || [], j = q2.indexOf(cur); if (j < 0) return toast('ข้อความนี้ถูกส่งไปแล้ว', '');
-  if (!String(next).trim()) { q2.splice(j, 1); if (!q2.length) CQ.delete(k); } else q2[j] = { ...cur, text: String(next).trim() };
+  const k2 = CQ.get(k)?.includes(cur) ? k : [...CQ.keys()].find(x => CQ.get(x).includes(cur)), q2 = CQ.get(k2) || [], j = q2.indexOf(cur); if (j < 0) // แชตใหม่เพิ่งได้เลขระหว่างแก้: คิวย้ายกุญแจแล้ว
+    return toast('ข้อความนี้ถูกส่งไปแล้ว', '');
+  if (!String(next).trim()) { q2.splice(j, 1); if (!q2.length) CQ.delete(k2); } else q2[j] = { ...cur, text: String(next).trim() };
   qDraw();
 });
 document.addEventListener('click', e => {
@@ -1677,7 +1678,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (quiet) renderAll(); else appendMsg(ai);
   setBusy(true); chat.ctrl = new AbortController(); if (chat.voice) { voiceReset(); vstate('think'); } const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
   const t0 = Date.now();
-  chat.runEnded = false; let started = false, streamErr = null, aborted = false, raf = 0;
+  chat.runEnded = false; let acted = false, started = false, streamErr = null, aborted = false, raf = 0;
   // พิมพ์ตัวอักษรแบบไหลลื่น: ข้อความมาเป็นก้อน ๆ แต่แสดงทีละนิดทุกเฟรม (ค้างมากก็เร่งให้ทัน) · ผู้ใช้ที่ลดการเคลื่อนไหวเห็นทันที
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let shown = 0;
   const tick = () => {
@@ -1698,6 +1699,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
       if (d.t || d.th) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
       if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
       if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
@@ -1739,14 +1741,14 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (empty && chat.msgs.at(-1) === ai) chat.msgs.pop();
   setBusy(false); renderAll();
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
-  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
+  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && !acted && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
   if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ ...redo(), model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
   if (chat.voice && !aborted) { if (streamErr || empty) voiceListen(); else voiceFeed(ai.content, true); } // โหมดเสียง: พูดส่วนที่เหลือแล้วกลับไปฟัง
   if (streamErr) showErr(streamErr, true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {
     // เดิม: ลบคำตอบทิ้งแล้วเงียบสนิท ไม่มีอะไรขึ้นเลย → ตอนนี้ลองต่อให้อัตโนมัติ 1 ครั้ง แล้วค่อยแจ้ง
-    if (started && chat.id && !resume && autoRetry < 1) { autoRetry++; showErr('โมเดลยังไม่ได้ส่งคำตอบ กำลังลองใหม่ให้อัตโนมัติ…'); return send(redo()); }
+    if (started && !acted && chat.id && !resume && autoRetry < 1) { autoRetry++; showErr('โมเดลยังไม่ได้ส่งคำตอบ กำลังลองใหม่ให้อัตโนมัติ…'); return send(redo()); }
     showErr('ไม่ได้คำตอบจากโมเดล ลองอีกครั้ง', true);
   }
   loadSide();
@@ -2477,8 +2479,9 @@ async function toCanvas(m) {
 async function openFile(id, v, live) {
   const cv = $('#canvas'); if (!cv) return;
   if (live && !cv.hidden && chat.uf && chat.uf.id !== id && !cv.classList.contains('is-file')) { /* แผงกำลังแสดงอย่างอื่น: สลับมาไฟล์ที่ AI แก้ */ }
-  await ufFlush();
+  const nav = ++ufNav; await ufFlush();
   let f; try { f = await api('/files/' + id + (v ? '?v=' + v : '')); } catch (x) { return live ? null : toast(x.message, 'bad'); }
+  if (nav !== ufNav) return; // กดเปิดไฟล์อื่นไปแล้วระหว่างรอ
   chat.uf = f; chat.art = null; chat.ufSheet = Math.min(chat.ufSheet && chat.uf?.id === id ? chat.ufSheet : 0, (f.data.sheets?.length || 1) - 1);
   cv.hidden = false; cv.classList.remove('is-art'); cv.classList.add('is-file');
   $('#cv-t').textContent = f.name;
@@ -2508,8 +2511,9 @@ function drawFile(box, live) {
 }
 // บันทึกที่ลูกค้าแก้เอง (รวมหลายช่องเป็นเวอร์ชันเดียว)
 // จำไฟล์ที่แก้ไว้ตั้งแต่ตอนแก้ (ไม่ใช่ไฟล์ที่เปิดอยู่ตอนบันทึก) · เปิดเวอร์ชันอื่นระหว่างรอ = บันทึกก่อน
-let ufT, ufJob = null; const ufSave = () => { clearTimeout(ufT); ufJob = { f: chat.uf, note: chat.ufNote || ufJob?.note || undefined }; chat.ufNote = null; ufT = setTimeout(ufFlush, 700); };
-async function ufFlush() { if (!ufJob) return; clearTimeout(ufT); const { f, note } = ufJob; ufJob = null; try { const r = await api('/files/' + f.id, { method: 'PUT', body: { data: f.data, note } }); f.ver = f.shown = r.ver; f.versions.unshift({ ver: r.ver, note: note || 'แก้โดยคุณ' }); if (chat.uf !== f) return; chat.ufSeen = f.id + ':' + r.ver; $('#cv-v').innerHTML = f.versions.map(x => `<option value="${x.ver}" ${x.ver === f.shown ? 'selected' : ''}>v${x.ver}${x.note ? ' · ' + esc(x.note.slice(0, 40)) : ''}</option>`).join(''); $('#cv-v').hidden = false; if (!document.querySelector('.uf-in,.cvb-ta,.cv-diff,.cvb.busy')) drawFile($('#cv-s')); } catch (x) { toast(x.message, 'bad'); } }
+let ufT, ufJob = null, ufBusy = null, ufNav = 0; const ufSave = () => { clearTimeout(ufT); ufJob = { f: chat.uf, note: chat.ufNote || ufJob?.note || undefined }; chat.ufNote = null; ufT = setTimeout(ufFlush, 700); };
+const ufFlush = () => ufBusy = Promise.resolve(ufBusy).then(ufPut); // บันทึกทีละครั้งตามลำดับ · เปิดไฟล์อื่นรอจนบันทึกเสร็จ
+async function ufPut() { if (!ufJob) return; clearTimeout(ufT); const { f, note } = ufJob; ufJob = null; try { const r = await api('/files/' + f.id, { method: 'PUT', body: { data: f.data, note } }); f.ver = f.shown = r.ver; f.versions.unshift({ ver: r.ver, note: note || 'แก้โดยคุณ' }); if (chat.uf !== f) return; chat.ufSeen = f.id + ':' + r.ver; $('#cv-v').innerHTML = f.versions.map(x => `<option value="${x.ver}" ${x.ver === f.shown ? 'selected' : ''}>v${x.ver}${x.note ? ' · ' + esc(x.note.slice(0, 40)) : ''}</option>`).join(''); $('#cv-v').hidden = false; if (!document.querySelector('.uf-in,.cvb-ta,.cv-diff,.cvb.busy')) drawFile($('#cv-s')); } catch (x) { toast(x.message, 'bad'); } }
 document.addEventListener('dblclick', e => {
   const td = e.target.closest?.('#cv-s td[data-r]'); if (!td || chat.uf?.shown !== chat.uf?.ver) return;
   const sh = chat.uf.data.sheets[chat.ufSheet], r = +td.dataset.r, c = +td.dataset.c, raw = sh.rows[r]?.[c] ?? '';

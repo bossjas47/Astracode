@@ -103,3 +103,28 @@ test('a team job can see the files a direct task made earlier in the same thread
   x.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,thread,files,created_at) VALUES (?,?,'task','Page','done',?,?,?)").run(x.repo, x.u.id, x.job.thread, JSON.stringify([{ name: 'index.html', key: 'k' }]), x.job.created_at - 1000);
   assert.equal((await lastThreadFiles(x.t.env, x.u.id, x.job.thread, x.job.id))?.list[0].name, 'index.html');
 });
+
+test('work that waited overnight is charged to the day it runs', async tt => {
+  const x = await setup(tt), id = await x.mk({ name: 'Coder' }), { spentToday } = await import('../src/dexcost.js');
+  x.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,cost,status,created_at,done_at) VALUES (?,?,'task','old',7,'done',?,?)").run(id, x.u.id, Date.now() - 2 * 864e5, Date.now());
+  x.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,cost,status,created_at,done_at) VALUES (?,?,'task','older',9,'done',?,?)").run(id, x.u.id, Date.now() - 3 * 864e5, Date.now() - 2 * 864e5);
+  assert.equal(await spentToday(x.t.env, id, x.u.id), 7);
+  const c = (await x.j('/api/dex/costs?period=7')).data; assert.equal(c.dexes.find(d => d.id === id).spent_today, 7);
+});
+
+test('a queue left by someone who lost access does not run', async tt => {
+  const x = await setup(tt), id = await x.mk({ name: 'Coder' }), { drain } = await import('../src/dex.js');
+  x.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,thread,created_at) VALUES (?,?,'task','t','t','queued',?,1)").run(id, x.u.id, id);
+  x.raw.prepare("UPDATE settings SET value='0' WHERE key='opendex'").run(); const n = x.seen.length;
+  const { clearCache } = await import('../src/core.js').catch(() => ({})); clearCache?.();
+  assert.equal(await drain(x.t.env, x.u.id), 0); assert.equal(x.seen.length, n);
+});
+
+test('approving the same API call from two tabs does not close the step while the call is being sent', async tt => {
+  const x = await planned(tt, ['Call the API']), step = x.steps()[0]; await x.j('/api/dex/apis');
+  x.raw.prepare("UPDATE dex_jobs SET status='running'").run(); x.raw.prepare("UPDATE dex_items SET status='waiting' WHERE id=?").run(step.id);
+  const card = x.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,key,title,status,step_id,created_at) VALUES (?,?,'card','act:a2','POST /orders','new',?,?) RETURNING id").get(x.repo, x.u.id, step.id, Date.now()).id;
+  x.raw.prepare("INSERT INTO dex_actions (id,user_id,dex_id,card_id,spec_id,rev,operation,args_hash,status,at) VALUES ('a2',?,?,?,1,1,'create','h','running',?)").run(x.u.id, x.repo, card, Date.now());
+  assert.equal((await x.j('/api/dex/item/' + card, { method: 'POST', body: { action: 'approve' } })).status, 409);
+  assert.equal(x.steps()[0].status, 'waiting');
+});
