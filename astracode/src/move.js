@@ -21,7 +21,7 @@ export async function moveSite(req, env, url, path, M, getUser) {
   if (embedded(req) && !force) return null;
   url.searchParams.delete('handoff');
   const next = safeNext(path + url.search), u = await getUser(req, env).catch(() => null);
-  if (!u) return new Response(null, { status: 301, headers: { location: `https://${nh}${next}`, 'cache-control': 'no-store' } });
+  if (!u || u.fromApp) return new Response(null, { status: 301, headers: { location: `https://${nh}${next}`, 'cache-control': 'no-store' } });
   await ensure(env);
   const t = rand(32), now = Date.now();
   await env.DB.batch([env.DB.prepare('INSERT INTO handoffs (token,user_id,expires) VALUES (?,?,?)').bind(await sha(t), u.id, now + 60e3), env.DB.prepare('DELETE FROM handoffs WHERE expires<?').bind(now)]);

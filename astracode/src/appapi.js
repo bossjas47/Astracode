@@ -5,6 +5,7 @@
 import { APP_TTL, DAY, err, getUser, ip, json, limited, openSession, rand, schemaOnce, sessionCookie, sha } from './core.js';
 import { origin } from './billing.js';
 import { safeNext } from './move.js';
+import { adoptPush } from './push.js';
 import { ensureFb } from './ai.js';
 
 export const APP_ID = 'dev.hypatir.kyber';
@@ -36,7 +37,6 @@ async function redeem(env, kind, t, bind) {
   return live ? row : null;
 }
 export const WEB_TICKET = 'x-kyber-ticket';
-const sessionRow = (env, hash) => env.DB.prepare('SELECT app, parent, ua FROM sessions WHERE token=?').bind(hash).first();
 
 // ---------- ล็อกอิน (ยังไม่มี session ของแอป) ----------
 // คำขอจากหน้าเว็บมีหัวพวกนี้เสมอ และสคริปต์ในหน้าลบออกไม่ได้
@@ -45,9 +45,9 @@ export async function appSession(req, env) {
   const b = await req.json().catch(() => null) || {}, now = Date.now(); let uid = 0, headers = NO_STORE;
   if (b.from === 'webview') {
     // ติดตั้งทับแอปเดิม (mobile/): คุกกี้ล็อกอินใน WebView ยังอยู่ แลกเป็นโทเคนให้ ผู้ใช้ไม่ต้องล็อกอินใหม่
-    // รับเฉพาะ session ที่ล็อกอินใน WebView ของ Android และเฉพาะคำขอที่ไม่ได้มาจากหน้าเว็บ (ไม่งั้น XSS จะเปลี่ยนคุกกี้ HttpOnly เป็นโทเคนที่อ่านออกได้)
-    const u = fromPage(req) ? null : await getUser(req, env), s = u && !u.viaApp && !u.banned ? await sessionRow(env, u.sid) : null;
-    if (s && !s.app && !s.parent && /; wv\)/.test(s.ua || '')) {
+    // รับเฉพาะ session ที่ล็อกอินใน WebView ของ Android และเฉพาะคำขอที่ไม่ได้มาจากหน้าเว็บ (ไม่งั้นสคริปต์แปลกปลอมในเบราว์เซอร์จะเปลี่ยนคุกกี้ HttpOnly เป็นโทเคนที่อ่านออกได้)
+    const u = fromPage(req) ? null : await getUser(req, env), s = u && !u.fromApp && !u.banned && await env.DB.prepare('SELECT ua FROM sessions WHERE token=?').bind(u.sid).first();
+    if (/; wv\)/.test(s?.ua || '')) {
       uid = u.id; headers = { ...NO_STORE, 'set-cookie': 'sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' };
       await env.DB.prepare('UPDATE sessions SET expires=MIN(expires,?) WHERE token=?').bind(now + 600e3, u.sid).run(); // เหลือ 10 นาที: เน็ตหลุดก่อนได้โทเคน ลองใหม่ได้
     }
@@ -55,6 +55,7 @@ export async function appSession(req, env) {
   if (!uid) return await limited(env, 'appsess:' + ip(req, env), 30, 900e3) ? fail('too_many', 'ลองหลายครั้งเกินไป รอ 15 นาที', 429) : fail('ticket', 'ลิงก์ล็อกอินหมดอายุหรือใช้ไปแล้ว กดล็อกอินในแอปอีกครั้ง', 401);
   const token = 'kya_' + rand(32), device = String(b.device || '').replace(/[^\p{L}\p{M}\p{N} ._+-]/gu, '').trim().slice(0, 60);
   await openSession(env, uid, req, token, APP_TTL, { app: 1, ua: 'Kyber app' + (device ? ' · ' + device : '') });
+  await sha(token).then(h => adoptPush(env, uid, h, String(b.push || ''), b.lang, b.from === 'webview')).catch(e => console.log('adopt push', e.message)); // ไม่ให้เรื่องแจ้งเตือนทำให้ล็อกอินไม่ได้
   const u = await env.DB.prepare('SELECT id, email FROM users WHERE id=?').bind(uid).first();
   return json({ token, expires: now + APP_TTL, user: u }, 200, headers);
 }
@@ -64,7 +65,7 @@ async function confirm(req, env, u) {
   const b = await req.json().catch(() => null) || {}, c = String(b.c || ''), s = String(b.s || '');
   if (!HEX64.test(c) || !/^[a-f0-9]{16,64}$/.test(s)) return fail('bad_link', 'ลิงก์ไม่ถูกต้อง กลับไปกดล็อกอินในแอปอีกครั้ง', 400);
   // ต้องเป็นปุ่มในหน้าเว็บของเราเอง: origin ตรวจแล้วใน worker.js แต่ที่นี่ต้องมีด้วย · โทเคนของแอป และหน้าเว็บที่เปิดในแอป ออกตั๋วเพิ่มไม่ได้
-  if (!req.headers.get('origin') || !['same-origin', null].includes(req.headers.get('sec-fetch-site')) || await fromApp(env, u)) return fail('forbidden', 'ยืนยันได้จากหน้าเว็บ Kyber เท่านั้น', 403);
+  if (!req.headers.get('origin') || !['same-origin', null].includes(req.headers.get('sec-fetch-site')) || u.fromApp) return fail('forbidden', 'ยืนยันได้จากหน้าเว็บ Kyber เท่านั้น', 403);
   if (await limited(env, 'appauth:' + u.id, 10, 600e3)) return fail('too_many', 'ลองหลายครั้งเกินไป รอ 10 นาที', 429);
   return json({ url: `${origin(req, env)}/app/return?t=${await issue(env, u, 'auth', c, 120e3)}&s=${s}` }, 200, NO_STORE);
 }
@@ -84,20 +85,17 @@ export async function webCookie(req, env) {
   return sessionCookie(env, row.user_id, req, { ttl: DAY, parent: row.sess });
 }
 
-// โทเคนของแอป และหน้าเว็บที่เปิดจากโทเคนนั้น เข้าหลังบ้านไม่ได้ แม้เป็นบัญชีแอดมิน (มือถือหายต้องไม่ถึงหลังบ้าน)
-export const fromApp = async (env, u) => !!(u.viaApp || (await sessionRow(env, u.sid))?.parent);
-
 // ---------- รายการอุปกรณ์ ----------
 // session ของหน้าเว็บในแอปไม่ใช่อุปกรณ์: ซ่อนไว้ใต้แอป และถือว่า "เครื่องนี้" คือแอป
-const mainOf = async (env, u) => (await sessionRow(env, u.sid))?.parent || u.sid;
+const mainOf = u => u.parent || u.sid;
 export async function sessionList(env, u) {
-  const me = await mainOf(env, u);
+  const me = mainOf(u);
   return (await env.DB.prepare('SELECT token,created_at,ua,ip,app FROM sessions WHERE user_id=? AND expires>? AND parent IS NULL ORDER BY created_at DESC').bind(u.id, Date.now()).all()).results
     .map(x => ({ id: x.token.slice(0, 16), created_at: x.created_at, ua: x.ua || '', ip: x.ip || '', current: x.token === me, ...(x.app ? { app: true } : {}) }));
 }
 // id = เครื่องเดียว · ไม่ส่ง = ทุกเครื่องยกเว้นเครื่องนี้
 export async function sessionDrop(env, u, id = null) {
-  const me = await mainOf(env, u);
+  const me = mainOf(u);
   await env.DB.prepare("DELETE FROM sessions WHERE user_id=?1 AND token NOT IN (?2,?3) AND COALESCE(parent,'')<>?2 AND (?4 IS NULL OR substr(token,1,16)=?4 OR substr(parent,1,16)=?4)").bind(u.id, me, u.sid, id).run();
 }
 // ออกจากระบบเครื่องนี้ (แอป = หน้าเว็บที่เปิดในแอปหายด้วย)
@@ -149,6 +147,8 @@ async function chat(env, u, id, q) { // หน้าล่าสุดก่อ�
 
 // ---------- กล่องรวม: ทุกอย่างที่รอผู้ใช้ตัดสิน ----------
 // รูปแบบเดียวกันทุกแหล่ง: ใครขอ (from) จะทำอะไร (action) กับอะไร (args / detail) และปุ่มแต่ละปุ่มต้องส่งอะไรไปที่ไหน (allow / deny) · allow ไม่มี = ต้องเปิดหน้านั้นดูก่อน
+// แอปคอมตัดคำสั่งที่ 1,500 ตัวและรายละเอียดที่ 3,000 ตัวโดยไม่บอก (desktop/main.js: approve, askUser) ยาวเท่าเพดานพอดี = อาจมีส่วนที่มองไม่เห็น: กดอนุญาตจากแอปไม่ได้ ต้องไปดูที่คอม
+const unseen = ({ cut, detail }) => !!cut || String(detail || '').length >= 3000 || /^รันคำสั่ง \(ใน [^\n]*\):\n\n[\s\S]{1500}$/.test(detail || '');
 const ASK_LIVE = 60e3; // แอปคอมส่งคำถามซ้ำทุก 3 วินาทีระหว่างรอ: เงียบเกินนี้ = คอมปิดหรือหลุดไปแล้ว ตอบไปก็ไม่ถึง
 async function inbox(env, u) {
   const now = Date.now(), none = () => ({ results: [] });
@@ -162,7 +162,7 @@ async function inbox(env, u) {
     ...tools.results.filter(a => !ofDex.has(a.id)).map(a => ({ id: 'tool:' + a.id, kind: 'tool', from: a.title || 'Chat', app: a.server, action: a.tool, args: parse(a.args_json), chat_id: a.chat_id, url: a.chat_id ? '/chat?id=' + a.chat_id : '/chat', at: a.created_at, expires: a.created_at + DAY,
       allow: { path: '/api/connectors/approve/' + a.id, body: { decision: 'once' } }, deny: { path: '/api/connectors/approve/' + a.id, body: { decision: 'deny' } } })),
     ...asks.results.map(r => ({ r, ask: parse(r.ask) })).filter(x => x.ask.id).map(({ r, ask }) => ({ id: `computer:${r.chat_id}:${ask.id}`, kind: 'computer', from: r.title, app: 'Kyber Desktop', action: String(ask.title || ''), detail: String(ask.detail || ''), chat_id: r.chat_id, url: '/chat?id=' + r.chat_id, at: r.updated_at, expires: null,
-      ...(ask.cut ? {} : { allow: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'yes' } } }), deny: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'no' } } })),
+      ...(unseen(ask) ? { cut: true } : { allow: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'yes' } } }), deny: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'no' } } })),
     ...dex.approvals.map(a => ({ id: 'dex:' + a.id, kind: a.publish ? 'publish' : 'dex', from: a.dex, app: a.server, action: a.tool, title: a.title, detail: a.body || '', args: a.args || {}, chat_id: null, url: '/dex?item=' + a.id, at: a.at, expires: a.publish ? null : a.at + DAY,
       allow: { path: '/api/dex/item/' + a.id, body: { action: 'approve' } }, deny: { path: '/api/dex/item/' + a.id, body: { action: 'discard' } } })),
     ...dex.jobs.map(j => ({ id: 'plan:' + j.id, kind: j.status === 'planned' ? 'plan' : 'cap', from: j.dex, app: 'OpenDex', action: j.title, chat_id: null, url: `/dex?id=${j.thread}`, at: j.created_at, expires: null, deny: { path: '/api/dex/job/' + j.id, body: { action: 'stop' } } })), // แผนและงบ: ต้องเปิดดูขั้นตอนกับค่าใช้จ่ายก่อนเริ่ม

@@ -10,7 +10,7 @@ const OLD_APP = 'Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36
 const sha256 = async (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** แอป (โค้ดจริง) ต่อกับ Worker (โค้ดจริง) · jar = คุกกี้ที่แอปเดิมทิ้งไว้ใน WebView */
-async function setup(o: { jar?: string; upgrade?: boolean } = {}) {
+async function setup(o: { jar?: string; upgrade?: boolean; push?: string } = {}) {
   const t = await makeEnv({ PUBLIC_URL: BASE }), kept = new Map<string, string>(), opened: string[] = [], sent: { path: string; cookies: boolean }[] = [];
   let online = true, now = Date.now();
   const at = (path: string, init: RequestInit) => t.worker.default.fetch(new Request(BASE + path, init), t.env, t.ctx) as Promise<Response>;
@@ -21,7 +21,7 @@ async function setup(o: { jar?: string; upgrade?: boolean } = {}) {
     if (cookies && res.headers.get('set-cookie')?.startsWith('sid=;')) o.jar = '';
     return res;
   };
-  const device: Device = { fetch, sha256, random: n => randomBytes(n).toString('hex'), name: 'Pixel 9', upgrade: o.upgrade ?? true, now: () => now, open: async u => { opened.push(u); },
+  const device: Device = { fetch, sha256, random: n => randomBytes(n).toString('hex'), name: 'Pixel 9', upgrade: o.upgrade ?? true, lang: 'th', push: async () => { if (o.push === undefined) throw new Error('no Google services'); return o.push; }, now: () => now, open: async u => { opened.push(u); },
     store: { get: async k => kept.get(k) ?? null, set: async (k, v) => { kept.set(k, v); }, del: async k => { kept.delete(k); } } };
   const user = await t.user({ email: 'mint@example.com' }) as { id: number; cookie: string };
   /** ผู้ใช้กดยืนยันในเบราว์เซอร์ที่ล็อกอินอยู่ */
@@ -64,6 +64,14 @@ test('ติดตั้งทับแอปเดิม: เข้าใช้
   x.net(true); app = x.app(); await app.start(); assert.equal(app.state.at, 'in'); assert.equal(x.jar(), '', 'คุกกี้เดิมถูกล้าง');
   assert.equal((await app.api<{ email: string }>('/api/me')).email, 'mint@example.com');
   await app.logout(); assert.equal(x.kept.has('login'), false); app = x.app(); await app.start(); assert.equal(app.state.at, 'out', 'ออกจากระบบแล้วต้องไม่ย้ายกลับมาเอง');
+});
+
+test('ย้ายจากแอปเดิมที่เปิดแจ้งเตือนไว้: การลงทะเบียนเดิมผูกกับการล็อกอินใหม่ ออกจากระบบแล้วใช้ไม่ได้อีก', async () => {
+  const phone = 'f'.repeat(140), x = await setup({ push: phone }), row = () => x.t.DB.raw.prepare('SELECT f.app, f.lang, (SELECT COUNT(*) FROM sessions s WHERE s.token=f.sess) live FROM fcm_tokens f WHERE f.token=?').get(phone);
+  x.setJar(x.user.cookie); x.t.DB.raw.prepare('UPDATE sessions SET ua=? WHERE user_id=?').run(OLD_APP, x.user.id);
+  await x.at('/api/push/fcm', { method: 'POST', headers: { cookie: x.user.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ token: phone }) });
+  const app = x.app(); await app.start(); assert.equal(app.state.at, 'in'); assert.deepEqual({ ...row() }, { app: 2, lang: 'th', live: 1 });
+  await app.logout(); assert.equal(row()!.live, 0);
 });
 
 test('เครื่องที่ไม่เคยมีแอปเดิม: ไม่ส่งคุกกี้เลย · ออกจากระบบได้แม้ไม่มีเน็ต', async () => {

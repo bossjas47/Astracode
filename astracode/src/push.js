@@ -56,8 +56,11 @@ async function fcmAuth(sa) {
 }
 // ข้อความหนึ่งอันต่อเครื่อง · แอปเดิม: notification + data.url เหมือนที่เคยส่ง (ระบบแสดงเอง) เพิ่มแค่ชนิดกับเลขแชตใน data
 // แอปใหม่: data ล้วนตามรูปแบบที่ expo-notifications แสดงเอง (NotificationData.kt: title, message, body, channelId, tag) จึงมีปุ่ม แยกช่องตามชนิด และแทนอันเก่าของแชตเดิมได้
+// แอปใหม่ไม่แสดงเนื้อหางานบนหน้าจอล็อก: ข้อความที่ผู้เรียกไม่ได้เขียนไว้ให้แอป (msg.en/th) อาจมีคำตอบ คำสั่ง หรืออีเมลลูกค้า (แจ้งเตือนแอดมิน) จึงใช้คำกลาง ๆ แทน
+const QUIET = { chat_done: ['Tap to read it', 'แตะเพื่ออ่าน'], job_done: ['Tap to see the result', 'แตะเพื่อดูผล'], needs_you: ['Tap to see what it wants to do', 'แตะเพื่อดูว่าจะทำอะไร'], admin: ['Open the admin area on the web', 'เปิดหลังบ้านในเว็บ'] };
 export function fcmMessage({ token, app, lang }, msg) {
-  const [title, body] = msg[lang === 'th' ? 'th' : 'en'] || [msg.title, msg.body], url = String(msg.url || '/'), T = String(title || 'Kyber').slice(0, 80), B = String(body || '').slice(0, 300);
+  const th = lang === 'th', url = String(msg.url || '/'), quiet = app === 2 && QUIET[/^\/admin\b/.test(url) ? 'admin' : msg.kind];
+  const [title, body] = msg[th ? 'th' : 'en'] || [msg.title, quiet ? quiet[+th] : msg.body], T = String(title || 'Kyber').slice(0, 80), B = String(body || '').slice(0, 300);
   const extra = { ...(msg.kind ? { kind: msg.kind } : {}), ...(msg.chat_id ? { chat_id: String(msg.chat_id) } : {}) };
   if (app !== 2) return { token, notification: { title: T, body: B }, data: { url, ...extra }, android: { priority: 'HIGH' } };
   return { token, data: { title: T, message: B, body: JSON.stringify({ url, ...extra }), channelId: msg.kind || 'general', ...(msg.kind === 'needs_you' ? { categoryId: 'needs_you' } : {}), ...(msg.chat_id ? { tag: 'chat:' + msg.chat_id } : {}) }, android: { priority: 'HIGH', ttl: '86400s' } };
@@ -75,6 +78,15 @@ async function sendFcm(env, userId, msg, appOnly = false) {
     else if (r) console.log('fcm', r.status, (await r.text().catch(() => '')).slice(0, 200));
   }));
   return n;
+}
+
+const FCM_TOKEN = /^[\w:.-]{50,400}$/;
+// เพิ่งล็อกอินด้วยแอปใหม่: แถวที่แอปเดิมเคยลงทะเบียนไม่ผูกกับ session ปล่อยไว้แล้วเครื่องนี้ได้แจ้งเตือนต่อแม้ออกจากระบบหรือถูกยกเลิกจากเครื่องอื่น
+// รู้โทเคนของเครื่อง: ของบัญชีเดิม = ผูกกับ session ใหม่ · ของคนก่อนหน้า = ลบ (แอปขออนุญาตเจ้าของใหม่เอง) · ย้ายมาแต่อ่านโทเคนไม่ได้ = ลบของแอปเดิมทั้งบัญชี เครื่องอื่นที่ยังใช้แอปเดิมลงทะเบียนใหม่เองตอนเปิด
+export async function adoptPush(env, uid, sess, token, lang, moved) {
+  await ensure(env);
+  if (FCM_TOKEN.test(token)) await env.DB.batch([env.DB.prepare('UPDATE fcm_tokens SET app=2, sess=?, lang=? WHERE token=? AND user_id=?').bind(sess, lang === 'th' ? 'th' : 'en', token, uid), env.DB.prepare('DELETE FROM fcm_tokens WHERE token=? AND user_id<>?').bind(token, uid)]);
+  else if (moved) await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND app IS NULL').bind(uid).run();
 }
 
 // ---------- แจ้งเฉพาะแอปใหม่ (เว็บและแอปเดิมได้เท่าเดิม) · ไม่ throw ----------
@@ -118,7 +130,7 @@ export async function pushApi(req, env, u, path) {
   if (path === '/api/push/key') return json({ key: (await vapid(env)).pub });
   if (path === '/api/push/test' && req.method === 'POST') { const n = await sendPush(env, u.id, { title: 'Kyber', body: 'ทดสอบแจ้งเตือน: ใช้ได้แล้ว', url: '/account' }); return n ? json({ ok: true, n }) : err('ส่งไม่ถึงอุปกรณ์ไหนเลย ลองปิดแล้วเปิดแจ้งเตือนใหม่', 502); }
   if (path === '/api/push/fcm') { // แอป Android ลงทะเบียน/ถอนโทเคนของเครื่อง
-    const b = await req.json().catch(() => ({})), tk = String(b.token || ''); if (!/^[\w:.-]{50,400}$/.test(tk)) return err('token ไม่ถูกต้อง');
+    const b = await req.json().catch(() => ({})), tk = String(b.token || ''); if (!FCM_TOKEN.test(tk)) return err('token ไม่ถูกต้อง');
     if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
     if (req.method !== 'POST') return err('not found', 404);
     // ลงทะเบียนด้วยโทเคนของแอปใหม่ = แอปใหม่ (ติดตั้งทับแอปเดิมแล้วโทเคน FCM มักเป็นตัวเดิม จึงต้องเปลี่ยนแถวเดิมด้วย)

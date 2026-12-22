@@ -24,7 +24,7 @@ import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
-import { appApi, appSession, assetLinks, fromApp, sessionDrop, sessionEnd, sessionList } from './appapi.js';
+import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
 const pubCache = new Map();
@@ -318,7 +318,8 @@ export async function route(req, env, ctx, url, path, M) {
       const [u, maint] = await Promise.all([getUser(req, env), getSetting(env, 'maintenance')]); // อ่านพร้อมกัน: ประหยัดหนึ่งรอบไป-กลับทุกคำขอ
       if (!u || u.banned) return err('กรุณาเข้าสู่ระบบ', 401);
       if (u.role !== 'admin' && !['/api/me', '/api/logout'].includes(path) && maint === '1') return json({ error: 'ระบบปิดปรับปรุงชั่วคราว', maintenance: true }, 503);
-      if (path.startsWith('/api/admin') && await fromApp(env, u)) return err('forbidden', 403);
+      // สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, API key, 2FA · LINE อยู่ใน oauth) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
+      if (u.fromApp && (/^\/api\/(passkey\/|2fa\/|setup-cmd$)/.test(path) || (path === '/api/keys' && M === 'POST'))) return json({ error: 'เพื่อความปลอดภัย ทำรายการนี้ในเบราว์เซอร์ที่ kyber.hypatir.dev', code: 'use_browser' }, 403);
       const ap = await appApi(req, env, u, path, M, url); if (ap) return ap;
       const extra = await userRoutes(req, env, ctx, url, path, M, u); if (extra) return extra;
       const art = await artApi(req, env, u, path, M, url); if (art) return art;

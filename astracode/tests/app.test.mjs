@@ -115,6 +115,25 @@ test('revoking takes effect on the next request: token, its web pages and its no
   t.DB.raw.prepare('UPDATE users SET banned=1 WHERE id=?').run(u.id); assert.equal((await t.json('/api/me', as(a.token))).status, 401, 'banned');
 });
 
+test('nothing made from the app outlives it, and an admin account has no admin power there', async () => {
+  const t = await makeEnv({ PUBLIC_URL: 'https://kyber.hypatir.dev', LINE_CHANNEL_ID: 'cid', LINE_CHANNEL_SECRET: 'sec' }), u = await t.user({ role: 'admin' }), other = await t.user(), raw = t.DB.raw, id = o => raw.prepare('SELECT * FROM users WHERE id=?').get(o.id);
+  raw.prepare('UPDATE users SET balance=100').run(); const pay = raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,kind,status,created_at) VALUES (?,0,349,'s','topup','approved',?) RETURNING id").get(other.id, Date.now()).id;
+  const token = await login(t, u), web = { cookie: (await openWeb(t, token)).cookie }, post = (p, o, body = {}) => t.json(p, { method: 'POST', ...o, body }), LASTING = ['/api/passkey/register-options', '/api/passkey/register', '/api/keys', '/api/setup-cmd', '/api/2fa/setup', '/api/2fa/enable', '/api/2fa/disable'];
+  const real = globalThis.fetch; globalThis.fetch = async (x, o) => /oauth2\/v2\.1\/token/.test(String(x)) ? Response.json({ id_token: 'x' }) : /oauth2\/v2\.1\/verify/.test(String(x)) ? Response.json({ sub: 'Uthief' }) : real(x, o);
+  try {
+    for (const o of [as(token), web]) {
+      const old = await t.call('/chat', o); assert.equal(old.status, 301, 'the old domain treats it as logged out: no ticket for a normal web session'); assert.ok(!/handoff/.test(old.headers.get('location')));
+      for (const p of LASTING) { const r = await post(p, o); assert.equal(r.status, 403, p); assert.equal(r.data.code, 'use_browser', p); }
+      assert.equal((await t.json('/api/keys', o)).status, 200, 'looking is fine'); for (const p of ['/api/receipt/' + pay, `/api/img/${other.id}/a.png`]) assert.equal((await t.json(p, o)).status, 404, p);
+      assert.equal((await post('/api/me/delete', o, { confirm: u.email })).status, 400); assert.equal(id(u).banned, 0, 'an admin account still cannot be deleted');
+    }
+    await t.call('/api/oauth/line/callback?code=c&state=st', { cookie: `oauth=st..; ${web.cookie}` }); assert.equal(id(u).line_id, null, 'a page in the app does not link LINE');
+  } finally { globalThis.fetch = real; }
+  assert.equal(n(t, 'SELECT COUNT(*) n FROM sessions WHERE user_id=? AND app IS NULL AND parent IS NULL', u.id), 1, 'only the browser login from the start');
+  const now = Date.now(); raw.prepare('UPDATE sessions SET admin_ok=? WHERE token=?').run(now + DAY, await hashOf(u)); // เว็บปกติทำได้เหมือนเดิม
+  assert.match((await t.call('/chat', u)).headers.get('location'), /handoff/); assert.equal((await post('/api/passkey/register-options', { cookie: u.cookie })).status, 200); assert.match((await post('/api/keys', { cookie: u.cookie }, { name: 'x' })).data.key, /^sk-astra-/); assert.equal((await t.json('/api/receipt/' + pay, { cookie: u.cookie })).status, 200);
+});
+
 test('one user cannot revoke the session of another', async () => {
   const t = await makeEnv(), a = await t.user(), b = await t.user(), token = await login(t, a), id = (await sha(token)).slice(0, 16);
   await t.json('/api/sessions/' + id, { method: 'DELETE', cookie: b.cookie }); await t.json('/api/sessions', { method: 'DELETE', cookie: b.cookie });
@@ -313,12 +332,31 @@ test('push: the old app gets what it always got; the new app gets kind, chat and
     await sendPush(t.env, u.id, { title: 'งานเสร็จแล้ว', body: 'สรุป', url: '/chat?id=9', kind: 'job_done', chat_id: 9 });
     const old = F.sent.find(m => m.token === OLD), neu = F.sent.find(m => m.token === NEW);
     assert.deepEqual(old, { token: OLD, notification: { title: 'งานเสร็จแล้ว', body: 'สรุป' }, data: { url: '/chat?id=9', kind: 'job_done', chat_id: '9' }, android: { priority: 'HIGH' } });
-    assert.equal(neu.notification, undefined, 'data only: the app draws it, so it can add buttons and replace an old one'); assert.deepEqual([neu.data.title, neu.data.message, neu.data.channelId, neu.data.tag], ['งานเสร็จแล้ว', 'สรุป', 'job_done', 'chat:9']); assert.deepEqual(JSON.parse(neu.data.body), { url: '/chat?id=9', kind: 'job_done', chat_id: '9' });
+    assert.equal(neu.notification, undefined, 'data only: the app draws it, so it can add buttons and replace an old one'); assert.deepEqual([neu.data.title, neu.data.message, neu.data.channelId, neu.data.tag], ['งานเสร็จแล้ว', 'แตะเพื่อดูผล', 'job_done', 'chat:9']); assert.deepEqual(JSON.parse(neu.data.body), { url: '/chat?id=9', kind: 'job_done', chat_id: '9' });
     assert.ok(Object.values(neu.data).every(v => typeof v === 'string'), 'FCM data must be strings');
     F.sent.length = 0; await pushApp(t.env, u.id, { kind: 'needs_you', chat_id: 9, url: '/chat?id=9', en: ['EN', 'e'], th: ['TH', 'ท'] }); assert.deepEqual(F.sent.map(m => [m.token, m.data.title, m.data.categoryId]), [[NEW, 'TH', 'needs_you']], 'only the new app');
     await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: OLD } }); assert.equal(t.DB.raw.prepare('SELECT app FROM fcm_tokens WHERE token=?').get(OLD).app, 2, 'installed over the old app with the same Firebase token');
     const b = await t.user(); await t.json('/api/push/fcm', { method: 'DELETE', cookie: b.cookie, body: { token: NEW } }); assert.equal(n(t, 'SELECT COUNT(*) n FROM fcm_tokens WHERE token=?', NEW), 1, 'another user cannot remove it');
   } finally { F.restore(); }
+});
+
+test('a phone moved from the old app: its old push registration follows the new login and dies with it', async () => {
+  const { sendPush } = await import('../src/push.js'), setup = async () => { const t = await makeEnv(), F = await fcm(t), a = await t.user(); t.DB.raw.prepare('UPDATE sessions SET ua=? WHERE user_id=?').run(WV, a.id); await t.json('/api/push/fcm', { method: 'POST', cookie: a.cookie, body: { token: OLD } }); return { t, F, a, got: async u => { F.sent.length = 0; await sendPush(t.env, u.id, { title: 'x', body: 'y' }); return F.sent.length; }, move: more => t.json('/api/app/session', { method: 'POST', cookie: a.cookie, body: { from: 'webview', ...more } }) }; };
+  for (const more of [{ push: OLD, lang: 'th' }, {}]) { // แอปรู้โทเคนของเครื่อง · แอปอ่านโทเคนไม่ได้
+    const { t, F, a, got, move } = await setup(); try {
+      const token = (await move(more)).data.token; assert.equal(await got(a), more.push ? 1 : 0, 'still on after the move when the phone is known');
+      await t.json('/api/logout', { method: 'POST', ...as(token) }); assert.equal(await got(a), 0, 'logged out: nothing more on this phone');
+    } finally { F.restore(); }
+  }
+  const { t, F, a, got } = await setup(); try { // ล็อกอินเดิมหมดอายุไปแล้ว แล้วอีกคนล็อกอินบนเครื่องเดียวกัน
+    const b = await t.user(), r = await redeem(t, { t: await ticketOf(t, b), v: V, push: OLD }); assert.equal(r.status, 200); assert.equal(await got(a), 0, 'the previous owner of the phone'); assert.equal(await got(b), 0, 'and the new one is asked by the app first');
+  } finally { F.restore(); }
+});
+
+test('the lock screen of the new app shows no answers, prompts or customer data unless a caller wrote the text for it', async () => {
+  const { fcmMessage } = await import('../src/push.js'), body = 'ข้อความลับ a@b.co', of = (m, r = { token: NEW, app: 2, lang: 'th' }) => JSON.stringify(fcmMessage(r, { title: 'T', body, url: '/chat', ...m }));
+  for (const m of [{ kind: 'job_done' }, { kind: 'needs_you' }, { kind: 'chat_done' }, { url: '/admin?tab=payments' }]) { assert.ok(!of(m).includes('ลับ'), JSON.stringify(m)); assert.ok(of(m, { token: OLD, app: null }).includes('ลับ'), 'the old app is unchanged'); }
+  assert.ok(of({ kind: 'limit' }).includes('ลับ')); assert.ok(of({}).includes('ลับ'), 'plan and news messages are written for this');
 });
 
 test('chat_done: sent once when nobody read the end, never for a stopped answer, never with chat text', async () => {
@@ -352,9 +390,10 @@ test('the Agent on the computer asks: phones hear it once per question, and long
   try {
     t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now()); t.DB.raw.prepare('UPDATE users SET balance=10 WHERE id=?').run(u.id);
     await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: NEW } }); const push = async ask => { const r = await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { chat_id: c, running: true, ...(ask ? { ask } : {}) } }); assert.equal(r.status, 200, JSON.stringify(r.data)); await Promise.all(t.ctx.pending); return r.data; };
-    const q = { id: 1, title: 'รันคำสั่ง', detail: 'echo "x"\n'.repeat(2000), allowAll: true }; await push(q); await push(q); await push(q); assert.equal(F.sent.length, 1, 'the computer repeats the question every 3 seconds'); assert.equal(F.sent[0].data.channelId, 'needs_you'); assert.ok(!/echo/.test(JSON.stringify(F.sent[0])));
+    const q = { id: 1, title: 'รันคำสั่ง', detail: 'รันคำสั่ง (ใน C:\\work):\n\n' + 'echo "x"\n'.repeat(150), allowAll: true }; await push(q); await push(q); await push(q); assert.equal(F.sent.length, 1, 'the computer repeats the question every 3 seconds'); assert.equal(F.sent[0].data.channelId, 'needs_you'); assert.ok(!/echo/.test(JSON.stringify(F.sent[0])));
     const box = (await t.json('/api/app/inbox', as(token))).data; assert.equal(box.count, 1); assert.equal(box.items[0].detail, q.detail, 'the whole command is visible');
     await t.json(box.items[0].allow.path, { method: 'POST', ...as(token), body: box.items[0].allow.body }); assert.deepEqual((await push(q)).answer, { id: 1, v: 'yes' }); await push(); await push({ ...q, id: 2, detail: 'rm x' }); assert.equal(F.sent.length, 2, 'a new question is announced');
+    for (const detail of ['รันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'z'.repeat(3000)]) { await push({ id: 9, title: 'x', detail }); const [i] = (await t.json('/api/app/inbox', as(token))).data.items; assert.equal(i.allow, undefined, 'the desktop app cuts at this length without saying so'); assert.equal(i.cut, true); assert.ok(i.deny); }
     await push({ id: 3, title: 'รันคำสั่ง', detail: 'x'.repeat(30000) + 'rm -rf /', allowAll: true }); const cut = (await t.json('/api/app/inbox', as(token))).data.items[0], web = (await t.json('/api/remote/' + c, { cookie: u.cookie })).data.ask;
     assert.match(cut.detail, /ยังมีอีก 10008 ตัวอักษร/); assert.equal(cut.allow, undefined, 'cannot approve what is not shown'); assert.ok(cut.deny); assert.match(web.detail, /ยังมีอีก 10008/); assert.equal(web.allowAll, false);
   } finally { F.restore(); }

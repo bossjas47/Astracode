@@ -39,17 +39,20 @@ const version = () => (sh('dumpsys package ' + PKG).match(/versionCode=(\d+)/) |
 // ---------- แอปเดิม ----------
 adb('install', oldApk); step('ติดตั้งแอปเดิมจากหน้าดาวน์โหลดจริง', { versionCode: version() });
 sh(`am start -W -n ${PKG}/.MainActivity`);
-await until('แอปเดิมล็อกอิน', () => seen().some(r => r.from === 'webview' && r.path === '/api/me' && r.status === 200 && r.cookie)); await sleep(6000); shot('1-old-app');
-step('แอปเดิมล็อกอินอยู่ (คุกกี้อยู่ใน WebView)');
-sh('input keyevent KEYCODE_HOME'); await sleep(35e3); // WebView เขียนคุกกี้ลงเครื่องทุก 30 วินาที
+await until('แอปเดิมล็อกอิน', () => seen().some(r => r.from === 'webview' && r.path === '/api/me' && r.status === 200 && r.cookie));
+// WebView เขียนคุกกี้ลงเครื่องราว 30 วินาทีหลังได้มา และ Android หยุดแอปที่พับไว้: ต้องเปิดค้างไว้จนเห็นคุกกี้ในไฟล์ (ผู้ใช้จริงล็อกอินมานานแล้ว ผ่านจุดนี้ไปแล้ว)
+const jar = () => { try { return sh(`sqlite3 $(ls -d /data/data/${PKG}/app_webview/Default/Cookies /data/data/${PKG}/app_webview/Cookies 2>/dev/null | head -1) "SELECT name || ' httponly=' || is_httponly || ' secure=' || is_secure FROM cookies WHERE host_key LIKE '%${HOST}%'"`).trim(); } catch (e) { return ''; } }; // ชื่อกับชนิดเท่านั้น ไม่อ่านค่า
+await until('คุกกี้ของแอปเดิมลงเครื่อง', () => /^sid /m.test(jar()), 90e3); shot('1-old-app');
+step('แอปเดิมล็อกอินอยู่ คุกกี้อยู่ในที่เก็บของ WebView', { cookie: jar() });
+sh('input keyevent KEYCODE_HOME'); await sleep(3000);
 
 // ---------- ติดตั้งทับ ----------
-adb('install', '-r', newApk); step('ติดตั้งแอปใหม่ทับได้ (กุญแจเซ็นเดียวกัน เลขรุ่นสูงกว่า)', { versionCode: version() });
+adb('install', '-r', newApk); step('ติดตั้งแอปใหม่ทับได้ (กุญแจเซ็นเดียวกัน เลขรุ่นสูงกว่า)', { versionCode: version(), cookie: jar() });
 adb('logcat', '-c'); let mark = Date.now(); const launch = () => sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`); launch();
 await until('แอปใหม่รู้ผลการล็อกอิน', () => states().at(-1)); const moved = states().at(-1).state;
 const asked = seen().filter(r => r.at >= mark && r.path === '/api/app/session');
-if (moved !== 'in') { shot('2-upgraded'); throw new Error('ย้ายการล็อกอินไม่สำเร็จ ' + JSON.stringify({ moved, asked })); }
-const who = await see(/^Logged in as /); shot('2-upgraded'); step('เปิดแอปใหม่ครั้งแรก: เข้าบัญชีเดิมได้เลย ไม่ต้องล็อกอิน', { asked, screen: who.text });
+if (moved !== 'in') { shot('2-upgraded'); throw new Error('ย้ายการล็อกอินไม่สำเร็จ ' + JSON.stringify({ moved, asked, cookie: jar() })); }
+const who = await see(/^Logged in as /); shot('2-upgraded'); await sleep(1500); step('เปิดแอปใหม่ครั้งแรก: เข้าบัญชีเดิมได้เลย ไม่ต้องล็อกอิน', { asked, screen: who.text });
 sh('am force-stop ' + PKG); adb('logcat', '-c'); mark = Date.now(); launch(); await until('เปิดซ้ำ', () => states().at(-1)?.state === 'in'); step('ปิดแล้วเปิดใหม่: ยังล็อกอินอยู่ ไม่ถามเซิร์ฟเวอร์ซ้ำ', { asked: seen().filter(r => r.at >= mark && r.path === '/api/app/session').length });
 
 // ---------- ล็อกอินผ่านเบราว์เซอร์ แล้วกลับเข้าแอปทาง App Links ----------

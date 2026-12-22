@@ -358,7 +358,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/me/delete' && M === 'POST') { // ลบบัญชี: ต้องพิมพ์อีเมลยืนยัน
     const b = await req.json();
-    if (u.role === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
+    if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
     await creditsInit(env); await ensureImgTable(env); // ให้ตารางสิทธิ์รีเซ็ตและตารางรูปมีอยู่ก่อนลบ
     const c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
@@ -793,7 +793,7 @@ export async function oauth(req, env, url, path) {
   // อีเมลจาก LINE ไม่มีสถานะ "ยืนยันแล้ว": ใช้ตั้งบัญชีใหม่ได้ แต่ห้ามใช้ผูกเข้าบัญชีเดิม (กันคนตั้งอีเมลคนอื่นใน LINE แล้วยึดบัญชี)
   const col = who === 'google' ? 'google_id' : 'line_id', email = info.email && (who === 'line' || info.email_verified) ? String(info.email).toLowerCase() : null, verified = who === 'google' && !!email;
   let u = await env.DB.prepare(`SELECT * FROM users WHERE ${col}=?`).bind(info.sub).first();
-  const cur = !u && !back && who === 'line' && await getUser(req, env).catch(() => null); // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
+  let cur = !u && !back && who === 'line' && await getUser(req, env).catch(() => null); if (cur?.fromApp) cur = null; // หน้าเว็บในแอปเพิ่มทางล็อกอินไม่ได้ // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
   if (cur && !cur[col] && !cur.banned) { await env.DB.prepare(`UPDATE users SET ${col}=? WHERE id=?`).bind(info.sub, cur.id).run(); return Response.redirect(`${base}/account#sec-security`, 302); }
   if (!u && email) {
     const ex = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(email).first();

@@ -8,7 +8,7 @@ export type User = { id: number; email: string };
 export type State = { at: 'loading' } | { at: 'out'; error?: string } | { at: 'in'; user: User };
 /** ที่เก็บที่เข้ารหัสของเครื่อง */
 export type Store = { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; del(key: string): Promise<void> };
-export type Device = { fetch: Fetch; store: Store; random(bytes: number): string; sha256(text: string): Promise<string>; open(url: string): Promise<unknown>; name: string; /** เครื่องนี้อาจเคยมีแอปเดิม (Android) */ upgrade: boolean; now?(): number };
+export type Device = { fetch: Fetch; store: Store; random(bytes: number): string; sha256(text: string): Promise<string>; open(url: string): Promise<unknown>; name: string; /** เครื่องนี้อาจเคยมีแอปเดิม (Android) */ upgrade: boolean; /** ภาษาของเครื่อง */ lang: 'en' | 'th'; /** โทเคนแจ้งเตือนของเครื่อง (อ่านไม่ได้ = null) */ push(): Promise<string | null>; now?(): number };
 
 const LOGIN = 'login', PENDING = 'pending', MOVED = 'moved', PENDING_MS = 15 * 60e3;
 type Login = { token: string; user: User };
@@ -46,13 +46,19 @@ export class Session {
       if (saved?.token) { this.token = saved.token; return this.set({ at: 'in', user: saved.user }); }
       if (!this.device.upgrade || await this.device.store.get(MOVED)) return this.set({ at: 'out' });
       try {
-        await this.accept(await call<Login>(this.device.fetch, '/api/app/session', { body: { from: 'webview', device: this.device.name }, cookies: true }));
+        await this.accept(await call<Login>(this.device.fetch, '/api/app/session', { body: { from: 'webview', ...await this.about() }, cookies: true }));
       } catch (e) {
         // เซิร์ฟเวอร์ตอบว่าไม่มีอะไรให้ย้าย = ไม่ต้องถามอีก · เน็ตไม่มีหรือเซิร์ฟเวอร์ล่ม = ลองใหม่ตอนเปิดแอปครั้งหน้า
         if (e instanceof ApiError && e.status === 401) await this.device.store.set(MOVED, '1');
         this.set({ at: 'out' });
       }
     })().finally(() => { this.busy = null; });
+  }
+
+  /** บอกเซิร์ฟเวอร์ว่าเครื่องไหนล็อกอิน · โทเคนแจ้งเตือนใช้ผูกของที่แอปเดิมลงทะเบียนไว้กับการล็อกอินนี้ ออกจากระบบแล้วเครื่องนี้จะได้ไม่ได้รับแจ้งเตือนต่อ */
+  private async about(): Promise<{ device: string; lang: string; push?: string }> {
+    const push = await this.device.push().catch(() => null);
+    return { device: this.device.name, lang: this.device.lang, ...(push ? { push } : {}) };
   }
 
   private async accept({ token, user }: Login): Promise<void> {
@@ -75,7 +81,7 @@ export class Session {
     if (!got || !pending || got.s !== pending.s || (this.device.now ?? Date.now)() - pending.at > PENDING_MS) return false;
     await this.device.store.del(PENDING); // ตั๋วใช้ได้ครั้งเดียว ลิงก์เดิมที่ระบบส่งมาซ้ำต้องไม่ทำให้ขึ้นข้อผิดพลาดทับการล็อกอินที่สำเร็จแล้ว
     try {
-      await this.accept(await call<Login>(this.device.fetch, '/api/app/session', { body: { t: got.t, v: pending.v, device: this.device.name } }));
+      await this.accept(await call<Login>(this.device.fetch, '/api/app/session', { body: { t: got.t, v: pending.v, ...await this.about() } }));
     } catch (e) {
       this.set({ at: 'out', error: e instanceof ApiError ? e.code : 'unknown' });
     }

@@ -157,22 +157,25 @@ export const unlimit = (env, key) => env.DB.prepare('DELETE FROM rate WHERE key=
 
 // แอปมือถือ 2.0: session อยู่ในตารางเดียวกับเว็บ (เห็นและยกเลิกได้ในรายการอุปกรณ์) แต่ส่งเป็น Authorization: Bearer kya_… · ใช้งานอยู่ = ต่ออายุ (เขียนไม่เกินวันละครั้ง)
 export const APP_TTL = 90 * DAY, APP_BEARER = /^Bearer (kya_[a-f0-9]{64})$/;
+// fromApp = โทเคนของแอป หรือหน้าเว็บที่เปิดในแอป (parent) · มีสิทธิ์เท่าผู้ใช้ทั่วไปเสมอ แม้เป็นบัญชีแอดมินหรือทีมงาน: มือถือหายต้องไม่ถึงข้อมูลลูกค้า · staff = ตำแหน่งจริง
+const asApp = (u, more) => Object.assign(u, { fromApp: true, ...more, ...(u.role === 'user' ? {} : { staff: u.role, role: 'user' }) });
 async function appUser(env, token) {
   const h = await sha(token), now = Date.now();
   const u = await env.DB.prepare('SELECT u.*, s.expires sess_exp FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.app=1 AND s.expires>?').bind(h, now).first();
   if (!u) return null;
   const { sess_exp, ...user } = u;
   if (sess_exp < now + APP_TTL - DAY) await env.DB.prepare('UPDATE sessions SET expires=? WHERE token=?').bind(now + APP_TTL, h).run(); // UPDATE เท่านั้น: ถูกยกเลิกไปพร้อมกันก็ไม่ฟื้น
-  return Object.assign(user, { sid: h, viaApp: true });
+  return asApp(user, { sid: h, viaApp: true });
 }
 export async function getUser(req, env) {
   const app = (req.headers.get('authorization') || '').match(APP_BEARER)?.[1];
   if (app) return appUser(env, app); // มีโทเคนของแอป = ไม่ดูคุกกี้เลย
   const sid = (req.headers.get('cookie') || '').match(/(?:^|;\s*)sid=([a-f0-9]+)/)?.[1];
   if (!sid) return null;
-  const u = await env.DB.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?').bind(await sha(sid), Date.now()).first();
-  if (u) u.sid = await sha(sid);
-  return u;
+  const h = await sha(sid), u = await env.DB.prepare('SELECT u.*, s.parent sess_parent FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?').bind(h, Date.now()).first();
+  if (!u) return null;
+  const { sess_parent: parent, ...user } = u; user.sid = h;
+  return parent ? asApp(user, { parent }) : user;
 }
 // IP ที่เก็บเป็นแบบหยาบ (IPv4 ตัดท้าย 2 ชุด · IPv6 เหลือ 3 ชุดแรก) เพื่อให้ผู้ใช้เห็นว่าเข้าจากที่ไหน โดยไม่เก็บ IP เต็ม
 export const coarseIp = a => !a || a === 'local' ? '' : a.includes(':') ? a.split(':').slice(0, 3).join(':') + '::' : a.split('.').slice(0, 2).join('.') + '.x.x';

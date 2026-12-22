@@ -34,7 +34,7 @@ jobs:
       # สาขางาน: โค้ดแอปไม่เปลี่ยนก็ใช้ APK เดิม (แก้แค่สคริปต์วัดหรือเทสต์ไม่ต้องรอ build ใหม่) · main ต้อง build ใหม่ทุกครั้งเพราะเลขรุ่นต้องเพิ่ม
       - uses: actions/cache@v4
         id: apk
-        with: { path: apk, key: "apk-${{ matrix.abi }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'dev' }}-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package-lock.json') }}" }
+        with: { path: apk, key: "apk-${{ matrix.abi }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'dev' }}-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package.json', 'app/package-lock.json') }}" }
       - uses: actions/setup-java@v4
         if: steps.apk.outputs.cache-hit != 'true'
         with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: app/package-lock.json }
@@ -142,7 +142,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: actions/cache@v4
         id: app
-        with: { path: app/out, key: "ios-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package-lock.json') }}" }
+        with: { path: app/out, key: "ios-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package.json', 'app/package-lock.json') }}" }
       - run: npm ci --no-audit --no-fund
         if: steps.app.outputs.cache-hit != 'true'
       - name: Prebuild and pods
