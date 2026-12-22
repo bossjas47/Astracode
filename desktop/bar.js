@@ -20,7 +20,9 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
   let st = { phase: 'idle', line: ['', ''], answer: '', ask: null, question: null };
   let queue = Promise.resolve(), lang = 'en';
   const live = () => win && !win.isDestroyed(), send = (ch, d) => { if (live()) win.webContents.send(ch, d); };
-  const set = d => { st = { ...st, ...d }; send('bar:state', st); };
+  // โปรแกรมอื่นที่ตั้งอยู่บนสุดเหมือนกันบังปุ่มหยุด/อนุญาตได้: ยกแถบขึ้นบนสุดระหว่างทำงาน
+  let raised = 0; const raise = now => { if (!live() || !win.isVisible() || (!now && Date.now() - raised < 400)) return; raised = Date.now(); win.moveTop?.(); };
+  const set = d => { st = { ...st, ...d }; send('bar:state', st); if (st.phase === 'work') raise(); };
   const place = () => { if (!live()) return; const b = barBounds(screen.getPrimaryDisplay().workArea, height, getPos()); moving = Date.now(); win.setBounds(b); };
   const open = () => {
     if (live()) return ready;
@@ -51,7 +53,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
   // ถามทีละข้อ: ทีม AI หลายตัวขอพร้อมกันได้
   const askUser = (q, signal) => { const p = queue.then(() => askOne(q, signal)); queue = p.catch(() => {}); return p; };
   const askOne = async (q, signal) => {
-    if (signal?.aborted) return 'no'; await show(); if (!live()) return 'no'; win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop?.(); // โปรแกรมอื่นที่อยู่บนสุดเหมือนกันอาจบังปุ่มอนุญาตอยู่
+    if (signal?.aborted) return 'no'; await show(); if (!live()) return 'no'; raise(true);
     return new Promise(ok => { ask = ok; signal?.addEventListener('abort', () => { if (ask === ok) answer('no'); }, { once: true }); set({ phase: 'ask', ask: { kind: q.kind, what: q.what, en: q.en || '', text: q.text || '', all: !!q.all, at: Date.now() } }); });
   };
   const close = () => { answer('no'); const w = win; win = ready = null; keys = false; prev = null; if (w && !w.isDestroyed()) w.destroy(); };

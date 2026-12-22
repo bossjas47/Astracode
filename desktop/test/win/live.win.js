@@ -59,7 +59,7 @@ async function writerProbe() {
     ['thai wait 4s', () => hands.run([open, { action: 'wait', ms: 4000 }, { action: 'type', text: th }])],
     ['thai slow 25ms', async () => { await hands.run([open]); await wait(1500); await slow(th, 25); }],
     ['thai enter apart', async () => { await hands.run([open]); await host.text('บรรทัดแรกต้องไม่หาย'); await wait(600); await shot('apart-1'); await host.text('\n'); await wait(600); await shot('apart-2'); await host.text('บรรทัดสอง'); }],
-  ]) { await clean(); const t0 = Date.now(); await f(); const ms = Date.now() - t0; await wait(300); await shot(n.replace(/ /g, '-')); console.log(`SCRIPT writer ${n} ${ms}ms → ${await copy()}`); }
+  ]) { await clean(); const t0 = Date.now(); await f(); const ms = Date.now() - t0; await wait(300); await shot(n.replace(/ /g, '-')); console.log(`SCRIPT writer ${n} focus ${JSON.stringify(await host.focus().catch(() => null))} ${ms}ms → ${await copy()}`); }
   await clean(); const p = path.join(docs, 'doi.docx'), r = await hands.run([open, { action: 'type', text: 'หนึ่ง\nสอง' }, { action: 'key', keys: 'ctrl+shift+s' }, { action: 'type', text: p }, { action: 'key', keys: 'enter' }]); console.log('SCRIPT writer save', r.log.join(' | '), '· front', r.front, '→', JSON.stringify(docxText(p))); await shot('save-1');
   const q = await hands.run([{ action: 'key', keys: 'ctrl+home' }, { action: 'type', text: 'หัวเรื่อง\n' }, { action: 'key', keys: 'ctrl+s' }, { action: 'wait', ms: 1200 }]); await shot('save-2'); console.log('SCRIPT writer save again', q.log.join(' | '), '· front', q.front, '→', JSON.stringify(docxText(p))); await wait(3000); console.log('SCRIPT writer save again +3s →', JSON.stringify(docxText(p)));
 }
@@ -77,7 +77,7 @@ async function order(a, t, film) {
   let t0, end = 0;
   if (a.ver === 'new') {
     await host.text(t.text); await wait(700); t0 = Date.now(); await host.call('keys', '13'); await wait(800);
-    while (Date.now() - t0 < 240e3) { const b = bar(); if (b.phase === 'ask' && b.yes) { d.asked++; console.log(`  [${t.id}] ถาม: ${b.q}`); await wait(700); await press(t.say || 'yes'); await wait(900); } if (['done', 'error', 'idle'].includes(b.phase)) { d.answer = b.out || ''; end = readLog(path.join(out, 'film.jsonl')).map(l => JSON.parse(l)).findLast(x => x.phase === b.phase)?.t || Date.now(); break; } await wait(100); }
+    while (Date.now() - t0 < 240e3) { const b = bar(); if (b.phase === 'ask' && b.yes) { d.asked++; console.log(`  [${t.id}] ถาม: ${b.q}`); await wait(700); await press(t.say || 'yes'); await wait(900); } if (['done', 'error', 'idle'].includes(b.phase)) { d.answer = b.out || ''; end = readLog(path.join(out, 'film.jsonl')).map(l => JSON.parse(l)).findLast(x => x.phase === b.phase && x.t > t0)?.t || Date.now(); break; } await wait(100); }
     if (!end) { await press('stop'); await wait(2000); }
   } else {
     const id = ++cmdId; t0 = Date.now(); fs.writeFileSync(path.join(out, 'cmd.json'), JSON.stringify({ id, run: { text: t.text, model: MODEL, mode: 'auto', slot: 'chat', effort: 'low', maxRounds: 60, verifyGate: false, review: false, memory: false, notify: false } }));

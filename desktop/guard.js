@@ -33,6 +33,8 @@ function ofName(name, type) {
   for (const [k, re] of NAMES) if (re.test(n)) return k;
   return null;
 }
+// โปรแกรมเขียนเอกสาร ตาราง และโค้ด: ปุ่ม Delete คือลบตัวอักษร ไม่ใช่ลบไฟล์
+const WRITERS = /^(?:soffice(?:\.bin)?|winword|excel|powerpnt|wps|et|wpp|notepad(?:\+\+)?|wordpad|onenote|code|cursor|sublime_text|photoshop|illustrator|figma|blender|premiere|canva)$/i;
 // act = [ชนิด, ...ค่า] · el = ของที่อยู่ใต้จุดที่จะคลิก · focus = ช่องที่กำลังพิมพ์ · said = ที่ AI บอกเองว่าเป็นเรื่องสำคัญ
 // คืน null = ทำได้เลย · { kind, what } = ต้องถามก่อน
 // คำอธิบายสองภาษา: what (ไทย) ใช้ในหน้าต่างถามและมือถือ · en ใช้ในแถบสั่งงานเมื่อผู้ใช้เลือกอังกฤษ
@@ -55,9 +57,9 @@ function riskOf(act, { el = null, focus = null, said = null } = {}) {
     return told ? hit(told, `พิมพ์ข้อความนี้${t}`, `Type this${e}`) : null;
   }
   if (k === 'KEY') {
-    const keys = String(r[0] ?? '').toLowerCase().replace(/\s/g, ''), editing = ['Edit', 'Document', 'ComboBox'].includes(focus?.type), press = kind => hit(kind, `กดปุ่ม ${keys}${t}`, `Press ${keys}${e}`);
+    const keys = String(r[0] ?? '').toLowerCase().replace(/\s/g, ''), editing = ['Edit', 'Document', 'ComboBox'].includes(focus?.type) || WRITERS.test(focus?.app || ''), press = kind => hit(kind, `กดปุ่ม ${keys}${t}`, `Press ${keys}${e}`);
     if (/^(?:ctrl\+|control\+)?(?:enter|return)$/.test(keys) && chatty(focus) && !SEARCHY.test(focus?.name || '')) return hit('send', `กด Enter เพื่อส่ง${t}`, `Press Enter to send${e}`);
-    if (/(?:^|\+)(?:delete|del)$/.test(keys) && (/shift\+/.test(keys) || !editing)) return press('delete');
+    if (/(?:^|\+)(?:delete|del)$/.test(keys) && !editing) return press('delete'); // ลบตัวอักษรในเอกสารไม่ต้องถาม (กด ctrl+z ได้) · ลบไฟล์/อีเมลในรายการต้องถาม
     if (/^(?:enter|return|space)$/.test(keys)) { const n = ofName(focus?.name, focus?.type); if (n && ['Button', 'MenuItem', 'SplitButton'].includes(focus.type)) return hit(n, `กด "${focus.name}"${t}`, `Press "${focus.name}"${e}`); }
     if (/^(?:win|meta|super)\+(?:r|x|l)$/.test(keys)) return hit('system', `กด ${keys} (เปิดช่องรันคำสั่งของ Windows)`, `Press ${keys} (opens a Windows command box)`);
     return told ? press(told) : null;
