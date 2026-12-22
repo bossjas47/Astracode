@@ -708,8 +708,8 @@ const ADMIN = {
 มีอะไรใหม่: Deep research, ทีม Agent ในโหมด Code และระบบสร้างภาพที่ AI ช่วยเขียน prompt ให้</textarea>
         <input name="button" maxlength="40" placeholder="ข้อความปุ่ม (ลิงก์ไปหน้าแพลน · เว้นว่าง = ไม่มีปุ่ม)" value="ดูแพลน">
         <div class="row"><button type="button" class="btn out sm" id="bct">ส่งทดสอบให้ฉัน</button><button type="button" class="btn red sm" id="bca">ส่งถึงทุกคน</button></div></form></section>
-      <section class="panel"><div class="ph"><h2>สำรองข้อมูล (R2)</h2><span><button class="btn out sm" id="bkv">ตรวจไฟล์ล่าสุด</button> <button class="btn out sm" id="bk">Back up now</button></span></div><div id="bkr"></div>
-        <p class="muted">ระบบสำรองอัตโนมัติทุกวันตี 3 (ต้องตั้ง Cron Trigger) เก็บ 14 ชุดล่าสุด</p>
+      <section class="panel"><div class="ph"><h2>สำรองข้อมูล (R2)</h2><span><button class="btn out sm" id="bkv">ตรวจไฟล์ล่าสุด</button> <button class="btn out sm" id="bk">สำรองตอนนี้</button></span></div><div id="bkr"></div>
+        <p class="muted">สำรองเองทุกวันตี 3 แล้วอ่านไฟล์กลับมาตรวจทุกครั้ง พลาดรอบไหนลองใหม่เองทุก 6 ชั่วโมง เก็บ 14 ชุดล่าสุด (ต้องตั้ง Cron Trigger)</p>
         ${backups.error ? `<p class="warn">${esc(backups.error)}</p>` : backups.length ? backups.map(b => `<div class="row" style="padding:6px 0;border-top:1px solid var(--steel)"><span>${when(b.at)}</span><span class="muted">${compact(b.size)}B</span><span style="flex:1"></span><a href="/api/admin/backups/${esc(b.key)}" download>ดาวน์โหลด</a></div>`).join('') : '<p class="muted">ยังไม่มีไฟล์สำรอง</p>'}</section>
 
       <section class="panel"><div class="ph"><h2>ความพร้อมของระบบ</h2></div><div class="envs">
@@ -735,7 +735,7 @@ const ADMIN = {
     $('#af').onsubmit = e => { e.preventDefault(); save({ ...Object.fromEntries(new FormData(e.target)), agent_pack_enabled: e.target.agent_pack_enabled.checked ? '1' : '0', reset_buy_on: e.target.reset_buy_on.checked ? '1' : '0', video_enabled: e.target.video_enabled.checked ? '1' : '0', rh_enabled: e.target.rh_enabled.checked ? '1' : '0' }, $('#as')); };
     $('#atest').onclick = async () => { try { await api('/admin/notify-test', { method: 'POST' }); $('#as').textContent = '✓ ส่งแล้ว ตรวจใน Discord/LINE'; } catch (x) { toast(x.message, 'bad'); } };
     $('#bkv').onclick = async e => { e.target.disabled = true; try { const v = await api('/admin/backups/verify', { method: 'POST' }); $('#bkr').innerHTML = v.error ? `<p class="warn">${esc(v.error)}</p>` : `<p class="${v.ok ? 'ok' : 'warn'}">${v.ok ? '✓ อ่านได้ครบ' : 'ไม่มีตารางในฐานข้อมูลตอนนี้: ' + esc(v.missing.join(', '))} · ${v.tables.length} ตาราง · ${v.tables.reduce((a, x) => a + x.backup, 0)} แถว · ${when(+new Date(v.at))}</p>${v.note ? `<p class="muted">${esc(v.note)}</p>` : ''}`; } catch (x) { toast(x.message, 'bad'); } e.target.disabled = false; };
-    $('#bk').onclick = async e => { e.target.disabled = true; try { await api('/admin/backups', { method: 'POST' }); reload(); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; } };
+    $('#bk').onclick = async e => { e.target.disabled = true; $('#bkr').innerHTML = '<p class="muted">กำลังสำรอง ใช้เวลาไม่กี่นาที อย่าเพิ่งปิดหน้านี้</p>'; try { await api('/admin/backups', { method: 'POST' }); reload(); } catch (x) { toast(x.message, 'bad'); $('#bkr').innerHTML = ''; e.target.disabled = false; } };
   },
   async models(box, reload) {
     await editors('models', box, reload);

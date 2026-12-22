@@ -8,6 +8,7 @@ import { cronSchedules } from './schedules.js';
 import { remindClaudeCredits } from './credits.js';
 import { trialOffers } from './trial.js';
 import { lapsedReminders, renewLink } from './renew.js';
+import { backupCron } from './backup.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -122,13 +123,6 @@ export async function cron(env) {
     await notify(env, `🧾 มีสลิปค้างรออนุมัติ ${pend.n} รายการ (เก่าสุด ${Math.round((now - pend.first) / 3600e3)} ชม.) · หน้าแอดมิน → ชำระเงิน`);
     await DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('pend_alert_at',?)").bind(String(now)).run();
   }
-  // 4) สำรองข้อมูลวันละครั้ง (ตี 3 เวลาไทย) เก็บ 14 ชุด
-  if (env.SLIPS && new Date(now + BKK).getUTCHours() === 3) await step('backup', async () => { try { await backup(env); } catch (e) { await notify(env, '⚠️ สำรองข้อมูลรายวันล้มเหลว: ' + String(e.message).slice(0, 200)); throw e; } });
-  // 4.2) ไม่มีไฟล์สำรองใหม่เกิน 2 วัน (cron ไม่รัน / R2 มีปัญหา): เตือนแอดมินวันละครั้ง
-  if (env.SLIPS) await step('backup-stale', async () => {
-    const last = (await env.SLIPS.list({ prefix: 'backup/' })).objects.reduce((a, o) => Math.max(a, +new Date(o.uploaded)), 0);
-    if (now - last > 2 * DAY && now - (+(await getSetting(env, 'backup_alert_at')) || 0) > DAY) { await notify(env, `🗄️ ไม่มีไฟล์สำรองข้อมูลใหม่มา ${last ? Math.floor((now - last) / DAY) + ' วัน' : 'เลย'} · หลังบ้าน → ระบบ → Back up now`); await DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('backup_alert_at',?)").bind(String(now)).run(); }
-  });
   // 4.3) สรุปการใช้รายเดือนทางอีเมล: วันที่ 1 ตั้งแต่ 10 โมง (เวลาไทย) ทีละ 40 คนต่อชั่วโมง จำคนล่าสุดไว้ไม่ส่งซ้ำ
   await step('digest', () => monthlyDigest(env, now));
   await step('schedules', () => cronSchedules(env, now));
@@ -146,6 +140,7 @@ export async function cron(env) {
   await step('share-files', () => cleanShared(env, now)); // ไฟล์ที่แชร์จากแอปอื่น (ไม่ต้องล็อกอิน) ที่ไม่มีใครเปิด: ลบหลัง 1 วัน
   await DB.batch([DB.prepare('DELETE FROM rate WHERE reset<?').bind(now), DB.prepare('DELETE FROM tokens WHERE expires<?').bind(now), DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now), DB.prepare('DELETE FROM events WHERE created_at<?').bind(now - 90 * DAY), DB.prepare('DELETE FROM api_log WHERE created_at<?').bind(now - 30 * DAY),
     DB.prepare('DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE deleted_at<?)').bind(now - 30 * DAY), DB.prepare('DELETE FROM chats WHERE deleted_at<?').bind(now - 30 * DAY)]); // ถังขยะเก็บ 30 วัน
+  if (env.SLIPS) await step('backup', () => backupCron(env, now)); // สำรองข้อมูล ตี 3 · ไว้ท้ายสุด: งานใหญ่ ถ้าเกินเพดานของ Worker จะไม่พางานอื่นล้ม
   return log;
 }
 // ยิงข้อความสั้นๆ ไปโมเดลที่ไม่มีทั้งการใช้งานและ error ในชั่วโมงที่ผ่านมา · ล้มเหลว = บันทึก error (เข้าตัวตัดวงจร/หน้าสถานะ/แจ้งเตือนแอดมิน)
@@ -179,17 +174,6 @@ export async function cleanImages(env) { // รูปในแชตเก็บ
     if (!l.truncated) break; cursor = l.cursor;
   }
 }
-export async function backup(env) {
-  // shortcut: ทั้งชุดเป็นไฟล์ JSON ก้อนเดียวในหน่วยความจำ (Worker ~128MB) ถ้าตารางใหญ่ถึงหลายสิบ MB ให้แยกไฟล์ต่อตาราง/แบ่งหน้า · api_log/events ข้าม (ล้างเองทุก 30/90 วัน)
-  const tables = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('sessions','rate','tokens','_cf_KV','chat_images','slip_blobs','file_versions','api_log','events')").all()).results.map(x => x.name), data = {};
-  for (const t of tables) data[t] = (await env.DB.prepare(`SELECT * FROM "${t}"`).all()).results;
-  const key = `backup/${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-  await env.SLIPS.put(key, JSON.stringify(data), { httpMetadata: { contentType: 'application/json' } });
-  const old = (await env.SLIPS.list({ prefix: 'backup/' })).objects.sort((a, b) => a.key < b.key ? 1 : -1).slice(14);
-  if (old.length) await env.SLIPS.delete(old.map(o => o.key));
-  return key;
-}
-
 export async function monthlyDigest(env, now = Date.now(), batch = 40) {
   const t = new Date(now + BKK); if (t.getUTCDate() !== 1 || t.getUTCHours() < 10) return 0;
   const start = Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1) - BKK, end = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - BKK, month = new Date(start + BKK).toISOString().slice(0, 7);
@@ -205,17 +189,6 @@ export async function monthlyDigest(env, now = Date.now(), batch = 40) {
     await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('digest_cursor',?)").bind(month + ':' + u.id).run();
   }
   return users.length;
-}
-
-// ตรวจไฟล์สำรองล่าสุด: อ่าน JSON ได้ไหม มีตารางครบไหม จำนวนแถวใกล้เคียงฐานข้อมูลจริงไหม (ไม่กู้คืน ไม่เขียนอะไร)
-export async function verifyBackup(env) {
-  if (!env.SLIPS) return { ok: false, error: 'ไม่ได้ผูก R2' };
-  const last = (await env.SLIPS.list({ prefix: 'backup/' })).objects.sort((a, b) => a.key < b.key ? 1 : -1)[0]; if (!last) return { ok: false, error: 'ยังไม่มีไฟล์สำรอง' };
-  let data; try { data = await (await env.SLIPS.get(last.key)).json(); } catch (e) { return { ok: false, key: last.key, error: 'อ่านไฟล์ไม่ได้: ' + e.message }; }
-  const tables = [];
-  for (const [t, rows] of Object.entries(data)) { const live = (await env.DB.prepare(`SELECT COUNT(*) n FROM "${t}"`).first().catch(() => null))?.n; tables.push({ table: t, backup: rows.length, live: live ?? null }); }
-  const missing = tables.filter(x => x.live === null).map(x => x.table), short = tables.filter(x => x.live != null && x.backup > x.live).map(x => x.table);
-  return { ok: !missing.length, key: last.key, at: last.uploaded, size: last.size, tables, missing, note: short.length ? 'ตารางที่ไฟล์สำรองมีแถวมากกว่าตอนนี้ (มีการลบหลังสำรอง): ' + short.join(', ') : '' };
 }
 
 // ---------- หน้าสถานะระบบ ----------

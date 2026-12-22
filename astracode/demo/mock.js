@@ -191,7 +191,7 @@
       if ((r = path.match(/^\/api\/admin\/posts(?:\/(\d+))?$/))) { if (M === 'GET') return res(S.posts); if (M === 'DELETE') S.posts = S.posts.filter(p => p.id !== +r[1]); else if (M === 'POST') S.posts.unshift({ ...body, id: Date.now(), created_at: now() }); else Object.assign(S.posts.find(p => p.id === +r[1]), body); return res({ ok: true }); }
       if (path === '/api/admin/audit') return res([{ admin_email: S.email, action: 'update settings', detail: '["promptpay_id"]', created_at: now() - 3600e3 }]);
       if (path === '/api/admin/events') return res([{ kind: 'error', model: 'Claude Sonnet 5.5', detail: 'HTTP 529 overloaded', created_at: now() - 5 * 3600e3 }]);
-      if (path === '/api/admin/backups') return M === 'POST' ? res({ ok: true }) : res([{ key: 'backup/2026-11-12T03-00-00-000Z.json', size: 184320, at: now() - 5 * 3600e3 }]);
+      if (path === '/api/admin/backups') return M === 'POST' ? res({ ok: true }) : res([{ key: 'backup/2026-11-12T03-00-00-000Z.json.gz', size: 184320, at: now() - 5 * 3600e3 }]);
       if (path === '/api/admin/notify-test') return res({ ok: true });
       if (path === '/api/admin/reset-limits') { S.u4 = 0; S.uw = 0; return res({ ok: true, count: body.target === 'email' ? 1 : body.target === 'plan' ? 2 : S.users.length }); }
       if (path === '/api/admin/slip-test') return res({ ok: true, data: { code: '200001', data: { shopName: 'AstraCode (เดโม)', tokens: 412 } } });

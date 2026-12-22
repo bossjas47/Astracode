@@ -5,7 +5,8 @@ import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
-import { backup, lossModels, status, verifyBackup } from './jobs.js';
+import { lossModels, status } from './jobs.js';
+import { backup, verifyBackup } from './backup.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 import { toolTotals } from './toolcost.js';
 // ---------- admin ----------
@@ -787,7 +788,7 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
   }
   if ((r = path.match(/^\/api\/admin\/backups\/(backup\/[\w.-]+)$/))) {
     const o = env.SLIPS && await env.SLIPS.get(r[1]);
-    return o ? new Response(o.body, { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${r[1].split('/')[1]}"` } }) : err('not found', 404);
+    return o ? new Response(o.body, { headers: { 'content-type': r[1].endsWith('.gz') ? 'application/gzip' : 'application/json', 'content-disposition': `attachment; filename="${r[1].split('/')[1]}"` } }) : err('not found', 404);
   }
   return err('not found', 404);
 }
