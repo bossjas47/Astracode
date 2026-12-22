@@ -62,13 +62,13 @@ async function textOnScreen(mode) {
   const flat = s => s.replace(/[\s\u200b]+/g, ''), seen = new Set(), snaps = [['ย่อหน้า 3ข', 'python'], ['ย่อหน้า 6ข', 'sql'], ['ย่อหน้า 9ข', 'typescript']];
   const dump = () => { let xml = ''; for (let k = 0; k < 3 && !xml.includes('<node'); k++) xml = sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml'); return xml; };
   let end = false, flings = 0; for (; !end && flings < 60; flings += 5) { for (let i = 0; i < 5; i++) sh(swipe(1400, 200, 60)); await sleep(1200); end = dump().includes('จบตัวอย่าง'); } // ปัดจนเห็นบรรทัดสุดท้ายจริง ไม่ใช่นับครั้ง
-  let first = false, pages = 0, last = '';
+  const top = sample(20000).split('\n')[0].replace(/^#+ /, ''); let first = false, pages = 0, last = ''; // หยุดเมื่อเห็นหัวข้อแรก · ย่อหน้าแรกขึ้นจอก่อนหัวข้อที่อยู่เหนือมัน
   while (!first && pages < 90) {
     const xml = dump();
     for (const m of xml.matchAll(/(?:text|content-desc)=(?:"([^"]+)"|'([^']+)')/g)) seen.add(flat((m[1] ?? m[2]).replace(/&#10;/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')));
     if (!pages) writeFileSync(join(out, `ui-${mode}.xml`), xml);
     const s = snaps.findIndex(([t]) => xml.includes(t)); if (s >= 0) { const [, name] = snaps.splice(s, 1)[0]; writeFileSync(join(out, `ui-${mode}-${name}.xml`), xml); shot(`text-${mode}-${name}`); } // ภาพของโค้ดแต่ละภาษา
-    first = xml.includes('ย่อหน้า 1ก'); pages++;
+    first = xml.includes(top); pages++;
     if (xml === last) break; last = xml;
     sh(swipe(500, 1250, 700)); await sleep(250); // ลากช้า ไม่ไหลเลยหน้า
   }
