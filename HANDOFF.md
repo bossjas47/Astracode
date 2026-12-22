@@ -71,6 +71,8 @@ Worker       src/worker.js (router, CSP, cron)
 
 แอปคอม `desktop/` (Electron) · แอปมือถือ `mobile/` (WebView ของเว็บจริง) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
+แผนแอป 1.0 (Windows แล้ว Android): `docs/APP-PLAN.md`
+
 แอปคอมคุมจอ (Windows): `screenhost.js` (PowerShell ตัวเดียวเปิดค้าง: เมาส์ คีย์บอร์ด ภาพจอ รายชื่อปุ่ม) → `hands.js` (ทำทีละชุด รอจอนิ่ง) → `guard.js` (อะไรต้องถามก่อน) · `bar.js` แถบสั่งงานลอย · `main.js` ต่อกับ Agent
 
 ## 5. สิ่งที่ดูจากโค้ดไม่ออก
