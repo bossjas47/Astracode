@@ -16,7 +16,7 @@ function pickBar(ms = []) { const ok = barModels(ms), up = ok.filter(m => m.ok =
 // Windows รับคำสั่ง "ไม่ติดในภาพหน้าจอ" เฉพาะหน้าต่างที่แสดงอยู่แล้ว (วัดจริงด้วย test/win/protect.probe.js): ต้องสั่งใหม่ทุกครั้งที่แสดง
 const hideFromShots = w => { const on = () => { if (!w.isDestroyed()) { w.setContentProtection?.(false); w.setContentProtection?.(true); } }; on(); w.on('show', on); };
 function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => null, setPos = () => {}, prefs = async () => ({}), on = {} }) {
-  let win = null, ready = null, ask = null, keys = false, prev = null, height = MIN_H, moving = null, passing = 0;
+  let win = null, ready = null, ask = null, keys = false, prev = null, height = MIN_H, moving = null, passing = 0, hid = false;
   let st = { phase: 'idle', line: ['', ''], answer: '', ask: null, question: null };
   let queue = Promise.resolve(), lang = 'en';
   const live = () => win && !win.isDestroyed(), send = (ch, d) => { if (live()) win.webContents.send(ch, d); };
@@ -38,7 +38,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     w.on('closed', () => { if (win !== w) return; win = ready = null; keys = false; answer('no'); });
     return ready = Promise.all([w.loadFile(path.join(__dirname, 'bar.html')), prefs().catch(() => ({}))]).then(([, p]) => { lang = p?.lang === 'th' ? 'th' : 'en'; send('bar:prefs', p); send('bar:state', st); });
   };
-  const show = async () => { await open(); if (live() && !win.isVisible()) win.showInactive(); };
+  const show = async () => { await open(); hid = false; if (live() && !win.isVisible()) win.showInactive(); };
   // รับคีย์บอร์ดเฉพาะตอนผู้ใช้จะพิมพ์ · จำโปรแกรมที่ใช้อยู่ไว้คืนให้ตอนส่งคำสั่ง
   const typing = async () => {
     await show(); if (!live() || keys) { if (live()) { win.focus(); send('bar:focus'); } return; }
@@ -72,6 +72,12 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     show, typing, letGo, close, set, ask: askUser, visible: () => !!live() && win.isVisible(), busyTyping: () => keys, state: () => st, window: () => win,
     // AI กำลังขยับเมาส์: ปล่อยคลิกทะลุกล่องลงไปถึงโปรแกรมข้างล่าง
     through: v => { passing = Math.max(0, passing + (v ? 1 : -1)); if (live()) win.setIgnoreMouseEvents(passing > 0); },
+    // จุดที่ AI จะกดอยู่ใต้แถบพอดี: ซ่อนแถบชั่วครู่ (การปล่อยคลิกทะลุอย่างเดียวไม่พอบน Windows และตัวตรวจจะเห็นแถบแทนปุ่มจริง) · dodge(null) = กลับมา
+    dodge: pts => {
+      if (!pts) { if (hid && live()) { hid = false; win.showInactive(); raise(true); } return; }
+      if (!live() || !win.isVisible()) return; const b = win.getBounds(), on = ([x, y]) => x > b.x - 6 && x < b.x + b.width + 6 && y > b.y - 6 && y < b.y + b.height + 6;
+      if (pts.some(on)) { hid = true; win.hide(); }
+    },
     talk: v => send('bar:talk', !!v), deny: () => answer('no'), lang: () => lang,
   };
 }

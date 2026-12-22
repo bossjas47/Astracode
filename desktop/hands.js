@@ -54,7 +54,7 @@ function findNamed(items, name) {
 const label = (a, el) => { const n = String(a.name || el?.name || '').slice(0, 60); return { CLICK: ['click', n], DOUBLE: ['double', n], RIGHT: ['right', n], MOVE: ['move', n], SCROLL: ['scroll', ''], DRAG: ['drag', ''], TYPE: ['type', String(a.text || '').replace(/\s+/g, ' ').slice(0, 60)], KEY: ['key', String(a.keys || '').slice(0, 30)], OPEN: ['open', String(a.target || '').slice(0, 60)], WAIT: ['wait', ''], SCREEN: ['look', ''] }[a.k] || ['look', '']; };
 
 // host = screenhost.makeHost · stopped() · confirm({kind, what, all}) → 'yes' | 'all' | 'no' · app.away()/back() ย่อ/คืนหน้าต่างแอป
-// bar.through(on) = แถบสั่งงานปล่อยคลิกทะลุ (AI กดปุ่มอนุญาตของตัวเองไม่ได้) · bar.letGo() = คืนโฟกัสให้โปรแกรมเดิม · tell([ทำอะไร, กับอะไร]) = ขึ้นสถานะ
+// bar.through(on) = แถบสั่งงานปล่อยคลิกทะลุ (AI กดปุ่มอนุญาตของตัวเองไม่ได้) · bar.dodge(จุด) = แถบหลบถ้าบังจุดที่จะกด · bar.letGo() = คืนโฟกัสให้โปรแกรมเดิม · tell([ทำอะไร, กับอะไร]) = ขึ้นสถานะ
 function makeHands({ host, overlay = null, stopped = () => false, confirm = async () => 'no', app = {}, bar = {}, tell = () => {}, capture = null, dip = () => 0, now = Date.now, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   let apps = null, seen = '', chain = Promise.resolve(), started = false, held = false, size = null, sig = null;
   const halted = () => stopped() || !!sig?.aborted; // หยุดทั้งแอป (Ctrl+Alt+Esc) หรือหยุดงานนี้
@@ -79,7 +79,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     if (u.quiet < 0) return '';
     await host.call('begin'); return u.diff > 900 ? 'changed' : ''; // ~1.5% ของจอ
   };
-  async function risky(a, x, y, el, o) {
+  async function risky(a, x, y, el, o, spots) {
     const need = CLICKS.has(a.k) || a.k === 'DRAG' || a.k === 'TYPE' || a.k === 'KEY'; if (!need) return null;
     let focus = null;
     if (a.k === 'TYPE' || a.k === 'KEY') focus = await host.focus().catch(() => null);
@@ -90,19 +90,20 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     if (halted()) return 'stop';
     if (ans !== 'yes' && ans !== 'all') return 'no';
     if (ans === 'all' && canAllowAll(q.kind)) o.allowed?.add(q.kind);
-    await bar.letGo?.();
+    await bar.letGo?.(); if (spots) bar.dodge?.(spots);
     // ระหว่างรอคำตอบจออาจเปลี่ยน: ของที่จะกดต้องยังเป็นชิ้นเดิม ไม่งั้นที่ผู้ใช้อนุญาตไม่ใช่สิ่งที่จะเกิดขึ้น
     const same = CLICKS.has(a.k) ? await host.at(x, y).catch(() => null) : a.k === 'DRAG' ? at : await host.focus().catch(() => null);
     if (at && same && (at.name !== same.name || at.app !== same.app)) return 'moved';
     if (at && !same) return 'moved';
     await host.call('begin'); return null;
   }
-  async function one(a, o, log, last) {
+  const one = async (...v) => { try { return await step(...v); } finally { bar.dodge?.(null); } };
+  async function step(a, o, log, last) {
     const s = scale(), px = (x, y) => [Math.min(size.W - 1, Math.max(0, Math.round(x * s.sx))), Math.min(size.H - 1, Math.max(0, Math.round(y * s.sy)))];
     if (a.k[0] === '?') { log.push('ไม่รู้จักคำสั่ง ' + a.k.slice(1)); return; }
     if (a.k === 'SCREEN') return;
     if (a.k === 'WAIT') { tell(['wait', '']); for (let left = Math.min(10e3, Math.max(0, +a.ms || 1000)); left > 0 && !halted(); left -= 200) await wait(Math.min(200, left)); log.push(`WAIT ${+a.ms || 1000} ✓`); return; }
-    let x, y, el = null;
+    let x, y, el = null, spots = null;
     if (POINTER.has(a.k)) {
       if (a.name && !(num(a.x) && num(a.y))) { // กดตามชื่อปุ่ม: เมนูที่เพิ่งเปิดอาจยังไม่ขึ้น รอได้ถึง 2.5 วินาที
         let f; for (const t0 = now(); ;) { f = findNamed((await list(s).catch(() => ({ items: [] }))).items, a.name); if (f.item || /จุด/.test(f.err) || now() - t0 > 2500 || halted()) break; await wait(200); }
@@ -111,13 +112,13 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
       }
       if (!(num(a.x) && num(a.y))) { log.push(`${a.k}: ต้องมีพิกัด x y`); return; }
       if (a.k === 'DRAG' && !(num(a.x2) && num(a.y2))) { log.push('DRAG: ต้องมีพิกัดปลายทาง x2 y2'); return; }
-      [x, y] = px(+a.x, +a.y);
+      [x, y] = px(+a.x, +a.y); spots = [[+a.x * s.dx, +a.y * s.dx], ...(a.k === 'DRAG' ? [[+a.x2 * s.dx, +a.y2 * s.dx]] : [])]; bar.dodge?.(spots);
       if (CLICKS.has(a.k)) el = await host.at(x, y).catch(() => null); else if (a.k === 'DRAG') el = await host.at(...px(+a.x2, +a.y2)).catch(() => null);
     }
     let codes = null; if (a.k === 'KEY') { try { codes = keyCodes(a.keys); } catch (e) { log.push('KEY: ' + e.message); return; } if (reserved(codes)) { log.push(`KEY ${a.keys}: ปุ่มนี้เป็นของแอป Kyber กดไม่ได้`); return; } }
     if (a.k === 'TYPE' || a.k === 'KEY') await bar.letGo?.(); // ผู้ใช้กำลังพิมพ์ในแถบสั่งงาน: คืนโฟกัสก่อน ไม่งั้นตัวอักษรของ AI ไปลงแถบ
     if (a.k === 'TYPE') await readyToType();
-    const r = await risky(a, x, y, el, o);
+    const r = await risky(a, x, y, el, o, spots);
     if (r === 'stop') return r;
     if (r === 'no') { log.push(`${a.k}: ผู้ใช้ไม่อนุญาต ("${el?.name || a.keys || a.text || ''}") ห้ามหาทางอื่นทำแทน ให้ถามผู้ใช้หรือจบงานแค่นี้`); return 'break'; }
     if (r === 'moved') { log.push(`${a.k}: หน้าจอเปลี่ยนไประหว่างรอผู้ใช้อนุญาต ดูภาพใหม่ก่อน`); return 'break'; }
@@ -130,7 +131,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
         else if (a.k === 'MOVE') await host.call('move', x, y);
         else if (a.k === 'SCROLL') await host.call('wheel', x, y, Math.max(-30, Math.min(30, Math.round(+a.amount || 3))));
         else { const [u, v] = px(+a.x2, +a.y2); await host.call('drag', x, y, u, v); overlay?.point(o.agent, +a.x2 * s.dx, +a.y2 * s.dx)?.catch?.(() => {}); }
-      } finally { bar.through?.(false); }
+      } finally { bar.through?.(false); bar.dodge?.(null); }
       log.push(`${a.k}${a.name ? ` "${a.name}"` : ''} ${a.x} ${a.y}${a.k === 'DRAG' ? ` → ${a.x2} ${a.y2}` : ''}${CLICKS.has(a.k) && el?.name && !a.name ? ` (${el.type} "${el.name.slice(0, 60)}")` : ''} ✓`);
       await host.settle(a.k === 'MOVE' ? 60 : last ? 450 : 160, a.k === 'MOVE' ? 400 : last ? 2600 : 1500);
     } else if (a.k === 'TYPE') {

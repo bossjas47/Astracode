@@ -32,13 +32,17 @@ test('findNamed: ตรงคำก่อน · ซ้ำหลายจุด�
 function rig(o = {}) {
   const did = [], asked = [], app = [], s = { stop: false, answer: 'no', user: [], under: {}, focus: null, ...o };
   const host = { call: async (op, ...a) => { did.push([op, ...a]); return ['']; }, size: async () => ({ W: 2560, H: 1440 }), settle: async () => { did.push(['settle']); return {}; }, shot: async () => ({ w: 1280, h: 720, W: 2560, H: 1440, bright: s.bright ?? 90, image: 'data:x' }), user: async () => s.user.shift() || { quiet: -1, far: 0, diff: 0 }, at: async (x, y) => (s.at ? s.at(x, y) : null), focus: async () => (typeof s.focus === 'function' ? s.focus() : s.focus), text: async t => { did.push(['text', t]); }, elements: async () => s.els || '', fg: async () => ({ id: s.win ? s.win() : String(did.filter(d => d[0] === 'open').length), title: '' }), apps: async () => s.apps || [], open: async t => { if (s.noOpen?.(t)) throw new Error('not found'); did.push(['open', t]); } };
-  const h = makeHands({ host, stopped: () => s.stop, confirm: async (q, x) => { asked.push(q); s.task = x.task; return typeof s.answer === 'function' ? s.answer(q) : s.answer; }, app: { away: () => { app.push('away'); return app.length === 1; }, back: v => { app.push('back ' + v); } }, bar: { through: v => did.push(['through', v]), letGo: async () => did.push(['letGo']) }, capture: async () => 'data:other', wait: async () => {}, now: (() => { let t = 0; return () => t += 20; })() });
+  const h = makeHands({ host, stopped: () => s.stop, confirm: async (q, x) => { asked.push(q); s.task = x.task; return typeof s.answer === 'function' ? s.answer(q) : s.answer; }, app: { away: () => { app.push('away'); return app.length === 1; }, back: v => { app.push('back ' + v); } }, bar: { through: v => did.push(['through', v]), dodge: v => { if (s.dodge) did.push(['dodge', v]); }, letGo: async () => did.push(['letGo']) }, capture: async () => 'data:other', wait: async () => {}, now: (() => { let t = 0; return () => t += 20; })() });
   return { h, did, asked, app, s, ops: () => did.filter(d => !['settle', 'base', 'begin'].includes(d[0])) };
 }
 test('hands: พิกัดคูณสเกลจอ · แถบปล่อยคลิกทะลุระหว่างกด · คืนหน้าต่างเมื่อไม่ hold', async () => {
   const r = rig(), x = await r.h.run([{ action: 'click', x: 100, y: 50 }, { action: 'type', text: 'hi' }, { action: 'key', keys: 'ctrl+s' }]);
   assert.deepEqual(r.ops(), [['through', true], ['click', 200, 100, 'l', 1], ['through', false], ['letGo'], ['text', 'hi'], ['letGo'], ['keys', '17,83']]); assert.equal(x.log.length, 3); assert.deepEqual(r.app, ['away', 'back true']);
   const q = rig(); await q.h.run([['CLICK', 1, 1]], { hold: true }); assert.deepEqual(q.app, ['away']); await q.h.done(false); assert.deepEqual(q.app, ['away', 'back false']);
+});
+test('hands: แถบหลบก่อนตรวจว่าใต้เมาส์คืออะไร และหลบอีกครั้งหลังอนุญาต', async () => {
+  const r = rig({ answer: 'yes', at: () => { r.did.push(['at']); return { type: 'Button', name: 'Delete', app: 'x', title: 'X' }; } }); r.s.dodge = 1; await r.h.run([{ action: 'click', x: 100, y: 50 }]);
+  assert.deepEqual(r.did.filter(d => ['dodge', 'at', 'click'].includes(d[0])).map(d => d[0] + (d[0] === 'dodge' ? (d[1] ? '+' : '-') : '')), ['dodge+', 'at', 'dodge+', 'at', 'click', 'dodge-', 'dodge-']);
 });
 test('hands: ไม่อนุญาต = ไม่กด และข้อที่เหลือไม่ทำ · อนุญาตทั้งงานใช้ได้เฉพาะส่ง', async () => {
   const r = rig({ at: () => btn('Delete') }), x = await r.h.run([{ action: 'click', x: 1, y: 1 }, { action: 'type', text: 'after' }], { task: 'T' }); assert.equal(r.ops().length, 0); assert.match(x.log[0], /ไม่อนุญาต/); assert.equal(r.s.task, 'T');

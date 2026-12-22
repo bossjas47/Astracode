@@ -252,7 +252,7 @@ const webShown = () => web && !web.isDestroyed() && web.isVisible() && !web.isMi
 const hands = makeHands({ host, overlay, stopped: () => !screenOk, capture: async () => (await shot()).image, dip: () => screen.getPrimaryDisplay().size.width,
   confirm: (q, o) => confirmAct(q, o.task), tell: line => barLine(line),
   app: { away: () => { if (quick && !quick.isDestroyed()) quick.hide(); if (!webShown()) return false; webAway = true; web.minimize(); return true; }, back: restore => webBack(restore) },
-  bar: { through: v => bar?.through(v), letGo: () => bar?.letGo() } });
+  bar: { through: v => bar?.through(v), dodge: p => bar?.dodge(p), letGo: () => bar?.letGo() } });
 const screenRun = (acts, o = {}) => { if (process.platform !== 'win32') throw new Error('คุมเมาส์/คีย์บอร์ดใช้ได้เฉพาะ Windows ตอนนี้'); return hands.run(acts, o); };
 h('desk:screenBatch', async (_, acts) => { try { return await screenRun(acts); } finally { if (!barSid && bar?.state().phase === 'work') bar.close(); } }); // โหมดแชต: แถบขึ้นเฉพาะตอนต้องถาม แล้วปิดเอง
 // ก่อนส่ง ลบ จ่าย หรือกรอกรหัสผ่าน (guard.js): ถามบนแถบสั่งงาน + มือถือถ้าเปิดไว้ ใครตอบก่อนใช้คำตอบนั้น · ไม่มีคำตอบใน 10 นาที = ไม่อนุญาต · โหมด yolo ก็ถาม
