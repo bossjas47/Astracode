@@ -24,7 +24,8 @@ function frames(pkg = PKG) {
 }
 const reset = (pkg = PKG) => sh(`dumpsys gfxinfo ${pkg} reset`);
 // เลื่อนขึ้นลงแบบนิ้วจริง (ปัดเร็วแล้วปล่อยไหล) วนบนเครื่องเองเพื่อไม่ให้ความช้าของ adb ปนในผล
-const swipes = n => sh(`for i in $(seq ${n}); do input swipe 360 600 360 1250 140; sleep 0.7; input swipe 360 600 360 1250 140; sleep 0.7; input swipe 360 1250 360 600 140; sleep 0.7; done`);
+const K = Number(sh('wm size').match(/(\d+)x\d+/)[1]) / 720, swipe = (from, to, ms) => `input swipe ${[360, from, 360, to].map(v => Math.round(v * K)).join(' ')} ${ms}`; // พิกัดคิดจากจอกว้าง 720
+const swipes = n => sh(`for i in $(seq ${n}); do ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(1250, 600, 140)}; sleep 0.7; done`);
 
 async function open(mode, auto) {
   sh('am force-stop ' + PKG); adb('logcat', '-c');
@@ -59,7 +60,7 @@ for (const mode of MODES) {
 /** ไล่อ่านข้อความที่ขึ้นจอจริงจากต้นถึงท้ายคำตอบ เทียบกับต้นฉบับทีละย่อหน้า บรรทัดโค้ด และช่องตาราง */
 async function textOnScreen(mode) {
   const flat = s => s.replace(/[\s\u200b]+/g, ''), seen = new Set(), snaps = [['ย่อหน้า 3ข', 'python'], ['ย่อหน้า 6ข', 'sql'], ['ย่อหน้า 9ข', 'typescript']];
-  for (let i = 0; i < 14; i++) sh('input swipe 360 1400 360 200 60');
+  for (let i = 0; i < 14; i++) sh(swipe(1400, 200, 60));
   await sleep(1500);
   let first = false, pages = 0, last = '';
   while (!first && pages < 90) {
@@ -69,7 +70,7 @@ async function textOnScreen(mode) {
     const s = snaps.findIndex(([t]) => xml.includes(t)); if (s >= 0) { const [, name] = snaps.splice(s, 1)[0]; writeFileSync(join(out, `ui-${mode}-${name}.xml`), xml); shot(`text-${mode}-${name}`); } // ภาพของโค้ดแต่ละภาษา
     first = xml.includes('ย่อหน้า 1ก'); pages++;
     if (xml === last) break; last = xml;
-    sh('input swipe 360 500 360 1250 700'); await sleep(250); // ลากช้า ไม่ไหลเลยหน้า
+    sh(swipe(500, 1250, 700)); await sleep(250); // ลากช้า ไม่ไหลเลยหน้า
   }
   const all = [...seen].join('\u0000'), units = [];
   let code = false;
@@ -86,7 +87,7 @@ async function textOnScreen(mode) {
 
 writeFileSync(join(out, 'measure.json'), JSON.stringify(result, null, 1));
 const row = (name, f) => `| ${name} | ${f.frames} | ${f.slowPct}% | ${f.p50} / ${f.p90} / ${f.p95} / ${f.p99} | ${f.gpu50} / ${f.gpu95} | ${f.slowUi} |`;
-const md = [`### Android ${result.device.api} · ${result.device.abi} · ${CPS} ตัวอักษร/วินาที`, '', '| ช่วง | เฟรม | เฟรมช้า | ms ที่ p50/p90/p95/p99 | GPU p50/p95 | UI ช้า |', '|---|---:|---:|---|---|---:|', row('แอป Settings ของระบบ', result.floor),
+const md = [`### Android ${result.device.api} · ${result.device.abi} · จอ ${result.device.size.replace(/\D*(\d+x\d+)[\s\S]*/, '$1')} · ${CPS} ตัวอักษร/วินาที`, '', '| ช่วง | เฟรม | เฟรมช้า | ms ที่ p50/p90/p95/p99 | GPU p50/p95 | UI ช้า |', '|---|---:|---:|---|---|---:|', row('แอป Settings ของระบบ', result.floor),
   ...Object.entries(result.modes).flatMap(([m, r]) => [row(`${m}: เลื่อนแชต`, r.scroll), row(`${m}: ข้อความไหล`, r.follow), row(`${m}: เลื่อนระหว่างไหล`, r.read)]), '',
   ...Object.entries(result.modes).map(([m, r]) => `- ${m}: เปิดเย็น ${r.coldStartMs} ms · หน่วยความจำ ${r.memoryMb} MB · ข้อความครบ ${r.followRun.ok && r.readRun.ok} (${r.readRun.chars}) · ขึ้นจอจริง ${r.text ? `${r.text.found}/${r.text.units}` : '-'} · เฟรม JS ช้า ${r.readRun.js.slow}/${r.readRun.js.frames}`)].join('\n');
 writeFileSync(join(out, 'measure.md'), md); console.log(md);

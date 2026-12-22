@@ -80,13 +80,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: kyber-app-x86_64, path: out/Kyber-x86_64.apk, retention-days: 14, if-no-files-found: error }
 
-  # วัดสามเครื่องพร้อมกัน: เครื่องของ GitHub เร็วช้าไม่เท่ากัน ตัวเลขจากเครื่องเดียวเชื่อไม่ได้
+  # วัดสามเครื่องพร้อมกัน: เครื่องของ GitHub เร็วช้าต่างกันได้เท่าตัว ตัวเลขจากเครื่องเดียวเชื่อไม่ได้
+  # จอพิกเซลน้อย = ตัวตัดสิน (ไม่มีการ์ดจอ จอใหญ่จึงช้าที่การวาดพิกเซล แม้แต่แอป Settings ของระบบ) · จอใหญ่ = เก็บไว้เทียบ
   measure:
     if: github.ref != 'refs/heads/main' # หน้าทดสอบไม่มีใน build ของ main
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { run: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { screen: [360x800@160, 720x1600@320], run: [1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -94,6 +95,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: kyber-app-x86_64, path: apk }
       - name: Emulator
+        env: { SCREEN: '${{ matrix.screen }}' }
         run: bash app/tools/emulator.sh 34 default
       - name: Measure
         env: { MODES: 'split,split-busy,whole', TEXT: "${{ matrix.run == 1 && '1' || '0' }}" } # ไล่อ่านข้อความบนจอครั้งเดียวพอ
@@ -104,7 +106,7 @@ jobs:
           node app/tools/measure.mjs measure-out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'measure-${{ matrix.run }}', path: measure-out, retention-days: 30 }
+        with: { name: 'measure-${{ matrix.screen }}-${{ matrix.run }}', path: measure-out, retention-days: 30 }
 
   # แอปเดิมจากเว็บจริง → ติดตั้งทับ → ล็อกอินผ่าน Chrome · ต่อกับ Worker ตัวจริงที่รันบนเครื่องของ GitHub ไม่แตะ production
   upgrade:

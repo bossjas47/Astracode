@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# เปิด Android emulator บน GitHub Actions (Ubuntu มี KVM) แล้วรอจนพร้อมใช้ · emulator.sh <api> <default|google_apis>
+# เปิด Android emulator บน GitHub Actions (Ubuntu มี KVM) แล้วรอจนพร้อมใช้ · [SCREEN=720x1600@320] emulator.sh <api> <default|google_apis>
 set -euo pipefail
 API=$1 TAG=$2
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
@@ -9,11 +9,12 @@ export ANDROID_AVD_HOME=$HOME/.android/avd # เครื่องของ GitH
 mkdir -p "$ANDROID_AVD_HOME"
 (yes || true) 2>/dev/null | "$SDK/sdkmanager" --install platform-tools emulator "$IMG" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
 echo no | "$SDK/avdmanager" create avd --force -n kyber -k "$IMG" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
-# จอ 360x800dp ของมือถือราคากลาง ๆ · การ์ดจอเป็นซอฟต์แวร์ จอละเอียดกว่านี้จะวัดความช้าของเครื่องจำลองแทนแอป
+# จอ 360x800dp ของมือถือราคากลาง ๆ · เครื่องของ GitHub ไม่มีการ์ดจอ CPU ต้องวาดทุกพิกเซลเอง 360x800@160 จึงมีเนื้อหาเท่ากันแต่เหลือเวลาให้วัดงานของแอปจริง
+IFS='x@' read -r W H D <<<"${SCREEN:-720x1600@320}"
 cat >> "$ANDROID_AVD_HOME/kyber.avd/config.ini" <<INI
-hw.lcd.width=720
-hw.lcd.height=1600
-hw.lcd.density=320
+hw.lcd.width=$W
+hw.lcd.height=$H
+hw.lcd.density=$D
 hw.ramSize=4096
 hw.cpu.ncore=4
 hw.keyboard=yes
