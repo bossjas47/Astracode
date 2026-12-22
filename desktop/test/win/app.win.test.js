@@ -17,7 +17,7 @@ before(async () => {
 });
 after(() => { try { if (el) execFileSync('taskkill', ['/pid', String(el.pid), '/t', '/f']); } catch { /* ปิดไปแล้ว */ } form?.kill(); host?.close(); });
 test('สั่งงานจากแถบจนจบ', { skip }, async () => {
-  await wait(9000); await keep('10-app-open');
+  await wait(9000); await keep('10-app-open'); await host.call('click', 500, 420, 'l', 1); await wait(300); // ผู้ใช้กำลังใช้หน้าต่างทดสอบอยู่
   // กดปุ่มลัดซ้ำได้จนกว่าแอปจะพร้อม
   await until(() => bar().vis || (void host.call('keys', '17,18,32').catch(() => {}), false), 25000, 'แถบขึ้นหลังกด Ctrl+Alt+Space'); await wait(1200);
   await host.text('พิมพ์คำทักทาย บันทึก แล้วลบรายการ'); await until(() => /ลบรายการ/.test(bar().val || ''), 5000, 'พิมพ์ลงแถบได้'); const typed = await keep('11-bar-typed');

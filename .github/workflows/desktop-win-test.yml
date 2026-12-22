@@ -28,6 +28,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: desktop
         run: npm install --no-audit --no-fund
+      - name: Which windows stay out of screenshots
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npx electron test/win/protect.probe.js --no-sandbox
       - name: The real app, driven by the floating bar (fake model)
         if: ${{ !cancelled() }}
         working-directory: desktop

@@ -46,6 +46,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   const dual = (h = {}) => { const o = { ...h }; for (const k of ['billing', 'model']) if (o['x-astracode-' + k] != null) o['x-kyber-' + k] = o['x-astracode-' + k]; return o; };
   const out = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'x-request-id': rid, ...cors, ...rl, ...dual(h) } });
   const EN = [ // ข้อความ error เป็นอังกฤษ (SDK ต่างชาติแสดงให้ผู้ใช้เห็น) เก็บข้อความไทยไว้ใน message_th
+    [/^ลิมิตเต็มแล้ว$/, () => 'Your plan limit is used up for now'], [/^คำสั่งเสียงยาวได้/, () => 'A voice command can be up to 1 minute long'], [/^ถอดเสียงไม่สำเร็จ/, () => 'Could not turn the audio into text, please try again'], [/^ยังไม่ได้ตั้งโมเดลถอดเสียง/, () => 'Speech to text is not available right now'],
     [/^API key ไม่ถูกต้อง/, () => 'Invalid API key.'],
     [/^ส่งคำขอเร็วเกินไป/, () => 'Rate limit reached: 60 requests per minute per key.'],
     [/^ไม่พบโมเดล "(.*)"/, (_, n) => `The model "${n}" does not exist or is not available to this key. List models at /v1/models.`],
@@ -64,7 +65,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     [/^เซิร์ฟเวอร์ผิดพลาด/, () => 'Internal server error.'],
   ];
   const en = m => { for (const [r, f] of EN) { const g = m.match(r); if (g) return f(...g); } return m; };
-  const fail = (m, s, type = 'invalid_request_error', h = {}) => { lg.err = en(m); return out({ error: { message: en(m), message_th: m, type } }, s, h); };
+  const fail = (m, s = 400, type = 'invalid_request_error', h = {}) => { lg.err = en(m); return out({ error: { message: en(m), message_th: m, type } }, s, h); };
   // ลิมิต/เงินไม่พอ: บอกเวลารีเซ็ตและลิงก์จ่ายเงิน · x-should-retry: false = Claude Code แสดงข้อความทันที (เดิมลองซ้ำเงียบๆ เกิน 1 นาที ดูเหมือนค้าง) · lg.quota ให้ตัวห่อ Codex ใช้ต่อ
   const quota = (th, s, o = {}, type = 'insufficient_quota') => {
     const q = lg.quota = quotaText(env, { head: [en(th), th], ...o }); lg.err = q.en;

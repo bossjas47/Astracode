@@ -795,9 +795,9 @@ async function barSend(text) {
   } catch (e) { bar.set({ phase: 'error', answer: e.message }); } finally { barStarting = false; barChat.at = Date.now(); if (barSid === sid && !agents.get(sid)?.ac) barSid = null; }
 }
 async function barVoice(wav) {
-  if (!settings.key) throw new Error('เปิดหน้าต่าง Kyber แล้วเข้าสู่ระบบก่อน');
+  if (!settings.key) throw new Error(bar.lang() === 'th' ? 'เปิดหน้าต่าง Kyber แล้วเข้าสู่ระบบก่อน' : 'Open Kyber and sign in first');
   const r = await fetch(SITE + '/v1/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ audio: wav, kind: 'command' }), signal: AbortSignal.timeout(45e3) }), d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'แปลงเสียงไม่สำเร็จ (HTTP ' + r.status + ')');
+  if (!r.ok || d.error) throw new Error((bar.lang() === 'th' && d.error?.message_th) || d.error?.message || 'HTTP ' + r.status);
   return d.text ?? (d.lines || []).map(l => l.x).join(' ');
 }
 const barPrefs = async () => { const d = web && !web.isDestroyed() ? await Promise.race([web.webContents.executeJavaScript("({ lang: window.LANG || '', dark: document.documentElement.dataset.theme === 'dark' })").catch(() => null), wait(700)]) : null; return { lang: d?.lang || (/^th/i.test(app.getLocale()) ? 'th' : 'en'), dark: d ? !!d.dark : nativeTheme.shouldUseDarkColors }; };
