@@ -3,9 +3,9 @@
 // node live.win.js live <โมเดล>  รันทุกงานด้วยแอปรุ่นนี้ผ่านแถบสั่งงาน แล้วพิมพ์บรรทัด LIVE
 // node live.win.js film <โมเดล>  งานเดียวกัน รุ่นก่อน (OLD_APP) สลับกับรุ่นนี้ อัดหน้าจอทุกรอบ
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process'), { makeHost } = require('../../screenhost'), { makeHands } = require('../../hands');
-const OUT = process.env.KYBER_SHOTS, KEYF = path.join(os.tmpdir(), 'kyber.key'), wait = ms => new Promise(r => setTimeout(r, ms)), [mode, WANT] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.env.KYBER_SHOTS, KEYF = path.join(os.tmpdir(), 'kyber.key'), SIDF = path.join(os.tmpdir(), 'kyber.sid'), wait = ms => new Promise(r => setTimeout(r, ms)), [mode, WANT] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
 const sha = k => crypto.createHash('sha256').update(k).digest('hex');
-if (mode === 'key') { const k = 'sk-kyber-' + crypto.randomBytes(20).toString('hex'); fs.writeFileSync(KEYF, k); console.log('::add-mask::' + k); fs.mkdirSync('hash', { recursive: true }); fs.writeFileSync(path.join('hash', 'sha256.txt'), sha(k)); process.exit(0); }
+if (mode === 'key') { const k = 'sk-kyber-' + crypto.randomBytes(20).toString('hex'); const s = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(KEYF, k); fs.writeFileSync(SIDF, s); console.log('::add-mask::' + k); console.log('::add-mask::' + s); fs.mkdirSync('hash', { recursive: true }); fs.writeFileSync(path.join('hash', 'sha256.txt'), sha(k) + ' ' + sha(s)); process.exit(0); }
 const key = mode === 'script' ? '' : fs.readFileSync(KEYF, 'utf8'), docs = path.join(os.homedir(), 'Documents'), only = (process.env.LIVE_ONLY || '').split(',').filter(Boolean), quiet = (c, a) => { try { return execFileSync(c, a, { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return ''; } };
 const HERE = path.join(__dirname, '..', '..'), APPS = { new: HERE, old: process.env.OLD_APP }, FFMPEG = require('ffmpeg-static'), base = fs.mkdtempSync(path.join(os.tmpdir(), 'kyber-live-')), LOG = path.join(base, 'form.txt'); let MODEL = '', host, form;
 const readLog = f => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } }, lines = () => readLog(LOG), memo = () => (lines().filter(l => l.startsWith('text ')).at(-1) || '').slice(5).trim();
@@ -39,7 +39,7 @@ async function clean() { killApps(); await wait(700); for (const [a, b] of PROF)
 async function startApp(ver, tag) {
   const out = path.join(OUT, tag), ud = fs.mkdtempSync(path.join(base, 'ud-')), work = path.join(ud, 'work'); fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(work);
   fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ key, barModel: MODEL, screenAlways: true, siteMoved: true, links: { chat: work } }));
-  const el = spawn(require(path.join(HERE, 'node_modules', 'electron')), ['--user-data-dir=' + ud, '-r', path.join(__dirname, 'hook.js'), APPS[ver], '--no-sandbox'], { env: { ...process.env, KYBER_SHOTS: out }, stdio: ['ignore', 'ignore', 'ignore'] });
+  const el = spawn(require(path.join(HERE, 'node_modules', 'electron')), ['--user-data-dir=' + ud, '-r', path.join(__dirname, 'hook.js'), APPS[ver], '--no-sandbox'], { env: { ...process.env, KYBER_SHOTS: out, KYBER_SID: fs.readFileSync(SIDF, 'utf8') }, stdio: ['ignore', 'ignore', 'ignore'] });
   const bar = () => { try { return JSON.parse(fs.readFileSync(path.join(out, 'bar.json'), 'utf8')); } catch { return {}; } }; for (const t0 = Date.now(); !bar().web && Date.now() - t0 < 60e3;) await wait(200); await wait(4000);
   return { ver, out, bar, stop: async () => { quiet('taskkill', ['/pid', String(el.pid), '/t', '/f']); await wait(1200); } };
 }
@@ -62,7 +62,7 @@ async function saving() {
 }
 let cmdId = 0;
 async function order(a, t, film) {
-  await clean(); await host.call('click', 500, 420, 'l', 1); await wait(600); // ผู้ใช้กำลังใช้หน้าต่างอื่นอยู่
+  await clean(); if (!film) { await host.call('click', 500, 420, 'l', 1); await wait(600); } // ผู้ใช้กำลังใช้หน้าต่างอื่นอยู่
   const { out, bar } = a, press = async p => { const b = bar(); if (b[p]) await host.call('click', Math.round((b.b.x + b[p][0]) * b.k), Math.round((b.b.y + b[p][1]) * b.k), 'l', 1); }, d = { asked: 0, answer: '' };
   for (const f of ['usage.jsonl', 'dialogs.jsonl']) fs.writeFileSync(path.join(out, f), '');
   if (a.ver === 'new') {
@@ -93,11 +93,11 @@ async function order(a, t, film) {
   for (const t0 = Date.now(); ; await wait(5000)) { const r = await fetch('https://kyber.hypatir.dev/v1/models', { headers: { authorization: 'Bearer ' + key } }).catch(() => null); if (r?.ok) { const ids = (await r.json()).data.filter(m => m.vision).map(m => m.id); MODEL = ids.find(x => x === WANT) || ids.find(x => x.endsWith(WANT)); if (!MODEL) { console.log('LIVE no such model', WANT, ids.join(' ')); process.exit(1); } break; } if (Date.now() - t0 > 10 * 60e3) { console.log('LIVE key was not enabled'); process.exit(1); } }
   fs.mkdirSync(docs, { recursive: true }); fs.writeFileSync(LOG, ''); const f = path.join(base, 'form.ps1'); fs.writeFileSync(f, '\ufeff' + fs.readFileSync(path.join(__dirname, 'form.ps1.txt'), 'utf8').replace('$f.TopMost=$true', '$f.TopMost=$false'));
   host = makeHost({ spawn }); await host.start(); await warm();
-  form = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { env: { ...process.env, KYBER_TEST_LOG: LOG }, stdio: 'ignore' }); await wait(4000);
-  await scripted(); const res = [];
+  if (mode !== 'film') form = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { env: { ...process.env, KYBER_TEST_LOG: LOG }, stdio: 'ignore' }); await wait(4000);
+  if (mode !== 'film') await scripted(); const res = [];
   if (mode === 'film') for (let i = 1; i <= +(process.env.REPS || 3); i++) for (const ver of i % 2 ? ['old', 'new'] : ['new', 'old']) { const a = await startApp(ver, `${ver}-${i}`); for (const t of TASKS) res.push(await order(a, t, true)); await a.stop(); }
   else { const a = await startApp('new', 'live'); for (const t of TASKS) res.push(await order(a, t, false)); await a.stop(); }
   const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null; };
   for (const ver of ['old', 'new']) for (const t of TASKS) { const r = res.filter(x => x.app === ver && x.task === t.id); if (r.length) console.log(`LIVE SUM ${MODEL} ${ver} ${t.id}: ok ${r.filter(x => x.ok).length}/${r.length} · median ${med(r.filter(x => x.ok).map(x => x.sec))}s · calls ${med(r.map(x => x.calls))}`); }
-  form.kill(); killApps(); host.close(); fs.rmSync(KEYF, { force: true }); process.exit(0);
+  form?.kill(); killApps(); host.close(); fs.rmSync(KEYF, { force: true }); process.exit(0);
 })().catch(e => { console.log('LIVE error', e.stack); process.exit(1); });

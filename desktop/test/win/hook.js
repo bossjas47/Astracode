@@ -38,14 +38,15 @@ const { app, BrowserWindow, dialog, screen } = require('electron'), byUrl = re =
 dialog.showMessageBox = async (...a) => { const o = a.at(-1); log('dialogs.jsonl', { t: Date.now(), message: o.message, detail: String(o.detail || '').slice(0, 200) }); return { response: 0, checkboxChecked: false }; }; // ผู้ใช้กดตกลง
 const { ipcMain } = require('electron'), handle = ipcMain.handle.bind(ipcMain); ipcMain.handle = (c, f) => handle(c, !/^bar:(answer|stop|send)/.test(c) ? f : async (...a) => { const v = await f(...a); log('ipc.jsonl', { t: Date.now(), c, a: a.slice(1), v }); return v; });
 const READ = `(() => { if (!window.evs) { window.evs = []; for (const n of ['pointerdown', 'click']) document.addEventListener(n, e => window.evs.push([n, e.target.id || e.target.className, Math.round(e.clientX), Math.round(e.clientY)]), true); } const r = id => { const e = document.getElementById(id), b = e && e.getBoundingClientRect(); return b && b.width ? [b.x + b.width / 2, b.y + b.height / 2] : null; }; return { phase: document.getElementById('bar').dataset.phase, line: document.getElementById('line').textContent, q: document.getElementById('askq').textContent, out: document.getElementById('out').textContent, val: document.getElementById('t').value, yes: r('yes'), no: r('no'), stop: r('stop'), x: r('x'), fresh: r('fresh'), typing: document.hasFocus() && document.activeElement?.id === 't', evs: window.evs.slice(-6) }; })()`;
-let last = '', busy = false, done = 0;
+let last = '', busy = false, done = 0, signed = !process.env.KYBER_SID;
 app.whenReady().then(() => { fs.mkdirSync(path.join(out, 'film'), { recursive: true }); setInterval(async () => {
   if (busy) return; busy = true;
   try {
     const w = byUrl(/bar\.html/), web = byUrl(/^https:\/\/(kyber\.hypatir\.dev|astracode\.panderx\.xyz)\//), s = w ? await w.webContents.executeJavaScript(READ).catch(() => null) : null;
-    if (!s || w.isDestroyed()) put('bar.json', { web: !!web });
+    if (web && !signed && !web.webContents.isLoading()) { signed = true; await web.webContents.session.cookies.set({ url: 'https://kyber.hypatir.dev', name: 'sid', value: process.env.KYBER_SID, httpOnly: true, secure: true, sameSite: 'lax' }); web.loadURL('https://kyber.hypatir.dev/chat').catch(() => {}); return; } // ล็อกอินบัญชีทดสอบ
+    if (!s || w.isDestroyed()) put('bar.json', { web: !!web && signed });
     else {
-      const b = w.getBounds(), vis = w.isVisible(), k = screen.getPrimaryDisplay().scaleFactor, sig = JSON.stringify([s.phase, s.line, s.q, s.out, s.val, vis, b]); put('bar.json', { ...s, b, k, vis, web: !!web });
+      const b = w.getBounds(), vis = w.isVisible(), k = screen.getPrimaryDisplay().scaleFactor, sig = JSON.stringify([s.phase, s.line, s.q, s.out, s.val, vis, b]); put('bar.json', { ...s, b, k, vis, web: !!web && signed });
       if (sig !== last) { last = sig; const t = Date.now(), f = `film/${t}.png`, i = vis ? await w.webContents.capturePage().catch(() => null) : null; if (i) fs.writeFileSync(path.join(out, f), i.toPNG()); log('film.jsonl', { t, b, vis, phase: s.phase, f: i ? f : '' }); }
     }
     let c = null; try { c = JSON.parse(fs.readFileSync(path.join(out, 'cmd.json'), 'utf8')); } catch { /* ยังไม่มีคำสั่ง */ }
