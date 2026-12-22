@@ -6,7 +6,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), crypto = r
 const OUT = process.env.KYBER_SHOTS, KEYF = path.join(os.tmpdir(), 'kyber.key'), wait = ms => new Promise(r => setTimeout(r, ms)), [mode, WANT] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
 const sha = k => crypto.createHash('sha256').update(k).digest('hex');
 if (mode === 'key') { const k = 'sk-kyber-' + crypto.randomBytes(20).toString('hex'); fs.writeFileSync(KEYF, k); console.log('::add-mask::' + k); fs.mkdirSync('hash', { recursive: true }); fs.writeFileSync(path.join('hash', 'sha256.txt'), sha(k)); process.exit(0); }
-const key = fs.readFileSync(KEYF, 'utf8'), docs = path.join(os.homedir(), 'Documents'), only = (process.env.LIVE_ONLY || '').split(',').filter(Boolean), quiet = (c, a) => { try { return execFileSync(c, a, { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return ''; } };
+const key = mode === 'script' ? '' : fs.readFileSync(KEYF, 'utf8'), docs = path.join(os.homedir(), 'Documents'), only = (process.env.LIVE_ONLY || '').split(',').filter(Boolean), quiet = (c, a) => { try { return execFileSync(c, a, { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return ''; } };
 const HERE = path.join(__dirname, '..', '..'), APPS = { new: HERE, old: process.env.OLD_APP }, FFMPEG = require('ffmpeg-static'), base = fs.mkdtempSync(path.join(os.tmpdir(), 'kyber-live-')), LOG = path.join(base, 'form.txt'); let MODEL = '', host, form;
 const readLog = f => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } }, lines = () => readLog(LOG), memo = () => (lines().filter(l => l.startsWith('text ')).at(-1) || '').slice(5).trim();
 const titles = () => quiet('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Process|?{$_.MainWindowTitle}|%{$_.ProcessName+"|"+$_.MainWindowTitle}']);
@@ -48,6 +48,21 @@ async function scripted() {
   await go('Notepad', [{ action: 'open', target: 'Notepad' }, { action: 'type', text: say }], say);
   await go('Chrome address bar', [{ action: 'open', target: 'Google Chrome' }, { action: 'key', keys: 'ctrl+l' }, { action: 'type', text: 'ดอยอินทนนท์' }], 'ดอยอินทนนท์');
 }
+// หาว่าทำไม Writer กินบรรทัดแรก: node live.win.js script
+async function writerProbe() {
+  const hands = makeHands({ host, confirm: async () => 'yes' }), shot = async n => { const s = await host.shot(1280, 80); fs.writeFileSync(path.join(OUT, `w-${n}.jpg`), Buffer.from(s.image.split(',')[1], 'base64')); }, copy = async () => { await hands.run([{ action: 'key', keys: 'ctrl+a' }, { action: 'key', keys: 'ctrl+c' }]); return JSON.stringify(quiet('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw']).replace(/\r/g, '').trim()); };
+  const open = { action: 'open', target: 'LibreOffice Writer' }, th = 'บรรทัดแรกต้องไม่หาย\nบรรทัดสอง\nบรรทัดสาม', slow = async (t, ms) => { for (const c of t) { await host.text(c); await wait(ms); } };
+  for (const [n, f] of [
+    ['english', () => hands.run([open, { action: 'type', text: 'first line here\nsecond\nthird' }])],
+    ['thai', () => hands.run([open, { action: 'type', text: th }])],
+    ['thai one line', () => hands.run([open, { action: 'type', text: 'บรรทัดแรกต้องไม่หาย' }])],
+    ['thai wait 4s', () => hands.run([open, { action: 'wait', ms: 4000 }, { action: 'type', text: th }])],
+    ['thai slow 25ms', async () => { await hands.run([open]); await wait(1500); await slow(th, 25); }],
+    ['thai enter apart', async () => { await hands.run([open]); await host.text('บรรทัดแรกต้องไม่หาย'); await wait(600); await shot('apart-1'); await host.text('\n'); await wait(600); await shot('apart-2'); await host.text('บรรทัดสอง'); }],
+  ]) { await clean(); const t0 = Date.now(); await f(); const ms = Date.now() - t0; await wait(300); await shot(n.replace(/ /g, '-')); console.log(`SCRIPT writer ${n} ${ms}ms → ${await copy()}`); }
+  await clean(); const p = path.join(docs, 'doi.docx'), r = await hands.run([open, { action: 'type', text: 'หนึ่ง\nสอง' }, { action: 'key', keys: 'ctrl+shift+s' }, { action: 'type', text: p }, { action: 'key', keys: 'enter' }]); console.log('SCRIPT writer save', r.log.join(' | '), '· front', r.front, '→', JSON.stringify(docxText(p))); await shot('save-1');
+  const q = await hands.run([{ action: 'key', keys: 'ctrl+home' }, { action: 'type', text: 'หัวเรื่อง\n' }, { action: 'key', keys: 'ctrl+s' }, { action: 'wait', ms: 1200 }]); await shot('save-2'); console.log('SCRIPT writer save again', q.log.join(' | '), '· front', q.front, '→', JSON.stringify(docxText(p))); await wait(3000); console.log('SCRIPT writer save again +3s →', JSON.stringify(docxText(p)));
+}
 let cmdId = 0;
 async function order(a, t, film) {
   await clean(); await host.call('click', 500, 420, 'l', 1); await wait(600); // ผู้ใช้กำลังใช้หน้าต่างอื่นอยู่
@@ -73,9 +88,10 @@ async function order(a, t, film) {
   if (rec) { stopAt = Date.now(); rec.stdin.write('q'); await new Promise(r => rec.once('close', r)); }
   const u = readLog(path.join(out, 'usage.jsonl')).map(l => JSON.parse(l)), r = { model: MODEL, app: a.ver, task: t.id, ok: !!end && !!t.ok(d), sec: end ? +((end - t0) / 1000).toFixed(1) : null, calls: u.length, modelSec: +(u.reduce((s, x) => s + x.ms, 0) / 1000).toFixed(1), tin: u.reduce((s, x) => s + (x.tin || 0), 0), tout: u.reduce((s, x) => s + (x.tout || 0), 0), asked: d.asked, t0, end, stopAt, file: film ? path.relative(OUT, file).replace(/\\/g, '/') : undefined, answer: d.answer.slice(0, 300) };
   const s = await host.shot(1280, 80); fs.writeFileSync(path.join(out, `end-${t.id}.jpg`), Buffer.from(s.image.split(',')[1], 'base64')); fs.appendFileSync(path.join(OUT, 'results.jsonl'), JSON.stringify(r) + '\n'); console.log('LIVE ' + JSON.stringify(r));
-  if (process.env.LIVE_LOG !== '0') for (const x of u) console.log(`   ${((x.t - t0) / 1000).toFixed(1)}s ${x.ms}ms ${x.tin || ''}/${x.tout || ''} ${x.saw ? '← ' + x.saw + '\n      ' : ''}${x.act}`); if (!r.ok) console.log('   form:', lines().slice(-10).join(' | '), '· windows:', d.titles.replace(/\s+/g, ' ')); return r;
+  if (process.env.LIVE_LOG !== '0') for (const x of u) console.log(`   ${((x.t - t0) / 1000).toFixed(1)}s ${x.ms}ms ${x.tin || ''}/${x.tout || ''} ${x.saw ? '← ' + x.saw + '\n      ' : ''}${x.act}`); if (!r.ok) console.log('   form:', t.id === 'word' ? JSON.stringify(docxText(find(/^doi\.docx$/i))) : '', lines().slice(-10).join(' | '), '· windows:', d.titles.replace(/\s+/g, ' ')); return r;
 }
 (async () => {
+  if (mode === 'script') { fs.mkdirSync(docs, { recursive: true }); fs.writeFileSync(LOG, ''); host = makeHost({ spawn }); await host.start(); await warm(); await scripted(); await writerProbe(); killApps(); host.close(); process.exit(0); }
   console.log('waiting for key', sha(key).slice(0, 8));
   for (const t0 = Date.now(); ; await wait(5000)) { const r = await fetch('https://kyber.hypatir.dev/v1/models', { headers: { authorization: 'Bearer ' + key } }).catch(() => null); if (r?.ok) { const ids = (await r.json()).data.filter(m => m.vision).map(m => m.id); MODEL = ids.find(x => x === WANT) || ids.find(x => x.endsWith(WANT)); if (!MODEL) { console.log('LIVE no such model', WANT, ids.join(' ')); process.exit(1); } break; } if (Date.now() - t0 > 10 * 60e3) { console.log('LIVE key was not enabled'); process.exit(1); } }
   fs.mkdirSync(docs, { recursive: true }); fs.writeFileSync(LOG, ''); const f = path.join(base, 'form.ps1'); fs.writeFileSync(f, '\ufeff' + fs.readFileSync(path.join(__dirname, 'form.ps1.txt'), 'utf8').replace('$f.TopMost=$true', '$f.TopMost=$false'));

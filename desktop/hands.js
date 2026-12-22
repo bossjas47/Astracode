@@ -20,7 +20,7 @@ const reserved = codes => RESERVED.includes([...codes].sort().join());
 // OPEN: สคริปต์ โปรแกรมระบบ และไฟล์บนเครื่องอื่น เปิดไม่ได้
 const badOpen = t => !/^https?:\/\//i.test(t) && (/^[\\/]{2}|\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|scr|pif|msi|msp|com|hta|reg|lnk|url|cpl|jar)$/i.test(t) || /^(cmd|powershell|powershell_ise|pwsh|wscript|cscript|mshta|regedit|regedt32|rundll32|regsvr32|msiexec|wt|bash|wsl|schtasks|diskpart|format|shutdown)(\.exe)?$/i.test(t.split(/[\\/]/).pop() || '') || /^(?:javascript|vbscript|data|search-ms|ms-msdt|ms-officecmd|shell|file):/i.test(t));
 // OPEN ด้วยชื่อในเมนู Start ("Google Chrome", "Microsoft Word", "เครื่องคิดเลข"): ตรงคำ → ขึ้นต้น → มีคำนั้น → ชื่อที่ขอยาวกว่าชื่อจริง · หน้าต่างคำสั่งและตัวแก้รีจิสทรีเปิดไม่ได้เหมือนกัน
-const badApp = a => badOpen(String(a.id).split(/[\\/]/).pop()) || /powershell|terminal|command prompt|พร้อ?มท?์?คำสั่ง|รับคำสั่ง|registry|รีจิสทรี|regedit|git bash|git cmd|\bwsl\b|ubuntu|debian|^run$|^เรียกใช้$/i.test(a.name + ' ' + a.id);
+const badApp = a => badOpen(String(a.id).split(/[\\/]/).pop()) || /powershell|terminal|command prompt|พร้อ?มท?์?คำสั่ง|รับคำสั่ง|registry|รีจิสทรี|regedit|\bprompt\b|\bbash\b|git cmd|\bwsl\b|ubuntu|debian|^run$|^เรียกใช้$/i.test(a.name + ' ' + a.id);
 function pickApp(apps, target, exact = false) {
   const q = plain(target).replace(/\.exe$/, ''), best = f => apps.filter(a => f(plain(a.name))).sort((a, b) => a.name.length - b.name.length)[0]; if (!q) return null;
   return best(n => n === q) || (exact ? null : best(n => n.startsWith(q)) || best(n => n.includes(q)) || apps.filter(a => plain(a.name).length > 3 && q.includes(plain(a.name))).sort((a, b) => b.name.length - a.name.length)[0] || null);
@@ -105,7 +105,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     let x, y, el = null;
     if (POINTER.has(a.k)) {
       if (a.name && !(num(a.x) && num(a.y))) { // กดตามชื่อปุ่ม: เมนูที่เพิ่งเปิดอาจยังไม่ขึ้น รอได้ถึง 2.5 วินาที
-        let f; for (const t0 = now(); ;) { f = findNamed((await list(s)).items, a.name); if (f.item || /จุด/.test(f.err) || now() - t0 > 2500 || halted()) break; await wait(200); }
+        let f; for (const t0 = now(); ;) { f = findNamed((await list(s).catch(() => ({ items: [] }))).items, a.name); if (f.item || /จุด/.test(f.err) || now() - t0 > 2500 || halted()) break; await wait(200); }
         if (!f.item) { log.push(`${a.k} "${a.name}": ${f.err}`); return 'break'; }
         a.x = f.item.x; a.y = f.item.y;
       }

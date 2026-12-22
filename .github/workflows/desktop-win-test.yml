@@ -52,17 +52,17 @@ jobs:
   # งานจริงกับโมเดลจริง: เฉพาะ commit ที่มี [live] (เทียบโมเดล) หรือ [film] (เทียบรุ่นก่อนกับรุ่นนี้ + อัดหน้าจอ)
   # runner สุ่ม key เอง ส่งออกแค่ sha256 เจ้าของระบบเปิดใช้ key นั้นชั่วคราวในฐานข้อมูล
   live:
-    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[film]')
+    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[script]')
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(contains(github.event.head_commit.message, '[film]') && '["gpt-6.1-terra"]' || '["gpt-6.1-terra","claude-haiku-5.5","gpt-6-luna"]') }}
+        model: ${{ fromJSON(!contains(github.event.head_commit.message, '[live]') && '["gpt-6.1-terra"]' || '["gpt-6.1-terra","claude-haiku-5.5","gpt-6-luna"]') }}
     runs-on: windows-latest
     timeout-minutes: 45
     env:
       KYBER_SHOTS: ${{ github.workspace }}\shots
       OLD_APP: ${{ github.workspace }}\old\desktop
-      MODE: ${{ contains(github.event.head_commit.message, '[film]') && 'film' || 'live' }}
+      MODE: ${{ contains(github.event.head_commit.message, '[film]') && 'film' || contains(github.event.head_commit.message, '[script]') && 'script' || 'live' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

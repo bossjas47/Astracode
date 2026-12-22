@@ -51,7 +51,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
   // ถามทีละข้อ: ทีม AI หลายตัวขอพร้อมกันได้
   const askUser = (q, signal) => { const p = queue.then(() => askOne(q, signal)); queue = p.catch(() => {}); return p; };
   const askOne = async (q, signal) => {
-    if (signal?.aborted) return 'no'; await show(); if (!live()) return 'no';
+    if (signal?.aborted) return 'no'; await show(); if (!live()) return 'no'; win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop?.(); // โปรแกรมอื่นที่อยู่บนสุดเหมือนกันอาจบังปุ่มอนุญาตอยู่
     return new Promise(ok => { ask = ok; signal?.addEventListener('abort', () => { if (ask === ok) answer('no'); }, { once: true }); set({ phase: 'ask', ask: { kind: q.kind, what: q.what, en: q.en || '', text: q.text || '', all: !!q.all, at: Date.now() } }); });
   };
   const close = () => { answer('no'); const w = win; win = ready = null; keys = false; prev = null; if (w && !w.isDestroyed()) w.destroy(); };
