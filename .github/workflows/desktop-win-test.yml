@@ -1,0 +1,33 @@
+# เทสต์แอปคอมบน Windows จริง (เมาส์ คีย์บอร์ด ภาพจอ แถบสั่งงาน) · ไม่ปล่อยรุ่น ไม่ใช้ secret
+name: Desktop on Windows (test only)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['desktop/**', '.github/workflows/desktop-win-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-win-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      KYBER_SHOTS: ${{ github.workspace }}\shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mouse, keyboard, screenshots, confirmations
+        working-directory: desktop
+        run: node --test --test-concurrency=1 --test-force-exit test/win/hands.win.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 3
