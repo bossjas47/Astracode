@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kyber API 2.0</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&amp;family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap">
+<style>
+/* ?s=post (1080x1350) | square (1200x1200) | wide (1600x900)
+   หนึ่งช่องโค้ง = รอฐานข้อมูลหนึ่งรอบ ราว 0.1 วินาที · เดิม 3 รอบก่อนโมเดลตอบ + 4 รอบหลังตอบ ตอนนี้ 1 + 0
+   ที่มาของตัวเลข: node tests/bench/api-latency.mjs 95 300 กับโค้ดก่อนและหลัง · จ่ายผ่านแพลน 675 → 102 ms เท่ากันทั้ง chat/completions, messages, responses
+   Agent เรียก 50 ครั้งต่อกัน: 50 × 0.573 = 28.7 วินาที */
+:root { --paper: #fdfcf9; --ink: #191a18; --body: #464743; --muted: #62635e; --line: #dcdad2; --accent: #c3441e; --was: #c6bfae;
+  --sans: "Inter", "IBM Plex Sans Thai", sans-serif; --serif: "Newsreader", serif; --thai: "IBM Plex Sans Thai", "Inter", sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font: 400 30px/1.45 var(--thai); -webkit-font-smoothing: antialiased; }
+.poster { position: relative; overflow: hidden; width: 100vw; height: 100vh; display: flex; flex-direction: column; }
+.post { --h1: 288px; --bar: 138px; --ans: 226px; padding: 74px 80px 62px; }
+.square { --h1: 325px; --bar: 114px; --ans: 232px; padding: 62px 80px 52px; }
+.wide { --h1: 258px; --bar: 108px; --ans: 236px; padding: 54px 84px 44px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+.sig { display: inline-flex; align-items: center; gap: 14px; font: 600 31px/1 var(--sans); letter-spacing: -.02em; }
+.sig svg { width: 46px; height: 46px; }
+.when { font: 500 26px/1 var(--thai); color: var(--muted); }
+
+/* กล่องของหัวเรื่องสูงเท่าตัวพิมพ์ใหญ่พอดี ระยะห่างที่ตั้งจึงเป็นระยะที่ตาเห็น */
+h1 { font: 400 var(--h1)/1 var(--serif); text-box: trim-both cap alphabetic; letter-spacing: -.036em; margin-top: 84px; white-space: nowrap; }
+h1 b { font-weight: inherit; letter-spacing: 0; } /* ตีนของ A กับ P ไม่ชนกัน */
+h1 em { font-style: italic; color: var(--accent); }
+.lead { font: 600 62px/1.3 var(--thai); margin-top: 44px; }
+
+.arcade { margin-top: 50px; display: grid; gap: 44px; }
+.lab { display: flex; align-items: baseline; gap: 14px; font: 500 29px/1 var(--thai); color: var(--muted); margin-bottom: 20px; }
+.lab b { font: 600 41px/1 var(--thai); color: var(--ink); }
+.lab small { margin-left: auto; font-size: 25px; font-weight: 400; }
+.bars { --gap: 6px; display: flex; align-items: flex-end; gap: var(--gap); }
+.bars i { flex: none; width: calc((100% - var(--ans) - 7 * var(--gap)) / 7); height: var(--bar); border-radius: 999px 999px 0 0; background: var(--was); }
+.new .bars i { background: var(--accent); }
+/* ขีดเฉียงคู่ = ช่องนี้ถูกย่อ เวลาจริงของโมเดลยาวกว่านี้มาก */
+.ans { flex: none; position: relative; overflow: hidden; width: var(--ans); height: var(--bar); padding-left: 25px; display: flex; align-items: center; background: var(--ink); color: var(--paper); font: 500 30px/1 var(--thai); }
+.ans::before, .ans::after { content: ""; position: absolute; top: -20%; right: 27px; width: 5px; height: 140%; background: var(--paper); transform: rotate(13deg); }
+.ans::before { right: 41px; }
+.gain { align-self: center; font: 500 34px/1.42 var(--thai); white-space: nowrap; }
+
+.facts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); margin-top: auto; }
+.facts li { padding-top: 26px; font: 400 27px/1.45 var(--thai); color: var(--body); }
+.facts b { display: block; font-weight: 600; color: var(--ink); font-size: 31px; }
+.foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-top: 46px; }
+.foot strong { font: 600 27px/1.2 var(--sans); white-space: nowrap; }
+.foot small { font: 400 20px/1.45 var(--thai); color: var(--muted); text-align: right; }
+.foot small span { display: block; }
+
+.post .bars, .square .bars { position: relative; }
+.post .gain, .square .gain { position: absolute; left: 50%; } /* ตรงแนวคอลัมน์ขวาของ .facts */
+
+.square h1 { margin-top: 64px; }
+.square .lead { font-size: 60px; margin-top: 36px; }
+.square .arcade { margin-top: 30px; gap: 32px; }
+.square .lab { margin-bottom: 17px; }
+.square .facts li { padding-top: 20px; }
+.square .foot { margin-top: 28px; }
+
+.wide h1 { margin-top: 62px; }
+.wide .lead { position: absolute; left: 1044px; top: 208px; width: 480px; font-size: 56px; margin: 0; }
+.wide .arcade { margin-top: 56px; gap: 34px; }
+.wide .lab { margin-bottom: 17px; }
+.wide .gain { margin-left: 46px; }
+.wide .facts { position: absolute; left: 1044px; bottom: 137px; display: grid; grid-template-columns: 1fr; gap: 12px; border: 0; margin: 0; }
+.wide .facts li { padding: 0; font-size: 25px; line-height: 1.4; }
+.wide .facts b { font-size: 27px; }
+.wide .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 24px; align-items: center; }
+.wide .foot small span { display: inline; }
+.wide .foot small span + span { margin-left: 26px; }
+</style>
+</head>
+<body>
+<main class="poster" id="p">
+  <header class="top">
+    <span class="sig"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g></svg>Kyber</span>
+    <span class="when">อัปเดต 22 ธ.ค. 2569</span>
+  </header>
+  <h1 lang="en"><b>A</b>PI <em>2.0</em></h1>
+  <p class="lead">รอน้อยลงทุกคำตอบ ราคาเท่าเดิม</p>
+  <figure class="arcade">
+    <div class="old">
+      <p class="lab">เดิม <b>รอระบบ 0.7 วินาที</b><small>หนึ่งช่องโค้ง = 0.1 วินาที</small></p>
+      <div class="bars"><i></i><i></i><i></i><span class="ans">โมเดลตอบ</span><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="new">
+      <p class="lab">ตอนนี้ <b>รอระบบ 0.1 วินาที</b></p>
+      <div class="bars"><i></i><span class="ans">โมเดลตอบ</span><p class="gain">งาน Agent ที่เรียก API 50 ครั้ง<br>เสร็จเร็วขึ้นเกือบครึ่งนาที</p></div>
+    </div>
+  </figure>
+  <ul class="facts">
+    <li><b>ใช้ key เดิมได้เลย</b> ไม่ต้องแก้โค้ดหรือตั้งค่าใหม่</li>
+    <li><b>เร็วขึ้นทุกโปรแกรมที่ต่ออยู่</b> ทั้ง API แบบ OpenAI และ Anthropic</li>
+  </ul>
+  <footer class="foot"><strong>kyber.hypatir.dev/developers</strong><small><span>ทดสอบชุดเดียวกันก่อนและหลังอัปเดต เมื่อใช้ผ่านแพลน</span> <span>ช่องดำคือเวลาที่โมเดลคิดและตอบ ย่อไว้และไม่นับรวม</span></small></footer>
+</main>
+<script>
+"use strict";
+document.getElementById("p").classList.add(new URLSearchParams(location.search).get("s") || "post");
+</script>
+</body>
+</html>
