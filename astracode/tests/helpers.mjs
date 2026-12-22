@@ -29,7 +29,7 @@ export function makeDB() {
     // batch: statement ที่มี RETURNING/SELECT รันครั้งเดียวด้วย all() (เดิมรันซ้ำสองรอบ ต่างจาก D1 จริง)
     async batch(stmts) { // ทั้งชุดรวดเดียวแบบ D1 จริง: ไม่ await ระหว่างทาง คำสั่งของคำขออื่นจึงแทรกเข้ามาในทรานแซกชันไม่ได้
       db.exec('BEGIN');
-      try { const out = stmts.map(s => /\bRETURNING\b|^\s*SELECT\b/i.test(s.sql) ? s._all() : s._run()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+      try { const out = stmts.map(s => /\bRETURNING\b|^\s*SELECT\b|^\s*WITH\b(?![\s\S]*\b(?:INSERT|UPDATE|DELETE)\b)/i.test(s.sql) ? s._all() : s._run()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
     async exec(sql) { db.exec(sql); },
   };

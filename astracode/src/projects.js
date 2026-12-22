@@ -171,7 +171,7 @@ export async function projects(req, env, u, path, url) {
 // ---------- GitHub (โหมด Code) ----------
 // token ของผู้ใช้เข้ารหัส AES-GCM ด้วย SECRET_KEY ก่อนเก็บ ไม่เคยส่งกลับไปที่หน้าเว็บ
 export const GH_BASE = 'https://api.github.com'; export const GH_IGNORE = /(^|\/)(node_modules|\.git|dist|build|__pycache__|\.next|\.venv)(\/|$)/;
-export const b64 = u => { let s = ''; for (const x of new Uint8Array(u)) s += String.fromCharCode(x); return btoa(s); };
+export const b64 = u => { const a = new Uint8Array(u); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); }; // ทีละ 32K: ต่อทีละตัวอักษรกินหน่วยความจำหลายร้อย MB กับไฟล์ 10MB
 export const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export async function sealKey(env) {
   if (!env.SECRET_KEY) throw userErr('แอดมินยังไม่ได้ตั้ง SECRET_KEY ใน Worker');

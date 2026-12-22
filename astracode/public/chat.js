@@ -434,15 +434,11 @@ async function chatView(id) {
 
 // วิเคราะห์ข้อมูลในแชต: รันบล็อก Python ด้วย Pyodide ในเบราว์เซอร์ · ไฟล์ที่แนบในแชตนี้อยู่ในโฟลเดอร์เดียวกัน (เปิดด้วยชื่อไฟล์ได้เลย) · กราฟ matplotlib แสดงเป็นรูป
 let pyChat = null;
-function runPyChat(block) {
-  const code = block.querySelector('code').textContent, files = new Map();
-  for (const m of chat.msgs) if (m.role === 'user') for (const f of String(m.content || '').matchAll(FILE_RE)) {
-    const name = f[1].replace(/[^\w.\-ก-๙]/g, '_'), sheets = f[2].split(/^--- ชีต (.+) ---$/m);
-    if (sheets.length > 1) for (let i = 1; i < sheets.length; i += 2) files.set(name.replace(/\.\w+$/, '') + '__' + sheets[i].replace(/[^\w\-ก-๙]/g, '_') + '.csv', sheets[i + 1].trim()); // Excel: แยกชีตละไฟล์ CSV
-    else files.set(name, f[2]);
-  }
+async function runPyChat(block) {
+  const code = block.querySelector('code').textContent;
   let out = block.querySelector('.pyout'); if (!out) { out = document.createElement('div'); out.className = 'pyout'; block.append(out); }
   out.innerHTML = '<pre class="muted">กำลังเตรียม Python…</pre>'; const pre = out.querySelector('pre'); let txt = '';
+  const got = await pyLocal(pyNeeds(pyFiles(), code)), files = got.flatMap(f => [f, { path: f.path.slice(6).replace(/[^\w.\-ก-๙]/g, '_'), content: f.content }]); // เปิดได้ทั้ง /data/ชื่อ และชื่อไฟล์เฉย ๆ
   pyChat?.terminate(); const w = pyChat = new Worker('/pyworker.js'), kill = setTimeout(() => { w.terminate(); pre.textContent = (txt + '\n(หยุด: รันนานเกิน 90 วินาที)').trim(); }, 90e3);
   w.onmessage = e => { const d = e.data;
     if (d.status && !txt) pre.textContent = d.status;
@@ -450,7 +446,7 @@ function runPyChat(block) {
     if (d.img && /^[A-Za-z0-9+/=]+$/.test(d.img)) out.insertAdjacentHTML('beforeend', `<img src="data:image/png;base64,${d.img}" alt="กราฟ">`);
     if (d.done) { clearTimeout(kill); if (!txt && !out.querySelector('img')) pre.textContent = 'รันเสร็จ (ไม่มีผลลัพธ์ ลองใส่ print())'; }
   };
-  w.postMessage({ files: [...[...files].map(([path, content]) => ({ path, content })), { path: '__main__.py', content: code }], main: '__main__.py' });
+  w.postMessage({ files: [...files, { path: '__main__.py', content: code }], main: '__main__.py' });
 }
 function chatInsSheet(id, cur) {
   sheet('คำสั่งเฉพาะแชตนี้', `<form class="sheet-form" id="cif"><p class="muted" style="margin:0">AI จะทำตามคำสั่งนี้ทุกข้อความในแชตนี้เท่านั้น (เว้นว่าง = ไม่มี)</p><textarea name="v" rows="5" maxlength="2000" placeholder="เช่น ตอบสั้นๆ เป็นข้อๆ และใช้ภาษาอังกฤษ">${esc(cur || '')}</textarea><button class="btn blue">บันทึก</button></form>`, (d, close) => {
@@ -1290,6 +1286,15 @@ async function apkFiles(f) {
   if (!Object.keys(files).length) throw new Error('อ่าน APK นี้ไม่ได้ (ไฟล์เสียหรือเข้ารหัส)');
   return { files, bin };
 }
+async function zipTexts(blob) { // ไฟล์ข้อความใน zip + บรรทัดหัวที่บอก AI ว่ามีอะไรบ้าง
+  await lib('jszip'); const z = await JSZip.loadAsync(blob), files = {}, bin = [];
+  for (const e of Object.values(z.files)) {
+    if (e.dir || /(^|\/)(__MACOSX|node_modules|\.git|dist|build|\.next|vendor)\/|\.DS_Store$/.test(e.name)) continue;
+    const t = TEXT_EXT.test(e.name) || !/\.[a-z0-9]+$/i.test(e.name.split('/').pop()) ? await e.async('string') : null;
+    if (t == null || t.includes('\u0000')) bin.push(e.name); else files[e.name] = t;
+  }
+  return { files, head: `[zip: ${Object.keys(files).length} ไฟล์ข้อความ${bin.length ? `, ไฟล์อื่น ${bin.length} ไฟล์ (ไม่ได้อ่าน): ${bin.slice(0, 30).join(', ')}` : ''}]` };
+}
 async function readFile(f) {
   const n = f.name.toLowerCase(); let text;
   if (f.size > (/\.(apk|aab|xapk|apks)$/.test(n) ? 300e6 : RAW_MAX)) throw new Error(/\.(apk|aab|xapk|apks)$/.test(n) ? 'APK ใหญ่เกิน 300MB' : 'ไฟล์ใหญ่เกิน 20MB');
@@ -1311,14 +1316,7 @@ async function readFile(f) {
     text = id ? `${head} [[zipref:${id}]]\nรายชื่อไฟล์ (AI เปิดอ่านเองได้):\n` + list.slice(0, 1500).map(p => `${p} · ${files[p].length.toLocaleString()} ตัวอักษร`).join('\n') : head + '\n\n' + list.map(p => `===== ${p} =====\n${files[p]}`).join('\n\n');
   } else if (n.endsWith('.zip')) { // zip: แตกในเบราว์เซอร์ · ส่งเก็บที่เซิร์ฟเวอร์ แล้วแนบแค่รายชื่อไฟล์ AI เปิดอ่านเองทีละไฟล์ (รับโปรเจกต์ใหญ่ได้)
     if (f.size > 25e6) throw new Error('zip ต้องไม่เกิน 25MB');
-    await lib('jszip'); const z = await JSZip.loadAsync(f), files = {}, bin = [];
-    for (const e of Object.values(z.files)) {
-      if (e.dir || /(^|\/)(__MACOSX|node_modules|\.git|dist|build|\.next|vendor)\/|\.DS_Store$/.test(e.name)) continue;
-      const t = TEXT_EXT.test(e.name) || !/\.[a-z0-9]+$/i.test(e.name.split('/').pop()) ? await e.async('string') : null;
-      if (t == null || t.includes('\u0000')) bin.push(e.name); else files[e.name] = t;
-    }
-    const list = Object.keys(files); if (!list.length) throw new Error('ไม่พบไฟล์ข้อความหรือโค้ดใน zip');
-    const head = `[zip: ${list.length} ไฟล์ข้อความ${bin.length ? `, ไฟล์อื่น ${bin.length} ไฟล์ (ไม่ได้อ่าน): ${bin.slice(0, 30).join(', ')}` : ''}]`;
+    const { files, head } = await zipTexts(f), list = Object.keys(files); if (!list.length) throw new Error('ไม่พบไฟล์ข้อความหรือโค้ดใน zip');
     let id = null;
     try { const fd = new FormData(); fd.append('zip', f); fd.append('files', JSON.stringify(files)); id = (await api('/zipref', { method: 'POST', body: fd })).id; }
     catch (x) { if (!/R2|501/.test(x.message)) throw x; } // เซิร์ฟเวอร์ไม่มีที่เก็บ: แนบทั้งก้อนแบบเดิม
@@ -1381,11 +1379,12 @@ function drawThumbs() {
 // ไฟล์ที่ AI เขียน (```lang file=path) → ปุ่มดาวน์โหลด .zip
 // ถ้าก่อนหน้านี้แนบ zip โปรเจกต์มา: เอาไฟล์ข้อความทั้งหมดจาก zip นั้นเป็นฐาน แล้วทับด้วยไฟล์ที่ AI แก้ = ได้โปรเจกต์ครบทั้งก้อน
 const fileBlocks = s => [...String(s || '').matchAll(/```[^\n]*?\bfile=(\S+)[^\n]*\n([\s\S]*?)```/g)].map(x => ({ path: x[1].replace(/^\/+|\.\.\//g, ''), text: x[2] }));
-function baseZip(i) { // zip ล่าสุดที่ผู้ใช้แนบไว้ก่อนคำตอบ i: { name, files: Map(path → text) }
+function baseZip(i) { // zip ล่าสุดก่อนคำตอบ i: { name, files: Map(path → text) } · zip ที่ Python ทำใช้เป็นฐานเฉพาะเมื่อมีไฟล์ที่คำตอบนี้แก้ (อาจเป็น zip รายงานที่ไม่เกี่ยวกับโปรเจกต์)
+  const want = fileBlocks(chat.msgs[i].content).map(f => f.path), has = body => /\n…และอีก \d+ ไฟล์/.test(body) || body.split('\n').some(p => p && want.some(w => p === w || p.endsWith('/' + w) || w.endsWith('/' + p)));
   for (let k = i - 1; k >= 0; k--) {
     const m = chat.msgs[k]; if (m.role !== 'user') continue;
     for (const f of [...String(m.content).matchAll(FILE_RE)].reverse()) {
-      if (!/\.zip$/i.test(f[1]) || !f[2].startsWith('[zip:')) continue;
+      if (!/\.zip$/i.test(f[1]) || !f[2].startsWith('[zip:') || (m.content.startsWith(PY_RES) && !has(f[2]))) continue;
       const ref = f[2].match(/\[\[zipref:([0-9a-f]{16})\]\]/)?.[1];
       if (ref) return { name: f[1], ref };
       const parts = f[2].split(/(?:^|\n\n)===== (.+?) =====\n/), files = new Map(), cut = /\n…\(ไฟล์ยาวเกิน ตัดเหลือ/.test(f[2]);
@@ -1434,7 +1433,7 @@ async function toAgent(prompt) {
 }
 function msgHTML(m, i, isNew) {
   if (m.role === 'user' && m.content.startsWith(APPR_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('check', 'sm')} ผลจากเครื่องมือที่อนุญาต</summary><pre>${esc(m.content.slice(APPR_RES.length).trim())}</pre></details></div>`;
-  if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${esc(d)}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).trim())}</pre></details></div>`;
+  if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${esc(d)}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).replace(FILE_RE, '').trim())}</pre></details>${madeCards(m.content)}</div>`;
   if (m.role === 'user' && m.content.startsWith(PC_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('folder', 'sm')} ผลจากเครื่อง</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PC_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
@@ -2236,7 +2235,7 @@ function parseTools(content) {
 function toolCards(m, i, files, py, asks = []) {
   if (!files.length && !py.length && !m.pyOut && !asks.length) return '';
   const fileBtn = (f, k) => `<button type="button" class="dl-card" data-dl="${i}:${k}">${ic('download', 'sm')}<span><b>${esc(f.name)}</b><small>${{ xlsx: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF (พิมพ์/บันทึก)', md: 'Markdown', txt: 'ข้อความ', html: 'HTML', json: 'JSON' }[f.name.split('.').pop().toLowerCase()] || 'ไฟล์'} · กดเพื่อดาวน์โหลด</small></span></button>`;
-  const pyBox = code => `<details class="pyrun"><summary>${ic('terminal', 'sm')} Python ${m.pyOut ? '' : '· กำลังรอรัน'}</summary><pre><code>${esc(code)}</code></pre></details>`;
+  const pyBox = code => `<details class="pyrun"><summary>${ic('terminal', 'sm')} Python ${m.pyOut || String(chat.msgs[i + 1]?.content || '').startsWith(PY_RES) ? '' : '· กำลังรอรัน'}</summary><pre><code>${esc(code)}</code></pre></details>`;
   const out = m.pyOut ? `<div class="pyout"><pre>${esc(m.pyOut.text)}</pre>${m.pyOut.imgs.map(d => `<img src="${esc(d)}" alt="กราฟจาก Python">`).join('')}</div>` : '';
   return `<div class="tool-cards">${files.map(fileBtn).join('')}${py.map(pyBox).join('')}${out}${asks.map(a => approveHTML(a, i)).join('')}</div>`;
 }
@@ -2267,20 +2266,61 @@ document.addEventListener('click', async e => {
   const [i, k] = b.dataset.dl.split(':').map(Number), f = parseTools(chat.msgs[i]?.content).files[k]; if (!f) return;
   try { await makeFile(f.name, unb64t(f.b)); } catch (x) { toast('สร้างไฟล์ไม่สำเร็จ: ' + x.message, 'bad'); }
 });
-// รัน Python ที่ AI ส่งมาในเบราว์เซอร์ (Pyodide ใน Web Worker · ไฟล์ที่แนบในแชตอยู่ที่ /data/) แล้วส่งผลกลับให้ AI ทำต่อ
-// ไฟล์ที่ Python เขียนลง /out/: Excel/CSV → ตาราง, Markdown/ข้อความ → เอกสาร · เก็บเข้าบัญชี (ผูกกับแชตนี้ = โฟลเดอร์งาน)
+// ---------- ไฟล์ของ run_python ----------
+// /data = ไฟล์ที่แนบในแชตนี้ (ต้องตรงกับคำอธิบายเครื่องมือใน codetools.js): zip และไฟล์ที่ Python ทำไว้รอบก่อน = ไฟล์จริงที่เก็บบนเซิร์ฟเวอร์ (zip: id) · APK = zip ของไฟล์ที่ถอดแล้ว
+// Excel = CSV ชีตละไฟล์ · Word/PDF = ข้อความที่ดึงออกมา (.txt) · ที่เหลือชื่อเดิม · เดิมทุกอย่างเป็นข้อความในชื่อไฟล์เดิม โค้ดที่เปิด zip จึงพังทุกครั้ง
+const REF_RE = /\[\[(?:zipref|pyfile):([0-9a-f]{16})\]\]/, PY_RAW = new Map(); // PY_RAW: id → ไบต์ โหลดครั้งเดียวต่อหน้า
+function pyFiles() {
+  const out = new Map(), put = (name, v) => out.set(name, { path: '/data/' + name, ...v });
+  for (const m of chat.msgs) if (m.role === 'user') for (const [, raw, body] of String(m.content || '').matchAll(FILE_RE)) {
+    const name = raw.replace(/[\\/]/g, '_'), ref = body.match(REF_RE)?.[1], apk = /\.(apk|aab|xapk|apks)$/i.test(name);
+    const text = body.replace(/^\[ไฟล์นี้บันทึกในบัญชีแล้ว[^\n]*\n/, '').replace(/\n…\(ไฟล์ยาวเกิน[^\n]*$/, ''); // บรรทัดที่เราเติมให้ AI อ่าน ไม่ใช่ข้อมูลในไฟล์
+    if (ref) put(apk ? name + '.zip' : name, { zip: ref });
+    else if (/\.(xlsx|xlsm|xls|ods)$/i.test(name)) { const s = text.split(/^--- ชีต (.+) ---$/m); for (let i = 1; i < s.length; i += 2) put(name.replace(/\.\w+$/, '') + '__' + s[i].replace(/[^\w\-ก-๙]/g, '_') + '.csv', { content: s[i + 1].trim() }); }
+    else put(apk || /\.(pdf|docx|zip)$/i.test(name) ? name + '.txt' : name, { content: text });
+  }
+  return [...out.values()];
+}
+const pyNeeds = (files, code) => files.filter(f => !f.zip || /\/data\b/.test(code) || code.includes(f.path.slice(6))); // ไฟล์จริงส่งไปเฉพาะเมื่อโค้ดจะเปิด
+async function pyLocal(files) { // รันในเบราว์เซอร์: โหลดไฟล์จริงมาก่อน (บนคลาวด์ เซิร์ฟเวอร์หยิบให้เอง ไม่ผ่านเครื่องลูกค้า)
+  const out = [];
+  for (const f of files) {
+    if (!f.zip) { out.push(f); continue; }
+    if (!PY_RAW.has(f.zip)) { const r = await fetch(`/api/zipref/${f.zip}/raw`).catch(() => null); if (!r?.ok) continue; PY_RAW.set(f.zip, new Uint8Array(await r.arrayBuffer())); }
+    out.push({ path: f.path, content: PY_RAW.get(f.zip) });
+  }
+  return out;
+}
+const pySize = n => n < 1e6 ? Math.max(1, Math.round(n / 1000)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
+const pyDataURL = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+const madeCards = c => { const l = [...String(c || '').matchAll(FILE_RE)].filter(f => REF_RE.test(f[2])); return l.length ? `<div class="tool-cards">${l.map(f => `<button type="button" class="dl-card" data-ref="${f[2].match(REF_RE)[1]}" data-name="${esc(f[1])}">${ic('download', 'sm')}<span><b>${esc(f[1])}</b><small>${L4('ไฟล์ที่ AI ทำให้ · กดเพื่อดาวน์โหลด', 'Made by the AI · tap to download')}</small></span></button>`).join('')}</div>` : ''; };
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-ref]'); if (!b) return; b.disabled = true;
+  try { const r = await fetch(`/api/zipref/${b.dataset.ref}/raw`); if (!r.ok) throw new Error(L4('ไฟล์นี้หมดอายุหรือถูกลบแล้ว', 'This file has expired or was deleted')); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/octet-stream' })); a.download = b.dataset.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } catch (x) { toast(x.message, 'bad'); }
+  b.disabled = false;
+});
+// ไฟล์จาก /out ที่ไม่ใช่ตาราง/เอกสาร (zip, PDF, รูป …): เก็บบนเซิร์ฟเวอร์ ลูกค้าดาวน์โหลดได้แม้รีเฟรช · zip: AI เปิดอ่านด้วย read_file ได้ และได้ฉบับล่าสุดใน /data รอบถัดไป (เดิมทิ้งเงียบ ๆ)
+async function pyOutKeep(o) {
+  if (window.DEMO || o.bytes.length > 25e6) return null;
+  const name = o.name.replace(/[[\]\r\n]/g, ''), blob = new Blob([o.bytes]), z = /\.zip$/i.test(name) ? await zipTexts(blob).catch(() => null) : null;
+  let json = JSON.stringify(z?.files || {}); if (json.length > 19e6) json = '{}';
+  const fd = new FormData(); fd.append('zip', new File([blob], name)); fd.append('files', json);
+  const { id } = await api('/zipref', { method: 'POST', body: fd }), list = json === '{}' ? [] : Object.keys(z.files);
+  return { name, text: list.length ? `${z.head} [[zipref:${id}]]\n${list.slice(0, 40).join('\n')}${list.length > 40 ? `\n…และอีก ${list.length - 40} ไฟล์` : ''}` : `[ไฟล์ที่ Python สร้าง · ${pySize(o.bytes.length)}] [[pyfile:${id}]]` };
+}
+// ไฟล์ที่ Python เขียนลง /out/: Excel/CSV → ตาราง, Markdown/ข้อความ → เอกสารในบัญชี (ผูกกับแชตนี้ = โฟลเดอร์งาน) · ชนิดอื่น → ปุ่มดาวน์โหลด
 async function pyOutSave(outs) {
-  const res = [];
+  const res = [], made = [], lost = [];
   for (const o of outs || []) {
     try {
       let kind = 'doc', data, name = o.name;
       if (/\.(xlsx|xls|csv)$/i.test(name)) { await lib('xlsx'); const wb = /\.csv$/i.test(name) ? XLSX.read(new TextDecoder().decode(o.bytes), { type: 'string' }) : XLSX.read(o.bytes); kind = 'sheet'; data = wbBook(wb); name = name.replace(/\.(xls|csv)$/i, '.xlsx'); }
-      else if (/\.(md|txt|json|html?)$/i.test(name)) data = { md: new TextDecoder().decode(o.bytes).slice(0, 1e6) };
-      else continue; // รูปแสดงในผลลัพธ์อยู่แล้ว · ไฟล์ชนิดอื่นยังไม่รองรับ
-      const id = await ufUpload(name, kind, data); if (id) { res.push({ id, name }); openFile(id, 0, true); }
-    } catch { /* ไฟล์อ่านไม่ได้: ข้าม */ }
+      else if (/\.(md|txt)$/i.test(name)) data = { md: new TextDecoder().decode(o.bytes).slice(0, 1e6) };
+      else { const f = await pyOutKeep(o); f ? made.push(f) : lost.push(name); continue; }
+      const id = await ufUpload(name, kind, data); if (id) { res.push({ id, name }); openFile(id, 0, true); } else lost.push(name);
+    } catch { lost.push(o.name); }
   }
-  return res;
+  return { saved: res, made, lost };
 }
 // รัน Python บนเครื่องคลาวด์ (ต่อเน็ตได้ · ติดตั้งแพ็กเกจที่ขาดให้เอง) · ไม่ได้ (แพลนฟรี/เครื่องไม่พร้อม/ครบโควตา) = null แล้วรันในเบราว์เซอร์แทน
 let pyCloudOff = false;
@@ -2300,23 +2340,27 @@ async function pyRun(ai) {
     chat.pyHinted = 1; const ms = me.models.filter(x => !x.locked && !['image', 'embedding'].includes(x.provider)), rec = [ms.find(x => /sonnet.*eco/i.test(x.name)), ms.find(x => /^chatgpt 6\.2 sol$/i.test(x.name.trim()))].find(x => x && x.id !== m.id);
     if (rec) toast(`${m.name} มักหยุดกลางทางในงานรัน Python/วิเคราะห์ข้อมูล · แตะเพื่อสลับเป็น ${rec.name}`, '', { ms: 15000, onClick: () => { $('#model').value = rec.id; lsSet('model', rec.id); modelUI(); toast(`ใช้ ${rec.name} แล้ว พิมพ์สั่งต่อได้เลย`, 'ok'); } });
   } }
-  const files = chat.msgs.filter(m => m.role === 'user').flatMap(m => [...m.content.matchAll(FILE_RE)].map(x => ({ path: '/data/' + x[1].replace(/[\\/]/g, '_'), content: x[2] })));
+  const all = pyFiles(), files = pyNeeds(all, code);
   ai.pyOut = { text: 'กำลังรัน Python บนคลาวด์…', imgs: [] }; renderAll(); setBusy(true);
-  const res = await pyCloud([...files, { path: 'main.py', content: code }], 'main.py') || await new Promise(ok => {
+  const res = await pyCloud([...files, { path: 'main.py', content: code }], 'main.py') || await pyLocal(files).then(got => new Promise(ok => {
     ai.pyOut.text = 'กำลังรัน Python ในเบราว์เซอร์…'; renderAll();
     let out = ''; const imgs = [], outs = [], w = new Worker('/pyworker.js');
     const end = extra => { clearTimeout(t); w.terminate(); ok({ out: out + (extra || ''), imgs, outs }); }, t = setTimeout(() => end('\n[หยุด: รันนานเกิน 90 วินาที]'), 90e3);
     w.onmessage = e => { const d = e.data; if (d.outFile) outs.push(d.outFile); if (d.out != null) out += d.out + '\n'; if (d.err) out += d.err + '\n'; if (d.img) { const b = String(d.img).replace(/^data:image\/png;base64,/, ''); if (/^[A-Za-z0-9+/=]+$/.test(b)) imgs.push('data:image/png;base64,' + b); } /* โค้ด Python ส่งข้อความจาก worker เองได้: รับเฉพาะ base64 (กันแทรก HTML ผ่าน src) */ if (d.status) { ai.pyOut.text = d.status; renderAll(); } if (d.done) end(); };
     w.onerror = e => end('\nError: ' + (e.message || 'โหลด Python ไม่สำเร็จ'));
-    w.postMessage({ files: [...files, { path: 'main.py', content: code }], main: 'main.py' });
-  });
-  setBusy(false);
-  const saved = await pyOutSave(res.outs); if (saved.length) res.out += '\n' + saved.map(s => `[saved to the task folder: ${s.name} file_id=${s.id}]`).join('\n');
+    w.postMessage({ files: [...got, { path: 'main.py', content: code }], main: 'main.py' });
+  }));
+  const { saved, made, lost } = await pyOutSave(res.outs); setBusy(false);
+  if (!res.imgs.length) for (const o of res.outs || []) { const x = /\.(png|jpe?g|webp|gif)$/i.exec(o.name)?.[1].toLowerCase(); if (x && o.bytes.length < 4e6) res.imgs.push(await pyDataURL(new Blob([o.bytes], { type: 'image/' + (x === 'jpg' ? 'jpeg' : x) }))); } // รูปที่เขียนลง /out: แสดงเหมือนกราฟ
+  if (saved.length) res.out += '\n' + saved.map(s => `[saved to the task folder: ${s.name} file_id=${s.id}]`).join('\n');
+  if (made.length) res.out += `\n[The user has a download button for ${made.map(f => f.name).join(', ')}. In later runs it is in /data.]`;
+  if (lost.length) res.out += `\n[Could not keep ${lost.join(', ')}: the user does not have it.]`;
+  if (/FileNotFoundError|No such file or directory|not a zip file|BadZipFile|format cannot be determined/.test(res.out)) res.out += `\n[/data has ${all.map(f => f.path.slice(6)).join(', ') || 'no files: the user attached nothing in this chat'}. Every run starts clean: files an earlier run wrote anywhere else are gone.]`;
   const text = res.out.trim() || '(ไม่มีผลลัพธ์ที่พิมพ์ออกมา)', cut = s => s.length > 8000 ? s.slice(0, 2500) + '\n…(ตัดกลาง)…\n' + s.slice(-5000) : s, vision = !!curModel()?.vision;
   ai.pyOut = { text, imgs: res.imgs }; renderAll();
   const t = $('#t'), keep = [t.value, chat.files, chat.images];
   t.value = PY_RES + '\n' + cut(text) + (res.imgs.length ? `\n[สร้างกราฟ ${res.imgs.length} รูป${vision ? ' แนบมาด้วย' : ' (แสดงให้ผู้ใช้แล้ว โมเดลนี้อ่านรูปไม่ได้)'}]` : '');
-  chat.files = []; chat.images = vision ? res.imgs.slice(0, 2) : []; chat.pyAuto = true;
+  chat.files = made; chat.images = vision ? res.imgs.slice(0, 2) : []; chat.pyAuto = true;
   const p = send(); [t.value, chat.files, chat.images] = keep; drawThumbs(); return p;
 }
 

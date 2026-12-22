@@ -5,8 +5,11 @@ import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
+import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
+import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { isUncen, LANES, hearsAudio, chatSystem, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { CODE_IMAGE, buildKind, buildPrompt, chatPrompt, codePrompt } from './prompts.js';
+import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -270,6 +273,21 @@ export function tidyMsgs(msgs, fwd = new Map()) {
 // โมเดล abliterated บางตัว (ทดสอบ 6 ธ.ค. DeepSeek 4.1 Uncen X) ย้ายตัวอักษรสุดท้ายของความคิดมาไว้หน้าคำตอบ: "rBoth images…", "tThe color…"
 // ตัดเฉพาะกรณีชัด ๆ: มีความคิดมาก่อน แล้วคำตอบขึ้นต้นด้วยตัวพิมพ์เล็ก 1 ตัวตามด้วยคำขึ้นต้นตัวใหญ่ (ยกเว้นคำอย่าง iPhone / eBay)
 export const strayLead = t => /^[a-z][A-Z][a-z]/.test(t) && !/^(i(Phone|Pad|Pod|Mac|Cloud|OS|Message|Tunes)|e(Bay|Book|Mail|Sports)|x(Box))/.test(t) ? t.slice(1) : t;
+// Hunyuan: ต้นทางปล่อยแท็กปิด </tool_calls> หลุดเข้าไปกลางอาร์กิวเมนต์ก่อนตัวอักษรชุดท้าย ("print(l[:260</tool_calls>])") → โค้ดและไฟล์ที่ AI เขียนพัง
+// ตัดออกระหว่างสตรีม · แท็กอาจถูกแบ่งข้ามชิ้น จึงกันท้ายที่อาจเป็นต้นของแท็กไว้ก่อน
+const LEAK = '</tool_calls>';
+export function leakFilter() {
+  const held = new Map();
+  return {
+    push: tc => tc.map(d => {
+      if (typeof d?.function?.arguments !== 'string') return d;
+      const k = d.index ?? 0, s = ((held.get(k) || '') + d.function.arguments).split(LEAK).join(''); let n = Math.min(LEAK.length - 1, s.length);
+      while (n && !LEAK.startsWith(s.slice(-n))) n--;
+      held.set(k, n ? s.slice(-n) : ''); return { ...d, function: { ...d.function, arguments: n ? s.slice(0, -n) : s } };
+    }),
+    rest: () => { const l = [...held].filter(x => x[1]).map(([index, v]) => ({ index, function: { arguments: v } })); held.clear(); return l; },
+  };
+}
 async function* callModelTidy(env, m, msgs, opts = {}) {
   if ((m.provider === 'anthropic' && opts.rawAnthropic) || m.provider === 'image' || m.provider === 'embedding') { yield* callModelRaw(env, m, msgs, opts); return; }
   const { fwd, back } = tidyToolNames(opts.tools);
@@ -278,8 +296,10 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
     o.tools = opts.tools.map(t => { const n = t?.function?.name ?? t?.name; if (!fwd.has(n)) return t; return t.function ? { ...t, function: { ...t.function, name: fwd.get(n) } } : { ...t, name: fwd.get(n) }; });
     const tcn = opts.toolChoice?.function?.name; if (tcn && fwd.has(tcn)) o.toolChoice = { ...opts.toolChoice, function: { ...opts.toolChoice.function, name: fwd.get(tcn) } };
   }
-  const abl = isAbliterated(m); let sawTh = false, lead = abl ? '' : null;
-  for await (const e of callModelRaw(env, m, tidyMsgs(msgs, fwd), o)) {
+  const abl = isAbliterated(m), leak = /^hy\d|hunyuan/i.test(m.api_model || '') ? leakFilter() : null; let sawTh = false, lead = abl ? '' : null;
+  for await (const e0 of callModelRaw(env, m, tidyMsgs(msgs, fwd), o)) {
+    const e = leak && e0.tc ? { ...e0, tc: leak.push(e0.tc) } : e0;
+    if (leak && (e.stop_reason || e.usage)) { const tc = leak.rest(); if (tc.length) yield { tc }; }
     if (e.th) sawTh = true;
     if (lead !== null && typeof e.t === 'string') { lead += e.t; if (lead.length < 3) continue; const t = sawTh ? strayLead(lead) : lead; lead = null; if (t) yield { ...e, t }; continue; }
     if (lead && (e.stop_reason || e.usage || e.tc)) { yield { t: lead }; lead = null; }
@@ -287,6 +307,7 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
     yield e;
   }
   if (lead) yield { t: lead };
+  const tc = leak?.rest(); if (tc?.length) yield { tc }; // สตรีมจบโดยไม่บอกเหตุผล/ยอดใช้: ปล่อยท้ายที่กันไว้
 }
 async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
   const key = env[m.key_name];
@@ -680,7 +701,7 @@ export async function systemFor(env, u, base, skillIds = []) {
   return sys;
 }
 // ผลค้นเว็บแปะหน้าข้อความล่าสุด ไม่ต่อท้าย system เพราะ system ที่เปลี่ยนจะทำให้ prefix cache ของทั้งแชตหลุด
-export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date().toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
+export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
 // ค้นเว็บอัตโนมัติเมื่อคำถามดูเป็นข้อมูลสด (ข่าว ราคา อากาศ ผลแข่ง เวอร์ชันล่าสุด) · แอดมินปิดได้ที่ search_auto · shortcut: ใช้ regex ไม่เรียกโมเดลจัดประเภท ถ้าพลาดบ่อยค่อยเปลี่ยนเป็นโมเดลเล็ก
 export const FRESH = /ล่าสุด|วันนี้|ตอนนี้|เมื่อวาน|พรุ่งนี้|ข่าว|ราคา(?:ทอง|น้ำมัน|หุ้น|บิทคอยน์|ล่าสุด)|อัตราแลกเปลี่ยน|สภาพอากาศ|พยากรณ์|ผลบอล|ผลการแข่งขัน|ปัจจุบัน|\b(?:latest|today|tonight|news|current(?:ly)?|right now|this (?:week|month|year)|weather|score|release date|stock price)\b|\b202[5-9]\b/i;
 // Max ของโมเดลแบบ OpenAI: ส่ง xhigh เมื่อโมเดลมีระดับนี้ (ระดับคิดหนักสุดจริง) · ไม่มี = high เหมือนเดิม · ผู้ให้บริการไม่รับ → nearEffort ถอยให้เอง
@@ -892,23 +913,8 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
   for (const list of await Promise.all(queries.map(q => webSearch(env, q, false, meta)))) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
   return out.slice(0, 8);
 }
-// ไฟล์แนบที่ยาวมาก: ส่งเฉพาะท่อนที่เกี่ยวกับคำถาม (เทียบคำ/ชุดอักษร 3 ตัว) แทนการส่งทั้งไฟล์จนล้น context · ไฟล์สั้นส่งเต็ม
-// แนบในข้อความ: รูป 20 · ไฟล์ 20 · รวม 1.8MB (เพดานจริงคือแถวในฐานข้อมูล D1 ~2MB) · ไฟล์ยาวไม่เกิน FILE_FULL ส่งเต็มให้โมเดล (ทุกโมเดล context 1.05M)
 export const AUDIO_B64 = 12.9e6; // WAV 16kHz mono 5 นาที = 9.6MB = 12.8M ตัวอักษร base64
-export const ATT_IMGS = 20, FILES_MAX = 20, ATT_BYTES = 1.8e6, FILE_FULL = 700000, FILE_CHUNK = 2000, FILE_CUR = 200000, FILE_OLD = 30000;
-const grams = s => { const out = new Set(), t = String(s).toLowerCase(); for (const w of t.match(/[a-z0-9_]{3,}/g) || []) out.add(w); const th = t.replace(/[\x00-\x7f]+/g, ' '); for (let i = 0; i + 3 <= th.length; i++) { const g = th.slice(i, i + 3); if (!g.includes(' ')) out.add(g); } return out; };
-export function excerptFiles(content, question, full = FILE_FULL) {
-  return String(content || '').replace(/(\[\[file:[^\]\n]+\]\]\n)([\s\S]*?)(\n\[\[\/file\]\])/g, (all, open, body, close) => {
-    if (body.length <= full) return all;
-    const q = grams(question), chunks = []; for (let i = 0; i < body.length; i += FILE_CHUNK) chunks.push({ i, text: body.slice(i, i + FILE_CHUNK) });
-    chunks.forEach((c, k) => { let s = 0; for (const g of grams(c.text)) if (q.has(g)) s++; c.score = s + (k === 0 ? 1e6 : 0); }); // ท่อนแรกเก็บเสมอ (หัวไฟล์/สารบัญ)
-    const keep = new Set([...chunks].sort((a, b) => b.score - a.score).slice(0, Math.max(1, Math.floor(full / FILE_CHUNK))).map(c => c.i));
-    // ท่อนที่ตัดมากลางหน้า: ใส่เลขหน้า/ชีตล่าสุดก่อนท่อนนั้นไว้ ให้ AI อ้างอิงหน้าได้ถูก
-    const markAt = i => { const m = [...body.slice(Math.max(0, i - 200000), i).matchAll(/--- (หน้า \d+|ชีต [^\n]+) ---/g)].at(-1); return m ? `--- ${m[1]} (ต่อ) ---\n` : ''; };
-    let outB = '', gap = false; for (const c of chunks) { if (keep.has(c.i)) { outB += (gap ? '\n[...ข้ามบางส่วน...]\n' + (/^\s*--- (หน้า|ชีต) /.test(c.text) ? '' : markAt(c.i)) : '') + c.text; gap = false; } else gap = true; }
-    return `${open}[ไฟล์ยาว ${body.length.toLocaleString()} ตัวอักษร: แสดงเฉพาะส่วนที่เกี่ยวกับคำถาม ถ้าต้องการส่วนอื่นให้ผู้ใช้ถามเจาะจง]\n${outB}${close}`;
-  });
-}
+export { excerptFiles } from './attach.js';
 // ราคาขั้นที่ 2 เมื่อ context ยาว (เช่น GPT บน maxplus: input ตั้งแต่ 272K token ต่อคำขอ → ขาเข้า/cache ×2, ขาออก ×1.5)
 // ตั้งต่อโมเดลในหลังบ้าน: long_k = เกณฑ์ (พัน token) · long_in = ตัวคูณขาเข้า+cache read/write · long_out = ตัวคูณขาออก
 // usage.long = ส่วนของ token ที่อยู่ในคำขอที่ยาวเกินเกณฑ์ (แชตที่ใช้เครื่องมือหลายรอบรวม usage ไว้ จึงต้องแยกรายรอบก่อนรวม)
@@ -1063,7 +1069,7 @@ export async function chat(req, env, u, ctx) {
   const imgRefs = [];
   if (images.length && !ephemeral) for (const d of images) { try { const mime = d.slice(5, d.indexOf(';')); imgRefs.push(await putImage(env, u.id, mime, d.slice(d.indexOf(',') + 1))); } catch { /* เก็บไม่ได้: ข้าม */ } }
   const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${f.text}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
-  let hist, chatRow = null;
+  let hist, chatRow = null, older = [], cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
   if (ephemeral) hist = [{ role: 'user', content: saved }];
   else {
     if (b.edit_id && cid) { // แก้ไขข้อความเดิมของ user แล้วลบข้อความหลังจากนั้นเพื่อตอบใหม่
@@ -1091,27 +1097,28 @@ export async function chat(req, env, u, ctx) {
       hist = [{ role: 'user', content: saved }];
     } else { // แชตเดิม: บันทึกข้อความ + อ่านข้อมูลแชต + ประวัติ (ตัดหัวตาม histStart ในคำสั่งเดียว) ใน batch เดียว · เดิมสี่รอบไป-กลับ
       const after = 'COALESCE((SELECT summary_upto FROM chats WHERE id=?1),0)';
+      const skip = `(SELECT CASE WHEN n>?2 THEN CAST((n-?2+?3-1)/?3 AS INTEGER)*?3 ELSE 0 END FROM (SELECT COUNT(*) n FROM messages WHERE chat_id=?1 AND id>${after}))`; // = histStart()
       const got = await env.DB.batch([
         ...(write ? [env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').bind(cid, 'user', saved, m.id, Date.now())] : []),
+        ...(pid ? [] : [env.DB.prepare(olderSQL(`(SELECT id FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT 1 OFFSET ${skip})`)).bind(cid, hmax, hmax / 2)]),
         rowQ('c.id=?').bind(cid),
-        env.DB.prepare(`SELECT role,content FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT -1 OFFSET (SELECT CASE WHEN n>?2 THEN CAST((n-?2+?3-1)/?3 AS INTEGER)*?3 ELSE 0 END FROM (SELECT COUNT(*) n FROM messages WHERE chat_id=?1 AND id>${after}))`).bind(cid, hmax, hmax / 2)]); // = histStart(): ตัวเลขที่ผูกอาจเป็นทศนิยม จึง CAST ให้ปัดลงเป็นจำนวนเต็ม
+        env.DB.prepare(`SELECT role,content FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT -1 OFFSET ${skip}`).bind(cid, hmax, hmax / 2)]); // = histStart(): ตัวเลขที่ผูกอาจเป็นทศนิยม จึง CAST ให้ปัดลงเป็นจำนวนเต็ม
       chatRow = got.at(-2).results?.[0] || null;
       hist = got.at(-1).results || [];
+      if (!pid) older = olderFiles(got.at(-3).results);
     }
     hist = hist.map(x => ({ ...x, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
     // hist_last (งานตามเวลา): ส่งเฉพาะ N ข้อความล่าสุด = ผลรอบก่อน + คำสั่งรอบนี้ · รอบห่างกัน 1 วัน cache หมดอายุแน่นอน ส่งประวัติทั้งแชตซ้ำ = จ่าย input เต็มทุกวัน · ข้อความเก่าตัดที่ 6,000 ตัวอักษร
     const hl = Math.floor(+b.hist_last || 0);
     if (hl > 0 && hist.length > hl) hist = hist.slice(-Math.min(HISTORY, hl)).map((x, i, a) => i < a.length - 1 && x.content.length > 6000 ? { ...x, content: x.content.slice(0, 6000) + '\n…(ตัดท่อนท้ายของผลรอบก่อน)' } : x);
     while (hist.length && hist[0].role !== 'user') hist.shift();
-    // ไฟล์แนบในแชต: ข้อความปัจจุบันส่งเต็มถึง FILE_CUR · ข้อความเก่าส่งเฉพาะท่อนที่เกี่ยวกับคำถามตอนนี้ (FILE_OLD)
-    // เดิมไฟล์ไม่เกิน 700K ตัวอักษรถูกส่งซ้ำเต็มทั้งไฟล์ทุกข้อความ (ย้อนหลัง 20 ข้อความ) → คำขอเดียวถึง 1.5M token กินลิมิตหมดใน 4-5 คำถาม
-    if (!pid) { const q = text, lastU = hist.findLastIndex(x => x.role === 'user'); hist.forEach((x, i) => { if (x.role === 'user' && typeof x.content === 'string' && x.content.includes('[[file:')) { const lim = i === lastU ? FILE_CUR : FILE_OLD; if (x.content.length > lim) x.content = excerptFiles(x.content, q, lim); } }); }
+    if (!pid) ({ cut, near } = shortenFiles(hist, text, nativeTools(m) && !ctx?.studio)); // ไฟล์ยาว: เดิมส่งซ้ำเต็มทั้งไฟล์ทุกข้อความย้อนหลัง คำขอเดียวถึง 1.5M token กินลิมิตหมดใน 4-5 คำถาม
     if (pid) hist.forEach((x, i) => { if (i < hist.length - 1 && x.role === 'user') x.content = stripOpenFile(x.content); });
     { const past = await withPastImages(env, u.id, hist, !!m.vision, images.length > 0); if (!images.length && past.length) images.push(...past); } // รูปในข้อความก่อนหน้า (และรูปเดิมตอนกดตอบใหม่) // เนื้อหาไฟล์ที่เปิดอยู่ส่งเฉพาะข้อความล่าสุด (ไม่ซ้ำทุกรอบ ประหยัด token)
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1174,27 +1181,42 @@ export async function runChat(env, J, send, st) {
   const projIns = pid ? [projRows[1]?.instructions?.trim(), projFile && !projFile.startsWith('data:') ? `From the project file ${projRows[0]?.path || 'ASTRA.md'}:\n` + projFile.slice(0, 3000) : '', ghSkip.length ? `These ${ghSkip.length} files exist in the linked GitHub repo but are not loaded here because they are images, fonts or other binary/large files. They are NOT missing: never report them as missing, never recreate or delete them; reference them by path as usual:\n` + ghSkip.slice(0, 300).join('\n') + (ghSkip.length > 300 ? `\n…and ${ghSkip.length - 300} more` : '') : ''].filter(Boolean).join('\n\n') : '';
   // systemFor ต่อท้ายคำสั่งผู้ใช้/ความจำ/Skills หลังข้อความหลัก จึงคำนวณส่วนท้ายครั้งเดียวแล้ววางต่อจากข้อความหลักของโหมดนั้น
   const projMem = pid ? (await env.DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(pid, MEM_PATH).first().catch(() => null))?.content || '' : '';
-  const system = (pid ? SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content.slice(0, 3000) : '').join('\n')) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') : chatSystem(m, { tools: nativeTools(m) || mcpSrvs.tools.length > 0 }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (studio ? '' : chatDesignSkill(lastText))) + systemBase + (J.summary ?  `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + imgPrompt; // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
   // ต่อ Connector หลายตัว: ส่งเครื่องมือ "connectors" ตัวเดียว (list/describe/call) แทนคำอธิบายเครื่องมือทั้งหมดทุกรอบ (ประหยัดโทเคนทุกข้อความ)
   const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpMap = mcpSrvs.map, mcpTools = mcpLazy ? [lazyTool(mcpMap)] : mcpSrvs.tools; let askStop = false;
-  // zip ที่แนบไว้ในแชต ([[zipref:id]] ในข้อความผู้ใช้): ให้ AI เปิดเฉพาะไฟล์ที่ต้องใช้ด้วย read_file / grep_files
-  const zipIds = !studio && !pid && env.SLIPS ? [...new Set(hist.filter(x => x.role === 'user').flatMap(x => [...String(x.content).matchAll(/\[\[zipref:([0-9a-f]{16})\]\]/g)].map(y => y[1])))] : [];
-  let zipCache = null;
-  const zipLoad = async () => zipCache ||= Object.assign({}, ...await Promise.all(zipIds.map(async id => { const o = await env.SLIPS.get(`zip/${u.id}/${id}.json`); return o ? await o.json().catch(() => ({})) : {}; })));
-  const zipTools = zipIds.length ? ZIP_TOOLS : [];
-  const ws = codeRows ? codeWorkspace(codeRows) : null;
+  // ไฟล์แนบในแชต: AI เปิดเองด้วย read_file / grep_files เมื่อเป็น zip ([[zipref:id]]), หลุดจากหน้าต่างประวัติแล้ว หรือส่งไปไม่ครบ (attach.js)
+  const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipNow = chatFiles && env.SLIPS && zipIdsIn(hist).length > 0, zipAny = zipNow || !!env.SLIPS && older.some(f => f.zip);
+  let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
+  const ws = codeRows ? codeWorkspace(codeRows, ghSkip) : null;
   const vconf = useTools ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...zipTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  // โมเดลทั่วไปที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js · Uncen, แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
+  const un = isUncen(m), asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = un || pid || dexRun ? '' : buildKind(asked);
+  const buildSystem = native => {
+    const own = !un && native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
+    const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
+      : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY }) : chatSystem(m, { tools: (un ? nativeTools(m) : native) || mcpSrvs.tools.length > 0 }))
+        + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (un ? (studio ? '' : chatDesignSkill(lastText)) : buildPrompt(kind, { art: have.has('artifact') }));
+    const pic = !own ? imgPrompt : pid ? imgPrompt && CODE_IMAGE : studio?.tools.includes('generate_image') ? imgPrompt : ''; // แชต: เครื่องมือ generate_image อยู่ใน chatPrompt แล้ว · Dex ที่ตั้งค่าเองไม่มีเครื่องมือนี้ ใช้บล็อก ```image
+    return main + systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + pic;
+  };
+  let system = buildSystem(useTools), sysTools = useTools;
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   // แชตธรรมดา + ขอเขียนโปรแกรม/หน้าเว็บ: ให้วางแผนสั้น ๆ ก่อนเขียน แล้วให้โค้ดครบไฟล์เดียว (โมเดลเล็กพลาดน้อยลงมาก) · ผลทดลองดู CHAT_CODE_SYS
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
-  const buildAsk = !pid && !J.agent && !J.task && CHAT_BUILD_RE.test(lastAsk);
+  const buildAsk = un && !pid && !J.agent && !J.task && CHAT_BUILD_RE.test(lastAsk); // โมเดลทั่วไปใช้ buildPrompt ท้าย system แทน (ไม่ทำ cache หลุด)
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
   const rhRedirect = !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
-  const sysNow = () => (buildAsk ? CHAT_CODE_SYS : '') + extraSys + (zipIds.length ? system + ZIP_SYS : system) + (useTools && ws ? CODE_TOOLS_NOTE : '') + (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
+  const sysNow = () => {
+    if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
+    const base = (un ? zipNow : zipAny) ? system + ZIP_SYS : system; // Uncen: คำสั่งระบบเหมือนเดิมทุกตัวอักษร ไฟล์เก่าบอกไว้ในข้อความแทน (olderNote)
+    const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
+    if (un) return (buildAsk ? CHAT_CODE_SYS : '') + extraSys + base + (useTools && ws ? CODE_TOOLS_NOTE : '') + end;
+    return base + end + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
+  };
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
     const fb = await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs0?.length });
@@ -1203,7 +1225,8 @@ export async function runChat(env, J, send, st) {
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
-  let msgs = sources.length || linkCtx ? hist.map((x, i) => i === hist.length - 1 ? { ...x, content: withSources(x.content, sources) + (linkCtx ? '\n\n' + linkCtx : '') } : x) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
+  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, m.provider === 'image' ? '' : J.near].filter(Boolean).map(x => '\n\n' + x).join('');
+  let msgs = sources.length || tail || oldNote ? hist.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
     let txt = '', us = null;
@@ -1235,32 +1258,40 @@ export async function runChat(env, J, send, st) {
   // ความคิดหลายรอบ: เมื่อโมเดลกลับมาคิดอีกหลังมีข้อความ/ขั้นตอนไปแล้ว เริ่มส่วนความคิดใหม่ (\u0001 คั่นใน thinking) และวางตัวคั่นที่มองไม่เห็น (\u2063\u2063) ในข้อความตรงจุดนั้น ให้หน้าเว็บแสดง Thinking หลายกล่องสลับกับข้อความ
   let round_ = 1; // จำนวนรอบที่โมเดลตอบ (รวมรอบอ่านไฟล์) ใช้แสดงในหน้า Code
   const maxRounds = J.agent ? AGENT_ROUNDS : J.task ? TASK_ROUNDS : TOOL_ROUNDS, inMax = J.agent ? AGENT_IN_MAX : ANSWER_IN_MAX; // โหมด Agent: ทำงานยาวได้มากรอบกว่า
-  // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ตรวจได้ไม่เกิน 2 ครั้งต่อคำตอบ กันวนไม่จบ
-  const touched = new Set(); let lastTodo = null, checks = 0;
-  const reviewNote = async round => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
-    const open0 = (lastTodo || []).some(x => x.status !== 'completed');
-    // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · ตรวจได้ไม่เกิน 3 ครั้งต่อคำตอบ
-    if ((!ws && !J.task) || (!touched.size && !open0) || checks >= 3 || st.gone || J.perm === 'plan') return '';
+  // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ให้ทำต่อตราบที่ของที่เหลือน้อยลง (งาน 8 ข้อทำทีละข้อก็จบได้ในคำตอบเดียว)
+  // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
+  const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
+  const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
+  const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
+    const open = openTodo();
+    // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · รอหน้าเว็บ (RUN / IMAGE) หรือรอผู้ใช้ตอบ = ยังไม่จบงาน ไม่ต้องตรวจ
+    if ((!ws && !J.task) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || waitsForPage(part, !!pid)) return '';
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' });
       const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files)).catch(() => null);
       if (errs?.length) probs.push('The page shows JavaScript errors when it loads: ' + errs.slice(0, 6).join(' | '));
     }
-    const open = (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
-    // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน
+    // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน, selfcheck_same = ให้แก้แล้วเหลือเท่าเดิม จึงจบ
     if (!probs.length && !open.length) { if (checks) await event(env, 'selfcheck_ok', model.id, String(checks)).catch(() => {}); return ''; }
-    await event(env, 'selfcheck', model.id, JSON.stringify({ probs: probs.length, open: open.length, n: checks + 1 })).catch(() => {});
-    checks++;
-    if (!touched.size && !probs.length) return `[Automatic check] You stopped before doing the work. Your checklist still has unfinished items:\n${open.map(x => '- ' + x).join('\n')}\nDo not just describe the next step: call the tools now and keep going until every item is done, then update the checklist and give a short summary. If an item truly cannot be done, say why in one line.`;
-    return `[Automatic check before you finish]\n${probs.length ? 'Problems found in the files you changed:\n' + probs.map(x => '- ' + x).join('\n') + '\n' : ''}${open.length ? 'Your checklist still has unfinished items:\n' + open.map(x => '- ' + x).join('\n') + '\n' : ''}Fix these now with the tools (read the exact lines first if needed), then update the checklist and give a short summary. If an item is truly not needed, say why in one line.`;
+    const n = probs.length + open.length;
+    if (n < fewest) stale = 0; else if (edits === editsAt || ++stale > 2) { await event(env, 'selfcheck_same', model.id, String(checks)).catch(() => {}); return ''; }
+    fewest = Math.min(fewest, n); editsAt = edits; checks++;
+    await event(env, 'selfcheck', model.id, JSON.stringify({ probs: probs.length, open: open.length, n: checks })).catch(() => {});
+    return checkNote(probs, open, touched.size > 0);
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
   let chatChecked = 0;
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || st.gone || chatChecked >= 2 || !part) return '';
-    const blocks = [...part.matchAll(/```([\w+-]*)[^\n]*\n([\s\S]*?)```/g)];
+    const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
     const html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1);
+    // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
+    const broken = (html && htmlWarning(html)) || blocks.map(b => b[3] && !/\.html?$/i.test(b[3]) && codeWarning(b[3], b[2])).map((w, i) => w && `${blocks[i][3]}: ${w}`).find(Boolean);
+    if (broken) {
+      chatChecked++; await event(env, 'chatcheck', model.id, 'syntax').catch(() => {});
+      return `[Automatic check] The code in your answer has a syntax error, so it will not run: ${broken}. Fix it now: one short line saying what was wrong, then the COMPLETE corrected file in one code block with the same opening line (no placeholders). This is an automatic scan: if the code is right as it is, say so in one line and do not repeat it.`;
+    }
     if (html && html.split('\n').length >= 10) {
       await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' });
       const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null);
@@ -1378,7 +1409,7 @@ export async function runChat(env, J, send, st) {
       usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
     }
-    const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : zipTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
+    const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
       break;
@@ -1410,7 +1441,7 @@ export async function runChat(env, J, send, st) {
             const p0 = String(args.path || '').replace(/^\.?\//, '');
             // เขียนทับทั้งไฟล์ที่มีอยู่แล้วโดยยังไม่ได้อ่านในคำตอบนี้ = ไม่ยอม (กันทับงานเดิมของผู้ใช้) · edit_file ต้องรู้ข้อความเดิมอยู่แล้วจึงผ่านได้
             if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
-            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) touched.add(p0); }
+            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; } }
             if (r.ok && tname === 'read_file' && p0) H.read.add(p0);
           }
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
@@ -1436,10 +1467,10 @@ export async function runChat(env, J, send, st) {
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
           continue;
         }
-        if (ZIP_TOOL_NAMES.has(tc.function?.name) && zipTools.length) {
+        if (ATT_TOOL_NAMES.has(tc.function?.name) && attTools.length) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
-          const resText = cumIn >= ANSWER_IN_MAX ? 'Reading budget for this answer is used up. Stop calling tools and answer now with what you have.' : zipTool(tc.function.name, args, await zipLoad());
-          await send({ mcp: { server: 'zip', tool: `${tc.function.name === 'read_file' ? 'อ่าน' : 'ค้นหา'} ${String(args.path || args.pattern || '').slice(0, 80)}`, ok: !resText.startsWith('Error') } });
+          const resText = cumIn >= ANSWER_IN_MAX ? 'Reading budget for this answer is used up. Stop calling tools and answer now with what you have.' : attTool(tc.function.name, args, await openFiles());
+          await send({ mcp: { server: 'ไฟล์', tool: `${tc.function.name === 'read_file' ? 'อ่าน' : 'ค้นหา'} ${String(args.path || args.pattern || '').slice(0, 80)}`, ok: !resText.startsWith('Error') } });
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText }); continue;
         }
         if (mcpLazy && tc.function?.name === 'connectors') { // list/describe ตอบทันที · call = เรียกเครื่องมือจริงต่อด้านล่าง (ผ่านการขออนุญาตเหมือนเดิม)
@@ -1486,8 +1517,11 @@ export async function runChat(env, J, send, st) {
         if (h) msgs.push({ role: 'user', content: /วนซ้ำ/.test(h) ? '[Kyber Harness · loop] You called the same tools with the same arguments 3 rounds in a row and nothing changed. Stop repeating: read the results above, try a different approach (another part of the file, a shorter exact old_string, or write the whole file), or explain what blocks you.' : '[Kyber Harness · same error] The same tool error happened 3 rounds in a row. Re-read the file with read_file, copy old_string exactly from it, or rewrite the whole file with write_file.' });
       }
       // รอบที่มีแต่การแก้ไฟล์และสำเร็จทุกอัน = งานเสร็จ (โมเดลเขียนสรุปมาในรอบเดียวกันแล้ว) ไม่ต้องเรียกโมเดลอีกรอบให้ผู้ใช้รอ
-      if (ws && useTools && onlyWrites && wrote && allOk) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
-        const note = await reviewNote(round); if (!note) break;
+      // รอบที่มีแต่การติ๊กรายการงานครบทุกข้อหลังแก้ไฟล์แล้ว และเขียนสรุปแล้ว (ในรอบนี้ หรือก่อนที่ระบบทักให้ปิดรายการ) = จบเช่นกัน เดิมต้องเรียกโมเดลอีกรอบเพื่อพูดว่าเสร็จซ้ำ
+      const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
+      const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
+      if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
+        const note = await reviewNote(round, part); if (!note) break;
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
       if (pyStop || askStop) break; // หน้าเว็บรัน Python / รอผู้ใช้อนุญาต แล้วส่งผลกลับเป็นข้อความถัดไป
@@ -1509,7 +1543,7 @@ export async function runChat(env, J, send, st) {
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
     }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
-      const note = round < maxRounds + 2 ? (await reviewNote(round) || await chatCheck(part, round)) : '';
+      const note = round < maxRounds + 2 ? (await reviewNote(round, part) || await chatCheck(part, round)) : '';
       if (!note) break;
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
       msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: note }]; imgs = []; aud = [];
@@ -1722,27 +1756,6 @@ export function localSys(l, code) {
   if (code) return `\n\nThis project is linked to a real folder on the user's computer (${l.os || 'unknown OS'}) through the Kyber Desktop app: the project files ARE the files in that folder. RUN lines execute in a real shell in that folder on the user's machine (not the browser emulator described above), with whatever the user has installed (node, npm, python, pip, git…). The user approves commands (or allowed them automatically). Commands time out after 10 minutes and get no keyboard input, so pass non-interactive flags (-y, --yes). Dev servers and watchers (npm run dev, vite, next dev, python -m http.server…) start in the background and you get their URL back; do not start the same server twice.`;
   return `\n\nThis chat runs inside the Kyber Desktop app, which gives you tools on the user's computer (${l.os || 'unknown OS'}), limited to the folder "${l.folder}". This overrides "You have no tools" above. To use a tool, write each call on its own line outside code blocks, then STOP and wait; the results come back in the next message:\nLIST <relative folder, . for the root>\nREAD <relative file path>\nGREP <text to find in all files>\nRUN <shell command, runs in that folder; no keyboard input, so use -y/--yes; 10 minute timeout; dev servers run in the background and return their URL>\n${l.mcp.length ? 'MCP <tool name> <JSON arguments on one line>\n' : ''}${l.screen ? 'SCREEN (take a screenshot)\nCLICK x y | DOUBLE x y | RIGHT x y (pixels of the latest screenshot)\nTYPE <text>\nKEY <keys, e.g. ctrl+s, enter, alt+f4>\nSCROLL x y <notches, negative = up>\nWAIT <ms>\n' : ''}To create or overwrite a file in that folder, put the FULL content in a code block whose info string is the language then file=<relative path>. To change part of an existing file, use the same kind of block containing one or more\n<<<<<<< SEARCH\nexact existing lines\n=======\nnew lines\n>>>>>>> REPLACE\nThe app writes files without asking. To run Python on the user's files, save a .py file in that folder and RUN python <file>.py (use python3 on macOS/Linux); this runs on the user's computer with their own Python and can read their files and drives. Use at most 12 tool lines per reply. Look before you change things (LIST/GREP/READ), never claim a command ran or a file changed before you see the result, and summarize what you did when finished.${l.screen ? ' When controlling the screen: start with SCREEN, act in small steps, a fresh screenshot comes back after each batch; never enter passwords, payment details or send messages/purchases without the user asking explicitly in this chat.' : ''}${l.mcp.length ? '\nLocal MCP tools:\n' + l.mcp.map(t => `- ${t.name}: ${t.description} args ${t.args}`).join('\n').slice(0, 8000) : ''}`;
 }
-export const ZIP_SYS = '\n\nThe user attached a project archive; its file list is in their message. Call read_file to open the files you need (and grep_files to find where something is) before answering. Never guess file contents. To change files, output each changed file in FULL in its own code block with file=<the same path as in the archive>; the page merges them back into the archive for download.';
-export const ZIP_TOOLS = [
-  { type: 'function', function: { name: 'read_file', description: 'Read a text file from the attached archive. Large files: pass from_line/to_line (1-based).', parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path as listed in the archive' }, from_line: { type: 'integer' }, to_line: { type: 'integer' } }, required: ['path'] } } },
-  { type: 'function', function: { name: 'grep_files', description: 'Case-insensitive plain-text search across all text files in the attached archive. Returns path:line: text (max 80 hits).', parameters: { type: 'object', properties: { pattern: { type: 'string' }, path_prefix: { type: 'string', description: 'Only search under this folder (optional)' } }, required: ['pattern'] } } },
-];
-export const ZIP_TOOL_NAMES = new Set(ZIP_TOOLS.map(t => t.function.name)), ZIP_READ_MAX = 60e3;
-export function zipTool(name, a, files) {
-  const paths = Object.keys(files);
-  if (name === 'grep_files') {
-    const q = String(a.pattern || '').toLowerCase(), pre = String(a.path_prefix || ''); if (!q) return 'Error: empty pattern';
-    const hits = [];
-    for (const p of paths) { if (pre && !p.startsWith(pre)) continue; const ls = files[p].split('\n'); for (let i = 0; i < ls.length && hits.length < 80; i++) if (ls[i].toLowerCase().includes(q)) hits.push(`${p}:${i + 1}: ${ls[i].trim().slice(0, 200)}`); if (hits.length >= 80) break; }
-    return hits.length ? hits.join('\n') + (hits.length >= 80 ? '\n…(more hits, narrow the search)' : '') : 'No matches.';
-  }
-  const want = String(a.path || '').replace(/^\.?\/+/, ''), p = paths.find(x => x === want) || paths.find(x => x.endsWith('/' + want) || want.endsWith('/' + x));
-  if (!p) return `Error: no file ${want}. Files that look close: ${paths.filter(x => x.split('/').pop() === want.split('/').pop()).slice(0, 10).join(', ') || '(none)'}`;
-  const ls = files[p].split('\n'), from = Math.max(1, +a.from_line || 1), to = Math.min(ls.length, +a.to_line || ls.length);
-  let body = ls.slice(from - 1, to).join('\n'); const cut = body.length > ZIP_READ_MAX;
-  if (cut) body = body.slice(0, ZIP_READ_MAX);
-  return `${p} (lines ${from}-${to} of ${ls.length})\n${body}${cut ? `\n…(cut at ${ZIP_READ_MAX} characters; read the rest with from_line/to_line)` : ''}`;
-}
 // โหมดงาน (แบบ Kyber Harness): AI วางแผนด้วย checklist แล้วทำเองจนจบ · ไฟล์ผลลัพธ์อยู่ในโฟลเดอร์งาน (ไฟล์ในบัญชีที่ผูกกับแชตนี้)
 export const TASK_ROUNDS = 40;
 export const TASK_SYS = `\n\nTASK MODE: the user handed you a whole piece of work and may have closed the page; they will come back for the result. Work on your own until it is done:
@@ -1750,6 +1763,19 @@ export const TASK_SYS = `\n\nTASK MODE: the user handed you a whole piece of wor
 2. Do every step with your tools, updating the checklist as you go. Do not stop to ask unless something is truly impossible to decide; make sensible assumptions and say what you assumed at the end.
 3. Put every deliverable in a real file: create_file (.xlsx with live formulas, .docx, .pptx for slides, .pdf) or edit_account_file to change the user's files. Files the user attached are listed with their file_id. Use run_python for heavy calculations; files Python writes to /out/ are saved into this task's folder.
 4. Finish with a short summary: what you made (file names), key numbers, and anything the user should check.`;
+// คำตอบที่หยุดรอหน้าเว็บทำงานให้ (Code: บรรทัด RUN / IMAGE) หรือรอผู้ใช้เลือก (บล็อก ask): ยังไม่ใช่การจบงาน
+export function waitsForPage(part, code = false) {
+  const t = String(part || ''); if (/^```ask\s*$/m.test(t)) return true;
+  const bare = t.replace(/```[\s\S]*?```/g, ''); return code && (/^\s*RUN\s+\S/m.test(bare) || /^[\u2063 \t]*IMAGE[ \t]+\S.*?(?:->|→)[ \t]*\S+[ \t]*$/m.test(bare));
+}
+// ข้อความที่ระบบส่งให้โมเดลเมื่อตรวจแล้วยังเหลืองาน · เหลือแค่ปิดรายการ = ให้ติ๊กแล้วจบ ไม่ต้องอ่านไฟล์หรือสรุปซ้ำ
+export const CHECK_MAX = 12;
+export function checkNote(probs, open, edited) {
+  const items = open.map(x => '- ' + x).join('\n');
+  if (!edited && !probs.length) return `[Automatic check] You stopped before doing the work. Your checklist still has unfinished items:\n${items}\nDo not just describe the next step: call the tools now and keep going until every item is done, then update the checklist and give a short summary. If an item truly cannot be done, say why in one line.`;
+  if (!probs.length) return `[Automatic check] Your file changes are saved, but your checklist still shows these items as not completed:\n${items}\nIf they are already done, call todo_write once with every item completed and stop there: no re-reading, no second summary. If something is really left, do it now with the tools. If an item is not needed, mark it completed and say why in one line.`;
+  return `[Automatic check before you finish]\nProblems found in the files you changed:\n${probs.map(x => '- ' + x).join('\n')}\n${open.length ? 'Your checklist still has unfinished items:\n' + items + '\n' : ''}Fix what is really wrong now with the tools (read the exact lines first if needed) and finish what is left, with the checklist updated in the same turn. This is an automatic scan and it can be mistaken: if the code is right as it is, leave it and say so in one line. Never delete the user's own code just to silence it.`;
+}
 export const TOOL_ROUNDS = 40, READ_MAX = 100e3, ANSWER_IN_MAX = 1.2e6; // ANSWER_IN_MAX = input token รวมทุกรอบของคำตอบเดียว
 // หน้า Code แนบเนื้อหาไฟล์ที่เปิดอยู่และข้อความที่เลือกท้ายข้อความ ([เนื้อหาไฟล์ที่เปิดอยู่] … ถึงท้ายสุด)
 // ข้อความเก่าของผู้ใช้ในโหมด Code: ตัดรายชื่อไฟล์ทั้งโปรเจกต์ (สูงสุด 15,000 ตัวอักษร) และเนื้อหาไฟล์ที่แนบไว้ออก เหลือเฉพาะในข้อความล่าสุด

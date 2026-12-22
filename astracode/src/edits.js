@@ -66,26 +66,69 @@ export function changesOf(text, getFile) {
 }
 
 // ตรวจวงเล็บ/ปีกกา/วงเล็บเหลี่ยมและเครื่องหมายคำพูดของ JS/CSS ว่าปิดครบและจับคู่ถูก (ไม่ใช้ eval จึงไม่ใช่ตัว parse จริง · เป็น "คำเตือน" ไม่บล็อกการเขียนไฟล์)
-// shortcut: ข้าม comment/string/template/regex แบบเดาจากบริบท ไฟล์ที่เขียนแปลกมากอาจเตือนผิด · ถ้าต้องการแม่นกว่านี้ให้ใช้ parser จริง
+// เตือนผิด = AI เสียทั้งรอบไปแก้โค้ดที่ถูกอยู่แล้ว จึงเงียบเมื่อไม่แน่ใจ: ไฟล์ที่มี JSX ตรวจเฉพาะปีกกา เพราะข้อความในแท็กมี ' " ( ) ได้ตามใจ (<p>Don't worry :)</p>)
+const REGEX_WORD = /^(?:return|typeof|case|in|of|delete|void|throw|else|do|new|instanceof|yield|await)$/;
 export function syntaxWarning(path, text) {
   const css = /\.css$/i.test(path); if (!css && !/\.(?:js|mjs|cjs|jsx|ts|tsx)$/i.test(path)) return '';
-  const pairs = { ')': '(', ']': '[', '}': '{' }, stack = []; let i = 0, line = 1, prev = '';
-  const regexOk = () => prev === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev) || /(?:return|typeof|case|in|of|delete|void|throw|else)$/.test(prev);
+  return scanPairs(String(text ?? ''), { css, jsx: /\.[jt]sx$/i.test(path), ts: /\.ts$/i.test(path) });
+}
+// HTML: ตรวจโค้ดใน <script> ที่เขียนในหน้า (ไม่รวม src= , JSON, importmap, shader) · เลขบรรทัดเป็นของไฟล์ HTML
+export function htmlWarning(html) {
+  const t = String(html ?? '');
+  for (const m of t.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)(<\/script\s*>|$)/gi)) {
+    if (m[2] === undefined || /\bsrc\s*=/i.test(m[1])) continue;
+    const line = t.slice(0, m.index + m[0].indexOf('>') + 1).split('\n').length, type = (m[1].match(/\btype\s*=\s*["']?([^"'\s>]+)/i)?.[1] || '').toLowerCase();
+    if (!m[3]) return `<script> ที่บรรทัด ${line} ไม่ถูกปิด`;
+    if (type && !/^(?:module|text\/(?:javascript|babel|jsx)|application\/javascript)$/.test(type)) continue;
+    const bad = scanPairs(m[2], { jsx: /babel|jsx/.test(type), line }); if (bad) return bad;
+  }
+  return '';
+}
+export const codeWarning = (path, text) => /\.html?$/i.test(path) ? htmlWarning(text) : syntaxWarning(path, text);
+function scanPairs(text, { css = false, jsx = false, ts = false, line = 1 }) {
+  const pairs = { ')': '(', ']': '[', '}': '{' }, stack = [], word = /[\w$\u00aa-\uffff]+/y, line0 = line;
+  let i = 0, prev = ''; // prev = สิ่งก่อนหน้า: คำ · เครื่องหมาย · 'a' = ค่า (ข้อความ วงเล็บปิด ตัวเลข)
+  if (text.startsWith('#!')) { i = text.indexOf('\n'); if (i < 0) return ''; }
+  const regexOk = () => prev === '' || prev === '=>' || /^[(,=:[!&|?{;+\-*%~^]$/.test(prev) || REGEX_WORD.test(prev);
+  // เนื้อใน `…` จนเจอ ` ปิด หรือ ${ ซึ่งเป็นโค้ดจนกว่า } ของมันจะปิด แล้วกลับมาอ่านต่อ (ซ้อนกันกี่ชั้นก็ได้ เช่น `<ul>${a.map(x => `<li>${x}</li>`)}</ul>`)
+  const template = from => {
+    for (; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') { if (text[i + 1] === '\n') line++; i++; } else if (c === '\n') line++;
+      else if (c === '`') { i++; prev = 'a'; return ''; }
+      else if (c === '$' && text[i + 1] === '{') { stack.push({ c: '${', line, from }); i += 2; prev = '{'; return ''; }
+    }
+    return `เครื่องหมายคำพูด \` ที่บรรทัด ${from} ไม่ปิด`;
+  };
   while (i < text.length) {
     const c = text[i], n = text[i + 1];
     if (c === '\n') { line++; i++; continue; }
+    if (css && c === '\\') { i += 2; continue; }
     if (c === '/' && n === '*') { const e = text.indexOf('*/', i + 2); if (e < 0) return `คอมเมนต์ /* ที่บรรทัด ${line} ไม่ปิด`; line += (text.slice(i, e).match(/\n/g) || []).length; i = e + 2; continue; }
-    if (!css && c === '/' && n === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
-    if (c === '"' || c === "'" || c === '`') {
-      const q = c, start = line; i++;
-      while (i < text.length && text[i] !== q) { if (text[i] === '\\') i++; if (text[i] === '\n') { if (q !== '`') return `เครื่องหมายคำพูด ${q} ที่บรรทัด ${start} ไม่ปิดในบรรทัดเดียวกัน`; line++; } i++; }
-      if (i >= text.length) return `เครื่องหมายคำพูด ${q} ที่บรรทัด ${start} ไม่ปิด`;
-      i++; prev = 'a'; continue;
+    if (!css && c === '/' && n === '/' && !(jsx && text[i - 1] === ':')) { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (!css && c === '`') { i++; const bad = template(line); if (bad) return bad; continue; }
+    if (c === '"' || c === "'") {
+      if (jsx && /[\w$)}\]]/.test(text[i - 1] || '') && !REGEX_WORD.test(prev)) { i++; continue; } // Don't · {name}'s · 5" = ข้อความในแท็ก ไม่ใช่ตัวเปิดข้อความ
+      let j = i + 1, nl = 0; const attr = jsx && text[i - 1] === '='; // ค่าใน attribute ของ JSX ขึ้นบรรทัดใหม่ได้
+      while (j < text.length && text[j] !== c && (text[j] !== '\n' || attr)) { if (text[j] === '\\' && !attr) { j++; if (text[j] === '\n') nl++; } else if (text[j] === '\n') nl++; j++; }
+      if (text[j] !== c) { if (jsx) { i++; continue; } return `เครื่องหมายคำพูด ${c} ที่บรรทัด ${line} ไม่ปิด${j < text.length ? 'ในบรรทัดเดียวกัน' : ''}`; }
+      line += nl; i = j + 1; prev = 'a'; continue;
     }
+    if (css && c === '(' && /url$/i.test(text.slice(Math.max(0, i - 3), i)) && !/^\s*["']/.test(text.slice(i + 1, i + 20))) { const e = text.indexOf(')', i); if (e > 0) { line += (text.slice(i, e).match(/\n/g) || []).length; i = e + 1; continue; } } // url(data:…) ไม่มีเครื่องหมายคำพูดครอบ
     if (!css && c === '/' && regexOk()) { let j = i + 1, cls = false; while (j < text.length && text[j] !== '\n' && (text[j] !== '/' || cls)) { if (text[j] === '\\') j++; else if (text[j] === '[') cls = true; else if (text[j] === ']') cls = false; j++; } if (text[j] === '/') { i = j + 1; prev = 'a'; continue; } }
-    if (c === '(' || c === '[' || c === '{') stack.push({ c, line });
-    else if (c in pairs) { const t = stack.pop(); if (!t || t.c !== pairs[c]) return `'${c}' ที่บรรทัด ${line} ไม่มีตัวเปิดที่ตรงกัน${t ? ` (ตัวเปิดล่าสุดคือ '${t.c}' ที่บรรทัด ${t.line})` : ''}`; }
-    if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? (text.slice(Math.max(0, i - 8), i + 1).match(/[A-Za-z]+$/)?.[0] || 'a') : c;
+    word.lastIndex = i; const w = word.exec(text)?.[0];
+    if (w) { prev = text[i - 1] === '.' ? 'a' : w; i += w.length; continue; }
+    if (!css && !jsx && !ts && c === '<' && /[A-Za-z_$>]/.test(n || '') && (prev === 'default' || (prev !== '{' && regexOk()))) return scanPairs(text, { jsx: true, line: line0 }); // .js ที่เขียน JSX: เริ่มใหม่แบบผ่อน
+    let head = false; // ) ของ if (…) ตามด้วย regex ได้: if (x) /'/.test(y)
+    if (c === '{' || (!jsx && (c === '(' || c === '['))) stack.push({ c, line, head: c === '(' && /^(?:if|while|for|with)$/.test(prev) });
+    else if (c === '}' || (!jsx && c in pairs)) {
+      const t = stack.pop();
+      if (c === '}' && t?.c === '${') { i++; const bad = template(t.from); if (bad) return bad; continue; }
+      if (!t || t.c !== pairs[c]) return `'${c}' ที่บรรทัด ${line} ไม่มีตัวเปิดที่ตรงกัน${t ? ` (ตัวเปิดล่าสุดคือ '${t.c}' ที่บรรทัด ${t.line})` : ''}`;
+      head = t.head;
+    }
+    if ((c === '+' || c === '-') && n === c) { i += 2; continue; } // i++ / 2: ยังเป็นค่าเดิม ไม่ใช่ตัวเปิด regex
+    if (!/\s/.test(c)) prev = c === '>' && text[i - 1] === '=' ? '=>' : c === ']' || (c === ')' && !head) ? 'a' : c === ')' ? ';' : c;
     i++;
   }
   const t = stack.at(-1); return t ? `'${t.c}' ที่บรรทัด ${t.line} ไม่ถูกปิด` : '';

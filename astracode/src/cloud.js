@@ -7,6 +7,7 @@ import { logTool } from './toolcost.js';
 import { applyChanges } from './agent.js';
 import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
+import { b64 } from './projects.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, mergeUsage, keepUsage, trimEvents } from './cowork.js';
 
 const METER_MS = 5 * 60e3;
@@ -173,12 +174,22 @@ export async function pyApi(req, env, u) {
   const plan = await planOf(env, u); if (!(plan?.price > 0)) return err('รัน Python บนคลาวด์ใช้ได้กับแพลนที่ชำระเงิน', 402);
   if (await limited(env, 'py:' + u.id, 300, 864e5)) return err('รัน Python บนคลาวด์ครบ 300 ครั้งวันนี้แล้ว', 429);
   const b = await req.json().catch(() => null); if (!b || !Array.isArray(b.files) || !b.files.length) return err('ไม่มีโค้ดที่จะรัน');
-  if (JSON.stringify(b.files).length > 25e6) return err('ไฟล์รวมใหญ่เกินไป (สูงสุด ~20MB)', 413);
+  // { path, zip: id } = ไฟล์จริงที่เก็บไว้แล้ว (zip ที่แนบ / ไฟล์ที่ Python ทำไว้รอบก่อน): หยิบจาก R2 ตรงนี้ มือถือลูกค้าไม่ต้องโหลดลงแล้วส่งกลับขึ้นมา · คีย์มี user id จึงหยิบของคนอื่นไม่ได้
+  const files = [], gone = []; let raw = 0;
+  for (const f of b.files) {
+    if (!f?.zip) { files.push(f); continue; }
+    const o = /^[0-9a-f]{16}$/.test(f.zip) && await env.SLIPS?.get(`zip/${u.id}/${f.zip}.zip`), buf = o && await o.arrayBuffer();
+    if (!buf) { gone.push(String(f.path).replace(/^\/data\//, '')); continue; }
+    if ((raw += buf.byteLength) > 10e6) return err('ไฟล์แนบใหญ่เกินที่เครื่องคลาวด์รับ (รวม 10MB)', 413); // หน้าเว็บรันในเบราว์เซอร์แทน (ไม่จำกัดเท่านี้)
+    files.push({ path: f.path, content: 'data:application/octet-stream;base64,' + b64(buf) });
+  }
+  const body = JSON.stringify({ files, main: String(b.main || 'main.py'), timeoutMs: 90e3 }); if (body.length > 25e6) return err('ไฟล์รวมใหญ่เกินไป (สูงสุด ~20MB)', 413);
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('py:' + u.id));
-  const r = await stub.fetch('https://box/py', { method: 'POST', headers: { 'x-box-user': String(u.id), 'content-type': 'application/json' }, body: JSON.stringify({ files: b.files, main: String(b.main || 'main.py'), timeoutMs: 90e3 }) }).catch(e => ({ ok: false, status: 503, text: async () => e.message }));
+  const r = await stub.fetch('https://box/py', { method: 'POST', headers: { 'x-box-user': String(u.id), 'content-type': 'application/json' }, body }).catch(e => ({ ok: false, status: 503, text: async () => e.message }));
   if (!r.ok) { await event(env, 'pyrun', null, JSON.stringify({ u: u.id, ok: 0, down: 1 })).catch(() => {}); return err('เครื่องคลาวด์ไม่พร้อม: ' + String(await r.text()).slice(0, 160), 503); }
   const txt = await r.text(); let d = {}; try { d = JSON.parse(txt); } catch { /* ส่งต่อแบบเดิม */ }
   await event(env, 'pyrun', null, JSON.stringify({ u: u.id, ok: d.code === 0 ? 1 : 0, ms: Math.round(+d.ms || 0), pip: /^\[ติดตั้งแพ็กเกจให้แล้ว/.test(d.out || '') ? 1 : 0 })).catch(() => {}); // สถิติหลังบ้าน (หน้า คุณภาพ)
+  if (gone.length && typeof d.out === 'string') return json({ ...d, out: d.out + `\n[Not stored any more: ${gone.join(', ')}. Ask the user to attach it again if you need it.]` });
   return new Response(txt, { headers: { 'content-type': 'application/json' } });
 }
 // ---------- เทอร์มินัลจริงบน Kyber Cloud (หน้า Code) ----------

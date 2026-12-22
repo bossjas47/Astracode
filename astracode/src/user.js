@@ -36,7 +36,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   // zip ที่แนบในแชต: เก็บ zip ต้นฉบับ + ไฟล์ข้อความ (JSON) ใน R2 · AI เปิดอ่านทีละไฟล์ด้วยเครื่องมือ read_file แทนการยัดทั้งก้อนลงข้อความ
   if (path === '/api/zipref' && M === 'POST') {
     if (!env.SLIPS) return err('ยังไม่ได้ตั้งที่เก็บไฟล์ (R2)', 501);
-    if (await limited(env, 'zipref:' + u.id, 30, 3600e3)) return err('อัปโหลด zip บ่อยเกินไป รอสักครู่', 429);
+    if (await limited(env, 'zipref:' + u.id, 60, 3600e3)) return err('อัปโหลด zip บ่อยเกินไป รอสักครู่', 429);
     const fd = await req.formData(), zip = fd.get('zip'), raw = String(fd.get('files') || '');
     if (!(zip instanceof File) || zip.size > ZIPREF_MAX) return err('zip ต้องไม่เกิน 25MB');
     if (raw.length > ZIPREF_TEXT_MAX) return err('ไฟล์ข้อความใน zip รวมกันใหญ่เกิน 20MB');

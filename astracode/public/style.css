@@ -1357,6 +1357,7 @@ input[type=file]::file-selector-button:hover { background: var(--graphite); }
 /* แอป Desktop: ผลจากเครื่องที่ส่งกลับให้ AI (ย่อไว้) */
 .msg.user.pcres details { max-width: 85%; border: 1px dashed var(--steel); border-radius: 14px; padding: 6px 12px; font-size: 13px; color: var(--ash); }
 .msg.user.pcres summary { cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.msg.user.pcres:has(.tool-cards) { flex-wrap: wrap; } .msg.user.pcres .tool-cards { flex: 0 0 100%; min-width: 0; margin: 12px 0 0; } /* ไฟล์ที่ Python ทำ: แถวของตัวเอง ชิดซ้ายเหมือนไฟล์อื่นที่ AI ทำให้ */
 .msg.user.pcres pre { white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; margin: 6px 0 0; font-size: 12px; }
 /* หลังบ้าน → ต้นทุนสด */
 svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }

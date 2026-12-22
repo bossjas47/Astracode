@@ -18,7 +18,7 @@ export const SYSTEM = 'You are Kyber, a helpful AI assistant developed by Hypati
 export const isUncen = m => /uncen/i.test(m?.name || '') || /(^|,)\s*uncen\s*(,|$)/.test(m?.cats || '');
 // (ทดสอบแล้ว 1 ธ.ค.: การค้นในตัวของ Gemini ผ่าน pool นี้ไม่ทำงาน · ให้ใช้เครื่องมือค้นของเรา + แปลงข้อความ "Web Search(...)" เป็นการค้นจริงใน ai.js)
 export const ownSearch = () => false;
-const dayLine = now => { const d = new Date(now + 7 * 3600e3); return `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()]} ${d.toISOString().slice(0, 10)}`; };
+export const dayLine = now => { const d = new Date(now + 7 * 3600e3); return `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()]} ${d.toISOString().slice(0, 10)}`; };
 // รูปแบบพิเศษที่หน้าแชตวาดให้ (กล่องเน้น · สรุปบนคำตอบยาว · กราฟ · ปุ่มถามต่อ) ใช้กับทุกโมเดลในแชตเว็บ ไม่ใช้กับ /v1
 export const CHAT_DISPLAY = `
 Display extras the chat page renders (use them only when they genuinely help the reader; never in short or casual replies):

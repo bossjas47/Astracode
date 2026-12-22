@@ -70,7 +70,7 @@ test('Code mode with native tools: reads two files in one turn, edits, ends with
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'แก้ a เป็น 2', model_id: m.id, project_id: pid } }));
   assert.equal(fm.hits.length, 2, 'read turn + edit turn, no third call');
   assert.ok(fm.hits[0].body.tools.some(x => x.function.name === 'edit_file'));
-  assert.match(fm.hits[0].body.messages[0].content, /NATIVE TOOLS ARE ON/);
+  assert.match(fm.hits[0].body.messages[0].content, /Change files only with edit_file/); assert.doesNotMatch(fm.hits[0].body.messages[0].content, /SEARCH\/REPLACE|READ path=/);
   const toolMsgs = fm.hits[1].body.messages.filter(x => x.role === 'tool');
   assert.equal(toolMsgs.length, 2); assert.match(toolMsgs[0].content, /1\tlet a = 1/);
   const text = ev.filter(e => e.t).map(e => e.t).join('');
@@ -305,6 +305,75 @@ test('Code mode: the AI only read files and stopped with an unfinished checklist
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำ', model_id: m.id, project_id: pid } }));
   assert.ok(fm.hits.some(h => /stopped before doing the work/.test(h.body.messages.at(-1).content || '')), 'nudged to continue');
   fm.close();
+});
+
+// ตั้งโปรเจกต์ + ส่งข้อความหนึ่งครั้งในหน้า Code แล้วคืน event กับคำขอที่ส่งถึงโมเดล
+async function codeRun(handler, files, text = 'ทำ', model = {}) {
+  const { t, m, u, fm } = await setup(handler, model);
+  const pid = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'p', empty: true } })).data.id;
+  for (const [path, content] of Object.entries(files)) await t.json(`/api/projects/${pid}/file`, { method: 'PUT', cookie: u.cookie, body: { path, content } });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, project_id: pid } }));
+  const kinds = t.DB.raw.prepare("SELECT kind FROM events WHERE kind LIKE 'selfcheck%' ORDER BY id").all().map(x => x.kind);
+  fm.close(); return { ev, hits: fm.hits, kinds, text: ev.filter(e => e.t).map(e => e.t).join('') };
+}
+const td = (...a) => ['todo_write', { todos: a.map(([content, status]) => ({ content, status })) }], SUMMARY_TH = 'เพิ่มปุ่มบันทึกและต่อกับฟอร์มแล้ว ลองกดดูที่หน้าแรกได้เลย ถ้าต้องการเปลี่ยนสีหรือข้อความบนปุ่มบอกได้เลยครับ';
+
+test('Code self-check: work is done but the checklist was left open → one short reminder, the closing tick ends the answer without another call', async () => {
+  const { hits, kinds } = await codeRun((fm, res, body) => {
+    if (body.messages.at(-1).role === 'user' && /Automatic check/.test(body.messages.at(-1).content)) return toolSSE(res, [td(['เพิ่มปุ่ม', 'completed'])]);
+    if (body.messages.some(x => x.role === 'tool')) return fm.sse(res, 'should not be called');
+    return toolSSE(res, [td(['เพิ่มปุ่ม', 'in_progress']), ['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], SUMMARY_TH);
+  }, { 'a.js': 'let a = 1\n' });
+  assert.equal(hits.length, 2); const note = hits[1].body.messages.at(-1).content;
+  assert.match(note, /call todo_write once with every item completed and stop there/); assert.doesNotMatch(note, /Problems found/);
+  assert.deepEqual(kinds, ['selfcheck', 'selfcheck_ok']);
+});
+
+test('Code self-check: the model answers the reminder without changing anything → it ends there instead of asking three times', async () => {
+  const { hits, kinds } = await codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'เสร็จแล้วครับ โค้ดถูกต้องอยู่แล้ว')
+    : toolSSE(res, [td(['เพิ่มปุ่ม', 'pending']), ['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], 'แก้แล้ว'), { 'a.js': 'let a = 1\n' });
+  assert.equal(hits.length, 2, 'one reminder only'); assert.deepEqual(kinds, ['selfcheck', 'selfcheck_same']);
+});
+
+test('Code self-check: a long checklist done one item at a time is finished in one answer; edits that never shrink the list stop after three reminders', async () => {
+  const steps = ['a', 'b', 'c', 'd', 'e', 'f'], list = k => td(...steps.map((x, i) => ['ข้อ ' + x, i < k ? 'completed' : 'pending']));
+  const one = (k, tick) => [['edit_file', { path: 'a.js', old_string: `let a = ${k}`, new_string: `let a = ${k + 1}` }], ...(tick ? [list(k + 1)] : k ? [] : [list(0)])];
+  const run = tick => codeRun((fm, res) => { const k = fm.hits.length - 1; return k < 6 ? toolSSE(res, one(k, tick), 'ทำข้อ ' + k) : fm.sse(res, 'ครบแล้ว'); }, { 'a.js': 'let a = 0\n' });
+  const good = await run(true); assert.equal(good.hits.length, 6, 'six items, six rounds'); assert.equal(good.kinds.at(-1), 'selfcheck_ok');
+  const stuck = await run(false); assert.equal(stuck.kinds.filter(k => k === 'selfcheck').length, 3); assert.equal(stuck.kinds.at(-1), 'selfcheck_same');
+});
+
+test('Code self-check: an answer that waits for the page (RUN, IMAGE) or for the user (ask block) is not pushed on', async () => {
+  for (const tail of ['RUN npm test', 'IMAGE a red bicycle on a beach -> images/bike.jpg', '```ask\nใช้สีอะไร?\n- แดง\n- ฟ้า\n```']) {
+    const edits = await codeRun((fm, res) => toolSSE(res, [td(['ทดสอบ', 'pending']), ['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], 'แก้แล้ว\n' + tail), { 'a.js': 'let a = 1\n' });
+    assert.equal(edits.hits.length, 1, tail); assert.deepEqual(edits.kinds, []);
+    const words = await codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'ขั้นต่อไป\n' + tail) : toolSSE(res, [td(['ทดสอบ', 'pending']), ['read_file', { path: 'a.js' }]]), { 'a.js': 'let a = 1\n' });
+    assert.equal(words.hits.length, 2, tail); assert.deepEqual(words.kinds, []);
+  }
+});
+
+test('Code: the last turn holds the summary and a fully ticked checklist → the answer ends without one more call', async () => {
+  const { hits, text } = await codeRun((fm, res, body) => {
+    const n = body.messages.filter(x => x.role === 'tool').length;
+    if (!n) return toolSSE(res, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }], ['read_file', { path: 'a.js' }]]);
+    if (n === 2) return toolSSE(res, [td(['เพิ่มปุ่ม', 'completed'])], SUMMARY_TH);
+    return fm.sse(res, 'should not be called');
+  }, { 'a.js': 'let a = 1\n' });
+  assert.equal(hits.length, 2); assert.match(text, /เพิ่มปุ่มบันทึก/);
+});
+
+test('verifyWork: reports only what this answer broke, never the user\'s own older code', async () => {
+  const { codeTool, codeWorkspace, verifyWork } = await import('../src/codetools.js');
+  const go = (files, edits, known) => { const ws = codeWorkspace(Object.entries(files).map(([path, content]) => ({ path, content })), known), touched = new Set(); for (const [name, a] of edits) { assert.ok(codeTool(ws, name, a).ok, name); touched.add(a.path); } return verifyWork(ws, touched); };
+  const old = 'function legacyHelper() { return 1 }\nfunction used() { return 2 }\nused()\nlet a = 1\n';
+  assert.deepEqual(go({ 'a.js': old }, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]]), [], 'a function nobody called before is not this answer\'s job');
+  assert.match(go({ 'a.js': old }, [['edit_file', { path: 'a.js', old_string: '\nused()\n', new_string: '\n' }]]).join(), /never called anywhere: used \(/, 'the last call was removed in this answer');
+  assert.match(go({ 'a.js': old }, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'function brandNew() {}' }]]).join(), /never called anywhere: brandNew \(/);
+  assert.deepEqual(go({}, [['write_file', { path: 'app/page.tsx', content: 'export default function Page() {\n  return <p>Don\'t have an account? It\'s free :)</p>;\n}\nexport const GET = async () => new Response("ok");\n' }]]), [], 'exports are called by the framework');
+  assert.deepEqual(go({}, [['write_file', { path: 'sketch.js', content: 'function setup() { createCanvas(400, 400); }\nfunction draw() { background(0); }\nfunction mousePressed() {}\n' }]]), [], 'p5 calls these by name');
+  const html = '<img src="logo.png"><script src="gone.js"></script>', page = { path: 'index.html', content: html + '<img src="new.png"><img src="art/hero.jpg">' };
+  assert.deepEqual(go({ 'index.html': html }, [['read_file', { path: 'index.html' }], ['write_file', page]], ['art/hero.jpg']), ['index.html references files that do not exist in the project: new.png'], 'old gaps and files kept only in the linked repo are not reported');
+  assert.match(go({}, [['write_file', { path: 'index.html', content: '<body>\n<script>\nfunction go() {\n  if (1) {\n}\ngo()\n</script>\n' }]]).join(), /ไม่ถูกปิด/, 'scripts written inside HTML are checked too');
 });
 
 test('Code mode history: older user messages drop the project file list and attached file contents; the newest keeps them', async () => {

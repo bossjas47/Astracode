@@ -2,7 +2,7 @@
 // โหมด Code: อ่าน/ค้น/แก้ไฟล์โปรเจกต์ผ่าน tool แทนบรรทัด READ/GREP/LIST และบล็อก path= ที่โมเดลต้องพิมพ์เอง
 // การแก้ไฟล์ไม่เขียนลงฐานข้อมูลตรงๆ: แปลงเป็นบล็อก path= / SEARCH-REPLACE / DELETE ต่อท้ายคำตอบ หน้าเว็บจึงตรวจ/นำไปใช้/ย้อนกลับได้เหมือนเดิม
 // แต่ตรวจกับไฟล์จริงก่อน (ข้อความเดิมต้องพบที่เดียว) ผิดก็บอกโมเดลให้แก้ในคำตอบเดียวกัน ไม่ต้องให้ผู้ใช้ส่งข้อความตามอีกรอบ
-import { findBlock, problemOf, syntaxWarning } from './edits.js';
+import { codeWarning, findBlock, problemOf } from './edits.js';
 import { FILE_LIMIT, PATH_RE } from './projects.js';
 
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -63,31 +63,42 @@ export function nearestLines(cur, oldS, pad = 6) {
 }
 // ตรวจงานหลัง AI แก้ไฟล์ (เฉพาะไฟล์ที่แก้ในคำตอบนี้): ไวยากรณ์เสีย · HTML อ้างไฟล์ที่ไม่มี · ฟังก์ชันที่ประกาศแต่ไม่มีที่ไหนเรียกใช้
 // (อาการ "บอกว่าเสร็จแต่ยังไม่ได้ต่อ" เช่น มี makeOcean() แต่ไม่เคยเรียก) · คืนรายการปัญหาเป็นข้อความสั้นๆ ให้โมเดลแก้ต่อก่อนสรุป
+// เตือนเฉพาะสิ่งที่คำตอบนี้ทำให้เกิด: ของที่เป็นอยู่ก่อนแล้ว (เทียบ ws.orig) ไม่ใช่งานของรอบนี้ และการสั่งให้แก้ทำให้ AI ไปลบโค้ดเดิมของผู้ใช้
 const LOCAL_REF = /\b(?:src|href)\s*=\s*["']([^"'#?]+)(?:[?#][^"']*)?["']/gi;
 const FN_DECL = /\bfunction\s+([A-Za-z_$][\w$]*)\s*\(|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g;
+const EXPORTED = /\b(?:export\s+(?:default\s+)?(?:async\s+)?|declare\s+)$/; // คนเรียกคือเฟรมเวิร์กหรือไฟล์อื่น (หน้า Next.js, route, component)
+const HOST_FN = /^(?:doGet|doPost|onOpen|onEdit|onInstall|onFormSubmit|initMap|onYouTubeIframeAPIReady)$/, P5_FN = /^(?:setup|draw|preload|windowResized|doubleClicked|(?:mouse|key|touch)[A-Z]\w+)$/; // ชื่อที่ไลบรารีเรียกเอง
+const declsOf = c => [...new Set([...c.matchAll(FN_DECL)].filter(m => !EXPORTED.test(c.slice(Math.max(0, m.index - 40), m.index))).map(m => m[1] || m[2]))].filter(n => n.length > 2);
+const refsOf = c => [...new Set([...c.matchAll(LOCAL_REF)].map(m => m[1].trim()))].filter(r => r && !/^(?:[a-z][\w+.-]*:|\/\/|\$\{|\{\{)/i.test(r)); // ไม่รวม http:, data:, mailto:, //cdn, template
+const isText = c => typeof c === 'string' && !isImg(c), joinText = M => [...M.values()].filter(isText).join('\n');
+const usesOf = (t, names) => { const n = new Map(names.map(x => [x, 0])); if (names.length) for (const [w] of t.matchAll(/[\w$]+/g)) if (n.has(w)) n.set(w, n.get(w) + 1); return n; }; // อ่านทั้งโปรเจกต์รอบเดียว ไม่ใช่รอบละชื่อ
 export function verifyWork(ws, touched) {
-  const F = ws.files, out = [], text = [...F].filter(([, c]) => typeof c === 'string' && !isImg(c)), all = text.map(([, c]) => c).join('\n');
-  const count = n => (all.match(new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')) || []).length;
+  const F = ws.files, O = ws.orig || new Map(), known = ws.known || new Set(), out = [], all = joinText(F), p5 = /\bcreateCanvas\s*\(/.test(all);
   for (const path of touched) {
-    const c = F.get(path); if (typeof c !== 'string' || isImg(c)) continue;
-    const bad = problemOf(path, c, null) || syntaxWarning(path, c); if (bad) out.push(`${path}: ${bad}`);
+    const c = F.get(path); if (!isText(c)) continue;
+    const c0 = isText(O.get(path)) ? O.get(path) : '';
+    const bad = problemOf(path, c, null) || codeWarning(path, c); if (bad && !(c0 && codeWarning(path, c0))) out.push(`${path}: ${bad}`);
     if (/\.html?$/i.test(path)) {
-      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '', miss = new Set();
-      for (const m of c.matchAll(LOCAL_REF)) {
-        const ref = m[1].trim(); if (!ref || /^(?:[a-z][\w+.-]*:|\/\/|\$\{|\{\{)/i.test(ref)) continue; // http:, data:, mailto:, //cdn, template
-        let full = ref.startsWith('/') ? ref.slice(1) : dir + ref; const parts = []; for (const s of full.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); } full = parts.join('/');
-        if (full && !F.has(full) && !F.has(full.replace(/\/$/, '') + '/index.html') && /\.\w{1,6}$/.test(full)) miss.add(ref);
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '', miss = [], had = new Set(refsOf(c0));
+      for (const ref of refsOf(c)) {
+        if (had.has(ref)) continue;
+        const parts = []; for (const s of (ref.startsWith('/') ? ref.slice(1) : dir + ref).split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+        const full = parts.join('/');
+        if (full && !F.has(full) && !known.has(full) && !F.has(full.replace(/\/$/, '') + '/index.html') && /\.\w{1,6}$/.test(full)) miss.push(ref);
       }
-      if (miss.size) out.push(`${path} references files that do not exist in the project: ${[...miss].slice(0, 8).join(', ')}`);
+      if (miss.length) out.push(`${path} references files that do not exist in the project: ${miss.slice(0, 8).join(', ')}`);
     }
     if (/\.(?:m?js|jsx|tsx?|html?)$/i.test(path)) {
-      const unused = [...new Set([...c.matchAll(FN_DECL)].map(m => m[1] || m[2]))].filter(n => n.length > 2 && count(n) <= 1);
+      const names = declsOf(c).filter(n => !HOST_FN.test(n) && !(p5 && P5_FN.test(n))), now = usesOf(all, names), had = new Set(declsOf(c0));
+      let unused = names.filter(n => now.get(n) <= 1); const old = unused.filter(n => had.has(n)), was = old.length ? usesOf(joinText(O), old) : null;
+      unused = unused.filter(n => !(was?.get(n) <= 1)); // ไม่มีใครเรียกอยู่ก่อนแล้ว = ไม่ใช่งานของรอบนี้ · เคยมีคนเรียกแล้วหายไปในคำตอบนี้ = เตือน
       if (unused.length) out.push(`${path}: declared but never called anywhere: ${unused.slice(0, 8).join(', ')} (wire them up, or remove them if not needed)`);
     }
   }
   return out;
 }
-export const codeWorkspace = rows => ({ files: new Map(rows.map(r => [r.path, r.content])), budget: 200e3 });
+// orig = ไฟล์ก่อนคำตอบนี้ (ใช้แยกว่าอะไรเป็นของใหม่) · known = ไฟล์ที่มีจริงแต่ไม่ได้โหลด (รูป/ฟอนต์ใน repo ที่เชื่อมไว้)
+export const codeWorkspace = (rows, known = []) => ({ files: new Map(rows.map(r => [r.path, r.content])), orig: new Map(rows.map(r => [r.path, r.content])), known: new Set(known), budget: 200e3 });
 
 // คืน { result: ข้อความให้โมเดล, emit: ข้อความต่อท้ายคำตอบ (การแก้ไฟล์), ok, label: ป้ายให้หน้าเว็บ }
 export function codeTool(ws, name, a = {}) {
@@ -195,7 +206,7 @@ export const chatTools = ({ image, art, local = false }) => [
   fn('list_account_files', 'List the Excel/Word files saved in the user\'s account (ones you created and ones the user attached) with their file_id.', {}, []),
   fn('read_account_file', 'Read a file saved in the user\'s account. Spreadsheets come back as a grid with column letters and row numbers; formulas show as =... . Read before editing when you are not sure of the exact cells or text.', { file_id: { type: 'integer' }, sheet: S('Only this sheet (optional)') }, ['file_id']),
   fn('edit_account_file', 'Change a saved file in place (a new version; the user sees it update beside the chat and can undo). Use this instead of create_file whenever the user asks to change an existing or attached file. Spreadsheet ops: {op:"set_cells",sheet?,cells:{"B2":5,"D2":"=B2*C2"}}, {op:"write_rows",sheet?,start:"A1",rows:[[..]]}, {op:"append_rows",sheet?,rows:[[..]]} ({r} in a string = that row number), {op:"insert_rows",sheet?,at:5,rows:[[..]]}, {op:"delete_rows",sheet?,from:5,count:2}, {op:"add_column",sheet?,at?:"D",header:"Profit",formula:"=B{r}-C{r}"} or values:[..], {op:"delete_columns",sheet?,col:"D",count:1}, {op:"sort",sheet?,col:"C",desc:true}, {op:"add_sheet",name,rows}, {op:"rename_sheet",sheet,name}, {op:"delete_sheet",sheet}, {op:"format",sheet?,widths:[..],freeze:1,header:true,number_formats:{"C":"#,##0.00"}}. Document ops (Markdown): {op:"replace",find,with,all?}, {op:"insert_after",find,text}, {op:"append",text}, {op:"rewrite",text}. sheet defaults to the first sheet.', { file_id: { type: 'integer' }, ops: { type: 'array', items: { type: 'object' }, description: 'Edits applied in order; if one fails nothing is saved' }, note: S('Short summary of the change, in the user\'s language') }, ['file_id', 'ops']),
-  ...(local ? [] : [fn('run_python', 'Run Python 3 to calculate exactly, analyse data, fetch web data or draw charts with matplotlib. Paid plans run it on a cloud machine with internet access, and missing pip packages are installed automatically; otherwise it runs in the user\'s browser (Pyodide, no internet, scientific packages only), so handle errors gracefully. Files the user attached in this chat are in /data/<name>. Print the results you need. Files you write to /out/ (.xlsx, .csv, .md, .txt) are saved into the user\'s account as files you can then edit. pandas, numpy and matplotlib are available. Your answer pauses here; the output comes back to you in the next message, so put nothing after this call.', { code: S('Complete Python code') }, ['code'])]),
+  ...(local ? [] : [fn('run_python', 'Run Python 3 to calculate exactly, analyse data, fetch web data or draw charts with matplotlib. Paid plans run it on a cloud machine with internet access, and missing pip packages are installed automatically; otherwise it runs in the user\'s browser (Pyodide, no internet, scientific packages only), so handle errors gracefully. The user\'s attachments are in /data: a .zip is the real archive (zipfile works); Excel is one CSV per sheet named <file name without extension>__<sheet>.csv; Word and PDF are their extracted text in <name>.txt; an APK is <name>.zip with its decoded files; every other file keeps its name. Print the results you need. Write files for the user to /out/ (top level, up to 8 MB each): .xlsx, .csv, .md and .txt become files in the user\'s account that you can then edit; .zip, .pdf, images and other types get a download button. To hand back a changed project, write the complete archive to /out/<name>.zip. Every run starts clean: variables and files from earlier runs are gone, except that a .zip or other download you made is in /data next time. pandas, numpy and matplotlib are available. Your answer pauses here; the output comes back to you in the next message, so put nothing after this call.', { code: S('Complete Python code') }, ['code'])]),
 ];
 export const CHAT_TOOL_NAMES = new Set(['artifact', 'generate_image', 'save_memory', 'search_chats', 'create_file', 'list_account_files', 'read_account_file', 'edit_account_file', 'run_python']);
 const b64u8 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(o); };

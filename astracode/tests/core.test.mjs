@@ -475,6 +475,14 @@ test('syntaxWarning finds unbalanced brackets and unclosed strings, but not brac
   assert.match(syntaxWarning('a.js', 'const a = "abc;\nlet b = 1;\n'), /ไม่ปิด/);
   assert.match(syntaxWarning('style.css', '.a { color: red;\n.b { margin: 0; }\n'), /ไม่ถูกปิด/);
   assert.equal(syntaxWarning('index.html', '<div>{</div>'), '', 'only js/css are checked');
+  // โค้ดที่ถูกอยู่แล้วแต่ตัวเก่าเคยเตือนผิด: template ซ้อน template · apostrophe ในข้อความ JSX · regex หลัง if (…) · URL ใน CSS
+  const right = { 'a.js': "el.innerHTML = `<ul>${a.map(i => `<li onclick=\"x('${i}')\">${i}</li>`).join('')}</ul>`;\nif (x) /['\"]/.test(y);\nn++ / 2; const h = a / b / c;\n", 'App.jsx': "export default function App() {\n  return <p title='it\nworks'>Don't have an account? {n ? 'a' : \"b\"} It's 5\" :) https://x.co/a</p>;\n}\n", 'app.js': "export default () => <b>Can't stop :)</b>;\n", 'b.tsx': 'const f = <T,>(x: T) => x;\n', 's.css': ".a { background: url(data:image/svg+xml;utf8,<svg xmlns='http://x'>); content: '\\201C'; }\n", 'cli.js': "#!/usr/bin/env node\nrun('x')\n" };
+  for (const [f, t] of Object.entries(right)) assert.equal(syntaxWarning(f, t), '', f);
+  assert.match(syntaxWarning('a.js', "const s = 'Don't';\n"), /ไม่ปิด/, 'plain JS still catches a broken quote');
+  assert.match(syntaxWarning('App.jsx', 'export default function App() {\n  return <p>hi</p>;\n'), /ไม่ถูกปิด/, 'a cut JSX file is still caught');
+  const { htmlWarning } = await import('../src/edits.js');
+  assert.equal(htmlWarning('<script src="a.js"></script><script type="application/json">{</script><script>go(1)</script><!-- <script>(</script> -->'), '');
+  assert.match(htmlWarning('<p>\n<script>\nfunction a() {\n</script>'), /'\{' ที่บรรทัด 3 ไม่ถูกปิด/); assert.match(htmlWarning('<p>\n<script>\nlet a = 1'), /<script> ที่บรรทัด 2 ไม่ถูกปิด/);
 });
 
 test('webhook url: https public only; budget crossing posts to it; admin profit report has per-model and per-day rows', async () => {
@@ -764,6 +772,6 @@ test('web chat: a visual request (animation) sends the design skill in the syste
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'Create an SVG-based 2D animation of a pelican riding a bicycle.' } }));
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: o.id, text: 'สรุปข่าววันนี้หน่อย' } }));
   const a = seen.find(b => /pelican/.test(JSON.stringify(b.messages))), n = seen.find(b => /สรุปข่าว/.test(JSON.stringify(b.messages)));
-  assert.match(sys(a), /Skill: visual work/); assert.doesNotMatch(sys(n), /Skill: visual work/);
+  assert.match(sys(a), /Seamless loops/); assert.doesNotMatch(sys(n), /Seamless loops/);
   fm.close();
 });
