@@ -4,6 +4,7 @@
 // แอปอื่นในเครื่องเปิดหน้านี้ด้วยรหัสของตัวเองได้ จึงต้องไม่มีทางไหนที่เปิดลิงก์เฉย ๆ แล้วได้ตั๋ว และต้องไม่ส่งตั๋วกลับทาง scheme ที่ใครก็ประกาศรับได้
 import { APP_TTL, DAY, err, getUser, ip, json, limited, openSession, rand, schemaOnce, sessionCookie, sha } from './core.js';
 import { origin } from './billing.js';
+import { safeNext } from './move.js';
 import { ensureFb } from './ai.js';
 
 export const APP_ID = 'dev.hypatir.kyber';
@@ -34,6 +35,7 @@ async function redeem(env, kind, t, bind) {
   const live = await env.DB.prepare('SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.user_id=? AND s.expires>? AND COALESCE(u.banned,0)=0').bind(row.sess, row.user_id, now).first();
   return live ? row : null;
 }
+export const WEB_TICKET = 'x-kyber-ticket';
 const sessionRow = (env, hash) => env.DB.prepare('SELECT app, parent, ua FROM sessions WHERE token=?').bind(hash).first();
 
 // ---------- ล็อกอิน (ยังไม่มี session ของแอป) ----------
@@ -62,25 +64,28 @@ async function confirm(req, env, u) {
   const b = await req.json().catch(() => null) || {}, c = String(b.c || ''), s = String(b.s || '');
   if (!HEX64.test(c) || !/^[a-f0-9]{16,64}$/.test(s)) return fail('bad_link', 'ลิงก์ไม่ถูกต้อง กลับไปกดล็อกอินในแอปอีกครั้ง', 400);
   // ต้องเป็นปุ่มในหน้าเว็บของเราเอง: origin ตรวจแล้วใน worker.js แต่ที่นี่ต้องมีด้วย · โทเคนของแอป และหน้าเว็บที่เปิดในแอป ออกตั๋วเพิ่มไม่ได้
-  if (!req.headers.get('origin') || !['same-origin', null].includes(req.headers.get('sec-fetch-site')) || u.viaApp || (await sessionRow(env, u.sid))?.parent) return fail('forbidden', 'ยืนยันได้จากหน้าเว็บ Kyber เท่านั้น', 403);
+  if (!req.headers.get('origin') || !['same-origin', null].includes(req.headers.get('sec-fetch-site')) || await fromApp(env, u)) return fail('forbidden', 'ยืนยันได้จากหน้าเว็บ Kyber เท่านั้น', 403);
   if (await limited(env, 'appauth:' + u.id, 10, 600e3)) return fail('too_many', 'ลองหลายครั้งเกินไป รอ 10 นาที', 429);
   return json({ url: `${origin(req, env)}/app/return?t=${await issue(env, u, 'auth', c, 120e3)}&s=${s}` }, 200, NO_STORE);
 }
 
 // ---------- หน้าเว็บในแอป ----------
-const safeNext = n => { const s = String(n || '/'); return /^\/(?![/\\])[^\s\\]*$/.test(s) ? s.slice(0, 1000) : '/'; };
+// ตั๋วอยู่ในหัวคำขอ (WebView ของแอปใส่ได้ตอนเปิดหน้า) ไม่อยู่ใน URL: ลิงก์ที่คนอื่นส่งมาจึงพาเบราว์เซอร์ของเราไปล็อกอินเป็นบัญชีเขาไม่ได้ และตั๋วไม่ค้างในประวัติหรือ log
 async function webTicket(req, env, u) {
   if (!u.viaApp) return fail('forbidden', 'ใช้ได้จากแอป Kyber เท่านั้น', 403);
   if (await limited(env, 'appweb:' + u.id, 120, 3600e3)) return fail('too_many', 'เปิดหน้าเว็บถี่เกินไป รอสักครู่', 429);
   const b = await req.json().catch(() => null) || {};
-  return json({ url: `${origin(req, env)}/handoff?a=${await issue(env, u, 'web', '', 60e3)}&next=${encodeURIComponent(safeNext(b.next))}` }, 200, NO_STORE);
+  return json({ url: `${origin(req, env)}/handoff?next=${encodeURIComponent(safeNext(b.next))}`, headers: { [WEB_TICKET]: await issue(env, u, 'web', '', 60e3) } }, 200, NO_STORE); // ใส่เป็น source ของ WebView ได้เลย
 }
-// /handoff?a=… (move.js เรียก): คืนคุกกี้ของ session ลูก อายุ 1 วัน มีได้ชุดเดียวต่อแอป และหายไปพร้อม session ของแอป · ตั๋วเสีย = null
-export async function webCookie(req, env, a) {
-  const row = await redeem(env, 'web', a, ''); if (!row) return null;
+// /handoff ที่มีหัว x-kyber-ticket (move.js เรียก): คืนคุกกี้ของ session ลูก อายุ 1 วัน มีได้ชุดเดียวต่อแอป และหายไปพร้อม session ของแอป · ตั๋วเสีย = null
+export async function webCookie(req, env) {
+  const row = await redeem(env, 'web', req.headers.get(WEB_TICKET) || '', ''); if (!row) return null;
   await env.DB.prepare('DELETE FROM sessions WHERE parent=?').bind(row.sess).run();
   return sessionCookie(env, row.user_id, req, { ttl: DAY, parent: row.sess });
 }
+
+// โทเคนของแอป และหน้าเว็บที่เปิดจากโทเคนนั้น เข้าหลังบ้านไม่ได้ แม้เป็นบัญชีแอดมิน (มือถือหายต้องไม่ถึงหลังบ้าน)
+export const fromApp = async (env, u) => !!(u.viaApp || (await sessionRow(env, u.sid))?.parent);
 
 // ---------- รายการอุปกรณ์ ----------
 // session ของหน้าเว็บในแอปไม่ใช่อุปกรณ์: ซ่อนไว้ใต้แอป และถือว่า "เครื่องนี้" คือแอป

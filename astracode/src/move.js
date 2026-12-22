@@ -9,7 +9,7 @@ const OLD_DEFAULT = 'astracode.panderx.xyz';
 export const newHost = env => { try { const h = new URL(env.PUBLIC_URL || '').hostname; return h && h !== OLD_DEFAULT ? h : ''; } catch { return ''; } };
 const embedded = req => /Electron\/|; wv\)/.test(req.headers.get('user-agent') || '');
 const isPage = path => !/\.[a-z0-9]{2,5}$/i.test(path) || /\.html$/i.test(path);
-const safeNext = n => { const s = String(n || '/'); return /^\/(?![/\\])[^\s]*$/.test(s) ? s.slice(0, 1000) : '/'; };
+export const safeNext = n => { const s = String(n || '/'); return /^\/(?![/\\])[^\s]*$/.test(s) ? s.slice(0, 1000) : '/'; };
 let ready = false;
 const ensure = async env => { if (ready) return; await env.DB.prepare('CREATE TABLE IF NOT EXISTS handoffs (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL)').run(); ready = true; };
 
@@ -41,7 +41,7 @@ export async function appTicket(env, uid, ch) {
 export async function handoff(req, env, url) {
   const next = safeNext(url.searchParams.get('next')), t = url.searchParams.get('t') || '', v = url.searchParams.get('v') || ''; // v = รหัสลับของแอปมือถือ (ตั๋วจาก appTicket)
   const go = (cookie) => new Response(null, { status: 302, headers: { location: next, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...(cookie ? { 'set-cookie': cookie } : {}) } });
-  const a = url.searchParams.get('a'); if (a) return go(await (await import('./appapi.js')).webCookie(req, env, a)); // ตั๋วเปิดหน้าเว็บในแอปมือถือ 2.0
+  if (req.headers.has('x-kyber-ticket')) return go(await (await import('./appapi.js')).webCookie(req, env)); // แอปมือถือ 2.0 เปิดหน้าเว็บในแอป
   if (!/^[a-f0-9]{32,128}$/.test(t)) return go();
   await ensure(env);
   const row = await env.DB.prepare('DELETE FROM handoffs WHERE token=? AND expires>? RETURNING user_id').bind(await sha(v ? t + ':' + await sha(v) : t), Date.now()).first();

@@ -889,8 +889,11 @@ function appAuth() {
       const b = e.currentTarget; b.disabled = true; b.classList.add('loading'); $('#e').textContent = '';
       try {
         const r = await api('/app/confirm', { method: 'POST', body: { c: m[1], s: m[2] } });
-        location.href = r.url; // App Links: Android ส่งต่อให้แอปที่ลายเซ็นตรงเท่านั้น · ไม่มีแอป = เปิดหน้า /app/return
-        setTimeout(() => { if (document.body.contains(b)) appCard(L4('กำลังเปิดแอป', 'Opening the app'), L4('ถ้าแอปเปิดแล้ว ปิดหน้านี้ได้เลย ถ้ายังไม่เปิด กลับไปที่แอปแล้วกดล็อกอินอีกครั้ง', 'If the app is open, you can close this page. If not, go back to the app and tap Log in again.')); }, 2500);
+        // App Links: Android ส่งต่อให้แอปที่ลายเซ็นตรงเท่านั้น · ไม่มีแอป = เปิดหน้า /app/return · เบราว์เซอร์ยอมเปิดแอปเฉพาะหลังการกดไม่กี่วินาที เน็ตช้าจึงต้องให้กดเปิดเอง (ลิงก์เดิม ใช้ได้ 2 นาที)
+        const open = (title, lead) => appCard(title, lead, `<a class="btn blue k4-pri" id="appgo" href="${esc(r.url)}">${L4('เปิดแอป Kyber', 'Open the Kyber app')}</a>`);
+        if (navigator.userActivation?.isActive === false) return open(L4('พร้อมแล้ว', 'You are all set'), L4('กดเพื่อกลับเข้าแอป', 'Tap to go back to the app.'));
+        location.href = r.url;
+        setTimeout(() => { if (document.body.contains(b)) open(L4('กำลังเปิดแอป', 'Opening the app'), L4('ถ้าแอปเปิดแล้ว ปิดหน้านี้ได้เลย ถ้ายังไม่เปิด กดปุ่มนี้', 'If the app is open, you can close this page. If not, tap the button.')); }, 2500);
       } catch (x) { if (!me) return auth(); b.disabled = false; b.classList.remove('loading'); $('#e').textContent = x.message; }
     };
   };

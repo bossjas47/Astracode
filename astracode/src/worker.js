@@ -24,7 +24,7 @@ import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
-import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
+import { appApi, appSession, assetLinks, fromApp, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
 const pubCache = new Map();
@@ -318,7 +318,7 @@ export async function route(req, env, ctx, url, path, M) {
       const [u, maint] = await Promise.all([getUser(req, env), getSetting(env, 'maintenance')]); // อ่านพร้อมกัน: ประหยัดหนึ่งรอบไป-กลับทุกคำขอ
       if (!u || u.banned) return err('กรุณาเข้าสู่ระบบ', 401);
       if (u.role !== 'admin' && !['/api/me', '/api/logout'].includes(path) && maint === '1') return json({ error: 'ระบบปิดปรับปรุงชั่วคราว', maintenance: true }, 503);
-      if (u.viaApp && path.startsWith('/api/admin')) return err('forbidden', 403); // โทเคนในมือถือเปิดหลังบ้านไม่ได้ แม้เป็นบัญชีแอดมิน
+      if (path.startsWith('/api/admin') && await fromApp(env, u)) return err('forbidden', 403);
       const ap = await appApi(req, env, u, path, M, url); if (ap) return ap;
       const extra = await userRoutes(req, env, ctx, url, path, M, u); if (extra) return extra;
       const art = await artApi(req, env, u, path, M, url); if (art) return art;
