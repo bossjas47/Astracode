@@ -109,3 +109,15 @@ test('วาดไม่เกิน 20 ครั้งต่อวินาท�
   await new Promise(r => setTimeout(r, 80));
   assert.equal(n, before + 1);
 });
+
+test('จังหวะวาด: เลื่อนไปอ่านของเก่าแล้ววาดห่างลง กลับมาท้ายแชตแล้วของที่ค้างขึ้นทันที', async () => {
+  let n = 0;
+  const p = new Pacer(() => { n++; }, 20);
+  p.now(); p.rate(1);
+  for (const t0 = Date.now(); Date.now() - t0 < 300;) { p.touch(); await new Promise(r => setTimeout(r, 4)); }
+  assert.equal(n, 1, 'ยังไม่ครบหนึ่งวินาที');
+  p.rate(20); await new Promise(r => setTimeout(r, 30));
+  assert.equal(n, 2);
+  p.rate(1); p.rate(20); await new Promise(r => setTimeout(r, 80));
+  assert.equal(n, 2, 'ไม่มีอะไรค้าง = ไม่วาดเพิ่ม');
+});

@@ -10,6 +10,7 @@ import { Blocks, splitBlocks } from '@/core/segments';
 import { applyEvent, newAnswer, Pacer, SseReader } from '@/core/stream';
 import { Markdown } from '@/ui/Markdown';
 import { useTheme } from '@/ui/theme';
+import { useStreamRate } from '@/ui/useStreamRate';
 import fixture from '../../tests/fixtures/stream-20k.json';
 import { history } from './history';
 
@@ -25,7 +26,8 @@ const Row = memo(function Row({ item }: { item: Item }) {
   return <View style={s.say}><Markdown text={item.text} live={item.live} /></View>;
 });
 const renderItem = ({ item }: { item: Item }) => <Row item={item} />;
-const keyOf = (i: Item) => i.key, typeOf = (i: Item) => i.kind;
+// ชนิดของช่อง: รายการใช้วิวเก่าซ้ำกับเนื้อหาแบบเดียวกัน (ตารางแทนตาราง โค้ดแทนโค้ด) ไม่ต้องสร้างใหม่ระหว่างเลื่อน
+const keyOf = (i: Item) => i.key, typeOf = (i: Item) => i.kind === 'user' ? 'user' : (i.text.includes('```') ? 'code' : '') + (/^\|.*\|$/m.test(i.text) ? 'table' : '') || 'text';
 const follow = { autoscrollToBottomThreshold: 0.15, animateAutoScrollToBottom: false, startRenderingFromBottom: true };
 
 /** นับเฟรมของเธรด JS ระหว่างเล่น */
@@ -37,12 +39,12 @@ function frameMeter() {
 }
 
 export function StreamLab() {
-  const q = useLocalSearchParams<{ mode?: string; cps?: string; n?: string; auto?: string }>();
+  const q = useLocalSearchParams<{ mode?: string; cps?: string; n?: string; auto?: string; calm?: string }>(); // calm=0: วาดถี่เท่าเดิมตลอด ไว้เทียบผล
   const { c } = useTheme(), inset = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>(q.mode === 'whole' ? 'whole' : 'split');
   const [live, setLive] = useState<Live | null>(null);
   const [status, setStatus] = useState('idle');
-  const stop = useRef<(() => void) | null>(null);
+  const stop = useRef<(() => void) | null>(null), pace = useRef<Pacer | null>(null), rate = useStreamRate(pace), calm = q.calm !== '0';
   const cps = Math.max(20, Number(q.cps) || 400), count = Math.min(2000, Math.max(0, Number(q.n ?? 300)));
 
   const past = useMemo<Item[]>(() => history(count).flatMap((m): Item[] => m.role === 'user' ? [{ key: m.id, kind: 'user', text: m.text }]
@@ -62,7 +64,7 @@ export function StreamLab() {
       }
       if (Date.now() - t > 8) slowFlush++;
     };
-    const pacer = new Pacer(draw, 20), meter = frameMeter(), t0 = Date.now();
+    const pacer = new Pacer(draw, 20), meter = frameMeter(), t0 = Date.now(); pace.current = calm ? pacer : null; rate.start();
     let i = 0;
     const timer = setInterval(() => {
       const target = (Date.now() - t0) / 1000 * cps;
@@ -73,13 +75,13 @@ export function StreamLab() {
       const js = meter(), ms = Date.now() - t0;
       void Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, mode === 'whole' ? answer.content : blocks.all().join('')).then(sha => {
         const ok = sha === fixture.sha256 && answer.done;
-        report({ at: 'done', mode, ok, chars: answer.content.length, events: reader.count, ms, flushes, slowFlush, blocks: mode === 'split' ? blocks.all().length : 1, js });
+        report({ at: 'done', mode, calm, ok, chars: answer.content.length, events: reader.count, ms, flushes, slowFlush, blocks: mode === 'split' ? blocks.all().length : 1, js });
         setStatus(ok ? 'done ok' : 'done mismatch');
       });
     }, 30);
     stop.current = () => { clearInterval(timer); pacer.stop(); meter(); };
-    setStatus('streaming'); report({ at: 'start', mode, cps, history: count });
-  }, [mode, cps, count]);
+    setStatus('streaming'); report({ at: 'start', mode, calm, cps, history: count });
+  }, [mode, cps, count, calm, rate]);
 
   useEffect(() => () => stop.current?.(), []);
   useEffect(() => {
@@ -104,7 +106,7 @@ export function StreamLab() {
         {button('Play', status === 'streaming', play)}
         <Text testID="lab-status" style={{ color: c.muted, fontSize: 13, flex: 1, textAlign: 'right' }}>{`${status} ${live?.chars ?? 0}`}</Text>
       </View>
-      <FlashList key={mode} data={data} renderItem={renderItem} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} contentContainerStyle={{ padding: 16, paddingBottom: inset.bottom + 24 }} />
+      <FlashList key={mode} data={data} renderItem={renderItem} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} contentContainerStyle={{ padding: 16, paddingBottom: inset.bottom + 24 }} />
     </View>
   );
 }

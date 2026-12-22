@@ -115,6 +115,12 @@ export class Pacer {
     this.timer = setTimeout(() => this.now(), wait);
   }
 
+  /** เปลี่ยนจังหวะระหว่างทาง · เร็วขึ้น = ของที่ค้างวาดตามจังหวะใหม่เลย ไม่รอรอบเดิม */
+  rate(hz: number): void {
+    this.gap = 1000 / hz;
+    if (this.timer) { this.stop(); this.touch(); }
+  }
+
   /** วาดทันที (ใช้ตอนจบคำตอบ) */
   now(): void {
     this.stop();

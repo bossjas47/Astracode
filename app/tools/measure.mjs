@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { sample } from './sample.mjs';
 
 const PKG = 'dev.hypatir.kyber', out = process.argv[2] || 'measure-out', CPS = Number(process.env.CPS) || 400;
+// แบบที่วัด: split = ตัดเป็นช่วง (ตัวที่ใช้จริง) · split-busy = ตัดเป็นช่วงแต่วาดถี่ตลอด · whole = วาดทั้งข้อความใหม่ทุกครั้ง (สองแบบหลังไว้เทียบ)
+const MODES = (process.env.MODES || 'split').split(',');
 mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
 const sh = cmd => adb('shell', cmd), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -26,7 +28,7 @@ const swipes = n => sh(`for i in $(seq ${n}); do input swipe 360 600 360 1250 14
 
 async function open(mode, auto) {
   sh('am force-stop ' + PKG); adb('logcat', '-c');
-  const t = sh(`am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=${mode}&cps=${CPS}&auto=${auto}" ${PKG}`);
+  const t = sh(`am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=${mode.split('-')[0]}&calm=${mode === 'split' ? 1 : 0}&cps=${CPS}&auto=${auto}" ${PKG}`);
   await until('ready', 40e3);
   return Number((t.match(/TotalTime: (\d+)/) || [])[1]);
 }
@@ -37,7 +39,7 @@ sh(`cmd package compile -m speed -f ${PKG}`); // เหมือนเครื�
 // พื้นของเครื่องจำลอง: แอป Settings ของระบบ เลื่อนด้วยท่าเดียวกัน
 sh('am start -W -a android.settings.SETTINGS'); await sleep(3000); swipes(1); reset('com.android.settings'); swipes(4); result.floor = frames('com.android.settings');
 
-for (const mode of (process.env.MODES || 'split,whole').split(',')) {
+for (const mode of MODES) {
   const r = result.modes[mode] = {};
   r.coldStartMs = await open(mode, 0); await sleep(4000);
   if (mode === 'split') shot('chat');
@@ -56,7 +58,7 @@ for (const mode of (process.env.MODES || 'split,whole').split(',')) {
 
 /** ไล่อ่านข้อความที่ขึ้นจอจริงจากต้นถึงท้ายคำตอบ เทียบกับต้นฉบับทีละย่อหน้า บรรทัดโค้ด และช่องตาราง */
 async function textOnScreen(mode) {
-  const flat = s => s.replace(/[\s\u200b]+/g, ''), seen = new Set();
+  const flat = s => s.replace(/[\s\u200b]+/g, ''), seen = new Set(), snaps = [['ย่อหน้า 3ข', 'python'], ['ย่อหน้า 6ข', 'sql'], ['ย่อหน้า 9ข', 'typescript']];
   for (let i = 0; i < 14; i++) sh('input swipe 360 1400 360 200 60');
   await sleep(1500);
   let first = false, pages = 0, last = '';
@@ -64,6 +66,7 @@ async function textOnScreen(mode) {
     let xml = ''; for (let k = 0; k < 3 && !xml.includes('<node'); k++) xml = sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml');
     for (const m of xml.matchAll(/(?:text|content-desc)="([^"]+)"/g)) seen.add(flat(m[1].replace(/&#10;/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')));
     if (!pages) writeFileSync(join(out, `ui-${mode}.xml`), xml);
+    const s = snaps.findIndex(([t]) => xml.includes(t)); if (s >= 0) { const [, name] = snaps.splice(s, 1)[0]; writeFileSync(join(out, `ui-${mode}-${name}.xml`), xml); shot(`text-${mode}-${name}`); } // ภาพของโค้ดแต่ละภาษา
     first = xml.includes('ย่อหน้า 1ก'); pages++;
     if (xml === last) break; last = xml;
     sh('input swipe 360 500 360 1250 700'); await sleep(250); // ลากช้า ไม่ไหลเลยหน้า
@@ -75,10 +78,10 @@ async function textOnScreen(mode) {
     if (!line.trim() || /^\|[-:|]+\|$/.test(line)) continue;
     if (code) units.push(line);
     else if (line.startsWith('|')) units.push(...line.split('|').filter(x => x.trim()));
-    else units.push(line.replace(/^(#+|>|-|\d+\.) /, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, ''));
+    else units.push(...line.replace(/^(#+|>|-|\d+\.) /, '').replace(/[*`]/g, '').split(/\[([^\]]+)\]\([^)]+\)/).filter(x => x.trim())); // ลิงก์เป็นชิ้นแยกให้โปรแกรมอ่านจอ
   }
   const missing = units.filter(u => !all.includes(flat(u)));
-  return { pages, reachedStart: first, units: units.length, found: units.length - missing.length, missing: missing.slice(0, 8) };
+  return { pages, reachedStart: first, units: units.length, found: units.length - missing.length, missing };
 }
 
 writeFileSync(join(out, 'measure.json'), JSON.stringify(result, null, 1));

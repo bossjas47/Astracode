@@ -8,8 +8,8 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b > /dev/null
 xcrun simctl install "$DEV" "$APP"
 xcrun simctl launch "$DEV" $ID
-sleep 15; xcrun simctl io "$DEV" screenshot "$OUT/ios-stream.png"
-sleep 25; xcrun simctl io "$DEV" screenshot "$OUT/ios-done.png"
+sleep 6; xcrun simctl io "$DEV" screenshot "$OUT/ios-stream.png"
+sleep 30; xcrun simctl io "$DEV" screenshot "$OUT/ios-done.png"
 # แอปที่ล้มจะไม่อยู่ในรายการโปรเซส
 running=$(xcrun simctl spawn "$DEV" launchctl list)
 grep -q "$ID" <<<"$running" || { echo "::error::The app is not running on the Simulator"; exit 1; }
