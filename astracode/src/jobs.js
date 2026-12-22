@@ -350,10 +350,10 @@ export class ChatRun {
     this.done = true; this.wake.splice(0).forEach(r => r());
     await told; // DO ต้องอยู่จนแจ้งเสร็จ
   }
-  async tell(J, ms, failed) { // จบแล้ว: ให้หน้าที่เปิดอยู่อ่านเหตุการณ์สุดท้ายก่อน แล้วค่อยดูว่าต้องแจ้งแอปมือถือไหม (เงื่อนไขอยู่ใน push.js)
+  async tell(J, ms, failed) { // จบแล้ว: ต้องแจ้งแอปมือถือไหม (เงื่อนไขอยู่ใน push.js)
     if (this.st.gone) return; // ผู้ใช้กดหยุดเอง
-    await new Promise(r => setTimeout(r, +this.env.NOTICE_MS || 2000));
-    await import('./push.js').then(p => p.chatNotice(this.env, J, { ms, failed, seen: this.seen, ask: this.st.ask })).catch(e => console.log('notice', e.message));
+    const seen = () => new Promise(r => setTimeout(() => r(this.seen), +this.env.NOTICE_MS || 2000)); // ให้เวลาหน้าที่เปิดอยู่อ่านเหตุการณ์สุดท้ายก่อน
+    await import('./push.js').then(p => p.chatNotice(this.env, J, { ms, failed, seen, ask: this.st.ask })).catch(e => console.log('notice', e.message));
   }
 }
 

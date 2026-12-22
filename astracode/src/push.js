@@ -86,7 +86,8 @@ export async function pushApp(env, userId, msg) {
 // งานเกิน 15 วินาทีแจ้งเสมอ เผื่อเครื่องหลุดเน็ตแล้วเซิร์ฟเวอร์ยังไม่รู้ (แอปที่เปิดแชตนั้นอยู่ไม่แสดงเอง) · สั่งจากเว็บ: เฉพาะที่ปิดหน้าไปแล้ว และนานเกิน 30 วินาที หรือรอให้กดอนุญาต
 export async function chatNotice(env, J, { ms, failed, seen, ask }) {
   const cid = J.cid; if (!cid || J.pid || J.eph || J.task || J.sub || J.dex || J.dexPolicy || J.studio) return 0; // งานพวกนี้มีแจ้งเตือนของตัวเอง
-  if (J.u.viaApp ? seen && ms < 15e3 : seen || (!ask && ms < 30e3)) return 0;
+  if (!J.u.viaApp && !ask && ms < 30e3) return 0; // คำตอบส่วนใหญ่จบตรงนี้ ไม่ต้องรอดูว่าอ่านแล้วไหม
+  if (await seen() && !(J.u.viaApp && ms >= 15e3)) return 0;
   return pushApp(env, J.u.id, { kind: ask ? 'needs_you' : 'chat_done', chat_id: cid, url: '/chat?id=' + cid, ...(ask ? { en: ['Kyber needs your OK', `${ask}: open the chat to see what it wants to do`], th: ['Kyber รอคุณอนุญาต', `${ask}: เปิดแชตดูว่าจะทำอะไร`] }
     : failed ? { en: ['The answer did not finish', 'Open the chat to try again'], th: ['คำตอบไม่สำเร็จ', 'เปิดแชตเพื่อลองใหม่'] } : { en: ['Your answer is ready', 'Tap to read it'], th: ['คำตอบเสร็จแล้ว', 'แตะเพื่ออ่าน'] }) });
 }
