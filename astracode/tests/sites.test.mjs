@@ -152,3 +152,20 @@ test('site apps: kyber SDK injected; AI calls charge the owner plan with the own
   await S.api(`/${id}/data/${rows.data[0].id}`, { method: 'DELETE' }); assert.equal((await S.api(`/${id}/data?coll=orders`)).data.length, 0);
   } finally { fm.close(); }
 });
+
+test('sites: two publishes at the same time never mix files, and the newest one stays live', async () => {
+  const S = await setup();
+  const id = (await S.api('', { method: 'POST', body: { slug: 'racing', src: 'project', src_id: S.pid } })).data.site.id;
+  S.file('index.html', '<p>second</p>');
+  const [a, b] = await Promise.all([S.api(`/${id}/publish`, { method: 'POST' }), S.api(`/${id}/publish`, { method: 'POST' })]);
+  assert.deepEqual([a.data.ver, b.data.ver].sort(), [2, 3]);
+  assert.equal(S.t.DB.raw.prepare('SELECT ver FROM sites WHERE id=?').get(id).ver, 3);
+  assert.match(await (await S.t.call('/s/racing/')).text(), /second/);
+});
+
+test('sites: a JSON contact form gets a clean preflight answer', async () => {
+  const S = await setup(); await S.api('', { method: 'POST', body: { slug: 'forms', src: 'project', src_id: S.pid } });
+  const r = await S.t.call('/s/forms/__form', { method: 'OPTIONS', headers: { origin: 'null', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
+  assert.equal(r.status, 204); assert.match(r.headers.get('access-control-allow-headers') || '', /content-type/i);
+  assert.match(r.headers.get('access-control-allow-methods') || '', /POST/); assert.ok(r.headers.get('access-control-allow-origin'));
+});

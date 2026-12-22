@@ -93,6 +93,7 @@ aside .wide{margin:3px 0}
 .dot{display:inline-block;width:7px;height:7px;background:var(--sun);border-radius:50%}
 .live{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent);margin:0 5px}
 #title{min-width:0;max-width:26vw}
+.skel{display:block;padding:8px 0}.skel i{display:block;height:14px;margin:0 0 12px;border-radius:7px;background:var(--line);animation:skel 1.2s ease-in-out infinite alternate}.skel i:nth-child(2){width:72%}.skel i:nth-child(3){width:48%}.skel small{color:var(--muted)}@keyframes skel{to{opacity:.45}}
 @media(max-width:960px){#title{max-width:42vw}}
 #title span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header{padding:0 22px;justify-content:space-between;border-bottom:1px solid var(--line)}
@@ -252,7 +253,7 @@ dialog{margin:auto auto 0;width:100%;border-radius:22px 22px 0 0;padding-bottom:
 #preview{max-width:94px}
 input:not([type=checkbox]),textarea{font-size:16px!important}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.skel i{animation:none}}
 #title small,aside small.model{display:block;font-size:11px;line-height:1.4}
 aside nav .wide{padding-block:7px}
 .mini .mark,.handoff .mark,#mentions .mark{width:22px;height:22px;border-radius:7px;vertical-align:middle}
@@ -488,8 +489,9 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  let D = await api('/dex'), dAt = Date.now(), cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
-  let thread = { msgs: [], busy: false }, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
+  const api = (p, o) => { if (o?.method && o.method !== 'GET') dAt = 0; return window.api(p, o); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
+  let dAt = 0, D = await api('/dex'); dAt = Date.now(); let cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
+  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
   const name = id => id < 0 ? 'All Dexes' : esc(dexOf(id)?.name || 'Dex');
@@ -539,7 +541,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
     sidebar();
-    if (!D.dexes.length && !pageV) pageV = 'welcome';
+    if (!D.dexes.length && !pageV) pageV = 'welcome'; else if (D.dexes.length && pageV === 'welcome') pageV = '';
     const d = cur >= 0 ? dexOf(cur) : null;
     if (cur >= 0 && !d) cur = -1;
     html('#title', pageV ? logo + ' OpenDex' : mark(cur) + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
@@ -582,7 +584,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function planCard(j) {
     if (!j) return '';
-    const rows = j.steps.filter(s => !s.summary).map(s => { const st = { planned: 'Queued', queued: 'Queued', working: 'Working', waiting: 'On a computer', done: 'Done', failed: 'Failed', stopped: j.note === 'cap' ? 'Needs you' : 'Stopped' }[s.status] || s.status;
+    const rows = j.steps.filter(s => !s.summary).map(s => { const st = { held: 'Waiting for budget', planned: 'Queued', queued: 'Queued', working: 'Working', waiting: 'On a computer', done: 'Done', failed: 'Failed', stopped: j.note === 'cap' ? 'Needs you' : 'Stopped' }[s.held ? 'held' : s.status] || s.status;
       return `<div class="row item">${mark(s.dex_id)}<div class="grow">${esc(s.title)}<small>${name(s.dex_id)} · ${esc(modelName(dexOf(s.dex_id)?.model))}</small></div><div class="estimate">${s.cost ? money(s.cost) : s.est ? '~' + money(s.est) : ''}<small class="${st === 'Done' ? 'good' : st === 'Queued' ? '' : 'accent'}">${st}</small></div></div>`; }).join('');
     const foot = j.status === 'planned' ? '<div class="actions">' + btn('jstart:' + j.id, 'bolt', 'Start plan', 'primary') + btn('jplan:' + j.id, 'edit', 'Edit plan', 'pill') + btn('jstop:' + j.id, '', 'Discard', 'small') + '</div>'
       : j.status === 'stopped' && j.note === 'cap' ? `<p>${L4('งานถัดไปจะเกินเพดาน เพิ่มเพดานเพื่อให้ทีมทำต่อ', 'The team stopped at the cap. Raise it to continue.')}</p><div class="actions">${btn('jraise:' + j.id, 'bolt', 'Raise cap', 'primary') + btn('jplan:' + j.id, 'edit', 'Edit plan', 'pill') + btn('jstop:' + j.id, '', 'Stop job', 'small')}</div>`
@@ -617,6 +619,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   function chat() {
     const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
+    if (loading) return skel;
     const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.filter(m => m.kind === 'report').map(m => m.data?.task_id));
     const task = +qs().get('task');
     let body = ms.map(m => task && m.data?.task_id === task ? '<div id="taskTarget">' + msg(m) + '</div>' : msg(m)).join('');
@@ -636,7 +639,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (taskView === 2) return head + (jobs.filter(j => j.lead_id).map(planCard).join('') || `<p>${L4('ยังไม่มีแผนของ Lead สั่งงานใหญ่ในแชตของ Lead ได้เลย', 'No plan yet. Ask Lead for something bigger in its chat.')}</p>`);
     const aps = D.approvals.filter(a => matches(a.dex_id)), stuck = jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap'));
     const needs = aps.map(approvalCard).join('') + stuck.map(planCard).join('');
-    const run = t => `<div class="row item"><span class="mini">${mark(t.dex_id)}</span><div class="grow runTitle">${esc(t.title)}<small>${name(t.dex_id)}${t.from_dex ? ' · from ' + name(t.from_dex) : ''}${t.job_id ? ' · team job' : ''}${finished(t) ? ' · ' + esc(t.status) : ''}</small>${runActions(t)}</div>${t.status === 'queued' || t.status === 'working' ? `<small>${t.status === 'working' ? 'Working' : 'Queued'}</small>` : ''}</div>`;
+    const run = t => `<div class="row item"><span class="mini">${mark(t.dex_id)}</span><div class="grow runTitle">${esc(t.title)}<small>${name(t.dex_id)}${t.from_dex ? ' · from ' + name(t.from_dex) : ''}${t.job_id ? ' · team job' : ''}${finished(t) ? ' · ' + esc(t.status) : ''}</small>${runActions(t)}</div>${t.status === 'queued' || t.status === 'working' ? `<small>${t.held ? 'Waiting for budget' : t.status === 'working' ? 'Working' : 'Queued'}</small>` : ''}</div>`;
     const mine = t => !t.from_dex && !t.job_id;
     const ts = D.tasks.filter(t => matches(t.dex_id) && !t.summary && (taskView !== 1 || mine(t)));
     const sug = taskView === 1 ? [] : D.items.filter(i => i.status === 'new' && matches(i.dex_id));
@@ -649,15 +652,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- Create ----------
+  const skel = '<span class="skel" role="status"><i></i><i></i><i></i><small>Loading…</small></span>';
   const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
   const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
     const rows = (made?.items || []).filter(w => (maker < 0 || w.dex_id === maker) && (cur < 0 || maker >= 0 || !w.dex_id || w.dex_id === cur || (w.used_by || []).includes(cur)) && w.title.toLowerCase().includes(query.toLowerCase()));
     return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.title)}<small>${{ artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
-      || `<p>${made ? L4('ยังไม่มีงาน งานที่ Dex ทำเสร็จ หน้าเว็บที่สร้างในแชตของ Dex และ Kyber Site จะขึ้นที่นี่', 'Nothing yet. Finished work, pages made in a Dex chat and your Kyber Sites show up here.') : 'Loading…'}</p>`;
+      || `<p>${made ? L4('ยังไม่มีงาน งานที่ Dex ทำเสร็จ หน้าเว็บที่สร้างในแชตของ Dex และ Kyber Site จะขึ้นที่นี่', 'Nothing yet. Finished work, pages made in a Dex chat and your Kyber Sites show up here.') : skel}</p>`;
   }
   function create() {
-    if (!made) api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) html('#files', files()); }).catch(x => toast(x.message, 'bad'));
+    if (!made && !making) making = api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) html('#files', files()); }).catch(x => toast(x.message, 'bad')).finally(() => { making = null; }); // วาดซ้ำระหว่างรอ: ไม่ถามซ้ำ
     return `<div class="row"><h1 class="grow">Create</h1><select class="pill" id="maker" aria-label="Filter by Dex"><option value="-1">All Dexes</option>${order().map(d => `<option value="${d.id}" ${maker === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div><p>${L4('งานที่ทีม Dex ทำ ใช้ร่วมกันได้ทุกตัว', 'Shared by your team of Dexes')}</p>
       <div class="row filters"><input class="field grow" id="search" placeholder="Search" aria-label="Search" value="${esc(query)}"></div><div id="files">${files()}</div>`;
   }
@@ -875,7 +879,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
   function inbox() {
     return `<div class="row"><h1 class="grow">Inbox</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
-      (!pending ? '<p>Could not load the inbox.</p>' : !pending.needs ? '<p>No approvals waiting.</p>' :
+      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? '<p>No approvals waiting.</p>' :
         `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
           <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
           <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));
@@ -1097,7 +1101,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
   }
   function dexMenu(d) {
-    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : d.kind !== 'apps' && !d.watch ? 'Set watch target' : 'Resume', 'wide')}${d.kind !== 'apps' && d.watch ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
+    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${d.role === 'lead' || d.self === false ? 'Works when you ask' : EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : d.kind !== 'apps' && !d.watch ? 'Set watch target' : 'Resume', 'wide')}${d.kind !== 'apps' && d.watch ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
     dlg().insertAdjacentHTML('beforeend', '<div id="pending"></div>');
     const box = $w('#pending');
     api('/dex/retros?dex=' + d.id).then(({ retros }) => {
@@ -1149,7 +1153,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       ${d.role === 'lead' ? '' : `<label>Watches<select name="watchsel" ${d.kind === 'watch' ? 'disabled' : ''}>${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), github: 'GitHub repo', apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
       <div id="url" ${watchSel === 'url' ? '' : 'hidden'}><label>Website URL<input name="url" type="url" placeholder="https://" value="${esc(site ? d.watch : '')}" ${watchSel === 'url' ? 'required' : 'disabled'}></label></div>
       <div id="gh" ${watchSel === 'github' ? '' : 'hidden'}><label>Repo<input name="gh" placeholder="owner/name" value="${esc(d.kind === 'github' || d.release ? d.watch : '')}" ${watchSel === 'github' ? 'required' : 'disabled'}></label><small>${D.github ? L4('เช็กด้วย GitHub ที่เชื่อมไว้ในโหมด Code ไม่เรียกโมเดล', 'Checked with the GitHub connection from Code. No model calls.') : L4('เชื่อม GitHub ในโหมด Code ก่อน', 'Connect GitHub in Code first.') + ' <a class="accent" href="/code">Open Code</a>'}</small></div>
-      <div id="focus" ${watchSel === 'apps' ? '' : 'hidden'}><label>Focus<input name="focus" maxlength="300" placeholder="${L4('เช่น repo owner/name หรือชื่อกล่องจดหมาย', 'For example a repo owner/name or an inbox label')}" value="${esc(site ? '' : d.watch || '')}"></label></div>`}
+      <div id="focus" ${watchSel === 'apps' ? '' : 'hidden'}><label>Focus<input name="focus" maxlength="300" placeholder="${L4('เช่น repo owner/name หรือชื่อกล่องจดหมาย', 'For example a repo owner/name or an inbox label')}" value="${esc(site ? '' : d.watch || '')}"></label><small>${L4('กรอกช่องนี้และเชื่อมแอปไว้ = ตรวจเองตามรอบ · เว้นว่าง = ทำงานเฉพาะตอนสั่ง (ปรับได้ใน Studio)', 'With a focus and a connected app, it checks on its own. Leave this empty and it works only when you ask. You can change this in Studio.')}</small></div>`}
       <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${D.rules.slice(0, 8).map(r => `<label><input type="checkbox" name="alone" value="${esc(r)}" ${(d.alone || []).includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div><div><b>Asks first</b>${D.rules.slice(8).map(r => `<label><input type="checkbox" checked disabled> ${esc(r)}</label>`).join('')}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
       <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
       <div class="pair"><label>Daily cap (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label><label>Check frequency<select name="every">${opts(EVERY, d.every)}</select></label><label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, h) => [h, String(h).padStart(2, '0') + ':00'])), d.hour)}</select></label></div>
@@ -1224,14 +1228,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     return studioSec(sec);
   }
   async function studioSec(sec) {
-    const id = S.id; S.sec = sec;
+    const id = S.id, my = S, moved = pageV === 'studio' && S.sec && S.sec !== sec; S.sec = sec;
+    if (moved && ['tools', 'memory', 'triggers', 'versions'].includes(sec)) { S.loading = true; render(); } // แตะหมวดแล้วเห็นหมวดใหม่ทันที
     try {
       if (sec === 'tools') [S.apis, S.lib, S.keys] = await Promise.all([api('/dex/apis').then(r => r.apis), api('/dex/library').catch(() => null), api('/dex/vault').then(r => r.keys)]);
       if (sec === 'memory') [S.notes, S.decisions] = await Promise.all([api(`/dex/${id}/memory`).then(r => r.items), api(`/dex/${id}/decisions`).then(r => r.items).catch(() => [])]);
       if (sec === 'triggers') [S.hook, S.subs, S.dels] = await Promise.all([api(`/dex/${id}/hook`), api(`/dex/${id}/subscriptions`), api(`/dex/${id}/deliveries`).then(r => r.deliveries).catch(() => [])]);
       if (sec === 'versions') S.versions = (await api(`/dex/${id}/versions`)).items;
     } catch (x) { toast(studioErr(x), 'bad'); }
-    pageV = 'studio'; render();
+    if (S !== my || S.sec !== sec || (moved && pageV !== 'studio')) return; // ไปหมวดหรือหน้าอื่นแล้ว
+    S.loading = false; pageV = 'studio'; render();
   }
   async function studioSave(patch, ok = 'Saved') {
     try { const r = await api('/dex/' + S.id + '/studio', { method: 'PUT', body: { baseRev: S.rev, config: patch } }); S.rev = r.rev ?? S.rev + 1; toast(ok); }
@@ -1247,7 +1253,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const d = dexOf(S.id) || { name: 'Dex' }, c = S.c;
     const tabs = `<div class="seg" role="tablist" aria-label="Studio sections">${SECS.map(([k, t]) => `<button type="button" role="tab" data-act="ssec:${k}" aria-selected="${S.sec === k}" class="${S.sec === k ? 'chosen' : ''}">${t}</button>`).join('')}</div>`;
     const once = S.once ? `<div class="card once" role="status"><div class="row"><b class="grow">${esc(S.once.title)}</b>${btn('sonce', 'x', '', '', 'Hide')}</div><p class="small">Copy these now. Kyber shows them only once.</p>${S.once.rows.map(([k, v], n) => `<label>${k}<div class="row"><input readonly value="${esc(v)}">${btn('scopy:' + n, 'copy', '', 'pill', 'Copy ' + k)}</div></label>`).join('')}</div>` : '';
-    const body = { behavior: sBehavior, tools: sTools, memory: sMemory, triggers: sTriggers, versions: sVersions, test: sTest }[S.sec || 'behavior'](c, d);
+    const body = S.loading ? skel : { behavior: sBehavior, tools: sTools, memory: sMemory, triggers: sTriggers, versions: sVersions, test: sTest }[S.sec || 'behavior'](c, d);
     return btn('pick:' + S.id, 'back', 'Back to ' + esc(d.name), 'small') + `<div class="row"><span class="mark" style="--tone:${esc(d.color || '#347469')}">${bot(d.glyph || 'web')}</span><div class="grow"><h1>Studio</h1><small>${esc(d.name)} · version ${S.rev}</small></div>${btn('sexport', 'file', 'Export', 'pill')}</div>${tabs}${once}${body}`;
   }
   function sBehavior(c) {
@@ -1260,6 +1266,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       <small>${L4('แต่ละโมเดลแสดงเฉพาะระดับที่รองรับ · effort สูงขึ้น = คิดนานและแพงขึ้น', 'Effort sets how long the model thinks before it answers. Higher effort costs more. Each model lists only the levels it supports.')}</small>
       <h2>Sub-agents</h2><div class="pair"><label>Helpers per run${sel('subagents', { 0: 'Off', 1: '1', 2: '2', 3: '3', 4: '4' }, c.subagents)}</label><label>Helper effort${sel('subEffort', { ...effortOpts(c.model), '': 'Same as Dex' }, c.subEffort || '', levelsOf(c.model).length ? '' : 'disabled')}</label><label>Daily cap (฿)<input name="budget" type="number" min="1" max="100000" step="1" value="${c.budget}" required></label></div>
       <small>${L4('ผู้ช่วยชั่วคราวใช้โมเดลและ effort เดียวกับ Dex ทำงานย่อยพร้อมกัน แล้ว Dex รวมผล ค่าใช้นับในเพดานรายวันของ Dex', 'Short-lived helpers on this Dex\'s model and effort. The Dex splits a task, the helpers work on the parts at the same time, then the Dex merges their results. Their cost counts toward this Dex\'s daily cap.')}</small>
+      ${(dexOf(S.id)?.role || c.role) === 'lead' ? '' : `<h2>Schedule</h2>${chk('scheduled', '1', c.scheduled, 'Check on its own', c.kind === 'apps' ? 'Runs without being asked, ' + (EVERY[c.every] || 'once a day').toLowerCase() + '. Each check calls the model and counts toward its daily cap.' : 'Checks its site or repo ' + (EVERY[c.every] || '').toLowerCase() + '. No model calls.')}`}
       <h2>Run reviews</h2>${chk('retro', '1', c.retro, 'Review each run automatically', 'After each task, the Dex suggests up to 3 new instructions. Uses a little of its budget.')}
       <h2>Memory</h2>${chk('memoryEnabled', '1', c.memoryEnabled, 'Remember notes between tasks', 'Up to 20 short notes you can read and edit under Rules and memory')}
       <div class="actions sticky"><button class="primary">Save changes</button></div></form>`;
@@ -1362,6 +1369,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function schedulePage() {
     const rows = (schedules || []).filter(s => s.id && matches(s.dex_id));
     const top = '<div class="row"><h2 class="grow">Schedule</h2>' + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
+    if (loading) return top + skel;
     if (schedError) return top + '<p role="alert">' + esc(schedError) + '</p>';
     return top + (cur < 0 ? upcoming() : '') + (rows.map(s => {
       const days = s.days === 'daily' ? 'Every day' : s.days === 'weekdays' ? 'Every weekday' : 'Every ' + s.days.split(',').map(dayName).join(', ');
@@ -1419,7 +1427,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       tab === 'Chat' && !pageV && has ? api('/dex/thread/' + Math.max(0, cur)).catch(() => null) : null,
       inboxFirst ? api('/dex/inbox').catch(() => null) : undefined,
       !pageV && has && (tab === 'Schedule' || (tab === 'Chat' && cur < 0)) ? loadSchedules() : null]);
-    if (!ok()) return; // ผู้ใช้สลับไปหน้าอื่นระหว่างรอ: ให้รอบของหน้าใหม่วาดเอง
+    if (!ok()) return; loading = false; // ผู้ใช้สลับไปหน้าอื่นระหว่างรอ: ให้รอบของหน้าใหม่วาดเอง
     D = nd;
     if (Array.isArray(th?.msgs)) thread = th;
     if (D.allowed === false) return intro();
@@ -1428,11 +1436,14 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     // ระหว่างพิมพ์ key อย่าสร้าง input ใหม่ทุกครั้งที่เช็กงาน
     if (!keep || !sr.activeElement?.matches('.connection input')) render(keep);
     clearTimeout(timer);
-    const running = sr.activeElement?.matches('.connection input') || thread.busy || D.tasks.some(t => t.status === 'queued' || t.status === 'working');
+    const running = sr.activeElement?.matches('.connection input') || thread.busy || D.tasks.some(t => (t.status === 'queued' && !t.held && !waitsFor(t)) || t.status === 'working');
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
     if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
   }
-  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; load(false, cached).then(() => cached && load(true)); };
+  const waitsFor = t => !!t.job_id && D.tasks.some(p => p.job_id === t.job_id && p.id < t.id && (p.held || p.status === 'waiting')); // รอขั้นก่อนหน้าของแผน: ไม่ต้องเช็กทุก 3.5 วิ
+  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; loading = true;
+    if (cached && D.allowed !== false && D.dexes.length && (cur < 0 || dexOf(cur))) render(); // เปลี่ยนหน้าทันทีที่แตะ แล้วค่อยเติมข้อมูล (เดิมจอนิ่ง 1–3 วินาที)
+    load(false, cached).then(() => cached && load(true)); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
   // เก็บแค่ id หลังบันทึก · ไม่คัดลอกข้อความจากแชตเข้าแอตทริบิวต์
   function addKey(host, changed) {
@@ -1731,7 +1742,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
     }
     if (f.id === 'sbeh') { const sb = f.querySelector('button.primary'); sb.disabled = true;
-      const patch = { custom: v.custom, personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, subagents: +v.subagents, subEffort: v.subEffort || null, budget: +v.budget, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro };
+      const patch = { custom: v.custom, personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, subagents: +v.subagents, subEffort: v.subEffort || null, budget: +v.budget, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro, ...(f.elements.scheduled ? { scheduled: !!v.scheduled } : {}) };
       await studioSave(patch); sb.disabled = false; return; }
     if (f.id === 'stools') {
       if (!S.lib) return toast('Reload Tools and APIs before saving.', 'bad');

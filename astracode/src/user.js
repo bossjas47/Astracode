@@ -813,7 +813,7 @@ export async function oauth(req, env, url, path) {
 // ---------- สร้างรูป (API แบบ OpenAI images) ----------
 const IMG_PROMPT_SYS = 'You write prompts for an image generation model. Turn the user\'s idea into ONE excellent prompt: keep their subject and intent exactly, then add concrete details: style or medium, composition and framing, camera or lens when photographic, lighting, color palette, mood, background, and fine details. If pictures are attached they are inspiration only: describe their style, character look, colors and atmosphere so the new image feels similar, but do not copy text, logos or watermarks. If the user wants text inside the image, keep that text exactly in quotes. Write the prompt in English (keep requested on-image text in its original language), at most 120 words, one paragraph, no lists, no explanations. Output only the prompt.';
 export const IMG_SIZE_OK = new Set(['1024x1024', '1536x1024', '1024x1536']); // จัตุรัส / แนวนอน / แนวตั้ง
-export async function imageGen(req, env, u) {
+export async function imageGen(req, env, u, ref = null) {
   const s = await getSettings(env, ['image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_cost']);
   if (s.image_enabled !== '1' || !env[s.image_key_name]) return err('ระบบสร้างรูปยังไม่เปิดใช้');
   const b = await req.json(), prompt = String(b.prompt || '').trim().slice(0, 2000), size = IMG_SIZE_OK.has(b.size) ? b.size : '1024x1024';
@@ -831,7 +831,7 @@ export async function imageGen(req, env, u) {
   const item = d.data?.[0]; let bytes;
   if (item?.b64_json) bytes = unb64(item.b64_json); else if (item?.url) bytes = new Uint8Array(await (await fetch(item.url)).arrayBuffer()); else return err('ไม่ได้รูปกลับมา', 502);
   const now = Date.now(); await touchWindows(env, u.id, now, plan);
-  await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'image')").bind(u.id, plan?.count_req ? reqUnits(plan, +s.image_cost || 0) : Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now).run();
+  await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,ref) VALUES (?,0,0,0,0,?,?,?,'image',?)").bind(u.id, plan?.count_req ? reqUnits(plan, +s.image_cost || 0) : Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now, ref).run();
   let src;
   if (b.inline) return json({ src: 'data:image/png;base64,' + b64(bytes), usage: await usageStatus(env, u, plan) }); // โหมด Code: เบราว์เซอร์ย่อรูปแล้วเก็บเป็นไฟล์ในโปรเจกต์เอง
   if (env.SLIPS) { const name = rand(12) + '.png'; await env.SLIPS.put(`img/${u.id}/${name}`, bytes, { httpMetadata: { contentType: 'image/png' } }); src = `/api/img/${u.id}/${name}`; }

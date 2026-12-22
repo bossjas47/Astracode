@@ -3,6 +3,7 @@ import { BKK, DAY, schemaOnce } from './core.js';
 import { sendPush } from './push.js';
 
 const dayStart = now => Math.floor((now + BKK) / DAY) * DAY - BKK;
+export const nextDay = now => dayStart(now) + DAY; // เที่ยงคืนถัดไป (กรุงเทพฯ)
 const dateKey = ms => new Date(ms + BKK).toISOString().slice(0, 10);
 const round = n => Math.round(n * 100) / 100;
 export const spentToday = async (env, id, uid, start = dayStart(Date.now())) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE dex_id=? AND user_id=? AND created_at>=? AND created_at<?').bind(id, uid, start, start + DAY).first()).s;

@@ -19,7 +19,7 @@ test('lastThreadFiles returns the previous job files for the same thread', async
   const r = await lastThreadFiles(env, 7, 'th', 12);
   assert.equal(r.list.length, 1);
   assert.match(r.who, /Coder/);
-  assert.deepEqual(fakeEnv.args.slice(0, 4), [7, 7, 'th', 12]);
+  assert.deepEqual(fakeEnv.args.slice(0, 3), [7, 'th', 12]);
 });
 
 test('lastThreadFiles returns null with no files or bad json', async () => {

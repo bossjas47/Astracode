@@ -3,7 +3,7 @@
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus } from './core.js';
-import { bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
+import { autoModel, bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
 import { event, getSetting, getSettings, mail, mailBox, notify, siteUrl } from './billing.js';
@@ -423,6 +423,7 @@ export async function agentApi(req, env, u, path) {
     if (prompt.length < 10) return err('อธิบายงานให้ละเอียดขึ้นอีกหน่อย (อย่างน้อย 10 ตัวอักษร)');
     if (b.research && !(env.TAVILY_KEY && (await getSetting(env, 'search_enabled')) !== '0')) return err('ระบบค้นเว็บยังไม่เปิดใช้', 503);
     if (!b.research && !await projectFor(env, +b.project_id, u.id)) return err('ไม่พบโปรเจกต์', 404);
+    if (b.model_id === 'auto') b.model_id = await autoModel(env, plan, u, { text: prompt, images: [], files: [], effort: 'high' }); // Auto: งาน Agent/ค้นคว้าใช้ตัวเก่งที่แพลนมี
     const model = (await allowedModels(env, plan._planIds || plan.id)).find(x => x.id === +b.model_id && !['image', 'embedding'].includes(x.provider)); if (!model) return err('แพลนของคุณใช้โมเดลนี้ไม่ได้', 403);
     const lim = await usageStatus(env, u, plan); if (lim.pct4h >= 100 || lim.pctWeek >= 100) return err('ลิมิตเต็มแล้ว', 429);
     if (await DB.prepare("SELECT 1 FROM agent_jobs WHERE user_id=? AND ((status IN ('queued','running','stopping') AND COALESCE(started_at,created_at)>?) OR status IN ('waiting','team','reviewing','plan'))").bind(u.id, Date.now() - 20 * 60e3).first()) return err('มีงาน Agent ที่กำลังทำอยู่ รอให้เสร็จหรือกดหยุดก่อน', 409);

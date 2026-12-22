@@ -373,6 +373,7 @@ export async function apisApi(req, env, u, path, M) {
     if (!m[3] && M === 'GET') return json({ api: specView(s) });
     if (!m[3] && M === 'DELETE') {
       await DB.batch([DB.prepare('DELETE FROM dex_specs WHERE id=? AND user_id=?').bind(id, u.id), DB.prepare("UPDATE dex_actions SET status='cancelled', args_enc=NULL, done_at=? WHERE spec_id=? AND user_id=? AND status='pending'").bind(Date.now(), id, u.id)]);
+      await import('./dex.js').then(x => x.expireActions(env, Date.now(), u.id)); // การ์ดที่รออนุมัติของ API นี้ปิดทันที แผนของทีมเดินต่อ
       return json({ ok: true });
     }
     return err('method', 405);

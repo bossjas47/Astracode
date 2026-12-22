@@ -43,7 +43,7 @@ async function settle(env, now) {
     const [result] = await DB.batch([
       DB.prepare(`UPDATE dex_schedules SET fails=(fails+1)*?1, active=CASE WHEN ?1 AND fails>=2 THEN 0 ELSE active END,
         paused_reason=CASE WHEN ?1 AND fails>=2 AND active THEN 'failed 3 times' ELSE paused_reason END, updated_at=?2
-        WHERE id=?3 AND user_id=?4 AND EXISTS(SELECT 1 FROM dex_sched_runs WHERE id=?5 AND status='queued') RETURNING title,fails,paused_reason`).bind(failed, now, r.schedule_id, r.user_id, r.id),
+        WHERE id=?3 AND user_id=?4 AND EXISTS(SELECT 1 FROM dex_sched_runs WHERE id=?5 AND status='queued') RETURNING dex_id,title,fails,paused_reason`).bind(failed, now, r.schedule_id, r.user_id, r.id),
       DB.prepare("UPDATE dex_sched_runs SET status=? WHERE id=? AND user_id=? AND status='queued'").bind(r.outcome, r.id, r.user_id)
     ]);
     const s = result.results[0];

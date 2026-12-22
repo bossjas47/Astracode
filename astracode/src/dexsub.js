@@ -33,9 +33,11 @@ export function subEffort(d, fallback) {
   return fallback ?? null;
 }
 
+// ค่าใช้จ่ายของรอบงานหนึ่ง (ป้าย ref) · เงื่อนไขเวลาช่วยให้ใช้ index เดิมของ usage
+export const refCost = async (env, uid, since, ref) => (await env.DB.prepare('SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND ref=?').bind(uid, since, ref).first().catch(() => null))?.s || 0;
 // เรียกโมเดลแบบชั่วคราว (ไม่บันทึกแชต) แล้วอ่านสตรีม · onText = ข้อความที่ไหลเข้า (War Room)
-async function streamAsk(env, d, u, prompt, studio, onText = null, sub = true) {
-  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub, studio };
+async function streamAsk(env, d, u, prompt, studio, onText = null, ref = null) {
+  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub: true, studio, ref };
   const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: prompt, model_id: d.model === 'auto' ? 'auto' : +d.model, effort: studio.effort || undefined, ephemeral: true, dex: 1 }) });
   let status = 'ok', text = '';
   try {
@@ -58,14 +60,14 @@ async function streamAsk(env, d, u, prompt, studio, onText = null, sub = true) {
   return { status, text };
 }
 // คำถามสั้นถึงโมเดลของ Dex โดยไม่มีเครื่องมือ (เช่น ทบทวนงาน) · effort ค่าเริ่มต้นของโมเดล
-export async function quickAsk(env, d, u, prompt) {
+export async function quickAsk(env, d, u, prompt, ref = null) {
   const studio = { draft: false, connectors: [], tools: [], append: '', effort: null, temperature: null };
-  return streamAsk(env, d, u, prompt, studio);
+  return streamAsk(env, d, u, prompt, studio, null, ref);
 }
 
-async function oneSub(env, d, u, part, x, studio, idx = 0) {
+async function oneSub(env, d, u, part, x, studio, idx = 0, ref = null) {
   const task = typeof part === 'string' ? part : part.task, tk = ticker(env, x.live, idx);
-  const { status, text } = await streamAsk(env, d, u, SUB_PROMPT(d, part, x), studio, t => tk.push(t));
+  const { status, text } = await streamAsk(env, d, u, SUB_PROMPT(d, part, x), studio, t => tk.push(t), ref);
   const ok = !!text.trim();
   await tk.end(ok, text.trim(), status);
   return { task, slot: part.slot || null, file: part.file || null, status, text: ok ? clip(text.trim(), 60000) : '' };
@@ -84,11 +86,11 @@ export async function spawnSubs(env, d, u, tasks, x = {}) {
   }
   let compiled = null; try { compiled = await compileSaved(env, u.id, d, { text: x.text }); } catch { /* ไม่มี Studio = ค่าเดิม */ }
   const studio = { draft: false, connectors: [], tools: ['web_search', 'web_fetch'], append: compiled?.studio?.append || '', effort: subEffort(d, compiled?.studio?.effort ?? null), temperature: compiled?.studio?.temperature ?? null };
-  const t0 = Date.now(), parts = tasks.slice(0, SUB_MAX).map(t => typeof t === 'string' ? { task: t } : t);
+  const t0 = Date.now(), ref = crypto.randomUUID(), parts = tasks.slice(0, SUB_MAX).map(t => typeof t === 'string' ? { task: t } : t);
   await stage(env, x.live, 'split', `${parts.length} helpers`); await lanesStart(env, x.live, parts);
-  const results = await Promise.all(parts.map((p, i) => oneSub(env, d, u, p, x, studio, i)));
-  // เงินของทั้งชุดวัดจาก usage ช่วงที่ผู้ช่วยทำงาน (ทำพร้อมกันจึงแยกรายตัวไม่ได้)
-  const cost = (await DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src IN ('chat','image')").bind(u.id, t0).first().catch(() => null))?.s || 0;
+  const results = await Promise.all(parts.map((p, i) => oneSub(env, d, u, p, x, studio, i, ref)));
+  // เงินของทั้งชุด: เฉพาะแถว usage ที่ติดป้ายของชุดนี้ (แชตอื่นที่ผู้ใช้เปิดพร้อมกันไม่นับ)
+  const cost = await refCost(env, u.id, t0, ref);
   const now = Date.now();
   await DB.batch(results.map(r => DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,report,status,job_id,thread,cost,created_at,done_at) VALUES (?,?,'sub',?,?,?,?,?,?,0,?,?)")
     .bind(d.id, u.id, clip((r.slot ? `[slot:${r.slot}] ` : r.file ? `[${r.file}] ` : '') + r.task, 120), r.task, r.text ? clip(r.text, 1500) : clip(r.status, 300), r.text ? 'done' : 'failed', x.job_id || null, x.thread || d.id, t0, now))).catch(() => {});

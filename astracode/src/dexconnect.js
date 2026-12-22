@@ -2,7 +2,7 @@
 import { err, json, limited, sha, DAY, BKK } from './core.js';
 import { say, addLog, spentToday } from './dex.js';
 import { commit, configOf } from './dexcreative.js';
-import { quickAsk } from './dexsub.js';
+import { quickAsk, refCost } from './dexsub.js';
 import { publicFetch, publicUrl } from './dexnet.js';
 import { compileSpec, ensureApi, invoke, redact, safeHeader, specView, testable, SPECS_MAX } from './dexopenapi.js';
 
@@ -88,9 +88,8 @@ async function generate(env, u, d, input) {
   let feedback = '';
   for (let n = 0; n < 2; n++) {
     if (await spentToday(env, d.id, u.id) >= d.budget) fail('This Dex reached its daily cap.', 429);
-    const start = Date.now(), answer = await quickAsk(env, d, u, prompt + feedback);
-    const cost = await env.DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src='chat'").bind(u.id, start).first();
-    await addLog(env, d, 'Draft API connection', cost.s);
+    const start = Date.now(), ref = crypto.randomUUID(), answer = await quickAsk(env, d, u, prompt + feedback, ref);
+    await addLog(env, d, 'Draft API connection', await refCost(env, u.id, start, ref));
     if (answer.status !== 'ok') fail('The drafting model is unavailable. Try again later.', 503);
     try {
       const spec = JSON.parse(answer.text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));

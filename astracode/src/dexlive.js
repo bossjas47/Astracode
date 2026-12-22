@@ -110,7 +110,9 @@ export async function replaySnapshot(env, uid, taskId) {
   const job = t.job_id ? await DB.prepare('SELECT title, ask, created_at FROM dex_jobs WHERE id=? AND user_id=?').bind(t.job_id, uid).first() : null;
   const t0 = Math.min(job?.created_at || Infinity, ...tasks.map(x => x.created_at)), t1 = Math.max(...tasks.map(x => x.done_at || x.created_at));
   const thread = t.thread || t.dex_id;
-  const msgs = (await DB.prepare('SELECT dex_id, who, kind, body, created_at FROM dex_msgs WHERE user_id=? AND dex_id=? AND created_at>=? AND created_at<=? ORDER BY id LIMIT 80').bind(uid, thread, t0 - 120e3, t1 + 5e3).all()).results.filter(m => KINDS.has(m.kind));
+  // เธรดเดียวกันมีงานอื่นคั่นได้: ลิงก์สาธารณะใส่เฉพาะข้อความที่ผูกกับงานนี้ (คำสั่งของผู้ใช้อยู่ในช่อง ask แล้ว)
+  const mine = new Set(tasks.map(x => x.id)), ours = m => { const x = parse(m.data, null) || {}; return (x.task_id && mine.has(+x.task_id)) || (x.item_id && mine.has(+x.item_id)) || (!!t.job_id && +x.job_id === t.job_id); };
+  const msgs = (await DB.prepare('SELECT dex_id, who, kind, body, data, created_at FROM dex_msgs WHERE user_id=? AND dex_id=? AND created_at>=? AND created_at<=? ORDER BY id LIMIT 80').bind(uid, thread, t0 - 120e3, t1 + 5e3).all()).results.filter(m => KINDS.has(m.kind) && ours(m));
   const ids = tasks.map(x => x.id), lanes = (await DB.prepare(`SELECT * FROM dex_lanes WHERE user_id=? AND task_id IN (${ids.map(() => '?')}) ORDER BY task_id, idx`).bind(uid, ...ids).all()).results;
   const dexIds = [...new Set([...tasks.map(x => x.dex_id), ...msgs.map(m => m.who).filter(Boolean)])];
   const dexes = (await DB.prepare(`SELECT id, name, glyph, color, model, extra_json FROM dexes WHERE user_id=? AND id IN (${dexIds.map(() => '?')})`).bind(uid, ...dexIds).all()).results;
@@ -217,9 +219,9 @@ export async function runRetro(env, u, taskId, { ask } = {}) {
   const notes = (await DB.prepare("SELECT body FROM dex_msgs WHERE user_id=? AND dex_id=? AND kind='note' AND created_at>=? AND created_at<=? ORDER BY id LIMIT 12").bind(u.id, thread, t.started_at || t.created_at, end + 5e3).all()).results.map(r => r.body);
   const after = (await DB.prepare("SELECT body FROM dex_msgs WHERE user_id=? AND dex_id=? AND who=0 AND kind='text' AND created_at>? ORDER BY id LIMIT 4").bind(u.id, thread, end).all()).results.map(r => r.body);
   const { configOf } = await import('./dexcreative.js'), cfg = configOf(d);
-  const { quickAsk } = await import('./dexsub.js'), t0 = Date.now();
-  const r = await (ask || quickAsk)(env, d, u, RETRO_PROMPT(d, { ask: t.text || t.title, report: t.report, status: t.status, notes, after, custom: cfg.custom }));
-  const cost = (await DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src IN ('chat','image')").bind(u.id, t0).first().catch(() => null))?.s || 0;
+  const { quickAsk, refCost } = await import('./dexsub.js'), t0 = Date.now(), ref = crypto.randomUUID();
+  const r = await (ask || quickAsk)(env, d, u, RETRO_PROMPT(d, { ask: t.text || t.title, report: t.report, status: t.status, notes, after, custom: cfg.custom }), ref);
+  const cost = await refCost(env, u.id, t0, ref);
   const p = r.text ? parseRetro(r.text) : null, now = Date.now();
   await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at,done_at) VALUES (?,?,'log',?,'done',?,?,?)").bind(d.id, u.id, p ? `Reviewed a run: ${p.rules.length} suggestion${p.rules.length === 1 ? '' : 's'}.` : 'Run review failed.', cost, now, now).run();
   if (cost > 0) await budgetWatch(env, d);

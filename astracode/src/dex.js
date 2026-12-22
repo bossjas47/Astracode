@@ -5,19 +5,19 @@ import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, man
 // Dex ส่งงานต่อกันได้ (handoff) · Lead แตกงานใหญ่เป็นแผน (job) ผู้ใช้กด Start ก่อนจึงเริ่ม · ทุก job มีเพดานเงินและจำกัดการส่งต่อ
 // โมเดลวิ่งผ่าน chat() เดิม จึงผ่านแพลน/ลิมิต/การนับการใช้เหมือนพิมพ์เอง · เครื่องมือที่แก้หรือส่งข้อมูลหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ (dex: 1)
 import { BKK, err, json, limited, planOf, usageStatus, schemaOnce } from './core.js';
-import { compileSaved, ensureCreative, studioApi, commit } from './dexcreative.js';
+import { compileSaved, configOf, ensureCreative, studioApi, commit } from './dexcreative.js';
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
-import { SUB_MAX, spawnSubs, subLimit } from './dexsub.js';
+import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
 import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
-import { actionView, apisApi, settleAction, actionsList } from './dexopenapi.js';
+import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat } from './ai.js';
 import { getSetting, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
-import { budgetWatch, dexCosts, pruneAlerts, spentToday } from './dexcost.js';
+import { budgetWatch, dexCosts, nextDay, pruneAlerts, spentToday } from './dexcost.js';
 export { spentToday };
 import { approvalRoutes } from './connectors.js';
 import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
@@ -43,7 +43,7 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS dex_desk (user_id INTEGER PRIMARY KEY, seen INTEGER NOT NULL, folder TEXT, ver TEXT)',
   "CREATE TABLE IF NOT EXISTS dex_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, lead_id INTEGER, thread INTEGER NOT NULL, title TEXT NOT NULL, ask TEXT, cap REAL NOT NULL, hops INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'planned', note TEXT, created_at INTEGER NOT NULL, done_at INTEGER)",
 ];
-const COLS = [['dexes', 'role', 'TEXT'], ['dex_items', 'job_id', 'INTEGER'], ['dex_items', 'from_dex', 'INTEGER'], ['dex_items', 'thread', 'INTEGER'], ['dex_items', 'text', 'TEXT'], ['dex_items', 'est', 'REAL'], ['dex_items', 'started_at', 'INTEGER'], ['dexes', 'computer', 'TEXT'], ['dex_runs', 'task_id', 'INTEGER'], ['dex_items', 'step_id', 'INTEGER'], ['dex_runs', 'progress', 'TEXT'], ['dex_items', 'files', 'TEXT'], ['dex_items', 'rev_of', 'INTEGER']];
+const COLS = [['dex_items', 'hold_until', 'INTEGER'], ['dexes', 'role', 'TEXT'], ['dex_items', 'job_id', 'INTEGER'], ['dex_items', 'from_dex', 'INTEGER'], ['dex_items', 'thread', 'INTEGER'], ['dex_items', 'text', 'TEXT'], ['dex_items', 'est', 'REAL'], ['dex_items', 'started_at', 'INTEGER'], ['dexes', 'computer', 'TEXT'], ['dex_runs', 'task_id', 'INTEGER'], ['dex_items', 'step_id', 'INTEGER'], ['dex_runs', 'progress', 'TEXT'], ['dex_items', 'files', 'TEXT'], ['dex_items', 'rev_of', 'INTEGER']];
 export function ensure(env) { return schemaOnce(env, 'dex', JSON.stringify([TABLES, COLS]), () => init(env)); }
 async function init(env) {
   for (const s of TABLES) await env.DB.prepare(s).run();
@@ -98,7 +98,7 @@ export function codeFiles(text) {
   return out;
 }
 export async function lastThreadFiles(env, uid, thread, jobId) { // ไฟล์ล่าสุดของงานก่อนหน้าในเธรดเดียวกัน (14 วัน)
-  const r = await env.DB.prepare("SELECT i.files, d.name who FROM dex_items i JOIN dexes d ON d.id=i.dex_id JOIN dex_jobs j ON j.id=i.job_id WHERE i.user_id=? AND j.user_id=? AND j.thread=? AND j.id<? AND i.kind='task' AND i.status='done' AND i.files IS NOT NULL AND i.files NOT IN ('','[]') AND i.created_at>? ORDER BY i.id DESC LIMIT 1").bind(uid, uid, thread, jobId, Date.now() - 14 * 864e5).first().catch(() => null);
+  const r = await env.DB.prepare("SELECT i.files, d.name who FROM dex_items i JOIN dexes d ON d.id=i.dex_id LEFT JOIN dex_jobs j ON j.id=i.job_id AND j.user_id=i.user_id WHERE i.user_id=?1 AND COALESCE(j.thread,i.thread,i.dex_id)=?2 AND (j.id<?3 OR (i.job_id IS NULL AND i.created_at<=(SELECT created_at FROM dex_jobs WHERE id=?3))) AND i.kind='task' AND i.status='done' AND i.files IS NOT NULL AND i.files NOT IN ('','[]') AND i.created_at>?4 ORDER BY i.id DESC LIMIT 1").bind(uid, thread, jobId, Date.now() - 14 * 864e5).first().catch(() => null);
   let list = []; try { list = JSON.parse(r?.files || '[]'); } catch { /* ไฟล์เสีย = ไม่มี */ }
   return list.length ? { who: `${r.who} (earlier job in this thread)`, report: 'Latest version of the files from the previous job in this thread. Change this version; do not start over.', list } : null;
 }
@@ -193,7 +193,7 @@ export async function askModel(env, d, u, extra, draft = null) {
   let http, billed = 0, complete = false;
   let cid = d.chat_id;
   if (cid) { const n = await env.DB.prepare('SELECT COUNT(*) n FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.chat_id=? AND c.user_id=? AND c.deleted_at IS NULL').bind(cid, u.id).first(); if (!n?.n || n.n >= 24) cid = null; }
-  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})) }, t0 = Date.now();
+  const pending = [], ref = crypto.randomUUID(), ctx = { ref, waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})) }, t0 = Date.now();
   if (!draft) ctx.dexPolicy = extra.dexPolicy;
   if (compiled) ctx.studio = { ...compiled.studio, draft: !!draft };
   let status = 'ok', text = '', model = d.model === 'auto' ? 'auto' : +d.model;
@@ -242,12 +242,12 @@ export async function askModel(env, d, u, extra, draft = null) {
     try {
       const { imageGen } = await import('./user.js'), SZ = { sq: '1024x1024', land: '1536x1024', port: '1024x1536' };
       const args = { prompt: im[2].trim().slice(0, 1500), chat_id: cid || undefined, silent: true, size: SZ[im[1]] || '1024x1024' };
-      const res = await runNative(env, ctx.dexPolicy, 'generate_image', args, () => imageGen(new Request('https://internal/api/image', { method: 'POST', body: JSON.stringify(args) }), env, u));
+      const res = await runNative(env, ctx.dexPolicy, 'generate_image', args, () => imageGen(new Request('https://internal/api/image', { method: 'POST', body: JSON.stringify(args) }), env, u, ref));
       if (!res) throw new Error('Image blocked by policy.');
       const j = await res.json().catch(() => ({})); if (j.src) image = j.src; else imageErr = clip(j.error || 'HTTP ' + res.status, 200);
     } catch (e) { imageErr = clip(e.message || String(e), 200); }
   }
-  const cost = (await env.DB.prepare("SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND src IN ('chat','image')").bind(u.id, t0).first().catch(() => null))?.s || 0;
+  const cost = await refCost(env, u.id, t0, ref); // เฉพาะรอบนี้ ไม่รวมแชตอื่นที่ผู้ใช้ใช้พร้อมกัน
   return { status, text, cid, cost, image, imageErr, denied: compiled?.denied || [] };
 }
 export const teamOf = async (env, uid, notId) => (await env.DB.prepare('SELECT id,name,role,goal,active FROM dexes WHERE user_id=? AND id<>? ORDER BY id').bind(uid, notId || 0).all()).results;
@@ -498,6 +498,9 @@ async function handoff(env, d, u, h, x) {
 
 // ---------- คิวงาน ----------
 // เริ่มตัวรันของผู้ใช้คนนี้ใน Durable Object (ทำต่อได้แม้ปิดหน้า) · ไม่มี DO (ทดสอบ) = ทำในคำขอนี้
+export async function release(env, uid, id) { // เพิ่มเพดานรายวันแล้ว: งานที่พักไว้เพราะเต็มงบทำต่อทันที
+  if ((await env.DB.prepare("UPDATE dex_items SET hold_until=NULL WHERE user_id=? AND dex_id=? AND kind='task' AND status='queued' AND hold_until IS NOT NULL RETURNING id").bind(uid, id).all()).results.length) await kick(env, uid).catch(() => {});
+}
 export async function kick(env, uid) {
   if (env.CHATRUN) await env.CHATRUN.get(env.CHATRUN.idFromName('dex:' + uid)).fetch('https://run/start', { method: 'POST', body: JSON.stringify({ dex_user: uid }) });
   else await drain(env, uid);
@@ -507,7 +510,9 @@ export async function drain(env, uid, max = DRAIN_MAX) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); if (!u) return 0;
   let n = 0;
   for (; n < max; n++) {
-    const t = await env.DB.prepare("UPDATE dex_items SET status='working', started_at=?1 WHERE id=(SELECT id FROM dex_items WHERE user_id=?2 AND kind='task' AND status='queued' ORDER BY id LIMIT 1) AND status='queued' RETURNING *").bind(Date.now(), uid).first();
+    // ขั้นในแผนทำตามลำดับ: ขั้นก่อนหน้ายังไม่จบ (รออนุมัติ รอเครื่อง หรือรองบวันใหม่) ขั้นถัดไปยังไม่เริ่ม · งานที่พักเพราะเต็มงบวันนี้ข้ามไปจนถึงเวลา
+    const t = await env.DB.prepare(`UPDATE dex_items SET status='working', started_at=?1, hold_until=NULL WHERE id=(SELECT q.id FROM dex_items q WHERE q.user_id=?2 AND q.kind='task' AND q.status='queued' AND COALESCE(q.hold_until,0)<=?1
+      AND NOT EXISTS (SELECT 1 FROM dex_items p WHERE p.job_id=q.job_id AND p.kind='task' AND p.id<q.id AND p.status IN ('queued','working','waiting')) ORDER BY q.id LIMIT 1) AND status='queued' RETURNING *`).bind(Date.now(), uid).first();
     if (!t) break;
     await runTask(env, t, u).catch(async e => { await env.DB.prepare("UPDATE dex_items SET status='failed', report=?, done_at=? WHERE id=?").bind(clip(e.message, 300), Date.now(), t.id).run(); });
   }
@@ -524,7 +529,10 @@ async function runTask(env, t, u) {
   const job = t.job_id ? await DB.prepare('SELECT * FROM dex_jobs WHERE id=?').bind(t.job_id).first() : null;
   if (job && job.status !== 'running') return end('stopped', 'The job was stopped.');
   if (!d.active) { await say(env, u.id, thread, d.id, 'note', `${d.name} is paused, so this task did not run.`); return end('stopped', 'Paused.'); }
-  if (await spentToday(env, d.id, d.user_id) >= d.budget) { await say(env, u.id, thread, d.id, 'note', `${d.name} reached today's cap of ฿${d.budget}. The task waits until midnight or until you raise the cap.`); return end('stopped', 'Daily cap reached.'); }
+  if (await spentToday(env, d.id, d.user_id) >= d.budget) { // พักไว้ในคิวจริง ๆ: เที่ยงคืนหรือเพิ่มเพดานแล้วทำต่อเอง
+    await DB.prepare("UPDATE dex_items SET status='queued', hold_until=? WHERE id=?").bind(nextDay(Date.now()), t.id).run();
+    return say(env, u.id, thread, d.id, 'note', `${d.name} reached today's cap of ฿${d.budget}. The task waits until midnight or until you raise the cap.`);
+  }
   if (job && await jobSpent(env, job.id) >= job.cap) return capStop(env, job, t, end);
   const prior = job ? (await DB.prepare("SELECT i.report, i.files, d.name who FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.job_id=? AND i.kind='task' AND (i.status='done' OR (i.status IN ('stopped','failed') AND i.report IS NOT NULL)) AND i.id<>? ORDER BY i.id DESC LIMIT 6").bind(job.id, t.id).all()).results.reverse().map(p => { let list = []; try { list = JSON.parse(p.files || '[]'); } catch { /* ไฟล์เสีย = ไม่มี */ } return { ...p, list }; }) : [];
   if (job && !prior.some(p => p.list.length)) { // งานต่อเนื่อง (job ใหม่ในเธรดเดิม เช่นแก้ร่างเดิมตามข้อมูลที่ผู้ใช้ส่งมา): ส่งไฟล์ล่าสุดจากงานก่อนหน้าในเธรดนี้ให้ด้วย ไม่งั้นขั้นแรกไม่มีร่างให้แก้
@@ -574,7 +582,21 @@ async function advance(env, jid, u) {
 export async function recoverTasks(env, now = Date.now(), userOk = null) {
   await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
   const ok = userOk || (async uid => { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); return u && await dexAllowed(env, u, await planOf(env, u)) ? u : null; });
-  for (const r of (await env.DB.prepare("SELECT DISTINCT user_id FROM dex_items WHERE kind='task' AND status='queued' AND created_at<? LIMIT 20").bind(now - 10 * 60e3).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {});
+  for (const r of (await env.DB.prepare("SELECT DISTINCT user_id FROM dex_items WHERE kind='task' AND status='queued' AND created_at<? AND COALESCE(hold_until,0)<=? LIMIT 20").bind(now - 10 * 60e3, now).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {});
+}
+// Dex ไหนทำงานเองตามรอบ: ตั้งไว้ใน Studio ("Check on its own") = ตามนั้น · ไม่ได้ตั้ง: ตัวเฝ้าเว็บ/GitHub ทำเอง ส่วน Dex แบบแอปทำเองเฉพาะตัวที่มีเรื่องให้เฝ้า (Inbox, Release หรือกรอก Focus) และเชื่อมแอปไว้แล้ว
+// เดิม Dex แบบแอปทุกตัว (เช่น Coder, Designer) เรียกโมเดลเองวันละครั้งทั้งที่ไม่มีใครสั่ง
+const AUTO_SQL = `CASE WHEN json_extract(extra_json,'$.scheduled') IS NOT NULL THEN json_extract(extra_json,'$.scheduled')=1 WHEN kind<>'apps' THEN 1
+  ELSE (COALESCE(role,'') IN ('inbox','release') OR COALESCE(watch,'')<>'') AND EXISTS (SELECT 1 FROM mcp_servers c WHERE c.user_id=dexes.user_id AND c.enabled=1) END`;
+// คำขอเรียก API ที่ไม่มีใครตัดสินใน 1 วัน หรือถูกยกเลิก (ลบ API): ปิดการ์ดและปิดขั้นของแผน ไม่งั้นงานทีมค้างตลอด
+export async function expireActions(env, now, uid = 0) {
+  await ensureApi(env);
+  await env.DB.prepare("UPDATE dex_actions SET status='expired', args_enc=NULL, done_at=? WHERE status='pending' AND at<=?").bind(now, now - 864e5).run();
+  const rows = (await env.DB.prepare(`SELECT i.id,i.user_id,i.step_id,i.title,a.status FROM dex_actions a JOIN dex_items i ON i.id=a.card_id AND i.user_id=a.user_id WHERE i.status='new' AND a.status IN ('expired','cancelled') AND (?1=0 OR a.user_id=?1) LIMIT 50`).bind(uid).all()).results;
+  for (const c of rows) {
+    const why = c.status === 'expired' ? 'Expired after one day.' : 'The API was removed.';
+    if (await env.DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=? AND status='new' RETURNING id").bind(now, why, c.id).first()) await stepUpdate(env, c.step_id, c.user_id, false, `"${c.title}": ${why}`);
+  }
 }
 // cron ทุกชั่วโมง: Dex ที่ถึงรอบ · Dex แบบแอปเรียกโมเดลทุกรอบ จึงจำกัดจำนวนต่อชั่วโมง · งานค้างในคิว (ตัวรันถูกตัด) เริ่มใหม่
 export async function cronDex(env, now = Date.now()) {
@@ -586,7 +608,8 @@ export async function cronDex(env, now = Date.now()) {
   await import('./dexsched.js').then(S => S.pruneSchedules(env, now)).catch(e => console.log('dex schedules', e.message));
   await pruneLive(env, now).catch(e => console.log('dex lanes', e.message));
   await pruneAlerts(env, now).catch(e => console.log('dex alerts', e.message));
-  const rows = (await env.DB.prepare("SELECT * FROM dexes WHERE active=1 AND COALESCE(json_extract(extra_json,'$.scheduled'),1)=1 AND COALESCE(role,'')<>'lead' AND (last_run IS NULL OR last_run<=?-every*3600000+300000) ORDER BY COALESCE(last_run,0) LIMIT 60").bind(now).all()).results;
+  await expireActions(env, now).catch(e => console.log('dex actions', e.message));
+  const rows = (await env.DB.prepare(`SELECT * FROM dexes WHERE active=1 AND ${AUTO_SQL} AND COALESCE(role,'')<>'lead' AND (last_run IS NULL OR last_run<=?-every*3600000+300000) ORDER BY COALESCE(last_run,0) LIMIT 60`).bind(now).all()).results;
   let apps = 0, n = 0; const users = new Map();
   const userOk = async uid => { if (!users.has(uid)) { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); users.set(uid, u && await dexAllowed(env, u, await planOf(env, u)) ? u : null); } return users.get(uid); };
   for (const d of rows) {
@@ -788,11 +811,11 @@ export function clean(b, old = {}) {
 }
 const view = async (env, d, waiting, working) => {
   const spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
-  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, hour: d.hour, model: d.model, active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
+  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, self: configOf(d).scheduled, hour: d.hour, model: d.model, active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
     status: !d.active ? 'Paused' : spent >= d.budget ? 'Over budget' : busy ? 'Working' : waiting.has(d.id) ? 'Waiting for you' : d.last_note === 'failed' ? 'Run failed' : d.kind === 'url' ? 'Watching' : ['lead', 'research', 'design', 'custom'].includes(d.role || 'custom') ? 'Ready' : 'Watching' };
 };
 const cardOut = i => ({ id: i.id, dex_id: i.dex_id, sev: i.sev, title: i.title, body: i.body, next: i.next, report: i.report, status: i.status, approval_id: i.approval_id, cost: i.cost, at: i.created_at, done_at: i.done_at });
-const taskOut = i => ({ id: i.id, dex_id: i.dex_id, title: i.title, text: i.rev_of ? i.title : i.text, rev_of: i.rev_of, html: htmlNames(i), report: i.report, status: i.status, job_id: i.job_id, from_dex: i.from_dex, thread: i.thread, est: i.est, cost: Math.round((i.cost || 0) * 1e4) / 1e4, summary: i.key === 'summary', at: i.created_at, done_at: i.done_at });
+const taskOut = i => ({ id: i.id, dex_id: i.dex_id, title: i.title, text: i.rev_of ? i.title : i.text, rev_of: i.rev_of, html: htmlNames(i), report: i.report, status: i.status, job_id: i.job_id, from_dex: i.from_dex, thread: i.thread, est: i.est, cost: Math.round((i.cost || 0) * 1e4) / 1e4, summary: i.key === 'summary', held: i.status === 'queued' && i.hold_until > Date.now(), at: i.created_at, done_at: i.done_at });
 const msgOut = m => ({ id: m.id, dex_id: m.dex_id, who: m.who, kind: m.kind, body: m.body, data: (() => { try { return JSON.parse(m.data || 'null'); } catch { return null; } })(), at: m.created_at });
 
 async function approvalsOf(env, u, card) { // สถานะจริงของคำขออยู่ที่ tool_approvals: ถ้าผู้ใช้กดในแชตไปแล้ว ปิดการ์ดตาม
@@ -804,7 +827,7 @@ async function approvalOne(env, u, i) {
   const DB = env.DB;
     if (/^act:/.test(i.key)) { // เรียก API ภายนอกที่นำเข้า (เขียนข้อมูล)
       const a = await actionView(env, u.id, i.key.slice(4));
-      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); return null; }
+      if (!a || a.status !== 'pending' || Date.now() - a.at > 864e5) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), a?.status === 'pending' ? 'Expired after one day.' : 'Decided.', i.id).run(); if (a?.status !== 'running') await stepUpdate(env, i.step_id, u.id, a?.status === 'done', `"${i.title}": ${a?.status === 'done' ? 'the call was made.' : 'the call was not made.'}`); return null; }
       return { ...cardOut(i), server: a.server, tool: a.tool, args: a.args || {}, action_id: a.id };
     }
     if (!i.approval_id) { // ขอเผยแพร่ Kyber Site จากพรีวิว
@@ -843,8 +866,8 @@ export const newTask = (env, d, uid, text, o = {}) => env.DB.prepare("INSERT INT
 // ผลของการสั่งงาน: ไม่มี DO = ทำเสร็จในคำขอนี้แล้ว จึงคืนสถานะจริง · มี DO = คืน queued ให้หน้าเว็บคอยดู
 export async function started(env, u, id) {
   await kick(env, u.id);
-  const t = await env.DB.prepare('SELECT status, report FROM dex_items WHERE id=?').bind(id).first();
-  return json({ ok: true, task_id: id, status: t.status === 'stopped' && /cap/i.test(t.report || '') ? 'budget' : t.status, report: t.report });
+  const t = await env.DB.prepare('SELECT status, report, hold_until FROM dex_items WHERE id=?').bind(id).first();
+  return json({ ok: true, task_id: id, status: (t.status === 'queued' && t.hold_until > Date.now()) || (t.status === 'stopped' && /cap/i.test(t.report || '')) ? 'budget' : t.status, report: t.report });
 }
 
 export async function dexApi(req, env, u, path, M) {
@@ -869,7 +892,7 @@ export async function dexApi(req, env, u, path, M) {
       (async () => !!(await DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first())?.g)()]);
     mark();
     const waiting = new Set([...approvals.map(a => a.dex_id), ...jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')).map(j => j.lead_id)]);
-    const working = new Set(tasks.filter(t => t.status === 'working' || t.status === 'queued').map(t => t.dex_id));
+    const working = new Set(tasks.filter(t => t.status === 'working' || (t.status === 'queued' && !(t.hold_until > now))).map(t => t.dex_id));
     const dexes = await Promise.all(rows.map(d => view(env, d, waiting, working))); mark();
     const res = json({ allowed: true, github, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes, items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
@@ -906,7 +929,7 @@ export async function dexApi(req, env, u, path, M) {
     const id = +m[1], after = +new URL(req.url).searchParams.get('after') || 0;
     await syncRuns(env, u.id);
     const msgs = (await DB.prepare(`SELECT * FROM dex_msgs WHERE user_id=? ${id ? 'AND dex_id=?' : 'AND ?=0'} AND id>? ORDER BY id DESC LIMIT 80`).bind(u.id, id, after).all()).results.reverse().map(msgOut);
-    const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
+    const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') AND COALESCE(hold_until,0)<=${now} ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
     const rids = [...new Set(msgs.map(x => x.data?.run_id).filter(Boolean))];
     const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT * FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
     return json({ msgs, runs, connections: await threadConnections(env, u.id, msgs), busy: !!busy, busy_dex: busy?.dex_id || null });
@@ -915,7 +938,9 @@ export async function dexApi(req, env, u, path, M) {
     const arts = (await DB.prepare("SELECT a.id, a.title, a.chat_id, a.created_at at, (SELECT dm.dex_id FROM dex_msgs dm WHERE dm.chat_id=a.chat_id AND dm.user_id=a.user_id LIMIT 1) dex_id FROM artifacts a WHERE a.user_id=? AND a.chat_id IN (SELECT chat_id FROM dex_msgs WHERE user_id=? AND chat_id IS NOT NULL) ORDER BY a.id DESC LIMIT 30").bind(u.id, u.id).all().catch(() => ({ results: [] }))).results;
     const notes = (await DB.prepare("SELECT id, dex_id, title, report, job_id, done_at at FROM dex_items WHERE user_id=? AND kind='task' AND status='done' AND LENGTH(report)>80 ORDER BY id DESC LIMIT 30").bind(u.id).all()).results;
     const used = new Map(); // งานที่ทำต่อจากงานไหน: Dex ใน job เดียวกันที่ทำทีหลัง
-    for (const n of notes.filter(n => n.job_id)) used.set(n.id, [...new Set((await DB.prepare("SELECT dex_id FROM dex_items WHERE job_id=? AND kind='task' AND id>? AND status='done'").bind(n.job_id, n.id).all()).results.map(r => r.dex_id).filter(x => x !== n.dex_id))]);
+    const jids = [...new Set(notes.map(n => n.job_id).filter(Boolean))]; // ถามครั้งเดียวทุก job (เดิมถามทีละงาน หน้า Create รอหลายวินาที)
+    const later = jids.length ? (await DB.prepare(`SELECT id, job_id, dex_id FROM dex_items WHERE job_id IN (${jids.map(() => '?')}) AND kind='task' AND status='done'`).bind(...jids).all()).results : [];
+    for (const n of notes.filter(n => n.job_id)) used.set(n.id, [...new Set(later.filter(r => r.job_id === n.job_id && r.id > n.id && r.dex_id !== n.dex_id).map(r => r.dex_id))]);
     const sites = (await DB.prepare("SELECT slug, title, created_at at FROM sites WHERE user_id=? AND status='live' ORDER BY id DESC LIMIT 20").bind(u.id).all().catch(() => ({ results: [] }))).results;
     return json({ items: [...arts.map(a => ({ type: 'artifact', id: a.id, title: a.title, dex_id: a.dex_id, at: a.at, url: '/chat?id=' + a.chat_id })), ...notes.map(n => ({ type: 'note', id: n.id, title: n.title, body: n.report, dex_id: n.dex_id, at: n.at, used_by: used.get(n.id) || [] })), ...sites.map(s => ({ type: 'site', title: s.title, at: s.at, url: `${siteUrl(env)}/s/${s.slug}/` }))].sort((a, b) => b.at - a.at) });
   }
@@ -955,7 +980,7 @@ export async function dexApi(req, env, u, path, M) {
       if (b.action === 'raise' && !(job.status === 'stopped' && job.note === 'cap')) return err('งานนี้ไม่ได้หยุดเพราะเพดาน', 409);
       const cap = b.cap != null ? +b.cap : job.cap; if (!(cap >= 1 && cap <= 100000)) return err('เพดานต้องอยู่ระหว่าง 1 ถึง 100,000');
       if (await limited(env, 'dexrun:' + u.id, 20, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
-      await DB.batch([DB.prepare("UPDATE dex_jobs SET status='running', note=NULL, cap=? WHERE id=?").bind(b.action === 'raise' ? Math.max(cap, job.cap) : cap, job.id), DB.prepare("UPDATE dex_items SET status='queued' WHERE job_id=? AND status IN ('planned','stopped')").bind(job.id)]);
+      await DB.batch([DB.prepare("UPDATE dex_jobs SET status='running', note=NULL, cap=? WHERE id=?").bind(b.action === 'raise' ? Math.max(cap, job.cap) : cap, job.id), DB.prepare("UPDATE dex_items SET status='queued' WHERE job_id=? AND (status='planned' OR (status='stopped' AND (report IS NULL OR report='Job cap reached.')))").bind(job.id)]);
       await say(env, u.id, job.thread, 0, 'text', b.action === 'start' ? 'Start the plan.' : `Raise the cap to ฿${Math.max(cap, job.cap)} and continue.`);
       await kick(env, u.id); return json({ ok: true, job: (await jobsOf(env, u.id, 'user_id=? AND id=?', job.id))[0] });
     }
@@ -1006,7 +1031,7 @@ export async function dexApi(req, env, u, path, M) {
     if (/^act:/.test(i.key || '') && ['approve', 'discard', 'back'].includes(b.action)) { // เรียก API ที่นำเข้า: อนุมัติ = ส่งค่าที่เก็บไว้ครั้งเดียว
       if (i.status !== 'new') return err('รายการนี้ตัดสินไปแล้ว', 409);
       const r = await settleAction(env, u, i.key.slice(4), b.action === 'approve');
-      if (r.error) { if (r.status === 409) await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, r.error, i.id).run(); return err(r.error, r.status); }
+      if (r.error) { if (r.status === 409) { await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, r.error, i.id).run(); await stepUpdate(env, i.step_id, u.id, false, `"${i.title}": ${r.error}`); } return err(r.error, r.status); }
       await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(now, clip(r.text, 1500), i.id).run();
       await say(env, u.id, i.thread || d.id, d.id, 'note', (r.status === 'denied' ? 'Not sent: ' : r.ok ? 'Sent: ' : 'The API call failed: ') + i.title + (r.status === 'denied' ? '' : '\n' + clip(r.text, 1500)));
       await stepUpdate(env, i.step_id, u.id, !!r.ok, `${i.title}: ${r.status === 'denied' ? 'the user denied it' : clip(r.text, 600)}`);

@@ -9,7 +9,7 @@ import { validateCheck } from './dextpl.js';
 import { ensureApi, toolsFor } from './dexopenapi.js';
 const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare("SELECT 1 FROM dex_specs WHERE id=? AND user_id=? AND status IS NOT 'draft'").bind(id, uid).first(); };
 import { assembledSection } from './dexslot.js';
-import { clean, ensure, DEX_MAX, PROMPT, priorSection, subsSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
+import { clean, ensure, release, DEX_MAX, PROMPT, priorSection, subsSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
 
 export function ensureCreative(env) { return ensure(env).then(() => schemaOnce(env, 'dexcreative', migrate.toString(), () => migrate(env))); }
@@ -56,6 +56,8 @@ function fields(o, names) {
 function list(a, key, max = 32) {
   if (!Array.isArray(a) || a.length > max || unique(a).length !== a.length) fail(key);
 }
+// ไม่ได้ตั้งเอง: ตัวเฝ้าเว็บ/GitHub ทำตามรอบ · Dex แบบแอปทำเองเฉพาะ Inbox, Release หรือตัวที่กรอก Focus (ที่เหลือทำเมื่อสั่ง)
+const selfRuns = c => c.kind !== 'apps' || ['inbox','release'].includes(c.role) || !!String(c.watch || '').trim();
 export function configOf(d) {
   const cfg = { ...defaults, ...JSON.parse(d.extra_json || '{}') };
   for (const k of scalars) cfg[k] = d[k];
@@ -63,6 +65,7 @@ export function configOf(d) {
   cfg.alone = JSON.parse(d.alone || '[]');
   cfg.computer = JSON.parse(d.computer || 'null');
   cfg.active = !!d.active;
+  if (!('scheduled' in JSON.parse(d.extra_json || '{}'))) cfg.scheduled = selfRuns(cfg);
   if (cfg.role === 'lead') cfg.scheduled = false;
   return cfg;
 }
@@ -119,6 +122,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   const w = await workspace(env, uid);
   const c = { ...defaults, model: w.model, effort: patch.model && patch.model !== w.model ? null : w.effort,
     kind: patch.watch ? 'url' : 'apps', role: 'custom', active: true, budget: 40, alone: [], ...old, ...patch };
+  if (!('scheduled' in old) && !('scheduled' in patch)) c.scheduled = selfRuns(c);
   for (const [key, max] of Object.entries({ name: 36, goal: 300, personality: 500, custom: 8000, language: 64, tone: 80 })) {
     if (typeof c[key] !== 'string' || c[key].length > max) fail(key);
   }
@@ -243,6 +247,7 @@ export async function commit(env, actor, id, baseRev, config, reason = 'edit', r
     if (!row) fail('limit', 403);
     fail('baseRev', 409, { rev: (await current(env, uid, id)).rev });
   }
+  if (row && c.budget > row.budget) await release(env, uid, id); // เพิ่มเพดานรายวัน: งานที่พักไว้ทำต่อ
   return saved;
 }
 

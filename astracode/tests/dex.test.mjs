@@ -239,7 +239,7 @@ test('a hand-off from a scheduled run starts the receiver right away instead of 
   const j = (p, o) => t.json(p, { cookie: u.cookie, ...o });
   const res = (await j('/api/dex', { method: 'POST', body: { name: 'Researcher', role: 'research', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
   const repo = (await j('/api/dex', { method: 'POST', body: { name: 'Repo keeper', role: 'repo', goal: 'g', kind: 'apps', budget: 40 } })).data.id;
-  t.DB.raw.prepare('UPDATE dexes SET last_run=NULL WHERE id=?').run(res); t.DB.raw.prepare('UPDATE dexes SET last_run=? WHERE id=?').run(Date.now(), repo);
+  t.DB.raw.prepare(`UPDATE dexes SET last_run=NULL, extra_json='{"scheduled":true}' WHERE id=?`).run(res); t.DB.raw.prepare('UPDATE dexes SET last_run=? WHERE id=?').run(Date.now(), repo);
   await cronDex(t.env);
   const task = t.DB.raw.prepare("SELECT status, report FROM dex_items WHERE kind='task' AND dex_id=?").get(repo);
   assert.equal(task.status, 'done'); assert.match(task.report, /Fixed/);
