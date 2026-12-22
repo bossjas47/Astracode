@@ -32,7 +32,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     w.webContents.session.setPermissionCheckHandler?.((wc, p) => p === 'media' && (!wc || wc === w.webContents));
     w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.on('moved', () => { if (Date.now() - moving < 300) return; const b = w.getBounds(); setPos({ x: b.x, b: b.y + b.height }); });
-    w.on('blur', () => { if (keys && win === w) relax(); });
+    w.on('blur', async () => { if (!keys || win !== w) return; keys = false; prev = null; const f = await host?.()?.fg().catch(() => null); if (keys || win !== w || w.isDestroyed()) return; relax(); if (f?.id && f.id !== '0') host().front(f.id).catch(() => {}); }); // ผู้ใช้คลิกโปรแกรมอื่น: โปรแกรมนั้นต้องยังอยู่หน้าสุด
     w.on('closed', () => { if (win !== w) return; win = ready = null; keys = false; answer('no'); });
     return ready = Promise.all([w.loadFile(path.join(__dirname, 'bar.html')), prefs().catch(() => ({}))]).then(([, p]) => { lang = p?.lang === 'th' ? 'th' : 'en'; send('bar:prefs', p); send('bar:state', st); });
   };
@@ -44,7 +44,8 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     keys = true; win.setFocusable(true); win.setSkipTaskbar(true); win.show(); win.focus(); win.webContents.focus(); send('bar:focus');
   };
   function relax() { keys = false; if (live()) { win.setFocusable(false); win.setAlwaysOnTop(true, 'screen-saver'); } }
-  const letGo = async () => { if (!keys || !live()) return; const p = prev; prev = null; const ok = p?.id && p.id !== '0' ? await host?.()?.front(p.id).catch(() => false) : false; if (keys && live()) { if (!ok) win.blur(); relax(); } }; // blur() ของ Windows ดันหน้าต่างถัดไปขึ้นมาหน้าสุด ใช้เฉพาะตอนคืนโปรแกรมเดิมไม่ได้
+  // setFocusable(false) ของ Electron บน Windows ดันหน้าต่างถัดไป (เช่นแถบงาน) ขึ้นมาหน้าสุด: ต้องคืนโปรแกรมเดิมหลังจากนั้นเสมอ
+  const letGo = async () => { if (!keys || !live()) return; const p = prev; prev = null; relax(); if (p?.id && p.id !== '0') await host?.()?.front(p.id).catch(() => {}); };
   function answer(v) { const a = ask; if (!a) return false; ask = null; set({ ask: null, phase: st.phase === 'ask' ? 'work' : st.phase }); a(v); return true; }
   // q: { title, what, text, all } → 'yes' | 'all' | 'no' · signal ยกเลิก = 'no'
   // ถามทีละข้อ: ทีม AI หลายตัวขอพร้อมกันได้

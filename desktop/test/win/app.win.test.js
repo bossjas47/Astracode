@@ -25,6 +25,6 @@ test('สั่งงานจากแถบจนจบ', { skip }, async () =
   await until(() => lines().includes('click Save'), 25000, 'AI กด Save'); assert.ok(lines().includes('text สวัสดีจาก Kyber')); console.log('TIME order → typed + saved', Date.now() - t0, 'ms');
   await until(() => lines().includes('click Under'), 15000, 'คลิกทะลุแถบไปถึงปุ่มข้างล่าง');
   const q = await until(() => bar().phase === 'ask' && bar().yes && bar(), 15000, 'ถามก่อนลบ'); assert.match(q.q, /Delete/); await keep('12-ask'); await wait(900); assert.ok(!lines().includes('click Delete'), 'ยังไม่อนุญาตต้องยังไม่กด');
-  await press('yes'); await until(() => lines().includes('click Delete'), 15000, 'กดหลังอนุญาต'); const d = await until(() => bar().phase === 'done' && bar(), 15000, 'จบงาน'); assert.match(d.out, /พิมพ์ข้อความ/); await keep('13-done'); console.log('TIME whole task incl. approval', Date.now() - t0, 'ms');
+  await press('yes'); await until(() => lines().includes('click Delete'), 15000, 'กดหลังอนุญาต'); const d = await until(() => bar().phase === 'done' && bar(), 15000, 'จบงาน'); assert.match(d.out, /พิมพ์ข้อความ/); await keep('13-done'); assert.match(JSON.parse(fs.readFileSync(path.join(out, 'hook.jsonl'), 'utf8').split('\n')[1]).last, /หน้าต่างหน้าสุด: Kyber Test/, 'ส่งคำสั่งแล้วโปรแกรมเดิมกลับมาหน้าสุด'); console.log('TIME whole task incl. approval', Date.now() - t0, 'ms');
   console.log(fs.readFileSync(path.join(out, 'hook.jsonl'), 'utf8')); void typed;
 });
