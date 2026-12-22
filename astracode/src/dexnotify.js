@@ -32,7 +32,7 @@ export async function notify(env, uid, kind, { title, body, itemId, dexId, taskI
     }
     if (await capped(env, uid)) return;
     const url = itemId ? '/dex?item=' + itemId : dexId ? '/dex?id=' + dexId + (taskId ? '&task=' + taskId : '') : '/dex?tab=Tasks';
-    await send(env, uid, { title: String(title).slice(0, 80), body: String(body || '').slice(0, 140), url });
+    await send(env, uid, { title: String(title).slice(0, 80), body: String(body || '').slice(0, 140), url, kind: ['finished', 'failed'].includes(kind) ? 'job_done' : 'needs_you' });
   } catch { console.log('dex push failed'); } // push ล้มเหลวต้องไม่ทำให้งานล้มตาม
 }
 
@@ -45,7 +45,7 @@ export async function flushHeld(env, now, userOk, send = sendPush) {
     // กัน cron ซ้ำ และไม่ล้างยอดใหม่ที่เพิ่งเข้ามา
     const n = p.held_approvals + p.held_finished + p.held_failed + p.held_site_write;
     if (!await env.DB.prepare(`UPDATE dex_prefs SET held_approvals=0,held_finished=0,held_failed=0,held_site_write=0 WHERE user_id=? AND ${total}=? AND updated_at=? RETURNING user_id`).bind(uid,n,p.updated_at).first()) continue;
-    await send(env, uid, { title: 'OpenDex · While you were away', body: `${n} update${n === 1 ? '' : 's'} during quiet hours. ${p.held_site_write ? 'Includes ' + p.held_site_write + ' site API write' + (p.held_site_write === 1 ? '.' : 's.') : 'Review your tasks.'}`, url: p.held_site_write ? '/sites' : '/dex?tab=Tasks' });
+    await send(env, uid, { title: 'OpenDex · While you were away', body: `${n} update${n === 1 ? '' : 's'} during quiet hours. ${p.held_site_write ? 'Includes ' + p.held_site_write + ' site API write' + (p.held_site_write === 1 ? '.' : 's.') : 'Review your tasks.'}`, url: p.held_site_write ? '/sites' : '/dex?tab=Tasks', kind: p.held_approvals ? 'needs_you' : 'job_done' });
   }
 }
 

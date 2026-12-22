@@ -305,8 +305,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/keys') {
     if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,flex,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
-    if (M === 'POST' && !((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
-    if (M === 'POST' && (await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
+    if (M !== 'POST') return err('method not allowed', 405); // เดิม PUT ก็สร้าง key ได้ โดยข้ามเงื่อนไขแพลนและสิทธิ์ทีมด้านล่าง
+    if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
+    if ((await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n >= 10) return err('สร้าง key ได้สูงสุด 10 อัน');
     const kb = await req.json(), name = String(kb.name || 'default').trim().slice(0, 40) || 'default';
     if (/^\s*cloud agent/i.test(name)) return err('ชื่อ "Cloud Agent" สงวนไว้ให้ key ชั่วคราวของ Kyber Cloud');
@@ -358,7 +359,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/me/delete' && M === 'POST') { // ลบบัญชี: ต้องพิมพ์อีเมลยืนยัน
     const b = await req.json();
-    if (u.role === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
+    if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
     await creditsInit(env); await ensureImgTable(env); // ให้ตารางสิทธิ์รีเซ็ตและตารางรูปมีอยู่ก่อนลบ
     const c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
@@ -771,14 +772,16 @@ export async function oauth(req, env, url, path) {
   const cfg = { google: { id: env.GOOGLE_CLIENT_ID || g.google_client_id, secret: env.GOOGLE_CLIENT_SECRET || g.google_client_secret, auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'openid email', extra: '&prompt=select_account' },
     line: { id: env.LINE_CHANNEL_ID, secret: env.LINE_CHANNEL_SECRET, auth: 'https://access.line.me/oauth2/v2.1/authorize', token: 'https://api.line.me/oauth2/v2.1/token', scope: 'openid profile email', extra: '' } }[who];
   if (!cfg?.id) return err('ยังไม่ได้เปิดการล็อกอินแบบนี้', 404);
-  const fail = m => Response.redirect(`${base}/login?error=${encodeURIComponent(m)}`, 302);
+  let back = ''; // ล็อกอินเพื่อเข้าแอปมือถือ 2.0: จบแล้วกลับไปหน้ายืนยัน /app/auth แทน /chat · รับเฉพาะรหัสของแอป ไม่รับ URL
+  const fail = m => Response.redirect(`${base}/login?error=${encodeURIComponent(m)}${back ? '&next=' + encodeURIComponent(back) : ''}`, 302);
   if (!step) { // ไปหน้ายินยอมของผู้ให้บริการ
-    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || ''; // app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
+    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), flow = (url.searchParams.get('flow') || '').match(/^[a-f0-9]{64}_[a-f0-9]{16,64}$/)?.[0] || '', app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || ''; // app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
     return new Response(null, { status: 302, headers: { location: `${cfg.auth}?response_type=code&client_id=${encodeURIComponent(cfg.id)}&redirect_uri=${encodeURIComponent(cb)}&scope=${encodeURIComponent(cfg.scope)}&state=${state}${cfg.extra}`,
-      'set-cookie': `oauth=${state}.${ref}.${app}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+      'set-cookie': `oauth=${state}.${ref}.${app}.${flow}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
   }
   if (who === 'google' && /(?:^|;\s*)gconn=/.test(req.headers.get('cookie') || '')) return googleConnectFinish(req, env, url, base, await getUser(req, env)); // เชื่อม Google ให้ AI ใช้ (ไม่ใช่ล็อกอิน)
-  const [state, ref, app] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
+  const [state, ref, app, flow] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
+  if (/^[a-f0-9]{64}_[a-f0-9]{16,64}$/.test(flow || '')) back = '/app/auth?c=' + flow.replace('_', '&s=');
   if (!state || !same(state, url.searchParams.get('state') || '')) return fail('หมดเวลา ลองใหม่อีกครั้ง'); // กันการปลอมคำขอ
   const tr = await fetch(cfg.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: cb, client_id: cfg.id, client_secret: cfg.secret || '' }) });
@@ -791,7 +794,7 @@ export async function oauth(req, env, url, path) {
   // อีเมลจาก LINE ไม่มีสถานะ "ยืนยันแล้ว": ใช้ตั้งบัญชีใหม่ได้ แต่ห้ามใช้ผูกเข้าบัญชีเดิม (กันคนตั้งอีเมลคนอื่นใน LINE แล้วยึดบัญชี)
   const col = who === 'google' ? 'google_id' : 'line_id', email = info.email && (who === 'line' || info.email_verified) ? String(info.email).toLowerCase() : null, verified = who === 'google' && !!email;
   let u = await env.DB.prepare(`SELECT * FROM users WHERE ${col}=?`).bind(info.sub).first();
-  const cur = !u && who === 'line' && await getUser(req, env).catch(() => null); // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
+  let cur = !u && !back && who === 'line' && await getUser(req, env).catch(() => null); if (cur?.fromApp) cur = null; // หน้าเว็บในแอปเพิ่มทางล็อกอินไม่ได้ // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
   if (cur && !cur[col] && !cur.banned) { await env.DB.prepare(`UPDATE users SET ${col}=? WHERE id=?`).bind(info.sub, cur.id).run(); return Response.redirect(`${base}/account#sec-security`, 302); }
   if (!u && email) {
     const ex = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(email).first();
@@ -807,8 +810,8 @@ export async function oauth(req, env, url, path) {
   }
   if (u.banned) return fail('บัญชีนี้ถูกระงับ');
   if (app) return new Response(null, { status: 302, headers: { location: `${APP_LINK}?${u.totp_on ? 'mfa=' + await newToken(env, u.id, 'mfa', 600e3) : 't=' + await appTicket(env, u.id, app)}`, 'cache-control': 'no-store' } }); // กลับเข้าแอป: session ต้องเกิดใน WebView ของแอป ไม่ใช่ในเบราว์เซอร์
-  if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}`, 302);
-  return new Response(null, { status: 302, headers: { location: base + '/chat', 'set-cookie': await sessionCookie(env, u.id, req) } });
+  if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}${back ? '&next=' + encodeURIComponent(back) : ''}`, 302);
+  return new Response(null, { status: 302, headers: { location: base + (back || '/chat'), 'set-cookie': await sessionCookie(env, u.id, req) } });
 }
 
 // ---------- สร้างรูป (API แบบ OpenAI images) ----------

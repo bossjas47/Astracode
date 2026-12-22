@@ -25,6 +25,10 @@ import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
 import { handoff, moveSite } from './move.js';
+import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
+// สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, 2FA, API key, webhook, แจ้งเตือนเบราว์เซอร์) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
+// LINE กันไว้ใน oauth() และตั๋วย้ายโดเมนใน move.js · เพิ่มทางใหม่ที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ต้องเพิ่มที่นี่
+const OUTLIVES = /^\/api\/(passkey\/|2fa\/|setup-cmd$|keys$|push\/sub$|dex\/\d+\/(hook|subscriptions)(\/|$))/;
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
 const pubCache = new Map();
@@ -107,6 +111,7 @@ export default {
     if (path === '/dex/gallery' && M === 'GET') { await ensureCols(env); return secure(await dexGallery(env, url)); }
     if (path === '/sites/report' && M === 'GET') return secure(reportPage(url));
     if (path === '/handoff' && M === 'GET') return secure(await handoff(req, env, url)); // ย้ายโดเมน: รับตั๋วล็อกอินจากโดเมนเดิม
+    if (path === '/.well-known/assetlinks.json' && (M === 'GET' || M === 'HEAD')) return secure(assetLinks()); // Android ตรวจว่าลิงก์ /app/return เป็นของแอปที่เซ็นด้วยกุญแจเรา
     if ((r = await moveSite(req, env, url, path, M, getUser))) return r; // ย้ายโดเมน: หน้าเว็บที่โดเมนเดิมพาไปโดเมนใหม่ (ไม่แตะ /api /v1)
     // Cloudflare อาจ redirect /preview.html → /preview จึงรับทั้งสองแบบ
     if (path === '/preview' || path === '/preview.html' || path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path === '/pyworker.js' ? path : '/preview.html');
@@ -254,7 +259,7 @@ export async function route(req, env, ctx, url, path, M) {
     if (b?.msg) await event(env, 'client', null, `${s(b.page).slice(0, 80)} · ${s(b.msg)} @ ${s(b.src).slice(0, 160)} · ${s(req.headers.get('user-agent')).slice(0, 90)}`);
     return new Response(null, { status: 204 });
   }
-  if (path.startsWith('/api/') && !/(?:^|;\s*)sid=/.test(req.headers.get('cookie') || '') && burstHit('anon:' + ip(req, env), 240, 60e3)) return err('ส่งคำขอถี่เกินไป รอสักครู่', 429);
+  if (path.startsWith('/api/') && !/(?:^|;\s*)sid=/.test(req.headers.get('cookie') || '') && !/^Bearer kya_/.test(req.headers.get('authorization') || '') && burstHit('anon:' + ip(req, env), 240, 60e3)) return err('ส่งคำขอถี่เกินไป รอสักครู่', 429);
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
         const s = await getSettings(env, ['opendex', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
@@ -302,6 +307,7 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path.startsWith('/api/passkey/login')) { const pr = await passkeyPublic(req, env, path); if (pr) return pr; }
       if (path === '/api/auth' && M === 'POST') return await emailAuth(req, env);
+      if (path === '/api/app/session' && M === 'POST') return await appSession(req, env); // แอปมือถือ: แลกตั๋วเป็นโทเคน
       if ((path === '/api/pricing' || path === '/api/plans' || path === '/api/status') && M === 'GET') { const ttl = path === '/api/status' ? 300 : 30; // /api/status สแกน usage 30 วัน (ราว 10 วิบน production) จึงเก็บ 5 นาที
         // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
         const hit = pubCache.get(path);
@@ -317,6 +323,8 @@ export async function route(req, env, ctx, url, path, M) {
       const [u, maint] = await Promise.all([getUser(req, env), getSetting(env, 'maintenance')]); // อ่านพร้อมกัน: ประหยัดหนึ่งรอบไป-กลับทุกคำขอ
       if (!u || u.banned) return err('กรุณาเข้าสู่ระบบ', 401);
       if (u.role !== 'admin' && !['/api/me', '/api/logout'].includes(path) && maint === '1') return json({ error: 'ระบบปิดปรับปรุงชั่วคราว', maintenance: true }, 503);
+      if (u.fromApp && M !== 'GET' && OUTLIVES.test(path)) return json({ error: 'เพื่อความปลอดภัย ทำรายการนี้ในเบราว์เซอร์ที่ kyber.hypatir.dev', code: 'use_browser' }, 403);
+      const ap = await appApi(req, env, u, path, M, url); if (ap) return ap;
       const extra = await userRoutes(req, env, ctx, url, path, M, u); if (extra) return extra;
       const art = await artApi(req, env, u, path, M, url); if (art) return art;
       const st = await sitesApi(req, env, u, path, M, url); if (st) return st;
@@ -356,14 +364,14 @@ export async function route(req, env, ctx, url, path, M) {
         return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="kyber-usage-${days}d.csv"` } });
       }
       if (path === '/api/sessions') { // อุปกรณ์ที่ล็อกอินอยู่: ดูรายการ / ออกจากระบบเครื่องอื่นทั้งหมด
-        if (M === 'GET') return json((await env.DB.prepare('SELECT token,created_at,ua,ip,expires FROM sessions WHERE user_id=? AND expires>? ORDER BY created_at DESC').bind(u.id, Date.now()).all()).results.map(x => ({ id: x.token.slice(0, 16), created_at: x.created_at, ua: x.ua || '', ip: x.ip || '', current: x.token === u.sid })));
-        if (M === 'DELETE') { await env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').bind(u.id, u.sid).run(); ctx.waitUntil(mail(env, u.email, 'Kyber: ออกจากระบบเครื่องอื่นแล้ว', mailBox('ออกจากระบบเครื่องอื่นแล้ว', 'มีการสั่งออกจากระบบทุกเครื่องยกเว้นเครื่องที่ใช้อยู่ ถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านทันที'))); return json({ ok: true }); }
+        if (M === 'GET') return json(await sessionList(env, u));
+        if (M === 'DELETE') { await sessionDrop(env, u); ctx.waitUntil(mail(env, u.email, 'Kyber: ออกจากระบบเครื่องอื่นแล้ว', mailBox('ออกจากระบบเครื่องอื่นแล้ว', 'มีการสั่งออกจากระบบทุกเครื่องยกเว้นเครื่องที่ใช้อยู่ ถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านทันที'))); return json({ ok: true }); }
       }
       if ((r = path.match(/^\/api\/sessions\/([a-f0-9]{16})$/)) && M === 'DELETE') {
-        await env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND substr(token,1,16)=? AND token<>?').bind(u.id, r[1], u.sid).run(); return json({ ok: true });
+        await sessionDrop(env, u, r[1]); return json({ ok: true });
       }
       if (path === '/api/logout' && M === 'POST') { // POST เท่านั้น: GET ถูกเว็บอื่นสั่งให้ออกจากระบบได้ (คุกกี้ Lax ติดไปกับลิงก์)
-        await env.DB.prepare('DELETE FROM sessions WHERE token=?').bind(u.sid).run();
+        await sessionEnd(env, u);
         return json({ ok: true }, 200, { 'set-cookie': 'sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       }
       if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)

@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id INTEGER NOT NULL,
   expires INTEGER NOT NULL,
   created_at INTEGER, ua TEXT, ip TEXT,     -- อุปกรณ์ที่ล็อกอิน (ip เป็นแบบหยาบ)
-  admin_ok INTEGER                          -- เวลาหมดอายุของการปลดล็อกรหัสผ่านชั้นที่สองของหลังบ้าน
+  admin_ok INTEGER,                         -- เวลาหมดอายุของการปลดล็อกรหัสผ่านชั้นที่สองของหลังบ้าน
+  app INTEGER,                              -- 1 = แอปมือถือ (Authorization: Bearer kya_… · อายุนับใหม่เมื่อใช้งาน)
+  parent TEXT                               -- session ของหน้าเว็บที่เปิดในแอป: token ของ session แอปที่เปิด (ยกเลิกแอป = หายไปด้วย)
 );
 
 CREATE TABLE IF NOT EXISTS plans (
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS chats (
   , instructions TEXT                       -- คำสั่งเฉพาะแชตนี้
   , team_shared INTEGER                     -- 1 = เจ้าของเปิดให้ทีมอ่าน (ต้องอยู่ใน Workspace ที่แชร์กับทีม)
   , has_code INTEGER                        -- มีบล็อกโค้ดในแชต (ทริกเกอร์ messages_has_code ตั้งให้)
+  , updated_at INTEGER                      -- เปลี่ยนล่าสุดตามนาฬิกาฐานข้อมูล (ทริกเกอร์ chats_touch*) · แอปมือถือถามเฉพาะแชตที่เปลี่ยน
 );
 CREATE INDEX IF NOT EXISTS chats_user ON chats(user_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS chats_share ON chats(share_token);

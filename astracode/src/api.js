@@ -17,6 +17,7 @@ export const INFO_PATHS = new Set(['/v1/usage', '/v1/credits', '/v1/key', '/v1/a
 export const monthKey = () => new Date(Date.now() + BKK).toISOString().slice(0, 7); // เดือนตามเวลาไทย เช่น 2026-11
 export const WALLET_SLOTS = 8;
 const slotKeys = (name, uid, n) => Array.from({ length: n }, (_, i) => name + uid + (i ? ':' + i : ''));
+const ASK_MAX = 20000; // รายละเอียดของคำขออนุญาตจาก Agent บนคอมที่มือถือเห็นได้
 // ต้นทุน input โดยประมาณของคำขอ (บาท): ตัวอักษร ÷ 4 = token แบบไม่เกินจริง (ภาษาไทย/โค้ดได้ token มากกว่านี้)
 export const estInCost = (m, b) => { const n = JSON.stringify(b?.messages ?? b?.input ?? '').length + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
@@ -123,12 +124,16 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const b = await req.json().catch(() => ({})), cid = +b.chat_id;
       if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) { lg.logged = true; return fail('ไม่พบแชต', 404); } // แชตถูกลบ: แอปคอมรุ่นเก่าส่งซ้ำทุก 3-5 วินาทีไม่เลิก ไม่ต้องลง api_log
       await ensureRemote(env);
-      const row = await env.DB.prepare('SELECT events,answer,inbox FROM agent_remote WHERE chat_id=?').bind(cid).first();
+      const row = await env.DB.prepare('SELECT events,ask,answer,inbox FROM agent_remote WHERE chat_id=?').bind(cid).first();
       const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }; // แถวเก่าที่ JSON พัง (บั๊กตัดสตริงเดิม) ไม่ทำให้แชตนี้ error ถาวร
       const ev = [...(row ? parse(row.events || '[]', []) : []), ...(Array.isArray(b.events) ? b.events.slice(0, 200) : [])].slice(-300);
       let evJson = JSON.stringify(ev); // เกิน 400KB: ทิ้งเหตุการณ์เก่าสุดทีละชุด (เดิมตัดท้ายสตริง JSON → อ่านกลับไม่ได้)
       while (evJson.length > 400000 && ev.length) { ev.splice(0, Math.max(1, Math.ceil(ev.length / 10))); evJson = JSON.stringify(ev); }
-      await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, b.ask ? JSON.stringify(b.ask).slice(0, 5000) : null, b.running ? 1 : 0, Date.now()).run();
+      const full = String(b.ask?.detail || ''), cut = full.length > ASK_MAX; // ตัดที่ข้อความ ไม่ใช่ที่ JSON (เดิมตัดท้าย JSON ที่ 5,000 ตัว: คำสั่งยาวทำให้มือถืออ่านไม่ออก เลยไม่เห็นปุ่มอนุญาต) · ตัดแล้วต้องบอก ไม่งั้นผู้ใช้อนุญาตสิ่งที่มองไม่เห็น
+      const ask = b.ask?.id ? JSON.stringify({ id: +b.ask.id, title: String(b.ask.title || '').slice(0, 300), detail: cut ? `${full.slice(0, ASK_MAX)}\n… ยังมีอีก ${full.length - ASK_MAX} ตัวอักษร ดูทั้งหมดที่คอม` : full, allowAll: !!b.ask.allowAll && !cut, ...(cut ? { cut: true } : {}) }) : null;
+      await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, ask, b.running ? 1 : 0, Date.now()).run();
+      // คำถามใหม่: บอกแอปมือถือครั้งเดียว · แอปคอมส่งคำถามเดิมซ้ำทุก 3 วินาที และส่งมาอีกครั้งหลังตอบแล้ว จึงจำด้วยเนื้อหา
+      if (ask && row?.ask !== ask && !await limited(env, `askpush:${cid}:${(await sha(ask)).slice(0, 16)}`, 1, 3600e3)) ctx.waitUntil(import('./push.js').then(p => p.pushApp(env, k.id, { kind: 'needs_you', chat_id: cid, url: '/chat?id=' + cid, en: ['Your computer needs your OK', 'The Agent is waiting. Tap to see what it wants to do'], th: ['คอมของคุณรอให้อนุญาต', 'Agent รออยู่ แตะดูว่าจะทำอะไร'] })));
       return out({ answer: row?.answer ? parse(row.answer, null) : null, inbox: row?.inbox ? parse(row.inbox, []) : [] });
     }
     // แอปบนคอม: Agent ทำงานเสร็จ/หยุด → แจ้งเตือนเข้ามือถือ (Web Push ของบัญชีนี้ ทุกเครื่องที่เปิดแจ้งเตือนไว้) · แตะแล้วเปิดแชตนั้น
@@ -137,7 +142,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (await limited(env, 'anotify:' + k.id, 30, 3600e3)) return out({ ok: false, sent: 0 });
       if (cid && !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
       const { sendPush } = await import('./push.js');
-      const sent = await sendPush(env, k.id, { title: String(b.ok === false ? 'Agent บนคอมหยุดก่อนเสร็จ' : 'Agent บนคอมทำงานเสร็จแล้ว').slice(0, 80), body: String(b.body || '').replace(/\s+/g, ' ').slice(0, 200), url: cid ? '/chat?id=' + cid : '/chat' });
+      const sent = await sendPush(env, k.id, { title: String(b.ok === false ? 'Agent บนคอมหยุดก่อนเสร็จ' : 'Agent บนคอมทำงานเสร็จแล้ว').slice(0, 80), body: String(b.body || '').replace(/\s+/g, ' ').slice(0, 200), url: cid ? '/chat?id=' + cid : '/chat', kind: 'job_done', chat_id: cid || undefined });
       return out({ ok: true, sent });
     }
     // สถิติ Agent ในแอป Desktop (ไม่มีเนื้อหางาน): สำเร็จไหม กี่รอบ ใช้เงินเท่าไร → หลังบ้านเลือกโมเดลเริ่มต้นจากข้อมูลจริง

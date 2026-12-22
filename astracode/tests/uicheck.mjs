@@ -13,7 +13,7 @@ import { makeEnv, addModel, addPlan } from './helpers.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), pub = join(root, 'public'), outDir = process.env.UICHECK_OUT || join(root, 'tests', 'uicheck-out');
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req('playwright-core'); }
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/json' };
-const asset = p => { let f = join(pub, p); if (!existsSync(f) || p.endsWith('/')) f = join(pub, (p.replace(/^\//, '').split('/')[0] || 'index') + '.html'); if (!existsSync(f)) f = join(pub, 'index.html'); return new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'text/html' } }); };
+const asset = p => { let f = join(pub, p); if (!extname(p) && existsSync(f + '.html')) f += '.html'; if (!existsSync(f) || p.endsWith('/')) f = join(pub, (p.replace(/^\//, '').split('/')[0] || 'index') + '.html'); if (!existsSync(f)) f = join(pub, 'index.html'); return new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'text/html' } }); };
 
 // ---- ข้อมูลตัวอย่าง: ผู้ใช้แพลน Pro + งาน Harness ที่เสร็จแล้ว + แชตที่มีโค้ด ----
 const t = await makeEnv({ K: 'k' });
@@ -74,7 +74,7 @@ const srv = createServer(async (rq, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')[1];
 
-const PAGES = process.env.SHOTS_ONLY ? [process.env.SHOTS_ONLY.replace('PROJ', proj)] : [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/arena', '/pricing', '/status', '/recap', '/support', '/kyber25', '/kyber35', '/'];
+const PAGES = process.env.SHOTS_ONLY ? [process.env.SHOTS_ONLY.replace('PROJ', proj)] : [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), `/app/auth?c=${'ab'.repeat(32)}&s=${'cd'.repeat(16)}`, '/app/return', '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/arena', '/pricing', '/status', '/recap', '/support', '/kyber25', '/kyber35', '/'];
 const THEMES = process.env.SHOTS_THEME ? [process.env.SHOTS_THEME] : ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: +process.env.SHOTS_PW || 390, height: 844 }]];
 
 // ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)

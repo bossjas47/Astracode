@@ -1,0 +1,51 @@
+import { existsSync } from 'node:fs';
+import type { ExpoConfig } from 'expo/config';
+
+const HOST = 'kyber.hypatir.dev';
+const INK = '#0e1116', PAPER = '#fdfcf9', DARK = '#171817';
+
+// เลขรอบของ workflow app.yml · บวก 10000 ให้สูงกว่าแอปเดิม (mobile/) เสมอ จึงติดตั้งทับได้
+const build = Number(process.env.APP_BUILD) || 0;
+// ไฟล์นี้มาจาก secret ใน CI เท่านั้น ไม่มี = build ได้ แต่ไม่มีแจ้งเตือน
+const google = './google-services.json';
+
+const config: ExpoConfig = {
+  name: 'Kyber',
+  slug: 'kyber',
+  version: '2.0.0',
+  scheme: 'dev.hypatir.kyber',
+  orientation: 'default',
+  userInterfaceStyle: 'automatic',
+  icon: './assets/icon.png',
+  backgroundColor: PAPER,
+  android: {
+    package: 'dev.hypatir.kyber',
+    versionCode: 10000 + build,
+    allowBackup: false, // แชตและโทเคนต้องไม่ขึ้นข้อมูลสำรองของ Google
+    predictiveBackGestureEnabled: false,
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'], // เลือกไฟล์ผ่านตัวเลือกของระบบ ไม่ต้องขอสิทธิ์
+    adaptiveIcon: { backgroundColor: INK, foregroundImage: './assets/adaptive-foreground.png', monochromeImage: './assets/adaptive-monochrome.png' },
+    ...(existsSync(google) ? { googleServicesFile: google } : {}),
+    // ตั๋วล็อกอินกลับเข้าแอปทาง App Links เท่านั้น (ผูกกับลายเซ็นแอปผ่าน /.well-known/assetlinks.json) ห้ามรับทาง scheme
+    intentFilters: [{ action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: HOST, path: '/app/return' }], category: ['BROWSABLE', 'DEFAULT'] }],
+  },
+  ios: {
+    bundleIdentifier: 'dev.hypatir.kyber',
+    supportsTablet: true,
+    config: { usesNonExemptEncryption: false },
+  },
+  plugins: [
+    'expo-router',
+    ['expo-splash-screen', { backgroundColor: PAPER, image: './assets/splash-icon.png', imageWidth: 160, dark: { backgroundColor: DARK, image: './assets/splash-icon-dark.png' } }],
+    'expo-secure-store',
+    'expo-sqlite',
+    ['expo-notifications', { icon: './assets/notification.png', color: '#c3441e' }],
+    ['expo-local-authentication', { faceIDPermission: 'Unlock Kyber with Face ID.' }],
+    ['expo-speech-recognition', { microphonePermission: 'Kyber uses the microphone when you dictate a message.', speechRecognitionPermission: 'Kyber turns your speech into text when you dictate a message.' }],
+    ['expo-share-intent', { androidIntentFilters: ['text/*', 'image/*', '*/*'], androidMultiIntentFilters: ['image/*', '*/*'], iosActivationRules: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1, NSExtensionActivationSupportsImageWithMaxCount: 4, NSExtensionActivationSupportsFileWithMaxCount: 4 } }],
+    'expo-font',
+    'expo-web-browser',
+  ],
+};
+
+export default config;

@@ -35,6 +35,8 @@
 - push ที่ `main` และแตะ `astracode/**` = deploy ผ่าน `.github/workflows/deploy.yml` ราว 8–9 นาที แก้ `container/` ราว 25–30 นาที และ Kyber Cloud ตอบ 503 ช่วงสั้น ๆ
 - ตรวจว่าขึ้นแล้ว: `GET /api/version` ต้องตรง commit บน `main` ถ้า workflow พังให้แก้จนผ่าน
 - push ที่แตะ `desktop/` ออก GitHub release ของแอปคอมอัตโนมัติ บอกเจ้าของทุกครั้ง
+- push ที่แตะ `mobile/` เข้า `main` ปล่อยแอป Android ตัวเดิมให้ลูกค้าทันที
+- `app/`: `npm run typecheck` และ `npm test` · push ที่แตะโฟลเดอร์นี้ (ทุกสาขา `claude/**` และ `main`) สั่ง `app.yml` ให้สร้าง APK, build iOS Simulator และบนสาขางานวัดบน emulator ผลอยู่ใน artifact ไม่ปล่อยให้ใคร
 - คอลัมน์ใหม่ที่ทุกคำขอต้องใช้ (เช่นตาราง `usage`) เพิ่มใน D1 ก่อน deploy โค้ดเก่าไม่พังเพราะคอลัมน์เกิน
 - push ถูกปฏิเสธ: `git fetch` แล้ว `git merge --no-edit` ห้าม rebase และ force-push
 
@@ -68,8 +70,9 @@ Worker       src/worker.js (router, CSP, cron)
 | ไฟล์ เอกสาร ประชุม | `files.js`, `canvas.js`, `meetings.js` | `chat.js`, `canvas.js`, `pages.js` |
 | หลังบ้าน ต้นทุน | `admin.js`, `runway.js`, `funds.js`, `supply.js`, `modelpnl.js`, `toolcost.js` | `admin.js` |
 | งานตามเวลา | `jobs.js`, `schedules.js`, `push.js` | |
+| แอปมือถือ 2.0 | `appapi.js` (โทเคน ตั๋วล็อกอิน ซิงก์แชต กล่องรวม), `push.js` (แจ้งเตือนตามชนิด), `ChatRun` ใน `jobs.js` (ต่อสตรีม) | `/app/auth`, `/app/return` ใน `app.js` |
 
-แอปคอม `desktop/` (Electron) · แอปมือถือ `mobile/` (WebView ของเว็บจริง) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
+แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript ยังไม่ปล่อย) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
 แผนแอปมือถือ 2.0 (ทำก่อน): `docs/APP-PLAN.md` · แผนแอปคอม 1.0: `docs/DESKTOP-PLAN.md` · แผน API 2.0: `docs/API-PLAN.md`
 
@@ -82,6 +85,10 @@ Worker       src/worker.js (router, CSP, cron)
 - **ภาษา:** ป้ายหน้าลูกค้าเป็นอังกฤษ ข้อความใหม่เขียนสองภาษาด้วย `L4(th, en)` ของเดิมอยู่ในพจนานุกรม `i18n-en.js` เช็กคำที่ขาดด้วย `window.i18nMissing()` · placeholder ช่องแชตเป็นไทย มีเทสต์บังคับ
 - **แถบสั่งงานของแอปคอม:** ต้องไม่ติดในภาพจอ (สั่งซ้ำทุกครั้งที่แสดง) · คืนโฟกัสให้โปรแกรมเดิมหลัง `setFocusable(false)` เสมอ · บังปุ่มที่ AI จะกดต้องหลบ (`dodge`) · ทดสอบได้เฉพาะ Windows จริง: workflow `desktop-win-test.yml` รันเองเมื่อ push ที่แตะ `desktop/` บนสาขางาน ใส่ `[live]` ในข้อความ commit = งานจริงกับโมเดลจริง (มีค่าใช้จ่าย ต้องขออนุญาตก่อน) `[film]` = เทียบกับรุ่นบน `main` พร้อมอัดหน้าจอ
 - **ดีไซน์:** `/pricing` และ `/plans` เป็น 4.0 ตาม mockup ที่เจ้าของอนุมัติแล้ว อย่ารื้อโครงโดยไม่ถาม · รายชื่อหน้า 4.0 อยู่ที่ `K4_PAGES` ใน `app.js` ต้องตรงกับ `data-page` ใน `style.css` · `public/showcase/*.txt` เป็นผลงานดิบของโมเดล ห้ามแก้
+- **แอปมือถือ 2.0:**
+  - โทเคน `kya_…` อยู่ในตาราง `sessions` เดียวกับเว็บ (`app=1`) หน้าเว็บที่เปิดในแอปเป็น session ลูก (`parent`) ยกเลิกแอปแล้วหน้าเว็บและแจ้งเตือนของเครื่องนั้นหยุดด้วย · ทั้งสองแบบไม่มีสิทธิ์แอดมิน และสร้างสิ่งที่ใช้ต่อได้หลังถูกยกเลิกไม่ได้ เพิ่มเส้นทางที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ใส่ใน `OUTLIVES` (`worker.js`)
+  - ตั๋วล็อกอินออกได้ทางเดียวคือปุ่มยืนยันบน `/app/auth` และกลับเข้าแอปทาง App Links เท่านั้น ห้ามเพิ่มทางลัด
+  - `chats.updated_at` มาจากทริกเกอร์ในฐานข้อมูล โค้ดไม่ต้องเขียนเอง
 - **แชตทำต่อเบื้องหลัง:** คำตอบวิ่งใน Durable Object ค่าที่ `runChat` ต้องใช้ต้องอยู่ใน `J` · `resume` ใช้เมื่อเน็ตหลุดเท่านั้น รอบที่จบด้วย error ต้อง `regenerate`
 - **OpenDex:**
   - Dex แบบ apps ทำงานเมื่อสั่ง จะตรวจเองเมื่อเปิด "Check on its own" ใน Studio หรือเป็น Inbox/มี Focus และเชื่อมแอปแล้ว

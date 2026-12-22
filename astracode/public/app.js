@@ -868,9 +868,48 @@ async function landing() {
   if (!me && $('#homeAuth')) auth($('#homeAuth')); // ยังไม่ล็อกอิน: ฟอร์มเข้าสู่ระบบ/สมัครอยู่บนหน้าแรกเลย
 }
 
+// ---------- เข้าแอปมือถือ 2.0 (/app/auth?c=…&s=… เปิดจากแอป) ----------
+// ล็อกอินบนหน้านี้ได้ทุกวิธี แล้วต้องกดยืนยันเองทุกครั้ง: เปิดลิงก์เฉย ๆ ต้องไม่ได้อะไรกลับไป เพราะแอปอื่นในเครื่องก็เปิดลิงก์นี้ด้วยรหัสของตัวเองได้
+const APP_AUTH = /^\/app\/auth\?c=([a-f0-9]{64})&s=([a-f0-9]{16,64})$/;
+const APP_LOGO = '<div class="k4m-app-logo"><img src="/icon.svg" alt="" width="36" height="36">Kyber</div>';
+const appCard = (title, lead, body = '') => page(`<div class="auth wrap k4-auth k4m k4m-auth k4m-app"><div class="k4-auth-t">${APP_LOGO}<h1>${title}</h1><p class="k4-lead">${lead}</p></div><div class="k4-abox">${body}</div></div>`);
+function appAuth() {
+  const here = location.pathname + location.search, m = APP_AUTH.exec(here);
+  if (!m) return appCard(L4('เปิดหน้านี้จากแอป', 'Open this from the app'), L4('ลิงก์นี้ไม่ครบ กลับไปที่แอป Kyber แล้วกดล็อกอินอีกครั้ง', 'This link is not complete. Go back to the Kyber app and tap Log in again.'));
+  if (!me) return auth();
+  const draw = (msg = '') => {
+    appCard(L4('เข้าแอป Kyber', 'Log in to the app'), L4(`แอปในเครื่องนี้จะใช้บัญชี <b>${esc(me.email)}</b>`, `The app on this phone will use <b>${esc(me.email)}</b>`),
+      `<ul class="k4m-app-list"><li>${L4('อ่านและส่งแชต ใช้แพลนและ Wallet ของบัญชีนี้ได้', 'It can read and send your chats, and use your plan and Wallet.')}</li><li>${L4('ยกเลิกได้ทุกเมื่อที่หน้าบัญชี หัวข้ออุปกรณ์', 'You can log it out any time in My account, under devices.')}</li></ul>
+      <p class="k4m-app-warn">${L4('ถ้าไม่ได้เพิ่งกดล็อกอินในแอป Kyber เอง ให้กดยกเลิก', 'If you did not just tap Log in inside the Kyber app, choose Cancel.')}</p>
+      <div class="err" id="e" role="alert">${esc(msg)}</div><button type="button" class="btn blue k4-pri" id="appok">${L4('ใช้บัญชีนี้ในแอป', 'Use this account')}</button><button type="button" class="btn out" id="appno">${L4('ยกเลิก', 'Cancel')}</button>
+      <button type="button" class="k4m-app-other" id="appsw">${L4('ใช้บัญชีอื่น', 'Use another account')}</button>`);
+    $('#appno').onclick = () => appCard(L4('ยกเลิกแล้ว', 'Cancelled'), L4('แอปไม่ได้สิทธิ์ใด ๆ ปิดหน้านี้ได้เลย', 'The app did not get access. You can close this page.'));
+    $('#appsw').onclick = async e => { e.currentTarget.disabled = true; await api('/logout', { method: 'POST' }).catch(() => {}); me = null; kcClear(); auth(); };
+    $('#appok').onclick = async e => {
+      const b = e.currentTarget; b.disabled = true; b.classList.add('loading'); $('#e').textContent = '';
+      try {
+        const r = await api('/app/confirm', { method: 'POST', body: { c: m[1], s: m[2] } });
+        // App Links: Android ส่งต่อให้แอปที่ลายเซ็นตรงเท่านั้น · ไม่มีแอป = เปิดหน้า /app/return · เบราว์เซอร์ยอมเปิดแอปเฉพาะหลังการกดไม่กี่วินาที เน็ตช้าจึงต้องให้กดเปิดเอง (ลิงก์เดิม ใช้ได้ 2 นาที)
+        const open = (title, lead) => appCard(title, lead, `<a class="btn blue k4-pri" id="appgo" href="${esc(r.url)}">${L4('เปิดแอป Kyber', 'Open the Kyber app')}</a>`);
+        if (navigator.userActivation?.isActive === false) return open(L4('พร้อมแล้ว', 'You are all set'), L4('กดเพื่อกลับเข้าแอป', 'Tap to go back to the app.'));
+        location.href = r.url;
+        setTimeout(() => { if (document.body.contains(b)) open(L4('กำลังเปิดแอป', 'Opening the app'), L4('ถ้าแอปเปิดแล้ว ปิดหน้านี้ได้เลย ถ้ายังไม่เปิด กดปุ่มนี้', 'If the app is open, you can close this page. If not, tap the button.')); }, 2500);
+      } catch (x) { if (!me) return auth(); b.disabled = false; b.classList.remove('loading'); $('#e').textContent = x.message; }
+    };
+  };
+  draw();
+}
+// เครื่องไม่ส่งลิงก์ให้แอป (ยังไม่ได้ติดตั้ง หรือปิดการเปิดลิงก์ด้วยแอปไว้): บอกวิธีแก้ ไม่ส่งตั๋วทางอื่น · ลบตั๋วออกจากแถบที่อยู่และประวัติทันที
+function appReturn() {
+  history.replaceState(null, '', '/app/return');
+  appCard(L4('กลับไปที่แอป', 'Go back to the app'), L4('แอปไม่ได้เปิดขึ้นมาเอง', 'The app did not open by itself.'),
+    `<ol class="k4m-app-list"><li>${L4('เปิดแอป Kyber แล้วกดล็อกอินอีกครั้ง', 'Open the Kyber app and tap Log in again.')}</li><li>${L4('ถ้ายังกลับมาหน้านี้ ไปที่ การตั้งค่า › แอป › Kyber › เปิดโดยค่าเริ่มต้น แล้วเปิด "เปิดลิงก์ที่รองรับ"', 'If you land here again, open Settings › Apps › Kyber › Open by default, and turn on Open supported links.')}</li></ol>`);
+}
+
 // ---------- เข้าสู่ระบบ / สมัคร / ลืมรหัส / 2FA ----------
 function auth(host = null) { // host = วางฟอร์มในหน้าอื่น (หน้าแรก) · ไม่ส่ง = หน้า /login เต็มหน้า
-  const q = qs();
+  const q = qs(), appBack = host ? '' : [location.pathname + location.search, q.get('next') || ''].find(x => APP_AUTH.test(x)) || ''; // มาจากแอปมือถือ: ล็อกอินเสร็จกลับไปหน้ายืนยัน
+  const social = w => { const p = new URLSearchParams({ ...(ref ? { ref } : {}), ...(appBack ? { flow: APP_AUTH.exec(appBack).slice(1).join('_') } : {}) }).toString(); return `/api/oauth/${w}${p ? '?' + p : ''}`; }; // flow: Google/LINE กลับมาหน้ายืนยันเอง
   if (q.get('ref')) localStorage.setItem('ref', q.get('ref'));
   const ref = localStorage.getItem('ref') || '';
   // mfa = Google/LINE ล็อกอินแล้วรอรหัส 2FA, code = อีเมลล็อกอินแล้วรอรหัส 2FA, verify = รอยืนยันอีเมล · Worker คุยกับ Firebase ให้ เบราว์เซอร์ไม่ต้องต่อ Google
@@ -890,8 +929,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   const title = { login: 'เข้าสู่ระบบ', register: 'สมัครสมาชิก', forgot: 'ลืมรหัสผ่าน', verify: 'ยืนยันอีเมล', code: 'ยืนยันตัวตน 2 ขั้น', mfa: 'ยืนยันตัวตน 2 ขั้น' };
   const btn = { login: 'Log in', register: 'Sign up', forgot: 'Send link', verify: 'Verified, log in', code: 'Confirm', mfa: 'Confirm' };
   // ล็อกอินด้วย Google/LINE กลับมาที่ /chat เสมอ: จำปลายทางไว้ให้ chatView พาไปต่อ (เช่นลิงก์ต่ออายุจากอีเมลที่เปิดตอนยังไม่ได้ล็อกอิน)
-  try { q.get('next') ? sessionStorage.setItem('next', q.get('next')) : sessionStorage.removeItem('next'); } catch {}
-  const done = async () => { localStorage.removeItem('ref'); try { sessionStorage.removeItem('next'); } catch {} await loadMe(); go(safeNext(q.get('next'))); };
+  try { q.get('next') && !appBack ? sessionStorage.setItem('next', q.get('next')) : sessionStorage.removeItem('next'); } catch {}
+  const done = async () => { localStorage.removeItem('ref'); try { sessionStorage.removeItem('next'); } catch {} await loadMe(); if (appBack && location.pathname === '/app/auth') return appAuth(); go(safeNext(q.get('next'))); };
   const send = async (action, code) => {
     const r = await api('/auth', { method: 'POST', body: { ...cred, action, ref, code, cf: cfToken() } }).catch(x => { if (x.data?.need2fa) return { need2fa: true }; throw x; });
     if (r.verify) { if (action === 'check') throw new Error('ยังไม่ได้ยืนยัน กดลิงก์ในอีเมลก่อน'); mode = 'verify'; msg = ''; return draw(); }
@@ -900,17 +939,17 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth'}">${host || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed for the free plan', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t"><h1>${!host && mode === 'login' ? 'Welcome back' : !host && mode === 'register' ? 'Create your account' : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${mode === 'login' ? 'Log in to pick up where you left off.' : mode === 'register' ? 'Start on the free plan. No card needed.' : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed for the free plan', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? 'Welcome back' : !host && mode === 'register' ? 'Create your account' : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? 'Log in to pick up where you left off.' : mode === 'register' ? 'Start on the free plan. No card needed.' : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
       <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Log in</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">Sign up</button></div>` : ''}
-      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="/api/oauth/google${ref ? '?ref=' + encodeURIComponent(ref) : ''}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
-        ${site.line ? `<a class="btn out line" href="/api/oauth/line${ref ? '?ref=' + encodeURIComponent(ref) : ''}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
+      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
+        ${site.line ? `<a class="btn out line" href="${social('line')}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
       ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}${host ? '' : ' ' + k4i('arrow')}</button>
       ${mode === 'verify' ? '<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn out sm" id="resend">Resend link</button><a href="#" data-m="login">ใช้อีเมลอื่น</a></div>' : ''}
       ${mode === 'login' && window.PublicKeyCredential ? '<button type="button" class="k4-pk" id="pkl"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2.5 20a6.5 6.5 0 0 1 10.2-5.3M17.5 12.5a2.5 2.5 0 1 1 1.6 2.3V17l-1 1 1 1-1.6 1.6-1.4-1.4v-4.4a2.5 2.5 0 0 1 1.4-2.3Z"/></svg>Log in with a Passkey</button>' : ''}
       ${!tabs && mode !== 'verify' ? '<p style="text-align:center;margin:12px 0 0"><a href="#" data-m="login">กลับไปเข้าสู่ระบบ</a></p>' : ''}
       ${mode === 'register' ? '' : '<p class="muted" style="text-align:center;margin:12px 0 0">การใช้งานถือว่ายอมรับ<a href="/terms">เงื่อนไขและนโยบายความเป็นส่วนตัว</a></p>'}</form></div></div>`;
-    if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else pubPage('/login', html);
+    if (host) { if (!document.body.contains(host)) return; host.innerHTML = html; } else if (appBack) page(html); else pubPage('/login', html); // เปิดจากแอป: ไม่มีเมนูเว็บและการ์ดแนะนำ
     (host || app).querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.preventDefault(); mode = b.dataset.m; msg = ''; draw(); });
     if (site.turnstile && $('#cft')) { // กันบอท (เปิดเมื่อแอดมินตั้ง Turnstile)
       const go = () => window.turnstile.render('#cft', { sitekey: site.turnstile, theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' });
@@ -1927,7 +1966,7 @@ function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p;
 const PAGES = {
   notfound: async () => { await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div></section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); },
   home: () => landing(),
-  login: () => me ? go(safeNext(qs().get('next'))) : k4Need().then(() => auth()),
+  login: () => curl().pathname === '/app/return' ? k4Need().then(appReturn) : curl().pathname === '/app/auth' ? k4Need().then(appAuth) : me ? go(safeNext(qs().get('next'))) : k4Need().then(() => auth()), // /app/auth และ /app/return ใช้หน้าตาเดียวกับ /login (data-page เดียวกัน)
   terms, // plans / pricing ลงทะเบียนใน shop.js
   share: async () => {
     const tok = qs().get('t'), tc = +qs().get('team'); // ?team=<id> = แชตที่เพื่อนร่วมทีมเปิดให้อ่าน (ต้องล็อกอินและอยู่ทีมเดียวกัน)
@@ -2025,7 +2064,8 @@ function whatsNew() {
   dlg.addEventListener('close', () => { try { localStorage.setItem('kyberWhatsNew', K4_WN); } catch { /* ไม่มีที่เก็บ */ } host.remove(); });
   show(0); dlg.showModal(); q('[data-wn-next]').focus();
 }
-function banner() { trialStrip(); renewStrip(); promoStrip(); popupNote(); whatsNew(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
+  trialStrip(); renewStrip(); promoStrip(); popupNote(); whatsNew(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;

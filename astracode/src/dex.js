@@ -824,6 +824,18 @@ async function approvalsOf(env, u, card) { // สถานะจริงขอ�
   const out = []; for (const i of list) { const v = await approvalOne(env, u, i); if (v) out.push(v); } // ทีละใบ: ใบที่ปิดแล้วอาจเดินงานต่อ (stepUpdate) ห้ามชนกัน
   return out;
 }
+// สิ่งที่รอผู้ใช้ตัดสินใน OpenDex สำหรับกล่องรวมของแอปมือถือ (appapi.js): การ์ดอนุมัติ แผนที่รอเริ่ม และงานที่หยุดเพราะครบงบ
+export async function waitingOf(env, u) {
+  const DB = env.DB, none = { approvals: [], jobs: [] };
+  if (!await DB.prepare('SELECT 1 FROM dexes WHERE user_id=? LIMIT 1').bind(u.id).first().catch(() => null)) return none; // คนส่วนใหญ่ไม่มี Dex: จบในคำถามเดียว
+  await ensureCreative(env);
+  if (!await dexAllowed(env, u, await planOf(env, u))) return none;
+  const approvals = await approvalsOf(env, u); // ปิดใบที่หมดอายุหรือตัดสินไปแล้วให้ด้วย เหมือนตอนเปิดหน้า /dex
+  const [dexes, jobs] = await Promise.all([DB.prepare('SELECT id, name FROM dexes WHERE user_id=?').bind(u.id).all(),
+    DB.prepare("SELECT id, lead_id, thread, title, status, created_at FROM dex_jobs WHERE user_id=? AND (status='planned' OR (status='stopped' AND note='cap')) AND created_at>? ORDER BY id DESC LIMIT 20").bind(u.id, Date.now() - 14 * 864e5).all()]);
+  const name = new Map(dexes.results.map(d => [d.id, d.name]));
+  return { approvals: approvals.map(a => ({ ...a, dex: name.get(a.dex_id) || 'OpenDex' })), jobs: jobs.results.map(j => ({ ...j, dex: name.get(j.lead_id) || 'OpenDex' })) };
+}
 async function approvalOne(env, u, i) {
   const DB = env.DB;
     if (/^act:/.test(i.key)) { // เรียก API ภายนอกที่นำเข้า (เขียนข้อมูล)

@@ -163,7 +163,7 @@ export async function finishJob(env, id, res) {
     env.DB.prepare('UPDATE cloud_jobs SET status=?, final=?, changed=?, error=?, finished_at=? WHERE id=?').bind(res.status === 'done' && !ap.problems?.length ? 'done' : res.status === 'done' ? 'partial' : 'failed', String(res.final || '').slice(0, 20000), JSON.stringify(ap.applied || []), error ? error.slice(0, 1000) : null, Date.now(), id),
     env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(job.key_id || 0), // key ชั่วคราวของงานนี้ใช้ไม่ได้อีก
   ]);
-  try { const { sendPush } = await import('./push.js'); await sendPush(env, job.user_id, { title: 'Agent บนคลาวด์ ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว'), body: String(res.final || error || '').slice(0, 140), url: '/code?p=' + job.project_id }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
+  try { const { sendPush } = await import('./push.js'); await sendPush(env, job.user_id, { title: 'Agent บนคลาวด์ ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว'), body: String(res.final || error || '').slice(0, 140), url: '/code?p=' + job.project_id, kind: 'job_done' }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
 }
 
 // ---------- รัน Python บนคลาวด์ (แชต run_python · ปุ่มรันในหน้า Code) ----------

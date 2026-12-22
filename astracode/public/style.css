@@ -6811,6 +6811,22 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 @media (max-width: 760px) { .k4b-sum { grid-template-columns: minmax(0, 1fr); } .k4b-sum > div + div { border-left: 0; border-top: 1px solid var(--m-line); } .k4b .k4b-ctl .k4b-tabs { width: 100%; display: flex; } .k4b .k4b-ctl .k4b-tabs button { flex: 1; padding-inline: 6px; } }
 .k4.k4-bill .plan-id h3 .badge { position: static; transform: none; white-space: nowrap; }
 .k4b-sum .meter { display: block; width: 100%; }
+/* app login (app/auth.html, app/return.html): the login page's layout, one column, opened from the phone app */
+html:has(.k4m-app), body:has(.k4m-app) { background: #fdfcf9; }
+:root:not([data-theme="light"]):has(.k4m-app), :root:not([data-theme="light"]) body:has(.k4m-app) { background: #171817; }
+body:has(.k4m-app)::before { display: none !important; }
+.k4-auth.k4m-auth.k4m-app { grid-template-columns: minmax(0, 420px); grid-template-areas: "t" "f"; justify-content: center; width: calc(100% - 40px); max-width: none; margin: 0 auto; gap: 24px; padding: clamp(28px, 9vh, 96px) 0 56px; }
+.k4m-app .k4m-app-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; color: var(--porcelain); font-size: 17px; font-weight: 600; }
+.k4m-app .k4m-app-logo img { border-radius: 9px; }
+.k4m-app .k4-lead b { color: var(--porcelain); font-weight: 600; overflow-wrap: anywhere; }
+.k4m-app-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--m-line); font-size: 15.5px; line-height: 1.6; color: var(--porcelain); }
+.k4m-app-list li { padding: 14px 0; border-bottom: 1px solid var(--m-line); }
+ol.k4m-app-list { counter-reset: s; } ol.k4m-app-list li { counter-increment: s; display: grid; grid-template-columns: 1.6em 1fr; } ol.k4m-app-list li::before { content: counter(s); color: var(--ash); }
+.k4m-app-warn { margin: 16px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--ash); }
+.k4m-app .k4-abox .btn { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: 12px; } .k4m-app .k4-abox .k4-pri { margin-top: 20px; } .k4m-app form.card { padding-bottom: 0; }
+.k4m-app-other { display: block; margin: 10px auto 0; min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--m-accent); font: inherit; font-size: 15px; cursor: pointer; }
+.k4m-app-other:focus-visible { outline: 3px solid var(--m-accent); outline-offset: 3px; border-radius: 8px; }
+
 /* login (login.html): label row with Forgot password, Show button, passkey link, promo card with checklist */
 .k4-lrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .k4-lrow a { font-size: 13.5px; color: var(--ash) !important; text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; }

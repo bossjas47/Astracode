@@ -987,7 +987,7 @@ export async function chat(req, env, u, ctx) {
     if (!env.CHATRUN || !cid || !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first()) return json({ ok: true, idle: true });
     const stub = runStub(env, u.id, cid);
     if (b.stop) { await stub.fetch('https://run/stop', { method: 'POST' }); return json({ ok: true }); }
-    return runStream(stub, 0);
+    return runStream(stub, b.from, b.run); // เว็บไม่ส่ง from/run = เล่นจากต้นเหมือนเดิม
   }
   const images = Array.isArray(b.images) && !b.regenerate ? b.images.slice(0, ATT_IMGS) : [];
   if (images.some(d => typeof d !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d) || d.length > 2e6)) return err('รูปต้องเป็น jpeg/png/webp ไม่เกิน 1.5MB');
@@ -1125,7 +1125,12 @@ export async function chat(req, env, u, ctx) {
 }
 export const SSE = { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } };
 export const runStub = (env, uid, key) => env.CHATRUN.get(env.CHATRUN.idFromName('run:' + uid + ':' + key));
-export const runStream = (stub, from) => stub.fetch('https://run/stream?from=' + from).then(r => new Response(r.body, SSE));
+// from = จำนวนเหตุการณ์ที่รับครบแล้ว · run = รหัสรอบ (หัว x-kyber-run ของคำตอบก่อนหน้า) แอปมือถือใช้ต่อหลังเน็ตหลุด · ส่ง run มาแล้วไม่มีอะไรให้ต่อ = { idle: true } ให้อ่านคำตอบจากแชต
+export async function runStream(stub, from, run) {
+  const q = new URLSearchParams({ from: String(Math.max(0, Math.floor(+from) || 0)), ...(run ? { run: String(run).slice(0, 40) } : {}) }), r = await stub.fetch('https://run/stream?' + q);
+  if (run && r.headers.get('x-kyber-idle')) { await r.body?.cancel(); return json({ ok: true, idle: true }); }
+  return new Response(r.body, { headers: { ...SSE.headers, ...Object.fromEntries(['x-kyber-run', 'x-kyber-from'].map(k => [k, r.headers.get(k)]).filter(x => x[1] != null)) } });
+}
 // ตอบแชต: เรียกโมเดล ส่ง event ผ่าน send บันทึกข้อความ/ค่าใช้จ่าย แล้วปลดล็อก (st.gone = ผู้ใช้กดหยุดเอง)
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
@@ -1460,7 +1465,7 @@ export async function runChat(env, J, send, st) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
           if (meta.perm === 'ask') { // แก้/ส่งข้อมูลออกไป: ยังไม่ทำ ขึ้นปุ่มให้ผู้ใช้อนุญาตก่อน (กดแล้วหน้าเว็บส่งผลกลับมาเป็นข้อความถัดไป)
             const aid = await askApproval(env, u.id, cid, meta, args), mk = `\n\n[[approve:${aid}|${meta.server} · ${meta.name}]]\n`;
-            out += mk; await send({ t: mk }); lastKind = 't'; askStop = true; ok = true;
+            out += mk; await send({ t: mk }); lastKind = 't'; askStop = true; ok = true; st.ask = meta.server; // ChatRun: แจ้งแอปว่ารอผู้ใช้ ไม่ใช่ตอบเสร็จ
             resText = 'Not done yet: this action needs the user\'s approval and they now see Allow / Deny buttons. Do not call any more tools. The result will arrive in the next message if they allow it.';
             await send({ mcp: { server: meta.server, tool: meta.name + ' · รออนุญาต', ok: true } });
           } else {
@@ -1540,7 +1545,7 @@ export async function runChat(env, J, send, st) {
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
   await unlimit(env, lock);
   const fin = await usageStatus(env, u, plan);
-  if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
+  if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid, kind: 'job_done', chat_id: cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
   await send({ done: true, tok, mid, ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
   if (studio?.draft) return;
   if (fin.pctWeek >= 80) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึง 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1

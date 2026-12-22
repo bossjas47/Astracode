@@ -155,7 +155,7 @@ async function runLead(env, J, u, plan, m) {
   await DB.batch(tasks.map(t => DB.prepare("INSERT INTO agent_jobs (user_id,project_id,model_id,prompt,status,created_at,parent_id,role,scope,summary) VALUES (?,?,?,?,?,?,?,'worker',?,?)")
     .bind(J.user_id, J.project_id, (wm || m).id, workerPrompt(t, goal), confirm ? 'planned' : 'waiting', now, J.id, JSON.stringify(t.files), confirm ? JSON.stringify({ title: t.title, prompt: t.prompt }) : null)));
   await setJob(env, J.id, { status: confirm ? 'plan' : 'team', log: `แบ่งงาน ${tasks.length} ชิ้น (ลูกทีมใช้ ${(wm || m).name})\n` + tasks.map((t, i) => `${i + 1}. ${t.title} → ${t.files.join(', ')}`).join('\n') });
-  if (confirm) await sendPush(env, u.id, { title: 'ทีม Agent: แผนพร้อมแล้ว', body: 'แตะเพื่อตรวจแผนและกดเริ่ม', url: '/code?p=' + J.project_id });
+  if (confirm) await sendPush(env, u.id, { title: 'ทีม Agent: แผนพร้อมแล้ว', body: 'แตะเพื่อตรวจแผนและกดเริ่ม', url: '/code?p=' + J.project_id, kind: 'needs_you' });
   if (confirm) { await mail(env, u.email, 'Kyber ทีม Agent: แผนพร้อมแล้ว รอคุณยืนยัน', mailBox('แผนงานพร้อมแล้ว', `หัวหน้าทีมแบ่งงานเป็น ${tasks.length} ชิ้น ตรวจ แก้ หรือตัดงานย่อยได้ แล้วกด "เริ่มทีม" (แผนหมดอายุใน 24 ชม.)`, 'ดูแผน', `${siteUrl(env)}/code?p=${J.project_id}`)).catch(() => {}); return null; }
   await teamAdvance(env, J.id);
   return null;
@@ -203,7 +203,7 @@ async function runResearch(env, J, u, plan, m) {
   await DB.batch([DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').bind(chat.id, 'user', J.prompt, J.model_id, Date.now()),
     DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,sources) VALUES (?,?,?,?,?,?)').bind(chat.id, 'assistant', body, J.model_id, Date.now() + 1, sources.length ? JSON.stringify(sources.map(({ title, url }) => ({ title, url }))) : null)]);
   await setJob(env, J.id, { status, rounds: 3, log: log.join('\n').slice(0, 8000), summary: (report || log.at(-1) || '').slice(0, 600), chat_id: chat.id, finished_at: Date.now() });
-  await sendPush(env, u.id, { title: `Deep research ${status === 'done' ? 'เสร็จแล้ว' : 'ไม่ครบ'}`, body: J.prompt.slice(0, 120), url: '/chat?id=' + chat.id });
+  await sendPush(env, u.id, { title: `Deep research ${status === 'done' ? 'เสร็จแล้ว' : 'ไม่ครบ'}`, body: J.prompt.slice(0, 120), url: '/chat?id=' + chat.id, kind: 'job_done', chat_id: chat.id });
   await mail(env, u.email, `Kyber Deep research ${status === 'done' ? 'เสร็จแล้ว' : 'ไม่ครบ'}: ${J.prompt.slice(0, 50)}`, mailBox('รายงานพร้อมแล้ว', esc((report || log.at(-1) || '').slice(0, 1500)).replace(/\n/g, '<br>'), 'เปิดรายงาน', `${siteUrl(env)}/chat?id=${chat.id}`)).catch(() => {});
 }
 // โมเดลลูกทีม: ตั้งใน team_worker_model (id) ไม่งั้นใช้ DeepSeek 4.1 Flash ถ้าแพลนมี สุดท้ายใช้ตัวที่ตัวคูณต่ำสุด
@@ -240,7 +240,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       if (recent.length === 3 && recent.every(x => x.status === 'failed')) await notifyLater(env, `🤖 Agent ล้มติดกัน 3 งาน (ผู้ใช้ ${u.email}): ${(usageNote || final || '').slice(0, 150)}`).catch(() => {});
     }
     const label = { done: 'เสร็จแล้ว', stopped: 'หยุดแล้ว', limit: 'หยุดเพราะลิมิตเต็ม', failed: 'ไม่สำเร็จ', timeout: 'หยุดเพราะใช้เวลานานเกินกำหนด' }[status] || status;
-    await sendPush(env, u.id, { title: `Agent ${label}`, body: J.prompt.slice(0, 120) + (changedAll.size ? ` · ${changedAll.size} ไฟล์` : ''), url: '/code?p=' + J.project_id });
+    await sendPush(env, u.id, { title: `Agent ${label}`, body: J.prompt.slice(0, 120) + (changedAll.size ? ` · ${changedAll.size} ไฟล์` : ''), url: '/code?p=' + J.project_id, kind: 'job_done' });
     await mail(env, u.email, `Kyber Agent ${label}: ${J.prompt.slice(0, 50)}`, mailBox(`Agent ${label}`, esc((final || usageNote || '').slice(0, 2500)).replace(/\n/g, '<br>') + (changedAll.size ? `<br><br>ไฟล์ที่เปลี่ยน: ${esc([...changedAll].join(', '))}` : ''), 'เปิดโปรเจกต์', `${siteUrl(env)}/code?p=${J.project_id}`)).catch(() => {});
   };
   try {
