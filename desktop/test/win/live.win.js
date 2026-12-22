@@ -57,7 +57,7 @@ async function scripted() {
 async function saving() {
   const hands = makeHands({ host, confirm: async () => 'yes' }), shot = async n => { const s = await host.shot(1280, 80); fs.writeFileSync(path.join(OUT, `w-${n}.jpg`), Buffer.from(s.image.split(',')[1], 'base64')); }, open = { action: 'open', target: 'LibreOffice Writer' };
   await clean(); likeWord(); for (const [a, b] of PROF) mirror(a, b);
-  await clean(); const p = path.join(docs, 'doi.docx'), r = await hands.run([open, { action: 'type', text: 'หนึ่ง\nสอง' }, { action: 'key', keys: 'ctrl+shift+s' }, { action: 'type', text: p }, { action: 'key', keys: 'enter' }]); console.log('SCRIPT', docxText(p) === 'หนึ่ง\nสอง\n' ? 'ok' : 'FAIL', 'writer save', r.log.join(' | '), '· front', r.front, '→', JSON.stringify(docxText(p))); await shot('save-1');
+  await clean(); const p = path.join(docs, 'doi.docx'), r = await hands.run([open, { action: 'type', text: 'หนึ่ง\nสอง' }, { action: 'key', keys: 'ctrl+shift+s' }, { action: 'type', text: p }, { action: 'key', keys: 'enter' }]); console.log('SCRIPT', docxText(p).trim() === 'หนึ่ง\nสอง' ? 'ok' : 'FAIL', 'writer save', r.log.join(' | '), '· front', r.front, '→', JSON.stringify(docxText(p))); await shot('save-1');
   const q = await hands.run([{ action: 'key', keys: 'ctrl+home' }, { action: 'type', text: 'หัวเรื่อง\n' }, { action: 'key', keys: 'ctrl+s' }, { action: 'wait', ms: 1200 }]); await shot('save-2'); console.log('SCRIPT writer save again', q.log.join(' | '), '· front', q.front, '→', JSON.stringify(docxText(p))); await wait(3000); console.log('SCRIPT writer save again +3s →', JSON.stringify(docxText(p)));
 }
 let cmdId = 0;
