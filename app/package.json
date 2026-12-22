@@ -49,6 +49,6 @@
     "enableCodeHighlight": true,
     "enableMath": true,
     "enableVideo": false,
-    "codeHighlightLanguages": ["javascript", "typescript", "python", "json", "bash", "html", "css", "sql"]
+    "codeHighlightLanguages": ["javascript", "typescript", "tsx", "python", "json", "bash", "html", "css"]
   }
 }
