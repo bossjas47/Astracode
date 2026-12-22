@@ -17,6 +17,7 @@ import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOLS_NOTE, CODE_TOOL_NAMES, FILE_EXT
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
+import { brokeKeys, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { v1 } from './api.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
@@ -101,10 +102,10 @@ export const rcFill = messages => { let n = 0; for (const x of messages) if (x.r
 // ผู้ให้บริการล่ม/คนแน่นชั่วคราว (429/5xx ก่อนเริ่มตอบ): ลองใหม่เอง 2 ครั้ง รอ 1.5 และ 4 วินาที ไม่ให้ลูกค้าเห็น "ตอบไม่ได้" ทันที
 // ผู้ให้บริการคนเยอะ/ล่มชั่วคราว: ลองใหม่เอง 3 ครั้ง (ใช้เวลาจาก retry-after ถ้าบอกมา แต่ไม่เกิน 10 วินาที) ก่อนแจ้งผู้ใช้
 // error ที่ลองซ้ำแล้วไม่หาย (channel ถูกปิด / key ไม่ผูก / ไม่มีโมเดล) → ไม่ลองซ้ำ สลับตัวสำรองทันที
-export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
-export async function busyRetry(post, waits = [1500, 4000, 8000]) {
-  let res = await post(), gw = 0;
-  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
+export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable|spending limit/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
+export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = false) { // leave429: มีช่องอื่นของโมเดลเดียวกันรออยู่ → คนแน่นรอรอบเดียวพอ
+  let res = await post(), gw = 0, i = 0;
+  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (leave429 && i++ && res.status === 429) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
   return res;
 }
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -286,10 +287,11 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   }
   if (lead) yield { t: lead };
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
   const key = env[m.key_name];
   const fetch = (url, init) => globalThis.fetch(url, { ...init, signal }); // signal = ตัดการเชื่อมต่อเมื่อโมเดลเงียบนานเกินไป
   if (!key) throw new Error('missing key ' + m.key_name);
+  const upErr = (status, text) => { const msg = `upstream ${status}: ${text.slice(0, 300)}`; if (outOfCredit(msg)) { noteBroke(env, m.key_name, /spending limit/i.test(msg)); downMemo.get(env.DB)?.clear(); } return new Error(msg); }; // เงินหมด: จำทันที คำขอนี้ไม่ต้องไล่ล้มทีละคีย์ที่ใช้เงินก้อนเดียวกัน
   if (m.provider === 'anthropic') {
     const messages = [];
     for (const x of msgs) {
@@ -405,7 +407,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const sid = rawAnthropic?.metadata?.user_id || (userId ? 'kyber-' + userId : null);
     if (sid) body.metadata = { user_id: String(sid).slice(0, 256) };
     if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
-    let res = await busyRetry(postA);
+    let res = await busyRetry(postA, undefined, leave429);
     if (res.status === 400 && body.metadata && /metadata/i.test(await res.clone().text().catch(() => ''))) { delete body.metadata; res = await busyRetry(postA); } // ตัวกลางไม่รับ metadata: ถอดแล้วส่งใหม่
     // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
@@ -419,7 +421,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && body.output_config?.effort === 'max' && /effort/i.test(await res.clone().text().catch(() => ''))) { body.output_config.effort = 'high'; res = await busyRetry(postA); } // รุ่นที่ไม่มี effort max
     if (res.status === 400) { const t = await res.clone().text().catch(() => ''), mx = t.match(/(?:no greater than|at most|<=|\[1,)\s*(\d{3,7})|> (\d{3,7}),? which is the maximum/i), cap = +(mx?.[1] || mx?.[2] || 0); if (cap && /max_tokens/i.test(t) && body.max_tokens > cap) { body.max_tokens = cap; outCapSeen.set(m.id, cap); res = await busyRetry(postA); } } // ต้นทางเพดาน output ต่ำกว่าที่ขอ: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && (cc.ttl || rawAnthropic)) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     const u = { fresh: 0, read: 0, write: 0, out: 0 };
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
@@ -454,7 +456,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) res = await call({}); // ผู้ให้บริการบางรายไม่รับพารามิเตอร์ข้างบน ลองใหม่แบบเรียบง่าย
     if (res.status === 400 && imageOpts.size && imageOpts.size !== '1024x1024') { imageOpts = { ...imageOpts, size: '1024x1024' }; res = await call({}); } // ไม่รับขนาดที่เลือก: ใช้จัตุรัส
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${JSON.stringify(d.error || d).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, JSON.stringify(d.error || d));
     const item = d.data?.[0]; let src;
     if (item?.b64_json) {
       const mime = item.b64_json.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
@@ -491,13 +493,13 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       else if (toolChoice?.function?.name) body.tool_choice = { type: 'function', name: toolChoice.function.name };
     }
     const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
+    let res = await busyRetry(post, undefined, leave429); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
     if (res.status === 400 && body.reasoning) { // ต้นทางไม่รับสรุปความคิด/prompt_cache_key → ถอดแล้วส่งใหม่ · ไม่รับระดับ effort → ถอยไประดับใกล้สุด
       let t = await res.text();
       if (/summary|prompt_cache_key/i.test(t)) { if (/summary/i.test(t)) delete body.reasoning.summary; if (/prompt_cache_key/i.test(t)) delete body.prompt_cache_key; res = await post(); t = res.status === 400 ? await res.text() : ''; }
       if (res.status === 400) { const ne = nearEffort(t, body.reasoning.effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning.effort = ne; res = await post(); }
     }
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     let usage = null, sawTh = false; const types = new Set();
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ต้นทางยังส่งอะไรมา (ช่วงคิด / keep-alive)
@@ -576,7 +578,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
     if (NO_EXTRA.has(m.id)) dropExtra();
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post);
+    let res = await busyRetry(post, undefined, leave429);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
@@ -587,7 +589,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
-    if (!res.ok) throw new Error(`upstream ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw upErr(res.status, await res.text());
     let usage = null, inThink = false, tagBuf = '';
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
@@ -733,22 +735,17 @@ export async function putImage(env, uid, mime, b64s) {
 }
 // ตัวตัดวงจร: ถือว่าโมเดลล่มเมื่อ (ก) error ≥3 ครั้งใน 5 นาที หรือ (ข) เจอ error ที่ลองใหม่ยังไงก็ไม่หาย (channel ถูกปิด / key ไม่ผูก / เครดิตต้นทางหมด / ไม่มีโมเดล) แม้ครั้งเดียวใน 3 นาที
 // → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน · cache ในหน่วยความจำ 20 วินาที กัน query ซ้ำทุกคำขอ
-const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR detail LIKE '%nsufficient%' OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%insufficient_credit%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
+const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR (detail LIKE '%nsufficient%' AND detail NOT LIKE '%while other requests%') OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
+const GONE_SQL = "detail LIKE '%upstream 400%' AND (detail LIKE '%model is not available%' OR detail LIKE '%unavailable on the selected Channel%')"; // ต้นทางถอดโมเดล/ช่องออก แต่ตอบเป็น 400
 const downMemo = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-// บัญชีผู้ให้บริการที่เงินหมด (402/insufficient credit) ใน 2 นาทีล่าสุด: ทุกโมเดลที่ใช้ key เดียวกันล่มพร้อมกัน
-// ข้อมูล 1-4 ธ.ค.: เครดิตหมดทำให้แชตใหม่ไม่ได้คำตอบถึง 40-60% ในบางวัน เพราะตัวสำรองไปลงโมเดลที่ใช้ key เดียวกัน (เช่น Uncen Pro → Uncen Lite) แล้วล่มซ้ำ
-// ไม่มีข้อผิดพลาดใหม่ 2 นาที = กลับมาใช้ key นั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
-const CREDIT_SQL = "(e.detail LIKE '%insufficient%' OR e.detail LIKE '% 402%' OR e.detail LIKE '%INSUFFICIENT_BALANCE%' OR e.detail LIKE '%no active subscription%' OR e.detail LIKE '%balance is zero%')", brokeMemo = new WeakMap();
-export const brokeKeys = async env => {
-  const c = brokeMemo.get(env.DB); if (c && Date.now() - c.t < 15e3) return c.v;
-  const rows = (await env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(Date.now() - 120e3).all().catch(() => ({ results: [] }))).results;
-  const v = new Set(rows.map(r => r.k).filter(Boolean)); brokeMemo.set(env.DB, { t: Date.now(), v }); return v;
-};
+// บัญชีผู้ให้บริการที่เงินหมด: ทุกโมเดลที่ใช้เงินก้อนเดียวกันล่มพร้อมกัน ข้ามทั้งก้อน (supply.js)
+export { brokeKeys };
 export const modelDown = async (env, id) => {
   let mm = downMemo.get(env.DB); if (!mm) downMemo.set(env.DB, mm = new Map());
   const c = mm.get(id); if (c && Date.now() - c.t < (c.v ? 20e3 : 5e3)) return c.v; // ล่ม: จำ 20 วิ · ปกติ: จำ 5 วิ (ล่มเมื่อไหร่รู้เร็ว)
-  const now = Date.now(), r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN created_at>? AND ${DEAD_SQL} THEN 1 ELSE 0 END) dead FROM events WHERE kind='error' AND model_id=? AND created_at>? AND detail NOT LIKE '%upstream 400%' AND detail NOT LIKE '%ตัดคำตอบ%'`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
+  const now = Date.now(), r = await env.DB.prepare(`SELECT SUM(detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone FROM events WHERE kind='error' AND model_id=?2 AND created_at>?3 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%'`).bind(now - 180e3, id, now - 300e3).first().catch(() => null);
   let v = !!r && (r.n >= 3 || r.dead >= 1);
+  if (!v && r?.gone >= 2) v = !await env.DB.prepare('SELECT 1 FROM usage WHERE created_at>? AND model_id=? AND tokens_out>0 LIMIT 1').bind(now - 600e3, id).first().catch(() => 1); // ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
   if (!v) { const bk = await brokeKeys(env); if (bk.size) v = bk.has((await env.DB.prepare('SELECT key_name FROM models WHERE id=?').bind(id).first().catch(() => null))?.key_name); }
   mm.set(id, { t: now, v }); return v;
 };
@@ -760,6 +757,7 @@ export const FB_HOPS = 2;
 export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vision = false } = {}) {
   tried.add(cur.id); tried.add(base.id);
   const bk = await brokeKeys(env); // ตัวสำรองที่ใช้ key ที่เงินหมดอยู่ = ล่มซ้ำแน่นอน ข้ามไปเลย
+  if (bk.size && !await canReroute(env)) return null; // เงินหมดทุกก้อน: ไม่มีตัวไหนตอบได้ ไม่ต้องไล่ถามฐานข้อมูลให้ลูกค้ารอ
   const ok = f => f && f.active && env[f.key_name] && !tried.has(f.id) && (!vision || f.vision) && !bk.has(f.key_name);
   if (cur.fallback_id) { const f = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(cur.fallback_id).first(); if (ok(f)) return f; }
   if (!base.api_model || flat(base)) return null;
@@ -1363,7 +1361,7 @@ export async function runChat(env, J, send, st) {
         const broke = !stalled && /\b402\b|insufficient[_ ]?(credit|balance|funds|quota)|exceeded your current quota/i.test(e.message); // เครดิตบัญชีผู้ให้บริการหมด
         if (st.gone) break; // ผู้ใช้กดหยุด: ไม่ต้องลอง/แจ้ง error
         if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !out.trim() && !think && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
-        if (broke && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
+        if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
         const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs?.length });
         if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง

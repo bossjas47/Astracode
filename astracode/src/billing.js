@@ -2,6 +2,7 @@ import { grantClaudeCredit } from './credits.js';
 import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
+import { errorAlert, guardOn } from './supply.js';
 // ---------- slip ----------
 export async function getSetting(env, k) { return (await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(k).first())?.value || ''; }
 export async function getSettings(env, keys) {
@@ -91,6 +92,7 @@ export async function event(env, kind, model_id, detail) {
   await env.DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind(kind, model_id ?? null, detail ?? null, Date.now()).run();
   if (kind === 'error') { // แจ้งแอดมินครั้งแรกของแต่ละโมเดลในรอบ 30 นาที · ปัญหาฝั่งต้นทาง (เงินหมด/คีย์/ช่องทางปิด) แจ้งซ้ำทุก 6 ชม. จนกว่าจะแก้ (เดิมล่มยาวแจ้งครั้งเดียว)
     const d = String(detail), sup = supplyIssue(d);
+    if (await guardOn(env)) { await errorAlert(env, model_id, d, sup); return; } // เงินหมด = เตือนครั้งเดียวต่อเงินหนึ่งก้อน · โมเดลสะดุดทั่วไปรวมในสรุป 8 โมงเช้า (supply.js)
     const n = await env.DB.prepare("SELECT COUNT(*) n FROM events WHERE kind='error' AND model_id IS ? AND created_at>?").bind(model_id ?? null, Date.now() - 1800e3).first();
     const again = sup && !(await limited(env, `supply:${model_id ?? 0}:${sup.type}`, 1, 6 * 3600e3));
     if (n.n === 1 || again) {

@@ -6,7 +6,8 @@ import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, e
 import { autoModel, bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
-import { event, getSetting, getSettings, mail, mailBox, notify, siteUrl } from './billing.js';
+import { event, getSetting, getSettings, mail, mailBox, siteUrl } from './billing.js';
+import { notifyLater } from './supply.js';
 import { FILE_LIMIT, FILES_PER_PROJECT, PATH_RE, PROJECT_LIMIT, snapshot } from './projects.js';
 import { changesOf, problemOf, syntaxWarning } from './edits.js';
 
@@ -236,7 +237,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
     }
     if (status === 'failed') { // Agent ล้มติดกัน 3 งานของผู้ใช้เดียวกัน: เตือนแอดมิน (น่าจะมีปัญหาคีย์/โมเดล)
       const recent = (await DB.prepare("SELECT status FROM agent_jobs WHERE user_id=? AND id<=? ORDER BY id DESC LIMIT 3").bind(J.user_id, jobId).all()).results;
-      if (recent.length === 3 && recent.every(x => x.status === 'failed')) await notify(env, `🤖 Agent ล้มติดกัน 3 งาน (ผู้ใช้ ${u.email}): ${(usageNote || final || '').slice(0, 150)}`).catch(() => {});
+      if (recent.length === 3 && recent.every(x => x.status === 'failed')) await notifyLater(env, `🤖 Agent ล้มติดกัน 3 งาน (ผู้ใช้ ${u.email}): ${(usageNote || final || '').slice(0, 150)}`).catch(() => {});
     }
     const label = { done: 'เสร็จแล้ว', stopped: 'หยุดแล้ว', limit: 'หยุดเพราะลิมิตเต็ม', failed: 'ไม่สำเร็จ', timeout: 'หยุดเพราะใช้เวลานานเกินกำหนด' }[status] || status;
     await sendPush(env, u.id, { title: `Agent ${label}`, body: J.prompt.slice(0, 120) + (changedAll.size ? ` · ${changedAll.size} ไฟล์` : ''), url: '/code?p=' + J.project_id });

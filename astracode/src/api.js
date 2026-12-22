@@ -7,6 +7,7 @@ import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
 import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, priceOf, siteUrl } from './billing.js';
 import { status } from './jobs.js';
+import { canReroute, guardOn, outOfCredit, RESERVED_RE } from './supply.js';
 import { bkkMidnight, codexLimit, codexUsage, findModel, freeLeft, isCodex, limitAlert, near, nextMonth, quotaText, similarModel, walletAlert } from './apihelp.js';
 // ---------- API สำหรับนักพัฒนา: /v1/models, /v1/chat/completions (แบบ OpenAI) คิดเงินจาก wallet ----------
 // ถามยอด/ลิมิตของบัญชี: ตอบแบบเดียวกันหมด
@@ -62,6 +63,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     [/^ข้อความยาวเกินไป/, () => 'The request is too long.'],
     [/^มีคำขอที่ใช้ Wallet ค้างอยู่/, () => 'Another wallet-billed request is still running on this account. Wait for it to finish.'],
     [/^โมเดลตอบไม่ได้ตอนนี้/, () => 'The model could not answer right now.'],
+    [/^โมเดลนี้หยุดพักชั่วคราว.*?(หรือเลือกโมเดลอื่น)?$/, (_, alt) => 'This model is paused for a short time because of a problem on our side, not with your request. You were not charged. Please try again in a few minutes' + (alt ? ' or pick another model.' : '.')],
     [/^เซิร์ฟเวอร์ผิดพลาด/, () => 'Internal server error.'],
   ];
   const en = m => { for (const [r, f] of EN) { const g = m.match(r); if (g) return f(...g); } return m; };
@@ -409,6 +411,12 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       fbTried.add(cur.id); const x = await similarModel(env, m, { pool: shown, tried: fbTried, vision: fbVision, way, who: { uid: k.id, plan }, ok: flexOk }).catch(() => null);
       if (x) { viaFlex = true; if (billingMode === 'free') freeSub.add(x.id); } return x;
     };
+    // เครดิตของเราที่ต้นทางถูกคำขออื่นจองไว้ชั่วครู่: รอ 3 วิแล้วลองตัวเดิมอีกครั้งเดียว (เดิมสลับไปตัวสำรองที่ใช้เงินก้อนเดียวกันแล้วล้มซ้ำ)
+    let held = false; const waitHeld = async e => { if (held || !RESERVED_RE.test(e.message) || !await guardOn(env)) return false; held = true; await event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why: 'held', n: healN })).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); return true; };
+    // ต้นทางแน่น: ตัวสำรองเป็นโมเดลเดียวกันคนละช่อง ต้นทุนไม่สูงกว่า และคำถามสั้น (ไม่เสีย prompt cache) → รอรอบแรกรอบเดียวแล้วไปช่องนั้น
+    const leave429 = async x => { const f = x.fallback_id && histLen + system.length < 24e3 && allPublic.find(y => y.id === x.fallback_id); return !!f && f.api_model === x.api_model && f.provider === x.provider && f.cost_in <= x.cost_in && f.cost_out <= x.cost_out && !!env[f.key_name] && await guardOn(env); };
+    // ข้อความสุดท้ายเมื่อไม่มีตัวไหนตอบได้ [ข้อความไทย, status, type, headers]: คำขอผิด = 400 พร้อมเหตุผล · เงินของเราที่ต้นทางไม่พอ = บอกตรงๆ ว่าเป็นที่เรา ไม่คิดเงิน และไม่ให้โปรแกรมลองซ้ำรัวๆ
+    const lastWord = async (msg, clean = true) => { const bad = upstreamBadRequest(badReq || (viaFlex ? '' : msg)); return bad ? [bad, 400, 'invalid_request_error'] : clean && (outOfCredit(msg) || RESERVED_RE.test(msg)) && await guardOn(env) ? ['โมเดลนี้หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่ใช่คำขอของคุณ และไม่คิดเงินคำขอนี้ ลองใหม่ในอีกไม่กี่นาที' + (await canReroute(env) ? 'หรือเลือกโมเดลอื่น' : ''), 503, 'api_error', { 'retry-after': '120', 'x-should-retry': 'false' }] : ['โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error']; };
     if (!isEmb && await modelDown(env, activeModel.id)) { // ตัวตัดวงจร (/v1): ตัวที่ขอล่มอยู่ → ไปตัวสำรองเลย ไม่ต้องรอ error ก่อน
       const fb = await nextFallback(activeModel);
       if (fb && env[fb.key_name] && !await modelDown(env, fb.id) && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'ล่ม (ตัวตัดวงจร)', 'api', k.id); activeModel = fb; }
@@ -431,7 +439,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1; // telemetry: ลองใหม่/สลับตัวสำรองกี่ครั้ง
         const wd = watch(activeModel), at = Date.now(); lg.call ||= at; // at = เริ่มรอบนี้ (wait_ms นับเฉพาะรอบที่ได้คำตอบ)
         try {
-          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
+          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
             if (e.t) content += e.t;
@@ -450,6 +458,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); if (finishReason === 'length' && !content && !reasoning && !tcs.size) throw new Error(EMPTY_AT_LENGTH); break;
         } catch (e0) {
           wd.done(); const e = wd.err(e0);
+          if (!content && !reasoning && !tcs.size && await waitHeld(e)) { attempt--; continue; }
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
           await event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200)); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
@@ -457,8 +466,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, 0, 'part'); // ไม่สตรีม: ลูกค้าได้ 502 ไม่ได้ข้อความเลย จึงไม่คิดเงิน (ต้นทุนยังบันทึก) // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
           else if (walletKey) await unlimit(env, walletKey);
-          const bad = upstreamBadRequest(badReq || (viaFlex ? '' : e.message)); if (bad) return fail(bad, 400, 'invalid_request_error');
-          return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error');
+          return fail(...await lastWord(e.message));
         }
       }
       if (!isImg) { // Self-Heal: คำตอบที่ได้ครบแต่พัง (ว่าง / tool JSON พัง / หลุดภาษาจีน) → ลองโมเดลเดิมใหม่ ไม่คิดเงินรอบที่พัง
@@ -499,7 +507,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal), at = Date.now(); lg.call ||= at;
           try {
-            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
+            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
@@ -519,6 +527,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             break;
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
+            if (!sentAny && !gone && await waitHeld(e)) { attempt--; continue; }
             if (/^no response from the model/.test(e.message) && !sentAny) await logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
             await event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200)); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
@@ -532,8 +541,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         lg.endAt = Date.now(); lg.finish = runaway ? 'cut' : finishReason; if (calls.size && !gone && !runaway) lg.tool_bad = toolBad(calls.values(), tools);
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(badReq || (viaFlex ? '' : e?.message)); if (!lg.logged) { lg.logged = true; lg.err = bad || 'The model could not answer right now.'; ctx.waitUntil(apiLog(env, lg, bad ? 400 : 502)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
-        await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const [th, st, type] = await lastWord(String(e?.message), !sentAny), msg = en(th); if (!lg.logged) { lg.logged = true; lg.err = msg; ctx.waitUntil(apiLog(env, lg, st)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
+        await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: msg, message_th: th, type } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
     return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-astracode-billing': billingMode, 'x-kyber-billing': billingMode, ...cors, ...rl } });

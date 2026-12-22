@@ -57,7 +57,7 @@ test('upstream problems are classified and re-alerted every 6h; /v1/models hides
   globalThis.fetch = async (url, o) => { if (String(url).includes('discord.test')) { sent.push(JSON.parse(o.body).content); return new Response('{}'); } return real(url, o); };
   try {
     for (let i = 0; i < 3; i++) await event(t.env, 'error', 7, 'upstream 403: {"code":"INSUFFICIENT_BALANCE"}');
-    assert.equal(sent.length, 1, 'alerted once, not on every error'); assert.match(sent[0], /เงิน\/เครดิตที่ผู้ขายต้นทางหมด/);
+    assert.equal(sent.length, 1, 'alerted once, not on every error'); assert.match(sent[0], /💳 เครดิต .*หมด/);
     t.DB.raw.prepare("UPDATE rate SET reset=1 WHERE key LIKE 'supply:%'").run(); // ผ่านไป 6 ชม.
     t.DB.raw.prepare("UPDATE events SET created_at=created_at-3600e3").run();
     await event(t.env, 'error', 7, 'upstream 403: {"code":"INSUFFICIENT_BALANCE"}');

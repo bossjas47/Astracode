@@ -2,7 +2,8 @@
 // ลูกค้าต้องกดยอมรับความเสี่ยงเองครั้งเดียว (users.adult_ok) · ราคาคิดจากสูตรของ maxplus อัตโนมัติ:
 //   ต้นทุน = unitPrice × (วินาที ถ้าคิดต่อวินาที) × ตัวคูณความละเอียด → ราคาขาย = ต้นทุน × (1 + markup%) ปัดขึ้นเป็นบาท
 // สูตรดึงจากหน้า studio ของ maxplus วันละครั้ง (syncRedHot) · ดึงไม่ได้ = ใช้ชุดล่าสุด/ชุดตั้งต้นด้านล่าง
-import { getSettings, notify } from './billing.js';
+import { getSettings } from './billing.js';
+import { notifyLater } from './supply.js';
 import { json, limited } from './core.js';
 import { VIDEO_BASE, ensureVideos, videoConf } from './video.js';
 
@@ -161,10 +162,10 @@ export async function syncRedHot(env) {
     if (js.includes('adultCapable')) { cat = parseRedHot(js); if (Object.keys(cat).length) break; }
   }
   const DB = env.DB, now = Date.now();
-  if (Object.keys(cat).length < 5) { if (!await limited(env, 'rhsync-fail', 1, 86400e3)) await notify(env, '⚠️ ดึงราคา Red Hot จาก maxplus ไม่ได้ (หน้าเว็บเปลี่ยน?) ระบบใช้ราคาชุดล่าสุดต่อไป ตรวจด้วย'); return { ok: false }; }
+  if (Object.keys(cat).length < 5) { if (!await limited(env, 'rhsync-fail', 1, 86400e3)) await notifyLater(env, '⚠️ ดึงราคา Red Hot จาก maxplus ไม่ได้ (หน้าเว็บเปลี่ยน?) ระบบใช้ราคาชุดล่าสุดต่อไป ตรวจด้วย'); return { ok: false }; }
   const old = (await rhConf(env)).cat, moved = Object.entries(cat).filter(([id, e]) => old[id] && Math.abs(e.unit / old[id].unit - 1) > 0.1).map(([id, e]) => `${id} ${old[id].unit}→${e.unit}`);
   await DB.batch([['rh_catalog', JSON.stringify(cat)], ['rh_synced', String(now)]].map(([k, v]) => DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k, v)));
-  if (moved.length) await notify(env, `💱 ราคา Red Hot ที่ maxplus เปลี่ยนเกิน 10%: ${moved.join(', ')} · ราคาขายปรับตามอัตโนมัติแล้ว`);
+  if (moved.length) await notifyLater(env, `💱 ราคา Red Hot ที่ maxplus เปลี่ยนเกิน 10%: ${moved.join(', ')} · ราคาขายปรับตามอัตโนมัติแล้ว`);
   return { ok: true, n: Object.keys(cat).length, moved };
 }
 

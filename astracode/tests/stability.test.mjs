@@ -47,11 +47,11 @@ test('no fallback set and the channel is out of credit: the same model on a chea
   const cheap = await fakeModel((q, res) => cheap.sse(res, 'same model, other channel'));
   const pricey = await fakeModel((q, res) => pricey.sse(res, 'should not be used'));
   tt.after(() => { broke.close(); cheap.close(); pricey.close(); });
-  const t = await makeEnv({ K: 'k' });
+  const t = await makeEnv({ K: 'k', K2: 'k2' }); // K2 = เงินอีกก้อน (คีย์เดียวกัน = หมดพร้อมกัน)
   const main = addModel(t.DB, { name: 'Sol Main', base_url: broke.url, api_model: 'gpt-x' });
-  const exp = addModel(t.DB, { name: 'Sol Ultra', base_url: pricey.url, api_model: 'gpt-x' });
-  const chp = addModel(t.DB, { name: 'Sol Fast', base_url: cheap.url, api_model: 'gpt-x' });
-  const unc = addModel(t.DB, { name: 'Sol Uncen', base_url: cheap.url, api_model: 'gpt-x' });
+  const exp = addModel(t.DB, { name: 'Sol Ultra', base_url: pricey.url, api_model: 'gpt-x', key_name: 'K2' });
+  const chp = addModel(t.DB, { name: 'Sol Fast', base_url: cheap.url, api_model: 'gpt-x', key_name: 'K2' });
+  const unc = addModel(t.DB, { name: 'Sol Uncen', base_url: cheap.url, api_model: 'gpt-x', key_name: 'K2' });
   set(t, main.id, { price_in: 20, price_out: 100 }); set(t, exp.id, { price_in: 90, price_out: 400 }); set(t, chp.id, { price_in: 10, price_out: 50 }); set(t, unc.id, { price_in: 15, price_out: 60 });
   const { key } = await keyFor(t);
   const r = await stream(t, key, 'sol-main');
@@ -60,7 +60,7 @@ test('no fallback set and the channel is out of credit: the same model on a chea
   assert.equal(t.DB.raw.prepare("SELECT model_id FROM usage WHERE src='api' ORDER BY id DESC").get().model_id, chp.id, 'not the Uncen variant (different behaviour)');
   set(t, chp.id, { active: 0 }); // เหลือแต่ช่องที่แพงกว่า: ไม่สลับ = error ตรงไปตรงมา
   const r2 = await stream(t, key, 'sol-main');
-  assert.match(r2.txt, /could not answer/); assert.equal(pricey.hits.length, 0);
+  assert.match(r2.txt, /paused for a short time/); assert.equal(pricey.hits.length, 0);
 });
 
 test('connection cut mid-answer (socket destroyed after some text): the stream ends cleanly, only the received output is billed, the next request works', async tt => {

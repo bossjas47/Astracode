@@ -9,6 +9,7 @@ import { remindClaudeCredits } from './credits.js';
 import { trialOffers } from './trial.js';
 import { lapsedReminders, renewLink } from './renew.js';
 import { backupCron } from './backup.js';
+import { guardOn, laterDigest, notifyLater } from './supply.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -49,7 +50,7 @@ export async function cron(env) {
   await step('anomaly', async () => {
     const rows = (await DB.prepare(`SELECT u.id, u.email, SUM(CASE WHEN s.created_at>?1 THEN s.cost END) today, SUM(CASE WHEN s.created_at<=?1 THEN s.cost END) / 7.0 avg
       FROM usage s JOIN users u ON u.id=s.user_id WHERE s.created_at>?2 AND u.role<>'admin' GROUP BY u.id HAVING today > 20 AND today > 5 * COALESCE(avg, 0)`).bind(now - DAY, now - 8 * DAY).all()).results;
-    for (const r of rows) if (!await limited(env, 'anom:' + r.id, 1, DAY)) await notify(env, `⚠️ ค่าใช้จ่ายผิดปกติ: ${r.email} ใช้ต้นทุน ฿${r.today.toFixed(2)} ใน 24 ชม. (เฉลี่ยเดิม ฿${(r.avg || 0).toFixed(2)}/วัน) ตรวจ API key หรือบัญชีที่หลังบ้าน`);
+    for (const r of rows) if (!await limited(env, 'anom:' + r.id, 1, DAY)) await notifyLater(env, `⚠️ ค่าใช้จ่ายผิดปกติ: ${r.email} ใช้ต้นทุน ฿${r.today.toFixed(2)} ใน 24 ชม. (เฉลี่ยเดิม ฿${(r.avg || 0).toFixed(2)}/วัน) ตรวจ API key หรือบัญชีที่หลังบ้าน`);
   });
   // ขาดทุนรายคน: ลูกค้าที่ต้นทุน 30 วันเกินเงินที่จ่าย (แพลน + ใช้ Wallet) → แจ้งแอดมินวันละครั้งต่อคน
   await step('loss', async () => {
@@ -57,18 +58,18 @@ export async function cron(env) {
       COALESCE((SELECT SUM(amount) FROM payments WHERE user_id=u.id AND kind='plan' AND status='approved' AND COALESCE(approved_at,created_at)>?1),0)
       + COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE user_id=u.id AND kind IN ('api','overflow','agentpack','tokenpack','cut','wallet') AND created_at>?1),0) paid
       FROM users u WHERE u.role<>'admin' AND EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>?2)`).bind(now - 30 * DAY, now - 3600e3).all()).results.filter(r => r.cost > r.paid + 5);
-    for (const r of rows) if (!await limited(env, 'loss:' + r.id, 1, DAY)) await notify(env, `📉 ขาดทุน: ${r.email} ต้นทุน 30 วัน ฿${r.cost.toFixed(2)} แต่จ่าย ฿${r.paid.toFixed(2)} (ขาด ฿${(r.cost - r.paid).toFixed(2)}) · หลังบ้าน → กำไร`);
+    for (const r of rows) if (!await limited(env, 'loss:' + r.id, 1, DAY)) await notifyLater(env, `📉 ขาดทุน: ${r.email} ต้นทุน 30 วัน ฿${r.cost.toFixed(2)} แต่จ่าย ฿${r.paid.toFixed(2)} (ขาด ฿${(r.cost - r.paid).toFixed(2)}) · หลังบ้าน → กำไร`);
   });
   // context ยาวเกินเกณฑ์ราคาขั้นที่ 2 (เช่น 272K) บ่อยในชั่วโมงที่ผ่านมา: แจ้งแอดมินวันละครั้ง (คำขอแบบนี้แพงเป็น 2 เท่า)
   await step('long', async () => {
     const r = await DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(g.cost),0) cost FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>? AND m.long_k>0 AND g.tokens_in+g.tokens_cache>=m.long_k*1000').bind(now - 3600e3).first();
-    if (r.n >= 5 && !await limited(env, 'longctx', 1, DAY)) await notify(env, `📏 คำขอ context ยาวเกินเกณฑ์ราคาขั้นที่ 2 ${r.n} ครั้งในชั่วโมงที่ผ่านมา ต้นทุน ฿${r.cost.toFixed(2)} · หลังบ้าน → ต้นทุนสด`);
+    if (r.n >= 5 && !await limited(env, 'longctx', 1, DAY)) await notifyLater(env, `📏 คำขอ context ยาวเกินเกณฑ์ราคาขั้นที่ 2 ${r.n} ครั้งในชั่วโมงที่ผ่านมา ต้นทุน ฿${r.cost.toFixed(2)} · หลังบ้าน → ต้นทุนสด`);
   });
   // สรุป KPI เมื่อวานให้แอดมิน (8 โมงเช้าไทย): สมัครใหม่, รายได้, ต้นทุน, กำไร, โมเดลยอดนิยม
-  if (new Date(now + BKK).getUTCHours() === 8) await step('kpi', async () => { const k = await kpiYesterday(env, now); if (!await limited(env, 'kpi:' + k.day, 1, 2 * DAY)) await notify(env, k.text); });
+  if (new Date(now + BKK).getUTCHours() === 8) await step('kpi', async () => { const k = await kpiYesterday(env, now); if (await limited(env, 'kpi:' + k.day, 1, 2 * DAY)) return; const d = await laterDigest(env, now).catch(() => ({ n: 0 })); await notify(env, k.text + (d.n ? `\n📋 เรื่องไม่ด่วน ${d.n} เรื่อง อ่านเต็มที่ หลังบ้าน › ระบบ\n${d.text}` : '')); });
   // ดึงคนกลับ (10 โมงเช้าไทย): ผู้ใช้ที่เคยใช้งานแต่หายไป 14 วัน → อีเมลบอกของใหม่ + เครดิต (winback_credit บาท, 0 = ไม่แจก) · คนละครั้งต่อ 60 วัน
   // เตือนแอดมินเมื่อราคาขายต่ำกว่าต้นทุน (เช่นต้นทางขึ้นราคาแต่ยังไม่ได้แก้ราคาขาย) วันละครั้ง
-  if (new Date(now + BKK).getUTCHours() === 9) await step('margin', async () => { const bad = await lossModels(env); if (bad.length && !await limited(env, 'margin:' + Math.floor((now + BKK) / DAY), 1, 2 * DAY)) await notify(env, '⚠️ ราคาขายต่ำกว่าต้นทุน (ขาดทุนทุกครั้งที่ใช้):\n' + bad.map(x => `• ${x.name}: ${x.parts.join(', ')}`).join('\n')); });
+  if (new Date(now + BKK).getUTCHours() === 9) await step('margin', async () => { const bad = await lossModels(env); if (bad.length && !await limited(env, 'margin:' + Math.floor((now + BKK) / DAY), 1, 2 * DAY)) await notifyLater(env, '⚠️ ราคาขายต่ำกว่าต้นทุน (ขาดทุนทุกครั้งที่ใช้):\n' + bad.map(x => `• ${x.name}: ${x.parts.join(', ')}`).join('\n')); });
   if (new Date(now + BKK).getUTCHours() === 10) await step('winback', async () => {
     const credit = +(await getSetting(env, 'winback_credit')) || 0;
     const rows = (await DB.prepare("SELECT u.id,u.email,u.plan_expires,(SELECT p.id FROM plans p WHERE p.id=u.plan_id AND p.price>0 AND p.active=1 AND COALESCE(p.once,0)=0) pid,(SELECT p.name FROM plans p WHERE p.id=u.plan_id AND p.price>0) pname FROM users u WHERE u.banned=0 AND u.email_verified=1 AND COALESCE(u.digest_off,0)=0 AND (SELECT MAX(created_at) FROM usage s WHERE s.user_id=u.id) BETWEEN ?1 AND ?2 LIMIT 50").bind(now - 15 * DAY, now - 14 * DAY).all()).results;
@@ -103,16 +104,16 @@ export async function cron(env) {
     const c = (await DB.prepare('SELECT COALESCE(SUM(cost),0) c FROM usage WHERE created_at>=?').bind(dayStart).first()).c;
     if (c > lim) { await notify(env, `💸 ต้นทุน API วันนี้ ฿${c.toFixed(2)} เกินที่ตั้งไว้ ฿${lim}`); await DB.prepare("INSERT OR REPLACE INTO settings VALUES ('cost_alert_day',?)").bind(String(dayStart)).run(); }
   }
-  // 3.2) เครดิตที่ผู้ให้บริการใกล้หมด (จากยอดที่แอดมินกรอกในหน้าต้นทุนสด): หักต้นทุนของทุกโมเดลที่ชี้ไปผู้ให้บริการนั้นอัตโนมัติ
+  // 3.2) เครดิตที่ผู้ให้บริการใกล้หมด (จากยอดที่แอดมินกรอกในหน้าต้นทุนสด · ผู้ให้บริการที่อ่านยอดจริงได้ เตือนจากงานทุก 5 นาทีใน supply.js): หักต้นทุนของทุกโมเดลที่ชี้ไปผู้ให้บริการนั้นอัตโนมัติ
   // เหลือต่ำกว่าที่ตั้ง หรือพอใช้ไม่ถึง ~3 วัน → แจ้ง Discord วันละครั้งต่อบัญชี พร้อมยอดที่ควรเติมให้พอ 7 วัน
   { const F = await import('./funds.js');
     for (const a of await F.fundAccounts(env, now)) { const msg = F.fundAlert(a); if (msg && !await limited(env, 'kf:' + a.name, 1, DAY)) await notify(env, msg); } }
-  // 3.5) โมเดลที่ error ตั้งแต่ 10 ครั้งในชั่วโมงที่ผ่านมา: สรุปแจ้งแอดมิน (cron รายชั่วโมง = แจ้งไม่เกินชั่วโมงละครั้ง)
+  // 3.5) โมเดลที่ error ตั้งแต่ 10 ครั้งในชั่วโมงที่ผ่านมา: สรุปแจ้งแอดมิน (cron รายชั่วโมง = แจ้งไม่เกินชั่วโมงละครั้ง) · API 2.0: ไม่ส่งแล้ว เพราะสรุป 8 โมงเช้ามีรายชื่อโมเดลที่พังบ่อยสุดอยู่แล้ว
   const spike = (await DB.prepare("SELECT e.model_id, md.name, COUNT(*) n FROM events e LEFT JOIN models md ON md.id=e.model_id WHERE e.kind='error' AND e.created_at>? GROUP BY e.model_id HAVING n>=10 ORDER BY n DESC").bind(now - 3600e3).all()).results;
-  if (spike.length) await notify(env, '🔥 error พุ่งในชั่วโมงที่ผ่านมา: ' + spike.map(s => `${s.name || 'ระบบ'} ${s.n} ครั้ง`).join(' · ') + ' (เช็คคีย์/เครดิต upstream)');
+  if (spike.length && !await guardOn(env)) await notify(env, '🔥 error พุ่งในชั่วโมงที่ผ่านมา: ' + spike.map(s => `${s.name || 'ระบบ'} ${s.n} ครั้ง`).join(' · ') + ' (เช็คคีย์/เครดิต upstream)');
   // 3.6) โมเดลล่ม: error ตั้งแต่ 3 ครั้งและไม่มีคำตอบสำเร็จเลยในชั่วโมงที่ผ่านมา · เตือนซ้ำทุก 6 ชม. ต่อโมเดลจนกว่าจะกลับมา (โมเดลคนใช้น้อยไม่ถึงเกณฑ์ 10 ครั้งข้างบน เคยล่มเป็นวันโดยไม่มีใครรู้)
   const dead = (await DB.prepare("SELECT e.model_id id, md.name, fb.name fb, COUNT(*) n FROM events e JOIN models md ON md.id=e.model_id AND md.active=1 LEFT JOIN models fb ON fb.id=md.fallback_id AND fb.active=1 WHERE e.kind='error' AND e.created_at>?1 AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.model_id=e.model_id AND u.created_at>?1 AND u.tokens_out>0) GROUP BY e.model_id HAVING n>=3").bind(now - 3600e3).all()).results;
-  for (const d of dead) if (!await limited(env, 'down:' + d.id, 1, 6 * 3600e3)) await notify(env, `🛑 โมเดลล่ม: ${d.name} (#${d.id}) error ${d.n} ครั้ง ไม่มีคำตอบสำเร็จเลยใน 1 ชม. · ${d.fb ? 'ลูกค้าถูกสลับไป ' + d.fb : 'ไม่มีโมเดลสำรอง ลูกค้าเห็น error'} · ตรวจช่องทางกับผู้ขาย หรือปิดโมเดลไว้ก่อน`);
+  for (const d of dead) if (!await limited(env, 'down:' + d.id, 1, 6 * 3600e3)) await (d.n >= 10 ? notify : notifyLater)(env, `🛑 โมเดลล่ม: ${d.name} (#${d.id}) error ${d.n} ครั้ง ไม่มีคำตอบสำเร็จเลยใน 1 ชม. · ${d.fb ? 'ลูกค้าถูกสลับไป ' + d.fb : 'ไม่มีโมเดลสำรอง ลูกค้าเห็น error'} · ตรวจช่องทางกับผู้ขาย หรือปิดโมเดลไว้ก่อน`);
   });
   await reapAgentJobs(env).catch(e => console.log('agent reap', e.message));
   await import('./cloud.js').then(m => m.reapCloud(env)).catch(e => console.log('cloud reap', e.message));

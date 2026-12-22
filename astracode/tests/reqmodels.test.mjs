@@ -105,6 +105,7 @@ test('a per-request model answering 502 (like Opus 5.5 Pure on 8 Dec): the fallb
 
 test('admin alerts: with no Discord, LINE or push device the alert is emailed to the admins (max 6 an hour) and logged; with a working Discord webhook no email is sent', async () => {
   const t = await makeEnv({ RESEND_KEY: 'r' }); await t.json('/api/version');
+  t.DB.raw.exec("INSERT OR REPLACE INTO settings (key,value) VALUES ('api2_guard','0')"); // แบบเดิม: เตือนทุกครั้งที่โมเดลเริ่ม error (แบบใหม่อยู่ใน supply.test.mjs)
   const adm = await t.user({ role: 'admin', email: 'boss@kyber.dev' }); await t.user({ email: 'cust@x.dev' });
   const mails = [], hooks = [], real = globalThis.fetch;
   globalThis.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}'); } if (String(url).includes('discord.test')) { hooks.push(JSON.parse(o.body)); return new Response(null, { status: 204 }); } return real(url, o); };
@@ -127,12 +128,12 @@ test('admin alerts: with no Discord, LINE or push device the alert is emailed to
   } finally { globalThis.fetch = real; }
 });
 
-test('hourly job: a model with 3+ errors and no successful answer in the last hour raises a "model down" alert, once per 6 hours; a model that still answers is not reported', async () => {
+test('hourly job: a model with 10+ errors and no successful answer in the last hour raises a "model down" alert, once per 6 hours; 3 to 9 errors wait for the morning summary; a model that still answers is not reported', async () => {
   const t = await makeEnv({ RESEND_KEY: 'r' }); await t.json('/api/version');
   await t.user({ role: 'admin' }); const u = await t.user();
-  const fb = addModel(t.DB, { name: 'Backup', base_url: 'http://x' }), dead = addModel(t.DB, { name: 'Dead Pure', base_url: 'http://x', fallback_id: fb.id }), flaky = addModel(t.DB, { name: 'Flaky', base_url: 'http://x' });
+  const fb = addModel(t.DB, { name: 'Backup', base_url: 'http://x' }), dead = addModel(t.DB, { name: 'Dead Pure', base_url: 'http://x', fallback_id: fb.id }), quiet = addModel(t.DB, { name: 'Quiet', base_url: 'http://x' }), flaky = addModel(t.DB, { name: 'Flaky', base_url: 'http://x' });
   const now = Date.now(), ins = t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)");
-  for (let i = 0; i < 3; i++) { ins.run(dead.id, 'upstream 502: error code: 502', now - 60e3 * (i + 1)); ins.run(flaky.id, 'upstream 429', now - 60e3 * (i + 1)); }
+  for (let i = 0; i < 10; i++) { ins.run(dead.id, 'upstream 502: error code: 502', now - 60e3 * (i + 1)); if (i < 3) ins.run(quiet.id, 'upstream 502: error code: 502', now - 60e3 * (i + 1)); ins.run(flaky.id, 'upstream 429', now - 60e3 * (i + 1)); }
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,0.01,?,'chat')").run(u.id, flaky.id, now - 30e3);
   const mails = [], real = globalThis.fetch;
   globalThis.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}'); } return real(url, o); };
@@ -140,7 +141,9 @@ test('hourly job: a model with 3+ errors and no successful answer in the last ho
     const { cron } = await import('../src/jobs.js');
     await cron(t.env); const down = () => mails.filter(x => /โมเดลล่ม/.test(x.html));
     assert.equal(down().length, 1, JSON.stringify(mails.map(x => x.subject)));
-    assert.match(down()[0].html, /Dead Pure \(#\d+\) error 3 ครั้ง[\s\S]*ลูกค้าถูกสลับไป Backup/); assert.doesNotMatch(down()[0].html, /Flaky/);
+    assert.match(down()[0].html, /Dead Pure \(#\d+\) error 10 ครั้ง[\s\S]*ลูกค้าถูกสลับไป Backup/); assert.doesNotMatch(down()[0].html, /Flaky/);
+    const later = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='later'").all().map(x => x.detail); assert.equal(later.length, 1); assert.match(later[0], /โมเดลล่ม: Quiet \(#\d+\) error 3 ครั้ง/);
+    assert.equal(mails.filter(x => /error พุ่ง/.test(x.html)).length, 0, 'the hourly error spike is part of the morning summary now');
     await cron(t.env); assert.equal(down().length, 1, 'not repeated within 6 hours');
   } finally { globalThis.fetch = real; }
 });
