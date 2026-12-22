@@ -14,6 +14,12 @@
         ],
         "createdAt": "2026-12-18T12:22:17.390Z",
         "reason": "agent decided: the 3px green bar is the code editor gutter mark for lines the AI changed, a standard editor convention, not a card accent"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-22T11:33:01.387Z",
+        "reason": "agent decided: Inter is the brand sans in DESIGN.md (typography.sans); the poster uses it for the wordmark and the URL"
       }
     ]
   }
