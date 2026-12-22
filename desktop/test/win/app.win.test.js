@@ -6,7 +6,7 @@ const out = process.env.KYBER_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'ky
 const lines = () => fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean), bar = () => { try { return JSON.parse(fs.readFileSync(path.join(out, 'bar.json'), 'utf8')); } catch { return {}; } };
 const until = async (f, ms, what) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const v = f(); if (v) return v; } assert.fail('รอไม่สำเร็จ: ' + what + ' · แถบ ' + JSON.stringify(bar()) + ' · ' + lines().slice(-5)); };
 const keep = async n => { const s = await host.shot(1280, 85); fs.writeFileSync(path.join(out, n + '.jpg'), Buffer.from(s.image.split(',')[1], 'base64')); return s; };
-const press = async p => { const b = bar(), x = Math.round((b.b.x + b[p][0]) * b.k), y = Math.round((b.b.y + b[p][1]) * b.k); await host.call('click', x, y, 'l', 1); };
+const press = async p => { const b = bar(), x = Math.round((b.b.x + b[p][0]) * b.k), y = Math.round((b.b.y + b[p][1]) * b.k); const at = await host.at(x, y); await host.call('click', x, y, 'l', 1); await wait(300); console.log('press', p, x, y, 'under pointer:', JSON.stringify(at), '· page events', JSON.stringify(bar().evs), '· ipc', fs.existsSync(path.join(out, 'ipc.jsonl')) ? fs.readFileSync(path.join(out, 'ipc.jsonl'), 'utf8').trim().split('\n').slice(-2).join(' ') : ''); };
 before(async () => {
   if (skip) return; fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(LOG, '');
   const ud = path.join(dir, 'ud'), work = path.join(dir, 'work'); fs.mkdirSync(ud); fs.mkdirSync(work); fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ key: 'sk-kyber-' + '0'.repeat(40), screenAlways: true, siteMoved: true, links: { chat: work } }));
