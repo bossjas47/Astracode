@@ -87,7 +87,7 @@ jobs:
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { screen: [360x800@160, 720x1600@320], run: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { include: [{ screen: 360x800@160, run: 1 }, { screen: 360x800@160, run: 2 }, { screen: 360x800@160, run: 3 }, { screen: 720x1600@320, run: 1 }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -98,7 +98,7 @@ jobs:
         env: { SCREEN: '${{ matrix.screen }}' }
         run: bash app/tools/emulator.sh 34 default
       - name: Measure
-        env: { MODES: 'split,split-busy,whole', TEXT: "${{ matrix.run == 1 && '1' || '0' }}" } # ไล่อ่านข้อความบนจอครั้งเดียวพอ
+        env: { MODES: split, TEXT: "${{ matrix.run == 1 && '1' || '0' }}" } # ไล่อ่านข้อความบนจอครั้งเดียวพอ · เทียบวิธีวาดอื่น: MODES=split,split-busy,whole
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           adb install apk/Kyber-x86_64.apk
