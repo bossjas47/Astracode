@@ -7,8 +7,8 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCred
 import { artPaid, artifactTool } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
-import { webSkills, memoryBlockWeb, MEM_PATH, chatDesignSkill } from './skills.js';
-import { CODE_IMAGE, buildKind, buildPrompt, chatPrompt, codePrompt } from './prompts.js';
+import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt } from './prompts.js';
 import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
@@ -17,7 +17,7 @@ import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
-import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOLS_NOTE, CODE_TOOL_NAMES, FILE_EXT, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
+import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
@@ -135,6 +135,7 @@ export const UNSUPPORTED_RE = /unsupported_parameter|parameters? (?:are|is) not 
 // โมเดลแบบ abliterated (ถอดตัวกรองออกจากตัวโมเดล): ตอน context ยาว (100K+) ที่ temperature 1 มักหลุดเป็นภาษารัสเซีย/จีนมั่ว ๆ
 // (เคสลูกค้า 5 ธ.ค. ผ่าน Claude Code ที่ ~138K token) → บังคับค่าสุ่มต่ำลง + ย้ำภาษาใน system (ต่อท้าย system เดิม ไม่ทำ cache เสีย)
 export const isAbliterated = m => /abliterat/i.test(m?.api_model || '') || /(^|,)\s*uncen\s*(,|$)/i.test(m?.cats || '');
+export const isUncenAny = m => isUncen(m) || isAbliterated(m) || /uncen/i.test(m?.api_model || '');
 export const ABL_TEMP = 0.6, ABL_TOP_P = 0.9;
 export const ABL_LANG = 'Language rule: write every reply in the same language as the user\'s most recent message (usually Thai or English). Keep code, identifiers, paths and quoted text as they are. Never switch into Russian, Chinese or any other language unless the user writes in it. If you notice your output drifting into another language or into words that do not make sense, stop and continue in the user\'s language.';
 const NO_FORCE_TOOL = new Set(); // โมเดลที่ต้นทางไม่รับ tool_choice แบบบังคับ (any/tool)
@@ -310,6 +311,10 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   const tc = leak?.rest(); if (tc?.length) yield { tc }; // สตรีมจบโดยไม่บอกเหตุผล/ยอดใช้: ปล่อยท้ายที่กันไว้
 }
 async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
+  if (isUncenAny(m)) { // ทุกทางที่เรียกโมเดล Uncen ผ่านตรงนี้: แชต · หน้า Code · งานคลาวด์ · OpenDex · API
+    if (!String(system || '').includes(HARD_LINE)) system = [system, HARD_LINE].filter(Boolean).join('\n\n');
+    if (systemBlocks?.length && !systemBlocks.some(x => String(x?.text || '').includes(HARD_LINE))) systemBlocks = [...systemBlocks, { type: 'text', text: HARD_LINE }];
+  }
   const key = env[m.key_name];
   const fetch = (url, init) => globalThis.fetch(url, { ...init, signal }); // signal = ตัดการเชื่อมต่อเมื่อโมเดลเงียบนานเกินไป
   if (!key) throw new Error('missing key ' + m.key_name);
@@ -976,7 +981,7 @@ const dexLevels = {
 export function dexSettings(m, cfg) {
   const levels = m.effort_levels?.trim() || dexLevels[m.effort] || '';
   const effort = cfg.effort && levels.split(',').map(x => x.trim()).includes(cfg.effort) && /^(minimal|low|medium|high|xhigh|max|on)$/.test(cfg.effort) ? cfg.effort : null;
-  const uncen = isUncen(m) || isAbliterated(m) || /uncen/i.test(m.api_model || '');
+  const uncen = isUncenAny(m);
   const sampling = !effort && !NO_SAMPLING.has(m.id) && m.provider !== 'responses' && !['deepseek','gemini'].includes(m.effort);
   return { effort, uncen, temperature: sampling && cfg.temperature != null ? (isAbliterated(m) ? Math.min(ABL_TEMP, cfg.temperature) : cfg.temperature) : null };
 }
@@ -1184,7 +1189,7 @@ export async function runChat(env, J, send, st) {
   // ต่อ Connector หลายตัว: ส่งเครื่องมือ "connectors" ตัวเดียว (list/describe/call) แทนคำอธิบายเครื่องมือทั้งหมดทุกรอบ (ประหยัดโทเคนทุกข้อความ)
   const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpMap = mcpSrvs.map, mcpTools = mcpLazy ? [lazyTool(mcpMap)] : mcpSrvs.tools; let askStop = false;
   // ไฟล์แนบในแชต: AI เปิดเองด้วย read_file / grep_files เมื่อเป็น zip ([[zipref:id]]), หลุดจากหน้าต่างประวัติแล้ว หรือส่งไปไม่ครบ (attach.js)
-  const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipNow = chatFiles && env.SLIPS && zipIdsIn(hist).length > 0, zipAny = zipNow || !!env.SLIPS && older.some(f => f.zip);
+  const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
   let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
   const ws = codeRows ? codeWorkspace(codeRows, ghSkip) : null;
   const vconf = useTools ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
@@ -1192,30 +1197,26 @@ export async function runChat(env, J, send, st) {
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
   const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
   const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
-  // โมเดลทั่วไปที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js · Uncen, แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
-  const un = isUncen(m), asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = un || pid || dexRun ? '' : buildKind(asked);
+  // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
+  const asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
-    const own = !un && native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
+    const own = native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
     const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
-      : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY }) : chatSystem(m, { tools: (un ? nativeTools(m) : native) || mcpSrvs.tools.length > 0 }))
-        + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (un ? (studio ? '' : chatDesignSkill(lastText)) : buildPrompt(kind, { art: have.has('artifact') }));
+      : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY, uncen: isUncen(m) }) : chatSystem(m, { tools: native || mcpSrvs.tools.length > 0 }))
+        + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + buildPrompt(kind, { art: have.has('artifact') });
     const pic = !own ? imgPrompt : pid ? imgPrompt && CODE_IMAGE : studio?.tools.includes('generate_image') ? imgPrompt : ''; // แชต: เครื่องมือ generate_image อยู่ใน chatPrompt แล้ว · Dex ที่ตั้งค่าเองไม่มีเครื่องมือนี้ ใช้บล็อก ```image
     return main + systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + pic;
   };
   let system = buildSystem(useTools), sysTools = useTools;
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
-  // แชตธรรมดา + ขอเขียนโปรแกรม/หน้าเว็บ: ให้วางแผนสั้น ๆ ก่อนเขียน แล้วให้โค้ดครบไฟล์เดียว (โมเดลเล็กพลาดน้อยลงมาก) · ผลทดลองดู CHAT_CODE_SYS
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
-  const buildAsk = un && !pid && !J.agent && !J.task && CHAT_BUILD_RE.test(lastAsk); // โมเดลทั่วไปใช้ buildPrompt ท้าย system แทน (ไม่ทำ cache หลุด)
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
   const rhRedirect = !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
-    const base = (un ? zipNow : zipAny) ? system + ZIP_SYS : system; // Uncen: คำสั่งระบบเหมือนเดิมทุกตัวอักษร ไฟล์เก่าบอกไว้ในข้อความแทน (olderNote)
     const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
-    if (un) return (buildAsk ? CHAT_CODE_SYS : '') + extraSys + base + (useTools && ws ? CODE_TOOLS_NOTE : '') + end;
-    return base + end + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
+    return system + (zipAny ? ZIP_SYS : '') + end + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
   };
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
@@ -1716,7 +1717,6 @@ export async function mcpCall(url, token, name, args, env, send) {
 }
 
 // ---------- โหมด Code: เครื่องมืออ่าน/ค้นไฟล์ (แบบข้อความ ใช้ได้กับทุกโมเดล) ----------
-export const CHAT_BUILD_RE = /(เขียน|สร้าง|ทำ|ช่วย|write|build|create|make|code)[\s\S]{0,60}(โค้ด|โปรแกรม|สคริปต์|เว็บ|หน้าเว็บ|เกม|แอป|แอนิเมชัน|อนิเมชัน|animation|html|javascript|python|script|program|game|app|website|web ?page|component)/i;
 export const CHAT_CODE_LANG = /^(js|javascript|mjs|ts|typescript|jsx|tsx|py|python|java|c|cpp|c\+\+|cs|csharp|go|rs|rust|php|kt|kotlin|swift|dart|lua|rb|ruby|vue|svelte)$/i;
 // คำตอบถูกตัดกลางทาง: ให้เขียนต่อจากตัวอักษรสุดท้าย (ไม่เริ่มใหม่ ไม่ทวน ไม่เปิดบล็อกโค้ดใหม่ เพราะข้อความจะถูกต่อท้ายคำตอบเดิมตรงๆ)
 export const BLANK_NUDGE = '[System] Your last turn ended after thinking, without writing anything to the user and without calling a tool. Do it now: either call the tool you planned (or write the command lines the instructions describe), or write your answer to the user directly. Do not think it over again.';
@@ -1740,13 +1740,6 @@ export function effortTag(m, effort) {
 export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.fresh || 0) + (u.read || 0) + (u.write || 0); if (est >= 2000 && seen < est * 0.25) { u.fresh = Math.max(0, est - (u.read || 0) - (u.write || 0)); u.est = true; } return u; };
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
-export const CHAT_CODE_SYS = `When the user asks you to build a program, page, game or animation:
-1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details.
-2. Then give the COMPLETE runnable code. For web things use ONE self-contained HTML file (inline CSS/JS, no external libraries or images unless asked). Never leave placeholders, "..." or TODO.
-3. Before you finish, re-read the code once and fix bugs: undefined names, wrong element ids, unclosed tags or brackets, animation that never starts.
-${CRAFT}
-
-`;
 export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ในหน้า Code (แพลนชำระเงิน)
 // ---------- zip ที่แนบในแชต: เครื่องมืออ่านไฟล์ให้ AI ----------
 // แอป Kyber Desktop: แชต/โหมด Code ใช้ไฟล์ คำสั่ง และ MCP ในเครื่องผู้ใช้ได้ (หน้าเว็บในแอปเป็นคนทำตามบรรทัดคำสั่ง แล้วส่งผลกลับเป็นข้อความถัดไป)

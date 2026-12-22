@@ -35,8 +35,8 @@ if (typeof globalThis.parseAsk !== 'function') {
   };
 }
 // ฟังก์ชันที่ต้องมาจาก app.js — ถ้าขาด ให้ขึ้นใน console ว่าลงไฟล์ไม่ครบคู่ (ไม่ใช่พังเงียบ)
-for (const k of ['setUrl', 'go', 'qs', 'here', 'pageName', 'limHTML', 'askHTML', 'askAnswer', 'withFiles', 'nearBottom', 'showPreview'])
-  if (typeof globalThis[k] !== 'function') console.warn('[Kyber] app.js ไม่มี ' + k + '() — deploy app.js ให้ตรงกับ chat.js');
+for (const [k, t] of Object.entries({ setUrl: typeof setUrl, go: typeof go, qs: typeof qs, here: typeof here, pageName: typeof pageName, limHTML: typeof limHTML, askHTML: typeof askHTML, askAnswer: typeof askAnswer, withFiles: typeof withFiles, nearBottom: typeof nearBottom, showPreview: typeof showPreview })) // typeof ตรงๆ: ของที่ประกาศด้วย const ไม่อยู่บน globalThis (เดิมเตือนผิด 6 ตัวทุกครั้งที่เปิดหน้า)
+  if (t !== 'function') console.warn('[Kyber] app.js ไม่มี ' + k + '() — deploy app.js ให้ตรงกับ chat.js');
 let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ครั้งเดียว กันวนไม่จบ
 // กดหยุด = สั่งเซิร์ฟเวอร์หยุดตอบจริง (แค่ปิดจอหรือหลุดเน็ต AI จะตอบต่อเบื้องหลัง)
 // สลับไปแชตอื่นระหว่างที่ AI ตอบ: ไม่หยุดคำตอบ (ตอบพร้อมกันได้ 3 แชต) แค่เลิกดูสตรีมนี้ · เซิร์ฟเวอร์ตอบจนจบแล้วบันทึกเอง

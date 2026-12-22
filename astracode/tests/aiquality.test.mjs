@@ -140,11 +140,11 @@ test('Claude effort tags: per-model <reasoning_effort>/<thinking_mode> go into t
   fm.close();
 });
 
-test('Chat design skill: visual requests in chat get the design skill (like Harness); other chats and Uncen do not', async () => {
-  const { chatDesignSkill, DESIGN_RE } = await import('../src/skills.js');
-  assert.match(chatDesignSkill('Create an SVG-based 2D animation of a pelican riding a bicycle'), /Skill: visual work/);
-  assert.match(chatDesignSkill('ทำหน้าเว็บขายเสื้อให้หน่อย'), /generated-page tells/);
-  assert.equal(chatDesignSkill('สรุปข่าววันนี้ให้หน่อย'), '');
+test('API Boost: visual requests get the design rules, other requests do not', async () => {
+  const { kyberBoost, DESIGN_RE } = await import('../src/skills.js'), boost = t => kyberBoost([{ role: 'user', content: t }]);
+  assert.match(boost('Create an SVG-based 2D animation of a pelican riding a bicycle'), /Skill: visual work/);
+  assert.match(boost('ทำหน้าเว็บขายเสื้อให้หน่อย'), /generated-page tells/);
+  assert.doesNotMatch(boost('สรุปข่าววันนี้ให้หน่อย'), /Skill: visual work/);
   assert.ok(!DESIGN_RE.test('แปลประโยคนี้เป็นอังกฤษ'));
 });
 

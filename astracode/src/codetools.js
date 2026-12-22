@@ -31,16 +31,6 @@ PLAN MODE IS ON: the user wants a plan before any change.
 - Reply with a short numbered plan: what you will change, in which files, and how you will check it works. Mention risks or questions if any.
 - End by asking the user to approve the plan. They will press "Start building" to let you do it.`;
 
-export const CODE_TOOLS_NOTE = `
-
-NATIVE TOOLS ARE ON in this conversation and replace the text protocol described above for files:
-- Look at files with read_file, grep, glob and list_dir. Put every read you need in ONE turn (several tool calls at once) instead of one file per turn.
-- Change files only with edit_file (old_string copied exactly from read_file output, without the line-number prefix), write_file (new files or full rewrites) and delete_file. Do not write READ/GREP/LIST lines, path= blocks or SEARCH/REPLACE in your text: they are no longer needed.
-- Each successful change is shown to the user and applied to the project. If a tool returns an error, correct the call and try again in the next turn.
-- Write your short closing summary as text in the SAME turn as your last edit calls: a turn that only changes files successfully ends your answer.
-- For a task with 3 or more steps, call todo_write first with the plan, then update it as each step starts and finishes.
-- RUN lines and the ask block still work as described above.`;
-
 const LANG = { js: 'js', mjs: 'js', cjs: 'js', jsx: 'jsx', ts: 'ts', tsx: 'tsx', html: 'html', htm: 'html', css: 'css', json: 'json', md: 'md', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', svg: 'svg', xml: 'xml', txt: 'text', vue: 'vue', svelte: 'svelte' };
 const langOf = p => LANG[(p.split('.').pop() || '').toLowerCase()] || '';
 const fence = (path, body) => `\n\n\`\`\`${langOf(path)} path=${path}\n${body.replace(/\n$/, '')}\n\`\`\`\n`;

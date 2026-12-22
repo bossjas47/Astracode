@@ -47,9 +47,12 @@ test('files attached long ago: a short chat, another user\'s archive and models 
   assert.match(text(n.seen[0].messages.find(x => x.role === 'user')), /attached earlier in this chat and you can no longer see their content: a\.txt\. If you need one, say so/); assert.equal(n.seen[0].tools, undefined); n.fm.close();
 });
 
-test('Uncen: an archive that left the window changes the messages, never the system prompt', async () => {
-  const run = async first => { const s = await setup(res => sse(res, { content: 'ok' }), { name: 'X Uncen', cats: 'uncen' }), id = await s.chat([first, 'ok', ...talk(30)]); await s.send(id, 'ต่อ'); s.fm.close(); return s.seen[0]; };
-  const [zip, none] = await Promise.all([run(`x\n\n${ZIP}`), run('x')]); assert.equal(sys(zip), sys(none)); assert.match(text(zip.messages.find(x => x.role === 'user')), /Note from Kyber/); assert.ok(zip.tools.some(x => x.function.name === 'read_file'));
+test('an archive that left the window: the system prompt is still the one from when it was visible (the cache holds), for Uncen too', async () => {
+  for (const model of [{ name: 'X Uncen', cats: 'uncen' }, { name: 'GLM 5.4' }]) {
+    const run = async n => { const s = await setup(res => sse(res, { content: 'ok' }), model), id = await s.chat([`x\n\n${ZIP}`, 'ok', ...talk(n)]); await s.send(id, 'ต่อ'); s.fm.close(); return s.seen[0]; };
+    const [near, gone] = await Promise.all([run(2), run(30)]); assert.equal(sys(gone), sys(near), model.name); assert.match(sys(gone), /read_file/);
+    const first = b => text(b.messages.find(x => x.role === 'user')); assert.doesNotMatch(first(near), /Note from Kyber/); assert.match(first(gone), /Note from Kyber/); for (const b of [near, gone]) assert.ok(b.tools.some(x => x.function.name === 'read_file'), model.name);
+  }
 });
 
 test('long file: the old message stays the same for every new question, the matching part goes to the newest message', async () => {
