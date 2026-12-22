@@ -159,6 +159,7 @@ export default {
       h.set('content-security-policy', h.get('content-security-policy') + '; sandbox allow-scripts'); h.set('cache-control', 'public, max-age=3600');
       return new Response(r.body, { headers: h });
     }
+    if (path === '/topup') { const a = Math.round(+url.searchParams.get('amt')); return new Response(null, { status: 302, headers: { location: '/plans?topup=1' + (a > 0 && a <= 50000 ? '&amt=' + a : '') } }); } // ลิงก์สั้นในข้อความของ Codex / Claude Code
     if (!path.startsWith('/api/')) { // URL สะอาด: ไม่มี .html, หน้าแรกอยู่ที่ / (ไฟล์ home.html)
       const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;
       if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
