@@ -99,7 +99,7 @@ test('the write went through but its reply was lost: trying again does not charg
 test('the database stays down: the bill waits in storage and the 5-minute job books it exactly once', async () => {
   const s = await shop('wallet'), { DB, env } = s.t, batch = DB.batch, now = Date.now(), items = [['usage', { user_id: s.u.id, model_id: s.m.id, tokens_in: 1, tokens_out: 1, tokens_cache: 0, units: 0, cost: 1, created_at: now }], ['pay', -3, s.u.id], ['paid', -3, s.u.id, 'api', 'Chat One', now], ['free', 'walletlock:9']];
   DB.batch = async () => { throw new Error('D1_ERROR: overloaded'); };
-  assert.equal(await book(env, 'req_a', items, [1, 1]), false); const file = env.SLIPS.m.get('pending/req_a.json');
+  assert.equal(await book(env, 'req_a', items, { waits: [1, 1] }), false); const file = env.SLIPS.m.get('pending/req_a.json');
   assert.ok(file); assert.doesNotMatch(file, /walletlock|INSERT|UPDATE/, 'no slot release and no SQL in the file'); assert.equal(await sweepBills(env), 0); assert.equal(env.SLIPS.m.size, 1, 'still down: the file stays');
   DB.batch = batch; assert.equal(await sweepBills(env), 1); assert.equal(env.SLIPS.m.size, 0); assert.equal(one(s.t, 'SELECT balance FROM users WHERE id=?', s.u.id).balance, 47); assert.equal(one(s.t, 'SELECT balance_after b FROM wallet_tx').b, 47);
   env.SLIPS.m.set('pending/req_a.json', file); assert.equal(await sweepBills(env), 1, 'a bill that is already in the books only loses its file'); assert.equal(one(s.t, 'SELECT balance FROM users WHERE id=?', s.u.id).balance, 47);
@@ -142,4 +142,47 @@ test('every read in the batch finds its rows through the right index (a wrong on
     assert.doesNotMatch(plan, /SCAN (events|usage|rate|users|u|api_keys|k|api_log|e)\b/, x.sql + ' -> ' + plan); if (/FROM events/.test(x.sql)) { events++; assert.match(plan, /events_time|SEARCH e USING INDEX events_time/); assert.doesNotMatch(plan, /events_model/); }
     if (/SUM\(units\)/.test(x.sql) && /usage/.test(plan)) assert.match(plan, /COVERING INDEX usage_win/, plan); }
   assert.equal(events, 2); s.fm.close();
+});
+// ---------- จังหวะที่เงินหรือโควตาเคยรั่ว (ตรวจโค้ดก่อนขึ้นเว็บจริง 22 ธ.ค. 2569) ----------
+test('a slow database: the bill is on file within 2 seconds, not after every try has failed, and the file goes once it is booked', async () => {
+  const s = await shop('wallet'), { DB, env } = s.t, batch = DB.batch, now = Date.now(), items = [['pay', -3, s.u.id], ['paid', -3, s.u.id, 'api', 'Chat One', now]], bal = () => one(s.t, 'SELECT balance FROM users WHERE id=?', s.u.id).balance;
+  let open; const gate = new Promise(r => { open = r; }); DB.batch = async st => { await gate; return batch(st); };
+  const hang = book(env, 'req_s', items, { patience: 20 }); await wait(80); assert.equal(env.SLIPS.m.size, 1, 'on file while the first try hangs');
+  DB.batch = batch; assert.equal(await sweepBills(env), 1, 'the 5-minute job gets there first'); open(); assert.equal(await hang, true); assert.equal(bal(), 47, 'charged once'); assert.equal(env.SLIPS.m.size, 0);
+  DB.batch = async () => { throw new Error('D1_ERROR: overloaded'); }; const again = book(env, 'req_t', items, { waits: [100] }); await wait(30); assert.equal(env.SLIPS.m.size, 1, 'on file right after the first failure');
+  DB.batch = batch; assert.equal(await again, true); assert.equal(bal(), 44); assert.equal(env.SLIPS.m.size, 0, 'booked: nothing left on file'); s.fm.close();
+});
+test('a key with an IP list: calls from other addresses do not use up its 60 a minute', async () => {
+  const s = await shop('plan'), n = () => one(s.t, "SELECT SUM(n) n FROM rate WHERE key LIKE 'api:%'").n; s.t.DB.raw.prepare('UPDATE api_keys SET ip_allow=?').run('203.0.113.7');
+  const from = async ip => { const r = await s.t.call('/v1/chat/completions', { method: 'POST', body: { model: 'chat-one', messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + s.key, 'cf-connecting-ip': ip } }); await r.text(); await s.settle(); return r.status; };
+  assert.equal(await from('198.51.100.9'), 403); assert.equal(n(), null); assert.equal(await from('203.0.113.7'), 200); assert.equal(n(), 1, 'the owner is counted, once');
+  s.t.DB.raw.prepare("UPDATE rate SET n=60 WHERE key LIKE 'api:%'").run(); assert.equal(await from('203.0.113.7'), 429); s.fm.close();
+});
+test('a made-up or expired key stops at the first statement, and real keys are not affected', async () => {
+  const s = await shop('plan'), { DB } = s.t, batch = DB.batch; let ran = 0;
+  DB.batch = st => { ran = 0; for (const x of st) for (const k of ['_all', '_run']) { const f = x[k].bind(x); x[k] = () => { ran++; return f(); }; } return batch(st); };
+  const ask = async key => { const r = await s.t.call('/v1/chat/completions', { method: 'POST', body: { model: 'chat-one', messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } }), x = await r.text(); await s.settle(); return [r.status, ran, /Invalid API key/.test(x)]; };
+  assert.deepEqual(await ask('sk-astra-made-up'), [401, 1, true]); assert.equal(one(s.t, "SELECT COUNT(*) n FROM rate WHERE key IS NULL OR key LIKE 'api:%'").n, 0);
+  assert.equal((await ask(s.key))[0], 200); s.t.DB.raw.prepare('UPDATE api_keys SET expires_at=1').run(); assert.deepEqual(await ask(s.key), [401, 1, true]); s.fm.close();
+});
+test('Claude credit is taken in the bill itself: the row that expires first, then the next; expired rows and other people are left alone', async () => {
+  const s = await shop('claude'), { DB } = s.t, batch = DB.batch, now = Date.now(), other = await s.t.user(); let inBill = 0; DB.raw.exec('DELETE FROM claude_credits');
+  for (const [uid, amount, days] of [[s.u.id, 10, 2], [s.u.id, 0.15, 1], [s.u.id, 5, -1], [other.id, 7, 1]]) DB.raw.prepare('INSERT INTO claude_credits (user_id,amount,used,expires_at,created_at) VALUES (?,?,0,?,?)').run(uid, amount, now + days * DAY, now);
+  DB.batch = st => { if (isBill(st) && st.some(x => /UPDATE claude_credits/.test(x.sql))) inBill++; return batch(st); };
+  const r = await s.say(); assert.equal(r.h.get('x-astracode-billing'), 'credit'); assert.equal(inBill, 1); // ต้นทุนคำตอบนี้ ฿0.2
+  assert.deepEqual(rows(s.t, 'SELECT ROUND(used,4) used FROM claude_credits ORDER BY id').map(x => x.used), [0.05, 0.15, 0, 0]);
+  DB.raw.exec('UPDATE claude_credits SET used=amount-0.12 WHERE id=(SELECT MIN(id) FROM claude_credits)'); await s.say(); assert.deepEqual(rows(s.t, 'SELECT ROUND(amount-used,4) rem FROM claude_credits ORDER BY id').map(x => x.rem), [0, 0, 5, 7], 'the last answer may cost a little more than what is left'); s.fm.close();
+});
+test('a token pack that other requests emptied during a long answer: the rest is paid from the wallet', async () => {
+  let open; const gate = new Promise(r => { open = r; }), s = await shop('pack', { reply: async (q, res, b, fm) => { await gate; fm.sse(res, 'hello there', { prompt_tokens: 10000, completion_tokens: 5000 }); } }), sum = sql => one(s.t, sql).x; // ต้นทุน ฿2
+  s.t.DB.raw.prepare('UPDATE users SET balance=100 WHERE id=?').run(s.u.id); const long = s.post(); await wait(200); s.t.DB.raw.exec('UPDATE model_credits SET used=99.5'); open(); assert.equal((await long).status, 200); await s.settle();
+  assert.equal(sum('SELECT used x FROM model_credits'), 100); assert.equal(one(s.t, 'SELECT balance FROM users WHERE id=?', s.u.id).balance, 97.75, 'THB 1.5 of cost at the usual price');
+  for (const sql of ['SELECT charge x FROM usage', 'SELECT charge x FROM api_log', 'SELECT -SUM(amount) x FROM wallet_tx', 'SELECT spent x FROM api_keys']) assert.equal(sum(sql), 2.25, sql);
+  assert.equal(sum("SELECT COUNT(*) x FROM rate WHERE key LIKE 'creditlock:%'"), 0); assert.equal(s.t.env.SLIPS.m.size, 0); s.fm.close();
+});
+test('a body that arrives late: plan usage is read again, so requests held open do not pass a plan that filled up meanwhile', async () => {
+  const s = await shop('plan'), text = JSON.stringify({ model: 'chat-one', messages: [{ role: 'user', content: 'hi' }] }); let ctl; await s.say(); // เริ่มรอบลิมิตก่อน
+  const res = s.t.worker.default.fetch(new Request('https://t.test/v1/chat/completions', { method: 'POST', duplex: 'half', body: new ReadableStream({ start(c) { ctl = c; } }), headers: { authorization: 'Bearer ' + s.key, 'content-type': 'application/json', 'content-length': String(text.length) } }), s.t.env, s.t.ctx);
+  await wait(2150); s.t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,1,1,0,500,500,?)').run(s.u.id, s.m.id, Date.now()); ctl.enqueue(new TextEncoder().encode(text)); ctl.close();
+  const r = await res; await r.text(); await s.settle(); assert.equal(r.status, 429); s.fm.close();
 });

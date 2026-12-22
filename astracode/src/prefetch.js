@@ -24,10 +24,13 @@ export async function preload(req, env, path) { // ไม่ throw
   try {
     const h = await sha(key), now = Date.now(), q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
     const keys = [...BOOST_KEYS, ...PRICE_KEYS, 'multi_plan', 'block_words', 'api2_fast', 'api2_guard', 'key_funds', 'key_wallets'];
-    const [who, rate, settings, models, planModels, personal, team, free, win, teamWin, credits, cc, big, down, ...supply] = (await env.DB.batch([
+    const [rate, who, settings, models, planModels, personal, team, free, win, teamWin, credits, cc, big, down, ...supply] = (await env.DB.batch([
+      // นับคำขอต่อนาที (แบบเดียวกับ limitedInfo) และเป็นด่านแรก: ไม่มี key นี้ = n ว่าง คำสั่งล้มและทั้งชุดหยุดตรงนี้ คนยิง key มั่วรัวๆ จึงไม่ทำให้ฐานข้อมูลอ่านที่เหลือ
+      // key ที่จำกัด IP ไม่นับที่นี่: คนนอกที่มี key ยิงจนครบแล้วเจ้าของใช้ไม่ได้ · api.js นับหลังตรวจ IP
+      q(`INSERT INTO rate (key,n,reset) SELECT 'api:'||k.id, CASE WHEN k.id>0 THEN 1 END, ?2+${RPM_MS}
+          FROM (SELECT 1) LEFT JOIN api_keys k ON k.key_hash=?1 AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?2) WHERE k.id IS NULL OR COALESCE(k.ip_allow,'')=''
+        ON CONFLICT(key) DO UPDATE SET n=CASE WHEN reset<?2 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?2 THEN excluded.reset ELSE reset END RETURNING n, reset`, h, now),
       q(KEY_SQL, h, now),
-      q(`INSERT INTO rate (key,n,reset) SELECT 'api:'||id,1,?2+${RPM_MS} FROM api_keys WHERE key_hash=?1 AND revoked=0
-        ON CONFLICT(key) DO UPDATE SET n=CASE WHEN reset<?2 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?2 THEN excluded.reset ELSE reset END RETURNING n, reset`, h, now), // แบบเดียวกับ limitedInfo
       q(`SELECT key, value FROM settings WHERE key IN (${keys.map(() => '?')})`, ...keys),
       env.DB.prepare('SELECT * FROM models WHERE active=1 ORDER BY sort'),
       q(`SELECT plan_id, model_id FROM plan_models WHERE plan_id IN (SELECT plan_id FROM users WHERE id=${WHO} UNION SELECT t.plan_id FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=${WHO} UNION SELECT id FROM (${FREE_PLAN_SQL}))`, h),
@@ -47,6 +50,6 @@ export async function preload(req, env, path) { // ไม่ throw
     if (set.api2_fast === '0') { off.set(env.DB, Date.now() + 30e3); return null; }
     primePlans(env, set); downSet(env, down, now);
     const sets = new Map(); for (const r of planModels) sets.set(r.plan_id, (sets.get(r.plan_id) || new Set()).add(r.model_id));
-    return { key: who[0] || null, rate: rate[0] && { over: rate[0].n > RPM, ...rate[0] }, set, models, planModels: sets, personal: personal[0], team: team[0], free: free[0], win: win[0], teamWin, credits, cc: Math.max(0, cc[0]?.rem || 0), big: new Map(big.map(r => [r.key, r.n])) };
-  } catch (e) { console.log('preload', e.message); return null; }
+    return { at: Date.now(), key: who[0] || null, rate: rate[0] && { over: rate[0].n > RPM, ...rate[0] }, set, models, planModels: sets, personal: personal[0], team: team[0], free: free[0], win: win[0], teamWin, credits, cc: Math.max(0, cc[0]?.rem || 0), big: new Map(big.map(r => [r.key, r.n])) };
+  } catch (e) { if (/NOT NULL constraint failed: rate\.n\b/i.test(e.message)) return { key: null }; console.log('preload', e.message); return null; }
 }

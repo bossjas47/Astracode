@@ -12,7 +12,11 @@ const SQL = {
   once: 'INSERT INTO rate (key,n,reset) VALUES (?,1,?)', // ลงครั้งเดียว: ถ้ารอบก่อนลงแล้วแต่คำตอบของฐานข้อมูลหายกลางทาง รอบใหม่ชนแถวนี้และไม่ลงทั้งชุด
   pay: 'UPDATE users SET balance=ROUND(balance+?1,4) WHERE id=?2',
   paid: 'INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) SELECT id,?1,balance,?3,?4,?5 FROM users WHERE id=?2',
-  credit: 'UPDATE model_credits SET used=MIN(amount,used+?1) WHERE id=?2',
+  credit: 'UPDATE model_credits SET used=CASE WHEN amount-used>=?1 THEN used+?1 END WHERE id=?2', // ไม่พอ = ค่าว่าง ทั้งชุดล้ม (SHORT) แล้ว book ขอรายการชุดใหม่
+  rest: 'UPDATE model_credits SET used=MIN(amount,used+?1) WHERE id=?2', // แบบในไฟล์ที่พักไว้: หักเท่าที่เหลือ
+  // เครดิต Claude ที่แถม: หักจากแถวที่หมดอายุก่อน ต่อกันจนครบ · FROM อ่านยอดของทุกแถวก่อนเริ่มแก้
+  claude: `UPDATE claude_credits SET used=MIN(amount,used+t.take) FROM (SELECT id, MIN(rem,?1-before) take FROM (SELECT id, amount-used rem,
+    COALESCE(SUM(amount-used) OVER (ORDER BY expires_at,id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) before FROM claude_credits WHERE user_id=?2 AND expires_at>?3 AND used<amount)) t WHERE claude_credits.id=t.id AND t.take>0`,
   key: 'UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4',
   free: 'DELETE FROM rate WHERE key=?', // คืนช่องที่จองไว้
 };
@@ -20,18 +24,21 @@ export const payItems = (uid, amount, kind, ref, now) => [['pay', amount, uid], 
 // ROUND_SQL: เริ่มรอบลิมิต มาก่อนแถว usage เสมอเพื่อให้แถวนั้นนับอยู่ในรอบ
 export const runItems = (env, items) => env.DB.batch(items.map(([q, ...a]) => env.DB.prepare(SQL[q] || ROUND_SQL[q]).bind(...(ROWS[q] ? ROWS[q].map(c => a[0][c] ?? null) : a))));
 
-// ลงบัญชีหนึ่งคำตอบ: ลองซ้ำ 3 ครั้ง ยังไม่ได้ก็พักไว้ใน R2 แล้วงานทุก 5 นาทีลงต่อ · ไม่ throw เพราะลูกค้าได้คำตอบไปแล้ว
-const DUP = /UNIQUE constraint failed: rate\.key/i, PENDING = 'pending/', TRY = 2 * 864e5; // แถวกันลงซ้ำอยู่ 3 วัน นานกว่าเวลาที่ยังลองลง
-export async function book(env, rid, items, waits = [200, 1000, 4000]) {
-  const now = Date.now(), all = [['once', 'bill:' + rid, now + TRY + DAY], ...items];
+// ลงบัญชีหนึ่งคำตอบ: ลองซ้ำ 3 ครั้ง · ไม่ throw เพราะลูกค้าได้คำตอบไปแล้ว
+// ล้มครั้งแรกหรือเงียบเกิน 2 วินาที = พักเป็นไฟล์ใน R2 ก่อน แล้วค่อยลองต่อ: Cloudflare ตัดงานเบื้องหลังที่ 30 วินาที ถ้ารอให้ลองครบก่อน ฐานข้อมูลที่ล้มช้าจะทำให้บิลหายเงียบๆ
+// ลงได้แล้วลบไฟล์ · ลบไม่ทัน งานทุก 5 นาทีเจอแถว once แล้วลบให้ ไม่คิดซ้ำ · short() = เครดิตแพ็กถูกคำขออื่นใช้ไประหว่างตอบ: หักส่วนที่เหลือและ Wallet เอง แล้วคืนรายการชุดใหม่
+const DUP = /UNIQUE constraint failed: rate\.key/i, SHORT = /NOT NULL constraint failed: model_credits\.used/i, PENDING = 'pending/', TRY = 2 * 864e5; // แถวกันลงซ้ำอยู่ 3 วัน นานกว่าเวลาที่ยังลองลง
+export async function book(env, rid, items, { short = null, waits = [200, 1000, 4000], patience = 2000 } = {}) {
+  const now = Date.now(), once = ['once', 'bill:' + rid, now + TRY + DAY], file = PENDING + rid + '.json'; let kept = null;
+  const park = () => kept ||= Promise.resolve(env.SLIPS?.put(file, JSON.stringify({ at: now, items: [once, ...items].filter(x => x[0] !== 'free').map(x => x[0] === 'credit' ? ['rest', ...x.slice(1)] : x) }))).then(x => !!x, () => false); // ไม่คืนช่องย้อนหลัง: ตอนนั้นช่องอาจเป็นของคำขออื่นแล้ว (หมดอายุเองใน 3 นาที)
+  const slow = setTimeout(park, patience), booked = async () => { clearTimeout(slow); if (await kept) await env.SLIPS.delete(file).catch(() => {}); return true; };
   for (let i = 0; ; i++) {
-    try { await runItems(env, all); return true; }
+    try { await runItems(env, [once, ...items]); return await booked(); }
     catch (e) {
-      if (DUP.test(e.message)) return true; // รอบก่อนลงครบแล้ว
-      if (i < waits.length) { await new Promise(r => setTimeout(r, waits[i])); continue; }
-      const file = JSON.stringify({ at: now, items: all.filter(x => x[0] !== 'free') }); // ไม่คืนช่องย้อนหลัง: ตอนนั้นช่องอาจเป็นของคำขออื่นแล้ว (หมดอายุเองใน 3 นาที)
-      const kept = await Promise.resolve(env.SLIPS?.put(PENDING + rid + '.json', file)).then(x => !!x, () => false);
-      console.log('bill', rid, kept ? 'kept for the 5-minute job' : 'LOST', e.message); return false;
+      if (DUP.test(e.message)) return booked(); // รอบก่อนลงครบแล้ว
+      if (short && SHORT.test(e.message)) { items = await short(); short = null; if (await kept) { kept = null; park(); } i--; continue; }
+      park(); if (i < waits.length) { await new Promise(r => setTimeout(r, waits[i])); continue; }
+      clearTimeout(slow); console.log('bill', rid, await kept ? 'kept for the 5-minute job' : 'LOST', e.message); return false;
     }
   }
 }

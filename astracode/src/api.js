@@ -1,4 +1,4 @@
-import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit, useClaudeCredit } from './credits.js';
+import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch } from './ai.js';
@@ -96,7 +96,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
     let [plan, packUsed, rate, b0, dayCapped, credits] = await Promise.all([planOf(env, k, P),
       isAgentKey && k.agent_pack_until > Date.now() ? env.DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(k.id, k.agent_pack_from || 0).first().then(r => r.x) : null,
-      !isCall ? null : P ? P.rate : limitedInfo(env, 'api:' + k.kid, RPM, RPM_MS), isCall ? early || read() : null,
+      !isCall ? null : P?.rate || limitedInfo(env, 'api:' + k.kid, RPM, RPM_MS), isCall ? early || read() : null,
       isCall && k.wallet_day_cap > 0 && k.balance >= WALLET_MIN ? dayCapHit(env, k.id) : false,
       P ? P.credits : creditRows(env, k.id).catch(() => [])]);
     // แอป Desktop / Agent บนคลาวด์ ใช้ key ชื่อ "Desktop Agent" / "Cloud Agent": แพลนที่รวม Agent (Plus ขึ้นไป) ใช้ลิมิตแพลน · แพลนอื่นใช้แพ็ก Agent ก่อน แล้วค่อย Wallet
@@ -249,10 +249,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // อ่านค่าล่าสุดของโมเดล + เพดานคำขอ/สัปดาห์ + ลิมิตแพลน + คำต้องห้าม + ส่วนบวกราคา พร้อมกัน · เพดานใช้ค่าจากรายการโมเดลที่จำไว้ (ค้างได้ไม่เกิน 30 วิ)
     if (canPlan && plan._subs?.length && planIds.has(m.id)) { const feats = { agent: plan.agent, api_limit: plan.api_limit, _planIds: plan._planIds }; plan = Object.assign(await pickBucket(env, k, plan, m.id), feats); } // หลายแพลน: ใบหลักก่อน เต็มแล้วสลับใบถัดไป
     const onPlan = canPlan && planIds.has(m.id) && (!isAgentKey || plan.agent); // Agent ใช้ลิมิตแพลนได้เฉพาะแพลนที่รวม Agent
+    const Q = P && Date.now() - P.at < 2e3 ? P : null; // เนื้อหาคำขอมาช้ากว่า 2 วินาที: ยอดใช้ที่อ่านไว้เก่าแล้ว อ่านใหม่ (ไม่งั้นเปิดค้างไว้หลายคำขอตอนลิมิตเหลือ แล้วส่งเนื้อหาตอนลิมิตเต็ม ผ่านหมดทุกอัน)
     // เครดิต Claude, โควตาโมเดลฟรี และตัวตัดวงจร อ่านพร้อมชุดนี้ (เดิมรอทีละคำสั่ง 2-4 รอบก่อนยิงต้นทาง) · มี P แล้ว = แทบไม่ต้องถามฐานข้อมูลอีก
-    const [fresh, reqCapped, capped, st, blockWords, markup, ccLeft, freeUsed] = await Promise.all([P ? m : env.DB.prepare('SELECT * FROM models WHERE id=?').bind(m.id).first(), reqCapHit(env, k, m),
-      onPlan ? capHit(env, k, plan, m) : false, onPlan ? usageStatus(env, k, plan, P) : null, P ? P.set.block_words : getSetting(env, 'block_words'), P ? P.set.price_markup : getSetting(env, 'price_markup'),
-      !onPlan || !isClaudeEco(m) ? 0 : P ? P.cc : claudeCreditLeft(env, k.id).then(r => r.left),
+    const [fresh, reqCapped, capped, st, blockWords, markup, ccLeft, freeUsed] = await Promise.all([Q ? m : env.DB.prepare('SELECT * FROM models WHERE id=?').bind(m.id).first(), reqCapHit(env, k, m),
+      onPlan ? capHit(env, k, plan, m) : false, onPlan ? usageStatus(env, k, plan, Q) : null, P ? P.set.block_words : getSetting(env, 'block_words'), P ? P.set.price_markup : getSetting(env, 'price_markup'),
+      !onPlan || !isClaudeEco(m) ? 0 : Q ? Q.cc : claudeCreditLeft(env, k.id).then(r => r.left),
       onPlan && isFreeModel(plan, m.id) ? env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(k.id, m.id, Date.now() - DAY).first().then(r => r.n) : null,
       isEmb ? null : modelDown(env, m.id).catch(() => false)]); // modelDown: อุ่น memo ไว้ให้ตัวตัดวงจรข้างล่าง
     // รายการโมเดลค้างจาก memo ได้ 30 วิ: ถ้าแอดมินเพิ่งปิด/ซ่อนโมเดล ต้องปฏิเสธทันที (เดิมเรียกโมเดลที่ปิดแล้วได้อีกนานสุด 30 วิ)
@@ -340,7 +341,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // กันส่ง prompt ใหญ่ชุดเดิมซ้ำ: คำขอ ~100K+ token ที่ล้มเหลว (ตอบว่าง/พังกลางทาง) ต้นทางยังคิดค่า input เต็มทุกครั้ง · โปรแกรมลูกค้าบางตัว retry รัว (เคยเจอ 913K token × 4 ครั้งใน 37 วินาที)
     // ยอมให้ลองซ้ำได้ 1 ครั้ง · ส่งไปแล้วล้มครบ 2 ครั้งใน 10 นาที (นับรวม Self-Heal) = ครั้งถัดไปตอบ 400 ทันทีโดยไม่ส่งต่อ (400 = โปรแกรมส่วนใหญ่ไม่ retry ต่อ)
     const bigFp = !isImg && !isEmb && histLen + system.length >= BIG_RETRY_CHARS ? 'bigfail:' + k.id + ':' + m.id + ':' + (await sha(system + '\n' + JSON.stringify(hist))).slice(0, 24) : null;
-    if (bigFp && (P ? P.big.get(bigFp) : (await env.DB.prepare('SELECT n FROM rate WHERE key=? AND reset>?').bind(bigFp, Date.now()).first())?.n) >= BIG_RETRY_MAX) return fail(`This exact large request (~${Math.round((histLen + system.length) / 3000)}K tokens) already failed ${BIG_RETRY_MAX} times in the last 10 minutes, so it was not sent again (each attempt is billed in full by the provider). Run /compact or start a new session, or switch model, then try again.`, 400, 'invalid_request_error');
+    if (bigFp && (Q ? Q.big.get(bigFp) : (await env.DB.prepare('SELECT n FROM rate WHERE key=? AND reset>?').bind(bigFp, Date.now()).first())?.n) >= BIG_RETRY_MAX) return fail(`This exact large request (~${Math.round((histLen + system.length) / 3000)}K tokens) already failed ${BIG_RETRY_MAX} times in the last 10 minutes, so it was not sent again (each attempt is billed in full by the provider). Run /compact or start a new session, or switch model, then try again.`, 400, 'invalid_request_error');
     const healMax = bigFp ? 1 : HEAL_TRIES; // prompt ใหญ่: Self-Heal ลองซ้ำได้ครั้งเดียว (ทุกครั้งต้นทางคิด input เต็ม)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
     const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.reasoning_effort) ? b.reasoning_effort : null, id = 'chatcmpl-' + rand(12), created = Math.floor(Date.now() / 1000);
@@ -383,15 +384,14 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const on = !!finalU && !failed, now = Date.now(), pack = billingMode === 'pack', opt = { plan, set: P?.set, src: pack ? 'agent' : 'api', units: false };
       if (on) Object.assign(opt, { billU, pack, wallet: billingMode === 'wallet' ? 'api' : null, units: billingMode === 'plan' || (billingMode === 'free' && ((activeModel.id !== m.id && !freeSub.has(activeModel.id)) || finalU.fresh + finalU.read + finalU.write >= FREE_CTX)) });
       const bill = finalU ? await usageBill(env, k.id, activeModel, finalU, opt) : { charge: 0, real: 0, items: [] }, items = bill.items, cost = on ? finalU._cost || 0 : 0; let charge = bill.charge;
-      if (on && billingMode === 'mcredit') { // log แสดง token ที่หักจากแพ็กจริง (โมเดลแพงหักมากกว่า token ดิบ)
-        const c = P && easyCredit(credits, [activeModel, m], cost);
-        if (c) { items.push(['credit', cost, c.id]); lg.pack_tok = packTokensOf([{ ...c, take: cost }]); }
-        else { const pay = await payModelCredit(env, k.id, [activeModel, m], cost).catch(() => ({ taken: [], charge: 0 })); lg.pack_tok = packTokensOf(pay.taken); if (pay.charge > 0) bill.row.charge = charge += pay.charge; } // เครดิตใกล้หมด: ต้องรู้ก่อนว่าขาดเท่าไรจึงบอกลูกค้าได้
-      }
+      if (on && billingMode === 'credit') items.push(['claude', cost, k.id, now]); // หักจากเครดิตที่แถมแทนลิมิต · อยู่ในชุดเดียวกับบิล คำขอถัดไปจึงเห็นยอดที่หักแล้ว
+      const payPack = async () => { const pay = await payModelCredit(env, k.id, [activeModel, m], cost).catch(() => ({ taken: [], charge: 0 })); lg.pack_tok = packTokensOf(pay.taken); if (pay.charge > 0) bill.row.charge = lg.charge = charge += pay.charge; };
+      let easy = P && on && billingMode === 'mcredit' ? easyCredit(credits, [activeModel, m], cost) : null; // pack_tok ใน log = token ที่หักจากแพ็กจริง (โมเดลแพงหักมากกว่า token ดิบ)
+      if (easy) lg.pack_tok = packTokensOf([{ ...easy, take: cost }]); else if (on && billingMode === 'mcredit') await payPack(); // เครดิตใกล้หมด: ต้องรู้ก่อนว่าขาดเท่าไรจึงบอกลูกค้าได้
       if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตเดือน (แอป Desktop ใช้คุมเพดานต่องาน)
       lg.units = finalU?._units || 0; lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true; if (flag) lg.finish = flag; if (lg.endAt) lg.end = Date.now() - lg.endAt;
-      items.push(['key', month, charge, now, k.kid], ['api_log', logRow(lg, 200, now)]); if (walletKey) items.push(['free', walletKey]);
-      const done = book(env, rid, items).then(() => on && billingMode === 'credit' && useClaudeCredit(env, k.id, cost).catch(() => {})); // หักจากเครดิตที่แถมแทนลิมิต
+      const all = () => [...items, ...(easy ? [['credit', cost, easy.id]] : []), ['key', month, charge, now, k.kid], ['api_log', logRow(lg, 200, now)], ...(walletKey ? [['free', walletKey]] : [])];
+      const done = book(env, rid, all(), { short: async () => { easy = null; await payPack(); return all(); } }); // short: คำตอบยาว แพ็กถูกคำขออื่นใช้หมดระหว่างนั้น
       await later(done); ctx.waitUntil(done.then(() => Promise.all([ // งานตามหลัง: อ่านยอดที่เพิ่งลง จึงต้องมาหลังลงบัญชี
         costWatch(env, k.id, activeModel, bill.real),
         billingMode === 'plan' && lg.units > 0 && plan.limit_week > 0 && limitAlert(env, k, plan, st, { wk: lg.units / plan.limit_week * 100, h4: st.use4h && plan.limit_4h > 0 ? lg.units / plan.limit_4h * 100 : 0 }), // เตือนที่ 80% และตอนเต็ม (push + อีเมล)

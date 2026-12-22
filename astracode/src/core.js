@@ -535,8 +535,9 @@ export function schemaOnce(env, name, sig, fn) {
   })().catch(e => { m.delete(k); throw e; }));
   return m.get(k);
 }
+const upToDate = async env => (await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first().catch(() => null))?.value === SCHEMA_VER; // ยังไม่มีตาราง settings = ยังไม่ครบ
 export const ensureCols = env => colsDone ||= (async () => {
-  try { if ((await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first())?.value === SCHEMA_VER) return; } catch { /* ยังไม่มีตาราง settings: ทำต่อ */ }
+  if (await upToDate(env)) return;
   let todo = NEW_COLS.map(([t, c, ty]) => `ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`), apiLog = true;
   try {
     const rows = (await env.DB.prepare("SELECT m.name t, p.name c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name IN ('teams','artifacts','mcp_servers','api_keys','plans','models','team_members','sessions','projects','skills','users','chats','api_log','usage','posts','messages','payments','folders','sites','dex_items','dex_specs','dex_prefs')").all()).results;
@@ -554,10 +555,11 @@ export const ensureCols = env => colsDone ||= (async () => {
   todo.push("INSERT OR IGNORE INTO settings (key,value) VALUES ('open_until','1796057999000'),('open_features','cowork,agent'),('open_plans','')"); // ทดลอง Harness + Agent ฟรีถึง 30 พ.ย. 2569 (ตั้งครั้งเดียว แก้ได้ในหลังบ้าน)
   todo.push(...PERF, SUBS_TABLE, SUBS_INDEX, ...CREDIT_TABLES, ...SITE_TABLES, ...MEET_TABLES, ...BOT_TABLES, ...EX_TABLES);
   if (todo.some(q => / chats ADD COLUMN has_code /.test(q))) todo.push(HAS_CODE);
-  // ทั้งชุดในรอบเดียว: ทีละคำสั่งคือราว 100 รอบ ทุกคำขอหลัง deploy ที่แก้ตารางต้องรอเกือบ 10 วินาที · คำสั่งไหนล้ม (อีก isolate เพิ่มคอลัมน์ไปแล้ว, ดัชนีชนข้อมูลซ้ำ) = ไม่มีอะไรเปลี่ยน แล้วไล่ทีละคำสั่ง
-  let ok = await env.DB.batch(todo.map(q => env.DB.prepare(q))).then(() => true, () => false);
-  if (!ok) { ok = true; for (const q of todo) try { await env.DB.prepare(q).run(); } catch (e) { if (!/duplicate column|already exists/i.test(e.message)) { ok = false; console.log('ensureCols', q.slice(0, 80), e.message); } } } // มีอยู่แล้ว = ปกติ
-  if (ok) await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('schema_ver',?)").bind(SCHEMA_VER).run().catch(() => {}); // มีคำสั่งล้ม (เช่นดัชนี unique ชนข้อมูลซ้ำ): ไม่จำเลข ลองใหม่ใน isolate ถัดไป
+  // ทั้งชุดในรอบเดียว: ทีละคำสั่งคือราว 100 รอบ ทุกคำขอหลัง deploy ที่แก้ตารางต้องรอเกือบ 10 วินาที · เลขรุ่นอยู่ในชุดเดียวกัน isolate ที่มาช้ากว่าจะล้มทั้งชุด (คอลัมน์มีแล้ว) แล้วอ่านเลขเจอว่าเสร็จแล้ว
+  const mark = () => env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('schema_ver',?)").bind(SCHEMA_VER);
+  if (await env.DB.batch([...todo.map(q => env.DB.prepare(q)), mark()]).then(() => true, () => false) || await upToDate(env)) return;
+  let ok = true; for (const q of todo) try { await env.DB.prepare(q).run(); } catch (e) { if (!/duplicate column|already exists/i.test(e.message)) { ok = false; console.log('ensureCols', q.slice(0, 80), e.message); } } // มีอยู่แล้ว = ปกติ
+  if (ok) await mark().run().catch(() => {}); // มีคำสั่งล้ม (เช่นดัชนี unique ชนข้อมูลซ้ำ): ไม่จำเลข ลองใหม่ใน isolate ถัดไป
 })();
 // ตัวคูณหน่วยลิมิตของโมเดล: ช่วงโปรใช้ promo_mult (ถ้าตั้ง) ไม่งั้นใช้ use_mult · ว่าง = 1
 export const limMult = (m, now = Date.now()) => { const inPromo = (m.promo_pct > 0 || m.promo_mult != null) && (!m.promo_start || m.promo_start <= now) && (!m.promo_end || now <= m.promo_end), v = inPromo && m.promo_mult != null ? m.promo_mult : m.use_mult; return v != null && v >= 0 ? +v : 1; };

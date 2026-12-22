@@ -54,6 +54,20 @@ test('ensureCols adds only what is missing (old schema is upgraded on the first 
   assert.deepEqual(alters.sort(), ['api_keys.ip_allow', 'models.idle_s'], 'only the two missing columns were altered');
 });
 
+test('two Workers upgrading the schema at the same moment: the slower one waits a few trips, not one per statement', async () => {
+  const t = await makeEnv(), { SCHEMA_VER } = await import('../src/core.js'), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const [name, broken] of [['same columns missing', false], ['one statement can never pass', true]]) {
+    t.DB.raw.exec('ALTER TABLE api_log DROP COLUMN tool_bad; ALTER TABLE api_log DROP COLUMN finish;'); t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('schema_ver','old')").run();
+    const trips = [0, 0], isolate = async i => { const m = await import(`../src/core.js?isolate=${name}${i}`), go = f => async (...a) => { trips[i]++; await wait(4); return f(...a); };
+      const DB = { batch: go(st => { if (broken) throw new Error('UNIQUE constraint failed'); return t.DB.batch(st); }), prepare: sql => { const s = t.DB.prepare(sql); for (const k of ['first', 'all', 'run']) s[k] = go(s[k].bind(s)); const bind = s.bind.bind(s); s.bind = (...a) => { const b = bind(...a); for (const k of ['first', 'all', 'run']) b[k] = go(b[k].bind(b)); return b; }; return s; } };
+      return m.ensureCols({ ...t.env, DB }); };
+    await Promise.all([isolate(0), isolate(1)]);
+    assert.deepEqual(t.DB.raw.prepare("SELECT name FROM pragma_table_info('api_log') WHERE name IN ('tool_bad','finish') ORDER BY name").all().map(x => x.name), ['finish', 'tool_bad'], name);
+    assert.equal(t.DB.raw.prepare("SELECT value FROM settings WHERE key='schema_ver'").get().value, SCHEMA_VER, name);
+    if (!broken) assert.ok(Math.max(...trips) <= 4, 'trips ' + trips);
+  }
+});
+
 test('versioned assets: ?v= files are cached immutable, others untouched', async () => {
   const { versioned } = await import('../src/worker.js');
   const res = () => new Response('x', { headers: { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=0, must-revalidate' } });
