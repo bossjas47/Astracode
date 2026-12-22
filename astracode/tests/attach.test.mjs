@@ -75,7 +75,13 @@ test('read_file and grep_files: a very long line can be read to the end, pattern
   const one = 'x'.repeat(100000) + 'NEEDLE-7' + 'y'.repeat(50000), files = { 'data.json': one, 'src/a.js': 'let total = 1\nconst sum = total + 2', 'b/a.js': 'other' };
   const p1 = attTool('read_file', { path: 'data.json' }, files); assert.match(p1, /read on with from_char=60000/); const p2 = attTool('read_file', { path: 'data.json', from_char: 60000 }, files); assert.match(p2, /NEEDLE-7/); assert.match(p2, /from_char=120000/); assert.doesNotMatch(attTool('read_file', { path: 'data.json', from_char: 120000 }, files), /read on/);
   assert.match(attTool('grep_files', { pattern: 'needle' }, files), /data\.json:1: \(character 100000 of this long line\) x+NEEDLE-7y+$/); assert.equal(attTool('grep_files', { pattern: 'const|let' }, files).split('\n').length, 2); assert.match(attTool('grep_files', { pattern: 'total +' }, files), /a\.js:2/);
-  assert.equal(attTool('grep_files', { pattern: '(a+)+$' }, { 'x.txt': 'a'.repeat(4000) + 'b' }), 'No matches.', 'a pattern that could hang is searched as plain text');
+  assert.equal(attTool('grep_files', { pattern: '(a+)+$' }, { 'x.txt': 'a'.repeat(4000) + 'b' }).split(' The')[0], 'No matches.', 'a pattern that could hang is searched as plain text');
+  assert.match(attTool('grep_files', { pattern: '(a|a)*$' }, { 'x.txt': 'a'.repeat(4000) + 'b' }), /too complex/, 'and the AI is told why it found nothing');
+  // บรรทัดเดียวยาวมาก (JSON ที่ย่อแล้ว): regex หาเจอทุกที่ รวมรอยต่อระหว่างช่วง และรูปแบบที่ไม่เจอเลยไม่ค้าง
+  const min = { 'min.json': '{"a":1,'.repeat(300000) + '"price": 1290}' }, t0 = Date.now();
+  assert.match(attTool('grep_files', { pattern: '"price":\\s*\\d+' }, min), /character 2100000 of this long line/); assert.equal(attTool('grep_files', { pattern: '.*sku.*price.*' }, min), 'No matches.'); assert.equal(attTool('grep_files', { pattern: 'a.*b.*c.*zzz' }, min), 'No matches.');
+  for (const at of [1790, 1799, 1800, 1999]) assert.match(attTool('grep_files', { pattern: 'id_\\d{3}' }, { 'l.txt': 'x'.repeat(at) + 'id_123' + 'x'.repeat(4000) }), new RegExp(`character ${at} of`));
+  assert.ok(Date.now() - t0 < 5000, `slow search: ${Date.now() - t0} ms`);
   assert.match(attTool('read_file', { path: '/data/data.json' }, files), /^data\.json/); assert.match(attTool('read_file', { path: 'zzz/a.js' }, files), /look close: src\/a\.js, b\/a\.js/);
   assert.deepEqual(filesOf('x\n\n[[file:a]]\n1\n[[/file]]').map(f => [f.name, f.body, f.zip]), [['a', '1', null]]); assert.equal(olderNote([], true), ''); assert.deepEqual(olderFiles(undefined), []);
 });

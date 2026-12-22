@@ -99,11 +99,13 @@ export function attTool(name, a, files) {
   const paths = Object.keys(files);
   if (name === 'grep_files') {
     const pat = String(a.pattern || ''), q = pat.toLowerCase(), pre = String(a.path_prefix || ''); if (!q) return 'Error: empty pattern';
-    // ไม่มี timeout ให้ regex ใน Worker: รูปแบบเสี่ยง backtracking ซ้อนหรือยาวเกิน และบรรทัดยาวมาก ค้นเป็นข้อความตรง ๆ
-    let re = null; if (/[|\\[\](){}.*+?^$]/.test(pat) && pat.length <= 200 && !/\([^)]*[+*][^)]*\)[+*{]/.test(pat)) try { re = new RegExp(pat, 'i'); } catch { /* ข้อความธรรมดา */ }
-    const hits = [], at = l => { const i = l.toLowerCase().indexOf(q); return i < 0 && re && l.length < 5000 ? l.search(re) : i; };
+    // ไม่มี timeout ให้ regex ใน Worker: รูปแบบที่ย้อนซ้ำได้หลายชั้นค้นเป็นข้อความตรง ๆ · .* หัวท้ายไม่มีผลกับการค้น ตัดทิ้ง · บรรทัดยาวมาก (JSON หรือโค้ดที่ย่อแล้ว) ค้นทีละช่วง 2,000 ตัวอักษร เวลาจึงโตตามขนาดไฟล์เท่านั้น
+    const src = pat.replace(/^\^?(?:\.\*\??)+/, '').replace(/(?<!\\)(?:\.\*\??)+\$?$/, ''), bare = src.replace(/\\./g, 'x').replace(/\[[^\]]*\]/g, 'x'), special = /[|\\[\](){}.*+?^$]/.test(pat);
+    const heavy = special && (pat.length > 200 || /\([^)]*[+*|][^)]*\)[+*{]/.test(bare) || (bare.match(/[*+]|,\}/g) || []).length > 3), ends = /^\^|\$$/.test(src);
+    let re = null; if (special && src && !heavy) try { re = new RegExp(src, 'i'); } catch { /* ข้อความธรรมดา */ }
+    const hits = [], at = l => { const i = l.toLowerCase().indexOf(q); if (i >= 0 || !re) return i; if (l.length <= 2000 || ends) return l.length <= 5000 ? l.search(re) : -1; for (let s = 0; s < l.length; s += 1800) { const c = l.slice(s, s + 2000).search(re); if (c >= 0) return s + c; } return -1; };
     for (const p of paths) { if (pre && !p.startsWith(pre)) continue; const ls = files[p].split('\n'); for (let i = 0; i < ls.length && hits.length < 80; i++) { const c = at(ls[i]); if (c >= 0) hits.push(`${p}:${i + 1}: ${ls[i].length > 400 ? `(character ${c} of this long line) ${ls[i].slice(Math.max(0, c - 100), c + 200)}` : ls[i].trim().slice(0, 200)}`); } if (hits.length >= 80) break; }
-    return hits.length ? hits.join('\n') + (hits.length >= 80 ? '\n…(more hits, narrow the search)' : '') : 'No matches.';
+    return hits.length ? hits.join('\n') + (hits.length >= 80 ? '\n…(more hits, narrow the search)' : '') : 'No matches.' + (heavy ? ' The pattern is too complex for this search, so it was looked up as plain text; try a simpler one.' : '');
   }
   const want = String(a.path || '').replace(/^\.?\/+/, ''), p = paths.find(x => x === want) || paths.find(x => x.endsWith('/' + want) || want.endsWith('/' + x));
   if (!p) { const base = want.split('/').pop().toLowerCase(), near = paths.filter(x => x.split('/').pop().toLowerCase() === base), some = near.length ? near : paths; return `Error: no file ${want}. ${near.length ? 'Files that look close' : 'Files you can open'}: ${some.slice(0, 40).join(', ') || '(none)'}${some.length > 40 ? `, … (${some.length} in total)` : ''}`; }
