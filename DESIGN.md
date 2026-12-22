@@ -44,7 +44,7 @@ One file: `public/style.css`. Later sections override earlier ones. The file sti
 | OpenDex | shadow root, CSS string in `public/dex.js` | its own copy: `--paper --ink --muted --line --accent --green` |
 | Admin | `ui4-admin.css` section | base tokens, Thai labels |
 
-Approved screens to match: `design/mockups/kyber-4/`.
+Approved screens to match: `design/mockups/kyber-4/` (kept on the work branch, not on `main`).
 
 ## Look
 
