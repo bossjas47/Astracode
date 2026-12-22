@@ -10,10 +10,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function slowDB(DB, stats) {
   let inflight = 0;
   const wait = async () => { stats.q++; if (!inflight++) stats.rt++; await sleep(D1_MS); inflight--; };
-  const prep = DB.prepare;
-  DB.prepare = sql => { const s = prep(sql); for (const k of ['first', 'all', 'run']) { const f = s[k].bind(s); s['_' + k] = f; s[k] = async (...a) => { await wait(); return f(...a); }; } return s; };
-  const batch = DB.batch.bind(DB);
-  DB.batch = async st => { await wait(); for (const x of st) for (const k of ['first', 'all', 'run']) if (x['_' + k]) x[k] = x['_' + k]; return batch(st); };
+  const prep = DB.prepare, batch = DB.batch;
+  DB.prepare = sql => { const s = prep(sql); for (const k of ['first', 'all', 'run']) { const f = s[k].bind(s); s[k] = async (...a) => { await wait(); return f(...a); }; } return s; };
+  DB.batch = async st => { await wait(); return batch(st); };
 }
 
 async function scenario(name, { stream, wallet, fresh }) {

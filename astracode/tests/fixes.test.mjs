@@ -211,10 +211,9 @@ test('upstreamBadRequest: upstream 400 → client message without provider name;
 
 test('packTokensOf: converts pack credit taken (baht) into pack tokens via the pack reference model', async () => {
   const { packTokensOf } = await import('../src/credits.js');
-  const env = { DB: { prepare: () => ({ bind: id => ({ first: async () => (id === 16 ? { cost_in: 1.33 } : null) }) }) } };
-  assert.equal(await packTokensOf(env, []), 0);
-  assert.equal(await packTokensOf(env, [{ id: 16, take: 1.33 }]), 1e6);
-  assert.equal(await packTokensOf(env, [{ id: 16, take: 0.665 }, { id: 99, take: 5 }]), 5e5, 'credits without a pack reference are not counted');
+  assert.equal(packTokensOf([]), 0);
+  assert.equal(packTokensOf([{ ref: 1.33, take: 1.33 }]), 1e6);
+  assert.equal(packTokensOf([{ ref: 1.33, take: 0.665 }, { ref: null, take: 5 }]), 5e5, 'credits without a pack reference are not counted');
 });
 
 test('schema guard: adding a column to NEW_COLS without bumping SCHEMA_VER fails here (the new column would never be created in production and every query using it would crash)', async () => {

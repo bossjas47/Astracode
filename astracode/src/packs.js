@@ -5,9 +5,6 @@ import { grantModelCredit, modelCredits } from './credits.js';
 import { BUSY_MSG, json, walletBusy, walletIdle } from './core.js';
 import { getSetting, priceOf } from './billing.js';
 
-const T = 'CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, models TEXT NOT NULL, ref_model INTEGER NOT NULL, tokens REAL NOT NULL, price REAL NOT NULL, days INTEGER NOT NULL DEFAULT 30, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, note TEXT, compare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)';
-const ready = new WeakMap();
-const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(T).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
 const ids = s => String(s || '').split(',').map(Number).filter(x => x > 0);
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -60,7 +57,6 @@ const view = (p, mm, admin) => {
 };
 
 async function load(env, where = '1=1') {
-  await ensure(env);
   const rows = (await env.DB.prepare(`SELECT * FROM token_packs WHERE ${where} ORDER BY sort, id`).all()).results;
   const mm = await modelMap(env, rows.flatMap(r => [r.ref_model, ...ids(r.models)]));
   for (const r of rows) if (r.compare) { const x = packMath(r, mm); if (x) r._x = await valueX(env, ids(r.models).map(i => mm.get(i)), x.margin).catch(() => new Map()); }
@@ -107,8 +103,8 @@ export async function buyPack(env, u, id) {
   }
   return { ok: true, balance: took.balance, until: now + p.days * 864e5, name: p.name };
 }
-export async function packById(env, id) { await ensure(env); return env.DB.prepare('SELECT * FROM token_packs WHERE id=? AND active=1').bind(+id).first(); }
-export async function packNames(env, ids_) { if (!ids_.length) return new Map(); try { await ensure(env); return new Map((await env.DB.prepare(`SELECT id,name FROM token_packs WHERE id IN (${ids_.map(() => '?').join(',')})`).bind(...ids_).all()).results.map(r => [r.id, r.name])); } catch { return new Map(); } }
+export async function packById(env, id) { return env.DB.prepare('SELECT * FROM token_packs WHERE id=? AND active=1').bind(+id).first(); }
+export async function packNames(env, ids_) { if (!ids_.length) return new Map(); try { return new Map((await env.DB.prepare(`SELECT id,name FROM token_packs WHERE id IN (${ids_.map(() => '?').join(',')})`).bind(...ids_).all()).results.map(r => [r.id, r.name])); } catch { return new Map(); } }
 
 // แอดมิน: GET/POST/DELETE /api/admin/token-packs
 export async function packsAdmin(req, env, M, audit) {
@@ -123,9 +119,8 @@ export async function packsAdmin(req, env, M, audit) {
     return json({ packs: rows.map(p => ({ ...view(p, mm, true), sold: sold.find(s => s.ref === 'แพ็ก ' + p.name) || { n: 0, v: 0 } })), models, holders });
   }
   const b = await req.json().catch(() => ({}));
-  if (M === 'DELETE') { await ensure(env); await audit('delete token pack', { id: b.id }); await env.DB.prepare('UPDATE token_packs SET active=0 WHERE id=?').bind(+b.id).run(); return json({ ok: true }); } // ปิดขายแทนการลบ: แพ็กที่ลูกค้าซื้อไปแล้วยังใช้ได้ตามปกติ
+  if (M === 'DELETE') { await audit('delete token pack', { id: b.id }); await env.DB.prepare('UPDATE token_packs SET active=0 WHERE id=?').bind(+b.id).run(); return json({ ok: true }); } // ปิดขายแทนการลบ: แพ็กที่ลูกค้าซื้อไปแล้วยังใช้ได้ตามปกติ
   if (M !== 'POST') return err('method', 405);
-  await ensure(env);
   const name = String(b.name || '').trim().slice(0, 60), models = [...new Set(ids(Array.isArray(b.models) ? b.models.join(',') : b.models))].slice(0, 30), ref = +b.ref_model || models[0];
   const tokens = +b.tokens, price = +b.price, days = Math.floor(+b.days);
   if (!name) return err('ใส่ชื่อแพ็ก');

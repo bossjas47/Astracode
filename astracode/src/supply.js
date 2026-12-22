@@ -31,10 +31,10 @@ export function groupMap(rows, kf = {}, W = {}) {
 
 // ---------- สถานะเงิน (จำ 15 วินาทีต่อ isolate) ----------
 const S = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-const state = env => { let s = S.get(env.DB); if (!s) S.set(env.DB, s = { t: 0, on: true, v: new Set(), hit: new Map(), cap: new Map(), group: new Map(), rows: [], kf: {}, W: {}, p: null }); return s; };
+const state = env => { let s = S.get(env.DB); if (!s) S.set(env.DB, s = { t: 0, on: true, v: new Set(), hit: new Map(), cap: new Map(), group: new Map(), rows: [], kf: {}, W: {} }); return s; };
 export const supplyStmts = (env, now = Date.now()) => [
   env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('api2_guard','key_funds','key_wallets')"),
-  env.DB.prepare('SELECT key_name k, base_url u, provider p, active a, COUNT(*) n FROM models GROUP BY 1,2,3,4'),
+  env.DB.prepare('SELECT id, key_name k, base_url u, provider p, active a FROM models'),
   env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(now - HOLD),
 ];
 export function supplySet(env, [set, rows, errs], now = Date.now()) {
@@ -50,10 +50,11 @@ export function supplySet(env, [set, rows, errs], now = Date.now()) {
 }
 export async function supply(env) {
   const s = state(env); if (Date.now() - s.t < MEMO) return s;
-  return s.p ||= env.DB.batch(supplyStmts(env)).then(r => supplySet(env, r.map(x => x.results)), () => { s.t = Date.now(); return s; }).finally(() => { s.p = null; });
+  try { return supplySet(env, (await env.DB.batch(supplyStmts(env))).map(r => r.results)); } catch { s.t = Date.now(); return s; } // ต่างคนต่างอ่าน: ถ้ารอผลของคำขออื่นแล้วคำขอนั้นถูกตัดกลางทาง จะค้างทั้ง isolate
 }
 export const guardOn = async env => (await supply(env)).on;
 export const brokeKeys = async env => (await supply(env)).v; // คีย์ที่ตอนนี้เงินหมด (ทั้งก้อน)
+export const brokeModels = async env => { const s = await supply(env); return new Set(s.v.size ? s.rows.filter(r => s.v.has(r.k)).map(r => r.id) : []); };
 // ต้นทางเพิ่งบอกว่าเงินหมด: จำทันที คำขอนี้และคำขออื่นไม่ต้องไล่ล้มทีละคีย์ในเงินก้อนเดียวกัน
 // own: คีย์นี้ชนเพดานที่ตั้งไว้ของมันเอง (เงินในบัญชียังมี) คีย์อื่นในก้อนเดียวกันยังใช้ได้
 export function noteBroke(env, key, own = false) {
@@ -64,7 +65,7 @@ export function noteBroke(env, key, own = false) {
 export const canReroute = async env => { const s = await supply(env); return !s.on || !s.v.size || s.rows.some(r => r.a && !['image', 'embedding'].includes(r.p) && env[r.k] && !s.v.has(r.k)); };
 
 // ---------- เตือนแอดมิน ----------
-const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).reduce((n, r) => n + r.n, 0) }; };
+const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).length }; };
 const outText = (a, why = '') => `💳 เครดิต ${a.name} หมดหรือไม่พอแล้ว${a.models ? ` · โมเดล ${a.models} ตัวใช้เงินก้อนนี้ ลูกค้าเห็นว่าใช้ไม่ได้ชั่วคราวและไม่ถูกคิดเงิน` : ''} · เติมแล้วกลับมาใช้ได้เอง${why ? '\n' + why : ''}`;
 const outOnce = async (env, s, id, why) => { if (await limited(env, 'supply:credit:' + id, 1, 6 * HOUR)) return false; await notify(env, outText(acctOf(s, id), why)); return true; };
 // เรียกจาก event('error'): เงินหมดเตือนทันที ครั้งเดียวต่อเงินหนึ่งก้อน (เดิมเตือนทีละโมเดล) · คีย์หาย/ผิด/ช่องถูกปิดเตือนต่อโมเดลทุก 6 ชม. · ที่เหลือรวมในสรุป 8 โมงเช้า

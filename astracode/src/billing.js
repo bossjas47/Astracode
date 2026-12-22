@@ -26,8 +26,10 @@ export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEM
 // → ใช้โมเดล ref12_model จาก Wallet ในราคาทุน × ref12_x ได้ไม่เกิน ref12_cap บาท ต่อ 30 วัน (เกินแล้วกลับราคาปกติ)
 // เปิดโปรนี้ (ref12_on=1) = ปิดโบนัสชวนเพื่อนแบบเดิม (เครดิตทั้งคู่ + ค่าคอม %) ไม่ให้ซ้อนกันจนขาดทุน
 export const REF12_TAG = ' · ref12';
-export async function ref12Conf(env) {
-  const s = await getSettings(env, ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap']);
+const REF12_KEYS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap'];
+export const PRICE_KEYS = [...REF12_KEYS, 'price_markup']; // ทุกค่าตั้งที่ใช้คิดราคา Wallet
+export async function ref12Conf(env, set = null) {
+  const s = set || await getSettings(env, REF12_KEYS);
   return { on: s.ref12_on === '1', x: +s.ref12_x >= 1 ? +s.ref12_x : 1.2, min: +s.ref12_min > 0 ? +s.ref12_min : 100, model: (s.ref12_model || 'Claude Fable 5.1 Pure').trim(), cap: +s.ref12_cap > 0 ? +s.ref12_cap : 100 };
 }
 export async function ref12Status(env, uid, c) {
@@ -43,11 +45,11 @@ export async function ref12Status(env, uid, c) {
 }
 export const ref12Price = (m, x) => { const r = v => r4((+v || 0) * x); return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
 // ราคาที่คิดจาก Wallet สำหรับคำขอนี้: คืน { p, ref12 } · ref12 = { left } เมื่อได้ราคาโปร (ต้องแบ่งส่วนที่เกินเพดาน)
-export async function walletPrice(env, uid, m, plan) {
+export async function walletPrice(env, uid, m, plan, set = null) { // set = ค่าตั้ง PRICE_KEYS ที่อ่านมาแล้ว
   if (isMember(plan)) return { p: memberPrice(m) };
-  const c = await ref12Conf(env);
-  if (c.on && m?.name === c.model) { const st = await ref12Status(env, uid, c).catch(() => null); if (st?.unlocked && st.left > 0) return { p: ref12Price(m, c.x), base: await priceOf(env, m), ref12: st }; }
-  return { p: await priceOf(env, m) };
+  set ||= await getSettings(env, PRICE_KEYS); const c = await ref12Conf(env, set), full = await priceOf(env, m, false, set.price_markup || '');
+  if (c.on && m?.name === c.model) { const st = await ref12Status(env, uid, c).catch(() => null); if (st?.unlocked && st.left > 0) return { p: ref12Price(m, c.x), base: full, ref12: st }; }
+  return { p: full };
 }
 // ส่วนที่เกินเพดานโปร คิดราคาปกติ: promo = ราคาโปรเต็มคำขอ, full = ราคาปกติเต็มคำขอ
 export const splitCap = (promo, full, left) => { if (promo <= left) return { charge: promo, promo }; const f = left / promo; return { charge: r4(left + full * (1 - f)), promo: r4(left) }; };

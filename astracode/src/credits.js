@@ -2,17 +2,13 @@
 // เฉพาะลูกค้าใหม่: ใครเคยจ่ายแพลนระดับนี้ก่อนเริ่มโปร ไม่ได้ · ใช้เครดิตก่อน (ไม่หักลิมิต) หมดแล้วกลับไปหักลิมิตปกติ
 import { mail, mailBox, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
+// ตาราง claude_credits, model_credits และ token_packs สร้างใน ensureCols (core.js) ก่อนทุกคำขอ /api และ /v1
 export const CC = { amount: 100, days: 25, minPrice: 1490, start: Date.UTC(2026, 10, 21, 6), usdPerBaht: 1.5 }; // usdPerBaht: ต้นทุน ฿1 ของ Claude Eco ≈ $1.5 ตามราคา API ทางการ (Opus Eco, ค่าที่ต่ำสุด)
 export const isClaudeEco = m => /^claude\b.*\beco$/i.test(String(m?.name || '').trim());
-const TABLE = 'CREATE TABLE IF NOT EXISTS claude_credits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, payment_id INTEGER UNIQUE, amount REAL NOT NULL, used REAL NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, reminded INTEGER)';
-const ready = new WeakMap(); // ต่อฐานข้อมูล (เทสต์ใช้หลายฐานในโมดูลเดียว)
-const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(TABLE).run().then(() => env.DB.prepare('CREATE INDEX IF NOT EXISTS claude_credits_user ON claude_credits(user_id, expires_at)').run()).then(() => env.DB.prepare('ALTER TABLE claude_credits ADD COLUMN reminded INTEGER').run().catch(() => {})).catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
-
 export const ccEligiblePlan = pl => !!pl && pl.price >= CC.minPrice && !pl.once && !(pl.days > 0 && pl.days <= 7);
 // เรียกจาก applyPayment หลังเปิดแพลน · คืนจำนวนที่แถม (0 = ไม่เข้าเงื่อนไข)
 export async function grantClaudeCredit(env, u, pl, p, now = Date.now()) {
   if (!ccEligiblePlan(pl) || now < CC.start || !p?.id) return 0;
-  await ensure(env);
   const old = await env.DB.prepare(`SELECT 1 FROM payments pay JOIN plans x ON x.id=pay.plan_id WHERE pay.user_id=? AND pay.status='approved' AND pay.kind='plan' AND x.price>=? AND COALESCE(x.once,0)=0 AND NOT (COALESCE(x.days,0) BETWEEN 1 AND 7) AND COALESCE(pay.approved_at,pay.created_at)<? LIMIT 1`).bind(u.id, CC.minPrice, CC.start).first();
   if (old) return 0; // ลูกค้าเดิม (เคยจ่ายแพลนระดับนี้ก่อนเริ่มโปร)
   const r = await env.DB.prepare('INSERT OR IGNORE INTO claude_credits (user_id,payment_id,amount,expires_at,created_at) VALUES (?,?,?,?,?)').bind(u.id, p.id, CC.amount, now + CC.days * 864e5, now).run();
@@ -24,7 +20,6 @@ export async function grantClaudeCredit(env, u, pl, p, now = Date.now()) {
 }
 // cron: เครดิตเหลือ ≥ ฿5 และจะหมดใน 5 วัน → เตือนครั้งเดียว
 export async function remindClaudeCredits(env, now = Date.now()) {
-  await ensure(env);
   const rows = (await env.DB.prepare('SELECT c.id, c.user_id, c.amount-c.used rem, c.expires_at, u.email FROM claude_credits c JOIN users u ON u.id=c.user_id WHERE c.reminded IS NULL AND c.expires_at BETWEEN ? AND ? AND c.amount-c.used>=5 LIMIT 100').bind(now, now + 5 * 864e5).all()).results;
   for (const r of rows) {
     if (!(await env.DB.prepare('UPDATE claude_credits SET reminded=? WHERE id=? AND reminded IS NULL').bind(now, r.id).run()).meta?.changes) continue;
@@ -34,9 +29,9 @@ export async function remindClaudeCredits(env, now = Date.now()) {
   }
   return rows.length;
 }
+export const ccSql = (who = '?1') => `SELECT COALESCE(SUM(amount-used),0) rem, MIN(expires_at) exp FROM claude_credits WHERE user_id=${who} AND expires_at>?2 AND used<amount`; // ใช้ร่วมกับ prefetch.js
 export async function claudeCreditLeft(env, uid, now = Date.now()) {
-  await ensure(env);
-  const r = await env.DB.prepare('SELECT COALESCE(SUM(amount-used),0) rem, MIN(expires_at) exp FROM claude_credits WHERE user_id=? AND expires_at>? AND used<amount').bind(uid, now).first();
+  const r = await env.DB.prepare(ccSql()).bind(uid, now).first();
   return { left: Math.max(0, r?.rem || 0), exp: r?.exp || null };
 }
 // หักเครดิตหนึ่งแถวแบบ atomic · คืนจำนวนที่หักได้จริง · คำขอที่ยิงพร้อมกันตอนเครดิตใกล้หมดไม่ได้ส่วนเดียวกันซ้ำ (เดิมทั้งสองคำขอบันทึกว่าหักได้เต็ม ส่วนเกินจึงไม่ถูกคิด)
@@ -51,7 +46,6 @@ async function takeCredit(env, table, r, want) {
 }
 // หักต้นทุนจากเครดิตที่ใกล้หมดอายุก่อน · คืน true ถ้าหักได้ (ส่วนที่เกินเครดิตเล็กน้อยในข้อความสุดท้ายปล่อยไป)
 export async function useClaudeCredit(env, uid, cost, now = Date.now()) {
-  await ensure(env);
   const rows = (await env.DB.prepare('SELECT id, amount-used rem FROM claude_credits WHERE user_id=? AND expires_at>? AND used<amount ORDER BY expires_at').bind(uid, now).all()).results;
   if (!rows.length) return false;
   let rest = cost;
@@ -61,26 +55,21 @@ export async function useClaudeCredit(env, uid, cost, now = Date.now()) {
 
 // ---------- เครดิตเฉพาะโมเดล (แอดมินเพิ่มให้ผู้ใช้): ใช้ได้เฉพาะโมเดลที่เลือก · แยกจาก Wallet · ใช้ก่อนลิมิต และเปิดใช้โมเดลนอกแพลนได้ ----------
 // หน่วย = บาทต้นทุนจริง (แบบเดียวกับเครดิต Claude) · models = รายการ id คั่นด้วย , · หมดอายุตาม expires_at
-const MC_TABLE = 'CREATE TABLE IF NOT EXISTS model_credits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, models TEXT NOT NULL, amount REAL NOT NULL, used REAL NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, note TEXT, by_user INTEGER, created_at INTEGER NOT NULL)';
-const mcReady = new WeakMap();
-const mcEnsure = env => { let p = mcReady.get(env.DB); if (!p) { p = env.DB.prepare(MC_TABLE).run().then(() => env.DB.prepare('CREATE INDEX IF NOT EXISTS model_credits_user ON model_credits(user_id, expires_at)').run()).catch(e => { mcReady.delete(env.DB); throw e; }); mcReady.set(env.DB, p); } return p; };
-const covers = "(','||models||',') LIKE '%,'||?||',%'";
-export async function modelCreditLeft(env, uid, mid, now = Date.now()) {
-  await mcEnsure(env);
-  const r = await env.DB.prepare(`SELECT COALESCE(SUM(amount-used),0) rem FROM model_credits WHERE user_id=? AND expires_at>? AND used<amount AND ${covers}`).bind(uid, now, String(mid)).first();
-  return Math.max(0, r?.rem || 0);
-}
-export async function modelCreditIds(env, uid, now = Date.now()) {
-  await mcEnsure(env);
-  const rows = (await env.DB.prepare('SELECT models FROM model_credits WHERE user_id=? AND expires_at>? AND used<amount').bind(uid, now).all()).results;
-  return new Set(rows.flatMap(r => r.models.split(',').map(Number).filter(Boolean)));
-}
+// ref = ต้นทุนขาเข้าต่อ 1M token ของโมเดลอ้างอิงของแพ็ก (เครดิตที่ไม่ใช่แพ็ก = ว่าง) · ใช้ร่วมกับ prefetch.js
+export const mcSql = (who = '?1') => `SELECT id, models, amount-used rem, (SELECT m.cost_in FROM token_packs p JOIN models m ON m.id=p.ref_model WHERE 'แพ็ก '||p.name=REPLACE(model_credits.note,' (แถม)','')) ref FROM model_credits WHERE user_id=${who} AND expires_at>?2 AND used<amount ORDER BY expires_at`;
+export const creditRows = async (env, uid, now = Date.now()) => (await env.DB.prepare(mcSql()).bind(uid, now).all()).results;
+const idsOf = r => String(r.models).split(',').map(Number).filter(Boolean), covering = (rows, mid) => rows.filter(r => idsOf(r).includes(+mid));
+export const creditIds = rows => new Set(rows.flatMap(idsOf));
+export const creditLeft = (rows, mid) => covering(rows, mid).reduce((t, r) => t + Math.max(0, r.rem), 0);
+export const modelCreditLeft = (env, uid, mid, now) => creditRows(env, uid, now).then(r => creditLeft(r, mid));
+export const modelCreditIds = (env, uid, now) => creditRows(env, uid, now).then(creditIds);
+// เครดิตเหลือมากกว่าราคาคำตอบนี้หลายเท่า: คำขอพร้อมกัน (ไม่เกิน 6) แย่งกันหมดไม่ได้ หักจากแถวแรกที่ครอบคลุมได้เลย ลูกค้าไม่ต้องรอ
+// คืนแถวที่จะหัก · null = เหลือน้อย ต้องหักแบบเช็กยอดทีละแถว และส่วนที่ขาดคิดจาก Wallet (payModelCredit)
+export const easyCredit = (rows, models, cost) => { const r = models.map(m => covering(rows, m.id)[0]).find(Boolean); return r && r.rem >= cost * 8 + 3 ? r : null; };
 export async function useModelCredit(env, uid, mid, cost, now = Date.now()) {
-  await mcEnsure(env);
-  const rows = (await env.DB.prepare(`SELECT id, amount-used rem FROM model_credits WHERE user_id=? AND expires_at>? AND used<amount AND ${covers} ORDER BY expires_at`).bind(uid, now, String(mid)).all()).results;
   let rest = cost; const taken = [];
-  for (const r of rows) { if (rest <= 0) break; const take = await takeCredit(env, 'model_credits', r, rest); rest -= take; if (take > 0) taken.push({ id: r.id, take }); }
-  return taken; // [{id, take}] เครดิตที่หักไป (บาทต้นทุน) · ว่าง = ไม่มีเครดิตครอบคลุมโมเดลนี้
+  for (const r of covering(await creditRows(env, uid, now), mid)) { if (rest <= 0) break; const take = await takeCredit(env, 'model_credits', r, rest); rest -= take; if (take > 0) taken.push({ id: r.id, ref: r.ref, take }); }
+  return taken; // [{id, ref, take}] เครดิตที่หักไป (บาทต้นทุน) · ว่าง = ไม่มีเครดิตครอบคลุมโมเดลนี้
 }
 // หักเครดิตแพ็ก/เครดิตเฉพาะโมเดลหลังตอบเสร็จ: โมเดลที่ตอบจริงก่อน ถ้าระบบสลับไปตัวสำรองที่ไม่อยู่ในแพ็ก หักจากเครดิตของโมเดลที่ลูกค้าเลือก
 // ส่วนที่เครดิตไม่พอจ่าย (คำขอที่ยิงพร้อมกันตอนเครดิตใกล้หมด หรือคำขอสุดท้ายที่ใหญ่กว่าเครดิตที่เหลือ) คิดจาก Wallet ตามราคาขายปกติเท่าที่มีเงิน
@@ -102,22 +91,12 @@ export async function payModelCredit(env, uid, models, cost, now = Date.now()) {
   return { taken, rest, charge };
 }
 // แปลงเครดิตที่หักไปเป็น "token ของแพ็ก" (ตามโมเดลอ้างอิงของแพ็ก) ให้ตรงกับตัวเลขที่ลูกค้าเห็นบนการ์ดแพ็ก · เครดิตที่ไม่ใช่แพ็ก = ไม่นับ
-export async function packTokensOf(env, taken) {
-  if (!taken?.length) return 0;
-  let t = 0;
-  for (const x of taken) {
-    const r = await env.DB.prepare("SELECT m.cost_in FROM model_credits c JOIN token_packs p ON 'แพ็ก '||p.name = REPLACE(c.note,' (แถม)','') JOIN models m ON m.id=p.ref_model WHERE c.id=?").bind(x.id).first().catch(() => null);
-    if (r?.cost_in > 0) t += x.take / r.cost_in * 1e6;
-  }
-  return Math.round(t);
-}
+export const packTokensOf = taken => Math.round(taken.reduce((t, x) => t + (x.ref > 0 ? x.take / x.ref * 1e6 : 0), 0));
 export async function modelCredits(env, uid, now = Date.now()) {
-  await mcEnsure(env);
   const rows = (await env.DB.prepare('SELECT c.*, (SELECT GROUP_CONCAT(name, \', \') FROM models WHERE (\',\'||c.models||\',\') LIKE \'%,\'||id||\',%\') names FROM model_credits c WHERE c.user_id=? ORDER BY c.id DESC LIMIT 50').bind(uid).all()).results;
   return rows.map(r => ({ id: r.id, models: r.models.split(',').map(Number), names: r.names || '', amount: r.amount, used: Math.round(r.used * 100) / 100, left: Math.max(0, Math.round((r.amount - r.used) * 100) / 100), expires_at: r.expires_at, active: r.expires_at > now && r.used < r.amount, note: r.note, created_at: r.created_at }));
 }
 export async function grantModelCredit(env, uid, { models, amount, days, note }, by) {
-  await mcEnsure(env);
   const ids = [...new Set((Array.isArray(models) ? models : []).map(Number).filter(x => x > 0))].slice(0, 50);
   if (!ids.length) throw new Error('เลือกโมเดลอย่างน้อย 1 ตัว');
   const amt = +amount; if (!(amt > 0 && amt <= 100000)) throw new Error('จำนวนเครดิตไม่ถูกต้อง');
@@ -125,4 +104,4 @@ export async function grantModelCredit(env, uid, { models, amount, days, note },
   const r = await env.DB.prepare('INSERT INTO model_credits (user_id,models,amount,expires_at,note,by_user,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(uid, ids.join(','), amt, now + d * 864e5, String(note || '').slice(0, 200) || null, by || null, now).first();
   return r.id;
 }
-export async function revokeModelCredit(env, uid, id) { await mcEnsure(env); await env.DB.prepare('UPDATE model_credits SET expires_at=? WHERE id=? AND user_id=?').bind(Date.now() - 1, id, uid).run(); }
+export async function revokeModelCredit(env, uid, id) { await env.DB.prepare('UPDATE model_credits SET expires_at=? WHERE id=? AND user_id=?').bind(Date.now() - 1, id, uid).run(); }

@@ -1,7 +1,7 @@
 // /usage: สรุปการใช้งานของลูกค้าหนึ่งคน (ภาพรวม · โมเดล · ลิมิต) ใช้ร่วมกันทั้งแชตเว็บ แอป Desktop และ CLI (/v1/usage)
 // ไม่เปิดเผยต้นทุน: ตัวเลขเงินมีแค่ยอดที่ลูกค้าจ่ายเอง (Wallet) และส่วนที่ประหยัดจาก cache ตามราคาขาย
 import { DAY, usageStatus } from './core.js';
-import { modelDown } from './ai.js';
+import { downCheck } from './ai.js';
 
 const BKK = 7 * 3600e3;
 const dayKey = t => new Date(t + BKK).toISOString().slice(0, 10);
@@ -50,8 +50,8 @@ export async function usageSummary(env, u, plan, range = '7') {
   const credits = await import('./credits.js').then(C => C.modelCredits(env, u.id)).catch(() => []);
   const packRef = credits.some(c => c.active && /^แพ็ก /.test(c.note || '')) ? new Map((await q('SELECT p.name, m.cost_in FROM token_packs p JOIN models m ON m.id=p.ref_model')).map(r => ['แพ็ก ' + r.name, r.cost_in])) : new Map();
   const packs = credits.filter(c => c.active).map(c => { const r = packRef.get(String(c.note).replace(/ \(แถม\)$/, '')) || 0; return { pack: /^แพ็ก /.test(c.note || '') ? c.note.slice(5) : null, names: c.names, left: c.left, amount: c.amount, used: c.used, expires_at: c.expires_at, created_at: c.created_at, tokens: r > 0 ? Math.round(c.left / r * 1e6) : null, tokens_total: r > 0 ? Math.round(c.amount / r * 1e6) : null }; });
-  const act = await q("SELECT id, name FROM models WHERE active=1 AND public=1 AND provider NOT IN ('image','embedding')");
-  const fam = new Map(); for (const m of act) { const f = familyOf(m.name); if (f === 'อื่นๆ') continue; const e = fam.get(f) || { name: f, total: 0, down: 0 }; e.total++; if (await modelDown(env, m.id).catch(() => false)) e.down++; fam.set(f, e); }
+  const act = await q("SELECT id, name FROM models WHERE active=1 AND public=1 AND provider NOT IN ('image','embedding')"), isDown = await downCheck(env).catch(() => () => false);
+  const fam = new Map(); for (const m of act) { const f = familyOf(m.name); if (f === 'อื่นๆ') continue; const e = fam.get(f) || { name: f, total: 0, down: 0 }; e.total++; if (isDown(m.id)) e.down++; fam.set(f, e); }
   const status = FAMILIES.map(([f]) => fam.get(f)).filter(Boolean).map(e => ({ name: e.name, state: !e.down ? 'ok' : e.down >= e.total ? 'down' : 'partial', down: e.down, total: e.total }));
 
   return {
