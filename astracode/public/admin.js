@@ -596,6 +596,7 @@ const ADMIN = {
         <div class="kpi"><div class="muted">กำไรจากการขาย API</div><div class="stat ${cls(t.sold - t.cost_wallet)}">฿${baht(t.sold - t.cost_wallet)}</div><div class="kd muted">มาร์จิ้น ${t.sold ? Math.round((t.sold - t.cost_wallet) / t.sold * 100) + '%' : '-'}</div></div>
         <div class="kpi"><div class="muted">ต้นทุน API ในลิมิตแพลน</div><div class="stat">฿${baht(t.cost_plan)}</div><div class="kd muted">รายได้อยู่ในค่าแพลนแล้ว</div></div>
       </div>
+      <section class="panel" id="apispeed"><div class="ph"><h2>ช้าที่ใคร</h2><div class="seg" role="group" aria-label="ช่วงเวลาของความเร็ว">${[[24, '24 ชม.'], [168, '7 วัน']].map(([h, l]) => `<button data-sph="${h}">${l}</button>`).join('')}</div></div><div id="apispeed-b"><p class="muted">กำลังโหลด…</p></div></section>
       <section class="panel" id="apiback"><div class="ph"><h2>เจอ error แล้วกลับมาไหม</h2><span class="muted">4 สัปดาห์ · กลับมา = เรียกสำเร็จภายใน 24 ชม.</span></div><p class="muted">กำลังโหลด…</p></section>
       <section class="panel"><div class="ph"><h2>ยอดขาย API เทียบต้นทุน รายผู้ใช้</h2><span class="muted">${nd} วัน · กดแถวเพื่อดูผู้ใช้</span></div>
         ${tbl(['ผู้ใช้', 'แพลน', 'คำขอ', 'ขายได้', 'ต้นทุน', 'กำไร', 'ต้นทุนในแพลน', 'ค่าแพลนที่จ่าย'], d.sales.map(u => `<tr class="click" data-user="${u.id}"><td>${esc(u.email)}</td><td>${esc(u.plan || 'Free')}</td><td>${num(u.n)}</td><td>฿${baht(u.sold)}</td><td>฿${baht(u.cost_wallet)}</td><td class="${cls(u.profit)}">฿${baht(u.profit)}</td><td>${u.cost_plan ? '฿' + baht(u.cost_plan) : '-'}</td><td>${u.plan_paid ? '฿' + baht(u.plan_paid) : '-'}</td></tr>`))}
@@ -607,6 +608,18 @@ const ADMIN = {
       <div class="card"><b>ข้อผิดพลาดล่าสุด</b>${tbl(['เวลา', 'ผู้ใช้', 'endpoint', 'โมเดล', 'status', 'ข้อความ'], d.errors.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.email)}</td><td><code>${esc(r.path)}</code></td><td>${esc(r.model || '-')}</td><td class="bad">${r.status}</td><td>${esc(r.err || '')}</td></tr>`))}</div>`;
     api('/admin/apiback').then(b => { const el = box.querySelector('#apiback'); if (!el) return; const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
       el.querySelector('p').outerHTML = tbl(['สาเหตุ', ...b.weeks.map(w => `${day(w.from)} – ${day(w.to)}`)], b.rows.map(r => `<tr><td><b>${esc(r.label)}</b></td>${r.w.map(c => c.n || c.wait ? `<td>${c.n ? `<b class="${c.back / c.n >= 0.7 ? 'ok' : c.back / c.n < 0.4 ? 'bad' : ''}">${Math.round(c.back / c.n * 100)}%</b> <span class="muted">${c.back}/${c.n}${c.paid ? ` · จ่ายเงิน ${c.paid}` : ''}</span>` : ''}${c.wait ? `${c.n ? '<br>' : ''}<span class="muted">รอผล ${c.wait}</span>` : ''}</td>` : '<td class="muted">-</td>').join('')}</tr>`)) + '<p class="muted">นับ 1 คนต่อวันต่อสาเหตุ จาก error สุดท้ายของวันนั้น · จ่ายเงิน = เติม Wallet หรือซื้อแพลนภายใน 24 ชม.</p>'; }).catch(x => { const p = box.querySelector('#apiback p'); if (p) p.textContent = 'โหลดไม่ได้: ' + x.message; });
+    // ช้าที่ใคร: เวลารอคำแรกต่อโมเดล แยกส่วนของเรากับต้นทาง
+    const speed = async h => {
+      const el = box.querySelector('#apispeed-b'); box.querySelectorAll('[data-sph]').forEach(b => { b.classList.toggle('on', +b.dataset.sph === h); b.setAttribute('aria-pressed', +b.dataset.sph === h); });
+      try {
+        const s = await api('/admin/apispeed?h=' + h); if (!el.isConnected) return;
+        const T = s.total, sec = v => v == null ? '-' : v < 950 ? Math.round(v) + ' ms' : (v / 1000).toFixed(v < 9950 ? 1 : 0) + ' วิ', p3 = x => x ? `<td><b>${sec(x.p50)}</b></td><td>${sec(x.p90)}</td><td class="${x.p99 > 60e3 ? 'bad' : ''}">${sec(x.p99)}</td>` : '<td class="muted">-</td>'.repeat(3);
+        el.innerHTML = (T.timed ? `<p>โดยทั่วไปลูกค้ารอต้นทาง <b>${sec(T.wait)}</b> และรอเรา <b>${sec(T.ours)}</b> ต่อคำขอ · ล้ม ${pct(T.down, T.n)} ของ ${num(T.n)} คำขอ${T.tools ? ` · คำสั่งเครื่องมือผิดรูป ${pct(T.tools_bad, T.tools)} ของ ${num(T.tools)} รอบ` : ''}</p>` : `<p class="muted">ยังไม่มีเวลาแยกส่วนในช่วงนี้ เห็นเฉพาะเวลารวมจนถึงคำแรก</p>`)
+          + tbl(['โมเดล', 'คำขอ', 'ล้ม', 'คำแรก: กลาง', '90%', '99%', 'รอต้นทาง: กลาง', '90%', '99%', 'รอเรา: ก่อนเรียก', 'หลังตอบครบ', 'เวลาอยู่ที่'], s.rows.map(r => `<tr><td>${esc(r.model)}</td><td>${num(r.n)}</td><td class="${r.down / r.n > 0.05 ? 'bad' : ''}">${pct(r.down, r.n)}</td>${p3(r.first)}${p3(r.wait)}<td>${sec(r.prep?.p50)}</td><td>${sec(r.end?.p50)}</td><td>${r.up_pct == null ? '-' : r.up_pct >= 50 ? `ต้นทาง ${r.up_pct}%` : `<b class="bad">เรา ${100 - r.up_pct}%</b>`}</td></tr>`))
+          + '<p class="muted">90% = เก้าในสิบคำขอเร็วกว่านี้ · 99% = คำขอที่ช้าที่สุดหนึ่งในร้อย · รอต้นทาง = จากยิงคำขอจนได้คำแรก รวมเวลาที่โมเดลคิด · จำผลไว้ 10 นาที</p>';
+      } catch (x) { if (el.isConnected) el.innerHTML = `<p class="muted">โหลดไม่ได้: ${esc(x.message)}</p>`; }
+    };
+    box.querySelectorAll('[data-sph]').forEach(b => b.onclick = () => speed(+b.dataset.sph)); speed(24);
     box.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => { localStorage.setItem('adm-adays', b.dataset.ad); ADMIN.apistats(box); });
     box.querySelectorAll('[data-user]').forEach(r => r.onclick = () => userDrawer(+r.dataset.user));
   },

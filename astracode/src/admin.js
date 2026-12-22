@@ -389,6 +389,7 @@ export async function admin(req, env, path, url, me) {
     const total = S.reduce((a, x) => ({ n: a.n + x.n, sold: a.sold + x.sold, cost_wallet: a.cost_wallet + x.cost_wallet, cost_plan: a.cost_plan + x.cost_plan }), { n: 0, sold: 0, cost_wallet: 0, cost_plan: 0 });
     return json({ nd, models: models.results, keys: keys.results, errors: errors.results, days: days.results, sales: S, total });
   }
+  if (path === '/api/admin/apispeed') { const { apiSpeedCached } = await import('./apispeed.js'); return json(await apiSpeedCached(env, url.searchParams.get('h'))); } // คำแรกช้าที่เราหรือที่ต้นทาง ต่อโมเดล 24 ชม. / 7 วัน
   if (path === '/api/admin/apiback') { const { comeBackCached } = await import('./apihelp.js'); return json(await comeBackCached(env)); } // เจอ error แล้วกลับมาใช้ภายใน 24 ชม. กี่คน
   if (path === '/api/admin/quality') { // คะแนน 👍/👎 ต่อโมเดล (30 วัน) + รายงานคำตอบ
     await ensureFb(env);

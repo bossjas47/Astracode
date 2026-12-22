@@ -2,7 +2,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditIds, modelCreditLeft, packTok
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, fallbackFor, modelDown, logFallback, logUsage, slimTools, webSearch } from './ai.js';
-import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf } from './apiplus.js';
+import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
 import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, priceOf, siteUrl } from './billing.js';
@@ -88,7 +88,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const mcP = modelCreditIds(env, k.id).catch(() => new Set()); // เริ่มอ่านพร้อมชุดแรก ใช้ซ้ำข้างล่าง (เดิมอ่าน D1 แยกอีก 1-2 รอบ)
     let [plan, packUsed, rate, b0, dayCapped] = await Promise.all([planOf(env, k),
       isAgentKey && k.agent_pack_until > Date.now() ? env.DB.prepare('SELECT COALESCE(SUM(pack),0) x FROM usage WHERE user_id=? AND created_at>=?').bind(k.id, k.agent_pack_from || 0).first().then(r => r.x) : null,
-      isCall ? limitedInfo(env, 'api:' + k.kid, 60, 60e3) : null, isCall ? readBody(req, path) : null,
+      isCall ? limitedInfo(env, 'api:' + k.kid, 60, 60e3) : null, isCall ? readBody(req, path).then(x => { lg.body ??= Date.now() - lg.t0; return x; }) : null,
       isCall && k.balance >= WALLET_MIN ? dayCapHit(env, k.id) : false]);
     // แอป Desktop / Agent บนคลาวด์ ใช้ key ชื่อ "Desktop Agent" / "Cloud Agent": แพลนที่รวม Agent (Plus ขึ้นไป) ใช้ลิมิตแพลน · แพลนอื่นใช้แพ็ก Agent ก่อน แล้วค่อย Wallet
     if (path === '/v1/usage/summary' && req.method === 'GET') { const r = new URL(req.url).searchParams.get('range'), { usageSummary } = await import('./usagesum.js'); return out(await usageSummary(env, k, plan, ['7', '30', 'all'].includes(r) ? r : '7')); } // /usage ใน CLI / แอป Desktop (ใช้ API key)
@@ -112,7 +112,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path === '/v1/remote/push' && req.method === 'POST') {
       if (!isAgentKey) return fail('This endpoint is only for Kyber Desktop and Kyber Cloud keys.', 403, 'permission_error');
       const b = await req.json().catch(() => ({})), cid = +b.chat_id;
-      if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
+      if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) { lg.logged = true; return fail('ไม่พบแชต', 404); } // แชตถูกลบ: แอปคอมรุ่นเก่าส่งซ้ำทุก 3-5 วินาทีไม่เลิก ไม่ต้องลง api_log
       await ensureRemote(env);
       const row = await env.DB.prepare('SELECT events,answer,inbox FROM agent_remote WHERE chat_id=?').bind(cid).first();
       const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }; // แถวเก่าที่ JSON พัง (บั๊กตัดสตริงเดิม) ไม่ทำให้แชตนี้ error ถาวร
@@ -330,7 +330,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const healMax = bigFp ? 1 : HEAL_TRIES; // prompt ใหญ่: Self-Heal ลองซ้ำได้ครั้งเดียว (ทุกครั้งต้นทางคิด input เต็ม)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
     const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.reasoning_effort) ? b.reasoning_effort : null, id = 'chatcmpl-' + rand(12), created = Math.floor(Date.now() / 1000);
-    const tools = Array.isArray(b.tools) && b.tools.length ? b.tools : undefined, toolChoice = b.tool_choice;
+    const tools = Array.isArray(b.tools) && b.tools.length ? b.tools : undefined, toolChoice = b.tool_choice; lg.effort = effort; lg.stream = b.stream ? 1 : 0;
     let maxTokens = +b.max_tokens || +b.max_completion_tokens || undefined;
     if (billingMode === 'wallet') { // ตัดเงินหลังตอบ: จำกัดผลลัพธ์ไม่ให้เกินยอดที่เหลือ และให้ใช้ Wallet ทีละคำขอต่อผู้ใช้ กันยิงขนานจนยอดติดลบ
       const pr = await priceOf(env, m, false, markup), need = Math.ceil((JSON.stringify(hist).length + system.length) / 2) * pr.in / 1e6, room = k.balance - need;
@@ -380,7 +380,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (finalU) finalU.astra = { charge_thb: charge, week_pct: plan?.limit_week > 0 && finalU._units ? +(finalU._units / plan.limit_week * 100).toFixed(4) : 0, ...(ctxTip(finalU) ? { tip: ctxTip(finalU) } : {}), ...(finalU._pack ? { pack_pct: +(finalU._pack / (k.agent_pack_units || 1) * 100).toFixed(4) } : {}) }; // ค่าใช้จ่ายคำขอนี้: บาทจาก Wallet / % ลิมิตเดือน (แอป Desktop ใช้คุมเพดานต่องาน)
       await env.DB.prepare('UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4').bind(month, charge, Date.now(), k.kid).run();
       if (walletKey) await unlimit(env, walletKey);
-      lg.units = finalU?._units || 0; lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true;
+      lg.units = finalU?._units || 0; lg.model = slug(activeModel); lg.tin = finalU ? finalU.fresh + finalU.read + finalU.write : 0; lg.tout = finalU?.out || 0; lg.tcr = finalU?.read || 0; lg.charge = charge; lg.logged = true; if (flag) lg.finish = flag; if (lg.endAt) lg.end = Date.now() - lg.endAt;
       await apiLog(env, lg, 200);
       if (billingMode === 'plan' && lg.units > 0 && plan.limit_week > 0) ctx.waitUntil(limitAlert(env, k, plan, st, { wk: lg.units / plan.limit_week * 100, h4: st.use4h && plan.limit_4h > 0 ? lg.units / plan.limit_4h * 100 : 0 }).catch(() => {})); // เตือนที่ 80% และตอนเต็ม (push + อีเมล)
       if (billingMode === 'wallet') ctx.waitUntil(walletAlert(env, k, (k.balance || 0) - charge).catch(() => {}));
@@ -418,10 +418,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (billingMode === 'wallet' && k.balance < Math.ceil(embIn.join('').length / 2) * (await priceOf(env, m)).in / 1e6) { if (walletKey) await unlimit(env, walletKey); return quota('ยอดเงินใน Wallet ไม่พอสำหรับคำขอนี้', 402); }
       const body = { model: m.api_model, input: embIn, encoding_format: b.encoding_format === 'base64' ? 'base64' : 'float' };
       if (Number.isInteger(b.dimensions) && b.dimensions > 0) body.dimensions = b.dimensions;
-      const r = key && await fetch(m.base_url.replace(/\/$/, '') + '/embeddings', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) }).catch(() => null);
+      lg.call = Date.now(); const r = key && await fetch(m.base_url.replace(/\/$/, '') + '/embeddings', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) }).catch(() => null);
       const d = r?.ok ? await r.json().catch(() => null) : null;
       if (!Array.isArray(d?.data)) { await event(env, 'error', m.id, 'api: embeddings ' + (r?.status || 'no response')); if (walletKey) await unlimit(env, walletKey); return fail('โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error'); }
-      const tokens = d.usage?.prompt_tokens ?? Math.ceil(embIn.join('').length / 2);
+      const tokens = d.usage?.prompt_tokens ?? Math.ceil(embIn.join('').length / 2); lg.endAt = Date.now(); lg.wait = lg.endAt - lg.call;
       await finish({ fresh: tokens, read: 0, write: 0, out: 0 }, 0);
       return out({ object: 'list', data: d.data, model: slug(m), usage: { prompt_tokens: tokens, total_tokens: tokens } }, 200, { 'x-astracode-billing': billingMode });
     }
@@ -429,11 +429,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       let content = '', reasoning = '', reasoningSig = '', usage = null, finishReason = 'stop', tcs = new Map(), anthIdx = new Map();
       const job0 = async () => {
       for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1; // telemetry: ลองใหม่/สลับตัวสำรองกี่ครั้ง
-        const wd = watch(activeModel);
+        const wd = watch(activeModel), at = Date.now(); lg.call ||= at; // at = เริ่มรอบนี้ (wait_ms นับเฉพาะรอบที่ได้คำตอบ)
         try {
           for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
-            if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) lg.ttft = Date.now() - lg.t0;
+            if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
             if (e.t) content += e.t;
             if (e.th) reasoning += e.th;
             if (e.sig) reasoningSig += e.sig;
@@ -465,14 +465,14 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         const why = healReason({ content, reasoning, toolCalls: [...tcs.values()], hist, finish: finishReason });
         if (why && healN < healMax) { await healLog(why, usage); content = ''; reasoning = ''; reasoningSig = ''; usage = null; finishReason = 'stop'; tcs = new Map(); anthIdx = new Map(); return await job0(); }
       }
-      answerText = content;
+      answerText = content; lg.endAt = Date.now();
       if (isImg) {
         const src = content.match(/\]\((data:[^)]+|https?:[^)]+)\)/)?.[1];
         await finish(src ? usage : null, 0);
         if (!src) return fail('The image model returned no image.', 502, 'api_error');
         return out({ created, data: [src.startsWith('data:') ? { b64_json: src.slice(src.indexOf(',') + 1) } : { url: src }] }, 200, { 'x-astracode-billing': billingMode });
       }
-      const toolCalls = [...tcs.values()]; if (toolCalls.length) finishReason = 'tool_calls';
+      const toolCalls = [...tcs.values()]; if (toolCalls.length) { finishReason = 'tool_calls'; lg.tool_bad = toolBad(toolCalls, tools); } lg.finish = finishReason;
       const used = await finish(usage, content.length + reasoning.length + (toolCalls.length ? JSON.stringify(toolCalls).length : 0), null, true);
       return out({ id, object: 'chat.completion', created, model: slug(activeModel), choices: [{ index: 0, message: { role: 'assistant', content: content || (toolCalls.length ? null : ''), ...(reasoning ? { reasoning_content: reasoning } : {}), ...(reasoningSig ? { reasoning_signature: reasoningSig } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }], usage: used ? usageOut(used) : undefined, astra_fallback: fbInfo(), ...(healN ? { kyber_heal: { retries: healN } } : {}) }, 200, { 'x-astracode-billing': billingMode, 'x-astracode-model': slug(activeModel), ...(healN ? { 'x-kyber-heal': String(healN) } : {}) });
       };
@@ -490,23 +490,24 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const ka = setInterval(() => { if (!gone) w.write(enc.encode(': ping\n\n')).catch(lost); }, +env.SSE_PING_MS || 15e3); // SSE_PING_MS: ใช้ในเทสต์เท่านั้น
     // โมเดล error ก่อนตอบ: ต้องคืนช่อง Wallet ด้วย (เดิมค้าง 3 นาที → OpenCode ลองซ้ำจนช่องเต็ม 8 ช่อง)
     ctx.waitUntil((async () => {
-      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = ''; let kaAt = Date.now();
+      let usage = null, outChars = 0, finishReason = 'stop', sentAny = false, anthIdx = new Map(), tcCount = 0, streamText = ''; let kaAt = Date.now(); const calls = new Map(); // calls = คำสั่งเครื่องมือที่ประกอบครบแล้ว (นับที่พังลง api_log)
+      const callAt = (i, name, args) => { const c = calls.get(i) || { function: { name: '', arguments: '' } }; c.function.name += name || ''; c.function.arguments += args || ''; calls.set(i, c); };
       // กันโมเดลวนลูป (เคสจริง: 6.2 Sol Uncen พ่นซ้ำ 15 นาที ~850K token กินลิมิตแพลน 17 หน่วย): ตัดเมื่อข้อความวนซ้ำ / ยาวเกิน / นานเกิน แล้วจบด้วย finish_reason=length
       let tail = '', runaway = null; const t0s = Date.now(), outCap = maxTokens ? maxTokens * 8 + 4000 : (+env.API_OUT_CAP || 600000), timeCap = +env.API_TIME_CAP_MS || 600e3;
       const guard = s => { if (!s) return; tail = (tail + s).slice(-12000); if (outChars > outCap) runaway = 'length'; else if (Date.now() - t0s > timeCap) runaway = 'time'; else if (tail.length >= 6000 && loopy(tail)) runaway = 'loop'; };
       try {
         for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
-          const wd = watch(activeModel, upstream.signal);
+          const wd = watch(activeModel, upstream.signal), at = Date.now(); lg.call ||= at;
           try {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
-              if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) lg.ttft = Date.now() - lg.t0; await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
+              if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); guard(e.th); }
               if (e.sig) await chunk({ reasoning_signature: e.sig });
-              if (e.tc_start) { const idx = tcCount++; anthIdx.set(e.tc_start.index, idx); await chunk({ tool_calls: [{ index: idx, id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }] }); }
-              if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); guard(e.tc_delta.args); } }
-              if (e.tc) { outChars += JSON.stringify(e.tc).length; tcCount = Math.max(tcCount, e.tc.length); await chunk({ tool_calls: e.tc }); }
+              if (e.tc_start) { const idx = tcCount++; anthIdx.set(e.tc_start.index, idx); callAt(idx, e.tc_start.name); await chunk({ tool_calls: [{ index: idx, id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }] }); }
+              if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) { outChars += e.tc_delta.args.length; callAt(idx, '', e.tc_delta.args); await chunk({ tool_calls: [{ index: idx, function: { arguments: e.tc_delta.args } }] }); guard(e.tc_delta.args); } }
+              if (e.tc) { outChars += JSON.stringify(e.tc).length; tcCount = Math.max(tcCount, e.tc.length); for (const d of e.tc) callAt(d.index ?? 0, d.function?.name, d.function?.arguments); await chunk({ tool_calls: e.tc }); }
               if (e.stop_reason) finishReason = e.stop_reason;
               if (e.usage) usage = e.usage;
               if (runaway) break;
@@ -528,9 +529,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           }
         }
         if (tcCount > 0 && finishReason === 'stop') finishReason = 'tool_calls';
+        lg.endAt = Date.now(); lg.finish = runaway ? 'cut' : finishReason; if (calls.size && !gone && !runaway) lg.tool_bad = toolBad(calls.values(), tools);
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(badReq || (viaFlex ? '' : e?.message)); await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const bad = upstreamBadRequest(badReq || (viaFlex ? '' : e?.message)); if (!lg.logged) { lg.logged = true; lg.err = bad || 'The model could not answer right now.'; ctx.waitUntil(apiLog(env, lg, bad ? 400 : 502)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
+        await w.write(enc.encode('data: ' + JSON.stringify({ error: bad ? { message: bad, message_th: bad, type: 'invalid_request_error' } : { message: 'The model could not answer right now.', message_th: 'โมเดลตอบไม่ได้ตอนนี้', type: 'api_error' } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
     return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-astracode-billing': billingMode, 'x-kyber-billing': billingMode, ...cors, ...rl } });
@@ -574,8 +577,12 @@ export const upstreamBadRequest = msg => {
 // 429 (ต้นทางเต็ม) และไม่ตอบภายในเวลา: ถ้ามีตัวสำรอง ไปตัวสำรองเลย ไม่ต้องรอซ้ำกับตัวเดิม (เดิม Uncen Lite รอได้หลายนาทีก่อนสลับ)
 export const EMPTY_AT_LENGTH = 'upstream returned an empty reply at the length limit';
 export const healable = (msg, mod) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg));
-export const apiLog = (env, lg, status) => env.DB.prepare('INSERT INTO api_log (key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,units,ms,err,created_at,retries,pack_tok) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-  .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, lg.units || 0, Date.now() - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, Date.now(), lg.retries || 0, lg.pack_tok || null).run().catch(() => {});
+// เวลาของคำขอ (แยกว่าช้าที่ใคร): body_ms = รับข้อมูลจากลูกค้า · prep_ms = งานของเราหลังได้ข้อมูลครบจนยิงต้นทาง · wait_ms = รอคำแรกจากต้นทางในรอบที่ได้คำตอบ · end_ms = ต้นทางจบแล้ว ลูกค้ายังรอเราอีกเท่าไร
+const LOG_COLS = 'key_id,user_id,path,model,req_model,status,tin,tout,tcr,ttft,charge,units,ms,err,created_at,retries,pack_tok,effort,stream,body_ms,prep_ms,wait_ms,end_ms,finish,tool_bad';
+export const apiLogStmt = (env, lg, status, now = Date.now()) => env.DB.prepare(`INSERT INTO api_log (${LOG_COLS}) VALUES (${LOG_COLS.replace(/\w+/g, '?')})`)
+  .bind(lg.kid, lg.uid, lg.path, lg.model || null, lg.req || null, status, lg.tin || 0, lg.tout || 0, lg.tcr || 0, lg.ttft || null, lg.charge || 0, lg.units || 0, now - lg.t0, status >= 400 ? (lg.err || '').slice(0, 200) || null : null, now, lg.retries || 0, lg.pack_tok || null,
+    lg.effort || null, lg.stream ?? null, lg.body ?? null, lg.call ? Math.max(0, lg.call - lg.t0 - (lg.body || 0)) : null, lg.wait ?? null, lg.end ?? null, lg.finish ? String(lg.finish).slice(0, 20) : null, lg.tool_bad ?? null);
+export const apiLog = (env, lg, status) => apiLogStmt(env, lg, status).run().catch(() => {});
 export const v4 = x => { const p = String(x).split('.'); return p.length === 4 && p.every(n => /^\d{1,3}$/.test(n) && +n < 256) ? p.reduce((a, n) => a * 256 + +n, 0) : null; };
 // IPv6 เป็น BigInt 128 บิต (รองรับ :: ย่อ) · null = ไม่ใช่ IPv6
 export const v6 = x => {
@@ -674,7 +681,7 @@ export async function anthropicErr(res) { // error ของ chat/completions �
 export async function anthropicApi(req, env, ctx, path, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
   if (req.method !== 'POST') return new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
-  const b = await req.json().catch(() => null);
+  const b = await req.json().catch(() => null); lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Invalid JSON body.' } }), { status: 400, headers: { 'content-type': 'application/json', ...V1_CORS } });
   const chat = anthropicToChat(b);
   if (path === '/v1/messages/count_tokens') { // ประมาณ (shortcut: ไม่ใช่ tokenizer จริง คลาดได้ ~20%) · ต้องมี key ที่ใช้ได้
@@ -754,7 +761,7 @@ export function responsesToChat(b) {
 export const respObj = (id, created, model, output, status, usage) => ({ id, object: 'response', created_at: created, status, model, output, ...(usage ? { usage: { input_tokens: usage.input + usage.cached, output_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, input_tokens_details: { cached_tokens: usage.cached } } } : {}) });
 export async function responsesApi(req, env, ctx, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
-  const b = req.method === 'POST' ? await req.json().catch(() => null) : null;
+  const b = req.method === 'POST' ? await req.json().catch(() => null) : null; lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ error: { message: req.method === 'POST' ? 'Invalid JSON body.' : 'not found', type: 'invalid_request_error' } }), { status: req.method === 'POST' ? 400 : 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
   const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat);
   if (!res.ok && lg.quota && isCodex(req)) { lg.status = res.status; return codexLimit(lg.quota, passHeaders(res)); }
