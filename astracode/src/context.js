@@ -1,6 +1,7 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
 import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
 import { familyHint, smartExecutor, stripOpenFile } from './ai.js';
+import { shortenFiles } from './attach.js';
 import { isClaudeEco } from './credits.js';
 
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
@@ -29,6 +30,7 @@ export async function contextReport(env, u, { cid, pid, model, skill_ids = [] })
     const n = (await DB.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=? AND id>?').bind(cid, after).first()).n;
     const rows = (await DB.prepare('SELECT role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id LIMIT -1 OFFSET ?').bind(cid, after, histStart(n, hmax)).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/⁣/g, '') }));
     while (rows.length && rows[0].role !== 'user') rows.shift();
+    if (!pid) shortenFiles(rows, '', true); // นับเท่าที่ส่งจริง: ไฟล์ยาวในข้อความเก่าถูกย่อ
     let user = 0, asst = 0, files = 0, fileNames = [];
     rows.forEach((r, i) => {
       let t = r.content;

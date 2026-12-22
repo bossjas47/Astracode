@@ -86,14 +86,18 @@ const REPORT_MAX = 8000;
 // ไฟล์โค้ดในคำตอบของขั้นหนึ่ง (บล็อก ``` ยาว) ส่งต่อให้ขั้นถัดไปเต็มไฟล์ ไม่ผ่านรายงานที่ถูกตัด/ยุบช่องว่าง
 const FENCE = /```([\w.+-]*)[^\n]*\n([\s\S]*?)```/g, FILE_MIN = 1500, FILE_MAX = 120000, FILES_TOTAL = 160000, PRIOR_FILES = 120000;
 const EXT = { html: 'html', htm: 'html', css: 'css', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts', json: 'json', py: 'py', python: 'py', md: 'md', markdown: 'md', svg: 'svg', sql: 'sql', jsx: 'jsx', tsx: 'tsx' };
+// คำตอบเดียวมีไฟล์เดิมสองฉบับได้ (ตัวตรวจอัตโนมัติให้แก้แล้วส่งใหม่ทั้งไฟล์): ฉบับหลังแทนฉบับแรก · เดิมได้ฉบับแรกที่ยังพังเป็น index.html
+const sameFile = (a, b) => { const title = h => /<title[^>]*>([^<]*)/i.exec(h)?.[1].trim() || '', old = new Set(a.split('\n')), l = b.split('\n'); return title(a) === title(b) && l.filter(x => old.has(x)).length >= l.length * .6; };
 export function codeFiles(text) {
   const out = []; let total = 0;
   for (const m of String(text || '').matchAll(FENCE)) {
-    const lang = m[1].toLowerCase(), body = m[2];
-    if (lang === 'dex' || body.length < FILE_MIN || out.length >= 3) continue;
-    const content = body.slice(0, FILE_MAX); if (total + content.length > FILES_TOTAL) break;
-    const ext = EXT[lang] || 'txt', name = ext === 'html' && !out.some(f => f.name === 'index.html') ? 'index.html' : `file${out.length + 1}.${ext}`;
-    out.push({ name, content, cut: body.length > FILE_MAX }); total += content.length;
+    const lang = m[1].toLowerCase(), body = m[2]; if (lang === 'dex' || body.length < FILE_MIN) continue;
+    const content = body.slice(0, FILE_MAX), ext = EXT[lang] || 'txt', given = /^```[^\n]*?\b(?:file|path)=["']?([\w./-]+)/.exec(m[0])?.[1].split('/').pop();
+    const again = out.findIndex(f => given ? f.name === given : f.name.endsWith('.' + ext) && sameFile(f.content, content));
+    if (again < 0 && out.length >= 3) continue;
+    if (total - (out[again]?.content.length || 0) + content.length > FILES_TOTAL) break;
+    const name = again >= 0 ? out[again].name : given && !out.some(f => f.name === given) ? given : ext === 'html' && !out.some(f => f.name === 'index.html') ? 'index.html' : `file${out.length + 1}.${ext}`;
+    total += content.length - (out[again]?.content.length || 0); out.splice(again < 0 ? out.length : again, 1, { name, content, cut: body.length > FILE_MAX });
   }
   return out;
 }
@@ -158,7 +162,7 @@ ${lead ? `You lead this team. Do NOT do the work yourself. Split the request int
 Reply with one or two plain sentences, then a fenced block exactly in this form:
 \`\`\`dex
 {"title":"short job title","plan":[{"task":"what this teammate should do, concrete","to":"teammate name","est":6}]}
-\`\`\`` : subOk && !subs?.length && !assembled && askedSubs(d, text, item) ? splitNow(subOk) : `Use the connected apps and web search as needed, and verify before you report. Finish with a short plain summary (2 to 4 sentences, in the language of the goal) of what you checked or did, then a fenced block exactly in this form:
+\`\`\`` : subOk && !subs?.length && !assembled && askedSubs(d, text, item) ? splitNow(subOk) : `Use the connected apps and web search as needed, and verify before you report. Finish with a short plain summary (2 to 4 sentences) of what you checked or did, then a fenced block exactly in this form:
 \`\`\`dex
 {"cards":[{"sev":"urgent|security|fix|info","title":"under 70 characters","evidence":"one or two factual sentences","next":"short action label"}],"handoff":null}
 \`\`\`

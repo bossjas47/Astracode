@@ -13,6 +13,11 @@ test('codeFiles keeps long fenced blocks whole and skips short ones and the dex 
   assert.equal(f[0].content, page + '\n');
   assert.equal(f[0].cut, false);
   assert.deepEqual(codeFiles('no code here'), []);
+  // ฉบับแก้ในคำตอบเดียวกันแทนฉบับแรก · หน้าอื่นที่ใช้ CSS ร่วมกันยังเป็นไฟล์แยก · ชื่อไฟล์ที่โมเดลบอกใช้ตามนั้น
+  const web = (title, script) => `<!doctype html>\n<html><head><title>${title}</title>\n${Array.from({ length: 60 }, (_, i) => `<style>.c${i}{color:#00${10 + i}}</style>`).join('\n')}\n</head><body>\n<script>\n${script}\n</script>\n</body></html>`, fence = (h, info = '') => '```html' + info + '\n' + h + '\n```\n';
+  const fixed = codeFiles(fence(web('Shop', 'let a = ;')) + 'Fixed the missing value.\n' + fence(web('Shop', 'let a = 1;'))); assert.equal(fixed.length, 1); assert.equal(fixed[0].name, 'index.html'); assert.match(fixed[0].content, /let a = 1;/);
+  const two = codeFiles(fence(web('Shop', 'x')) + fence(web('About us', 'y'))); assert.deepEqual(two.map(f => f.name), ['index.html', 'file2.html']);
+  const named = codeFiles(fence(web('Shop', 'x'), ' file=index.html') + fence(web('Shop', 'y'), ' file=about.html') + fence(web('Shop', 'z'), ' file=about.html')); assert.deepEqual(named.map(f => [f.name, /\n([xyz])\n/.exec(f.content)[1]]), [['index.html', 'x'], ['about.html', 'z']]);
 });
 
 test('the next step sees the full file, with its line breaks, after the clipped report', () => {

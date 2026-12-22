@@ -60,7 +60,7 @@ Worker       src/worker.js (router, CSP, cron)
 | เรื่อง | ฝั่งเซิร์ฟเวอร์ | หน้าเว็บ |
 |---|---|---|
 | auth แพลน ลิมิต | `core.js`, `user.js`, `passkey.js` | `app.js`, `account.js` |
-| แชต เรียกโมเดล บันทึกการใช้ | `ai.js` (`callModelGuard` → `callModelTidy` → `callModelRaw`, `logUsage`), `context.js`, `clarify.js` | `chat.js` |
+| แชต เรียกโมเดล บันทึกการใช้ | `ai.js` (`callModelGuard` → `callModelTidy` → `callModelRaw`, `logUsage`), `prompts.js` (system prompt), `attach.js` (ไฟล์แนบ), `context.js`, `clarify.js` | `chat.js` |
 | API สาธารณะ | `prefetch.js` (อ่านทุกอย่างรอบเดียว) → `api.js` → `bill.js` (ลงบัญชีหลังตอบครบ) · `apiplus.js`, `apispeed.js`, `apihelp.js` (ข้อความลิมิต เตือน ชื่อโมเดลเก่า โมเดลแทน) | `pages.js` (developers) |
 | จ่ายเงิน แพ็ก Wallet | `billing.js`, `packs.js`, `credits.js`, `renew.js`, `trial.js` | `shop.js` |
 | Code และ GitHub | `projects.js`, `edits.js`, `codetools.js` | `code.js`, `cm.js` |
@@ -89,6 +89,10 @@ Worker       src/worker.js (router, CSP, cron)
   - โทเคน `kya_…` อยู่ในตาราง `sessions` เดียวกับเว็บ (`app=1`) หน้าเว็บที่เปิดในแอปเป็น session ลูก (`parent`) ยกเลิกแอปแล้วหน้าเว็บและแจ้งเตือนของเครื่องนั้นหยุดด้วย · ทั้งสองแบบไม่มีสิทธิ์แอดมิน และสร้างสิ่งที่ใช้ต่อได้หลังถูกยกเลิกไม่ได้ เพิ่มเส้นทางที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ใส่ใน `OUTLIVES` (`worker.js`)
   - ตั๋วล็อกอินออกได้ทางเดียวคือปุ่มยืนยันบน `/app/auth` และกลับเข้าแอปทาง App Links เท่านั้น ห้ามเพิ่มทางลัด
   - `chats.updated_at` มาจากทริกเกอร์ในฐานข้อมูล โค้ดไม่ต้องเขียนเอง
+- **System prompt (`src/prompts.js`):** ประกอบจากเครื่องมือที่ส่งไปจริงในคำขอนั้น งานหนึ่งอย่างบอกทางเดียว
+  - ข้อความที่เปลี่ยนทุกครั้ง (ผลค้น ไฟล์ที่ตรงคำถาม ลิงก์) ห้ามอยู่ใน system หรือในข้อความเก่า ให้ต่อท้ายข้อความล่าสุด ไม่งั้นแคชของผู้ให้บริการหลุดทั้งแชตและแพงขึ้น
+  - ข้อความของสาย Uncen มีลายนิ้วมือใน `tests/prompts.test.mjs` ถ้าเทสต์นี้แดงแปลว่าไปโดนพรอมต์ที่ห้ามแตะ
+- **ไฟล์แนบ (`src/attach.js`):** เนื้อไฟล์อยู่ในข้อความผู้ใช้ `[[file:ชื่อ]]…[[/file]]` ส่วน zip อยู่ใน R2 `zip/<uid>/` อ้างด้วย `[[zipref:id]]` · ข้อความเก่าส่งแบบย่อ แต่ AI เปิดได้ทั้งแชตด้วย `read_file` กับ `grep_files` · Python ได้ไฟล์จริงที่ `/data` และไฟล์ที่เขียนลง `/out` กลับมาเป็นปุ่มดาวน์โหลด
 - **แชตทำต่อเบื้องหลัง:** คำตอบวิ่งใน Durable Object ค่าที่ `runChat` ต้องใช้ต้องอยู่ใน `J` · `resume` ใช้เมื่อเน็ตหลุดเท่านั้น รอบที่จบด้วย error ต้อง `regenerate`
 - **OpenDex:**
   - Dex แบบ apps ทำงานเมื่อสั่ง จะตรวจเองเมื่อเปิด "Check on its own" ใน Studio หรือเป็น Inbox/มี Focus และเชื่อมแอปแล้ว

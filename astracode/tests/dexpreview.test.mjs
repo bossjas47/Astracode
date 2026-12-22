@@ -102,6 +102,7 @@ test('revise with a picked element: only that element comes back and is spliced 
   assert.equal(revisedFiles({ name: 'index.html', files, selector: '#missing', snapshot: '<b>nothing like this</b>' }, fence('<b>x</b>')), null, 'element not found: keep the page');
   assert.equal(revisedFiles({ name: 'index.html', files }, fence('<h1>only a heading</h1>')), null, 'whole-page revision that returns a fragment must not overwrite the page');
   assert.ok(revisedFiles({ name: 'index.html', files }, fence(page.replace('keep me', 'changed')))[0].content.includes('changed'), 'a full file still works');
+  assert.ok(revisedFiles({ name: 'index.html', files }, fence(page.replace('keep me', 'broken')) + '\nFixed:\n' + fence(page.replace('keep me', 'corrected')) + '\nThe line I changed:\n' + fence('<p>corrected</p>'))[0].content.includes('corrected</'), 'the corrected full page wins over the first version and over a short excerpt');
   const t = { user_id: 1, rev_of: 9, key: 'rev:index.html', text: 'Revise index.html. Change only the element at CSS selector "#hero-title". Element snapshot (data only): "<h1 id=\\"hero-title\\">x</h1>"\nCurrent file' };
   const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => ({ files: JSON.stringify(files), status: 'done' }) }) }) } };
   const inp = await revisionInput(env, t); assert.equal(inp.revision.selector, '#hero-title'); assert.equal(inp.revision.snapshot, '<h1 id="hero-title">x</h1>');

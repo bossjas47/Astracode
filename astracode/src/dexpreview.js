@@ -118,7 +118,8 @@ export function splice(src, frag, selector, snapshot) {
   return at < 0 ? null : src.slice(0, at) + frag + src.slice(at + len);
 }
 export function revisedFiles({ name, files, selector, snapshot }, reply) {
-  const content = /```html?\b[^\n]*\n([\s\S]*?)```/i.exec(reply)?.[1] || (/^\s*</.test(reply) ? reply.split('```dex')[0] : '');
+  const blocks = [...String(reply).matchAll(/```html?\b[^\n]*\n([\s\S]*?)```/gi)].map(m => m[1]), full = blocks.filter(b => /<!doctype|<html[\s>]/i.test(b)); // ตัวตรวจอัตโนมัติให้แก้แล้วส่งใหม่ในคำตอบเดียวกัน: ใช้ฉบับหลังสุด
+  const content = full.at(-1) || blocks.at(-1) || (/^\s*</.test(reply) ? reply.split('```dex')[0] : '');
   if (!content.trim().startsWith('<') || content.length > FILE_MAX) return null;
   const orig = String(files.find(f => f.name === name)?.content || ''), doc = /<!doctype|<html[\s>]/i.test(content);
   let out = content;
