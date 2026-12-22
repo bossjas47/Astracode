@@ -1,78 +1,65 @@
 ---
 name: Kyber
-description: UI 2.5 "Noir": pure black ground, quiet white hairlines, white ink and white pill actions; colour only where it means something (status, new, offer); Kyber's spectrum lives only on quota meters.
+description: Kyber 4.0. Warm paper ground, near-black ink, serif headings, one burnt-orange accent, hairlines instead of boxes. Light by default, dark available.
 colors:
-  ground: "#000000"
-  surface: "#0b0b0b"
-  surface-2: "#121212"
-  hairline: "rgba(255,255,255,0.10)"
-  hairline-strong: "rgba(255,255,255,0.18)"
-  ink: "#f2f2f2"
-  muted: "#9a9a9a"
-  on-ink: "#000000"
-  green: "#3ccf8e"
-  amber: "#f3b45a"
-  red: "#ff5a4e"
-  offer-red: "#ff6a5e"
-  spectrum-start: "#14b8d9"
-  spectrum-mid: "#6b6ff5"
-  spectrum-end: "#e0509f"
-  day-ground: "#f6f7fb"
-  day-surface: "#ffffff"
-  day-ink: "#0e1116"
+  paper: "#fdfcf9"
+  surface: "#ffffff"
+  wash: "#f5f4ef"
+  line: "#e3e2dc"
+  ink: "#191a18"
+  body: "#464743"
+  muted: "#62635e"
+  accent: "#c3441e"
+  green: "#237353"
+  dark-paper: "#171817"
+  dark-surface: "#21221f"
+  dark-wash: "#1d1f1d"
+  dark-line: "#383a37"
+  dark-ink: "#fcfaf4"
+  dark-muted: "#acaca7"
+  dark-accent: "#ff885d"
+  dark-green: "#79d5a7"
 typography:
-  family: "Anuphan, system-ui, -apple-system, Prompt, sans-serif"
-  numeric: "JetBrains Mono (×multipliers, countdown, token counts; never for prose)"
-  display:
-    fontSize: "clamp(36px, 6vw, 64px)"
-    fontWeight: 700
-    letterSpacing: "-0.025em"
-  sheet-title:
-    fontSize: "22px"
-    fontWeight: 600
-  body:
-    fontSize: "15px"
-    lineHeight: 1.5
+  serif: "Newsreader, Noto Serif Thai, Times New Roman, serif"
+  sans: "Inter, Anuphan, Helvetica Neue, Arial, sans-serif"
+  mono: "JetBrains Mono, SFMono-Regular, Consolas, monospace"
+  h2: { fontSize: "clamp(46px, 4.55vw, 70px)", fontWeight: 450, letterSpacing: "-0.052em" }
+  body: { fontSize: "16px", lineHeight: 1.55 }
 rounded:
-  row: "14px"
-  card: "18px"
-  sheet: "24px"
-  pill: "9999px"
-components:
-  button-primary: { background: "{colors.ink}", text: "{colors.on-ink}", rounded: "{rounded.pill}", height: "44px" }
-  button-secondary: { background: "transparent", border: "1px {colors.hairline-strong}", text: "{colors.ink}", rounded: "{rounded.pill}" }
-  meter: { track: "rgba(255,255,255,0.10)", fill: "linear-gradient(90deg, spectrum-start, spectrum-mid, spectrum-end)", hi: "indigo→magenta→amber", full: "{colors.red}" }
+  pill: "999px"
 ---
 
-# Design System: Kyber (UI 2.5 · Noir)
+# Design System: Kyber 4.0
 
-## Overview
+Taken from `astracode/public/style.css` on 22 Dec 2026. When this file and the stylesheet disagree, the stylesheet is right: fix this file.
 
-Premium noir. The app sits on pure black; surfaces are separated by white hairlines at 8–18% rather than by grey fills. Ink is near-white, primary actions are white pills, secondary actions are hairline pills. Colour is never decoration: green/amber/red for live status, a white "ใหม่" tag, amber "กำลังอัปเดต", red for an offer's countdown, and Kyber's spectrum only on quota meters. Dark is the default theme; the light theme stays available and keeps the same structure on a cool white ground.
+## Where the styles live
 
-Layering: one file, `public/style.css`. It keeps the old load order as sections marked `==== name.css ====`: base system, then the Noir layer (ui25), ui3, and the Kyber 4 layers (ui4-*). Later sections override earlier ones, so add new rules to the section they belong to or at the end.
+One file: `public/style.css`. Later sections override earlier ones. The file still opens with the old AstraCode, UI 2.5 "Noir" and UI 3 layers; they carry base rules but **not the current look**. Work in the 4.0 sections:
 
-## Colors
+| Surface | Section or selector | Tokens |
+|---|---|---|
+| Public pages, account, billing | `K4 …` sections, everything under `.k4` | `--paper --ink --body --muted --line --surface --wash --accent --green --serif --sans --mono` |
+| Chat, Kyber Cloud, Code | `body:is([data-page=chat], [data-page=cowork], [data-page=code])` | old names, new values: `--obsidian` = ground, `--porcelain` = ink, `--steel` = line, `--ash` = muted, `--ink-btn` |
+| OpenDex | shadow root, CSS string in `public/dex.js` | its own copy: `--paper --ink --muted --line --accent --green` |
+| Admin | `ui4-admin.css` section | base tokens, Thai labels |
 
-- Ground `#000`, surfaces `#0b0b0b` (composer, sheets) and `#121212`, hairlines white 10% (strong 18%).
-- Ink `#f2f2f2`, muted `#9a9a9a`; text on white pills is `#000`.
-- Status: green `#3ccf8e` (≥95% success), amber `#f3b45a` (≥80%, updating), red `#ff5a4e` (down, full).
-- Offer: countdown digits `#ff6a5e` inside a red hairline pill.
-- Spectrum `#14b8d9 → #6b6ff5 → #e0509f`: quota meters only (sidebar user bar, limit sheet, account limit cards).
+Approved screens to match: `design/mockups/kyber-4/`.
 
-## Typography
+## Look
 
-Anuphan for Thai and Latin at every size; headings tight (-0.025em), balanced. JetBrains Mono only for measurements: model ×multipliers, the promo countdown, token counts. Section labels inside lists are 12px muted with light tracking (+0.02em; Thai reads poorly with wide tracking). No eyebrow/kicker labels above headings.
+- Light is the default; dark appears only when the user picks it (or Auto). Every change works in both.
+- Structure comes from space, serif headings and 1px lines. Repeated items are rows split by lines before they are cards.
+- One accent, burnt orange: links, focus rings, the selected or current thing. Green means success or live. Everything else is ink on paper.
+- Primary button: ink pill with white text. Secondary: hairline pill.
+- Glass is for things that float (top bar, menus) and turns solid on weak devices (`data-lite`). Panels and cards stay flat.
+- Serif is for headings on public pages and the opening question in Chat and Code. Interface text is sans. Mono is for code, token counts and multipliers.
 
-## Components
+## Rules that keep it usable
 
-- **Model picker sheet:** search field, segmented view (แนะนำ · ทั้งหมด · ค่าย, remembered), "อัตโนมัติ" card, grouped rows: 36px brand tile, name + tags, one-line note with a live status dot (7-day success), mono ×multiplier right, selected row on white 7% with a white check. Grab handle on phones.
-- **Limit sheet / account limit cards:** hairline cards; label + "เหลือ X%", big used % (44px), 8px spectrum meter, reset line with clock icon.
-- **Effort sheet:** rows with signal bars (depth), two 5-dot meters (speed, limit), "แนะนำ" on Medium; the composer chip shows the same bars.
-- **Countdown promo strip:** black strip, offer text, mono D/H/M/S pill, tied to the real promo end, hidden after expiry.
-- **Sidebar quick links (every page and the phone drawer):** Workspace, Artifacts, API นักพัฒนา, แอปบนคอม, แพลนและเติมเงิน (balance), above the chat list; a "กำลังทำงาน" section lists chats with a running Agent.
-- **Agent card:** live header (step, elapsed, tokens, limit), plan chips, step rows with Thai tool labels and diff counts, latest diff preview.
-
-## Do's and Don'ts
-
-Do keep 44px targets, palette-drawn focus rings, Thai copy unchanged, and every feature one tap from the quick links. Don't add glow, glass, gradient fills on surfaces, leftover indigo chips, or colour that carries no meaning; don't put labels above headings.
+- Touch targets 44px. Focus ring 3px accent, 3px offset.
+- Customer labels are English with a Thai option; admin is Thai. Thai needs more line height and no negative tracking on headings (`:lang(th)` rules).
+- A tap answers at once: change the selection and show the skeleton (`.skel` in OpenDex), then load.
+- Say what happened and what to do next, including when something is missing or waiting.
+- Respect `prefers-reduced-motion`.
+- Phone first: check 390px and 1280px before shipping.
