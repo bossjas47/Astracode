@@ -1,0 +1,25 @@
+# ชั่วคราว (ลบก่อนขึ้น main): ลองสคริปต์วัดกับ APK ของรอบที่ build เสร็จแล้ว
+name: App lab
+on: { push: { branches: ['claude/mobile-app-phase-0-1'], paths: ['.github/workflows/app-lab.yml'] } }
+permissions: { contents: read, actions: read }
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: kyber-app-x86_64, path: apk, run-id: 50987399624, github-token: '${{ github.token }}' }
+      - name: Emulator
+        run: bash app/tools/emulator.sh 34 default
+      - name: Measure
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          adb install apk/Kyber-x86_64.apk
+          sleep 45
+          node app/tools/measure.mjs measure-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: measure, path: measure-out, retention-days: 30 }

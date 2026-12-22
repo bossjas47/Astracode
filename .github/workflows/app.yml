@@ -6,7 +6,6 @@ on:
   push:
     branches: [main, 'claude/**']
     paths: ['app/**', '.github/workflows/app.yml']
-concurrency: { group: 'app-${{ github.ref }}', cancel-in-progress: true }
 permissions: { contents: read }
 env:
   APP_BUILD: ${{ github.run_number }} # versionCode = 10000 + เลขนี้ (app.config.ts)
@@ -32,12 +31,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      # สาขางาน: โค้ดแอปไม่เปลี่ยนก็ใช้ APK เดิม (แก้แค่สคริปต์วัดหรือเทสต์ไม่ต้องรอ build ใหม่) · main ต้อง build ใหม่ทุกครั้งเพราะเลขรุ่นต้องเพิ่ม
+      - uses: actions/cache@v4
+        id: apk
+        with: { path: apk, key: "apk-${{ matrix.abi }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'dev' }}-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package-lock.json') }}" }
       - uses: actions/setup-java@v4
+        if: steps.apk.outputs.cache-hit != 'true'
         with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: app/package-lock.json }
       - name: Install
+        if: steps.apk.outputs.cache-hit != 'true'
         working-directory: app
         run: npm ci --no-audit --no-fund
       - name: Firebase config
+        if: steps.apk.outputs.cache-hit != 'true'
         working-directory: app
         env: { GOOGLE_SERVICES_JSON: '${{ secrets.GOOGLE_SERVICES_JSON }}' }
         run: |
@@ -45,12 +51,14 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
           node -e "const j=JSON.parse(require('fs').readFileSync('google-services.json','utf8'));if(!j.client.some(c=>c.client_info.android_client_info.package_name==='dev.hypatir.kyber'))throw 0" 2>/dev/null || { echo "::error::GOOGLE_SERVICES_JSON is not valid JSON or has no app with package dev.hypatir.kyber"; exit 1; }
       - name: Build APK
+        if: steps.apk.outputs.cache-hit != 'true'
         working-directory: app
         run: |
           npx expo prebuild -p android --clean --no-install
-          cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=${{ matrix.abi }} --no-daemon --console=plain
+          (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=${{ matrix.abi }} "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" --no-daemon --console=plain)
+          mkdir -p ../apk && cp android/app/build/outputs/apk/release/app-release.apk ../apk/
       - uses: actions/upload-artifact@v4
-        with: { name: 'unsigned-${{ matrix.abi }}', path: app/android/app/build/outputs/apk/release/app-release.apk, retention-days: 3, if-no-files-found: error }
+        with: { name: 'unsigned-${{ matrix.abi }}', path: apk/app-release.apk, retention-days: 3, if-no-files-found: error }
 
   # เซ็นด้วยกุญแจเดิมของแอป (ติดตั้งทับแอปเดิมได้) · ไม่รันโค้ดจาก npm หรือ gradle ในขั้นนี้
   sign:
@@ -73,6 +81,7 @@ jobs:
         with: { name: kyber-app-x86_64, path: out/Kyber-x86_64.apk, retention-days: 14, if-no-files-found: error }
 
   measure:
+    if: github.ref != 'refs/heads/main' # หน้าทดสอบไม่มีใน build ของ main
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -103,20 +112,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/cache@v4
+        id: app
+        with: { path: app/out, key: "ios-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package-lock.json') }}" }
       - run: npm ci --no-audit --no-fund
+        if: steps.app.outputs.cache-hit != 'true'
       - name: Prebuild and pods
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           xcodebuild -version
           npx expo prebuild -p ios --clean --no-install
           cd ios && pod install
       - name: Build for Simulator
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           cd ios
           set -o pipefail
           xcodebuild -workspace Kyber.xcworkspace -scheme Kyber -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | grep -vE '^(warning|note):' | tail -80
-          ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/Kyber.app "$RUNNER_TEMP/Kyber-simulator.zip"
+          mkdir -p ../out && ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/Kyber.app ../out/Kyber-simulator.zip
       - name: Open on Simulator
-        run: bash tools/simulator.sh ios/build/Build/Products/Release-iphonesimulator/Kyber.app "$RUNNER_TEMP/shots"
+        run: |
+          ditto -x -k out/Kyber-simulator.zip "$RUNNER_TEMP/sim"
+          bash tools/simulator.sh "$RUNNER_TEMP/sim/Kyber.app" "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ios-simulator, path: "${{ runner.temp }}/Kyber-simulator.zip\n${{ runner.temp }}/shots", retention-days: 14 }
+        with: { name: ios-simulator, path: "app/out/Kyber-simulator.zip\n${{ runner.temp }}/shots", retention-days: 14 }
