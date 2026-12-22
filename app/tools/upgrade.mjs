@@ -66,6 +66,14 @@ for (let i = 0; i < 40 && !find(dump(), /Use this account|ใช้บัญช�
 await see(/Use this account|ใช้บัญชีนี้ในแอป/, 30e3); shot('3-confirm'); if (count() !== before) throw new Error('ได้ตั๋วก่อนกดยืนยัน'); step('หน้ายืนยันเปิดในเบราว์เซอร์ของเครื่อง ยังไม่มีตั๋วจนกว่าจะกด', { url: (sh('dumpsys activity activities').match(/mResumedActivity.*|topResumedActivity.*/) || [''])[0].replace(/.*u0 (\S+).*/, '$1') });
 adb('logcat', '-c'); await tap(/Use this account|ใช้บัญชีนี้ในแอป/);
 await until('กลับเข้าแอปพร้อมล็อกอิน', () => states().some(x => x.state === 'in'), 40e3); const back = await see(/^Logged in as /); shot('4-logged-in'); step('กดยืนยันแล้ว Chrome ส่งกลับเข้าแอป และแอปแลกตั๋วเป็นโทเคนสำเร็จ', { screen: back.text });
+// ---------- Android ตรวจ App Links กับเว็บจริงเอง (ไม่มีเซิร์ฟเวอร์ทดสอบ ไม่มีการอนุมัติแทน) ----------
+sh('umount /system/etc/hosts; umount /system/etc/security/cacerts'); adb('reverse', '--remove-all'); sh(`pm set-app-links --package ${PKG} 0 ${HOST}`);
+const opens = path => sh(`cmd package resolve-activity --brief --query-flags 65536 -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://${HOST}${path}"`).trim().split('\n').at(-1); // 65536 = MATCH_DEFAULT_ONLY ที่ startActivity ใช้เสมอ ไม่ใส่แล้วระบบข้ามการดู App Links
+const early = { state: links(), return: opens('/app/return') };
+await until('Android ยืนยันลิงก์กับเว็บจริง', async () => { sh('pm verify-app-links --re-verify ' + PKG); await sleep(8000); return /: verified$/.test(links()); }, 120e3);
+const live = { state: links(), return: opens('/app/return?t=x&s=y'), chat: opens('/chat') };
+if (early.return.startsWith(PKG + '/') || !live.return.startsWith(PKG + '/') || live.chat.startsWith(PKG + '/')) throw new Error('ลิงก์เปิดผิดแอป ' + JSON.stringify({ early, live }));
+step('Android ตรวจ App Links กับเว็บจริงผ่านเอง: ลิงก์กลับเข้าแอปเปิดแอปเรา หน้าอื่นไม่เปิด', { before: early, after: live });
 writeFileSync(join(out, 'upgrade.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), webview: (sh('dumpsys webviewupdate').match(/Current WebView package.*/) || [''])[0], steps }, null, 1));
 const md = ['### ติดตั้งทับแอปเดิม และล็อกอินผ่านเบราว์เซอร์', '', ...steps.map((s, i) => `${i + 1}. ${s.name}${s.detail === undefined ? '' : ' · `' + JSON.stringify(s.detail) + '`'}`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(0);
