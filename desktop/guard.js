@@ -35,32 +35,34 @@ function ofName(name, type) {
 }
 // act = [ชนิด, ...ค่า] · el = ของที่อยู่ใต้จุดที่จะคลิก · focus = ช่องที่กำลังพิมพ์ · said = ที่ AI บอกเองว่าเป็นเรื่องสำคัญ
 // คืน null = ทำได้เลย · { kind, what } = ต้องถามก่อน
+// คำอธิบายสองภาษา: what (ไทย) ใช้ในหน้าต่างถามและมือถือ · en ใช้ในแถบสั่งงานเมื่อผู้ใช้เลือกอังกฤษ
 function riskOf(act, { el = null, focus = null, said = null } = {}) {
-  const [k, ...r] = act, told = KINDS[said] ? said : null, hit = (kind, what) => ({ kind, what: String(what || '').slice(0, 120) });
+  const [k, ...r] = act, told = Object.hasOwn(KINDS, String(said)) ? said : null, cut = s => String(s || '').slice(0, 140), hit = (kind, th, en) => ({ kind, what: cut(th), en: cut(en) });
+  const inn = o => { const w = o?.title || o?.app || ''; return [w ? ` ใน ${w}` : '', w ? ` in ${w}` : '']; };
   if (k === 'CLICK' || k === 'DOUBLE' || k === 'NAME') {
-    const name = el?.name || '';
+    const name = el?.name || '', [t, e] = inn(el);
     const kind = ofName(name, el?.type) || (el && GENERIC.test(name) && ['Button', 'Hyperlink', 'SplitButton'].includes(el.type) ? DIALOG.find(([, re]) => re.test(el.title || ''))?.[0] : null);
-    if (kind) return hit(kind, `กด "${name}"${el.title ? ` ใน ${el.title}` : ''}`);
-    if (told && told !== 'login') return hit(told, name ? `กด "${name}"${el?.title ? ` ใน ${el.title}` : ''}` : `คลิกใน ${el?.title || 'หน้าจอนี้'}`);
+    if (kind) return hit(kind, `กด "${name}"${t}`, `Press "${name}"${e}`);
+    if (told && told !== 'login') return name ? hit(told, `กด "${name}"${t}`, `Press "${name}"${e}`) : hit(told, `คลิก${t || 'ในหน้าจอนี้'}`, `Click${e || ' on this screen'}`);
     return null;
   }
+  const [t, e] = inn(focus);
   if (k === 'TYPE') {
-    const t = String(r[0] ?? '');
-    if (focus?.password || told === 'login') return hit('login', `พิมพ์ในช่องรหัสผ่าน${focus?.title ? ` ของ ${focus.title}` : ''}`);
-    if (cardIn(t)) return hit('pay', 'พิมพ์เลขบัตร');
-    if (/[\r\n]\s*$/.test(t) && chatty(focus) && !SEARCHY.test(focus?.name || '')) return hit('send', `ส่งข้อความใน ${focus.title || focus.app}`);
-    return told ? hit(told, 'พิมพ์ข้อความนี้') : null;
+    const s = String(r[0] ?? '');
+    if (focus?.password || told === 'login') return hit('login', `พิมพ์ในช่องรหัสผ่าน${t}`, `Type into a password field${e}`);
+    if (cardIn(s)) return hit('pay', `พิมพ์เลขบัตร${t}`, `Type a card number${e}`);
+    if (/[\r\n]\s*$/.test(s) && chatty(focus) && !SEARCHY.test(focus?.name || '')) return hit('send', `ส่งข้อความ${t}`, `Send a message${e}`);
+    return told ? hit(told, `พิมพ์ข้อความนี้${t}`, `Type this${e}`) : null;
   }
   if (k === 'KEY') {
-    const keys = String(r[0] ?? '').toLowerCase().replace(/\s/g, ''), editing = ['Edit', 'Document', 'ComboBox'].includes(focus?.type);
-    if (/^(?:ctrl\+|control\+)?(?:enter|return)$/.test(keys) && chatty(focus) && !SEARCHY.test(focus?.name || '')) return hit('send', `กด Enter เพื่อส่งใน ${focus.title || focus.app}`);
-    if (/^(?:ctrl|control)\+(?:enter|return)$/.test(keys) && told) return hit(told, `กด ${keys}`);
-    if (/(?:^|\+)(?:delete|del)$/.test(keys) && (/shift\+/.test(keys) || !editing)) return hit('delete', `กดปุ่ม ${keys}${focus?.title ? ` ใน ${focus.title}` : ''}`);
-    if (/^(?:enter|return|space)$/.test(keys)) { const n = ofName(focus?.name, focus?.type); if (n && ['Button', 'MenuItem', 'SplitButton'].includes(focus.type)) return hit(n, `กด "${focus.name}"${focus.title ? ` ใน ${focus.title}` : ''}`); }
-    if (/^(?:win|meta|super)\+(?:r|x|l)$/.test(keys)) return hit('system', `กด ${keys} (เปิดช่องรันคำสั่งของ Windows)`);
-    return told ? hit(told, `กด ${keys}`) : null;
+    const keys = String(r[0] ?? '').toLowerCase().replace(/\s/g, ''), editing = ['Edit', 'Document', 'ComboBox'].includes(focus?.type), press = kind => hit(kind, `กดปุ่ม ${keys}${t}`, `Press ${keys}${e}`);
+    if (/^(?:ctrl\+|control\+)?(?:enter|return)$/.test(keys) && chatty(focus) && !SEARCHY.test(focus?.name || '')) return hit('send', `กด Enter เพื่อส่ง${t}`, `Press Enter to send${e}`);
+    if (/(?:^|\+)(?:delete|del)$/.test(keys) && (/shift\+/.test(keys) || !editing)) return press('delete');
+    if (/^(?:enter|return|space)$/.test(keys)) { const n = ofName(focus?.name, focus?.type); if (n && ['Button', 'MenuItem', 'SplitButton'].includes(focus.type)) return hit(n, `กด "${focus.name}"${t}`, `Press "${focus.name}"${e}`); }
+    if (/^(?:win|meta|super)\+(?:r|x|l)$/.test(keys)) return hit('system', `กด ${keys} (เปิดช่องรันคำสั่งของ Windows)`, `Press ${keys} (opens a Windows command box)`);
+    return told ? press(told) : null;
   }
-  if (k === 'DRAG' && (told || /recycle bin|ถังขยะ/i.test(el?.name || ''))) return hit(told || 'delete', 'ลากไปวาง');
+  if (k === 'DRAG' && (told || /recycle bin|ถังขยะ/i.test(el?.name || ''))) { const n = el?.name || ''; return hit(told || 'delete', n ? `ลากไปวางที่ "${n}"` : 'ลากไปวาง', n ? `Drag to "${n}"` : 'Drag and drop'); }
   return null;
 }
 // เรื่องไหนกด "อนุญาตทั้งงานนี้" ได้: ส่งข้อความเท่านั้น · ลบ จ่าย ระบบ ถามทุกครั้ง

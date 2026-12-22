@@ -30,7 +30,7 @@ test('คลิกด้วยพิกัด และด้วยชื่อ�
 test('พิมพ์ไทย อังกฤษ และอีโมจิ', { skip }, async () => {
   const m = await at('Memo'); assert.ok(m, 'ต้องเห็นช่องพิมพ์'); const r = await hands.run([{ action: 'click', x: m.x, y: m.y }, { action: 'type', text: 'สวัสดีครับ Hello +^%~(){} 100%\nบรรทัดสอง 🙂' }], { hold: true }); keep('02-typed', r); console.log('TIME click+type', r.ms, 'ms', r.log);
   assert.equal(await saw(/^text .*🙂$/), 'text สวัสดีครับ Hello +^%~(){} 100%\\nบรรทัดสอง 🙂');
-  fs.writeFileSync(LOG, ''); await hands.run([{ action: 'key', keys: 'ctrl+a' }, { action: 'key', keys: 'backspace' }], { hold: true }); assert.equal((await saw(/^text ?$/))?.trim(), 'text'); assert.ok(lines().some(l => /^key A, Control/.test(l)), lines().join());
+  fs.writeFileSync(LOG, ''); await hands.run([{ action: 'key', keys: 'ctrl+end' }, { action: 'key', keys: 'ctrl+shift+home' }, { action: 'key', keys: 'backspace' }], { hold: true }); assert.equal((await saw(/^text ?$/))?.trim(), 'text'); assert.ok(lines().some(l => /^key Home, Shift, Control/.test(l)), lines().join());
 });
 test('ลบและส่ง: ถามก่อน ไม่อนุญาต = ไม่กด', { skip }, async () => {
   fs.writeFileSync(LOG, ''); asked = []; answer = 'no'; const d = await at('Delete');

@@ -1,14 +1,15 @@
 // AstraCode Desktop: เปิดเว็บ AstraCode ตัวจริงในหน้าต่างแอป + สะพานให้เว็บทำงานกับไฟล์ คำสั่ง และ MCP ในเครื่อง
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, Tray, nativeImage, clipboard, desktopCapturer, screen, globalShortcut, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, Tray, nativeImage, clipboard, desktopCapturer, screen, globalShortcut, powerSaveBlocker, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { localTool, runCmd, isDanger, isServer, portOf } = require('./tools');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { scanFolder, writeRel, removeRel, renameRel, grepRel, editRel } = require('./localfs');
 const { startMcp, describe: mcpLine } = require('./mcp');
-const { UIA_PS, parseUia, uiaText, pickEyes, describeScreen } = require('./eyes');
+const { uiaText, pickEyes, describeScreen } = require('./eyes');
 const { createBrowsers, TERMS: BROWSE_TERMS } = require('./browse');
 const overlay = require('./overlay').makeOverlay({ BrowserWindow, screen }); // เมาส์ของ AI ลอยทับจอจริง แยกสีต่อ agent
+const { makeHost } = require('./screenhost'), { makeHands } = require('./hands'), { makeBar, pickBar, barModels } = require('./bar'), { KINDS } = require('./guard');
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
 const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
@@ -99,7 +100,7 @@ async function cutSetup() {
 function makeTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'ให้ OpenDex ใช้เครื่องนี้', type: 'checkbox', checked: !!settings.dex?.on, click: i => dexSetup(i.checked).catch(() => {}) }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), { label: 'ถามด่วน (กล่องถามลอย)', submenu: [...QUICK_KEYS.map(k => ({ label: k.replace('Control', 'Ctrl'), type: 'radio', checked: quickKey(settings.quickKey) === k, click: () => setQuickKey(k) })), { label: 'ปิด', type: 'radio', checked: quickKey(settings.quickKey) === null, click: () => setQuickKey(false) }] }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
+    const menu = () => Menu.buildFromTemplate([{ label: 'เปิด Kyber', click: show }, { label: 'ให้ OpenDex ใช้เครื่องนี้', type: 'checkbox', checked: !!settings.dex?.on, click: i => dexSetup(i.checked).catch(() => {}) }, { label: 'เปิดพร้อมเครื่อง', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) }, ...(cutAvail ? [{ label: 'ติดตั้ง Kyber Cut ใน Premiere Pro', click: cutSetup }] : []), ...(process.platform === 'win32' ? [{ label: 'แถบสั่งงานลอย (Ctrl+Alt+Space)', click: () => barOpen() }, { label: 'โมเดลของแถบสั่งงาน', submenu: [{ label: 'อัตโนมัติ', type: 'radio', checked: !settings.barModel, click: () => { settings.barModel = ''; save(); } }, ...barModels(mlist.data).map(m => ({ label: m.id, type: 'radio', checked: settings.barModel === m.id, click: () => { settings.barModel = m.id; save(); } }))] }] : []), { label: 'ถามด่วน (กล่องถามลอย)', submenu: [...QUICK_KEYS.map(k => ({ label: k.replace('Control', 'Ctrl'), type: 'radio', checked: quickKey(settings.quickKey) === k, click: () => setQuickKey(k) })), { label: 'ปิด', type: 'radio', checked: quickKey(settings.quickKey) === null, click: () => setQuickKey(false) }] }, { type: 'separator' }, { label: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ด', click: () => { screenOk = false; settings.screenAlways = false; save(); bar?.deny(); overlay.close(); } }, ...(Object.values(settings.links || {}).some(r => settings.autoRun?.[r] ?? true) ? [{ label: 'ปิดการรันคำสั่งอัตโนมัติ (ทุกโฟลเดอร์)', click: () => { settings.autoRun = Object.fromEntries(Object.values(settings.links || {}).map(r => [r, false])); save(); } }] : []), ...(fs.existsSync(CMD_LOG()) ? [{ label: 'เปิดบันทึกคำสั่งที่รัน', click: () => shell.openPath(CMD_LOG()) }] : []), { label: 'ออกจากแอป', click: quit }]);
     tray.setToolTip('Kyber'); tray.setContextMenu(menu()); tray.on('click', show); tray.on('right-click', () => { tray.setContextMenu(menu()); if (!cutAvail) cutCheck().catch(() => {}); });
   } catch { tray = null; } // บาง Linux ไม่มีถาด: ปิดหน้าต่าง = ออกจากแอป
 }
@@ -219,7 +220,7 @@ h('desk:edit', (_, k, p, edits) => editRel(rootOf(k), p, Array.isArray(edits) ? 
 let screenOk = false; // ตั้งค่าเริ่มจาก settings.screenAlways ตอนโหลด settings
 const askScreen = async () => {
   if (process.platform !== 'win32') throw new Error('คุมเมาส์/คีย์บอร์ดใช้ได้เฉพาะ Windows ตอนนี้');
-  const a = await dialog.showMessageBox(web, { checkboxLabel: 'จำไว้ ไม่ต้องถามอีก (ปิดได้ที่ไอคอนถาด หรือ Ctrl+Alt+Esc)', checkboxChecked: false, type: 'warning', title: 'ให้ AI ควบคุมคอมพิวเตอร์?', message: 'AI จะเห็นหน้าจอ และคลิก/พิมพ์แทนคุณได้ จนกว่าจะปิดแอป', detail: 'ระหว่างนั้นอย่าเปิดหน้าธนาคาร รหัสผ่าน หรือข้อมูลลับไว้บนจอ\nหยุดทันที: กด Ctrl+Alt+Esc หรือคลิกขวาไอคอนที่ถาด → หยุดให้ AI คุมเมาส์/คีย์บอร์ด', buttons: ['อนุญาต', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true });
+  const a = await dialog.showMessageBox(webShown(), { checkboxLabel: 'จำไว้ ไม่ต้องถามอีก (ปิดได้ที่ไอคอนถาด หรือ Ctrl+Alt+Esc)', checkboxChecked: false, type: 'warning', title: 'ให้ AI ควบคุมคอมพิวเตอร์?', message: 'AI จะเห็นหน้าจอ และคลิก/พิมพ์แทนคุณได้ จนกว่าจะปิดแอป', detail: 'AI ถามก่อนส่ง ลบ จ่ายเงิน และกรอกรหัสผ่าน แต่โปรแกรมที่วาดปุ่มเองอาจตรวจไม่เจอ\nระหว่างนั้นอย่าเปิดหน้าธนาคาร รหัสผ่าน หรือข้อมูลลับไว้บนจอ\nหยุดทันที: กด Ctrl+Alt+Esc หรือคลิกขวาไอคอนที่ถาด → หยุดให้ AI คุมเมาส์/คีย์บอร์ด', buttons: ['อนุญาต', 'ยกเลิก'], defaultId: 1, cancelId: 1, noLink: true });
   screenOk = a.response === 0; if (screenOk && a.checkboxChecked) { settings.screenAlways = true; save(); } return screenOk;
 };
 h('desk:screenOn', askScreen);
@@ -235,54 +236,34 @@ const browseTermsOk = () => settings.browseTerms?.v === BROWSE_TERMS.v || (brows
     }
   } finally { browseAsk = null; }
 })());
-h('desk:screenOff', () => { screenOk = false; overlay.close(); settings.screenAlways = false; save(); return true; });
+h('desk:screenOff', () => { screenOk = false; bar?.deny(); overlay.close(); settings.screenAlways = false; save(); return true; });
 h('desk:screenState', () => screenOk);
 const ps = script => new Promise((ok, no) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true, timeout: 20e3 }, (e, so, se) => e ? no(new Error((se || e.message).slice(0, 300))) : ok(so)));
-const U32 = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class U{[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,int d,UIntPtr e);}';[U]::SetProcessDPIAware()|Out-Null;`;
-const sendKeys = s => String(s).replace(/[+^%~(){}[\]]/g, c => '{' + c + '}');
-const KEYMAP = { enter: '{ENTER}', tab: '{TAB}', esc: '{ESC}', escape: '{ESC}', backspace: '{BACKSPACE}', delete: '{DELETE}', del: '{DELETE}', up: '{UP}', down: '{DOWN}', left: '{LEFT}', right: '{RIGHT}', home: '{HOME}', end: '{END}', pageup: '{PGUP}', pagedown: '{PGDN}', space: ' ', f1: '{F1}', f2: '{F2}', f3: '{F3}', f4: '{F4}', f5: '{F5}', f11: '{F11}', f12: '{F12}' };
-const keyCombo = k => { const parts = String(k).toLowerCase().split('+').map(x => x.trim()), key = parts.pop(); const mod = parts.map(m => ({ ctrl: '^', control: '^', shift: '+', alt: '%' })[m] || '').join(''); const base = KEYMAP[key] || (key.length === 1 ? sendKeys(key) : null); if (!base) throw new Error('ไม่รู้จักปุ่ม ' + k); return mod + (mod && base.length > 1 && !base.startsWith('{') ? '(' + base + ')' : base); };
 async function shot() {
   const d = screen.getPrimaryDisplay(), w = Math.min(1280, d.size.width), h = Math.round(d.size.height * w / d.size.width);
   const src = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } }))[0]; if (!src) throw new Error('จับภาพหน้าจอไม่ได้');
   return { image: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(70).toString('base64'), w, h, sx: d.size.width * d.scaleFactor / w, sy: d.size.height * d.scaleFactor / h, dx: d.size.width / w, dy: d.size.height / h };
 }
-// ทำทีละชุด: ย่อหน้าต่างแอปไม่ให้บังจอ → ทำตามลำดับ → รอจอนิ่ง → จับภาพส่งกลับให้ AI → เปิดหน้าต่างแอปคืน
-h('desk:screenBatch', (_, acts) => screenRun(acts));
-let screenChain = Promise.resolve(); // เครื่องมีเมาส์จริงตัวเดียว: ทีม AI หลายตัวต้องผลัดกันทำทีละชุด
-const screenRun = (acts, opts = {}) => { const p = screenChain.then(() => screenRunOne(acts, opts)); screenChain = p.catch(() => {}); return p; };
-async function screenRunOne(acts, opts = {}) {
-  if (!screenOk) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
-  const log = []; let s = await shot(); const minimized = web.isMinimized(); web.minimize(); await new Promise(ok => setTimeout(ok, 400));
-  try {
-    for (const a of [].concat(acts).slice(0, 10)) {
-      if (!screenOk) { log.push('หยุดแล้ว (ผู้ใช้กดหยุด)'); break; }
-      const [k, ...r] = a, X = n => Math.round(+r[n] * s.sx), Y = n => Math.round(+r[n] * s.sy);
-      if (['CLICK', 'DOUBLE', 'RIGHT', 'SCROLL', 'MOVE', 'DRAG'].includes(k) && !(isFinite(r[0]) && isFinite(r[1]))) { log.push(`${k}: ต้องมีพิกัด x y`); continue; }
-      if (k === 'DRAG' && !(isFinite(r[2]) && isFinite(r[3]))) { log.push('DRAG: ต้องมีพิกัดปลายทาง x2 y2'); continue; }
-      if (['CLICK', 'DOUBLE', 'RIGHT', 'SCROLL', 'MOVE', 'DRAG'].includes(k)) await overlay.point(opts.agent, r[0] * s.dx, r[1] * s.dy, k !== 'MOVE'); // โชว์บนจอจริงว่า agent ตัวไหนกำลังกดตรงไหน
-      if (k === 'CLICK') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`);
-      else if (k === 'DOUBLE') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;1..2|%{[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 60}`);
-      else if (k === 'RIGHT') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(8,0,0,0,[UIntPtr]::Zero);[U]::mouse_event(16,0,0,0,[UIntPtr]::Zero)`);
-      else if (k === 'SCROLL') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(0x800,0,0,${-Math.round((+r[2] || 3) * 120)},[UIntPtr]::Zero)`);
-      else if (k === 'TYPE') await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(sendKeys(r.join(' ')), 'utf8').toString('base64')}')))`);
-      else if (k === 'KEY') await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${keyCombo(r.join('')).replace(/'/g, "''")}')`);
-      else if (k === 'MOVE') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null`);
-      else if (k === 'DRAG') await ps(U32 + `[U]::SetCursorPos(${X(0)},${Y(1)})|Out-Null;[U]::mouse_event(2,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 120;1..10|%{[U]::SetCursorPos(${X(0)}+(${X(2)}-${X(0)})*$_/10,${Y(1)}+(${Y(3)}-${Y(1)})*$_/10)|Out-Null;Start-Sleep -m 25};[U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`).then(() => overlay.point(opts.agent, r[2] * s.dx, r[3] * s.dy));
-      else if (k === 'OPEN') { const tgt = String(r[0] || '').trim(); if (!tgt) { log.push('OPEN: ต้องบอกโปรแกรม/ไฟล์/ลิงก์'); continue; } if (/^\\\\|\.(bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|scr|msi|com|hta|reg)$/i.test(tgt) || /^(cmd|powershell|pwsh|wscript|cscript|mshta|regedit)(\.exe)?$/i.test(path.basename(tgt))) { log.push('OPEN: ไม่อนุญาตให้เปิดสคริปต์หรือโปรแกรมระบบนี้'); continue; } await ps(`Start-Process -FilePath '${tgt.replace(/'/g, "''")}'`); await new Promise(ok => setTimeout(ok, 2500)); }
-      else if (k === 'WAIT') await new Promise(ok => setTimeout(ok, Math.min(10e3, +r[0] || 1000)));
-      else if (k !== 'SCREEN') { log.push('ไม่รู้จักคำสั่ง ' + k); continue; }
-      log.push(`${k} ${r.join(' ')}`.trim() + ' ✓'); await new Promise(ok => setTimeout(ok, 250));
-    }
-  } catch (x) { log.push('Error: ' + x.message); }
-  await new Promise(ok => setTimeout(ok, 600)); s = await shot();
-  // รายชื่อปุ่ม/ช่องจาก Windows (ก่อนเปิดหน้าต่างแอปคืน ให้หน้าต่างเป้าหมายยังอยู่หน้าสุด)
-  const uia = opts.uia ? await ps(UIA_PS).then(o => parseUia(o, s)).catch(x => ({ window: '', items: [], err: x.message })) : null;
-  if (!minimized) { web.restore(); }
-  return { image: s.image, w: s.w, h: s.h, log, uia };
+// มือของ AI (hands.js) บนตัวช่วยคุมจอตัวเดียวที่เปิดค้างไว้ (screenhost.js) · หน้าต่างแอปหลบไปตลอดงาน แล้วกลับมาเมื่องานจบ
+const host = makeHost({ spawn, idleMs: 30 * 60e3 });
+let webAway = false;
+const webBack = (restore = true) => { if (!webAway) return; webAway = false; if (restore && web && !web.isDestroyed() && web.isMinimized()) web.restore(); };
+const webShown = () => web && !web.isDestroyed() && web.isVisible() && !web.isMinimized() ? web : undefined; // หน้าต่างถามต้องไม่ผูกกับหน้าต่างที่ย่ออยู่ (จะมองไม่เห็น)
+const hands = makeHands({ host, overlay, stopped: () => !screenOk, capture: async () => (await shot()).image, dip: () => screen.getPrimaryDisplay().size.width,
+  confirm: (q, o) => confirmAct(q, o.task), tell: line => barLine(line),
+  app: { away: () => { if (quick && !quick.isDestroyed()) quick.hide(); if (!webShown()) return false; webAway = true; web.minimize(); return true; }, back: restore => webBack(restore) },
+  bar: { through: v => bar?.through(v), letGo: () => bar?.letGo() } });
+const screenRun = (acts, o = {}) => { if (process.platform !== 'win32') throw new Error('คุมเมาส์/คีย์บอร์ดใช้ได้เฉพาะ Windows ตอนนี้'); return hands.run(acts, o); };
+h('desk:screenBatch', async (_, acts) => { try { return await screenRun(acts); } finally { if (!barSid && bar?.state().phase === 'work') bar.close(); } }); // โหมดแชต: แถบขึ้นเฉพาะตอนต้องถาม แล้วปิดเอง
+// ก่อนส่ง ลบ จ่าย หรือกรอกรหัสผ่าน (guard.js): ถามบนแถบสั่งงาน + มือถือถ้าเปิดไว้ ใครตอบก่อนใช้คำตอบนั้น · ไม่มีคำตอบใน 10 นาที = ไม่อนุญาต · โหมด yolo ก็ถาม
+async function confirmAct(q, a) {
+  const ac = new AbortController(), stop = () => ac.abort(), sig = a?.ac?.signal; if (sig?.aborted) return 'no';
+  sig?.addEventListener('abort', stop, { once: true }); const late = setTimeout(stop, 10 * 60e3);
+  const phone = a?.remote ? a.remote.ask({ title: 'ขออนุญาต: ' + (KINDS[q.kind] || ''), detail: q.what + (q.text ? '\n\n' + q.text : ''), allowAll: q.all }) : new Promise(() => {});
+  try { return await Promise.race([bar ? bar.ask(q, ac.signal) : 'no', phone]); } finally { clearTimeout(late); ac.abort(); a?.remote?.cancelAsk(); sig?.removeEventListener('abort', stop); }
 }
 // เครื่องมือ computer ของ Agent: ใช้ได้เมื่อผู้ใช้เปิด "ให้ AI ดูหน้าจอและคุมเมาส์" (ยืนยันด้วยหน้าต่าง Windows) · พิกัด = พิกเซลของภาพหน้าจอล่าสุด
-const COMPUTER_TOOL = { type: 'function', function: { name: 'computer', description: 'See and control the whole screen of the user\'s computer (any program: Excel, Blender, browsers, games). Give a list of actions; a fresh screenshot comes back after them. Start with [{"action":"screenshot"}]. Add {"action":"elements"} to also get the buttons/fields/menus Windows reports for the front window with exact center coordinates (most precise way to click in normal apps). Coordinates are pixels of the latest screenshot. Never type passwords or payment details, and never send messages or buy things unless the user asked in this task.', parameters: { type: 'object', properties: { actions: { type: 'array', items: { type: 'object', properties: { action: { type: 'string', enum: ['screenshot', 'elements', 'click', 'double_click', 'right_click', 'move', 'drag', 'type', 'key', 'scroll', 'wait', 'open'] }, x: { type: 'number' }, y: { type: 'number' }, x2: { type: 'number', description: 'drag end x' }, y2: { type: 'number', description: 'drag end y' }, target: { type: 'string', description: 'for open: program name (notepad, excel, chrome), file path or URL' }, text: { type: 'string', description: 'for type' }, keys: { type: 'string', description: 'for key, e.g. ctrl+s, enter, alt+tab' }, amount: { type: 'number', description: 'scroll notches, negative = up' }, ms: { type: 'number' } }, required: ['action'] } } }, required: ['actions'] } } };
+const COMPUTER_TOOL = { type: 'function', function: { name: 'computer', description: 'See and control the whole screen of the user\'s computer (any program: Excel, Blender, browsers, games). Give a list of actions (up to 10, run in order); each one waits until the screen settles, and one fresh screenshot comes back at the end. Put every step you are already sure of in ONE call (click a field, type, press tab, type, press enter): it is much faster. Start with [{"action":"screenshot"}]. To press a labelled button, menu, tab or field, prefer "name" (its exact visible label) over x,y: it is exact and it waits for menus that are still opening. Add {"action":"elements"} to also get the buttons/fields/menus of the front window with their center coordinates. x,y are pixels of the latest screenshot. The user is asked before anything is sent, deleted, paid for or typed into a password field; if a step does one of those and its button has no clear label, set "important" on it. If the user says no, stop and ask; never look for another way around. If the log says the screen changed or the user used the computer, look at the new screenshot before going on.', parameters: { type: 'object', properties: { actions: { type: 'array', items: { type: 'object', properties: { action: { type: 'string', enum: ['screenshot', 'elements', 'click', 'double_click', 'right_click', 'move', 'drag', 'type', 'key', 'scroll', 'wait', 'open'] }, name: { type: 'string', description: 'for click/double_click/right_click/move/scroll: visible label of the button, menu item, tab or field, instead of x,y' }, x: { type: 'number' }, y: { type: 'number' }, x2: { type: 'number', description: 'drag end x' }, y2: { type: 'number', description: 'drag end y' }, target: { type: 'string', description: 'for open: program name (notepad, excel, chrome), file path or URL' }, text: { type: 'string', description: 'for type; \\n presses Enter' }, keys: { type: 'string', description: 'for key, e.g. ctrl+s, enter, alt+tab' }, amount: { type: 'number', description: 'scroll notches, negative = up' }, ms: { type: 'number' }, important: { type: 'string', enum: ['send', 'delete', 'pay', 'login', 'system'], description: 'set when this step sends/posts, deletes, pays, fills a password or changes system settings' } }, required: ['action'] } } }, required: ['actions'] } } };
 // make_plugin: บันทึกสกิล/คำสั่งลัดเข้าบัญชี (ใช้ได้ทุกที่) + ติดตั้งในแอปนี้ (กติกา + คำสั่งลัด) · มี MCP = ต้องกดยืนยันในหน้าต่าง Windows ก่อน
 async function makePlugin(args) {
   let p; try { p = normalizePlugin(args); } catch (x) { return 'Error: ' + x.message; }
@@ -307,10 +288,8 @@ async function robloxLook(bridge, a, ctx = {}) {
 // ctx.seeing=false: โมเดลหลักอ่านรูปไม่ได้ → ส่งรายชื่อปุ่มจาก Windows + คำบรรยายจากตาช่วยเป็นข้อความแทนรูป
 async function computerTool(a, ctx = {}) {
   if (!screenOk && !await askScreen().catch(() => false)) return 'Error: ผู้ใช้ไม่อนุญาตให้ควบคุมหน้าจอ (ใช้คำสั่ง bash หรือเครื่องมืออื่นแทน)';
-  const map = { screenshot: 'SCREEN', click: 'CLICK', double_click: 'DOUBLE', right_click: 'RIGHT', move: 'MOVE', drag: 'DRAG', type: 'TYPE', key: 'KEY', scroll: 'SCROLL', wait: 'WAIT', open: 'OPEN' };
-  const wantUia = ctx.seeing === false || (Array.isArray(a.actions) && a.actions.some(x => x?.action === 'elements'));
-  const acts = (Array.isArray(a.actions) ? a.actions : []).filter(x => x?.action !== 'elements').slice(0, 10).map(x => { const k = map[x?.action]; if (!k) return ['?']; if (k === 'TYPE') return [k, String(x.text ?? '')]; if (k === 'KEY') return [k, String(x.keys ?? '')]; if (k === 'WAIT') return [k, x.ms ?? 1000]; if (k === 'SCROLL') return [k, x.x, x.y, x.amount ?? 3]; if (k === 'DRAG') return [k, x.x, x.y, x.x2, x.y2]; if (k === 'OPEN') return [k, String(x.target ?? '')]; return [k, x.x, x.y]; });
-  const r = await screenRun(acts.length ? acts : [['SCREEN']], { uia: wantUia, agent: ctx.agent });
+  const list = Array.isArray(a.actions) ? a.actions : [], wantUia = ctx.seeing === false || list.some(x => x?.action === 'elements'), acts = list.filter(x => x?.action !== 'elements');
+  const r = await screenRun(acts.length ? acts : [{ action: 'screenshot' }], { uia: wantUia, agent: ctx.agent, hold: !!ctx.task, task: ctx.task, signal: ctx.task?.ac?.signal, allowed: ctx.task?.screenYes });
   const ui = r.uia ? (r.uia.err ? `(อ่านรายชื่อปุ่มจาก Windows ไม่ได้: ${r.uia.err.slice(0, 120)})` : uiaText(r.uia)) : '';
   if (ctx.seeing === false) {
     const seen = await describeScreen({ post: ctx.post, model: ctx.eyes, image: r.image, w: r.w, h: r.h, goal: ctx.goal, uia: ui });
@@ -409,15 +388,15 @@ async function approve(a, req) {
   else if (!req.outside && !req.danger && ((req.kind === 'edit' && edits) || (req.kind === 'bash' && auto))) return true;
   if (a.allowAll?.has(req.kind) && !req.outside && !req.danger) return true;
   const what = req.kind === 'bash' ? `รันคำสั่ง (ใน ${req.cwd}):\n\n${String(req.args.command).slice(0, 1500)}` : `${req.name} ${req.args.path || req.args.url || ''}${req.diff ? '\n\n' + req.diff.split('\n').slice(0, 40).join('\n') : ''}`;
-  const r = await askUser(a, { title: req.outside ? 'Agent ขอแตะไฟล์นอกโฟลเดอร์งาน' : req.danger ? 'คำสั่งนี้อาจลบหรือเปลี่ยนแปลงข้อมูล ตรวจก่อนอนุญาต' : 'Agent ขออนุญาต', detail: `โฟลเดอร์งาน: ${a.ws.root}\n\n${what}`, warn: req.danger || req.outside, allowAllLabel: req.danger || req.outside ? null : `อนุญาต${req.kind === 'bash' ? 'ทุกคำสั่ง' : 'ทุกการแก้ไฟล์'}ในงานนี้` });
+  const r = await askUser(a, { en: req.outside ? 'Allow access to a file outside the work folder?' : req.danger ? 'This command may delete or change data. Allow it?' : req.kind === 'bash' ? 'Allow this command?' : 'Allow this file change?', title: req.outside ? 'Agent ขอแตะไฟล์นอกโฟลเดอร์งาน' : req.danger ? 'คำสั่งนี้อาจลบหรือเปลี่ยนแปลงข้อมูล ตรวจก่อนอนุญาต' : 'Agent ขออนุญาต', detail: `โฟลเดอร์งาน: ${a.ws.root}\n\n${what}`, warn: req.danger || req.outside, allowAllLabel: req.danger || req.outside ? null : `อนุญาต${req.kind === 'bash' ? 'ทุกคำสั่ง' : 'ทุกการแก้ไฟล์'}ในงานนี้` });
   if (r === 'all') (a.allowAll ||= new Set()).add(req.kind);
   return r === 'yes' || r === 'all';
 }
 // ถามผู้ใช้: หน้าต่างของ Windows · ถ้าเปิดสั่งจากมือถือไว้ ส่งคำถามไปให้กดจากมือถือได้ด้วย (ใครตอบก่อนใช้คำตอบนั้น)
-async function askUser(a, { title, detail, warn, allowAllLabel }) {
+async function askUser(a, { title, en, detail, warn, allowAllLabel }) {
   const ac = new AbortController(), buttons = ['อนุญาต', ...(allowAllLabel ? [allowAllLabel] : []), 'ไม่อนุญาต'];
   a.ac?.signal.addEventListener('abort', () => ac.abort(), { once: true }); // กดหยุด/งานถูกแทนที่: ปิดหน้าต่างขออนุญาตที่ค้าง (ถือว่าไม่อนุญาต) ไม่ให้งานค้างรอ
-  const local = dialog.showMessageBox(web, { type: warn ? 'warning' : 'question', title: 'Kyber Agent', message: title, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true, signal: ac.signal })
+  const local = barSid === a.sid && bar?.visible() ? bar.ask({ kind: 'run', what: title, en, text: detail.slice(0, 2000), all: !!allowAllLabel }, ac.signal) : dialog.showMessageBox(webShown(), { type: warn ? 'warning' : 'question', title: 'Kyber Agent', message: title, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true, signal: ac.signal })
     .then(r => r.response === 0 ? 'yes' : allowAllLabel && r.response === 1 ? 'all' : 'no');
   const remote = a.remote ? a.remote.ask({ title, detail: detail.slice(0, 3000), allowAll: !!allowAllLabel }) : new Promise(() => {});
   const ans = await Promise.race([local, remote]); ac.abort(); a.remote?.cancelAsk(); return ans;
@@ -457,7 +436,7 @@ async function runTask(o = {}, sender) {
     if (r.response !== 0) throw new Error('ยกเลิกแล้ว');
   }
   const rid = String(o.rid || Math.random().toString(36).slice(2, 10)).slice(0, 40); // รหัสงานรอบนี้: หน้าเว็บกรองเหตุการณ์ของงานเดิมที่เพิ่งถูกหยุดออก
-  const tell = d => { if (sender && !sender.isDestroyed()) sender.send('desk:agentEv', { sid, rid, ...d }); a?.remote?.push({ sid, ...d }); };
+  const tell = d => { if (sender && !sender.isDestroyed()) sender.send('desk:agentEv', { sid, rid, ...d }); a?.remote?.push({ sid, ...d }); if (barSid === sid) barEvent(d); };
   if (!a || a.ws.root !== path.resolve(root)) {
     const saved = agentLoad(sid);
     a = { sid, messages: saved && path.resolve(saved.root) === path.resolve(root) ? saved.messages : [], mode, inbox: [] };
@@ -484,7 +463,7 @@ async function runTask(o = {}, sender) {
     }
     agents.set(sid, a);
   }
-  a.mode = mode; if (mode !== 'plan' && mode !== 'ask') a.okMode = mode; a.allowAll = null; a.inbox = []; a.model = model; a.subModel = String(o.subModel || '').slice(0, 120) || null;
+  a.mode = mode; if (mode !== 'plan' && mode !== 'ask') a.okMode = mode; a.allowAll = null; a.screenYes = new Set(); a.inbox = []; a.model = model; a.subModel = String(o.subModel || '').slice(0, 120) || null;
   a.ws.runFrom = a.ws.step + 1; a.cost = { charge: 0, pct: 0 };
   // ข้อความผู้ใช้: แนบรูป (ภาพหน้าจอ) และเนื้อหาไฟล์ที่อ้างด้วย @พาธ (เฉพาะในโฟลเดอร์งาน สูงสุด 5 ไฟล์)
   let text = String(o.text || '').slice(0, 100000);
@@ -493,6 +472,7 @@ async function runTask(o = {}, sender) {
   if (!a.rbxOn && settings.robloxToken && (ROBLOX_RE.test(text) || rbxUp()?.connected())) { a.rbxOn = true; text += `\n\n[Kyber skill]\n${ROBLOX_SKILL}${rbx?.connected() ? `\n(Roblox Studio is connected now: place "${rbx.place()}")` : '\n(Roblox Studio is not connected yet: if the roblox tool says so, ask the user to open Studio with the Kyber Studio plugin and allow 127.0.0.1.)'}`; } // งาน Roblox: ใส่สกิลครั้งแรก
   a.skillsLoaded ||= new Set(a.threeOn ? ['threejs'] : []); if (a.rbxOn) a.skillsLoaded.add('roblox'); text += skillsFor(text, a.skillsLoaded); a.threeOn = a.skillsLoaded.has('threejs'); // สกิลที่ตรงกับคำสั่ง (ภาพ / 3D): ใส่ครั้งแรกที่เจอ ที่เหลือโหลดด้วยเครื่องมือ skill // งาน 3D: ใส่สกิล Three.js ครั้งแรกที่เจอ (ไม่ใส่ซ้ำทุกข้อความ)
   if (o.style === 'work') text += '\n\n[โหมดงานทั่วไป] ผู้ใช้ไม่ใช่โปรแกรมเมอร์: อธิบายด้วยภาษาง่าย ไม่โชว์โค้ดถ้าไม่จำเป็น ทำผลลัพธ์เป็นไฟล์ที่เปิดใช้ได้เลย (Word/Excel/PowerPoint/PDF ด้วย make_document) บอกชื่อไฟล์ที่ได้ตอนจบ ถามด้วย ask_user เมื่อข้อมูลไม่พอ';
+  if (o.style === 'bar') text += BAR_NOTE;
   if (mode === 'plan') text += '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง: สำรวจโค้ดด้วยเครื่องมืออ่าน แล้วเขียนแผนเป็นขั้นตอนชัดเจน (ไฟล์ที่จะแก้ แก้อะไร ตรวจผลอย่างไร) ให้ผู้ใช้อนุมัติก่อนลงมือ';
   const imgs = (Array.isArray(o.images) ? o.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length < 4e6).slice(0, 4);
   a.messages.push({ role: 'user', content: imgs.length ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text });
@@ -512,7 +492,7 @@ async function runTask(o = {}, sender) {
   const callTool = async (name, args, c) => {
     if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
-    if (name === 'computer') return computerTool(args, { ...await screenCtx(), agent: c?.agent });
+    if (name === 'computer') { barAdopt(a); return computerTool(args, { ...await screenCtx(), agent: c?.agent, task: a }); }
     if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); return 'คำตอบของผู้ใช้: ' + ans; }
     if (name === 'make_document' || name === 'read_document') {
       const f = a.ws.abs(args.path), out = !a.ws.inside(f), kind = name === 'make_document' ? 'edit' : 'read';
@@ -589,7 +569,7 @@ async function runTask(o = {}, sender) {
     if (!ac.signal.aborted) { stat.error = String(x.message).slice(0, 300); if (!/HTTP 4\d\d|ยอดเงิน|ลิมิต|API key/i.test(x.message)) report('agent', x); }
     if (/API key/i.test(x.message) && /ไม่ถูกต้อง|invalid/i.test(x.message)) { settings.key = ''; save(); } // key ถูกลบที่เว็บ: ให้สร้างใหม่รอบหน้า
   } finally {
-    if (a.ac === ac) a.ac = null; agentSave(a); a.remote?.flush(); ended(); a.browser?.close(); a.browser = null; // เบราว์เซอร์ซ่อนของงานนี้: ปิดเมื่องานจบ
+    if (a.ac === ac) a.ac = null; barDone(a); agentSave(a); a.remote?.flush(); ended(); a.browser?.close(); a.browser = null; // เบราว์เซอร์ซ่อนของงานนี้: ปิดเมื่องานจบ
     const err = stat.error; // สถิติไม่มีเนื้อหางาน: ใช้ดูว่าโมเดลไหนทำงาน Agent ได้ดี
     fetch(SITE + '/v1/agent/stat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ model, mode, rounds: stat.rounds, tools: stat.tools, ok: !err, ms: Date.now() - t0, charge: a.cost.charge, pct: a.cost.pct, error: err, version: app.getVersion(), os: process.platform, harness: stat.harness || null }) }).catch(() => {});
   }
@@ -772,6 +752,71 @@ h('desk:quickPaste', async (e, text) => {
   return 'pasted';
 });
 
+// ---------- แถบสั่งงานลอย (bar.js, Windows): พิมพ์หรือกดค้างพูดสั่ง AI จากโปรแกรมไหนก็ได้ · เห็นว่าทำอะไรอยู่ · หยุด · กดอนุญาตเรื่องสำคัญ ----------
+// Ctrl+Alt+Space แตะ = พิมพ์ · กดค้าง = พูด ปล่อย = จบ
+const BAR_KEY = 'Control+Alt+Space', BAR_KEYS = [17, 18, 32], BAR_CAP = 20; // เพดาน ฿ ต่องานจากแถบ: กันงานวนไม่จบ
+const BAR_NOTE = `\n\n[Floating command bar] The user gave this order from a small bar on top of the program they are using right now. Do it on this computer with the computer tool: take a screenshot first, use the window that is already open when it fits, and work in as few calls as you can. Use files or commands only when the screen is not the right way. Finish with at most 3 short plain sentences in the user's language saying what was done and what (if anything) is left.`;
+let bar = null, barSid = null, barAuto = false, barTalkBusy = false, barStarting = false; const barChat = { sid: '', id: 0, at: 0 };
+const barLine = line => { if (barSid) bar?.set({ line }); };
+// งานจากหน้าแชต/OpenDex เริ่มคุมจอ: ขึ้นแถบให้เห็นความคืบหน้าและปุ่มหยุด (หน้าต่างแอปหลบอยู่) · จบงานแล้วแถบปิดเอง
+function barAdopt(a) { a.onScreen = true; if (!bar || barSid) return; barAuto = !bar.visible(); barSid = a.sid; bar.set({ phase: 'work', line: ['look', ''], answer: '', question: null }); bar.show().catch(() => {}); }
+function barDone(a) {
+  if (a.onScreen) { a.onScreen = false; hands.done(!a.sid.startsWith('bar-')); }
+  if (barSid !== a.sid) return; if (!a.sid.startsWith('bar-')) { barSid = null; if (barAuto) bar?.close(); else bar?.set({ phase: 'idle', line: ['', ''], question: null }); }
+}
+const BAR_DO = { bash: 'run', web_search: 'web', web_fetch: 'web', browser: 'web', check_page: 'web', read_file: 'file', write_file: 'file', edit_file: 'file', make_document: 'file', read_document: 'file', list_files: 'file', glob: 'file', grep: 'file' };
+function barEvent(d) {
+  if (d.type === 'tool' && d.name !== 'computer') { let x = d.args; if (typeof x === 'string') { try { x = JSON.parse(x); } catch { x = {}; } } barLine([BAR_DO[d.name] || 'tool', BAR_DO[d.name] ? String(x?.command || x?.query || x?.path || '').slice(0, 60) : d.name]); }
+  else if (d.type === 'tool_result' || d.type === 'think') { if (bar?.state().line[0] !== 'think') barLine(['think', '']); }
+  else if (d.type === 'ask') bar?.set({ question: { id: d.id, text: d.question, options: d.options || [] } });
+  else if (d.type === 'answered') bar?.set({ question: null, line: ['think', ''] });
+  else if (d.type === 'done' && barSid?.startsWith('bar-')) bar?.set({ phase: 'done', answer: String(d.final || '').replace(/\*\*|^#+\s/gm, '').trim() || '✓', question: null });
+  else if (d.type === 'error' && barSid?.startsWith('bar-')) bar?.set(d.text === 'หยุดแล้ว' ? { phase: 'idle', answer: '', question: null } : { phase: 'error', answer: String(d.text || ''), question: null });
+}
+const barFail = (th, en) => bar.set({ phase: 'error', answer: bar.lang() === 'th' ? th : en });
+async function barSend(text) {
+  const a = barSid ? agents.get(barSid) : null, q = bar.state().question;
+  if (a?.ac && q && a.asks?.has(q.id)) { const f = a.asks.get(q.id); a.asks.delete(q.id); f(text.slice(0, 4000)); return; }
+  if (a?.ac) { a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + text, images: [] }); a.steer?.now?.(); return; }
+  if (barStarting) return;
+  if (!settings.key) { barFail('เปิดหน้าต่าง Kyber แล้วเข้าสู่ระบบก่อน แถบนี้ใช้บัญชีเดียวกัน', 'Open Kyber and sign in first. This bar uses the same account.'); show(); return; }
+  if (Date.now() - barChat.at > 30 * 60e3) barChat.sid = ''; // คุยต่อจากงานก่อนได้ภายในครึ่งชั่วโมง
+  if (!barChat.sid) { barChat.sid = 'bar-' + Date.now().toString(36); barChat.id = 0; }
+  const sid = barSid = barChat.sid; barAuto = false; bar.set({ phase: 'work', line: ['start', ''], answer: '', question: null });
+  const post = body => web.webContents.session.fetch(SITE + '/api/chats/append', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({})); // เก็บลงประวัติแชตของบัญชี
+  barStarting = true;
+  try {
+    if (!screenOk && !await askScreen()) { bar.set({ phase: 'idle' }); return; }
+    const model = settings.barModel || pickBar(await modelList()); if (!model) { barFail('ไม่มีโมเดลที่ดูหน้าจอได้ในบัญชีนี้', 'This account has no model that can see the screen.'); return; }
+    host.start().catch(() => {}); post(barChat.id ? { chat_id: barChat.id, messages: [{ role: 'user', content: text }] } : { title: text.slice(0, 60), messages: [{ role: 'user', content: text }] }).then(c => { if (c.chat_id && barChat.sid === sid) barChat.id = c.chat_id; });
+    setTimeout(() => { barStarting = false; }, 3000); await runTask({ sid, text, model, mode: 'auto', style: 'bar', slot: 'chat', preApproved: true, maxRounds: 60, notify: false, budget: BAR_CAP, effort: 'low', verifyGate: false, review: false, memory: false }, null);
+    const final = agents.get(sid)?.messages.filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content;
+    if (final && barChat.id) await post({ chat_id: barChat.id, messages: [{ role: 'assistant', content: final }] });
+  } catch (e) { bar.set({ phase: 'error', answer: e.message }); } finally { barStarting = false; barChat.at = Date.now(); if (barSid === sid && !agents.get(sid)?.ac) barSid = null; }
+}
+async function barVoice(wav) {
+  if (!settings.key) throw new Error('เปิดหน้าต่าง Kyber แล้วเข้าสู่ระบบก่อน');
+  const r = await fetch(SITE + '/v1/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ audio: wav, kind: 'command' }), signal: AbortSignal.timeout(45e3) }), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'แปลงเสียงไม่สำเร็จ (HTTP ' + r.status + ')');
+  return d.text ?? (d.lines || []).map(l => l.x).join(' ');
+}
+const barPrefs = async () => { const d = web && !web.isDestroyed() ? await Promise.race([web.webContents.executeJavaScript("({ lang: window.LANG || '', dark: document.documentElement.dataset.theme === 'dark' })").catch(() => null), wait(700)]) : null; return { lang: d?.lang || (/^th/i.test(app.getLocale()) ? 'th' : 'en'), dark: d ? !!d.dark : nativeTheme.shouldUseDarkColors }; };
+const barOpen = () => { host.start().catch(() => {}); modelList().catch(() => {}); return bar?.typing(); };
+async function barKey() {
+  if (barTalkBusy || !bar) return; barTalkBusy = true;
+  try {
+    const held = () => host.down(BAR_KEYS).catch(() => false); await bar.show();
+    for (let i = 0; i < 6; i++) { await wait(55); if (!await held()) { await barOpen(); return; } }
+    bar.talk(true); for (const t0 = Date.now(); Date.now() - t0 < 60e3 && await held();) await wait(55); bar.talk(false);
+  } finally { barTalkBusy = false; }
+}
+function makeCommandBar() {
+  bar = makeBar({ BrowserWindow, screen, ipcMain, host: () => host, getPos: () => settings.barPos || null, setPos: p => { settings.barPos = p; save(); }, prefs: barPrefs,
+    on: { send: t => { barSend(t).catch(e => { report('bar', e); bar.set({ phase: 'error', answer: e.message }); }); }, stop: () => { const a = agents.get(barSid); a?.ac?.abort(); a?.ws?.stopAll(); }, fresh: () => { barChat.sid = ''; }, app: () => { show(); if (barChat.id) web.loadURL(SITE + '/chat?id=' + barChat.id); }, voice: barVoice } });
+  try { if (!globalShortcut.register(BAR_KEY, () => { barKey().catch(e => report('bar', e)); })) mcpLog.push('ปุ่มลัดแถบสั่งงานถูกโปรแกรมอื่นใช้อยู่ เปิดได้จากไอคอนถาด'); } catch { /* จองปุ่มไม่ได้: เปิดจากถาด */ }
+}
+h('desk:barOpen', () => { if (!bar) return false; barOpen(); return true; });
+
 // ส่ง error ของแอปให้หลังบ้าน (ไม่มีเนื้อหางาน · ตัดชื่อผู้ใช้ในพาธออก) ไม่เกิน 20 ครั้งต่อการเปิดแอป
 let reported = 0;
 function report(where, e) {
@@ -792,10 +837,10 @@ else {
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
-    setQuickKey();
-    globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; overlay.close(); if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
+    setQuickKey(); if (process.platform === 'win32') makeCommandBar();
+    globalShortcut.register('CommandOrControl+Alt+Escape', () => { const was = screenOk || settings.screenAlways; screenOk = false; bar?.deny(); overlay.close(); if (settings.screenAlways) { settings.screenAlways = false; save(); } if (was) new Notification({ title: 'Kyber', body: 'หยุดให้ AI คุมเมาส์/คีย์บอร์ดแล้ว (ครั้งหน้าจะถามก่อน)' }).show(); }); // ปุ่มฉุกเฉิน: ปิด "จำไว้" ด้วย
   });
 }
-app.on('before-quit', () => { quitting = true; for (const s of servers.values()) s.kill(); });
+app.on('before-quit', () => { quitting = true; host.close(); for (const s of servers.values()) s.kill(); });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch { /* ยังไม่พร้อม */ } });
 app.on('window-all-closed', async () => { await mcp?.close(); await rbx?.close(); app.quit(); });

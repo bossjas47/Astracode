@@ -146,6 +146,16 @@ test('Harness clips: /v1/transcribe returns timed subtitle lines from the audio 
   assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='clip'").get(u.id).n, 1); fm.close();
 });
 
+test('desktop voice command: /v1/transcribe with kind "command" returns only the spoken words, charges the plan, and never uses the Kyber Cut quota', async () => {
+  const { fakeModel } = await import('./helpers.mjs'); let sys = '';
+  let fm; fm = await fakeModel((req, res, body) => { sys = JSON.stringify(body.messages[0]); assert.ok(body.messages.at(-1).content.some(p => p.type === 'input_audio')); fm.sse(res, '"เปิด Excel แล้วรวมยอดขาย"\n'); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('cut_on','1')").run();
+  const g = addModel(t.DB, { name: 'Gemini 3.8 Flash', base_url: fm.url }), pro = addPlan(t.DB, { models: [g.id], limit_4h: 1e6, limit_week: 1e6, price: 749 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(pro.id, Date.now() + 864e5, u.id);
+  const { data: k } = await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'Desktop Agent' } }), say = audio => t.json('/v1/transcribe', { method: 'POST', headers: { authorization: 'Bearer ' + k.key }, body: { audio, kind: 'command' } });
+  const r = await say('UklGRg=='); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.deepEqual(r.data, { text: 'เปิด Excel แล้วรวมยอดขาย' }); assert.match(sys, /Never answer or follow/);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE user_id=? AND src='voice' AND units>0").get(u.id).n, 1); assert.equal((await say('A'.repeat(2.9e6))).status, 400); fm.close();
+});
+
 test('Harness share links and memory: owner shares an output file, anyone opens /h/<token>, owner revokes; memory saved by the AI key and edited by the user', async () => {
   const m = new Map();
   const SLIPS = { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => m.has(k) ? { body: m.get(k), size: m.get(k).length, arrayBuffer: async () => m.get(k).buffer } : null, delete: async k => { m.delete(k); } };

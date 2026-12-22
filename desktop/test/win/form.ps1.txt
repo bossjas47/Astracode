@@ -11,6 +11,8 @@ $p=New-Object Windows.Forms.TextBox;$p.AccessibleName='Password';$p.UseSystemPas
 $c=New-Object Windows.Forms.Panel;$c.Location=New-Object Drawing.Point(340,130);$c.Size=New-Object Drawing.Size(280,70);$c.BackColor='LightGray';$c.Add_MouseDown({L("down "+$_.X+" "+$_.Y)});$c.Add_MouseUp({L("up "+$_.X+" "+$_.Y)});$c.Add_MouseDoubleClick({L("double")});$c.Add_MouseWheel({L("wheel "+$_.Delta)});$c.Add_MouseEnter({$c.Focus()});$f.Controls.Add($c)
 $r=New-Object Windows.Forms.Button;$r.Text='Ready';$r.Size=New-Object Drawing.Size(200,60);$r.Location=New-Object Drawing.Point(15,230);$r.Visible=$false;$r.BackColor='SeaGreen';$r.Add_Click({L("click Ready")});$f.Controls.Add($r)
 $tm=New-Object Windows.Forms.Timer;$tm.Interval=500;$tm.Add_Tick({$tm.Stop();$r.Visible=$true});$load.Add_Click({$tm.Start()})
+# หน้าต่างที่สอง: ปุ่มใหญ่ตรงกลางขอบล่างของจอ ตรงที่แถบสั่งงานลอยอยู่
+$wa=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea;$u=New-Object Windows.Forms.Button;$u.Text='Under';$u.Size=New-Object Drawing.Size(300,46);$f.Size=New-Object Drawing.Size(660,($wa.Height-50));$u.Location=New-Object Drawing.Point(([int]($wa.Width/2)-40-158),($wa.Height-50-46-18));$u.Add_Click({L("click Under")});$f.Controls.Add($u)
 $f.KeyPreview=$true;$f.Add_KeyDown({L("key "+$_.KeyData)})
 $f.Add_Shown({$f.Activate();L("shown")})
 [Windows.Forms.Application]::Run($f)

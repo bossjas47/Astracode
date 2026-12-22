@@ -24,6 +24,18 @@ jobs:
       - name: Mouse, keyboard, screenshots, confirmations
         working-directory: desktop
         run: node --test --test-concurrency=1 --test-force-exit test/win/hands.win.test.js
+      - name: Install
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: The real app, driven by the floating bar (fake model)
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node --test --test-force-exit --test-timeout=240000 test/win/app.win.test.js
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npm test
       - uses: actions/upload-artifact@v4
         if: always()
         with:

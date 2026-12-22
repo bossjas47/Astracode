@@ -49,7 +49,8 @@ const label = (a, el) => { const n = String(a.name || el?.name || '').slice(0, 6
 // host = screenhost.makeHost · stopped() · confirm({kind, what, all}) → 'yes' | 'all' | 'no' · app.away()/back() ย่อ/คืนหน้าต่างแอป
 // bar.through(on) = แถบสั่งงานปล่อยคลิกทะลุ (AI กดปุ่มอนุญาตของตัวเองไม่ได้) · bar.letGo() = คืนโฟกัสให้โปรแกรมเดิม · tell([ทำอะไร, กับอะไร]) = ขึ้นสถานะ
 function makeHands({ host, overlay = null, stopped = () => false, confirm = async () => 'no', app = {}, bar = {}, tell = () => {}, capture = null, dip = () => 0, now = Date.now, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  let chain = Promise.resolve(), started = false, held = false, size = null;
+  let chain = Promise.resolve(), started = false, held = false, size = null, sig = null;
+  const halted = () => stopped() || !!sig?.aborted; // หยุดทั้งแอป (Ctrl+Alt+Esc) หรือหยุดงานนี้
   const scale = () => { const w = Math.min(MAX_W, size.W), h = Math.round(size.H * w / size.W), d = dip() || size.W; return { w, h, sx: size.W / w, sy: size.H / h, dx: d / w }; };
   const look = async () => {
     const s = await host.shot(MAX_W, 70); size = { W: s.W, H: s.H };
@@ -60,7 +61,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
   // ผู้ใช้กำลังขยับเมาส์/พิมพ์เอง: รอจนหยุดราว 1 วินาที · หน้าจอเปลี่ยนจากที่ AI เห็น = ต้องดูใหม่ก่อน
   const yieldUser = async () => {
     let u = await host.user(), waited = false;
-    for (const t0 = now(); u.quiet >= 0 && u.quiet < 1100 && now() - t0 < 60e3;) { if (stopped()) return 'stop'; if (!waited) { waited = true; tell(['paused', '']); } await wait(250); u = await host.user(); }
+    for (const t0 = now(); u.quiet >= 0 && u.quiet < 1100 && now() - t0 < 60e3;) { if (halted()) return 'stop'; if (!waited) { waited = true; tell(['paused', '']); } await wait(250); u = await host.user(); }
     if (u.quiet < 0) return '';
     await host.call('begin'); return u.diff > 900 ? 'changed' : ''; // ~1.5% ของจอ
   };
@@ -71,8 +72,8 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     const arg = a.k === 'TYPE' ? [a.text] : a.k === 'KEY' ? [a.keys] : [x, y], q = riskOf([a.k, ...arg], { el, focus, said: a.important });
     if (!q || o.allowed?.has(q.kind)) return null;
     tell(['ask', q.what]);
-    const at = CLICKS.has(a.k) ? el : focus, ans = await confirm({ ...q, all: canAllowAll(q.kind), text: a.k === 'TYPE' && q.kind !== 'login' ? String(a.text).slice(0, 400) : '' });
-    if (stopped()) return 'stop';
+    const at = CLICKS.has(a.k) ? el : focus, ans = await confirm({ ...q, all: canAllowAll(q.kind), text: a.k === 'TYPE' && q.kind !== 'login' ? String(a.text).slice(0, 400) : '' }, o);
+    if (halted()) return 'stop';
     if (ans !== 'yes' && ans !== 'all') return 'no';
     if (ans === 'all' && canAllowAll(q.kind)) o.allowed?.add(q.kind);
     await bar.letGo?.();
@@ -86,11 +87,11 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     const s = scale(), px = (x, y) => [Math.min(size.W - 1, Math.max(0, Math.round(x * s.sx))), Math.min(size.H - 1, Math.max(0, Math.round(y * s.sy)))];
     if (a.k[0] === '?') { log.push('ไม่รู้จักคำสั่ง ' + a.k.slice(1)); return; }
     if (a.k === 'SCREEN') return;
-    if (a.k === 'WAIT') { tell(['wait', '']); for (let left = Math.min(10e3, Math.max(0, +a.ms || 1000)); left > 0 && !stopped(); left -= 200) await wait(Math.min(200, left)); log.push(`WAIT ${+a.ms || 1000} ✓`); return; }
+    if (a.k === 'WAIT') { tell(['wait', '']); for (let left = Math.min(10e3, Math.max(0, +a.ms || 1000)); left > 0 && !halted(); left -= 200) await wait(Math.min(200, left)); log.push(`WAIT ${+a.ms || 1000} ✓`); return; }
     let x, y, el = null;
     if (POINTER.has(a.k)) {
       if (a.name && !(num(a.x) && num(a.y))) { // กดตามชื่อปุ่ม: เมนูที่เพิ่งเปิดอาจยังไม่ขึ้น รอได้ถึง 2.5 วินาที
-        let f; for (const t0 = now(); ;) { f = findNamed((await list(s)).items, a.name); if (f.item || /จุด/.test(f.err) || now() - t0 > 2500 || stopped()) break; await wait(200); }
+        let f; for (const t0 = now(); ;) { f = findNamed((await list(s)).items, a.name); if (f.item || /จุด/.test(f.err) || now() - t0 > 2500 || halted()) break; await wait(200); }
         if (!f.item) { log.push(`${a.k} "${a.name}": ${f.err}`); return 'break'; }
         a.x = f.item.x; a.y = f.item.y;
       }
@@ -116,27 +117,27 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
         else { const [u, v] = px(+a.x2, +a.y2); await host.call('drag', x, y, u, v); overlay?.point(o.agent, +a.x2 * s.dx, +a.y2 * s.dx)?.catch?.(() => {}); }
       } finally { bar.through?.(false); }
       log.push(`${a.k}${a.name ? ` "${a.name}"` : ''} ${a.x} ${a.y}${a.k === 'DRAG' ? ` → ${a.x2} ${a.y2}` : ''}${CLICKS.has(a.k) && el?.name && !a.name ? ` (${el.type} "${el.name.slice(0, 60)}")` : ''} ✓`);
-      await host.settle(a.k === 'MOVE' ? 60 : last ? 380 : 160, a.k === 'MOVE' ? 400 : last ? 2600 : 1500);
+      await host.settle(a.k === 'MOVE' ? 60 : last ? 450 : 160, a.k === 'MOVE' ? 400 : last ? 2600 : 1500);
     } else if (a.k === 'TYPE') {
-      const t = String(a.text ?? '').slice(0, 20000); let i = 0; for (; i < t.length && !stopped(); i += 400) await host.text(t.slice(i, i + 400)); if (stopped()) return 'stop'; log.push(`TYPE ${t.length} ตัวอักษร ✓`); await host.settle(last ? 200 : 60, last ? 1500 : 500);
+      const t = String(a.text ?? '').slice(0, 20000); let i = 0; for (; i < t.length && !halted(); i += 400) await host.text(t.slice(i, i + 400)); if (halted()) return 'stop'; log.push(`TYPE ${t.length} ตัวอักษร ✓`); await host.settle(last ? 200 : 60, last ? 1500 : 500);
     } else if (a.k === 'KEY') { await host.call('keys', codes.join(',')); log.push(`KEY ${a.keys} ✓`); await host.settle(last ? 320 : 120, last ? 2600 : 1200); }
     else if (a.k === 'OPEN') {
       const t = String(a.target || '').trim(); if (!t) { log.push('OPEN: ต้องบอกโปรแกรม/ไฟล์/ลิงก์'); return; }
       if (badOpen(t)) { log.push('OPEN: ไม่อนุญาตให้เปิดสคริปต์หรือโปรแกรมระบบนี้'); return; }
       const was = (await host.fg()).id; await host.open(t);
-      for (const t0 = now(); now() - t0 < 6000 && !stopped() && (await host.fg()).id === was;) await wait(120); // รอหน้าต่างใหม่ขึ้นมาหน้าสุด
+      for (const t0 = now(); now() - t0 < 6000 && !halted() && (await host.fg()).id === was;) await wait(120); // รอหน้าต่างใหม่ขึ้นมาหน้าสุด
       log.push(`OPEN ${t} ✓`); await host.settle(700, 5000);
     } else log.push('ไม่รู้จักคำสั่ง ' + a.k);
   }
   async function batch(acts, o) {
-    if (stopped()) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
+    sig = o.signal || null; if (halted()) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
     const t0 = now(), log = []; size = await host.size();
     if (await app.away?.()) await host.settle(250, 1000);
     if (!started || !held) { await host.call('begin'); started = true; } held = !!o.hold;
     try {
       const todo = [].concat(acts || []).map(readAct).slice(0, MAX_ACTS);
       for (const [i, a] of todo.entries()) {
-        if (stopped()) { log.push('หยุดแล้ว (ผู้ใช้กดหยุด)'); break; }
+        if (halted()) { log.push('หยุดแล้ว (ผู้ใช้กดหยุด)'); break; }
         if (a.k !== 'SCREEN' && a.k !== 'WAIT') { const u = await yieldUser(); if (u === 'stop') { log.push('หยุดแล้ว (ผู้ใช้กดหยุด)'); break; } if (u === 'changed') { log.push('ผู้ใช้เพิ่งใช้เครื่องเอง หน้าจอเปลี่ยนไปแล้ว: ยังไม่ได้ทำคำสั่งที่เหลือ ดูภาพใหม่ก่อน'); break; } }
         const r = await one(a, o, log, i === todo.length - 1);
         if (r === 'stop') { log.push('หยุดแล้ว (ผู้ใช้กดหยุด)'); break; } if (r === 'break') break;
@@ -145,12 +146,12 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     try {
       tell(['look', '']); const s = await look(), uia = o.uia ? await list(scale()).catch(x => ({ window: '', items: [], err: x.message })) : null; // รายชื่อปุ่มก่อนเปิดหน้าต่างแอปคืน ให้หน้าต่างเป้าหมายยังอยู่หน้าสุด
       return { image: s.image, w: s.w, h: s.h, log, uia, ms: now() - t0 };
-    } finally { if (!o.hold) await app.back?.(); }
+    } finally { if (!o.hold) await app.back?.(true); }
   }
   return {
-    // o: { agent, uia, hold (หน้าต่างแอปหลบไว้จนจบงาน), allowed (Set ของเรื่องที่อนุญาตทั้งงาน) }
+    // o: { agent, uia, signal, hold (หน้าต่างแอปหลบไว้จนจบงาน), allowed (Set ของเรื่องที่อนุญาตทั้งงาน) }
     run(acts, o = {}) { const p = chain.then(() => batch(acts, o)); chain = p.catch(() => {}); return p; },
-    async done() { held = started = false; await app.back?.(); },
+    async done(back = true) { held = started = false; overlay?.close?.(); await app.back?.(back); },
   };
 }
 module.exports = { makeHands, keyCodes, readAct, findNamed, badOpen, reserved };
