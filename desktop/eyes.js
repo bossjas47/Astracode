@@ -3,20 +3,7 @@
 // 2) ตาช่วย: โมเดลที่อ่านรูปได้ (หักลิมิตน้อยสุดในแพลน) บรรยายภาพหน้าจอ + พิกัดเป็นข้อความ แล้วส่งให้โมเดลหลักแทนรูป
 // เดิม: ส่งภาพหน้าจอไปให้โมเดลที่อ่านรูปไม่ได้ → เซิร์ฟเวอร์ตอบ 400 งานพังหลังเปิดโปรแกรม (กดข้างในไม่ได้)
 
-// PowerShell: หน้าต่างหน้าสุด → องค์ประกอบที่กด/พิมพ์ได้ (ไม่เกิน 150) · บรรทัดละ ชนิด|ชื่อ|x|y (พิกเซลจริงของจอ)
-const UIA_PS = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes;
-Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class KW{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}';
-[KW]::SetProcessDPIAware()|Out-Null;
-$A=[System.Windows.Automation.AutomationElement];$T=[System.Windows.Automation.ControlType];
-$w=$A::FromHandle([KW]::GetForegroundWindow());
-"WINDOW|"+($w.Current.Name -replace '[\\r\\n|]',' ');
-$types=@($T::Button,$T::Edit,$T::MenuItem,$T::ListItem,$T::TabItem,$T::CheckBox,$T::ComboBox,$T::Hyperlink,$T::TreeItem,$T::RadioButton,$T::SplitButton,$T::DataItem,$T::Slider,$T::Spinner);
-$conds=[System.Windows.Automation.Condition[]]($types|%{New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$_)});
-$c=New-Object System.Windows.Automation.OrCondition -ArgumentList (,$conds);
-$i=0;foreach($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants,$c)){ if($i -ge 150){break}; $r=$e.Current.BoundingRectangle; if($e.Current.IsOffscreen -or $r.Width -le 0 -or $r.Height -le 0){continue}; $i++; $e.Current.ControlType.ProgrammaticName.Replace('ControlType.','')+'|'+($e.Current.Name -replace '[\\r\\n|]',' ')+'|'+[int]($r.X+$r.Width/2)+'|'+[int]($r.Y+$r.Height/2) }`;
-
-// แปลงผล PowerShell → ข้อความสั้นสำหรับโมเดล (พิกัดเป็นพิกเซลของภาพหน้าจอที่ส่งให้โมเดล: หารด้วยสเกล sx/sy)
+// แปลงรายชื่อปุ่มจากตัวช่วยคุมจอ (screenhost.js: บรรทัดละ ชนิด|ชื่อ|x|y พิกเซลจริงของจอ) → ข้อความสั้นสำหรับโมเดล (พิกัดเป็นพิกเซลของภาพหน้าจอที่ส่งให้โมเดล: หารด้วยสเกล sx/sy)
 function parseUia(out, { sx = 1, sy = 1, w = 99999, h = 99999 } = {}) {
   const lines = String(out || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const win = (lines.find(l => l.startsWith('WINDOW|')) || '').slice(7).trim();
@@ -47,4 +34,4 @@ async function describeScreen({ post, model, image, w, h, goal = '', uia = '' })
   const d = await r.json().catch(() => ({})); return String(d.choices?.[0]?.message?.content || '').trim() || null;
 }
 
-module.exports = { UIA_PS, parseUia, uiaText, pickEyes, describeScreen };
+module.exports = { parseUia, uiaText, pickEyes, describeScreen };

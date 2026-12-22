@@ -1,0 +1,101 @@
+# เทสต์แอปคอมบน Windows จริง (เมาส์ คีย์บอร์ด ภาพจอ แถบสั่งงาน) · ไม่ปล่อยรุ่น ไม่ใช้ secret
+name: Desktop on Windows (test only)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['desktop/**', '.github/workflows/desktop-win-test.yml']
+permissions:
+  contents: read
+jobs:
+  win:
+    concurrency:
+      group: desktop-win-test-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      KYBER_SHOTS: ${{ github.workspace }}\shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mouse, keyboard, screenshots, confirmations
+        working-directory: desktop
+        run: node --test --test-concurrency=1 --test-force-exit test/win/hands.win.test.js
+      - name: Install
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Which windows stay out of screenshots and take clicks
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: |
+          npx electron test/win/protect.probe.js --no-sandbox
+          npx electron test/win/click.probe.js --no-sandbox
+      - name: The real app, driven by the floating bar (fake model)
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node --test --test-force-exit --test-timeout=240000 test/win/app.win.test.js
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 3
+  # งานจริงกับโมเดลจริง: เฉพาะ commit ที่มี [live] (เทียบโมเดล) หรือ [film] (เทียบรุ่นก่อนกับรุ่นนี้ + อัดหน้าจอ)
+  # runner สุ่ม key เอง ส่งออกแค่ sha256 เจ้าของระบบเปิดใช้ key นั้นชั่วคราวในฐานข้อมูล
+  live:
+    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[script]')
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(!contains(github.event.head_commit.message, '[live]') && '["gpt-6.1-terra"]' || '["gpt-6.1-terra","claude-haiku-5.5","gpt-6-luna"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      KYBER_SHOTS: ${{ github.workspace }}\shots
+      OLD_APP: ${{ github.workspace }}\old\desktop
+      MODE: ${{ contains(github.event.head_commit.message, '[film]') && 'film' || contains(github.event.head_commit.message, '[script]') && 'script' || 'live' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: env.MODE == 'film'
+        with:
+          ref: main
+          path: old
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Key and programs
+        shell: pwsh
+        run: |
+          $c = Start-Process choco -ArgumentList 'install libreoffice-fresh -y --no-progress' -PassThru -NoNewWindow
+          Push-Location desktop; npm install --no-audit --no-fund; node test/win/live.win.js key; Pop-Location
+          if ($env:MODE -eq 'film') { cmd /c mklink /J "$env:OLD_APP\node_modules" "$env:GITHUB_WORKSPACE\desktop\node_modules" }
+          # หน้าแนะนำตอนเปิด Chrome ครั้งแรกปิดไว้ (เครื่องผู้ใช้จริงผ่านไปแล้ว)
+          $k = 'HKLM:\Software\Policies\Google\Chrome'; New-Item $k -Force | Out-Null
+          foreach ($n in 'BrowserSignin','DefaultBrowserSettingEnabled','PromotionalTabsEnabled','MetricsReportingEnabled') { Set-ItemProperty $k $n 0 -Type DWord }
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          $c.WaitForExit(); Test-Path "$env:ProgramFiles\LibreOffice\program\soffice.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-${{ matrix.model }}
+          path: desktop/hash
+          retention-days: 1
+      - run: node test/win/live.win.js $env:MODE ${{ matrix.model }}
+        shell: pwsh
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-${{ matrix.model }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 3

@@ -1,0 +1,18 @@
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices;public class D{[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
+[D]::SetProcessDPIAware()|Out-Null
+$log=$env:KYBER_TEST_LOG
+function L($t){[IO.File]::AppendAllText($log,"$t`n",(New-Object Text.UTF8Encoding($false)))}
+$f=New-Object Windows.Forms.Form;$f.Text='Kyber Test';$f.StartPosition='Manual';$f.Location=New-Object Drawing.Point(40,40);$f.Size=New-Object Drawing.Size(660,470);$f.TopMost=$true
+$i=0
+foreach($n in 'Save','Delete','Send','ส่งข้อความ','Load'){ $b=New-Object Windows.Forms.Button;$b.Text=$n;$b.Size=New-Object Drawing.Size(110,40);$b.Location=New-Object Drawing.Point((15+$i*122),20);$b.Tag=$n;$b.Add_Click({L("click "+$this.Tag)});$b.Add_MouseDown({if($_.Button -eq 'Right'){L("right "+$this.Tag)}});$f.Controls.Add($b);if($n -eq 'Load'){$load=$b};$i++ }
+$t=New-Object Windows.Forms.TextBox;$t.Name='memo';$t.AccessibleName='Memo';$t.Multiline=$true;$t.Location=New-Object Drawing.Point(15,80);$t.Size=New-Object Drawing.Size(300,120);$t.Add_TextChanged({L("text "+($t.Text -replace "`r`n",'\n'))});$f.Controls.Add($t)
+$p=New-Object Windows.Forms.TextBox;$p.AccessibleName='Password';$p.UseSystemPasswordChar=$true;$p.Location=New-Object Drawing.Point(340,80);$p.Size=New-Object Drawing.Size(200,26);$p.Add_TextChanged({L("pw "+$p.Text.Length)});$f.Controls.Add($p)
+$c=New-Object Windows.Forms.Panel;$c.Location=New-Object Drawing.Point(340,130);$c.Size=New-Object Drawing.Size(280,70);$c.BackColor='LightGray';$c.Add_MouseDown({L("down "+$_.X+" "+$_.Y)});$c.Add_MouseUp({L("up "+$_.X+" "+$_.Y)});$c.Add_MouseDoubleClick({L("double")});$c.Add_MouseWheel({L("wheel "+$_.Delta)});$c.Add_MouseEnter({$c.Focus()});$f.Controls.Add($c)
+$r=New-Object Windows.Forms.Button;$r.Text='Ready';$r.Size=New-Object Drawing.Size(200,60);$r.Location=New-Object Drawing.Point(15,230);$r.Visible=$false;$r.BackColor='SeaGreen';$r.Add_Click({L("click Ready")});$f.Controls.Add($r)
+$tm=New-Object Windows.Forms.Timer;$tm.Interval=500;$tm.Add_Tick({$tm.Stop();$r.Visible=$true});$load.Add_Click({$tm.Start()})
+# หน้าต่างที่สอง: ปุ่มใหญ่ตรงกลางขอบล่างของจอ ตรงที่แถบสั่งงานลอยอยู่
+$wa=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea;$u=New-Object Windows.Forms.Button;$u.Text='Under';$u.Size=New-Object Drawing.Size(300,46);$f.Size=New-Object Drawing.Size(660,($wa.Height-50));$u.Location=New-Object Drawing.Point(([int]($wa.Width/2)-40-158),($wa.Height-147));$u.Add_Click({L("click Under")});$f.Controls.Add($u)
+$f.KeyPreview=$true;$f.Add_KeyDown({if($_.Control -and $_.KeyCode -eq 'A' -and $f.ActiveControl -is [Windows.Forms.TextBoxBase]){$f.ActiveControl.SelectAll();$_.SuppressKeyPress=$true}});$f.Add_KeyDown({L("key "+$_.KeyData)})
+$f.Add_Shown({$f.Activate();L("shown")})
+[Windows.Forms.Application]::Run($f)
