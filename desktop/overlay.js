@@ -1,5 +1,6 @@
 // เมาส์ของ AI บนจอจริง: หน้าต่างใสทับทั้งจอ (คลิกทะลุ ไม่รับโฟกัส ไม่ติดในภาพหน้าจอที่ส่งให้ AI) วาดเมาส์สีแยกต่อ agent พร้อมชื่อ
 // เครื่องมีเมาส์จริงตัวเดียว: ตัวที่ลอยอยู่คือ "จุดที่ agent ตัวนั้นทำล่าสุด" ไม่ใช่เมาส์ที่กดได้พร้อมกัน
+const { hideFromShots } = require('./bar');
 const COLORS = ['#ff5a4e', '#3ccf8e', '#f3b45a', '#5aa9ff', '#c084fc', '#f472b6', '#22d3ee', '#a3e635']; // ชุดเดียวกับหน้าแชต (CW_CUR)
 const colorOf = id => { if (id === 'main') return '#f2f2f2'; let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 const IDLE_MS = 90e3; // ไม่มี agent ขยับนานเท่านี้ = ซ่อนทั้งชั้น
@@ -37,7 +38,7 @@ function makeOverlay({ BrowserWindow, screen }) {
     const b = screen.getPrimaryDisplay().bounds;
     win = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, fullscreenable: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     win.setIgnoreMouseEvents(true); // คลิกทะลุไปถึงโปรแกรมข้างล่างเสมอ
-    win.setAlwaysOnTop(true, 'screen-saver'); win.setContentProtection?.(true); // ไม่ติดในภาพหน้าจอ: AI ไม่เห็นเมาส์ตัวเองบังปุ่ม
+    win.setAlwaysOnTop(true, 'screen-saver'); hideFromShots(win); // ไม่ติดในภาพหน้าจอ: AI ไม่เห็นเมาส์ตัวเองบังปุ่ม
     win.setVisibleOnAllWorkspaces?.(true);
     win.on('closed', () => { win = ready = null; });
     const w = win;

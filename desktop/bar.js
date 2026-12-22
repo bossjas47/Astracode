@@ -13,6 +13,8 @@ function barBounds(area, h, pos = null) {
 const PREFER = [/gpt-6\.1-terra/i, /haiku-5\.5/i, /gpt-6-luna/i, /sonnet-5\.5/i];
 const barModels = (ms = []) => ms.filter(m => m.vision && !/image|embed/i.test(m.owned_by || '') && !/image|embed|video|tts|whisper/i.test(m.id)).sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1) || (a.cost ?? 0) - (b.cost ?? 0)).slice(0, 16);
 function pickBar(ms = []) { const ok = barModels(ms), up = ok.filter(m => m.ok == null || m.ok >= 90); for (const re of PREFER) { const m = up.find(x => re.test(x.id)); if (m) return m.id; } return (up[0] || ok[0])?.id || null; }
+// Windows รับคำสั่ง "ไม่ติดในภาพหน้าจอ" เฉพาะหน้าต่างที่แสดงอยู่แล้ว (วัดจริงด้วย test/win/protect.probe.js): ต้องสั่งใหม่ทุกครั้งที่แสดง
+const hideFromShots = w => { const on = () => { if (!w.isDestroyed()) { w.setContentProtection?.(false); w.setContentProtection?.(true); } }; on(); w.on('show', on); };
 function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => null, setPos = () => {}, prefs = async () => ({}), on = {} }) {
   let win = null, ready = null, ask = null, keys = false, prev = null, height = MIN_H, moving = null, passing = 0;
   let st = { phase: 'idle', line: ['', ''], answer: '', ask: null, question: null };
@@ -24,7 +26,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     if (live()) return ready;
     height = MIN_H; const w = win = new BrowserWindow({ ...barBounds(screen.getPrimaryDisplay().workArea, height, getPos()), show: false, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, focusable: false, title: 'Kyber',
       webPreferences: { preload: path.join(__dirname, 'preload-bar.js'), partition: 'kyber-bar', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-    w.setAlwaysOnTop(true, 'screen-saver'); w.setContentProtection?.(true); w.setVisibleOnAllWorkspaces?.(true);
+    w.setAlwaysOnTop(true, 'screen-saver'); hideFromShots(w); w.setVisibleOnAllWorkspaces?.(true);
     // ไมค์ใช้ได้เฉพาะหน้านี้ และเฉพาะเสียง · สิทธิ์อื่นปิดหมด
     w.webContents.session.setPermissionRequestHandler((wc, p, cb, d) => cb(wc === w.webContents && p === 'media' && !(d?.mediaTypes || []).includes('video')));
     w.webContents.session.setPermissionCheckHandler?.((wc, p) => p === 'media' && (!wc || wc === w.webContents));
@@ -42,7 +44,7 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     keys = true; win.setFocusable(true); win.setSkipTaskbar(true); win.show(); win.focus(); win.webContents.focus(); send('bar:focus');
   };
   function relax() { keys = false; if (live()) { win.setFocusable(false); win.setAlwaysOnTop(true, 'screen-saver'); } }
-  const letGo = async () => { if (!keys || !live()) return; const p = prev; prev = null; if (p?.id && p.id !== '0') await host?.()?.front(p.id).catch(() => {}); if (keys && live()) { win.blur(); relax(); } };
+  const letGo = async () => { if (!keys || !live()) return; const p = prev; prev = null; const ok = p?.id && p.id !== '0' ? await host?.()?.front(p.id).catch(() => false) : false; if (keys && live()) { if (!ok) win.blur(); relax(); } }; // blur() ของ Windows ดันหน้าต่างถัดไปขึ้นมาหน้าสุด ใช้เฉพาะตอนคืนโปรแกรมเดิมไม่ได้
   function answer(v) { const a = ask; if (!a) return false; ask = null; set({ ask: null, phase: st.phase === 'ask' ? 'work' : st.phase }); a(v); return true; }
   // q: { title, what, text, all } → 'yes' | 'all' | 'no' · signal ยกเลิก = 'no'
   // ถามทีละข้อ: ทีม AI หลายตัวขอพร้อมกันได้
@@ -70,4 +72,4 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
     talk: v => send('bar:talk', !!v), deny: () => answer('no'), lang: () => lang,
   };
 }
-module.exports = { makeBar, barBounds, barModels, pickBar };
+module.exports = { makeBar, hideFromShots, barBounds, barModels, pickBar };

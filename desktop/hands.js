@@ -132,7 +132,8 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
   async function batch(acts, o) {
     sig = o.signal || null; if (halted()) throw new Error('ยังไม่ได้อนุญาตให้ AI ควบคุมคอมพิวเตอร์ (หรือถูกหยุดแล้ว)');
     const t0 = now(), log = []; size = await host.size();
-    if (await app.away?.()) await host.settle(250, 1000);
+    const front = await host.fg().catch(() => null);
+    if (await app.away?.()) { if (front?.id) await host.front?.(front.id).catch?.(() => {}); await host.settle(250, 1000); } // ย่อหน้าต่าง Kyber แล้ว Windows ดันโปรแกรมอื่นขึ้นมา: คืนโปรแกรมที่ผู้ใช้ใช้อยู่
     if (!started || !held) { await host.call('begin'); started = true; } held = !!o.hold;
     try {
       const todo = [].concat(acts || []).map(readAct).slice(0, MAX_ACTS);

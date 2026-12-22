@@ -66,12 +66,14 @@
       ${row('Project memory', 'จำบทเรียนจากงานก่อนไว้ใน .kyber/memory.md', sw('pcMemory', on('pcMemory', '1'), 'Project memory'), '', 'label')}
       ${row('Approve from phone', 'สั่งงานและกดอนุญาตจากมือถือได้ (เปิดแชตเดียวกันในมือถือ)', sw('pcAgentRemote', on('pcAgentRemote', '0'), 'Approve from phone'), '', 'label')}
       ${D?.screen ? row('Screen control', 'ให้ AI เห็นหน้าจอและคุมเมาส์/คีย์บอร์ด · หยุดทันที: Ctrl+Alt+Esc', '<span class="set-state" data-scr>…</span>') : ''}
+      ${D?.bar && /Windows/.test(navigator.userAgent) ? row('Command bar', 'แถบลอยสั่ง AI จากโปรแกรมไหนก็ได้ · Ctrl+Alt+Space แตะเพื่อพิมพ์ กดค้างเพื่อพูด', '<button type="button" class="btn out sm" data-cbar>Open</button>') : ''}
       <div class="set-foot"><small>บันทึกในเครื่องนี้เท่านั้น ใช้กับ Agent ในแอปคอม</small></div>`;
     host.addEventListener('change', e => { const s = e.target.closest('[data-sel]'), c = e.target.closest('[data-sw]'); if (s) put(s.dataset.sel, s.value); if (c) put(c.dataset.sw, c.checked ? '1' : '0'); });
     segPick(host, put);
     const scr = host.querySelector('[data-scr]');
     const draw = async () => { const ok = await D.screen.state().catch(() => false); scr.innerHTML = ok ? 'Allowed <button type="button" class="btn out sm" data-off>Revoke</button>' : 'Not allowed'; const b = scr.querySelector('[data-off]'); if (b) b.onclick = async () => { await D.screen.off().catch(() => {}); draw(); }; };
     if (scr) draw();
+    const cb = host.querySelector('[data-cbar]'); if (cb) cb.onclick = () => D.bar.open().catch(() => {});
   }
 
   window.settingsTab = (tab, host, close) => ({ look, ai, agent })[tab]?.(host, close);
