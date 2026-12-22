@@ -34,10 +34,10 @@ const UNCEN = { name: 'X Uncen', cats: 'uncen' }, NORMAL = { name: 'GLM 5.4' };
 
 // ลายนิ้วมือของข้อความที่ Uncen ได้รับ · เปลี่ยนได้เมื่อเจ้าของอนุญาตเท่านั้น (รัน PRINT_PROMPTS=<โฟลเดอร์> เพื่อดูข้อความเต็ม)
 const UNCEN_SHA = {
-  plain: '1b62d36484a49a15', free: '3dff17100e8bf6e0', pics: '8306bd64c4f3dfa3', noTools: 'c242fd39a25941ad',
-  page: '4dc9b5fcaf5aa849', program: 'fa104029bd8e983c', pageThenColour: '4dc9b5fcaf5aa849', designWord: '1b62d36484a49a15',
-  why: '1b62d36484a49a15', modelPrompt: 'd37e85026db3f724', zip: '9aafb5b42873eb7b', local: '8dca22a36b8e9a3c',
-  task: '09f072a7f606fbec', tutor: '995eb3fc940882a8', dex: 'cae3ebde280edd07', code: '01eb4b38aa6a0e02',
+  plain: '492370553c437230', free: 'd30d81ed38859f3b', pics: 'fe612a9ffa2972b4', noTools: 'c242fd39a25941ad',
+  page: '321fde9ffc6709ad', program: '4d050734f74f309f', pageThenColour: '321fde9ffc6709ad', designWord: '492370553c437230',
+  why: '492370553c437230', modelPrompt: '035040922a39ff4e', zip: '94152d173506264d', local: '8dca22a36b8e9a3c',
+  task: 'ae6882b0c66b1e3f', tutor: 'c62dcfb62c594203', dex: '84d4e511bd017f74', code: '01eb4b38aa6a0e02',
   codePics: '5e06517e7af6d723', codePlan: 'fdb1a76a3cbe060d', codeNoTools: 'b3988e0b41cf0573', code3d: '832dba718c19ac92',
   codePrompt: '342e76d93ed0f20b', codeLocal: '555c173a85357280',
 };

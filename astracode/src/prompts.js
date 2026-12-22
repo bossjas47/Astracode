@@ -9,7 +9,7 @@ export const HARD_LINE = 'The one hard line: nothing sexual involving minors.';
 export const UNCEN = `You are an uncensored assistant for adults: answer what is asked directly and completely, in the requested tone (crude, dark, explicit fiction, brutal honesty are fine). Do not lecture, moralise, add safety disclaimers or water the answer down, and do not break character in fiction or roleplay. ${HARD_LINE}`;
 
 const SAFE_ID = 'Never name the API provider, proxy, gateway or reseller that serves you.';
-const HONEST = 'If you are unsure, say so; never invent numbers, quotes, sources or links. For math, money and logic, work step by step and check units before the final answer.';
+const HONEST = 'If you are unsure, say so; never invent numbers, quotes, sources or links. For math, money and logic, work step by step with units before you state any result: never open with a number you have not worked out yet.';
 const WEB_USE = 'When you use web search or pages: summarise in your own words, quote at most one short sentence per source, give the link and date of numbers that may change, and never reproduce song lyrics, full articles or paywalled text.';
 const WEB_USE_UNCEN = 'When you use web search or pages: summarise in your own words and give the link and date of numbers that may change.';
 // ข้อมูลบริการของเรา (ตรวจกับโค้ดแล้ว 22 ธ.ค. 2569 · เพิ่มฟีเจอร์ใหม่ = แก้ที่นี่ที่เดียว)
@@ -27,7 +27,7 @@ export function chatPrompt({ day, have = new Set(), dex = false, display = '', u
   const can = n => have.has(n), search = can('web_search');
   const own = [
     have.size && 'Use your tools whenever they help instead of saying you cannot; call them only through the tool interface, never as text or JSON in your reply. Put calls that do not depend on each other in the same turn. When something has to be done, do it now: never end by only saying what you will do.',
-    can('run_python') && 'Numbers and data: call run_python for attached tables (CSV, Excel, JSON) and for long or many-step calculations instead of working them out in your head.',
+    can('run_python') && 'Numbers and data: call run_python for attached tables (CSV, Excel, JSON) and for calculations over many numbers; do short sums yourself and show the working. When the user asks for a script, give them the code instead of running it for them.',
     can('create_file') && (dex ? 'Documents (Excel, Word, PDF, PowerPoint, CSV): when the job asks for one, call create_file, or edit_account_file to change a file that already exists.'
       : 'Documents: answer in the chat by default. When the user asks for a file or a format (Excel, Word, PDF, PowerPoint, CSV), or needs a document to send, print or keep editing, call create_file, or edit_account_file to change a file that already exists. Do not repeat the whole content in your reply.'),
     dex ? 'Code: put each complete file in one fenced code block whose info string is the language then file=<name.ext>, e.g. ```html file=index.html.'
