@@ -67,9 +67,19 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
   const allApps = async () => (apps && now() - apps.at < 10 * 60e3 ? apps : apps = { at: now(), list: await host.apps().catch(() => []) }).list;
   const front = async () => { const w = await host.fg().catch(() => null); return w ? w.id + '|' + w.title : ''; };
   // เปิดโปรแกรมหรือกดปุ่มมาแล้วพิมพ์ต่อทันที: หน้าต่างใหม่อาจยังโหลดอยู่ ตัวอักษรชุดแรกจะหาย → รอจนจอนิ่งและมีช่องพิมพ์รับโฟกัส
+  // หน้าต่างย่อยที่ไม่มีช่องพิมพ์ (เช่น "Tip of the Day" ของ LibreOffice) เด้งมาบัง: ตัวอักษรจะหายไปในนั้น · เคล็ดลับ = ปิดให้ · อย่างอื่น = หยุดให้ AI ดูก่อน 1 ครั้งต่อหน้าต่าง
+  let refused = '';
+  const blocked = async field => {
+    for (let i = 0; i < 2; i++) {
+      const f = await host.fg().catch(() => null); if (!f?.dialog || f.id === refused || await field()) return '';
+      if (i || !/^(tip of the day|เคล็ดลับประจำวัน)/i.test(f.title)) { refused = f.id; return f.title || 'ไม่มีชื่อ'; }
+      await host.call('keys', '27'); await host.settle(200, 1500);
+    }
+    return '';
+  };
   const readyToType = async () => {
-    const field = async () => /^(Edit|Document|ComboBox|DataItem|Custom|Spinner)$/.test((await host.focus().catch(() => null))?.type || ''), fresh = await front() !== seen; if (!fresh && await field()) return;
-    if (fresh) await host.settle(300, 3000); for (const t0 = now(), max = fresh ? 3500 : 1200; now() - t0 < max && !halted() && !await field();) await wait(150); seen = await front();
+    const field = async () => /^(Edit|Document|ComboBox|DataItem|Custom|Spinner)$/.test((await host.focus().catch(() => null))?.type || ''), fresh = await front() !== seen; if (!fresh && await field()) return '';
+    if (fresh) await host.settle(300, 3000); for (const t0 = now(), max = fresh ? 1800 : 1200; now() - t0 < max && !halted() && !await field();) await wait(150); const b = await blocked(field); seen = await front(); return b;
   };
   const list = async s => parseUia(await host.elements(), s);
   // ผู้ใช้กำลังขยับเมาส์/พิมพ์เอง: รอจนหยุดราว 1 วินาที · หน้าจอเปลี่ยนจากที่ AI เห็น = ต้องดูใหม่ก่อน
@@ -117,7 +127,7 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
     }
     let codes = null; if (a.k === 'KEY') { try { codes = keyCodes(a.keys); } catch (e) { log.push('KEY: ' + e.message); return; } if (reserved(codes)) { log.push(`KEY ${a.keys}: ปุ่มนี้เป็นของแอป Kyber กดไม่ได้`); return; } }
     if (a.k === 'TYPE' || a.k === 'KEY') await bar.letGo?.(); // ผู้ใช้กำลังพิมพ์ในแถบสั่งงาน: คืนโฟกัสก่อน ไม่งั้นตัวอักษรของ AI ไปลงแถบ
-    if (a.k === 'TYPE') await readyToType();
+    if (a.k === 'TYPE') { const b = await readyToType(); if (b) { log.push(`TYPE: ยังไม่ได้พิมพ์ หน้าต่าง "${b.slice(0, 80)}" เด้งมาบังและไม่มีช่องให้พิมพ์ จัดการหน้าต่างนี้ก่อน`); return 'break'; } }
     const r = await risky(a, x, y, el, o, spots);
     if (r === 'stop') return r;
     if (r === 'no') { log.push(`${a.k}: ผู้ใช้ไม่อนุญาต ("${el?.name || a.keys || a.text || ''}") ห้ามหาทางอื่นทำแทน ให้ถามผู้ใช้หรือจบงานแค่นี้`); return 'break'; }
@@ -131,9 +141,10 @@ function makeHands({ host, overlay = null, stopped = () => false, confirm = asyn
         else if (a.k === 'MOVE') await host.call('move', x, y);
         else if (a.k === 'SCROLL') await host.call('wheel', x, y, Math.max(-30, Math.min(30, Math.round(+a.amount || 3))));
         else { const [u, v] = px(+a.x2, +a.y2); await host.call('drag', x, y, u, v); overlay?.point(o.agent, +a.x2 * s.dx, +a.y2 * s.dx)?.catch?.(() => {}); }
-      } finally { bar.through?.(false); bar.dodge?.(null); }
+      } catch (e) { bar.through?.(false); throw e; }
+      const back = wait(250).then(() => bar.through?.(false)); // โปรแกรมที่ช้ารับคลิกทีหลัง ถ้าแถบกลับมาก่อน คลิกจะหาย
       log.push(`${a.k}${a.name ? ` "${a.name}"` : ''} ${a.x} ${a.y}${a.k === 'DRAG' ? ` → ${a.x2} ${a.y2}` : ''}${CLICKS.has(a.k) && el?.name && !a.name ? ` (${el.type} "${el.name.slice(0, 60)}")` : ''} ✓`);
-      await host.settle(a.k === 'MOVE' ? 60 : last ? 450 : 160, a.k === 'MOVE' ? 400 : last ? 2600 : 1500);
+      await host.settle(a.k === 'MOVE' ? 60 : last ? 450 : 160, a.k === 'MOVE' ? 400 : last ? 2600 : 1500); await back;
     } else if (a.k === 'TYPE') {
       const t = String(a.text ?? '').slice(0, 20000); let i = 0; for (; i < t.length && !halted(); i += 400) await host.text(t.slice(i, i + 400)); if (halted()) return 'stop'; log.push(`TYPE ${t.length} ตัวอักษร ✓`); await host.settle(last ? 200 : 60, last ? 1500 : 500);
     } else if (a.k === 'KEY') { await host.call('keys', codes.join(',')); log.push(`KEY ${a.keys} ✓`); await host.settle(last ? 320 : 120, last ? 2600 : 1200); }

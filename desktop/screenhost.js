@@ -20,6 +20,7 @@ public class KyberHost{
 [DllImport("user32.dll")]static extern short GetAsyncKeyState(int v);
 [DllImport("user32.dll")]static extern uint MapVirtualKey(uint c,uint t);
 [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr h,uint c);
 [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")]static extern bool BringWindowToTop(IntPtr h);
 [DllImport("user32.dll")]static extern bool AttachThreadInput(uint a,uint b,bool on);
@@ -92,7 +93,7 @@ case "focus":return B64(Within(900,delegate(){return Info(AutomationElement.Focu
 case "apps":return B64(Apps());
 case "els":return B64(Within(6000,Els));
 case "open":{ProcessStartInfo i=new ProcessStartInfo(Un(a[2]));i.UseShellExecute=true;Process.Start(i);return "";}
-case "fg":return GetForegroundWindow().ToInt64()+"\t"+B64(Title(GetForegroundWindow()));
+case "fg":{IntPtr fw=GetForegroundWindow();return fw.ToInt64()+"\t"+B64(Title(fw))+"\t"+(GetWindow(fw,4)==IntPtr.Zero?"0":"1");}
 case "front":{IntPtr h=new IntPtr(long.Parse(a[2]));if(!IsWindow(h)||IsIconic(h))return "0";bool ok=Front(h);Mark();return ok?"1":"0";}
 }throw new Exception("unknown op");}
 public static void Loop(){SetProcessDPIAware();Size();Mark();Stream si=Console.OpenStandardInput();StreamReader r=new StreamReader(si,new UTF8Encoding(false));StreamWriter w=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false));w.AutoFlush=true;w.WriteLine("0\tready");string l;while((l=r.ReadLine())!=null){string[] a=l.Split('\t');if(a.Length<2)continue;string o;try{o="ok\t"+Run(a);}catch(Exception e){o="err\t"+B64(e.Message);}w.WriteLine(a[0]+"\t"+o);}}
@@ -141,7 +142,7 @@ function makeHost({ spawn, idleMs = 10 * 60e3, startMs = 25e3, log = () => {} } 
     shot: async (w = 1280, q = 70) => { const r = await call('shot', w, q); return { w: +r[0], h: +r[1], W: +r[2], H: +r[3], bright: +r[4], image: 'data:image/jpeg;base64,' + r[5] }; },
     user: async () => { const r = await call('user'); return { quiet: +r[0], far: +r[1], diff: +r[2] }; },
     size: async () => { const r = await call('size'); return { W: +r[0], H: +r[1] }; },
-    fg: async () => { const r = await call('fg'); return { id: r[0], title: un64(r[1]) }; }, front: async id => (await call('front', id))[0] === '1',
+    fg: async () => { const r = await call('fg'); return { id: r[0], title: un64(r[1]), dialog: r[2] === '1' }; }, front: async id => (await call('front', id))[0] === '1',
     apps: async () => un64((await call('apps'))[0]).split('\n').filter(Boolean).map(l => { const [name, id = ''] = l.split('\t'); return { name: name.trim(), id }; }).filter(a => a.name && a.id),
     down: async codes => (await call('down', codes.join(',')))[0] === '1',
     settle: async (first, max) => { const r = await call('settle', first, max); return { ms: +r[0], changed: +r[1] }; },
