@@ -1,7 +1,7 @@
 // แอปมือถือ 2.0 (docs/APP-PLAN.md ข้อ 3): ล็อกอินและโทเคน ตั๋ว ซิงก์แชต ต่อสตรีม กล่องรวม แจ้งเตือน และความเป็นส่วนตัวระหว่างบัญชี
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { addModel, addPlan, fakeModel, makeEnv, readSSE, sha } from './helpers.mjs';
 
 const DAY = 864e5, V = 'ab'.repeat(32), S = 'cd'.repeat(16), SITE = { origin: 'https://t.test', 'sec-fetch-site': 'same-origin' };
@@ -118,12 +118,12 @@ test('revoking takes effect on the next request: token, its web pages and its no
 test('nothing made from the app outlives it, and an admin account has no admin power there', async () => {
   const t = await makeEnv({ PUBLIC_URL: 'https://kyber.hypatir.dev', LINE_CHANNEL_ID: 'cid', LINE_CHANNEL_SECRET: 'sec' }), u = await t.user({ role: 'admin' }), other = await t.user(), raw = t.DB.raw, id = o => raw.prepare('SELECT * FROM users WHERE id=?').get(o.id);
   raw.prepare('UPDATE users SET balance=100').run(); const pay = raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,kind,status,created_at) VALUES (?,0,349,'s','topup','approved',?) RETURNING id").get(other.id, Date.now()).id;
-  const token = await login(t, u), web = { cookie: (await openWeb(t, token)).cookie }, post = (p, o, body = {}) => t.json(p, { method: 'POST', ...o, body }), LASTING = ['/api/passkey/register-options', '/api/passkey/register', '/api/keys', '/api/setup-cmd', '/api/2fa/setup', '/api/2fa/enable', '/api/2fa/disable'];
+  const token = await login(t, u), web = { cookie: (await openWeb(t, token)).cookie }, post = (p, o, body = {}) => t.json(p, { method: 'POST', ...o, body }), LASTING = ['/api/passkey/register-options', '/api/passkey/register', '/api/keys', '/api/setup-cmd', '/api/2fa/setup', '/api/2fa/enable', '/api/2fa/disable', '/api/push/sub', '/api/dex/1/hook', '/api/dex/1/hook/rotate', '/api/dex/1/subscriptions'];
   const real = globalThis.fetch; globalThis.fetch = async (x, o) => /oauth2\/v2\.1\/token/.test(String(x)) ? Response.json({ id_token: 'x' }) : /oauth2\/v2\.1\/verify/.test(String(x)) ? Response.json({ sub: 'Uthief' }) : real(x, o);
   try {
     for (const o of [as(token), web]) {
       const old = await t.call('/chat', o); assert.equal(old.status, 301, 'the old domain treats it as logged out: no ticket for a normal web session'); assert.ok(!/handoff/.test(old.headers.get('location')));
-      for (const p of LASTING) { const r = await post(p, o); assert.equal(r.status, 403, p); assert.equal(r.data.code, 'use_browser', p); }
+      for (const p of LASTING) for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) { const r = await t.json(p, { method, ...o, body: {} }); assert.equal(r.status, 403, method + ' ' + p); assert.equal(r.data.code, 'use_browser', p); }
       assert.equal((await t.json('/api/keys', o)).status, 200, 'looking is fine'); for (const p of ['/api/receipt/' + pay, `/api/img/${other.id}/a.png`]) assert.equal((await t.json(p, o)).status, 404, p);
       assert.equal((await post('/api/me/delete', o, { confirm: u.email })).status, 400); assert.equal(id(u).banned, 0, 'an admin account still cannot be deleted');
     }
@@ -131,7 +131,23 @@ test('nothing made from the app outlives it, and an admin account has no admin p
   } finally { globalThis.fetch = real; }
   assert.equal(n(t, 'SELECT COUNT(*) n FROM sessions WHERE user_id=? AND app IS NULL AND parent IS NULL', u.id), 1, 'only the browser login from the start');
   const now = Date.now(); raw.prepare('UPDATE sessions SET admin_ok=? WHERE token=?').run(now + DAY, await hashOf(u)); // เว็บปกติทำได้เหมือนเดิม
-  assert.match((await t.call('/chat', u)).headers.get('location'), /handoff/); assert.equal((await post('/api/passkey/register-options', { cookie: u.cookie })).status, 200); assert.match((await post('/api/keys', { cookie: u.cookie }, { name: 'x' })).data.key, /^sk-astra-/); assert.equal((await t.json('/api/receipt/' + pay, { cookie: u.cookie })).status, 200);
+  assert.match((await t.call('/chat', u)).headers.get('location'), /handoff/); assert.equal((await post('/api/passkey/register-options', { cookie: u.cookie })).status, 200); assert.match((await post('/api/keys', { cookie: u.cookie }, { name: 'x' })).data.key, /^sk-astra-/); assert.equal((await t.json('/api/keys', { method: 'PUT', cookie: u.cookie, body: { name: 'x' } })).status, 405, 'PUT used to make a key without the plan and team checks'); assert.equal((await t.json('/api/receipt/' + pay, { cookie: u.cookie })).status, 200);
+});
+
+test('sweep: called from the app, no API route in the source creates a key, login, webhook or push registration that is not tied to the app', async () => {
+  const t = await makeEnv({ SECRET_KEY: 'k'.repeat(32) }), p = addPlan(t.DB, { price: 100 }), u = await t.user(), raw = t.DB.raw, now = Date.now(), token = await login(t, u), page = { cookie: (await openWeb(t, token)).cookie };
+  raw.prepare('UPDATE users SET balance=100, plan_id=?, plan_expires=? WHERE id=?').run(p.id, now + DAY, u.id); raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run(); await t.json('/api/dex', { cookie: u.cookie });
+  raw.prepare("INSERT INTO dexes (user_id,name,goal,created_at) VALUES (?,'D','g',?)").run(u.id, now); addChat(t, u, 'c', now); raw.prepare('INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,?,?,?)').run(u.id, 'p', now, now);
+  // เส้นทางทั้งหมดอ่านจากโค้ด: เส้นทางใหม่ถูกตรวจเองโดยไม่ต้องมาเพิ่มที่นี่
+  const src = readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n'), paths = new Set([...src.matchAll(/'(\/api\/[a-z0-9/_-]+)'/g)].map(m => m[1]));
+  const expand = s => { const m = /\(([^()]*)\)(\?)?/.exec(s); return m ? [...m[1].split('|'), ...(m[2] ? [''] : [])].flatMap(a => expand(s.slice(0, m.index) + a + s.slice(m.index + m[0].length))) : [s]; };
+  for (const [, re] of src.matchAll(/\/\^(\\\/api(?:[^/\n]|\\\/)+)\$\//g)) for (const x of expand(re.replace(/\\\//g, '/').replace(/\(\?:/g, '(').replace(/\\d(\{[\d,]+\}|\+)/g, '1').replace(/\[[^\]]+\](\{[\d,]+\}|\+)/g, 'a'.repeat(16)))) if (/^\/api\/[\w/-]+$/.test(x)) paths.add(x);
+  for (const must of ['/api/keys', '/api/dex/1/hook', '/api/dex/1/hook/rotate', '/api/push/fcm', '/api/setup-cmd']) assert.ok(paths.has(must), 'the sweep reaches ' + must); assert.ok(paths.size > 250, paths.size + ' routes');
+  const body = { name: 'Desktop Agent', tool: 'Codex', model: 'm', token: 'q'.repeat(120), endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'a'.repeat(87), auth: 'a'.repeat(22) }, verify: 'none', mode: 'task', instruction: 'x', url: 'https://example.com/h', events: ['task.finished'], text: 'x', title: 'x', code: '123456' };
+  const LEFT = ['api_keys', 'passkeys', 'push_subs', 'dex_hooks', 'dex_subs', 'setup_tokens', 'handoffs', 'tokens', 'sessions WHERE app IS NULL AND parent IS NULL', 'fcm_tokens WHERE sess IS NULL', 'users WHERE totp_on=1 OR totp_secret IS NOT NULL OR line_id IS NOT NULL'], count = () => Object.fromEntries(LEFT.map(x => { try { return [x, n(t, 'SELECT COUNT(*) n FROM ' + x)]; } catch { return [x, 0]; } }));
+  const before = count(), real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no network in this test'); };
+  try { for (const path of [...paths].filter(x => !/logout|\/me\/delete|^\/api\/(auth|login|oauth|passkey\/login|app\/session)/.test(x))) await Promise.all([['POST', as(token)], ['PUT', as(token)], ['POST', page]].map(([method, o]) => Promise.race([t.json(path, { method, ...o, body }).catch(() => {}), new Promise(r => setTimeout(r, 400))]))); } finally { globalThis.fetch = real; }
+  assert.equal((await t.json('/api/me', as(token))).status, 200, 'the session survived the sweep, so the calls were really logged in'); assert.deepEqual(count(), before);
 });
 
 test('one user cannot revoke the session of another', async () => {

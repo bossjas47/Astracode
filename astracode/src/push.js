@@ -134,7 +134,7 @@ export async function pushApi(req, env, u, path) {
     if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
     if (req.method !== 'POST') return err('not found', 404);
     // ลงทะเบียนด้วยโทเคนของแอปใหม่ = แอปใหม่ (ติดตั้งทับแอปเดิมแล้วโทเคน FCM มักเป็นตัวเดิม จึงต้องเปลี่ยนแถวเดิมด้วย)
-    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang) VALUES (?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang').bind(tk, u.id, Date.now(), u.viaApp ? 2 : null, u.viaApp ? u.sid : null, u.viaApp ? (b.lang === 'th' ? 'th' : 'en') : null),
+    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang) VALUES (?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang').bind(tk, u.id, Date.now(), u.fromApp ? 2 : null, u.fromApp ? u.parent || u.sid : null, u.fromApp ? (b.lang === 'th' ? 'th' : 'en') : null), // fromApp รวมหน้าเว็บในแอป: ผูกกับ session ของแอปเสมอ
       env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token NOT IN (SELECT token FROM fcm_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 10)').bind(u.id, u.id)]); // เก็บไม่เกิน 10 เครื่องต่อคน
     return json({ ok: true });
   }
