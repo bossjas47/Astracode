@@ -489,7 +489,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const money = n => '฿' + (n >= 10 ? Math.round(n) : Math.round((n || 0) * 100) / 100);
   const text = s => esc(s || '').replace(/\n/g, '<br>');
 
-  const api = (p, o) => { if (o?.method && o.method !== 'GET') dAt = 0; return window.api(p, o); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
+  let writes = 0; const api = (p, o) => { if (o?.method && o.method !== 'GET') { dAt = 0; writes++; } return window.api(p, o); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
   let dAt = 0, D = await api('/dex'); dAt = Date.now(); let cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
   let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
   const dexOf = id => D.dexes.find(d => d.id === id);
@@ -721,20 +721,25 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       ${rows ? '<h2>Daily budgets</h2><div class="card">' + rows + '</div>' : ''}
       ${top.length ? '<h2>Most expensive runs</h2><div class="card">' + top.map(t => btn('watch:' + t.task_id, '', mark(t.dex_id) + `<span class="grow">${esc(t.title)}<small>${name(t.dex_id)} · ${new Date(t.at + 7 * 3600e3).toISOString().slice(0, 10)}</small></span><b>${baht(t.cost)}</b>` + icon('open'), 'item wide')).join('') + '</div>' : ''}`;
   }
+  let costs = null; // คำขอล่าสุดของช่วงวันนี้: วาดหน้าซ้ำใช้ตัวเลขเดิมต่อ ไม่กะพริบกลับไป Loading และไม่ถามซ้ำ (แก้ข้อมูลแล้วถามใหม่)
   async function loadCosts() {
-    const node = $w('#costBody');
+    const node = $w('#costBody'), period = costPeriod;
+    if (costs?.data && costs.n === period) drawCosts(costs.data);
     try {
-      const data = await api('/dex/costs?days=' + costPeriod);
-      if (!node?.isConnected) return;
-      html('#costBody', costBody(data));
-      const chart = $w('.costScroll');
-      if (!chart) return;
-      chart.scrollLeft = chart.scrollWidth;
-      for (const type of ['pointerover', 'focusin', 'click']) chart.addEventListener(type, e => {
-        const bar = e.target.closest('g');
-        if (bar) $w('#costTip').textContent = bar.getAttribute('aria-label');
-      });
+      if (costs?.n !== period || costs.w !== writes || Date.now() - costs.at > 15e3) { const c = { n: period, w: writes, at: Date.now(), data: costs?.n === period ? costs.data : null }; costs = c; c.p = api('/dex/costs?days=' + period).then(d => c.data = d, x => { if (costs === c) costs = null; throw x; }); }
+      const data = await costs.p;
+      if (node?.isConnected && period === costPeriod) drawCosts(data);
     } catch (x) { if (node?.isConnected) node.textContent = x.message; }
+  }
+  function drawCosts(data) {
+    html('#costBody', costBody(data));
+    const chart = $w('.costScroll');
+    if (!chart) return;
+    chart.scrollLeft = chart.scrollWidth;
+    for (const type of ['pointerover', 'focusin', 'click']) chart.addEventListener(type, e => {
+      const bar = e.target.closest('g');
+      if (bar) $w('#costTip').textContent = bar.getAttribute('aria-label');
+    });
   }
   function spending() {
     return btn('back', 'back', 'Back', 'small') + `<div class="actions spendHead"><h1 class="grow">Spending</h1>${[7, 30, 90].map(n => btn('period:' + n, '', n + ' days', 'pill' + (costPeriod === n ? ' on' : ''))).join('')}</div><p>Team spending in baht · Bangkok time</p><div id="costBody"><p role="status">Loading…</p></div>`;

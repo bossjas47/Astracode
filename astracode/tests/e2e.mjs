@@ -684,6 +684,13 @@ const FLOWS = [
     await page.fill('#t', 'ส่งเมล'); await page.click('#go'); await page.waitForTimeout(1800);
     const n = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').length; return [!errs.length || errs.join(' | '), n === 1 || 'asked ' + n + ' times', await page.locator('#retry').count() === 1 || 'no retry button'];
   }],
+  ['bugs: OpenDex Spending keeps its numbers on screen while it refreshes', async () => {
+    const d = { id: 1, name: 'Lead', role: 'lead', glyph: 'spark', color: '#b55031', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' };
+    const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [d], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] }, days = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-1' + i, total: 1, by: { 1: 1 } }));
+    const { page, errs, calls } = await open('/dex', { '/api/dex': { _wait: 500, data: D }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/costs': { _wait: 300, data: { days, dexes: [{ ...d, spent_today: 1, period_total: 7, runs: 7 }], top: [], month: { to_date: 7, projected: 20, days_left: 9 } } } });
+    await page.locator('#dx [data-act="spending"]').first().dispatchEvent('click', {}, { timeout: 6000 }); const seen = []; for (let i = 0; i < 25; i++) { const t = await page.locator('#dx #costBody').innerText().catch(() => ''); const k = /Projected/.test(t) ? 'N' : 'L'; if (seen.at(-1) !== k) seen.push(k); await page.waitForTimeout(100); }
+    const n = calls.filter(c => c.p === '/api/dex/costs').length; return [!errs.length || errs.join(' | '), seen.join('') === 'LN' || 'screen went ' + seen.join(''), n === 1 || n + ' requests'];
+  }],
   ['bugs: a queued message in one new chat does not leak into the next new chat', async () => {
     const { page, errs } = await open('/chat');
     const r = await page.evaluate(() => { const a = cqKey(); CQ.set(a, [{ text: 'ของแชตแรก' }]); setChatId(41); const moved = CQ.get(41)?.[0]?.text, gone = !CQ.has(a); chat = { ...chat, id: null, qk: null }; const b = cqKey(); return { moved, gone, leak: CQ.has(b), diff: a !== b }; });
