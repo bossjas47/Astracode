@@ -921,10 +921,10 @@ export const longExtra = (m, L, r) => { // r = ราคา/ต้นทุน�
 // บันทึกการใช้งาน + คิดเงิน wallet เมื่อจ่ายแบบตามใช้ (API / ลิมิตเต็มแล้วใช้ wallet)
 // บันทึกทุกครั้งที่ตอบด้วยโมเดลสำรองแทนตัวที่ผู้ใช้เลือก (events kind='fallback') · ตรวจย้อนหลังได้ว่าใคร เมื่อไร สลับจากอะไรเป็นอะไร เพราะอะไร
 export const logFallback = (env, from, to, why, src, uid) => event(env, 'fallback', from.id, JSON.stringify({ from: from.name, to: to.name, to_id: to.id, why: String(why).slice(0, 160), src, user: uid ?? null })).catch(() => {});
-export async function logUsage(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null, billU = null } = {}) {
+export async function logUsage(env, uid, m, usage, { units = true, wallet = null, plan = null, job = null, ms = null, ttft = null, src = null, flag = null, pack = false, prep = null, billU = null, ref = null } = {}) { // ref = รอบงานของ Dex ที่ก่อค่าใช้จ่ายนี้ (นับงบของ Dex เฉพาะของตัวเอง)
   // billU = ส่วนที่คิดลูกค้า (เช่น พังกลางคำตอบ: คิดเฉพาะ output ที่ส่งถึงลูกค้าแล้ว) · ต้นทุนบันทึกจาก usage เต็มเสมอ
   if (billU) { // สองแถว: แถวต้นทุนเต็ม (ไม่คิดลูกค้า) + แถวคิดเงินเฉพาะส่วนที่ลูกค้าได้รับ (ต้นทุน 0) · ยอดต้นทุน/ลิมิต/ค่าบริการในหลังบ้านจึงรวมได้ตรง
-    await logUsage(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job });
+    await logUsage(env, uid, m, usage, { units: false, src, flag: flag || usage.flag, ms, ttft, prep, job, ref });
     const B = { fresh: billU.fresh || 0, read: billU.read || 0, write: billU.write || 0, out: billU.out || 0 };
     const bc = flat(m) ? 0 : (B.fresh * m.cost_in + B.read * m.cost_cache + B.write * m.cost_cache_write + B.out * m.cost_out) / 1e6;
     const un = units ? plan?.count_req ? flat(m) ? Math.max(1, usage.n | 0) : reqUnits(plan, bc * limMult(m), Math.max(1, usage.n | 0)) : Math.max(bc * limMult(m), 1e-9) : 0, pk = pack ? Math.max(bc * limMult(m), 1e-9) : null;
@@ -934,7 +934,7 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
       if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag1 = REF12_TAG; } }
     if (units) await touchWindows(env, uid, Date.now(), plan);
     const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null;
-    await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge,flag,pack${subId ? ',sub_id' : ''}) VALUES (?,?,0,?,0,?,0,?,?,?,'bill-out',?${subId ? ',?' : ''})`).bind(uid, m.id, B.out, un, Date.now(), src || null, charge || null, pk, ...(subId ? [subId] : [])).run();
+    await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,charge,flag,pack,ref${subId ? ',sub_id' : ''}) VALUES (?,?,0,?,0,?,0,?,?,?,'bill-out',?,?${subId ? ',?' : ''})`).bind(uid, m.id, B.out, un, Date.now(), src || null, charge || null, pk, ref, ...(subId ? [subId] : [])).run();
     if (charge > 0) await walletAdd(env, uid, -charge, wallet, m.name + tag1);
     usage._units = un; usage._cost = bc; usage._pack = pk;
     return charge;
@@ -953,8 +953,8 @@ export async function logUsage(env, uid, m, usage, { units = true, wallet = null
   if (wallet) { const wp = await walletPrice(env, uid, m, plan), at = p => Math.round((p.req > 0 ? p.req * nReq : (usage.fresh * p.in + usage.read * p.cache + usage.write * p.write + usage.out * p.out) / 1e6 + longExtra(m, L, p)) * 10000) / 10000; charge = at(wp.p);
     if (wp.ref12 && charge > 0) { charge = splitCap(charge, at(wp.base), wp.ref12.left).charge; tag = REF12_TAG; } } // โปรชวนเพื่อน: ทุน × 1.2 จนถึงเพดาน ส่วนที่เกินคิดราคาปกติ // ราคาขาย context ยาวขึ้นตามสัดส่วนเดียวกับต้นทุน
   const subId = units && plan?._sub ? plan._sub.sid ?? plan._sub.id : null; // หลายแพลน: หักจากใบไหน (เฉพาะแถวที่หักลิมิต)
-  await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,ms,ttft,src,charge,flag,pack,prep${subId ? ',sub_id' : ''}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${subId ? ',?' : ''})`)
-    .bind(uid, m.id, usage.fresh + usage.write, usage.out, usage.read, un, real, now, ms, ttft || null, src || (job ? 'agent' : null), charge || null, flag || usage.flag || null, pk, prep, ...(subId ? [subId] : [])).run(); // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
+  await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,ms,ttft,src,charge,flag,pack,prep,ref${subId ? ',sub_id' : ''}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${subId ? ',?' : ''})`)
+    .bind(uid, m.id, usage.fresh + usage.write, usage.out, usage.read, un, real, now, ms, ttft || null, src || (job ? 'agent' : null), charge || null, flag || usage.flag || null, pk, prep, ref, ...(subId ? [subId] : [])).run(); // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
   // ต้นทุน/token ต่องาน Agent · ctx_peak = input ของรอบที่ใหญ่สุด (ใช้แสดง context ของทีม)
   if (job) { const tin = usage.fresh + usage.read + usage.write; await env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, units=COALESCE(units,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, un, tin, usage.out, tin, job).run()
     .catch(() => env.DB.prepare('UPDATE agent_jobs SET cost=COALESCE(cost,0)+?, tin=COALESCE(tin,0)+?, tout=COALESCE(tout,0)+?, ctx_peak=MAX(COALESCE(ctx_peak,0),?) WHERE id=?').bind(cost, tin, usage.out, tin, job).run()); } // ฐานข้อมูลที่ยังไม่มีคอลัมน์ units (เพิ่มตอนเริ่มงาน Agent ครั้งแรก): บันทึกแบบเดิม
@@ -1121,7 +1121,7 @@ export async function chat(req, env, u, ctx) {
     if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
   }
 
-  const J = { sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, pw0, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = runStub(env, u.id, ephemeral ? lock : cid);
     await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
@@ -1214,7 +1214,7 @@ export async function runChat(env, J, send, st) {
     let txt = '', us = null;
     try { for await (const e of callModel(env, sm, mm, { effort: null, system: sys, maxTokens, userId: u.id })) { if (e.t) { txt += e.t; if (streamTh) { think += e.t; await send({ th: e.t }); } } if (e.usage) us = e.usage; if (st.gone) break; } }
     catch (e) { console.log('side', sm.name, e.message); }
-    if (us) smartCost += await logUsage(env, u.id, sm, us, { wallet: overflow, plan, units: overflow !== 'wallet', src: 'chat' }).catch(() => 0) || 0;
+    if (us) smartCost += await logUsage(env, u.id, sm, us, { wallet: overflow, plan, units: overflow !== 'wallet', src: 'chat', ref: J.ref }).catch(() => 0) || 0;
     return txt.trim();
   };
   const lastQ = () => msgs.slice(-6).map(x => ({ role: x.role, content: typeof x.content === 'string' ? x.content.slice(-20000) : x.content }));
@@ -1546,7 +1546,7 @@ export async function runChat(env, J, send, st) {
     const rv = await sideCall(planner, [{ role: 'user', content: 'Task:\n' + String(lastText).slice(0, 8000) + '\n\nAnswer to review:\n' + out.replace(/\u2063/g, '').slice(-30000) }], SMART_REVIEW_SYS, 900, false);
     if (rv && !/^\s*OK\b/i.test(rv)) { const add = '\n\n---\n**🔍 ' + planner.name + ' ตรวจแล้ว:**\n' + rv; out += add; await send({ t: add }); }
   }
-  const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs }) : 0;
+  const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs, ref: J.ref }) : 0;
   if (usage && J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
   await unlimit(env, lock);

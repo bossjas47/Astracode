@@ -1201,23 +1201,31 @@ function meetResample(x, from) { // linear · ใช้เมื่อเบร�
   for (let i = 0; i < out.length; i++) { const p = i * r, j = Math.floor(p), f = p - j; out[i] = (x[j] || 0) * (1 - f) + (x[j + 1] || 0) * f; }
   return out;
 }
-// คิวส่งช่วงเสียง: ทีละช่วงตามลำดับ · เน็ตหลุดลองใหม่ (สูงสุด 6 ครั้ง ห่างขึ้นเรื่อยๆ)
+// คิวส่งช่วงเสียง: ทีละช่วงตามลำดับ · เน็ตหลุดลองใหม่ (สูงสุด 6 ครั้ง ห่างขึ้นเรื่อยๆ) · ช่วงที่ส่งไม่ถึงเก็บไว้ใน lost ส่งใหม่ได้
 function meetUploader(id, onState) {
-  const q = []; let busy = false, sent = 0, failed = 0;
+  const q = [], lost = []; let busy = false, sent = 0, failed = 0;
   const run = async () => {
     if (busy) return; busy = true;
     while (q.length) {
       const job = q[0]; let ok = false;
       for (let a = 0; a < 6 && !ok; a++) {
         try { const r = await fetch(`/api/meetings/${id}/seg/${job.n}?dur=${job.dur.toFixed(2)}`, { method: 'POST', body: job.blob, headers: { 'content-type': 'audio/wav' } }); const d = await r.json().catch(() => ({}));
-          if (r.ok || r.status === 409) { ok = true; job.res = d; } else if (r.status < 500 && r.status !== 429) { ok = true; job.res = { error: d.error || 'ส่งไม่สำเร็จ' }; } else throw new Error(d.error || r.status);
+          if (r.ok || r.status === 409) { ok = true; job.res = d; } else if (r.status < 500 && r.status !== 429) { job.res = { error: d.error || 'ส่งไม่สำเร็จ' }; break; } else throw new Error(d.error || r.status);
         } catch { await new Promise(r => setTimeout(r, Math.min(30e3, 2e3 * 2 ** a))); }
       }
-      q.shift(); if (ok) sent++; else failed++; onState?.({ sent, failed, left: q.length, last: job.res });
+      q.shift(); if (ok) sent++; else { failed++; lost.push(job); } onState?.({ sent, failed, left: q.length, last: job.res });
     }
     busy = false; onState?.({ sent, failed, left: 0, idle: true });
   };
-  return { add(n, f32) { q.push({ n, dur: f32.length / MEET_RATE, blob: meetWav(f32) }); onState?.({ sent, failed, left: q.length }); run(); }, get pending() { return q.length || busy; }, drain: () => new Promise(r => { const t = setInterval(() => { if (!q.length && !busy) { clearInterval(t); r(); } }, 300); }) };
+  return { add(n, f32) { q.push({ n, dur: f32.length / MEET_RATE, blob: meetWav(f32) }); onState?.({ sent, failed, left: q.length }); run(); }, get pending() { return q.length || busy; }, lost, again() { failed -= lost.length; q.push(...lost.splice(0)); run(); }, drain: () => new Promise(r => { const t = setInterval(() => { if (!q.length && !busy) { clearInterval(t); r(); } }, 300); }) };
+}
+// ก่อนสรุป: มีช่วงที่ส่งไม่ถึงเซิร์ฟเวอร์ = ถามก่อน (เดิมสรุปไปเลยเหมือนได้เสียงครบ) · สรุปเท่าที่มี = บันทึกไว้ว่าขาดช่วงไหน
+async function meetFinish(id, up, onAgain) {
+  while (up.lost.length) {
+    const why = up.lost[0].res?.error, go = await confirmSheet(`ส่งเสียงไม่สำเร็จ ${up.lost.length} ช่วง (ช่วงละ 3 นาที)${why ? ': ' + why : ' เน็ตอาจหลุด'} · ส่งอีกครั้งก่อนสรุปไหม`, { title: 'เสียงยังไม่ครบ', ok: 'ส่งอีกครั้ง', cancel: 'สรุปเท่าที่มี' });
+    if (!go) break; onAgain?.(); up.again(); await up.drain();
+  }
+  return api(`/meetings/${id}/finish`, { method: 'POST', body: { missing: up.lost.map(j => j.n) } }).catch(() => {});
 }
 // อัดสด: เก็บ PCM จากไมค์ ตัดทุก 3 นาที · onLevel = ระดับเสียง 0..1
 async function meetRecorder(id, { onLevel, onState } = {}) {
@@ -1250,7 +1258,7 @@ async function meetProcessFile(file, onProgress) {
   const up = meetUploader(m.id, st => onProgress?.({ step: 'upload', done: st.sent + st.failed, total, failed: st.failed }));
   for (let i = 0; i < total; i++) up.add(i, x.subarray(i * MEET_RATE * MEET_SEG_S, (i + 1) * MEET_RATE * MEET_SEG_S));
   x = null; await up.drain(); onProgress?.({ step: 'summary' });
-  await api(`/meetings/${m.id}/finish`, { method: 'POST' }).catch(() => {});
+  await meetFinish(m.id, up, () => onProgress?.({ step: 'upload', done: total - up.lost.length, total, failed: 0 }));
   return m.id;
 }
 // แนบไฟล์เสียงในแชต: ถามก่อนว่าจะถอดเป็นบันทึกประชุมไหม

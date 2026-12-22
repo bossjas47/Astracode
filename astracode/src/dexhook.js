@@ -116,9 +116,8 @@ export async function hookInbound(req, env, ctx, token, now = Date.now()) {
   if (!ins) return await dup() || notFound(); // คำขอซ้ำที่มาพร้อมกัน → อ่านตัวที่ชนะ · หมุน token ระหว่างทาง → 404
   if (stopped) return reply(202, { runId: id, status: 'stopped', reason: stopped });
   if (h.mode === 'task') {
-    const t = await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,thread,created_at) VALUES (?,?,'task',?,?,'queued',?,?) RETURNING id")
-      .bind(d.id, u.id, clip('Webhook · ' + h.instruction, 120), `${h.instruction}\n\n[[dexinput:${id}]]`, d.id, now).first();
-    await DB.prepare('UPDATE dex_inputs SET task_id=? WHERE id=?').bind(t.id, id).run();
+    await DB.batch([DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,thread,created_at) VALUES (?,?,'task',?,?,'queued',?,?)") // ผูกงานกับ payload ในทรานแซกชันเดียว: ตัวรันคิวเห็นงานเมื่อผูกแล้วเท่านั้น
+      .bind(d.id, u.id, clip('Webhook · ' + h.instruction, 120), `${h.instruction}\n\n[[dexinput:${id}]]`, d.id, now), DB.prepare('UPDATE dex_inputs SET task_id=last_insert_rowid() WHERE id=?').bind(id)]);
     const go = kick(env, u.id).catch(() => {});
     if (ctx?.waitUntil) ctx.waitUntil(go); else await go;
     return reply(202, { runId: id, status: 'queued' });

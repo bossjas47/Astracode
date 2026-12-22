@@ -96,11 +96,14 @@ async function dropMeta(slug) { try { if (typeof caches !== 'undefined') await c
 // อัปโหลดเวอร์ชันใหม่จากต้นทางปัจจุบัน
 async function publishVersion(env, u, site, dex = false) {
   const { files, size } = buildFiles(await sourceFiles(env, u, site.src, site.src_id), site.slug);
-  const ver = site.ver + 1, now = Date.now();
-  await Promise.all(files.map(f => env.SLIPS.put(`sites/${site.id}/${ver}/${f.path}`, f.bytes, { httpMetadata: { contentType: mimeOf(f.path) } })));
+  const now = Date.now();
+  // จองเลขเวอร์ชันก่อนอัปโหลด: กดเผยแพร่พร้อมกันสองครั้งได้คนละเลข ไฟล์ไม่ปนกัน
+  const { ver } = await env.DB.prepare("INSERT INTO site_versions (site_id,ver,files,size,created_at) SELECT id, MAX(ver, COALESCE((SELECT MAX(ver) FROM site_versions WHERE site_id=?1),0))+1, '[]', 0, ?2 FROM sites WHERE id=?1 RETURNING ver").bind(site.id, now).first();
+  try { await Promise.all(files.map(f => env.SLIPS.put(`sites/${site.id}/${ver}/${f.path}`, f.bytes, { httpMetadata: { contentType: mimeOf(f.path) } }))); }
+  catch (e) { await env.DB.prepare('DELETE FROM site_versions WHERE site_id=? AND ver=?').bind(site.id, ver).run().catch(() => {}); throw e; }
   await env.DB.batch([
-    env.DB.prepare('INSERT OR REPLACE INTO site_versions (site_id,ver,files,size,created_at) VALUES (?,?,?,?,?)').bind(site.id, ver, JSON.stringify(files.map(f => f.path)), size, now),
-    env.DB.prepare('UPDATE sites SET ver=?, live_ver=NULL, updated_at=?, dex_made=MAX(dex_made,?) WHERE id=?').bind(ver, now, dex ? 1 : 0, site.id),
+    env.DB.prepare('UPDATE site_versions SET files=?, size=? WHERE site_id=? AND ver=?').bind(JSON.stringify(files.map(f => f.path)), size, site.id, ver),
+    env.DB.prepare('UPDATE sites SET ver=?1, live_ver=NULL, updated_at=?2, dex_made=MAX(dex_made,?3) WHERE id=?4 AND ver<?1').bind(ver, now, dex ? 1 : 0, site.id),
   ]);
   // ล้างเวอร์ชันเก่า (เก็บ 5 ล่าสุด)
   const old = (await env.DB.prepare('SELECT ver, files FROM site_versions WHERE site_id=? AND ver<=?').bind(site.id, ver - SITE_VERS).all()).results;
@@ -205,7 +208,7 @@ export async function sitesApi(req, env, u, path, M, url) {
   if (sub === '/apis' || sub === '/apis/log') return import('./siteapi.js').then(a => a.siteApiOwner(req, env, u, site, M, sub));
   if (/^\/(app|data)/.test(sub)) { const r = await siteAppOwner(req, env, u, site, sub, M, url); if (r) return r; }
   if (!sub && M === 'GET') {
-    const vers = (await env.DB.prepare('SELECT ver, size, created_at FROM site_versions WHERE site_id=? ORDER BY ver DESC').bind(site.id).all()).results;
+    const vers = (await env.DB.prepare("SELECT ver, size, created_at FROM site_versions WHERE site_id=? AND files<>'[]' ORDER BY ver DESC").bind(site.id).all()).results;
     const days = (await env.DB.prepare('SELECT day, n FROM site_views WHERE site_id=? ORDER BY day DESC LIMIT 14').bind(site.id).all()).results;
     return json({ site: view(site), versions: vers, days });
   }
@@ -230,7 +233,7 @@ export async function sitesApi(req, env, u, path, M, url) {
     try { return json({ ok: true, ...(await publishVersion(env, u, site)) }); } catch (e) { return err(e.message); }
   }
   if (sub === '/rollback' && M === 'POST') {
-    const b = await body(), v = await env.DB.prepare('SELECT ver FROM site_versions WHERE site_id=? AND ver=?').bind(site.id, +b.ver).first();
+    const b = await body(), v = await env.DB.prepare("SELECT ver FROM site_versions WHERE site_id=? AND ver=? AND files<>'[]'").bind(site.id, +b.ver).first();
     if (!v) return err('ไม่พบเวอร์ชันนี้');
     // ย้อนกลับ = ชี้เวอร์ชันที่แสดงไปที่เวอร์ชันเก่า (ไฟล์ยังอยู่) · เผยแพร่ครั้งถัดไปเป็นเลขต่อจากเวอร์ชันล่าสุด
     await env.DB.prepare('UPDATE sites SET live_ver=?, updated_at=? WHERE id=?').bind(v.ver, Date.now(), site.id).run();
@@ -284,6 +287,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (meta.status === 'banned') return page(451, 'เว็บนี้ถูกระงับ', 'เว็บนี้ถูกปิดเพราะผิดเงื่อนไขการใช้งาน');
   if (meta.status !== 'live') return page(404, 'เว็บนี้ปิดอยู่', 'เจ้าของปิดเว็บนี้ชั่วคราว');
   if (!meta.paid) return page(402, 'เว็บนี้ปิดชั่วคราว', 'แพลนของเจ้าของเว็บหมดอายุ');
+  if (rest === '/__form' && M === 'OPTIONS') return new Response(null, { status: 204, headers: cors }); // เว็บอยู่ใน sandbox (origin null): fetch แบบ JSON ต้องถามสิทธิ์ก่อน
   if (rest === '/__form' && M === 'POST') return siteForm(req, env, meta, slug, url);
   if (rest.startsWith('/__api/')) return import('./siteapi.js').then(a => a.siteProxy(req, env, meta.id, slug, rest, cors, { ctx }));
   if (rest === '/__ai' || rest.startsWith('/__db/')) return siteAppApi(req, env, ctx, meta, rest, M, url);

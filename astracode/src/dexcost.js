@@ -3,9 +3,12 @@ import { BKK, DAY, schemaOnce } from './core.js';
 import { sendPush } from './push.js';
 
 const dayStart = now => Math.floor((now + BKK) / DAY) * DAY - BKK;
+export const nextDay = now => dayStart(now) + DAY; // เที่ยงคืนถัดไป (กรุงเทพฯ)
 const dateKey = ms => new Date(ms + BKK).toISOString().slice(0, 10);
 const round = n => Math.round(n * 100) / 100;
-export const spentToday = async (env, id, uid, start = dayStart(Date.now())) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE dex_id=? AND user_id=? AND created_at>=? AND created_at<?').bind(id, uid, start, start + DAY).first()).s;
+// เงินนับเข้าวันที่งานทำเสร็จ ไม่ใช่วันที่สั่ง: งานที่พักข้ามคืนเพราะเต็มงบต้องใช้งบของวันใหม่ · created_at มีไว้ให้ใช้ดัชนี (ย้อน 30 วัน)
+const SPENT_AT = 'COALESCE(i.done_at,i.created_at)', BACK = 30 * 864e5; // ไม่ใช้ DAY ตรงนี้: core.js ยังโหลดไม่เสร็จตอนไฟล์นี้เริ่ม (import วนกัน)
+export const spentToday = async (env, id, uid, start = dayStart(Date.now())) => (await env.DB.prepare(`SELECT COALESCE(SUM(i.cost),0) s FROM dex_items i WHERE i.dex_id=? AND i.user_id=? AND i.cost>0 AND i.created_at>=? AND ${SPENT_AT}>=? AND ${SPENT_AT}<?`).bind(id, uid, start - BACK, start, start + DAY).first()).s;
 
 export async function dexCosts(env, uid, period, now = Date.now()) {
   const n = [7, 30, 90].includes(+period) ? +period : 7, today = dayStart(now), start = today - (n - 1) * DAY;
@@ -14,12 +17,12 @@ export async function dexCosts(env, uid, period, now = Date.now()) {
   // ดึงย้อนหลังให้พอคำนวณเดือนนี้และ 7 วันเต็ม แม้เลือกดูแค่สัปดาห์เดียว
   const week = today - 7 * DAY, until = today + DAY;
   const [groups, tasks] = await env.DB.batch([
-    env.DB.prepare(`SELECT d.id,d.name,d.color,d.glyph,d.budget,CAST((i.created_at+?)/86400000 AS INTEGER)*86400000-? AS stamp,
+    env.DB.prepare(`SELECT d.id,d.name,d.color,d.glyph,d.budget,CAST((${SPENT_AT}+?)/86400000 AS INTEGER)*86400000-? AS stamp,
       SUM(i.cost) AS amount, SUM(CASE WHEN i.kind='task' THEN 1 ELSE 0 END) AS runs
-      FROM dexes d LEFT JOIN dex_items i ON i.dex_id=d.id AND i.user_id=d.user_id AND i.created_at>=? AND i.created_at<? AND i.kind IN ('task','log') AND i.cost>0
-      WHERE d.user_id=? GROUP BY d.id,stamp ORDER BY d.id,stamp`).bind(BKK, BKK, Math.min(start, month, week), until, uid),
-    env.DB.prepare(`SELECT i.id task_id,i.dex_id,i.title,ROUND(i.cost,2) cost,i.created_at at FROM dex_items i JOIN dexes d ON d.id=i.dex_id AND d.user_id=i.user_id
-      WHERE i.user_id=? AND i.kind='task' AND i.cost>0 AND i.created_at>=? AND i.created_at<? ORDER BY i.cost DESC,i.id DESC LIMIT 10`).bind(uid, start, until)
+      FROM dexes d LEFT JOIN dex_items i ON i.dex_id=d.id AND i.user_id=d.user_id AND i.created_at>=? AND ${SPENT_AT}>=? AND ${SPENT_AT}<? AND i.kind IN ('task','log') AND i.cost>0
+      WHERE d.user_id=? GROUP BY d.id,stamp ORDER BY d.id,stamp`).bind(BKK, BKK, Math.min(start, month, week) - BACK, Math.min(start, month, week), until, uid),
+    env.DB.prepare(`SELECT i.id task_id,i.dex_id,i.title,ROUND(i.cost,2) cost,${SPENT_AT} at FROM dex_items i JOIN dexes d ON d.id=i.dex_id AND d.user_id=i.user_id
+      WHERE i.user_id=? AND i.kind='task' AND i.cost>0 AND i.created_at>=? AND ${SPENT_AT}>=? AND ${SPENT_AT}<? ORDER BY i.cost DESC,i.id DESC LIMIT 10`).bind(uid, start - BACK, start, until)
   ]);
   const days = Array.from({ length: n }, (_, i) => ({ day: dateKey(start + i * DAY), total: 0, by: {} })), team = new Map();
   let mtd = 0, full = 0;

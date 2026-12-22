@@ -79,6 +79,8 @@ async function open(url, extra = {}) {
       if (u.pathname === '/api/chat') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: ['{"chat_id":7}', '{"t":"สวัสดีครับ ทดสอบ"}', '{"done":true,"pct4h":12,"pctWeek":34,"mid":99}'].map(x => 'data: ' + x + '\n\n').join('') });
       const d = typeof api[u.pathname] === 'function' ? api[u.pathname](q) : api[u.pathname];
       if (d === null) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }); // null = ยังไม่ล็อกอิน
+      if (d?._status) return r.fulfill({ status: d._status, contentType: 'application/json', body: JSON.stringify(d) }); // จำลองคำขอที่ล้ม
+      if (d?._wait) return new Promise(ok => setTimeout(ok, d._wait)).then(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d.data) })).catch(() => {}); // จำลองเซิร์ฟเวอร์ช้า
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d ?? []) });
     }
     const f = join(pub, u.pathname === '/' ? 'home.html' : u.pathname), hit = [f, f + '.html'].find(x => existsSync(x) && statSync(x).isFile());
@@ -660,6 +662,55 @@ const FLOWS = [
     await page.keyboard.press('Enter'); await page.waitForTimeout(700); const sheet = await page.evaluate(() => document.querySelector('.sheet')?.getAttribute('aria-label') || '');
     return [!errs.length || errs.join(' | '), !rows.some(v => ['tut', 'voice', 'bon', 'skl', 'prm', 'exp', 'meet'].includes(v)) || 'old rows still in + menu: ' + rows.join(','), rows.includes('web') || 'web search row missing: ' + rows.join(','),
       (stuck[0] == null && stuck[1] == null && !stuck[2]) || 'removed modes still on: ' + JSON.stringify(stuck), /prompt/i.test(sheet) || 'prompt library did not open from Ctrl+K: ' + sheet, calls.length >= 0];
+  }],
+  // ---------- บัคที่แก้ 22 ธ.ค. 2569 ----------
+  ['bugs: a cell edit is saved even when an old version is opened right away', async () => {
+    const mk = (v, q) => ({ id: 5, name: 'sales.xlsx', kind: 'sheet', ver: 2, shown: v, chat_id: 7, versions: [{ ver: 2, note: 'b' }, { ver: 1, note: 'a' }], data: { sheets: [{ name: 'S', header: true, rows: [['Item', 'Qty'], ['Pen', q]] }] } });
+    const { page, errs, calls } = await open('/chat', { '/api/files/5': q => q.method() === 'PUT' ? { ok: true, ver: 3 } : /v=1/.test(q.url()) ? mk(1, 1) : mk(2, 2), chat: () => [{ chat_id: 7 }, { t: 'ok\n\n[[uf:5|2|sales.xlsx]]\n' }, { done: true, msg_id: 1 }] });
+    await page.fill('#t', 'ทำตาราง'); await page.click('#go'); await page.waitForSelector('#cv-s td[data-r="1"][data-c="1"]');
+    await page.dblclick('#cv-s td[data-r="1"][data-c="1"]'); await page.fill('.uf-in', '777'); await page.press('.uf-in', 'Enter');
+    await page.selectOption('#cv-v', '1'); await page.waitForTimeout(1200);
+    const puts = calls.filter(c => c.m === 'PUT' && c.p === '/api/files/5'), cell = await page.locator('#cv-s td[data-r="1"][data-c="1"]').innerText();
+    return [!errs.length || errs.join(' | '), puts.length === 1 && /777/.test(puts[0].body) || 'saved: ' + JSON.stringify(puts.map(p => p.body.slice(0, 160))), cell.trim() === '1' || 'old version not shown: ' + cell];
+  }],
+  ['bugs: a failed first answer is asked again from the start with another model, not resumed', async () => {
+    let n = 0; const { page, errs, calls } = await open('/chat', { chat: () => n++ ? [{ chat_id: 7 }, { t: 'คำตอบจากตัวแทน' }, { done: true, msg_id: 2 }] : [{ chat_id: 7 }, { error: 'โมเดลไม่ว่าง' }] });
+    await page.fill('#t', 'สวัสดี'); await page.click('#go'); await page.waitForTimeout(2500);
+    const b = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body)), text = await page.locator('#app').innerText();
+    return [!errs.length || errs.join(' | '), b.length === 2 || 'calls: ' + b.length, b[1]?.regenerate === true && !b[1]?.resume && b[1]?.model_id !== b[0]?.model_id || 'second call: ' + JSON.stringify(b[1]).slice(0, 300), /คำตอบจากตัวแทน/.test(text) || 'no answer shown'];
+  }],
+  ['bugs: when a connected app was already used, a failed answer is not asked again by itself', async () => {
+    const { page, errs, calls } = await open('/chat', { chat: () => [{ chat_id: 7 }, { mcp: { server: 'Gmail', tool: 'send_email', ok: true } }, { error: 'โมเดลไม่ว่าง' }] });
+    await page.fill('#t', 'ส่งเมล'); await page.click('#go'); await page.waitForTimeout(1800);
+    const n = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').length; return [!errs.length || errs.join(' | '), n === 1 || 'asked ' + n + ' times', await page.locator('#retry').count() === 1 || 'no retry button'];
+  }],
+  ['bugs: a queued message in one new chat does not leak into the next new chat', async () => {
+    const { page, errs } = await open('/chat');
+    const r = await page.evaluate(() => { const a = cqKey(); CQ.set(a, [{ text: 'ของแชตแรก' }]); setChatId(41); const moved = CQ.get(41)?.[0]?.text, gone = !CQ.has(a); chat = { ...chat, id: null, qk: null }; const b = cqKey(); return { moved, gone, leak: CQ.has(b), diff: a !== b }; });
+    return [!errs.length || errs.join(' | '), r.moved === 'ของแชตแรก' && r.gone && !r.leak && r.diff || JSON.stringify(r)];
+  }],
+  ['bugs: deep research with Auto sends "auto"', async () => {
+    const { page, errs, calls } = await open('/chat', { '/api/clarify': { questions: [] }, '/api/agent': q => q.method() === 'POST' ? { ok: true, id: 1 } : [] });
+    await page.evaluate(() => { window.clarifyRun = async (a, b, t) => t; const m = document.querySelector('#model'); m.add(new Option('Auto', 'auto')); m.value = 'auto'; researchSheet(); }).catch(e => errs.push(e.message)); page.setDefaultTimeout(5000); if (errs.length) return errs;
+    await page.fill('#rsp', 'เปรียบเทียบรถยนต์ไฟฟ้าในไทยปีนี้'); await page.click('#rsgo'); await page.waitForTimeout(500);
+    const b = calls.find(c => c.m === 'POST' && c.p === '/api/agent'); return [!errs.length || errs.join(' | '), JSON.parse(b?.body || '{}').model_id === 'auto' || 'sent: ' + b?.body];
+  }],
+  ['bugs: meeting audio that did not arrive is reported and can be sent again before the summary', async () => {
+    let ok = false; const { page, errs, calls } = await open('/meetings', { '/api/meetings': q => q.method() === 'POST' ? { id: 3 } : { ready: true, meetings: [] }, '/api/meetings/3/seg/0': () => ok ? { status: 'done' } : { _status: 413, error: 'ไฟล์ใหญ่เกิน' }, '/api/meetings/3/finish': { ok: true }, '/api/meetings/3': { id: 3, title: 'x', status: 'done', lines: [], segs: [], created_at: Date.now(), dur: 1 } });
+    await page.evaluate(() => { const b = meetWav(new Float32Array(16000)); meetProcessFile(new File([b], 'a.wav', { type: 'audio/wav' })).then(id => { window.__id = id; }, e => { window.__err = e.message; }); });
+    await page.waitForFunction(() => /เสียงยังไม่ครบ/.test(document.body.innerText) || window.__id || window.__err, null, { timeout: 6000 }); const asked = await page.evaluate(() => document.querySelector('.sheet')?.innerText || ''), early = calls.some(c => c.p.endsWith('/finish'));
+    ok = true; await page.locator('.sheet button', { hasText: 'ส่งอีกครั้ง' }).click(); await page.waitForFunction(() => window.__id || window.__err, null, { timeout: 6000 });
+    const fin = calls.find(c => c.p.endsWith('/finish')); return [!errs.length || errs.join(' | '), /1 ช่วง/.test(asked) || 'not asked: ' + asked, !early || 'summarised before asking', JSON.parse(fin?.body || '{}').missing?.length === 0 || 'finish: ' + fin?.body, calls.filter(c => c.p.endsWith('/seg/0')).length === 2 || 'not sent again'];
+  }],
+  ['bugs: OpenDex leaves the welcome page after the first team, and a tab shows its new page at once', async () => {
+    let made = false, slow = 0; const dx = (id, name, role) => ({ id, name, role, glyph: 'spark', color: '#b55031', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false });
+    const D = () => ({ allowed: true, max: 8, hops: 6, rules: [], dexes: made ? [dx(1, 'Lead', 'lead'), dx(2, 'Coder', 'repo')] : [], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: made ? [{ id: 30, dex_id: 1, title: 'Fix the footer', status: 'queued', held: true, thread: 1, at: Date.now() }] : [] });
+    const { page, errs, calls } = await open('/dex', { '/api/dex': q => { if (q.method() === 'POST') { made = true; return { ok: true, id: 1 }; } return slow ? { _wait: slow, data: D() } : D(); }, '/api/dex/team': () => { made = true; return { ok: true, ids: [1, 2] }; }, '/api/dex/thread/1': { msgs: [], busy: false }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/schedules': { schedules: [] } });
+    page.setDefaultTimeout(6000); const pg = page.locator('#dx #page'); await page.locator('#dx [data-act="starter"]').first().click(); await page.waitForTimeout(700);
+    const left = await page.locator('#dx [data-act="starter"]').count(), tabs = await page.locator('#dx [data-act="tab:Schedule"]').count(); if (left || !tabs) return ['still on the welcome page: ' + (await pg.innerText()).slice(0, 120)];
+    slow = 2500; const t0 = Date.now(); await page.locator('#dx [data-act="tab:Schedule"]').click(); await page.waitForFunction(() => /Loading|Schedule/.test((document.querySelector('#dx')?.shadowRoot || document).querySelector('#page h2')?.textContent || ''), null, { timeout: 2000 }).catch(() => {}); const ms = Date.now() - t0;
+    const now = await pg.innerText(); slow = 0; await page.waitForTimeout(2600); await page.locator('#dx [data-act="tab:Tasks"]').click(); await page.waitForTimeout(400); const held = await pg.innerText(); const n = calls.filter(c => c.p === '/api/dex').length; await page.waitForTimeout(4200);
+    return [!errs.length || errs.join(' | '), /Schedule/.test(now) && ms < 1000 || 'tab after ' + ms + ' ms: ' + now.slice(0, 80), /Waiting for budget/.test(held) || 'held: ' + held.slice(0, 200), calls.filter(c => c.p === '/api/dex').length - n <= 1 || 'keeps polling for a held task'];
   }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');

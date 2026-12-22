@@ -96,3 +96,12 @@ test('meetings: no transcription model configured = feature off', async () => {
   assert.equal((await S.api('', { method: 'POST', body: {} })).status, 503);
   S.fm.close();
 });
+
+test('meetings: audio that never reached the server is shown as missing, not summarised as complete', async () => {
+  const S = await setup(), id = (await S.api('', { method: 'POST', body: { title: 'งบ' } })).data.id;
+  await S.seg(id, 0); await S.api(`/${id}/finish`, { method: 'POST', body: { missing: [1, 1, -2, 'x', 99999] } });
+  const segs = S.t.DB.raw.prepare('SELECT n, status, error FROM meeting_segs WHERE meeting_id=? ORDER BY n').all(id);
+  assert.deepEqual(segs.map(s => [s.n, s.status]), [[0, 'done'], [1, 'error']]); assert.match(segs[1].error, /ส่งไม่ถึง/);
+  assert.equal((await S.api('/' + id)).data.status, 'done');
+  S.fm.close();
+});

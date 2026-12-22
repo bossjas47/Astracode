@@ -163,6 +163,8 @@ export async function meetApi(req, env, ctx, u, path, M, url) {
     return new Response(o.body, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
   }
   if (act === 'finish' && M === 'POST') { // จบการอัด → ถอดช่วงที่ค้าง แล้วสรุป
+    const miss = [...new Set((await req.json().catch(() => ({}))).missing || [])].filter(k => Number.isInteger(k) && k >= 0 && k < MEET_MAX_SEGS); // ช่วงที่เบราว์เซอร์ส่งไม่ถึง: แสดงในหน้าการประชุมว่าขาด ไม่ใช่เงียบ
+    if (miss.length && meet.status === 'recording') await DB.batch(miss.map(k => DB.prepare("INSERT INTO meeting_segs (meeting_id,n,status,dur,error,created_at) VALUES (?,?,'error',0,'เสียงช่วงนี้ส่งไม่ถึงระบบ',?) ON CONFLICT(meeting_id,n) DO NOTHING").bind(meet.id, k, Date.now())));
     await DB.prepare("UPDATE meetings SET status='processing', updated_at=? WHERE id=? AND status='recording'").bind(Date.now(), meet.id).run();
     const fresh = await DB.prepare('SELECT * FROM meetings WHERE id=?').bind(meet.id).first();
     const pend = (await DB.prepare("SELECT n FROM meeting_segs WHERE meeting_id=? AND status='pending' ORDER BY n").bind(meet.id).all()).results;

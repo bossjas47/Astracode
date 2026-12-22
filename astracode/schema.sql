@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS usage (
   , flag TEXT                               -- gone = ลูกค้าตัดกลางทาง · est = token ประมาณ (ผู้ให้บริการไม่ส่ง usage) · part = ผู้ให้บริการ error กลางคำตอบ
   , pack REAL                               -- โควตาแพ็ก Agent ที่ใช้ไป (แทนหน่วยลิมิตแพลน)
   , sub_id INTEGER                         -- หลายแพลน: หักลิมิตจากใบไหน (subscriptions.id · ว่าง = Wallet/ข้อมูลก่อนมีหลายใบ)
+  , ref TEXT                                -- งานที่เรียก เช่น OpenDex: คิดค่าใช้จ่ายของงานนั้นจริง ไม่ปนแชตที่ใช้พร้อมกัน
 );
 CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, created_at);
 

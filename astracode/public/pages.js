@@ -489,9 +489,9 @@ async function meetStartRec() {
   let paused = false; $('#mpause').onclick = e => { paused = !paused; meetRec.pause(paused); e.target.textContent = paused ? 'อัดต่อ' : 'หยุดชั่วคราว'; box.querySelector('.meet-live').classList.toggle('paused', paused); };
   $('#mstop').onclick = async e => {
     e.target.disabled = true; $('#mpause').disabled = true; $('#mst').textContent = 'กำลังส่งเสียงช่วงสุดท้าย…';
-    await meetRec.stop(); meetRec = null; clearInterval(tick); removeEventListener('beforeunload', guard);
+    const up = meetRec.up; await meetRec.stop(); meetRec = null; clearInterval(tick); removeEventListener('beforeunload', guard);
     $('#mst').textContent = 'กำลังถอดเสียงและสรุป… (ปิดหน้านี้ได้ ระบบทำต่อให้)';
-    api(`/meetings/${m.id}/finish`, { method: 'POST' }).catch(() => {}).finally(() => go('/meetings?id=' + m.id));
+    meetFinish(m.id, up).finally(() => go('/meetings?id=' + m.id));
   };
 }
 async function meetDetail(id) {
