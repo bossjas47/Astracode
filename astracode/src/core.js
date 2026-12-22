@@ -491,7 +491,10 @@ export const isFreeModel = (plan, id) => !!plan && freeIds(plan).includes(+id);
 export const freeCap = plan => plan?.price > 0 ? Math.max(10, Math.round(plan.price * 0.15)) : FREE_DAY_CAP;
 // ดัชนีที่คำสั่งถี่ๆ ต้องใช้ (เดิมสแกนทั้งตาราง) + ธง has_code ของแชต (ทริกเกอร์ตั้งให้ตอนบันทึกข้อความ แทนการค้น ``` ในทุกข้อความทุกครั้งที่โหลดรายการแชต)
 const TOUCH = "UPDATE chats SET updated_at=CAST(unixepoch('subsec')*1000 AS INTEGER)";
+const HAS_CODE = "UPDATE chats SET has_code=1 WHERE has_code IS NULL AND id IN (SELECT DISTINCT chat_id FROM messages WHERE instr(content, '```') > 0)"; // เติมย้อนหลังเฉพาะตอนเพิ่มคอลัมน์ (อ่านเนื้อข้อความทุกแถว) · หลังจากนั้นทริกเกอร์ดูแล
 const PERF = [
+  'CREATE INDEX IF NOT EXISTS usage_win ON usage(user_id, created_at, units, src)', // ผลรวมลิมิตก่อนทุกคำขอ (winSql): หน่วยอยู่ในดัชนีแล้ว ไม่ต้องเปิดแถวจริงทีละแถว (คนใช้หนักเร็วขึ้นหลายเท่า)
+  'DROP INDEX IF EXISTS usage_user', // usage_win ใช้แทนได้ทุกที่
   'CREATE INDEX IF NOT EXISTS usage_time ON usage(created_at)', // ต้นทุนรวมทั้งระบบ 1 ชม. (costWatch), หลังบ้าน, cron
   'CREATE INDEX IF NOT EXISTS usage_user_model ON usage(user_id, model_id, created_at)', // เพดานโมเดล/คำขอ/โมเดลฟรีต่อวัน (ทุกข้อความ)
   'CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)',
@@ -505,7 +508,6 @@ const PERF = [
   'CREATE INDEX IF NOT EXISTS api_log_time ON api_log(created_at)', // หลังบ้าน › API, ล้างของเก่า
   "CREATE TRIGGER IF NOT EXISTS messages_has_code AFTER INSERT ON messages WHEN instr(NEW.content, '```') > 0 BEGIN UPDATE chats SET has_code=1 WHERE id=NEW.chat_id AND has_code IS NOT 1; END",
   "CREATE TRIGGER IF NOT EXISTS messages_has_code_upd AFTER UPDATE OF content ON messages WHEN instr(NEW.content, '```') > 0 BEGIN UPDATE chats SET has_code=1 WHERE id=NEW.chat_id AND has_code IS NOT 1; END",
-  "UPDATE chats SET has_code=1 WHERE has_code IS NULL AND id IN (SELECT DISTINCT chat_id FROM messages WHERE instr(content, '```') > 0)", // เติมย้อนหลังครั้งเดียว
   // chats.updated_at: แอปมือถือถามเฉพาะแชตที่เปลี่ยน · ใช้นาฬิกาของฐานข้อมูล (เวลาที่ Worker ใส่มาอาจเก่ากว่าลำดับที่บันทึกจริง แล้วแอปจะพลาดการเปลี่ยนแปลง)
   `CREATE TRIGGER IF NOT EXISTS chats_touch_new AFTER INSERT ON messages BEGIN ${TOUCH} WHERE id=NEW.chat_id; END`,
   `CREATE TRIGGER IF NOT EXISTS chats_touch_edit AFTER UPDATE OF content, starred ON messages BEGIN ${TOUCH} WHERE id=NEW.chat_id; END`,
@@ -551,8 +553,10 @@ export const ensureCols = env => colsDone ||= (async () => {
   todo.push(...PAY_UQ, ...ART_TABLES, ...UF_TABLES, 'CREATE TABLE IF NOT EXISTS team_log (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, action TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL)', 'CREATE INDEX IF NOT EXISTS team_log_team ON team_log(team_id, id)'); // ถ้ามีข้อมูลซ้ำอยู่แล้วคำสั่งจะล้ม (ถูก catch ด้านล่าง) · ตรวจซ้ำที่หลังบ้านแล้วค่อยสร้างเอง
   todo.push("INSERT OR IGNORE INTO settings (key,value) VALUES ('open_until','1796057999000'),('open_features','cowork,agent'),('open_plans','')"); // ทดลอง Harness + Agent ฟรีถึง 30 พ.ย. 2569 (ตั้งครั้งเดียว แก้ได้ในหลังบ้าน)
   todo.push(...PERF, SUBS_TABLE, SUBS_INDEX, ...CREDIT_TABLES, ...SITE_TABLES, ...MEET_TABLES, ...BOT_TABLES, ...EX_TABLES);
-  let ok = true;
-  for (const q of todo) try { await env.DB.prepare(q).run(); } catch (e) { if (!/duplicate column|already exists/i.test(e.message)) { ok = false; console.log('ensureCols', q.slice(0, 80), e.message); } } // มีอยู่แล้ว = ปกติ
+  if (todo.some(q => / chats ADD COLUMN has_code /.test(q))) todo.push(HAS_CODE);
+  // ทั้งชุดในรอบเดียว: ทีละคำสั่งคือราว 100 รอบ ทุกคำขอหลัง deploy ที่แก้ตารางต้องรอเกือบ 10 วินาที · คำสั่งไหนล้ม (อีก isolate เพิ่มคอลัมน์ไปแล้ว, ดัชนีชนข้อมูลซ้ำ) = ไม่มีอะไรเปลี่ยน แล้วไล่ทีละคำสั่ง
+  let ok = await env.DB.batch(todo.map(q => env.DB.prepare(q))).then(() => true, () => false);
+  if (!ok) { ok = true; for (const q of todo) try { await env.DB.prepare(q).run(); } catch (e) { if (!/duplicate column|already exists/i.test(e.message)) { ok = false; console.log('ensureCols', q.slice(0, 80), e.message); } } } // มีอยู่แล้ว = ปกติ
   if (ok) await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('schema_ver',?)").bind(SCHEMA_VER).run().catch(() => {}); // มีคำสั่งล้ม (เช่นดัชนี unique ชนข้อมูลซ้ำ): ไม่จำเลข ลองใหม่ใน isolate ถัดไป
 })();
 // ตัวคูณหน่วยลิมิตของโมเดล: ช่วงโปรใช้ promo_mult (ถ้าตั้ง) ไม่งั้นใช้ use_mult · ว่าง = 1

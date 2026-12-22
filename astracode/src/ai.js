@@ -740,9 +740,10 @@ const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE 
 const GONE_SQL = "detail LIKE '%upstream 400%' AND (detail LIKE '%model is not available%' OR detail LIKE '%unavailable on the selected Channel%')"; // ต้นทางถอดโมเดล/ช่องออก แต่ตอบเป็น 400
 // บัญชีผู้ให้บริการที่เงินหมด: ทุกโมเดลที่ใช้เงินก้อนเดียวกันล่มพร้อมกัน ข้ามทั้งก้อน (supply.js)
 export { brokeKeys };
+// + หน้าคอลัมน์ = ให้ฐานข้อมูลไล่จากดัชนีเวลา (events_time) เท่านั้น: ไม่ใส่แล้วมันเลือก events_model เพราะจัดกลุ่มตามโมเดล = อ่าน error ทั้งประวัติทุกคำขอ
 export const downStmt = (env, now = Date.now()) => env.DB.prepare(`SELECT model_id id, SUM(detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone,
-    EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) alive
-  FROM events WHERE kind='error' AND created_at>?2 AND model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY model_id`).bind(now - 180e3, now - 300e3, now - 600e3);
+    CASE WHEN SUM(created_at>?1 AND ${GONE_SQL})>=2 THEN EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) END alive
+  FROM events WHERE +kind='error' AND created_at>?2 AND +model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY +model_id`).bind(now - 180e3, now - 300e3, now - 600e3);
 const downMemo = new WeakMap(); // โมเดลที่ล่มอยู่ จำ 5 วินาที · แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
 export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive)).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
 export const downCheck = async env => { // คืนฟังก์ชันถามว่าโมเดลไหนล่ม (ถามกี่ตัวก็อ่านฐานข้อมูลครั้งเดียว)

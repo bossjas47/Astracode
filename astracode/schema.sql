@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS usage (
   , sub_id INTEGER                         -- หลายแพลน: หักลิมิตจากใบไหน (subscriptions.id · ว่าง = Wallet/ข้อมูลก่อนมีหลายใบ)
   , ref TEXT                                -- งานที่เรียก เช่น OpenDex: คิดค่าใช้จ่ายของงานนั้นจริง ไม่ปนแชตที่ใช้พร้อมกัน
 );
-CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, created_at);
+CREATE INDEX IF NOT EXISTS usage_win ON usage(user_id, created_at, units, src); -- ผลรวมลิมิตก่อนทุกคำขอ อ่านจากดัชนีอย่างเดียว
 
 CREATE TABLE IF NOT EXISTS payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

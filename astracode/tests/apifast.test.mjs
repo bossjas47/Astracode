@@ -134,3 +134,12 @@ test('the body is read early only when its size is declared: no key, no waiting 
   assert.deepEqual(await send('sk-astra-wrong', {}), [401, false]); assert.deepEqual(await send('sk-astra-wrong', { 'content-length': '9000000' }), [401, false]); assert.deepEqual(await send('sk-astra-wrong', { 'content-length': '90' }), [401, true]);
   assert.deepEqual(await send(s.key, { 'content-length': '90' }), [200, true]); assert.deepEqual(await send(s.key, {}), [200, true]); s.fm.close();
 });
+test('every read in the batch finds its rows through the right index (a wrong one reads the whole history on each request)', async () => {
+  const s = await shop('plan'), { DB } = s.t, batch = DB.batch; let reads;
+  DB.batch = st => { if (st.length > 10 && !isBill(st)) reads = st.filter(x => /^\s*SELECT/i.test(x.sql)); return batch(st); };
+  await s.say(); assert.ok(reads.length >= 14); let events = 0;
+  for (const x of reads) { const plan = s.t.DB.raw.prepare('EXPLAIN QUERY PLAN ' + x.sql).all(...x.args).map(r => r.detail).join(' | ');
+    assert.doesNotMatch(plan, /SCAN (events|usage|rate|users|u|api_keys|k|api_log|e)\b/, x.sql + ' -> ' + plan); if (/FROM events/.test(x.sql)) { events++; assert.match(plan, /events_time|SEARCH e USING INDEX events_time/); assert.doesNotMatch(plan, /events_model/); }
+    if (/SUM\(units\)/.test(x.sql) && /usage/.test(plan)) assert.match(plan, /COVERING INDEX usage_win/, plan); }
+  assert.equal(events, 2); s.fm.close();
+});
