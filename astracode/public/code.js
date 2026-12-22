@@ -11,6 +11,9 @@ const IDE = {
 };
 const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]\n[\s\S]*?(?=\n\n\[\[file:|$)/;
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
+// ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย
+const EN_NOTE = '\n\n[Write your reply in English.]';
+const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^ตรวจผลลัพธ์อัตโนมัติ/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
 const IGNORE = /(^|\/)(__MACOSX|\.git|node_modules|\.DS_Store|dist|build)(\/|$)/;
 const kb = n => n > 1024 ? Math.round(n / 102.4) / 10 + ' KB' : n + ' B';
 
@@ -1787,7 +1790,7 @@ function aiMsgHTML(m, i) {
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้หลังโหลดใหม่)
-    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
+    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
   }
   const ask = parseAsk(m.content, m.streaming);
   let cleanBody = vidStrip(fenceBare(stripTools(ask.text)));
@@ -1891,7 +1894,7 @@ async function codeSend(auto) {
   if (IDE.busy) return auto ? undefined : codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
-  const t = $('#ct'), text = resume ? '' : auto ? auto.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
+  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
   await saveNow();

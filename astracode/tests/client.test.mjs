@@ -97,6 +97,16 @@ test('every page loads only scripts that exist, every script parses, the manifes
   assert.ok(shop.includes('PAGES.plans = plansPage') && shop.includes('PAGES.pricing = pricing') && !/^async function plansPage/m.test(app), 'plans and pricing pages live in shop.js');
 });
 
+test('Code: messages the app sends for the user ask for an English reply only when the user works in English', () => {
+  const f = new Function(`${pick('const EN_NOTE', 'const IGNORE')}\nreturn { askedInEnglish, EN_NOTE };`)(), user = (content, auto) => ({ role: 'user', content, auto }), ai = { role: 'assistant', content: 'done' };
+  const tree = '\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\nindex.html\n\n[เนื้อหาไฟล์ที่เปิดอยู่]\nindex.html:\n<h1>ร้านกาแฟ</h1>';
+  assert.equal(f.askedInEnglish([user('Make the order button green' + tree), ai]), true);
+  assert.equal(f.askedInEnglish([user('Make the order button green' + tree), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 1', true), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 2')]), true); // หลังโหลดหน้าใหม่ไม่มีป้าย auto
+  assert.equal(f.askedInEnglish([user('Make the order button green'), ai, user('ทำปุ่ม order เป็นสีเขียว' + tree), ai]), false);
+  assert.equal(f.askedInEnglish([user('ok, เอาแบบนี้')]), false); assert.equal(f.askedInEnglish([]), false); assert.equal(f.askedInEnglish(undefined), false); assert.equal(f.askedInEnglish([user('你好')]), false);
+  assert.match(src, /auto\.text \+ \(askedInEnglish\(IDE\.msgs\) \? EN_NOTE : ''\)/); assert.match(src, /\.replace\(CHECK_RE, ''\)\.replace\(EN_NOTE, ''\)/); // ส่งไปกับข้อความ แต่ไม่โชว์ในบับเบิล
+});
+
 test('Code mode: every path that ends a send puts the send button back (no stuck stop button)', () => {
   const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/code.js'), 'utf8');
   const fn = code.slice(code.indexOf('async function codeSend'), code.indexOf('// ---------- AI ดูผลลัพธ์เอง'));

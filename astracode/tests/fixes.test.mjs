@@ -176,6 +176,21 @@ test('MiniMax always thinks: Instant (no effort) still sends reasoning_effort lo
   } finally { globalThis.fetch = origFetch; }
 });
 
+test('Qwen thinks without showing it: no level given means low, and the API caller keeps temperature, stop and penalties', async () => {
+  const { callModel } = await import('../src/ai.js');
+  const origFetch = globalThis.fetch, sent = [];
+  globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200 }); };
+  try {
+    const m = { id: 9005, provider: 'openai', effort: 'openai', effort_levels: 'medium,high', api_model: 'qwen-x', cats: 'uncen', base_url: 'https://mock.local', key_name: 'K' }, extra = { temperature: 0.2, stop: ['END'], presence_penalty: 0.5 };
+    for (const o of [{ extra }, { effort: 'medium', extra }, { effort: 'high' }]) for await (const _ of callModel({ K: 'k' }, m, [{ role: 'user', content: 'hi' }], o)) {}
+    for await (const _ of callModel({ K: 'k' }, { ...m, id: 9006, api_model: 'gpt-x', cats: '' }, [{ role: 'user', content: 'hi' }], { effort: 'medium', extra })) {}
+    assert.deepEqual(sent.map(b => b.reasoning_effort), ['low', 'medium', 'high', 'medium']);
+    for (const b of sent.slice(0, 2)) { assert.equal(b.temperature, 0.2); assert.deepEqual(b.stop, ['END']); assert.equal(b.presence_penalty, 0.5); }
+    assert.equal(sent[2].temperature, 0.6); // ไม่ส่งค่ามา: ใช้ค่าของโมเดล Uncen
+    assert.equal(sent[3].temperature, undefined); assert.equal(sent[3].stop, undefined); // GPT โหมดคิดยังตัดออกเหมือนเดิม
+  } finally { globalThis.fetch = origFetch; }
+});
+
 test('callModel: upstream rejects forced tool_choice → retry with auto + system instruction, remembered per model', async () => {
   const { callModel } = await import('../src/ai.js');
   const origFetch = globalThis.fetch, sent = [];

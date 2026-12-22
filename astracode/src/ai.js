@@ -588,7 +588,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     }
     const mt = capOut(m, maxTokens); if (mt) body[/api\.openai\.com/.test(m.base_url) ? 'max_completion_tokens' : 'max_tokens'] = mt; // OpenAI รุ่นคิด (GPT-5, o-series) ไม่รับ max_tokens
     if (m.effort === 'openai' && effort) body.reasoning_effort = { on: 'medium', max: topEffort(m), minimal: 'low' }[effort] || effort; // GPT รุ่นใหม่ไม่มี minimal
-    else if (m.effort === 'openai' && /minimax/i.test(m.api_model || '')) body.reasoning_effort = 'low'; // MiniMax คิดเสมอ: ไม่ส่งระดับ = คิดยาวจน token หมดแล้วไม่ตอบ (ทดสอบ 5 ธ.ค. 3/3 คำตอบว่าง · low ตอบได้)
+    else if (m.effort === 'openai' && /minimax|qwen/i.test(m.api_model || '')) body.reasoning_effort = 'low'; // MiniMax คิดเสมอ: ไม่ส่งระดับ = คิดยาวจน token หมดแล้วไม่ตอบ (ทดสอบ 5 ธ.ค. 3/3 คำตอบว่าง · low ตอบได้) · Qwen คิดเงียบ (ไม่ส่งความคิดออกมา) และไม่สนคำสั่งปิดคิดแบบ thinking/enable_thinking รับเฉพาะช่องนี้ · none เร็วกว่าแต่ภาษาไทยเพี้ยน (ทดสอบ 22 ธ.ค.)
     if (m.effort === 'openai' && userId) body.prompt_cache_key = 'astra-' + userId; // ให้คำขอของผู้ใช้คนเดิมไปเครื่องที่มี cache อยู่
     if (m.effort === 'gemini') body.reasoning_effort = effort ? ({ xhigh: 'high', max: 'high', on: 'medium' }[effort] || effort) : 'none';
     if (m.effort === 'deepseek') { // DeepSeek เปิดคิดเป็นค่าเริ่มต้น จึงต้องปิดเองเมื่อเลือก Instant
@@ -601,7 +601,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     }
     if (m.effort === 'kimi') body.thinking = { type: effort ? 'enabled' : 'disabled' }; // Kimi K2.5+ / Hunyuan / GLM: เปิด/ปิดคิดอย่างเดียว ไม่มีระดับ
     if (m.effort === 'qwen') { body.enable_thinking = !!effort; body.thinking = { type: effort ? 'enabled' : 'disabled' }; } // Qwen (Alibaba Model Studio): enable_thinking เปิด/ปิดคิด · ส่ง thinking คู่ไว้เผื่อเกตเวย์ที่แปลงแบบนั้น
-    const thinking = body.reasoning_effort || body.thinking?.type === 'enabled'; // โหมดคิดไม่รับพารามิเตอร์สุ่ม
+    const thinking = (body.reasoning_effort && !/qwen/i.test(m.api_model || '')) || body.thinking?.type === 'enabled'; // โหมดคิดไม่รับพารามิเตอร์สุ่ม (Qwen รับ: คิดอยู่ก็ยังใช้ temperature/stop ที่ลูกค้า API ส่งมา)
     for (const k of ['seed', 'response_format', ...(thinking ? [] : ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'stop'])]) if (extra[k] !== undefined) body[k] = extra[k];
     if (abl && !NO_SAMPLING.has(m.id)) { body.temperature = Math.min(body.temperature ?? ABL_TEMP, ABL_TEMP); body.top_p = Math.min(body.top_p ?? ABL_TOP_P, ABL_TOP_P); } // ส่งแม้โหมดคิด: เครื่องที่รันโมเดลเอง (vLLM) ใช้ค่านี้จริง
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
