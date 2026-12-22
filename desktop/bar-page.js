@@ -21,7 +21,7 @@ function draw() {
   const qu = !q && busy && S.question; $('ask').hidden = !q && !qu; $('opts').hidden = !qu; $('acts').hidden = !!qu;
   if (qu) { $('askk').textContent = L.asks; $('askq').textContent = qu.text; $('askt').hidden = true; $('opts').replaceChildren(...[...qu.options, null].map(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o ?? L.halt; if (o === null) b.className = 'halt'; b.onclick = () => o === null ? B.stop() : B.send(o); return b; })); }
   if (q) { $('askk').textContent = L.kind[q.kind] || ''; $('askq').textContent = (th ? q.what : q.en) || q.what; $('askt').hidden = !q.text; $('askt').textContent = q.text || ''; $('all').hidden = !q.all; }
-  const out = !busy && (S.answer || ''); $('out').hidden = !out; $('out').textContent = out; $('out').classList.toggle('bad', S.phase === 'error');
+  const out = busy ? '' : S.answer || ''; $('out').hidden = !out; $('out').textContent = out; $('out').classList.toggle('bad', S.phase === 'error');
   $('x').hidden = busy; $('foot').hidden = !tip && !(out && !busy); $('tip').textContent = tip; $('fresh').hidden = $('app').hidden = !!tip || busy || !out;
   $('go').disabled = !t.value.trim(); fit();
 }
