@@ -43,7 +43,6 @@ Pages and UI:
 - Real, specific copy in plain words (buttons say what they do); no lorem ipsum, fake stats or fake testimonials.
 - Quality floor: responsive to mobile, readable contrast, visible keyboard focus, prefers-reduced-motion respected.
 Before sending, re-read your code once for overlaps, cropping, seams, missing pieces and JavaScript errors, and fix them. Then describe what you made in 2-3 short lines.`;
-export const chatDesignSkill = (text = '') => DESIGN_RE.test(String(text || '')) ? '\n\n' + DESIGN_SKILL_CHAT : '';
 
 // ---------- Kyber Boost (API, เปิดต่อ key): กฎคุณภาพที่เข้ากับโปรแกรมของลูกค้า (Claude Code/Cursor/OpenCode) + สกิลดีไซน์เมื่อของานภาพ ----------
 // สั้นเพื่อไม่กิน token · ไม่เพิ่มข้อห้าม · ต่อท้าย system ของลูกค้า (ของลูกค้ามาก่อนเสมอ)

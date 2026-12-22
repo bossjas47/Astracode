@@ -11,6 +11,9 @@ const IDE = {
 };
 const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]\n[\s\S]*?(?=\n\n\[\[file:|$)/;
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
+// ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย
+const EN_NOTE = '\n\n[Write your reply in English.]';
+const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^ตรวจผลลัพธ์อัตโนมัติ/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
 const IGNORE = /(^|\/)(__MACOSX|\.git|node_modules|\.DS_Store|dist|build)(\/|$)/;
 const kb = n => n > 1024 ? Math.round(n / 102.4) / 10 + ' KB' : n + ' B';
 
@@ -406,7 +409,7 @@ function workTick() {
   const last = IDE.msgs.at(-1), len = last ? String(last.content || '').length + String(last.thinking || '').length : 0;
   if (len !== WORK.lastLen) { WORK.lastLen = len; WORK.lastTok = now; }
   const quiet = now - WORK.lastTok, sec = Math.floor((now - WORK.since) / 1000);
-  const what = stepping ? IDE.status.replace(/(\.\.\.|…)$/, '') : !IDE.busy ? 'กำลังเตรียมขั้นต่อไป' : quiet > 2500 ? (last?.thinking && !last?.content ? 'AI กำลังคิด' : 'AI กำลังทำงานต่อ') : 'AI กำลังเขียน';
+  const what = stepping ? IDE.status.replace(/(\.\.\.|…)$/, '') : !IDE.busy ? 'กำลังเตรียมขั้นต่อไป' : last?.thinking && !last?.content ? 'AI กำลังคิด' : quiet > 2500 ? 'AI กำลังทำงานต่อ' : 'AI กำลังเขียน';
   el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(what)}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
 }
 setInterval(workTick, 500);
@@ -1604,7 +1607,7 @@ async function applyChanges(ch, msg) {
 async function feedBack(bad) {
   if (!bad.length || (IDE.round ?? 0) >= 3) return;
   IDE.round = (IDE.round ?? 0) + 1;
-  await codeSend({ text: `การแก้ไขบางไฟล์ยังไม่ถูกใช้ ไม่มีอะไรถูกเขียนทับในไฟล์เหล่านี้:\n${bad.map(x => '- ' + x).join('\n')}\n\nถ้ามีบรรทัดที่ใกล้ที่สุดแนบมา ใช้ตรงนั้นเป็น SEARCH ได้เลยไม่ต้องอ่านใหม่ ไม่งั้นใช้ READ อ่านไฟล์ที่เกี่ยวข้องก่อน แล้วส่งการแก้ที่ถูกต้องใหม่ (ถ้าแก้ไฟล์ที่มีอยู่ ให้ SEARCH ตรงกับเนื้อหาจริงของไฟล์ ถ้าเปลี่ยนเกือบทั้งไฟล์ให้ส่งทั้งไฟล์)` });
+  await codeSend({ text: `การแก้ไขบางไฟล์ยังไม่ถูกใช้ ไม่มีอะไรถูกเขียนทับในไฟล์เหล่านี้:\n${bad.map(x => '- ' + x).join('\n')}\n\nถ้ามีบรรทัดที่ใกล้ที่สุดแนบมา คัดลอกจากตรงนั้นได้เลยไม่ต้องอ่านใหม่ ไม่งั้นอ่านไฟล์ที่เกี่ยวข้องก่อน แล้วส่งการแก้ที่ถูกต้องใหม่ (ข้อความเดิมที่จะแทนต้องตรงกับเนื้อหาจริงของไฟล์ทุกตัวอักษร ถ้าเปลี่ยนเกือบทั้งไฟล์ให้ส่งทั้งไฟล์)` });
 }
 async function apply(c, msg, force = true) {
   if (!c.del && !force) { const why = problemOf(c.path, c.content, has(c.path) ? content(c.path) : null); if (why) throw Object.assign(new Error(why), { problem: true }); }
@@ -1787,7 +1790,7 @@ function aiMsgHTML(m, i) {
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้หลังโหลดใหม่)
-    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
+    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
   }
   const ask = parseAsk(m.content, m.streaming);
   let cleanBody = vidStrip(fenceBare(stripTools(ask.text)));
@@ -1891,7 +1894,7 @@ async function codeSend(auto) {
   if (IDE.busy) return auto ? undefined : codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
-  const t = $('#ct'), text = resume ? '' : auto ? auto.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
+  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
   await saveNow();
@@ -1938,7 +1941,7 @@ async function codeSend(auto) {
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { setUrl(`/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
-        if (d.t || d.th) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
+        if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
         if (d.error) $('#ce').textContent = d.error;
         if (d.model && !ai.model) ai.model = d.model;
         if (d.fallback) { ai.model = d.fallback; ai.note = `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`; toast(ai.note, 'bad'); } // แจ้งชัดว่าโมเดลที่ตอบไม่ใช่ตัวที่เลือก (เดิมโหมด Code เงียบ)
@@ -1986,7 +1989,7 @@ async function codeSend(auto) {
     else if (autoOn && runs.length && (IDE.round ?? 0) < 5) await runForAI(ai, runs);
     else if (!ch.length && !runs.length && !(ai.content && /^\s*(?:READ|GREP|LIST)\b/m.test(ai.content.replace(/```[\s\S]*?```/g, ''))) && ai.content && looseCode(ai.content).length && (IDE.round ?? 0) < 2) { // ตอบเป็นโค้ดลอยๆ ไม่ใช้รูปแบบที่ระบบแก้ไฟล์ได้: ขอให้ส่งใหม่ให้ถูก (ไม่เกิน 2 รอบ)
       IDE.round = (IDE.round ?? 0) + 1;
-      await codeSend({ text: 'ข้อความก่อนหน้ายังไม่ได้แก้ไฟล์ เพราะโค้ดไม่ได้อยู่ในรูปแบบที่ระบบใช้ได้ คุณแก้ไฟล์ในโปรเจกต์ได้จริง ให้ส่งใหม่: ไฟล์ที่มีอยู่แล้วใช้บล็อก ```<ภาษา> path=<ไฟล์> ที่ข้างในเป็น <<<<<<< SEARCH / ======= / >>>>>>> REPLACE (คัดลอก SEARCH จากเนื้อหาไฟล์จริง) หรือส่งทั้งไฟล์ใน path= เดียวกัน ห้ามตอบว่าแก้ไฟล์ไม่ได้ และห้ามส่งโค้ดที่ไม่มี path=' });
+      await codeSend({ text: 'ข้อความก่อนหน้ายังไม่ได้แก้ไฟล์ เพราะโค้ดในคำตอบอย่างเดียวไม่มีผลกับไฟล์ คุณแก้ไฟล์ในโปรเจกต์ได้จริง ถ้ามีเครื่องมือ edit_file และ write_file ให้เรียกเครื่องมือนั้นเลย ถ้าไม่มี ให้ส่งใหม่: ไฟล์ที่มีอยู่แล้วใช้บล็อก ```<ภาษา> path=<ไฟล์> ที่ข้างในเป็น <<<<<<< SEARCH / ======= / >>>>>>> REPLACE (คัดลอก SEARCH จากเนื้อหาไฟล์จริง) หรือส่งทั้งไฟล์ใน path= เดียวกัน ห้ามตอบว่าแก้ไฟล์ไม่ได้' });
     }
     else if (autoOn && ch.length) { const bad = await applyChanges(ch, ai); if (bad.length) await feedBack(bad); else if (await autoTest()) { /* รันเทสต์แล้ว */ } else if ((IDE.autoMode || barAuto()) && (IDE.round ?? 0) < (IDE.agent ? 8 : 3)) await check(); }
   } catch (x) { $('#ce').textContent = x.message; }
@@ -2024,7 +2027,7 @@ async function check() {
   const logs = IDE.logs.filter(l => l.type !== 'info').slice(-40).map(l => `[${l.type}] ${l.msg}`).join('\n') || '(ไม่มีข้อความในคอนโซล)';
   const images = s.img && m.vision ? [s.img] : [];
   const text = `ตรวจผลลัพธ์อัตโนมัติ รอบ ${IDE.round}${images.length ? '' : s.img ? ' (โมเดลนี้อ่านรูปไม่ได้ ส่งเฉพาะข้อความ)' : ''}\n\nคอนโซล:\n${logs}`
-    + `\n\n[คำสั่งตรวจ]\nนี่คือผลลัพธ์หลังรันโปรเจกต์${images.length ? ' พร้อมภาพหน้าจอ' : ''}${!images.length && s.text ? `\nข้อความบนหน้าเว็บ:\n${s.text}` : ''}\nตรวจว่าทำงานถูกต้องตามที่ผู้ใช้ขอหรือไม่ ถ้ามีข้อผิดพลาดหรือหน้าตาไม่ตรง ให้แก้ไฟล์ตามรูปแบบ path= ถ้าถูกต้องแล้วให้ตอบสั้นๆ ว่าเสร็จแล้ว โดยไม่ต้องแก้ไฟล์`;
+    + `\n\n[คำสั่งตรวจ]\nนี่คือผลลัพธ์หลังรันโปรเจกต์${images.length ? ' พร้อมภาพหน้าจอ' : ''}${!images.length && s.text ? `\nข้อความบนหน้าเว็บ:\n${s.text}` : ''}\nตรวจว่าทำงานถูกต้องตามที่ผู้ใช้ขอหรือไม่ ถ้ามีข้อผิดพลาดหรือหน้าตาไม่ตรง ให้แก้ไฟล์ ถ้าถูกต้องแล้วให้ตอบสั้นๆ ว่าเสร็จแล้ว โดยไม่ต้องแก้ไฟล์`;
   setStatus('บันทึกแล้ว ✓'); setPane('ai');
   await codeSend({ text, images });
 }

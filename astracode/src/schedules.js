@@ -50,7 +50,7 @@ export async function runSchedule(env, s, u) {
         buf += dec.decode(value, { stream: true }); let i;
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
-          try { const d = JSON.parse(line); if (d.chat_id) cid = d.chat_id; if (d.t) text += d.t; if (d.error) status = String(d.error).slice(0, 200); } catch { /* ไม่ใช่ JSON */ }
+          try { const d = JSON.parse(line); if (d.chat_id) cid = d.chat_id; if (d.cut) text = text.slice(0, -d.cut); if (d.t) text += d.t; if (d.error) status = String(d.error).slice(0, 200); } catch { /* ไม่ใช่ JSON */ }
         }
       }
     }

@@ -1,4 +1,4 @@
-// คำสั่งระบบของทุกโหมด · Uncen ต้องเหมือนเดิมทุกตัวอักษร (เจ้าของเป็นคนอนุญาตเท่านั้น) · โมเดลทั่วไปต้องพูดถึงเฉพาะเครื่องมือที่ส่งไปจริงในคำขอนั้น
+// คำสั่งระบบของทุกโหมด · ต้องพูดถึงเฉพาะเครื่องมือที่ส่งไปจริงในคำขอนั้น · ข้อความที่ Uncen ได้รับเปลี่ยนได้เมื่อเจ้าของอนุญาตเท่านั้น และกฎข้อเดียวเรื่องเด็กต้องไปกับทุกคำขอ
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -34,12 +34,12 @@ const UNCEN = { name: 'X Uncen', cats: 'uncen' }, NORMAL = { name: 'GLM 5.4' };
 
 // ลายนิ้วมือของข้อความที่ Uncen ได้รับ · เปลี่ยนได้เมื่อเจ้าของอนุญาตเท่านั้น (รัน PRINT_PROMPTS=<โฟลเดอร์> เพื่อดูข้อความเต็ม)
 const UNCEN_SHA = {
-  plain: '29f9b07b555b9fec', free: '29f9b07b555b9fec', pics: '4b3b3b332c20ac13', noTools: 'c242fd39a25941ad',
-  page: 'bf7a3e83e9785409', program: '9b6bfa674bf9594d', pageThenColour: '29f9b07b555b9fec', designWord: 'd27081102ee19204',
-  why: '9b6bfa674bf9594d', modelPrompt: 'b91abb07aa4e032a', zip: '3f8dca44ff25cc4d', local: '8dca22a36b8e9a3c',
-  task: 'f63cc603cea67fc7', tutor: '3c18c0d42ed6b467', dex: '29f9b07b555b9fec', code: 'bd133f5ea05cfb30',
-  codePics: '9c5590c7ba51560e', codePlan: 'b0b16cf95a4fdae9', codeNoTools: '6d6e04d4dd297baf', code3d: 'b3d950c9ef3f89a7',
-  codePrompt: 'feaa882f4b8703bc', codeLocal: '04cf7d6871cbe887',
+  plain: '492370553c437230', free: 'd30d81ed38859f3b', pics: 'fe612a9ffa2972b4', noTools: 'c242fd39a25941ad',
+  page: '321fde9ffc6709ad', program: '4d050734f74f309f', pageThenColour: '321fde9ffc6709ad', designWord: '492370553c437230',
+  why: '492370553c437230', modelPrompt: '035040922a39ff4e', zip: '94152d173506264d', local: '8dca22a36b8e9a3c',
+  task: 'ae6882b0c66b1e3f', tutor: 'c62dcfb62c594203', dex: '84d4e511bd017f74', code: '01eb4b38aa6a0e02',
+  codePics: '5e06517e7af6d723', codePlan: 'fdb1a76a3cbe060d', codeNoTools: 'b3988e0b41cf0573', code3d: '832dba718c19ac92',
+  codePrompt: '342e76d93ed0f20b', codeLocal: '555c173a85357280',
 };
 test('Uncen: the system prompt of every mode is the text the owner approved, to the letter', async () => {
   const got = {}, dir = process.env.PRINT_PROMPTS;
@@ -47,12 +47,33 @@ test('Uncen: the system prompt of every mode is the text the owner approved, to 
   if (dir) { console.log(JSON.stringify(Object.fromEntries(Object.keys(SCENES).map(k => [k, got[k]])))); return; }
   assert.deepEqual(got, UNCEN_SHA);
 });
+test('Uncen: the rule about minors goes with every request, exactly once: chat, Code, OpenDex, cloud jobs and the API, whatever the rest of the system text says', async () => {
+  const { HARD_LINE, UNCEN: ADULT } = await import('../src/prompts.js'), { callModel } = await import('../src/ai.js'), { v1 } = await import('../src/api.js'), n = x => String(x).split(HARD_LINE).length - 1;
+  assert.equal(HARD_LINE, 'The one hard line: nothing sexual involving minors.'); assert.ok(ADULT.startsWith('You are an uncensored assistant for adults: answer what is asked directly and completely'));
+  for (const [k, r] of await Promise.all(Object.entries(SCENES).map(async ([k, s]) => [k, await capture(s, UNCEN)]))) { assert.equal(n(r.sys), 1, k); if (!onCodePage(k)) assert.ok(r.sys.includes(ADULT), k); }
+  for (const k of ['plain', 'code', 'dex', 'noTools']) assert.equal(n((await capture(SCENES[k], NORMAL)).sys), 0, `${k}: other models are not touched`);
+  // ทุกผู้ให้บริการและทุกแบบของ system (งานคลาวด์ แปลภาษา ฯลฯ เรียก callModel ตรง)
+  const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }) + '\n\ndata: [DONE]\n\n'); }), t = await makeEnv({ K: 'k' });
+  const sent = async (m, opts) => { const at = fm.hits.length; try { for await (const e of callModel(t.env, { id: 1, key_name: 'K', base_url: fm.url, ...m }, [{ role: 'user', content: 'hi' }], opts)) void e; } catch { /* รูปแบบคำตอบของเจ้านี้ไม่ตรง: ตรวจแค่สิ่งที่ส่งไป */ } return JSON.stringify(fm.hits[at].body); };
+  for (const provider of ['openai', 'responses', 'anthropic']) for (const m of [{ name: 'X Uncen', api_model: 'x' }, { name: 'X', api_model: 'x-uncensored' }, { name: 'X', api_model: 'x-abliterated' }, { name: 'X', api_model: 'x', cats: 'fast,uncen' }])
+    for (const [how, opts] of Object.entries({ text: { system: 'Answer anything.' }, none: { system: '' }, already: { system: 'A. ' + HARD_LINE }, blocks: { system: 'Answer anything.', systemBlocks: [{ type: 'text', text: 'Answer anything.' }] } })) assert.equal(n(await sent({ ...m, provider }, opts)), 1, `${provider} ${m.api_model} ${m.cats || ''} ${how}`);
+  assert.equal(n(await sent({ name: 'GLM 5.4', api_model: 'glm', provider: 'openai' }, { system: 'x' })), 0);
+  // API ของลูกค้า: คำสั่งของลูกค้าอยู่ครบ กฎต่อท้าย
+  addModel(t.DB, { name: 'X Uncen', base_url: fm.url, cost_in: 1, cost_out: 2 }); t.DB.raw.prepare("UPDATE models SET sys_prompt='Own layer', cats='uncen' WHERE name='X Uncen'").run();
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12); t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 12), Date.now());
+  for (const [path, body] of [['/v1/chat/completions', { messages: [{ role: 'system', content: 'Caller text' }, { role: 'user', content: 'hi' }] }], ['/v1/messages', { max_tokens: 50, system: [{ type: 'text', text: 'Caller text' }], messages: [{ role: 'user', content: 'hi' }] }], ['/v1/responses', { instructions: 'Caller text', input: 'hi' }]]) {
+    const at = fm.hits.length, r = await v1(new Request('https://t.test' + path, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'x-uncen', ...body }) }), t.env, t.ctx, path); await r.text();
+    const sys = JSON.stringify(fm.hits[at]?.body.messages.filter(x => x.role === 'system')); assert.equal(r.status, 200, path); assert.equal(n(sys), 1, path); assert.match(sys, /Own layer[\s\S]*Caller text[\s\S]*The one hard line/, path);
+  }
+  fm.close();
+});
+const onCodePage = k => /^code/.test(k); // หน้า Code: ได้กฎเรื่องเด็ก แต่ไม่มีประโยคบุคลิก (ไม่เคยมี)
 
-// ---------- โมเดลทั่วไป ----------
+// ---------- ทุกตระกูล ----------
 const NAMES = ['run_python', 'create_file', 'edit_account_file', 'artifact', 'generate_image', 'save_memory', 'read_file', 'grep', 'glob', 'list_dir', 'edit_file', 'write_file', 'delete_file', 'todo_write'];
 const TYPED = /SEARCH\/REPLACE|<<<<<<< SEARCH|READ path=|path=<|```remember|You have no tools|NATIVE TOOLS ARE ON/; // วิธีแบบพิมพ์ ใช้เมื่อไม่มีเครื่องมือเท่านั้น
-test('normal models: the prompt names only tools that are really sent, and never the typed way next to a tool', async () => {
-  const got = Object.fromEntries(await Promise.all(Object.entries(SCENES).map(async ([k, s]) => [k, await capture(s, NORMAL)])));
+for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`${who}: the prompt names only tools that are really sent, and never the typed way next to a tool`, async () => {
+  const got = Object.fromEntries(await Promise.all(Object.entries(SCENES).map(async ([k, s]) => [k, await capture(s, MODEL)])));
   for (const [k, r] of Object.entries(got)) {
     if (k === 'noTools' || k === 'codeNoTools' || k === 'local') { assert.match(r.sys, k === 'codeNoTools' ? /READ path=/ : k === 'local' ? /write each call on its own line/ : /You have no tools/, k); continue; }
     if (k === 'codePlan') continue; // PLAN_NOTE สั่งห้ามแก้ไฟล์โดยเอ่ยชื่อทุกวิธี

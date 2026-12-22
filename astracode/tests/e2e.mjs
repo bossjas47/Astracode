@@ -738,6 +738,15 @@ const FLOWS = [
       const live = { role: 'assistant', content: '', thinking: '', streaming: true }; for (const d of [{ th: 'a' }, { t: 'one' }, { t: M }, { th: 'b' }, { t: 'two' }]) onStreamEvent(live, d); return { h, th: live.thinking, segs: hasSegs(live) }; }, M);
     return [!errs.length || errs.join(' | '), r.h[1] === r.h[0] && r.h[2] === r.h[0] || 'heights ' + r.h, r.segs && r.th === 'a\u0001b' || JSON.stringify(r.th)];
   }],
+  ['bugs: the repeated part of a stuck answer leaves the screen in chat, Code and Arena, and live thinking shows its topic and seconds', async () => {
+    const LOOP = 'ญาติห้า '.repeat(45), ev = id => [{ chat_id: id }, { t: 'เริ่มดี ' }, { t: LOOP }, { cut: LOOP.length + 8 }, { round: 2, of: 3, doing: 'ข้อความวนซ้ำ ตัดออกแล้วตอบใหม่' }, { t: 'มุกตลกจริง' }, { done: true, pct4h: 1, pctWeek: 1, mid: 5 }], bad = [];
+    for (const [url, box, go, sel, extra] of [['/chat', '#t', '#go', '#msgs .msg.ai .b'], ['/code?p=8', '#ct', '#cgo', '#cmsgs .msg.ai .b', { '/api/projects/8': { id: 8, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } }], ['/arena', '#art', '#arg', '.ar-col .ar-body']]) {
+      const { page, errs } = await open(url, { ...extra, chat: () => ev(url === '/chat' ? 7 : 80) }); await page.fill(box, 'เล่ามุกหน่อย'); await page.click(go); await page.waitForTimeout(700);
+      const t = (await page.locator(sel).last().innerText()).trim(); if (errs.length || t !== 'มุกตลกจริง') bad.push(url + ': ' + (errs.join(' | ') || t.slice(0, 80)));
+      if (url === '/chat') { const live = await page.evaluate(async () => { const ai = { role: 'assistant', content: '', model: 'x', streaming: true }; chat.msgs.push(ai); appendMsg(ai); onStreamEvent(ai, { th: '**คิดต้นทุนต่อแก้ว**\nนม 6 บาท' }); ai.t0 -= 12e3; updateLast(); chat.busy = true; const bar = () => { chatWorkTick(); return document.querySelector('#chwork')?.textContent; }, one = bar(); onStreamEvent(ai, { t: 'ราคา 59' }); const two = bar(); ai.content = ''; updateLast(); return [document.querySelector('#msgs .msg.ai:last-child .think.live .think-s')?.textContent, one, two].join(' | '); }); if (!/กำลังคิด.*12 วิ.*คิดต้นทุนต่อแก้ว.*\| AI กำลังคิด.*\| AI กำลังเขียน/.test(live || '')) bad.push('live thinking: ' + live); }
+    }
+    return [!bad.length || bad.join(' || ')];
+  }],
   ['bugs: the chat select bar never overlaps its buttons, at phone and desktop width', async () => {
     const res = [];
     for (const vp of [{ width: 1000, height: 600 }, { width: 390, height: 700 }]) {
