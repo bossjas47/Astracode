@@ -31,7 +31,7 @@ export async function runSchedule(env, s, u) {
     const { coworkStart } = await import('./cowork.js'); let status = 'ok', id = null;
     try { id = await coworkStart(env, u, `[งาน Kyber Harness ตามเวลา: ${s.title}]\n${s.prompt}`); } catch (e) { status = String(e.message).slice(0, 200); }
     await env.DB.prepare('UPDATE schedules SET last_run=?, last_status=? WHERE id=?').bind(Date.now(), status, s.id).run();
-    if (status !== 'ok') await sendPush(env, u.id, { title: '⏰ ' + s.title, body: 'เริ่มงาน Kyber Harness ไม่สำเร็จ: ' + status, url: '/chat?mode=cowork' });
+    if (status !== 'ok') await sendPush(env, u.id, { title: '⏰ ' + s.title, body: 'เริ่มงาน Kyber Harness ไม่สำเร็จ: ' + status, url: '/chat?mode=cowork', kind: 'job_done' });
     return { status, task_id: id };
   }
   let cid = s.chat_id;
@@ -60,7 +60,7 @@ export async function runSchedule(env, s, u) {
   await env.DB.prepare('UPDATE schedules SET last_run=?, last_status=?, chat_id=? WHERE id=?').bind(Date.now(), status, cid || null, s.id).run();
   const url = cid ? '/chat?id=' + cid : '/chat';
   if (status === 'ok') {
-    await sendPush(env, u.id, { title: '⏰ ' + s.title, body: text.replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').trim().slice(0, 200) || 'เสร็จแล้ว', url });
+    await sendPush(env, u.id, { title: '⏰ ' + s.title, body: text.replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').trim().slice(0, 200) || 'เสร็จแล้ว', url, kind: 'job_done', chat_id: cid || undefined });
     if (s.email) await mail(env, u.email, 'Kyber: ' + s.title, mailBox(s.title, esc(text.replace(/\[\[[^\]]*\]\]/g, '').trim().slice(0, 20000)).replace(/\n/g, '<br>') + `<br><br><a href="${siteUrl(env)}${url}">เปิดในแชต</a>`));
   }
   return { status, chat_id: cid };

@@ -771,14 +771,16 @@ export async function oauth(req, env, url, path) {
   const cfg = { google: { id: env.GOOGLE_CLIENT_ID || g.google_client_id, secret: env.GOOGLE_CLIENT_SECRET || g.google_client_secret, auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'openid email', extra: '&prompt=select_account' },
     line: { id: env.LINE_CHANNEL_ID, secret: env.LINE_CHANNEL_SECRET, auth: 'https://access.line.me/oauth2/v2.1/authorize', token: 'https://api.line.me/oauth2/v2.1/token', scope: 'openid profile email', extra: '' } }[who];
   if (!cfg?.id) return err('ยังไม่ได้เปิดการล็อกอินแบบนี้', 404);
-  const fail = m => Response.redirect(`${base}/login?error=${encodeURIComponent(m)}`, 302);
+  let back = ''; // ล็อกอินเพื่อเข้าแอปมือถือ 2.0: จบแล้วกลับไปหน้ายืนยัน /app/auth แทน /chat · รับเฉพาะรหัสของแอป ไม่รับ URL
+  const fail = m => Response.redirect(`${base}/login?error=${encodeURIComponent(m)}${back ? '&next=' + encodeURIComponent(back) : ''}`, 302);
   if (!step) { // ไปหน้ายินยอมของผู้ให้บริการ
-    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || ''; // app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
+    const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), flow = (url.searchParams.get('flow') || '').match(/^[a-f0-9]{64}_[a-f0-9]{16,64}$/)?.[0] || '', app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || ''; // app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
     return new Response(null, { status: 302, headers: { location: `${cfg.auth}?response_type=code&client_id=${encodeURIComponent(cfg.id)}&redirect_uri=${encodeURIComponent(cb)}&scope=${encodeURIComponent(cfg.scope)}&state=${state}${cfg.extra}`,
-      'set-cookie': `oauth=${state}.${ref}.${app}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+      'set-cookie': `oauth=${state}.${ref}.${app}.${flow}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
   }
   if (who === 'google' && /(?:^|;\s*)gconn=/.test(req.headers.get('cookie') || '')) return googleConnectFinish(req, env, url, base, await getUser(req, env)); // เชื่อม Google ให้ AI ใช้ (ไม่ใช่ล็อกอิน)
-  const [state, ref, app] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
+  const [state, ref, app, flow] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.]+)/)?.[1] || '').split('.');
+  if (/^[a-f0-9]{64}_[a-f0-9]{16,64}$/.test(flow || '')) back = '/app/auth?c=' + flow.replace('_', '&s=');
   if (!state || !same(state, url.searchParams.get('state') || '')) return fail('หมดเวลา ลองใหม่อีกครั้ง'); // กันการปลอมคำขอ
   const tr = await fetch(cfg.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: cb, client_id: cfg.id, client_secret: cfg.secret || '' }) });
@@ -791,7 +793,7 @@ export async function oauth(req, env, url, path) {
   // อีเมลจาก LINE ไม่มีสถานะ "ยืนยันแล้ว": ใช้ตั้งบัญชีใหม่ได้ แต่ห้ามใช้ผูกเข้าบัญชีเดิม (กันคนตั้งอีเมลคนอื่นใน LINE แล้วยึดบัญชี)
   const col = who === 'google' ? 'google_id' : 'line_id', email = info.email && (who === 'line' || info.email_verified) ? String(info.email).toLowerCase() : null, verified = who === 'google' && !!email;
   let u = await env.DB.prepare(`SELECT * FROM users WHERE ${col}=?`).bind(info.sub).first();
-  const cur = !u && who === 'line' && await getUser(req, env).catch(() => null); // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
+  const cur = !u && !back && who === 'line' && await getUser(req, env).catch(() => null); // ล็อกอินอยู่แล้วกด "เชื่อม LINE" ที่หน้าบัญชี: ผูกกับบัญชีที่ใช้อยู่ (Google ใช้อีเมลที่ยืนยันแล้วผูกเองอยู่แล้ว)
   if (cur && !cur[col] && !cur.banned) { await env.DB.prepare(`UPDATE users SET ${col}=? WHERE id=?`).bind(info.sub, cur.id).run(); return Response.redirect(`${base}/account#sec-security`, 302); }
   if (!u && email) {
     const ex = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(email).first();
@@ -807,8 +809,8 @@ export async function oauth(req, env, url, path) {
   }
   if (u.banned) return fail('บัญชีนี้ถูกระงับ');
   if (app) return new Response(null, { status: 302, headers: { location: `${APP_LINK}?${u.totp_on ? 'mfa=' + await newToken(env, u.id, 'mfa', 600e3) : 't=' + await appTicket(env, u.id, app)}`, 'cache-control': 'no-store' } }); // กลับเข้าแอป: session ต้องเกิดใน WebView ของแอป ไม่ใช่ในเบราว์เซอร์
-  if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}`, 302);
-  return new Response(null, { status: 302, headers: { location: base + '/chat', 'set-cookie': await sessionCookie(env, u.id, req) } });
+  if (u.totp_on) return Response.redirect(`${base}/login?mfa=${await newToken(env, u.id, 'mfa', 600e3)}${back ? '&next=' + encodeURIComponent(back) : ''}`, 302);
+  return new Response(null, { status: 302, headers: { location: base + (back || '/chat'), 'set-cookie': await sessionCookie(env, u.id, req) } });
 }
 
 // ---------- สร้างรูป (API แบบ OpenAI images) ----------

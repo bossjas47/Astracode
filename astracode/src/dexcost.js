@@ -59,7 +59,7 @@ export async function budgetWatch(env, d, push = sendPush) {
     for (const level of [80, 100]) {
       if (spent * 100 < d.budget * level) break;
       const sent = await env.DB.prepare('INSERT OR IGNORE INTO dex_budget_alerts(dex_id,day,level) VALUES (?,?,?)').bind(d.id, dateKey(start), level).run();
-      if (sent.meta.changes) await push(env, d.user_id, { title: 'OpenDex · Spending', body: level === 80 ? `${d.name} used 80% of today's ฿${d.budget} budget` : `${d.name} reached today's budget; new work waits until midnight`, url: '/dex?view=spending' });
+      if (sent.meta.changes) await push(env, d.user_id, { title: 'OpenDex · Spending', body: level === 80 ? `${d.name} used 80% of today's ฿${d.budget} budget` : `${d.name} reached today's budget; new work waits until midnight`, url: '/dex?view=spending', kind: 'limit' });
     }
   } catch (e) { console.log('dex budget', e.message); } // แจ้งเตือนพลาดต้องไม่ทำให้งานล้ม
 }

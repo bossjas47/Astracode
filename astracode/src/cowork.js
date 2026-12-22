@@ -99,7 +99,7 @@ export async function finishCowork(env, id, res) {
     env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(t.key_id || 0),
   ]);
   await appendEvents(env, id, [{ type: 'end', status: res.status, error: res.error || null, t: Date.now() }]);
-  try { const { sendPush } = await import('./push.js'); await sendPush(env, t.user_id, { title: 'Kyber Cloud ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว') + ' · ' + t.title.slice(0, 40), body: String(res.final || res.error || '').slice(0, 140), url: '/chat?mode=cowork&task=' + id }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
+  try { const { sendPush } = await import('./push.js'); await sendPush(env, t.user_id, { title: 'Kyber Cloud ' + (res.status === 'done' ? 'เสร็จแล้ว' : 'หยุดแล้ว') + ' · ' + t.title.slice(0, 40), body: String(res.final || res.error || '').slice(0, 140), url: '/chat?mode=cowork&task=' + id, kind: 'job_done' }); } catch { /* ไม่ได้เปิดแจ้งเตือน */ }
   await dispatchCowork(env).catch(e => console.log('cowork dispatch', e.message)); // เครื่องว่างหนึ่งเครื่อง: เริ่มงานในคิวต่อ
 }
 

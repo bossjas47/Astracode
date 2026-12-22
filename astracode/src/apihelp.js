@@ -54,7 +54,7 @@ async function once(env, key, ms) {
 }
 async function tell(env, k, title, body, btn, url, email = true) {
   const { sendPush } = await import('./push.js');
-  await Promise.allSettled([sendPush(env, k.id, { title, body, url }), email && mail(env, k.email, 'Kyber: ' + title, mailBox(title, body, btn, siteUrl(env) + url))]);
+  await Promise.allSettled([sendPush(env, k.id, { title, body, url, kind: 'limit' }), email && mail(env, k.email, 'Kyber: ' + title, mailBox(title, body, btn, siteUrl(env) + url))]);
 }
 const level = p => p >= 100 ? 100 : p >= LOW_PCT ? LOW_PCT : 0;
 // ใช้ร่วมกันทั้ง /v1 และแชตเว็บ (key เดียวกัน = ไม่เตือนซ้ำสองทาง) · add = % ที่คำขอนี้เพิ่ม { wk, h4 } → อ่านสถานะหลังหักจริงก่อนเตือน (รอบเพิ่งเริ่มยังไม่มีเวลารีเซ็ตใน st)

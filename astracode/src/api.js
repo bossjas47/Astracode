@@ -114,12 +114,15 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const b = await req.json().catch(() => ({})), cid = +b.chat_id;
       if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
       await ensureRemote(env);
-      const row = await env.DB.prepare('SELECT events,answer,inbox FROM agent_remote WHERE chat_id=?').bind(cid).first();
+      const row = await env.DB.prepare('SELECT events,ask,answer,inbox FROM agent_remote WHERE chat_id=?').bind(cid).first();
       const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }; // แถวเก่าที่ JSON พัง (บั๊กตัดสตริงเดิม) ไม่ทำให้แชตนี้ error ถาวร
       const ev = [...(row ? parse(row.events || '[]', []) : []), ...(Array.isArray(b.events) ? b.events.slice(0, 200) : [])].slice(-300);
       let evJson = JSON.stringify(ev); // เกิน 400KB: ทิ้งเหตุการณ์เก่าสุดทีละชุด (เดิมตัดท้ายสตริง JSON → อ่านกลับไม่ได้)
       while (evJson.length > 400000 && ev.length) { ev.splice(0, Math.max(1, Math.ceil(ev.length / 10))); evJson = JSON.stringify(ev); }
-      await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, b.ask ? JSON.stringify(b.ask).slice(0, 5000) : null, b.running ? 1 : 0, Date.now()).run();
+      const ask = b.ask?.id ? JSON.stringify({ id: +b.ask.id, title: String(b.ask.title || '').slice(0, 300), detail: String(b.ask.detail || '').slice(0, 3000), allowAll: !!b.ask.allowAll }) : null; // ตัดที่ข้อความ ไม่ใช่ที่ JSON (เดิมตัดท้าย JSON ที่ 5,000 ตัว: คำสั่งยาวที่มีขึ้นบรรทัดใหม่มาก ๆ มือถืออ่านไม่ออก เลยไม่เห็นปุ่มอนุญาต)
+      await env.DB.prepare('INSERT OR REPLACE INTO agent_remote (chat_id,user_id,events,ask,answer,inbox,running,updated_at) VALUES (?,?,?,?,NULL,NULL,?,?)').bind(cid, k.id, evJson, ask, b.running ? 1 : 0, Date.now()).run();
+      // คำถามใหม่: บอกแอปมือถือครั้งเดียว · แอปคอมส่งคำถามเดิมซ้ำทุก 3 วินาที และส่งมาอีกครั้งหลังตอบแล้ว จึงจำด้วยเนื้อหา
+      if (ask && row?.ask !== ask && !await limited(env, `askpush:${cid}:${(await sha(ask)).slice(0, 16)}`, 1, 3600e3)) ctx.waitUntil(import('./push.js').then(p => p.pushApp(env, k.id, { kind: 'needs_you', chat_id: cid, url: '/chat?id=' + cid, en: ['Your computer needs your OK', 'The Agent is waiting. Tap to see what it wants to do'], th: ['คอมของคุณรอให้อนุญาต', 'Agent รออยู่ แตะดูว่าจะทำอะไร'] })));
       return out({ answer: row?.answer ? parse(row.answer, null) : null, inbox: row?.inbox ? parse(row.inbox, []) : [] });
     }
     // แอปบนคอม: Agent ทำงานเสร็จ/หยุด → แจ้งเตือนเข้ามือถือ (Web Push ของบัญชีนี้ ทุกเครื่องที่เปิดแจ้งเตือนไว้) · แตะแล้วเปิดแชตนั้น
@@ -128,7 +131,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (await limited(env, 'anotify:' + k.id, 30, 3600e3)) return out({ ok: false, sent: 0 });
       if (cid && !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, k.id).first()) return fail('ไม่พบแชต', 404);
       const { sendPush } = await import('./push.js');
-      const sent = await sendPush(env, k.id, { title: String(b.ok === false ? 'Agent บนคอมหยุดก่อนเสร็จ' : 'Agent บนคอมทำงานเสร็จแล้ว').slice(0, 80), body: String(b.body || '').replace(/\s+/g, ' ').slice(0, 200), url: cid ? '/chat?id=' + cid : '/chat' });
+      const sent = await sendPush(env, k.id, { title: String(b.ok === false ? 'Agent บนคอมหยุดก่อนเสร็จ' : 'Agent บนคอมทำงานเสร็จแล้ว').slice(0, 80), body: String(b.body || '').replace(/\s+/g, ' ').slice(0, 200), url: cid ? '/chat?id=' + cid : '/chat', kind: 'job_done', chat_id: cid || undefined });
       return out({ ok: true, sent });
     }
     // สถิติ Agent ในแอป Desktop (ไม่มีเนื้อหางาน): สำเร็จไหม กี่รอบ ใช้เงินเท่าไร → หลังบ้านเลือกโมเดลเริ่มต้นจากข้อมูลจริง

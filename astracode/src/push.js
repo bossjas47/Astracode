@@ -1,5 +1,5 @@
 // Web Push (RFC 8030/8291/8292): แจ้งเตือนเข้ามือถือแม้ปิดแอป · กุญแจ VAPID สร้างครั้งแรกแล้วเก็บใน settings (ไม่เปิดให้ public อ่าน)
-import { err, json } from './core.js';
+import { err, json, schemaOnce } from './core.js';
 import { getSetting } from './billing.js';
 
 const enc = new TextEncoder();
@@ -9,10 +9,13 @@ const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length
 // บริการ push ของเบราว์เซอร์หลัก (กันส่งคำขอไปที่อื่น/เครือข่ายภายใน)
 const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[\w-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)$/;
 
-async function ensure(env) {
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS fcm_tokens (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(); // แอป Android (WebView ใช้ Web Push ไม่ได้)
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
-}
+// fcm_tokens = แอป Android (WebView ใช้ Web Push ไม่ได้) · app ว่าง = แอปเดิม (mobile/) · app = 2 แอปใหม่ (app/): sess = session ที่ลงทะเบียน, lang = ภาษาในแอป
+const PUSH_TABLES = ['CREATE TABLE IF NOT EXISTS fcm_tokens (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)', 'CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)'],
+  PUSH_COLS = ['fcm_tokens ADD COLUMN app INTEGER', 'fcm_tokens ADD COLUMN sess TEXT', 'fcm_tokens ADD COLUMN lang TEXT'];
+const ensure = env => schemaOnce(env, 'push', JSON.stringify([PUSH_TABLES, PUSH_COLS]), async () => {
+  for (const q of PUSH_TABLES) await env.DB.prepare(q).run();
+  for (const c of PUSH_COLS) await env.DB.prepare('ALTER TABLE ' + c).run().catch(e => { if (!/duplicate column/i.test(e.message)) throw e; });
+});
 async function vapid(env) {
   let jwk = await getSetting(env, 'vapid_jwk');
   if (!jwk) {
@@ -51,26 +54,51 @@ async function fcmAuth(sa) {
   if (!r.access_token) throw new Error('fcm auth: ' + (r.error_description || r.error || 'failed'));
   fcmTok = { email: sa.client_email, token: r.access_token, exp: now + (r.expires_in || 3600) }; return fcmTok.token;
 }
-async function sendFcm(env, userId, msg) {
-  const rows = (await env.DB.prepare('SELECT token FROM fcm_tokens WHERE user_id=?').bind(userId).all()).results; if (!rows.length) return 0;
+// ข้อความหนึ่งอันต่อเครื่อง · แอปเดิม: notification + data.url เหมือนที่เคยส่ง (ระบบแสดงเอง) เพิ่มแค่ชนิดกับเลขแชตใน data
+// แอปใหม่: data ล้วนตามรูปแบบที่ expo-notifications แสดงเอง (NotificationData.kt: title, message, body, channelId, tag) จึงมีปุ่ม แยกช่องตามชนิด และแทนอันเก่าของแชตเดิมได้
+export function fcmMessage({ token, app, lang }, msg) {
+  const [title, body] = msg[lang === 'th' ? 'th' : 'en'] || [msg.title, msg.body], url = String(msg.url || '/'), T = String(title || 'Kyber').slice(0, 80), B = String(body || '').slice(0, 300);
+  const extra = { ...(msg.kind ? { kind: msg.kind } : {}), ...(msg.chat_id ? { chat_id: String(msg.chat_id) } : {}) };
+  if (app !== 2) return { token, notification: { title: T, body: B }, data: { url, ...extra }, android: { priority: 'HIGH' } };
+  return { token, data: { title: T, message: B, body: JSON.stringify({ url, ...extra }), channelId: msg.kind || 'general', ...(msg.kind === 'needs_you' ? { categoryId: 'needs_you' } : {}), ...(msg.chat_id ? { tag: 'chat:' + msg.chat_id } : {}) }, android: { priority: 'HIGH', ttl: '86400s' } };
+}
+async function sendFcm(env, userId, msg, appOnly = false) {
+  // แอปใหม่: ออกจากระบบ หรือถูกยกเลิกจากเครื่องอื่นแล้ว = ไม่ส่ง (โทรศัพท์ที่หายต้องไม่ได้รับแจ้งเตือนต่อ)
+  const rows = (await env.DB.prepare(`SELECT token,app,lang FROM fcm_tokens f WHERE f.user_id=?1 AND (${appOnly ? '' : 'f.app IS NULL OR '}(f.app=2 AND EXISTS (SELECT 1 FROM sessions s WHERE s.token=f.sess AND s.user_id=?1 AND s.expires>?2)))`).bind(userId, Date.now()).all()).results; if (!rows.length) return 0;
   let sa; try { sa = JSON.parse(await getSetting(env, 'fcm_service_account') || ''); } catch { return 0; } if (!sa?.private_key || !sa.project_id) return 0;
   const at = await fcmAuth(sa); let n = 0;
-  await Promise.all(rows.map(async ({ token }) => {
+  await Promise.all(rows.map(async row => {
+    const { token } = row;
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + at, 'content-type': 'application/json' }, signal: AbortSignal.timeout(10e3),
-      body: JSON.stringify({ message: { token, notification: { title: String(msg.title || 'Kyber').slice(0, 80), body: String(msg.body || '').slice(0, 300) }, data: { url: String(msg.url || '/') }, android: { priority: 'HIGH' } } }) }).catch(() => null);
+      body: JSON.stringify({ message: fcmMessage(row, msg) }) }).catch(() => null);
     if (r?.ok) n++; else if (r && [400, 404].includes(r.status) && /UNREGISTERED|INVALID_ARGUMENT/.test(await r.clone().text().catch(() => ''))) await env.DB.prepare('DELETE FROM fcm_tokens WHERE token=?').bind(token).run(); // ถอนแอป/โทเคนหมดอายุ
     else if (r) console.log('fcm', r.status, (await r.text().catch(() => '')).slice(0, 200));
   }));
   return n;
 }
 
+// ---------- แจ้งเฉพาะแอปใหม่ (เว็บและแอปเดิมได้เท่าเดิม) · ไม่ throw ----------
+// msg.en / msg.th = [หัวข้อ, ข้อความ] ตามภาษาในแอป · ไม่ใส่เนื้อหาแชต เพราะขึ้นบนหน้าจอล็อก
+export async function pushApp(env, userId, msg) {
+  try { await ensure(env); return await sendFcm(env, userId, msg, true); } catch (e) { console.log('push app', e.message); return 0; }
+}
+// คำตอบในแชตธรรมดาจบแล้ว (ChatRun เรียก) · สั่งจากแอป: แอปปิดสตรีมเองเมื่อไปอยู่เบื้องหลัง จึงแจ้งเมื่อไม่มีใครอ่านถึงท้าย
+// งานเกิน 15 วินาทีแจ้งเสมอ เผื่อเครื่องหลุดเน็ตแล้วเซิร์ฟเวอร์ยังไม่รู้ (แอปที่เปิดแชตนั้นอยู่ไม่แสดงเอง) · สั่งจากเว็บ: เฉพาะที่ปิดหน้าไปแล้ว และนานเกิน 30 วินาที หรือรอให้กดอนุญาต
+export async function chatNotice(env, J, { ms, failed, seen, ask }) {
+  const cid = J.cid; if (!cid || J.pid || J.eph || J.task || J.sub || J.dex || J.dexPolicy || J.studio) return 0; // งานพวกนี้มีแจ้งเตือนของตัวเอง
+  if (J.u.viaApp ? seen && ms < 15e3 : seen || (!ask && ms < 30e3)) return 0;
+  return pushApp(env, J.u.id, { kind: ask ? 'needs_you' : 'chat_done', chat_id: cid, url: '/chat?id=' + cid, ...(ask ? { en: ['Kyber needs your OK', `${ask}: open the chat to see what it wants to do`], th: ['Kyber รอคุณอนุญาต', `${ask}: เปิดแชตดูว่าจะทำอะไร`] }
+    : failed ? { en: ['The answer did not finish', 'Open the chat to try again'], th: ['คำตอบไม่สำเร็จ', 'เปิดแชตเพื่อลองใหม่'] } : { en: ['Your answer is ready', 'Tap to read it'], th: ['คำตอบเสร็จแล้ว', 'แตะเพื่ออ่าน'] }) });
+}
+
 // ส่งแจ้งเตือนถึงทุกอุปกรณ์ของผู้ใช้ · อุปกรณ์ที่ยกเลิกแล้ว (404/410) ลบทิ้ง · ไม่ throw
+// msg.kind บอกแอปว่าเป็นเรื่องอะไร: chat_done · needs_you (รอผู้ใช้) · job_done (งานจบ ทั้งสำเร็จและไม่สำเร็จ) · limit · ไม่ใส่ = ข่าวและแพลน
 export async function sendPush(env, userId, msg) {
   try {
     await ensure(env);
     const app = await sendFcm(env, userId, msg).catch(e => { console.log('fcm', e.message); return 0; });
     const subs = (await env.DB.prepare('SELECT * FROM push_subs WHERE user_id=?').bind(userId).all()).results; if (!subs.length) return app;
-    const v = await vapid(env), body = JSON.stringify({ title: String(msg.title || 'Kyber').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: msg.url || '/' });
+    const v = await vapid(env), body = JSON.stringify({ title: String(msg.title || 'Kyber').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: msg.url || '/', ...(msg.kind ? { kind: msg.kind } : {}), ...(msg.chat_id ? { chat_id: msg.chat_id } : {}) });
     let n = app;
     await Promise.all(subs.map(async s => {
       const u = new URL(s.endpoint), now = Math.floor(Date.now() / 1000);
@@ -89,10 +117,11 @@ export async function pushApi(req, env, u, path) {
   if (path === '/api/push/key') return json({ key: (await vapid(env)).pub });
   if (path === '/api/push/test' && req.method === 'POST') { const n = await sendPush(env, u.id, { title: 'Kyber', body: 'ทดสอบแจ้งเตือน: ใช้ได้แล้ว', url: '/account' }); return n ? json({ ok: true, n }) : err('ส่งไม่ถึงอุปกรณ์ไหนเลย ลองปิดแล้วเปิดแจ้งเตือนใหม่', 502); }
   if (path === '/api/push/fcm') { // แอป Android ลงทะเบียน/ถอนโทเคนของเครื่อง
-    const tk = String((await req.json().catch(() => ({}))).token || ''); if (!/^[\w:.-]{50,400}$/.test(tk)) return err('token ไม่ถูกต้อง');
+    const b = await req.json().catch(() => ({})), tk = String(b.token || ''); if (!/^[\w:.-]{50,400}$/.test(tk)) return err('token ไม่ถูกต้อง');
     if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
     if (req.method !== 'POST') return err('not found', 404);
-    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at) VALUES (?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id').bind(tk, u.id, Date.now()),
+    // ลงทะเบียนด้วยโทเคนของแอปใหม่ = แอปใหม่ (ติดตั้งทับแอปเดิมแล้วโทเคน FCM มักเป็นตัวเดิม จึงต้องเปลี่ยนแถวเดิมด้วย)
+    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang) VALUES (?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang').bind(tk, u.id, Date.now(), u.viaApp ? 2 : null, u.viaApp ? u.sid : null, u.viaApp ? (b.lang === 'th' ? 'th' : 'en') : null),
       env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token NOT IN (SELECT token FROM fcm_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 10)').bind(u.id, u.id)]); // เก็บไม่เกิน 10 เครื่องต่อคน
     return json({ ok: true });
   }

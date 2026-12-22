@@ -41,6 +41,7 @@ export async function appTicket(env, uid, ch) {
 export async function handoff(req, env, url) {
   const next = safeNext(url.searchParams.get('next')), t = url.searchParams.get('t') || '', v = url.searchParams.get('v') || ''; // v = รหัสลับของแอปมือถือ (ตั๋วจาก appTicket)
   const go = (cookie) => new Response(null, { status: 302, headers: { location: next, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...(cookie ? { 'set-cookie': cookie } : {}) } });
+  const a = url.searchParams.get('a'); if (a) return go(await (await import('./appapi.js')).webCookie(req, env, a)); // ตั๋วเปิดหน้าเว็บในแอปมือถือ 2.0
   if (!/^[a-f0-9]{32,128}$/.test(t)) return go();
   await ensure(env);
   const row = await env.DB.prepare('DELETE FROM handoffs WHERE token=? AND expires>? RETURNING user_id').bind(await sha(v ? t + ':' + await sha(v) : t), Date.now()).first();
