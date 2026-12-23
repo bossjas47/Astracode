@@ -429,6 +429,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     let held = false; const waitHeld = async e => { if (held || !RESERVED_RE.test(e.message) || !await guardOn(env)) return false; held = true; await later(event(env, 'heal', activeModel.id, JSON.stringify({ uid: k.id, kid: k.kid, why: 'held', n: healN })).catch(() => {})); await new Promise(r => setTimeout(r, 3000)); return true; };
     // ต้นทางแน่น: ตัวสำรองเป็นโมเดลเดียวกันคนละช่อง ต้นทุนไม่สูงกว่า และคำถามสั้น (ไม่เสีย prompt cache) → รอรอบแรกรอบเดียวแล้วไปช่องนั้น
     const leave429 = async x => { const f = x.fallback_id && histLen + system.length < 24e3 && allPublic.find(y => y.id === x.fallback_id); return !!f && f.api_model === x.api_model && f.provider === x.provider && f.cost_in <= x.cost_in && f.cost_out <= x.cost_out && !!env[f.key_name] && await guardOn(env); };
+    // ตัวสำรองเป็นรุ่นก่อนของโมเดลเดิม (ช่องและต้นทุนเดียวกัน) และคำถามสั้น: ต้นทางล่มหลังลองครบหนึ่งรอบแล้ว ไปรุ่นก่อนเลย (เดิมวนกับรุ่นที่ล่มอีก 2 รอบ ลูกค้ารอเกือบนาที)
+    const twin = x => { const f = x.fallback_id && histLen + system.length < 24e3 && allPublic.find(y => y.id === x.fallback_id); return !!f && !!env[f.key_name] && ['provider', 'key_name', 'base_url', 'cost_in', 'cost_out'].every(c => f[c] === x[c]); };
     // ข้อความสุดท้ายเมื่อไม่มีตัวไหนตอบได้ [ข้อความไทย, status, type, headers]: คำขอผิด = 400 พร้อมเหตุผล · เงินของเราที่ต้นทางไม่พอ = บอกตรงๆ ว่าเป็นที่เรา ไม่คิดเงิน และไม่ให้โปรแกรมลองซ้ำรัวๆ
     const lastWord = async (msg, clean = true) => { const bad = upstreamBadRequest(badReq || (viaFlex ? '' : msg)); return bad ? [bad, 400, 'invalid_request_error'] : clean && (outOfCredit(msg) || RESERVED_RE.test(msg)) && await guardOn(env) ? ['โมเดลนี้หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่ใช่คำขอของคุณ และไม่คิดเงินคำขอนี้ ลองใหม่ในอีกไม่กี่นาที' + (await canReroute(env) ? 'หรือเลือกโมเดลอื่น' : ''), 503, 'api_error', { 'retry-after': '120', 'x-should-retry': 'false' }] : ['โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error']; };
     if (!isEmb && await modelDown(env, activeModel.id)) { // ตัวตัดวงจร (/v1): ตัวที่ขอล่มอยู่ → ไปตัวสำรองเลย ไม่ต้องรอ error ก่อน
@@ -475,7 +477,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           if (!content && !reasoning && !tcs.size && await waitHeld(e)) { attempt--; continue; }
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
           await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
-          if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
+          if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt < hops && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }
           if (content || reasoning || tcs.size) await finish(usage, 0, 'part'); // ไม่สตรีม: ลูกค้าได้ 502 ไม่ได้ข้อความเลย จึงไม่คิดเงิน (ต้นทุนยังบันทึก) // พังกลางคำตอบ: ผู้ให้บริการคิดเงินส่วนที่ทำไปแล้ว
@@ -545,7 +547,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (/^no response from the model/.test(e.message) && !sentAny) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
             await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
-            if (!sentAny && healN < healMax && healable(e.message, activeModel)) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
+            if (!sentAny && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt < hops && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }
             throw e;
@@ -599,7 +601,7 @@ export const upstreamBadRequest = msg => {
 // Self-Heal (ลองโมเดลเดิมซ้ำ) เฉพาะ error ที่ลองซ้ำแล้วมีโอกาสหาย · 400–404/413/422 และ channel ปิด = ไม่ลองซ้ำ
 // 429 (ต้นทางเต็ม) และไม่ตอบภายในเวลา: ถ้ามีตัวสำรอง ไปตัวสำรองเลย ไม่ต้องรอซ้ำกับตัวเดิม (เดิม Uncen Lite รอได้หลายนาทีก่อนสลับ)
 export const EMPTY_AT_LENGTH = 'upstream returned an empty reply at the length limit';
-export const healable = (msg, mod) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg));
+export const healable = (msg, mod, twin = false) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg)) && !(twin && /upstream 5(00|03|29)\b/.test(msg));
 // เวลาของคำขอ (แยกว่าช้าที่ใคร): body_ms = รับข้อมูลจากลูกค้า · prep_ms = งานของเราหลังได้ข้อมูลครบจนยิงต้นทาง · wait_ms = รอคำแรกจากต้นทางในรอบที่ได้คำตอบ · end_ms = ต้นทางจบแล้ว ลูกค้ายังรอเราอีกเท่าไร
 export const logRow = (lg, status, now = Date.now()) => ({ key_id: lg.kid, user_id: lg.uid, path: lg.path, model: lg.model || null, req_model: lg.req || null, status, tin: lg.tin || 0, tout: lg.tout || 0, tcr: lg.tcr || 0, ttft: lg.ttft || null, charge: lg.charge || 0, units: lg.units || 0, ms: now - lg.t0, err: status >= 400 ? (lg.err || '').slice(0, 200) || null : null, created_at: now, retries: lg.retries || 0, pack_tok: lg.pack_tok || null,
   effort: lg.effort || null, stream: lg.stream, body_ms: lg.body, prep_ms: lg.call ? Math.max(0, lg.call - lg.t0 - (lg.body || 0)) : null, wait_ms: lg.wait, end_ms: lg.end, finish: lg.finish ? String(lg.finish).slice(0, 20) : null, tool_bad: lg.tool_bad });
