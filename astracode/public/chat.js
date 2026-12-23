@@ -304,7 +304,7 @@ async function chatView(id) {
   $('#effort').onchange = e => { localStorage.setItem('effort', e.target.value); modelUI(); };
   $('#mdl').onclick = () => modelSheet('#model');
   k4Bar();
-  $('#eff').onclick = () => effortSheet('#effort', curModel());
+  $('#eff').onclick = e => effortSheet('#effort', curModel(), e.currentTarget);
   $('#plus').onclick = toolSheet; if ($('#k4wave')) $('#k4wave').onclick = () => { if (chat.project || agentOn()) return toast('Voice chat is not available in this mode'); toggleVoice(); }; chatEnvDraw(); if ('ResizeObserver' in window) new ResizeObserver(crowFit).observe($('#f')); // ความกว้างช่องพิมพ์เปลี่ยน (ย่อหน้าต่าง, เปิดแผงข้าง): จัดแถบปุ่มใหม่
   $('#mic')?.addEventListener('click', () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('เบราว์เซอร์นี้ไม่รองรับพิมพ์ด้วยเสียง ลอง Chrome หรือ Safari', 'err');
@@ -568,7 +568,7 @@ function modelUI() {
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
-  $('#eff').innerHTML = `${effBars($('#effort').value)}${(EFFORT_INFO[$('#effort').value] || EFFORT_INFO[''])[0]}${ic('down', 'sm')}`;
+  DOTS.mood($('.empty-pet'), '', $('#effort').value); $('#eff').innerHTML = `${DOTS.mini($('#effort').value)}${effName($('#effort').value)}${ic('down', 'sm')}`;
   const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
@@ -1460,9 +1460,9 @@ function renderAll() {
   queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty"><div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
+    : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
+  if (!chat.msgs.length) DOTS.mount(box); box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length) { const pin = () => { if (box.isConnected && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1546,7 +1546,7 @@ function chatWorkTick() {
   if (len !== CHWORK.len) { CHWORK.len = len; CHWORK.at = now; }
   const sec = Math.floor((now - CHWORK.since) / 1000), quiet = now - CHWORK.at > 2500;
   const what = last?.mcps?.length && quiet ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด';
-  el.hidden = false; el.innerHTML = `<span class="cw-dot"></span><span>${esc(String(what).slice(0, 80))}…</span><span class="muted">${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ</span>`;
+  workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' ? 'think' : 'work');
 }
 setInterval(chatWorkTick, 500);
 function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
