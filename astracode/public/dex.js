@@ -731,17 +731,23 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       + (n > max * .85 ? `<small class="${n > max ? 'over' : ''}" role="status">${num(n)} / ${num(max)}</small>` : '') + (n > max && d && !doc && file >= n ? btn('asdoc', 'clip', L4('แนบเป็นไฟล์แทน', 'Attach it as a file instead'), 'pill') : '');
   }
   const tooLong = (d, n) => L4(`ข้อความยาว ${num(n)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(takes(d)[0])} แบ่งส่ง${takes(d)[1] ? 'หรือแนบเป็นไฟล์' : ''}`, `This message has ${num(n)} characters and ${d.name} takes ${num(takes(d)[0])} at a time. Send it in parts${takes(d)[1] ? ' or attach it as a file' : ''}.`);
-  const unwrap = page => { // PDF ตัดบรรทัดตามหน้ากระดาษ: บรรทัดที่ยาวเกือบเต็มหน้าต่อกับบรรทัดถัดไปเป็นย่อหน้าเดียว
-    const L = page.split('\n').map(s => s.trim()), wide = Math.max(...L.map(l => l.length)) * .75; let out = '';
-    L.forEach((l, i) => { if (!l) { out = out.replace(/\n*$/, '\n\n'); return; } const next = L[i + 1]; out += l + (l.length >= wide && next ? (/[\u0E00-\u0E7F]$/.test(l) && /^[\u0E00-\u0E7F]/.test(next) ? '' : ' ') : '\n'); });
-    return out;
+  const unwrap = items => { // PDF ตัดบรรทัดตามหน้ากระดาษ: ต่อกลับเป็นย่อหน้า · ย่อหน้าใหม่ = เว้นบรรทัดกว้างกว่าปกติ หรือบรรทัดถัดไปย่อเข้า
+    const L = []; let t = '', at = null;
+    for (const x of [...items, { str: '', hasEOL: true }]) { if (!at && x.str?.trim()) at = x.transform; t += x.str || ''; if (x.hasEOL) { if (t.trim()) L.push([t.trim(), at[4], at[5]]); t = ''; at = null; } }
+    const seen = {}; for (const l of L) { const x = Math.round(l[1]); seen[x] = (seen[x] || 0) + 1; }
+    const left = +Object.keys(seen).sort((p, q) => seen[q] - seen[p])[0], gaps = L.slice(1).map((l, i) => L[i][2] - l[2]).filter(g => g > 1).sort((p, q) => p - q), step = gaps[gaps.length >> 2] || 0, wide = Math.max(0, ...L.map(l => l[0].length)) * .75;
+    return L.map(([l, x, y], i) => {
+      const next = L[i + 1]; if (!next) return l + '\n';
+      if (y - next[2] > step * 1.35 || (next[1] - left > 6 && Math.abs(next[1] - x) > 3)) return l + '\n\n';
+      return l + (l.length < wide ? '\n' : /[\u0E00-\u0E7F]$/.test(l) && /^[\u0E00-\u0E7F]/.test(next[0]) ? '' : ' ');
+    }).join('');
   };
   async function readDoc(f) {
     const n = f.name.toLowerCase(), only = () => new Error(L4('ใช้ไฟล์ข้อความ, Word (.docx) หรือ PDF', 'Use a text file, Word (.docx) or PDF.')); let t = '';
     if (f.size > RAW_MAX) throw new Error(L4('ไฟล์ใหญ่เกิน 20 MB', 'The file is larger than 20 MB.'));
     if (n.endsWith('.pdf')) {
       const pdf = await (await pdfLib()).getDocument({ data: await f.arrayBuffer(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true }).promise, pages = [];
-      for (let i = 1; i <= Math.min(pdf.numPages, 400); i++) pages.push(unwrap((await (await pdf.getPage(i)).getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join('')));
+      for (let i = 1; i <= Math.min(pdf.numPages, 400); i++) pages.push(unwrap((await (await pdf.getPage(i)).getTextContent()).items));
       t = pages.join('\n'); if (!t.trim()) throw new Error(L4('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน', 'This PDF is a scan, so there is no text to read.'));
     } else if (n.endsWith('.docx')) {
       await lib('mammoth'); const arrayBuffer = await f.arrayBuffer();
