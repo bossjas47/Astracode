@@ -32,7 +32,7 @@ const nameFor = t => { // ชื่อโปรเจกต์จากบรร
 async function codeHome() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   document.title = 'Kyber Code';
-  const host = codeHost(); host.innerHTML = `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>${ic('code', 'sm')}Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button><button type="button" class="k4-ib" id="csth" aria-label="Switch theme" title="Switch theme"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div><div class="cstart"><div class="cs-in">
+  const host = codeHost(); host.innerHTML = UI1 ? codeHomeV1() : `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>${ic('code', 'sm')}Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button><button type="button" class="k4-ib" id="csth" aria-label="Switch theme" title="Switch theme"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div><div class="cstart"><div class="cs-in">
     <h1 class="cs-h">What will you <em>build?</em></h1>
     <div class="mode-seg sm" role="group" aria-label="Mode"><a href="/chat">${ic('msg', 'sm')}Chat</a><span class="on" aria-current="page">${ic('code', 'sm')}Code</span></div>
     <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
@@ -45,28 +45,28 @@ async function codeHome() {
     <p class="cs-foot"><button type="button" class="repo-chip" id="nrepo"></button> · <button type="button" class="linkish" id="nempty">Start with an empty editor</button> · <button type="button" class="linkish" id="nall">All projects</button></p>
     <section class="cs-rec" id="csrec" hidden><div class="cs-rec-h"><h2>Recent projects</h2><input type="search" id="csq" placeholder="Search projects..." aria-label="Search projects"><button type="button" class="cs-newp" id="csnew">${ic('plus', 'sm')}New project</button></div><div id="csl"></div></section>
   </div></div></div>`;
-  host.querySelector('[data-side]').onclick = () => openSide(); host.querySelector('[data-lim]').onclick = limitSheet;
-  $('#csth').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
+  host.querySelector('[data-side]').onclick = () => openSide(); host.querySelector('[data-lim]').onclick = e => UI1 ? V1.ring(e.currentTarget) : limitSheet();
+  if (!UI1) $('#csth').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
   { // โปรเจกต์ล่าสุดใต้ช่องพิมพ์ (ตาม mockup code-v2): ค้นชื่อได้ · กดแถวเพื่อเปิด
-    const recDraw = ps => { const q = ($('#csq')?.value || '').toLowerCase(), l = ps.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
+    const recDraw = UI1 ? codeCards : ps => { const q = ($('#csq')?.value || '').toLowerCase(), l = ps.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
       $('#csl').innerHTML = l.length ? l.map(p => `<a class="cs-row" href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'cs-row-i')}<span class="cs-row-t"><b>${esc(p.name)}</b><small>${p.files} files${p.shared ? ' · shared with me' : ''}</small></span><time>${when(p.updated_at)}</time></a>`).join('') : '<p class="muted">No projects match</p>'; };
-    api('/projects').then(ps => { if (!$('#csrec') || !ps?.length) return; $('#csrec').hidden = false; recDraw(ps); $('#csq').oninput = () => recDraw(ps); }).catch(() => {});
-    $('#csnew').onclick = () => $('#nempty').click();
+    api('/projects').then(ps => { if (!$('#csrec') || !ps?.length) return; $('#csrec').hidden = false; recDraw(ps); if (!UI1) $('#csq').oninput = () => recDraw(ps); }).catch(() => {});
+    if (!UI1) $('#csnew').onclick = () => $('#nempty').click();
   }
   if (!window.CM && !window.DEMO) setTimeout(() => prefetch('/cm.js'), 1500); // ตัวแก้โค้ดพร้อมก่อนกดส่ง
-  const ta = $('#nt'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 260) + 'px'; };
+  const ta = $('#nt'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(UI1 ? 44 : 0, Math.min(ta.scrollHeight, UI1 ? 188 : 260)) + 'px'; };
   ta.oninput = grow; if (!isPhone()) ta.focus();
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isPhone()) { e.preventDefault(); $('#nf').requestSubmit(); } };
   host.querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { ta.value = b.dataset.idea; grow(); ta.focus(); });
   // โมเดล / ระดับความคิด / เครื่องมือ: ใช้ค่าเดียวกับกล่อง AI ในตัวแก้โค้ด (จำไว้ต่อเครื่อง)
   const curM = () => me.models.find(x => x.id === +$('#nmodel').value) || me.models.find(x => !x.locked) || me.models[0];
   const ui = () => {
-    codeEnvDraw('#npick', null, on => setCloud(on), false);
+    if (!UI1) codeEnvDraw('#npick', null, on => setCloud(on), false); else { if (IDE.cloud && !codeCloudOk()) IDE.cloud = false; $('#npick').innerHTML = V1.pickRow(IDE.cloud ? 'cloud' : 'globe', L4('รันใน', 'Runs in'), esc(IDE.cloud ? ENVS.cloud[1] : L4('เบราว์เซอร์', 'the browser')), 'data-nenv'); }
     const m = curM(), efs = modelEfforts(m);
-    $('#nmdl').innerHTML = mdlHTML(m);
+    if (!UI1) $('#nmdl').innerHTML = mdlHTML(m);
     $('#neff').hidden = !efs.length;
     $('#neffort').value = effortFor(m, $('#neffort').value);
-    effChip($('#neff'), $('#neffort').value);
+    effChip($('#neff'), $('#neffort').value); if (UI1) { const f = V1.pickFace(m, $('#neffort').value); $('#nmdl').innerHTML = f.mdl; $('#neff').innerHTML = f.eff; V1.wake(.7); }
     $('#nflags').innerHTML = ''
       + (IDE.agent ? `<button type="button" class="flag agent-on" data-nf="agent">${ic('sparkles', 'sm')}Agent ON${ic('x', 'sm')}</button>` : '')
       + (_skillsCache ? IDE.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-nf="sk" data-id="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
@@ -77,6 +77,7 @@ async function codeHome() {
   $('#nmodel').onchange = e => { localStorage.setItem('model', e.target.value); ui(); };
   $('#neffort').onchange = e => { localStorage.setItem('effort', e.target.value); ui(); };
   $('#nmdl').onclick = () => modelSheet('#nmodel'); $('#neff').onclick = e => effortSheet('#neffort', curM(), e.currentTarget);
+  if (UI1) { $('#nmdl').onclick = $('#neff').onclick = e => V1.picker('#nmodel', e.currentTarget, { from: $('#nPick'), cover: true, align: 'center', byKey: e.detail === 0 }); $('#npick').onclick = e => { const b = e.target.closest('[data-nenv]'); if (b) V1.menu(b, ['web', ...(codeCloudOk() ? ['cloud'] : []), ...(DESK ? ['pc'] : [])].map(k => [k, ENVS[k][0], ENVS[k][1], ENVS[k][3], k === (IDE.cloud ? 'cloud' : 'web') ? ic('check', 'sm') : '']), (k, a) => { a.close(); if (k === 'pc') openLocal(); else setCloud(k === 'cloud'); }, { w: 320, align: 'center' }); }; codeHomeLight(); }
   const setSkills = ids => { IDE.skills = ids; localStorage.setItem('cskills', JSON.stringify(ids)); ui(); }, setMcps = ids => { IDE.mcps = ids; localStorage.setItem('cmcps', JSON.stringify(ids)); ui(); };
   const setAgent = on => { IDE.agent = on; localStorage.setItem('agent', on ? '1' : '0'); ui(); }, setCloud = on => { IDE.cloud = on; localStorage.setItem('ccloud', on ? '1' : '0'); ui(); };
   $('#nflags').onclick = e => {
@@ -97,7 +98,7 @@ async function codeHome() {
     if (v === 'clone') cloneSheet();
     if (v === 'local') openLocal();
   }));
-  const repoUI = () => { const rp = codeRepo(), b = $('#nrepo'); b.innerHTML = rp ? `${ic('branch', 'sm')}<span>${esc(rp.repo.split('/').pop())} · ${esc(rp.branch || 'main')}</span><i class="rc-x" data-clear title="ไม่ใช้ repo">${ic('x', 'sm')}</i>` : `${ic('branch', 'sm')}<span>เชื่อม GitHub repo</span>`; b.classList.toggle('on', !!rp); };
+  const repoUI = () => { const rp = codeRepo(), b = $('#nrepo'); b.innerHTML = UI1 && !rp ? `${V1.icon('branch', 18)}<b>${L4('ยังไม่ผูก GitHub', 'No GitHub repo')}</b>${V1.icon('down', 16)}` : rp ? `${ic('branch', 'sm')}<span>${esc(rp.repo.split('/').pop())} · ${esc(rp.branch || 'main')}</span><i class="rc-x" data-clear title="ไม่ใช้ repo">${ic('x', 'sm')}</i>` : `${ic('branch', 'sm')}<span>เชื่อม GitHub repo</span>`; b.classList.toggle('on', !!rp); };
   $('#nrepo').onclick = e => { if (e.target.closest('[data-clear]')) { setCodeRepo(null); return repoUI(); } repoPicker(rp => { setCodeRepo(rp); repoUI(); ta.focus(); }); };
   repoUI();
   ui(); if (IDE.skills.length) loadSkills().then(ui).catch(() => {}); if (IDE.mcps.length) loadMcps().then(ui).catch(() => {});
@@ -112,6 +113,20 @@ async function codeHome() {
   };
   $('#nempty').onclick = async e => { e.target.disabled = true; try { await create({ name: 'โปรเจกต์ใหม่', template: 'starter' }); } catch (x) { $('#ne').textContent = x.message; e.target.disabled = false; } };
   $('#nall').onclick = projectsSheet;
+}
+// หน้าเริ่มของ V1: แสงจากช่องพิมพ์ โฮโลแกรมของสิ่งที่จะสร้าง และโปรเจกต์ล่าสุดเป็นการ์ด (id เดิมทุกตัว ตัวจัดการใน codeHome ใช้ร่วมกัน)
+const V1_IDEAS = () => [['web', L4('เว็บร้านกาแฟ มีเมนูกับปุ่มสั่งซื้อ', 'A café site with a menu and an order button')], ['dash', L4('แดชบอร์ดยอดขายจากไฟล์ CSV', 'A sales dashboard from a CSV file')], ['game', L4('เกมงู เล่นบนมือถือด้วยนิ้วเดียว', 'A snake game you play with one thumb')], ['book', L4('หน้าจองคิวร้านตัดผม', 'A booking page for a barber shop')]];
+const codeFig = s => /เกม|งู|game|snake|play/i.test(s) ? 'game' : /แดช|กราฟ|ยอดขาย|สถิติ|dash|chart|stat|csv/i.test(s) ? 'dash' : /จอง|คิว|นัด|ปฏิทิน|book|calendar|schedule/i.test(s) ? 'book' : /เงิน|บัญชี|รายจ่าย|money|budget|invoice/i.test(s) ? 'baht' : /api|bot|script|สคริปต์/i.test(s) ? 'braces' : 'web';
+const codeHomeV1 = () => `<div class="cs-wrap v-cs"><div class="v-field" id="cField" aria-hidden="true"></div><div class="bar cs-bar v-row1"><button class="menu-btn v-isle v-rnd" type="button" data-side aria-label="${L4('เมนู', 'Menu')}">${V1.plate()}${V1.icon('side')}</button><div class="v-isle v-pickc" id="nPick">${V1.plate()}<button type="button" class="cb" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb" id="neff" aria-haspopup="dialog"></button></div><button type="button" class="lim v-isle v-rnd v-ring" data-lim></button></div>
+  <div class="cstart"><div class="cs-in"><canvas class="v-figc" id="cfig" aria-hidden="true"></canvas><h1 class="cs-h"><span>${L4('วันนี้สร้างอะไรดี?', 'What will you build?')}</span></h1><div class="v-where"><span id="npick"></span><button type="button" class="v-pickl" id="nrepo"></button></div><section class="cs-rec" id="csrec" aria-label="${L4('โปรเจกต์ล่าสุด', 'Recent projects')}" hidden><div id="csl" class="v-cards"></div></section><p class="cs-foot"><button type="button" class="v-txt" id="nall">${L4('โปรเจกต์ทั้งหมด', 'All projects')}</button><button type="button" class="v-txt" id="nempty">${L4('เริ่มจากไฟล์ว่าง', 'Start with an empty editor')}</button></p></div></div>
+  <div class="compose"><form class="cbox v-isle v-cap" id="nf">${V1.plate()}<div class="v-top"><div class="err" id="ne"></div><div id="nflags" class="cflags"></div></div><textarea id="nt" rows="1" placeholder="${esc(V1_IDEAS()[0][1])}" aria-label="${L4('สิ่งที่อยากสร้าง', 'What to build')}" maxlength="4000"></textarea><div class="crow"><button type="button" class="cb" id="nplus" aria-label="${L4('เครื่องมือและตัวเลือก', 'Tools and options')}" aria-haspopup="dialog">${V1.icon('plus', 22)}</button><button class="send" id="ngo" aria-label="${L4('เริ่มสร้าง', 'Start building')}">${V1.icon('up')}</button></div>
+    <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form></div></div>`;
+const codeCards = ps => { const box = $('#csl'); box.innerHTML = ps.slice(0, 4).map(p => `<a class="v-pcard" href="/code?p=${p.id}"><canvas data-fig="${codeFig(p.name)}" aria-hidden="true"></canvas><b>${esc(p.name)}</b><small>${p.shared ? L4('แชร์กับฉัน', 'Shared with me') + ' · ' : ''}${V1.since(p.updated_at)}</small></a>`).join(''); box.querySelectorAll('canvas').forEach(c => V1.thumb(c, c.dataset.fig)); };
+function codeHomeLight() {
+  const cv = $('#cfig'), ta = $('#nt'), ideas = V1_IDEAS(); let i = 0; const h = V1.holo(cv, 'web', { y: 92, size: 118, power: .62 });
+  V1.glow($('#cField'), $('#nf'), [$('.v-cs .cs-h span'), $('.v-cs .v-where'), cv], .56);
+  const next = () => { if (!cv.isConnected) return; if (!document.hidden && !ta.value && cv.offsetParent) { i = (i + 1) % ideas.length; h.show(ideas[i][0], 1); ta.placeholder = ideas[i][1]; } setTimeout(next, 4600); }; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(next, 4600);
+  ta.addEventListener('input', () => { const k = codeFig(ta.value); if (ta.value && cv.dataset.k !== k) h.show(cv.dataset.k = k, 1); }); // พิมพ์ถึงอะไร โครงเปลี่ยนตาม
 }
 async function openLocal() { // แอปคอม: โปรเจกต์ใหม่ที่ผูกกับโฟลเดอร์ในเครื่อง ไฟล์ในโฟลเดอร์ขึ้นมาเป็นไฟล์ในโปรเจกต์ · เรียกจากเมนู + และการ์ด "คอมของฉัน"
   try {
@@ -818,7 +833,7 @@ function showRun(on) { const ide = $('.ide'); if (!ide) return; ide.dataset.run 
 function setRight(k) {
   const ide = $('.ide'); if (!ide) return;
   if (k !== 'prev') { try { localStorage.setItem('ideRight', k || 'off'); } catch { /* ไม่มีที่เก็บ */ } }
-  ide.dataset.right = k; $('#tgai')?.setAttribute('aria-pressed', !!k); document.querySelector('.ide-act [data-act="run"]')?.classList.toggle('on', k === 'prev'); remeasure();
+  ide.dataset.right = k; $('#tgai')?.setAttribute('aria-pressed', !!k); if (UI1) ideTab(k === 'prev' ? 'prev' : 'code'); document.querySelector('.ide-act [data-act="run"]')?.classList.toggle('on', k === 'prev'); remeasure();
 }
 // Preview: จอกว้างอยู่ในแผงขวา · มือถืออยู่ในแท็บ Output ของหน้า Preview (ย้าย iframe = โหลดใหม่ จึงรันซ้ำให้)
 function placeOut() {
@@ -831,7 +846,7 @@ function sbPos(st) { // แถบสถานะ: ตำแหน่งเคอ
   const el = $('#sbpos'); if (!el || !st) return; const h = st.selection.main.head, l = st.doc.lineAt(h);
   el.textContent = `Ln ${l.number}, Col ${h - l.from + 1}`; const e = (IDE.active || '').split('.').pop().toLowerCase(); $('#sblang').textContent = IDE.active ? LANGS[e] || e.toUpperCase() : '';
 }
-const setLim = u => { for (const b of document.querySelectorAll('#clim, #sblim')) b.innerHTML = limHTML(u); };
+const setLim = u => { if (UI1) return V1.drawRing(); for (const b of document.querySelectorAll('#clim, #sblim')) b.innerHTML = limHTML(u); };
 // ลิ้นชักไฟล์ (มือถือ): ปุ่มเมนูมุมซ้ายบน / แท็บ "ไฟล์" ด้านล่าง
 function drawer(on) { const ide = $('.ide'); if (!ide) return; ide.dataset.drawer = on ? '1' : ''; $('#burger')?.setAttribute('aria-expanded', !!on); }
 // รูปแบบ AI บนมือถือ (ผู้ใช้เลือกในตั้งค่า): page = หน้าแยก · sheet = แผ่นลอยทับโค้ด · bar = แถบสั่งเร็วใต้โค้ด + แผ่นลอย · split = แบ่งจอบน-ล่าง
@@ -1124,12 +1139,12 @@ const codeEnvRedraw = () => codeEnvDraw('#cpick', '#cenvw', on => { IDE.cloud = 
 function cUI() {
   codeEnvRedraw();
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
-  $('#cmdl').innerHTML = mdlHTML(m);
+  if (!UI1) $('#cmdl').innerHTML = mdlHTML(m);
   const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true, sel: '#cmodel' }); // หน้าโค้ด = งาน Harness เสมอ
   const efs = modelEfforts(m);
   $('#ceff').hidden = !efs.length;
   $('#ceffort').value = effortFor(m, $('#ceffort').value);
-  effChip($('#ceff'), $('#ceffort').value); effChip($('#beff'), $('#ceffort').value);
+  effChip($('#ceff'), $('#ceffort').value); effChip($('#beff'), $('#ceffort').value); if (UI1) { const f = V1.pickFace(m, $('#ceffort').value); $('#cmdl').innerHTML = f.mdl; $('#ceff').innerHTML = f.eff; }
   $('#bmdl').innerHTML = $('#cmdl').innerHTML; $('#beff').hidden = !efs.length; // แถบสั่งเร็วใช้ค่าเดียวกับกล่อง AI
   $('#cflags').innerHTML = ''
     + (/\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือแก้ไฟล์ · ประหยัดลิมิตในงานหลายรอบ">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
@@ -2166,6 +2181,20 @@ async function gitPanel() {
   status();
 }
 
+// หน้าโปรเจกต์ของ V1: แชตอยู่ซ้าย งาน (ผลลัพธ์ / โค้ด) เป็นแผ่นทึบทางขวา · ปุ่มเดิมทุกปุ่ม แค่ย้ายที่ · มือถือยังเป็นทีละหน้าเหมือนเดิม
+function ideTab(v) { document.querySelectorAll('.ide-bar .v-seg [data-iv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.iv === v)); }
+function ideV1() {
+  const ide = $('.ide'), h = ide.querySelector('.ide-ai .ai-h'), pk = Object.assign(document.createElement('div'), { id: 'cPick', className: 'v-isle v-pickc' }), lim = $('#clim'), f = $('#cf');
+  pk.innerHTML = V1.plate(); pk.append($('#cmdl'), $('#ceff')); lim.className = 'lim v-isle v-rnd v-ring'; h.insertAdjacentHTML('afterbegin', `<a class="v-isle v-rnd v-bk" href="/code" aria-label="${L4('กลับไปหน้าโปรเจกต์', 'Back to projects')}">${V1.plate()}${V1.icon('left')}</a>`); h.append(pk, lim);
+  const bk = ide.querySelector('.ide-back'), mo = $('#idemore'); for (const [b, i] of [[bk, 'left'], [mo, 'dots']]) { b.classList.add('v-isle', 'v-rnd'); b.innerHTML = V1.plate() + V1.icon(i); }
+  ide.querySelector('.ide-bar').insertAdjacentHTML('afterbegin', V1.seg('iv', [['prev', L4('ผลลัพธ์', 'Preview')], ['code', L4('โค้ด', 'Code')]], 'code', L4('มุมมอง', 'View')));
+  ide.querySelector('.ide-bar .v-seg').onclick = e => { const k = e.target.closest('[data-iv]')?.dataset.iv; if (k === 'code') $('#pclose').click(); else if (k) { if (IDE.frame) setRight('prev'); else run(); } };
+  f.classList.add('v-isle', 'v-cap'); f.insertAdjacentHTML('afterbegin', V1.plate() + '<div class="v-top"></div>'); const top = f.querySelector('.v-top'); top.append($('#ce'), $('#cmwarn'), $('#cq'), $('#catts'), $('#cflags')); f.append($('#cplus').parentElement); $('#cplus').innerHTML = V1.icon('plus', 22); $('#cgo').innerHTML = V1.icon('up');
+  IDE.rim = V1.rim(f, () => V1.RANK[$('#ceffort')?.value] ?? .3); const nav = ide.querySelector('.ide-nav'); nav.classList.add('v-isle'); nav.insertAdjacentHTML('afterbegin', V1.plate());
+  new ResizeObserver(() => { const d = ide.querySelector('.ide-ai .compose'); if (d) ide.style.setProperty('--v-dock', d.offsetHeight + 'px'); }).observe(ide.querySelector('.ide-ai .compose')); V1.after(); V1.drawRing();
+}
+const ideRing = () => ({ html: `<div class="v-sep"></div><div class="v-lbl">${esc(IDE.name)}</div>${[!$('#cctx').hidden && ['cctx', 'activity', L4('ความจำของแชตนี้', 'Chat memory'), esc($('#cctx').textContent.trim())], ['cnew', 'newchat', L4('แชตใหม่ในโปรเจกต์นี้', 'New chat in this project')], ['chist', 'clock', L4('แชตก่อนหน้า', 'Earlier chats')], ['pubb', 'globe', L4('เผยแพร่เป็นเว็บ', 'Publish as a website')], ['git', 'branch', 'GitHub', IDE.gh ? esc(IDE.gh.branch) : ''], ['idemore', 'dots', L4('อื่น ๆ ของโปรเจกต์', 'More for this project')]].filter(Boolean).map(r => V1.item(...r)).join('')}`, act: v => { V1.close(false); $('#' + v)?.click(); } });
+
 // ---------- หน้าหลักโหมด Code ----------
 async function codeView(id, prompt) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
@@ -2220,6 +2249,7 @@ async function codeView(id, prompt) {
     <footer class="ide-sb"><button type="button" id="sbgit">${ic('branch', 'sm')} ${d.gh ? esc(d.gh.branch) : 'Git'}</button><button type="button" id="sbprob" title="Problems">${ic('alert', 'sm')} <span id="sbprobn">0</span></button><span style="flex:1"></span><span id="sbpos"></span><span id="sblang"></span><button type="button" id="sblim" aria-label="ลิมิตการใช้งาน"></button></footer>
     <nav class="ide-nav">${[['ai', 'sparkles', 'AI'], ['files', 'folder', 'Files'], ['code', 'code', 'Code'], ['run', 'play', 'Preview']].map(([k, i, l]) => `<button data-pane-btn="${k}" class="${k === pane0 ? 'on' : ''}"><span>${ic(i)}</span>${l}</button>`).join('')}</nav></div>`;
 
+  if (UI1) ideV1();
   IDE.view = new CM.EditorView({ parent: $('#editor'), state: CM.EditorState.create({ doc: '' }) });
   const first = has('index.html') ? 'index.html' : [...IDE.files.keys()][0];
   if (first) openFile(first); else refresh();
@@ -2244,7 +2274,7 @@ async function codeView(id, prompt) {
   IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy && !left()) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
   $('#ceffort').value = localStorage.getItem('effort') || ''; $('#ceffort').onchange = e => { localStorage.setItem('effort', e.target.value); cUI(); };
-  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || me.models[0], e.currentTarget); $('#clim').onclick = limitSheet; $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
+  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || me.models[0], e.currentTarget); $('#clim').onclick = () => UI1 ? V1.ring($('#clim'), ideRing) : limitSheet(); $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
   $('#cflags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart') { localStorage.setItem('smart', localStorage.getItem('smart') === '1' ? '0' : '1'); cUI(); return; } if (f === 'cloud') { IDE.cloud = false; localStorage.setItem('ccloud', '0'); cUI(); return; } if (f === 'bgagent') { bgAgentSheet(); return; } if (f === 'agent') { IDE.agent = false; localStorage.setItem('agent', '0'); toast('ปิดโหมด Agent', 'ok'); cUI(); return; } if (f === 'sk') { IDE.skills = IDE.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('cskills', JSON.stringify(IDE.skills)); cUI(); }
     else if (f === 'mc') { IDE.mcps = IDE.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('cmcps', JSON.stringify(IDE.mcps)); cUI(); } else if (f) { setOpt(f, false); cUI(); } };
   setLim(me.usage); lowWarn(me.usage); agWatch().catch(() => {}); Promise.all([loadSkills(), loadMcps()]).then(() => cUI()); cUI();

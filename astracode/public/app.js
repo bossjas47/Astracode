@@ -1620,6 +1620,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-mw
 // ---------- หน้าเลือกโมเดล (UI 2.5 Noir): ค้นหา · มุมมอง แนะนำ/ทั้งหมด/ค่าย · แถวโมเดลพร้อมสถานะจริงและตัวคูณลิมิต ----------
 const PICK_GROUPS = [['code', 'สำหรับงานโค้ดและ Agent'], ['general', 'ใช้ประจำวัน'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสารและรูป'], ['math', 'คณิตและตรรกะ'], ['image', 'สร้างรูป']];
 function modelSheet(which) {
+  if (UI1) { const b = $({ '#model': '#mdl', '#nmodel': '#nmdl', '#cmodel': '#cmdl' }[which]); return V1.picker(which, b?.offsetParent ? b : document.activeElement, { from: b?.closest('.v-pickc'), cover: !!b?.offsetParent, align: 'center' }); }
   const cur = $(which).value, auto = $(which).querySelector('option[value="auto"]');
   const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เครดิต ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
   const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">×${m.multiplier}</span>`; };
@@ -1666,6 +1667,7 @@ function modelSheet(which) {
 const EFFORT_SHORT = { xhigh: 'X-High' }, effName = v => (EFFORT_INFO[v] || EFFORT_INFO[''])[0];
 const effChip = (b, v) => { b.innerHTML = `${DOTS.mini(v)}<span class="effn">${effName(v)}</span>${ic('down', 'sm')}`; b.title = 'Effort: ' + effName(v); b.setAttribute('aria-label', b.title); }; // ปุ่มเลือกระดับ · ที่แคบเหลือแค่จุดไฟ (.effn ซ่อนใน CSS) ชื่อยังอยู่ในป้าย
 function effortSheet(sel, m, at) {
+  if (UI1 && at) return V1.picker({ '#effort': '#model', '#neffort': '#nmodel', '#ceffort': '#cmodel' }[sel], at, { from: at.closest('.v-pickc'), cover: true, align: 'center' });
   const list = modelEfforts(m), s = $(sel); if (!list.length || !s) return;
   const sp = L4('ความเร็ว', 'Speed'), us = L4('ใช้ลิมิต', 'Limit use');
   let v = list.includes(s.value) ? s.value : list[0], happy = 0;

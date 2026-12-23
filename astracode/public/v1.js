@@ -470,7 +470,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
   });
 
   // ── หน้าแชต ──
-  let F = null, R = null, scn = '';
+  let F = null, R = null, G = null, R2 = null, scn = '';
   const dockBox = () => { const f = q('#f'), r = f.getBoundingClientRect(), t = q('#vTop')?.offsetHeight || 0; return { x: r.x, y: r.y + t, width: r.width, height: Math.max(30, r.height - t) }; };
   const power = () => { const v = q('#effort')?.value, m = typeof curModel === 'function' && q('#model') ? curModel() : null; return m && modelEfforts(m).length ? RANK[v] ?? .3 : .2; };
   function chatUI() { // เรียกจาก chatView หลังวาดโครงเดิมเสร็จ: ย้ายปุ่มเดิมเข้าที่ใหม่ ตัวจัดการเดิมยังติดอยู่กับปุ่ม
@@ -523,18 +523,31 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     else { if (was === 'new' && !calm.matches) { F.to(0, 1); setTimeout(() => { if (scn === 'talk') Glass.mood('calm'); }, 640); } else { F.to(0, .01); field.classList.add('off'); Glass.mood('calm'); } }
     R?.size(); under();
   }
-  const work = b => R?.work(b), theme = () => { F?.theme(); R?.wake(); };
+  const work = b => R?.work(b), theme = () => { F?.theme(); G?.theme(); R?.wake(); R2?.wake(); };
+  function pane(m) { // สลับ Chat / Code / Cloud ในหน้าเดียว: แสงของแชตดับเมื่อหน้าแชตซ่อนอยู่
+    const c = q('.chat.view'); if (!c) return; c.dataset.mode = m; if (m === 'chat') { G = null; if (F && scn) { scn = ''; scene(); } return; }
+    if (F) { F.to(0, .01); q('#vField')?.classList.add('off'); } if (!G) Glass.mood('calm');
+  }
+  // แสงที่ขอบช่องพิมพ์ของหน้าอื่น (Code, Cloud): เรียกครั้งเดียวหลังวาดฟอร์ม แล้วสั่ง .work(กำลังทำงาน)
+  function rim(form, pw = () => .5) { form.insertAdjacentHTML('afterbegin', '<canvas class="v-rim" aria-hidden="true"></canvas>'); return R2 = rimLight(q('.v-rim', form), form, { look: FIELD, power: pw, left, on: () => form.isConnected }); }
+  // ภาพย่อของงานที่ยังไม่มีภาพ: โครงเดียวกับโฮโลแกรม วาดนิ่งด้วยจุดไฟ
+  function thumb(cv, k = 'web') {
+    const W = cv.clientWidth || 140, H = cv.clientHeight || 88, d = Math.min(3, devicePixelRatio || 1), g = cv.getContext('2d'), l = LOOK(), u = H * .74 / 32, x0 = (W - 32 * u) / 2, y0 = H * .13; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+    for (const [x, y, w, h] of FIG[k] || FIG.web) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const t = clamp(1 - (i + j) / 64 + (hash(i, j) - .5) * .3); g.fillStyle = rgba(ramp(l.stops, .16 + t * .78), 1); g.fillRect(x0 + i * u, y0 + j * u, u * .8, u * .8); }
+  }
+  const since = t => { const m = Math.max(0, (Date.now() - t) / 6e4), n = Math.floor(m / 1440); return m < 2 ? T('เมื่อกี้', 'Just now') : m < 60 ? T(`${Math.round(m)} นาทีก่อน`, `${Math.round(m)} min ago`) : m < 1440 ? T(`${Math.round(m / 60)} ชม. ก่อน`, `${Math.round(m / 60)} h ago`) : n < 2 ? T('เมื่อวาน', 'Yesterday') : n < 7 ? T(`${n} วันก่อน`, `${n} days ago`) : new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(n > 300 ? { year: 'numeric' } : {}) }); };
+  const pickRow = (icon, label, value, attr = '') => `<button type="button" class="v-pickl" ${attr} aria-haspopup="menu">${vi(icon, 18)}<span>${label ? label + ' ' : ''}<b>${value}</b></span>${vi('down', 16)}</button>`;
   // โลโก้และข้อความในแคปซูลบน
   const pickFace = (m, lvl) => { const on = typeof laneOf === 'function' && m?.id !== 'auto' ? laneOf(m) : ''; return { mdl: `${vlogo(m?.id === 'auto' ? 'auto' : m?.name)}<span class="nm">${esc(m?.id === 'auto' ? T('อัตโนมัติ', 'Auto') : wide() ? m?.name || '' : short(m?.name || ''))}</span>`, eff: `${on ? vi(on === 'fast' ? 'bolt' : 'open', 17) : ''}${chip9(RANK[lvl] ?? 0)}<span class="effn">${effName(lvl)}</span>` }; };
 
   // ── ทุกหน้า ──
   function after() { // หน้าวาดใหม่: เริ่มดูแผ่นแก้วใหม่ และบอกโครงว่ามีแถบซ้ายหรือแคปซูลบนไหม
-    if (!document.body) return; const n = q('.v-nav'), h = q('.v-head'); app?.classList.toggle('v-in', !!n); app?.classList.toggle('v-out', !n && !!h); qa('.v-ring:empty').length && me && qa('.v-ring:empty').forEach(b => { b.innerHTML = PLATE() + ringHTML(); b.classList.toggle('low', left() <= .2); b.setAttribute('aria-label', T(`ลิมิตเหลือ ${pct(left())}`, `Limit left ${pct(left())}`)); }); Glass.start(); if (!q('.chat.view')) { F = R = null; scn = ''; Glass.mood('calm'); }
+    if (!document.body) return; const n = q('.v-nav'), h = q('.v-head'); app?.classList.toggle('v-in', !!n); app?.classList.toggle('v-out', !n && !!h); qa('.v-ring:empty').length && me && qa('.v-ring:empty').forEach(b => { b.innerHTML = PLATE() + ringHTML(); b.classList.toggle('low', left() <= .2); b.setAttribute('aria-label', T(`ลิมิตเหลือ ${pct(left())}`, `Limit left ${pct(left())}`)); }); Glass.start(); if (!q('.chat.view')) { F = R = G = R2 = null; scn = ''; Glass.mood('calm'); }
   }
   // แสงของหน้าอื่น (หน้าแรก เข้าสู่ระบบ): host = กล่องที่มี canvas 2 ใบ · src = ชิ้นที่แสงออกมา · quiet = ข้อความที่ต้องเว้นไฟ
   function glow(host, src, quiet = [], pow = .5) {
     host.innerHTML = '<canvas></canvas><canvas></canvas>'; const box = (r, rad, m) => { const s = host.getBoundingClientRect(); return { x: r.x - s.x, y: r.y - s.y, w: r.width, h: r.height, r: rad, ...m }; };
-    const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); F = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); return f;
+    const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); G = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); return f;
   }
   // โลโก้โฮโลแกรมในหน้าอื่น
   const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, y: o.y ?? 90, size: o.size ?? 120 }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
@@ -543,5 +556,5 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
   document.addEventListener('visibilitychange', () => { if (!document.hidden) R?.wake(); });
   addEventListener('DOMContentLoaded', () => { Glass.start(); tier(); }); tier();
   let rw = innerWidth; addEventListener('resize', () => { if ((rw >= 900) !== wide() && q('#mdl') && typeof modelUI === 'function') modelUI(); rw = innerWidth; });
-  return { on: true, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, after, glow, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => F?.wake(v), get wide() { return wide(); }, RANK };
+  return { on: true, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, thumb, since, pickRow, after, glow, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
 })();

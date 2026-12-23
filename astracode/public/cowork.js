@@ -46,6 +46,7 @@ async function coworkView(id) {
       <details open id="cwused"><summary>การใช้ในแชตนี้</summary><div id="cwuse"></div></details>
       <details open><summary>Context</summary><div id="cwctx"></div></details>
     </aside></div>`;
+  if (UI1) cwV1();
   $('#cwmenu').onclick = () => openSide?.();
   $('#cwpane').onclick = () => { // จอกว้าง: ซ่อน/เปิดแถบขวา (จำค่าไว้) · จอแคบ: แผ่นเลื่อนขึ้นแบบเดิม
     if (!matchMedia('(min-width: 901px)').matches) return $('#cwside').classList.toggle('open');
@@ -68,6 +69,11 @@ async function coworkView(id) {
   if (!CW.id) return cwHello();
   if (CW.local) { const L = cwLocalTasks().find(x => x.id === CW.id); if (!L) return cwHello(); CW.ev = L.events || []; CW.files = L.files || []; CW.title = L.title; CW.status = L.status === 'running' ? 'error' : L.status; cwPaint(); return; }
   await cwFetch(true);
+}
+function cwV1() { // หน้าตา V1: แถวบนเป็นปุ่มแก้วแยกชิ้น ช่องพิมพ์เป็นแคปซูล (ปุ่มเดิมทุกปุ่ม)
+  for (const [id, i] of [['#cwmenu', 'side'], ['#cwsched', 'clock'], ['#cwpane', 'layers']]) { const b = $(id); if (!b) continue; b.classList.add('v-isle', 'v-rnd'); b.innerHTML = V1.plate() + V1.icon(i); }
+  const m = $('#cwmod'), f = $('#cwform'); if (m) { m.classList.add('v-isle'); m.insertAdjacentHTML('afterbegin', V1.plate()); }
+  f.classList.add('v-isle', 'v-cap'); f.insertAdjacentHTML('afterbegin', V1.plate() + '<div class="v-top"></div>'); f.querySelector('.v-top').append($('#cwchips')); $('#cwatt').innerHTML = V1.icon('plus', 22); V1.rim(f); V1.after();
 }
 function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: ชวนเพิ่ม Add-on (หรืออัปเกรด) · ซื้อเสร็จเปิดหน้าเริ่มงานต่อทันที
   $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Plus ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;

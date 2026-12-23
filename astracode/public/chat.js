@@ -60,7 +60,7 @@ let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
 // จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
 function sideOff(on) { app.querySelector('.chat')?.classList.toggle('side-off', on); try { on ? localStorage.setItem('sideOff', '1') : localStorage.removeItem('sideOff'); } catch {} }
-function openSide() { const side = $('#side'); if (matchMedia(UI1 ? '(min-width: 900px)' : '(min-width: 761px)').matches) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
+function openSide() { const side = $('#side'); if (matchMedia(UI1 ? '(min-width: 900px)' : '(min-width: 761px)').matches && !(UI1 && $('#cmain:not([hidden]) .ide'))) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
 function closeSide() { $('#side')?.classList.remove('open'); document.querySelector('.chat > .shade')?.remove(); }
 // path = ที่อยู่ที่จะเปิด (เช่น /code?p=3) · ไม่ใส่ = กลับไปหน้าที่เปิดค้างไว้ของโหมดนั้น · pop = มาจากปุ่มย้อนกลับ (ไม่เพิ่มประวัติ)
 async function switchMode(mode, path, pop) {
@@ -73,6 +73,7 @@ async function switchMode(mode, path, pop) {
   $('#paneChat').hidden = mode === 'code'; $('#paneCode').hidden = mode !== 'code';
   app.querySelector('.chat > .main').hidden = mode !== 'chat'; host.hidden = mode !== 'code'; $('#cwmain').hidden = mode !== 'cowork';
   if (mode !== 'chat') $('#canvas').hidden = true;
+  if (UI1) V1.pane(mode);
   if (mode === 'cowork') { // แชตที่ทำงานบน Kyber Cloud: งานที่ AI ทำเองจนจบ · แถบข้างใช้ของ Chat (cowork.js โหลดเมื่อเปิดครั้งแรก)
     const target = path || '/chat?mode=cowork'; if (!pop && target !== location.pathname + location.search) setUrl(target);
     try { await loadCowork(); } catch (x) { $('#cwmain').innerHTML = `<div class="cs-load"><p class="muted">${esc(x.message)}</p></div>`; return; }
@@ -502,7 +503,7 @@ function mpill(m) {
   el.onclick = () => $('#mdl')?.click();
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
-document.addEventListener('kyber:mst', () => modelUI());
+document.addEventListener('kyber:mst', () => { if ($('#eff')) modelUI(); });
 document.addEventListener('click', e => document.querySelectorAll('details.amore[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.amenu button')) d.open = false; })); // เมนู ⋯ ใต้คำตอบ: แตะข้างนอกหรือเลือกแล้ว = ปิด
 document.addEventListener('toggle', e => { const d = e.target; if (d.classList?.contains('amore') && d.open) d.classList.toggle('dn', d.getBoundingClientRect().top < 300); }, true); // ใกล้ขอบบน = เปิดลงล่าง // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
 // ---------- ที่ทำงานของ AI: เลือกได้ตอนเริ่ม session เท่านั้น (การ์ด 3 ใบเหนือช่องพิมพ์) · ส่งข้อความแรกแล้วล็อกเป็นป้ายบนแถบบน ----------
