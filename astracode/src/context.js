@@ -3,6 +3,7 @@ import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estT
 import { familyHint, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
 import { isClaudeEco } from './credits.js';
+import { CREDIT_SQL } from './supply.js';
 
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
 
@@ -89,7 +90,6 @@ export async function estimateApi(req, env, u) {
 }
 
 // คุณภาพจริงต่อโมเดล (7 วัน): เสถียรแค่ไหน (คำขอสำเร็จ ÷ ทั้งหมด) และกินลิมิตต่อข้อความกี่เท่าของตัวที่ประหยัดสุด · แสดงในหน้าเลือกโมเดล · cache 1 ชม.
-export const MST_SKIP = "AND detail NOT LIKE '%upstream 402%' AND detail NOT LIKE '%upstream 400%' AND detail NOT LIKE '%insufficient_credit%' AND detail NOT LIKE 'health check%'";
 export async function modelStatsApi(env, cache = globalThis.caches?.default) {
   const key = new Request('https://cache.local/model-stats-v3');
   const hit = cache && await cache.match(key).catch(() => null); if (hit) return hit;
@@ -98,8 +98,8 @@ export async function modelStatsApi(env, cache = globalThis.caches?.default) {
   const [use, errs, ev] = await Promise.all([
     // สำเร็จ = ทุกคำตอบที่บันทึกต้นทุน (แพลน/Wallet/แพ็ก) ไม่ใช่เฉพาะที่หักลิมิต · AVG(units) เฉพาะแถวที่หักลิมิต (ใช้บอก "ลิมิตกี่เท่า")
     env.DB.prepare("SELECT model_id id, COUNT(*) n, AVG(CASE WHEN units>0 THEN units END) u FROM usage WHERE created_at>? AND COALESCE(src,'') NOT IN ('system','image') AND COALESCE(flag,'')<>'bill-out' GROUP BY model_id").bind(since).all(),
-    // ไม่นับ error ที่ไม่ใช่ความไม่เสถียรของโมเดล: เครดิตบัญชีเราที่ผู้ให้บริการหมด (402) · คำขอผิดรูปแบบจากโปรแกรมลูกค้า (400) · health check ของระบบ
-    env.DB.prepare(`SELECT model_id id, COUNT(*) n FROM events WHERE kind='error' AND created_at>? AND model_id IS NOT NULL ${MST_SKIP} GROUP BY model_id`).bind(since).all(),
+    // ไม่นับ error ที่ไม่ใช่ความไม่เสถียรของโมเดล: เงินของเราที่ผู้ให้บริการหมด (402 หรือ 403 แล้วแต่เจ้า · กฎเดียวกับ supply.js) · คำขอผิดรูปแบบจากโปรแกรมลูกค้า (400) · health check ของระบบ
+    env.DB.prepare(`SELECT e.model_id id, COUNT(*) n FROM events e WHERE e.kind='error' AND e.created_at>? AND e.model_id IS NOT NULL AND e.detail NOT LIKE '%upstream 400%' AND e.detail NOT LIKE '%while other requests%' AND e.detail NOT LIKE 'health check%' AND NOT (${CREDIT_SQL}) GROUP BY e.model_id`).bind(since).all(),
     env.DB.prepare('SELECT data FROM eval_runs ORDER BY at DESC LIMIT 1').first().catch(() => null)]);
   const e = new Map(errs.results.map(r => [r.id, r.n]));
   let evalBy = {}; try { for (const r of JSON.parse(ev?.data || '{}').by || []) if (r.model) evalBy[r.model] = r.pass ?? r.rate; } catch { /* ไม่มีผลทดสอบ */ }
