@@ -491,6 +491,30 @@ const FLOWS = [
     const put = calls.find(c => c.m === 'PUT' && c.p === '/api/projects/1/file');
     return [!errs.length || errs.join(' | '), !!put || 'no save request', /<p>ok<\/p>/.test(put?.body || '') || 'typed text not saved'];
   }],
+  ['Code: switching project while the AI answers, checks its work or has messages queued carries nothing over into the next project', async () => {
+    const ans = 'แก้หัวข้อแล้ว\n```html path=index.html\n<h1>changed</h1>\n```', prj = (id, t) => ({ id, name: 'P' + id, instructions: '', gh: null, files: [{ path: 'index.html', content: `<h1>${t}</h1>` }] });
+    const { page, errs, calls } = await open('/code?p=1', { '/api/projects/1': prj(1, 'one'), '/api/projects/2': prj(2, 'two'), '/api/projects/null/import': { _status: 404, error: 'not found' },
+      init: () => { const real = window.fetch, enc = new TextEncoder(); window.__s = []; window.__stops = 0; // สตรีมที่เทสต์คุมจังหวะเอง
+        window.fetch = (u, o) => { if (String(u) !== '/api/chat') return real(u, o); const b = JSON.parse(o.body); if (b.stop) { window.__stops++; return Promise.resolve(new Response('{}')); }
+          let c; const body = new ReadableStream({ start: x => { c = x; } }); o.signal?.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch { /* จบแล้ว */ } });
+          window.__s.push({ b, send: d => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\n\n')); } catch { /* หน้าเว็บเลิกฟังแล้ว */ } } }); return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })); }; } });
+    const say = t => page.evaluate(t => { document.querySelector('#ct').value = t; codeSend(); }, t), send = d => page.evaluate(d => __s.at(-1).send(d), d), to = async (u, ms = 900) => { await page.evaluate(u => switchMode('code', u), u); await page.waitForTimeout(ms); };
+    const ask = async (t, chat, a) => { const n = await page.evaluate(() => __s.length); await say(t); await page.waitForFunction(n => __s.length > n, n, { timeout: 4000 }); await send({ chat_id: chat }); await send({ t: a }); await page.waitForTimeout(250); }, turns = () => page.evaluate(() => __s.map(x => x.b.project_id + ':' + x.b.text.split('\n')[0])), done = mid => send({ done: true, mid, pct4h: 1, pctWeek: 1 });
+    await ask('แก้หัวข้อ', 7, ans); await say('แล้วเปลี่ยนสีด้วย'); await to('/code?p=2'); // ยังตอบไม่จบ และมีข้อความรอคิว
+    const two = await page.evaluate(() => ({ pid: IDE.pid, chat: IDE.chatId, file: IDE.files.get('index.html'), stops: __stops })), sent = calls.filter(c => c.m === 'POST' && /^\/api\/projects\/(null|2)\/import$/.test(c.p)).length;
+    await ask('โปรเจกต์สองมีอะไรบ้าง', 8, 'มีไฟล์เดียว'); await done(90); await page.waitForTimeout(900); const q = await turns();
+    await to('/code?p=1'); const kept = await page.evaluate(() => document.querySelector('#ct').value); await ask('แก้หัวข้อ', 7, ans); await done(99); await page.waitForTimeout(500); const one = await page.evaluate(() => IDE.files.get('index.html')); await to('/code?p=2', 5000); const after = await turns(); // กำลังรันและจับภาพผลงานของตัวเองอยู่
+    await to('/code?p=1'); await ask('แก้หัวข้อ', 7, 'กำลังทำ'); await to('/code', 700);
+    return [!errs.length || errs.join(' | '), two.pid === 2 && two.chat === null && two.file === '<h1>two</h1>' && two.stops === 1 || 'next project: ' + JSON.stringify(two), sent === 0 || 'files sent to the wrong place', q.length === 2 || 'the queued message went on in the next project: ' + JSON.stringify(q),
+      kept === 'แล้วเปลี่ยนสีด้วย' || 'the unsent message was lost: ' + kept, /changed/.test(one) || 'the edit did not reach its own project: ' + one, after.length === 3 || 'the self-check went on in the next project: ' + JSON.stringify(after)];
+  }],
+  ['Code in the desktop app: choosing "my computer" on the start page links a folder and opens it as a project', async () => {
+    const init = () => { const log = window.__desk = []; window.astraDesktop = { notify: async () => false, fs: { linked: async () => null, link: async k => { log.push(k); return { name: 'ร้านกาแฟ', path: 'C:/shop' }; }, watch: () => {}, list: async () => [] }, mcp: { tools: async () => [] }, screen: { state: async () => false } }; };
+    const { page, errs, calls } = await open('/code', { init, '/api/projects': q => q.method() === 'POST' ? { id: 5 } : [], '/api/projects/5': { id: 5, name: 'ร้านกาแฟ', instructions: '', gh: null, files: [] } });
+    await page.locator('#npick .env-chip').click({ timeout: 4000 }); await page.waitForTimeout(400); await page.locator('.env-list [data-env=pc]').click({ timeout: 4000 }); await page.waitForTimeout(1200);
+    const log = await page.evaluate(() => window.__desk), name = calls.find(c => c.m === 'PUT' && c.p === '/api/projects/5')?.body || '';
+    return [!errs.length || errs.join(' | '), log[0] === 'p:5' || 'no folder asked for: ' + JSON.stringify(log), /ร้านกาแฟ/.test(name) || 'project not named after the folder', /p=5/.test(page.url()) || page.url()];
+  }],
   ['Code editor shows syntax problems under the editor and tapping one jumps to the line', async () => {
     const { page, errs } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'app.js', content: 'const a = 1\nfunction f( {\n}\n' }, { path: 'index.html', content: '<h1>x</h1>' }] } });
     await page.evaluate(() => { setPane('code'); openFile('app.js'); }); await page.waitForTimeout(1200);
