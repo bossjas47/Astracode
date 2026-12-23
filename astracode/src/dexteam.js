@@ -114,11 +114,11 @@ export async function teamPage(env, token) {
   if (row) {
     const team = JSON.parse(row.snapshot), ids = team.map(d => +d.model || 0);
     const models = (await env.DB.prepare(`SELECT id,name FROM models WHERE id IN (${ids.map(() => '?')})`).bind(...ids).all()).results;
-    body = team.map(d => `<article class="card"><div class="row"><span class="mark" style="--tone:${esc(d.color)}"><img class="bot" alt="" src="/img/dex/${esc(d.glyph)}.webp"></span><b>${esc(d.name)}</b></div>
+    body = team.map(d => `<article class="card"><div class="row"><span class="mark" data-face="${esc(d.glyph)}" data-tone="${esc(d.color)}"></span><b>${esc(d.name)}</b></div>
       <p>${esc(d.goal)}</p><small>${esc(models.find(m => m.id === +d.model)?.name || (d.model === 'auto' ? 'Auto' : 'Unavailable model'))} · Effort ${esc(d.extra.effort || 'default')} · Helpers ${d.extra.subagents}</small></article>`).join('')
       + '<p>Copies start paused. Review their instructions and add your own watch targets before resuming.</p><button class="primary">Copy this team</button><p role="alert"></p>';
   }
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>${title} · OpenDex</title>
-    <body><main class="preview"><strong>Kyber · OpenDex</strong><h1>${title}</h1>${body}</main><script src="/dex.js"></script></body></html>`,
+    <body><main class="preview"><strong>Kyber · OpenDex</strong><h1>${title}</h1>${body}</main><script src="/dots.js"></script><script src="/dex.js"></script></body></html>`,
   { status: row ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

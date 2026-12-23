@@ -258,6 +258,15 @@ const thinkText = s => esc(s).replace(/`([^`\n]{1,120})`/g, '<code>$1</code>').r
 const thinkHTML = (m, i = 1, n = 1) => m.thinking ? `<details class="think${m.streaming && !m.content ? ' live' : ''}"><summary>${ic('sparkles', 'sm think-ic')}<span class="think-s">${thinkLabel(m, i, n)}</span>${ic('down', 'sm chev')}</summary><div class="think-b">${thinkText(m.thinking)}</div></details>` : '';
 // นับวินาทีสดของกล่องที่กำลังคิด (ทุกกล่องในหน้า)
 if (typeof document !== 'undefined' && !window.__thinkTick) window.__thinkTick = setInterval(() => { for (const e of document.querySelectorAll('.think-t[data-t0]')) e.textContent = Math.max(0, Math.round((Date.now() - +e.dataset.t0) / 1000)) + ' วิ'; }, 1000);
+// บรรทัด "AI กำลังทำงาน" เหนือช่องพิมพ์ (แชต, Code): แถบไฟ + ข้อความ + เวลา · pet = อารมณ์ของมาสคอต (มีเฉพาะในแชต)
+// วาดครั้งเดียวแล้วเปลี่ยนเฉพาะข้อความ เพราะถูกเรียกทุกครึ่งวินาทีและภาพต้องขยับต่อเนื่อง
+function workLine(el, text, sec, level, pet) {
+  if (!el.firstElementChild) { el.innerHTML = `${pet ? DOTS.petHTML('cw-pet', pet, level) : ''}${DOTS.stripHTML(level)}<span class="cw-w"></span><span class="muted"></span>`; DOTS.mount(el); }
+  const [strip, pc] = [el.querySelector('.dstrip'), el.querySelector('.cw-pet')], w = el.querySelector('.cw-w'), t = el.lastElementChild;
+  if (strip.dataset.v !== level) DOTS.mood(strip, '', level); if (pc && (pc.dataset.m !== pet || pc.dataset.v !== level)) DOTS.mood(pc, pet, level);
+  if (el.dataset.w !== text) { el.dataset.w = text; w.textContent = text; }
+  t.textContent = `${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ`; el.hidden = false;
+}
 // กล่องตัวเลือกจากบล็อก ```ask ที่ parseAsk() แยกออกมา
 // ตัวเลือกของการ์ดคำถาม: "ชื่อ (Recommended) — คำอธิบาย" → [ชื่อ, คำอธิบาย, แนะนำไหม]
 function askOpt(o) {
@@ -1163,40 +1172,45 @@ const curSub = () => { const s = me?.subs; if (!s || s.length < 2) return null; 
 const mdlHTML = m => { const lg = m ? vendorLogo(m.name, 'xs') : '', n = m?.name || 'เลือกโมเดล', sh = lg ? n.replace(/^\S+\s+(?=\S)/, '') : n; return `${lg}<span class="mn-f">${esc(n)}</span><span class="mn-s" aria-hidden="true">${esc(sh)}</span>${ic('down', 'sm')}`; };
 const limHTML = u0 => { const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
 const limHTML0 = (u, p) => { return `<span class="lim-k">Limit</span><i class="lmini ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" style="--p:${Math.min(100, p)}"><b></b></i>${Math.round(p)}%${me?.reset_credits > 0 ? '<i class="gdot" title="มีสิทธิ์รีเซ็ตลิมิต"></i>' : ''}`; };
-const EFFORT_INFO = {
-  '': ['Instant', 'ตอบทันที ไม่คิดก่อน · เร็วและประหยัดลิมิตที่สุด'],
-  minimal: ['Minimal', 'คิดเล็กน้อย · เร็วมาก ใช้ลิมิตเพิ่มนิดเดียว'],
-  low: ['Low', 'คิดสั้นๆ ก่อนตอบ · เหมาะกับงานทั่วไป'],
-  medium: ['Medium', 'คิดปานกลาง · สมดุลระหว่างความเร็วและความแม่นยำ'],
-  high: ['High', 'คิดละเอียด · โจทย์ยาก โค้ด คณิต'],
-  xhigh: ['Extra High', 'คิดลึกพิเศษ · งานซับซ้อนสูง (OpenAI / GPT)'],
-  max: ['Max', 'คิดเต็มที่ · ช้าสุด ใช้ลิมิตมากสุด'],
-  on: ['Thinking', 'เปิดโหมดคิดก่อนตอบ'],
+const EFFORT_INFO = { // [ชื่อ, คำอธิบายไทย, อังกฤษ]
+  '': ['Instant', 'ตอบทันที ไม่คิดก่อน เหมาะกับคำถามสั้น ๆ', 'Answers at once, without thinking first. Good for short questions'],
+  minimal: ['Minimal', 'คิดเล็กน้อย เร็วมาก ใช้ลิมิตเพิ่มนิดเดียว', 'Thinks a little. Very fast, uses slightly more of your limit'],
+  low: ['Low', 'คิดสั้น ๆ ก่อนตอบ เหมาะกับงานทั่วไป', 'Thinks briefly before answering. Good for everyday work'],
+  medium: ['Medium', 'คิดปานกลาง สมดุลระหว่างความเร็วกับความแม่น', 'Balances speed and accuracy'],
+  high: ['High', 'คิดละเอียด เหมาะกับโจทย์ยาก โค้ด และคณิต', 'Thinks in detail. Good for hard problems, code and maths'],
+  xhigh: ['Extra High', 'คิดลึกพิเศษ เหมาะกับงานซับซ้อนหลายขั้น', 'Thinks extra deeply. Good for complex work with many steps'],
+  max: ['Max', 'คิดเต็มที่ ช้าที่สุดและใช้ลิมิตมากที่สุด', 'Thinks as much as it can. Slowest, and uses the most of your limit'],
+  on: ['Thinking', 'เปิดโหมดคิดก่อนตอบ รุ่นนี้มีแค่เปิดกับปิด', 'Thinks before answering. This model only has on and off'],
 };
-const DEFAULT_EFFORTS = { openai: ['', 'low', 'medium', 'high', 'xhigh'], anthropic: ['', 'low', 'medium', 'high', 'max'], deepseek: ['', 'low', 'medium', 'high', 'max'], kimi: ['', 'on'], qwen: ['', 'on'], gemini: ['', 'minimal', 'low', 'medium', 'high'], auto: ['', 'low', 'medium', 'high', 'max'] };
+// openai: รุ่นที่ใช้ API แบบนี้ (ChatGPT, Gemini) คิดก่อนตอบเสมอ ไม่ส่งระดับ = ใช้ค่ากลางของรุ่น ไม่ใช่ตอบทันที จึงไม่มี Instant
+const DEFAULT_EFFORTS = { openai: ['low', 'medium', 'high', 'xhigh'], anthropic: ['', 'low', 'medium', 'high', 'max'], deepseek: ['', 'low', 'medium', 'high', 'max'], kimi: ['', 'on'], qwen: ['', 'on'], gemini: ['', 'minimal', 'low', 'medium', 'high'], auto: ['', 'low', 'medium', 'high', 'max'] };
 // ระดับการคิดที่ใช้กับโมเดลนี้: ผู้ใช้ที่ยังไม่เคยเลือกเอง (ไม่มี effort ในเครื่อง) เริ่มที่ Medium ถ้าโมเดลรองรับ
 // (เดิมเริ่มที่ Instant = Claude/Fable ไม่คิดก่อนตอบ งานยากออกมาด้อยกว่าเรียกโมเดลตรง) · คนที่เคยเลือก Instant เองยังได้ Instant
+// ระดับที่เลือกไว้แต่โมเดลนี้ไม่มี: ใช้ตัวที่ใกล้ความตั้งใจ (Instant → เบาสุด) แล้วกลับเป็นระดับเดิมเองเมื่อสลับกลับไปโมเดลที่มี
 function effortFor(m, cur) {
   const efs = modelEfforts(m); if (!efs.length) return cur;
   let saved = null; try { saved = localStorage.getItem('effort'); } catch { /* ไม่มีที่เก็บ */ }
-  if (saved == null) return efs.includes('medium') ? 'medium' : efs.includes('on') ? 'on' : efs.find(x => x) || efs[0];
-  return efs.includes(cur) ? cur : efs[0];
+  const mid = efs.includes('medium') ? 'medium' : efs.includes('on') ? 'on' : efs.find(x => x) || efs[0];
+  if (saved == null) return mid;
+  if (efs.includes(saved)) return saved;
+  if (!saved || efs.includes('')) return efs[0];
+  return saved === 'max' && /\bmax\b/i.test(m.effort_levels || '') ? 'xhigh' : mid;
 }
 function modelEfforts(m) {
   if (!m || m.effort === 'none') return [];
   if (m.effort_levels && m.effort_levels.trim()) {
-    const list = m.effort_levels.split(',').map(x => x.trim().toLowerCase()).map(x => x === 'none' || x === 'instant' ? '' : x).filter(x => x in EFFORT_INFO);
-    if (list.length) return [...new Set(list)];
+    const list = [...new Set(m.effort_levels.split(',').map(x => x.trim().toLowerCase()).map(x => x === 'none' || x === 'instant' ? '' : x).filter(x => x in EFFORT_INFO))];
+    if (list.length) return m.effort === 'openai' && list.includes('xhigh') ? list.filter(x => x !== 'max') : list; // เซิร์ฟเวอร์ส่ง Max ของรุ่นพวกนี้เป็น xhigh: แสดงตัวเดียว
   }
   return DEFAULT_EFFORTS[m.effort] || ['', 'low', 'medium', 'high', 'max'];
 }
 // แผ่นเลือกจากด้านล่าง (สไตล์แอปมือถือ)
 // เมนูแบบป๊อปเล็กตาม mockup chat-v2: เรียก k4Pop(ปุ่ม) ก่อน sheet() แล้วแผ่นถัดไปจะเปิดเป็นป๊อปติดปุ่มนั้น (รายการบรรทัดเดียว)
-let K4_ANCHOR = null;
-function k4Pop(el) { K4_ANCHOR = el || null; }
+let K4_ANCHOR = null, K4_W = 290;
+function k4Pop(el, w = 290) { K4_ANCHOR = el || null; K4_W = w; }
 function k4Place(bg) {
   const a = K4_ANCHOR; K4_ANCHOR = null; if (!a || !a.isConnected) return; const r = a.getBoundingClientRect(), sh = bg.querySelector('.sheet'), up = r.top > innerHeight / 2;
-  bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - 298)) + 'px';
+  bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - K4_W - 8)) + 'px'; if (K4_W !== 290) sh.style.width = K4_W + 'px';
   if (up) { sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; } else { sh.style.top = (r.bottom + 8) + 'px'; sh.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px'; }
 }
 function sheet(title, html, bind) {
@@ -1643,16 +1657,32 @@ function modelSheet(which) {
     d.querySelector('.sheet')?.classList.add('np-sheet');
   });
 }
-// ระดับความคิด (UI 2.5): แต่ละระดับมีแถบสัญญาณบอกความลึก · จุดบอกความเร็วและลิมิตที่ใช้ · แตะแล้วเลือกเลย
-const EFFORT_RANK = { '': 0, minimal: 1, on: 2, low: 2, medium: 3, high: 4, xhigh: 5, max: 5 };
-const effBars = (v, n = 5) => `<span class="ef-bars" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < Math.max(1, EFFORT_RANK[v] ?? 0) && (EFFORT_RANK[v] ?? 0) > 0 ? 'on' : ''}" style="height:${5 + i * 3}px"></i>`).join('')}</span>`;
-const effDots = (k, on) => `<span class="ef-dots" aria-label="${k} ${on} จาก 5">${Array.from({ length: 5 }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</span>`;
-function effortSheet(sel, m) {
-  const cur = $(sel).value, list = modelEfforts(m), rec = list.includes('medium') ? 'medium' : list.includes('on') ? 'on' : '';
-  const row = v => { const [n, d] = EFFORT_INFO[v], r = EFFORT_RANK[v] ?? 0;
-    return `<button type="button" class="ef-row${v === cur ? ' on' : ''}" data-v="${esc(v)}">${effBars(v)}<span class="ef-t"><b>${n}${v === rec ? '<span class="ef-rec">แนะนำ</span>' : ''}</b><small>${d}</small><span class="ef-m">${effDots('ความเร็ว', Math.max(1, 5 - r))}<em>เร็ว</em>${effDots('ลิมิต', Math.max(1, r))}<em>ใช้ลิมิต</em></span></span>${v === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`; };
-  k4Pop(document.querySelector(sel === '#effort' ? '#eff' : sel === '#neffort' ? '#neff' : '#x-none'));
-  sheet('ระดับความคิด', `<div class="ef">${list.map(row).join('')}<p class="ef-note">ยิ่งคิดมาก คำตอบยิ่งดีกับโจทย์ยาก แต่ช้าขึ้นและใช้ลิมิตมากขึ้น${m?.name ? ` · โมเดล: ${esc(m.name)}` : ''}</p></div>`, (d, close) => { pickTo(sel)(d, close); d.querySelector('.sheet')?.classList.add('np-sheet'); });
+// ระดับความคิด: การ์ดแถบลาก (dots.js) · เปลี่ยนแล้วมีผลทันที การ์ดยังเปิดไว้ให้ลองระดับอื่น · จอกว้าง = ป๊อปที่ปุ่ม มือถือ = แผ่นล่าง
+const EFFORT_SHORT = { xhigh: 'X-High' }, effName = v => (EFFORT_INFO[v] || EFFORT_INFO[''])[0];
+const effChip = (b, v) => { b.innerHTML = `${DOTS.mini(v)}<span class="effn">${effName(v)}</span>${ic('down', 'sm')}`; b.title = 'Effort: ' + effName(v); b.setAttribute('aria-label', b.title); }; // ปุ่มเลือกระดับ · ที่แคบเหลือแค่จุดไฟ (.effn ซ่อนใน CSS) ชื่อยังอยู่ในป้าย
+function effortSheet(sel, m, at) {
+  const list = modelEfforts(m), s = $(sel); if (!list.length || !s) return;
+  const sp = L4('ความเร็ว', 'Speed'), us = L4('ใช้ลิมิต', 'Limit use');
+  let v = list.includes(s.value) ? s.value : list[0], happy = 0;
+  const n = list.length, spot = i => `calc(18px + (100% - 36px) * ${n > 1 ? i / (n - 1) : .5})`; // ตรงกับจุดหยุดของแถบ
+  if (innerWidth > 760) k4Pop(at, 396);
+  sheet('ระดับความคิด', `<div class="efc"><div class="efc-t"><span class="efc-k">ระดับความคิด</span><span class="efc-m">${esc(m?.name || '')}</span><b></b></div>
+    ${n > 1 ? `<div class="dial" role="slider" tabindex="0" aria-label="ระดับความคิด" aria-valuemin="0" aria-valuemax="${n - 1}"><canvas aria-hidden="true"></canvas></div>
+    <div class="efc-s">${list.map((x, i) => `<button type="button" tabindex="-1" data-ef="${x}" style="left:${spot(i)}">${EFFORT_SHORT[x] || effName(x)}</button>`).join('')}</div>` : ''}
+    <div class="efc-b"><div><p class="efc-d"></p><div class="efc-u"></div></div>${DOTS.petHTML('efc-pet')}</div></div>`, d => {
+    d.querySelector('.sheet').classList.add('np-sheet', 'ef-sheet');
+    const host = d.querySelector('.dial'), pet = d.querySelector('.efc-pet');
+    const show = () => {
+      d.querySelector('.efc-t b').textContent = effName(v); d.querySelector('.efc-d').textContent = L4(EFFORT_INFO[v][1], EFFORT_INFO[v][2]);
+      d.querySelector('.efc-u').innerHTML = `<span>${sp}${DOTS.pips(DOTS.speed(v), sp)}</span><span>${us}${DOTS.pips(DOTS.cost(v), us)}</span>`;
+      d.querySelectorAll('[data-ef]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ef === v));
+      if (host) { host.setAttribute('aria-valuenow', list.indexOf(v)); host.setAttribute('aria-valuetext', effName(v)); }
+      DOTS.mood(pet, happy ? 'done' : DOTS.RANK[v] >= .8 ? 'work' : 'idle', v);
+    };
+    const set = x => { v = x; clearTimeout(happy); happy = v && x === list.at(-1) ? setTimeout(() => { happy = 0; if (d.isConnected) show(); }, 1500) : 0; s.value = v; s.dispatchEvent(new Event('change')); show(); };
+    show(); DOTS.mount(d);
+    if (host) { const bar = DOTS.dial(host, { levels: list, value: v, onInput: set }); d.querySelectorAll('[data-ef]').forEach(b => { b.onclick = () => bar.set(b.dataset.ef); }); host.focus({ preventScroll: true }); }
+  });
 }
 
 const BUILTIN_PROMPTS = [
@@ -1985,7 +2015,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.s
   document.addEventListener('touchend', e => { if (y0 == null) return; const t = e.changedTouches[0]; if (t.clientY - y0 > 70 && Math.abs(t.clientX - x0) < 50) openCmdk(); y0 = null; }, { passive: true }); }
 function go(p) { if (window.DEMO) { setUrl(p); boot(); } else location.href = p; }
 const PAGES = {
-  notfound: async () => { await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div></section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); },
+  notfound: async () => { await k4Need(); pubPage('', `<div class="wrap k4-pg k4m k4m-nf"><section class="k4 k4m-art">${k4Art('horizon')}<div class="k4m-nf-n" aria-hidden="true">404</div>${window.DOTS?.petHTML('nf-pet', 'fail') || ''}</section><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><div class="k4m-nf-a"><a class="btn blue k4-pri" href="/">Home</a><a class="btn out" href="/chat">Open Chat</a></div>${pubFoot()}</div>`); window.DOTS?.mount($('#app')); },
   home: () => landing(),
   login: () => curl().pathname === '/app/return' ? k4Need().then(appReturn) : curl().pathname === '/app/auth' ? k4Need().then(appAuth) : me ? go(safeNext(qs().get('next'))) : k4Need().then(() => auth()), // /app/auth และ /app/return ใช้หน้าตาเดียวกับ /login (data-page เดียวกัน)
   terms, // plans / pricing ลงทะเบียนใน shop.js
@@ -2107,6 +2137,7 @@ function showPreview(code) {
 const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${when(p.created_at).split(' ')[0]}</div></a>`;
 // โครงหน้าระหว่างโหลดข้อมูล (แสดงเมื่อช้ากว่า 250ms เพื่อไม่ให้กะพริบ)
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
+const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)
 async function boot() {
   document.querySelector('.shade')?.remove();
   const skT = setTimeout(() => { if (!app.querySelector('.view')) app.innerHTML = nav() + SKEL; }, 250);
@@ -2117,8 +2148,7 @@ async function boot() {
     else await (PAGES[pageName()] || PAGES.home)();
     banner();
     // หน้าแชตสร้างสวิตช์ใหม่ได้ ใช้สถานะเดียวทั้งหน้าและขอแค่ครั้งเดียว
-    const dex = String(site.opendex || '').trim();
-    if (document.querySelector('.mode-seg [data-dex-mode]') && (me?.role === 'admin' || (me?.plan?.paid && !me.plan.once && (dex === 'all' || dex.split(/[\s,]+/).includes(String(me.id))))))
+    if (document.querySelector('.mode-seg [data-dex-mode]') && dexOpen())
       api('/dex/inbox').then(r => document.documentElement.classList.toggle('dex-pending', r.needs > 0)).catch(() => {});
   }
   catch (x) {

@@ -176,7 +176,7 @@ export async function replayPage(env, token) {
   const row = /^[a-f0-9]{48}$/.test(token) ? await env.DB.prepare('SELECT title, snapshot FROM dex_replays WHERE token=?').bind(token).first() : null;
   if (row) await env.DB.prepare('UPDATE dex_replays SET views=views+1 WHERE token=?').bind(token).run().catch(() => {});
   const title = esc(row ? row.title : 'This replay is no longer shared');
-  const body = row ? `<div id="replay" data-token="${token}"></div><script type="application/json" id="replay-data">${inline(JSON.parse(row.snapshot))}</script><script src="/dexreplay.js" defer></script>`
+  const body = row ? `<div id="replay" data-token="${token}"></div><script type="application/json" id="replay-data">${inline(JSON.parse(row.snapshot))}</script><script src="/dots.js" defer></script><script src="/dexreplay.js" defer></script>`
     : '<main class="replay-gone"><strong>Kyber · OpenDex</strong><h1>This replay is no longer shared</h1><p>Ask the owner for a new link.</p><a href="/dex">Open OpenDex</a></main>';
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin">
 <title>${title} · OpenDex replay</title><meta property="og:title" content="${title}"><meta property="og:description" content="Watch an OpenDex team plan, split and build this task."><link rel="stylesheet" href="/style.css"></head>

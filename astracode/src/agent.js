@@ -2,7 +2,7 @@
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus } from './core.js';
+import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
@@ -105,8 +105,12 @@ export const parsePlan = text => { // แผนของหัวหน้า: �
   return tasks.length ? tasks : null;
 };
 export const launch = async (env, id) => {
-  if (env.CHATRUN) await env.CHATRUN.get(env.CHATRUN.idFromName('agent:' + id)).fetch('https://run/start', { method: 'POST', body: JSON.stringify({ agent_id: id }) }); // แต่ละตัวมี Durable Object ของตัวเอง = ทำงานพร้อมกันจริง
-  else await runAgent(env, id); // ไม่มี Durable Object (ทดสอบ): ทำในคำขอนี้
+  if (!env.CHATRUN) return runAgent(env, id); // ไม่มี Durable Object (ทดสอบ): ทำในคำขอนี้
+  try { await wakeRun(env, 'agent:' + id, { agent_id: id }, { spare: true }); } // แต่ละตัวมี Durable Object ของตัวเอง = ทำงานพร้อมกันจริง
+  catch { // ปลุกไม่สำเร็จเลย: ปิดงานทันที ผู้ใช้สั่งใหม่ได้ (เดิมค้าง 'queued' 20 นาทีและสั่งงานอื่นไม่ได้)
+    const j = await env.DB.prepare("UPDATE agent_jobs SET status='failed', summary='เริ่มงานไม่ได้ในตอนนี้ ยังไม่มีไฟล์ไหนถูกแก้ สั่งใหม่ได้เลย', finished_at=? WHERE id=? AND status='queued' RETURNING parent_id").bind(Date.now(), id).first();
+    if (j?.parent_id) await teamAdvance(env, j.parent_id);
+  }
 };
 // ให้ทีมเดินต่อ: เริ่มลูกทีมที่ไฟล์ไม่ชนกับตัวที่กำลังทำ (ตามลำดับ ตัวก่อนหน้าที่รออยู่ก็กันไฟล์ไว้) · หมดแล้วเริ่มผู้ตรวจครั้งเดียว
 export async function teamAdvance(env, leadId) {
@@ -213,8 +217,7 @@ export async function workerModel(env, plan, chosen = null) { // chosen = ผู
   return pick && env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(pick.id).first();
 }
 export async function runAgent(env, jobId, st = { gone: false }) {
-  const DB = env.DB, J = await DB.prepare('SELECT * FROM agent_jobs WHERE id=?').bind(jobId).first(); if (!J || J.status !== 'queued') return;
-  await setJob(env, jobId, { status: 'running', started_at: Date.now() });
+  const DB = env.DB, J = await DB.prepare("UPDATE agent_jobs SET status='running', started_at=? WHERE id=? AND status='queued' RETURNING *").bind(Date.now(), jobId).first(); if (!J) return; // จองในคำสั่งเดียว: ตัวรันสองตัวเริ่มงานเดียวกันไม่ได้
   const u = await DB.prepare('SELECT * FROM users WHERE id=?').bind(J.user_id).first(); let plan = await planOf(env, u);
   const proj = await projectFor(env, J.project_id, J.user_id);
   const m = await DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(J.model_id).first();
@@ -462,7 +465,7 @@ export async function agentApi(req, env, u, path) {
   }
   const r = path.match(/^\/api\/agent\/(\d+)\/stop$/);
   if (r && M === 'POST') {
-    const id = +r[1], stopDo = i => env.CHATRUN?.get(env.CHATRUN.idFromName('agent:' + i)).fetch('https://run/stop', { method: 'POST' }).catch(() => {});
+    const id = +r[1], stopDo = i => stopRun(env, 'agent:' + i);
     if ((await DB.prepare("UPDATE agent_jobs SET status='stopped', finished_at=?, summary=COALESCE(summary,'หยุดทั้งทีมแล้ว (ไฟล์ที่แก้แล้วยังอยู่)') WHERE id=? AND user_id=? AND status IN ('team','reviewing','plan')").bind(Date.now(), id, u.id).run()).meta.changes) { // หยุดทั้งทีม / ยกเลิกแผน
       await DB.prepare("UPDATE agent_jobs SET status='stopped', finished_at=? WHERE parent_id=? AND status IN ('waiting','planned')").bind(Date.now(), id).run();
       const run = (await DB.prepare("UPDATE agent_jobs SET status='stopping' WHERE parent_id=? AND status IN ('queued','running') RETURNING id").bind(id).all()).results;

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addModel, addPlan, fakeModel, makeEnv, sha } from './helpers.mjs';
-import { drain, parseReply, runnable, stepUpdate } from '../src/dex.js';
+import { drain, nudge, parseReply, runnable, stepUpdate } from '../src/dex.js';
 import { unbroken } from '../src/dexlive.js';
 import { asWork, splitSource, workText } from '../src/dexwrite.js';
 import { HARD_LINE, UNCEN } from '../src/prompts.js';
@@ -178,6 +178,18 @@ test('the background runner stops taking work before Cloudflare ends it, and car
   for (const left of [2, 1, 0]) { await run.alarm(); assert.equal(db.prepare("SELECT COUNT(*) n FROM dex_items WHERE dex_id=? AND status='queued'").get(id).n, left); assert.equal(store.has('job'), left > 0); }
   assert.equal(alarms, 2); assert.equal(seen.length, 3);
   await j(`/${id}/run`, 'POST', { chapters: 1 }); db.prepare('UPDATE users SET plan_id=NULL, plan_expires=0').run(); db.prepare("DELETE FROM settings WHERE key='opendex'").run(); t.env.__cfg = null; store.set('job', { dex_user: u.id }); await run.alarm(); assert.equal(store.has('job') && alarms > 3, false);
+});
+
+test('a lost wake-up: the message is kept, the open page wakes the runner again, and chapters are still written in order', async tt => {
+  const { t, j, make, kicks, db, u } = await setup(tt, novelist, { queue: true }), id = await make({ name: 'Iris', role: 'writer' }), fon = await make({ name: 'Fon', role: 'character' }), look = async () => { await j('/thread/' + id); await Promise.all(t.ctx.pending); };
+  await j(`/${id}/run`, 'POST', { chapters: 2 }); kicks.length = 0; db.prepare("UPDATE dex_items SET created_at=created_at-30000 WHERE kind='task'").run();
+  await look(); assert.deepEqual(kicks.map(k => k.n), ['dex:' + u.id], 'nobody took the task for 30 seconds'); await look(); assert.equal(kicks.length, 1, 'not on every look');
+  const at = s => nudge(t.env, u.id, Date.now() + s * 1e3), [a, b] = db.prepare("SELECT id FROM dex_items WHERE dex_id=? AND kind='task' ORDER BY id").all(id).map(x => x.id);
+  db.prepare("UPDATE dex_items SET status='working', started_at=? WHERE id=?").run(Date.now(), a); await at(25); assert.equal(kicks.length, 1, 'somebody is at work');
+  assert.equal(await runnable(t.env, u.id), false, 'chapter 2 waits for chapter 1, whichever runner looks'); db.prepare("UPDATE dex_items SET status='done' WHERE id=?").run(a); assert.equal(await runnable(t.env, u.id), true);
+  db.prepare("UPDATE dex_items SET status='done' WHERE id=?").run(b); await j(`/${fon}/run`, 'POST', { text: 'สวัสดี' }); kicks.length = 0; await at(50); assert.deepEqual(kicks.map(k => k.n), [`dex:${u.id}:talk`], 'a character has its own lane'); await at(55); assert.equal(kicks.length, 1);
+  t.env.CHATRUN = { idFromName: n => n, get: () => ({ fetch: () => new Promise(() => {}) }) }; t.env.WAKE_MS = '20';
+  const r = await j(`/${id}/run`, 'POST', { chapters: 1 }); assert.equal(r.status, 200, 'a silent runner is not an error for the writer'); assert.equal(r.data.status, 'queued');
 });
 
 test('translator: the page can say which part is being written and shows the text of every part, not only the first', async tt => {

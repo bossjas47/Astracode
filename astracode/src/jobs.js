@@ -278,13 +278,17 @@ export class ChatRun {
     const url = new URL(req.url);
     if (url.pathname === '/start') {
       const J = { ...await req.json(), run: rand(8) }; // run = รหัสของคำตอบรอบนี้: แอปส่งกลับมาตอนต่อสตรีม จะได้รู้ว่ายังเป็นคำตอบเดิมไหม
-      await this.s.storage.put('job', J);
-      this.ev = []; this.done = false; this.ended = false; this.st = { gone: false }; this.run = J.run; this.seen = false;
+      const sid = req.headers.get('x-sid'), until = +req.headers.get('x-until'); // wakeRun ใน core.js: คำขอที่มาถึงช้าจนผู้เรียกเลิกรอแล้ว หรือซ้ำของรอบที่รับไปแล้ว ไม่เริ่มงานอีก
+      if (until && Date.now() > until) return new Response('late', { status: 409 });
+      if (sid && sid === await this.s.storage.get('sid')) return new Response('ok');
+      J.by = +req.headers.get('x-by') || 0; await this.s.storage.put('job', J);
+      this.ev = []; this.done = false; this.ended = false; this.st = { gone: false }; this.run = J.run; this.seen = this.read = false;
       await this.s.storage.setAlarm(Date.now());
+      if (sid) await this.s.storage.put('sid', sid);
       return new Response('ok');
     }
     if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} return new Response('ok'); }
-    let i = Math.max(0, Math.floor(+url.searchParams.get('from')) || 0); const enc = new TextEncoder();
+    this.read = true; let i = Math.max(0, Math.floor(+url.searchParams.get('from')) || 0); const enc = new TextEncoder();
     // DO อาจถูกปลุกใหม่หลังเริ่มงาน (ev ว่าง แต่ยังมีงานค้างใน storage) → ต้องรอ ไม่ใช่ปิดสตรีมทันที
     // ไม่งั้นผู้ใช้จะเห็น 200 แต่ไม่มี event เลย = หน้าจอเงียบไม่มีคำตอบ
     if (this.done && !this.ev.length) { const J = await this.s.storage.get('job'); if (J) { this.done = false; this.run = J.run || ''; } }
@@ -321,6 +325,7 @@ export class ChatRun {
       try { await runAgent(this.env, J.agent_id, this.st); } catch (e) { console.log('agent run', e.message); }
       this.done = true; this.wake.splice(0).forEach(r => r()); return;
     }
+    if (J.by && Date.now() > J.by && !this.read) { console.log('run dropped: nobody waited'); this.done = true; return; } // wakeRun เลิกรอแล้ว คำตอบมาจากคำขอนั้นเอง
     const t0 = Date.now(); let failed = false, told = null;
     const send = async o => { if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed); };
     try { await runChat(this.env, J, send, this.st); }

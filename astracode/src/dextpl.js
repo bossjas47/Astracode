@@ -12,24 +12,24 @@ const field = (key, label, type = 'text', options = []) => ({ key, label, type, 
 const url = field('url', 'Public HTTPS URL', 'url');
 const selector = field('selector', 'Tag, class or ID');
 const connector = field('connector', 'Connection', 'connector');
-function template(slug, title, description, role, glyph, kind, every, fields, extra = {}, requires = []) {
-  return { slug, version: 1, title, description, category: role, glyph, fields, requires,
+function template(slug, title, description, role, [glyph, color], kind, every, fields, extra = {}, requires = []) {
+  return { slug, version: 1, title, description, category: role, glyph, color, fields, requires,
     costMode: kind === 'apps' ? 'model' : 'code',
-    defaults: { name: title, goal: description, role, glyph, kind, every, budget: 30, hour: 8, scheduled: true, ...extra } };
+    defaults: { name: title, goal: description, role, glyph, color, kind, every, budget: 30, hour: 8, scheduled: true, ...extra } };
 }
 export const TEMPLATES = freeze([
-  template('competitor-watch','Competitor watch','Report changes to the selected text.', 'research','web','watch',6,
+  template('competitor-watch','Competitor watch','Report changes to the selected text.', 'research',['fox','#ff7a45'],'watch',6,
     [url, selector], { check: { type: 'text' } }),
-  template('price-tracker','Price tracker','Report price drops.', 'research','bolt','watch',3,
+  template('price-tracker','Price tracker','Report price drops.', 'research',['dragon','#f5b73b'],'watch',3,
     [url, field('currency','Currency code'), selector, field('percent','Minimum drop (%)','number')], { check: { type: 'price', direction: 'down' } }),
-  template('daily-news-brief','Daily news brief','Search for recent news and summarize with sources.', 'research','book','apps',24,
+  template('daily-news-brief','Daily news brief','Search for recent news and summarize with sources.', 'research',['owl','#58b7ff'],'apps',24,
     [field('topic','Topic'), field('language','Language tag')], { tools: ['search'] }),
-  template('site-caretaker','Site caretaker','Check site health and report issues.', 'site','web','url',1, [url]),
-  template('inbox-triage','Inbox triage','List mail and suggest draft replies. Never send mail.', 'inbox','feather','apps',3,
+  template('site-caretaker','Site caretaker','Check site health and report issues.', 'site',['screen','#3fd6a0'],'url',1, [url]),
+  template('inbox-triage','Inbox triage','List mail and suggest draft replies. Never send mail.', 'inbox',['penguin','#d98cff'],'apps',3,
     [connector, field('folder','Folder')], {}, [{ type:'connector', name:'Mail' }]),
-  template('github-releases','GitHub releases','Report new releases or tags.', 'repo','code','watch',1,
+  template('github-releases','GitHub releases','Report new releases or tags.', 'repo',['robot','#8f8bff'],'watch',1,
     [field('repo','Owner/repository'), field('mode','Track','select',['release','tag']), field('prerelease','Include prereleases','boolean')], { check: { type:'release' } }),
-  template('social-mentions','Social mentions','Search for recent mentions and summarize with links.', 'research','spark','apps',6,
+  template('social-mentions','Social mentions','Search for recent mentions and summarize with links.', 'research',['octopus','#ff7aa2'],'apps',6,
     [field('brand','Brand'), connector, field('tool','Search tool','tool')], {}, [{ type:'connector', name:'Search' }])
 ]);
 
