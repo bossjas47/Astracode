@@ -1,5 +1,6 @@
 // Kyber: โหมด Code ใช้ตัวแปรกลางจาก app.js
 // เปิดในหน้าเดียวกับแชต (chat.js: switchMode) · วาดลงฝั่งขวา #cmain ข้างแถบข้าง
+if (typeof UI1 === 'undefined') window.UI1 = false; // แท็บที่เปิดค้างไว้ตั้งแต่ก่อนมีหน้าตา V1 ยังใช้ app.js ตัวเก่า: วาดแบบเดิมต่อจนกว่าจะโหลดหน้าใหม่
 function codeDispatch() { return qs().get('p') ? codeView(qs().get('p')) : codeHome(); }
 const codeHost = () => $('#cmain') || app;
 const needCM = () => (window.CM ? Promise.resolve() : (window.cmJs ||= loadJs('/cm.js').catch(x => { window.cmJs = null; throw x; }))).then(() => { if (!wrap) { wrap = new CM.Compartment(); ghostC = new CM.Compartment(); } }); // ตัวแก้โค้ด (ใหญ่) โหลดเมื่อเปิดโปรเจกต์ครั้งแรก

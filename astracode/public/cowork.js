@@ -1,6 +1,7 @@
 // ---------- โหมด Kyber Cloud (แบบ Claude Cowork): สั่งงานออฟฟิศ AI ทำเองจนจบ ----------
 // เว็บ: รันในเครื่องเสมือนบนคลาวด์ (/api/cowork) · แอป Desktop: รันในเครื่องลูกค้า ในโฟลเดอร์ที่เลือก (astraDesktop.agent)
 // โมเดลล็อก Claude Sonnet 5.5 Eco ทั้งสองแบบ · ใช้ได้เฉพาะแพลนที่เปิด Kyber Cloud (Plus ขึ้นไป)
+if (typeof UI1 === 'undefined') window.UI1 = false; // แท็บที่เปิดค้างไว้ตั้งแต่ก่อนมีหน้าตา V1 ยังใช้ app.js ตัวเก่า: วาดแบบเดิมต่อจนกว่าจะโหลดหน้าใหม่
 const CW_MODEL = 'Claude Sonnet 5.5';
 const CW = { id: null, tasks: [], ev: [], files: [], status: 'idle', title: '', total: 0, poll: 0, pending: [], local: false, folder: null, busy: false };
 const CW_TPL = [

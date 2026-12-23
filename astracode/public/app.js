@@ -2091,10 +2091,11 @@ function popupNote() {
 }
 // "มีอะไรใหม่": โชว์ครั้งเดียวต่อเครื่องให้คนที่ล็อกอินแล้ว (จำใน localStorage kyberWhatsNew) · ใส่เฉพาะสิ่งที่ใช้ได้จริงแล้ว
 // เปลี่ยน K4_WN เมื่อมีอัปเดตใหม่ คนที่เคยปิดไปแล้วจะเห็นอีกครั้งเดียว · ภาพอยู่ใน public/img/wn (style.css ส่วน "K4 whats new")
-const K4_WN = '4.1-opendex';
+const K4_WN = UI1 ? 'v1' : '4.1-opendex'; // หน้าตา V1 มีหน้าต่างแนะนำของตัวเอง (v1pages.js: news)
 function whatsNew() {
   let seen = ''; try { seen = localStorage.getItem('kyberWhatsNew') || ''; } catch { return; } // ไม่มีที่เก็บ = จำไม่ได้ ไม่โชว์ดีกว่าโชว์ทุกครั้ง
-  if (!me || window.DEMO || seen === K4_WN || ['admin', 'receipt', 'share', 'desktop-auth'].includes(pageName()) || document.querySelector('.sheet-bg, dialog[open]') || typeof HTMLDialogElement !== 'function') return;
+  if (!me || window.DEMO || seen === K4_WN || seen === 'v1' || ['admin', 'receipt', 'share', 'desktop-auth'].includes(pageName()) || document.querySelector('.sheet-bg, dialog[open]') || typeof HTMLDialogElement !== 'function') return;
+  if (UI1) return void v1Need().then(() => { if (!document.querySelector('.sheet-bg, .v-open, dialog[open]')) window.V1P?.news(() => { try { localStorage.setItem('kyberWhatsNew', K4_WN); } catch { /* ไม่มีที่เก็บ */ } }); });
   const L = L4;
   // อัปเดต OpenDex: ภาพจริงจากหน้า /dex (public/img/wn) · ภาษาไทย/อังกฤษผ่าน L4
   const shot = f => `<img src="/img/wn/${f}.webp" width="1040" height="650" alt="" decoding="async">`;

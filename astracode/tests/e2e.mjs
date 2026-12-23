@@ -70,7 +70,7 @@ async function open(url, extra = {}) {
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
-  await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', '4.1-opendex'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
+  await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', 'v1'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
   if (extra.init) await page.addInitScript(extra.init); // เช่น จำลองแอป Desktop (window.astraDesktop)
   await page.route('**/*', r => {
     const q = r.request(), u = new URL(q.url()); if (u.hostname !== 't.test') return r.abort();
@@ -408,8 +408,16 @@ const FLOWS = [
     await page.reload(); await page.waitForTimeout(500); const again = await page.locator('.ann-dock .ann', { hasText: 'Renew plan' }).count();
     return [!errs.length || errs.join(' | '), shown === 1 || 'renew strip not shown', gone === 0 || 'close did not hide it', again === 0 || 'shown again after reload'];
   }],
-  ['whats new (OpenDex): shows once to a signed-in user, steps with Next/Back/arrow keys, the last button opens OpenDex and marks it seen', async () => {
-    const { page, errs } = await open('/chat', { whatsNew: 1 }); await page.waitForTimeout(300);
+  ['whats new (V1): a map of the new layout shows once to a signed-in user; Next, Back, arrow keys and Escape work, on a phone and on a computer; a guest never sees it', async () => {
+    const { page, errs } = await open('/chat', { whatsNew: 1 }); const D = 'dialog.v-news', head = () => page.locator(D + ' h2').textContent(), at = () => page.locator(D + ' .v-map').getAttribute('data-at'); await page.locator(D).waitFor({ timeout: 5000 });
+    const first = await head(), back0 = await page.locator(D + ' [data-nb]').isVisible(); await page.keyboard.press('ArrowRight'); const k1 = await at(); await page.click(D + ' [data-nn]'); const k2 = await at(); await page.click(D + ' [data-nb]'); const k3 = await at(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); const last = await page.locator(D + ' [data-nn]').textContent();
+    await page.click(D + ' [data-nn]'); await page.waitForTimeout(150); const gone = await page.locator(D).count(), seen = await page.evaluate(() => localStorage.getItem('kyberWhatsNew')); await page.reload(); await page.waitForTimeout(700); const again = await page.locator(D).count();
+    const m = await open('/chat', { whatsNew: 1 }); await m.page.locator(D).waitFor({ timeout: 5000 }); const wide = await open('/pricing', { whatsNew: 1 }); await wide.page.setViewportSize({ width: 1280, height: 800 }); await wide.page.reload(); await wide.page.locator(D).waitFor({ timeout: 5000 }); const pc = await wide.page.locator(D + ' .v-map.ph').count(); await m.page.keyboard.press('ArrowRight'); await m.page.waitForTimeout(600); const box = await m.page.locator(D).boundingBox(), side = await m.page.locator(D + ' .m-side').boundingBox(); await m.page.keyboard.press('Escape'); await m.page.waitForTimeout(150); const esc = await m.page.locator(D).count(), mseen = await m.page.evaluate(() => localStorage.getItem('kyberWhatsNew'));
+    const g = await open('/', { '/api/me': null, whatsNew: 1 }); await g.page.waitForTimeout(700); const guest = await g.page.locator('dialog').count();
+    return [!errs.length || errs.join(' | '), first === 'Kyber V1' || 'starts with ' + first, !back0 || 'Back shows on the first step', k1 + k2 + k3 === '121' || 'steps: ' + [k1, k2, k3], /^(Start|เริ่มใช้)$/.test(last) || 'last button reads ' + last, gone === 0 && seen === 'v1' || 'closing did not mark it seen: ' + seen, again === 0 || 'shown again after reload', pc === 0 || 'a computer gets the phone map', box.x >= 0 && box.x + box.width <= 400 && side.x > box.x || 'phone: ' + JSON.stringify([box, side]), esc === 0 && mseen === 'v1' || 'Escape does not close it for good', guest === 0 || 'shown to a guest'];
+  }],
+  ['whats new (5.0 look, OpenDex): shows once to a signed-in user, steps with Next/Back/arrow keys, the last button opens OpenDex and marks it seen', async () => {
+    const { page, errs } = await open('/chat', { whatsNew: 1, init: V4 }); await page.waitForTimeout(300);
     const shown = await page.locator('dialog.wn[open]').count(), slides = await page.locator('dialog.wn .wn-slide').count();
     await page.keyboard.press('ArrowRight'); const second = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
     await page.click('dialog.wn [data-wn-back]'); const first = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
@@ -910,6 +918,7 @@ const FLOWS = [
     const { page, errs, calls } = await open('/chat', { init: V4, '/api/me': me }); page.setDefaultTimeout(5000);
     const dial = page.locator('.efc .dial'), chip = async () => (await page.locator('#eff').innerText()).trim(), now = () => dial.getAttribute('aria-valuetext'), saved = () => page.evaluate(() => localStorage.getItem('effort'));
     const first = await chip(); await page.click('#eff'); await dial.waitFor(); const start = await now(), names = await page.locator('.efc-s button').allInnerTexts();
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect?.getComputedTiming().iterations !== Infinity).map(x => x.finished.catch(() => 0)))); // การ์ดเปิดนิ่งก่อนค่อยวัดตำแหน่ง เครื่องช้าจะได้ไม่ลากพลาด
     const r = await dial.boundingBox(), y = r.y + r.height / 2; await page.mouse.move(r.x + r.width / 2, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(r.x + r.width / 2 + i * r.width / 12, y); await page.mouse.up(); const right = [await now(), await saved(), await chip()];
     const touch = await page.context().newCDPSession(page), at = (type, dy = 0) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: r.x + 20, y: y + dy }] });
     await at('touchStart'); for (let i = 1; i <= 8; i++) await at('touchMove', -i * 12); await at('touchEnd'); const swiped = await now(); await at('touchStart'); await at('touchEnd'); await page.waitForTimeout(120); const tapped = await now();

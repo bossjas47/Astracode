@@ -52,7 +52,7 @@ await new Promise(r => srv.listen(0, r));
 const base = 'http://localhost:' + srv.address().port;
 const br = await pw.chromium.launch(), ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
 await ctx.addCookies([{ name: 'sid', value: u.cookie.split('=')[1], domain: 'localhost', path: '/' }]);
-await ctx.addInitScript(() => { try { localStorage.setItem('kyberWhatsNew', '4.1-opendex'); } catch { /* */ } });
+await ctx.addInitScript(() => { try { localStorage.setItem('kyberWhatsNew', 'v1'); } catch { /* */ } });
 const p = await ctx.newPage(), errs = [];
 await p.route('**/*', r => r.continue()); p.on('pageerror', e => errs.push(e.message));
 const W = s => p.locator('#dx').locator(s); // ทุกอย่างอยู่ใน shadow DOM ของ #dx (locator ทะลุ shadow ให้เอง)
