@@ -293,3 +293,17 @@ test('chat background: bg.js loads only for users who set one, and steps its qua
   assert.match(bg, /classList\.remove\('has-kbg', 'kbg-lite'\)/, 'turning the background off also drops the lite flag');
   assert.match(rd('style.css'), /html\.kbg-lite \.main \.bar \{[^}]*backdrop-filter: none/, 'no blur over a moving canvas once quality stepped down');
 });
+
+test('Kyber V1: OpenDex wears the same glass as the site, and a shared class name is styled in one place', () => {
+  const pub = join(dirname(fileURLToPath(import.meta.url)), '../public'), rd = f => readFileSync(join(pub, f), 'utf8'), css = rd('style.css'), v1 = css.slice(css.indexOf('/* ═══ Kyber V1 ═══'));
+  const from = v1.indexOf('/* ── แก้ว ── */'), to = v1.indexOf('/* ── แผงที่งอกจากปุ่ม'); assert.ok(from > 0 && to > from, 'the glass part keeps its two headings');
+  // the Dex page lives in a shadow root, so dex.js carries a copy of the glass rules: change both together
+  const flat = t => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' '), glass = flat(v1.slice(from, to)).replace(/html\.v1((?:\[[^\]]+\])+)/g, (_, a) => `:host(.v1${a})`).replaceAll('html.v1', ':host(.v1)');
+  const dex = flat(rd('dex.js').match(/const DEX_V1 = `([\s\S]*?)`/)[1]), rules = glass.split(/(?<=\})\s+/).map(r => r.trim()).filter(r => r.startsWith(':host'));
+  assert.ok(rules.length > 15); for (const r of rules) assert.ok(dex.includes(r), 'missing in DEX_V1: ' + r.slice(0, 120));
+  // `.v-hero` of the home page once broke the model panel on every page: a class without a page in front sets each property once
+  let s = v1.replace(/\/\*[\s\S]*?\*\//g, ''), top = ''; for (let i = 0; i < s.length; i++) { if (s[i] !== '@') { top += s[i]; continue; } let k = 0; for (; i < s.length; i++) { if (s[i] === '{') k++; if (s[i] === '}' && --k === 0) break; } }
+  const seen = new Set(), twice = []; for (const [, sel, body] of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const one of sel.split(/,(?![^(]*\))/)) { const c = one.trim().match(/^html\.v1 (?:#app )?(\.v-[\w-]+)$/)?.[1]; if (!c) continue;
+    for (const p of body.split(';').map(x => x.split(':')[0].trim()).filter(Boolean)) { const k = c + ' ' + p; if (seen.has(k)) twice.push(k); seen.add(k); } }
+  assert.deepEqual(twice, [], 'styled twice without a page in front');
+});

@@ -1,74 +1,88 @@
 ---
 name: Kyber
-description: Kyber 4.0. Warm paper ground, near-black ink, serif headings, one burnt-orange accent, hairlines instead of boxes. Light by default, dark available.
+description: Kyber V1. Content fills the screen, controls float above it as islands of liquid glass, and square points of light do the talking. Light by default, dark available.
 colors:
-  paper: "#fdfcf9"
-  surface: "#ffffff"
-  wash: "#f5f4ef"
-  line: "#e3e2dc"
+  ground: "#f1f1ee"
+  solid: "#fbfbf9"
+  fill: "rgba(25, 26, 24, .055)"
+  line: "rgba(25, 26, 24, .13)"
   ink: "#191a18"
-  body: "#464743"
-  muted: "#62635e"
+  body: "#31322e"
+  muted: "#5d5e59"
   accent: "#c3441e"
-  green: "#237353"
-  dark-paper: "#171817"
-  dark-surface: "#21221f"
-  dark-wash: "#1d1f1d"
-  dark-line: "#383a37"
-  dark-ink: "#fcfaf4"
-  dark-muted: "#acaca7"
+  dot: "#d15a2f"
+  green: "#1c6b4b"
+  red: "#ae2318"
+  rainbow: ["#14b8d9", "#4b4fe0", "#d9409a"]
+  dark-ground: "#121311"
+  dark-solid: "#242522"
+  dark-ink: "#f7f5ef"
+  dark-body: "#dcdad3"
+  dark-muted: "#a8a8a1"
   dark-accent: "#ff885d"
   dark-green: "#79d5a7"
+  dark-red: "#ff9a8d"
 typography:
-  serif: "Newsreader, Noto Serif Thai, Times New Roman, serif"
-  sans: "Inter, Anuphan, Helvetica Neue, Arial, sans-serif"
-  mono: "JetBrains Mono, SFMono-Regular, Consolas, monospace"
-  h2: { fontSize: "clamp(46px, 4.55vw, 70px)", fontWeight: 450, letterSpacing: "-0.052em" }
-  body: { fontSize: "16px", lineHeight: 1.55 }
+  sans: "Inter, Anuphan, Noto Sans Thai, system-ui, sans-serif"
+  mono: "JetBrains Mono, ui-monospace, Anuphan, monospace"
+  start: { fontSize: "clamp(29px, 2.1vw + 14px, 43px)", fontWeight: 600, letterSpacing: "-0.012em" }
+  answer: { fontSize: "16.5px" }
+  body: { fontSize: "15px", lineHeight: 1.6 }
+  smallest: { fontSize: "13px" }
 rounded:
+  island: "22px"
+  sheet: "28px"
   pill: "999px"
 ---
 
-# Design System: Kyber 4.0
+# Design System: Kyber V1
 
-Taken from `astracode/public/style.css` on 22 Dec 2026. When this file and the stylesheet disagree, the stylesheet is right: fix this file.
+Taken from `astracode/public/style.css` (section `Kyber V1`) on 24 Dec 2026. When this file and the stylesheet disagree, the stylesheet is right: fix this file.
+
+The look the site had before (5.0: paper, serif headings, hairlines) is still in the code as the way back: `ui_v1` = `0` in the admin settings for everyone, `?ui=4` for one device.
 
 ## Where the styles live
 
-One file: `public/style.css`. Later sections override earlier ones. The file still opens with the old AstraCode, UI 2.5 "Noir" and UI 3 layers; they carry base rules but **not the current look**. Work in the 4.0 sections:
-
-| Surface | Section or selector | Tokens |
+| Surface | Where | Notes |
 |---|---|---|
-| Public pages, account, billing | `K4 …` sections, everything under `.k4` | `--paper --ink --body --muted --line --surface --wash --accent --green --serif --sans --mono` |
-| Chat, Kyber Cloud, Code | `body:is([data-page=chat], [data-page=cowork], [data-page=code])` | old names, new values: `--obsidian` = ground, `--porcelain` = ink, `--steel` = line, `--ash` = muted, `--ink-btn` |
-| OpenDex | shadow root, CSS string in `public/dex.js` | its own copy: `--paper --ink --muted --line --accent --green` |
-| Admin | `ui4-admin.css` section | base tokens, Thai labels |
+| Every page | `Kyber V1` section at the end of `public/style.css` | flat rules, each starts with `html.v1`; tokens `--v-*` |
+| OpenDex | `DEX_V1` in `public/dex.js` | shadow root, so the glass rules are a copy (a test keeps them equal) |
+| Light, glass, holograms | `public/v1.js` | drawn on canvas, falls back by itself on slow devices |
+| Page bodies | `public/v1pages.js` | home, sign-in, plans, prices, account, API, Arena, sites, library |
 
-Approved screens to match: `design/mockups/kyber-4/` (kept on the work branch, not on `main`).
+Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, not on `main`).
 
-## Look
+## Layout
 
-- Light is the default; dark appears only when the user picks it (or Auto). Every change works in both.
-- Structure comes from space, serif headings and 1px lines. Repeated items are rows split by lines before they are cards.
-- One accent, burnt orange: links, focus rings, the selected or current thing. Green means success or live. Everything else is ink on paper.
-- Primary button: ink pill with white text. Secondary: hairline pill.
-- Glass is for things that float (top bar, menus) and turns solid on weak devices (`data-lite`). Panels and cards stay flat.
-- Serif is for headings on public pages and the opening question in Chat and Code. Interface text is sans. Mono is for code, token counts and multipliers.
+- The content is the page. Nothing frames it: no fixed bar, no sidebar column, no page-wide cards.
+- Controls float. Desktop: one island on the left (Chat, Code, Dex, then the list of this page), a small capsule on top (model and effort), one round button top right, one capsule at the bottom. Phone: the same, with the island behind the menu button.
+- **The bottom capsule holds the next thing to do**: type a message, choose a plan, search settings, copy the base URL. One per page.
+- From 900px the island stays open. Check 390px and 1280px.
 
-## Points of light
+## Material
 
-One picture language for everything the AI does, all drawn by `public/dots.js`: square dots on a grid, never circles, never a photo.
+- Glass is for controls only, never for text to read, and never glass on glass. Content sits on `solid` or `fill`.
+- Glass has a dark hairline, a light in two opposite corners with a trace of rainbow, and frost behind its text. Chrome on a computer bends what is behind it; other browsers frost it; weak devices and "more contrast" get a solid plate.
+- A panel grows out of the button that opened it and goes back into it.
 
-- **Light** = thinking. The effort slider, the strip while an answer is on its way and the dots in the effort chip run from pale to deep in the accent colour. More dots and deeper colour mean more thinking, nothing else.
-- **The crystal** is Kyber's mascot: the logo's cyan, indigo and pink with one orange light inside. It appears on a new chat, on the thinking line, in the effort card and on the not-found page, and can be switched off in Settings. Do not put it next to prices, errors about money or admin pages.
-- **Dex faces** are one colour each on a near-black tile (18 faces, 8 colours). The face shows the state: idle, thinking, working, asks you, done, asleep, in trouble. The Lead wears the crystal's face.
+## Light
+
+- One picture language: square points on a grid, drawn by `dots.js` and `v1.js`. Never circles, never a photo.
+- Light is at full strength when a page starts something (new chat, new job, plans, sign-in) and calms down as soon as there is work to read. While the AI works, the light runs around the composer.
+- Orange belongs to the light, the selected thing and warnings about cost. Main buttons are ink.
+- Holograms: company marks, the crystal, Dex faces and small drawings built from the same points, with cyan and pink on the edges only. One per screen.
+- Amounts are countable points where possible (one point is 1% of the plan).
+
+## The crystal and the Dexes
+
+- **The crystal** is Kyber's mascot: the logo's cyan, indigo and pink with one orange light inside. New chat, the thinking line and the not-found page. It can be switched off in Settings. Never next to prices, errors about money or admin pages.
+- **Dex faces** are one colour each on a near-black tile (18 faces, 8 colours). The face shows the state: idle, thinking, working, asks you, done, asleep, in trouble.
 - Reduced motion or a slow device gets the same picture standing still, never an empty space.
 
 ## Rules that keep it usable
 
-- Touch targets 44px. Focus ring 3px accent, 3px offset.
-- Customer labels are English with a Thai option; admin is Thai. Thai needs more line height and no negative tracking on headings (`:lang(th)` rules).
-- A tap answers at once: change the selection and show the skeleton (`.skel` in OpenDex), then load.
-- Say what happened and what to do next, including when something is missing or waiting.
-- Respect `prefers-reduced-motion`.
-- Phone first: check 390px and 1280px before shipping.
+- Touch targets 44px. Contrast at least 4.5:1, also over a customer's own picture behind Chat. Focus ring always visible.
+- Customer labels are English with a Thai option; admin is Thai. Thai needs more line height and no negative tracking on long headings.
+- A tap answers at once: change the selection, then load.
+- Say what happened and what to do next, including when a page is empty.
+- Class names starting `v-` are shared by the whole site: scope them to their page before reusing one.
