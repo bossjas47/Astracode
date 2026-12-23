@@ -108,9 +108,10 @@ export const rcFill = messages => { let n = 0; for (const x of messages) if (x.r
 // ผู้ให้บริการคนเยอะ/ล่มชั่วคราว: ลองใหม่เอง 3 ครั้ง (ใช้เวลาจาก retry-after ถ้าบอกมา แต่ไม่เกิน 10 วินาที) ก่อนแจ้งผู้ใช้
 // error ที่ลองซ้ำแล้วไม่หาย (channel ถูกปิด / key ไม่ผูก / ไม่มีโมเดล) → ไม่ลองซ้ำ สลับตัวสำรองทันที
 export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable|spending limit/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
-export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = false) { // leave429: มีช่องอื่นของโมเดลเดียวกันรออยู่ → คนแน่นรอรอบเดียวพอ
+export const BAD_GATEWAY = /"code"\s*:\s*"bad_gateway"|invalid response from its backend/i; // ตัวกลางต่อเครื่องหลังบ้านไม่ได้แต่ตอบมาเป็น 503: อาการเดียวกับ 502
+export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = false, backup = false) { // leave429: มีช่องอื่นของโมเดลเดียวกันรออยู่ → คนแน่นรอรอบเดียวพอ · backup: โมเดลนี้มีตัวสำรอง
   let res = await post(), gw = 0, i = 0;
-  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (leave429 && i++ && res.status === 429) break; if ([502, 504].includes(res.status) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (res.status === 503 && UPSTREAM_DEAD.test(await res.clone().text().catch(() => ''))) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
+  for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (leave429 && i++ && res.status === 429) break; const why = res.status === 503 ? await res.clone().text().catch(() => '') : ''; if (([502, 504].includes(res.status) || (backup && BAD_GATEWAY.test(why))) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (UPSTREAM_DEAD.test(why)) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
   return res;
 }
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -436,7 +437,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const sid = rawAnthropic?.metadata?.user_id || (userId ? 'kyber-' + userId : null);
     if (sid) body.metadata = { user_id: String(sid).slice(0, 256) };
     if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
-    let res = await busyRetry(postA, undefined, leave429);
+    let res = await busyRetry(postA, undefined, leave429, leave429 || !!m.fallback_id);
     if (res.status === 400 && body.metadata && /metadata/i.test(await res.clone().text().catch(() => ''))) { delete body.metadata; res = await busyRetry(postA); } // ตัวกลางไม่รับ metadata: ถอดแล้วส่งใหม่
     // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
@@ -522,7 +523,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       else if (toolChoice?.function?.name) body.tool_choice = { type: 'function', name: toolChoice.function.name };
     }
     const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post, undefined, leave429); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
+    let res = await busyRetry(post, undefined, leave429, leave429 || !!m.fallback_id); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
     if (res.status === 400 && body.reasoning) { // ต้นทางไม่รับสรุปความคิด/prompt_cache_key → ถอดแล้วส่งใหม่ · ไม่รับระดับ effort → ถอยไประดับใกล้สุด
       let t = await res.text();
       if (/summary|prompt_cache_key/i.test(t)) { if (/summary/i.test(t)) delete body.reasoning.summary; if (/prompt_cache_key/i.test(t)) delete body.prompt_cache_key; res = await post(); t = res.status === 400 ? await res.text() : ''; }
@@ -607,7 +608,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
     if (NO_EXTRA.has(m.id)) dropExtra();
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    let res = await busyRetry(post, undefined, leave429);
+    let res = await busyRetry(post, undefined, leave429, leave429 || !!m.fallback_id);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }

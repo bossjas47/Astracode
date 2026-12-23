@@ -36,7 +36,7 @@ test('pieces: only the words around a slip are sent, never across a line, neighb
 async function setup(tt, answer, { helper = 'DeepSeek 4.1 Flash', plan: inPlan = true } = {}) { // small = ตัวประหยัด · spare = ตัวสำรองของมัน · uncen = โมเดลที่เขียนงาน
   const seen = [], fm = await fakeModel(async (q, res, body) => {
     const last = body.messages.at(-1).content, list = JSON.parse(typeof last === 'string' ? last : last[0].text); seen.push({ list, model: body.model });
-    const out = await answer(list, body.model); if (out === null) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"broken request"}}'); }
+    const out = await answer(list, body.model); if (out === null || out === 503) { res.writeHead(out || 400, { 'content-type': 'application/json' }); return res.end(out ? '{"type":"error","error":{"type":"service_unavailable","message":"The gateway received an invalid response from its backend. Please try again shortly.","code":"bad_gateway"}}' : '{"error":{"message":"broken request"}}'); }
     fm.sse(res, typeof out === 'string' ? out : JSON.stringify(out));
   }); tt.after(() => fm.close());
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: helper, api_model: 'small', base_url: fm.url }), spare = addModel(t.DB, { name: 'Spare', api_model: 'spare', base_url: fm.url, multiplier: 9 }), uncen = addModel(t.DB, { name: 'X Uncen', api_model: 'uncen', base_url: fm.url, multiplier: 9 }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: inPlan ? [m.id] : [] }), u0 = await t.user();
@@ -70,4 +70,12 @@ test('mend: the backup model takes over when the first gives nothing; a characte
   const own = await setup(tt, (l, model) => model === 'small' ? l.map((x, i) => i ? 'ขอไม่แก้ข้อความนี้' : fix([x])[0]) : fix(l)), two = s + '\n\n' + TH + 'ปิดฝาแน่น太久'; // งานของโมเดล Uncen: ท่อนที่ตัวประหยัดไม่ยอมแก้ ให้ตัวที่เขียนแก้เอง
   assert.equal(await own.run(two, { model: own.uncen.id }), two.replace('清楚', 'ชัด').replace('太久', 'นานเกินไป')); assert.deepEqual(own.seen.map(x => [x.model, x.list.length]), [['small', 2], ['uncen', 1]], 'only the piece that is still wrong goes to the second model'); assert.deepEqual(own.bill().map(b => b.model_id), [own.m.id, own.uncen.id]);
   const none = await setup(tt, fix, { plan: false }); assert.equal(await none.run(s), s); assert.equal(none.seen.length, 0);
+});
+
+test('mend: the channel of the small model is down: its backup answers in the same round, also for a character, and later runs do not ask it at all', async tt => {
+  const down = (l, model) => model === 'small' ? 503 : fix(l), s = TH + 'ฟังไม่清楚', a = await setup(tt, down), t0 = Date.now();
+  assert.equal(await a.run(s, { speech: true, model: a.uncen.id }), TH + 'ฟังไม่ชัด'); assert.deepEqual(a.seen.map(x => x.model), ['small', 'small', 'spare']); assert.ok(Date.now() - t0 < 6000, 'one more try, not three'); assert.deepEqual(a.bill().map(b => b.model_id), [a.spare.id]);
+  assert.match(a.t.DB.raw.prepare("SELECT detail FROM events WHERE kind LIKE 'error%' AND model_id=?").get(a.m.id).detail, /^helper: upstream 503/);
+  const b = await setup(tt, down); for (let i = 0; i < 3; i++) b.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'api: upstream 503: x',?)").run(b.m.id, Date.now());
+  assert.equal(await b.run(s), TH + 'ฟังไม่ชัด'); assert.deepEqual(b.seen.map(x => x.model), ['spare']);
 });

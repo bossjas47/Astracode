@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addModel, addPlan, fakeModel, makeEnv, sha } from './helpers.mjs';
 import { drain, parseReply, runnable, stepUpdate } from '../src/dex.js';
+import { unbroken } from '../src/dexlive.js';
 import { asWork, splitSource, workText } from '../src/dexwrite.js';
 import { HARD_LINE, UNCEN } from '../src/prompts.js';
 
@@ -37,6 +38,7 @@ test('text helpers: blocks for the system are removed, paragraphs stay, a long s
   // โมเดลลืมปิดบล็อกความจำ หรือพิมพ์หัวบล็อกเพี้ยน: JSON ไม่หลุดไปท้ายตอน
   for (const end of ['```notes\nMara 34\n```dex\n{"chapter":1}\n```', '```notes\nMara 34\n\n```dex\n{"chapter":1}', '``` notes\nMara 34\n```\n``` dex\n{"chapter":1}\n```', '```Notes\nMara 34\n```\n```Dex\n{"chapter":1}\n```']) assert.equal(workText('The end.\n\n' + end), 'The end.');
   for (const [head, tail] of [['```dex', '\n```'], ['``` dex', '\n```'], ['```Dex', '\n```'], ['```DEX ', '\n```'], ['```dex', '']]) { const r = parseReply('Three tables free.\n' + head + '\n{"cards":[{"title":"Table for six","body":"b"}],"plan":[{"task":"Call them","to":"@Helium"}]}' + tail); assert.deepEqual([r.cards.length, r.plan.length, r.summary, r.full], [1, 1, 'Three tables free.', 'Three tables free.'], head + tail); }
+  assert.deepEqual(['หน้า\ufffd# Rain\n\nThe end.', '\ufffd\ufffd # Rain\n\nThe\ufffd end.', '# Rain\n\nThe end\ufffd.'].map(unbroken), ['# Rain\n\nThe end.', '# Rain\n\nThe end.', '# Rain\n\nThe end.']);
   // วงเล็บคู่ในงานเป็นเนื้อหา ลบเฉพาะเครื่องหมายของระบบ
   const kept = '```bash\nif [[ -f "$HOME/.env" && $1 == go ]]; then echo ok; fi\n```\n\n`a = [[1, 2], [3, 4]]` and [[Harbour rules]] and [[https://example.com]].';
   assert.equal(parseReply(kept + ' [[dl:12|book.pdf]][[approve:3|Send it]]').full, kept);
@@ -271,6 +273,7 @@ test('character: answering again puts the notes back, waits for a reply in progr
   // ข้อความที่พิมพ์ตามมาขณะกำลังตอบ: ตอบทีละข้อความตามลำดับ
   db.prepare("UPDATE dex_items SET status='working', started_at=? WHERE dex_id=? AND status='queued'").run(Date.now(), id); await run(id, { text: 'Hi 3' }); assert.equal(await work({ talk: true }), 0);
   db.prepare("UPDATE dex_items SET status='queued' WHERE dex_id=? AND status='working'").run(id); await work({ talk: true }); assert.deepEqual(seen.slice(1).map(s => s.text), ['Hi 2', 'Hi 3']); assert.ok(!JSON.stringify(seen[1].messages).includes('Hi 3'), 'a later message is not in the history of an earlier answer');
+  assert.deepEqual(seen[2].messages.filter(m => m.role !== 'system').map(m => m.content), ['Hi 1', 'Answer 1.', 'Hi 2', 'Answer 2.', 'Hi 3'], 'the answer that came after the second message is known when the third is answered');
   for (let i = 4; i <= 8; i++) { await run(id, { text: 'Hi ' + i }); await work({ talk: true }); }
   assert.match(await notes(), /^Notes \d+$/); await run(id, { again: true }); assert.equal(await notes(), '', 'the notes of the dropped answer are gone'); await work({ talk: true }); assert.match(await notes(), /^Notes \d+$/);
   await work(); assert.match(seen.at(-1).text, /Translate this: hello/);

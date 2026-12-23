@@ -73,6 +73,8 @@ test('a busy channel (429): one wait, then the same model on a cheaper channel; 
   let hits = 0; const post = async () => { hits++; return new Response('{}', { status: 429 }); };
   await busyRetry(post, [1, 1, 1], true); assert.equal(hits, 2); hits = 0; await busyRetry(post, [1, 1, 1]); assert.equal(hits, 4);
   hits = 0; await busyRetry(async () => { hits++; return new Response('{}', { status: hits < 4 ? 500 : 200 }); }, [1, 1, 1], true); assert.equal(hits, 4, 'other errors keep all their tries');
+  const gate = async () => { hits++; return new Response('{"type":"error","error":{"type":"service_unavailable","message":"The gateway received an invalid response from its backend. Please try again shortly.","code":"bad_gateway"}}', { status: 503 }); }; // ตัวกลางต่อเครื่องหลังบ้านไม่ได้: มีตัวสำรอง = ลองซ้ำครั้งเดียว (เดิมลูกค้ารอราว 14 วินาทีก่อนสลับ)
+  hits = 0; await busyRetry(gate, [1, 1, 1], false, true); assert.equal(hits, 2); hits = 0; await busyRetry(gate, [1, 1, 1]); assert.equal(hits, 4, 'nothing to move to: keep trying');
   const s = await shop(), a = await fakeModel((q, res) => refuse(res, 429, '{"error":{"message":"Service capacity was reached"}}')), b = await fakeModel((q, res) => b.sse(res, 'same model, other channel'));
   const B = addModel(s.t.DB, { name: 'DeepSeek B', api_model: 'ds', base_url: b.url, key_name: 'K2', cost_in: 1, cost_out: 1 }), A = addModel(s.t.DB, { name: 'DeepSeek A', api_model: 'ds', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3, fallback_id: B.id }); s.plan([A, B]);
   const r = await s.ask(); assert.match(r.text, /same model, other channel/); assert.equal(a.hits.length, 2); assert.ok(r.ms < 3000, r.ms + ' ms'); a.close(); b.close();

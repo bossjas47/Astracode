@@ -11,7 +11,7 @@ import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
-import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive } from './dexlive.js';
+import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
@@ -252,7 +252,7 @@ export async function askModel(env, d, u, extra, draft = null) {
   } catch (e) { status = String(e.message || e).slice(0, 200); }
   if (status === 'ok' || text || (ctx.dexPolicy && await env.DB.prepare('SELECT 1 FROM dex_decisions WHERE user_id=? AND exec_id=?').bind(u.id, ctx.dexPolicy.execId).first())) break;
   }
-  await Promise.all(pending);
+  await Promise.all(pending); text = unbroken(text);
   // ข้อความที่ระบบพิมพ์แทนเมื่อโมเดลไม่ได้ตอบ (ai.js): ไม่ใช่ผลงาน = งานล้ม ลองใหม่ได้
   if (status === 'ok' && text.length < 400) status = text.includes(NO_ROOM) ? 'The model used all its room for thinking and wrote nothing. Lower the effort or ask for less at once.' : text.includes(NO_ANSWER) ? 'The model used every step for tools and wrote no answer. Try again or pick another model.' : status;
   if (draft) return { status: complete ? status : 'failed', http, text, cost: billed, trace };

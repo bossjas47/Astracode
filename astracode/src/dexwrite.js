@@ -242,7 +242,8 @@ async function translate(env, d, u, x, base, story, live) {
 // ---------- คุยกับตัวละคร ----------
 async function talk(env, d, u, x, base, story) {
   const msg = +x.source?.msg || 0; // ข้อความที่กำลังตอบ: ข้อความที่ผู้ใช้พิมพ์ตามมาทีหลังยังไม่ใช่ประวัติ
-  const rows = (await env.DB.prepare("SELECT id, who, body, data FROM dex_msgs WHERE user_id=? AND dex_id=? AND id>? AND (?=0 OR id<?) AND ((who=0 AND kind='text') OR (who=? AND kind='report')) ORDER BY id DESC LIMIT 80").bind(u.id, x.thread, story.since, msg, msg, d.id).all()).results.filter(m => !parse(m.data, {})?.old);
+  // q = ข้อความที่แถวนั้นเป็นหรือตอบ: พิมพ์รัวสองข้อความ คำตอบแรกอยู่หลังข้อความที่สองในเธรด แต่ต้องอยู่ในประวัติของคำตอบที่สอง (ไม่งั้นตัวละครตอบเรื่องเดิมซ้ำ)
+  const rows = (await env.DB.prepare("SELECT m.id, m.who, m.body, m.data, CASE WHEN m.who=0 THEN m.id ELSE COALESCE((SELECT CASE WHEN json_valid(i.source) THEN json_extract(i.source,'$.msg') END FROM dex_items i WHERE i.id=json_extract(m.data,'$.task_id')),m.id) END AS q FROM dex_msgs m WHERE m.user_id=? AND m.dex_id=? AND m.id>? AND ((m.who=0 AND m.kind='text') OR (m.who=? AND m.kind='report')) ORDER BY m.id DESC LIMIT 80").bind(u.id, x.thread, story.since, d.id).all()).results.filter(m => (!msg || m.q < msg) && !parse(m.data, {})?.old).sort((a, b) => b.q - a.q || b.id - a.id);
   if (!msg && rows[0]?.body === x.text) rows.shift(); // งานตามตาราง/API เก่า: ข้อความล่าสุดคือคำขอนี้เอง
   const hist = []; let left = TALK_MAX, cut = false;
   for (const m of rows) { if (m.body.length > left) { cut = true; break; } left -= m.body.length; hist.unshift({ role: m.who ? 'assistant' : 'user', content: m.body }); }

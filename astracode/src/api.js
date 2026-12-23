@@ -1,7 +1,7 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch } from './ai.js';
+import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
@@ -601,7 +601,7 @@ export const upstreamBadRequest = msg => {
 // Self-Heal (ลองโมเดลเดิมซ้ำ) เฉพาะ error ที่ลองซ้ำแล้วมีโอกาสหาย · 400–404/413/422 และ channel ปิด = ไม่ลองซ้ำ
 // 429 (ต้นทางเต็ม) และไม่ตอบภายในเวลา: ถ้ามีตัวสำรอง ไปตัวสำรองเลย ไม่ต้องรอซ้ำกับตัวเดิม (เดิม Uncen Lite รอได้หลายนาทีก่อนสลับ)
 export const EMPTY_AT_LENGTH = 'upstream returned an empty reply at the length limit';
-export const healable = (msg, mod, twin = false) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && /upstream 429\b|^no response from the model/.test(msg)) && !(twin && /upstream 5(00|03|29)\b/.test(msg));
+export const healable = (msg, mod, twin = false) => msg !== EMPTY_AT_LENGTH && !/upstream 4(0[0-3]|04|13|22)\b/.test(msg) && !UPSTREAM_DEAD.test(msg) && !(mod?.fallback_id && (/upstream 429\b|^no response from the model/.test(msg) || BAD_GATEWAY.test(msg))) && !(twin && /upstream 5(00|03|29)\b/.test(msg));
 // เวลาของคำขอ (แยกว่าช้าที่ใคร): body_ms = รับข้อมูลจากลูกค้า · prep_ms = งานของเราหลังได้ข้อมูลครบจนยิงต้นทาง · wait_ms = รอคำแรกจากต้นทางในรอบที่ได้คำตอบ · end_ms = ต้นทางจบแล้ว ลูกค้ายังรอเราอีกเท่าไร
 export const logRow = (lg, status, now = Date.now()) => ({ key_id: lg.kid, user_id: lg.uid, path: lg.path, model: lg.model || null, req_model: lg.req || null, status, tin: lg.tin || 0, tout: lg.tout || 0, tcr: lg.tcr || 0, ttft: lg.ttft || null, charge: lg.charge || 0, units: lg.units || 0, ms: now - lg.t0, err: status >= 400 ? (lg.err || '').slice(0, 200) || null : null, created_at: now, retries: lg.retries || 0, pack_tok: lg.pack_tok || null,
   effort: lg.effort || null, stream: lg.stream, body_ms: lg.body, prep_ms: lg.call ? Math.max(0, lg.call - lg.t0 - (lg.body || 0)) : null, wait_ms: lg.wait, end_ms: lg.end, finish: lg.finish ? String(lg.finish).slice(0, 20) : null, tool_bad: lg.tool_bad });
