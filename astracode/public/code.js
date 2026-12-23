@@ -50,7 +50,7 @@ async function codeHome() {
   if (!UI1) $('#csth').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
   { // โปรเจกต์ล่าสุดใต้ช่องพิมพ์ (ตาม mockup code-v2): ค้นชื่อได้ · กดแถวเพื่อเปิด
     const recDraw = UI1 ? codeCards : ps => { const q = ($('#csq')?.value || '').toLowerCase(), l = ps.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
-      $('#csl').innerHTML = l.length ? l.map(p => `<a class="cs-row" href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'cs-row-i')}<span class="cs-row-t"><b>${esc(p.name)}</b><small>${p.files} files${p.shared ? ' · shared with me' : ''}</small></span><time>${when(p.updated_at)}</time></a>`).join('') : '<p class="muted">No projects match</p>'; };
+      $('#csl').innerHTML = l.length ? l.map(p => `<a class="cs-row" href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'cs-row-i')}<span class="cs-row-t"><b>${esc(p.name)}</b><small>${nFiles(p.files)}${p.shared ? L4(' · แชร์กับฉัน', ' · shared with me') : ''}</small></span><time>${when(p.updated_at)}</time></a>`).join('') : '<p class="muted">No projects match</p>'; };
     api('/projects').then(ps => { if (!$('#csrec') || !ps?.length) return; $('#csrec').hidden = false; recDraw(ps); if (!UI1) $('#csq').oninput = () => recDraw(ps); }).catch(() => {});
     if (!UI1) $('#csnew').onclick = () => $('#nempty').click();
   }
@@ -142,7 +142,7 @@ async function openLocal() { // แอปคอม: โปรเจกต์ใ�
 function openProject(id, prompt) { leaveIDE(); setUrl('/code?p=' + id); codeView(id, prompt); }
 function projectsSheet() {
   api('/projects').then(list => sheet('Projects', `<div class="sheet-form">${list.length > 6 ? '<input id="psearch" type="search" placeholder="Search projects" aria-label="Search projects" autocomplete="off">' : ''}
-    <div class="plist">${list.map(p => `<div class="prow" data-name="${esc(p.name.toLowerCase())}"><a href="/code?p=${p.id}" data-close><b>${esc(p.name)}${p.shared ? ' <span class="pill">shared</span>' : ''}</b><small class="muted">${p.files} files · ${kb(p.size)} · ${when(p.updated_at)}</small></a>
+    <div class="plist">${list.map(p => `<div class="prow" data-name="${esc(p.name.toLowerCase())}"><a href="/code?p=${p.id}" data-close><b>${esc(p.name)}${p.shared ? ' <span class="pill">shared</span>' : ''}</b><small class="muted">${nFiles(p.files)} · ${kb(p.size)} · ${when(p.updated_at)}</small></a>
       ${p.shared ? '' : `<button type="button" class="icon-btn xs ghost" data-ren="${p.id}" aria-label="Rename">${ic('pen', 'sm')}</button><button type="button" class="icon-btn xs ghost" data-del="${p.id}" aria-label="Delete">${ic('trash', 'sm')}</button>`}</div>`).join('') || '<p class="muted">No projects yet</p>'}</div></div>`, (d, close) => {
     d.querySelector('#psearch')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); d.querySelectorAll('.prow').forEach(r => r.hidden = !!q && !r.dataset.name.includes(q)); });
     d.querySelectorAll('[data-close]').forEach(a => a.addEventListener('click', close));
@@ -1727,7 +1727,7 @@ function fenceBare(text) {
 function hideEditBlocks(t) {
   t = t.replace(/```[^\n`]*\bpath=[^\n]*\n[\s\S]*?```\n?/g, '');
   const at = t.lastIndexOf('```');
-  if (at >= 0 && (t.match(/```/g) || []).length % 2 === 1) { const head = t.slice(at, t.indexOf('\n', at) < 0 ? t.length : t.indexOf('\n', at)), path = head.match(/\bpath=([^\s`]+)/)?.[1]; if (path) t = t.slice(0, at) + `\n_✎ กำลังแก้ ${path}…_\n`; }
+  if (at >= 0 && (t.match(/```/g) || []).length % 2 === 1) { const head = t.slice(at, t.indexOf('\n', at) < 0 ? t.length : t.indexOf('\n', at)), path = head.match(/\bpath=([^\s`]+)/)?.[1]; if (path) t = t.slice(0, at) + `\n*${L4('กำลังแก้', 'Editing')} ${path}…*\n`; }
   return t;
 }
 const stripTools = text => hideEditBlocks(String(text || '')).split(/```/).map((part, idx) => idx % 2 ? part : part.replace(/(\S)(READ path=)/g, '$1\n$2').replace(/^(\u2063*)[ \t]*(?:READ|LIST)\b[ \t]*(?:path=)?[`'"]?[\w./@~-]*[`'"]?/gm, '$1').replace(/^(\u2063*)[ \t]*(?:GREP|RUN|IMAGE)\b.*$/gm, '$1')).join('```').replace(/\n{3,}/g, '\n\n').trim();

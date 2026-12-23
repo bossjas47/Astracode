@@ -419,9 +419,9 @@ const nav = () => {
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
   const path = curl().pathname, inCode = path.startsWith('/code');
   const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/dex" aria-label="Dex" data-dex-mode>${ic('sparkles', 'sm')}<span>Dex</span></a></div>
-    <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? 'New project' : 'New chat'}</span></a>
+    <a class="side-new" href="${inCode ? '/code' : '/chat'}">${ic('plus', 'sm')}<span>${inCode ? L4('โปรเจกต์ใหม่', 'New project') : L4('แชตใหม่', 'New chat')}</span></a>
     ${inCode ? '' : sideQuick(false)}
-    <div class="side-sec"><span>${inCode ? 'Projects' : 'Chats'}</span></div>
+    <div class="side-sec"><span>${inCode ? L4('โปรเจกต์', 'Projects') : L4('แชต', 'Chats')}</span></div>
     <div class="nav-recents" data-kind="${inCode ? 'code' : 'chat'}"><p class="muted">Loading…</p></div>
     <button type="button" class="side-user" data-acct aria-haspopup="menu" aria-expanded="false" title="${esc(me.email)}"><span class="av sm">${esc((me.email || 'A')[0].toUpperCase())}</span><span class="su-t"><b>${esc(me.email.split('@')[0])}</b><small>${esc(me.plan?.name || '')}</small></span>${ic('gear', 'sm')}</button>`
     : `${navL('/', 'Home', 'sparkles')}${navL('/pricing', 'Pricing', 'tag')}${navL('/plans', 'Plans', 'layers')}${navL('/developers', 'API', 'braces')}${window.astraDesktop ? '' : navL('/#download', 'Desktop app', 'download')}${navL('/blog', 'Blog', 'news')}${navL('/status', 'Status', 'activity')}
@@ -431,6 +431,7 @@ const nav = () => {
   ${body}</div></nav>`;
 };
 // แชตล่าสุด / โปรเจกต์ในแถบข้างของหน้าอื่น (โหลดครั้งเดียวต่อ 60 วินาที)
+const nFiles = n => L4(`${n} ไฟล์`, `${n} file${+n === 1 ? '' : 's'}`); // จำนวนไฟล์ของโปรเจกต์ (แถบข้าง, หน้า Code, แผ่นรายการโปรเจกต์)
 let sideCache = {};
 async function navRecents() {
   const box = document.querySelector('.nav-recents'); if (!box || !me) return;
@@ -440,8 +441,8 @@ async function navRecents() {
   if (!document.body.contains(box)) return;
   const clean = t => esc(String(t || '').replace(/^\p{Extended_Pictographic}️?\s*/u, ''));
   box.innerHTML = !rows ? '<p class="muted">Could not load</p>'
-    : kind === 'code' ? (rows.slice(0, 15).map(p => `<a class="l" href="/code?p=${p.id}">${ic('code', 'sm')}<span>${clean(p.name)}</span></a>`).join('') || '<p class="muted">No projects yet</p>')
-    : (rows.filter(c => !c.folder_id).sort((a, b) => (b.pinned || 0) - (a.pinned || 0)).slice(0, 15).map(c => `<a class="l" href="/chat?id=${c.id}">${ic(c.pinned ? 'star' : 'msg', c.pinned ? 'sm bm-on' : 'sm')}<span>${clean(c.title)}</span></a>`).join('') || '<p class="muted">No chats yet</p>');
+    : kind === 'code' ? (rows.slice(0, 15).map(p => `<a class="l" href="/code?p=${p.id}">${ic('code', 'sm')}<span>${clean(p.name)}</span></a>`).join('') || `<p class="muted">${L4('ยังไม่มีโปรเจกต์', 'No projects yet')}</p>`)
+    : (rows.filter(c => !c.folder_id).sort((a, b) => (b.pinned || 0) - (a.pinned || 0)).slice(0, 15).map(c => `<a class="l" href="/chat?id=${c.id}">${ic(c.pinned ? 'star' : 'msg', c.pinned ? 'sm bm-on' : 'sm')}<span>${clean(c.title)}</span></a>`).join('') || `<p class="muted">${L4('ยังไม่มีแชต', 'No chats yet')}</p>`);
 }
 // เมนูบัญชี (แถวผู้ใช้ล่างแถบข้าง ทุกหน้า): ลิมิต, ตั้งค่า, แพลน, เติมเงิน, ติดต่อ, หลังบ้าน, ออกจากระบบ
 function acctMenu(btn, host) {
