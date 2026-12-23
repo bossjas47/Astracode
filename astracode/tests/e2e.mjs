@@ -31,7 +31,7 @@ const API = (admin, loggedIn) => ({
 });
 const APP_LINK = `/app/auth?c=${'ab'.repeat(32)}&s=${'cd'.repeat(16)}`; // แอปมือถือเปิดหน้านี้ในเบราว์เซอร์ของเครื่อง
 const PAGES = [['/', 0, 1], ['/login', 0, 0], [APP_LINK, 0, 0], [APP_LINK, 0, 1], ['/app/auth', 0, 1], ['/app/return', 0, 0], ['/chat', 0, 1], ['/plans', 0, 1], ['/plans?team=1', 0, 1], ['/pricing', 0, 1], ['/pricing', 0, 0], ['/account', 0, 1], ['/developers', 0, 1], ['/status', 0, 0], ['/terms', 0, 0], ['/support', 0, 1], ['/security', 0, 0], ['/gallery', 0, 0], ['/gallery', 0, 1], ['/admin?tab=artifacts', 1, 1], ['/admin?tab=profit', 1, 1], ['/admin?tab=runway', 1, 1], ['/code', 0, 1], ['/admin?tab=quality', 1, 1], ['/admin?tab=live', 1, 1], ['/admin?tab=settings', 1, 1], ['/admin?tab=models', 1, 1], ['/admin?tab=connectors', 1, 1], ['/admin?tab=plugins', 1, 1]];
-const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {}); let failed = 0;
+const GL = '--enable-unsafe-swiftshader', browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox', GL] } : { args: [GL] }); let failed = 0; // GL = วาด 3D ด้วยซีพียู (เครื่อง CI ไม่มีการ์ดจอ)
 // E2E_ONLY=<regex>: รันเฉพาะหน้า/เส้นทางที่ชื่อตรง (เทสต์เฉพาะส่วนที่แก้) · ไม่ใส่ = รันทั้งหมด
 const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
 const SWEEP_API = process.env.SWEEP ? JSON.parse((await import('node:fs')).readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/sweep-api.json'), 'utf8')) : {}; // ข้อมูลจริงจาก node tests/sweep-fixtures.mjs
@@ -507,6 +507,14 @@ const FLOWS = [
     await to('/code?p=1'); await ask('แก้หัวข้อ', 7, 'กำลังทำ'); await to('/code', 700);
     return [!errs.length || errs.join(' | '), two.pid === 2 && two.chat === null && two.file === '<h1>two</h1>' && two.stops === 1 || 'next project: ' + JSON.stringify(two), sent === 0 || 'files sent to the wrong place', q.length === 2 || 'the queued message went on in the next project: ' + JSON.stringify(q),
       kept === 'แล้วเปลี่ยนสีด้วย' || 'the unsent message was lost: ' + kept, /changed/.test(one) || 'the edit did not reach its own project: ' + one, after.length === 3 || 'the self-check went on in the next project: ' + JSON.stringify(after)];
+  }],
+  ['Code: the picture the AI gets of a 3D scene shows the scene, not an empty canvas', async () => { // ตัวจับภาพจริงโหลดจาก CDN ซึ่งเทสต์ปิดไว้ จึงใส่ตัวแทนที่อ่าน canvas ทีหลังแบบเดียวกัน
+    const scene = '<!DOCTYPE html><html><head><script>window.htmlToImage={toJpeg:async b=>{await new Promise(r=>setTimeout(r,120));return b.querySelector("canvas").toDataURL()}}</script></head><body><canvas width="80" height="60"></canvas><script>const g=document.querySelector("canvas").getContext("webgl");parent.postMessage({log:"info",msg:g?"3D":"no 3D"},"*");(function f(){g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);requestAnimationFrame(f)})()</script></body></html>';
+    let n = 0; const { page, errs, calls } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] },
+      chat: () => [{ chat_id: 7 }, { t: n++ ? 'เสร็จแล้ว' : 'ทำฉากแล้ว\n```html path=index.html\n' + scene + '\n```' }, { done: true, mid: 98 + n, pct4h: 1, pctWeek: 1 }] });
+    await page.fill('#ct', 'ทำฉาก 3D'); await page.click('#cgo'); for (let i = 0; i < 60 && calls.filter(c => c.p === '/api/chat').length < 2; i++) await page.waitForTimeout(200);
+    const img = JSON.parse(calls.filter(c => c.p === '/api/chat')[1]?.body || '{}').images?.[0] || '', px = img && await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].join(); }, img);
+    return [!errs.length || errs.join(' | '), n === 2 || 'the self-check did not run: ' + n, px === '255,0,0,255' || 'the AI got an empty picture: ' + (px || 'no picture')];
   }],
   ['Code in the desktop app: choosing "my computer" on the start page links a folder and opens it as a project', async () => {
     const init = () => { const log = window.__desk = []; window.astraDesktop = { notify: async () => false, fs: { linked: async () => null, link: async k => { log.push(k); return { name: 'ร้านกาแฟ', path: 'C:/shop' }; }, watch: () => {}, list: async () => [] }, mcp: { tools: async () => [] }, screen: { state: async () => false } }; };
