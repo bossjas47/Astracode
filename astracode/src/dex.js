@@ -1,11 +1,11 @@
-import { secretGate, vaultApi } from './dexvault.js';
+import { looksSecret, secretGate, vaultApi } from './dexvault.js';
 import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, manualResult, runNative } from './dexrules.js';
 // OpenDex: ทีมผู้ช่วยเบื้องหลัง ("Dex") ที่ทำงานตอนผู้ใช้ไม่อยู่ · แต่ละตัวมีงานที่ถนัดและโมเดลของตัวเอง
 // หลัก: ตัวเฝ้าเว็บเป็นโค้ดธรรมดา (ไม่เรียกโมเดล) · งานที่ต้องคิดเป็น "task" เข้าคิว แล้วตัวรันใน Durable Object (ต่อผู้ใช้ 1 ตัว) ทำทีละงาน
 // Dex ส่งงานต่อกันได้ (handoff) · Lead แตกงานใหญ่เป็นแผน (job) ผู้ใช้กด Start ก่อนจึงเริ่ม · ทุก job มีเพดานเงินและจำกัดการส่งต่อ
 // โมเดลวิ่งผ่าน chat() เดิม จึงผ่านแพลน/ลิมิต/การนับการใช้เหมือนพิมพ์เอง · เครื่องมือที่แก้หรือส่งข้อมูลหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ (dex: 1)
 import { BKK, err, isUncen, json, limited, planOf, usageStatus, schemaOnce } from './core.js';
-import { asWork, CHAPTERS_ONCE, isWriter, opening, sourceOf, storyApi, takes, unwrite, workOf, workText, WRITE_PROMPT, writeRun } from './dexwrite.js';
+import { asWork, CHAPTERS_ONCE, isWriter, opening, sourceOf, storyApi, storyOf, takes, unwrite, workOf, workText, WRITE_PROMPT, writeRun } from './dexwrite.js';
 import { compileSaved, configOf, ensureCreative, studioApi, commit } from './dexcreative.js';
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
@@ -582,7 +582,7 @@ async function runTask(env, t, u, until = 0) {
   const inp = t.rev_of ? await revisionInput(env, t) : await inputText(env, t); // งานจาก webhook: แนบ payload ที่เก็บไว้ (หมดอายุ = ไม่ส่งให้โมเดล)
   if (inp.stop) { await inputDone(env, t.id, false); return end('stopped', inp.stop); }
   const src = sourceOf(t), r = await think(env, d, u, { text: inp.text, item, thread, job, prior: inp.prior || prior, revision: inp.revision, rev_of: t.rev_of, task_id: t.id, job_id: job?.id, summary, source: src.text || src.msg ? src : null, row: t, until });
-  if (r.status === 'gone') return; // ผู้ใช้กดหยุดระหว่างทำ
+  if (r.status === 'gone') { if (r.cost > 0) { await DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(r.cost, t.id).run(); await budgetWatch(env, d0); } return; } // ผู้ใช้กดหยุดระหว่างทำ: ค่าที่ใช้ไปแล้วยังนับ
   if (r.status === 'more') return DB.prepare("UPDATE dex_items SET status='queued' WHERE id=? AND status='working'").bind(t.id).run(); // ครบเวลาของรอบนี้: ทำต่อจากท่อนที่ค้างในรอบถัดไป
   if (r.status === 'hold') return overBudget();
   await inputDone(env, t.id, r.status === 'ok');
@@ -930,13 +930,13 @@ async function again(env, u, d, b) {
   if (b.again) {
     const last = kind => DB.prepare('SELECT id, body, data FROM dex_msgs WHERE user_id=?1 AND dex_id=?2 AND ' + kind + ' ORDER BY id DESC LIMIT 1');
     const reply = await last("who=?2 AND kind='report' AND COALESCE(json_extract(data,'$.old'),0)=0").bind(u.id, d.id).first();
-    let ask = await last("who=0 AND kind='text'").bind(u.id, d.id).first();
-    if (reply && ask && reply.id > ask.id) { // ข้อความล่าสุดมีคำตอบแล้ว: ซ่อนคำตอบนั้น
+    const ask = await last("who=0 AND kind='text'").bind(u.id, d.id).first();
+    if (!ask || ask.id <= (await storyOf(env, u.id, d.id)).since) return err('พิมพ์ข้อความก่อน'); // เริ่มคุยใหม่แล้ว: ไม่มีข้อความให้ตอบซ้ำ
+    if (reply && reply.id > ask.id) { // ข้อความล่าสุดมีคำตอบแล้ว: ซ่อนคำตอบนั้น
       const item = await DB.prepare('SELECT * FROM dex_items WHERE id=? AND user_id=?').bind(+JSON.parse(reply.data || '{}').task_id || 0, u.id).first();
       if (item) await unwrite(env, u.id, item);
       await DB.prepare("UPDATE dex_msgs SET data=json_set(COALESCE(data,'{}'),'$.old',1) WHERE id=?").bind(reply.id).run();
     }
-    if (!ask) return err('พิมพ์ข้อความก่อน');
     return started(env, u, (await newTask(env, d, u.id, ask.body, { source: { msg: ask.id } })).id, true);
   }
   const n = Math.min(CHAPTERS_ONCE, Math.max(1, Math.floor(+b.chapters) || 1)), NEXT = 'Write the next chapter.', text = keepLines(b.text, 8000);
@@ -958,7 +958,7 @@ async function uncenModel(env, plan) {
 }
 const HELLO = { lead: () => 'Hi. Give me a bigger request and I will plan it with the team.', character: () => "I'm ready. Say something and I'll answer in character.",
   writer: d => `Hi. I'm ${d.name}. Tell me the idea, the people and the tone. I write one chapter at a time and keep notes on the story, which you can read and change.`,
-  translator: d => `Hi. I'm ${d.name}. Paste a text or attach a file of any length and say what to do with it. I return the whole text and keep your names and terms the same.` };
+  translator: d => `Hi. I'm ${d.name}. Paste a text or attach a file, up to 160,000 characters, and say what to do with it. I return the whole text and keep your names and terms the same.` };
 export async function dexApi(req, env, u, path, M) {
   if (!path.startsWith('/api/dex')) return null;
   const T = [Date.now()], mark = () => T.push(Date.now()); // Server-Timing ของ /api/dex: หาว่าขั้นไหนช้า
@@ -1126,6 +1126,10 @@ export async function dexApi(req, env, u, path, M) {
       if (!['approve','discard','back'].includes(b.action)) return err('Decision required', 409);
     }
     if (i.kind === 'card' && b.action && ['new', 'working'].includes(i.status)) await emit(env, u.id, i.dex_id, 'card.decided', { cardId: i.id, action: String(b.action).slice(0, 20) }, String(i.id));
+    if (b.action === 'stop') { // หยุดเฉพาะงานที่ยังไม่เสร็จ: กดตรงกับตอนที่เขียนจบพอดี ตอนนั้นต้องไม่ถูกทิ้ง (ทิ้งตอนที่เสร็จแล้ว = dismiss)
+      const r = i.kind === 'task' ? await DB.prepare("UPDATE dex_items SET status='stopped', done_at=?, report=COALESCE(report,'Stopped.') WHERE id=? AND status IN ('queued','working')").bind(now, i.id).run() : null;
+      return json({ ok: true, stopped: !!r?.meta?.changes });
+    }
     if (b.action === 'dismiss') { await DB.prepare("UPDATE dex_items SET status=?, done_at=?, report=COALESCE(report,'Dismissed.') WHERE id=?").bind(i.kind === 'task' ? 'stopped' : 'done', now, i.id).run(); if (i.kind === 'card') await stepUpdate(env, i.step_id, u.id, false, `The user dismissed "${i.title}".`); else if (i.status === 'done') await unwrite(env, u.id, i); return json({ ok: true }); }
     if (!d) return err('ไม่พบ Dex', 404);
     if (b.action === 'retry') { // งานที่ล้มหรือหยุดไว้: ทำใหม่ (แปลเอกสารยาว = ต่อจากท่อนที่ค้าง)
@@ -1205,7 +1209,8 @@ export async function dexApi(req, env, u, path, M) {
   if (m[2] && M === 'POST') { // ข้อความถึง Dex · @ชื่อ Dex ตัวอื่น = ส่งงานให้ตัวนั้น (คำตอบยังอยู่ในเธรดนี้) · task = เพิ่มงานจากหน้า Tasks
     const b = await req.json().catch(() => ({})), [tmax, smax, key, perHour] = takes(d), talk = d.role === 'character';
     const source = smax && typeof b.source?.text === 'string' && b.source.text.trim() ? { name: clip(b.source.name, 120), text: b.source.text.replace(/\r/g, '').trim() } : null;
-    const blocked = secretGate(b.text, b.title, source?.name, source?.text); if (blocked) return blocked;
+    const blocked = secretGate(b.text, b.title, source?.name); if (blocked) return blocked;
+    if (looksSecret(source?.text).length) return json({ doc: true, error: 'The attached text holds something that looks like a key or password. Take it out and attach the text again.' }, 422);
     if (source?.text.length > smax || (isWriter(d) && String(b.text ?? '').length > tmax)) return err(`${d.name} can take up to ${(source?.text.length > smax ? smax : tmax).toLocaleString('en-US')} characters at a time. Send it in parts.`, 413);
     if (b.again || b.chapters) return again(env, u, d, b);
     const text = keepLines(b.text, tmax) || (source ? 'Work on the attached text.' : '');

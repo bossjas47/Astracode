@@ -12,11 +12,11 @@ const para = (name, n) => Array.from({ length: n }, (_, i) => `${name} paragraph
 // ระบบทดสอบหนึ่งชุด: โมเดลปลอมตอบตาม reply(ข้อความรอบนี้, ทั้งคำขอ) · queue = true: ไม่รันเอง (มีตัวรันใน Durable Object) ต้องเรียก drain
 async function setup(tt, reply, { name = 'X Uncen', queue = false, limit = 500 } = {}) {
   const seen = [], kicks = [];
-  const fm = await fakeModel((q, res, body) => {
+  const fm = await fakeModel(async (q, res, body) => {
     const last = body.messages.at(-1).content, text = typeof last === 'string' ? last : last.map(c => c.text || '').join('');
     const sys = body.messages.filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : m.content.map(c => c.text).join('')).join('\n');
     seen.push({ text, sys, messages: body.messages, tools: (body.tools || []).map(t => t.function.name) });
-    const out = reply(text, seen.length, sys);
+    const out = await reply(text, seen.length, sys);
     if (out === null) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"broken request"}}'); }
     fm.sse(res, out);
   }); tt.after(() => fm.close());
@@ -114,6 +114,20 @@ test('writer: a refusal or a reply without blocks does not become a chapter, and
   assert.deepEqual((await j(`/${id}/story`)).data.chapters.at(-1).title, 'The "quiet" fog');
 });
 
+test('Stop while a chapter is being written: it is not delivered, the notes stay, the cost counts; Stop on a finished chapter never throws it away', async tt => {
+  let during = null; const { j, make, seen, db } = await setup(tt, async text => { await during?.(); return novelist(text); }), id = await make({ name: 'Iris', role: 'writer' });
+  await j(`/${id}/run`, 'POST', { text: 'Start' }); const one = (await j(`/${id}/story`)).data, spent = () => db.prepare('SELECT SUM(cost) c FROM dex_items WHERE dex_id=?').get(id).c; assert.equal(one.chapters.length, 1);
+  // กดหยุดตอนที่ตอนเพิ่งเขียนเสร็จพอดี
+  const late = await j('/item/' + one.chapters[0].task_id, 'POST', { action: 'stop' }); assert.deepEqual([late.status, late.data.stopped], [200, false]); assert.equal((await j(`/${id}/story`)).data.chapters.length, 1);
+  const before = spent(); assert.ok(before > 0); let hit = null;
+  during = async () => { during = null; const t = db.prepare("SELECT id FROM dex_items WHERE dex_id=? AND status='working'").get(id); hit = (await j('/item/' + t.id, 'POST', { action: 'stop' })).data; };
+  await j(`/${id}/run`, 'POST', { chapters: 1 }); assert.equal(hit.stopped, true); assert.equal(seen.length, 2);
+  const after = (await j(`/${id}/story`)).data; assert.deepEqual([after.chapters.length, after.notes], [1, one.notes]); assert.ok(spent() > before, 'what the model wrote is still paid for');
+  assert.ok(!(await j('/thread/' + id)).data.msgs.some(m => /C2 paragraph/.test(m.body)));
+  // เขียนใหม่ได้ และได้ตอนเลขเดิม
+  await j(`/${id}/run`, 'POST', { chapters: 1 }); assert.deepEqual((await j(`/${id}/story`)).data.chapters.map(c => c.n), [1, 2]);
+});
+
 // ---------- แปล ----------
 const translated = text => { const body = /<text>\n([\s\S]*?)\n<\/text>/.exec(text)[1]; return body.replace(/paragraph/g, 'ย่อหน้า') + '\n' + NOTES('Mara = มารา\nTheo = ธีโอ') + DEX({ title: 'ท่าเรือ', summary: 'เรื่องของมารา' }); };
 test('translator: a long document is done in parts, in order, whole, and the names carry over', async tt => {
@@ -157,6 +171,13 @@ test('the background runner stops taking work before Cloudflare ends it, and car
   await j(`/${id}/run`, 'POST', { chapters: 1 }); db.prepare('UPDATE users SET plan_id=NULL, plan_expires=0').run(); db.prepare("DELETE FROM settings WHERE key='opendex'").run(); t.env.__cfg = null; store.set('job', { dex_user: u.id }); await run.alarm(); assert.equal(store.has('job') && alarms > 3, false);
 });
 
+test('translator: the page can say which part is being written', async tt => {
+  const source = para('Long', 100), n = splitSource(source).length, notes = []; let live = null;
+  const s = await setup(tt, async text => { notes.push((await s.j('/live/' + s.db.prepare("SELECT id FROM dex_items WHERE status='working'").get().id)).data.main?.note); return translated(text); }), id = await s.make({ name: 'Rosetta', role: 'translator' });
+  await s.j(`/${id}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } });
+  assert.deepEqual(notes, Array.from({ length: n }, (_, i) => `Part ${i + 1} of ${n}`));
+});
+
 test('translator: a part that comes back shortened is asked for once more; asking for a summary is left alone', async tt => {
   let calls = 0; const source = para('Long', 100), { j, make, file, seen } = await setup(tt, text => ++calls === 1 ? 'Too short.' : translated(text)), id = await make({ name: 'Rosetta', role: 'translator' });
   const r = await j(`/${id}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } }); assert.equal(await file(r.data.task_id, 'translation.md'), source.replace(/paragraph/g, 'ย่อหน้า')); assert.equal(seen.length, splitSource(source).length + 1);
@@ -179,6 +200,9 @@ test('character: a real conversation, the description in the system text under t
   const now = (await j('/thread/' + id)).data.msgs; assert.equal(now.at(-1).body, '*smiles* Answer 10.'); assert.ok(!now.some(m => m.body.includes('Answer 9')));
   // เริ่มใหม่: ลืมทั้งหมด
   await j(`/${id}/story`, 'POST', { reset: true }); await j(`/${id}/run`, 'POST', { text: 'Who are you?' }); assert.equal(seen.at(-1).messages.filter(m => m.role !== 'system').length, 1); assert.doesNotMatch(seen.at(-1).sys, /Ploy/);
+  // เริ่มใหม่แล้วกด "ตอบใหม่": ไม่ไปตอบข้อความของบทสนทนาที่ลืมไปแล้ว
+  await j(`/${id}/story`, 'POST', { reset: true }); assert.equal((await j('/thread/' + id)).data.msgs.at(-1).data.reset, true); const n = seen.length;
+  assert.equal((await j(`/${id}/run`, 'POST', { again: true })).status, 400); assert.equal(seen.length, n); assert.equal((await j('/thread/' + id)).data.msgs.filter(m => m.who && m.kind === 'report').at(-1).body, '*smiles* Answer 11.', 'the last answer is still there');
 });
 
 test('character: answering again puts the notes back, waits for a reply in progress, and uses its own lane', async tt => {
@@ -202,7 +226,7 @@ test('limits, secrets and who may do what', async tt => {
   assert.equal((await j(`/${r}/run`, 'POST', { text: 'x', source: { name: 'a', text: 'y'.repeat(160001) } })).status, 413); assert.equal((await j(`/${c}/run`, 'POST', { text: 'y'.repeat(8001) })).status, 413);
   assert.equal((await j(`/${w}/run`, 'POST', { again: true })).status, 404); assert.equal((await j(`/${other}/run`, 'POST', { chapters: 2 })).status, 404); assert.equal((await j(`/${other}/story`)).status, 404);
   const key = 'sk-' + 'proj-' + 'Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z'.repeat(2);
-  assert.equal((await j(`/${r}/run`, 'POST', { text: 'Translate', source: { name: 'a', text: 'key ' + key } })).status, 422); assert.equal((await j(`/${w}/story`, 'PUT', { notes: key })).status, 422);
+  const doc = await j(`/${r}/run`, 'POST', { text: 'Translate', source: { name: 'a', text: 'key ' + key } }); assert.equal(doc.status, 422); assert.equal(doc.data.doc, true); assert.ok(!JSON.stringify(doc.data).includes('Ab3dEf6h')); assert.ok(!(await j(`/${r}/run`, 'POST', { text: 'my ' + key })).data.doc); assert.equal((await j(`/${w}/story`, 'PUT', { notes: key })).status, 422);
   assert.equal((await j('', 'POST', { name: 'Long', goal: 'g', role: 'writer', budget: 5, model: 'auto', custom: 'x'.repeat(8001) })).status, 400);
   const stranger = await t.user(); db.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, stranger.id);
   for (const [p, o] of [[`/${w}/story`, {}], [`/${w}/story.md`, {}], [`/${w}/story`, { method: 'PUT', body: { notes: 'x' } }], [`/${w}/run`, { method: 'POST', body: { chapters: 1 } }]]) assert.equal((await t.json('/api/dex' + p, { cookie: stranger.cookie, ...o })).status, 404, p);

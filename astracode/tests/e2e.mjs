@@ -717,7 +717,7 @@ const FLOWS = [
     const { page, errs, calls } = await open('/dex?id=1', { '/api/dex': D, '/api/dex/thread/1': { msgs, busy: false }, '/api/dex/thread/3': { msgs: [{ id: 3, dex_id: 3, who: 3, kind: 'plan', body: 'Portfolio', data: { job_id: 7 }, at: now }], busy: false }, '/api/dex/item/9': { ok: true, status: 'done' }, '/api/dex/1/run': { ok: true, task_id: 31, status: 'queued' }, '/api/dex/thread/0': { msgs: [], busy: false } });
     await page.waitForSelector('#dx article'); const sr = s => page.locator('#dx ' + s);
     const thread = await sr('#page').innerText();
-    await sr('#compose input').fill('Check again'); await sr('#compose [data-act=send]').click(); await page.waitForTimeout(300);
+    await sr('#compose textarea').fill('Check again'); await sr('#compose [data-act=send]').click(); await page.waitForTimeout(300);
     const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/1/run').map(c => JSON.parse(c.body));
     await sr('[data-act="pick:-1"]').dispatchEvent('click'); await page.waitForTimeout(300); await sr('[data-act="tab:Tasks"]').click(); await page.waitForTimeout(300); const tasks = await sr('#page').innerText();
     await sr('[data-act="approve:9"]').click(); await page.waitForTimeout(300);

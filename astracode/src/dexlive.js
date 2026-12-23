@@ -77,7 +77,7 @@ export async function liveView(env, uid, taskId) {
   return {
     task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at },
     stage: head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
-    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd() } : null,
+    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd(), note: head.task || null } : null,
     lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
     now
   };

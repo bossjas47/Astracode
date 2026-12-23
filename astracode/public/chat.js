@@ -2598,26 +2598,6 @@ async function bookXlsx(book, name) {
   }
   X.writeFile(wb, name.replace(/\.(xls|xlsm|ods|csv)$/i, '') .replace(/(\.xlsx)?$/i, '.xlsx'));
 }
-// ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง
-async function mdDocx(src, name) {
-  await lib('docx'); const D = window.docx, kids = [], lines = String(src).replace(/\r/g, '').split('\n');
-  const runs = (t, o = {}) => String(t).split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(p => p.startsWith('**') ? new D.TextRun({ text: p.slice(2, -2), bold: true, ...o }) : p.startsWith('`') ? new D.TextRun({ text: p.slice(1, -1), font: 'Consolas', ...o }) : p.length > 2 && p[0] === '*' ? new D.TextRun({ text: p.slice(1, -1), italics: true, ...o }) : new D.TextRun({ text: p, ...o }));
-  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i], h = /^(#{1,4})\s+(.*)$/.exec(l);
-    if (h) { kids.push(new D.Paragraph({ heading: [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4][h[1].length - 1], children: runs(h[2]) })); continue; }
-    if (/^\s*\|.*\|\s*$/.test(l)) { const rows = []; while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(cells(lines[i])); i++; } i--;
-      const w = Math.max(...rows.map(r => r.length)), b = { style: D.BorderStyle.SINGLE, size: 4, color: '999999' };
-      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, rows: rows.map((r, k) => new D.TableRow({ tableHeader: k === 0, children: Array.from({ length: w }, (_, c) => new D.TableCell({ borders: { top: b, bottom: b, left: b, right: b }, shading: k === 0 ? { fill: 'E8EEF7' } : undefined, children: [new D.Paragraph({ children: runs(r[c] ?? '', k === 0 ? { bold: true } : {}) })] })) })) }));
-      kids.push(new D.Paragraph('')); continue; }
-    const li = /^(\s*)[-*•]\s+(.*)$/.exec(l); if (li) { kids.push(new D.Paragraph({ bullet: { level: Math.min(3, li[1].length >> 1) }, children: runs(li[2]) })); continue; }
-    const nl = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(l); if (nl) { kids.push(new D.Paragraph({ indent: { left: 360 }, children: runs(nl[2] + '. ' + nl[3]) })); continue; }
-    if (/^---+$/.test(l.trim())) { kids.push(new D.Paragraph({ border: { bottom: { style: D.BorderStyle.SINGLE, size: 6, color: 'BBBBBB' } } })); continue; }
-    if (l.trim()) kids.push(new D.Paragraph({ spacing: { after: 120 }, children: runs(l.replace(/^>\s?/, '')) }));
-  }
-  const doc = new D.Document({ styles: { default: { document: { run: { font: 'Tahoma', size: 22 } } } }, sections: [{ children: kids }] });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await D.Packer.toBlob(doc)); a.download = name.replace(/\.(docx?|md|pdf)$/i, '') + '.docx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 // ไฟล์ Excel ที่แนบ → ข้อมูลตาราง (เก็บสูตร + ความกว้างคอลัมน์)
 const wbBook = wb => ({ sheets: wb.SheetNames.slice(0, 30).map(n => { const ws = wb.Sheets[n], rows = []; if (ws['!ref']) { const R = XLSX.utils.decode_range(ws['!ref']);
   for (let r = R.s.r; r <= Math.min(R.e.r, 20000); r++) { const row = []; for (let c = R.s.c; c <= Math.min(R.e.c, 199); c++) { const x = ws[XLSX.utils.encode_cell({ r, c })]; row.push(!x ? '' : x.f ? '=' + x.f : x.v instanceof Date ? x.w || x.v.toISOString().slice(0, 10) : x.v ?? ''); } while (row.length && row.at(-1) === '') row.pop(); rows.push(row); } }

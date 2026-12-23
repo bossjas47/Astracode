@@ -162,6 +162,7 @@ const NAMED = /(?:ตอนที่|ตอน|บทที่|บท|chapters?|
 // ---------- รันหนึ่งงาน ----------
 const runBase = (d, u, x) => ({ ...x, team: [], open: [], subOk: 0, dexPolicy: { uid: u.id, dexId: d.id, rev: d.rev, thread: x.thread, step: x.job_id ? x.task_id : null, execId: crypto.randomUUID() } });
 const REFUSED = 'The model sent no text. Try again or pick another model.';
+const halted = async (env, x) => !!x.task_id && !await env.DB.prepare("SELECT 1 FROM dex_items WHERE id=? AND status='working'").bind(x.task_id).first(); // ผู้ใช้กดหยุดระหว่างที่โมเดลเขียน
 // ส่งผลเข้าเธรด: ยาว = การ์ดอ่านเต็มฉบับ · สั้น = ทั้งข้อความ
 async function deliver(env, d, u, x, text, meta, raw = '') {
   const w = asWork(text, meta), files = w ? [w.file] : [];
@@ -182,6 +183,7 @@ async function writeStory(env, d, u, x, base, story) {
   const want = [...chapters.filter(c => c !== last && named.has(c.n)).slice(0, 2), ...(last ? [last] : [])], texts = [];
   for (const c of want) texts.push(await chapterText(env, u.id, c));
   const r = await askModel(env, d, u, { ...base, write: { chapters, notes: story.notes, texts, source: x.source } });
+  if (await halted(env, x)) return { status: 'gone', cost: r.cost };
   if (r.status !== 'ok') return { status: 'failed', error: r.status, cost: r.cost };
   const text = workText(r.text), o = infoOf(r.text), notes = noteBlock(r.text), next = (last?.n || 0) + 1;
   if (!text) return { status: 'failed', error: REFUSED, cost: r.cost };
@@ -207,7 +209,6 @@ async function translate(env, d, u, x, base, story, live) {
     if (i > from) {
       if (x.until && Date.now() > x.until) return { status: 'more', cost: 0 };
       if (await spentToday(env, d.id, u.id) >= d.budget) return { status: 'hold', cost: 0 };
-      if (task && !await env.DB.prepare("SELECT 1 FROM dex_items WHERE id=? AND status='working'").bind(task).first()) return { status: 'gone', cost: 0 }; // ผู้ใช้กดหยุด
     }
     if (many) await stage(env, live, 'think', `Part ${i + 1} of ${parts.length}`);
     const write = { notes: story.notes, source: src && { name: src.name }, part: { i, of: parts.length, text: parts[i].text, ask, before: out.slice(-800) } };
@@ -216,8 +217,9 @@ async function translate(env, d, u, x, base, story, live) {
       const again = await askModel(env, d, u, { ...base, write }), t2 = again.status === 'ok' ? workText(again.text) : ''; spent += again.cost;
       if (t2.length > text.length) { r = again; text = t2; }
     }
+    if (!many && await halted(env, x)) return { status: 'gone', cost: spent };
     if (many) cost += spent; else cost = spent;
-    if (!text) { if (many && task) await env.DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(spent, task).run(); return { status: 'failed', error: many ? `Part ${i + 1} of ${parts.length} failed: ${r.status === 'ok' ? REFUSED : r.status} The parts before it are saved; press Continue to go on from there.` : r.status === 'ok' ? REFUSED : r.status, cost: many ? 0 : cost, keep: many }; }
+    if (!text) { if (many && task) await env.DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(spent, task).run(); if (await halted(env, x)) return { status: 'gone', cost: 0 }; return { status: 'failed', error: many ? `Part ${i + 1} of ${parts.length} failed: ${r.status === 'ok' ? REFUSED : r.status} The parts before it are saved; press Continue to go on from there.` : r.status === 'ok' ? REFUSED : r.status, cost: many ? 0 : cost, keep: many }; }
     const o = infoOf(r.text), notes = noteBlock(r.text); stuck ||= new RegExp(STUCK.source).test(r.text);
     title ||= flat(o?.title, 90); summary ||= flat(o?.summary, 500);
     if (notes && await saveStory(env, u.id, d.id, story, { ...story, notes, by: task || 0 })) story = await storyOf(env, u.id, d.id);
@@ -226,6 +228,7 @@ async function translate(env, d, u, x, base, story, live) {
       const w = asWork(out, { kind: 'translation', title: title || src?.name, summary, min: 1 });
       await env.DB.prepare('UPDATE dex_items SET files=?, work=?, cost=cost+?, started_at=? WHERE id=?').bind(JSON.stringify([w.file]), JSON.stringify({ ...w.work, parts: parts.length, done: i + 1 }), spent, Date.now(), task).run();
       await budgetWatch(env, d);
+      if (await halted(env, x)) return { status: 'gone', cost: 0 }; // หยุดแล้ว: ท่อนที่เพิ่งเสร็จจ่ายไปแล้วจึงเก็บไว้ กดทำต่อได้
     }
   }
   const done = await deliver(env, d, u, x, out, { kind: 'translation', title: title || src?.name, summary }, stuck ? stuckEnd('') : '');
@@ -242,6 +245,7 @@ async function talk(env, d, u, x, base, story) {
   while (hist[0]?.role === 'assistant') hist.shift();
   const fresh = rows.filter(m => !m.who && m.id > story.upto).length + 1, due = fresh >= TALK_NOTES || (cut && fresh >= 3);
   const r = await askModel(env, d, u, { ...base, write: { notes: story.notes, hist, due } });
+  if (await halted(env, x)) return { status: 'gone', cost: r.cost };
   if (r.status !== 'ok') return { status: 'failed', error: r.status, cost: r.cost };
   const text = workText(r.text), notes = due ? noteBlock(r.text) : '';
   if (!text) return { status: 'failed', error: REFUSED, cost: r.cost };
@@ -271,7 +275,7 @@ export async function storyApi(req, env, u, d, what, M) {
   if (M === 'POST' && b.reset === true) {
     const table = d.role === 'character' ? 'dex_msgs' : 'dex_items', top = (await env.DB.prepare(`SELECT MAX(id) id FROM ${table} WHERE user_id=?`).bind(u.id).first())?.id || 0;
     if (!await saveStory(env, u.id, d.id, s, { notes: '', by: 0, since: top, upto: top })) return err('The notes changed just now. Open them again.', 409);
-    await say(env, u.id, d.id, d.id, 'note', d.role === 'character' ? 'New conversation. What came before is forgotten.' : 'New story. The earlier chapters stay in Tasks and in your files.');
+    await say(env, u.id, d.id, d.id, 'note', d.role === 'character' ? 'New conversation. What came before is forgotten.' : 'New story. The earlier chapters stay in Tasks and in your files.', { reset: true });
     return json({ ok: true });
   }
   return err('not found', 404);

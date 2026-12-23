@@ -71,7 +71,7 @@ try {
   await shot('1-computer-tab');
   // 3) แชต: สั่งงาน → Dex ขอใช้เครื่อง → กด Approve ในการ์ด
   await p.goto(base + '/dex?id=' + dex.id); await p.waitForTimeout(1000);
-  await W('#compose input').fill('The contact link in the footer is broken, please fix it'); await click('[data-act="send"]');
+  await W('#compose textarea').fill('The contact link in the footer is broken, please fix it'); await click('[data-act="send"]');
   await p.waitForTimeout(2500);
   ok(prompts.some(x => /Kyber Cloud machine that holds the user's project "field-site"/.test(x)), 'the model was told it can use the cloud project');
   ok(await W('text=Approval needed').count() > 0, 'approval card shows in the thread');
@@ -92,7 +92,7 @@ try {
   const v1 = (path, b) => fetch(base + '/v1/dex/' + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(b) }).then(r => r.json());
   ok((await v1('next', { ready: 1, folder: 'field-site', version: '0.32.0' })).run === null, 'desktop app polls and finds nothing yet');
   await p.goto(base + '/dex?id=' + dex.id); await p.waitForTimeout(1000);
-  await W('#compose input').fill('Run lighthouse on my local build'); await click('[data-act="send"]'); await p.waitForTimeout(2500);
+  await W('#compose textarea').fill('Run lighthouse on my local build'); await click('[data-act="send"]'); await p.waitForTimeout(2500);
   ok((await v1('next', { ready: 1 })).run === null, 'desktop app gets nothing before approval');
   await click('.approve [data-act^="approve:"]'); await p.waitForTimeout(800);
   const job = (await v1('next', { ready: 1, folder: 'field-site' })).run; ok(job && /Lighthouse/.test(job.task), 'desktop app picked up the approved run');

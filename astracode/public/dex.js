@@ -171,9 +171,7 @@ article{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin-bo
 .mine{width:fit-content;margin:0 0 20px auto;padding:10px 16px;background:var(--wash);border-radius:18px}
 #dock .wrap{padding-block:8px 20px}
 .composer{border-radius:28px;padding:7px 9px;border-color:var(--line-hi)}
-.composer input{flex:1;font-size:15px}
 .composer:focus-within{border-color:var(--accent)}
-.composer input:focus{outline:none}
 .round{width:38px;height:38px;padding:0;border-radius:50%}
 .item{padding:14px 0;border-bottom:1px solid var(--line);gap:14px}
 .item small,.wide small{display:block}
@@ -380,6 +378,84 @@ dialog:has(#room){width:min(1120px,96vw)}
 @keyframes arrive{from{color:var(--accent);opacity:.45}}
 hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 @media(max-width:640px){.studio .pair:has(>:nth-child(3)),.ticks{grid-template-columns:1fr}}
+/* งานเขียน: ช่องพิมพ์ แถบคำสั่ง ข้อความยาว และหน้าอ่าน */
+#compose{align-items:flex-end}
+.composer textarea{flex:1;width:auto;margin:0;padding:8px 6px;border:0;background:none;resize:none;font-size:15px;line-height:1.5;max-height:38dvh;overflow:auto;scrollbar-width:thin}
+.composer textarea:focus{outline:none}
+.composer textarea::placeholder{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#strip,#doc{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#strip:empty,#doc:empty{display:none}
+#strip{margin-bottom:9px}
+#strip select{cursor:pointer;padding:7px 10px;background:var(--paper)}
+#doc{margin:0 8px 8px}
+.docChip{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:5px 5px 5px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px;line-height:1.4}
+.docChip small{display:block}
+#doc .over{color:var(--accent);font-weight:600}
+.work{display:block;width:100%;margin-top:4px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.work:hover{background:var(--surface);border-color:var(--muted)}
+.work b,.chapters b{display:block;font:500 20px/1.4 "Newsreader","Noto Serif Thai",serif;letter-spacing:-.012em}
+.workLead{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-top:6px;color:var(--body);font:16px/1.75 "Newsreader","Noto Serif Thai",serif;letter-spacing:0}
+.workFoot{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;margin-top:12px}
+.workFoot .accent{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:500}
+.workFoot svg{width:15px;height:15px}
+#liveBar .track{max-width:260px;margin:8px 0 12px}
+.prose{line-height:1.7;letter-spacing:0;overflow-wrap:anywhere}
+.prose p{margin:0 0 .85em;color:inherit}
+.prose>:last-child{margin-bottom:0}
+.prose .h{font-weight:600;line-height:1.45;margin:1.3em 0 .45em}
+.prose>.h:first-child{margin-top:0}
+.prose .h1,.prose .h2{font:500 1.35em/1.4 "Newsreader","Noto Serif Thai",serif}
+.prose .h2{font-size:1.2em}
+.prose ul,.prose ol{margin:0 0 .85em;padding-left:1.4em}
+.prose li{margin:.25em 0}
+.prose li.sub{margin-left:1.2em}
+.prose blockquote{margin:0 0 .85em;padding-left:14px;border-left:1px solid var(--line-hi);color:var(--body)}
+.prose a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.prose code{font:.88em/1.5 var(--mono);background:var(--wash);padding:1px 5px;border-radius:5px}
+.prose .code{margin:0 0 .85em;border:1px solid var(--line);border-radius:12px;background:var(--wash);overflow:hidden}
+.prose .code-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 6px 2px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.prose .code-h button:not(.cp-code),.prose .img-dl{display:none}
+.prose .code-h svg{width:14px;height:14px}
+.prose pre{margin:0;padding:10px 12px;overflow:auto;scrollbar-width:thin;font:12px/1.6 var(--mono)}
+.prose pre code{padding:0;background:none;font:inherit}
+.prose .tw{margin:0 0 .85em;overflow-x:auto;scrollbar-width:thin}
+.prose table{border-collapse:collapse;font-size:.93em}
+.prose th,.prose td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:normal}
+.prose figure{margin:0 0 .85em}
+.prose img{display:block;max-width:100%;height:auto;border-radius:12px}
+.prose .callout{margin:0 0 .85em;padding:12px 14px;border-radius:12px;background:var(--wash)}
+.prose .callout svg{width:15px;height:15px;vertical-align:-2px;margin-right:6px}
+dialog:has(#read){width:min(820px,96vw);height:94dvh;max-height:94dvh}
+dialog[open]:has(#read),#read{display:flex;flex-direction:column}
+#read{flex:1;min-height:0;gap:10px}
+dialog:has(#read) h1{font:500 23px/1.4 "Newsreader","Noto Serif Thai",serif;letter-spacing:-.015em}
+.readBar{min-height:40px;font-variant-numeric:tabular-nums}
+.readText{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 4px;border-block:1px solid var(--line);scrollbar-width:thin}
+.readText:focus-visible{outline-offset:-2px}
+.readText>.prose{max-width:66ch;margin:0 auto;padding:26px 0 34px;font:18px/1.85 "Newsreader","Noto Serif Thai",serif}
+.readText .prose p{margin-bottom:1em}
+.readNext{justify-content:center;padding-bottom:36px}
+textarea.readEdit{min-height:0;margin:8px 0 0;padding:18px 20px;resize:none;font:17px/1.8 "Newsreader","Noto Serif Thai",serif}
+.chapters .wide{align-items:flex-start;padding:13px 6px;border-bottom:1px solid var(--line);border-radius:0;font-weight:400}
+.chapters b{font-size:17px}
+.chapters small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin-top:2px;line-height:1.6}
+#notesform textarea{line-height:1.65;resize:vertical}
+#notesform .actions,.storyFoot{margin-top:14px}
+.chapters button:last-child{border-bottom:0}
+.composer textarea:first-child{padding-left:12px}
+.tplHead{margin:16px 0 8px}
+@media(max-width:960px){
+.composer textarea{padding:10px 4px}
+.composer textarea:first-child{padding-left:12px}
+#strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-12px;padding:2px 12px}
+#strip>*{flex:none}
+}
+@media(max-width:680px){
+dialog:has(#read){width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border:0;border-radius:0;padding:10px 16px max(10px,env(safe-area-inset-bottom))}
+.readText>.prose{font-size:17px;padding-top:18px}
+.readFoot{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
+.readFoot>.pill,.readFoot>.primary{flex:none}
+}
 `;
 const DEX_LOGO = `<symbol id="mark" viewBox="0 0 512 512">      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>    </symbol>`;
 const BOT_EYES = {
@@ -459,6 +535,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     spark: 'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6', bolt: 'M14 2 4 14h7l-1 8 10-12h-7z', open: 'M6 18 18 6M7 6h11v11', down: 'M6 9l6 6 6-6',
     plug: 'M7 8l9 9M10 11l5-5 4 4-5 5M15 6l4-4M19 10l4-4M7 12l-4 4 5 5 4-4M5 19l-3 3', clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2', search: 'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
     web: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20', file: 'M5 2h9l5 5v15H5zM14 2v6h5', trash: 'M3 6h18M9 3h6M6 6l1 15h10l1-15', stop: 'M6 6h12v12H6z',
+    clip: 'M21.4 11 12.200 20.200a6 6 0 0 1-8.500-8.500l9.200-9.200a4 4 0 0 1 5.700 5.700l-9.200 9.200a2 2 0 0 1-2.900-2.900l8.500-8.500', redo: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', book: 'M12 6v14M12 6C10 4 6 4 3 5v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1z',
   };
   const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
@@ -479,8 +556,13 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     { role: 'research', name: 'Researcher', goal: 'Find sources and summarise what matters.', kind: 'apps', glyph: 'book', color: '#386f87', every: 24, alone: [7], budget: 20, pick: /gemini.*pro/i },
     { role: 'design', name: 'Designer', goal: 'Make images and visual assets.', kind: 'apps', glyph: 'photo', color: '#a54e6b', every: 24, alone: [7], budget: 30, pick: /image/i },
     { role: 'custom', name: 'Blank', goal: '', kind: 'apps', glyph: 'web', color: '#347469', every: 24, alone: [7] },
+    // งานเขียน แปล ตัวละคร และค้นคว้าเรื่องอ่อนไหว: เลือกโมเดล Uncen ที่แอดมินตั้งไว้ให้ก่อน (แพลนนี้ใช้ได้เท่านั้น) ผู้ใช้เปลี่ยนได้
+    { w: 1, uncen: 1, role: 'writer', name: 'Story writer', goal: 'Write my story in chapters and remember every character and detail.', kind: 'apps', glyph: 'feather', color: '#a54e6b', every: 24, alone: [], pick: /sonnet/i },
+    { w: 1, uncen: 1, role: 'translator', name: 'Translator', goal: 'Translate and rewrite long texts in full, with the same names and terms throughout.', kind: 'apps', glyph: 'book', color: '#526697', every: 24, alone: [], pick: /sonnet/i },
+    { w: 1, uncen: 1, role: 'character', name: 'Character', goal: 'Stay in character and talk with me.', kind: 'apps', glyph: 'spark', color: '#855890', every: 24, alone: [], pick: /sonnet/i },
+    { w: 1, uncen: 1, role: 'research', name: 'Open researcher', goal: 'Research sensitive topics in full, with sources and a plain answer.', kind: 'apps', glyph: 'web', color: '#386f87', every: 24, alone: [7], budget: 20, pick: /gemini.*pro/i },
   ];
-  const ROLE_HINT = { lead: 'Plans and hands out work', site: 'Web fixes and checks', repo: 'Code and pull requests', inbox: 'Email and short replies', release: 'Writing', research: 'Search and reading', design: 'Images', custom: 'General help' };
+  const ROLE_HINT = { lead: 'Plans and hands out work', site: 'Web fixes and checks', repo: 'Code and pull requests', inbox: 'Email and short replies', release: 'Writing', research: 'Search and reading', design: 'Images', custom: 'General help', writer: 'Stories in chapters', translator: 'Translation and rewriting', character: 'Talks in character' };
   const models = (me.models || []).filter(m => !m.locked && m.provider !== 'embedding');
   const modelName = id => id === 'auto' || !id ? 'Auto' : models.find(m => String(m.id) === String(id))?.name || (me.models || []).find(m => String(m.id) === String(id))?.name || 'Auto';
   const pickModel = re => re ? models.find(m => re.test(m.name) && (re.source === 'image' ? m.provider === 'image' : m.provider !== 'image'))?.id || 'auto' : 'auto';
@@ -558,23 +640,229 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const dockHtml = pageV || tab === 'Create' || tab === 'Computer' || tab === 'Schedule' ? '' : composer(), dock = $w('#dock');
     // รอบเช็กงาน (ทุก 3.5 วิ) ห้ามสร้างช่องพิมพ์ใหม่ถ้าหน้าตาเหมือนเดิม: เดิมเคอร์เซอร์เด้งไปต้นบรรทัด ข้อความที่พิมพ์ต่อไปอยู่ข้างหน้า
     if (!(keep && $w('#keyFix') && !pageV && ['Chat','Tasks'].includes(tab))) {
-      const box = dock?.dataset.sig === dockHtml && $w('#compose input'); // draft ตามช่องพิมพ์ทุกตัวอักษร: เขียนทับเฉพาะตอนต่างกัน (เช่นส่งแล้วล้าง)
-      const live = !box && $w('#compose input'), typing = live && live.getRootNode().activeElement === live && dockHtml.includes('id="compose"');
+      const box = dock?.dataset.sig === dockHtml && $w('#compose textarea'); // draft ตามช่องพิมพ์ทุกตัวอักษร: เขียนทับเฉพาะตอนต่างกัน (เช่นส่งแล้วล้าง)
+      const live = !box && $w('#compose textarea'), typing = live && live.getRootNode().activeElement === live && dockHtml.includes('id="compose"');
       if (box) { if (box.value !== draft) box.value = draft; }
       else if (typing) { // กำลังพิมพ์อยู่แต่ป้ายในช่องเปลี่ยน: แก้ป้ายในที่เดิม ไม่สร้างช่องใหม่
-        const t = document.createElement('template'); t.innerHTML = dockHtml; const ni = t.content.querySelector('#compose input');
+        const t = document.createElement('template'); t.innerHTML = dockHtml; const ni = t.content.querySelector('#compose textarea');
         for (const a of ['placeholder', 'aria-label']) live.setAttribute(a, ni.getAttribute(a));
+        if (live.value !== draft) live.value = draft;
         dock.dataset.sig = dockHtml;
-      } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose input')) $w('#compose input').value = draft; }
+      } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose textarea')) $w('#compose textarea').value = draft; }
     }
+    dockParts();
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
+  }
+
+  // ---------- งานเขียน: นิยายเป็นตอน แปลและเขียนใหม่ ตัวละคร (ฝั่งเซิร์ฟเวอร์ src/dexwrite.js) ----------
+  const TAKES = { writer: [80000, 80000], translator: [120000, 160000], character: [8000, 0] }, takes = d => TAKES[d?.role] || [8000, 40000]; // [ข้อความ, ไฟล์แนบ] ต่อครั้ง ตรงกับ takes() ฝั่งเซิร์ฟเวอร์
+  const isWriter = d => !!TAKES[d?.role], num = n => (+n || 0).toLocaleString('en-US'), chars = n => num(n) + L4(' ตัวอักษร', ' characters');
+  const prose = s => `<div class="prose">${md(String(s || '').replace(/^```(?:chart|mermaid)\b.*$/gm, '```text'))}</div>`, liveTask = t => ['queued', 'working'].includes(t.status) && !t.held;
+  const partly = w => !!w?.parts && w.done < w.parts, partsText = w => L4(`เสร็จ ${w.done} จาก ${w.parts} ท่อน`, `${w.done} of ${w.parts} parts done`);
+  const workName = w => (w.kind === 'chapter' ? L4('ตอนที่ ', 'Chapter ') + w.n + ': ' : '') + w.title;
+  const workKind = w => ({ chapter: L4('ตอนของนิยาย', 'Chapter'), translation: L4('ฉบับเต็ม', 'Full text'), report: L4('รายงาน', 'Report') })[w.kind] || L4('งานเขียน', 'Text');
+  let story = null, storyAsk = ''; // ความจำและรายชื่อตอนของ Dex ที่เปิดอยู่
+  const lastChapter = id => story?.id === id ? story.chapters.at(-1)?.n || 0 : 0;
+  async function loadStory(id, force = false) {
+    const key = id + ':' + thread.msgs.at(-1)?.id + ':' + D.tasks.filter(t => t.dex_id === id).map(t => t.id + t.status).join();
+    if (!force && storyAsk === key) return story;
+    storyAsk = key; const r = await api('/dex/' + id + '/story').catch(() => null); if (!r || (cur !== id && !force)) return null;
+    story = { ...r, id }; if (cur === id && tab === 'Chat' && !pageV) render(true); return story;
+  }
+  function workCard(id, w, lead = '') {
+    const t = D.tasks.find(t => t.id === id), now = w.kind === 'chapter' && story?.chapters.find(c => c.n === w.n && story.id === t?.dex_id);
+    const state = t?.status === 'stopped' && !w.parts ? L4('ทิ้งแล้ว', 'discarded') : now && now.task_id !== id ? L4('ฉบับก่อน', 'earlier version') : '';
+    return `<button type="button" class="work" data-act="read:${id}"><b>${esc(workName(w))}</b>${lead ? `<span class="workLead">${esc(lead)}</span>` : ''}<span class="workFoot"><small>${partly(w) ? partsText(w) : chars(w.chars)}${state ? ' · ' + state : ''}</small><span class="accent">${L4('อ่านเต็มฉบับ', 'Read it')}${icon('next')}</span></span></button>`;
+  }
+  // ข้อความสดในเธรด: ถามเฉพาะงานที่กำลังเขียน (เบากว่าโหลดทั้งหน้า) จบแล้วค่อยโหลดผลจริง
+  let live = { id: 0, tail: '', chars: 0 }, liveT = 0;
+  const livePart = () => /^Part (\d+) of (\d+)$/.exec(live.note || '');
+  const liveText = () => live.tail ? (live.chars > live.tail.length ? '…' : '') + text(live.tail) : '';
+  function liveNote(d) {
+    const p = livePart(), wait = D.tasks.filter(t => t.dex_id === d.id && t.status === 'queued' && !t.held && t.id !== live.id).length;
+    return [d.role === 'character' ? L4('กำลังพิมพ์…', 'Typing…') : p ? L4(`ท่อน ${p[1]} จาก ${p[2]}`, `Part ${p[1]} of ${p[2]}`) : live.chars ? L4('กำลังเขียน…', 'Writing…') : L4('กำลังคิด…', 'Thinking…'), live.chars && d.role !== 'character' ? chars(live.chars) : '', wait && d.role !== 'character' ? L4(`รออีก ${wait} งาน`, `${wait} more waiting`) : ''].filter(Boolean).join(' · ');
+  }
+  const liveBar = () => { const p = livePart(); return p ? track(p[1] - 1, +p[2]) : ''; };
+  const writingNow = d => `<article aria-busy="true">${mark(d.id)}<div><div class="by"><b>${name(d.id)}</b><small id="liveNote">${liveNote(d)}</small></div><div id="liveBar">${liveBar()}</div><div class="prose" id="live">${liveText()}</div></div></article>`;
+  function follow(id) {
+    clearTimeout(liveT); if (live.id !== id) live = { id, tail: '', chars: 0 };
+    const gap = dexOf(cur)?.role === 'character' ? 900 : 1500, mine = () => live.id === id && tab === 'Chat' && !pageV && document.getElementById('dx');
+    async function look() {
+      if (!mine()) return;
+      if (document.hidden) { liveT = setTimeout(look, gap); return; }
+      const r = await api('/dex/live/' + id).catch(() => null); if (!mine()) return;
+      if (r && !['working', 'queued'].includes(r.task.status)) { live = { id: 0, tail: '', chars: 0 }; return load(true); }
+      if (r?.main && $w('#live')) {
+        const sc = $w('#scroll'), end = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 90;
+        live = { id, tail: r.main.tail || '', chars: r.main.chars || 0, note: r.main.note };
+        html('#live', liveText()); html('#liveNote', liveNote(dexOf(cur))); html('#liveBar', liveBar()); if (end) sc.scrollTop = sc.scrollHeight;
+      }
+      liveT = setTimeout(look, gap);
+    }
+    liveT = setTimeout(look, 500);
+  }
+  function afterLoad() { // หลังโหลดเธรดของงานเขียน: ดึงรายชื่อตอนกับความจำ และตามงานที่กำลังเขียน
+    const d = cur >= 0 && !pageV && tab === 'Chat' ? dexOf(cur) : null; if (!isWriter(d)) { live.id = 0; return false; }
+    loadStory(d.id);
+    const ts = D.tasks.filter(t => t.dex_id === d.id && liveTask(t)).sort((a, b) => (b.status === 'working') - (a.status === 'working') || a.id - b.id);
+    if (ts[0]) follow(ts[0].id); else live.id = 0;
+    return !!ts[0];
+  }
+  // แถบเหนือช่องพิมพ์: สิ่งที่กดบ่อยของงานเขียนแต่ละแบบ
+  function strip() {
+    const d = cur >= 0 && !pageV && tab === 'Chat' ? dexOf(cur) : null; if (!isWriter(d) || loading) return '';
+    const busy = thread.busy || D.tasks.some(t => t.dex_id === d.id && liveTask(t)), n = lastChapter(d.id), from = thread.msgs.reduce((a, m, i) => m.data?.reset ? i : a, -1), said = thread.msgs.some((m, i) => i > from && m.who === d.id && m.kind === 'report'), can = !busy && !capped(d) && d.active;
+    return (D.tasks.some(t => t.dex_id === d.id && liveTask(t) && !t.job_id) ? btn('halt:' + d.id, 'stop', L4('หยุด', 'Stop'), 'pill') : '')
+      + (d.role === 'writer' && n && can ? btn('next:' + d.id, 'edit', L4('เขียนตอนที่ ', 'Write chapter ') + (n + 1), 'primary') + `<select id="howmany" class="pill" aria-label="${L4('เขียนกี่ตอน', 'How many chapters')}">${[1, 2, 3, 4, 5].map(k => `<option value="${k}">${k === 1 ? L4('1 ตอน', '1 chapter') : L4(k + ' ตอนรวด', k + ' in a row')}</option>`).join('')}</select>` : '')
+      + (d.role === 'character' && said && can ? btn('sayagain:' + d.id, 'redo', L4('ตอบใหม่', 'Answer again'), 'pill') : '')
+      + (d.role === 'writer' && n ? btn('story', 'book', L4('ทุกตอน', 'Chapters') + ' · ' + story.chapters.length, 'pill') : '')
+      + btn('notes', 'list', { writer: L4('ความจำของเรื่อง', 'Story notes'), translator: L4('ชื่อและคำที่ใช้', 'Names and terms'), character: L4('สิ่งที่จำได้', 'What it remembers') }[d.role], 'pill')
+      + (d.role === 'character' && said && !busy ? btn('newstory', 'plus', L4('เริ่มคุยใหม่', 'Start over'), 'pill') : '');
+  }
+  const hint = d => ({ writer: lastChapter(d.id) ? L4('อยากให้เกิดอะไรต่อ', 'What happens next?') : L4('เล่าเรื่องที่อยากอ่าน', 'Describe the story you want'),
+    translator: L4('วางข้อความหรือแนบไฟล์', 'Paste a text or attach a file'), character: L4('พูดกับ ', 'Say something to ') + name(d.id) })[d.role];
+
+  // ---------- ช่องพิมพ์: ขยายตามข้อความ · ไฟล์ต้นฉบับอ่านในเบราว์เซอร์ ส่งเฉพาะข้อความ ----------
+  let doc = null, docBusy = false;
+  const box = () => $w('#compose textarea');
+  function docChip() {
+    const d = cur >= 0 ? dexOf(cur) : null, [max, file] = takes(d), n = draft.trim().length;
+    return (docBusy ? `<span class="docChip" role="status">${icon('file')}${L4('กำลังอ่านไฟล์…', 'Reading the file…')}</span>` : doc && doc.dex === cur ? `<span class="docChip">${icon('file')}<span class="grow">${esc(doc.name)}<small>${chars(doc.text.length)}</small></span>${btn('undoc', 'x', '', '', L4('เอาไฟล์ออก', 'Remove the file'))}</span>` : '')
+      + (n > max * .85 ? `<small class="${n > max ? 'over' : ''}" role="status">${num(n)} / ${num(max)}</small>` : '') + (n > max && d && !doc && file >= n ? btn('asdoc', 'clip', L4('แนบเป็นไฟล์แทน', 'Attach it as a file instead'), 'pill') : '');
+  }
+  const tooLong = (d, n) => L4(`ข้อความยาว ${num(n)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(takes(d)[0])} แบ่งส่ง${takes(d)[1] ? 'หรือแนบเป็นไฟล์' : ''}`, `This message has ${num(n)} characters and ${d.name} takes ${num(takes(d)[0])} at a time. Send it in parts${takes(d)[1] ? ' or attach it as a file' : ''}.`);
+  const unwrap = page => { // PDF ตัดบรรทัดตามหน้ากระดาษ: บรรทัดที่ยาวเกือบเต็มหน้าต่อกับบรรทัดถัดไปเป็นย่อหน้าเดียว
+    const L = page.split('\n').map(s => s.trim()), wide = Math.max(...L.map(l => l.length)) * .75; let out = '';
+    L.forEach((l, i) => { if (!l) { out = out.replace(/\n*$/, '\n\n'); return; } const next = L[i + 1]; out += l + (l.length >= wide && next ? (/[\u0E00-\u0E7F]$/.test(l) && /^[\u0E00-\u0E7F]/.test(next) ? '' : ' ') : '\n'); });
+    return out;
+  };
+  async function readDoc(f) {
+    const n = f.name.toLowerCase(), only = () => new Error(L4('ใช้ไฟล์ข้อความ, Word (.docx) หรือ PDF', 'Use a text file, Word (.docx) or PDF.')); let t = '';
+    if (f.size > RAW_MAX) throw new Error(L4('ไฟล์ใหญ่เกิน 20 MB', 'The file is larger than 20 MB.'));
+    if (n.endsWith('.pdf')) {
+      const pdf = await (await pdfLib()).getDocument({ data: await f.arrayBuffer(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true }).promise, pages = [];
+      for (let i = 1; i <= Math.min(pdf.numPages, 400); i++) pages.push(unwrap((await (await pdf.getPage(i)).getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join('')));
+      t = pages.join('\n'); if (!t.trim()) throw new Error(L4('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน', 'This PDF is a scan, so there is no text to read.'));
+    } else if (n.endsWith('.docx')) {
+      await lib('mammoth'); const arrayBuffer = await f.arrayBuffer();
+      t = (await mammoth.convertToMarkdown?.({ arrayBuffer }).then(r => r.value.replace(/!\[[^\]]*\]\(data:[^)]*\)/g, '').replace(/<a id="[^"]*"><\/a>/g, '').replace(/__/g, '**').replace(/\\([^\w\s])/g, '$1')).catch(() => '')) || (await mammoth.extractRawText({ arrayBuffer })).value;
+    } else if (/\.(docm?|rtf|odt|xls\w?|ppt\w?|zip|rar|7z|epub|mobi|png|jpe?g|webp|gif|heic|mp[34]|m4a|mov|wav)$/.test(n)) throw only();
+    else {
+      const b = new Uint8Array(await f.arrayBuffer()), wide = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : '';
+      t = new TextDecoder(wide || 'utf-8').decode(b); if (!wide && t.includes('\ufffd')) t = new TextDecoder('windows-874').decode(b); // ไฟล์ .txt ไทยรุ่นเก่า
+      if (t.includes('\u0000')) throw only();
+    }
+    return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
+  }
+  async function attachDoc(f) {
+    const d = dexOf(cur), max = takes(d)[1]; if (!f || !d || docBusy) return;
+    docBusy = true; doc = null; dockParts();
+    try {
+      const t = await readDoc(f); if (!t) throw new Error(L4('ไฟล์นี้ไม่มีข้อความ', 'There is no text in this file.'));
+      if (t.length > max) throw new Error(L4(`ไฟล์นี้ยาว ${num(t.length)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(max)} แบ่งไฟล์แล้วส่งทีละส่วน`, `This file has ${num(t.length)} characters and ${d.name} takes ${num(max)} at a time. Split it and send the parts one by one.`));
+      doc = { name: f.name.slice(0, 120), text: t, dex: d.id };
+    } catch (x) { toast(x.message, 'bad'); }
+    docBusy = false; dockParts(); box()?.focus();
+  }
+  function fit() { const t = box(); if (!t || t.dataset.fit === t.value.length + ':' + t.clientWidth) return; const y = t.scrollTop; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, innerHeight * .38) + 'px'; t.scrollTop = y; t.dataset.fit = t.value.length + ':' + t.clientWidth; }
+  function dockParts() { // แถบคำสั่งกับไฟล์แนบวาดแยกจากช่องพิมพ์: ช่องพิมพ์ไม่ถูกสร้างใหม่ระหว่างพิมพ์ · แถบสูงขึ้นแล้วท้ายเธรดยังอยู่ในจอ
+    const sc = $w('#scroll'), end = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    for (const [id, v] of [['#strip', strip()], ['#doc', docChip()]]) { const el = $w(id); if (el && el.dataset.sig !== v) { el.innerHTML = v; el.dataset.sig = v; } }
+    fit(); if (end) sc.scrollTop = sc.scrollHeight;
+  }
+  // ขึ้นจอทันทีที่กด: ข้อความของผู้ใช้กับ "กำลังคิด…" ไม่ต้องรอเซิร์ฟเวอร์ · คืนฟังก์ชันไว้ใช้ตอนส่งไม่ผ่าน (ได้ข้อความที่พิมพ์กลับมา)
+  function soon(id, body, data = null) {
+    const was = { thread, draft, doc }; if (tab !== 'Chat' || pageV || (cur >= 0 && cur !== id)) return () => {};
+    seq++; clearTimeout(timer); clearTimeout(liveT); live = { id: 0, tail: '', chars: 0 }; draft = ''; if (doc?.dex === id) doc = null;
+    const msgs = body == null ? thread.msgs.filter((m, i, a) => i !== a.reduce((x, m, k) => m.who === id && m.kind === 'report' ? k : x, -1)) : [...thread.msgs, { id: 0, dex_id: id, who: 0, kind: 'text', body, data, at: Date.now() }]; // body ว่าง = ตอบใหม่: คำตอบล่าสุดหายไปก่อน
+    thread = { ...thread, busy: true, busy_dex: id, msgs }; render();
+    return () => { const typed = draft; ({ thread, draft, doc } = was); if (typed) draft += '\n' + typed; render(true); };
+  }
+  async function command(id, body, b) { // สั่งงานจากปุ่ม: ตอนถัดไป ตอบใหม่ เขียนใหม่ตามที่บอก
+    if (sending) return false; sending = true; if (b) b.disabled = true;
+    const n = body.chapters, wait = dlg().open ? null : soon(id, body.again ? null : body.text || (n > 1 ? `Write the next ${n} chapters.` : 'Write the next chapter.'));
+    try { await api('/dex/' + id + '/run', { method: 'POST', body }); } catch (x) { sending = false; if (b) b.disabled = false; toast(x.message, 'bad'); if (wait) { wait(); load(true); } return false; }
+    sending = false; if (dlg().open) dlg().close();
+    if (cur === id && tab === 'Chat' && !pageV) await load(false); else show({ cur: id, tab: 'Chat' });
+    if (b?.isConnected) b.disabled = false;
+    return true;
+  }
+
+  // ---------- อ่านเต็มฉบับ ----------
+  let R = null; // ที่เปิดอ่านอยู่ { id, d, w, text, done }
+  const fileName = s => s.replace(/[\\/:*?"<>|\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'text';
+  async function plainText(url) { const r = await fetch(url); if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'HTTP ' + r.status); return r.text(); }
+  const saveText = (title, t) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain;charset=utf-8' })); a.download = fileName(title) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  async function readSheet(id) {
+    const t = D.tasks.find(t => t.id === id), m = thread.msgs.find(m => m.data?.task_id === id && m.data.work), note = made?.items.find(i => i.type === 'note' && i.id === id), c = story?.chapters.find(c => c.task_id === id);
+    const w = c ? { kind: 'chapter', ...c } : t?.work || m?.data.work || note?.work; if (!w) return;
+    const mine = R = { id, d: dexOf(t?.dex_id ?? m?.who ?? note?.dex_id ?? story?.id), w, text: null, done: t ? t.status === 'done' : !partly(w) };
+    sheet(esc(workName(w)), `<div id="read">${skel}</div>`);
+    try { mine.text = await plainText('/api/dex/item/' + id + '/file?name=' + encodeURIComponent(w.name)); } catch (x) { if (R === mine) html('#read', `<p role="alert">${esc(x.message)}</p>`); return; }
+    if (w.kind === 'chapter' && mine.d?.role === 'writer' && story?.id !== mine.d.id) await loadStory(mine.d.id, true);
+    if (R === mine && dlg().open) paintRead();
+  }
+  function paintRead() {
+    const { id, d, w, text: full } = R, list = w.kind === 'chapter' && story?.id === d?.id ? story.chapters : [], at = list.findIndex(c => c.task_id === id), last = at >= 0 && at === list.length - 1;
+    const first = /^\s*#{1,3}\s+(.+)\n?/.exec(full), body = first && first[1].replace(/[*_`#]/g, '').trim() === w.title ? full.slice(first[0].length) : full; // ชื่อตอนอยู่บนหัวหน้าต่างแล้ว
+    const go = (c, k, label) => c ? btn('read:' + c.task_id, k, '', 'round', label) : `<button type="button" class="round" disabled aria-label="${label}">${icon(k)}</button>`, fix = d?.active && R.done && (w.kind === 'chapter' ? at >= 0 : full.length <= takes(d)[1]);
+    html('#read', `<div class="row readBar"><small class="grow">${[at >= 0 ? L4(`${at + 1} จาก ${list.length} ตอน`, `${at + 1} of ${list.length}`) : '', partly(w) ? partsText(w) : '', chars(full.length)].filter(Boolean).join(' · ')}</small>${at >= 0 && list.length > 1 ? go(list[at - 1], 'prev', L4('ตอนก่อนหน้า', 'Previous chapter')) + go(list[at + 1], 'next', L4('ตอนถัดไป', 'Next chapter')) : ''}</div>
+      <div class="readText" tabindex="0" role="document" aria-labelledby="modal">${prose(body)}${last && d.active && !capped(d) && !thread.busy ? `<div class="actions readNext">${btn('next:' + d.id, 'edit', L4('เขียนตอนที่ ', 'Write chapter ') + (list[at].n + 1), 'primary')}</div>` : ''}</div>
+      <div class="actions readFoot">${fix ? btn('readfix', 'redo', L4('ให้แก้ตามที่บอก', 'Ask for changes'), 'pill') : ''}${R.done ? btn('readedit', 'edit', L4('แก้เอง', 'Edit'), 'pill') : ''}${btn('readcopy', 'copy', L4('คัดลอก', 'Copy'), 'pill') + btn('readword', 'file', 'Word', 'pill') + btn('readtxt', 'file', L4('ไฟล์ข้อความ', 'Text file'), 'pill')}${last ? btn('readdrop', 'trash', L4('ทิ้งตอนนี้', 'Discard'), 'pill') : ''}</div>`);
+    $w('.readText').focus({ preventScroll: true });
+  }
+  function readEdit() {
+    html('#read', `<textarea class="readEdit grow" aria-label="${L4('แก้ข้อความ', 'Edit the text')}" maxlength="300000" spellcheck="false"></textarea><div class="actions readFoot">${btn('readsave', 'check', L4('บันทึก', 'Save'), 'primary') + btn('readback', '', L4('ยกเลิก', 'Cancel'), 'pill')}<small>${R.w.kind === 'chapter' ? L4('ตอนถัดไปจะเขียนต่อจากฉบับที่แก้', 'The next chapter continues from your version.') : ''}</small></div>`);
+    const t = $w('.readEdit'); t.value = R.text; t.focus({ preventScroll: true }); t.setSelectionRange(0, 0); t.scrollTop = 0;
+  }
+  function readFix() {
+    html('.readFoot', `<form id="fixform" class="grow"><label>${L4('อยากให้แก้อะไร', 'What should change?')}<textarea name="note" rows="3" maxlength="6000" required placeholder="${L4('เช่น ให้ช้าลง เพิ่มบทสนทนา เปลี่ยนตอนจบ', 'For example: slow it down, more dialogue, a different ending')}"></textarea></label><div class="actions"><button class="primary">${L4('เขียนใหม่', 'Write it again')}</button>${btn('readback', '', L4('ยกเลิก', 'Cancel'), 'pill')}<small>${L4('ฉบับนี้ยังเปิดอ่านได้จากแชต', 'You can still open this version from the chat.')}</small></div></form>`);
+    $w('#fixform textarea').focus();
+  }
+  async function readAct(a, b) {
+    const { id, d, w } = R, title = workName(w);
+    if (a === 'readback') return paintRead();
+    if (a === 'readedit') return readEdit();
+    if (a === 'readfix') return readFix();
+    if (a === 'readtxt') return saveText(title, R.text);
+    if (a === 'readcopy') { try { await navigator.clipboard.writeText(R.text); toast(L4('คัดลอกแล้ว', 'Copied')); } catch { toast(L4('คัดลอกไม่ได้ ดาวน์โหลดเป็นไฟล์แทน', 'Could not copy. Download the file instead.'), 'bad'); } return; }
+    if (a === 'readdrop' && !confirm(L4('ทิ้งตอนนี้? ความจำของเรื่องจะย้อนกลับไปก่อนตอนนี้', 'Discard this chapter? The story notes go back to how they were before it.'))) return;
+    b.disabled = true;
+    try {
+      if (a === 'readword') await mdDocx(R.text, fileName(title));
+      if (a === 'readsave') {
+        const v = $w('.readEdit').value.trim(); if (v !== R.text) { const r = await api('/dex/item/' + id + '/text', { method: 'POST', body: { text: v } }); R.text = v; R.w = { ...w, chars: r.chars }; }
+        storyAsk = ''; toast(L4('บันทึกแล้ว', 'Saved')); paintRead(); load(true);
+      }
+      if (a === 'readdrop') { await api('/dex/item/' + id, { method: 'POST', body: { action: 'dismiss' } }); storyAsk = ''; story = null; dlg().close(); made = null; toast(L4('ทิ้งแล้ว', 'Discarded')); await load(true); }
+    } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
+  }
+  // ---------- ทุกตอนของเรื่อง และความจำที่แก้เองได้ ----------
+  async function storySheet() {
+    const d = dexOf(cur); sheet(name(d.id), skel);
+    const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return toast(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the chapters. Try again.'), 'bad'); }
+    sheet(name(d.id), `<p class="small">${L4(`${s.chapters.length} ตอน`, `${s.chapters.length} chapter${s.chapters.length === 1 ? '' : 's'}`)} · ${chars(s.chars)}</p>
+      <div class="menu chapters">${s.chapters.map(c => btn('read:' + c.task_id, '', `<span class="grow"><b>${esc(workName({ kind: 'chapter', ...c }))}</b><small>${chars(c.chars)}${c.summary ? ' · ' + esc(c.summary) : ''}</small></span>`, 'wide')).join('')}</div>
+      <div class="actions storyFoot">${btn('storyword', 'file', L4('ทั้งเรื่องเป็น Word', 'Whole story as Word'), 'pill') + btn('storytxt', 'file', L4('ทั้งเรื่องเป็นไฟล์ข้อความ', 'Whole story as text'), 'pill') + btn('newstory', 'plus', L4('เริ่มเรื่องใหม่', 'New story'), 'pill')}</div>`);
+  }
+  async function notesSheet() {
+    const d = dexOf(cur), [title, about, ph] = { writer: [L4('ความจำของเรื่อง', 'Story notes'), L4('Dex จดเองหลังเขียนแต่ละตอน และยึดตามนี้ทุกครั้งที่เขียนต่อ แก้หรือเพิ่มได้', 'The Dex writes these after each chapter and keeps to them every time. Change or add anything.'), L4('ตัวละคร อายุ หน้าตา ความสัมพันธ์ สถานที่ เรื่องที่ค้างไว้', 'Characters, ages, looks, relations, places, open threads')],
+      translator: [L4('ชื่อและคำที่ใช้', 'Names and terms'), L4('ใช้ชื่อ คำเรียก และโทนชุดนี้ทุกงาน ใส่คำที่ต้องการไว้ก่อนได้', 'The same names, terms and tone in every job. You can fill this in before the first one.'), L4('ชื่อต้นฉบับ = คำที่ใช้', 'original name = the wording to use')],
+      character: [L4('สิ่งที่จำได้', 'What it remembers'), L4('ใช้แทนข้อความเก่าที่ยาวเกินกว่าจะส่งซ้ำ แก้ได้ถ้าจำผิด', 'This stands in for older messages. Correct it if something is wrong.'), L4('เรื่องของคุณ ความสัมพันธ์ เกิดอะไรขึ้นแล้วบ้าง', 'About you, the relation, what has happened')] }[d.role];
+    sheet(title, skel); const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return toast(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the notes. Try again.'), 'bad'); }
+    sheet(title, `<p class="small">${about}</p><form id="notesform"><textarea name="notes" aria-label="${title}" rows="13" maxlength="${s.max}" spellcheck="false" placeholder="${ph}">${esc(s.notes)}</textarea><div class="actions"><button class="primary">${L4('บันทึก', 'Save')}</button><small id="notesleft">${num(s.notes.length)} / ${num(s.max)}</small></div></form>`);
+  }
+  async function wholeStory(a, b) {
+    const d = dexOf(cur); b.disabled = true;
+    try { const t = await plainText('/api/dex/' + d.id + '/story.md'); if (a === 'storyword') await mdDocx(t, fileName(d.name)); else saveText(d.name, t); } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
   }
 
   // ---------- Chat ----------
   function composer() {
     const t = tab === 'Tasks', d = cur >= 0 ? dexOf(cur) : null;
-    if (d && capped(d)) return `<div class="wrap"><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
-    return `<div class="wrap"><div class="card" id="mentions"></div><form class="composer row" id="compose"><input aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}">${btn('send', 'up', '', 'primary round', 'Send')}</form></div>`;
+    if (d && capped(d)) return `<div class="wrap"><div id="strip"></div><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
+    const reads = d && takes(d)[1]; // ตัวละครไม่รับไฟล์ · รวมทุก Dex ยังไม่รู้ว่าส่งถึงใคร
+    return `<div class="wrap"><div class="card" id="mentions"></div><div id="strip"></div><div id="doc"></div><form class="composer row" id="compose">${reads ? btn('attach', 'clip', '', 'round', L4('แนบไฟล์ข้อความ Word หรือ PDF', 'Attach a text file, Word or PDF')) : ''}<textarea rows="1" aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : isWriter(d) ? hint(d) : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}"></textarea>${btn('send', 'up', '', 'primary round', 'Send')}</form>${reads ? `<input type="file" id="docfile" hidden aria-label="${L4('เลือกไฟล์', 'Choose a file')}" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.html,.json,.docx,.pdf,text/plain,application/pdf">` : ''}</div>`;
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
@@ -594,8 +882,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function msg(m) {
     const by = m.who;
     if (!by && m.kind === 'handoff') return '';
-    if (!by) return `<div class="mine">${cur < 0 ? '<small>to ' + name(m.dex_id) + '</small><br>' : ''}${text(m.body)}</div>`;
     const x = m.data || {};
+    if (!by) return `<div class="mine">${cur < 0 ? '<small>to ' + name(m.dex_id) + '</small>' : ''}${text(m.body)}${x.chars > m.body.length ? '…' : ''}${x.doc ? `<small>${esc(x.doc.name)} · ${chars(x.doc.chars)}</small>` : x.chars ? `<small>${chars(x.chars)}</small>` : ''}</div>`;
     if (m.kind === 'connect') return post(by, m.at, connectionCard(thread.connections?.find(a => a.id === x.spec_id)));
     if (m.kind === 'brief') return post(by, m.at, `<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">${esc(m.body)}</div>`);
     if (m.kind === 'plan') return post(by, m.at, planCard(D.jobs.find(j => j.id === x.job_id)) || '<small>Plan · ' + esc(m.body) + '</small>');
@@ -604,10 +892,11 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (m.kind === 'approval') { const a = D.approvals.find(a => a.id === x.item_id); return post(by, m.at, a ? approvalCard(a) : `<small>${icon('lock')} ${esc(m.body)} · decided</small>`); }
     if (m.kind === 'finding') { const c = D.items.find(i => i.id === x.item_id);
       return post(by, m.at, `${esc(m.body)}${c?.body ? `<div class="evidence">${esc(c.body)}</div>` : ''}${c && c.status === 'new' ? '<div class="actions">' + btn('work:' + c.id, 'edit', esc(c.next || 'Fix it'), 'pill') + btn('dismiss:' + c.id, '', 'Not now', 'pill') + '</div>' : c ? `<small>${esc(c.status === 'working' ? 'Working on it' : c.status === 'done' && (c.report || '').length > 120 ? 'Done · the full reply is in this thread' : c.report || c.status)}</small>` : ''}`); } // รายงานยาวมีเป็นข้อความของ Dex อยู่แล้ว ไม่ซ้ำใต้การ์ด
-    if (m.kind === 'note') return post(by, m.at, `<small>${text(m.body)}</small>`);
+    if (m.kind === 'note') { const t = x.task_id && D.tasks.find(t => t.id === x.task_id); return post(by, m.at, `<small>${text(m.body)}</small>` + (t && finished(t) && t.status !== 'done' ? (partly(t.work) ? workCard(t.id, t.work) : '') + redo(t) : '')); }
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
-    return post(by, m.at, text(m.body) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && Array.isArray(x.files) && x.files.length ? `<p class="dfiles">Files: ${x.files.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }) : ''));
+    const left = Array.isArray(x.files) ? x.files.filter(f => f !== x.work?.name) : []; // ตัวฉบับเปิดจากการ์ดแล้ว ไม่ซ้ำในบรรทัดไฟล์
+    return post(by, m.at, (x.work && x.task_id ? workCard(+x.task_id, x.work, m.body) : m.kind === 'report' ? prose(m.body) : text(m.body)) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && left.length ? `<p class="dfiles">Files: ${left.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, dex_id: by, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }) : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -620,15 +909,19 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function chat() {
     const d = cur >= 0 ? dexOf(cur) : null, ms = thread.msgs;
     if (loading) return skel;
-    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), reported = new Set(ms.filter(m => m.kind === 'report').map(m => m.data?.task_id));
+    const local = D.tasks.filter(t => matches(t.thread || t.dex_id)), w = isWriter(d), reported = new Set(ms.filter(m => m.kind === 'report' || (w && m.kind === 'note')).map(m => m.data?.task_id));
     const task = +qs().get('task');
     let body = ms.map(m => task && m.data?.task_id === task ? '<div id="taskTarget">' + msg(m) + '</div>' : msg(m)).join('');
     if (!ms.length) body = d ? post(d.id, Date.now(), esc(d.role === 'lead' ? L4('สั่งงานใหญ่มาได้เลย ผมจะแบ่งงานให้ทีมแล้วรวมผลกลับมา', 'Give me a bigger request and I will plan it with the team.') : d.goal)) : `<p>${L4('ข้อความจาก Dex ทุกตัวจะอยู่ที่นี่ พิมพ์ @ เพื่อส่งถึง Dex ตัวไหนก็ได้', 'Messages from every Dex show up here. Type @ to message one.')}</p>`;
     const bd = thread.busy_dex && dexOf(thread.busy_dex) ? thread.busy_dex : d?.id ?? -1;
     const other = local.filter(t => finished(t) && !reported.has(t.id) && !t.summary);
-    if (other.length) body += `<details><summary>Other finished runs · ${other.length}</summary>${other.map(t => `<div class="item runTitle">${esc(t.title)} · ${esc(t.status)}${runActions(t)}</div>`).join('')}</details>`;
+    if (w) { // หยุดกลางคัน: บอกในเธรดเลยว่าหยุดแล้วและทำต่อได้ (งานอื่นที่จบไปอยู่ในแท็บ Tasks)
+      const t = other.reduce((a, t) => t.id > (a?.id || 0) ? t : a, null);
+      if (t?.status === 'stopped' && !thread.busy && (!t.work || partly(t.work)) && !ms.some(m => m.data?.task_id > t.id)) body += post(d.id, t.done_at || t.at, `<small>${L4('หยุดแล้ว', 'Stopped.')}</small>` + (partly(t.work) ? workCard(t.id, t.work) : '') + redo(t));
+    } else if (other.length) body += `<details><summary>Other finished runs · ${other.length}</summary>${other.map(t => `<div class="item runTitle">${esc(t.title)} · ${esc(t.status)}${runActions(t)}</div>`).join('')}</details>`;
     const active = local.find(t => t.status === 'working' && (!thread.busy_dex || t.dex_id === bd));
-    if (thread.busy) body += `<article>${mark(bd)}<div><div class="by"><b>${bd >= 0 ? name(bd) : 'Your team'}</b></div><small>Working…</small>${active ? runActions(active) : ''}</div></article>`;
+    if (thread.busy && w) body += writingNow(d);
+    else if (thread.busy) body += `<article>${mark(bd)}<div><div class="by"><b>${bd >= 0 ? name(bd) : 'Your team'}</b></div><small>Working…</small>${active ? runActions(active) : ''}</div></article>`;
     return (!d ? upcoming() : '') + (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
   }
 
@@ -639,7 +932,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (taskView === 2) return head + (jobs.filter(j => j.lead_id).map(planCard).join('') || `<p>${L4('ยังไม่มีแผนของ Lead สั่งงานใหญ่ในแชตของ Lead ได้เลย', 'No plan yet. Ask Lead for something bigger in its chat.')}</p>`);
     const aps = D.approvals.filter(a => matches(a.dex_id)), stuck = jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap'));
     const needs = aps.map(approvalCard).join('') + stuck.map(planCard).join('');
-    const run = t => `<div class="row item"><span class="mini">${mark(t.dex_id)}</span><div class="grow runTitle">${esc(t.title)}<small>${name(t.dex_id)}${t.from_dex ? ' · from ' + name(t.from_dex) : ''}${t.job_id ? ' · team job' : ''}${finished(t) ? ' · ' + esc(t.status) : ''}</small>${runActions(t)}</div>${t.status === 'queued' || t.status === 'working' ? `<small>${t.held ? 'Waiting for budget' : t.status === 'working' ? 'Working' : 'Queued'}</small>` : ''}</div>`;
+    const run = t => `<div class="row item"><span class="mini">${mark(t.dex_id)}</span><div class="grow runTitle">${esc(t.title)}<small>${name(t.dex_id)}${t.from_dex ? ' · from ' + name(t.from_dex) : ''}${t.job_id ? ' · team job' : ''}${finished(t) ? ' · ' + esc(t.status) : ''}</small>${runActions(t, true)}</div>${t.status === 'queued' || t.status === 'working' ? `<small>${t.held ? 'Waiting for budget' : t.status === 'working' ? 'Working' : 'Queued'}</small>` : ''}</div>`;
     const mine = t => !t.from_dex && !t.job_id;
     const ts = D.tasks.filter(t => matches(t.dex_id) && !t.summary && (taskView !== 1 || mine(t)));
     const sug = taskView === 1 ? [] : D.items.filter(i => i.status === 'new' && matches(i.dex_id));
@@ -648,7 +941,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     return head + `<h2>Needs you</h2>${needs || empty}`
       + (taskView === 1 ? '' : `<h2>Suggested · ${sug.length}</h2>` + (sug.map(i => `<div class="item row"><span class="mini">${mark(i.dex_id)}</span><div class="grow">${esc(i.title)}<small class="reason" title="${esc(i.body || '')}">${esc(i.body || '')}</small></div>${btn('work:' + i.id, '', 'Start', 'pill') + btn('dismiss:' + i.id, 'x', '', '', 'Dismiss')}</div>`).join('') || '<p class="small">Nothing suggested.</p>'))
       + `<h2>In progress</h2>${ts.filter(t => t.status === 'queued' || t.status === 'working').map(run).join('') || '<p class="small">Nothing running.</p>'}`
-      + (done.length ? `<details><summary>Finished · ${done.length}</summary>${done.map(t => run(t) + (t.report ? `<p class="small">${esc(t.report.slice(0, 280))}</p>` : '')).join('')}</details>` : '');
+      + (done.length ? `<details><summary>Finished · ${done.length}</summary>${done.map(t => run(t) + (t.report && !t.work ? `<p class="small">${esc(t.report.slice(0, 280))}</p>` : '')).join('')}</details>` : '');
   }
 
   // ---------- Create ----------
@@ -657,7 +950,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
     const rows = (made?.items || []).filter(w => (maker < 0 || w.dex_id === maker) && (cur < 0 || maker >= 0 || !w.dex_id || w.dex_id === cur || (w.used_by || []).includes(cur)) && w.title.toLowerCase().includes(query.toLowerCase()));
-    return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.title)}<small>${{ artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
+    return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.work ? workName(w.work) : w.title)}<small>${w.work ? workKind(w.work) + ' · ' + chars(w.work.chars) : { artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
       || `<p>${made ? L4('ยังไม่มีงาน งานที่ Dex ทำเสร็จ หน้าเว็บที่สร้างในแชตของ Dex และ Kyber Site จะขึ้นที่นี่', 'Nothing yet. Finished work, pages made in a Dex chat and your Kyber Sites show up here.') : skel}</p>`;
   }
   function create() {
@@ -948,9 +1241,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
 
   // ---------- War Room ----------
   const finished = t => ['done', 'failed', 'stopped', 'waiting'].includes(t.status);
-  function runActions(t) {
+  const redoBtn = t => ['failed', 'stopped'].includes(t.status) && !t.job_id && !t.rev_of && dexOf(t.dex_id)?.active && (!t.work || partly(t.work)) ? btn('redo:' + t.id, 'redo', partly(t.work) ? L4('ทำต่อ', 'Continue') : L4('ลองใหม่', 'Try again'), 'pill') : '';
+  const redo = t => redoBtn(t) && `<div class="actions runActions">${redoBtn(t)}</div>`;
+  function runActions(t, read = false) { // read = รายการที่ไม่มีการ์ดของงานให้กดอ่าน (แท็บ Tasks)
     const actions = t.status === 'working' ? btn('watch:' + t.id, 'bolt', 'Watch live', 'pill accent') : finished(t) ?
-      (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '') + btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.') : '';
+      redoBtn(t) + (read && t.work ? btn('read:' + t.id, 'book', L4('อ่าน', 'Read'), 'pill') : '') + (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '')
+      + (isWriter(dexOf(t.dex_id)) ? '' : btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.')) : ''; // งานเขียนเป็นเรื่องส่วนตัว: ไม่ชวนแชร์เป็นลิงก์สาธารณะ
     return actions ? `<div class="actions runActions">${actions}</div>` : '';
   }
   const elapsed = ms => Math.floor(Math.max(0, ms) / 60000) + ':' + String(Math.floor(Math.max(0, ms) / 1000) % 60).padStart(2, '0');
@@ -1106,7 +1402,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       <div class="safety">Hand-offs<small>A job can pass between Dexes at most ${D.hops} times</small></div></div>`);
   }
   function dexMenu(d) {
-    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${d.role === 'lead' || d.self === false ? 'Works when you ask' : EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : d.kind !== 'apps' && !d.watch ? 'Set watch target' : 'Resume', 'wide')}${d.kind !== 'apps' && d.watch ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
+    sheet(esc(d.name), `<p>${esc(d.goal)}</p><p class="small">${esc(isWriter(d) ? ROLE_HINT[d.role] : d.kind === 'url' ? d.watch : d.kind === 'github' ? 'GitHub · ' + d.watch : 'Connected apps')} · ${d.role === 'lead' || d.self === false ? 'Works when you ask' : EVERY[d.every] || ''} · ${esc(modelName(d.model))} · ${money(d.budget)} a day</p><div class="menu">${btn('studio:' + d.id, 'spark', 'Open Studio', 'wide')}${btn('edit:' + d.id, 'edit', 'Edit basics', 'wide')}${btn('dup:' + d.id, 'copy', 'Duplicate', 'wide')}${btn('export:' + d.id, 'file', 'Export card', 'wide')}${btn('toggle:' + d.id, d.active ? 'stop' : 'bolt', d.active ? 'Pause' : d.kind !== 'apps' && !d.watch ? 'Set watch target' : 'Resume', 'wide')}${d.kind !== 'apps' && d.watch ? btn('check:' + d.id, 'web', d.kind === 'github' ? 'Check the repo now' : 'Check the site now', 'wide') : ''}${btn('del:' + d.id, 'trash', 'Delete', 'wide')}</div>`);
     dlg().insertAdjacentHTML('beforeend', '<div id="pending"></div>');
     const box = $w('#pending');
     api('/dex/retros?dex=' + d.id).then(({ retros }) => {
@@ -1116,10 +1412,17 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- New Dex / Edit ----------
-  const templatesRow = () => '<div class="actions templates">' + TEMPLATES.map((t, i) => btn('tpl:' + i, '', `<span class="mark" style="--tone:${t.color}">${bot(t.glyph)}</span>${t.name}`, 'choice ' + (!editing && tpl === i ? 'on' : ''))).join('') + '</div>';
+  const uncenOn = t => !!t.uncen && models.some(m => m.id === D.uncen_model);
+  function templatesRow() {
+    const row = w => '<div class="actions">' + TEMPLATES.map((t, i) => !!t.w === w ? btn('tpl:' + i, '', `<span class="mark" style="--tone:${t.color}">${bot(t.glyph)}</span>${t.name}`, 'choice ' + (!editing && tpl === i ? 'on' : '')) : '').join('') + '</div>';
+    return `<div class="templates">${row(false)}<p class="small tplHead">${uncenOn({ uncen: 1 }) ? L4('งานเขียนและค้นคว้า ตั้งโมเดลแบบไม่เซ็นเซอร์ไว้ให้', 'Writing and research, set to an uncensored model') : L4('งานเขียนและค้นคว้า', 'Writing and research')}</p>${row(true)}</div>`;
+  }
+  const briefOf = role => ({ writer: [L4('รายละเอียดของเรื่อง', 'Story brief'), L4('เช่น โลกของเรื่อง ตัวละครและอายุ ใครเป็นคนเล่า ตอนละยาวแค่ไหน อะไรห้ามเปลี่ยน', 'For example: the world, the characters and their ages, who tells the story, how long a chapter is, what must not change')],
+    translator: [L4('แนวทางการแปล', 'Style brief'), L4('เช่น จากภาษาอะไรเป็นอะไร ใครเป็นคนอ่าน โทน คำที่ไม่ต้องแปล', 'For example: from which language to which, who reads it, the tone, words to leave as they are')],
+    character: [L4('ตัวละครเป็นใคร', 'Who they are'), L4('เช่น ชื่อ อายุ นิสัย วิธีพูด เรื่องที่ผ่านมา และเป็นอะไรกับคุณ', 'For example: name, age, personality, way of speaking, their past, and what you are to each other')] })[role];
   let starterLead = null;
-  const defaults = ({ name, goal, role, glyph, color, kind, alone, budget, every, pick }) => ({
-    name, goal, role, glyph, color, kind, watch: '', alone: alone.map(n => D.rules[n]), budget: budget || 40, every, hour: 8, model: String(pickModel(pick)),
+  const defaults = ({ name, goal, role, glyph, color, kind, alone, budget, every, pick, uncen }) => ({
+    name, goal, role, glyph, color, kind, watch: '', alone: alone.map(n => D.rules[n]), budget: budget || 40, every, hour: 8, model: String(uncenOn({ uncen }) ? D.uncen_model : pickModel(pick)),
   });
   function welcome() {
     return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1>
@@ -1146,22 +1449,23 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     show({ cur: starterLead || -1, tab: 'Chat' });
   }
   function builder() {
-    const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...defaults(t), name: t.role === 'custom' ? '' : t.name };
+    const t = TEMPLATES[tpl], d = editing ? dexOf(editing) : { ...defaults(t), name: t.role === 'custom' ? '' : t.name }, w = isWriter(d), brief = w && briefOf(d.role);
     const site = d.kind === 'url' || (d.kind === 'watch' && !d.release), opts = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
     const watchSel = site ? (D.sites.some(s => s.url === d.watch) ? d.watch : 'url') : d.kind === 'github' || d.release ? 'github' : 'apps';
-    return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? `<p class="small">${btn('studio:' + editing, 'spark', 'Open Studio for instructions, effort, sub-agents, tools, APIs and webhooks', 'pill')}</p>` : templatesRow() + `<div class="actions">${btn('tpls', 'grid', 'More templates', 'pill')}${btn('importcard', 'file', 'Import a Dex card', 'pill')}</div>`}<form id="builder">
+    return btn('back', 'back', 'Back', 'small') + `<h1>${editing ? 'Edit ' + esc(d.name) : 'New Dex'}</h1>${editing ? `<p class="small">${btn('studio:' + editing, 'spark', w ? L4('แก้รายละเอียดและ effort ใน Studio', 'Open Studio for the brief, effort and versions') : 'Open Studio for instructions, effort, sub-agents, tools, APIs and webhooks', 'pill')}</p>` : templatesRow() + `<div class="actions">${btn('tpls', 'grid', 'More templates', 'pill')}${btn('importcard', 'file', 'Import a Dex card', 'pill')}</div>`}<form id="builder">
       <label>Name<input required name="name" maxlength="36" value="${esc(d.name)}"></label>
       <p class="small">Bot and colour</p><div class="actions" id="marks">${Object.entries(GLYPHS).map(([k, v]) => btn('glyph:' + k, '', `<span class="mark" style="--tone:${esc(d.color)}">${bot(k)}</span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.glyph}"`)).join('')}<input type="hidden" name="glyph" value="${esc(d.glyph)}"><input type="hidden" name="color" value="${esc(d.color)}"></div>
       <div class="actions" style="margin-top:8px">${Object.entries(COLORS).map(([k, v]) => btn('color:' + k, '', `<span class="mark" style="--tone:${k}"></span>`, 'choice', v).replace('<button', `<button aria-pressed="${k === d.color}"`)).join('')}<span class="grow"></span><span class="mark" id="sample" style="--tone:${esc(d.color)}">${bot(d.glyph)}</span></div>
       <input type="hidden" name="role" value="${esc(d.role || 'custom')}">
       <label>Goal<input required name="goal" maxlength="300" value="${esc(d.goal)}"></label>
-      ${d.role === 'lead' ? '' : `<label>Watches<select name="watchsel" ${d.kind === 'watch' ? 'disabled' : ''}>${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), github: 'GitHub repo', apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
+      ${brief && !editing ? `<label>${brief[0]}<textarea name="custom" rows="6" maxlength="8000" placeholder="${brief[1]}"></textarea></label><small>${L4('ใส่ทีหลังหรือแก้ได้ใน Studio', 'You can fill this in or change it later in Studio.')}</small>` : ''}
+      ${d.role === 'lead' || w ? '' : `<label>Watches<select name="watchsel" ${d.kind === 'watch' ? 'disabled' : ''}>${opts({ url: 'Website URL', ...Object.fromEntries(D.sites.map(s => [s.url, 'Kyber Site · ' + s.title])), github: 'GitHub repo', apps: 'Connected apps' + (D.connectors.length ? ' (' + D.connectors.join(', ').slice(0, 60) + ')' : '') }, watchSel)}</select></label>
       <div id="url" ${watchSel === 'url' ? '' : 'hidden'}><label>Website URL<input name="url" type="url" placeholder="https://" value="${esc(site ? d.watch : '')}" ${watchSel === 'url' ? 'required' : 'disabled'}></label></div>
       <div id="gh" ${watchSel === 'github' ? '' : 'hidden'}><label>Repo<input name="gh" placeholder="owner/name" value="${esc(d.kind === 'github' || d.release ? d.watch : '')}" ${watchSel === 'github' ? 'required' : 'disabled'}></label><small>${D.github ? L4('เช็กด้วย GitHub ที่เชื่อมไว้ในโหมด Code ไม่เรียกโมเดล', 'Checked with the GitHub connection from Code. No model calls.') : L4('เชื่อม GitHub ในโหมด Code ก่อน', 'Connect GitHub in Code first.') + ' <a class="accent" href="/code">Open Code</a>'}</small></div>
       <div id="focus" ${watchSel === 'apps' ? '' : 'hidden'}><label>Focus<input name="focus" maxlength="300" placeholder="${L4('เช่น repo owner/name หรือชื่อกล่องจดหมาย', 'For example a repo owner/name or an inbox label')}" value="${esc(site ? '' : d.watch || '')}"></label><small>${L4('กรอกช่องนี้และเชื่อมแอปไว้ = ตรวจเองตามรอบ · เว้นว่าง = ทำงานเฉพาะตอนสั่ง (ปรับได้ใน Studio)', 'With a focus and a connected app, it checks on its own. Leave this empty and it works only when you ask. You can change this in Studio.')}</small></div>`}
-      <h2>Rules</h2><div class="pair"><div><b>Does alone</b>${D.rules.slice(0, 8).map(r => `<label><input type="checkbox" name="alone" value="${esc(r)}" ${(d.alone || []).includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div><div><b>Asks first</b>${D.rules.slice(8).map(r => `<label><input type="checkbox" checked disabled> ${esc(r)}</label>`).join('')}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>
-      <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
-      <div class="pair"><label>Daily cap (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label><label>Check frequency<select name="every">${opts(EVERY, d.every)}</select></label><label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, h) => [h, String(h).padStart(2, '0') + ':00'])), d.hour)}</select></label></div>
+      ${w ? '' : `<h2>Rules</h2><div class="pair"><div><b>Does alone</b>${D.rules.slice(0, 8).map(r => `<label><input type="checkbox" name="alone" value="${esc(r)}" ${(d.alone || []).includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div><div><b>Asks first</b>${D.rules.slice(8).map(r => `<label><input type="checkbox" checked disabled> ${esc(r)}</label>`).join('')}<div class="row small">${icon('lock')} Anything irreversible</div></div></div>`}
+      <label>Model<select name="model">${opts({ auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, d.model)}</select></label><small>${!editing && uncenOn(t) ? L4('เลือกโมเดลแบบไม่เซ็นเซอร์ไว้ให้ เปลี่ยนได้', 'Set to an uncensored model. You can pick another.') : esc(ROLE_HINT[d.role || 'custom'])} · ${L4('นับจากลิมิตแพลน Kyber ของคุณ', 'Counts against your Kyber plan limit')}</small>
+      <div class="pair"><label>Daily cap (฿)<input required name="budget" type="number" min="1" max="100000" step="1" value="${d.budget}"></label>${w ? '' : `<label>Check frequency<select name="every">${opts(EVERY, d.every)}</select></label><label>Morning brief<select name="hour">${opts(Object.fromEntries([...Array(24)].map((_, h) => [h, String(h).padStart(2, '0') + ':00'])), d.hour)}</select></label>`}</div>
       <p class="small" id="dxe" role="alert"></p><button class="primary">${editing ? 'Save changes' : 'Create Dex'}</button></form>`;
   }
 
@@ -1256,12 +1560,22 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   function studio() {
     if (!S) return empty('Loading Studio…');
     const d = dexOf(S.id) || { name: 'Dex' }, c = S.c;
-    const tabs = `<div class="seg" role="tablist" aria-label="Studio sections">${SECS.map(([k, t]) => `<button type="button" role="tab" data-act="ssec:${k}" aria-selected="${S.sec === k}" class="${S.sec === k ? 'chosen' : ''}">${t}</button>`).join('')}</div>`;
+    const tabs = `<div class="seg" role="tablist" aria-label="Studio sections">${SECS.filter(([k]) => k !== 'memory' || !isWriter(d)).map(([k, t]) => `<button type="button" role="tab" data-act="ssec:${k}" aria-selected="${S.sec === k}" class="${S.sec === k ? 'chosen' : ''}">${t}</button>`).join('')}</div>`;
     const once = S.once ? `<div class="card once" role="status"><div class="row"><b class="grow">${esc(S.once.title)}</b>${btn('sonce', 'x', '', '', 'Hide')}</div><p class="small">Copy these now. Kyber shows them only once.</p>${S.once.rows.map(([k, v], n) => `<label>${k}<div class="row"><input readonly value="${esc(v)}">${btn('scopy:' + n, 'copy', '', 'pill', 'Copy ' + k)}</div></label>`).join('')}</div>` : '';
     const body = S.loading ? skel : { behavior: sBehavior, tools: sTools, memory: sMemory, triggers: sTriggers, versions: sVersions, test: sTest }[S.sec || 'behavior'](c, d);
     return btn('pick:' + S.id, 'back', 'Back to ' + esc(d.name), 'small') + `<div class="row"><span class="mark" style="--tone:${esc(d.color || '#347469')}">${bot(d.glyph || 'web')}</span><div class="grow"><h1>Studio</h1><small>${esc(d.name)} · version ${S.rev}</small></div>${btn('sexport', 'file', 'Export', 'pill')}</div>${tabs}${once}${body}`;
   }
-  function sBehavior(c) {
+  function sWriter(c, d) { // งานเขียนใช้แค่นี้: บรีฟ โมเดล และงบ (ความจำของเรื่องแก้ในแชต)
+    const [label, ph] = briefOf(d.role);
+    return `<form id="sbeh" class="studio">
+      <label>${label}<textarea name="custom" maxlength="8000" rows="12" placeholder="${ph}">${esc(c.custom)}</textarea></label><small id="ccount">${(c.custom || '').length} / 8,000</small>
+      <h2>Model</h2><div class="pair"><label>Model${sel('model', { auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) }, c.model)}</label><label>Effort${sel('effort', effortOpts(c.model), c.effort, levelsOf(c.model).length ? '' : 'disabled')}</label><label>Temperature<input name="temperature" type="number" min="0" max="1" step="0.05" value="${c.temperature ?? ''}" placeholder="Default"></label></div>
+      <div class="pair"><label>Daily cap (฿)<input name="budget" type="number" min="1" max="100000" step="1" value="${c.budget}" required></label></div>
+      ${d.role === 'writer' ? `<h2>Schedule</h2>${chk('scheduled', '1', c.scheduled, L4('เขียนตอนถัดไปเอง', 'Write the next chapter on its own'), L4('วันละตอน นับในเพดานรายวัน ตั้งเวลาเองได้ในแท็บ Schedule', 'One chapter a day, within the daily cap. Pick an exact time under Schedule instead if you like.'))}` : ''}
+      <div class="actions sticky"><button class="primary">Save changes</button></div></form>`;
+  }
+  function sBehavior(c, d) {
+    if (isWriter(d)) return sWriter(c, d);
     const allModels = { auto: 'Auto', ...Object.fromEntries(models.map(m => [m.id, m.name])) };
     return `<form id="sbeh" class="studio">
       <label>Custom instructions<textarea name="custom" maxlength="8000" rows="9" placeholder="${L4('สิ่งที่ Dex ตัวนี้ต้องรู้หรือทำเสมอ', 'What this Dex should always know or do. Kyber adds its own safety rules after yours.')}">${esc(c.custom)}</textarea></label><small id="ccount">${(c.custom || '').length} / 8,000</small>
@@ -1276,11 +1590,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       <h2>Memory</h2>${chk('memoryEnabled', '1', c.memoryEnabled, 'Remember notes between tasks', 'Up to 20 short notes you can read and edit under Rules and memory')}
       <div class="actions sticky"><button class="primary">Save changes</button></div></form>`;
   }
-  function sTools(c) {
-    const lib = S.lib || { skills: [], connectors: [] }, apis = S.apis || [];
+  function sTools(c, d) {
+    const lib = S.lib || { skills: [], connectors: [] }, apis = S.apis || [], w = isWriter(d);
     const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
     const apiRows = apis.filter(a => a.status !== 'draft').map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
     const pv = S.apiPreview;
+    if (w) return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).slice(0, 2).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}<h2>Skills</h2>${skills || empty('No skills yet.')}<div class="actions sticky"><button class="primary">Save tools</button></div></form>`;
     return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}
       <h2>This Dex can use</h2><div id="dexAccess">${dexAccess(lib, c)}</div>
       <h2>Skills</h2>${skills || empty('No skills yet.')}
@@ -1423,9 +1738,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- data ----------
+  let seq = 0; // รอบโหลดล่าสุด: รอบเก่าที่เพิ่งกลับมาทับของใหม่ไม่ได้ (เช่นข้อความที่เพิ่งส่งหายไปชั่วครู่)
   async function load(keep = true, have = false) { // have = ใช้ D ที่มีอยู่ (เพิ่งโหลดตอนเปิดหน้า หรือสลับแท็บไม่นาน) ไม่ต้องเรียก /dex ซ้ำ
     // เรียกพร้อมกันทีเดียว: เดิมรอ /dex → ตาราง → เธรด → inbox ทีละตัว สลับแท็บทีรอ 7–10 วินาที
-    const view = tab, id = cur, ok = () => view === tab && id === cur, has = D?.allowed && D.dexes?.length;
+    const mine = ++seq, view = tab, id = cur, ok = () => mine === seq && view === tab && id === cur, has = D?.allowed && D.dexes?.length;
     const inboxFirst = !keep || pageV === 'inbox' || !pending;
     const [nd, th, inb] = await Promise.all([
       have ? D : api('/dex').then(r => { dAt = Date.now(); return r; }).catch(x => { toast(x.message, 'bad'); return D; }),
@@ -1435,15 +1751,17 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (!ok()) return; loading = false; // ผู้ใช้สลับไปหน้าอื่นระหว่างรอ: ให้รอบของหน้าใหม่วาดเอง
     D = nd;
     if (Array.isArray(th?.msgs)) thread = th;
+    else if (!has && D.dexes?.length && tab === 'Chat' && !pageV) { const t = await api('/dex/thread/' + Math.max(0, cur)).catch(() => null); if (!ok()) return; if (Array.isArray(t?.msgs)) thread = t; } // Dex ตัวแรกเพิ่งสร้าง
     if (D.allowed === false) return intro();
     if (inb !== undefined) pending = inb;
     else if ((pending.items || []).slice(0, 20).map(i => i.id).join() !== (D.approvals || []).map(i => i.id).join()) pending = await api('/dex/inbox').catch(() => null);
     // ระหว่างพิมพ์ key อย่าสร้าง input ใหม่ทุกครั้งที่เช็กงาน
     if (!keep || !sr.activeElement?.matches('.connection input')) render(keep);
+    const following = afterLoad(); // งานเขียน: ข้อความสดถามเองทุก 1–1.5 วิ ทั้งหน้าจึงโหลดห่างได้
     clearTimeout(timer);
     const running = sr.activeElement?.matches('.connection input') || thread.busy || D.tasks.some(t => (t.status === 'queued' && !t.held && !waitsFor(t)) || t.status === 'working');
     const onMachine = (thread.runs || []).some(r => r.status === 'queued' || r.status === 'running') || D.jobs.some(j => j.status === 'running'); // งานบนเครื่อง/job ที่ยังไม่จบ: เช็กห่างขึ้น
-    if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), running ? 3500 : 8000);
+    if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), following ? 12000 : running ? 3500 : 8000);
   }
   const waitsFor = t => !!t.job_id && D.tasks.some(p => p.job_id === t.job_id && p.id < t.id && (p.held || p.status === 'waiting')); // รอขั้นก่อนหน้าของแผน: ไม่ต้องเช็กทุก 3.5 วิ
   const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; loading = true;
@@ -1468,7 +1786,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const strip = () => {
       if (!fix.isConnected || remove.disabled) return;
       for (const { start, end } of spans.slice().reverse()) draft = draft.slice(0, start) + draft.slice(end);
-      form.querySelector('input').value = draft;
+      form.querySelector('textarea').value = draft;
       remove.disabled = true; cancel.textContent = 'Done'; form.classList.remove('keyWarning');
     };
     addKey($w('#keyEntry'), row => { if (row) strip(); });
@@ -1566,21 +1884,25 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     }
   }
   async function send(chosen) {
-    if (!draft.trim() || sending) return;
+    const has = doc && doc.dex === (chosen ?? cur) ? doc : null; if ((!draft.trim() && !has) || sending || docBusy) return;
     let target = chosen ?? cur;
     if (target < 0) { const v = draft.trim(), m = v.match(/^@([^\s@]+(?:\s[^\s@]+)?)/); const d = m && order().find(d => v.toLowerCase().startsWith('@' + d.name.toLowerCase())); if (!d) return pick(); target = d.id; }
+    const d = dexOf(target); let text = draft.trim(); if (text.length > takes(d)[0]) return toast(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
     sending = true;
-    const input = $w('#compose input'); if (input) input.readOnly = true;
+    const input = box(); if (input) input.readOnly = true;
+    let undo = () => {};
     try {
-      let text = draft.trim();
-      if ((tab === 'Tasks' || text.length >= 120) && text.length <= 1600 && typeof clarifyAsk === 'function') { // งานใหญ่: ถามตัวเลือกที่ขาดก่อน Dex ลงมือ (ทำเองจนจบ ถามกลางทางไม่ได้)
+      if (!isWriter(d) && !has && (tab === 'Tasks' || text.length >= 120) && text.length <= 1600 && typeof clarifyAsk === 'function') { // งานใหญ่: ถามตัวเลือกที่ขาดก่อน Dex ลงมือ (ทำเองจนจบ ถามกลางทางไม่ได้)
         const t = await clarifyAsk('dex', text, { en: true }); if (t === null) return;
-        text = t.slice(0, 2000);
+        text = t;
       }
-      await api('/dex/' + target + '/run', { method: 'POST', body: { text } });
-      draft = ''; if (chosen && tab === 'Tasks') toast('Task added');
+      if (input && tab === 'Chat') input.readOnly = false; // พิมพ์ข้อความถัดไปรอได้เลย
+      undo = soon(target, text.length > 1500 ? text.slice(0, 600) : text, has ? { doc: { name: has.name, chars: has.text.length } } : text.length > 1500 ? { chars: text.length } : null);
+      const typed = draft; await api('/dex/' + target + '/run', { method: 'POST', body: { text, ...(has ? { source: { name: has.name, text: has.text } } : {}) } });
+      if (draft === typed) draft = ''; if (has && doc === has) doc = null; if (chosen && tab === 'Tasks') toast('Task added');
     } catch (x) {
-      if (x.data?.secret) { $w('#keyFix')?.remove(); keyWarning(x.data); return; }
+      undo();
+      if (x.data?.secret) { load(true); $w('#keyFix')?.remove(); keyWarning(x.data); return; }
       toast(x.message, 'bad');
     } finally { sending = false; if (input) input.readOnly = false; }
     await load(false);
@@ -1591,10 +1913,33 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   if (D.allowed === false) return;
   const root = sr;
   root.addEventListener('click', async e => {
+    const cp = e.target.closest('.cp-code'); if (cp) { try { await navigator.clipboard.writeText(cp.closest('.code').querySelector('code').textContent); toast('Copied'); } catch { toast('Select the text and copy it', 'bad'); } return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
       case 'preview': return previewSheet(i);
+      case 'read': return readSheet(i);
+      case 'readcopy': case 'readword': case 'readtxt': case 'readedit': case 'readfix': case 'readdrop': case 'readsave': case 'readback': return readAct(a, b);
+      case 'story': return storySheet();
+      case 'notes': return notesSheet();
+      case 'storyword': case 'storytxt': return wholeStory(a, b);
+      case 'attach': $w('#docfile').click(); return;
+      case 'undoc': doc = null; dockParts(); box()?.focus(); return;
+      case 'asdoc': doc = { name: L4('ข้อความที่วาง', 'Pasted text'), text: draft.trim(), dex: cur }; draft = ''; box().value = ''; dockParts(); box().focus(); return;
+      case 'next': { // ตอนถัดไป · ข้อความที่พิมพ์ค้างไว้ = สิ่งที่อยากให้เกิดในตอนนั้น
+        const say = dlg().open ? '' : draft.trim();
+        if (!dlg().open && doc?.dex === i) { if (!say) draft = L4('เขียนตอนถัดไป', 'Write the next chapter.'); return send(); }
+        if (say.length > 8000) return send();
+        return command(i, { chapters: dlg().open ? 1 : +$w('#howmany')?.value || 1, ...(say ? { text: say } : {}) }, b);
+      }
+      case 'sayagain': return command(i, { again: true }, b);
+      case 'halt': { b.disabled = true; const ts = D.tasks.filter(t => t.dex_id === i && liveTask(t) && !t.job_id).sort((x, y) => (x.status === 'working') - (y.status === 'working')); // คิวก่อน แล้วค่อยงานที่กำลังเขียน
+        return act(async () => { for (const t of ts) await api('/dex/item/' + t.id, { method: 'POST', body: { action: 'stop' } }); }); }
+      case 'redo': b.disabled = true; return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'retry' } }));
+      case 'newstory': {
+        if (!confirm(dexOf(cur).role === 'writer' ? L4('เริ่มเรื่องใหม่? ความจำของเรื่องนี้จะถูกล้าง ตอนที่เขียนแล้วยังอยู่ในแท็บ Tasks และ Create', 'Start a new story? This clears the story notes. Finished chapters stay under Tasks and Create.') : L4('เริ่มคุยใหม่? ตัวละครจะลืมเรื่องที่คุยมาทั้งหมด', 'Start over? The character forgets this conversation.'))) return;
+        if (dlg().open) dlg().close(); story = null; storyAsk = ''; return act(() => api('/dex/' + cur + '/story', { method: 'POST', body: { reset: true } }));
+      }
       case 'inbox': return show({ page: 'inbox' });
       case 'inspect': return inspect(i);
       case 'inthread': return show({ cur: i, tab: 'Chat' });
@@ -1676,9 +2021,9 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       case 'padd': { readPlan(); const last = pe.steps.at(-1); pe.steps.push({ dex_id: last?.dex_id || order().find(d => d.role !== 'lead' && d.active)?.id, task: '', est: 5 }); planEditor(); $w('#planf')?.querySelectorAll('textarea')?.[pe.steps.length - 1]?.focus(); return; }
       case 'jstop': return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'stop' } }), 'Stopped');
       case 'send': return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
-      case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); $w('#compose input')?.focus(); return; } return send(i); }
-      case 'mention': { const d = dexOf(i); draft = draft.slice(0, draft.lastIndexOf('@')) + '@' + d.name + ' '; render(true); const inp = $w('#compose input'); inp?.focus(); inp?.setSelectionRange(draft.length, draft.length); return; }
-      case 'work-open': { const w = made.items[i]; if (w.url) { location.href = w.url; return; } sheet(esc(w.title), `<p class="small">${w.dex_id ? 'Made by ' + name(w.dex_id) + ' · ' : ''}${when(w.at)}</p><p>${text(w.body)}</p>`); return; }
+      case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); box()?.focus(); return; } return send(i); }
+      case 'mention': { const d = dexOf(i); draft = draft.slice(0, draft.lastIndexOf('@')) + '@' + d.name + ' '; render(true); const inp = box(); inp?.focus(); inp?.setSelectionRange(draft.length, draft.length); return; }
+      case 'work-open': { const w = made.items[i]; if (w.url) { location.href = w.url; return; } if (w.work) return readSheet(w.id); sheet(esc(w.title), `<p class="small">${w.dex_id ? 'Made by ' + name(w.dex_id) + ' · ' : ''}${when(w.at)}</p><p>${text(w.body)}</p>`); return; }
       case 'studio': dlg()?.open && dlg().close(); S = null; cur = i; pageV = 'studio'; editing = null; render(); return studioLoad(i);
       case 'ssec': S.once = null; S.test = null; S.preview = null; return studioSec(v);
       case 'sonce': S.once = null; render(true); return;
@@ -1713,21 +2058,27 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const t = e.target;
     if (t.id === 'search') { query = t.value; html('#files', files()); }
     if (t.name === 'custom' && t.closest('#sbeh')) html('#ccount', t.value.length + ' / 8,000');
-    if (t.matches('#compose input')) {
+    if (t.name === 'notes' && t.closest('#notesform')) html('#notesleft', num(t.value.length) + ' / ' + num(t.maxLength));
+    if (t.matches('#compose textarea')) {
       $w('#keyFix')?.remove(); t.form.classList.remove('keyWarning');
-      draft = t.value; const at = draft.lastIndexOf('@'), suf = at < 0 ? null : draft.slice(at + 1).toLowerCase();
+      draft = t.value; dockParts(); const at = draft.lastIndexOf('@'), suf = at < 0 ? null : draft.slice(at + 1).toLowerCase();
       html('#mentions', suf == null || /\s\S*\s/.test(draft.slice(at)) ? '' : order().filter(d => d.id !== cur && d.name.toLowerCase().startsWith(suf)).map(d => btn('mention:' + d.id, '', mark(d.id) + esc(d.name), 'wide')).join(''));
     }
   });
   root.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'maker') { maker = +t.value; html('#files', files()); }
+    if (t.id === 'docfile') { const f = t.files[0]; t.value = ''; attachDoc(f); }
     if (t.dataset.machine) { const v = t.value, c = !v ? null : v === 'desktop' ? { place: 'desktop' } : { place: 'cloud', project_id: +v.split(':')[1] }; t.disabled = true;
       api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { toast('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => toast(x.message, 'bad')).finally(() => { t.disabled = false; }); }
     if (t.name === 'model' && t.closest('#sbeh')) for (const [f, label] of [['effort', 'Default'], ['subEffort', 'Same as Dex']]) { const e = t.form.elements[f]; if (!e) continue; const keep = e.value, o = { ...effortOpts(t.value), '': label }; e.innerHTML = Object.entries(o).map(([k, x]) => `<option value="${k}" ${k === keep ? 'selected' : ''}>${x}</option>`).join(''); if (!(keep in o)) e.value = ''; e.disabled = Object.keys(o).length < 2; }
     if (t.name === 'watchsel') { const v = t.value; for (const [id, on] of [['url', v === 'url'], ['gh', v === 'github'], ['focus', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); inp.disabled = !on; if (id !== 'focus') inp.required = on; } }
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); } });
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { html('#mentions', ''); app()?.classList.remove('drawer'); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches?.('#compose textarea') && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } // มือถือ: Enter ขึ้นบรรทัดใหม่เหมือนหน้าแชต
+  });
+  addEventListener('resize', () => document.getElementById('dx') && fit());
   root.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f));
     if (f.id === 'cdocs') return requestConnection(f, v);
@@ -1739,15 +2090,16 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (f.id === 'compose') return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
     if (f.id === 'builder') {
       if (editing && dexOf(editing).kind === 'watch') v.watchsel = f.elements.watchsel.value;
-      const kind = v.role === 'lead' || v.watchsel === 'apps' ? 'apps' : v.watchsel === 'github' ? 'github' : 'url';
-      const body = { name: v.name, goal: v.goal, role: v.role, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : kind === 'github' ? v.gh : v.watchsel === 'url' ? v.url : v.watchsel, alone: new FormData(f).getAll('alone'), budget: +v.budget, every: +v.every, hour: +v.hour, model: v.model };
+      const old = editing ? dexOf(editing) : null, w = isWriter(v), kind = v.role === 'lead' || w || v.watchsel === 'apps' ? 'apps' : v.watchsel === 'github' ? 'github' : 'url';
+      const body = { name: v.name, goal: v.goal, role: v.role, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : kind === 'github' ? v.gh : v.watchsel === 'url' ? v.url : v.watchsel, alone: new FormData(f).getAll('alone'), budget: +v.budget, every: +(v.every ?? old?.every ?? 24), hour: +(v.hour ?? old?.hour ?? 8), model: v.model, ...(v.custom?.trim() ? { custom: v.custom } : {}) };
       if (editing && dexOf(editing).kind === 'watch') body.kind = 'watch';
       const sb = f.querySelector('button.primary'); sb.disabled = true;
       try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); toast(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
     }
     if (f.id === 'sbeh') { const sb = f.querySelector('button.primary'); sb.disabled = true;
-      const patch = { custom: v.custom, personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, subagents: +v.subagents, subEffort: v.subEffort || null, budget: +v.budget, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro, ...(f.elements.scheduled ? { scheduled: !!v.scheduled } : {}) };
+      const patch = { custom: v.custom, model: v.model, effort: v.effort || null, temperature: v.temperature === '' ? null : +v.temperature, budget: +v.budget,
+        ...(f.elements.personality ? { personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, subagents: +v.subagents, subEffort: v.subEffort || null, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro } : {}), ...(f.elements.scheduled ? { scheduled: !!v.scheduled } : {}) };
       await studioSave(patch); sb.disabled = false; return; }
     if (f.id === 'stools') {
       if (!S.lib) return toast('Reload Tools and APIs before saving.', 'bad');
@@ -1782,6 +2134,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
         const r = await api('/dex/import', { method: 'POST', body: { card } }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } });
         dlg().close(); toast(r.unresolved?.length ? 'Imported. Some parts need you: ' + r.unresolved.map(u => u.name).join(', ') : 'Imported. It starts paused.'); return show({ cur: c.id }); }
       catch (x) { $w('#impe').textContent = studioErr(x); sb.disabled = false; } return; }
+    if (f.id === 'notesform') { const sb = f.querySelector('button'); sb.disabled = true;
+      try { await api('/dex/' + story.id + '/story', { method: 'PUT', body: { notes: v.notes } }); storyAsk = ''; dlg().close(); toast(L4('บันทึกแล้ว', 'Saved')); loadStory(cur); } catch (x) { toast(x.message, 'bad'); sb.disabled = false; } return; }
+    if (f.id === 'fixform') { const { d, w, text: full } = R, say = v.note.trim(); if (!say) return;
+      return command(d.id, w.kind === 'chapter' ? { text: L4(`เขียนตอนที่ ${w.n} ใหม่ทั้งตอน: `, `Write chapter ${w.n} again in full: `) + say } : { text: say, source: { name: w.title, text: full } }, f.querySelector('button.primary')); }
     if (f.id === 'note') { dlg().close(); return act(() => api('/dex/item/' + f.dataset.id, { method: 'POST', body: { action: 'back', text: v.note } }), 'Sent back'); }
     if (f.id === 'planf') {
       readPlan(); const sb = f.querySelector('button.primary'); sb.disabled = true;
