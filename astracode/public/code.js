@@ -56,6 +56,7 @@ async function codeHome() {
   if (!window.CM && !window.DEMO) setTimeout(() => prefetch('/cm.js'), 1500); // ตัวแก้โค้ดพร้อมก่อนกดส่ง
   const ta = $('#nt'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(UI1 ? 44 : 0, Math.min(ta.scrollHeight, UI1 ? 188 : 260)) + 'px'; };
   ta.oninput = grow; if (!isPhone()) ta.focus();
+  { const t0 = qs().get('text'); if (t0 && !ta.value) { ta.value = t0.slice(0, 8000); grow(); history.replaceState(null, '', here().split('?')[0]); } } // มาจากช่องถามหน้าแรก
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isPhone()) { e.preventDefault(); $('#nf').requestSubmit(); } };
   host.querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { ta.value = b.dataset.idea; grow(); ta.focus(); });
   // โมเดล / ระดับความคิด / เครื่องมือ: ใช้ค่าเดียวกับกล่อง AI ในตัวแก้โค้ด (จำไว้ต่อเครื่อง)

@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
+function openChat(id, space = null) { window.V1P?.libClose?.(); mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -455,6 +455,7 @@ function chatInsSheet(id, cur) {
   });
 }
 async function artsSheet() {
+  if (UI1) return v1Lib('arts');
   const draw = async (d, q = '') => {
     const list = (await api('/artifacts').catch(() => [])).filter(a => !q || a.title.toLowerCase().includes(q.toLowerCase()));
     d.querySelector('#arl').innerHTML = list.map(a => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-arto="${a.id}" style="flex:1;text-align:left;color:inherit"><b>${esc(a.title)}</b><br><small class="muted">v${a.ver} · ${when(a.updated_at)}${a.share_token ? ' · shared' : ''}</small></button>${a.chat_id ? `<a class="btn out sm" href="/chat?id=${a.chat_id}">Chat</a>` : ''}<button type="button" class="icon-btn sm ghost" data-ardel="${a.id}" aria-label="Delete">${ic('trash', 'sm')}</button></div>`).join('') || '<p class="muted">No artifacts yet · ask the AI for a calculator, a game or a dashboard</p>';
@@ -468,6 +469,7 @@ async function artsSheet() {
   });
 }
 async function bookmarksSheet() {
+  if (UI1) return v1Lib('saved');
   const draw = async (d, q = '') => { const list = await api('/bookmarks' + (q ? '?q=' + encodeURIComponent(q) : '')).catch(() => []);
     d.querySelector('#bml').innerHTML = list.map(b => `<a class="mem tm" style="display:block;color:inherit" href="/chat?id=${b.chat_id}#m${b.id}"><small class="muted">${esc(b.title)} · ${when(b.created_at)}</small><br>${esc(b.content.replace(/[#*`>]/g, '').slice(0, 220))}</a>`).join('') || '<p class="muted">ยังไม่มีบุ๊กมาร์ก กดไอคอนดาวใต้คำตอบเพื่อเก็บไว้</p>'; };
   sheet('บุ๊กมาร์ก', '<div class="sheet-form"><input id="bmq" type="search" placeholder="ค้นหาในบุ๊กมาร์ก" aria-label="ค้นหาในบุ๊กมาร์ก"><div id="bml"><p class="muted">กำลังโหลด...</p></div></div>', d => { draw(d); let t; d.querySelector('#bmq').oninput = e => { clearTimeout(t); t = setTimeout(() => draw(d, e.target.value.trim()), 300); }; });
@@ -1039,11 +1041,15 @@ const WS_TPL = [
   { e: 'globe', n: 'แปลเอกสาร', d: 'Thai ⇄ English, formal', i: 'คุณคือนักแปลไทย-อังกฤษสำหรับงานธุรกิจ\n- แปลให้เป็นธรรมชาติ รักษาความหมาย ตัวเลข ชื่อเฉพาะ และรูปแบบตาราง/หัวข้อเดิม\n- ใช้ระดับภาษาทางการเว้นแต่ผู้ใช้ขอ\n- คำศัพท์เฉพาะทางที่ไม่แน่ใจ ให้วงเล็บคำเดิมไว้' },
   { e: 'users', n: 'HR / สรรหาคน', d: 'JD, interview, policy', i: 'คุณคือผู้ช่วยฝ่ายบุคคล\n- เขียนประกาศรับสมัครงาน (JD) คำถามสัมภาษณ์พร้อมเกณฑ์ให้คะแนน แบบประเมินผลงาน และประกาศภายใน\n- ภาษาสุภาพ ไม่เลือกปฏิบัติ ถูกต้องตามแนวปฏิบัติทั่วไป\n- ถามตำแหน่ง ระดับ และวัฒนธรรมองค์กรก่อนถ้ายังไม่รู้' },
 ];
+// เครื่องมือที่เปิดจาก Workspace: [ที่อยู่หรือชื่อหน้าต่าง, ไอคอน, ชื่อ, คำอธิบาย]
+const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
+const v1Lib = async tab => { await v1Need(); window.V1P?.library(tab); }; // V1: คลังเป็นหน้าเต็ม ไม่ใช่หน้าต่าง
 function spacesSheet() {
+  if (UI1) return v1Lib('spaces');
   const count = id => chat.chats.filter(c => c.folder_id === id).length;
   const card = f => `<button type="button" class="ws-card" data-sp="${f.id}"><span class="ws-ic">${esc((f.name.trim()[0] || 'W').toUpperCase())}</span><span class="ws-t"><b>${esc(f.name)}${f.shared ? ' <span class="ws-team">ทีม</span>' : ''}</b><small>${f.mine === 0 ? 'แชร์โดย ' + esc((f.owner || '').split('@')[0]) + ' · ' : ''}${count(f.id)} chat${count(f.id) === 1 ? '' : 's'}${f.has_ins ? ' · instructions' : ''}${f.has_files ? ' · files' : ''}</small></span>${ic('right', 'sm')}</button>`;
   // เครื่องมือทั้งหมดรวมไว้ที่นี่ (เดิมอยู่ในแถบข้าง ทำให้รายการแชตบนมือถือเหลือที่นิดเดียว เลื่อนไม่ได้)
-  const P = !!me?.plan?.artifacts, tools = [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean);
+  const tools = wsTools();
   sheet('Workspace', `<div class="sheet-form ws">
     <h4 class="sp-h" style="margin-top:0">เครื่องมือ</h4>
     <div class="ws-tpls">${tools.map(([k, i, n, dsc]) => k.startsWith('/') ? `<a class="ws-tpl" href="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></a>` : `<button type="button" class="ws-tpl" data-tool="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></button>`).join('')}</div>
@@ -2628,6 +2634,7 @@ async function ufUpload(name, kind, data) { if (window.DEMO) return null; try { 
 const ufNote = id => id ? `[ไฟล์นี้บันทึกในบัญชีแล้ว file_id=${id} · ถ้าลูกค้าขอให้แก้ไฟล์นี้ ใช้ edit_account_file กับ file_id นี้ ไม่ต้องสร้างไฟล์ใหม่]\n` : '';
 // แถบข้าง: ไฟล์ของฉัน
 async function filesSheet() {
+  if (UI1) return v1Lib('files');
   const draw = async (d, q = '') => { const L = (await api('/files').catch(() => [])).filter(f => !q || f.name.toLowerCase().includes(q.toLowerCase()));
     d.querySelector('#ufl').innerHTML = L.map(f => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-ufo="${f.id}" style="flex:1;text-align:left;color:inherit">${ic(ufIcon(f.name), 'sm')} <b>${esc(f.name)}</b><br><small class="muted">v${f.ver} · ${when(f.updated_at)}</small></button>${f.chat_id ? `<a class="btn out sm" href="/chat?id=${f.chat_id}">แชต</a>` : ''}<button type="button" class="icon-btn sm ghost" data-ufdel="${f.id}" aria-label="ลบไฟล์">${ic('trash', 'sm')}</button></div>`).join('') || '<p class="muted">ยังไม่มีไฟล์ · สั่ง AI เช่น "ทำตารางรายรับรายจ่ายเป็น Excel" หรือแนบไฟล์ Excel/Word แล้วสั่งให้แก้</p>'; };
   sheet('ไฟล์ของฉัน', '<div class="sheet-form"><input id="ufq" type="search" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์"><div id="ufl"><p class="muted">กำลังโหลด...</p></div></div>', (d, close) => {

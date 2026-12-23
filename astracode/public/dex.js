@@ -831,7 +831,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
 
   let writes = 0; const api = (p, o) => { if (o?.method && o.method !== 'GET') { dAt = 0; writes++; } return window.api(p, o); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
   let dAt = 0, D = { dexes: [], tasks: [], approvals: [], jobs: [] }; const first = api('/dex'); let cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
-  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null, start = UI1 && !['id', 'tab', 'view', 'item', 'task'].some(k => qs().has(k));
+  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = (qs().get('text') || '').slice(0, 4000), taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null, start = UI1 && !['id', 'tab', 'view', 'item', 'task'].some(k => qs().has(k));
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
   const name = id => id < 0 ? 'All Dexes' : esc(dexOf(id)?.name || 'Dex');
