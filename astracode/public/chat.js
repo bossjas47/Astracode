@@ -232,7 +232,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
         ${sideQuick(true)}
-        <div class="side-sec k4-sec"><span>Chats</span><span class="side-sec-b"><button type="button" class="selb" id="selb" aria-label="Select chats" title="Select chats"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Select</span></button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
+        <div class="side-sec k4-sec"><span>${L4('แชต', 'Chats')}</span><span class="side-sec-b"><button type="button" class="selb" id="selb" aria-label="Select chats" title="Select chats"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Select</span></button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
         <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red" aria-label="Delete" title="Delete">${ic('trash', 'sm')}</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
       </div>
