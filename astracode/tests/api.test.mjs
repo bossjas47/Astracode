@@ -700,6 +700,24 @@ test('healable: 429 and timeouts skip same-model retries when a fallback exists;
   assert.equal(healable('no response from the model within 180 s', {}), true);
   assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }), true);
   assert.equal(healable('upstream 413: too large', {}), false);
+  assert.equal(healable('upstream 503: down', { fallback_id: 54 }), true); assert.equal(healable('upstream 503: down', { fallback_id: 54 }, true), false); assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }, true), true);
+});
+
+test('/v1: a new release that is down at the provider hands over to its previous release on the same channel after one round; other backups still wait for the same-model retries', async () => {
+  let down = 0; const fm = await fakeModel((q, res, b) => { if (b.model !== 'm-new') return fm.sse(res, 'from ' + b.model); down++; res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '0.01' }); res.end('{"error":{"type":"service_unavailable"}}'); });
+  const t = await makeEnv({ K: 'k' }), same = { base_url: fm.url, cost_in: 1, cost_out: 4 };
+  const old = addModel(t.DB, { name: 'Flash 1017 (backup)', api_model: 'm-old', ...same }), dear = addModel(t.DB, { name: 'Dear', api_model: 'm-dear', base_url: fm.url, cost_in: 2, cost_out: 8 });
+  addModel(t.DB, { name: 'Flash 1214', api_model: 'm-new', fallback_id: old.id, ...same }); addModel(t.DB, { name: 'Flash X', api_model: 'm-new', fallback_id: dear.id, ...same });
+  t.DB.raw.prepare('UPDATE models SET public=0 WHERE id=?').run(old.id); // ตัวสำรองซ่อนจากลูกค้า แต่ตอบแทนได้
+  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
+  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
+  const ask = async (model, content = 'hi', stream = false) => { const n = down, r = await t.call('/v1/chat/completions', { method: 'POST', body: { model, stream, messages: [{ role: 'user', content }] }, headers: { authorization: 'Bearer ' + key } }), text = await r.text(); await Promise.all(t.ctx.pending); return { status: r.status, text, tries: down - n }; };
+  try {
+    const a = await ask('flash-1214'), j = JSON.parse(a.text); assert.equal(a.status, 200); assert.equal(j.choices[0].message.content, 'from m-old'); assert.deepEqual(j.astra_fallback, { requested: 'flash-1214', answered_by: 'flash-1017-backup' }); assert.equal(a.tries, 4, 'one round of busy retries, then the previous release');
+    const b = await ask('flash-1214', 'hi', true); assert.match(b.text, /from m-old/); assert.equal(b.tries, 4);
+    const c = await ask('flash-x'); assert.match(c.text, /from m-dear/); assert.equal(c.tries, 12, 'a dearer backup: the same model is retried first');
+    assert.equal((await ask('flash-1017-backup')).status, 404, 'the hidden backup cannot be called by name');
+  } finally { fm.close(); }
 });
 
 test('/v1 model id typed loosely (capitals, spaces, underscores) still finds the model', async () => {

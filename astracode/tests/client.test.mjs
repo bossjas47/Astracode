@@ -217,6 +217,13 @@ test('chat prompt teaches the display extras to every chat model', async () => {
   assert.match(CHAT_DISPLAY, /\[!SUMMARY\]/); assert.match(CHAT_DISPLAY, /```followups/); assert.match(CHAT_DISPLAY, /never invented/);
 });
 
+test('the "กำลังอัปเดต" badge on Uncen models in the picker follows the admin switch, as the note in the composer does', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), at = app.indexOf('  const tags = m => ');
+  const tags = site => new Function('site', '_mst', 'isPricey', 'isUncen', 'ic', app.slice(at, app.indexOf('\n', at)) + '\nreturn tags;')(site, null, () => false, m => /uncen/i.test(m.name), () => '');
+  assert.match(tags({ uncen_notice: '1' })({ name: 'X Uncen' }), /กำลังอัปเดต/); assert.equal(tags({ uncen_notice: '1' })({ name: 'X' }), '');
+  assert.equal(tags({ uncen_notice: '0' })({ name: 'X Uncen' }), ''); assert.equal(tags({})({ name: 'X Uncen' }), '');
+});
+
 test('models tagged pricey get the "แพงพิเศษ" badge in the picker, the chat warning and the pricing page', () => {
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), shop = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/shop.js'), 'utf8');
   const isPricey = new Function(app.slice(app.indexOf('const isPricey'), app.indexOf('\n', app.indexOf('const isPricey'))) + '\nreturn isPricey;')();

@@ -1,8 +1,9 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
 import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
-import { familyHint, smartExecutor, stripOpenFile } from './ai.js';
+import { familyHint, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
 import { isClaudeEco } from './credits.js';
+import { CREDIT_SQL } from './supply.js';
 
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
 
@@ -67,6 +68,7 @@ export async function contextApi(req, env, u) {
 
 // ประมาณว่าข้อความถัดไปจะกินลิมิตเดือนกี่ % (แสดงข้างช่องพิมพ์ก่อนกดส่ง) · ใช้ context จริงรอบล่าสุดของแชต + ความยาวข้อความ
 export const estUnits = (m, tokIn, cacheShare, out = 900) => ((tokIn * (1 - cacheShare) * (m.cost_in || 0) + tokIn * cacheShare * (m.cost_cache ?? m.cost_in ?? 0) + out * (m.cost_out || 0)) / 1e6) * limMult(m);
+const CHEAPER = ['ChatGPT 6.2 Sol', 'ChatGPT 6.1 Sol', 'DeepSeek 4.1 Flash']; // ตัวประหยัดที่แนะนำให้สลับได้ (ชื่อเดิมใน aka ก็นับ)
 export async function estimateApi(req, env, u) {
   const q = new URL(req.url).searchParams, cid = +q.get('chat_id') || 0, chars = Math.min(+q.get('chars') || 0, 2e6), smart = q.get('smart') === '1';
   const m = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(+q.get('model_id') || 0).first();
@@ -81,14 +83,13 @@ export async function estimateApi(req, env, u) {
   // ทางเลือกที่ถูกกว่าในแพลน (ประหยัด ≥ 5 เท่า) แนะนำให้สลับ
   if (r.pct >= 0.3) {
     const ids = (await allowedModels(env, plan._planIds?.length ? plan._planIds : plan.id)).filter(x => !["image", "embedding"].includes(x.provider)).map(x => x.id);
-    const alt = ids.length ? (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND id IN (${ids.map(() => '?')}) AND name IN ('ChatGPT 6.2 Sol','ChatGPT 6.1 Sol','DeepSeek 4.1 Flash 1017','DeepSeek 4.1 Flash')`).bind(...ids).all()).results.filter(x => x.id !== m.id).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
+    const alt = ids.length ? (await env.DB.prepare(`SELECT id,name,aka,cost_in,cost_out,cost_cache,use_mult,promo_pct,promo_mult,promo_start,promo_end FROM models WHERE active=1 AND id IN (${ids.map(() => '?')})`).bind(...ids).all()).results.filter(x => x.id !== m.id && CHEAPER.some(n => nameIs(x, n))).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
     if (alt && alt.pct * 5 <= r.pct) r.alt = alt;
   }
   return json(r);
 }
 
 // คุณภาพจริงต่อโมเดล (7 วัน): เสถียรแค่ไหน (คำขอสำเร็จ ÷ ทั้งหมด) และกินลิมิตต่อข้อความกี่เท่าของตัวที่ประหยัดสุด · แสดงในหน้าเลือกโมเดล · cache 1 ชม.
-export const MST_SKIP = "AND detail NOT LIKE '%upstream 402%' AND detail NOT LIKE '%upstream 400%' AND detail NOT LIKE '%insufficient_credit%' AND detail NOT LIKE 'health check%'";
 export async function modelStatsApi(env, cache = globalThis.caches?.default) {
   const key = new Request('https://cache.local/model-stats-v3');
   const hit = cache && await cache.match(key).catch(() => null); if (hit) return hit;
@@ -97,8 +98,8 @@ export async function modelStatsApi(env, cache = globalThis.caches?.default) {
   const [use, errs, ev] = await Promise.all([
     // สำเร็จ = ทุกคำตอบที่บันทึกต้นทุน (แพลน/Wallet/แพ็ก) ไม่ใช่เฉพาะที่หักลิมิต · AVG(units) เฉพาะแถวที่หักลิมิต (ใช้บอก "ลิมิตกี่เท่า")
     env.DB.prepare("SELECT model_id id, COUNT(*) n, AVG(CASE WHEN units>0 THEN units END) u FROM usage WHERE created_at>? AND COALESCE(src,'') NOT IN ('system','image') AND COALESCE(flag,'')<>'bill-out' GROUP BY model_id").bind(since).all(),
-    // ไม่นับ error ที่ไม่ใช่ความไม่เสถียรของโมเดล: เครดิตบัญชีเราที่ผู้ให้บริการหมด (402) · คำขอผิดรูปแบบจากโปรแกรมลูกค้า (400) · health check ของระบบ
-    env.DB.prepare(`SELECT model_id id, COUNT(*) n FROM events WHERE kind='error' AND created_at>? AND model_id IS NOT NULL ${MST_SKIP} GROUP BY model_id`).bind(since).all(),
+    // ไม่นับ error ที่ไม่ใช่ความไม่เสถียรของโมเดล: เงินของเราที่ผู้ให้บริการหมด (402 หรือ 403 แล้วแต่เจ้า · กฎเดียวกับ supply.js) · คำขอผิดรูปแบบจากโปรแกรมลูกค้า (400) · health check ของระบบ
+    env.DB.prepare(`SELECT e.model_id id, COUNT(*) n FROM events e WHERE e.kind='error' AND e.created_at>? AND e.model_id IS NOT NULL AND e.detail NOT LIKE '%upstream 400%' AND e.detail NOT LIKE '%while other requests%' AND e.detail NOT LIKE 'health check%' AND NOT (${CREDIT_SQL}) GROUP BY e.model_id`).bind(since).all(),
     env.DB.prepare('SELECT data FROM eval_runs ORDER BY at DESC LIMIT 1').first().catch(() => null)]);
   const e = new Map(errs.results.map(r => [r.id, r.n]));
   let evalBy = {}; try { for (const r of JSON.parse(ev?.data || '{}').by || []) if (r.model) evalBy[r.model] = r.pass ?? r.rate; } catch { /* ไม่มีผลทดสอบ */ }

@@ -112,17 +112,17 @@ async function codeHome() {
   };
   $('#nempty').onclick = async e => { e.target.disabled = true; try { await create({ name: 'โปรเจกต์ใหม่', template: 'starter' }); } catch (x) { $('#ne').textContent = x.message; e.target.disabled = false; } };
   $('#nall').onclick = projectsSheet;
-  const openLocal = async () => { // โปรเจกต์ใหม่ที่ผูกกับโฟลเดอร์ในเครื่อง: ไฟล์ในโฟลเดอร์ขึ้นมาเป็นไฟล์ในโปรเจกต์
-    try {
-      const { id } = await api('/projects', { method: 'POST', body: { name: 'โฟลเดอร์ในเครื่อง', empty: true } });
-      const l = await DESK.link('p:' + id).catch(x => { toast(x.message, 'bad'); return null; });
-      if (!l) { await api('/projects/' + id, { method: 'DELETE' }); return; }
-      await api('/projects/' + id, { method: 'PUT', body: { name: l.name.slice(0, 60) } }); delete sideCache.code; openProject(id);
-    } catch (x) { $('#ne').textContent = x.message; }
-  };
+}
+async function openLocal() { // แอปคอม: โปรเจกต์ใหม่ที่ผูกกับโฟลเดอร์ในเครื่อง ไฟล์ในโฟลเดอร์ขึ้นมาเป็นไฟล์ในโปรเจกต์ · เรียกจากเมนู + และการ์ด "คอมของฉัน"
+  try {
+    const { id } = await api('/projects', { method: 'POST', body: { name: 'โฟลเดอร์ในเครื่อง', empty: true } });
+    const l = await DESK.link('p:' + id).catch(x => { toast(x.message, 'bad'); return null; });
+    if (!l) { await api('/projects/' + id, { method: 'DELETE' }); return; }
+    await api('/projects/' + id, { method: 'PUT', body: { name: l.name.slice(0, 60) } }); delete sideCache.code; openProject(id);
+  } catch (x) { toast(x.message, 'bad'); }
 }
 // เปิดโปรเจกต์ในหน้าเดิม (ไม่โหลดหน้าใหม่) · prompt = ส่งให้ AI เริ่มทำทันที
-function openProject(id, prompt) { setUrl('/code?p=' + id); codeView(id, prompt); }
+function openProject(id, prompt) { leaveIDE(); setUrl('/code?p=' + id); codeView(id, prompt); }
 function projectsSheet() {
   api('/projects').then(list => sheet('Projects', `<div class="sheet-form">${list.length > 6 ? '<input id="psearch" type="search" placeholder="Search projects" aria-label="Search projects" autocomplete="off">' : ''}
     <div class="plist">${list.map(p => `<div class="prow" data-name="${esc(p.name.toLowerCase())}"><a href="/code?p=${p.id}" data-close><b>${esc(p.name)}${p.shared ? ' <span class="pill">shared</span>' : ''}</b><small class="muted">${p.files} files · ${kb(p.size)} · ${when(p.updated_at)}</small></a>
@@ -187,8 +187,12 @@ function cloneSheet() {
 }
 // ออกจากตัวแก้โค้ด (ไป New project / โปรเจกต์อื่น): หยุดคำตอบที่ค้าง บันทึกไฟล์ ปิดตัวรัน
 function leaveIDE() {
+  IDE.gen = (IDE.gen || 0) + 1; // งานของหน้านี้ที่ยังค้าง (โหลดโปรเจกต์ ใช้การแก้ไข ตรวจผล รันเทสต์) ดูเลขนี้แล้วหยุดเอง ไม่ไปทำต่อในโปรเจกต์ที่เพิ่งเปิด
   if (!IDE.pid) return;
   if (IDE.busy) codeStop();
+  const kept = (IDE.queue || []).map(q => q.text).filter(Boolean).join('\n\n');
+  if (kept) { (IDE.kept ||= {})[IDE.pid] = kept; toast('ข้อความที่เข้าคิวไว้ยังไม่ได้ส่ง · เปิดโปรเจกต์นี้อีกครั้งจะรออยู่ในช่องพิมพ์'); }
+  Object.assign(IDE, { busy: false, cloudJob: null, queue: [], att: null, task: null, resyncing: false, reader: null }); // คิวและรูปที่แนบไว้เป็นของโปรเจกต์นี้ (เดิมไปส่งต่อในโปรเจกต์ถัดไป)
   if (IDE.dirty.size) saveNow();
   if (IDE.node) for (const j of IDE.node.jobs.values()) j({ code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว', files: [] });
   IDE.node?.f.remove(); IDE.node = null; IDE.termBusy = false; IDE.round = 99;
@@ -556,8 +560,9 @@ function addSheet() {
     setTimeout(() => inp.focus(), 60);
   });
 }
-async function writeFiles(files, fromDisk) { // นำเข้าหลายไฟล์ แล้วอัปเดตหน้าจอ
-  await api(`/projects/${IDE.pid}/import`, { method: 'POST', body: { files } });
+async function writeFiles(files, fromDisk, pid = IDE.pid) { // นำเข้าหลายไฟล์ แล้วอัปเดตหน้าจอ
+  await api(`/projects/${pid}/import`, { method: 'POST', body: { files } });
+  if (IDE.pid !== pid) return; // สลับโปรเจกต์ระหว่างบันทึก: ไฟล์ลงโปรเจกต์เดิมแล้ว ไม่แตะหน้าจอของโปรเจกต์ที่เปิดอยู่
   if (!fromDisk) toDisk(files);
   for (const f of files) {
     IDE.files.set(f.path, f.content);
@@ -1053,16 +1058,17 @@ const imagesOf = text => [...String(text || '').replace(/```[\s\S]*?```/g, '').m
 }).slice(0, 2);
 async function imagesForAI(msg, list) {
   msg.imgdone = true; drawAI();
-  let text = '[ผลการสร้างรูป]';
+  let text = '[ผลการสร้างรูป]'; const g = IDE.gen, pid = IDE.pid;
   for (const it of list) {
-    setStatus('กำลังสร้างรูป ' + it.path + '...');
+    if (IDE.gen !== g) return; setStatus('กำลังสร้างรูป ' + it.path + '...');
     try {
       const r = await api('/image', { method: 'POST', body: { prompt: it.prompt, inline: true } });
-      const sm = await shrinkImage(r.src); await writeFiles([{ path: it.path, content: sm.data }]);
+      const sm = await shrinkImage(r.src); await writeFiles([{ path: it.path, content: sm.data }], false, pid);
       if (r.usage) { me.usage = r.usage; setLim(r.usage); }
       text += `\n\nสร้างแล้ว: ${it.path} (${sm.w}x${sm.h}px, ~${Math.round(sm.data.length / 1365)}KB) ใช้ใน HTML ด้วย <img src="${it.path}"> หรือใน CSS ด้วย url(${it.path})`;
     } catch (x) { text += `\n\nสร้าง ${it.path} ไม่สำเร็จ: ${x.message}`; }
   }
+  if (IDE.gen !== g) return;
   setStatus('บันทึกแล้ว ✓'); IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   IDE.applyNext = true;
   if (IDE.round <= 5) await codeSend({ text: text + '\n\nใส่รูปลงในโค้ดตามที่ต้องการ แล้วสรุปสั้นๆ ถ้าสร้างรูปไม่สำเร็จให้ใช้ CSS หรือ SVG แทน' });
@@ -1071,19 +1077,19 @@ async function imagesForAI(msg, list) {
 async function autoTest() {
   let ts = ''; try { ts = JSON.parse(IDE.files.get('package.json') || '{}').scripts?.test || ''; } catch { /* package.json พัง */ }
   if (!ts || /no test specified/.test(ts) || (IDE.round ?? 0) >= 2) return false;
-  setStatus('กำลังรัน npm test...'); const d = await nodeRun('npm test').catch(x => ({ code: 1, stderr: x.message }));
+  const g = IDE.gen; setStatus('กำลังรัน npm test...'); const d = await nodeRun('npm test').catch(x => ({ code: 1, stderr: x.message })); if (IDE.gen !== g) return true;
   if (d.code === 0) { setStatus('เทสต์ผ่าน ✓'); toast('npm test ผ่าน ✓', 'ok'); return true; }
   const out = (d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : ''); IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   await codeSend({ text: `[ผลการรันเทสต์อัตโนมัติ]\n$ npm test\n(exit ${d.code})\n${out.length > 6000 ? out.slice(0, 2000) + '\n…(ตัดกลาง)…\n' + out.slice(-4000) : out || '(ไม่มีผลลัพธ์)'}\n\nเทสต์ไม่ผ่าน แก้โค้ดให้ผ่าน (ห้ามแก้หรือลบเทสต์เพื่อให้ผ่าน เว้นแต่เทสต์ผิดจริง) แล้วสรุปสั้นๆ` });
   return true;
 }
 async function runForAI(msg, cmds) {
-  const bad = await applyChanges(changesOf(msg.content, undefined, activeRef()), msg);
+  const g = IDE.gen, bad = await applyChanges(changesOf(msg.content, undefined, activeRef()), msg); if (IDE.gen !== g) return;
   if (bad.length) { drawAI(); return feedBack(bad); } // ไฟล์พัง: ไม่รันคำสั่ง ส่งกลับให้ AI แก้ก่อน
   msg.ran = true; drawAI();
   const cut = s => s.length > 6000 ? s.slice(0, 2000) + '\n…(ตัดกลาง)…\n' + s.slice(-4000) : s;
   let text = '[ผลการรันคำสั่ง]';
-  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmd}\n(exit ${d.code})\n${cut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; }
+  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmd}\n(exit ${d.code})\n${cut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
   IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   if (IDE.round <= (IDE.agent ? 12 : 5)) await codeSend({ text: text + '\n\nดูผลแล้วแก้ต่อถ้ายังมีปัญหา ถ้าผ่านแล้วให้สรุปสั้นๆ' });
 }
@@ -1239,14 +1245,15 @@ function cloudMsgHTML(m) {
 }
 async function cloudSend(job) {
   const t = $('#ct'), text = job ? job.prompt : t.value.trim(); if (!text) return;
-  const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] };
+  const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
     if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: +$('#cmodel')?.value || 0, effort: $('#ceffort')?.value || null } }); t.value = ''; }
   } catch (x) { return toast(x.message, 'bad'); }
+  if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
   IDE.msgs.push({ role: 'user', content: text }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
   let fails = 0;
   for (;;) {
-    const j = await api('/cloud-agent/' + job.id).catch(() => null);
+    const j = await api('/cloud-agent/' + job.id).catch(() => null); if (IDE.gen !== g) return;
     if (j) { fails = 0; cloudApply(ai, j); const b = $('#cmsgs'), stick = b && nearBottom(b), last = b?.lastElementChild; if (last && IDE.msgs.at(-1) === ai) { last.outerHTML = cloudMsgHTML(ai); renderRich(b); if (stick) b.scrollTop = b.scrollHeight; } cuUse(); if (j.status !== 'running') break; }
     else if (++fails > 20) { ai.streaming = false; ai.error = 'ติดต่อเซิร์ฟเวอร์ไม่ได้ · งานยังทำต่อบนคลาวด์ ดูได้ที่ ประวัติงานบนคลาวด์'; break; }
     await new Promise(ok => setTimeout(ok, 2500));
@@ -1593,14 +1600,15 @@ function nearHint(c, msg) {
   return `\n  บรรทัดที่ใกล้ที่สุดในไฟล์ตอนนี้ (คัดลอก SEARCH จากตรงนี้ให้ตรงทุกตัวอักษร):\n${L.slice(from, to).map((l, i) => `  ${from + i + 1}| ${l}`).join('\n')}`;
 }
 async function applyChanges(ch, msg) {
-  const bad = [];
+  const bad = [], g = IDE.gen;
   for (const c of ch) {
+    if (IDE.gen !== g) return []; // ออกจากโปรเจกต์นี้ไปแล้ว
     if (msg && appliedSet(msg).has(c.path)) continue; // ใช้ไปแล้ว (จำไว้ในฐานข้อมูล): ไม่ทำซ้ำ ไม่แจ้งว่าแก้ไม่ได้
     if (c.error) { bad.push(`${c.path}: ${c.error}${nearHint(c, msg)}`); continue; }
     if (!needsApply(c)) { if (msg) markApplied(msg, c.path); continue; }
     try { await apply(c, msg, false); } catch (x) { if (x.problem) bad.push(`${c.path}: ${x.message}`); else throw x; }
   }
-  if (bad.length) { msg.rejected = bad; $('#ce').textContent = 'มีไฟล์ที่ยังไม่ถูกใช้: ' + bad.length + ' ไฟล์'; drawAI(); }
+  if (bad.length && IDE.gen === g) { msg.rejected = bad; $('#ce').textContent = 'มีไฟล์ที่ยังไม่ถูกใช้: ' + bad.length + ' ไฟล์'; drawAI(); }
   return bad;
 }
 // ส่งปัญหากลับให้ AI (ไม่เกิน 3 รอบ) · AI ต้อง READ ไฟล์ก่อนแก้ซ้ำ
@@ -1616,11 +1624,12 @@ async function apply(c, msg, force = true) {
     IDE.task?.touched.add(c.path);
     if (!msg._prev.some(x => x.path === c.path)) msg._prev.push({ path: c.path, existed: has(c.path), prev: has(c.path) ? content(c.path) : '' });
   }
+  const pid = IDE.pid;
   if (c.del) {
     if (!has(c.path)) return;
-    await delFile(c.path); dropFile(c.path);
+    await delFile(c.path); if (IDE.pid === pid) dropFile(c.path);
   } else await writeFiles([{ path: c.path, content: c.content }]);
-  markApplied(msg, c.path);
+  markApplied(msg, c.path); if (IDE.pid !== pid) return;
   refresh(); drawAI();
 }
 // diff ทีละบรรทัด (LCS) แบ่งเป็นจุดๆ ให้เลือกรับ/ไม่รับทีละจุด · ไฟล์ใหญ่มาก (เกิน ~4 ล้านคู่บรรทัด) คืน null แล้วใช้แบบรวมก้อนเดียว
@@ -1827,16 +1836,16 @@ async function cuUseSheet() {
 // ---------- ซิงก์กับเซิร์ฟเวอร์แบบ event-driven (ไม่ poll): กลับมาที่แท็บ / เน็ตกลับมา / สตรีมหลุดแล้วโหลดใหม่ ----------
 // คำตอบที่ได้มาจากการโหลดใหม่ (ไม่ผ่านสตรีม) ยังไม่ได้ใช้การแก้ไขกับไฟล์ เพราะการเขียนไฟล์ทำที่หน้าเว็บ → โหมด Auto ใช้ให้เลย และจำว่าใช้แล้ว
 async function applyMissed(fromId) {
-  if ((IDE.perm || 'auto') !== 'auto') return;
-  for (const m of IDE.msgs) {
+  if ((IDE.perm || 'auto') !== 'auto') return; const g = IDE.gen;
+  for (const m of IDE.msgs) { if (IDE.gen !== g) return;
     if (m.role !== 'assistant' || !(+m.id > fromId) || !m.content) continue;
     const ch = changesOf(m.content, undefined, activeRef()).filter(c => !appliedSet(m).has(c.path)); if (!ch.length) continue;
     await applyChanges(ch, m).catch(x => { $('#ce').textContent = x.message; });
   }
 }
 async function reloadMsgs() {
-  const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)), list = await api('/chats/' + IDE.chatId).catch(() => null);
-  if (!Array.isArray(list) || IDE.busy) return false;
+  const g = IDE.gen, mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)), list = await api('/chats/' + IDE.chatId).catch(() => null);
+  if (!Array.isArray(list) || IDE.busy || IDE.gen !== g) return false;
   if ((list.at(-1)?.id || 0) <= mine && list.length <= IDE.msgs.filter(m => !m.push).length) return false; // ไม่มีอะไรใหม่: ไม่วาดใหม่ (การ์ด push ที่มีเฉพาะในหน้านี้ยังอยู่)
   IDE.msgs = list; drawAI(); ctxMeter(); await applyMissed(mine);
   if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); // AI ยังทำงานอยู่ที่เซิร์ฟเวอร์: ต่อสตรีม
@@ -1897,7 +1906,7 @@ async function codeSend(auto) {
   const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
-  await saveNow();
+  const g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
   const att = !auto && !resume ? takeAtt() : { images: [], files: [] }; // รูป/ไฟล์ที่แนบในข้อความนี้ (ไม่เข้าโปรเจกต์)
   const files = att.files;
   const tree = resume ? '' : [...IDE.files.keys()].join('\n').slice(0, 15000) + (IDE.active && has(IDE.active) ? `\n\n[ไฟล์ที่เปิดอยู่ในตัวแก้ไข: ${IDE.active}]` : '');
@@ -1962,23 +1971,24 @@ async function codeSend(auto) {
     if (!ended && IDE.chatId) { if (resume) reload = true; else if ((IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true; }
   } catch (x) {
     if (x.name === 'AbortError' && IDE.resyncing && started && IDE.chatId) netLost = true; // กลับมาที่แท็บแล้วสตรีมเงียบนาน: ตัดแล้วต่อใหม่จากเซิร์ฟเวอร์ (ไม่ใช่ผู้ใช้กดหยุด)
-    else if (x.name !== 'AbortError') {
+    else if (x.name !== 'AbortError' && !gone()) {
       // เครือข่ายหลุดกลางคำตอบ (สลับแอป ปิดจอ): เซิร์ฟเวอร์ยังตอบต่อเบื้องหลัง จึงต่อสตรีมกลับมาให้เอง แทนที่จะแจ้ง network error
       if (started && IDE.chatId && (IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true;
       else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto) t.value = text; } }
     }
   }
+  if (gone()) { cancelAnimationFrame(raf); ai.streaming = false; return; } // ออกจากโปรเจกต์ระหว่างตอบ (leaveIDE สั่งหยุดแล้ว): ไม่แตะโปรเจกต์ที่เพิ่งเปิด · เดิมพังตรงปุ่มส่งที่ไม่มีแล้ว
   IDE.resyncing = false; IDE.reader = null;
   cancelAnimationFrame(raf); ai.streaming = false; if (!ai.content && !ai.thinking && IDE.msgs.at(-1) === ai) IDE.msgs.pop();
   if (netLost) { // ทิ้งข้อความที่ได้มาครึ่งเดียว แล้วรอจนหน้าจอกลับมา เพื่อดึงคำตอบเต็มจากเซิร์ฟเวอร์
     if (IDE.msgs.at(-1) === ai) IDE.msgs.pop();
     IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); $('#ce').textContent = 'เครือข่ายหลุด กำลังต่อให้อัตโนมัติ...';
-    const go = () => { $('#ce').textContent = ''; if (!IDE.busy && IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); };
+    const go = () => { if (gone()) return; $('#ce').textContent = ''; if (!IDE.busy && IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); };
     if (document.hidden) document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); setTimeout(go, 600); } });
     else setTimeout(go, 2000);
     return;
   }
-  if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
+  if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
   IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   // โหมดอัตโนมัติ: ใช้การแก้ไขทันที แล้วให้ AI ดูผลลัพธ์เอง (สูงสุด 3 รอบ)
   // Auto-apply: ใช้การแก้ไขทันที (และรันคำสั่งที่ AI ขอ) · ตรวจผลเอง: ใช้การแก้ไข แล้วรัน + จับภาพให้ AI ดู (สูงสุด 3 รอบ)
@@ -1991,8 +2001,9 @@ async function codeSend(auto) {
       IDE.round = (IDE.round ?? 0) + 1;
       await codeSend({ text: 'ข้อความก่อนหน้ายังไม่ได้แก้ไฟล์ เพราะโค้ดในคำตอบอย่างเดียวไม่มีผลกับไฟล์ คุณแก้ไฟล์ในโปรเจกต์ได้จริง ถ้ามีเครื่องมือ edit_file และ write_file ให้เรียกเครื่องมือนั้นเลย ถ้าไม่มี ให้ส่งใหม่: ไฟล์ที่มีอยู่แล้วใช้บล็อก ```<ภาษา> path=<ไฟล์> ที่ข้างในเป็น <<<<<<< SEARCH / ======= / >>>>>>> REPLACE (คัดลอก SEARCH จากเนื้อหาไฟล์จริง) หรือส่งทั้งไฟล์ใน path= เดียวกัน ห้ามตอบว่าแก้ไฟล์ไม่ได้' });
     }
-    else if (autoOn && ch.length) { const bad = await applyChanges(ch, ai); if (bad.length) await feedBack(bad); else if (await autoTest()) { /* รันเทสต์แล้ว */ } else if ((IDE.autoMode || barAuto()) && (IDE.round ?? 0) < (IDE.agent ? 8 : 3)) await check(); }
-  } catch (x) { $('#ce').textContent = x.message; }
+    else if (autoOn && ch.length) { const bad = await applyChanges(ch, ai); if (gone()) return; if (bad.length) await feedBack(bad); else if (await autoTest()) { /* รันเทสต์แล้ว */ } else if ((IDE.autoMode || barAuto()) && (IDE.round ?? 0) < (IDE.agent ? 8 : 3)) await check(); }
+  } catch (x) { if (!gone()) $('#ce').textContent = x.message; }
+  if (gone()) return;
   // งานใหญ่ครบรอบต่อคำตอบแล้วแต่ยังไม่เสร็จ: สั่งทำต่อเองสูงสุด 2 ครั้งต่อคำสั่ง (เดิมหยุดเงียบ ลูกค้าต้องพิมพ์ "ทำต่อ" เอง) · กดหยุด = ไม่ทำต่อ
   if (ai.more && !IDE.busy && IDE.round !== 99 && (IDE.cont ?? 0) < 2) {
     IDE.cont = (IDE.cont ?? 0) + 1; toast(`งานยังไม่เสร็จ ทำต่อให้อัตโนมัติ (${IDE.cont}/2)`, 'ok');
@@ -2016,14 +2027,14 @@ function shot() {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function check() {
   if (IDE.busy) return;
-  IDE.round = (IDE.round ?? 0) + 1;
+  IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   setStatus('กำลังรันและจับภาพผลลัพธ์...');
   await run();
   const isPy = /\.py$/i.test(IDE.active || '');
   if (isPy) { for (let i = 0; i < 60 && IDE.running; i++) await sleep(500); }
   else { for (let i = 0; i < 20 && IDE.pending; i++) await sleep(250); await sleep(1200); } // รอหน้าเว็บโหลดและวาดเสร็จ
-  const s = isPy ? {} : await shot();
+  if (IDE.gen !== g) return; const s = isPy ? {} : await shot(); if (IDE.gen !== g) return; // สลับโปรเจกต์ระหว่างตรวจ: ไม่ส่งผลตรวจไปให้ AI ในโปรเจกต์อื่น
   const logs = IDE.logs.filter(l => l.type !== 'info').slice(-40).map(l => `[${l.type}] ${l.msg}`).join('\n') || '(ไม่มีข้อความในคอนโซล)';
   const images = s.img && m.vision ? [s.img] : [];
   const text = `ตรวจผลลัพธ์อัตโนมัติ รอบ ${IDE.round}${images.length ? '' : s.img ? ' (โมเดลนี้อ่านรูปไม่ได้ ส่งเฉพาะข้อความ)' : ''}\n\nคอนโซล:\n${logs}`
@@ -2156,7 +2167,7 @@ async function gitPanel() {
 async function codeView(id, prompt) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   if (!prompt) try { const h = JSON.parse(sessionStorage.getItem('kHandoff') || 'null'); if (h?.id === +id) { prompt = h.prompt; sessionStorage.removeItem('kHandoff'); } } catch { /* ไม่มีงานส่งต่อ */ } // ปุ่ม "ทำต่อด้วย Agent" ในแชต
-  const [d] = await Promise.all([api('/projects/' + id), needCM()]);
+  const g = IDE.gen, left = () => IDE.gen !== g, [d] = await Promise.all([api('/projects/' + id), needCM()]); if (left()) return; // กดเปิดโปรเจกต์อื่นระหว่างโหลด
   IDE.node?.f.remove(); IDE.node = null; // เทอร์มินัลของโปรเจกต์ก่อน
   Object.assign(IDE, { tcwd: '', tsent: null, termBusy: false, ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
     dirty: new Set(), filter: '', recent: (() => { try { return JSON.parse(localStorage.getItem('recent:' + d.id) || '[]'); } catch { return []; } })(), msgs: [], chatId: null, busy: false, logs: [], frame: null });
@@ -2228,7 +2239,7 @@ async function codeView(id, prompt) {
   $('#cubar').onclick = e => { if (e.target.closest('[data-use]')) cuUseSheet(); };
   $('#cctx').onclick = () => ctxSheet({ chatId: IDE.chatId, projectId: IDE.pid, modelId: +$('#cmodel')?.value || null, skills: IDE.skills, onCompact: ctxMeter, onPickModel: id => { $('#cmodel').value = id; $('#cmodel').onchange({ target: $('#cmodel') }); } });
   IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
-  if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
+  if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy && !left()) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
   $('#ceffort').value = localStorage.getItem('effort') || ''; $('#ceffort').onchange = e => { localStorage.setItem('effort', e.target.value); cUI(); };
   $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = () => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || me.models[0]); $('#clim').onclick = limitSheet; $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
   $('#cflags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart') { localStorage.setItem('smart', localStorage.getItem('smart') === '1' ? '0' : '1'); cUI(); return; } if (f === 'cloud') { IDE.cloud = false; localStorage.setItem('ccloud', '0'); cUI(); return; } if (f === 'bgagent') { bgAgentSheet(); return; } if (f === 'agent') { IDE.agent = false; localStorage.setItem('agent', '0'); toast('ปิดโหมด Agent', 'ok'); cUI(); return; } if (f === 'sk') { IDE.skills = IDE.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('cskills', JSON.stringify(IDE.skills)); cUI(); }
@@ -2410,12 +2421,13 @@ async function codeView(id, prompt) {
   };
   drawAI();
   $('#localb').onclick = () => linkLocal().catch(x => toast(x.message, 'bad'));
-  IDE.local = DESK ? await DESK.linked(lkey()).catch(() => null) : null; IDE.seen = null; localUI();
+  if (IDE.kept?.[d.id]) { const t = $('#ct'); t.value = IDE.kept[d.id]; delete IDE.kept[d.id]; t.dispatchEvent(new Event('input')); } // ข้อความที่ยังไม่ได้ส่งตอนออกไป (leaveIDE)
+  const lk = DESK ? await DESK.linked(lkey()).catch(() => null) : null; if (left()) return; IDE.local = lk; IDE.seen = null; localUI();
   if (IDE.local) { syncDisk(true); DESK.watch(lkey()); srvUI(); }
-  const chats = await api('/chats?project=' + IDE.pid).catch(() => []); // เปิดแชตล่าสุดของโปรเจกต์
+  const chats = await api('/chats?project=' + IDE.pid).catch(() => []); if (left()) return; // เปิดแชตล่าสุดของโปรเจกต์
   ctxMeter();
   const want = qs().get('s'), sess = want === 'new' ? null : chats.find(c => c.id === +want) || (want ? null : chats[0]); // ?s= เลือก session · new = เริ่มใหม่
-  if (sess) { IDE.chatId = sess.id; IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => []); drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
+  if (sess) { IDE.chatId = sess.id; const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
   else if (prompt && IDE.pid === d.id) { // มาจากหน้าเริ่มโปรเจกต์: AI เริ่มทำตามที่พิมพ์ทันที
     openAI(true); const t = $('#ct'); t.value = prompt; t.dispatchEvent(new Event('input')); codeSend();
   }

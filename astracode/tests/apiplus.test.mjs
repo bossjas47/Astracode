@@ -191,6 +191,21 @@ test('Renamed models: the old API name (models.aka) still answers, lists, and pa
   assert.equal((await v1({ model: 'chat-two', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'key limited to the old name still reaches the renamed model');
 });
 
+test('Renamed models: the key settings form gets current names, so saving it does not drop the model from the key', async () => {
+  const { t, m, u, kid, v1 } = await setup((q, res, body, fm) => fm.sse(res, 'hi'));
+  const limit = s => t.DB.raw.prepare('UPDATE api_keys SET models=? WHERE id=?').run(s, kid), shown = async () => (await t.json('/api/keys', { cookie: u.cookie })).data[0].models;
+  limit('chat-one'); assert.equal(await shown(), 'chat-one', 'nothing renamed yet');
+  t.DB.raw.prepare("UPDATE models SET name='Chat Two', aka='chat-one, chat-1' WHERE id=?").run(m.id);
+  assert.equal(await shown(), 'chat-two');
+  limit('chat-1,gone-model,chat-two'); assert.equal(await shown(), 'chat-two,gone-model', 'listed once; a name no model has stays as it is');
+  limit('chat-one'); // แบบเดียวกับหน้าเว็บ: ติ๊กเฉพาะชื่อที่ตรงกับโมเดลปัจจุบัน แล้วส่งช่องที่ติ๊กกลับไป
+  const ticked = (await shown()).split(',').filter(x => x === 'chat-two');
+  assert.equal((await t.json('/api/keys/' + kid, { method: 'PUT', cookie: u.cookie, body: { budget: '5', models: ticked, use_plan: 1, ip_allow: '' } })).status, 200);
+  assert.equal(t.DB.raw.prepare('SELECT models FROM api_keys WHERE id=?').get(kid).models, 'chat-two', 'still limited to the same model');
+  for (const name of ['chat-two', 'chat-one']) assert.equal((await v1({ model: name, messages: [{ role: 'user', content: 'x' }] })).status, 200, name);
+  limit(null); assert.equal(await shown(), null, 'a key with no limit stays that way');
+});
+
 test('413 guard counts text, not screenshot base64: a request with big images passes; really huge text is still refused', async () => {
   const { t, m, v1 } = await setup((q, res, body, fm) => fm.sse(res, 'ok'));
   t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);

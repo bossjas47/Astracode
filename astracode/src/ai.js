@@ -23,7 +23,7 @@ import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
 import { brokeKeys, brokeModels, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
-import { v1 } from './api.js';
+import { slug, slugIs, v1 } from './api.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
 // ผลเครื่องมือ/Connector (MCP) ของรอบเก่าในคำตอบเดียวกัน: เก็บแค่หัว+ท้าย (เดิมผลยาว 20K ตัวอักษรถูกส่งซ้ำทุกรอบ = กินลิมิตเร็ว) · 2 รอบล่าสุดเต็ม · ทำซ้ำไม่เปลี่ยน (cache ส่วนต้นยังใช้ได้)
@@ -1613,7 +1613,9 @@ export async function runChat(env, J, send, st) {
 // โหมดติวเตอร์ (ผู้ใช้เปิดเองในแชต): สอนให้คิดเอง ไม่เฉลยทันที
 export const TUTOR_SYS = `\n\nTutor mode is ON. Act as a patient tutor, in the user's language:\n- Do not give the final answer straight away. First find out what the learner already knows with one short question, or give one hint.\n- Teach in small steps. After each step ask the learner to try the next one, then wait.\n- When the learner answers, say exactly what is right and what is wrong, and why. Never just say "wrong".\n- If the learner is stuck after two hints, or asks directly for the answer, show the full worked solution step by step.\n- End with one short practice question on the same idea when a topic is finished.\n- Keep each reply short. Use simple words and a concrete example.`;
 export const SMART_EXEC = 'ChatGPT 6.2 Sol', BON_NAMES = ['ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash 1017', 'DeepSeek 4.1 Flash', 'Qwen 4 Max', 'Gemini 4 Carbon'];
-const activeByNames = async (env, names) => { const r = (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND name IN (${names.map(() => '?')})`).bind(...names).all()).results.filter(x => env[x.key_name]); return names.map(n => r.find(x => x.name === n)).filter(Boolean); };
+// ชื่อในรายการตรงกับชื่อปัจจุบัน หรือชื่อเดิมที่เก็บใน models.aka: เปลี่ยนชื่อโมเดลแล้วโหมดเทพ/ตัวลงมือ/คำแนะนำตัวประหยัดยังเจอตัวเดิม ไม่เงียบไปหยิบตัวที่แพงกว่าแทน
+export const nameIs = (m, n) => m.name === n || slugIs(m, slug({ name: n }));
+const activeByNames = async (env, names) => { const r = (await env.DB.prepare('SELECT * FROM models WHERE active=1').all()).results.filter(x => env[x.key_name]); return [...new Set(names.map(n => r.find(x => x.name === n) || r.find(x => nameIs(x, n))).filter(Boolean))]; };
 export const smartExecutor = async env => (await activeByNames(env, [(await getSetting(env, 'smart_exec').catch(() => '')) || SMART_EXEC, SMART_EXEC]))[0] || null;
 export const bonModels = env => activeByNames(env, BON_NAMES);
 export const SMART_PLAN_SYS = 'You are the planner. Read the conversation and write a short, concrete plan another (cheaper) model will follow to answer the last user message: the approach, key steps, edge cases and pitfalls, exact names/APIs to use, and what the final answer must contain. Do NOT write the final answer or full code. Max 250 words, bullet points, same language as the user.';
