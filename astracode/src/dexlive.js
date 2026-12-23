@@ -58,7 +58,7 @@ export function ticker(env, live, idx) {
   };
 }
 // ข้อความสดของ Dex หลัก (อยู่ใน tail ของแถวขั้น)
-const shownOf = s => { const i = s.search(/```(?:dex|notes)\b/); return i < 0 ? s : s.slice(0, i).trimEnd(); }; // บล็อกที่คุยกับระบบไม่ใช่ข้อความที่ผู้ใช้ควรเห็น · ตัดจากทั้งข้อความ: ท้าย 900 ตัวอาจเริ่มกลางบล็อกแล้วหาหัวบล็อกไม่เจอ
+const shownOf = s => { const i = s.search(/```[ \t]*(?:dex|notes)\b/i); return i < 0 ? s : s.slice(0, i).trimEnd(); }; // บล็อกที่คุยกับระบบไม่ใช่ข้อความที่ผู้ใช้ควรเห็น · ตัดจากทั้งข้อความ: ท้าย 900 ตัวอาจเริ่มกลางบล็อกแล้วหาหัวบล็อกไม่เจอ
 export function mainTicker(env, live, keep = TAIL) {
   if (!live?.task_id) return null;
   let last = 0, text = '';

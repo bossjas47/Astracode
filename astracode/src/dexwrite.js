@@ -3,7 +3,7 @@
 // ระบบเป็นคนจำ ไม่ใช่โมเดล: สรุปของทุกตอน ตอนล่าสุดเต็มตอน และความจำของเรื่อง (dexes.story ผู้ใช้แก้เองได้) ส่งให้ทุกครั้ง
 // ไม่มีการ์ด ไม่แตกผู้ช่วย ไม่ต่อแอป · ข้อความที่ตระกูล Uncen ได้รับตรึงไว้ใน tests/prompts.test.mjs (แก้ได้เมื่อเจ้าของอนุญาต)
 import { err, json } from './core.js';
-import { askModel, say } from './dex.js';
+import { askModel, jobSpent, say } from './dex.js';
 import { mainTicker, stage } from './dexlive.js';
 import { budgetWatch, spentToday } from './dexcost.js';
 import { ensureRules } from './dexrules.js';
@@ -19,10 +19,10 @@ const flat = (s, n = 1e9) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 
 // ---------- ตัวข้อความ ----------
-// ตัดบล็อกที่คุยกับระบบและเครื่องหมายภายในออก ย่อหน้าและหัวข้ออยู่ครบ
+// ตัดบล็อกที่คุยกับระบบและเครื่องหมายภายในออก ย่อหน้าและหัวข้ออยู่ครบ · โมเดลลืมปิดบล็อกแรก: จบที่หัวของบล็อกถัดไป ไม่ปล่อย JSON หลุดไปท้ายตอน
 const STUCK = new RegExp('\\s*(?:' + [stuckEnd('ก'), stuckEnd('')].map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\s*', 'g'); // หมายเหตุของระบบเมื่อโมเดลพิมพ์วนซ้ำ: ไม่ใช่เนื้อเรื่อง
-export const workText = t => String(t || '').replace(STUCK, '\n\n').replace(/\u2063/g, '').replace(/```(?:dex|notes)\b[\s\S]*?(?:```|$)/g, '').replace(/\[\[(?:approve|dexact|dexinput):[^\]\n]*\]\]/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
-const blockOf = (t, lang) => [...String(t || '').matchAll(new RegExp('```' + lang + '\\b[^\\n]*\\n([\\s\\S]*?)(?:```|$)', 'g'))].at(-1)?.[1].trim() || '';
+export const workText = t => String(t || '').replace(STUCK, '\n\n').replace(/\u2063/g, '').replace(/```[ \t]*(?:dex|notes)\b[\s\S]*?(?:```(?![ \t]*(?:dex|notes)\b)|(?=```[ \t]*(?:dex|notes)\b)|$)/gi, '').replace(/\[\[(?:approve|dexact|dexinput):[^\]\n]*\]\]/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+const blockOf = (t, lang) => [...String(t || '').matchAll(new RegExp('```[ \\t]*' + lang + '\\b[^\\n]*\\n([\\s\\S]*?)(?:```|$)', 'gi'))].at(-1)?.[1].trim() || '';
 // บล็อก ```dex ของงานเขียน · โมเดลใส่เครื่องหมายคำพูดในชื่อตอนจน JSON เสียได้: อ่านทีละช่องแทน
 function infoOf(t) {
   const b = blockOf(t, 'dex'), o = parse(b, null); if (o && typeof o === 'object' && !Array.isArray(o)) return o;
@@ -198,8 +198,8 @@ async function writeStory(env, d, u, x, base, story) {
 // ---------- แปลและเขียนใหม่ ----------
 // ต้นฉบับยาวทำทีละท่อนตามลำดับ บันทึกทุกท่อน: ตัวรันถูกตัดหรือหมดเวลารอบนี้ก็ทำต่อจากท่อนที่ค้าง
 async function translate(env, d, u, x, base, story, live) {
-  const before = !x.source?.text && x.job_id && x.prior?.at(-1), given = before && String(before.list?.[0]?.content || before.report || ''); // ขั้นหนึ่งของงานทีม: ต้นฉบับ = ผลของขั้นก่อนหน้า (ครบทั้งฉบับ)
-  const src = x.source?.text ? x.source : given ? { name: before.list?.[0]?.name || before.who, text: given } : null; if (given) base = { ...base, prior: null };
+  const before = !x.source?.text && x.job_id && x.prior?.at(-1)?.full, given = before && String(before.content || ''); // ขั้นหนึ่งของงานทีม: ต้นฉบับ = ผลเต็มของขั้นก่อนหน้าที่ทำเสร็จ · ขั้นแรกหรือขั้นก่อนล้ม = ข้อความในขั้นนี้เอง
+  const src = x.source?.text ? x.source : given ? { name: before.name, text: given } : null; if (given) base = { ...base, prior: null };
   const long = src?.text || String(x.text || ''), parts = splitSource(long), was = parse(x.row?.work, null), many = parts.length > 1;
   const ask = src ? x.text : many ? { head: long.slice(0, 600), tail: long.slice(-600) } : null, task = x.task_id;
   let i = many && was?.parts === parts.length ? was.done : 0, out = i ? String(parse(x.row.files, [])[0]?.content || '') : '', title = was?.title || '', summary = was?.summary || '', cost = 0, stuck = false;
@@ -209,12 +209,14 @@ async function translate(env, d, u, x, base, story, live) {
     if (i > from) {
       if (x.until && Date.now() > x.until) return { status: 'more', cost: 0 };
       if (await spentToday(env, d.id, u.id) >= d.budget) return { status: 'hold', cost: 0 };
+      if (x.job && await jobSpent(env, x.job.id) >= x.job.cap) return { status: 'cap', cost: 0 };
     }
     if (many) await stage(env, live, 'think', `Part ${i + 1} of ${parts.length}`);
     const write = { notes: story.notes, source: src && { name: src.name }, part: { i, of: parts.length, text: parts[i].text, ask, before: out.slice(-800) } };
-    let r = await askModel(env, d, u, { ...base, write }), text = r.status === 'ok' ? workText(r.text) : '', spent = r.cost;
+    const ask1 = () => askModel(env, d, u, { ...base, write, onText: mainTicker(env, live) }); // ตัวจดข้อความสดใหม่ทุกครั้ง: ตัวเดิมหยุดที่บล็อกความจำของท่อนก่อน
+    let r = await ask1(), text = r.status === 'ok' ? workText(r.text) : '', spent = r.cost;
     if (r.status !== 'ok' || !text || (many && shrunk(parts[i].text, text))) { // ลองซ้ำท่อนเดิมหนึ่งครั้ง แล้วใช้ฉบับที่ครบกว่า
-      const again = await askModel(env, d, u, { ...base, write }), t2 = again.status === 'ok' ? workText(again.text) : ''; spent += again.cost;
+      const again = await ask1(), t2 = again.status === 'ok' ? workText(again.text) : ''; spent += again.cost;
       if (t2.length > text.length) { r = again; text = t2; }
     }
     if (!many && await halted(env, x)) return { status: 'gone', cost: spent };

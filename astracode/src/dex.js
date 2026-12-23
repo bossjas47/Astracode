@@ -19,7 +19,7 @@ import { chat, NO_ANSWER, NO_ROOM } from './ai.js';
 import { mend } from './mend.js';
 import { getSetting, getSettings, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
-import { budgetWatch, dexCosts, nextDay, pruneAlerts, spentToday } from './dexcost.js';
+import { bookSpent, budgetWatch, dexCosts, nextDay, pruneAlerts, spentToday } from './dexcost.js';
 export { spentToday };
 import { approvalRoutes } from './connectors.js';
 import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
@@ -47,7 +47,7 @@ const TABLES = [
 ];
 const COLS = [['dex_items', 'hold_until', 'INTEGER'], ['dexes', 'role', 'TEXT'], ['dex_items', 'job_id', 'INTEGER'], ['dex_items', 'from_dex', 'INTEGER'], ['dex_items', 'thread', 'INTEGER'], ['dex_items', 'text', 'TEXT'], ['dex_items', 'est', 'REAL'], ['dex_items', 'started_at', 'INTEGER'], ['dexes', 'computer', 'TEXT'], ['dex_runs', 'task_id', 'INTEGER'], ['dex_items', 'step_id', 'INTEGER'], ['dex_runs', 'progress', 'TEXT'], ['dex_items', 'files', 'TEXT'], ['dex_items', 'rev_of', 'INTEGER'],
   // story = ความจำของเรื่อง (dexwrite.js ไม่อยู่ในการตั้งค่า จึงไม่ถูกแชร์หรือคัดลอก) · source = ต้นฉบับยาวที่แนบมา · work = ป้ายของงานยาว { kind, n, title, summary, chars, name }
-  ['dexes', 'story', 'TEXT'], ['dex_items', 'source', 'TEXT'], ['dex_items', 'work', 'TEXT']];
+  ['dexes', 'story', 'TEXT'], ['dex_items', 'source', 'TEXT'], ['dex_items', 'work', 'TEXT'], ['dex_items', 'paid', 'REAL']]; // paid = ส่วนของ cost ที่ลงบัญชีของวันก่อนไปแล้ว (dexcost.js)
 export function ensure(env) { return schemaOnce(env, 'dex', JSON.stringify([TABLES, COLS]), () => init(env)); }
 async function init(env) {
   for (const s of TABLES) await env.DB.prepare(s).run();
@@ -65,7 +65,7 @@ export const ROLES = {
   research: 'searches the web and reads sources',
   design: 'makes images and visual assets',
   writer: 'writes stories chapter by chapter and remembers the people and the plot',
-  translator: 'translates and rewrites long texts',
+  translator: 'translates and rewrites long texts; when a step comes before it, it works on the full result of that step',
   character: 'plays a character the user talks with',
   custom: 'general help',
 };
@@ -142,7 +142,7 @@ export async function addCard(env, d, c, thread = d.id) {
 // แจ้งเตือนขึ้นหน้าจอล็อก: งานเขียนและ Dex ที่ใช้โมเดล Uncen บอกแค่ว่าเสร็จ ไม่โชว์เนื้อหา
 const QUIET = 'Open Kyber to read it.';
 const quietDex = async (env, d) => isWriter(d) || (+d.model > 0 && isUncen(await env.DB.prepare('SELECT name, cats FROM models WHERE id=?').bind(+d.model).first().catch(() => null)));
-const jobSpent = async (env, jid) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE job_id=?').bind(jid).first()).s;
+export const jobSpent = async (env, jid) => (await env.DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE job_id=?').bind(jid).first()).s;
 
 // ---------- เรียกโมเดลหนึ่งรอบ (ผ่านแชตปกติ) ----------
 const roster = team => team.map(t => `- ${t.name}${t.role && t.role !== 'custom' ? ' (' + ROLES[t.role] + ')' : ''}: ${clip(t.goal, 120)}`).join('\n');
@@ -187,6 +187,7 @@ Use "cards":[] when nothing new needs the user. Report only what you verified in
 // ข้อความ error ของแชตเป็นไทย แต่หน้า Dex เป็นอังกฤษ: แปลข้อความที่พบบ่อย
 const EN_ERR = [[/^ตอนนี้มีคนใช้โมเดลนี้เยอะ/, 'This model is busy right now. Try again in a few seconds or pick another model.'], [/^โมเดลตอบไม่ได้ตอนนี้/, 'The model could not answer right now. Try again.'], [/^ผู้ให้บริการไม่สร้างรูปนี้ให้/, 'The provider would not make this image (often a famous character, brand or person). Describe your own style without naming them.'], [/^ผู้ให้บริการไม่ตอบคำขอนี้/, 'The provider declined this request because of its content filter. Rephrase it or pick another model.'], [/ใช้ไม่ได้ชั่วคราว \(ระบบผู้ให้บริการขัดข้อง\)/, 'This model is temporarily unavailable at the provider. Pick another model.'], [/^โมเดลส่งคำตอบว่าง/, 'The model sent an empty reply, often because of the provider filter. Rephrase it or pick another model.']];
 export function enErr(e) { const t = String(e || ''); const hit = EN_ERR.find(([re]) => re.test(t)); return hit ? hit[1] : t; }
+const MARKS = /\[\[(?:approve|art|dexact|dexinput|dl|file|mem|py|pyfile|uf|vid|zipref):[^\]\n]*\]\]/g; // เครื่องหมายของระบบเท่านั้น: วงเล็บคู่ในโค้ด เมทริกซ์ และลิงก์วิกิเป็นเนื้อหา
 export function parseReply(text) {
   const t = String(text || ''), m = t.match(/```dex\s*([\s\S]*?)```/);
   let raw = null; try { raw = JSON.parse(m?.[1] || 'null'); } catch { /* บล็อกเสีย = ไม่มีอะไร */ }
@@ -197,7 +198,7 @@ export function parseReply(text) {
   const approvals = [...t.matchAll(/\[\[approve:(\d+)\|([^\]]*)\]\]/g)].map(a => ({ id: +a[1], label: a[2] }));
   const actions = [...t.matchAll(/\[\[dexact:([0-9a-f-]{36})\|([^\]]*)\]\]/g)].map(a => ({ id: a[1], label: a[2] })).slice(0, 3);
   const summary = t.replace(/```dex[\s\S]*?(```|$)/, '').replace(/```[^\n]*\n[\s\S]*?(```|$)/g, m => m.length > 240 ? ' ' : m).replace(/\[\[[^\]]*\]\]/g, '').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:\.{2,}|…)\s*)+/, '');
-  const full = workText(t).replace(/\[\[[^\]]*\]\]/g, '').replace(/^(?:(?:\.{2,}|…)\s*)+/, '').trim(); // ข้อความเต็มที่ย่อหน้ายังอยู่ (summary = บรรทัดเดียว ใช้กับการ์ดและแจ้งเตือน)
+  const full = workText(t).replace(MARKS, '').replace(/^(?:(?:\.{2,}|…)\s*)+/, '').trim(); // ข้อความเต็มที่ย่อหน้ายังอยู่ (summary = บรรทัดเดียว ใช้กับการ์ดและแจ้งเตือน)
   const computer = o.computer && typeof o.computer === 'object' && clip(o.computer.task, 4000) ? { task: keepLines(o.computer.task, 4000) } : null;
   const edits = (Array.isArray(o.edits) ? o.edits : []).filter(e => e && typeof e.find === 'string' && e.find && typeof e.replace === 'string' && e.find.length <= 20000 && e.replace.length <= 20000).slice(0, 20).map(e => ({ find: e.find, replace: e.replace }));
   const subagents = (Array.isArray(o.subagents) ? o.subagents : []).map(s => typeof s === 'string' ? { task: clip(s, 1500), slot: null, file: null } : { task: clip(s?.task, 1500), slot: slotKey(s?.slot) || null, file: fileName(s?.file) || null }).filter(s => s.task).slice(0, SUB_MAX);
@@ -273,7 +274,7 @@ export async function askModel(env, d, u, extra, draft = null) {
   }
   // คำต่างภาษาที่หลุดมาในเนื้อความ: งานเขียนตรวจทุกโมเดล งานอื่นตรวจเฉพาะโมเดล Uncen (ตระกูลที่หลุดบ่อย)
   if (status === 'ok' && text) { const w = extra.write || {}, own = d.role === 'translator' && !w.source ? '' : extra.text; // แปลในข้อความเดียว: ต้นฉบับอยู่ในนั้นด้วย คำต้นฉบับที่ค้างยังเป็นคำหลุด
-    text = await mend(env, u, text, { ref, model: +model || 0, all: isWriter(d), onStart: extra.onMend, fiction: d.role === 'writer' || d.role === 'character', speech: d.role === 'character', glossary: d.role === 'translator', mine: [d.goal, d.custom, own, d.role === 'writer' && w.source?.text, ...(w.refs || []).map(r => r.text), ...(w.hist || []).filter(m => m.role === 'user').map(m => m.content)].filter(Boolean).join('\n') }); }
+    text = await mend(env, u, text, { ref, model: +model || 0, all: isWriter(d), onStart: extra.onMend, fiction: d.role === 'writer' || d.role === 'character', speech: d.role === 'character', glossary: d.role === 'translator', mine: [d.goal, configOf(d).custom, w.notes, own, d.role === 'writer' && w.source?.text, ...(w.refs || []).map(r => r.text), ...(w.hist || []).filter(m => m.role === 'user').map(m => m.content)].filter(Boolean).join('\n') }); }
   const cost = await refCost(env, u.id, t0, ref); // เฉพาะรอบนี้ ไม่รวมแชตอื่นที่ผู้ใช้ใช้พร้อมกัน
   return { status, text, cid, cost, image, imageErr, denied: compiled?.denied || [] };
 }
@@ -568,15 +569,18 @@ async function runTask(env, t, u, until = 0) {
   if (!d0) return end('failed', 'The Dex was removed.');
   const d = { ...d0, alone_list: parseAlone(d0) };
   const job = t.job_id ? await DB.prepare('SELECT * FROM dex_jobs WHERE id=?').bind(t.job_id).first() : null;
-  if (job && job.status !== 'running') return end('stopped', 'The job was stopped.');
-  if (!d.active) { await say(env, u.id, thread, d.id, 'note', `${d.name} is paused, so this task did not run.`); return end('stopped', 'Paused.'); }
-  const overBudget = async () => { // พักไว้ในคิวจริง ๆ: เที่ยงคืนหรือเพิ่มเพดานแล้วทำต่อเอง
-    await DB.prepare("UPDATE dex_items SET status='queued', hold_until=? WHERE id=?").bind(nextDay(Date.now()), t.id).run();
+  const stop = why => end('stopped', why, 0, null, null, true); // หยุดก่อนเริ่มรอบนี้: ท่อนที่ทำเสร็จในรอบก่อนยังอยู่ ทำต่อได้
+  if (job && job.status !== 'running') return stop('The job was stopped.');
+  if (!d.active) { await say(env, u.id, thread, d.id, 'note', `${d.name} is paused, so this task ${workOf(t) ? 'stopped where it was. Resume it, then press Continue' : 'did not run'}.`); return stop('Paused.'); }
+  const overBudget = async () => { // พักไว้ในคิวจริง ๆ: เที่ยงคืนหรือเพิ่มเพดานแล้วทำต่อเอง · ที่ใช้ไปแล้วเป็นของวันนี้
+    await bookSpent(env, 'id=?', t.id);
+    if (!(await DB.prepare("UPDATE dex_items SET status='queued', hold_until=? WHERE id=? AND status='working' RETURNING id").bind(nextDay(Date.now()), t.id).first())) return; // กดหยุดตรงนี้พอดี
     return say(env, u.id, thread, d.id, 'note', `${d.name} reached today's cap of ฿${d.budget}. The task waits until midnight or until you raise the cap.`);
   };
   if (await spentToday(env, d.id, d.user_id) >= d.budget) return overBudget();
-  if (job && await jobSpent(env, job.id) >= job.cap) return capStop(env, job, t, end);
-  const prior = job ? (await DB.prepare("SELECT i.report, i.files, i.work, d.name who FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.job_id=? AND i.kind='task' AND (i.status='done' OR (i.status IN ('stopped','failed') AND i.report IS NOT NULL)) AND i.id<>? ORDER BY i.id DESC LIMIT 6").bind(job.id, t.id).all()).results.reverse().map(p => { let list = []; try { list = JSON.parse(p.files || '[]'); } catch { /* ไฟล์เสีย = ไม่มี */ } const w = workOf(p); return { who: p.who, list, report: w ? `"${w.title}". ${w.summary} (The full text is in ${w.name} below.)` : p.report }; }) : [];
+  if (job && await jobSpent(env, job.id) >= job.cap) return capStop(env, job, t, stop);
+  // full = ผลเต็มของขั้นที่ทำเสร็จ (ขั้นแปลใช้เป็นต้นฉบับ): ฉบับที่อ่าน ไม่ใช่ไฟล์โค้ดที่แถมมา · ขั้นที่ล้มมีแต่ข้อความบอกเหตุ ไม่ใช่ต้นฉบับ
+  const prior = job ? (await DB.prepare("SELECT i.status, i.report, i.files, i.work, d.name who FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.job_id=? AND i.kind='task' AND (i.status='done' OR (i.status IN ('stopped','failed') AND i.report IS NOT NULL)) AND i.id<>? ORDER BY i.id DESC LIMIT 6").bind(job.id, t.id).all()).results.reverse().map(p => { let list = []; try { list = JSON.parse(p.files || '[]'); } catch { /* ไฟล์เสีย = ไม่มี */ } const w = workOf(p); return { who: p.who, list, full: p.status === 'done' ? (w && list.find(f => f.name === w.name)) || list[0] || { name: p.who, content: p.report } : null, report: w ? `"${w.title}". ${w.summary} (The full text is in ${w.name} below.)` : p.report }; }) : [];
   if (job && !prior.some(p => p.list.length)) { // งานต่อเนื่อง (job ใหม่ในเธรดเดิม เช่นแก้ร่างเดิมตามข้อมูลที่ผู้ใช้ส่งมา): ส่งไฟล์ล่าสุดจากงานก่อนหน้าในเธรดนี้ให้ด้วย ไม่งั้นขั้นแรกไม่มีร่างให้แก้
     const last = await lastThreadFiles(env, u.id, job.thread, job.id);
     if (last) prior.unshift(last);
@@ -584,11 +588,12 @@ async function runTask(env, t, u, until = 0) {
   const summary = t.key === 'summary', item = t.next ? await DB.prepare("SELECT * FROM dex_items WHERE id=? AND kind='card'").bind(+t.next).first() : null;
   if (item) await DB.prepare("UPDATE dex_items SET status='working' WHERE id=?").bind(item.id).run();
   const inp = t.rev_of ? await revisionInput(env, t) : await inputText(env, t); // งานจาก webhook: แนบ payload ที่เก็บไว้ (หมดอายุ = ไม่ส่งให้โมเดล)
-  if (inp.stop) { await inputDone(env, t.id, false); return end('stopped', inp.stop); }
+  if (inp.stop) { await inputDone(env, t.id, false); return stop(inp.stop); }
   const src = sourceOf(t), r = await think(env, d, u, { text: inp.text, item, thread, job, prior: inp.prior || prior, revision: inp.revision, rev_of: t.rev_of, task_id: t.id, job_id: job?.id, summary, source: src.text || src.msg ? src : null, row: t, until });
   if (r.status === 'gone') { if (r.cost > 0) { await DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(r.cost, t.id).run(); await budgetWatch(env, d0); } return; } // ผู้ใช้กดหยุดระหว่างทำ: ค่าที่ใช้ไปแล้วยังนับ
   if (r.status === 'more') return DB.prepare("UPDATE dex_items SET status='queued' WHERE id=? AND status='working'").bind(t.id).run(); // ครบเวลาของรอบนี้: ทำต่อจากท่อนที่ค้างในรอบถัดไป
   if (r.status === 'hold') return overBudget();
+  if (r.status === 'cap') return capStop(env, job, t, stop);
   await inputDone(env, t.id, r.status === 'ok');
   await emit(env, u.id, d.id, r.status === 'ok' ? 'task.done' : 'task.failed', { taskId: t.id, jobId: job?.id || null }, String(t.id));
   if (item) await DB.prepare('UPDATE dex_items SET status=?, done_at=?, report=? WHERE id=?').bind(r.status === 'ok' ? 'done' : 'failed', Date.now(), clip(r.status === 'ok' ? r.summary || 'Done.' : r.error, 1500), item.id).run();
@@ -600,12 +605,13 @@ async function runTask(env, t, u, until = 0) {
   if (r.held && job) return stepSettle(env, t.id, u.id); // ตัดสินไปก่อนสถานะเป็น waiting = ปิดขั้นเลย
   if (job) await advance(env, job.id, u);
 }
-async function capStop(env, job, t, end) {
-  await env.DB.batch([env.DB.prepare("UPDATE dex_jobs SET status='stopped', note='cap' WHERE id=?").bind(job.id), env.DB.prepare("UPDATE dex_items SET status='stopped' WHERE job_id=? AND status IN ('queued','planned','waiting')").bind(job.id)]);
+async function capStop(env, job, t, stop) {
+  if (!(await env.DB.prepare("UPDATE dex_jobs SET status='stopped', note='cap' WHERE id=? AND status='running' RETURNING id").bind(job.id).first())) return stop('The job was stopped.'); // ผู้ใช้กดหยุดก่อนพอดี
+  await env.DB.prepare("UPDATE dex_items SET status='stopped' WHERE job_id=? AND status IN ('queued','planned','waiting')").bind(job.id).run();
   await say(env, t.user_id, job.thread, job.lead_id || t.dex_id, 'note', `This job reached its cap of ฿${job.cap}, so the team stopped. Raise the cap to continue.`, { job_id: job.id });
   await notify(env, t.user_id, 'failed', { dexId: job.thread || t.dex_id, taskId: t.id, title: 'Job paused at its cap', body: job.title });
   await emit(env, t.user_id, job.lead_id || t.dex_id, 'job.stopped', { jobId: job.id, reason: 'cap' }, job.id + ':cap');
-  return end('stopped', 'Job cap reached.');
+  return stop('Job cap reached.');
 }
 // งานใน job จบหมด → Lead สรุป (ถ้ามี Lead) แล้วปิด job
 async function advance(env, jid, u) {
@@ -756,7 +762,8 @@ export function brief(s, n = 320) {
 // ok อย่างน้อยหนึ่งเรื่อง = done · ไม่ได้รับอนุมัติ/ล้มเหลวทั้งหมด = stopped (ขั้นถัดไปยังเห็นรายงาน)
 export async function stepUpdate(env, stepId, uid, ok, note) {
   if (!stepId) return;
-  if (!await env.DB.prepare("UPDATE dex_items SET report=substr(TRIM(COALESCE(report,'')||' '||?),1,3000), sev=CASE WHEN ?=1 THEN 'ok' ELSE sev END WHERE id=? AND user_id=? AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
+  // ขั้นที่เขียนรายงานยาว: ขั้นถัดไปอ่านสรุปใน work ไม่ใช่ report จึงต้องต่อผลการตัดสินไว้ทั้งสองที่
+  if (!await env.DB.prepare("UPDATE dex_items SET report=substr(TRIM(COALESCE(report,'')||' '||?1),1,3000), sev=CASE WHEN ?2=1 THEN 'ok' ELSE sev END, work=CASE WHEN json_valid(work) THEN json_set(work,'$.summary',TRIM(COALESCE(json_extract(work,'$.summary'),'')||' '||?1)) ELSE work END WHERE id=?3 AND user_id=?4 AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
   await stepSettle(env, stepId, uid);
 }
 async function stepSettle(env, stepId, uid) {
@@ -862,7 +869,7 @@ const view = async (env, d, waiting, working) => {
 };
 const cardOut = i => ({ id: i.id, dex_id: i.dex_id, sev: i.sev, title: i.title, body: i.body, next: i.next, report: i.report, status: i.status, approval_id: i.approval_id, cost: i.cost, at: i.created_at, done_at: i.done_at });
 // รายการงานไม่ดึงไฟล์ ต้นฉบับ และข้อความเต็มมาทั้งก้อน (หน้า /dex อ่านซ้ำบ่อย) · ตัวเต็มอยู่ที่ /item/<id>/file
-const LIGHT = `id,dex_id,title,substr(text,1,600) text,rev_of,substr(report,1,CASE WHEN work IS NULL THEN ${REPORT_MAX} ELSE 600 END) report,status,job_id,from_dex,thread,est,cost,key,hold_until,created_at,done_at,work,CASE WHEN json_valid(files) THEN (SELECT json_group_array(json_object('name',json_extract(value,'$.name'),'content','')) FROM json_each(dex_items.files)) END files`;
+const light = full => `id,dex_id,title,substr(text,1,${full ? REPORT_MAX : 600}) text,rev_of,substr(report,1,CASE WHEN work IS NULL THEN ${REPORT_MAX} ELSE ${full ? REPORT_MAX : 600} END) report,status,job_id,from_dex,thread,est,cost,key,hold_until,created_at,done_at,work,CASE WHEN json_valid(files) THEN (SELECT json_group_array(json_object('name',json_extract(value,'$.name'),'content','')) FROM json_each(dex_items.files)) END files`;
 const taskOut = i => ({ id: i.id, dex_id: i.dex_id, title: i.title, text: i.rev_of ? i.title : i.text, rev_of: i.rev_of, html: htmlNames(i), report: i.report, work: workOf(i), status: i.status, job_id: i.job_id, from_dex: i.from_dex, thread: i.thread, est: i.est, cost: Math.round((i.cost || 0) * 1e4) / 1e4, summary: i.key === 'summary', held: i.status === 'queued' && i.hold_until > Date.now(), at: i.created_at, done_at: i.done_at });
 const msgOut = m => ({ id: m.id, dex_id: m.dex_id, who: m.who, kind: m.kind, body: m.body, data: (() => { try { return JSON.parse(m.data || 'null'); } catch { return null; } })(), at: m.created_at });
 
@@ -911,10 +918,10 @@ async function approvalOne(env, u, i) {
     let args = {}; try { args = JSON.parse(a.args_json || '{}'); } catch { /* เสีย */ }
     return { ...cardOut(i), server: a.server, tool: a.tool, args };
 }
-async function jobsOf(env, uid, where = 'user_id=? ORDER BY id DESC LIMIT 8', ...args) {
-  const jobs = (await env.DB.prepare('SELECT * FROM dex_jobs WHERE ' + where).bind(uid, ...args).all()).results;
+async function jobsOf(env, uid, full = false, id = 0) {
+  const jobs = (await env.DB.prepare(`SELECT * FROM dex_jobs WHERE user_id=? ${id ? 'AND id=?' : 'ORDER BY id DESC LIMIT 8'}`).bind(uid, ...(id ? [id] : [])).all()).results;
   // ขั้นของทุกงานในคำสั่งเดียว: เดิมถามทีละงาน (8 รอบ) หน้า /dex ช้าหลายวินาที
-  const all = jobs.length ? (await env.DB.prepare(`SELECT ${LIGHT} FROM dex_items WHERE job_id IN (${jobs.map(() => '?').join(',')}) AND kind='task' ORDER BY id`).bind(...jobs.map(j => j.id)).all()).results : [];
+  const all = jobs.length ? (await env.DB.prepare(`SELECT ${light(full)} FROM dex_items WHERE job_id IN (${jobs.map(() => '?').join(',')}) AND kind='task' ORDER BY id`).bind(...jobs.map(j => j.id)).all()).results : [];
   for (const j of jobs) {
     j.steps = all.filter(i => i.job_id === j.id).map(taskOut);
     j.spent = Math.round(j.steps.reduce((a, s) => a + s.cost, 0) * 1e4) / 1e4; j.est = j.steps.reduce((a, s) => a + (s.est || 0), 0);
@@ -965,7 +972,7 @@ async function uncenModels(env, plan) {
 const HELLO = { lead: () => 'Hi. Give me a bigger request and I will plan it with the team.', character: () => "I'm ready. Say something and I'll answer in character.",
   writer: d => `Hi. I'm ${d.name}. Tell me the idea, the people and the tone. I write one chapter at a time and keep notes on the story, which you can read and change.`,
   translator: d => `Hi. I'm ${d.name}. Paste a text or attach a file, up to 160,000 characters, and say what to do with it. I return the whole text and keep your names and terms the same.` };
-export async function dexApi(req, env, u, path, M) {
+export async function dexApi(req, env, u, path, M, full = false) { // full = เรียกด้วย API key: รายงานและข้อความในรายการมาเต็มเหมือนเดิม โปรแกรมของลูกค้าไม่ต้องแก้
   if (!path.startsWith('/api/dex')) return null;
   const T = [Date.now()], mark = () => T.push(Date.now()); // Server-Timing ของ /api/dex: หาว่าขั้นไหนช้า
   await ensureCreative(env);
@@ -975,15 +982,15 @@ export async function dexApi(req, env, u, path, M) {
     mark(); await Promise.all([syncRuns(env, u.id).catch(() => {}), // สองอย่างนี้ไม่เกี่ยวกัน: ทำพร้อมกัน
       DB.prepare("UPDATE dex_items SET status='failed', report='Timed out.' WHERE user_id=? AND kind='card' AND status='working' AND dex_id NOT IN (SELECT id FROM dexes WHERE busy>?)").bind(u.id, now - DEX_STALE).run()]); mark(); mark();
     // อ่านพร้อมกันทีเดียว: เดิมรอทีละคำสั่ง ~20 รอบ หน้า /dex ค้างที่โครงโหลด
-    const approvals = await approvalsOf(env, u); mark(); const jobs = await jobsOf(env, u.id); mark(); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
+    const approvals = await approvalsOf(env, u); mark(); const jobs = await jobsOf(env, u.id, full); mark(); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
     const [rows, items, tasks, log, conns, sites, us, week, github, uncen] = await Promise.all([
       DB.prepare('SELECT * FROM dexes WHERE user_id=? ORDER BY id').bind(u.id).all().then(r => r.results),
       (async () => (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND approval_id IS NULL AND COALESCE(key,'') NOT LIKE 'publish:%' AND COALESCE(key,'') NOT LIKE 'act:%' AND (status IN ('new','working','failed') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 864e5).all()).results)(),
-      (async () => (await DB.prepare(`SELECT ${LIGHT} FROM dex_items WHERE user_id=?1 AND kind='task' AND (status IN ('queued','working','planned','waiting','stopped') OR done_at>?2) AND NOT (status='done' AND dex_id IN (SELECT id FROM dexes WHERE user_id=?1 AND role='character')) ORDER BY id DESC LIMIT 60`).bind(u.id, now - 3 * 864e5).all()).results.map(taskOut))(),
+      (async () => (await DB.prepare(`SELECT ${light(full)} FROM dex_items WHERE user_id=?1 AND kind='task' AND (status IN ('queued','working','planned','waiting','stopped') OR done_at>?2) AND NOT (status='done' AND dex_id IN (SELECT id FROM dexes WHERE user_id=?1 AND role='character')) ORDER BY id DESC LIMIT 60`).bind(u.id, now - 3 * 864e5).all()).results.map(taskOut))(),
       (async () => (await DB.prepare("SELECT dex_id, title, created_at at FROM dex_items WHERE user_id=? AND kind='log' AND created_at>? ORDER BY id DESC LIMIT 40").bind(u.id, now - 12 * 3600e3).all()).results)(),
       (async () => (await DB.prepare('SELECT name FROM mcp_servers WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 25').bind(u.id).all().catch(() => ({ results: [] }))).results.map(c => c.name.replace(/ · .*/, '')))(),
       (async () => (await DB.prepare("SELECT slug, title FROM sites WHERE user_id=? AND status='live' ORDER BY id LIMIT 20").bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => ({ title: s.title, url: `${siteUrl(env)}/s/${s.slug}/` })))(),
-      usageStatus(env, u, plan).catch(() => null), (async () => (await DB.prepare('SELECT COALESCE(SUM(cost),0) s, COUNT(*) n FROM dex_items WHERE user_id=? AND created_at>?').bind(u.id, now - 7 * 864e5).first()))(),
+      usageStatus(env, u, plan).catch(() => null), (async () => (await DB.prepare('SELECT COALESCE(SUM(cost),0) s, COUNT(*) n FROM dex_items WHERE user_id=? AND kind<>\'part\' AND created_at>?').bind(u.id, now - 7 * 864e5).first()))(),
       (async () => !!(await DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first())?.g)(), uncenModels(env, plan)]);
     mark();
     const waiting = new Set([...approvals.map(a => a.dex_id), ...jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')).map(j => j.lead_id)]);
@@ -1024,6 +1031,11 @@ export async function dexApi(req, env, u, path, M) {
     const id = +m[1], after = +new URL(req.url).searchParams.get('after') || 0;
     await syncRuns(env, u.id);
     const msgs = (await DB.prepare(`SELECT * FROM dex_msgs WHERE user_id=? ${id ? 'AND dex_id=?' : 'AND ?=0'} AND id>? AND COALESCE(json_extract(data,'$.old'),0)=0 ORDER BY id DESC LIMIT 80`).bind(u.id, id, after).all()).results.reverse().map(msgOut);
+    const long = full ? msgs.filter(x => x.data?.work && x.data.task_id) : [];
+    if (long.length) { // หน้าเว็บโชว์บรรทัดเปิดแล้วให้กดอ่าน · API key ได้รายงานที่เก็บไว้
+      const rows = new Map((await DB.prepare(`SELECT id, report FROM dex_items WHERE user_id=? AND id IN (${long.map(() => '?')})`).bind(u.id, ...long.map(x => x.data.task_id)).all()).results.map(r => [r.id, r.report]));
+      for (const x of long) x.body = rows.get(x.data.task_id) || x.body;
+    }
     const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') AND COALESCE(hold_until,0)<=${now} ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
     const rids = [...new Set(msgs.map(x => x.data?.run_id).filter(Boolean))];
     const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT * FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
@@ -1070,15 +1082,17 @@ export async function dexApi(req, env, u, path, M) {
     const job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!job) return err('ไม่พบงาน', 404);
     const b = await req.json().catch(() => ({}));
     if (Array.isArray(b.steps)) for (const step of b.steps) { const blocked = secretGate(step?.task); if (blocked) return blocked; }
-    if (b.action === 'stop') { await DB.batch([DB.prepare("UPDATE dex_jobs SET status='stopped', note='user' WHERE id=?").bind(job.id), DB.prepare("UPDATE dex_items SET status='stopped' WHERE job_id=? AND status IN ('queued','planned','waiting')").bind(job.id)]); await say(env, u.id, job.thread, 0, 'text', 'Stop this job.'); return json({ ok: true }); }
+    if (b.action === 'stop') { await DB.batch([DB.prepare("UPDATE dex_jobs SET status='stopped', note='user' WHERE id=?").bind(job.id), DB.prepare("UPDATE dex_items SET status='stopped' WHERE job_id=? AND status IN ('queued','planned','waiting','working')").bind(job.id)]); await say(env, u.id, job.thread, 0, 'text', 'Stop this job.'); return json({ ok: true }); }
     if (b.action === 'start' || b.action === 'raise') {
       if (b.action === 'start' && job.status !== 'planned') return err('งานนี้เริ่มไปแล้ว', 409);
       if (b.action === 'raise' && !(job.status === 'stopped' && job.note === 'cap')) return err('งานนี้ไม่ได้หยุดเพราะเพดาน', 409);
       const cap = b.cap != null ? +b.cap : job.cap; if (!(cap >= 1 && cap <= 100000)) return err('เพดานต้องอยู่ระหว่าง 1 ถึง 100,000');
       if (await limited(env, 'dexrun:' + u.id, 20, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
-      await DB.batch([DB.prepare("UPDATE dex_jobs SET status='running', note=NULL, cap=? WHERE id=?").bind(b.action === 'raise' ? Math.max(cap, job.cap) : cap, job.id), DB.prepare("UPDATE dex_items SET status='queued' WHERE job_id=? AND (status='planned' OR (status='stopped' AND (report IS NULL OR report='Job cap reached.')))").bind(job.id)]);
+      const left = "job_id=? AND (status='planned' OR (status='stopped' AND (report IS NULL OR report='Job cap reached.')))";
+      await bookSpent(env, left, job.id);
+      await DB.batch([DB.prepare("UPDATE dex_jobs SET status='running', note=NULL, cap=? WHERE id=?").bind(b.action === 'raise' ? Math.max(cap, job.cap) : cap, job.id), DB.prepare(`UPDATE dex_items SET status='queued', report=NULL, done_at=NULL WHERE ${left}`).bind(job.id)]);
       await say(env, u.id, job.thread, 0, 'text', b.action === 'start' ? 'Start the plan.' : `Raise the cap to ฿${Math.max(cap, job.cap)} and continue.`);
-      await kick(env, u.id); return json({ ok: true, job: (await jobsOf(env, u.id, 'user_id=? AND id=?', job.id))[0] });
+      await kick(env, u.id); return json({ ok: true, job: (await jobsOf(env, u.id, full, job.id))[0] });
     }
     if (b.action === 'edit') { // แก้แผนก่อนเริ่ม (หรือตอนหยุดที่เพดาน): ลบ/เพิ่ม/สลับขั้น เปลี่ยนคนทำ · แก้ได้เฉพาะขั้นที่ยังไม่ได้ทำ
       if (!(job.status === 'planned' || (job.status === 'stopped' && job.note === 'cap'))) return err('แก้แผนได้ก่อนเริ่มงาน หรือตอนงานหยุดที่เพดาน', 409);
@@ -1095,7 +1109,7 @@ export async function dexApi(req, env, u, path, M) {
         ...steps.map(x => DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at) VALUES (?,?,'task',?,?,?,?,?,?,?,?)").bind(x.who.id, u.id, short(x.task, 120), x.task, st, job.id, job.lead_id || 0, job.thread, x.est, now)),
         DB.prepare('UPDATE dex_jobs SET cap=? WHERE id=?').bind(cap, job.id)]);
       await say(env, u.id, job.thread, 0, 'text', `I changed the plan: ${steps.length} step${steps.length > 1 ? 's' : ''}.`);
-      return json({ ok: true, job: (await jobsOf(env, u.id, 'user_id=? AND id=?', job.id))[0] });
+      return json({ ok: true, job: (await jobsOf(env, u.id, full, job.id))[0] });
     }
     return err('not found', 404);
   }
@@ -1142,6 +1156,7 @@ export async function dexApi(req, env, u, path, M) {
       if (i.kind !== 'task' || i.job_id || !['failed', 'stopped'].includes(i.status)) return err('รายการนี้ตัดสินไปแล้ว', 409);
       if (!d.active) return err('Dex ตัวนี้หยุดอยู่ กด Resume ก่อน', 409);
       const [, , key, max] = takes(d); if (await limited(env, key + u.id, max, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
+      await bookSpent(env, 'id=?', i.id);
       await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE id=?").bind(i.id).run();
       return started(env, u, i.id, d.role === 'character');
     }

@@ -30,7 +30,7 @@ export async function dexPublic(req, env, k, path, out, fail) {
   // ส่งต่อเป็นคำขอฝั่งเซิร์ฟเวอร์: ไม่มี cookie/origin ของเบราว์เซอร์ (ตัวตนมาจาก key เท่านั้น)
   const inner = new Request(url.href, { method: req.method, headers: { 'content-type': req.headers.get('content-type') || 'application/json' }, body });
   const u = { ...k, id: k.id }; // แถวผู้ใช้ (api.js เลือก u.* มาพร้อม key)
-  const r = await dexApi(inner, env, u, target, req.method);
+  const r = await dexApi(inner, env, u, target, req.method, true); // true = ข้อความเต็มในรายการ (หน้าเว็บได้แบบย่อแล้วเปิดอ่านทีหลัง)
   if (!r) return fail('Unknown OpenDex endpoint. See /v1/dex/openapi.json', 404, 'not_found_error');
   const text = await r.text();
   if (r.ok && /\/(?:file|story\.md)$/.test(target)) return out({ name: target.endsWith('.md') ? 'story.md' : url.searchParams.get('name'), text }); // ตัวเต็มของงาน (เนื้อไฟล์อาจเป็น JSON เอง: ไม่แกะ)

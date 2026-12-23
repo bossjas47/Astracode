@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addModel, addPlan, fakeModel, makeEnv, sha } from './helpers.mjs';
-import { drain, runnable } from '../src/dex.js';
+import { drain, parseReply, runnable, stepUpdate } from '../src/dex.js';
 import { asWork, splitSource, workText } from '../src/dexwrite.js';
 import { HARD_LINE, UNCEN } from '../src/prompts.js';
 
 const NOTES = s => '```notes\n' + s + '\n```\n', DEX = o => '```dex\n' + JSON.stringify(o) + '\n```';
 const para = (name, n) => Array.from({ length: n }, (_, i) => `${name} paragraph ${i + 1}. Mara, 34, counts the lamps of the harbour and says nothing to Theo, who is 41 and still wet from the boat.`).join('\n\n');
 // ระบบทดสอบหนึ่งชุด: โมเดลปลอมตอบตาม reply(ข้อความรอบนี้, ทั้งคำขอ) · queue = true: ไม่รันเอง (มีตัวรันใน Durable Object) ต้องเรียก drain
-async function setup(tt, reply, { name = 'X Uncen', queue = false, limit = 500 } = {}) {
+async function setup(tt, reply, { name = 'X Uncen', queue = false, limit = 500, cost_out } = {}) {
   const seen = [], kicks = [];
   const fm = await fakeModel(async (q, res, body) => {
     const last = body.messages.at(-1).content, text = typeof last === 'string' ? last : last.map(c => c.text || '').join('');
@@ -18,10 +18,10 @@ async function setup(tt, reply, { name = 'X Uncen', queue = false, limit = 500 }
     seen.push({ text, sys, messages: body.messages, tools: (body.tools || []).map(t => t.function.name) });
     const out = await reply(text, seen.length, sys);
     if (out === null) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"broken request"}}'); }
-    fm.sse(res, out);
+    typeof out === 'object' ? fm.sse(res, out.text, out.usage) : fm.sse(res, out);
   }); tt.after(() => fm.close());
   const t = await makeEnv({ K: 'k', ...(queue ? { CHATRUN: { idFromName: n => n, get: n => ({ fetch: async (u, o) => { kicks.push({ n, ...JSON.parse(o.body) }); return new Response('ok'); } }) } } : {}) });
-  const m = addModel(t.DB, { name, base_url: fm.url }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: limit, limit_week: 5000 }), u = await t.user();
+  const m = addModel(t.DB, { name, base_url: fm.url, ...(cost_out ? { cost_out } : {}) }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id], limit_4h: limit, limit_week: 5000 }), u = await t.user();
   t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 30 * 864e5, u.id);
   t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
   const j = (p, method = 'GET', body) => t.json('/api/dex' + p, { cookie: u.cookie, method, body });
@@ -34,6 +34,11 @@ async function setup(tt, reply, { name = 'X Uncen', queue = false, limit = 500 }
 test('text helpers: blocks for the system are removed, paragraphs stay, a long source comes back whole', () => {
   assert.equal(workText('# One\n\nA.\n\nB.  \n\n\n\nC.\n```notes\nx\n```\n```dex\n{"chapter":1}\n```'), '# One\n\nA.\n\nB.\n\nC.');
   assert.equal(workText('Story.\n\n_The model kept repeating the same words, so the repeated part was removed. Try again or pick another model._\n```dex\n{}\n```'), 'Story.');
+  // โมเดลลืมปิดบล็อกความจำ หรือพิมพ์หัวบล็อกเพี้ยน: JSON ไม่หลุดไปท้ายตอน
+  for (const end of ['```notes\nMara 34\n```dex\n{"chapter":1}\n```', '```notes\nMara 34\n\n```dex\n{"chapter":1}', '``` notes\nMara 34\n```\n``` dex\n{"chapter":1}\n```', '```Notes\nMara 34\n```\n```Dex\n{"chapter":1}\n```']) assert.equal(workText('The end.\n\n' + end), 'The end.');
+  // วงเล็บคู่ในงานเป็นเนื้อหา ลบเฉพาะเครื่องหมายของระบบ
+  const kept = '```bash\nif [[ -f "$HOME/.env" && $1 == go ]]; then echo ok; fi\n```\n\n`a = [[1, 2], [3, 4]]` and [[Harbour rules]] and [[https://example.com]].';
+  assert.equal(parseReply(kept + ' [[dl:12|book.pdf]][[approve:3|Send it]]').full, kept);
   for (const src of [para('Long', 200), 'ก'.repeat(25000), Array.from({ length: 900 }, (_, i) => 'บรรทัดที่ ' + i).join('\n')]) {
     const parts = splitSource(src); assert.ok(parts.length > 1 || src.length < 9000); assert.ok(parts.every(p => p.text.length <= 9000));
     assert.equal(parts.map(p => p.text + p.sep).join(''), src);
@@ -172,11 +177,46 @@ test('the background runner stops taking work before Cloudflare ends it, and car
   await j(`/${id}/run`, 'POST', { chapters: 1 }); db.prepare('UPDATE users SET plan_id=NULL, plan_expires=0').run(); db.prepare("DELETE FROM settings WHERE key='opendex'").run(); t.env.__cfg = null; store.set('job', { dex_user: u.id }); await run.alarm(); assert.equal(store.has('job') && alarms > 3, false);
 });
 
-test('translator: the page can say which part is being written', async tt => {
-  const source = para('Long', 100), n = splitSource(source).length, notes = []; let live = null;
-  const s = await setup(tt, async text => { notes.push((await s.j('/live/' + s.db.prepare("SELECT id FROM dex_items WHERE status='working'").get().id)).data.main?.note); return translated(text); }), id = await s.make({ name: 'Rosetta', role: 'translator' });
+test('translator: the page can say which part is being written and shows the text of every part, not only the first', async tt => {
+  let skip = 0; const real = Date.now; tt.after(() => { Date.now = real; }); Date.now = () => real() + skip;
+  const source = ['One', 'Two', 'Three', 'Four'].map(k => para(k, 72)).join('\n\n'), n = splitSource(source).length, notes = [], shown = [];
+  const s = await setup(tt, async text => { skip += 10e3; const m = (await s.j('/live/' + s.db.prepare("SELECT id FROM dex_items WHERE status='working'").get().id)).data.main; notes.push(m?.note); shown.push(/(\w+) ย่อหน้า \d+(?![\s\S]*ย่อหน้า)/.exec(m?.tail || '')?.[1]); return translated(text); }), id = await s.make({ name: 'Rosetta', role: 'translator' });
   await s.j(`/${id}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } });
-  assert.deepEqual(notes, Array.from({ length: n }, (_, i) => `Part ${i + 1} of ${n}`));
+  assert.deepEqual(notes, Array.from({ length: n }, (_, i) => `Part ${i + 1} of ${n}`)); assert.equal(shown[0], undefined); assert.ok(new Set(shown.slice(1)).size >= 3, 'the live text moves on with each part: ' + shown);
+});
+
+test('translator: pausing the Dex, the cap of a team job and Stop on the job all keep the finished parts, and the work goes on from there', async tt => {
+  const source = para('Long', 260), n = splitSource(source).length, whole = source.replace(/paragraph/g, 'ย่อหน้า'); let hook = null;
+  const { t, j, make, file, seen, db, u, work } = await setup(tt, async text => { if (!/translator and editor/.test(text)) return 'All done.\n```dex\n{"cards":[]}\n```'; await hook?.(); return { text: translated(text), usage: { prompt_tokens: 100, completion_tokens: 6000 } }; }, { queue: true, cost_out: 400 }); // ท่อนละ ฿2.4
+  const id = await make({ name: 'Rosetta', role: 'translator' }), lead = await make({ name: 'Astra', role: 'lead' }), row = tid => db.prepare('SELECT * FROM dex_items WHERE id=?').get(tid), parts = tid => JSON.parse(row(tid).work || 'null')?.done;
+  // พัก Dex ระหว่างรอรอบถัดไป
+  const tid = (await j(`/${id}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } })).data.task_id; await work({ until: Date.now() - 1 }); assert.deepEqual([row(tid).status, parts(tid)], ['queued', 1]);
+  await j('/' + id, 'PUT', { active: 0 }); await work(); assert.deepEqual([row(tid).status, parts(tid)], ['stopped', 1]); assert.ok(JSON.parse(row(tid).source).text, 'the original is still there'); assert.match((await j('/thread/' + id)).data.msgs.at(-1).body, /is paused, so this task stopped where it was/);
+  await j('/' + id, 'PUT', { active: 1 }); seen.length = 0; assert.equal((await j('/item/' + tid, 'POST', { action: 'retry' })).status, 200); await work(); assert.equal(row(tid).status, 'done'); assert.equal(seen.length, n - 1); assert.equal(await file(tid, 'translation.md'), whole);
+  // งานทีม: เพดานของงานคุมได้ทุกท่อน เพิ่มเพดานแล้วทำต่อจากท่อนที่ค้าง
+  const team = cap => { const now = Date.now(), job = db.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,'Book','Translate the book',?,'running',?) RETURNING id").get(u.id, lead, lead, cap, now).id; return [job, db.prepare("INSERT INTO dex_items (user_id,dex_id,kind,title,text,source,thread,status,job_id,created_at) VALUES (?,?,'task','Translate','Translate into Thai',?,?,'queued',?,?) RETURNING id").get(u.id, id, JSON.stringify({ name: 'a', text: source }), lead, job, now).id]; };
+  const jobOf = async job => (await j('')).data.jobs.find(x => x.id === job);
+  const [one, step] = team(4); seen.length = 0; await work(); assert.equal(seen.length, 2, 'the job stops at the part that reaches its cap'); assert.deepEqual([row(step).status, row(step).report, parts(step)], ['stopped', 'Job cap reached.', 2]);
+  let job = await jobOf(one); assert.deepEqual([job.status, job.note], ['stopped', 'cap']); assert.ok(job.spent >= 4 && job.spent < 5, 'spent ' + job.spent);
+  assert.equal((await j('/job/' + one, 'POST', { action: 'raise', cap: 50 })).status, 200); await work(); assert.equal(await file(step, 'translation.md'), whole); assert.equal(seen.filter(x => /translator and editor/.test(x.text)).length, n, 'no part is done twice'); job = await jobOf(one); assert.equal(job.status, 'done'); assert.ok(Math.abs(job.steps[0].cost - 2.4 * n) < .1, 'the step shows its whole cost: ' + job.steps[0].cost);
+  // กดหยุดงานทีมระหว่างท่อนที่ 2: ไม่ทำท่อนต่อไป ไม่ส่งผลเข้าเธรด
+  const [two, late] = team(100); seen.length = 0; hook = async () => { if (seen.length === 2) await j('/job/' + two, 'POST', { action: 'stop' }); }; await work(); assert.equal(seen.length, 2); assert.deepEqual([row(late).status, parts(late), (await jobOf(two)).note], ['stopped', 2, 'user']); assert.equal((await j('/thread/' + lead)).data.msgs.filter(m => m.data?.task_id === late).length, 0);
+});
+
+test('the daily cap holds on every day a long translation needs, each day shows its own money, and what the Wallet pays counts too', async tt => {
+  const source = para('Long', 500), n = splitSource(source).length, s = await setup(tt, text => ({ text: translated(text), usage: { prompt_tokens: 100, completion_tokens: 6000 } }), { queue: true, cost_out: 400, limit: 5000 }), { j, make, file, seen, db, u, work, t } = s;
+  const id = await make({ name: 'Rosetta', role: 'translator', budget: 6 }), row = () => db.prepare('SELECT * FROM dex_items WHERE id=?').get(tid), today = async () => (await j('')).data.dexes.find(d => d.id === id).spent;
+  const night = () => db.prepare('UPDATE dex_items SET created_at=created_at-86400000, started_at=started_at-86400000, done_at=done_at-86400000, hold_until=NULL').run(); // ข้ามคืน: ทุกอย่างของวันนี้กลายเป็นเมื่อวาน
+  const tid = (await j(`/${id}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } })).data.task_id; assert.ok(n >= 7);
+  for (const day of [1, 2]) { seen.length = 0; await work(); assert.equal(seen.length, 3, 'three parts fit in one day, day ' + day); assert.equal(row().status, 'queued'); assert.ok(row().hold_until > Date.now()); assert.ok(Math.abs(await today() - 7.2) < .1); assert.equal(await today() >= 6, true); if (day === 1) { night(); assert.equal(await today(), 0, 'a new day starts from zero'); } }
+  assert.equal((await j('/' + id, 'PUT', { budget: 100 })).status, 200); await work(); assert.equal(row().status, 'done'); assert.equal(await file(tid, 'translation.md'), source.replace(/paragraph/g, 'ย่อหน้า'));
+  const costs = (await j('/costs?days=7')).data, all = 2.4 * n; assert.ok(Math.abs(costs.days.at(-2).total - 7.2) < .1 && Math.abs(costs.days.at(-1).total - (all - 7.2)) < .1, JSON.stringify(costs.days)); assert.ok(Math.abs(costs.top[0].cost - all) < .1, 'the run shows its whole cost'); assert.equal(costs.top.length, 1); assert.equal((await j('')).data.log.length, 0);
+  // กดทำต่อวันหลัง: เงินของวันก่อนไม่กินเพดานของวันนี้
+  db.prepare("UPDATE dex_items SET status='failed', report='x' WHERE id=?").run(tid); night(); assert.equal((await j('/item/' + tid, 'POST', { action: 'retry' })).status, 200); assert.equal(await today(), 0);
+  // โมเดลนอกแพลน จ่ายจาก Wallet: เพดานรายวันคุมเงินส่วนนี้ด้วย
+  db.prepare("DELETE FROM dex_items WHERE dex_id=?").run(id); const m = addModel(t.DB, { name: 'Pricey', base_url: s.m.base_url, cost_out: 400 }); db.prepare('UPDATE models SET public=1 WHERE id=?').run(m.id); db.prepare('UPDATE users SET balance=500 WHERE id=?').run(u.id);
+  const w = await make({ name: 'Paid', role: 'translator', budget: 6, model: String(m.id) }); seen.length = 0; await j(`/${w}/run`, 'POST', { text: 'Translate into Thai', source: { name: 'a', text: source } }); await work(); const paid = 500 - db.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, used = db.prepare('SELECT SUM(units) s FROM usage WHERE model_id=?').get(m.id).s;
+  assert.equal(used, 0); assert.ok(paid >= 6, 'the wallet paid ' + paid); assert.ok(seen.length < n, 'the cap stopped it after ' + seen.length + ' parts'); assert.ok(Math.abs((await j('')).data.dexes.find(d => d.id === w).spent - paid) < .01);
 });
 
 test('translator: a part that comes back shortened is asked for once more; asking for a summary is left alone', async tt => {
@@ -253,6 +293,14 @@ test('a foreign word that slips into a chapter, its notes or a report is put rig
   db.prepare("UPDATE models SET name='GLM', cats=NULL WHERE id=?").run(m.id); const c = (await j(`/${r}/run`, 'POST', { text: 'เขียนอีกฉบับ' })).data; assert.match(await file(c.task_id, 'report.md'), /เสียงไม่清楚$/); assert.equal(asked.length, 2); assert.ok(seen.length >= 5);
 });
 
+test('a foreign word the user asked for, in the description, the brief or the notes, is never taken for a slip', async tt => {
+  let asked = 0; const line = 'ฝนตกหนักจนมองไม่เห็นท่าเรือ มารายืนอยู่ใต้ชายคาแล้วฟังเสียงคลื่นอยู่นาน ';
+  const { j, make, file } = await setup(tt, (text, n, sys) => { if (sys.startsWith('Each string is a piece of a text')) { asked++; return JSON.stringify(JSON.parse(text).map(x => x.replace(/おはよう|林月|桜/g, 'แก้แล้ว'))); } return /a novelist writing/.test(text) ? `# ร้านชา\n\n${line.repeat(12)}\n\nป้ายหน้าร้านเขียนว่า 林月 ใต้ต้น 桜\n` + NOTES('ร้านชา 林月 อยู่ใต้ต้น 桜') + DEX({ chapter: 1, title: 'ร้านชา', summary: 'มาราเจอร้านชา' }) : '*โบกมือ* "おはよう วันนี้มาเช้าจังเลยนะคะ นั่งก่อนสิ"'; });
+  const k = await make({ name: 'Kai', role: 'character', custom: 'ทักทายด้วย おはよう ทุกเช้า แล้วคุยเป็นภาษาไทย' }); await j(`/${k}/run`, 'POST', { text: 'สวัสดีตอนเช้า' }); assert.match((await j('/thread/' + k)).data.msgs.at(-1).body, /おはよう/);
+  const w = await make({ name: 'Iris', role: 'writer', custom: 'ป้ายร้านเขียนชื่อเป็นอักษรจีน 林月' }); await j(`/${w}/story`, 'PUT', { notes: 'ต้น 桜 หน้าร้าน' }); const r = await j(`/${w}/run`, 'POST', { text: 'เริ่มเรื่อง' });
+  assert.match(await file(r.data.task_id, 'chapter-01.md'), /林月 ใต้ต้น 桜/); assert.equal(asked, 0);
+});
+
 test('notifications: writing work and every Dex on an Uncen model say only that it is ready, a character sends none', async tt => {
   const sent = [], real = globalThis.fetch, kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   globalThis.fetch = async (url, o = {}) => { const s = String(url); if (s === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'at', expires_in: 3600 }); if (s.startsWith('https://fcm.googleapis.com/')) { sent.push(JSON.stringify(JSON.parse(o.body).message)); return Response.json({ name: 'ok' }); } return real(url, o); }; tt.after(() => { globalThis.fetch = real; });
@@ -278,9 +326,33 @@ test('team job: the translator gets the whole chapter the writer made, not the s
   assert.ok(seen.some(x => x.text.includes('The instruction: Translate the chapter into Thai'))); assert.equal((await j('')).data.jobs[0]?.status ?? 'done', 'done');
 });
 
+test('team job: a translator step works on the finished text before it, never on a code sample, an error or a file of an older job', async tt => {
+  const code = Array.from({ length: 40 }, (_, i) => `value_${i} = load_reading(${i})  # reading number ${i}`).join('\n'), guide = '# Sensor guide\n\n' + para('Guide', 14); let broken = false;
+  const { t, j, make, file, seen, db, u } = await setup(tt, text => /translator and editor/.test(text) ? (/<text>/.test(text) ? translated(text) : 'x') : broken ? null : /Write the guide/.test(text) ? guide + '\n\n```python\n' + code + '\n```\n```dex\n{"cards":[],"title":"Sensor guide","summary":"How to read the sensors."}\n```' : 'Fine.\n```dex\n{"cards":[]}\n```');
+  const r = await make({ name: 'Radium', role: 'research' }), x = await make({ name: 'Rosetta', role: 'translator' }), lead = await make({ name: 'Astra', role: 'lead' });
+  const run = async (steps, o = {}) => { const now = Date.now(), job = db.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,'Job','Do it',500,'running',?) RETURNING id").get(u.id, lead, lead, now).id; const ids = steps.map(([d, text, status = 'queued', report = null]) => db.prepare("INSERT INTO dex_items (user_id,dex_id,kind,title,text,thread,status,report,job_id,created_at) VALUES (?,?,'task',?,?,?,?,?,?,?) RETURNING id").get(u.id, d, text, text, lead, status, report, job, now).id); seen.length = 0; await drain(t.env, u.id); return [ids, seen.find(s => /translator and editor/.test(s.text))?.text]; };
+  const own = 'Translate into Thai: Fresh bread every morning.';
+  let [ids, asked] = await run([[r, 'Write the guide'], [x, 'Translate the guide into Thai']]); assert.match(asked, /<text>\n# Sensor guide\n\nGuide paragraph 1\./); assert.ok(!/<text>[^<]*load_reading/.test(asked)); assert.match(await file(ids[1], 'translation.md'), /^# Sensor guide\n\nGuide ย่อหน้า 1\./);
+  for (const [status, report] of [['failed', 'The model is busy right now.'], ['stopped', 'Stopped by you.']]) { [, asked] = await run([[r, 'Collect the slogans', status, report], [x, own]]); assert.ok(asked.includes(`<text>\n${own}\n</text>`), status + ': ' + asked.slice(-900, -600)); }
+  broken = true; [, asked] = await run([[r, 'Collect the slogans'], [x, own]]); assert.ok(asked.includes(`<text>\n${own}\n</text>`), 'a step that really fails'); broken = false;
+  db.prepare("INSERT INTO dex_items (user_id,dex_id,kind,title,text,thread,status,report,files,created_at,done_at) VALUES (?,?,'task','Page','Page',?,'done','Done.',?,?,?)").run(u.id, r, lead, JSON.stringify([{ name: 'index.html', content: '<!doctype html><p>Old page</p>' }]), Date.now(), Date.now());
+  [, asked] = await run([[x, own]]); assert.ok(asked.includes(`<text>\n${own}\n</text>`)); assert.match(asked, /Old page/, 'the older file is there to look at, not to translate');
+});
+
+test('team job: what the user decided reaches the next step even when the step before it wrote a long report', async tt => {
+  const { t, make, seen, db, u, work } = await setup(tt, () => 'Fine.\n```dex\n{"cards":[]}\n```', { queue: true, name: 'GLM' }), a = await make({ name: 'Radium', role: 'research' }), b = await make({ name: 'Polonium', role: 'inbox' }), lead = await make({ name: 'Astra', role: 'lead' }), now = Date.now(), text = para('News', 14);
+  const job = db.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,'News','Send the newsletter',500,'running',?) RETURNING id").get(u.id, lead, lead, now).id;
+  const one = db.prepare("INSERT INTO dex_items (user_id,dex_id,kind,title,text,thread,status,job_id,created_at,done_at,report,files,work) VALUES (?,?,'task','Send','Send',?,'waiting',?,?,?,?,?,?) RETURNING id").get(u.id, a, lead, job, now, now, text, JSON.stringify([{ name: 'report.md', content: text }]), JSON.stringify({ kind: 'report', title: 'Newsletter', summary: 'The newsletter is ready.', chars: text.length, name: 'report.md' })).id;
+  db.prepare("INSERT INTO dex_items (user_id,dex_id,kind,title,text,thread,status,job_id,created_at) VALUES (?,?,'task','Tell','Tell the team',?,'queued',?,?)").run(u.id, b, lead, job, now);
+  await stepUpdate(t.env, one, u.id, false, '"Send the newsletter": the user denied it'); await work(); assert.match(seen.find(x => /Your task now: Tell the team/.test(x.text)).text, /The newsletter is ready\. "Send the newsletter": the user denied it/); assert.match(seen.at(-1).text, /the user denied it/);
+});
+
 test('public API: a long text can be read in full with a key, and the notes too', async tt => {
   const { t, make, j, db, u } = await setup(tt, novelist), id = await make({ name: 'Iris', role: 'writer' }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 14); await j(`/${id}/run`, 'POST', { text: 'Start' });
   db.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 12), Date.now()); db.prepare('UPDATE plans SET api_limit=100').run();
   const get = async p => (await t.json('/v1/dex' + p, { headers: { authorization: 'Bearer ' + key } })).data, tid = (await get('')).tasks[0].id;
   assert.deepEqual(await get(`/items/${tid}/file?name=chapter-01.md`), { name: 'chapter-01.md', text: '# Chapter 1 title\n\n' + para('C1', 30) }); assert.match((await get(`/${id}/story`)).notes, /Mara 34/); assert.match((await get(`/${id}/story.md`)).text, /C1 paragraph 30/);
+  // โปรแกรมเดิมของลูกค้าอ่านรายงานจากรายการและเธรด: คีย์ได้เต็มเหมือนเดิม หน้าเว็บได้แบบย่อ
+  const ask = 'Start again. ' + 'x'.repeat(900); await j(`/${id}/run`, 'POST', { text: ask }); const mine = (await get('')).tasks[0], page = (await j('')).data.tasks[0], text = '# Chapter 1 title\n\n' + para('C1', 30); assert.ok(text.length > 3000);
+  assert.deepEqual([mine.text, mine.report.length, page.text.length, page.report.length], [ask, mine.work.chars, 600, 600]); assert.equal((await get(`/${id}/thread`)).msgs.at(-1).body, mine.report); assert.ok((await j('/thread/' + id)).data.msgs.at(-1).body.length < 300);
 });
