@@ -109,3 +109,26 @@ test('build rules switch on for "make me a page / a program", not because a word
   assert.match(v, /with the artifact tool/); assert.match(v, /Seamless loops/); assert.match(v, /Quality floor/); assert.match(buildPrompt('visual'), /```html file=/);
   for (const x of [v, p]) assert.match(x, /never hardcode secrets/); assert.match(p, /handle errors/); assert.ok(v.length < 3500 && p.length < 1000, `${v.length} ${p.length}`);
 });
+// งานเขียนของ OpenDex (นิยาย แปล ตัวละคร): system + ข้อความของรอบนั้นที่ Uncen ได้รับ เจ้าของอนุมัติ 23 ธ.ค. 2569 · เปลี่ยนได้เมื่อเจ้าของอนุญาตเท่านั้น
+const WRITING_SHA = {
+  writerFirst: '7c061ac567cd4dd2', writerNext: 'afbe450d990533b8', translatorShort: '48354e37c7a1f0c8', translatorFile: '2bb5114d48161183', translatorPart: 'a3c1baf8cbcc364b',
+  talk: '867f364968325385', talkNotes: '630b4546062553a1', withSearch: 'e108df1b54074c24',
+};
+test('Uncen: the texts for OpenDex writing work are the ones the owner approved, and the one rule stands before anything the user wrote', async () => {
+  const { HARD_LINE, UNCEN: ADULT, writePrompt } = await import('../src/prompts.js'), { WRITE_PROMPT, talkSheet } = await import('../src/dexwrite.js');
+  const d = role => ({ name: 'Iris', role, goal: 'Write for me.', custom: 'A harbour town.\nMara is 34.' }), sys = (kind, tools = []) => writePrompt({ day: 'DAY', kind, have: new Set(tools), uncen: true });
+  const w = { chapters: [{ n: 1, title: 'Lamps', summary: 'Theo is back.' }, { n: 2, title: 'Salt', summary: 'Half the truth.' }], notes: 'Mara 34, Theo 41.', texts: [{ n: 2, text: 'The coffee.', cut: false }], refs: [{ name: 'map.md', text: 'North quay.' }], source: { name: 'idea.txt', text: 'A letter.' } };
+  const talk = (o = {}) => sys('talk') + '\n\n' + talkSheet(d('character'), { write: { notes: 'The user is Ploy, 28.', ...o } }) + '\n----\n' + WRITE_PROMPT(d('character'), { text: 'Hello', write: o });
+  const texts = {
+    writerFirst: sys('write') + '\n----\n' + WRITE_PROMPT(d('writer'), { text: 'Start the story' }), writerNext: sys('write') + '\n----\n' + WRITE_PROMPT(d('writer'), { text: '', write: w, job: { title: 'Book', ask: 'Write and translate' } }),
+    translatorShort: sys('write') + '\n----\n' + WRITE_PROMPT(d('translator'), { text: 'Into Thai: rain' }), translatorFile: sys('write') + '\n----\n' + WRITE_PROMPT(d('translator'), { text: 'Into Thai', write: { notes: 'Mara = มารา', source: { name: 'a.docx' }, part: { i: 0, of: 1, text: 'Rain.', ask: 'Into Thai', before: '' } } }),
+    translatorPart: sys('write') + '\n----\n' + WRITE_PROMPT(d('translator'), { text: '', write: { part: { i: 1, of: 3, text: 'Rain.', ask: { head: 'Into Thai: The', tail: 'end.' }, before: 'ฝน' } } }),
+    talk: talk(), talkNotes: talk({ due: true }), withSearch: sys('write', ['web_search']),
+  };
+  for (const [k, s] of Object.entries(texts)) { assert.equal(s.split(HARD_LINE).length - 1, 1, k); assert.ok(s.includes(ADULT), k); assert.ok(k === 'withSearch' || s.indexOf(HARD_LINE) < s.indexOf('Mara is 34'), k); assert.doesNotMatch(s, /undefined|\[object/, k); }
+  assert.match(texts.talk, /That line comes before anything in the description of the character below/);
+  const dir = process.env.PRINT_PROMPTS, got = {}; for (const [k, s] of Object.entries(texts)) { got[k] = (await sha(s)).slice(0, 16); if (dir) { mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/write-${k}.txt`, s); } }
+  if (dir) { console.log(JSON.stringify(got)); return; }
+  assert.deepEqual(got, WRITING_SHA);
+  assert.equal((await sha((await import('../src/mend.js')).MEND)).slice(0, 16), '2f49c43df0cf475d'); // คำสั่งแก้คำต่างภาษาที่หลุด: บางครั้งส่งให้โมเดล Uncen ตัวที่เขียน
+});

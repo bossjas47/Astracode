@@ -680,7 +680,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const liveText = () => live.tail ? (live.chars > live.tail.length ? '…' : '') + text(live.tail) : '';
   function liveNote(d) {
     const p = livePart(), wait = D.tasks.filter(t => t.dex_id === d.id && t.status === 'queued' && !t.held && t.id !== live.id).length;
-    return [d.role === 'character' ? L4('กำลังพิมพ์…', 'Typing…') : p ? L4(`ท่อน ${p[1]} จาก ${p[2]}`, `Part ${p[1]} of ${p[2]}`) : live.chars ? L4('กำลังเขียน…', 'Writing…') : L4('กำลังคิด…', 'Thinking…'), live.chars && d.role !== 'character' ? chars(live.chars) : '', wait && d.role !== 'character' ? L4(`รออีก ${wait} งาน`, `${wait} more waiting`) : ''].filter(Boolean).join(' · ');
+    return [live.stage === 'check' ? L4('กำลังตรวจคำ…', 'Checking the words…') : d.role === 'character' ? L4('กำลังพิมพ์…', 'Typing…') : p ? L4(`ท่อน ${p[1]} จาก ${p[2]}`, `Part ${p[1]} of ${p[2]}`) : live.chars ? L4('กำลังเขียน…', 'Writing…') : L4('กำลังคิด…', 'Thinking…'), live.chars && d.role !== 'character' ? chars(live.chars) : '', wait && d.role !== 'character' ? L4(`รออีก ${wait} งาน`, `${wait} more waiting`) : ''].filter(Boolean).join(' · ');
   }
   const liveBar = () => { const p = livePart(); return p ? track(p[1] - 1, +p[2]) : ''; };
   const writingNow = d => `<article aria-busy="true">${mark(d.id)}<div><div class="by"><b>${name(d.id)}</b><small id="liveNote">${liveNote(d)}</small></div><div id="liveBar">${liveBar()}</div><div class="prose" id="live">${liveText()}</div></div></article>`;
@@ -694,7 +694,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       if (r && !['working', 'queued'].includes(r.task.status)) { live = { id: 0, tail: '', chars: 0 }; return load(true); }
       if (r?.main && $w('#live')) {
         const sc = $w('#scroll'), end = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 90;
-        live = { id, tail: r.main.tail || '', chars: r.main.chars || 0, note: r.main.note };
+        live = { id, tail: r.main.tail || '', chars: r.main.chars || 0, note: r.main.note, stage: r.stage };
         html('#live', liveText()); html('#liveNote', liveNote(dexOf(cur))); html('#liveBar', liveBar()); if (end) sc.scrollTop = sc.scrollHeight;
       }
       liveT = setTimeout(look, gap);
@@ -1418,7 +1418,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- New Dex / Edit ----------
-  const uncenOn = t => !!t.uncen && models.some(m => m.id === D.uncen_model);
+  const uncenFor = t => !t.uncen ? null : t.role === 'character' ? D.uncen_talk || D.uncen_model : D.uncen_model; // โมเดลที่ตั้งไว้ให้แม่แบบนี้
+  const uncenOn = t => models.some(m => m.id === uncenFor(t));
   function templatesRow() {
     const row = w => '<div class="actions">' + TEMPLATES.map((t, i) => !!t.w === w ? btn('tpl:' + i, '', `<span class="mark" style="--tone:${t.color}">${bot(t.glyph)}</span>${t.name}`, 'choice ' + (!editing && tpl === i ? 'on' : '')) : '').join('') + '</div>';
     return `<div class="templates">${row(false)}<p class="small tplHead">${uncenOn({ uncen: 1 }) ? L4('งานเขียนและค้นคว้า ตั้งโมเดลแบบไม่เซ็นเซอร์ไว้ให้', 'Writing and research, set to an uncensored model') : L4('งานเขียนและค้นคว้า', 'Writing and research')}</p>${row(true)}</div>`;
@@ -1428,7 +1429,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     character: [L4('ตัวละครเป็นใคร', 'Who they are'), L4('เช่น ชื่อ อายุ นิสัย วิธีพูด เรื่องที่ผ่านมา และเป็นอะไรกับคุณ', 'For example: name, age, personality, way of speaking, their past, and what you are to each other')] })[role];
   let starterLead = null;
   const defaults = ({ name, goal, role, glyph, color, kind, alone, budget, every, pick, uncen }) => ({
-    name, goal, role, glyph, color, kind, watch: '', alone: alone.map(n => D.rules[n]), budget: budget || 40, every, hour: 8, model: String(uncenOn({ uncen }) ? D.uncen_model : pickModel(pick)),
+    name, goal, role, glyph, color, kind, watch: '', alone: alone.map(n => D.rules[n]), budget: budget || 40, every, hour: 8, model: String(uncenOn({ uncen, role }) ? uncenFor({ uncen, role }) : pickModel(pick)),
   });
   function welcome() {
     return `<div class="welcome">${logo}<h1>Welcome to OpenDex</h1>

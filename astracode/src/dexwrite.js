@@ -30,17 +30,17 @@ function infoOf(t) {
   return b ? { ...(n ? { chapter: +n || null } : {}), title: str('title'), summary: str('summary') } : null;
 }
 const plain = s => String(s).replace(/[*_`#>|~]/g, '');
-const headOf = t => flat(plain(/^\s{0,3}#{1,3}\s+(.+)$/m.exec(String(t).slice(0, 400))?.[1] || ''), 90);
+const upTo = (s, n) => { const t = flat(s); if (t.length <= n) return t; const c = t.slice(0, n), i = c.lastIndexOf(' '); return (i > n / 2 ? c.slice(0, i) : c).replace(/[\s,;:·–-]+$/, '') + '…'; }; // ยาวเกิน = ตัดที่ช่องว่าง ไม่ตัดกลางคำ
+const headOf = t => upTo(plain(/^\s{0,3}#{1,3}\s+(.+)$/m.exec(String(t).slice(0, 600))?.[1] || ''), 90);
 export function opening(t, n = 280) { // บรรทัดเปิดให้เห็นในเธรด (ไม่ซ้ำชื่อเรื่อง)
-  const s = flat(plain(String(t).slice(0, 4000).replace(/^\s{0,3}#{1,6}\s+.*$/gm, ' ')));
-  return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…';
+  return upTo(plain(String(t).slice(0, 4000).replace(/^\s{0,3}#{1,6}\s+.*$/gm, ' ')), n);
 }
 const fileFor = (kind, n) => kind === 'chapter' ? `chapter-${String(n).padStart(2, '0')}.md` : kind === 'translation' ? 'translation.md' : kind === 'report' ? 'report.md' : 'text.md';
 // งานที่ยาวพอจะอ่านเป็นฉบับ: { work (ป้ายเล็ก ๆ ของงาน), file (ตัวเต็ม) } · สั้นกว่านั้น = null แสดงทั้งข้อความในเธรดได้เลย
 export function asWork(text, { title, summary, kind = 'report', n = null, min = LONG } = {}) {
   const body = String(text || ''); if (body.length < min) return null;
   const name = fileFor(kind, n), content = body.slice(0, WORK_MAX);
-  return { work: { kind, ...(n ? { n } : {}), title: flat(plain(title || ''), 90) || headOf(body) || opening(body, 70), summary: flat(summary, 500) || opening(body), chars: content.length, name }, file: { name, content, cut: body.length > WORK_MAX } };
+  return { work: { kind, ...(n ? { n } : {}), title: upTo(plain(title || ''), 90) || headOf(body) || opening(body, 70), summary: upTo(summary, 500) || opening(body), chars: content.length, name }, file: { name, content, cut: body.length > WORK_MAX } };
 }
 export const workOf = i => { const w = typeof i?.work === 'string' ? parse(i.work, null) : null; return w && typeof w === 'object' && w.name ? { kind: w.kind, n: w.n ?? null, title: w.title, summary: w.summary, chars: w.chars, name: w.name, parts: w.parts, done: w.done } : null; };
 export const sourceOf = t => { const o = parse(t?.source, null); return o && typeof o === 'object' ? o : {}; };
@@ -81,7 +81,7 @@ How to answer
 - When the request is to change a chapter that exists, write that whole chapter again with the change in it.
 - When it is for something else (ideas, an outline, character sheets, a short text, an answer), write that instead.
 - Write scenes, not reports of scenes: action, dialogue, the senses, what people think and hide. Stay in the moment for the parts that matter instead of hurrying to the next event. Give each person their own way of speaking. Be concrete, avoid stock phrases, and do not close with a lesson or a recap: stop where the reader wants the next chapter.
-- Write in the language of the story so far; for a first text, in the language of the request. In Thai, write the way a Thai novelist does, not like a translation.
+- Write in the language of the story so far; for a first text, in the language of the request. Keep to that language in every word; a foreign word only where someone in the story would really say it. In Thai, write the way a Thai novelist does, not like a translation.
 After the work add these two blocks and nothing else. The notes are your only memory of the details: write them completely each time, under 3,000 characters, in the language of the story, keeping every fact that still matters.
 \`\`\`notes
 Characters: name, age, look, way of speaking, what they want, what they call each other
@@ -174,7 +174,7 @@ async function deliver(env, d, u, x, text, meta, raw = '') {
 export async function writeRun(env, d, u, x) {
   const live = x.task_id ? { task_id: x.task_id, user_id: u.id, dex_id: d.id } : null;
   await ensureRules(env); await stage(env, live, 'think');
-  const story = await storyOf(env, u.id, d.id), base = { ...runBase(d, u, x), onText: mainTicker(env, live) };
+  const story = await storyOf(env, u.id, d.id), base = { ...runBase(d, u, x), onText: mainTicker(env, live), onMend: () => stage(env, live, 'check') };
   return d.role === 'writer' ? writeStory(env, d, u, x, base, story) : d.role === 'character' ? talk(env, d, u, x, base, story) : translate(env, d, u, x, base, story, live);
 }
 
@@ -221,7 +221,7 @@ async function translate(env, d, u, x, base, story, live) {
     if (many) cost += spent; else cost = spent;
     if (!text) { if (many && task) await env.DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(spent, task).run(); if (await halted(env, x)) return { status: 'gone', cost: 0 }; return { status: 'failed', error: many ? `Part ${i + 1} of ${parts.length} failed: ${r.status === 'ok' ? REFUSED : r.status} The parts before it are saved; press Continue to go on from there.` : r.status === 'ok' ? REFUSED : r.status, cost: many ? 0 : cost, keep: many }; }
     const o = infoOf(r.text), notes = noteBlock(r.text); stuck ||= new RegExp(STUCK.source).test(r.text);
-    title ||= flat(o?.title, 90); summary ||= flat(o?.summary, 500);
+    title ||= upTo(o?.title, 90); summary ||= upTo(o?.summary, 500);
     if (notes && await saveStory(env, u.id, d.id, story, { ...story, notes, by: task || 0 })) story = await storyOf(env, u.id, d.id);
     out += (out ? parts[i - 1].sep || '\n\n' : '') + text;
     if (many && task) { // ท่อนนี้เสร็จ: เก็บทันที + ต่อเวลาของงาน

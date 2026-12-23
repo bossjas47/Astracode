@@ -16,7 +16,8 @@ import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileNam
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
 import { chat, NO_ANSWER, NO_ROOM } from './ai.js';
-import { getSetting, siteUrl } from './billing.js';
+import { mend } from './mend.js';
+import { getSetting, getSettings, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
 import { budgetWatch, dexCosts, nextDay, pruneAlerts, spentToday } from './dexcost.js';
 export { spentToday };
@@ -160,7 +161,7 @@ const splitNow = n => `Your instructions ask for sub-agents. Kyber can run up to
 \`\`\``;
 // งานที่ผู้ใช้สั่ง (ไม่ใช่รอบเฝ้า) อาจเป็นสิ่งที่ต้องอ่าน: ให้เขียนเต็มก่อน แล้วใส่สรุปในบล็อก · เดิมสั่งแค่ "สรุป 2-4 ประโยค" รายงานทั้งฉบับจึงเหลือย่อหน้าเดียว
 const howTo = (d, task) => !task ? 'Use the connected apps and web search as needed, and verify before you report. Finish with a short plain summary (2 to 4 sentences) of what you checked or did, then a fenced block exactly in this form:'
-  : d.role === 'research' ? `Research this properly: several short web searches, open the pages that matter, prefer original sources and compare them. Your reply is the full report the user will read: the answer first, then sections with headings and line breaks; dates, numbers and who said what; the source linked right after each claim as [name](url); where sources disagree and what could not be confirmed; the list of sources at the end. Kyber saves it whole. A quick question needs only a short answer with its source. After the report, a fenced block exactly in this form ("title" and "summary" describe the report):`
+  : d.role === 'research' ? `Research this properly: several short web searches, open the pages that matter, prefer original sources and compare them. Your reply is the full report the user will read: the answer first, then sections with headings and line breaks; dates, numbers and who said what; the source linked right after each claim as [name](url); where sources disagree and what could not be confirmed; the list of sources at the end. Kyber saves it whole. A quick question needs only a short answer with its source. The report itself reaches the user, so a card is only for something they must decide or do now, never for what the report already says. After the report, a fenced block exactly in this form ("title" and "summary" describe the report):`
   : `Use the connected apps and web search as needed, and verify before you report. When the task asks for something to read (a report, an article, a plan, a translation, a list), write it in full with headings and line breaks: Kyber saves it whole for the user, and "title" and "summary" in the block describe it. Otherwise finish with a short plain summary (2 to 4 sentences) of what you checked or did, and leave those two out. Then a fenced block exactly in this form:`;
 export const PROMPT = (d, x) => isWriter(d) ? WRITE_PROMPT(d, x) : agentPrompt(d, x);
 const agentPrompt = (d, { evidence, open, text, item, team = [], job, prior, lead, machine, page, siteApis, dexApis, subs, subOk, assembled, source }) => `[OpenDex · ${d.name} · ${new Date(Date.now() + BKK).toISOString().slice(0, 16).replace('T', ' ')}]
@@ -201,7 +202,7 @@ export function parseReply(text) {
   const edits = (Array.isArray(o.edits) ? o.edits : []).filter(e => e && typeof e.find === 'string' && e.find && typeof e.replace === 'string' && e.find.length <= 20000 && e.replace.length <= 20000).slice(0, 20).map(e => ({ find: e.find, replace: e.replace }));
   const subagents = (Array.isArray(o.subagents) ? o.subagents : []).map(s => typeof s === 'string' ? { task: clip(s, 1500), slot: null, file: null } : { task: clip(s?.task, 1500), slot: slotKey(s?.slot) || null, file: fileName(s?.file) || null }).filter(s => s.task).slice(0, SUB_MAX);
   const connect = typeof o.connect?.about === 'string' ? { name: clip(o.connect.name, 60), docs: clip(o.connect.docs, 2048), about: clip(o.connect.about, 2000) } : null;
-  return { connect, cards, handoff: h, plan, title: clip(o.title, 80), approvals, actions, summary, full, brief: clip(o.summary, 800), computer, edits, subagents, contract: keepLines(typeof o.contract === 'string' ? o.contract : o.contract ? JSON.stringify(o.contract) : '', 3000), fixes: parseFixes(o) };
+  return { connect, cards, handoff: h, plan, title: clip(o.title, 200), approvals, actions, summary, full, brief: clip(o.summary, 800), computer, edits, subagents, contract: keepLines(typeof o.contract === 'string' ? o.contract : o.contract ? JSON.stringify(o.contract) : '', 3000), fixes: parseFixes(o) };
 }
 export async function askModel(env, d, u, extra, draft = null) {
   let compiled = draft;
@@ -270,6 +271,9 @@ export async function askModel(env, d, u, extra, draft = null) {
       const j = await res.json().catch(() => ({})); if (j.src) image = j.src; else imageErr = clip(j.error || 'HTTP ' + res.status, 200);
     } catch (e) { imageErr = clip(e.message || String(e), 200); }
   }
+  // คำต่างภาษาที่หลุดมาในเนื้อความ: งานเขียนตรวจทุกโมเดล งานอื่นตรวจเฉพาะโมเดล Uncen (ตระกูลที่หลุดบ่อย)
+  if (status === 'ok' && text) { const w = extra.write || {}, own = d.role === 'translator' && !w.source ? '' : extra.text; // แปลในข้อความเดียว: ต้นฉบับอยู่ในนั้นด้วย คำต้นฉบับที่ค้างยังเป็นคำหลุด
+    text = await mend(env, u, text, { ref, model: +model || 0, all: isWriter(d), onStart: extra.onMend, fiction: d.role === 'writer' || d.role === 'character', speech: d.role === 'character', glossary: d.role === 'translator', mine: [d.goal, d.custom, own, d.role === 'writer' && w.source?.text, ...(w.refs || []).map(r => r.text), ...(w.hist || []).filter(m => m.role === 'user').map(m => m.content)].filter(Boolean).join('\n') }); }
   const cost = await refCost(env, u.id, t0, ref); // เฉพาะรอบนี้ ไม่รวมแชตอื่นที่ผู้ใช้ใช้พร้อมกัน
   return { status, text, cid, cost, image, imageErr, denied: compiled?.denied || [] };
 }
@@ -499,7 +503,7 @@ async function think(env, d, u, x) {
 }
 async function makePlan(env, d, u, p, x) {
   const team = await teamOf(env, u.id, 0), now = Date.now();
-  const job = await env.DB.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,?,?,?,'planned',?) RETURNING *").bind(u.id, d.id, x.thread, p.title || clip(x.text, 80) || 'Team job', clip(x.text, 2000), Math.max(1, d.budget), now).first();
+  const job = await env.DB.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,?,?,?,'planned',?) RETURNING *").bind(u.id, d.id, x.thread, clip(p.title, 80) || clip(x.text, 80) || 'Team job', clip(x.text, 2000), Math.max(1, d.budget), now).first();
   for (const s of p.plan) {
     const who = byName(team.filter(t => t.active && t.id !== d.id), s.to) || d;
     await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at) VALUES (?,?,'task',?,?,'planned',?,?,?,?,?)").bind(who.id, u.id, short(s.task, 120), s.task, job.id, d.id, x.thread, s.est, now).run();
@@ -951,10 +955,12 @@ export async function started(env, u, id, talk = false) {
   return json({ ok: true, task_id: id, status: (t.status === 'queued' && t.hold_until > Date.now()) || (t.status === 'stopped' && /cap/i.test(t.report || '')) ? 'budget' : t.status, report: t.report });
 }
 
-// โมเดล Uncen ที่แนะนำสำหรับงานเขียน (แอดมินตั้งในหลังบ้าน) เฉพาะเมื่อแพลนของผู้ใช้มีตัวนั้น · ผู้ใช้เลือกตัวอื่นได้เสมอ
-async function uncenModel(env, plan) {
-  const id = +(await getSetting(env, 'dex_uncen_model').catch(() => 0)), ids = plan?._planIds || [plan?.id ?? 0]; if (!(id > 0)) return null;
-  return (await env.DB.prepare(`SELECT id FROM models WHERE id=? AND active=1 AND id IN (SELECT model_id FROM plan_models WHERE plan_id IN (${ids.map(() => '?')}))`).bind(id, ...ids).first().catch(() => null))?.id || null;
+// โมเดล Uncen ที่แนะนำ (แอดมินตั้งในหลังบ้าน) เฉพาะเมื่อแพลนของผู้ใช้มีตัวนั้น · ผู้ใช้เลือกตัวอื่นได้เสมอ
+// งานยาว (เขียน แปล ค้นคว้า) กับตัวละครตั้งแยกกัน: คำตอบสั้น ๆ หลายครั้งต่อชั่วโมงเหมาะกับตัวที่เร็วและคิดตามจริง ไม่ตั้ง = ใช้ตัวเดียวกัน
+async function uncenModels(env, plan) {
+  const s = await getSettings(env, ['dex_uncen_model', 'dex_uncen_talk']).catch(() => ({})), want = [+s.dex_uncen_model || 0, +s.dex_uncen_talk || 0], ids = plan?._planIds || [plan?.id ?? 0]; if (!want[0] && !want[1]) return { uncen_model: null, uncen_talk: null };
+  const ok = new Set((await env.DB.prepare(`SELECT id FROM models WHERE id IN (?,?) AND active=1 AND id IN (SELECT model_id FROM plan_models WHERE plan_id IN (${ids.map(() => '?')}))`).bind(...want, ...ids).all().catch(() => ({ results: [] }))).results.map(r => r.id)), [long, talk] = want.map(id => ok.has(id) ? id : null);
+  return { uncen_model: long ?? talk, uncen_talk: talk ?? long };
 }
 const HELLO = { lead: () => 'Hi. Give me a bigger request and I will plan it with the team.', character: () => "I'm ready. Say something and I'll answer in character.",
   writer: d => `Hi. I'm ${d.name}. Tell me the idea, the people and the tone. I write one chapter at a time and keep notes on the story, which you can read and change.`,
@@ -978,12 +984,12 @@ export async function dexApi(req, env, u, path, M) {
       (async () => (await DB.prepare('SELECT name FROM mcp_servers WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 25').bind(u.id).all().catch(() => ({ results: [] }))).results.map(c => c.name.replace(/ · .*/, '')))(),
       (async () => (await DB.prepare("SELECT slug, title FROM sites WHERE user_id=? AND status='live' ORDER BY id LIMIT 20").bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => ({ title: s.title, url: `${siteUrl(env)}/s/${s.slug}/` })))(),
       usageStatus(env, u, plan).catch(() => null), (async () => (await DB.prepare('SELECT COALESCE(SUM(cost),0) s, COUNT(*) n FROM dex_items WHERE user_id=? AND created_at>?').bind(u.id, now - 7 * 864e5).first()))(),
-      (async () => !!(await DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first())?.g)(), uncenModel(env, plan)]);
+      (async () => !!(await DB.prepare('SELECT gh_token IS NOT NULL g FROM users WHERE id=?').bind(u.id).first())?.g)(), uncenModels(env, plan)]);
     mark();
     const waiting = new Set([...approvals.map(a => a.dex_id), ...jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')).map(j => j.lead_id)]);
     const working = new Set(tasks.filter(t => t.status === 'working' || (t.status === 'queued' && !(t.hold_until > now))).map(t => t.dex_id));
     const dexes = await Promise.all(rows.map(d => view(env, d, waiting, working))); mark();
-    const res = json({ allowed: true, github, uncen_model: uncen, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes, items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
+    const res = json({ allowed: true, github, ...uncen, step_max: STEP_MAX, max: DEX_MAX, hops: JOB_HOPS, rules: RULES, roles: Object.keys(ROLES), dexes, items: items.map(cardOut), approvals, tasks, jobs, log, connectors: conns, sites,
       usage: { plan_pct: us?.pctWeek ?? null, reset: us?.resetWeek || null, week: Math.round(week.s * 100) / 100 } });
     res.headers.set('server-timing', ['setup', 'sync', 'stale', 'approvals', 'jobs', 'reads', 'views'].map((k, i) => `${k};dur=${(T[i + 1] ?? T[i]) - T[i]}`).join(', '));
     return res;

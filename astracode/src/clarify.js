@@ -43,16 +43,19 @@ export function clarifyUser(kind, text, files) {
   return `Agent: ${KINDS[kind] || KINDS.agent}\n${list.length ? `Files in the project: ${list.join(', ')}\n` : ''}\nTask:\n${String(text).slice(0, 4000)}`;
 }
 
+// โมเดลประหยัดสำหรับงานเล็กของระบบ (ถามกลับก่อนเริ่มงาน, แก้คำต่างภาษาที่หลุดใน mend.js): ตัวที่แอดมินตั้ง → DeepSeek 4.1 Flash → ตัวคูณต่ำสุดของแพลน
+export async function smallModel(env, plan) {
+  const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'clarify_model'));
+  const pick = ms.find(x => x.id === set) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
+  return pick ? env.DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first() : null;
+}
 export async function clarifyApi(req, env, u) {
   const b = await req.json().catch(() => ({})), text = String(b.text || '').trim(), kind = KINDS[b.kind] ? b.kind : 'agent';
   if (skipClarify(text) || (await getSetting(env, 'clarify_on')) === '0') return json({ questions: [] });
   const plan = await planOf(env, u), st = await usageStatus(env, u, plan);
   if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ questions: [] }); // ลิมิตเต็ม: ไม่ถาม ให้ endpoint ของงานจริงตอบเรื่องลิมิตเอง
   if (await limited(env, 'clarify:' + u.id, 40, 3600e3)) return json({ questions: [] });
-  const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'clarify_model'));
-  const pick = ms.find(x => x.id === set) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
-  if (!pick) return json({ questions: [] });
-  const m = await env.DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first(); if (!m) return json({ questions: [] });
+  const m = await smallModel(env, plan); if (!m) return json({ questions: [] });
   let files = [];
   if (kind === 'agent' && +b.project_id) files = (await env.DB.prepare('SELECT f.path FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.project_id=? AND p.user_id=? ORDER BY f.path LIMIT 60').bind(+b.project_id, u.id).all().catch(() => ({ results: [] }))).results.map(r => r.path);
   let out = '', us = null;

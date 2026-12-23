@@ -41,6 +41,7 @@ test('text helpers: blocks for the system are removed, paragraphs stay, a long s
   assert.equal(asWork('short'), null);
   const w = asWork(para('Report', 20), { title: '**The harbour**', summary: 'Who was there.' });
   assert.deepEqual([w.work.title, w.work.summary, w.work.name, w.file.content], ['The harbour', 'Who was there.', 'report.md', para('Report', 20)]);
+  const long = asWork(para('Report', 20), { title: 'ขบวนการหลอกโอนเงินข้ามชาติในเอเชียตะวันออกเฉียงใต้: โครงสร้าง การค้ามนุษย์ และการฟอกเงินข้ามพรมแดน', summary: 'word '.repeat(200) }).work; assert.equal(long.title, 'ขบวนการหลอกโอนเงินข้ามชาติในเอเชียตะวันออกเฉียงใต้: โครงสร้าง การค้ามนุษย์…', 'a long title ends at a word'); assert.match(long.summary, /word…$/);
 });
 
 test('a long report from any Dex is kept whole: every paragraph in a file, a short label in the thread and in the lists', async tt => {
@@ -231,9 +232,25 @@ test('limits, secrets and who may do what', async tt => {
   const stranger = await t.user(); db.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, stranger.id);
   for (const [p, o] of [[`/${w}/story`, {}], [`/${w}/story.md`, {}], [`/${w}/story`, { method: 'PUT', body: { notes: 'x' } }], [`/${w}/run`, { method: 'POST', body: { chapters: 1 } }]]) assert.equal((await t.json('/api/dex' + p, { cookie: stranger.cookie, ...o })).status, 404, p);
   // โมเดล Uncen ที่แอดมินแนะนำ: เห็นเมื่อแพลนมีตัวนั้น
-  assert.equal((await j('')).data.uncen_model, null); db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('dex_uncen_model',?)").run(String(m.id)); t.env.DB.cfgAt = 0;
-  assert.ok([m.id, null].includes((await j('')).data.uncen_model));
+  const rec = async () => { const { uncen_model, uncen_talk } = (await j('')).data; return [uncen_model, uncen_talk]; }, set = (k, v) => db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, String(v)), quick = addModel(t.DB, { name: 'Quick Uncen', base_url: 'http://127.0.0.1:9' });
+  assert.deepEqual(await rec(), [null, null]); set('dex_uncen_model', m.id); assert.deepEqual(await rec(), [m.id, m.id], 'the character uses the same model until it has its own');
+  set('dex_uncen_talk', quick.id); assert.deepEqual(await rec(), [m.id, m.id], 'not in the plan: not offered'); db.prepare('INSERT INTO plan_models (plan_id, model_id) VALUES (?,?)').run(plan.id, quick.id); assert.deepEqual(await rec(), [m.id, quick.id]);
   assert.deepEqual(db.prepare("SELECT kind,title,status FROM dex_items WHERE user_id=? AND kind='task'").all(u.id), []);
+});
+
+test('a foreign word that slips into a chapter, its notes or a report is put right before the reader sees it', async tt => {
+  const line = 'ฝนตกหนักจนมองไม่เห็นท่าเรือ มารายืนอยู่ใต้ชายคาแล้วฟังเสียงคลื่นอยู่นาน ', body = line.repeat(20), asked = [], bad = '清楚';
+  const { j, make, file, seen, db, m } = await setup(tt, (text, n, sys) => {
+    if (sys.startsWith('Each string is a piece of a text')) { asked.push(JSON.parse(text)); return JSON.stringify(JSON.parse(text).map(x => x.replace(bad, 'ชัด'))); }
+    return text.includes('```notes') ? `# ฝน\n\n${body}\n\nเธอฟังไม่${bad}\n` + NOTES(`มารา 34 หูฟังไม่${bad}`) + DEX({ chapter: 1, title: 'ฝน', summary: 'มารารอเรือ' }) : `# รายงาน\n\n${body}\n\nเสียงไม่${bad}\n` + DEX({ cards: [], title: 'รายงาน', summary: 'สั้น' });
+  });
+  const w = await make({ name: 'Iris', role: 'writer' }), a = (await j(`/${w}/run`, 'POST', { text: 'เริ่มเรื่อง' })).data; assert.equal(a.status, 'done');
+  assert.equal(await file(a.task_id, 'chapter-01.md'), `# ฝน\n\n${body.trim()}\n\nเธอฟังไม่ชัด`); assert.equal((await j(`/${w}/story`)).data.notes, 'มารา 34 หูฟังไม่ชัด'); assert.equal(asked.length, 1); assert.equal(asked[0].length, 2);
+  assert.match(db.prepare('SELECT trace FROM dex_lanes WHERE task_id=? AND idx=-1').get(a.task_id).trace, /"think".*"check".*"done"/, 'the page can say that the words are being checked');
+  const cost = db.prepare('SELECT cost FROM dex_items WHERE id=?').get(a.task_id).cost, used = db.prepare('SELECT SUM(units) s, COUNT(*) n, COUNT(DISTINCT ref) r FROM usage').get(); assert.deepEqual([used.n, used.r], [2, 1]); assert.ok(Math.abs(cost - used.s) < 1e-9, 'the task shows what the run really cost');
+  // งานอื่น: ตรวจเฉพาะโมเดล Uncen
+  const r = await make({ name: 'Radium', role: 'research' }), b = (await j(`/${r}/run`, 'POST', { text: 'เขียนรายงาน' })).data; assert.match(await file(b.task_id, 'report.md'), /เสียงไม่ชัด$/); assert.equal(asked.length, 2);
+  db.prepare("UPDATE models SET name='GLM', cats=NULL WHERE id=?").run(m.id); const c = (await j(`/${r}/run`, 'POST', { text: 'เขียนอีกฉบับ' })).data; assert.match(await file(c.task_id, 'report.md'), /เสียงไม่清楚$/); assert.equal(asked.length, 2); assert.ok(seen.length >= 5);
 });
 
 test('notifications: writing work and every Dex on an Uncen model say only that it is ready, a character sends none', async tt => {
