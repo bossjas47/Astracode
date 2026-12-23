@@ -92,14 +92,15 @@ const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map
 const isList = l => /^\s*([-*+]|\d+[.)])\s+/.test(l);
 function blocks(text) {
   const L = esc(text).split('\n'); let out = '', i = 0;
+  const half = k => k >= L.length - 2 && /^\s*\|\s+[^|]+\|/.test(L[k]) && /^\s*\|?[\s:|-]*$/.test(L[k + 1] || ''); // หัวตารางที่ AI ยังพิมพ์ไม่จบ: วาดเป็นตารางเลย ไม่โชว์ | ดิบ
   while (i < L.length) {
     const l = L[i]; let m;
     if (!l.trim()) { i++; continue; }
     if ((m = l.match(/^(#{1,4})\s+(.*)/))) { out += `<div class="h h${m[1].length}">${inline(m[2])}</div>`; i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out += '<hr>'; i++; continue; }
-    if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}/.test(L[i + 1] || '')) {
+    if (half(i) || (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}/.test(L[i + 1] || ''))) {
       const head = cells(l); i += 2; const rows = [];
-      while (i < L.length && /^\s*\|.*\|\s*$/.test(L[i])) rows.push(cells(L[i++]));
+      while (i < L.length && /^\s*\|/.test(L[i])) { const r = cells(L[i++]); if (r.length > 1 || r[0]) rows.push(r.concat(Array(Math.max(0, head.length - r.length)).fill(''))); }
       out += `<div class="tw"><table><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
       continue;
     }
@@ -115,7 +116,7 @@ function blocks(text) {
       out += ol ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`; continue;
     }
     const p = [];
-    while (i < L.length && L[i].trim() && !/^(#{1,4}\s|&gt;)/.test(L[i]) && !isList(L[i]) && !/^\s*\|.*\|\s*$/.test(L[i])) p.push(inline(L[i++]));
+    while (i < L.length && L[i].trim() && !/^(#{1,4}\s|&gt;)/.test(L[i]) && !isList(L[i]) && !/^\s*\|.*\|\s*$/.test(L[i]) && !half(i)) p.push(inline(L[i++]));
     if (!p.length) p.push(inline(L[i++]));
     out += `<p>${p.join('<br>')}</p>`;
   }
