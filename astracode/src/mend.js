@@ -2,8 +2,8 @@
 // ฉบับที่สะอาดไม่เรียกโมเดลเลย · คำที่ตั้งใจใช้ไม่แตะ: อยู่ในวงเล็บหรือเครื่องหมายคำพูดทั้งคำ, ผู้ใช้เขียนมาเอง, ตัวละครที่พูดภาษานั้น, โค้ดและลิงก์
 // แก้ไม่ได้ หรือฉบับแก้ต่างจากเดิมเกินคำที่หลุด = ใช้ของเดิม งานไม่ล้มเพราะขั้นนี้
 import { isUncen, pickBucket, planOf } from './core.js';
-import { callModel, fallbackFor, logUsage, modelDown } from './ai.js';
-import { smallModel } from './clarify.js';
+import { fallbackFor, logUsage } from './ai.js';
+import { askSmall, smallModel } from './clarify.js';
 import { parseArr } from './translate.js';
 
 const SCRIPTS = '\\u0400-\\u052f\\u0590-\\u06ff\\u0900-\\u0dff\\u0e80-\\u109f\\u1780-\\u17ff\\u3040-\\u30ff\\u3130-\\u318f\\u3400-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff', THAI = '\\u0e01-\\u0e5b';
@@ -62,13 +62,11 @@ export async function mend(env, u, text, { ref = null, model = 0, all = false, o
     const list = pieces(text, slips(text, o)); if (!list.length) return text;
     const own = model > 0 ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(model).first() : null; if (!all && !isUncen(own)) return text;
     let plan = await planOf(env, u), m = await smallModel(env, plan), left = list; if (!m) return text;
-    if (await modelDown(env, m.id)) m = await fallbackFor(env, m) || m;
     await onStart?.();
     for (let hop = 0; m && left.length && hop < (o.speech ? 1 : 2); hop++) {
-      const olds = left.map(p => text.slice(p.a, p.b)), bill = plan._subs?.length ? await pickBucket(env, u, plan, m.id) : plan; let out = '', us = null;
-      try { for await (const e of callModel(env, m, [{ role: 'user', content: JSON.stringify(olds) }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, system: MEND, maxTokens: 6000, userId: u.id, signal: AbortSignal.timeout(o.speech ? 25e3 : 45e3) })) { if (e.t) out += e.t; if (e.usage) us = e.usage; } } catch { /* ตัวนี้ตอบไม่ได้: ลองตัวถัดไป */ }
-      if (us) await logUsage(env, u.id, m, us, { plan: bill, ref, src: 'chat' }).catch(() => {});
-      parseArr(out.replace(/<think>[\s\S]*?<\/think>/g, ''), olds.length)?.forEach((x, k) => {
+      const olds = left.map(p => text.slice(p.a, p.b)), r = await askSmall(env, u, m, JSON.stringify(olds), { system: MEND, maxTokens: 6000, ms: o.speech ? 25e3 : 45e3 }); m = r.m;
+      if (r.us) await logUsage(env, u.id, m, r.us, { plan: plan._subs?.length ? await pickBucket(env, u, plan, m.id) : plan, ref, src: 'chat' }).catch(() => {});
+      parseArr(r.out.replace(/<think>[\s\S]*?<\/think>/g, ''), olds.length)?.forEach((x, k) => {
         const p = left[k], old = olds[k], next = /^\s*/.exec(old)[0] + x.trim() + /\s*$/.exec(old)[0], rest = []; let at = p.a; for (const s of p.spots) { rest.push(text.slice(at, s.i)); at = s.j; } rest.push(text.slice(at, p.b));
         if (next === old || fits(old, next, rest)) p.now = next;
       });

@@ -700,6 +700,7 @@ test('healable: 429 and timeouts skip same-model retries when a fallback exists;
   assert.equal(healable('no response from the model within 180 s', {}), true);
   assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }), true);
   assert.equal(healable('upstream 413: too large', {}), false);
+  const gate = 'upstream 503: {"type":"error","error":{"type":"service_unavailable","message":"The gateway received an invalid response from its backend. Please try again shortly.","code":"bad_gateway"}}'; assert.equal(healable(gate, { fallback_id: 54 }), false); assert.equal(healable(gate, {}), true);
   assert.equal(healable('upstream 503: down', { fallback_id: 54 }), true); assert.equal(healable('upstream 503: down', { fallback_id: 54 }, true), false); assert.equal(healable('upstream 502: bad gateway', { fallback_id: 54 }, true), true);
 });
 

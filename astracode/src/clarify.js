@@ -2,8 +2,8 @@
 // งานพวกนี้ทำต่อเองตอนผู้ใช้ไม่อยู่และถามกลางทางไม่ได้ ถ้าโจทย์ขาดตัวเลือกที่เปลี่ยนผลงานมาก ให้ถามสั้น ๆ แบบกดเลือกก่อนเริ่ม
 // โมเดลถูกตอบ JSON · พังหรือช้าเกิน = ไม่ถาม (หน้าเว็บเริ่มงานต่อเลย ไม่ขวางผู้ใช้)
 import { allowedModels, json, limited, planOf, usageStatus } from './core.js';
-import { callModel, logUsage } from './ai.js';
-import { getSetting } from './billing.js';
+import { callModel, fallbackFor, logUsage, modelDown } from './ai.js';
+import { event, getSetting } from './billing.js';
 
 export const CLARIFY_MARK = '[คำตอบก่อนเริ่มงาน]';
 const KINDS = { agent: 'a background coding agent that edits the files of a web project', research: 'a background research agent that searches the web and writes a report', dex: 'a background AI teammate (a "Dex") that works on the task alone' };
@@ -49,6 +49,19 @@ export async function smallModel(env, plan) {
   const pick = ms.find(x => x.id === set) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
   return pick ? env.DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first() : null;
 }
+// ถามโมเดลประหยัดหนึ่งครั้งภายใน ms · ช่องของมันล่มอยู่หรือล่มตอนถาม = ถามตัวสำรองต่อในเวลาที่เหลือ (เดิมรอจนหมดเวลาแล้วไม่ได้อะไร) และจดไว้ให้ตัวตัดวงจรเห็น ครั้งต่อไปไม่ต้องรอ · m ที่คืน = ตัวที่ตอบ
+export async function askSmall(env, u, m, content, { system, maxTokens, ms }) {
+  const end = Date.now() + ms; if (await modelDown(env, m.id)) m = await fallbackFor(env, m) || m;
+  for (let hop = 0; ; hop++) {
+    let out = '', us = null;
+    try { for await (const e of callModel(env, m, [{ role: 'user', content }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(Math.max(1, end - Date.now())) })) { if (e.t) out += e.t; if (e.usage) us = e.usage; } }
+    catch (e) {
+      const down = !out.trim() && /^upstream (429|5\d\d)\b/.test(e.message); if (down) await event(env, 'error', m.id, 'helper: ' + e.message.slice(0, 200)).catch(() => {});
+      const next = down && !hop && end - Date.now() > 3000 ? await fallbackFor(env, m).catch(() => null) : null; if (next) { m = next; continue; }
+    }
+    return { out, us, m };
+  }
+}
 export async function clarifyApi(req, env, u) {
   const b = await req.json().catch(() => ({})), text = String(b.text || '').trim(), kind = KINDS[b.kind] ? b.kind : 'agent';
   if (skipClarify(text) || (await getSetting(env, 'clarify_on')) === '0') return json({ questions: [] });
@@ -58,12 +71,9 @@ export async function clarifyApi(req, env, u) {
   const m = await smallModel(env, plan); if (!m) return json({ questions: [] });
   let files = [];
   if (kind === 'agent' && +b.project_id) files = (await env.DB.prepare('SELECT f.path FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.project_id=? AND p.user_id=? ORDER BY f.path LIMIT 60').bind(+b.project_id, u.id).all().catch(() => ({ results: [] }))).results.map(r => r.path);
-  let out = '', us = null;
-  try {
-    for await (const e of callModel(env, m, [{ role: 'user', content: clarifyUser(kind, text, files) }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, maxTokens: 600, userId: u.id, signal: AbortSignal.timeout(14e3), system: CLARIFY_SYS })) { if (e.t) out += e.t; if (e.usage) us = e.usage; }
-  } catch { return json({ questions: [] }); }
-  finally { if (us) await logUsage(env, u.id, m, us, { plan }).catch(() => {}); }
-  return json({ questions: parseQuestions(out) });
+  const r = await askSmall(env, u, m, clarifyUser(kind, text, files), { system: CLARIFY_SYS, maxTokens: 600, ms: 14e3 });
+  if (r.us) await logUsage(env, u.id, r.m, r.us, { plan }).catch(() => {});
+  return json({ questions: parseQuestions(r.out) });
 }
 
 // ใช้ได้ทั้งหน้าเว็บและเทสต์: รวมคำตอบเป็นข้อความต่อท้ายคำสั่งงาน
