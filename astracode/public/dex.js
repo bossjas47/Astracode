@@ -952,7 +952,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- Create ----------
-  const skel = '<span class="skel" role="status"><i></i><i></i><i></i><small>Loading…</small></span>';
+  const skel = '<span class="skel" role="status"><i></i><i></i><i></i><small>' + L4('กำลังโหลด…', 'Loading…') + '</small></span>';
   const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
   const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
@@ -2156,6 +2156,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
   dlg().addEventListener('close', clearItem);
+  if (D.dexes.length) { loading = true; render(); } // วาดจากข้อมูลที่มีแล้วทันที เธรดค่อยเติม (เดิมเห็นกรอบว่างจนทุกคำขอกลับมา)
   load(false, true).then(() => {
     $w('#taskTarget')?.scrollIntoView({ block: 'center' });
   });

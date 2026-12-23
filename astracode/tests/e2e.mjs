@@ -838,6 +838,14 @@ const FLOWS = [
     const now = await pg.innerText(); slow = 0; await page.waitForTimeout(2600); await page.locator('#dx [data-act="tab:Tasks"]').click(); await page.waitForTimeout(400); const held = await pg.innerText(); const n = calls.filter(c => c.p === '/api/dex').length; await page.waitForTimeout(4200);
     return [!errs.length || errs.join(' | '), /Schedule/.test(now) && ms < 1000 || 'tab after ' + ms + ' ms: ' + now.slice(0, 80), /Waiting for budget/.test(held) || 'held: ' + held.slice(0, 200), calls.filter(c => c.p === '/api/dex').length - n <= 1 || 'keeps polling for a held task'];
   }],
+  ['bugs: OpenDex shows the team and the message box while the conversation is still on its way, and keeps what is typed meanwhile', async () => {
+    const dx = (id, name, role) => ({ id, name, role, glyph: 'spark', color: '#b55031', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false });
+    const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [dx(1, 'Lead', 'lead'), dx(2, 'Coder', 'repo')], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
+    const { page, errs } = await open('/dex?id=2', { '/api/dex': D, '/api/dex/thread/2': { _wait: 3000, data: { msgs: [{ id: 1, dex_id: 2, who: 2, kind: 'report', body: 'The footer is fixed.', data: {}, at: Date.now() }], busy: false } } });
+    page.setDefaultTimeout(6000); const pg = page.locator('#dx #page'), box = page.locator('#dx #compose textarea'); await box.waitFor({ timeout: 2000 }).catch(() => {}); if (!await box.count()) return ['an empty frame: ' + (await page.locator('#dx .app').innerText()).slice(0, 80)];
+    const early = await pg.innerText(), side = await page.locator('#dx aside').innerText(), title = await page.locator('#dx #title').innerText(); await box.fill('Check the header too'); await pg.getByText('The footer is fixed.').waitFor();
+    return [!errs.length || errs.join(' | '), /Loading|กำลังโหลด/.test(early) || 'page: ' + early.slice(0, 80), /Lead[\s\S]*Coder/.test(side) || 'side: ' + side.slice(0, 120), /Coder/.test(title) || 'title: ' + title, await box.inputValue() === 'Check the header too' || 'typed text lost'];
+  }],
   ['OpenDex writing: a chapter opens whole in the reader, the next one is one press, the notes can be edited and a file goes with the message', async () => {
     const tale = '# The lamps\n\n' + Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the harbour.`).join('\n\n'), w = { kind: 'chapter', n: 1, title: 'The lamps', summary: 'Theo is back.', chars: tale.length, name: 'chapter-1.md' };
     const d = { id: 1, name: 'Iris', role: 'writer', glyph: 'feather', color: '#a54e6b', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false };
