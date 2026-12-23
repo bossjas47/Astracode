@@ -565,7 +565,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .v-isle>.v-plate{z-index:-1}
 :host(.v1) button:hover{color:inherit}
 /* เกาะซ้าย */
-:host(.v1) aside{display:flex;position:absolute;z-index:6;left:12px;top:12px;bottom:12px;width:264px;padding:0;border:0;background:none;overflow:visible;font-size:14.5px}
+:host(.v1) aside.v-isle{display:flex;position:absolute;border-radius:28px;z-index:6;left:12px;top:12px;bottom:12px;width:264px;padding:0;border:0;background:none;overflow:visible;font-size:14.5px}
 :host(.v1) .sidein{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:8px}
 :host(.v1) .shead{display:flex;align-items:center;gap:2px;height:44px;flex:none;margin-bottom:4px}
 :host(.v1) .shead a{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:9px;padding:0 4px;color:var(--v-ink);text-decoration:none;font-size:16px}
@@ -631,7 +631,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .actions>button:not(.pill,.chip,.primary,.small){background:none;padding:0 12px;color:var(--v-quiet)}
 :host(.v1) .primary,:host(.v1) .actions>.primary{background:var(--v-ink);color:var(--v-ground)}
 :host(.v1) .primary:hover{background:var(--v-ink);color:var(--v-ground)}
-:host(.v1) .chip.on,:host(.v1) .actions>.chip.on{background:var(--v-ink);color:var(--v-ground)}
+:host(.v1) .chip.on,:host(.v1) .actions>.chip.on,:host(.v1) .spendHead .pill.on{background:var(--v-ink);color:var(--v-ground)}
 :host(.v1) span.chip{min-height:0;line-height:26px;padding:0 11px;border-radius:13px;font-size:13.5px;font-weight:500}
 :host(.v1) .item{border-color:var(--v-line)}
 :host(.v1) .needs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
@@ -702,6 +702,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .look>div{max-width:none}
 :host(.v1) .choice,:host(.v1) .carousel button{border:0;border-radius:20px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line);padding:12px}
 /* แผ่นที่เปิดทับ */
+:host(.v1) .card.sched{margin-bottom:22px}
 :host(.v1) dialog::backdrop{background:var(--v-veil);backdrop-filter:none}
 :host(.v1) dialog{border-radius:28px;padding:20px 22px}
 :host(.v1) dialog h1{font-size:21px;line-height:1.4}
@@ -710,11 +711,12 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .intro{font-family:var(--v-sans)}
 :host(.v1) .intro a.primary{border-radius:24px;padding:13px 24px}
 @media(max-width:960px){
-:host(.v1) aside{display:flex;position:fixed;left:calc(var(--v-edge) + var(--v-sl));top:calc(var(--v-edge) + var(--v-st));bottom:calc(var(--v-edge) + var(--v-sb));width:min(84vw,320px);inset-inline-end:auto;translate:calc(-100% - 24px) 0;visibility:hidden;transition:translate .42s var(--v-spring),visibility .3s}
-:host(.v1) aside>.v-plate{--v-glass:var(--v-open);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
-:host(.v1) .drawer aside{translate:0 0;visibility:visible}
+:host(.v1) aside.v-isle{display:flex;position:fixed;left:calc(var(--v-edge) + var(--v-sl));top:calc(var(--v-edge) + var(--v-st));bottom:calc(var(--v-edge) + var(--v-sb));width:min(84vw,320px);inset-inline-end:auto;translate:calc(-100% - 24px) 0;visibility:hidden;transition:translate .42s var(--v-spring),visibility .3s}
+:host(.v1) aside>.v-plate{--v-glass:var(--v-sglass);--v-mist:var(--v-smist);--v-blur:28px}
+:host(.v1) .drawer aside.v-isle{translate:0 0;visibility:visible}
 :host(.v1) #shade{background:var(--v-veil);backdrop-filter:none;-webkit-backdrop-filter:none}
 :host(.v1) .phone{display:grid}
+:host(.v1) .spendHead h1{flex-basis:100%}
 :host(.v1) .wrap{margin:0;padding:calc(76px + var(--v-st)) 16px calc(110px + var(--v-sb))}
 :host(.v1) .talk #scroll .wrap{padding:calc(70px + var(--v-st)) 16px calc(116px + var(--v-sb))}
 :host(.v1) .start #scroll .wrap{padding:calc(56px + var(--v-st)) 12px calc(208px + var(--v-sb))}
@@ -1230,7 +1232,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const by = m.who;
     if (!by && m.kind === 'handoff') return '';
     const x = m.data || {};
-    if (!by) return `<div class="mine">${cur < 0 ? '<small>to ' + name(m.dex_id) + '</small>' : ''}${text(m.body)}${x.chars > m.body.length ? '…' : ''}${x.doc ? `<small>${esc(x.doc.name)} · ${chars(x.doc.chars)}</small>` : x.chars ? `<small>${chars(x.chars)}</small>` : ''}</div>`;
+    if (!by) return `<div class="mine">${cur < 0 ? '<small>' + L4('ถึง ', 'to ') + name(m.dex_id) + '</small>' : ''}${text(m.body)}${x.chars > m.body.length ? '…' : ''}${x.doc ? `<small>${esc(x.doc.name)} · ${chars(x.doc.chars)}</small>` : x.chars ? `<small>${chars(x.chars)}</small>` : ''}</div>`;
     if (m.kind === 'connect') return post(by, m.at, connectionCard(thread.connections?.find(a => a.id === x.spec_id)));
     if (m.kind === 'brief') return post(by, m.at, `<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">${esc(m.body)}</div>`);
     if (m.kind === 'plan') return post(by, m.at, planCard(D.jobs.find(j => j.id === x.job_id)) || '<small>Plan · ' + esc(m.body) + '</small>');
@@ -1329,20 +1331,21 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   // ---------- Spending ----------
   let costPeriod = 7;
   const baht = n => '฿' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dayTxt = day => new Date(day + 'T00:00:00Z').toLocaleDateString(L4('th-TH', 'en-GB'), { day: 'numeric', month: 'short', timeZone: 'UTC' });
   function costChart(days, dexes) {
-    const step = days.length === 7 ? 76 : 25, width = step * days.length;
+    const slim = days.length === 7 && innerWidth < 700, step = days.length === 7 ? slim ? Math.floor((innerWidth - 118) / 7) : 76 : 25, width = step * days.length; // มือถือ: 7 วันพอดีจอ ไม่ต้องเลื่อน
     const unit = Math.max(1, Math.ceil(Math.max(...days.map(d => d.total)) * 100 / 3)) / 100;
     const axis = [3, 2, 1].map(i => baht(unit * i)).join('<br>');
     const grid = [1, 2, 3].map(i => `<path stroke="var(--line)" d="M0 ${168 - i * 50}H${width}"/>`).join('');
     const bars = days.map(({ day, by, total }, i) => {
       const x = i * step, active = dexes.filter(d => by[d.id] > 0);
-      const label = [day, baht(total), ...active.map(d => d.name + ' ' + baht(by[d.id]))].join(' · ');
+      const label = [dayTxt(day), baht(total), ...active.map(d => d.name + ' ' + baht(by[d.id]))].join(' · ');
       let y = 168;
       const stack = active.map(d => {
         const h = by[d.id] * 50 / unit; y -= h;
         return `<rect x="${step * .18}" y="${y}" width="${step * .64}" height="${h}" fill="${barOf(d.color)}"/>`;
       }).join('');
-      return `<g transform="translate(${x} 0)" tabindex="0" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><rect class="hit" width="${step}" height="170"/>${stack}${step > 50 || i % 3 === 1 ? `<text x="${step / 2}" y="188" text-anchor="middle">${day.slice(5)}</text>` : ''}</g>`;
+      return `<g transform="translate(${x} 0)" tabindex="0" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><rect class="hit" width="${step}" height="170"/>${stack}${days.length === 7 || i % 3 === 1 ? `<text x="${step / 2}" y="188" text-anchor="middle">${slim && i && !day.endsWith('-01') ? +day.slice(8) : dayTxt(day)}</text>` : ''}</g>`;
     }).join('');
     return `<div class="costScroll"><div class="costAxis">${axis}</div><svg viewBox="0 0 ${width} 198" preserveAspectRatio="none" style="min-width:${width}px" aria-label="Daily spending by Dex"><title>Daily spending in baht, Bangkok time</title>${grid}${bars}</svg></div><div id="costTip" role="tooltip" class="small">Hover or tap a day for the breakdown.</div>`;
   }
@@ -1359,7 +1362,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       <p class="small">Projection adds the last 7 full days’ average × ${month.days_left} remaining days to this month’s spend.</p>
       ${total ? costChart(days, dexes) : '<p role="status">No spending in this period yet.</p>'}</div>
       ${rows ? '<h2>Daily budgets</h2><div class="card">' + rows + '</div>' : ''}
-      ${top.length ? '<h2>Most expensive runs</h2><div class="card">' + top.map(t => btn('watch:' + t.task_id, '', mark(t.dex_id) + `<span class="grow">${esc(t.title)}<small>${name(t.dex_id)} · ${new Date(t.at + 7 * 3600e3).toISOString().slice(0, 10)}</small></span><b>${baht(t.cost)}</b>` + icon('open'), 'item wide')).join('') + '</div>' : ''}`;
+      ${top.length ? '<h2>Most expensive runs</h2><div class="card">' + top.map(t => btn('watch:' + t.task_id, '', mark(t.dex_id) + `<span class="grow">${esc(t.title)}<small>${name(t.dex_id)} · ${dayTxt(new Date(t.at + 7 * 3600e3).toISOString().slice(0, 10))}</small></span><b>${baht(t.cost)}</b>` + icon('open'), 'item wide')).join('') + '</div>' : ''}`;
   }
   let costs = null; // คำขอล่าสุดของช่วงวันนี้: วาดหน้าซ้ำใช้ตัวเลขเดิมต่อ ไม่กะพริบกลับไป Loading และไม่ถามซ้ำ (แก้ข้อมูลแล้วถามใหม่)
   async function loadCosts() {
