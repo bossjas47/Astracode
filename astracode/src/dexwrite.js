@@ -5,7 +5,7 @@
 import { err, json } from './core.js';
 import { askModel, jobSpent, say } from './dex.js';
 import { mainTicker, stage } from './dexlive.js';
-import { budgetWatch, spentToday } from './dexcost.js';
+import { bookSpent, budgetWatch, spentToday } from './dexcost.js';
 import { ensureRules } from './dexrules.js';
 import { secretGate } from './dexvault.js';
 import { stuckEnd } from './stuck.js';
@@ -208,7 +208,8 @@ async function translate(env, d, u, x, base, story, live) {
   for (const from = i; i < parts.length; i++) {
     if (i > from) {
       if (x.until && Date.now() > x.until) return { status: 'more', cost: 0 };
-      if (await spentToday(env, d.id, u.id) >= d.budget) return { status: 'hold', cost: 0 };
+      const now = await env.DB.prepare('SELECT active, budget FROM dexes WHERE id=?').bind(d.id).first(); if (!now?.active) return { status: 'more', cost: 0 }; // กดพัก Dex ระหว่างทาง: จบท่อนนี้แล้วหยุด รอบถัดไปเป็นคนบอกผู้ใช้
+      if (await spentToday(env, d.id, u.id) >= now.budget) return { status: 'hold', budget: now.budget, cost: 0 };
       if (x.job && await jobSpent(env, x.job.id) >= x.job.cap) return { status: 'cap', cost: 0 };
     }
     if (many) await stage(env, live, 'think', `Part ${i + 1} of ${parts.length}`);
@@ -221,7 +222,7 @@ async function translate(env, d, u, x, base, story, live) {
     }
     if (!many && await halted(env, x)) return { status: 'gone', cost: spent };
     if (many) cost += spent; else cost = spent;
-    if (!text) { if (many && task) await env.DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(spent, task).run(); if (await halted(env, x)) return { status: 'gone', cost: 0 }; return { status: 'failed', error: many ? `Part ${i + 1} of ${parts.length} failed: ${r.status === 'ok' ? REFUSED : r.status} The parts before it are saved; press Continue to go on from there.` : r.status === 'ok' ? REFUSED : r.status, cost: many ? 0 : cost, keep: many }; }
+    if (!text) { if (many && task) await env.DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(spent, task).run(); if (await halted(env, x)) return { status: 'gone', cost: 0 }; return { status: 'failed', error: many ? `Part ${i + 1} of ${parts.length} failed: ${r.status === 'ok' ? REFUSED : r.status} The parts before it are saved${x.job ? '' : '; press Continue to go on from there'}.` : r.status === 'ok' ? REFUSED : r.status, cost: many ? 0 : cost, keep: many }; }
     const o = infoOf(r.text), notes = noteBlock(r.text); stuck ||= new RegExp(STUCK.source).test(r.text);
     title ||= upTo(o?.title, 90); summary ||= upTo(o?.summary, 500);
     if (notes && await saveStory(env, u.id, d.id, story, { ...story, notes, by: task || 0 })) story = await storyOf(env, u.id, d.id);
@@ -229,6 +230,7 @@ async function translate(env, d, u, x, base, story, live) {
     if (many && task) { // ท่อนนี้เสร็จ: เก็บทันที + ต่อเวลาของงาน
       const w = asWork(out, { kind: 'translation', title: title || src?.name, summary, min: 1 });
       await env.DB.prepare('UPDATE dex_items SET files=?, work=?, cost=cost+?, started_at=? WHERE id=?').bind(JSON.stringify([w.file]), JSON.stringify({ ...w.work, parts: parts.length, done: i + 1 }), spent, Date.now(), task).run();
+      await bookSpent(env, 'id=?', task); // ท่อนนี้เป็นเงินของวันนี้: ทำต่อหลังเที่ยงคืนแล้วเงินของเมื่อวานไม่ย้ายมากินงบวันใหม่
       await budgetWatch(env, d);
       if (await halted(env, x)) return { status: 'gone', cost: 0 }; // หยุดแล้ว: ท่อนที่เพิ่งเสร็จจ่ายไปแล้วจึงเก็บไว้ กดทำต่อได้
     }

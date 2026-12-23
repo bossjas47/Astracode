@@ -119,7 +119,7 @@ export function splice(src, frag, selector, snapshot) {
 }
 export function revisedFiles({ name, files, selector, snapshot }, reply) {
   const blocks = [...String(reply).matchAll(/```html?\b[^\n]*\n([\s\S]*?)```/gi)].map(m => m[1]), full = blocks.filter(b => /<!doctype|<html[\s>]/i.test(b)); // ตัวตรวจอัตโนมัติให้แก้แล้วส่งใหม่ในคำตอบเดียวกัน: ใช้ฉบับหลังสุด
-  const content = full.at(-1) || blocks.at(-1) || (/^\s*</.test(reply) ? reply.split('```dex')[0] : '');
+  const content = full.at(-1) || blocks.at(-1) || (/^\s*</.test(reply) ? reply.split(/```[ \t]*dex\b/i)[0] : '');
   if (!content.trim().startsWith('<') || content.length > FILE_MAX) return null;
   const orig = String(files.find(f => f.name === name)?.content || ''), doc = /<!doctype|<html[\s>]/i.test(content);
   let out = content;

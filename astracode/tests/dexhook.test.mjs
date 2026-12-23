@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeEnv, addModel, addPlan, fakeModel } from './helpers.mjs';
+import { makeEnv, addModel, addPlan, fakeModel, loadWorker } from './helpers.mjs';
 import { sign, verifySig, sweepOutbox, emit, summary } from '../src/dexhook.js';
 
 const enc = new TextEncoder();
@@ -145,6 +145,13 @@ test('task webhook from GitHub runs the fixed instruction with the payload as qu
   await emit(t.env, t.DB.raw.prepare('SELECT user_id FROM dexes WHERE id=?').get(id).user_id, id, 'task.done', { taskId: 100 }, '100');
   assert.equal((await j(`/api/dex/${id}/subscriptions/${sub.data.id}`, { method: 'DELETE' })).status, 200);
   assert.equal(t.DB.raw.prepare("SELECT status FROM dex_outbox WHERE event_key='task.done:100'").get().status, 'cancelled');
+});
+
+test('a webhook that is the first request after an update finds the new columns', async tt => {
+  const { t, j, dex } = await setup(tt), id = dex(), on = await j(`/api/dex/${id}/hook`, { method: 'PUT', body: { verify: 'none', mode: 'card' } });
+  t.DB.raw.exec("ALTER TABLE dex_items DROP COLUMN paid; UPDATE settings SET value='older' WHERE key='schema:dex'"); // ฐานข้อมูลของรุ่นก่อน + เครื่องที่เพิ่งเริ่ม
+  const fresh = await loadWorker(), r = await fresh.default.fetch(new Request(on.data.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"order":17}' }), t.env, t.ctx);
+  assert.equal(r.status, 202, await r.clone().text()); assert.equal((await r.json()).status, 'done');
 });
 
 test('budget, pause, expired payloads and floods never reach the model', async tt => {

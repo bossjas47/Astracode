@@ -398,7 +398,8 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .workFoot{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;margin-top:12px}
 .workFoot .accent{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:500}
 .workFoot svg{width:15px;height:15px}
-#liveBar .track{max-width:260px;margin:8px 0 12px}
+.liveHead{position:sticky;top:0;z-index:1;padding:4px 0;background:var(--paper)}
+#liveBar .track{max-width:260px;margin:6px 0 8px}
 .prose{line-height:1.7;letter-spacing:0;overflow-wrap:anywhere}
 .prose p{margin:0 0 .85em;color:inherit}
 .prose>:last-child{margin-bottom:0}
@@ -683,7 +684,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     return [live.stage === 'check' ? L4('กำลังตรวจคำ…', 'Checking the words…') : d.role === 'character' ? L4('กำลังพิมพ์…', 'Typing…') : p ? L4(`ท่อน ${p[1]} จาก ${p[2]}`, `Part ${p[1]} of ${p[2]}`) : live.chars ? L4('กำลังเขียน…', 'Writing…') : L4('กำลังคิด…', 'Thinking…'), live.chars && d.role !== 'character' ? chars(live.chars) : '', wait && d.role !== 'character' ? L4(`รออีก ${wait} งาน`, `${wait} more waiting`) : ''].filter(Boolean).join(' · ');
   }
   const liveBar = () => { const p = livePart(); return p ? track(p[1] - 1, +p[2]) : ''; };
-  const writingNow = d => `<article aria-busy="true">${mark(d.id)}<div><div class="by"><b>${name(d.id)}</b><small id="liveNote">${liveNote(d)}</small></div><div id="liveBar">${liveBar()}</div><div class="prose" id="live">${liveText()}</div></div></article>`;
+  const writingNow = d => `<article aria-busy="true">${mark(d.id)}<div><div class="liveHead"><div class="by"><b>${name(d.id)}</b><small id="liveNote">${liveNote(d)}</small></div><div id="liveBar">${liveBar()}</div></div><div class="prose" id="live">${liveText()}</div></div></article>`;
   function follow(id) {
     clearTimeout(liveT); if (live.id !== id) live = { id, tail: '', chars: 0 };
     const gap = dexOf(cur)?.role === 'character' ? 900 : 1500, mine = () => live.id === id && tab === 'Chat' && !pageV && document.getElementById('dx');
