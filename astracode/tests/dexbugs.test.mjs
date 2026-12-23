@@ -27,6 +27,14 @@ async function planned(tt, steps) {
   return { ...x, repo, lead, job, start: () => x.j('/api/dex/job/' + job.id, { method: 'POST', body: { action: 'start' } }), steps: () => x.raw.prepare("SELECT * FROM dex_items WHERE kind='task' AND job_id=? AND key IS NULL ORDER BY id").all(job.id) };
 }
 
+test('while the first run of a Dex is still going, its background chat is not in the chat list', async tt => {
+  let during = null; const x = await setup(tt), id = await x.mk({ name: 'Rae', role: 'research' });
+  x.set(() => { during = x.raw.prepare('SELECT title FROM chats').all().map(c => c.title); return OK; });
+  await x.j(`/api/dex/${id}/run`, { method: 'POST', body: { text: 'Compare five shops' } });
+  assert.ok(during?.length, 'the run made a chat before the model answered'); assert.ok(during.every(c => c.startsWith('◆ ')), 'hidden from the start: ' + during);
+  assert.deepEqual((await x.j('/api/chats')).data, []); assert.equal(x.raw.prepare('SELECT title FROM chats').get().title, '◆ Rae');
+});
+
 test('an apps Dex never runs by itself unless the owner asked for it', async tt => {
   const { t, u, raw, j, mk, seen } = await setup(tt);
   const designer = await mk({ name: 'Designer', role: 'design' }), inbox = await mk({ name: 'Inbox keeper', role: 'inbox' });
