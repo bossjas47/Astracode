@@ -486,7 +486,7 @@ function secretBox({ label, onSave, onRemove, saved }) {
     remove.onclick = async () => {
       remove.disabled = replace.disabled = true;
       try { if (onRemove) await onRemove(); else await onSave(null); edit(); }
-      catch { remove.disabled = replace.disabled = false; toast('Could not remove the key.', 'bad'); }
+      catch { remove.disabled = replace.disabled = false; tell('Could not remove the key.', 'bad'); }
     };
   }
   function edit() {
@@ -502,7 +502,7 @@ function secretBox({ label, onSave, onRemove, saved }) {
         const pending = onSave(input.value);
         input.value = ''; input.blur();
         show(await pending || {});
-      } catch { edit(); toast('Could not save the key. Check the name and key, then try again.', 'bad'); }
+      } catch { edit(); tell('Could not save the key. Check the name and key, then try again.', 'bad'); }
     };
   }
   if (saved) show(saved); else edit();
@@ -657,9 +657,8 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .week{margin:22px 0 30px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;max-width:920px}
 :host(.v1) .wdays{display:flex;flex-direction:column;justify-content:space-between;font-size:13px;color:var(--v-quiet);line-height:1}
 :host(.v1) .week svg{width:100%;height:auto;stroke:none;display:block}
-:host(.v1) .week rect{fill:var(--v-dot-off);opacity:.5}
-:host(.v1) .week rect[fill]{fill:attr(fill);opacity:1}
-:host(.v1) .week .nowc{fill:var(--v-ink);opacity:1}
+:host(.v1) .week rect:not([fill]){fill:var(--v-dot-off);opacity:.5}
+:host(.v1) .week rect.nowc{fill:var(--v-ink);opacity:1}
 :host(.v1) .wh{grid-column:2;display:flex;justify-content:space-between;font-size:13px;color:var(--v-quiet);font-variant-numeric:tabular-nums}
 /* หน้าเริ่มงาน */
 :host(.v1) .start #scroll{overflow:hidden}
@@ -850,14 +849,16 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
 
   // คำไทยของหน้า OpenDex (เดิมเป็นอังกฤษล้วน): แปลเฉพาะข้อความที่ตรงทั้งคำ ไม่แตะข้อความของผู้ใช้ รายงาน และโค้ด · แปลก่อนหน้าจอวาด จึงไม่กะพริบ
   function speakThai(r) {
-    const TH = {"Tasks":"งานของทีม","All":"ทั้งหมด","Mine":"ที่ฉันสั่ง","Lead's plan":"แผนของ Lead","Lead’s plan":"แผนของ Lead","Team job":"งานทีม","Needs you":"รอคุณ","Nothing urgent right now":"ตอนนี้ไม่มีเรื่องด่วน","Total estimate":"ประมาณรวม","Spent":"ใช้ไป","Start plan":"เริ่มตามแผน","Edit plan":"แก้แผน","Discard":"ไม่เอา","Raise cap":"เพิ่มเพดาน","Stop job":"หยุดงาน","Finished.":"เสร็จแล้ว","Stopped.":"หยุดแล้ว","Nothing suggested.":"ยังไม่มีเรื่องที่ทีมเสนอ","In progress":"กำลังทำ","Nothing running.":"ไม่มีงานที่กำลังทำ","Working":"กำลังทำ","Queued":"ต่อคิว","Waiting for budget":"รองบ","On a computer":"ทำบนคอม","Done":"เสร็จ","Failed":"ไม่สำเร็จ","Stopped":"หยุดแล้ว","Handed off":"ส่งต่อแล้ว","Picked up":"รับงานแล้ว","Watch live":"ดูสด","Share replay":"แชร์งานนี้","Review run":"ตรวจงานนี้","Try again":"ลองใหม่","Start":"เริ่ม","Dismiss":"ไม่เอา","Not now":"ไว้ก่อน","Approve":"อนุมัติ","Publish":"เผยแพร่","Open preview":"เปิดดูตัวอย่าง","Send back with a note":"ส่งกลับพร้อมข้อความ","Approval needed":"ต้องให้คุณอนุมัติ","Ready to publish":"พร้อมเผยแพร่","Morning brief":"สรุปเช้านี้","Recent":"ล่าสุด","Your team":"ทีมของคุณ","Create":"ผลงาน","All Dexes":"Dex ทุกตัว","Web page":"หน้าเว็บ","Note":"โน้ต","Search":"ค้นหา","Computer":"คอมพิวเตอร์","My computer":"คอมของฉัน","Get the desktop app":"โหลดแอปคอม","Not available yet":"ยังใช้ไม่ได้","Open Code":"เปิด Code","Recent runs":"งานล่าสุดบนเครื่อง","Schedule":"ตารางเวลา","New schedule":"ตั้งเวลาใหม่","Bangkok time (UTC+7) · Up to 10 schedules across your Dexes":"เวลาไทย · ตั้งได้ 10 ตารางรวมทุก Dex","No schedules yet. Choose a task and a time for your Dex.":"ยังไม่มีตาราง เลือกงานกับเวลาให้ Dex ได้เลย","Run now":"ทำตอนนี้","Pause":"พัก","Resume":"ทำต่อ","Edit":"แก้","Delete":"ลบ","Active":"ทำงานอยู่","Paused":"พักอยู่","Resume this Dex to run tasks.":"ปลุก Dex ตัวนี้ก่อน งานจึงจะเริ่ม","Edit schedule":"แก้ตารางเวลา","Choose a Dex":"เลือก Dex","Title":"ชื่อ","What to do":"ให้ทำอะไร","Days":"วัน","Every day":"ทุกวัน","Weekdays":"จันทร์ถึงศุกร์","Pick days":"เลือกวัน","Sun":"อา","Mon":"จ","Tue":"อ","Wed":"พ","Thu":"พฤ","Fri":"ศ","Sat":"ส","Time in Bangkok (UTC+7)":"เวลาไทย","Create schedule":"ตั้งเวลา","Save changes":"บันทึก","Back":"กลับ","Spending":"ค่าใช้จ่าย","7 days":"7 วัน","30 days":"30 วัน","90 days":"90 วัน","Team spending in baht · Bangkok time":"ค่าใช้จ่ายของทีม หน่วยบาท เวลาไทย","Last 7 days":"7 วันล่าสุด","Last 30 days":"30 วันล่าสุด","Last 90 days":"90 วันล่าสุด","This month":"เดือนนี้","Projected month":"คาดว่าทั้งเดือน","Daily spending in baht, Bangkok time":"ค่าใช้จ่ายรายวัน หน่วยบาท","Hover or tap a day for the breakdown.":"ชี้หรือแตะวันเพื่อดูรายละเอียด","Daily budgets":"งบต่อวัน","Daily budget":"งบต่อวัน","Save":"บันทึก","Most expensive runs":"งานที่ใช้มากสุด","Notifications":"การแจ้งเตือน","No approvals waiting.":"ไม่มีเรื่องรออนุมัติ","New Dex":"Dex ตัวใหม่","More templates":"แบบสำเร็จเพิ่มเติม","Import a Dex card":"นำเข้าการ์ด Dex","Name":"ชื่อ","Goal":"หน้าที่","Watches":"เฝ้าดู","Website URL":"ลิงก์เว็บ","GitHub repo":"GitHub repo","Connected apps":"แอปที่เชื่อมไว้","Focus":"เรื่องที่ให้ดู","Rules":"กติกา","Does alone":"ทำเองได้เลย","Asks first":"ถามก่อนทุกครั้ง","Read code":"อ่านโค้ด","Read the site":"อ่านเว็บ","Run tests":"รันเทสต์","Open a branch":"เปิด branch","Open a draft PR":"เปิด PR ฉบับร่าง","Write a draft fix":"ร่างวิธีแก้","Build a preview":"ทำตัวอย่างให้ดู","Summarise":"สรุป","Merge":"Merge","Push to main":"Push ขึ้น main","Publish to the live site":"เผยแพร่ขึ้นเว็บจริง","Change a domain":"เปลี่ยนโดเมน","Send messages or email":"ส่งข้อความหรืออีเมล","Anything irreversible":"ทุกอย่างที่ย้อนไม่ได้","Model":"โมเดล","Check frequency":"ตรวจทุก","Create Dex":"สร้าง Dex","Every hour":"ทุกชั่วโมง","Every 3 hours":"ทุก 3 ชั่วโมง","Every 6 hours":"ทุก 6 ชั่วโมง","Once a day":"วันละครั้ง","Start from a template":"เริ่มจากแบบสำเร็จ","Or bring a Dex someone exported.":"หรือนำ Dex ที่คนอื่นส่งออกมาใช้","Dex card file":"ไฟล์การ์ด Dex","Or paste it":"หรือวางเนื้อหา","Import":"นำเข้า","Settings":"ตั้งค่า OpenDex","Push alerts and quiet hours":"แจ้งเตือนและช่วงเวลาเงียบ","Usage":"การใช้งาน","Spending and daily caps":"ค่าใช้จ่ายและงบต่อวัน","Job spending caps":"เพดานต่องาน","Approval":"การอนุมัติ","Hand-offs":"การส่งต่องาน","Today by Dex":"วันนี้แยกตาม Dex","How it is counted":"นับอย่างไร","Messages and tasks":"ข้อความและงาน","Model calls you asked for or a teammate handed over":"ทุกครั้งที่เรียกโมเดลตามที่คุณสั่งหรือเพื่อนในทีมส่งต่อ","Watching":"การเฝ้าดู","Website checks use no model":"ตรวจเว็บไม่ใช้โมเดล","Team jobs":"งานทีม","Each job stops at its cap and asks you":"ทุกงานหยุดเมื่อถึงเพดานแล้วถามคุณ","Approvals and alerts":"เรื่องรออนุมัติและเรื่องด่วน","Finished tasks":"งานที่เสร็จ","Failed tasks":"งานที่ไม่สำเร็จ","Quiet hours · Bangkok":"ช่วงเวลาเงียบ (เวลาไทย)","From":"ตั้งแต่","To":"ถึง","Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.":"ช่วงนี้ส่งเฉพาะเรื่องด่วนและเรื่องความปลอดภัย ที่เหลือรวมส่งครั้งเดียว ตั้งเวลาเท่ากัน = ปิดช่วงเงียบ","Send a test":"ลองส่ง","Shared replays":"ลิงก์ย้อนดูงาน","No shared replays.":"ยังไม่มีงานที่แชร์","Open Studio":"เปิด Studio","Edit basics":"แก้ข้อมูลหลัก","Duplicate":"ทำสำเนา","Export card":"ส่งออกเป็นการ์ด","Suggested instructions":"คำสั่งที่แนะนำ","Who takes this task?":"ให้ใครทำงานนี้","Message a Dex":"ส่งถึง Dex","Behavior":"นิสัยและวิธีทำงาน","Tools and APIs":"เครื่องมือและ API","Rules and memory":"กติกาและความจำ","Versions":"เวอร์ชัน","Test":"ทดสอบ","Export":"ส่งออก","Custom instructions":"คำสั่งเฉพาะตัว","Personality":"บุคลิก","Tone":"น้ำเสียง","Language":"ภาษา","Reply format":"รูปแบบคำตอบ","Helpers per run":"ผู้ช่วยต่องาน","Helper effort":"Effort ของผู้ช่วย","Check on its own":"ตรวจเองตามรอบ","Run reviews":"ทบทวนงาน","Review each run automatically":"ทบทวนทุกงานอัตโนมัติ","After each task, the Dex suggests up to 3 new instructions. Uses a little of its budget.":"จบงานแล้ว Dex เสนอคำสั่งใหม่ได้ถึง 3 ข้อ ใช้งบเล็กน้อย","Memory":"ความจำ","Remember notes between tasks":"จำโน้ตข้ามงาน","Welcome to OpenDex":"ยินดีต้อนรับสู่ OpenDex","Start with a ready team":"เริ่มด้วยทีมสำเร็จ","Or create one Dex":"หรือสร้าง Dex ทีละตัว","Add a task…":"เพิ่มงาน…","Message @ a Dex":"พิมพ์ @ชื่อ เพื่อสั่งงาน","Competitor news":"ข่าวคู่แข่ง","Summarize competitor news and link to the sources.":"สรุปข่าวคู่แข่งพร้อมลิงก์ที่มา","Default":"ค่าเริ่มต้น","auto":"อัตโนมัติ","Remove":"เอาออก","Close":"ปิด","Copied":"คัดลอกแล้ว","Copy link":"คัดลอกลิงก์","Full report":"รายงานเต็ม","Upcoming":"ที่จะถึง","Bangkok time":"เวลาไทย","Today":"วันนี้","No model":"ไม่มีโมเดล"};
-    const RE = [[/^Suggested · (\d+)$/, 'ที่ทีมเสนอ · $1'], [/^Finished · (\d+)$/, 'เสร็จแล้ว · $1'], [/^Other finished runs · (\d+)$/, 'งานอื่นที่เสร็จแล้ว · $1'], [/^(\d+) runs?$/, '$1 งาน'], [/^Today · (.+) of (.+)$/, 'วันนี้ $1 จาก $2'], [/^Projection adds.*$/, 'คาดจากค่าเฉลี่ย 7 วันล่าสุด คูณจำนวนวันที่เหลือของเดือน'], [/^Plan limit used (.+) this period$/, 'รอบนี้ใช้ลิมิตแพลนไป $1'], [/^Today · All Dexes$/, 'วันนี้ · ทุกตัว'], [/^(.+) · version (\d+)$/, '$1 · เวอร์ชัน $2'], [/^Stops at (.+) for this job$/, 'หยุดเมื่อถึง $1'], [/^Message (.+)$/, 'สั่งงาน $1'], [/^Ask your Lead.*$/, 'สั่งงานใหญ่ให้ Lead เช่น ทำหน้าร้านเบเกอรี่หน้าเดียว'], [/^Back to (.+)$/, 'กลับไปหา $1'], [/^New Dex · (.+)$/, 'Dex ครบแล้ว · $1'], [/^(\d+) connected · Manage$/, 'เชื่อมแล้ว $1 · จัดการ'], [/^None yet · Manage$/, 'ยังไม่มี · จัดการ'], [/^(.+) · done$/, '$1 · เสร็จ'], [/^(.+) · failed$/, '$1 · ไม่สำเร็จ'], [/^(.+) · stopped$/, '$1 · หยุดแล้ว'], [/^A job can pass between Dexes at most (\d+) times$/, 'งานหนึ่งส่งต่อกันได้ไม่เกิน $1 ครั้ง'], [/^Next (.+)$/, 'ครั้งต่อไป $1'], [/^Made by (.+)$/, 'ทำโดย $1'], [/^Today (\d.+)$/, 'วันนี้ $1'], [/^Tomorrow (\d.+)$/, 'พรุ่งนี้ $1'], [/^Every day at (.+)$/, 'ทุกวัน เวลา $1'], [/^Every weekday at (.+)$/, 'จันทร์ถึงศุกร์ เวลา $1']];
-    const say = s => { const t = s.trim(); if (!t || !/[a-z]/i.test(t)) return s; if (Object.hasOwn(TH, t)) return s.replace(t, TH[t]); for (const [re, to] of RE) if (re.test(t)) return s.replace(t, t.replace(re, to)); return s; };
+    const TH = {"Select the text and copy it":"เลือกข้อความแล้วคัดลอกเอง","Removed":"เอาออกแล้ว","Deleted":"ลบแล้ว","Checked":"ตรวจแล้ว","Sent back":"ส่งกลับไปแก้แล้ว","The team continues":"ทีมทำต่อแล้ว","The team started":"ทีมเริ่มทำแล้ว","Daily budget saved":"บันทึกงบแล้ว","Webhook saved":"บันทึก webhook แล้ว","Task added":"เพิ่มงานแล้ว","Saved":"บันทึกแล้ว","Remembered":"จำไว้แล้ว","Reload Tools and APIs before saving.":"โหลดหน้าเครื่องมือและ API ใหม่ก่อนบันทึก","Queued again":"เข้าคิวใหม่แล้ว","Plan saved":"บันทึกแผนแล้ว","Pick up to 5 APIs for one Dex.":"เลือก API ได้ไม่เกิน 5 รายการต่อ Dex","Pick up to 10 connections for one Dex.":"เลือกการเชื่อมต่อได้ไม่เกิน 10 รายการต่อ Dex","Notifications saved":"บันทึกการแจ้งเตือนแล้ว","Note added":"เพิ่มโน้ตแล้ว","Duplicated. The copy starts paused.":"ทำสำเนาแล้ว ตัวใหม่ยังพักอยู่","Dex created":"สร้าง Dex แล้ว","Could not update connections. Reload to check.":"อัปเดตการเชื่อมต่อไม่สำเร็จ โหลดหน้าใหม่เพื่อตรวจ","Could not save the key. Check the name and key, then try again.":"บันทึกคีย์ไม่สำเร็จ ตรวจชื่อกับคีย์แล้วลองอีกครั้ง","Could not remove the key.":"ลบคีย์ไม่สำเร็จ","Could not load connections.":"โหลดการเชื่อมต่อไม่สำเร็จ","Could not connect. Check your details and try again.":"เชื่อมต่อไม่สำเร็จ ตรวจข้อมูลแล้วลองอีกครั้ง","Connected":"เชื่อมต่อแล้ว","API saved":"บันทึก API แล้ว","Changes saved":"บันทึกการแก้ไขแล้ว","Task queued":"งานเข้าคิวแล้ว","The action failed. Check the thread.":"ทำไม่สำเร็จ ดูรายละเอียดในแชต","Approved":"อนุมัติแล้ว","Discarded":"ทิ้งแล้ว","Task started":"เริ่มงานแล้ว","Dismissed":"ซ่อนแล้ว","Imported. It starts paused.":"นำเข้าแล้ว ตัวใหม่ยังพักอยู่","Something went wrong.":"มีบางอย่างผิดพลาด ลองอีกครั้ง","Tasks":"งานของทีม","All":"ทั้งหมด","Mine":"ที่ฉันสั่ง","Lead's plan":"แผนของ Lead","Lead’s plan":"แผนของ Lead","Team job":"งานทีม","Needs you":"รอคุณ","Nothing urgent right now":"ตอนนี้ไม่มีเรื่องด่วน","Total estimate":"ประมาณรวม","Spent":"ใช้ไป","Start plan":"เริ่มตามแผน","Edit plan":"แก้แผน","Discard":"ไม่เอา","Raise cap":"เพิ่มเพดาน","Stop job":"หยุดงาน","Finished.":"เสร็จแล้ว","Stopped.":"หยุดแล้ว","Nothing suggested.":"ยังไม่มีเรื่องที่ทีมเสนอ","In progress":"กำลังทำ","Nothing running.":"ไม่มีงานที่กำลังทำ","Working":"กำลังทำ","Queued":"ต่อคิว","Waiting for budget":"รองบ","On a computer":"ทำบนคอม","Done":"เสร็จ","Failed":"ไม่สำเร็จ","Stopped":"หยุดแล้ว","Handed off":"ส่งต่อแล้ว","Picked up":"รับงานแล้ว","Watch live":"ดูสด","Share replay":"แชร์งานนี้","Review run":"ตรวจงานนี้","Try again":"ลองใหม่","Start":"เริ่ม","Dismiss":"ไม่เอา","Not now":"ไว้ก่อน","Approve":"อนุมัติ","Publish":"เผยแพร่","Open preview":"เปิดดูตัวอย่าง","Send back with a note":"ส่งกลับพร้อมข้อความ","Approval needed":"ต้องให้คุณอนุมัติ","Ready to publish":"พร้อมเผยแพร่","Morning brief":"สรุปเช้านี้","Recent":"ล่าสุด","Your team":"ทีมของคุณ","Create":"ผลงาน","All Dexes":"Dex ทุกตัว","Web page":"หน้าเว็บ","Note":"โน้ต","Search":"ค้นหา","Computer":"คอมพิวเตอร์","My computer":"คอมของฉัน","Get the desktop app":"โหลดแอปคอม","Not available yet":"ยังใช้ไม่ได้","Open Code":"เปิด Code","Recent runs":"งานล่าสุดบนเครื่อง","Schedule":"ตารางเวลา","New schedule":"ตั้งเวลาใหม่","Bangkok time (UTC+7) · Up to 10 schedules across your Dexes":"เวลาไทย · ตั้งได้ 10 ตารางรวมทุก Dex","No schedules yet. Choose a task and a time for your Dex.":"ยังไม่มีตาราง เลือกงานกับเวลาให้ Dex ได้เลย","Run now":"ทำตอนนี้","Pause":"พัก","Resume":"ทำต่อ","Edit":"แก้","Delete":"ลบ","Active":"ทำงานอยู่","Paused":"พักอยู่","Resume this Dex to run tasks.":"ปลุก Dex ตัวนี้ก่อน งานจึงจะเริ่ม","Edit schedule":"แก้ตารางเวลา","Choose a Dex":"เลือก Dex","Title":"ชื่อ","What to do":"ให้ทำอะไร","Days":"วัน","Every day":"ทุกวัน","Weekdays":"จันทร์ถึงศุกร์","Pick days":"เลือกวัน","Sun":"อา","Mon":"จ","Tue":"อ","Wed":"พ","Thu":"พฤ","Fri":"ศ","Sat":"ส","Time in Bangkok (UTC+7)":"เวลาไทย","Create schedule":"ตั้งเวลา","Save changes":"บันทึก","Back":"กลับ","Spending":"ค่าใช้จ่าย","7 days":"7 วัน","30 days":"30 วัน","90 days":"90 วัน","Team spending in baht · Bangkok time":"ค่าใช้จ่ายของทีม หน่วยบาท เวลาไทย","Last 7 days":"7 วันล่าสุด","Last 30 days":"30 วันล่าสุด","Last 90 days":"90 วันล่าสุด","This month":"เดือนนี้","Projected month":"คาดว่าทั้งเดือน","Daily spending in baht, Bangkok time":"ค่าใช้จ่ายรายวัน หน่วยบาท","Hover or tap a day for the breakdown.":"ชี้หรือแตะวันเพื่อดูรายละเอียด","Daily budgets":"งบต่อวัน","Daily budget":"งบต่อวัน","Save":"บันทึก","Most expensive runs":"งานที่ใช้มากสุด","Notifications":"การแจ้งเตือน","No approvals waiting.":"ไม่มีเรื่องรออนุมัติ","New Dex":"Dex ตัวใหม่","More templates":"แบบสำเร็จเพิ่มเติม","Import a Dex card":"นำเข้าการ์ด Dex","Name":"ชื่อ","Goal":"หน้าที่","Watches":"เฝ้าดู","Website URL":"ลิงก์เว็บ","GitHub repo":"GitHub repo","Connected apps":"แอปที่เชื่อมไว้","Focus":"เรื่องที่ให้ดู","Rules":"กติกา","Does alone":"ทำเองได้เลย","Asks first":"ถามก่อนทุกครั้ง","Read code":"อ่านโค้ด","Read the site":"อ่านเว็บ","Run tests":"รันเทสต์","Open a branch":"เปิด branch","Open a draft PR":"เปิด PR ฉบับร่าง","Write a draft fix":"ร่างวิธีแก้","Build a preview":"ทำตัวอย่างให้ดู","Summarise":"สรุป","Merge":"Merge","Push to main":"Push ขึ้น main","Publish to the live site":"เผยแพร่ขึ้นเว็บจริง","Change a domain":"เปลี่ยนโดเมน","Send messages or email":"ส่งข้อความหรืออีเมล","Anything irreversible":"ทุกอย่างที่ย้อนไม่ได้","Model":"โมเดล","Check frequency":"ตรวจทุก","Create Dex":"สร้าง Dex","Every hour":"ทุกชั่วโมง","Every 3 hours":"ทุก 3 ชั่วโมง","Every 6 hours":"ทุก 6 ชั่วโมง","Once a day":"วันละครั้ง","Start from a template":"เริ่มจากแบบสำเร็จ","Or bring a Dex someone exported.":"หรือนำ Dex ที่คนอื่นส่งออกมาใช้","Dex card file":"ไฟล์การ์ด Dex","Or paste it":"หรือวางเนื้อหา","Import":"นำเข้า","Settings":"ตั้งค่า OpenDex","Push alerts and quiet hours":"แจ้งเตือนและช่วงเวลาเงียบ","Usage":"การใช้งาน","Spending and daily caps":"ค่าใช้จ่ายและงบต่อวัน","Job spending caps":"เพดานต่องาน","Approval":"การอนุมัติ","Hand-offs":"การส่งต่องาน","Today by Dex":"วันนี้แยกตาม Dex","How it is counted":"นับอย่างไร","Messages and tasks":"ข้อความและงาน","Model calls you asked for or a teammate handed over":"ทุกครั้งที่เรียกโมเดลตามที่คุณสั่งหรือเพื่อนในทีมส่งต่อ","Watching":"การเฝ้าดู","Website checks use no model":"ตรวจเว็บไม่ใช้โมเดล","Team jobs":"งานทีม","Each job stops at its cap and asks you":"ทุกงานหยุดเมื่อถึงเพดานแล้วถามคุณ","Approvals and alerts":"เรื่องรออนุมัติและเรื่องด่วน","Finished tasks":"งานที่เสร็จ","Failed tasks":"งานที่ไม่สำเร็จ","Quiet hours · Bangkok":"ช่วงเวลาเงียบ (เวลาไทย)","From":"ตั้งแต่","To":"ถึง","Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.":"ช่วงนี้ส่งเฉพาะเรื่องด่วนและเรื่องความปลอดภัย ที่เหลือรวมส่งครั้งเดียว ตั้งเวลาเท่ากัน = ปิดช่วงเงียบ","Send a test":"ลองส่ง","Shared replays":"ลิงก์ย้อนดูงาน","No shared replays.":"ยังไม่มีงานที่แชร์","Open Studio":"เปิด Studio","Edit basics":"แก้ข้อมูลหลัก","Duplicate":"ทำสำเนา","Export card":"ส่งออกเป็นการ์ด","Suggested instructions":"คำสั่งที่แนะนำ","Who takes this task?":"ให้ใครทำงานนี้","Message a Dex":"ส่งถึง Dex","Behavior":"นิสัยและวิธีทำงาน","Tools and APIs":"เครื่องมือและ API","Rules and memory":"กติกาและความจำ","Versions":"เวอร์ชัน","Test":"ทดสอบ","Export":"ส่งออก","Custom instructions":"คำสั่งเฉพาะตัว","Personality":"บุคลิก","Tone":"น้ำเสียง","Language":"ภาษา","Reply format":"รูปแบบคำตอบ","Helpers per run":"ผู้ช่วยต่องาน","Helper effort":"Effort ของผู้ช่วย","Check on its own":"ตรวจเองตามรอบ","Run reviews":"ทบทวนงาน","Review each run automatically":"ทบทวนทุกงานอัตโนมัติ","After each task, the Dex suggests up to 3 new instructions. Uses a little of its budget.":"จบงานแล้ว Dex เสนอคำสั่งใหม่ได้ถึง 3 ข้อ ใช้งบเล็กน้อย","Memory":"ความจำ","Remember notes between tasks":"จำโน้ตข้ามงาน","Welcome to OpenDex":"ยินดีต้อนรับสู่ OpenDex","Start with a ready team":"เริ่มด้วยทีมสำเร็จ","Or create one Dex":"หรือสร้าง Dex ทีละตัว","Add a task…":"เพิ่มงาน…","Message @ a Dex":"พิมพ์ @ชื่อ เพื่อสั่งงาน","Competitor news":"ข่าวคู่แข่ง","Summarize competitor news and link to the sources.":"สรุปข่าวคู่แข่งพร้อมลิงก์ที่มา","Default":"ค่าเริ่มต้น","auto":"อัตโนมัติ","Remove":"เอาออก","Close":"ปิด","Copied":"คัดลอกแล้ว","Copy link":"คัดลอกลิงก์","Full report":"รายงานเต็ม","Upcoming":"ที่จะถึง","Bangkok time":"เวลาไทย","Today":"วันนี้","No model":"ไม่มีโมเดล"};
+    const DN = { Sun: 'อา', Mon: 'จ', Tue: 'อ', Wed: 'พ', Thu: 'พฤ', Fri: 'ศ', Sat: 'ส' }, dn = x => x.replace(/Sun|Mon|Tue|Wed|Thu|Fri|Sat/g, m => DN[m]).replace(/, /g, ' ');
+    const RE = [[/^Every ((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:, \w{3})*) at (.+)$/, (_, d, t) => `ทุกวัน ${dn(d)} เวลา ${t}`], [/^Next Today (.+)$/, 'ครั้งต่อไป วันนี้ $1'], [/^Next Tomorrow (.+)$/, 'ครั้งต่อไป พรุ่งนี้ $1'], [/^Next ((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)),? (.+)$/, (_, d, t) => `ครั้งต่อไป ${DN[d]} ${t}`], [/^Restored version (\d+)$/, 'ย้อนกลับเป็นเวอร์ชัน $1 แล้ว'], [/^Skipped · (.+)$/, 'ข้ามไป · $1'], [/^You have (\d+) Dexes, the most one account can have\..*$/, 'มี Dex ครบ $1 ตัวแล้ว ลบตัวที่ไม่ใช้จากเมนู ··· ก่อน'], [/^Could not create ([^.]+)\. (.*)$/, 'สร้าง $1 ไม่สำเร็จ $2'], [/^Imported\. Some parts need you: (.+)$/, 'นำเข้าแล้ว บางส่วนรอคุณตั้งค่า: $1'], [/^Suggested · (\d+)$/, 'ที่ทีมเสนอ · $1'], [/^Finished · (\d+)$/, 'เสร็จแล้ว · $1'], [/^Other finished runs · (\d+)$/, 'งานอื่นที่เสร็จแล้ว · $1'], [/^(\d+) runs?$/, '$1 งาน'], [/^Today · (.+) of (.+)$/, 'วันนี้ $1 จาก $2'], [/^Projection adds.*$/, 'คาดจากค่าเฉลี่ย 7 วันล่าสุด คูณจำนวนวันที่เหลือของเดือน'], [/^Plan limit used (.+) this period$/, 'รอบนี้ใช้ลิมิตแพลนไป $1'], [/^Today · All Dexes$/, 'วันนี้ · ทุกตัว'], [/^(.+) · version (\d+)$/, '$1 · เวอร์ชัน $2'], [/^Stops at (.+) for this job$/, 'หยุดเมื่อถึง $1'], [/^Message (.+)$/, 'สั่งงาน $1'], [/^Ask your Lead.*$/, 'สั่งงานใหญ่ให้ Lead เช่น ทำหน้าร้านเบเกอรี่หน้าเดียว'], [/^Back to (.+)$/, 'กลับไปหา $1'], [/^New Dex · (.+)$/, 'Dex ครบแล้ว · $1'], [/^(\d+) connected · Manage$/, 'เชื่อมแล้ว $1 · จัดการ'], [/^None yet · Manage$/, 'ยังไม่มี · จัดการ'], [/^(.+) · done$/, '$1 · เสร็จ'], [/^(.+) · failed$/, '$1 · ไม่สำเร็จ'], [/^(.+) · stopped$/, '$1 · หยุดแล้ว'], [/^A job can pass between Dexes at most (\d+) times$/, 'งานหนึ่งส่งต่อกันได้ไม่เกิน $1 ครั้ง'], [/^Next (.+)$/, 'ครั้งต่อไป $1'], [/^Made by (.+)$/, 'ทำโดย $1'], [/^Today (\d.+)$/, 'วันนี้ $1'], [/^Tomorrow (\d.+)$/, 'พรุ่งนี้ $1'], [/^Every day at (.+)$/, 'ทุกวัน เวลา $1'], [/^Every weekday at (.+)$/, 'จันทร์ถึงศุกร์ เวลา $1']];
+    const say = s => { const t = s.trim(); if (!t || !/[a-z]/i.test(t)) return s; if (Object.hasOwn(TH, t)) return s.replace(t, TH[t]); for (const [re, to] of RE) if (re.test(t)) return s.replace(t, t.replace(re, to)); return s; }; thai = say;
     const own = '.mine,.prose,.evidence,.diff,.mate,.crewin,.by,textarea,code,pre,style,.templates b,.carousel b';
     const walk = n => { if (n.nodeType === 3) { if (!n.parentElement?.closest(own)) { const v = say(n.data); if (v !== n.data) n.data = v; } return; } if (n.nodeType !== 1 || n.matches('style,svg,canvas')) return; for (const el of [n, ...n.querySelectorAll('[placeholder]')]) if (el.placeholder) el.placeholder = say(el.placeholder); const w = document.createTreeWalker(n, 4), ts = []; while (w.nextNode()) ts.push(w.currentNode); ts.forEach(walk); };
     new MutationObserver(ms => { for (const m of ms) if (m.type === 'attributes') { const v = say(m.target.placeholder || ''); if (v !== m.target.placeholder) m.target.placeholder = v; } else m.addedNodes.forEach(walk); }).observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['placeholder'] });
   }
-  let sr = null;
+  let thai = null, sr = null;
+  const tell = (m, ...a) => toast(thai ? thai(String(m)) : m, ...a); // ข้อความสั้นขึ้นนอกกรอบของ Dex จึงแปลตรงนี้
   function shell() { sr = dexFrame(); if (UI1 && window.LANG !== 'en') speakThai(sr); }
   const $w = s => sr?.querySelector(s), html = (s, v) => { const el = $w(s); if (el) el.innerHTML = v; };
   const drawn = {}, once = (s, v) => { if (drawn[s] === v && $w(s)?.firstChild) return; drawn[s] = v; html(s, v); }; // หน้าตาเหมือนเดิม = ไม่วาดซ้ำ (รอบเช็กงานทุก 3.5 วิ ใบหน้าจึงขยับต่อเนื่อง และโฟกัสไม่หลุด)
@@ -939,7 +940,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         const b = e.target.closest('button'); if (!b) return;
         if (b.classList.contains('v-mx')) return api1.close();
         if (b.dataset.id) { const to = +b.dataset.id, w2 = order().findIndex(d => d.id === to) >= order().findIndex(d => d.id === id) ? 1 : -1; id = to; h.show(figOf(dexOf(id)), w2); p.querySelector('.v-mbody').innerHTML = body(); p.querySelectorAll('[data-id]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === id)); return; }
-        if (b.dataset.cap) { const d = dexOf(id), was = d.budget; d.budget = +b.dataset.cap; p.querySelector('.v-mbody').innerHTML = body(); try { await api('/dex/' + id, { method: 'PUT', body: { budget: d.budget } }); toast(L4('บันทึกงบแล้ว', 'Daily budget saved')); load(true); } catch (x) { d.budget = was; toast(x.message, 'bad'); if (p.isConnected) p.querySelector('.v-mbody').innerHTML = body(); } return; }
+        if (b.dataset.cap) { const d = dexOf(id), was = d.budget; d.budget = +b.dataset.cap; p.querySelector('.v-mbody').innerHTML = body(); try { await api('/dex/' + id, { method: 'PUT', body: { budget: d.budget } }); tell(L4('บันทึกงบแล้ว', 'Daily budget saved')); load(true); } catch (x) { d.budget = was; tell(x.message, 'bad'); if (p.isConnected) p.querySelector('.v-mbody').innerHTML = body(); } return; }
         if (b.dataset.v) { const v = b.dataset.v; api1.close(); if (id !== cur) cur = id; start = false; fire(v); }
       });
     } });
@@ -1104,7 +1105,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const t = await readDoc(f); if (!t) throw new Error(L4('ไฟล์นี้ไม่มีข้อความ', 'There is no text in this file.'));
       if (t.length > max) throw new Error(L4(`ไฟล์นี้ยาว ${num(t.length)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(max)} แบ่งไฟล์แล้วส่งทีละส่วน`, `This file has ${num(t.length)} characters and ${d.name} takes ${num(max)} at a time. Split it and send the parts one by one.`));
       doc = { name: f.name.slice(0, 120), text: t, dex: d.id };
-    } catch (x) { toast(x.message, 'bad'); }
+    } catch (x) { tell(x.message, 'bad'); }
     docBusy = false; dockParts(); box()?.focus();
   }
   function fit() { const t = box(); if (!t || t.dataset.fit === t.value.length + ':' + t.clientWidth) return; const y = t.scrollTop; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, innerHeight * .38) + 'px'; t.scrollTop = y; t.dataset.fit = t.value.length + ':' + t.clientWidth; }
@@ -1126,7 +1127,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   async function command(id, body, b) { // สั่งงานจากปุ่ม: ตอนถัดไป ตอบใหม่ เขียนใหม่ตามที่บอก
     if (sending) return false; sending = true; queued = null; if (b) b.disabled = true;
     const n = body.chapters, wait = dlg().open ? null : soon(id, body.again ? null : body.text || (n > 1 ? `Write the next ${n} chapters.` : 'Write the next chapter.'));
-    try { await api('/dex/' + id + '/run', { method: 'POST', body }); } catch (x) { sending = false; if (b) b.disabled = false; toast(x.message, 'bad'); if (wait) { wait(); load(true); } return false; }
+    try { await api('/dex/' + id + '/run', { method: 'POST', body }); } catch (x) { sending = false; if (b) b.disabled = false; tell(x.message, 'bad'); if (wait) { wait(); load(true); } return false; }
     sending = false; if (dlg().open) dlg().close();
     if (flush()) { if (b?.isConnected) b.disabled = false; return true; }
     if (cur === id && tab === 'Chat' && !pageV) await load(false); else show({ cur: id, tab: 'Chat' });
@@ -1171,22 +1172,22 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (a === 'readedit') return readEdit();
     if (a === 'readfix') return readFix();
     if (a === 'readtxt') return saveText(title, R.text);
-    if (a === 'readcopy') { try { await navigator.clipboard.writeText(R.text); toast(L4('คัดลอกแล้ว', 'Copied')); } catch { toast(L4('คัดลอกไม่ได้ ดาวน์โหลดเป็นไฟล์แทน', 'Could not copy. Download the file instead.'), 'bad'); } return; }
+    if (a === 'readcopy') { try { await navigator.clipboard.writeText(R.text); tell(L4('คัดลอกแล้ว', 'Copied')); } catch { tell(L4('คัดลอกไม่ได้ ดาวน์โหลดเป็นไฟล์แทน', 'Could not copy. Download the file instead.'), 'bad'); } return; }
     if (a === 'readdrop' && !confirm(L4('ทิ้งตอนนี้? ความจำของเรื่องจะย้อนกลับไปก่อนตอนนี้', 'Discard this chapter? The story notes go back to how they were before it.'))) return;
     b.disabled = true;
     try {
       if (a === 'readword') await mdDocx(R.text, fileName(title));
       if (a === 'readsave') {
         const v = $w('.readEdit').value.trim(); if (v !== R.text) { const r = await api('/dex/item/' + id + '/text', { method: 'POST', body: { text: v } }); R.text = v; R.w = { ...w, chars: r.chars }; }
-        storyAsk = ''; toast(L4('บันทึกแล้ว', 'Saved')); paintRead(); load(true);
+        storyAsk = ''; tell(L4('บันทึกแล้ว', 'Saved')); paintRead(); load(true);
       }
-      if (a === 'readdrop') { await api('/dex/item/' + id, { method: 'POST', body: { action: 'dismiss' } }); storyAsk = ''; story = null; dlg().close(); made = null; toast(L4('ทิ้งแล้ว', 'Discarded')); await load(true); }
-    } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
+      if (a === 'readdrop') { await api('/dex/item/' + id, { method: 'POST', body: { action: 'dismiss' } }); storyAsk = ''; story = null; dlg().close(); made = null; tell(L4('ทิ้งแล้ว', 'Discarded')); await load(true); }
+    } catch (x) { tell(x.message, 'bad'); } finally { b.disabled = false; }
   }
   // ---------- ทุกตอนของเรื่อง และความจำที่แก้เองได้ ----------
   async function storySheet() {
     const d = dexOf(cur); sheet(name(d.id), skel);
-    const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return toast(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the chapters. Try again.'), 'bad'); }
+    const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return tell(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the chapters. Try again.'), 'bad'); }
     sheet(name(d.id), `<p class="small">${L4(`${s.chapters.length} ตอน`, `${s.chapters.length} chapter${s.chapters.length === 1 ? '' : 's'}`)} · ${chars(s.chars)}</p>
       <div class="menu chapters">${s.chapters.map(c => btn('read:' + c.task_id, '', `<span class="grow"><b>${esc(workName({ kind: 'chapter', ...c }))}</b><small>${chars(c.chars)}${c.summary ? ' · ' + esc(c.summary) : ''}</small></span>`, 'wide')).join('')}</div>
       <div class="actions storyFoot">${btn('storyword', 'file', L4('ทั้งเรื่องเป็น Word', 'Whole story as Word'), 'pill') + btn('storytxt', 'file', L4('ทั้งเรื่องเป็นไฟล์ข้อความ', 'Whole story as text'), 'pill') + btn('newstory', 'plus', L4('เริ่มเรื่องใหม่', 'New story'), 'pill')}</div>`);
@@ -1195,12 +1196,12 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const d = dexOf(cur), [title, about, ph] = { writer: [L4('ความจำของเรื่อง', 'Story notes'), L4('Dex จดเองหลังเขียนแต่ละตอน และยึดตามนี้ทุกครั้งที่เขียนต่อ แก้หรือเพิ่มได้', 'The Dex writes these after each chapter and keeps to them every time. Change or add anything.'), L4('ตัวละคร อายุ หน้าตา ความสัมพันธ์ สถานที่ เรื่องที่ค้างไว้', 'Characters, ages, looks, relations, places, open threads')],
       translator: [L4('ชื่อและคำที่ใช้', 'Names and terms'), L4('ใช้ชื่อ คำเรียก และโทนชุดนี้ทุกงาน ใส่คำที่ต้องการไว้ก่อนได้', 'The same names, terms and tone in every job. You can fill this in before the first one.'), L4('ชื่อต้นฉบับ = คำที่ใช้', 'original name = the wording to use')],
       character: [L4('สิ่งที่จำได้', 'What it remembers'), L4('ใช้แทนข้อความเก่าที่ยาวเกินกว่าจะส่งซ้ำ แก้ได้ถ้าจำผิด', 'This stands in for older messages. Correct it if something is wrong.'), L4('เรื่องของคุณ ความสัมพันธ์ เกิดอะไรขึ้นแล้วบ้าง', 'About you, the relation, what has happened')] }[d.role];
-    sheet(title, skel); const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return toast(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the notes. Try again.'), 'bad'); }
+    sheet(title, skel); const s = await loadStory(d.id, true); if (!dlg().open) return; if (!s) { dlg().close(); return tell(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Could not load the notes. Try again.'), 'bad'); }
     sheet(title, `<p class="small">${about}</p><form id="notesform"><textarea name="notes" aria-label="${title}" rows="13" maxlength="${s.max}" spellcheck="false" placeholder="${ph}">${esc(s.notes)}</textarea><div class="actions"><button class="primary">${L4('บันทึก', 'Save')}</button><small id="notesleft">${num(s.notes.length)} / ${num(s.max)}</small></div></form>`);
   }
   async function wholeStory(a, b) {
     const d = dexOf(cur); b.disabled = true;
-    try { const t = await plainText('/api/dex/' + d.id + '/story.md'); if (a === 'storyword') await mdDocx(t, fileName(d.name)); else saveText(d.name, t); } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
+    try { const t = await plainText('/api/dex/' + d.id + '/story.md'); if (a === 'storyword') await mdDocx(t, fileName(d.name)); else saveText(d.name, t); } catch (x) { tell(x.message, 'bad'); } finally { b.disabled = false; }
   }
 
   // ---------- Chat ----------
@@ -1292,7 +1293,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
 
   // ---------- Create ----------
   const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
-  const thumb = t => UI1 ? `<span class="thumb"><canvas data-fig="${{ artifact: 'web', site: 'web', note: 'ask' }[t]}" aria-hidden="true"></canvas></span>` : `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
+  const thumb = t => UI1 ? `<span class="thumb"><canvas data-fig="${{ artifact: 'web', site: 'web' }[t] || t}" aria-hidden="true"></canvas></span>` : `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
     const rows = (made?.items || []).filter(w => (maker < 0 || w.dex_id === maker) && (cur < 0 || maker >= 0 || !w.dex_id || w.dex_id === cur || (w.used_by || []).includes(cur)) && w.title.toLowerCase().includes(query.toLowerCase()));
     return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.work ? workName(w.work) : w.title)}<small>${w.work ? workKind(w.work) + ' · ' + chars(w.work.chars) : { artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
@@ -1300,14 +1301,14 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   const figs = () => sr.querySelectorAll('canvas[data-fig]').forEach(c => { if (!c.done) { c.done = 1; V1.thumb(c, c.dataset.fig); } }), drawFiles = () => { html('#files', files()); if (UI1) figs(); };
   function create() {
-    if (!made && !making) making = api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) drawFiles(); }).catch(x => toast(x.message, 'bad')).finally(() => { making = null; }); // วาดซ้ำระหว่างรอ: ไม่ถามซ้ำ
+    if (!made && !making) making = api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) drawFiles(); }).catch(x => tell(x.message, 'bad')).finally(() => { making = null; }); // วาดซ้ำระหว่างรอ: ไม่ถามซ้ำ
     return `<div class="row"><h1 class="grow">Create</h1><select class="pill" id="maker" aria-label="Filter by Dex"><option value="-1">All Dexes</option>${order().map(d => `<option value="${d.id}" ${maker === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div><p>${L4('งานที่ทีม Dex ทำ ใช้ร่วมกันได้ทุกตัว', 'Shared by your team of Dexes')}</p>
       <div class="row filters"><input class="field grow" id="search" placeholder="Search" aria-label="Search" value="${esc(query)}"></div><div id="files">${files()}</div>`;
   }
 
   // ---------- Computer ----------
   function computer() {
-    if (!comp) { comp = { loading: true }; api('/dex/computer').then(async r => { comp = r; if (window.astraDesktop?.dex) comp.here = await window.astraDesktop.dex.state().catch(() => null); if (tab === 'Computer' && !pageV) html('#page', computer()); }).catch(x => { comp = null; toast(x.message, 'bad'); }); }
+    if (!comp) { comp = { loading: true }; api('/dex/computer').then(async r => { comp = r; if (window.astraDesktop?.dex) comp.here = await window.astraDesktop.dex.state().catch(() => null); if (tab === 'Computer' && !pageV) html('#page', computer()); }).catch(x => { comp = null; tell(x.message, 'bad'); }); }
     if (comp.loading) return `<h1>Computer</h1><p class="small">Checking…</p>`;
     const dk = comp.desktop, here = comp.here, team = D.dexes.filter(d => d.role !== 'lead');
     const deskLine = here ? (here.on ? `${L4('เปิดอยู่บนเครื่องนี้', 'On for this computer')} · ${esc(here.folder || '')}${here.busy ? ' · ' + L4('กำลังทำงานให้', 'working for') + ' ' + esc(here.busy.dex) : ''}` : L4('ยังไม่ได้เปิดบนเครื่องนี้', 'Off on this computer'))
@@ -1553,12 +1554,12 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const r = await api('/dex/item/' + id, { method: 'POST', body: { action } });
       clearItem();
       if (box.id && box.isConnected) dlg().close();
-      toast(r.status === 'failed' ? 'The action failed. Check the thread.' : { approve: 'Approved', discard: 'Discarded', work: 'Task started', dismiss: 'Dismissed' }[action], r.status === 'failed' ? 'bad' : 'ok');
+      tell(r.status === 'failed' ? 'The action failed. Check the thread.' : { approve: 'Approved', discard: 'Discarded', work: 'Task started', dismiss: 'Dismissed' }[action], r.status === 'failed' ? 'bad' : 'ok');
       pending = null; await load(true);
     } catch (x) {
       buttons.forEach(el => el.disabled = false);
       if (box.id) { let error = box.querySelector('[role=alert]'); if (!error) { error = document.createElement('p'); error.role = 'alert'; box.append(error); } error.textContent = x.message; }
-      else toast(x.message, 'bad');
+      else tell(x.message, 'bad');
       if (x.status === 409 || x.status === 404) { clearItem(); await load(true); }
     }
   }
@@ -1580,7 +1581,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     try {
       await api(test ? '/push/test' : '/dex/prefs', { method: 'POST', body: test ? {} : body });
       if (test) note.textContent = 'Test sent.';
-      else if (el.isConnected) { dlg().close(); toast('Notifications saved'); }
+      else if (el.isConnected) { dlg().close(); tell('Notifications saved'); }
     } catch (x) { note.textContent = test ? 'Could not send. Check push permissions in Account.' : x.message; }
     finally { b.disabled = false; }
   }
@@ -1792,7 +1793,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         done++;
       }
     } catch (x) {
-      toast(`Could not create ${team[done].name}. ${x.message}`, 'bad');
+      tell(`Could not create ${team[done].name}. ${x.message}`, 'bad');
     }
     show({ cur: starterLead || -1, tab: 'Chat' });
   }
@@ -1856,7 +1857,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const r = await api('/dex/connect', { method: 'POST', body: { dex_id: +f.dataset.dex, docs: values.docs, about: values.about } });
       if (f.isConnected && dlg().open) reviewConnection(r.api);
       if (pageV === 'studio' && S.id === r.api.dex_id) await studioSec('tools');
-    } catch (x) { toast(x.message, 'bad'); }
+    } catch (x) { tell(x.message, 'bad'); }
     finally { b.disabled = false; b.textContent = 'Draft connection'; }
   }
   async function connectionAction(b, action, id) {
@@ -1884,7 +1885,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   let S = null;
   async function studioLoad(id, sec = 'behavior') {
     try { const r = await api('/dex/' + id + '/studio'); S = { id, rev: r.rev, c: { ...r.config, connectors: r.autoConnectors ?? r.config.connectors }, sec: '', once: null, test: null, preview: null }; }
-    catch (x) { toast(studioErr(x), 'bad'); return show({ cur: id }); }
+    catch (x) { tell(studioErr(x), 'bad'); return show({ cur: id }); }
     return studioSec(sec);
   }
   async function studioSec(sec) {
@@ -1895,13 +1896,13 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       if (sec === 'memory') [S.notes, S.decisions] = await Promise.all([api(`/dex/${id}/memory`).then(r => r.items), api(`/dex/${id}/decisions`).then(r => r.items).catch(() => [])]);
       if (sec === 'triggers') [S.hook, S.subs, S.dels] = await Promise.all([api(`/dex/${id}/hook`), api(`/dex/${id}/subscriptions`), api(`/dex/${id}/deliveries`).then(r => r.deliveries).catch(() => [])]);
       if (sec === 'versions') S.versions = (await api(`/dex/${id}/versions`)).items;
-    } catch (x) { toast(studioErr(x), 'bad'); }
+    } catch (x) { tell(studioErr(x), 'bad'); }
     if (S !== my || S.sec !== sec || (moved && pageV !== 'studio')) return; // ไปหมวดหรือหน้าอื่นแล้ว
     S.loading = false; pageV = 'studio'; render();
   }
   async function studioSave(patch, ok = 'Saved') {
-    try { const r = await api('/dex/' + S.id + '/studio', { method: 'PUT', body: { baseRev: S.rev, config: patch } }); S.rev = r.rev ?? S.rev + 1; toast(ok); }
-    catch (x) { toast(studioErr(x), 'bad'); if (x.status === 409 && x.data?.field === 'baseRev') { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; render(true); } } return false; }
+    try { const r = await api('/dex/' + S.id + '/studio', { method: 'PUT', body: { baseRev: S.rev, config: patch } }); S.rev = r.rev ?? S.rev + 1; tell(ok); }
+    catch (x) { tell(studioErr(x), 'bad'); if (x.status === 409 && x.data?.field === 'baseRev') { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; render(true); } } return false; }
     const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; }
     D = await api('/dex').catch(() => D); render(true); return true;
   }
@@ -1998,10 +1999,10 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   async function exportDex(id) {
     try { const card = await api('/dex/' + id + '/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(card, null, 2)], { type: 'application/json' })); a.download = (dexOf(id)?.name || 'dex').replace(/[^\w-]+/g, '-').toLowerCase() + '.dex.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    catch (x) { toast(studioErr(x), 'bad'); }
+    catch (x) { tell(studioErr(x), 'bad'); }
   }
   async function templateSheet() {
-    let items = []; try { items = (await api('/dex/templates')).items; } catch (x) { return toast(studioErr(x), 'bad'); }
+    let items = []; try { items = (await api('/dex/templates')).items; } catch (x) { return tell(studioErr(x), 'bad'); }
     S = S || {}; S.tpls = items;
     sheet('Start from a template', `<div class="menu">${items.map((t, n) => btn('tpick:' + n, '', `<span class="mark">${bot(t.glyph, t.color)}</span><span class="grow">${esc(t.title)}<small>${esc(t.description)}</small></span>`, 'wide')).join('')}</div><hr><p class="small">Or bring a Dex someone exported.</p>${btn('importcard', 'file', 'Import a Dex card', 'pill')}`);
   }
@@ -2039,7 +2040,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   function schedulePage() {
     const rows = (schedules || []).filter(s => s.id && matches(s.dex_id));
-    const top = '<div class="row"><h2 class="grow">Schedule</h2>' + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
+    const hn = UI1 && cur < 0 ? 'h1' : 'h2', top = `<div class="row"><${hn} class="grow">Schedule</${hn}>` + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
     if (loading) return top + skel;
     if (schedError) return top + '<p role="alert">' + esc(schedError) + '</p>';
     return top + (UI1 ? weekField(rows) : cur < 0 ? upcoming() : '') + (rows.map(s => {
@@ -2084,7 +2085,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     b.disabled = true;
     return act(async () => {
       const r = await api('/dex/schedules/' + id, a === 'scheddel' ? { method: 'DELETE' } : { method: 'POST', body: a === 'schedrun' ? { run_now: true } : { active: !s.active } });
-      if (a === 'schedrun') toast(r.note ? 'Skipped · ' + r.note : 'Task queued');
+      if (a === 'schedrun') tell(r.note ? 'Skipped · ' + r.note : 'Task queued');
     });
   }
 
@@ -2095,7 +2096,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const mine = ++seq, view = tab, id = cur, ok = () => mine === seq && view === tab && id === cur, has = D?.allowed && D.dexes?.length;
     const inboxFirst = !keep || pageV === 'inbox' || !pending;
     const [nd, th, inb] = await Promise.all([
-      have ? D : api('/dex').then(r => { dAt = Date.now(); return r; }).catch(x => { toast(x.message, 'bad'); return D; }),
+      have ? D : api('/dex').then(r => { dAt = Date.now(); return r; }).catch(x => { tell(x.message, 'bad'); return D; }),
       tab === 'Chat' && !pageV && has ? api('/dex/thread/' + Math.max(0, cur)).catch(() => null) : null,
       inboxFirst ? api('/dex/inbox').catch(() => null) : undefined,
       !pageV && has && (tab === 'Schedule' || (tab === 'Chat' && cur < 0)) ? loadSchedules() : null]);
@@ -2118,7 +2119,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const show = (o = {}) => { start = UI1 && !!o.start; if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (start ? '' : pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; loading = true;
     if (cached && D.allowed !== false && D.dexes.length && (cur < 0 || dexOf(cur))) render(); // เปลี่ยนหน้าทันทีที่แตะ แล้วค่อยเติมข้อมูล (เดิมจอนิ่ง 1–3 วินาที)
     load(false, cached).then(() => cached && load(true)); };
-  async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
+  async function act(fn, ok) { try { await fn(); if (ok) tell(ok); } catch (x) { tell(x.message, 'bad'); } made = null; await load(true); }
   // เก็บแค่ id หลังบันทึก · ไม่คัดลอกข้อความจากแชตเข้าแอตทริบิวต์
   function addKey(host, changed) {
     host.innerHTML = '<label>Key name<input maxlength="60" value="API key" autocomplete="off" spellcheck="false"></label>';
@@ -2169,7 +2170,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         const patch = async body => {
           host.inert = true;
           try { await api('/connectors/mine/' + s.id, { method: 'PATCH', body }); await refresh(); }
-          catch { toggle.checked = s.enabled; toast('Could not update connections. Reload to check.', 'bad'); }
+          catch { toggle.checked = s.enabled; tell('Could not update connections. Reload to check.', 'bad'); }
           finally { host.inert = false; }
         };
         toggle.onchange = () => patch({ enabled: toggle.checked });
@@ -2181,7 +2182,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       host.querySelector('button').onclick = async () => {
         if (dir.childElementCount) return dir.replaceChildren();
         try { if (!window.connectorPopup) await import('/connectors-ui.js'); }
-        catch { return toast('Could not load connections.', 'bad'); }
+        catch { return tell('Could not load connections.', 'bad'); }
         const entries = [{ name: 'Custom MCP server', auth: 'custom' }, ...data.directory];
         dir.innerHTML = '<p class="small">New connections are also available in chat. Select them above and save tools for this Dex.</p>' + entries.map(c => {
           const custom = c.auth === 'custom', token = c.auth === 'token' || (c.auth === 'github' && !data.github);
@@ -2208,8 +2209,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
               }
               if (!result) return;
               if (!result.ok) throw new Error();
-              await refresh(); toast('Connected');
-            } catch { toast('Could not connect. Check your details and try again.', 'bad'); }
+              await refresh(); tell('Connected');
+            } catch { tell('Could not connect. Check your details and try again.', 'bad'); }
             finally { go.disabled = false; }
           };
         });
@@ -2239,7 +2240,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (sending) { queued = { chosen, cur }; return; }
     let target = chosen ?? cur;
     if (target < 0) { const v = draft.trim(), m = v.match(/^@([^\s@]+(?:\s[^\s@]+)?)/); const d = m && order().find(d => v.toLowerCase().startsWith('@' + d.name.toLowerCase())); if (!d) return pick(); target = d.id; }
-    const d = dexOf(target); let text = draft.trim(); if (text.length > takes(d)[0]) return toast(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
+    const d = dexOf(target); let text = draft.trim(); if (text.length > takes(d)[0]) return tell(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
     sending = true; queued = null; if (start) { start = false; cur = target; thread = { msgs: [], busy: false }; history.replaceState(null, '', '/dex?id=' + cur); render(); }
     const input = box(); if (input) input.readOnly = true;
     let undo = () => {};
@@ -2251,11 +2252,11 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       if (input && tab === 'Chat') input.readOnly = false; // พิมพ์ข้อความถัดไปรอได้เลย
       undo = soon(target, text.length > 1500 ? text.slice(0, 600) : text, has ? { doc: { name: has.name, chars: has.text.length } } : text.length > 1500 ? { chars: text.length } : null);
       const typed = draft; await api('/dex/' + target + '/run', { method: 'POST', body: { text, ...(has ? { source: { name: has.name, text: has.text } } : {}) } });
-      if (draft === typed) draft = ''; if (has && doc === has) doc = null; if (chosen && tab === 'Tasks') toast('Task added');
+      if (draft === typed) draft = ''; if (has && doc === has) doc = null; if (chosen && tab === 'Tasks') tell('Task added');
     } catch (x) {
       undo();
       if (x.data?.secret) { load(true); $w('#keyFix')?.remove(); keyWarning(x.data); return; }
-      toast(x.message, 'bad');
+      tell(x.message, 'bad');
     } finally { sending = false; if (input) input.readOnly = false; }
     if (!flush()) await load(false);
   }
@@ -2270,7 +2271,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   if (D.allowed === false) return intro();
   const root = sr;
   root.addEventListener('click', async e => {
-    const cp = e.target.closest('.cp-code'); if (cp) { try { await navigator.clipboard.writeText(cp.closest('.code').querySelector('code').textContent); toast('Copied'); } catch { toast('Select the text and copy it', 'bad'); } return; }
+    const cp = e.target.closest('.cp-code'); if (cp) { try { await navigator.clipboard.writeText(cp.closest('.code').querySelector('code').textContent); tell('Copied'); } catch { tell('Select the text and copy it', 'bad'); } return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const [a, v] = b.dataset.act.split(/:(.*)/s), i = +v;
     switch (a) {
@@ -2330,7 +2331,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
           await shareTeam();
           if (a === 'maketeam') $w('dialog input[readonly]')?.select();
           else dlg().scrollTop = 0;
-        } catch (x) { if (dlg().open && $w('#teamerror')) $w('#teamerror').textContent = x.message; else toast(x.message, 'bad'); }
+        } catch (x) { if (dlg().open && $w('#teamerror')) $w('#teamerror').textContent = x.message; else tell(x.message, 'bad'); }
         finally { b.disabled = false; }
         return;
       case 'publish-file': {
@@ -2339,7 +2340,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         try {
           const r = await api('/dex/item/' + i + '/publish?name=' + encodeURIComponent(b.dataset.name), { method: 'POST', body: {} });
           sheet('Site published', `<p><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></p><a href="/sites">Manage sites</a><p class="mini"><a href="/sites#apis-${r.site.id}">Let this site use your APIs</a></p>`);
-        } catch (x) { toast(x.message, 'bad'); } finally { b.disabled = false; }
+        } catch (x) { tell(x.message, 'bad'); } finally { b.disabled = false; }
         return;
       }
       case 'drawer': app().classList.toggle('drawer'); return;
@@ -2352,7 +2353,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'ring': return ringV1(b);
       case 'find': openCmdk(); return;
       case 'tab': return show({ tab: v });
-      case 'newmax': return toast(`You have ${D.max} Dexes, the most one account can have. Delete one from its ··· menu to add another.`);
+      case 'newmax': return tell(`You have ${D.max} Dexes, the most one account can have. Delete one from its ··· menu to add another.`);
       case 'new': tpl = D.dexes.some(d => d.role === 'lead') ? 1 : 0; return show({ page: 'new' });
       case 'starter': return startTeam();
       case 'tpl': tpl = i; pageV = 'new'; editing = null; render(); return;
@@ -2374,7 +2375,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         sheet(a === 'jraise' ? 'Raise the job cap' : 'Job cap', `<form id="capf" data-id="${i}" data-act2="${a === 'jraise' ? 'raise' : 'start'}"><label>Cap for this job (฿)<input name="cap" type="number" min="${Math.max(1, Math.ceil(j.spent || 0) + 1)}" max="100000" value="${Math.max(j.cap, Math.ceil(j.est || 0), Math.ceil((j.spent || 0) * 1.5))}" required></label><p class="small">Estimate ${money(j.est)} · spent ${money(j.spent)}</p><button class="primary">${a === 'jraise' ? 'Raise and continue' : 'Start with this cap'}</button></form>`); return; }
       case 'sendback': sheet('Send back with a note', `<form id="note" data-id="${i}"><label>${L4('ควรแก้อะไร', 'What should change?')}<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Send note</button></form>`); return;
       case 'rstop': b.disabled = true; comp = null; return act(() => api('/dex/run/' + i, { method: 'POST', body: {} }), 'Stopped');
-      case 'desk': { const st = await window.astraDesktop?.dex?.setup(!!i).catch(x => { toast(x.message, 'bad'); return null; }); if (st && comp) { comp.here = st; html('#page', computer()); } return; }
+      case 'desk': { const st = await window.astraDesktop?.dex?.setup(!!i).catch(x => { tell(x.message, 'bad'); return null; }); if (st && comp) { comp.here = st; html('#page', computer()); } return; }
       case 'jplan': { const j = D.jobs.find(j => j.id === i), team = order().filter(d => d.role !== 'lead' && d.active); if (!j) return;
         pe = { id: j.id, cap: j.cap, steps: j.steps.filter(s => !s.summary && (s.status === 'planned' || (s.status === 'stopped' && !s.report))).map(s => ({ dex_id: s.dex_id, task: s.text || s.title, est: s.est || 0 })) };
         if (!pe.steps.length) pe.steps.push({ dex_id: team[0]?.id, task: '', est: 5 });
@@ -2390,27 +2391,27 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'studio': dlg()?.open && dlg().close(); S = null; cur = i; pageV = 'studio'; editing = null; render(); return studioLoad(i);
       case 'ssec': S.once = null; S.test = null; S.preview = null; return studioSec(v);
       case 'sonce': S.once = null; render(true); return;
-      case 'scopy': try { await navigator.clipboard.writeText(S.once.rows[i][1]); toast('Copied'); } catch { toast('Select the text and copy it', 'bad'); } return;
+      case 'scopy': try { await navigator.clipboard.writeText(S.once.rows[i][1]); tell('Copied'); } catch { tell('Select the text and copy it', 'bad'); } return;
       case 'sexport': return exportDex(S.id);
       case 'export': return exportDex(i);
-      case 'dup': { dlg().close(); try { const r = await api('/dex/' + i + '/duplicate', { method: 'POST' }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } }); toast('Duplicated. The copy starts paused.'); return show({ cur: c.id }); } catch (x) { return toast(studioErr(x), 'bad'); } }
+      case 'dup': { dlg().close(); try { const r = await api('/dex/' + i + '/duplicate', { method: 'POST' }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } }); tell('Duplicated. The copy starts paused.'); return show({ cur: c.id }); } catch (x) { return tell(studioErr(x), 'bad'); } }
       case 'cdocs': return sheet('Connect from docs', `<form id="cdocs" data-dex="${S.id}"><label>Public docs URL (optional)<input name="docs" type="url" maxlength="2048" placeholder="https://docs.example.com/api"></label><label>What do you want to do?<textarea required name="about" maxlength="2000" rows="4" placeholder="List orders and check delivery dates"></textarea></label><p class="small">Leave out keys and passwords. You can add a key after reviewing the server and actions.</p><button class="primary">Draft connection</button></form>`);
       case 'creview': return reviewConnection(S.apis.find(x => x.id === i));
       case 'cactivate': case 'cdiscard': case 'ctest': return connectionAction(b, a.slice(1), i);
-      case 'apidel': if (!confirm(L4('ลบ API นี้? Dex ที่ใช้จะเรียกไม่ได้อีก', 'Remove this API? Dexes that use it can no longer call it, and its pending calls are cancelled.'))) return; try { await api('/dex/apis/' + i, { method: 'DELETE' }); toast('Removed'); } catch (x) { toast(studioErr(x), 'bad'); } { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; } } return studioSec('tools');
+      case 'apidel': if (!confirm(L4('ลบ API นี้? Dex ที่ใช้จะเรียกไม่ได้อีก', 'Remove this API? Dexes that use it can no longer call it, and its pending calls are cancelled.'))) return; try { await api('/dex/apis/' + i, { method: 'DELETE' }); tell('Removed'); } catch (x) { tell(studioErr(x), 'bad'); } { const r = await api('/dex/' + S.id + '/studio').catch(() => null); if (r) { S.rev = r.rev; S.c = r.config; } } return studioSec('tools');
       case 'apiclear': S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; render(true); return;
       case 'rdel': { const rules = S.c.rules.filter((_, n) => n !== i); return studioSave({ rules }, 'Rule removed'); }
-      case 'ndel': { const [nid, rev] = v.split(':').map(Number); try { await api(`/dex/${S.id}/memory/${nid}`, { method: 'DELETE', body: { rev } }); toast('Deleted'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory'); }
-      case 'nsugg': try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { cardId: i } }); toast('Remembered'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory');
-      case 'hrot': if (!confirm(L4('URL เดิมจะใช้ไม่ได้ทันที', 'The current URL stops working right away. Continue?'))) return; try { const r = await api(`/dex/${S.id}/hook/rotate`, { method: 'POST' }); S.once = { title: 'New webhook URL and secret', rows: [['URL', r.url], ['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
-      case 'hdel': if (!confirm('Remove the webhook? Its URL stops working.')) return; try { await api(`/dex/${S.id}/hook`, { method: 'DELETE' }); toast('Removed'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
-      case 'srot': try { const r = await api(`/dex/${S.id}/subscriptions/${i}/rotate`, { method: 'POST' }); S.once = { title: 'New signing secret', rows: [['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
-      case 'sdel': if (!confirm('Delete this subscription? Pending deliveries are cancelled.')) return; try { await api(`/dex/${S.id}/subscriptions/${i}`, { method: 'DELETE' }); toast('Deleted'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
-      case 'dretry': try { await api(`/dex/${S.id}/deliveries/${v}/retry`, { method: 'POST' }); toast('Queued again'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'ndel': { const [nid, rev] = v.split(':').map(Number); try { await api(`/dex/${S.id}/memory/${nid}`, { method: 'DELETE', body: { rev } }); tell('Deleted'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('memory'); }
+      case 'nsugg': try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { cardId: i } }); tell('Remembered'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('memory');
+      case 'hrot': if (!confirm(L4('URL เดิมจะใช้ไม่ได้ทันที', 'The current URL stops working right away. Continue?'))) return; try { const r = await api(`/dex/${S.id}/hook/rotate`, { method: 'POST' }); S.once = { title: 'New webhook URL and secret', rows: [['URL', r.url], ['Signing secret', r.secret]] }; } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'hdel': if (!confirm('Remove the webhook? Its URL stops working.')) return; try { await api(`/dex/${S.id}/hook`, { method: 'DELETE' }); tell('Removed'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'srot': try { const r = await api(`/dex/${S.id}/subscriptions/${i}/rotate`, { method: 'POST' }); S.once = { title: 'New signing secret', rows: [['Signing secret', r.secret]] }; } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'sdel': if (!confirm('Delete this subscription? Pending deliveries are cancelled.')) return; try { await api(`/dex/${S.id}/subscriptions/${i}`, { method: 'DELETE' }); tell('Deleted'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers');
+      case 'dretry': try { await api(`/dex/${S.id}/deliveries/${v}/retry`, { method: 'POST' }); tell('Queued again'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers');
       case 'vback': { const send = confirm => api(`/dex/${S.id}/rollback`, { method: 'POST', body: { baseRev: S.rev, rev: i, ...(confirm ? { confirm: true } : {}) } });
-        try { await send(false); } catch (x) { if (x.data?.field !== 'confirm') { toast(studioErr(x), 'bad'); return; } if (!confirm(L4('เวอร์ชันนี้เปลี่ยนสิ่งที่ Dex ทำเองได้ ยืนยันย้อนกลับ?', 'This version changes what the Dex may do on its own (tools, rules or connections). Restore it anyway?'))) return; try { await send(true); } catch (y) { toast(studioErr(y), 'bad'); return; } }
-        toast('Restored version ' + i); return studioLoad(S.id, 'versions'); }
-      case 'tprev': { const f = $w('#stest'); S.sample = f?.elements.sample.value || ''; b.disabled = true; try { S.preview = await api('/dex/studio/preview', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: S.sample } }); } catch (x) { toast(studioErr(x), 'bad'); } render(true); return; }
+        try { await send(false); } catch (x) { if (x.data?.field !== 'confirm') { tell(studioErr(x), 'bad'); return; } if (!confirm(L4('เวอร์ชันนี้เปลี่ยนสิ่งที่ Dex ทำเองได้ ยืนยันย้อนกลับ?', 'This version changes what the Dex may do on its own (tools, rules or connections). Restore it anyway?'))) return; try { await send(true); } catch (y) { tell(studioErr(y), 'bad'); return; } }
+        tell('Restored version ' + i); return studioLoad(S.id, 'versions'); }
+      case 'tprev': { const f = $w('#stest'); S.sample = f?.elements.sample.value || ''; b.disabled = true; try { S.preview = await api('/dex/studio/preview', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: S.sample } }); } catch (x) { tell(studioErr(x), 'bad'); } render(true); return; }
       case 'tpls': return templateSheet();
       case 'tpick': return templateForm(i);
       case 'importcard': sheet('Import a Dex card', `<form id="impf"><label>Dex card file<input type="file" name="file" accept="application/json,.json"></label><label>Or paste it<textarea name="card" rows="6" placeholder='{"schema":"kyber.dex/1", ...}'></textarea></label><p class="small">${L4('Dex ที่นำเข้าเริ่มแบบหยุดไว้ ตรวจก่อนเปิดใช้', 'Imported Dexes start paused so you can check them first. Cards never carry secrets, history or memory.')}</p><p class="small" id="impe" role="alert"></p><button class="primary">Import</button></form>`); return;
@@ -2433,7 +2434,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (t.id === 'maker') { maker = +t.value; drawFiles(); }
     if (t.id === 'docfile') { const f = t.files[0]; t.value = ''; attachDoc(f); }
     if (t.dataset.machine) { const v = t.value, c = !v ? null : v === 'desktop' ? { place: 'desktop' } : { place: 'cloud', project_id: +v.split(':')[1] }; t.disabled = true;
-      api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { toast('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => toast(x.message, 'bad')).finally(() => { t.disabled = false; }); }
+      api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { tell('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => tell(x.message, 'bad')).finally(() => { t.disabled = false; }); }
     if (t.name === 'model' && t.closest('#sbeh')) for (const [f, label] of [['effort', 'Default'], ['subEffort', 'Same as Dex']]) { const e = t.form.elements[f]; if (!e) continue; const keep = e.value, o = { ...effortOpts(t.value), '': label }; e.innerHTML = Object.entries(o).map(([k, x]) => `<option value="${k}" ${k === keep ? 'selected' : ''}>${x}</option>`).join(''); if (!(keep in o)) e.value = ''; e.disabled = Object.keys(o).length < 2; }
     if (t.name === 'watchsel') { const v = t.value; for (const [id, on] of [['url', v === 'url'], ['gh', v === 'github'], ['focus', v === 'apps']]) { const box = $w('#' + id); box.hidden = !on; const inp = box.querySelector('input'); inp.disabled = !on; if (id !== 'focus') inp.required = on; } }
   });
@@ -2457,7 +2458,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const body = { name: v.name, goal: v.goal, role: v.role, glyph: v.glyph, color: v.color, kind, watch: kind === 'apps' ? v.focus || '' : kind === 'github' ? v.gh : v.watchsel === 'url' ? v.url : v.watchsel, alone: new FormData(f).getAll('alone'), budget: +v.budget, every: +(v.every ?? old?.every ?? 24), hour: +(v.hour ?? old?.hour ?? 8), model: v.model, ...(v.custom?.trim() ? { custom: v.custom } : {}) };
       if (editing && dexOf(editing).kind === 'watch') body.kind = 'watch';
       const sb = f.querySelector('button.primary'); sb.disabled = true;
-      try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); toast(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
+      try { const r = await api(editing ? '/dex/' + editing : '/dex', { method: editing ? 'PUT' : 'POST', body }); tell(editing ? 'Changes saved' : 'Dex created'); return show({ cur: editing || r.id, tab: 'Chat' }); }
       catch (x) { $w('#dxe').textContent = x.message; sb.disabled = false; }
     }
     if (f.id === 'sbeh') { const sb = f.querySelector('button.primary'); sb.disabled = true;
@@ -2465,11 +2466,11 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         ...(f.elements.personality ? { personality: v.personality, tone: v.tone, language: v.language.trim() || 'auto', format: v.format, subagents: +v.subagents, subEffort: v.subEffort || null, memoryEnabled: !!v.memoryEnabled, retro: !!v.retro } : {}), ...(f.elements.scheduled ? { scheduled: !!v.scheduled } : {}) };
       await studioSave(patch); sb.disabled = false; return; }
     if (f.id === 'stools') {
-      if (!S.lib) return toast('Reload Tools and APIs before saving.', 'bad');
+      if (!S.lib) return tell('Reload Tools and APIs before saving.', 'bad');
       const fd = new FormData(f), lib = S.lib;
       const connectors = fd.getAll('conn').map(Number).map(id => { const tools = lib.connectors.find(x => x.id === id)?.tools || []; return { id, tools: S.c.connectors.find(x => x.id === id)?.tools.filter(t => tools.includes(t)) ?? tools }; });
-      if (connectors.length > 10) return toast('Pick up to 10 connections for one Dex.', 'bad');
-      const api0 = fd.getAll('api').map(Number); if (api0.length > 5) return toast('Pick up to 5 APIs for one Dex.', 'bad');
+      if (connectors.length > 10) return tell('Pick up to 10 connections for one Dex.', 'bad');
+      const api0 = fd.getAll('api').map(Number); if (api0.length > 5) return tell('Pick up to 5 APIs for one Dex.', 'bad');
       return studioSave({ tools: fd.getAll('tool'), connectors, skills: fd.getAll('skill'), api: api0 }, 'Tools saved'); }
     if (f.id === 'sapi') { const go = e.submitter?.value || 'preview', sb = e.submitter; if (sb) sb.disabled = true; S.apiSpec = v.spec; S.apiOrigin = v.origin;
       try {
@@ -2477,34 +2478,34 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         else { const auth = v.auth === 'none' ? { type: 'none' } : { type: v.auth, value: v.value, ...(v.auth === 'header' ? { header: v.header } : {}) };
           const r = await api('/dex/apis', { method: 'POST', body: { spec: v.spec, origin: S.apiPreview.origin, hash: S.apiPreview.hash, name: v.name || S.apiPreview.title || 'API', auth } });
           f.elements.value.value = ''; f.elements.value.blur(); delete auth.value; delete v.value;
-          S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; toast('API saved');
+          S.apiPreview = null; S.apiSpec = ''; S.apiOrigin = ''; tell('API saved');
           if (S.c.api.length < 5) await studioSave({ api: [...S.c.api, r.id] }, 'API saved and turned on for this Dex'); }
-      } catch (x) { toast(studioErr(x), 'bad'); }
+      } catch (x) { tell(studioErr(x), 'bad'); }
       return studioSec('tools'); }
     if (f.id === 'srule') return studioSave({ rules: [...(S.c.rules || []), { effect: v.effect, tool: v.tool.trim() }] }, 'Rule added');
-    if (f.id === 'snote') { try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { text: v.text.trim() } }); toast('Note added'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('memory'); }
-    if (f.id === 'shook') { try { const r = await api(`/dex/${S.id}/hook`, { method: 'PUT', body: { enabled: !!v.enabled, verify: v.verify, mode: v.mode, instruction: v.instruction } }); if (r.url) S.once = { title: 'Webhook URL and secret', rows: [['URL', r.url], ...(r.verify === 'none' ? [] : [['Signing secret', r.secret]])] }; toast('Webhook saved'); } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers'); }
-    if (f.id === 'ssub') { try { const r = await api(`/dex/${S.id}/subscriptions`, { method: 'POST', body: { url: v.url, events: new FormData(f).getAll('ev') } }); S.once = { title: 'Signing secret for ' + r.url, rows: [['Signing secret', r.secret]] }; } catch (x) { toast(studioErr(x), 'bad'); } return studioSec('triggers'); }
+    if (f.id === 'snote') { try { await api(`/dex/${S.id}/memory`, { method: 'POST', body: { text: v.text.trim() } }); tell('Note added'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('memory'); }
+    if (f.id === 'shook') { try { const r = await api(`/dex/${S.id}/hook`, { method: 'PUT', body: { enabled: !!v.enabled, verify: v.verify, mode: v.mode, instruction: v.instruction } }); if (r.url) S.once = { title: 'Webhook URL and secret', rows: [['URL', r.url], ...(r.verify === 'none' ? [] : [['Signing secret', r.secret]])] }; tell('Webhook saved'); } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers'); }
+    if (f.id === 'ssub') { try { const r = await api(`/dex/${S.id}/subscriptions`, { method: 'POST', body: { url: v.url, events: new FormData(f).getAll('ev') } }); S.once = { title: 'Signing secret for ' + r.url, rows: [['Signing secret', r.secret]] }; } catch (x) { tell(studioErr(x), 'bad'); } return studioSec('triggers'); }
     if (f.id === 'stest') { const sb = f.querySelector('button.primary'); sb.disabled = true; sb.textContent = 'Running…'; S.sample = v.sample;
-      try { S.test = await api('/dex/studio/test', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: v.sample } }); } catch (x) { toast(studioErr(x), 'bad'); }
+      try { S.test = await api('/dex/studio/test', { method: 'POST', body: { id: S.id, baseRev: S.rev, config: {}, sample: v.sample } }); } catch (x) { tell(studioErr(x), 'bad'); }
       render(true); return; }
     if (f.id === 'tplf') { const t = S.tpls[+f.dataset.n], values = {}, sb = f.querySelector('button.primary'); sb.disabled = true;
       for (const fl of t.fields) { const x = v['v_' + fl.key]; values[fl.key] = fl.type === 'boolean' ? !!x : fl.type === 'number' || fl.type === 'connector' ? +x : String(x || '').trim(); }
-      try { const r = await api('/dex/templates/' + t.slug, { method: 'POST', body: { version: t.version, values, activate: true } }); toast('Dex created'); return show({ cur: r.id, tab: 'Chat' }); }
+      try { const r = await api('/dex/templates/' + t.slug, { method: 'POST', body: { version: t.version, values, activate: true } }); tell('Dex created'); return show({ cur: r.id, tab: 'Chat' }); }
       catch (x) { $w('#tple').textContent = (FIELD_MSG[x.data?.field] || (x.data?.field ? 'Check "' + (t.fields.find(fl => fl.key === x.data.field)?.label || x.data.field) + '".' : x.message)); sb.disabled = false; } return; }
     if (f.id === 'impf') { const sb = f.querySelector('button.primary'); sb.disabled = true;
       try { const raw = f.elements.file.files[0] ? await f.elements.file.files[0].text() : v.card; let card; try { card = JSON.parse(raw); } catch { throw new Error('card'); }
         const r = await api('/dex/import', { method: 'POST', body: { card } }); const c = await api('/dex/studio', { method: 'POST', body: { config: r.config } });
-        dlg().close(); toast(r.unresolved?.length ? 'Imported. Some parts need you: ' + r.unresolved.map(u => u.name).join(', ') : 'Imported. It starts paused.'); return show({ cur: c.id }); }
+        dlg().close(); tell(r.unresolved?.length ? 'Imported. Some parts need you: ' + r.unresolved.map(u => u.name).join(', ') : 'Imported. It starts paused.'); return show({ cur: c.id }); }
       catch (x) { $w('#impe').textContent = studioErr(x); sb.disabled = false; } return; }
     if (f.id === 'notesform') { const sb = f.querySelector('button'); sb.disabled = true;
-      try { await api('/dex/' + story.id + '/story', { method: 'PUT', body: { notes: v.notes } }); storyAsk = ''; dlg().close(); toast(L4('บันทึกแล้ว', 'Saved')); loadStory(cur); } catch (x) { toast(x.message, 'bad'); sb.disabled = false; } return; }
+      try { await api('/dex/' + story.id + '/story', { method: 'PUT', body: { notes: v.notes } }); storyAsk = ''; dlg().close(); tell(L4('บันทึกแล้ว', 'Saved')); loadStory(cur); } catch (x) { tell(x.message, 'bad'); sb.disabled = false; } return; }
     if (f.id === 'fixform') { const { d, w, text: full } = R, say = v.note.trim(); if (!say) return;
       return command(d.id, w.kind === 'chapter' ? { text: L4(`เขียนตอนที่ ${w.n} ใหม่ทั้งตอน: `, `Write chapter ${w.n} again in full: `) + say } : { text: say, source: { name: w.title, text: full } }, f.querySelector('button.primary')); }
     if (f.id === 'note') { dlg().close(); return act(() => api('/dex/item/' + f.dataset.id, { method: 'POST', body: { action: 'back', text: v.note } }), 'Sent back'); }
     if (f.id === 'planf') {
       readPlan(); const sb = f.querySelector('button.primary'); sb.disabled = true;
-      try { await api('/dex/job/' + pe.id, { method: 'POST', body: { action: 'edit', cap: pe.cap, steps: pe.steps } }); dlg().close(); toast('Plan saved'); made = null; return load(true); }
+      try { await api('/dex/job/' + pe.id, { method: 'POST', body: { action: 'edit', cap: pe.cap, steps: pe.steps } }); dlg().close(); tell('Plan saved'); made = null; return load(true); }
       catch (x) { $w('#pee').textContent = x.message; sb.disabled = false; }
       return;
     }
