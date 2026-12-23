@@ -105,13 +105,13 @@ test('a task that asks for sub-agents is told to split now; other tasks keep the
   const asked = PROMPT(d, { text: 'Split the build across four sub-agents and assemble it', subOk: 4 });
   const plain0 = () => PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
   assert.match(asked, /Your instructions ask for sub-agents\. Kyber can run up to 4 workers/);
-  assert.match(asked, /this reply is only the plan/); assert.doesNotMatch(asked, /Finish with a short plain summary/); // แบบฟอร์มรายงานเดิมขัดกับคำสั่งให้แตกงาน (โมเดลทำเองทั้งหมด)
+  assert.match(asked, /this reply is only the plan/); assert.doesNotMatch(asked, /finish with a short plain summary/i); // แบบฟอร์มรายงานเดิมขัดกับคำสั่งให้แตกงาน (โมเดลทำเองทั้งหมด)
   assert.doesNotMatch(asked, /Skip workers for small tasks/);
   assert.match(asked, /They are not a tool call/);
   assert.match(asked, /"subagents":\[\{"task":"part 1/);
   assert.doesNotMatch(plain0(), /this reply is only the plan/);
   const plain = PROMPT(d, { text: 'Fix the paused animation rule', subOk: 4 });
-  assert.match(plain, /up to 4 workers can do them/); assert.match(plain, /Finish with a short plain summary/);
+  assert.match(plain, /up to 4 workers can do them/); assert.match(plain, /Otherwise finish with a short plain summary/); assert.match(plain, /write it in full with headings and line breaks/);
   assert.match(plain, /Skip workers for small tasks/);
   assert.doesNotMatch(PROMPT(d, { text: 'Split across sub-agents', subOk: 0 }), /Kyber can run up to|workers can do them/);
 });

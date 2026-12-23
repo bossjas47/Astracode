@@ -8,7 +8,7 @@ import { artPaid, artifactTool } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt } from './prompts.js';
+import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
@@ -1017,6 +1017,7 @@ export async function chat(req, env, u, ctx) {
   if (!text) text = audio.length ? 'ฟังเสียงนี้แล้วสรุปให้หน่อย' : files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้';
   const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.effort) ? b.effort : null;
   const ephemeral = !!b.ephemeral; // โหมดเทียบโมเดล: ไม่บันทึกแชต
+  const temp = ephemeral && !ctx?.studio?.write; // งานเขียนของ OpenDex ไม่บันทึกแชตเช่นกัน (มีความจำของตัวเอง) แต่คิดเงินเหมือน Dex ตัวอื่น: ใช้เครดิตและ Wallet ได้
   // ลำดับรอฐานข้อมูลก่อนเริ่มตอบ (เดิมรอทีละคำสั่ง ~15 รอบ): 1) แพลน + โมเดล 2) ตรวจสิทธิ์/เพดาน/ลิมิต/ล็อก/โปรเจกต์/แชตพร้อมกัน 3) บันทึก+อ่านประวัติใน batch เดียว
   const autoPick = b.model_id === 'auto', modelQ = id => env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(id).first();
   let [plan, mPre] = await Promise.all([planOf(env, u), autoPick ? null : modelQ(b.model_id)]);
@@ -1044,7 +1045,7 @@ export async function chat(req, env, u, ctx) {
   const bail = async r => { if (lock) await unlimit(env, lock); return r; }; // ทางออกก่อนเริ่มตอบต้องคืนล็อกเสมอ
   // โมเดลนอกแพลน: จ่ายจาก Wallet ตามราคาขาย ไม่หักลิมิตแพลน (ต้องเป็นโมเดลสาธารณะ ไม่ใช่ embedding)
   let m = mRow, offPlan = false;
-  const mcLeft = mRow && !ephemeral ? await modelCreditLeft(env, u.id, mRow.id).catch(() => 0) : 0; // เครดิตเฉพาะโมเดลที่แอดมินเพิ่มให้
+  const mcLeft = mRow && !temp ? await modelCreditLeft(env, u.id, mRow.id).catch(() => 0) : 0; // เครดิตเฉพาะโมเดลที่แอดมินเพิ่มให้
   if (m && !inPlan && !(mcLeft > 0 && m.provider !== 'embedding')) { if (u.balance >= WALLET_MIN && m.public && m.provider !== 'embedding') offPlan = true; else m = null; }
   if (!m) return bail(err(u.balance >= WALLET_MIN ? 'ใช้โมเดลนี้ไม่ได้' : 'แพลนของคุณใช้โมเดลนี้ไม่ได้ · เติม Wallet เพื่อใช้ทุกโมเดลตามราคาขาย', 403));
   if (audio.length && !hearsAudio(m)) return bail(err('โมเดลนี้ฟังเสียงไม่ได้ เลือกโมเดล Gemini'));
@@ -1054,16 +1055,16 @@ export async function chat(req, env, u, ctx) {
   if (capped && !offPlan && !mcM) return bail(json({ error: `${m.name} ใช้ถึงเพดานรายเดือนแล้ว ลองโมเดลอื่นได้เลย`, cap: true }, 429));
   if (reqCapped) return bail(json({ error: `${m.name} ใช้ครบ ${m.req_cap} ครั้งใน 4 ชั่วโมงแล้ว ลองโมเดลอื่นหรือรอสักครู่`, cap: true }, 429));
   if (blocked) return bail(err('ข้อความนี้มีเนื้อหาที่ระบบไม่รับ'));
-  const freeM = !offPlan && !mcM && !ephemeral && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(u.id, m.id, Date.now() - DAY).first()).n < freeCap(plan); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
+  const freeM = !offPlan && !mcM && !temp && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(u.id, m.id, Date.now() - DAY).first()).n < freeCap(plan); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
   // ครบโควตาฟรีต่อวันแล้ว: ใช้ต่อแบบหักลิมิตตามปกติ (ไม่ตัดจบ)
   // ลิมิตเต็ม: ใช้เงินใน wallet ต่อได้ ถ้าผู้ใช้เปิดไว้
   const full = st.pct4h >= 100 || st.pctWeek >= 100;
-  const ccM = !offPlan && !freeM && !mcM && !ephemeral && isClaudeEco(m) && (u.cc_first === 1 || full) && (await claudeCreditLeft(env, u.id)).left > 0; // แถมเครดิต Claude Eco: ค่าเริ่มต้นใช้ลิมิตก่อน (เครดิตเมื่อลิมิตเต็ม) · ตั้งให้ใช้เครดิตก่อนได้
-  const overflow = offPlan ? 'wallet' : freeM || ccM || mcM ? null : (st.pct4h >= 100 || st.pctWeek >= 100) ? (u.wallet_overflow && u.balance >= WALLET_MIN && !ephemeral ? 'overflow' : null) : null;
+  const ccM = !offPlan && !freeM && !mcM && !temp && isClaudeEco(m) && (u.cc_first === 1 || full) && (await claudeCreditLeft(env, u.id)).left > 0; // แถมเครดิต Claude Eco: ค่าเริ่มต้นใช้ลิมิตก่อน (เครดิตเมื่อลิมิตเต็ม) · ตั้งให้ใช้เครดิตก่อนได้
+  const overflow = offPlan ? 'wallet' : freeM || ccM || mcM ? null : (st.pct4h >= 100 || st.pctWeek >= 100) ? (u.wallet_overflow && u.balance >= WALLET_MIN && !temp ? 'overflow' : null) : null;
   if (!offPlan && !freeM && !ccM && !mcM && (st.pct4h >= 100 || st.pctWeek >= 100) && !overflow) return bail(json({ error: 'ลิมิตเต็มแล้ว', ...st, wallet: u.balance, next_plan: await import('./trial.js').then(T => T.nextPlan(env, plan)).catch(() => null) }, 429));
   if (overflow && dayCapped) return bail(err('ใช้ Wallet ครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
   if (tooFast) return bail(err('ส่งเร็วเกินไป รอสักครู่', 429));
-  if (ephemeral) for (const k of (ctx?.sub ? [0, 1, 2, 3].map(i => 'chatlock:' + u.id + ':x' + i) : [0, 1, 2].map(i => 'chatlock:' + u.id + ':e' + i))) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
+  if (ephemeral) for (const k of (ctx?.sub ? [0, 1, 2, 3].map(i => 'chatlock:' + u.id + ':x' + i) : [0, 1, 2].map(i => 'chatlock:' + u.id + (temp ? ':e' : ':w') + i))) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
   if (!lock) return err(ephemeral ? 'กำลังตอบข้อความก่อนหน้าอยู่' : `กำลังตอบพร้อมกันครบ ${CHAT_SLOTS} แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน`, 429);
   const fail = async (...a) => { await unlimit(env, lock); return err(...a); };
   if (!projOk) return fail('ไม่พบโปรเจกต์', 404);
@@ -1077,7 +1078,7 @@ export async function chat(req, env, u, ctx) {
   if (images.length && !ephemeral) for (const d of images) { try { const mime = d.slice(5, d.indexOf(';')); imgRefs.push(await putImage(env, u.id, mime, d.slice(d.indexOf(',') + 1))); } catch { /* เก็บไม่ได้: ข้าม */ } }
   const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${f.text}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
   let hist, chatRow = null, older = [], cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
-  if (ephemeral) hist = [{ role: 'user', content: saved }];
+  if (ephemeral) hist = [...(ctx?.studio?.hist || []), { role: 'user', content: saved }]; // hist = บทสนทนากับตัวละครของ OpenDex
   else {
     if (b.edit_id && cid) { // แก้ไขข้อความเดิมของ user แล้วลบข้อความหลังจากนั้นเพื่อตอบใหม่
       const target = await env.DB.prepare("SELECT id FROM messages WHERE id=? AND chat_id=? AND role='user'").bind(+b.edit_id, cid).first();
@@ -1147,6 +1148,8 @@ export async function runStream(stub, from, run) {
   return new Response(r.body, { headers: { ...SSE.headers, ...Object.fromEntries(['x-kyber-run', 'x-kyber-from'].map(k => [k, r.headers.get(k)]).filter(x => x[1] != null)) } });
 }
 // ตอบแชต: เรียกโมเดล ส่ง event ผ่าน send บันทึกข้อความ/ค่าใช้จ่าย แล้วปลดล็อก (st.gone = ผู้ใช้กดหยุดเอง)
+// ข้อความที่ระบบพิมพ์แทนเมื่อโมเดลไม่ได้เขียนคำตอบ (OpenDex นับว่างานล้ม ไม่ใช่ผลงาน)
+export const NO_ROOM = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง', NO_ANSWER = '_AI ใช้เครื่องมือครบรอบแล้วแต่ยังไม่ได้เขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล_';
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
   let imgs0 = J.images, aud = J.audio || []; const model0 = m, fbTried = new Set(); // ตัวสำรอง: เทียบราคากับตัวที่ผู้ใช้เลือก · กันวน
@@ -1198,10 +1201,12 @@ export async function runChat(env, J, send, st) {
   const rhc = useTools && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
   const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(t => !dexRun || t.function.name === 'generate_image'), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
   // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
   const asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
+    if (studio?.write) return writePrompt({ day: dayLine(Date.now()), kind: studio.write, have: new Set(toolsNow().map(t => t.function.name)), uncen: isUncen(m) }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (studio.sheet ? '\n\n' + studio.sheet : ''); // งานเขียนของ OpenDex: ไม่มีกฎเรื่องโค้ด เอกสาร และเครื่องมือที่ไม่ได้ให้ไป
     const own = native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
     const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
       : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY, uncen: isUncen(m) }) : chatSystem(m, { tools: native || mcpSrvs.tools.length > 0 }))
@@ -1213,7 +1218,7 @@ export async function runChat(env, J, send, st) {
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
-  const rhRedirect = !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
+  const rhRedirect = !studio?.write && !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
@@ -1320,7 +1325,7 @@ export async function runChat(env, J, send, st) {
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
     let part = '', partTh = '', ru = null, roundStop = '', stuck = -1; const out0 = out.length, loopT = stuckWatch(lastAsk), loopTh = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
     const tcs = new Map(), anthIdx = new Map();
-    const fit = fitContext(studio ? system + studio.append : system, msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
+    const fit = fitContext(system + (studio?.append || ''), msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
     if (overflow) { // จ่ายจาก Wallet (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
       // ยอดจริงตอนเริ่มตอบ (ไม่ใช่ตอนล็อกอิน) · ตอบพร้อมกันหลายช่อง: ช่องแรกได้ครึ่ง ช่องที่เหลือช่องละ 1/4 รวมไม่เกินยอด (แบบเดียวกับ /v1) · เดิมทุกช่องได้เต็มยอด
@@ -1354,9 +1359,9 @@ export async function runChat(env, J, send, st) {
       try {
         slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
         const effective = studio && dexSettings(model, studio);
-        const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1;
-        const input = effective?.uncen ? msgs.map((x, i) => i === userIndex ? { ...x, content: x.content + '\n\n' + studio.append } : x) : msgs;
-        const sys = sysNow() + (studio && !effective.uncen ? '\n\n' + studio.append : '');
+        const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1, append = studio?.append || '';
+        const input = effective?.uncen && append ? msgs.map((x, i) => i === userIndex ? { ...x, content: x.content + '\n\n' + append } : x) : msgs;
+        const sys = sysNow() + (append && !effective.uncen ? '\n\n' + append : '');
         for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
@@ -1377,7 +1382,7 @@ export async function runChat(env, J, send, st) {
           if (e.raw) rawT = e.raw;
         }
         clearTimeout(wd); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
-        if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง'; out += t; part += t; await send({ t }); }
+        if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
         if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
       } catch (e0) {
@@ -1578,7 +1583,7 @@ export async function runChat(env, J, send, st) {
     msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }]; imgs = []; aud = [];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
   }
-  if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = '_AI ใช้เครื่องมือครบรอบแล้วแต่ยังไม่ได้เขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล_'; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
+  if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = NO_ANSWER; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
   if (!usage && !rhRedirect && (st.gone || out || think)) { // rhRedirect = ข้อความแนะนำโมเดล Uncen ที่ระบบตอบเอง ไม่คิดเงิน // กดหยุดหรือ upstream ไม่ส่ง usage จริง → ประมาณจากจำนวนตัวอักษร ÷ 2
     const chars = hist.reduce((a, x) => a + String(x.content || '').length, system.length);
     usage = { fresh: Math.ceil(chars / 2), read: 0, write: 0, out: Math.ceil((out.length + think.length) / 2), flag: st.gone ? 'gone' : 'est' };

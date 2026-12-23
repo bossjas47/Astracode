@@ -37,7 +37,7 @@ const UNCEN_SHA = {
   plain: '492370553c437230', free: 'd30d81ed38859f3b', pics: 'fe612a9ffa2972b4', noTools: 'c242fd39a25941ad',
   page: '321fde9ffc6709ad', program: '4d050734f74f309f', pageThenColour: '321fde9ffc6709ad', designWord: '492370553c437230',
   why: '492370553c437230', modelPrompt: '035040922a39ff4e', zip: '94152d173506264d', local: '8dca22a36b8e9a3c',
-  task: 'ae6882b0c66b1e3f', tutor: 'c62dcfb62c594203', dex: '84d4e511bd017f74', code: '01eb4b38aa6a0e02',
+  task: 'ae6882b0c66b1e3f', tutor: 'c62dcfb62c594203', dex: 'adb821aa89493ea8', code: '01eb4b38aa6a0e02',
   codePics: '5e06517e7af6d723', codePlan: 'fdb1a76a3cbe060d', codeNoTools: 'b3988e0b41cf0573', code3d: '5fb3995e5b5f571f',
   codePrompt: '342e76d93ed0f20b', codeLocal: '555c173a85357280',
 };
@@ -83,8 +83,8 @@ for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`
   assert.match(got.plain.sys, /call run_python/); assert.match(got.plain.sys, /call artifact/); assert.doesNotMatch(got.free.sys, /call artifact/, 'the free plan has no artifacts');
   assert.match(got.pics.sys, /call generate_image/); assert.doesNotMatch(got.pics.sys, /```image/); assert.doesNotMatch(got.plain.sys, /generate_image/);
   assert.match(got.modelPrompt.sys, /Speak like a pirate/); assert.match(got.task.sys, /TASK MODE/); assert.match(got.tutor.sys, /Tutor mode is ON/); assert.match(got.zip.sys, /read_file/);
-  // OpenDex: ไม่มีหน้าเว็บเปิดอยู่ จึงไม่มีคนรัน Python หรือกดปุ่มให้
-  assert.ok(!got.dex.tools.includes('run_python') && got.dex.tools.includes('create_file')); assert.match(got.dex.sys, /not watching/); assert.doesNotMatch(got.dex.sys, /```ask|followups|About Kyber/);
+  // OpenDex: ไม่มีหน้าเว็บเปิดอยู่ จึงไม่มีคนรัน Python หรือกดปุ่มให้ · เครื่องมือที่ dexrules.js บล็อกทุกครั้ง (ไฟล์ ความจำ วิดีโอ) ไม่ต้องเสนอ
+  assert.deepEqual(got.dex.tools.filter(n => !['web_search', 'web_fetch', 'generate_image'].includes(n)), []); assert.match(got.dex.sys, /not watching/); assert.doesNotMatch(got.dex.sys, /```ask|followups|About Kyber/);
   assert.match(got.code.sys, /edit_file \(old_string copied exactly/); assert.match(got.codePics.sys, /IMAGE <detailed English description>/); assert.match(got.codePlan.sys, /PLAN MODE IS ON/); assert.match(got.code3d.sys, /Three\.js/); assert.match(got.codePrompt.sys, /Use tabs\./); assert.match(got.codeLocal.sys, /real shell in that folder/);
   // งานสร้าง: เปิดเมื่อสั่งสร้างจริง และคงอยู่ในข้อความถัดไป (system เดิมทุกตัวอักษร = prompt cache ไม่หลุด)
   for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, /When the user asks you to build a page/, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);

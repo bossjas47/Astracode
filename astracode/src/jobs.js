@@ -310,7 +310,11 @@ export class ChatRun {
     await this.s.storage.delete('job'); // alarm ที่ถูกลองซ้ำจะไม่ตอบซ้ำ
     this.done = false; this.run = J.run || '';
     if (J.dex_user) { // OpenDex: ทำงานในคิวของผู้ใช้คนนี้ทีละงาน (ไม่มีสตรีม หน้าเว็บอ่านผลจากตาราง)
-      try { await (await import('./dex.js')).drain(this.env, J.dex_user); } catch (e) { console.log('dex drain', e.message); }
+      // alarm หนึ่งครั้งอยู่ได้ไม่เกิน 15 นาที: ไม่เริ่มงานใหม่หลัง 7 นาที แล้วตั้ง alarm ใหม่ให้งานที่เหลือ (นิยายหลายตอน แปลเอกสารยาว)
+      try {
+        const dex = await import('./dex.js');
+        if (await dex.drain(this.env, J.dex_user, { talk: !!J.talk, until: Date.now() + 7 * 60e3 }) && await dex.runnable(this.env, J.dex_user, !!J.talk) && !await this.s.storage.get('job')) { await this.s.storage.put('job', J); await this.s.storage.setAlarm(Date.now()); }
+      } catch (e) { console.log('dex drain', e.message); }
       this.done = true; this.wake.splice(0).forEach(r => r()); return;
     }
     if (J.agent_id) { // งาน Agent เบื้องหลัง (ไม่มีสตรีมให้หน้าเว็บ)
