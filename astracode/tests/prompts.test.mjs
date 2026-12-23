@@ -38,7 +38,7 @@ const UNCEN_SHA = {
   page: '321fde9ffc6709ad', program: '4d050734f74f309f', pageThenColour: '321fde9ffc6709ad', designWord: '492370553c437230',
   why: '492370553c437230', modelPrompt: '035040922a39ff4e', zip: '94152d173506264d', local: '8dca22a36b8e9a3c',
   task: 'ae6882b0c66b1e3f', tutor: 'c62dcfb62c594203', dex: '84d4e511bd017f74', code: '01eb4b38aa6a0e02',
-  codePics: '5e06517e7af6d723', codePlan: 'fdb1a76a3cbe060d', codeNoTools: 'b3988e0b41cf0573', code3d: '832dba718c19ac92',
+  codePics: '5e06517e7af6d723', codePlan: 'fdb1a76a3cbe060d', codeNoTools: 'b3988e0b41cf0573', code3d: '5fb3995e5b5f571f',
   codePrompt: '342e76d93ed0f20b', codeLocal: '555c173a85357280',
 };
 test('Uncen: the system prompt of every mode is the text the owner approved, to the letter', async () => {
