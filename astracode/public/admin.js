@@ -667,6 +667,8 @@ const ADMIN = {
     const save = async (body, el) => { await api('/admin/settings', { method: 'PUT', body }); el.textContent = '✓ บันทึกแล้ว'; setTimeout(() => el.textContent = '', 2000); };
     box.innerHTML = `<form class="panel form-p" id="mf"><h2>โหมดปิดปรับปรุง</h2>
       <label class="sw-row"><span class="sw"><input type="checkbox" name="maintenance" ${s.maintenance === '1' ? 'checked' : ''}><span></span></span> ปิดเว็บชั่วคราว (แอดมินยังใช้ได้ หน้าแรก/สถานะ/บล็อกยังเปิด)</label>
+      <h2 style="margin-top:24px">หน้าตาเว็บ</h2>
+      <label class="sw-row"><span class="sw"><input type="checkbox" name="ui_v1" ${s.ui_v1 === '0' ? '' : 'checked'}><span></span></span> ใช้หน้าตา Kyber V1 (ปิด = ลูกค้าทุกคนกลับไปหน้าตา 5.0 เมื่อเปิดหน้าถัดไป ข้อมูลไม่หาย)</label>
       <h2 style="margin-top:24px">ประกาศ</h2><label>ข้อความ (เว้นว่าง = ไม่แสดง) ใส่ลิงก์แบบ [ข้อความ](https://...) ได้</label><textarea name="announcement" rows="2">${esc(s.announcement)}</textarea>
       <label>ระดับ</label><select name="announcement_level">${[['info', 'ทั่วไป'], ['warn', 'เตือน'], ['critical', 'สำคัญมาก']].map(([k, l]) => `<option value="${k}" ${s.announcement_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <h2 style="margin-top:24px">ป๊อปอัปตอนเข้าเว็บ</h2><label>หัวข้อ</label><input name="popup_title" value="${esc(s.popup_title)}" placeholder="เช่น แจกรีเซ็ตลิมิต">
@@ -741,6 +743,7 @@ const ADMIN = {
     $('#mf').onsubmit = e => { // บันทึกทุกช่องในฟอร์ม (เดิมบันทึกแค่ 3 ช่อง ช่องอื่นที่เพิ่มทีหลังจึงไม่ถูกบันทึก)
       e.preventDefault(); const fd = new FormData(e.target), o = Object.fromEntries(fd);
       o.maintenance = fd.get('maintenance') ? '1' : '0';
+      o.ui_v1 = fd.get('ui_v1') ? '1' : '0';
       o.promo_until = o.promo_until_dt ? String(new Date(o.promo_until_dt).getTime()) : ''; delete o.promo_until_dt;
       o.open_until = o.open_until_dt ? String(new Date(o.open_until_dt).getTime()) : ''; delete o.open_until_dt; o.open_features = [...e.target.querySelectorAll('[data-of]:checked')].map(x => x.dataset.of).join(',');
       save(o, $('#ms'));
