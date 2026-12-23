@@ -136,13 +136,13 @@ test('hourly job: a model with 10+ errors and no successful answer in the last h
   for (let i = 0; i < 10; i++) { ins.run(dead.id, 'upstream 502: error code: 502', now - 60e3 * (i + 1)); if (i < 3) ins.run(quiet.id, 'upstream 502: error code: 502', now - 60e3 * (i + 1)); ins.run(flaky.id, 'upstream 429', now - 60e3 * (i + 1)); }
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,0.01,?,'chat')").run(u.id, flaky.id, now - 30e3);
   const mails = [], real = globalThis.fetch;
-  globalThis.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}'); } return real(url, o); };
+  globalThis.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}'); } throw new TypeError('offline'); }; // ช่วงตี 5 งานรายชั่วโมงไปอ่านราคาจริงของผู้ให้บริการด้วย จึงกันไม่ให้ออกเน็ต และนับเฉพาะแจ้งเตือนโมเดลล่ม
   try {
     const { cron } = await import('../src/jobs.js');
     await cron(t.env); const down = () => mails.filter(x => /โมเดลล่ม/.test(x.html));
     assert.equal(down().length, 1, JSON.stringify(mails.map(x => x.subject)));
     assert.match(down()[0].html, /Dead Pure \(#\d+\) error 10 ครั้ง[\s\S]*ลูกค้าถูกสลับไป Backup/); assert.doesNotMatch(down()[0].html, /Flaky/);
-    const later = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='later'").all().map(x => x.detail); assert.equal(later.length, 1); assert.match(later[0], /โมเดลล่ม: Quiet \(#\d+\) error 3 ครั้ง/);
+    const later = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='later'").all().map(x => x.detail).filter(x => /โมเดลล่ม/.test(x)); assert.equal(later.length, 1); assert.match(later[0], /โมเดลล่ม: Quiet \(#\d+\) error 3 ครั้ง/);
     assert.equal(mails.filter(x => /error พุ่ง/.test(x.html)).length, 0, 'the hourly error spike is part of the morning summary now');
     await cron(t.env); assert.equal(down().length, 1, 'not repeated within 6 hours');
   } finally { globalThis.fetch = real; }

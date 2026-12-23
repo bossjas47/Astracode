@@ -432,6 +432,7 @@ function workTick() {
   const quiet = now - WORK.lastTok, sec = Math.floor((now - WORK.since) / 1000);
   const what = stepping ? IDE.status.replace(/(\.\.\.|…)$/, '') : !IDE.busy ? 'กำลังเตรียมขั้นต่อไป' : last?.thinking && !last?.content ? 'AI กำลังคิด' : quiet > 2500 ? 'AI กำลังทำงานต่อ' : 'AI กำลังเขียน';
   workLine(el, what + '…', sec, $('#ceffort')?.value || 'low');
+  el.classList.toggle('lit', UI1 && !stepping && !!last?.thinking && !last.content);
 }
 setInterval(workTick, 500);
 function setStatus(t, bad) { IDE.status = t; const s = $('#ide-status'); if (s) { s.textContent = t; s.classList.toggle('bad', !!bad); } }
@@ -2281,7 +2282,7 @@ async function codeView(id, prompt) {
   $('#cflags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart') { localStorage.setItem('smart', localStorage.getItem('smart') === '1' ? '0' : '1'); cUI(); return; } if (f === 'cloud') { IDE.cloud = false; localStorage.setItem('ccloud', '0'); cUI(); return; } if (f === 'bgagent') { bgAgentSheet(); return; } if (f === 'agent') { IDE.agent = false; localStorage.setItem('agent', '0'); toast('ปิดโหมด Agent', 'ok'); cUI(); return; } if (f === 'sk') { IDE.skills = IDE.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('cskills', JSON.stringify(IDE.skills)); cUI(); }
     else if (f === 'mc') { IDE.mcps = IDE.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('cmcps', JSON.stringify(IDE.mcps)); cUI(); } else if (f) { setOpt(f, false); cUI(); } };
   setLim(me.usage); lowWarn(me.usage); agWatch().catch(() => {}); Promise.all([loadSkills(), loadMcps()]).then(() => cUI()); cUI();
-  document.querySelectorAll('[data-pane-btn]').forEach(b => b.onclick = () => { if (b.dataset.paneBtn === 'run') showRun(true); if (b.dataset.paneBtn === 'ai') return openAI(!(aiMode() !== 'page' && isPhone() && $('.ide').dataset.ai)); setPane(b.dataset.paneBtn); });
+  document.querySelectorAll('[data-pane-btn]').forEach(b => b.onclick = () => { if (b.dataset.paneBtn === 'run') { if (UI1 && !IDE.frame) return run(); showRun(true); } if (b.dataset.paneBtn === 'ai') return openAI(!(aiMode() !== 'page' && isPhone() && $('.ide').dataset.ai)); setPane(b.dataset.paneBtn); });
   $('#burger').onclick = () => drawer(!$('.ide').dataset.drawer); $('#idescrim').onclick = () => drawer(false);
   document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => { const k = b.dataset.dr; if (k === 'files') return; drawer(false); if (k === 'ai') openAI(true); else if (k === 'find') $('#gfind').click(); else if (k === 'git') $('#git').click(); });
   $('.ide-files').addEventListener('click', e => { if (e.target.closest('.dr-back, .dr-exit, .dr-tabs a')) drawer(false); });

@@ -1575,6 +1575,7 @@ function chatWorkTick() {
   const sec = Math.floor((now - CHWORK.since) / 1000), quiet = now - CHWORK.at > 2500;
   const what = last?.mcps?.length && quiet ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด';
   workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' ? 'think' : 'work');
+  el.classList.toggle('lit', UI1 && !!last?.thinking && !last.content); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
 function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }

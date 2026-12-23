@@ -697,7 +697,7 @@ const k4i = (id, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use h
 const k4Art = k => UI1 && !['defs', 'desk'].includes(k) ? '' : window.K4ART?.[k] || ''; // V1 ไม่ใช้ภาพวิวของธีม 4.0
 // โหลดภาพและไอคอน 4.0 เมื่อหน้าแรกที่เปิดไม่ได้โหลดไว้ (เช่น เข้าจาก /status แล้วกดมาหน้าแรก)
 const k4Need = () => window.K4ART ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/k4art.js'; s.onload = s.onerror = r; document.head.appendChild(s); });
-const v1Need = () => window.V1P ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/v1pages.js'; s.onload = s.onerror = r; document.head.appendChild(s); }); // หน้าแรกและหน้าเข้าสู่ระบบของ V1
+let v1Load = null; const v1Need = () => window.V1P ? Promise.resolve() : v1Load ||= new Promise(r => { const s = document.createElement('script'); s.src = '/v1pages.js'; s.onload = r; s.onerror = () => { v1Load = null; r(); }; document.head.appendChild(s); }); // หน้าแรกและหน้าเข้าสู่ระบบของ V1
 const k4Pub = () => !me && !!window.K4ART;
 const pubFoot = () => k4Pub() ? '' : footer();
 const pubPage = (here, html) => { if (!k4Pub()) return page((me ? appNav(here) : nav()) + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
@@ -970,7 +970,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
     if (UI1 && !host) v1Need().then(() => window.V1P?.login(mode));
     (host || app).querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.preventDefault(); mode = b.dataset.m; msg = ''; draw(); });
     if (site.turnstile && $('#cft')) { // กันบอท (เปิดเมื่อแอดมินตั้ง Turnstile)
-      const go = () => window.turnstile.render('#cft', { sitekey: site.turnstile, theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' });
+      const go = () => window.turnstile.render('#cft', { sitekey: site.turnstile, theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', ...(UI1 && { size: 'flexible' }) });
       if (window.turnstile) go(); else { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.onload = go; document.head.append(sc); }
     }
     const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
@@ -1486,7 +1486,7 @@ function bindEnvCards(box, pick, ok = cloudOk) {
   };
 }
 // ป้ายที่ทำงานของ session ที่เริ่มแล้ว (มีกุญแจ) · แตะ = envNewSheet
-const envBadgeHTML = (cur, id) => { const [i, t] = ENVS[cur] || ENVS.chat; return `<button type="button" class="env-badge${cur === 'cloud' ? ' is-cloud' : ''}" id="${id}" aria-haspopup="dialog" title="session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : ': ' + t} · แตะเพื่อเริ่ม session ใหม่ที่อื่น">${ic(i, 'sm')}<span>${t}</span>${ic('lock', 'sm')}</button>`; };
+const envBadgeHTML = (cur, id) => { const [i, t] = ENVS[cur] || ENVS.chat; return `<button type="button" class="env-badge is-${cur}" id="${id}" aria-haspopup="dialog" title="session นี้ทำงาน${cur === 'chat' ? 'แบบ Normal Chat' : ': ' + t} · แตะเพื่อเริ่ม session ใหม่ที่อื่น">${ic(i, 'sm')}<span>${t}</span>${ic('lock', 'sm')}</button>`; };
 // สรุปบริบทจาก session เดิม (ลูกค้าเลือกเองว่าจะพาไปไหม) · ใส่เป็นข้อความตั้งต้นในช่องพิมพ์ แก้/ลบได้ก่อนส่ง
 function carryText(msgs) {
   const txt = m => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map(x => x?.text || '').join(' ') : '').replace(/\[\[file:[\s\S]*?\]\]/g, '').replace(/\s+/g, ' ').trim();
@@ -2245,6 +2245,7 @@ async function refreshUsage() {
   try { const m = await api('/me'); if (!m?.usage) return; Object.assign(me, { usage: m.usage, reset_credits: m.reset_credits, reset_list: m.reset_list, subs: m.subs ?? me.subs }); const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(me.usage); } catch { /* ออฟไลน์: ใช้ค่าเดิม */ }
 }
 addEventListener('focus', refreshUsage); document.addEventListener('visibilitychange', refreshUsage); setInterval(refreshUsage, 120e3);
+if (UI1 && /^(home|login|register|pricing|plans|account|sites|notfound)$/.test(document.body?.dataset.page || '')) v1Need(); // โหลดคู่กับข้อมูลบัญชี ไม่ต้องต่อคิวกัน
 Promise.all([loadMe(), loadSite(), domReady]).then(boot).then(sendFp);
 // เริ่มโหลดหน้าถัดไปตั้งแต่นิ้วแตะลิงก์ (prerender) และโหลด HTML ล่วงหน้าเมื่อชี้/ใกล้แตะ · ไม่แตะ /api (ดาวน์โหลด, OAuth) และลิงก์ที่เปิดแท็บใหม่
 if (!window.DEMO && !window.Capacitor && HTMLScriptElement.supports?.('speculationrules')) { // แอปมือถือ (WebView): หน้าที่ prerender แล้วได้ 404 ทำให้แอปขึ้นหน้า "เชื่อมต่อไม่ได้" จึงไม่ใช้
