@@ -1,6 +1,6 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
 import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
-import { familyHint, smartExecutor, stripOpenFile } from './ai.js';
+import { familyHint, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
 import { isClaudeEco } from './credits.js';
 
@@ -67,6 +67,7 @@ export async function contextApi(req, env, u) {
 
 // ประมาณว่าข้อความถัดไปจะกินลิมิตเดือนกี่ % (แสดงข้างช่องพิมพ์ก่อนกดส่ง) · ใช้ context จริงรอบล่าสุดของแชต + ความยาวข้อความ
 export const estUnits = (m, tokIn, cacheShare, out = 900) => ((tokIn * (1 - cacheShare) * (m.cost_in || 0) + tokIn * cacheShare * (m.cost_cache ?? m.cost_in ?? 0) + out * (m.cost_out || 0)) / 1e6) * limMult(m);
+const CHEAPER = ['ChatGPT 6.2 Sol', 'ChatGPT 6.1 Sol', 'DeepSeek 4.1 Flash']; // ตัวประหยัดที่แนะนำให้สลับได้ (ชื่อเดิมใน aka ก็นับ)
 export async function estimateApi(req, env, u) {
   const q = new URL(req.url).searchParams, cid = +q.get('chat_id') || 0, chars = Math.min(+q.get('chars') || 0, 2e6), smart = q.get('smart') === '1';
   const m = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(+q.get('model_id') || 0).first();
@@ -81,7 +82,7 @@ export async function estimateApi(req, env, u) {
   // ทางเลือกที่ถูกกว่าในแพลน (ประหยัด ≥ 5 เท่า) แนะนำให้สลับ
   if (r.pct >= 0.3) {
     const ids = (await allowedModels(env, plan._planIds?.length ? plan._planIds : plan.id)).filter(x => !["image", "embedding"].includes(x.provider)).map(x => x.id);
-    const alt = ids.length ? (await env.DB.prepare(`SELECT * FROM models WHERE active=1 AND id IN (${ids.map(() => '?')}) AND name IN ('ChatGPT 6.2 Sol','ChatGPT 6.1 Sol','DeepSeek 4.1 Flash 1017','DeepSeek 4.1 Flash')`).bind(...ids).all()).results.filter(x => x.id !== m.id).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
+    const alt = ids.length ? (await env.DB.prepare(`SELECT id,name,aka,cost_in,cost_out,cost_cache,use_mult,promo_pct,promo_mult,promo_start,promo_end FROM models WHERE active=1 AND id IN (${ids.map(() => '?')})`).bind(...ids).all()).results.filter(x => x.id !== m.id && CHEAPER.some(n => nameIs(x, n))).map(x => ({ id: x.id, name: x.name, pct: pct(estUnits(x, tokIn, prev ? 0.6 : 0)) })).sort((a, b) => a.pct - b.pct)[0] : null;
     if (alt && alt.pct * 5 <= r.pct) r.alt = alt;
   }
   return json(r);

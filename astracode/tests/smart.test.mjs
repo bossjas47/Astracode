@@ -63,6 +63,22 @@ test('God mode: candidates answer in parallel, the chosen model merges them (pai
   fm.close();
 });
 
+test('Renamed model: god mode and the cheaper suggestion still find it by a former name (models.aka), once', async () => {
+  const fm = await fakeModel((q, res, b) => fm.sse(res, b.model === 'main' ? 'merged' : 'cand-' + b.model));
+  const t = await makeEnv({ K: 'k' }), add = (name, api_model, o) => addModel(t.DB, { name, api_model, base_url: fm.url, ...o });
+  const main = add('Claude Opus 5.5', 'main', { cost_in: 100, cost_out: 500 }), sol = add('ChatGPT 6.2 Sol', 'sol'), ds = add('DeepSeek 4.1 Flash 1214', 'ds', { cost_in: 0.1, cost_out: 0.2 });
+  add('Qwen 4 Max', 'qwen', { cost_in: 9, cost_out: 90 }); add('Gemini 4 Carbon', 'carbon', { cost_in: 9, cost_out: 90 }); add('DeepSeek Uncen 1214', 'uncen');
+  t.DB.raw.prepare("UPDATE models SET aka='deepseek-4.1-flash-1017,deepseek-4.1-flash' WHERE id=?").run(ds.id);
+  t.DB.raw.prepare("UPDATE models SET aka='deepseek-4.1-flash-uncen,deepseek-uncen' WHERE api_model='uncen'").run();
+  const P = addPlan(t.DB, { models: [main.id, sol.id, ds.id], limit_4h: 1000, limit_week: 20 }); const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(P.id, Date.now() + 864e6, u.id);
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: main.id, text: 'q', bon: true } }));
+  assert.deepEqual(ev.find(e => e.bon)?.bon, ['ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash 1214', 'Qwen 4 Max']);
+  assert.deepEqual(fm.hits.map(h => h.body.model).sort(), ['ds', 'main', 'qwen', 'sol']);
+  const r = await (await t.call(`/api/estimate?model_id=${main.id}&chars=30000`, { cookie: u.cookie })).json();
+  assert.equal(r.alt?.id, ds.id, JSON.stringify(r)); assert.equal(r.alt.name, 'DeepSeek 4.1 Flash 1214');
+  fm.close();
+});
+
 test('estimate: % of the weekly limit for the next message, with a cheaper suggestion', async () => {
   const t = await makeEnv({ K: 'k' });
   const big = addModel(t.DB, { name: 'Claude Opus 5.5 Eco', base_url: 'http://x', cost_in: 100, cost_out: 500 });
