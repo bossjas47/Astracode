@@ -60,8 +60,10 @@ let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
 // จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
 function sideOff(on) { app.querySelector('.chat')?.classList.toggle('side-off', on); try { on ? localStorage.setItem('sideOff', '1') : localStorage.removeItem('sideOff'); } catch {} }
-function openSide() { const side = $('#side'); if (matchMedia(UI1 ? '(min-width: 900px)' : '(min-width: 761px)').matches && !(UI1 && $('#cmain:not([hidden]) .ide'))) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
-function closeSide() { $('#side')?.classList.remove('open'); document.querySelector('.chat > .shade')?.remove(); }
+function openSide() { const side = $('#side'); if (matchMedia(UI1 ? '(min-width: 900px)' : '(min-width: 761px)').matches && !(UI1 && $('#cmain:not([hidden]) .ide'))) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); if (UI1) { sideBy = document.activeElement; side.focus({ preventScroll: true }); } }
+let sideBy = null; // ปุ่มที่เปิดลิ้นชัก: ปิดด้วยคีย์บอร์ดแล้วโฟกัสกลับมาที่เดิม
+function closeSide() { const side = $('#side'), back = UI1 && side?.classList.contains('open') && side.contains(document.activeElement) && sideBy; side?.classList.remove('open'); document.querySelector('.chat > .shade')?.remove(); if (back?.isConnected) back.focus({ preventScroll: true }); }
+if (UI1) { document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.querySelector('#side.open') && !SB.pop && !e.target.matches?.('input, textarea') && !document.querySelector('.sheet-bg, .v-open')) closeSide(); }); matchMedia('(min-width: 900px)').addEventListener('change', e => { if (e.matches) closeSide(); }); }
 // path = ที่อยู่ที่จะเปิด (เช่น /code?p=3) · ไม่ใส่ = กลับไปหน้าที่เปิดค้างไว้ของโหมดนั้น · pop = มาจากปุ่มย้อนกลับ (ไม่เพิ่มประวัติ)
 async function switchMode(mode, path, pop) {
   if (!$('#cmain')) { document.body.dataset.page = mode; await chatView(mode === 'chat' ? qs().get('id') : null); }
@@ -292,6 +294,7 @@ async function chatView(id) {
     if (!localStorage.getItem('onb')) { localStorage.setItem('onb', '1');
       // เดิม: ป๊อปอัป 'เริ่มใช้ Kyber' สอนโมเดล/Skill/โหมด Code บังหน้าจอก่อนพิมพ์อะไรเลย → ตอนนี้หน้าแชตว่างมีหัวข้อแตะแล้วส่งเลย ส่วนเคล็ดลับขึ้นหลังได้คำตอบแรก
       localStorage.setItem(WHATS_NEW, '1'); } // คนใหม่ไม่ต้องเห็น "มีอะไรใหม่"
+    else if (UI1) localStorage.setItem(WHATS_NEW, '1'); // หน้าตา V1 มีหน้าแนะนำของตัวเอง ไม่ขึ้นประกาศเก่าซ้อน
     else if (!localStorage.getItem(WHATS_NEW)) { localStorage.setItem(WHATS_NEW, '1'); // ผู้ใช้เดิม: บอกฟีเจอร์ใหม่ครั้งเดียว
       sheet('มีอะไรใหม่ในโหมด Code', `<div class="sheet-form">
         <p class="sheet-msg"><b>${ic('code', 'sm')} Chat กับ Code รวมหน้าเดียว</b><br>กดสลับ Chat / Code ได้เลยโดยหน้าไม่โหลดใหม่ แชตที่กำลังตอบก็ยังทำงานต่อ</p>

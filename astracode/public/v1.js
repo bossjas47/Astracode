@@ -558,7 +558,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
 
   // ── ทุกหน้า ──
   function after() { // หน้าวาดใหม่: เริ่มดูแผ่นแก้วใหม่ และบอกโครงว่ามีแถบซ้ายหรือแคปซูลบนไหม
-    if (!document.body) return; const n = q('.v-nav'), h = q('.v-head'); app?.classList.toggle('v-in', !!n); app?.classList.toggle('v-out', !n && !!h); qa('.v-ring:empty').length && me && qa('.v-ring:empty').forEach(b => { b.innerHTML = PLATE() + ringHTML(); b.classList.toggle('low', left() <= .2); b.setAttribute('aria-label', T(`ลิมิตเหลือ ${pct(left())}`, `Limit left ${pct(left())}`)); }); Glass.start(); if (!q('.chat.view')) { F = R = G = R2 = null; scn = ''; Glass.mood('calm'); }
+    if (!document.body) return; const n = q('.v-nav'), h = q('.v-head'); app?.classList.toggle('v-in', !!n); app?.classList.toggle('v-out', !n && !!h); me && qa('.v-ring:empty, .v-ring:not([aria-label*="%"])').forEach(b => { b.innerHTML = PLATE() + ringHTML(); b.classList.toggle('low', left() <= .2); b.setAttribute('aria-label', T(`ลิมิตเหลือ ${pct(left())}`, `Limit left ${pct(left())}`)); }); Glass.start(); if (!q('.chat.view')) { F = R = G = R2 = null; scn = ''; Glass.mood('calm'); }
   }
   // แสงของหน้าอื่น (หน้าแรก เข้าสู่ระบบ): host = กล่องที่มี canvas 2 ใบ · src = ชิ้นที่แสงออกมา · quiet = ข้อความที่ต้องเว้นไฟ
   function glow(host, src, quiet = [], pow = .5) {
