@@ -198,11 +198,13 @@ window.DOTS = (() => {
   const run = (x, y, n) => `M${x} ${y}h${n}v1h-${n}z`, cut = {};
   const cells = (rows, ch) => rows.map((r, y) => [...r.matchAll(new RegExp(`\\${ch}+`, 'g'))].map(m => run(m.index, y, m[0].length)).join('')).join('');
   const body = id => cut[id] ||= (rows => ['o', '+', '#'].map((ch, i) => { const d = cells(rows, ch); return d ? `<path class="${['bd', 'md', 'hi'][i]}" d="${d}"/>` : ''; }).join(''))(FACES[id][2].split('|').map(r => r + [...r].reverse().join('')));
-  function eyePath(id, k, same) { // ตาขวาสะท้อนตาซ้าย เว้นแต่ชุดที่มองไปทางเดียวกัน (same) · ไซคลอปส์มีตาเดียวกว้างสองเท่า
-    const [x, y] = FACES[id][1]; let d = '';
-    for (let i = 0; i < 9; i++) if (EYES[k][i] === '#') { const cx = i % 3, cy = i / 3 | 0; d += run(x + cx, y + cy, 1); if (id === 'cyclops') { if (cx) d += run(15 - x - cx, y + cy, 1); } else d += run(same ? 13 - x + cx : 15 - x - cx, y + cy, 1); }
-    return d;
+  function eyeCells(id, k, same) { // ช่องของตา: ตาขวาสะท้อนตาซ้าย เว้นแต่ชุดที่มองไปทางเดียวกัน (same) · ไซคลอปส์มีตาเดียวกว้างสองเท่า
+    const [x, y] = FACES[id][1], out = [];
+    for (let i = 0; i < 9; i++) if (EYES[k][i] === '#') { const cx = i % 3, cy = i / 3 | 0; out.push([x + cx, y + cy]); if (id === 'cyclops') { if (cx) out.push([15 - x - cx, y + cy]); } else out.push([same ? 13 - x + cx : 15 - x - cx, y + cy]); }
+    return out;
   }
+  const eyePath = (id, k, same) => eyeCells(id, k, same).map(([x, y]) => run(x, y, 1)).join('');
+  const rows = g => { const id = faceOf(g); return [id, FACES[id][2].split('|').map(r => r + [...r].reverse().join(''))]; }; // หน้าเต็ม 16 ช่อง (โฮโลแกรมของ V1)
   // state: idle ว่าง · think กำลังคิด · work กำลังทำ · ask รอผู้ใช้ · done เพิ่งเสร็จ · sleep พักอยู่ · fail ติดปัญหา · '' = นิ่ง (ในข้อความ รายการ)
   function face(glyph, color, state = '') {
     const id = faceOf(glyph), one = id === 'cyclops', ey = (c, k, same) => `<path class="ey${c}" d="${eyePath(id, k, same)}"/>`;
@@ -222,5 +224,5 @@ window.DOTS = (() => {
 
   // เปลี่ยนธีมหรือสีหลัก: วาดภาพนิ่งใหม่ (ภาพที่ขยับอยู่เปลี่ยนเองในเฟรมถัดไป)
   new MutationObserver(() => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.()); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
-  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
+  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, rows, eyeCells, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
 })();

@@ -143,13 +143,13 @@ const V1 = (() => {
     el('feColorMatrix', { values: '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1' }, el('filter', { id: 'v-full', x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' }, svg));
     const can = () => /Chrome\/\d/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && CSS.supports('backdrop-filter', 'url(#a)');
     function fit(p) { // ขนาดแผ่นเปลี่ยน: ทำแผนที่ใหม่ครั้งเดียว (ระหว่างแผ่นกำลังพอง ใช้แก้วฝ้าไปก่อน)
-      const w = p.offsetWidth, h = p.offsetHeight; if (tier !== 'lens' || w < 20 || h < 20 || p.parentNode.classList.contains('open')) { p.style.removeProperty('backdrop-filter'); return; } // แผงที่กางแล้วใช้แก้วฝ้า: มีไว้อ่าน และเป็นชิ้นที่ใหญ่สุด
+      const w = p.offsetWidth, h = p.offsetHeight; if (tier !== 'lens' || w < 20 || h < 20 || p.getRootNode() !== document || p.parentNode.classList.contains('v-open')) { p.style.removeProperty('backdrop-filter'); return; } // แผงที่กางแล้วใช้แก้วฝ้า: มีไว้อ่าน และเป็นชิ้นที่ใหญ่สุด
       let m = made.get(p); if (!m) { const id = 'v-lens' + ++n, f = el('filter', { id, x: 0, y: 0, width: 1, height: 1, filterUnits: 'objectBoundingBox', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, svg); m = { id, f, im: el('feImage', { x: 0, y: 0, preserveAspectRatio: 'none', result: 'm' }, f), bl: el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 2, result: 's' }, f), b1: el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: .55, result: 'q' }, f), dp: el('feDisplacementMap', { in: 'q', in2: 'm', xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' }, f), km: el('feColorMatrix', { in: 'm', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'k' }, f), co: el('feComposite', { in: 'd', in2: 'k', operator: 'in', result: 'e' }, f), key: '' }; const mg = el('feMerge', {}, f); el('feMergeNode', { in: 's' }, mg); el('feMergeNode', { in: 'e' }, mg); made.set(p, m); }
       const r = Math.min(parseFloat(getComputedStyle(p).borderTopLeftRadius) || 0, w / 2, h / 2), b = Math.min(+p.dataset.bezel || 26, h / 2 - 1), key = [w, h, r, b].join();
       if (m.key !== key) { m.key = key; m.im.setAttribute('width', w); m.im.setAttribute('height', h); m.im.setAttribute('href', map(w, h, r, b)); m.dp.setAttribute('scale', (2 * TOP * b * 1.45).toFixed(1)); }
       soft1(m, p); p.style.backdropFilter = `url(#${m.id}) var(--v-tune)`;
     }
-    const all = f => document.querySelectorAll('.v-plate').forEach(f);
+    const all = f => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('.v-plate').forEach(f); }; // หน้า Dex อยู่ใน Shadow DOM
     const ro = new ResizeObserver(es => es.forEach(e => e.target.dataset.busy == null && fit(e.target)));
     return {
       start() { if (!svg.isConnected) { document.body.append(svg); if (can()) root.style.setProperty('--v-full', 'url(#v-full)'); } this.scan(); }, fit, can,
@@ -158,6 +158,15 @@ const V1 = (() => {
       mood(m) { mood = m; root.dataset.vmood = m; if (tier === 'lens') made.forEach(soft1); }, // clear = มีไฟอยู่ข้างหลัง เห็นการหักแสงชัด · calm = ตอนอ่าน ฝ้ากว่า
     };
   })();
+
+  // ใบหน้า Dex เป็นโฮโลแกรม 32×32: หนึ่งช่องของหน้า = จุด 2×2 · b = โทน · c = ขนาดจุด · e = ขอบหันไปทางไหน
+  const face32 = {}, FACE32 = g => face32[g] ||= (() => {
+    const [id, rows] = DOTS.rows(g), n = 32, on = (i, j) => { const c = rows[j >> 1]?.[i >> 1]; return c && c !== '.' ? 1 : 0; }, cells = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const ch = rows[j >> 1]?.[i >> 1]; if (!ch || ch === '.') continue; cells.push({ u: (i + .5) / n, v: (j + .5) / n, c: { o: .7, '+': .96, '#': 1 }[ch], b: { o: -.27, '+': .05, '#': .3 }[ch], e: clamp((on(i + 1, j) - on(i - 1, j) + on(i, j + 1) - on(i, j - 1)) * .7, -1, 1), h: hash(i, j) }); }
+    return { n, id, cells };
+  })();
+  const mixc = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t)), TINTS = {}; // ไล่สีจุดไฟจากสีของ Dex · ธีมสว่างใช้คู่สีเข้ม จึงอ่านออกบนพื้นสว่าง
+  const tint = (c, m) => TINTS[c + m] ||= (([a, b]) => ({ stops: m === 'light' ? [mixc(a, [255, 255, 255], .58), a, mixc(b, a, .12), mixc(b, [12, 8, 8], .52)] : [mixc(b, [0, 0, 0], .56), b, a, mixc(a, [255, 255, 255], .72)] }))([hex(c), hex(DOTS.inkOf(c))]);
 
   const HOLO = { light: { cold: [170, 167, 157], tone: .6, slope: .36, glint: -.34, halo: .2, off: .5 }, dark: { cold: [96, 98, 92], tone: .66, slope: .3, glint: .3, halo: .3, off: .55 } };
   // ภาพร่างบนตาราง 32×32 ของหน้าเริ่มงาน Code: [x, y, กว้าง, สูง] · e = เจาะออก
@@ -174,7 +183,7 @@ const V1 = (() => {
       book: [[8, 2, 2, 4], [22, 2, 2, 4], [3, 5, 26, 5], [2, 6, 1, 22], [29, 6, 1, 22], [3, 28, 26, 1], [5, 13, 4, 3], [11, 13, 4, 3], [17, 13, 4, 3], [23, 13, 4, 3], [5, 18, 4, 3], [16, 17, 6, 5], [23, 18, 4, 3], [5, 23, 4, 3], [11, 23, 4, 3], [17, 23, 4, 3], [11, 18, 4, 3]],
     };
   })();
-  function hologram(cv, o) { // o: look() · mode() · power() · y = กลางโลโก้จากขอบบน · size = ความกว้างโลโก้
+  function hologram(cv, o) { // o: look() · mode() · power() · y = กลางโลโก้จากขอบบน · size = ความกว้างโลโก้ · eyes() = ท่าตา เมื่อเป็นใบหน้า Dex
     const g = cv.getContext('2d'), made = {}, sp = [], TINT = [[20, 184, 217], [217, 64, 154]].map(c => rgba(c, 1));
     let W = 0, H = 0, d = 1, fig = null, old = null, wave = 1, dir = 1, rise = 1, from = null, pow = o.power(), raf = 0, last = 0, was = 0, seen = true, lut = [], key = '', hue = null, off = '', t = 0, px = 0, py = 0, touch = 0, tug = 0, tugTo = 0;
     // อ่านว่าโลโก้โดนแต่ละช่องไฟกี่ส่วน: c = ขนาดจุด · e = ขอบหันไปทางไหน (บวก = ซ้ายบน)
@@ -185,14 +194,15 @@ const V1 = (() => {
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = at(i, j); if (v > .13) cells.push({ u: (i + .5) / n, v: (j + .5) / n, c: Math.sqrt(Math.min(1, v * 1.12)), e: clamp((at(i + 1, j) - at(i - 1, j) + at(i, j + 1) - at(i, j - 1)) * .7, -1, 1), h: hash(i, j) }); }
       return { n, cells };
     };
-    const figure = k => made[k] ||= k === 'auto' ? { n: 25, pet: true, cells: [] } : trace(32, x => {
+    const LUT = new Map(), lutOf = l => { let v = LUT.get(l); if (!v) LUT.set(l, v = Array.from({ length: 64 }, (_, i) => rgba(ramp(l.stops, i / 63), 1))); return v; };
+    const figure = k => k.startsWith('face:') ? made[k] ||= { ...FACE32(k.split(':')[1]), tint: DOTS.toneOf(k.split(':')[2]) } : made[k] ||= k === 'auto' ? { n: 25, pet: true, cells: [] } : trace(32, x => {
       if (FIG[k]) { x.scale(.75, .75); for (const r of FIG[k]) x.fillRect(...r); return; } const s = mark(k); if (!s) { x.font = '700 24px Inter, sans-serif'; x.textAlign = 'center'; x.fillText((k[0] || 'K').toUpperCase(), 12, 20.6); return; }
       for (const m of s.matchAll(/ d="([^"]+)"/g)) x.fill(new Path2D(m[1]), /evenodd/.test(s) ? 'evenodd' : 'nonzero');
     });
     const pet = f => { f.cells.length = 0; DOTS.crystal((x, y, col, a = 1) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x > 24 || y > 24) return; f.cells[y * 25 + x] = { u: (x + 1) / 25, v: (y + .5) / 25, col, a }; }, 'idle', calm.matches ? 1 : t, pow, () => {}); return f; };
     const size = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); wake(); };
     const paint = (f, side) => { // side 1 = ตัวใหม่ (หลังคลื่น) · -1 = ตัวเก่า (หน้าคลื่น)
-      const k = HOLO[key], lt = lut, S = o.size * (f.pet ? 1.06 : 1) * rise, p = S / f.n, cx = W / 2 + tug * 16, cy = (from != null && rise < 1 ? lerp(from, o.y, clamp((rise - .16) / .84)) : o.y) + (calm.matches ? 0 : Math.sin(t * 1.15) * 1.8), front = wave * 1.6 - .3, spin = t * 1.7, sweep = (t * .34) % 2.6 - .3, full = wave >= 1;
+      const k = HOLO[key], lt = f.tint ? lutOf(tint(f.tint, key)) : lut, S = o.size * (f.pet ? 1.06 : 1) * rise, p = S / f.n, cx = W / 2 + tug * 16, cy = (from != null && rise < 1 ? lerp(from, o.y, clamp((rise - .16) / .84)) : o.y) + (calm.matches ? 0 : Math.sin(t * 1.15) * 1.8), front = wave * 1.6 - .3, spin = t * 1.7, sweep = (t * .34) % 2.6 - .3, full = wave >= 1;
       // ชั้นล่าง (0) = เงาสีเหลื่อมที่ขอบ ฟ้าซ้ายบน ชมพูขวาล่าง · ชั้นบน (1) = ตัวโลโก้
       for (let layer = f.pet ? 1 : 0; layer < 2; layer++) for (const q of f.pet ? pet(f).cells : f.cells) {
         if (!q || !layer && Math.abs(q.e) < .16) continue; let see = 1, hot = 0; if (!full) { const x = dir > 0 ? q.u : 1 - q.u, z = clamp((front - x) / .24); see = side > 0 ? z : 1 - z; hot = 1 - Math.abs(z * 2 - 1); if (see < .03) continue; }
@@ -204,15 +214,18 @@ const V1 = (() => {
         if (lit < .99) { g.globalAlpha = see * (1 - lit) * .82; g.fillStyle = off; g.fillRect(X - s / 2, Y - s / 2, s, s); }
         if (lit > .01) { const z = q.u + q.v - sweep, gl = calm.matches ? 0 : Math.exp(-z * z * 34), n = clamp(k.tone + (q.v - .5) * k.slope + (calm.matches ? 0 : Math.sin(q.u * 6 - q.v * 4 - spin) * .07) + (q.h - .5) * .2 + gl * k.glint * pow + hot * .2 + (q.b || 0) * (key === 'light' ? 1 : .9)); g.globalAlpha = see * lit; g.fillStyle = lt[n * 63 | 0]; g.fillRect(X - s / 2, Y - s / 2, s, s); }
       }
+      if (f.id) for (const [x, y] of DOTS.eyeCells(f.id, o.eyes?.() || 'open', /^[LRUD]$/.test(o.eyes?.() || '') && f.id !== 'cyclops')) for (let a = 0; a < 4; a++) { /* ตา: จุดเต็มช่อง โทนจัดสุดของสีตัวเอง */
+        const u = (x * 2 + (a & 1) + .5) / 32, v = (y * 2 + (a >> 1) + .5) / 32; let see = 1; if (!full) { const z = clamp((front - (dir > 0 ? u : 1 - u)) / .24); see = side > 0 ? z : 1 - z; } if (see < .03) continue; const s = p * 1.02; g.globalAlpha = see; g.fillStyle = key === 'light' ? lt[63] : '#fff'; g.fillRect(cx + (u - .5) * S - s / 2, cy + (v - .5) * S - s / 2, s, s);
+      }
     };
     function draw(dt) {
       const L = o.look(), m = o.mode(), k = HOLO[m]; if (key !== m || hue !== L) { key = m; hue = L; lut = Array.from({ length: 64 }, (_, i) => rgba(ramp(L.stops, i / 63), 1)); off = rgba(k.cold, 1); }
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); const cx = W / 2 + tug * 16, cy = o.y, R = o.size * .78 * rise;
       // ช่องไฟที่ดับรอบโลโก้ + แสงฟุ้ง: จางหายเป็นวงกลม
       const P = 6, C = Math.ceil(R * 1.34 / P); g.fillStyle = rgba(L.off, 1); for (let i = -C; i <= C; i++) for (let j = -C; j <= C; j++) { const r = Math.hypot(i, j) * P / (R * 1.34); if (r >= 1) continue; g.globalAlpha = (1 - r) ** 1.5 * k.off * rise; g.fillRect(cx + i * P - 1.5, cy + j * P - 1.5, 3, 3); }
-      g.globalAlpha = 1; const c = ramp(L.stops, .5), h = g.createRadialGradient(cx, cy + 12, 0, cx, cy + 12, R * 1.3), A = k.halo * (.25 + .75 * pow) * rise; h.addColorStop(0, rgba(c, A)); h.addColorStop(.5, rgba(c, A * .42)); h.addColorStop(1, rgba(c, 0)); g.fillStyle = h; g.fillRect(0, 0, W, H);
+      g.globalAlpha = 1; const c = ramp((fig.tint ? tint(fig.tint, key) : L).stops, fig.tint && key === 'light' ? .33 : .5), h = g.createRadialGradient(cx, cy + 12, 0, cx, cy + 12, R * 1.3), A = k.halo * (.25 + .75 * pow) * rise; h.addColorStop(0, rgba(c, A)); h.addColorStop(.5, rgba(c, A * .42)); h.addColorStop(1, rgba(c, 0)); g.fillStyle = h; g.fillRect(0, 0, W, H);
       if (old && wave < 1) paint(old, -1); paint(fig, 1);
-      for (let i = sp.length - 1; i >= 0; i--) { const s = sp[i]; s.t += dt; if (s.t > s.life) { sp.splice(i, 1); continue; } s.x += s.vx * dt; s.y -= s.vy * dt; const q = s.t / s.life; g.globalAlpha = (1 - q) ** 1.3 * .9; g.fillStyle = lut[(key === 'light' ? .3 + .35 * q : .85 - .45 * q) * 63 | 0]; g.fillRect(Math.round(s.x / 5) * 5 - 1.5, Math.round(s.y / 5) * 5 - 1.5, 3, 3); }
+      for (let i = sp.length - 1; i >= 0; i--) { const s = sp[i]; s.t += dt; if (s.t > s.life) { sp.splice(i, 1); continue; } s.x += s.vx * dt; s.y -= s.vy * dt; const q = s.t / s.life; g.globalAlpha = (1 - q) ** 1.3 * .9; g.fillStyle = (fig.tint ? lutOf(tint(fig.tint, key)) : lut)[(key === 'light' ? .3 + .35 * q : .85 - .45 * q) * 63 | 0]; g.fillRect(Math.round(s.x / 5) * 5 - 1.5, Math.round(s.y / 5) * 5 - 1.5, 3, 3); }
       g.globalAlpha = 1;
     }
     function tick(ms) {
@@ -550,11 +563,11 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); G = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); return f;
   }
   // โลโก้โฮโลแกรมในหน้าอื่น
-  const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, y: o.y ?? 90, size: o.size ?? 120 }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
+  const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, y: o.y ?? 90, size: o.size ?? 120, eyes: o.eyes }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
   new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
   for (const m of [reduce, clearless]) m.addEventListener?.('change', tier);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) R?.wake(); });
   addEventListener('DOMContentLoaded', () => { Glass.start(); tier(); }); tier();
   let rw = innerWidth; addEventListener('resize', () => { if ((rw >= 900) !== wide() && q('#mdl') && typeof modelUI === 'function') modelUI(); rw = innerWidth; });
-  return { on: true, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, thumb, since, pickRow, after, glow, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
+  return { on: true, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, scan: () => Glass.scan(), thumb, since, pickRow, after, glow, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
 })();
