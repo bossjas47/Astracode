@@ -15,10 +15,10 @@ window.DOTS = (() => {
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`, hash = (c, r) => { const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453; return n - Math.floor(n); };
   const ramp = (stops, t) => { const n = stops.length - 1, x = clamp(t) * n, i = Math.min(n - 1, x | 0); return blend(stops[i], stops[i + 1], x - i); };
 
-  // ---------- สีของไฟ: ส้มของ Kyber · ผู้ใช้ที่เลือก Accent เองใน Settings ได้ไฟสีนั้น (OpenDex ใช้ส้มเสมอ เหมือนสีอื่นของหน้านั้น) ----------
+  // ---------- สีของไฟ: ส้มของ Kyber · ผู้ใช้ที่เลือก Accent เองใน Settings ได้ไฟสีนั้น ----------
   const EMBER = { light: ['#ffd0b8', '#f2844f', '#c3441e', '#74210a'], dark: ['#4f2617', '#c3441e', '#ff885d', '#ffe4d6'] }, looks = {};
   function look(el) {
-    const d = root.dataset.theme === 'dark', own = el.getRootNode() instanceof ShadowRoot ? '' : root.dataset.accent || '', key = d + own;
+    const d = root.dataset.theme === 'dark', own = root.dataset.accent || '', key = d + own;
     if (looks[key]) return looks[key];
     let s = d ? EMBER.dark : EMBER.light; const ac = own && getComputedStyle(el).getPropertyValue('--accent').trim().toLowerCase();
     if (/^#[\da-f]{6}$/.test(ac) && ac !== s[2] && ac !== s[1]) s = d ? [mix(ac, '#000000', .66), mix(ac, '#000000', .28), ac, mix(ac, '#ffffff', .78)] : [mix(ac, '#ffffff', .74), mix(ac, '#ffffff', .34), ac, mix(ac, '#000000', .46)];

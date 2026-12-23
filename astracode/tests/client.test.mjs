@@ -177,6 +177,20 @@ test('effortFor: a user who never picked a level starts at Medium on thinking mo
   assert.equal(run(null)(flat, ''), '', 'model without thinking: unchanged');
 });
 
+test('levels: only what a model really does is offered, and a saved level it does not have never costs more than it should', () => {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
+  const a = app.indexOf('const EFFORT_INFO'), b = app.indexOf('\n}\n', app.indexOf('function modelEfforts')) + 3;
+  const run = saved => new Function('localStorage', app.slice(a, b) + '\nreturn { effortFor, modelEfforts, EFFORT_INFO };')({ getItem: () => saved });
+  const { modelEfforts, EFFORT_INFO } = run(null), openai = effort_levels => ({ effort: 'openai', effort_levels });
+  assert.deepEqual(modelEfforts(openai(null)), ['low', 'medium', 'high', 'xhigh'], 'these models always think first: no Instant');
+  assert.deepEqual(modelEfforts(openai('low,medium,high,xhigh,max')), ['low', 'medium', 'high', 'xhigh'], 'Max is sent as Extra High: one of them is shown');
+  assert.deepEqual(modelEfforts(openai('none,low,high')), ['', 'low', 'high']); assert.deepEqual(modelEfforts({ effort: 'anthropic', effort_levels: 'low,medium,high' }), ['low', 'medium', 'high']); assert.deepEqual(modelEfforts({ effort: 'none' }), []);
+  for (const v of ['', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on']) assert.equal(EFFORT_INFO[v].length, 3, v);
+  const pick = (saved, m) => run(saved).effortFor(m, saved);
+  assert.equal(pick('', openai(null)), 'low', 'Instant → the lightest'); assert.equal(pick('max', openai('low,medium,high,xhigh,max')), 'xhigh', 'Max → what it always sent'); assert.equal(pick('max', openai(null)), 'medium'); assert.equal(pick('xhigh', openai('low,medium,high')), 'medium');
+  assert.equal(pick('', { effort: 'deepseek' }), ''); assert.equal(pick('xhigh', { effort: 'anthropic' }), ''); assert.equal(pick('on', openai(null)), 'medium');
+});
+
 test('chat display: callouts, charts, follow-up buttons and summary fold', () => {
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
   const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));

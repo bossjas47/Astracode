@@ -55,6 +55,15 @@ Approved screens to match: `design/mockups/kyber-4/` (kept on the work branch, n
 - Glass is for things that float (top bar, menus) and turns solid on weak devices (`data-lite`). Panels and cards stay flat.
 - Serif is for headings on public pages and the opening question in Chat and Code. Interface text is sans. Mono is for code, token counts and multipliers.
 
+## Points of light
+
+One picture language for everything the AI does, all drawn by `public/dots.js`: square dots on a grid, never circles, never a photo.
+
+- **Light** = thinking. The effort slider, the strip while an answer is on its way and the dots in the effort chip run from pale to deep in the accent colour. More dots and deeper colour mean more thinking, nothing else.
+- **The crystal** is Kyber's mascot: the logo's cyan, indigo and pink with one orange light inside. It appears on a new chat, on the thinking line, in the effort card and on the not-found page, and can be switched off in Settings. Do not put it next to prices, errors about money or admin pages.
+- **Dex faces** are one colour each on a near-black tile (18 faces, 8 colours). The face shows the state: idle, thinking, working, asks you, done, asleep, in trouble. The Lead wears the crystal's face.
+- Reduced motion or a slow device gets the same picture standing still, never an empty space.
+
 ## Rules that keep it usable
 
 - Touch targets 44px. Focus ring 3px accent, 3px offset.

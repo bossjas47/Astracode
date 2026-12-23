@@ -4596,6 +4596,7 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 :root[data-accent="pink"] { --ac: #f58fc0; --ac-l: #b72a74; }
 :root[data-accent] { --blue: var(--ac); --link: var(--ac); --accent: var(--ac); --accent-tint: color-mix(in srgb, var(--ac) 14%, transparent); --ink-btn: var(--ac); --ink-btn-fg: #000; }
 :root[data-theme="light"][data-accent] { --blue: var(--ac-l); --link: var(--ac-l); --accent: var(--ac-l); --accent-tint: color-mix(in srgb, var(--ac-l) 12%, transparent); --ink-btn: var(--ac-l); --ink-btn-fg: #fff; }
+:root[data-theme="light"][data-accent] { --ac: var(--ac-l); }
 :root[data-accent] .btn.blue, :root[data-theme="light"][data-accent] .btn.blue { background: var(--ink-btn); color: var(--ink-btn-fg); }
 :root[data-accent] .btn.blue:hover, :root[data-theme="light"][data-accent] .btn.blue:hover { background: color-mix(in srgb, var(--ink-btn) 88%, var(--porcelain)); }
 :root[data-accent] .sw input:checked + span { background: var(--ink-btn); }
@@ -6468,6 +6469,8 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code]) {
   --k8-glass: #fdfcf9; --k8-glass2: #ffffff; --g-sh: 0 12px 48px -22px rgba(42, 35, 21, .16), 0 2px 7px rgba(35, 32, 16, .035);
   --spectrum: linear-gradient(90deg, #c3441e, #c3441e); --foil: linear-gradient(#c3441e, #c3441e);
 }
+/* Settings → Appearance → Accent color: สีที่ผู้ใช้เลือก (--ac ที่ :root) ทับสีส้มทั้งหน้านี้และหน้า .k4 · ต้องอยู่หลังชุดสีด้านบน · OpenDex รับ --ac เองใน DEX_CSS */
+:root[data-accent] :is(body:is([data-page=chat], [data-page=cowork], [data-page=code]), .k4) { --blue: var(--ac); --link: var(--ac); --accent: var(--ac); --accent-tint: color-mix(in srgb, var(--ac) 12%, transparent); --spectrum: linear-gradient(90deg, var(--ac), var(--ac)); --foil: linear-gradient(var(--ac), var(--ac)); }
 html:has(body:is([data-page=chat], [data-page=cowork], [data-page=code])) { background: #171817; }
 html[data-theme="light"]:has(body:is([data-page=chat], [data-page=cowork], [data-page=code])) { background: #fdfcf9; }
 body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { display: none !important; }

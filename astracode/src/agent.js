@@ -2,7 +2,7 @@
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, wakeRun } from './core.js';
+import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
@@ -465,7 +465,7 @@ export async function agentApi(req, env, u, path) {
   }
   const r = path.match(/^\/api\/agent\/(\d+)\/stop$/);
   if (r && M === 'POST') {
-    const id = +r[1], stopDo = i => env.CHATRUN?.get(env.CHATRUN.idFromName('agent:' + i)).fetch('https://run/stop', { method: 'POST' }).catch(() => {});
+    const id = +r[1], stopDo = i => stopRun(env, 'agent:' + i);
     if ((await DB.prepare("UPDATE agent_jobs SET status='stopped', finished_at=?, summary=COALESCE(summary,'หยุดทั้งทีมแล้ว (ไฟล์ที่แก้แล้วยังอยู่)') WHERE id=? AND user_id=? AND status IN ('team','reviewing','plan')").bind(Date.now(), id, u.id).run()).meta.changes) { // หยุดทั้งทีม / ยกเลิกแผน
       await DB.prepare("UPDATE agent_jobs SET status='stopped', finished_at=? WHERE parent_id=? AND status IN ('waiting','planned')").bind(Date.now(), id).run();
       const run = (await DB.prepare("UPDATE agent_jobs SET status='stopping' WHERE parent_id=? AND status IN ('queued','running') RETURNING id").bind(id).all()).results;

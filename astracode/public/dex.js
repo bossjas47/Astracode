@@ -11,7 +11,7 @@ const DEX_CSS = `
   --line-hi: #d8d8d3;
   --surface: #fff;
   --wash: #f5f4ef;
-  --accent: #c3441e;
+  --accent: var(--ac, #c3441e); /* --ac = สีที่ผู้ใช้เลือกใน Settings (style.css) */
   --sun: #ee5a27;
   --green: #237353;
   --nav: rgba(253, 252, 249, 0.85);
@@ -34,7 +34,7 @@ const DEX_CSS = `
   --line-hi: #454844;
   --surface: #21221f;
   --wash: #1d1f1d;
-  --accent: #ff885d;
+  --accent: var(--ac, #ff885d);
   --sun: #ff7543;
   --green: #79d5a7;
   --nav: rgba(23, 24, 23, 0.85);

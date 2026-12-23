@@ -10,13 +10,13 @@
   const segPick = (host, fn) => host.addEventListener('click', e => { const b = e.target.closest('[data-seg] button'); if (!b) return; const g = b.parentElement; g.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); fn(g.dataset.seg, b.dataset.v); });
 
   // ---------- Appearance ----------
-  const ACCENTS = [['', 'Noir', '#f2f2f2'], ['violet', 'Violet', '#a5a8ff'], ['blue', 'Blue', '#6cb6ff'], ['teal', 'Teal', '#3fd0c2'], ['green', 'Green', '#5fd38d'], ['amber', 'Amber', '#f3b45a'], ['coral', 'Coral', '#ff8a73'], ['pink', 'Pink', '#f58fc0']];
+  const ACCENTS = [['', 'Kyber', '#ee5a27'], ['violet', 'Violet', '#a5a8ff'], ['blue', 'Blue', '#6cb6ff'], ['teal', 'Teal', '#3fd0c2'], ['green', 'Green', '#5fd38d'], ['amber', 'Amber', '#f3b45a'], ['coral', 'Coral', '#ff8a73'], ['pink', 'Pink', '#f58fc0']];
   const LOOK = { theme: 'light', ui_accent: '', ui_font: '', fsize: 'm', ui_density: '', ui_radius: '', fx: 'auto', pet: '' }; // ค่าเริ่มต้น
   function look(host) {
     const v = k => get(k) ?? LOOK[k];
     host.innerHTML = `<div class="set-prev" aria-hidden="true"><div class="msg user"><div class="b">สรุปยอดขายเดือนนี้ให้หน่อย</div></div><p>ยอดขายรวม ฿128,400 เพิ่มขึ้น 12% จากเดือนก่อน ดูรายละเอียดได้ใน <a>รายงานฉบับเต็ม</a></p><div class="row"><span class="btn blue sm">Primary</span><span class="btn out sm">Secondary</span></div></div>
       ${row('Theme', '', seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], v('theme'), 'Theme'))}
-      ${row('Accent color', 'สีของปุ่มหลัก ลิงก์ และสวิตช์', `<div class="set-sw" role="group" aria-label="Accent color">${ACCENTS.map(([k, l, c]) => `<button type="button" data-ac="${k}" title="${l}" aria-label="${l}" aria-pressed="${v('ui_accent') === k}" class="${v('ui_accent') === k ? 'on' : ''}" style="--s:${c}"></button>`).join('')}</div>`)}
+      ${row('Accent color', L4('ลิงก์ รายการที่เลือก และแสงตอน AI คิด', 'Links, the selected item and the light while the AI thinks'), `<div class="set-sw" role="group" aria-label="Accent color">${ACCENTS.map(([k, l, c]) => `<button type="button" data-ac="${k}" title="${l}" aria-label="${l}" aria-pressed="${v('ui_accent') === k}" class="${v('ui_accent') === k ? 'on' : ''}" style="--s:${c}"></button>`).join('')}</div>`)}
       ${row('Font', '', seg('ui_font', [['', 'Kyber'], ['system', 'System'], ['inter', 'Inter'], ['mono', 'Mono']], v('ui_font'), 'Font'))}
       ${row('Text size', 'ขนาดตัวอักษรของข้อความแชตและเนื้อหา', seg('fsize', [['s', 'S'], ['m', 'M'], ['l', 'L'], ['xl', 'XL']], v('fsize'), 'Text size'))}
       ${row('Density', 'ระยะห่างของรายการและข้อความ', seg('ui_density', [['compact', 'Compact'], ['', 'Default'], ['roomy', 'Roomy']], v('ui_density'), 'Density'))}
