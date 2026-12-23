@@ -58,10 +58,11 @@ export function ticker(env, live, idx) {
   };
 }
 // ข้อความสดของ Dex หลัก (อยู่ใน tail ของแถวขั้น)
-export function mainTicker(env, live) {
+const shownOf = s => { const i = s.search(/```[ \t]*(?:dex|notes)\b/i); return i < 0 ? s : s.slice(0, i).trimEnd(); }; // บล็อกที่คุยกับระบบไม่ใช่ข้อความที่ผู้ใช้ควรเห็น · ตัดจากทั้งข้อความ: ท้าย 900 ตัวอาจเริ่มกลางบล็อกแล้วหาหัวบล็อกไม่เจอ
+export function mainTicker(env, live, keep = TAIL) {
   if (!live?.task_id) return null;
   let last = 0, text = '';
-  return t => { text += t; const now = Date.now(); if (now - last < TICK_MS) return; last = now; env.DB.prepare('UPDATE dex_lanes SET chars=?, tail=?, updated_at=? WHERE task_id=? AND idx=-1').bind(text.length, text.slice(-TAIL), now, live.task_id).run().catch(() => {}); };
+  return t => { text += t; const now = Date.now(); if (now - last < TICK_MS) return; last = now; const s = shownOf(text); env.DB.prepare('UPDATE dex_lanes SET chars=?, tail=?, updated_at=? WHERE task_id=? AND idx=-1').bind(s.length, s.slice(-keep), now, live.task_id).run().catch(() => {}); };
 }
 
 // รั้วโค้ด ```lang ที่โมเดลเขียนครอบไว้ ไม่ใช่โค้ดจริง
@@ -76,7 +77,7 @@ export async function liveView(env, uid, taskId) {
   return {
     task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at },
     stage: head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
-    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: String(head.tail || '').replace(/```dex[\s\S]*$/, '').trimEnd() } : null, // บล็อกคำสั่ง ```dex ไม่ใช่ข้อความที่ผู้ใช้ควรเห็น
+    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd(), note: head.task || null } : null,
     lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
     now
   };

@@ -6,7 +6,7 @@ import { secretGate } from './dexvault.js';
 import { err, json, limitedInfo, planOf, sha, schemaOnce } from './core.js';
 import { seal, unseal } from './projects.js';
 import { safeUrl } from './dexwatch.js';
-import { dexAllowed, kick, spentToday, addCard } from './dex.js';
+import { dexAllowed, ensure, kick, spentToday, addCard } from './dex.js';
 
 export const HOOK_MAX = 64 * 1024, PAYLOAD_MAX = 8000, PURGE_MS = 7 * 864e5, SKEW_S = 300;
 export const EVENTS = ['task.done', 'task.failed', 'job.planned', 'job.done', 'job.stopped', 'card.created', 'card.decided', 'watch.changed'];
@@ -14,7 +14,8 @@ export const RETRY = [36e5, 4 * 36e5, 12 * 36e5];
 const SUBS_MAX = 5, SWEEP_MAX = 20, LEASE_MS = 60e3;
 const VERIFY = ['none', 'github', 'signed'], MODES = ['card', 'task'];
 
-export function ensureHook(env) { return schemaOnce(env, 'dexhook', init.toString(), () => init(env)); }
+// ตารางหลักของ OpenDex ก่อนเสมอ: เหตุการณ์จากข้างนอกอาจเป็นคำขอแรกหลัง deploy ที่เพิ่มคอลัมน์
+export function ensureHook(env) { return ensure(env).then(() => schemaOnce(env, 'dexhook', init.toString(), () => init(env))); }
 async function init(env) {
   for (const s of [
     'CREATE TABLE IF NOT EXISTS dex_hooks (dex_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, generation INTEGER NOT NULL DEFAULT 1, token_hash TEXT NOT NULL, verify TEXT NOT NULL, secret_enc TEXT NOT NULL, mode TEXT NOT NULL, instruction TEXT, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',

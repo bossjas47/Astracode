@@ -33,8 +33,8 @@ export function subEffort(d, fallback) {
   return fallback ?? null;
 }
 
-// ค่าใช้จ่ายของรอบงานหนึ่ง (ป้าย ref) · เงื่อนไขเวลาช่วยให้ใช้ index เดิมของ usage
-export const refCost = async (env, uid, since, ref) => (await env.DB.prepare('SELECT COALESCE(SUM(units),0) s FROM usage WHERE user_id=? AND created_at>=? AND ref=?').bind(uid, since, ref).first().catch(() => null))?.s || 0;
+// ค่าใช้จ่ายของรอบงานหนึ่ง (ป้าย ref) · เงื่อนไขเวลาช่วยให้ใช้ index เดิมของ usage · โมเดลนอกแพลนที่จ่ายจาก Wallet ไม่มี units: นับยอดที่ตัดจริง ไม่งั้นเพดานรายวันคุมเงินใน Wallet ไม่ได้
+export const refCost = async (env, uid, since, ref) => (await env.DB.prepare('SELECT COALESCE(SUM(CASE WHEN units>0 THEN units ELSE COALESCE(charge,0) END),0) s FROM usage WHERE user_id=? AND created_at>=? AND ref=?').bind(uid, since, ref).first().catch(() => null))?.s || 0;
 // เรียกโมเดลแบบชั่วคราว (ไม่บันทึกแชต) แล้วอ่านสตรีม · onText = ข้อความที่ไหลเข้า (War Room)
 async function streamAsk(env, d, u, prompt, studio, onText = null, ref = null) {
   const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub: true, studio, ref };

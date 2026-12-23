@@ -17,7 +17,14 @@ export const THREE_SKILL_WEB = `## Skill: Three.js 3D scenes and animation
 - Animation: move/rotate/scale with delta time; models with clips use AnimationMixer (mixer.clipAction(gltf.animations[0]).play(); mixer.update(delta)).
 - Models: GLTFLoader from 'three/addons/loaders/GLTFLoader.js'; center and scale with Box3().setFromObject(model); show loading and catch errors. Export .glb with GLTFExporter ({ binary: true }) and download the ArrayBuffer as a Blob (model/gltf-binary).
 - Performance: reuse geometries/materials, InstancedMesh for many copies, few shadow lights, dispose() removed objects. CSS: body{margin:0;overflow:hidden} canvas{display:block;touch-action:none}.
-- If the scene is blank: check camera position/lookAt, lights, object scale and that the render loop runs; check the browser console for import errors.`;
+- If the scene is blank: check camera position/lookAt, lights, object scale and that the render loop runs; check the browser console for import errors.
+Look, when you make something new (a finished, charming piece, not a demo):
+- Shape: decide the real proportions as numbers first (length, height, thickness of each part) and keep them. Build tapered or curved parts with LatheGeometry, TubeGeometry along a curve or bevelled ExtrudeGeometry; use a stretched sphere only for things that really are round. Neighbouring parts overlap, so no gap shows.
+- Contact: what touches in real life touches here (hands on the handles, feet on pedals that turn with the crank, body on the seat, wheels on the ground), seen from the side, the front and behind.
+- Light: ACESFilmicToneMapping, one warm key light with soft shadows fitted to the subject, a sky/ground HemisphereLight as fill, a cool rim light from behind.
+- Colour: one palette of 4-6 hex colours; neighbouring parts differ clearly; the subject stands out from the background; matte materials, metalness only on metal.
+- Scene: gradient sky, fog in the horizon colour, at least 3 depth layers, small details tied to the setting so no large area is empty, 2-3 props that give the subject personality and one secondary motion.
+- Camera: first view is a three-quarter view, the subject fills about half of the height, nothing cropped on a phone; OrbitControls with damping that cannot go below the ground.`;
 
 export const THREE_RE = /three\.?js|\bthree\b.*\b(scene|mesh)\b|webgl|\b3d\b|\.glb\b|\.gltf\b|gltf|โมเดล\s*3|สามมิติ|แอนิเมชัน\s*3|อนิเมชัน\s*3/i;
 export const MEM_PATH = '.kyber/memory.md';
