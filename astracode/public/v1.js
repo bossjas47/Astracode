@@ -179,6 +179,7 @@ const V1 = (() => {
       baht: [[15, 2, 2, 4], [15, 26, 2, 4], [8, 5, 3, 22], [11, 5, 9, 3], [11, 14, 10, 3], [11, 24, 10, 3], [19, 7, 3, 8], [21, 16, 3, 9], [15, 8, 2, 6], [15, 17, 2, 7]],
       braces: [[9, 3, 4, 3], [7, 5, 3, 9], [4, 14, 4, 4], [7, 18, 3, 9], [9, 26, 4, 3], [19, 3, 4, 3], [22, 5, 3, 9], [24, 14, 4, 4], [22, 18, 3, 9], [19, 26, 4, 3]],
       ask: [[8, 4, 16, 3], [5, 7, 4, 6], [23, 7, 4, 7], [18, 14, 6, 3], [14, 17, 4, 5], [14, 25, 4, 4]],
+      cloud: [[13, 5, 6, 1], [11, 6, 10, 1], [10, 7, 12, 1], [9, 8, 14, 1], [9, 9, 15, 1], [8, 10, 16, 2], [8, 12, 3, 1], [13, 12, 14, 1], [6, 13, 6, 1], [14, 13, 15, 1], [4, 14, 9, 1], [15, 14, 14, 1], [4, 15, 8, 1], [14, 15, 16, 1], [3, 16, 8, 1], [13, 16, 3, 1], [21, 16, 9, 2], [3, 17, 13, 1], [3, 18, 27, 2], [3, 20, 26, 1], [4, 21, 24, 1], [5, 22, 22, 1], [6, 23, 20, 1]],
       key: [[5, 9, 9, 3], [5, 20, 9, 3], [3, 11, 3, 10], [13, 11, 3, 10], [16, 14, 13, 4], [22, 18, 3, 4], [26, 18, 3, 5]],
       book: [[8, 2, 2, 4], [22, 2, 2, 4], [3, 5, 26, 5], [2, 6, 1, 22], [29, 6, 1, 22], [3, 28, 26, 1], [5, 13, 4, 3], [11, 13, 4, 3], [17, 13, 4, 3], [23, 13, 4, 3], [5, 18, 4, 3], [16, 17, 6, 5], [23, 18, 4, 3], [5, 23, 4, 3], [11, 23, 4, 3], [17, 23, 4, 3], [11, 18, 4, 3]],
     };
@@ -531,12 +532,13 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     return { html: `<div class="v-sep"></div><div class="v-lbl">${esc(c.title)}</div><div class="v-quad">${[['shr', 'share', T('แชร์', 'Share')], ['pin', 'star', c.pinned ? T('เอาดาวออก', 'Unpin') : T('ติดดาว', 'Pin')], ['ren', 'pen', T('เปลี่ยนชื่อ', 'Rename')], ['mv', 'folder', T('ย้าย', 'Move')]].map(([k, i, l]) => `<button type="button" data-v="${k}">${vi(i)}${l}</button>`).join('')}</div>${cx ? it('cmp', 'activity', T('ความจำของแชตนี้', 'Chat memory'), `${kTok(cx.used)} / ${kTok(cx.max).replace('.0k', 'k')}`, `<b>${T('ย่อแชต', 'Compact')}</b>`) : ''}${it('ins', 'filetext', T('คำสั่งเฉพาะแชตนี้', 'Chat instructions'))}${it('con', 'plug', 'Connectors')}${sh ? it('tsh', 'users', c.team_shared ? T('ซ่อนจากทีม', 'Hide from team') : T('ให้ทีมเห็น', 'Show to team')) : ''}${it('cst', 'dash', T('แชตนี้ใช้ไปเท่าไร', 'Cost of this chat'))}${it('exp', 'download', T('ส่งออกแชต', 'Export chat'))}<div class="v-sep"></div>${it('arc', 'tray', T('เก็บเข้าคลัง', 'Archive'))}${it('del', 'trash', T('ลบ', 'Delete'), '', '', 'danger')}`, act: (v, a) => { shut(false); A[v]?.(c); } };
   }
   function scene() { // แชตว่าง = แสงแผ่เต็มจอ · มีข้อความ = แสงหดกลับเข้าช่องพิมพ์
-    const c = app.querySelector('.chat.view'); if (!c || !F) return; const field = q('#vField'), now = chat.msgs.length || (window.kbg && root.classList.contains('kbg-on')) ? 'talk' : 'new', was = scn, shown = !q('.main', c)?.hidden; scn = now; c.dataset.scene = now;
+    const c = app.querySelector('.chat.view'); if (!c || !F) return; const field = q('#vField'), now = chat.msgs.length || (window.kbg && root.classList.contains('has-kbg')) ? 'talk' : 'new', was = scn, shown = !q('.main', c)?.hidden; scn = now; c.dataset.scene = now;
     if (now === 'new') { if (!shown) return; field.classList.remove('off'); Glass.mood('clear'); requestAnimationFrame(() => { if (!F || !field.isConnected) return; F.lay(); F.to(1, was === 'new' ? .01 : 1.15); }); document.fonts?.ready?.then(() => { if (scn === 'new') F?.lay(); }); setTimeout(probe, 1500, 'start'); }
     else { if (was === 'new' && !calm.matches) { F.to(0, 1); setTimeout(() => { if (scn === 'talk') Glass.mood('calm'); }, 640); } else { F.to(0, .01); field.classList.add('off'); Glass.mood('calm'); } }
     R?.size(); under();
   }
   const work = b => R?.work(b), theme = () => { F?.theme(); G?.theme(); R?.wake(); R2?.wake(); };
+  const dim = () => { G = null; Glass.mood('calm'); }; // ออกจากหน้าเริ่มของ Code หรือ Cloud ไปหน้าทำงาน: แก้วกลับเป็นแบบอ่านง่าย
   function pane(m) { // สลับ Chat / Code / Cloud ในหน้าเดียว: แสงของแชตดับเมื่อหน้าแชตซ่อนอยู่
     const c = q('.chat.view'); if (!c) return; c.dataset.mode = m; if (m === 'chat') { G = null; if (F && scn) { scn = ''; scene(); } return; }
     if (F) { F.to(0, .01); q('#vField')?.classList.add('off'); } if (!G) Glass.mood('calm');
@@ -569,5 +571,5 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
   document.addEventListener('visibilitychange', () => { if (!document.hidden) R?.wake(); });
   addEventListener('DOMContentLoaded', () => { Glass.start(); tier(); }); tier();
   let rw = innerWidth; addEventListener('resize', () => { if ((rw >= 900) !== wide() && q('#mdl') && typeof modelUI === 'function') modelUI(); rw = innerWidth; });
-  return { on: true, vendor: vendorKey, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, scan: () => Glass.scan(), thumb, since, pickRow, after, glow, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
+  return { on: true, vendor: vendorKey, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, scan: () => Glass.scan(), thumb, since, pickRow, after, glow, dim, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
 })();

@@ -741,7 +741,8 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .item{align-items:flex-start;gap:12px}
 :host(.v1) .item>.mini .mark,:host(.v1) .item>.mark{width:34px;height:34px;border-radius:11px}
 :host(.v1) .runTitle{font-weight:500;font-size:15.5px}
-:host(.v1) .runTitle .actions{margin-top:10px}`; // จบ DEX_V1
+:host(.v1) .runTitle .actions{margin-top:10px}
+:host(.v1) .calm { display: grid; justify-items: center; text-align: center; max-width: 440px; margin: 9vh auto 0; } :host(.v1) .calm canvas { width: 320px; height: 240px; -webkit-mask: radial-gradient(closest-side, #000 66%, transparent); mask: radial-gradient(closest-side, #000 66%, transparent); } :host(.v1) .calm h2 { margin: 0; font-size: 24px; line-height: 1.4; } :host(.v1) .calm p { margin: 8px 0 0; color: var(--v-quiet); text-wrap: balance; }`; // จบ DEX_V1
 // ชิ้นส่วนของกรอบหน้าที่ไม่ต้องรู้ข้อมูลบัญชี
 const DEX_PARTS = () => {
   const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
@@ -917,7 +918,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const eyes = () => { const s = performance.now() / 1000; return s % 4.7 < .14 ? 'shut' : s % 9 < 1.1 ? 'L' : s % 9 > 4 && s % 9 < 5.1 ? 'R' : 'open'; };
   const figOf = d => `face:${d.glyph}:${d.color}`;
   function paintV1() { // หลังวาดหน้า: โฮโลแกรมของ Dex ฉากแสงจากช่องพิมพ์ และแผ่นแก้วใหม่
-    const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur), key = d && figOf(d);
+    const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur) || (pageV === 'inbox' && (D?.dexes?.find(x => x.role === 'lead') || D?.dexes?.[0])), key = d && figOf(d);
     app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat');
     if (b && sample) { c = $w('#faceNew'); key = `face:${b.elements.glyph.value}:${b.elements.color.value}`; if (!c) { sample.insertAdjacentHTML('beforebegin', '<canvas id="faceNew" aria-hidden="true"></canvas>'); c = $w('#faceNew'); } }
     if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { y: c.clientHeight * .5, size: Math.min(c.clientHeight * .74, 190), power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
@@ -1521,8 +1522,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   let pending = null;
   const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
   function inbox() {
-    return `<div class="row"><h1 class="grow">Inbox</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
-      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? '<p>No approvals waiting.</p>' :
+    return `<div class="row"><h1 class="grow">${L4('เรื่องที่รอคุณ', 'Inbox')}</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
+      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? (UI1 ? `<section class="calm"><canvas id="face" aria-hidden="true"></canvas><h2>${L4('ไม่มีเรื่องรออนุมัติ', 'Nothing needs you')}</h2><p>${L4('เมื่อ Dex ต้องให้คุณตัดสินใจ เช่น ส่งอีเมลหรือรวมโค้ด เรื่องจะมาอยู่ที่นี่', 'When a Dex needs your decision, such as sending an email or merging code, it shows up here.')}</p></section>` : '<p>No approvals waiting.</p>') :
         `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
           <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
           <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));

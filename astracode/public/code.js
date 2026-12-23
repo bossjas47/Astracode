@@ -1830,6 +1830,7 @@ function aiMsgHTML(m, i) {
 }
 function drawAI() {
   const box = $('#cmsgs'); if (!box) return;
+  IDE.rim?.work(!!IDE.busy);
   codeEnvRedraw();
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
@@ -2191,7 +2192,7 @@ function ideV1() {
   ide.querySelector('.ide-bar').insertAdjacentHTML('afterbegin', V1.seg('iv', [['prev', L4('ผลลัพธ์', 'Preview')], ['code', L4('โค้ด', 'Code')]], 'code', L4('มุมมอง', 'View')));
   ide.querySelector('.ide-bar .v-seg').onclick = e => { const k = e.target.closest('[data-iv]')?.dataset.iv; if (k === 'code') $('#pclose').click(); else if (k) { if (IDE.frame) setRight('prev'); else run(); } };
   f.classList.add('v-isle', 'v-cap'); f.insertAdjacentHTML('afterbegin', V1.plate() + '<div class="v-top"></div>'); const top = f.querySelector('.v-top'); top.append($('#ce'), $('#cmwarn'), $('#cq'), $('#catts'), $('#cflags')); f.append($('#cplus').parentElement); $('#cplus').innerHTML = V1.icon('plus', 22); $('#cgo').innerHTML = V1.icon('up');
-  IDE.rim = V1.rim(f, () => V1.RANK[$('#ceffort')?.value] ?? .3); const nav = ide.querySelector('.ide-nav'); nav.classList.add('v-isle'); nav.insertAdjacentHTML('afterbegin', V1.plate());
+  V1.dim(); IDE.rim = V1.rim(f, () => V1.RANK[$('#ceffort')?.value] ?? .3); const nav = ide.querySelector('.ide-nav'); nav.classList.add('v-isle'); nav.insertAdjacentHTML('afterbegin', V1.plate());
   new ResizeObserver(() => { const d = ide.querySelector('.ide-ai .compose'); if (d) ide.style.setProperty('--v-dock', d.offsetHeight + 'px'); }).observe(ide.querySelector('.ide-ai .compose')); V1.after(); V1.drawRing();
 }
 const ideRing = () => ({ html: `<div class="v-sep"></div><div class="v-lbl">${esc(IDE.name)}</div>${[!$('#cctx').hidden && ['cctx', 'activity', L4('ความจำของแชตนี้', 'Chat memory'), esc($('#cctx').textContent.trim())], ['cnew', 'newchat', L4('แชตใหม่ในโปรเจกต์นี้', 'New chat in this project')], ['chist', 'clock', L4('แชตก่อนหน้า', 'Earlier chats')], ['pubb', 'globe', L4('เผยแพร่เป็นเว็บ', 'Publish as a website')], ['git', 'branch', 'GitHub', IDE.gh ? esc(IDE.gh.branch) : ''], ['idemore', 'dots', L4('อื่น ๆ ของโปรเจกต์', 'More for this project')]].filter(Boolean).map(r => V1.item(...r)).join('')}`, act: v => { V1.close(false); $('#' + v)?.click(); } });
