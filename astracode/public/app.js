@@ -694,7 +694,7 @@ function k5TopBind() {
 // ทุกอย่างอยู่ใต้ .k4 (style.css ส่วน "K4 shared") · ไอคอนและภาพวาดมาจาก public/k4art.js (โหลดเฉพาะ home/pricing/plans.html)
 // ราคา ลิมิต ตัวคูณ และรายชื่อโมเดล มาจาก API เดิมทั้งหมด (/plans, /pricing) ห้ามใส่ตัวเลขเอง
 const k4i = (id, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#k4-${id}"/></svg>`;
-const k4Art = k => window.K4ART?.[k] || '';
+const k4Art = k => UI1 && !['defs', 'desk'].includes(k) ? '' : window.K4ART?.[k] || ''; // V1 ไม่ใช้ภาพวิวของธีม 4.0
 // โหลดภาพและไอคอน 4.0 เมื่อหน้าแรกที่เปิดไม่ได้โหลดไว้ (เช่น เข้าจาก /status แล้วกดมาหน้าแรก)
 const k4Need = () => window.K4ART ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/k4art.js'; s.onload = s.onerror = r; document.head.appendChild(s); });
 const v1Need = () => window.V1P ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/v1pages.js'; s.onload = s.onerror = r; document.head.appendChild(s); }); // หน้าแรกและหน้าเข้าสู่ระบบของ V1

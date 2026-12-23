@@ -38,7 +38,7 @@ function parseExport(d) {
 }
 PAGES.account = async function account() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  await Promise.all([loadMe(), k4Need()]);
+  await Promise.all([loadMe(), k4Need(), UI1 && v1Need()]);
   const [w, mems, ud, tm] = await Promise.all([api('/wallet'), api('/memories'), api('/usage/daily'), api('/team').catch(() => ({ team: null }))]);
   const u = me.usage, refLink = me.ref_code ? `${location.origin}/login?ref=${me.ref_code}` : '';
   page(appNav('/account') + `<div class="wrap acc k4-acc k4m k4a">
@@ -152,7 +152,7 @@ PAGES.account = async function account() {
       <div class="row"><a class="btn out sm" href="/api/me/export" download>Download all data</a><a class="btn out sm" href="/support">Contact us</a><button class="btn out sm danger" id="del">Delete account</button></div>
       <div style="margin-top:16px"><div style="font-weight:600;margin-bottom:6px">นำเข้าแชตจาก ChatGPT / Claude</div><p class="muted" style="margin:0 0 8px">ChatGPT: Settings → Data controls → Export (ไฟล์ .zip) · Claude: Settings → Privacy → Export data · เลือกไฟล์ .zip หรือ conversations.json</p><label class="btn out sm" style="cursor:pointer">เลือกไฟล์<input type="file" id="impf" accept=".zip,.json,application/json,application/zip" hidden></label> <span id="impm" class="muted"></span></div></div>
 
-    <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`);
+    <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`); if (UI1) window.V1P?.account({ u, ud });
 
   const doOut = signOut;
   $('#outTop').onclick = doOut;
