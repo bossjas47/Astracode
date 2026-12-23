@@ -35,10 +35,10 @@ window.DOTS = (() => {
   // ---------- แถบเลือกระดับ: ช่องไฟ 4 แถว ยิ่งระดับสูงยิ่งแน่นและเข้ม · ระดับบนสุดมีประกาย ----------
   const PITCH = 5, CELL = 3.5, ROWS = 4;
   const CORE = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1], [0, -2], [2, 0], [0, 2], [-2, 0], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2]];
-  function dial(host, { levels, value, onInput }) { // onInput(ระดับ, ผู้ใช้เป็นคนเลื่อน)
+  function dial(host, { levels, value, onInput, power }) { // onInput(ระดับ, ผู้ใช้เป็นคนเลื่อน)
     const cv = host.querySelector('canvas'), g = cv.getContext('2d'), sp = [], lit = [], n = levels.length;
     let W = 0, H = 0, C = 0, ox = 0, oy = 0, k0 = 0, k1 = 0, vel = 0, drag = false, held = null, raf = 0, last = 0, seen = true, near = Math.max(0, levels.indexOf(value));
-    const at = i => n < 2 ? .5 : i / (n - 1), rank = i => RANK[levels[i]] ?? 0, top = () => n > 2 && near === n - 1; let pos = at(near), pow = 0;
+    const at = i => n < 2 ? .5 : i / (n - 1), rank = i => power ? power(i) : RANK[levels[i]] ?? 0, top = () => n > 2 && near === n - 1; let pos = at(near), pow = 0;
     const cell = (c, r, col, a) => { g.fillStyle = rgba(col, a); g.fillRect(ox + c * PITCH + (PITCH - CELL) / 2, oy + r * PITCH + (PITCH - CELL) / 2, CELL, CELL); };
     const spark = x => { const up = Math.random() < .5 ? -1 : 1; if (sp.length < 90) sp.push({ x, y: oy + (up < 0 ? -2 : ROWS * PITCH + 2), vx: (Math.random() - .5) * 26, vy: up * (14 + Math.random() * 44), t: 0, life: .55 + Math.random() * .95 }); };
     const burst = k => { if (!still() && !lite()) for (let i = 0; i < k; i++) spark(lerp(k0, k1, pos) + (Math.random() - .5) * 46); };

@@ -114,11 +114,11 @@ function plansGuest(plans) {
   draw();
 }
 async function plansPage() {
-  await k4Need();
+  await Promise.all([k4Need(), UI1 && v1Need()]);
   const plans = await api('/plans');
   const hasYear = plans.some(p => p.price_year > 0);
   if (!me && (qs().get('plan') || qs().get('topup'))) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
-  if (!me) return plansGuest(plans);
+  if (!me) return UI1 && window.V1P ? V1P.guest(plans) : plansGuest(plans);
   const [pays, tp] = await Promise.all([api('/pay'), api('/token-packs').catch(() => null)]); // tp = แพ็กเหมา Token
   const hasTeam = plans.some(x => x.seats > 1), wantPlan = +qs().get('plan') || null;
   const renewSub = me.subs?.find(x => x.id === +qs().get('sub') && x.plan_id === wantPlan) || null; // หลายแพลน: ต่ออายุใบนี้ (ไม่ใช่ซื้อใบใหม่)
@@ -177,7 +177,11 @@ async function plansPage() {
             <div class="err" id="ce"></div>${curSegHTML()}</aside></div>
         ${footer()}</div>`);
       app.querySelector('[data-back]').onclick = e => { e.preventDefault(); sel = null; coupon = null; draw(); scrollTo(0, 0); };
-    } else
+    } else if (UI1 && window.V1P) page(appNav('/plans') + V1P.shop({ plans, tab, aud, period, setPer: v => { period = v; coupon = null; draw(); }, hasTeam, hasYear, packs: tab === 'packs' ? packsHTML() : '', hasPacks: tp?.packs?.length || tp?.mine?.length, amt0, full,
+      over: me.plan?.paid && tab === 'topup' ? `<label class="sw-row v-over"><span class="sw"><input type="checkbox" id="tpov" ${me.wallet_overflow ? 'checked' : ''}><span></span></span><span><b>${L4('ใช้ Wallet ต่อเมื่อลิมิตแพลนเต็ม', 'Keep going on Wallet when the plan is full')}</b><small>${full ? L4('ลิมิตเต็มอยู่ตอนนี้ เปิดแล้วใช้ต่อได้ทันที', 'Your plan is full now. Turn this on to keep going right away.') : L4('คิดตามราคาจริงต่อ token ปิดได้ทุกเมื่อ', 'Billed per token. Turn it off any time.')}</small></span></label>` : '',
+      pay: tab === 'topup' ? `<div id="tq" class="k4-qr">${qr(amt0)}</div>${slipForm(L4('ส่งสลิปเติมเงิน', 'Send slip'))}` : '', cmp: cmpTable(plans.filter(x => aud === 'team' ? x.seats > 1 : x.seats <= 1)),
+      hist: pays.length ? `<section class="v-hist"><h2>${L4('ประวัติการชำระ', 'Payments')}</h2><div class="tw"><table class="tbl"><tr><th>${L4('วันที่', 'Date')}</th><th>${L4('รายการ', 'Item')}</th><th>${L4('ยอด', 'Amount')}</th><th>${L4('สถานะ', 'Status')}</th><th></th></tr>${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? L4('เติม Wallet', 'Wallet top-up') : x.kind === 'pack' ? esc(x.plan_name || 'Token pack') : esc(x.plan_name) + (x.period === 'year' ? L4(' (รายปี)', ' (yearly)') : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">${L4('ใบเสร็จ', 'Receipt')}</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? `<span class="warn">${L4('รอแอดมินตรวจ', 'Being checked')}</span>` : `<button type="button" class="btn out sm" data-rv="${x.id}">${L4('ขอให้แอดมินตรวจ', 'Ask for a check')}</button>`) : ''}</td></tr>`).join('')}</table></div></section>` : '' }));
+    else
     page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b"><section class="shop-hero"><h1>Plans and top-up</h1>
       <dl class="k4b-sum"><div><dt>Current plan</dt><dd>${esc(me.plan.name)}</dd>${me.plan.expires ? `<p>Expires ${when(me.plan.expires)}</p>` : ''}</div>
         ${me.usage ? `<div><dt>Limit used</dt><dd>${Math.round(+me.usage.pctWeek || 0)}%</dd><div class="meter" role="img" aria-label="${Math.round(+me.usage.pctWeek || 0)} percent of the monthly limit used"><i style="width:${Math.min(100, Math.max(0, +me.usage.pctWeek || 0))}%"></i></div>${me.usage.resetWeek ? `<p>Resets ${when(me.usage.resetWeek)}</p>` : ''}</div>` : ''}
@@ -249,6 +253,7 @@ async function plansPage() {
       if (tab === 'topup') { fd.append('kind', 'topup'); fd.append('amount', Math.round(+amt.value || 0)); }
       submit(fd, e.submitter, $('#e'));
     });
+    if (UI1) window.V1P?.shopBind();
   };
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
