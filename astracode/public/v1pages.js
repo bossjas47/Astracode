@@ -79,17 +79,17 @@ window.V1P = (() => {
     const loop = () => setTimeout(() => { if (!live()) return; if (!calm.matches && !document.hidden && !sec && !pick && !q('.v-open', document) && scrollY < 200) turn(mi + 1); loop(); }, 3400); loop(); icon();
     const quiet = () => ['#hCap', '.v-hero h1 span:nth-child(1)', '.v-hero h1 span:nth-child(2)', '.v-hero .v-sub', '#hOpen'].map(s => q(s)).concat(cv), light = V1.glow(field, form, quiet(), .62), edge = V1.rim(form, () => ta.value ? .9 : .5);
     // จอกว้าง: โฮโลแกรมเลื่อนไปพร้อมหัวข้อ แล้วบินไปตรึงข้างเนื้อหา · เลื่อนกลับขึ้น: ตัวข้างเนื้อหาจางไป ตัวของหัวข้อลงมาพร้อมหัวข้อ (เดิมตรึงตั้งแต่แรก หัวข้อจึงเลื่อนมาอยู่ใต้ภาพ)
-    const box = q('.v-holo'), wide = matchMedia('(min-width: 900px)'), topOf = () => box.getBoundingClientRect().top; let pinned = false, fly = null;
+    const box = q('.v-holo'), wide = matchMedia('(min-width: 900px)'), mid = () => { const r = cv.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }; let pinned = false, fly = [];
     const ghost = () => { const r = cv.getBoundingClientRect(), g = document.createElement('canvas'); g.width = cv.width; g.height = cv.height; if (g.width && g.height) g.getContext('2d').drawImage(cv, 0, 0); g.setAttribute('aria-hidden', 'true'); Object.assign(g.style, { position: 'fixed', zIndex: 1, pointerEvents: 'none', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); root.append(g); g.animate({ opacity: [1, 0], scale: [1, .95] }, { duration: 300, easing: 'ease-out' }).finished.catch(() => 0).then(() => g.remove()); };
-    const pin = on => {
-      if (on === pinned) return; pinned = on; const y = topOf(), move = wide.matches && !calm.matches && !!box.animate; if (!on && move) ghost(); fly?.cancel(); fly = null;
-      if (!on) { root.classList.add('still'); setTimeout(() => root.classList.remove('still'), 90); } root.classList.toggle('pin', on);
-      if (on && move) fly = box.animate({ translate: [`0 ${y - topOf()}px`, '0 0'] }, { duration: 1000, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    const pin = (on, look) => { // ไปด้านซ้ายก่อนแล้วค่อยลงมา ไม่ตัดผ่านหัวข้อของตอนถัดไป
+      if (on === pinned) return look(); pinned = on; const a = mid(), move = wide.matches && !calm.matches && !!box.animate; if (!on && move) ghost(); fly.forEach(f => f.cancel()); fly = [];
+      root.classList.add('still'); setTimeout(() => root.classList.remove('still'), 90); root.classList.toggle('pin', on); look(); if (!on || !move) return; const b = mid();
+      fly = [box.animate({ translate: [`${a[0] - b[0]}px 0`, '0 0'] }, { duration: 640, easing: 'cubic-bezier(.2, .8, .2, 1)' }), box.animate({ transform: [`translateY(${a[1] - b[1]}px)`, 'none'] }, { duration: 1000, easing: 'cubic-bezier(.6, 0, .2, 1)' })];
     };
     const onScroll = () => {
       if (!live()) return removeEventListener('scroll', onScroll); const t = scrollY < 90; if (t !== top) { top = t; light.to(t ? 1 : 0, t ? .9 : .45); field.classList.toggle('off', !t); }
-      const m = innerHeight * .52, s = qa('[data-hsec]').filter(e => e.getBoundingClientRect().y < m).at(-1), past = s === qa('[data-hsec]').at(-1) && s?.getBoundingClientRect().bottom < innerHeight * .4, id = s && !past ? s.id : past ? 'end' : ''; root.classList.toggle('end', past); pin(past || !!SEC[id]);
-      if (id === sec) return; sec = id; root.classList.toggle('split', !!SEC[sec]); cv.dataset.k = ''; H.fig(); icon();
+      const m = innerHeight * .52, s = qa('[data-hsec]').filter(e => e.getBoundingClientRect().y < m).at(-1), past = s === qa('[data-hsec]').at(-1) && s?.getBoundingClientRect().bottom < innerHeight * .4, id = s && !past ? s.id : past ? 'end' : ''; pin(past || !!SEC[id], () => { root.classList.toggle('end', past); root.classList.toggle('split', !!SEC[id]); });
+      if (id === sec) return; sec = id; cv.dataset.k = ''; H.fig(); icon();
     }; addEventListener('scroll', onScroll, { passive: true }); onScroll();
     const think = v => { lv = v; const n = LV.indexOf(v); qa('.v-lvp').forEach((e, i) => { e.classList.toggle('on', i <= n); e.inert = i > n; }); qa('.v-marks button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === n))); q('.v-lvn').textContent = L(LVN[v][1], LVN[v][2]); const d = q('#hDial'); d.setAttribute('aria-valuenow', n); d.setAttribute('aria-valuetext', LVN[v][0]); };
     const D = DOTS.dial(q('#hDial'), { levels: LV, value: lv, onInput: v => think(v) }); think(lv); qa('.v-marks button').forEach(b => { b.onclick = () => D.set(b.dataset.lv); });
