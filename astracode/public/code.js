@@ -66,7 +66,7 @@ async function codeHome() {
     $('#nmdl').innerHTML = mdlHTML(m);
     $('#neff').hidden = !efs.length;
     $('#neffort').value = effortFor(m, $('#neffort').value);
-    $('#neff').innerHTML = `${DOTS.mini($('#neffort').value)}${effName($('#neffort').value)}${ic('down', 'sm')}`;
+    effChip($('#neff'), $('#neffort').value);
     $('#nflags').innerHTML = ''
       + (IDE.agent ? `<button type="button" class="flag agent-on" data-nf="agent">${ic('sparkles', 'sm')}Agent ON${ic('x', 'sm')}</button>` : '')
       + (_skillsCache ? IDE.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-nf="sk" data-id="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
@@ -1129,8 +1129,8 @@ function cUI() {
   const efs = modelEfforts(m);
   $('#ceff').hidden = !efs.length;
   $('#ceffort').value = effortFor(m, $('#ceffort').value);
-  $('#ceff').innerHTML = `${DOTS.mini($('#ceffort').value)}<span>${effName($('#ceffort').value)}</span>${ic('down', 'sm')}`;
-  $('#bmdl').innerHTML = $('#cmdl').innerHTML; $('#beff').innerHTML = $('#ceff').innerHTML; $('#beff').hidden = !efs.length; // แถบสั่งเร็วใช้ค่าเดียวกับกล่อง AI
+  effChip($('#ceff'), $('#ceffort').value); effChip($('#beff'), $('#ceffort').value);
+  $('#bmdl').innerHTML = $('#cmdl').innerHTML; $('#beff').hidden = !efs.length; // แถบสั่งเร็วใช้ค่าเดียวกับกล่อง AI
   $('#cflags').innerHTML = ''
     + (/\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือแก้ไฟล์ · ประหยัดลิมิตในงานหลายรอบ">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (IDE.bgJob ? `<button type="button" class="flag agent-on" data-flag="bgagent" title="Agent กำลังทำงานบนเซิร์ฟเวอร์ · แตะเพื่อดู">${ic('server', 'sm')}${IDE.bgJob.role === 'lead' ? `ทีม Agent · ${AG_LABEL[IDE.bgJob.status]} · เสร็จ ${(IDE.bgJob.team || []).filter(k => k.role === 'worker' && !['waiting', 'queued', 'running', 'stopping'].includes(k.status)).length}/${(IDE.bgJob.team || []).filter(k => k.role === 'worker').length}` : `Agent ทำงานอยู่ · รอบ ${IDE.bgJob.rounds}/20`}</button>` : '')

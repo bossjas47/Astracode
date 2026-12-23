@@ -26,14 +26,14 @@
     return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
   }
   const dex = id => dexes.find(d => d.id === id) || { name: 'Dex' };
-  function avatar(parent, d) {
+  // หน้า Dex จาก dots.js (โหลดก่อนไฟล์นี้) · ไม่มีหน้า (Dex ถูกลบไปแล้ว) = ตัวอักษรแรกของชื่อ
+  if (window.DOTS) el(document.head, 'style', '', DOTS.css);
+  function avatar(parent, d, state = '') {
     const a = el(parent, 'span', 'rp-avatar', d.name.slice(0, 1));
-    if (/^#[a-f0-9]{6}$/i.test(d.color)) a.style.setProperty('--tint', d.color);
-    if (/^(bolt|book|code|feather|photo|spark|web)$/.test(d.glyph)) {
-      const img = el(a, 'img');
-      img.alt = ''; img.onerror = () => img.remove(); img.src = '/img/dex/' + d.glyph + '.webp';
-    }
+    if (window.DOTS && d.glyph) a.innerHTML = DOTS.face(d.glyph, d.color, state);
+    return a;
   }
+  const FEEL = { think: 'think', split: 'work', assemble: 'work', check: 'work', done: 'done', failed: 'fail' };
 
   const head = el(root, 'header'), top = el(head, 'div', 'rp-row');
   el(top, 'strong', 'rp-brand', 'OpenDex replay');
@@ -44,7 +44,7 @@
   const team = el(head, 'div', 'rp-row rp-team');
   for (const d of dexes) {
     const chip = el(team, 'div', 'rp-chip');
-    avatar(chip, d); el(chip, 'strong', '', d.name);
+    avatar(chip, d, 'idle'); el(chip, 'strong', '', d.name);
     el(chip, 'span', '', [d.model, d.effort].filter(Boolean).join(' · '));
   }
 
@@ -119,11 +119,11 @@
     };
   }
   const names = ['think', 'split', 'assemble', 'check', 'done'];
-  let current, rail, lanes, previous;
+  let current, rail, lanes, previous, lead;
   function showStep(s) {
     current = s; previous = null; stepBox.replaceChildren(); work.replaceChildren();
     const d = dex(s.dex_id), row = el(stepBox, 'div', 'rp-row');
-    avatar(row, d);
+    lead = avatar(row, d);
     const info = el(row, 'div');
     el(info, 'small', '', 'Step ' + (steps.indexOf(s) + 1) + ' of ' + steps.length + ' · ' + d.name);
     el(info, 'h2', '', s.title);
@@ -144,6 +144,7 @@
     const stage = time >= s.end ? s.status : s.stages.findLast(([at]) => at <= time)?.[1] || (time >= s.at ? 'think' : 'queued');
     if (stage !== previous) {
       previous = stage; rail.replaceChildren();
+      const d = dex(s.dex_id); if (window.DOTS && d.glyph) lead.innerHTML = DOTS.face(d.glyph, d.color, FEEL[stage] || 'idle');
       const terminal = time >= s.end || stage === 'failed', active = terminal ? 4 : names.indexOf(stage);
       names.forEach((name, i) => {
         const reached = s.stages.some(([at, key]) => key === name && at <= time);

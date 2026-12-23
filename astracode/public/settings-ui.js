@@ -11,7 +11,7 @@
 
   // ---------- Appearance ----------
   const ACCENTS = [['', 'Noir', '#f2f2f2'], ['violet', 'Violet', '#a5a8ff'], ['blue', 'Blue', '#6cb6ff'], ['teal', 'Teal', '#3fd0c2'], ['green', 'Green', '#5fd38d'], ['amber', 'Amber', '#f3b45a'], ['coral', 'Coral', '#ff8a73'], ['pink', 'Pink', '#f58fc0']];
-  const LOOK = { theme: 'dark', ui_accent: '', ui_font: '', fsize: 'm', ui_density: '', ui_radius: '', fx: 'auto' }; // ค่าเริ่มต้น
+  const LOOK = { theme: 'light', ui_accent: '', ui_font: '', fsize: 'm', ui_density: '', ui_radius: '', fx: 'auto', pet: '' }; // ค่าเริ่มต้น
   function look(host) {
     const v = k => get(k) ?? LOOK[k];
     host.innerHTML = `<div class="set-prev" aria-hidden="true"><div class="msg user"><div class="b">สรุปยอดขายเดือนนี้ให้หน่อย</div></div><p>ยอดขายรวม ฿128,400 เพิ่มขึ้น 12% จากเดือนก่อน ดูรายละเอียดได้ใน <a>รายงานฉบับเต็ม</a></p><div class="row"><span class="btn blue sm">Primary</span><span class="btn out sm">Secondary</span></div></div>
@@ -22,6 +22,7 @@
       ${row('Density', 'ระยะห่างของรายการและข้อความ', seg('ui_density', [['compact', 'Compact'], ['', 'Default'], ['roomy', 'Roomy']], v('ui_density'), 'Density'))}
       ${row('Corners', '', seg('ui_radius', [['sharp', 'Sharp'], ['soft', 'Soft'], ['', 'Round']], v('ui_radius'), 'Corners'))}
       ${row('Glass effect', 'Auto ปิดเบลอเองบนเครื่องสเปกต่ำ', seg('fx', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], v('fx'), 'Glass effect'))}
+      ${row('Mascot', L4('ผลึกในหน้าเริ่มแชตและตอน AI กำลังคิด', 'The crystal on a new chat and while the AI thinks'), seg('pet', [['', 'On'], ['0', 'Off']], v('pet'), 'Mascot'))}
       <div class="set-foot"><small>บันทึกในเครื่องนี้เท่านั้น</small><button type="button" class="btn out sm" data-reset>Reset</button></div>`;
     const apply = () => window.applyTheme?.();
     segPick(host, (k, val) => { put(k, val); apply(); });

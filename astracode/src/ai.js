@@ -9,7 +9,7 @@ import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, att
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
-import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -1129,10 +1129,9 @@ export async function chat(req, env, u, ctx) {
 
   const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
-    const stub = runStub(env, u.id, ephemeral ? lock : cid);
-    await stub.fetch('https://run/start', { method: 'POST', body: JSON.stringify(J) });
-    return runStream(stub, 0);
-  }
+    const stub = await wakeRun(env, runName(u.id, ephemeral ? lock : cid), J, { tries: 2 }).catch(() => null);
+    if (stub) return runStream(stub, 0);
+  } // ตัวรันไม่ตอบ (หรือไม่มี เช่นในเทสต์): ตอบในคำขอนี้แทน ปิดหน้าไปกลางทางคำตอบอาจไม่ครบ แต่ผู้ใช้ไม่ต้องรอเปล่า
   const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder(), st = { gone: false };
   const send = async o => { if (st.gone) return; try { await w.write(enc.encode('data: ' + JSON.stringify(o) + '\n\n')); } catch { st.gone = true; } };
   const ping = setInterval(() => { if (!st.gone) w.write(enc.encode(': ping\n\n')).catch(() => { st.gone = true; }); }, +env.SSE_PING_MS || 15e3); // ช่วงคิดนานไม่มี event: กันการเชื่อมต่อถูกตัดเพราะเงียบ (เหมือน ChatRun)
@@ -1141,7 +1140,8 @@ export async function chat(req, env, u, ctx) {
   } catch (e) { await unlimit(env, lock); throw e; }
 }
 export const SSE = { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } };
-export const runStub = (env, uid, key) => env.CHATRUN.get(env.CHATRUN.idFromName('run:' + uid + ':' + key));
+const runName = (uid, key) => 'run:' + uid + ':' + key;
+export const runStub = (env, uid, key) => env.CHATRUN.get(env.CHATRUN.idFromName(runName(uid, key)));
 // from = จำนวนเหตุการณ์ที่รับครบแล้ว · run = รหัสรอบ (หัว x-kyber-run ของคำตอบก่อนหน้า) แอปมือถือใช้ต่อหลังเน็ตหลุด · ส่ง run มาแล้วไม่มีอะไรให้ต่อ = { idle: true } ให้อ่านคำตอบจากแชต
 export async function runStream(stub, from, run) {
   const q = new URLSearchParams({ from: String(Math.max(0, Math.floor(+from) || 0)), ...(run ? { run: String(run).slice(0, 40) } : {}) }), r = await stub.fetch('https://run/stream?' + q);

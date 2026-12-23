@@ -278,9 +278,13 @@ export class ChatRun {
     const url = new URL(req.url);
     if (url.pathname === '/start') {
       const J = { ...await req.json(), run: rand(8) }; // run = รหัสของคำตอบรอบนี้: แอปส่งกลับมาตอนต่อสตรีม จะได้รู้ว่ายังเป็นคำตอบเดิมไหม
+      const sid = req.headers.get('x-sid'), until = +req.headers.get('x-until'); // wakeRun ใน core.js: คำขอที่มาถึงช้าจนผู้เรียกเลิกรอแล้ว หรือซ้ำของรอบที่รับไปแล้ว ไม่เริ่มงานอีก
+      if (until && Date.now() > until) return new Response('late', { status: 409 });
+      if (sid && sid === await this.s.storage.get('sid')) return new Response('ok');
       await this.s.storage.put('job', J);
       this.ev = []; this.done = false; this.ended = false; this.st = { gone: false }; this.run = J.run; this.seen = false;
       await this.s.storage.setAlarm(Date.now());
+      if (sid) await this.s.storage.put('sid', sid);
       return new Response('ok');
     }
     if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} return new Response('ok'); }

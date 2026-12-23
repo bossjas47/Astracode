@@ -2,7 +2,8 @@
 //   dial(host, opt)    แถบลากเลือกระดับความคิด (role=slider ลาก แตะ ปุ่มลูกศร)
 //   strip(canvas)      แถบไฟไหลตอน AI ทำงาน     pet(canvas)   มาสคอตผลึก 7 อารมณ์
 //   mount(el)          เริ่ม <canvas data-dots="pet|strip"> ที่เพิ่งวางลงหน้า · mood(canvas, อารมณ์, ระดับ) เปลี่ยนท่า
-//   face(id, สี, สถานะ) หน้า Dex เป็น SVG · css = สไตล์ของหน้า Dex (ใส่ใน shadow root หรือ <style> ของหน้าที่ใช้)
+//   face(id, สี, สถานะ) หน้า Dex เป็น SVG ที่ขยับตามสถานะ · css = สไตล์ของหน้า Dex (ใส่ใน shadow root หรือ <style> ของหน้าที่ใช้)
+//   sprite() + stamp(id, สี) หน้านิ่งแบบอ้างถึงภาพชุดเดียว (แถวข้อความมีได้หลายสิบแถว) · วาง sprite() ไว้ใน root เดียวกันก่อน
 // ลดการเคลื่อนไหวหรือเครื่องช้ามาก = ภาพนิ่ง · เครื่องสเปกต่ำ (data-lite) = ขยับช้าลงและไม่มีประกาย · อยู่นอกจอหรือถูกลบ = หยุดวาด
 window.DOTS = (() => {
   const root = document.documentElement, calmQ = matchMedia('(prefers-reduced-motion: reduce)'), tiny = navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
@@ -25,9 +26,9 @@ window.DOTS = (() => {
   }
   // วาดซ้ำไม่เกิน fps · หยุดเองเมื่ออยู่นอกจอหรือ canvas ถูกถอดออก · คืนฟังก์ชันสั่งวาดใหม่
   function player(cv, paint, fps, slow) {
-    let raf = 0, last = 0, seen = true;
+    let raf = 0, last = -Infinity, seen = true; // -Infinity = วาดทันทีเสมอ (เดิมหน้าที่เปิดเร็วกว่า 0.1 วิ ในโหมดลดการเคลื่อนไหวไม่ได้วาดเลย)
     const tick = ms => { raf = 0; if (!cv.isConnected) return; if (ms - last >= 1000 / (lite() ? slow : fps) - 3) { last = ms; paint(still() ? 1000 : ms); } if (seen && !still()) raf = requestAnimationFrame(tick); };
-    const go = () => { last = 0; if (!raf) raf = requestAnimationFrame(tick); };
+    const go = () => { last = -Infinity; if (!raf) raf = requestAnimationFrame(tick); };
     new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) go(); }).observe(cv); new ResizeObserver(go).observe(cv); go(); return go;
   }
 
@@ -160,8 +161,7 @@ window.DOTS = (() => {
       crystal(put, cv.dataset.m || 'idle', ms / 1000, RANK[cv.dataset.v] ?? .46, halo);
     }, 24, 10);
   }
-  const petOn = () => { try { return localStorage.getItem('pet') !== '0'; } catch { return true; } }; // Settings → Appearance → Mascot
-  const petHTML = (cls = '', m = 'idle', v = 'medium') => petOn() ? `<canvas class="pet ${cls}" data-dots="pet" data-m="${m}" data-v="${v}" aria-hidden="true"></canvas>` : '';
+  const petHTML = (cls = '', m = 'idle', v = 'medium') => `<canvas class="pet ${cls}" data-dots="pet" data-m="${m}" data-v="${v}" aria-hidden="true"></canvas>`; // ปิดได้ใน Settings → Appearance (theme.js ใส่ data-nopet แล้ว CSS ซ่อน)
   const stripHTML = (v = 'medium') => `<canvas class="dstrip" data-dots="strip" data-v="${v}" aria-hidden="true"></canvas>`;
   const mount = el => { for (const c of el?.querySelectorAll?.('canvas[data-dots]') || []) if (!c.dots) c.dots = c.dataset.dots === 'pet' ? pet(c) : strip(c); };
   const mood = (c, m, v) => { if (!c) return; if (m) c.dataset.m = m; if (v != null) c.dataset.v = v; c.dots?.(); };
@@ -209,6 +209,10 @@ window.DOTS = (() => {
     const e = { idle: () => ey(' a', 'open') + ey(' b', 'shut'), think: () => ey(' l', 'L', !one) + ey(' u', 'U') + ey(' r', 'R', !one), work: () => ey('', 'half') + '<rect class="scan" width="16" height="2"/>', ask: () => ey('', 'wide') + '<path class="bang" d="M15 -1h2v3h-2zM15 3h2v2h-2z"/>', done: () => ey('', 'happy'), sleep: () => ey('', 'low') + '<path class="zz" d="M13 -1h4v1h-1v1h-1v1h2v1h-4v-1h1v-1h1v-1h-2z"/>', fail: () => ey('', 'x') }[state] || (() => ey('', 'open'));
     return `<svg class="dface s-${state || 'still'}" viewBox="-2 -2 20 20" style="--c:${toneOf(color)}" aria-hidden="true"><rect class="plate" x="-2" y="-2" width="20" height="20"/>${body(id)}${e()}</svg>`;
   }
+  const stamp = (glyph, color) => `<svg class="dface" viewBox="-2 -2 20 20" style="--c:${toneOf(color)}" aria-hidden="true"><use href="#df-${faceOf(glyph)}"/></svg>`;
+  // <use> ไม่เห็นกฎ CSS ที่อิงตัวครอบ (.dface .bd) จึงใส่สีเป็นแอตทริบิวต์ตรงนี้ · ค่าเดียวกับ css ด้านล่าง
+  const INK = { bd: 'fill="var(--c)" opacity=".34"', md: 'fill="var(--c)" opacity=".78"', hi: 'fill="color-mix(in srgb,var(--c) 32%,#fff)"' };
+  const sprite = () => `<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>${Object.keys(FACES).map(id => `<g id="df-${id}"><rect fill="#141311" x="-2" y="-2" width="20" height="20"/>${body(id).replace(/class="(\w+)"/g, (_, k) => INK[k])}<path ${INK.hi} d="${eyePath(id, 'open')}"/></g>`).join('')}</defs></svg>`;
   const css = `.dface{display:block;width:100%;height:100%;stroke:none;fill:none;overflow:hidden}
 .dface .plate{fill:#141311}.dface .bd{fill:var(--c);opacity:.34}.dface .md{fill:var(--c);opacity:.78}.dface :is(.hi,.ey){fill:color-mix(in srgb,var(--c) 32%,#fff)}.dface .bang{fill:#fff}.dface .zz{fill:var(--c)}.dface .scan{fill:#fff;opacity:.26}
 .dface.s-sleep :is(.bd,.md){opacity:.24}.dface.s-sleep .ey{opacity:.6}.dface.s-fail .ey{fill:#ff6a5c}.dface :is(.b,.u,.r){opacity:0}
@@ -217,6 +221,6 @@ window.DOTS = (() => {
 @keyframes dfScan{from{transform:translateY(-2px)}to{transform:translateY(16px)}}@keyframes dfBang{0%,60%{opacity:1}61%,100%{opacity:.15}}@keyframes dfZ{0%{opacity:0}40%,70%{opacity:1}100%{opacity:0}}`;
 
   // เปลี่ยนธีมหรือสีหลัก: วาดภาพนิ่งใหม่ (ภาพที่ขยับอยู่เปลี่ยนเองในเฟรมถัดไป)
-  new MutationObserver(() => document.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.())).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
-  return { dial, strip, pet, petOn, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, css, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
+  new MutationObserver(() => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.()); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
+  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
 })();

@@ -13,11 +13,13 @@
     // สไตล์ที่ลูกค้าเลือกเองใน Settings → Appearance (ต่อเครื่อง): สีหลัก ฟอนต์ ความแน่น มุมโค้ง ขนาดตัวอักษร · ค่าเริ่มต้น = ไม่ใส่ attribute
     for (const k of ['accent', 'font', 'density', 'radius']) { const v = get('ui_' + k); if (v && /^[a-z]{2,12}$/.test(v)) root.dataset[k] = v; else delete root.dataset[k]; }
     if (['s', 'l', 'xl'].includes(fs)) root.dataset.ts = fs; else delete root.dataset.ts;
+    root.toggleAttribute('data-nopet', get('pet') === '0'); // Settings → Appearance → Mascot: ปิด
   };
   // ขอข้อมูลที่หน้าแรกต้องใช้ตั้งแต่หัวหน้า ขนานไปกับการโหลด CSS/JS (เดิมรอ app.js โหลดเสร็จก่อนค่อยเริ่มขอ) · app.js api() ใช้ผลนี้ครั้งเดียว
   try {
     const p = location.pathname, li = get('li') === '1', want = ['/me', '/settings/public'];
     if (li && p === '/chat') { want.push('/chats', '/folders'); const id = new URLSearchParams(location.search).get('id'); if (/^\d+$/.test(id || '')) want.push('/chats/' + id); }
+    else if (li && p === '/dex') { const q = new URLSearchParams(location.search), id = q.get('id') || '0'; want.push('/dex', '/dex/inbox'); if (/^\d+$/.test(id) && (q.get('tab') || 'Chat') === 'Chat' && !q.get('view')) want.push('/dex/thread/' + id); }
     else if (li && !/^\/(admin|share|preview|node-runner|p\/)/.test(p)) want.push(p.startsWith('/code') ? '/projects' : '/chats');
     want.push(...({ '/': ['/plans', '/blog', '/pricing'], '/plans': ['/plans'], '/pricing': ['/pricing'] }[p] || [])); // ข้อมูลหลักของหน้าสาธารณะ
     if (li) want.push(...({ '/plans': ['/pay'], '/account': ['/wallet', '/memories', '/usage/daily', '/team'] }[p] || []));

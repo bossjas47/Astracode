@@ -160,6 +160,21 @@ export async function takeSlot(env, keys, ms = 180e3, now = Date.now()) {
   return r ? keys.indexOf(r.key) : -1;
 }
 export const unlimit = (env, key) => env.DB.prepare('DELETE FROM rate WHERE key=?').bind(key).run();
+// ปลุกตัวรันเบื้องหลัง (Durable Object ChatRun ใน jobs.js) แล้วคืนตัวเชื่อมที่ตอบ · เคยมีช่วงที่ Cloudflare ไม่ตอบคำขอเริ่มงานเกือบ 5 นาที งานค้างในคิวโดยผู้ใช้ไม่รู้
+// ไม่ตอบใน 6 วิ (WAKE_MS ใช้ในเทสต์) = ลองใหม่ด้วยตัวเชื่อมใหม่ · spare = ครั้งถัดไปเปลี่ยนไปใช้ตัวรันอีกตัว (เฉพาะงานที่ตัวไหนทำก็ได้) · ครบแล้วยังไม่ตอบ = throw
+// x-until: ตัวรันที่ได้คำขอช้ากว่านี้ต้องทิ้ง เพราะที่นี่เลิกรอแล้ว · x-sid: คำขอซ้ำของรอบเดียวกันไม่เริ่มงานซ้ำ
+export async function wakeRun(env, name, J, { tries = 3, spare = false } = {}) {
+  const body = JSON.stringify(J), sid = rand(8), ms = (+env.WAKE_MS || 6000) + body.length / 2000; // งานที่แนบรูปใหญ่ส่งนานกว่า
+  for (let i = 1; ; i++) {
+    const stub = env.CHATRUN.get(env.CHATRUN.idFromName(spare && i > 1 ? name + ':' + i : name)); let t;
+    try {
+      const r = await Promise.race([stub.fetch('https://run/start', { method: 'POST', headers: { 'x-sid': sid, 'x-until': String(Date.now() + ms * .8) }, body }),
+        new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]);
+      if (r?.status >= 400) throw new Error('HTTP ' + r.status);
+      return stub;
+    } catch (e) { console.log('wake', name.split(':')[0], i, e.message); if (i >= tries) throw e; } finally { clearTimeout(t); }
+  }
+}
 
 // แอปมือถือ 2.0: session อยู่ในตารางเดียวกับเว็บ (เห็นและยกเลิกได้ในรายการอุปกรณ์) แต่ส่งเป็น Authorization: Bearer kya_… · ใช้งานอยู่ = ต่ออายุ (เขียนไม่เกินวันละครั้ง)
 export const APP_TTL = 90 * DAY, APP_BEARER = /^Bearer (kya_[a-f0-9]{64})$/;

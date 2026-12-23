@@ -335,7 +335,7 @@ export async function route(req, env, ctx, url, path, M) {
       const cvr = await canvasApi(req, env, u, path, M); if (cvr) return cvr;
       const uf = await filesApi(req, env, u, path, M, url); if (uf) return uf;
       const sch = await schedApi(req, env, u, path, M); if (sch) return sch;
-      if (path.startsWith('/api/dex')) return await (await import('./dex.js')).dexApi(req, env, u, path, M);
+      if (path.startsWith('/api/dex')) return await (await import('./dex.js')).dexApi(req, env, u, path, M, false, ctx);
 
       if (path === '/api/feedback' && M === 'POST') { // 👍 = 1, 👎 = -1, 0 = ยกเลิก
         const b = await req.json(), vote = +b.vote;

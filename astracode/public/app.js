@@ -1659,6 +1659,7 @@ function modelSheet(which) {
 }
 // ระดับความคิด: การ์ดแถบลาก (dots.js) · เปลี่ยนแล้วมีผลทันที การ์ดยังเปิดไว้ให้ลองระดับอื่น · จอกว้าง = ป๊อปที่ปุ่ม มือถือ = แผ่นล่าง
 const EFFORT_SHORT = { xhigh: 'X-High' }, effName = v => (EFFORT_INFO[v] || EFFORT_INFO[''])[0];
+const effChip = (b, v) => { b.innerHTML = `${DOTS.mini(v)}<span class="effn">${effName(v)}</span>${ic('down', 'sm')}`; b.title = 'Effort: ' + effName(v); b.setAttribute('aria-label', b.title); }; // ปุ่มเลือกระดับ · ที่แคบเหลือแค่จุดไฟ (.effn ซ่อนใน CSS) ชื่อยังอยู่ในป้าย
 function effortSheet(sel, m, at) {
   const list = modelEfforts(m), s = $(sel); if (!list.length || !s) return;
   const sp = L4('ความเร็ว', 'Speed'), us = L4('ใช้ลิมิต', 'Limit use');
@@ -2136,6 +2137,7 @@ function showPreview(code) {
 const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${when(p.created_at).split(' ')[0]}</div></a>`;
 // โครงหน้าระหว่างโหลดข้อมูล (แสดงเมื่อช้ากว่า 250ms เพื่อไม่ให้กะพริบ)
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
+const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)
 async function boot() {
   document.querySelector('.shade')?.remove();
   const skT = setTimeout(() => { if (!app.querySelector('.view')) app.innerHTML = nav() + SKEL; }, 250);
@@ -2146,8 +2148,7 @@ async function boot() {
     else await (PAGES[pageName()] || PAGES.home)();
     banner();
     // หน้าแชตสร้างสวิตช์ใหม่ได้ ใช้สถานะเดียวทั้งหน้าและขอแค่ครั้งเดียว
-    const dex = String(site.opendex || '').trim();
-    if (document.querySelector('.mode-seg [data-dex-mode]') && (me?.role === 'admin' || (me?.plan?.paid && !me.plan.once && (dex === 'all' || dex.split(/[\s,]+/).includes(String(me.id))))))
+    if (document.querySelector('.mode-seg [data-dex-mode]') && dexOpen())
       api('/dex/inbox').then(r => document.documentElement.classList.toggle('dex-pending', r.needs > 0)).catch(() => {});
   }
   catch (x) {

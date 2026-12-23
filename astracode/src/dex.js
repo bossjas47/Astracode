@@ -4,7 +4,7 @@ import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, man
 // หลัก: ตัวเฝ้าเว็บเป็นโค้ดธรรมดา (ไม่เรียกโมเดล) · งานที่ต้องคิดเป็น "task" เข้าคิว แล้วตัวรันใน Durable Object (ต่อผู้ใช้ 1 ตัว) ทำทีละงาน
 // Dex ส่งงานต่อกันได้ (handoff) · Lead แตกงานใหญ่เป็นแผน (job) ผู้ใช้กด Start ก่อนจึงเริ่ม · ทุก job มีเพดานเงินและจำกัดการส่งต่อ
 // โมเดลวิ่งผ่าน chat() เดิม จึงผ่านแพลน/ลิมิต/การนับการใช้เหมือนพิมพ์เอง · เครื่องมือที่แก้หรือส่งข้อมูลหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ (dex: 1)
-import { BKK, err, isUncen, json, limited, planOf, usageStatus, schemaOnce } from './core.js';
+import { BKK, err, isUncen, json, limited, planOf, usageStatus, schemaOnce, wakeRun } from './core.js';
 import { asWork, CHAPTERS_ONCE, isWriter, opening, sourceOf, storyApi, storyOf, takes, unwrite, workOf, workText, WRITE_PROMPT, writeRun } from './dexwrite.js';
 import { compileSaved, configOf, ensureCreative, studioApi, commit } from './dexcreative.js';
 import { cleanup, purge } from './dexassets.js';
@@ -69,7 +69,10 @@ export const ROLES = {
   character: 'plays a character the user talks with',
   custom: 'general help',
 };
-const GLYPHS = ['web', 'code', 'feather', 'bolt', 'spark', 'book', 'photo'], COLORS = ['#347469', '#526697', '#855890', '#926731', '#b55031', '#386f87', '#a54e6b'], SEVS = ['urgent', 'security', 'fix', 'info', 'ok'];
+// หน้าและสีของ Dex: ชุดเดียวกับ public/dots.js · ชุดก่อน (ท้ายรายการ) ยังรับ เพราะ Dex เก่าและการ์ดที่ส่งออกไว้ใช้อยู่ หน้าเว็บแปลงเป็นหน้าใหม่ตอนแสดงผล
+export const GLYPHS = ['crystal', 'cat', 'fox', 'rabbit', 'owl', 'bear', 'panda', 'frog', 'penguin', 'octopus', 'ghost', 'dragon', 'robot', 'cyclops', 'screen', 'astronaut', 'knight', 'wizard', 'web', 'code', 'feather', 'bolt', 'spark', 'book', 'photo'],
+  COLORS = ['#ff7a45', '#f5b73b', '#a6e14c', '#3fd6a0', '#58b7ff', '#8f8bff', '#d98cff', '#ff7aa2', '#347469', '#526697', '#855890', '#926731', '#b55031', '#386f87', '#a54e6b'];
+const SEVS = ['urgent', 'security', 'fix', 'info', 'ok'];
 const paid = plan => plan?.price > 0 && !plan.once;
 // เปิดให้ใคร: แอดมินเสมอ · settings.opendex = 'all' (ทุกแพลนจ่ายเงิน) หรือรายการ user id
 export async function dexAllowed(env, u, plan) {
@@ -540,13 +543,22 @@ export async function release(env, uid, id) { // เพิ่มเพดาน�
 }
 // talk = เลนของตัวละครที่คุยด้วย: ตอบได้ทันทีแม้ Dex ตัวอื่นกำลังแปลเอกสารยาวอยู่ในคิวปกติ
 export async function kick(env, uid, talk = false) {
-  if (env.CHATRUN) await env.CHATRUN.get(env.CHATRUN.idFromName('dex:' + uid + (talk ? ':talk' : ''))).fetch('https://run/start', { method: 'POST', body: JSON.stringify({ dex_user: uid, ...(talk ? { talk: true } : {}) }) });
+  if (env.CHATRUN) await wakeRun(env, 'dex:' + uid + (talk ? ':talk' : ''), { dex_user: uid, ...(talk ? { talk: true } : {}) }, { spare: true });
   else await drain(env, uid);
 }
+// ผู้ใช้เปิดหน้ารออยู่ แต่งานที่เริ่มได้ไม่มีใครหยิบเกิน 20 วินาที = คำขอปลุกหายกลางทาง: ปลุกอีกครั้ง (cron ทำให้หลัง 10 นาที)
+const nudged = new Map();
+export async function nudge(env, uid, now = Date.now()) {
+  if (!env.CHATRUN || now - (nudged.get(uid) || 0) < 20e3) return;
+  nudged.set(uid, now); if (nudged.size > 500) nudged.delete(nudged.keys().next().value);
+  const char = "SELECT 1 FROM dexes c WHERE c.role='character' AND c.id=", late = (talk, more = '') => env.DB.prepare(`SELECT 1 FROM dex_items q WHERE ${READY(talk)} AND q.created_at<?1-20000 ${more} LIMIT 1`).bind(now, uid).first();
+  const [talk, rest] = await Promise.all([late(true), late(false, `AND NOT EXISTS (${char}q.dex_id) AND NOT EXISTS (SELECT 1 FROM dex_items w WHERE w.user_id=?2 AND w.kind='task' AND w.status='working' AND w.started_at>?1-${DEX_STALE} AND NOT EXISTS (${char}w.dex_id))`)]);
+  if (talk) await kick(env, uid, true); if (rest) await kick(env, uid);
+}
 const FIRST_STEP = `NOT EXISTS (SELECT 1 FROM dex_items p WHERE p.job_id=q.job_id AND p.kind='task' AND p.id<q.id AND p.status IN ('queued','working','waiting'))`;
-// งานที่เริ่มได้ตอนนี้: ตัวละครตอบทีละข้อความตามลำดับ (คำตอบก่อนหน้ายังไม่จบ = รอ · ค้างเกิน 5 นาที = ตัวรันหาย ไม่ต้องรอ)
+// งานที่เริ่มได้ตอนนี้: ตัวละครตอบทีละข้อความ และนิยายเขียนทีละตอนตามลำดับ (งานก่อนหน้ายังไม่จบ = รอ · ตัวละครค้างเกิน 5 นาที = ตัวรันหาย ไม่ต้องรอ · นิยายรอจน recoverTasks คืนงานเข้าคิว ไม่งั้นได้ตอนที่ 2 ก่อนตอนที่ 1)
 const READY = talk => `q.user_id=?2 AND q.kind='task' AND q.status='queued' AND COALESCE(q.hold_until,0)<=?1 AND ${FIRST_STEP}
-  AND NOT EXISTS (SELECT 1 FROM dexes c JOIN dex_items w ON w.dex_id=c.id AND w.kind='task' AND w.status='working' AND w.started_at>?1-300000 WHERE c.id=q.dex_id AND c.role='character')${talk ? " AND q.job_id IS NULL AND EXISTS (SELECT 1 FROM dexes c WHERE c.id=q.dex_id AND c.role='character')" : ''}`;
+  AND NOT EXISTS (SELECT 1 FROM dexes c JOIN dex_items w ON w.dex_id=c.id AND w.kind='task' AND w.status='working' AND w.started_at>?1-CASE c.role WHEN 'character' THEN 300000 ELSE ${DEX_STALE} END WHERE c.id=q.dex_id AND c.role IN ('character','writer'))${talk ? " AND q.job_id IS NULL AND EXISTS (SELECT 1 FROM dexes c WHERE c.id=q.dex_id AND c.role='character')" : ''}`;
 export const runnable = async (env, uid, talk = false) => !!await env.DB.prepare(`SELECT 1 FROM dex_items q WHERE ${READY(talk)} LIMIT 1`).bind(Date.now(), uid).first();
 // until = หลังเวลานี้ไม่เริ่มงานใหม่ (ตัวรันใน Durable Object มีเวลาจำกัด แล้วตั้งรอบใหม่เอง ดู jobs.js)
 export async function drain(env, uid, { max = DRAIN_MAX, talk = false, until = 0 } = {}) {
@@ -861,11 +873,11 @@ export function clean(b, old = {}) {
   const c = typeof v.computer === 'string' ? parseMc(v.computer) : v.computer && PLACES[v.computer.place] ? v.computer : null;
   if (c?.place === 'cloud' && !(+c.project_id > 0)) throw new Error('เลือกโปรเจกต์ที่ Dex จะใช้บน Kyber Cloud');
   const computer = c ? JSON.stringify(c.place === 'cloud' ? { place: 'cloud', project_id: +c.project_id } : { place: 'desktop' }) : null;
-  return { computer, name, goal, role, kind, watch, budget, every, hour: hour >= 0 && hour <= 23 ? hour : 8, glyph: GLYPHS.includes(v.glyph) ? v.glyph : 'web', color: COLORS.includes(v.color) ? v.color : COLORS[0], model: v.model === 'auto' || !(+v.model > 0) ? 'auto' : String(+v.model), alone: JSON.stringify(alone) };
+  return { computer, name, goal, role, kind, watch, budget, every, hour: hour >= 0 && hour <= 23 ? hour : 8, glyph: GLYPHS.includes(v.glyph) ? v.glyph : 'robot', color: COLORS.includes(v.color) ? v.color : COLORS[0], model: v.model === 'auto' || !(+v.model > 0) ? 'auto' : String(+v.model), alone: JSON.stringify(alone) };
 }
 const view = async (env, d, waiting, working) => {
-  const spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
-  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, self: configOf(d).scheduled, hour: d.hour, model: d.model, active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
+  const cfg = configOf(d), spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
+  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, self: cfg.scheduled, hour: d.hour, model: d.model, effort: cfg.effort || '', active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
     status: !d.active ? 'Paused' : spent >= d.budget ? 'Over budget' : busy ? 'Working' : waiting.has(d.id) ? 'Waiting for you' : d.last_note === 'failed' ? 'Run failed' : d.kind === 'url' ? 'Watching' : ['lead', 'research', 'design', 'custom'].includes(d.role || 'custom') || isWriter(d) ? 'Ready' : 'Watching' };
 };
 const cardOut = i => ({ id: i.id, dex_id: i.dex_id, sev: i.sev, title: i.title, body: i.body, next: i.next, report: i.report, status: i.status, approval_id: i.approval_id, cost: i.cost, at: i.created_at, done_at: i.done_at });
@@ -958,7 +970,7 @@ async function again(env, u, d, b) {
 }
 // ผลของการสั่งงาน: ไม่มี DO = ทำเสร็จในคำขอนี้แล้ว จึงคืนสถานะจริง · มี DO = คืน queued ให้หน้าเว็บคอยดู
 export async function started(env, u, id, talk = false) {
-  await kick(env, u.id, talk);
+  await kick(env, u.id, talk).catch(e => { if (!env.CHATRUN) throw e; }); // ปลุกไม่สำเร็จ: งานอยู่ในคิวแล้ว หน้าที่เปิดรออยู่ปลุกซ้ำให้ (nudge)
   const t = await env.DB.prepare('SELECT status, report, hold_until FROM dex_items WHERE id=?').bind(id).first();
   return json({ ok: true, task_id: id, status: (t.status === 'queued' && t.hold_until > Date.now()) || (t.status === 'stopped' && /cap/i.test(t.report || '')) ? 'budget' : t.status, report: t.report });
 }
@@ -973,7 +985,7 @@ async function uncenModels(env, plan) {
 const HELLO = { lead: () => 'Hi. Give me a bigger request and I will plan it with the team.', character: () => "I'm ready. Say something and I'll answer in character.",
   writer: d => `Hi. I'm ${d.name}. Tell me the idea, the people and the tone. I write one chapter at a time and keep notes on the story, which you can read and change.`,
   translator: d => `Hi. I'm ${d.name}. Paste a text or attach a file, up to 160,000 characters, and say what to do with it. I return the whole text and keep your names and terms the same.` };
-export async function dexApi(req, env, u, path, M, full = false) { // full = เรียกด้วย API key: รายงานและข้อความในรายการมาเต็มเหมือนเดิม โปรแกรมของลูกค้าไม่ต้องแก้
+export async function dexApi(req, env, u, path, M, full = false, ctx = null) { // full = เรียกด้วย API key: รายงานและข้อความในรายการมาเต็มเหมือนเดิม โปรแกรมของลูกค้าไม่ต้องแก้
   if (!path.startsWith('/api/dex')) return null;
   const T = [Date.now()], mark = () => T.push(Date.now()); // Server-Timing ของ /api/dex: หาว่าขั้นไหนช้า
   await ensureCreative(env);
@@ -1038,6 +1050,7 @@ export async function dexApi(req, env, u, path, M, full = false) { // full = เ
       for (const x of long) x.body = rows.get(x.data.task_id) || x.body;
     }
     const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') AND COALESCE(hold_until,0)<=${now} ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
+    if (busy) ctx?.waitUntil(nudge(env, u.id).catch(e => console.log('nudge', e.message)));
     const rids = [...new Set(msgs.map(x => x.data?.run_id).filter(Boolean))];
     const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT * FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
     return json({ msgs, runs, connections: await threadConnections(env, u.id, msgs), busy: !!busy, busy_dex: busy?.dex_id || null });
