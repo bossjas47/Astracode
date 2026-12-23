@@ -668,8 +668,9 @@ async function exportZip() {
 // ---------- รันโค้ด ----------
 // หน้าตัวอย่างรันใน iframe แบบ sandbox (ไม่มี allow-same-origin) จึงเรียก localStorage/sessionStorage แล้วเกิด SecurityError ทำให้สคริปต์ของเกมล้มตั้งแต่ต้นและปุ่มไม่ทำงาน · ใส่ตัวแทนที่เก็บในหน่วยความจำ (หายเมื่อรันใหม่)
 const STORAGE_SHIM = `<script>try{localStorage.getItem('_')}catch(e){for(const n of['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{configurable:true,value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(k)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}}<\/script>`;
-// ฉาก 3D (WebGL): ภาพใน canvas ถูกล้างทันทีที่ขึ้นจอ ถ่ายทีหลังได้ภาพว่าง AI จึงไล่แก้ฉากที่ไม่ได้พัง · เก็บภาพ canvas ในเฟรมเดียวกับที่หน้าเพิ่งวาดเสร็จ (rAF ของเราต่อคิวหลังของหน้า) แล้วให้ตัวจับภาพใช้ภาพนั้น
-const CAPTURE = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t,msg:a.map(x=>{try{return typeof x==='string'?x:JSON.stringify(x)}catch{return String(x)}}).join(' ')},'*');for(const k of ['log','info','warn','error'])console[k]=(...a)=>s(k,a);addEventListener('error',e=>s('error',[e.message+(e.lineno?' (บรรทัด '+e.lineno+')':'')]));addEventListener('unhandledrejection',e=>s('error',[String(e.reason)]));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;htmlToImage.toJpeg(b,{quality:.8,pixelRatio:Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg}).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
+// ฉาก 3D: ภาพใน canvas ถูกล้างทันทีที่ขึ้นจอ ถ่ายทีหลังได้ภาพว่าง AI จึงไล่แก้ฉากที่ไม่ได้พัง · KEEP_GL ให้ WebGL เก็บภาพไว้ (ใส่เฉพาะรอบที่รันเพื่อจับภาพ เพราะเครื่องช้าลงนิดหน่อย) · ส่วน CAPTURE อ่าน canvas ในเฟรมเดียวกับที่หน้าเพิ่งวาดเสร็จ (rAF ของเราต่อคิวหลังของหน้า) เผื่อฉากที่ไม่ใช่ WebGL
+const KEEP_GL = `<script>{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){return g.call(this,t,/webgl/.test(t)?{...o,preserveDrawingBuffer:true}:o)}}<\/script>`;
+const CAPTURE = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t,msg:a.map(x=>{try{return typeof x==='string'?x:JSON.stringify(x)}catch{return String(x)}}).join(' ')},'*');for(const k of ['log','info','warn','error'])console[k]=(...a)=>s(k,a);addEventListener('error',e=>s('error',[e.message+(e.lineno?' (บรรทัด '+e.lineno+')':'')]));addEventListener('unhandledrejection',e=>s('error',[String(e.reason)]));addEventListener('load',()=>parent.postMessage({loaded:1},'*'));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;htmlToImage.toJpeg(b,{quality:.8,pixelRatio:Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg}).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
 function log(type, msg) {
   IDE.logs.push({ type, msg }); if (IDE.logs.length > 500) IDE.logs.shift();
   if (type === 'error' && IDE.probCon.length < 30) { IDE.probCon.push({ path: '', line: 0, msg: String(msg).slice(0, 300), src: 'console' }); drawProblems(); }
@@ -718,8 +719,8 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
   const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE) + importMap;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + headAdd) : headAdd + html;
 }
-async function run() {
-  await saveNow();
+async function run(forShot) { // forShot === true: รันเพื่อจับภาพให้ AI ตรวจ (ปุ่ม Run ส่ง event มา ไม่นับ)
+  await saveNow(); IDE.loading = false;
   const p = IDE.active || '';
   IDE.logs = []; IDE.probCon = []; drawProblems(); $('#console').innerHTML = ''; if (isPhone()) showRun(true);
   if (/\.py$/i.test(p)) return runPython(p);
@@ -731,15 +732,16 @@ async function run() {
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms allow-popups');
   f.title = 'ผลลัพธ์';
-  const html = buildHtml(...target);
+  let html = buildHtml(...target); if (forShot === true) html = html.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL);
   if (window.DEMO) f.srcdoc = html; // หน้าเดโมไม่มี /preview.html
   else { f.src = '/preview.html'; f.dataset.html = '1'; IDE.pending = html; }
-  IDE.frame = f; box.append(f);
+  IDE.frame = f; IDE.loading = true; box.append(f);
   log('info', `▶ รัน ${target[0] || target[1]}`);
 }
 addEventListener('message', e => {
   if (!IDE.frame || e.source !== IDE.frame.contentWindow) return;
   if (e.data?.ready && IDE.pending) { IDE.frame.contentWindow.postMessage({ html: IDE.pending }, '*'); IDE.pending = null; }
+  if (e.data?.loaded) IDE.loading = false;
   if ('shotResult' in (e.data || {})) { IDE.shotWait?.(e.data); IDE.shotWait = null; }
   if (e.data?.log) { log(e.data.log === 'error' ? 'error' : e.data.log === 'warn' ? 'warn' : 'log', e.data.msg); if (e.data.log === 'error') badge(); }
 });
@@ -2031,10 +2033,10 @@ async function check() {
   IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   setStatus('กำลังรันและจับภาพผลลัพธ์...');
-  await run();
+  await run(true);
   const isPy = /\.py$/i.test(IDE.active || '');
   if (isPy) { for (let i = 0; i < 60 && IDE.running; i++) await sleep(500); }
-  else { for (let i = 0; i < 20 && IDE.pending; i++) await sleep(250); await sleep(1200); } // รอหน้าเว็บโหลดและวาดเสร็จ
+  else { for (let i = 0; i < 20 && IDE.pending; i++) await sleep(250); for (let i = 0; i < 24 && IDE.loading; i++) await sleep(250); await sleep(1000); } // รอหน้าเว็บโหลดไฟล์ครบ (เช่นไลบรารี 3D จาก CDN ไม่เกิน 6 วินาที) แล้วให้เวลาวาด
   if (IDE.gen !== g) return; const s = isPy ? {} : await shot(); if (IDE.gen !== g) return; // สลับโปรเจกต์ระหว่างตรวจ: ไม่ส่งผลตรวจไปให้ AI ในโปรเจกต์อื่น
   const logs = IDE.logs.filter(l => l.type !== 'info').slice(-40).map(l => `[${l.type}] ${l.msg}`).join('\n') || '(ไม่มีข้อความในคอนโซล)';
   const images = s.img && m.vision ? [s.img] : [];
