@@ -1,0 +1,16 @@
+/* แผงสลับฉากของม็อกอัป · จงใจให้ดูไม่เหมือนสินค้า: ดำเรียบ เหลี่ยม ไม่มีแก้ว ไม่มีแสง */
+#demo { position: fixed; right: env(safe-area-inset-right, 0px); top: 50%; z-index: 100; font: 500 14px/1.4 'JetBrains Mono', Anuphan, monospace; color: #fff; display: flex; align-items: center; translate: 0 -50%; }
+#demo[data-hide] { display: none; }
+#demo > button { background: #000; color: #fff; border: 1px solid #6b6b6b; border-right: 0; border-radius: 0; width: 30px; min-height: 76px; writing-mode: vertical-rl; text-align: center; font-size: 13px; position: relative; }
+#demo > button::before { content: ''; position: absolute; inset: -8px 0 -8px -16px; }
+#demo > div { background: #000; border: 1px solid #6b6b6b; border-right: 0; width: 268px; max-height: 92dvh; overflow: auto; padding: 14px; display: none; }
+#demo.on > div { display: block; }
+#demo p { font-size: 13px; color: #b9b9b9; margin: 0 0 8px; line-height: 1.55; font-weight: 400; }
+#demo p:not(:first-child) { margin-top: 14px; }
+#demo a, #demo div button { display: block; width: 100%; color: #fff; background: #000; text-decoration: none; border: 1px solid #555; border-radius: 0; padding: 10px 11px; margin-top: -1px; min-height: 44px; text-align: left; }
+#demo a[aria-current], #demo div button[aria-pressed=true] { background: #fff; color: #000; }
+#demo .w { display: flex; margin-bottom: 12px; } #demo .w a { flex: none; width: 48px; text-align: center; } #demo .w b { flex: 1; min-width: 0; margin: -1px 0 0 -1px; padding: 5px 8px; border: 1px solid #555; border-inline-end: 0; display: grid; align-content: center; text-align: center; font-weight: 500; font-size: 13px; } #demo .w span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b9b9b9; }
+#demo div .h { display: flex; justify-content: space-between; font-weight: 600; } #demo div .h i { font-style: normal; font-weight: 400; color: #b9b9b9; } #demo .l { padding: 0 0 10px 14px; } #demo .l a { border-color: #3a3a3a; }
+#demo .g { display: flex; } #demo .g button { text-align: center; padding: 10px 4px; margin-left: -1px; font-size: 13px; }
+#demo :focus-visible { outline: 3px solid #ffd400; outline-offset: -3px; }
+@media (min-width: 900px) { #demo { top: auto; bottom: 20px; translate: none; align-items: flex-end; } }

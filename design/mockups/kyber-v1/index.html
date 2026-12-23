@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th" data-mode="light" data-page="chat" data-scene="new" data-glass="frost" data-mood="clear">
+<head>
+<meta charset="utf-8">
+<title>Kyber V1</title>
+<meta name="claude:search" content="Interactive mockup of the whole Kyber V1 site: floating glass islands over the page and an orange dot-matrix light. 60 scenes: chat, model picker with a hologram logo, Code, Dex (team, tasks, schedule, works), home, sign-in, plans, payment, model prices, API, account and team, Workspace, Artifacts, Saved, files, My sites, Arena. A side switcher jumps between scenes. Thai and English, light and dark, phone and desktop. Sample data only.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Mitr:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="v1.css">
+<link rel="stylesheet" href="code.css">
+<link rel="stylesheet" href="dex.css">
+<link rel="stylesheet" href="doc.css">
+<link rel="stylesheet" href="lib.css">
+<link rel="stylesheet" href="team.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div id="stage">
+  <div id="field" aria-hidden="true"><canvas></canvas><canvas></canvas></div>
+  <div id="scrim" data-do="shut"></div>
+  <div id="catch" hidden></div>
+
+  <div id="menu" class="isle rnd"><i class="plate"></i><button type="button" class="face rb" data-do="menu" data-al="menu" aria-controls="side"></button></div>
+  <nav id="side" class="isle big" data-al="account"><i class="plate" data-bezel="24"></i><div class="sidein"></div></nav>
+  <div class="lane top"><div id="pick" class="isle"><i class="plate"></i><button type="button" class="face tap" data-do="pick" aria-haspopup="dialog"></button><div class="panel" role="dialog" tabindex="-1" data-al="model"></div></div></div>
+  <div class="lane top"><nav id="nav" class="isle" data-al="sitenav"><i class="plate"></i><div class="face"></div><div class="panel" tabindex="-1"></div></nav></div>
+  <div id="ring" class="isle rnd"><i class="plate"></i><button type="button" class="face rb" data-do="ring" aria-haspopup="dialog"></button><div class="panel" role="dialog" tabindex="-1" data-al="limit"></div></div>
+
+  <main id="scroll" tabindex="-1">
+    <section id="hello"><div id="show"></div><canvas id="hero" aria-hidden="true"></canvas><h1></h1><div class="where"></div><div id="extra"></div></section>
+    <div id="thread" role="log"></div>
+    <article id="doc" hidden></article>
+  </main>
+  <section id="work" tabindex="-1" hidden></section>
+  <div id="edge-t"></div><div id="edge-b"></div>
+
+  <div class="lane mid"><div id="view" class="isle"><i class="plate"></i><div class="tabs" role="tablist"></div></div><div id="live" class="isle"><i class="plate"></i><button type="button" class="face tap" data-do="live"></button><div class="panel" role="dialog" tabindex="-1" data-al="work_steps"></div></div><div id="ship" class="isle"><i class="plate"></i><button type="button" class="face" data-do="ship" aria-haspopup="dialog"></button><div class="panel" role="dialog" tabindex="-1" data-al="publish"></div></div></div>
+  <div class="lane bottom"><form id="dock" class="isle" autocomplete="off"><canvas id="rim" aria-hidden="true"></canvas><i class="plate"></i>
+    <button id="down" type="button" class="rb" data-do="down" data-al="down" hidden></button>
+    <div class="panel" role="dialog" tabindex="-1"></div>
+    <div id="tray" class="isle"><i class="plate"></i><div class="panel" id="traym" role="menu" tabindex="-1" data-al="plus"></div></div>
+    <div id="notice" role="status" hidden></div><div id="queue" hidden></div><div id="clips" hidden></div>
+    <div class="line"><button id="lead" type="button" class="rb" data-do="lead" hidden></button><button id="plus" type="button" class="rb" data-do="plus" data-al="plus" aria-haspopup="menu" aria-controls="traym" aria-expanded="false"></button><span id="ons"></span><textarea id="say" rows="1" data-al="say" enterkeyhint="send"></textarea><button id="mic" type="button" class="rb" data-do="mic" data-al="mic"></button><button id="go" type="submit" class="rb"></button></div>
+    <div class="line dact" id="act" hidden></div>
+  </form></div>
+
+  <aside id="canvas" hidden></aside>
+  <div id="quote" hidden></div>
+  <div id="pop" role="menu" hidden></div>
+  <div id="voice" role="dialog" aria-modal="true" hidden></div>
+  <div id="toast" role="status" hidden></div>
+</div>
+<aside id="demo"></aside>
+<script src="icons.js"></script>
+<script src="dial.js"></script>
+<script src="mascot.js"></script>
+<script src="holo.js"></script>
+<script src="light.js"></script>
+<script src="glass.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="faces.js"></script>
+<script src="site.js"></script>
+<script src="code.js"></script>
+<script src="dex.js"></script>
+<script src="facts.js"></script>
+<script src="doc.js"></script>
+<script src="home.js"></script>
+<script src="plans.js"></script>
+<script src="prices.js"></script>
+<script src="api.js"></script>
+<script src="account.js"></script>
+<script src="arts.js"></script>
+<script src="library.js"></script>
+<script src="mysites.js"></script>
+<script src="arena.js"></script>
+<script src="tasks.js"></script>
+<script src="sched.js"></script>
+<script src="works.js"></script>
+<script src="demo.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
