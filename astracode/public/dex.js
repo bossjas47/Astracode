@@ -508,6 +508,23 @@ function secretBox({ label, onSave, onRemove, saved }) {
   if (saved) show(saved); else edit();
   return box;
 }
+// ชิ้นส่วนของกรอบหน้าที่ไม่ต้องรู้ข้อมูลบัญชี
+const DEX_PARTS = () => {
+  const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
+  return { logo, brand: `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div>`,
+    skel: '<span class="skel" role="status"><i></i><i></i><i></i><small>' + L4('กำลังโหลด…', 'Loading…') + '</small></span>' };
+};
+// กรอบหน้ากับโครงโหลด อยู่ใน Shadow DOM: CSS ของเว็บหลักไม่ไหลเข้ามา จึงใช้ CSS ของ mockup ได้ตรงตัว · มีกรอบที่วาดไว้ก่อนแล้ว (data-early) = ใช้ต่อ
+function dexFrame() {
+  const old = document.getElementById('dx'); if (old?.shadowRoot && 'early' in old.dataset) { delete old.dataset.early; return old.shadowRoot; }
+  page('<div id="dx"></div>');
+  const host = document.getElementById('dx'), sr = host.attachShadow({ mode: 'open' }), { logo, brand, skel } = DEX_PARTS(), sync = () => { host.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; };
+  sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside>${brand}<span class="skel" aria-hidden="true"><i></i><i></i><i></i></span></aside><main>
+    <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b id="title" class="row">${logo} OpenDex</b><nav id="tabs" aria-label="Workspace" hidden></nav><div class="row" id="hright"></div></header>
+    <div id="meter" class="row small" hidden></div><div id="scroll"><div class="wrap" id="page">${skel}</div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
+  return sr;
+}
 if (document.querySelector('main.preview') && location.pathname.startsWith('/dex/team/')) {
   const main = document.querySelector('main.preview'), root = document.body.attachShadow({ mode: 'open' }), button = main.querySelector('button');
   root.innerHTML = '<style>' + DEX_CSS + DOTS.css + ':host{background:var(--paper)}</style>';
@@ -524,7 +541,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       location.assign('/dex');
     } catch (e) { main.querySelector('[role=alert]').textContent = e.message; button.disabled = false; }
   };
-} else PAGES.dex = async function dexPage() {
+} else try { // เครื่องที่เคยเปิด OpenDex ได้แล้ว: กรอบหน้าขึ้นทันทีที่สคริปต์พร้อม ไม่ต้องรอข้อมูลบัญชี แล้วหน้าจริงใช้กรอบเดิมต่อ ไม่กะพริบ
+  if (location.pathname === '/dex' && !window.DEMO && localStorage.getItem('li') === '1' && localStorage.getItem('dexok') === '1') dexFrame().host.dataset.early = '';
+} catch { /* ที่เก็บถูกปิด: รอข้อมูลบัญชีตามปกติ */ }
+if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const P = {
     chat: 'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z', select: 'M3 3h18v18H3zM7 12l3 3 7-7', copy: 'M9 9h12v12H9zM15 6V3H3v12h3', computer: 'M2 4h20v13H2zM8 21h8M12 17v4',
@@ -538,7 +558,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   };
   const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
-  const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
+  const { logo, brand, skel } = DEX_PARTS();
   const bot = (k, c, st = '') => st ? DOTS.face(k, c, st) : DOTS.stamp(k, c); // หน้า Dex (public/dots.js) · มีสถานะ = ขยับ · ไม่มี = ภาพนิ่ง
   const barOf = c => { const t = DOTS.toneOf(c); return document.documentElement.dataset.theme === 'dark' ? t : DOTS.inkOf(t); }; // สีของ Dex บนแท่งและกราฟ: พื้นสว่างใช้เฉดเข้ม
   const EVERY = { 1: 'Every hour', 3: 'Every 3 hours', 6: 'Every 6 hours', 24: 'Once a day' };
@@ -586,15 +606,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const waitingFor = id => D.approvals.some(a => a.dex_id === id) || D.jobs.some(j => j.lead_id === id && (j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')));
 
   let sr = null;
-  function shell() { // Shadow DOM: CSS ของเว็บหลักไม่ไหลเข้ามา จึงใช้ CSS ของ mockup ได้ตรงตัว
-    page('<div id="dx"></div>');
-    const host = document.getElementById('dx'), sync = () => { host.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; };
-    sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    sr = host.attachShadow({ mode: 'open' });
-    sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside></aside><main>
-      <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer">${icon('list')}</button><b id="title" class="row"></b><nav id="tabs" aria-label="Workspace"></nav><div class="row" id="hright"></div></header>
-      <div id="meter" class="row small"></div><div id="scroll"><div class="wrap" id="page"></div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
-  }
+  function shell() { sr = dexFrame(); }
   const $w = s => sr?.querySelector(s), html = (s, v) => { const el = $w(s); if (el) el.innerHTML = v; };
   const drawn = {}, once = (s, v) => { if (drawn[s] === v && $w(s)?.firstChild) return; drawn[s] = v; html(s, v); }; // หน้าตาเหมือนเดิม = ไม่วาดซ้ำ (รอบเช็กงานทุก 3.5 วิ ใบหน้าจึงขยับต่อเนื่อง และโฟกัสไม่หลุด)
   const app = () => $w('.app'), dlg = () => $w('dialog');
@@ -615,7 +627,6 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     }
   }
 
-  const brand = `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div>`;
   function sidebar() {
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id, d ? moodOf(d) : '') + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : busyDex(d) ? 'Working' : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     once('aside', brand + `<nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
@@ -958,7 +969,6 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
 
   // ---------- Create ----------
-  const skel = '<span class="skel" role="status"><i></i><i></i><i></i><small>' + L4('กำลังโหลด…', 'Loading…') + '</small></span>';
   const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
   const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
@@ -1928,11 +1938,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   const pick = () => sheet(tab === 'Tasks' ? 'Who takes this task?' : 'Message a Dex', '<div class="menu">' + order().map(d => btn('to:' + d.id, '', mark(d.id) + esc(d.name) + (capped(d) ? ' · Over cap' : ''), 'wide').replace('<button', capped(d) || !d.active ? '<button disabled' : '<button')).join('') + '</div>');
 
-  // กรอบหน้ากับโครงโหลดขึ้นทันที ข้อมูลตามมา (เดิมรอ /dex ตอบก่อนถึงเห็นหน้า) · บัญชีที่ยังใช้ไม่ได้รอคำตอบก่อน เพราะจะได้หน้าแนะนำแทน
-  if (dexOpen()) { shell(); html('aside', brand + skel.replace(/ role.*?>|<small.*small>/g, m => m[1] === 'r' ? ' aria-hidden="true">' : '')); html('#title', logo + ' OpenDex'); html('#page', skel); $w('#tabs').hidden = $w('#meter').hidden = true; }
+  // กรอบหน้ากับโครงโหลดขึ้นก่อน ข้อมูลตามมา (เดิมรอ /dex ตอบก่อนถึงเห็นหน้า) · บัญชีที่ยังใช้ไม่ได้รอคำตอบก่อน เพราะจะได้หน้าแนะนำแทน
+  if (dexOpen() || document.getElementById('dx')) shell(); // กรอบที่วาดไว้ก่อนแล้วใช้ต่อเสมอ
   const late = setTimeout(() => { html('#page', skel + `<p>${L4('โหลดนานผิดปกติ', 'This is taking longer than usual.')}</p><button type="button" class="pill">${L4('ลองใหม่', 'Try again')}</button>`); const b = $w('#page button'); if (b) b.onclick = () => location.reload(); }, 8000);
   try { D = await first; dAt = Date.now(); } finally { clearTimeout(late); }
   if (!sr) shell();
+  try { if (D.allowed === false) localStorage.removeItem('dexok'); else localStorage.setItem('dexok', '1'); } catch { /* ที่เก็บถูกปิด */ }
   if (D.allowed === false) return intro();
   const root = sr;
   root.addEventListener('click', async e => {

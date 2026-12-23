@@ -940,6 +940,16 @@ const FLOWS = [
     const box = sr('#compose textarea'); await box.waitFor(); await box.fill('one'); await box.press('Enter'); await page.waitForTimeout(150); await box.fill('two'); await box.press('Enter'); await page.waitForTimeout(200); const held = order.length; await page.waitForTimeout(2300);
     return [!errs.length || errs.join(' | '), early.skel && early.name && !early.welcome || 'first look: ' + JSON.stringify(early), held === 1 || 'sent at once: ' + held, String(order.map(x => x[0])) === 'one,two' || 'sent: ' + order.map(x => x[0]), await box.inputValue() === '' || 'left in the box: ' + await box.inputValue()];
   }],
+  ['OpenDex: on a device that opened it before, the frame is there before the account answers, and the page goes on in the same frame', async () => {
+    const d = { id: 1, name: 'Coder', role: 'repo', glyph: 'robot', color: '#58b7ff', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false };
+    const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [d], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] }, base = { '/api/settings/public': { search: true, opendex: 'all' }, '/api/dex': D, '/api/dex/thread/1': { msgs: [], busy: false } };
+    const look = page => page.evaluate(() => { const h = document.querySelector('#dx'), s = h?.shadowRoot; if (h && !window.__first) window.__first = h; return { frame: !!s?.querySelector('main header'), load: !!s?.querySelector('#page [role=status]'), name: /Coder/.test(s?.querySelector('aside')?.textContent || ''), same: h === window.__first, kept: localStorage.getItem('dexok') }; });
+    const slow = { ...base, '/api/me': { _wait: 1800, data: API(0, 1)['/api/me'] } }, seen = () => { try { localStorage.setItem('li', '1'); localStorage.setItem('dexok', '1'); } catch { /* */ } };
+    const a = await open('/dex?id=1', { ...slow, init: () => { try { localStorage.setItem('li', '1'); } catch { /* */ } } }), first = await look(a.page); await a.page.waitForTimeout(1700); const later = await look(a.page); // เครื่องใหม่: รอบัญชีก่อน แล้วจำไว้
+    const b = await open('/dex?id=1', { ...slow, init: seen }), early = await look(b.page); await b.page.waitForTimeout(1700); const done = await look(b.page);
+    const c = await open('/dex', { ...base, '/api/settings/public': { search: true, opendex: '' }, '/api/dex': { allowed: false, paid: true }, init: seen }), shut = await c.page.evaluate(() => [/OpenDex is your AI team/.test(document.querySelector('#dx').shadowRoot.textContent), localStorage.getItem('dexok')]); // เลิกใช้ได้แล้ว = หน้าแนะนำ และไม่วาดกรอบก่อนอีก
+    return [![...a.errs, ...b.errs, ...c.errs].length || [...a.errs, ...b.errs, ...c.errs].join(' | '), !first.frame && later.name && later.kept === '1' || 'new device: ' + JSON.stringify([first, later]), early.frame && early.load && !early.name || 'early: ' + JSON.stringify(early), done.name && done.same && !done.load || 'after: ' + JSON.stringify(done), shut[0] && shut[1] === null || 'not allowed: ' + JSON.stringify(shut)];
+  }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');
     await page.click('[data-plan="2"]'); await page.waitForTimeout(300);
