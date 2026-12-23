@@ -35,10 +35,10 @@ window.DOTS = (() => {
   // ---------- แถบเลือกระดับ: ช่องไฟ 4 แถว ยิ่งระดับสูงยิ่งแน่นและเข้ม · ระดับบนสุดมีประกาย ----------
   const PITCH = 5, CELL = 3.5, ROWS = 4;
   const CORE = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1], [0, -2], [2, 0], [0, 2], [-2, 0], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2]];
-  function dial(host, { levels, value, onInput }) { // onInput(ระดับ, ผู้ใช้เป็นคนเลื่อน)
+  function dial(host, { levels, value, onInput, power }) { // onInput(ระดับ, ผู้ใช้เป็นคนเลื่อน)
     const cv = host.querySelector('canvas'), g = cv.getContext('2d'), sp = [], lit = [], n = levels.length;
     let W = 0, H = 0, C = 0, ox = 0, oy = 0, k0 = 0, k1 = 0, vel = 0, drag = false, held = null, raf = 0, last = 0, seen = true, near = Math.max(0, levels.indexOf(value));
-    const at = i => n < 2 ? .5 : i / (n - 1), rank = i => RANK[levels[i]] ?? 0, top = () => n > 2 && near === n - 1; let pos = at(near), pow = 0;
+    const at = i => n < 2 ? .5 : i / (n - 1), rank = i => power ? power(i) : RANK[levels[i]] ?? 0, top = () => n > 2 && near === n - 1; let pos = at(near), pow = 0;
     const cell = (c, r, col, a) => { g.fillStyle = rgba(col, a); g.fillRect(ox + c * PITCH + (PITCH - CELL) / 2, oy + r * PITCH + (PITCH - CELL) / 2, CELL, CELL); };
     const spark = x => { const up = Math.random() < .5 ? -1 : 1; if (sp.length < 90) sp.push({ x, y: oy + (up < 0 ? -2 : ROWS * PITCH + 2), vx: (Math.random() - .5) * 26, vy: up * (14 + Math.random() * 44), t: 0, life: .55 + Math.random() * .95 }); };
     const burst = k => { if (!still() && !lite()) for (let i = 0; i < k; i++) spark(lerp(k0, k1, pos) + (Math.random() - .5) * 46); };
@@ -198,11 +198,13 @@ window.DOTS = (() => {
   const run = (x, y, n) => `M${x} ${y}h${n}v1h-${n}z`, cut = {};
   const cells = (rows, ch) => rows.map((r, y) => [...r.matchAll(new RegExp(`\\${ch}+`, 'g'))].map(m => run(m.index, y, m[0].length)).join('')).join('');
   const body = id => cut[id] ||= (rows => ['o', '+', '#'].map((ch, i) => { const d = cells(rows, ch); return d ? `<path class="${['bd', 'md', 'hi'][i]}" d="${d}"/>` : ''; }).join(''))(FACES[id][2].split('|').map(r => r + [...r].reverse().join('')));
-  function eyePath(id, k, same) { // ตาขวาสะท้อนตาซ้าย เว้นแต่ชุดที่มองไปทางเดียวกัน (same) · ไซคลอปส์มีตาเดียวกว้างสองเท่า
-    const [x, y] = FACES[id][1]; let d = '';
-    for (let i = 0; i < 9; i++) if (EYES[k][i] === '#') { const cx = i % 3, cy = i / 3 | 0; d += run(x + cx, y + cy, 1); if (id === 'cyclops') { if (cx) d += run(15 - x - cx, y + cy, 1); } else d += run(same ? 13 - x + cx : 15 - x - cx, y + cy, 1); }
-    return d;
+  function eyeCells(id, k, same) { // ช่องของตา: ตาขวาสะท้อนตาซ้าย เว้นแต่ชุดที่มองไปทางเดียวกัน (same) · ไซคลอปส์มีตาเดียวกว้างสองเท่า
+    const [x, y] = FACES[id][1], out = [];
+    for (let i = 0; i < 9; i++) if (EYES[k][i] === '#') { const cx = i % 3, cy = i / 3 | 0; out.push([x + cx, y + cy]); if (id === 'cyclops') { if (cx) out.push([15 - x - cx, y + cy]); } else out.push([same ? 13 - x + cx : 15 - x - cx, y + cy]); }
+    return out;
   }
+  const eyePath = (id, k, same) => eyeCells(id, k, same).map(([x, y]) => run(x, y, 1)).join('');
+  const rows = g => { const id = faceOf(g); return [id, FACES[id][2].split('|').map(r => r + [...r].reverse().join(''))]; }; // หน้าเต็ม 16 ช่อง (โฮโลแกรมของ V1)
   // state: idle ว่าง · think กำลังคิด · work กำลังทำ · ask รอผู้ใช้ · done เพิ่งเสร็จ · sleep พักอยู่ · fail ติดปัญหา · '' = นิ่ง (ในข้อความ รายการ)
   function face(glyph, color, state = '') {
     const id = faceOf(glyph), one = id === 'cyclops', ey = (c, k, same) => `<path class="ey${c}" d="${eyePath(id, k, same)}"/>`;
@@ -222,5 +224,5 @@ window.DOTS = (() => {
 
   // เปลี่ยนธีมหรือสีหลัก: วาดภาพนิ่งใหม่ (ภาพที่ขยับอยู่เปลี่ยนเองในเฟรมถัดไป)
   new MutationObserver(() => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.()); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
-  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
+  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, rows, eyeCells, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
 })();

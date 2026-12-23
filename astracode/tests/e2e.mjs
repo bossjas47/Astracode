@@ -70,7 +70,7 @@ async function open(url, extra = {}) {
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
   page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
-  await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', '4.1-opendex'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
+  await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', 'v1'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
   if (extra.init) await page.addInitScript(extra.init); // เช่น จำลองแอป Desktop (window.astraDesktop)
   await page.route('**/*', r => {
     const q = r.request(), u = new URL(q.url()); if (u.hostname !== 't.test') return r.abort();
@@ -91,6 +91,7 @@ async function open(url, extra = {}) {
   await page.goto('http://t.test' + url); await page.waitForTimeout(800);
   return { page, errs, calls };
 }
+const V4 = () => { try { localStorage.setItem('ui', '4'); } catch { /* ไม่มีที่เก็บ */ } }; // หน้าตา 5.0 เดิม (ยังใช้เป็นทางถอยของ V1: ตั้งค่า ui_v1 = 0)
 const FLOWS = [
   ['phone app login: opening the link sends nothing and no pop-up covers the button; pressing it asks for a ticket and goes to /app/return, which hides the ticket', async () => {
     const back = `http://t.test/app/return?t=${'ef'.repeat(32)}&s=${'cd'.repeat(16)}`, { page, errs, calls } = await open(APP_LINK, { whatsNew: true, '/api/settings/public': { search: true, popup: 'ประกาศ', popup_title: 'ข่าว', announcement: 'ปิดปรับปรุงคืนนี้' }, '/api/app/confirm': { url: back } });
@@ -112,7 +113,7 @@ const FLOWS = [
     await page.fill('#nt', 'เพิ่มปุ่มสั่งซื้อ'); await page.click('#ngo'); await page.waitForTimeout(1200);
     const link = calls.find(c => c.p === '/api/projects/31/github'), pull = calls.find(c => c.p === '/api/projects/31/github/pull'), send = calls.find(c => c.p === '/api/chat');
     const hidden = await page.evaluate(() => stripTools('ok\n\u2063\u2063IMAGE a voxel hill -> images/a.jpg\nต่อ'));
-    return [!errs.length || errs.join(' | '), /เชื่อม GitHub repo/.test(before) || 'chip: ' + before, /shop · main/.test(after) || 'picked: ' + after, /"repo":"me\/shop"/.test(link?.body || '') || 'repo not linked', !!pull || 'not pulled', /เพิ่มปุ่มสั่งซื้อ/.test(send?.body || '') || 'prompt not sent', !/IMAGE/.test(hidden) || 'IMAGE line shown'];
+    return [!errs.length || errs.join(' | '), /เชื่อม GitHub repo|ยังไม่ผูก GitHub/.test(before) || 'chip: ' + before, /shop · main/.test(after) || 'picked: ' + after, /"repo":"me\/shop"/.test(link?.body || '') || 'repo not linked', !!pull || 'not pulled', /เพิ่มปุ่มสั่งซื้อ/.test(send?.body || '') || 'prompt not sent', !/IMAGE/.test(hidden) || 'IMAGE line shown'];
   }],
   ['account file: AI edits an Excel file, the side panel opens live with formulas worked out, a cell edit saves a version', async () => {
     const file = { id: 5, name: 'ยอดขาย.xlsx', kind: 'sheet', ver: 2, shown: 2, chat_id: 7, versions: [{ ver: 2, note: 'เพิ่มกำไร' }, { ver: 1, note: 'created' }], data: { sheets: [{ name: 'S', header: true, fmt: { D: '#,##0.00' }, rows: [['สินค้า', 'ทุน', 'ขาย', 'กำไร'], ['A', 6, 1000, '=C2-B2'], ['รวม', '=SUM(B2:B2)', '', '=SUM(D2:D2)']] }] } };
@@ -131,7 +132,7 @@ const FLOWS = [
     const task = { id: 3, title: 'สรุปยอดขาย', status: 'done', files: [{ path: 'ยอดขาย.xlsx', size: 2048, by: 'user' }, { path: 'สรุป.xlsx', size: 9000, by: 'ai' }, { path: 'รายงาน.docx', size: 12000, by: 'ai' }], total: 6, model: 'Claude Sonnet 5.5 Eco',
       events: [{ type: 'user', text: 'สรุปยอดขายจากไฟล์' }, { type: 'todos', todos: [{ content: 'อ่านไฟล์', status: 'completed' }, { content: 'ทำ Excel', status: 'completed' }, { content: 'ทำรายงาน', status: 'in_progress' }] }, { type: 'tool', id: 't1', name: 'bash', args: { command: 'python3 sum.py' } }, { type: 'tool_result', id: 't1', ok: true, preview: 'total 120000' }, { type: 'text', text: 'ทำเสร็จแล้ว ได้ไฟล์ **สรุป.xlsx**' }, { type: 'end', status: 'done' }] };
     const { page, errs, calls } = await open('/chat', { '/api/me': me, '/api/cowork': q => q.method() === 'POST' ? { id: 4 } : [{ id: 3, title: 'สรุปยอดขาย', status: 'done', updated_at: Date.now() }], '/api/cowork/3': () => task, '/api/cowork/3/answer': { ok: true }, '/api/cowork/4': { ...task, id: 4, status: 'done', events: [{ type: 'user', text: 'ใหม่' }] } });
-    await page.click('#envpick .env-chip'); await page.click('.env-list [data-env="cloud"]'); await page.waitForTimeout(800);
+    await page.click('[data-wenv]'); await page.click('.v-open [data-v="cloud"]'); await page.waitForTimeout(800);
     const hello = await page.locator('#cwmain').innerText();
     await page.evaluate(() => document.querySelector('[data-cwt="3"]').click()); await page.waitForTimeout(700);
     const body = await page.locator('#cwmain').innerText();
@@ -346,12 +347,12 @@ const FLOWS = [
     await page.click('[data-mode=code]'); await page.waitForTimeout(800); // Code เปิดในหน้าเดียวกัน แถบข้างปิดเอง
     await page.click('#cmain [data-side]'); await page.waitForTimeout(300);
     const proj = await page.locator('#plist a[href="/code?p=7"]').count();
-    await page.click('[data-mode=chat]'); await page.waitForTimeout(300); await page.click('#menu'); await page.waitForTimeout(200); await page.click('#acct'); await page.waitForTimeout(200);
-    const menu = await page.locator('.acct-pop').innerText().catch(() => '');
-    await page.click('[data-ap=settings]'); await page.waitForTimeout(200);
+    await page.click('[data-mode=chat]'); await page.waitForTimeout(300); await page.click('#menu'); await page.waitForTimeout(200); await page.click('#acct'); await page.waitForTimeout(300);
+    const menu = await page.locator('.v-open').innerText().catch(() => '');
+    await page.click('.v-open [data-v=settings]'); await page.waitForTimeout(300);
     const hrefs = await page.$$eval('.sheet-bg a.opt', as => as.map(a => a.getAttribute('href')));
     const need = ['/plans', '/plans?topup=1', '/account', '/developers', '/#download', '/support', '/pricing'].filter(h => !hrefs.includes(h));
-    return [!errs.length || errs.join(' | '), proj === 1 || 'project not listed in the Code tab', /Log out/.test(menu) && /Top up/.test(menu) || 'account menu incomplete', !need.length || 'settings missing ' + need.join(', ')];
+    return [!errs.length || errs.join(' | '), proj === 1 || 'project not listed in the Code tab', /ออกจากระบบ/.test(menu) && /เติมเงิน/.test(menu) || 'account menu incomplete: ' + menu.replace(/\s+/g, ' '), !need.length || 'settings missing ' + need.join(', ')];
   }],
   ['bookmark from the chat menu; Spaces hold chats outside the list and start chats in a space', async () => {
     const { page, errs, calls } = await open('/chat?id=81', { '/api/chats': [{ id: 81, title: 'แชตหนึ่ง' }, { id: 82, title: 'แชตสอง' }, { id: 83, title: 'แชตในสเปซ', folder_id: 9 }], '/api/folders': [{ id: 9, name: 'งานร้าน' }], '/api/chats/81': [{ id: 5, role: 'assistant', content: 'ok', model: 'Flash' }] });
@@ -359,33 +360,30 @@ const FLOWS = [
     await page.evaluate(() => document.querySelector('[data-cmenu="82"]').click()); await page.waitForTimeout(200);
     await page.evaluate(() => document.querySelector('.sheet-bg [data-v=pin]').click()); await page.waitForTimeout(400);
     const on = calls.find(c => c.m === 'PUT' && c.p === '/api/chats/82' && /"pinned":1/.test(c.body));
-    await page.evaluate(() => document.querySelector('#spc').click()); await page.waitForTimeout(200);
-    const spaces = await page.locator('.sheet-bg').innerText().catch(() => '');
-    await page.evaluate(() => document.querySelector('.sheet-bg [data-sp="9"]').click()); await page.waitForTimeout(200);
-    const inside = await page.locator('.sheet-bg [data-open="83"]').count();
-    await page.evaluate(() => document.querySelector('.sheet-bg [data-chat-new]').click()); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('#spc').click()); await page.waitForTimeout(500);
+    const spaces = await page.locator('#vlib').innerText().catch(() => ''), inside = await page.locator('#vlib [data-f="9"] [data-chat="83"]').count();
+    await page.click('#vlib [data-fnew="9"]'); await page.waitForTimeout(500); const shut = await page.locator('#vlib').count();
     const banner = await page.locator('#msgs .empty').innerText().catch(() => '');
     await page.fill('#t', 'สวัสดี'); await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(500);
     const sent = calls.find(c => c.m === 'POST' && c.p === '/api/chat');
     return [!errs.length || errs.join(' | '), answerStar === 0 || 'star still under answers', spaceChatInList === 0 || 'space chat shown in the Chats list', !!on || 'no PUT pinned 1 from the chat menu',
-      /งานร้าน/.test(spaces) || 'space not listed', inside === 1 || 'space chat not inside the space', /งานร้าน/.test(banner) || 'no "new chat in space" note', /"folder_id":9/.test(sent?.body || '') || 'new chat not sent with folder_id 9'];
+      /งานร้าน/.test(spaces) || 'space not listed', inside === 1 || 'space chat not inside the space', shut === 0 || 'the library stays open over the new chat', /งานร้าน/.test(banner) || 'no "new chat in space" note', /"folder_id":9/.test(sent?.body || '') || 'new chat not sent with folder_id 9'];
   }],
   ['the + next to Chats starts a new chat', async () => {
     const { page, errs } = await open('/chat?id=81', { '/api/chats': [{ id: 81, title: 'แชตหนึ่ง' }], '/api/chats/81': [{ id: 5, role: 'user', content: 'hi' }] });
     await page.evaluate(() => document.querySelector('#newc').click()); await page.waitForTimeout(500);
     return [!errs.length || errs.join(' | '), new URL(page.url()).search === '' || 'still on the old chat: ' + page.url(), await page.locator('#msgs .empty').count() === 1 || 'empty chat not shown'];
   }],
-  ['every page has the chat-style sidebar: recents, account menu and settings work outside the chat page too', async () => {
+  ['every page has the side list: sections, account menu and settings work outside the chat page too', async () => {
     const { page, errs } = await open('/arena', { '/api/chats': [{ id: 91, title: 'แชตล่าสุด', pinned: 1 }] }); // บัญชี แพลน ช่วยเหลือ ใช้แถบหัว 4.0 แทนแถบข้าง
     await page.waitForTimeout(300);
-    const recent = await page.locator('.nav-recents a[href="/chat?id=91"]').count();
-    await page.click('.nav-top .nav-btn'); await page.waitForTimeout(300);
-    await page.click('.nav [data-acct]'); await page.waitForTimeout(200);
-    const menu = await page.locator('.nav .acct-pop').innerText().catch(() => '');
-    await page.click('.nav .acct-pop [data-ap=settings]'); await page.waitForTimeout(200);
+    await page.click('.v-menub'); await page.waitForTimeout(300); const links = await page.$$eval('.v-side a', as => as.map(a => a.getAttribute('href'))), miss = ['/chat', '/code', '/dex', '/account', '/plans', '/plans?topup=1', '/sites', '/arena', '/developers', '/pricing'].filter(h => !links.includes(h)), here = await page.locator('.v-side a[aria-current=page]').innerText().catch(() => '');
+    await page.click('.nav [data-acct]'); await page.waitForTimeout(300);
+    const menu = await page.locator('.v-open').innerText().catch(() => '');
+    await page.click('.v-open [data-v=settings]'); await page.waitForTimeout(300);
     const hrefs = await page.$$eval('.sheet-bg a.opt', as => as.map(a => a.getAttribute('href')));
     const need = ['/plans?topup=1', '/developers', '/support', '/pricing', '/chat?open=bin', '/blog', '/status'].filter(h => !hrefs.includes(h));
-    return [!errs.length || errs.join(' | '), recent === 1 || 'recent chat not in the sidebar', /Log out/.test(menu) || 'account menu missing', !need.length || 'settings missing ' + need.join(', ')];
+    return [!errs.length || errs.join(' | '), !miss.length || 'side list misses ' + miss, /Arena/.test(here) || 'this page is not marked: ' + here, /Log out|ออกจากระบบ/.test(menu) || 'account menu missing', !need.length || 'settings missing ' + need.join(', ')];
   }],
   ['home: guests log in or sign up right on the home page; logged-in users still see Open Chat', async () => {
     const g = await open('/', { '/api/me': null });
@@ -399,7 +397,7 @@ const FLOWS = [
     await g.page.evaluate(() => document.querySelector('#homeAuth form').requestSubmit()); await g.page.waitForTimeout(300);
     const sent = g.calls.find(c => c.m === 'POST' && c.p === '/api/auth' && /"action":"register"/.test(c.body));
     const u = await open('/');
-    const cta = await u.page.locator('.k-hero a.k-btn.primary[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
+    const cta = await u.page.locator('.v-hero a#hOpen[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
     return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
   ['renew strip: an expired plan shows Renew plan with a close button; closing hides it and it stays hidden after reload', async () => {
@@ -410,8 +408,16 @@ const FLOWS = [
     await page.reload(); await page.waitForTimeout(500); const again = await page.locator('.ann-dock .ann', { hasText: 'Renew plan' }).count();
     return [!errs.length || errs.join(' | '), shown === 1 || 'renew strip not shown', gone === 0 || 'close did not hide it', again === 0 || 'shown again after reload'];
   }],
-  ['whats new (OpenDex): shows once to a signed-in user, steps with Next/Back/arrow keys, the last button opens OpenDex and marks it seen', async () => {
-    const { page, errs } = await open('/chat', { whatsNew: 1 }); await page.waitForTimeout(300);
+  ['whats new (V1): a map of the new layout shows once to a signed-in user; Next, Back, arrow keys and Escape work, on a phone and on a computer; a guest never sees it', async () => {
+    const { page, errs } = await open('/chat', { whatsNew: 1 }); const D = 'dialog.v-news', head = () => page.locator(D + ' h2').textContent(), at = () => page.locator(D + ' .v-map').getAttribute('data-at'); await page.locator(D).waitFor({ timeout: 5000 });
+    const first = await head(), back0 = await page.locator(D + ' [data-nb]').isVisible(); await page.keyboard.press('ArrowRight'); const k1 = await at(); await page.click(D + ' [data-nn]'); const k2 = await at(); await page.click(D + ' [data-nb]'); const k3 = await at(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); const last = await page.locator(D + ' [data-nn]').textContent();
+    await page.click(D + ' [data-nn]'); await page.waitForTimeout(150); const gone = await page.locator(D).count(), seen = await page.evaluate(() => localStorage.getItem('kyberWhatsNew')); await page.reload(); await page.waitForTimeout(700); const again = await page.locator(D).count();
+    const m = await open('/chat', { whatsNew: 1 }); await m.page.locator(D).waitFor({ timeout: 5000 }); const wide = await open('/pricing', { whatsNew: 1 }); await wide.page.setViewportSize({ width: 1280, height: 800 }); await wide.page.reload(); await wide.page.locator(D).waitFor({ timeout: 5000 }); const pc = await wide.page.locator(D + ' .v-map.ph').count(); await m.page.keyboard.press('ArrowRight'); await m.page.waitForTimeout(600); const box = await m.page.locator(D).boundingBox(), side = await m.page.locator(D + ' .m-side').boundingBox(); await m.page.keyboard.press('Escape'); await m.page.waitForTimeout(150); const esc = await m.page.locator(D).count(), mseen = await m.page.evaluate(() => localStorage.getItem('kyberWhatsNew'));
+    const g = await open('/', { '/api/me': null, whatsNew: 1 }); await g.page.waitForTimeout(700); const guest = await g.page.locator('dialog').count();
+    return [!errs.length || errs.join(' | '), first === 'Kyber V1' || 'starts with ' + first, !back0 || 'Back shows on the first step', k1 + k2 + k3 === '121' || 'steps: ' + [k1, k2, k3], /^(Start|เริ่มใช้)$/.test(last) || 'last button reads ' + last, gone === 0 && seen === 'v1' || 'closing did not mark it seen: ' + seen, again === 0 || 'shown again after reload', pc === 0 || 'a computer gets the phone map', box.x >= 0 && box.x + box.width <= 400 && side.x > box.x || 'phone: ' + JSON.stringify([box, side]), esc === 0 && mseen === 'v1' || 'Escape does not close it for good', guest === 0 || 'shown to a guest'];
+  }],
+  ['whats new (5.0 look, OpenDex): shows once to a signed-in user, steps with Next/Back/arrow keys, the last button opens OpenDex and marks it seen', async () => {
+    const { page, errs } = await open('/chat', { whatsNew: 1, init: V4 }); await page.waitForTimeout(300);
     const shown = await page.locator('dialog.wn[open]').count(), slides = await page.locator('dialog.wn .wn-slide').count();
     await page.keyboard.press('ArrowRight'); const second = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
     await page.click('dialog.wn [data-wn-back]'); const first = await page.locator('dialog.wn .wn-slide:not([hidden]) h3').textContent();
@@ -465,7 +471,7 @@ const FLOWS = [
   }],
   ['auto-save memory: the settings switch saves the choice; a saved memory shows "remembered" with an undo button', async () => {
     const { page, errs, calls } = await open('/chat', { chat: () => [{ chat_id: 7 }, { t: 'ยินดีที่รู้จักครับ' }, { t: '\n\n[[mem:42|ชื่อบอส]]\n' }, { done: true, pct4h: 1, pctWeek: 1, mid: 5 }] });
-    await page.click('#menu'); await page.click('#acct'); await page.click('[data-ap=settings]'); await page.waitForTimeout(200);
+    await page.click('#menu'); await page.click('#acct'); await page.click('.v-open [data-v=settings]'); await page.waitForTimeout(200);
     await page.click('.set-tabs [data-tab=look]'); await page.click('.sheet-bg [data-ac=teal]'); // สีหลักที่ลูกค้าเลือก: มีผลทันทีและจำไว้ในเครื่อง
     const accent = await page.evaluate(() => [document.documentElement.dataset.accent, localStorage.getItem('ui_accent')].join());
     await page.click('.set-tabs [data-tab=ai]'); await page.click('.sheet-bg [data-seg=tone] [data-v=direct]');
@@ -523,7 +529,7 @@ const FLOWS = [
   ['Code in the desktop app: choosing "my computer" on the start page links a folder and opens it as a project', async () => {
     const init = () => { const log = window.__desk = []; window.astraDesktop = { notify: async () => false, fs: { linked: async () => null, link: async k => { log.push(k); return { name: 'ร้านกาแฟ', path: 'C:/shop' }; }, watch: () => {}, list: async () => [] }, mcp: { tools: async () => [] }, screen: { state: async () => false } }; };
     const { page, errs, calls } = await open('/code', { init, '/api/projects': q => q.method() === 'POST' ? { id: 5 } : [], '/api/projects/5': { id: 5, name: 'ร้านกาแฟ', instructions: '', gh: null, files: [] } });
-    await page.locator('#npick .env-chip').click({ timeout: 4000 }); await page.waitForTimeout(400); await page.locator('.env-list [data-env=pc]').click({ timeout: 4000 }); await page.waitForTimeout(1200);
+    await page.locator('[data-nenv]').click({ timeout: 4000 }); await page.waitForTimeout(400); await page.locator('.v-open [data-v=pc]').click({ timeout: 4000 }); await page.waitForTimeout(1200);
     const log = await page.evaluate(() => window.__desk), name = calls.find(c => c.m === 'PUT' && c.p === '/api/projects/5')?.body || '';
     return [!errs.length || errs.join(' | '), log[0] === 'p:5' || 'no folder asked for: ' + JSON.stringify(log), /ร้านกาแฟ/.test(name) || 'project not named after the folder', /p=5/.test(page.url()) || page.url()];
   }],
@@ -563,7 +569,7 @@ const FLOWS = [
     const { page, errs, calls } = await open('/code', { '/api/projects': q => q.method() === 'POST' ? { id: 7 } : [{ id: 3, name: 'Old', files: 1, size: 10, updated_at: Date.now() }], '/api/projects/7': { id: 7, name: 'เว็บร้านกาแฟ', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } });
     await page.evaluate(() => { window.__same = 1; });
     const pick = await page.evaluate(() => ({ m: !!document.querySelector('#nmdl:not([hidden])'), plus: !!document.querySelector('#nplus') }));
-    await page.click('#nmdl'); await page.waitForTimeout(200); await page.click('.sheet [data-v="2"]'); await page.waitForTimeout(100); const eff = await page.locator('#neff').isVisible();
+    await page.click('#nPick'); await page.waitForTimeout(300); await page.click('.v-open [data-mk="sonnet"]'); await page.waitForTimeout(300); const eff = await page.locator('.v-open .v-effort .dial').isVisible(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     await page.click('#nplus'); await page.waitForTimeout(200); const tools = await page.locator('.sheet .opt').count(); await page.click('.sheet .x');
     await page.fill('#nt', 'ทำเว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ'); await page.click('#ngo'); await page.waitForTimeout(1500);
     const make = calls.find(c => c.m === 'POST' && c.p === '/api/projects'), send = calls.find(c => c.p === '/api/chat');
@@ -720,24 +726,23 @@ const FLOWS = [
     const thread = await sr('#page').innerText();
     await sr('#compose textarea').fill('Check again'); await sr('#compose [data-act=send]').click(); await page.waitForTimeout(300);
     const sent = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/1/run').map(c => JSON.parse(c.body));
-    await sr('[data-act="pick:-1"]').dispatchEvent('click'); await page.waitForTimeout(300); await sr('[data-act="tab:Tasks"]').click(); await page.waitForTimeout(300); const tasks = await sr('#page').innerText();
+    await sr('[data-act="pick:-1"]').dispatchEvent('click'); await page.waitForTimeout(300); await sr('[data-act="team:Tasks"]').dispatchEvent('click'); await page.waitForTimeout(300); const tasks = await sr('#page').innerText();
     await sr('[data-act="approve:9"]').click(); await page.waitForTimeout(300);
     const dec = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/item/9').map(c => JSON.parse(c.body));
     await sr('[data-act="new"]').dispatchEvent('click'); await sr('[data-act="tpl:1"]').click(); await sr('input[name=url]').fill('https://shop.example/'); await sr('#builder button.primary').click(); await page.waitForTimeout(300);
     const made = calls.filter(c => c.m === 'POST' && c.p === '/api/dex').map(c => JSON.parse(c.body))[0] || {};
-    return [!errs.length || errs.join(' | '), /1 broken link/.test(thread) && /@Repo keeper/.test(thread) && /Picked up/.test(thread) || 'thread: ' + thread.slice(0, 300),
-      sent.length === 1 && sent[0].text === 'Check again' || 'message: ' + JSON.stringify(sent), /Needs you[\s\S]*merge_pull_request[\s\S]*Portfolio[\s\S]*Start plan/.test(tasks) || 'tasks: ' + tasks.slice(0, 300),
+    return [!errs.length || errs.join(' | '), /1 broken link/.test(thread) && /@Repo keeper/.test(thread) && /Picked up|รับงานแล้ว/.test(thread) || 'thread: ' + thread.slice(0, 300),
+      sent.length === 1 && sent[0].text === 'Check again' || 'message: ' + JSON.stringify(sent), /(Needs you|รอคุณ)[\s\S]*merge_pull_request[\s\S]*Portfolio[\s\S]*(Start plan|เริ่ม)/.test(tasks) || 'tasks: ' + tasks.slice(0, 300),
       dec.length === 1 && dec[0].action === 'approve' || 'approve: ' + JSON.stringify(dec),
       made.kind === 'url' && made.role === 'site' && made.watch === 'https://shop.example/' && made.name === 'Site keeper' && Array.isArray(made.alone) || 'create body: ' + JSON.stringify(made)];
   }],
   ['+ menu keeps only the popular tools; Skills and Prompt library open from the Ctrl+K command bar; removed modes cannot stay stuck on', async () => {
     const { page, errs, calls } = await open('/chat', { init: () => { try { localStorage.setItem('pcAgent', '0'); localStorage.setItem('tutor', '1'); localStorage.setItem('bon', '1'); } catch { /* private mode */ } } });
-    await page.click('#plus'); await page.waitForSelector('.sheet .tlist');
-    const rows = await page.evaluate(() => [...document.querySelectorAll('.sheet .tlist [data-v]')].map(b => b.dataset.v)); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    const list = () => page.evaluate(() => [...document.querySelectorAll('.v-open [data-v]')].map(b => b.dataset.v)); await page.click('#plus'); await page.waitForSelector('.v-open [data-v=web]'); const rows = await list(); await page.click('.v-open [data-more]'); await page.waitForTimeout(400); const more = await list(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     const stuck = await page.evaluate(() => [localStorage.getItem('tutor'), localStorage.getItem('bon'), !!document.querySelector('#flags [data-flag=tut], #flags [data-flag=bon]')]);
     await page.keyboard.press('Control+k'); await page.waitForSelector('#cmdk [role=option]'); await page.locator('#cmdk input').fill('prompt library'); await page.waitForTimeout(400);
     await page.keyboard.press('Enter'); await page.waitForTimeout(700); const sheet = await page.evaluate(() => document.querySelector('.sheet')?.getAttribute('aria-label') || '');
-    return [!errs.length || errs.join(' | '), !rows.some(v => ['tut', 'voice', 'bon', 'skl', 'prm', 'exp', 'meet'].includes(v)) || 'old rows still in + menu: ' + rows.join(','), rows.includes('web') || 'web search row missing: ' + rows.join(','),
+    return [!errs.length || errs.join(' | '), !rows.some(v => ['tut', 'voice', 'bon', 'skl', 'prm', 'exp', 'meet'].includes(v)) || 'old rows still in + menu: ' + rows.join(','), rows.includes('web') || 'web search row missing: ' + rows.join(','), more.includes('skl') && more.includes('prm') && !more.some(v => ['tut', 'voice', 'bon'].includes(v)) || 'second page: ' + more.join(','),
       (stuck[0] == null && stuck[1] == null && !stuck[2]) || 'removed modes still on: ' + JSON.stringify(stuck), /prompt/i.test(sheet) || 'prompt library did not open from Ctrl+K: ' + sheet, calls.length >= 0];
   }],
   // ---------- บัคที่แก้ 22 ธ.ค. 2569 ----------
@@ -765,7 +770,7 @@ const FLOWS = [
     const d = { id: 1, name: 'Lead', role: 'lead', glyph: 'spark', color: '#b55031', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' };
     const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [d], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] }, days = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-1' + i, total: 1, by: { 1: 1 } }));
     const { page, errs, calls } = await open('/dex', { '/api/dex': { _wait: 500, data: D }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/costs': { _wait: 300, data: { days, dexes: [{ ...d, spent_today: 1, period_total: 7, runs: 7 }], top: [], month: { to_date: 7, projected: 20, days_left: 9 } } } });
-    await page.locator('#dx [data-act="spending"]').first().dispatchEvent('click', {}, { timeout: 6000 }); const seen = []; for (let i = 0; i < 25; i++) { const t = await page.locator('#dx #costBody').innerText().catch(() => ''); const k = /Projected/.test(t) ? 'N' : 'L'; if (seen.at(-1) !== k) seen.push(k); await page.waitForTimeout(100); }
+    await page.locator('#dx [data-act="spending"]').first().dispatchEvent('click', {}, { timeout: 6000 }); const seen = []; for (let i = 0; i < 25; i++) { const t = await page.locator('#dx #costBody').innerText().catch(() => ''); const k = /Projected|คาดว่าทั้งเดือน/.test(t) ? 'N' : 'L'; if (seen.at(-1) !== k) seen.push(k); await page.waitForTimeout(100); }
     const n = calls.filter(c => c.p === '/api/dex/costs').length; return [!errs.length || errs.join(' | '), seen.join('') === 'LN' || 'screen went ' + seen.join(''), n === 1 || n + ' requests'];
   }],
   ['bugs: chat has no blank gap when thinking restarts before any text, and keeps every thinking round while streaming', async () => {
@@ -794,9 +799,9 @@ const FLOWS = [
   }],
   ['api help: the short pay link opens the QR with the amount, and turning Wallet on is one tap', async () => {
     const full = { ...usage, pctWeek: 100 }, { page, errs, calls } = await open('/plans?topup=1&amt=250', { '/api/me': { ...ME(0), usage: full }, '/api/pay': [] });
-    const amt = await page.inputValue('#amt'), qr = await page.locator('#tq img.qr').getAttribute('src'); await page.locator('.tp-over .sw').click(); await page.waitForTimeout(300);
+    const amt = await page.inputValue('#amt'), qr = await page.locator('#tq img.qr').getAttribute('src'); await page.locator('#sPay .v-over .sw').click(); await page.waitForTimeout(300);
     const put = calls.find(c => c.m === 'PUT' && c.p === '/api/me'), out = await open('/plans?topup=1&amt=250', { '/api/me': null }); await out.page.waitForTimeout(300);
-    return [!errs.length || errs.join(' | '), amt === '250' && /\/250\.png$/.test(qr) || amt + ' ' + qr, JSON.parse(put?.body || '{}').wallet_overflow === true || 'no PUT', await page.locator('.tp-over.on #tpov').isChecked() || 'switch off', decodeURIComponent(out.page.url()).includes('/login?next=/plans?topup=1&amt=250') || out.page.url()];
+    return [!errs.length || errs.join(' | '), amt === '250' && /\/250\.png$/.test(qr) || amt + ' ' + qr, JSON.parse(put?.body || '{}').wallet_overflow === true || 'no PUT', await page.locator('#tpov').isChecked() || 'switch off', decodeURIComponent(out.page.url()).includes('/login?next=/plans?topup=1&amt=250') || out.page.url()];
   }],
   ['api help: the developers page warns before the limit, and the similar-model switch saves', async () => {
     const key = { id: 9, name: 'codex', prefix: 'sk-astra-abc', created_at: Date.now(), last_used: Date.now(), budget: null, models: null, use_plan: 1, spent: 0, flex: null };
@@ -833,17 +838,17 @@ const FLOWS = [
     const D = () => ({ allowed: true, max: 8, hops: 6, rules: [], dexes: made ? [dx(1, 'Lead', 'lead'), dx(2, 'Coder', 'repo')] : [], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: made ? [{ id: 30, dex_id: 1, title: 'Fix the footer', status: 'queued', held: true, thread: 1, at: Date.now() }] : [] });
     const { page, errs, calls } = await open('/dex', { '/api/dex': q => { if (q.method() === 'POST') { made = true; return { ok: true, id: 1 }; } return slow ? { _wait: slow, data: D() } : D(); }, '/api/dex/team': () => { made = true; return { ok: true, ids: [1, 2] }; }, '/api/dex/thread/1': { msgs: [], busy: false }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/schedules': { schedules: [] } });
     page.setDefaultTimeout(6000); const pg = page.locator('#dx #page'); await page.locator('#dx [data-act="starter"]').first().click(); await page.waitForTimeout(700);
-    const left = await page.locator('#dx [data-act="starter"]').count(), tabs = await page.locator('#dx [data-act="tab:Schedule"]').count(); if (left || !tabs) return ['still on the welcome page: ' + (await pg.innerText()).slice(0, 120)];
-    slow = 2500; const t0 = Date.now(); await page.locator('#dx [data-act="tab:Schedule"]').click(); await page.waitForFunction(() => /Loading|Schedule/.test((document.querySelector('#dx')?.shadowRoot || document).querySelector('#page h2')?.textContent || ''), null, { timeout: 2000 }).catch(() => {}); const ms = Date.now() - t0;
-    const now = await pg.innerText(); slow = 0; await page.waitForTimeout(2600); await page.locator('#dx [data-act="tab:Tasks"]').click(); await page.waitForTimeout(400); const held = await pg.innerText(); const n = calls.filter(c => c.p === '/api/dex').length; await page.waitForTimeout(4200);
-    return [!errs.length || errs.join(' | '), /Schedule/.test(now) && ms < 1000 || 'tab after ' + ms + ' ms: ' + now.slice(0, 80), /Waiting for budget/.test(held) || 'held: ' + held.slice(0, 200), calls.filter(c => c.p === '/api/dex').length - n <= 1 || 'keeps polling for a held task'];
+    const left = await page.locator('#dx [data-act="starter"]').count(), tabs = await page.locator('#dx [data-act="team:Schedule"]').count(); if (left || !tabs) return ['still on the welcome page: ' + (await pg.innerText()).slice(0, 120)];
+    slow = 2500; const t0 = Date.now(); await page.locator('#dx [data-act="team:Schedule"]').dispatchEvent('click'); await page.waitForFunction(() => /Loading|Schedule|กำลังโหลด|ตารางเวลา/.test((document.querySelector('#dx')?.shadowRoot || document).querySelector('#page h2')?.textContent || ''), null, { timeout: 2000 }).catch(() => {}); const ms = Date.now() - t0;
+    const now = await pg.innerText(); slow = 0; await page.waitForTimeout(2600); await page.locator('#dx [data-act="team:Tasks"]').dispatchEvent('click'); await page.waitForTimeout(400); const held = await pg.innerText(); const n = calls.filter(c => c.p === '/api/dex').length; await page.waitForTimeout(4200);
+    return [!errs.length || errs.join(' | '), /Schedule|ตารางเวลา/.test(now) && ms < 1000 || 'tab after ' + ms + ' ms: ' + now.slice(0, 80), /Waiting for budget|รองบ/.test(held) || 'held: ' + held.slice(0, 200), calls.filter(c => c.p === '/api/dex').length - n <= 1 || 'keeps polling for a held task'];
   }],
   ['bugs: OpenDex shows the team and the message box while the conversation is still on its way, and keeps what is typed meanwhile', async () => {
     const dx = (id, name, role) => ({ id, name, role, glyph: 'spark', color: '#b55031', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false });
     const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [dx(1, 'Lead', 'lead'), dx(2, 'Coder', 'repo')], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
     const { page, errs } = await open('/dex?id=2', { '/api/dex': D, '/api/dex/thread/2': { _wait: 3000, data: { msgs: [{ id: 1, dex_id: 2, who: 2, kind: 'report', body: 'The footer is fixed.', data: {}, at: Date.now() }], busy: false } } });
     page.setDefaultTimeout(6000); const pg = page.locator('#dx #page'), box = page.locator('#dx #compose textarea'); await box.waitFor({ timeout: 2000 }).catch(() => {}); if (!await box.count()) return ['an empty frame: ' + (await page.locator('#dx .app').innerText()).slice(0, 80)];
-    const early = await pg.innerText(), side = await page.locator('#dx aside').innerText(), title = await page.locator('#dx #title').innerText(); await box.fill('Check the header too'); await pg.getByText('The footer is fixed.').waitFor();
+    const early = await pg.innerText(), side = await page.locator('#dx aside').textContent(), title = await page.locator('#dx #title').innerText(); await box.fill('Check the header too'); await pg.getByText('The footer is fixed.').waitFor();
     return [!errs.length || errs.join(' | '), /Loading|กำลังโหลด/.test(early) || 'page: ' + early.slice(0, 80), /Lead[\s\S]*Coder/.test(side) || 'side: ' + side.slice(0, 120), /Coder/.test(title) || 'title: ' + title, await box.inputValue() === 'Check the header too' || 'typed text lost'];
   }],
   ['OpenDex writing: a chapter opens whole in the reader, the next one is one press, the notes can be edited and a file goes with the message', async () => {
@@ -881,11 +886,39 @@ const FLOWS = [
     const a = await until(/Thinking|กำลังคิด/); chars = 5200; const b = await until(/(Writing|กำลังเขียน).*5,200/), text = await page.locator('#dx #live').innerText(); stage = 'check'; const c = await until(/Checking the words|กำลังตรวจคำ/);
     return [!errs.length || errs.join(' | '), a, b, /The rain had stopped/.test(text) || 'text: ' + text, c];
   }],
-  ['effort slider: drag, tap a name and arrow keys pick a level, a swipe up over it does not; the chip, the saved choice and the message all follow', async () => {
+  // ---------- หน้าตา V1 ----------
+  ['V1 model panel: every part is on the screen of a phone from Chat and from Code; the effort dial follows drag, tap and arrow keys and goes out with the message', async () => {
+    const me = ME(0), out = []; me.models = [{ id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }, ...models];
+    const parts = page => page.evaluate(() => ['.v-ptop', '.v-hero', '.v-names', '.v-effort', '.v-makers', '[data-all]'].filter(s => { const e = document.querySelector('.v-open ' + s), r = e?.getBoundingClientRect(); return !r || r.height < 20 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; }));
+    for (const [url, btn] of [['/code', '#nPick'], ['/chat', '#eff']]) {
+      const { page, errs, calls } = await open(url, { '/api/me': me, '/api/projects': [] }); page.setDefaultTimeout(5000); await page.waitForTimeout(400); await page.click(btn); const dial = page.locator('.v-open .v-effort .dial'); await dial.waitFor(); await page.waitForTimeout(500);
+      const off = await parts(page); out.push(!off.length || `${url}: off the screen: ${off}`); if (url === '/code') { out.push(!errs.length || errs.join(' | ')); await page.close(); continue; }
+      const now = () => dial.getAttribute('aria-valuetext'), saved = () => page.evaluate(() => localStorage.getItem('effort')), start = await now(), r = await dial.boundingBox(), y = r.y + r.height / 2;
+      await page.mouse.move(r.x + r.width / 2, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(r.x + r.width / 2 + i * r.width / 12, y); await page.mouse.up(); const right = [await now(), await saved()];
+      const touch = await page.context().newCDPSession(page), at = (type, dy = 0) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: r.x + 20, y: y + dy }] });
+      await at('touchStart'); for (let i = 1; i <= 8; i++) await at('touchMove', -i * 12); await at('touchEnd'); const swiped = await now(); await at('touchStart'); await at('touchEnd'); await page.waitForTimeout(150); const tapped = await now();
+      await page.click('.v-marks [data-lv="medium"]'); const named = await now(); await dial.focus(); await page.keyboard.press('ArrowRight'); const key = [await now(), await saved()]; await page.keyboard.press('Home'); const none = await now(); await page.keyboard.press('End'); await page.keyboard.press('ArrowLeft'); const last = await now();
+      await page.keyboard.press('Escape'); await page.waitForTimeout(350); const shut = await page.locator('.v-open').count(), chip = (await page.locator('#eff').innerText()).trim(); await page.fill('#t', 'สวัสดี'); await page.keyboard.press('Enter'); await page.waitForTimeout(700); const body = JSON.parse(calls.find(c => c.p === '/api/chat')?.body || '{}');
+      out.push(!errs.length || errs.join(' | '), start === 'Medium' || 'starts at ' + start, String(right) === 'Max,max' || 'drag: ' + right, swiped === 'Max' || 'a swipe up changed it to ' + swiped, tapped === 'Instant' || 'tap: ' + tapped, named === 'Medium' || 'name: ' + named, String(key) === 'High,high' || 'arrow: ' + key,
+        none === 'Instant' && last === 'High' || `Home ${none}, End then left ${last}`, shut === 0 || 'the panel stays open', chip === 'High' || 'chip: ' + chip, body.effort === 'high' || 'sent: ' + body.effort); await page.close();
+    }
+    return out;
+  }],
+  ['the 5.0 look still opens Chat, Code, OpenDex, plans and home without errors (the way back from V1), and ?ui=1 returns', async () => {
+    const out = [];
+    for (const [url, sel] of [['/chat', '.cbox #model, .cbox .cb.pick'], ['/code', '#nt'], ['/dex', '#dx'], ['/plans', '.k4'], ['/', '.k-hero']]) {
+      const { page, errs } = await open(url, { init: V4, '/api/projects': [], '/api/settings/public': { search: true, opendex: 'all' }, '/api/dex': { allowed: true, max: 8, hops: 6, rules: [], dexes: [], connectors: [], sites: [], log: [], usage: {}, items: [], approvals: [], jobs: [], tasks: [] } }); await page.waitForTimeout(500);
+      const st = await page.evaluate(q => ({ v1: document.documentElement.classList.contains('v1'), el: !!document.querySelector(q), glass: document.querySelectorAll('.v-isle').length }), sel); out.push(!errs.length || url + ': ' + errs.join(' | '), !st.v1 && !st.glass || url + ' still shows V1', st.el || `${url}: ${sel} is missing`); await page.close();
+    }
+    const { page } = await open('/plans?ui=4'); await page.waitForTimeout(300); const four = await page.evaluate(() => [localStorage.getItem('ui'), document.documentElement.classList.contains('v1')]); await page.goto('http://t.test/plans?ui=1'); await page.waitForTimeout(400); const one = await page.evaluate(() => document.documentElement.classList.contains('v1'));
+    return [...out, four[0] === '4' && !four[1] || '?ui=4: ' + four, one || '?ui=1 does not come back'];
+  }],
+  ['effort slider (5.0 look): drag, tap a name and arrow keys pick a level, a swipe up over it does not; the chip, the saved choice and the message all follow', async () => {
     const me = ME(0); me.models = [{ id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }, { id: 4, name: 'Luna', provider: 'openai', multiplier: 1, vision: 1, effort: 'openai', effort_levels: 'low,medium,high,xhigh,max', cap_pct: 0 }, ...models];
-    const { page, errs, calls } = await open('/chat', { '/api/me': me }); page.setDefaultTimeout(5000);
+    const { page, errs, calls } = await open('/chat', { init: V4, '/api/me': me }); page.setDefaultTimeout(5000);
     const dial = page.locator('.efc .dial'), chip = async () => (await page.locator('#eff').innerText()).trim(), now = () => dial.getAttribute('aria-valuetext'), saved = () => page.evaluate(() => localStorage.getItem('effort'));
     const first = await chip(); await page.click('#eff'); await dial.waitFor(); const start = await now(), names = await page.locator('.efc-s button').allInnerTexts();
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect?.getComputedTiming().iterations !== Infinity).map(x => x.finished.catch(() => 0)))); // การ์ดเปิดนิ่งก่อนค่อยวัดตำแหน่ง เครื่องช้าจะได้ไม่ลากพลาด
     const r = await dial.boundingBox(), y = r.y + r.height / 2; await page.mouse.move(r.x + r.width / 2, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(r.x + r.width / 2 + i * r.width / 12, y); await page.mouse.up(); const right = [await now(), await saved(), await chip()];
     const touch = await page.context().newCDPSession(page), at = (type, dy = 0) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: r.x + 20, y: y + dy }] });
     await at('touchStart'); for (let i = 1; i <= 8; i++) await at('touchMove', -i * 12); await at('touchEnd'); const swiped = await now(); await at('touchStart'); await at('touchEnd'); await page.waitForTimeout(120); const tapped = await now();
@@ -896,9 +929,9 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), first === 'Medium' && start === 'Medium' || `starts at ${first} / ${start}`, names.length === 5 || 'levels: ' + names, String(right) === 'Max,max,Max' || 'drag: ' + right, swiped === 'Max' || 'a swipe up changed it to ' + swiped, tapped === 'Instant' || 'tap: ' + tapped,
       named === 'Medium' || 'name: ' + named, String(key) === 'High,high' || 'arrow: ' + key, last === 'High' || 'Home, End, left: ' + last, high > 200 && full > high && none === 0 || `lit dots: high ${high}, Max ${full}, Instant ${none}`, closed === 0 || 'the card stays open', body.effort === 'high' || 'sent: ' + body.effort];
   }],
-  ['effort slider: only the levels a model has; what was saved for another model moves to a level that exists and never above it', async () => {
+  ['effort slider (5.0 look): only the levels a model has; what was saved for another model moves to a level that exists and never above it', async () => {
     const list = [{ id: 4, name: 'Luna', effort: 'openai', effort_levels: 'low,medium,high,xhigh,max' }, { id: 5, name: 'Neon', effort: 'openai' }, { id: 6, name: 'Carbon', effort: 'openai', effort_levels: 'low,medium,high' }, { id: 7, name: 'Two', effort: 'anthropic', effort_levels: 'low,high' }, { id: 8, name: 'Plain', effort: 'none' }].map(m => ({ provider: 'openai', multiplier: 1, vision: 1, cap_pct: 0, ...m })), out = [];
-    const see = async (saved, model) => { const me = ME(0); me.models = list; const { page, errs } = await open('/chat', { '/api/me': me, init: `try { localStorage.setItem('effort', ${JSON.stringify(saved)}); localStorage.setItem('model', '${list.find(m => m.name === model).id}'); } catch {}` }); page.setDefaultTimeout(5000);
+    const see = async (saved, model) => { const me = ME(0); me.models = list; const { page, errs } = await open('/chat', { '/api/me': me, init: `try { localStorage.setItem('ui', '4'); localStorage.setItem('effort', ${JSON.stringify(saved)}); localStorage.setItem('model', '${list.find(m => m.name === model).id}'); } catch {}` }); page.setDefaultTimeout(5000);
       const shown = await page.locator('#eff').isVisible(); let v = '', n = []; if (shown) { v = (await page.locator('#eff').innerText()).trim(); await page.click('#eff'); await page.locator('.efc .dial').waitFor(); n = await page.$$eval('.efc-s [data-ef]', b => b.map(x => x.dataset.ef)); } out.push(errs.join(' | ')); await page.close(); return `${v}: ${n}`; };
     const [a, b, c, d, e] = [await see('max', 'Luna'), await see('', 'Neon'), await see('max', 'Carbon'), await see('medium', 'Two'), await see('high', 'Plain')];
     return [!out.join('') || out.join(' | '), a === 'Extra High: low,medium,high,xhigh' || a, b === 'Low: low,medium,high,xhigh' || b, c === 'Medium: low,medium,high' || c, /^(Low|High): low,high$/.test(d) || d, e === ': ' || 'a model without levels shows ' + e];
@@ -909,8 +942,8 @@ const FLOWS = [
       const { page, errs } = await open('/chat', { '/api/settings/public': { search: true, opendex: 'all' }, '/api/dex': { allowed: true, max: 8, hops: 6, rules: [], dexes: [], connectors: [], sites: [], log: [], usage: {}, items: [], approvals: [], jobs: [], tasks: [] }, init: `try { localStorage.setItem('theme', '${theme}'); } catch {}` }); page.setDefaultTimeout(5000);
       const accent = q => page.evaluate(q => getComputedStyle(document.querySelector(q)).getPropertyValue('--accent').trim(), q), before = await accent('body');
       await page.evaluate(() => settingsSheet('look')); await page.click('[data-ac="blue"]'); const got = [await accent('body')];
-      for (const [url, q] of [['/plans', '.k4'], ['/dex', '#dx']]) { await page.goto('http://t.test' + url); await page.waitForSelector(q); got.push(await accent(q)); }
-      out.push(!errs.length || errs.join(' | '), before !== want[theme] || 'the default is already blue', got.every(x => x === want[theme]) || theme + ': ' + got); await page.close();
+      for (const [url, q] of [['/plans', '.wrap'], ['/dex', '#dx']]) { await page.goto('http://t.test' + url); await page.waitForSelector(q); got.push(await accent(q)); }
+      out.push(!errs.length || errs.join(' | '), before !== want[theme] || 'the default is already blue', got.every(x => x.includes(want[theme])) || theme + ': ' + got); await page.close();
     }
     return out;
   }],
@@ -918,8 +951,8 @@ const FLOWS = [
     const { page, errs } = await open('/chat'); page.setDefaultTimeout(5000); const seen = (q = '.empty-pet') => page.locator(q).isVisible(), before = await seen();
     const drawn = await page.evaluate(() => { const c = document.querySelector('.empty-pet'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; });
     const flip = async v => { await page.evaluate(() => settingsSheet('look')); await page.click(`[data-seg="pet"] [data-v="${v}"]`); await page.keyboard.press('Escape'); await page.waitForTimeout(350); };
-    await flip('0'); const off = await seen(), hello = await page.locator('.empty .stat').isVisible(); await page.reload(); await page.waitForTimeout(800); const still = await seen(); await page.goto('http://t.test/404'); await page.waitForTimeout(700); const lost = await seen('.nf-pet'), text = await page.locator('#app').innerText(); await page.goto('http://t.test/chat'); await page.waitForTimeout(800); await flip(''); const back = await seen();
-    return [!errs.length || errs.join(' | '), before || 'no mascot on a new chat', drawn > 500 || 'an empty picture: ' + drawn, !off && !still && !lost || `still there: after the switch ${off}, after a reload ${still}, not found ${lost}`, hello || 'the greeting went away with it', /404/.test(text) || 'not found page: ' + text.slice(0, 80), back || 'does not come back'];
+    await flip('0'); const off = await seen(), hello = await page.locator('.empty .stat').isVisible(); await page.reload(); await page.waitForTimeout(800); const still = await seen(); await page.goto('http://t.test/404'); await page.waitForTimeout(700); const lost = await seen('#nfc'), text = await page.locator('#app').innerText(); await page.goto('http://t.test/chat'); await page.waitForTimeout(800); await flip(''); const back = await seen();
+    return [!errs.length || errs.join(' | '), before || 'no mascot on a new chat', drawn > 500 || 'an empty picture: ' + drawn, !off && !still && !lost || `still there: after the switch ${off}, after a reload ${still}, not found ${lost}`, hello || 'the greeting went away with it', /ไม่พบหน้านี้/.test(text) || 'not found page: ' + text.slice(0, 80), back || 'does not come back'];
   }],
   ['OpenDex: faces show what each Dex is doing, old Dexes get a new face, and the picked face and colour are saved', async () => {
     const now = Date.now(), dx = (id, name, role, glyph, color, o = {}) => ({ id, name, role, glyph, color, goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false, ...o });
@@ -936,9 +969,19 @@ const FLOWS = [
     const d = { id: 1, name: 'Coder', role: 'repo', glyph: 'robot', color: '#58b7ff', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false }, order = [];
     const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [d], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
     const { page, errs } = await open('/dex?id=1', { '/api/settings/public': { search: true, opendex: 'all' }, '/api/dex': { _wait: 2500, data: D }, '/api/dex/thread/1': { msgs: [{ id: 1, dex_id: 1, who: 1, kind: 'report', body: 'Ready.', data: {}, at: Date.now() }], busy: false }, '/api/dex/1/run': q => { order.push([JSON.parse(q.postData()).text, Date.now()]); return { _wait: 900, data: { ok: true, task_id: 30 + order.length, status: 'queued' } }; } }); page.setDefaultTimeout(6000); const sr = s => page.locator('#dx ' + s);
-    const early = await page.evaluate(() => { const s = document.querySelector('#dx')?.shadowRoot; return { skel: !!s?.querySelector('#page .skel, #page [role=status]'), name: /OpenDex/.test(s?.querySelector('#title')?.textContent || ''), welcome: !!s?.querySelector('[data-act="starter"]') }; });
+    const early = await page.evaluate(() => { const s = document.querySelector('#dx')?.shadowRoot; return { skel: !!s?.querySelector('#page .skel, #page [role=status]'), name: !!s?.querySelector('header [data-act="drawer"]'), welcome: !!s?.querySelector('[data-act="starter"]') }; });
     const box = sr('#compose textarea'); await box.waitFor(); await box.fill('one'); await box.press('Enter'); await page.waitForTimeout(150); await box.fill('two'); await box.press('Enter'); await page.waitForTimeout(200); const held = order.length; await page.waitForTimeout(2300);
     return [!errs.length || errs.join(' | '), early.skel && early.name && !early.welcome || 'first look: ' + JSON.stringify(early), held === 1 || 'sent at once: ' + held, String(order.map(x => x[0])) === 'one,two' || 'sent: ' + order.map(x => x[0]), await box.inputValue() === '' || 'left in the box: ' + await box.inputValue()];
+  }],
+  ['OpenDex: on a device that opened it before, the frame is there before the account answers, and the page goes on in the same frame', async () => {
+    const d = { id: 1, name: 'Coder', role: 'repo', glyph: 'robot', color: '#58b7ff', goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready', self: false };
+    const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [d], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] }, base = { '/api/settings/public': { search: true, opendex: 'all' }, '/api/dex': D, '/api/dex/thread/1': { msgs: [], busy: false } };
+    const look = page => page.evaluate(() => { const h = document.querySelector('#dx'), s = h?.shadowRoot; if (h && !window.__first) window.__first = h; return { frame: !!s?.querySelector('main header'), load: !!s?.querySelector('#page [role=status]'), name: /Coder/.test(s?.querySelector('aside')?.textContent || ''), same: h === window.__first, kept: localStorage.getItem('dexok') }; });
+    const slow = { ...base, '/api/me': { _wait: 1800, data: API(0, 1)['/api/me'] } }, seen = () => { try { localStorage.setItem('li', '1'); localStorage.setItem('dexok', '1'); } catch { /* */ } };
+    const a = await open('/dex?id=1', { ...slow, init: () => { try { localStorage.setItem('li', '1'); } catch { /* */ } } }), first = await look(a.page); await a.page.waitForTimeout(1700); const later = await look(a.page); // เครื่องใหม่: รอบัญชีก่อน แล้วจำไว้
+    const b = await open('/dex?id=1', { ...slow, init: seen }), early = await look(b.page); await b.page.waitForTimeout(1700); const done = await look(b.page);
+    const c = await open('/dex', { ...base, '/api/settings/public': { search: true, opendex: '' }, '/api/dex': { allowed: false, paid: true }, init: seen }), shut = await c.page.evaluate(() => [/OpenDex is your AI team/.test(document.querySelector('#dx').shadowRoot.textContent), localStorage.getItem('dexok')]); // เลิกใช้ได้แล้ว = หน้าแนะนำ และไม่วาดกรอบก่อนอีก
+    return [![...a.errs, ...b.errs, ...c.errs].length || [...a.errs, ...b.errs, ...c.errs].join(' | '), !first.frame && later.name && later.kept === '1' || 'new device: ' + JSON.stringify([first, later]), early.frame && early.load && !early.name || 'early: ' + JSON.stringify(early), done.name && done.same && !done.load || 'after: ' + JSON.stringify(done), shut[0] && shut[1] === null || 'not allowed: ' + JSON.stringify(shut)];
   }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');

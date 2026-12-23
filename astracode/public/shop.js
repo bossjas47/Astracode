@@ -113,12 +113,13 @@ function plansGuest(plans) {
   };
   draw();
 }
+const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
 async function plansPage() {
-  await k4Need();
+  await Promise.all([k4Need(), UI1 && v1Need()]);
   const plans = await api('/plans');
   const hasYear = plans.some(p => p.price_year > 0);
   if (!me && (qs().get('plan') || qs().get('topup'))) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
-  if (!me) return plansGuest(plans);
+  if (!me) return UI1 && window.V1P ? V1P.guest(plans) : plansGuest(plans);
   const [pays, tp] = await Promise.all([api('/pay'), api('/token-packs').catch(() => null)]); // tp = แพ็กเหมา Token
   const hasTeam = plans.some(x => x.seats > 1), wantPlan = +qs().get('plan') || null;
   const renewSub = me.subs?.find(x => x.id === +qs().get('sub') && x.plan_id === wantPlan) || null; // หลายแพลน: ต่ออายุใบนี้ (ไม่ใช่ซื้อใบใหม่)
@@ -157,27 +158,31 @@ async function plansPage() {
   const draw = () => {
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
     if (tab === 'plan' && p) { // หน้าจ่ายเงินของแพลนที่เลือก (ตาม design/mockups/kyber-4/checkout.html) · id ของฟอร์มและปุ่มคงเดิม
-      const renew = renewSub && renewSub.plan_id === p.id, len = period === 'year' ? '1 year' : (p.days || 30) === 30 ? '1 month' : (p.days || 30) + ' days';
-      page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b k4c"><a class="k4c-back" href="/plans" data-back>${k4i('arrow', 'icon flip')}Plans and top-up</a>
-        <h1>${renew ? 'Renew' : 'Pay for'} <em>${esc(p.name)}</em></h1>
-        <ol class="k4c-steps" aria-label="Payment steps"><li aria-current="step"><span>1</span>Transfer</li><li><span>2</span>Upload slip</li><li><span>3</span>Done</li></ol>
+      const renew = renewSub && renewSub.plan_id === p.id, P = (th, en) => UI1 ? L4(th, en) : en, len = period === 'year' ? P('1 ปี', '1 year') : (p.days || 30) === 30 ? P('1 เดือน', '1 month') : (p.days || 30) + P(' วัน', ' days'); // P: หน้าตาเดิมเป็นอังกฤษล้วน V1 มีสองภาษา
+      page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b k4c"><a class="k4c-back" href="/plans" data-back>${UI1 ? V1.icon('left', 18) : k4i('arrow', 'icon flip')}${P('แพลนและเติมเงิน', 'Plans and top-up')}</a>
+        <h1>${renew ? P('ต่ออายุ', 'Renew') : P('ชำระค่า', 'Pay for')} <em>${esc(p.name)}</em></h1>
+        <ol class="k4c-steps" aria-label="${P('ขั้นตอนชำระเงิน', 'Payment steps')}"><li aria-current="step"><span>1</span>${P('โอน', 'Transfer')}</li><li><span>2</span>${P('ส่งสลิป', 'Upload slip')}</li><li><span>3</span>${P('เสร็จ', 'Done')}</li></ol>
         <div class="k4c-grid" id="pay"><div class="k4c-main">${total > 0 ? `
-          ${me.balance >= total ? `<section class="k4c-card k4c-wal"><div><h2>Pay with Wallet</h2><p>Balance ฿${baht(me.balance)}. The plan starts right away.</p></div><button class="k-btn primary" id="wpay">Pay ฿${baht(total)} with Wallet</button></section>` : ''}
-          <section class="k4c-card"><h2><span class="num">1</span>Scan and transfer</h2><div class="k4c-scan"><div class="k4-qr">${qr(total)}</div>
-            <div class="k4c-info"><p class="exact"><span>Transfer exactly</span><b>฿${baht(total)}</b><button type="button" class="k4c-copy" data-cp="${total}">Copy</button></p>
-            <p class="rule"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg>The amount must match to the baht. Scan with any Thai banking app.</p></div></div></section>
-          <section class="k4c-card"><h2><span class="num">2</span>Upload your slip</h2>${slipForm('Send slip')}<ul class="k4c-rules"><li>Upload within 15 minutes of the transfer.</li><li>Each slip works once.</li></ul></section>`
-          : `<section class="k4c-card"><h2>Nothing to pay</h2><p>Your coupon covers this plan.</p><button class="k-btn primary" id="free">Activate free plan with coupon</button></section>`}</div>
-          <aside class="k4c-card k4c-order"><h2>Order</h2>
+          ${me.balance >= total ? `<section class="k4c-card k4c-wal"><div><h2>${P('จ่ายด้วย Wallet', 'Pay with Wallet')}</h2><p>${P(`มี ฿${baht(me.balance)} แพลนเริ่มใช้ได้ทันที`, `Balance ฿${baht(me.balance)}. The plan starts right away.`)}</p></div><button class="k-btn primary" id="wpay">${P(`จ่าย ฿${baht(total)} ด้วย Wallet`, `Pay ฿${baht(total)} with Wallet`)}</button></section>` : ''}
+          <section class="k4c-card"><h2><span class="num">1</span>${P('สแกนแล้วโอน', 'Scan and transfer')}</h2><div class="k4c-scan"><div class="k4-qr">${qr(total)}</div>
+            <div class="k4c-info"><p class="exact"><span>${P('โอนยอดนี้พอดี', 'Transfer exactly')}</span><b>฿${baht(total)}</b><button type="button" class="k4c-copy" data-cp="${total}">${P('คัดลอก', 'Copy')}</button></p>
+            <p class="rule"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg>${P('ยอดต้องตรงทุกบาท สแกนได้จากแอปธนาคารไทยทุกแอป', 'The amount must match to the baht. Scan with any Thai banking app.')}</p></div></div></section>
+          <section class="k4c-card"><h2><span class="num">2</span>${P('ส่งสลิป', 'Upload your slip')}</h2>${slipForm(P('ส่งสลิป', 'Send slip'))}<ul class="k4c-rules"><li>${P('ส่งภายใน 15 นาทีหลังโอน', 'Upload within 15 minutes of the transfer.')}</li><li>${P('สลิปหนึ่งใบใช้ได้ครั้งเดียว', 'Each slip works once.')}</li></ul></section>`
+          : `<section class="k4c-card"><h2>${P('ไม่ต้องจ่าย', 'Nothing to pay')}</h2><p>${P('โค้ดของคุณครอบคลุมแพลนนี้แล้ว', 'Your coupon covers this plan.')}</p><button class="k-btn primary" id="free">${P('เปิดใช้แพลนด้วยโค้ด', 'Activate free plan with coupon')}</button></section>`}</div>
+          <aside class="k4c-card k4c-order"><h2>${P('รายการ', 'Order')}</h2>
             ${renew ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : ''}
-            <dl><div><dt>${esc(p.name)}</dt><dd>${len}</dd></div><div><dt>Price</dt><dd>${fmtPlanPrice(priceOf(p))}</dd></div>${coupon?.discount ? `<div><dt>Coupon ${esc(coupon.code)}</dt><dd>−${fmtPlanPrice(coupon.discount)}</dd></div>` : ''}<div class="tot"><dt>Total</dt><dd class="price">${fmtPlanPrice(total)}</dd></div></dl>
-            ${getCur() === 'USD' && total > 0 ? `<p class="k4c-fine">You pay in baht. PromptPay transfer amount: ฿${baht(total)}</p>` : ''}
+            <dl><div><dt>${esc(p.name)}</dt><dd>${len}</dd></div><div><dt>${P('ราคา', 'Price')}</dt><dd>${fmtPlanPrice(priceOf(p))}</dd></div>${coupon?.discount ? `<div><dt>${P('โค้ด', 'Coupon')} ${esc(coupon.code)}</dt><dd>−${fmtPlanPrice(coupon.discount)}</dd></div>` : ''}<div class="tot"><dt>${P('รวม', 'Total')}</dt><dd class="price">${fmtPlanPrice(total)}</dd></div></dl>
+            ${getCur() === 'USD' && total > 0 ? `<p class="k4c-fine">${P(`จ่ายเป็นเงินบาท ยอดโอน PromptPay: ฿${baht(total)}`, `You pay in baht. PromptPay transfer amount: ฿${baht(total)}`)}</p>` : ''}
             ${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
-            <form id="cf" class="k4c-coupon"><input name="code" placeholder="Coupon code" aria-label="Coupon code" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">Apply</button></form>
+            <form id="cf" class="k4c-coupon"><input name="code" placeholder="${P('โค้ดส่วนลด', 'Coupon code')}" aria-label="${P('โค้ดส่วนลด', 'Coupon code')}" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">${P('ใช้โค้ด', 'Apply')}</button></form>
             <div class="err" id="ce"></div>${curSegHTML()}</aside></div>
         ${footer()}</div>`);
       app.querySelector('[data-back]').onclick = e => { e.preventDefault(); sel = null; coupon = null; draw(); scrollTo(0, 0); };
-    } else
+    } else if (UI1 && window.V1P) page(appNav('/plans') + V1P.shop({ plans, tab, aud, period, setPer: v => { period = v; coupon = null; draw(); }, hasTeam, hasTry: plans.some(isTrial), hasYear, packs: tab === 'packs' ? packsHTML() : '', hasPacks: tp?.packs?.length || tp?.mine?.length, amt0, full,
+      over: me.plan?.paid && tab === 'topup' ? `<label class="sw-row v-over"${full ? ' data-full' : ''}><span class="sw"><input type="checkbox" id="tpov" ${me.wallet_overflow ? 'checked' : ''}><span></span></span><span><b>${L4('ใช้ Wallet ต่อเมื่อลิมิตแพลนเต็ม', 'Keep going on Wallet when the plan is full')}</b><small>${full ? L4('ลิมิตเต็มอยู่ตอนนี้ เปิดแล้วใช้ต่อได้ทันที', 'Your plan is full now. Turn this on to keep going right away.') : L4('คิดตามราคาจริงต่อ token ปิดได้ทุกเมื่อ', 'Billed per token. Turn it off any time.')}</small></span></label>` : '',
+      pay: tab === 'topup' ? `<div id="tq" class="k4-qr">${qr(amt0)}</div>${slipForm(L4('ส่งสลิปเติมเงิน', 'Send slip'))}` : '', cmp: cmpTable(plans.filter(x => aud === 'team' ? x.seats > 1 : x.seats <= 1)),
+      hist: pays.length ? `<section class="v-hist"><h2>${L4('ประวัติการชำระ', 'Payments')}</h2><div class="tw"><table class="tbl"><tr><th>${L4('วันที่', 'Date')}</th><th>${L4('รายการ', 'Item')}</th><th>${L4('ยอด', 'Amount')}</th><th>${L4('สถานะ', 'Status')}</th><th></th></tr>${pays.map(x => `<tr><td>${when(x.created_at)}</td><td>${x.kind === 'topup' ? L4('เติม Wallet', 'Wallet top-up') : x.kind === 'pack' ? esc(x.plan_name || 'Token pack') : esc(x.plan_name) + (x.period === 'year' ? L4(' (รายปี)', ' (yearly)') : '')}</td><td>฿${baht(x.amount)}</td><td>${PAY_STATUS[x.status] || esc(x.status)}</td><td>${x.status === 'approved' ? `<a href="/receipt?id=${x.id}">${L4('ใบเสร็จ', 'Receipt')}</a>` : x.status === 'rejected' && x.created_at > Date.now() - 30 * 864e5 ? (x.review ? `<span class="warn">${L4('รอแอดมินตรวจ', 'Being checked')}</span>` : `<button type="button" class="btn out sm" data-rv="${x.id}">${L4('ขอให้แอดมินตรวจ', 'Ask for a check')}</button>`) : ''}</td></tr>`).join('')}</table></div></section>` : '' }));
+    else
     page(appNav('/plans') + `<div class="wrap k4-shop k4m k4s k4b"><section class="shop-hero"><h1>Plans and top-up</h1>
       <dl class="k4b-sum"><div><dt>Current plan</dt><dd>${esc(me.plan.name)}</dd>${me.plan.expires ? `<p>Expires ${when(me.plan.expires)}</p>` : ''}</div>
         ${me.usage ? `<div><dt>Limit used</dt><dd>${Math.round(+me.usage.pctWeek || 0)}%</dd><div class="meter" role="img" aria-label="${Math.round(+me.usage.pctWeek || 0)} percent of the monthly limit used"><i style="width:${Math.min(100, Math.max(0, +me.usage.pctWeek || 0))}%"></i></div>${me.usage.resetWeek ? `<p>Resets ${when(me.usage.resetWeek)}</p>` : ''}</div>` : ''}
@@ -207,7 +212,7 @@ async function plansPage() {
       ${footer()}</div>`);
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
     app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); draw(); });
-    app.querySelectorAll('[data-aud]').forEach(b => b.onclick = () => { aud = b.dataset.aud; sel = null; coupon = null; draw(); });
+    app.querySelectorAll('[data-aud]').forEach(b => b.onclick = () => { aud = b.dataset.aud; if (aud === 'try') period = 'month'; sel = null; coupon = null; draw(); });
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { period = b.dataset.per; coupon = null; if (sel && !plans.find(x => x.id === sel)?.price_year && period === 'year') sel = null; draw(); });
     app.querySelectorAll('[data-plan]').forEach(t => t.onclick = () => { sel = +t.dataset.plan; coupon = null; draw(); scrollTo(0, 0); });
     $('#cf')?.addEventListener('submit', async e => {
@@ -249,6 +254,7 @@ async function plansPage() {
       if (tab === 'topup') { fd.append('kind', 'topup'); fd.append('amount', Math.round(+amt.value || 0)); }
       submit(fd, e.submitter, $('#e'));
     });
+    if (UI1) window.V1P?.shopBind();
   };
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
@@ -260,11 +266,11 @@ async function plansPage() {
 // ---------- หน้าราคาต่อ token · Kyber 4.0 (ตามดีไซน์ design/mockups/kyber-4/pricing.html · ตั้งค่าในหลังบ้าน → โมเดล / ตั้งค่า) ----------
 // ตารางราคาทุกโมเดล (ราคาเราคู่ราคาทางการที่ขีดฆ่า) + ผลงานจริงของโมเดล (SHOWCASE ใน app.js) + เครื่องคิดเงิน · ราคาทั้งหมดมาจาก /api/pricing
 async function pricing() {
-  await k4Need();
+  await Promise.all([k4Need(), UI1 && v1Need()]); const V = UI1 && window.V1P;
   const [d, lb] = await Promise.all([api('/pricing'), api('/leaderboard').catch(() => [])]);
   const L = L4;
-  let per = 'M', famOn = '', query = '', all = false; try { per = localStorage.getItem('per') || 'M'; } catch { /* ไม่มีที่เก็บ */ }
-  const unit = () => per === 'M' ? L('ต่อ 1M token', 'per 1M tokens') : L('ต่อ 1K token', 'per 1K tokens'), f = v => money(toCur(per === 'M' ? v : v / 1000));
+  let per = 'M', famOn = '', query = '', all = false; try { per = localStorage.getItem('per') || (V ? 'Q' : 'M'); if (per === 'Q' && !V) per = 'M'; } catch { /* ไม่มีที่เก็บ */ }
+  const unit = () => per === 'Q' ? L('ต่อหนึ่งคำถาม', 'of one question') : per === 'M' ? L('ต่อ 1M token', 'per 1M tokens') : L('ต่อ 1K token', 'per 1K tokens'), f = v => money(toCur(per === 'K' ? v / 1000 : v));
   const planName = id => d.plans.find(p => p.id === id)?.name;
   const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: '2-digit' });
   const period = p => L('โปรโมชั่น', 'Promotion') + (p.start && p.end ? ` ${day(p.start)} – ${day(p.end)}` : p.end ? L(' ถึง ', ' until ') + day(p.end) : p.start ? L(' ตั้งแต่ ', ' from ') + day(p.start) : '');
@@ -290,10 +296,11 @@ async function pricing() {
       <tr class="k4-mdet" id="${id}" hidden><td colspan="6"><div>${m.promo ? `<p class="k4-promo">${period(m.promo)} · ${L('ราคาปกติ', 'normally')} ${m.req ? '' : `Input ${curSign()}${f(m.promo.in)} · Output ${curSign()}${f(m.promo.out)}`}</p>` : ''}
         <p>${tags(m)}</p><p>${L('อยู่ในแพลน', 'In plans')}: ${inPlans(m)}</p><p>${msgLine(m)}${m.req ? '' : ` <small>${L('(ถาม+ประวัติ ~2,000 token · ตอบ ~500 token)', '(question and history ~2,000 tokens · answer ~500 tokens)')}</small>`}</p>
         <p class="k4-live"><span data-stl="${esc(m.name)}"></span></p>${tryBtn(m, 'secondary small', 'Try it')}</div></td></tr>`; };
+  const rowQ = m => row(m).replace(/<\/th>[\s\S]*?<\/tr>/, () => '</th>' + V.qCells(m) + '</tr>').replace('colspan="6"', 'colspan="4"');
   const PREVIEW = 8;
   const rows = () => {
     const q = query.toLowerCase().trim(), hit = d.models.filter(m => (!famOn || fam(m.name) === famOn) && m.name.toLowerCase().includes(q)), pv = !famOn && !q, vis = pv && !all ? hit.slice(0, PREVIEW) : hit;
-    $('#k4Rows').innerHTML = vis.map(row).join(''); $('.token-prices').hidden = !hit.length; $('#k4Empty').hidden = !!hit.length; $('#k4Clear').hidden = !query;
+    $('#k4Rows').innerHTML = vis.map(per === 'Q' ? rowQ : row).join(''); $('.token-prices').hidden = !hit.length; $('#k4Empty').hidden = !!hit.length; $('#k4Clear').hidden = !query;
     $('#results-count').textContent = (vis.length === hit.length ? hit.length : L(`${vis.length} จาก ${hit.length}`, `${vis.length} of ${hit.length}`)) + L(' โมเดล', hit.length === 1 ? ' model' : ' models');
     const mo = $('#k4MoreM'); mo.hidden = !pv || hit.length <= PREVIEW; mo.setAttribute('aria-expanded', String(all)); mo.querySelector('span').textContent = all ? 'Show fewer models' : `Show all ${d.models.length} models`;
     app.querySelectorAll('.k4-mx').forEach(b => b.onclick = () => { const t = $('#' + b.getAttribute('aria-controls')), on = t.hidden; t.hidden = !on; b.setAttribute('aria-expanded', String(on)); });
@@ -321,17 +328,17 @@ async function pricing() {
   const seg = (k, opts, lab) => `<div class="currency${k === 'per' ? ' unit' : ''}" role="group" aria-label="${lab}">${opts.map(([v, t]) => `<button type="button" data-${k}="${v}" aria-pressed="${(k === 'per' ? per : famOn) === v}">${t}</button>`).join('')}</div>`;
   const draw = () => {
     page(`<div class="k4 k4-page k4-pricing">${k4Head({ here: '/pricing' })}<main id="k4Main">
-      <section class="bay" aria-labelledby="k4PrH">${k4Art('panorama')}${k4Art('bay')}<div class="bay-copy">
+      ${V ? V.priceHead(d.models.length) : `<section class="bay" aria-labelledby="k4PrH">${k4Art('panorama')}${k4Art('bay')}<div class="bay-copy">
         <h1 id="k4PrH">${L('ราคาต่อ <em>token</em>', 'Price per <em>token</em>')}</h1><p>${L(`${d.models.length} โมเดล ในบัญชีเดียว API key เดียว · จ่ายเป็นบาทผ่าน PromptPay`, `${d.models.length} models on one account and one API key. Billed in baht with PromptPay.`)}</p>
-        <a class="k-btn small secondary" href="/plans">See monthly plans ${k4i('arrow')}</a></div></section>
+        <a class="k-btn small secondary" href="/plans">See monthly plans ${k4i('arrow')}</a></div></section>`}
       <section class="rates k-wrap section" id="models" aria-labelledby="k4RatesH">
         <div class="section-head"><div><h2 id="k4RatesH">${L('จ่ายตาม token', 'Pay per token')}</h2><p class="subline">${L('ใช้ผ่าน Wallet หรือ API ก็ได้ Kyber รองรับ API ทั้งแบบ OpenAI และ Anthropic', 'Use your Wallet or the API. Kyber supports both OpenAI and Anthropic API formats.')}</p></div>
           <a class="k-btn secondary" href="/developers">Get an API key ${k4i('up-right')}</a></div>
-        <div class="filters" id="k4Filters"><div class="providers-filter" role="group" aria-label="${L('กรองตามค่าย', 'Filter by provider')}"><button type="button" data-fam="" aria-pressed="${!famOn}">All</button>${fams.map(k => `<button type="button" data-fam="${k}" aria-pressed="${famOn === k}">${k === 'Other' ? '' : k4Logo(k)}${k}</button>`).join('')}</div>
-          <div class="search-box">${k4i('search')}<input type="search" id="k4Search" placeholder="Search models" aria-label="Search models" spellcheck="false" autocomplete="off" value="${esc(query)}"><button type="button" class="k-icon-btn" aria-label="Clear search" id="k4Clear" hidden>${k4i('close')}</button></div></div>
+        <div class="filters" id="k4Filters"><div class="providers-filter" role="group" aria-label="${L('กรองตามค่าย', 'Filter by provider')}"><button type="button" data-fam="" aria-pressed="${!famOn}">${UI1 ? L('ทั้งหมด', 'All') : 'All'}</button>${fams.map(k => `<button type="button" data-fam="${k}" aria-pressed="${famOn === k}">${k === 'Other' ? '' : k4Logo(k)}${k}</button>`).join('')}</div>
+          <div class="search-box">${k4i('search')}<input type="search" id="k4Search" placeholder="${UI1 ? L('ค้นหาโมเดล', 'Search models') : 'Search models'}" aria-label="${UI1 ? L('ค้นหาโมเดล', 'Search models') : 'Search models'}" spellcheck="false" autocomplete="off" value="${esc(query)}"><button type="button" class="k-icon-btn" aria-label="Clear search" id="k4Clear" hidden>${k4i('close')}</button></div></div>
         <div class="quotes"><div class="table-options"><div class="k-legend"><strong>${L(`ราคา${unit()}`, `Price ${unit()}`)}</strong><span>Kyber &nbsp; <s>${L('ราคาทางการ', 'Official price')}</s></span></div>
-          <div class="display-options">${seg('per', [['M', '1M'], ['K', '1K']], L('หน่วย', 'Token unit'))}${k4Cur()}</div></div>
-          <table class="token-prices${per === 'K' ? ' precise' : ''}"><caption class="sr-only">${L('ราคา Kyber เทียบราคาทางการ', 'Kyber rates and official prices')}</caption><thead><tr><th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">Input</th><th scope="col">Cache read</th><th scope="col">Cache write</th><th scope="col">Output</th><th scope="col">${L('ประหยัด', 'Savings')}</th></tr></thead><tbody id="k4Rows"></tbody></table></div>
+          <div class="display-options">${seg('per', V ? [['Q', L('ต่อคำถาม', 'Per question')], ['M', L('ต่อ 1M token', 'Per 1M tokens')]] : [['M', '1M'], ['K', '1K']], L('หน่วย', 'Token unit'))}${k4Cur()}</div></div>
+          <table class="token-prices${per === 'K' ? ' precise' : per === 'Q' ? ' perq' : ''}"><caption class="sr-only">${L('ราคา Kyber เทียบราคาทางการ', 'Kyber rates and official prices')}</caption><thead><tr>${per === 'Q' ? `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col"><span class="sr-only">${L('ขนาด', 'Size')}</span></th><th scope="col">${L('ต่อคำถาม', 'Per question')}</th><th scope="col">${L('ต่อเดือน', 'Per month')}</th>` : `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">Input</th><th scope="col">Cache read</th><th scope="col">Cache write</th><th scope="col">Output</th><th scope="col">${L('ประหยัด', 'Savings')}</th>`}</tr></thead><tbody id="k4Rows"></tbody></table></div>
         <div id="k4Empty" hidden><p>${L('ไม่มีโมเดลที่ตรงกับตัวกรอง', 'No models match these filters.')}</p><button type="button" class="text-btn" id="k4Reset">Clear filters ${k4i('close')}</button></div>
         <div class="results"><p id="results-count" role="status"></p><button type="button" class="text-btn" id="k4MoreM" aria-controls="k4Rows" aria-expanded="false"><span></span>${k4i('chevron')}</button></div>
         <p class="rate" id="price-note">${L(`คิดเงินเป็นบาท ราคาดอลลาร์ใช้อัตรา $1 = ฿${usdRate()} · ตัวเลขที่ขีดฆ่าคือราคาทางการ · โมเดลที่แพงกว่าใช้ลิมิตแพลนเร็วกว่า · แตะชื่อโมเดลเพื่อดูรายละเอียด`, `Billed in baht. USD prices use $1 = ฿${usdRate()}. The struck-through figure is the official price. Pricier models use your plan limit faster. Tap a model for details.`)}</p>
@@ -349,7 +356,7 @@ async function pricing() {
       ${lb.length ? `<section class="section k-wrap k4-two" id="rank" aria-labelledby="k4RankH"><div><h2 id="k4RankH">${L('ความพอใจจากผู้ใช้จริง', 'What users rate highest')}</h2><p class="subline">${L('จากการกดถูกใจ/ไม่ถูกใจใต้คำตอบ 90 วันล่าสุด (โมเดลที่มีอย่างน้อย 5 คะแนน)', 'From thumbs up and down under answers in the last 90 days (models with at least 5 votes).')}</p></div>
         <div class="k4-tw"><table class="k4-cmp k4-lb"><thead><tr><th scope="col">#</th><th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">${L('พอใจ', 'Satisfied')}</th><th scope="col">${L('คะแนน', 'Votes')}</th></tr></thead><tbody>${lb.map((x, i) => `<tr><td>${i + 1}</td><th scope="row">${esc(x.name)}</th><td>${x.pct}%</td><td>${num(x.votes)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
       ${k4Closing(false)}</main>${k4Foot()}</div>`);
-    k4Bind(); rows();
+    k4Bind(); rows(); if (V && per === 'Q') { $('.k4-page').insertAdjacentHTML('beforeend', V.priceDock()); V.priceBind(rows); }
     const se = $('#k4Search'); se.oninput = () => { query = se.value; rows(); };
     $('#k4Clear').onclick = () => { query = ''; se.value = ''; rows(); se.focus(); };
     $('#k4Reset').onclick = () => { query = ''; famOn = ''; se.value = ''; app.querySelectorAll('[data-fam]').forEach(x => x.setAttribute('aria-pressed', String(!x.dataset.fam))); rows(); };

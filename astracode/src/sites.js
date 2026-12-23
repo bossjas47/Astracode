@@ -303,7 +303,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (!obj) { obj = await env.SLIPS.get(pre + '404.html'); hit = '404.html'; status = 404; if (!obj) return page(404, 'ไม่พบหน้านี้', 'ไม่มีหน้านี้ในเว็บ'); }
   const h = { 'content-type': mimeOf(hit), 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'cache-control': 'public, max-age=60' };
   if (/\.html?$/i.test(hit)) {
-    if (status === 200 && M === 'GET') ctx?.waitUntil?.(countView(env, meta.id));
+    if (status === 200 && M === 'GET' && !(req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') === 'same-origin')) ctx?.waitUntil?.(countView(env, meta.id)); // ภาพตัวอย่างในหน้าเว็บของฉันไม่นับเป็นคนเข้าดู
     let html = await obj.text(); const b = badge(slug, meta.dex);
     html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
     const body = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, b + '</body>') : html + b;

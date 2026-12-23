@@ -18,7 +18,7 @@ const devNote = keys => {
   return '';
 };
 PAGES.developers = async () => {
-  await k4Need();
+  await Promise.all([k4Need(), UI1 && v1Need()]); const V = UI1 && window.V1P;
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
@@ -40,19 +40,19 @@ PAGES.developers = async () => {
     'curl': (k, m) => ['curl', `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"สวัสดี"}]}'`],
   };
   const draw = (newKey = '') => {
-    pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev k4d"><section class="k4d-hero"><div><p class="k4d-eye"><span aria-hidden="true">{ }</span> Kyber API · by Hypatia</p><h1>One API for every <em>frontier model.</em></h1>
+    pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev k4d">${V ? V.apiTop({ base, model: pick0, stats: me ? kstats : [] }) : `<section class="k4d-hero"><div><p class="k4d-eye"><span aria-hidden="true">{ }</span> Kyber API · by Hypatia</p><h1>One API for every <em>frontier model.</em></h1>
       <p class="k4-lead">Call every model through an OpenAI-style API. It works right away with OpenAI-compatible SDKs and tools, and you pay as you go from your Wallet.</p>
       <div class="k4-copy"><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
       <div class="k4d-act"><a class="k-btn primary" href="${me ? '#' : '/login?next=/developers'}"${me ? ' data-goto="keys"' : ''}>Get an API key ${k4i('arrow')}</a><a class="k-btn secondary" href="/pricing">See model prices</a></div>
       <p class="k4d-fine">Change the base URL and keep the code you already have.</p></div>
       <div class="k4 k4m-art k4d-art" aria-hidden="true">${k4Art('horizon')}<div class="k4d-term"><div class="k4d-term-h">&gt;_ curl</div><pre>$ curl ${esc(base)}/chat/completions \\
   -H <i>"Authorization: Bearer sk-astra-..."</i> \\
-  -d <i>'{"model":"${esc(pick0)}", ...}'</i></pre></div></div></section>
+  -d <i>'{"model":"${esc(pick0)}", ...}'</i></pre></div></div></section>`}
       <div class="seg devtabs" role="tablist">${[['keys', 'API Key ของฉัน'], ...(me ? [['live', 'Live']] : []), ['connect', 'เชื่อมต่อโปรแกรม'], ['docs', 'คู่มือและราคา']].map(([k, l]) => `<button type="button" role="tab" data-dt="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${devNote(keys)}
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
-          <p>${me.plan.api_limit ? `หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet` : `ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง`} · Wallet คงเหลือ <b>฿${baht(me.balance)}</b></p>
+          <p>${me.plan.api_limit ? L4(`หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet`, `Uses your <b>${esc(me.plan.name)} plan limit</b> first (4 h ${me.usage.pct4h}% · week ${me.usage.pctWeek}%), then your Wallet once it is full`) : L4('ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง', 'Paid from your <b>Wallet</b> for what you use')} · ${L4('Wallet คงเหลือ', 'Wallet balance')} <b>฿${baht(me.balance)}</b></p>
           ${canUse ? '' : '<p>เติม Wallet อย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<a class="btn out sm k4-side" href="/plans?topup=1">เติม Wallet</a>`, `
         ${newKey ? `<div class="dv-new">${h3k('API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
           ${fld('API Key', newKey, 'nk')}${fld('Base URL', base)}<p class="muted" style="font-size:13px;margin:6px 0 0">ใส่ 2 ค่านี้ในโปรแกรมที่ใช้ แล้วเลือกโมเดล · ดูวิธีใส่ในแต่ละโปรแกรมที่แท็บ <a href="#" data-goto="connect">เชื่อมต่อโปรแกรม</a></p></div>` : ''}
@@ -60,7 +60,7 @@ PAGES.developers = async () => {
             <details><summary>ตัวเลือกเพิ่ม</summary><label style="margin-top:0">อายุ key</label><select name="days" form="kf" style="width:auto;margin-bottom:12px"><option value="0">ไม่หมดอายุ</option><option value="7">7 วัน</option><option value="30">30 วัน</option><option value="90">90 วัน</option></select></details><div class="err" id="ke"></div>` : ''}
           ${keys.length ? `<div class="klist">${keys.map(k => `<div class="krow"><div class="kinfo"><b>${esc(k.name)}</b><code>${esc(k.prefix)}…</code><span class="muted">เดือนนี้ ฿${money(k.spent)}${k.budget != null ? ` / งบ ฿${baht(k.budget)}` : ''} · ใช้ล่าสุด ${k.last_used ? when(k.last_used) : 'ยังไม่เคยใช้'}</span></div>
             <div class="kbtn"><button type="button" class="btn out sm" data-ks="${k.id}">ตั้งค่า</button><button type="button" class="btn out sm" data-lg="${k.id}">ประวัติ</button><button type="button" class="btn out sm danger" data-rk="${k.id}" aria-label="ลบ key ${esc(k.name)}">ลบ</button></div></div>`).join('')}</div>` : '<p class="k4-note">ยังไม่มี key กดสร้างด้านบนได้เลย</p>'}
-          ${kstats.length ? `<h3 class="k4-sh">ยอดใช้ API 14 วันล่าสุด</h3><div class="ubars">${kstats.map(r => { const mx = Math.max(...kstats.map(x => x.n), 1); return `<div class="ubar" title="${r.d}: ${r.n} ครั้ง · ฿${baht(r.spent)}"><i style="height:${Math.max(4, Math.round(r.n / mx * 100))}%"></i><span>${r.d.slice(8)}</span></div>`; }).join('')}</div>` : ''}
+          ${kstats.length && !V ? `<h3 class="k4-sh">ยอดใช้ API 14 วันล่าสุด</h3><div class="ubars">${kstats.map(r => { const mx = Math.max(...kstats.map(x => x.n), 1); return `<div class="ubar" title="${r.d}: ${r.n} ครั้ง · ฿${baht(r.spent)}"><i style="height:${Math.max(4, Math.round(r.n / mx * 100))}%"></i><span>${r.d.slice(8)}</span></div>`; }).join('')}</div>` : ''}
           <details style="margin-top:20px"><summary>แจ้งเตือนผ่าน Webhook (ไม่บังคับ)</summary><form id="whf" class="row stack-m" style="flex-wrap:nowrap;margin-bottom:12px"><input name="webhook_url" type="url" value="${esc(me.webhook_url || '')}" placeholder="https://... แจ้งเมื่อ key ใช้งบถึง 80% และ 100%" aria-label="Webhook URL"><button class="btn out sm">Save</button></form></details>`)}
         ${k4Sec('ทดสอบ API (Playground)', '', `<form id="pg" class="form2">
           <div><label>API Key</label><input id="pgk" placeholder="sk-astra-..." value="${esc(newKey)}" required></div>
@@ -68,10 +68,10 @@ PAGES.developers = async () => {
         </form>
         <label for="pgt">ข้อความทดสอบ</label><div class="row" style="flex-wrap:nowrap"><input id="pgt" value="สวัสดี ตอบสั้นๆ 1 ประโยค"><button type="button" class="btn blue sm" id="pgrun">Test</button></div>
         <div id="pgo" class="muted" style="margin-top:10px;font-size:13px"></div>`)}
-        ${k4Sec('Kyber Harness', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a> ได้</p>`)}`
+        ${k4Sec('Kyber Harness', 'Windows · Linux', `<p class="k4-tx">เว็บนี้ในหน้าต่างแอป ล็อกอินบัญชีเดียวกัน แล้วให้ AI แก้ไฟล์จริงในเครื่อง (โหมด Code → โฟลเดอร์ในเครื่อง) รันคำสั่ง และคุมโปรแกรมอย่าง Blender ผ่าน MCP (แชต → + → ใช้คอมเครื่องนี้)</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue sm" href="/download/desktop">Windows (.exe)</a><a class="btn out sm" href="/download/desktop?os=linux">Linux (.AppImage)</a><a class="btn out sm" href="/download/cli">CLI (เทอร์มินัล / VS Code)</a></div><p class="k4-note">ยังไม่เซ็นรับรอง · Windows เตือน: More info → Run anyway · Linux: chmod +x แล้วเปิด · ติดตั้งแล้วอัปเดตเอง · เปิดแอปแล้วกด <a href="astracode://open?path=/chat">เปิดในแอป</a>${L4(' ได้', '')}</p>`)}`
         : k4Sec('API Key ของฉัน', '', '<p class="k4-tx">เข้าสู่ระบบเพื่อสร้าง API key</p><div class="k4-cta" style="margin-top:20px"><a class="btn blue" href="/login?next=/developers">Log in</a></div>')}</div>
       <div data-pane="live" ${tab === 'live' ? '' : 'hidden'}>${k4Sec('Live', '', '<div id="livebox"><p class="muted">กำลังโหลด…</p></div>')}</div>
-      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec('Connect a tool in three steps', 'Pick your tool and a model. The snippet updates as you choose.', `
+      <div data-pane="connect" ${tab === 'connect' ? '' : 'hidden'}>${k4Sec(L4('ต่อกับโปรแกรมใน 3 ขั้น', 'Connect a tool in three steps'), L4('เลือกโปรแกรมและโมเดล คำสั่งด้านล่างเปลี่ยนตามทันที', 'Pick your tool and a model. The snippet updates as you choose.'), `
         <div class="cstep"><b>1</b><span>เลือกโปรแกรม</span></div>
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="cstep"><b>2</b><span>เลือกโมเดลหลัก</span></div>
@@ -125,6 +125,7 @@ PAGES.developers = async () => {
       ${k4Sec('ข้อจำกัด', '', '<ul class="k4-ls"><li>60 คำขอต่อนาทีต่อ key</li><li>Wallet ต้องมียอดมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอด Wallet), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul>')}
       </div>
       ${pubFoot()}</div>`);
+    if (V) { document.querySelector('#app > .view').insertAdjacentHTML('beforeend', V.apiDock(base, canUse)); V.apiBind(); }
     bindCopy();
     $('#pgrun')?.addEventListener('click', async () => {
       const k = $('#pgk').value.trim(), mdl = $('#pgm').value, msg = $('#pgt').value.trim(), out = $('#pgo');
@@ -142,7 +143,7 @@ PAGES.developers = async () => {
     $('#whf')?.addEventListener('submit', async e => { e.preventDefault(); try { await api('/me', { method: 'PUT', body: { webhook_url: new FormData(e.target).get('webhook_url') } }); await loadMe(); toast('บันทึก Webhook แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } });
     $('#kf')?.addEventListener('submit', async e => {
       e.preventDefault();
-      try { const r = await api('/keys', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); keys.splice(0, keys.length, ...await api('/keys')); draw(r.key); }
+      try { const r = await api('/keys', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); keys.splice(0, keys.length, ...await api('/keys')); draw(r.key); app.querySelector('.dv-new')?.scrollIntoView({ block: 'center' }); }
       catch (x) { $('#ke').textContent = x.message; }
     });
     const liveDraw = async () => { const box = $('#livebox'); if (!box || !me) return;
@@ -419,19 +420,20 @@ PAGES.receipt = async () => {
 // ---------- Kyber Sites: เว็บของฉัน ----------
 PAGES.sites = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  const d = await api('/sites'), link = s => location.origin + '/s/' + s.slug + '/';
-  const ST = { live: ['ok', 'Live'], off: ['muted', 'Offline'], banned: ['bad', 'Suspended'] };
+  const [d] = await Promise.all([api('/sites'), UI1 && v1Need()]), link = s => location.origin + '/s/' + s.slug + '/';
+  const ST = { live: ['ok', L4('ออนไลน์', 'Live')], off: ['muted', L4('ปิดอยู่', 'Offline')], banned: ['bad', L4('ถูกระงับ', 'Suspended')] };
   const card = s => `<article class="card site-card" data-site="${s.id}">
     <div class="site-top"><span class="site-ic">${ic('globe')}</span><div class="site-name"><b>${esc(s.title)}</b><a href="${esc(link(s))}" target="_blank" rel="noopener">${esc(location.host)}/s/${esc(s.slug)}/</a></div><span class="pill ${ST[s.status]?.[0] || ''}">${ST[s.status]?.[1] || esc(s.status)}</span></div>
-    <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (latest v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} views</span><span>Updated ${when(s.updated_at)}</span><span>From ${s.src === 'project' ? 'Code project' : 'Artifact'}</span></div>
-    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} Copy link</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} Update from source</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} Messages${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} AI and data</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} Manage</button></div></article>`;
-  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero k4-phf"><div><h1>My sites</h1><p class="muted">Anyone with the link can open a site you publish from Code or an Artifact.</p>
-    ${d.paid ? `<p class="site-quota">Using <b>${d.sites.length}</b> of <b>${d.quota}</b> sites</p>` : ''}</div>${k4Fig('site')}</header>
+    <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (latest v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} ${L4('ครั้ง', 'views')}</span><span>${L4('อัปเดต', 'Updated')} ${when(s.updated_at)}</span><span>${s.src === 'project' ? L4('จากหน้า Code', 'From Code project') : L4('จาก Artifact', 'From Artifact')}</span></div>
+    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} ${L4('คัดลอกลิงก์', 'Copy link')}</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} ${L4('อัปเดตจากงานล่าสุด', 'Update from source')}</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ${L4('ข้อความ', 'Messages')}${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} ${L4('AI และข้อมูล', 'AI and data')}</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} Manage</button></div></article>`;
+  page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero k4-phf"><div><h1>${L4('เว็บของฉัน', 'My sites')}</h1><p class="muted">${L4('เว็บที่เผยแพร่จากหน้า Code หรือ Artifact ใครมีลิงก์ก็เปิดดูได้', 'Anyone with the link can open a site you publish from Code or an Artifact.')}</p>
+    ${d.paid ? `<p class="site-quota">${L4(`ใช้ <b>${d.sites.length}</b> จาก <b>${d.quota}</b> เว็บ`, `Using <b>${d.sites.length}</b> of <b>${d.quota}</b> sites`)}</p>` : ''}</div>${k4Fig('site')}</header>
     ${!d.paid ? `<div class="card k4-gate"><p>Publishing sites requires a paid plan.</p><a class="btn blue k4-pri" href="/plans">View plans</a></div>`
       : d.sites.length ? d.sites.map(card).join('')
       : `<div class="card site-empty k4-gate"><h2>No sites yet</h2><p class="muted">Ask AI to build a site, then select <b>Publish</b> in Code or use the Share button on an Artifact in Chat.</p><div class="row"><a class="btn blue k4-pri" href="/code">${ic('code', 'sm')} Open Code</a><a class="btn out" href="/chat">${ic('sparkles', 'sm')} Create in Chat</a></div></div>`}
     <details class="card site-help k4-open" open><summary><b>How do I add a contact form?</b></summary><p class="muted">Forms that post to <code>__form</code> send messages to this site’s inbox. Try this example.</p><pre><code>${esc('<form method="post" action="__form">\n  <input name="email" type="email" required>\n  <textarea name="message"></textarea>\n  <input name="_gotcha" style="display:none">\n  <input type="hidden" name="_next" value="thanks.html">\n  <button>Send</button>\n</form>')}</code></pre><p class="muted">You can also ask AI to add a contact form that posts to __form. Sites run in a sandbox separate from your Kyber account. Cookies and local storage disappear when the page closes. Password fields are prohibited.</p></details>
     ${footer()}</div>`);
+  if (UI1) window.V1P?.sites(d.sites);
   const find = id => d.sites.find(s => s.id === +id);
   app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
   app.querySelectorAll('[data-pub]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/sites/${b.dataset.pub}/publish`, { method: 'POST' }); toast(`Updated to v${r.ver} · ${r.files} files`, 'ok'); PAGES.sites(); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } });
@@ -853,13 +855,13 @@ PAGES.kyber25 = async () => {
 PAGES.recap = async () => {
   if (!me) return go('/login?next=/recap');
   const r = await api('/recap' + (qs().get('year') ? '?year=' + encodeURIComponent(qs().get('year')) : '')), n = x => (+x || 0).toLocaleString('en-US');
-  const tok = r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + ' พันล้าน' : r.tokens >= 1e6 ? (r.tokens / 1e6).toFixed(1) + ' ล้าน' : n(r.tokens);
+  const tok = r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + L4(' พันล้าน', 'B') : r.tokens >= 1e6 ? (r.tokens / 1e6).toFixed(1) + L4(' ล้าน', 'M') : n(r.tokens);
   const link = `${location.origin}/login?ref=${encodeURIComponent(r.ref || me.ref_code || '')}`;
   const stats = [[n(r.requests), 'ครั้งที่ใช้ AI'], [tok, 'token ที่ประมวลผล'], [n(r.active_days), 'วันที่เข้ามาใช้'], [n(r.streak), 'วันติดกันมากสุด'],
     ...(r.chats ? [[n(r.chats), 'แชต']] : []), ...(r.images ? [[n(r.images), 'รูปที่สร้าง']] : []), ...(r.agent_tasks ? [[n(r.agent_tasks), 'งาน Agent']] : []), ...(r.videos ? [[n(r.videos), 'วิดีโอ']] : [])].slice(0, 6);
-  if (!r.requests) return page(nav() + `<div class="wrap k4-rc k4-rc-empty"><section><h1 class="k4-h1">สรุปปี ${r.year}</h1><p class="k4-lead">ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p><a class="btn blue k4-rc-go k4-pri" href="/chat">เริ่มแชต</a></section></div>`);
+  if (!r.requests) return page(nav() + `<div class="wrap k4-rc k4-rc-empty"><section><h1 class="k4-h1">${L4('สรุปปี ' + r.year, 'Your ' + r.year)}</h1><p class="k4-lead">ยังไม่มีการใช้งานในปีนี้ ลองเริ่มแชตแรกแล้วกลับมาดูใหม่</p><a class="btn blue k4-rc-go k4-pri" href="/chat">เริ่มแชต</a></section></div>`);
   page(nav() + `<div class="wrap rc k4-rc"><div class="k4-rc-g">
-    <section class="k4-rc-l"><h1 class="k4-h1">สรุปปี ${r.year} <span class="mut">ของคุณ</span></h1><p class="k4-lead">นับจากการใช้งานจริงของบัญชีนี้${r.first ? ' ตั้งแต่ ' + new Date(r.first).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}</p>
+    <section class="k4-rc-l"><h1 class="k4-h1">${L4(`สรุปปี ${r.year} <span class="mut">ของคุณ</span>`, `Your ${r.year} <span class="mut">with Kyber</span>`)}</h1><p class="k4-lead">${L4('นับจากการใช้งานจริงของบัญชีนี้', 'Counted from what this account really used')}${r.first ? L4(' ตั้งแต่ ', ' since ') + new Date(r.first).toLocaleDateString(LOC, { day: 'numeric', month: 'short' }) : ''}</p>
     <div class="row k4-rc-act"><button class="btn blue k4-rc-go k4-pri" id="rcimg">บันทึกเป็นรูป</button><button class="btn out" id="rcsh">แชร์พร้อมลิงก์ชวนเพื่อน</button></div>
     <p class="muted k4-rc-note">เพื่อนที่สมัครผ่านลิงก์ของคุณนับเป็นการแนะนำตามโปรแนะนำเพื่อนที่เปิดอยู่</p></section>
     <div class="rc-card"><div class="rc-g">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
@@ -872,16 +874,16 @@ PAGES.recap = async () => {
     const foil = x.createLinearGradient(80, 0, 1000, 0); ['#7fe3f2', '#a9adff', '#f2a3cf', '#f6dca0'].forEach((cl, i) => foil.addColorStop(i / 3, cl));
     const F = (w, s) => `${w} ${s}px Anuphan, sans-serif`;
     x.fillStyle = '#e8e8e8'; x.font = F(600, 30); x.fillText('Kyber', 80, 110);
-    x.fillStyle = '#fff'; x.font = F(700, 92); x.fillText('ปี ' + r.year, 80, 250); x.fillStyle = foil; x.fillText('ของฉัน', 80 + x.measureText('ปี ' + r.year + ' ').width, 250);
-    stats.forEach(([v, l], i) => { const cx = 80 + (i % 2) * 470, cy = 400 + Math.floor(i / 2) * 190; x.fillStyle = '#fff'; x.font = F(700, 76); x.fillText(v, cx, cy); x.fillStyle = '#a8a8a8'; x.font = F(500, 30); x.fillText(l, cx, cy + 48); });
+    x.fillStyle = '#fff'; x.font = F(700, 92); const big = L4('ปี ', 'My ') + r.year; x.fillText(big, 80, 250); x.fillStyle = foil; x.fillText(L4('ของฉัน', 'with Kyber'), 80 + x.measureText(big + ' ').width, 250);
+    stats.forEach(([v, l], i) => { const cx = 80 + (i % 2) * 470, cy = 400 + Math.floor(i / 2) * 190; x.fillStyle = '#fff'; x.font = F(700, 76); x.fillText(v, cx, cy); x.fillStyle = '#a8a8a8'; x.font = F(500, 30); x.fillText(window.LANG === 'en' ? window.I18N_EN?.[l] || l : l, cx, cy + 48); });
     let y = 400 + Math.ceil(stats.length / 2) * 190 + 20;
-    if (r.top_models.length) { x.fillStyle = '#8d8d8d'; x.font = F(600, 28); x.fillText('โมเดลที่ใช้บ่อย', 80, y); r.top_models.forEach((m, i) => { x.fillStyle = '#fff'; x.font = F(600, 36); x.fillText(`${i + 1}. ${m.name}`, 80, y + 60 + i * 56); }); }
-    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText('ลองฟรีที่ ' + location.host, W / 2, H - 98);
+    if (r.top_models.length) { x.fillStyle = '#8d8d8d'; x.font = F(600, 28); x.fillText(L4('โมเดลที่ใช้บ่อย', 'Most used models'), 80, y); r.top_models.forEach((m, i) => { x.fillStyle = '#fff'; x.font = F(600, 36); x.fillText(`${i + 1}. ${m.name}`, 80, y + 60 + i * 56); }); }
+    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText(L4('ลองฟรีที่ ', 'Try it free at ') + location.host, W / 2, H - 98);
     return new Promise(res => c.toBlob(res, 'image/png'));
   };
   $('#rcimg').onclick = async () => { const b = await draw(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kyber-${r.year}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };
   $('#rcsh').onclick = async () => {
-    const text = `ปี ${r.year} ฉันใช้ AI ใน Kyber ไป ${n(r.requests)} ครั้ง ลองดูได้ที่`;
+    const text = L4(`ปี ${r.year} ฉันใช้ AI ใน Kyber ไป ${n(r.requests)} ครั้ง ลองดูได้ที่`, `In ${r.year} I asked the AI on Kyber ${n(r.requests)} times. Try it at`);
     try { const b = await draw(), f = new File([b], `kyber-${r.year}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f], text, url: link }); if (navigator.share) return await navigator.share({ text, url: link }); } catch (e) { if (e?.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text + ' ' + link); toast('คัดลอกข้อความพร้อมลิงก์แล้ว'); } catch { prompt('คัดลอกลิงก์', link); }
   };
@@ -1083,7 +1085,7 @@ PAGES.arena = async () => {
     </section>
     <section class="ar-cols" id="arc" aria-live="polite"></section>
     <section class="ar-tally" id="arw"></section>`}${footer()}</div>`);
-  if (ms.length < 2) return;
+  if (ms.length < 2) return; if (UI1) await v1Need();
   const blind = () => $('#arb').checked;
   const drawPicks = () => { $('#arp').innerHTML = Array.from({ length: n }, (_, i) => sel(i)).join(''); $('#arn').textContent = n === 2 ? 'เพิ่มโมเดลที่ 3' : 'เหลือ 2 โมเดล'; $('#arn').hidden = ms.length < 3; };
   const drawTally = () => { const w = Object.entries(wins()).sort((a, b) => b[1] - a[1]).slice(0, 6); $('#arw').innerHTML = w.length ? `<h2>โมเดลที่คุณเลือกบ่อย</h2><div class="ar-wins">${w.map(([k, v]) => `<span><b>${esc(k)}</b> ${v} ครั้ง</span>`).join('')}</div>` : ''; };
@@ -1139,7 +1141,7 @@ PAGES.arena = async () => {
     if (v) { const r = runs[+v.dataset.vote]; r.win = true; voted = true; const w = wins(); w[r.name] = (w[r.name] || 0) + 1; try { localStorage.setItem('arenaWins', JSON.stringify(w)); } catch { /* ไม่มีที่เก็บ */ } draw(); drawTally(); }
     if (u) { const r = runs[+u.dataset.use]; try { localStorage.setItem('model', String(r.id)); sessionStorage.setItem('draft:new', r.q); } catch { /* ไม่มีที่เก็บ */ } go('/chat'); }
   };
-  drawPicks(); drawTally();
+  drawPicks(); drawTally(); if (UI1) window.V1P?.arena(ms);
 };
 
 // ---------- หน้าเปิดตัว Kyber 3.5 Extra (เฉพาะสิ่งที่ปล่อยจริงในรุ่นนี้ ไม่มีตัวเลขที่ไม่ได้วัด) ----------

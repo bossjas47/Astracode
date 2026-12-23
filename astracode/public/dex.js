@@ -508,6 +508,266 @@ function secretBox({ label, onSave, onRemove, saved }) {
   if (saved) show(saved); else edit();
   return box;
 }
+// ── V1 (หน้าตาใหม่) ── แก้วชุดเดียวกับหัวข้อ Kyber V1 ใน style.css เพราะ CSS ของเว็บไม่ไหลเข้า Shadow DOM
+const DEX_V1 = `:host(.v1) .v-isle { position: relative; isolation: isolate; border-radius: 22px; color: var(--v-ink); }
+:host(.v1) .v-plate { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--v-glass); -webkit-backdrop-filter: blur(var(--v-blur)) var(--v-tune); backdrop-filter: blur(var(--v-blur)) var(--v-full,) var(--v-tune); pointer-events: none;
+box-shadow: 0 0 0 .5px var(--v-rim), 0 1px 2px -.5px var(--v-cast), 0 7px 16px -9px var(--v-cast), inset 0 -4px 7px -3px var(--v-lit), inset 0 1.5px 1px -1px var(--v-gleam2), inset 0 -1.5px 1px -1px var(--v-gleam2), inset 0 -5px 9px -5px var(--v-inner), inset 0 4px 7px -5px var(--v-inner), inset 5px 0 8px -6px var(--v-inner), inset -5px 0 8px -6px var(--v-inner); }
+:host(.v1) .v-plate::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px; --cr: 46px;
+background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(--v-c1) var(--v-rainbow), transparent) 10%, color-mix(in srgb, var(--v-c2) calc(var(--v-rainbow) * .45), transparent) 58%, transparent), radial-gradient(circle var(--cr) at calc(100% - 5px) calc(100% - 5px), color-mix(in srgb, var(--v-c3) var(--v-rainbow), transparent) 10%, color-mix(in srgb, var(--v-c2) calc(var(--v-rainbow) * .45), transparent) 60%, transparent), linear-gradient(135deg, var(--v-gleam), var(--v-gleam2) 34%, transparent 50%, var(--v-gleam2) 66%, var(--v-gleam));
+-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+:host(.v1) .v-plate::after { content: ''; position: absolute; inset: 11px; border-radius: inherit; background: var(--v-mist); box-shadow: 0 0 9px 7px var(--v-mist); }
+:host(.v1[data-vmood=clear]) :is(.v-pickc, .v-rnd) > .v-plate { --v-mist: transparent; }
+:host(.v1[data-theme=light][data-vmood=clear]) :is(.v-pickc, .v-rnd) > .v-plate { --v-glass: rgba(255, 255, 255, .34); --v-inner: rgba(92, 46, 20, .13); }
+:host(.v1[data-vmood=clear]) #f > .v-plate { --v-cast: rgba(116, 33, 10, .34); --v-lit: transparent; }
+:host(.v1) .v-rnd > .v-plate::before { --cr: 28px; } :host(.v1) .v-big > .v-plate::before, :host(.v1) .v-open > .v-plate::before { --cr: 120px; }
+:host(.v1) .v-open > .v-plate { background: var(--v-open); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) var(--v-full,) saturate(1.5); }
+:host(.v1[data-vglass=solid]) .v-plate { background: var(--v-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-contrast: more) { :host(.v1) { --v-rim: var(--v-ink); --v-muted: var(--v-quiet); --v-line: var(--v-muted); } :host(.v1) .v-plate { background: var(--v-solid) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } :host(.v1) .v-plate::after { display: none; } }
+:host(.v1) .v-ic, :host(.v1) .v-isle .ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+:host(.v1) .v-rb { width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; color: var(--v-quiet); position: relative; flex: none; cursor: pointer; transition: background .16s, color .16s, scale .22s var(--v-spring); }
+:host(.v1) .v-rnd { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; color: var(--v-quiet); cursor: pointer; flex: none; transition: scale .22s var(--v-spring); }
+:host(.v1) :is(.v-rb, .v-it, .v-mrow, .v-me, .v-quad button):active { background: var(--v-fill2); scale: .98; }
+:host(.v1) .v-rnd:active { scale: .96; }
+@media (hover: hover) { :host(.v1) :is(.v-rb, .v-it, .v-mrow, .v-me, .v-quad button):hover { background: var(--v-fill); color: var(--v-ink); } }
+:host(.v1) .v-btn { flex: 1; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--v-fill2); color: var(--v-ink); font: 600 14.5px/1.3 var(--v-sans); text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; cursor: pointer; transition: scale .22s var(--v-spring), background .16s; }
+:host(.v1) .v-btn.ink { background: var(--v-ink); color: var(--v-ground); }
+:host(.v1) .v-btn:active { scale: .97; } :host(.v1) .v-btn[disabled] { opacity: .45; cursor: default; }
+:host(.v1) .v-duo { display: flex; gap: 8px; padding: 6px 12px 8px; }
+:host(.v1) .v-it { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--v-row); padding: 5px 12px; border: 0; border-radius: 16px; background: none; font: 400 14.5px/1.45 var(--v-sans); letter-spacing: 0; color: var(--v-ink); text-align: start; text-decoration: none; cursor: pointer; transition: background .16s; }
+:host(.v1) .v-it > .ic { color: var(--v-quiet); }
+:host(.v1) .v-it .tx, :host(.v1) .v-mrow .tx, :host(.v1) .v-me .tx, :host(.v1) .v-who .tx { flex: 1; min-width: 0; }
+:host(.v1) .v-it .sub, :host(.v1) .v-mrow .sub { display: block; font-size: 13px; line-height: 1.45; color: var(--v-quiet); font-weight: 400; }
+:host(.v1) .v-it .end { color: var(--v-quiet); font-size: 13.5px; white-space: nowrap; }
+:host(.v1) .v-it.on { background: var(--v-fill2); } :host(.v1) .v-it.danger, :host(.v1) .v-it.danger > .ic { color: var(--v-red); }
+:host(.v1) .v-sep { height: 1px; background: var(--v-line); margin: 6px 14px; flex: none; }
+:host(.v1) .v-lbl { font-size: 13px; font-weight: 600; color: var(--v-quiet); padding: 10px 12px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:host(.v1) .v-tag { flex: none; font-size: 13px; line-height: 1.5; font-weight: 500; padding: 0 7px; border-radius: 7px; background: var(--v-fill2); color: var(--v-quiet); }
+:host(.v1) .v-tag.hot { background: var(--v-wash); color: var(--v-accent-text); }
+:host(.v1) .v-fine { margin: 0; padding: 4px 14px 10px; font-size: 13.5px; line-height: 1.6; color: var(--v-quiet); }
+:host(.v1) .v-empty { padding: 26px 16px; margin: 0; text-align: center; color: var(--v-quiet); font-size: 14.5px; text-wrap: balance; }
+:host(.v1) .v-seg { display: flex; padding: 3px; gap: 2px; border-radius: 16px; background: var(--v-fill); }
+:host(.v1) .v-seg button { position: relative; flex: 1; height: 38px; border: 0; border-radius: 13px; background: none; text-align: center; font: 500 14px/1 var(--v-sans); color: var(--v-quiet); padding: 0 8px; white-space: nowrap; cursor: pointer; }
+:host(.v1) .v-seg button::after { content: ''; position: absolute; inset: -3px 0; }
+:host(.v1) .v-seg :is([aria-pressed=true], [aria-selected=true]) { background: var(--v-pill); color: var(--v-ink); font-weight: 600; box-shadow: 0 0 0 .5px var(--v-line), 0 1px 3px var(--v-drop2); }
+:host(.v1) .v-chip9 { display: block; flex: none; } :host(.v1) .v-chip9 rect, :host(.v1) .v-gauge rect { fill: var(--v-dot-off); transition: fill .3s; } :host(.v1) :is(.v-chip9, .v-gauge) .on { fill: var(--v-dot); } :host(.v1) .v-gauge.low .on { fill: var(--v-red); }
+:host(.v1) .v-pips { display: inline-flex; gap: 3px; vertical-align: 1px; } :host(.v1) .v-pips i { width: 5px; height: 5px; background: var(--v-dot-off); transition: background .2s; } :host(.v1) .v-pips i.on { background: var(--v-dot); }
+:host(.v1) .v-dots { display: flex; gap: 2px; height: 9px; margin: 5px 0 4px; } :host(.v1) .v-dots i { flex: 1; background: var(--v-dot-off); } :host(.v1) .v-dots i.on { background: var(--v-dot); } :host(.v1) .low .v-dots i.on { background: var(--v-red); }
+:host(.v1) .v-ring .v-gauge { position: absolute; inset: 0; } :host(.v1) .v-ring .pc { font: 600 13px/1 var(--v-sans); color: var(--v-red); letter-spacing: -.02em; }
+:host(.v1) .v-ring.low { background: radial-gradient(closest-side, var(--v-wash) 87%, transparent 90%); }
+:host(.v1) .v-av { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--v-ink); color: var(--v-ground); display: grid; place-items: center; font: 600 15px/1 var(--v-sans); }
+:host(.v1){--paper:var(--v-ground);--ink:var(--v-ink);--body:var(--v-body);--muted:var(--v-quiet);--line:var(--v-line);--line-hi:var(--v-fill2);--surface:var(--v-solid);--wash:var(--v-fill);--accent:var(--v-accent-text);--sun:var(--v-accent);--green:var(--v-green);--nav:var(--v-ground);--serif:var(--v-sans);--sans:var(--v-sans);--mono:var(--v-mono);--depth:0 0 0 .5px var(--v-line),0 20px 44px -30px var(--v-drop);--btn-shadow:none;--dl:0px}
+@media(min-width:961px){:host(.v1){--dl:276px}}
+:host(.v1) .app{display:block;position:relative;height:100dvh;background:var(--v-ground);color:var(--v-ink);font:400 15px/1.6 var(--v-sans);letter-spacing:0}
+:host(.v1) .glow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+:host(.v1) .glow canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+:host(.v1) main{position:absolute;inset:0;display:block;padding:0!important;container-type:normal}
+:host(.v1) svg.ic,:host(.v1) .v-ic{width:20px;height:20px;stroke-width:1.75}
+:host(.v1) .v-isle>.v-plate{z-index:-1}
+:host(.v1) button:hover{color:inherit}
+/* เกาะซ้าย */
+:host(.v1) aside{display:flex;position:absolute;z-index:6;left:12px;top:12px;bottom:12px;width:264px;padding:0;border:0;background:none;overflow:visible;font-size:14.5px}
+:host(.v1) .sidein{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:8px}
+:host(.v1) .shead{display:flex;align-items:center;gap:2px;height:44px;flex:none;margin-bottom:4px}
+:host(.v1) .shead a{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:9px;padding:0 4px;color:var(--v-ink);text-decoration:none;font-size:16px}
+:host(.v1) .shead .logo{width:24px;height:24px}
+:host(.v1) .list{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none;margin:0 -2px;padding:0 2px 8px;display:block}
+:host(.v1) aside .v-it,:host(.v1) aside .v-it:hover{justify-content:flex-start}
+:host(.v1) aside .v-it.on{background:var(--v-fill2);color:var(--v-ink)}
+:host(.v1) .v-it small{display:block;font-size:13px;line-height:1.35;color:var(--v-quiet)}
+:host(.v1) small.hot{color:var(--v-accent-text)}
+:host(.v1) .v-it.mate{min-height:50px;padding:4px 10px 4px 7px;gap:10px;font-weight:500;line-height:1.35}
+:host(.v1) .v-it .mark{width:34px;height:34px;border-radius:11px}
+:host(.v1) .v-it .dstrip{display:block;flex:none;width:44px;height:16px}
+:host(.v1) .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:2px 0}
+:host(.v1) .trio button{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;min-height:58px;padding:4px 2px;border-radius:16px;font:400 13px/1.3 var(--v-sans);color:var(--v-ink);text-align:center}
+:host(.v1) .trio button:hover{background:var(--v-fill)}
+:host(.v1) .trio .on{background:var(--v-fill2);color:var(--v-ink);font-weight:600}
+:host(.v1) .trio .ic{color:var(--v-quiet)}
+:host(.v1) .trio .dot{position:absolute;top:9px;left:calc(50% + 9px)}
+:host(.v1) .dot{width:8px;height:8px;background:var(--v-accent)}
+:host(.v1) h2.v-lbl{font-size:13px;letter-spacing:0;margin:0}
+:host(.v1) #needs{background:var(--v-accent);color:var(--v-on);font-size:13px;line-height:20px;border-radius:10px;padding:0 7px}
+:host(.v1) .v-it.who{flex:none;border-top:1px solid var(--v-line);border-radius:0 0 16px 16px;margin-top:2px;padding:10px 8px 4px;min-height:54px;font-weight:600;gap:10px}
+:host(.v1) .v-it.who small{font-weight:400}
+/* แถวบน */
+:host(.v1) header{position:absolute;z-index:5;left:calc(var(--dl) + var(--v-edge));right:var(--v-edge);top:calc(var(--v-edge) + var(--v-st));height:44px;padding:0;border:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;pointer-events:none}
+:host(.v1) header>*{pointer-events:none;min-width:0}
+:host(.v1) header button{pointer-events:auto}
+:host(.v1) #title{grid-column:2;display:flex;justify-content:center;max-width:none}
+:host(.v1) #hright{grid-column:3;display:block}
+:host(.v1) .phone{grid-column:1}
+:host(.v1) .v-rnd{padding:0;width:44px;height:44px;position:relative}
+:host(.v1) .v-rnd:hover,:host(.v1) .v-cap2:hover{background:none}
+:host(.v1) .v-cap2{display:flex;align-items:center;gap:9px;max-width:100%;height:44px;min-height:0;padding:0 7px 0 7px;border-radius:22px;background:none;color:var(--v-ink);font:600 15px/1.3 var(--v-sans)}
+:host(.v1) .v-cap2 .mark{width:30px;height:30px;border-radius:10px}
+:host(.v1) .v-cap2 b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:host(.v1) .chip2{display:block;height:32px;line-height:32px;padding:0 12px;border-radius:16px;background:var(--v-fill);color:var(--v-quiet);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+/* เนื้อหา */
+:host(.v1) #scroll{position:absolute;inset:0;z-index:1;overflow:hidden auto;padding:0;scrollbar-width:thin;scrollbar-color:var(--v-fill2) transparent}
+:host(.v1) .wrap{max-width:1040px;margin:0 auto 0 var(--dl);padding:calc(84px + var(--v-st)) 28px calc(120px + var(--v-sb))}
+@media(min-width:1360px){:host(.v1) .app:not(.talk) #scroll .wrap{margin-inline:auto;padding-left:calc(var(--dl) + 28px);max-width:1340px}}
+:host(.v1) .talk #scroll .wrap{max-width:calc(720px + var(--dl) + 36px);margin:0 auto;padding:calc(76px + var(--v-st)) 18px calc(130px + var(--v-sb)) calc(var(--dl) + 18px)}
+:host(.v1) h1{font:600 clamp(28px,4vw,38px)/1.3 var(--v-sans);letter-spacing:-.014em;text-wrap:balance}
+:host(.v1) h2{font:600 18px/1.45 var(--v-sans);letter-spacing:-.005em;margin:34px 0 12px}
+:host(.v1) h3{font:600 16.5px/1.5 var(--v-sans);letter-spacing:0}
+:host(.v1) p{color:var(--v-body);text-wrap:pretty}
+:host(.v1) small,:host(.v1) .small{font-size:13.5px;color:var(--v-quiet)}
+:host(.v1) .day{font-size:13px;color:var(--v-quiet);margin:0 0 22px}
+:host(.v1) article{grid-template-columns:36px minmax(0,1fr);gap:12px;margin-bottom:28px;font-size:16px;line-height:1.75}
+:host(.v1) article>.mark{width:36px;height:36px;border-radius:12px}
+:host(.v1) .by{font-size:15px;margin:6px 0 4px;display:flex;align-items:baseline;gap:8px}
+:host(.v1) .by small{margin:0}
+:host(.v1) .mine{max-width:82%;padding:10px 17px;border-radius:22px;background:var(--v-fill2);font-size:16px;line-height:1.7;margin-bottom:26px}
+:host(.v1) .mine small{display:block}
+:host(.v1) .prose{font:400 16.5px/1.78 var(--v-sans)}
+:host(.v1) .card,:host(.v1) dialog{background:var(--v-solid);border:0;border-radius:24px;box-shadow:0 0 0 .5px var(--v-line),0 20px 44px -32px var(--v-drop);padding:18px 20px}
+:host(.v1) article .approve{margin-left:0}
+:host(.v1) .kicker{font-size:13.5px;color:var(--v-quiet);font-weight:500;margin-bottom:6px;flex-wrap:wrap}
+:host(.v1) .kicker .mark{width:24px;height:24px;border-radius:8px}
+:host(.v1) .approve h3,:host(.v1) .plan h3{font:600 17px/1.5 var(--v-sans);letter-spacing:0}
+:host(.v1) .evidence,:host(.v1) .diff,:host(.v1) .handoff,:host(.v1) .run{background:var(--v-fill);border:0;border-radius:16px;padding:12px 14px;font-size:13.5px}
+:host(.v1) .pill,:host(.v1) .chip,:host(.v1) .primary,:host(.v1) .actions>button,:host(.v1) .actions>a{min-height:44px;padding:0 17px;border:0;border-radius:22px;background:var(--v-fill2);color:var(--v-ink);font:600 14.5px/1.3 var(--v-sans);text-decoration:none;white-space:nowrap}
+:host(.v1) .actions>button.small{background:none;color:var(--v-quiet);font-weight:500;padding:0 12px}
+:host(.v1) .actions>button:not(.pill,.chip,.primary,.small){background:none;padding:0 12px;color:var(--v-quiet)}
+:host(.v1) .primary,:host(.v1) .actions>.primary{background:var(--v-ink);color:var(--v-ground)}
+:host(.v1) .primary:hover{background:var(--v-ink);color:var(--v-ground)}
+:host(.v1) .chip.on,:host(.v1) .actions>.chip.on{background:var(--v-ink);color:var(--v-ground)}
+:host(.v1) span.chip{min-height:0;line-height:26px;padding:0 11px;border-radius:13px;font-size:13.5px;font-weight:500}
+:host(.v1) .item{border-color:var(--v-line)}
+:host(.v1) .needs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
+:host(.v1) .needs .card{margin:0}
+:host(.v1) .card+.card{margin-top:12px}
+:host(.v1) .needs .card+.card{margin-top:0}
+:host(.v1) .empty{border:0;background:var(--v-fill);border-radius:22px;padding:26px 20px;color:var(--v-quiet)}
+:host(.v1) .filters .field,:host(.v1) .field,:host(.v1) label input:not([type=checkbox],[type=radio]),:host(.v1) label select,:host(.v1) textarea,:host(.v1) select.pill{background:var(--v-fill);border:0;border-radius:16px;min-height:48px;padding:10px 15px;font:400 16px/1.5 var(--v-sans);color:var(--v-ink)}
+:host(.v1) select.pill{border-radius:22px;min-height:44px;font-size:14.5px}
+:host(.v1) label{font-size:14px;font-weight:600}
+:host(.v1) label:has(input[type=checkbox]){font-weight:400}
+:host(.v1) summary{font-size:15px}
+/* ผลงาน */
+:host(.v1) #files{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:14px}
+:host(.v1) #files>button{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0 0 12px;border-radius:22px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 18px 40px -32px var(--v-drop);overflow:hidden;text-align:start;transition:translate .3s var(--v-spring)}
+:host(.v1) #files .thumb{width:100%;aspect-ratio:1.72;border-radius:0;background:var(--v-fill);margin:0 0 12px;display:block}
+:host(.v1) #files .thumb canvas{width:100%;height:100%;display:block}
+:host(.v1) #files>button>span:last-child{padding:0 16px;font-weight:600;font-size:15px;line-height:1.5}
+:host(.v1) #files small{font-weight:400}
+:host(.v1) #files .mini{display:flex;align-items:center;gap:6px;margin:6px 0 0}
+@media(hover:hover){:host(.v1) #files>button:hover{translate:0 -3px;background:var(--v-solid)}}
+/* ตารางเวลา */
+:host(.v1) .week{margin:22px 0 30px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;max-width:920px}
+:host(.v1) .wdays{display:flex;flex-direction:column;justify-content:space-between;font-size:13px;color:var(--v-quiet);line-height:1}
+:host(.v1) .week svg{width:100%;height:auto;stroke:none;display:block}
+:host(.v1) .week rect{fill:var(--v-dot-off);opacity:.5}
+:host(.v1) .week rect[fill]{fill:attr(fill);opacity:1}
+:host(.v1) .week .nowc{fill:var(--v-ink);opacity:1}
+:host(.v1) .wh{grid-column:2;display:flex;justify-content:space-between;font-size:13px;color:var(--v-quiet);font-variant-numeric:tabular-nums}
+/* หน้าเริ่มงาน */
+:host(.v1) .start #scroll{overflow:hidden}
+:host(.v1) .start #scroll .wrap{max-width:none;margin:0;min-height:100%;padding:calc(64px + var(--v-st)) 16px calc(236px + var(--v-sb)) calc(var(--dl) + 16px);display:grid;place-items:center;box-sizing:border-box;height:100dvh}
+:host(.v1) .hello{display:grid;justify-items:center;text-align:center;gap:8px;min-width:0;width:100%}
+:host(.v1) .hello canvas{width:min(320px,80vw);height:clamp(150px,30vh,250px);display:block}
+:host(.v1) .hello h1{font-size:clamp(28px,5vw,43px);line-height:1.34;padding:0 10px}
+:host(.v1) .pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+:host(.v1) .pills button{min-height:44px;padding:0 16px 0 13px;gap:8px;border-radius:22px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 4px 14px -8px var(--v-drop);font-size:14.5px;color:var(--v-ink)}
+:host(.v1) .crew{width:fit-content;max-width:100%;margin:0 auto 14px;border-radius:28px}
+:host(.v1) .crewin{display:flex;gap:4px;overflow:auto hidden;padding:7px;scrollbar-width:none;border-radius:28px}
+:host(.v1) .crewin button{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;width:78px;min-height:92px;padding:9px 4px 7px;border-radius:21px;text-align:center;color:var(--v-ink);transition:background .2s}
+:host(.v1) .crewin button:hover{background:var(--v-fill)}
+:host(.v1) .crewin button[aria-pressed=true]{background:var(--v-pill);box-shadow:0 0 0 .5px var(--v-line),0 6px 16px -8px var(--v-drop)}
+:host(.v1) .crewin .mark{width:42px;height:42px;border-radius:14px;margin-bottom:3px}
+:host(.v1) .crewin .add .mark{background:var(--v-fill);color:var(--v-ink);outline:1px dashed var(--v-muted);outline-offset:-1px}
+:host(.v1) .crewin b{font-size:14px;line-height:1.35;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:host(.v1) .crewin small{font-size:13px;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--v-ink)}
+:host(.v1) .crewin small.hot{color:var(--v-accent-text)}
+:host(.v1) .crewin .dot{position:absolute;top:6px;right:16px;width:10px;height:10px;box-shadow:0 0 0 2px var(--v-ground)}
+/* ช่องพิมพ์ */
+:host(.v1) #dock{position:absolute;z-index:4;left:var(--dl);right:0;bottom:calc(var(--v-edge) + var(--v-sb));pointer-events:none}
+:host(.v1) #dock .wrap{max-width:776px;margin:0 auto;padding:0 12px;pointer-events:none}
+:host(.v1) #dock .wrap>*{pointer-events:auto}
+:host(.v1) .composer{border:0;border-radius:29px;background:none;box-shadow:none;padding:7px;gap:2px;min-height:58px;align-items:flex-end}
+:host(.v1) .composer:focus-within{border:0}
+:host(.v1) .composer>small{align-self:center}
+:host(.v1) .composer textarea{flex:1;min-width:0;min-height:44px;margin:0;padding:9px 10px;border:0;border-radius:0;background:none;font:400 16.5px/26px var(--v-sans);color:var(--v-ink);caret-color:var(--v-accent);outline:0;resize:none}
+:host(.v1) .composer textarea::placeholder{color:var(--v-quiet);opacity:1}
+:host(.v1) .composer .round{width:44px;height:44px;min-height:0;border-radius:50%;padding:0;background:none;color:var(--v-quiet)}
+:host(.v1) .composer .primary.round{background:var(--v-ink);color:var(--v-ground)}
+:host(.v1) .v-rim{position:absolute;left:-12px;top:-12px;z-index:-2;pointer-events:none}
+:host(.v1) #strip:not(:empty){display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;justify-content:center}
+:host(.v1) #strip .pill{background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 4px 14px -8px var(--v-drop)}
+:host(.v1) .docChip{background:var(--v-solid);border:0;border-radius:18px;box-shadow:0 0 0 .5px var(--v-line)}
+/* เพิ่มและแก้ Dex */
+:host(.v1) #builder{max-width:720px}
+:host(.v1) .look{flex-direction:column;align-items:stretch;gap:14px}
+:host(.v1) #sample{display:none}
+:host(.v1) #faceNew{width:100%;height:210px;display:block}
+:host(.v1) .look>div{max-width:none}
+:host(.v1) .choice,:host(.v1) .carousel button{border:0;border-radius:20px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line);padding:12px}
+/* แผ่นที่เปิดทับ */
+:host(.v1) dialog::backdrop{background:var(--v-veil);backdrop-filter:none}
+:host(.v1) dialog{border-radius:28px;padding:20px 22px}
+:host(.v1) dialog h1{font-size:21px;line-height:1.4}
+:host(.v1) dialog:has(#read) h1,:host(.v1) .readText>.prose{font-family:var(--v-sans)}
+:host(.v1) .welcome{margin:4vh auto;max-width:560px}
+:host(.v1) .intro{font-family:var(--v-sans)}
+:host(.v1) .intro a.primary{border-radius:24px;padding:13px 24px}
+@media(max-width:960px){
+:host(.v1) aside{display:flex;position:fixed;left:calc(var(--v-edge) + var(--v-sl));top:calc(var(--v-edge) + var(--v-st));bottom:calc(var(--v-edge) + var(--v-sb));width:min(84vw,320px);inset-inline-end:auto;translate:calc(-100% - 24px) 0;visibility:hidden;transition:translate .42s var(--v-spring),visibility .3s}
+:host(.v1) aside>.v-plate{--v-glass:var(--v-open);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+:host(.v1) .drawer aside{translate:0 0;visibility:visible}
+:host(.v1) #shade{background:var(--v-veil);backdrop-filter:none;-webkit-backdrop-filter:none}
+:host(.v1) .phone{display:grid}
+:host(.v1) .wrap{margin:0;padding:calc(76px + var(--v-st)) 16px calc(110px + var(--v-sb))}
+:host(.v1) .talk #scroll .wrap{padding:calc(70px + var(--v-st)) 16px calc(116px + var(--v-sb))}
+:host(.v1) .start #scroll .wrap{padding:calc(56px + var(--v-st)) 12px calc(208px + var(--v-sb))}
+:host(.v1) #dock .wrap{padding:0 8px}
+:host(.v1) article{grid-template-columns:32px minmax(0,1fr);gap:10px}
+:host(.v1) article>.mark{width:32px;height:32px}
+:host(.v1) article .approve,:host(.v1) article .plan{margin-left:-42px}
+:host(.v1) .crewin button{width:74px}
+:host(.v1) #files{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+:host(.v1) #files>button>span:last-child{padding:0 12px;font-size:14.5px}
+:host(.v1) dialog{border-radius:28px;margin:auto 8px calc(8px + var(--v-sb));width:calc(100% - 16px);max-width:none;padding-bottom:22px}
+:host(.v1) .chip2{max-width:38vw}
+}
+@media(max-width:380px){:host(.v1) .chip2{display:none}}
+@media(max-height:640px){:host(.v1) .hello canvas{display:none}}
+@media(min-width:961px){:host(.v1) .phone{display:none}}
+:host(.v1) .v-ring{display:grid;place-items:center}
+:host(.v1) .v-ring .v-gauge{position:absolute;inset:0;width:44px;height:44px;stroke:none}
+:host(.v1) .trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+:host(.v1) .trio button{width:auto;justify-content:center;gap:4px;padding:4px 0;font-weight:400;white-space:nowrap}
+:host(.v1) .talk .day{display:none}
+:host(.v1) a.pill,:host(.v1) a.primary,:host(.v1) .pill,:host(.v1) .actions>a{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+:host(.v1) .item{align-items:flex-start;gap:12px}
+:host(.v1) .item>.mini .mark,:host(.v1) .item>.mark{width:34px;height:34px;border-radius:11px}
+:host(.v1) .runTitle{font-weight:500;font-size:15.5px}
+:host(.v1) .runTitle .actions{margin-top:10px}
+:host(.v1) .calm { display: grid; justify-items: center; text-align: center; max-width: 440px; margin: 9vh auto 0; } :host(.v1) .calm canvas { width: 320px; height: 240px; -webkit-mask: radial-gradient(closest-side, #000 66%, transparent); mask: radial-gradient(closest-side, #000 66%, transparent); } :host(.v1) .calm h2 { margin: 0; font-size: 24px; line-height: 1.4; } :host(.v1) .calm p { margin: 8px 0 0; color: var(--v-quiet); text-wrap: balance; }`; // จบ DEX_V1
+// ชิ้นส่วนของกรอบหน้าที่ไม่ต้องรู้ข้อมูลบัญชี
+const DEX_PARTS = () => {
+  const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
+  return { logo, brand: `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div>`,
+    skel: '<span class="skel" role="status"><i></i><i></i><i></i><small>' + L4('กำลังโหลด…', 'Loading…') + '</small></span>' };
+};
+// กรอบเดียวกันในหน้าตา V1: ชิ้นส่วนและ id ชุดเดิม วางใหม่เป็นเกาะแก้วลอยบนฉากแสง · --v-full ใน Shadow DOM ต้องมีตัวกรองของตัวเอง
+function dexFrameV1(sr, skel) {
+  sr.innerHTML = `<style>${DEX_CSS + DOTS.css + DEX_V1}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}<filter id="v-full" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1"/></filter></svg>${DOTS.sprite()}<div class="app v"><div class="glow" aria-hidden="true"></div><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside class="v-isle v-big">${V1.plate(24)}<div class="sidein"><span class="skel" aria-hidden="true"><i></i><i></i><i></i></span></div></aside><main>
+    <header><button class="phone v-isle v-rnd" aria-label="Open drawer" data-act="drawer">${V1.plate()}${V1.icon('side')}</button><div id="title"></div><nav id="tabs" aria-label="Workspace" hidden></nav><div class="row" id="hright"></div></header>
+    <div id="meter" hidden></div><div id="scroll"><div class="wrap" id="page">${skel}</div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
+  V1.scan(); return sr;
+}
+// กรอบหน้ากับโครงโหลด อยู่ใน Shadow DOM: CSS ของเว็บหลักไม่ไหลเข้ามา จึงใช้ CSS ของ mockup ได้ตรงตัว · มีกรอบที่วาดไว้ก่อนแล้ว (data-early) = ใช้ต่อ
+function dexFrame() {
+  const old = document.getElementById('dx'); if (old?.shadowRoot && 'early' in old.dataset) { delete old.dataset.early; return old.shadowRoot; }
+  page('<div id="dx"></div>');
+  const host = document.getElementById('dx'), sr = host.attachShadow({ mode: 'open' }), { logo, brand, skel } = DEX_PARTS(), v1 = typeof UI1 !== 'undefined' && UI1, sync = () => { const d = document.documentElement.dataset; host.dataset.theme = d.theme === 'dark' ? 'dark' : 'light'; if (v1) { host.dataset.vglass = d.vglass || ''; host.dataset.vmood = d.vmood || ''; } };
+  host.classList.toggle('v1', v1); sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-vglass', 'data-vmood'] });
+  if (v1) return dexFrameV1(sr, skel);
+  sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside>${brand}<span class="skel" aria-hidden="true"><i></i><i></i><i></i></span></aside><main>
+    <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b id="title" class="row">${logo} OpenDex</b><nav id="tabs" aria-label="Workspace" hidden></nav><div class="row" id="hright"></div></header>
+    <div id="meter" class="row small" hidden></div><div id="scroll"><div class="wrap" id="page">${skel}</div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
+  return sr;
+}
 if (document.querySelector('main.preview') && location.pathname.startsWith('/dex/team/')) {
   const main = document.querySelector('main.preview'), root = document.body.attachShadow({ mode: 'open' }), button = main.querySelector('button');
   root.innerHTML = '<style>' + DEX_CSS + DOTS.css + ':host{background:var(--paper)}</style>';
@@ -524,7 +784,10 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       location.assign('/dex');
     } catch (e) { main.querySelector('[role=alert]').textContent = e.message; button.disabled = false; }
   };
-} else PAGES.dex = async function dexPage() {
+} else try { // เครื่องที่เคยเปิด OpenDex ได้แล้ว: กรอบหน้าขึ้นทันทีที่สคริปต์พร้อม ไม่ต้องรอข้อมูลบัญชี แล้วหน้าจริงใช้กรอบเดิมต่อ ไม่กะพริบ
+  if (location.pathname === '/dex' && !window.DEMO && localStorage.getItem('li') === '1' && localStorage.getItem('dexok') === '1') dexFrame().host.dataset.early = '';
+} catch { /* ที่เก็บถูกปิด: รอข้อมูลบัญชีตามปกติ */ }
+if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   const P = {
     chat: 'M21 11a9 8 0 0 1-12 7.6L3 21l1.6-5.5A9 8 0 1 1 21 11Z', select: 'M3 3h18v18H3zM7 12l3 3 7-7', copy: 'M9 9h12v12H9zM15 6V3H3v12h3', computer: 'M2 4h20v13H2zM8 21h8M12 17v4',
@@ -538,7 +801,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   };
   const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
-  const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
+  const { logo, brand, skel } = DEX_PARTS();
   const bot = (k, c, st = '') => st ? DOTS.face(k, c, st) : DOTS.stamp(k, c); // หน้า Dex (public/dots.js) · มีสถานะ = ขยับ · ไม่มี = ภาพนิ่ง
   const barOf = c => { const t = DOTS.toneOf(c); return document.documentElement.dataset.theme === 'dark' ? t : DOTS.inkOf(t); }; // สีของ Dex บนแท่งและกราฟ: พื้นสว่างใช้เฉดเข้ม
   const EVERY = { 1: 'Every hour', 3: 'Every 3 hours', 6: 'Every 6 hours', 24: 'Once a day' };
@@ -569,7 +832,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
 
   let writes = 0; const api = (p, o) => { if (o?.method && o.method !== 'GET') { dAt = 0; writes++; } return window.api(p, o); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
   let dAt = 0, D = { dexes: [], tasks: [], approvals: [], jobs: [] }; const first = api('/dex'); let cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
-  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = '', taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null;
+  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = (qs().get('text') || '').slice(0, 4000), taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null, start = UI1 && !['id', 'tab', 'view', 'item', 'task'].some(k => qs().has(k));
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
   const name = id => id < 0 ? 'All Dexes' : esc(dexOf(id)?.name || 'Dex');
@@ -585,23 +848,24 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   const track = (v, c, color = 'var(--accent)') => `<div class="track"><i style="width:${c > 0 ? Math.min(100, v / c * 100) : 0}%;--tone:${color}"></i></div>`;
   const waitingFor = id => D.approvals.some(a => a.dex_id === id) || D.jobs.some(j => j.lead_id === id && (j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')));
 
-  let sr = null;
-  function shell() { // Shadow DOM: CSS ของเว็บหลักไม่ไหลเข้ามา จึงใช้ CSS ของ mockup ได้ตรงตัว
-    page('<div id="dx"></div>');
-    const host = document.getElementById('dx'), sync = () => { host.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; };
-    sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    sr = host.attachShadow({ mode: 'open' });
-    sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside></aside><main>
-      <header class="row"><button class="phone" aria-label="Open drawer" data-act="drawer">${icon('list')}</button><b id="title" class="row"></b><nav id="tabs" aria-label="Workspace"></nav><div class="row" id="hright"></div></header>
-      <div id="meter" class="row small"></div><div id="scroll"><div class="wrap" id="page"></div></div><div id="dock"></div></main><dialog aria-labelledby="modal"></dialog></div>`;
+  // คำไทยของหน้า OpenDex (เดิมเป็นอังกฤษล้วน): แปลเฉพาะข้อความที่ตรงทั้งคำ ไม่แตะข้อความของผู้ใช้ รายงาน และโค้ด · แปลก่อนหน้าจอวาด จึงไม่กะพริบ
+  function speakThai(r) {
+    const TH = {"Tasks":"งานของทีม","All":"ทั้งหมด","Mine":"ที่ฉันสั่ง","Lead's plan":"แผนของ Lead","Lead’s plan":"แผนของ Lead","Team job":"งานทีม","Needs you":"รอคุณ","Nothing urgent right now":"ตอนนี้ไม่มีเรื่องด่วน","Total estimate":"ประมาณรวม","Spent":"ใช้ไป","Start plan":"เริ่มตามแผน","Edit plan":"แก้แผน","Discard":"ไม่เอา","Raise cap":"เพิ่มเพดาน","Stop job":"หยุดงาน","Finished.":"เสร็จแล้ว","Stopped.":"หยุดแล้ว","Nothing suggested.":"ยังไม่มีเรื่องที่ทีมเสนอ","In progress":"กำลังทำ","Nothing running.":"ไม่มีงานที่กำลังทำ","Working":"กำลังทำ","Queued":"ต่อคิว","Waiting for budget":"รองบ","On a computer":"ทำบนคอม","Done":"เสร็จ","Failed":"ไม่สำเร็จ","Stopped":"หยุดแล้ว","Handed off":"ส่งต่อแล้ว","Picked up":"รับงานแล้ว","Watch live":"ดูสด","Share replay":"แชร์งานนี้","Review run":"ตรวจงานนี้","Try again":"ลองใหม่","Start":"เริ่ม","Dismiss":"ไม่เอา","Not now":"ไว้ก่อน","Approve":"อนุมัติ","Publish":"เผยแพร่","Open preview":"เปิดดูตัวอย่าง","Send back with a note":"ส่งกลับพร้อมข้อความ","Approval needed":"ต้องให้คุณอนุมัติ","Ready to publish":"พร้อมเผยแพร่","Morning brief":"สรุปเช้านี้","Recent":"ล่าสุด","Your team":"ทีมของคุณ","Create":"ผลงาน","All Dexes":"Dex ทุกตัว","Web page":"หน้าเว็บ","Note":"โน้ต","Search":"ค้นหา","Computer":"คอมพิวเตอร์","My computer":"คอมของฉัน","Get the desktop app":"โหลดแอปคอม","Not available yet":"ยังใช้ไม่ได้","Open Code":"เปิด Code","Recent runs":"งานล่าสุดบนเครื่อง","Schedule":"ตารางเวลา","New schedule":"ตั้งเวลาใหม่","Bangkok time (UTC+7) · Up to 10 schedules across your Dexes":"เวลาไทย · ตั้งได้ 10 ตารางรวมทุก Dex","No schedules yet. Choose a task and a time for your Dex.":"ยังไม่มีตาราง เลือกงานกับเวลาให้ Dex ได้เลย","Run now":"ทำตอนนี้","Pause":"พัก","Resume":"ทำต่อ","Edit":"แก้","Delete":"ลบ","Active":"ทำงานอยู่","Paused":"พักอยู่","Resume this Dex to run tasks.":"ปลุก Dex ตัวนี้ก่อน งานจึงจะเริ่ม","Edit schedule":"แก้ตารางเวลา","Choose a Dex":"เลือก Dex","Title":"ชื่อ","What to do":"ให้ทำอะไร","Days":"วัน","Every day":"ทุกวัน","Weekdays":"จันทร์ถึงศุกร์","Pick days":"เลือกวัน","Sun":"อา","Mon":"จ","Tue":"อ","Wed":"พ","Thu":"พฤ","Fri":"ศ","Sat":"ส","Time in Bangkok (UTC+7)":"เวลาไทย","Create schedule":"ตั้งเวลา","Save changes":"บันทึก","Back":"กลับ","Spending":"ค่าใช้จ่าย","7 days":"7 วัน","30 days":"30 วัน","90 days":"90 วัน","Team spending in baht · Bangkok time":"ค่าใช้จ่ายของทีม หน่วยบาท เวลาไทย","Last 7 days":"7 วันล่าสุด","Last 30 days":"30 วันล่าสุด","Last 90 days":"90 วันล่าสุด","This month":"เดือนนี้","Projected month":"คาดว่าทั้งเดือน","Daily spending in baht, Bangkok time":"ค่าใช้จ่ายรายวัน หน่วยบาท","Hover or tap a day for the breakdown.":"ชี้หรือแตะวันเพื่อดูรายละเอียด","Daily budgets":"งบต่อวัน","Daily budget":"งบต่อวัน","Save":"บันทึก","Most expensive runs":"งานที่ใช้มากสุด","Notifications":"การแจ้งเตือน","No approvals waiting.":"ไม่มีเรื่องรออนุมัติ","New Dex":"Dex ตัวใหม่","More templates":"แบบสำเร็จเพิ่มเติม","Import a Dex card":"นำเข้าการ์ด Dex","Name":"ชื่อ","Goal":"หน้าที่","Watches":"เฝ้าดู","Website URL":"ลิงก์เว็บ","GitHub repo":"GitHub repo","Connected apps":"แอปที่เชื่อมไว้","Focus":"เรื่องที่ให้ดู","Rules":"กติกา","Does alone":"ทำเองได้เลย","Asks first":"ถามก่อนทุกครั้ง","Read code":"อ่านโค้ด","Read the site":"อ่านเว็บ","Run tests":"รันเทสต์","Open a branch":"เปิด branch","Open a draft PR":"เปิด PR ฉบับร่าง","Write a draft fix":"ร่างวิธีแก้","Build a preview":"ทำตัวอย่างให้ดู","Summarise":"สรุป","Merge":"Merge","Push to main":"Push ขึ้น main","Publish to the live site":"เผยแพร่ขึ้นเว็บจริง","Change a domain":"เปลี่ยนโดเมน","Send messages or email":"ส่งข้อความหรืออีเมล","Anything irreversible":"ทุกอย่างที่ย้อนไม่ได้","Model":"โมเดล","Check frequency":"ตรวจทุก","Create Dex":"สร้าง Dex","Every hour":"ทุกชั่วโมง","Every 3 hours":"ทุก 3 ชั่วโมง","Every 6 hours":"ทุก 6 ชั่วโมง","Once a day":"วันละครั้ง","Start from a template":"เริ่มจากแบบสำเร็จ","Or bring a Dex someone exported.":"หรือนำ Dex ที่คนอื่นส่งออกมาใช้","Dex card file":"ไฟล์การ์ด Dex","Or paste it":"หรือวางเนื้อหา","Import":"นำเข้า","Settings":"ตั้งค่า OpenDex","Push alerts and quiet hours":"แจ้งเตือนและช่วงเวลาเงียบ","Usage":"การใช้งาน","Spending and daily caps":"ค่าใช้จ่ายและงบต่อวัน","Job spending caps":"เพดานต่องาน","Approval":"การอนุมัติ","Hand-offs":"การส่งต่องาน","Today by Dex":"วันนี้แยกตาม Dex","How it is counted":"นับอย่างไร","Messages and tasks":"ข้อความและงาน","Model calls you asked for or a teammate handed over":"ทุกครั้งที่เรียกโมเดลตามที่คุณสั่งหรือเพื่อนในทีมส่งต่อ","Watching":"การเฝ้าดู","Website checks use no model":"ตรวจเว็บไม่ใช้โมเดล","Team jobs":"งานทีม","Each job stops at its cap and asks you":"ทุกงานหยุดเมื่อถึงเพดานแล้วถามคุณ","Approvals and alerts":"เรื่องรออนุมัติและเรื่องด่วน","Finished tasks":"งานที่เสร็จ","Failed tasks":"งานที่ไม่สำเร็จ","Quiet hours · Bangkok":"ช่วงเวลาเงียบ (เวลาไทย)","From":"ตั้งแต่","To":"ถึง","Only urgent and security approvals come through. Other updates arrive in one summary. Matching hours turn quiet hours off.":"ช่วงนี้ส่งเฉพาะเรื่องด่วนและเรื่องความปลอดภัย ที่เหลือรวมส่งครั้งเดียว ตั้งเวลาเท่ากัน = ปิดช่วงเงียบ","Send a test":"ลองส่ง","Shared replays":"ลิงก์ย้อนดูงาน","No shared replays.":"ยังไม่มีงานที่แชร์","Open Studio":"เปิด Studio","Edit basics":"แก้ข้อมูลหลัก","Duplicate":"ทำสำเนา","Export card":"ส่งออกเป็นการ์ด","Suggested instructions":"คำสั่งที่แนะนำ","Who takes this task?":"ให้ใครทำงานนี้","Message a Dex":"ส่งถึง Dex","Behavior":"นิสัยและวิธีทำงาน","Tools and APIs":"เครื่องมือและ API","Rules and memory":"กติกาและความจำ","Versions":"เวอร์ชัน","Test":"ทดสอบ","Export":"ส่งออก","Custom instructions":"คำสั่งเฉพาะตัว","Personality":"บุคลิก","Tone":"น้ำเสียง","Language":"ภาษา","Reply format":"รูปแบบคำตอบ","Helpers per run":"ผู้ช่วยต่องาน","Helper effort":"Effort ของผู้ช่วย","Check on its own":"ตรวจเองตามรอบ","Run reviews":"ทบทวนงาน","Review each run automatically":"ทบทวนทุกงานอัตโนมัติ","After each task, the Dex suggests up to 3 new instructions. Uses a little of its budget.":"จบงานแล้ว Dex เสนอคำสั่งใหม่ได้ถึง 3 ข้อ ใช้งบเล็กน้อย","Memory":"ความจำ","Remember notes between tasks":"จำโน้ตข้ามงาน","Welcome to OpenDex":"ยินดีต้อนรับสู่ OpenDex","Start with a ready team":"เริ่มด้วยทีมสำเร็จ","Or create one Dex":"หรือสร้าง Dex ทีละตัว","Add a task…":"เพิ่มงาน…","Message @ a Dex":"พิมพ์ @ชื่อ เพื่อสั่งงาน","Competitor news":"ข่าวคู่แข่ง","Summarize competitor news and link to the sources.":"สรุปข่าวคู่แข่งพร้อมลิงก์ที่มา","Default":"ค่าเริ่มต้น","auto":"อัตโนมัติ","Remove":"เอาออก","Close":"ปิด","Copied":"คัดลอกแล้ว","Copy link":"คัดลอกลิงก์","Full report":"รายงานเต็ม","Upcoming":"ที่จะถึง","Bangkok time":"เวลาไทย","Today":"วันนี้","No model":"ไม่มีโมเดล"};
+    const RE = [[/^Suggested · (\d+)$/, 'ที่ทีมเสนอ · $1'], [/^Finished · (\d+)$/, 'เสร็จแล้ว · $1'], [/^Other finished runs · (\d+)$/, 'งานอื่นที่เสร็จแล้ว · $1'], [/^(\d+) runs?$/, '$1 งาน'], [/^Today · (.+) of (.+)$/, 'วันนี้ $1 จาก $2'], [/^Projection adds.*$/, 'คาดจากค่าเฉลี่ย 7 วันล่าสุด คูณจำนวนวันที่เหลือของเดือน'], [/^Plan limit used (.+) this period$/, 'รอบนี้ใช้ลิมิตแพลนไป $1'], [/^Today · All Dexes$/, 'วันนี้ · ทุกตัว'], [/^(.+) · version (\d+)$/, '$1 · เวอร์ชัน $2'], [/^Stops at (.+) for this job$/, 'หยุดเมื่อถึง $1'], [/^Message (.+)$/, 'สั่งงาน $1'], [/^Ask your Lead.*$/, 'สั่งงานใหญ่ให้ Lead เช่น ทำหน้าร้านเบเกอรี่หน้าเดียว'], [/^Back to (.+)$/, 'กลับไปหา $1'], [/^New Dex · (.+)$/, 'Dex ครบแล้ว · $1'], [/^(\d+) connected · Manage$/, 'เชื่อมแล้ว $1 · จัดการ'], [/^None yet · Manage$/, 'ยังไม่มี · จัดการ'], [/^(.+) · done$/, '$1 · เสร็จ'], [/^(.+) · failed$/, '$1 · ไม่สำเร็จ'], [/^(.+) · stopped$/, '$1 · หยุดแล้ว'], [/^A job can pass between Dexes at most (\d+) times$/, 'งานหนึ่งส่งต่อกันได้ไม่เกิน $1 ครั้ง'], [/^Next (.+)$/, 'ครั้งต่อไป $1'], [/^Made by (.+)$/, 'ทำโดย $1'], [/^Today (\d.+)$/, 'วันนี้ $1'], [/^Tomorrow (\d.+)$/, 'พรุ่งนี้ $1'], [/^Every day at (.+)$/, 'ทุกวัน เวลา $1'], [/^Every weekday at (.+)$/, 'จันทร์ถึงศุกร์ เวลา $1']];
+    const say = s => { const t = s.trim(); if (!t || !/[a-z]/i.test(t)) return s; if (Object.hasOwn(TH, t)) return s.replace(t, TH[t]); for (const [re, to] of RE) if (re.test(t)) return s.replace(t, t.replace(re, to)); return s; };
+    const own = '.mine,.prose,.evidence,.diff,.mate,.crewin,.by,textarea,code,pre,style,.templates b,.carousel b';
+    const walk = n => { if (n.nodeType === 3) { if (!n.parentElement?.closest(own)) { const v = say(n.data); if (v !== n.data) n.data = v; } return; } if (n.nodeType !== 1 || n.matches('style,svg,canvas')) return; for (const el of [n, ...n.querySelectorAll('[placeholder]')]) if (el.placeholder) el.placeholder = say(el.placeholder); const w = document.createTreeWalker(n, 4), ts = []; while (w.nextNode()) ts.push(w.currentNode); ts.forEach(walk); };
+    new MutationObserver(ms => { for (const m of ms) if (m.type === 'attributes') { const v = say(m.target.placeholder || ''); if (v !== m.target.placeholder) m.target.placeholder = v; } else m.addedNodes.forEach(walk); }).observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['placeholder'] });
   }
+  let sr = null;
+  function shell() { sr = dexFrame(); if (UI1 && window.LANG !== 'en') speakThai(sr); }
   const $w = s => sr?.querySelector(s), html = (s, v) => { const el = $w(s); if (el) el.innerHTML = v; };
   const drawn = {}, once = (s, v) => { if (drawn[s] === v && $w(s)?.firstChild) return; drawn[s] = v; html(s, v); }; // หน้าตาเหมือนเดิม = ไม่วาดซ้ำ (รอบเช็กงานทุก 3.5 วิ ใบหน้าจึงขยับต่อเนื่อง และโฟกัสไม่หลุด)
   const app = () => $w('.app'), dlg = () => $w('dialog');
 
   function intro() {
     const clips = [['plan', 'A Lead plans the job'], ['subs', 'Helpers build in parallel'], ['site', 'Publish a real site']];
-    sr.innerHTML = `<style>${DEX_CSS}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>
+    sr.innerHTML = `<style>${DEX_CSS + (UI1 ? DEX_V1 : '')}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>
       <div class="intro" role="main"><a href="/chat" aria-label="Kyber home">${logo}</a>
       <h1>OpenDex is your AI team</h1><p>A Lead plans the job, helpers split the work and run in parallel, and Kyber assembles the result for you to approve.</p>
       <div class="actions">${D.paid ? '<span>OpenDex is not available on your account yet. <a href="/support">Support</a></span>' : '<a class="primary" href="/plans">Upgrade to use OpenDex</a>'}
@@ -615,12 +879,81 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     }
   }
 
-  const brand = `<div class="brand row"><a class="row grow" href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><small>OpenDex</small></div>`;
   function sidebar() {
+    if (UI1) return sideV1();
     const row = id => { const d = dexOf(id); return btn('pick:' + id, '', mark(id, d ? moodOf(d) : '') + `<span class="grow"><b>${name(id)}</b><small>${id < 0 ? 'Combined feed' : esc(capped(d) ? "Over today's cap" : busyDex(d) ? 'Working' : d.status)}</small>${id < 0 ? '' : `<small class="model">${esc(modelName(d.model))}</small>`}</span>` + (id >= 0 && waitingFor(id) ? '<i class="dot" aria-label="Needs you"></i>' : ''), 'wide ' + (id === cur && !pageV ? 'on' : '')); };
     once('aside', brand + `<nav>${D.dexes.length ? row(-1) + '<h2 class="small">Your Dexes</h2>' + order().map(d => row(d.id)).join('') : ''}</nav>`
       + btn('inbox', 'select', '<span class="grow">Inbox</span><span id="needs">' + (pending?.needs || '') + '</span>', 'wide' + (pageV === 'inbox' ? ' on' : ''))
       + btn('spending', 'grid', 'Spending', 'wide' + (pageV === 'spending' ? ' on' : '')) + btn('replays', 'clock', 'Shared replays', 'wide') + btn('shareteam', 'copy', 'Share team', 'wide') + (D.dexes.length < D.max ? btn('new', 'plus', 'New Dex', 'wide new') : btn('newmax', 'plus', `New Dex · ${D.dexes.length}/${D.max}`, 'wide new')) + btn('settings', '', `<span class="avatar">${esc((me.name || me.email || '?').slice(0, 2).toUpperCase())}</span><span class="grow">${esc(me.name || me.email.split('@')[0])}<small>Settings</small></span>` + icon('more'), 'wide account'));
+  }
+  // ---------- หน้าตา V1: เกาะซ้าย แคปซูลบน หน้าเริ่มงานที่มีโฮโลแกรม และแผงของ Dex แต่ละตัว (CSS คือ DEX_V1 · ปุ่มใช้ data-act ชุดเดิมทั้งหมด) ----------
+  const stText = d => capped(d) ? L4('ถึงเพดานวันนี้', "Over today's cap") : busyDex(d) ? L4('กำลังทำ', 'Working') : waitingFor(d.id) ? L4('รอคุณ', 'Waiting for you') : ({ Ready: L4('พร้อม', 'Ready'), Working: L4('กำลังทำ', 'Working'), 'Waiting for you': L4('รอคุณ', 'Waiting for you'), Paused: L4('พักอยู่', 'Paused'), 'Run failed': L4('ติดปัญหา', 'Run failed') })[d.status] || esc(d.status);
+  const hot = d => waitingFor(d.id) || d.status === 'Waiting for you' || capped(d), needN = () => +(pending?.needs || 0), leadId = () => order()[0]?.id ?? -1;
+  const teamDay = () => [D.dexes.reduce((a, x) => a + x.spent, 0), D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0)];
+  const fire = act => { const b = document.createElement('button'); b.hidden = true; b.dataset.act = act; sr.append(b); b.click(); b.remove(); }; // แผงแก้วอยู่นอก Shadow DOM: ส่งต่อให้ตัวรับคลิกตัวเดิม
+  const itm = (a, i, t, cls = '', end = '') => `<button type="button" class="v-it ${cls}" data-act="${a}">${V1.icon(i)}<span class="tx">${t}</span>${end}</button>`;
+  function sideV1() {
+    const at = (t, p) => pageV ? pageV === p : !start && cur < 0 && tab === t, n = needN(), dot = n ? '<i class="dot"></i>' : '';
+    const row = d => `<button type="button" class="v-it mate${d.id === cur && !pageV && !start ? ' on' : ''}" data-act="pick:${d.id}">${mark(d.id, moodOf(d))}<span class="tx">${name(d.id)}<small class="${hot(d) ? 'hot' : ''}">${stText(d)}</small></span>${busyDex(d) ? lights(d) : hot(d) ? '<i class="dot" aria-label="Needs you"></i>' : ''}</button>`;
+    const trio = (t, i, l, b = '') => `<button type="button" class="${at(t) ? 'on' : ''}" data-act="team:${t}">${V1.icon(i)}${b}<span>${l}</span></button>`, some = D.dexes.length;
+    once('aside', V1.plate(24) + `<div class="sidein"><div class="shead"><button type="button" class="v-rb" data-act="drawer" aria-label="${L4('ปิดเมนู', 'Close menu')}">${V1.icon('side')}</button><a href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><button type="button" class="v-rb" data-act="find" aria-label="${L4('ค้นหา', 'Search')}">${V1.icon('search')}</button></div>
+      <nav class="list"><a class="v-it" href="/chat">${V1.icon('msg')}<span class="tx">Chat</span></a><a class="v-it" href="/code">${V1.icon('code')}<span class="tx">Code</span></a><a class="v-it on" href="/dex" aria-current="page">${V1.icon('users')}<span class="tx">Dex</span></a><div class="v-sep"></div>
+      ${some ? itm('start', 'plus', L4('งานใหม่', 'New job'), start && !pageV ? 'on' : '') + `<div class="trio">${trio('Tasks', 'check', L4('งาน', 'Tasks'), dot)}${trio('Create', 'layers', L4('ผลงาน', 'Created'))}${trio('Schedule', 'clock', L4('ตารางเวลา', 'Schedule'))}</div><h2 class="v-lbl">${L4('ทีม', 'Your Dexes')}</h2>` + order().map(row).join('') : ''}
+      ${itm(some < D.max ? 'new' : 'newmax', 'plus', some < D.max ? L4('เพิ่ม Dex', 'New Dex') : `New Dex · ${some}/${D.max}`, pageV === 'new' ? 'on' : '')}<div class="v-sep"></div>
+      ${some ? itm('pick:-1', 'msg', L4('ข้อความทั้งหมด', 'All Dexes'), at('Chat') ? 'on' : '') : ''}${itm('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Inbox'), pageV === 'inbox' ? 'on' : '', `<span id="needs">${n || ''}</span>`)}${itm('spending', 'wallet', L4('ค่าใช้จ่าย', 'Spending'), pageV === 'spending' ? 'on' : '')}${itm('team:Computer', 'laptop', L4('คอมพิวเตอร์', 'Computer'), at('Computer') ? 'on' : '')}${itm('replays', 'play', L4('ลิงก์ย้อนดูงาน', 'Shared replays'))}${itm('shareteam', 'share', L4('แชร์ทีม', 'Share team'))}</nav>
+      <button type="button" class="v-it who" data-act="settings"><span class="v-av">${esc((me.name || me.email || '?').slice(0, 1).toUpperCase())}</span><span class="tx">${esc(me.name || me.email.split('@')[0])}<small>${esc(me.plan?.name || '')} · ${L4('ตั้งค่า OpenDex', 'OpenDex settings')}</small></span></button></div>`);
+    DOTS.mount($w('aside'));
+  }
+  function headV1(d) { // แคปซูลบน = Dex ที่คุยอยู่ (แตะแล้วแผงของตัวนั้นงอกลงมา) · ปุ่มกลมขวา = ลิมิตและเรื่องของทีม
+    once('#title', d && !['spending', 'inbox', 'usage', 'welcome', 'new'].includes(pageV) ? `<button type="button" class="v-isle v-cap2" data-act="mate" aria-label="${esc(d.name)}">${V1.plate()}${mark(d.id, moodOf(d))}<b>${name(d.id)}</b><span class="chip2">${esc(modelName(d.model))}</span></button>` : '');
+    if (!$w('#dxring')) html('#hright', `<button type="button" id="dxring" class="v-isle v-rnd v-ring" data-act="ring" aria-label="${L4('ลิมิตและทีม', 'Limit and team')}">${V1.ringHTML()}</button>`);
+  }
+  const hello = d => d.role === 'lead' ? L4('ให้ทีมทำอะไรดี?', 'What should the team do?') : isWriter(d) ? hint(d) : L4(`ให้ ${esc(d.name)} ทำอะไรดี?`, `What should ${esc(d.name)} do?`);
+  function startPage() {
+    const d = dexOf(cur), [spent, cap] = teamDay(), n = needN(); if (!d) return skel;
+    return `<section class="hello"><canvas id="face" aria-hidden="true"></canvas><h1 id="hi">${hello(d)}</h1><div class="pills"><button type="button" data-act="spending">${V1.icon('wallet', 18)}<span>${L4('วันนี้ใช้', 'Today')} <b>${money(spent)}</b> ${L4('จาก', 'of')} ${money(cap)}</span></button>${n ? `<button type="button" data-act="inbox">${V1.icon('bell', 18)}<span><b>${n}</b> ${L4('เรื่องรอคุณ', n === 1 ? 'thing needs you' : 'things need you')}</span></button>` : ''}</div></section>`;
+  }
+  const crew = () => `<div class="crew v-isle">${V1.plate()}<div class="crewin" role="group" aria-label="${L4('ทีม', 'Team')}">${order().map(d => `<button type="button" data-act="who:${d.id}" aria-pressed="${d.id === cur}">${mark(d.id, moodOf(d))}${hot(d) ? '<i class="dot"></i>' : ''}<b>${name(d.id)}</b><small class="${hot(d) ? 'hot' : ''}">${stText(d)}</small></button>`).join('')}${D.dexes.length < D.max ? `<button type="button" class="add" data-act="new"><span class="mark">${V1.icon('plus', 22)}</span><b>${L4('เพิ่ม', 'Add')}</b><small>Dex</small></button>` : ''}</div></div>`;
+  let hol = null, lit = null, rimOf = null, way = 1;
+  const eyes = () => { const s = performance.now() / 1000; return s % 4.7 < .14 ? 'shut' : s % 9 < 1.1 ? 'L' : s % 9 > 4 && s % 9 < 5.1 ? 'R' : 'open'; };
+  const figOf = d => `face:${d.glyph}:${d.color}`;
+  function paintV1() { // หลังวาดหน้า: โฮโลแกรมของ Dex ฉากแสงจากช่องพิมพ์ และแผ่นแก้วใหม่
+    const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur) || (pageV === 'inbox' && (D?.dexes?.find(x => x.role === 'lead') || D?.dexes?.[0])), key = d && figOf(d);
+    app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat');
+    if (b && sample) { c = $w('#faceNew'); key = `face:${b.elements.glyph.value}:${b.elements.color.value}`; if (!c) { sample.insertAdjacentHTML('beforebegin', '<canvas id="faceNew" aria-hidden="true"></canvas>'); c = $w('#faceNew'); } }
+    if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { y: c.clientHeight * .5, size: Math.min(c.clientHeight * .74, 190), power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
+    if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
+    if (f && !(start && !pageV) && !f.querySelector('.v-rim')) rimOf = V1.rim(f); if (f && rimOf) rimOf.work(!!thread.busy && !start && tab === 'Chat');
+    figs(); V1.scan();
+  }
+  // แผงของ Dex หนึ่งตัว: หน้าโฮโลแกรม งบต่อวัน โมเดล และทางไปทุกเรื่องของตัวนั้น
+  function matePanel(btn) {
+    let id = cur, h = null, p = null;
+    const caps = d => [...new Set([20, 40, 80, 150, 300, d.budget])].sort((a, b) => a - b);
+    const body = () => { const d = dexOf(id); return `<h2>${esc(d.name)}</h2><p>${esc(d.goal)}</p><div class="v-mcap"><b>${L4('งบต่อวัน', 'Daily budget')}</b><span>${L4('วันนี้ใช้ไป', 'Used today')} ${money(d.spent)}</span></div>${V1.bar(d.budget ? d.spent / d.budget : 0)}<div class="v-caps" role="group" aria-label="${L4('งบต่อวัน', 'Daily budget')}">${caps(d).map(n => `<button type="button" data-cap="${n}" aria-pressed="${n === d.budget}">฿${n}</button>`).join('')}</div>
+      ${V1.item('studio:' + d.id, 'settings', esc(modelName(d.model)), L4('โมเดล หน้าที่ และกติกา', 'Model, role and rules'), V1.icon('right', 18))}<div class="v-quad">${[['Tasks', 'check', L4('งาน', 'Tasks')], ['Create', 'layers', L4('ผลงาน', 'Created')], ['Schedule', 'clock', L4('เวลา', 'Schedule')], ['Computer', 'laptop', L4('คอม', 'Computer')]].map(([t, i, l]) => `<button type="button" data-v="tab:${t}">${V1.icon(i)}${l}</button>`).join('')}</div>${V1.item('dexmenu', 'dots', L4('ตัวเลือกเพิ่มเติม', 'More options'))}`; };
+    const crewP = () => `<div class="v-mcrew">${order().map(d => `<button type="button" data-id="${d.id}" aria-pressed="${d.id === id}" aria-label="${esc(d.name)}"><span class="v-face">${bot(d.glyph, d.color, 'still')}</span></button>`).join('')}</div>`;
+    V1.open(btn, { w: 412, align: 'center', cover: true, cls: 'v-matep', label: name(cur), html: `<button type="button" class="v-rb v-mx" aria-label="${L4('ปิด', 'Close')}">${V1.icon('x')}</button><canvas class="v-mface" aria-hidden="true"></canvas><div class="v-scroll v-mbody">${body()}</div>${crewP()}`, bind(panel, api1) {
+      p = panel; const cv = panel.querySelector('canvas'); h = V1.holo(cv, figOf(dexOf(id)), { y: 84, size: 128, power: .74, eyes });
+      panel.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.classList.contains('v-mx')) return api1.close();
+        if (b.dataset.id) { const to = +b.dataset.id, w2 = order().findIndex(d => d.id === to) >= order().findIndex(d => d.id === id) ? 1 : -1; id = to; h.show(figOf(dexOf(id)), w2); p.querySelector('.v-mbody').innerHTML = body(); p.querySelectorAll('[data-id]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === id)); return; }
+        if (b.dataset.cap) { const d = dexOf(id), was = d.budget; d.budget = +b.dataset.cap; p.querySelector('.v-mbody').innerHTML = body(); try { await api('/dex/' + id, { method: 'PUT', body: { budget: d.budget } }); toast(L4('บันทึกงบแล้ว', 'Daily budget saved')); load(true); } catch (x) { d.budget = was; toast(x.message, 'bad'); if (p.isConnected) p.querySelector('.v-mbody').innerHTML = body(); } return; }
+        if (b.dataset.v) { const v = b.dataset.v; api1.close(); if (id !== cur) cur = id; start = false; fire(v); }
+      });
+    } });
+  }
+  function ringV1(btn) {
+    V1.ring(btn, () => { const [s, c] = teamDay(), top = Math.max(1, ...D.dexes.map(d => d.budget)), n = needN(); return { html: `<div class="v-lbl">${L4('งบทีมวันนี้', 'Team budget today')}</div><div class="v-tday"><b>${money(s)}</b> ${L4('จาก', 'of')} ${money(c)}</div>${V1.bar(c ? s / c : 0)}<div class="v-tuse">${order().map(d => `<button type="button" class="v-it" data-v="pick:${d.id}"><span class="v-face">${bot(d.glyph, d.color, 'still')}</span><span class="tx">${name(d.id)}</span><span class="end">${money(d.spent)} / ${money(d.budget)}</span></button>`).join('')}</div>${V1.item('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Needs you'), '', n ? String(n) : '')}${V1.item('spending', 'wallet', L4('ค่าใช้จ่ายของทีม', 'Team spending'))}${V1.item('settings', 'settings', L4('ตั้งค่า OpenDex', 'OpenDex settings'))}`, act: (v, a) => { a?.close?.(); fire(v); } }; });
+  }
+  // สัปดาห์ของตารางเวลา: หนึ่งช่องไฟ = 30 นาที สีของ Dex ที่ทำ
+  function weekField(rows) {
+    const act = rows.filter(s => s.active && dexOf(s.dex_id)); if (!act.length) return '';
+    const D7 = [1, 2, 3, 4, 5, 6, 0], dn = L4('จ อ พ พฤ ศ ส อา', 'Mon Tue Wed Thu Fri Sat Sun').split(' '), W = 48, now = new Date(Date.now() + 7 * 36e5), nd = D7.indexOf(now.getUTCDay()), nx = now.getUTCHours() * 2 + (now.getUTCMinutes() >= 30 ? 1 : 0), dark = document.documentElement.dataset.theme === 'dark';
+    const has = (s, k) => s.days === 'daily' || (s.days === 'weekdays' ? k > 0 && k < 6 : s.days.split(',').includes(schedDays[k])); let out = '';
+    D7.forEach((k, r) => { for (let i = 0; i < W; i++) for (let j = 0; j < 2; j++) { const s = act.find(s => has(s, k) && (x => i >= x && i < x + 2)(s.hour * 2 + (s.minute >= 30 ? 1 : 0))), d = s && dexOf(s.dex_id), t = d && DOTS.toneOf(d.color); out += `<rect x="${i * 10}" y="${r * 26 + j * 10}" width="8" height="8"${s ? ` fill="${dark ? t : DOTS.inkOf(t)}"` : r === nd && i === nx ? ' class="nowc"' : ''}/>`; } });
+    return `<figure class="week" aria-label="${L4('ตารางของสัปดาห์', 'The week')}"><div class="wdays">${dn.map(x => `<span>${x}</span>`).join('')}</div><svg viewBox="0 0 ${W * 10 - 2} ${7 * 26 - 8}" aria-hidden="true">${out}</svg><div class="wh"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></figure>`;
   }
   function render(keep = false) {
     const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
@@ -628,14 +961,14 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (!D.dexes.length && !pageV) pageV = 'welcome'; else if (D.dexes.length && pageV === 'welcome') pageV = '';
     const d = cur >= 0 ? dexOf(cur) : null;
     if (cur >= 0 && !d) cur = -1;
-    once('#title', pageV ? logo + ' OpenDex' : mark(cur, d ? moodOf(d) : '') + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
-    $w('#tabs').hidden = !!pageV;
-    html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer', 'clock'][i], t, t === tab ? 'chosen' : '')).join(''));
-    html('#hright', (d && !pageV ? btn('dexmenu', 'more', '', '', 'Dex options') : '') + btn('theme', document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', '', '', 'Toggle theme'));
+    if (UI1) headV1(d); else once('#title', pageV ? logo + ' OpenDex' : mark(cur, d ? moodOf(d) : '') + '<span>' + name(cur) + (d ? '<small>' + esc(modelName(d.model)) + '</small>' : '') + '</span>');
+    $w('#tabs').hidden = UI1 || !!pageV;
+    if (!UI1) html('#tabs', ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].map((t, i) => btn('tab:' + t, ['chat', 'select', 'copy', 'computer', 'clock'][i], t, t === tab ? 'chosen' : '')).join(''));
+    if (!UI1) html('#hright', (d && !pageV ? btn('dexmenu', 'more', '', '', 'Dex options') : '') + btn('theme', document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', '', '', 'Toggle theme'));
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
-    $w('#meter').hidden = !!pageV || tab !== 'Chat';
+    $w('#meter').hidden = UI1 || !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]());
+    if (UI1 && start && !pageV) once('#page', startPage()); else { delete drawn['#page']; html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]()); }
     if (pageV === 'spending') loadCosts();
     DOTS.mount($w('#page'));
     if ($w('#studioConnections')) studioConnections($w('#studioConnections'));
@@ -653,7 +986,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
         dock.dataset.sig = dockHtml;
       } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose textarea')) $w('#compose textarea').value = draft; }
     }
-    dockParts();
+    dockParts(); if (UI1) paintV1();
     if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
   }
 
@@ -714,7 +1047,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   // แถบเหนือช่องพิมพ์: สิ่งที่กดบ่อยของงานเขียนแต่ละแบบ
   function strip() {
-    const d = cur >= 0 && !pageV && tab === 'Chat' ? dexOf(cur) : null; if (!isWriter(d) || loading) return '';
+    const d = cur >= 0 && !pageV && tab === 'Chat' && !start ? dexOf(cur) : null; if (!isWriter(d) || loading) return '';
     const busy = thread.busy || D.tasks.some(t => t.dex_id === d.id && liveTask(t)), n = lastChapter(d.id), from = thread.msgs.reduce((a, m, i) => m.data?.reset ? i : a, -1), said = thread.msgs.some((m, i) => i > from && m.who === d.id && m.kind === 'report'), can = !busy && !capped(d) && d.active;
     return (D.tasks.some(t => t.dex_id === d.id && liveTask(t) && !t.job_id) ? btn('halt:' + d.id, 'stop', L4('หยุด', 'Stop'), 'pill') : '')
       + (d.role === 'writer' && n && can ? btn('next:' + d.id, 'edit', L4('เขียนตอนที่ ', 'Write chapter ') + (n + 1), 'primary') + `<select id="howmany" class="pill" aria-label="${L4('เขียนกี่ตอน', 'How many chapters')}">${[1, 2, 3, 4, 5].map(k => `<option value="${k}">${k === 1 ? L4('1 ตอน', '1 chapter') : L4(k + ' ตอนรวด', k + ' in a row')}</option>`).join('')}</select>` : '')
@@ -875,7 +1208,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const t = tab === 'Tasks', d = cur >= 0 ? dexOf(cur) : null;
     if (d && capped(d)) return `<div class="wrap"><div id="strip"></div><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
     const reads = d && takes(d)[1]; // ตัวละครไม่รับไฟล์ · รวมทุก Dex ยังไม่รู้ว่าส่งถึงใคร
-    return `<div class="wrap"><div class="card" id="mentions"></div><div id="strip"></div><div id="doc"></div><form class="composer row" id="compose">${reads ? btn('attach', 'clip', '', 'round', L4('แนบไฟล์ข้อความ Word หรือ PDF', 'Attach a text file, Word or PDF')) : ''}<textarea rows="1" aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : isWriter(d) ? hint(d) : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}"></textarea>${btn('send', 'up', '', 'primary round', 'Send')}</form>${reads ? `<input type="file" id="docfile" hidden aria-label="${L4('เลือกไฟล์', 'Choose a file')}" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.html,.json,.docx,.pdf,text/plain,application/pdf">` : ''}</div>`;
+    return `<div class="wrap"><div class="card" id="mentions"></div><div id="strip"></div>${UI1 && start ? crew() : ''}<div id="doc"></div><form class="composer row${UI1 ? ' v-isle' : ''}" id="compose">${UI1 ? V1.plate() : ''}${reads ? btn('attach', 'clip', '', 'round', L4('แนบไฟล์ข้อความ Word หรือ PDF', 'Attach a text file, Word or PDF')) : ''}<textarea rows="1" aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : isWriter(d) ? hint(d) : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}"></textarea>${btn('send', 'up', '', 'primary round', 'Send')}</form>${reads ? `<input type="file" id="docfile" hidden aria-label="${L4('เลือกไฟล์', 'Choose a file')}" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.html,.json,.docx,.pdf,text/plain,application/pdf">` : ''}</div>`;
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
@@ -951,23 +1284,23 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const sug = taskView === 1 ? [] : D.items.filter(i => i.status === 'new' && matches(i.dex_id));
     const done = ts.filter(finished);
     const empty = `<div class="empty"><svg viewBox="0 0 110 64" aria-hidden="true"><circle cx="54" cy="32" r="19" fill="var(--sun)" stroke="none"/><path fill="var(--paper)" d="M6 44Q28 19 55 40T105 35V60H6" stroke="none"/><path d="M6 44Q28 19 55 40T105 35M17 51Q34 39 51 48T91 49M75 12l4 3 5-5"/></svg>Nothing urgent right now</div>`;
-    return head + `<h2>Needs you</h2>${needs || empty}`
+    return head + `<h2>Needs you</h2>${needs ? `<div class="needs">${needs}</div>` : empty}`
       + (taskView === 1 ? '' : `<h2>Suggested · ${sug.length}</h2>` + (sug.map(i => `<div class="item row"><span class="mini">${mark(i.dex_id)}</span><div class="grow">${esc(i.title)}<small class="reason" title="${esc(i.body || '')}">${esc(i.body || '')}</small></div>${btn('work:' + i.id, '', 'Start', 'pill') + btn('dismiss:' + i.id, 'x', '', '', 'Dismiss')}</div>`).join('') || '<p class="small">Nothing suggested.</p>'))
       + `<h2>In progress</h2>${ts.filter(t => t.status === 'queued' || t.status === 'working').map(run).join('') || '<p class="small">Nothing running.</p>'}`
       + (done.length ? `<details><summary>Finished · ${done.length}</summary>${done.map(t => run(t) + (t.report && !t.work ? `<p class="small">${esc(t.report.slice(0, 280))}</p>` : '')).join('')}</details>` : '');
   }
 
   // ---------- Create ----------
-  const skel = '<span class="skel" role="status"><i></i><i></i><i></i><small>' + L4('กำลังโหลด…', 'Loading…') + '</small></span>';
   const THUMB = { artifact: ['#e9c9af', 'web'], note: ['#d2d6df', 'file'], site: ['#b7cbc9', 'web'] };
-  const thumb = t => `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
+  const thumb = t => UI1 ? `<span class="thumb"><canvas data-fig="${{ artifact: 'web', site: 'web', note: 'ask' }[t]}" aria-hidden="true"></canvas></span>` : `<span class="thumb" style="--bg:${THUMB[t][0]};color:#252824">${icon(THUMB[t][1]).replace('<svg', '<svg class="ic"')}</span>`;
   function files() {
     const rows = (made?.items || []).filter(w => (maker < 0 || w.dex_id === maker) && (cur < 0 || maker >= 0 || !w.dex_id || w.dex_id === cur || (w.used_by || []).includes(cur)) && w.title.toLowerCase().includes(query.toLowerCase()));
     return rows.map((w, i) => btn('work-open:' + (made.items.indexOf(w)), '', thumb(w.type) + `<span>${esc(w.work ? workName(w.work) : w.title)}<small>${w.work ? workKind(w.work) + ' · ' + chars(w.work.chars) : { artifact: 'Web page', note: 'Note', site: 'Kyber Site' }[w.type]} · ${when(w.at)}</small>${w.dex_id ? `<small class="mini">${mark(w.dex_id)} Made by ${name(w.dex_id)}</small><small>${w.used_by?.length ? 'Used by ' + w.used_by.map(name).join(', ') : ''}</small>` : ''}</span>`, 'wide')).join('')
       || `<p>${made ? L4('ยังไม่มีงาน งานที่ Dex ทำเสร็จ หน้าเว็บที่สร้างในแชตของ Dex และ Kyber Site จะขึ้นที่นี่', 'Nothing yet. Finished work, pages made in a Dex chat and your Kyber Sites show up here.') : skel}</p>`;
   }
+  const figs = () => sr.querySelectorAll('canvas[data-fig]').forEach(c => { if (!c.done) { c.done = 1; V1.thumb(c, c.dataset.fig); } }), drawFiles = () => { html('#files', files()); if (UI1) figs(); };
   function create() {
-    if (!made && !making) making = api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) html('#files', files()); }).catch(x => toast(x.message, 'bad')).finally(() => { making = null; }); // วาดซ้ำระหว่างรอ: ไม่ถามซ้ำ
+    if (!made && !making) making = api('/dex/create').then(r => { made = r; if (tab === 'Create' && !pageV) drawFiles(); }).catch(x => toast(x.message, 'bad')).finally(() => { making = null; }); // วาดซ้ำระหว่างรอ: ไม่ถามซ้ำ
     return `<div class="row"><h1 class="grow">Create</h1><select class="pill" id="maker" aria-label="Filter by Dex"><option value="-1">All Dexes</option>${order().map(d => `<option value="${d.id}" ${maker === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div><p>${L4('งานที่ทีม Dex ทำ ใช้ร่วมกันได้ทุกตัว', 'Shared by your team of Dexes')}</p>
       <div class="row filters"><input class="field grow" id="search" placeholder="Search" aria-label="Search" value="${esc(query)}"></div><div id="files">${files()}</div>`;
   }
@@ -1189,8 +1522,8 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   let pending = null;
   const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
   function inbox() {
-    return `<div class="row"><h1 class="grow">Inbox</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
-      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? '<p>No approvals waiting.</p>' :
+    return `<div class="row"><h1 class="grow">${L4('เรื่องที่รอคุณ', 'Inbox')}</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
+      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? (UI1 ? `<section class="calm"><canvas id="face" aria-hidden="true"></canvas><h2>${L4('ไม่มีเรื่องรออนุมัติ', 'Nothing needs you')}</h2><p>${L4('เมื่อ Dex ต้องให้คุณตัดสินใจ เช่น ส่งอีเมลหรือรวมโค้ด เรื่องจะมาอยู่ที่นี่', 'When a Dex needs your decision, such as sending an email or merging code, it shows up here.')}</p></section>` : '<p>No approvals waiting.</p>') :
         `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
           <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
           <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));
@@ -1709,7 +2042,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     const top = '<div class="row"><h2 class="grow">Schedule</h2>' + btn('schednew', 'plus', 'New schedule', 'primary') + '</div><p class="small">Bangkok time (UTC+7) · Up to 10 schedules across your Dexes</p>';
     if (loading) return top + skel;
     if (schedError) return top + '<p role="alert">' + esc(schedError) + '</p>';
-    return top + (cur < 0 ? upcoming() : '') + (rows.map(s => {
+    return top + (UI1 ? weekField(rows) : cur < 0 ? upcoming() : '') + (rows.map(s => {
       const days = s.days === 'daily' ? 'Every day' : s.days === 'weekdays' ? 'Every weekday' : 'Every ' + s.days.split(',').map(dayName).join(', ');
       const status = s.active ? 'Active' : 'Paused' + (s.paused_reason ? ': ' + esc(s.paused_reason) : '');
       return `<div class="card sched"><div class="actions"><h3 class="grow">${cur < 0 ? name(s.dex_id) + ' · ' : ''}${esc(s.title)}</h3><span class="chip ${s.active ? 'good' : ''}">${status}</span></div>
@@ -1782,7 +2115,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (pageV !== 'spending' && (running || onMachine) && document.getElementById('dx')) timer = setTimeout(() => load(true), following ? 12000 : running ? 3500 : 8000);
   }
   const waitsFor = t => !!t.job_id && D.tasks.some(p => p.job_id === t.job_id && p.id < t.id && (p.held || p.status === 'waiting')); // รอขั้นก่อนหน้าของแผน: ไม่ต้องเช็กทุก 3.5 วิ
-  const show = (o = {}) => { if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; loading = true;
+  const show = (o = {}) => { start = UI1 && !!o.start; if ('cur' in o) cur = o.cur; if ('tab' in o) tab = o.tab; pageV = o.page || ''; editing = o.editing || null; made = tab === 'Create' ? made : null; dlg()?.open && dlg().close(); app()?.classList.remove('drawer'); history.replaceState(null, '', '/dex' + (start ? '' : pageV === 'spending' ? '?view=spending' : cur >= 0 ? '?id=' + cur + (tab !== 'Chat' ? '&tab=' + tab : '') : tab !== 'Chat' ? '?tab=' + tab : '')); thread = { msgs: [], busy: false }; const cached = Date.now() - dAt < 20e3; loading = true;
     if (cached && D.allowed !== false && D.dexes.length && (cur < 0 || dexOf(cur))) render(); // เปลี่ยนหน้าทันทีที่แตะ แล้วค่อยเติมข้อมูล (เดิมจอนิ่ง 1–3 วินาที)
     load(false, cached).then(() => cached && load(true)); };
   async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (x) { toast(x.message, 'bad'); } made = null; await load(true); }
@@ -1907,7 +2240,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     let target = chosen ?? cur;
     if (target < 0) { const v = draft.trim(), m = v.match(/^@([^\s@]+(?:\s[^\s@]+)?)/); const d = m && order().find(d => v.toLowerCase().startsWith('@' + d.name.toLowerCase())); if (!d) return pick(); target = d.id; }
     const d = dexOf(target); let text = draft.trim(); if (text.length > takes(d)[0]) return toast(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
-    sending = true; queued = null;
+    sending = true; queued = null; if (start) { start = false; cur = target; thread = { msgs: [], busy: false }; history.replaceState(null, '', '/dex?id=' + cur); render(); }
     const input = box(); if (input) input.readOnly = true;
     let undo = () => {};
     try {
@@ -1928,11 +2261,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   }
   const pick = () => sheet(tab === 'Tasks' ? 'Who takes this task?' : 'Message a Dex', '<div class="menu">' + order().map(d => btn('to:' + d.id, '', mark(d.id) + esc(d.name) + (capped(d) ? ' · Over cap' : ''), 'wide').replace('<button', capped(d) || !d.active ? '<button disabled' : '<button')).join('') + '</div>');
 
-  // กรอบหน้ากับโครงโหลดขึ้นทันที ข้อมูลตามมา (เดิมรอ /dex ตอบก่อนถึงเห็นหน้า) · บัญชีที่ยังใช้ไม่ได้รอคำตอบก่อน เพราะจะได้หน้าแนะนำแทน
-  if (dexOpen()) { shell(); html('aside', brand + skel.replace(/ role.*?>|<small.*small>/g, m => m[1] === 'r' ? ' aria-hidden="true">' : '')); html('#title', logo + ' OpenDex'); html('#page', skel); $w('#tabs').hidden = $w('#meter').hidden = true; }
+  // กรอบหน้ากับโครงโหลดขึ้นก่อน ข้อมูลตามมา (เดิมรอ /dex ตอบก่อนถึงเห็นหน้า) · บัญชีที่ยังใช้ไม่ได้รอคำตอบก่อน เพราะจะได้หน้าแนะนำแทน
+  if (dexOpen() || document.getElementById('dx')) shell(); // กรอบที่วาดไว้ก่อนแล้วใช้ต่อเสมอ
   const late = setTimeout(() => { html('#page', skel + `<p>${L4('โหลดนานผิดปกติ', 'This is taking longer than usual.')}</p><button type="button" class="pill">${L4('ลองใหม่', 'Try again')}</button>`); const b = $w('#page button'); if (b) b.onclick = () => location.reload(); }, 8000);
   try { D = await first; dAt = Date.now(); } finally { clearTimeout(late); }
   if (!sr) shell();
+  try { if (D.allowed === false) localStorage.removeItem('dexok'); else localStorage.setItem('dexok', '1'); } catch { /* ที่เก็บถูกปิด */ }
   if (D.allowed === false) return intro();
   const root = sr;
   root.addEventListener('click', async e => {
@@ -2010,7 +2344,13 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       }
       case 'drawer': app().classList.toggle('drawer'); return;
       case 'theme': { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } render(true); return; }
-      case 'pick': return show({ cur: i, tab: tab });
+      case 'pick': return show({ cur: i, tab: UI1 ? 'Chat' : tab });
+      case 'start': return show({ cur: leadId(), tab: 'Chat', start: true });
+      case 'who': way = order().findIndex(d => d.id === i) >= order().findIndex(d => d.id === cur) ? 1 : -1; cur = i; thread = { msgs: [], busy: false }; render(true); if (matchMedia('(pointer:fine)').matches) box()?.focus(); return;
+      case 'team': return show({ cur: -1, tab: v });
+      case 'mate': return matePanel(b);
+      case 'ring': return ringV1(b);
+      case 'find': openCmdk(); return;
       case 'tab': return show({ tab: v });
       case 'newmax': return toast(`You have ${D.max} Dexes, the most one account can have. Delete one from its ··· menu to add another.`);
       case 'new': tpl = D.dexes.some(d => d.role === 'lead') ? 1 : 0; return show({ page: 'new' });
@@ -2074,12 +2414,12 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
       case 'tpls': return templateSheet();
       case 'tpick': return templateForm(i);
       case 'importcard': sheet('Import a Dex card', `<form id="impf"><label>Dex card file<input type="file" name="file" accept="application/json,.json"></label><label>Or paste it<textarea name="card" rows="6" placeholder='{"schema":"kyber.dex/1", ...}'></textarea></label><p class="small">${L4('Dex ที่นำเข้าเริ่มแบบหยุดไว้ ตรวจก่อนเปิดใช้', 'Imported Dexes start paused so you can check them first. Cards never carry secrets, history or memory.')}</p><p class="small" id="impe" role="alert"></p><button class="primary">Import</button></form>`); return;
-      case 'glyph': case 'color': { const f = $w('#builder').elements; f[a].value = v; b.parentElement.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el === b)); html('#sample', bot(f.glyph.value, f.color.value, 'idle')); if (a === 'color') sr.querySelectorAll('.faces .dface').forEach(x => x.style.setProperty('--c', v)); return; }
+      case 'glyph': case 'color': { const f = $w('#builder').elements; f[a].value = v; b.parentElement.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el === b)); html('#sample', bot(f.glyph.value, f.color.value, 'idle')); if (a === 'color') sr.querySelectorAll('.faces .dface').forEach(x => x.style.setProperty('--c', v)); if (UI1) paintV1(); return; }
     }
   });
   root.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'search') { query = t.value; html('#files', files()); }
+    if (t.id === 'search') { query = t.value; drawFiles(); }
     if (t.name === 'custom' && t.closest('#sbeh')) html('#ccount', t.value.length + ' / 8,000');
     if (t.name === 'notes' && t.closest('#notesform')) html('#notesleft', num(t.value.length) + ' / ' + num(t.maxLength));
     if (t.matches('#compose textarea')) {
@@ -2090,7 +2430,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
   });
   root.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'maker') { maker = +t.value; html('#files', files()); }
+    if (t.id === 'maker') { maker = +t.value; drawFiles(); }
     if (t.id === 'docfile') { const f = t.files[0]; t.value = ''; attachDoc(f); }
     if (t.dataset.machine) { const v = t.value, c = !v ? null : v === 'desktop' ? { place: 'desktop' } : { place: 'cloud', project_id: +v.split(':')[1] }; t.disabled = true;
       api('/dex/' + t.dataset.machine, { method: 'PUT', body: { computer: c } }).then(() => { toast('Saved'); const d = dexOf(+t.dataset.machine); if (d) d.computer = c; }).catch(x => toast(x.message, 'bad')).finally(() => { t.disabled = false; }); }
@@ -2171,6 +2511,7 @@ if (document.querySelector('main.preview') && location.pathname.startsWith('/dex
     if (f.id === 'capf') { dlg().close(); return act(() => api('/dex/job/' + f.dataset.id, { method: 'POST', body: { action: f.dataset.act2, cap: +v.cap } }), 'The team continues'); }
   });
   dlg().addEventListener('close', clearItem);
+  if (start) { if (D.dexes.length) cur = leadId(); else start = false; }
   if (D.dexes.length) { loading = true; render(); } // วาดจากข้อมูลที่มีแล้วทันที เธรดค่อยเติม (เดิมเห็นกรอบว่างจนทุกคำขอกลับมา)
   load(false, true).then(() => {
     $w('#taskTarget')?.scrollIntoView({ block: 'center' });

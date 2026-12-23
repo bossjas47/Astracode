@@ -38,7 +38,7 @@ function parseExport(d) {
 }
 PAGES.account = async function account() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  await Promise.all([loadMe(), k4Need()]);
+  await Promise.all([loadMe(), k4Need(), UI1 && v1Need()]);
   const [w, mems, ud, tm] = await Promise.all([api('/wallet'), api('/memories'), api('/usage/daily'), api('/team').catch(() => ({ team: null }))]);
   const u = me.usage, refLink = me.ref_code ? `${location.origin}/login?ref=${me.ref_code}` : '';
   page(appNav('/account') + `<div class="wrap acc k4-acc k4m k4a">
@@ -63,7 +63,7 @@ PAGES.account = async function account() {
       <div class="acc-big"><span class="muted">Wallet</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
       <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'Expires ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">Change plan</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
     </div></div>
-    ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}</b><p class="muted" style="margin:4px 0 10px">คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">ดูแพลนรายปี</a></div>` : ''}
+    ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>${L4(`เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}`, `Switch to yearly and save ฿${me.upsell_year.save.toLocaleString()}`)}</b><p class="muted" style="margin:4px 0 10px">${L4(`คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง`, `You have renewed ${esc(me.plan.name)} month by month. A full year is ฿${me.upsell_year.price_year.toLocaleString()}, less than 12 monthly payments.`)}</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">${L4('ดูแพลนรายปี', 'See the yearly plan')}</a></div>` : ''}
 
     ${new Date().getMonth() === 11 || new Date().getMonth() === 0 ? `<a class="card acc-c k4-acc-recap" href="/recap${new Date().getMonth() === 0 ? '?year=' + (new Date().getFullYear() - 1) : ''}" style="text-decoration:none"><b>สรุปปี ${new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()} ของคุณ</b><span class="muted">ดูตัวเลขการใช้งานทั้งปีและแชร์ให้เพื่อน</span></a>` : ''}
     <div class="card acc-c" id="sec-usage">${h3('การใช้งาน 30 วันล่าสุด')}${(me.model_credits || []).map(c => `<div class="ls-card acc-pack">${packMeter(c)}</div>`).join('')}${usageHTML(ud)}<div id="badges" style="margin-top:16px"></div></div>
@@ -152,7 +152,7 @@ PAGES.account = async function account() {
       <div class="row"><a class="btn out sm" href="/api/me/export" download>Download all data</a><a class="btn out sm" href="/support">Contact us</a><button class="btn out sm danger" id="del">Delete account</button></div>
       <div style="margin-top:16px"><div style="font-weight:600;margin-bottom:6px">นำเข้าแชตจาก ChatGPT / Claude</div><p class="muted" style="margin:0 0 8px">ChatGPT: Settings → Data controls → Export (ไฟล์ .zip) · Claude: Settings → Privacy → Export data · เลือกไฟล์ .zip หรือ conversations.json</p><label class="btn out sm" style="cursor:pointer">เลือกไฟล์<input type="file" id="impf" accept=".zip,.json,application/json,application/zip" hidden></label> <span id="impm" class="muted"></span></div></div>
 
-    <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`);
+    <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`); if (UI1) window.V1P?.account({ u, ud });
 
   const doOut = signOut;
   $('#outTop').onclick = doOut;
@@ -193,7 +193,7 @@ PAGES.account = async function account() {
   // พื้นหลังแชต: เลือกแล้วบันทึกเข้าบัญชีทันที (เว็บกับแอปบนคอมใช้ค่าเดียวกัน)
   if (window.kbg) {
     let bg = (() => { try { return typeof me.bg === 'string' ? JSON.parse(me.bg) : me.bg || null; } catch { return null; } })() || window.kbg.get();
-    const K = window.kbg, tiles = [['', '', 'ไม่มี', '#000'], ...Object.entries(K.SCENES).map(([id, [kind, n]]) => [kind, id, n, `url(${K.thumb(id)}) center/cover`])];
+    const K = window.kbg, tiles = [['', '', 'ไม่มี', UI1 ? 'var(--v-fill2)' : '#000'], ...Object.entries(K.SCENES).map(([id, [kind, n]]) => [kind, id, n, `url(${K.thumb(id)}) center/cover`])];
     const save = async g => { const prev = bg; bg = g; draw(); try { await api('/me', { method: 'PUT', body: { bg: g } }); me.bg = g; K.apply(g); } catch (x) { bg = prev; draw(); toast(x.message, 'bad'); } };
     const draw = () => {
       $('#bgp').innerHTML = tiles.map(([k, id, n, css]) => `<button type="button" data-k="${k}" data-id="${id}" class="${(bg?.kind || '') === k && (bg?.id || '') === id ? 'on' : ''}" style="background:${css}" aria-label="พื้นหลัง ${esc(n)}"><span>${esc(n)}</span></button>`).join('')

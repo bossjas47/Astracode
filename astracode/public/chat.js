@@ -43,7 +43,7 @@ let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ค�
 function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
-function openChat(id, space = null) { mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
+function openChat(id, space = null) { window.V1P?.libClose?.(); mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
 PAGES.chat = () => qs().get('mode') === 'cowork' ? switchMode('cowork', location.pathname + location.search, true) : chatView(qs().get('id'));
 PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
@@ -60,7 +60,7 @@ let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
 // จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
 function sideOff(on) { app.querySelector('.chat')?.classList.toggle('side-off', on); try { on ? localStorage.setItem('sideOff', '1') : localStorage.removeItem('sideOff'); } catch {} }
-function openSide() { const side = $('#side'); if (matchMedia('(min-width: 761px)').matches) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
+function openSide() { const side = $('#side'); if (matchMedia(UI1 ? '(min-width: 900px)' : '(min-width: 761px)').matches && !(UI1 && $('#cmain:not([hidden]) .ide'))) return sideOff(false); if (!side || side.classList.contains('open')) return; side.classList.add('open'); const s = document.createElement('div'); s.className = 'shade'; s.onclick = closeSide; side.parentElement.append(s); }
 function closeSide() { $('#side')?.classList.remove('open'); document.querySelector('.chat > .shade')?.remove(); }
 // path = ที่อยู่ที่จะเปิด (เช่น /code?p=3) · ไม่ใส่ = กลับไปหน้าที่เปิดค้างไว้ของโหมดนั้น · pop = มาจากปุ่มย้อนกลับ (ไม่เพิ่มประวัติ)
 async function switchMode(mode, path, pop) {
@@ -73,6 +73,7 @@ async function switchMode(mode, path, pop) {
   $('#paneChat').hidden = mode === 'code'; $('#paneCode').hidden = mode !== 'code';
   app.querySelector('.chat > .main').hidden = mode !== 'chat'; host.hidden = mode !== 'code'; $('#cwmain').hidden = mode !== 'cowork';
   if (mode !== 'chat') $('#canvas').hidden = true;
+  if (UI1) V1.pane(mode);
   if (mode === 'cowork') { // แชตที่ทำงานบน Kyber Cloud: งานที่ AI ทำเองจนจบ · แถบข้างใช้ของ Chat (cowork.js โหลดเมื่อเปิดครั้งแรก)
     const target = path || '/chat?mode=cowork'; if (!pop && target !== location.pathname + location.search) setUrl(target);
     try { await loadCowork(); } catch (x) { $('#cwmain').innerHTML = `<div class="cs-load"><p class="muted">${esc(x.message)}</p></div>`; return; }
@@ -139,7 +140,7 @@ function upNext(link) {
   const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
   return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
-function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
+function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
 // ข้อความที่ดูเป็นข้อมูลส่วนตัว/ความชอบถาวร: เน้นปุ่มจำ ให้กดบันทึกเป็นความจำได้ในคลิกเดียว
@@ -318,7 +319,7 @@ async function chatView(id) {
     rec.onend = () => { chat.rec = null; btn.classList.remove('rec'); };
     try { rec.start(); } catch { chat.rec = null; btn.classList.remove('rec'); toast('เริ่มพิมพ์ด้วยเสียงไม่ได้ ลองใหม่อีกครั้ง', 'err'); }
   });
-  $('#lim').onclick = limitSheet;
+  $('#lim').onclick = limitSheet; if (UI1) V1.chat();
   // แถบเมนูล่าง (มือถือ): แชต = รายการแชต · โค้ด = สลับไปโหมดโค้ด · การใช้งาน = ลิมิต/Wallet
     $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'tut') toggleTutor(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
     if (f === 'mc') { chat.mcps = chat.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('mcps', JSON.stringify(chat.mcps)); modelUI(); } };
@@ -424,7 +425,7 @@ async function chatView(id) {
     if (b.dataset.s != null) { t.value = SUGGEST[+b.dataset.s][2]; t.oninput(); if (!chat.busy) send(); }
     if (b.dataset.nospace != null) { chat.spaceId = chat.spaceName = null; renderAll(); }
   };
-  $('#lim').innerHTML = limHTML(me.usage); modelUI(); agRestore(); renderAll(); loadSide(); qDraw(); if (!chat.busy) setTimeout(() => qNext(chat.id), 400);
+  if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(me.usage); modelUI(); agRestore(); renderAll(); loadSide(); qDraw(); if (!chat.busy) setTimeout(() => qNext(chat.id), 400);
   if (chat.id && chat.msgs.at(-1)?.role === 'user') send({ resume: true }); // ข้อความล่าสุดยังไม่มีคำตอบ: ต่อสตรีมที่ AI ยังทำอยู่
   net?.then(list => { if (!list) return; const fresh = JSON.stringify(list); kcPut(+id, list);
     if (!cached || fresh === kc || chat.id !== +id || chat.busy) return; // ตรงกับแคช หรือผู้ใช้ไปแชตอื่น/กำลังส่งข้อความแล้ว
@@ -454,6 +455,7 @@ function chatInsSheet(id, cur) {
   });
 }
 async function artsSheet() {
+  if (UI1) return v1Lib('arts');
   const draw = async (d, q = '') => {
     const list = (await api('/artifacts').catch(() => [])).filter(a => !q || a.title.toLowerCase().includes(q.toLowerCase()));
     d.querySelector('#arl').innerHTML = list.map(a => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-arto="${a.id}" style="flex:1;text-align:left;color:inherit"><b>${esc(a.title)}</b><br><small class="muted">v${a.ver} · ${when(a.updated_at)}${a.share_token ? ' · shared' : ''}</small></button>${a.chat_id ? `<a class="btn out sm" href="/chat?id=${a.chat_id}">Chat</a>` : ''}<button type="button" class="icon-btn sm ghost" data-ardel="${a.id}" aria-label="Delete">${ic('trash', 'sm')}</button></div>`).join('') || '<p class="muted">No artifacts yet · ask the AI for a calculator, a game or a dashboard</p>';
@@ -467,6 +469,7 @@ async function artsSheet() {
   });
 }
 async function bookmarksSheet() {
+  if (UI1) return v1Lib('saved');
   const draw = async (d, q = '') => { const list = await api('/bookmarks' + (q ? '?q=' + encodeURIComponent(q) : '')).catch(() => []);
     d.querySelector('#bml').innerHTML = list.map(b => `<a class="mem tm" style="display:block;color:inherit" href="/chat?id=${b.chat_id}#m${b.id}"><small class="muted">${esc(b.title)} · ${when(b.created_at)}</small><br>${esc(b.content.replace(/[#*`>]/g, '').slice(0, 220))}</a>`).join('') || '<p class="muted">ยังไม่มีบุ๊กมาร์ก กดไอคอนดาวใต้คำตอบเพื่อเก็บไว้</p>'; };
   sheet('บุ๊กมาร์ก', '<div class="sheet-form"><input id="bmq" type="search" placeholder="ค้นหาในบุ๊กมาร์ก" aria-label="ค้นหาในบุ๊กมาร์ก"><div id="bml"><p class="muted">กำลังโหลด...</p></div></div>', d => { draw(d); let t; d.querySelector('#bmq').oninput = e => { clearTimeout(t); t = setTimeout(() => draw(d, e.target.value.trim()), 300); }; });
@@ -502,7 +505,7 @@ function mpill(m) {
   el.onclick = () => $('#mdl')?.click();
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
-document.addEventListener('kyber:mst', () => modelUI());
+document.addEventListener('kyber:mst', () => { if ($('#eff')) modelUI(); });
 document.addEventListener('click', e => document.querySelectorAll('details.amore[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.amenu button')) d.open = false; })); // เมนู ⋯ ใต้คำตอบ: แตะข้างนอกหรือเลือกแล้ว = ปิด
 document.addEventListener('toggle', e => { const d = e.target; if (d.classList?.contains('amore') && d.open) d.classList.toggle('dn', d.getBoundingClientRect().top < 300); }, true); // ใกล้ขอบบน = เปิดลงล่าง // สถิติโมเดลโหลดเสร็จ: วาดป้ายเตือนใหม่
 // ---------- ที่ทำงานของ AI: เลือกได้ตอนเริ่ม session เท่านั้น (การ์ด 3 ใบเหนือช่องพิมพ์) · ส่งข้อความแรกแล้วล็อกเป็นป้ายบนแถบบน ----------
@@ -563,12 +566,12 @@ function modelUI() {
   const m = curModel();
   estSoon(); mpill(m);
   const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
-  $('#mdl').innerHTML = mdlHTML(m);
+  if (!UI1) $('#mdl').innerHTML = mdlHTML(m);
   laneDraw();
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
-  DOTS.mood($('.empty-pet'), '', $('#effort').value); effChip($('#eff'), $('#effort').value);
+  DOTS.mood($('.empty-pet'), '', $('#effort').value); effChip($('#eff'), $('#effort').value); if (UI1) { const f = V1.pickFace(m, $('#effort').value); $('#mdl').innerHTML = f.mdl; $('#eff').innerHTML = f.eff; V1.wake(.7); }
   const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
   $('#flags').innerHTML = (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
@@ -612,6 +615,25 @@ function toolRows(web) {
   const list = [...mine, ...avail.filter(v => !mine.includes(v))], row = v => toolRow(v, ...defs[v]);
   return list.slice(0, 6).map(row).join('') + (list.length > 6 ? `<div class="tsub">เพิ่มเติม</div>${list.slice(6).map(row).join('')}` : '');
 }
+// หน้าตา V1: รายการเดียวกับแผ่น "Add" แต่เป็นเมนูไอคอนกับชื่อ (v1.js tray) · [ค่า, ไอคอน, ชื่อ, เปิดอยู่ไหม]
+window.chatTools = () => ({
+  files: [['camera', 'camera', L4('กล้อง', 'Camera')], ['photos', 'image', L4('รูปภาพ', 'Photos')], ['file', 'clip', L4('เพิ่มรูปหรือไฟล์', 'Add photos or files')]],
+  tools: [site.search && ['web', 'globe', L4('ค้นเว็บ', 'Web search'), localStorage.getItem('web') === '1'], site.search && ['rsch', 'deep', 'Deep research'], (me.models.some(m => m.provider === 'image') || site.image) && ['img', 'brush', L4('สร้างภาพ', 'Create image'), isImgMode()], PCD && ['pc', 'laptop', L4('ใช้คอมเครื่องนี้', 'Use this computer'), pcOn()], ['mcp', 'plug', 'Connectors']].filter(Boolean),
+  more: [['ups', 'expand', L4('ขยายภาพให้คม', 'Upscale image')], ['skl', 'sparkles', 'Skills'], ['prm', 'book', 'Prompt library'], ['meet', 'mic', L4('AI ประชุม', 'Meeting notes')], ...(chat.id ? [['exp', 'download', L4('ส่งออกแชต', 'Export chat')]] : [])],
+  act: v => { toolUsed(v); toolAct(v); },
+});
+const filePick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
+const toolAct = v => ({ photos: () => filePick('image/*'), camera: () => filePick('image/*', 'environment'), file: () => filePick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: () => isImgMode() ? exitImageMode() : enterImageMode(), web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[v]?.();
+// แชตใหม่: ทำงานที่ไหน และเก็บไว้ใน Workspace ไหน (แทนการ์ดที่ทำงานของชุดเดิม)
+function whereHTML() {
+  const cur = chatEnvOf(), e = ENVS[cur] || ENVS.chat, name = cur === 'pc' && chat.pc ? chat.pc.name || chat.pc.path : e[1];
+  return `<div class="v-where"><button type="button" class="v-pickl" data-wenv aria-haspopup="menu">${ic(e[0], 'sm')}<span>${L4('ทำงานใน', 'Working in')} <b>${esc(name)}</b></span>${ic('down', 'sm')}</button><button type="button" class="v-pickl" data-wspace aria-haspopup="menu">${ic('folder', 'sm')}<span>${chat.spaceId ? `${L4('เก็บใน', 'Saved in')} <b>${esc(chat.spaceName)}</b>` : L4('ยังไม่อยู่ใน Workspace', 'No workspace')}</span>${ic('down', 'sm')}</button></div>`;
+}
+document.addEventListener('click', e => {
+  const w = e.target.closest?.('[data-wenv],[data-wspace]'); if (!w || !UI1) return; e.stopPropagation();
+  if ('wenv' in w.dataset) { const cur = chatEnvOf(), ks = ['chat', ...(PCD ? ['pc'] : []), ...(typeof cloudOk !== 'function' || cloudOk() ? ['cloud'] : [])]; return V1.menu(w, ks.map(k => [k, ENVS[k][0], ENVS[k][1], ENVS[k][3], k === cur ? ic('check', 'sm') : '']), (k, a) => { a.close(); Promise.resolve(chatEnvPick(k)).then(() => { if (curMode() === 'chat' && !chat.msgs.length) renderAll(); }); }, { w: 320, align: 'center', label: L4('ทำงานใน', 'Working in') }); }
+  V1.menu(w, [['', 'x', L4('ไม่ใช้ Workspace', 'No workspace'), '', chat.spaceId ? '' : ic('check', 'sm')], ...(chat.folders || []).map(f => [f.id, 'folder', esc(f.name), '', f.id === chat.spaceId ? ic('check', 'sm') : '']), '-', ['all', 'layers', L4('จัดการ Workspace', 'Manage workspaces')]], (v, a) => { a.close(); if (v === 'all') return spacesSheet(); if ((+v || null) === chat.spaceId) return; const t = $('#t')?.value; Promise.resolve(openChat(null, +v || null)).then(() => { if (t && $('#t')) prefill('#t', t); }); }, { w: 280, align: 'center', label: 'Workspace' });
+});
 // โหมดสร้างภาพ = เลือกโมเดลสร้างภาพในช่องพิมพ์ (จำโมเดลเดิมไว้ กด × แล้วกลับ) · ✨ ให้ AI ช่วยปรับ prompt · ปรับอัตโนมัติก่อนส่ง (ปิดได้)
 const imgModel = () => me.models.find(m => m.provider === 'image' && !m.locked);
 const isImgMode = () => curModel()?.provider === 'image';
@@ -653,8 +675,7 @@ function toolSheet() {
     ${vision ? '' : '<p class="tnote">โมเดลที่เลือกอ่านรูปไม่ได้ · เลือกโมเดลที่มีไอคอนตา (เช่น Claude) ถ้าจะส่งรูป</p>'}
     <div class="tsub k4-tl">Tools</div><div class="tlist">${toolRows(web)}</div>`,
     (d, close) => d.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
-      close(); toolUsed(b.dataset.v); const pick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
-      ({ photos: () => pick('image/*'), camera: () => pick('image/*', 'environment'), file: () => pick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: enterImageMode, web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[b.dataset.v]();
+      close(); toolUsed(b.dataset.v); toolAct(b.dataset.v);
     }));
 }
 // Deep research เบื้องหลัง: สั่งแล้วปิดแอปได้ ผลขึ้นเป็นแชตใหม่ + อีเมล
@@ -826,7 +847,8 @@ function head() {
   const cx = chat.ctx?.id === chat.id ? chat.ctx : null, pct = cx ? Math.min(100, cx.used / cx.max * 100) : 0, pctT = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct); // context ใหญ่ (1M): ปัดเป็นจำนวนเต็มจะค้างที่ 0% นาน
   const kx = $('#k4ctx'); if (kx) { kx.hidden = !cx; if (cx) kx.innerHTML = `<i class="k4-ring" style="--p:${Math.round(pct)}"></i>${kTok(cx.used)} / ${kTok(cx.max).replace('.0k', 'k')}`; }
   $('#ctok').innerHTML = cx ? `${pct >= 70 && chat.id ? '<button type="button" class="linkb" id="cmpct">ย่อแชต</button>' : ''}` : '';
-  const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; try { const r = await api(`/chats/${chat.id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); };
+  if (UI1) $('#msgs').dataset.title = chat.msgs.length && chat.id ? ctl.textContent : '';
+  const cb = $('#cmpct'); if (cb) cb.onclick = async () => { cb.disabled = true; cb.textContent = 'กำลังย่อ...'; await chatCompact(chat.id); };
 }
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 // แถบสถานะใต้ช่องพิมพ์: Agent รอบ/ขั้น/เวลา · ความเร็ว · token รวม + แคช · บริบท (ตัวเลขจากคำตอบจริงของแชตนี้)
@@ -1019,11 +1041,15 @@ const WS_TPL = [
   { e: 'globe', n: 'แปลเอกสาร', d: 'Thai ⇄ English, formal', i: 'คุณคือนักแปลไทย-อังกฤษสำหรับงานธุรกิจ\n- แปลให้เป็นธรรมชาติ รักษาความหมาย ตัวเลข ชื่อเฉพาะ และรูปแบบตาราง/หัวข้อเดิม\n- ใช้ระดับภาษาทางการเว้นแต่ผู้ใช้ขอ\n- คำศัพท์เฉพาะทางที่ไม่แน่ใจ ให้วงเล็บคำเดิมไว้' },
   { e: 'users', n: 'HR / สรรหาคน', d: 'JD, interview, policy', i: 'คุณคือผู้ช่วยฝ่ายบุคคล\n- เขียนประกาศรับสมัครงาน (JD) คำถามสัมภาษณ์พร้อมเกณฑ์ให้คะแนน แบบประเมินผลงาน และประกาศภายใน\n- ภาษาสุภาพ ไม่เลือกปฏิบัติ ถูกต้องตามแนวปฏิบัติทั่วไป\n- ถามตำแหน่ง ระดับ และวัฒนธรรมองค์กรก่อนถ้ายังไม่รู้' },
 ];
+// เครื่องมือที่เปิดจาก Workspace: [ที่อยู่หรือชื่อหน้าต่าง, ไอคอน, ชื่อ, คำอธิบาย]
+const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
+const v1Lib = async tab => { await v1Need(); window.V1P?.library(tab); }; // V1: คลังเป็นหน้าเต็ม ไม่ใช่หน้าต่าง
 function spacesSheet() {
+  if (UI1) return v1Lib('spaces');
   const count = id => chat.chats.filter(c => c.folder_id === id).length;
   const card = f => `<button type="button" class="ws-card" data-sp="${f.id}"><span class="ws-ic">${esc((f.name.trim()[0] || 'W').toUpperCase())}</span><span class="ws-t"><b>${esc(f.name)}${f.shared ? ' <span class="ws-team">ทีม</span>' : ''}</b><small>${f.mine === 0 ? 'แชร์โดย ' + esc((f.owner || '').split('@')[0]) + ' · ' : ''}${count(f.id)} chat${count(f.id) === 1 ? '' : 's'}${f.has_ins ? ' · instructions' : ''}${f.has_files ? ' · files' : ''}</small></span>${ic('right', 'sm')}</button>`;
   // เครื่องมือทั้งหมดรวมไว้ที่นี่ (เดิมอยู่ในแถบข้าง ทำให้รายการแชตบนมือถือเหลือที่นิดเดียว เลื่อนไม่ได้)
-  const P = !!me?.plan?.artifacts, tools = [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean);
+  const tools = wsTools();
   sheet('Workspace', `<div class="sheet-form ws">
     <h4 class="sp-h" style="margin-top:0">เครื่องมือ</h4>
     <div class="ws-tpls">${tools.map(([k, i, n, dsc]) => k.startsWith('/') ? `<a class="ws-tpl" href="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></a>` : `<button type="button" class="ws-tpl" data-tool="${k}"><span class="ws-tpl-ic">${ic(i)}</span><b>${n}</b><small>${dsc}</small></button>`).join('')}</div>
@@ -1092,6 +1118,32 @@ async function selDelete() {
   if (cur) openChat(null); else await loadSide();
   toast(bad ? `ลบไม่สำเร็จ ${bad} จาก ${ks.length} รายการ` : `ลบแล้ว ${ks.length} รายการ`, bad ? 'bad' : 'ok');
 }
+// คำสั่งของแชตหนึ่ง (c = แถวใน chat.chats): เมนู ⋯ ในแถบข้าง และแผงลิมิตของหน้าตา V1
+const chatActs = window.chatActs = {
+  sel: c => { selMode(true, 'c' + c.id); },
+  pin: async c => { await api('/chats/' + c.id, { method: 'PUT', body: { pinned: c.pinned ? 0 : 1 } }); loadSide(); toast(c.pinned ? 'Bookmark removed' : 'Bookmarked', 'ok'); },
+  shr: async c => { const r = await api(`/chats/${c.id}/share`, { method: 'POST' });
+    const link = `${location.origin}/share?t=${r.share_token}`;
+    sheet('แชร์แชต', `<div class="sheet-form"><p class="sheet-msg">ใครที่มีลิงก์นี้สามารถอ่านแชตนี้ได้ (แก้ไขไม่ได้)</p><input readonly value="${esc(link)}" id="shl"><div class="sheet-acts"><button type="button" class="btn red" data-rev>Stop sharing</button><button type="button" class="btn blue" data-cp>Copy link</button></div></div>`, (d2, c2) => {
+      d2.querySelector('[data-cp]').onclick = () => { navigator.clipboard?.writeText(link); c2(); toast('คัดลอกลิงก์แชร์แล้ว', 'ok'); };
+      d2.querySelector('[data-rev]').onclick = async () => { await api(`/chats/${c.id}/share`, { method: 'DELETE' }); c2(); loadSide(); toast('ยกเลิกลิงก์แชร์แล้ว'); };
+    });
+  },
+  tsh: async c => { try { await api('/chats/' + c.id, { method: 'PUT', body: { team_shared: c.team_shared ? 0 : 1 } }); loadSide(); toast(c.team_shared ? 'ปิดไม่ให้ทีมเห็นแล้ว' : 'ทีมอ่านแชตนี้ได้แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } },
+  ins: c => { chatInsSheet(c.id, c.instructions || ''); },
+  ren: async c => { const title = await promptSheet('ชื่อแชตใหม่', c.title, { title: 'เปลี่ยนชื่อแชต' }); if (title?.trim()) { await api('/chats/' + c.id, { method: 'PUT', body: { title } }); loadSide(); } },
+  mv: c => { if (!chat.folders.length) return toast('No workspaces yet · create one from Workspace in the sidebar');
+    sheet('Move to workspace', optHTML('', ic('x') + 'No workspace', 'แสดงในรายการ Chats', !c.folder_id)
+      + chat.folders.map(f => optHTML(f.id, ic('folder') + esc(f.name), '', c.folder_id === f.id)).join(''), (fd, fclose) => {
+      fd.querySelectorAll('[data-v]').forEach(x => x.onclick = async () => { fclose(); await api('/chats/' + c.id, { method: 'PUT', body: { folder_id: +x.dataset.v || null } }); loadSide(); toast('Moved', 'ok'); });
+    });
+  },
+  cst: async c => { const x = await api(`/chats/${c.id}/cost`).catch(() => null); if (!x) return toast('โหลดไม่สำเร็จ', 'bad'); sheet('ต้นทุนแชตนี้', `<div class="sheet-form"><p style="margin:0">ตอบแล้ว <b>${x.replies}</b> ครั้ง · โทเคนเข้า <b>${kTok(x.tin)}</b> · โทเคนออก <b>${kTok(x.tout)}</b></p><p style="margin:0">ค่าใช้จ่ายโดยประมาณที่ราคาจ่ายตามใช้ (Wallet/API): <b>฿${x.baht.toFixed(2)}</b></p><p class="muted" style="margin:0">ถ้าใช้ผ่านแพลน ค่านี้ไม่ถูกเรียกเก็บ แต่ใช้เทียบว่าแชตไหนกินลิมิตมาก ไม่นับ cache จึงสูงกว่าจริงเล็กน้อย</p></div>`); },
+  arc: async c => { await api('/chats/' + c.id, { method: 'PUT', body: { archived: 1 } }); if (chat.id === c.id) openChat(null); else loadSide(); toast('เก็บถาวรแล้ว'); },
+  del: async c => { await api('/chats/' + c.id, { method: 'DELETE' }); if (chat.id === c.id) openChat(null); else loadSide(); toast('ย้ายเข้าถังขยะแล้ว · แตะเพื่อกู้คืน', '', { onClick: async () => { await api(`/chats/${c.id}/restore`, { method: 'POST' }); loadSide(); } }); }, // อยู่ในถังขยะ 30 วัน จึงไม่ถามยืนยัน
+  cmp: c => chatCompact(c.id), con: () => connInChat(), exp: () => exportMenu(),
+};
+async function chatCompact(id) { try { const r = await api(`/chats/${id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok && chat.id === id) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); }
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
   const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
@@ -1135,31 +1187,7 @@ function drawSide() {
         + optHTML('arc', ic('inbox') + 'Archive', 'Hide it from the list · restore it in Settings › Archive & trash')
         + optHTML('del', ic('trash') + 'Delete', 'Moves to the trash · can be restored for 30 days')
         + optHTML('sel', ic('check') + 'Select several', 'เลือกหลายแชตแล้วลบพร้อมกัน'), (sd, close) => {
-        sd.querySelector('[data-v=sel]').onclick = () => { close(); selMode(true, 'c' + c.id); };
-        sd.querySelector('[data-v=pin]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'PUT', body: { pinned: c.pinned ? 0 : 1 } }); loadSide(); toast(c.pinned ? 'Bookmark removed' : 'Bookmarked', 'ok'); };
-        sd.querySelector('[data-v=shr]').onclick = async () => {
-          close();
-          const r = await api(`/chats/${c.id}/share`, { method: 'POST' });
-          const link = `${location.origin}/share?t=${r.share_token}`;
-          sheet('แชร์แชต', `<div class="sheet-form"><p class="sheet-msg">ใครที่มีลิงก์นี้สามารถอ่านแชตนี้ได้ (แก้ไขไม่ได้)</p><input readonly value="${esc(link)}" id="shl"><div class="sheet-acts"><button type="button" class="btn red" data-rev>Stop sharing</button><button type="button" class="btn blue" data-cp>Copy link</button></div></div>`, (d2, c2) => {
-            d2.querySelector('[data-cp]').onclick = () => { navigator.clipboard?.writeText(link); c2(); toast('คัดลอกลิงก์แชร์แล้ว', 'ok'); };
-            d2.querySelector('[data-rev]').onclick = async () => { await api(`/chats/${c.id}/share`, { method: 'DELETE' }); c2(); loadSide(); toast('ยกเลิกลิงก์แชร์แล้ว'); };
-          });
-        };
-        const tsh = sd.querySelector('[data-v=tsh]'); if (tsh) tsh.onclick = async () => { close(); try { await api('/chats/' + c.id, { method: 'PUT', body: { team_shared: c.team_shared ? 0 : 1 } }); loadSide(); toast(c.team_shared ? 'ปิดไม่ให้ทีมเห็นแล้ว' : 'ทีมอ่านแชตนี้ได้แล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } };
-        sd.querySelector('[data-v=ins]').onclick = () => { close(); chatInsSheet(c.id, c.instructions || ''); };
-        sd.querySelector('[data-v=ren]').onclick = async () => { close(); const title = await promptSheet('ชื่อแชตใหม่', c.title, { title: 'เปลี่ยนชื่อแชต' }); if (title?.trim()) { await api('/chats/' + c.id, { method: 'PUT', body: { title } }); loadSide(); } };
-        sd.querySelector('[data-v=mv]').onclick = () => {
-          close();
-          if (!chat.folders.length) return toast('No workspaces yet · create one from Workspace in the sidebar');
-          sheet('Move to workspace', optHTML('', ic('x') + 'No workspace', 'แสดงในรายการ Chats', !c.folder_id)
-            + chat.folders.map(f => optHTML(f.id, ic('folder') + esc(f.name), '', c.folder_id === f.id)).join(''), (fd, fclose) => {
-            fd.querySelectorAll('[data-v]').forEach(x => x.onclick = async () => { fclose(); await api('/chats/' + c.id, { method: 'PUT', body: { folder_id: +x.dataset.v || null } }); loadSide(); toast('Moved', 'ok'); });
-          });
-        };
-        sd.querySelector('[data-v=cst]').onclick = async () => { close(); const x = await api(`/chats/${c.id}/cost`).catch(() => null); if (!x) return toast('โหลดไม่สำเร็จ', 'bad'); sheet('ต้นทุนแชตนี้', `<div class="sheet-form"><p style="margin:0">ตอบแล้ว <b>${x.replies}</b> ครั้ง · โทเคนเข้า <b>${kTok(x.tin)}</b> · โทเคนออก <b>${kTok(x.tout)}</b></p><p style="margin:0">ค่าใช้จ่ายโดยประมาณที่ราคาจ่ายตามใช้ (Wallet/API): <b>฿${x.baht.toFixed(2)}</b></p><p class="muted" style="margin:0">ถ้าใช้ผ่านแพลน ค่านี้ไม่ถูกเรียกเก็บ แต่ใช้เทียบว่าแชตไหนกินลิมิตมาก ไม่นับ cache จึงสูงกว่าจริงเล็กน้อย</p></div>`); };
-        sd.querySelector('[data-v=arc]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'PUT', body: { archived: 1 } }); if (chat.id === c.id) openChat(null); else loadSide(); toast('เก็บถาวรแล้ว'); };
-        sd.querySelector('[data-v=del]').onclick = async () => { close(); await api('/chats/' + c.id, { method: 'DELETE' }); if (chat.id === c.id) openChat(null); else loadSide(); toast('ย้ายเข้าถังขยะแล้ว · แตะเพื่อกู้คืน', '', { onClick: async () => { await api(`/chats/${c.id}/restore`, { method: 'POST' }); loadSide(); } }); }; // อยู่ในถังขยะ 30 วัน จึงไม่ถามยืนยัน
+        sd.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); chatActs[b.dataset.v](c); });
       });
     }
     if (d.fren) folderSheet(+d.fren);
@@ -1460,9 +1488,9 @@ function renderAll() {
   queueMicrotask(sbDraw);
   const box = $('#msgs'); if (!box) return;
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
-    : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}</div>${chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
+    : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  if (!chat.msgs.length) DOTS.mount(box); box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw();
+  if (!chat.msgs.length) DOTS.mount(box); box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length) { const pin = () => { if (box.isConnected && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1472,7 +1500,7 @@ const CRAIL_MQ = matchMedia('(min-width: 1200px)');
 const CRAIL_TOOLS = [['sparkles', 'Skills', 'สอนวิธีทำงานให้ AI · เปิดปิดหรือสร้างใหม่', () => skillsOpen()], ['book', 'Prompt library', 'คำสั่งสำเร็จรูป เลือกแล้วใช้ได้เลย', () => promptsOpen()], ['mic', 'AI ประชุม', 'อัดเสียงหรืออัปไฟล์ประชุม ได้บทถอดเสียงและสรุป', () => go('/meetings?rec=1')]];
 function crailDraw() {
   const rail = $('#crail'), main = rail?.parentElement; if (!rail) return;
-  const on = CRAIL_MQ.matches && !chat.msgs.length;
+  const on = !UI1 && CRAIL_MQ.matches && !chat.msgs.length;
   main.classList.toggle('k4-er', on); rail.hidden = !on;
   if (!on) { rail.innerHTML = ''; return; }
   const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
@@ -1488,7 +1516,7 @@ function crailDraw() {
 }
 CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
 function appendMsg(m) {
-  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) { box.innerHTML = ''; crailDraw(); }
+  const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) { box.innerHTML = ''; crailDraw(); if (UI1) V1.scene(); }
   box.insertAdjacentHTML('beforeend', msgHTML(m, chat.msgs.length - 1, true)); box.lastElementChild?.classList.add('enter');
   box.scrollTop = box.scrollHeight;
 }
@@ -1549,7 +1577,7 @@ function chatWorkTick() {
   workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' ? 'think' : 'work');
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && !!$('#t')?.value.trim(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
@@ -2606,6 +2634,7 @@ async function ufUpload(name, kind, data) { if (window.DEMO) return null; try { 
 const ufNote = id => id ? `[ไฟล์นี้บันทึกในบัญชีแล้ว file_id=${id} · ถ้าลูกค้าขอให้แก้ไฟล์นี้ ใช้ edit_account_file กับ file_id นี้ ไม่ต้องสร้างไฟล์ใหม่]\n` : '';
 // แถบข้าง: ไฟล์ของฉัน
 async function filesSheet() {
+  if (UI1) return v1Lib('files');
   const draw = async (d, q = '') => { const L = (await api('/files').catch(() => [])).filter(f => !q || f.name.toLowerCase().includes(q.toLowerCase()));
     d.querySelector('#ufl').innerHTML = L.map(f => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-ufo="${f.id}" style="flex:1;text-align:left;color:inherit">${ic(ufIcon(f.name), 'sm')} <b>${esc(f.name)}</b><br><small class="muted">v${f.ver} · ${when(f.updated_at)}</small></button>${f.chat_id ? `<a class="btn out sm" href="/chat?id=${f.chat_id}">แชต</a>` : ''}<button type="button" class="icon-btn sm ghost" data-ufdel="${f.id}" aria-label="ลบไฟล์">${ic('trash', 'sm')}</button></div>`).join('') || '<p class="muted">ยังไม่มีไฟล์ · สั่ง AI เช่น "ทำตารางรายรับรายจ่ายเป็น Excel" หรือแนบไฟล์ Excel/Word แล้วสั่งให้แก้</p>'; };
   sheet('ไฟล์ของฉัน', '<div class="sheet-form"><input id="ufq" type="search" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์"><div id="ufl"><p class="muted">กำลังโหลด...</p></div></div>', (d, close) => {
