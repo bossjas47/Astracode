@@ -222,5 +222,5 @@ window.DOTS = (() => {
 
   // เปลี่ยนธีมหรือสีหลัก: วาดภาพนิ่งใหม่ (ภาพที่ขยับอยู่เปลี่ยนเองในเฟรมถัดไป)
   new MutationObserver(() => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.()); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
-  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
+  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
 })();

@@ -1,12 +1,15 @@
 // ธีม (Auto / Light / Dark) และขนาดตัวอักษรของแชต: โหลดก่อนหน้าแสดงผลเพื่อไม่ให้หน้ากะพริบ
 (() => {
   const root = document.documentElement, mq = matchMedia('(prefers-color-scheme: light)'), get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  // หน้าตา V1 (v1.js + หัวข้อ "Kyber V1" ใน style.css) · กลับชุดเดิม: เปิดหน้าไหนก็ได้ด้วย ?ui=4 (กลับมา V1: ?ui=1) หรือปิดทั้งเว็บด้วยค่าตั้ง ui_v1 = 0 (app.js boot จำไว้ที่ uisrv)
+  try { const u = new URLSearchParams(location.search).get('ui'); if (u === '4') localStorage.setItem('ui', '4'); else if (u === '1') localStorage.removeItem('ui'); } catch { /* ไม่มีที่เก็บ */ }
+  const V = get('ui') !== '4' && get('uisrv') !== '4'; root.classList.toggle('v1', V);
   const apply = () => {
     const pref = get('theme') || 'light', t = pref === 'auto' ? (mq.matches ? 'light' : 'dark') : pref;
     root.dataset.theme = t;
-    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#f6f7fb' : '#000000';
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = V ? (t === 'light' ? '#f1f1ee' : '#121311') : t === 'light' ? '#f6f7fb' : '#000000';
     // เอฟเฟกต์กระจก: auto = ปิดเบลอบนเครื่องสเปกต่ำ (RAM ≤ 4GB หรือ ≤ 4 คอร์) หรือเมื่อระบบขอลดความโปร่งใส
-    const fx = get('fx') || 'auto', weak = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4 || matchMedia('(prefers-reduced-transparency: reduce)').matches;
+    const fx = get('fx') || 'auto', weak = navigator.deviceMemory <= (V ? 2 : 4) || (!V && navigator.hardwareConcurrency <= 4) || matchMedia('(prefers-reduced-transparency: reduce)').matches; // V1 วัดความลื่นเองแล้วลดแก้วเป็นขั้น
     root.toggleAttribute('data-lite', fx === 'off' || (fx === 'auto' && weak));
     const fs = get('fsize') || 'm';
     root.style.setProperty('--msgfs', ({ s: '14.5px', m: '16.5px', l: '18px', xl: '20px' })[fs] || '16.5px');

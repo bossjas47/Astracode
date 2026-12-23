@@ -1,6 +1,7 @@
 // Kyber frontend — vanilla JS, hash router
 const $ = s => document.querySelector(s);
 const app = $('#app');
+const UI1 = typeof V1 !== 'undefined' && V1.on; // หน้าตา V1 เปิดอยู่ (v1.js) · false = หน้าตา 5.0 เดิม
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const getCur = () => localStorage.getItem('cur') === 'USD' ? 'USD' : 'THB';
@@ -414,6 +415,7 @@ const sideQuick = (onChat = false) => {
 // หน้าสาธารณะชุด Kyber 4.0: คนที่ยังไม่ล็อกอินได้แถบประกาศ + แถบเมนูลอย (k5Top) · คนล็อกอินแล้วยังได้เมนูข้างแบบแชตเหมือนเดิม · ต้องตรงกับรายชื่อ data-page ใน style.css
 const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
 const nav = () => {
+  if (UI1) return me ? V1.nav() : V1.head({ here: location.pathname });
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
   const path = curl().pathname, inCode = path.startsWith('/code');
   const body = me ? `<div class="mode-seg" role="group" aria-label="Mode"><a href="/chat" class="${inCode ? '' : path === '/chat' ? 'on' : ''}">${ic('msg', 'sm')}<span>Chat</span></a><a href="/code" class="${inCode ? 'on' : ''}">${ic('code', 'sm')}<span>Code</span></a><a href="/dex" aria-label="Dex" data-dex-mode>${ic('sparkles', 'sm')}<span>Dex</span></a></div>
@@ -443,6 +445,7 @@ async function navRecents() {
 }
 // เมนูบัญชี (แถวผู้ใช้ล่างแถบข้าง ทุกหน้า): ลิมิต, ตั้งค่า, แพลน, เติมเงิน, ติดต่อ, หลังบ้าน, ออกจากระบบ
 function acctMenu(btn, host) {
+  if (UI1) return V1.account(btn);
   const old = host?.querySelector('.acct-pop');
   if (old) { old.remove(); btn?.setAttribute('aria-expanded', 'false'); return; }
   const u = me.usage || {}, bar = (label, v) => `<div class="ap-bar"><span>${label}</span><span>${Math.round(v || 0)}%</span><i><b style="width:${Math.min(100, Math.max(2, v || 0))}%"></b></i></div>`;
@@ -538,7 +541,7 @@ function settingsSheet(tab = 'gen') {
 document.addEventListener('click', e => { const b = e.target.closest?.('.nav [data-acct]'); if (!b || !me) return; e.stopPropagation(); acctMenu(b, b.closest('.nav-panel')); });
 // เมนูข้าง: มือถือกดปุ่มเมนูเปิด/ปิดลิ้นชัก
 document.addEventListener('click', e => {
-  if (e.target.closest?.('.nav-lim') && me) return limitSheet();
+  if (e.target.closest?.('.nav-lim') && me) return UI1 ? V1.ring(e.target.closest('.nav-lim')) : limitSheet();
   if (e.target.closest?.('.nav-bell') && me) return notifSheet();
   const n = e.target.closest?.('.nav'); if (!n) return;
   const open = e.target.closest('.nav-btn:not(.nav-x)') ? !n.classList.contains('open') : false;
@@ -561,7 +564,7 @@ const K4FIG = {
   swap: `<rect class="fr" x="18" y="40" width="104" height="120" rx="14"/><text class="gl" x="36" y="78">ก</text>${[96, 112, 128].map((y, i) => `<rect class="ln st" x="36" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}<path class="fr" d="M130 100h20m-7-7 7 7-7 7"/><rect class="bd" x="158" y="40" width="104" height="120" rx="14"/><text class="gl g2" x="176" y="78">A</text>${[96, 112, 128].map((y, i) => `<rect class="ln l${i + 1}" x="176" y="${y}" width="${[68, 56, 40][i]}" height="5" rx="2.5"/>`).join('')}`,
 };
 const k4Fig = n => `<svg class="k4-fig f-${n}" viewBox="0 0 280 200" aria-hidden="true">${K4FIG[n]}</svg>`;
-const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (app.querySelector('.k4-apph')) k4Bind(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
+const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (app.querySelector(UI1 ? '.k4' : '.k4-apph')) k4Bind(); if (UI1) V1.after(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
 // การ์ดแพลน: บอกแค่ใช้ได้กี่เท่าของ Free + ชื่อโมเดล (ตามลำดับที่ตั้งในหลังบ้าน ที่เหลือพับไว้) · ไม่โชว์จำนวนข้อความ
 // หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
@@ -671,6 +674,7 @@ const SHOWCASE = [
 // แถบประกาศ + แถบเมนูลอยของ Kyber 4.0 (หน้าแรก และหน้า pricing) · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า)
 const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 function k5Top(price, home, here) {
+  if (UI1) return V1.head({ here: here || location.pathname, home });
   if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ }
   const lk = (h, t) => `<a href="${h}"${here === h ? ' class="on" aria-current="page"' : ''}>${t}</a>`;
   const links = lk('/pricing', 'Pricing') + lk('/plans', 'Plans') + lk('/developers', 'API') + lk('/blog', 'Blog') + lk('/status', 'Status');
@@ -697,13 +701,14 @@ const k4Pub = () => !me && !!window.K4ART;
 const pubFoot = () => k4Pub() ? '' : footer();
 const pubPage = (here, html) => { if (!k4Pub()) return page((me ? appNav(here) : nav()) + html); page(`<div class="k4 k4-page k4-pubh">${k4Head({ here })}</div>${html}<div class="k4 k4-pubf">${k4Foot()}</div>`); k4Bind(); };
 // แถบหัวของหน้าที่ล็อกอินแล้ว · ยังโหลด k4art.js ไม่ได้ก็ใช้แถบเดิม
-const appNav = here => me && window.K4ART ? `<div class="k4 k4-page k4-pubh k4-apph">${k4Head({ here, app: true })}</div>` : nav();
+const appNav = here => UI1 ? (me ? V1.nav(here) : V1.head({ here })) : me && window.K4ART ? `<div class="k4 k4-page k4-pubh k4-apph">${k4Head({ here, app: true })}</div>` : nav();
 const K4_LOGO = { ChatGPT: 'openai', Claude: 'claude', Gemini: 'gemini', DeepSeek: 'deepseek' };
 const k4Fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek'].find(k => String(n || '').startsWith(k)) || 'Other';
 const k4Logo = n => { const f = K4_LOGO[k4Fam(n)]; return f ? k4i(f, 'k-logo ' + f) : k4i('other'); };
 const k4NoDl = () => !!(window.astraDesktop || window.Capacitor?.isNativePlatform?.()); // ในแอปคอม/แอปมือถือ: ไม่ชวนดาวน์โหลดแอป
 // แถบหัวของหน้าสาธารณะ 4.0 · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า) · here = path ของหน้านี้ (ไฮไลต์เมนู)
 function k4Head({ here = '', home = false } = {}) {
+  if (UI1) return k4Art('defs') + (me && !home ? V1.nav(here) : V1.head({ here, home }));
   const a = (h, t) => `<a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a>`, dark = document.documentElement.dataset.theme === 'dark';
   if (me && arguments[0]?.app) { // ล็อกอินแล้ว (บัญชี แพลน ช่วยเหลือ API): ตาม billing.html / account.html
     const pct = Math.round(+me.usage?.pctWeek || 0), nm = esc(me.email.split('@')[0]), av = esc((me.email || 'A')[0].toUpperCase());
@@ -1170,7 +1175,7 @@ const subSel = () => { try { return +localStorage.getItem('subSel') || 0; } catc
 const curSub = () => { const s = me?.subs; if (!s || s.length < 2) return null; return s.find(x => x.id === subSel()) || s.find(x => x.primary) || s[0]; };
 // ปุ่มเลือกโมเดลในช่องพิมพ์: จอแคบแสดงชื่อสั้น (ตัดชื่อค่ายออก เพราะโลโก้บอกค่ายแล้ว) · CSS สลับ .mn-f / .mn-s
 const mdlHTML = m => { const lg = m ? vendorLogo(m.name, 'xs') : '', n = m?.name || 'เลือกโมเดล', sh = lg ? n.replace(/^\S+\s+(?=\S)/, '') : n; return `${lg}<span class="mn-f">${esc(n)}</span><span class="mn-s" aria-hidden="true">${esc(sh)}</span>${ic('down', 'sm')}`; };
-const limHTML = u0 => { const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
+const limHTML = u0 => { if (UI1) return V1.ringHTML(); const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
 const limHTML0 = (u, p) => { return `<span class="lim-k">Limit</span><i class="lmini ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" style="--p:${Math.min(100, p)}"><b></b></i>${Math.round(p)}%${me?.reset_credits > 0 ? '<i class="gdot" title="มีสิทธิ์รีเซ็ตลิมิต"></i>' : ''}`; };
 const EFFORT_INFO = { // [ชื่อ, คำอธิบายไทย, อังกฤษ]
   '': ['Instant', 'ตอบทันที ไม่คิดก่อน เหมาะกับคำถามสั้น ๆ', 'Answers at once, without thinking first. Good for short questions'],
@@ -2139,6 +2144,8 @@ const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponen
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
 const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)
 async function boot() {
+  // ค่าตั้ง ui_v1 = 0 ในหลังบ้าน: ทั้งเว็บกลับไปหน้าตาก่อน V1 (theme.js อ่านค่าที่จำไว้ก่อนวาดหน้า) · เปลี่ยนค่าแล้วโหลดใหม่ครั้งเดียว
+  try { const off = site?.ui_v1 === '0'; if (site && 'search' in site && off !== (localStorage.getItem('uisrv') === '4')) { if (off) localStorage.setItem('uisrv', '4'); else localStorage.removeItem('uisrv'); if (localStorage.getItem('ui') !== '4') return location.reload(); } } catch { /* ไม่มีที่เก็บ */ }
   document.querySelector('.shade')?.remove();
   const skT = setTimeout(() => { if (!app.querySelector('.view')) app.innerHTML = nav() + SKEL; }, 250);
   setTimeout(() => { if (!app.querySelector('.view')) app.insertAdjacentHTML('beforeend', '<div class="k4-home"><section class="k4-fail k4-slow"><p class="muted">โหลดนานผิดปกติ</p><div class="k4-cta"><button class="btn out" data-reload>ลองใหม่</button></div></section></div>'); }, 8000);
