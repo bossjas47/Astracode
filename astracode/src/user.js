@@ -6,7 +6,7 @@ import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
 import { admin } from './admin.js';
-import { agentQuality, ensureRemote, monthKey } from './api.js';
+import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
 import { status } from './jobs.js';
 import { cloudApi, pyApi } from './cloud.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
@@ -304,7 +304,11 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const { setupApi } = await import('./setup.js'); return setupApi(req, env, u, new URL(req.url).origin);
   }
   if (path === '/api/keys') {
-    if (M === 'GET') return json((await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,flex,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results);
+    if (M === 'GET') {
+      const rows = (await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,flex,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results;
+      if (rows.some(k => k.models)) { const ms = (await DB.prepare('SELECT name, aka FROM models WHERE active=1').all()).results; for (const k of rows) if (k.models) k.models = currentNames(k.models, ms); }
+      return json(rows);
+    }
     if (M !== 'POST') return err('method not allowed', 405); // เดิม PUT ก็สร้าง key ได้ โดยข้ามเงื่อนไขแพลนและสิทธิ์ทีมด้านล่าง
     if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
     if ((await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);

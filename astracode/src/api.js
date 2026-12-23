@@ -27,6 +27,8 @@ export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').repla
 // ชื่อสำรอง (models.aka คั่นด้วย ,): เปลี่ยนชื่อโมเดลแล้วชื่อ API เดิมยังใช้ได้ (ลูกค้าตั้งค่าโปรแกรมไว้ / key ที่จำกัดโมเดลด้วยชื่อเดิม)
 const bare = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); // เทียบแบบตัดขีด จุด เว้นวรรคออกหมด
 export const slugIs = (m, s) => !!s && (slug(m) === s || String(m.aka || '').split(',').some(a => a.trim() === s));
+// รายชื่อโมเดลที่ key จำกัดไว้ (คั่น ,) → ชื่อปัจจุบัน: หน้าตั้งค่า key ติ๊กตามชื่อปัจจุบัน ถ้าส่งชื่อเก่าไป ช่องจะว่าง แล้วโมเดลหลุดจาก key ตอนกดบันทึก · ชื่อที่ไม่เจอคงไว้ตามเดิม
+export const currentNames = (list, models) => [...new Set(String(list).split(',').map(s => { const m = models.find(x => slug(x) === s) || models.find(x => slugIs(x, s)); return m ? slug(m) : s; }))].join(',');
 export const V1_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, x-api-key, anthropic-version, anthropic-beta', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-expose-headers': 'retry-after, x-request-id, x-ratelimit-limit-requests, x-ratelimit-remaining-requests, x-ratelimit-reset-requests, x-astracode-billing, x-kyber-billing, x-astracode-model, x-kyber-model' };
 // อ่าน body: JSON ปกติ · /v1/images/edits จาก OpenAI SDK ส่งเป็น multipart (image / image[] เป็นไฟล์) → แปลงเป็น data URL
 async function readBody(req, path) {
