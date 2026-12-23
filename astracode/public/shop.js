@@ -295,7 +295,7 @@ async function pricing() {
       <td class="saving${pct > 0 ? '' : ' unavailable'}">${pct > 0 ? `<span>${L(`ถูกกว่า ${pct}%`, `${pct}% less`)}</span>` : '—'}</td></tr>
       <tr class="k4-mdet" id="${id}" hidden><td colspan="6"><div>${m.promo ? `<p class="k4-promo">${period(m.promo)} · ${L('ราคาปกติ', 'normally')} ${m.req ? '' : `Input ${curSign()}${f(m.promo.in)} · Output ${curSign()}${f(m.promo.out)}`}</p>` : ''}
         <p>${tags(m)}</p><p>${L('อยู่ในแพลน', 'In plans')}: ${inPlans(m)}</p><p>${msgLine(m)}${m.req ? '' : ` <small>${L('(ถาม+ประวัติ ~2,000 token · ตอบ ~500 token)', '(question and history ~2,000 tokens · answer ~500 tokens)')}</small>`}</p>
-        <p class="k4-live"><span data-stl="${esc(m.name)}"></span></p>${tryBtn(m, 'secondary small', 'Try it')}</div></td></tr>`; };
+        <p class="k4-stl"><span data-stl="${esc(m.name)}"></span></p>${tryBtn(m, 'secondary small', 'Try it')}</div></td></tr>`; };
   const rowQ = m => row(m).replace(/<\/th>[\s\S]*?<\/tr>/, () => '</th>' + V.qCells(m) + '</tr>').replace('colspan="6"', 'colspan="4"');
   const PREVIEW = 8;
   const rows = () => {

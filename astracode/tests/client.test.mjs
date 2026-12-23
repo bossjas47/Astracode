@@ -195,6 +195,12 @@ test('chat display: callouts, charts, follow-up buttons and summary fold', () =>
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
   const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));
   const { md, parseFollow, followHTML, splitSummary, chartData } = new Function('pageName', `${code}\nreturn { md, parseFollow, followHTML, splitSummary, chartData };`)(() => 'chat');
+  // ตารางระหว่างที่ AI ยังพิมพ์ไม่จบ: เป็นตารางตั้งแต่หัวแถว ไม่มี | ดิบโผล่ให้เห็น
+  const T = '| เมนู | ทุน |\n| --- | --- |\n| ชาไทย | 21 |', plain = h => h.replace(/<[^>]+>/g, ' ');
+  assert.match(md(T), /<th>เมนู<\/th><th>ทุน<\/th><\/tr><tr><td>ชาไทย<\/td><td>21<\/td><\/tr><\/table>/);
+  for (const cut of ['| เมนู | ทุ', '| เมนู | ทุน |', '| เมนู | ทุน |\n', '| เมนู | ทุน |\n|', '| เมนู | ทุน |\n| -', '| เมนู | ทุน |\n| --- | -', T + '\n|', T + '\n| กาแฟ', T + '\n| กาแฟ | 2']) { const h = md('ลองดู\n' + cut); assert.match(h, /^<p>ลองดู<\/p><div class="tw"><table><tr><th>เมนู/, cut); assert.ok(!plain(h).includes('|'), cut + ' → ' + plain(h)); }
+  assert.match(md(T + '\n| กาแฟ'), /<td>กาแฟ<\/td><td><\/td><\/tr>/, 'a row being typed keeps every column'); assert.ok(!md(T + '\n|').includes('<td></td>'), 'a lone | is not a row yet');
+  assert.match(md(T + '\nต่อด้วยข้อความ'), /<\/table><\/div><p>ต่อด้วยข้อความ<\/p>/); assert.match(md('ให้\n|x| = 5'), /\|x\| = 5/, 'absolute values are not a table'); assert.match(md('ต่อท้าย\n| grep ab'), /\| grep ab/);
   // กล่องเน้น
   const co = md('> [!WARNING] สำรองข้อมูลก่อน\n> ลบแล้ว**กู้ไม่ได้**\n\nต่อ');
   assert.match(co, /class="callout co-warning"/); assert.match(co, /สำรองข้อมูลก่อน/); assert.match(co, /<b>กู้ไม่ได้<\/b>/); assert.match(co, /<p>ต่อ<\/p>/);
