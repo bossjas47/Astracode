@@ -1127,6 +1127,7 @@ const maxOf = b => b.scrollHeight - b.clientHeight, leftOf = b => maxOf(b) - b.s
 const lately = (b, o) => { const t = performance.now(); o.log = o.log.filter(x => t - x[0] < 400); o.log.push([t, maxOf(b)]); return o.log[0][1]; };
 const toEnd = b => {
   b.scrollTop = b.scrollHeight; noteTop(b, false, [], true); if (!b.id || b._keep) return; b._keep = true;
+  // ตัวที่ตั้งความสูงช่องพิมพ์ (--v-dock ฯลฯ) ต้องตั้งในเฟรมถัดไป ไม่งั้นกล่องนี้เปลี่ยนขนาดซ้อนในรอบวัดเดียวกัน แล้วเบราว์เซอร์แจ้ง "ResizeObserver loop"
   (AWAY.ro ||= new ResizeObserver(es => { for (const e of es) { const o = AWAY.get(e.target); if (o?.pin && !o.on) toEnd(e.target); } })).observe(b); // คีย์บอร์ดเปิดหรือช่องพิมพ์สูงขึ้น: ท้ายบทสนทนาต้องยังอยู่เหนือช่องพิมพ์
 }; // จดตำแหน่งทันที: คำตอบที่ไหลเร็วบนเครื่องช้าต้องไม่กลบการเลื่อนทีละนิดของนิ้ว
 const followEnd = (root, sel) => {

@@ -111,6 +111,7 @@ await ctx.addInitScript(() => { try { if (!localStorage.getItem('lang')) localSt
     const r = () => Promise.resolve(JSON.parse(JSON.stringify(st)));
     window.astraDesktop = { tiktok: { models: () => Promise.resolve([{ id: 'gemini-3.8-flash', multiplier: 1.1 }, { id: 'gemini-4-hydrogen', multiplier: 5.7 }]), state: r, consent: r, add: r, login: r, show: r, folder: r, update: r, remove: r, run: r, now: r, onEvent: () => () => {} } }; });
   await ctx.addInitScript(([th, mid]) => { try { localStorage.setItem('theme', th); localStorage.setItem('model', String(mid)); localStorage.setItem('kyberWhatsNew', 'v1'); } catch { /* */ } }, [theme, ids[4]]); // เลือกโมเดล Uncen: ตรวจป้ายเตือนอ่านออกทุกธีมด้วย
+  await ctx.addInitScript(() => addEventListener('error', e => { if (/ResizeObserver/.test(e.message || '')) console.error('size loop: ' + e.message); })); // Playwright ไม่นับเป็น pageerror
   for (const path of PAGES) {
     const p = await ctx.newPage(), errs = [];
     p.on('pageerror', e => errs.push('JS error: ' + e.message.split('\n')[0]));

@@ -2232,7 +2232,7 @@ async function remoteWatch() {
 }
 
 // กันเหนียว: error ที่หลุดมานอก try ต้องเห็นบนจอ ไม่ใช่เงียบหายไปเลย
-addEventListener('error', e => { try { if (e.message) showErr('ผิดพลาด: ' + e.message); } catch {} });
+addEventListener('error', e => { try { if (e.message && !/^ResizeObserver loop/.test(e.message)) showErr('ผิดพลาด: ' + e.message); } catch {} }); // ResizeObserver loop = เบราว์เซอร์เลื่อนการวัดไปเฟรมหน้า ไม่มีอะไรพัง ไม่ต้องบอกผู้ใช้
 addEventListener('unhandledrejection', e => { const s = e.reason?.message || String(e.reason || ''); if (s && !/\babort/i.test(s)) try { showErr('ผิดพลาด: ' + s); } catch {} });
 
 

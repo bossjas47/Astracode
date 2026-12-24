@@ -11,6 +11,8 @@ const { CSP, sandboxed } = await import('../src/worker.js');
 const PREVIEW_CSP = sandboxed(new Response(''), '/preview.html').headers.get('content-security-policy'); // /preview, /node-runner: CSP แยกเหมือนบนโปรดักชัน
 const cspFor = f => /(preview|node-runner)\.html$/.test(f) ? PREVIEW_CSP : CSP;
 const cspErr = m => /Content Security Policy|Refused to (execute|load|apply|evaluate|connect|frame)/i.test(m);
+// เบราว์เซอร์แจ้ง "ResizeObserver loop" เป็น error ของ window (Playwright ไม่นับเป็น pageerror) หน้าแชตเคยเอาไปโชว์ลูกค้า
+const SIZE_LOOP = () => addEventListener('error', e => { if (/ResizeObserver/.test(e.message || '')) console.error('size loop: ' + e.message); });
 const pub = join(dirname(fileURLToPath(import.meta.url)), '../public');
 const usage = { pct4h: 12, pctWeek: 34, reset4h: Date.now() + 3600e3, resetWeek: Date.now() + 5 * 864e5, use4h: true };
 const models = [{ id: 1, name: 'Flash', provider: 'openai', multiplier: 1, vision: 1, effort: 'none', cap_pct: 0 }, { id: 2, name: 'Sonnet', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', effort_levels: 'low,high', cap_pct: 30 }];
@@ -39,7 +41,7 @@ const SWEEP_EXTRA = [['/blog', 0, 0], ['/sites', 0, 1], ['/meetings', 0, 1], ['/
 for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EXTRA : [])].filter(([u]) => !ONLY || ONLY.test(u))) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], api = { ...API(admin, loggedIn), ...(process.env.SWEEP ? SWEEP_API : {}) };
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
-  page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
+  await page.addInitScript(SIZE_LOOP); page.on('console', m => { if (cspErr(m.text()) || m.text().startsWith('size loop')) errs.push('CSP: '.repeat(+cspErr(m.text())) + m.text().slice(0, 200)); });
   page.on('pageerror', e => errs.push(e.message + (process.env.STACK ? ' @ ' + String(e.stack).split('\n').slice(1, 4).join(' < ') : '')));
   await page.route('**/*', r => {
     const u = new URL(r.request().url());
@@ -68,7 +70,7 @@ for (const [url, admin, loggedIn] of [...PAGES, ...(process.env.SWEEP ? SWEEP_EX
 async function open(url, extra = {}) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], calls = [], api = { ...API(0, 1), ...extra };
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
-  page.on('console', m => { if (cspErr(m.text())) errs.push('CSP: ' + m.text().slice(0, 200)); });
+  await page.addInitScript(SIZE_LOOP); page.on('console', m => { if (cspErr(m.text()) || m.text().startsWith('size loop')) errs.push('CSP: '.repeat(+cspErr(m.text())) + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
   await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', 'v1'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
   if (extra.init) await page.addInitScript(extra.init); // เช่น จำลองแอป Desktop (window.astraDesktop)
@@ -1031,6 +1033,14 @@ const FLOWS = [
     };
     const code = { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } };
     const bad = (await Promise.all([see('/chat?id=81', '#msgs', {}, 1280), see('/chat?id=81', '#msgs', {}, 390), see('/code?p=1', '#cmsgs', code, 1280)])).flat(); return [!bad.length || bad.join(' · ')];
+  }],
+  ['V1: a box that grows while typing shows no error in Chat and Code, and the last answer stays above it', async () => {
+    const long = 'Plan the summer menu for my café with prices and costs. '.repeat(14), msgs = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, role: i % 2 ? 'assistant' : 'user', content: `Line ${i + 1}. ` + 'Some words to read here. '.repeat(6) }));
+    const see = async (url, sel, field, W) => { const { page, errs } = await open('/login', { '/api/chats': [{ id: 81, title: 'x' }], '/api/chats/81': msgs, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } }), out = []; await page.setViewportSize({ width: W, height: 720 }); await page.goto('http://t.test' + url); await page.waitForFunction(q => document.querySelectorAll(q + ' .msg').length > 8, sel); await page.waitForTimeout(500);
+      const look = () => page.evaluate(([q, f]) => { const c = document.querySelector(f).closest('.compose'), l = document.querySelector(q + ' > .msg:last-of-type').getBoundingClientRect(); return { h: c.offsetHeight, gap: Math.round(c.getBoundingClientRect().top - l.bottom), said: [...document.querySelectorAll('#e, #ce')].map(x => x.textContent.trim()).join('') }; }, [sel, field]);
+      const a = await look(); await page.fill(field, long); await page.waitForTimeout(500); const b = await look(); await page.fill(field, ''); await page.waitForTimeout(500); const c = await look();
+      if (b.h < a.h + 40 || Math.min(a.gap, b.gap, c.gap) < 0 || a.said + b.said + c.said) out.push(`${url} at ${W}: ${JSON.stringify([a, b, c])}`); if (errs.length) out.push(url + ' ' + errs[0]); await page.close(); return out; };
+    const bad = (await Promise.all([see('/chat?id=81', '#msgs', '#t', 390), see('/chat?id=81', '#msgs', '#t', 1280), see('/code?p=1', '#cmsgs', '#ct', 390), see('/code?p=1', '#cmsgs', '#ct', 1280)])).flat(); return [!bad.length || bad.join(' · ')];
   }],
   ['V1: a Cloud job at work: the box, the stop button and the live screen can be pressed, the steps share one column, and the last line stays above the box when it grows', async () => {
     const me = ME(0); me.plan = { ...me.plan, cowork: true }; me.models = [...me.models, { id: 36, name: 'Claude Sonnet 5.5 Eco', provider: 'anthropic', multiplier: 2.8, vision: 1, effort: 'none' }]; const long = 'The page is ready and I checked it at the size of a phone as well. '.repeat(12);

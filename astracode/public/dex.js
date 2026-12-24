@@ -516,6 +516,7 @@ box-shadow: 0 0 0 .5px var(--v-rim), 0 1px 2px -.5px var(--v-cast), 0 7px 16px -
 background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(--v-c1) var(--v-rainbow), transparent) 10%, color-mix(in srgb, var(--v-c2) calc(var(--v-rainbow) * .45), transparent) 58%, transparent), radial-gradient(circle var(--cr) at calc(100% - 5px) calc(100% - 5px), color-mix(in srgb, var(--v-c3) var(--v-rainbow), transparent) 10%, color-mix(in srgb, var(--v-c2) calc(var(--v-rainbow) * .45), transparent) 60%, transparent), linear-gradient(135deg, var(--v-gleam), var(--v-gleam2) 34%, transparent 50%, var(--v-gleam2) 66%, var(--v-gleam));
 -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 :host(.v1) .v-plate::after { content: ''; position: absolute; inset: 11px; border-radius: inherit; background: var(--v-mist); box-shadow: 0 0 9px 7px var(--v-mist); }
+:host(.v1) .v-plate[data-tall] { --v-glass: color-mix(in srgb, var(--v-open) 55%, transparent); --v-mist: color-mix(in srgb, var(--v-open) 66%, transparent); --v-blur: 16px; }
 :host(.v1[data-vmood=clear]) :is(.v-pickc, .v-rnd) > .v-plate { --v-mist: transparent; }
 :host(.v1[data-theme=light][data-vmood=clear]) :is(.v-pickc, .v-rnd) > .v-plate { --v-glass: rgba(255, 255, 255, .34); --v-inner: rgba(92, 46, 20, .13); }
 :host(.v1[data-vmood=clear]) #f > .v-plate { --v-cast: rgba(116, 33, 10, .34); --v-lit: transparent; }
@@ -664,9 +665,10 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .wh{grid-column:2;display:flex;justify-content:space-between;font-size:13px;color:var(--v-quiet);font-variant-numeric:tabular-nums}
 /* หน้าเริ่มงาน */
 :host(.v1) .start #scroll{overflow:hidden}
-:host(.v1) .start #scroll .wrap{max-width:none;margin:0;min-height:100%;padding:calc(64px + var(--v-st)) 16px calc(236px + var(--v-sb)) calc(var(--dl) + 16px);display:grid;place-items:center;box-sizing:border-box;height:100dvh}
+:host(.v1) .start #scroll .wrap{max-width:none;margin:0;min-height:100%;padding:calc(64px + var(--v-st)) 16px calc(var(--v-dockh,187px) + 49px + var(--v-sb)) calc(var(--dl) + 16px);display:grid;place-items:center;box-sizing:border-box;height:100dvh}
 :host(.v1) .hello{display:grid;justify-items:center;text-align:center;gap:8px;min-width:0;width:100%}
-:host(.v1) :is(#face,#faceNew){--fh:clamp(150px,30vh,250px);width:min(400px,100%);height:calc(var(--fh)*1.5 + 28px);margin:calc(var(--fh)*-.25 - 14px) 0;display:block;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
+:host(.v1) .start #face{--room:calc(100dvh - var(--v-dockh,187px) - 245px)}
+:host(.v1) :is(#face,#faceNew){--fh:min(clamp(150px,30vh,250px),var(--room,999px),max(0px,(var(--room,999px) - 80px)*4));width:min(400px,100%);height:calc(var(--fh)*1.5 + 28px);margin:calc(var(--fh)*-.25 - 14px) 0;display:block;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
 :host(.v1) .hello h1{font-size:clamp(28px,5vw,43px);line-height:1.34;padding:0 10px}
 :host(.v1) .pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
 :host(.v1) .pills button{min-height:44px;padding:0 16px 0 13px;gap:8px;border-radius:22px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 4px 14px -8px var(--v-drop);font-size:14.5px;color:var(--v-ink)}
@@ -721,7 +723,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .spendHead h1{flex-basis:100%}
 :host(.v1) .wrap{margin:0;padding:calc(76px + var(--v-st)) 16px calc(110px + var(--v-sb))}
 :host(.v1) .talk #scroll .wrap{padding:calc(70px + var(--v-st)) 16px calc(var(--v-dockh,58px) + 58px + var(--v-sb))}
-:host(.v1) .start #scroll .wrap{padding:calc(56px + var(--v-st)) 12px calc(208px + var(--v-sb))}
+:host(.v1) .start #scroll .wrap{padding:calc(56px + var(--v-st)) 12px calc(var(--v-dockh,187px) + 21px + var(--v-sb))}
 :host(.v1) #dock .wrap{padding:0 8px}
 :host(.v1) article{grid-template-columns:32px minmax(0,1fr);gap:10px}
 :host(.v1) article>.mark{width:32px;height:32px}
@@ -933,7 +935,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { get y() { return c.clientHeight * .5; }, get size() { return Math.min((c.clientHeight - 28) / 1.5 * .74, 190); }, power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
     if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
     if (f && !(start && !pageV) && !f.querySelector('.v-rim')) rimOf = V1.rim(f); if (f && rimOf) rimOf.work(!!thread.busy && !start && tab === 'Chat');
-    { const dk = $w('#dock'); if (dk && !dk._ro) { dk._ro = new ResizeObserver(() => app()?.style.setProperty('--v-dockh', dk.offsetHeight + 'px')); dk._ro.observe(dk); } } // ที่ว่างท้ายเธรดเท่าความสูงจริงของช่องพิมพ์
+    { const dk = $w('#dock'); if (dk && !dk._ro) { dk._ro = new ResizeObserver(() => requestAnimationFrame(() => { if (dk.offsetHeight) app()?.style.setProperty('--v-dockh', dk.offsetHeight + 'px'); })); dk._ro.observe(dk); } } // ที่ว่างท้ายเธรดเท่าความสูงจริงของช่องพิมพ์
     figs(); V1.scan();
   }
   // แผงของ Dex หนึ่งตัว: หน้าโฮโลแกรม งบต่อวัน โมเดล และทางไปทุกเรื่องของตัวนั้น
