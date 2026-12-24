@@ -136,6 +136,17 @@ test('OpenAI /v1/responses: plain, streaming, function calls', async () => {
 });
 
 // รูปที่โปรแกรมเขียนโค้ดเปิดดู (view_image ของ Codex · Read ของ Claude Code): โมเดลต้องได้รูปจริง ไม่ใช่ตัวหนังสือ base64 และห้ามหายไปเฉย ๆ
+test('a chat that ends with the AI\'s own message goes on: Codex after a dropped connection, and clients that ask to continue', async () => {
+  const { fm, v1 } = await setup(), last = () => fm.hits.at(-1).body.messages, said = { role: 'assistant', content: [{ type: 'output_text', text: 'I will start the patch now.' }] };
+  let r = await v1('/v1/responses', { model: 'chat-one', input: [{ role: 'user', content: 'build it' }, { type: 'message', ...said }] }); // เคสจริง: ข้อความส่งครบ สายหลุดตอนกำลังเขียน patch
+  assert.equal(r.status, 200, JSON.stringify(r.d)); assert.deepEqual(last().filter(x => x.role !== 'system').map(x => x.role), ['user', 'assistant', 'user']); assert.match(JSON.stringify(last().at(-1).content), /Continue from where you stopped/); assert.match(JSON.stringify(last().at(-2).content), /start the patch now/);
+  r = await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'a story' }, { role: 'assistant', content: 'Once upon' }] }); assert.equal(r.status, 200); assert.match(JSON.stringify(last().at(-1).content), /Continue from where/);
+  r = await v1('/v1/chat/completions', msg); assert.equal(last().at(-1).role, 'user'); assert.doesNotMatch(JSON.stringify(last()), /Continue from where/, 'an ordinary request is not touched');
+  const call = { id: 'c1', type: 'function', function: { name: 'x', arguments: '{}' } }; r = await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: null, tool_calls: [call] }] });
+  assert.equal(r.status, 400, 'a tool call without its result is still the caller\'s mistake'); assert.match(r.d.error.message, /last message/); assert.equal((await v1('/v1/chat/completions', { model: 'chat-one', messages: [] })).status, 400);
+  fm.close();
+});
+
 test('pictures returned by tools reach the model as pictures: Codex, Claude Code and chat completions', async () => {
   const { t, fm, m, raw, v1 } = await setup(), PNG = 'iVBORw0KGgo' + 'A'.repeat(300000), url = 'data:image/png;base64,' + PNG, sent = () => fm.hits.at(-1).body.messages;
   t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);
@@ -679,6 +690,8 @@ test('Anthropic /v1/messages to an Anthropic upstream sends the client messages 
   const marks = JSON.stringify(up).match(/cache_control/g).length; assert.ok(marks <= 4, 'never more than 4 cache breakpoints, got ' + marks);
   assert.equal(up.tools[0].name, 'get_time');
   assert.ok(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance < 100 || t.DB.raw.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=?').get(u.id).n > 0, 'still billed/metered');
+  const go = await t.call('/v1/messages', { method: 'POST', body: { model: 'claude-pass', max_tokens: 50, messages: messages.slice(0, 2) }, headers: { 'x-api-key': key } }); await go.text(); await Promise.all(t.ctx.pending); // จบด้วยข้อความของ AI: ต้นทาง Claude ไม่รับ จึงต่อท้ายให้
+  assert.equal(go.status, 200); assert.equal(seen.at(-1).messages.length, 3); assert.equal(seen.at(-1).messages.at(-1).role, 'user'); assert.match(JSON.stringify(seen.at(-1).messages.at(-1).content), /Continue from where/); assert.equal(seen.at(-1).messages[1].content[0].signature, 'sigA');
   fm.close();
 });
 
