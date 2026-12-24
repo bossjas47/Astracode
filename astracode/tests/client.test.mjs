@@ -189,6 +189,7 @@ test('levels: only what a model really does is offered, and a saved level it doe
   const pick = (saved, m) => run(saved).effortFor(m, saved);
   assert.equal(pick('', openai(null)), 'low', 'Instant → the lightest'); assert.equal(pick('max', openai('low,medium,high,xhigh,max')), 'xhigh', 'Max → what it always sent'); assert.equal(pick('max', openai(null)), 'medium'); assert.equal(pick('xhigh', openai('low,medium,high')), 'medium');
   assert.equal(pick('', { effort: 'deepseek' }), ''); assert.equal(pick('xhigh', { effort: 'anthropic' }), ''); assert.equal(pick('on', openai(null)), 'medium');
+  for (const saved of [null, '', 'low', 'medium', 'high', 'max', 'on']) assert.equal(pick(saved, { effort: 'deepseek', effort_levels: 'high' }), 'high', 'a model with one level always uses it, whatever is saved: ' + saved);
 });
 
 test('chat display: callouts, charts, follow-up buttons and summary fold', () => {

@@ -1727,7 +1727,7 @@ function effortSheet(sel, m, at) {
     d.querySelector('.sheet').classList.add('np-sheet', 'ef-sheet');
     const host = d.querySelector('.dial'), pet = d.querySelector('.efc-pet');
     const show = () => {
-      d.querySelector('.efc-t b').textContent = effName(v); d.querySelector('.efc-d').textContent = L4(EFFORT_INFO[v][1], EFFORT_INFO[v][2]);
+      d.querySelector('.efc-t b').textContent = effName(v); d.querySelector('.efc-d').textContent = (n > 1 ? '' : L4('โมเดลนี้มีระดับเดียว · ', 'This model has one level · ')) + L4(EFFORT_INFO[v][1], EFFORT_INFO[v][2]);
       d.querySelector('.efc-u').innerHTML = `<span>${sp}${DOTS.pips(DOTS.speed(v), sp)}</span><span>${us}${DOTS.pips(DOTS.cost(v), us)}</span>`;
       d.querySelectorAll('[data-ef]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ef === v));
       if (host) { host.setAttribute('aria-valuenow', list.indexOf(v)); host.setAttribute('aria-valuetext', effName(v)); }

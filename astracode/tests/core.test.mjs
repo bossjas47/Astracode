@@ -129,6 +129,12 @@ test('watchdog: a model that stays silent is cut off, logged and reported', asyn
   fm.close();
 });
 
+test('watchdog: High waits twice as long for the first word, but not on a model that only has one level', async () => {
+  const { firstWait } = await import('../src/ai.js');
+  assert.equal(firstWait({}, 'medium'), 90e3); assert.equal(firstWait({}, 'high'), 150e3); assert.equal(firstWait({ effort_levels: 'low,medium,high' }, 'high'), 150e3); assert.equal(firstWait({ effort_levels: 'high' }, 'high'), 90e3);
+  assert.equal(firstWait({ first_token_s: 40 }, 'max'), 80e3); assert.equal(firstWait({ first_token_s: 40, effort_levels: ' high ' }, 'high'), 40e3); assert.equal(firstWait({ first_token_s: 40 }, null), 40e3);
+});
+
 test('health check pings idle models and records a failure as an error event', async () => {
   const bad = await fakeModel((q, res) => { res.writeHead(500); res.end('boom'); });
   const t = await makeEnv({ K: 'k' }); const m = addModel(t.DB, { name: 'H', base_url: bad.url });
