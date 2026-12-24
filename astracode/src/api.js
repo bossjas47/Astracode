@@ -232,7 +232,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const secs = Math.max(1, Math.ceil(((rrow?.reset || 0) - Date.now()) / 1e3));
     rl = { 'x-ratelimit-limit-requests': '60', 'x-ratelimit-remaining-requests': String(Math.max(0, 60 - (rrow?.n || 0))), 'x-ratelimit-reset-requests': secs + 's' };
     if (over) return fail('ส่งคำขอเร็วเกินไป (60 ครั้ง/นาที)', 429, 'rate_limit_error', { 'retry-after': String(secs) });
-    const b = b0 || {}, pool = allPublic.filter(x => (!allow || allow.some(a => slugIs(x, a))) && (isImg ? x.provider === 'image' : isEmb ? x.provider === 'embedding' : x.provider !== 'embedding'));
+    const b = isImg || isEmb ? b0 || {} : chatShape(b0 || {}), pool = allPublic.filter(x => (!allow || allow.some(a => slugIs(x, a))) && (isImg ? x.provider === 'image' : isEmb ? x.provider === 'embedding' : x.provider !== 'embedding'));
     const ask = String(b.model ?? '').slice(0, 80), seen = x => (x.public || mcIds.has(x.id)) && (!canPlan || k.balance >= WALLET_MIN || planIds.has(x.id) || mcIds.has(x.id)), shown = pool.filter(seen); // shown = ที่ลูกค้าคนนี้เรียกได้จริง (ไม่หลุดชื่อโมเดลทดสอบ)
     // หาไม่เจอ: บอกชื่อที่ใกล้เคียง · key ที่จำกัดโมเดล บอกว่าใช้ตัวไหนได้ · ไม่ใส่ชื่อ บอกให้เลือก
     const noModel = (sug = near(ask, shown), gone = false, next = null) => {
@@ -777,6 +777,16 @@ export function responsesToChat(b) {
   if (typeof b.tool_choice === 'string') o.tool_choice = b.tool_choice; else if (b.tool_choice?.name) o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   if (b.reasoning?.effort) o.reasoning_effort = b.reasoning.effort;
   const f = b.text?.format; if (f?.type === 'json_object') o.response_format = { type: 'json_object' }; else if (f?.type === 'json_schema') o.response_format = { type: 'json_schema', json_schema: { name: f.name || 'schema', schema: f.schema || {} } };
+  return o;
+}
+// Cursor (โหมด Agent กับโมเดลที่เพิ่มเอง) ส่งเนื้อความแบบ Responses มาที่ /v1/chat/completions แต่รอคำตอบแบบ chat completions: จัดให้เป็นรูปแบบของ chat completions ก่อน
+// tool ชนิด custom มีแต่ใน Responses ของ OpenAI โมเดลอื่นเรียกไม่ได้ จึงตัดออก (เดิมส่งต่อทั้งก้อน ต้นทางตอบ 400)
+export function chatShape(b) {
+  const nest = t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } });
+  if (!Array.isArray(b.messages) && b.input != null) { const { input: _i, instructions: _n, reasoning: _r, text: _t, ...rest } = b; return { ...rest, ...responsesToChat(b) }; }
+  const o = { ...b };
+  if (Array.isArray(b.tools) && b.tools.some(t => !t?.function)) o.tools = b.tools.flatMap(t => t?.function ? [t] : t?.type === 'function' && t.name ? [nest(t)] : []);
+  if (b.tool_choice?.name && !b.tool_choice.function) o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   return o;
 }
 export const respObj = (id, created, model, output, status, usage) => ({ id, object: 'response', created_at: created, status, model, output, ...(usage ? { usage: { input_tokens: usage.input + usage.cached, output_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, input_tokens_details: { cached_tokens: usage.cached } } } : {}) });
