@@ -61,7 +61,7 @@ export async function publicFetch(env, url, init = {}, opt = {}) {
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(new Error('timeout')), opt.timeoutMs || 10e3);
   try {
     const r = await send(u.href, { method: init.method || 'GET', headers: init.headers || {}, body: init.body, redirect: 'manual', signal: ac.signal });
-    if (r.status >= 300 && r.status < 400) { await r.body?.cancel?.().catch(() => {}); throw new Error('The API answered with a redirect, which is not followed'); }
+    if (r.status >= 300 && r.status < 400) { await r.body?.cancel?.().catch(() => {}); throw Object.assign(new Error('The API answered with a redirect, which is not followed'), { location: r.headers.get('location') || '' }); }
     opt.onHeaders?.(r.headers);
     const max = opt.maxBytes || 256 * 1024, rd = r.body?.getReader?.(), parts = []; let n = 0, cut = false;
     if (rd) for (;;) {

@@ -22,6 +22,7 @@ import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck
 import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
+import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
 import { admin } from './admin.js';
 import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
@@ -1225,9 +1226,11 @@ export async function runChat(env, J, send, st) {
   const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
   // งานเบื้องหลัง (bg.js): ปล่อยได้จากแชตและ Code บนเว็บ · แอปมือถือยังไม่มีหน้างาน · โหมดงาน/แอปคอม/วางแผน ไม่มี
   const bgOn = () => useTools && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && J.perm !== 'plan' && !u.viaApp && (J.bgTurn?.depth || 0) < BG_DEPTH;
+  // เครื่องมือของฉัน (mytools.js): สร้างได้จากแชตบนเว็บ (หน้า Code คำว่า "เครื่องมือ" มักหมายถึงหน้าเว็บในโปรเจกต์) · ตัวที่เปิดใช้แล้วมากับ connTools ทุกที่
+  const makeOn = () => useTools && !pid && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && !u.viaApp && toolsOn(env);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : [])];
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : [])];
   // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
   const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
@@ -1460,7 +1463,7 @@ export async function runChat(env, J, send, st) {
       const t = (part.trim() ? '\n\n' : '') + stuckEnd(lastAsk); out += t; await send({ t }); break;
     }
     if (J.bg && st.late?.() && bgCap > round) bgCap = round; // ใกล้หมดเวลาของตัวรัน: ไม่รันเครื่องมือเพิ่ม ให้เขียนผลที่มี แล้วรอบถัดไปทำต่อ (bg.js)
-    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
+    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
       break;
@@ -1478,13 +1481,14 @@ export async function runChat(env, J, send, st) {
           continue;
         }
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
-        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || WEB_TOOL_NAMES.has(tname) || MEM_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
+        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || (tname === 'make_tool' && makeOn()) || WEB_TOOL_NAMES.has(tname) || MEM_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* อาร์กิวเมนต์เสีย: ให้เครื่องมือตอบ error */ }
           const native = J.dexPolicy && await beginNative(env, J.dexPolicy, tname, args, toolsNow().find(t => t.function.name === tname)?.function.parameters);
           let r;
           if (J.dexPolicy && !native) r = { result: 'Tool blocked by policy.', ok: false };
           else if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
           else if (tname === 'background') r = await bgTool(env, J, args, st);
+          else if (tname === 'make_tool') r = await makeTool(env, u, cid, args, st);
           else if (J.bg && BG_NO.has(tname)) r = { result: 'Error: not available in a background task.', ok: false, label: tname };
           else if (tname === 'save_memory') r = canSave ? await saveTool(env, u, cid, args, { src: pid ? 'code' : 'chat', outside: outside || sources.length > 0 || links.length > 0 }) : { result: 'Error: memory cannot be changed here.', ok: false, label: 'ความจำ' };
           else if (tname === 'search_chats') r = canLook ? await searchChats(env, u.id, J.bg?.chat || cid, args) : { result: 'Error: earlier chats cannot be searched here.', ok: false, label: 'ค้นแชตเก่า' };
@@ -1552,14 +1556,14 @@ export async function runChat(env, J, send, st) {
         } else if (meta) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
           if (meta.perm === 'ask') { // แก้/ส่งข้อมูลออกไป: ยังไม่ทำ ขึ้นปุ่มให้ผู้ใช้อนุญาตก่อน (กดแล้วหน้าเว็บส่งผลกลับมาเป็นข้อความถัดไป)
-            const aid = await askApproval(env, u.id, cid, meta, args), mk = `\n\n[[approve:${aid}|${meta.server} · ${meta.name}]]\n`;
+            const aid = await askApproval(env, u.id, cid, meta, args), mk = `\n\n[[approve:${aid}|${meta.server} · ${meta.title || meta.name}]]\n`;
             out += mk; await send({ t: mk }); lastKind = 't'; askStop = true; ok = true; st.ask = meta.server; // ChatRun: แจ้งแอปว่ารอผู้ใช้ ไม่ใช่ตอบเสร็จ
             resText = 'Not done yet: this action needs the user\'s approval and they now see Allow / Deny buttons. Do not call any more tools. The result will arrive in the next message if they allow it.';
-            await send({ mcp: { server: meta.server, tool: meta.name + ' · รออนุญาต', ok: true } });
+            await send({ mcp: { server: meta.server, tool: (meta.title || meta.name) + ' · รออนุญาต', ok: true } });
           } else {
-            try { resText = await connCall(env, meta.sv, meta.name, args); ok = outside = true; }
+            try { resText = await connCall(env, meta.sv, meta.name, args); ok = true; if (!meta.local) outside = true; } // local = เครื่องมือของฉันที่ไม่ออกเน็ต ผลจึงไม่ใช่ข้อความจากคนนอก
             catch (err) { resText = 'Error: ' + err.message; }
-            await send({ mcp: { server: meta.server, tool: meta.name, ok } });
+            await send({ mcp: { server: meta.server, tool: meta.title || meta.name, ok } });
           }
         }
         msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText });

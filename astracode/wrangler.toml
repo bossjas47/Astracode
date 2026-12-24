@@ -32,6 +32,10 @@ service = "baan-bakery-api"
 binding = "SLIPS"
 bucket_name = "astracode"
 
+# กล่องปิดสำหรับเครื่องมือที่ AI เขียนให้ลูกค้า (src/toolbox.js): Dynamic Workers · Workers Paid รวม 1,000 ชุดโค้ดต่อเดือน เกินนั้น $0.002 ต่อชุดต่อวัน
+[[worker_loaders]]
+binding = "LOADER"
+
 # [vars]  (ตั้ง ADMIN_EMAIL ใน dashboard ของ Worker แทน จะได้ไม่ถูกเขียนทับตอน deploy)
 
 # ตอบแชตต่อเบื้องหลังแม้ผู้ใช้ปิดจอ (Durable Object แบบ SQLite)
