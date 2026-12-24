@@ -916,6 +916,27 @@ const FLOWS = [
     }
     return out;
   }],
+  ['a model with one level shows it in words, not as a slider (V1 and 5.0, Chat and Code), sends it, and leaves the saved level alone', async () => {
+    const me = ME(0), out = []; me.models = [{ id: 6, name: 'DeepSeek One', provider: 'openai', multiplier: 1, vision: 0, effort: 'deepseek', effort_levels: 'high', cap_pct: 0 }, { id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }];
+    const keep = { init: () => { try { localStorage.setItem('model', '6'); if (!localStorage.getItem('effort')) localStorage.setItem('effort', 'max'); } catch { /* กรอบที่ปิดที่เก็บ */ } } };
+    for (const [url, btn] of [['/chat', '#eff'], ['/code', '#nPick']]) {
+      const { page, errs, calls } = await open(url, { ...keep, '/api/me': me, '/api/projects': [] }); page.setDefaultTimeout(5000); await page.waitForTimeout(400); const chip = (await page.locator(url === '/chat' ? '#eff' : '#neff').innerText()).trim();
+      await page.click(btn); await page.locator('.v-open .v-marks p').waitFor(); await page.waitForTimeout(400); const text = (await page.locator('.v-open .v-marks').innerText()).trim(), dial = await page.locator('.v-open .v-effort .dial').isVisible();
+      await page.click('.v-open [data-mk^="claude"], .v-open [data-mk="anthropic"], .v-open .v-makers button:not([aria-checked="true"])'); await page.waitForTimeout(400); const other = await page.locator('.v-open .v-effort .dial').getAttribute('aria-valuetext'), seen = await page.locator('.v-open .v-effort .dial').isVisible();
+      out.push(!errs.length || url + ': ' + errs.join(' | '), chip === 'High' || `${url}: chip ${chip}`, /High/.test(text) && !dial || `${url}: ${text} · slider ${dial}`, seen && other === 'Max' || `${url}: the other model shows ${other}, slider ${seen}`);
+      if (url === '/chat') { await page.click('.v-open .v-makers button:not([aria-checked="true"])'); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.fill('#t', 'hi'); await page.keyboard.press('Enter'); await page.waitForTimeout(700); const body = JSON.parse(calls.find(c => c.p === '/api/chat')?.body || '{}'); out.push(body.effort === 'high' && +body.model_id === 6 || 'sent: ' + body.effort + ' to ' + body.model_id, await page.evaluate(() => localStorage.getItem('effort')) === 'max' || 'the saved level changed'); }
+      await page.close();
+    }
+    const { page, errs } = await open('/chat', { init: () => { try { localStorage.setItem('ui', '4'); localStorage.setItem('model', '6'); localStorage.setItem('effort', ''); } catch { /* กรอบที่ปิดที่เก็บ */ } }, '/api/me': me }); await page.waitForTimeout(400); await page.click('#eff'); await page.locator('.efc').waitFor(); const old = await page.locator('.efc').innerText(), dial = await page.locator('.efc .dial').count(); await page.close();
+    return [...out, !errs.length || errs.join(' | '), /High/.test(old) && /one level|ระดับเดียว/.test(old) && dial === 0 || 'the 5.0 card: ' + old.replace(/\s+/g, ' ') + ' · slider ' + dial];
+  }],
+  ['a team led by another model gets the level of that model, not the only level of the one that is open', async () => {
+    const me = ME(0); me.models = [{ id: 6, name: 'DeepSeek One', provider: 'openai', multiplier: 1, vision: 0, effort: 'deepseek', effort_levels: 'high', cap_pct: 0 }, { id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }];
+    const { page, errs, calls } = await open('/code?p=1', { init: () => { try { localStorage.setItem('model', '6'); } catch { /* กรอบที่ปิดที่เก็บ */ } }, '/api/me': me, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] }, '/api/clarify': {}, '/api/agent': q => q.method() === 'POST' ? { ok: true, id: 5 } : [] }); page.setDefaultTimeout(5000);
+    const send = async lead => { await page.evaluate(() => bgAgentSheet()); await page.fill('#agp', 'Make a contact page with a form'); if (lead) { await page.evaluate(() => { const t = document.querySelector('#agteam'); t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); }); await page.evaluate(v => { document.querySelector('#aglead').value = v; }, lead); } await page.click('#agg'); for (let i = 0; i < 20 && !calls.some(c => c.m === 'POST' && c.p === '/api/agent'); i++) await page.waitForTimeout(150); const at = calls.findIndex(c => c.m === 'POST' && c.p === '/api/agent'), b = JSON.parse(calls[at]?.body || '{}'); calls.splice(at, 1); await page.evaluate(() => document.querySelector('.sheet-bg')?.remove()); return b.model_id + ':' + b.effort; };
+    const own = await send(''), other = await send('3');
+    return [!errs.length || errs.join(' | '), own === '6:high' || 'the open model sent ' + own, other === '3:medium' || 'the other leader got ' + other];
+  }],
   ['the 5.0 look still opens Chat, Code, OpenDex, plans and home without errors (the way back from V1), and ?ui=1 returns', async () => {
     const out = [];
     for (const [url, sel] of [['/chat', '.cbox #model, .cbox .cb.pick'], ['/code', '#nt'], ['/dex', '#dx'], ['/plans', '.k4'], ['/', '.k-hero']]) {

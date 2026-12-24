@@ -114,6 +114,9 @@ export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = fal
   for (const w of waits) { if (![429, 500, 502, 503, 504, 529].includes(res.status)) break; if (leave429 && i++ && res.status === 429) break; const why = res.status === 503 ? await res.clone().text().catch(() => '') : ''; if (([502, 504].includes(res.status) || (backup && BAD_GATEWAY.test(why))) && gw++) break; /* 502/504 = ตัวกลางต่อต้นทางไม่ได้: ลองซ้ำครั้งเดียว ถ้ายังไม่ได้ให้สลับตัวสำรองเลย (เดิมลูกค้ารอ ~14 วิทุกคำขอตอนช่องล่ม) */ if (UPSTREAM_DEAD.test(why)) break; /* channel ถูกปิด: ลองซ้ำไม่หาย ส่งต่อให้สลับตัวสำรองเลย */ const ra = +res.headers?.get?.('retry-after'); await res.body?.cancel().catch(() => {}); await new Promise(ok => setTimeout(ok, ra > 0 ? Math.min(ra * 1000, 10000) : w)); res = await post(); }
   return res;
 }
+// แชต: รอคำแรก (หรือความคิดแรก) จากโมเดลนานแค่ไหนก่อนสลับไปตัวสำรอง (มิลลิวินาที)
+// งานคิดหนัก (high ขึ้นไป) รอได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว · โมเดลที่มีระดับเดียว ผู้ใช้ไม่ได้เลือกให้คิดหนัก: รอเท่าปกติ
+export const firstWait = (m, effort) => { const heavy = ['high', 'xhigh', 'max'].includes(effort) && !/^\s*\w+\s*$/.test(m.effort_levels || ''); return Math.max(bufferedUpstream(m) ? BUFFERED_FIRST_S * 1000 : 0, (m.first_token_s > 0 ? m.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000); };
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function nearEffort(errText, cur) {
   const after = String(errText).split(/reasoning effort/i)[1]?.split(/\buse\b/i)[1]; if (!after || !cur) return null;
@@ -1355,7 +1358,7 @@ export async function runChat(env, J, send, st) {
       // นาฬิกาเฝ้าโมเดล: ไม่มีข้อความ/ความคิดตัวแรกภายใน 90 วิ (effort สูงสุด 150 วิ) หรือเงียบเกิน 60 วิกลางทาง = ตัดการเชื่อมต่อ แล้วใช้ทางสลับโมเดลสำรอง/แจ้งข้อผิดพลาด แทนที่ผู้ใช้จะรอไม่จบ
       const ac = new AbortController(); let stalled = 0, wd; st.abort = () => ac.abort(); // ปุ่มหยุด: ตัดการเชื่อมต่อกับโมเดลทันที (เดิมรอจนโมเดลส่งข้อความถัดไป)
       const arm = ms => { clearTimeout(wd); wd = setTimeout(() => { stalled = ms; ac.abort(); }, ms); };
-      const heavy = ['high', 'xhigh', 'max'].includes(effort), firstMs = Math.max(bufferedUpstream(model) ? BUFFERED_FIRST_S * 1000 : 0, (model.first_token_s > 0 ? model.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000) /* งานคิดหนัก (high ขึ้นไป): รอคำแรกได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว */, idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
+      const firstMs = firstWait(model, effort), idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
       arm(firstMs); let stopR = '', rawT = '';
       try {
         slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
