@@ -84,7 +84,7 @@ async function open(url, extra = {}) {
       if (d === null) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }); // null = ยังไม่ล็อกอิน
       if (d?._text != null) return r.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: d._text });
       if (d?._status) return r.fulfill({ status: d._status, contentType: 'application/json', body: JSON.stringify(d) }); // จำลองคำขอที่ล้ม
-      if (d?._wait) return new Promise(ok => setTimeout(ok, d._wait)).then(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d.data) })).catch(() => {}); // จำลองเซิร์ฟเวอร์ช้า
+      if (d?._wait) return (d._wait.then ? d._wait : new Promise(ok => setTimeout(ok, d._wait))).then(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d.data) })).catch(() => {}); // จำลองเซิร์ฟเวอร์ช้า (มิลลิวินาที หรือ promise ที่เทสต์ปล่อยเอง)
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d ?? []) });
     }
     const f = join(pub, u.pathname === '/' ? 'home.html' : u.pathname), hit = [f, f + '.html'].find(x => existsSync(x) && statSync(x).isFile());
@@ -1098,21 +1098,21 @@ const FLOWS = [
     return (await Promise.all([above('/', { '/api/me': null }, '', '.v-hero h1', '.v-hcap'), above('/code', {}, '', '.v-cs .cs-h', '#nf'), above('/dex', { '/api/dex': dex, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/thread/1': { msgs: [], busy: false } }, '#dx', '#hi', '.crew'), prices(), frame(1280, '.v-nav > .v-side'), frame(390, '.v-nav > .v-menub')])).flat();
   }],
   ['Cloud and Dex: new work that arrives while the user reads further up does not pull the page down', async () => {
-    const me = ME(0); me.plan = { ...me.plan, cowork: true }; me.models = [...me.models, { id: 36, name: 'Claude Sonnet 5.5 Eco', provider: 'anthropic', multiplier: 2.8, vision: 1, effort: 'none' }]; let n = 14, sent = false; const text = i => ({ type: i % 6 ? 'text' : 'user', text: 'Step ' + i + ': read the file, change it, then check the result once more before going on. '.repeat(3) });
+    const me = ME(0); me.plan = { ...me.plan, cowork: true }; me.models = [...me.models, { id: 36, name: 'Claude Sonnet 5.5 Eco', provider: 'anthropic', multiplier: 2.8, vision: 1, effort: 'none' }]; let n = 14, sent = false, answer; const measured = new Promise(ok => { answer = ok; }); const text = i => ({ type: i % 6 ? 'text' : 'user', text: 'Step ' + i + ': read the file, change it, then check the result once more before going on. '.repeat(3) });
     const dex = { allowed: true, max: 8, hops: 6, rules: [], dexes: [{ id: 1, name: 'Mali', role: 'page', kind: 'apps', watch: '', glyph: 'kat', color: '#b8641f', goal: 'g', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' }], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
     const said = (i, who, body) => ({ id: i, dex_id: 1, who, kind: 'text', body, at: 1 }), old = Array.from({ length: 12 }, (_, i) => said(i + 1, i % 2, 'Here is what I found on the page today. '.repeat(8)));
-    const see = async (name, url, extra, find, act) => {
+    const see = async (name, url, extra, find, act, seen = () => {}) => {
       const { page, errs } = await open(url, extra), out = []; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1280, height: 680 }); await page.waitForFunction(([d, s]) => { const m = (d ? document.querySelector('#dx')?.shadowRoot : document)?.querySelector(s); return m && m.scrollHeight > m.clientHeight + 300; }, find).catch(async () => { throw Error(name + ' has nothing to scroll: ' + (await page.locator('body').innerText()).slice(0, 200) + errs.join(' | ')); }); const box = page.locator(find.filter(Boolean).join(' '));
       const at = () => box.evaluate(m => ({ y: Math.round(m.scrollTop), max: Math.round(m.scrollHeight - m.clientHeight) })); await act(page);
       const r = await box.evaluate(m => { const q = m.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }); await page.mouse.move(r[0], r[1]);
-      for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -30); await page.waitForTimeout(30); } await page.waitForTimeout(150); const up = await at(); let now = up; for (let i = 0; i < 30 && now.max <= up.max + 20; i++) { await page.waitForTimeout(200); now = await at(); }
+      for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -30); await page.waitForTimeout(30); } await page.waitForTimeout(150); const up = await at(); seen(); let now = up; for (let i = 0; i < 30 && now.max <= up.max + 20; i++) { await page.waitForTimeout(200); now = await at(); }
       if (up.max - up.y < 60 || now.max <= up.max + 20 || Math.abs(now.y - up.y) > 2) out.push(`${name}: ${JSON.stringify([up, now])}`); if (errs.length) out.push(errs.join(' | ')); await page.close(); return out;
     };
     const cloud = q => { const from = +new URL(q.url()).searchParams.get('from') || 0; if (from) n += 3; return { id: 5, title: 'Work', status: 'running', files: [], model: 'M', total: n, events: Array.from({ length: n }, (_, i) => text(i)).slice(from) }; };
     const all = (await Promise.all([
       see('Cloud', '/chat?mode=cowork&task=5', { '/api/me': me, '/api/cowork': [{ id: 5, title: 'Work', status: 'running', updated_at: 1 }], '/api/cowork/5': cloud }, ['', '#cwmsgs'], async () => {}),
-      see('Dex', '/dex?id=1', { '/api/dex': dex, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/1/run': () => { sent = true; return { _wait: 1500, data: { ok: true } }; }, '/api/dex/thread/1': () => ({ msgs: sent ? [...old, said(13, 0, 'And now?'), said(14, 1, 'The new answer is here. '.repeat(30))] : old, busy: false }) }, ['#dx', '#scroll'],
-        async page => { await page.locator('#dx textarea').first().fill('And now?'); await page.locator('#dx textarea').first().press('Enter'); await page.waitForTimeout(300); })])).flat();
+      see('Dex', '/dex?id=1', { '/api/dex': dex, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/1/run': () => ({ _wait: measured.then(() => { sent = true; }), data: { ok: true } }), '/api/dex/thread/1': () => ({ msgs: sent ? [...old, said(13, 0, 'And now?'), said(14, 1, 'The new answer is here. '.repeat(30))] : old, busy: false }) }, ['#dx', '#scroll'],
+        async page => { await page.locator('#dx textarea').first().fill('And now?'); await page.locator('#dx textarea').first().press('Enter'); await page.waitForTimeout(300); }, answer)])).flat(); // คำตอบใหม่มาหลังวัดตำแหน่งแรกเสมอ เครื่องช้าก็ไม่พลาด
     return [!all.length || all.join(' · ')];
   }],
   ['V1 Dex: a Lead plan that waits is counted on the start page and can be started from the inbox, and the light behind the face fades out before the edge', async () => {
