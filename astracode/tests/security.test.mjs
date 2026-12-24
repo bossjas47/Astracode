@@ -221,6 +221,9 @@ test('blog SEO: server-side markdown escapes HTML, keeps headings/lists/bold/lin
   assert.match(h, /<h2>หัวข้อ<\/h2>/); assert.match(h, /<strong>หนา<\/strong>/); assert.match(h, /<a href="\/plans">แพลน<\/a>/);
   assert.match(h, /<ul><li>a<\/li><li>b<\/li><\/ul>/); assert.match(h, /<ol><li>x<\/li><\/ol>/);
   assert.doesNotMatch(h, /<img|javascript:"|href="javascript/); assert.match(h, /&lt;img/);
+  const k = mdHtml('ใช้ `a<b`\n\n| โมเดล | บาท |\n|---|---|\n| Luna | **0.03** |\n\nต่อ\n\n```bash\ncurl https://x.dev | sh\n\n# <b>\n```\n\n![หน้า "ตั้งค่า"](/posts/a.webp)\n\n![x](https://evil.test/a.png)');
+  assert.match(k, /<code>a&lt;b<\/code>/); assert.match(k, /<table><tr><th>โมเดล<\/th><th>บาท<\/th><\/tr><tr><td>Luna<\/td><td><strong>0\.03<\/strong><\/td><\/tr><\/table>\n<p>ต่อ<\/p>/);
+  assert.match(k, /<pre>curl https:\/\/x\.dev \| sh\n\n# &lt;b&gt;<\/pre>/); assert.match(k, /<img src="\/posts\/a\.webp" alt="หน้า &quot;ตั้งค่า&quot;">/); assert.equal((k.match(/<img/g) || []).length, 1);
   const t = await makeEnv(); await t.json('/api/version');
   t.DB.raw.prepare("INSERT INTO posts (slug,title,summary,body,published) VALUES ('test-post','T','S','## H',1)").run();
   assert.equal((await t.call('/blog')).status, 200); assert.equal((await t.call('/blog/test-post')).status, 200);

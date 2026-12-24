@@ -102,6 +102,15 @@ export const shrinkBody = messages => {
   });
   return changed;
 };
+// ต้นทางบางรายรับได้ไม่กี่รูปต่อคำขอ โดยนับรูปเก่าในบทสนทนาด้วย (เช่น 8): งานเขียนเว็บที่ถ่ายหน้าจอบ่อยจะโดนปฏิเสธถาวร → เก็บรูปใหม่ไว้ รูปเก่าแทนด้วยข้อความสั้น
+// ตัดทีละครึ่งเพดาน ส่วนต้นของบทสนทนาจะได้ไม่เปลี่ยนทุกครั้งที่มีรูปเพิ่ม (prompt cache) · ข้อความล่าสุดที่มีรูปไม่แตะ ถ้าข้อความเดียวเกินเพดานเองให้ลูกค้าเห็น error เดิม
+export const keepPics = (messages, max) => {
+  const pics = x => Array.isArray(x.content) ? x.content.filter(p => p?.type === 'image_url').length : 0, all = messages.reduce((a, x) => a + pics(x), 0), last = messages.findLastIndex(x => pics(x)), step = Math.max(1, max >> 1);
+  if (all <= max || pics(messages[last]) > max) return false;
+  let cut = Math.min(Math.ceil((all - max) / step) * step, all - pics(messages[last]));
+  messages.forEach((x, i) => { if (cut && i !== last && pics(x)) x.content = x.content.map(p => p?.type === 'image_url' && cut ? (cut--, { type: 'text', text: '[An earlier image was removed: this model accepts a limited number of images per request]' }) : p); });
+  return true;
+};
 // DeepSeek โหมดคิด: "รอบปัจจุบัน" เริ่มที่ข้อความ user จริงล่าสุด · ข้อความ user ที่ตามหลังผลเครื่องมือ (เช่น <system-reminder> ของ Claude Code ที่มากับ tool_result) ยังนับเป็นรอบเดิม
 export const dsTurnStart = msgs => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'user' && msgs[i - 1]?.role !== 'tool') return i; return -1; };
 // ใส่ความคิดแทนที่ให้ assistant ที่เรียกเครื่องมือแต่ไม่มี reasoning_content · คืนจำนวนที่เติม (0 = ไม่มีอะไรให้แก้ ไม่ต้องส่งใหม่)
@@ -137,6 +146,7 @@ const ZW = /[\u200b\u200c\u2060\ufeff]/g, ZWJ_BAD = /(?<![\p{Extended_Pictograph
 export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, '') : s;
 // pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
 export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法|This request was blocked as it seems to violate)/; // อันท้าย: pool Kiro ตอบ 200 ว่าคำขอผิดเงื่อนไข Anthropic (ตามด้วย 请开启新对话) กับงาน Harness ปกติ
+const picMax = new Map(); // จำนวนรูปต่อคำขอที่ต้นทางบอกกลับมา (400 "at most 8 images") จำไว้ต่อ isolate
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
 const NO_EXTRA = new Set(); // โมเดลที่ช่องทางไม่รับฟิลด์เสริม (thinking / enable_thinking / prompt_cache_key) เช่น Kimi บน chinese-specials ของ MaxPlus ตอบ 400 unsupported_parameter
 export const UNSUPPORTED_RE = /unsupported_parameter|parameters? (?:are|is) not supported|unrecognized request argument|unknown (?:field|parameter)|extra inputs are not permitted/i;
@@ -613,6 +623,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (abl && !NO_SAMPLING.has(m.id)) { body.temperature = Math.min(body.temperature ?? ABL_TEMP, ABL_TEMP); body.top_p = Math.min(body.top_p ?? ABL_TOP_P, ABL_TOP_P); } // ส่งแม้โหมดคิด: เครื่องที่รันโมเดลเอง (vLLM) ใช้ค่านี้จริง
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
     if (NO_EXTRA.has(m.id)) dropExtra();
+    if (picMax.has(m.id)) keepPics(body.messages, picMax.get(m.id));
     const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
     let res = await busyRetry(post, undefined, leave429, leave429 || !!m.fallback_id);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
@@ -620,6 +631,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
     if (res.status === 400 && body.thinking?.type === 'enabled') { const t = await res.clone().text(); if (/must be passed back|reasoning_(?:text|content)/i.test(t)) { body.thinking = { type: 'disabled' }; delete body.reasoning_effort; res = await post(); } } // ความคิดรอบก่อนหาย (ไม่ตรงเงื่อนไขด้านบน): ปิดคิดแล้วส่งใหม่
     if (res.status === 400 && m.effort === 'deepseek') { const t = await res.clone().text(); if (/must be passed back/i.test(t) && rcFill(body.messages)) res = await post(); } // ต้นทางบางราย (aihub) ยังบังคับแม้ปิดคิดแล้ว: ใส่ความคิดแทนที่ให้ข้อความ assistant ที่เรียกเครื่องมือแต่ไม่มีความคิด (ทั้งบทสนทนา) แล้วส่งใหม่
+    if (res.status === 400) { const mx = (await res.clone().text()).match(/at most (\d{1,3}) images?/i); if (mx && keepPics(body.messages, +mx[1])) { picMax.set(m.id, +mx[1]); res = await post(); } }
     if (res.status === 413 && shrinkBody(body.messages)) res = await post(); // ต้นทางจำกัดขนาดคำขอ (เช่น maxplus Uncen): ตัดรูปเก่าและผลเครื่องมือยาวในประวัติ แล้วส่งโมเดลเดิมซ้ำก่อนสลับตัวสำรอง
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
     if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)

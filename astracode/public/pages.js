@@ -333,6 +333,9 @@ PAGES.gallery = async () => { // แกลเลอรีสาธารณะ: 
 };
 const dayOf = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
 const blogHead = (h, lead, c) => `<section class="k4-ph"><div><h1 class="k4-h1">${h}</h1><p class="k4-lead">${lead}</p><div class="seg"><a href="/blog" class="${c ? '' : 'on'}">บทความ</a><a href="/blog?c=1" class="${c ? 'on' : ''}">มีอะไรใหม่</a></div></div></section>`;
+// เนื้อบทความ: เพิ่มจากในแชต 3 อย่าง คือรูปที่อยู่บรรทัดเดียวล้วน ![คำบรรยาย](/posts/x.webp) ลิงก์ในเว็บเรา [ข้อความ](/plans) และหัวข้อเป็น h2-h4 จริง
+const postHTML = s => String(s).split(/^!\[([^\]\n]*)\]\((\/[\w./-]+\.(?:webp|png|jpg))\)$/m).reduce((o, x, i, a) => i % 3 ? o : o + md(x.replace(/\]\((\/[^)\s]*)\)/g, `](${location.origin}$1)`)).replaceAll(`href="${location.origin}/`, 'href="/').replace(/(href="\/[^"]*") target="_blank" rel="noopener"/g, '$1').replace(/<div class="h h([2-4])">(.*?)<\/div>/g, '<h$1 class="h h$1">$2</h$1>')
+  + (a[i + 2] ? `<figure class="post-fig"><img src="${esc(a[i + 2])}" alt="${esc(a[i + 1])}" loading="lazy">${a[i + 1] ? `<figcaption>${esc(a[i + 1])}</figcaption>` : ''}</figure>` : ''), '');
 PAGES.blog = async () => {
   const slugQ = decodeURIComponent(curl().pathname.split('/')[2] || '');
   await k4Need();
@@ -340,8 +343,8 @@ PAGES.blog = async () => {
     const p = await api('/blog/' + encodeURIComponent(slugQ));
     document.title = p.title + ' · Kyber';
     pubPage('/blog', `<article class="wrap post-body k4-pg k4-post k4m"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
-      <h1 class="k4-h1">${esc(p.title)}</h1><p class="k4-dt">${when(p.created_at)}</p>${p.cover?.startsWith('/') ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
-      <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">${L4('ลองใช้ Kyber', 'Try Kyber')}</a></p></article>${pubFoot()}`);
+      <h1 class="k4-h1" data-notr>${esc(p.title)}</h1><p class="k4-dt">${when(p.created_at)}</p>${p.cover?.startsWith('/') && !/^!\[/m.test(p.body) /* บทความที่มีรูปของตัวเอง: ปกใช้กับหน้าแรกและตอนแชร์พอ */ ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
+      <div class="msg ai"><div class="b" data-notr>${postHTML(p.body)}</div></div><p style="margin:32px 0">${p.body.includes('](/coding)') ? `<a class="btn blue" href="/coding">${L4('ต่อเครื่องมือเขียนโค้ด', 'Connect your coding tool')}</a>` : `<a class="btn blue" href="/login">${L4('ลองใช้ Kyber', 'Try Kyber')}</a>`}</p></article>${pubFoot()}`);
     bindCopy(); return;
   }
   if (qs().get('c')) { // มีอะไรใหม่: โพสต์ที่ติ๊ก changelog เรียงใหม่สุดก่อน เปิดแล้วถือว่าเห็นแล้ว (ลบจุดแดง)
@@ -355,7 +358,7 @@ PAGES.blog = async () => {
   }
   const posts = await api('/blog');
   pubPage('/blog', `<div class="wrap k4-pg k4m k4m-blog">${blogHead('บล็อก', 'ข่าวสาร วิธีใช้ และเทคนิคการใช้ AI', 0)}
-    ${k4Sec('บทความทั้งหมด', '', posts.length ? posts.map(p => `<a class="k4-po" href="/blog/${encodeURIComponent(p.slug)}"><time>${dayOf(p.created_at)}</time><div><b>${esc(p.title)}</b><span>${esc(p.summary || '')}</span></div></a>`).join('') : '<p class="k4-tx">ยังไม่มีบทความ</p>')}${pubFoot()}</div>`);
+    ${k4Sec('บทความทั้งหมด', '', posts.length ? posts.map(p => `<a class="k4-po" href="/blog/${encodeURIComponent(p.slug)}"><time>${dayOf(p.created_at)}</time><div data-notr><b>${esc(p.title)}</b><span>${esc(p.summary || '')}</span></div></a>`).join('') : '<p class="k4-tx">ยังไม่มีบทความ</p>')}${pubFoot()}</div>`);
 };
 
 // ---------- สถานะระบบ ----------

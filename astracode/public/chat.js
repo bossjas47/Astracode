@@ -493,7 +493,7 @@ function openCanvas(code) {
   cv.hidden = false;
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
   $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; devWatch();
-  $('#cv-c code').innerHTML = hlCode(code);
+  $('#cv-c code').innerHTML = hlCode(code, 'html');
   const f = $('#cv-f');
   if (window.DEMO) f.srcdoc = html;
   else {
@@ -2498,7 +2498,7 @@ async function openArtifact(id, v) {
   $('#cv-v').innerHTML = a.versions.map(x => `<option value="${x.ver}" ${x.ver === chat.artV ? 'selected' : ''}>v${x.ver}</option>`).join(''); $('#cv-v').hidden = a.versions.length < 2;
   $('#cv-sh').hidden = false; $('#cv-sh').classList.toggle('on', !!a.share_token);
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
-  $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-c code').innerHTML = hlCode(a.html); $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; devWatch();
+  $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-c code').innerHTML = hlCode(a.html, 'html'); $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; devWatch();
   $('#cv-f').src = window.DEMO ? 'about:blank' : `/api/artifacts/${id}/raw?v=${chat.artV}`; if (window.DEMO) $('#cv-f').srcdoc = a.html;
 }
 function artShare() {

@@ -123,10 +123,14 @@ function blocks(text) {
   return out;
 }
 const blocks_ = lines => blocks(lines.join('\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
-function hlCode(raw) {
-  const re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|if|else|elif|for|while|switch|case|break|continue|import|export|from|default|async|await|def|class|try|catch|finally|throw|new|typeof|in|of|as|pass|raise|with|yield|true|false|null|undefined|None|True|False|SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|JOIN|ON|ORDER|BY|LIMIT)\b|\b(\d+(?:\.\d+)?)\b/g;
-  let out = '', last = 0;
-  for (const m of String(raw).matchAll(re)) {
+// ภาษาที่ # หรือ // ไม่ใช่คอมเมนต์ (สี CSS #fff, การหาร // ของ Python, URL ในคำสั่ง curl)
+const NO_HASH = /^(css|s[ac]ss|less|html?|xml|svg|jsx?|tsx?|mjs|javascript|typescript|java|kotlin|swift|go|rust|rs|c|h|cpp|c\+\+|cs|csharp|dart|sql|vue|svelte)$/i, NO_SLASH = /^(bash|sh|shell|zsh|console|powershell|ps1|py|python|ya?ml|toml|ini|env|rb|ruby|sql|dockerfile|make(file)?)$/i;
+function hlCode(raw, lang = '') {
+  raw = String(raw); const re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|if|else|elif|for|while|switch|case|break|continue|import|export|from|default|async|await|def|class|try|catch|finally|throw|new|typeof|in|of|as|pass|raise|with|yield|true|false|null|undefined|None|True|False|SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|JOIN|ON|ORDER|BY|LIMIT)\b|\b(\d+(?:\.\d+)?)\b/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(raw))) {
+    const hash = m[1]?.[0] === '#', slash = m[1]?.startsWith('//'), was = raw[m.index - 1] || '\n';
+    if (hash && (NO_HASH.test(lang) || !/\s/.test(was) || /^#[\da-f]{3,8}\b/i.test(m[0])) || slash && (NO_SLASH.test(lang) || was === ':')) { re.lastIndex = m.index + (hash ? 1 : 2); continue; }
     if (m.index > last) out += esc(raw.slice(last, m.index));
     const cls = m[1] ? 'tk-c' : m[2] ? 'tk-s' : m[3] ? 'tk-k' : 'tk-n';
     out += `<span class="${cls}">${esc(m[0])}</span>`;
@@ -156,7 +160,7 @@ function md(s) {
     if (/^follow-?ups?$/i.test(lang) && !file) return ''; // ปุ่มถามต่อ: หน้าแชตทำปุ่มเอง
     if (/^chart$/i.test(lang) && !file) { const h = chartHTML(raw); if (h) return h; if (i === parts.length - 1 && !(parts.length % 2)) return `<div class="chart ch-wait muted">${ic('pie', 'sm')} กำลังวาดกราฟ…</div>`; }
     if (/^mermaid$/i.test(lang) && !file) return `<div class="mermaid-box"><div class="mermaid">${esc(raw.trim())}</div></div>`;
-    const body = /^(json|csv|txt|text|md|markdown)$/i.test(lang) || file ? esc(raw) : hlCode(raw);
+    const body = /^(json|csv|txt|text|md|markdown)$/i.test(lang) || file ? esc(raw) : hlCode(raw, lang);
     return `<div class="code ${file ? 'file' : ''}"><div class="code-h">${file ? `<span class="fname">${ic('filetext')} ${esc(file)}</span>` : `<span>${esc(lang || 'code')}</span>`}${/^(html|svg|xml)$/i.test(lang) ? `<button class="run-code">${ic('play')} Preview</button>` : ''}${/^html$/i.test(lang) && typeof me !== 'undefined' && me?.plan && !me.plan.artifacts && document.body.dataset.page === 'chat' ? `<button class="art-up" title="แพลนที่ชำระเงิน: AI สร้างเป็นหน้าเว็บที่แก้เป็นเวอร์ชันและแชร์ลิงก์ได้">${ic('sparkles')} อัปเกรดเพื่อเปิดเป็นหน้าเว็บ</button>` : ''}${/^(python|py)$/i.test(lang) && !file && pageName() === 'chat' ? `<button class="run-py">${ic('play')} Run</button>` : ''}<button class="cp-code">Copy</button><button class="dl-code ${file ? 'main' : ''}" data-name="${esc(file || info.match(/\bpath=(\S+)/)?.[1]?.split('/').pop() || '')}" data-lang="${esc(lang)}" aria-label="ดาวน์โหลด">${ic('download')}${file ? ' Download' : ''}</button></div><pre tabindex="0"><code>${body}</code></pre></div>`;
   }).join('');
 }
