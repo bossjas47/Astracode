@@ -1,0 +1,18 @@
+name: Demo site Bangkok
+on:
+  push:
+    branches: [main]
+    paths: ['demo-bangkok/**', '.github/workflows/demo-bangkok.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: '4.162.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: demo-bangkok
+          command: deploy
