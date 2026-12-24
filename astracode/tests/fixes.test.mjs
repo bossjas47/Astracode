@@ -163,6 +163,22 @@ test('413 request too large: old images and long old tool results are trimmed, t
   } finally { globalThis.fetch = origFetch; }
 });
 
+test('a model that takes only 8 images per request: older ones are swapped for a note, the newest stay, and the limit is remembered', async () => {
+  const { callModel, keepPics } = await import('../src/ai.js');
+  const img = i => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,P' + i } }), shots = n => Array.from({ length: n }, (_, i) => ({ role: 'user', content: [{ type: 'text', text: 's' + i }, img(i)] })), left = ms => ms.flatMap(x => x.content.filter(p => p.type === 'image_url').map(p => p.image_url.url.split(',P')[1])).join();
+  const nine = shots(9), twelve = shots(12); assert.equal(keepPics(nine, 8), true); assert.equal(left(nine), '4,5,6,7,8');
+  assert.equal(keepPics(twelve, 8), true); assert.equal(left(twelve), '4,5,6,7,8,9,10,11'); assert.equal(JSON.stringify(twelve.slice(0, 9)), JSON.stringify(nine), 'the start stays the same while pictures are added'); // prompt cache
+  assert.equal(keepPics(shots(8), 8), false); assert.equal(keepPics([{ role: 'user', content: Array.from({ length: 9 }, (_, i) => img(i)) }], 8), false, 'nine pictures in one message: the customer sees the reason');
+  const origFetch = globalThis.fetch, sent = [], m = { id: 9013, provider: 'openai', effort: 'none', api_model: 'x', base_url: 'https://mock.local', key_name: 'K' }, count = b => b.messages.flatMap(x => Array.isArray(x.content) ? x.content : []).filter(p => p.type === 'image_url').length;
+  try {
+    globalThis.fetch = async (_u, init) => { const b = JSON.parse(init.body); sent.push(count(b)); return count(b) > 8 ? new Response('{"type":"error","error":{"message":"This model accepts at most 8 images in one request, counting images earlier in the conversation."}}', { status: 400 }) : new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200 }); };
+    const hist = shots(10); let txt = ''; for await (const e of callModel({ K: 'k' }, m, hist, {})) if (e.t) txt += e.t;
+    assert.equal(txt, 'ok'); assert.deepEqual(sent, [10, 6]); assert.equal(left(hist).split(',').length, 10, 'the conversation itself is untouched');
+    for await (const _ of callModel({ K: 'k' }, m, hist, {})) {}
+    assert.deepEqual(sent, [10, 6, 6]);
+  } finally { globalThis.fetch = origFetch; }
+});
+
 test('MiniMax always thinks: Instant (no effort) still sends reasoning_effort low so it answers', async () => {
   const { callModel } = await import('../src/ai.js');
   const origFetch = globalThis.fetch, sent = [];
