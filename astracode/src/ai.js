@@ -1336,7 +1336,7 @@ export async function runChat(env, J, send, st) {
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
-  const live = J.bg && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code: ไม่มีหน้าเว็บกดใช้ไฟล์ให้ จึงเขียนลงโปรเจกต์เองทุกรอบ
+  const live = (J.bg || J.bgTurn && J.perm === 'auto') && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code และคำตอบต่อจากผลงาน: ผู้ใช้อาจปิดหน้าไปแล้ว จึงเขียนลงโปรเจกต์เองทุกรอบ ไม่รอหน้าเว็บกดใช้
   let bgCap = BG_ROUNDS, lastPart = '', glue = false; // lastPart = ข้อความของรอบสุดท้าย (= ผลที่ส่งต่อของงานเบื้องหลัง) · glue = รอบถัดไปเขียนต่อจากที่ถูกตัด
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
   let stuckN = 0; // จำนวนครั้งที่โมเดลพิมพ์คำเดิมวนไม่หยุดแล้วเราตัดให้ตอบใหม่
@@ -1631,11 +1631,12 @@ export async function runChat(env, J, send, st) {
   const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs, ref: J.ref }) : 0;
   if (usage && J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
+  const applied = live && !J.bg && mid && touched.size ? [...touched] : null; if (applied) await env.DB.prepare('UPDATE messages SET applied=? WHERE id=?').bind(JSON.stringify(applied), mid).run(); // เขียนลงโปรเจกต์แล้ว: หน้าเว็บไม่ต้องใช้ซ้ำ
   await unlimit(env, lock);
   st.fin = { out, part: lastPart, more: roundsOut, files: [...touched], cost: charged + smartCost, mid }; // bg.js เก็บเป็นผลของงาน
   const fin = await usageStatus(env, u, plan);
   if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid, kind: 'job_done', chat_id: cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
-  await send({ done: true, tok, mid, ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
+  await send({ done: true, tok, mid, ...(applied ? { applied } : {}), ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
   if (studio?.draft) return;
   if (fin.pctWeek >= 80) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึง 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
   if (cid && (out || think) && u.auto_compact !== 0 && !J.bg) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) หรือแชตยาวเกินเกณฑ์ตัวอักษร

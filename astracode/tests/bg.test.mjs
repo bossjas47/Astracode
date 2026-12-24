@@ -148,9 +148,25 @@ test('Code: files are saved in the project round by round, changes made by other
   } finally { await w.close(); }
 });
 
+test('Code: when the AI goes on from the results it writes the files itself (the page may be closed), and an open page fetches only what changed', async () => {
+  const w = await world((s, b) => {
+    if (isWorker(b)) return lastOf(b).role === 'tool' ? say(s, 'Wrote menu.js with the three coffees and their prices, ready to be linked from index.html.') : use(s, ['write_file', { path: 'menu.js', content: 'const MENU = [1, 2, 3];' }]);
+    if (!lastUser(b).startsWith('[ผลงานเบื้องหลัง]')) return lastOf(b).role === 'tool' ? say(s, 'เริ่มแล้ว') : use(s, start('Menu', 'Write menu.js with the three coffees and their prices.'));
+    lastOf(b).role === 'tool' ? say(s, 'ใส่เมนูลงหน้าแรกให้แล้ว') : use(s, ['read_file', { path: 'index.html' }], ['edit_file', { path: 'index.html', old_string: '</body>', new_string: '<script src="menu.js"></script></body>' }], ['delete_file', { path: 'old.txt' }]);
+  });
+  try {
+    const pid = w.project({ 'index.html': '<!doctype html><title>Home</title><body><h1>Home</h1></body>', 'style.css': 'h1{color:red}', 'old.txt': 'x' }), a = await w.send({ text: 'ทำเมนูเบื้องหลังแล้วใส่หน้าแรก', project_id: pid }); await w.settle();
+    assert.match(w.one("SELECT content FROM project_files WHERE path='index.html'").content, /<script src="menu\.js">/); assert.ok(!w.one("SELECT 1 x FROM project_files WHERE path='old.txt'"));
+    const last = w.one("SELECT id, content, applied FROM messages WHERE chat_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", a.cid); assert.match(last.content, /ใส่เมนูลงหน้าแรกให้แล้ว/); assert.deepEqual(JSON.parse(last.applied).sort(), ['index.html', 'old.txt'], 'the page does not apply them a second time');
+    assert.equal(w.one("SELECT applied FROM messages WHERE chat_id=? AND role='assistant' ORDER BY id LIMIT 1", a.cid).applied, null);
+    const d = await w.get(`/api/tasks?chat=${a.cid}&ago=5000&n=3`); assert.deepEqual(d.files.map(f => f.path), ['index.html', 'menu.js']); assert.equal(d.paths, undefined, 'same number of files: no list');
+    assert.deepEqual((await w.get(`/api/tasks?chat=${a.cid}&ago=5000&n=4`)).paths.sort(), ['index.html', 'menu.js', 'style.css']); assert.equal((await w.get(`/api/tasks?chat=${a.cid}`)).files, undefined);
+  } finally { await w.close(); }
+});
+
 test('Code in ask mode: the background task may read but not change files', async () => {
   const w = await world((s, b) => { if (!isWorker(b)) return lastOf(b).role === 'tool' || lastUser(b).startsWith('[ผลงาน') ? say(s, 'ok') : use(s, start('Review', 'Read index.html and say what is wrong with it.')); say(s, 'In index.html the title is missing. Add <title>Home</title> in the head.'); });
-  try { const pid = w.project({ 'index.html': '<h1>x</h1>' }); await w.send({ text: 'ตรวจให้หน่อย', project_id: pid, perm: 'ask' }); await w.settle(); const b = w.f.hits.find(h => isWorker(h.body)).body; assert.ok(names(b).includes('read_file')); for (const n of ['write_file', 'edit_file', 'delete_file']) assert.ok(!names(b).includes(n)); assert.match(lastUser(b), /read the project but not change it/); } finally { await w.close(); }
+  try { const pid = w.project({ 'index.html': '<h1>x</h1>' }); await w.send({ text: 'ตรวจให้หน่อย', project_id: pid, perm: 'ask' }); await w.settle(); const b = w.f.hits.find(h => isWorker(h.body)).body; assert.ok(names(b).includes('read_file')); for (const n of ['write_file', 'edit_file', 'delete_file']) assert.ok(!names(b).includes(n)); assert.match(lastUser(b), /read the project but not change it/); const c = w.f.hits.find(h => lastUser(h.body).startsWith('[ผลงาน')).body; assert.ok(names(c).includes('edit_file')); assert.equal(w.one("SELECT COUNT(*) n FROM messages WHERE applied IS NOT NULL AND applied<>'[]'").n, 0); } finally { await w.close(); }
 });
 
 test('a task that runs out of time writes down what it has and goes on by itself in the same hidden chat', async () => {

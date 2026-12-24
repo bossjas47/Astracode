@@ -279,6 +279,28 @@ function workLine(el, text, sec, level, pet) {
   if (el.dataset.w !== text) { el.dataset.w = text; w.textContent = text; }
   t.textContent = `${sec >= 60 ? Math.floor(sec / 60) + ' นาที ' : ''}${sec % 60} วิ`; el.hidden = false;
 }
+// ---------- งานเบื้องหลัง (src/bg.js): ส่วนที่แชต Code และหน้าแชร์ใช้ร่วมกัน ----------
+// [[bg:เลข|ชื่อ]] ในคำตอบ = งานที่ AI เริ่มไว้ · ข้อความที่ขึ้นต้นด้วย BG_RES = ผลของงานที่ระบบส่งกลับให้ AI แยกงานละส่วนด้วย [[bgres:เลข|สถานะ|วินาที|ชื่อ]]
+const BG_RES = '[ผลงานเบื้องหลัง]', BG_MARK = /\[\[bg:(\d+)\|([^\]\n]{0,160})\]\]/g;
+const BG_ST = { queued: ['clock', 'รอคิว', 'Waiting'], running: ['', 'กำลังทำ', 'Working'], done: ['check', 'เสร็จแล้ว', 'Done'], failed: ['alert', 'ไม่สำเร็จ', 'Failed'], stopped: ['stop', 'หยุดแล้ว', 'Stopped'] };
+const bgWord = s => BG_ST[s] ? L4(BG_ST[s][1], BG_ST[s][2]) : L4('งานเบื้องหลัง', 'Background task');
+const bgIcon = s => s === 'running' ? '<i class="bgw-dots" aria-hidden="true"></i>' : ic(BG_ST[s]?.[0] || 'layers', 'sm');
+const bgTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = n => String(n).padStart(2, '0'); return `${h ? h + ':' + p(m) : m}:${p(s % 60)}`; };
+/** เครื่องหมายที่เซิร์ฟเวอร์ใส่ในคำตอบ (การ์ดไฟล์ ความจำ งานเบื้องหลัง) ไม่ใช่ข้อความ จึงไม่แสดงดิบ ๆ · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
+const hideMarks = (t, live) => { t = String(t || '').replace(/\[\[(?:(?:bg|mem|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|uf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
+function bgParts(content) {
+  const p = String(content || '').split(/^\[\[bgres:(\d+)\|(\w+)\|(\d+)\|([^\]\n]*)\]\]$/m), out = [];
+  for (let k = 1; k < p.length; k += 5) {
+    let error = '', files = '', cut = false;
+    const text = p[k + 4].replace(/^\n/, '').replace(/^Problem: (.*)\n?/, (_, x) => { error = x; return ''; }).replace(/^Changed files: (.*)\n?/, (_, x) => { files = x; return ''; }).replace(/\n…\(cut; background check id=\d+ gives the full result\)/, () => { cut = true; return '…'; }).replace(/^\((?:stopped by the user|no result)\)/, '');
+    out.push({ id: +p[k], status: p[k + 1], secs: +p[k + 2], title: p[k + 3], error, files, cut, text: hideMarks(text).trim() });
+  }
+  return out;
+}
+const bgBody = x => (x.error ? `<p class="bad">${esc(x.error)}</p>` : '') + (x.files ? `<p class="bgw-f">${ic('filecode', 'sm')}<span>${esc(x.files)}</span></p>` : '') + (x.text ? `<div class="b">${md(hideMarks(x.text))}</div>` : '');
+const bgNone = () => `<p>${L4('งานนี้ไม่มีผลเป็นข้อความ', 'This task has no written result.')}</p>`;
+/** ข้อความผลงานเบื้องหลัง: งานละแถว แตะเพื่ออ่านผล · cards = ไฟล์ที่งานทำไว้ · shared = หน้าแชร์ (เปิดฉบับเต็มไม่ได้) */
+const bgReport = (content, cards = '', shared) => `<div class="msg ai bgrep">${bgParts(content).map(t => `<details class="bgw-r" data-st="${esc(t.status)}"><summary><i>${bgIcon(t.status)}</i><span><b>${esc(t.title)}</b><small>${bgWord(t.status)}${t.secs ? ' · ' + bgTime(t.secs) : ''}</small></span>${ic('down', 'sm')}</summary><div class="bgw-d">${bgBody(t) || bgNone()}${t.cut && !shared ? `<button type="button" class="linkish" data-bgw="${t.id}">${L4('อ่านฉบับเต็ม', 'Read the full result')}</button>` : ''}</div></details>`).join('')}${cards}</div>`;
 // กล่องตัวเลือกจากบล็อก ```ask ที่ parseAsk() แยกออกมา
 // ตัวเลือกของการ์ดคำถาม: "ชื่อ (Recommended) — คำอธิบาย" → [ชื่อ, คำอธิบาย, แนะนำไหม]
 function askOpt(o) {
@@ -315,7 +337,8 @@ function segHTML(m, text) {
   return h || (m.streaming ? waitHTML(m) : '');
 }
 function paintStreaming(el, m) {
-  const body = typeof stripTools === 'function' ? fenceBare(stripTools(m.content)) : m.content; // โหมด Code: ซ่อนบรรทัดคำสั่ง READ/GREP/RUN ระหว่างพิมพ์ด้วย
+  const body = hideMarks(typeof stripTools === 'function' ? fenceBare(stripTools(m.content)) : m.content, true); // โหมด Code: ซ่อนบรรทัดคำสั่ง READ/GREP/RUN ระหว่างพิมพ์ด้วย
+  if (typeof bgLive === 'function') bgLive(el, m);
   if (hasSegs(m)) { // คิดหลายรอบ: วาดใหม่ทั้งชุด แต่คงกล่องที่ผู้ใช้เปิดไว้ และตำแหน่งเลื่อนในกล่อง (เดิมหุบเองทุกครั้งที่มีข้อความใหม่)
     const b0 = el.querySelector('.b'), was = [...b0.querySelectorAll('.think')].map(d => ({ open: d.open, top: d.querySelector('.think-b')?.scrollTop || 0 }));
     el.querySelector(':scope > .think')?.remove(); b0.innerHTML = segHTML(m, body);
@@ -2058,10 +2081,10 @@ const PAGES = {
     if (!me) await k4Need();
     pubPage('', `<div class="wrap k4-share k4m k4m-share">
       <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · ${tc ? esc(d.owner.split('@')[0]) + ' · ' + esc(d.workspace) + ' · ' + L4('แชตของทีม อ่านได้อย่างเดียว', 'Team chat, read only') : 'แชตที่แชร์'}</p></header>
-      <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user'
+      <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user' && m.content.startsWith(BG_RES) ? bgReport(m.content, '', true) : m.role === 'user'
         ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
-        : `<div class="msg ai"><div class="b">${md(m.content)}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
-      <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue k4-pri" href="${me ? '/chat' : '/login'}">${me ? 'Open Kyber Chat' : 'Try Kyber free'}</a></div>
+        : `<div class="msg ai"><div class="b">${md(hideMarks(m.content))}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
+      <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue k4-pri" href="${me ? '/chat' : '/login'}">${me ? L4('เปิด Kyber Chat', 'Open Kyber Chat') : L4('ลองใช้ Kyber', 'Try Kyber')}</a></div>
       ${pubFoot()}</div>`);
     app.querySelectorAll('.cp-code').forEach(b => b.onclick = () => copy(b.closest('.code').querySelector('code').textContent, b)); renderRich();
   },

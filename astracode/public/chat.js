@@ -59,6 +59,16 @@ const curMode = () => ['code', 'cowork'].includes(document.body.dataset.page) ? 
 // เลขแชต โปรเจกต์ หรืองาน ที่มาถึงช้า ตั้งที่อยู่ได้เฉพาะตอนหน้าของมันยังเปิดอยู่ · ผู้ใช้ย้ายไปอีกโหมดแล้ว: ไม่แตะที่อยู่ของหน้าที่กำลังดู (ของ Code จำไว้ใช้ตอนกลับมา)
 const lateUrl = (mode, url, replace) => { if (curMode() === mode) setUrl(url, replace); else if (mode === 'code' && $('#cmain')) $('#cmain').dataset.url = url; };
 let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.resolve() : (cvJs ||= loadJs('/canvas.js').catch(() => { cvJs = null; })); // โหลดไม่ได้ = ใช้มุมมองเอกสารแบบเดิม
+// งานเบื้องหลัง (tasks.js): โหลดเฉพาะแชตที่มีงานเบื้องหลัง · bgCheck เรียกทุกครั้งที่วาดข้อความใหม่ทั้งแชต (Chat และ Code)
+let bgwJs = null, bgSeen = ''; const bgWatch = () => (window.BGW ? Promise.resolve() : (bgwJs ||= loadJs('/tasks.js').catch(x => { bgwJs = null; throw x; }))).then(() => window.BGW.watch());
+function bgCheck(cid, msgs) {
+  window.BGW?.paint(); const n = cid ? msgs.reduce((k, m) => k + (typeof m.content !== 'string' ? 0 : m.content.startsWith(BG_RES) ? 1 : m.content.split('[[bg:').length - 1), 0) : 0, key = n ? cid + ':' + n : '';
+  if (key && key !== bgSeen) bgWatch().catch(() => { bgSeen = ''; }); bgSeen = key;
+  if (n) { // ผลของงานอยู่ในแชตแล้ว: การ์ดตอนเริ่มงานไม่ต้องบอกซ้ำ
+    const told = new Set(msgs.flatMap(m => typeof m.content === 'string' && m.content.startsWith(BG_RES) ? bgParts(m.content).map(x => x.id) : []));
+    if (told.size) document.querySelectorAll('.bgw-chips').forEach(b => { b.querySelectorAll('.bgw-chip').forEach(c => told.has(+c.dataset.bgw) && c.remove()); if (!b.children.length) b.remove(); });
+  }
+}
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
 // จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
 function sideOff(on) { app.querySelector('.chat')?.classList.toggle('side-off', on); try { on ? localStorage.setItem('sideOff', '1') : localStorage.removeItem('sideOff'); } catch {} }
@@ -287,7 +297,7 @@ async function chatView(id) {
   $('#sclose').onclick = closeSide;
   $('#acct').onclick = e => { e.stopPropagation(); acctMenu($('#acct'), side); };
   { const op = qs().get('open'), cn = qs().get('connectors'), sp = +qs().get('space'); // open=uf:ID / art:ID / space=ID มาจากแถบคำสั่ง Ctrl+K ในหน้าอื่น
-    if (/^uf:\d+$/.test(op || '')) openFile(+op.slice(3)); else if (/^art:\d+$/.test(op || '')) openArtifact(+op.slice(4));
+    if (/^uf:\d+$/.test(op || '')) ufOpen(+op.slice(3)); else if (/^art:\d+$/.test(op || '')) openArtifact(+op.slice(4));
     if (sp && !qs().get('id')) { history.replaceState(null, '', '/chat'); (async () => { if (!chat.folders?.length) await loadSide(); if (chat.folders?.some(f => f.id === sp)) openChat(null, sp); })(); }
     if (op === 'bin') binSheet(); else if (op === 'saved') bookmarksSheet(); else if (op === 'arts') artsSheet(); else if (op === 'spaces') spacesSheet(); else if (op === 'files') filesSheet(); else if (op === 'skills') skillsOpen(); else if (op === 'prompts') promptsOpen(); else if (op === 'video') videoSheet(); else if (op === 'sched' && me?.plan?.artifacts) schedSheet(); else if (op === 'connectors' || cn) { openConnectors('connectors', 'mine'); if (cn === 'ok') toast('เชื่อมต่อแล้ว · AI ใช้ได้ทุกแชต', 'ok'); else if (cn === 'err') toast('เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'bad'); if (cn) history.replaceState(null, '', location.pathname + (chat.id ? '?id=' + chat.id : '')); } } // ลิงก์จากตั้งค่าของหน้าอื่น / กลับจากหน้าล็อกอิน connector
   $('#menu').onclick = openSide; // เงาใส่ในกล่องเดียวกับเมนู ไม่งั้นเงาจะทับเมนู
@@ -348,7 +358,7 @@ async function chatView(id) {
   };
   $('#cv-x').onclick = () => { $('#canvas').hidden = true; chat.ufSeen = null; };
   $('#cv-sh').onclick = artShare;
-  $('#cv-v').onchange = e => chat.art ? openArtifact(chat.art.id, +e.target.value) : chat.uf && openFile(chat.uf.id, +e.target.value);
+  $('#cv-v').onchange = e => chat.art ? openArtifact(chat.art.id, +e.target.value) : chat.uf && ufOpen(chat.uf.id, +e.target.value);
   $('#cv-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([chat.cvCode || ''], { type: 'text/html' })); a.download = (chat.art ? chat.art.title : 'page').replace(/[\\/:*?"<>|]+/g, '_') + '.html'; a.click(); };
   $('#cv-cp').onclick = e => copy(chat.cvCode || '', e.target);
   $('#cv-tc').onclick = async e => { // เก็บหน้าที่ AI เขียนเป็นโปรเจกต์ใหม่ใน Code
@@ -800,7 +810,7 @@ function voiceFeed(text, done) {
     rest = rest.slice(0, cut);
   }
   chat.vpos = (chat.vpos || 0) + rest.length;
-  const say = rest.replace(/```[\s\S]*?(```|$)/g, ' (มีโค้ดในคำตอบ) ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[#*_`>|⁣]/g, '').trim();
+  const say = hideMarks(rest, true).replace(/```[\s\S]*?(```|$)/g, ' (มีโค้ดในคำตอบ) ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[#*_`>|⁣]/g, '').trim();
   if (say) {
     const ut = new SpeechSynthesisUtterance(say.slice(0, 1500)); ut.lang = /[฀-๿]/.test(say) ? 'th-TH' : 'en-US';
     chat.vpend = (chat.vpend || 0) + 1; vstate('speak');
@@ -1242,9 +1252,10 @@ function exportMenu() {
     d.querySelector('[data-v=pdf]').onclick = () => { close(); document.body.classList.add('printing'); print(); setTimeout(() => document.body.classList.remove('printing'), 500); };
     d.querySelector('[data-v=md]').onclick = () => {
       close();
-  const md_ = `# ${title}\n\n` + chat.msgs.map(m => m.role === 'user'
+  const md_ = `# ${title}\n\n` + chat.msgs.map(m => m.role === 'user' && m.content.startsWith(BG_RES)
+    ? `## ${L4('ผลงานเบื้องหลัง', 'Background results')}\n\n${bgParts(m.content).map(x => `### ${x.title} (${bgWord(x.status)})\n\n${[x.error, x.text].filter(Boolean).join('\n\n')}`).join('\n\n')}` : m.role === 'user'
     ? `## คุณ\n\n${m.content.replace(FILE_RE, (_, n) => `\n[ไฟล์] ${n}`).trim()}`
-    : `## AI${m.model ? ` (${m.model})` : ''}\n\n${m.content}${m.sources?.length ? '\n\nแหล่งที่มา:\n' + m.sources.map(s => `- [${s.title}](${s.url})`).join('\n') : ''}`).join('\n\n---\n\n');
+    : `## AI${m.model ? ` (${m.model})` : ''}\n\n${hideMarks(m.content).trim()}${m.sources?.length ? '\n\nแหล่งที่มา:\n' + m.sources.map(s => `- [${s.title}](${s.url})`).join('\n') : ''}`).join('\n\n---\n\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md_], { type: 'text/markdown' }));
   a.download = title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
@@ -1464,7 +1475,18 @@ async function toAgent(prompt) {
     sessionStorage.setItem('kHandoff', JSON.stringify({ id, prompt })); delete sideCache.code; switchMode('code', '/code?p=' + id);
   } catch (x) { toast(x.message, 'bad'); }
 }
+const artCard = a => `<button type="button" class="art-card" data-art="${a.id}" data-artv="${a.v}">${ic('code', 'sm')}<span><b>${esc(a.t)}</b><small>Artifact · v${a.v} · tap to open</small></span></button>`;
+// การ์ดของงานเบื้องหลังที่คำตอบนี้เริ่มไว้: สถานะล่าสุดมาจาก tasks.js
+const bgChipIn = (id, t) => { const s = window.BGW?.of(id)?.status; return `<i>${bgIcon(s)}</i><span><b>${esc(t)}</b><small>${bgWord(s)}</small></span>${ic('right', 'sm')}`; };
+const bgChips = content => { const l = [...String(content || '').matchAll(BG_MARK)]; return l.length ? `<div class="bgw-chips">${l.map(([, id, t]) => `<button type="button" class="art-card bgw-chip" data-bgw="${id}" data-t="${esc(t)}" data-st="${window.BGW?.of(+id)?.status || ''}">${bgChipIn(+id, t)}</button>`).join('')}</div>` : ''; };
+/** ระหว่าง AI พิมพ์: งานที่เพิ่งเริ่มขึ้นเป็นการ์ดใต้ข้อความทันที */
+function bgLive(el, m) {
+  if (!m.content?.includes('[[bg:')) return; const n = (m.content.match(BG_MARK) || []).length; if (!n || +el.dataset.bg === n) return; el.dataset.bg = n;
+  el.querySelector(':scope > .bgw-chips')?.remove(); el.querySelector(':scope > .b').insertAdjacentHTML('afterend', bgChips(m.content)); bgWatch().catch(() => {});
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-bgw]'); if (b) bgWatch().then(() => window.BGW.open(+b.dataset.bgw)).catch(x => toast(x.message, 'bad')); });
 function msgHTML(m, i, isNew) {
+  if (m.role === 'user' && m.content.startsWith(BG_RES)) { const { files, arts } = parseTools(m.content); return bgReport(m.content, ufCards(m.content) + arts.map(artCard).join('') + toolCards(m, i, files, [])); }
   if (m.role === 'user' && m.content.startsWith(APPR_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('check', 'sm')} ผลจากเครื่องมือที่อนุญาต</summary><pre>${esc(m.content.slice(APPR_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user' && m.content.startsWith(PY_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('terminal', 'sm')} ผลรัน Python</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${esc(d)}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PY_RES.length).replace(FILE_RE, '').trim())}</pre></details>${madeCards(m.content)}</div>`;
   if (m.role === 'user' && m.content.startsWith(PC_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('folder', 'sm')} ผลจากเครื่อง</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PC_RES.length).trim())}</pre></details></div>`;
@@ -1480,7 +1502,7 @@ function msgHTML(m, i, isNew) {
   const fold = !m.streaming && !hasSegs(m) && typeof splitSummary === 'function' ? splitSummary(text) : null;
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
   return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : fold ? `${md(fold.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(fold.rest)}</details>` : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${mem ? `<div class="acts"><button data-rem="${i}">${ic('plus', 'sm')} จำไว้: ${esc(mem)}</button></div>` : ''}${sourcesHTML(m)}
-    ${vidCards(m.content)}${ufCards(m.content)}${arts.map(a => `<button type="button" class="art-card" data-art="${a.id}" data-artv="${a.v}">${ic('code', 'sm')}<span><b>${esc(a.t)}</b><small>Artifact · v${a.v} · tap to open</small></span></button>`).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
+    ${vidCards(m.content)}${ufCards(m.content)}${arts.map(artCard).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${bgChips(m.content)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
     ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} Copy</button>${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button>` : ''}${last && !chat.busy && !m.agent ? `<button data-regen>${ic('refresh', 'sm')} Regenerate</button>` : ''}<details class="amore"><summary aria-label="เพิ่มเติม">${ic('more')}</summary><div class="amenu">${m.model ? `<span class="am-m">${esc(m.model)}</span>` : ''}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}">${ic('code')}<span><b>Agent</b><small>ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน</small></span></button>` : ''}${String(m.content || '').length > 200 ? `<button data-tocv="${i}">${ic('filetext')}<span><b>Canvas</b><small>เปิดคำตอบนี้เป็นเอกสาร แก้เองหรือสั่ง AI แก้เฉพาะส่วน แล้วส่งออก Word / PDF</small></span></button>` : ''}${m.id ? `<button data-branch="${i}">${ic('branch')}<span><b>Branch</b><small>เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง</small></span></button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}">${ic('volume')}<span><b>Read aloud</b><small>อ่านคำตอบนี้ออกเสียง กดซ้ำเพื่อหยุด</small></span></button>` : ''}${m.id ? `<button data-report="${i}">${ic('alert')}<span><b>Report</b><small>แจ้งทีมงานว่าคำตอบนี้มีปัญหา</small></span></button>` : ''}</div></details>`}${tokHTML(m)}</div>`}</div>`;
@@ -1495,7 +1517,7 @@ function renderAll() {
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
+  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene(); bgCheck(chat.id, chat.msgs);
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length && y == null) { const pin = () => { if (box.isConnected && !isAway(box) && leftOf(box) < 400) toEnd(box); }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1623,7 +1645,7 @@ async function stream(body, signal, onData) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
     if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
-    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status });
+    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy });
   }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   for (;;) {
@@ -1739,7 +1761,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
       if (d.compacted) { toast(`ย่อแชตอัตโนมัติแล้ว (${d.why}) ข้อความเก่าถูกสรุปไว้`, 'ok'); chat.ctx = null; }
       if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI ลองย่อแชตหรือเปิดแชตใหม่', 'bad');
-      if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); }
+      if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); if (d.mid) ai.mid = d.mid; }
     });
     cancelAnimationFrame(raf); raf = 0; // จบแล้ว: หยุดพิมพ์ทีละนิด ให้ขั้นถัดไปแสดงข้อความเต็ม
   } catch (x) {
@@ -1765,6 +1787,11 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     else if (started && x instanceof TypeError && m.provider === 'image' && chat.id) { // ปิดจอระหว่างสร้างภาพ: เซิร์ฟเวอร์สร้างต่อเบื้องหลัง กลับมาแล้วดึงภาพมาให้
       chat.msgs.pop(); chat.imgWake = 'resume'; setBusy(false); renderAll(); if (document.visibilityState === 'visible') imgWake(); return;
     }
+    else if (x.busy) { // AI กำลังตอบต่อจากผลงานเบื้องหลังอยู่: ข้อความนี้เข้าคิว แล้วส่งให้เองเมื่อคำตอบนั้นจบ (มีไฟล์แนบ = คืนไว้ในช่องพิมพ์ คิวเก็บไฟล์ไม่ได้)
+      const att = files.length || audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
+      if (att) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } else if (!quiet) CQ.set(k, [{ text, images: imgs }, ...(CQ.get(k) || [])]);
+      setBusy(false); renderAll(); if (quiet || att) showErr(x.message); bgWatch().catch(() => {}); return;
+    }
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่
       chat.msgs.splice(-2, 2); t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); setBusy(false); renderAll(); showErr(x.message); return;
     } else streamErr = x.message;
@@ -1774,6 +1801,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const empty = !ai.content && !ai.thinking;
   if (empty && chat.msgs.at(-1) === ai) chat.msgs.pop();
   setBusy(false); renderAll();
+  if (resume === 'bg' && empty && !streamErr && !aborted) return void bgWatch(); // คำตอบจากผลงานเบื้องหลังยังไม่เริ่มหรือจบไปแล้ว: tasks.js ถามใหม่เอง
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
   const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && !acted && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
   if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ ...redo(), model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
@@ -1793,7 +1821,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
   if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); schedTip(); } else qDraw();
-  if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', ai.content.replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
+  if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', hideMarks(ai.content).replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }
 
 // ---------- ใช้คอมเครื่องนี้ (แอป Kyber Harness) ----------
@@ -2264,7 +2292,7 @@ const unb64t = b => { try { return new TextDecoder().decode(Uint8Array.from(atob
 function parseTools(content) {
   const files = [], py = [];
   const mems = [], approves = [], arts = [];
-  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, (_, id, t) => { mems.push({ id, t }); return ''; }).replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
+  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(BG_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, (_, id, t) => { mems.push({ id, t }); return ''; }).replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
   return { text, files, py, mems, approves, arts };
 }
 function toolCards(m, i, files, py, asks = []) {
@@ -2352,7 +2380,7 @@ async function pyOutSave(outs) {
       if (/\.(xlsx|xls|csv)$/i.test(name)) { await lib('xlsx'); const wb = /\.csv$/i.test(name) ? XLSX.read(new TextDecoder().decode(o.bytes), { type: 'string' }) : XLSX.read(o.bytes); kind = 'sheet'; data = wbBook(wb); name = name.replace(/\.(xls|csv)$/i, '.xlsx'); }
       else if (/\.(md|txt)$/i.test(name)) data = { md: new TextDecoder().decode(o.bytes).slice(0, 1e6) };
       else { const f = await pyOutKeep(o); f ? made.push(f) : lost.push(name); continue; }
-      const id = await ufUpload(name, kind, data); if (id) { res.push({ id, name }); openFile(id, 0, true); } else lost.push(name);
+      const id = await ufUpload(name, kind, data); if (id) { res.push({ id, name }); ufOpen(id, 0, true); } else lost.push(name);
     } catch { lost.push(o.name); }
   }
   return { saved: res, made, lost };
@@ -2489,12 +2517,12 @@ const ufIcon = n => ufKind(n) === 'sheet' ? 'sheet' : ufType(n) === 'pptx' ? 'la
 async function ufDownload(f) { const x = ufType(f.name); return f.kind === 'sheet' ? bookXlsx(f.data, f.name) : x === 'pptx' ? mdPptx(f.data.md || '', f.name) : x === 'pdf' ? mdPdf(f.data.md || '', f.name) : mdDocx(f.data.md || '', f.name); }
 const ufCards = content => { const seen = new Map(); for (const m of String(content || '').matchAll(UF_RE)) seen.set(m[1], { id: +m[1], v: +m[2], t: m[3] }); // ไฟล์เดียวแก้หลายรอบ: การ์ดเดียว (เวอร์ชันล่าสุด)
   return [...seen.values()].map(f => `<button type="button" class="art-card uf-card" data-uf="${f.id}">${ic(ufIcon(f.t), 'sm')}<span><b>${esc(f.t)}</b><small>${ufLabel(f.t)} · v${f.v} · เปิดดู / แก้ไข / ดาวน์โหลด</small></span></button>`).join(''); };
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-uf]'); if (b) openFile(+b.dataset.uf); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-uf]'); if (b) ufOpen(+b.dataset.uf); });
 // ตอน AI กำลังตอบ: เจอเวอร์ชันใหม่ของไฟล์ → เปิด/รีเฟรชแผงข้างแชตทันที
 function ufLive(content) {
   const all = [...String(content || '').matchAll(UF_RE)], last = all.at(-1); if (!last) return;
   const key = last[1] + ':' + last[2]; if (chat.ufSeen === key) return; chat.ufSeen = key;
-  openFile(+last[1], 0, true);
+  ufOpen(+last[1], 0, true);
 }
 // สูตรแบบง่ายสำหรับแสดงผลในหน้าเว็บ (Excel คำนวณจริงอีกรอบตอนเปิดไฟล์) · คำนวณไม่ได้แสดงสูตรแทน
 const UF_FN = {
@@ -2554,10 +2582,10 @@ const colL = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s =
 async function toCanvas(m) {
   const body = String(m?.content || '').replace(/\[\[[a-z]+:[^\]\n]*\]\]/g, '').replace(/\u2063/g, '').trim(); if (!body) return;
   const title = (/^#{1,3}\s+(.+)$/m.exec(body)?.[1] || body.split('\n')[0]).replace(/[*_`#\\/:?"<>|]/g, '').trim().slice(0, 60) || 'เอกสาร';
-  try { const r = await api('/files', { method: 'POST', body: { name: title + '.docx', kind: 'doc', data: { md: body }, chat_id: chat.id || null } }); await openFile(r.id); }
+  try { const r = await api('/files', { method: 'POST', body: { name: title + '.docx', kind: 'doc', data: { md: body }, chat_id: chat.id || null } }); await ufOpen(r.id); }
   catch (x) { toast(x.message, 'bad'); }
 }
-async function openFile(id, v, live) {
+async function ufOpen(id, v, live) {
   const cv = $('#canvas'); if (!cv) return;
   if (live && !cv.hidden && chat.uf && chat.uf.id !== id && !cv.classList.contains('is-file')) { /* แผงกำลังแสดงอย่างอื่น: สลับมาไฟล์ที่ AI แก้ */ }
   const nav = ++ufNav; await ufFlush();
@@ -2607,7 +2635,7 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-ufsh],[data-ufdl],[data-ufrest],[data-ufedit]'); if (!t) return; const f = chat.uf;
   if (t.dataset.ufsh != null) { chat.ufSheet = +t.dataset.ufsh; return drawFile($('#cv-s')); }
   if (t.hasAttribute('data-ufdl')) { t.disabled = true; try { await ufDownload(f); } catch (x) { toast('สร้างไฟล์ไม่สำเร็จ: ' + x.message, 'bad'); } t.disabled = false; return; }
-  if (t.hasAttribute('data-ufrest')) { try { await api('/files/' + f.id + '/restore', { method: 'POST', body: { ver: f.shown } }); toast('ย้อนกลับแล้ว (บันทึกเป็นเวอร์ชันใหม่)', 'ok'); openFile(f.id); } catch (x) { toast(x.message, 'bad'); } return; }
+  if (t.hasAttribute('data-ufrest')) { try { await api('/files/' + f.id + '/restore', { method: 'POST', body: { ver: f.shown } }); toast('ย้อนกลับแล้ว (บันทึกเป็นเวอร์ชันใหม่)', 'ok'); ufOpen(f.id); } catch (x) { toast(x.message, 'bad'); } return; }
   if (t.hasAttribute('data-ufedit')) { const box = $('#cv-s'); box.innerHTML = `<div class="uf-bar"><span class="muted">แก้เป็น Markdown (# หัวข้อ, - รายการ, | ตาราง |)</span><span class="sp"></span><button type="button" class="btn out sm" id="ufx">ยกเลิก</button><button type="button" class="btn blue sm" id="ufok">บันทึก</button></div><textarea class="uf-ta" id="ufta"></textarea>`;
     box.querySelector('#ufta').value = f.data.md || ''; box.querySelector('#ufx').onclick = () => drawFile(box);
     box.querySelector('#ufok').onclick = () => { f.data.md = box.querySelector('#ufta').value; clearTimeout(ufT); ufSave(); drawFile(box); }; }
@@ -2645,7 +2673,7 @@ async function filesSheet() {
     d.querySelector('#ufl').innerHTML = L.map(f => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-ufo="${f.id}" style="flex:1;text-align:left;color:inherit">${ic(ufIcon(f.name), 'sm')} <b>${esc(f.name)}</b><br><small class="muted">v${f.ver} · ${when(f.updated_at)}</small></button>${f.chat_id ? `<a class="btn out sm" href="/chat?id=${f.chat_id}">แชต</a>` : ''}<button type="button" class="icon-btn sm ghost" data-ufdel="${f.id}" aria-label="ลบไฟล์">${ic('trash', 'sm')}</button></div>`).join('') || '<p class="muted">ยังไม่มีไฟล์ · สั่ง AI เช่น "ทำตารางรายรับรายจ่ายเป็น Excel" หรือแนบไฟล์ Excel/Word แล้วสั่งให้แก้</p>'; };
   sheet('ไฟล์ของฉัน', '<div class="sheet-form"><input id="ufq" type="search" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์"><div id="ufl"><p class="muted">กำลังโหลด...</p></div></div>', (d, close) => {
     draw(d); d.querySelector('#ufq').oninput = e => draw(d, e.target.value);
-    d.querySelector('#ufl').onclick = async e => { const o = e.target.closest('[data-ufo]'); if (o) { close(); return openFile(+o.dataset.ufo); }
+    d.querySelector('#ufl').onclick = async e => { const o = e.target.closest('[data-ufo]'); if (o) { close(); return ufOpen(+o.dataset.ufo); }
       const x = e.target.closest('[data-ufdel]'); if (x && confirm('ลบไฟล์นี้และทุกเวอร์ชัน?')) { try { await api('/files/' + x.dataset.ufdel, { method: 'DELETE' }); toast('ลบแล้ว', 'ok'); draw(d); } catch (y) { toast(y.message, 'bad'); } } };
   });
 }
@@ -2693,7 +2721,7 @@ const taskTodoHTML = m => m.todos?.length && !m.agent ? `<div class="task-todo">
 async function taskFolder(cid) {
   const L = await api('/files?chat_id=' + cid).catch(() => []);
   sheet('โฟลเดอร์งาน', `<div class="sheet-form">${L.length ? L.map(f => `<div class="mem tm row" style="align-items:center"><button type="button" class="linkish" data-tfo="${f.id}" style="flex:1;text-align:left;color:inherit">${ic(ufIcon(f.name), 'sm')} <b>${esc(f.name)}</b><br><small class="muted">${ufLabel(f.name)} · v${f.ver} · ${when(f.updated_at)}</small></button></div>`).join('') + `<button type="button" class="btn blue" id="tfzip">${ic('download', 'sm')} ดาวน์โหลดทั้งหมด (.zip)</button>` : '<p class="muted">ยังไม่มีไฟล์ · ไฟล์ที่ AI สร้างหรือไฟล์ Excel/Word ที่แนบในงานนี้จะมาอยู่ที่นี่</p>'}</div>`, (d, close) => {
-    d.onclick = e => { const o = e.target.closest('[data-tfo]'); if (o) { close(); openFile(+o.dataset.tfo); } };
+    d.onclick = e => { const o = e.target.closest('[data-tfo]'); if (o) { close(); ufOpen(+o.dataset.tfo); } };
     const z = d.querySelector('#tfzip'); if (z) z.onclick = async () => { z.disabled = true; z.textContent = 'กำลังรวมไฟล์...'; try { await taskZip(L); } catch (x) { toast('รวมไฟล์ไม่สำเร็จ: ' + x.message, 'bad'); } z.disabled = false; z.innerHTML = ic('download', 'sm') + ' ดาวน์โหลดทั้งหมด (.zip)'; };
   });
 }

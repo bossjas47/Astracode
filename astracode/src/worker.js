@@ -29,6 +29,7 @@ import { handoff, moveSite } from './move.js';
 import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, 2FA, API key, webhook, แจ้งเตือนเบราว์เซอร์) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
 // LINE กันไว้ใน oauth() และตั๋วย้ายโดเมนใน move.js · เพิ่มทางใหม่ที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ต้องเพิ่มที่นี่
+const noMem = t => String(t || '').replace(/\n*\[\[mem:\d+\|[^\]\n]*\]\]/g, ''); // แชตที่แชร์: ข้อความที่ AI จำไว้เป็นเรื่องของเจ้าของแชต ไม่ส่งให้คนอ่าน
 const OUTLIVES = /^\/api\/(passkey\/|2fa\/|setup-cmd$|keys$|push\/sub$|dex\/\d+\/(hook|subscriptions)(\/|$))/;
 // ---------- router ----------
 // ข้อมูลหน้าราคา: ราคาขายต่อ 1M token (ไม่ส่งราคาทุนออกไป)
@@ -298,7 +299,7 @@ export async function route(req, env, ctx, url, path, M) {
         const c = await env.DB.prepare('SELECT id,title,created_at FROM chats WHERE share_token=? AND deleted_at IS NULL').bind(r[1]).first();
         if (!c) return err('ไม่พบแชตที่แชร์ หรือถูกยกเลิกแล้ว', 404);
         const ms = (await env.DB.prepare('SELECT m.role,m.content,m.sources,md.name model FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=? ORDER BY m.id').bind(c.id).all()).results;
-        return json({ ...c, messages: ms });
+        return json({ ...c, messages: ms.map(m => ({ ...m, content: noMem(m.content) })) });
       }
       if (path.startsWith('/api/oauth/')) return await oauth(req, env, url, path);
       if (path === '/api/login/mfa' && M === 'POST') { // ขั้นที่ 2 หลังล็อกอิน Google/LINE ของคนที่เปิด 2FA
@@ -502,7 +503,7 @@ export async function route(req, env, ctx, url, path, M) {
         const c = await env.DB.prepare(`SELECT c.id,c.title,c.created_at,ow.email owner,f.name workspace ${TEAM_CHAT} AND c.id=?2`).bind(u.id, r[1]).first();
         if (!c) return err('ไม่พบแชตของทีม หรือเจ้าของเลิกแชร์แล้ว', 404);
         const ms = (await env.DB.prepare('SELECT m.role,m.content,m.sources,md.name model FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=? ORDER BY m.id').bind(c.id).all()).results;
-        return json({ ...c, messages: ms });
+        return json({ ...c, messages: ms.map(m => ({ ...m, content: noMem(m.content) })) });
       }
       if ((r = path.match(/^\/api\/chats\/(\d+)\/share$/))) {
         if (!await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(r[1], u.id).first()) return err('ไม่พบแชต', 404);

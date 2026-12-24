@@ -1,7 +1,7 @@
 // งานเบื้องหลังของแชตและ Code: AI ปล่อยงานไปทำพร้อมกันได้หลายงาน ผู้ใช้คุยต่อหรือปิดหน้าไปได้ ครบทุกงานแล้วผลกลับเข้าแชตเดิมและ AI ทำต่อเอง
 // งานหนึ่ง = แชตซ่อน (ชื่อขึ้นต้น ◆ แบบเดียวกับงานของ Dex) ที่รันผ่าน chat() ตัวเดียวกับข้อความปกติ: แพลน ลิมิต Wallet โมเดลสำรอง และการคิดเงินจึงเหมือนกันทุกอย่าง
 // ลำดับ: startTask (เครื่องมือ background) → kick จองงานถัดไป → launch → runChat ใน Durable Object ของแชตซ่อน → afterRun → deliver ส่งผลเข้าแชตแม่เป็นข้อความเดียว
-import { DAY, LOCK_MS, err, json, limited, schemaOnce, stopRun, unlimit } from './core.js';
+import { DAY, LOCK_MS, err, json, limited, projectFor, schemaOnce, stopRun, unlimit } from './core.js';
 import { NO_ANSWER, NO_ROOM, chat, runName, runStub } from './ai.js';
 import { olderFiles, olderSQL } from './attach.js';
 import { applyChanges } from './agent.js';
@@ -169,7 +169,7 @@ const MADE = /\[\[(?:uf:\d+\|\d+\|[^\]\n]{0,120}|art:\d+\|\d+\|[^\]\n]{0,120}|dl
 const tidy = (t, pid) => (pid ? String(t || '').replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?\n```/g, '').replace(/^DELETE path=.*$/gm, '') : String(t || '')).replace(/\u2063/g, '').replace(MADE, '').replace(/\n{3,}/g, '\n\n').trim();
 // ผลที่ส่งต่อ = ข้อความรอบสุดท้าย · สั้นผิดปกติ (โมเดลเขียนผลไว้ก่อนแล้วปิดท้ายด้วยประโยคเดียว) = เอาทั้งคำตอบ
 export function resultOf({ out = '', part = '' }, pid) {
-  const last = tidy(part, pid), all = tidy(out, pid), t = last.length >= 400 || last.length >= all.length * .6 ? last : all;
+  const last = tidy(part, pid), all = tidy(out, pid), again = last.length > 40 && all.indexOf(last) !== all.lastIndexOf(last), t = last.length >= 400 || again || last.length >= all.length * .6 ? last : all; // again = เขียนผลเดิมซ้ำหลังถูกถามให้ตรวจงาน
   return t.length > KEEP ? '…' + t.slice(-KEEP) : t;
 }
 export function madeOf(out) { // ไฟล์และ Artifact ที่งานสร้าง (แก้หลายครั้งเอาเวอร์ชันล่าสุด) · ปุ่มเดียวกันนี้ไปอยู่ในแชตแม่
@@ -244,7 +244,7 @@ export async function deliver(env, uid, cid, wait) {
   if (rows.some(r => r.status !== 'stopped')) { // ผู้ใช้หยุดเองทุกงาน = ไม่ต้องตอบอะไรต่อ
     const o = parse(rows.at(-1).opts, {}), [u, c] = await Promise.all([env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(), env.DB.prepare('SELECT deleted_at FROM chats WHERE id=? AND user_id=?').bind(cid, uid).first()]);
     if (u && c && !c.deleted_at) try {
-      why = await settle(await chat(post({ text: reportText(rows), chat_id: cid, project_id: rows[0].project_id || undefined, model_id: o.model_id, effort: o.effort, sub_id: o.sub_id, skill_ids: o.skill_ids, mcp_ids: o.mcp_ids, mcp_off: o.mcp_off }), env, u, { waitUntil: wait, bgTurn: { depth: Math.max(...rows.map(r => r.depth)) + 1, title: rows[0].title, n: rows.length } }), wait);
+      why = await settle(await chat(post({ text: reportText(rows), chat_id: cid, project_id: rows[0].project_id || undefined, perm: rows.some(r => parse(r.opts, {}).ro) ? 'ask' : undefined, model_id: o.model_id, effort: o.effort, sub_id: o.sub_id, skill_ids: o.skill_ids, mcp_ids: o.mcp_ids, mcp_off: o.mcp_off }), env, u, { waitUntil: wait, bgTurn: { depth: Math.max(...rows.map(r => r.depth)) + 1, title: rows[0].title, n: rows.length } }), wait);
     } catch (e) { why = e.message || 'error'; }
     if (why && why !== 'none') { // ลิมิตเต็มหรือช่องตอบเต็ม: เก็บผลไว้ ส่งใหม่ภายหลัง หรือแนบไปกับข้อความถัดไปของผู้ใช้
       const first = !rows[0].wait; await env.DB.prepare(`UPDATE bg_tasks SET told=0, wait=? WHERE id IN (${rows.map(r => r.id).join(',')})`).bind(Date.now()).run();
@@ -307,15 +307,20 @@ export async function cleanBg(env) { // วันละครั้ง: แช�
 }
 
 // ---------- API ของหน้าเว็บ ----------
-const view = t => ({ id: t.id, chat_id: t.chat_id, title: t.title, status: t.status, runs: t.runs, step: parse(t.step, null), files: parse(t.files, []), error: t.error || null, cost: t.cost, created_at: t.created_at, started_at: t.started_at, finished_at: t.finished_at, told: t.told });
+const view = t => ({ id: t.id, chat_id: t.chat_id, title: t.title, status: t.status, runs: t.runs, step: parse(t.step, null), files: parse(t.files, []), error: t.error || null, cost: t.cost, created_at: t.created_at, started_at: t.started_at, finished_at: t.finished_at, told: t.told, wait: t.wait ? 1 : 0 });
 export async function bgApi(req, env, u, path, url, ctx) {
   await ensureBg(env);
   const M = req.method, wait = p => ctx.waitUntil(p); let r;
-  if (path === '/api/tasks' && M === 'GET') { // last = ข้อความล่าสุดของแชต (หน้าเว็บโหลดใหม่เมื่อมี AI ตอบต่อ) · turn = กำลังตอบต่อจากผลงานอยู่
+  if (path === '/api/tasks' && M === 'GET') { // last = ข้อความล่าสุดของแชต (หน้าเว็บโหลดใหม่เมื่อมี AI ตอบต่อ) · turn = กำลังตอบต่อจากผลงานอยู่ · ago, n = หน้า Code: เห็นไฟล์ล่าสุดกี่มิลลิวินาทีก่อน และมีกี่ไฟล์
     const cid = +url.searchParams.get('chat') || 0; if (!cid) return err('ไม่พบแชต', 404);
-    const [t, l, k] = await env.DB.batch([env.DB.prepare('SELECT * FROM (SELECT id,chat_id,title,status,runs,step,files,error,cost,created_at,started_at,finished_at,told FROM bg_tasks WHERE chat_id=? AND user_id=? ORDER BY id DESC LIMIT 20) ORDER BY id').bind(cid, u.id),
+    const [t, l, k] = await env.DB.batch([env.DB.prepare('SELECT * FROM (SELECT id,chat_id,project_id,title,status,runs,step,files,error,cost,created_at,started_at,finished_at,told,wait FROM bg_tasks WHERE chat_id=? AND user_id=? ORDER BY id DESC LIMIT 20) ORDER BY id').bind(cid, u.id),
       env.DB.prepare('SELECT MAX(m.id) id FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.chat_id=? AND c.user_id=?').bind(cid, u.id), env.DB.prepare('SELECT 1 x FROM rate WHERE key=? AND reset>?').bind(turnKey(cid), Date.now())]);
-    return json({ tasks: t.results.map(view), last: l.results[0]?.id || 0, turn: !!t.results.length && !!k.results.length, now: Date.now() });
+    const ago = url.searchParams.get('ago'), pid = ago && t.results.find(x => x.project_id)?.project_id, out = { tasks: t.results.map(view), last: l.results[0]?.id || 0, turn: !!t.results.length && !!k.results.length, now: Date.now() };
+    if (pid && await projectFor(env, pid, u.id)) { // ไฟล์ที่เปลี่ยนตั้งแต่นั้น · จำนวนไฟล์ไม่ตรง = มีไฟล์ถูกลบ ส่งรายชื่อให้ด้วย
+      const [f, c] = await env.DB.batch([env.DB.prepare('SELECT path, content FROM project_files WHERE project_id=? AND updated_at>=? ORDER BY path LIMIT 200').bind(pid, out.now - Math.max(0, +ago || 0) - 3000), env.DB.prepare('SELECT path FROM project_files WHERE project_id=?').bind(pid)]);
+      out.files = f.results; if (c.results.length !== +url.searchParams.get('n')) out.paths = c.results.map(x => x.path);
+    }
+    return json(out);
   }
   if ((r = path.match(/^\/api\/tasks\/(\d+)$/)) && M === 'GET') {
     const t = await env.DB.prepare('SELECT * FROM bg_tasks WHERE id=? AND user_id=?').bind(+r[1], u.id).first();
