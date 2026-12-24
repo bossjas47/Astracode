@@ -665,7 +665,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .start #scroll{overflow:hidden}
 :host(.v1) .start #scroll .wrap{max-width:none;margin:0;min-height:100%;padding:calc(64px + var(--v-st)) 16px calc(236px + var(--v-sb)) calc(var(--dl) + 16px);display:grid;place-items:center;box-sizing:border-box;height:100dvh}
 :host(.v1) .hello{display:grid;justify-items:center;text-align:center;gap:8px;min-width:0;width:100%}
-:host(.v1) .hello canvas{width:min(320px,80vw);height:clamp(150px,30vh,250px);display:block}
+:host(.v1) :is(#face,#faceNew){--fh:clamp(150px,30vh,250px);width:min(400px,100%);height:calc(var(--fh)*1.5 + 28px);margin:calc(var(--fh)*-.25 - 14px) 0;display:block;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
 :host(.v1) .hello h1{font-size:clamp(28px,5vw,43px);line-height:1.34;padding:0 10px}
 :host(.v1) .pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
 :host(.v1) .pills button{min-height:44px;padding:0 16px 0 13px;gap:8px;border-radius:22px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 4px 14px -8px var(--v-drop);font-size:14.5px;color:var(--v-ink)}
@@ -699,7 +699,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) #builder{max-width:720px}
 :host(.v1) .look{flex-direction:column;align-items:stretch;gap:14px}
 :host(.v1) #sample{display:none}
-:host(.v1) #faceNew{width:100%;height:210px;display:block}
+:host(.v1) #faceNew{--fh:210px;width:100%}
 :host(.v1) .look>div{max-width:none}
 :host(.v1) .choice,:host(.v1) .carousel button{border:0;border-radius:20px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line);padding:12px}
 /* แผ่นที่เปิดทับ */
@@ -744,7 +744,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .item>.mini .mark,:host(.v1) .item>.mark{width:34px;height:34px;border-radius:11px}
 :host(.v1) .runTitle{font-weight:500;font-size:15.5px}
 :host(.v1) .runTitle .actions{margin-top:10px}
-:host(.v1) .calm { display: grid; justify-items: center; text-align: center; max-width: 440px; margin: 9vh auto 0; } :host(.v1) .calm canvas { width: 320px; height: 240px; -webkit-mask: radial-gradient(closest-side, #000 66%, transparent); mask: radial-gradient(closest-side, #000 66%, transparent); } :host(.v1) .calm h2 { margin: 0; font-size: 24px; line-height: 1.4; } :host(.v1) .calm p { margin: 8px 0 0; color: var(--v-quiet); text-wrap: balance; }
+:host(.v1) .calm { display: grid; justify-items: center; text-align: center; max-width: 440px; margin: 9vh auto 0; } :host(.v1) .calm #face { --fh: 240px; } :host(.v1) .calm h2 { margin: 0; font-size: 24px; line-height: 1.4; } :host(.v1) .calm p { margin: 8px 0 0; color: var(--v-quiet); text-wrap: balance; }
 :host(.v1) .dface .bang{transform:translate(-1.4px,2px);paint-order:stroke;stroke:#12120f;stroke-width:1.2px}
 :host(.v1) .crewin .bang{display:none}`; // จบ DEX_V1
 // ชิ้นส่วนของกรอบหน้าที่ไม่ต้องรู้ข้อมูลบัญชี
@@ -894,7 +894,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   // ---------- หน้าตา V1: เกาะซ้าย แคปซูลบน หน้าเริ่มงานที่มีโฮโลแกรม และแผงของ Dex แต่ละตัว (CSS คือ DEX_V1 · ปุ่มใช้ data-act ชุดเดิมทั้งหมด) ----------
   const stText = d => capped(d) ? L4('ถึงเพดานวันนี้', "Over today's cap") : busyDex(d) ? L4('กำลังทำ', 'Working') : waitingFor(d.id) ? L4('รอคุณ', 'Waiting for you') : ({ Ready: L4('พร้อม', 'Ready'), Working: L4('กำลังทำ', 'Working'), 'Waiting for you': L4('รอคุณ', 'Waiting for you'), Paused: L4('พักอยู่', 'Paused'), 'Run failed': L4('ติดปัญหา', 'Run failed') })[d.status] || esc(d.status);
-  const hot = d => waitingFor(d.id) || d.status === 'Waiting for you' || capped(d), needN = () => +(pending?.needs || 0), leadId = () => order()[0]?.id ?? -1;
+  const hot = d => waitingFor(d.id) || d.status === 'Waiting for you' || capped(d), plansDue = () => (D?.jobs || []).filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')), needN = () => +(pending?.needs || 0) + plansDue().length, leadId = () => order()[0]?.id ?? -1;
   const teamDay = () => [D.dexes.reduce((a, x) => a + x.spent, 0), D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0)];
   const fire = act => { const b = document.createElement('button'); b.hidden = true; b.dataset.act = act; sr.append(b); b.click(); b.remove(); }; // แผงแก้วอยู่นอก Shadow DOM: ส่งต่อให้ตัวรับคลิกตัวเดิม
   const itm = (a, i, t, cls = '', end = '') => `<button type="button" class="v-it ${cls}" data-act="${a}">${V1.icon(i)}<span class="tx">${t}</span>${end}</button>`;
@@ -927,7 +927,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur) || (pageV === 'inbox' && (D?.dexes?.find(x => x.role === 'lead') || D?.dexes?.[0])), key = d && figOf(d);
     app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat');
     if (b && sample) { c = $w('#faceNew'); key = `face:${b.elements.glyph.value}:${b.elements.color.value}`; if (!c) { sample.insertAdjacentHTML('beforebegin', '<canvas id="faceNew" aria-hidden="true"></canvas>'); c = $w('#faceNew'); } }
-    if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { y: c.clientHeight * .5, size: Math.min(c.clientHeight * .74, 190), power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
+    if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { y: c.clientHeight * .5, size: Math.min((c.clientHeight - 28) / 1.5 * .74, 190), power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
     if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
     if (f && !(start && !pageV) && !f.querySelector('.v-rim')) rimOf = V1.rim(f); if (f && rimOf) rimOf.work(!!thread.busy && !start && tab === 'Chat');
     figs(); V1.scan();
@@ -1528,12 +1528,13 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   // ---------- Inbox · ใช้คำขอเดิมที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ----------
   let pending = null;
   const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
-  function inbox() {
+  function inbox() { // V1: แผนที่รอให้กดเริ่มนับเป็นเรื่องที่รอคุณด้วย (หน้าเดิมบอกว่าไม่มีอะไรรอ ทั้งที่ Lead ขึ้นว่ารอคุณ)
+    const plans = UI1 ? plansDue().map(planCard).join('') : '';
     return `<div class="row"><h1 class="grow">${L4('เรื่องที่รอคุณ', 'Inbox')}</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
-      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? (UI1 ? `<section class="calm"><canvas id="face" aria-hidden="true"></canvas><h2>${L4('ไม่มีเรื่องรออนุมัติ', 'Nothing needs you')}</h2><p>${L4('เมื่อ Dex ต้องให้คุณตัดสินใจ เช่น ส่งอีเมลหรือรวมโค้ด เรื่องจะมาอยู่ที่นี่', 'When a Dex needs your decision, such as sending an email or merging code, it shows up here.')}</p></section>` : '<p>No approvals waiting.</p>') :
+      (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? plans || (UI1 ? `<section class="calm"><canvas id="face" aria-hidden="true"></canvas><h2>${L4('ไม่มีเรื่องรออนุมัติ', 'Nothing needs you')}</h2><p>${L4('เมื่อ Dex ต้องให้คุณตัดสินใจ เช่น ส่งอีเมลหรือรวมโค้ด เรื่องจะมาอยู่ที่นี่', 'When a Dex needs your decision, such as sending an email or merging code, it shows up here.')}</p></section>` : '<p>No approvals waiting.</p>') :
         `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
           <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
-          <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join(''));
+          <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join('') + plans);
   }
   function clearItem() {
     if (!qs().has('item')) return;

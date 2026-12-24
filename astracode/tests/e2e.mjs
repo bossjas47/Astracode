@@ -486,7 +486,7 @@ const FLOWS = [
   }],
   ['delete a chat moves it to the trash', async () => {
     const { page, errs, calls } = await open('/chat?id=80', { '/api/chats': [{ id: 80, title: 'แชตทดสอบ' }], '/api/chats/80': [] });
-    await page.evaluate(() => document.querySelector('[data-cmenu="80"]').click()); await page.waitForTimeout(200);
+    await page.waitForSelector('[data-cmenu="80"]', { state: 'attached', timeout: 6000 }); await page.evaluate(() => document.querySelector('[data-cmenu="80"]').click()); await page.waitForSelector('.sheet-bg [data-v=del]', { state: 'attached', timeout: 6000 });
     const menuText = await page.evaluate(() => document.querySelector('.sheet-bg [data-v=del]')?.outerHTML || '');
     await page.evaluate(() => document.querySelector('.sheet-bg [data-v=del]').click()); await page.waitForTimeout(400);
     const del = calls.find(c => c.m === 'DELETE' && c.p === '/api/chats/80'), toastText = await page.locator('.toast').last().innerText().catch(() => '');
@@ -955,6 +955,17 @@ const FLOWS = [
         if (w === 768 && r.n) { await page.evaluate(() => [...document.querySelectorAll('.menu-btn')].find(e => e.getBoundingClientRect().width).click()); await page.waitForTimeout(500); if (!await page.evaluate(() => document.querySelector('.v-side').getBoundingClientRect().left >= 0)) out.push(url + ': the list did not open'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); } }
       await page.close(); }
     return [!out.length || out.join(' · '), !all.length || all.join(' | ')];
+  }],
+  ['V1 Dex: a Lead plan that waits is counted on the start page and can be started from the inbox, and the light behind the face fades out before the edge', async () => {
+    const dx = (id, name, role, glyph, color) => ({ id, name, role, glyph, color, goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' });
+    const job = { id: 7, lead_id: 1, thread: 1, title: 'Opening day poster', cap: 40, hops: 0, status: 'planned', spent: 0, est: 5, steps: [{ id: 21, dex_id: 2, title: 'Find poster styles', status: 'planned', est: 5, cost: 0 }] };
+    const D = { allowed: true, max: 8, hops: 6, rules: [], dexes: [dx(1, 'Lead', 'lead', 'spark', '#b55031'), dx(2, 'Rae', 'repo', 'code', '#526697')], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [job], tasks: [] };
+    const { page, errs, calls } = await open('/dex', { '/api/dex': D, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/thread/1': { msgs: [], busy: false }, '/api/dex/job/7': { ok: true } });
+    page.setDefaultTimeout(6000); await page.waitForTimeout(1500); const sr = s => page.locator('#dx ' + s);
+    const edge = await sr('#face').evaluate(c => { const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; const x = g.getContext('2d'); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, row = y => { let m = 0; for (let i = 0; i < c.width; i++) m = Math.max(m, d[(y * c.width + i) * 4 + 3]); return m; }; return { top: row(0), end: row(c.height - 1), mid: row(c.height >> 1) }; });
+    const pill = await sr('.pills [data-act="inbox"]').innerText(); await sr('.pills [data-act="inbox"]').click(); await page.waitForTimeout(500); const box = await sr('#page').innerText();
+    await sr('#page [data-act="jstart:7"]').click(); await page.waitForTimeout(400); const go = calls.filter(c => c.m === 'POST' && c.p === '/api/dex/job/7').map(c => JSON.parse(c.body).action);
+    return [!errs.length || errs.join(' | '), /1/.test(pill) || 'start page says ' + pill, /Opening day poster/.test(box) && !/Nothing needs you/.test(box) || 'inbox says ' + box.slice(0, 160), go.join() === 'start' || 'start sent ' + go.join(), edge.mid > 60 && edge.top <= 4 && edge.end <= 4 || 'light is cut at the edge: ' + JSON.stringify(edge)];
   }],
   ['V1: the panel on the left stands in one place on Chat, Code, Dex and Account, and centred headings share one middle (home on a phone, Arena)', async () => {
     const out = [], all = [], at = {}, dex = { '/api/dex': { dexes: [{ id: 1, name: 'Coder', role: 'code', status: 'idle', prompt: '', model: null, effort: '', glyph: 'kat', color: '#8b9cff', cap_day: 60, spent_today: 0, spent_week: 0, paused: 0 }], tasks: [], cap_all: 0, spent_all: 0, open: 0 }, '/api/dex/thread/1': { msgs: [], busy: false } };

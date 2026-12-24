@@ -134,10 +134,20 @@ function hlCode(raw) {
   }
   return out + esc(raw.slice(last));
 }
+// บรรทัดสุดท้ายที่ AI ยังพิมพ์ไม่จบ: ตัวหนา โค้ด และลิงก์ที่ยังไม่ปิด วาดให้เรียบร้อยเลย ไม่โชว์ ** ` ](https:// ดิบแวบขึ้นมา (2**3 และ 2 ** 3 ไม่ใช่ตัวหนา)
+function tidyEnd(s) {
+  const k = s.lastIndexOf('\n') + 1; let t = s.slice(k);
+  if (!/[*`\]]/.test(t) || /``/.test(t) || !(s.split('```').length % 2)) return s; // ในกล่องโค้ดหรือบรรทัดรั้ว: ไม่แตะ
+  t = t.replace(/(^|[^!])\[([^\]]+)\]\((?:h[^)\s]*)?$/, '$1$2');
+  if (!(t.split('`').length % 2)) t = /`$/.test(t) ? t.slice(0, -1) : /`[^`\s][^`]*$/.test(t) ? t + '`' : t;
+  const bare = t.replace(/`[^`]*`/g, c => '_'.repeat(c.length)), m = bare.split('**').length % 2 ? null : bare.match(/(^|[^0-9A-Za-z)\]*])\*\*([^\s*][^*]*)?\*?$/);
+  if (m) t = t.slice(0, m.index + m[1].length) + (m[2] ? t.substr(m.index + m[1].length, 2 + m[2].length) + '**' : '');
+  return s.slice(0, k) + t;
+}
 function md(s) {
   s = String(s).replace(/\u2063/g, '').replace(/^[ \t]*[\u200b-\u200d\u2060-\u2064\ufeff][ \t\u200b-\u200d\u2060-\u2064\ufeff]*$/gm, '') // ตัวคั่นและอักขระที่มองไม่เห็น: บรรทัดที่มีแค่นี้เคยกลายเป็นย่อหน้าเปล่า = ช่องว่างใหญ่ใต้ "คิดไป N วินาที"
    .replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
-  const parts = String(s).split(/```/);
+  const parts = tidyEnd(String(s)).split(/```/);
   return parts.map((part, i) => {
     if (!(i % 2)) return blocks(part);
     const nl = part.indexOf('\n'), info = nl >= 0 ? part.slice(0, nl).trim() : '', lang = info.split(/\s/)[0];
