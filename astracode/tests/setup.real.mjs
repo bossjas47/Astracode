@@ -26,6 +26,7 @@ await new Promise(r => srv.listen(0, r)); port = srv.address().port; const base 
 
 // วางคำสั่งในเทอร์มินัลใหม่แบบที่ลูกค้าทำ: ได้ PATH ที่โปรแกรมติดตั้งเพิ่งเพิ่ม · เครื่อง CI เปิดเราจาก PowerShell 7 ซึ่งทิ้ง PSModulePath ของตัวเองไว้ ทำให้ PowerShell 5 ของ Windows หาคำสั่งพื้นฐานไม่เจอ (ลูกค้าไม่เจอแบบนี้) · Mac จริงใช้ zsh แต่เครื่อง CI ตั้ง SHELL เป็น bash ตัวติดตั้งจึงเขียน PATH ผิดไฟล์
 const clean = { ...process.env, ...(MAC ? { SHELL: '/bin/zsh' } : {}) }; for (const k of Object.keys(clean)) if (/^psmodulepath$/i.test(k)) delete clean[k];
+if (!WIN) clean.PATH = clean.PATH.split(':').filter(d => !/\.(local|opencode)\/bin/.test(d)).join(':'); // เครื่องลูกค้าไม่มีสองโฟลเดอร์นี้ใน PATH จนกว่าตัวติดตั้งหรือคำสั่งของเราจะเพิ่ม
 const cwd = mkdtempSync(join(tmpdir(), 'kyber-proj-')); writeFileSync(join(cwd, 'a.txt'), 'hello\n');
 const shell = (cmd, ms, kind) => new Promise(done => {
   const ps = `$env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')+';'+$env:Path\n${cmd}\n`;
@@ -38,10 +39,11 @@ const ASK = { 'Claude Code': ['claude -p "say hi"', 'claude -p --model claude-op
 let bad = 0; const say = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? '\n' + more.split('\n').map(l => '       ' + l).join('\n') : ''}`); };
 for (const [tool, ins] of Object.entries(INSTALL)) {
   if (only && !only.test(tool)) continue; console.log(`\n== ${tool} on ${process.platform}`);
-  const a = await shell(WIN ? ins.win : ins.unix, 300e3), v = await shell(`${ins.bin} --version`, 60e3); say(v.code === 0 && /\d+\.\d+/.test(v.o), `installed with the command on the page: ${v.o.split('\n').pop()}`, v.code === 0 ? '' : a.o.slice(-1500));
+  const a = await shell(WIN ? ins.win : ins.unix, 300e3);
   const r = await fetch(base + '/api/setup-cmd', { method: 'POST', headers: { cookie: u.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ tool, model: slug(names[0][0]), models: names.map(n => slug(n[0])), lang: 'th' }) }).then(x => x.json()), cmd = WIN ? r.windows : r.unix;
   const s = await shell(cmd, 60e3); say(/ตั้งค่า .+ ให้ใช้ Kyber แล้ว/.test(s.o) || (WIN && /Kyber/.test(s.o) && !/expired/.test(s.o)), 'our setup command', s.o);
   if (WIN) { const c = await shell(cmd, 60e3, 'cmd'); say(/Kyber/.test(c.o) && !/expired/.test(c.o), 'the same command pasted into Command Prompt'); }
+  const v = await shell(`${ins.bin} --version`, 60e3); say(v.code === 0 && /\d+\.\d+/.test(v.o), `a new terminal finds the program: ${v.o.split('\n').pop()}`, v.code === 0 ? '' : a.o.slice(-1500));
   for (const [q, want] of [[ASK[tool][0], 'up-sonnet'], [ASK[tool][1], 'up-opus']]) { const n = log.length, x = await shell(q, 120e3), hit = log.slice(n).join(' | '); say(x.o.includes('KYBER-OK ' + want) && hit.includes(ASK[tool][2] + ' 200'), q, x.o.includes('KYBER-OK ' + want) ? hit : x.o.slice(-1500) + '\n' + hit); }
 }
 srv.closeAllConnections?.(); srv.close(); up.close(); console.log(bad ? `\n${bad} failed` : '\nall good'); process.exit(bad ? 1 : 0);

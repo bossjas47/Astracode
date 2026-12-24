@@ -83,3 +83,16 @@ test('setup scripts: other settings folders, a broken old file, and the tool\'s 
     writeFileSync(join(d, bin + (WIN ? '.exe' : '')), ''); const b = run(await get(t, (await ask(tool, 'en')).data), mkdtempSync(join(tmpdir(), 'kyber-home-')), { PATH: d }); assert.doesNotMatch(b, /was not found/);
   }
 });
+
+test('setup script on Mac and Linux: a program that is installed but unknown to the terminal is added to PATH once', { skip: WIN }, async () => {
+  const { t, ask } = await paid(), path = tools(...BASE, 'grep', 'node'), rc = { '/bin/zsh': '.zshrc', '/bin/bash': process.platform === 'darwin' ? '.bash_profile' : '.bashrc', '/usr/bin/other': '.profile' };
+  const run = async (tool, home, SHELL) => execFileSync(where('sh'), ['-c', await get(t, (await ask(tool, 'en')).data, '.sh')], { env: { ...envOf(home, path), SHELL }, encoding: 'utf8' });
+  for (const [tool, bin] of Object.entries(CMDS)) for (const [SHELL, file] of Object.entries(rc)) {
+    const home = mkdtempSync(join(tmpdir(), 'kyber-home-')), dir = join(home, tool === 'OpenCode' ? '.opencode' : '.local', 'bin'), f = join(home, file); delete process.env.ZDOTDIR;
+    mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, bin), '#!/bin/sh\necho fine\n', { mode: 0o755 }); writeFileSync(f, 'alias a=b');
+    const a = await run(tool, home, SHELL); assert.match(a, /Added to PATH: /, tool + ' ' + SHELL); assert.match(a, new RegExp('Open a new terminal window before you use ' + tool)); assert.doesNotMatch(a, /was not found/);
+    const text = readFileSync(f, 'utf8'); assert.ok(text.startsWith('alias a=b\nexport PATH='), text);
+    assert.equal(execFileSync(where('sh'), ['-c', `. "${f}"; ${bin}`], { env: { HOME: home, PATH: path }, encoding: 'utf8' }).trim(), 'fine', 'a new terminal finds it');
+    const b = await run(tool, home, SHELL); assert.doesNotMatch(b, /Added to PATH/); assert.match(b, /Open a new terminal window/); assert.equal(readFileSync(f, 'utf8'), text, 'only once');
+  }
+});

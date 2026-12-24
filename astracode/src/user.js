@@ -781,7 +781,7 @@ export async function oauth(req, env, url, path) {
   if (!step) { // ไปหน้ายินยอมของผู้ให้บริการ
     const state = rand(16), ref = (url.searchParams.get('ref') || '').replace(/\W/g, '').slice(0, 12), flow = (url.searchParams.get('flow') || '').match(/^[a-f0-9]{64}_[a-f0-9]{16,64}$/)?.[0] || '', app = (url.searchParams.get('app') || '').match(/^[a-f0-9]{64}$/)?.[0] || '', src = (url.searchParams.get('src') || '').match(/^[a-z0-9][a-z0-9_-]{1,31}$/)?.[0] || ''; // src = มาจากลิงก์โพสต์ไหน (links.js) · app = แอปมือถือเปิดล็อกอินในเบราว์เซอร์ของเครื่อง (ค่า SHA-256 ของรหัสลับที่แอปถือไว้)
     return new Response(null, { status: 302, headers: { location: `${cfg.auth}?response_type=code&client_id=${encodeURIComponent(cfg.id)}&redirect_uri=${encodeURIComponent(cb)}&scope=${encodeURIComponent(cfg.scope)}&state=${state}${cfg.extra}`,
-      'set-cookie': `oauth=${state}.${ref}.${app}.${flow}.${src}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+      'set-cookie': `oauth=${state}.${ref}.${app}.${flow}${src && '.' + src}; Path=/api/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
   }
   if (who === 'google' && /(?:^|;\s*)gconn=/.test(req.headers.get('cookie') || '')) return googleConnectFinish(req, env, url, base, await getUser(req, env)); // เชื่อม Google ให้ AI ใช้ (ไม่ใช่ล็อกอิน)
   const [state, ref, app, flow, src] = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)oauth=([\w.-]+)/)?.[1] || '').split('.');

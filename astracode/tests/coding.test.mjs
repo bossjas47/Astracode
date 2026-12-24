@@ -10,7 +10,7 @@ const w = { PAGES: {} }; vm.runInNewContext(read('coding.js') + ';globalThis.COD
 test('coding page: install commands and the lines in the sample terminal are the ones our setup script really prints', () => {
   const cli = Object.keys(TOOLS).filter(t => TOOLS[t].cli); assert.deepEqual(cli, Object.keys(INSTALL), 'every tool the setup command knows is on the page');
   for (const tool of cli) {
-    assert.deepEqual({ bin: TOOLS[tool].bin, unix: TOOLS[tool].unix, win: TOOLS[tool].win }, INSTALL[tool], tool); assert.match(TOOLS[tool].doc, /^https:\/\//);
+    const { bin, unix, win } = INSTALL[tool]; assert.deepEqual({ bin: TOOLS[tool].bin, unix: TOOLS[tool].unix, win: TOOLS[tool].win }, { bin, unix, win }, tool); assert.match(TOOLS[tool].doc, /^https:\/\//);
     for (const lang of ['th', 'en']) {
       const p = setupPlan({ tool, lang, site: 'https://s.test', key: 'k', model: 'claude-sonnet-5.5', models: ['claude-sonnet-5.5', 'claude-opus-5.5'] });
       assert.deepEqual([...said(tool, 'claude-sonnet-5.5', 'claude-opus-5.5', lang === 'th')], [p.ok, p.f + ['~', ...p.def, ...p.sub].join('/'), p.tips[0], p.tips[1]], `${tool} ${lang}`);

@@ -42,10 +42,10 @@ export async function setupScript(env, token, kind = 'js') {
 }
 
 export const INSTALL = { // คำสั่งติดตั้งทางการของแต่ละโปรแกรม บอกเมื่อหาโปรแกรมในเครื่องไม่เจอ (หน้า /coding ใช้ชุดเดียวกัน: public/coding.js · tests/coding.test.mjs เทียบ)
-  'Claude Code': { bin: 'claude', unix: 'curl -fsSL https://claude.ai/install.sh | bash', win: 'powershell -c "irm https://claude.ai/install.ps1 | iex"' },
-  Codex: { bin: 'codex', unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', win: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' },
-  OpenCode: { bin: 'opencode', unix: 'curl -fsSL https://opencode.ai/v2/install | bash', win: 'npm install -g @opencode/cli' },
-};
+  'Claude Code': { bin: 'claude', unix: 'curl -fsSL https://claude.ai/install.sh | bash', win: 'powershell -c "irm https://claude.ai/install.ps1 | iex"', dir: '.local/bin', win_dir: '%USERPROFILE%\\.local\\bin' },
+  Codex: { bin: 'codex', unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', win: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', dir: '.local/bin', win_dir: '%LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin' },
+  OpenCode: { bin: 'opencode', unix: 'curl -fsSL https://opencode.ai/v2/install | bash', win: 'npm install -g @opencode/cli', dir: '.opencode/bin', win_dir: '%USERPROFILE%\\.opencode\\bin' },
+}; // dir = โฟลเดอร์ที่ตัวติดตั้งวางโปรแกรมไว้ · ตัวติดตั้งของ Claude Code ไม่เพิ่มโฟลเดอร์นี้ใน PATH ให้ (พิมพ์ claude แล้วเครื่องบอกไม่รู้จักคำสั่ง) สคริปต์ของเราจึงเพิ่มให้
 // แผนการเขียนไฟล์ คิดที่เซิร์ฟเวอร์ที่เดียว · สคริปต์ทุกภาษา (Node, Python, PowerShell, sh) แค่ทำตามแผน จึงไม่ต้องรู้จักโปรแกรมใดเป็นพิเศษ
 export function setupPlan(p) {
   const L = (th, en) => p.lang === 'en' ? en : th, q = s => JSON.stringify(String(s)), ins = INSTALL[p.tool], other = p.models.find(m => m !== p.model) || p.model;
@@ -53,7 +53,8 @@ export function setupPlan(p) {
     ok: L(`ตั้งค่า ${p.tool} ให้ใช้ Kyber แล้ว`, `${p.tool} now uses Kyber`), f: L('ไฟล์: ', 'File: '), bak: L('ไฟล์เดิมสำรองไว้ที่: ', 'Your old file is kept at: '),
     lost: L('อ่านไฟล์เดิมไม่ออก จึงเขียนใหม่ ค่าเดิมอยู่ในไฟล์สำรอง', 'Your old file could not be read, so a new one was written. The old settings are in the backup.'),
     hand: L('เครื่องนี้มีไฟล์ตั้งค่าอยู่แล้ว แต่ไม่มี Node.js หรือ Python ไว้แก้ให้ เพิ่มค่าเหล่านี้ลงในไฟล์เอง: ', 'This computer already has a settings file, and no Node.js or Python to edit it with. Add these settings to the file yourself: '),
-    none: L(`ยังไม่พบ ${p.tool} ในเครื่องนี้ ติดตั้งด้วยคำสั่งนี้`, `${p.tool} was not found on this computer. Install it with this command`), get: ins.unix, get_win: ins.win,
+    none: L(`ยังไม่พบ ${p.tool} ในเครื่องนี้ ติดตั้งด้วยคำสั่งนี้`, `${p.tool} was not found on this computer. Install it with this command`), get: ins.unix, get_win: ins.win, dir: ins.dir, win_dir: ins.win_dir,
+    path: L('เพิ่มใน PATH: ', 'Added to PATH: '), again: L(`เปิดเทอร์มินัลหน้าต่างใหม่ก่อนใช้ ${p.tool} หน้าต่างนี้ยังไม่รู้จักคำสั่ง ${ins.bin}`, `Open a new terminal window before you use ${p.tool}. This window does not know the ${ins.bin} command yet.`),
     tips: [L('โมเดลหลัก: ', 'Main model: ') + p.model, L('สลับโมเดล: ', 'Switch model: ') + (p.tool === 'Codex' ? `codex -m ${other}` : p.tool === 'Claude Code' ? `/model ${other}` : '/models'), L(`ถ้าเปิด ${p.tool} ค้างอยู่ ให้ปิดแล้วเปิดใหม่`, `If ${p.tool} is open, close it and start it again.`)] };
   if (p.tool === 'Codex') { // ไม่สร้าง [profiles.*]: Codex 0.134 ขึ้นไปไม่อ่านแล้ว และหยุดทำงานเมื่อสั่ง --profile ชื่อเดียวกัน · ของเดิมที่เราเคยสร้างลบให้
     const head = `model = ${q(p.model)}\nmodel_provider = "astra"\n`, tail = `\n[model_providers.astra]\nname = "Kyber"\nbase_url = ${q(p.site + '/v1')}\nexperimental_bearer_token = ${q(p.key)}\nwire_api = "responses"\n`;
@@ -88,7 +89,7 @@ if (P.kind === 'toml') {
 }
 fs.mkdirSync(path.dirname(file), { recursive: true }); if (had && !old.includes(P.site)) fs.copyFileSync(file, file + '.bak'); fs.writeFileSync(file, text, { mode: 0o600 });
 console.log(['', P.ok, '   ' + P.f + file, ...(fs.existsSync(file + '.bak') ? ['   ' + P.bak + file + '.bak'] : []), ...(lost ? ['   ' + P.lost] : []), ...P.tips.map(t => '   ' + t)].join('\\n'));
-if (!(process.env.PATH || '').split(path.delimiter).some(d => d && ['', '.exe', '.cmd', '.bat'].some(x => fs.existsSync(path.join(d, P.bin + x))))) console.log('\\n' + P.none + '\\n   ' + (process.platform === 'win32' ? P.get_win : P.get));
+if (P.none && !(process.env.PATH || '').split(path.delimiter).some(d => d && ['', '.exe', '.cmd', '.bat'].some(x => fs.existsSync(path.join(d, P.bin + x))))) console.log('\\n' + P.none + '\\n   ' + (process.platform === 'win32' ? P.get_win : P.get));
 console.log('');
 `;
 const pyScript = P => `import json, os, re, shutil
@@ -120,20 +121,20 @@ os.makedirs(os.path.dirname(f), exist_ok=True)
 if had and P['site'] not in old: shutil.copyfile(f, f + '.bak')
 with open(f, 'w', encoding='utf-8', newline='\\n') as h: h.write(text)
 print('\\n'.join(['', P['ok'], '   ' + P['f'] + f] + (['   ' + P['bak'] + f + '.bak'] if os.path.exists(f + '.bak') else []) + (['   ' + P['lost']] if lost else []) + ['   ' + t for t in P['tips']]))
-if not shutil.which(P['bin']): print('\\n' + P['none'] + '\\n   ' + P['get'])
+if P['none'] and not shutil.which(P['bin']): print('\\n' + P['none'] + '\\n   ' + P['get'])
 print('')
 `;
 // Mac / Linux: มี Node ใช้ Node · ไม่มีใช้ Python (Mac ที่ยังไม่ลง Command Line Tools: python3 เป็นแค่ตัวเปิดหน้าต่างติดตั้ง จึงข้าม) · ไม่มีทั้งคู่ sh เขียนไฟล์ใหม่ได้แต่ไม่แก้ไฟล์ที่มีอยู่
 const sq = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
-const shScript = P => `#!/bin/sh
+const shScript = P => { const Q = { ...P, none: '' }; return `#!/bin/sh
 # Kyber setup
 umask 077
 if command -v node >/dev/null 2>&1; then
 node - <<'KYBER_END'
-${jsScript(P)}KYBER_END
+${jsScript(Q)}KYBER_END
 elif command -v python3 >/dev/null 2>&1 && { [ "$(uname)" != Darwin ] || xcode-select -p >/dev/null 2>&1; }; then
 PYTHONIOENCODING=utf-8 python3 - <<'KYBER_END'
-${pyScript(P)}KYBER_END
+${pyScript(Q)}KYBER_END
 else
 f="\${${P.env}:-$HOME/${P.def.join('/')}}/${P.sub.join('/')}"
 if [ -s "$f" ]; then
@@ -146,11 +147,20 @@ mkdir -p "$(dirname "$f")" && cat > "$f" <<'KYBER_END'
 ${P.fresh}KYBER_END
 printf '\\n%s\\n   %s%s\\n' ${sq(P.ok)} ${sq(P.f)} "$f"
 printf '   %s\\n' ${P.tips.map(sq).join(' ')}
-command -v ${P.bin} >/dev/null 2>&1 || printf '\\n%s\\n   %s\\n' ${sq(P.none)} ${sq(P.get)}
 printf '\\n'
 fi
-`;
+if ! command -v ${P.bin} >/dev/null 2>&1; then
+if [ -x "$HOME/${P.dir}/${P.bin}" ]; then
+case "\${SHELL##*/}" in zsh) r="\${ZDOTDIR:-$HOME}/.zshrc";; bash) r="$HOME/.bashrc"; [ "$(uname)" != Darwin ] || r="$HOME/.bash_profile";; *) r="$HOME/.profile";; esac
+if ! grep -qsF '${P.dir}' "$r"; then printf '\\nexport PATH="$HOME/${P.dir}:$PATH"\\n' >> "$r"; printf '%s%s (%s)\\n' ${sq(P.path)} "$HOME/${P.dir}" "$r"; fi
+printf '%s\\n\\n' ${sq(P.again)}
+else
+printf '%s\\n   %s\\n\\n' ${sq(P.none)} ${sq(P.get)}
+fi
+fi
+`; };
 // Windows: เขียนให้ PowerShell 5.1 ที่มากับเครื่องรันได้ (ไม่ใช้ Set-Content เพราะใส่ BOM ทำให้โปรแกรมอ่าน JSON ไม่ได้)
+// PATH ของผู้ใช้: อ่านและเขียนแบบไม่แปลง %ตัวแปร% ที่มีอยู่ · สั่งตั้งตัวแปรว่างต่อท้าย เพื่อให้ Windows แจ้งหน้าต่างใหม่ว่า PATH เปลี่ยน
 const psScript = P => `# Kyber setup
 $ErrorActionPreference = 'Stop'
 $P = ConvertFrom-Json @'
@@ -190,6 +200,20 @@ Write-Host ''; Write-Host $P.ok -ForegroundColor Green; Write-Host ('   ' + $P.f
 if (Test-Path -LiteralPath "$f.bak") { Write-Host ('   ' + $P.bak + $f + '.bak') }
 if ($lost) { Write-Host ('   ' + $P.lost) }
 foreach ($t in @($P.tips)) { Write-Host ('   ' + $t) }
-if (-not (Get-Command $P.bin -ErrorAction SilentlyContinue)) { Write-Host ''; Write-Host $P.none; Write-Host ('   ' + $P.get_win) }
+if (-not (Get-Command $P.bin -ErrorAction SilentlyContinue)) {
+  Write-Host ''; $d = [Environment]::ExpandEnvironmentVariables($P.win_dir)
+  if (Test-Path -LiteralPath (Join-Path $d ($P.bin + '.exe'))) {
+    try {
+      $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+      $u = [string]$k.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      if (([Environment]::ExpandEnvironmentVariables($u) -split ';') -notcontains $d) {
+        $k.SetValue('Path', ($u.TrimEnd(';') + ';' + $d).TrimStart(';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        [Environment]::SetEnvironmentVariable('KYBER_SETUP', $null, 'User')
+        Write-Host ($P.path + $d)
+      }
+    } catch { Write-Host ('PATH += ' + $d) }
+    Write-Host $P.again
+  } else { Write-Host $P.none; Write-Host ('   ' + $P.get_win) }
+}
 Write-Host ''
 `;
