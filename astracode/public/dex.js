@@ -603,12 +603,12 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .v-cap2 .mark{width:30px;height:30px;border-radius:10px}
 :host(.v1) .v-cap2 b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :host(.v1) .chip2{display:block;height:32px;line-height:32px;padding:0 12px;border-radius:16px;background:var(--v-fill);color:var(--v-quiet);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
-:host(.v1) .app.talk:has(#scroll article)::before{content:'';position:absolute;z-index:4;inset:0 0 auto var(--dl);height:calc(100px + var(--v-st));pointer-events:none;background:linear-gradient(var(--v-ground) 30%,color-mix(in srgb,var(--v-ground) 86%,transparent) 50%,color-mix(in srgb,var(--v-ground) 38%,transparent) 74%,transparent)}
+:host(.v1) .app.talk:has(#scroll article)::before{content:'';position:absolute;z-index:4;inset:0 0 auto var(--dl);height:calc(100px + var(--v-st));pointer-events:none;background:linear-gradient(var(--v-ground) 30%,color-mix(in srgb,var(--v-ground) 86%,transparent) 50%,color-mix(in srgb,var(--v-ground) 38%,transparent) 74%,transparent)}:host(.v1) .app.talk:has(#scroll article)::after{content:'';position:absolute;z-index:3;inset:auto 0 0 var(--dl);height:calc(var(--v-dockh,58px) + var(--v-edge) + 26px + var(--v-sb));pointer-events:none;background:var(--v-low)}
 /* เนื้อหา */
 :host(.v1) #scroll{position:absolute;inset:0;z-index:1;overflow:hidden auto;padding:0;scrollbar-width:thin;scrollbar-color:var(--v-fill2) transparent}
 :host(.v1) .wrap{max-width:1040px;margin:0 auto 0 var(--dl);padding:calc(84px + var(--v-st)) 28px calc(120px + var(--v-sb))}
 @media(min-width:1360px){:host(.v1) .app:not(.talk) #scroll .wrap{margin-inline:auto;padding-left:calc(var(--dl) + 28px);max-width:1340px}}
-:host(.v1) .talk #scroll .wrap{max-width:calc(720px + var(--dl) + 36px);margin:0 auto;padding:calc(76px + var(--v-st)) 18px calc(130px + var(--v-sb)) calc(var(--dl) + 18px)}
+:host(.v1) .talk #scroll .wrap{max-width:calc(720px + var(--dl) + 36px);margin:0 auto;padding:calc(76px + var(--v-st)) 18px calc(var(--v-dockh,58px) + 72px + var(--v-sb)) calc(var(--dl) + 18px)}
 :host(.v1) h1{font:600 clamp(28px,4vw,38px)/1.3 var(--v-sans);letter-spacing:-.014em;text-wrap:balance}
 :host(.v1) h2{font:600 18px/1.45 var(--v-sans);letter-spacing:-.005em;margin:34px 0 12px}
 :host(.v1) h3{font:600 16.5px/1.5 var(--v-sans);letter-spacing:0}
@@ -720,7 +720,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .phone{display:grid}
 :host(.v1) .spendHead h1{flex-basis:100%}
 :host(.v1) .wrap{margin:0;padding:calc(76px + var(--v-st)) 16px calc(110px + var(--v-sb))}
-:host(.v1) .talk #scroll .wrap{padding:calc(70px + var(--v-st)) 16px calc(116px + var(--v-sb))}
+:host(.v1) .talk #scroll .wrap{padding:calc(70px + var(--v-st)) 16px calc(var(--v-dockh,58px) + 58px + var(--v-sb))}
 :host(.v1) .start #scroll .wrap{padding:calc(56px + var(--v-st)) 12px calc(208px + var(--v-sb))}
 :host(.v1) #dock .wrap{padding:0 8px}
 :host(.v1) article{grid-template-columns:32px minmax(0,1fr);gap:10px}
@@ -933,6 +933,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { get y() { return c.clientHeight * .5; }, get size() { return Math.min((c.clientHeight - 28) / 1.5 * .74, 190); }, power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
     if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
     if (f && !(start && !pageV) && !f.querySelector('.v-rim')) rimOf = V1.rim(f); if (f && rimOf) rimOf.work(!!thread.busy && !start && tab === 'Chat');
+    { const dk = $w('#dock'); if (dk && !dk._ro) { dk._ro = new ResizeObserver(() => app()?.style.setProperty('--v-dockh', dk.offsetHeight + 'px')); dk._ro.observe(dk); } } // ที่ว่างท้ายเธรดเท่าความสูงจริงของช่องพิมพ์
     figs(); V1.scan();
   }
   // แผงของ Dex หนึ่งตัว: หน้าโฮโลแกรม งบต่อวัน โมเดล และทางไปทุกเรื่องของตัวนั้น
@@ -997,7 +998,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose textarea')) $w('#compose textarea').value = draft; }
     }
     dockParts(); if (UI1) paintV1();
-    if (sc) { const talk = tab === 'Chat' && !pageV; if (talk && (!keep || atEnd)) down(sc); else sc.scrollTop = keep ? y : 0; }
+    if (sc) { const talk = tab === 'Chat' && !pageV; if (talk && (!keep || atEnd)) down(sc); else { if (!talk && typeof AWAY !== 'undefined') AWAY.delete(sc); sc.scrollTop = keep ? y : 0; } }
   }
 
   // ---------- งานเขียน: นิยายเป็นตอน แปลและเขียนใหม่ ตัวละคร (ฝั่งเซิร์ฟเวอร์ src/dexwrite.js) ----------

@@ -1123,16 +1123,24 @@ const withFiles = (text, files) => text + files.map(f => `\n\n[[file:${f.name}]]
 // เลื่อนตามคำตอบใหม่เฉพาะตอนผู้ใช้อยู่ท้ายบทสนทนา: เลื่อนขึ้นไปอ่านเองเมื่อไรหยุดตามทันที กลับลงมาถึงท้ายเมื่อไรตามต่อ
 const AWAY = new WeakMap(); let handAt = -1e4; // กล่องบทสนทนา → { ตำแหน่งและระยะเลื่อนล่าสุด, กำลังอ่านข้างบน, ท้ายบทสนทนาช่วง 0.4 วิที่ผ่านมา } · เวลาล่าสุดที่ผู้ใช้ขยับเอง
 for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown']) addEventListener(t, () => { handAt = performance.now(); }, { capture: true, passive: true });
-const maxOf = b => b.scrollHeight - b.clientHeight, leftOf = b => maxOf(b) - b.scrollTop, noteTop = (b, on, log = []) => AWAY.set(b, { top: b.scrollTop, max: maxOf(b), on, log });
+const maxOf = b => b.scrollHeight - b.clientHeight, leftOf = b => maxOf(b) - b.scrollTop, noteTop = (b, on, log = [], pin = false) => AWAY.set(b, { top: b.scrollTop, max: maxOf(b), on, log, pin }); // pin = อยู่ท้ายสุดและยังไม่มีใครเลื่อนขึ้น
 const lately = (b, o) => { const t = performance.now(); o.log = o.log.filter(x => t - x[0] < 400); o.log.push([t, maxOf(b)]); return o.log[0][1]; };
-const toEnd = b => { b.scrollTop = b.scrollHeight; noteTop(b, false); }; // จดตำแหน่งทันที: คำตอบที่ไหลเร็วบนเครื่องช้าต้องไม่กลบการเลื่อนทีละนิดของนิ้ว
-const followEnd = (root, sel) => root.addEventListener('scroll', e => {
-  const b = e.target; if (!b.matches?.(sel)) return; const o = AWAY.get(b); if (!o) return noteTop(b, false);
-  const left = leftOf(b), end = lately(b, o);
-  if (o.on && (left <= 1 || b.scrollTop > o.top && (left < 24 || b.scrollTop >= end - 2))) return toEnd(b); // ลงมาถึงท้าย (หรือท้ายเมื่อครู่ ถ้าข้อความใหม่เพิ่งต่อเข้ามา)
-  const up = b.scrollTop < o.top - .5 && performance.now() - handAt < 1500 && !(left <= 1 && maxOf(b) < o.max); // หน้าหดเองจนชิดท้าย ไม่ใช่ผู้ใช้เลื่อน
-  noteTop(b, o.on || up, o.log);
-}, { capture: true, passive: true });
+const toEnd = b => {
+  b.scrollTop = b.scrollHeight; noteTop(b, false, [], true); if (!b.id || b._keep) return; b._keep = true;
+  (AWAY.ro ||= new ResizeObserver(es => { for (const e of es) { const o = AWAY.get(e.target); if (o?.pin && !o.on) toEnd(e.target); } })).observe(b); // คีย์บอร์ดเปิดหรือช่องพิมพ์สูงขึ้น: ท้ายบทสนทนาต้องยังอยู่เหนือช่องพิมพ์
+}; // จดตำแหน่งทันที: คำตอบที่ไหลเร็วบนเครื่องช้าต้องไม่กลบการเลื่อนทีละนิดของนิ้ว
+const followEnd = (root, sel) => {
+  root.addEventListener('scroll', e => {
+    const b = e.target; if (!b.matches?.(sel)) return; const o = AWAY.get(b); if (!o) return noteTop(b, false);
+    const left = leftOf(b), end = lately(b, o);
+    if (o.on && (left <= 1 || b.scrollTop > o.top && (left < 24 || b.scrollTop >= end - 2))) return toEnd(b); // ลงมาถึงท้าย (หรือท้ายเมื่อครู่ ถ้าข้อความใหม่เพิ่งต่อเข้ามา)
+    const back = b.scrollTop < o.top - .5 && !(left <= 1 && maxOf(b) < o.max), up = back && performance.now() - handAt < 1500; // หน้าหดเองจนชิดท้าย ไม่ใช่ผู้ใช้เลื่อน
+    noteTop(b, o.on || up, o.log, !back && (o.pin || left <= 1));
+  }, { capture: true, passive: true });
+  // รูปและวิดีโอที่โหลดเสร็จทีหลังดันเนื้อหาลง: หน้าที่อยู่ท้ายสุดต้องยังเห็นคำตอบล่าสุด (เปิดโปรเจกต์ที่ AI ตรวจผลด้วยภาพ)
+  for (const t of ['load', 'loadedmetadata']) root.addEventListener(t, e => { const b = e.target.closest?.(sel), o = b && AWAY.get(b); if (o?.pin && !o.on) toEnd(b); }, true);
+  for (const t of ['pointerdown', 'keydown']) root.addEventListener(t, e => { const b = e.target.closest?.(sel), o = b && AWAY.get(b); if (o) o.pin = false; }, { capture: true, passive: true }); // กดอะไรในบทสนทนาแล้ว (เช่นกางขั้นตอนที่มีรูป) = กำลังดูตรงนั้น
+};
 followEnd(document, '#msgs, #cmsgs, #cwmsgs, .think-b'); // .think-b = กล่องความคิดที่กำลังไหล
 const isAway = b => { const o = AWAY.get(b); if (!o) return false; lately(b, o); return o.on && leftOf(b) > .3; }, nearBottom = b => !isAway(b) && leftOf(b) < 120;
 // วาดบทสนทนาเดิมซ้ำ (คำตอบจบ กดโหวต ย้อนไฟล์): ถ้ากำลังอ่านข้างบนให้อยู่ที่เดิม · คืนตำแหน่งที่ต้องกลับไป หรือ null = ไปท้าย

@@ -75,6 +75,7 @@ function cwV1() { // หน้าตา V1: แถวบนเป็นปุ่
   for (const [id, i] of [['#cwmenu', 'side'], ['#cwsched', 'clock'], ['#cwpane', 'layers']]) { const b = $(id); if (!b) continue; b.classList.add('v-isle', 'v-rnd'); b.innerHTML = V1.plate() + V1.icon(i); }
   const m = $('#cwmod'), f = $('#cwform'); if (m) { m.classList.add('v-isle'); m.insertAdjacentHTML('afterbegin', V1.plate()); }
   f.classList.add('v-isle', 'v-cap'); f.insertAdjacentHTML('afterbegin', V1.plate() + '<div class="v-top"></div>'); f.querySelector('.v-top').append($('#cwchips')); $('#cwatt').innerHTML = V1.icon('plus', 22); CW.rim = V1.rim(f); V1.after();
+  new ResizeObserver(() => f.closest('.cw')?.style.setProperty('--v-cwd', f.offsetHeight + 'px')).observe(f); // ที่ว่างท้ายบทสนทนาเท่าความสูงจริงของช่องพิมพ์
 }
 function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: ชวนเพิ่ม Add-on (หรืออัปเกรด) · ซื้อเสร็จเปิดหน้าเริ่มงานต่อทันที
   $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Plus ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;
@@ -104,6 +105,7 @@ function cwHelloV1() { // V1: หน้าเริ่มแบบเดีย�
   const cv = $('.v-cwst canvas'); V1.holo(cv, 'cloud', { y: 92, size: 118, power: .62 }); V1.glow($('#cwField'), $('#cwform'), [$('.v-cwst h1 span'), $('.v-cwst p'), $('.v-cwst .v-where'), cv], .56); cwPanels();
 }
 function cwHello() { // หน้าเริ่มแบบเดียวกับ Chat: หัวข้อ + แท็บ Chat/Code + ช่องพิมพ์
+  AWAY.delete($('#cwmsgs')); $('#cwmsgs').scrollTop = 0;
   if (UI1) return cwHelloV1();
   const trial = me?.plan?.open?.feats?.includes('cowork') ? `<p class="cw-trial">${ic('clock', 'sm')} ทดลองใช้ฟรีถึง ${new Date(me.plan.open.until).toLocaleDateString(LOC, { dateStyle: 'medium' })} · หักลิมิตแพลนตามปกติ</p>` : '';
   $('#cwmsgs').innerHTML = `<div class="cw-hello cw-start">${trial}<h2>วันนี้ให้ช่วยทำงานอะไร?</h2>
@@ -199,7 +201,7 @@ async function cwSend() {
   if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
   const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
   try {
-    if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
+    if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; lateUrl('cowork', '/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); cwLeave(); cwEnvDraw(); cwLoadTasks(); await cwFetch(true); if ($('#cwmsgs')) toEnd($('#cwmsgs')); // ส่งเอง = ไปดูข้อความใหม่
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
@@ -222,7 +224,7 @@ function cwBusy(on) { CW.busy = on; CW.rim?.work(on); const b = $('#cwgo'); if (
 // ---------- วาดบทสนทนา + แผงขวา ----------
 function cwPaint() {
   const box = $('#cwmsgs'); if (!box) return; const stick = nearBottom(box);
-  $('#cwtitle').textContent = CW.title || 'Chat'; document.title = (CW.title || 'Chat') + ' · Kyber';
+  $('#cwtitle').textContent = CW.title || 'Chat'; if (curMode() === 'cowork') document.title = (CW.title || 'Chat') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '', th = '';
   const lastTool = new Map(CW.ev.filter(e => e.type === 'tool').map(e => [e.id, e])); // ขั้นที่ขึ้นก่อนตอนโมเดลยังสตรีมคำสั่ง ถูกแทนด้วยตัวจริงที่ id เดียวกัน
   for (const [i, e] of CW.ev.entries()) {
