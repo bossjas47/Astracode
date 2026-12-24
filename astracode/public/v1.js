@@ -125,7 +125,7 @@ const V1 = (() => {
 
   const Glass = (() => {
     const NS = 'http://www.w3.org/2000/svg', root = document.documentElement, svg = document.createElementNS(NS, 'svg'), made = new Map(), N = 1.5, blurOf = { clear: [2.6, .55], calm: [13, 6] }, // [กลางแผ่น, ขอบที่หักแสง] · ตอนอ่านมีตัวหนังสืออยู่ข้างหลัง จึงเบลอทั้งคู่จนอ่านไม่ออก
-      soft1 = (x, p) => { const [a, b] = mood === 'clear' && p.parentNode.classList.contains('v-big') ? [3.6, .55] : blurOf[mood]; x.bl.setAttribute('stdDeviation', a); x.b1.setAttribute('stdDeviation', b); };
+      soft1 = (x, p) => { const [a, b] = p.hasAttribute('data-tall') ? blurOf.calm : mood === 'clear' && p.parentNode.classList.contains('v-big') ? [3.6, .55] : blurOf[mood]; x.bl.setAttribute('stdDeviation', a); x.b1.setAttribute('stdDeviation', b); };
     svg.setAttribute('aria-hidden', 'true'); svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
     const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
     // แสงหักตามกฎของสเนลล์ผ่านขอบนูน (squircle): u = ระยะจากขอบ 0–1 → ต้องเลื่อนไปหยิบภาพจากด้านในกี่ส่วนของความกว้างขอบ
@@ -151,7 +151,7 @@ const V1 = (() => {
       soft1(m, p); p.style.backdropFilter = `url(#${m.id}) var(--v-tune)`;
     }
     const all = f => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('.v-plate').forEach(f); }; // หน้า Dex อยู่ใน Shadow DOM
-    const ro = new ResizeObserver(es => es.forEach(e => e.target.dataset.busy == null && fit(e.target)));
+    const ro = new ResizeObserver(es => es.forEach(({ target: p }) => { p.toggleAttribute('data-tall', p.offsetHeight > 130 && p.parentNode?.tagName === 'FORM'); if (p.dataset.busy == null) fit(p); })); // ช่องพิมพ์ที่มีข้อความยาว = แผ่นที่มีไว้อ่าน จึงขุ่นขึ้น
     return {
       start() { if (!svg.isConnected) { document.body.append(svg); if (can()) root.style.setProperty('--v-full', 'url(#v-full)'); } this.scan(); }, fit, can,
       scan() { made.forEach((m, p) => { if (!p.isConnected) { m.f.remove(); made.delete(p); ro.unobserve(p); } }); all(p => { if (!p.v1) { p.v1 = 1; ro.observe(p); } }); }, // หน้าใหม่วาดทับ: ทิ้งแผนที่ของแผ่นที่หายไป แล้วเริ่มดูแผ่นใหม่ get tier() { return tier; },
@@ -507,7 +507,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     F = lightField(field, { src: () => box(dockBox(), 29), look: FIELD, power, settled: v => { if (!v) { field.classList.add('off'); R?.flash(); } },
       quiet: () => { const h = q('.empty .stat span'), w = q('.empty .v-where'), p = q('.empty .empty-pet'); if (!h) return []; const a = h.getBoundingClientRect(), b = (w || h).getBoundingClientRect(), z = p?.getBoundingClientRect(); if (!a.width) return []; const x = Math.min(a.x, b.x + 10), r = Math.max(a.right, b.right - 10); return [box({ x, y: a.y, width: r - x, height: Math.max(20, b.bottom - a.y - 6) }, 30, { pad: 4, soft: 104 }), ...(z?.width ? [box({ x: z.x + 16, y: z.y + 18, width: z.width - 32, height: z.height - 24 }, 40, { pad: 4, soft: 70 })] : [])]; } });
     R = rimLight(q('#vRim'), f, { look: FIELD, power, left, on: () => scn === 'talk' });
-    new ResizeObserver(() => { const d = q('.compose'); if (d) c.style.setProperty('--v-dock', d.offsetHeight + 'px'); }).observe(q('.compose')); q('#msgs').addEventListener('scroll', under, { passive: true });
+    new ResizeObserver(() => requestAnimationFrame(() => { const h = q('.compose')?.offsetHeight; if (h) c.style.setProperty('--v-dock', h + 'px'); })).observe(q('.compose')); q('#msgs').addEventListener('scroll', under, { passive: true });
     let mx = 0, my = 0, raf = 0; main.addEventListener('pointermove', ev => { if (ev.pointerType !== 'mouse' || calm.matches || scn !== 'new') return; mx = ev.clientX; my = ev.clientY; raf ||= requestAnimationFrame(() => { raf = 0; const s = field.getBoundingClientRect(); F?.point(mx - s.x, my - s.y, !document.elementFromPoint(mx, my)?.closest('.v-isle')); }); }, { passive: true }); main.addEventListener('pointerleave', () => F?.point(0, 0, false)); // แสงตามปลายเมาส์ในแชตใหม่
     q('#mdl').onclick = q('#eff').onclick = ev => picker('#model', ev.currentTarget, { from: q('#vPick'), cover: true, align: 'center', byKey: ev.detail === 0 }); lim.onclick = () => ring(lim, chatRing); q('#plus').onclick = ev => tray(ev.currentTarget, ev.detail === 0); q('#acct').onclick = ev => { ev.stopPropagation(); account(q('#acct')); };
     drawRing(); hold(); after();
