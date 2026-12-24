@@ -1457,11 +1457,18 @@ async function ctxSheet({ chatId, modelId, projectId, skills = [], onCompact, on
     const now = d.querySelector('#cxnow'); if (now) now.onclick = async () => { now.disabled = true; now.textContent = 'กำลังย่อ...'; try { const c = await api(`/chats/${chatId}/compact`, { method: 'POST' }); toast(c.ok ? 'ย่อแชตแล้ว' : 'แชตยังสั้นเกินกว่าจะย่อ', c.ok ? 'ok' : ''); close(); if (c.ok) onCompact?.(); } catch (x) { toast(x.message, 'bad'); now.disabled = false; now.textContent = 'ย่อแชตตอนนี้'; } };
   });
 }
+// V1: ช่องพิมพ์หรือแถบล่างที่ลอยอยู่ ณ ตอนนี้ (วัดทุกครั้ง เพราะช่องพิมพ์สูงขึ้นได้และแต่ละหน้าเก็บความสูงไว้คนละที่)
+const lowBar = () => [...document.querySelectorAll('.compose, #cwform, .v-dock2, .v-hcap'), document.getElementById('dx')?.shadowRoot?.querySelector('#dock')].filter(e => e?.offsetHeight).map(e => e.getBoundingClientRect()).filter(r => r.top < innerHeight && r.bottom > innerHeight - 80).sort((a, b) => a.top - b.top)[0];
 function toast(msg, kind = '', o = {}) { // o.onClick = กดแล้วทำอะไร (ค้างนานขึ้น) · o.ms = เวลาแสดง
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;
   if (o.onClick) { t.style.cursor = 'pointer'; t.style.pointerEvents = 'auto'; t.setAttribute('role', 'button'); t.onclick = () => { t.remove(); o.onClick(); }; }
-  document.body.append(t); setTimeout(() => t.remove(), o.ms || (o.onClick ? 9000 : 2800)); return t;
+  document.body.append(t); const low = UI1 && lowBar();
+  if (low) { // ลอยเหนือช่องพิมพ์พอดี และไม่ล้นขอบจอ
+    const half = t.offsetWidth / 2 + 16; t.style.bottom = Math.min(innerHeight - low.top + 14, innerHeight - 140) + 'px';
+    t.style.left = Math.max(half, Math.min(innerWidth - half, (low.left + low.right) / 2)) + 'px';
+  }
+  setTimeout(() => t.remove(), o.ms || (o.onClick ? 9000 : 2800)); return t;
 }
 function confirmSheet(msg, { title = 'ยืนยัน', ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
   return new Promise(res => {
@@ -2096,15 +2103,17 @@ function promoStrip() { // โปรเติม Wallet แถม %: แถบ�
   // UI 2.5: แถบนับถอยหลังถึงวันหมดโปรจริง (วัน ชม. นาที วินาที) · แตะข้อความไปหน้าเติมเงิน
   const b = document.createElement('div'); b.className = 'ann promo cd25';
   const two = n => String(n).padStart(2, '0'), tick = () => { const ms = Math.max(0, tp.end - Date.now()), s0 = Math.floor(ms / 1000); return `${two(Math.floor(s0 / 86400))}<small>D</small> ${two(Math.floor(s0 / 3600) % 24)}<small>H</small> ${two(Math.floor(s0 / 60) % 60)}<small>M</small> ${two(s0 % 60)}<small>S</small>`; };
-  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>แถม ${tp.pct}% · เติม Wallet ฿${tp.min}+<span class="cd-x"> · จบใน</span></a><span class="cd-t" role="timer" aria-label="เวลาที่เหลือของโปร">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
+  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>${L4(`แถม ${tp.pct}% · เติม Wallet ฿${tp.min}+`, `${tp.pct}% extra · top up ฿${tp.min} or more`)}<span class="cd-x"> · ${L4('จบใน', 'ends in')}</span></a><span class="cd-t" role="timer" aria-label="${L4('เวลาที่เหลือของโปร', 'Time left for this offer')}">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
   const t = b.querySelector('.cd-t'), iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); t.innerHTML = tick(); if (tp.end <= Date.now()) { clearInterval(iv); b.remove(); } }, 1000);
   b.querySelector('button').onclick = () => { try { localStorage.setItem('tpromo', String(tp.end)); } catch { /* ไม่มีที่เก็บ */ } clearInterval(iv); b.remove(); };
   annAdd(b);
 }
 function trialStrip() { // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรด (จาก /api/me)
-  const o = me?.trial_offer; if (!o || pageName() === 'plans') return;
+  const o = me?.trial_offer, today = new Date().toDateString(); if (!o || pageName() === 'plans') return;
+  try { if (localStorage.getItem('trialX') === today) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
   const left = Math.ceil((o.trial_end - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
-  b.innerHTML = `<span>${ic('sparkles', 'sm')} ${left > 0 ? `แพลนทดลองเหลือ ${left} วัน` : 'แพลนทดลองหมดแล้ว'} · อัปเกรดลด ${o.pct}%${o.pct_high ? ` (Pro ขึ้นไปลด ${o.pct_high}%)` : ''} ด้วยโค้ด <b>${esc(o.code)}</b> · <a href="/plans?coupon=${encodeURIComponent(o.code)}">เลือกแพลน</a></span>`;
+  b.innerHTML = `<span>${ic('sparkles', 'sm')} ${left > 0 ? L4(`แพลนทดลองเหลือ ${left} วัน`, `Your trial ends in ${left} day${left > 1 ? 's' : ''}`) : L4('แพลนทดลองหมดแล้ว', 'Your trial has ended')} · ${L4('อัปเกรดลด', 'upgrade and save')} ${o.pct}%${o.pct_high ? ` (${L4(`Pro ขึ้นไปลด ${o.pct_high}%`, `${o.pct_high}% from Pro up`)})` : ''} ${L4('ด้วยโค้ด', 'with code')} <b>${esc(o.code)}</b></span><a class="ann-go" href="/plans?coupon=${encodeURIComponent(o.code)}">${L4('เลือกแพลน', 'Choose a plan')}</a><button type="button" aria-label="Close">${ic('x')}</button>`;
+  b.querySelector('button').onclick = () => { try { localStorage.setItem('trialX', today); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; // ปิดแล้วพักไว้หนึ่งวัน
   annAdd(b);
 }
 function renewStrip() { // แพลนรายเดือนใกล้หมด (3 วัน) หรือหมดแล้วไม่เกิน 14 วัน: ปุ่มไปหน้าจ่ายเงินของแพลนเดิม ใส่โค้ดให้ถ้ามี (จาก /api/me)
@@ -2112,7 +2121,7 @@ function renewStrip() { // แพลนรายเดือนใกล้ห�
   try { if (localStorage.getItem('renewX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
   const left = Math.ceil((o.exp - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
   const link = `/plans?plan=${o.plan_id}${o.code ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
-  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? 'หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ' : left <= 1 ? 'หมดอายุภายในวันนี้' : `หมดอายุในอีก ${left} วัน`}</span>${o.code ? ` · <span>ต่ออายุลด</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''} · <a href="${link}">Renew plan</a></span><button type="button" aria-label="Close">${ic('x')}</button>`;
+  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? L4('หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ', 'has ended. Your chats and files are still here') : left <= 1 ? L4('หมดอายุภายในวันนี้', 'ends today') : L4(`หมดอายุในอีก ${left} วัน`, `ends in ${left} days`)}</span>${o.code ? ` · <span>${L4('ต่ออายุลด', 'renew and save')}</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''}</span><a class="ann-go" href="${link}">Renew plan</a><button type="button" aria-label="Close">${ic('x')}</button>`;
   b.querySelector('button').onclick = () => { try { localStorage.setItem('renewX', key); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; // ปิดแล้วไม่ขึ้นอีกจนสถานะเปลี่ยน (ใกล้หมด → หมดแล้ว หรือแพลนใหม่)
   annAdd(b);
 }

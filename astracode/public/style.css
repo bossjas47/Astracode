@@ -675,7 +675,7 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 .sc-a { background: rgba(var(--ov), .03); border: 1px solid var(--hair); border-radius: 18px; padding: 12px 14px; }
 .sc-a .code { margin: 8px 0 0; }
 
-.toast { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9000; max-width: min(92vw, 440px); padding: 10px 18px; border-radius: 9999px; background: rgba(28,28,34,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(var(--ov), .14); color: var(--porcelain); font: 500 13.5px var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.55); animation: fadeUp .2s ease-out both; pointer-events: none; text-align: center; }
+.toast { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; z-index: 9000; width: max-content; max-width: min(92vw, 440px); box-sizing: border-box; padding: 10px 18px; border-radius: 9999px; background: rgba(28,28,34,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(var(--ov), .14); color: var(--porcelain); font: 500 13.5px var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.55); animation: fadeUp .2s ease-out both; pointer-events: none; text-align: center; }
 .toast.ok { border-color: rgba(48,209,88,.45); color: var(--green); }
 .toast.bad { border-color: rgba(255,69,58,.45); color: var(--red); }
 
@@ -7327,6 +7327,19 @@ html.v1[data-theme] :is(#app, .sheet) .tg input[type=checkbox] { background: col
 html.v1 #app :is(.acts, .acts button, .acts .tok, .acts .muted, .acts .cp-msg, .acts .amenu small, .acts .am-m, .pill, .k4-badge, .k4-st, .site-badge, .k-stat, .model-label, .drag, .footer-bottom, .footer-bottom span, .foot p, .k4-up, .k4-use-t td, .k4-use-t td a, .k4-use-t .ok, .tbl td, .tbl td a, .tbl .ok, .k4-drop small, .row.muted > span, .muted.row, .sheet-form .muted, .code-h span, .code-h button, .fchip small, .chart em, .art-card small, .dl-card small, .ap-args, .tsteps li, .cpath, .chg button, .agstep pre, .mnote, .plan-go .muted, .agh .k, .agplan span, .agr code, .agr em, .agr pre, .pyout pre, .pyrun pre) { font-size: 13px; }
 html.v1 .side .item .pi small { font-size: 13px; } html.v1 body:not([data-page=admin]) [style*="font-size:12"] { font-size: 13px !important; } html.v1 .sheet .pill { font-size: 13px; }
 html.v1 #app .k4-ar .ar-col footer small, html.v1 #app .k4-cnt { font-family: var(--font); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* ── ช่องค้นหาและสั่งงาน (Ctrl K) ── ทั้งแถวบนคือช่องพิมพ์ จึงไม่มีกรอบซ้อนข้างใน */
+html.v1 .cmdk-bg { background: var(--v-veil); } html.v1 .cmdk { border: 0; border-radius: 28px; background: var(--v-solid); box-shadow: 0 0 0 .5px var(--v-rim), 0 20px 50px -18px var(--v-drop); }
+html.v1[data-theme] .cmdk .cmdk-in { gap: 12px; padding: 2px 20px; border-bottom-color: var(--v-line); } html.v1[data-theme] .cmdk .cmdk-in input[type=text] { height: 56px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none; font: 400 16px/1.5 var(--v-sans); }
+html.v1 .cmdk-l { padding: 8px; } html.v1 .cmdk-l button { padding: 7px 12px; border-radius: 16px; } html.v1 .cmdk-l button.on { background: var(--v-fill); } html.v1 .cmdk-l button b { font-size: 15px; } html.v1 .cmdk :is(.cmdk-g, .cmdk-l small, kbd) { font-size: 13px; letter-spacing: 0; } html.v1 .cmdk-g { padding: 12px 12px 4px; }
+/* ── แถบเตือน (แพลนใกล้หมด ทดลองใกล้หมด โปรเติมเงิน ประกาศ) ── แผ่นทึบ: ข้อความ ปุ่มไปต่อ ปุ่มปิด · หน้าทำงานอยู่ใต้แถวบนสุด (ข้างล่างมีช่องพิมพ์กับแถวทีม) หน้าเอกสารอยู่ล่างสุดหรือเหนือแถบล่าง */
+html.v1 #app > .ann-dock { left: calc(12px + var(--v-sl)); right: calc(12px + var(--v-sr)); bottom: calc(16px + var(--v-sb)); max-width: 640px; } html.v1 #app:has(:is(.v-dock2, .v-hcap)) > .ann-dock { bottom: calc(94px + var(--v-sb)); } html.v1 #app:has(#sDock) > .ann-dock { bottom: calc(186px + var(--v-sb)); }
+html.v1 #app:has(> .chat) > .ann-dock, html.v1 #app:has(#dx) > .ann-dock { top: calc(66px + var(--v-st)); bottom: auto; }
+@media (min-width: 900px) { html.v1 #app.v-in > .ann-dock, html.v1 #app:has(> .chat:not(.side-off)) > .ann-dock { left: calc(var(--v-sidew) + 24px + var(--v-sl)); } html.v1 #app:has(> .chat .ide) > .ann-dock { left: calc(12px + var(--v-sl)); } }
+@media (min-width: 961px) { html.v1 #app:has(#dx) > .ann-dock { left: calc(var(--v-sidew) + 24px + var(--v-sl)); } } @media (min-width: 1000px) { html.v1 #app:has(> .chat .ide) > .ann-dock { right: auto; width: clamp(332px, 31vw - 8px, 452px); } }
+html.v1[data-theme] .ann-dock > .ann { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 4px 4px 18px; border: 0; border-radius: 26px; background: var(--v-solid); color: var(--v-ink); box-shadow: 0 0 0 .5px var(--v-rim), 0 14px 34px -14px var(--v-drop); font: 400 14.5px/1.45 var(--v-sans); }
+html.v1 .ann-dock .ann > :is(span:first-child, .cd-l) { flex: 1; min-width: 0; padding: 6px 0; color: inherit; } html.v1 .ann-dock .ann .ic { vertical-align: -3px; color: var(--v-quiet); } html.v1 .ann-dock .ann span a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+html.v1 .ann-dock .ann > .ann-go { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--v-ink); color: var(--v-ground); font-weight: 600; text-decoration: none; } html.v1 .ann-dock .ann > button { width: 44px; height: 44px; border-radius: 50%; } html.v1 .ann-dock .ann > button:hover { background: var(--v-fill); }
+html.v1 .ann-dock .ann.warn { box-shadow: 0 0 0 1.5px var(--v-amber), 0 14px 34px -14px var(--v-drop); } html.v1 .ann-dock .ann.critical { box-shadow: 0 0 0 1.5px var(--v-red), 0 14px 34px -14px var(--v-drop); } html.v1[data-theme] .ann-dock .cd25 .cd-l { font: inherit; letter-spacing: 0; white-space: normal; } html.v1[data-theme] .ann-dock .cd25 .cd-t { padding: 0 6px; box-shadow: none; color: inherit; font: 600 14.5px/1.4 var(--v-sans); font-variant-numeric: tabular-nums; } html.v1 .ann-dock .cd25 .cd-t small { font-size: 13px; opacity: 1; color: var(--v-quiet); }
 /* ── หน้าแชต: เนื้อหาเต็มจอ ตัวควบคุมลอยเป็นเกาะ ── */
 html.v1 #app .chat { position: relative; display: block; height: 100dvh; overflow: hidden; isolation: isolate; background: var(--v-ground); }
 html.v1 #app .chat:has(> .canvas:not([hidden])) { --v-canvasw: clamp(380px, 38vw, 600px); }
@@ -7452,6 +7465,7 @@ html.v1 #app .k4-crail { display: none !important; } html.v1 #app .main.k4-er { 
 
 /* Canvas ด้านขวา: เนื้อหา จึงเป็นพื้นทึบ ไม่ใช่แก้ว */
 html.v1 #app .chat > .canvas:not([hidden]) { position: absolute; z-index: 20; inset: calc(var(--v-edge) + var(--v-st)) calc(var(--v-edge) + var(--v-sr)) calc(var(--v-edge) + var(--v-sb)) auto; width: var(--v-canvasw); height: auto; max-width: none; border: 0; border-radius: 28px; background: var(--v-solid); box-shadow: 0 0 0 .5px var(--v-rim), 0 20px 50px -18px var(--v-drop); display: flex; flex-direction: column; overflow: hidden; }
+html.v1 .canvas .cv-h { flex-wrap: wrap; row-gap: 6px; } html.v1 .canvas .cv-h b#cv-t { flex: 1 1 calc(100% - 60px); max-width: none; } html.v1 .canvas .cv-h #cv-x { order: 1; } html.v1 .canvas .cv-h > :is(.seg, select) { order: 2; } html.v1 .canvas .cv-h > :is(.sp, .btn, .icon-btn:not(#cv-x)) { order: 3; } /* ชื่อกับปุ่มปิดอยู่แถวบน ปุ่มอื่นอยู่แถวล่าง จึงไม่มีปุ่มไหนโดนตัด */
 @media (max-width: 899px) { html.v1 #app .chat > .canvas:not([hidden]) { position: fixed; z-index: 60; left: calc(var(--v-edge) + var(--v-sl)); width: auto; } }
 
 /* งานที่กำลังทำบนคอม (ดูและอนุมัติจากมือถือ): การ์ดทึบเหนือช่องพิมพ์ */
@@ -7522,6 +7536,10 @@ html.v1 #app .ide .cm-editor { background: none; }
   html.v1 #app .ide:not([data-pane=ai]) .ide-body { padding-bottom: calc(74px + var(--v-sb)); }
 }
 @media (max-height: 460px) { html.v1 #app .v-figc { display: none; } } /* จอเตี้ย (มือถือแนวนอน): หัวข้อกับตัวเลือกสำคัญกว่าภาพ */
+/* ── หน้าต่างเล็กของ Code: เทียบโค้ด ประวัติ Git ค้นหา เปิดไฟล์ด่วน เมนูเครื่องมือ ── แผ่นทึบกับฉากหลังแบบเดียวกับแผงอื่น */
+html.v1 .diffbox { background: var(--v-solid); box-shadow: 0 0 0 .5px var(--v-rim), 0 0 0 100vmax var(--v-veil), 0 20px 50px -18px var(--v-drop); } html.v1 .diffbox:not(.gitbox) { border-radius: 28px; }
+html.v1 .diffbox .diff-h { padding: 12px 16px; border-bottom-color: var(--v-line); font-size: 14.5px; }
+html.v1 .qopen-bg { background: var(--v-veil); } html.v1 :is(.qopen, .toolmenu) { border: 0; border-radius: 22px; background: var(--v-solid); box-shadow: 0 0 0 .5px var(--v-rim), 0 20px 50px -18px var(--v-drop); }
 /* ── Kyber Cloud ── */
 html.v1 #app .cw { position: absolute; inset: 0; display: block; background: none; --cwr: 0px; } html.v1 #app .cw-conv { position: absolute; inset: 0 var(--cwr) 0 0; display: block; background: none; border: 0; }
 html.v1 #app .cw-bar { position: absolute; z-index: 20; top: calc(var(--v-edge) + var(--v-st)); left: var(--v-l); right: var(--v-edge); display: flex; align-items: center; gap: 8px; height: 44px; min-height: 0; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; } html.v1 #app .cw-bar #cwtitle { flex: 1; min-width: 0; font: 600 16px/1.4 var(--v-sans); letter-spacing: 0; color: var(--v-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
