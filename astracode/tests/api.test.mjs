@@ -171,6 +171,24 @@ test('a picture from a tool: a model without vision keeps working with a note, a
   fm.close();
 });
 
+test('a long coding job that sends dozens of big screenshots again and again: the oldest are left out, the newest reach the model, for all three request shapes', async () => {
+  const { t, fm, m, raw, key } = await setup({ balance: 1e6 }), sent = () => fm.hits.at(-1).body.messages, shot = i => String.fromCharCode(65 + i).repeat(1.9e6), url = i => 'data:image/png;base64,' + shot(i);
+  t.DB.raw.prepare('UPDATE models SET vision=1,ctx_k=1000 WHERE id=?').run(m.id);
+  const left = () => sent().flatMap(x => Array.isArray(x.content) ? x.content : []).filter(p => p.type === 'image_url').map(p => p.image_url.url.at(-1)).join(''), notes = () => JSON.stringify(sent().map(x => x.content), (k, v) => typeof v === 'string' && v.length > 1e6 ? '' : v).split('An earlier image was removed').length - 1;
+  const codex = n => ({ model: 'chat-one', input: [{ role: 'user', content: [{ type: 'input_text', text: 'ทำเว็บให้เสร็จ' }] }, ...Array.from({ length: n }, (_, i) => [{ type: 'function_call', call_id: 'c' + i, name: 'view_image', arguments: '{"path":"a \\"b\\".png"}' }, { type: 'function_call_output', call_id: 'c' + i, output: [{ type: 'input_image', image_url: url(i) }] }]).flat()] });
+  let r = await raw('/v1/responses', codex(12)); assert.equal(r.status, 200, r.text); assert.equal(left(), 'ABCDEFGHIJKL'); assert.equal(notes(), 0); // ไม่เกินเพดาน: ส่งครบ
+  r = await raw('/v1/responses', codex(14)); assert.equal(r.status, 200, r.text); assert.equal(left(), 'HIJKLMN'); assert.equal(notes(), 7); // เกิน: ตัดทีละก้อนใหญ่ เหลือรูปล่าสุด
+  assert.equal(sent()[0].content[0].text ?? sent()[0].content, 'ทำเว็บให้เสร็จ'); assert.equal(sent().filter(x => x.role === 'tool').length, 14); assert.equal(sent()[1].tool_calls[0].function.arguments, '{"path":"a \\"b\\".png"}');
+  r = await raw('/v1/messages', { model: 'chat-one', max_tokens: 50, messages: [{ role: 'user', content: 'ดูหน้าเว็บ' }, ...Array.from({ length: 14 }, (_, i) => [{ role: 'assistant', content: [{ type: 'tool_use', id: 'r' + i, name: 'Read', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'r' + i, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: shot(i) } }] }] }]).flat()] });
+  assert.equal(r.status, 200, r.text); assert.equal(left(), 'HIJKLMN'); assert.equal(notes(), 7);
+  r = await raw('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: [{ type: 'text', text: 'เทียบรูป' }, ...Array.from({ length: 14 }, (_, i) => ({ type: 'image_url', image_url: { url: url(i) } }))] }] });
+  assert.equal(r.status, 200, r.text); assert.equal(left(), 'HIJKLMN'); assert.equal(notes(), 7);
+  // ข้อความยาวล้วน ๆ ไม่ใช่รูป: ไม่ถูกตัด · JSON พังยังตอบ 400
+  r = await raw('/v1/responses', { model: 'chat-one', input: 'x'.repeat(13e6) }); assert.equal(r.status, 413, r.text);
+  for (const h of [{}, { 'content-length': '13000028' }, { 'content-length': '40' }]) assert.equal((await t.call('/v1/responses', { method: 'POST', rawBody: '{"model":"chat-one","input":"' + 'y'.repeat(13e6), headers: { 'x-api-key': key, 'content-type': 'application/json', ...h } })).status, 400);
+  fm.close();
+});
+
 test('Cursor agent mode: a Responses-style body on /v1/chat/completions is answered as chat completions; flat tools work and custom tools are left out', async () => {
   const { fm, v1, raw, key } = await setup(), auth = { authorization: 'Bearer ' + key, 'x-api-key': '' }, flat = { type: 'function', name: 'get_time', description: 'd', parameters: { type: 'object', properties: {} } }, custom = { type: 'custom', name: 'ApplyPatch', format: { type: 'grammar' } };
   const r = await v1('/v1/chat/completions', { model: 'chat-one', user: 'u1', input: [{ role: 'system', content: 'be brief' }, { role: 'user', content: [{ type: 'input_text', text: 'hi' }] }], tools: [flat, custom], stream: false });
