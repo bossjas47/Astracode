@@ -1,4 +1,4 @@
-// ตั้งค่า → Connectors / Skills / Plugins (โหลดเมื่อเปิดครั้งแรก) · ใช้ตัวช่วยกลางจาก app.js: sheet, api, esc, ic, toast, confirmSheet
+// ตั้งค่า → Connectors / Skills / Plugins / Tools (โหลดเมื่อเปิดครั้งแรก) · ใช้ตัวช่วยกลางจาก app.js: sheet, api, esc, ic, toast, confirmSheet
 (() => {
   const S = { tab: 'connectors', view: 'browse', q: '', d: null, skills: null, plugins: null };
   const AUTH_TXT = { oauth: 'ล็อกอินกับผู้ให้บริการ', none: 'ไม่ต้องล็อกอิน', token: 'ใส่ API key', url: 'วาง URL ส่วนตัว', google: 'บัญชี Google', github: 'GitHub token' };
@@ -33,7 +33,7 @@
   };
 
   function shell(body, bar = true) {
-    const tabs = [['connectors', 'Connectors'], ['skills', 'Skills'], ['plugins', 'Plugins']];
+    const tabs = [['connectors', 'Connectors'], ['skills', 'Skills'], ['plugins', 'Plugins'], ['tools', L4('เครื่องมือ', 'Tools')]];
     return `<div class="cn-wrap"><div class="cn-top"><div class="seg cn-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       ${bar ? `<div class="cn-bar"><div class="seg" role="group"><button type="button" data-view="mine" class="${S.view === 'mine' ? 'on' : ''}">ของคุณ</button><button type="button" data-view="browse" class="${S.view === 'browse' ? 'on' : ''}">ค้นพบ</button></div>
         <input type="search" id="cnq" placeholder="ค้นหา" value="${esc(S.q)}" autocomplete="off" aria-label="ค้นหา"><button type="button" class="btn out sm" data-add>${ic('plus', 'sm')} เพิ่ม</button></div>` : ''}
@@ -49,6 +49,7 @@
     d.querySelectorAll('[data-cid]').forEach(b => b.onclick = () => detail({ id: +b.dataset.cid }));
     d.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => skillDetail(+b.dataset.sk));
     d.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => pluginDetail(b.dataset.pl));
+    const own = d.querySelector('#mtui'); if (own) { window.MYT.mount(own, S.at?.id, S.at?.v); S.at = null; } // เครื่องมือของฉัน (mytools.js)
     return close;
   }
   let drawSeq = 0;
@@ -58,13 +59,15 @@
     try {
       if (S.tab === 'connectors') { if (!S.d) await load(); body = S.view === 'mine' ? mineHTML() : browseHTML(); }
       else if (S.tab === 'skills') { S.skills = await loadSkills(!S.skills); body = skillsHTML(); }
+      else if (S.tab === 'tools') { await toolsJs(); body = '<div id="mtui"></div>'; }
       else { S.plugins = await api('/plugins'); if (!S.d) await load(); body = pluginsHTML(); }
     } catch (x) { body = `<p class="bad">${esc(x.message)}</p>`; }
     if (seq !== drawSeq || tab !== S.tab || view !== S.view) return;
     // หน้ารายการเปิดอยู่แล้ว: เปลี่ยนแค่เนื้อหาข้างใน ไม่สร้างหน้าต่างใหม่ (เดิมเด้งเล่นแอนิเมชันเปิดทุกครั้งที่สลับแท็บ/พิมพ์ค้นหา)
     const open = document.querySelector('.sheet-bg .sheet.cn-sheet.cn-main');
-    if (open) { const b = open.querySelector('.sheet-b'), tops = [open.scrollTop, b.scrollTop], sameTab = open.dataset.cnv === S.tab + S.view; b.innerHTML = shell(body); open.dataset.cnv = S.tab + S.view; [open.scrollTop, b.scrollTop] = sameTab ? tops : [0, 0]; bind(open.parentElement, () => open.parentElement.remove()); return; }
-    sheet('Connectors · Skills · Plugins', shell(body), (d, close) => { const s = d.querySelector('.sheet'); s.classList.add('cn-main'); s.dataset.cnv = S.tab + S.view; return bind(d, close); });
+    const bar = S.tab !== 'tools';
+    if (open) { const b = open.querySelector('.sheet-b'), tops = [open.scrollTop, b.scrollTop], sameTab = open.dataset.cnv === S.tab + S.view; b.innerHTML = shell(body, bar); open.dataset.cnv = S.tab + S.view; [open.scrollTop, b.scrollTop] = sameTab ? tops : [0, 0]; bind(open.parentElement, () => open.parentElement.remove()); return; }
+    sheet('Connectors & tools', shell(body, bar), (d, close) => { const s = d.querySelector('.sheet'); s.classList.add('cn-main'); s.dataset.cnv = S.tab + S.view; return bind(d, close); });
   }
   const card = (c, on) => `<button type="button" class="cn-card" data-slug="${esc(c.slug)}">${icon(c)}<span class="cn-txt"><b>${esc(c.name)}${on ? ` <i class="cn-ok" title="เชื่อมแล้ว">${ic('check', 'sm')}</i>` : ''}</b><span>${esc(c.description || '')}</span><small>${c.by ? 'โดย ' + esc(c.by) + ' · ' : ''}${AUTH_TXT[c.auth] || ''}</small></span><span class="cn-plus">${ic(on ? 'check' : 'plus', 'sm')}</span></button>`;
   function browseHTML() {
@@ -74,8 +77,8 @@
     return cats.map(cat => `<h4 class="cn-cat">${esc(cat)}</h4><div class="cn-grid">${list.filter(c => (c.category || 'อื่นๆ') === cat).map(c => card(c, !!mineFor(c.slug))).join('')}</div>`).join('');
   }
   function mineHTML() {
-    const list = S.d.mine.filter(x => match(x.name, x.host));
-    if (!S.d.mine.length) return `<div class="cn-empty"><p>ยังไม่ได้เชื่อมต่อบริการไหน</p><p class="muted">เชื่อม Google, Notion, GitHub และอื่นๆ แล้ว AI จะค้น อ่าน และทำงานกับข้อมูลของคุณได้ในทุกแชต</p><button type="button" class="btn blue" data-view="browse">ดูทั้งหมด</button></div>`;
+    const mine = S.d.mine.filter(x => !x.own), list = mine.filter(x => match(x.name, x.host)); // own = เครื่องมือของฉัน อยู่ในแท็บของมันเอง
+    if (!mine.length) return `<div class="cn-empty"><p>ยังไม่ได้เชื่อมต่อบริการไหน</p><p class="muted">เชื่อม Google, Notion, GitHub และอื่นๆ แล้ว AI จะค้น อ่าน และทำงานกับข้อมูลของคุณได้ในทุกแชต</p><button type="button" class="btn blue" data-view="browse">ดูทั้งหมด</button></div>`;
     return `<div class="cn-list">${list.map(x => `<button type="button" class="cn-row" data-cid="${x.id}">${icon({ icon: x.icon, name: x.name, slug: x.connector })}<span class="cn-txt"><b>${esc(x.name)}</b><small>${esc(x.host)} · ${x.tools.length} เครื่องมือ${x.global ? ' · ของระบบ' : ''}</small></span>
       <span class="pill ${x.status === 'error' ? 'bad' : !x.enabled || !x.auto ? '' : 'ok'}">${x.status === 'error' ? 'ต้องเชื่อมใหม่' : !x.enabled ? 'ปิดอยู่' : x.auto ? 'ใช้ทุกแชต' : 'เปิดเองในแชต'}</span></button>`).join('')}</div>`;
   }
@@ -203,6 +206,6 @@
       d.querySelectorAll('[data-conn]').forEach(b => b.onclick = () => { close(); detail({ slug: b.dataset.conn }); });
     });
   }
-  window.connectorsPage = (tab = 'connectors', view) => { S.tab = tab; S.view = view || (tab === 'connectors' ? 'mine' : 'browse'); S.q = ''; S.d = null; S.skills = null; draw(); };
+  window.connectorsPage = (tab = 'connectors', view) => { S.tab = tab; S.at = tab === 'tools' ? view : null; S.view = (tab !== 'tools' && view) || (tab === 'connectors' ? 'mine' : 'browse'); S.q = ''; S.d = null; S.skills = null; draw(); };
   window.connectorsState = S; window.connectorsDraw = draw; window.connectorPopup = popup; window.connectorAfter = after; window.connectorsLoad = load;
 })();

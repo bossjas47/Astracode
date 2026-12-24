@@ -212,20 +212,20 @@ const IMPORT = /\bimport\s*[({*'"]|\bimport\s+[\w$]+\s+from\b|\bimport\.meta\b|\
 // ---------- เครื่องมือ make_tool ของ AI ----------
 // อยู่ในทุกคำขอ จึงสั้น วิธีเขียนส่งให้เมื่อ AI เรียกครั้งแรก
 export const MAKE_TOOL = { type: 'function', function: { name: 'make_tool',
-  description: 'Build, read or change a small tool of the user\'s own that you can then call in every chat, such as their price rules, a rate lookup or their shop\'s API. Only when the user asks for a tool for you to use. First call it without code: it returns how to write one and the tools they have.',
+  description: 'Build, read or change a small tool of the user\'s own that you can then call in every chat, such as their price rules, a rate lookup or their shop\'s API. Only when the user asks for a tool for you to use, not for a calculator, page or app they open themselves. First call it without code: it returns how to write one and the tools they have.',
   parameters: { type: 'object', properties: { code: { type: 'string', description: 'The complete module' }, id: { type: 'integer', description: 'Number of the tool to change, or to read when code is left out' } } } } };
 export const HOWTO = `How to write a tool: one JavaScript module without imports, at most ${CODE_MAX} characters.
 
 export const tool = {
   name: 'parcel_price',              // a-z 0-9 _ ; this is how you call it later
-  title: 'ค่าส่งพัสดุ',                 // shown to the user, in their language
-  about: 'Parcel price in baht by weight and zone. Use it for every shipping quote.', // when to use it and what comes back
-  inputs: { kg: { type: 'number', about: 'weight' }, zone: { type: 'string', options: ['BKK', 'other'] }, cod: { type: 'boolean', optional: true } },
-  tests: [{ in: { kg: 1, zone: 'BKK' }, out: { baht: 35 } }], // 1 to 5 real examples; leave out "out" when the answer changes over time
+  title: 'ค่าส่งพัสดุ',                 // the user reads title and every about, so write them in the user's language
+  about: 'คิดค่าส่งเป็นบาทจากน้ำหนักและปลายทาง ใช้ทุกครั้งที่ตอบเรื่องค่าส่ง', // what comes back and when to use it
+  inputs: { kg: { type: 'number', about: 'น้ำหนัก (กก.)' }, zone: { type: 'string', about: 'ปลายทาง', options: ['กรุงเทพ', 'ต่างจังหวัด'] }, cod: { type: 'boolean', about: 'เก็บเงินปลายทาง', optional: true } },
+  tests: [{ in: { kg: 1, zone: 'กรุงเทพ' }, out: { baht: 35 } }], // 1 to 5 real examples; leave out "out" when the answer changes over time
   // only when it needs them:
   hosts: ['api.example.com'],        // the only sites fetch can reach, at most 3, exact names
   writes: true,                      // it sends or changes something outside: the user is asked before every run
-  keys: [{ name: 'SHOP_KEY', about: 'Settings > API in the shop' }], // the user types the value in; you never see it
+  keys: [{ name: 'SHOP_KEY', about: 'ตั้งค่าร้าน > API > คัดลอกคีย์' }], // about = where to find it. The user types the value in; you never see it
 };
 export async function run(input, { fetch, store }) { return { baht: 35 }; }
 
