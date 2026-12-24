@@ -82,6 +82,8 @@ Worker       src/worker.js (router, CSP, cron)
 
 แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript ยังไม่ปล่อย) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
+เว็บตัวอย่าง 3 มิติในคลิปและบล็อก: `demo-bangkok/` (Worker แยก `kyber-bangkok` ที่ https://bangkok.hypatir.dev ไฟล์นิ่งล้วน) · push ที่แตะโฟลเดอร์นี้เข้า `main` ขึ้นเว็บนั้นเอง ไม่กระทบเว็บหลัก
+
 แผนแอปมือถือ 2.0 (ทำก่อน): `docs/APP-PLAN.md` · แผนแอปคอม 1.0: `docs/DESKTOP-PLAN.md` · แผน API 2.0: `docs/API-PLAN.md`
 
 แอปคอมคุมจอ (Windows): `screenhost.js` (PowerShell ตัวเดียวเปิดค้าง: เมาส์ คีย์บอร์ด ภาพจอ รายชื่อปุ่ม) → `hands.js` (ทำทีละชุด รอจอนิ่ง) → `guard.js` (อะไรต้องถามก่อน) · `bar.js` แถบสั่งงานลอย · `main.js` ต่อกับ Agent
