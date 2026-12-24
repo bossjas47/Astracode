@@ -36,3 +36,9 @@ test('English: every whole text has as many values as its English, and no Thai i
   const W = window.I18N_WHOLE, n = x => x.split('#').length; assert.ok(Object.keys(W).length > 1200);
   for (const [th, en] of Object.entries(W)) { assert.equal(n(en), n(th), th); assert.doesNotMatch(en, /[ก-ฺเ-๛]/, th); assert.match(th, /[ก-ฺเ-๛]/, th); }
 });
+
+test('English: the invite text, the long-input prices and the Arena question box, exactly as the live site shows them', () => {
+  const out = read(['เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿25 · Affiliate: รับค่าคอม 10% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้า Wallet อัตโนมัติ', 'input ตั้งแต่ 272K token ต่อคำขอ: Input/Cache ×2.01 · Output ×1.5', 'พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ']);
+  assert.equal(out[0], 'When a friend signs up with this link and pays for the first time, you both get ฿25 credit · Affiliate: earn 10% each time someone you invited pays, straight into your Wallet');
+  assert.equal(out[1], 'From 272K input tokens per request: Input/Cache ×2.01 · Output ×1.5'); assert.doesNotMatch(out[2], /[ก-ฺเ-๛]/);
+});
