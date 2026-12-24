@@ -995,6 +995,20 @@ const FLOWS = [
     const all = (await Promise.all([see('chat', 1280, 720), see('chat', 390, 700), see('code', 1280, 720), see('code', 390, 760)])).flat();
     return [!all.length || all.join(' · ')];
   }],
+  ['V1: a page that is still hidden while it loads, with reduced motion: no error, and its light and its text are there once it is shown', async () => {
+    const HIDDEN = () => { const mm = window.matchMedia.bind(window), s = new CSSStyleSheet(); window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q); s.replaceSync('#app, #dx { display: none !important }'); document.adoptedStyleSheets = [s]; window.__show = () => { document.adoptedStyleSheets = []; }; };
+    const dex = { allowed: true, max: 8, hops: 6, rules: [], dexes: [{ id: 1, name: 'Mali', role: 'page', kind: 'apps', watch: '', glyph: 'kat', color: '#b8641f', goal: 'g', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' }], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
+    const see = async (url, extra, host, art, words) => { // host = กล่องที่มี shadow root · art = ผืนที่ต้องมีจุดไฟ
+      const { page, errs } = await open(url, { ...extra, init: HIDDEN }); page.setDefaultTimeout(8000); await page.evaluate(() => window.__show()); await page.waitForTimeout(700);
+      const [n, text] = await page.evaluate(([h, a]) => { const r = h && document.querySelector(h)?.shadowRoot || document, c = a && r.querySelector(a), t = (r.querySelector('#app') || r).textContent; if (!a) return [1, t]; if (!c?.width) return ['no picture', t]; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) k++; return [k, t]; }, [host, art]);
+      await page.close(); return [!errs.length || `${url}: ${errs.join(' | ')}`, n === 1 && !art || n > 200 || `${url}: the light is ${n}`, words.test(text) || `${url}: the text is missing`].filter(x => x !== true);
+    };
+    const bad = (await Promise.all([
+      see('/chat', {}, '', '#vField canvas:last-of-type', /./), see('/chat?id=81', { '/api/chats': [{ id: 81, title: 'x' }], '/api/chats/81': [{ id: 1, role: 'user', content: 'Hello there' }, { id: 2, role: 'assistant', content: 'The answer is here' }] }, '', '', /The answer is here/),
+      see('/dex', { '/api/dex': dex, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/thread/0': { msgs: [], busy: false }, '/api/dex/thread/1': { msgs: [], busy: false } }, '#dx', '#face', /Mali/), see('/', { '/api/me': null }, '', '#hHolo', /./), see('/login', { '/api/me': null }, '', '#lField canvas:last-of-type', /./),
+    ])).flat();
+    return [!bad.length || bad.join(' · ')];
+  }],
   ['Cloud and Dex: new work that arrives while the user reads further up does not pull the page down', async () => {
     const me = ME(0); me.plan = { ...me.plan, cowork: true }; me.models = [...me.models, { id: 36, name: 'Claude Sonnet 5.5 Eco', provider: 'anthropic', multiplier: 2.8, vision: 1, effort: 'none' }]; let n = 14, sent = false; const text = i => ({ type: i % 6 ? 'text' : 'user', text: 'Step ' + i + ': read the file, change it, then check the result once more before going on. '.repeat(3) });
     const dex = { allowed: true, max: 8, hops: 6, rules: [], dexes: [{ id: 1, name: 'Mali', role: 'page', kind: 'apps', watch: '', glyph: 'kat', color: '#b8641f', goal: 'g', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' }], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
