@@ -400,7 +400,7 @@ async function chatView(id) {
   $('#msgs').onkeydown = e => { answer(e); }; // ห้าม return ค่า: on-handler ที่คืน false = ยกเลิกปุ่มที่กด → พิมพ์ในช่องใดๆ ในรายการข้อความไม่ได้ (เช่นช่องตอบคำถามของ Agent)
   $('#msgs').addEventListener('toggle', e => { const d = e.target; if (d?.matches?.('details.fold[data-fold]') && chat.msgs[+d.dataset.fold]) chat.msgs[+d.dataset.fold].unfold = d.open; }, true); // จำว่าเปิดรายละเอียดไว้ (ไม่พับกลับตอนวาดใหม่)
   $('#msgs').onscroll = () => { const b = $('#msgs'), sd = $('#sdown'); if (b && sd) sd.hidden = nearBottom(b); };
-  $('#sdown').onclick = () => { const b = $('#msgs'); b?.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }); };
+  $('#sdown').onclick = () => { const b = $('#msgs'); AWAY.delete(b); b?.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }); };
   $('#msgs').onclick = e => {
     if (answer(e)) return;
     const b = e.target.closest('button'); if (!b) return;
@@ -1489,13 +1489,13 @@ const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>$
 function renderAll() {
   { const w = $('#k4await'), lm = chat.msgs.at(-1); if (w) w.hidden = !(lm && lm.role !== 'user' && !lm.streaming && !chat.busy && /```ask[ \t]*\n/.test(lm.content || '')); }
   queueMicrotask(sbDraw);
-  const box = $('#msgs'); if (!box) return;
+  const box = $('#msgs'); if (!box) return; const y = readingAt(box, chat.msgs[0], chat.id);
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  if (!chat.msgs.length) DOTS.mount(box); box.scrollTop = chat.msgs.length ? box.scrollHeight : 0; head(); renderRich(box); chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
+  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else box.scrollTop = 0; } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
-  if (chat.msgs.length) { const pin = () => { if (box.isConnected && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
+  if (chat.msgs.length && y == null) { const pin = () => { if (box.isConnected && !isAway(box) && leftOf(box) < 400) toEnd(box); }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
 // แชตว่างบนจอกว้าง: ลิมิต · Wallet · แพลน · การ์ดที่ทำงาน ย้ายไปแถบขวา (มือถือคงเดิม: การ์ดอยู่เหนือช่องพิมพ์)
 const CRAIL_MQ = matchMedia('(min-width: 1200px)');
@@ -1521,12 +1521,12 @@ CRAIL_MQ.addEventListener?.('change', () => { if ($('#crail')) crailDraw(); });
 function appendMsg(m) {
   const box = $('#msgs'); if (!chat.msgs.length || chat.msgs.length === 1) { box.innerHTML = ''; crailDraw(); if (UI1) V1.scene(); }
   box.insertAdjacentHTML('beforeend', msgHTML(m, chat.msgs.length - 1, true)); box.lastElementChild?.classList.add('enter');
-  box.scrollTop = box.scrollHeight;
+  readingAt(box, chat.msgs[0], chat.id); toEnd(box);
 }
 function updateLast() {
   const box = $('#msgs'), stick = nearBottom(box);
   paintStreaming(box.lastElementChild, chat.msgs.at(-1));
-  if (stick) box.scrollTop = box.scrollHeight;
+  if (stick) toEnd(box);
 }
 // หลังได้คำตอบแรกครั้งแรก (ครั้งเดียวต่อเครื่อง): บอกว่าคุยต่อ/ปรับคำตอบได้ + แชตบันทึกไว้ + เพิ่มลงหน้าจอหลัก
 // (วัดจริง: ผู้ใช้ใหม่ที่วันแรกส่ง 2-3 ข้อความกลับมาใช้อีก 22% · ส่ง 11 ข้อความขึ้นไป 64%)
@@ -1553,7 +1553,7 @@ function firstTip() {
   const el = box.lastElementChild;
   el.querySelectorAll('[data-tip]').forEach(b => b.onclick = () => { if (chat.busy) return; el.remove(); const t = $('#t'); t.value = b.dataset.tip; send(); });
   const ib = el.querySelector('[data-install]'); if (ib) ib.onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; ib.remove(); };
-  if (nearBottom(box)) box.scrollTop = box.scrollHeight;
+  if (nearBottom(box)) toEnd(box);
 }
 const redo = () => chat.runEnded ? { regenerate: true } : { resume: true }; // รอบเดิมจบแล้ว = ตอบใหม่ · ยังทำอยู่ (เน็ตหลุด) = ต่อสตรีมเดิม
 function showErr(msg, retry) {
@@ -1718,7 +1718,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     shown = Math.min(full.length, shown + Math.max(3, Math.ceil((full.length - shown) / 6)));
     const box = $('#msgs'), stick = nearBottom(box);
     paintStreaming(box.lastElementChild, shown < full.length ? { ...ai, content: full.slice(0, shown) } : ai);
-    if (stick) box.scrollTop = box.scrollHeight;
+    if (stick) toEnd(box);
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
@@ -2083,7 +2083,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     el.outerHTML = msgHTML(ai, chat.msgs.length - 1);
     const n = keep && box.lastElementChild?.querySelector('.agask input');
     if (n) { n.value = keep.v; if (keep.f) { n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.a, keep.b); } catch { /* ช่องชนิดนี้ไม่มีเคอร์เซอร์ */ } } }
-    if (stick) box.scrollTop = box.scrollHeight;
+    if (stick) toEnd(box);
   }); };
   const unsub = PCD.agent.onEvent(d => {
     if (d.sid !== sid || held || (d.rid && d.rid !== rid)) return; // เหตุการณ์ของงานเดิม (แอปรุ่นใหม่ส่ง rid มาด้วย)

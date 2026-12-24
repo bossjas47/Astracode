@@ -1275,7 +1275,7 @@ async function cloudSend(job) {
   let fails = 0;
   for (;;) {
     const j = await api('/cloud-agent/' + job.id).catch(() => null); if (IDE.gen !== g) return;
-    if (j) { fails = 0; cloudApply(ai, j); const b = $('#cmsgs'), stick = b && nearBottom(b), last = b?.lastElementChild; if (last && IDE.msgs.at(-1) === ai) { last.outerHTML = cloudMsgHTML(ai); renderRich(b); if (stick) b.scrollTop = b.scrollHeight; } cuUse(); if (j.status !== 'running') break; }
+    if (j) { fails = 0; cloudApply(ai, j); const b = $('#cmsgs'), stick = b && nearBottom(b), last = b?.lastElementChild; if (last && IDE.msgs.at(-1) === ai) { last.outerHTML = cloudMsgHTML(ai); renderRich(b); if (stick) toEnd(b); } cuUse(); if (j.status !== 'running') break; }
     else if (++fails > 20) { ai.streaming = false; ai.error = 'ติดต่อเซิร์ฟเวอร์ไม่ได้ · งานยังทำต่อบนคลาวด์ ดูได้ที่ ประวัติงานบนคลาวด์'; break; }
     await new Promise(ok => setTimeout(ok, 2500));
   }
@@ -1833,11 +1833,11 @@ function aiMsgHTML(m, i) {
 function drawAI() {
   const box = $('#cmsgs'); if (!box) return;
   IDE.rim?.work(!!IDE.busy);
-  codeEnvRedraw();
+  codeEnvRedraw(); const y = readingAt(box, IDE.msgs[0], IDE.chatId);
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
-  box.scrollTop = box.scrollHeight; renderRich(box); cuUse();
+  renderRich(box); if (y != null) box.scrollTop = y; else toEnd(box); cuUse(); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
 }
 // การใช้ในแชตนี้: แถบสถานะใต้ช่องพิมพ์ (สดระหว่างตอบ) + แผงแยกตาม AI (รวมทีม Agent เบื้องหลังของแชตนี้ · ทีมไม่มีตัวเลข cache)
 function cuUse() {
@@ -1951,7 +1951,7 @@ async function codeSend(auto) {
   if (!auto) { t.value = ''; t.style.height = 'auto'; }
   $('#ce').textContent = '';
   if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto });
-  const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); drawAI();
+  const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
   IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false;
   try {
@@ -1972,7 +1972,7 @@ async function codeSend(auto) {
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { setUrl(`/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
-        if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) b.scrollTop = b.scrollHeight; } }); }
+        if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }
         if (d.error) $('#ce').textContent = d.error;
         if (d.model && !ai.model) ai.model = d.model;
         if (d.fallback) { ai.model = d.fallback; ai.note = `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`; toast(ai.note, 'bad'); } // แจ้งชัดว่าโมเดลที่ตอบไม่ใช่ตัวที่เลือก (เดิมโหมด Code เงียบ)

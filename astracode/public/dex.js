@@ -766,6 +766,7 @@ function dexFrame() {
   const old = document.getElementById('dx'); if (old?.shadowRoot && 'early' in old.dataset) { delete old.dataset.early; return old.shadowRoot; }
   page('<div id="dx"></div>');
   const host = document.getElementById('dx'), sr = host.attachShadow({ mode: 'open' }), { logo, brand, skel } = DEX_PARTS(), v1 = typeof UI1 !== 'undefined' && UI1, sync = () => { const d = document.documentElement.dataset; host.dataset.theme = d.theme === 'dark' ? 'dark' : 'light'; if (v1) { host.dataset.vglass = d.vglass || ''; host.dataset.vmood = d.vmood || ''; } };
+  if (typeof followEnd === 'function') followEnd(sr, '#scroll');
   host.classList.toggle('v1', v1); sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-vglass', 'data-vmood'] });
   if (v1) return dexFrameV1(sr, skel);
   sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside>${brand}<span class="skel" aria-hidden="true"><i></i><i></i><i></i></span></aside><main>
@@ -962,8 +963,9 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     D7.forEach((k, r) => { for (let i = 0; i < W; i++) for (let j = 0; j < 2; j++) { const s = act.find(s => has(s, k) && (x => i >= x && i < x + 2)(s.hour * 2 + (s.minute >= 30 ? 1 : 0))), d = s && dexOf(s.dex_id), t = d && DOTS.toneOf(d.color); out += `<rect x="${i * 10}" y="${r * 26 + j * 10}" width="8" height="8"${s ? ` fill="${dark ? t : DOTS.inkOf(t)}"` : r === nd && i === nx ? ' class="nowc"' : ''}/>`; } });
     return `<figure class="week" aria-label="${L4('ตารางของสัปดาห์', 'The week')}"><div class="wdays">${dn.map(x => `<span>${x}</span>`).join('')}</div><svg viewBox="0 0 ${W * 10 - 2} ${7 * 26 - 8}" aria-hidden="true">${out}</svg><div class="wh"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></figure>`;
   }
+  function up(b) { return typeof isAway === 'function' && isAway(b); } function down(b) { if (typeof toEnd === 'function') toEnd(b); else b.scrollTop = b.scrollHeight; } // เลื่อนขึ้นไปอ่านเอง = หยุดตามข้อความใหม่ (followEnd ใน app.js)
   function render(keep = false) {
-    const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
+    const sc = $w('#scroll'), y = sc?.scrollTop || 0, atEnd = !!sc && !up(sc) && sc.scrollHeight - y - sc.clientHeight < 80; // อยู่ท้ายเธรด = ตามข้อความใหม่
     sidebar();
     if (!D.dexes.length && !pageV) pageV = 'welcome'; else if (D.dexes.length && pageV === 'welcome') pageV = '';
     const d = cur >= 0 ? dexOf(cur) : null;
@@ -994,7 +996,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       } else { html('#dock', dockHtml); if (dock) dock.dataset.sig = dockHtml; if ($w('#compose textarea')) $w('#compose textarea').value = draft; }
     }
     dockParts(); if (UI1) paintV1();
-    if (sc) sc.scrollTop = keep && !(atEnd && tab === 'Chat' && !pageV) ? y : tab === 'Chat' && !pageV ? sc.scrollHeight : 0;
+    if (sc) { const talk = tab === 'Chat' && !pageV; if (talk && (!keep || atEnd)) down(sc); else sc.scrollTop = keep ? y : 0; }
   }
 
   // ---------- งานเขียน: นิยายเป็นตอน แปลและเขียนใหม่ ตัวละคร (ฝั่งเซิร์ฟเวอร์ src/dexwrite.js) ----------
@@ -1037,9 +1039,9 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const r = await api('/dex/live/' + id).catch(() => null); if (!mine()) return;
       if (r && !['working', 'queued'].includes(r.task.status)) { live = { id: 0, tail: '', chars: 0 }; return load(true); }
       if (r?.main && $w('#live')) {
-        const sc = $w('#scroll'), end = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 90;
+        const sc = $w('#scroll'), end = !up(sc) && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 90;
         live = { id, tail: r.main.tail || '', chars: r.main.chars || 0, note: r.main.note, stage: r.stage };
-        html('#live', liveText()); html('#liveNote', liveNote(dexOf(cur))); html('#liveBar', liveBar()); if (end) sc.scrollTop = sc.scrollHeight;
+        html('#live', liveText()); html('#liveNote', liveNote(dexOf(cur))); html('#liveBar', liveBar()); if (end) down(sc);
       }
       liveT = setTimeout(look, gap);
     }
@@ -1116,9 +1118,9 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   function fit() { const t = box(); if (!t || t.dataset.fit === t.value.length + ':' + t.clientWidth) return; const y = t.scrollTop; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, innerHeight * .38) + 'px'; t.scrollTop = y; t.dataset.fit = t.value.length + ':' + t.clientWidth; }
   function dockParts() { // แถบคำสั่งกับไฟล์แนบวาดแยกจากช่องพิมพ์: ช่องพิมพ์ไม่ถูกสร้างใหม่ระหว่างพิมพ์ · แถบสูงขึ้นแล้วท้ายเธรดยังอยู่ในจอ
-    const sc = $w('#scroll'), end = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    const sc = $w('#scroll'), end = sc && !up(sc) && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
     for (const [id, v] of [['#strip', strip()], ['#doc', docChip()]]) { const el = $w(id); if (el && el.dataset.sig !== v) { el.innerHTML = v; el.dataset.sig = v; } }
-    fit(); if (end) sc.scrollTop = sc.scrollHeight;
+    fit(); if (end) down(sc);
   }
   // ขึ้นจอทันทีที่กด: ข้อความของผู้ใช้กับ "กำลังคิด…" ไม่ต้องรอเซิร์ฟเวอร์ · คืนฟังก์ชันไว้ใช้ตอนส่งไม่ผ่าน (ได้ข้อความที่พิมพ์กลับมา)
   function soon(id, body, data = null) {
@@ -1136,7 +1138,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     try { await api('/dex/' + id + '/run', { method: 'POST', body }); } catch (x) { sending = false; if (b) b.disabled = false; tell(x.message, 'bad'); if (wait) { wait(); load(true); } return false; }
     sending = false; if (dlg().open) dlg().close();
     if (flush()) { if (b?.isConnected) b.disabled = false; return true; }
-    if (cur === id && tab === 'Chat' && !pageV) await load(false); else show({ cur: id, tab: 'Chat' });
+    if (cur === id && tab === 'Chat' && !pageV) await load(up($w('#scroll'))); else show({ cur: id, tab: 'Chat' });
     if (b?.isConnected) b.disabled = false;
     return true;
   }
@@ -2266,7 +2268,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       if (x.data?.secret) { load(true); $w('#keyFix')?.remove(); keyWarning(x.data); return; }
       tell(x.message, 'bad');
     } finally { sending = false; if (input) input.readOnly = false; }
-    if (!flush()) await load(false);
+    if (!flush()) await load(up($w('#scroll'))); // เลื่อนขึ้นไปอ่านระหว่างรอคำตอบ: อยู่ที่เดิม
   }
   const pick = () => sheet(tab === 'Tasks' ? 'Who takes this task?' : 'Message a Dex', '<div class="menu">' + order().map(d => btn('to:' + d.id, '', mark(d.id) + esc(d.name) + (capped(d) ? ' · Over cap' : ''), 'wide').replace('<button', capped(d) || !d.active ? '<button disabled' : '<button')).join('') + '</div>');
 
