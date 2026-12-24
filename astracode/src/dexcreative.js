@@ -57,6 +57,8 @@ function fields(o, names) {
 function list(a, key, max = 32) {
   if (!Array.isArray(a) || a.length > max || unique(a).length !== a.length) fail(key);
 }
+// Dex ที่ยังไม่เคยตั้งใน Studio ใช้เครื่องมือครบชุดนี้ และแอปที่ผู้ใช้ต่อไว้ทุกตัว
+const STOCK = ['web_search', 'web_fetch', 'generate_image'], stock = d => !d.extra_json || d.extra_json === '{}';
 // ไม่ได้ตั้งเอง: ตัวเฝ้าเว็บ/GitHub ทำตามรอบ · Dex แบบแอปทำเองเฉพาะ Inbox, Release หรือตัวที่กรอก Focus (ที่เหลือทำเมื่อสั่ง)
 const selfRuns = c => c.kind !== 'apps' || ['inbox','release'].includes(c.role) || !!String(c.watch || '').trim();
 export function configOf(d) {
@@ -68,12 +70,16 @@ export function configOf(d) {
   cfg.active = !!d.active;
   if (!('scheduled' in JSON.parse(d.extra_json || '{}'))) cfg.scheduled = selfRuns(cfg);
   if (cfg.role === 'lead') cfg.scheduled = false;
+  if (stock(d) && !isWriter(cfg)) cfg.tools = [...STOCK]; // เดิมบอกว่าว่าง: แก้แค่น้ำเสียง รับกฎจากรีวิว ต่อ API แชร์ทีม หรือทำสำเนา แล้ว Dex เสียค้นเว็บ เปิดเว็บ และทำรูปไปเงียบ ๆ
   return cfg;
 }
 async function workspace(env, uid) {
   const w = await env.DB.prepare('SELECT * FROM dex_workspace WHERE user_id=?').bind(uid).first();
   return { rev: w?.rev || 0, model: w?.model || 'auto', effort: w?.effort ?? null, skills: JSON.parse(w?.skills_json || '[]'), rules: JSON.parse(w?.rules_json || '[]') };
 }
+// โมเดลที่ Dex ใช้คิดและเขียน · โมเดลรูปวาดได้อย่างเดียว: คำสั่งทั้งงานกลายเป็นคำอธิบายรูป ขั้นที่เป็นข้อความหรือโค้ดจึงล้มทุกครั้ง (พรีเซ็ต Designer เคยเลือกให้แบบนั้น)
+// เจอโมเดลรูป = คิดด้วย Auto · ตัวรูปทำด้วยเครื่องมือ generate_image ของ Dex อยู่แล้ว · ตีความตอนอ่าน ไม่แก้แถวของผู้ใช้
+export const brainOf = async (env, id) => +id > 0 && await env.DB.prepare("SELECT 1 FROM models WHERE id=? AND provider IN ('image','embedding')").bind(+id).first() ? 'auto' : id;
 export async function modelOf(env, uid, id) {
   if (id === 'auto') return { effort: 'auto' };
   if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) fail('model');
@@ -123,6 +129,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   const w = await workspace(env, uid);
   const c = { ...defaults, model: w.model, effort: patch.model && patch.model !== w.model ? null : w.effort,
     kind: patch.watch ? 'url' : 'apps', role: 'custom', active: true, budget: 40, alone: [], ...old, ...patch };
+  c.model = await brainOf(env, c.model);
   if (!('scheduled' in old) && !('scheduled' in patch)) c.scheduled = selfRuns(c);
   for (const [key, max] of Object.entries({ name: 36, goal: 300, personality: 500, custom: 8000, language: 64, tone: 80 })) {
     if (typeof c[key] !== 'string' || c[key].length > max) fail(key);
@@ -215,6 +222,7 @@ export async function commit(env, actor, id, baseRev, config, reason = 'edit', r
   if (row) expect(baseRev, row.rev);
   const old = row ? configOf(row) : {};
   const legacy = reason === 'legacy' && row?.extra_json === '{}';
+  if (row && stock(row) && !legacy && !isWriter(old)) old.connectors = (await connectorList(env, uid)).slice(0, 10); // บันทึกครั้งแรก: แอปที่ใช้ได้อยู่ติดไปด้วย (เพดาน 10 ต่อ Dex)
   const c = await normalize(env, uid, config, old, id, legacy, activate);
   const values = storage(c);
   if (legacy) values[values.length - 1] = '{}';
@@ -276,12 +284,11 @@ const escapeJSON = data => encode(data).replace(/\\(?:u[0-9a-f]{4}|["\\/bfnrt])|
 });
 export async function compileSaved(env, uid, row, context) {
   const cfg = configOf(row);
-  if (!isWriter(cfg) && (!row.extra_json || row.extra_json === '{}')) {
+  if (!isWriter(cfg) && stock(row)) {
     // Keep legacy selection until conversion, except for explicit workspace denies.
     const w = await workspace(env, uid);
     if (!w.rules.some(rule => rule.effect === 'deny')) return null;
     cfg.connectors = await connectorList(env, uid);
-    cfg.tools = ['web_search', 'web_fetch', 'generate_image'];
   }
   return compileDex(env, uid, cfg, { ...context, id: row.id });
 }
@@ -323,7 +330,7 @@ export async function compileDex(env, uid, cfg, context) {
   const built = context.assembled ? assembledSection(context.assembled) : ''; // ไฟล์ที่ประกอบจากชิ้นของผู้ช่วย: ขนาดจำกัดเอง
   if (built) turn += '\n' + built.trim();
   if (await blockedText(env, [turn, append, sheet, ...Object.values(prefs).slice(0, writer ? 4 : 5), ...skills.map(s => s.text), ...excerpts.map(f => f.text), encode(data)].join('\n'))) fail('blocked');
-  const model = context.model || await modelOf(env, uid, c.model || 'auto');
+  const model = context.model || await modelOf(env, uid, await brainOf(env, c.model || 'auto'));
   const settings = dexSettings(model, c);
   if (settings.temperature !== c.temperature) warnings.push(settings.temperature == null ? 'Temperature omitted' : 'Temperature capped');
   if (settings.effort !== c.effort) warnings.push('Effort omitted');
@@ -447,7 +454,7 @@ async function route(req, env, u, path) {
   if (!m || m[3] && m[2] !== 'versions') fail('path', 404);
   const id = +m[1], d = await current(env, uid, id), cfg = configOf(d);
   if (m[2] === 'studio') {
-    if (method === 'GET') return json({ id, rev: d.rev, config: cfg, ...(d.extra_json === '{}' ? { autoConnectors: await connectorList(env, uid) } : {}) });
+    if (method === 'GET') return json({ id, rev: d.rev, config: { ...cfg, model: await brainOf(env, cfg.model) }, ...(d.extra_json === '{}' ? { autoConnectors: await connectorList(env, uid) } : {}) });
     if (method === 'PUT') {
       const b = await read(req, ['baseRev','config']);
       const blocked = secretGate(b.config?.custom, b.config?.goal, b.config?.name); if (blocked) return blocked;

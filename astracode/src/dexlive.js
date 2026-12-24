@@ -32,6 +32,8 @@ export async function stage(env, live, name, note = null) {
     ON CONFLICT(task_id,idx) DO UPDATE SET status=?5, task=COALESCE(?4,task), trace=json_insert(COALESCE(trace,'[]'),'$[#]',json_array(?7-started_at,?5)), updated_at=?7`)
     .bind(live.task_id, live.user_id, live.dex_id, clip(note, 200) || null, name, null, now).run().catch(e => console.log('dex lane', e.message));
 }
+// ทำขั้นเดิมใหม่: ล้างความคืบหน้าของรอบก่อน ไม่งั้น War Room ยังบอกว่าล้มจนกว่ารอบใหม่จะเริ่ม
+export async function clearLive(env, ids) { await ensureLive(env); await env.DB.prepare(`DELETE FROM dex_lanes WHERE task_id IN (${ids.map(Number)})`).run(); }
 // เลนของผู้ช่วยแต่ละตัว: สร้างพร้อมกันตอนแตกงาน (ล้างของรอบก่อนในงานเดียวกัน)
 export async function lanesStart(env, live, parts) {
   if (!live?.task_id) return;
@@ -72,13 +74,13 @@ export const unfence = s => String(s ?? '').replace(/^\s*```[\w-]*[ \t]*\n?/, ''
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 export async function liveView(env, uid, taskId) {
   await ensureLive(env);
-  const t = await env.DB.prepare("SELECT id, dex_id, title, status, started_at, done_at, created_at FROM dex_items WHERE id=? AND user_id=? AND kind='task'").bind(taskId, uid).first();
+  const t = await env.DB.prepare("SELECT id, dex_id, title, status, started_at, done_at, created_at, job_id, rev_of, report, hold_until FROM dex_items WHERE id=? AND user_id=? AND kind='task'").bind(taskId, uid).first();
   if (!t) return null;
   const rows = (await env.DB.prepare('SELECT * FROM dex_lanes WHERE task_id=? AND user_id=? ORDER BY idx').bind(taskId, uid).all()).results, now = Date.now();
   const head = rows.find(r => r.idx === -1);
   return {
-    task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at },
-    stage: head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
+    task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at, job_id: t.job_id, rev_of: t.rev_of, held: t.status === 'queued' && t.hold_until > now, why: ['failed', 'stopped'].includes(t.status) ? clip(t.report, 400) || null : null }, // why = เหตุที่ล้มหรือหยุด
+    stage: t.status === 'queued' ? 'queued' : head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
     stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd(), note: head.task || null } : null,
     lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
     now
@@ -120,7 +122,7 @@ export async function replaySnapshot(env, uid, taskId) {
   const dexIds = [...new Set([...tasks.map(x => x.dex_id), ...msgs.map(m => m.who).filter(Boolean)])];
   const dexes = (await DB.prepare(`SELECT id, name, glyph, color, model, extra_json FROM dexes WHERE user_id=? AND id IN (${dexIds.map(() => '?')})`).bind(uid, ...dexIds).all()).results;
   const mids = [...new Set(dexes.map(d => +d.model).filter(Boolean))];
-  const models = mids.length ? (await DB.prepare(`SELECT id, name FROM models WHERE id IN (${mids.map(() => '?')})`).bind(...mids).all()).results : [];
+  const models = mids.length ? (await DB.prepare(`SELECT id, CASE WHEN provider IN ('image','embedding') THEN 'Auto' ELSE name END name FROM models WHERE id IN (${mids.map(() => '?')})`).bind(...mids).all()).results : []; // โมเดลรูป = คิดด้วย Auto (brainOf)
   const site = await DB.prepare("SELECT slug FROM sites WHERE user_id=? AND status='live' AND dex_task IN (" + ids.map(() => '?') + ') ORDER BY id DESC LIMIT 1').bind(uid, ...ids).first().catch(() => null);
   const files = tasks.flatMap(x => parse(x.files, []).map(f => ({ task_id: x.id, name: clip(f.name, 120), size: String(f.content || '').length, code: scrubText(f.content, 20000) })));
   let helpers = 0;
