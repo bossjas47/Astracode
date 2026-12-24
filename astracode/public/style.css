@@ -1167,7 +1167,6 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--blue); }
 
 .doing { color: var(--ash); font-size: 13px; padding: 2px 0 8px; }
 .ctxm.warn { color: #f5b74e; } .ctxm.bad { color: #ff6b6b; }
-.acts .memhint { color: #f5b74e; border-color: rgba(245,183,78,.5); }
 .flag.agent-on { color: #7dcfff; border-color: rgba(125,207,255,.55); background: rgba(125,207,255,.10); font-weight: 600; }
 
 /* รูปที่ AI สร้าง + ปุ่มดาวน์โหลดมุมขวาบน */
@@ -1535,10 +1534,28 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .pyout pre { margin: 0; padding: 10px 12px; max-height: 260px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; border: 1px solid var(--hair); border-radius: 12px; background: var(--carbon); }
 .pyout img { display: block; max-width: 100%; margin-top: 8px; border-radius: 12px; border: 1px solid var(--hair); background: #fff; }
 /* ความจำที่บันทึกอัตโนมัติ: แถบเล็กใต้คำตอบ + ปุ่มยกเลิก · สวิตช์ในตั้งค่า */
-.mem-saved { display: inline-flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 6px 8px 6px 12px; border: 1px solid var(--hair); border-radius: 9999px; font-size: 13px; color: var(--ash); background: rgba(var(--ov), .03); max-width: 100%; }
-.mem-saved .ic { width: 14px; height: 14px; color: var(--green, #1e8a3c); flex: none; }
-.mem-saved span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mem-saved button { border: 0; background: none; color: var(--link); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 4px 6px; min-height: 32px; }
+.mem-notes { display: grid; grid-template-columns: minmax(0, 1fr); margin: 8px 0 2px; }
+.mem-note { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; line-height: 1.5; color: var(--ash); }
+.mem-note > .ic { flex: none; width: 16px; height: 16px; }
+.mem-note button { border: 0; font: inherit; cursor: pointer; } .mem-note button:disabled { opacity: .5; cursor: default; }
+.mem-t { min-width: 0; min-height: 44px; padding: 4px 0; background: none; color: inherit; text-align: left; }
+.mem-t > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } .mem-note[data-look=ask] .mem-t > span { -webkit-line-clamp: 5; }
+.mem-do { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: rgba(var(--ov), .07); color: var(--porcelain); }
+/* หน้าจัดการความจำ (memory.js): ในหน้าบัญชี และเป็นแผ่นจากแชต ตั้งค่า Kyber Cloud */
+.mem-ui { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; } .mem-ui > :not(.seg) { width: 100%; } .mem-ui .seg { margin: 0; } .mem-ui [hidden] { display: none; }
+.sheet-b > .mem-ui { padding: 0 10px 14px; } :is(html, html.v1 #app, html.v1 body) .mem-ui .seg button { min-height: 44px; }
+.mem-ui .mem-d { max-width: 64ch; margin: 0; font-size: 14px; line-height: 1.6; color: var(--ash); }
+.mem-add { display: flex; gap: 8px; } .mem-add input { flex: 1; min-width: 0; margin: 0; } .mem-ui .btn { min-height: 44px; } .mem-q { margin: 0; }
+.mem-l { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; } .mem-l h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ash); } .mem-l ul { margin: 0; padding: 0; list-style: none; }
+.mem-r { display: flex; align-items: flex-start; padding: 6px 0; } .mem-r + .mem-r { border-top: 1px solid var(--hair); } .mem-r > div { flex: 1; min-width: 0; padding: 6px 8px 6px 0; }
+.mem-r p { margin: 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; } .mem-r small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--ash); overflow-wrap: anywhere; } .mem-r a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.mem-i { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--ash); cursor: pointer; } .mem-i .ic { width: 17px; height: 17px; }
+.mem-e { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 100%; margin: 4px 0; } .mem-e textarea { width: 100%; margin: 0; } .mem-e > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .mem-e select { width: auto; margin: 0 auto 0 0; }
+.mem-f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .mem-b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 14px; } .mem-b small { flex: 1 1 100%; font-size: 13px; line-height: 1.5; color: var(--ash); }
+.mem-b .linkish { min-height: 44px !important; text-underline-offset: 3px; } :is(html, html.v1 #app, html.v1 body) .mem-ui .btn.mem-no { background: var(--red); color: var(--bgw-on, #fff); }
+.mem-h { display: block; margin: 20px 0 10px; }
+@media (hover: hover) { .mem-i:hover { background: rgba(var(--ov), .07); color: inherit; } .mem-do:not(:disabled):hover { background: rgba(var(--ov), .13); } .mem-t:hover { text-decoration: underline; text-underline-offset: 3px; } }
+:is(.mem-t, .mem-do, .mem-i):focus-visible { outline: 2px solid var(--v-focus, var(--accent, #4b4fe0)); outline-offset: -2px; border-radius: 22px; }
 /* หน้าต่างแบบเลื่อนขึ้น: พื้นทึบ อ่านง่าย (เดิมโปร่งจนเห็นตัวหนังสือด้านหลังซ้อน) */
 :root .sheet, :root[data-lite] .sheet { background: var(--carbon); -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* ลิมิตการใช้งาน */
@@ -7476,11 +7493,12 @@ html.v1 #app .msgs .art-card { border: 0; border-radius: 20px; background: var(-
 html.v1 #app .art-card small { color: var(--ash); }
 /* งานเบื้องหลัง: แถวบนสุดของช่องพิมพ์ (Chat และ Code) */
 html.v1 #app :is(#vTop, .v-top) > .bgw { width: calc(100% - 12px); max-width: none; margin: 6px 6px 0; padding: 4px 10px 4px 12px; color: var(--v-ink); } html.v1 #app :is(#vTop, .v-top) > .bgw > .ic { color: var(--v-quiet); }
+html.v1 .mem-do { color: var(--v-ink); } html.v1 .mem-note { font-size: 15px; }
 html.v1[data-theme=dark] { --bgw-on: #2b0f04; } html.v1 .bgw-stop { color: var(--v-ink); } html.v1 .bgw-stop.sure { color: var(--bgw-on, #fff); }
 /* ตัวหนังสือบนพื้นสี: ธีมมืดสีอ่อนลง ตัวหนังสือต้องเข้ม · ปุ่มยืนยันเป็นหมึก (สีส้มเป็นของแสง) */
 html.v1 #app :is(.ws-ic, .pill.new, .site-badge, .rb-step.done .rb-dot, .run-h .probn) { color: var(--v-on); } html.v1 #app .chg button.ap { background: var(--ink-btn); border-color: var(--ink-btn); color: var(--ink-btn-fg); }
 html.v1 #app .task-todo .tt.in_progress { color: var(--v-ink); } html.v1 #app .agtodo .completed { opacity: 1; color: var(--ash); } html.v1 #app .ask-tag { color: var(--v-accent-text); }
-html.v1 #app :is(.ctxm.warn, .acts .memhint) { color: var(--yellow); } html.v1 #app .ctxm.bad { color: var(--red); }
+html.v1 #app .ctxm.warn { color: var(--yellow); } html.v1 #app .ctxm.bad { color: var(--red); }
 html.v1 #app .msg.ai .agent .acts { flex-wrap: wrap; } html.v1 #app .msg.ai :is(.agent .acts > .muted, .acts > .muted:only-child) { display: block; flex: 1 0 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; } html.v1 #app .msg.ai .acts:has(> .muted:only-child) { margin-left: 0; } /* ไฟล์ที่ AI แก้ มือถือต้องเห็นด้วย */
 
 /* ช่องพิมพ์: แคปซูลเดียว · ข้อความแจ้ง คิว รูปแนบ อยู่ในแก้วเดียวกัน */

@@ -8,6 +8,7 @@ import { artPaid, artifactTool } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
@@ -18,7 +19,7 @@ import { videoConf, videoToolDef, videoTool } from './video.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
-import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
+import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
@@ -700,11 +701,10 @@ export function styleBlock(raw) {
   return lines.length ? `\n\nUser's reply-style preferences (follow them unless instructions for this conversation say otherwise):\n${lines.map(x => '- ' + x).join('\n')}` : '';
 }
 // ระบบพรอมต์: คำสั่งส่วนตัว + ความจำ + ผลค้นเว็บ
-export async function systemFor(env, u, base, skillIds = []) {
+export async function systemFor(env, u, base, skillIds = [], mem = '') {
   let sys = base + styleBlock(u.prefs);
   if (u.instructions?.trim()) sys += `\n\nUser's custom instructions (follow them):\n${u.instructions.trim().slice(0, 3000)}`;
-  const mem = (await env.DB.prepare('SELECT text FROM memories WHERE user_id=? ORDER BY id LIMIT 50').bind(u.id).all()).results;
-  if (mem.length) sys += `\n\nThings the user asked you to remember (use them naturally when relevant; do not recite them or mention that you remember):\n${mem.map(x => '- ' + x.text).join('\n')}`;
+  sys += mem; // memoryText ใน memory.js
   const sids = Array.isArray(skillIds) ? skillIds.map(Number).filter(x => x > 0).slice(0, 3) : [];
   if (sids.length) {
     const sks = (await env.DB.prepare(`SELECT name,content FROM skills WHERE id IN (${sids.map(() => '?')}) AND (user_id=0 OR user_id=?) AND enabled=1`).bind(...sids, u.id).all().catch(() => ({ results: [] }))).results;
@@ -1086,7 +1086,7 @@ export async function chat(req, env, u, ctx) {
   const imgRefs = [];
   if (images.length && !ephemeral) for (const d of images) { try { const mime = d.slice(5, d.indexOf(';')); imgRefs.push(await putImage(env, u.id, mime, d.slice(d.indexOf(',') + 1))); } catch { /* เก็บไม่ได้: ข้าม */ } }
   const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${f.text}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
-  let hist, chatRow = null, older = [], since = Infinity, cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
+  let hist, chatRow = null, older = [], since = Infinity, since0, cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
   if (ephemeral) hist = [...(ctx?.studio?.hist || []), { role: 'user', content: saved }]; // hist = บทสนทนากับตัวละครของ OpenDex
   else {
     if (b.edit_id && cid) { // แก้ไขข้อความเดิมของ user แล้วลบข้อความหลังจากนั้นเพื่อตอบใหม่
@@ -1105,7 +1105,7 @@ export async function chat(req, env, u, ctx) {
     }
     if (since < Infinity && bgRows?.length) await stopSince(env, u.id, cid, since); // คำตอบที่ลบไปเคยปล่อยงานเบื้องหลังไว้: หยุดงานนั้นด้วย
     const hmax = pid ? HISTORY_CODE : HISTORY, write = !b.edit_id && !b.regenerate;
-    const rowQ = where => env.DB.prepare(`SELECT c.id,c.task,c.summary,c.summary_upto,c.instructions,f.instructions fins,f.files fdocs FROM chats c LEFT JOIN folders f ON f.id=c.folder_id WHERE ${where}`);
+    const rowQ = where => env.DB.prepare(`SELECT c.id,c.created_at,c.task,c.summary,c.summary_upto,c.instructions,f.instructions fins,f.files fdocs FROM chats c LEFT JOIN folders f ON f.id=c.folder_id WHERE ${where}`);
     if (!cid) { // แชตใหม่: สร้างแชต + บันทึกข้อความแรก + อ่านข้อมูลโฟลเดอร์ ใน batch เดียว · ประวัติ = ข้อความนี้ข้อความเดียว
       const newest = '(SELECT MAX(id) FROM chats WHERE user_id=?)'; // ล็อกตอบทีละข้อความ: แชตล่าสุดของผู้ใช้ = แชตที่เพิ่งสร้างในทรานแซกชันนี้
       const got = await env.DB.batch([
@@ -1123,13 +1123,14 @@ export async function chat(req, env, u, ctx) {
         ...(told.length ? [say(reportText(told))] : []), ...(write ? [say(saved)] : []),
         ...(pid ? [] : [env.DB.prepare(olderSQL(`(SELECT id FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT 1 OFFSET ${skip})`)).bind(cid, hmax, hmax / 2)]),
         rowQ('c.id=?').bind(cid),
-        env.DB.prepare(`SELECT role,content FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT -1 OFFSET ${skip}`).bind(cid, hmax, hmax / 2)]); // = histStart(): ตัวเลขที่ผูกอาจเป็นทศนิยม จึง CAST ให้ปัดลงเป็นจำนวนเต็ม
+        env.DB.prepare(`SELECT role,content,created_at FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT -1 OFFSET ${skip}`).bind(cid, hmax, hmax / 2)]); // = histStart(): ตัวเลขที่ผูกอาจเป็นทศนิยม จึง CAST ให้ปัดลงเป็นจำนวนเต็ม
       chatRow = got.at(-2).results?.[0] || null;
       hist = got.at(-1).results || [];
       if (!pid) older = olderFiles(got.at(-3).results);
     }
     if (ctx?.bg && !pid) older = await parentFiles(env, ctx.bg.chat);
-    hist = hist.map(x => ({ ...x, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
+    since0 = Math.max(chatRow?.created_at || 0, hist[0]?.created_at || 0); // เรื่องที่จำหลังจากนี้ไม่ย้อนไปแก้ข้อความระบบของแชตนี้ (memory.js)
+    hist = hist.map(x => ({ role: x.role, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
     // hist_last (งานตามเวลา): ส่งเฉพาะ N ข้อความล่าสุด = ผลรอบก่อน + คำสั่งรอบนี้ · รอบห่างกัน 1 วัน cache หมดอายุแน่นอน ส่งประวัติทั้งแชตซ้ำ = จ่าย input เต็มทุกวัน · ข้อความเก่าตัดที่ 6,000 ตัวอักษร
     const hl = Math.floor(+b.hist_last || 0);
     if (hl > 0 && hist.length > hl) hist = hist.slice(-Math.min(HISTORY, hl)).map((x, i, a) => i < a.length - 1 && x.content.length > 6000 ? { ...x, content: x.content.slice(0, 6000) + '\n…(ตัดท่อนท้ายของผลรอบก่อน)' } : x);
@@ -1142,7 +1143,7 @@ export async function chat(req, env, u, ctx) {
     if (open) hist[hist.length - 1] = { ...hist.at(-1), content: hist.at(-1).content + '\n\n' + open };
   }
 
-  const J = { ref: ctx?.ref || null, bg: ctx?.bg || null, bgTurn: ctx?.bgTurn || null, bgOpen: turn, sub_id: b.sub_id || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { ref: ctx?.ref || null, bg: ctx?.bg || null, bgTurn: ctx?.bgTurn || null, bgOpen: turn, sub_id: b.sub_id || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, since0, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = await wakeRun(env, runName(u.id, ephemeral ? lock : cid), J, { tries: 2 }).catch(() => null);
     if (stub) return runStream(stub, 0);
@@ -1187,6 +1188,9 @@ export async function runChat(env, J, send, st) {
   // ถ้าโมเดลเรียก web_search ได้ผลทันที (เหมือนค้นก่อนตอบแบบเดิม แต่ขนานกับโมเดล) · ถ้าโมเดลตอบเองได้ ก็ไม่ต้องรอผลค้นเลย
   const qText = String(lastText || '').replace(/\n\n\[\[file:[\s\S]*$/, '').slice(0, 1500);
   let spec = null;
+  // ความจำข้ามแชต (memory.js) · canSave/canLook = เครื่องมือ save_memory และ search_chats ในคำขอนี้
+  const canLook = useTools && !studio && !J.dex && !J.sub && memMode(u) !== 'off', canSave = canLook && !J.eph && !J.bg && J.perm !== 'plan'; let outside = !!J.bgTurn; // outside = คำตอบนี้อ่านข้อความจากคนนอกแล้ว (เว็บ Connector) หน้าเว็บปลอมจึงสั่งให้จำเองไม่ได้
+  const memP = studio || memMode(u) === 'off' ? Promise.resolve({ sys: '', tail: '' }) : factRows(env, u.id).then(rows => memoryText(rows, { uncen: isUncenAny(m), ids: canLook && !J.eph && !J.bg, from: J.since0 || Infinity, seen: t => hist.some(x => String(x.content).includes(t)) }));
   const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt] = await Promise.all([
     !pid && getSetting(env, 'search_enabled').then(async v => {
       const on = v !== '0' && !!env.TAVILY_KEY;
@@ -1196,7 +1200,7 @@ export async function runChat(env, J, send, st) {
     // ค้นเว็บก่อนตอบเฉพาะเมื่อผู้ใช้กดค้นเอง หรือโมเดลใช้ tool ไม่ได้ (โมเดลที่ใช้ tool ได้ค้นเองเมื่อจำเป็น)
     (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist, webMeta) : [])(),
     pid ? env.DB.batch([env.DB.prepare("SELECT path, content FROM project_files WHERE project_id=? AND path IN ('KYBER.md','ASTRA.md','CLAUDE.md','AGENTS.md') ORDER BY CASE path WHEN 'KYBER.md' THEN 0 WHEN 'ASTRA.md' THEN 1 WHEN 'CLAUDE.md' THEN 2 ELSE 3 END LIMIT 1").bind(pid), env.DB.prepare('SELECT instructions, gh_skipped FROM projects WHERE id=?').bind(pid)]).then(r => r.map(x => x.results?.[0])) : [],
-    studio ? '' : systemFor(env, u, '', J.skill_ids),
+    studio ? '' : memP.then(mem => systemFor(env, u, '', J.skill_ids, mem.sys)),
     studio ? studioConnectors(env, u.id, studio) : connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid && !J.bg, strict: !!J.dex }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
     modelDown(env, model.id), // ตัวตัดวงจร: ไม่มี fallback_id ก็ไปรุ่นเดียวกันช่องอื่นได้ (fallbackFor)
     !studio && !pid && !J.bgTurn ? readLinks(lastText, webMeta).catch(() => []) : [],
@@ -1223,7 +1227,7 @@ export async function runChat(env, J, send, st) {
   const bgOn = () => useTools && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && J.perm !== 'plan' && !u.viaApp && (J.bgTurn?.depth || 0) < BG_DEPTH;
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(t => dexRun ? t.function.name === 'generate_image' : !J.bg || !BG_NO.has(t.function.name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(bgOn() ? [bgToolDef(pid)] : [])];
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : [])];
   // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
   const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
@@ -1254,7 +1258,7 @@ export async function runChat(env, J, send, st) {
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
-  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, m.provider === 'image' ? '' : J.near].filter(Boolean).map(x => '\n\n' + x).join('');
+  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
   let msgs = sources.length || tail || oldNote ? hist.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
@@ -1474,7 +1478,7 @@ export async function runChat(env, J, send, st) {
           continue;
         }
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
-        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || WEB_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
+        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || WEB_TOOL_NAMES.has(tname) || MEM_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* อาร์กิวเมนต์เสีย: ให้เครื่องมือตอบ error */ }
           const native = J.dexPolicy && await beginNative(env, J.dexPolicy, tname, args, toolsNow().find(t => t.function.name === tname)?.function.parameters);
           let r;
@@ -1482,6 +1486,8 @@ export async function runChat(env, J, send, st) {
           else if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
           else if (tname === 'background') r = await bgTool(env, J, args, st);
           else if (J.bg && BG_NO.has(tname)) r = { result: 'Error: not available in a background task.', ok: false, label: tname };
+          else if (tname === 'save_memory') r = canSave ? await saveTool(env, u, cid, args, { src: pid ? 'code' : 'chat', outside: outside || sources.length > 0 || links.length > 0 }) : { result: 'Error: memory cannot be changed here.', ok: false, label: 'ความจำ' };
+          else if (tname === 'search_chats') r = canLook ? await searchChats(env, u.id, J.bg?.chat || cid, args) : { result: 'Error: earlier chats cannot be searched here.', ok: false, label: 'ค้นแชตเก่า' };
           else if (tname === 'adult_media') r = ++adults > 1 ? { result: 'Already handled in this answer: adult_media was called once already (one image or video per answer). Do not call it again; tell the user what is being created.', ok: false, label: 'สร้างสื่อ 18+' } : await adultTool(env, u, cid, args, lastAsk);
           else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images });
           else if (tname === 'todo_write') { const todo = todosOf(args); lastTodo = todo; await send({ todo }); r = { result: todo.length ? 'Checklist updated.' : 'Error: todos is empty.', ok: todo.length > 0, label: '' }; }
@@ -1511,6 +1517,7 @@ export async function runChat(env, J, send, st) {
           if (!r.ok) allOk = false;
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && tname === 'run_python') pyStop = true;
+          if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
@@ -1550,7 +1557,7 @@ export async function runChat(env, J, send, st) {
             resText = 'Not done yet: this action needs the user\'s approval and they now see Allow / Deny buttons. Do not call any more tools. The result will arrive in the next message if they allow it.';
             await send({ mcp: { server: meta.server, tool: meta.name + ' · รออนุญาต', ok: true } });
           } else {
-            try { resText = await connCall(env, meta.sv, meta.name, args); ok = true; }
+            try { resText = await connCall(env, meta.sv, meta.name, args); ok = outside = true; }
             catch (err) { resText = 'Error: ' + err.message; }
             await send({ mcp: { server: meta.server, tool: meta.name, ok } });
           }
@@ -1880,29 +1887,6 @@ export async function chatTool(env, u, cid, name, a, st) {
     const p = noFence(a.prompt).trim().slice(0, 1500); if (!p) return fail('prompt is empty', 'สร้างรูป');
     const sz = { square: 'sq', landscape: 'land', portrait: 'port' }[a.size] || ''; // ไม่ระบุ = ขนาดที่ผู้ใช้เลือกไว้ในหน้าเว็บ
     return { result: 'The image is being created and will appear under your answer. Do not paste a link or describe it as already visible.', emit: '\n\n```image' + (sz ? ' ' + sz : '') + '\n' + p + '\n```\n', ok: true, label: 'สร้างรูป' };
-  }
-  if (name === 'save_memory') {
-    const t = noFence(a.text).trim().slice(0, 200); if (!t) return fail('text is empty', 'ความจำ');
-    if (u.auto_memory) { // ผู้ใช้เปิดบันทึกอัตโนมัติ: บันทึกเลย (ไม่ซ้ำ · ไม่เกิน 3 ข้อต่อวัน · รวมไม่เกิน 50) แล้วให้หน้าเว็บโชว์ปุ่มยกเลิก
-      const key = x => x.toLowerCase().replace(/[\s.,!?'"“”]+/g, ''), all = (await env.DB.prepare('SELECT text, created_at FROM memories WHERE user_id=?').bind(u.id).all()).results;
-      if (all.some(x => { const a1 = key(x.text), b1 = key(t); return a1 === b1 || (b1.length > 8 && a1.includes(b1)) || (a1.length > 8 && b1.includes(a1)); })) return { result: 'Already remembered; nothing new saved.', ok: true, label: 'จำไว้แล้ว' };
-      const today = all.filter(x => x.created_at > Date.now() - DAY).length;
-      if (today < 3 && all.length < 50) {
-        const row = await env.DB.prepare('INSERT INTO memories (user_id,text,created_at) VALUES (?,?,?) RETURNING id').bind(u.id, t, Date.now()).first();
-        return { result: 'Saved to memory. The user can undo it from the note under your answer.', emit: `\n\n[[mem:${row.id}|${t.replace(/[\]\n|]/g, ' ')}]]\n`, ok: true, label: 'บันทึกความจำ' };
-      } // ครบเพดาน: กลับไปเป็นแบบเสนอให้กดเอง
-    }
-    return { result: 'Suggested. The user sees a button to save it; it is not saved until they tap it.', emit: '\n\n```remember\n' + t + '\n```\n', ok: true, label: 'เสนอให้จำ' };
-  }
-  if (name === 'search_chats') {
-    const q = String(a.query || '').trim().slice(0, 100), label = 'ค้นแชตเก่า ' + q.slice(0, 40);
-    const terms = q.split(/\s+/).filter(x => x.length >= 2).slice(0, 4); if (!terms.length) return fail('query is too short', label);
-    const like = terms.map(x => '%' + x.replace(/[%_]/g, '') + '%');
-    const rows = (await env.DB.prepare(`SELECT m.chat_id, c.title, m.role, m.content, m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id
-      WHERE c.user_id=? AND c.id<>? AND c.project_id IS NULL AND c.deleted_at IS NULL AND c.title NOT LIKE '◆ %' AND (${like.map(() => 'm.content LIKE ?').join(' OR ')}) ORDER BY m.id DESC LIMIT 8`).bind(u.id, cid || 0, ...like).all().catch(() => ({ results: [] }))).results;
-    if (!rows.length) return { result: 'No earlier chats match.', ok: true, label };
-    const snip = t => { const s = stripMarkers(t).replace(/\s+/g, ' '), i = Math.max(0, s.toLowerCase().indexOf(terms[0].toLowerCase()) - 120); return s.slice(i, i + 400); };
-    return { result: rows.map(r => `[${r.title} · ${new Date(r.created_at + 7 * 3600e3).toISOString().slice(0, 10)} · ${r.role}]\n${snip(r.content)}`).join('\n\n'), ok: true, label };
   }
   if (name === 'create_file') {
     const fname = String(a.filename || '').replace(/[\\/:*?"<>|[\]\n\r]+/g, '_').trim().slice(0, 100), content = String(a.content ?? '');

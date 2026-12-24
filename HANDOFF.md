@@ -67,6 +67,7 @@ Worker       src/worker.js (router, CSP, cron)
 | จ่ายเงิน แพ็ก Wallet | `billing.js`, `packs.js`, `credits.js`, `renew.js`, `trial.js` | `shop.js` |
 | Code และ GitHub | `projects.js`, `edits.js`, `codetools.js` | `code.js`, `cm.js` |
 | งานเบื้องหลังของแชตและ Code | `bg.js` (ตาราง `bg_tasks`, เครื่องมือ `background`) | `tasks.js` (แถวเหนือช่องพิมพ์ แผ่นรายการ ดึงคำตอบ) + `chat.js` `code.js` `app.js` (การ์ดและผลงาน) |
+| ความจำข้ามแชต | `memory.js` (ตาราง `memories`, เครื่องมือ `save_memory` `search_chats`) | `memory.js` (สถานะของโน้ตและหน้าจัดการ) + `chat.js` (`memNotes`) ใช้ร่วมกับ `code.js` |
 | Agent, Deep research, Cloud | `agent.js`, `harness.js`, `cloud.js`, `cowork.js` | `chat.js`, `cowork.js` |
 | OpenDex | `dex.js` (คิวและแผน), `dexwrite.js` (งานเขียน แปล ตัวละคร), `mend.js` (คำต่างภาษาที่หลุด), `dex*.js` แยกตามเรื่อง | `dex.js` (shadow root), `dexreplay.js` |
 | เว็บลูกค้า | `sites.js`, `siteapi.js`, `sitealerts.js` | `pages.js` |
@@ -126,6 +127,11 @@ Worker       src/worker.js (router, CSP, cron)
   - ใน Code งานเบื้องหลังและคำตอบที่ทำต่อเขียนไฟล์ลงฐานข้อมูลเอง (`liveFiles`) คำตอบแบบนั้นมี `applied` หน้าเว็บห้ามเขียนซ้ำ · หน้าเว็บรับไฟล์จาก `GET /api/tasks?chat=…&ago=…` แล้วรัน ตรวจผล และ push GitHub ต่อ
   - เครื่องหมายในข้อความ `[[bg:เลข|ชื่อ]]` และ `[[bgres:เลข|สถานะ|วินาที|ชื่อ]]` ต้องผ่าน `hideMarks` / `bgReport` (`app.js`) ก่อนแสดง
   - เพิ่มค่าที่งานต้องจำ: ใส่ใน `opts` ของแถว ไม่ใช่ตัวแปรในหน่วยความจำ เพราะตัวรันตายแล้วมีตัวใหม่รับช่วงได้
+- **ความจำข้ามแชต (`src/memory.js`):** ความจำชุดเดียวของ Chat, Code, Kyber Cloud และ Dex ที่เปิด Memory · หนึ่งแถว = หนึ่งเรื่อง · `users.auto_memory`: ว่างหรือ 1 = จำเอง, 0 = ถามก่อน, -1 = ปิด
+  - เรื่องที่มีก่อนแชตเริ่มอยู่ใน system prompt เรื่องที่จำระหว่างแชตต่อท้ายข้อความล่าสุด เพื่อไม่ให้ cache ของแชตที่เปิดอยู่เสีย (`since0`, คอลัมน์ `prev`) อย่าย้ายเรื่องใหม่ขึ้นไปไว้ใน system prompt
+  - รหัสผ่าน คีย์ เลขบัตร เลขประจำตัวประชาชน เก็บไม่ได้ทุกทาง · เรื่องอ่อนไหวและข้อความที่มีลิงก์ได้แค่เสนอเป็นปุ่ม · คำตอบที่อ่านเว็บหรือ Connector มาแล้ว (`outside` ใน `ai.js`) ก็ได้แค่เสนอ เพราะหน้าเว็บอาจสั่งให้ AI จำ
+  - เครื่องหมาย `[[mem:เลข|ข้อความ]]` `[[memdel:เลข]]` และบล็อก ```` ```remember ```` ต้องผ่าน `hideMarks` ก่อนแสดง · บล็อก remember ไม่ใช่โค้ด (`looseCode`)
+  - ข้อความความจำของโมเดล Uncen ต้องเหมือนเดิมทุกตัวอักษร (`tests/prompts.test.mjs`)
 - **ปลุกงานเบื้องหลัง:** เรียก Durable Object ผ่าน `wakeRun` (`core.js`) เท่านั้น เพราะ Cloudflare เคยไม่ตอบคำขอเริ่มงานเกือบ 5 นาทีโดยไม่มี error (23 ธ.ค. 2569)
   - ลองซ้ำด้วยเลขเดิม (`x-sid`) ตัวรันที่ได้เลขซ้ำหรือคำขอที่เลยเวลา (`x-until`) จะไม่เริ่มงาน · แชตที่ปลุกไม่ได้ตอบในคำขอนั้นเอง · งาน Agent ปิดพร้อมเหตุผล · OpenDex ปลุกซ้ำเมื่อหน้าเปิดอยู่ (`nudge`)
   - ตัวรันสำรองอาจทำงานพร้อมตัวแรก งานทุกชิ้นจึงต้องจองด้วยคำสั่งเดียวใน D1 ก่อนเริ่ม

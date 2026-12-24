@@ -10,6 +10,8 @@ import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
 import { status } from './jobs.js';
 import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
+import { memoryApi } from './memory.js';
+import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
 export const ZIPREF_MAX = 25e6, ZIPREF_TEXT_MAX = 20e6;
 // ---------- ผู้ใช้: ตั้งค่า, ความจำ, โฟลเดอร์, wallet, คูปอง, API key, 2FA, ข้อมูลส่วนตัว, ใบเสร็จ, ซัพพอร์ต, สร้างรูป, เติมโค้ด ----------
@@ -137,7 +139,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if ('prefs' in b) { const p = cleanPrefs(b.prefs); await DB.prepare('UPDATE users SET prefs=? WHERE id=?').bind(Object.keys(p).length ? JSON.stringify(p) : null, u.id).run(); } // สไตล์คำตอบของ AI (โทน ความยาว ภาษา ชื่อเรียก)
     if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(b.auto_compact ? 1 : 0, u.id).run();
     if ('cc_first' in b) await DB.prepare('UPDATE users SET cc_first=? WHERE id=?').bind(b.cc_first ? 1 : null, u.id).run(); // เครดิต Claude ที่แถม: ใช้ก่อนลิมิตหรือไม่
-    if ('auto_memory' in b) await DB.prepare('UPDATE users SET auto_memory=? WHERE id=?').bind(b.auto_memory ? 1 : 0, u.id).run();
+    if ('auto_memory' in b) await DB.prepare('UPDATE users SET auto_memory=? WHERE id=?').bind([1, 0, -1].includes(b.auto_memory) ? b.auto_memory : b.auto_memory ? 1 : 0, u.id).run(); // 1 = จำเอง · 0 = เสนอก่อน · -1 = ปิด (memory.js)
     if ('digest' in b) await DB.prepare('UPDATE users SET digest_off=? WHERE id=?').bind(b.digest ? 0 : 1, u.id).run();
     if ('wallet_day_cap' in b) { const c = Math.round(+b.wallet_day_cap * 100) / 100; await DB.prepare('UPDATE users SET wallet_day_cap=? WHERE id=?').bind(c > 0 ? Math.min(c, 1e6) : null, u.id).run(); } // 0/ว่าง = ไม่จำกัด
     if ('webhook_url' in b) { // Webhook แจ้งเมื่อ API key ใช้งบถึง 80% / 100% (https เท่านั้น ห้ามที่อยู่ภายใน)
@@ -156,23 +158,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (b64s.length > 4e6) return err('รูปใหญ่เกิน 3MB');
     return json({ url: await putImage(env, u.id, m[1], b64s) });
   }
-  if (path === '/api/memories/import' && M === 'POST') { // นำเข้าความจำจาก ChatGPT/Claude: วางข้อความ แยกเป็นข้อ ๆ ข้ามที่ซ้ำ เติมจนครบ 50
-    const raw = String((await req.json().catch(() => ({}))).text || '').slice(0, 30000);
-    const key = s => s.toLowerCase().replace(/[\s.,!?'"“”]+/g, ''), have = (await DB.prepare('SELECT text FROM memories WHERE user_id=?').bind(u.id).all()).results.map(x => key(x.text));
-    const items = [...new Set(raw.split(/\r?\n|(?<=[.!?])\s+(?=[A-Z])/).map(l => l.replace(/^\s*([-*•·▪●]|\d+[.)])\s*/, '').replace(/^(user|ผู้ใช้)\s*[:：]\s*/i, '').trim()).filter(l => l.length >= 4 && !/^(saved memories|memory|ความจำ|manage memories)$/i.test(l)))];
-    let room = 50 - have.length, added = 0, skipped = 0; const now = Date.now(), q = [];
-    for (const it of items) { if (room <= 0) { skipped++; continue; } if (have.includes(key(it))) { skipped++; continue; } have.push(key(it)); q.push(DB.prepare('INSERT INTO memories (user_id,text,created_at) VALUES (?,?,?)').bind(u.id, it.slice(0, 300), now + added)); added++; room--; }
-    if (q.length) await DB.batch(q);
-    return json({ added, skipped, total: 50 - room });
-  }
-  if (path === '/api/memories') {
-    if (M === 'GET') return json((await DB.prepare('SELECT id,text,created_at FROM memories WHERE user_id=? ORDER BY id').bind(u.id).all()).results);
-    const text = String((await req.json()).text || '').trim().slice(0, 300);
-    if (!text) return err('ข้อความว่าง');
-    if ((await DB.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').bind(u.id).first()).n >= 50) return err('จำได้สูงสุด 50 เรื่อง ลบเรื่องเก่าก่อน');
-    return json(await DB.prepare('INSERT INTO memories (user_id,text,created_at) VALUES (?,?,?) RETURNING id,text').bind(u.id, text, Date.now()).first());
-  }
-  if ((r = path.match(/^\/api\/memories\/(\d+)$/)) && M === 'DELETE') { await DB.prepare('DELETE FROM memories WHERE id=? AND user_id=?').bind(r[1], u.id).run(); return json({ ok: true }); }
+  if (path.startsWith('/api/memories')) { const res = await memoryApi(req, env, u, path, M); if (res) return res; } // ความจำข้ามแชต (memory.js)
   if (path === '/api/folders') {
     if (M === 'GET') return json((await DB.prepare("SELECT f.id,f.name,(COALESCE(f.instructions,'')<>'') has_ins,(COALESCE(f.files,'[]')<>'[]') has_files,(f.team_id IS NOT NULL) shared,(f.user_id=?1) mine,ow.email owner FROM folders f JOIN users ow ON ow.id=f.user_id WHERE f.user_id=?1 OR (f.team_id IS NOT NULL AND f.team_id=(SELECT team_id FROM team_members WHERE user_id=?1)) ORDER BY f.name").bind(u.id).all()).results); // ของตัวเอง + Workspace ที่ทีมแชร์
     const b = await req.json(), name = String(b.name || '').trim().slice(0, 40); if (!name) return err('ชื่อว่าง');
@@ -356,7 +342,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/me/export') { // ดาวน์โหลดข้อมูลของตัวเอง (PDPA)
     const q = (sql, ...a) => DB.prepare(sql).bind(...a).all().then(x => x.results);
     const data = { exported_at: new Date().toISOString(), account: { email: u.email, created_at: u.created_at, plan_id: u.plan_id, plan_expires: u.plan_expires, balance: u.balance, instructions: u.instructions },
-      memories: await q('SELECT text,created_at FROM memories WHERE user_id=?', u.id), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
+      memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
@@ -366,10 +352,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป และงานเบื้องหลังมีอยู่ก่อนลบ
+    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง และ Kyber Cloud มีอยู่ก่อนลบ
     const c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
-      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
+      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
       `DELETE FROM ticket_msgs WHERE ticket_id IN (SELECT id FROM tickets WHERE user_id=?1)`, 'DELETE FROM tickets WHERE user_id=?1', 'DELETE FROM tokens WHERE user_id=?1',
       "UPDATE users SET email='deleted-'||id||'@deleted.local', pass_hash='x', banned=1, gh_token=NULL, totp_secret=NULL, google_id=NULL, line_id=NULL, fb_uid=NULL, instructions='' WHERE id=?1", // เก็บแถวผู้ใช้ไว้เพราะประวัติการเงินต้องเก็บตามกฎหมาย
     ].map(q => DB.prepare(q).bind(u.id)));

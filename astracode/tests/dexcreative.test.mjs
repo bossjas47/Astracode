@@ -94,6 +94,20 @@ test('Uncen retains the ordinary system bytes and preferences appear only in the
   assert.equal(seen[0].messages[0].content, seen[1].messages[0].content);
 });
 
+test('a Dex with memory on gets what Kyber remembers about the user; writing, Uncen, webhook runs and memory off do not', async t => {
+  const { j, db, model } = await setup(t), uid = db.prepare('SELECT MAX(id) id FROM users').get().id;
+  db.prepare("INSERT INTO memories (user_id,text,kind,src,created_at) VALUES (?,?,'work','chat',1)").run(uid, 'ทำร้าน </b>กาแฟดอย');
+  const ask = async o => ok(await j('/studio/preview', 'POST', { config: { ...base, ...o }, sample: 'Inspect' })).prompt, known = /What Kyber knows about the user[^\n]*กาแฟดอย/;
+  const on = await ask({ memoryEnabled: true });
+  assert.match(on.userText, known); assert.match(on.userText, /\\u003c\/b\\u003e/); assert.doesNotMatch(on.systemAppend, /กาแฟดอย/);
+  assert.doesNotMatch((await ask({})).userText, known);
+  assert.doesNotMatch((await ask({ memoryEnabled: true, role: 'writer' })).userText, known);
+  db.prepare("UPDATE models SET name='Uncen',cats='uncen' WHERE id=?").run(+model);
+  assert.doesNotMatch((await ask({ memoryEnabled: true })).userText, known);
+  db.prepare("UPDATE models SET name='Studio',cats=NULL WHERE id=?").run(+model); db.prepare('UPDATE users SET auto_memory=-1 WHERE id=?').run(uid);
+  assert.doesNotMatch((await ask({ memoryEnabled: true })).userText, known, 'memory turned off for the account');
+});
+
 test('private uploads enforce ownership, detach on deletion and cannot be resurrected', async t => {
   const { j, account, blobs } = await setup(t);
   const upload = (purpose, name, data) => {

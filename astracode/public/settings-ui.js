@@ -40,16 +40,19 @@
       ${row('Answer length', '', seg('length', [['short', 'Short'], ['', 'Balanced'], ['long', 'Detailed']], p.length || '', 'Answer length'))}
       ${row('Reply language', 'Auto = ตอบตามภาษาที่คุณพิมพ์', seg('lang', [['', 'Auto'], ['th', 'ไทย'], ['en', 'English']], p.lang || '', 'Reply language'))}
       ${row('Custom instructions', 'ส่งไปกับทุกแชต เช่น อาชีพ งานที่ทำ รูปแบบคำตอบที่ชอบ', `<textarea data-custins rows="5" maxlength="3000" aria-label="Custom instructions" placeholder="เช่น ฉันเป็นเจ้าของร้านกาแฟ ตอบเป็นข้อ ๆ พร้อมตัวอย่าง">${esc(me.instructions || '')}</textarea><div class="set-foot"><small data-cnt></small><button type="button" class="btn blue sm" data-setsave>Save</button></div>`, 'wide')}
-      ${row('Auto-save memory', 'AI จำข้อมูลสำคัญที่คุณเล่าไว้เอง (ไม่เกิน 3 ข้อต่อวัน) ยกเลิกได้ทีละข้อ', sw('auto_memory', me.auto_memory, 'Auto-save memory'), '', 'label')}
+      ${row(L4('ความจำ', 'Memory'), L4('AI จำเรื่องที่ใช้ได้นาน เช่น ชื่อ งานที่ทำ แบบที่ชอบ แล้วใช้ในทุกแชต', 'The AI remembers lasting things, such as your name, work and preferences, and uses them in every chat'), seg('auto_memory', [['1', L4('จำเอง', 'Auto')], ['0', L4('ถามก่อน', 'Ask first')], ['-1', L4('ปิด', 'Off')]], String(me.auto_memory ?? 1), L4('ความจำ', 'Memory')))}
       ${row('Auto-compact long chats', 'แชตยาวมาก: สรุปส่วนเก่าให้อัตโนมัติ คุยต่อได้ไม่สะดุด', sw('auto_compact', me.auto_compact, 'Auto-compact long chats'), '', 'label')}
-      <div class="set-foot"><small>บันทึกกับบัญชี ใช้ได้ทุกเครื่อง มีผลกับข้อความถัดไป</small><a class="btn out sm" href="/account" data-go>Manage memory</a></div>`;
+      <div class="set-foot"><small>บันทึกกับบัญชี ใช้ได้ทุกเครื่อง มีผลกับข้อความถัดไป</small><button type="button" class="btn out sm" data-mem>${L4('ดูสิ่งที่จำไว้', 'See what it remembers')}</button></div>`;
     const savePrefs = async () => { if (await save({ prefs: p })) me.prefs = { ...p }; };
-    segPick(host, (k, val) => { if (val) p[k] = val; else delete p[k]; savePrefs(); });
+    segPick(host, async (k, val) => {
+      if (k === 'auto_memory') { if (await save({ [k]: +val })) me[k] = +val; else ai(host, close); return; }
+      if (val) p[k] = val; else delete p[k]; savePrefs();
+    });
     const name = host.querySelector('[data-callme]'); name.onchange = () => { const n = name.value.trim(); if (n) p.name = n; else delete p.name; savePrefs(); };
     const ins = host.querySelector('[data-custins]'), cnt = host.querySelector('[data-cnt]'), count = () => { cnt.textContent = ins.value.length + ' / 3000'; }; ins.oninput = count; count();
     host.querySelector('[data-setsave]').onclick = async () => { if (await save({ instructions: ins.value })) { me.instructions = ins.value; toast('Saved', 'ok'); } };
-    host.querySelectorAll('[data-sw]').forEach(c => { c.onchange = async () => { const k = c.dataset.sw, on = c.checked; if (await save({ [k]: on })) me[k] = k === 'auto_memory' ? (on ? 1 : 0) : on; else c.checked = !on; }; });
-    host.querySelector('[data-go]').onclick = close;
+    host.querySelectorAll('[data-sw]').forEach(c => { c.onchange = async () => { const k = c.dataset.sw, on = c.checked; if (await save({ [k]: on })) me[k] = on; else c.checked = !on; }; });
+    host.querySelector('[data-mem]').onclick = memorySheet;
   }
 
   // ---------- Agent (แอปคอม) : คีย์ชุดเดียวกับแผง "ทำงานกับคอม" ในหน้าแชต ----------

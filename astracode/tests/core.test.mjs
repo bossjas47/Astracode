@@ -705,7 +705,7 @@ test('Code: which files an AI reply was applied to is saved on the message, only
   assert.equal((await t.json('/api/chats/' + cid, { cookie: u.cookie })).data.at(-1).applied, null);
 });
 
-test('memory import: pasted ChatGPT memories become separate items, bullets stripped, duplicates skipped, capped at 50', async () => {
+test('memory import: pasted ChatGPT memories become separate items, bullets stripped, duplicates skipped, capped at 100', async () => {
   const { makeEnv } = await import('./helpers.mjs');
   const t = await makeEnv(); await t.json('/api/version'); const u = await t.user();
   await t.json('/api/memories', { method: 'POST', cookie: u.cookie, body: { text: 'ชื่อแซม' } });
@@ -713,8 +713,8 @@ test('memory import: pasted ChatGPT memories become separate items, bullets stri
   assert.equal(r.data.added, 3); assert.equal(r.data.total, 4);
   const L = (await t.json('/api/memories', { cookie: u.cookie })).data.map(m => m.text);
   assert.deepEqual(L, ['ชื่อแซม', 'ทำงานด้านการตลาด', 'ชอบคำตอบสั้น ๆ', 'Prefers Thai replies']);
-  const big = Array.from({ length: 60 }, (_, i) => 'fact number ' + i).join('\n');
-  assert.equal((await t.json('/api/memories/import', { method: 'POST', cookie: u.cookie, body: { text: big } })).data.total, 50);
+  const big = Array.from({ length: 120 }, (_, i) => 'fact number ' + i).join('\n');
+  assert.equal((await t.json('/api/memories/import', { method: 'POST', cookie: u.cookie, body: { text: big } })).data.total, 100);
 });
 
 test('plan min margin: the monthly and 4h limits are worked out from the price (full use every month), team plans split per member', async () => {
