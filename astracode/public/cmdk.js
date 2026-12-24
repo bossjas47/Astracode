@@ -43,7 +43,7 @@ function cmdkItems(D) {
   ].map(x => ({ ...x, g: 'คำสั่ง' }));
   const models = (me?.models || []).filter(m => !m.locked).map(m => ({ g: 'โมเดล', ic: 'cpu', t: 'เปลี่ยนเป็น ' + m.name, k: 'model โมเดล switch ' + (m.provider || ''), run: setModel(m) }));
   const spaces = D.folders.map(f => ({ g: 'Workspace', ic: 'folder', t: 'แชตใหม่ใน ' + f.name, k: 'workspace โฟลเดอร์ new chat', run: () => onChat ? openChat(null, f.id) : go('/chat?space=' + f.id) }));
-  const chats = D.chats.map(c => ({ g: 'แชต', ic: 'msg', t: c.title || 'แชตไม่มีชื่อ', run: () => here ? openChat(c.id) : go('/chat?id=' + c.id) }));
+  const chats = D.chats.map(c => ({ g: 'แชต', ic: 'msg', t: c.title || L4('แชตไม่มีชื่อ', 'Untitled chat'), run: () => here ? openChat(c.id) : go('/chat?id=' + c.id) }));
   const projs = D.projs.map(p => ({ g: 'โปรเจกต์', ic: 'filecode', t: p.name, s: 'เปิดใน Code', k: 'project code เปิดโปรเจกต์', run: () => go('/code?p=' + p.id) }));
   const files = D.files.map(f => ({ g: 'ไฟล์', ic: f.kind === 'sheet' ? 'sheet' : 'filetext', t: f.name, run: () => onChat && typeof openFile === 'function' ? openFile(f.id) : go('/chat?open=uf:' + f.id) }));
   const arts = D.arts.map(a => ({ g: 'Artifacts', ic: 'code', t: a.title, run: () => onChat && typeof openArtifact === 'function' ? openArtifact(a.id) : go('/chat?open=art:' + a.id) }));
@@ -64,7 +64,7 @@ function cmdkOpen(q0 = '') {
     const base = q ? [...cmdkRank(I.cmds, q), ...cmdkRank(I.rest, q)].slice(0, 30) : [...I.cmds.slice(0, 6), ...I.rest.filter(x => x.g === 'แชต').slice(0, 5)];
     const seen = new Set(base.filter(x => x.cid).map(x => x.cid));
     shown = [...base, ...(q && hitQ === q ? hits.filter(h => !seen.has(h.cid)) : [])]; sel = Math.min(sel, Math.max(0, shown.length - 1));
-    let g = ''; list.innerHTML = shown.map((x, i) => `${x.g !== g ? `<div class="cmdk-g" role="presentation">${esc(g = x.g)}</div>` : ''}<button type="button" role="option" id="cmdk-o${i}" data-i="${i}" aria-selected="${i === sel}" class="${i === sel ? 'on' : ''}">${ic(x.ic, 'sm')}<span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></button>`).join('')
+    let g = ''; list.innerHTML = shown.map((x, i) => `${x.g !== g ? `<div class="cmdk-g" role="presentation">${esc(g = x.g)}</div>` : ''}<button type="button" role="option" id="cmdk-o${i}" data-i="${i}" aria-selected="${i === sel}" class="${i === sel ? 'on' : ''}">${ic(x.ic, 'sm')}<span><b${['คำสั่ง', 'โมเดล', 'Workspace'].includes(x.g) ? '' : ' data-notr'}>${esc(x.t)}</b>${x.s ? `<small${x.cid ? ' data-notr' : ''}>${esc(x.s)}</small>` : ''}</span></button>`).join('')
       || `<p class="cmdk-e">${!D ? 'กำลังโหลด…' : q.length < 2 ? 'พิมพ์เพื่อค้นหา' : hitQ === q ? 'ไม่พบ "' + esc(q) + '"' : 'กำลังค้นในเนื้อหาแชต…'}</p>`;
     inp.setAttribute('aria-activedescendant', shown.length ? 'cmdk-o' + sel : '');
   };

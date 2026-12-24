@@ -247,7 +247,7 @@ PAGES.account = async function account() {
   };
   const loadDevs = async () => {
     const list = await api('/sessions').catch(() => []), el = $('#devs'); if (!el) return;
-    el.innerHTML = list.map(x => `<div class="mem"><span>${esc((x.ua || 'อุปกรณ์ไม่ทราบชนิด').replace(/\(.*?\)/g, '').slice(0, 70))} <small class="muted">${esc(x.ip)} · ${x.created_at ? when(x.created_at) : ''}${x.current ? ' · เครื่องนี้' : ''}</small></span>${x.current ? '' : `<button data-dev="${x.id}" aria-label="ออกจากระบบเครื่องนี้">${ic('x')}</button>`}</div>`).join('') + (list.length > 1 ? '<button class="btn out sm" id="devall" style="margin-top:8px">Log out other devices</button>' : '');
+    el.innerHTML = list.map(x => `<div class="mem"><span>${esc((x.ua || L4('อุปกรณ์ไม่ทราบชนิด', 'Unknown device')).replace(/\(.*?\)/g, '').slice(0, 70))} <small class="muted">${esc(x.ip)} · ${x.created_at ? when(x.created_at) : ''}${x.current ? ' · เครื่องนี้' : ''}</small></span>${x.current ? '' : `<button data-dev="${x.id}" aria-label="ออกจากระบบเครื่องนี้">${ic('x')}</button>`}</div>`).join('') + (list.length > 1 ? '<button class="btn out sm" id="devall" style="margin-top:8px">Log out other devices</button>' : '');
     el.querySelectorAll('[data-dev]').forEach(b => b.onclick = async () => { await api('/sessions/' + b.dataset.dev, { method: 'DELETE' }); loadDevs(); });
     $('#devall')?.addEventListener('click', async () => { if (await confirmSheet('ออกจากระบบทุกเครื่องยกเว้นเครื่องนี้?', { title: 'ออกจากระบบเครื่องอื่น', ok: 'Log out' })) { await api('/sessions', { method: 'DELETE' }); loadDevs(); } });
   };
