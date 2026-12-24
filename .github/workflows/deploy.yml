@@ -23,9 +23,13 @@ jobs:
       - name: Browser page test
         working-directory: astracode
         continue-on-error: true
+        timeout-minutes: 20
+        # สี่ส่วนพร้อมกัน แต่ละเทสต์อยู่ส่วนเดียว (แยกด้วยตัวอักษรแรกของชื่อ)
         run: |
           npm install --no-save playwright-core
-          CHROME_PATH="$(which google-chrome || which chromium-browser || which chromium)" npm run e2e
+          export CHROME_PATH="$(which google-chrome || which chromium-browser || which chromium)"; n=0; ids=(); bad=0
+          for part in '^(/|bugs)' '^(?!bugs)[a-c+]' '^(?!bugs)[d-m]' '^(?!bugs)[^/a-m+]'; do n=$((n+1)); E2E_ONLY="$part" npm run e2e > "$RUNNER_TEMP/e2e$n.log" 2>&1 & ids+=($!); done
+          for i in "${ids[@]}"; do wait "$i" || bad=1; done; cat "$RUNNER_TEMP"/e2e?.log; exit $bad
       # หน้าจอจริงก่อน deploy: Worker จริง + เบราว์เซอร์จริง · ธีมสว่าง/มืด × คอม/มือถือ · ตัวหนังสืออ่านไม่ได้ หรือ error ของ JavaScript = ไม่ deploy
       - name: UI check (blocks deploy)
         working-directory: astracode
