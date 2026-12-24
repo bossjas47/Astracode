@@ -486,7 +486,7 @@ const FLOWS = [
   }],
   ['delete a chat moves it to the trash', async () => {
     const { page, errs, calls } = await open('/chat?id=80', { '/api/chats': [{ id: 80, title: 'แชตทดสอบ' }], '/api/chats/80': [] });
-    await page.evaluate(() => document.querySelector('[data-cmenu="80"]').click()); await page.waitForTimeout(200);
+    await page.waitForSelector('[data-cmenu="80"]', { state: 'attached', timeout: 6000 }); await page.evaluate(() => document.querySelector('[data-cmenu="80"]').click()); await page.waitForSelector('.sheet-bg [data-v=del]', { state: 'attached', timeout: 6000 });
     const menuText = await page.evaluate(() => document.querySelector('.sheet-bg [data-v=del]')?.outerHTML || '');
     await page.evaluate(() => document.querySelector('.sheet-bg [data-v=del]').click()); await page.waitForTimeout(400);
     const del = calls.find(c => c.m === 'DELETE' && c.p === '/api/chats/80'), toastText = await page.locator('.toast').last().innerText().catch(() => '');
