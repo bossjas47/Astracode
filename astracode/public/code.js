@@ -139,7 +139,7 @@ async function openLocal() { // แอปคอม: โปรเจกต์ใ�
   } catch (x) { toast(x.message, 'bad'); }
 }
 // เปิดโปรเจกต์ในหน้าเดิม (ไม่โหลดหน้าใหม่) · prompt = ส่งให้ AI เริ่มทำทันที
-function openProject(id, prompt) { leaveIDE(); setUrl('/code?p=' + id); codeView(id, prompt); }
+function openProject(id, prompt) { leaveIDE(); lateUrl('code', '/code?p=' + id); codeView(id, prompt); }
 function projectsSheet() {
   api('/projects').then(list => sheet('Projects', `<div class="sheet-form">${list.length > 6 ? '<input id="psearch" type="search" placeholder="Search projects" aria-label="Search projects" autocomplete="off">' : ''}
     <div class="plist">${list.map(p => `<div class="prow" data-name="${esc(p.name.toLowerCase())}"><a href="/code?p=${p.id}" data-close><b>${esc(p.name)}${p.shared ? ' <span class="pill">shared</span>' : ''}</b><small class="muted">${nFiles(p.files)} · ${kb(p.size)} · ${when(p.updated_at)}</small></a>
@@ -1837,7 +1837,7 @@ function drawAI() {
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
-  renderRich(box); if (y != null) box.scrollTop = y; else toEnd(box); cuUse(); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
+  renderRich(box); if (y != null) box.scrollTop = y; else if (IDE.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } cuUse(); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
 }
 // การใช้ในแชตนี้: แถบสถานะใต้ช่องพิมพ์ (สดระหว่างตอบ) + แผงแยกตาม AI (รวมทีม Agent เบื้องหลังของแชตนี้ · ทีมไม่มีตัวเลข cache)
 function cuUse() {
@@ -1969,7 +1969,7 @@ async function codeSend(auto) {
         if (!line.startsWith('data: ')) continue;
         let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
         if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
-        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { setUrl(`/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
+        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }

@@ -56,6 +56,8 @@ try { if (localStorage.getItem('kbg')) loadBg().catch(() => {}); } catch { /* �
 let codeJs = null;
 const loadCode = () => typeof codeDispatch === 'function' ? Promise.resolve() : (codeJs ||= loadJs('/code.js').catch(x => { codeJs = null; throw x; }));
 const curMode = () => ['code', 'cowork'].includes(document.body.dataset.page) ? document.body.dataset.page : 'chat';
+// เลขแชต โปรเจกต์ หรืองาน ที่มาถึงช้า ตั้งที่อยู่ได้เฉพาะตอนหน้าของมันยังเปิดอยู่ · ผู้ใช้ย้ายไปอีกโหมดแล้ว: ไม่แตะที่อยู่ของหน้าที่กำลังดู (ของ Code จำไว้ใช้ตอนกลับมา)
+const lateUrl = (mode, url, replace) => { if (curMode() === mode) setUrl(url, replace); else if (mode === 'code' && $('#cmain')) $('#cmain').dataset.url = url; };
 let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.resolve() : (cvJs ||= loadJs('/canvas.js').catch(() => { cvJs = null; })); // โหลดไม่ได้ = ใช้มุมมองเอกสารแบบเดิม
 let cwJs = null; const loadCowork = () => typeof coworkView === 'function' ? Promise.resolve() : (cwJs ||= loadJs('/cowork.js').catch(x => { cwJs = null; throw x; }));
 // จอกว้าง: ซ่อน/เปิดแถบข้างซ้ายได้ (จำค่าไว้ในเครื่อง) · จอแคบใช้ลิ้นชักเดิม
@@ -1493,7 +1495,7 @@ function renderAll() {
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else box.scrollTop = 0; } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
+  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length && y == null) { const pin = () => { if (box.isConnected && !isAway(box) && leftOf(box) < 400) toEnd(box); }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1725,7 +1727,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
-      if (d.chat_id && !chat.id) { setChatId(d.chat_id); setUrl('/chat?id=' + d.chat_id, true); }
+      if (d.chat_id && !chat.id) { setChatId(d.chat_id); lateUrl('chat', '/chat?id=' + d.chat_id, true); }
       if (d.model) ai.model = d.model;
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
@@ -2068,7 +2070,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const t = $('#t'), images = chat.images.slice(0, IMG_MAX), history = chat.msgs.filter(x => typeof x.content === 'string' && x.content).map(x => ({ role: x.role, content: x.content }));
   if (t.value.trim() === text0) { t.value = ''; t.style.height = 'auto'; } chat.images = []; drawThumbs(); $('#e').textContent = '';
   const user = { role: 'user', content: text0, imgs: images.length ? images : null }; chat.msgs.push(user); appendMsg(user);
-  try { const r = await api('/chats/append', { method: 'POST', body: { chat_id: chat.id, title: text0, messages: [{ role: 'user', content: text0 }] } }); if (!chat.id) { setChatId(r.chat_id); setUrl('/chat?id=' + r.chat_id, true); loadSide(); } }
+  try { const r = await api('/chats/append', { method: 'POST', body: { chat_id: chat.id, title: text0, messages: [{ role: 'user', content: text0 }] } }); if (!chat.id) { setChatId(r.chat_id); lateUrl('chat', '/chat?id=' + r.chat_id, true); loadSide(); } }
   catch (x) { chat.msgs.pop(); renderAll(); t.value = text0; return showErr('บันทึกแชตไม่ได้: ' + x.message); }
   const text = await agentExpand(text0);
   const ai = { role: 'assistant', content: '', thinking: '', model: m.name + ' · Agent', streaming: true, agent: true, mode, steps: [], todos: null, tin: 0, tout: 0, t0: Date.now() }; chat.msgs.push(ai); appendMsg(ai);
