@@ -1459,7 +1459,7 @@ function problemOf(path, next, cur) {
 }
 // โมเดลบางตัวส่งโค้ดทั้งไฟล์โดยไม่ใส่ path= : ถ้าเป็นบล็อกเดียว ภาษาตรงกับไฟล์ที่เปิดอยู่ และยาวพอ (≥60% ของไฟล์เดิม) ให้เสนอเป็นการ์ด "ใช้กับไฟล์นี้" (ไม่ใช้อัตโนมัติ)
 const LANG_EXT = { javascript: 'js', js: 'js', jsx: 'js', typescript: 'ts', ts: 'ts', tsx: 'ts', python: 'py', py: 'py', html: 'html', htm: 'html', css: 'css', json: 'json', markdown: 'md', md: 'md', yaml: 'yml', yml: 'yml', xml: 'xml', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp', go: 'go', rust: 'rs', rs: 'rs', php: 'php', ruby: 'rb', rb: 'rb' };
-const looseCode = text => [...String(text || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)].filter(m => { const info = m[1].trim(); return info && !/\bpath=/.test(info) && !NOT_FILE_LANG.test(info.split(/\s+/)[0]) && !/^(?:ask|mermaid|math)$/i.test(info); });
+const looseCode = text => [...String(text || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)].filter(m => { const info = m[1].trim(); return info && !/\bpath=/.test(info) && !NOT_FILE_LANG.test(info.split(/\s+/)[0]) && !/^(?:ask|mermaid|math|remember *\d*)$/i.test(info); });
 function changesOf(text, getFile = p => has(p) ? content(p) : null, active = null) {
   const map = new Map();
   text = String(text || '');
@@ -1832,7 +1832,7 @@ function aiMsgHTML(m, i) {
   let cleanBody = hideMarks(vidStrip(fenceBare(stripTools(ask.text))), m.streaming);
   if (!m.streaming) cleanBody = cleanBody.replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?```\n?/g, '').replace(/\n{3,}/g, '\n\n').trim(); // แบบ Claude Code: โค้ดที่แก้ไฟล์ดูได้จากการ์ดไฟล์ / แท็บ Code ไม่ต้องยาวในแชต
   const mcpH = toolSteps(m);
-  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${bgChips(m.content)}${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
+  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${bgChips(m.content)}${memNotes(m)}${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
     + (m.perm === 'plan' && !m.streaming && i === IDE.msgs.length - 1 && !IDE.busy ? `<div class="plan-go"><button type="button" class="btn blue sm" data-build>${ic('play', 'sm')} Start building</button><span class="muted">เปลี่ยนเป็นโหมด Auto แล้วให้ AI ทำตามแผนนี้</span></div>` : '')
     + `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${m.tin || m.tout ? `<span class="tok" title="Input ${m.tin || 0} · Output ${m.tout || 0} token">↑${ktok(m.tin || 0)} ↓${ktok(m.tout || 0)}${m.rounds ? ` · ${m.rounds} รอบ` : ''}${m.ctx ? ` · <button type="button" class="ctxm ${m.ctx.used / m.ctx.max >= 0.9 ? 'bad' : m.ctx.used / m.ctx.max >= 0.7 ? 'warn' : ''}" data-ctx title="แตะเพื่อดูว่าอะไรกิน context อยู่เท่าไร">ctx ${ktok(m.ctx.used)}/${ktok(m.ctx.max)}</button>` : ''}${m.cost ? ` · ฿${m.cost}` : ''}</span>` : ''}<button data-copy="${i}">Copy</button></div>`}</div>`;
 }
@@ -1981,6 +1981,7 @@ async function codeSend(auto) {
         let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
         if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
+        if (d.forgot) (ai.forgot ||= []).push(d.forgot);
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }

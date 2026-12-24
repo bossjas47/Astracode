@@ -290,7 +290,7 @@ function cwPanels() {
   const conn = CW.ev.filter(e => e.type === 'info' && /^Connectors: /.test(e.text)).at(-1)?.text.slice(12).split(', ') || [];
   $('#cwctx').innerHTML = `<small class="muted">${CW.local ? 'Selected folder' : 'Workspace'}</small><div class="cw-file static">${ic(CW.local ? 'folder' : 'server', 'sm')}<span>${esc(CW.local ? CW.folder || 'ยังไม่ได้เลือก' : 'เครื่องเสมือนบนคลาวด์')}</span></div>
     ${CW.local && window.astraDesktop?.screen ? `<button type="button" class="cw-file" id="cwscreen">${ic('smartphone', 'sm')}<span>ควบคุมหน้าจอ: ${CW.screen ? 'เปิด' : 'ปิด'}</span><small>Windows</small></button>` : ''}
-    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>ความจำของ Kyber Cloud</span><small>แก้ได้</small></button>`}
+    ${CW.local ? '' : `<button type="button" class="cw-file" id="cwmem">${ic('bulb', 'sm')}<span>${L4('ความจำ', 'Memory')}</span><small>${L4('ใช้ร่วมกับแชต', 'Shared with Chat')}</small></button>`}
     <small class="muted">Connectors</small><div class="cw-file static">${ic('globe', 'sm')}<span>Web search</span></div>${CW.local ? '' : `<div class="cw-file static">${ic('web', 'sm')}<span>Browser</span></div><div class="cw-file static">${ic('image', 'sm')}<span>Image &amp; OCR</span></div>`}${conn.map(c => `<div class="cw-file static">${ic('server', 'sm')}<span>${esc(c)}</span></div>`).join('')}${CW.local ? '' : `<button type="button" class="cw-file" data-cwconn>${ic('plus', 'sm')}<span>เชื่อม Gmail / Drive / อื่น ๆ</span></button>`}
     ${inputs.length ? `<small class="muted">Working files</small>${inputs.map(row).join('')}` : ''}`;
 }
@@ -417,7 +417,7 @@ async function cwClipEditor() {
   });
 }
 
-// ---------- แชร์ผลงานเป็นลิงก์ · ความจำของ Harness ----------
+// ---------- แชร์ผลงานเป็นลิงก์ · ความจำ ----------
 document.addEventListener('click', async e => {
   const b = e.target.closest?.('[data-cwshare]');
   if (b) {
@@ -426,12 +426,5 @@ document.addEventListener('click', async e => {
     catch (x) { toast(x.message, 'bad'); }
     return;
   }
-  if (e.target.closest?.('#cwmem')) {
-    const m = await api('/cowork/memory').catch(x => { toast(x.message, 'bad'); return null; }); if (!m) return;
-    sheet('ความจำของ Kyber Cloud', `<div class="sheet-form"><p class="muted" style="font-size:13px">สิ่งที่ Kyber Cloud จำไว้ใช้ทุกงาน เช่น ชื่อแบรนด์ สีประจำแบรนด์ ข้อมูลบริษัท สไตล์ที่ชอบ · AI เพิ่มให้เองเมื่อเจอข้อมูลสำคัญ · แก้หรือลบได้</p><textarea id="memtx" rows="10" maxlength="${m.max}" placeholder="- แบรนด์ชื่อ ... สีหลัก #...\n- ชอบรายงานสั้น มีตารางสรุปก่อน">${esc(m.text)}</textarea><div class="row" style="gap:8px"><button type="button" class="btn blue" id="memsave">บันทึก</button><button type="button" class="btn out" id="memclr">ล้างทั้งหมด</button></div></div>`, (d, close) => {
-      const save = async text => { await api('/cowork/memory', { method: 'PUT', body: { text } }); close(); toast('บันทึกแล้ว', 'ok'); };
-      d.querySelector('#memsave').onclick = () => save(d.querySelector('#memtx').value);
-      d.querySelector('#memclr').onclick = async () => { if (await confirmSheet('ล้างความจำทั้งหมดของ Kyber Cloud?', { title: 'ล้างความจำ', ok: 'ล้าง' })) save(''); };
-    });
-  }
+  if (e.target.closest?.('#cwmem')) memorySheet(); // ความจำชุดเดียวกับแชต
 });

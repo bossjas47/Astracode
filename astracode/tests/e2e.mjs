@@ -108,6 +108,22 @@ function bgMock() {
   for (const id of [1, 2, 3]) { api[`/api/tasks/${id}/stop`] = () => { st.stops.push(id); const x = st.tasks.find(k => k.id === id); Object.assign(x, { status: 'stopped', finished_at: Date.now() }); return { ok: true }; }; api[`/api/tasks/${id}`] = () => ({ ...st.tasks.find(k => k.id === id), result: st.full[id] || '', made: '' }); }
   return { st, t, api };
 }
+// ความจำ: rows = [เลข, ข้อความ, หมวด, ที่มา, แชต] ที่เทสต์เปลี่ยนเอง · prev[เลข] = ข้อความก่อน AI แก้ · refuse = เซิร์ฟเวอร์ไม่รับข้อความถัดไป
+function memMock(rows) {
+  const st = { rows, prev: {}, gets: 0, next: 100, refuse: '', cleared: false }, body = q => JSON.parse(q.postData() || '{}'), at = id => st.rows.findIndex(r => r[0] === id);
+  const api = { '/api/memories': q => {
+    if (q.method() === 'GET') { st.gets++; return st.rows.map(([id, text, kind, src = 'chat', more]) => ({ id, text, kind, src, created_at: 1.79e12 + id, updated_at: null, chat_id: null, chat: null, project_id: null, ...more })); }
+    const b = body(q); if (q.method() === 'DELETE') { st.cleared = b.all === true; if (b.all) st.rows = []; return { ok: true }; }
+    if (st.refuse) { const error = st.refuse; st.refuse = ''; return { _status: 400, error }; }
+    if (b.replaces && at(b.replaces) >= 0) { st.prev[b.replaces] = st.rows[at(b.replaces)][1]; st.rows[at(b.replaces)][1] = b.text; return { id: b.replaces, text: b.text }; }
+    const id = st.next++; st.rows.push([id, b.text, b.kind || null, 'user']); return { id, text: b.text };
+  }, '/api/memories/import': q => { const t = body(q).text.split('\n').map(x => x.replace(/^- /, '')); st.rows.push([st.next++, t[0], null, 'import']); return { added: 1, skipped: t.length - 1, total: st.rows.length }; } };
+  for (let id = 40; id < 120; id++) {
+    api['/api/memories/' + id] = q => { if (q.method() === 'DELETE') { st.rows = st.rows.filter(r => r[0] !== id); return { ok: true }; } const b = body(q); Object.assign(st.rows[at(id)], [id, b.text, b.kind]); return { id, text: b.text, kind: b.kind }; };
+    api[`/api/memories/${id}/undo`] = () => { const p = st.prev[id]; if (p) { st.rows[at(id)][1] = p; delete st.prev[id]; return { ok: true, text: p }; } st.rows = st.rows.filter(r => r[0] !== id); return { ok: true }; };
+  }
+  return { st, api };
+}
 const FLOWS = [
   ['background work in Chat: cards while the answer is typed, a row and a sheet with the steps, stop asks once more, then the results fold up and the AI goes on by itself', async () => {
     const { st, t, api } = bgMock(), { page, errs, calls } = await open('/chat', { init: STREAM, ...api }), out = []; page.setDefaultTimeout(6000);
@@ -562,20 +578,61 @@ const FLOWS = [
     const back = calls.filter(c => c.m === 'POST' && c.p === '/api/chat').map(c => JSON.parse(c.body).text || '');
     return [!errs.length || errs.join(' | '), /bytes 80,75,3,4,255,0,200/.test(back[1]) || 'the archive is damaged: ' + back[1], /Could not keep r\.pdf: the user does not have it/.test(back[1]) || 'the AI is not told that the file was lost: ' + back[1], /no archive/.test(back[2]) || 'code that does not need the archive downloads it: ' + back[2], raw === 1 || 'downloaded ' + raw + ' times'];
   }],
-  ['auto-save memory: the settings switch saves the choice; a saved memory shows "remembered" with an undo button', async () => {
-    const { page, errs, calls } = await open('/chat', { chat: () => [{ chat_id: 7 }, { t: 'ยินดีที่รู้จักครับ' }, { t: '\n\n[[mem:42|ชื่อบอส]]\n' }, { done: true, pct4h: 1, pctWeek: 1, mid: 5 }] });
+  ['settings: the look and the AI choices are saved, memory can be set to ask first or off, and its page opens from here', async () => {
+    const { st, api } = memMock([[41, 'ชื่อบอส', 'you']]), { page, errs, calls } = await open('/chat', api), out = [], saved = () => calls.filter(c => c.m === 'PUT' && c.p === '/api/me').map(c => c.body); page.setDefaultTimeout(5000);
     await page.click('#menu'); await page.click('#acct'); await page.click('.v-open [data-v=settings]'); await page.waitForTimeout(200);
     await page.click('.set-tabs [data-tab=look]'); await page.click('.sheet-bg [data-ac=teal]'); // สีหลักที่ลูกค้าเลือก: มีผลทันทีและจำไว้ในเครื่อง
-    const accent = await page.evaluate(() => [document.documentElement.dataset.accent, localStorage.getItem('ui_accent')].join());
-    await page.click('.set-tabs [data-tab=ai]'); await page.click('.sheet-bg [data-seg=tone] [data-v=direct]');
-    await page.evaluate(() => { const c = document.querySelector('.sheet-bg [data-sw=auto_memory]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(300);
-    const put = calls.find(c => c.m === 'PUT' && c.p === '/api/me' && /"auto_memory":true/.test(c.body)) && calls.find(c => c.m === 'PUT' && c.p === '/api/me' && /"prefs":\{"tone":"direct"\}/.test(c.body)) && accent === 'teal,teal';
-    await page.evaluate(() => document.querySelector('.sheet-bg .x')?.click());
-    await page.fill('#t', 'ผมชื่อบอส'); await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(800);
-    const note = await page.locator('.mem-saved').innerText().catch(() => '');
-    await page.evaluate(() => document.querySelector('[data-unmem="42"]').click()); await page.waitForTimeout(300);
-    const del = calls.find(c => c.m === 'DELETE' && c.p === '/api/memories/42');
-    return [!errs.length || errs.join(' | '), !!put || 'switch did not save', /จำแล้ว: ชื่อบอส/.test(note) || 'no remembered note', !!del || 'undo did not delete'];
+    const accent = await page.evaluate(() => [document.documentElement.dataset.accent, localStorage.getItem('ui_accent')].join()); if (accent !== 'teal,teal') out.push('accent ' + accent);
+    await page.click('.set-tabs [data-tab=ai]'); await page.click('.sheet-bg [data-seg=tone] [data-v=direct]'); await page.click('.sheet-bg [data-seg=auto_memory] [data-v="0"]'); await page.click('.sheet-bg [data-seg=auto_memory] [data-v="-1"]'); await page.waitForTimeout(200);
+    if (saved().join() !== '{"prefs":{"tone":"direct"}},{"auto_memory":0},{"auto_memory":-1}') out.push('saved: ' + saved());
+    await page.click('.sheet-bg [data-mem]'); await page.waitForSelector('.mem-ui .mem-r'); const ui = await page.locator('.mem-ui').innerText(); if (!/ชื่อบอส/.test(ui) || !/1 จาก 100 เรื่อง/.test(ui)) out.push('memory page: ' + ui.slice(0, 200)); if (await page.locator('.mem-ui [data-mode="-1"][aria-pressed=true]').count() !== 1) out.push('the choice is not shown on the memory page');
+    if (st.gets !== 1) out.push('asked for the list ' + st.gets + ' times');
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['memory in Chat: a note appears while the answer is typed, undo and bring back work in place, an offered fact is saved only on a tap, and the text opens the memory page', async () => {
+    const { st, api } = memMock([[41, 'ชื่อบอส', 'you'], [43, 'ใช้ npm', 'work']]), { page, errs, calls } = await open('/chat', { init: STREAM, ...api }), out = []; page.setDefaultTimeout(5000);
+    const say = async (n, t, ...ev) => { await page.fill('#t', t); await page.click('#go'); await page.waitForFunction(n => __s.length === n, n); await page.evaluate(([n, ev]) => ev.forEach(d => __s[n - 1].send(d)), [n, ev]); }, end = n => page.evaluate(n => { __s[n - 1].send({ done: true, mid: 20 + n, pct4h: 1, pctWeek: 1 }); __s[n - 1].end(); }, n);
+    const looks = () => page.$$eval('.mem-note', l => l.map(x => x.dataset.look + ':' + x.innerText.replace(/\s*\n\s*/g, '|')).join(' / ')), want = async (what, re) => { await page.waitForFunction(re => new RegExp(re).test([...document.querySelectorAll('.mem-note')].map(x => x.dataset.look + ':' + x.innerText.replace(/\s*\n\s*/g, '|')).join(' / ')), re.source).catch(async () => out.push(what + ': ' + await looks())); };
+    st.rows.push([42, 'ชอบ TypeScript', 'like']); await say(1, 'ผมชอบ TypeScript', { chat_id: 7 }, { t: '\n\n[[mem:42|ชอบ TypeScript]]\nได้เลย [[me' });
+    await want('note while typing', /^saved:จำแล้ว: ชอบ TypeScript\|ยกเลิก$/); const live = await page.locator('.msg.ai').last().innerText(); if (/\[\[/.test(live)) out.push('raw marker: ' + live);
+    st.rows.find(r => r[0] === 43)[1] = 'ใช้ Bun'; st.prev[43] = 'ใช้ npm'; await page.evaluate(() => __s[0].send({ t: 'm:43|ใช้ Bun]]\nจำแล้วนะ' })); await end(1); await want('second note', /saved:จำแล้ว: ชอบ TypeScript\|ยกเลิก \/ saved:จำแล้ว: ใช้ Bun\|ยกเลิก/);
+    await page.click('.mem-note[data-id="42"] .mem-do'); await page.click('.mem-note[data-id="43"] .mem-do'); await want('undone', /^off:ไม่ได้จำแล้ว: ชอบ TypeScript \/ back:ย้อนเป็น: ใช้ npm$/);
+    await say(2, 'ลืมชื่อผม แล้วผมแพ้ถั่ว', { chat_id: 7 }, { forgot: { id: 41, text: 'ชื่อบอส', kind: 'you' } }, { t: '\n\n[[memdel:41]]\nลบแล้ว\n\n```remember\nแพ้ถั่ว\n```\n```remember 43\nใช้ pnpm\n```\n`' }); st.rows = st.rows.filter(r => r[0] !== 41);
+    await want('forgotten and offered', /gone:ลืมแล้ว: ชื่อบอส\|เอากลับ \/ ask:ให้จำเรื่องนี้ไหม: แพ้ถั่ว\|จำไว้ \/ ask:ให้จำเรื่องนี้ไหม: ใช้ pnpm\|จำไว้$/); await end(2); if (/remember|\[\[/.test(await page.locator('.msg.ai').last().innerText())) out.push('raw block in the answer');
+    const posts = () => calls.filter(c => c.m === 'POST' && c.p === '/api/memories').map(c => c.body).join(); if (posts()) out.push('saved without a tap: ' + posts());
+    await page.click('[data-mdo=back]'); await page.click('.mem-note[data-t="ใช้ pnpm"] .mem-do'); await want('saved on a tap', /saved:จำแล้ว: ชื่อบอส\|ยกเลิก \/ ask:[^/]*\/ saved:จำแล้ว: ใช้ pnpm\|ยกเลิก$/); if (posts() !== '{"text":"ชื่อบอส","kind":"you"},{"text":"ใช้ pnpm","kind":"","replaces":43}') out.push('sent: ' + posts());
+    const undo = calls.filter(c => /undo$/.test(c.p)).map(c => c.p + c.body).join(); if (undo !== '/api/memories/42/undo{"text":"ชอบ TypeScript"},/api/memories/43/undo{"text":"ใช้ Bun"}') out.push('undo: ' + undo);
+    st.refuse = 'ดูเหมือนรหัสผ่าน'; await page.click('.mem-note[data-look=ask] .mem-do'); await page.waitForSelector('.toast'); if (!/ดูเหมือนรหัสผ่าน/.test(await page.locator('.toast').last().innerText()) || await page.locator('.mem-note[data-look=ask] .mem-do:not(:disabled)').count() !== 1) out.push('a refusal is not explained, or the button stays off');
+    await page.locator('.mem-t').first().click(); await page.waitForSelector('.sheet .mem-ui .mem-r'); return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['memory notes in an older chat: they show what is true now (changed later, deleted, already saved) and the list is asked for once', async () => {
+    const { st, api } = memMock([[42, 'ชอบ TypeScript', 'like'], [43, 'ย้ายไป Deno', 'work'], [46, 'แพ้ถั่ว', 'you']]), msgs = [{ id: 1, role: 'user', content: 'หวัดดี' }, { id: 2, role: 'assistant', model: 'Flash', content: '[[mem:42|ชอบ TypeScript]]\n[[mem:43|ใช้ Bun]]\n[[mem:44|อยู่ลำปาง]]\n[[memdel:45]]\nสวัสดี\n\n```remember\nแพ้ถั่ว\n```\n```remember\nมีแมว <b>โมจิ</b>\n```' }];
+    const { page, errs } = await open('/chat?id=7', { ...api, '/api/chats/7': msgs, '/api/chats': [{ id: 7, title: 'หวัดดี' }] }), out = []; page.setDefaultTimeout(5000);
+    await page.waitForSelector('.mem-note[data-look=off]'); const l = await page.$$eval('.mem-note', l => l.map(x => x.dataset.look + ':' + x.innerText.replace(/\s*\n\s*/g, '|')).join(' / '));
+    if (l !== 'saved:จำแล้ว: ชอบ TypeScript|ยกเลิก / old:แก้ภายหลังแล้ว: ใช้ Bun / off:ไม่ได้จำแล้ว: อยู่ลำปาง / gone:ลบเรื่องนี้ออกจากความจำแล้ว / saved:จำแล้ว: แพ้ถั่ว|ยกเลิก / ask:ให้จำเรื่องนี้ไหม: มีแมว <b>โมจิ</b>|จำไว้') out.push(l);
+    if (await page.locator('.mem-note b').count()) out.push('text from the AI became HTML'); await page.evaluate(() => { renderAll(); renderAll(); }); await page.waitForTimeout(300); if (st.gets !== 1) out.push('asked for the list ' + st.gets + ' times');
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['memory page on the account page: mode, add, search, edit, delete with bring back, import, and delete all only after a second tap', async () => {
+    const { st, api } = memMock([[41, 'ชื่อบอส <img src=x onerror=alert(1)>', 'you'], [42, 'ชอบคำตอบสั้น', 'like', 'code', { chat_id: 9, chat: 'ทำหน้าเมนู', project_id: 3 }], ...Array.from({ length: 7 }, (_, i) => [50 + i, 'งานที่ ' + (i + 1), 'work'])]), { page, errs, calls } = await open('/account', { ...api, init: () => { try { localStorage.setItem('lang', 'en'); } catch { /* */ } } }), out = []; page.setDefaultTimeout(5000);
+    const sent = re => calls.filter(c => c.m !== 'GET' && re.test(c.p)).map(c => c.m + c.p.replace('/api', '') + c.body).join(); await page.waitForSelector('#memui .mem-r'); const ui = page.locator('#memui');
+    const text = await ui.innerText(); for (const x of ['About you', 'How you like things done', 'What you work on', '9 of 100', '<img src=x onerror=alert(1)>', 'ชอบคำตอบสั้น']) if (!text.includes(x)) out.push('missing ' + x); if (await ui.locator('img').count()) out.push('a fact became HTML'); if (await ui.locator('a[href="/code?p=3&s=9"]').count() !== 1) out.push('no link to the chat it came from');
+    await ui.locator('[data-mode="0"]').click(); await page.waitForTimeout(150); if (sent(/\/me$/) !== 'PUT/me{"auto_memory":0}' || !/only when you tap/.test(await ui.innerText())) out.push('mode: ' + sent(/\/me$/));
+    await ui.locator('.mem-add input').fill('ใช้ Astro'); await page.keyboard.press('Enter'); await ui.locator('.mem-r', { hasText: 'ใช้ Astro' }).waitFor(); await ui.locator('.mem-q').fill('สั้น'); if (await ui.locator('.mem-r').count() !== 1) out.push('search does not filter');
+    await ui.locator('[data-m=edit]').click(); await ui.locator('.mem-e textarea').fill('ชอบคำตอบยาว'); await page.keyboard.press('Escape'); if (await ui.locator('.mem-e').count() || /ยาว/.test(await ui.innerText())) out.push('Escape did not cancel the edit');
+    await ui.locator('[data-m=edit]').click(); await ui.locator('.mem-e textarea').fill('ชอบคำตอบสั้นมาก'); await ui.locator('.mem-e select').selectOption('you'); await ui.locator('.mem-e .btn.blue').click(); await ui.locator('.mem-r', { hasText: 'ชอบคำตอบสั้นมาก' }).waitFor(); if (sent(/\/42$/) !== 'PUT/memories/42{"text":"ชอบคำตอบสั้นมาก","kind":"you"}') out.push('edit: ' + sent(/\/42$/));
+    await ui.locator('[data-m=del]').click(); await ui.locator('[data-m=back]').click(); await ui.locator('[data-m=del]').waitFor(); if (!/DELETE\/memories\/42/.test(sent(/\/42$/)) || !/POST\/memories\{"text":"ชอบคำตอบสั้นมาก","kind":"you"\}/.test(sent(/memories$/))) out.push('delete and bring back: ' + sent(/memories/)); await ui.locator('.mem-q').fill('');
+    await ui.locator('[data-m=imp]').click(); await ui.locator('.mem-imp textarea').fill('- มีแมว\n- ชื่อบอส'); await ui.locator('.mem-imp .btn.blue').click(); await page.waitForSelector('.toast'); if (!/1 imported, 1 skipped/.test(await page.locator('.toast').last().innerText())) out.push('import is not reported');
+    await ui.locator('[data-m=clr]').click(); if (st.cleared) out.push('deleted all on the first tap'); await ui.locator('[data-m=clear]').click(); await page.waitForFunction(() => /Nothing yet/.test(document.querySelector('#memui').innerText)); if (sent(/memories$/).split(',').at(-1) !== 'DELETE/memories{"all":true}') out.push('clear: ' + sent(/memories$/));
+    const small = await page.evaluate(() => [...document.querySelectorAll('#memui button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 43.5).map(b => b.textContent.trim()).join()); if (small) out.push('hard to tap: ' + small);
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['memory in Code: the note shows under the answer, and an offered fact is not mistaken for code that still has to go into a file', async () => {
+    const { st, api } = memMock([]), { page, errs } = await open('/code?p=1', { init: STREAM, ...api, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>One</h1>\n' }] } }), out = []; page.setDefaultTimeout(5000);
+    await page.waitForFunction(() => typeof IDE !== 'undefined' && IDE.files?.has('index.html')); await page.evaluate(() => { setPane('ai'); document.querySelector('#ct').value = 'ผมแพ้ถั่ว ใช้ Bun'; codeSend(); }); await page.waitForFunction(() => __s.length === 1); st.rows.push([42, 'ใช้ Bun', 'work']);
+    await page.evaluate(() => { __s[0].send({ chat_id: 7 }); __s[0].send({ t: '[[mem:42|ใช้ Bun]]\nรับทราบ\n\n```remember\nแพ้ถั่ว\n```' }); }); await page.waitForSelector('#cmsgs .mem-note >> nth=1'); await page.evaluate(() => { __s[0].send({ done: true, mid: 21, pct4h: 1, pctWeek: 1 }); __s[0].end(); });
+    await page.waitForFunction(() => !IDE.busy && !IDE.tail); await page.waitForTimeout(600); const l = await page.$$eval('#cmsgs .mem-note', l => l.map(x => x.dataset.look).join()), n = await page.evaluate(() => __s.length); if (l !== 'saved,ask') out.push('notes: ' + l); if (n !== 1) out.push('asked the AI again: ' + await page.evaluate(() => __s[1].b.text));
+    if (/remember|\[\[/.test(await page.locator('#cmsgs').innerText())) out.push('raw text'); return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
   }],
   ['delete a chat moves it to the trash', async () => {
     const { page, errs, calls } = await open('/chat?id=80', { '/api/chats': [{ id: 80, title: 'แชตทดสอบ' }], '/api/chats/80': [] });

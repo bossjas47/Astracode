@@ -286,8 +286,10 @@ const BG_ST = { queued: ['clock', 'รอคิว', 'Waiting'], running: ['', '
 const bgWord = s => BG_ST[s] ? L4(BG_ST[s][1], BG_ST[s][2]) : L4('งานเบื้องหลัง', 'Background task');
 const bgIcon = s => s === 'running' ? '<i class="bgw-dots" aria-hidden="true"></i>' : ic(BG_ST[s]?.[0] || 'layers', 'sm');
 const bgTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = n => String(n).padStart(2, '0'); return `${h ? h + ':' + p(m) : m}:${p(s % 60)}`; };
+// เรื่องที่ AI เสนอให้จำ (เลข = เรื่องเดิมที่จะเขียนทับ) แสดงเป็นปุ่มใต้คำตอบ (chat.js: memNotes)
+const MEM_ASK = /```remember[ \t]*(\d*)[ \t]*\n([\s\S]*?)```/g, hideAsks = (t, live) => { t = String(t || '').replace(MEM_ASK, '').replace(/```remember[\s\S]*$/, ''); return live ? t.replace(/`{1,3}(?:r(?:e(?:m(?:e(?:m(?:b(?:er?)?)?)?)?)?)?)?$/, '') : t; };
 /** เครื่องหมายที่เซิร์ฟเวอร์ใส่ในคำตอบ (การ์ดไฟล์ ความจำ งานเบื้องหลัง) ไม่ใช่ข้อความ จึงไม่แสดงดิบ ๆ · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
-const hideMarks = (t, live) => { t = String(t || '').replace(/\[\[(?:(?:bg|mem|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|uf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
+const hideMarks = (t, live) => { t = hideAsks(t, live).replace(/\[\[(?:(?:bg|mem|memdel|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|uf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
 function bgParts(content) {
   const p = String(content || '').split(/^\[\[bgres:(\d+)\|(\w+)\|(\d+)\|([^\]\n]*)\]\]$/m), out = [];
   for (let k = 1; k < p.length; k += 5) {
@@ -338,7 +340,7 @@ function segHTML(m, text) {
 }
 function paintStreaming(el, m) {
   const body = hideMarks(typeof stripTools === 'function' ? fenceBare(stripTools(m.content)) : m.content, true); // โหมด Code: ซ่อนบรรทัดคำสั่ง READ/GREP/RUN ระหว่างพิมพ์ด้วย
-  if (typeof bgLive === 'function') bgLive(el, m);
+  if (typeof bgLive === 'function') { bgLive(el, m); memLive(el, m); }
   if (hasSegs(m)) { // คิดหลายรอบ: วาดใหม่ทั้งชุด แต่คงกล่องที่ผู้ใช้เปิดไว้ และตำแหน่งเลื่อนในกล่อง (เดิมหุบเองทุกครั้งที่มีข้อความใหม่)
     const b0 = el.querySelector('.b'), was = [...b0.querySelectorAll('.think')].map(d => ({ open: d.open, top: d.querySelector('.think-b')?.scrollTop || 0 }));
     el.querySelector(':scope > .think')?.remove(); b0.innerHTML = segHTML(m, body);
@@ -541,6 +543,7 @@ function settingsSheet(tab = 'gen') {
     ${onChat ? btn('arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ') : row('/chat?open=arts', 'code', 'Artifacts', 'หน้าเว็บที่ AI สร้างในแชตของคุณ')}
     ${onChat ? btn('saved', 'book', 'Saved messages', 'คำตอบที่คุณบันทึกไว้') : row('/chat?open=saved', 'book', 'Saved messages', 'คำตอบที่คุณบันทึกไว้')}
     <h4>Connectors &amp; tools</h4>
+    ${btn('mem', 'bulb', L4('ความจำ', 'Memory'), L4('สิ่งที่ AI จำเกี่ยวกับคุณและใช้ในทุกแชต แก้หรือลบได้', 'What the AI knows about you and uses in every chat. Edit or delete it here.'))}
     ${btn('conn', 'layers', 'Connectors · Skills · Plugins', 'เชื่อม Google, Notion, GitHub และอื่น ๆ ให้ AI ใช้ได้ในทุกแชต')}
     <h4>Developers &amp; apps</h4>
     ${row('/developers', 'braces', 'Developer API', 'API key และวิธีเรียกใช้แบบ OpenAI')}
@@ -569,7 +572,7 @@ function settingsSheet(tab = 'gen') {
     if (tabs.some(([k]) => k === tab) && tab !== 'gen') show(tab);
     d.querySelectorAll('a.opt').forEach(a => a.addEventListener('click', close));
     d.querySelector('[data-k=lim]').onclick = () => { close(); limitSheet(); };
-    d.querySelector('[data-k=conn]').onclick = () => { close(); openConnectors(); };
+    d.querySelector('[data-k=conn]').onclick = () => { close(); openConnectors(); }; d.querySelector('[data-k=mem]').onclick = memorySheet;
     if (onChat) { d.querySelector('[data-k=bin]').onclick = () => { close(); binSheet(); }; d.querySelector('[data-k=saved]').onclick = () => { close(); bookmarksSheet(); }; d.querySelector('[data-k=arts]').onclick = () => { close(); artsSheet(); }; }
   });
 }
@@ -1162,7 +1165,7 @@ const PRIVACY = [
   ['การส่งข้อมูลให้ผู้ให้บริการ AI', 'ข้อความและรูปที่คุณส่งในแชตจะถูกส่งไปยังผู้ให้บริการ AI ของโมเดลที่คุณเลือก เพื่อสร้างคำตอบ ผู้ให้บริการเหล่านั้นอยู่ต่างประเทศและมีนโยบายข้อมูลของตัวเอง โปรดอย่าส่งข้อมูลส่วนตัวที่อ่อนไหว เช่น เลขบัตรประชาชน หรือรหัสผ่าน'],
   ['การจัดเก็บ', 'ข้อมูลเก็บบน Cloudflare รูปที่แนบในแชตไม่ถูกเก็บไว้หลังส่งให้ AI แล้ว'],
   ['สิทธิ์ของคุณ (PDPA)', 'ลบแชตได้เองทุกเมื่อจากเมนูด้านข้าง ดาวน์โหลดสำเนาข้อมูลทั้งหมด และลบบัญชีได้เองที่หน้าบัญชี การลบบัญชีจะลบแชต โปรเจกต์ ความจำ และ API key ทันที ข้อมูลการชำระเงินเก็บต่อตามที่กฎหมายกำหนด'],
-  ['ความจำและคำสั่งส่วนตัว', 'ข้อความที่คุณให้ AI จำไว้ และคำสั่งส่วนตัว จะถูกส่งไปกับทุกแชต ดูและลบได้ที่หน้าบัญชี'],
+  ['ความจำและคำสั่งส่วนตัว', 'AI จำเรื่องที่ใช้ได้นานจากแชต Code และ Kyber Cloud ของคุณ เช่น ชื่อ งานที่ทำ หรือรูปแบบคำตอบที่ชอบ ข้อความเหล่านี้และคำสั่งส่วนตัวถูกส่งไปยังผู้ให้บริการ AI พร้อมแชตของคุณ และเมื่อคุณถามถึงเรื่องที่เคยคุย AI ค้นแชตเก่าในบัญชีเดียวกันได้ ระบบไม่เก็บรหัสผ่าน คีย์ เลขบัตร หรือเลขประจำตัวประชาชนไว้ในความจำ และจะถามก่อนจำเรื่องสุขภาพ ศาสนา การเมือง หรือเรื่องทำนองนี้ คุณดู แก้ ลบ ให้ถามก่อนทุกครั้ง หรือปิดความจำได้ที่หน้าบัญชี'],
   ['การค้นเว็บ', 'เมื่อเปิดค้นเว็บ ข้อความล่าสุดของคุณจะถูกส่งไปยังบริการค้นหา (Tavily) เพื่อหาข้อมูล'],
 ];
 async function terms() {
@@ -1255,6 +1258,7 @@ function k4Place(bg) {
   bg.classList.add('k4-plus'); sh.style.left = Math.max(8, Math.min(r.left, innerWidth - K4_W - 8)) + 'px'; if (K4_W !== 290) sh.style.width = K4_W + 'px';
   if (up) { sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; } else { sh.style.top = (r.bottom + 8) + 'px'; sh.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px'; }
 }
+const loadJs = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); document.head.append(s); });
 function sheet(title, html, bind) {
   document.querySelector('.sheet-bg')?.remove();
   const d = document.createElement('div'); d.className = 'sheet-bg';
@@ -1456,6 +1460,9 @@ async function ctxSheet({ chatId, modelId, projectId, skills = [], onCompact, on
 }
 // V1: ช่องพิมพ์หรือแถบล่างที่ลอยอยู่ ณ ตอนนี้ (วัดทุกครั้ง เพราะช่องพิมพ์สูงขึ้นได้และแต่ละหน้าเก็บความสูงไว้คนละที่)
 const lowBar = () => [...document.querySelectorAll('.compose, #cwform, .v-dock2, .v-hcap'), document.getElementById('dx')?.shadowRoot?.querySelector('#dock')].filter(e => e?.offsetHeight).map(e => e.getBoundingClientRect()).filter(r => r.top < innerHeight && r.bottom > innerHeight - 80).sort((a, b) => a.top - b.top)[0];
+// ความจำข้ามแชต (memory.js): โหลดเมื่อแชตมีโน้ตความจำ หรือเปิดหน้าจัดการ
+let memP = null; const memJs = () => window.MEM ? Promise.resolve(window.MEM) : (memP ||= loadJs('/memory.js').then(() => window.MEM, x => { memP = null; throw x; }));
+const memorySheet = () => memJs().then(M => M.open()).catch(x => toast(x.message, 'bad'));
 function toast(msg, kind = '', o = {}) { // o.onClick = กดแล้วทำอะไร (ค้างนานขึ้น) · o.ms = เวลาแสดง
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;

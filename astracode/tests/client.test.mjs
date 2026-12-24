@@ -78,6 +78,7 @@ test('unpathed code: a same-language, nearly whole-file block becomes a "guess" 
   assert.deepEqual(ctx.changesOf(whole, get, { path: 'style.css' }), [], 'language must match the open file');
   assert.deepEqual(ctx.changesOf(whole, get, null), [], 'no open file, no guess');
   assert.equal(ctx.looseCode('```html\n<h1>x</h1>\n```').length, 1); assert.equal(ctx.looseCode('```bash\nls\n```\n```js path=a.js\nx\n```').length, 0);
+  assert.equal(ctx.looseCode('```remember\nแพ้ถั่ว\n```\n```remember 12\nใช้ Bun\n```').length, 0, 'an offered memory is not code to put into a file');
 });
 
 test('safeNext only accepts in-site paths (no open redirect)', () => {

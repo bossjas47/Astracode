@@ -49,7 +49,6 @@ PAGES.code = () => switchMode('code', here(), true);
 // ---------- Chat กับ Code อยู่ในหน้าเดียว: แถบข้างเดียวกัน ฝั่งขวาสลับระหว่างแชต (.main) กับโหมด Code (#cmain) ไม่โหลดหน้าใหม่ ----------
 // แชตที่กำลังตอบยังตอบต่อขณะอยู่โหมด Code (แค่ซ่อนไว้) · โค้ดโหมด Code (code.js) และตัวแก้โค้ด (cm.js) โหลดเมื่อใช้ครั้งแรก
 const prefetch = href => { const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = href; document.head.append(l); };
-const loadJs = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); document.head.append(s); });
 // พื้นหลังแชต (bg.js 68 KB): โหลดเฉพาะคนที่ตั้งไว้ · เครื่องที่เคยตั้งเริ่มโหลดทันทีจากค่าที่จำไว้ ไม่รอข้อมูลบัญชี
 let bgJs = null; const loadBg = () => window.kbg ? Promise.resolve() : (bgJs ||= loadJs('/bg.js').catch(x => { bgJs = null; throw x; }));
 try { if (localStorage.getItem('kbg')) loadBg().catch(() => {}); } catch { /* โหมดส่วนตัว */ }
@@ -62,6 +61,7 @@ let cvJs = null; const loadCanvas = () => typeof cvDoc === 'function' ? Promise.
 // งานเบื้องหลัง (tasks.js): โหลดเฉพาะแชตที่มีงานเบื้องหลัง · bgCheck เรียกทุกครั้งที่วาดข้อความใหม่ทั้งแชต (Chat และ Code)
 let bgwJs = null, bgSeen = ''; const bgWatch = () => (window.BGW ? Promise.resolve() : (bgwJs ||= loadJs('/tasks.js').catch(x => { bgwJs = null; throw x; }))).then(() => window.BGW.watch());
 function bgCheck(cid, msgs) {
+  memCheck();
   window.BGW?.paint(); const n = cid ? msgs.reduce((k, m) => k + (typeof m.content !== 'string' ? 0 : m.content.startsWith(BG_RES) ? 1 : m.content.split('[[bg:').length - 1), 0) : 0, key = n ? cid + ':' + n : '';
   if (key && key !== bgSeen) bgWatch().catch(() => { bgSeen = ''; }); bgSeen = key;
   if (n) { // ผลของงานอยู่ในแชตแล้ว: การ์ดตอนเริ่มงานไม่ต้องบอกซ้ำ
@@ -157,8 +157,6 @@ function upNext(link) {
 function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
-// ข้อความที่ดูเป็นข้อมูลส่วนตัว/ความชอบถาวร: เน้นปุ่มจำ ให้กดบันทึกเป็นความจำได้ในคลิกเดียว
-const MEM_RE = /(^|\s)(ฉัน|ผม|หนู|เรา|ดิฉัน)(ชื่อ|ชอบ|ไม่ชอบ|ทำงาน|เป็น|ใช้|อยาก|ถนัด)|จำไว้|ต่อไปนี้ให้|ทุกครั้งให้|\b(my name is|i am a|i work|i prefer|i always|remember that|from now on|call me)\b/i;
 // แถบบนแบบ Kyber 4: โมเดล + ระดับคิดอยู่ซ้าย · ลิมิต, context, ธีม, Share อยู่ขวา (ย้ายปุ่มเดิมขึ้นมา ตัวจัดการเดิมยังติดอยู่กับปุ่ม)
 async function chatShare(c) {
   if (!c?.id) return toast('Send a message first, then share the chat.');
@@ -426,11 +424,10 @@ async function chatView(id) {
     if (b.dataset.branch != null && chat.id) api(`/chats/${chat.id}/branch`, { method: 'POST', body: { message_id: chat.msgs[+b.dataset.branch]?.id } }).then(r => { toast('แตกกิ่งเป็นแชตใหม่แล้ว', 'ok'); go('/chat?id=' + r.id); }).catch(x => toast(x.message, 'bad'));
     if (b.dataset.say != null) { // อ่านออกเสียงด้วยเสียงของเครื่อง (กดซ้ำ = หยุด)
       const sy = speechSynthesis; if (sy.speaking) return sy.cancel();
-      const txt = String(chat.msgs[+b.dataset.say]?.content || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[![a-z]+\]/gi, ' ').replace(/[#*_`>\u2063]/g, '').slice(0, 4000), ut = new SpeechSynthesisUtterance(txt);
+      const txt = hideMarks(chat.msgs[+b.dataset.say]?.content).replace(/```[\s\S]*?```/g, ' ').replace(/\[![a-z]+\]/gi, ' ').replace(/[#*_`>\u2063]/g, '').slice(0, 4000), ut = new SpeechSynthesisUtterance(txt);
       ut.lang = /[\u0E00-\u0E7F]/.test(txt) ? 'th-TH' : 'en-US'; sy.speak(ut);
     }
     if (b.dataset.mem != null) remember(chat.msgs[+b.dataset.mem], b);
-    if (b.dataset.rem != null) remember({ content: parseMem(chat.msgs[+b.dataset.rem].content).mem }, b);
     if (b.dataset.tocv != null) { toCanvas(chat.msgs[+b.dataset.tocv]); return; }
     if (b.dataset.toagent) { toAgent(String(chat.msgs[+b.dataset.toagent - 1]?.content || '')); return; }
     if (b.dataset.copy) { const r = bubbleText(b.closest('.msg')); copy(r?.text || chat.msgs[+b.dataset.copy].content, b, r?.html); }
@@ -1209,7 +1206,6 @@ function drawSide() {
     if (d.fdel) { if (!await confirmSheet('ลบโฟลเดอร์นี้? แชตข้างในจะย้ายออกมา ไม่ถูกลบ', { title: 'ลบโฟลเดอร์', ok: 'Delete folder', danger: true })) return; await api('/folders/' + d.fdel, { method: 'DELETE' }); loadSide(); }
   };
 }
-// บล็อก ```remember ที่ AI เสนอให้จำ → แยกออกจากข้อความ แสดงเป็นปุ่มให้ผู้ใช้กดยืนยัน (ไม่บันทึกเอง)
 // บล็อก ```image ที่ AI สั่งสร้างรูป → ซ่อนจากข้อความ แล้วให้หน้าเว็บสร้างรูปใต้คำตอบเอง
 function parseImg(content, streaming) {
   let s = String(content || ''), prompt = '';
@@ -1220,14 +1216,6 @@ function parseImg(content, streaming) {
   else if (streaming) s = s.replace(/`{1,3}(?:i(?:m(?:a(?:g(?:e)?)?)?)?)?$/, '');
   return { text: s.trim(), prompt, size };
 }
-function parseMem(content, streaming) {
-  let s = String(content || ''), mem = '';
-  s = s.replace(/```remember[ \t]*\n([\s\S]*?)```/g, (_, b) => { mem ||= b.trim().slice(0, 200); return ''; });
-  const open = s.search(/```remember/);
-  if (open >= 0) s = s.slice(0, open);
-  else if (streaming) s = s.replace(/`{1,3}(?:r(?:e(?:m(?:e(?:m(?:b(?:er?)?)?)?)?)?)?)?$/, ''); // ครึ่งรั้วที่ยังพิมพ์ไม่จบ
-  return { text: s.trim(), mem };
-}
 async function reportMsg(m) {
   const reason = await promptSheet('บอกสั้นๆ ว่าคำตอบนี้มีปัญหาอะไร (ไม่เหมาะสม ผิดกฎหมาย ข้อมูลผิด ฯลฯ)', '', { title: 'รายงานคำตอบนี้', ok: 'Send', placeholder: 'เหตุผล' });
   if (reason == null) return;
@@ -1236,7 +1224,7 @@ async function reportMsg(m) {
 async function remember(m, btn) {
   const text = await promptSheet('ให้ AI จำเรื่องนี้ไว้ในทุกแชต (แก้ได้)', m.content.replace(FILE_RE, '').trim().slice(0, 300), { title: 'บันทึกความจำ', ok: 'Remember' });
   if (!text?.trim()) return;
-  try { await api('/memories', { method: 'POST', body: { text } }); btn.textContent = 'จำแล้ว ✓'; toast('บันทึกความจำแล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); }
+  try { await api('/memories', { method: 'POST', body: { text } }); window.MEM?.stale(); btn.textContent = L4('จำแล้ว', 'Remembered'); btn.disabled = true; } catch (x) { toast(x.message, 'bad'); }
 }
 function exportMenu() {
   const title = chat.chats.find(c => c.id === chat.id)?.title || 'แชต Kyber';
@@ -1494,15 +1482,15 @@ function msgHTML(m, i, isNew) {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ: ตอนส่ง (ในเครื่อง) หรือที่เซิร์ฟเวอร์เก็บไว้ (หลังโหลดใหม่)
     return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></span>`).join('')}</div>` : ''}</div>
-      ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}<button data-mem="${i}" class="${MEM_RE.test(m.content) ? 'memhint' : ''}">${MEM_RE.test(m.content) ? ic('bulb') + ' ให้ AI จำเรื่องนี้?' : 'Remember'}</button></div>` : ''}</div>`;
+      ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">Remember</button>`}</div>` : ''}</div>`;
   }
   const last = i === chat.msgs.length - 1;
-  const { text: tTools, files: dlFiles, py: pyCodes, mems: memSaved, approves, arts } = parseTools(m.content);
-  const { text: t00, mem } = parseMem(tTools, m.streaming), { text: t0, prompt: imgP } = parseImg(t00, m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
+  const { text: tTools, files: dlFiles, py: pyCodes, approves, arts } = parseTools(m.content);
+  const { text: t0, prompt: imgP } = parseImg(hideAsks(tTools, m.streaming), m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
   const fold = !m.streaming && !hasSegs(m) && typeof splitSummary === 'function' ? splitSummary(text) : null;
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
-  return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : fold ? `${md(fold.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(fold.rest)}</details>` : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${mem ? `<div class="acts"><button data-rem="${i}">${ic('plus', 'sm')} จำไว้: ${esc(mem)}</button></div>` : ''}${sourcesHTML(m)}
-    ${vidCards(m.content)}${ufCards(m.content)}${arts.map(artCard).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${bgChips(m.content)}${memSaved.map(x => `<div class="mem-saved">${ic('check', 'sm')}<span>จำแล้ว: ${esc(x.t)}</span><button type="button" data-unmem="${x.id}">ยกเลิก</button></div>`).join('')}
+  return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : fold ? `${md(fold.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(fold.rest)}</details>` : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
+    ${vidCards(m.content)}${ufCards(m.content)}${arts.map(artCard).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${bgChips(m.content)}${memNotes(m)}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
     ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} Copy</button>${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button>` : ''}${last && !chat.busy && !m.agent ? `<button data-regen>${ic('refresh', 'sm')} Regenerate</button>` : ''}<details class="amore"><summary aria-label="เพิ่มเติม">${ic('more')}</summary><div class="amenu">${m.model ? `<span class="am-m">${esc(m.model)}</span>` : ''}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}">${ic('code')}<span><b>Agent</b><small>ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน</small></span></button>` : ''}${String(m.content || '').length > 200 ? `<button data-tocv="${i}">${ic('filetext')}<span><b>Canvas</b><small>เปิดคำตอบนี้เป็นเอกสาร แก้เองหรือสั่ง AI แก้เฉพาะส่วน แล้วส่งออก Word / PDF</small></span></button>` : ''}${m.id ? `<button data-branch="${i}">${ic('branch')}<span><b>Branch</b><small>เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง</small></span></button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}">${ic('volume')}<span><b>Read aloud</b><small>อ่านคำตอบนี้ออกเสียง กดซ้ำเพื่อหยุด</small></span></button>` : ''}${m.id ? `<button data-report="${i}">${ic('alert')}<span><b>Report</b><small>แจ้งทีมงานว่าคำตอบนี้มีปัญหา</small></span></button>` : ''}</div></details>`}${tokHTML(m)}</div>`}</div>`;
@@ -1755,6 +1743,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
       if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
       if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.forgot) (ai.forgot ||= []).push(d.forgot); // เรื่องที่ AI เพิ่งลืม: มีให้กดเอากลับเฉพาะหน้าที่เปิดอยู่
       if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
       if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
@@ -2291,9 +2280,9 @@ const DL_RE = /\[\[dl:([^|\]\n]{1,120})\|([A-Za-z0-9+/=]+)\]\]/g, PY_RE = /\[\[p
 const unb64t = b => { try { return new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0))); } catch { return ''; } };
 function parseTools(content) {
   const files = [], py = [];
-  const mems = [], approves = [], arts = [];
-  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(BG_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, (_, id, t) => { mems.push({ id, t }); return ''; }).replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
-  return { text, files, py, mems, approves, arts };
+  const approves = [], arts = [];
+  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(BG_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, '').replace(MEM_DEL, '').replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
+  return { text, files, py, approves, arts };
 }
 function toolCards(m, i, files, py, asks = []) {
   if (!files.length && !py.length && !m.pyOut && !asks.length) return '';
@@ -2467,7 +2456,27 @@ document.addEventListener('click', async e => {
     const p = send(); [t.value, chat.files, chat.images] = keep; drawThumbs(); await p;
   } catch (x) { toast(x.message, 'bad'); APPR.delete(id); renderAll(); }
 });
-// ---------- ความจำที่บันทึกอัตโนมัติ [[mem:id|ข้อความ]]: แสดง "จำแล้ว" + ปุ่มยกเลิก ----------
+// ---------- ความจำข้ามแชตใต้คำตอบ (Chat และ Code): จำแล้ว ลืมแล้ว หรือเสนอให้จำ · สถานะล่าสุดและปุ่มอยู่ใน memory.js ----------
+const MEM_MARK = /\[\[mem:(\d+)\|([^\]\n]{1,300})\]\]/g, MEM_DEL = /\[\[memdel:(\d+)\]\]/g;
+const MEM_LOOK = { saved: ['จำแล้ว: ', 'Remembered: ', 'undo', 'ยกเลิก', 'Undo'], old: ['แก้ภายหลังแล้ว: ', 'Changed later: '], off: ['ไม่ได้จำแล้ว: ', 'No longer remembered: '], back: ['ย้อนเป็น: ', 'Back to: '], gone: ['ลืมแล้ว: ', 'Forgotten: ', 'back', 'เอากลับ', 'Bring back'], ask: ['ให้จำเรื่องนี้ไหม: ', 'Remember this? ', 'save', 'จำไว้', 'Remember'] };
+function memBody(look, t) {
+  const [th, en, act, bth, ben] = MEM_LOOK[look];
+  return `${ic('bulb', 'sm')}<button type="button" class="mem-t" data-notr><span>${t ? L4(th, en) + esc(t) : L4('ลบเรื่องนี้ออกจากความจำแล้ว', 'Removed from memory')}</span></button>${act && t ? `<button type="button" class="mem-do" data-mdo="${act}">${L4(bth, ben)}</button>` : ''}`;
+}
+const memNote = (mn, id, t, kind) => `<div class="mem-note" data-mn="${mn}" data-look="${mn}" data-id="${id}" data-now="${id}" data-t="${esc(t)}" data-kind="${esc(kind || '')}">${memBody(mn, t)}</div>`;
+function memNotes(m) {
+  const c = String(m.content || ''); if (!/\[\[mem|```remember/.test(c)) return '';
+  const l = [...[...c.matchAll(MEM_MARK)].map(([, id, t]) => memNote('saved', id, t)), ...[...c.matchAll(MEM_DEL)].map(([, id]) => { const f = m.forgot?.find(x => x.id === +id); return memNote('gone', id, f?.text || '', f?.kind); }),
+    ...[...c.matchAll(MEM_ASK)].map(([, id, t]) => memNote('ask', id, t.replace(/\s+/g, ' ').trim().slice(0, 300)))];
+  return l.length ? `<div class="mem-notes" aria-live="polite">${l.join('')}</div>` : '';
+}
+/** ระหว่าง AI พิมพ์: โน้ตขึ้นใต้ข้อความทันทีที่จำ */
+function memLive(el, m) {
+  const h = memNotes(m), n = h.split('data-mn=').length - 1; if (!n || +el.dataset.mem === n) return; el.dataset.mem = n;
+  el.querySelector(':scope > .mem-notes')?.remove(); (el.querySelector(':scope > .bgw-chips') || el.querySelector(':scope > .b')).insertAdjacentHTML('afterend', h); memCheck();
+}
+const memCheck = () => { if (document.querySelector('.mem-note')) memJs().then(M => M.paint()).catch(() => {}); };
+document.addEventListener('click', e => { const b = e.target.closest?.('.mem-note button'); if (b) memJs().then(M => b.dataset.mdo ? M.act(b) : M.open()).catch(x => toast(x.message, 'bad')); });
 const ART_RE = /\[\[art:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g;
 // ---------- Artifact: เปิดในแผงข้าง (คอม) / เต็มจอ (มือถือ) · เวอร์ชัน · แชร์ลิงก์ ----------
 async function openArtifact(id, v) {
@@ -2503,11 +2512,6 @@ function artShare() {
   });
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-art]'); if (b) openArtifact(+b.dataset.art); });
-const MEM_MARK = /\[\[mem:(\d+)\|([^\]\n]{1,300})\]\]/g;
-document.addEventListener('click', async e => {
-  const b = e.target.closest?.('[data-unmem]'); if (!b) return;
-  try { await api('/memories/' + b.dataset.unmem, { method: 'DELETE' }); b.closest('.mem-saved').innerHTML = `${ic('x', 'sm')}<span>ยกเลิกความจำนี้แล้ว</span>`; toast('ลบความจำแล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); }
-});
 // ---------- ไฟล์ในบัญชี (แบบ Kyber Harness): Excel/Word ที่ AI สร้างหรือแก้ เปิดข้างแชตและอัปเดตสดทุกครั้งที่ AI แก้ [[uf:id|ver|ชื่อ]] ----------
 ICONS.sheet ||= '';
 const UF_RE = /\[\[uf:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g;
