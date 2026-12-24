@@ -1,6 +1,6 @@
 import { schemaOnce, limited, err, json, rand, esc } from './core.js';
 import { clean, DEX_MAX, ROLES } from './dex.js';
-import { configOf, modelOf } from './dexcreative.js';
+import { brainOf, configOf, modelOf } from './dexcreative.js';
 import { bounded } from './dexassets.js';
 import { dexSettings } from './ai.js';
 
@@ -59,6 +59,7 @@ export async function teamApi(req, env, uid, path, allowed) {
   if (!Array.isArray(ids) || !ids.length || ids.length > DEX_MAX || !ids.every(Number.isSafeInteger)) return err('Select at least one Dex.');
   const rows = (await db.prepare(`SELECT * FROM dexes WHERE user_id=? AND id IN (${ids.map(() => '?')}) ORDER BY id`).bind(uid, ...ids).all()).results;
   if (rows.length !== ids.length) return err('Check your selection.', 404);
+  for (const d of rows) d.model = await brainOf(env, d.model);
   const targets = rows.flatMap(d => {
     if (!d.watch) return [];
     if (/^https?:\/\//i.test(d.watch) && URL.canParse(d.watch)) return [new URL(d.watch).hostname];
@@ -113,7 +114,7 @@ export async function teamPage(env, token) {
   let body = '<p>Ask the owner for a new link.</p><a href="/dex">Open OpenDex</a>';
   if (row) {
     const team = JSON.parse(row.snapshot), ids = team.map(d => +d.model || 0);
-    const models = (await env.DB.prepare(`SELECT id,name FROM models WHERE id IN (${ids.map(() => '?')})`).bind(...ids).all()).results;
+    const models = (await env.DB.prepare(`SELECT id,CASE WHEN provider IN ('image','embedding') THEN 'Auto' ELSE name END name FROM models WHERE id IN (${ids.map(() => '?')})`).bind(...ids).all()).results;
     body = team.map(d => `<article class="card"><div class="row"><span class="mark" data-face="${esc(d.glyph)}" data-tone="${esc(d.color)}"></span><b>${esc(d.name)}</b></div>
       <p>${esc(d.goal)}</p><small>${esc(models.find(m => m.id === +d.model)?.name || (d.model === 'auto' ? 'Auto' : 'Unavailable model'))} · Effort ${esc(d.extra.effort || 'default')} · Helpers ${d.extra.subagents}</small></article>`).join('')
       + '<p>Copies start paused. Review their instructions and add your own watch targets before resuming.</p><button class="primary">Copy this team</button><p role="alert"></p>';

@@ -6,12 +6,12 @@ import { ensureRules, pendingCalls, expireRules, manualRequest, claimManual, man
 // โมเดลวิ่งผ่าน chat() เดิม จึงผ่านแพลน/ลิมิต/การนับการใช้เหมือนพิมพ์เอง · เครื่องมือที่แก้หรือส่งข้อมูลหยุดรออนุมัติที่เซิร์ฟเวอร์เสมอ (dex: 1)
 import { BKK, err, isUncen, json, limited, planOf, usageStatus, schemaOnce, wakeRun } from './core.js';
 import { asWork, CHAPTERS_ONCE, isWriter, opening, sourceOf, storyApi, storyOf, takes, unwrite, workOf, workText, WRITE_PROMPT, writeRun } from './dexwrite.js';
-import { compileSaved, configOf, ensureCreative, studioApi, commit } from './dexcreative.js';
+import { brainOf, compileSaved, configOf, ensureCreative, studioApi, commit } from './dexcreative.js';
 import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
-import { stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive, unbroken } from './dexlive.js';
+import { clearLive, stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
@@ -63,7 +63,7 @@ export const ROLES = {
   inbox: 'reads email and connected apps and drafts replies',
   release: 'writes release notes and announcements',
   research: 'searches the web and reads sources',
-  design: 'makes images and visual assets',
+  design: 'designs pages and visuals, and makes the images they need (one image per step)',
   writer: 'writes stories chapter by chapter and remembers the people and the plot',
   translator: 'translates and rewrites long texts; when a step comes before it, it works on the full result of that step',
   character: 'plays a character the user talks with',
@@ -189,7 +189,14 @@ Use "cards":[] when nothing new needs the user. Report only what you verified in
 
 // ข้อความ error ของแชตเป็นไทย แต่หน้า Dex เป็นอังกฤษ: แปลข้อความที่พบบ่อย
 const EN_ERR = [[/^ตอนนี้มีคนใช้โมเดลนี้เยอะ/, 'This model is busy right now. Try again in a few seconds or pick another model.'], [/^โมเดลตอบไม่ได้ตอนนี้/, 'The model could not answer right now. Try again.'], [/^ผู้ให้บริการไม่สร้างรูปนี้ให้/, 'The provider would not make this image (often a famous character, brand or person). Describe your own style without naming them.'], [/^ผู้ให้บริการไม่ตอบคำขอนี้/, 'The provider declined this request because of its content filter. Rephrase it or pick another model.'], [/ใช้ไม่ได้ชั่วคราว \(ระบบผู้ให้บริการขัดข้อง\)/, 'This model is temporarily unavailable at the provider. Pick another model.'], [/^โมเดลส่งคำตอบว่าง/, 'The model sent an empty reply, often because of the provider filter. Rephrase it or pick another model.']];
-export function enErr(e) { const t = String(e || ''); const hit = EN_ERR.find(([re]) => re.test(t)); return hit ? hit[1] : t; }
+// ข้อความดิบจากผู้ให้บริการ (บัญชีแอดมินเห็นแบบนี้ เช่น "แอดมิน: upstream 524: {}"): บอกเป็นประโยค คงรหัสไว้ให้ไล่ต่อได้
+const UP_ERR = (code, rest) => /^(408|504|524)$/.test(code) ? `The provider took too long to answer (${code}). Try again.` : /^(429|529)$/.test(code) ? `This model is busy right now (${code}). Try again in a few seconds or pick another model.` : code === '402' ? 'The provider account is out of credit (402). Pick another model.'
+  : code[0] === '5' ? `The provider had a problem (${code}). Try again.` : `The provider refused the request (${code})${/[a-z]{3}/i.test(rest) ? ': ' + rest.trim() : '.'}`;
+export function enErr(e) {
+  const t = String(e || ''), hit = EN_ERR.find(([re]) => re.test(t)); if (hit) return hit[1];
+  const slow = t.match(/โมเดลไม่ตอบภายใน (\d+) วินาที/), up = t.match(/^(?:ผู้ให้บริการคนเยอะ.*?· )?แอดมิน: (?:upstream (\d{3}): ?)?([\s\S]*)$/);
+  return slow ? `The model did not answer within ${slow[1]} seconds. Try again.` : up ? up[1] ? UP_ERR(up[1], up[2]) : up[2] : t;
+}
 const MARKS = /\[\[(?:approve|art|dexact|dexinput|dl|file|mem|py|pyfile|uf|vid|zipref):[^\]\n]*\]\]/g; // เครื่องหมายของระบบเท่านั้น: วงเล็บคู่ในโค้ด เมทริกซ์ และลิงก์วิกิเป็นเนื้อหา
 export function parseReply(text) {
   const t = String(text || ''), m = t.match(/```[ \t]*dex\b\s*([\s\S]*?)(?:```|$)/i); // หัวบล็อกมีช่องว่าง ตัวใหญ่ หรือลืมปิด: ยังอ่านได้ เพราะ workText ตัดออกจากข้อความแล้ว
@@ -221,7 +228,8 @@ export async function askModel(env, d, u, extra, draft = null) {
   const pending = [], ref = crypto.randomUUID(), ctx = { ref, waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})) }, t0 = Date.now();
   if (!draft) ctx.dexPolicy = extra.dexPolicy;
   if (compiled) { ctx.studio = { ...compiled.studio, draft: !!draft }; delete ctx.studio.turn; } // turn ส่งเป็นข้อความอยู่แล้ว ไม่ต้องไปซ้ำในงานของ Durable Object
-  let status = 'ok', text = '', model = d.model === 'auto' ? 'auto' : +d.model;
+  const brain = await brainOf(env, d.model);
+  let status = 'ok', text = '', model = brain === 'auto' ? 'auto' : +brain;
   for (let attempt = 0; attempt < (draft ? 1 : 2); attempt++) {
   if (attempt) { // Auto เลือกโมเดลที่ล่ม/คนเยอะ: ลองอีกครั้งด้วยตัวประหยัดที่แอดมินตั้ง (ไม่เก็บค่าที่ผู้ใช้เลือกเอง)
     const cheap = +(await getSetting(env, 'auto_cheap_model').catch(() => 0)), used = cid ? (await env.DB.prepare("SELECT model_id FROM messages WHERE chat_id=? AND role='user' ORDER BY id DESC LIMIT 1").bind(cid).first().catch(() => null))?.model_id : 0;
@@ -569,7 +577,11 @@ export async function drain(env, uid, { max = DRAIN_MAX, talk = false, until = 0
     // ขั้นในแผนทำตามลำดับ: ขั้นก่อนหน้ายังไม่จบ (รออนุมัติ รอเครื่อง หรือรองบวันใหม่) ขั้นถัดไปยังไม่เริ่ม · งานที่พักเพราะเต็มงบวันนี้ข้ามไปจนถึงเวลา
     const t = await env.DB.prepare(`UPDATE dex_items SET status='working', started_at=?1, hold_until=NULL WHERE id=(SELECT q.id FROM dex_items q WHERE ${READY(talk)} ORDER BY q.id LIMIT 1) AND status='queued' RETURNING *`).bind(Date.now(), uid).first();
     if (!t) break;
-    await runTask(env, t, u, until).catch(async e => { await env.DB.prepare("UPDATE dex_items SET status='failed', report=?, done_at=? WHERE id=?").bind(clip(e.message, 300), Date.now(), t.id).run(); });
+    await runTask(env, t, u, until).catch(async e => {
+      await env.DB.prepare("UPDATE dex_items SET status='failed', report=?, done_at=? WHERE id=?").bind(clip(e.message, 300), Date.now(), t.id).run();
+      await say(env, uid, t.thread || t.dex_id, t.dex_id, 'note', 'This run failed: ' + clip(e.message, 300), { task_id: t.id }).catch(() => {});
+    });
+    if (t.job_id) await advance(env, t.job_id, u); // ทุกทางที่ขั้นจบ รวม Dex ที่พักหรือถูกลบ (เดิมงานค้าง "กำลังทำ" ตลอดเมื่อขั้นสุดท้ายจบแบบนั้น)
   }
   return n;
 }
@@ -616,7 +628,6 @@ async function runTask(env, t, u, until = 0) {
   if (!job && !r.job && !r.handoff && !r.held && d.role !== 'character') await notify(env, u.id, r.status === 'ok' ? 'finished' : 'failed', { dexId: thread, taskId: t.id, title: d.name + (r.status === 'ok' ? ' finished' : ' failed'), body: r.error || (await quietDex(env, d) ? QUIET : r.work ? `${r.work.title}: ${r.work.summary}` : opening(r.summary, 200) || t.title) });
   if (!summary && !isWriter(d) && autoRetro(d)) await runRetro(env, u, t.id).catch(e => console.log('dex retro', e.message)); // Studio เปิด "ทบทวนทุกงาน": เสนอกฎใหม่หลังจบงาน (เงินนับเข้างบของ Dex)
   if (r.held && job) return stepSettle(env, t.id, u.id); // ตัดสินไปก่อนสถานะเป็น waiting = ปิดขั้นเลย
-  if (job) await advance(env, job.id, u);
 }
 async function capStop(env, job, t, stop) {
   if (!(await env.DB.prepare("UPDATE dex_jobs SET status='stopped', note='cap' WHERE id=? AND status='running' RETURNING id").bind(job.id).first())) return stop('The job was stopped.'); // ผู้ใช้กดหยุดก่อนพอดี
@@ -630,13 +641,19 @@ async function capStop(env, job, t, stop) {
 async function advance(env, jid, u) {
   const DB = env.DB, job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=?').bind(jid).first(); if (!job || job.status !== 'running') return;
   if (await DB.prepare("SELECT 1 FROM dex_items WHERE job_id=? AND kind='task' AND status IN ('queued','working','planned','waiting')").bind(jid).first()) return;
-  const sum = await DB.prepare("SELECT status FROM dex_items WHERE job_id=? AND key='summary'").bind(jid).first();
-  if (job.lead_id && !sum && await DB.prepare("SELECT 1 FROM dexes WHERE id=? AND active=1").bind(job.lead_id).first()) {
-    await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,key,title,text,status,job_id,from_dex,thread,created_at) VALUES (?,?,'task','summary',?,?,'queued',?,?,?,?)").bind(job.lead_id, u.id, 'Summarise the results', 'Every step of the job is finished. Summarise for the user what the team did and what is waiting for them, in 3 to 5 sentences. Do not plan again.', jid, job.lead_id, job.thread, Date.now()).run();
+  const sum = await DB.prepare("SELECT id, done_at FROM dex_items WHERE job_id=? AND key='summary'").bind(jid).first(), lead = job.lead_id && await DB.prepare("SELECT 1 FROM dexes WHERE id=? AND active=1").bind(job.lead_id).first();
+  if (lead && !sum) {
+    await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,key,title,text,status,job_id,from_dex,thread,created_at) SELECT ?1,?2,'task','summary',?3,?4,'queued',?5,?1,?6,?7 WHERE NOT EXISTS (SELECT 1 FROM dex_items WHERE job_id=?5 AND key='summary')").bind(job.lead_id, u.id, 'Summarise the results', 'Every step of the job is finished. Summarise for the user what the team did and what is waiting for them, in 3 to 5 sentences. Do not plan again.', jid, job.thread, Date.now()).run();
+    return;
+  }
+  // มีขั้นที่ทำใหม่สำเร็จหลังสรุปครั้งก่อน: Lead สรุปใหม่ (ทำใหม่แล้วยังไม่สำเร็จ = ไม่สรุปซ้ำ ไม่เสียค่าโมเดล)
+  if (lead && sum && await DB.prepare("SELECT 1 FROM dex_items WHERE job_id=? AND kind='task' AND status='done' AND id<>? AND done_at>? LIMIT 1").bind(jid, sum.id, sum.done_at || 0).first()) {
+    await bookSpent(env, 'id=?', sum.id);
+    await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE id=? AND status NOT IN ('queued','working')").bind(sum.id).run();
     return;
   }
   if (!await DB.prepare("UPDATE dex_jobs SET status='done', done_at=? WHERE id=? AND status='running' RETURNING id").bind(Date.now(), jid).first()) return;
-  await emit(env, u.id, job.lead_id || (await DB.prepare('SELECT dex_id FROM dex_items WHERE job_id=? ORDER BY id LIMIT 1').bind(jid).first())?.dex_id || 0, 'job.done', { jobId: jid }, String(jid));
+  await emit(env, u.id, job.lead_id || (await DB.prepare('SELECT dex_id FROM dex_items WHERE job_id=? ORDER BY id LIMIT 1').bind(jid).first())?.dex_id || 0, 'job.done', { jobId: jid }, jid + (job.done_at ? ':' + job.done_at : '')); // ทำขั้นที่ล้มใหม่แล้วจบอีกครั้ง = เหตุการณ์ใหม่ (done_at เดิมยังอยู่)
   const s = await DB.prepare("SELECT id,dex_id,report,status FROM dex_items WHERE job_id=? AND kind='task' AND status IN ('done','failed') ORDER BY status='failed' DESC, key='summary' DESC, id DESC LIMIT 1").bind(jid).first();
   const failed = s?.status === 'failed'; let quiet = false;
   for (const d of (await DB.prepare('SELECT DISTINCT d.role, d.model FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.job_id=?').bind(jid).all()).results) quiet ||= await quietDex(env, d);
@@ -647,6 +664,8 @@ async function advance(env, jid, u) {
 export async function recoverTasks(env, now = Date.now(), userOk = null) {
   await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
   const ok = userOk || (async uid => { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); return u && await dexAllowed(env, u, await planOf(env, u)) ? u : null; });
+  // งานทีมที่ไม่เหลือขั้นให้ทำแล้วแต่ยังไม่ปิด (ตัวรันหายก่อนปิด หรือ Dex ของขั้นสุดท้ายถูกลบ): เดินต่อให้จบ · เฉพาะที่เพิ่งจบใน 2 ชม. งานเก่าไม่เรียก Lead มาสรุปย้อนหลัง
+  for (const j of (await env.DB.prepare("SELECT j.id, j.user_id FROM dex_jobs j WHERE j.status='running' AND j.created_at<?1 AND NOT EXISTS (SELECT 1 FROM dex_items i WHERE i.job_id=j.id AND i.kind='task' AND (i.status IN ('queued','working','planned','waiting') OR i.done_at>?1)) AND EXISTS (SELECT 1 FROM dex_items e WHERE e.job_id=j.id AND e.done_at>?2) LIMIT 20").bind(now - 10 * 60e3, now - 2 * 3600e3).all()).results) if (await ok(j.user_id)) { await advance(env, j.id, { id: j.user_id }); await kick(env, j.user_id).catch(() => {}); }
   for (const r of (await env.DB.prepare(`SELECT DISTINCT q.user_id FROM dex_items q WHERE q.kind='task' AND q.status='queued' AND q.created_at<? AND COALESCE(q.hold_until,0)<=? AND ${FIRST_STEP} LIMIT 20`).bind(now - 10 * 60e3, now).all()).results) if (await ok(r.user_id)) await kick(env, r.user_id).catch(() => {}); // คิวปกติหยิบงานของตัวละครที่ค้างด้วย
 }
 // Dex ไหนทำงานเองตามรอบ: ตั้งไว้ใน Studio ("Check on its own") = ตามนั้น · ไม่ได้ตั้ง: ตัวเฝ้าเว็บ/GitHub ทำเอง ส่วน Dex แบบแอปทำเองเฉพาะตัวที่มีเรื่องให้เฝ้า (Inbox, Release หรือกรอก Focus) และเชื่อมแอปไว้แล้ว
@@ -824,7 +843,7 @@ async function startRun(env, u, d, run, announce = true) {
   }
   if (run.place === 'cloud') {
     const { cloudApi } = await import('./cloud.js');
-    const r = await cloudApi(new Request('https://internal/api/cloud-agent', { method: 'POST', body: JSON.stringify({ project_id: run.project_id, prompt: `[OpenDex · ${d.name}] ${run.task}\n\nThe user is not watching and may not be technical. End your final reply with one line that starts with "Summary:" and says in one or two plain sentences what you changed and whether it works.`, model_id: +d.model || undefined }) }), env, u, '/api/cloud-agent', 'POST');
+    const r = await cloudApi(new Request('https://internal/api/cloud-agent', { method: 'POST', body: JSON.stringify({ project_id: run.project_id, prompt: `[OpenDex · ${d.name}] ${run.task}\n\nThe user is not watching and may not be technical. End your final reply with one line that starts with "Summary:" and says in one or two plain sentences what you changed and whether it works.`, model_id: +await brainOf(env, d.model) || undefined }) }), env, u, '/api/cloud-agent', 'POST');
     const x = await r.json().catch(() => ({}));
     if (!r.ok) return { error: x.error || 'Kyber Cloud did not start', status: r.status };
     await env.DB.prepare("UPDATE dex_runs SET status='running', cloud_job=?, started_at=? WHERE id=?").bind(x.id, Date.now(), run.id).run();
@@ -846,7 +865,7 @@ export async function dexV1(req, env, k, path, out, fail) {
     if (!b.ready) return out({ run: null });
     const r = await DB.prepare("UPDATE dex_runs SET status='running', started_at=? WHERE id=(SELECT id FROM dex_runs WHERE user_id=? AND place='desktop' AND status='queued' ORDER BY id LIMIT 1) AND status='queued' RETURNING *").bind(now, k.id).first();
     if (!r) return out({ run: null });
-    const d = await DB.prepare('SELECT name, model FROM dexes WHERE id=?').bind(r.dex_id).first(), m = +d?.model ? await DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(+d.model).first() : null;
+    const d = await DB.prepare('SELECT name, model FROM dexes WHERE id=?').bind(r.dex_id).first(), brain = +await brainOf(env, d?.model), m = brain ? await DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(brain).first() : null;
     return out({ run: { id: r.id, task: r.task, dex: d?.name || 'Dex', model: m ? (await import('./api.js')).slug(m) : null } });
   }
   if (path === '/v1/dex/done') {
@@ -876,8 +895,8 @@ export function clean(b, old = {}) {
   return { computer, name, goal, role, kind, watch, budget, every, hour: hour >= 0 && hour <= 23 ? hour : 8, glyph: GLYPHS.includes(v.glyph) ? v.glyph : 'robot', color: COLORS.includes(v.color) ? v.color : COLORS[0], model: v.model === 'auto' || !(+v.model > 0) ? 'auto' : String(+v.model), alone: JSON.stringify(alone) };
 }
 const view = async (env, d, waiting, working) => {
-  const cfg = configOf(d), spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
-  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, self: cfg.scheduled, hour: d.hour, model: d.model, effort: cfg.effort || '', active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
+  const cfg = configOf(d), model = d.draws === undefined ? await brainOf(env, d.model) : d.draws ? 'auto' : d.model, spent = await spentToday(env, d.id, d.user_id), busy = (d.busy && Date.now() - d.busy < DEX_STALE) || working.has(d.id);
+  return { id: d.id, name: d.name, role: d.role || 'custom', glyph: d.glyph, color: d.color, goal: d.goal, kind: d.kind, release: d.kind === 'watch' && watchConfig(d)?.type === 'release', watch: d.watch, budget: d.budget, every: d.every, self: cfg.scheduled, hour: d.hour, model, effort: cfg.effort || '', active: d.active, chat_id: d.chat_id, last_run: d.last_run, alone: parseAlone(d), computer: parseMc(d.computer), spent: Math.round(spent * 1e4) / 1e4,
     status: !d.active ? 'Paused' : spent >= d.budget ? 'Over budget' : busy ? 'Working' : waiting.has(d.id) ? 'Waiting for you' : d.last_note === 'failed' ? 'Run failed' : d.kind === 'url' ? 'Watching' : ['lead', 'research', 'design', 'custom'].includes(d.role || 'custom') || isWriter(d) ? 'Ready' : 'Watching' };
 };
 const cardOut = i => ({ id: i.id, dex_id: i.dex_id, sev: i.sev, title: i.title, body: i.body, next: i.next, report: i.report, status: i.status, approval_id: i.approval_id, cost: i.cost, at: i.created_at, done_at: i.done_at });
@@ -982,6 +1001,22 @@ async function uncenModels(env, plan) {
   const ok = new Set((await env.DB.prepare(`SELECT id FROM models WHERE id IN (?,?) AND active=1 AND id IN (SELECT model_id FROM plan_models WHERE plan_id IN (${ids.map(() => '?')}))`).bind(...want, ...ids).all().catch(() => ({ results: [] }))).results.map(r => r.id)), [long, talk] = want.map(id => ok.has(id) ? id : null);
   return { uncen_model: long ?? talk, uncen_talk: talk ?? long };
 }
+// ทำขั้นที่ล้มของงานทีมใหม่: ขั้นเดียว (one) หรือทุกขั้นที่ยังไม่ได้ผล · ขั้นที่เสร็จแล้วไม่ทำซ้ำ · งานที่ผู้ใช้กดหยุดเอง = ทำส่วนที่เหลือต่อ · ครบแล้ว Lead สรุปใหม่ (advance)
+const UNDONE = "(i.status='failed' OR (i.status='stopped' AND (i.report IS NULL OR i.report IN ('Paused.','The job was stopped.'))))";
+async function redoSteps(env, u, job, one = null) {
+  const DB = env.DB, cap = job.status === 'stopped' && job.note === 'cap';
+  if (cap || job.status === 'planned') return err(cap ? 'งานนี้หยุดที่เพดาน เพิ่มเพดานก่อน' : 'งานนี้ยังไม่เริ่ม', 409);
+  if (one && job.status === 'stopped') return err('งานนี้หยุดอยู่ กดทำงานนี้ต่อที่แผนก่อน', 409);
+  const steps = (await DB.prepare(`SELECT i.id, d.active FROM dex_items i JOIN dexes d ON d.id=i.dex_id AND d.user_id=i.user_id WHERE i.job_id=?1 AND i.user_id=?2 AND i.kind='task' AND ${one ? "i.id=?3 AND i.status IN ('failed','stopped')" : UNDONE} ORDER BY i.id`).bind(job.id, u.id, ...(one ? [one.id] : [])).all()).results;
+  const ids = steps.filter(s => s.active).map(s => +s.id);
+  if (!ids.length) return err(steps.length ? 'Dex ตัวนี้หยุดอยู่ กด Resume ก่อน' : 'ไม่มีขั้นที่ต้องทำใหม่', 409);
+  if (await limited(env, 'dexrun:' + u.id, 20, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
+  const at = `id IN (${ids})`;
+  await bookSpent(env, at); await clearLive(env, ids);
+  await DB.batch([DB.prepare("UPDATE dex_jobs SET status='running', note=NULL WHERE id=?").bind(job.id), DB.prepare(`UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE ${at} AND status IN ('failed','stopped')`)]);
+  await say(env, u.id, job.thread, 0, 'text', one ? 'Try this step again: ' + short(one.title, 120) : job.status === 'stopped' ? 'Continue this job.' : 'Try the failed steps again.');
+  return null;
+}
 const HELLO = { lead: () => 'Hi. Give me a bigger request and I will plan it with the team.', character: () => "I'm ready. Say something and I'll answer in character.",
   writer: d => `Hi. I'm ${d.name}. Tell me the idea, the people and the tone. I write one chapter at a time and keep notes on the story, which you can read and change.`,
   translator: d => `Hi. I'm ${d.name}. Paste a text or attach a file, up to 160,000 characters, and say what to do with it. I return the whole text and keep your names and terms the same.` };
@@ -997,7 +1032,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     // อ่านพร้อมกันทีเดียว: เดิมรอทีละคำสั่ง ~20 รอบ หน้า /dex ค้างที่โครงโหลด
     const approvals = await approvalsOf(env, u); mark(); const jobs = await jobsOf(env, u.id, full); mark(); // ต้องตามลำดับ: การอนุมัติที่ตัดสินแล้วเดินงานต่อก่อนอ่านสถานะงาน
     const [rows, items, tasks, log, conns, sites, us, week, github, uncen] = await Promise.all([
-      DB.prepare('SELECT * FROM dexes WHERE user_id=? ORDER BY id').bind(u.id).all().then(r => r.results),
+      DB.prepare("SELECT d.*, EXISTS (SELECT 1 FROM models m WHERE m.id=d.model AND m.provider IN ('image','embedding')) draws FROM dexes d WHERE d.user_id=? ORDER BY d.id").bind(u.id).all().then(r => r.results), // draws = ตั้งโมเดลรูปไว้ (brainOf): หน้าเว็บแสดงเป็น Auto ตามที่ใช้จริง
       (async () => (await DB.prepare("SELECT * FROM dex_items WHERE user_id=? AND kind='card' AND approval_id IS NULL AND COALESCE(key,'') NOT LIKE 'publish:%' AND COALESCE(key,'') NOT LIKE 'act:%' AND (status IN ('new','working','failed') OR done_at>?) ORDER BY id DESC LIMIT 60").bind(u.id, now - 864e5).all()).results)(),
       (async () => (await DB.prepare(`SELECT ${light(full)} FROM dex_items WHERE user_id=?1 AND kind='task' AND (status IN ('queued','working','planned','waiting','stopped') OR done_at>?2) AND NOT (status='done' AND dex_id IN (SELECT id FROM dexes WHERE user_id=?1 AND role='character')) ORDER BY id DESC LIMIT 60`).bind(u.id, now - 3 * 864e5).all()).results.map(taskOut))(),
       (async () => (await DB.prepare("SELECT dex_id, title, created_at at FROM dex_items WHERE user_id=? AND kind='log' AND created_at>? ORDER BY id DESC LIMIT 40").bind(u.id, now - 12 * 3600e3).all()).results)(),
@@ -1083,6 +1118,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     let v, custom = ''; try { const b = await req.json(), blocked = secretGate(b?.goal, b?.name, b?.custom); if (blocked) return blocked; v = clean(b); if (isWriter(v) && typeof b.custom === 'string') custom = b.custom.trim(); } catch (e) { return err(e.message); }
     if (custom.length > 8000) return err('The brief can be up to 8,000 characters. Attach longer notes as a file in the first message.');
     if (v.computer && !await projectOk(env, u, v.computer)) return err('ไม่พบโปรเจกต์', 404);
+    v.model = await brainOf(env, v.model);
     if ((await DB.prepare('SELECT COUNT(*) n FROM dexes WHERE user_id=?').bind(u.id).first()).n >= DEX_MAX) return err(`You can have up to ${DEX_MAX} Dexes`, 403);
     const row = await DB.prepare('INSERT INTO dexes (user_id,name,role,glyph,color,goal,kind,watch,alone,budget,model,hour,every,computer,created_at,extra_json) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM dexes WHERE user_id=?)<? RETURNING *').bind(u.id, v.name, v.role, v.glyph, v.color, v.goal, v.kind, v.watch, v.alone, v.budget, v.model, v.hour, v.every, v.computer, now, custom ? JSON.stringify({ custom }) : '{}', u.id, DEX_MAX).first();
     if (!row) return err('Dex limit', 403);
@@ -1092,7 +1128,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     return json({ id: row.id });
   }
   m = path.match(/^\/api\/dex\/job\/(\d+)$/);
-  if (m && M === 'POST') { // แผนของ Lead: start / stop / raise (เพิ่มเพดาน)
+  if (m && M === 'POST') { // แผนของ Lead: start / stop / raise (เพิ่มเพดาน) / retry (ทำขั้นที่ล้มใหม่)
     const job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!job) return err('ไม่พบงาน', 404);
     const b = await req.json().catch(() => ({}));
     if (Array.isArray(b.steps)) for (const step of b.steps) { const blocked = secretGate(step?.task); if (blocked) return blocked; }
@@ -1108,6 +1144,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
       await say(env, u.id, job.thread, 0, 'text', b.action === 'start' ? 'Start the plan.' : `Raise the cap to ฿${Math.max(cap, job.cap)} and continue.`);
       await kick(env, u.id); return json({ ok: true, job: (await jobsOf(env, u.id, full, job.id))[0] });
     }
+    if (b.action === 'retry') { const no = await redoSteps(env, u, job); if (no) return no; await kick(env, u.id); return json({ ok: true, job: (await jobsOf(env, u.id, full, job.id))[0] }); }
     if (b.action === 'edit') { // แก้แผนก่อนเริ่ม (หรือตอนหยุดที่เพดาน): ลบ/เพิ่ม/สลับขั้น เปลี่ยนคนทำ · แก้ได้เฉพาะขั้นที่ยังไม่ได้ทำ
       if (!(job.status === 'planned' || (job.status === 'stopped' && job.note === 'cap'))) return err('แก้แผนได้ก่อนเริ่มงาน หรือตอนงานหยุดที่เพดาน', 409);
       const team = (await teamOf(env, u.id, 0)).filter(t => t.active && t.role !== 'lead');
@@ -1167,8 +1204,9 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     if (b.action === 'dismiss') { await DB.prepare("UPDATE dex_items SET status=?, done_at=COALESCE(done_at,?), report=COALESCE(report,'Dismissed.') WHERE id=?").bind(i.kind === 'task' ? 'stopped' : 'done', now, i.id).run(); if (i.kind === 'card') await stepUpdate(env, i.step_id, u.id, false, `The user dismissed "${i.title}".`); else if (i.status === 'done') await unwrite(env, u.id, i); return json({ ok: true }); }
     if (!d) return err('ไม่พบ Dex', 404);
     if (b.action === 'retry') { // งานที่ล้มหรือหยุดไว้: ทำใหม่ (แปลเอกสารยาว = ต่อจากท่อนที่ค้าง)
-      if (i.kind !== 'task' || i.job_id || !['failed', 'stopped'].includes(i.status)) return err('รายการนี้ตัดสินไปแล้ว', 409);
+      if (i.kind !== 'task' || !['failed', 'stopped'].includes(i.status)) return err('รายการนี้ตัดสินไปแล้ว', 409);
       if (!d.active) return err('Dex ตัวนี้หยุดอยู่ กด Resume ก่อน', 409);
+      if (i.job_id) { const job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=? AND user_id=?').bind(i.job_id, u.id).first(); if (!job) return err('ไม่พบงาน', 404); return await redoSteps(env, u, job, i) || started(env, u, i.id); }
       const [, , key, max] = takes(d); if (await limited(env, key + u.id, max, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
       await bookSpent(env, 'id=?', i.id);
       await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE id=?").bind(i.id).run();

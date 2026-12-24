@@ -1,7 +1,7 @@
 // Sub-agent ของ OpenDex: Dex แตกงานที่แยกกันได้เป็นผู้ช่วยชั่วคราวสูงสุด 4 ตัว ทำพร้อมกัน แล้ว Dex รวมผลเป็นคำตอบเดียว
 // ผู้ช่วยใช้โมเดลและ effort เดียวกับ Dex · ค้นเว็บได้ แต่แก้หรือส่งอะไรไม่ได้ · ไม่บันทึกเป็นแชต · เงินนับรวมงบรายวันของ Dex และเพดานของ job
 import { chat } from './ai.js';
-import { compileSaved } from './dexcreative.js';
+import { brainOf, compileSaved } from './dexcreative.js';
 import { lanesStart, ticker, stage } from './dexlive.js';
 
 export const SUB_MAX = 4;
@@ -37,8 +37,8 @@ export function subEffort(d, fallback) {
 export const refCost = async (env, uid, since, ref) => (await env.DB.prepare('SELECT COALESCE(SUM(CASE WHEN units>0 THEN units ELSE COALESCE(charge,0) END),0) s FROM usage WHERE user_id=? AND created_at>=? AND ref=?').bind(uid, since, ref).first().catch(() => null))?.s || 0;
 // เรียกโมเดลแบบชั่วคราว (ไม่บันทึกแชต) แล้วอ่านสตรีม · onText = ข้อความที่ไหลเข้า (War Room)
 async function streamAsk(env, d, u, prompt, studio, onText = null, ref = null) {
-  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub: true, studio, ref };
-  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: prompt, model_id: d.model === 'auto' ? 'auto' : +d.model, effort: studio.effort || undefined, ephemeral: true, dex: 1 }) });
+  const pending = [], ctx = { waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})), sub: true, studio, ref }, brain = await brainOf(env, d.model);
+  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: prompt, model_id: brain === 'auto' ? 'auto' : +brain, effort: studio.effort || undefined, ephemeral: true, dex: 1 }) });
   let status = 'ok', text = '';
   try {
     const res = await chat(req, env, u, ctx);
