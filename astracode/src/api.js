@@ -6,6 +6,7 @@ import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, mem
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
 import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, priceOf, siteUrl } from './billing.js';
+import { readJson } from './bigbody.js';
 import { status } from './jobs.js';
 import { canReroute, guardOn, outOfCredit, RESERVED_RE } from './supply.js';
 import { book, runItems } from './bill.js';
@@ -22,6 +23,7 @@ const ASK_MAX = 20000; // รายละเอียดของคำขออ
 export const estInCost = (m, b) => { const n = histChars(b?.messages ?? b?.input ?? '') + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
 // ความยาวบทสนทนาแบบไม่นับข้อมูลรูป (base64): รูปหน้าจอ 1 รูป = 1-3 ล้านตัวอักษร แต่ใช้ ~1-2K token · นับรูปละ 8,000 ตัวอักษรแทน
+const isPic = v => typeof v === 'string' && v.length > 20000 && v.startsWith('data:image/');
 export const histChars = h => JSON.stringify(h, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(8000) : v; }).length;
 // รูปในผลเครื่องมือ (view_image ของ Codex · Read ของ Claude Code · MCP): chat completions รับรูปได้เฉพาะในข้อความ user
 // → ผลเครื่องมือเก็บเฉพาะตัวหนังสือ แล้วแนบรูปในข้อความ user ถัดจากผลเครื่องมือชุดนั้น · เดิมรูปกลายเป็น base64 หลายแสนตัวอักษร (Codex) หรือหายไป (Claude Code) โมเดลมองไม่เห็นและลูกค้าเสีย token
@@ -61,7 +63,7 @@ async function readBody(req, path) {
     b.images = await Promise.all(files.map(async x => { const a = new Uint8Array(await x.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return `data:${/^image\/(png|jpeg|webp)$/.test(x.type) ? x.type : 'image/png'};base64,${btoa(s)}`; }));
     if (b.n) b.n = +b.n; return b;
   }
-  return req.json().catch(() => null);
+  return readJson(req).catch(() => null);
 }
 export const CTX_GUARD = 480000, CTX_GUARD_ECO = 240000; // ตัวอักษร (~120K / ~60K token)
 // คำขอ context ใหญ่ (เช่น Claude Code 1M ที่ไม่ได้ /compact) กินลิมิตมากสุด: บอกลูกค้าใน usage.astra.tip
@@ -106,7 +108,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);
-    const read = () => readBody(req, path).then(x => { lg.body ??= Date.now() - lg.t0; return x; });
+    const read = () => (lg.parsed ? Promise.resolve(lg.parsed) : readBody(req, path)).then(x => { lg.body ??= Date.now() - lg.t0; return x; });
     const size = +req.headers.get('content-length'), early = isCall && size > 0 && size <= 4e6 ? read().catch(() => null) : null; // รับข้อมูลไปพร้อมกับอ่านฐานข้อมูล · ก้อนใหญ่หรือไม่บอกขนาดรอให้ key ผ่านก่อน (คนไม่มี key ส่งก้อนยักษ์มาให้อ่านไม่ได้)
     const P = await lg.pre || null, key = apiKey(req); // P = ทุกอย่างที่ต้องรู้ อ่านมาแล้วในรอบเดียว (prefetch.js) · null = อ่านทีละเรื่องข้างล่าง
     const later = p => P ? ctx.waitUntil(p) : p; // งานเขียนฐานข้อมูล: ลูกค้าไม่ต้องรอ · ปิด api2_fast = รอให้เขียนเสร็จก่อนแบบเดิม
@@ -342,7 +344,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       : x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length
         ? { role: 'assistant', content: text(x.content) || null, tool_calls: x.tool_calls, ...(typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000), ...(typeof x.reasoning_signature === 'string' && x.reasoning_signature && x.reasoning_content.length <= 60000 ? { reasoning_signature: x.reasoning_signature.slice(0, 20000) } : {}) } : {}) }
         : { role: x.role, content: normContent(x.content), ...(x.role === 'assistant' && typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000) } : {}) }).filter(x => x.role === 'tool' || (x.tool_calls?.length) || (Array.isArray(x.content) ? x.content.length : x.content));
-    if (await blockedText(env, hist.map(x => typeof x.content === 'string' ? x.content : JSON.stringify(x.content ?? '')).join('\n'), blockWords)) return fail('This request contains content that is not accepted.', 400, 'invalid_request_error');
+    if (await blockedText(env, () => hist.map(x => text(x.content)).join('\n'), blockWords)) return fail('This request contains content that is not accepted.', 400, 'invalid_request_error');
     if (extra.response_format && m.provider !== 'openai') { // Claude/Responses ไม่มี JSON mode แบบ chat/completions: สั่งผ่านคำสั่งระบบ
       const jsonHint = 'Respond with a single valid JSON value only: no prose, no code fences.' + (extra.response_format.json_schema?.schema ? ' It must match this JSON Schema: ' + JSON.stringify(extra.response_format.json_schema.schema).slice(0, 4000) : '');
       system += (system ? '\n\n' : '') + jsonHint; if (systemBlocks) systemBlocks.push({ type: 'text', text: jsonHint });
@@ -364,7 +366,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (histLen > 4e6) return fail('ข้อความยาวเกินไป', 413); // ~1M token: ทุกโมเดล context 1.05M (เดิม 800K ตัวอักษร = เครื่องมือแบบ Claude Code / OpenCode ชนเร็ว)
     // กันส่ง prompt ใหญ่ชุดเดิมซ้ำ: คำขอ ~100K+ token ที่ล้มเหลว (ตอบว่าง/พังกลางทาง) ต้นทางยังคิดค่า input เต็มทุกครั้ง · โปรแกรมลูกค้าบางตัว retry รัว (เคยเจอ 913K token × 4 ครั้งใน 37 วินาที)
     // ยอมให้ลองซ้ำได้ 1 ครั้ง · ส่งไปแล้วล้มครบ 2 ครั้งใน 10 นาที (นับรวม Self-Heal) = ครั้งถัดไปตอบ 400 ทันทีโดยไม่ส่งต่อ (400 = โปรแกรมส่วนใหญ่ไม่ retry ต่อ)
-    const bigFp = !isImg && !isEmb && histLen + system.length >= BIG_RETRY_CHARS ? 'bigfail:' + k.id + ':' + m.id + ':' + (await sha(system + '\n' + JSON.stringify(hist))).slice(0, 24) : null;
+    const bigFp = !isImg && !isEmb && histLen + system.length >= BIG_RETRY_CHARS ? 'bigfail:' + k.id + ':' + m.id + ':' + (await sha(system + '\n' + JSON.stringify(hist, (_, v) => isPic(v) ? v.length + v.slice(-64) : v))).slice(0, 24) : null;
     if (bigFp && (Q ? Q.big.get(bigFp) : (await env.DB.prepare('SELECT n FROM rate WHERE key=? AND reset>?').bind(bigFp, Date.now()).first())?.n) >= BIG_RETRY_MAX) return fail(`This exact large request (~${Math.round((histLen + system.length) / 3000)}K tokens) already failed ${BIG_RETRY_MAX} times in the last 10 minutes, so it was not sent again (each attempt is billed in full by the provider). Run /compact or start a new session, or switch model, then try again.`, 400, 'invalid_request_error');
     const healMax = bigFp ? 1 : HEAL_TRIES; // prompt ใหญ่: Self-Heal ลองซ้ำได้ครั้งเดียว (ทุกครั้งต้นทางคิด input เต็ม)
     const cacheTtl = (histLen + system.length) >= 80000 ? '1h' : null; // context ยาว (~25K+ token): ใช้ cache 1 ชม. กันหมดอายุตอนหยุดอ่านโค้ดเกิน 5 นาที (ถ้า upstream ไม่รองรับ ai.js ถอยกลับ 5 นาทีเอง)
@@ -661,8 +663,9 @@ export async function v1(req, env, ctx, path, pre = null) { // pre = คำส�
 // เรียก chat/completions ภายในด้วยเนื้อความที่แปลงแล้ว (key มาจาก Authorization หรือ x-api-key)
 export const innerChat = (req, env, ctx, lg, body) => {
   const h = new Headers(req.headers);
-  h.set('authorization', 'Bearer ' + apiKey(req)); h.set('content-type', 'application/json');
-  return v1core(new Request(new URL('/v1/chat/completions', req.url), { method: 'POST', headers: h, body: JSON.stringify(body) }), env, ctx, '/v1/chat/completions', lg);
+  h.set('authorization', 'Bearer ' + apiKey(req)); h.set('content-type', 'application/json'); h.delete('content-length');
+  lg.parsed = Object.fromEntries(Object.entries(body).filter(e => e[1] !== undefined)); // ส่งต่อทั้งก้อนที่อ่านแล้ว · เดิมแปลงเป็นข้อความแล้วอ่านใหม่ บทสนทนาที่มีรูปหลายรูปใช้หน่วยความจำเกินเพดานของ Worker (128 MB)
+  return v1core(new Request(new URL('/v1/chat/completions', req.url), { method: 'POST', headers: h, body: '{}' }), env, ctx, '/v1/chat/completions', lg);
 };
 export async function* chatChunks(res, gone) { // อ่าน SSE ของ chat/completions ทีละก้อน JSON
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -724,7 +727,7 @@ export async function anthropicErr(res) { // error ของ chat/completions �
 export async function anthropicApi(req, env, ctx, path, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
   if (req.method !== 'POST') return new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
-  const b = await req.json().catch(() => null); lg.body = Date.now() - lg.t0;
+  const b = await readJson(req).catch(() => null); lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Invalid JSON body.' } }), { status: 400, headers: { 'content-type': 'application/json', ...V1_CORS } });
   const chat = anthropicToChat(b);
   if (path === '/v1/messages/count_tokens') { // ประมาณ (shortcut: ไม่ใช่ tokenizer จริง คลาดได้ ~20%) · ต้องมี key ที่ใช้ได้
@@ -814,7 +817,7 @@ export function chatShape(b) {
 export const respObj = (id, created, model, output, status, usage) => ({ id, object: 'response', created_at: created, status, model, output, ...(usage ? { usage: { input_tokens: usage.input + usage.cached, output_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, input_tokens_details: { cached_tokens: usage.cached } } } : {}) });
 export async function responsesApi(req, env, ctx, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
-  const b = req.method === 'POST' ? await req.json().catch(() => null) : null; lg.body = Date.now() - lg.t0;
+  const b = req.method === 'POST' ? await readJson(req).catch(() => null) : null; lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ error: { message: req.method === 'POST' ? 'Invalid JSON body.' : 'not found', type: 'invalid_request_error' } }), { status: req.method === 'POST' ? 400 : 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
   const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat);
   if (!res.ok && lg.quota && isCodex(req)) { lg.status = res.status; return codexLimit(lg.quota, passHeaders(res)); }

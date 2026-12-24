@@ -1,4 +1,5 @@
 import { logTool } from './toolcost.js';
+import { wire } from './bigbody.js';
 import { beginNative, completeNative, dispatchConnector } from './dexrules.js';
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
@@ -445,7 +446,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const postA = () => fetch(m.base_url + '/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(body),
+      body: wire(body),
     });
     if (NO_SAMPLING.has(m.id)) { delete body.temperature; delete body.top_p; delete body.top_k; }
     if (['any', 'tool'].includes(body.tool_choice?.type) && body.thinking) { delete body.thinking; delete body.output_config; } // Anthropic: บังคับเรียกเครื่องมือใช้ร่วมกับการคิดไม่ได้
@@ -538,7 +539,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       if (toolChoice === 'auto' || toolChoice === 'required') body.tool_choice = toolChoice;
       else if (toolChoice?.function?.name) body.tool_choice = { type: 'function', name: toolChoice.function.name };
     }
-    const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+    const post = () => fetch(m.base_url + '/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: wire(body) });
     let res = await busyRetry(post, undefined, leave429, leave429 || !!m.fallback_id); // คนแน่น/ล่มชั่วคราว: ลองใหม่เหมือนผู้ให้บริการอื่น
     if (res.status === 400 && body.reasoning) { // ต้นทางไม่รับสรุปความคิด/prompt_cache_key → ถอดแล้วส่งใหม่ · ไม่รับระดับ effort → ถอยไประดับใกล้สุด
       let t = await res.text();
@@ -624,7 +625,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const dropExtra = () => { delete body.thinking; delete body.enable_thinking; delete body.prompt_cache_key; };
     if (NO_EXTRA.has(m.id)) dropExtra();
     if (picMax.has(m.id)) keepPics(body.messages, picMax.get(m.id));
-    const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+    const post = () => fetch(m.base_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: wire(body) });
     let res = await busyRetry(post, undefined, leave429, leave429 || !!m.fallback_id);
     if (res.status === 400 && abl && ('temperature' in body || 'top_p' in body) && /temperature|top_p|sampling|not supported|unsupported/i.test(await res.clone().text().catch(() => ''))) { NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; res = await busyRetry(post); }
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่

@@ -15,7 +15,7 @@ export const promoOn = (m, now = Date.now()) => m.promo_pct > 0 && (!m.promo_sta
 // คำต้องห้ามที่แอดมินตั้ง (คั่นด้วย , หรือขึ้นบรรทัดใหม่): กันเนื้อหาที่ทำให้คีย์ upstream โดนแบน · เทียบแบบไม่สนตัวพิมพ์
 export async function blockedText(env, text, preset) { // preset = ค่า block_words ที่อ่านมาแล้ว (ไม่ต้องอ่านซ้ำ)
   const words = String((preset ?? await getSetting(env, 'block_words')) || '').split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(x => x.length >= 2);
-  if (!words.length) return false; const t = String(text || '').toLowerCase();
+  if (!words.length) return false; const t = String((typeof text === 'function' ? text() : text) || '').toLowerCase(); // ฟังก์ชัน = ประกอบข้อความเฉพาะตอนมีคำที่ต้องกัน
   return words.some(w => t.includes(w));
 }
 // สมาชิกแพลนเสียเงิน: ใช้เกินลิมิต/จ่ายจาก Wallet ได้ราคาต้นทุน +10% (คนทั่วไปจ่ายราคาขาย) · ไม่รวมแพลนฟรี
