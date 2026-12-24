@@ -22,6 +22,7 @@ import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, PLAN_NOTE, WEB_
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { admin } from './admin.js';
+import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { slug, slugIs, v1 } from './api.js';
 // ---------- AI providers ----------
@@ -1000,7 +1001,7 @@ async function studioConnectors(env, uid, studio) {
 export async function chat(req, env, u, ctx) {
   const b = await req.json();
   if (b.resume || b.stop) { // ต่อสตรีมคำตอบที่ยังทำอยู่ หรือกดหยุดจริง (การหลุดการเชื่อมต่อเฉยๆ ไม่หยุด AI)
-    const cid = +b.chat_id || (b.stop ? (await env.DB.prepare('SELECT MAX(id) id FROM chats WHERE user_id=?').bind(u.id).first())?.id : 0); // กดหยุดตอนแชตใหม่ยังไม่ได้เลขแชต: หยุดแชตล่าสุด
+    const cid = +b.chat_id || (b.stop ? (await env.DB.prepare("SELECT MAX(id) id FROM chats WHERE user_id=? AND title NOT LIKE '◆ %'").bind(u.id).first())?.id : 0); // กดหยุดตอนแชตใหม่ยังไม่ได้เลขแชต: หยุดแชตล่าสุด
     if (b.stop) for (const k of chatSlots(u.id)) await unlimit(env, k); // ปลดล็อกทันที: ส่งข้อความใหม่ได้เลย ไม่ต้องรอคำตอบเดิมจบ
     if (!env.CHATRUN || !cid || !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first()) return json({ ok: true, idle: true });
     const stub = runStub(env, u.id, cid);
@@ -1016,7 +1017,7 @@ export async function chat(req, env, u, ctx) {
   if (new TextEncoder().encode(files.map(f => f.text).join('')).length > ATT_BYTES) return err('ไฟล์รวมกันใหญ่เกิน 1.8MB ต่อข้อความ ลองแบ่งส่ง หรืออัปโหลดเข้าโปรเจกต์ใน Code');
   let text = typeof b.text === 'string' ? b.text.trim() : '';
   // งานของ OpenDex (ctx ตั้งจากฝั่งเซิร์ฟเวอร์เท่านั้น) ส่งผลของขั้นก่อนหน้าพร้อมไฟล์โค้ดเต็ม จึงยาวกว่าข้อความที่คนพิมพ์
-  if (text.length > (b.project_id ? 400000 : ctx?.dexPolicy || ctx?.studio ? 200000 : 20000)) return err(b.project_id ? 'ข้อความรวมไฟล์ที่เปิดยาวเกินไป ปิดไฟล์ใหญ่ก่อนส่ง' : 'ข้อความยาวเกิน 20,000 ตัวอักษร'); // โหมด Code: ข้อความรวมรายชื่อไฟล์ + ไฟล์ที่เปิด + ไฟล์เล็กทั้งโปรเจกต์ จึงยาวกว่าที่ผู้ใช้พิมพ์มาก
+  if (text.length > (b.project_id ? 400000 : ctx?.dexPolicy || ctx?.studio || ctx?.bg || ctx?.bgTurn ? 200000 : 20000)) return err(b.project_id ? 'ข้อความรวมไฟล์ที่เปิดยาวเกินไป ปิดไฟล์ใหญ่ก่อนส่ง' : 'ข้อความยาวเกิน 20,000 ตัวอักษร'); // โหมด Code: ข้อความรวมรายชื่อไฟล์ + ไฟล์ที่เปิด + ไฟล์เล็กทั้งโปรเจกต์ จึงยาวกว่าที่ผู้ใช้พิมพ์มาก
   if (!b.regenerate && !text && !images.length && !files.length && !audio.length) return err('ข้อความว่าง');
   if (!text) text = audio.length ? 'ฟังเสียงนี้แล้วสรุปให้หน่อย' : files.length ? 'อ่านไฟล์นี้' : 'อธิบายรูปนี้';
   const effort = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.effort) ? b.effort : null;
@@ -1039,12 +1040,14 @@ export async function chat(req, env, u, ctx) {
   let cid = ephemeral ? null : b.chat_id;
   const takeLock = k => env.DB.prepare('INSERT INTO rate (key,n,reset) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET n=1, reset=?2 WHERE reset<?3 RETURNING n').bind(k, Date.now() + LOCK_MS, Date.now()).first().then(r => r ? k : null);
   // ให้ตอบได้ทีละข้อความ กันยิงพร้อมกันหลายอันเพื่อเลี่ยงลิมิต (ล็อกหมดอายุเอง) · จองพร้อมกับการตรวจอื่น แล้วคืนล็อกทุกทางออกที่ไม่ได้ตอบ
-  const [inPlan, capped, reqCapped, blocked, st, dayCapped, tooFast, lock0, projOk, chatOk] = await Promise.all([
+  const slots = ctx?.bg ? bgSlots(u.id) : ctx?.bgTurn ? [...chatSlots(u.id), ...bgSlots(u.id)] : chatSlots(u.id); // งานเบื้องหลัง (bg.js) มีช่องของตัวเอง ผู้ใช้จึงคุยต่อได้ครบ CHAT_SLOTS แชต
+  const [inPlan, capped, reqCapped, blocked, st, dayCapped, tooFast, lock0, projOk, chatOk, bgRows] = await Promise.all([
     mRow ? env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, mRow.id).first() : null,
     mRow ? capHit(env, u, plan, mRow) : false, mRow ? reqCapHit(env, u, mRow) : false, blockedText(env, text), usageStatus(env, u, plan),
-    u.balance >= WALLET_MIN ? dayCapHit(env, u.id) : false, limited(env, 'chatmin:' + u.id, 20, 60e3),
-    mRow && !ephemeral ? (async () => { for (const k of chatSlots(u.id)) { const got = await takeLock(k); if (got) return got; } return null; })() : null, // ตอบพร้อมกันได้ CHAT_SLOTS คำตอบต่อบัญชี (คนละแชต/แท็บ)
-    !pid || projectFor(env, pid, u.id), !cid || env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(cid, u.id).first()]);
+    u.balance >= WALLET_MIN ? dayCapHit(env, u.id) : false, ctx?.bg || ctx?.bgTurn ? false : limited(env, 'chatmin:' + u.id, 20, 60e3),
+    mRow && !ephemeral ? (async () => { for (const k of slots) { const got = await takeLock(k); if (got) return got; } return null; })() : null, // ตอบพร้อมกันได้ CHAT_SLOTS คำตอบต่อบัญชี (คนละแชต/แท็บ)
+    !pid || projectFor(env, pid, u.id), !cid || env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(cid, u.id).first(),
+    cid && !ctx?.bg && !ctx?.bgTurn ? bgState(env, cid).catch(() => null) : null]); // งานเบื้องหลังของแชตนี้ที่ยังทำอยู่หรือยังไม่ได้ส่งผล
   let lock = lock0;
   const bail = async r => { if (lock) await unlimit(env, lock); return r; }; // ทางออกก่อนเริ่มตอบต้องคืนล็อกเสมอ
   // โมเดลนอกแพลน: จ่ายจาก Wallet ตามราคาขาย ไม่หักลิมิตแพลน (ต้องเป็นโมเดลสาธารณะ ไม่ใช่ embedding)
@@ -1069,10 +1072,12 @@ export async function chat(req, env, u, ctx) {
   if (overflow && dayCapped) return bail(err('ใช้ Wallet ครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
   if (tooFast) return bail(err('ส่งเร็วเกินไป รอสักครู่', 429));
   if (ephemeral) for (const k of (ctx?.sub ? [0, 1, 2, 3].map(i => 'chatlock:' + u.id + ':x' + i) : [0, 1, 2].map(i => 'chatlock:' + u.id + (temp ? ':e' : ':w') + i))) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
-  if (!lock) return err(ephemeral ? 'กำลังตอบข้อความก่อนหน้าอยู่' : `กำลังตอบพร้อมกันครบ ${CHAT_SLOTS} แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน`, 429);
-  const fail = async (...a) => { await unlimit(env, lock); return err(...a); };
+  if (!lock) return json({ error: ephemeral ? 'กำลังตอบข้อความก่อนหน้าอยู่' : `กำลังตอบพร้อมกันครบ ${CHAT_SLOTS} แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน`, ...(ctx?.bg || ctx?.bgTurn ? { busy: true } : {}) }, 429);
+  let turn = false, told = []; // turn = จองคิวตอบของแชตที่มีงานเบื้องหลังไว้ · told = ผลงานที่แนบไปกับข้อความนี้
+  const fail = async (...a) => { if (turn) await endTurn(env, cid); await unlimit(env, lock); return err(...a); };
   if (!projOk) return fail('ไม่พบโปรเจกต์', 404);
   if (!chatOk) return fail('ไม่พบแชต', 404);
+  if (bgRows && !(turn = await takeTurn(env, u.id, cid))) { await unlimit(env, lock); return json({ error: 'AI กำลังตอบต่อจากผลงานเบื้องหลังในแชตนี้ รอสักครู่แล้วส่งใหม่', busy: true }, 409); } // หน้าเว็บเก็บข้อความเข้าคิวแล้วต่อสตรีมที่กำลังตอบอยู่
   try {
 
   // ไฟล์เก็บในข้อความ โมเดลจึงจำได้ในข้อความถัดไป (รูปแบบเดียวกับฝั่งเว็บ)
@@ -1081,37 +1086,41 @@ export async function chat(req, env, u, ctx) {
   const imgRefs = [];
   if (images.length && !ephemeral) for (const d of images) { try { const mime = d.slice(5, d.indexOf(';')); imgRefs.push(await putImage(env, u.id, mime, d.slice(d.indexOf(',') + 1))); } catch { /* เก็บไม่ได้: ข้าม */ } }
   const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${f.text}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
-  let hist, chatRow = null, older = [], cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
+  let hist, chatRow = null, older = [], since = Infinity, cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
   if (ephemeral) hist = [...(ctx?.studio?.hist || []), { role: 'user', content: saved }]; // hist = บทสนทนากับตัวละครของ OpenDex
   else {
     if (b.edit_id && cid) { // แก้ไขข้อความเดิมของ user แล้วลบข้อความหลังจากนั้นเพื่อตอบใหม่
-      const target = await env.DB.prepare("SELECT id FROM messages WHERE id=? AND chat_id=? AND role='user'").bind(+b.edit_id, cid).first();
-      if (!target) return fail('ไม่พบข้อความที่จะแก้ไข', 404);
+      const target = await env.DB.prepare("SELECT id, created_at FROM messages WHERE id=? AND chat_id=? AND role='user'").bind(+b.edit_id, cid).first();
+      if (!target) return fail('ไม่พบข้อความที่จะแก้ไข', 404); since = target.created_at;
       await env.DB.batch([
         env.DB.prepare('UPDATE messages SET content=?, model_id=? WHERE id=?').bind(saved, m.id, target.id),
         env.DB.prepare('DELETE FROM messages WHERE chat_id=? AND id>?').bind(cid, target.id),
         env.DB.prepare('UPDATE chats SET summary=CASE WHEN summary_upto>=?1 THEN NULL ELSE summary END, summary_upto=CASE WHEN summary_upto>=?1 THEN NULL ELSE summary_upto END WHERE id=?2').bind(target.id, cid),
       ]);
     } else if (b.regenerate) { // ตอบใหม่: ลบคำตอบล่าสุด แล้วใช้คำถามเดิม
-      const last = cid && await env.DB.prepare('SELECT id,role FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1').bind(cid).first();
+      const [last, before] = cid ? (await env.DB.prepare('SELECT id,role,created_at FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 2').bind(cid).all()).results : [];
       if (!last) return fail('ไม่มีข้อความให้ตอบใหม่');
+      since = (last.role === 'assistant' && before || last).created_at;
       if (last.role === 'assistant') await env.DB.prepare('DELETE FROM messages WHERE id=?').bind(last.id).run();
     }
+    if (since < Infinity && bgRows?.length) await stopSince(env, u.id, cid, since); // คำตอบที่ลบไปเคยปล่อยงานเบื้องหลังไว้: หยุดงานนั้นด้วย
     const hmax = pid ? HISTORY_CODE : HISTORY, write = !b.edit_id && !b.regenerate;
     const rowQ = where => env.DB.prepare(`SELECT c.id,c.task,c.summary,c.summary_upto,c.instructions,f.instructions fins,f.files fdocs FROM chats c LEFT JOIN folders f ON f.id=c.folder_id WHERE ${where}`);
     if (!cid) { // แชตใหม่: สร้างแชต + บันทึกข้อความแรก + อ่านข้อมูลโฟลเดอร์ ใน batch เดียว · ประวัติ = ข้อความนี้ข้อความเดียว
       const newest = '(SELECT MAX(id) FROM chats WHERE user_id=?)'; // ล็อกตอบทีละข้อความ: แชตล่าสุดของผู้ใช้ = แชตที่เพิ่งสร้างในทรานแซกชันนี้
       const got = await env.DB.batch([
-        env.DB.prepare('INSERT INTO chats (user_id,title,created_at,project_id,folder_id,task) VALUES (?,?,?,?,(SELECT id FROM folders WHERE id=? AND (user_id=?6 OR (team_id IS NOT NULL AND team_id=(SELECT team_id FROM team_members WHERE user_id=?6)))),?7)').bind(u.id, b.dex ? '◆ Dex' : text.slice(0, 40), Date.now(), pid, +b.folder_id || null, u.id, b.task && !pid ? 1 : null), // งานของ Dex ซ่อนจากรายการแชตตั้งแต่สร้าง (dex.js ใส่ชื่อ Dex ให้เมื่อจบรอบ) · // โฟลเดอร์ต้องเป็นของผู้ใช้เอง (ไม่งั้น AI จะอ่านคำสั่ง/ไฟล์ของคนอื่น)
+        env.DB.prepare('INSERT INTO chats (user_id,title,created_at,project_id,folder_id,task) VALUES (?,?,?,?,(SELECT id FROM folders WHERE id=? AND (user_id=?6 OR (team_id IS NOT NULL AND team_id=(SELECT team_id FROM team_members WHERE user_id=?6)))),?7)').bind(u.id, b.dex ? '◆ Dex' : ctx?.bg ? '◆ ' + ctx.bg.title : text.slice(0, 40), Date.now(), pid, +b.folder_id || null, u.id, b.task && !pid ? 1 : null), // งานของ Dex ซ่อนจากรายการแชตตั้งแต่สร้าง (dex.js ใส่ชื่อ Dex ให้เมื่อจบรอบ) · // โฟลเดอร์ต้องเป็นของผู้ใช้เอง (ไม่งั้น AI จะอ่านคำสั่ง/ไฟล์ของคนอื่น)
         env.DB.prepare(`INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (${newest},?,?,?,?)`).bind(u.id, 'user', saved, m.id, Date.now()),
-        rowQ(`c.id=${newest}`).bind(u.id)]);
+        rowQ(`c.id=${newest}`).bind(u.id), ...(ctx?.bg ? [env.DB.prepare(`UPDATE bg_tasks SET run_chat=${newest} WHERE id=?`).bind(u.id, ctx.bg.id)] : [])]);
       chatRow = got[2].results?.[0] || null; cid = chatRow.id;
       hist = [{ role: 'user', content: saved }];
     } else { // แชตเดิม: บันทึกข้อความ + อ่านข้อมูลแชต + ประวัติ (ตัดหัวตาม histStart ในคำสั่งเดียว) ใน batch เดียว · เดิมสี่รอบไป-กลับ
       const after = 'COALESCE((SELECT summary_upto FROM chats WHERE id=?1),0)';
       const skip = `(SELECT CASE WHEN n>?2 THEN CAST((n-?2+?3-1)/?3 AS INTEGER)*?3 ELSE 0 END FROM (SELECT COUNT(*) n FROM messages WHERE chat_id=?1 AND id>${after}))`; // = histStart()
+      if (write && bgRows?.some(t => !['queued', 'running'].includes(t.status))) told = await claimDone(env, cid); // งานเบื้องหลังเสร็จแล้วแต่ยังไม่ได้ส่งผล: ไปพร้อมข้อความนี้
+      const say = t => env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').bind(cid, 'user', t, m.id, Date.now());
       const got = await env.DB.batch([
-        ...(write ? [env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').bind(cid, 'user', saved, m.id, Date.now())] : []),
+        ...(told.length ? [say(reportText(told))] : []), ...(write ? [say(saved)] : []),
         ...(pid ? [] : [env.DB.prepare(olderSQL(`(SELECT id FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT 1 OFFSET ${skip})`)).bind(cid, hmax, hmax / 2)]),
         rowQ('c.id=?').bind(cid),
         env.DB.prepare(`SELECT role,content FROM messages WHERE chat_id=?1 AND id>${after} ORDER BY id LIMIT -1 OFFSET ${skip}`).bind(cid, hmax, hmax / 2)]); // = histStart(): ตัวเลขที่ผูกอาจเป็นทศนิยม จึง CAST ให้ปัดลงเป็นจำนวนเต็ม
@@ -1119,6 +1128,7 @@ export async function chat(req, env, u, ctx) {
       hist = got.at(-1).results || [];
       if (!pid) older = olderFiles(got.at(-3).results);
     }
+    if (ctx?.bg && !pid) older = await parentFiles(env, ctx.bg.chat);
     hist = hist.map(x => ({ ...x, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
     // hist_last (งานตามเวลา): ส่งเฉพาะ N ข้อความล่าสุด = ผลรอบก่อน + คำสั่งรอบนี้ · รอบห่างกัน 1 วัน cache หมดอายุแน่นอน ส่งประวัติทั้งแชตซ้ำ = จ่าย input เต็มทุกวัน · ข้อความเก่าตัดที่ 6,000 ตัวอักษร
     const hl = Math.floor(+b.hist_last || 0);
@@ -1127,10 +1137,12 @@ export async function chat(req, env, u, ctx) {
     if (!pid) ({ cut, near } = shortenFiles(hist, text, nativeTools(m) && !ctx?.studio)); // ไฟล์ยาว: เดิมส่งซ้ำเต็มทั้งไฟล์ทุกข้อความย้อนหลัง คำขอเดียวถึง 1.5M token กินลิมิตหมดใน 4-5 คำถาม
     if (pid) hist.forEach((x, i) => { if (i < hist.length - 1 && x.role === 'user') x.content = stripOpenFile(x.content); });
     { const past = await withPastImages(env, u.id, hist, !!m.vision, images.length > 0); if (!images.length && past.length) images.push(...past); } // รูปในข้อความก่อนหน้า (และรูปเดิมตอนกดตอบใหม่) // เนื้อหาไฟล์ที่เปิดอยู่ส่งเฉพาะข้อความล่าสุด (ไม่ซ้ำทุกรอบ ประหยัด token)
-    if (!hist.length) { await unlimit(env, lock); return err('ไม่มีข้อความให้ตอบ'); }
+    if (!hist.length) return fail('ไม่มีข้อความให้ตอบ');
+    const open = openNote((bgRows || []).filter(t => ['queued', 'running'].includes(t.status) && t.created_at < since)); // ไม่บันทึก: ครั้งหน้าอาจเสร็จแล้ว
+    if (open) hist[hist.length - 1] = { ...hist.at(-1), content: hist.at(-1).content + '\n\n' + open };
   }
 
-  const J = { ref: ctx?.ref || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { ref: ctx?.ref || null, bg: ctx?.bg || null, bgTurn: ctx?.bgTurn || null, bgOpen: turn, sub_id: b.sub_id || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = await wakeRun(env, runName(u.id, ephemeral ? lock : cid), J, { tries: 2 }).catch(() => null);
     if (stub) return runStream(stub, 0);
@@ -1138,12 +1150,13 @@ export async function chat(req, env, u, ctx) {
   const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder(), st = { gone: false };
   const send = async o => { if (st.gone) return; try { await w.write(enc.encode('data: ' + JSON.stringify(o) + '\n\n')); } catch { st.gone = true; } };
   const ping = setInterval(() => { if (!st.gone) w.write(enc.encode(': ping\n\n')).catch(() => { st.gone = true; }); }, +env.SSE_PING_MS || 15e3); // ช่วงคิดนานไม่มี event: กันการเชื่อมต่อถูกตัดเพราะเงียบ (เหมือน ChatRun)
-  ctx.waitUntil(runChat(env, J, send, st).catch(() => unlimit(env, lock)).finally(() => clearInterval(ping)).then(() => w.close().catch(() => {})));
+  const live = cid && liveChat(cid);
+  ctx.waitUntil(runChat(env, J, send, st).catch(() => unlimit(env, lock)).finally(() => { clearInterval(ping); if (live) live(); }).then(() => w.close().catch(() => {})).then(() => needsAfter(J, st) && afterRun(env, J, st)));
   return new Response(readable, SSE);
-  } catch (e) { await unlimit(env, lock); throw e; }
+  } catch (e) { if (turn) await endTurn(env, cid); if (told.length) await env.DB.prepare(`UPDATE bg_tasks SET told=0 WHERE id IN (${told.map(t => t.id).join(',')})`).run().catch(() => {}); await unlimit(env, lock); throw e; }
 }
 export const SSE = { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } };
-const runName = (uid, key) => 'run:' + uid + ':' + key;
+export const runName = (uid, key) => 'run:' + uid + ':' + key;
 export const runStub = (env, uid, key) => env.CHATRUN.get(env.CHATRUN.idFromName(runName(uid, key)));
 // from = จำนวนเหตุการณ์ที่รับครบแล้ว · run = รหัสรอบ (หัว x-kyber-run ของคำตอบก่อนหน้า) แอปมือถือใช้ต่อหลังเน็ตหลุด · ส่ง run มาแล้วไม่มีอะไรให้ต่อ = { idle: true } ให้อ่านคำตอบจากแชต
 export async function runStream(stub, from, run) {
@@ -1156,6 +1169,7 @@ export async function runStream(stub, from, run) {
 export const NO_ROOM = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง', NO_ANSWER = '_AI ใช้เครื่องมือครบรอบแล้วแต่ยังไม่ได้เขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล_';
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
+  if (J.bg) send = watchRun(env, J, send, st);
   let imgs0 = J.images, aud = J.audio || []; const model0 = m, fbTried = new Set(); // ตัวสำรอง: เทียบราคากับตัวที่ผู้ใช้เลือก · กันวน
   let out = '', think = '', usage = null, model = m; const tStart = Date.now(); let ttft = 0; // เวลาจนได้ตัวอักษรแรก/ความคิดแรก (สุขภาพโมเดล)
   const tPrep = Date.now();
@@ -1183,9 +1197,9 @@ export async function runChat(env, J, send, st) {
     (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist, webMeta) : [])(),
     pid ? env.DB.batch([env.DB.prepare("SELECT path, content FROM project_files WHERE project_id=? AND path IN ('KYBER.md','ASTRA.md','CLAUDE.md','AGENTS.md') ORDER BY CASE path WHEN 'KYBER.md' THEN 0 WHEN 'ASTRA.md' THEN 1 WHEN 'CLAUDE.md' THEN 2 ELSE 3 END LIMIT 1").bind(pid), env.DB.prepare('SELECT instructions, gh_skipped FROM projects WHERE id=?').bind(pid)]).then(r => r.map(x => x.results?.[0])) : [],
     studio ? '' : systemFor(env, u, '', J.skill_ids),
-    studio ? studioConnectors(env, u.id, studio) : connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid, strict: !!J.dex }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
+    studio ? studioConnectors(env, u.id, studio) : connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid && !J.bg, strict: !!J.dex }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
     modelDown(env, model.id), // ตัวตัดวงจร: ไม่มี fallback_id ก็ไปรุ่นเดียวกันช่องอื่นได้ (fallbackFor)
-    !studio && !pid ? readLinks(lastText, webMeta).catch(() => []) : [],
+    !studio && !pid && !J.bgTurn ? readLinks(lastText, webMeta).catch(() => []) : [],
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
   ]);
@@ -1199,16 +1213,19 @@ export async function runChat(env, J, send, st) {
   const mcpLazy = mcpSrvs.tools.length > LAZY_CONN, mcpMap = mcpSrvs.map, mcpTools = mcpLazy ? [lazyTool(mcpMap)] : mcpSrvs.tools; let askStop = false;
   // ไฟล์แนบในแชต: AI เปิดเองด้วย read_file / grep_files เมื่อเป็น zip ([[zipref:id]]), หลุดจากหน้าต่างประวัติแล้ว หรือส่งไปไม่ครบ (attach.js)
   const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
-  let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
+  let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : J.bg?.chat || cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
   const ws = codeRows ? codeWorkspace(codeRows, ghSkip) : null;
-  const vconf = useTools ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
-  const rhc = useTools && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
+  const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
+  const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
   const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
+  // งานเบื้องหลัง (bg.js): ปล่อยได้จากแชตและ Code บนเว็บ · แอปมือถือยังไม่มีหน้างาน · โหมดงาน/แอปคอม/วางแผน ไม่มี
+  const bgOn = () => useTools && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && J.perm !== 'plan' && !u.viaApp && (J.bgTurn?.depth || 0) < BG_DEPTH;
+  const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
-  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(t => !dexRun || t.function.name === 'generate_image'), ...(J.task ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (J.perm === 'plan' ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : [])];
+  const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(t => dexRun ? t.function.name === 'generate_image' : !J.bg || !BG_NO.has(t.function.name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(bgOn() ? [bgToolDef(pid)] : [])];
   // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
-  const asked = hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
+  const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
     if (studio?.write) return writePrompt({ day: dayLine(Date.now()), kind: studio.write, have: new Set(toolsNow().map(t => t.function.name)), uncen: isUncen(m) }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (studio.sheet ? '\n\n' + studio.sheet : ''); // งานเขียนของ OpenDex: ไม่มีกฎเรื่องโค้ด เอกสาร และเครื่องมือที่ไม่ได้ให้ไป
     const own = native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
@@ -1222,7 +1239,7 @@ export async function runChat(env, J, send, st) {
   let imgUsed = false, pyStop = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
-  const rhRedirect = !studio?.write && !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
+  const rhRedirect = !studio?.write && !J.bg && !J.bgTurn && !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
@@ -1269,7 +1286,7 @@ export async function runChat(env, J, send, st) {
   }
   // ความคิดหลายรอบ: เมื่อโมเดลกลับมาคิดอีกหลังมีข้อความ/ขั้นตอนไปแล้ว เริ่มส่วนความคิดใหม่ (\u0001 คั่นใน thinking) และวางตัวคั่นที่มองไม่เห็น (\u2063\u2063) ในข้อความตรงจุดนั้น ให้หน้าเว็บแสดง Thinking หลายกล่องสลับกับข้อความ
   let round_ = 1; // จำนวนรอบที่โมเดลตอบ (รวมรอบอ่านไฟล์) ใช้แสดงในหน้า Code
-  const maxRounds = J.agent ? AGENT_ROUNDS : J.task ? TASK_ROUNDS : TOOL_ROUNDS, inMax = J.agent ? AGENT_IN_MAX : ANSWER_IN_MAX; // โหมด Agent: ทำงานยาวได้มากรอบกว่า
+  const maxRounds = J.agent ? AGENT_ROUNDS : J.task ? TASK_ROUNDS : J.bg ? BG_ROUNDS : TOOL_ROUNDS, inMax = J.agent ? AGENT_IN_MAX : ANSWER_IN_MAX; // โหมด Agent: ทำงานยาวได้มากรอบกว่า
   // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ให้ทำต่อตราบที่ของที่เหลือน้อยลง (งาน 8 ข้อทำทีละข้อก็จบได้ในคำตอบเดียว)
   // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
   const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
@@ -1277,7 +1294,7 @@ export async function runChat(env, J, send, st) {
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
     const open = openTodo();
     // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · รอหน้าเว็บ (RUN / IMAGE) หรือรอผู้ใช้ตอบ = ยังไม่จบงาน ไม่ต้องตรวจ
-    if ((!ws && !J.task) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || waitsForPage(part, !!pid)) return '';
+    if ((!ws && !J.task && !J.bg) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || st.late?.() || (J.bg ? roundsOut : waitsForPage(part, !!pid))) return '';
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' });
@@ -1295,7 +1312,7 @@ export async function runChat(env, J, send, st) {
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
   let chatChecked = 0;
   const chatCheck = async (part, round) => {
-    if (pid || ws || J.agent || J.task || st.gone || chatChecked >= 2 || !part) return '';
+    if (pid || ws || J.agent || J.task || J.bg || st.gone || chatChecked >= 2 || !part) return '';
     const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
     const html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1);
     // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
@@ -1319,6 +1336,8 @@ export async function runChat(env, J, send, st) {
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
+  const live = J.bg && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code: ไม่มีหน้าเว็บกดใช้ไฟล์ให้ จึงเขียนลงโปรเจกต์เองทุกรอบ
+  let bgCap = BG_ROUNDS, lastPart = '', glue = false; // lastPart = ข้อความของรอบสุดท้าย (= ผลที่ส่งต่อของงานเบื้องหลัง) · glue = รอบถัดไปเขียนต่อจากที่ถูกตัด
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
   let stuckN = 0; // จำนวนครั้งที่โมเดลพิมพ์คำเดิมวนไม่หยุดแล้วเราตัดให้ตอบใหม่
   let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
@@ -1334,7 +1353,7 @@ export async function runChat(env, J, send, st) {
     if (overflow) { // จ่ายจาก Wallet (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
       // ยอดจริงตอนเริ่มตอบ (ไม่ใช่ตอนล็อกอิน) · ตอบพร้อมกันหลายช่อง: ช่องแรกได้ครึ่ง ช่องที่เหลือช่องละ 1/4 รวมไม่เกินยอด (แบบเดียวกับ /v1) · เดิมทุกช่องได้เต็มยอด
       walletBal ??= Math.max(0, +(await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first().catch(() => null))?.balance || 0);
-      const pr = await priceOf(env, model), budget = walletBal * (J.eph ? 1 / 3 : J.lock === chatSlots(u.id)[0] ? 0.5 : 0.25);
+      const pr = await priceOf(env, model), budget = walletBal * (J.eph ? 1 / 3 : J.bg ? 1 / 6 : J.lock === chatSlots(u.id)[0] ? 0.5 : 0.25);
       const spent = usage ? (pr.req > 0 ? pr.req : (usage.fresh * pr.in + usage.read * pr.cache + usage.write * pr.write + usage.out * pr.out) / 1e6) : 0;
       const room = pr.req > 0 ? (round ? 1 : budget - pr.req) : budget - spent - fit.used * pr.in / 1e6; // ประมาณ input ด้วยราคาเต็ม (ไม่หัก cache) เผื่อไว้
       if (room < 0 || (!(pr.req > 0) && room * 1e6 / Math.max(pr.out, 1e-9) < 64)) {
@@ -1420,6 +1439,7 @@ export async function runChat(env, J, send, st) {
       const good = trimTail(out, part.length - (stuck >= STUCK_KEEP || stuckN >= 2 ? stuck : 0), out0, '\u2063\u2063'), cut = out.length - good.length;
       if (cut) { out = good; part = part.slice(0, -cut); await send({ cut }); } // cut = จำนวนตัวอักษรท้ายคำตอบที่หน้าเว็บต้องลบ
     }
+    if (part.replace(/\u2063/g, '').trim()) { lastPart = glue ? lastPart + part : part; glue = false; }
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
@@ -1430,45 +1450,48 @@ export async function runChat(env, J, send, st) {
     if (stuck >= 0 && !st.gone) {
       await event(env, 'stuck', model.id, JSON.stringify({ n: stuckN, kept: part.length, code: !!pid })).catch(() => {});
       if (stuckN++ < 2) { // เขียนดีมายาวแล้ว = ให้เขียนต่อ · เพิ่งเริ่ม = ส่งคำขอเดิมอีกครั้ง
-        if (part.trim()) { msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: STUCK_NUDGE }]; imgs = []; aud = []; }
+        if (part.trim()) { msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: STUCK_NUDGE }]; imgs = []; aud = []; glue = true; }
         await send({ round: round + 2, of: round + 3, doing: 'ข้อความวนซ้ำ ตัดออกแล้วตอบใหม่' }); continue;
       }
       const t = (part.trim() ? '\n\n' : '') + stuckEnd(lastAsk); out += t; await send({ t }); break;
     }
-    const toolCalls = [...tcs.values()], roundCap = ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
+    if (J.bg && st.late?.() && bgCap > round) bgCap = round; // ใกล้หมดเวลาของตัวรัน: ไม่รันเครื่องมือเพิ่ม ให้เขียนผลที่มี แล้วรอบถัดไปทำต่อ (bg.js)
+    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
       break;
     }
-    if (toolCalls.length && !st.gone && round >= roundCap && pid) roundsOut = true;
+    if (toolCalls.length && !st.gone && round >= roundCap && (pid || J.bg)) roundsOut = true;
     if (toolCalls.length && !st.gone && round <= roundCap) { // รอบสุดท้าย (= roundCap): ไม่รันเครื่องมือ ตอบกลับว่าครบรอบ ให้โมเดลสรุปเป็นข้อความ
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด)
       imgs = []; aud = [];
       let onlyWrites = true, allOk = true, wrote = false; const doing = [];
       for (let tc of toolCalls) {
-        if (round >= roundCap) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Not run: tool round limit for this answer reached. Do not call tools again. Tell the user now what you did, what is left, and that they can say "ทำต่อ" to continue.' }); continue; }
+        if (round >= roundCap) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: J.bg ? 'Not run: the time or round limit of this background run is reached. Do not call tools again. Write your final message now: everything found or finished so far, complete enough to go on from, and what is still missing.' : 'Not run: tool round limit for this answer reached. Do not call tools again. Tell the user now what you did, what is left, and that they can say "ทำต่อ" to continue.' }); continue; }
         const tname = tc.function?.name || '';
         if (studio && !toolsNow().some(t => t.function.name === tname)) {
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Tool unavailable.' });
           continue;
         }
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
-        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || (J.task && tname === 'todo_write') || WEB_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
+        if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || WEB_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* อาร์กิวเมนต์เสีย: ให้เครื่องมือตอบ error */ }
           const native = J.dexPolicy && await beginNative(env, J.dexPolicy, tname, args, toolsNow().find(t => t.function.name === tname)?.function.parameters);
           let r;
           if (J.dexPolicy && !native) r = { result: 'Tool blocked by policy.', ok: false };
           else if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
+          else if (tname === 'background') r = await bgTool(env, J, args, st);
+          else if (J.bg && BG_NO.has(tname)) r = { result: 'Error: not available in a background task.', ok: false, label: tname };
           else if (tname === 'adult_media') r = ++adults > 1 ? { result: 'Already handled in this answer: adult_media was called once already (one image or video per answer). Do not call it again; tell the user what is being created.', ok: false, label: 'สร้างสื่อ 18+' } : await adultTool(env, u, cid, args, lastAsk);
           else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images });
           else if (tname === 'todo_write') { const todo = todosOf(args); lastTodo = todo; await send({ todo }); r = { result: todo.length ? 'Checklist updated.' : 'Error: todos is empty.', ok: todo.length > 0, label: '' }; }
-          else if (J.perm === 'plan' && WRITE_TOOLS.has(tname)) r = { result: 'Error: plan mode is on, files cannot be changed. Reply with the plan instead.', ok: false, label: 'ข้าม (โหมด Plan)' };
+          else if (noWrite && WRITE_TOOLS.has(tname)) r = J.bg ? { result: 'Error: files cannot be changed in this task. Say in your final message exactly what should be changed.', ok: false, label: 'ข้าม (อ่านอย่างเดียว)' } : { result: 'Error: plan mode is on, files cannot be changed. Reply with the plan instead.', ok: false, label: 'ข้าม (โหมด Plan)' };
           else if (ws && CODE_TOOL_NAMES.has(tname)) {
             const p0 = String(args.path || '').replace(/^\.?\//, '');
             // เขียนทับทั้งไฟล์ที่มีอยู่แล้วโดยยังไม่ได้อ่านในคำตอบนี้ = ไม่ยอม (กันทับงานเดิมของผู้ใช้) · edit_file ต้องรู้ข้อความเดิมอยู่แล้วจึงผ่านได้
-            if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
-            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; } }
-            if (r.ok && tname === 'read_file' && p0) H.read.add(p0);
+            if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, live ? live.mine() : touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
+            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; live?.dirty.add(p0); } }
+            if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
           else if (tname === 'web_search' && searchesLeft <= 0) r = { result: 'Search limit for this helper reached. Work with what you have.', ok: false, label: 'ครบจำนวนครั้งที่ผู้ช่วยค้นเว็บได้แล้ว' };
@@ -1536,7 +1559,11 @@ export async function runChat(env, J, send, st) {
       }
       await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run();
       lastKind = 't';
-      if (ws && useTools) { // ตรวจการวนซ้ำ: เรียกเครื่องมือเดิมด้วยค่าเดิม / พลาดแบบเดิม ติดกัน 3 รอบ = เตือน · 5 รอบ = หยุด (ไม่เผาลิมิตจนครบรอบ)
+      if (live) { // บันทึกไฟล์ของรอบนี้ แล้วรับไฟล์ที่คนอื่นแก้ระหว่างนั้น
+        const probs = await live.save(), moved = await live.pull(), note = [probs.length && 'Error: not saved: ' + probs.join(' | '), moved.length && `Changed by someone else since you last saw them, read them again before editing: ${moved.join(', ')}`].filter(Boolean).join('\n');
+        if (note) msgs[msgs.length - 1] = { ...msgs.at(-1), content: msgs.at(-1).content + '\n\n[Kyber] ' + note };
+      }
+      if ((ws || J.bg) && useTools) { // ตรวจการวนซ้ำ: เรียกเครื่องมือเดิมด้วยค่าเดิม / พลาดแบบเดิม ติดกัน 3 รอบ = เตือน · 5 รอบ = หยุด (ไม่เผาลิมิตจนครบรอบ)
         const errs = msgs.slice(-toolCalls.length).filter(x => x.role === 'tool' && /^Error/.test(String(x.content))).map(x => String(x.content).slice(0, 200));
         const h = stuckHint(H, toolCalls.map(tc => ({ op: tc.function?.name || '', arg: String(tc.function?.arguments || '').slice(0, 400) })), { applied: [], problems: errs });
         if (h === 'stop') { const t = '\n\n_Agent ทำสิ่งเดิมซ้ำหลายรอบโดยไม่คืบหน้า จึงหยุดไว้ก่อน (ไฟล์ที่แก้แล้วยังอยู่) · ลองอธิบายงานให้ชัดขึ้น หรือเปลี่ยนโมเดล_'; out += t; await send({ t }); break; }
@@ -1547,7 +1574,7 @@ export async function runChat(env, J, send, st) {
       const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
-        const note = await reviewNote(round, part); if (!note) break;
+        const note = await reviewNote(round, part); if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
       if (pyStop || askStop) break; // หน้าเว็บรัน Python / รอผู้ใช้อนุญาต แล้วส่งผลกลับเป็นข้อความถัดไป
@@ -1558,7 +1585,7 @@ export async function runChat(env, J, send, st) {
     if (!reqs.length && pid && !st.gone && round >= maxRounds && toolReqs(part).length) roundsOut = true; // ขออ่าน/รันต่อแต่ครบรอบแล้ว
     // คำตอบถูกตัดกลางทาง (ยาวเกินเพดาน output หรือสตรีมจบโดยไม่มีเหตุผลขณะยังอยู่ในบล็อกโค้ด): ให้เขียนต่อจากจุดที่ค้าง สูงสุด 2 ครั้ง · ไม่คั่นบรรทัด ข้อความจึงต่อกันเป็นไฟล์เดียว
     if (!reqs.length && !st.gone && part.trim() && contN < 2 && (roundStop === 'length' || (!roundStop && ((part.match(/^```/gm) || []).length % 2 === 1)))) {
-      contN++;
+      contN++; glue = true;
       msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: CONTINUE_CUT }]; imgs = []; aud = [];
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนต่อจากที่ค้าง' }); continue;
     }
@@ -1605,12 +1632,13 @@ export async function runChat(env, J, send, st) {
   if (usage && J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
   if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
   await unlimit(env, lock);
+  st.fin = { out, part: lastPart, more: roundsOut, files: [...touched], cost: charged + smartCost, mid }; // bg.js เก็บเป็นผลของงาน
   const fin = await usageStatus(env, u, plan);
   if (J.task && cid) await import('./push.js').then(p => p.sendPush(env, u.id, { title: (lastTodo || []).some(x => x.status !== 'completed') ? 'งานหยุดก่อนเสร็จ · แตะเพื่อดู' : 'งานเสร็จแล้ว', body: String(hist.at(-1)?.content || '').replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120), url: '/chat?id=' + cid, kind: 'job_done', chat_id: cid })).catch(() => {}); // โหมดงาน: แจ้งเตือนเมื่อจบ (ลูกค้าอาจปิดเว็บไปแล้ว)
   await send({ done: true, tok, mid, ...(charged + smartCost > 0 ? { cost: charged + smartCost } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
   if (studio?.draft) return;
   if (fin.pctWeek >= 80) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึง 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
-  if (cid && (out || think) && u.auto_compact !== 0) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) หรือแชตยาวเกินเกณฑ์ตัวอักษร
+  if (cid && (out || think) && u.auto_compact !== 0 && !J.bg) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) หรือแชตยาวเกินเกณฑ์ตัวอักษร
     const pctSet = await getSetting(env, 'compact_pct'), pctLim = pctSet === '' ? 75 : +pctSet, cur = Math.max(ctxUsed, lastCtx), full = (pctLim > 0 && cur >= ctxMax(model) * pctLim / 100) || cur >= compactAt(model); // compactAt: Claude Eco 60K (cache ผู้ให้บริการติดแค่ ~20% = ส่ง context เต็มราคาทุกรอบ) · ตัวอื่น 120K
     const did = await compact(env, u, cid, false, full).catch(e => { console.log('compact', e.message); return false; }); // ไม่ทำให้ผู้ใช้รอ: สตรีมปิดหลังงานนี้เสร็จ
     if (did) await send({ compacted: true, why: full ? 'context ใกล้เต็ม' : 'แชตยาว' });
@@ -1870,7 +1898,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     const terms = q.split(/\s+/).filter(x => x.length >= 2).slice(0, 4); if (!terms.length) return fail('query is too short', label);
     const like = terms.map(x => '%' + x.replace(/[%_]/g, '') + '%');
     const rows = (await env.DB.prepare(`SELECT m.chat_id, c.title, m.role, m.content, m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id
-      WHERE c.user_id=? AND c.id<>? AND c.project_id IS NULL AND c.deleted_at IS NULL AND (${like.map(() => 'm.content LIKE ?').join(' OR ')}) ORDER BY m.id DESC LIMIT 8`).bind(u.id, cid || 0, ...like).all().catch(() => ({ results: [] }))).results;
+      WHERE c.user_id=? AND c.id<>? AND c.project_id IS NULL AND c.deleted_at IS NULL AND c.title NOT LIKE '◆ %' AND (${like.map(() => 'm.content LIKE ?').join(' OR ')}) ORDER BY m.id DESC LIMIT 8`).bind(u.id, cid || 0, ...like).all().catch(() => ({ results: [] }))).results;
     if (!rows.length) return { result: 'No earlier chats match.', ok: true, label };
     const snip = t => { const s = stripMarkers(t).replace(/\s+/g, ' '), i = Math.max(0, s.toLowerCase().indexOf(terms[0].toLowerCase()) - 120); return s.slice(i, i + 400); };
     return { result: rows.map(r => `[${r.title} · ${new Date(r.created_at + 7 * 3600e3).toISOString().slice(0, 10)} · ${r.role}]\n${snip(r.content)}`).join('\n\n'), ok: true, label };

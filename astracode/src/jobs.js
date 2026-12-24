@@ -1,6 +1,7 @@
 import { BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, err, esc, json, limited, rand, unlimit } from './core.js';
 import { SSE, callModel, ensureImgTable, downCheck, runChat } from './ai.js';
 import { reapAgentJobs, runAgent } from './agent.js';
+import { afterRun, cleanBg, needsAfter } from './bg.js';
 import { event, getSetting, mail, mailBox, notify, origin, priceOf, siteUrl, walletAdd } from './billing.js';
 import { admin } from './admin.js';
 import { sendPush } from './push.js';
@@ -135,7 +136,7 @@ export async function cron(env) {
   await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 15% (Pro ขึ้นไป 10%) // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
   // 4.5) เช็กสุขภาพโมเดลที่ไม่มีใครใช้ในชั่วโมงที่ผ่านมา (ยิงข้อความสั้นมาก) · แอดมินปิดได้ที่ health_check
   if ((await getSetting(env, 'health_check')) === '1') await healthCheck(env).catch(e => console.log('health', e.message)); // ปิดเป็นค่าเริ่มต้น: ยิงโมเดลจริงทุกชั่วโมงเสียเครดิต upstream
-  if (new Date(now + BKK).getUTCHours() === 4) await cleanImages(env).catch(e => console.log('cleanImages', e.message)); // ล้างรูปที่ไม่มีข้อความไหนอ้างถึงแล้ว (วันละครั้ง)
+  if (new Date(now + BKK).getUTCHours() === 4) { await cleanImages(env).catch(e => console.log('cleanImages', e.message)); await step('bg-tasks', () => cleanBg(env)); } // ล้างรูปที่ไม่มีข้อความไหนอ้างถึงแล้ว และงานเบื้องหลังของแชตที่ลบถาวรแล้ว (วันละครั้ง)
   // 5) ล้างข้อมูลหมดอายุ
   await step('setup-tokens', () => DB.prepare('DELETE FROM setup_tokens WHERE expires_at<? OR uses>=3').bind(now).run().catch(e => { if (!/no such table/.test(e.message)) throw e; })); // payload มี API key ตัวเต็ม: ไม่เก็บค้างหลังลิงก์หมดอายุ
   await step('share-files', () => cleanShared(env, now)); // ไฟล์ที่แชร์จากแอปอื่น (ไม่ต้องล็อกอิน) ที่ไม่มีใครเปิด: ลบหลัง 1 วัน
@@ -287,6 +288,7 @@ export class ChatRun {
       if (sid) await this.s.storage.put('sid', sid);
       return new Response('ok');
     }
+    if (url.pathname === '/busy') return new Response(!this.done || await this.s.storage.get('job') ? '1' : '0'); // กำลังตอบแชตนี้อยู่ไหม (bg.js ส่งผลงานเบื้องหลังเข้าแชตที่ว่างเท่านั้น)
     if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} return new Response('ok'); }
     this.read = true; let i = Math.max(0, Math.floor(+url.searchParams.get('from')) || 0); const enc = new TextEncoder();
     // DO อาจถูกปลุกใหม่หลังเริ่มงาน (ev ว่าง แต่ยังมีงานค้างใน storage) → ต้องรอ ไม่ใช่ปิดสตรีมทันที
@@ -326,12 +328,12 @@ export class ChatRun {
       this.done = true; this.wake.splice(0).forEach(r => r()); return;
     }
     if (J.by && Date.now() > J.by && !this.read) { console.log('run dropped: nobody waited'); this.done = true; return; } // wakeRun เลิกรอแล้ว คำตอบมาจากคำขอนั้นเอง
-    const t0 = Date.now(); let failed = false, told = null;
+    const t0 = Date.now(), st = this.st; let failed = false, told = null;
     const send = async o => { if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed); };
-    try { await runChat(this.env, J, send, this.st); }
+    try { await runChat(this.env, J, send, st); }
     catch (e) { console.log('run', e.message); await unlimit(this.env, J.lock).catch(() => {}); await send({ error: 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง' }); await send({ done: true }); }
     this.done = true; this.wake.splice(0).forEach(r => r());
-    await told; // DO ต้องอยู่จนแจ้งเสร็จ
+    await Promise.all([told, needsAfter(J, st) && afterRun(this.env, J, st)]); // DO ต้องอยู่จนแจ้งเสร็จ และส่งผลงานเบื้องหลังต่อแล้ว
   }
   async tell(J, ms, failed) { // จบแล้ว: ต้องแจ้งแอปมือถือไหม (เงื่อนไขอยู่ใน push.js)
     if (this.st.gone) return; // ผู้ใช้กดหยุดเอง

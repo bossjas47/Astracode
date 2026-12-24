@@ -13,7 +13,7 @@ export async function recap(env, u, year = new Date(Date.now() + BKK).getUTCFull
     q("SELECT DISTINCT CAST((created_at+?3)/86400000 AS INTEGER) d FROM usage WHERE user_id=?1 AND created_at>=?2 AND created_at<?4 ORDER BY d", u.id, a, BKK, b).all(),
     q("SELECT m.name, COUNT(*) n FROM usage s JOIN models m ON m.id=s.model_id WHERE s.user_id=? AND s.created_at>=? AND s.created_at<? AND m.provider NOT IN ('image','embedding') GROUP BY s.model_id ORDER BY n DESC LIMIT 3", u.id, a, b).all(),
     q("SELECT COUNT(*) n FROM usage s JOIN models m ON m.id=s.model_id WHERE s.user_id=? AND s.created_at>=? AND s.created_at<? AND m.provider='image'", u.id, a, b).first(),
-    q('SELECT COUNT(*) n FROM chats WHERE user_id=? AND created_at>=? AND created_at<?', u.id, a, b).first(),
+    q("SELECT COUNT(*) n FROM chats WHERE user_id=? AND created_at>=? AND created_at<? AND title NOT LIKE '◆ %'", u.id, a, b).first(),
     safe(q('SELECT COUNT(*) n FROM agent_runs WHERE user_id=? AND created_at>=? AND created_at<?', u.id, a, b).first()),
     safe(q("SELECT COUNT(*) n FROM cowork_tasks WHERE user_id=? AND created_at>=? AND created_at<?", u.id, a, b).first()),
     safe(q("SELECT COUNT(*) n FROM videos WHERE user_id=? AND created_at>=? AND created_at<? AND status='done'", u.id, a, b).first()),

@@ -7,6 +7,7 @@ import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, orig
 import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
+import { bgApi, dropTasks } from './bg.js';
 import { clarifyApi } from './clarify.js';
 import { contextApi, estimateApi, modelStatsApi } from './context.js';
 import { abuseApi, recordSignal, signalApi } from './abuse.js';
@@ -184,7 +185,7 @@ export default {
     }
     return secure(await route(req, env, ctx, url, path, M));
   },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message))]) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message))]) : cron(env)); }, // Cron Trigger: ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้
@@ -424,7 +425,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path.startsWith('/api/passkey')) { const pr = await passkeyApi(req, env, u, path); if (pr) return pr; }
       if ((path === '/api/chats/trash' || path === '/api/chats/archived') && M === 'GET') { // ถังขยะ (เก็บ 30 วัน แล้วลบถาวร) และแชตที่เก็บถาวร
         const trash = path.endsWith('trash');
-        return json((await env.DB.prepare(`SELECT id,title,deleted_at FROM chats WHERE user_id=? AND project_id IS NULL AND ${trash ? 'deleted_at>?' : 'deleted_at IS NULL AND archived=1 AND ?>=0'} ORDER BY id DESC LIMIT 100`).bind(u.id, trash ? Date.now() - 30 * DAY : 0).all()).results);
+        return json((await env.DB.prepare(`SELECT id,title,deleted_at FROM chats WHERE user_id=? AND project_id IS NULL AND title NOT LIKE '◆ %' AND ${trash ? 'deleted_at>?' : 'deleted_at IS NULL AND archived=1 AND ?>=0'} ORDER BY id DESC LIMIT 100`).bind(u.id, trash ? Date.now() - 30 * DAY : 0).all()).results);
       }
       if (path === '/api/chats/search') {
         const q = String(url.searchParams.get('q') || '').trim();
@@ -434,7 +435,7 @@ export async function route(req, env, ctx, url, path, M) {
         const like = terms.map(x => '%' + x.replace(/[%_]/g, '') + '%');
         const rows = (await env.DB.prepare(`SELECT m.chat_id, c.title, m.role, m.content, m.created_at, (${like.map(() => 'CASE WHEN m.content LIKE ? THEN 1 ELSE 0 END').join('+')}) score
           FROM messages m JOIN chats c ON c.id=m.chat_id
-          WHERE c.user_id=? AND c.project_id IS NULL AND c.deleted_at IS NULL AND COALESCE(c.archived,0)=0 AND (${like.map(() => 'm.content LIKE ?').join(' OR ')})
+          WHERE c.user_id=? AND c.project_id IS NULL AND c.title NOT LIKE '◆ %' AND c.deleted_at IS NULL AND COALESCE(c.archived,0)=0 AND (${like.map(() => 'm.content LIKE ?').join(' OR ')})
           ORDER BY score DESC, m.id DESC LIMIT 30`).bind(...like, u.id, ...like).all()).results;
         const ql = (terms.find(x => rows[0]?.content.toLowerCase().includes(x.toLowerCase())) || q).toLowerCase();
         return json(rows.map(r => {
@@ -444,10 +445,11 @@ export async function route(req, env, ctx, url, path, M) {
           return { chat_id: r.chat_id, title: r.title, role: r.role, snippet: (s > 0 ? '…' : '') + clean.slice(s, e) + (e < clean.length ? '…' : '') };
         }));
       }
-      if (path === '/api/chats') { // แชตเบื้องหลังของ Dex (ชื่อขึ้นต้น ◆) ไม่ใส่ในรายการ: ดูงานของ Dex ที่ /dex
+      if (path === '/api/chats') { // แชตเบื้องหลัง (ชื่อขึ้นต้น ◆) ไม่ใส่ในรายการ: งานของ Dex ดูที่ /dex · งานเบื้องหลังของแชตและ Code ดูจากแชตที่สั่ง (bg.js)
         const pj = url.searchParams.get('project');
-        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code,COALESCE(team_shared,0) team_shared FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND ${pj ? 'project_id=?' : "project_id IS NULL AND title NOT LIKE '◆ %'"} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
+        return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code,COALESCE(team_shared,0) team_shared FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND title NOT LIKE '◆ %' AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
       }
+      if (path === '/api/tasks' || path.startsWith('/api/tasks/')) return await bgApi(req, env, u, path, url, ctx); // งานเบื้องหลังของแชตและ Code
       if (path.startsWith('/api/projects')) return await projects(req, env, u, path, url);
       if (path === '/api/github/repos' && M === 'GET') { // repo ของผู้ใช้ (ล่าสุดก่อน) ให้เลือกแตะเดียวตอนเข้าหน้า Code ครั้งแรก
         if (!u.gh_token) return json([]);
@@ -527,7 +529,8 @@ export async function route(req, env, ctx, url, path, M) {
         const own = await env.DB.prepare('SELECT deleted_at FROM chats WHERE id=? AND user_id=?').bind(r[1], u.id).first();
         if (!own || (own.deleted_at && M !== 'DELETE')) return err('ไม่พบแชต', 404);
         if (M === 'DELETE') { // ลบครั้งแรก = ย้ายเข้าถังขยะ (กู้คืนได้ 30 วัน) · ลบซ้ำหรือสั่ง permanent=1 = ลบถาวร
-          if (own.deleted_at || url.searchParams.get('permanent') === '1') await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE chat_id=?').bind(r[1]), env.DB.prepare('DELETE FROM chats WHERE id=?').bind(r[1])]);
+          const forever = !!own.deleted_at || url.searchParams.get('permanent') === '1'; await dropTasks(env, u.id, { chat: +r[1] }, forever); // งานเบื้องหลังของแชตนี้หยุดด้วย
+          if (forever) await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE chat_id=?').bind(r[1]), env.DB.prepare('DELETE FROM chats WHERE id=?').bind(r[1])]);
           else await env.DB.prepare('UPDATE chats SET deleted_at=?, share_token=NULL WHERE id=?').bind(Date.now(), r[1]).run();
           return json({ ok: true });
         }
