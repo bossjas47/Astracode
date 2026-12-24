@@ -6,6 +6,7 @@ import { seal, unseal } from './projects.js';
 import { isSafeMcpUrl, mcpSync, mcpCall, READ_NAME } from './ai.js';
 import { connectionAddress, connectorFetch } from './dexconn.js';
 import { GOOGLE_URL } from './google.js';
+import { OWN_URL, runOwn, syncRow, toolsOn } from './mytools.js';
 import { getSettings, origin } from './billing.js';
 
 // สารบบเริ่มต้น (แอดมินแก้/เพิ่ม/ปิดได้ในหลังบ้าน) · auth: oauth = ล็อกอินในป๊อปอัป, none = ใช้ได้เลย, token = วาง API key, url = วาง URL ส่วนตัว, google / github = ระบบเดิมของเว็บ
@@ -79,6 +80,7 @@ export async function connToken(env, sv, force = false) {
 }
 // เรียกเครื่องมือ: token หมดอายุกลางทาง (401) → ต่ออายุแล้วลองอีกครั้งเดียว
 export async function connCall(env, sv, name, args, retryAuth = true, send) {
+  if (sv.url === OWN_URL) return runOwn(env, sv.user_id, name, args); // เครื่องมือของฉัน: รันในกล่องปิดของเราเอง
   // สถานะการเชื่อมต่อ: เรียกล้มเพราะเซิร์ฟเวอร์/สิทธิ์ = บันทึก last_error (หน้าแชตเตือน + หน้า Connectors มีปุ่มเชื่อมใหม่) · สำเร็จ = ล้างสถานะ
   const mark = msg => env.DB.prepare('UPDATE mcp_servers SET last_error=? WHERE id=?').bind(msg ? String(msg).slice(0, 200) : null, sv.id).run().catch(() => {});
   try {
@@ -141,13 +143,13 @@ export const permOf = (sv, t, perms = parsePerms(sv)) => perms[t.name] || ((t.ro
 const rowOut = (sv, dir, studio) => {
   const perms = parsePerms(sv), tools = parseTools(sv).map(t => ({ name: t.name, description: t.description || '', ro: t.ro ?? READ_NAME.test(t.name), perm: permOf(sv, t, perms) }));
   const c = dir.find(x => x.slug === sv.connector) || (sv.url === GOOGLE_URL ? dir.find(x => x.slug === 'google') : null);
-  let host = ''; try { host = sv.url === GOOGLE_URL ? 'google.com' : new URL(sv.url).host; } catch { /* url เสีย */ }
-  return { id: sv.id, has_token: sv.url !== GOOGLE_URL && !!sv.token_enc, credential_hint: sv.credential_hint || null, connector: c?.slug || null, name: sv.name, host, url: !studio && sv.user_id && !c ? sv.url : undefined, icon: c?.icon || null, by: c?.by_name || null, global: sv.user_id === 0, auto: sv.auto !== 0, enabled: !!sv.enabled, oauth: !!sv.oauth_enc, status: sv.last_error ? 'error' : 'ok', error: studio ? undefined : sv.last_error || null, tools };
+  let host = ''; try { host = sv.url === GOOGLE_URL ? 'google.com' : sv.url === OWN_URL ? 'Kyber' : new URL(sv.url).host; } catch { /* url เสีย */ }
+  return { id: sv.id, ...(sv.url === OWN_URL ? { own: true } : {}), has_token: sv.url !== GOOGLE_URL && !!sv.token_enc, credential_hint: sv.credential_hint || null, connector: c?.slug || null, name: sv.name, host, url: !studio && sv.user_id && !c && sv.url !== OWN_URL ? sv.url : undefined, icon: c?.icon || null, by: c?.by_name || null, global: sv.user_id === 0, auto: sv.auto !== 0, enabled: !!sv.enabled, oauth: !!sv.oauth_enc, status: sv.last_error ? 'error' : 'ok', error: studio ? undefined : sv.last_error || null, tools };
 };
 async function addRow(env, u, { name, url, slug = null, token = null, oauth = null, studio = false }) {
   if (studio && !connectionAddress(url, name, token)) throw userErr('Use a public URL and a separate token');
   const old = await env.DB.prepare('SELECT id FROM mcp_servers WHERE user_id=? AND ((connector IS NOT NULL AND connector=?) OR url=?)').bind(u.id, slug, url).first();
-  if (!old && (await env.DB.prepare('SELECT COUNT(*) n FROM mcp_servers WHERE user_id=?').bind(u.id).first()).n >= MAX_CONN) throw userErr(`เชื่อมต่อได้สูงสุด ${MAX_CONN} ตัว ลบตัวที่ไม่ใช้ก่อน`);
+  if (!old && (await env.DB.prepare('SELECT COUNT(*) n FROM mcp_servers WHERE user_id=? AND url<>?').bind(u.id, OWN_URL).first()).n >= MAX_CONN) throw userErr(`เชื่อมต่อได้สูงสุด ${MAX_CONN} ตัว ลบตัวที่ไม่ใช้ก่อน`);
   const tokEnc = token ? await seal(env, token) : null, oEnc = oauth ? await seal(env, JSON.stringify(oauth)) : null;
   const hint = token?.length >= 12 ? token.slice(-4) : null;
   const tools = await mcpSync(url, oauth ? oauth.access : token, studio ? connectorFetch(env) : fetch);
@@ -244,6 +246,7 @@ export async function connectorRoutes(req, env, url, path, M, u) {
   if ((r = path.match(/^\/api\/connectors\/mine\/(\d+)(?:\/(sync))?$/))) {
     const sv = await DB.prepare('SELECT * FROM mcp_servers WHERE id=? AND user_id=?').bind(+r[1], u.id).first();
     if (!sv) return err('ไม่พบการเชื่อมต่อ', 404);
+    if (sv.url === OWN_URL && (r[2] || M === 'DELETE')) { if (M === 'DELETE') return err('ปิดหรือลบเครื่องมือของคุณได้ทีละอันที่แท็บเครื่องมือ'); await syncRow(env, u.id); return json({ ok: true, tools: parseTools(sv).length }); }
     if (r[2] === 'sync' && M === 'POST') {
       try { const tools = await connSync(env, sv); await DB.prepare('UPDATE mcp_servers SET tools_json=?, last_error=NULL WHERE id=?').bind(JSON.stringify(tools), sv.id).run(); return json({ ok: true, tools: tools.length }); }
       catch (e) { await DB.prepare('UPDATE mcp_servers SET last_error=? WHERE id=?').bind(String(e.message).slice(0, 200), sv.id).run(); return err(e.message, 400); }
@@ -297,7 +300,7 @@ export async function adminConnectors(req, env, url, path, M) {
 // opt.off = id ที่ผู้ใช้ปิดในแชตนี้ · opt.ids = id ที่เลือกเพิ่ม (รวมของกลางที่แอดมินตั้ง) · opt.askOk = แชตรองรับปุ่มอนุญาต
 // opt.strict (OpenDex ทำงานตอนผู้ใช้ไม่อยู่): เครื่องมือที่แก้/ส่งข้อมูลต้องรออนุมัติเสมอ แม้ผู้ใช้เคยกด "อนุญาตเสมอ" ในแชต
 export async function connTools(env, uid, { ids = [], off = [], askOk = true, prefix = 'mcp_', strict = false, selected } = {}) {
-  const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id) && (!selected || (x.user_id === uid && selected.some(s => s.id === x.id))));
+  const rows = (await env.DB.prepare(`SELECT * FROM mcp_servers WHERE enabled=1 AND ((user_id=?1 AND COALESCE(auto,1)=1) ${ids.length ? `OR (id IN (${ids.map(() => '?').join(',')}) AND (user_id=0 OR user_id=?1))` : ''}) ORDER BY id`).bind(uid, ...ids).all().catch(() => ({ results: [] }))).results.filter(x => !off.includes(x.id) && (x.url !== OWN_URL || toolsOn(env)) && (!selected || (x.user_id === uid && selected.some(s => s.id === x.id))));
   const tools = [], map = new Map();
   for (const sv of rows) {
     const perms = parsePerms(sv);
@@ -308,7 +311,7 @@ export async function connTools(env, uid, { ids = [], off = [], askOk = true, pr
       if (perm === 'deny' || (perm === 'ask' && !askOk) || tools.length >= MAX_TOOLS) continue;
       const safe = `${prefix}${sv.id}_${String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)}`;
       if (map.has(safe)) continue;
-      map.set(safe, { sv, permission: perms[t.name], schema: t.inputSchema, name: t.name, server: sv.name.replace(/ · .*/, ''), perm });
+      map.set(safe, { sv, permission: perms[t.name], schema: t.inputSchema, name: t.name, server: sv.name.replace(/ · .*/, ''), perm, ...(sv.url === OWN_URL ? { title: t.title, local: !!t.local } : {}) });
       tools.push({ type: 'function', function: { name: safe, description: `[${sv.name.replace(/ · .*/, '')}] ${t.description || t.name}`.slice(0, 400), parameters: t.inputSchema } });
     }
   }

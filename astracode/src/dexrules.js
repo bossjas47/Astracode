@@ -6,6 +6,7 @@ import { dexAllowed, stepUpdate } from './dex.js';
 import { connectorFetch } from './dexconn.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
+import { OWN_URL } from './mytools.js';
 
 const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
       exec_id TEXT,call_id TEXT,step_id INTEGER,approval_id INTEGER UNIQUE,card_id INTEGER,kind TEXT,operation TEXT,target TEXT,
@@ -116,7 +117,8 @@ async function inspect(env, ctx, server, name, args) {
   if (!live || p.denied) return { p, meta: { denied: true, operation: name } };
   const { sv, schema, permission } = live;
   const google = sv.url === GOOGLE_URL && GOOGLE_TOOLS.find(t => t.name === name);
-  const read = !!google && ['drive_read','drive_search','sheets_read','calendar_list','gmail_search','gmail_read'].includes(name);
+  const read = (!!google && ['drive_read','drive_search','sheets_read','calendar_list','gmail_search','gmail_read'].includes(name)) ||
+    (sv.url === OWN_URL && JSON.parse(sv.tools_json || '[]').some(t => t.name === name && t.ro === true)); // เครื่องมือของฉันแบบอ่าน: กล่องปิดส่งได้แค่ GET ไปโดเมนที่ผู้ใช้กดยอมแล้ว
   const exactPost = name === 'post_message' && typeof args?.channel === 'string' && /^[CG][A-Z0-9]+$/.test(args.channel) &&
     typeof args.text === 'string' && Object.keys(args).every(k => ['text','channel'].includes(k));
   const dest = exactPost && JSON.stringify(args).length <= 20000 && valid(args, schema)

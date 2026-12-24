@@ -10,6 +10,7 @@ import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
 import { status } from './jobs.js';
 import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
+import { ensureMine } from './mytools.js';
 import { memoryApi } from './memory.js';
 import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
@@ -342,7 +343,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/me/export') { // ดาวน์โหลดข้อมูลของตัวเอง (PDPA)
     const q = (sql, ...a) => DB.prepare(sql).bind(...a).all().then(x => x.results);
     const data = { exported_at: new Date().toISOString(), account: { email: u.email, created_at: u.created_at, plan_id: u.plan_id, plan_expires: u.plan_expires, balance: u.balance, instructions: u.instructions },
-      memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
+      memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), tools: await ensureMine(env).then(() => q('SELECT t.name,t.status,v.ver,v.title,v.about,v.code,v.created_at FROM user_tools t JOIN user_tool_vers v ON v.tool_id=t.id WHERE t.user_id=? ORDER BY t.id, v.ver', u.id)),
+      tool_data: await q('SELECT t.name,d.key,d.value,d.updated_at FROM user_tools t JOIN user_tool_data d ON d.tool_id=t.id WHERE t.user_id=?', u.id), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
@@ -352,10 +354,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง และ Kyber Cloud มีอยู่ก่อนลบ
-    const c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
+    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
+    const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
-      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
+      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
       `DELETE FROM ticket_msgs WHERE ticket_id IN (SELECT id FROM tickets WHERE user_id=?1)`, 'DELETE FROM tickets WHERE user_id=?1', 'DELETE FROM tokens WHERE user_id=?1',
       "UPDATE users SET email='deleted-'||id||'@deleted.local', pass_hash='x', banned=1, gh_token=NULL, totp_secret=NULL, google_id=NULL, line_id=NULL, fb_uid=NULL, instructions='' WHERE id=?1", // เก็บแถวผู้ใช้ไว้เพราะประวัติการเงินต้องเก็บตามกฎหมาย
     ].map(q => DB.prepare(q).bind(u.id)));

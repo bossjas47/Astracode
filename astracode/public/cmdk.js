@@ -26,6 +26,7 @@ function cmdkItems(D) {
     { ic: 'wallet', t: 'Top up', s: 'เติมเงินเข้า Wallet', k: 'เติมเงิน wallet promptpay', run: () => go('/plans?topup=1') },
     { ic: 'layers', t: 'Plans', s: 'ดูแพลนและอัปเกรด', k: 'แพลน ราคา upgrade อัปเกรด', run: () => go('/plans') },
     { ic: 'user', t: 'Account', s: 'บัญชี การใช้งาน และการตั้งค่า', k: 'บัญชี ตั้งค่า settings usage', run: () => go('/account') },
+    { ic: 'wrench', t: 'My tools', s: L4('เครื่องมือที่ AI เขียนให้คุณ', 'Tools the AI wrote for you'), k: 'tools เครื่องมือ สร้างเครื่องมือ make tool', run: () => openTools() },
     { ic: 'bulb', t: 'Memory', s: L4('สิ่งที่ AI จำเกี่ยวกับคุณ', 'What the AI remembers about you'), k: 'memory ความจำ จำ ลืม', run: () => memorySheet() },
     { ic: 'filetext', t: 'My files', s: 'ไฟล์ที่อัปโหลดและที่ AI สร้าง', k: 'ไฟล์ files', run: open('files', 'filesSheet') },
     { ic: 'code', t: 'Artifacts', s: 'หน้าเว็บและแอปที่ AI สร้าง', k: 'artifact', run: open('arts', 'artsSheet') },

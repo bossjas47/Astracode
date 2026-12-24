@@ -68,6 +68,7 @@ Worker       src/worker.js (router, CSP, cron)
 | Code และ GitHub | `projects.js`, `edits.js`, `codetools.js` | `code.js`, `cm.js` |
 | งานเบื้องหลังของแชตและ Code | `bg.js` (ตาราง `bg_tasks`, เครื่องมือ `background`) | `tasks.js` (แถวเหนือช่องพิมพ์ แผ่นรายการ ดึงคำตอบ) + `chat.js` `code.js` `app.js` (การ์ดและผลงาน) |
 | ความจำข้ามแชต | `memory.js` (ตาราง `memories`, เครื่องมือ `save_memory` `search_chats`) | `memory.js` (สถานะของโน้ตและหน้าจัดการ) + `chat.js` (`memNotes`) ใช้ร่วมกับ `code.js` |
+| เครื่องมือที่ลูกค้าให้ AI เขียน | `mytools.js` (ตาราง `user_tools` `user_tool_vers` `user_tool_data`, เครื่องมือ `make_tool`), `toolbox.js` (กล่องปิดที่รันโค้ด) | `mytools.js` (การ์ดและแท็บ Tools) + `chat.js` (`toolNew`) + `connectors-ui.js` |
 | Agent, Deep research, Cloud | `agent.js`, `harness.js`, `cloud.js`, `cowork.js` | `chat.js`, `cowork.js` |
 | OpenDex | `dex.js` (คิวและแผน), `dexwrite.js` (งานเขียน แปล ตัวละคร), `mend.js` (คำต่างภาษาที่หลุด), `dex*.js` แยกตามเรื่อง | `dex.js` (shadow root), `dexreplay.js` |
 | เว็บลูกค้า | `sites.js`, `siteapi.js`, `sitealerts.js` | `pages.js` |
@@ -132,6 +133,11 @@ Worker       src/worker.js (router, CSP, cron)
   - รหัสผ่าน คีย์ เลขบัตร เลขประจำตัวประชาชน เก็บไม่ได้ทุกทาง · เรื่องอ่อนไหวและข้อความที่มีลิงก์ได้แค่เสนอเป็นปุ่ม · คำตอบที่อ่านเว็บหรือ Connector มาแล้ว (`outside` ใน `ai.js`) ก็ได้แค่เสนอ เพราะหน้าเว็บอาจสั่งให้ AI จำ
   - เครื่องหมาย `[[mem:เลข|ข้อความ]]` `[[memdel:เลข]]` และบล็อก ```` ```remember ```` ต้องผ่าน `hideMarks` ก่อนแสดง · บล็อก remember ไม่ใช่โค้ด (`looseCode`)
   - ข้อความความจำของโมเดล Uncen ต้องเหมือนเดิมทุกตัวอักษร (`tests/prompts.test.mjs`)
+- **เครื่องมือที่ลูกค้าให้ AI เขียน (`src/mytools.js`, `src/toolbox.js`):** AI เรียก `make_tool` ใน Chat แล้วระบบลองกับตัวอย่างก่อนบันทึก ลูกค้ากดเปิดที่การ์ด หลังจากนั้นเครื่องมือเป็น Connector แถวหนึ่ง (`kyber://tools`) จึงใช้ได้ใน Chat, Code และ OpenDex โดยไม่ต้องต่อสายเพิ่ม
+  - โค้ดรันใน Dynamic Worker (binding `LOADER`) ไม่มีเน็ต ไม่มี env ไม่มีฐานข้อมูล ออกได้ทางเดียวคือ `net` ที่ส่งเข้าไป ซึ่งตรวจโดเมน วิธีส่ง และเติมคีย์ฝั่งเรา · ห้ามส่ง binding หรือ secret ใดเข้ากล่อง
+  - แก้ `RUNNER` หรือ `GUARD` ใน `toolbox.js` ต้องเพิ่ม `VER` เพราะ Cloudflare จำโค้ดตาม id · ต้องใช้ `.get()` ด้วย id คงที่ (คิดเงินตามจำนวนโค้ดที่ไม่ซ้ำต่อวัน)
+  - คีย์ผูกกับโดเมนที่ลูกค้าเห็นตอนใส่ เวอร์ชันใหม่ที่ไปโดเมนอื่นต้องใส่คีย์ใหม่ · เวอร์ชันใหม่ไม่ถูกใช้จนกว่าลูกค้าจะกด · เครื่องมือที่ `writes` ถามก่อนทุกครั้ง และตอนลองจะไม่ส่งจริง
+  - workerd แบบโอเพนซอร์สไม่บังคับเวลา CPU เทสต์ใช้กล่องจำลอง `tests/box.mjs` ส่วนลูปไม่รู้จบต้องลองกับ Cloudflare จริง
 - **ปลุกงานเบื้องหลัง:** เรียก Durable Object ผ่าน `wakeRun` (`core.js`) เท่านั้น เพราะ Cloudflare เคยไม่ตอบคำขอเริ่มงานเกือบ 5 นาทีโดยไม่มี error (23 ธ.ค. 2569)
   - ลองซ้ำด้วยเลขเดิม (`x-sid`) ตัวรันที่ได้เลขซ้ำหรือคำขอที่เลยเวลา (`x-until`) จะไม่เริ่มงาน · แชตที่ปลุกไม่ได้ตอบในคำขอนั้นเอง · งาน Agent ปิดพร้อมเหตุผล · OpenDex ปลุกซ้ำเมื่อหน้าเปิดอยู่ (`nudge`)
   - ตัวรันสำรองอาจทำงานพร้อมตัวแรก งานทุกชิ้นจึงต้องจองด้วยคำสั่งเดียวใน D1 ก่อนเริ่ม
