@@ -63,9 +63,11 @@ async function plansBody(env) {
   const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork FROM plans WHERE active=1 ORDER BY sort').all()).results;
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
   const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
+  const base = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).sort((a, b) => a.limit_week - b.limit_week).map(p => ({ of: p.name, n: +p.limit_week }))[0]; // แพลนรายเดือนที่เล็กที่สุด
   plans.forEach((p, i) => { // ประมาณจำนวนข้อความ/สัปดาห์ ตามต้นทุนจริงของ 1 ข้อความทั่วไป
     if (p.count_req) p.req = { month: +p.limit_week, h4: p.use_4h === 0 ? null : +p.limit_4h }; // แพลนเหมา request: จำนวนครั้งคือสิ่งที่ขาย เปิดเผยได้
-    p.x_free = free > 0 && p.price > 0 && !p.count_req ? Math.round(p.limit_week / free * 10) / 10 : null; // ใช้ได้มากกว่าแพลนฟรีกี่เท่า (คิดจากงบลิมิตเดือน)
+    p.x_free = free > 0 && p.price > 0 && !p.count_req ? Math.round(p.limit_week / free * 10) / 10 : null; // จำนวนจุดในภาพแพลน (สัดส่วนลิมิต) · ห้ามเขียนเทียบกับ Free ให้ลูกค้าเห็น: Free ไม่มีโควตา
+    p.vs = base?.n > 0 && p.price > 0 && !p.count_req && !(p.days > 0 && p.days < 28) ? { of: base.of, x: Math.round(p.limit_week / base.n * 10) / 10 } : null; // ลิมิตเป็นกี่เท่าของแพลนรายเดือนที่เล็กที่สุด
     const fr = freeIds(p); delete p.free_models;
     p.models = lists[i].map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     p.featured = p.id === +featured;
@@ -117,7 +119,7 @@ export default {
     if (path === '/preview' || path === '/preview.html' || path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path === '/pyworker.js' ? path : '/preview.html');
     if (path === '/node-runner' || path === '/node-runner.html') return sandboxed(await env.ASSETS.fetch(req), '/preview.html'); // เทอร์มินัล Node: origin แยกเหมือนหน้าแสดงผล
     if (path.startsWith('/v1/')) return v1(req, env, ctx, path, pre); // API สำหรับนักพัฒนา (แบบ OpenAI)
-    if ((r = path.match(/^\/setup\/([A-Za-z0-9_-]{16,48})$/)) && M === 'GET') { const { setupScript } = await import('./setup.js'); return setupScript(env, r[1]); } // สคริปต์ติดตั้งคำสั่งเดียว (ลิงก์ใช้ครั้งเดียว)
+    if ((r = path.match(/^\/setup\/([A-Za-z0-9_-]{16,48})(?:\.(sh|ps1))?$/)) && M === 'GET') { const { setupScript } = await import('./setup.js'); return setupScript(env, r[1], r[2]); } // สคริปต์ติดตั้งคำสั่งเดียว (ลิงก์ใช้ครั้งเดียว)
     if ((r = path.match(/^\/a\/([A-Za-z0-9]{8,40})(\/raw)?$/)) && M === 'GET') { await ensureCols(env); return r[2] ? artPublic(env, r[1]) : artShell(env, r[1]); } // กรอบ + เนื้อหา (sandbox)
     if (path === '/api/gallery' && M === 'GET') { await ensureCols(env); return secure(await artGallery(env)); } // หน้า Artifact ที่แชร์ (sandbox · noindex)
     if (path === '/api/sites/report' && M === 'POST') return secure(await siteReport(req, env));
