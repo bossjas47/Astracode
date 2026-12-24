@@ -200,6 +200,10 @@ test('chat display: callouts, charts, follow-up buttons and summary fold', () =>
   assert.match(md(T), /<th>เมนู<\/th><th>ทุน<\/th><\/tr><tr><td>ชาไทย<\/td><td>21<\/td><\/tr><\/table>/);
   for (const cut of ['| เมนู | ทุ', '| เมนู | ทุน |', '| เมนู | ทุน |\n', '| เมนู | ทุน |\n|', '| เมนู | ทุน |\n| -', '| เมนู | ทุน |\n| --- | -', T + '\n|', T + '\n| กาแฟ', T + '\n| กาแฟ | 2']) { const h = md('ลองดู\n' + cut); assert.match(h, /^<p>ลองดู<\/p><div class="tw"><table><tr><th>เมนู/, cut); assert.ok(!plain(h).includes('|'), cut + ' → ' + plain(h)); }
   assert.match(md(T + '\n| กาแฟ'), /<td>กาแฟ<\/td><td><\/td><\/tr>/, 'a row being typed keeps every column'); assert.ok(!md(T + '\n|').includes('<td></td>'), 'a lone | is not a row yet');
+  // ตัวหนา โค้ด ลิงก์ที่ยังพิมพ์ไม่จบ: ไม่มีเครื่องหมายดิบแวบขึ้นมาระหว่างที่คำตอบไหล
+  for (const full of ['1. **นั่งใต้ต้นมะม่วง ดื่มมะม่วง** เปิดทุกวัน', 'ลองสั่ง `npm run dev` แล้วดู **ผล `ok`** ได้เลย', 'อ่านต่อที่ [ข่าววันนี้](https://example.com/a) ครับ']) for (let n = 4; n <= full.length; n++) { const h = md(full.slice(0, n)); assert.ok(!/\*\*|`|\]\(/.test(h.replace(/<[^>]*>/g, '')) , `raw marks at ${n}: ${h}`); }
+  assert.match(md('1. **นั่งใต้'), /<li[^>]*><b>นั่งใต้<\/b><\/li>/); assert.match(md('ผล 2 ** 3'), /2 \*\* 3/); assert.match(md('ผล 2**3'), /2\*\*3/); assert.match(md('**ก** และ **ข**'), /<b>ก<\/b> และ <b>ข<\/b>/); assert.match(md('ราคา 90 บาท*'), /บาท\*/);
+  const bare = t => md(t).replace(/<[^>]*>/g, ''); assert.match(bare('```js\nconst a = `x\n```'), /const a = `x/); assert.match(bare('```js\nx = 2 **'), /x = 2 \*\*/, 'inside a code box nothing is changed');
   assert.match(md(T + '\nต่อด้วยข้อความ'), /<\/table><\/div><p>ต่อด้วยข้อความ<\/p>/); assert.match(md('ให้\n|x| = 5'), /\|x\| = 5/, 'absolute values are not a table'); assert.match(md('ต่อท้าย\n| grep ab'), /\| grep ab/);
   // กล่องเน้น
   const co = md('> [!WARNING] สำรองข้อมูลก่อน\n> ลบแล้ว**กู้ไม่ได้**\n\nต่อ');

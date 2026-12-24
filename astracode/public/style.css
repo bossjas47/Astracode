@@ -7321,6 +7321,10 @@ html.v1 .think .think-s > :is(.shimmer, .think-t) { flex: none; white-space: now
 html.v1 .sw span { background: color-mix(in srgb, var(--v-ink) 20%, transparent); }
 html.v1[data-theme] .sw input:checked + span { background: var(--v-ink); } html.v1[data-theme=dark] .sw input:checked + span::before { background: var(--v-ground); }
 html.v1[data-theme] :is(#app, .sheet) .tg input[type=checkbox] { background: color-mix(in srgb, var(--v-ink) 20%, transparent); } html.v1[data-theme] :is(#app, .sheet) .tg input[type=checkbox]:checked { background: var(--v-ink); } html.v1[data-theme=dark] :is(#app, .sheet) .tg input[type=checkbox]:checked::after { background: var(--v-ground); }
+/* ตัวหนังสือเล็กสุด 13px ทั้งเว็บ (ของเดิมบางจุดเป็น 11-12.5px) */
+html.v1 #app :is(.acts, .acts button, .acts .tok, .acts .muted, .acts .cp-msg, .acts .amenu small, .acts .am-m, .pill, .k4-badge, .k4-st, .site-badge, .k-stat, .model-label, .drag, .footer-bottom, .footer-bottom span, .foot p, .k4-up, .k4-use-t td, .k4-use-t td a, .k4-use-t .ok, .tbl td, .tbl td a, .tbl .ok, .k4-drop small, .row.muted > span, .muted.row, .sheet-form .muted) { font-size: 13px; }
+html.v1 .side .item .pi small { font-size: 13px; } html.v1 body:not([data-page=admin]) [style*="font-size:12"] { font-size: 13px !important; } html.v1 .sheet .pill { font-size: 13px; }
+html.v1 #app .k4-ar .ar-col footer small, html.v1 #app .k4-cnt { font-family: var(--font); font-size: 13px; font-variant-numeric: tabular-nums; }
 /* ── หน้าแชต: เนื้อหาเต็มจอ ตัวควบคุมลอยเป็นเกาะ ── */
 html.v1 #app .chat { position: relative; display: block; height: 100dvh; overflow: hidden; isolation: isolate; background: var(--v-ground); }
 html.v1 #app .chat:has(> .canvas:not([hidden])) { --v-canvasw: clamp(380px, 38vw, 600px); }
@@ -7611,6 +7615,7 @@ html.v1 #app .k4c-scan { grid-template-columns: 284px minmax(0, 1fr); gap: 28px;
 @media (max-width: 760px) { html.v1 #app .k4c-scan { grid-template-columns: minmax(0, 1fr); gap: 18px; } html.v1 #app .k4c-info { padding-top: 0; } html.v1 #app .k4c-steps { gap: 8px 10px; } html.v1 #app .k4c-steps li + li::before { width: 14px; margin-right: 1px; } }
 html.v1 #app .v-shop .k7-row { border: 0; border-top: 1px solid var(--v-line); border-radius: 0; background: none; box-shadow: none; } html.v1 #app .v-t-packs .v-stage { min-height: 0; padding-bottom: 0; } 
 @media (min-width: 900px) { html.v1 #app .v-side .nav-x { display: none; } }
+html.v1 #app .v-all .v-actions + .currency { margin-top: 14px; }
 /* ── ราคาโมเดล และชิ้นส่วนร่วมของหน้า 4.0 ── */
 html.v1 #app .v-ph { max-width: 1000px; margin: 0 auto; padding: 6vh 24px 0; } html.v1 #app .v-ph h1 { margin: 0; font: 600 clamp(30px, 1.6vw + 22px, 46px)/1.25 var(--v-sans); letter-spacing: -.02em; color: var(--v-ink); text-wrap: balance; }
 html.v1 #app .k4 :is(h1, h2, h3) { font-family: var(--v-sans); font-weight: 600; } html.v1 #app .k4 h2 { font-size: clamp(24px, 1vw + 18px, 34px); line-height: 1.32; letter-spacing: -.016em; } html.v1 #app .k4 :is(h1, h2, h3) em, html.v1 #app .k4 :is(h1, h2, h3) i { font-style: normal; color: inherit; }
@@ -7698,6 +7703,7 @@ html.v1 #app .k4-acc .acc-c details.faq { border-radius: 0; } html.v1 #app .k4-a
 html.v1 #app .k4-acc-inst .grid { gap: 22px 34px; } html.v1 #app .k4-acc-inst .grid > .tile { border: 0; padding: 0; }
 html.v1 #app .k4-tool a.meet-row { padding: 14px 18px; } html.v1 #app .k4m .k4-ph + .k4-key { margin-top: 28px; }
 html.v1 #app .k4-tool .meet-sum > .sheet-form { padding-inline: 0; }
+html.v1 #app #kf + details { margin-top: 16px; }
 /* ── คลังของฉัน: หน้าเต็มเหนือบทสนทนา ใต้แถบข้างและปุ่มบน ── */
 html.v1 #app .v-lib { position: absolute; inset: 0; z-index: 18; background: var(--v-ground); } html.v1 #app .v-lscroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--v-r, 16px) 0 var(--v-l, 16px); -webkit-mask: linear-gradient(#0000 0, #000 28px); mask: linear-gradient(#0000 0, #000 28px); } html.v1 .v-lin { max-width: 980px; margin: 0 auto; padding: 6vh 16px 150px; }
 html.v1 #app .v-lib .v-ph { max-width: none; padding: 0 0 26px; text-align: start; } html.v1 #app .v-lib .v-ph h1 { margin: 0; font: 600 clamp(28px, 1.5vw + 21px, 44px)/1.28 var(--v-sans); letter-spacing: -.02em; color: var(--v-ink); } html.v1 #app .v-lib .v-ph .v-sub { margin: 4px 0 0; font-size: 16.5px; color: var(--v-quiet); } html.v1 #app .v-lib .v-ph[hidden] { display: none; }
