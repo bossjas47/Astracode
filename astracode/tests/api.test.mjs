@@ -135,6 +135,42 @@ test('OpenAI /v1/responses: plain, streaming, function calls', async () => {
   fm.close();
 });
 
+// รูปที่โปรแกรมเขียนโค้ดเปิดดู (view_image ของ Codex · Read ของ Claude Code): โมเดลต้องได้รูปจริง ไม่ใช่ตัวหนังสือ base64 และห้ามหายไปเฉย ๆ
+test('pictures returned by tools reach the model as pictures: Codex, Claude Code and chat completions', async () => {
+  const { t, fm, m, raw, v1 } = await setup(), PNG = 'iVBORw0KGgo' + 'A'.repeat(300000), url = 'data:image/png;base64,' + PNG, sent = () => fm.hits.at(-1).body.messages;
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);
+  const call = id => ({ type: 'function_call', call_id: id, name: 'view_image', arguments: '{}' });
+  // Codex: สองรูปในรอบเดียว → ผลเครื่องมือครบก่อน แล้วรูปทั้งสองมาในข้อความ user เดียว
+  let r = await v1('/v1/responses', { model: 'chat-one', input: [{ role: 'user', content: 'check the page' }, call('a'), call('b'), { type: 'function_call_output', call_id: 'a', output: [{ type: 'input_text', text: '1440x900' }, { type: 'input_image', image_url: url, detail: 'high' }] }, { type: 'function_call_output', call_id: 'b', output: [{ type: 'input_image', image_url: url }] }] });
+  assert.equal(r.status, 200, JSON.stringify(r.d)); assert.deepEqual(sent().map(x => x.role), ['user', 'assistant', 'tool', 'tool', 'user']);
+  assert.match(sent()[2].content, /^1440x900\n/); assert.ok(!JSON.stringify(sent().filter(x => x.role === 'tool')).includes('iVBOR'), 'no base64 as text');
+  assert.deepEqual(sent()[4].content.map(p => p.type), ['text', 'image_url', 'image_url']); assert.equal(sent()[4].content[1].image_url.url, url);
+  // รอบถัดไปต้องส่งส่วนต้นเหมือนเดิมทุกตัว (prompt cache)
+  const before = JSON.stringify(sent());
+  await v1('/v1/responses', { model: 'chat-one', input: [{ role: 'user', content: 'check the page' }, call('a'), call('b'), { type: 'function_call_output', call_id: 'a', output: [{ type: 'input_text', text: '1440x900' }, { type: 'input_image', image_url: url, detail: 'high' }] }, { type: 'function_call_output', call_id: 'b', output: [{ type: 'input_image', image_url: url }] }, { role: 'assistant', content: [{ type: 'output_text', text: 'the title is cut' }] }, call('c'), { type: 'function_call_output', call_id: 'c', output: 'fixed' }] });
+  assert.ok(JSON.stringify(sent()).startsWith(before.slice(0, -1)));
+  // Claude Code กับโมเดลค่ายอื่น: รูปกับ system-reminder มาในข้อความเดียว → รวมเป็นข้อความ user เดียว ผลเครื่องมืออยู่หน้า
+  const cc = { model: 'chat-one', max_tokens: 50, messages: [{ role: 'user', content: 'look' }, { role: 'assistant', content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'r1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } }] }, { type: 'text', text: '<system-reminder>x</system-reminder>' }] }] };
+  r = await raw('/v1/messages', cc); assert.equal(r.status, 200, r.text); assert.deepEqual(sent().map(x => x.role), ['user', 'assistant', 'tool', 'user']);
+  assert.ok(sent()[2].content.length > 5 && sent()[2].content.length < 200); assert.deepEqual(sent()[3].content.map(p => p.type), ['text', 'image_url', 'text']); assert.equal(sent()[3].content[1].image_url.url, url);
+  // /context และการย่อบทสนทนาของ Claude Code: รูปนับเป็นรูป ไม่ใช่ตัวหนังสือ 300,000 ตัว
+  const ct = await raw('/v1/messages/count_tokens', cc); assert.ok(ct.json().input_tokens > 1500 && ct.json().input_tokens < 4000, ct.text);
+  // chat completions: ผลเครื่องมือแบบเป็นชิ้น · ไฟล์ที่เปิดให้ไม่ได้บอกโมเดลตรง ๆ
+  await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'x' }, { role: 'assistant', content: null, tool_calls: [{ id: 'z', type: 'function', function: { name: 'shot', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'z', content: [{ type: 'text', text: 'done' }, { type: 'image_url', image_url: { url } }] }] });
+  assert.equal(sent()[2].content.split('\n')[0], 'done'); assert.equal(sent()[3].content[1].image_url.url, url);
+  await raw('/v1/messages', { ...cc, messages: [{ role: 'user', content: [{ type: 'document', title: 'a.pdf', source: { type: 'base64', media_type: 'application/pdf', data: PNG } }, { type: 'text', text: 'sum it up' }] }] });
+  assert.match(sent()[0].content[0].text, /a\.pdf.*cannot open/); assert.ok(!JSON.stringify(sent()).includes('iVBOR'));
+  fm.close();
+});
+test('a picture from a tool: a model without vision keeps working with a note, and the picture is not priced as text', async () => {
+  const { fm, v1, bal } = await setup({ balance: 40 }), url = 'data:image/png;base64,' + 'A'.repeat(900000); // 900,000 ตัวอักษร ÷ 2 × 1,000 บาทต่อล้าน = 450 บาท ถ้านับเป็นตัวหนังสือ
+  const body = { model: 'chat-one', input: [{ role: 'user', content: 'check' }, { type: 'function_call', call_id: 'a', name: 'view_image', arguments: '{}' }, { type: 'function_call_output', call_id: 'a', output: [{ type: 'input_image', image_url: url }] }] };
+  const r = await v1('/v1/responses', body); assert.equal(r.status, 200, JSON.stringify(r.d)); const sent = fm.hits.at(-1).body.messages;
+  assert.deepEqual(sent.map(x => x.role), ['user', 'assistant', 'tool']); assert.match(sent[2].content, /cannot see images/);
+  const v = await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'hi' }] }); assert.equal(v.status, 200); assert.ok(bal() > 0);
+  fm.close();
+});
+
 test('Cursor agent mode: a Responses-style body on /v1/chat/completions is answered as chat completions; flat tools work and custom tools are left out', async () => {
   const { fm, v1, raw, key } = await setup(), auth = { authorization: 'Bearer ' + key, 'x-api-key': '' }, flat = { type: 'function', name: 'get_time', description: 'd', parameters: { type: 'object', properties: {} } }, custom = { type: 'custom', name: 'ApplyPatch', format: { type: 'grammar' } };
   const r = await v1('/v1/chat/completions', { model: 'chat-one', user: 'u1', input: [{ role: 'system', content: 'be brief' }, { role: 'user', content: [{ type: 'input_text', text: 'hi' }] }], tools: [flat, custom], stream: false });

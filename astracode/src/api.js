@@ -1,5 +1,5 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
-import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
@@ -19,10 +19,32 @@ export const WALLET_SLOTS = 8;
 const slotKeys = (name, uid, n) => Array.from({ length: n }, (_, i) => name + uid + (i ? ':' + i : ''));
 const ASK_MAX = 20000; // รายละเอียดของคำขออนุญาตจาก Agent บนคอมที่มือถือเห็นได้
 // ต้นทุน input โดยประมาณของคำขอ (บาท): ตัวอักษร ÷ 4 = token แบบไม่เกินจริง (ภาษาไทย/โค้ดได้ token มากกว่านี้)
-export const estInCost = (m, b) => { const n = JSON.stringify(b?.messages ?? b?.input ?? '').length + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
+export const estInCost = (m, b) => { const n = histChars(b?.messages ?? b?.input ?? '') + String(b?.system ?? '').length; return (n / 4) * (+m?.cost_in || 0) / 1e6; };
 export const CREDIT_SLOTS = 6; // คำขอพร้อมกันต่อคีย์ที่หักเครดิต/เครดิตโมเดล (เดิม 3 · ลูกค้าเปิดหลาย session แล้วเจอ 429)
 // ความยาวบทสนทนาแบบไม่นับข้อมูลรูป (base64): รูปหน้าจอ 1 รูป = 1-3 ล้านตัวอักษร แต่ใช้ ~1-2K token · นับรูปละ 8,000 ตัวอักษรแทน
 export const histChars = h => JSON.stringify(h, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(8000) : v; }).length;
+// รูปในผลเครื่องมือ (view_image ของ Codex · Read ของ Claude Code · MCP): chat completions รับรูปได้เฉพาะในข้อความ user
+// → ผลเครื่องมือเก็บเฉพาะตัวหนังสือ แล้วแนบรูปในข้อความ user ถัดจากผลเครื่องมือชุดนั้น · เดิมรูปกลายเป็น base64 หลายแสนตัวอักษร (Codex) หรือหายไป (Claude Code) โมเดลมองไม่เห็นและลูกค้าเสีย token
+const picUrl = p => { const u = p?.type === 'image_url' || p?.type === 'input_image' ? p.image_url?.url || p.image_url : p?.type === 'image' ? (p.source?.data ? `data:${p.source.media_type};base64,${p.source.data}` : p.source?.url || (p.data ? `data:${p.mimeType || 'image/png'};base64,${p.data}` : '')) : ''; return typeof u === 'string' ? u : ''; };
+const docText = p => p.source?.type === 'text' ? String(p.source.data || '') : `[A file was attached${p.title || p.filename ? ` (${p.title || p.filename})` : ''}, but this model cannot open it here. Read it with a command instead, for example pdftotext.]`;
+const partText = p => typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : ['document', 'file', 'input_file'].includes(p?.type) ? docText(p) : JSON.stringify(p ?? '').slice(0, 4000);
+export function toolPics(msgs, vision = true) {
+  const out = []; let pics = [];
+  const flush = x => { // รูปต้องมาหลังผลเครื่องมือครบทุกตัวของรอบนั้น · มีข้อความ user ต่อท้ายอยู่แล้ว = รวมเข้าด้วยกัน (ยังนับเป็นรอบเดิม)
+    const own = x?.role === 'user', head = [{ type: 'text', text: 'Images returned by the tool calls above:' }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))]; pics = [];
+    out.push(own ? { ...x, content: [...head, ...(Array.isArray(x.content) ? x.content : [{ type: 'text', text: String(x.content ?? '') }])] } : { role: 'user', content: head }); return own;
+  };
+  for (const x of msgs) {
+    if (x.role !== 'tool') { if (!pics.length || !flush(x)) out.push(x); continue; }
+    if (!Array.isArray(x.content)) { out.push(x); continue; }
+    const urls = x.content.map(picUrl).filter(Boolean), t = x.content.filter(p => !picUrl(p)).map(partText).filter(Boolean);
+    if (urls.length) t.push(vision ? `[${urls.length === 1 ? 'The image is' : urls.length + ' images are'} in the next message]` : '[The tool returned an image, but this model cannot see images.]');
+    if (vision) pics.push(...urls);
+    out.push({ ...x, content: t.join('\n') });
+  }
+  if (pics.length) flush();
+  return out;
+}
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
 // ชื่อสำรอง (models.aka คั่นด้วย ,): เปลี่ยนชื่อโมเดลแล้วชื่อ API เดิมยังใช้ได้ (ลูกค้าตั้งค่าโปรแกรมไว้ / key ที่จำกัดโมเดลด้วยชื่อเดิม)
 const bare = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); // เทียบแบบตัดขีด จุด เว้นวรรคออกหมด
@@ -315,7 +337,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const normContent = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x?.type === 'text' || x?.type === 'image_url') : '';
     let system = [m.sys_prompt?.trim(), ...msgs.filter(x => x.role === 'system' || x.role === 'developer').map(x => text(x.content))].filter(Boolean).join('\n\n'); // sys_prompt = บุคลิกประจำโมเดล (เช่นโมเดลการเงิน) มาก่อนคำสั่งของผู้เรียก
     let systemBlocks = Array.isArray(b._sys_blocks) && b._sys_blocks.length ? [...(m.sys_prompt?.trim() ? [{ type: 'text', text: m.sys_prompt.trim() }] : []), ...b._sys_blocks] : null;
-    const hist = msgs.filter(x => ['user', 'assistant', 'tool'].includes(x.role)).map(x => x.role === 'tool'
+    const hist = toolPics(msgs.filter(x => ['user', 'assistant', 'tool'].includes(x?.role)), !!m.vision).map(x => x.role === 'tool'
       ? { role: 'tool', tool_call_id: String(x.tool_call_id || ''), content: typeof x.content === 'string' ? x.content : JSON.stringify(x.content ?? '') }
       : x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length
         ? { role: 'assistant', content: text(x.content) || null, tool_calls: x.tool_calls, ...(typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000), ...(typeof x.reasoning_signature === 'string' && x.reasoning_signature && x.reasoning_content.length <= 60000 ? { reasoning_signature: x.reasoning_signature.slice(0, 20000) } : {}) } : {}) }
@@ -350,7 +372,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const tools = Array.isArray(b.tools) && b.tools.length ? b.tools : undefined, toolChoice = b.tool_choice; lg.effort = effort; lg.stream = b.stream ? 1 : 0;
     let maxTokens = +b.max_tokens || +b.max_completion_tokens || undefined;
     if (billingMode === 'wallet') { // ตัดเงินหลังตอบ: จำกัดผลลัพธ์ไม่ให้เกินยอดที่เหลือ และให้ใช้ Wallet ทีละคำขอต่อผู้ใช้ กันยิงขนานจนยอดติดลบ
-      const pr = await priceOf(env, m, false, markup), need = Math.ceil((JSON.stringify(hist).length + system.length) / 2) * pr.in / 1e6, room = k.balance - need;
+      const pr = await priceOf(env, m, false, markup), need = Math.ceil((histLen + system.length) / 2) * pr.in / 1e6, room = k.balance - need;
       if (pr.req > 0 ? k.balance < pr.req : (!(room > 0) || (isImg && room < pr.out))) return quota('ยอดเงินใน Wallet ไม่พอสำหรับคำขอนี้', 402, { amt: Math.max(100, Math.ceil((need + (pr.req || 0)) / 50) * 50) });
       // ยิงพร้อมกันได้ WALLET_SLOTS คำขอต่อบัญชี (OpenCode/Claude Code มี sub-agent + หลาย session) · ช่องแรกได้งบครึ่งหนึ่ง ช่องที่เหลือแบ่งอีกครึ่งเท่ากัน รวมไม่เกินยอดที่เหลือ · (เครื่องมือเขียนโค้ดยิงขนาน) · ช่องที่ k ได้งบ 1/2^(k+1) ของยอดที่เหลือ รวมทุกช่องไม่เกินยอดจริง Wallet จึงไม่ติดลบ
       const slots = slotKeys('walletlock:', k.id, WALLET_SLOTS), slot = await takeSlot(env, slots); walletKey = slots[slot] || null;
@@ -363,7 +385,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     let activeModel = m; if (visionFb) { await later(logFallback(env, m, visionFb, 'อ่านรูปไม่ได้', 'api', k.id)); activeModel = visionFb; } lg.model = slug(m); lg.req = String(b.model ?? '').slice(0, 80) || slug(m); // req = โมเดลที่ลูกค้าขอ · model = โมเดลที่ตอบจริง (ต่างกัน = สลับไปโมเดลสำรอง)
     const fbInfo = () => activeModel.id !== m.id ? { requested: slug(m), answered_by: slug(activeModel) } : undefined; // บอกลูกค้าตรงๆ เมื่อโมเดลที่ขอล่มแล้วตอบด้วยโมเดลสำรอง
     const usageOut = u => ({ prompt_tokens: u.fresh + u.read + u.write, completion_tokens: u.out, total_tokens: u.fresh + u.read + u.write + u.out, prompt_tokens_details: { cached_tokens: u.read }, ...(u.astra ? { astra: u.astra } : {}) });
-    const estUsage = (outChars) => ({ fresh: Math.ceil((JSON.stringify(hist).length + system.length) / 2), read: 0, write: 0, out: Math.ceil(outChars / 2), flag: 'est' });
+    const estUsage = (outChars) => ({ fresh: Math.ceil((histChars(hist) + system.length) / 2), read: 0, write: 0, out: Math.ceil(outChars / 2), flag: 'est' });
     let answerText = null; // คำตอบล่าสุด (ใช้อัปเดต Kyber Memory)
     const memSummarize = async prompt => { // โมเดลที่ถูกที่สุดที่มีคีย์สรุปโน้ตโปรเจกต์ · ต้นทุนของเรา ไม่หักลิมิตลูกค้า
       const cm = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') AND (req_cost IS NULL OR req_cost=0) ORDER BY cost_in+cost_out LIMIT 5").all()).results.find(x => env[x.key_name]);
@@ -676,8 +698,8 @@ export function anthropicToChat(b) {
       const th = blocks.filter(x => x.type === 'thinking' && typeof x.thinking === 'string'), rc = th.map(x => x.thinking).join(''), sig = th.length === 1 ? String(th[0].signature || '') : ''; // ความคิด + ลายเซ็นที่ client (เช่น Claude Code) ส่งกลับ: เก็บไว้ส่งต่อให้ Claude คิดต่อเนื่อง
       msgs.push({ role: 'assistant', content: text || (tc.length ? null : ''), ...(tc.length ? { tool_calls: tc } : {}), ...(rc ? { reasoning_content: rc, ...(sig ? { reasoning_signature: sig } : {}) } : {}) });
     } else {
-      for (const x of blocks.filter(x => x.type === 'tool_result')) msgs.push({ role: 'tool', tool_call_id: x.tool_use_id, content: aText(x.content) || (x.is_error ? 'error' : '') });
-      const parts = blocks.flatMap(x => x.type === 'text' ? [{ type: 'text', text: x.text }] : x.type === 'image' ? [{ type: 'image_url', image_url: { url: x.source?.type === 'base64' ? `data:${x.source.media_type};base64,${x.source.data}` : x.source?.url || '' } }] : []);
+      for (const x of blocks.filter(x => x.type === 'tool_result')) msgs.push({ role: 'tool', tool_call_id: x.tool_use_id, content: Array.isArray(x.content) && x.content.some(p => p?.type !== 'text') ? x.content : aText(x.content) || (x.is_error ? 'error' : '') }); // มีรูป: ส่งต่อทั้งชุด ให้ toolPics แยกรูปออก
+      const parts = blocks.flatMap(x => x.type === 'text' ? [{ type: 'text', text: x.text }] : x.type === 'image' ? [{ type: 'image_url', image_url: { url: x.source?.type === 'base64' ? `data:${x.source.media_type};base64,${x.source.data}` : x.source?.url || '' } }] : x.type === 'document' ? [{ type: 'text', text: docText(x) }] : []);
       if (parts.length) msgs.push({ role: 'user', content: parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts });
     }
   }
@@ -708,7 +730,7 @@ export async function anthropicApi(req, env, ctx, path, lg) {
   if (path === '/v1/messages/count_tokens') { // ประมาณ (shortcut: ไม่ใช่ tokenizer จริง คลาดได้ ~20%) · ต้องมี key ที่ใช้ได้
     const probe = await v1core(new Request(new URL('/v1/models', req.url), { headers: (() => { const h = new Headers(req.headers); h.set('authorization', 'Bearer ' + ((h.get('authorization') || '').replace(/^Bearer\s+/i, '') || h.get('x-api-key') || '')); return h; })() }), env, ctx, '/v1/models', lg);
     if (!probe.ok) return anthropicErr(probe);
-    return new Response(JSON.stringify({ input_tokens: estTokens(chat.messages.map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n')) + chat.messages.length * 4 }), { headers: { 'content-type': 'application/json', ...V1_CORS } });
+    return new Response(JSON.stringify({ input_tokens: histTokens(toolPics(chat.messages)) + estTokens(chat.tools ? JSON.stringify(chat.tools) : '') }), { headers: { 'content-type': 'application/json', ...V1_CORS } });
   }
   const res = await innerChat(req, env, ctx, lg, chat);
   if (!res.ok) return anthropicErr(res);
@@ -762,7 +784,7 @@ export function responsesToChat(b) {
     if (it.type === 'function_call') {
       const tc = { id: it.call_id, type: 'function', function: { name: it.name, arguments: typeof it.arguments === 'string' ? it.arguments : JSON.stringify(it.arguments || {}) } }, last = msgs.at(-1);
       if (last?.role === 'assistant' && last.tool_calls) last.tool_calls.push(tc); else msgs.push({ role: 'assistant', content: null, tool_calls: [tc] });
-    } else if (it.type === 'function_call_output') msgs.push({ role: 'tool', tool_call_id: it.call_id, content: typeof it.output === 'string' ? it.output : JSON.stringify(it.output ?? '') });
+    } else if (it.type === 'function_call_output') msgs.push({ role: 'tool', tool_call_id: it.call_id, content: typeof it.output === 'string' || Array.isArray(it.output) ? it.output : JSON.stringify(it.output ?? '') });
     else if (it.role) {
       const role = it.role === 'developer' ? 'system' : it.role;
       const parts = typeof it.content === 'string' ? [{ type: 'text', text: it.content }] : (Array.isArray(it.content) ? it.content : []).flatMap(c => ['input_text', 'output_text', 'text'].includes(c?.type) ? [{ type: 'text', text: c.text }] : c?.type === 'input_image' ? [{ type: 'image_url', image_url: { url: c.image_url?.url || c.image_url || '' } }] : []);
