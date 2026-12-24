@@ -956,6 +956,17 @@ const FLOWS = [
       await page.close(); }
     return [!out.length || out.join(' · '), !all.length || all.join(' | ')];
   }],
+  ['V1 Code: the conversation scrolls by hand when a project is opened directly, and it fades out under the top row', async () => {
+    const history = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, role: i % 2 ? 'assistant' : 'user', content: (i % 2 ? 'I changed style.css and index.html. ' : 'Please change the page. ').repeat(i % 2 ? 24 : 3), created_at: 1 })), out = [];
+    for (const [w, h] of [[1280, 760], [390, 780]]) {
+      const { page, errs } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] }, '/api/chats': [{ id: 80, title: 'Session' }], '/api/chats/80': history });
+      page.setDefaultTimeout(8000); await page.setViewportSize({ width: w, height: h }); await page.waitForFunction(() => { const m = document.querySelector('.ide-ai .msgs'); return m && m.scrollHeight > m.clientHeight + 300; }); await page.evaluate(() => { document.querySelector('.ide-ai .msgs').scrollTop = 0; });
+      const at = await page.evaluate(() => { const r = document.querySelector('.ide-ai').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await page.mouse.move(at[0], at[1]); await page.mouse.wheel(0, 240); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const f = getComputedStyle(document.querySelector('.ide-ai'), '::before'); return { top: Math.round(document.querySelector('.ide-ai .msgs').scrollTop), fade: f.content !== 'none' && f.display !== 'none' && /gradient/.test(f.backgroundImage) && f.pointerEvents === 'none', scene: document.querySelector('.chat.view').dataset.scene }; });
+      if (r.top < 200) out.push(`${w}: a wheel moved it ${r.top} px (scene ${r.scene})`); if (!r.fade) out.push(w + ': no fade under the top row'); if (errs.length) out.push(errs.join(' | ')); await page.close();
+    }
+    return [!out.length || out.join(' · ')];
+  }],
   ['V1 Dex: a Lead plan that waits is counted on the start page and can be started from the inbox, and the light behind the face fades out before the edge', async () => {
     const dx = (id, name, role, glyph, color) => ({ id, name, role, glyph, color, goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' });
     const job = { id: 7, lead_id: 1, thread: 1, title: 'Opening day poster', cap: 40, hops: 0, status: 'planned', spent: 0, est: 5, steps: [{ id: 21, dex_id: 2, title: 'Find poster styles', status: 'planned', est: 5, cost: 0 }] };

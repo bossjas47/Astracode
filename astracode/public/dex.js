@@ -603,6 +603,7 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .v-cap2 .mark{width:30px;height:30px;border-radius:10px}
 :host(.v1) .v-cap2 b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :host(.v1) .chip2{display:block;height:32px;line-height:32px;padding:0 12px;border-radius:16px;background:var(--v-fill);color:var(--v-quiet);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+:host(.v1) .app.talk:has(#scroll article)::before{content:'';position:absolute;z-index:4;inset:0 0 auto var(--dl);height:calc(100px + var(--v-st));pointer-events:none;background:linear-gradient(var(--v-ground) 30%,color-mix(in srgb,var(--v-ground) 86%,transparent) 50%,color-mix(in srgb,var(--v-ground) 38%,transparent) 74%,transparent)}
 /* เนื้อหา */
 :host(.v1) #scroll{position:absolute;inset:0;z-index:1;overflow:hidden auto;padding:0;scrollbar-width:thin;scrollbar-color:var(--v-fill2) transparent}
 :host(.v1) .wrap{max-width:1040px;margin:0 auto 0 var(--dl);padding:calc(84px + var(--v-st)) 28px calc(120px + var(--v-sb))}
