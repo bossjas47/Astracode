@@ -419,3 +419,9 @@ CREATE INDEX IF NOT EXISTS account_signals_ip ON account_signals(ip);
 CREATE INDEX IF NOT EXISTS account_signals_fp ON account_signals(fp);
 -- เคสแอคหลุมที่แอดมินยืนยัน/เก็บหลักฐานไว้ (ring = กลุ่มบัญชีที่โยงกัน · evidence = JSON ที่ดึงตอนสร้างเคส)
 CREATE TABLE IF NOT EXISTS abuse_cases (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, user_ids TEXT NOT NULL, evidence TEXT NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'open', admin_id INTEGER, created_at INTEGER NOT NULL);
+
+-- งานเบื้องหลังของแชตและ Code (src/bg.js): chat_id = แชตที่สั่ง · run_chat = แชตซ่อนที่งานรันอยู่ (ชื่อขึ้นต้น ◆) · told = ส่งผลเข้าแชตแล้ว
+CREATE TABLE IF NOT EXISTS bg_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, run_chat INTEGER, project_id INTEGER, title TEXT NOT NULL, prompt TEXT NOT NULL, opts TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', told INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 1, depth INTEGER NOT NULL DEFAULT 0, step TEXT, result TEXT, made TEXT, files TEXT, error TEXT, cost REAL NOT NULL DEFAULT 0, beat INTEGER, wait INTEGER, created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER);
+CREATE INDEX IF NOT EXISTS bg_user ON bg_tasks(user_id, status);
+CREATE INDEX IF NOT EXISTS bg_chat ON bg_tasks(chat_id, id);
+CREATE INDEX IF NOT EXISTS bg_told ON bg_tasks(told, chat_id);

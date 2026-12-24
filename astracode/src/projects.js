@@ -97,6 +97,7 @@ export async function projects(req, env, u, path, url) {
       return json({ ok: true });
     }
     if (M === 'DELETE') {
+      await import('./bg.js').then(B => B.dropTasks(env, 0, { project: +pid }, true)); // งานเบื้องหลังของทุกคนในโปรเจกต์นี้
       await DB.batch([
         DB.prepare('DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE project_id=?)').bind(pid), // แชตของโปรเจกต์ทั้งของเจ้าของและสมาชิก
         DB.prepare('DELETE FROM chats WHERE project_id=?').bind(pid),

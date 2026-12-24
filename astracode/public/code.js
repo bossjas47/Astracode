@@ -14,7 +14,7 @@ const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจก
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
 // ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย
 const EN_NOTE = '\n\n[Write your reply in English.]';
-const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^ตรวจผลลัพธ์อัตโนมัติ/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
+const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^(?:ตรวจผลลัพธ์อัตโนมัติ|\[ผลงานเบื้องหลัง\])/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
 const IGNORE = /(^|\/)(__MACOSX|\.git|node_modules|\.DS_Store|dist|build)(\/|$)/;
 const kb = n => n > 1024 ? Math.round(n / 102.4) / 10 + ' KB' : n + ' B';
 
@@ -582,14 +582,19 @@ async function writeFiles(files, fromDisk, pid = IDE.pid) { // นำเข้�
   await api(`/projects/${pid}/import`, { method: 'POST', body: { files } });
   if (IDE.pid !== pid) return; // สลับโปรเจกต์ระหว่างบันทึก: ไฟล์ลงโปรเจกต์เดิมแล้ว ไม่แตะหน้าจอของโปรเจกต์ที่เปิดอยู่
   if (!fromDisk) toDisk(files);
+  showFiles(files); setStatus('บันทึกแล้ว ✓');
+}
+/** ใส่เนื้อหาใหม่ของไฟล์ในตัวแก้โค้ด (บันทึกบนเซิร์ฟเวอร์แล้ว): แทนที่เฉพาะช่วงที่ต่าง เคอร์เซอร์และตำแหน่งเลื่อนของผู้ใช้จึงอยู่ที่เดิม */
+function showFiles(files) {
+  const diff = (doc, text) => { const a = doc.toString(), b = text.replace(/\r\n?/g, '\n'), n = Math.min(a.length, b.length); let s = 0, e = 0; while (s < n && a[s] === b[s]) s++; while (e < n - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++; return { from: s, to: a.length - e, insert: b.slice(s, b.length - e) }; };
   for (const f of files) {
     IDE.files.set(f.path, f.content);
     const s = IDE.states.get(f.path);
-    if (f.path === IDE.active) IDE.view.dispatch({ changes: { from: 0, to: IDE.view.state.doc.length, insert: f.content } });
-    else if (s) IDE.states.set(f.path, s.update({ changes: { from: 0, to: s.doc.length, insert: f.content } }).state);
+    if (f.path === IDE.active) IDE.view.dispatch({ changes: diff(IDE.view.state.doc, f.content) });
+    else if (s) IDE.states.set(f.path, s.update({ changes: diff(s.doc, f.content) }).state);
     IDE.dirty.delete(f.path);
   }
-  refresh(); setStatus('บันทึกแล้ว ✓'); lintAll();
+  refresh(); lintAll();
 }
 async function reload(openPath) {
   const d = await api('/projects/' + IDE.pid), before = [...IDE.files.keys()];
@@ -1817,16 +1822,17 @@ async function autoPush() {
 function aiMsgHTML(m, i) {
   if (m.push) return pushHTML(m);
   if (m.cloud) return cloudMsgHTML(m);
+  if (m.role === 'user' && m.content.startsWith(BG_RES)) return bgReport(m.content);
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้หลังโหลดใหม่)
     return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
   }
   const ask = parseAsk(m.content, m.streaming);
-  let cleanBody = vidStrip(fenceBare(stripTools(ask.text)));
+  let cleanBody = hideMarks(vidStrip(fenceBare(stripTools(ask.text))), m.streaming);
   if (!m.streaming) cleanBody = cleanBody.replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?```\n?/g, '').replace(/\n{3,}/g, '\n\n').trim(); // แบบ Claude Code: โค้ดที่แก้ไฟล์ดูได้จากการ์ดไฟล์ / แท็บ Code ไม่ต้องยาวในแชต
   const mcpH = toolSteps(m);
-  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
+  return `<div class="msg ai">${hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${bgChips(m.content)}${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
     + (m.perm === 'plan' && !m.streaming && i === IDE.msgs.length - 1 && !IDE.busy ? `<div class="plan-go"><button type="button" class="btn blue sm" data-build>${ic('play', 'sm')} Start building</button><span class="muted">เปลี่ยนเป็นโหมด Auto แล้วให้ AI ทำตามแผนนี้</span></div>` : '')
     + `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${m.tin || m.tout ? `<span class="tok" title="Input ${m.tin || 0} · Output ${m.tout || 0} token">↑${ktok(m.tin || 0)} ↓${ktok(m.tout || 0)}${m.rounds ? ` · ${m.rounds} รอบ` : ''}${m.ctx ? ` · <button type="button" class="ctxm ${m.ctx.used / m.ctx.max >= 0.9 ? 'bad' : m.ctx.used / m.ctx.max >= 0.7 ? 'warn' : ''}" data-ctx title="แตะเพื่อดูว่าอะไรกิน context อยู่เท่าไร">ctx ${ktok(m.ctx.used)}/${ktok(m.ctx.max)}</button>` : ''}${m.cost ? ` · ฿${m.cost}` : ''}</span>` : ''}<button data-copy="${i}">Copy</button></div>`}</div>`;
 }
@@ -1837,7 +1843,7 @@ function drawAI() {
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
-  renderRich(box); if (y != null) box.scrollTop = y; else if (IDE.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } cuUse(); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
+  renderRich(box); if (y != null) box.scrollTop = y; else if (IDE.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } cuUse(); bgCheck(IDE.chatId, IDE.msgs); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
 }
 // การใช้ในแชตนี้: แถบสถานะใต้ช่องพิมพ์ (สดระหว่างตอบ) + แผงแยกตาม AI (รวมทีม Agent เบื้องหลังของแชตนี้ · ทีมไม่มีตัวเลข cache)
 function cuUse() {
@@ -1912,6 +1918,11 @@ function drawQueue() {
   box.innerHTML = q.map((x, i) => `<span class="flag">${ic('clock', 'sm')}คิว ${i + 1}: ${esc((x.text || (x.att.images.length ? 'รูปที่แนบ' : 'ไฟล์ที่แนบ')).slice(0, 40))}${x.att.images.length ? ` +${x.att.images.length} รูป` : ''}<button type="button" data-rmq="${i}" aria-label="เอาออกจากคิว">${ic('x', 'sm')}</button></span>`).join('');
   box.onclick = e => { const b = e.target.closest('[data-rmq]'); if (!b) return; IDE.queue.splice(+b.dataset.rmq, 1); drawQueue(); };
 }
+function cqNext() { // งานเสร็จ: ส่งข้อความถัดไปในคิว · กดหยุดเอง = ไม่ส่งต่อ · ผู้ใช้พิมพ์ข้อความค้างไว้ = รอให้ช่องว่างก่อน ไม่ทับ
+  const ct = $('#ct'); if (IDE.busy || IDE.qt || IDE.round === 99 || !IDE.queue?.length || !ct) return;
+  if (ct.value.trim() || IDE.att?.images.length || IDE.att?.files.length) return toast(L4(`มีข้อความรอในคิว ${IDE.queue.length} ข้อ จะส่งต่อหลังข้อความที่พิมพ์ค้างไว้`, `${IDE.queue.length} queued message${IDE.queue.length > 1 ? 's' : ''} will go out after the one you are typing`));
+  const q = IDE.queue.shift(); drawQueue(); IDE.att = q.att; drawAtt(); ct.value = q.text; const g = IDE.gen; IDE.qt = setTimeout(() => { IDE.qt = 0; if (!IDE.busy && IDE.gen === g) codeSend(); }, 400);
+}
 function takeAtt() { const a = IDE.att || { images: [], files: [] }; IDE.att = { images: [], files: [] }; drawAtt(); return a; }
 async function codeSend(auto) {
   mwSeen();
@@ -1928,7 +1939,7 @@ async function codeSend(auto) {
   const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
-  const g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
+  const t0 = auto ? '' : t.value.trim(), g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
   const att = !auto && !resume ? takeAtt() : { images: [], files: [] }; // รูป/ไฟล์ที่แนบในข้อความนี้ (ไม่เข้าโปรเจกต์)
   const files = att.files;
   const tree = resume ? '' : [...IDE.files.keys()].join('\n').slice(0, 15000) + (IDE.active && has(IDE.active) ? `\n\n[ไฟล์ที่เปิดอยู่ในตัวแก้ไข: ${IDE.active}]` : '');
@@ -1953,11 +1964,11 @@ async function codeSend(auto) {
   if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto });
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
   IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
-  let raf = 0, started = false, netLost = false, reload = false;
+  let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
     const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
-    if (!r.ok) { const d = await r.json(); throw new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error); }
+    if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy }); }
     started = true;
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', ended = false; IDE.lastEv = Date.now(); IDE.reader = rd;
     for (;;) {
@@ -1968,7 +1979,7 @@ async function codeSend(auto) {
         const line = buf.slice(0, k); buf = buf.slice(k + 2);
         if (!line.startsWith('data: ')) continue;
         let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
-        if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
+        if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
@@ -1996,6 +2007,7 @@ async function codeSend(auto) {
     else if (x.name !== 'AbortError' && !gone()) {
       // เครือข่ายหลุดกลางคำตอบ (สลับแอป ปิดจอ): เซิร์ฟเวอร์ยังตอบต่อเบื้องหลัง จึงต่อสตรีมกลับมาให้เอง แทนที่จะแจ้ง network error
       if (started && IDE.chatId && (IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true;
+      else if (x.busy && !resume) { held = true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
       else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto) t.value = text; } }
     }
   }
@@ -2010,21 +2022,26 @@ async function codeSend(auto) {
     else setTimeout(go, 2000);
     return;
   }
-  if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
+  if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); cqNext(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
   IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   // โหมดอัตโนมัติ: ใช้การแก้ไขทันที แล้วให้ AI ดูผลลัพธ์เอง (สูงสุด 3 รอบ)
   // Auto-apply: ใช้การแก้ไขทันที (และรันคำสั่งที่ AI ขอ) · ตรวจผลเอง: ใช้การแก้ไข แล้วรัน + จับภาพให้ AI ดู (สูงสุด 3 รอบ)
-  const runs = ai.content ? runsOf(ai.content) : [], ch = ai.content ? changesOf(ai.content, undefined, activeRef()) : [], autoOn = (IDE.perm || 'auto') === 'auto' && (IDE.autoApply || IDE.autoMode || barAuto() || IDE.applyNext), imgs = ai.content ? imagesOf(ai.content) : [];
+  const runs = ai.content ? runsOf(ai.content) : [], ch = ai.content && !ai.live ? changesOf(ai.content, undefined, activeRef()) : [], autoOn = (IDE.perm || 'auto') === 'auto' && (IDE.autoApply || IDE.autoMode || barAuto() || IDE.applyNext), imgs = ai.content ? imagesOf(ai.content) : [];
   IDE.applyNext = false; // หลังสร้างรูปเสร็จ คำตอบถัดไปที่ใส่รูปลงโค้ดจะถูกใช้ทันที
+  const res = resume && IDE.msgs.at(-2)?.content, bgEdit = ai.live || !!res && res.startsWith(BG_RES) && /^Changed files: /m.test(res); // งานเบื้องหลัง (หรือคำตอบที่ทำต่อจากผลของมัน) แก้ไฟล์ที่เซิร์ฟเวอร์แล้ว: รับไฟล์มาก่อน แล้วตรวจผลเหมือนที่แก้ในหน้านี้
+  IDE.tail = true; // ตรวจงานหลังคำตอบยังไม่จบ: tasks.js รอก่อน ไม่ดึงคำตอบใหม่หรือ push ทับ
   try {
+    if (bgEdit) { IDE.task = { prompt: '', touched: new Set() }; await bgWatch().then(() => window.BGW.files()).catch(() => {}); if (gone()) return; }
     if (imgs.length && !ai.imgdone && (IDE.round ?? 0) < 5) await imagesForAI(ai, imgs);
     else if (autoOn && runs.length && (IDE.round ?? 0) < 5) await runForAI(ai, runs);
-    else if (!ch.length && !runs.length && !(ai.content && /^\s*(?:READ|GREP|LIST)\b/m.test(ai.content.replace(/```[\s\S]*?```/g, ''))) && ai.content && looseCode(ai.content).length && (IDE.round ?? 0) < 2) { // ตอบเป็นโค้ดลอยๆ ไม่ใช้รูปแบบที่ระบบแก้ไฟล์ได้: ขอให้ส่งใหม่ให้ถูก (ไม่เกิน 2 รอบ)
+    else if (!bgEdit && !ch.length && !runs.length && !(ai.content && /^\s*(?:READ|GREP|LIST)\b/m.test(ai.content.replace(/```[\s\S]*?```/g, ''))) && ai.content && looseCode(ai.content).length && (IDE.round ?? 0) < 2) { // ตอบเป็นโค้ดลอยๆ ไม่ใช้รูปแบบที่ระบบแก้ไฟล์ได้: ขอให้ส่งใหม่ให้ถูก (ไม่เกิน 2 รอบ)
       IDE.round = (IDE.round ?? 0) + 1;
       await codeSend({ text: 'ข้อความก่อนหน้ายังไม่ได้แก้ไฟล์ เพราะโค้ดในคำตอบอย่างเดียวไม่มีผลกับไฟล์ คุณแก้ไฟล์ในโปรเจกต์ได้จริง ถ้ามีเครื่องมือ edit_file และ write_file ให้เรียกเครื่องมือนั้นเลย ถ้าไม่มี ให้ส่งใหม่: ไฟล์ที่มีอยู่แล้วใช้บล็อก ```<ภาษา> path=<ไฟล์> ที่ข้างในเป็น <<<<<<< SEARCH / ======= / >>>>>>> REPLACE (คัดลอก SEARCH จากเนื้อหาไฟล์จริง) หรือส่งทั้งไฟล์ใน path= เดียวกัน ห้ามตอบว่าแก้ไฟล์ไม่ได้' });
     }
     else if (autoOn && ch.length) { const bad = await applyChanges(ch, ai); if (gone()) return; if (bad.length) await feedBack(bad); else if (await autoTest()) { /* รันเทสต์แล้ว */ } else if ((IDE.autoMode || barAuto()) && (IDE.round ?? 0) < (IDE.agent ? 8 : 3)) await check(); }
+    else if (autoOn && bgEdit) { if (!(await autoTest()) && !gone() && (IDE.autoMode || barAuto()) && (IDE.round ?? 0) < (IDE.agent ? 8 : 3)) await check(); }
   } catch (x) { if (!gone()) $('#ce').textContent = x.message; }
+  finally { IDE.tail = false; }
   if (gone()) return;
   // งานใหญ่ครบรอบต่อคำตอบแล้วแต่ยังไม่เสร็จ: สั่งทำต่อเองสูงสุด 2 ครั้งต่อคำสั่ง (เดิมหยุดเงียบ ลูกค้าต้องพิมพ์ "ทำต่อ" เอง) · กดหยุด = ไม่ทำต่อ
   if (ai.more && !IDE.busy && IDE.round !== 99 && (IDE.cont ?? 0) < 2) {
@@ -2032,7 +2049,7 @@ async function codeSend(auto) {
     await codeSend({ text: '[ทำต่ออัตโนมัติ] คำตอบก่อนหน้าครบจำนวนรอบแล้วแต่งานยังไม่เสร็จ ทำต่อจากจุดที่ค้างไว้จนเสร็จ ไม่ต้องเริ่มใหม่หรือทำซ้ำสิ่งที่ทำไปแล้ว' });
   }
   if (!auto && !IDE.busy && IDE.round !== 99) await autoPush(); else if (!auto) IDE.task = null;
-  if (!auto && !IDE.busy && IDE.round !== 99 && IDE.queue?.length) { const q = IDE.queue.shift(); drawQueue(); IDE.att = q.att; drawAtt(); $('#ct').value = q.text; setTimeout(() => { if (!IDE.busy) codeSend(); }, 400); } // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (กดหยุดเอง = ไม่ส่งต่อ)
+  if (held) bgWatch().catch(() => {}); else if (!auto || (resume && !(await window.BGW?.done()))) cqNext(); // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (BGW.done = push ไฟล์ของงานเบื้องหลังก่อน แล้วส่งคิวให้เอง)
   if (!auto) sessionsChanged(); // ชื่อ session ตั้งหลังคำตอบแรก // งานจบ (ไม่ได้กดหยุด): commit + push ขึ้น GitHub ให้เอง
   if (!IDE.busy && Date.now() - (IDE.t0 || Date.now()) > 15000 && Date.now() - (IDE.told || 0) > 10000) { IDE.told = Date.now(); window.astraDesktop?.notify('AI ทำงานเสร็จแล้ว', IDE.name); } // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่น
 }
@@ -2432,7 +2449,7 @@ async function codeView(id, prompt) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ctx != null) return $('#cctx').click();
     if (b.classList.contains('cp-code')) return copy(b.closest('.code').querySelector('code').textContent, b);
-    if (b.dataset.copy) return copy(IDE.msgs[+b.dataset.copy].content, b);
+    if (b.dataset.copy) return copy(hideMarks(IDE.msgs[+b.dataset.copy].content).trim(), b);
     if (b.dataset.cs) { ct.value = b.dataset.cs; ct.focus(); return; }
     if (b.dataset.runai) { if (IDE.busy) return; b.disabled = true; const m = IDE.msgs[+b.dataset.runai]; IDE.round = 0; try { await runForAI(m, runsOf(m.content)); } catch (x) { $('#ce').textContent = x.message; } return; }
     const ref = (b.dataset.diff || b.dataset.apply || '').split(':').map(Number);

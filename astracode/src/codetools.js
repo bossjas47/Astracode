@@ -211,5 +211,7 @@ export const stripMarkers = t => String(t || '')
   .replace(/\[\[uf:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g, '[account file file_id=$1 v$2: $3]')
   .replace(/\[\[art:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g, '[artifact id=$1 v$2: $3]')
   .replace(/\[\[mem:\d+\|([^\]\n]{1,300})\]\]/g, '[remembered: $1]')
+  .replace(/\[\[bg:(\d+)\|([^\]\n]{0,120})\]\]/g, '[background task $1 started: $2]')
+  .replace(/\[\[bgres:(\d+)\|(\w+)\|(\d+)\|([^\]\n]{0,120})\]\]/g, '## Background task $1: $4 ($2, $3 s)')
   .replace(/\[\[approve:\d+\|([^\]\n]{1,120})\]\]/g, '[asked the user to approve: $1]')
   .replace(/\[\[py:([A-Za-z0-9+/=]+)\]\]/g, (_, b) => 'Python code I ran:\n```python\n' + unb64u8(b).slice(0, 6000) + '\n```'); // โมเดลเห็นโค้ดที่เคยรัน (แก้ต่อได้) แต่ไม่เห็นไฟล์ base64

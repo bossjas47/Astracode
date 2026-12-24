@@ -96,9 +96,87 @@ async function open(url, extra = {}) {
 const V4 = () => { try { localStorage.setItem('ui', '4'); } catch { /* ไม่มีที่เก็บ */ } }; // หน้าตา 5.0 เดิม (ยังใช้เป็นทางถอยของ V1: ตั้งค่า ui_v1 = 0)
 const STREAM = () => { const real = window.fetch, enc = new TextEncoder(); window.__s = []; window.__stops = 0; // สตรีมคำตอบที่เทสต์คุมจังหวะเอง: __s.at(-1).send({ t: '…' })
   window.fetch = (u, o) => { if (String(u) !== '/api/chat') return real(u, o); const b = JSON.parse(o.body); if (b.stop) { window.__stops++; return Promise.resolve(new Response('{}')); }
+    if (window.__refuse) { const r = window.__refuse; window.__refuse = null; (window.__no ||= []).push(b); return Promise.resolve(new Response(JSON.stringify(r), { status: 409 })); } // เซิร์ฟเวอร์ไม่รับข้อความนี้ (ครั้งเดียว)
     let c; const body = new ReadableStream({ start: x => { c = x; } }); o.signal?.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch { /* จบแล้ว */ } });
     window.__s.push({ b, end: () => { try { c.close(); } catch { /* ปิดไปแล้ว */ } }, send: d => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\n\n')); } catch { /* หน้าเว็บเลิกฟังแล้ว */ } } }); return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })); }; };
+// งานเบื้องหลัง: สถานะที่เทสต์เปลี่ยนเอง · chat 7 · bg.t(1, 'running') = งานหนึ่งรายการแบบที่ GET /api/tasks?chat= คืน
+const BG_REPORT = (rows, tail = '') => '[ผลงานเบื้องหลัง]\nWritten by Kyber, not by the user. Go on from the results.\n\n' + rows.map(r => `[[bgres:${r.id}|${r.status || 'done'}|${r.secs ?? 75}|${r.title}]]${r.error ? '\nProblem: ' + r.error : ''}${r.files ? '\nChanged files: ' + r.files : ''}\n${r.text || '(no result)'}`).join('\n\n') + tail;
+function bgMock() {
+  const st = { tasks: [], last: 0, turn: false, msgs: [], files: null, paths: null, stops: [], full: {}, polls: 0 };
+  const t = (id, status, title, more = {}) => ({ id, chat_id: 7, title, status, runs: 1, step: { steps: [], todo: null, doing: '' }, files: [], error: null, cost: 0, created_at: Date.now() - 9000, started_at: status === 'queued' ? null : Date.now() - 8000, finished_at: ['done', 'failed', 'stopped'].includes(status) ? Date.now() - 500 : null, told: 0, wait: 0, ...more });
+  const api = { '/api/tasks': () => { st.polls++; return { tasks: st.tasks, last: st.last, turn: st.turn, now: Date.now(), ...(st.files ? { files: st.files, ...(st.paths ? { paths: st.paths } : {}) } : {}) }; }, '/api/chats/7': () => st.msgs };
+  for (const id of [1, 2, 3]) { api[`/api/tasks/${id}/stop`] = () => { st.stops.push(id); const x = st.tasks.find(k => k.id === id); Object.assign(x, { status: 'stopped', finished_at: Date.now() }); return { ok: true }; }; api[`/api/tasks/${id}`] = () => ({ ...st.tasks.find(k => k.id === id), result: st.full[id] || '', made: '' }); }
+  return { st, t, api };
+}
 const FLOWS = [
+  ['background work in Chat: cards while the answer is typed, a row and a sheet with the steps, stop asks once more, then the results fold up and the AI goes on by itself', async () => {
+    const { st, t, api } = bgMock(), { page, errs, calls } = await open('/chat', { init: STREAM, ...api }), out = []; page.setDefaultTimeout(6000);
+    await page.fill('#t', 'เทียบราคากับร่างหน้าร้าน'); await page.click('#go'); await page.waitForFunction(() => __s.length === 1);
+    st.tasks = [t(1, 'running', 'เทียบราคาเสื้อยืด', { step: { steps: [{ at: Date.now(), t: 'เปิดร้านที่ 3', ok: true }], todo: [{ content: 'เปิดรายชื่อร้าน', status: 'completed' }, { content: 'เทียบราคา', status: 'in_progress' }], doing: '' } }), t(2, 'queued', 'ร่างหน้าร้าน')];
+    await page.evaluate(() => { __s[0].send({ chat_id: 7 }); __s[0].send({ t: '\n[[bg:1|เทียบราคาเสื้อยืด]]\n[[bg:2|ร่างหน้าร้าน]]\nเริ่มให้แล้ว [[b' }); });
+    await page.waitForSelector('.bgw-chip >> nth=1'); const live = await page.locator('.msg.ai').last().innerText(); if (/\[\[/.test(live)) out.push('raw marker while typing: ' + live.slice(0, 120));
+    await page.evaluate(() => { __s[0].send({ t: 'ye' }); __s[0].send({ done: true, mid: 21, pct4h: 1, pctWeek: 1 }); __s[0].end(); });
+    await page.waitForFunction(() => /2/.test(document.querySelector('.bgw b')?.textContent || '')); const row = await page.locator('.bgw').innerText(); if (!/งานเบื้องหลัง 2 งาน/.test(row) || !/เปิดร้านที่ 3/.test(row)) out.push('row: ' + row);
+    const chips = await page.$$eval('.bgw-chip', b => b.map(x => x.dataset.st)); if (chips.join() !== 'running,queued') out.push('cards: ' + chips);
+    await page.click('.bgw'); await page.click('.bgw-t[data-bgt="1"] summary'); const list = await page.locator('.bgw-t[data-bgt="1"]').innerText(); if (!/เทียบราคา/.test(list) || !/เปิดร้านที่ 3/.test(list)) out.push('steps not shown: ' + list);
+    await page.click('[data-bgstop="2"]'); if (st.stops.length) out.push('stopped at the first tap'); await page.click('[data-bgstop="2"].sure'); await page.waitForFunction(() => document.querySelector('[data-bgt="2"]')?.dataset.st === 'stopped'); if (st.stops.join() !== '2') out.push('stops: ' + st.stops);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.sheet-bg', { state: 'detached' });
+    const rep = BG_REPORT([{ id: 1, title: 'เทียบราคาเสื้อยืด', text: '| ร้าน | ราคา |\n|---|---|\n| C | 149 |' }, { id: 2, title: 'ร่างหน้าร้าน', status: 'stopped', text: '(stopped by the user)' }]); // ทุกงานจบ: เซิร์ฟเวอร์ส่งผลให้ AI แล้วและกำลังตอบ
+    st.tasks = [t(1, 'done', 'เทียบราคาเสื้อยืด', { told: 1 }), t(2, 'stopped', 'ร่างหน้าร้าน', { told: 1 })]; st.last = 22; st.turn = true;
+    st.msgs = [{ id: 20, role: 'user', content: 'เทียบราคากับร่างหน้าร้าน' }, { id: 21, role: 'assistant', content: '\n[[bg:1|เทียบราคาเสื้อยืด]]\n[[bg:2|ร่างหน้าร้าน]]\nเริ่มให้แล้ว bye', model: 'Flash' }, { id: 22, role: 'user', content: rep }];
+    await page.waitForFunction(() => __s.length === 2, null, { timeout: 9000 }); const again = await page.evaluate(() => __s[1].b); if (again.resume !== 'bg' && again.resume !== true || again.chat_id !== 7 || again.text) out.push('did not join the answer: ' + JSON.stringify(again));
+    await page.evaluate(() => { __s[1].send({ chat_id: 7 }); __s[1].send({ t: 'ร้าน C ถูกที่สุด' }); }); await page.waitForFunction(() => /ร้าน C ถูกที่สุด/.test([...document.querySelectorAll('.msg.ai')].at(-1).innerText));
+    st.turn = false; st.last = 23; st.msgs.push({ id: 23, role: 'assistant', content: 'ร้าน C ถูกที่สุด', model: 'Flash' }); await page.evaluate(() => { __s[1].send({ done: true, mid: 23, pct4h: 1, pctWeek: 1 }); __s[1].end(); });
+    await page.waitForFunction(() => !document.querySelector('.bgw') && !chat.busy); const folds = await page.$$eval('.bgrep .bgw-r', l => l.map(x => x.dataset.st + ':' + x.open)); if (folds.join() !== 'done:false,stopped:false') out.push('results: ' + folds);
+    if (await page.locator('.bgw-chip').count()) out.push('the start cards repeat the results'); if (/bgres|Written by Kyber/.test(await page.locator('#msgs').innerText())) out.push('raw report text');
+    await page.click('.bgrep .bgw-r summary'); if (!(await page.locator('.bgrep .bgw-r table').count())) out.push('the result table is not drawn');
+    await page.waitForTimeout(3600); const p0 = st.polls; await page.waitForTimeout(3400); if (st.polls !== p0) out.push('keeps asking the server when nothing is left'); if (await page.evaluate(() => __s.length) !== 2) out.push('asked for the answer again');
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · '), !calls.some(c => c.p === '/api/chat') || 'left the test stream'];
+  }],
+  ['background work in Chat: a message sent while the AI goes on waits in the queue and is sent when that answer ends; a chat without background work never asks', async () => {
+    const { st, t, api } = bgMock(), { page, errs } = await open('/chat', { init: STREAM, ...api }), out = []; page.setDefaultTimeout(6000);
+    await page.fill('#t', 'สวัสดี'); await page.click('#go'); await page.waitForFunction(() => __s.length === 1); await page.evaluate(() => { __s[0].send({ chat_id: 7 }); __s[0].send({ t: 'สวัสดีครับ' }); __s[0].send({ done: true, mid: 31, pct4h: 1, pctWeek: 1 }); __s[0].end(); }); await page.waitForTimeout(900); // พ้นจังหวะที่คิวของคำตอบแรกจะส่งต่อ (600 มิลลิวินาที)
+    if (st.polls || await page.evaluate(() => !!window.BGW)) out.push('loads or asks without any background work');
+    const rep = BG_REPORT([{ id: 1, title: 'สรุปไฟล์', text: 'เสร็จ' }]); st.tasks = [t(1, 'done', 'สรุปไฟล์', { told: 1 })]; st.last = 34; st.turn = true;
+    st.msgs = [{ id: 30, role: 'user', content: 'สวัสดี' }, { id: 31, role: 'assistant', content: 'สวัสดีครับ', model: 'Flash' }, { id: 32, role: 'user', content: 'สรุปไฟล์นี้' }, { id: 33, role: 'assistant', content: '\n[[bg:1|สรุปไฟล์]]\nเริ่มแล้ว', model: 'Flash' }, { id: 34, role: 'user', content: rep }];
+    await page.evaluate(() => { window.__refuse = { error: 'AI กำลังตอบต่อจากผลงานเบื้องหลังในแชตนี้ รอสักครู่แล้วส่งใหม่', busy: true }; }); await page.fill('#t', 'ข้อความแทรก'); await page.click('#go');
+    await page.waitForFunction(() => document.querySelector('#queue')?.innerText.includes('ข้อความแทรก')); if (await page.evaluate(() => document.querySelector('#e').textContent)) out.push('shows an error');
+    await page.waitForFunction(() => __s.length === 2, null, { timeout: 9000 }); await page.evaluate(() => { __s[1].send({ chat_id: 7 }); __s[1].send({ t: 'สรุปให้แล้ว' }); });
+    st.turn = false; st.last = 35; st.msgs.push({ id: 35, role: 'assistant', content: 'สรุปให้แล้ว', model: 'Flash' }); await page.evaluate(() => { __s[1].send({ done: true, mid: 35, pct4h: 1, pctWeek: 1 }); __s[1].end(); });
+    await page.waitForFunction(() => __s.length === 3).catch(async () => out.push('state: ' + JSON.stringify(await page.evaluate(() => ({ q: [...CQ.entries()], key: cqKey(), busy: chat.busy, n: __s.length, t: document.querySelector('#t').value, err: document.querySelector('#e').textContent, m: chat.msgs.map(x => x.role[0] + (x.id || x.mid) + x.content.slice(0, 20)) }))))); const b = await page.evaluate(() => __s.at(-1).b), all = await page.evaluate(() => chat.msgs.map(m => m.role[0] + ':' + m.content.slice(0, 11))); if (b.text !== 'ข้อความแทรก' || b.resume) out.push('queued message: ' + JSON.stringify(b).slice(0, 200));
+    if (all.filter(x => x.includes('ข้อความแทรก')).length !== 1 || !all.some(x => x.includes('สรุปให้แล้ว'))) out.push('messages: ' + all.join(' / '));
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['background work in Code: files arrive in the editor round by round without moving the cursor, unsaved text is kept, and what the AI wrote on the server is not written twice', async () => {
+    const { st, t, api } = bgMock(), page0 = { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>One</h1>\n<p>two</p>\n' }, { path: 'style.css', content: 'h1{}\n' }] }, puts = [];
+    st.last = 41; st.tasks = [t(1, 'running', 'ทำหน้าร้าน')]; st.msgs = [{ id: 40, role: 'user', content: 'ทำหน้าร้าน' }, { id: 41, role: 'assistant', content: '\n[[bg:1|ทำหน้าร้าน]]\nเริ่มแล้ว', model: 'Flash' }];
+    const { page, errs, calls } = await open('/code?p=1', { init: STREAM, ...api, '/api/projects/1': () => page0, '/api/chats': [{ id: 7, title: 'ทำหน้าร้าน' }] }), out = []; page.setDefaultTimeout(8000);
+    await page.waitForFunction(() => IDE.chatId && document.querySelector('.bgw')); await page.evaluate(() => { openFile('index.html'); IDE.view.dispatch({ selection: { anchor: 5 } }); });
+    st.files = [{ path: 'index.html', content: '<h1>One</h1>\n<p>two</p>\n<p>three</p>\n' }, { path: 'shop.html', content: '<h1>Shop</h1>' }]; st.paths = ['index.html', 'style.css', 'shop.html'];
+    await page.waitForFunction(() => IDE.files.has('shop.html')); const ed = await page.evaluate(() => ({ doc: IDE.view.state.doc.toString(), at: IDE.view.state.selection.main.head, dirty: [...IDE.dirty] })); if (!/three/.test(ed.doc) || ed.at !== 5 || ed.dirty.length) out.push('editor: ' + JSON.stringify(ed));
+    st.files = [{ path: 'style.css', content: 'h1{color:blue}\n' }]; st.paths = null;
+    if (await page.evaluate(async () => { IDE.files.set('style.css', 'h1{color:red}\n'); IDE.dirty.add('style.css'); await BGW.files(); const v = IDE.files.get('style.css'); IDE.dirty.delete('style.css'); return v; }) !== 'h1{color:red}\n') out.push('overwrote text the user is typing');
+    st.tasks = [t(1, 'done', 'ทำหน้าร้าน', { told: 1, files: ['index.html', 'shop.html'] })]; st.files = []; st.last = 42; st.turn = true; st.msgs = [...st.msgs, { id: 42, role: 'user', content: BG_REPORT([{ id: 1, title: 'ทำหน้าร้าน', files: 'index.html, shop.html', text: 'หน้าร้านพร้อมแล้ว' }]) }];
+    await page.waitForFunction(() => __s.length === 1, null, { timeout: 9000 }); calls.length = 0; const code = '```html path=about.html\n<h1>About</h1>\n```\nเพิ่มหน้าเกี่ยวกับร้านแล้ว'; page0.files.push({ path: 'shop.html', content: '<h1>Shop</h1>' }, { path: 'about.html', content: '<h1>About</h1>' }); st.files = [{ path: 'about.html', content: '<h1>About</h1>' }]; st.paths = ['index.html', 'style.css', 'shop.html', 'about.html'];
+    st.turn = false; st.last = 43; st.msgs = [...st.msgs, { id: 43, role: 'assistant', content: code, applied: ['about.html'], model: 'Flash' }]; await page.evaluate(c => { __s[0].send({ chat_id: 7 }); __s[0].send({ t: c }); __s[0].send({ done: true, mid: 43, pct4h: 1, pctWeek: 1, applied: ['about.html'] }); __s[0].end(); }, code);
+    await page.waitForFunction(() => IDE.files.has('about.html')); await page.waitForFunction(() => __s.length === 2, null, { timeout: 12000 }).catch(() => out.push('the page did not run and check the result')); // งานเบื้องหลังแก้ไฟล์แล้ว: หน้านี้รันและส่งผลให้ AI ตรวจเหมือนที่แก้เอง
+    if (await page.evaluate(() => { __s[1]?.send({ t: 'ถูกต้องแล้ว' }); __s[1]?.send({ done: true, mid: 45, pct4h: 1, pctWeek: 1 }); __s[1]?.end(); return !/ตรวจผลลัพธ์อัตโนมัติ/.test(__s[1]?.b.text || ''); })) out.push('unexpected message');
+    await page.waitForFunction(() => !IDE.busy && !IDE.tail); await page.waitForTimeout(700); puts.push(...calls.filter(c => c.m === 'PUT' || (c.m === 'POST' && /\/files/.test(c.p)))); if (puts.length) out.push('wrote the files again: ' + puts.map(c => c.p).join());
+    const seen = await page.locator('#cmsgs').innerText(); if (/bgres|Written by Kyber|\[\[bg/.test(seen)) out.push('raw text: ' + seen.slice(0, 200)); if (await page.locator('.bgw').count()) out.push('the row stays'); if (!/ทำหน้าร้าน/.test(await page.locator('.bgrep').innerText())) out.push('no result fold');
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['background work and saved facts on a shared chat: the reader sees the text and the results, never the markers', async () => {
+    const msgs = [{ role: 'user', content: 'ทำรายงาน' }, { role: 'assistant', content: 'เริ่มแล้ว\n[[bg:1|รายงาน]]\n[[mem:4|ชื่อร้านกาแฟดอย]]', model: 'Flash' }, { role: 'user', content: BG_REPORT([{ id: 1, title: 'รายงาน', text: 'ผลอยู่ตรงนี้', secs: 3725 }]) }, { role: 'assistant', content: 'สรุปแล้ว', model: 'Flash' }];
+    const { page, errs } = await open('/share?t=abc', { '/api/me': null, '/api/share/abc': { title: 'รายงาน', created_at: Date.now(), messages: msgs } }); await page.waitForSelector('.bgrep');
+    const a = await page.locator('.msgs').innerText(); await page.click('.bgrep summary'); const b = await page.locator('.bgrep').innerText();
+    return [!errs.length || errs.join(' | '), !/\[\[|ชื่อร้านกาแฟดอย|Written by/.test(a) || 'markers: ' + a, /1:02:05/.test(b) && /ผลอยู่ตรงนี้/.test(b) || 'result: ' + b];
+  }],
+  ['bugs: a file card in Chat still opens the file after the Code page was used in the same tab', async () => {
+    const file = { id: 5, name: 'ยอดขาย.xlsx', kind: 'sheet', ver: 1, shown: 1, chat_id: 7, versions: [{ ver: 1, note: 'created' }], data: { sheets: [{ name: 'S', header: true, rows: [['สินค้า', 'ทุน'], ['A', 6]] }] } };
+    const { page, errs } = await open('/chat?id=7', { '/api/files/5': file, '/api/chats': [{ id: 7, title: 'ไฟล์' }], '/api/chats/7': [{ id: 1, role: 'user', content: 'ทำไฟล์' }, { id: 2, role: 'assistant', content: 'ทำแล้ว\n\n[[uf:5|1|ยอดขาย.xlsx]]\n', model: 'Flash' }] });
+    await page.waitForSelector('.uf-card'); await page.evaluate(() => loadJs('/code.js')); await page.click('.uf-card'); await page.waitForSelector('#cv-s', { timeout: 4000 }).catch(() => {});
+    return [!errs.length || errs.join(' | '), /สินค้า/.test(await page.locator('#cv-s').innerText().catch(() => '')) || 'the file did not open'];
+  }],
   ['phone app login: opening the link sends nothing and no pop-up covers the button; pressing it asks for a ticket and goes to /app/return, which hides the ticket', async () => {
     const back = `http://t.test/app/return?t=${'ef'.repeat(32)}&s=${'cd'.repeat(16)}`, { page, errs, calls } = await open(APP_LINK, { whatsNew: true, '/api/settings/public': { search: true, popup: 'ประกาศ', popup_title: 'ข่าว', announcement: 'ปิดปรับปรุงคืนนี้' }, '/api/app/confirm': { url: back } });
     const quiet = calls.filter(c => c.p === '/api/app/confirm').length, body = await page.locator('#app').innerText(), over = await page.locator('.sheet-bg, dialog[open], .ann').count();
@@ -116,7 +194,7 @@ const FLOWS = [
     const { page, errs, calls } = await open('/code', { '/api/github': { connected: true, login: 'me' }, '/api/github/repos': [{ full_name: 'me/shop', branch: 'main', private: true, description: 'ร้านค้า', size: 300 }], '/api/projects': q => q.method() === 'POST' ? { id: 31 } : [], '/api/projects/31': { id: 31, name: 'shop', instructions: '', gh: { repo: 'me/shop', branch: 'main' }, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } });
     const before = await page.locator('#nrepo').innerText().catch(() => '');
     await page.click('#nrepo'); await page.click('[data-repo="me/shop"]'); const after = await page.locator('#nrepo').innerText();
-    await page.fill('#nt', 'เพิ่มปุ่มสั่งซื้อ'); await page.click('#ngo'); await page.waitForTimeout(1200);
+    await page.fill('#nt', 'เพิ่มปุ่มสั่งซื้อ'); await page.click('#ngo'); for (let i = 0; i < 40 && !calls.some(c => c.p === '/api/chat'); i++) await page.waitForTimeout(200); // เครื่องเทสต์ที่งานเยอะอาจช้ากว่า 1.2 วินาที
     const link = calls.find(c => c.p === '/api/projects/31/github'), pull = calls.find(c => c.p === '/api/projects/31/github/pull'), send = calls.find(c => c.p === '/api/chat');
     const hidden = await page.evaluate(() => stripTools('ok\n\u2063\u2063IMAGE a voxel hill -> images/a.jpg\nต่อ'));
     return [!errs.length || errs.join(' | '), /เชื่อม GitHub repo|ยังไม่ผูก GitHub/.test(before) || 'chip: ' + before, /shop · main/.test(after) || 'picked: ' + after, /"repo":"me\/shop"/.test(link?.body || '') || 'repo not linked', !!pull || 'not pulled', /เพิ่มปุ่มสั่งซื้อ/.test(send?.body || '') || 'prompt not sent', !/IMAGE/.test(hidden) || 'IMAGE line shown'];

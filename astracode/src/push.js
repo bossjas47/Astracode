@@ -97,7 +97,9 @@ export async function pushApp(env, userId, msg) {
 // คำตอบในแชตธรรมดาจบแล้ว (ChatRun เรียก) · สั่งจากแอป: แอปปิดสตรีมเองเมื่อไปอยู่เบื้องหลัง จึงแจ้งเมื่อไม่มีใครอ่านถึงท้าย
 // งานเกิน 15 วินาทีแจ้งเสมอ เผื่อเครื่องหลุดเน็ตแล้วเซิร์ฟเวอร์ยังไม่รู้ (แอปที่เปิดแชตนั้นอยู่ไม่แสดงเอง) · สั่งจากเว็บ: เฉพาะที่ปิดหน้าไปแล้ว และนานเกิน 30 วินาที หรือรอให้กดอนุญาต
 export async function chatNotice(env, J, { ms, failed, seen, ask }) {
-  const cid = J.cid; if (!cid || J.pid || J.eph || J.task || J.sub || J.dex || J.dexPolicy || J.studio) return 0; // งานพวกนี้มีแจ้งเตือนของตัวเอง
+  const cid = J.cid, bg = J.bgTurn;
+  if (bg) return await seen() ? 0 : sendPush(env, J.u.id, { title: 'งานเบื้องหลังเสร็จแล้ว', body: bg.title + (bg.n > 1 ? ` และอีก ${bg.n - 1} งาน` : ''), en: ['Background work is done', 'Tap to see the result'], th: ['งานเบื้องหลังเสร็จแล้ว', 'แตะเพื่อดูผล'], url: J.pid ? '/code?p=' + J.pid : '/chat?id=' + cid, kind: 'job_done', chat_id: cid }); // bg.js: ผลงานครบแล้วและ AI สรุปให้แล้ว
+  if (!cid || J.bg || J.pid || J.eph || J.task || J.sub || J.dex || J.dexPolicy || J.studio) return 0; // งานพวกนี้มีแจ้งเตือนของตัวเอง
   if (!J.u.viaApp && !ask && ms < 30e3) return 0; // คำตอบส่วนใหญ่จบตรงนี้ ไม่ต้องรอดูว่าอ่านแล้วไหม
   if (await seen() && !(J.u.viaApp && ms >= 15e3)) return 0;
   return pushApp(env, J.u.id, { kind: ask ? 'needs_you' : 'chat_done', chat_id: cid, url: '/chat?id=' + cid, ...(ask ? { en: ['Kyber needs your OK', `${ask}: open the chat to see what it wants to do`], th: ['Kyber รอคุณอนุญาต', `${ask}: เปิดแชตดูว่าจะทำอะไร`] }

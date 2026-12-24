@@ -341,7 +341,7 @@ PAGES.blog = async () => {
     document.title = p.title + ' · Kyber';
     pubPage('/blog', `<article class="wrap post-body k4-pg k4-post k4m"><p style="margin-top:24px"><a href="/blog">← บทความทั้งหมด</a></p>
       <h1 class="k4-h1">${esc(p.title)}</h1><p class="k4-dt">${when(p.created_at)}</p>${p.cover?.startsWith('/') ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}
-      <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">Try Kyber free</a></p></article>${pubFoot()}`);
+      <div class="msg ai"><div class="b">${md(p.body)}</div></div><p style="margin:32px 0"><a class="btn blue" href="/login">${L4('ลองใช้ Kyber', 'Try Kyber')}</a></p></article>${pubFoot()}`);
     bindCopy(); return;
   }
   if (qs().get('c')) { // มีอะไรใหม่: โพสต์ที่ติ๊ก changelog เรียงใหม่สุดก่อน เปิดแล้วถือว่าเห็นแล้ว (ลบจุดแดง)
