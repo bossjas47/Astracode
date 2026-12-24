@@ -66,6 +66,15 @@ export function noteBroke(env, key, own = false) {
 // ยังมีเงินก้อนอื่นที่ตอบข้อความได้ไหม · ไม่มี = ไม่ต้องเสียเวลาหาตัวสำรอง
 export const canReroute = async env => { const s = await supply(env); return !s.on || !s.v.size || s.rows.some(r => r.a && !['image', 'embedding'].includes(r.p) && env[r.k] && !s.v.has(r.k)); };
 
+// สำหรับหน้าที่บอกลูกค้า (หน้าสถานะ ท้ายเว็บ หน้าบัญชี): โมเดลที่ตอนนี้ไม่มีเงินให้ใช้ · 'backup' = มีก้อนอื่นตอบแทน, 'paused' = ไม่มี ลูกค้าจะเห็นว่าหยุดพัก
+// นับก้อนที่เหลือแค่เศษด้วย (told 0 จากการอ่านยอดล่าสุด): ตอนเงินหมดไม่มีคำขอไปถึงผู้ให้บริการ จึงไม่มีข้อผิดพลาดให้นับ และเดิมหน้าสถานะขึ้นว่าปกติทั้งที่ตอบไม่ได้สักตัว
+export async function dryModels(env, now = Date.now()) {
+  const s = await supply(env), dry = new Set(s.on ? s.v : []), low = new Set(s.on ? Object.entries(s.W.w || {}).filter(([, w]) => w.told === 0 && now - (w.at || 0) < STALE).map(([id]) => id) : []), side = r => ['image', 'embedding'].includes(r.p);
+  for (const [k, id] of s.group) if (low.has(id)) dry.add(k);
+  const other = dry.size && s.rows.some(r => r.a && !side(r) && env[r.k] && !dry.has(r.k));
+  return new Map(s.rows.filter(r => dry.has(r.k)).map(r => [r.id, other && !side(r) ? 'backup' : 'paused']));
+}
+
 // ---------- เตือนแอดมิน ----------
 const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).length }; };
 const outText = (a, why = '') => `💳 เครดิต ${a.name} หมดหรือไม่พอแล้ว${a.models ? ` · โมเดล ${a.models} ตัวใช้เงินก้อนนี้ ลูกค้าเห็นว่าใช้ไม่ได้ชั่วคราวและไม่ถูกคิดเงิน` : ''} · เติมแล้วกลับมาใช้ได้เอง${why ? '\n' + why : ''}`;

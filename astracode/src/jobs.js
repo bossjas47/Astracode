@@ -10,7 +10,7 @@ import { remindClaudeCredits } from './credits.js';
 import { trialOffers } from './trial.js';
 import { lapsedReminders, renewLink } from './renew.js';
 import { backupCron } from './backup.js';
-import { guardOn, laterDigest, notifyLater } from './supply.js';
+import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -215,8 +215,16 @@ export async function status(env) {
     const last = Math.max(0, ...bad.results.filter(x => x.model_id === m.id).map(x => x.last)), n5 = recent.results.find(x => x.model_id === m.id)?.n || 0;
     const o = days.reduce((a, x) => a + x.ok, 0), e = days.reduce((a, x) => a + x.err, 0);
     const g = ok24.find(x => x.model_id === m.id)?.n || 0, b = bad24.find(x => x.model_id === m.id)?.n || 0, s = sp.find(x => x.model_id === m.id);
-    return { name: m.name, ok24: g + b ? Math.round(g / (g + b) * 1000) / 10 : null, n24: g, ttft: s?.n >= 5 ? s.ttft : null, routed: routed.has(m.id), uptime: o + e ? Math.round(o / (o + e) * 1000) / 10 : 100, down: now - last < 900e3, state: n5 >= 3 ? 'down' : now - last < 900e3 ? 'degraded' : 'ok', days }; // down = ผิดพลาด ≥3 ครั้งใน 5 นาที (ระบบสลับไปโมเดลสำรองเอง) · degraded = มี error ใน 15 นาที
+    return { id: m.id, name: m.name, ok24: g + b ? Math.round(g / (g + b) * 1000) / 10 : null, n24: g, ttft: s?.n >= 5 ? s.ttft : null, routed: routed.has(m.id), uptime: o + e ? Math.round(o / (o + e) * 1000) / 10 : 100, down: now - last < 900e3, state: n5 >= 3 ? 'down' : now - last < 900e3 ? 'degraded' : 'ok', days }; // down = ผิดพลาด ≥3 ครั้งใน 5 นาที (ระบบสลับไปโมเดลสำรองเอง) · degraded = มี error ใน 15 นาที
   }) };
+}
+
+// status() สแกน 30 วันจึงเก็บแคชไว้ แต่เรื่องเงินหมดต้องบอกทันทีและหายทันทีที่เติม: ใส่ตอนส่งทุกครั้ง (อ่านจากค่าที่จำไว้ 15 วินาที)
+export async function statusNow(env, body) {
+  const dry = await dryModels(env).catch(() => new Map()); if (!dry.size) return body;
+  const d = JSON.parse(body);
+  for (const m of d.models) if (dry.has(m.id)) Object.assign(m, { state: 'down', down: true, paused: dry.get(m.id) === 'paused', routed: dry.get(m.id) === 'backup' });
+  return JSON.stringify(d);
 }
 
 // ---------- SEO: robots, sitemap, meta ของบทความ ----------

@@ -150,6 +150,22 @@ test('the provider holds part of the balance back: learned from its refusal, use
   assert.ok(!Object.values(JSON.parse(plain.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0].floor, 'an account that is really empty has nothing held back');
 });
 
+test('the status page says paused as soon as the money is gone, although no request fails any more, and normal again right after a top-up', async tt => {
+  // เคสจริง: ยอดเหลือเศษ 0.13 เครดิต ระบบหยุดคำขอไว้ก่อนถึงผู้ให้บริการ จึงไม่มีข้อผิดพลาดใหม่ และท้ายเว็บขึ้นว่า "ทุกโมเดลทำงานปกติ" ตลอดเวลาที่ AI ตอบไม่ได้
+  const s = await shop({ env: { K1: 'ccsk-one', K2: 'b', K3: undefined } }), U = await import('../src/supply.js'), env = s.t.env, mp = 'https://api.maxplus-ai.cc/v1';
+  s.t.DB.raw.prepare('DELETE FROM models').run(); const one = addModel(s.t.DB, { name: 'DeepSeek One', base_url: mp, key_name: 'K1' }), pic = addModel(s.t.DB, { name: 'Picture', provider: 'image', base_url: mp, key_name: 'K1' }), own = addModel(s.t.DB, { name: 'Picture Two', provider: 'image', base_url: 'https://two.test/v1', key_name: 'K2' }), spare = addModel(s.t.DB, { name: 'Spare', base_url: 'https://three.test/v1', key_name: 'K3' });
+  s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,60,?,'api')").run(s.u.id, one.id, Date.now() - HOUR);
+  let credits = 3000; const poll = () => withFetch(url => (url.startsWith(mp + '/me') ? Response.json({ user: { id: 7 }, credit_usd: credits }) : null), () => U.pollWallets(env));
+  tt.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // เซิร์ฟเวอร์จำสถานะเงินไว้ 15 วินาที: เดินเวลาก่อนดูทุกครั้ง
+  const page = async () => Object.fromEntries((tt.mock.timers.tick(16e3), await s.t.json('/api/status')).data.models.map(m => [m.name, m])), mine = async () => (await s.t.json('/api/usage/summary?range=7', { cookie: s.u.cookie })).data.quotas.status.find(x => x.name === 'DeepSeek').state;
+  await poll(); let p = await page(); assert.deepEqual(Object.values(p).map(m => [m.name, m.state, !!m.paused]), [['DeepSeek One', 'ok', false], ['Picture', 'ok', false], ['Picture Two', 'ok', false]]); assert.equal(await mine(), 'ok');
+  credits = .13; await poll(); assert.equal((await U.brokeKeys(env)).size, 0, 'requests still try: a top-up works at once'); assert.equal(s.notes('error').length, 0);
+  p = await page(); for (const n of ['DeepSeek One', 'Picture']) assert.deepEqual([p[n].state, p[n].down, p[n].paused, p[n].routed], ['down', true, true, false], n); assert.equal(p['Picture Two'].state, 'ok', 'paid from other money'); assert.equal(await mine(), 'down', 'the account page says so too'); assert.equal(p['DeepSeek One'].uptime, 100, 'the 30-day number is not touched');
+  env.K3 = 'c'; assert.deepEqual([...await U.dryModels(env)], [[one.id, 'backup'], [pic.id, 'paused']], 'another wallet can answer texts, not draw pictures'); env.K3 = undefined;
+  credits = 3000; await poll(); p = await page(); assert.ok(Object.values(p).every(m => m.state === 'ok' && !m.paused), 'the slow part is cached for 5 minutes, this is not'); assert.equal((await U.dryModels(env)).size, 0); assert.ok(own.id && spare.id);
+  credits = .13; await poll(); assert.equal((await U.dryModels(env, Date.now() + 16 * 60e3)).size, 0, 'a balance read long ago says nothing'); s.t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('api2_guard','0')").run(); tt.mock.timers.tick(16e3); assert.equal((await U.dryModels(env)).size, 0, 'switched off');
+});
+
 test('AI down for most customers: one alert in two hours; out-of-credit errors and bad requests do not count', async () => {
   const s = await shop(), U = await import('../src/supply.js'), m = addModel(s.t.DB, { name: 'M', base_url: 'http://x' }), now = Date.now();
   const ev = (d, n) => { for (let i = 0; i < n; i++) s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)").run(m.id, d, now - 60e3); }, ok = n => { for (let i = 0; i < n; i++) s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,0.01,?,'api')").run(s.u.id, m.id, now - 60e3); };

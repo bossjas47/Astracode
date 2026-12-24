@@ -26,7 +26,7 @@ import { extractApi } from './extract.js';
 import { translateApi } from './translate.js';
 import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
-import { blogIndex, blogPage, cron, robots, sitemap, status } from './jobs.js';
+import { blogIndex, blogPage, cron, robots, sitemap, status, statusNow } from './jobs.js';
 import { handoff, moveSite } from './move.js';
 import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, 2FA, API key, webhook, แจ้งเตือนเบราว์เซอร์) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
@@ -317,15 +317,15 @@ export async function route(req, env, ctx, url, path, M) {
       if (path === '/api/app/session' && M === 'POST') return await appSession(req, env); // แอปมือถือ: แลกตั๋วเป็นโทเคน
       if ((path === '/api/pricing' || path === '/api/plans' || path === '/api/status') && M === 'GET') { const ttl = path === '/api/status' ? 300 : 30; // /api/status สแกน usage 30 วัน (ราว 10 วิบน production) จึงเก็บ 5 นาที
         // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
-        const hit = pubCache.get(path);
-        if (hit && hit.exp > Date.now()) return new Response(hit.body, { headers: { 'content-type': 'application/json' } });
+        const hit = pubCache.get(path), send = async body => new Response(path === '/api/status' ? await statusNow(env, body) : body, { headers: { 'content-type': 'application/json' } });
+        if (hit && hit.exp > Date.now()) return await send(hit.body);
         const ck = new Request('https://cache.internal' + path), shared = typeof caches !== 'undefined' && caches.default; // แคชร่วมของศูนย์ข้อมูล (ทุก isolate ใช้ร่วมกัน)
         const c = shared && await shared.match(ck).catch(() => null);
-        if (c) { const body = await c.text(); pubCache.set(path, { exp: Date.now() + ttl * 1e3, body }); return new Response(body, { headers: { 'content-type': 'application/json' } }); }
+        if (c) { const body = await c.text(); pubCache.set(path, { exp: Date.now() + ttl * 1e3, body }); return await send(body); }
         const body = JSON.stringify(await (path === '/api/pricing' ? pricingBody : path === '/api/status' ? status : plansBody)(env));
         pubCache.set(path, { exp: Date.now() + ttl * 1e3, body });
         if (shared) ctx.waitUntil(shared.put(ck, new Response(body, { headers: { 'cache-control': 'max-age=' + ttl } })).catch(() => {}));
-        return new Response(body, { headers: { 'content-type': 'application/json' } });
+        return await send(body);
       }
       const [u, maint] = await Promise.all([getUser(req, env), getSetting(env, 'maintenance')]); // อ่านพร้อมกัน: ประหยัดหนึ่งรอบไป-กลับทุกคำขอ
       if (!u || u.banned) return err('กรุณาเข้าสู่ระบบ', 401);
