@@ -70,6 +70,7 @@ export const CTX_GUARD = 480000, CTX_GUARD_ECO = 240000; // ตัวอัก�
 export const BIG_CTX = 200000;
 export const BIG_RETRY_CHARS = 300000, BIG_RETRY_MAX = 2, BIG_RETRY_MS = 600e3; // ~100K token · ล้ม 2 ครั้ง · ภายใน 10 นาที
 export const ctxTip = u => { const t = (u?.fresh || 0) + (u?.read || 0) + (u?.write || 0); return t >= BIG_CTX ? `This request used ${Math.round(t / 1000)}K input tokens, so it costs much more of your limit. Run /compact or start a new chat per task to make the limit last longer.` : null; };
+const GO_ON = 'Continue from where you stopped. Do not repeat what you already wrote.';
 export async function v1core(req, env, ctx, path, lg = {}) {
   const cors = V1_CORS, rid = 'req_' + rand(12);
   let rl = {}; // x-ratelimit-* ของคำขอนี้ (ใส่ในทุกคำตอบหลังผ่านการตรวจ key)
@@ -350,6 +351,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       system += (system ? '\n\n' : '') + jsonHint; if (systemBlocks) systemBlocks.push({ type: 'text', text: jsonHint });
       delete extra.response_format;
     }
+    // จบด้วยข้อความของ AI เอง (Codex ต่อใหม่หลังสายหลุดกลางคำตอบ · โปรแกรมที่ให้เขียนต่อ): ต้นทางหลายเจ้าไม่รับ เดิมตอบ 400 งานจึงล้มทั้งงาน → ต่อท้ายว่าให้ทำต่อ
+    if (hist.at(-1)?.role === 'assistant' && !hist.at(-1).tool_calls?.length) { hist.push({ role: 'user', content: GO_ON }); const r = b._raw?.messages; if (Array.isArray(r) && r.at(-1)?.role === 'assistant') b._raw = { ...b._raw, messages: [...r, { role: 'user', content: GO_ON }] }; }
     if (!hist.length || !['user', 'tool'].includes(hist.at(-1).role)) return fail('messages ต้องลงท้ายด้วยข้อความของ user หรือ tool', 400);
     let visionFb = null; // โมเดลที่ขออ่านรูปไม่ได้: ส่งไปตัวสำรองที่อ่านรูปได้แทน (ไม่ต้องให้ต้นทางตอบ 400 ก่อน) · ไม่มีตัวสำรองที่อ่านรูปได้ = แจ้งลูกค้าเหมือนเดิม
     if (hist.some(x => hasImg(x.content)) && !m.vision && m.provider !== 'image' && !(visionFb = await fallbackFor(env, m, { vision: true }).catch(() => null))) return fail(`โมเดล "${slug(m)}" ไม่รองรับการส่งรูปภาพ`, 400);
