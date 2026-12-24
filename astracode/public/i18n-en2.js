@@ -1705,6 +1705,8 @@ window.I18N_WHOLE = {
 "ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร":"The provider would not make this picture (often a copyrighted character or brand, a celebrity, or content that is not allowed). Describe it in your own style without naming the character.",
 "ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น":"The provider did not answer because of its content filter. Change the question or choose another model.",
 "# ใช้ไม่ได้ชั่วคราว (ระบบผู้ให้บริการขัดข้อง) แจ้งแอดมินแล้ว · เลือกโมเดลอื่น หรือกด \"สลับเป็น Auto\" ได้เลย ไม่เสียลิมิต":"# is not working for now (the provider has a problem). Our team has been told · choose another model or press \"Switch to Auto\". No limit was used.",
+"AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ลองใหม่ได้ในอีกสักพัก":"The AI is paused for now. The problem is on our side. Try again in a while.",
+"AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา คำขอนี้ไม่คิดเงินและไม่เสียลิมิต ลองใหม่ได้ในอีกสักพัก":"The AI is paused for now. The problem is on our side. This request cost nothing and used no limit. Try again in a while.",
 "ตอนนี้มีคนใช้โมเดลนี้เยอะ ลองใหม่อีกครั้งในไม่กี่วินาที หรือเลือกโมเดลอื่น":"Many people are using this model right now. Try again in a few seconds or choose another.",
 "โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง":"The model cannot answer right now. Try again.",
 "API key ไม่ถูกต้อง":"That API key is not valid",

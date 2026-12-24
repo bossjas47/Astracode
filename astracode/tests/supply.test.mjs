@@ -1,7 +1,8 @@
 // API 2.0 เฟส 1 "ไม่ล้ม": เงินที่ผู้ให้บริการหมด → ข้ามทั้งก้อน ตอบชัดภายใน 1 วินาที ไม่คิดเงิน · อ่านยอดจริง เตือนก่อนหมด · เรื่องไม่ด่วนวันละข้อความ
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeEnv, addModel, addPlan, fakeModel, sha } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { makeEnv, addModel, addPlan, fakeModel, readSSE, sha } from './helpers.mjs';
 import { groupMap, outOfCredit, RESERVED_RE } from '../src/supply.js';
 import { busyRetry } from '../src/ai.js';
 
@@ -164,6 +165,17 @@ test('the status page says paused as soon as the money is gone, although no requ
   env.K3 = 'c'; assert.deepEqual([...await U.dryModels(env)], [[one.id, 'backup'], [pic.id, 'paused']], 'another wallet can answer texts, not draw pictures'); env.K3 = undefined;
   credits = 3000; await poll(); p = await page(); assert.ok(Object.values(p).every(m => m.state === 'ok' && !m.paused), 'the slow part is cached for 5 minutes, this is not'); assert.equal((await U.dryModels(env)).size, 0); assert.ok(own.id && spare.id);
   credits = .13; await poll(); assert.equal((await U.dryModels(env, Date.now() + 16 * 60e3)).size, 0, 'a balance read long ago says nothing'); s.t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('api2_guard','0')").run(); tt.mock.timers.tick(16e3); assert.equal((await U.dryModels(env)).size, 0, 'switched off');
+});
+
+test('chat with no money left at any provider: says the AI is paused, does not send people to other models that are paused too, and costs nothing', async () => {
+  const s = await shop({ wallet: 50, settings: { key_funds: { mine: { keys: ['K1', 'K2'], credits: 100, rate: 1, at: Date.now() } } } });
+  const a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1' }), B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2' });
+  s.t.DB.raw.prepare('DELETE FROM models WHERE id NOT IN (?,?)').run(A.id, B.id); s.plan([A, B]);
+  const say = async () => (await readSSE(await s.t.call('/api/chat', { method: 'POST', cookie: s.u.cookie, body: { model_id: A.id, text: 'hi' } }))).find(e => e.error)?.error || '';
+  const none = await say(); assert.match(none, /^AI หยุดพักชั่วคราว/);
+  const offers = /โมเดล|model|ขัดข้อง|เพดาน|ตอบไม่ได้|timeout|ช้ากว่าปกติ/i; assert.ok(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8').includes(offers.source + '/i.test(msg)'), 'the page still decides with these words'); assert.ok(!offers.test(none), 'no "switch to Auto" button');
+  assert.equal(s.all('SELECT balance FROM users WHERE id=?', s.u.id)[0].balance, 50); assert.equal(s.all('SELECT COALESCE(SUM(units),0) AS n FROM usage WHERE user_id=?', s.u.id)[0].n, 0);
+  a.close();
 });
 
 test('AI down for most customers: one alert in two hours; out-of-credit errors and bad requests do not count', async () => {
