@@ -92,6 +92,10 @@ async function open(url, extra = {}) {
   return { page, errs, calls };
 }
 const V4 = () => { try { localStorage.setItem('ui', '4'); } catch { /* ไม่มีที่เก็บ */ } }; // หน้าตา 5.0 เดิม (ยังใช้เป็นทางถอยของ V1: ตั้งค่า ui_v1 = 0)
+const STREAM = () => { const real = window.fetch, enc = new TextEncoder(); window.__s = []; window.__stops = 0; // สตรีมคำตอบที่เทสต์คุมจังหวะเอง: __s.at(-1).send({ t: '…' })
+  window.fetch = (u, o) => { if (String(u) !== '/api/chat') return real(u, o); const b = JSON.parse(o.body); if (b.stop) { window.__stops++; return Promise.resolve(new Response('{}')); }
+    let c; const body = new ReadableStream({ start: x => { c = x; } }); o.signal?.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch { /* จบแล้ว */ } });
+    window.__s.push({ b, end: () => { try { c.close(); } catch { /* ปิดไปแล้ว */ } }, send: d => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\n\n')); } catch { /* หน้าเว็บเลิกฟังแล้ว */ } } }); return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })); }; };
 const FLOWS = [
   ['phone app login: opening the link sends nothing and no pop-up covers the button; pressing it asks for a ticket and goes to /app/return, which hides the ticket', async () => {
     const back = `http://t.test/app/return?t=${'ef'.repeat(32)}&s=${'cd'.repeat(16)}`, { page, errs, calls } = await open(APP_LINK, { whatsNew: true, '/api/settings/public': { search: true, popup: 'ประกาศ', popup_title: 'ข่าว', announcement: 'ปิดปรับปรุงคืนนี้' }, '/api/app/confirm': { url: back } });
@@ -501,10 +505,7 @@ const FLOWS = [
   ['Code: switching project while the AI answers, checks its work or has messages queued carries nothing over into the next project', async () => {
     const ans = 'แก้หัวข้อแล้ว\n```html path=index.html\n<h1>changed</h1>\n```', prj = (id, t) => ({ id, name: 'P' + id, instructions: '', gh: null, files: [{ path: 'index.html', content: `<h1>${t}</h1>` }] });
     const { page, errs, calls } = await open('/code?p=1', { '/api/projects/1': prj(1, 'one'), '/api/projects/2': prj(2, 'two'), '/api/projects/null/import': { _status: 404, error: 'not found' },
-      init: () => { const real = window.fetch, enc = new TextEncoder(); window.__s = []; window.__stops = 0; // สตรีมที่เทสต์คุมจังหวะเอง
-        window.fetch = (u, o) => { if (String(u) !== '/api/chat') return real(u, o); const b = JSON.parse(o.body); if (b.stop) { window.__stops++; return Promise.resolve(new Response('{}')); }
-          let c; const body = new ReadableStream({ start: x => { c = x; } }); o.signal?.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch { /* จบแล้ว */ } });
-          window.__s.push({ b, send: d => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\n\n')); } catch { /* หน้าเว็บเลิกฟังแล้ว */ } } }); return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })); }; } });
+      init: STREAM });
     const say = t => page.evaluate(t => { document.querySelector('#ct').value = t; codeSend(); }, t), send = d => page.evaluate(d => __s.at(-1).send(d), d), to = async (u, ms = 900) => { await page.evaluate(u => switchMode('code', u), u); await page.waitForTimeout(ms); };
     const ask = async (t, chat, a) => { const n = await page.evaluate(() => __s.length); await say(t); await page.waitForFunction(n => __s.length > n, n, { timeout: 4000 }); await send({ chat_id: chat }); await send({ t: a }); await page.waitForTimeout(250); }, turns = () => page.evaluate(() => __s.map(x => x.b.project_id + ':' + x.b.text.split('\n')[0])), done = mid => send({ done: true, mid, pct4h: 1, pctWeek: 1 });
     await ask('แก้หัวข้อ', 7, ans); await say('แล้วเปลี่ยนสีด้วย'); await to('/code?p=2'); // ยังตอบไม่จบ และมีข้อความรอคิว
@@ -966,6 +967,51 @@ const FLOWS = [
       if (r.top < 200) out.push(`${w}: a wheel moved it ${r.top} px (scene ${r.scene})`); if (!r.fade) out.push(w + ': no fade under the top row'); if (errs.length) out.push(errs.join(' | ')); await page.close();
     }
     return [!out.length || out.join(' · ')];
+  }],
+  ['Chat and Code: scrolling up while the answer is written stops the page from following, the place stays when the answer ends, and back at the end it follows again', async () => {
+    const history = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, role: i % 2 ? 'assistant' : 'user', content: (i % 2 ? 'I changed style.css and index.html. ' : 'Please change the page. ').repeat(i % 2 ? 20 : 3), created_at: 1 }));
+    const see = async (kind, w, h) => {
+      const [url, box, inp, go] = kind === 'chat' ? ['/chat?id=80', '#msgs', '#t', '#go'] : ['/code?p=1', '#cmsgs', '#ct', '#cgo'], out = [], name = kind + ' ' + w;
+      const { page, errs } = await open(url, { init: STREAM, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] }, '/api/chats': [{ id: 80, title: 'Session' }], '/api/chats/80': history });
+      page.setDefaultTimeout(8000); await page.setViewportSize({ width: w, height: h }); await page.waitForFunction(b => { const m = document.querySelector(b); return m && m.scrollHeight > m.clientHeight + 300; }, box);
+      const at = () => page.evaluate(b => { const m = document.querySelector(b), u = [...m.querySelectorAll('.msg.user')].at(-1); return { y: Math.round(u.getBoundingClientRect().top), left: Math.round(m.scrollHeight - m.clientHeight - m.scrollTop) }; }, box);
+      const wheel = async (d, now = async () => (await at()).y) => { for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, d); await page.waitForTimeout(25); } for (let i = 0, p = null; i < 10; i++) { await page.waitForTimeout(200); const q = await now(); if (q === p) break; p = q; } }; // รอจนล้อหยุด: เครื่องช้าส่งล้อครั้งท้ายมาทีหลัง
+      await page.fill(inp, 'Make the title blue'); await page.click(go); await page.waitForFunction(() => __s.length > 0);
+      await page.evaluate(() => { __s.at(-1).send({ chat_id: 80 }); let n = 0; window.__t = setInterval(() => __s.at(-1).send({ t: 'Line ' + ++n + ' of the answer, long enough to be read.\n\n' }), 90); });
+      await page.waitForTimeout(1200); const run = await at(); if (run.left > 60) out.push('does not follow the answer: ' + run.left + ' px left');
+      const r = await page.evaluate(b => { const q = document.querySelector(b).getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, box); await page.mouse.move(r[0], r[1]);
+      await wheel(-30); const up = await at(); await page.waitForTimeout(700); const still = await at(); if (Math.abs(still.y - up.y) > 3 || still.left < up.left + 60) out.push(`the page went on following: ${JSON.stringify([run, up, still])}`);
+      for (let i = 0; i < 6 && (await at()).left > 60; i++) await wheel(900); await page.waitForTimeout(500); const back = await at(); if (back.left > 60) out.push('does not follow again at the end: ' + back.left);
+      await wheel(-30); await page.evaluate(() => { clearInterval(window.__t); }); await page.waitForTimeout(300); const before = await at(); await page.evaluate(() => { __s.at(-1).send({ done: true, mid: 99, pct4h: 1, pctWeek: 1 }); __s.at(-1).end(); }); await page.waitForTimeout(900); const end = await at();
+      if (before.left < 150 || Math.abs(end.y - before.y) > 3) out.push(`the page jumped when the answer ended: ${JSON.stringify([before, end])}`);
+      if (w > 1000) { // กล่องความคิดที่กำลังไหล: เลื่อนขึ้นไปอ่านในกล่องได้เหมือนกัน
+        await page.fill(inp, 'Why blue?'); await page.click(go); await page.waitForFunction(() => __s.length > 1); await page.evaluate(() => { __s.at(-1).send({ chat_id: 80 }); let n = 0; window.__t = setInterval(() => __s.at(-1).send({ th: 'Thought ' + ++n + ': look at the page once more before the change is made.\n' }), 60); });
+        const th = page.locator(box + ' .msg.ai:last-child .think'), tb = th.locator('.think-b'); await th.waitFor(); await th.evaluate(d => { d.open = true; }); await page.waitForFunction(b => { const m = document.querySelector(b + ' .msg.ai:last-child .think-b'); return m && m.scrollHeight > m.clientHeight + 200; }, box);
+        const pos = () => tb.evaluate(m => ({ top: Math.round(m.scrollTop), max: Math.round(m.scrollHeight - m.clientHeight) })); await tb.evaluate(m => { m.scrollTop = m.scrollHeight; }); await tb.hover(); await wheel(-10, async () => (await pos()).top); const a = await pos(); await page.waitForTimeout(600); const z = await pos();
+        if (a.max - a.top < 60 || Math.abs(z.top - a.top) > 2 || z.max <= a.max) out.push(`the thinking box went on following: ${JSON.stringify([a, z])}`); await page.evaluate(() => { clearInterval(window.__t); __s.at(-1).send({ done: true, mid: 101, pct4h: 1, pctWeek: 1 }); __s.at(-1).end(); });
+      }
+      if (errs.length) out.push(errs.join(' | ')); await page.close(); return out.map(x => name + ': ' + x);
+    };
+    const all = (await Promise.all([see('chat', 1280, 720), see('chat', 390, 700), see('code', 1280, 720), see('code', 390, 760)])).flat();
+    return [!all.length || all.join(' · ')];
+  }],
+  ['Cloud and Dex: new work that arrives while the user reads further up does not pull the page down', async () => {
+    const me = ME(0); me.plan = { ...me.plan, cowork: true }; me.models = [...me.models, { id: 36, name: 'Claude Sonnet 5.5 Eco', provider: 'anthropic', multiplier: 2.8, vision: 1, effort: 'none' }]; let n = 14, sent = false; const text = i => ({ type: i % 6 ? 'text' : 'user', text: 'Step ' + i + ': read the file, change it, then check the result once more before going on. '.repeat(3) });
+    const dex = { allowed: true, max: 8, hops: 6, rules: [], dexes: [{ id: 1, name: 'Mali', role: 'page', kind: 'apps', watch: '', glyph: 'kat', color: '#b8641f', goal: 'g', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' }], connectors: [], sites: [], log: [], usage: { plan_pct: 1, week: 1 }, items: [], approvals: [], jobs: [], tasks: [] };
+    const said = (i, who, body) => ({ id: i, dex_id: 1, who, kind: 'text', body, at: 1 }), old = Array.from({ length: 12 }, (_, i) => said(i + 1, i % 2, 'Here is what I found on the page today. '.repeat(8)));
+    const see = async (name, url, extra, find, act) => {
+      const { page, errs } = await open(url, extra), out = []; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1280, height: 680 }); await page.waitForFunction(([d, s]) => { const m = (d ? document.querySelector('#dx')?.shadowRoot : document)?.querySelector(s); return m && m.scrollHeight > m.clientHeight + 300; }, find).catch(async () => { throw Error(name + ' has nothing to scroll: ' + (await page.locator('body').innerText()).slice(0, 200) + errs.join(' | ')); }); const box = page.locator(find.filter(Boolean).join(' '));
+      const at = () => box.evaluate(m => ({ y: Math.round(m.scrollTop), max: Math.round(m.scrollHeight - m.clientHeight) })); await act(page);
+      const r = await box.evaluate(m => { const q = m.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }); await page.mouse.move(r[0], r[1]);
+      for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -30); await page.waitForTimeout(30); } await page.waitForTimeout(150); const up = await at(); let now = up; for (let i = 0; i < 30 && now.max <= up.max + 20; i++) { await page.waitForTimeout(200); now = await at(); }
+      if (up.max - up.y < 60 || now.max <= up.max + 20 || Math.abs(now.y - up.y) > 2) out.push(`${name}: ${JSON.stringify([up, now])}`); if (errs.length) out.push(errs.join(' | ')); await page.close(); return out;
+    };
+    const cloud = q => { const from = +new URL(q.url()).searchParams.get('from') || 0; if (from) n += 3; return { id: 5, title: 'Work', status: 'running', files: [], model: 'M', total: n, events: Array.from({ length: n }, (_, i) => text(i)).slice(from) }; };
+    const all = (await Promise.all([
+      see('Cloud', '/chat?mode=cowork&task=5', { '/api/me': me, '/api/cowork': [{ id: 5, title: 'Work', status: 'running', updated_at: 1 }], '/api/cowork/5': cloud }, ['', '#cwmsgs'], async () => {}),
+      see('Dex', '/dex?id=1', { '/api/dex': dex, '/api/dex/inbox': { needs: 0, items: [] }, '/api/dex/1/run': () => { sent = true; return { _wait: 1500, data: { ok: true } }; }, '/api/dex/thread/1': () => ({ msgs: sent ? [...old, said(13, 0, 'And now?'), said(14, 1, 'The new answer is here. '.repeat(30))] : old, busy: false }) }, ['#dx', '#scroll'],
+        async page => { await page.locator('#dx textarea').first().fill('And now?'); await page.locator('#dx textarea').first().press('Enter'); await page.waitForTimeout(300); })])).flat();
+    return [!all.length || all.join(' · ')];
   }],
   ['V1 Dex: a Lead plan that waits is counted on the start page and can be started from the inbox, and the light behind the face fades out before the edge', async () => {
     const dx = (id, name, role, glyph, color) => ({ id, name, role, glyph, color, goal: 'g', kind: 'apps', watch: '', budget: 40, every: 24, hour: 8, model: 'auto', active: 1, alone: [], spent: 0, status: 'Ready' });

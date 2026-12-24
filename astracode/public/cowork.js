@@ -201,7 +201,7 @@ async function cwSend() {
   try {
     if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; setUrl('/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
-    t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); cwLeave(); cwEnvDraw(); cwLoadTasks(); await cwFetch(true);
+    t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); cwLeave(); cwEnvDraw(); cwLoadTasks(); await cwFetch(true); if ($('#cwmsgs')) toEnd($('#cwmsgs')); // ส่งเอง = ไปดูข้อความใหม่
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
 }
 async function cwFetch(full) {
@@ -221,7 +221,7 @@ function cwBusy(on) { CW.busy = on; CW.rim?.work(on); const b = $('#cwgo'); if (
 
 // ---------- วาดบทสนทนา + แผงขวา ----------
 function cwPaint() {
-  const box = $('#cwmsgs'); if (!box) return; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const box = $('#cwmsgs'); if (!box) return; const stick = nearBottom(box);
   $('#cwtitle').textContent = CW.title || 'Chat'; document.title = (CW.title || 'Chat') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '', th = '';
   const lastTool = new Map(CW.ev.filter(e => e.type === 'tool').map(e => [e.id, e])); // ขั้นที่ขึ้นก่อนตอนโมเดลยังสตรีมคำสั่ง ถูกแทนด้วยตัวจริงที่ id เดียวกัน
@@ -248,7 +248,7 @@ function cwPaint() {
   else if (CW.status === 'error' && !CW.local && CW.ev.some(e => e.type === 'tool')) h += `<button type="button" class="btn out sm cw-resume" id="cwresume">${ic('play', 'sm')} ทำต่อจากที่ค้างไว้</button>`;
   box.innerHTML = h || '<p class="muted">กำลังเริ่ม…</p>'; box.onclick = null; renderRich?.(box);
   $('#cwresume')?.addEventListener('click', () => { const t = $('#cwt'); t.value = 'ทำต่อจากที่ค้างไว้ ตรวจไฟล์ที่ทำไปแล้วก่อน แล้วทำส่วนที่เหลือให้เสร็จ'; cwSend(); });
-  if (stick) box.scrollTop = box.scrollHeight;
+  if (stick) toEnd(box);
   cwPanels(); cwWatch();
 }
 // จอของ AI สด: ภาพย่อมุมขวาบนขณะงานบน Kyber Cloud ใช้เบราว์เซอร์ · แตะเพื่อขยาย ดูสด หรือรับช่วงทำเอง
@@ -311,7 +311,7 @@ async function cwLocalSend(text) {
   if (!L) { L = { id: Date.now().toString(36), title: text.replace(/\s+/g, ' ').slice(0, 80), events: [], files: [], status: 'idle', updated_at: Date.now() }; list.unshift(L); CW.id = L.id; setUrl('/chat?mode=cowork&task=' + L.id); }
   const history = L.events.filter(e => e.type === 'user' || e.type === 'text').map(e => ({ role: e.type === 'user' ? 'user' : 'assistant', content: e.text })).slice(-30);
   L.events.push({ type: 'user', text, t: Date.now() }); L.status = 'running'; CW.ev = L.events; CW.files = L.files; CW.title = L.title; CW.status = 'running'; cwSaveLocal(list);
-  const t = $('#cwt'); t.value = ''; t.oninput(); swarmOn($('#cwsw'), false); cwLeave(); cwBusy(true); cwPaint(); cwLoadTasks();
+  const t = $('#cwt'); t.value = ''; t.oninput(); swarmOn($('#cwsw'), false); cwLeave(); cwBusy(true); cwPaint(); toEnd($('#cwmsgs')); cwLoadTasks();
   const sid = 'cw' + L.id; let buf = '', raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; cwPaint(); }); };
   const flush = () => { if (buf.trim()) L.events.push({ type: 'text', text: buf.trim(), t: Date.now() }); buf = ''; };
   cwSub?.(); cwSub = D.agent.onEvent(d => {
