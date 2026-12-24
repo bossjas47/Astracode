@@ -113,10 +113,29 @@ test('model stats: our provider credit running out (402, or 403 INSUFFICIENT_BAL
   for (let i = 0; i < 5; i++) ins.run(m.id, 0, 0.5, 'bill-out', now); // second row of a split bill, not another answer
   const ev = t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)");
   for (const d of ['api: upstream 402: {"type":"error","error":{"type":"insufficient_credit"}}', 'api: upstream 403: {"code":"INSUFFICIENT_BALANCE","message":"Insufficient account balance"}', 'api: upstream 402: held while other requests of this account finish', 'upstream 400: {"type":"error","error":{"type":"invalid_request_error"}}', 'health check: timeout']) for (let i = 0; i < 20; i++) ev.run(m.id, d, now);
-  for (let i = 0; i < 10; i++) ev.run(m.id, 'api: upstream 503: service_unavailable', now);
+  const log = t.DB.raw.prepare("INSERT INTO api_log (key_id,user_id,path,model,req_model,status,retries,created_at) VALUES (1,5,'/v1/chat/completions','s','s',502,0,?)");
+  for (let i = 0; i < 10; i++) { ev.run(m.id, 'api: upstream 503: service_unavailable', now); log.run(now); }
   const { modelStatsApi } = await import('../src/context.js');
   const r = await (await modelStatsApi(t.env, null)).json();
   assert.equal(r[m.id].n, 40); assert.equal(r[m.id].ok, 80, '40 answers, 10 real provider failures');
+});
+
+test('model stats: a failed API request counts once however often it was tried; retries that worked, test accounts and helper calls do not count; an answer a backup had to give does', async () => {
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Deep 1214', base_url: 'http://x' }), now = Date.now(), u = await t.user(), id = x => t.DB.raw.prepare('SELECT id FROM users WHERE email=?').get(x.email).id;
+  const tester = await t.user(); t.DB.raw.prepare('UPDATE users SET no_report=1 WHERE id=?').run(id(tester)); t.DB.raw.prepare("UPDATE models SET aka='deep-old' WHERE id=?").run(m.id);
+  const ins = t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1,1,0,0.01,1,?,'api')"), ev = t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,?,?)"), log = t.DB.raw.prepare("INSERT INTO api_log (key_id,user_id,path,model,req_model,status,retries,created_at) VALUES (1,?,'/v1/chat/completions',?,?,?,?,?)");
+  const { modelStatsApi } = await import('../src/context.js'), ok = async () => (await (await modelStatsApi(t.env, null)).json())[m.id].ok, err = (n, d = 'api: upstream 503: service_unavailable') => { for (let i = 0; i < n; i++) ev.run(m.id, d, now); };
+  for (let i = 0; i < 57; i++) ins.run(id(u), m.id, now);
+  err(4); for (let i = 0; i < 4; i++) log.run(id(tester), 'backup', 'deep-1214', 200, 1, now); // our own test account
+  err(4); for (let i = 0; i < 2; i++) log.run(id(u), 'deep-1214', 'deep-1214', 200, 2, now); // tried again, then answered
+  err(3, 'helper: upstream 503: service_unavailable');
+  assert.equal(await ok(), 100);
+  err(3); log.run(id(u), 'deep-old', 'deep-old', 502, 0, now); // one request, three tries, still under the old name
+  assert.equal(await ok(), 98.3, '57 answers, 1 failed request');
+  err(2); for (let i = 0; i < 2; i++) log.run(id(u), 'backup', 'deep-1214', 200, 1, now);
+  assert.equal(await ok(), 95, 'the backup had to answer twice');
+  for (let i = 0; i < 500; i++) log.run(id(u), 'deep-1214', 'deep-1214', 502, 0, now); // failures without an error of the model (our credit ran out): never more than the errors written down
+  assert.equal(await ok(), Math.round(57 / (57 + 13) * 1000) / 10);
 });
 
 test('compact threshold: 60K for Claude Eco, 300K for others', async () => {

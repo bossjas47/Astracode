@@ -4,6 +4,7 @@ import { familyHint, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
 import { isClaudeEco } from './credits.js';
 import { CREDIT_SQL } from './supply.js';
+import { slugIs } from './api.js';
 
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
 
@@ -89,22 +90,27 @@ export async function estimateApi(req, env, u) {
   return json(r);
 }
 
-// คุณภาพจริงต่อโมเดล (7 วัน): เสถียรแค่ไหน (คำขอสำเร็จ ÷ ทั้งหมด) และกินลิมิตต่อข้อความกี่เท่าของตัวที่ประหยัดสุด · แสดงในหน้าเลือกโมเดล · cache 1 ชม.
+// คุณภาพจริงต่อโมเดล (7 วัน): เสถียรแค่ไหน (คำขอที่โมเดลนี้ตอบได้ ÷ ทั้งหมด) และกินลิมิตต่อข้อความกี่เท่าของตัวที่ประหยัดสุด · แสดงในหน้าเลือกโมเดล · cache 1 ชม.
 export async function modelStatsApi(env, cache = globalThis.caches?.default) {
-  const key = new Request('https://cache.local/model-stats-v3');
+  const key = new Request('https://cache.local/model-stats-v4');
   const hit = cache && await cache.match(key).catch(() => null); if (hit) return hit;
   const since = Date.now() - 7 * 864e5;
   const agRows = await env.DB.prepare('SELECT model, COUNT(*) n, SUM(ok) ok FROM agent_runs WHERE created_at>? GROUP BY model HAVING n>=10').bind(Date.now() - 14 * 864e5).all().then(r => r.results).catch(() => []); // งาน Agent จากแอปบนคอม 14 วัน
-  const [use, errs, ev] = await Promise.all([
+  const [use, errs, req, ev] = await Promise.all([
     // สำเร็จ = ทุกคำตอบที่บันทึกต้นทุน (แพลน/Wallet/แพ็ก) ไม่ใช่เฉพาะที่หักลิมิต · AVG(units) เฉพาะแถวที่หักลิมิต (ใช้บอก "ลิมิตกี่เท่า")
     env.DB.prepare("SELECT model_id id, COUNT(*) n, AVG(CASE WHEN units>0 THEN units END) u FROM usage WHERE created_at>? AND COALESCE(src,'') NOT IN ('system','image') AND COALESCE(flag,'')<>'bill-out' GROUP BY model_id").bind(since).all(),
     // ไม่นับ error ที่ไม่ใช่ความไม่เสถียรของโมเดล: เงินของเราที่ผู้ให้บริการหมด (402 หรือ 403 แล้วแต่เจ้า · กฎเดียวกับ supply.js) · คำขอผิดรูปแบบจากโปรแกรมลูกค้า (400) · health check ของระบบ
-    env.DB.prepare(`SELECT e.model_id id, COUNT(*) n FROM events e WHERE e.kind='error' AND e.created_at>? AND e.model_id IS NOT NULL AND e.detail NOT LIKE '%upstream 400%' AND e.detail NOT LIKE '%while other requests%' AND e.detail NOT LIKE 'health check%' AND NOT (${CREDIT_SQL}) GROUP BY e.model_id`).bind(since).all(),
+    // และไม่นับงานเบื้องหลังของระบบ (helper) เพราะคำตอบของมันก็ไม่ได้นับเป็นสำเร็จ
+    env.DB.prepare(`SELECT e.model_id id, COUNT(*) n, SUM(e.detail LIKE 'api: %') api FROM events e WHERE e.kind='error' AND e.created_at>? AND e.model_id IS NOT NULL AND e.detail NOT LIKE '%upstream 400%' AND e.detail NOT LIKE '%while other requests%' AND e.detail NOT LIKE 'health check%' AND e.detail NOT LIKE 'helper: %' AND NOT (${CREDIT_SQL}) GROUP BY e.model_id`).bind(since).all(),
+    // API: events ลงแถวทุกครั้งที่ลอง (ลองซ้ำ 3 รอบ = 3 แถว แม้รอบสุดท้ายตอบได้) และไม่รู้ว่าเป็นบัญชีทดสอบ จึงนับเป็นคำขอของลูกค้าจาก api_log: ล้มเหลว หรือต้องให้ตัวสำรองตอบแทน
+    env.DB.prepare("SELECT l.model, l.req_model asked, SUM(l.status>=500) failed, SUM(l.status<400) saved FROM api_log l WHERE l.created_at>? AND (l.status>=500 OR (l.status<400 AND l.retries>0)) AND l.user_id NOT IN (SELECT id FROM users WHERE no_report=1) GROUP BY l.model, l.req_model").bind(since).all().then(r => r.results).catch(() => null),
     env.DB.prepare('SELECT data FROM eval_runs ORDER BY at DESC LIMIT 1').first().catch(() => null)]);
-  const e = new Map(errs.results.map(r => [r.id, r.n]));
+  const e = new Map(errs.results.map(r => [r.id, r]));
+  // แถว error ของ API เป็นเพดาน: เงินของเราหมดหรือคำขอผิดรูปแบบทำให้คำขอล้มเหลวได้ แต่ไม่ใช่ความผิดของโมเดล
+  const badOf = m => { const x = e.get(m.id); if (!x) return 0; return x.n - x.api + (req && m.name ? Math.min(x.api, req.reduce((a, r) => a + (slugIs(m, r.model) ? r.failed : slugIs(m, r.asked) ? r.saved : 0), 0)) : x.api); };
   let evalBy = {}; try { for (const r of JSON.parse(ev?.data || '{}').by || []) if (r.model) evalBy[r.model] = r.pass ?? r.rate; } catch { /* ไม่มีผลทดสอบ */ }
   const rows = use.results.filter(r => r.n >= 30), base = Math.min(...rows.map(r => r.u).filter(x => x > 0));
-  const names = rows.length ? new Map((await env.DB.prepare(`SELECT id,name FROM models WHERE id IN (${rows.map(() => '?')})`).bind(...rows.map(r => r.id)).all()).results.map(r => [r.id, r.name])) : new Map();
+  const names = rows.length ? new Map((await env.DB.prepare(`SELECT id,name,aka FROM models WHERE id IN (${rows.map(() => '?')})`).bind(...rows.map(r => r.id)).all()).results.map(r => [r.id, r])) : new Map();
   const out = {};
   if (agRows.length) { // งาน Agent ต่อโมเดล: map ชื่อแบบ slug (เช่น chatgpt-6.2-sol) กลับเป็น id
     const sl = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
@@ -112,8 +118,8 @@ export async function modelStatsApi(env, cache = globalThis.caches?.default) {
     for (const a of agRows) { const m = all.find(x => sl(x.name) === a.model); if (m) out[m.id] = { ...(out[m.id] || {}), ag: Math.round(a.ok / a.n * 100), agn: a.n }; }
   }
   for (const r of rows) {
-    const bad = e.get(r.id) || 0, ok = Math.round(r.n / (r.n + bad) * 1000) / 10;
-    out[r.id] = { ...(out[r.id] || {}), ok, x: base > 0 ? Math.max(1, Math.round(r.u / base * 10) / 10) : null, n: r.n, ...(evalBy[names.get(r.id)] != null ? { pass: evalBy[names.get(r.id)] } : {}) };
+    const m = names.get(r.id) || { id: r.id }, ok = Math.round(r.n / (r.n + badOf(m)) * 1000) / 10;
+    out[r.id] = { ...(out[r.id] || {}), ok, x: base > 0 ? Math.max(1, Math.round(r.u / base * 10) / 10) : null, n: r.n, ...(evalBy[m.name] != null ? { pass: evalBy[m.name] } : {}) };
   }
   const res = json(out); res.headers.set('cache-control', 'public, max-age=3600');
   if (cache) await cache.put(key, res.clone()).catch(() => {});
