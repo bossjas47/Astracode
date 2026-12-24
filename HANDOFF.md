@@ -1,6 +1,6 @@
 # Kyber: วิธีทำงานและแผนที่โค้ด
 
-อัปเดต 22 ธ.ค. 2569 · กติกาสั้นอยู่ใน `CLAUDE.md` ไฟล์นี้ขยายความ · ประวัติทุกรอบอยู่ใน `docs/archive/`
+อัปเดต 24 ธ.ค. 2569 · กติกาสั้นอยู่ใน `CLAUDE.md` ไฟล์นี้ขยายความ · ประวัติทุกรอบอยู่ใน `docs/archive/`
 
 **ดูแลไฟล์นี้ให้สั้น:** เขียนเฉพาะสิ่งที่ยังจริงและดูจากโค้ดไม่ออก สถานะรายวัน ผลเทสต์ และเลข commit อยู่ใน git อยู่แล้ว ข้อไหนเลิกจริงให้ลบ
 
@@ -31,6 +31,7 @@
 | `npm run uicheck` | 16 หน้า × สว่าง/มืด × คอม/มือถือ | แก้ CSS หลายหน้า |
 | `npm run agentcheck` | คิวงาน Agent | แก้ Agent |
 
+- แก้ `src/setup.js` หรือคำสั่งในหน้า `/coding`: push ที่สาขา `claude/**` แล้วรอ workflow "Setup command (test only)" ซึ่งลงโปรแกรมจริงและวางคำสั่งจริงบน Windows, Mac, Linux กับโมเดลปลอม (รันเองทุกสัปดาห์ด้วย เผื่อตัวติดตั้งทางการเปลี่ยน)
 - ในเครื่อง cloud ใส่ `CHROME_PATH=/opt/pw-browsers/chromium` · e2e เร็วขึ้นถ้าแบ่งด้วย `E2E_ONLY` แล้วรันพร้อมกัน
 - push ที่ `main` และแตะ `astracode/**` = deploy ผ่าน `.github/workflows/deploy.yml` ราว 8–9 นาที แก้ `container/` ราว 25–30 นาที และ Kyber Cloud ตอบ 503 ช่วงสั้น ๆ
 - ตรวจว่าขึ้นแล้ว: `GET /api/version` ต้องตรง commit บน `main` ถ้า workflow พังให้แก้จนผ่าน
@@ -70,6 +71,8 @@ Worker       src/worker.js (router, CSP, cron)
 | เว็บลูกค้า | `sites.js`, `siteapi.js`, `sitealerts.js` | `pages.js` |
 | ไฟล์ เอกสาร ประชุม | `files.js`, `canvas.js`, `meetings.js` | `chat.js`, `canvas.js`, `pages.js` |
 | หลังบ้าน ต้นทุน | `admin.js`, `runway.js`, `funds.js`, `supply.js`, `modelpnl.js`, `toolcost.js` | `admin.js` |
+| ต่อเครื่องมือเขียนโค้ด (`/coding`) | `setup.js` คำสั่งบรรทัดเดียว (Node, Python, sh, PowerShell ต้องเขียนไฟล์ออกมาเหมือนกัน และเพิ่ม PATH ให้ถ้าตัวติดตั้งไม่เพิ่ม) | `coding.html`, `coding.js` |
+| ลิงก์โพสต์ที่นับได้ `?from=<ป้าย>` | `links.js` (ตาราง `src_links`, `src_days`, คอลัมน์ `users.src`) | `theme.js` จำที่มา · หลังบ้าน › ลิงก์โพสต์ |
 | งานตามเวลา | `jobs.js`, `schedules.js`, `push.js` | |
 | แอปมือถือ 2.0 | `appapi.js` (โทเคน ตั๋วล็อกอิน ซิงก์แชต กล่องรวม), `push.js` (แจ้งเตือนตามชนิด), `ChatRun` ใน `jobs.js` (ต่อสตรีม) | `/app/auth`, `/app/return` ใน `app.js` |
 

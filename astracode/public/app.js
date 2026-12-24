@@ -424,7 +424,7 @@ const sideQuick = (onChat = false) => {
 // แถบข้างเดียวกับหน้าแชตทุกหน้า: จอกว้างแสดงค้างไว้ · มือถือเป็นลิ้นชักจากปุ่มเมนู
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
 // หน้าสาธารณะชุด Kyber 4.0: คนที่ยังไม่ล็อกอินได้แถบประกาศ + แถบเมนูลอย (k5Top) · คนล็อกอินแล้วยังได้เมนูข้างแบบแชตเหมือนเดิม · ต้องตรงกับรายชื่อ data-page ใน style.css
-const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
+const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'coding', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
 const nav = () => {
   if (UI1) return me ? V1.nav() : V1.head({ here: location.pathname });
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
@@ -578,7 +578,6 @@ const K4FIG = {
 const k4Fig = n => `<svg class="k4-fig f-${n}" viewBox="0 0 280 200" aria-hidden="true">${K4FIG[n]}</svg>`;
 const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (app.querySelector(UI1 ? '.k4' : '.k4-apph')) k4Bind(); if (UI1) V1.after(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
-// การ์ดแพลน: บอกแค่ใช้ได้กี่เท่าของ Free + ชื่อโมเดล (ตามลำดับที่ตั้งในหลังบ้าน ที่เหลือพับไว้) · ไม่โชว์จำนวนข้อความ
 // หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
 const tokFmt = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + 'M' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString() + 'K' : String(Math.round(n || 0));
 function packMeter(c) {
@@ -595,52 +594,9 @@ function packMeter(c) {
     <div class="pk-row"><span>ใช้ไป ${f(used)} (${Math.round(100 - pct)}%)</span><span>เหลือ ${Math.round(pct)}%</span></div>
     <div class="muted pk-note">${fore}<br>ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลน/Wallet</div>`;
 }
-const PLAN_TOP = 8, pmChip = (m, hide) => `<span class="pm-chip${m.free ? ' free' : ''}"${hide ? ' hidden' : ''}>${m.free ? '<b>ฟรีไม่จำกัด</b> ' : ''}${esc(m.name)}</span>`;
-document.addEventListener('click', e => { const b = e.target.closest?.('.pm-more'); if (!b) return; e.stopPropagation(); b.parentElement.querySelectorAll('.pm-chip[hidden]').forEach(c => c.hidden = false); b.remove(); }, true); // ก่อนตัวเลือกแพลนของการ์ด
-function planTiles(plans, sel, period) { // UI 2.0: รายการแนวตั้ง · แพลนแนะนำ/ที่เลือกกางรายละเอียด แพลนอื่นแตะเพื่อกาง (หน้า /plans แตะ = เลือกแพลน)
-  const promo = p => p.price > 0 && !p.once && promoOn(), xf = p => promo(p) ? Math.round(p.x_free * site.promo.xweek) : p.x_free;
-  const maxX = Math.max(1, ...plans.map(p => xf(p) || 1)), shop = sel !== undefined;
-  const openId = sel || plans.find(p => p.featured)?.id || plans.find(p => p.price > 0)?.id;
-  const unit = p => p.price > 0 ? (period === 'year' ? '/ปี' : p.days && p.days !== 30 ? `/${p.days} วัน` : '/เดือน') : '';
-  return `${plans.some(promo) ? `<div class="pl-promo">${ic('sparkles', 'sm')}<span><b>โปรถึง ${promoEnd()}</b> · รอบ 4 ชม. x${site.promo.x4h} · ลิมิตเดือน x${site.promo.xweek} ทุกแพลนที่ชำระเงิน</span></div>` : ''}
-  <div class="pl" role="list">${plans.map(p => `<div role="listitem" class="tile plan${sel === p.id ? ' sel' : ''}${p.featured ? ' feat' : ''}${p.id === openId ? ' open' : ''}" data-plan="${p.id}" tabindex="0" aria-expanded="${p.id === openId}">
-    <div class="pl-h"><div class="pl-n"><b>${esc(p.name)}</b>${p.featured ? '<span class="pl-badge">แนะนำ</span>' : ''}${p.seats > 1 ? `<small>ทีม ${p.seats} คน</small>` : ''}</div>
-      <div class="pl-p">${p.price > 0 ? fmtPlanPrice(period === 'year' ? p.price_year : p.price) : '฿0'}<small>${unit(p)}</small></div>${ic('down', 'sm pl-chev')}</div>
-    ${p.req ? `<div class="pl-x"><span>เหมา <b>${num(p.req.month)} request</b> ต่อเดือน${p.req.h4 ? ` · ${num(p.req.h4)} ต่อ 4 ชม.` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span></div>` : ''}
-    ${p.x_free > 1 ? `<div class="pl-x"><span>ลิมิตมากกว่า Free <b>${num(xf(p))} เท่า</b>${promo(p) ? ` <small class="muted">ช่วงโปร · ปกติ ${num(p.x_free)} เท่า</small>` : ''}${p.seats > 1 ? ' <small class="muted">รวมทั้งทีม</small>' : ''}</span><i class="pl-bar"><i style="width:${Math.max(4, Math.round(Math.sqrt(xf(p) / maxX) * 100))}%"></i></i></div>` : !p.req && p.compare ? `<div class="pl-x pl-x0"><span>${esc(p.compare)}</span></div>` : ''}
-    <div class="pl-more">
-      ${period === 'year' && p.price_year ? `<div class="ok pl-li">${ic('check', 'sm')} ประหยัด ${Math.round((1 - p.price_year / (p.price * 12)) * 100)}% เทียบรายเดือน</div>` : ''}
-      ${p.description ? `<p class="pl-desc">${esc(p.description)}</p>` : ''}
-      ${p.compare ? `<div class="pl-li">${ic('trend')}<span>${esc(p.compare)}</span></div>` : ''}
-      ${p.seats > 1 ? `<div class="pl-li">${ic('users')}<span>สูงสุด ${p.seats} คน · ${p.shared_pool ? 'งบรวมทั้งทีม' : 'แยกโควตาต่อคน'}</span></div>` : ''}
-      ${p.price >= 1490 && !p.once && !(p.days > 0 && p.days <= 7) ? `<div class="pl-li">${ic('sparkles')}<span>แถม Claude Eco เทียบเท่า $100 ทุกเดือน <small class="muted">(ตามราคา API ทางการ · สมาชิกใหม่ · ใช้ได้ 25 วัน)</small></span></div>` : ''}
-      ${p.agent ? `<div class="pl-li">${ic('terminal')}<span>Agent ในแอปคอม ทำงานเองจนเสร็จ ใช้ลิมิตแพลน</span></div>` : ''}
-      ${p.cloud ? `<div class="pl-li">${ic('server')}<span>Kyber Cloud: AI ทำงานบนคลาวด์ให้ ดูจอสดและรับช่วงต่อได้</span></div>` : ''}
-      ${p.api_limit ? `<div class="pl-li">${ic('braces')}<span>ใช้ API Key หักจากลิมิตแพลน</span></div>` : ''}
-      ${p.price > 0 && !p.days ? `<div class="pl-li">${ic('refresh')}<span>ลิมิตรีเซ็ตทุก 30 วัน</span></div>` : ''}
-      ${p.once ? `<div class="pl-li">${ic('clock')}<span>ซื้อได้ครั้งเดียวต่อบัญชี</span></div>` : ''}
-      ${p.req ? `<div class="pl-li">${ic('msg')}<span>ส่ง 1 ครั้ง = 1 request ทุกโมเดล · AI เรียกเครื่องมือกี่รอบนับเท่านั้น</span></div>` : ''}
-      <div class="pl-li">${ic('layers')}<span>${window.LANG === 'en' ? `${p.models.length} models` : `ใช้ได้ ${p.models.length} โมเดล`}</span></div>
-      <div class="pm-chips">${p.models.slice(0, PLAN_TOP).map(m => pmChip(m)).join('')}${p.models.length > PLAN_TOP ? `<button type="button" class="pm-more">+${p.models.length - PLAN_TOP} โมเดล</button>${p.models.slice(PLAN_TOP).map(m => pmChip(m, true)).join('')}` : ''}</div>
-      ${shop ? (sel === p.id ? '' : `<button type="button" class="btn ${p.featured ? 'blue' : 'out'} pl-cta pl-pick">เลือก ${esc(p.name)}</button>`) : `<a class="btn ${p.featured ? 'blue' : 'out'} pl-cta" href="${!(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id)}">${p.price > 0 ? 'เลือก ' + esc(p.name) : 'สมัครฟรี แล้วเติม Wallet'}</a>`}
-    </div></div>`).join('')}</div>
-    <p class="muted pl-foot">ทุกโมเดลในแพลนใช้ลิมิตก้อนเดียวกัน โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า${plans.some(p => p.req) ? ' · แพลนเหมา request นับเป็นจำนวนครั้ง' : ''}</p>`;
-}
-// แตะแถวแพลนเพื่อกาง/หุบ (หน้า /plans ผูก onclick เลือกแพลนเพิ่มเอง)
-document.addEventListener('click', e => { const t = e.target.closest?.('.pl .tile.plan'); if (!t || e.target.closest('a,button:not(.pl-pick)')) return; const on = !t.classList.contains('open') || t.classList.contains('sel'); t.classList.toggle('open', on); t.setAttribute('aria-expanded', on); });
-document.addEventListener('keydown', e => { const t = e.target.closest?.('.pl .tile.plan'); if (t && (e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); t.click(); } });
-function compareTable(plans) {
-  const names = [...new Set(plans.flatMap(p => p.models.map(m => m.name)))];
-  return `<div class="tw"><table class="cmp"><tr><th></th>${plans.map(p => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr>
-    <tr><th scope="row">ราคา/เดือน</th>${plans.map(p => `<td>${p.price > 0 ? fmtPlanPrice(p.price) : '฿0 · จ่ายตามใช้'}</td>`).join('')}</tr>
-    <tr><th scope="row">ใช้ได้มากกว่า Free</th>${plans.map(p => `<td>${p.req ? num(p.req.month) + ' request/เดือน' : p.x_free > 1 ? num(p.x_free) + ' เท่า' : '—'}</td>`).join('')}</tr>
-    ${names.map(n => `<tr><th scope="row">${esc(n)}</th>${plans.map(p => `<td>${p.models.some(x => x.name === n) ? '<span class="ok">✓</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
-    <tr><th scope="row">จำนวนผู้ใช้</th>${plans.map(p => `<td>${p.seats > 1 ? `${p.seats} คน (${p.shared_pool ? 'งบรวม' : 'แยกโควตา'})` : '1 คน'}</td>`).join('')}</tr>
-    <tr><th scope="row">API Key</th>${plans.map(p => `<td>${p.api_limit ? '<span class="ok">หักลิมิตแพลนได้</span>' : '<span class="muted">หัก Wallet</span>'}</td>`).join('')}</tr>
-    <tr><th scope="row">รีเซ็ตลิมิต</th>${plans.map(() => '<td>ทุก 30 วัน</td>').join('')}</tr></table></div>
-`;
-}
+const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 const FAQ = [
+  [L4('ใช้ฟรีได้ไหม', 'Is there a free plan?'), L4('สมัครไม่เสียเงิน แต่จะใช้ AI ได้ต้องมีแพลนหรือมีเงินใน Wallet เติมเท่าที่จะใช้ก็ได้ ไม่ต้องซื้อแพลน', 'Signing up is free. To use the AI you need a plan or money in your Wallet. You can top up a small amount without buying a plan.')],
   ['ลิมิตนับยังไง', 'ลิมิตเป็นรายเดือน จ่ายจบ ไม่มีเพดานรายสัปดาห์ ใช้หนักวันไหนก็ได้ แสดงเป็น % ด้านบนหน้าแชต เริ่มนับรอบเมื่อส่งข้อความแรกและรีเซ็ตทุก 30 วัน'],
   ['ทำไมแต่ละโมเดลใช้ลิมิตไม่เท่ากัน', 'โมเดลที่เก่งกว่ามีต้นทุนสูงกว่า จึงกิน % เร็วกว่า DeepSeek ใช้ได้เยอะที่สุด'],
   ['Instant / Low / High / Max คืออะไร', 'คือระดับความคิดของ AI: Instant ตอบทันทีไม่คิดก่อน ส่วน Low, High และ Max ให้ AI คิดก่อนตอบ ยิ่งสูงยิ่งตอบโจทย์ยากได้ดี แต่ช้ากว่าและใช้ลิมิตมากกว่า'],
@@ -684,7 +640,6 @@ const SHOWCASE = [
   { file: 'pelican-1', model: 'ChatGPT 6.3 Astra', prompt: 'Create a single self-contained HTML file with a beautiful animated 3D pelican riding a bicycle, built with Three.js. …', alt_th: 'นกกระทุง 3 มิติปั่นจักรยาน เขียนโดย ChatGPT 6.3 Astra', alt_en: '3D pelican riding a bicycle, written by ChatGPT 6.3 Astra', tokens: 30873, secs: 565 },
 ];
 // แถบประกาศ + แถบเมนูลอยของ Kyber 4.0 (หน้าแรก และหน้า pricing) · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า)
-const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 function k5Top(price, home, here) {
   if (UI1) return V1.head({ here: here || location.pathname, home });
   if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ }
@@ -743,7 +698,7 @@ function k4Head({ here = '', home = false } = {}) {
       <button type="button" class="k-icon-btn k-switch" id="k4NavToggle" aria-controls="k4Nav" aria-expanded="false" aria-label="Open navigation">${k4i('menu', 'icon menu')}${k4i('close', 'icon close')}</button></div></div></header>`;
 }
 const k4Foot = () => `<footer class="k-wrap k4-foot"><div class="footer-top"><a class="brand" href="/" aria-label="Kyber home">${k4i('mark', 'k-logo mark')}Kyber</a>
-  <nav aria-label="Footer"><a href="/#features">Features</a>${k4NoDl() ? '' : '<a href="/#download">Download</a>'}<a href="/plans">Plans</a><a href="/pricing">API pricing</a><a href="/developers">API docs</a><a href="/blog">Blog</a><a href="/status">Status</a><a href="/support">Contact</a><a href="/security">Security</a><a href="/terms">Terms</a>${me ? '' : '<a href="/login">Log in</a>'}</nav></div>
+  <nav aria-label="Footer">${[['/#features', 'ทำอะไรได้บ้าง', 'Features'], ...(k4NoDl() ? [] : [['/#download', 'แอปบนคอม', 'Download']]), ['/plans', 'แพลน', 'Plans'], ['/pricing', 'ราคาโมเดล', 'API pricing'], ['/coding', 'ใช้เขียนโค้ด', 'Coding tools'], ['/developers', 'คู่มือ API', 'API docs'], ['/blog', 'บล็อก', 'Blog'], ['/status', 'สถานะระบบ', 'Status'], ['/support', 'ติดต่อ', 'Contact'], ['/security', 'ความปลอดภัย', 'Security'], ['/terms', 'ข้อกำหนด', 'Terms'], ...(me ? [] : [['/login', 'เข้าสู่ระบบ', 'Log in']])].map(([h, th, en]) => `<a href="${h}">${L4(th, en)}</a>`).join('')}</nav></div>
   <div class="footer-bottom"><span>© ${new Date().getFullYear()} Hypatia · Kyber ${L4('(เดิมคือ AstraCode)', '(formerly AstraCode)')}</span><span class="k4-flang">${langSeg()}</span><a class="k4-st" href="/status" id="k4St" hidden><i class="status-dot"></i><span></span></a></div></footer>`;
 // ปิดท้ายหน้า: ภาพชายฝั่ง + ปุ่มเริ่มใช้ · home = ปุ่มเลื่อนไปฟอร์มสมัครในหน้า
 const k4Closing = home => `<section class="closing k-wrap reveal" aria-labelledby="k4CloseH"${home ? ' id="start"' : ''}>${k4Art('horizon')}<div>
@@ -757,9 +712,19 @@ const k4Xf = p => k4Promo(p) ? Math.round(p.x_free * site.promo.xweek) : p.x_fre
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
 const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
-const k4RoundX = x => { const r = x >= 100 ? Math.round(x / 10) * 10 : Math.round(x); return (r === x ? '' : '~') + num(r) + '×'; }; // เลขกลมแบบ mockup: 158.3 → ~160× · 35 → 35×
+const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
+// แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~19', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่
+function planBuys(p) {
+  const L = L4, out = [];
+  for (const part of String(p.compare || '').split(' · ')) {
+    let m = part.match(/^(?:แชต )?(.+?) ~([\d,.–-]+) ข้อความ\/วัน/); if (m) { out.push(['~' + m[2], L(`ข้อความ ${m[1]} ต่อวัน`, `${m[1]} messages a day`)]); continue; }
+    m = part.match(/^งาน Agent ~([\d,.–-]+) งาน(\/เดือน|ใน 7 วัน)/); if (m) out.push(['~' + m[1], m[2] === '/เดือน' ? L('งาน Agent ต่อเดือน', 'Agent jobs a month') : L('งาน Agent ใน 7 วัน', 'Agent jobs in 7 days')]);
+  }
+  return out;
+}
+const k4Vs = p => p.vs?.x > 0 && p.vs.of !== p.name ? L4(`ลิมิต <b>${num(p.vs.x)}</b> เท่าของ ${esc(p.vs.of)}`, `<b>${num(p.vs.x)}×</b> the ${esc(p.vs.of)} limit`) : ''; // เทียบกับแพลนรายเดือนที่เล็กที่สุด (Free ไม่มีโควตาให้เทียบ)
 const k4Lim = p => p.req ? L4(`<b>${num(p.req.month)}</b> request ต่อเดือน`, `<b>${num(p.req.month)}</b> requests a month`)
-  : k4Xf(p) > 1 ? L4(`ลิมิต <b>${k4RoundX(k4Xf(p))}</b> ของแพลน Free`, `<b>${k4RoundX(k4Xf(p))}</b> the Free plan limit`) + (k4Promo(p) ? ` <small>${L4(`ช่วงโปร ปกติ ${num(p.x_free)}×`, `promo, normally ${num(p.x_free)}×`)}</small>` : '') : '';
+  : planBuys(p).slice(0, 1).map(([n, t]) => `<b>${n}</b> ${esc(t)}`)[0] || k4Vs(p);
 function k4Benefit(p, period = 'month') {
   if (!(p.price > 0)) return L4('ใช้ได้ทุกโมเดล จ่ายตามที่ใช้จริงจาก Wallet', 'Use every model and pay as you go from your Wallet.');
   const seats = p.seats > 1 ? (p.shared_pool ? L4(` ใช้งบรวมกัน ${p.seats} คน`, `, shared by ${p.seats} members.`) : L4(` สำหรับ ${p.seats} คน แยกโควตา`, ` for ${p.seats} members, each with their own quota.`)) : '';
@@ -770,10 +735,10 @@ const k4Plan = (p, period = 'month') => `<article class="k-plan${p.featured ? ' 
   <p class="k-price"><span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
   <p class="benefit">${k4Benefit(p, period)}</p><a class="k-btn ${p.featured ? 'primary' : 'secondary'}" href="${k4Href(p)}">Choose ${esc(p.name)}</a></article>`;
 const k4PlanRow = (p, period = 'month') => `<tr><th scope="row">${esc(p.name)}</th>
-  <td>${p.req ? num(p.req.month) + ' req' : k4Xf(p) > 1 ? k4RoundX(k4Xf(p)) : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
+  <td>${p.req ? num(p.req.month) + ' req' : p.vs ? num(p.vs.x) + '× ' + esc(p.vs.of) : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
   <td>${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
   <td><a class="k-icon-btn" href="${k4Href(p)}" aria-label="Choose ${esc(p.name)}">${k4i('arrow', 'icon arrow')}</a></td></tr>`;
-const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิตเทียบ Free', 'Limit vs Free')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
+const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิต', 'Limit')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
 const k4PromoNote = plans => plans.some(k4Promo) ? `<p class="plan-note k4-promo">${L4(`โปรถึง ${promoEnd()} · ลิมิตเดือน x${site.promo.xweek} ทุกแพลนที่ชำระเงิน`, `Promotion until ${promoEnd()}: monthly limits ×${site.promo.xweek} on every paid plan.`)}</p>` : '';
 // ผูกปุ่มของแถบหัว/ท้าย 4.0 (เรียกหลัง page()) · สลับธีม เมนูมือถือ ลิงก์เลื่อนในหน้า สถานะระบบที่ท้ายหน้า
 function k4Bind() {
@@ -935,11 +900,18 @@ function appReturn() {
 }
 
 // ---------- เข้าสู่ระบบ / สมัคร / ลืมรหัส / 2FA ----------
+// มาจากลิงก์โพสต์ไหน (public/theme.js จำไว้) ส่งไปกับการสมัคร
+const srcTag = () => { try { const s = JSON.parse(localStorage.getItem('src') || 'null'); return s && Date.now() - s.at < 90 * 864e5 ? String(s.t || '') : ''; } catch { return ''; } };
+// เบราว์เซอร์ในแอป Facebook / Instagram / LINE / TikTok: Google ไม่ให้ล็อกอินในนั้น ต้องย้ายไปเบราว์เซอร์จริงก่อน
+const inAppWeb = () => { const ua = navigator.userAgent, app = [[/\bLine\//, 'LINE'], [/Instagram/, 'Instagram'], [/FBA[NV]|FB_IAB/, 'Facebook'], [/musical_ly|Bytedance|trill/i, 'TikTok']].find(([r]) => r.test(ua))?.[1]; return app ? { app, android: /Android/i.test(ua) } : null; };
+const openOutside = () => { // ลิงก์เดิมสำหรับเปิดในเบราว์เซอร์จริง: เครื่องนั้นไม่รู้ว่ามาจากโพสต์ไหน ภาษาอะไร จึงใส่ไปกับลิงก์
+  const u = new URL(location.href), t = srcTag(); if (t && !t.startsWith('ref-')) u.searchParams.set('from', t); u.searchParams.set('lang', window.LANG); const r = localStorage.getItem('ref'); if (r) u.searchParams.set('ref', r); return u;
+};
 function auth(host = null) { // host = วางฟอร์มในหน้าอื่น (หน้าแรก) · ไม่ส่ง = หน้า /login เต็มหน้า
   const q = qs(), appBack = host ? '' : [location.pathname + location.search, q.get('next') || ''].find(x => APP_AUTH.test(x)) || ''; // มาจากแอปมือถือ: ล็อกอินเสร็จกลับไปหน้ายืนยัน
-  const social = w => { const p = new URLSearchParams({ ...(ref ? { ref } : {}), ...(appBack ? { flow: APP_AUTH.exec(appBack).slice(1).join('_') } : {}) }).toString(); return `/api/oauth/${w}${p ? '?' + p : ''}`; }; // flow: Google/LINE กลับมาหน้ายืนยันเอง
+  const social = w => { const p = new URLSearchParams({ ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(appBack ? { flow: APP_AUTH.exec(appBack).slice(1).join('_') } : {}) }).toString(); return `/api/oauth/${w}${p ? '?' + p : ''}`; }; // flow: Google/LINE กลับมาหน้ายืนยันเอง
   if (q.get('ref')) localStorage.setItem('ref', q.get('ref'));
-  const ref = localStorage.getItem('ref') || '';
+  const ref = localStorage.getItem('ref') || '', src = srcTag(), appWeb = inAppWeb();
   // mfa = Google/LINE ล็อกอินแล้วรอรหัส 2FA, code = อีเมลล็อกอินแล้วรอรหัส 2FA, verify = รอยืนยันอีเมล · Worker คุยกับ Firebase ให้ เบราว์เซอร์ไม่ต้องต่อ Google
   let mode = q.get('mfa') ? 'mfa' : 'login', msg = q.get('error') || '', cred = null;
   const forms = {
@@ -956,21 +928,21 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   forms.mfa = forms.code;
   const title = { login: 'เข้าสู่ระบบ', register: 'สมัครสมาชิก', forgot: 'ลืมรหัสผ่าน', verify: 'ยืนยันอีเมล', code: 'ยืนยันตัวตน 2 ขั้น', mfa: 'ยืนยันตัวตน 2 ขั้น' };
   const btn = { login: 'Log in', register: 'Sign up', forgot: 'Send link', verify: 'Verified, log in', code: 'Confirm', mfa: 'Confirm' };
-  if (UI1) Object.assign(btn, { login: L4('เข้าสู่ระบบ', 'Log in'), register: L4('สมัครฟรี', 'Sign up'), forgot: L4('ส่งลิงก์', 'Send link'), verify: L4('ยืนยันแล้ว เข้าสู่ระบบ', 'Verified, log in'), code: L4('ยืนยัน', 'Confirm'), mfa: L4('ยืนยัน', 'Confirm') });
+  if (UI1) Object.assign(btn, { login: L4('เข้าสู่ระบบ', 'Log in'), register: L4('สร้างบัญชี', 'Sign up'), forgot: L4('ส่งลิงก์', 'Send link'), verify: L4('ยืนยันแล้ว เข้าสู่ระบบ', 'Verified, log in'), code: L4('ยืนยัน', 'Confirm'), mfa: L4('ยืนยัน', 'Confirm') });
   // ล็อกอินด้วย Google/LINE กลับมาที่ /chat เสมอ: จำปลายทางไว้ให้ chatView พาไปต่อ (เช่นลิงก์ต่ออายุจากอีเมลที่เปิดตอนยังไม่ได้ล็อกอิน)
   try { q.get('next') && !appBack ? sessionStorage.setItem('next', q.get('next')) : sessionStorage.removeItem('next'); } catch {}
   const done = async () => { localStorage.removeItem('ref'); try { sessionStorage.removeItem('next'); } catch {} await loadMe(); if (appBack && location.pathname === '/app/auth') return appAuth(); go(safeNext(q.get('next'))); };
   const send = async (action, code) => {
-    const r = await api('/auth', { method: 'POST', body: { ...cred, action, ref, code, cf: cfToken() } }).catch(x => { if (x.data?.need2fa) return { need2fa: true }; throw x; });
+    const r = await api('/auth', { method: 'POST', body: { ...cred, action, ref, src, code, cf: cfToken() } }).catch(x => { if (x.data?.need2fa) return { need2fa: true }; throw x; });
     if (r.verify) { if (action === 'check') throw new Error('ยังไม่ได้ยืนยัน กดลิงก์ในอีเมลก่อน'); mode = 'verify'; msg = ''; return draw(); }
     if (r.need2fa) { mode = 'code'; msg = ''; return draw(); }
     await done();
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${UI1 ? host ? '' : '<div class="v-field v-lfield" id="lField" aria-hidden="true"></div><canvas class="v-lholo" id="lHolo" aria-hidden="true"></canvas>' : host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed for the free plan', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? (UI1 ? L4('ยินดีต้อนรับกลับ', 'Welcome back') : 'Welcome back') : !host && mode === 'register' ? (UI1 ? L4('สร้างบัญชี Kyber', 'Create your account') : 'Create your account') : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? (UI1 ? L4('ใช้บัญชีเดียวกันทั้งเว็บ แอปคอม มือถือ และ API', 'One account for the web, desktop, phone and API.') : 'Log in to pick up where you left off.') : mode === 'register' ? (UI1 ? L4('เริ่มที่แพลน Free ไม่ต้องใช้บัตร', 'Start on the free plan. No card needed.') : 'Start on the free plan. No card needed.') : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
-      <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">${UI1 ? L4('เข้าสู่ระบบ', 'Log in') : 'Log in'}</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">${UI1 ? L4('สมัครฟรี', 'Sign up') : 'Sign up'}</button></div>` : ''}
-      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${UI1 ? host ? '' : '<div class="v-field v-lfield" id="lField" aria-hidden="true"></div><canvas class="v-lholo" id="lHolo" aria-hidden="true"></canvas>' : host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed to sign up', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? (UI1 ? L4('ยินดีต้อนรับกลับ', 'Welcome back') : 'Welcome back') : !host && mode === 'register' ? (UI1 ? L4('สร้างบัญชี Kyber', 'Create your account') : 'Create your account') : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? (UI1 ? L4('ใช้บัญชีเดียวกันทั้งเว็บ แอปคอม มือถือ และ API', 'One account for the web, desktop, phone and API.') : 'Log in to pick up where you left off.') : mode === 'register' ? (UI1 ? L4('สมัครไม่เสียเงิน เลือกแพลนหรือเติม Wallet ทีหลังได้', 'Signing up is free. Pick a plan or top up when you are ready.') : 'Signing up is free. Pick a plan or top up when you are ready.') : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
+      <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">${UI1 ? L4('เข้าสู่ระบบ', 'Log in') : 'Log in'}</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">${UI1 ? L4('สมัคร', 'Sign up') : 'Sign up'}</button></div>` : ''}
+      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google && appWeb ? appWebNote(appWeb) : site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="${social('line')}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
       ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}${host ? '' : ' ' + k4i('arrow')}</button>
@@ -988,6 +960,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
     const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
     (host || app).querySelectorAll('.k4-show').forEach(b => b.onclick = () => { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = UI1 ? on ? L4('ซ่อน', 'Hide') : L4('แสดง', 'Show') : on ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', String(on)); });
     $('#pkl')?.addEventListener('click', async e => { const pb = e.currentTarget; busy(pb, true); $('#e').textContent = ''; try { await passkeyLogin(); await done(); } catch (x) { if (x.name !== 'NotAllowedError') $('#e').textContent = x.message; busy(pb, false); } });
+    $('#inapp')?.addEventListener('click', e => { const u = openOutside(); if (appWeb.app === 'LINE') { u.searchParams.set('openExternalBrowser', '1'); location.href = u.href; } else if (appWeb.android) location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(u.href)};end`; else copy(u.href, e.currentTarget); });
     $('#resend')?.addEventListener('click', async e => {
       busy(e.target, true);
       try { await send('login'); } catch (x) { $('#e').textContent = x.message; busy(e.target, false); }
@@ -1009,6 +982,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   draw();
 }
+const appWebNote = a => { const tap = a.app === 'LINE' || a.android; return `<div class="k4-inapp"><p>${L4(`Google ไม่ให้เข้าสู่ระบบในหน้าเว็บของแอป ${a.app} ${tap ? 'เปิดหน้านี้ในเบราว์เซอร์ก่อน' : 'กดเมนู ••• แล้วเลือกเปิดในเบราว์เซอร์ หรือคัดลอกลิงก์ไปวางใน Safari'} หรือใช้อีเมลกับรหัสผ่านด้านล่างได้เลย`, `Google does not allow signing in inside the ${a.app} app. ${tap ? 'Open this page in your browser first' : 'Tap ••• and choose to open it in your browser, or paste the link in Safari'}, or use an email and password below.`)}</p><button type="button" class="btn out" id="inapp">${tap ? L4('เปิดในเบราว์เซอร์', 'Open in browser') : L4('คัดลอกลิงก์', 'Copy link')}</button></div>`; };
 // แคชแชตในเครื่อง: เปิดแชตเก่าได้ทันทีจากข้อมูลในเบราว์เซอร์ แล้วอัปเดตจากเซิร์ฟเวอร์ตามหลัง
 // เก็บ 20 แชตล่าสุดของบัญชีที่ล็อกอินอยู่ · ลบทั้งหมดเมื่อออกจากระบบ, session หมด หรือเปลี่ยนบัญชี (เครื่องที่ใช้ร่วมกัน)
 const KC = 'kc:', KC_MAX = 20, KC_BYTES = 3e5;
@@ -1160,7 +1134,7 @@ const TERMS = [
   ['8. การเปลี่ยนแปลงบริการ', 'เราอาจหยุดให้บริการชั่วคราวเพื่อปรับปรุงระบบ หรือเมื่อผู้ให้บริการ AI ขัดข้อง และอาจแก้ไขเงื่อนไขนี้ได้ การใช้งานต่อหลังแก้ไขถือว่ายอมรับเงื่อนไขใหม่'],
 ];
 const PRIVACY = [
-  ['ข้อมูลที่เราเก็บ', 'อีเมล (การยืนยันรหัสผ่านจัดการผ่าน Firebase Authentication เราไม่อ่านและไม่เก็บรหัสผ่านจริง) ประวัติแชต สถิติการใช้งาน (จำนวน token และเวลา) และรูปสลิปการโอนเงิน'],
+  ['ข้อมูลที่เราเก็บ', 'อีเมล (การยืนยันรหัสผ่านจัดการผ่าน Firebase Authentication เราไม่อ่านและไม่เก็บรหัสผ่านจริง) ประวัติแชต สถิติการใช้งาน (จำนวน token และเวลา) รูปสลิปการโอนเงิน และบัญชีใหม่มาจากโพสต์หรือเว็บไหน ส่วนจำนวนครั้งที่คนเปิดลิงก์โพสต์เก็บเป็นยอดรวมต่อวัน ไม่ผูกกับตัวบุคคล'],
   ['เราใช้ข้อมูลทำอะไร', 'ใช้เพื่อให้บริการ คำนวณลิมิต ตรวจสอบการชำระเงิน และแก้ปัญหาการใช้งาน เราไม่ขายข้อมูลของคุณ'],
   ['การส่งข้อมูลให้ผู้ให้บริการ AI', 'ข้อความและรูปที่คุณส่งในแชตจะถูกส่งไปยังผู้ให้บริการ AI ของโมเดลที่คุณเลือก เพื่อสร้างคำตอบ ผู้ให้บริการเหล่านั้นอยู่ต่างประเทศและมีนโยบายข้อมูลของตัวเอง โปรดอย่าส่งข้อมูลส่วนตัวที่อ่อนไหว เช่น เลขบัตรประชาชน หรือรหัสผ่าน'],
   ['การจัดเก็บ', 'ข้อมูลเก็บบน Cloudflare รูปที่แนบในแชตไม่ถูกเก็บไว้หลังส่งให้ AI แล้ว'],
@@ -1173,7 +1147,7 @@ async function terms() {
   const id = (g, i) => `tm-${g}-${i}`;
   const sec = (g, t, rows) => `<section class="k4m-tsec"><h2>${t}</h2>${rows.map(([h, p], i) => `<div class="k4m-trow" id="${id(g, i)}"><h3>${h}</h3><p>${p}</p></div>`).join('')}</section>`;
   const toc = (g, t, rows) => `<b>${t}</b>${rows.map(([h], i) => `<a href="#${id(g, i)}" data-tm="${id(g, i)}">${h}</a>`).join('')}`;
-  pubPage('/terms', `<div class="wrap k4-pg k4m k4m-terms"><header class="k4m-thead"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 5 ธันวาคม 2569 (เพิ่มข้อ 6.1)</p></header>
+  pubPage('/terms', `<div class="wrap k4-pg k4m k4m-terms"><header class="k4m-thead"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 24 ธันวาคม 2569 (เพิ่มการนับว่าสมัครมาจากโพสต์ไหน)</p></header>
     <div class="k4m-tgrid"><nav class="k4m-toc" aria-label="Contents">${toc(0, 'เงื่อนไขการใช้บริการ', TERMS)}${toc(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}</nav>
     <div>${sec(0, 'เงื่อนไขการใช้บริการ', TERMS)}${sec(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}
     <p class="k4m-tend">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div></div>${pubFoot()}</div>`);

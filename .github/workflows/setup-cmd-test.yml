@@ -1,0 +1,35 @@
+# หน้า /coding ทำตามได้จริงไหม: ลง Claude Code, Codex, OpenCode ด้วยคำสั่งบนหน้าเว็บ แล้ววางคำสั่งตั้งค่าของ Kyber บน Windows, Mac และ Linux
+# โมเดลปลอมในเครื่อง ไม่ใช้ secret · ตั้งเวลาไว้ด้วย เพราะโปรแกรมพวกนี้เปลี่ยนวิธีติดตั้งและไฟล์ตั้งค่าได้โดยเราไม่รู้
+name: Setup command (test only)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 21 * * 0'
+  push:
+    branches: ['claude/**']
+    paths: ['astracode/src/setup.js', 'astracode/tests/setup.test.mjs', 'astracode/tests/setup.real.mjs', '.github/workflows/setup-cmd-test.yml']
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    concurrency:
+      group: setup-cmd-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The setup script in every language
+        working-directory: astracode
+        run: node --test --test-force-exit tests/setup.test.mjs
+      - name: Install each program and connect it, the way the page says
+        if: ${{ !cancelled() }}
+        working-directory: astracode
+        run: node tests/setup.real.mjs

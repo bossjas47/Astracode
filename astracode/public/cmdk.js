@@ -36,6 +36,7 @@ function cmdkItems(D) {
     { ic: 'layers', t: 'Connectors', s: 'เชื่อม Google, Notion, GitHub และ MCP', k: 'connector mcp เชื่อมต่อ google notion github', run: () => go('/chat?open=connectors') },
     ...(onChat && typeof exportMenu === 'function' && typeof chat !== 'undefined' && chat.id ? [{ ic: 'download', t: 'Export chat', s: 'บันทึกแชตนี้เป็น Markdown หรือ PDF', k: 'export ส่งออก บันทึก markdown pdf', run: () => exportMenu() }] : []),
     { ic: 'trash', t: 'Trash', s: 'แชตที่ลบใน 30 วัน', k: 'ถังขยะ ลบ', run: open('bin', 'binSheet') },
+    { ic: 'code', t: 'Coding tools', s: 'Claude Code, Codex, OpenCode, Cline, Cursor', k: 'claude code codex opencode cline cursor ต่อ เชื่อม เขียนโค้ด terminal', run: () => go('/coding') },
     { ic: 'braces', t: 'API', s: 'คีย์และเอกสารสำหรับนักพัฒนา', k: 'developers key คีย์', run: () => go('/developers') },
     { ic: 'activity', t: 'Status', s: 'สถานะโมเดลตอนนี้', k: 'สถานะ ล่ม', run: () => go('/status') },
     { ic: 'msg', t: 'Support', s: 'ติดต่อทีมงาน', k: 'ช่วยเหลือ ติดต่อ แจ้งปัญหา', run: () => go('/support') },

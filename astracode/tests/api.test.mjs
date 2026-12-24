@@ -135,6 +135,19 @@ test('OpenAI /v1/responses: plain, streaming, function calls', async () => {
   fm.close();
 });
 
+test('Cursor agent mode: a Responses-style body on /v1/chat/completions is answered as chat completions; flat tools work and custom tools are left out', async () => {
+  const { fm, v1, raw, key } = await setup(), auth = { authorization: 'Bearer ' + key, 'x-api-key': '' }, flat = { type: 'function', name: 'get_time', description: 'd', parameters: { type: 'object', properties: {} } }, custom = { type: 'custom', name: 'ApplyPatch', format: { type: 'grammar' } };
+  const r = await v1('/v1/chat/completions', { model: 'chat-one', user: 'u1', input: [{ role: 'system', content: 'be brief' }, { role: 'user', content: [{ type: 'input_text', text: 'hi' }] }], tools: [flat, custom], stream: false });
+  assert.equal(r.status, 200, JSON.stringify(r.d)); assert.equal(r.d.object, 'chat.completion'); const sent = fm.hits.at(-1).body;
+  assert.deepEqual(sent.messages.map(m => m.role), ['system', 'user']); assert.deepEqual(sent.tools.map(x => x.function.name), ['get_time']); assert.equal(r.d.choices[0].message.tool_calls[0].function.name, 'get_time');
+  const s = await raw('/v1/chat/completions', { model: 'chat-one', stream: true, input: [{ role: 'user', content: 'time?' }, { type: 'function_call', call_id: 'call_1', name: 'get_time', arguments: '{}' }, { type: 'function_call_output', call_id: 'call_1', output: '10:00' }] }, auth);
+  assert.equal(s.status, 200); assert.match(s.text, /chat\.completion\.chunk/); assert.doesNotMatch(s.text, /response\./); assert.equal(fm.hits.at(-1).body.messages.at(-1).role, 'tool');
+  await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'time?' }], tools: [flat, custom], tool_choice: { type: 'function', name: 'get_time' } });
+  const b = fm.hits.at(-1).body; assert.deepEqual(b.tools.map(x => x.function.name), ['get_time']); assert.deepEqual(b.tool_choice, { type: 'function', function: { name: 'get_time' } });
+  const only = await v1('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'user', content: 'hi' }], tools: [custom] }); assert.equal(only.status, 200); assert.equal(fm.hits.at(-1).body.tools, undefined);
+  fm.close();
+});
+
 test('IP allowlist, request log, usage history and budget crossing', async () => {
   const { t, fm, v1, key, u } = await setup({ budget: 100 });
   t.DB.raw.prepare('UPDATE api_keys SET ip_allow=?').run('203.0.113.0/24, 198.51.100.7');
