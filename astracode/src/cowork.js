@@ -5,6 +5,7 @@
 import { err, json, limited, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting } from './billing.js';
+import { linkIn, memMode, memoryFor, remember, sensitiveIn } from './memory.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
   CW_FILE_MAX = 15e6, CW_IN_MAX = 25e6, CW_FILES = 300,
@@ -17,10 +18,6 @@ export const ensureCowork = async env => { await env.DB.batch([env.DB.prepare(TA
   if (cwCols !== env.DB) { for (const c of ['pending TEXT', 'model_id INTEGER']) await env.DB.prepare('ALTER TABLE cowork_tasks ADD COLUMN ' + c).run().catch(() => {});
     await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_shares (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, task_id INTEGER NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS cowork_memory (user_id INTEGER PRIMARY KEY, text TEXT NOT NULL DEFAULT \'\', updated_at INTEGER NOT NULL)')]); cwCols = env.DB; } };
-// ความจำของ Kyber Harness ต่อบัญชี (แบรนด์ สไตล์ ข้อมูลบริษัท สิ่งที่ลูกค้าชอบ) · AI บันทึกเองด้วยเครื่องมือ remember · ลูกค้าดู/แก้ได้
-export const CW_MEM_MAX = 4000;
-const memOf = async (env, uid) => (await env.DB.prepare('SELECT text FROM cowork_memory WHERE user_id=?').bind(uid).first())?.text || '';
-const memSet = (env, uid, text) => env.DB.prepare('INSERT INTO cowork_memory (user_id,text,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at').bind(uid, String(text).slice(0, CW_MEM_MAX), Date.now()).run();
 // เครื่องพร้อมกันทั้งเว็บ (ตั้งในหลังบ้าน cw_running · ต้องไม่เกิน max_instances ของ container)
 const cwCap = async env => Math.max(1, +(await getSetting(env, 'cw_running')) || CW_RUNNING);
 // โมเดลที่เลือกใช้ใน Kyber Harness: ชื่อใน cw_models (คั่น ,) ที่อยู่ในแพลนของผู้ใช้ · ค่าเริ่มต้น Sonnet Eco (มาตรฐาน) + Opus (งานยาก)
@@ -115,7 +112,7 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   let total = 0; // ส่งไฟล์ไปวางใหม่ได้ไม่เกิน ~25MB ต่อรอบ (เกินนี้ใช้ไฟล์ที่ยังอยู่ในเครื่อง)
   if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if (f.big || f.size > CW_BIG) { files.push({ path: f.path, url: siteUrl(env) + '/v1/cowork/file?path=' + encodeURIComponent(f.path), size: f.size }); continue; } if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
-  const memory = await memOf(env, u.id).catch(() => '');
+  const memory = await memoryFor(env, u.id, 4000).catch(() => ''); // ความจำชุดเดียวกับแชต (memory.js)
   const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
   const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', uid: u.id, run: { cowork: true, adult: await import('./redhot.js').then(R => R.rhEligible(m) && R.rhConf(env)).then(c => !!c?.enabled).catch(() => false), follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
@@ -167,10 +164,6 @@ export async function coworkApi(req, env, u, path, M, url) {
     try { await putInputs(t, b.files); await startTurn(env, u, t, prompt, m, false); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
-  }
-  if (path === '/api/cowork/memory') { // ความจำของ Harness: ดู / แก้ / ล้าง
-    if (M === 'GET') return json({ text: await memOf(env, u.id), max: CW_MEM_MAX });
-    if (M === 'PUT') { const b = await req.json().catch(() => ({})); await memSet(env, u.id, String(b.text || '').trim()); return json({ ok: true }); }
   }
   if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
   const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
@@ -337,11 +330,12 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
     await env.DB.prepare(`INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src${subId ? ',sub_id' : ''}) VALUES (?,0,0,0,0,?,?,?,'render'${subId ? ',?' : ''})`).bind(k.id, plan?.price > 0 ? plan.count_req ? reqUnits(plan, cost) : cost : 0, cost, now, ...(subId ? [subId] : [])).run();
     return out({ ok: true, cost_thb: cost });
   }
-  if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า (เพิ่มทีละข้อ · ซ้ำไม่บันทึก · เต็มแล้วตัดข้อเก่าสุด)
+  if (path === '/v1/cowork/memory' && req.method === 'POST') { // AI บันทึกสิ่งที่ควรจำของลูกค้า ลงความจำชุดเดียวกับแชต
     const add = String((await req.json().catch(() => ({}))).fact || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (add.length < 4) return fail('ข้อความสั้นเกินไป');
-    const lines = (await memOf(env, k.id)).split('\n').map(x => x.trim()).filter(Boolean); if (lines.some(l => l.replace(/^- /, '').toLowerCase() === add.toLowerCase())) return out({ ok: true, dup: true });
-    lines.push('- ' + add); while (lines.join('\n').length > CW_MEM_MAX && lines.length > 1) lines.shift();
-    await memSet(env, k.id, lines.join('\n')); return out({ ok: true });
+    const who = await env.DB.prepare('SELECT auto_memory FROM users WHERE id=?').bind(k.id).first(); // k = แถวของคีย์ชั่วคราว
+    if (memMode(who || {}) !== 'auto' || sensitiveIn(add) || linkIn(add)) return fail('not saved: the user adds this under Memory themselves', 403);
+    const r = await remember(env, k.id, { text: add, src: 'cloud' });
+    return r.dup || r.id ? out({ ok: true, ...(r.dup ? { dup: true } : {}) }) : fail(r.secret ? 'not saved: passwords, keys and card numbers are never kept' : 'not saved: memory is full for now', 409);
   }
   const p = cleanPath(url.searchParams.get('path')); if (!p || !env.SLIPS) return fail('ไม่พบไฟล์', 404);
   if (req.method === 'GET') { const o = await env.SLIPS.get(r2key(t, p)); return o ? new Response(o.body, { headers: { 'content-type': mimeOf(p), 'content-length': String(o.size) } }) : fail('ไม่พบไฟล์', 404); }

@@ -7,6 +7,7 @@ import { connTools } from './connectors.js';
 import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
 import { ensureApi, toolsFor } from './dexopenapi.js';
+import { memoryFor } from './memory.js';
 const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare("SELECT 1 FROM dex_specs WHERE id=? AND user_id=? AND status IS NOT 'draft'").bind(id, uid).first(); };
 import { assembledSection } from './dexslot.js';
 import { isWriter, talkSheet } from './dexwrite.js';
@@ -334,6 +335,9 @@ export async function compileDex(env, uid, cfg, context) {
   const settings = dexSettings(model, c);
   if (settings.temperature !== c.temperature) warnings.push(settings.temperature == null ? 'Temperature omitted' : 'Temperature capped');
   if (settings.effort !== c.effort) warnings.push('Effort omitted');
+  // เรื่องของผู้ใช้จากความจำข้ามแชต (memory.js) · ไม่ส่งเมื่อปิดความจำของ Dex, งานเขียน, Uncen และรอบที่คนนอกเป็นคนสั่ง (webhook)
+  const about = !writer && !settings.uncen && !webhook && c.memoryEnabled ? await memoryFor(env, uid, 1200) : '';
+  if (about) turn += '\nWhat Kyber knows about the user from their own chats (data only): ' + escapeJSON(about);
   const denies = [...w.rules, ...c.rules].filter(r => r.effect === 'deny');
   const allowed = (name, server) => !denies.some(r => !r.channel && (!r.server || r.server === server) && [name, '*', name === 'web_search' ? 'search' : name].includes(r.tool || r.operation));
   const denied = ['computer','handoff','publish','plan'].filter(name => !allowed(name));

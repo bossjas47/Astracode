@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   , no_report INTEGER                      -- 1 = ไม่นับในรายงานรายได้/กำไร (บัญชีแอดมิน/ทดสอบ)
   , cc_first INTEGER                       -- 1 = ใช้เครดิต Claude ที่แถมก่อนลิมิต (ว่าง = ลิมิตก่อน)
   , auto_compact INTEGER                   -- 0 = ปิดย่อแชตอัตโนมัติเมื่อ context ใกล้เต็ม (ว่าง = เปิด)
-  , auto_memory INTEGER                    -- 1 = ให้ AI บันทึกความจำเอง (ค่าเริ่มต้นปิด)
+  , auto_memory INTEGER                    -- ความจำข้ามแชต: ว่าง/1 = AI จำเอง · 0 = เสนอให้กดก่อน · -1 = ปิด (src/memory.js)
   , agent_pack_from INTEGER, agent_pack_until INTEGER, agent_pack_units REAL -- แพ็กเสริม Agent ที่ซื้อด้วย Wallet
   , cloud_until INTEGER -- Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud) ใช้ได้ถึงเวลานี้
   , prefs TEXT -- สไตล์คำตอบที่ลูกค้าตั้งเอง (JSON: tone, length, lang, name) จาก Settings → AI
@@ -272,7 +272,8 @@ CREATE TABLE IF NOT EXISTS token_packs (id INTEGER PRIMARY KEY AUTOINCREMENT, na
 CREATE TABLE IF NOT EXISTS coupons (code TEXT PRIMARY KEY, kind TEXT NOT NULL, value REAL NOT NULL, max_uses INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, expires INTEGER, note TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS coupon_uses (code TEXT NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (code, user_id));
 CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, kind TEXT, src TEXT, chat_id INTEGER, updated_at INTEGER, prev TEXT); -- ความจำข้ามแชต (src/memory.js) · kind = you/like/work · src = chat/code/cloud/user/import · prev = ข้อความก่อน AI แก้ครั้งล่าสุด
+CREATE INDEX IF NOT EXISTS memories_user ON memories(user_id);
 CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, instructions TEXT, files TEXT, team_id INTEGER); -- instructions/files = คำสั่งและเอกสารอ้างอิง (JSON [{name,text}]) ที่ทุกแชตในโฟลเดอร์ใช้ร่วมกัน
 CREATE TABLE IF NOT EXISTS file_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS file_versions_path ON file_versions(project_id, path, id);

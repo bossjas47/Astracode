@@ -206,24 +206,6 @@ test('an image the provider refuses (copyright / safety) gets a clear message an
   fm.close();
 });
 
-test('auto-save memory: off = suggest only; on = saved with an undo marker, no duplicates, at most 3 a day', async () => {
-  let fact = '';
-  const { t, m, u, fm } = await setup((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'โอเค') : toolSSE(res, [['save_memory', { text: fact }]]));
-  const ask = async text => { t.DB.raw.exec('DELETE FROM rate'); fact = text; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'เล่า', model_id: m.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); };
-  const count = () => t.DB.raw.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').get(u.id).n;
-  assert.match(await ask('ชื่อบอส'), /```remember\nชื่อบอส/); assert.equal(count(), 0, 'off: nothing saved');
-  assert.equal((await t.json('/api/me', { method: 'PUT', cookie: u.cookie, body: { auto_memory: true } })).status, 200);
-  assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.auto_memory, 1);
-  const saved = await ask('ชื่อบอส ทำร้านกาแฟ');
-  assert.match(saved, /\[\[mem:\d+\|ชื่อบอส ทำร้านกาแฟ\]\]/); assert.equal(count(), 1);
-  await ask('ชื่อบอส ทำร้านกาแฟ'); assert.equal(count(), 1, 'duplicate not saved');
-  await ask('ชอบกาแฟดำ'); await ask('อยู่เชียงใหม่'); assert.equal(count(), 3);
-  assert.match(await ask('มีแมวสองตัว'), /```remember\nมีแมวสองตัว/, 'over 3 a day: back to suggesting'); assert.equal(count(), 3);
-  const last = fm.hits.at(-1).body.messages;
-  assert.doesNotMatch(JSON.stringify(last), /\[\[mem:/); 
-  fm.close();
-});
-
 test('image size: the size the user picked reaches the image provider (chat and /api/image); a rejected size falls back to square', async () => {
   const sizes = [];
   const fm = await fakeModel((req, res, body) => { sizes.push(body.size); if (body.size === '1024x1536') { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"bad size"}}'); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: [{ b64_json: Buffer.from('JPEGDATA').toString('base64') }] })); });

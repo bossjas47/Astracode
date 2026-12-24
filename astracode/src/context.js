@@ -1,7 +1,8 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
 import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
-import { familyHint, nameIs, smartExecutor, stripOpenFile } from './ai.js';
+import { familyHint, isUncenAny, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
+import { factRows, memMode, memoryText } from './memory.js';
 import { isClaudeEco } from './credits.js';
 import { CREDIT_SQL } from './supply.js';
 import { slugIs } from './api.js';
@@ -12,7 +13,7 @@ export async function contextReport(env, u, { cid, pid, model, skill_ids = [] })
   const DB = env.DB, parts = [], add = (k, label, text, extra = {}) => { const tok = typeof text === 'number' ? text : estTokens(text || ''); if (tok > 0) parts.push({ k, label, tok, ...extra }); };
   add('system', pid ? 'คำสั่งระบบ (โหมด Code)' : 'คำสั่งระบบ', pid ? SYSTEM_CODE + '\n' + (model?.code_prompt?.trim() || familyHint(model || {})) : SYSTEM);
   add('instr', 'คำสั่งส่วนตัวของคุณ', (u.instructions || '').trim().slice(0, 3000));
-  const mem = (await DB.prepare('SELECT text FROM memories WHERE user_id=? ORDER BY id LIMIT 50').bind(u.id).all()).results; if (mem.length) add('mem', `ความจำ (${mem.length} รายการ)`, mem.map(x => '- ' + x.text).join('\n'));
+  const mem = memMode(u) === 'off' ? [] : await factRows(env, u.id); add('mem', `ความจำ (${mem.length} รายการ)`, memoryText(mem, { uncen: isUncenAny(model) }).sys);
   const sids = (Array.isArray(skill_ids) ? skill_ids : []).map(Number).filter(x => x > 0).slice(0, 3);
   if (sids.length) { const sks = (await DB.prepare(`SELECT name,content FROM skills WHERE id IN (${sids.map(() => '?')}) AND (user_id=0 OR user_id=?) AND enabled=1`).bind(...sids, u.id).all()).results; for (const s of sks) add('skill', 'Skill: ' + s.name, s.content.slice(0, 6000)); }
   const pr = pid ? await projectFor(env, pid, u.id) : null; // ไม่ใช่โปรเจกต์ของผู้ใช้ = ไม่อ่านไฟล์
