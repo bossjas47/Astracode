@@ -21,6 +21,7 @@ const seen = k => { try { localStorage.setItem('seen:' + k, '1'); } catch { /* �
 const newPill = k => { try { return Date.now() < NEW_UNTIL && !localStorage.getItem('seen:' + k) ? ' <span class="pill new">ใหม่</span>' : ''; } catch { return ''; } };
 const num = n => Number(n || 0).toLocaleString(LOC);
 const when = t => t ? new Date(t).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+const whenDay = t => new Date(t).toLocaleDateString(LOC, { dateStyle: 'medium' });
 // ระหว่างรอคำตอบที่ยังไม่มีข้อความ/ความคิด: ข้อความวนเปลี่ยนทุก 3 วินาที (โมเดลสร้างรูปใช้ชุดข้อความของการวาดภาพ)
 const WAIT = { text: ['กำลังทำอยู่นะ', 'กำลังคิด', 'กำลังไตร่ตรอง'], image: ['กำลังทำอยู่นะ', 'กำลังวาดภาพ', 'กำลังเก็บรายละเอียด'] };
 const waitHTML = m => `<span class="waitx" role="status" aria-label="กำลังตอบ">${WAIT[m?.model === 'สร้างรูป' || (typeof me !== 'undefined' && me?.models?.find(x => x.name === m?.model)?.provider === 'image') ? 'image' : 'text'].map(t => `<span>${t}...</span>`).join('')}<small class="waitslow">ใช้เวลานานกว่าปกติ · ถ้ารอนานเกินไป กดปุ่มหยุด แล้วลองใหม่หรือเปลี่ยนโมเดล</small></span>`;
@@ -861,7 +862,7 @@ async function landing() {
       <table class="token-prices"><caption class="sr-only">${L('ราคา Kyber เทียบราคาทางการ ต่อ 1M token', 'Kyber and official API prices per million tokens')}</caption><thead><tr><th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">${L('ประหยัด', 'Savings')}</th></tr></thead><tbody id="k4Vs">${vsRows()}</tbody></table>
       <div class="rate"><span id="k4Rate">${L('อัตราแลกเปลี่ยน', 'Exchange rate')} &nbsp; $1 = ฿${usdRate()}</span> · <a href="/pricing">${L('ดูราคาทุกโมเดล', 'See every model’s price')} →</a></div></div></section>` : ''}
     <section class="k-faq section k-wrap" id="faq" aria-labelledby="k4FaqH"><h2 class="reveal" id="k4FaqH">${L('คำถามที่พบบ่อย', 'Frequently asked questions')}</h2>${k4Faq(FAQ)}</section>
-    ${posts.length ? `<section class="section k-wrap k4-posts" aria-labelledby="k4PostH"><h2 id="k4PostH">${L('บทความล่าสุด', 'Latest posts')}</h2><div class="k4-post-grid">${posts.slice(0, 3).map(p => `<a class="k4-post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p><small>${when(p.created_at).split(' ')[0]}</small></a>`).join('')}</div></section>` : ''}
+    ${posts.length ? `<section class="section k-wrap k4-posts" aria-labelledby="k4PostH"><h2 id="k4PostH">${L('บทความล่าสุด', 'Latest posts')}</h2><div class="k4-post-grid">${posts.slice(0, 3).map(p => `<a class="k4-post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p><small>${whenDay(p.created_at)}</small></a>`).join('')}</div></section>` : ''}
     ${k4Closing(true)}
     ${me ? '' : `<section class="k-wrap k4-authw" aria-label="${L('เข้าสู่ระบบหรือสมัคร', 'Log in or sign up')}"><div id="homeAuth" class="home-auth"></div></section>`}
     </main>${k4Foot()}</div>`);
@@ -2206,7 +2207,7 @@ function showPreview(code) {
   d.onclick = e => { if (e.target === d || e.target.dataset.x != null) close(); };
   document.body.append(d);
 }
-const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${when(p.created_at).split(' ')[0]}</div></a>`;
+const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${whenDay(p.created_at)}</div></a>`;
 // โครงหน้าระหว่างโหลดข้อมูล (แสดงเมื่อช้ากว่า 250ms เพื่อไม่ให้กะพริบ)
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
 const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)
