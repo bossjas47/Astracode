@@ -24,12 +24,13 @@ let port; const log = [], srv = createServer(async (rq, res) => {
 });
 await new Promise(r => srv.listen(0, r)); port = srv.address().port; const base = 'http://localhost:' + port;
 
-// วางคำสั่งในเทอร์มินัลใหม่แบบที่ลูกค้าทำ: ได้ PATH ที่โปรแกรมติดตั้งเพิ่งเพิ่ม
+// วางคำสั่งในเทอร์มินัลใหม่แบบที่ลูกค้าทำ: ได้ PATH ที่โปรแกรมติดตั้งเพิ่งเพิ่ม · เครื่อง CI เปิดเราจาก PowerShell 7 ซึ่งทิ้ง PSModulePath ของตัวเองไว้ ทำให้ PowerShell 5 ของ Windows หาคำสั่งพื้นฐานไม่เจอ (ลูกค้าไม่เจอแบบนี้) · Mac จริงใช้ zsh แต่เครื่อง CI ตั้ง SHELL เป็น bash ตัวติดตั้งจึงเขียน PATH ผิดไฟล์
+const clean = { ...process.env, ...(MAC ? { SHELL: '/bin/zsh' } : {}) }; for (const k of Object.keys(clean)) if (/^psmodulepath$/i.test(k)) delete clean[k];
 const cwd = mkdtempSync(join(tmpdir(), 'kyber-proj-')); writeFileSync(join(cwd, 'a.txt'), 'hello\n');
 const shell = (cmd, ms, kind) => new Promise(done => {
   const ps = `$env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')+';'+$env:Path\n${cmd}\n`;
   const [bin, args, input] = kind === 'cmd' ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${cmd}"`]] : WIN ? ['powershell.exe', ['-NoProfile', '-Command', '-'], ps] : [MAC ? 'zsh' : 'bash', ['-ic', cmd]];
-  const c = spawn(bin, args, { cwd, env: { ...process.env, NO_PROXY: 'localhost', no_proxy: 'localhost', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, windowsVerbatimArguments: kind === 'cmd', stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+  const c = spawn(bin, args, { cwd, env: { ...clean, NO_PROXY: 'localhost', no_proxy: 'localhost', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, windowsVerbatimArguments: kind === 'cmd', stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
   let o = ''; const add = d => { o += d; }; c.stdout.on('data', add); c.stderr.on('data', add); if (input) c.stdin.end(input);
   const k = setTimeout(() => { o += '\n[TIMEOUT]'; c.kill('SIGKILL'); }, ms); c.on('error', e => { o += e.message; }); c.on('close', code => { clearTimeout(k); done({ code, o: o.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r/g, '').trim() }); });
 });

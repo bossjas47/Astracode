@@ -42,7 +42,7 @@ test('setup command: paid users only; the link holds the key, works 3 times, the
 });
 
 test('setup scripts: Node, Python, sh and PowerShell write the same file, keep the user\'s own settings and keep the first backup', async t0 => {
-  const { t, ask } = await paid(), noNode = WIN ? null : tools(...BASE, 'python3'), bare = WIN ? null : tools(...BASE);
+  const { t, ask } = await paid(), noNode = WIN ? null : tools(...BASE, 'python3', 'xcode-select'), bare = WIN ? null : tools(...BASE);
   const runners = { js: [''], ...(WIN ? {} : { sh: ['.sh'], python: ['.sh', noNode] }), ...(pwsh ? { ps1: ['.ps1'] } : {}) };
   if (!pwsh) t0.diagnostic('no PowerShell here: the Windows script is not run');
   const run = (kind, text, home, path) => kind === 'js' ? execFileSync(process.execPath, ['-e', text], { env: envOf(home), encoding: 'utf8' })
