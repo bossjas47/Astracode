@@ -929,7 +929,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur) || (pageV === 'inbox' && (D?.dexes?.find(x => x.role === 'lead') || D?.dexes?.[0])), key = d && figOf(d);
     app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat');
     if (b && sample) { c = $w('#faceNew'); key = `face:${b.elements.glyph.value}:${b.elements.color.value}`; if (!c) { sample.insertAdjacentHTML('beforebegin', '<canvas id="faceNew" aria-hidden="true"></canvas>'); c = $w('#faceNew'); } }
-    if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { y: c.clientHeight * .5, size: Math.min((c.clientHeight - 28) / 1.5 * .74, 190), power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
+    if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { get y() { return c.clientHeight * .5; }, get size() { return Math.min((c.clientHeight - 28) / 1.5 * .74, 190); }, power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
     if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
     if (f && !(start && !pageV) && !f.querySelector('.v-rim')) rimOf = V1.rim(f); if (f && rimOf) rimOf.work(!!thread.busy && !start && tab === 'Chat');
     figs(); V1.scan();

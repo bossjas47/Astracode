@@ -50,6 +50,7 @@ const V1 = (() => {
     }
     const put = (i, col) => { const j = (i / C | 0) * 3 * W3 + (i % C) * 3; px[j] = px[j + 1] = px[j + W3] = px[j + W3 + 1] = col; };
     function draw(dt) {
+      if (!N) return false; // หน้ายังซ่อนอยู่จึงไม่มีขนาด: ResizeObserver เรียก lay ให้เองเมื่อแสดง
       const still = calm.matches, wantP = o.power(), moving = goal !== ext; pw += still ? wantP - pw : (wantP - pw) * Math.min(1, dt * 4.5);
       const reach = up1 * lerp(.24, .76, pw) * ext, inv = 1 / Math.max(1, reach), sharp = moving ? 1 : 0, up = still ? 1 : Math.min(1, dt * 11), dn = still ? 1 : Math.min(1, dt * 9), now = t, turn = now * .075, deep = lerp(.72, 1, pw); let live = false;
       rip = rip.filter(r => now - r.t < 1.5); hv.fill(0);
@@ -187,7 +188,7 @@ const V1 = (() => {
   })();
   function hologram(cv, o) { // o: look() · mode() · power() · y = กลางโลโก้จากขอบบน · size = ความกว้างโลโก้ · eyes() = ท่าตา เมื่อเป็นใบหน้า Dex
     const g = cv.getContext('2d'), made = {}, sp = [], TINT = [[20, 184, 217], [217, 64, 154]].map(c => rgba(c, 1));
-    let W = 0, H = 0, d = 1, fig = null, old = null, wave = 1, dir = 1, rise = 1, from = null, pow = o.power(), raf = 0, last = 0, was = 0, seen = true, lut = [], key = '', hue = null, off = '', t = 0, px = 0, py = 0, touch = 0, tug = 0, tugTo = 0;
+    let W = 0, H = 0, d = 1, fig = null, old = null, wave = 1, dir = 1, rise = 1, from = null, pow = o.power(), raf = 0, last = 0, was = 0, seen = true, lut = [], key = '', hue = null, off = '', t = 0, px = 0, py = 0, touch = 0, tug = 0, tugTo = 0, oy = 0, os = 0;
     // อ่านว่าโลโก้โดนแต่ละช่องไฟกี่ส่วน: c = ขนาดจุด · e = ขอบหันไปทางไหน (บวก = ซ้ายบน)
     const trace = (n, paint) => {
       const S = 6, c = document.createElement('canvas'); c.width = c.height = n * S; const x = c.getContext('2d', { willReadFrequently: true }), k = n * S; x.scale(k / 24, k / 24); paint(x);
@@ -202,9 +203,9 @@ const V1 = (() => {
       for (const m of s.matchAll(/ d="([^"]+)"/g)) x.fill(new Path2D(m[1]), /evenodd/.test(s) ? 'evenodd' : 'nonzero');
     });
     const pet = f => { f.cells.length = 0; DOTS.crystal((x, y, col, a = 1) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x > 24 || y > 24) return; f.cells[y * 25 + x] = { u: (x + 1) / 25, v: (y + .5) / 25, col, a }; }, 'idle', calm.matches ? 1 : t, pow, () => {}); return f; };
-    const size = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); wake(); };
+    const size = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; oy = o.y; os = o.size; cv.width = Math.round(W * d); cv.height = Math.round(H * d); wake(); };
     const paint = (f, side) => { // side 1 = ตัวใหม่ (หลังคลื่น) · -1 = ตัวเก่า (หน้าคลื่น)
-      const k = HOLO[key], lt = f.tint ? lutOf(tint(f.tint, key)) : lut, S = o.size * (f.pet ? 1.06 : 1) * rise, p = S / f.n, cx = W / 2 + tug * 16, cy = (from != null && rise < 1 ? lerp(from, o.y, clamp((rise - .16) / .84)) : o.y) + (calm.matches ? 0 : Math.sin(t * 1.15) * 1.8), front = wave * 1.6 - .3, spin = t * 1.7, sweep = (t * .34) % 2.6 - .3, full = wave >= 1;
+      const k = HOLO[key], lt = f.tint ? lutOf(tint(f.tint, key)) : lut, S = os * (f.pet ? 1.06 : 1) * rise, p = S / f.n, cx = W / 2 + tug * 16, cy = (from != null && rise < 1 ? lerp(from, oy, clamp((rise - .16) / .84)) : oy) + (calm.matches ? 0 : Math.sin(t * 1.15) * 1.8), front = wave * 1.6 - .3, spin = t * 1.7, sweep = (t * .34) % 2.6 - .3, full = wave >= 1;
       // ชั้นล่าง (0) = เงาสีเหลื่อมที่ขอบ ฟ้าซ้ายบน ชมพูขวาล่าง · ชั้นบน (1) = ตัวโลโก้
       for (let layer = f.pet ? 1 : 0; layer < 2; layer++) for (const q of f.pet ? pet(f).cells : f.cells) {
         if (!q || !layer && Math.abs(q.e) < .16) continue; let see = 1, hot = 0; if (!full) { const x = dir > 0 ? q.u : 1 - q.u, z = clamp((front - x) / .24); see = side > 0 ? z : 1 - z; hot = 1 - Math.abs(z * 2 - 1); if (see < .03) continue; }
@@ -222,7 +223,7 @@ const V1 = (() => {
     };
     function draw(dt) {
       const L = o.look(), m = o.mode(), k = HOLO[m]; if (key !== m || hue !== L) { key = m; hue = L; lut = Array.from({ length: 64 }, (_, i) => rgba(ramp(L.stops, i / 63), 1)); off = rgba(k.cold, 1); }
-      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); const cx = W / 2 + tug * 16, cy = o.y, R = o.size * .78 * rise;
+      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); const cx = W / 2 + tug * 16, cy = oy, R = os * .78 * rise;
       // ช่องไฟที่ดับรอบโลโก้ + แสงฟุ้ง: จางหายเป็นวงกลม
       const P = 6, C = Math.ceil(R * 1.34 / P); g.fillStyle = rgba(L.off, 1); for (let i = -C; i <= C; i++) for (let j = -C; j <= C; j++) { const r = Math.hypot(i, j) * P / (R * 1.34); if (r >= 1) continue; g.globalAlpha = (1 - r) ** 1.5 * k.off * rise; g.fillRect(cx + i * P - 1.5, cy + j * P - 1.5, 3, 3); }
       g.globalAlpha = 1; const c = ramp((fig.tint ? tint(fig.tint, key) : L).stops, fig.tint && key === 'light' ? .33 : .5), h = g.createRadialGradient(cx, cy + 12, 0, cx, cy + 12, R * 1.3), A = k.halo * (.25 + .75 * pow) * rise; h.addColorStop(0, rgba(c, A)); h.addColorStop(.5, rgba(c, A * .42)); h.addColorStop(1, rgba(c, 0)); g.fillStyle = h; g.fillRect(0, 0, W, H);
@@ -236,9 +237,9 @@ const V1 = (() => {
       if (still) { pow = want; wave = rise = 1; } else {
         pow += (want - pow) * Math.min(1, dt * 7); if (wave < 1) { wave = Math.min(1, wave + dt / .52); if (wave === 1) old = null; } if (rise < 1) { rise = Math.min(1, rise + (1.02 - rise) * Math.min(1, dt * 9)); if (rise > .995) { rise = 1; from = null; } }
         touch += ((px ? 1 : 0) - touch) * Math.min(1, dt * 8); tug += (tugTo - tug) * Math.min(1, dt * 14); tugTo *= 1 - Math.min(1, dt * 6);
-        if (sp.length < 40 && pow > .3 && rise === 1 && Math.random() < dt * 26 * pow * pow) { const a = Math.random() * 6.3, r = o.size * (.3 + Math.random() * .22); sp.push({ x: W / 2 + Math.cos(a) * r, y: o.y - Math.abs(Math.sin(a)) * r * .8, vx: (Math.random() - .5) * 12, vy: 12 + Math.random() * 34, t: 0, life: .7 + Math.random() }); }
+        if (sp.length < 40 && pow > .3 && rise === 1 && Math.random() < dt * 26 * pow * pow) { const a = Math.random() * 6.3, r = os * (.3 + Math.random() * .22); sp.push({ x: W / 2 + Math.cos(a) * r, y: oy - Math.abs(Math.sin(a)) * r * .8, vx: (Math.random() - .5) * 12, vy: 12 + Math.random() * 34, t: 0, life: .7 + Math.random() }); }
       }
-      if (W) draw(dt); raf = seen && !still && cv.isConnected ? requestAnimationFrame(tick) : 0; if (!raf) last = 0;
+      if (W && os > 0) draw(dt); raf = seen && !still && cv.isConnected ? requestAnimationFrame(tick) : 0; if (!raf) last = 0;
     }
     const wake = () => { if (!raf && cv.isConnected) raf = requestAnimationFrame(tick); };
     const host = cv.parentElement; host.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = cv.getBoundingClientRect(); px = e.clientX - r.x; py = e.clientY - r.y; }, { passive: true }); host.addEventListener('pointerleave', () => { px = 0; });
@@ -532,6 +533,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     const cx = chat.ctx?.id === chat.id ? chat.ctx : null, sh = chat.folders?.find(f => f.id === c.folder_id)?.shared;
     return { html: `<div class="v-sep"></div><div class="v-lbl">${esc(c.title)}</div><div class="v-quad">${[['shr', 'share', T('แชร์', 'Share')], ['pin', 'star', c.pinned ? T('เอาดาวออก', 'Unpin') : T('ติดดาว', 'Pin')], ['ren', 'pen', T('เปลี่ยนชื่อ', 'Rename')], ['mv', 'folder', T('ย้าย', 'Move')]].map(([k, i, l]) => `<button type="button" data-v="${k}">${vi(i)}${l}</button>`).join('')}</div>${cx ? it('cmp', 'activity', T('ความจำของแชตนี้', 'Chat memory'), `${kTok(cx.used)} / ${kTok(cx.max).replace('.0k', 'k')}`, `<b>${T('ย่อแชต', 'Compact')}</b>`) : ''}${it('ins', 'filetext', T('คำสั่งเฉพาะแชตนี้', 'Chat instructions'))}${it('con', 'plug', 'Connectors')}${sh ? it('tsh', 'users', c.team_shared ? T('ซ่อนจากทีม', 'Hide from team') : T('ให้ทีมเห็น', 'Show to team')) : ''}${it('cst', 'dash', T('แชตนี้ใช้ไปเท่าไร', 'Cost of this chat'))}${it('exp', 'download', T('ส่งออกแชต', 'Export chat'))}<div class="v-sep"></div>${it('arc', 'tray', T('เก็บเข้าคลัง', 'Archive'))}${it('del', 'trash', T('ลบ', 'Delete'), '', '', 'danger')}`, act: (v, a) => { shut(false); A[v]?.(c); } };
   }
+  const trim = f => (...a) => { try { return f(...a); } catch (e) { setTimeout(() => { throw e; }); } }; // แสงเป็นของตกแต่ง: วาดพลาดต้องไม่ทำให้หน้าแชตหยุด แต่ยังรายงาน error ตามปกติ
   function scene() { // แชตว่าง = แสงแผ่เต็มจอ · มีข้อความ = แสงหดกลับเข้าช่องพิมพ์
     const c = app.querySelector('.chat.view'); if (!c || !F) return; const field = q('#vField'), now = chat.msgs.length || (window.kbg && root.classList.contains('has-kbg')) ? 'talk' : 'new', was = scn, shown = !q('.main', c)?.hidden; scn = now; c.dataset.scene = now;
     if (now === 'new') { if (!shown) return; field.classList.remove('off'); Glass.mood('clear'); requestAnimationFrame(() => { if (!F || !field.isConnected) return; F.lay(); F.to(1, was === 'new' ? .01 : 1.15); }); document.fonts?.ready?.then(() => { if (scn === 'new') F?.lay(); }); setTimeout(probe, 1500, 'start'); }
@@ -566,11 +568,11 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${lk('/account'
     const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); G = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); return f;
   }
   // โลโก้โฮโลแกรมในหน้าอื่น
-  const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, y: o.y ?? 90, size: o.size ?? 120, eyes: o.eyes }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
+  const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, get y() { return o.y ?? 90; }, get size() { return o.size ?? 120; }, eyes: o.eyes }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
   new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
   for (const m of [reduce, clearless]) m.addEventListener?.('change', tier);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) R?.wake(); });
   addEventListener('DOMContentLoaded', () => { Glass.start(); tier(); }); tier();
   let rw = innerWidth; addEventListener('resize', () => { if ((rw >= 900) !== wide() && q('#mdl') && typeof modelUI === 'function') modelUI(); rw = innerWidth; });
-  return { on: true, vendor: vendorKey, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene, work, pane, rim, scan: () => Glass.scan(), thumb, since, pickRow, after, glow, dim, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
+  return { on: true, vendor: vendorKey, open, close: shut, menu, menuHTML, picker, ring, drawRing, ringHTML: () => { queueMicrotask(after); return PLATE() + ringHTML(); }, redo, account, nav, head, chat: chatUI, scene: trim(scene), work: trim(work), pane: trim(pane), rim, scan: () => Glass.scan(), thumb, since, pickRow, after, glow, dim, holo, tier, pickFace, logo, icon: vi, chip9, pips, gauge, bar, item: it, link: lk, seg: segHTML, vlogo, short, maker, meter: meterHTML, plate: PLATE, wake: v => { F?.wake(v); G?.wake(v); }, get wide() { return wide(); }, RANK };
 })();
