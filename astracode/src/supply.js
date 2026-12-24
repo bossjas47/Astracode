@@ -7,6 +7,8 @@ import { MP_BASE } from './maxplus.js';
 
 const HOUR = 3600e3, HOLD = 120e3, MEMO = 15e3; // HOLD: ไม่มีข้อผิดพลาดใหม่ 2 นาที = ลองก้อนนั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
 export const EMPTY = 0.1, STALE = 900e3; // ยอดต่ำกว่านี้คำขอเล็กๆ ก็ไม่ผ่าน · ยอดที่อ่านไว้นานกว่า 15 นาทีไม่ใช้ตัดสินว่าหมด
+// ยอดที่ใช้ได้จริง = ยอดที่อ่านได้ ลบส่วนที่ผู้ให้บริการกันไว้ (floor · เรียนจากข้อความ 402 ใน learnFloor)
+export const usable = w => w.credits - (w.floor || 0);
 const parse = v => { try { return JSON.parse(v || '{}') || {}; } catch { return {}; } }, num = v => (Number.isFinite(+v) ? +v : 0), n0 = v => Math.round(v).toLocaleString('en-US');
 
 // ---------- ข้อผิดพลาดแบบไหนคือเงินหมด ----------
@@ -44,7 +46,7 @@ export function supplySet(env, [set, rows, errs], now = Date.now()) {
   for (const [k, until] of s.hit) if (until > now) hit.add(k); else s.hit.delete(k);
   for (const [k, until] of s.cap) if (until <= now) s.cap.delete(k);
   const bad = new Set([...hit].map(k => s.group.get(k))), fresh = x => now - (x || 0) < STALE;
-  for (const [id, w] of Object.entries(s.W.w || {})) if (fresh(w.at) && w.credits < EMPTY) bad.add(id);
+  for (const [id, w] of Object.entries(s.W.w || {})) if (fresh(w.at) && usable(w) < EMPTY) bad.add(id);
   s.v = new Set([...hit, ...[...s.group].filter(([, id]) => bad.has(id)).map(([k]) => k), ...(fresh(s.W.at) ? Object.keys(s.W.lim || {}) : []), ...s.cap.keys()]);
   return s;
 }
@@ -67,12 +69,20 @@ export const canReroute = async env => { const s = await supply(env); return !s.
 // ---------- เตือนแอดมิน ----------
 const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).length }; };
 const outText = (a, why = '') => `💳 เครดิต ${a.name} หมดหรือไม่พอแล้ว${a.models ? ` · โมเดล ${a.models} ตัวใช้เงินก้อนนี้ ลูกค้าเห็นว่าใช้ไม่ได้ชั่วคราวและไม่ถูกคิดเงิน` : ''} · เติมแล้วกลับมาใช้ได้เอง${why ? '\n' + why : ''}`;
+// เคสจริง: หน้าผู้ให้บริการยังโชว์ว่ามีเครดิต แต่ทุกคำขอถูกปฏิเสธว่าใช้ได้เหลือเศษเดียว เพราะเขากันยอดส่วนหนึ่งไว้ · เดิมเราคิดว่ายังเหลืออีกหลายชั่วโมงแล้วเตือนช้า
+// คำขออื่นที่กำลังรันจองเงินไว้ด้วย และยอดที่อ่านไว้เก่าได้ถึง 5 นาที ทำให้ค่าที่คำนวณได้สูงเกินจริงเสมอ จึงเก็บค่าต่ำสุดที่เคยเห็น
+async function learnFloor(env, s, id, detail, now = Date.now()) {
+  const w = s.W.w?.[id], free = /\$([\d.]+) available\b/i.exec(detail)?.[1]; if (!w || free == null || !(now - w.at < STALE)) return;
+  const f = Math.max(0, +(w.credits - free).toFixed(2)), floor = f < 1 ? 0 : f; if (w.floor != null && w.floor <= floor) return;
+  w.floor = floor; await env.DB.prepare("UPDATE settings SET value=json_set(value,?,?) WHERE key='key_wallets'").bind(`$.w."${id}".floor`, floor).run().catch(() => {});
+}
+const heldText = w => (w?.floor ? `บัญชีโชว์ ${n0(w.credits)} เครดิต แต่ใช้ได้แค่ ${n0(Math.max(0, usable(w)))} (ผู้ให้บริการกันไว้ ${n0(w.floor)})` : '');
 const outOnce = async (env, s, id, why) => { if (await limited(env, 'supply:credit:' + id, 1, 6 * HOUR)) return false; await notify(env, outText(acctOf(s, id), why)); return true; };
 // เรียกจาก event('error'): เงินหมดเตือนทันที ครั้งเดียวต่อเงินหนึ่งก้อน (เดิมเตือนทีละโมเดล) · คีย์หาย/ผิด/ช่องถูกปิดเตือนต่อโมเดลทุก 6 ชม. · ที่เหลือรวมในสรุป 8 โมงเช้า
 export async function errorAlert(env, mid, detail, issue) {
   if (!issue || RESERVED_RE.test(detail) || /\bupstream 400\b/.test(detail) || (issue.type === 'credit' && !outOfCredit(detail))) return false;
   const m = mid ? await env.DB.prepare('SELECT name, key_name k FROM models WHERE id=?').bind(mid).first().catch(() => null) : null;
-  if (issue.type === 'credit') { const s = await supply(env); return outOnce(env, s, s.group.get(m?.k) || 'k:' + (m?.k || 'รูปภาพ'), detail.slice(0, 160)); }
+  if (issue.type === 'credit') { const s = await supply(env), id = s.group.get(m?.k) || 'k:' + (m?.k || 'รูปภาพ'); await learnFloor(env, s, id, detail); return outOnce(env, s, id, heldText(s.W.w?.[id]) || detail.slice(0, 160)); }
   if (await limited(env, `supply:${mid ?? 0}:${issue.type}`, 1, 6 * HOUR)) return false;
   await notify(env, `⚠️ Kyber: ${m ? `${m.name} (#${mid})` : 'โมเดล #' + (mid ?? '-')} ตอบไม่ได้\n${issue.hint}\n${detail.slice(0, 300)}`); return true;
 }
@@ -88,7 +98,8 @@ export async function pollWallets(env, now = Date.now()) {
   for (const [k, j] of got) {
     if (!j) { if (s.W.lim?.[k]) lim[k] = 1; continue; }
     const id = 'w:' + (await sha('kw:' + (j.user.id ?? j.user.email ?? ''))).slice(0, 8), free = j.daily_free_credit?.enabled ? num(j.daily_free_credit.remaining_usd) : 0;
-    (w[id] ||= { keys: [], credits: +(num(j.credit_usd) + free).toFixed(4), at: now, told: was[id]?.told ?? 3 }).keys.push(k);
+    const credits = +(num(j.credit_usd) + free).toFixed(4), floor = was[id]?.floor > credits + .05 ? null : was[id]?.floor; // ยอดลงไปต่ำกว่าส่วนที่เคยกันไว้ = เขาไม่ได้กันแล้ว
+    (w[id] ||= { keys: [], credits, at: now, told: floor === null ? 3 : was[id]?.told ?? 3, ...(floor != null ? { floor } : {}) }).keys.push(k);
     if (j.key && (j.key.active === false || (j.key.limit_usd > 0 && num(j.key.limit_used_usd) >= +j.key.limit_usd))) lim[k] = 1; // คีย์นี้ชนเพดานที่ตั้งไว้เอง (เงินในบัญชียังมี)
   }
   for (const [id, x] of Object.entries(was)) { const miss = x.keys.filter(k => got.has(k) && !got.get(k)); if (miss.length) (w[id] ||= { ...x, keys: [] }).keys.push(...miss); }
@@ -96,14 +107,14 @@ export async function pollWallets(env, now = Date.now()) {
   s.W = { at: now, w, lim }; s.group = groupMap(s.rows, s.kf, s.W);
   for (const [id, x] of Object.entries(w)) {
     if (x.at !== now) continue;
-    const a = acctOf(s, id), sum = f => x.keys.reduce((t, k) => t + (use.get(k)?.[f] || 0), 0), burn = Math.max(sum('h6') / 6, sum('h24') / 24), left = x.credits / a.rate, h = burn > 0 ? left / burn : null; // บาทต่อชั่วโมง: ใช้ค่าที่สูงกว่า ไม่ให้เตือนช้า
+    const a = acctOf(s, id), sum = f => x.keys.reduce((t, k) => t + (use.get(k)?.[f] || 0), 0), burn = Math.max(sum('h6') / 6, sum('h24') / 24), left = Math.max(0, usable(x)) / a.rate, h = burn > 0 ? left / burn : null; // บาทต่อชั่วโมง: ใช้ค่าที่สูงกว่า ไม่ให้เตือนช้า
     x.burn = +burn.toFixed(3); x.hours = h == null ? null : +h.toFixed(1);
-    const lvl = x.credits < EMPTY ? 0 : h != null && h <= 3 ? 1 : h != null && h <= 24 ? 2 : 3, up = x.credits > (was[id]?.credits ?? Infinity) * 1.2 + 1; // เติมเงินแล้ว (หรือใช้น้อยลงจนพอเกิน 2 วัน): เริ่มเตือนรอบใหม่ได้
+    const lvl = usable(x) < EMPTY || (h != null && h < .1) ? 0 : h != null && h <= 3 ? 1 : h != null && h <= 24 ? 2 : 3, up = usable(x) > (was[id] ? was[id].credits - (x.floor || 0) : Infinity) * 1.2 + 1; // เติมเงินแล้ว (หรือใช้น้อยลงจนพอเกิน 2 วัน): เริ่มเตือนรอบใหม่ได้
     if (lvl > x.told && (up || h == null || h > 48)) x.told = lvl;
     if (lvl < x.told) {
       x.told = lvl; const need = Math.max(0, burn * 24 * TOPUP_DAYS - left);
-      if (!lvl) await outOnce(env, s, id, '');
-      else await notify(env, `${lvl === 1 ? '🔴' : '🪫'} เครดิต ${a.name} เหลือใช้ได้อีกราว ${h < 10 ? h.toFixed(1) : Math.round(h)} ชั่วโมง (${n0(x.credits)} เครดิต ≈ ฿${n0(left)} · ใช้ราว ฿${burn.toFixed(1)}/ชม.) · หมดแล้วโมเดล ${a.models} ตัวจะตอบไม่ได้พร้อมกัน · เติม ฿${n0(need)} จะพอ ${TOPUP_DAYS} วัน`);
+      if (!lvl) await outOnce(env, s, id, heldText(x));
+      else await notify(env, `${lvl === 1 ? '🔴' : '🪫'} เครดิต ${a.name} เหลือใช้ได้อีกราว ${h < 10 ? h.toFixed(1) : Math.round(h)} ชั่วโมง (${n0(usable(x))} เครดิต${x.floor ? ` ไม่นับ ${n0(x.floor)} ที่ผู้ให้บริการกันไว้` : ''} ≈ ฿${n0(left)} · ใช้ราว ฿${burn.toFixed(1)}/ชม.) · หมดแล้วโมเดล ${a.models} ตัวจะตอบไม่ได้พร้อมกัน · เติม ฿${n0(need)} จะพอ ${TOPUP_DAYS} วัน`);
     }
   }
   for (const k of Object.keys(lim)) if (got.get(k) && !await limited(env, 'supply:cap:' + k, 1, 6 * HOUR)) await notify(env, `🔑 คีย์ ${k} ใช้ครบเพดานที่ตั้งไว้ในหน้าผู้ให้บริการ (หรือถูกปิด) โมเดลที่ใช้คีย์นี้ตอบไม่ได้ · เพิ่มเพดานของคีย์ที่หน้าผู้ให้บริการ`);

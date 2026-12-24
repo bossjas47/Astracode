@@ -30,6 +30,7 @@ export const histChars = h => JSON.stringify(h, function (k, v) { return typeof 
 const picUrl = p => { const u = p?.type === 'image_url' || p?.type === 'input_image' ? p.image_url?.url || p.image_url : p?.type === 'image' ? (p.source?.data ? `data:${p.source.media_type};base64,${p.source.data}` : p.source?.url || (p.data ? `data:${p.mimeType || 'image/png'};base64,${p.data}` : '')) : ''; return typeof u === 'string' ? u : ''; };
 const docText = p => p.source?.type === 'text' ? String(p.source.data || '') : `[A file was attached${p.title || p.filename ? ` (${p.title || p.filename})` : ''}, but this model cannot open it here. Read it with a command instead, for example pdftotext.]`;
 const partText = p => typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : ['document', 'file', 'input_file'].includes(p?.type) ? docText(p) : JSON.stringify(p ?? '').slice(0, 4000);
+const partsText = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x?.type === 'text').map(x => x.text).join('\n') : '';
 export function toolPics(msgs, vision = true) {
   const out = []; let pics = [];
   const flush = x => { // รูปต้องมาหลังผลเครื่องมือครบทุกตัวของรอบนั้น · มีข้อความ user ต่อท้ายอยู่แล้ว = รวมเข้าด้วยกัน (ยังนับเป็นรอบเดิม)
@@ -45,6 +46,24 @@ export function toolPics(msgs, vision = true) {
     out.push({ ...x, content: t.join('\n') });
   }
   if (pics.length) flush();
+  return out;
+}
+// ข้อความ system/developer ที่โปรแกรมแทรกกลางงานต้องอยู่ที่เดิม: ต่อท้ายผลเครื่องมือหรือข้อความก่อนหน้า · Codex แทรก <command_sessions> ทุกครั้งที่คำสั่งเบื้องหลังเริ่มหรือจบ
+// เดิมย้ายไปรวมกับคำสั่งระบบบนสุด ต้นบทสนทนาจึงเปลี่ยนและ prompt cache หลุดทั้งก้อน คำขอนั้นแพงขึ้นราว 10 เท่า (งานจริงสามรอบ: หลุด 32 ครั้ง มาจากข้อความนี้ทั้ง 32 ครั้ง)
+const isSys = x => x?.role === 'system' || x?.role === 'developer';
+export function sysInPlace(msgs) {
+  const from = msgs.findIndex(x => !isSys(x)); if (from < 0 || !msgs.some((x, i) => i > from && isSys(x))) return msgs;
+  const out = msgs.slice(0, from), str = c => typeof c === 'string' ? c : c == null ? '' : JSON.stringify(c); let held = '';
+  const join = (x, t, first) => { const c = x.content, p = { type: 'text', text: t }; return { ...x, content: Array.isArray(c) ? (first ? [p, ...c] : [...c, p]) : (first ? [t, str(c)] : [str(c), t]).filter(Boolean).join('\n\n') }; };
+  for (const x of msgs.slice(from)) {
+    const last = out.at(-1);
+    if (isSys(x)) { const t = partsText(x.content).trim(); if (!t) continue; if (last?.role === 'tool' || last?.role === 'user') out[out.length - 1] = join(last, t); else held = held ? `${held}\n\n${t}` : t; continue; }
+    if (held && x?.role === 'tool') { out.push(join(x, held)); held = ''; continue; }
+    if (held && x?.role === 'user') { out.push(join(x, held, true)); held = ''; continue; }
+    if (held && !last?.tool_calls?.length) { out.push({ role: 'user', content: held }); held = ''; } // คำสั่งเครื่องมือที่ยังรอผล: ห้ามมีข้อความคั่น
+    out.push(x);
+  }
+  if (held && !out.at(-1)?.tool_calls?.length) out.push({ role: 'user', content: held });
   return out;
 }
 export const slug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
@@ -335,12 +354,12 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path === '/v1/images/edits' && !refImgs.length) return fail('image is required (1-16 reference images).', 400);
     const msgs = isEmb ? [{ role: 'user', content: embIn.join('\n') }] : isImg ? [{ role: 'user', content: refImgs.length ? [{ type: 'text', text: String(b.prompt || '').trim().slice(0, 4000) }, ...refImgs.map(url => ({ type: 'image_url', image_url: { url } }))] : String(b.prompt || '').trim().slice(0, 4000) }] : Array.isArray(b.messages) ? b.messages : [];
     if (isImg && !String(b.prompt || '').trim()) return fail('prompt is required.', 400);
-    const text = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x?.type === 'text').map(x => x.text).join('\n') : '';
+    const text = partsText, flow = b.tools?.length || msgs.some(x => x?.role === 'tool') ? sysInPlace(msgs) : msgs; // flow: แชตที่ไม่มีเครื่องมือยังรวมข้อความ system ไว้บนสุดเหมือนเดิม
     const hasImg = c => Array.isArray(c) && c.some(x => x?.type === 'image_url');
     const normContent = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x?.type === 'text' || x?.type === 'image_url') : '';
-    let system = [m.sys_prompt?.trim(), ...msgs.filter(x => x.role === 'system' || x.role === 'developer').map(x => text(x.content))].filter(Boolean).join('\n\n'); // sys_prompt = บุคลิกประจำโมเดล (เช่นโมเดลการเงิน) มาก่อนคำสั่งของผู้เรียก
+    let system = [m.sys_prompt?.trim(), ...flow.filter(isSys).map(x => text(x.content))].filter(Boolean).join('\n\n'); // sys_prompt = บุคลิกประจำโมเดล (เช่นโมเดลการเงิน) มาก่อนคำสั่งของผู้เรียก
     let systemBlocks = Array.isArray(b._sys_blocks) && b._sys_blocks.length ? [...(m.sys_prompt?.trim() ? [{ type: 'text', text: m.sys_prompt.trim() }] : []), ...b._sys_blocks] : null;
-    const hist = toolPics(msgs.filter(x => ['user', 'assistant', 'tool'].includes(x?.role)), !!m.vision).map(x => x.role === 'tool'
+    const hist = toolPics(flow.filter(x => ['user', 'assistant', 'tool'].includes(x?.role)), !!m.vision).map(x => x.role === 'tool'
       ? { role: 'tool', tool_call_id: String(x.tool_call_id || ''), content: typeof x.content === 'string' ? x.content : JSON.stringify(x.content ?? '') }
       : x.role === 'assistant' && Array.isArray(x.tool_calls) && x.tool_calls.length
         ? { role: 'assistant', content: text(x.content) || null, tool_calls: x.tool_calls, ...(typeof x.reasoning_content === 'string' && x.reasoning_content ? { reasoning_content: x.reasoning_content.slice(0, 60000), ...(typeof x.reasoning_signature === 'string' && x.reasoning_signature && x.reasoning_content.length <= 60000 ? { reasoning_signature: x.reasoning_signature.slice(0, 20000) } : {}) } : {}) }
@@ -584,8 +603,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         lg.endAt = Date.now(); lg.finish = runaway ? 'cut' : finishReason; if (calls.size && !gone && !runaway) lg.tool_bad = toolBad(calls.values(), tools);
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const [th, st, type] = await lastWord(String(e?.message), !sentAny), msg = en(th); if (!lg.logged) { lg.logged = true; lg.err = msg; ctx.waitUntil(apiLog(env, lg, st)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
-        await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: msg, message_th: th, type } }) + '\n\n')).catch(() => {}); }
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const [th, st, type, h] = await lastWord(String(e?.message), !sentAny), msg = en(th); if (!lg.logged) { lg.logged = true; lg.err = msg; ctx.waitUntil(apiLog(env, lg, st)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
+        await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: msg, message_th: th, type, ...(st >= 500 ? { retry_after: h ? 30 : 10 } : {}) } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
     return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-astracode-billing': billingMode, 'x-kyber-billing': billingMode, ...cors, ...rl } });
@@ -837,6 +856,13 @@ export async function responsesApi(req, env, ctx, lg) {
     // เครื่องมือหลายตัวพร้อมกัน (parallel tool calls): argument ของแต่ละตัวผูกกับ index ของมันเอง (ชิ้นอาจมาสลับกัน) · ปิดเครื่องมือทุกตัวตอนจบหรือก่อนข้อความถัดไป
     let seq = 0, oi = -1, cur = null, usage = null, model = chat.model; const output = [], tools = new Map();
     const send = (name, data) => o.send(name, { sequence_number: seq++, ...data });
+    // Codex ไม่อ่าน event "error" ฟังแค่ response.failed · เดิมจึงขึ้นแค่ "stream closed" แล้วลองใหม่ครบ 5 ครั้งใน 7 วินาที งานยาวหยุดเพราะโมเดลสะดุดนาทีเดียว
+    // rate_limit_exceeded + "try again in 30s" = Codex แสดงเหตุผลแล้วรอตามนั้นก่อนลองใหม่ · invalid_prompt = คำขอผิด แสดงเหตุผลแล้วหยุด ไม่ลองซ้ำเปล่า ๆ
+    const failed = async e => {
+      const bad = e.type === 'invalid_request_error', code = bad ? 'invalid_prompt' : 'rate_limit_exceeded', wait = `again in ${e.retry_after || 10}s`;
+      const message = bad ? e.message : /again in a few minutes/.test(e.message) ? e.message.replace('again in a few minutes', wait) : `${e.message} Please try ${wait}.`;
+      await send('error', { message, code, param: null }); await send('response.failed', { response: { ...respObj(id, created, model, output.filter(Boolean), 'failed'), error: { code, message } } });
+    };
     const closeTools = async () => {
       for (const [k, t] of [...tools].sort((a, b) => a[1].oi - b[1].oi)) { const item = { ...t.item, arguments: t.args, status: 'completed' }; await send('response.function_call_arguments.done', { item_id: t.item.id, output_index: t.oi, arguments: t.args }); output[t.oi] = item; await send('response.output_item.done', { output_index: t.oi, item }); tools.delete(k); }
     };
@@ -847,7 +873,7 @@ export async function responsesApi(req, env, ctx, lg) {
     try {
       await send('response.created', { response: respObj(id, created, model, [], 'in_progress') });
       for await (const j of chatChunks(res, o.gone)) {
-        if (j.error) { await send('error', { message: j.error.message, code: j.error.type }); return; }
+        if (j.error) return await failed(j.error);
         model = j.model || model; if (j.usage) usage = j.usage;
         const dl = j.choices?.[0]?.delta || {};
         if (typeof dl.content === 'string' && dl.content) {
@@ -862,7 +888,7 @@ export async function responsesApi(req, env, ctx, lg) {
         }
       }
       await close(); await send('response.completed', { response: respObj(id, created, model, output, 'completed', usageIn(usage)) });
-    } catch { await send('error', { message: 'stream failed', code: 'api_error' }).catch(() => {}); }
+    } catch { await failed({ message: 'The answer was cut off.', type: 'api_error', retry_after: 5 }).catch(() => {}); }
   })().finally(() => o.close())); // ทุกทางออก (รวม error ระหว่างทาง) ปิดสตรีมและหยุด keepalive
   return new Response(o.readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...hd } });
 }
