@@ -228,20 +228,26 @@ export async function sitemap(req, env) {
     .concat(posts.map(p => `<url><loc>${base}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.created_at).toISOString().slice(0, 10)}</lastmod></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
-// Markdown ย่อส่วนฝั่งเซิร์ฟเวอร์ (หัวข้อ ย่อหน้า รายการ ตัวหนา ลิงก์) ให้ Google อ่านเนื้อบทความได้โดยไม่ต้องรัน JavaScript · escape ก่อนเสมอ
+// Markdown ย่อส่วนฝั่งเซิร์ฟเวอร์ (หัวข้อ ย่อหน้า รายการ ตาราง โค้ด รูป ตัวหนา ลิงก์) ให้ Google อ่านเนื้อบทความได้โดยไม่ต้องรัน JavaScript · escape ก่อนเสมอ
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const inl = t => escH(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+const inl = t => escH(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
 export function mdHtml(src) {
   const out = []; let list = null, para = [];
   const flush = () => { if (para.length) { out.push('<p>' + inl(para.join(' ')) + '</p>'); para = []; } if (list) { out.push(`<${list.t}>` + list.items.map(x => '<li>' + inl(x) + '</li>').join('') + `</${list.t}>`); list = null; } };
+  let code = null, tbl = null; const row = (l, t) => '<tr>' + l.replace(/^\||\|$/g, '').split('|').map(c => `<${t}>${inl(c.trim())}</${t}>`).join('') + '</tr>', endTbl = () => { if (tbl) out.push('<table>' + tbl.join('') + '</table>'); tbl = null; };
   for (const raw of String(src || '').split('\n')) {
+    if (/^```/.test(raw)) { flush(); endTbl(); if (code) { out.push('<pre>' + escH(code.join('\n')) + '</pre>'); code = null; } else code = []; continue; }
+    if (code) { code.push(raw); continue; }
+    const pic = raw.match(/^!\[([^\]]*)\]\((\/[\w./-]+\.(?:webp|png|jpg))\)$/); if (pic) { flush(); out.push(`<p><img src="${pic[2]}" alt="${escH(pic[1])}"></p>`); continue; }
+    if (/^\|.*\|\s*$/.test(raw)) { flush(); if (!/^\|[\s:|-]+\|\s*$/.test(raw)) (tbl = [...(tbl || []), row(raw.trim(), tbl ? 'td' : 'th')]); continue; }
+    endTbl();
     const l = raw.trim(), h = l.match(/^(#{2,4})\s+(.*)$/), ul = l.match(/^[-*]\s+(.*)$/), ol = l.match(/^\d+\.\s+(.*)$/);
     if (!l) { flush(); continue; }
     if (h) { flush(); out.push(`<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`); continue; }
     if (ul || ol) { if (para.length || (list && list.t !== (ul ? 'ul' : 'ol'))) flush(); list ||= { t: ul ? 'ul' : 'ol', items: [] }; list.items.push((ul || ol)[1]); continue; }
     if (list) flush(); para.push(l);
   }
-  flush(); return out.join('\n');
+  flush(); endTbl(); return out.join('\n');
 }
 const seoMain = html => ({ element(e) { e.setInnerContent(`<main class="seo-static">${html}</main>`, { html: true }); } });
 export async function blogPage(req, env, slugQ) { // ใส่ title/description/og + เนื้อบทความจริงลงหน้า HTML ให้ Google และ social เห็น

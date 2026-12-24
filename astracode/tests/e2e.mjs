@@ -87,7 +87,7 @@ async function open(url, extra = {}) {
       if (d?._wait) return (d._wait.then ? d._wait : new Promise(ok => setTimeout(ok, d._wait))).then(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d.data) })).catch(() => {}); // จำลองเซิร์ฟเวอร์ช้า (มิลลิวินาที หรือ promise ที่เทสต์ปล่อยเอง)
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d ?? []) });
     }
-    const f = join(pub, u.pathname === '/' ? 'home.html' : u.pathname), hit = [f, f + '.html'].find(x => existsSync(x) && statSync(x).isFile());
+    const f = join(pub, u.pathname === '/' ? 'home.html' : u.pathname.replace(/^\/blog\/.+/, '/blog')), hit = [f, f + '.html'].find(x => existsSync(x) && statSync(x).isFile());
     return hit ? r.fulfill({ path: hit, headers: /\.html$/.test(hit) ? { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cspFor(hit) } : undefined }) : r.fulfill({ status: 404, body: '' });
   });
   await page.goto('http://t.test' + url); await page.waitForTimeout(800);
@@ -1474,6 +1474,13 @@ const FLOWS = [
     const b = await open('/dex?id=1', { ...slow, init: seen }), early = await look(b.page); await b.page.waitForTimeout(1700); const done = await look(b.page);
     const c = await open('/dex', { ...base, '/api/settings/public': { search: true, opendex: '' }, '/api/dex': { allowed: false, paid: true }, init: seen }), shut = await c.page.evaluate(() => [/OpenDex is your AI team/.test(document.querySelector('#dx').shadowRoot.textContent), localStorage.getItem('dexok')]); // เลิกใช้ได้แล้ว = หน้าแนะนำ และไม่วาดกรอบก่อนอีก
     return [![...a.errs, ...b.errs, ...c.errs].length || [...a.errs, ...b.errs, ...c.errs].join(' | '), !first.frame && later.name && later.kept === '1' || 'new device: ' + JSON.stringify([first, later]), early.frame && early.load && !early.name || 'early: ' + JSON.stringify(early), done.name && done.same && !done.load || 'after: ' + JSON.stringify(done), shut[0] && shut[1] === null || 'not allowed: ' + JSON.stringify(shut)];
+  }],
+  ['Blog: an article shows its own pictures, real headings, tables and code you can read; links to our pages stay in the tab; Thai stays Thai in English mode', async () => {
+    const body = 'ย่อหน้าแรก ดู[หน้าต่อ](/coding)\n\n## ลงโปรแกรม\n\n```bash\ncurl -fsSL https://claude.ai/install.sh | bash # จบ\n```\n\n![ปุ่มสร้างคำสั่ง](/posts/setup.webp)\n\n| โมเดล | บาท |\n|---|---|\n| Luna | 0.03 |';
+    const { page, errs } = await open('/blog/x', { '/api/blog/x': { title: 'ต่อเครื่องมือ', summary: 's', cover: '/posts/price.webp', body, created_at: Date.now() }, init: () => localStorage.setItem('lang', 'en') });
+    const r = await page.evaluate(async () => { const a = document.querySelector('.post-body'), $ = s => a.querySelector(s), img = $('.post-fig img'); await img.decode().catch(() => {}); const lum = c => { const v = c.match(/\d+/g).slice(0, 3).map(x => x / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }; const [x, y] = [getComputedStyle($('pre code')).color, getComputedStyle($('pre')).backgroundColor].map(lum).sort((p, q) => q - p);
+      return { h2: $('h2')?.textContent, title: $('h1').textContent, pic: img.naturalWidth > 0, cap: $('figcaption')?.textContent, cover: !!$('.cover'), tab: $('.b a[href="/coding"]')?.target === '', td: $('td')?.textContent, read: Math.round((x + .05) / (y + .05)), faded: [...a.querySelectorAll('.tk-c')].map(x => x.textContent).join('|'), go: a.querySelector('.btn')?.getAttribute('href'), over: document.documentElement.scrollWidth - innerWidth }; });
+    return [!errs.length || errs.join(' | '), r.h2 === 'ลงโปรแกรม' && r.title === 'ต่อเครื่องมือ' || 'heading: ' + r.h2 + ' / ' + r.title, r.pic && r.cap === 'ปุ่มสร้างคำสั่ง' && !r.cover || 'picture: ' + JSON.stringify([r.pic, r.cap, r.cover]), r.tab || 'our own link opens a new tab', r.td === 'Luna' || 'table: ' + r.td, r.read >= 5 || 'code contrast ' + r.read, r.faded === '# จบ' || 'faded: ' + r.faded, r.go === '/coding' || 'button: ' + r.go, r.over <= 0 || 'too wide ' + r.over];
   }],
   ['pay for a plan with a slip uploads the image', async () => {
     const { page, errs, calls } = await open('/plans');
