@@ -126,7 +126,7 @@ window.BGW = (() => {
   const rank = t => t.status === 'running' ? 0 : t.status === 'queued' ? 1 : 2;
   function row(t) {
     const on = S.open.has(t.id), l = live(t), d = l && doing(t), arm = S.arm === t.id;
-    return `<details${on ? ' open' : ''}><summary><i>${bgIcon(t.status)}</i><span><b>${esc(t.title)}</b><small>${bgWord(t.status)}${t.started_at ? ' · <time></time>' : ''}${d ? ' · ' + esc(d) : ''}</small></span>${ic('down', 'sm')}</summary><div class="bgw-d">${on ? body(t) : ''}</div></details>${l ? `<button type="button" class="bgw-stop${arm ? ' sure' : ''}" data-bgstop="${t.id}">${arm ? L4('ยืนยันหยุด', 'Confirm stop') : L4('หยุด', 'Stop')}</button>` : ''}`;
+    return `<details${on ? ' open' : ''}><summary><i>${bgIcon(t.status)}</i><span><b>${esc(t.title)}</b><small>${bgWord(t.status)}${t.started_at ? ' · <time></time>' : ''}${d ? ` · <span>${esc(d)}</span>` : ''}</small></span>${ic('down', 'sm')}</summary><div class="bgw-d">${on ? body(t) : ''}</div></details>${l ? `<button type="button" class="bgw-stop${arm ? ' sure' : ''}" data-bgstop="${t.id}">${arm ? L4('ยืนยันหยุด', 'Confirm stop') : L4('หยุด', 'Stop')}</button>` : ''}`;
   }
   function draw() {
     const box = S.box; if (!box?.isConnected) { S.box = null; return tock(); }

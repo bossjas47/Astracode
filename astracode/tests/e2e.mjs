@@ -194,7 +194,7 @@ const FLOWS = [
     const { page, errs, calls } = await open('/code', { '/api/github': { connected: true, login: 'me' }, '/api/github/repos': [{ full_name: 'me/shop', branch: 'main', private: true, description: 'ร้านค้า', size: 300 }], '/api/projects': q => q.method() === 'POST' ? { id: 31 } : [], '/api/projects/31': { id: 31, name: 'shop', instructions: '', gh: { repo: 'me/shop', branch: 'main' }, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } });
     const before = await page.locator('#nrepo').innerText().catch(() => '');
     await page.click('#nrepo'); await page.click('[data-repo="me/shop"]'); const after = await page.locator('#nrepo').innerText();
-    await page.fill('#nt', 'เพิ่มปุ่มสั่งซื้อ'); await page.click('#ngo'); await page.waitForTimeout(1200);
+    await page.fill('#nt', 'เพิ่มปุ่มสั่งซื้อ'); await page.click('#ngo'); for (let i = 0; i < 40 && !calls.some(c => c.p === '/api/chat'); i++) await page.waitForTimeout(200); // เครื่องเทสต์ที่งานเยอะอาจช้ากว่า 1.2 วินาที
     const link = calls.find(c => c.p === '/api/projects/31/github'), pull = calls.find(c => c.p === '/api/projects/31/github/pull'), send = calls.find(c => c.p === '/api/chat');
     const hidden = await page.evaluate(() => stripTools('ok\n\u2063\u2063IMAGE a voxel hill -> images/a.jpg\nต่อ'));
     return [!errs.length || errs.join(' | '), /เชื่อม GitHub repo|ยังไม่ผูก GitHub/.test(before) || 'chip: ' + before, /shop · main/.test(after) || 'picked: ' + after, /"repo":"me\/shop"/.test(link?.body || '') || 'repo not linked', !!pull || 'not pulled', /เพิ่มปุ่มสั่งซื้อ/.test(send?.body || '') || 'prompt not sent', !/IMAGE/.test(hidden) || 'IMAGE line shown'];
