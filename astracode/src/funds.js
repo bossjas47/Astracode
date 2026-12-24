@@ -30,11 +30,11 @@ export async function fundAccounts(env, now = Date.now(), kf = null) {
     const ids = JSON.stringify(ms.map(m => m.id)), keys = [...new Set(ms.map(m => m.k).filter(Boolean))], w = real.find(x => x.keys.some(k => keys.includes(k))); if (w) seen.add(w);
     const r = await env.DB.prepare(`SELECT COALESCE(SUM(CASE WHEN created_at>?2 THEN cost END),0) after, COALESCE(SUM(CASE WHEN created_at>=?3 THEN cost END),0) d3, COALESCE(SUM(CASE WHEN created_at>=?4 THEN cost END),0) d7
       FROM usage WHERE model_id IN (SELECT value FROM json_each(?1)) AND created_at>=MIN(?2, ?4)`).bind(ids, f.at || 0, now - 3 * DAY, now - 7 * DAY).first();
-    const rate = f.rate > 0 ? f.rate : 1, left = w ? w.credits : (+f.credits || 0) - r.after * rate; // เครดิต (บาท × rate)
+    const rate = f.rate > 0 ? f.rate : 1, left = w ? w.credits - (w.floor || 0) : (+f.credits || 0) - r.after * rate; // เครดิต (บาท × rate) · floor = ส่วนที่ผู้ให้บริการกันไว้ ใช้ไม่ได้ (supply.js)
     const perDay = Math.max(r.d3 / 3, r.d7 / 7, w?.burn > 0 ? w.burn * 24 : 0); // บาท/วัน · ใช้ค่าที่สูงกว่าเพื่อไม่ให้เตือนช้า
     const days = perDay > 0 ? left / rate / perDay : null;
     const topup = Math.max(0, perDay * TOPUP_DAYS - Math.max(0, left / rate)); // บาทที่ควรเติมให้พอใช้ 7 วัน
-    out.push({ name, host: dom, keys, models: ms.length, credits: +f.credits || 0, rate, at: f.at || null, low: f.low ?? null, left, days, perDay, d3: r.d3 / 3, d7: r.d7 / 7, topup, topup_credits: topup * rate, ...(w ? { real_at: w.at } : {}) });
+    out.push({ name, host: dom, keys, models: ms.length, credits: +f.credits || 0, rate, at: f.at || null, low: f.low ?? null, left, days, perDay, d3: r.d3 / 3, d7: r.d7 / 7, topup, topup_credits: topup * rate, ...(w ? { real_at: w.at, ...(w.floor ? { held: w.floor } : {}) } : {}) });
   };
   for (const [name, f] of Object.entries(kf)) {
     if (!f || typeof f !== 'object') continue;

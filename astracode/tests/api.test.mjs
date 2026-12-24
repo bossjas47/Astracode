@@ -147,6 +147,36 @@ test('a chat that ends with the AI\'s own message goes on: Codex after a dropped
   fm.close();
 });
 
+// เคสจริง: Codex แทรก <command_sessions> ทุกครั้งที่คำสั่งเบื้องหลังเริ่มหรือจบ เดิมเราย้ายไปไว้บนสุด ต้นบทสนทนาเปลี่ยน prompt cache หลุดทั้งก้อน (หลุด 32 จาก 32 ครั้ง)
+test('a message the program adds in the middle of a job stays where it is: the start of the conversation never changes, so the prompt cache lives', async () => {
+  const { t, fm, m, raw, v1 } = await setup({ balance: 1e6 }), sent = () => fm.hits.at(-1).body.messages, url = 'data:image/png;base64,iVBORw0KGgo' + 'A'.repeat(30000);
+  t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);
+  const dev = text => ({ type: 'message', role: 'developer', content: [{ type: 'input_text', text }] }), run = (id, output) => [{ type: 'function_call', call_id: id, name: 'exec_command', arguments: '{}' }, { type: 'function_call_output', call_id: id, output }];
+  const tools = [{ type: 'function', name: 'exec_command', parameters: { type: 'object', properties: {} } }], input = [dev('You are Codex.'), dev('<permissions>all</permissions>'), { role: 'user', content: 'build the site' }], prefix = [];
+  for (const more of [[], run('a', 'one'), [...run('b', 'Process running with session ID 7'), dev('<command_sessions>running 7</command_sessions>')], [...run('c', [{ type: 'input_text', text: 'exited' }, { type: 'input_image', image_url: url }]), dev('<command_sessions>none</command_sessions>')],
+    [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'The site is ready.' }] }, dev('<mode>plan</mode>'), { role: 'user', content: 'now a menu' }]]) {
+    input.push(...more); const r = await raw('/v1/responses', { model: 'chat-one', tools, stream: true, input }); assert.equal(r.status, 200, r.text);
+    const now = sent().map(x => JSON.stringify(x)); assert.deepEqual(now.slice(0, prefix.length), prefix, 'everything sent before is sent again unchanged'); prefix.splice(0, prefix.length, ...now);
+  }
+  const all = sent(); assert.deepEqual(all.map(x => x.role), ['system', 'user', 'assistant', 'tool', 'assistant', 'tool', 'assistant', 'tool', 'user', 'assistant', 'user']);
+  assert.equal(all[0].content, 'You are Codex.\n\n<permissions>all</permissions>'); assert.equal(all[5].content, 'Process running with session ID 7\n\n<command_sessions>running 7</command_sessions>');
+  assert.match(all[7].content, /^exited\n<command_sessions>none<\/command_sessions>\n\[The image is in the next message\]$/); assert.equal(all[8].content[1].image_url.url, url); assert.equal(all[10].content, '<mode>plan</mode>\n\nnow a menu');
+  // แชตที่ไม่มีเครื่องมือ (เช่นโปรแกรมโรลเพลย์): ข้อความ system ยังรวมอยู่บนสุดเหมือนเดิม
+  const chat = [{ role: 'system', content: 'A' }, { role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }, { role: 'user', content: 'go' }, { role: 'system', content: 'B' }];
+  assert.equal((await v1('/v1/chat/completions', { model: 'chat-one', messages: chat })).status, 200); assert.deepEqual(sent().map(x => [x.role, x.content]), [['system', 'A\n\nB'], ['user', 'hi'], ['assistant', 'yo'], ['user', 'go']]);
+  fm.close();
+});
+
+test('sysInPlace: never between a tool call and its result, nothing lost, ordinary conversations untouched', async () => {
+  const { sysInPlace } = await import('../src/api.js'), S = content => ({ role: 'system', content }), U = content => ({ role: 'user', content }), A = (content, ...ids) => ({ role: 'assistant', content, ...(ids.length ? { tool_calls: ids.map(id => ({ id })) } : {}) }), T = (tool_call_id, content) => ({ role: 'tool', tool_call_id, content });
+  const plain = [S('1'), { role: 'developer', content: '2' }, U('q'), A('a')]; assert.equal(sysInPlace(plain), plain); assert.deepEqual(sysInPlace([S('only')]), [S('only')]); assert.deepEqual(sysInPlace([]), []);
+  assert.deepEqual(sysInPlace([U('q'), A(null, 'a', 'b'), S('X'), T('a', 'one'), S('Y'), T('b', ''), S('Z')]), [U('q'), A(null, 'a', 'b'), T('a', 'one\n\nX\n\nY'), T('b', 'Z')]);
+  assert.deepEqual(sysInPlace([U('q'), A('text'), S('X'), S([{ type: 'text', text: 'Y' }]), A(null, 'a'), T('a', 'r')]), [U('q'), A('text'), U('X\n\nY'), A(null, 'a'), T('a', 'r')]);
+  assert.deepEqual(sysInPlace([U('q'), A('text'), S('X'), U([{ type: 'text', text: 'pic' }])]), [U('q'), A('text'), U([{ type: 'text', text: 'X' }, { type: 'text', text: 'pic' }])]); assert.deepEqual(sysInPlace([U('q'), A('who is next'), S('Pick one')]).at(-1), U('Pick one'));
+  assert.deepEqual(sysInPlace([U('q'), A(null, 'a'), S('X')]), [U('q'), A(null, 'a')], 'a call without its result stays the caller\'s mistake'); assert.deepEqual(sysInPlace([U('q'), S('  '), A('a')]), [U('q'), A('a')]);
+  const input = [U('q'), S('X')]; sysInPlace(input); assert.deepEqual(input, [U('q'), S('X')], 'the caller\'s messages are not changed');
+});
+
 test('pictures returned by tools reach the model as pictures: Codex, Claude Code and chat completions', async () => {
   const { t, fm, m, raw, v1 } = await setup(), PNG = 'iVBORw0KGgo' + 'A'.repeat(300000), url = 'data:image/png;base64,' + PNG, sent = () => fm.hits.at(-1).body.messages;
   t.DB.raw.prepare('UPDATE models SET vision=1 WHERE id=?').run(m.id);

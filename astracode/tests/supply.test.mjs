@@ -60,6 +60,23 @@ for (const stream of [false, true]) test(`every wallet is empty: a clear answer 
   empty = false; const ok = await s.ask({ stream }); assert.equal(ok.status, 200); assert.match(ok.text, /back again/); a.close();
 });
 
+test('Codex stream: a failed answer ends with response.failed, says why and how long to wait; a bad request is not tried again', async () => {
+  // เคสจริง: เครดิตหมดกลางงานยาว · Codex ไม่อ่าน event "error" จึงขึ้นแค่ "stream closed before response.completed" แล้วใช้การลองใหม่ครบ 5 ครั้งใน 7 วินาที
+  const s = await shop({ wallet: 100 }); let mode = 'empty';
+  const a = await fakeModel((q, res) => {
+    if (mode === 'empty') return refuse(res, 402, NO_MONEY);
+    if (mode === 'bad') return refuse(res, 400, '{"error":{"message":"image could not be decoded"}}');
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"choices":[{"index":0,"delta":{"content":"half an answer"}}]}\n\n'); setTimeout(() => res.destroy(), 30);
+  });
+  addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1', cost_in: 3, cost_out: 3 });
+  const events = async () => { const r = await s.ask({ stream: true, input: 'hi' }, '/v1/responses'); assert.equal(r.status, 200); return r.text.split('\n\n').map(x => /^data: (.*)$/m.exec(x)?.[1]).filter(Boolean).map(x => JSON.parse(x)); };
+  const last = async () => { const e = await events(), f = e.at(-1), err = e.at(-2); assert.equal(f.type, 'response.failed'); assert.equal(f.response.status, 'failed'); assert.equal(f.response.object, 'response'); assert.equal(e[0].response.id, f.response.id); assert.deepEqual([err.type, err.code, err.message], ['error', f.response.error.code, f.response.error.message], 'other programs read the error event'); assert.ok(!e.some(x => x.type === 'response.completed')); assert.deepEqual(e.map(x => x.sequence_number), e.map((_, i) => i)); return f.response.error; };
+  let f = await last(); assert.equal(f.code, 'rate_limit_exceeded'); assert.match(f.message, /paused for a short time.*not charged\. Please try again in 30s/); assert.doesNotMatch(f.message, /few minutes/);
+  mode = 'cut'; s.t.DB.raw.prepare('DELETE FROM events').run(); await new Promise(r => setTimeout(r, 5)); f = await last(); assert.equal(f.code, 'rate_limit_exceeded'); assert.equal(f.message, 'The model could not answer right now. Please try again in 10s.');
+  mode = 'bad'; f = await last(); assert.deepEqual(f, { code: 'invalid_prompt', message: 'image could not be decoded' });
+  const c = await s.ask({ stream: true }); assert.match(c.text, /image could not be decoded/); assert.doesNotMatch(c.text, /retry_after/); mode = 'cut'; assert.match((await s.ask({ stream: true })).text, /"retry_after":10/); a.close();
+});
+
 test('money held by other running requests: wait and ask the same model once more, nobody is alerted, the wallet is not blocked', async () => {
   for (const stream of [false, true]) {
     const s = await shop(); let n = 0; const a = await fakeModel((q, res) => (++n === 1 ? refuse(res, 402, HELD) : a.sse(res, 'after a short wait'))), b = await fakeModel((q, res) => b.sse(res, 'from the fallback'));
@@ -113,6 +130,24 @@ test('the real balance is read every 5 minutes: no account name or email is kept
   down = true; await poll(); assert.ok(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w[id], 'an unreadable balance keeps the last known state'); down = false;
   acct.a = 3000; await poll(); assert.equal((await U.brokeKeys(env)).size, 0, 'topped up: usable at the next reading'); acct.a = 600; await poll(); assert.equal(alerts().length, 4, 'a new round of alerts after a top-up');
   acct.a = 3000; capped = true; await poll(); await poll(); assert.deepEqual([...await U.brokeKeys(env)], ['K2'], 'a key at its own cap blocks only itself'); assert.equal(alerts().length, 5); assert.match(alerts()[4], /คีย์ K2 ใช้ครบเพดาน/); assert.ok(m2.id);
+});
+
+test('the provider holds part of the balance back: learned from its refusal, used for the hours left, the alerts and the admin page, forgotten when it stops being true', async () => {
+  // บัญชีโชว์ 150.42 เครดิต แต่ทุกคำขอถูกปฏิเสธว่าใช้ได้แค่ 0.42 เพราะผู้ให้บริการกันไว้ 150
+  const s = await shop({ env: { K1: 'ccsk-one' } }), U = await import('../src/supply.js'), { fundAccounts } = await import('../src/funds.js'), { event } = await import('../src/billing.js'), env = s.t.env;
+  const m = addModel(s.t.DB, { name: 'One', base_url: 'https://api.maxplus-ai.cc/v1', key_name: 'K1' }); s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,60,?,'api')").run(s.u.id, m.id, Date.now() - HOUR); // 30 เครดิต/ชม.
+  let credits = 3300; const me = url => (url.startsWith('https://api.maxplus-ai.cc/v1/me') ? Response.json({ user: { id: 7 }, credit_usd: credits }) : null), poll = () => withFetch(me, () => U.pollWallets(env)), alerts = () => s.notes('notify');
+  const no = free => event(env, 'error', m.id, `api: upstream 402: {"type":"error","error":{"type":"insufficient_credit","message":"Insufficient credit (need ~$2.5000 for this request, ~$${free} available). The prompt is about 50,000 tokens"}}`);
+  const wallet = () => Object.values(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0], look = async () => { await poll(); await poll(); return alerts().length; };
+  assert.equal(await look(), 0); credits = 150.42; assert.equal(await look(), 1); assert.match(alerts()[0], /ราว 5\.0 ชั่วโมง \(150 เครดิต ≈/, 'nothing is known yet');
+  await no('0.0001'); assert.equal(wallet().floor, 150.42); await no('0.4200'); assert.equal(wallet().floor, 150, 'the lowest value seen: running requests hold money too'); await no('0.0500'); assert.equal(wallet().floor, 150);
+  assert.equal(alerts().length, 2); assert.match(alerts()[1], /หมดหรือไม่พอแล้ว[^]*บัญชีโชว์ 150 เครดิต แต่ใช้ได้แค่ 0 \(ผู้ให้บริการกันไว้ 150\)/); assert.equal(await look(), 2, 'already told');
+  const [a] = await fundAccounts(env); assert.equal(+a.left.toFixed(2), .42); assert.equal(a.held, 150); assert.ok(a.days < .01);
+  credits = 750; assert.equal(await look(), 2); credits = 240; assert.equal(await look(), 3); assert.match(alerts()[2], /ราว 3\.0 ชั่วโมง \(90 เครดิต ไม่นับ 150 ที่ผู้ให้บริการกันไว้ ≈ ฿30/); assert.ok(alerts()[2].replace(/^[^·]*· /, '').length < 280, 'fits in one phone notification');
+  s.t.DB.raw.prepare("DELETE FROM events WHERE kind='error'").run(); credits = 150.02; await look(); assert.deepEqual([...await U.brokeKeys(env)], ['K1'], 'only the part that cannot be used is left');
+  credits = 100; await look(); assert.equal(wallet().floor, undefined, 'it went below: nothing is held back any more'); assert.equal((await U.brokeKeys(env)).size, 0); assert.match(alerts().at(-1), /ราว 3\.3 ชั่วโมง \(100 เครดิต ≈/);
+  const plain = await shop({ env: { K1: 'ccsk-one' } }); addModel(plain.t.DB, { name: 'One', base_url: 'https://api.maxplus-ai.cc/v1', key_name: 'K1' }); credits = 0.4; await withFetch(me, () => U.pollWallets(plain.t.env)); await event(plain.t.env, 'error', 1, 'api: upstream 402: Insufficient credit (need ~$1 for this request, ~$0.4 available)');
+  assert.ok(!Object.values(JSON.parse(plain.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0].floor, 'an account that is really empty has nothing held back');
 });
 
 test('AI down for most customers: one alert in two hours; out-of-credit errors and bad requests do not count', async () => {
