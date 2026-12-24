@@ -956,6 +956,15 @@ const FLOWS = [
       await page.close(); }
     return [!out.length || out.join(' · '), !all.length || all.join(' | ')];
   }],
+  ['V1: the panel on the left stands in one place on Chat, Code, Dex and Account, and centred headings share one middle (home on a phone, Arena)', async () => {
+    const out = [], all = [], at = {}, dex = { '/api/dex': { dexes: [{ id: 1, name: 'Coder', role: 'code', status: 'idle', prompt: '', model: null, effort: '', glyph: 'kat', color: '#8b9cff', cap_day: 60, spent_today: 0, spent_week: 0, paused: 0 }], tasks: [], cap_all: 0, spent_all: 0, open: 0 }, '/api/dex/thread/1': { msgs: [], busy: false } };
+    for (const url of ['/chat', '/code', '/dex', '/account']) { const { page, errs } = await open(url, url === '/dex' ? dex : {}); all.push(...errs); page.setDefaultTimeout(6000); await page.setViewportSize({ width: 1440, height: 810 }); await page.waitForTimeout(900);
+      at[url] = await page.evaluate(() => { const s = document.querySelector('#dx')?.shadowRoot, P = s ? s.querySelector('aside') : document.querySelector('.v-side'), r = e => { if (!e) return 'none'; const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round).join(','); }, row = n => [...P.querySelectorAll('a, button')].find(e => e.textContent.trim() === n); return [r(P), r(row('Chat')), r(row('Dex')), r(P.querySelector('.v-me, .who'))].join(' '); }); await page.close(); }
+    for (const url of ['/code', '/dex', '/account']) if (at[url] !== at['/chat']) out.push(`${url} ${at[url]} but chat ${at['/chat']}`);
+    for (const [url, w, sel, extra] of [['/', 390, 'h1 > span', { '/api/me': null }], ['/arena', 1440, 'h1, .ar-blind', {}]]) { const { page, errs } = await open(url, extra); all.push(...errs); page.setDefaultTimeout(6000); await page.setViewportSize({ width: w, height: 810 }); await page.waitForSelector(sel); await page.waitForTimeout(500);
+      const m = await page.$$eval(sel, l => l.map(e => { const g = document.createRange(); g.selectNodeContents(e); const q = e.matches('.ar-blind') ? e.getBoundingClientRect() : g.getBoundingClientRect(); return Math.round((q.left + q.right) / 2); })); if (m.length < 2 || Math.max(...m) - Math.min(...m) > 2) out.push(`${url} middles ${m}`); await page.close(); }
+    return [!out.length || out.join(' · '), !all.length || all.join(' | ')];
+  }],
   ['V1: the admin switch saves the look, and the setting takes every page back to 5.0 and on again by itself', async () => {
     const { page, errs, calls } = await open('/admin?tab=system', { admin: 1, '/api/me': ME(1), '/api/admin/settings': { env: {}, maintenance: '0' }, '/api/admin/backups': [], '/api/admin/events': [], '/api/admin/audit': [], '/api/admin/alerts': [] }); page.setDefaultTimeout(6000);
     const sw = page.locator('#mf [name=ui_v1]'); await sw.waitFor({ state: 'attached' }); const first = await sw.isChecked(); await page.locator('#mf label:has([name=ui_v1])').click(); await page.locator('#mf').evaluate(f => f.requestSubmit()); await page.waitForTimeout(300);
