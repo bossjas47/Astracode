@@ -747,7 +747,8 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .runTitle .actions{margin-top:10px}
 :host(.v1) .calm { display: grid; justify-items: center; text-align: center; max-width: 440px; margin: 9vh auto 0; } :host(.v1) .calm #face { --fh: 240px; } :host(.v1) .calm h2 { margin: 0; font-size: 24px; line-height: 1.4; } :host(.v1) .calm p { margin: 8px 0 0; color: var(--v-quiet); text-wrap: balance; }
 :host(.v1) .dface .bang{transform:translate(-1.4px,2px);paint-order:stroke;stroke:#12120f;stroke-width:1.2px}
-:host(.v1) .crewin .bang{display:none}`; // จบ DEX_V1
+:host(.v1) .crewin .bang{display:none}
+@media (max-height: 460px){:host(.v1) .start #face{display:none}}`; // จบ DEX_V1
 // ชิ้นส่วนของกรอบหน้าที่ไม่ต้องรู้ข้อมูลบัญชี
 const DEX_PARTS = () => {
   const logo = '<svg class="logo" aria-hidden="true"><use href="#mark"/></svg>';
