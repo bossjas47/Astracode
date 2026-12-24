@@ -1,0 +1,7 @@
+// node render.mjs tall|wide <from> <to> [step] | tall|wide at <beat,beat,…>
+import { createRequire } from 'node:module'; const { chromium } = createRequire('/home/user/Astracode/astracode/')('playwright');
+const [v, ...a] = process.argv.slice(2), b = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] }), p = await b.newPage({ viewport: { width: 1000, height: 800 } }); const errs = new Set(); p.on('pageerror', e => errs.add('PAGE ' + e.message.slice(0, 300))); p.on('console', m => errs.add(m.text().slice(0, 300)));
+await p.goto(`http://127.0.0.1:${process.env.PORT || 8830}/?v=${v}`); await p.waitForFunction(() => window.READY, null, { timeout: 20000 }).catch(() => errs.add('not ready')); const total = await p.evaluate(() => window.TOTAL);
+const list = a[0] === 'at' ? a[1].split(',').map(s => Math.round(+s * 15)) : Array.from({ length: Math.max(0, Math.ceil((Math.min(+a[1], total) - +a[0]) / (+a[2] || 1))) }, (_, i) => +a[0] + i * (+a[2] || 1)); const t0 = Date.now(); let done = 0;
+for (let i = 0; i < list.length; i += 12) done += await p.evaluate(async l => { let k = 0; for (const n of l) { try { await window.grab(n); k++; } catch (e) { console.log(n + ' ' + e.stack.slice(0, 260)); } } return k; }, list.slice(i, i + 12));
+console.log(`${v} total ${total} frames, made ${done}/${list.length} in ${((Date.now() - t0) / 1000).toFixed(1)} s`); if (errs.size) console.log([...errs].slice(0, 8).join('\n')); await b.close();

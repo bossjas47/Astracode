@@ -1,0 +1,2 @@
+export default async R => { const { p } = R; await p.waitForFunction(() => window.atlasMetrics?.ready && document.fonts.status === 'loaded', null, { timeout: 40000 }); const b = await p.locator('#stage').boundingBox(); await p.mouse.move(b.x + b.width * .55, b.y + b.height * .62);
+  for (const k of [0, 5, 6]) { for (let i = 0; i < k; i++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(60); } await p.waitForTimeout(2500); await R.grab(); console.log(JSON.stringify(await p.evaluate(() => window.atlasMetrics))); } };

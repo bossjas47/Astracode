@@ -1,0 +1,2 @@
+import { hand } from './hand.mjs';
+export default async R => { const { p } = R; await p.waitForFunction(() => window.atlasMetrics?.ready && document.fonts.status === 'loaded', null, { timeout: 40000 }); const h = await hand(R), b = await p.locator('#stage').boundingBox(), c = [b.x + b.width * .27, b.y + b.height * .74]; await R.on(); await R.frames(2); R.mark('finger'); await h.finger(c, [c[0] + 90, c[1] + 10], 6); R.mark('pinch'); await h.pinch(c, 60, 190, 30, 6); await R.frames(2); };

@@ -1,0 +1,4 @@
+// tiny static server: node srv.mjs <dir> <port>
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const D = path.resolve(process.argv[2]), T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', wasm: 'application/wasm' };
+http.createServer((q, s) => { let p = path.join(D, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!p.startsWith(D)) { s.writeHead(403); return s.end(); } if (p.endsWith('/') || (fs.existsSync(p) && fs.statSync(p).isDirectory())) p = path.join(p, 'index.html'); fs.readFile(p, (e, b) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': T[p.split('.').pop()] || 'application/octet-stream' }); s.end(b); }); }).listen(+process.argv[3], '127.0.0.1');

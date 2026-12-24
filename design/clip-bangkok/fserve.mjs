@@ -1,0 +1,6 @@
+// serves the film page, the footage and the data; saves the finished frames
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const D = path.dirname(new URL(import.meta.url).pathname) + '/', T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', ttf: 'font/ttf', svg: 'image/svg+xml' };
+http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), p = path.normalize(decodeURIComponent(u.pathname));
+  if (q.method === 'POST') { const o = D + 'out/' + (u.searchParams.get('v') === 'wide' ? 'wide/' : 'tall/'); fs.mkdirSync(o, { recursive: true }); const b = []; q.on('data', d => b.push(d)); q.on('end', () => { fs.writeFileSync(o + String(+u.searchParams.get('n')).padStart(5, '0') + '.jpg', Buffer.concat(b)); s.end('ok'); }); return; }
+  fs.readFile(D + (p === '/' ? 'stage.html' : p.slice(1)), (e, b) => { if (e) { s.writeHead(404); return s.end('no ' + p); } s.writeHead(200, { 'content-type': T[p.split('.').pop()] || (p === '/' ? T.html : 'application/octet-stream'), 'cache-control': 'no-store' }); s.end(b); }); }).listen(+(process.env.PORT || 8830), '127.0.0.1');
