@@ -357,6 +357,7 @@ export async function admin(req, env, path, url, me) {
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });
   }
   if (path.startsWith('/api/admin/tiktok')) { const { tiktokAdmin } = await import('./tiktok.js'); const r = await tiktokAdmin(req, env, path, ctxAudit); if (r) return r; }
+  if (path === '/api/admin/links' || path.startsWith('/api/admin/links/')) return (await import('./links.js')).linksAdmin(req, env, M, path, url, ctxAudit);
   if (path === '/api/admin/token-packs') { const { packsAdmin } = await import('./packs.js'); return packsAdmin(req, env, M, ctxAudit); }
   if (path === '/api/admin/coupons') {
     if (M === 'GET') return json((await DB.prepare('SELECT * FROM coupons ORDER BY created_at DESC').all()).results);

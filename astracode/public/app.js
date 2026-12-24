@@ -424,7 +424,7 @@ const sideQuick = (onChat = false) => {
 // แถบข้างเดียวกับหน้าแชตทุกหน้า: จอกว้างแสดงค้างไว้ · มือถือเป็นลิ้นชักจากปุ่มเมนู
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
 // หน้าสาธารณะชุด Kyber 4.0: คนที่ยังไม่ล็อกอินได้แถบประกาศ + แถบเมนูลอย (k5Top) · คนล็อกอินแล้วยังได้เมนูข้างแบบแชตเหมือนเดิม · ต้องตรงกับรายชื่อ data-page ใน style.css
-const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
+const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'coding', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
 const nav = () => {
   if (UI1) return me ? V1.nav() : V1.head({ here: location.pathname });
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
@@ -698,7 +698,7 @@ function k4Head({ here = '', home = false } = {}) {
       <button type="button" class="k-icon-btn k-switch" id="k4NavToggle" aria-controls="k4Nav" aria-expanded="false" aria-label="Open navigation">${k4i('menu', 'icon menu')}${k4i('close', 'icon close')}</button></div></div></header>`;
 }
 const k4Foot = () => `<footer class="k-wrap k4-foot"><div class="footer-top"><a class="brand" href="/" aria-label="Kyber home">${k4i('mark', 'k-logo mark')}Kyber</a>
-  <nav aria-label="Footer"><a href="/#features">Features</a>${k4NoDl() ? '' : '<a href="/#download">Download</a>'}<a href="/plans">Plans</a><a href="/pricing">API pricing</a><a href="/developers">API docs</a><a href="/blog">Blog</a><a href="/status">Status</a><a href="/support">Contact</a><a href="/security">Security</a><a href="/terms">Terms</a>${me ? '' : '<a href="/login">Log in</a>'}</nav></div>
+  <nav aria-label="Footer">${[['/#features', 'ทำอะไรได้บ้าง', 'Features'], ...(k4NoDl() ? [] : [['/#download', 'แอปบนคอม', 'Download']]), ['/plans', 'แพลน', 'Plans'], ['/pricing', 'ราคาโมเดล', 'API pricing'], ['/coding', 'ใช้เขียนโค้ด', 'Coding tools'], ['/developers', 'คู่มือ API', 'API docs'], ['/blog', 'บล็อก', 'Blog'], ['/status', 'สถานะระบบ', 'Status'], ['/support', 'ติดต่อ', 'Contact'], ['/security', 'ความปลอดภัย', 'Security'], ['/terms', 'ข้อกำหนด', 'Terms'], ...(me ? [] : [['/login', 'เข้าสู่ระบบ', 'Log in']])].map(([h, th, en]) => `<a href="${h}">${L4(th, en)}</a>`).join('')}</nav></div>
   <div class="footer-bottom"><span>© ${new Date().getFullYear()} Hypatia · Kyber ${L4('(เดิมคือ AstraCode)', '(formerly AstraCode)')}</span><span class="k4-flang">${langSeg()}</span><a class="k4-st" href="/status" id="k4St" hidden><i class="status-dot"></i><span></span></a></div></footer>`;
 // ปิดท้ายหน้า: ภาพชายฝั่ง + ปุ่มเริ่มใช้ · home = ปุ่มเลื่อนไปฟอร์มสมัครในหน้า
 const k4Closing = home => `<section class="closing k-wrap reveal" aria-labelledby="k4CloseH"${home ? ' id="start"' : ''}>${k4Art('horizon')}<div>
@@ -900,11 +900,18 @@ function appReturn() {
 }
 
 // ---------- เข้าสู่ระบบ / สมัคร / ลืมรหัส / 2FA ----------
+// มาจากลิงก์โพสต์ไหน (public/theme.js จำไว้) ส่งไปกับการสมัคร
+const srcTag = () => { try { const s = JSON.parse(localStorage.getItem('src') || 'null'); return s && Date.now() - s.at < 90 * 864e5 ? String(s.t || '') : ''; } catch { return ''; } };
+// เบราว์เซอร์ในแอป Facebook / Instagram / LINE / TikTok: Google ไม่ให้ล็อกอินในนั้น ต้องย้ายไปเบราว์เซอร์จริงก่อน
+const inAppWeb = () => { const ua = navigator.userAgent, app = [[/\bLine\//, 'LINE'], [/Instagram/, 'Instagram'], [/FBA[NV]|FB_IAB/, 'Facebook'], [/musical_ly|Bytedance|trill/i, 'TikTok']].find(([r]) => r.test(ua))?.[1]; return app ? { app, android: /Android/i.test(ua) } : null; };
+const openOutside = () => { // ลิงก์เดิมสำหรับเปิดในเบราว์เซอร์จริง: เครื่องนั้นไม่รู้ว่ามาจากโพสต์ไหน ภาษาอะไร จึงใส่ไปกับลิงก์
+  const u = new URL(location.href), t = srcTag(); if (t && !t.startsWith('ref-')) u.searchParams.set('from', t); u.searchParams.set('lang', window.LANG); const r = localStorage.getItem('ref'); if (r) u.searchParams.set('ref', r); return u;
+};
 function auth(host = null) { // host = วางฟอร์มในหน้าอื่น (หน้าแรก) · ไม่ส่ง = หน้า /login เต็มหน้า
   const q = qs(), appBack = host ? '' : [location.pathname + location.search, q.get('next') || ''].find(x => APP_AUTH.test(x)) || ''; // มาจากแอปมือถือ: ล็อกอินเสร็จกลับไปหน้ายืนยัน
-  const social = w => { const p = new URLSearchParams({ ...(ref ? { ref } : {}), ...(appBack ? { flow: APP_AUTH.exec(appBack).slice(1).join('_') } : {}) }).toString(); return `/api/oauth/${w}${p ? '?' + p : ''}`; }; // flow: Google/LINE กลับมาหน้ายืนยันเอง
+  const social = w => { const p = new URLSearchParams({ ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(appBack ? { flow: APP_AUTH.exec(appBack).slice(1).join('_') } : {}) }).toString(); return `/api/oauth/${w}${p ? '?' + p : ''}`; }; // flow: Google/LINE กลับมาหน้ายืนยันเอง
   if (q.get('ref')) localStorage.setItem('ref', q.get('ref'));
-  const ref = localStorage.getItem('ref') || '';
+  const ref = localStorage.getItem('ref') || '', src = srcTag(), appWeb = inAppWeb();
   // mfa = Google/LINE ล็อกอินแล้วรอรหัส 2FA, code = อีเมลล็อกอินแล้วรอรหัส 2FA, verify = รอยืนยันอีเมล · Worker คุยกับ Firebase ให้ เบราว์เซอร์ไม่ต้องต่อ Google
   let mode = q.get('mfa') ? 'mfa' : 'login', msg = q.get('error') || '', cred = null;
   const forms = {
@@ -921,12 +928,12 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   forms.mfa = forms.code;
   const title = { login: 'เข้าสู่ระบบ', register: 'สมัครสมาชิก', forgot: 'ลืมรหัสผ่าน', verify: 'ยืนยันอีเมล', code: 'ยืนยันตัวตน 2 ขั้น', mfa: 'ยืนยันตัวตน 2 ขั้น' };
   const btn = { login: 'Log in', register: 'Sign up', forgot: 'Send link', verify: 'Verified, log in', code: 'Confirm', mfa: 'Confirm' };
-  if (UI1) Object.assign(btn, { login: L4('เข้าสู่ระบบ', 'Log in'), register: L4('สมัครฟรี', 'Sign up'), forgot: L4('ส่งลิงก์', 'Send link'), verify: L4('ยืนยันแล้ว เข้าสู่ระบบ', 'Verified, log in'), code: L4('ยืนยัน', 'Confirm'), mfa: L4('ยืนยัน', 'Confirm') });
+  if (UI1) Object.assign(btn, { login: L4('เข้าสู่ระบบ', 'Log in'), register: L4('สร้างบัญชี', 'Sign up'), forgot: L4('ส่งลิงก์', 'Send link'), verify: L4('ยืนยันแล้ว เข้าสู่ระบบ', 'Verified, log in'), code: L4('ยืนยัน', 'Confirm'), mfa: L4('ยืนยัน', 'Confirm') });
   // ล็อกอินด้วย Google/LINE กลับมาที่ /chat เสมอ: จำปลายทางไว้ให้ chatView พาไปต่อ (เช่นลิงก์ต่ออายุจากอีเมลที่เปิดตอนยังไม่ได้ล็อกอิน)
   try { q.get('next') && !appBack ? sessionStorage.setItem('next', q.get('next')) : sessionStorage.removeItem('next'); } catch {}
   const done = async () => { localStorage.removeItem('ref'); try { sessionStorage.removeItem('next'); } catch {} await loadMe(); if (appBack && location.pathname === '/app/auth') return appAuth(); go(safeNext(q.get('next'))); };
   const send = async (action, code) => {
-    const r = await api('/auth', { method: 'POST', body: { ...cred, action, ref, code, cf: cfToken() } }).catch(x => { if (x.data?.need2fa) return { need2fa: true }; throw x; });
+    const r = await api('/auth', { method: 'POST', body: { ...cred, action, ref, src, code, cf: cfToken() } }).catch(x => { if (x.data?.need2fa) return { need2fa: true }; throw x; });
     if (r.verify) { if (action === 'check') throw new Error('ยังไม่ได้ยืนยัน กดลิงก์ในอีเมลก่อน'); mode = 'verify'; msg = ''; return draw(); }
     if (r.need2fa) { mode = 'code'; msg = ''; return draw(); }
     await done();
@@ -934,8 +941,8 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
     const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${UI1 ? host ? '' : '<div class="v-field v-lfield" id="lField" aria-hidden="true"></div><canvas class="v-lholo" id="lHolo" aria-hidden="true"></canvas>' : host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed to sign up', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? (UI1 ? L4('ยินดีต้อนรับกลับ', 'Welcome back') : 'Welcome back') : !host && mode === 'register' ? (UI1 ? L4('สร้างบัญชี Kyber', 'Create your account') : 'Create your account') : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? (UI1 ? L4('ใช้บัญชีเดียวกันทั้งเว็บ แอปคอม มือถือ และ API', 'One account for the web, desktop, phone and API.') : 'Log in to pick up where you left off.') : mode === 'register' ? (UI1 ? L4('สมัครไม่เสียเงิน เลือกแพลนหรือเติม Wallet ทีหลังได้', 'Signing up is free. Pick a plan or top up when you are ready.') : 'Signing up is free. Pick a plan or top up when you are ready.') : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
-      <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">${UI1 ? L4('เข้าสู่ระบบ', 'Log in') : 'Log in'}</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">${UI1 ? L4('สมัครฟรี', 'Sign up') : 'Sign up'}</button></div>` : ''}
-      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
+      <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">${UI1 ? L4('เข้าสู่ระบบ', 'Log in') : 'Log in'}</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">${UI1 ? L4('สมัคร', 'Sign up') : 'Sign up'}</button></div>` : ''}
+      <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google && appWeb ? appWebNote(appWeb) : site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="${social('line')}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
       ${forms[mode]()}
       ${site.turnstile && ['login', 'register', 'forgot', 'verify', 'code'].includes(mode) ? '<div id="cft" style="margin:12px 0"></div>' : ''}<div class="err" id="e">${esc(msg)}</div><button class="btn blue k4-pri" style="width:100%">${btn[mode]}${host ? '' : ' ' + k4i('arrow')}</button>
@@ -953,6 +960,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
     const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
     (host || app).querySelectorAll('.k4-show').forEach(b => b.onclick = () => { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = UI1 ? on ? L4('ซ่อน', 'Hide') : L4('แสดง', 'Show') : on ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', String(on)); });
     $('#pkl')?.addEventListener('click', async e => { const pb = e.currentTarget; busy(pb, true); $('#e').textContent = ''; try { await passkeyLogin(); await done(); } catch (x) { if (x.name !== 'NotAllowedError') $('#e').textContent = x.message; busy(pb, false); } });
+    $('#inapp')?.addEventListener('click', e => { const u = openOutside(); if (appWeb.app === 'LINE') { u.searchParams.set('openExternalBrowser', '1'); location.href = u.href; } else if (appWeb.android) location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(u.href)};end`; else copy(u.href, e.currentTarget); });
     $('#resend')?.addEventListener('click', async e => {
       busy(e.target, true);
       try { await send('login'); } catch (x) { $('#e').textContent = x.message; busy(e.target, false); }
@@ -974,6 +982,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   draw();
 }
+const appWebNote = a => { const tap = a.app === 'LINE' || a.android; return `<div class="k4-inapp"><p>${L4(`Google ไม่ให้เข้าสู่ระบบในหน้าเว็บของแอป ${a.app} ${tap ? 'เปิดหน้านี้ในเบราว์เซอร์ก่อน' : 'กดเมนู ••• แล้วเลือกเปิดในเบราว์เซอร์ หรือคัดลอกลิงก์ไปวางใน Safari'} หรือใช้อีเมลกับรหัสผ่านด้านล่างได้เลย`, `Google does not allow signing in inside the ${a.app} app. ${tap ? 'Open this page in your browser first' : 'Tap ••• and choose to open it in your browser, or paste the link in Safari'}, or use an email and password below.`)}</p><button type="button" class="btn out" id="inapp">${tap ? L4('เปิดในเบราว์เซอร์', 'Open in browser') : L4('คัดลอกลิงก์', 'Copy link')}</button></div>`; };
 // แคชแชตในเครื่อง: เปิดแชตเก่าได้ทันทีจากข้อมูลในเบราว์เซอร์ แล้วอัปเดตจากเซิร์ฟเวอร์ตามหลัง
 // เก็บ 20 แชตล่าสุดของบัญชีที่ล็อกอินอยู่ · ลบทั้งหมดเมื่อออกจากระบบ, session หมด หรือเปลี่ยนบัญชี (เครื่องที่ใช้ร่วมกัน)
 const KC = 'kc:', KC_MAX = 20, KC_BYTES = 3e5;
@@ -1125,7 +1134,7 @@ const TERMS = [
   ['8. การเปลี่ยนแปลงบริการ', 'เราอาจหยุดให้บริการชั่วคราวเพื่อปรับปรุงระบบ หรือเมื่อผู้ให้บริการ AI ขัดข้อง และอาจแก้ไขเงื่อนไขนี้ได้ การใช้งานต่อหลังแก้ไขถือว่ายอมรับเงื่อนไขใหม่'],
 ];
 const PRIVACY = [
-  ['ข้อมูลที่เราเก็บ', 'อีเมล (การยืนยันรหัสผ่านจัดการผ่าน Firebase Authentication เราไม่อ่านและไม่เก็บรหัสผ่านจริง) ประวัติแชต สถิติการใช้งาน (จำนวน token และเวลา) และรูปสลิปการโอนเงิน'],
+  ['ข้อมูลที่เราเก็บ', 'อีเมล (การยืนยันรหัสผ่านจัดการผ่าน Firebase Authentication เราไม่อ่านและไม่เก็บรหัสผ่านจริง) ประวัติแชต สถิติการใช้งาน (จำนวน token และเวลา) รูปสลิปการโอนเงิน และบัญชีใหม่มาจากโพสต์หรือเว็บไหน ส่วนจำนวนครั้งที่คนเปิดลิงก์โพสต์เก็บเป็นยอดรวมต่อวัน ไม่ผูกกับตัวบุคคล'],
   ['เราใช้ข้อมูลทำอะไร', 'ใช้เพื่อให้บริการ คำนวณลิมิต ตรวจสอบการชำระเงิน และแก้ปัญหาการใช้งาน เราไม่ขายข้อมูลของคุณ'],
   ['การส่งข้อมูลให้ผู้ให้บริการ AI', 'ข้อความและรูปที่คุณส่งในแชตจะถูกส่งไปยังผู้ให้บริการ AI ของโมเดลที่คุณเลือก เพื่อสร้างคำตอบ ผู้ให้บริการเหล่านั้นอยู่ต่างประเทศและมีนโยบายข้อมูลของตัวเอง โปรดอย่าส่งข้อมูลส่วนตัวที่อ่อนไหว เช่น เลขบัตรประชาชน หรือรหัสผ่าน'],
   ['การจัดเก็บ', 'ข้อมูลเก็บบน Cloudflare รูปที่แนบในแชตไม่ถูกเก็บไว้หลังส่งให้ AI แล้ว'],
@@ -1138,7 +1147,7 @@ async function terms() {
   const id = (g, i) => `tm-${g}-${i}`;
   const sec = (g, t, rows) => `<section class="k4m-tsec"><h2>${t}</h2>${rows.map(([h, p], i) => `<div class="k4m-trow" id="${id(g, i)}"><h3>${h}</h3><p>${p}</p></div>`).join('')}</section>`;
   const toc = (g, t, rows) => `<b>${t}</b>${rows.map(([h], i) => `<a href="#${id(g, i)}" data-tm="${id(g, i)}">${h}</a>`).join('')}`;
-  pubPage('/terms', `<div class="wrap k4-pg k4m k4m-terms"><header class="k4m-thead"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 5 ธันวาคม 2569 (เพิ่มข้อ 6.1)</p></header>
+  pubPage('/terms', `<div class="wrap k4-pg k4m k4m-terms"><header class="k4m-thead"><h1>เงื่อนไขและความเป็นส่วนตัว</h1><p>มีผลตั้งแต่ 11 พฤศจิกายน 2569 · ปรับปรุงล่าสุด 24 ธันวาคม 2569 (เพิ่มการนับว่าสมัครมาจากโพสต์ไหน)</p></header>
     <div class="k4m-tgrid"><nav class="k4m-toc" aria-label="Contents">${toc(0, 'เงื่อนไขการใช้บริการ', TERMS)}${toc(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}</nav>
     <div>${sec(0, 'เงื่อนไขการใช้บริการ', TERMS)}${sec(1, 'นโยบายความเป็นส่วนตัว', PRIVACY)}
     <p class="k4m-tend">มีคำถามเกี่ยวกับเงื่อนไขนี้ ติดต่อแอดมิน</p></div></div>${pubFoot()}</div>`);

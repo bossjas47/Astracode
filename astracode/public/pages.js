@@ -878,7 +878,7 @@ PAGES.recap = async () => {
     stats.forEach(([v, l], i) => { const cx = 80 + (i % 2) * 470, cy = 400 + Math.floor(i / 2) * 190; x.fillStyle = '#fff'; x.font = F(700, 76); x.fillText(v, cx, cy); x.fillStyle = '#a8a8a8'; x.font = F(500, 30); x.fillText(window.LANG === 'en' ? window.I18N_EN?.[l] || l : l, cx, cy + 48); });
     let y = 400 + Math.ceil(stats.length / 2) * 190 + 20;
     if (r.top_models.length) { x.fillStyle = '#8d8d8d'; x.font = F(600, 28); x.fillText(L4('โมเดลที่ใช้บ่อย', 'Most used models'), 80, y); r.top_models.forEach((m, i) => { x.fillStyle = '#fff'; x.font = F(600, 36); x.fillText(`${i + 1}. ${m.name}`, 80, y + 60 + i * 56); }); }
-    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText(L4('ลองฟรีที่ ', 'Try it free at ') + location.host, W / 2, H - 98);
+    x.fillStyle = foil; x.beginPath(); x.roundRect?.(80, H - 150, 920, 80, 40); x.fill(); x.fillStyle = '#000'; x.font = F(700, 32); x.textAlign = 'center'; x.fillText(L4('ลองใช้ที่ ', 'Try it at ') + location.host, W / 2, H - 98);
     return new Promise(res => c.toBlob(res, 'image/png'));
   };
   $('#rcimg').onclick = async () => { const b = await draw(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kyber-${r.year}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };

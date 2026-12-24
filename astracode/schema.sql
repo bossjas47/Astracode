@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
   , cloud_until INTEGER -- Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud) ใช้ได้ถึงเวลานี้
   , prefs TEXT -- สไตล์คำตอบที่ลูกค้าตั้งเอง (JSON: tone, length, lang, name) จาก Settings → AI
   , primary_sub_id INTEGER                  -- หลายแพลน: ใบหลัก (subscriptions.id)
+  , src TEXT                                -- สมัครมาจากลิงก์โพสต์ไหน (src_links.tag) หรือ ref-<เว็บต้นทาง>
 ,
   bg TEXT                                   -- พื้นหลังแชต (JSON: kind/id/dim/blur) ซิงก์เว็บกับแอปบนคอม
 );

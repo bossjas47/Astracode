@@ -41,7 +41,7 @@ export async function setupScript(env, token, kind = 'js') {
   return new Response(row ? make(setupPlan(await unpack(env, row.payload))) : over, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff' } });
 }
 
-const INSTALL = { // คำสั่งติดตั้งทางการของแต่ละโปรแกรม บอกเมื่อหาโปรแกรมในเครื่องไม่เจอ (หน้า /coding ใช้ชุดเดียวกัน: public/coding.js)
+export const INSTALL = { // คำสั่งติดตั้งทางการของแต่ละโปรแกรม บอกเมื่อหาโปรแกรมในเครื่องไม่เจอ (หน้า /coding ใช้ชุดเดียวกัน: public/coding.js · tests/coding.test.mjs เทียบ)
   'Claude Code': { bin: 'claude', unix: 'curl -fsSL https://claude.ai/install.sh | bash', win: 'powershell -c "irm https://claude.ai/install.ps1 | iex"' },
   Codex: { bin: 'codex', unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', win: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' },
   OpenCode: { bin: 'opencode', unix: 'curl -fsSL https://opencode.ai/v2/install | bash', win: 'npm install -g @opencode/cli' },
