@@ -1435,6 +1435,7 @@ export async function runChat(env, J, send, st) {
     if (J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
     return c || 0;
   };
+  const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
@@ -1566,7 +1567,7 @@ export async function runChat(env, J, send, st) {
       }
       const t = (part.trim() ? '\n\n' : '') + stuckEnd(askTh ? 'ไทย' : ''); out += t; await send({ t }); break;
     }
-    if (artOn && !artAsked && !tcs.size && !st.gone && part.trim() && !msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'))) { // บอกว่าแก้หน้าที่ทำไว้ไม่ได้ทั้งที่ยังไม่ลอง: เอาคำตอบนั้นออก แล้วให้ลงมือแก้จริง (ครั้งเดียวต่อคำตอบ)
+    if (artOn && !artAsked && !tcs.size && !st.gone && part.trim() && !artUsed()) { // บอกว่าแก้หน้าที่ทำไว้ไม่ได้ทั้งที่ยังไม่ลอง: เอาคำตอบนั้นออก แล้วให้ลงมือแก้จริง (ครั้งเดียวต่อคำตอบ)
       const id = artSkipped(part, hist);
       if (id) {
         artAsked = true; await event(env, 'artskip', model.id).catch(() => {});
@@ -1575,7 +1576,7 @@ export async function runChat(env, J, send, st) {
       }
     }
     if (J.bg && st.late?.() && bgCap > round) bgCap = round; // ใกล้หมดเวลาของตัวรัน: ไม่รันเครื่องมือเพิ่ม ให้เขียนผลที่มี แล้วรอบถัดไปทำต่อ (bg.js)
-    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
+    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : artUsed() ? 8 : 5; // แก้หน้าที่ทำไว้: อ่าน แก้ แก้ซ้ำเมื่อข้อความไม่ตรง · connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
       break;

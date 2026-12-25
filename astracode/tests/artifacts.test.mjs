@@ -156,6 +156,23 @@ test('artifact: the AI can read the current HTML and change only parts of it (no
   assert.match(toolOut(5), /not found/);
 });
 
+test('artifact: a page read bit by bit still gets changed: a normal page comes whole, a very long one leaves rounds for the change', async () => {
+  for (const [name, html, whole] of [['short', '<html><body>\n<h1>Tea</h1>\n<p>one</p>\n<p>last line</p>\n</body></html>', true], ['long', '<html><body>\n<h1>Tea</h1>\n' + '<p>a line of the page that is long enough</p>\n'.repeat(2000) + '<p>last line</p>\n</body></html>', false]]) {
+    let turn = 0, reads = 0;
+    const { t, m, u, fm } = await setup(299, (fm, res, body) => {
+      const got = body.messages.filter(x => x.role === 'tool').length;
+      if (!turn) return got ? fm.sse(res, 'Done.') : toolSSE(res, 'artifact', { title: 'Tea', html });
+      if (got < 5) { reads++; return toolSSE(res, 'artifact', { id: 1, read: true, offset: 1 + got * 2, limit: 2 }); }
+      return got === 5 ? toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: '<h1>Tea</h1>', new_string: '<h1>Tea time</h1>' }] }) : fm.sse(res, 'Changed.');
+    });
+    const ask = async (text, chat_id) => { t.DB.raw.exec('DELETE FROM rate'); return readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id } })); }, cid = (await ask('make a tea page')).find(e => e.chat_id).chat_id;
+    turn = 1; const at = fm.hits.length; await ask('friendlier heading', cid); assert.equal(reads, 5, name);
+    const first = fm.hits[at + 1].body.messages.filter(x => x.role === 'tool')[0].content; assert.equal(/last line/.test(first), whole, name + ': the first read'); if (!whole) assert.match(first, /lines 1-300 of [\s\S]*read on with offset=301/);
+    const a = await t.json('/api/artifacts/1', { cookie: u.cookie }); assert.equal(a.data.ver, 2, name + ': changed after five reads'); assert.match(a.data.html, /Tea time/); assert.match(a.data.html, /last line/);
+    fm.close();
+  }
+});
+
 // โมเดลที่วางหน้าเว็บเป็นโค้ดทั้งที่มีเครื่องมือ Artifact
 const WEB = (t = 'Tea house | home') => `<!DOCTYPE html>\n<html lang="en">\n<head><title>${t}</title><style>${'.a{color:#222}\n'.repeat(130)}</style></head>\n<body><h1>Tea</h1></body>\n</html>`;
 test('a whole web page pasted as code becomes an Artifact by itself, and only when the user did not ask for code', async () => {
