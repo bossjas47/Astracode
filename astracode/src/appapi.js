@@ -188,6 +188,12 @@ async function stats(req, env, u) {
   return json({ ok: true }, 200, NO_STORE);
 }
 
+/** เลข build ล่าสุดของแอปรุ่นทดลอง (app.yml อัป dl/beta.txt คู่กับ dl/Kyber-beta.apk) · null = ยังไม่มีรุ่นทดลอง */
+async function beta(env) {
+  const o = env.SLIPS && await env.SLIPS.get('dl/beta.txt').catch(() => null);
+  return json({ build: o ? +(await o.text()).trim() || null : null }, 200, NO_STORE);
+}
+
 export async function appApi(req, env, u, path, M, url) {
   if (!path.startsWith('/api/app/')) return null;
   let r;
@@ -197,5 +203,6 @@ export async function appApi(req, env, u, path, M, url) {
   if ((r = path.match(/^\/api\/app\/chats\/(\d{1,15})$/)) && M === 'GET') return chat(env, u, +r[1], url.searchParams);
   if (path === '/api/app/inbox' && M === 'GET') return inbox(env, u);
   if (path === '/api/app/stats' && M === 'POST') return stats(req, env, u);
+  if (path === '/api/app/beta' && M === 'GET') return beta(env);
   return null;
 }

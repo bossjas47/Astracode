@@ -427,6 +427,11 @@ test('app statistics: totals per day only, no user id, no content, nothing unkno
   assert.equal((await send({ ...base, open: 1 }, { cookie: u.cookie })).status, 403, 'only the app sends these'); for (let i = 0; i < 12; i++) await send({ ...base, open: 100 }); assert.ok(t.DB.raw.prepare("SELECT n FROM app_stats WHERE k='open'").get().n < 700, 'one phone cannot drown the totals');
 });
 
+test('beta: the app learns the newest trial build, and hears "none" before there is one', async () => {
+  const files = new Map(), t = await makeEnv({ SLIPS: { get: async k => files.has(k) ? { text: async () => files.get(k) } : null } }), u = await t.user(), token = await login(t, u), ask = async () => (await t.json('/api/app/beta', as(token))).data;
+  assert.deepEqual(await ask(), { build: null }); files.set('dl/beta.txt', '10042\n'); assert.deepEqual(await ask(), { build: 10042 }); files.set('dl/beta.txt', 'oops'); assert.deepEqual(await ask(), { build: null });
+});
+
 test('inbox: "only reads" comes from the tool itself, never from its name', async () => {
   const t = await makeEnv(), u = await t.user(), token = await login(t, u), c = addChat(t, u, 'Drive', Date.now()); await t.json('/api/connectors/approve/1', { cookie: u.cookie }); await t.json('/api/connectors', { cookie: u.cookie });
   const sv = t.DB.raw.prepare("INSERT INTO mcp_servers (user_id,name,url,tools_json,enabled,created_at) VALUES (?,'Drive','https://mcp.example/x',?,1,?) RETURNING id").get(u.id, JSON.stringify([{ name: 'find_and_replace' }, { name: 'list_files', ro: true }]), Date.now()).id;

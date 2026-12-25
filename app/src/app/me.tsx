@@ -16,6 +16,7 @@ import { session } from '@/ui/session';
 import { stats } from '@/ui/stats';
 import { useTheme } from '@/ui/theme';
 import { usePref } from '@/ui/usePref';
+import { BETA } from '@/ui/update';
 import { openWeb } from '@/ui/web';
 import { CHANNELS, mute, notifyState, askNotify } from '@/ui/notify';
 
@@ -65,7 +66,7 @@ export default function Me() {
       <Line style={{ marginVertical: 8 }} />
       <Row icon="logout" title={L('Log out', 'ออกจากระบบ')} testID="logout" onPress={() => void confirm({ title: L('Log out?', 'ออกจากระบบไหม'), text: L('The chats stored on this phone are removed. They stay in your account.', 'แชตที่เก็บในเครื่องนี้จะถูกล้าง แต่ยังอยู่ในบัญชี'), ok: L('Log out', 'ออกจากระบบ') }).then(y => { if (y) void session.logout(); })} />
       <Row icon="trash" danger title={L('Delete account', 'ลบบัญชี')} testID="delete-account" onPress={() => openSheet(L('Delete account', 'ลบบัญชี'), close => <Delete close={close} />)} />
-      <Txt kind="tiny" tone="muted" style={{ textAlign: 'center', marginTop: 20 }}>Kyber {Constants.expoConfig?.version ?? ''} ({Constants.expoConfig?.android?.versionCode ?? ''})</Txt>
+      <Txt kind="tiny" tone="muted" style={{ textAlign: 'center', marginTop: 20 }}>Kyber {Constants.expoConfig?.version ?? ''}{BETA ? L(' beta', ' รุ่นทดลอง') : ''} ({Constants.expoConfig?.android?.versionCode ?? ''})</Txt>
     </Page>
   );
 }

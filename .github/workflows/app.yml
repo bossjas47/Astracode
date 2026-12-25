@@ -1,8 +1,10 @@
 # แอปมือถือ Kyber 2.0 (app/): เทสต์ → APK → เซ็น → วัดบน emulator · iOS Simulator
-# ยังไม่ปล่อยให้ลูกค้า: ผลอยู่ใน artifact ของรอบนั้นเท่านั้น ห้ามเพิ่มขั้นอัปขึ้น GitHub Release หรือ R2 ก่อนเฟส 4 ของ docs/APP-PLAN.md
+# ปล่อยรุ่นทดลอง: สั่งด้วยมือบน main แล้วเลือก beta เท่านั้น → /download/android-beta · ไม่แตะแอปตัวจริงของลูกค้า (Kyber.apk มาจาก mobile.yml) การแทนที่ตัวจริงต้องถามเจ้าของ
 name: App (Android / iOS)
 on:
   workflow_dispatch:
+    inputs:
+      beta: { description: 'ปล่อยเป็นรุ่นทดลองที่ /download/android-beta (เฉพาะ main)', type: boolean, default: false }
   push:
     branches: [main, 'claude/**']
     paths: ['app/**', '.github/workflows/app.yml']
@@ -10,6 +12,7 @@ permissions: { contents: read }
 env:
   APP_BUILD: ${{ github.run_number }} # versionCode = 10000 + เลขนี้ (app.config.ts)
   EXPO_PUBLIC_LAB: ${{ github.ref != 'refs/heads/main' && '1' || '' }} # หน้าทดสอบมีเฉพาะสาขางาน
+  EXPO_PUBLIC_BETA: ${{ github.ref == 'refs/heads/main' && inputs.beta && '1' || '' }}
   EXPO_NO_TELEMETRY: '1'
 jobs:
   test:
@@ -79,6 +82,30 @@ jobs:
         with: { name: kyber-app-arm64, path: out/Kyber-arm64-v8a.apk, retention-days: 14, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: kyber-app-x86_64, path: out/Kyber-x86_64.apk, retention-days: 14, if-no-files-found: error }
+
+  # รุ่นทดลอง: ที่อยู่แยก ไม่มีลิงก์ในหน้าเว็บของลูกค้า · เลขรุ่นอยู่ใน beta.txt ให้แอปรุ่นทดลองชวนอัปเดตเอง (/api/app/beta)
+  beta:
+    if: github.event_name == 'workflow_dispatch' && inputs.beta && github.ref == 'refs/heads/main'
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency: { group: app-beta }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: kyber-app-arm64, path: out }
+      - name: Publish beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cp out/Kyber-arm64-v8a.apk Kyber-beta.apk
+          echo "$((10000 + APP_BUILD))" > beta.txt
+          gh release view mobile-beta >/dev/null 2>&1 || gh release create mobile-beta --prerelease --title "Kyber Mobile beta (Android)" --notes "Trial build of the new app" --target "$GITHUB_SHA"
+          gh release upload mobile-beta Kyber-beta.apk beta.txt --clobber
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set"; exit 1; }
+          for f in Kyber-beta.apk beta.txt; do npx --yes wrangler@4.162.0 r2 object put "astracode/dl/$f" --file "$f" --remote; done # APK ก่อนเลขรุ่น: แอปต้องไม่ชวนไปโหลดไฟล์ที่ยังไม่มา
 
   # วัดสามเครื่องพร้อมกัน: เครื่องของ GitHub เร็วช้าต่างกันได้เท่าตัว ตัวเลขจากเครื่องเดียวเชื่อไม่ได้
   # จอพิกเซลน้อย = ตัวตัดสิน (ไม่มีการ์ดจอ จอใหญ่จึงช้าที่การวาดพิกเซล แม้แต่แอป Settings ของระบบ) · จอใหญ่ = เก็บไว้เทียบ
