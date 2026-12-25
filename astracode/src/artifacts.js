@@ -26,6 +26,17 @@ export function pageIn(text, ask = '', before = []) {
   return { at: all[0].index, len: b.length, html, title };
 }
 
+// บางโมเดลบอกว่า "แก้หน้าให้ไม่ได้ ส่ง HTML มา" ทั้งที่ยังไม่ได้ลองเปิดหน้าที่ทำไว้ในแชตนี้: บอกไว้ข้างชื่อหน้า และถ้ายังตอบแบบนั้น ระบบให้ลงมือแก้จริง (ai.js)
+export const artHint = t => String(t).replace(/\[artifact id=(\d+) (v\d+): ([^\]\n]*)\]/g, '[artifact id=$1 $2: $3 | saved page, open it and change it with the artifact tool]');
+const SKIPS = [/\b(?:I|I[’']m|I[’']ve)\s+(?:still\s+)?(?:couldn[’']?t|could not|can[’']?t|cannot|haven[’']?t|have not|wasn[’']?t able to|was not able to|unable to|not able to|don[’']?t have (?:access|a way))\b[^.\n]{0,50}\b(?:updat|chang|edit|open|sav|appl|access|modif|appl)\w*[^.\n]{0,60}\b(?:page|site|artifact|edits?|it|version|FAQ|headings?)\b/i,
+  /\b(?:paste|upload|share|send)\b[^.\n]{0,60}\b(?:HTML|index\.html|page[’']s code)\b/i, /(?:ยังไม่ได้|ไม่สามารถ|ยังแก้|ไม่ได้)[^\n.]{0,30}(?:แก้|อัปเดต|อัพเดต|เปลี่ยน|บันทึก|เปิด)[^\n]{0,40}(?:หน้า|ปุ่ม|Artifact)|แก้[^\n]{0,30}(?:หน้า|Artifact)[^\n]{0,20}ไม่ได้/i, /(?:ส่ง|วาง|อัปโหลด|แนบ)[^\n]{0,30}\bHTML/i];
+/** คำตอบที่บอกว่าแก้หน้าที่ทำไว้ไม่ได้ → id ของหน้านั้น (ไม่ใช่ = 0) */
+export function artSkipped(said, hist) {
+  const head = String(said).trim().slice(0, 260); if (!head || !SKIPS.some(r => r.test(head))) return 0;
+  return +([...hist.filter(x => x.role === 'assistant').map(x => String(x.content)).join('\n').matchAll(/\[artifact id=(\d+) v\d+/g)].at(-1)?.[1] || 0);
+}
+export const artNudge = id => `[System] That is not right: the page is saved as artifact id=${id} and you can change it. You have not tried yet. If the user asked for a change to it, do it now: call the artifact tool with that id and read=true, then call it with edits. The user has not seen your last message, so do not mention it.`;
+
 // เครื่องมือของ AI: สร้างใหม่ หรือแก้ชิ้นเดิม (id) เป็นเวอร์ชันใหม่
 // แก้บางส่วน: แทนข้อความตรงตัว (old_string ต้องเจอที่เดียว) ทีละข้อ · ไม่ผ่านข้อเดียว = ไม่แก้เลย
 export function artEdit(html, edits) {

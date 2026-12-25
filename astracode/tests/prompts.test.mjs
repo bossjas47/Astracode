@@ -81,6 +81,7 @@ for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`
     for (const n of NAMES) if (new RegExp(`\\b${n}\\b`).test(r.sys.replace(/\bartifacts?\b(?! tool\b|\.\n)/g, ''))) assert.ok(r.tools.includes(n), `${k}: the prompt names ${n} but it is not sent`);
   }
   assert.match(got.plain.sys, /call run_python/); assert.match(got.plain.sys, /call artifact/); assert.doesNotMatch(got.free.sys, /call artifact/, 'the free plan has no artifacts');
+  if (MODEL === NORMAL) { assert.match(got.page.sys, /yours to open and change/, 'the AI knows it can change a page it already made'); assert.doesNotMatch(got.free.sys + got.dex.sys, /yours to open and change/); }
   assert.match(got.pics.sys, /call generate_image/); assert.doesNotMatch(got.pics.sys, /```image/); assert.doesNotMatch(got.plain.sys, /generate_image/);
   assert.match(got.modelPrompt.sys, /Speak like a pirate/); assert.match(got.task.sys, /TASK MODE/); assert.match(got.tutor.sys, /Tutor mode is ON/); assert.match(got.zip.sys, /read_file/);
   // OpenDex: ไม่มีหน้าเว็บเปิดอยู่ จึงไม่มีคนรัน Python หรือกดปุ่มให้ · เครื่องมือที่ dexrules.js บล็อกทุกครั้ง (ไฟล์ ความจำ วิดีโอ) ไม่ต้องเสนอ
