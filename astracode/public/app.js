@@ -1827,7 +1827,7 @@ async function usageSheet(tab = 'ov', range = '7') {
       ${rest.length ? `<div class="uz-mr"><i style="background:${USAGE_COLORS[3]}"></i><span class="n">อื่นๆ (${rest.length} โมเดล)</span><span class="s">${nf(rest.reduce((a, x) => a + x.tin, 0))} in · ${nf(rest.reduce((a, x) => a + x.tout, 0))} out</span><b>${Math.round(rest.reduce((a, x) => a + x.pct, 0) * 10) / 10}%</b></div>` : ''}</div>`;
   };
   const qt = d => { const q = d.quotas, bar = (pct, low) => `<div class="pk-bar${low ? ' low' : ''}"><i style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></div>`;
-    const ST = { ok: ['ok', '✓ ปกติ'], partial: ['warn', '! บางตัวล่ม'], down: ['bad', '✕ ล่ม'] };
+    const ST = { ok: ['ok', '✓ ปกติ'], partial: ['warn', '! บางตัวล่ม'], some: ['warn', L4('! ตอบได้บางคำขอ', '! Some requests only')], down: ['bad', '✕ ล่ม'] };
     const p = q.plan, rest = x => Math.max(0, Math.round(100 - (+x || 0)));
     return `<div class="uz-q">
       ${p ? `<div class="uz-qc"><h4>แพลน ${esc(p.name)} ${(p.use4h && p.pct4h >= 100) || p.pctMonth >= 100 ? '<span class="uz-pill bad">✕ เต็ม</span>' : (p.use4h && p.pct4h >= 80) || p.pctMonth >= 80 ? '<span class="uz-pill warn">! ใกล้เต็ม</span>' : '<span class="uz-pill ok">✓ ปกติ</span>'}</h4>

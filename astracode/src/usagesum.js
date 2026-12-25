@@ -51,9 +51,9 @@ export async function usageSummary(env, u, plan, range = '7') {
   const credits = await import('./credits.js').then(C => C.modelCredits(env, u.id)).catch(() => []);
   const packRef = credits.some(c => c.active && /^แพ็ก /.test(c.note || '')) ? new Map((await q('SELECT p.name, m.cost_in FROM token_packs p JOIN models m ON m.id=p.ref_model')).map(r => ['แพ็ก ' + r.name, r.cost_in])) : new Map();
   const packs = credits.filter(c => c.active).map(c => { const r = packRef.get(String(c.note).replace(/ \(แถม\)$/, '')) || 0; return { pack: /^แพ็ก /.test(c.note || '') ? c.note.slice(5) : null, names: c.names, left: c.left, amount: c.amount, used: c.used, expires_at: c.expires_at, created_at: c.created_at, tokens: r > 0 ? Math.round(c.left / r * 1e6) : null, tokens_total: r > 0 ? Math.round(c.amount / r * 1e6) : null }; });
-  const act = await q("SELECT id, name FROM models WHERE active=1 AND public=1 AND provider NOT IN ('image','embedding')"), [broken, dry] = await Promise.all([downCheck(env).catch(() => () => false), dryModels(env).catch(() => new Map())]), isDown = id => broken(id) || dry.has(id);
-  const fam = new Map(); for (const m of act) { const f = familyOf(m.name); if (f === 'อื่นๆ') continue; const e = fam.get(f) || { name: f, total: 0, down: 0 }; e.total++; if (isDown(m.id)) e.down++; fam.set(f, e); }
-  const status = FAMILIES.map(([f]) => fam.get(f)).filter(Boolean).map(e => ({ name: e.name, state: !e.down ? 'ok' : e.down >= e.total ? 'down' : 'partial', down: e.down, total: e.total }));
+  const act = await q("SELECT id, name FROM models WHERE active=1 AND public=1 AND provider NOT IN ('image','embedding')"), [broken, dry] = await Promise.all([downCheck(env).catch(() => () => false), dryModels(env).catch(() => new Map())]), isDown = id => dry.has(id) ? dry.get(id) !== 'part' : broken(id);
+  const fam = new Map(); for (const m of act) { const f = familyOf(m.name); if (f === 'อื่นๆ') continue; const e = fam.get(f) || { name: f, total: 0, down: 0, part: 0 }; e.total++; if (isDown(m.id)) e.down++; if (dry.get(m.id) === 'part') e.part++; fam.set(f, e); }
+  const status = FAMILIES.map(([f]) => fam.get(f)).filter(Boolean).map(e => ({ name: e.name, state: e.down >= e.total ? 'down' : e.part ? 'some' : e.down ? 'partial' : 'ok', down: e.down, total: e.total })); // some = ตอบได้บางคำขอ (เงินที่ผู้ให้บริการเหลือเศษ)
 
   return {
     range: days ? String(days) : 'all', at: now,

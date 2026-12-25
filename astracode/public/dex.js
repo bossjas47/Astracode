@@ -1248,6 +1248,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     [/could not answer right now|โมเดลตอบไม่ได้ตอนนี้/, 'โมเดลตอบไม่ได้ตอนนี้# ลองใหม่อีกครั้ง', 'The model could not answer right now#. Try again.'],
     [/out of credit|(?:upstream|HTTP) 402/, 'เครดิตที่ผู้ให้บริการโมเดลหมด# เลือกโมเดลอื่นก่อน', 'The provider account is out of credit#. Pick another model.'],
     [/AI is paused for now/, 'AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ลองใหม่ได้ในอีกสักพัก', 'The AI is paused for now. The problem is on our side. Try again later.'],
+    [/cannot answer this request for now/, 'โมเดลนี้ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา ลองโมเดลที่เล็กกว่า หรือลองใหม่ในอีกสักพัก', 'This model cannot answer this request for now. The problem is on our side. Try a smaller model, or try again later.'],
     [/temporarily unavailable at the provider/, 'โมเดลนี้ใช้ไม่ได้ชั่วคราว# เลือกโมเดลอื่นก่อน', 'This model is temporarily unavailable#. Pick another model.'],
     [/provider had a problem|(?:upstream|HTTP) 5\d\d/, 'ระบบของผู้ให้บริการโมเดลมีปัญหา# ลองใหม่อีกครั้ง', 'The model provider had a problem#. Try again.'],
     [/would not make this image/, 'ผู้ให้บริการไม่ยอมทำรูปนี้ มักเป็นตัวละคร แบรนด์ หรือคนดัง ลองบรรยายเป็นสไตล์ของคุณเอง', 'The provider would not make this image, often a famous character, brand or person. Describe your own style instead.'],
