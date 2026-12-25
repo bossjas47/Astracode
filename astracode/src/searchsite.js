@@ -111,6 +111,6 @@ export async function readSite({ host, path = '' }, rest, { remember, openPage, 
   // ยังไม่เจอคำตอบแบบที่ถาม: ตามลิงก์ต่ออีกหนึ่งชั้นจากหน้าที่เพิ่งเปิด (หน้าช่วยเหลือ → วิธีคืนสินค้า)
   const got = p => p.aim && (!Q.answer || Q.answer.test(p.text)); if (look.length && !pages.some(got) && left() > 1200) { const was = jobs.length; for (const o of best(pages.flatMap(p => p.links || []), 3, .4)) open(...o.x, aimed(o.x)); pages = [...pages, ...(await Promise.all(jobs.slice(was).map(p => soon(p, left(), null)))).filter(Boolean)]; }
   for (const p of pages) delete p.links; if (hit && hit.f.text.length > 120) pages.push({ url: hit.url, title: hit.f.title, text: hit.f.text, at: 0 }); // หน้าผลค้นของร้านมีชื่อสินค้ากับราคาอยู่แล้ว
-  if (home.text.length < 80 && !pages.length) return { host: S.host, no: 'empty' }; // ทั้งเว็บวาดด้วยสคริปต์
+  if (S.text.length < 80 && !pages.length) return { host: S.host, no: 'empty' }; // ทั้งเว็บวาดด้วยสคริปต์
   return { host: S.host, title: S.title, th: S.th, about: !hard.length, pages: [...pages, home] };
 }

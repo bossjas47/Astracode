@@ -31,7 +31,7 @@ const LANES = [['news', .2], ['code', .2], ['gov', .15], ['th', .3], ['en', .15]
 const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
 const NEED = 3, FOUND = 12000, HOURLY = 200; // เว็บใหม่จากลิงก์: ต้องมีเจ้าของต่างกันกี่รายลิงก์ไปหา · รับได้ทั้งหมดกี่เว็บ · ชั่วโมงละกี่เว็บ
 const MAX = 1200000; // จำนวนหน้าสูงสุด: ยิ่งมากยิ่งค้นช้า ปรับได้โดยไม่ต้อง deploy (limit)
-export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.'); };
+export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && /^(?:co|com|net|org|or|go|gov|gob|ac|edu|in|mi|ne|me|sch|nhs|ltd|plc|web|biz|info)$/.test(p.at(-2)) ? -3 : -2).join('.'); };
 
 export class SearchIndex {
   constructor(state, env) { this.s = state; this.env = env; this.q = state.storage.sql; this.ready = false; }
