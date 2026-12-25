@@ -155,3 +155,19 @@ test('artifact: the AI can read the current HTML and change only parts of it (no
   assert.match(a.data.html, /HP 45/); assert.match(a.data.html, /Goblin/); assert.match(a.data.html, /skills/, 'rest of the page kept');
   assert.match(toolOut(5), /not found/);
 });
+
+// โมเดลที่วางหน้าเว็บเป็นโค้ดทั้งที่มีเครื่องมือ Artifact
+const WEB = (t = 'Tea house | home') => `<!DOCTYPE html>\n<html lang="en">\n<head><title>${t}</title><style>${'.a{color:#222}\n'.repeat(130)}</style></head>\n<body><h1>Tea</h1></body>\n</html>`;
+test('a whole web page pasted as code becomes an Artifact by itself, and only when the user did not ask for code', async () => {
+  const { pageIn } = await import('../src/artifacts.js'), said = h => 'Plan first.\n\n```html file=index.html\n' + h + '\n```\n\nPrices are examples.';
+  const r = pageIn(said(WEB()), 'make a tea shop page'); assert.equal(r.title, 'Tea house'); assert.equal(said(WEB()).slice(r.at, r.at + r.len).startsWith('```html'), true); assert.equal(said(WEB()).slice(r.at + r.len), '\n\nPrices are examples.');
+  for (const [text, ask, before] of [[said(WEB()), 'ขอโค้ดหน้าเว็บร้านชา'], [said(WEB()), 'give me the HTML file'], [said(WEB()), 'make it green', [{ role: 'assistant', content: '```html\n<p>x</p>\n```' }]], [said('<p>short</p>'), 'make a page'], [said(WEB()) + '\n```css\na{}\n```', 'make a page'],
+    [said(WEB().replace('<style>', '<link rel="stylesheet" href="style.css"><style>')), 'make a page'], ['no page here', 'make a page'], [said(WEB()).replace('\n```\n\nPrices', '\nPrices'), 'make a page']]) assert.equal(pageIn(text, ask, before), null, ask + ' ' + text.slice(-60));
+});
+test('the pasted page is swapped for the card in the stream and in the saved chat, and a later change can use edits', async () => {
+  const said = 'Plan: green and calm.\n\n```html file=index.html\n' + WEB() + '\n```\n\nPrices are examples.', { t, m, u } = await setup(299, (fm, res) => fm.sse(res, said));
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'make a tea shop page', model_id: m.id } })); let seen = ''; for (const e of ev) { if (e.cut) seen = seen.slice(0, -e.cut); if (e.t) seen += e.t; }
+  const clean = s => s.replace(/\u2063/g, ''), row = t.DB.raw.prepare("SELECT content FROM messages WHERE role='assistant'").get().content; assert.equal(clean(seen), clean(row)); assert.equal(clean(row), 'Plan: green and calm.\n\n\n\n[[art:1|1|Tea house]]\n\n\nPrices are examples.');
+  assert.equal(t.DB.raw.prepare('SELECT html FROM artifact_versions').get().html, WEB()); assert.ok(ev.some(e => e.step?.k === 'page' && e.step.st === 'ok'), 'the step is shown'); assert.ok(ev.at(-1).done);
+  const asked = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ขอโค้ด html หน้าเว็บร้านชา', model_id: m.id } })); assert.ok(!asked.some(e => e.cut), 'asked for code: the code stays'); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 1);
+});

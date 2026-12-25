@@ -14,6 +14,18 @@ export const ART_TABLES = [
 ];
 export const artMarker = (id, ver, title) => `\n\n[[art:${id}|${ver}|${String(title).replace(/[\]|\n]/g, ' ')}]]\n`;
 
+// โมเดลบางตัววางหน้าเว็บทั้งหน้าเป็นบล็อกโค้ดทั้งที่มีเครื่องมือ Artifact: หาว่าบล็อกนั้นอยู่ตรงไหน ระบบจะเก็บเป็น Artifact ให้เอง (ผู้ใช้เห็นหน้าเว็บทันที ตรวจและแก้เฉพาะจุดได้)
+// ไม่ทำเมื่อผู้ใช้ขอโค้ดหรือไฟล์ เมื่อมีหลายไฟล์ หรือเมื่อแชตนี้คุยกันเป็นโค้ดอยู่แล้ว
+const ASKS_CODE = /โค้ด|โค๊ด|ซอร์ส|ไฟล์|ก๊อป|สคริปต์|\b(?:source|code|html|files?|copy|snippet|script)\b|\.html/i, FENCE = /```([\w+-]*)([^\n]*)\n([\s\S]*?)\n```/g;
+export function pageIn(text, ask = '', before = []) {
+  if (ASKS_CODE.test(ask) || before.some(m => m.role === 'assistant' && /```html/i.test(String(m.content)))) return null;
+  const all = [...String(text).matchAll(FENCE)]; if (all.length !== 1) return null;
+  const [b, lang, , html] = all[0]; if (!/^(?:html?)?$/i.test(lang) || html.length < 1500 || !/^\s*(?:<!doctype html|<html[\s>])/i.test(html) || !/<\/html>\s*$/i.test(html)) return null;
+  if (/<(?:script|link|img)\b[^>]*\b(?:src|href)=["'](?!https?:|data:|\/\/|#)[^"']/i.test(html)) return null; // อ้างไฟล์อื่นในโปรเจกต์ = ไม่ใช่หน้าเดียวจบ
+  const title = (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1] || '').replace(/&amp;/g, '&').replace(/&(?:#\d+|[a-z]+);/gi, ' ').split(/\s[|·–—-]\s/)[0].replace(/\s+/g, ' ').trim().slice(0, 80) || 'หน้าเว็บ';
+  return { at: all[0].index, len: b.length, html, title };
+}
+
 // เครื่องมือของ AI: สร้างใหม่ หรือแก้ชิ้นเดิม (id) เป็นเวอร์ชันใหม่
 // แก้บางส่วน: แทนข้อความตรงตัว (old_string ต้องเจอที่เดียว) ทีละข้อ · ไม่ผ่านข้อเดียว = ไม่แก้เลย
 export function artEdit(html, edits) {
