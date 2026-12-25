@@ -63,8 +63,13 @@ export async function login(onConfirm = () => {}) {
   const OK = /Use this account|ใช้บัญชีนี้ในแอป/;
   await tap('#login');
   await sleep(8000); if (find(dump(), '#login')) { console.log('แตะล็อกอินครั้งแรกแล้วเบราว์เซอร์ไม่เปิด แตะอีกครั้ง', JSON.stringify(lab('login-failed'))); shot('login-again'); if (find(dump(), '#login')) await tap('#login'); }
-  for (let i = 0; i < 40 && !find(dump(), OK); i++) { const b = find(dump(), /^(Accept & continue|Use without an account|No thanks|Got it)$/i); if (b) sh(`input tap ${b.x} ${b.y}`); await sleep(1500); }
+  let back = 0; // หน้ายืนยันหายไปเองก่อนกด (เจอหนึ่งครั้งใน 25 ธ.ค. ยังไม่รู้สาเหตุ): เก็บ log ทั้งเครื่องไว้ แล้วแตะอีกครั้งเหมือนที่ผู้ใช้จะทำ · ผู้เรียกต้องรายงานจำนวนครั้ง
+  for (let i = 0; i < 40; i++) {
+    const x = dump(); if (find(x, OK)) break;
+    if (find(x, '#login') && back < 3) { back++; console.log('หน้ายืนยันหายไปก่อนกด กลับมาที่หน้าล็อกอินของแอป ครั้งที่', back); shot('login-back-' + back); try { writeFileSync(join(out, `login-back-${back}.txt`), adb('logcat', '-d', '-b', 'main,system,crash,events')); } catch { /* log ไม่ใช่สิ่งที่ตรวจ */ } await tap('#login'); await sleep(8000); continue; }
+    const b = find(x, /^(Accept & continue|Use without an account|No thanks|Got it)$/i); if (b) sh(`input tap ${b.x} ${b.y}`); await sleep(1500);
+  }
   await see(OK, 30e3); await onConfirm();
   adb('logcat', '-b', 'main', '-c'); await tap(OK);
-  await until('กลับเข้าแอปพร้อมล็อกอิน', () => states().some(x => x.state === 'in'), 40e3); return see('#composer');
+  await until('กลับเข้าแอปพร้อมล็อกอิน', () => states().some(x => x.state === 'in'), 40e3); await see('#composer'); return back;
 }

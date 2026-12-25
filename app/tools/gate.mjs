@@ -15,7 +15,7 @@ const call = async path => (await fetch(CONTROL + path)).json(), state = () => c
 await world({ via: 'host', control: '8444' });
 adb('install', apk); sh(`pm set-app-links --package ${PKG} 1 ${HOST}`); // บริการตรวจของ Google มองไม่เห็นเซิร์ฟเวอร์ทดสอบ · ตัวจริงตรวจใน upgrade.mjs
 sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
-launch(); await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล็อกอินผ่าน Chrome', true);
+launch(); const lost = await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล็อกอินผ่าน Chrome', true, lost ? `หน้ายืนยันหายไปเอง ${lost} ครั้งก่อนกด ดู login-back-*.txt` : '');
 
 // ---------- เปิดแอปซ้ำจนพิมพ์ได้ ----------
 // จบเมื่อระบบแจ้งว่าภาพแรกขึ้นจอแล้ว (Displayed) และช่องพิมพ์พร้อม แล้วแต่อย่างไหนมาทีหลัง · โค้ดของเราพร้อมก่อนภาพขึ้นจริงได้เป็นวินาที จับแค่ช่องพิมพ์พร้อมจึงได้ตัวเลขดีเกินจริง
