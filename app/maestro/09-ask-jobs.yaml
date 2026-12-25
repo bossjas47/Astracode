@@ -1,4 +1,4 @@
-# ตอบคำถามก่อนเริ่มงาน อนุญาตคำขอในหน้างาน และดูความจำ
+# ตอบคำถามก่อนเริ่มงาน อนุญาตคำขอในหน้างานแล้ว AI ทำต่อในแชตเดิม และดูความจำ
 appId: dev.hypatir.kyber
 name: 09-ask-jobs
 ---
@@ -16,10 +16,14 @@ name: 09-ask-jobs
 - tapOn: { id: waiting }
 - extendedWaitUntil: { visible: { id: allow }, timeout: 20000 }
 - takeScreenshot: 09-jobs
-- tapOn: { id: deny }
+- tapOn: { id: allow }
 - extendedWaitUntil: { notVisible: { id: allow }, timeout: 20000 }
-- runScript: { file: check.js, env: { WANT: denied } }
 - tapOn: { id: back }
+- tapOn: { id: menu }
+- tapOn: { text: "ราคาเสื้อยืดงานรุ่น", index: 0 }
+- extendedWaitUntil: { visible: "[\\s\\S]*เริ่มจากเขียนหัวข้อให้ชัด[\\s\\S]*", timeout: 40000 }
+- takeScreenshot: 09-goes-on
+- runScript: { file: check.js, env: { WANT: allowed } }
 - tapOn: { id: menu }
 - tapOn: { id: nav-me }
 - extendedWaitUntil: { visible: { id: topup }, timeout: 20000 }

@@ -43,6 +43,7 @@ async function orders(u) {
     out.chats = db.prepare('SELECT COUNT(*) n FROM chats WHERE user_id=?').get(user.id).n;
     out.messages = last ? db.prepare('SELECT role,content FROM messages WHERE chat_id=? ORDER BY id').all(last.id).map(m => ({ role: m.role, text: m.content, pictures: (m.content.match(/\]\(\/api\/img\//g) || []).length })) : [];
     out.approvals = db.prepare('SELECT status,COUNT(*) n FROM tool_approvals GROUP BY status').all();
+    out.told = db.prepare("SELECT COUNT(*) n FROM messages WHERE chat_id=1 AND id>=(SELECT MIN(id) FROM messages WHERE chat_id=1 AND role='user' AND content LIKE '[ผลจากเครื่องมือที่อนุญาต]%ส่งอีเมลถึง%')").get().n; // ผลของเครื่องมือที่อนุญาต + คำตอบต่อของ AI
     out.phones = db.prepare('SELECT COUNT(*) n FROM fcm_tokens WHERE app=2').get().n;
     out.memories = db.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').get(user.id).n;
   }

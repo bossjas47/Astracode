@@ -51,7 +51,7 @@ function Ask({ item: i }: { item: Item }) {
     try {
       const r = await kyber.inbox!.answer(i, yes), told = r.tell && i.chat_id ? kyber.tell(i.chat_id, r.tell) : null; // เครื่องมือในแชต: AI ทำต่อได้เมื่อแอปส่งผลกลับไปให้
       void told?.then(ok => { if (!ok) toast(L('It was done, but the AI has not heard back yet. Open the chat and tap Try again.', 'ทำแล้ว แต่ผลยังไปไม่ถึง AI เปิดแชตนั้นแล้วกดลองใหม่'), true); });
-      toast(r.result === 'taken' ? L('Someone already answered this on another device.', 'มีคนตอบเรื่องนี้จากเครื่องอื่นไปแล้ว') : r.result === 'failed' ? L('Allowed, but it did not work.', 'อนุญาตแล้ว แต่ทำไม่สำเร็จ') : yes ? L('Allowed. The job goes on.', 'อนุญาตแล้ว งานเดินต่อ') : L('Not allowed.', 'ไม่อนุญาตแล้ว'), r.result === 'failed');
+      toast(r.result === 'taken' ? L('Someone already answered this on another device.', 'มีคนตอบเรื่องนี้จากเครื่องอื่นไปแล้ว') : r.result === 'gone' ? L('This can no longer be done. The request is too old, or its connection was removed.', 'ทำไม่ได้แล้ว คำขอเก่าเกินไป หรือเลิกเชื่อมต่อแอปนั้นไปแล้ว') : r.result === 'failed' ? L('Allowed, but it did not work.', 'อนุญาตแล้ว แต่ทำไม่สำเร็จ') : yes ? L('Allowed. The job goes on.', 'อนุญาตแล้ว งานเดินต่อ') : L('Not allowed.', 'ไม่อนุญาตแล้ว'), ['failed', 'gone'].includes(r.result));
       if (!told && i.chat_id && kyber.snapshot().conv?.snapshot().id === i.chat_id) void kyber.snapshot().conv?.reload();
     } catch { wait(null); toast(L('The answer did not get through. Check the connection and try again.', 'คำตอบไปไม่ถึง ตรวจอินเทอร์เน็ตแล้วลองใหม่'), true); }
   };

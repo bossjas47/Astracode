@@ -74,7 +74,9 @@ async function act(req, res, body) {
 
 const page = (title, body) => [200, 'text/html; charset=utf-8', `<!doctype html><html lang="th"><head><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`];
 const LOOM = 'https://loom-house.example/price', PLAINT = 'https://plain-tee.example/bulk';
+const MAIL = 'https://mail.example/mcp';
 const SITES = {
+  [MAIL]: (_, i) => { const q = JSON.parse(i.body); return Response.json({ jsonrpc: '2.0', id: q.id ?? null, result: q.method === 'tools/call' ? { content: [{ type: 'text', text: 'ส่งอีเมลถึง ' + q.params.arguments.to + ' แล้ว' }] } : {} }); },
   [LOOM]: page('Loom House ราคาสั่งทำ', `<p>${'เสื้อยืดคอกลม สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน '.repeat(6)}</p>`),
   [PLAINT]: page('Plain Tee ราคาส่ง', `<p>${'เสื้อยืดผ้าฝ้าย 50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน '.repeat(6)}</p>`),
   'https://api.tavily.com/search': () => new Response(JSON.stringify({ results: [{ title: 'Loom House ราคาสั่งทำ', url: LOOM, content: 'สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน', score: .9 }, { title: 'Plain Tee ราคาส่ง', url: PLAINT, content: '50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน', score: .8 }, { title: 'วิธีเลือกผ้าเสื้อยืด', url: 'https://fabric.example/guide', content: 'ผ้าฝ้าย 100% ใส่สบาย', score: .5 }] }), { headers: { 'content-type': 'application/json' } }),
@@ -122,7 +124,8 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
   }
   if (seed) { // ของที่รอผู้ใช้ และความจำ: ให้หน้างานกับหน้าฉันมีของจริงให้ดู
     await t.json('/api/connectors/approve/1', { cookie: user.cookie }); await t.json('/api/remote/1', { cookie: user.cookie }); await t.json('/api/push/key', { cookie: user.cookie }); // สร้างตาราง
-    db.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,1,0,'Gmail','send_email',?,?)").run(user.id, JSON.stringify({ to: 'team@kyber.test', subject: 'เลื่อนประชุมเป็นวันพฤหัส', body: 'สวัสดีครับ ขอเลื่อนประชุมจากวันพุธเป็นวันพฤหัส เวลา 10:00 น. ที่ห้องเดิม' }), now - 6e4);
+    const mail = Number(db.prepare("INSERT INTO mcp_servers (user_id,name,url,tools_json,enabled,auto,perms_json,created_at) VALUES (?,'Gmail',?,?,1,1,?,?)").run(user.id, MAIL, JSON.stringify([{ name: 'send_email', description: 'Send an email', inputSchema: { type: 'object', properties: { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } } } }]), JSON.stringify({ send_email: 'ask' }), now).lastInsertRowid); // แอปที่เชื่อมไว้: กดอนุญาตแล้วทำงานจริงกับเซิร์ฟเวอร์ปลอมใน SITES
+    db.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,1,?,'Gmail','send_email',?,?)").run(user.id, mail, JSON.stringify({ to: 'team@kyber.test', subject: 'เลื่อนประชุมเป็นวันพฤหัส', body: 'สวัสดีครับ ขอเลื่อนประชุมจากวันพุธเป็นวันพฤหัส เวลา 10:00 น. ที่ห้องเดิม' }), now - 6e4);
     for (const [text, kind] of [['ทำร้านเสื้อยืดสั่งทำ', 'work'], ['ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา', 'like']]) db.prepare("INSERT INTO memories (user_id,text,kind,src,created_at) VALUES (?,?,?,'chat',?)").run(user.id, text, kind, now - DAY);
   }
   /** แอปคอมที่กำลังทำงานและขออนุญาต (desktop/main.js remoteStart): ส่งคำถามซ้ำจนมีคนตอบ แล้วทำงานต่อ */

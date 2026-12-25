@@ -8,6 +8,6 @@ var ok = {
   edited: m.length === 2 && m[0].text === 'show me the code' && last.text.indexOf('reduce') > 0,
   picture: m.length === 2 && m[0].pictures === 1,
   whole: m.length === 2 && lines === 24,
-  denied: s.approvals.filter(function (a) { return a.status === 'pending'; }).length === 0,
+  allowed: s.told === 2 && s.approvals.filter(function (a) { return a.status === 'done'; }).length === 1,
 };
-if (!ok[WANT]) throw new Error('เซิร์ฟเวอร์ได้ไม่ตรงกับ ' + WANT + ': ' + JSON.stringify({ roles: m.map(function (x) { return x.role; }), lines: lines, pictures: m.map(function (x) { return x.pictures; }), approvals: s.approvals }));
+if (!ok[WANT]) throw new Error('เซิร์ฟเวอร์ได้ไม่ตรงกับ ' + WANT + ': ' + JSON.stringify({ roles: m.map(function (x) { return x.role; }), lines: lines, pictures: m.map(function (x) { return x.pictures; }), approvals: s.approvals, told: s.told }));

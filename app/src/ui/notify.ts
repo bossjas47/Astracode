@@ -73,7 +73,7 @@ async function open(r: Notifications.NotificationResponse): Promise<void> {
   if (r.actionIdentifier === 'deny') { // ไม่อนุญาตจากการแจ้งเตือน: ทำเมื่อรู้แน่ว่าหมายถึงคำขอไหน ไม่งั้นเปิดหน้างานให้เลือก
     await kyber.inbox?.refresh();
     const mine = kyber.inbox?.snapshot().items.filter(i => i.deny && String(i.chat_id ?? '') === String(d.chat_id ?? '')) ?? [];
-    if (d.chat_id && mine.length === 1) { try { const x = await kyber.inbox!.answer(mine[0]!, false); toast(x.result === 'taken' ? L('Someone already answered this.', 'มีคนตอบเรื่องนี้ไปแล้ว') : L('Not allowed.', 'ไม่อนุญาตแล้ว')); return; } catch { /* เปิดหน้างานแทน */ } }
+    if (d.chat_id && mine.length === 1) { try { const x = await kyber.inbox!.answer(mine[0]!, false); toast(['taken', 'gone'].includes(x.result) ? L('This was already answered or is too old.', 'เรื่องนี้ตอบไปแล้ว หรือหมดเวลาแล้ว') : L('Not allowed.', 'ไม่อนุญาตแล้ว')); return; } catch { /* เปิดหน้างานแทน */ } }
     return router.push('/jobs');
   }
   if (d.kind === 'needs_you') { if (to.screen === 'chat') { router.dismissTo('/'); kyber.open(to.id); } void kyber.inbox?.refresh(); return router.navigate({ pathname: '/jobs', params: to.screen === 'chat' ? { chat: String(to.id) } : {} }); } // เห็นรายละเอียดและปุ่มทันที กดกลับแล้วอยู่ที่แชตนั้น
