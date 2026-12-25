@@ -3,12 +3,15 @@
 // เก็บแค่ ที่อยู่ ชื่อหน้า คำโปรยสั้น วันที่ และดัชนีคำ · ไม่เก็บหน้าเต็มของใคร และไม่มีข้อมูลลูกค้าอยู่ในนี้
 // เรียกผ่าน binding SEARCHIDX เท่านั้น (searchbot.js เขียน, search.js อ่าน) ไม่มีทางเข้าจากภายนอก
 
+import { robotsAllow } from './webtext.js';
+
 export const DAY = 864e5;
 const TOK = `unicode61 remove_diacritics 0 categories 'L* N* Co Mn Mc' tokenchars '_'`;
 const DDL = `
 CREATE TABLE IF NOT EXISTS host(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'th', w REAL NOT NULL DEFAULT 0.3, cap INTEGER NOT NULL DEFAULT 1000, n INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, lease INTEGER NOT NULL DEFAULT 0, fail INTEGER NOT NULL DEFAULT 0, st TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '', js TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS host_due ON host(st, kind, due);
 CREATE TABLE IF NOT EXISTS q(h INTEGER NOT NULL, p INTEGER NOT NULL, uid INTEGER NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(h,p,uid)) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS q_uid ON q(h,uid);
 CREATE TABLE IF NOT EXISTS doc(id INTEGER PRIMARY KEY, uid INTEGER NOT NULL, h INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, lead TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, th INTEGER NOT NULL DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS doc_uid ON doc(uid);
 CREATE INDEX IF NOT EXISTS doc_h ON doc(h, at);
@@ -20,7 +23,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fxv USING fts5vocab(fx, 'row');`;
 export const dayTag = t => { const d = new Date(t + 7 * 36e5); return 'd' + d.toISOString().slice(0, 10).replace(/-/g, ''); }; // วันตามเวลาไทย
 export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '').replace(/[^a-z0-9]+/g, '_');
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
-const LANES = [['news', .3], ['code', .25], ['gov', .15], ['th', .3]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const LANES = [['news', .2], ['code', .2], ['gov', .2], ['th', .4]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
 const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
 export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.'); };
 
@@ -36,9 +39,9 @@ export class SearchIndex {
     // ตัวเก็บหน้าเว็บรันใน object ชื่อ bot1, bot2, … (คนละตัวกับคลังที่ชื่อ main) อยู่ใกล้เว็บไทยและยิงพร้อมกันได้หลายตัว
     if (path === 'crawl') { const { crawlTick } = await import('./searchbot.js'); return Response.json(await crawlTick(this.env, await req.json()) || {}); }
     this.init();
-    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone }[path];
+    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone, prune: this.prune }[path];
     if (!f) return new Response('no', { status: 404 });
-    try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, e.message); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
+    try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 200)); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
   }
   kv(k) { return this.one('SELECT v FROM kv WHERE k=?', k)?.v; }
   put(k, v) { this.sql('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(v)); }
@@ -57,7 +60,7 @@ export class SearchIndex {
   // ---------- แจกงานเก็บหน้าเว็บ ----------
   // หนึ่งเว็บอยู่ในมือผู้เก็บได้ทีละคน (lease) จึงไม่มีทางยิงเว็บเดียวกันพร้อมกันสองทาง
   lease({ n = 30, per = 45, now = Date.now(), hold = 100000 }) {
-    this.sql(`UPDATE host SET st='', why='', fail=0 WHERE st NOT IN ('','off') AND due<=?`, now); // เว็บที่เคยปิดประตูหรือล่ม: ครบกำหนดแล้วลองถามใหม่
+    this.purge(300); this.sql(`UPDATE host SET st='', why='', fail=0 WHERE st NOT IN ('','off') AND due<=?`, now); // เว็บที่เคยปิดประตูหรือล่ม: ครบกำหนดแล้วลองถามใหม่
     const got = new Map(), dom = new Map(); for (const h of this.all('SELECT name FROM host WHERE lease>?', now)) dom.set(domainOf(h.name), (dom.get(domainOf(h.name)) || 0) + 1);
     const take = (kind, k) => { let left = k; if (left > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<? ORDER BY due LIMIT ?`, kind, now, now, k * 4)) { const d = domainOf(h.name); if (left <= 0) break; if (got.has(h.id) || (dom.get(d) || 0) >= 2) continue; dom.set(d, (dom.get(d) || 0) + 1); got.set(h.id, h); left--; } }; // เจ้าของเดียวกันไม่เกิน 2 เว็บย่อยพร้อมกัน
     for (const [kind, share] of LANES) take(kind, Math.ceil(n * share));
@@ -77,7 +80,9 @@ export class SearchIndex {
         if (d ? !(at && at > d.seen + 36e5) : (this.one('SELECT till FROM skip WHERE uid=?', uid)?.till > now)) { known++; continue; }
         if (!d && full && !(at > now - 45 * DAY)) continue; // เต็มโควตาแล้ว รับเพิ่มเฉพาะหน้าใหม่ (หน้าเก่าสุดจะถูกถอดออกแทน)
         if (left <= 0) { cut.push(i); break; }
-        this.sql('INSERT OR IGNORE INTO q(h,p,uid,url,at) VALUES(?,?,?,?,?)', h, p, uid, url, at || 0); left--; added++;
+        const w = this.one('SELECT p FROM q WHERE h=? AND uid=?', h, uid); if (w && w.p <= p) continue; // อยู่ในคิวแล้ว
+        if (w) { this.sql('UPDATE q SET p=?, at=max(at,?) WHERE h=? AND uid=?', p, at || 0, h, uid); continue; } // เจอทางที่ด่วนกว่า (เช่น feed): เลื่อนขึ้นมา
+        this.sql('INSERT INTO q(h,p,uid,url,at) VALUES(?,?,?,?,?)', h, p, uid, url, at || 0); left--; added++;
       }
     });
     return { added, known, stop: cut.length ? cut[0] : -1, left };
@@ -87,9 +92,9 @@ export class SearchIndex {
     let put = 0;
     this.tx(() => {
       for (const d of docs) { this.insert(d, now); put++; }
-      for (const [h, p, uid, days] of drop) { if (p >= 0) this.sql('DELETE FROM q WHERE h=? AND p=? AND uid=?', h, p, uid); if (days) { this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', uid, now + days * DAY); if (days >= 30) this.erase(uid); } }
+      for (const [h, p, uid, days] of drop) { if (p >= 0) this.sql('DELETE FROM q WHERE h=? AND uid=?', h, uid); if (days) { this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', uid, now + days * DAY); if (days >= 30) this.erase(uid); } }
       for (const x of done) {
-        const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0;
+        const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0; if (!x.st && !x.fail && x.due > now + 90e3 && this.one('SELECT 1 x FROM q WHERE h=? LIMIT 1', x.id)) x.due = now + 90e3; // ยังมีหน้ารออยู่ในคิว: กลับมาเก็บต่อเลย
         this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, kind=coalesce(?,kind), n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.kind || null, x.id);
         const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.q.databaseSize > FULL ? h.n - was : 0) : 0;
         if (over > 0) for (const o of this.all('SELECT uid FROM doc WHERE h=? ORDER BY at LIMIT ?', x.id, Math.min(400, over))) this.erase(o.uid);
@@ -98,6 +103,13 @@ export class SearchIndex {
     });
     return { put };
   }
+  // เว็บที่ขอไม่ให้ค้น (asked) ถูกแอดมินปิด (off) หรือกลายเป็นเว็บขยะ (junk): ไม่โผล่ในผลค้นทันที (ดู find) และหน้าที่เก็บไว้ถูกลบออกทีละชุด · เว็บที่ปิดประตูใส่บอต (blocked) ไม่โผล่เหมือนกัน แต่หน้ายังอยู่ เผื่อเปิดให้อีก
+  purge(max = 300) { let left = max; for (const h of this.all(`SELECT id FROM host WHERE st IN ('asked','off','junk') AND n>0 LIMIT 5`)) { if (left <= 0) break; this.tx(() => { for (const o of this.all('SELECT uid FROM doc WHERE h=? LIMIT ?', h.id, left)) { this.erase(o.uid); left--; } this.sql('DELETE FROM q WHERE h=?', h.id); this.sql('UPDATE host SET n=(SELECT count(*) FROM doc WHERE h=?) WHERE id=?', h.id, h.id); }); } return max - left; }
+  // เว็บเปลี่ยนกฎใน robots.txt: ถอดหน้าที่ตอนนี้ห้ามอ่านออกจากคลัง
+  prune({ h, rules = [], max = 3000 }) {
+    const bad = this.all('SELECT uid,url FROM doc WHERE h=?', h).filter(d => { const x = new URL(d.url); return !robotsAllow(rules, x.pathname + x.search); });
+    this.tx(() => { for (const d of bad.slice(0, max)) this.erase(d.uid); }); return { n: Math.min(bad.length, max), more: bad.length > max };
+  }
   gone({ uids = [], now = Date.now() }) { let n = 0; this.tx(() => { for (const u of uids.slice(0, 50)) { if (this.erase(u)) n++; this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', u, now + 60 * DAY); } }); return { n }; } // เปิดตอนตอบคำถามแล้วพบว่าหน้าหายไป
   erase(uid) { const o = this.one('SELECT id FROM doc WHERE uid=?', uid); if (o) { this.sql('DELETE FROM fx WHERE rowid=?', o.id); this.sql('DELETE FROM doc WHERE id=?', o.id); } return o; }
   // d = { h, p, uid, url, title, lead, at, th, t, s, b, g } · t s b = คำของชื่อ ที่อยู่ เนื้อ (แยกคำมาแล้ว) g = ป้ายกรอง
@@ -105,7 +117,7 @@ export class SearchIndex {
     this.erase(d.uid); const id = (this.one('SELECT max(id) m FROM doc')?.m || 0) + 1;
     this.sql('INSERT INTO doc(id,uid,h,url,title,lead,at,seen,th) VALUES(?,?,?,?,?,?,?,?,?)', id, d.uid, d.h, d.url, d.title, d.lead || '', d.at || 0, d.seen || now, d.th ? 1 : 0);
     this.sql('INSERT INTO fx(rowid,title,slug,body,tag) VALUES(?,?,?,?,?)', id, d.t || '', d.s || '', d.b || '', d.g || '');
-    if (d.p >= 0) this.sql('DELETE FROM q WHERE h=? AND p=? AND uid=?', d.h, d.p, d.uid);
+    if (d.h) this.sql('DELETE FROM q WHERE h=? AND uid=?', d.h, d.uid);
   }
   // นำเข้าหน้าที่เก็บไว้แล้วเป็นชุด (ใช้ตอนตั้งต้นคลัง) · ข้ามหน้าที่มีอยู่
   bulk({ docs = [], now = Date.now() }) {
@@ -146,7 +158,7 @@ export class SearchIndex {
     if (hits.size < k * .4 && have.length > 3) for (const c of [[0, 1], [0, 2], [1, 2], [0, 3]]) if (hits.size < k) run(c.map(i => have[i]), '', 15, 'few');
     if (hits.size < 5) run(have.slice(0, 1), '', 12, 'one');
     const top = [...hits.values()].sort((a, b) => b.cov - a.cov || b.s - a.s).slice(0, k * 2), out = [];
-    for (const x of top) { const d = this.one('SELECT d.url,d.title,d.lead,d.at,d.seen,d.th,h.name host,h.kind,h.w FROM doc d JOIN host h ON h.id=d.h WHERE d.id=?', x.id); if (d) out.push({ ...d, s: +x.s.toFixed(3), cov: +x.cov.toFixed(3), step: x.step }); }
+    for (const x of top) { const d = this.one('SELECT d.url,d.title,d.lead,d.at,d.seen,d.th,h.name host,h.kind,h.w FROM doc d JOIN host h ON h.id=d.h WHERE d.id=? AND h.st NOT IN (\'asked\',\'off\',\'junk\',\'blocked\')', x.id); if (d) out.push({ ...d, s: +x.s.toFixed(3), cov: +x.cov.toFixed(3), step: x.step }); }
     return { hits: out, idf, n: N, ms: Date.now() - t0 };
   }
   stats({ now = Date.now() } = {}) {

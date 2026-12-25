@@ -35,6 +35,27 @@ export function makeDB() {
   };
 }
 
+// คลังค้นเว็บจำลอง: พื้นที่ SQLite ของ Durable Object แทนด้วย node:sqlite คำสั่งเดียวกับของจริง · ใส่ env.SEARCHIDX = (await makeIndex()).ns
+export async function makeIndex(mod = '../src/searchindex.js') {
+  const { SearchIndex } = await import(mod), db = new DatabaseSync(':memory:');
+  const sql = { exec(q, ...a) { if (/^\s*CREATE/i.test(q)) { db.exec(q); return { toArray: () => [], rowsWritten: 0 }; } const s = db.prepare(q); if (s.columns().length) { const rows = s.all(...a); return { toArray: () => rows, rowsWritten: 0 }; } const n = Number(s.run(...a).changes); return { toArray: () => [], rowsWritten: n }; }, get databaseSize() { return db.prepare('SELECT page_count*page_size s FROM pragma_page_count(), pragma_page_size()').get().s; } };
+  const storage = { sql, transactionSync(f) { db.exec('BEGIN'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+  const env = {}, objs = new Map(), asked = [], obj = n => { if (!objs.has(n)) objs.set(n, new SearchIndex({ storage }, env)); return objs.get(n); };
+  const ns = { idFromName: n => n, get: n => ({ fetch: (u, o) => { asked.push(n + new URL(u).pathname); return obj(n).fetch(new Request(u, o)); } }) }; env.SEARCHIDX = ns;
+  const call = async (p, b = {}) => { const r = await (await ns.get('main').fetch('https://index/' + p, { method: 'POST', body: JSON.stringify(b) })).json(); if (r.error) throw new Error(r.error); return r; };
+  return { ns, env, db, call, asked };
+}
+// เว็บจำลอง: pages = { 'https://a.th/x': 'html' | [status, type, body] | (req) => Response } · ที่อยู่ที่ไม่มีได้ 404 · จดทุกคำขอไว้ใน hits
+export function fakeWeb(pages) {
+  const f0 = globalThis.fetch, hits = [];
+  globalThis.fetch = async (u, init = {}) => {
+    const url = String(u?.url || u); hits.push({ url, ua: new Headers(init.headers || {}).get('user-agent') || '', at: Date.now(), body: init.body });
+    const p = pages[url] ?? pages[url.replace(/\?.*$/, '?')]; if (typeof p === 'function') return p(url, init); if (p === undefined) return new Response('not found', { status: 404, headers: { 'content-type': 'text/html' } });
+    const [status, type, body] = Array.isArray(p) ? p : [200, /^\s*</.test(p) ? 'text/html; charset=utf-8' : 'text/plain', p]; const r = new Response(body, { status, headers: { 'content-type': type } }); Object.defineProperty(r, 'url', { value: url }); return r;
+  };
+  return { hits, urls: () => hits.map(h => h.url), end: () => { globalThis.fetch = f0; } };
+}
+
 // แต่ละการทดสอบโหลด Worker ชุดใหม่ (ตัวแปรระดับโมดูลอย่างแคชตารางที่สร้างตอนรันจะไม่ข้ามฐานข้อมูล)
 let seq = 0;
 // ลบโฟลเดอร์ชั่วคราวตอนจบโปรเซส (โมดูลบางตัว import แบบ lazy ระหว่างทดสอบจึงลบทันทีไม่ได้) · เดิมไม่ลบเลย สะสมจนดิสก์เต็ม

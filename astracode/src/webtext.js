@@ -106,11 +106,11 @@ export function htmlText(html) {
     const code = /^\u0003(\d+)\u0003$/.exec(all); if (code) { if (pre[+code[1]]) out.push('```\n' + pre[+code[1]] + '\n```'); continue; }
     let link = 0; for (const m of all.matchAll(/\u0001([^\u0002]*)\u0002?/g)) link += m[1].length;
     const t = all.replace(/[\u0001\u0002]/g, '').replace(/\s*\|\s*(?:\|\s*)+/g, ' | ').replace(/^[\s|]+|[\s|]+$/g, '').replace(/ {2,}/g, ' '); if (!t || /^[-–•·|#\s*]+$/.test(t)) continue;
-    if (link > t.length * .75 && t.length < 90 && !/^## /.test(t)) { if (out.length && out.at(-1)?.menu) out.at(-1).menu.push(t); else out.push({ menu: [t] }); continue; } // แถวที่มีแต่ลิงก์ = เมนู หรือรายการเรื่องที่เกี่ยวข้อง
+    if (link > t.replace(/^[-•·] /, '').length * .75 && t.length < 90 && !/^## /.test(t)) { if (out.length && out.at(-1)?.menu) out.at(-1).menu.push(t); else out.push({ menu: [t] }); continue; } // แถวที่มีแต่ลิงก์ = เมนู หรือรายการเรื่องที่เกี่ยวข้อง
     const n = seen.get(t) || 0; seen.set(t, n + 1); if (n && t.length < 80) continue; // ข้อความสั้นที่ซ้ำ (ปุ่ม ป้าย)
     out.push(t);
   }
-  return out.map(x => (typeof x === 'string' ? x : x.menu.length > 3 ? '' : x.menu.map(y => y).join('\n'))).filter(Boolean).join('\n').trim(); // เมนูยาวเกิน 3 ลิงก์ติดกันตัดทิ้ง
+  return out.map(x => (typeof x === 'string' ? x : x.menu.length > 3 && x.menu.filter(y => /\d/.test(y)).length < x.menu.length / 2 ? '' : x.menu.join('\n'))).filter(Boolean).join('\n').trim(); // ลิงก์ล้วนติดกันเกิน 3 แถว = เมนู ตัดทิ้ง เว้นแต่ครึ่งหนึ่งมีตัวเลข (ตารางวันหยุด รายการราคา)
 }
 const siteTail = (t, site) => { const parts = t.split(/\s+[|–—\-·:•]\s+/); if (parts.length > 1) { const last = parts.at(-1).toLowerCase(), s = String(site || '').toLowerCase(); if (parts[0].length >= 8 && (last.length <= 24 || (s && (last.includes(s) || s.includes(last))))) return t.slice(0, t.length - parts.at(-1).length).replace(/\s+[|–—\-·:•]\s*$/, '').trim(); } return t; };
 export function pageFacts(raw, url = '') {

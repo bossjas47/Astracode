@@ -35,8 +35,8 @@ async function fx(Q, o) {
 }
 // ---------- สลากกินแบ่ง: สำนักงานสลากฯ ----------
 async function lotto(Q, o) {
-  const at = dateIn(Q.text), two = n => String(n).padStart(2, '0'), y = at ? at.y || new Date(Date.now() + 7 * 36e5).getUTCFullYear() : 0, post = b => ({ ...o, method: 'POST', body: JSON.stringify(b), headers: { 'content-type': 'application/json' } });
-  const d = await postJson('https://www.glo.or.th/api/' + (at ? 'checking/getLotteryResult' : 'lottery/getLatestLottery'), at ? { date: two(at.d), month: two(at.m), year: String(y) } : {}, o), x = d?.response?.result || d?.response, p = x?.data; void post; if (!p?.first?.number?.length) return null;
+  const at = dateIn(Q.text), two = n => String(n).padStart(2, '0'), y = at ? at.y || new Date(Date.now() + 7 * 36e5).getUTCFullYear() : 0;
+  const d = await postJson('https://www.glo.or.th/api/' + (at ? 'checking/getLotteryResult' : 'lottery/getLatestLottery'), at ? { date: two(at.d), month: two(at.m), year: String(y) } : {}, o), x = d?.response?.result || d?.response, p = x?.data; if (!p?.first?.number?.length) return null;
   const v = k => (p[k]?.number || []).map(n => n.value).join(' '), row = (k, name) => (v(k) ? `${name}: ${v(k)}` : '');
   return { title: `ผลสลากกินแบ่งรัฐบาล งวดวันที่ ${thDay(Date.parse(x.date + 'T00:00:00+07:00'))}`, url: 'https://www.glo.or.th/mission/reward-payment/check-reward', content: [`งวดวันที่ ${thDay(Date.parse(x.date + 'T00:00:00+07:00'))}`, row('first', 'รางวัลที่ 1'), row('near1', 'ข้างเคียงรางวัลที่ 1'), row('last3f', 'เลขหน้า 3 ตัว'), row('last3b', 'เลขท้าย 3 ตัว'), row('last2', 'เลขท้าย 2 ตัว'), row('second', 'รางวัลที่ 2'), row('third', 'รางวัลที่ 3')].filter(Boolean).join('\n') };
 }
