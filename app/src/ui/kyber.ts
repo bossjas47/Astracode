@@ -7,6 +7,7 @@ import { Inbox } from '@/core/inbox';
 import { AUTO, effortFor, effortsOf, modelOf, type Effort, type Me, type Model, type ModelId, type Usage } from '@/core/models';
 import { openDb, wipeDb } from './db';
 import { net } from './net';
+import { onNetwork } from './online';
 import { prefs } from './prefs';
 import { session } from './session';
 
@@ -26,6 +27,7 @@ class Kyber {
 
   constructor() {
     session.subscribe(() => this.follow());
+    onNetwork(up => { for (const c of [this.s.conv, ...this.parked.keys()]) if (c?.busy) c.wake(); if (up) this.wake(); }); // สายที่ค้างอยู่ตายไปแล้วโดยไม่มีใครบอก: บอกผู้ใช้ทันที และต่อใหม่ทันทีที่เน็ตกลับมา
     AppState.addEventListener('change', a => { if (a === 'active') this.wake(); else if (a === 'background') { this.s.conv?.sleep(); this.inbox?.sleep(); } });
   }
   subscribe = (f: () => void): (() => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };

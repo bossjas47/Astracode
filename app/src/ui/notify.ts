@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { AppState, Linking, Platform } from 'react-native';
+import { Enroll } from '@/core/enroll';
 import { routeOf } from '@/core/links';
 import { L, lang } from '@/i18n';
 import { kyber } from './kyber';
@@ -25,23 +26,26 @@ const dataOf = (n: Notifications.Notification): Data => { const d = n.request.co
 Notifications.setNotificationHandler({ handleNotification: async n => { const d = dataOf(n), here = AppState.currentState === 'active' && d.kind === 'chat_done' && !!d.chat_id && kyber.snapshot().conv?.snapshot().id === +d.chat_id; if (d.kind === 'needs_you') void kyber.inbox?.refresh(); return { shouldShowBanner: !here, shouldShowList: !here, shouldPlaySound: false, shouldSetBadge: false }; } });
 
 export const notifyState = async (): Promise<boolean> => (await Notifications.getPermissionsAsync()).granted;
-let registered = '';
+const enroll = new Enroll();
 /** สร้างช่องตามภาษา แล้วลงทะเบียนเครื่องนี้กับบัญชี · ทำเฉพาะเมื่อผู้ใช้อนุญาตแล้ว */
-export async function register(force = false): Promise<void> {
+export async function register(): Promise<void> {
   if (session.state.at !== 'in' || !await notifyState()) return;
   if (Platform.OS === 'android') for (const c of CHANNELS()) await Notifications.setNotificationChannelAsync(c.id, { name: c.name, importance: c.high ? Notifications.AndroidImportance.HIGH : Notifications.AndroidImportance.DEFAULT, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE });
   await Notifications.setNotificationCategoryAsync('needs_you', [{ identifier: 'open', buttonTitle: L('Open', 'เปิดดู'), options: { opensAppToForeground: true } }, { identifier: 'deny', buttonTitle: L('Do not allow', 'ไม่อนุญาต'), options: { opensAppToForeground: true } }]); // ห้ามมีปุ่มอนุญาต: ต้องเห็นรายละเอียดก่อน
   if (Platform.OS !== 'android') return;
-  const { data } = await Notifications.getDevicePushTokenAsync(), body = { token: String(data), lang: lang(), mute: prefs.get('mute') ?? [] }, key = JSON.stringify([session.token?.slice(-8), body]);
-  if (key === registered && !force) return;
-  await kyber.api('/api/push/fcm', { body });
-  registered = key;
+  await tell(String((await Notifications.getDevicePushTokenAsync()).data));
+}
+/** บอกเซิร์ฟเวอร์ว่าเครื่องนี้ใช้โทเคนไหน · ห้ามเรียก getDevicePushTokenAsync ในนี้ (core/enroll.ts) */
+function tell(token: string): Promise<void> {
+  if (session.state.at !== 'in') return Promise.resolve();
+  const body = { token, lang: lang(), mute: prefs.get('mute') ?? [] };
+  return enroll.send(JSON.stringify([session.token?.slice(-8), body]), () => kyber.api('/api/push/fcm', { body }));
 }
 /** ปิดหรือเปิดหนึ่งชนิด: เซิร์ฟเวอร์ไม่ส่งชนิดที่ปิดไว้มาเครื่องนี้ */
 export async function mute(id: string, off: boolean): Promise<void> {
   const was = prefs.get('mute') ?? [], next = off ? [...new Set([...was, id])] : was.filter(x => x !== id);
   prefs.set('mute', next);
-  try { await register(true); } catch (e) { prefs.set('mute', was); throw e; }
+  try { await register(); } catch (e) { prefs.set('mute', was); throw e; }
 }
 export async function askNotify(): Promise<boolean> {
   const p = await Notifications.getPermissionsAsync();
@@ -84,7 +88,7 @@ export function listen(): () => void {
   let said = lang();
   const last = Notifications.getLastNotificationResponse();
   if (last) void open(last);
-  const a = Notifications.addNotificationResponseReceivedListener(r => void open(r)), b = Notifications.addPushTokenListener(() => void register(true).catch(() => {})), c = session.subscribe(() => { if (session.state.at === 'in') void register().catch(() => {}); else registered = ''; }), d = AppState.addEventListener('change', s => { if (s === 'active') void register().catch(() => {}); }), e = prefs.subscribe(() => { if (lang() !== said) { said = lang(); void register().catch(() => {}); } }); // เปิดสิทธิ์ในการตั้งค่าเครื่อง หรือเปลี่ยนภาษา: ลงทะเบียนใหม่เอง
+  const a = Notifications.addNotificationResponseReceivedListener(r => void open(r)), b = Notifications.addPushTokenListener(t => { void notifyState().then(ok => ok && t.data ? tell(String(t.data)) : undefined).catch(() => {}); }), c = session.subscribe(() => { if (session.state.at === 'in') void register().catch(() => {}); else enroll.reset(); }), d = AppState.addEventListener('change', s => { if (s === 'active') void register().catch(() => {}); }), e = prefs.subscribe(() => { if (lang() !== said) { said = lang(); void register().catch(() => {}); } }); // เปิดสิทธิ์ในการตั้งค่าเครื่อง หรือเปลี่ยนภาษา: ลงทะเบียนใหม่เอง
   void register().catch(() => {});
   return () => { a.remove(); b.remove(); c(); d.remove(); e(); };
 }

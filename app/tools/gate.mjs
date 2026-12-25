@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
 import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
-import { adb, dump, find, HOST, into, lab, launch, login, PKG, see, seen, sh, shot, sleep, tap, until, world } from './device.mjs';
+import { adb, busiest, dump, find, HOST, into, lab, launch, login, PKG, see, seen, sh, shot, sleep, tap, until, world } from './device.mjs';
 
 const [apk, dir] = process.argv.slice(2), out = into(dir), FLOWS = fileURLToPath(new URL('../maestro/', import.meta.url)), CONTROL = 'http://127.0.0.1:8444', only = new RegExp(process.env.ONLY || '.');
 const rows = [], note = (name, ok, detail = '') => { rows.push({ name, ok, detail }); console.log(ok ? '✓' : '✗', name, detail); };
@@ -74,6 +74,7 @@ still(true);
 await notices({ note, call, out, only });
 if (only.test('readable')) await readable({ note, out }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
+const storm = busiest(seen()); note('แอปไม่ยิงคำขอรัว (เส้นทางเดียวกันไม่เกิน 10 ครั้งใน 10 วินาที)', storm.n <= 10, `มากสุด ${storm.n} ครั้ง · ${storm.path}`);
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 let crash = ['emulator ปิดตัวเอง อ่าน log ไม่ได้'], device = ''; try { crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); device = sh('getprop ro.build.fingerprint').trim(); } catch { /* emulator ปิดตัวเอง: ยังต้องได้ผลของข้อที่ตรวจไปแล้ว */ } note('แอปไม่ล้ม', !crash.length, crash[0] || '');
 writeFileSync(join(out, 'gate.json'), JSON.stringify({ device, opens, parts, rows }, null, 1));

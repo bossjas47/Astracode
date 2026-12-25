@@ -2,7 +2,7 @@
 // ใช้: node upgrade.mjs <แอปเดิม.apk> <แอปใหม่.apk> <โฟลเดอร์ผล>
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adb, HOST, into, launch, login, PKG, scrollTo, see, seen, sh, shot, sleep, states, tap, until, world } from './device.mjs';
+import { adb, busiest, HOST, into, launch, login, PKG, scrollTo, see, seen, sh, shot, sleep, states, tap, until, world } from './device.mjs';
 
 const [oldApk, newApk, dir] = process.argv.slice(2), out = into(dir);
 const steps = [], step = (name, detail) => { steps.push({ name, detail }); console.log('✓', name, detail === undefined ? '' : JSON.stringify(detail)); };
@@ -46,6 +46,7 @@ await until('Android ยืนยันลิงก์กับเว็บจ�
 const live = { state: links(), return: opens('/app/return?t=x&s=y'), chat: opens('/chat') };
 if (early.return.startsWith(PKG + '/') || !live.return.startsWith(PKG + '/') || live.chat.startsWith(PKG + '/')) throw new Error('ลิงก์เปิดผิดแอป ' + JSON.stringify({ early, live }));
 step('Android ตรวจ App Links กับเว็บจริงผ่านเอง: ลิงก์กลับเข้าแอปเปิดแอปเรา หน้าอื่นไม่เปิด', { before: early, after: live });
+{ const storm = busiest(seen()); if (storm.n > 10) throw new Error(`แอปยิงคำขอรัว ${storm.n} ครั้งใน 10 วินาที: ${storm.path}`); }
 writeFileSync(join(out, 'upgrade.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), webview: (sh('dumpsys webviewupdate').match(/Current WebView package.*/) || [''])[0], steps }, null, 1));
 const md = ['### ติดตั้งทับแอปเดิม และล็อกอินผ่านเบราว์เซอร์', '', ...steps.map((s, i) => `${i + 1}. ${s.name}${s.detail === undefined ? '' : ' · `' + JSON.stringify(s.detail) + '`'}`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(0);

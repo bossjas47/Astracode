@@ -70,7 +70,7 @@ export type Deps = {
   waits?: Partial<Waits>;
 };
 type Waits = { /** ไม่มีข้อมูลเลยนานเท่านี้ = สายหลุด (เซิร์ฟเวอร์ส่ง ping ทุก 15 วินาที) */ silent: number; retry: number[]; stop: number; poll: number; first: number };
-const WAITS: Waits = { silent: 40e3, retry: [600, 1500, 3000, 6000, 10e3, 15e3], stop: 4000, poll: 3000, first: 60e3 };
+const WAITS: Waits = { silent: 33e3, retry: [600, 1500, 3000, 6000, 10e3, 15e3], stop: 4000, poll: 3000, first: 60e3 };
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); r(); } signal?.addEventListener('abort', done); });
 let serial = 0;

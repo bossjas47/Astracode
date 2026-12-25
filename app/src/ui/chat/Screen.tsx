@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Conversation, Message } from '@/core/chat';
+import { Follow } from '@/core/follow';
 import { leftOf } from '@/core/models';
 import { rowsOf, workOf, type ListRow } from '@/core/rows';
 import { now as doingNow } from '@/core/steps';
@@ -38,7 +39,7 @@ const HELLO = () => [L('Ask anything', 'ถามอะไรก็ได้'), 
 export function ChatScreen({ conv }: { conv: Conversation }) {
   const s = useSyncExternalStore(conv.subscribe, conv.snapshot), { c } = useTheme(), inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), { me } = useKyber(), inbox = useInbox();
   useLang(); usePref('model'); usePref('effort');
-  const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), rate = useStreamRate(conv.pacer), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), [hello] = useState(() => Math.floor(Math.random() * 3));
+  const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), tail = useMemo(() => new Follow(), [conv]), rate = useStreamRate(conv.pacer, tail), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), calmAt = useRef(0), [hello] = useState(() => Math.floor(Math.random() * 3));
   const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open), [s.messages, busy, open]), empty = !s.messages.length && !s.loading;
   const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), lift = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) / 2 }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
   const act = useMemo(() => ({ onEdit: (m: Message) => { if (conv.snapshot().phase === 'idle') editSheet(m, conv); }, onType: () => box.current?.focus(), onMore: (key: string) => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; }) }), [conv]);
@@ -46,7 +47,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const last = s.messages.at(-1), live = last?.streaming ? last : null;
   // ส่งแล้วต้องเห็นคำถามของตัวเองและคำตอบที่กำลังมา · รายการวัดความสูงของแถวใหม่ ปุ่มล่าง และคีย์บอร์ดไม่พร้อมกัน เลื่อนครั้งเดียวจึงค้างครึ่งทางและฟองทับบรรทัดสถานะ
   const toEnd = useCallback(() => { const go = () => list.current?.scrollToEnd({ animated: false }), a = requestAnimationFrame(go), t = [40, 110, 240].map(ms => setTimeout(go, ms)); return () => { cancelAnimationFrame(a); t.forEach(clearTimeout); }; }, []);
-  useEffect(() => { if (!busy) return; rate.start(); setAway(false); return toEnd(); }, [busy]);
+  useEffect(() => { if (!busy) { calmAt.current = Date.now(); return; } rate.start(); tail.end(); setAway(false); return toEnd(); }, [busy]);
   useEffect(() => { if (busy && !away) return toEnd(); }, [allH]);
   useEffect(() => receive(() => box.current), []);
   useEffect(() => { void leftover().then(got => { if (got.length) void box.current?.attach(async () => got); }); }, []);
@@ -54,7 +55,8 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const began = useRef(0);
   useEffect(() => { if (busy) { began.current = Date.now(); return; } if (began.current && Date.now() - began.current > 15e3) void offer(); began.current = 0; }, [busy]); // คำตอบแรกที่นาน: ตอนนี้ผู้ใช้เข้าใจแล้วว่าแจ้งเตือนมีไว้ทำอะไร
   useEffect(() => { if (s.id) void clearFor(s.id); }, [s.id, s.messages.length]);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { rate.scroll.onScroll(e); const n = e.nativeEvent, far = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y > 320; if (far !== away) setAway(far); };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { const n = e.nativeEvent, far = tail.scroll(n.contentSize.height, n.layoutMeasurement.height, n.contentOffset.y); rate.scroll.onScroll(e); if (far !== away) setAway(far); };
+  const onGrow = (_: number, h: number) => { if (tail.grew(h) && (busy || Date.now() - calmAt.current < 1500)) list.current?.scrollToEnd({ animated: false }); }; // ข้อความมาก้อนใหญ่ (ต่อสายใหม่) หรือแถวใต้คำตอบเพิ่งขึ้น: ตามไปท้ายเอง
   const wide = Math.min(760, width - inset.left - inset.right), low = height < 520, top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
   return (
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
@@ -66,7 +68,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
           <Press onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
         </Animated.View>
       ) : (
-        <FlashList key={conv.uid} ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
+        <FlashList key={conv.uid} ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} onScrollBeginDrag={() => { tail.drag(); rate.scroll.onScrollBeginDrag(); }} onContentSizeChange={onGrow} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
           onStartReached={() => void conv.loadOlder()} onStartReachedThreshold={0.4} testID="messages"
           ListHeaderComponent={<View style={{ paddingTop: top + 60, paddingHorizontal: 18 }}>{!!s.title && !s.older && <Txt kind="title" accessibilityRole="header">{s.title}</Txt>}{s.offline && <Txt kind="small" tone="muted">{L('Offline. This is the copy on your phone.', 'ไม่มีเน็ต นี่คือฉบับที่เก็บในเครื่อง')}</Txt>}</View>}
           ListFooterComponent={<><View style={{ height: allH + bottom + 18 }} /><Animated.View style={room} /></>} />
@@ -80,7 +82,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
       </View>
 
       <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom, width: wide, left: (width - wide) / 2 }, dock]}>
-        {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
+        {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { tail.end(); setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
         {inbox.items[0] && !busy && <Press onPress={() => router.push('/jobs')} testID="waiting" label={L(`${inbox.count} waiting for your answer`, `รอคำตอบจากคุณ ${inbox.count} เรื่อง`)} style={[st.pill, { backgroundColor: c.solid, borderColor: c.accent }]}><Icon name="hand" size={17} color={c.accentText} /><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{L(`${inbox.items[0].from} asks: ${inbox.items[0].action}`, `${inbox.items[0].from} ขอ: ${inbox.items[0].action}`)}</Txt>{inbox.count > 1 && <Txt kind="small" tone="muted">+{inbox.count - 1}</Txt>}<Icon name="right" size={15} color={c.muted} /></Press>}
         <TasksLine tasks={s.tasks} />
         {busy && <View style={st.working} accessible accessibilityLiveRegion="polite" accessibilityLabel={s.phase === 'reconnecting' ? L('Connecting again', 'กำลังต่อใหม่') : L('The AI is working', 'AI กำลังทำงาน')}><Pet size={42} mood={live && !doing && live.content ? 'work' : 'think'} /><Strip effort={kyber.effort()} /><Txt kind="small" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{s.phase === 'reconnecting' ? L('Connection dropped, connecting again…', 'สายหลุด กำลังต่อใหม่…') : doing || (live?.content ? L('Writing…', 'กำลังเขียน…') : L('Reading your question…', 'กำลังอ่านคำถาม…'))}</Txt></View>}

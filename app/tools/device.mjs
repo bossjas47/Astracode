@@ -18,6 +18,12 @@ export function inked(top = 0.13) {
   return 1 - Math.max(...count.values()) / n;
 }
 export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+/** เส้นทางที่แอปเรียกถี่ที่สุดในช่วง 10 วินาทีใด ๆ · บั๊กที่วนยิงเซิร์ฟเวอร์ไม่ทำให้หน้าจอผิด ต้องนับเอง */
+export function busiest(rows, span = 10e3) {
+  const by = new Map(); for (const r of rows) if (r.from === 'app') { const k = r.method + ' ' + r.path.replace(/\d+/g, '#'); if (!by.has(k)) by.set(k, []); by.get(k).push(r.at); }
+  let best = { n: 0, path: '' }; for (const [path, t] of by) for (let i = 0, j = 0; i < t.length; i++) { while (t[i] - t[j] > span) j++; if (i - j + 1 > best.n) best = { n: i - j + 1, path }; }
+  return best;
+}
 export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } try { shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); } catch (e) { console.log('เก็บหลักฐานไม่ได้ (emulator อาจปิดไปแล้ว)', String(e.message).split('\n')[0]); } throw new Error('รอนานเกินไป: ' + what); }
 /** บรรทัดที่ build ทดสอบพิมพ์ไว้ · ไม่มีโทเคน อีเมล หรือข้อความของใคร */
 export const lab = at => adb('logcat', '-d', '-v', 'epoch', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => ({ time: +l.trim().split(/\s+/)[0] * 1000, ...JSON.parse(l.slice(l.indexOf('KYBER_LAB ') + 10).replace(/^[^{]*/, '').replace(/'\s*$/, '')) })).filter(x => x.at === at);
