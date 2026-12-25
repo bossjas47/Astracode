@@ -8,9 +8,10 @@ C={'Dm':(38,[62,65,69,72],[50,57,62,65]),'Bb':(34,[62,65,69,74],[46,53,58,62]),'
 # feel of each scene: k kick (0 none, 1 half, 2 four on the floor, 3 half time), s clap, h hats 0-3, b bass (0 none 1 long 2 off-beat 3 driving), a arp 0-2, e keys 0-2, t shaker, fc brightness
 F={'hook':dict(k=1,s=0,h=1,b=1,a=1,e=0,t=1,fc=900),'page':dict(k=2,s=0,h=1,b=2,a=0,e=0,t=1,fc=900),'setup':dict(k=2,s=0,h=1,b=2,a=0,e=1,t=1,fc=950),'ask1':dict(k=2,s=1,h=1,b=2,a=0,e=1,t=1,fc=1000),'brief':dict(k=2,s=1,h=2,b=2,a=1,e=1,t=1,fc=1100),
  'lapse1':dict(k=2,s=1,h=2,b=3,a=2,e=0,t=1,fc=1150),'first':dict(k=0,s=0,h=0,b=1,a=0,e=0,t=0,fc=520),'ask2':dict(k=0,s=0,h=1,b=1,a=0,e=0,t=1,fc=620),'lapse2':dict(k=2,s=1,h=2,b=3,a=2,e=0,t=1,fc=1000),'ask3':dict(k=0,s=0,h=1,b=1,a=0,e=0,t=1,fc=560),'lapse3':dict(k=2,s=1,h=2,b=3,a=2,e=0,t=1,fc=900),'ask4':dict(k=0,s=0,h=1,b=1,a=0,e=0,t=1,fc=600),'lapse4':dict(k=2,s=0,h=2,b=3,a=2,e=0,t=1,fc=1000),
+ 'fix5':dict(k=2,s=1,h=2,b=3,a=1,e=0,t=1,fc=950),'fix6':dict(k=2,s=1,h=2,b=3,a=2,e=0,t=1,fc=1150),'fix7':dict(k=2,s=1,h=3,b=3,a=2,e=0,t=1,fc=1400),
  'reveal':dict(k=2,s=1,h=3,b=3,a=1,e=2,t=1,fc=1700),'tap':dict(k=2,s=1,h=2,b=2,a=1,e=2,t=1,fc=1400),'route':dict(k=2,s=1,h=3,b=3,a=1,e=2,t=1,fc=1450),'ride':dict(k=2,s=1,h=3,b=3,a=2,e=2,t=1,fc=1550),
  'night':dict(k=3,s=2,h=1,b=1,a=0,e=0,t=1,fc=700),'nums':dict(k=2,s=1,h=2,b=2,a=0,e=1,t=1,fc=1200),'end':dict(k=0,s=0,h=0,b=0,a=0,e=0,t=0,fc=1000)}
-P={'hook':['Dm','Bb','F','C'],'page':['Dm','Bb','C'],'first':['Gm','Bb'],'ask2':['Gm','Am'],'lapse2':['Dm','Bb','F','C'],'ask3':['Gm','Bb'],'lapse3':['Dm','Bb','Gm','Am'],'ask4':['Gm','Am'],'lapse4':['Bb','C','Dm','C'],'reveal':['Bb','F','C','Dm'],'tap':['Bb','F','C','Dm'],'route':['Bb','C','Am','Dm'],'ride':['Bb','C','Am','Dm'],'night':['Dm','Bb','F','Am'],'nums':['Bb','C','Dm','F'],'end':['Bb','C','F','F']}
+P={'hook':['Dm','Bb','F','C'],'page':['Dm','Bb','C'],'first':['Gm','Bb'],'ask2':['Gm','Am'],'lapse2':['Dm','Bb','F','C'],'ask3':['Gm','Bb'],'lapse3':['Dm','Bb','Gm','Am'],'ask4':['Gm','Am'],'lapse4':['Bb','C','Dm','C'],'fix5':['Dm','Bb'],'fix6':['Gm','Bb'],'fix7':['C','C'],'reveal':['Bb','F','C','Dm'],'tap':['Bb','F','C','Dm'],'route':['Bb','C','Am','Dm'],'ride':['Bb','C','Am','Dm'],'night':['Dm','Bb','F','Am'],'nums':['Bb','C','Dm','F'],'end':['Bb','C','F','F']}
 pan4=(-.35,.2,-.1,.35); arpi={}
 for s in CUT:
     o0,n=at[s['id']]; q=F.get(s['id'],F['brief']); pr=P.get(s['id'],['Dm','Bb','F','C']); per=2 if n<=6 or s['id'] in('end',) else 4 if n>=16 else 2; step=0
@@ -62,7 +63,8 @@ S('hook',[(0,74,.34),(1.5,77,.32),(2.5,81,.32),(4,79,.3),(5.5,76,.3)],'bell',bel
 S('lapse1',[(k*4+a,z,.34) for k in range(5) for a,z in((0,69),(1.5,72),(2.5,74),(3.5,77 if k%2 else 72))],'mar',mar)
 S('ask2',[(0,70,.34),(1.5,69,.3),(3,65,.32),(4.5,64,.3)],'mar',mar); S('first',[(0,74,.3),(2,70,.28)],'bell',bell); S('ask3',[(0,74,.32),(1.5,70,.3),(3,69,.3),(4.5,65,.3)],'mar',mar); S('lapse2',[(0,72,.32),(1.5,74,.3),(2.5,77,.32),(4,76,.32),(5.5,74,.3),(6.5,72,.3)],'mar',mar)
 S('lapse3',[(k*4+a,z,.32) for k in range(3) for a,z in((0,65),(1.5,69),(2.5,70 if k%2 else 72),(3.5,69))],'mar',mar); S('ask4',[(0,70,.34),(1,72,.3),(2,74,.32),(3.5,72,.3)],'mar',mar)
-LAST=next(k for k in ('lapse4','lapse3','lapse2') if k in at)
+S('fix5',[(0,69,.32),(1.5,72,.3),(2,74,.34),(3.5,77,.3)],'mar',mar); S('fix6',[(0,70,.32),(1.5,74,.3),(2,77,.34),(3.5,79,.3)],'mar',mar); S('fix7',[(0,72,.32),(1.5,76,.3),(2,79,.34),(3,84,.3)],'mar',mar)
+LAST=next(k for k in ('fix7','lapse4','lapse3','lapse2') if k in at)
 if LAST in at:
     o,n=at[LAST]; k=0; t=max(0,n-6)
     while t<n-.01: m.put('snap',snap(.16+.3*(t-(n-6))/6),o+t,1,.0,.002); t+=.5 if t<n-4 else .25 if t<n-1.5 else .125

@@ -1,0 +1,11 @@
+// node ui3.mjs <port> <w> <h> <outprefix> : walk the real controls of the third version, one picture a step
+import { createRequire } from 'node:module'; const { chromium } = createRequire('/home/user/Astracode/astracode/')('playwright');
+const [port, w, h, out] = process.argv.slice(2), touch = +w < 700, b = await chromium.launch({ headless: false, channel: 'chromium', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl'] });
+const c = await b.newContext({ viewport: { width: +w, height: +h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1, locale: 'th-TH', timezoneId: 'Asia/Bangkok' }), p = await c.newPage(); p.setDefaultTimeout(9000);
+const errs = []; p.on('pageerror', e => errs.push('PAGE ' + e.message.slice(0, 200))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 240)); });
+await p.goto(`http://127.0.0.1:${port}/?t=960&still=1`); await p.waitForFunction(() => window.atlasMetrics?.ready, null, { timeout: 40000 }).catch(() => errs.push('not ready')); await p.waitForTimeout(1200);
+const shot = async n => p.screenshot({ path: `${out}-${n}.jpg`, type: 'jpeg', quality: 88 }), go = l => touch ? l.tap() : l.click();
+await shot('0open'); const t = async (n, f) => { try { await f(); await p.waitForTimeout(900); await shot(n); } catch (e) { errs.push(n + ': ' + String(e.message).split('\n')[0].slice(0, 160)); } };
+await t('1picker', async () => { await go(p.locator('#destination-link')); }); await t('2typed', async () => { await p.fill('#destination', 'ทองหล่อ'); }); await t('3route', async () => { await go(p.locator('#destination-options [data-index]').first()); });
+await t('4station', async () => { await go(p.locator('.map-label[data-station="suk:CEN"]')); }); await t('5ride', async () => { await go(p.locator('#ride')); await p.waitForTimeout(3500); }); await t('6night', async () => { await go(p.locator('#stop-ride')); await p.evaluate(() => { const i = document.querySelector('#time'); i.value = 1210; i.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(1500); });
+console.log(JSON.stringify(await p.evaluate(() => window.atlasMetrics)), errs.length ? errs.slice(0, 6).join('\n') : 'no errors'); await b.close();
