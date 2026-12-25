@@ -83,7 +83,7 @@ function inline(s) { // s escape แล้ว
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `\u0004${maths.push([1, m]) - 1}\u0004`)
     .replace(/(^|[^$\\])\$([^$\s\n][^$\n]*?[^$\s\n]|[^$\s\n\d])\$/g, (all, pre, m) => `${pre}\u0004${maths.push([0, m]) - 1}\u0004`);
   s = s.replace(/!\[([^\]]*)\]\(((?:\/api\/img\/[\w/.-]+)|(?:data:image\/(?:png|jpeg|webp);base64,[\w+/=]+))\)/g, '<figure class="genfig"><img class="gen" src="$2" alt="$1" loading="lazy"><button type="button" class="img-dl" aria-label="ดาวน์โหลดรูป" title="ดาวน์โหลดรูป">' + ic('download') + '</button></figure>'); // รูปที่ AI สร้าง + ปุ่มดาวน์โหลด (เฉพาะจากเว็บเรา)
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>')
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   s = s.replace(/\u0004(\d+)\u0004/g, (_, i) => { const [blk, m] = maths[i]; return `<span class="${blk ? 'math-b' : 'math-i'}" data-tex="${m}">${m}</span>`; });
@@ -159,6 +159,7 @@ function md(s) {
     const file = info.match(/\bfile=(\S+)/)?.[1]; // AI ทำเป็นไฟล์ให้ดาวน์โหลด: ```csv file=data.csv
     const raw = nl >= 0 ? part.slice(nl + 1) : part;
     if (/^follow-?ups?$/i.test(lang) && !file) return ''; // ปุ่มถามต่อ: หน้าแชตทำปุ่มเอง
+    if (lang && !file && !raw.trim() && i < parts.length - 1) return ''; // บล็อกที่ปิดแล้วแต่ไม่มีโค้ด (โมเดลเปิดบล็อก artifact แล้วเปลี่ยนไปเรียกเครื่องมือ): ไม่วาดกล่องเปล่า
     if (/^chart$/i.test(lang) && !file) { const h = chartHTML(raw); if (h) return h; if (i === parts.length - 1 && !(parts.length % 2)) return `<div class="chart ch-wait muted">${ic('pie', 'sm')} กำลังวาดกราฟ…</div>`; }
     if (/^mermaid$/i.test(lang) && !file) return `<div class="mermaid-box"><div class="mermaid">${esc(raw.trim())}</div></div>`;
     const body = /^(json|csv|txt|text|md|markdown)$/i.test(lang) || file ? esc(raw) : hlCode(raw, lang);

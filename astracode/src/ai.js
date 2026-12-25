@@ -649,18 +649,20 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
     if (!res.ok) throw upErr(res.status, await res.text());
-    let usage = null, inThink = false, tagBuf = '';
+    let usage = null, inThink = false, tagBuf = '', said = false; // said = มีข้อความจริงออกไปแล้ว
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
       const out = [];
       for (;;) {
-        const tags = inThink ? CLOSE_T : OPEN_T;
+        const tags = inThink ? CLOSE_T : said ? OPEN_T : [...OPEN_T, ...CLOSE_T]; // ต้นคำตอบมีแต่ </think> (ต้นทางแยกความคิดออกแล้วแต่ลืมแท็กปิด): ทิ้งแท็ก
         let hit = -1, hitTag = '';
         for (const tg of tags) { const idx = tagBuf.indexOf(tg); if (idx >= 0 && (hit < 0 || idx < hit)) { hit = idx; hitTag = tg; } }
         if (hit >= 0) {
-          const pre = tagBuf.slice(0, hit);
+          const pre = tagBuf.slice(0, hit), stray = !inThink && CLOSE_T.includes(hitTag);
+          if (!inThink && pre.trim()) said = true;
+          if (stray && said) { out.push({ t: pre + hitTag }); tagBuf = tagBuf.slice(hit + hitTag.length); continue; }
           if (pre) out.push(inThink ? { th: pre } : { t: pre });
-          tagBuf = tagBuf.slice(hit + hitTag.length);
+          tagBuf = tagBuf.slice(hit + hitTag.length); if (stray) continue;
           inThink = !inThink;
           continue;
         }
@@ -671,7 +673,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
           // เก็บส่วนท้ายที่อาจเป็นครึ่งหนึ่งของแท็ก <think> / </think> ไว้รอรอบหน้า
           const keep = Math.max(...tags.map(tg => { for (let k = tg.length - 1; k > 0; k--) if (tagBuf.endsWith(tg.slice(0, k))) return k; return 0; }));
           const emit = tagBuf.slice(0, tagBuf.length - keep);
-          if (emit) out.push(inThink ? { th: emit } : { t: emit });
+          if (emit) { out.push(inThink ? { th: emit } : { t: emit }); if (!inThink && emit.trim()) said = true; }
           tagBuf = tagBuf.slice(tagBuf.length - keep);
         }
         break;
@@ -1236,7 +1238,7 @@ export async function runStream(stub, from, run) {
 }
 // ตอบแชต: เรียกโมเดล ส่ง event ผ่าน send บันทึกข้อความ/ค่าใช้จ่าย แล้วปลดล็อก (st.gone = ผู้ใช้กดหยุดเอง)
 // ข้อความที่ระบบพิมพ์แทนเมื่อโมเดลไม่ได้เขียนคำตอบ (OpenDex นับว่างานล้ม ไม่ใช่ผลงาน)
-export const NO_ROOM = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง', NO_ANSWER = '_AI ใช้เครื่องมือครบรอบแล้วแต่ยังไม่ได้เขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล_';
+export const NO_ROOM = 'โมเดลคิดจนเต็มความยาวสูงสุดก่อนจะตอบ ลองลดระดับความคิด หรือแบ่งคำถามให้เล็กลง', NO_ANSWER = 'AI หยุดก่อนเขียนคำตอบ พิมพ์ "ทำต่อ" เพื่อให้ทำต่อ หรือลองเปลี่ยนโมเดล', CUT_BY_FILTER = 'ตัวกรองของโมเดลหยุดคำตอบนี้กลางทาง ลองส่งใหม่หรือเปลี่ยนโมเดล';
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
   if (J.bg) send = watchRun(env, J, send, st);
@@ -1424,6 +1426,13 @@ export async function runChat(env, J, send, st) {
   let stuckN = 0; // จำนวนครั้งที่โมเดลพิมพ์คำเดิมวนไม่หยุดแล้วเราตัดให้ตอบใหม่
   let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
   let credLeft; // เครดิตแพ็ก / เครดิต Claude ที่เหลือตอนเริ่มตอบ (บาทต้นทุน)
+  let failed = false; const early = { cost: 0, in: 0, out: 0, read: 0 }; // early = รอบที่โมเดลตัวแรกทำไว้ก่อนส่งต่อให้ตัวสำรอง (คิดเงินแล้ว)
+  const bill = async () => { // คิดเงินรอบที่ model ตัวปัจจุบันทำ
+    const c = await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs, ref: J.ref });
+    if (J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
+    if (J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
+    return c || 0;
+  };
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
@@ -1462,7 +1471,7 @@ export async function runChat(env, J, send, st) {
       const ac = new AbortController(); let stalled = 0, wd; st.abort = () => ac.abort(); // ปุ่มหยุด: ตัดการเชื่อมต่อกับโมเดลทันที (เดิมรอจนโมเดลส่งข้อความถัดไป)
       const arm = ms => { clearTimeout(wd); wd = setTimeout(() => { stalled = ms; ac.abort(); }, ms); };
       const firstMs = firstWait(model, effort), idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
-      arm(firstMs); let stopR = '', rawT = ''; const t0 = Date.now();
+      arm(firstMs); let stopR = '', rawT = ''; roundStop = ''; const t0 = Date.now();
       try {
         slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
         const effective = studio && dexSettings(model, studio);
@@ -1496,14 +1505,15 @@ export async function runChat(env, J, send, st) {
           again = true; if (ru) await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} round ${round + 1} · ${rawT || stopR || 'nothing'}`.slice(0, 300)).catch(() => {}); attempt--; continue;
         }
         if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
-        if (!out.trim() && !think && !tcs.size && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
-        if (!out.trim() && !think && !tcs.size && !st.gone && ru) { await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; } // เราออกเอง ลูกค้าไม่เสีย
-        if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
+        const declined = stopR === 'content_filter' && !part.trim() && !tcs.size, blank = declined || !out.trim() && !think && !tcs.size; // declined = ตัวกรองของโมเดลไม่รับรอบนี้ (รอบไหนของงานก็โดนได้ แม้รอบก่อนทำไปแล้ว)
+        if (blank && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} ${round ? `round ${round + 1} ` : ''}gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
+        if (blank && !st.gone && ru) { await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; } // เราออกเอง ลูกค้าไม่เสีย
+        if (blank && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
       } catch (e0) {
         clearTimeout(wd);
         const e = stalled ? new Error(`โมเดลไม่ตอบภายใน ${Math.round(stalled / 1000)} วินาที`) : e0;
-        if (stalled && !out.trim() && !think && !tcs.size) await logUsage(env, u.id, model, lostUsage(histTokens(msgs) + estTokens(system)), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดค่า input เราแล้ว
+        if (stalled && !part.trim() && !partTh && !tcs.size) await logUsage(env, u.id, model, lostUsage(histTokens(msgs) + estTokens(system)), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดค่า input เราแล้ว
         // ผู้ให้บริการไม่รับ tools (400/422 ที่พูดถึง tool/function): ปิด tools แบบ native ของคำตอบนี้แล้วลองใหม่แบบเดิมทันที ไม่นับเป็นโมเดลล่ม
         if (studio?.draft) { await send({ error: 'Draft inference failed' }); break; }
         if (useTools && toolsSent && !stalled && !out.trim() && !think && !tcs.size && /\b4(00|04|22)\b/.test(e.message) && /tool|function/i.test(e.message)) { useTools = false; console.log('tools off for', model.name, e.message.slice(0, 120)); attempt--; continue; }
@@ -1513,21 +1523,22 @@ export async function runChat(env, J, send, st) {
         const busy = !stalled && /\b(429|529)\b|rate.?limit|overloaded|temporarily unavailable/i.test(e.message);
         const broke = !stalled && /\b402\b|insufficient[_ ]?(credit|balance|funds|quota)|exceeded your current quota/i.test(e.message); // เครดิตบัญชีผู้ให้บริการหมด
         if (st.gone) break; // ผู้ใช้กดหยุด: ไม่ต้องลอง/แจ้ง error
-        if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !out.trim() && !think && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
+        if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !part.trim() && !partTh && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
-        const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
-        if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
-        await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
+        const fb = !part.trim() && (!partTh || refused) && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
+        if (fb && usage) { const c = await bill(); early.cost += c; early.in += usage.fresh + usage.read + usage.write; early.out += usage.out; early.read += usage.read; if (walletBal != null) walletBal = Math.max(0, walletBal - c); usage = null; } // เปลี่ยนตัวกลางงาน: รอบที่ตัวเดิมทำไปแล้วคิดราคาของตัวเดิม
+        if (fb) { partTh = ''; sigs = []; await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
+        await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') && !refused ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
           : broke && !await canReroute(env) ? ((await dryModels(env)).get(model.id) === 'part' ? `${model.name} ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่` // เงินเหลือเศษ: คำขอเล็กยังผ่าน
             : `AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองใหม่ได้ในอีกสักพัก`) // ทุกโมเดลใช้เงินก้อนเดียวกัน: อย่าชวนให้สลับไปหาตัวที่หยุดเหมือนกัน · usage = รอบก่อนหน้าตอบไปแล้วและคิดตามจริง
           : broke ? `${model.name} ใช้ไม่ได้ชั่วคราว (ระบบผู้ให้บริการขัดข้อง) แจ้งแอดมินแล้ว · เลือกโมเดลอื่น หรือกด "สลับเป็น Auto" ได้เลย ไม่เสียลิมิต`
           : busy ? 'ตอนนี้มีคนใช้โมเดลนี้เยอะ ลองใหม่อีกครั้งในไม่กี่วินาที หรือเลือกโมเดลอื่น' : 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง' });
-        break;
+        failed = true; break;
       }
     }
-    if (!ru && st.gone && usage && (part || partTh)) ru = { fresh: fit.used, read: 0, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'gone' }; // กดหยุดกลางรอบที่ 2 ขึ้นไป: ผู้ให้บริการคิดเงินรอบนี้แล้วแต่ไม่ส่ง usage → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)
+    if (!ru && st.gone && (usage || early.in) && (part || partTh)) ru = { fresh: fit.used, read: 0, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'gone' }; // กดหยุดกลางรอบที่ 2 ขึ้นไป: ผู้ให้บริการคิดเงินรอบนี้แล้วแต่ไม่ส่ง usage → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)
     if (stuck >= 0) { // พิมพ์คำเดิมวนไม่หยุด: เอาส่วนที่ซ้ำออกจากคำตอบและจากจอ (เดิมปล่อยจนเต็มเพดานความยาว)
       ru ||= { fresh: 0, read: fit.used, write: 0, out: Math.ceil((part.length + partTh.length) / 2), flag: 'est' }; // ปิดสายกลางทาง ผู้ให้บริการไม่ส่งยอดมา · คิด input เป็นราคาแคช เพราะเป็นความผิดของโมเดล ไม่ใช่ของลูกค้า
       const good = trimTail(out, part.length - (stuck >= STUCK_KEEP || stuckN >= 2 ? stuck : 0), out0, '\u2063\u2063'), cut = out.length - good.length;
@@ -1541,6 +1552,8 @@ export async function runChat(env, J, send, st) {
       usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
     }
+    if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
+    if (roundStop === 'content_filter' && part.trim() && !tcs.size && !st.gone && !studio) { const t = '\n\n' + (/[\u0e00-\u0e7f]/.test(lastAsk) ? CUT_BY_FILTER : 'The model\'s filter stopped this answer half way. Send it again or change the model.'); out += t; await send({ t }); break; } // เขียนไปแล้วบางส่วนแล้วตัวกรองตัดจบ: บอกตรง ๆ ไม่ปล่อยให้คำตอบขาดกลางทาง
     if (stuck >= 0 && !st.gone) {
       await event(env, 'stuck', model.id, JSON.stringify({ n: stuckN, kept: part.length, code: !!pid })).catch(() => {});
       if (stuckN++ < 2) { // เขียนดีมายาวแล้ว = ให้เขียนต่อ · เพิ่งเริ่ม = ส่งคำขอเดิมอีกครั้ง
@@ -1556,6 +1569,7 @@ export async function runChat(env, J, send, st) {
       break;
     }
     if (toolCalls.length && !st.gone && round >= roundCap && (pid || J.bg)) roundsOut = true;
+    if (toolCalls.length && /^[\s.…]*[.…][\s.…]*$/.test(part) && out.endsWith(part)) { out = out.slice(0, -part.length); await send({ cut: part.length }); part = ''; } // บางโมเดลพิมพ์แค่ "..." คั่นก่อนเรียกเครื่องมือ
     if (toolCalls.length && !st.gone && round <= roundCap) { // รอบสุดท้าย (= roundCap): ไม่รันเครื่องมือ ตอบกลับว่าครบรอบ ให้โมเดลสรุปเป็นข้อความ
       holdPics();
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}), ...(sigs.length === 1 && partTh.length <= 60000 ? { reasoning_content: partTh, reasoning_signature: sigs[0], reasoning_by: model.api_model } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด) · Claude: ต้องมีลายเซ็นด้วย ไม่งั้นความคิดถูกตัดทิ้ง แล้วโมเดลเล็กมักจบด้วยคำตอบว่างหลังเครื่องมือ
@@ -1723,12 +1737,12 @@ export async function runChat(env, J, send, st) {
     holdPics(); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
   }
-  if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = NO_ANSWER; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
-  if (!usage && !rhRedirect && (st.gone || out || think)) { // rhRedirect = ข้อความแนะนำโมเดล Uncen ที่ระบบตอบเอง ไม่คิดเงิน // กดหยุดหรือ upstream ไม่ส่ง usage จริง → ประมาณจากจำนวนตัวอักษร ÷ 2
+  if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = J.bg || studio || /[\u0e00-\u0e7f]/.test(lastAsk) ? NO_ANSWER : 'The AI stopped before writing an answer. Type "continue" to go on, or change the model.'; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
+  if (!usage && !early.in && !rhRedirect && (st.gone || out || think)) { // rhRedirect = ข้อความแนะนำโมเดล Uncen ที่ระบบตอบเอง ไม่คิดเงิน // กดหยุดหรือ upstream ไม่ส่ง usage จริง → ประมาณจากจำนวนตัวอักษร ÷ 2
     const chars = hist.reduce((a, x) => a + String(x.content || '').length, system.length);
     usage = { fresh: Math.ceil(chars / 2), read: 0, write: 0, out: Math.ceil((out.length + think.length) / 2), flag: st.gone ? 'gone' : 'est' };
   }
-  const tok = usage && { in: usage.fresh + usage.read + usage.write, out: usage.out, cr: usage.read || 0 };
+  const tok = (usage || early.in) && { in: early.in + (usage ? usage.fresh + usage.read + usage.write : 0), out: early.out + (usage?.out || 0), cr: early.read + (usage?.read || 0) };
   let mid = null;
   if ((out || think) && cid) mid = (await env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources,tin,tout,tcr,tcw,tctx,work,work_log) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id')
     .bind(cid, 'assistant', out, model.id, Date.now(), think.replace(/\u0001/g, '').trim() ? think : null, sources.length ? JSON.stringify(sources.map(({ title, url }) => ({ title, url }))) : null, tok?.in ?? null, tok?.out ?? null, usage && !usage.flag ? usage.read : null, usage && !usage.flag ? usage.write : null, lastCtx || null, steps.save(), steps.log()).first())?.id ?? null;
@@ -1737,9 +1751,7 @@ export async function runChat(env, J, send, st) {
     const rv = await sideCall(planner, [{ role: 'user', content: 'Task:\n' + String(lastText).slice(0, 8000) + '\n\nAnswer to review:\n' + out.replace(/\u2063/g, '').slice(-30000) }], SMART_REVIEW_SYS, 900, false);
     if (rv && !/^\s*OK\b/i.test(rv)) { const add = '\n\n---\n**🔍 ' + planner.name + ' ตรวจแล้ว:**\n' + rv; out += add; await send({ t: add }); }
   }
-  const charged = usage ? await logUsage(env, u.id, model, usage, { wallet: overflow, plan, units: overflow !== 'wallet' && !(J.free && isFreeModel(plan, model.id) && usage.fresh + usage.read + usage.write < FREE_CTX) && !(J.cc && isClaudeEco(model)) && !(J.mc && model.id === m.id), ms: Date.now() - tStart, ttft, src: 'chat', prep: prepMs, ref: J.ref }) : 0;
-  if (usage && J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
-  if (usage && J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
+  const charged = early.cost + (usage ? await bill() : 0);
   const applied = live && !J.bg && mid && touched.size ? [...touched] : null; if (applied) await env.DB.prepare('UPDATE messages SET applied=? WHERE id=?').bind(JSON.stringify(applied), mid).run(); // เขียนลงโปรเจกต์แล้ว: หน้าเว็บไม่ต้องใช้ซ้ำ
   await unlimit(env, lock);
   st.fin = { out, part: lastPart, more: roundsOut, files: [...touched], cost: charged + smartCost, mid }; // bg.js เก็บเป็นผลของงาน

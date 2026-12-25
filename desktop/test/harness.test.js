@@ -337,6 +337,14 @@ test('project map: tree, scripts, deps and the checks to run; nothing for the ho
   assert.deepEqual((await projectMap(npmNoTest)).checks, ['npm run lint']);
 });
 
+test('harness: a request the model\'s own filter declines stops the job with the reason, asks nobody again and keeps the work so far', async () => {
+  const run = async turns => { const s = script(turns), ev = [], messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'go' }]; await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages, tools, callTool: async () => 'x', onEvent: e => ev.push(e), fetchImpl: s.fetch }); return { n: s.seen.length, messages, said: ev.filter(e => e.type === 'delta').map(e => e.text).join(''), stats: ev.findLast(e => e.type === 'stats').stats }; };
+  const a = await run([{ calls: [['read_file', { path: 'a.txt' }]] }, { text: '', finish: 'content_filter' }, { text: 'never asked' }]);
+  assert.equal(a.n, 2); assert.match(a.said, /ตัวกรองของโมเดลไม่รับคำขอนี้/); assert.equal(a.stats.declined, true); assert.equal(a.stats.capped, undefined, 'a long run must not start another part on its own'); assert.equal(a.messages.at(-1).role, 'tool');
+  const b = await run([{ text: 'Half of it', finish: 'content_filter' }, { text: 'never asked' }]);
+  assert.equal(b.n, 1); assert.match(b.said, /^Half of it[\s\S]*ตัดคำตอบกลางทาง/); assert.equal(b.messages.at(-1).content, 'Half of it');
+});
+
 test('harness: an empty reply at the output limit (upstream dropped the cut write_file) asks the model to write in small parts instead of stopping', async () => {
   const s = script([{ text: '', finish: 'length' }, { text: 'done' }]), ev = [];
   const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'go' }];
