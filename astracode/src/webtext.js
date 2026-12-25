@@ -89,13 +89,14 @@ export function parseFeed(xml) {
 export const parseLlms = (md, base) => [...String(md || '').matchAll(/^\s*[-*]\s*\[([^\]]{1,200})\]\(([^)\s]+)\)(?:\s*[:：-]\s*(.*))?$/gm)].map(m => ({ url: cleanUrl(m[2], base), title: m[1].trim(), lead: (m[3] || '').trim().slice(0, 400), at: 0 })).filter(x => x.url);
 
 // ---------- หน้าเว็บ → ชื่อ วันที่ ข้อความหลัก ----------
-const attr = (html, name) => { const m = new RegExp(`<meta\\b(?=[^>]*\\b(?:name|property|itemprop|http-equiv)\\s*=\\s*["']?${name}["'\\s/>])[^>]*\\bcontent\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(html); return m ? flat(m[1] ?? m[2]) : ''; };
+// ค่าในแท็กมี 3 แบบ: "…" '…' และไม่มีเครื่องหมายคำพูดเลย (เว็บที่ย่อ HTML ตัดทิ้ง: <a href=/docs/> <meta name=robots content=noindex>) ต้องอ่านได้ทั้งหมด
+const attr = (html, name) => { const m = new RegExp(`<meta\\b(?=[^>]*\\b(?:name|property|itemprop|http-equiv)\\s*=\\s*["']?${name}["'\\s/>])[^>]*\\bcontent\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(html); return m ? flat(m[1] ?? m[2] ?? m[3]) : ''; };
 const inner = (html, from, name) => { // เนื้อในของแท็กที่เปิดที่ตำแหน่ง from นับชั้นแท็กชื่อเดียวกัน
   const re = new RegExp(`<(/?)${name}\\b[^>]*>`, 'gi'); re.lastIndex = from; let depth = 0, start = -1, m;
   while ((m = re.exec(html))) { if (m[1]) { depth--; if (depth <= 0) return html.slice(start, m.index); } else { if (!depth) start = re.lastIndex; if (!/\/>$/.test(m[0])) depth++; } }
   return start < 0 ? '' : html.slice(start);
 };
-const BODY = /<(article|main|div|section|td)\b[^>]*(?:itemprop\s*=\s*["']?articleBody|(?:class|id)\s*=\s*["'][^"']*(?:entry-content|post-content|article-?(?:body|content|detail)|content-?detail|detail-?content|news-?(?:content|detail|body)|post-?body|markdown-body|theme-doc-markdown|main-content|page-content|td-post-content|docs-content|prose)[^"']*["'])[^>]*>/gi;
+const BODY = /<(article|main|div|section|td)\b[^>]*(?:itemprop\s*=\s*["']?articleBody|(?:class|id)\s*=\s*(?:["'][^"']*|[^\s"'>]*)(?:entry-content|post-content|article-?(?:body|content|detail)|content-?detail|detail-?content|news-?(?:content|detail|body)|post-?body|markdown-body|theme-doc-markdown|main-content|page-content|td-post-content|docs-content|prose))[^>]*>/gi;
 // โค้ดตัวอย่าง: ตัดเลขบรรทัดกับสำเนาที่ซ่อนไว้ให้ปุ่มคัดลอก และโค้ดชุดเดียวกันที่พิมพ์ซ้ำสำหรับธีมสว่าง/มืด
 const codeText = c => {
   const seen = new Set(), plain = x => unent(x.replace(/<(div|span|td|a)\b[^>]*(?:\shidden\b|line-?num|lineno)[^>]*>[^<]*<\/\1\s*>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:div|p|li|tr)>/gi, '\n').replace(/<[^>]*>/g, ''));
@@ -137,9 +138,9 @@ export const jumpOf = (html, url) => {
 const REACH = /\d{2,}[-\s.)]*\d{3}|@[\w-]+\.|ที่อยู่|โทร|ติดต่อ|อีเมล|สำนักงาน|เวลา(?:ทำการ|เปิด)|เปิดบริการ|\b(?:tel|phone|call|fax|e-?mail|address|head ?office|(?:opening|business|office) hours)\b|(?:จันทร์|mon(?:day)?)\s?(?:-|–|ถึง|to)/i;
 export function contactOf(html, max = 900) {
   const parts = []; for (const m of html.matchAll(/<(footer|address)\b/gi)) { parts.push(inner(html, m.index, m[1])); if (parts.length > 3) break; }
-  if (!parts.length) { const m = /<(div|section)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*\bfooter[^>]*>/i.exec(html); if (m) parts.push(inner(html, m.index, m[1])); }
-  const out = new Set(), link = (re, name) => { const l = [...new Set([...html.matchAll(re)].map(m => decodeSafe(unent(m[1])).trim()).filter(x => x.length > 2 && x.length < 60))].slice(0, 4); if (l.length) out.add(name + ': ' + l.join(', ')); };
-  link(/\bhref\s*=\s*["']tel:([^"'?]+)/gi, 'โทร / Tel'); link(/\bhref\s*=\s*["']mailto:([^"'?]+@[^"'?]+)/gi, 'อีเมล / Email');
+  if (!parts.length) { const m = /<(div|section)\b[^>]*\b(?:id|class)\s*=\s*(?:["'][^"']*|[^\s"'>]*)\bfooter[^>]*>/i.exec(html); if (m) parts.push(inner(html, m.index, m[1])); }
+  const out = new Set(), link = (re, name) => { const l = [...new Set([...html.matchAll(re)].map(m => decodeSafe(unent(m[1] ?? m[2])).trim()).filter(x => x.length > 2 && x.length < 60))].slice(0, 4); if (l.length) out.add(name + ': ' + l.join(', ')); };
+  link(/\bhref\s*=\s*(?:["']tel:([^"'?]+)|tel:([^\s"'?>]+))/gi, 'โทร / Tel'); link(/\bhref\s*=\s*(?:["']mailto:([^"'?]+@[^"'?]+)|mailto:([^\s"'?>]+@[^\s"'?>]+))/gi, 'อีเมล / Email');
   for (const x of htmlText(parts.join('\n')).split('\n')) { const t = x.replace(/^(?:## |- )/, ''); if (t.length > 5 && t.length < 420 && REACH.test(t)) out.add(t); }
   return [...out].join('\n').slice(0, max);
 }
@@ -168,7 +169,7 @@ export function pageFacts(raw, url = '') {
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
   const robots = (attr(head, 'robots') + ',' + attr(head, BOT_NAME)).toLowerCase(), base = url || 'https://x.invalid/';
   const ld = k => parseDate(new RegExp(`"${k}"\\s*:\\s*"([^"]{8,40})"`).exec(html)?.[1]);
-  const pub = parseDate(attr(head, 'article:published_time')) || ld('datePublished') || parseDate(attr(html, 'datePublished')) || parseDate(/<time\b[^>]*\bdatetime\s*=\s*["']([^"']{8,40})/i.exec(html)?.[1]), mod = parseDate(attr(head, 'article:modified_time')) || parseDate(attr(head, 'og:updated_time')) || ld('dateModified');
+  const at = /<time\b[^>]*\bdatetime\s*=\s*(?:["']([^"']{8,40})|([^\s"'>]{8,40}))/i.exec(html), pub = parseDate(attr(head, 'article:published_time')) || ld('datePublished') || parseDate(attr(html, 'datePublished')) || parseDate(at?.[1] ?? at?.[2]), mod = parseDate(attr(head, 'article:modified_time')) || parseDate(attr(head, 'og:updated_time')) || ld('dateModified');
   const canon = cleanUrl(unent(/<link\b(?=[^>]*\brel\s*=\s*["']?canonical)[^>]*\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(head)?.[1] || ''), base);
   let b = html.replace(/<(script|style|noscript|svg|template|iframe|button|select|nav|footer|dialog|canvas|video|audio)\b[\s\S]*?<\/\1\s*>/gi, ' ');
   const area = []; for (const m of b.matchAll(BODY)) { area.push(inner(b, m.index, m[1])); if (area.length > 5) break; }
@@ -199,9 +200,9 @@ export const isApp = html => /<script\b/i.test(html) && !/<(?:p|li|td|h1|article
 export const mdOf = url => { const u = new URL(url); if (/\.[a-z0-9]{1,6}$/i.test(u.pathname) || u.pathname.length < 2) return ''; u.pathname = u.pathname.replace(/\/$/, '') + '.md'; u.search = ''; return String(u); };
 export function pageLinks(html, url, max = 300) { // ลิงก์ในเว็บเดียวกัน ใช้กับเว็บที่ไม่มี sitemap
   const out = new Set(), host = bareHost(hostOf(url));
-  for (const m of String(html || '').matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)) {
-    if (/\brel\s*=\s*["'][^"']*nofollow/i.test(m[0])) continue;
-    const u = cleanUrl(unent(m[1] ?? m[2]), url); if (!u || bareHost(hostOf(u)) !== host || !pageLike(u)) continue;
+  for (const m of String(html || '').matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))[^>]*>/gi)) {
+    if (/\brel\s*=\s*(?:["'][^"']*|[^\s"'>]*)nofollow/i.test(m[0])) continue;
+    const u = cleanUrl(unent(m[1] ?? m[2] ?? m[3]), url); if (!u || bareHost(hostOf(u)) !== host || !pageLike(u)) continue;
     out.add(u); if (out.size >= max) break;
   }
   return [...out];

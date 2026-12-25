@@ -248,7 +248,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const q = String((await req.json().catch(() => ({}))).query || '').trim(); if (!q) return fail('ไม่มีคำค้น', 400);
       const found = await webSearch(env, q, false, { uid: k.id, src: 'api' });
       // แอปคอม คลาวด์ และ CLI ที่ติดตั้งไปแล้วอ่านแค่ results: ตอนค้นไม่ได้จึงบอกผ่านผลหนึ่งรายการ ไม่งั้น AI จะเข้าใจว่าค้นแล้วไม่เจอ
-      return out(found.down ? { results: [{ title: 'Web search is out of service', url: '', content: SEARCH_DOWN }], down: true } : { results: found });
+      if (found.down) return out({ results: [{ title: 'Web search is out of service', url: '', content: SEARCH_DOWN }], down: true });
+      // เว็บที่ถามถึงเปิดอ่านไม่ได้ (ไม่ให้บอทเข้า วาดหน้าด้วยสคริปต์): บอกเหตุผลกับที่อยู่ของเว็บนั้นเป็นรายการแรก ไม่อย่างนั้น AI เดา
+      const site = /^((?:[a-z0-9-]+\.)+[a-z]{2,})\b/.exec(found.note || '')?.[1] || '';
+      return out({ results: [...(found.note ? [{ title: `About ${site || 'this search'}`, url: site && `https://${site}/`, content: found.note }] : []), ...found], ...(found.note && { note: found.note }), ...(found.weak && { weak: true }) });
     }
     // แบบ OpenRouter: Cline / Kilo / Roo เรียกดูเครดิตที่เหลือทุกไม่กี่วินาที (เดิมตอบ 404 เต็มหน้าแอดมิน) · หน่วยเป็นบาทของ Wallet
     // แบบ one-api / LiteLLM: หลายโปรแกรมถามยอดเงินหรือข้อมูลโมเดลที่ path พวกนี้ (เดิมตอบ 404)

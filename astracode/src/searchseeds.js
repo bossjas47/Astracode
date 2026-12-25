@@ -7,7 +7,7 @@
 // เว็บทางการของแบรนด์และหน่วยงานไทยอยู่ใน KNOWN (searchbrands.js) เข้ารายชื่อให้เองทุกชื่อ
 // แก้รายชื่อแล้วต้องเปลี่ยน SEED_VER ตัวเก็บจะส่งรายชื่อใหม่เข้าคลังเองในรอบถัดไป (เว็บที่ถอดออกจากรายชื่อยังอยู่ในคลัง ปิดได้ที่หลังบ้าน)
 import { KNOWN } from './searchbrands.js';
-export const SEED_VER = '2026-12-25d';
+export const SEED_VER = '2026-12-25e';
 const CODE = String.raw`developer.mozilla.org 14000 100 ^/en-US/docs/(Web|Learn|Learn_web_development|Glossary|Tools|WebAssembly|Mozilla/Add-ons)
 react.dev 1200 98
 nextjs.org 4000 98
@@ -391,7 +391,299 @@ www.bleepingcomputer.com 3000 80
 thehackernews.com 3000 76
 simonwillison.net 3000 84
 www.infoq.com 1500 74
-stackoverflow.blog 1500 78`;
+stackoverflow.blog 1500 78
+typescript.tv 700 86 ^/(errors|best-practices|new-features|hands-on)
+www.totaltypescript.com 500 86
+tkdodo.eu 150 88 ^/blog
+www.robinwieruch.de 400 80
+redux.js.org 400 88
+zustand.docs.pmnd.rs 120 88
+react-hook-form.com 120 88
+formik.org 80 78
+reactflow.dev 200 80
+recharts.github.io 150 82 ^/en-US
+mantine.dev 300 84 ^/(core|hooks|form|dates|charts|x|theming|styles|styling|getting-started|guides|help|app-router|about)
+heroui.com 250 82 ^/docs
+primereact.dev 150 78
+www.styled-components.com 80 80
+styled-components.com 80 80
+emotion.sh 80 78 ^/docs
+panda-css.com 150 76 ^/docs
+unocss.dev 150 78
+daisyui.com 200 84 ^/(docs|components|theme-generator|blog)
+bulma.io 200 78 ^/documentation
+preline.co 200 74 ^/docs
+headlessui.com 60 82
+floating-ui.com 80 80 ^/docs
+lucide.dev 40 74 ^/guide
+icons.getbootstrap.com 20 70
+fontawesome.com 200 74 ^/(docs|v\d)
+sass-lang.com 200 84 ^/(documentation|guide|blog)
+postcss.org 40 76
+swiperjs.com 60 80
+moderncss.dev 60 80
+every-layout.dev 40 72
+preactjs.com 100 76 ^/(guide|tutorial|blog)
+stenciljs.com 120 68 ^/docs
+emberjs.com 60 66
+guides.emberjs.com 200 66 ^/release
+nextra.site 60 74
+vitepress.dev 60 82
+starlight.astro.build 80 78
+squidfunk.github.io 200 78 ^/mkdocs-material
+swr.vercel.app 60 86
+testing-library.com 150 86 ^/docs
+mswjs.io 120 82 ^/docs
+relay.dev 120 74 ^/docs
+hasura.io 400 74 ^/(docs|learn)
+day.js.org 80 84 ^/docs/en
+momentjs.com 40 76
+lodash.com 10 84
+ramdajs.com 20 70
+immerjs.github.io 40 78 ^/immer
+valibot.dev 150 78
+ajv.js.org 60 80
+arktype.io 60 74
+effect.website 250 78 ^/(docs|blog)
+fakerjs.dev 80 80
+knexjs.org 40 82
+sequelize.org 250 86 ^/docs/v6
+typeorm.io 150 86 ^/docs
+mikro-orm.io 200 78 ^/(docs|api)
+kafka.js.org 60 78
+docs.bullmq.io 150 82
+nodemailer.com 80 86
+sharp.pixelplumbing.com 40 82
+pm2.keymetrics.io 80 84 ^/docs
+pm2.io 60 74 ^/docs
+crawlee.dev 200 78 ^/js/(docs|api)
+docs.apify.com 300 74
+cheerio.js.org 60 82 ^/docs
+biomejs.dev 200 82
+oxc.rs 100 76
+rspack.rs 200 78
+swc.rs 60 78 ^/docs
+parceljs.org 120 74
+turborepo.dev 200 82 ^/(docs|blog)
+nx.dev 400 80 ^/(docs|getting-started|concepts|features|recipes|technologies|reference)
+lerna.js.org 60 72 ^/docs
+moonrepo.dev 100 66 ^/docs
+docs.renovatebot.com 200 76
+vueuse.org 300 82
+vee-validate.logaretm.com 80 76 ^/v4
+quasar.dev 250 80
+primevue.dev 150 78
+element-plus.org 150 78 ^/en-US
+primeng.dev 150 78
+nivo.rocks 40 70
+www.highcharts.com 250 76 ^/(docs|demo)
+leafletjs.com 60 84
+maplibre.org 200 78
+docs.mapbox.com 500 80
+openlayers.org 150 74 ^/(en/latest|doc|workshop)
+cesium.com 150 74 ^/(learn|docs)
+pixijs.com 120 78
+doc.babylonjs.com 400 82
+babylonjs.com 20 72
+aframe.io 100 74 ^/docs
+playcanvas.com 60 70
+developer.playcanvas.com 250 74
+drei.docs.pmnd.rs 120 80
+rapier.rs 80 74 ^/docs
+threejs-journey.com 40 76
+p5js.org 300 80 ^/(reference|tutorials|examples)
+processing.org 300 74 ^/(reference|tutorials|examples)
+konvajs.org 200 76
+fabricjs.com 80 76
+paperjs.org 40 68
+www.tldraw.dev 120 70 ^/(docs|reference|examples)
+plantuml.com 150 80
+graphviz.org 150 76 ^/(doc|docs)
+videojs.org 80 74
+howlerjs.com 5 72
+tonejs.github.io 20 68
+docs.livekit.io 300 78
+docs.agora.io 200 70 ^/en
+docs.daily.co 150 68
+webrtc.org 40 74
+json-schema.org 120 82
+spec.openapis.org 20 80
+www.asyncapi.com 100 68 ^/docs
+grpc.io 200 84 ^/docs
+protobuf.dev 100 84
+buf.build 150 68 ^/docs
+docs.hoppscotch.io 60 68
+developer.konghq.com 250 68 ^/(insomnia|gateway)
+www.artillery.io 100 70 ^/docs
+docs.locust.io 80 78 ^/en/stable
+refine.dev 200 72 ^/(docs|blog|core)
+payloadcms.com 250 82 ^/(docs|blog)
+docs.strapi.io 300 84
+www.sanity.io 300 78 ^/(docs|guides|learn)
+directus.com 250 76 ^/(docs|pricing)
+ghost.org 100 72 ^/(help|pricing|docs)
+docs.ghost.org 200 78
+appwrite.io 400 82 ^/(docs|pricing|blog)
+pocketbase.io 80 84 ^/(docs|faq)
+docs.convex.dev 300 82
+docs.lemonsqueezy.com 150 78
+developer.paddle.com 200 76
+developer.spotify.com 250 82 ^/((personal|business)/)?documentation
+docs.hetzner.com 300 80
+docs.opensearch.org 400 74 ^/latest
+clickhouse.com 500 80 ^/docs
+duckdb.org 300 84 ^/(docs/current|docs/stable|faq|20)
+airflow.apache.org 250 80 ^/docs/apache-airflow/stable
+spark.apache.org 250 80 ^/docs/latest
+www.jenkins.io 300 80 ^/doc
+circleci.com 300 74 ^/docs
+plotly.com 400 82 ^/(python|javascript)
+dash.plotly.com 150 78
+docs.ultralytics.com 400 86
+www.pygame.org 150 84 ^/(docs|wiki)
+learnopencv.com 200 76
+fal.ai 250 76 ^/(docs|pricing|models)
+docs.together.ai 200 80
+console.groq.com 100 82 ^/docs
+docs.cohere.com 250 78
+docs.perplexity.ai 100 80
+docs.warp.dev 150 72
+zed.dev 200 80 ^/(docs|blog|pricing)
+neovim.io 200 80 ^/doc
+lmstudio.ai 100 84 ^/(docs|blog)
+webkit.org 100 72 ^/blog
+hacks.mozilla.org 150 74
+docs.python-guide.org 60 74
+peps.python.org 300 80 ^/pep-
+pip.pypa.io 100 88 ^/en/stable
+python-poetry.org 60 86 ^/docs
+www.rust-lang.org 40 80 ^/(learn|tools|what)
+serde.rs 40 82
+actix.rs 60 78 ^/docs
+bevy.org 100 76 ^/(learn|news)
+bevy-cheatbook.github.io 80 74
+docs.phpunit.de 150 80 ^/en/1[1-9]
+codeigniter.com 300 80 ^/user_guide
+book.cakephp.org 250 72 ^/5
+www.yiiframework.com 200 74 ^/doc
+rubyonrails.org 40 78
+quarkus.io 300 74 ^/guides
+dev.java 150 80 ^/learn
+docs.scala-lang.org 250 72 ^/(scala3|tour|overviews)
+www.haskell.org 60 66
+clojure.org 120 66 ^/(guides|reference|about)
+ggplot2.tidyverse.org 200 80 ^/(reference|articles)
+docs.julialang.org 200 74 ^/en/v1
+ziglang.org 60 74 ^/(documentation|learn|download)
+cplusplus.com 300 76 ^/(reference|doc|articles)
+docs.avaloniaui.net 200 72 ^/docs
+llvm.org 150 72 ^/docs
+docs.sqlc.dev 60 74 ^/en/(latest|stable)
+docs.cockroachlabs.com 300 72
+docs.influxdata.com 250 72 ^/influxdb
+www.tigerdata.com 250 74 ^/(docs|blog|pricing)
+cassandra.apache.org 150 74 ^/doc/(latest|stable)
+neo4j.com 400 78 ^/docs/(cypher-manual|getting-started|operations-manual|python-manual|javascript-manual)
+surrealdb.com 250 76 ^/docs
+docs.couchdb.org 100 70 ^/en/stable
+docs.nats.io 200 74
+docs.confluent.io 250 74 ^/(platform/current|kafka)
+istio.io 250 74 ^/latest/docs
+etcd.io 60 74 ^/docs
+linkerd.io 100 68
+www.envoyproxy.io 150 72 ^/docs/envoy/latest
+podman.io 40 74
+docs.podman.io 150 76 ^/en/(latest|stable)
+mosquitto.org 60 74
+docs.k3s.io 80 78
+docs.portainer.io 150 78
+caprover.com 40 74 ^/docs
+docs.dokploy.com 120 82
+docs.gitea.com 200 74
+forgejo.org 120 70 ^/docs
+jupyter.org 40 80
+docs.dask.org 150 72 ^/en/stable
+docs.polars.io 250 84
+www.statsmodels.org 200 74 ^/stable
+xgboost.readthedocs.io 120 80 ^/en/stable
+lightgbm.readthedocs.io 60 76 ^/en/(stable|latest)
+catboost.ai 150 70 ^/docs/en
+pandoc.org 60 82
+typst.app 150 78 ^/docs
+docs.jax.dev 200 76 ^/en/latest
+lightning.ai 200 76 ^/docs/pytorch/stable
+onnxruntime.ai 120 76 ^/docs
+mlflow.org 200 74 ^/docs/latest
+docs.nvidia.com 500 78 ^/(cuda|datacenter|container-toolkit|nim|nemo|jetson|dgx|triton)
+doc.dvc.org 120 70
+www.nltk.org 60 74
+spacy.io 150 78 ^/(usage|api|models)
+docs.axolotl.ai 80 78
+docs.sglang.io 80 78
+sbert.net 80 80 ^/docs
+langfuse.com 250 76 ^/(docs|guides|integrations|pricing|self-hosting)
+docs.helicone.ai 100 68
+docs.weaviate.io 250 78 ^/weaviate
+qdrant.tech 250 80 ^/(documentation|articles)
+milvus.io 200 76 ^/docs
+docs.pinecone.io 200 82
+docs.trychroma.com 80 80
+www.nativewind.dev 80 82
+reactnavigation.org 200 88 ^/docs
+docs.swmansion.com 300 82
+bloclibrary.dev 80 80
+riverpod.dev 80 82 ^/docs
+www.swiftbysundell.com 200 76
+www.hackingwithswift.com 500 82
+www.kodeco.com 200 70
+square.github.io 100 80 ^/(retrofit|okhttp|moshi|picasso)
+insert-koin.io 80 74 ^/docs
+ktor.io 200 80 ^/docs
+randomnerdtutorials.com 400 80
+esphome.io 300 78
+docs.piolabs.com 200 78
+docs.micropython.org 150 80 ^/en/latest
+www.django-rest-framework.org 80 90
+wagtail.org 40 66
+docs.aiohttp.org 60 82 ^/en/stable
+gunicorn.org 60 84
+black.readthedocs.io 40 78 ^/en/stable
+mypy.readthedocs.io 60 82 ^/en/stable
+click.palletsprojects.com 60 82 ^/en/stable
+jinja.palletsprojects.com 40 84 ^/en/stable
+typer.tiangolo.com 80 82
+sqlmodel.tiangolo.com 80 82
+alembic.sqlalchemy.org 40 82 ^/en/latest
+marshmallow.readthedocs.io 30 74 ^/en/(stable|latest)
+pillow.readthedocs.io 100 84 ^/en/stable
+pyinstaller.org 40 84 ^/en/stable
+doc.qt.io 500 80 ^/(qt-6|qtforpython-6)
+bokeh.org 20 68
+docs.bokeh.org 150 72 ^/en/latest
+altair-viz.github.io 100 74
+kivy.org 150 78 ^/doc/stable
+geopandas.org 100 76 ^/en/stable
+networkx.org 200 76 ^/documentation/stable
+www.sympy.org 20 72
+docs.sympy.org 200 76 ^/latest
+openpyxl.readthedocs.io 60 86 ^/en/stable
+python-docx.readthedocs.io 60 84 ^/en/latest
+pypdf.readthedocs.io 60 80 ^/en/(stable|latest)
+docs.reportlab.com 60 74
+www.electronforge.io 100 80
+jrsoftware.org 120 78 ^/(inno-setup|isinfo|isfaq|ishelp)
+kidscancode.org 200 78 ^/godot_recipes
+www.gamedeveloper.com 300 72
+www.redblobgames.com 100 80
+catlikecoding.com 100 78 ^/unity
+wiki.gdevelop.io 250 74 ^/gdevelop5
+defold.com 200 70 ^/(manuals|ref|learn)
+mikkipastel.com 60 72
+www.saladpuk.com 200 74
+expert-programming-tutor.com 200 70
+www.devdit.com 60 62
+www.borntodev.com 300 78
+www.thaicreate.com 200 66`;
 const NEWS = String.raw`www.thairath.co.th 15000 92
 www.khaosod.co.th 12000 88
 www.matichon.co.th 12000 88
@@ -11019,7 +11311,7 @@ igdn.or.th
 thaifreshmarket.or.th`;
 const rows = t => t.split('\n').filter(Boolean).map(l => { const [name, cap, w, ...x] = l.split(' '); return { name, cap: +cap, w: +w / 100, x: x.join(' ') }; });
 const place = h => (/\.(?:go|or|ac|mi)\.th$/.test(h) ? 'gov' : 'th');
-export const seedHosts = () => { const seen = new Set(); return all().filter(h => !seen.has(h.name) && seen.add(h.name)); };
+export const seedHosts = () => { const seen = new Set(); return all().filter(h => { const b = h.name.replace(/^www\./, ''); return !seen.has(b) && seen.add(b); }); }; // www.a.th กับ a.th คือเว็บเดียวกัน: ใช้ชื่อที่มาก่อน
 const all = () => [
   ...rows(CODE).map(({ x, ...h }) => ({ ...h, kind: 'code', js: x ? { only: x } : {} })),
   ...rows(NEWS).map(({ x, ...h }) => ({ ...h, kind: 'news', js: x === 'en' ? { en: 1 } : x ? { only: x } : {} })),

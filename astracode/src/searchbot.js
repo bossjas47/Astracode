@@ -5,11 +5,12 @@ import { BOT_UA, bareHost, jumpOf, cleanUrl, factsOf, hash53, hostOf, indexText,
 import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
-const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms));
-export const indexCall = env => async (path, body) => {
-  const ns = env.SEARCHIDX; if (!ns) return null; const b = JSON.stringify(body || {}), ask = () => ns.get(ns.idFromName('main'), { locationHint: 'apac' }).fetch('https://index/' + path, { method: 'POST', body: b });
+const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms)), full = e => !!e?.overloaded || /overloaded/i.test(String(e?.message));
+// ms = ผู้เรียกรอได้นานเท่าไร: เกินแล้วคลังข้ามงานนี้ (ได้ null) ไม่ให้งานที่ไม่มีใครรอมาขวางคิว
+export const indexCall = env => async (path, body, ms = 0) => {
+  const ns = env.SEARCHIDX; if (!ns) return null; const b = JSON.stringify({ ...body, ...(ms && { by: Date.now() + ms }) }), ask = () => ns.get(ns.idFromName('main'), { locationHint: 'apac' }).fetch('https://index/' + path, { method: 'POST', body: b });
   const r = await ask().catch(async e => { if (e?.overloaded) throw e; await sleep(250); return ask(); }); // คลังเริ่มใหม่ตอน deploy: ต่อสายใหม่อีกครั้งเดียว
-  const d = await r.json(); if (d?.error) throw new Error('index ' + path + ': ' + d.error); return d;
+  const d = await r.json(); if (d?.error) throw new Error('index ' + path + ': ' + d.error); return d?.late ? null : d;
 };
 // ไฟล์ใหญ่ (sitemap, llms.txt) อ่านพร้อมกันได้ 2 ไฟล์ต่อ isolate: หน่วยความจำของ Worker มีแค่ 128 MB
 let big = 0; const bigQ = []; const bigTurn = () => new Promise(ok => { const go = () => { big++; ok(() => { big--; bigQ.shift()?.(); }); }; if (big < 2) go(); else bigQ.push(go); });
@@ -101,11 +102,13 @@ export function docRow(url, { title, h1 = '', desc = '', text = '', at = 0, mod 
 }
 
 // ---------- ไปเยี่ยมหนึ่งเว็บ ----------
-const VISIT = 5; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
+const VISIT = 6; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
 // job = งานจากคลัง (lease) · until = เวลาที่ต้องเลิก · ส่งผลผ่าน out: { docs, drop, done, log }
 export async function visit(job, { until, plan, out, gap = 1000, now = () => Date.now() }) {
-  const js = job.js || {}, origin = 'https://' + job.name; if ((js.v || 0) < VISIT) { for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; } // ตัวเก็บเก่งขึ้น: ทุกเว็บเริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ)
-  const  log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
+  const js = job.js || {}, origin = 'https://' + job.name;
+  // ตัวเก็บเก่งขึ้น: เริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ) · รุ่น 6 เห็นลิงก์ที่ไม่มีเครื่องหมายคำพูด จึงเริ่มใหม่เฉพาะเว็บที่หน้าแรกเคยเห็นลิงก์ไม่เกิน 2 อัน
+  if ((js.v || 0) < VISIT) { if (js.v !== 5 || !(js.links0 > 2)) for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; }
+  const log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
   const far = new Set(), look = r => { if (!js.found && out.links && far.size < 60) for (const h of outHosts(r.text, r.url)) far.add(h); }; // เว็บที่ระบบหาเจอเองไม่มีสิทธิ์แนะนำเว็บต่อ รายชื่อจึงไม่ไหลไปหาเครือข่ายเว็บปั่น
   const end = (o = {}) => { if (far.size) out.links(job.name, [...far]); out.done.push({ id: job.id, js, fail: 0, st: '', due: now() + HOUR, ...(kind !== job.kind ? { kind } : {}), ...o }); }; let kind = job.kind;
   const delay = Math.max(gap, js.d || 0), step = async (u, o = {}) => { const w = S.last + delay - now(); if (w > 0) await sleep(w); const r = await grab(u, { ...o, timeout: Math.max(2500, Math.min(o.timeout || 10000, until - now() + 2500)) }); S.last = now(); log('req'); return r; };
@@ -138,7 +141,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
       const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY }); look(r);
       if (js.found && kind === 'en') { if (f.lang === 'th') kind = 'th'; else if (f.lang && f.lang !== 'en') { far.clear(); return end({ st: 'lang', why: f.lang, due: now() + 180 * DAY }); } } // เว็บที่หาเจอเอง: เก็บเฉพาะไทยกับอังกฤษ
       if (job.kind !== 'code' && job.kind !== 'en' && !js.en && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
-      const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']([^"']+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
+      const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']?application\/(?:rss|atom)\+xml\b[^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']?([^\s"'>]+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
       if (mine(r.url)) { const d = toDoc(origin + '/', r.text.replace(/<link\b[^>]*rel=["']?canonical[^>]*>/i, ''), { now: now(), kind, host: job.name }); if (!d.no) out.docs.push({ ...d, at: 0, h: job.id, p: -1 }); } // หน้าแรก = หน้าแนะนำตัวของเว็บ (ชื่อหน่วยงาน เบอร์โทร)
       js.links0 = pageLinks(r.text, r.url).length; const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 4 })), origin); if (rows.length) await plan(job.id, rows.slice(0, 200));
     }
@@ -224,8 +227,8 @@ export const nextMap = (js, kind, now) => (js.maps || []).find(m => !(m[5] > now
 
 // ---------- หนึ่งรอบของตัวเก็บ (cron ทุกนาที) ----------
 export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 1000, seed = true, call = indexCall(env) } = {}) {
-  const until = Date.now() + ms; let got = await call('lease', { n, hold: ms + 60000 }); if (!got) return null;
-  if (seed && got.seed !== SEED_VER) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); if (got.hosts.length < n) { const more = await call('lease', { n: n - got.hosts.length, hold: ms + 60000 }); got = { ...more, hosts: [...got.hosts, ...more.hosts] }; } } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
+  const until = Date.now() + ms; const share = k => call('lease', { n: k, hold: ms + 60000, ver: seed ? SEED_VER : '' }); let got = await share(n); if (!got) return null;
+  if (got.seed === false) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); got = await share(n); } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
   const out = { docs: [], drop: [], done: [], log: {} }; let docs = 0; const plan = (h, urls) => call('plan', { h, urls }); let busy = Promise.resolve();
   out.prune = (h, rules) => call('prune', { h, rules });
   const links = []; out.links = (from, to) => links.push({ from: domainOf(from), to });
@@ -235,9 +238,9 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
     await call('seed', { soft: true, hosts: [{ name: to.hostname, kind: job.kind, w: job.w, cap: job.cap, js: /^(docs?|documentation|manual|guides?|learn|reference|help|support|developers?|api|blog|wiki|kb)$/i.test(seg) ? { only: `^/${seg}($|/)` } : { only: `^/($|(docs?|documentation|manual|guides?|learn|reference|tutorials?|api|blog|changelog|help)($|/)${seg ? `|${seg.replace(/[^\w-]/g, '.')}($|/)` : ''})` } }] });
   };
   out.more = async h => (await call('next', { h }))?.urls; // หน้าที่เพิ่งเข้าคิวในรอบนี้ เก็บต่อได้เลย
-  out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p); }).catch(e => console.log('search save', e.message)));
-  const list = got.hosts.slice();
-  await Promise.all(Array.from({ length: lanes }, async () => { while (list.length && Date.now() < until - 5000) { const job = list.shift(); try { await visit(job, { until, plan, out, gap }); } catch (e) { out.done.push({ id: job.id, js: job.js, fail: job.fail + 1, why: 'bug ' + String(e.message).slice(0, 60), due: Date.now() + HOUR }); } } }));
+  out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p).catch(async e => { if (!full(e)) throw e; await sleep(gap * 4); return call('save', p); }); }).catch(e => console.log('search save', e.message))); // คลังไม่ว่าง: รอแล้วบันทึกซ้ำ ไม่ทิ้งหน้าที่อ่านมาแล้ว
+  const list = got.hosts.slice(); // ours = คลังของเราไม่ว่าง ไม่ใช่ความผิดของเว็บ: กลับมาใหม่ใน 5 นาที
+  await Promise.all(Array.from({ length: lanes }, async () => { while (list.length && Date.now() < until - 5000) { const job = list.shift(); try { await visit(job, { until, plan, out, gap }); } catch (e) { const ours = full(e); out.done.push({ id: job.id, js: job.js, fail: job.fail + (ours ? 0 : 1), why: ours ? '' : 'bug ' + String(e.message).slice(0, 60), due: Date.now() + (ours ? 3e5 : HOUR) }); } } }));
   for (const job of list) out.done.push({ id: job.id, js: job.js, fail: job.fail, due: 0 }); // ยังไม่ถึงคิว: คืนงาน
   await out.flush(); if (links.length) await call('links', { list: links }).catch(e => console.log('search links', e.message)); return { hosts: got.hosts.length - list.length, docs };
 }

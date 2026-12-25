@@ -636,7 +636,7 @@ const FLOWS = [
   }],
   ['my tools page when tools cannot be made: it says so, and the code page saves a tool written by hand', async () => {
     const { st, api } = toolMock([], { on: false }), { page, errs } = await open('/chat', api), out = []; page.setDefaultTimeout(5000);
-    await page.evaluate(() => openTools()); const ui = page.locator('.myt-ui'); await ui.locator('.myt-p').first().waitFor(); if (!/ตอนนี้ยังสร้างเครื่องมือไม่ได้/.test(await ui.innerText()) || await ui.locator('.myt-ask').count()) out.push(await ui.innerText());
+    await page.evaluate(() => openTools()); const ui = page.locator('.myt-ui'); await ui.getByText('ตอนนี้ยังสร้างเครื่องมือไม่ได้').first().waitFor().catch(() => out.push('does not say so')); if (await ui.locator('.myt-ask').count()) out.push(await ui.innerText());
     st.on = true; await page.evaluate(() => openTools()); await ui.locator('[data-y=write]').click(); await ui.locator('.myt-code .btn.blue').click(); await ui.locator('.myt-top h3').waitFor(); if (st.sent[0][0] !== 'POST tools' || !/export async function run/.test(st.sent[0][1].code) || !/เขียนเอง/.test(await ui.locator('.myt-top').innerText())) out.push(JSON.stringify(st.sent).slice(0, 200));
     return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
   }],

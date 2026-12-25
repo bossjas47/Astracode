@@ -190,7 +190,7 @@ export const making = text => text.length > 160 || /เขียน|โค้ด
 export const liveAsked = text => { if (making(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
 export async function liveFacts(Q, { timeout = 2200, call = null } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้ · call = คลังที่มีค่าอ่านเตรียมไว้
   const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout, ids = on.map(x => x[0]).filter(id => FIXED[id]);
-  const saved = call && ids.length ? within(call('facts', { ids }), 900).catch(() => ({})) : {}, data = async (id, any) => { // ค่าที่เตรียมไว้ยังใหม่ → ใช้เลย · เก่าแล้ว → อ่านจากต้นทาง ไม่ทันค่อยใช้ค่าเดิม · any = ขอดูค่าที่มีอยู่เท่านั้น
+  const saved = call && ids.length ? within(call('facts', { ids }, 900), 900).catch(() => ({})) : {}, data = async (id, any) => { // ค่าที่เตรียมไว้ยังใหม่ → ใช้เลย · เก่าแล้ว → อ่านจากต้นทาง ไม่ทันค่อยใช้ค่าเดิม · any = ขอดูค่าที่มีอยู่เท่านั้น
     const f = FIXED[id], old = (await saved)[id]; if (any) return old?.v ? old : null; const age = old?.v ? Date.now() - old.at : 1e15, left = until - Date.now(); if (age < (f.every(Date.now()) + 4) * 6e4) return old;
     const v = await within(f.get({ timeout: left, until }), left).catch(e => { console.log('live', id, e.message); return null; }); if (!v) return age < f.keep * 36e5 ? old : null; if (call) call('fact', { id, v }).catch(() => {}); return { v, at: Date.now() };
   };

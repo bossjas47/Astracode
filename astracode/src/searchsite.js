@@ -43,7 +43,7 @@ const SKIP = /\.(?:jpe?g|png|gif|webp|svg|ico|css|js|mjs|json|xml|rss|zip|gz|rar
 export function anchors(html, url, max = 1000) {
   const out = new Map(), host = bareHost(hostOf(url));
   for (const m of String(html || '').matchAll(/<a\b([^>]*)>([^]{0,3000}?)<\/a\s*>/gi)) {
-    const href = /\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(m[1]), u = href && cleanUrl(unent(href[1] ?? href[2]), url); if (!u || bareHost(hostOf(u)) !== host || SKIP.test(new URL(u).pathname)) continue;
+    const href = /\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/i.exec(m[1]), u = href && cleanUrl(unent(href[1] ?? href[2] ?? href[3]), url); if (!u || bareHost(hostOf(u)) !== host || SKIP.test(new URL(u).pathname)) continue;
     const t = (plain(m[2]) || plain(/\b(?:title|aria-label)\s*=\s*"([^"]+)"/i.exec(m[1])?.[1]) || plain(/\balt\s*=\s*"([^"]+)"/i.exec(m[2])?.[1])).slice(0, 200), was = out.get(u);
     if (was === undefined && out.size >= 6000) break; if (was === undefined || t.length > was.length) out.set(u, t);
   }
