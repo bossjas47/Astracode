@@ -306,7 +306,7 @@ window.KDK = (() => {
           const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), top = doc.elementsFromPoint(cx, cy).find(k => !mine(k)), px = parseFloat(s.fontSize), op = fade(e);
           if (px < 12 && t.length > 2) hit('small', e, { v: Math.round(px * 10) / 10 });
           if (op < .1) continue; if (top && top !== e && !e.contains(top) && !top.contains(e) && getComputedStyle(top).pointerEvents !== 'none' && !/^(?:fixed|sticky)$/.test(getComputedStyle(top).position) && !lineage(top).some(k => /^(?:fixed|sticky)$/.test(getComputedStyle(k).position))) { hit('under', e, { by: what(top) }); continue; }
-          if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, best = Math.max(...b.map(k => con(over(F, k), k))), need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, b[0])), bg: hex(b[0]) });
+          if (e.closest(':disabled, [aria-disabled="true"]')) continue; /* ปุ่มที่ยังกดไม่ได้ตั้งใจให้จาง */ if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, best = Math.max(...b.map(k => con(over(F, k), k))), need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, b[0])), bg: hex(b[0]) });
         }
       }
       await nap(o.quick ? 60 : 350);
