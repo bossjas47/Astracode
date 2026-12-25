@@ -378,6 +378,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   const grow = t => { if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 118) + 'px'; };
   /** จอกว้าง: กล่องสั่งลอยอยู่ข้างจุดที่วง ไม่ทับชิ้นนั้น · จอแคบ: อยู่เหนือแถบเครื่องมือตามปกติ */
   function place() {
+    if (S.el && H.stage) S.el.style.setProperty('--kd-room', Math.max(200, Math.round(S.el.getBoundingClientRect().top - H.stage.getBoundingClientRect().top - 4)) + 'px'); // แผงลอยสูงได้ไม่เกินหน้าตัวอย่าง (เปิด Console อยู่ = เตี้ยลงแล้วเลื่อนข้างใน)
     const p = E('.kd-ask'), m = S.marks.find(x => x.id === S.cur) || S.marks.at(-1); if (!p) return; if (!m || !H.frame || S.el.clientWidth < 620) { p.style.translate = ''; return; }
     const f = H.frame.getBoundingClientRect(), o = S.el.getBoundingClientRect(), t = H.stage.getBoundingClientRect(), k = f.width / (m.vw || f.width), x = f.left + m.box.x * k, y = f.top + (m.box.y - (S.y || 0)) * k, w = m.box.w * k, h = m.box.h * k, pw = p.offsetWidth, ph = p.offsetHeight, g = 14, fit = (v, a, b) => Math.max(a, Math.min(b, v)), L = t.left + 8, R = t.right - 8 - pw, T = t.top + 8, B = t.bottom - 8 - ph;
     const [X, Y] = x + w + g <= R ? [x + w + g, y - 8] : x - g - pw >= L ? [x - g - pw, y - 8] : y + h + g <= B ? [x, y + h + g] : y - g - ph >= T ? [x, y - g - ph] : [t.left + (t.width - pw) / 2, B]; p.style.translate = `${fit(X, L, R) - o.left}px ${fit(Y, T, B) - o.top}px`;

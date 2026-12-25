@@ -2860,14 +2860,14 @@ function fitDevice() {
   st.dataset.dev = devState.dev;
   app.querySelectorAll('[data-dev]').forEach(b => b.classList.toggle('on', b.dataset.dev === devState.dev));
   const sz = $('#cv-dsz'), rot = $('#cv-rot'), zoom = $('#cv-zoom');
-  if (!d) { fr.style.cssText = ''; f.style.cssText = ''; sz.hidden = rot.hidden = true; zoom.textContent = ''; return; }
+  if (!d) { fr.style.cssText = ''; f.style.cssText = ''; sz.hidden = rot.hidden = true; zoom.textContent = ''; window.KD?.art.fit(); return; }
   sz.hidden = false; rot.hidden = devState.dev === 'desktop';
   sz.innerHTML = list.map(([n, w, h], i) => `<option value="${i}" ${i === devState.i ? 'selected' : ''}>${esc(n)} · ${w}×${h}</option>`).join('');
   const [w, h] = devState.rot && devState.dev !== 'desktop' ? [d[2], d[1]] : [d[1], d[2]];
   const pad = devState.dev === 'desktop' ? 64 : 48, s = Math.min(1, (st.clientWidth - pad) / w, (st.clientHeight - pad) / h);
   fr.style.cssText = `width:${Math.round(w * s)}px;height:${Math.round(h * s)}px`;
   f.style.cssText = `width:${w}px;height:${h}px;transform:scale(${s});transform-origin:0 0`;
-  zoom.textContent = Math.round(s * 100) + '%';
+  zoom.textContent = Math.round(s * 100) + '%'; window.KD?.art.fit();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-dev]'); if (b) { devState.dev = b.dataset.dev; devState.i = 0; devState.rot = false; }
