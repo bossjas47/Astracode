@@ -173,7 +173,7 @@ window.KDK = (() => {
   const pale = list => { const G = new Map(); for (const x of list) { const f = x.t === 'contrast' && parse(x.fg); if (!f || !parse(x.bg)) continue; const k = hex(f), g = G.get(k) || { bgs: [], v: 1, n: 0 }; g.bgs.push([x.bg, x.need]); g.v = Math.min(g.v, x.v / x.need); g.n += x.times || 1; G.set(k, g); } return G; };
   /** บอกสีที่ใช้แทนได้ในทุกจุดที่จาง: AI ไม่ต้องคำนวณเอง */
   function hint(list) {
-    const G = pale(list); return list.map(x => { const g = x.t === 'contrast' && parse(x.fg) && G.get(hex(parse(x.fg))); if (!g) return x; const use = inkFor(x.fg, g.bgs) || inkFor(x.fg, [[x.bg, x.need]]); if (use) return { ...x, use }; const ground = readable(x.bg, x.fg); return contrast(parse(ground), parse(x.fg)) >= x.need ? { ...x, ground } : x; });
+    const G = pale(list); return list.map(x => { if (x.grad && x.t === 'contrast') { const f = parse(x.fg), up = lum(f) > lum(parse(x.bg)), use = inkFor(x.fg, [[x.bg, x.need], ...x.grad.filter(k => lum(f) > lum(parse(k)) === up).map(k => [k, x.need])]) || inkFor(x.fg, [[x.bg, x.need]]); return use ? { ...x, use } : { ...x, swap: up ? 'dark' : 'light', grads: x.grad.map(k => contrast(parse(k), f) >= x.need ? k : readable(k, x.fg)) }; } const g = x.t === 'contrast' && parse(x.fg) && G.get(hex(parse(x.fg))); if (!g) return x; const use = inkFor(x.fg, g.bgs) || inkFor(x.fg, [[x.bg, x.need]]); if (use) return { ...x, use }; const ground = readable(x.bg, x.fg); return contrast(parse(ground), parse(x.fg)) >= x.need ? { ...x, ground } : x; });
   }
   /** นอกบล็อกของโทนมืด (ที่วัดมาคือโทนที่เห็นอยู่) */
   function daylight(css, fn) {
@@ -181,6 +181,7 @@ window.KDK = (() => {
     return out + fn(css.slice(at));
   }
   /** ปรับสีที่ทำให้อ่านยาก · ตัวหนังสือจาง: เปลี่ยนเฉพาะสีตัวหนังสือ (ตัวแปรที่ใช้กับพื้นหรือเส้นด้วย เปลี่ยนเมื่อขาดอีกนิดเดียวจนตาแทบไม่เห็นความต่าง) · ground = ตัวขาวบนปุ่มสีอ่อนไปหน่อย ให้พื้นเข้มขึ้นด้วย
+      พื้นไล่สี: ไม่แตะพื้น (เปลี่ยนสีเดียวในแถบแล้วทั้งแถบเพี้ยน) ปล่อยให้ AI ตัดสิน
       keep = ข้อความของผู้ใช้: สีที่เขาระบุมาเองไม่แตะ · คืน { html, done: [[เดิม, ใหม่]] } หรือ null */
   function mend(html, list, { ground = false, keep = '' } = {}) {
     const G = pale(list), css = cssOf('x.html', html), use = usage(css), rest = css.reduce((s, c) => s.replace(c, ''), html), done = [], said = new Set((String(keep).match(/#[\da-f]{3,8}\b/gi) || []).map(x => parse(x)).filter(Boolean).map(hex)); let out = html;
@@ -191,7 +192,7 @@ window.KDK = (() => {
     }, roles = k => [...use.get(k) || []].filter(x => !x.startsWith('>')), B = new Map();
     for (const [fg, g] of G) {
       const to = inkFor(fg, g.bgs); if (to) swap(fg, to, p => /^(?:color|-webkit-text-fill-color)$/.test(p), k => g.v >= .84 || (roles(k).length > 0 && roles(k).every(x => x === 'ink') && !rest.includes(k)));
-      else for (const x of list) if (x.t === 'contrast' && x.v >= x.need * .7 && parse(x.fg) && hex(parse(x.fg)) === fg) { const k = hex(parse(x.bg)); B.set(k, [...B.get(k) || [], [fg, x.need]]); }
+      else for (const x of list) if (x.t === 'contrast' && !x.grad && x.v >= x.need * .7 && parse(x.fg) && hex(parse(x.fg)) === fg) { const k = hex(parse(x.bg)); B.set(k, [...B.get(k) || [], [fg, x.need]]); }
     }
     if (ground) for (const [bg, on] of B) swap(bg, inkFor(bg, on), isBg, () => true);
     return done.length ? { html: out, done } : null;
@@ -324,10 +325,19 @@ window.KDK = (() => {
     };
 
     // วัดหน้าจริงที่ขนาดนี้: เลื่อนดูทั้งหน้าแล้วจดสิ่งที่คนใช้จะเจอ
-    const backOf = (e, x, y) => { let c = null, seen = false; for (const n of doc.elementsFromPoint(x, y)) { if (mine(n)) continue; if (n === e || e.contains(n)) seen = true; else if (!seen) return null; const s = getComputedStyle(n); if (n !== e && /^(?:IMG|VIDEO|CANVAS|SVG|PICTURE)$/i.test(n.tagName)) return null; if (/url\(/.test(s.backgroundImage)) return null; if (/gradient/.test(s.backgroundImage)) { const g = (s.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgbOf); if (!g.length || g.some(k => k.a < .9)) return null; return g; } const b = rgbOf(s.backgroundColor); if (b?.a) { c = c ? over(c, b) : b; if (b.a > .98) return [c]; } } const w = { r: 255, g: 255, b: 255, a: 1 }; return [c ? over(c, w) : w]; };
+    /* สีของพื้นไล่ระดับ (linear-gradient ชั้นเดียวเต็มกล่อง) ตรงจุด x,y · คิดตำแหน่งไม่ได้ = null */
+    const slope = (n, s, x, y) => {
+      const m = /^linear-gradient\((.*)\)$/.exec(s.backgroundImage), P = m && m[1].split(/,\s*(?![^(]*\))/), size = s.backgroundSize; if (!P || /gradient/.test(m[1]) || !/^(?:auto(?: auto)?|100%(?: 100%)?|cover)$/.test(size) || s.backgroundAttachment === 'fixed') return null;
+      const r = (n === doc.body ? doc.documentElement : n).getBoundingClientRect(), W = r.width, H = r.height; if (!W || !H) return null; let dx = 0, dy = 1;
+      if (!/^rgb/.test(P[0])) { const h = P.shift(), a = /^(-?[\d.]+)deg$/.exec(h), t = /^to (.+)$/.exec(h); if (a) { const k = +a[1] * Math.PI / 180; dx = Math.sin(k); dy = -Math.cos(k); } else if (t) { const X = /left/.test(t[1]) ? -1 : /right/.test(t[1]) ? 1 : 0, Y = /top/.test(t[1]) ? -1 : /bottom/.test(t[1]) ? 1 : 0; [dx, dy] = X && Y ? [X * H, Y * W] : [X, Y]; const k = Math.hypot(dx, dy); dx /= k; dy /= k; } else return null; }
+      const L = Math.abs(W * dx) + Math.abs(H * dy), S = []; for (const q of P) { const k = /^(rgba?\([^)]*\))((?:\s+-?[\d.]+(?:%|px))*)$/.exec(q.trim()); if (!k) return null; const at = k[2].trim().split(/\s+/).filter(Boolean).map(v => /%$/.test(v) ? parseFloat(v) / 100 : parseFloat(v) / L), c = rgbOf(k[1]); for (const v of at.length ? at : [null]) S.push({ c, p: v }); }
+      if (S.length < 2) return null; S[0].p ??= 0; S.at(-1).p ??= 1; for (let i = 1; i < S.length; i++) { if (S[i].p == null) { let j = i; while (S[j].p == null) j++; const a = S[i - 1].p, d = (S[j].p - a) / (j - i + 1); for (let k = i; k < j; k++) S[k].p = a + d * (k - i + 1); } S[i].p = Math.max(S[i].p, S[i - 1].p); }
+      const t = .5 + ((x - r.left - W / 2) * dx + (y - r.top - H / 2) * dy) / L; if (t <= S[0].p) return S[0].c; for (let i = 1; i < S.length; i++) if (t <= S[i].p) { const a = S[i - 1], b = S[i], k = b.p > a.p ? (t - a.p) / (b.p - a.p) : 1; return { r: a.c.r + (b.c.r - a.c.r) * k, g: a.c.g + (b.c.g - a.c.g) * k, b: a.c.b + (b.c.b - a.c.b) * k, a: 1 }; } return S.at(-1).c;
+    };
+    const backOf = (e, x, y) => { let c = null, seen = false; for (const n of doc.elementsFromPoint(x, y)) { if (mine(n)) continue; if (n === e || e.contains(n)) seen = true; else if (!seen) return null; const s = getComputedStyle(n); if (n !== e && /^(?:IMG|VIDEO|CANVAS|SVG|PICTURE)$/i.test(n.tagName)) return null; if (/url\(/.test(s.backgroundImage)) return null; if (/gradient/.test(s.backgroundImage)) { const g = (s.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgbOf); if (!g.length || g.some(k => k.a < .9)) return null; const at = slope(n, s, x, y), lay = k => c ? over(c, k) : k, out = at ? [lay(at)] : g.map(lay); if (g.length > 1) out.grad = [...new Set(g.map(k => hex(lay(k))))]; return out; } const b = rgbOf(s.backgroundColor); if (b?.a) { c = c ? over(c, b) : b; if (b.a > .98) return [c]; } } const w = { r: 255, g: 255, b: 255, a: 1 }; return [c ? over(c, w) : w]; };
     const fade = e => { let o = 1; for (let x = e; x && x !== doc.documentElement; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; };
     const bag = () => { const out = []; return { hit: (t, e, v = {}) => { out.push({ t, ...(e ? { ...what(e), ...src(e), sel: sel(e) } : {}), ...v }); }, list: () => { // จุดผิดแบบเดียวกันซ้ำ ๆ รวมเป็นข้อเดียว
-      const n = {}, list = out.filter(x => { x.key = x.t + '|' + (x.t === 'contrast' ? x.fg + x.bg + x.cls : /^(?:small|tap|edge|clash)$/.test(x.t) ? x.cls || x.tag : x.sel || ''); n[x.key] = (n[x.key] || 0) + 1; return n[x.key] === 1; }); return list.slice(0, 24).map(({ key, ...x }) => n[key] > 1 ? { ...x, times: n[key] } : x); } }; };
+      const n = {}, list = out.filter(x => { x.key = x.t + '|' + (x.t === 'contrast' ? x.fg + (x.grad ? x.grad + '/' + x.need : x.bg) + x.cls : /^(?:small|tap|edge|clash)$/.test(x.t) ? x.cls || x.tag : x.sel || ''); n[x.key] = (n[x.key] || 0) + 1; return n[x.key] === 1; }); return list.slice(0, 24).map(({ key, ...x }) => n[key] > 1 ? { ...x, times: n[key] } : x); } }; };
     // ข้อความซ้อนกัน และข้อความชิดขอบจอมือถือ: วัดจากกรอบตัวหนังสือจริงทีละบรรทัด (ตัดช่องว่างบนล่างของฟอนต์ออก)
     const slim = k => { const h = k.b - k.t; return { ...k, t: k.t + h * .25, b: k.b - h * .2 }; };
     const lines = e => { const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()), g = doc.createRange(); if (!n) return []; g.selectNodeContents(n); return [...g.getClientRects()].filter(k => k.width > 2 && k.height > 2).slice(0, 8).map(k => ({ l: k.left + scrollX, r: k.right + scrollX, t: k.top + scrollY, b: k.bottom + scrollY })); };
@@ -365,7 +375,7 @@ window.KDK = (() => {
           if (px < 12 && t.length > 2) hit('small', e, { v: Math.round(px * 10) / 10 });
           if (op < .1) continue; if (top && top !== e && !e.contains(top) && !top.contains(e) && getComputedStyle(top).pointerEvents !== 'none' && !/^(?:fixed|sticky)$/.test(getComputedStyle(top).position) && !lineage(top).some(k => /^(?:fixed|sticky)$/.test(getComputedStyle(k).position))) { hit('under', e, { by: what(top) }); continue; }
           if (op > .5 && doc.elementsFromPoint(cx, cy).includes(e) && !e.closest('[aria-hidden=true]')) words.push({ e, px });
-          if (e.closest(':disabled, [aria-disabled="true"]')) continue; /* ปุ่มที่ยังกดไม่ได้ตั้งใจให้จาง */ if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, best = Math.max(...b.map(k => con(over(F, k), k))), need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, b[0])), bg: hex(b[0]) });
+          if (e.closest(':disabled, [aria-disabled="true"]')) continue; /* ปุ่มที่ยังกดไม่ได้ตั้งใจให้จาง */ if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, V = b.map(k => con(over(F, k), k)), best = Math.max(...V), on = b[V.indexOf(best)], need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, on)), bg: hex(on), ...(b.grad?.length > 1 ? { grad: b.grad } : {}) });
         }
       }
       await nap(o.quick ? 60 : 350);
