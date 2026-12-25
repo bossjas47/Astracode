@@ -14,9 +14,6 @@ const IDE = {
 };
 const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]\n[\s\S]*?(?=\n\n\[\[file:|$)/;
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
-// ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย
-const EN_NOTE = '\n\n[Write your reply in English.]';
-const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^(?:ตรวจผลลัพธ์อัตโนมัติ|\[ผลงานเบื้องหลัง\])/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
 const IGNORE = /(^|\/)(__MACOSX|\.git|node_modules|\.DS_Store|dist|build)(\/|$)/;
 const kb = n => n > 1024 ? Math.round(n / 102.4) / 10 + ' KB' : n + ' B';
 
@@ -1959,7 +1956,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
     for (const p of paths) { const c = content(p); if (typeof c !== 'string' || c.startsWith('data:')) continue; total += c.length; if (total > 14000) return ''; parts.push(`${p}:\n${c}`); }
     return parts.length ? `\n\n[เนื้อหาไฟล์ในโปรเจกต์]\n${parts.join('\n\n')}` : '';
   })();
-  const full = resume ? '' : `${text}${own?.block || ''}${auto ? '' : window.KD?.lockText() || ''}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${tree}${openBlock}${smallBlock}`;
+  const full = resume ? '' : `${text}${own?.block || ''}${auto ? '' : window.KD?.lockText() || ''}${own && inEnglish(own.text) ? EN_NOTE : ''}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${tree}${openBlock}${smallBlock}`;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   const images = [...(auto?.images || []), ...att.images];
   if (!auto && !own) { t.value = ''; t.style.height = 'auto'; }
