@@ -101,9 +101,11 @@ export function docRow(url, { title, h1 = '', desc = '', text = '', at = 0, mod 
 }
 
 // ---------- ไปเยี่ยมหนึ่งเว็บ ----------
+const VISIT = 5; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
 // job = งานจากคลัง (lease) · until = เวลาที่ต้องเลิก · ส่งผลผ่าน out: { docs, drop, done, log }
 export async function visit(job, { until, plan, out, gap = 1000, now = () => Date.now() }) {
-  const js = job.js || {}, origin = 'https://' + job.name, log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
+  const js = job.js || {}, origin = 'https://' + job.name; if ((js.v || 0) < VISIT) { for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; } // ตัวเก็บเก่งขึ้น: ทุกเว็บเริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ)
+  const  log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
   const far = new Set(), look = r => { if (!js.found && out.links && far.size < 60) for (const h of outHosts(r.text, r.url)) far.add(h); }; // เว็บที่ระบบหาเจอเองไม่มีสิทธิ์แนะนำเว็บต่อ รายชื่อจึงไม่ไหลไปหาเครือข่ายเว็บปั่น
   const end = (o = {}) => { if (far.size) out.links(job.name, [...far]); out.done.push({ id: job.id, js, fail: 0, st: '', due: now() + HOUR, ...(kind !== job.kind ? { kind } : {}), ...o }); }; let kind = job.kind;
   const delay = Math.max(gap, js.d || 0), step = async (u, o = {}) => { const w = S.last + delay - now(); if (w > 0) await sleep(w); const r = await grab(u, { ...o, timeout: Math.max(2500, Math.min(o.timeout || 10000, until - now() + 2500)) }); S.last = now(); log('req'); return r; };
@@ -119,7 +121,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (!robotsAllow(R.rules, '/') && !R.rules.some(x => x[0] && !/\.\w{2,5}\$?$/.test(x[1]))) return end({ st: 'asked', why: 'robots: disallow', due: now() + 30 * DAY });
     const rh = hash53(JSON.stringify(R.rules)); if (job.n > 0 && js.rh !== rh) for (let i = 0; i < 9 && (await out.prune(job.id, R.rules))?.more; i++); js.rh = rh; // กฎเปลี่ยน: หน้าที่เคยเก็บแต่ตอนนี้ห้ามอ่าน ต้องออกจากคลัง
     const maps = R.maps.filter(u => !otherLang(u, job.name)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 400);
-    if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, maps.length ? maps.map(u => [u, 0]) : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => [origin + p, 0]), js.only);
+    if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, [...maps, ...(maps.some(u => !/news|image|video/i.test(u)) ? [] : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => origin + p))].map(u => [u, 0]), js.only); // ไม่บอกแผนผัง หรือบอกแค่ของข่าว 2 วันล่าสุด: ลองที่อยู่มาตรฐานด้วย
   }
   const allow = u => { const x = new URL(u); return robotsAllow(js.r, x.pathname + x.search) && (!js.only || new RegExp(js.only, 'i').test(x.pathname)); }, mine = u => bareHost(hostOf(u)) === bareHost(job.name);
   const want = (list, base) => { const rows = [], seen = new Set(); for (const x of list) { const u = cleanUrl(x.url, base); if (!u || !mine(u) || /^https?:\/\/[^/]+\/?$/.test(u) || !pageLike(u) || otherLang(u, job.name) || !allow(u) || junk(slugText(u), x.title || '')) continue; const id = pageId(u); if (seen.has(id)) continue; seen.add(id); rows.push([id, u, x.at || 0, x.p ?? prio(x.at, now(), u)]); } return rows; };

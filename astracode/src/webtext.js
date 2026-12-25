@@ -143,6 +143,26 @@ export function contactOf(html, max = 900) {
   for (const x of htmlText(parts.join('\n')).split('\n')) { const t = x.replace(/^(?:## |- )/, ''); if (t.length > 5 && t.length < 420 && REACH.test(t)) out.add(t); }
   return [...out].join('\n').slice(0, max);
 }
+// ข้อมูลที่เว็บเขียนให้โปรแกรมอ่านไว้ใน JSON-LD (schema.org): เบอร์โทร ที่อยู่ เวลาเปิด ราคาสินค้า คำถามที่พบบ่อย · หลายเว็บวาดส่วนนี้ด้วยสคริปต์ ข้อความในหน้าจึงไม่มี
+// คืน { who: ติดต่อเจ้าของเว็บ, sells: ราคา งาน คำถามที่พบบ่อย }
+export function ldFacts(html) {
+  const who = new Set(), sells = new Set(); let n = 0;
+  const val = x => (x == null ? '' : Array.isArray(x) ? x.slice(0, 4).map(val).filter(Boolean).join(', ') : typeof x === 'object' ? val(x.name ?? x['@value'] ?? '') : flat(String(x)).slice(0, 220)), tail = x => String(x || '').split('/').pop();
+  const place = a => (a && typeof a === 'object' && !Array.isArray(a) ? [a.streetAddress, a.addressLocality, a.addressRegion, a.postalCode].map(val).filter(Boolean).join(' ') : val(a));
+  const hours = o => [...[].concat(o.openingHours || []).map(val), ...[].concat(o.openingHoursSpecification || []).filter(h => h?.opens).slice(0, 7).map(h => { const d = [].concat(h.dayOfWeek || []).map(tail); return `${d.length > 2 ? d[0] + ' - ' + d.at(-1) : d.join(', ')} ${h.opens} - ${h.closes}`.trim(); })].filter(Boolean).slice(0, 7).join('; ');
+  const cost = f => { const p = f.price ?? f.lowPrice ?? f.priceSpecification?.price ?? f.priceSpecification?.[0]?.price; return p === undefined || p === '' ? '' : `${val(p)}${f.highPrice && f.highPrice !== p ? ' - ' + val(f.highPrice) : ''} ${val(f.priceCurrency ?? f.priceSpecification?.priceCurrency ?? f.priceSpecification?.[0]?.priceCurrency)}${/stock|order/i.test(f.availability || '') ? ` (${tail(f.availability)})` : ''}`.trim(); };
+  const walk = (o, name, d) => {
+    if (!o || typeof o !== 'object' || d > 7 || ++n > 600) return; if (Array.isArray(o)) { for (const x of o.slice(0, 60)) walk(x, name, d + 1); return; }
+    const type = [].concat(o['@type'] || []).join(' '), me = val(o.name) || name;
+    if (!/Person|Review|Rating|Comment/.test(type)) { const h = hours(o), a = o.address ? place(o.address) : '', l = [o.telephone && 'โทร / Tel: ' + val(o.telephone), o.email && 'อีเมล / Email: ' + val(o.email).replace('mailto:', ''), a && 'ที่อยู่ / Address: ' + a, h && 'เวลาเปิด / Hours: ' + h].filter(Boolean); if (l.length && who.size < 8) who.add(`${[me, val(o.contactType)].filter(Boolean).join(', ')}: ${l.join(' · ')}`); }
+    if (/Offer/.test(type) || (o.price !== undefined && o.priceCurrency)) { const c = cost(o); if (c && sells.size < 14) sells.add(`ราคา / Price: ${me} ${c}${o.description && me !== val(o.description) ? ' · ' + val(o.description).slice(0, 120) : ''}`); }
+    else if (/Question/.test(type) && o.acceptedAnswer && sells.size < 14) sells.add(`ถาม: ${val(o.name)}\nตอบ: ${flat(String([].concat(o.acceptedAnswer)[0]?.text || '')).slice(0, 320)}`);
+    else if (/Event/.test(type) && o.startDate && sells.size < 14) sells.add(`งาน / Event: ${me} ${val(o.startDate).slice(0, 16)}${o.location ? ' · ' + val(o.location) : ''}`);
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object' && !/^(?:review|aggregateRating|image|logo|author|publisher|comment|address|openingHoursSpecification)$/.test(k)) walk(v, /Offer|WebPage|WebSite/.test(type) ? name || me : me, d + 1);
+  };
+  for (const m of String(html || '').matchAll(/<script\b[^>]*ld\+json[^>]*>([^]*?)<\/script\s*>/gi)) { if (m[1].length > 200000) continue; let j; try { j = JSON.parse(m[1].trim().replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/[\u0000-\u001f]+/g, ' ')); } catch { continue; } walk(j, '', 0); }
+  return { who: [...who], sells: [...sells] };
+}
 export function pageFacts(raw, url = '') {
   const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
@@ -156,8 +176,9 @@ export function pageFacts(raw, url = '') {
   let text = ''; for (const a of area) { if (a.length < 200) continue; const t = htmlText(a); if (t.length > text.length * 1.6 && t.length > 400) text = t; else if (!text && t.length > 400) text = t; }
   const whole = () => htmlText(b.replace(/<(header|aside)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/^[\s\S]*?<body\b[^>]*>/i, ''));
   if (text.length < 600) { const t = whole(); if (t.length > text.length * 1.5) text = t; }
-  const title = siteTail(name, site) || h1, reach = /^\/(?:(?:th|en)(?:[-_]\w\w)?\/?)?(?:(?:index|home)(?:\.\w+)?)?$|contact|about|ติดต่อ|เกี่ยวกับ/i.test(decodeSafe(new URL(base).pathname)) ? contactOf(html) : ''; // หน้าแรกและหน้าติดต่อ
-  if (reach) { const cut = text.length > 1700 ? text.indexOf('\n', 1500) : -1; text = cut > 0 && cut < 2600 ? `${text.slice(0, cut)}\n## ติดต่อ (contact)\n${reach}\n${text.slice(cut + 1)}` : `${text}\n## ติดต่อ (contact)\n${reach}`; }
+  const title = siteTail(name, site) || h1, near = /^\/(?:(?:th|en)(?:[-_]\w\w)?\/?)?(?:(?:index|home)(?:\.\w+)?)?$|contact|about|ติดต่อ|เกี่ยวกับ/i.test(decodeSafe(new URL(base).pathname)) ? contactOf(html) : null; // หน้าแรกและหน้าติดต่อ
+  const L = /ld\+json/i.test(html) ? ldFacts(html) : { who: [], sells: [] }, tight = text.replace(/\s+/g, ''), fresh = L.sells.filter(x => !tight.includes(x.replace(/^(?:ถาม|ราคา \/ Price|งาน \/ Event): /, '').split('\n')[0].replace(/\s+/g, '')) ); if (fresh.length) text = `## ข้อมูลที่เว็บระบุไว้\n${fresh.join('\n').slice(0, 1400)}\n${text}`; // ราคาที่หน้าเว็บวาดด้วยสคริปต์
+  const reach = near === null ? '' : [...L.who, near].filter(Boolean).join('\n').slice(0, 1300); if (reach) { const cut = text.length > 1700 ? text.indexOf('\n', 1500) : -1; text = cut > 0 && cut < 2600 ? `${text.slice(0, cut)}\n## ติดต่อ (contact)\n${reach}\n${text.slice(cut + 1)}` : `${text}\n## ติดต่อ (contact)\n${reach}`; }
   return { title: (title || slugText(base)).slice(0, 300), h1: h1.slice(0, 300), site: site.slice(0, 80), desc: (attr(head, 'og:description') || attr(head, 'description')).slice(0, 600), text, pub, mod, canon, noindex: /\b(noindex|none|noai)\b/.test(robots), nofollow: /\b(nofollow|none)\b/.test(robots), lang: thaiShare(text || title) > .25 ? 'th' : (/<html\b[^>]*\blang\s*=\s*["']?([a-z]{2})/i.exec(head)?.[1] || '').toLowerCase() };
 }
 // หน้าที่เว็บส่งเป็น markdown: คู่มือบางเว็บเป็นแอป JS ที่ HTML ไม่มีเนื้อหา แต่มีฉบับ .md ให้โปรแกรมอ่าน (aistudio.google.com/docs/….md)
@@ -314,12 +335,13 @@ export function matcher(Q, idf = {}, drop = null) {
     return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, on, mod: models.length ? models.filter(k => got.has(k)).length / models.length : 1, set, ws }; // on = พูดถึงเรื่องที่ถามแค่ไหน · mod = ตรงรุ่นที่ถามแค่ไหน (0-1)
   };
 }
-export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = '' } = {}) {
+// aim = หน้านี้ถูกเลือกมาเพราะเป็นหน้าราคาหรือหน้าติดต่อของเว็บที่ถามถึง: ท่อนที่มีคำตอบแบบที่ถาม (จำนวนเงิน เบอร์โทร) ได้เข้ารอบแม้ไม่มีคำของคำถาม
+export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = '', aim = false } = {}) {
   const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), full = title + ' ' + text, drop = new Set((Q.caps || []).filter(w => !isThai(full) && !new RegExp(`(?<![A-Za-z])${w[0]}(?:${w.slice(1)}|${w.slice(1).toLowerCase()})(?![a-z])`).test(full)).map(w => stem(w.toLowerCase()))), /* ถามถึง LINE หรือ SET: หน้าที่มีแต่ line, set ตัวเล็กไม่ใช่เรื่องเดียวกัน */ score = matcher(Q, idf, drop), bs = blocksOf(text, size), heads = new Map();
   const sc = bs.map((b, i) => {
     const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const raw = words(b.head, 200), hw = canon(raw); heads.set(b.head, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
     const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
-    return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov <= 0 ? 0 : Q.answer ? (Q.answer.test(b.t) ? .16 : 0) : Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
+    const fits = aim && Q.answer?.test(b.t); return { i, b, set: m.set, cov: fits ? Math.max(.05, m.cov) : m.cov, rel: m.rel, s: (fits ? .35 : 0) + m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov <= 0 ? 0 : Q.answer ? (Q.answer.test(b.t) ? .16 : 0) : Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
   const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), take = new Set(); let n = 0;
   for (const x of order) { if (take.size && (x.cov <= 0 || x.s < order[0].s * .45)) break; if (n + x.b.t.length > max && take.size) continue; take.add(x.i); n += x.b.t.length; if (n >= max) break; }
