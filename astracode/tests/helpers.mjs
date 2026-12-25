@@ -96,7 +96,7 @@ export async function makeEnv(extra = {}) {
 export async function fakeModel(handler) {
   const hits = [];
   const srv = createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { let body = {}; try { body = b ? JSON.parse(b) : {}; } catch { body = { raw: b }; } hits.push({ url: req.url, body }); handler(req, res, body); }); }); // body ที่ไม่ใช่ JSON (เช่น multipart สลิป) เก็บเป็น { raw }
-  await new Promise(r => srv.listen(0, r));
+  await new Promise(r => srv.listen(0, r)); srv.unref(); // ลืมปิดก็ไม่ค้างไฟล์เทสต์ (--test-force-exit ตัดผลเทสต์ท้ายไฟล์ทิ้งเงียบ ๆ จึงไม่ใช้)
   const sse = (res, text, usage = { prompt_tokens: 10, completion_tokens: 5 }) => {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + '\n\n');

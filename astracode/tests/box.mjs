@@ -25,11 +25,11 @@ export function makeLoader() {
     if (w.globalOutbound !== null || Object.keys(w.env || {}).length) throw new Error('the box must have no network and no bindings');
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}'); writeFileSync(join(dir, 'boot.js'), BOOT); writeFileSync(join(dir, 'cf.js'), 'export class WorkerEntrypoint {}');
     for (const [name, code] of Object.entries(w.modules)) writeFileSync(join(dir, name), code.replace("'cloudflare:workers'", "'./cf.js'"));
-    const th = new Worker(join(dir, 'boot.js')), calls = new Map(); let ready; const up = new Promise((ok, no) => { ready = { ok, no }; }); up.catch(() => {}); th.unref();
+    const th = new Worker(join(dir, 'boot.js')), calls = new Map(); let ready; const up = new Promise((ok, no) => { ready = { ok, no }; }); up.catch(() => {});
     const end = msg => { boxes.delete(id); for (const c of calls.values()) { clearInterval(c.timer); c.no(new Error(msg)); } calls.clear(); th.terminate(); };
     th.on('error', e => { ready.no(e); end(e.message); });
     th.on('message', async m => {
-      if (m.ready) return m.error ? (ready.no(new Error(m.error)), boxes.delete(id), th.terminate()) : ready.ok();
+      if (m.ready) return m.error ? (ready.no(new Error(m.error)), boxes.delete(id), th.terminate()) : (th.unref(), ready.ok()); // พร้อมแล้วไม่ค้างไฟล์เทสต์ · ระหว่างเรียก ตัวจับเวลาของ call ถือไว้ให้
       if (m.net) { const net = [...calls.values()].find(c => c.net)?.net; try { th.postMessage({ net: m.net, value: await net(...m.args) }); } catch (e) { th.postMessage({ net: m.net, error: e.message }); } return; }
       const c = calls.get(m.id); if (!c) return;
       if (m.start) return;
