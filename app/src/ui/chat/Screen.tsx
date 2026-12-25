@@ -11,7 +11,7 @@ import { rowsOf, workOf, type ListRow } from '@/core/rows';
 import { now as doingNow } from '@/core/steps';
 import { L, lang, useLang } from '@/i18n';
 import { troubleText } from '@/i18n/errors';
-import { Button, Glass, IconButton, LightField, Pet, Press, Ring, Strip, Txt } from '../bits';
+import { Button, Glass, IconButton, LightField, Pet, Press, Ring, Strip, TopFade, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber, useInbox, useKyber } from '../kyber';
 import { clearFor, offer } from '../notify';
@@ -35,7 +35,7 @@ const HELLO = () => [L('Ask anything', 'ถามอะไรก็ได้'), 
 export function ChatScreen({ conv }: { conv: Conversation }) {
   const s = useSyncExternalStore(conv.subscribe, conv.snapshot), { c } = useTheme(), inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), { me } = useKyber(), inbox = useInbox();
   useLang(); usePref('model'); usePref('effort');
-  const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), rate = useStreamRate(conv.pacer), [dockH, setDock] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), [hello] = useState(() => Math.floor(Math.random() * 3));
+  const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), rate = useStreamRate(conv.pacer), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), [hello] = useState(() => Math.floor(Math.random() * 3));
   const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open), [s.messages, busy, open]), empty = !s.messages.length && !s.loading;
   const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
   const act = useMemo(() => ({ onEdit: (m: Message) => { if (conv.snapshot().phase === 'idle') editSheet(m, conv); }, onType: () => box.current?.focus(), onMore: (key: string) => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; }) }), [conv]);
@@ -60,16 +60,17 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
         <FlashList ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
           onStartReached={() => void conv.loadOlder()} onStartReachedThreshold={0.4} testID="messages"
           ListHeaderComponent={<View style={{ paddingTop: top + 60, paddingHorizontal: 18 }}>{!!s.title && !s.older && <Txt kind="title" accessibilityRole="header">{s.title}</Txt>}{s.offline && <Txt kind="small" tone="muted">{L('Offline. This is the copy on your phone.', 'ไม่มีเน็ต นี่คือฉบับที่เก็บในเครื่อง')}</Txt>}</View>}
-          ListFooterComponent={<><View style={{ height: dockH + bottom + (busy ? 58 : 18) }} /><Animated.View style={room} /></>} />
+          ListFooterComponent={<><View style={{ height: allH + bottom + 18 }} /><Animated.View style={room} /></>} />
       )}
 
+      {!empty && <TopFade h={top + 66} />}
       <View pointerEvents="box-none" style={[st.top, { top, left: 8 + inset.left, right: 8 + inset.right }]}>
         <Glass radius={24}><IconButton name="sidebar" label={inbox.count ? L(`Menu. ${inbox.count} waiting for you`, `เมนู รอคุณ ${inbox.count} เรื่อง`) : L('Menu', 'เมนู')} onPress={openMenu} badge={inbox.count > 0} testID="menu" style={st.round} /></Glass>
         <View style={{ flexShrink: 1, alignItems: 'center' }}><ModelButton /></View>
         <Glass radius={24}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(leftOf(me?.usage))}%. More`, `ลิมิตเหลือ ${Math.round(leftOf(me?.usage))}% เพิ่มเติม`)} style={st.round}><Ring left={leftOf(me?.usage)} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
       </View>
 
-      <Animated.View pointerEvents="box-none" style={[st.dock, { bottom }, dock]}>
+      <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom }, dock]}>
         {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
         {inbox.items[0] && !busy && <Press onPress={() => router.push('/jobs')} testID="waiting" label={L(`${inbox.count} waiting for your answer`, `รอคำตอบจากคุณ ${inbox.count} เรื่อง`)} style={[st.pill, { backgroundColor: c.solid, borderColor: c.accent }]}><Icon name="hand" size={17} color={c.accentText} /><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{L(`${inbox.items[0].from} asks: ${inbox.items[0].action}`, `${inbox.items[0].from} ขอ: ${inbox.items[0].action}`)}</Txt>{inbox.count > 1 && <Txt kind="small" tone="muted">+{inbox.count - 1}</Txt>}<Icon name="right" size={15} color={c.muted} /></Press>}
         <TasksLine tasks={s.tasks} />

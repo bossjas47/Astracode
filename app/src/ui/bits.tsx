@@ -49,7 +49,7 @@ export function Glass({ radius = 22, open = false, style, children }: { radius?:
   return (
     <View onLayout={measure} style={[{ borderRadius: radius, backgroundColor: open ? c.open : c.glass, boxShadow: c.shadow }, style]}>
       {children}
-      {box && (
+      {box && box.w > 4 && box.h > 4 && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={box.h} aria-hidden>
           <Defs>
             <LinearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
@@ -112,6 +112,11 @@ export const LightField = memo(function LightField({ w, h, dock, effort }: { w: 
       <Dots layers={layers} w={w} h={h} />
     </View>
   );
+});
+/** เนื้อหาที่เลื่อนผ่านใต้เกาะบนค่อย ๆ จางเข้าพื้น ตัวหนังสือจึงไม่ชนกับปุ่ม */
+export const TopFade = memo(function TopFade({ h }: { h: number }) {
+  const { c } = useTheme();
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: h }}><Svg width="100%" height={h} aria-hidden><Defs><LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.ground} stopOpacity={1} /><Stop offset="0.55" stopColor={c.ground} stopOpacity={0.94} /><Stop offset="1" stopColor={c.ground} stopOpacity={0} /></LinearGradient></Defs><Rect width="100%" height={h} fill="url(#fade)" /></Svg></View>;
 });
 /** แถบไฟตอน AI ทำงาน */
 export const Strip = memo(function Strip({ effort = 'medium', width = 76 }: { effort?: Effort; width?: number }) {

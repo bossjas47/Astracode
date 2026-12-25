@@ -38,7 +38,7 @@ const SHOP = '**เลือกร้านที่เทียบ**\nต้อ
 const ANSWER = 'ร้านแรกถูกกว่า ฿40 ต่อตัวเมื่อสั่ง 50 ตัวขึ้นไป แต่ส่งช้ากว่าสองวัน [1]\n\n| ร้าน | 50 ตัว | ส่งภายใน |\n|---|---:|---|\n| Loom House | ฿129 | 7 วัน |\n| Plain Tee | ฿169 | 5 วัน |\n\nถ้างานเริ่มวันที่ 12 ร้านแรกยังทัน เหลือเผื่อสองวัน\n';
 const PLAIN = 'ได้ครับ เริ่มจากเขียนหัวข้อให้ชัดก่อนหนึ่งบรรทัด แล้วบอกคนอ่านว่าต้องทำอะไรต่อ\n\n- **หัวเรื่อง** บอกเรื่องและวันที่\n- **ย่อหน้าแรก** บอกสิ่งที่ต้องการ\n- **ปิดท้าย** บอกวันตอบกลับ\n\nอยากให้ร่างฉบับเต็มเลยไหม ส่งชื่อผู้รับกับวันที่มาได้';
 const CODE = 'ใช้ฟังก์ชันนี้ได้เลย\n\n```js\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n```\n\nถ้าราคาเป็นทศนิยม ให้เก็บเป็นสตางค์แล้วหาร 100 ตอนแสดงผล';
-const ASK = 'ขอถามก่อนหนึ่งข้อ\n\n```ask\n{"question":"อยากได้เว็บแบบไหน","options":["หน้าเดียว (Recommended) — เร็วและแก้ง่าย","หลายหน้า — มีเมนูและหน้าย่อย","ร้านค้า — มีตะกร้าและชำระเงิน"]}\n```';
+const ASK = 'ขอถามก่อนหนึ่งข้อ\n\n```ask\nอยากได้เว็บแบบไหน\n- หน้าเดียว (Recommended) — เร็วและแก้ง่าย\n- หลายหน้า — มีเมนูและหน้าย่อย\n- ร้านค้า — มีตะกร้าและชำระเงิน\n```';
 
 async function act(req, res, body) {
   const users = (body.messages || []).filter(m => m.role === 'user'), last = textOf(users.at(-1)), did = (body.messages || []).slice((body.messages || []).findLastIndex(m => m.role === 'user') + 1).filter(m => m.role === 'tool').length;
@@ -99,6 +99,11 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     const b = chat('อีเมลเลื่อนประชุม', 26 * 36e5); msg(b, 'user', 'ช่วยร่างอีเมลเลื่อนประชุม'); msg(b, 'assistant', PLAIN);
     const c = chat('ฟังก์ชันรวมราคา', 50 * 36e5); msg(c, 'user', 'เขียนโค้ดรวมราคาสินค้า'); msg(c, 'assistant', CODE);
     for (const [i, title] of ['แผนเที่ยวเชียงใหม่ 3 วัน', 'สรุปบทความเศรษฐกิจ', 'ตั้งชื่อร้านกาแฟ', 'โจทย์ความน่าจะเป็น', 'แปลสัญญาเช่า', 'เมนูอาหารหนึ่งสัปดาห์'].entries()) { const id = chat(title, (4 + i * 3) * DAY); msg(id, 'user', title); msg(id, 'assistant', PLAIN); }
+  }
+  if (seed) { // ของที่รอผู้ใช้ และความจำ: ให้หน้างานกับหน้าฉันมีของจริงให้ดู
+    await t.json('/api/connectors/approve/1', { cookie: user.cookie }); await t.json('/api/remote/1', { cookie: user.cookie }); // สร้างตาราง
+    db.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,1,0,'Gmail','send_email',?,?)").run(user.id, JSON.stringify({ to: 'team@kyber.test', subject: 'เลื่อนประชุมเป็นวันพฤหัส', body: 'สวัสดีครับ ขอเลื่อนประชุมจากวันพุธเป็นวันพฤหัส เวลา 10:00 น. ที่ห้องเดิม' }), now - 6e4);
+    for (const [text, kind] of [['ทำร้านเสื้อยืดสั่งทำ', 'work'], ['ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา', 'like']]) db.prepare("INSERT INTO memories (user_id,text,kind,src,created_at) VALUES (?,?,?,'chat',?)").run(user.id, text, kind, now - DAY);
   }
   return { t, db, user, token, plan, models, fake, runs, web, close: () => { fake.close(); globalThis.fetch = inner; } };
 }
