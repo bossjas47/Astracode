@@ -735,7 +735,7 @@ export const withSources = (text, sources) => sources?.length ? `Web search resu
 export const FRESH = /ล่าสุด|วันนี้|ตอนนี้|เมื่อวาน|พรุ่งนี้|ข่าว|ราคา(?:ทอง|น้ำมัน|หุ้น|บิทคอยน์|ล่าสุด)|อัตราแลกเปลี่ยน|สภาพอากาศ|พยากรณ์|ผลบอล|ผลการแข่งขัน|ปัจจุบัน|\b(?:latest|today|tonight|news|current(?:ly)?|right now|this (?:week|month|year)|weather|score|release date|stock price)\b|\b202[5-9]\b/i;
 // Max ของโมเดลแบบ OpenAI: ส่ง xhigh เมื่อโมเดลมีระดับนี้ (ระดับคิดหนักสุดจริง) · ไม่มี = high เหมือนเดิม · ผู้ให้บริการไม่รับ → nearEffort ถอยให้เอง
 const topEffort = m => /\bxhigh\b/i.test(m.effort_levels || '') ? 'xhigh' : 'high';
-export const autoSearch = async (env, text) => typeof text === 'string' && FRESH.test(text) && (await getSetting(env, 'search_auto')) !== '0';
+export const autoSearch = async (env, text) => typeof text === 'string' && (FRESH.test(text) || !!env.SEARCHIDX && (await import('./searchlive.js')).liveAsked(text)) && (await getSetting(env, 'search_auto')) !== '0'; // ราคาทอง หวย ฝุ่น ฯลฯ ที่ไม่มีคำว่า "วันนี้" ก็นับ
 // บอกโมเดลว่าสร้างรูปได้ (เฉพาะเมื่อแอดมินเปิดระบบสร้างรูปและตั้ง key แล้ว): Code = บรรทัด IMAGE · แชต = บล็อก ```image ให้หน้าเว็บเรียก /api/image ให้เอง
 export async function imagePrompt(env, code) {
   const s = await getSettings(env, ['image_enabled', 'image_key_name']);

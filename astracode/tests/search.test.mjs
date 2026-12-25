@@ -8,7 +8,7 @@ import { crawlCron, crawlTick, decodeBody, docRow, junk, mergeMaps, nextMap, oth
 import { domainOf, siteTag } from '../src/searchindex.js';
 import { SEED_VER, seedHosts } from '../src/searchseeds.js';
 import { ownSearch, owner, rank, spanOf } from '../src/search.js';
-import { dateIn, goldRows, liveFacts, placeIn, thDay } from '../src/searchlive.js';
+import { FIXED, LIVE, checkTicket, dateIn, goldRows, keepFacts, liveAsked, liveFacts, placeIn, thDay } from '../src/searchlive.js';
 import { ensureToolCost } from '../src/toolcost.js';
 
 const DAY = 864e5, long = s => (s + ' ').repeat(12), page = (title, body, head = '') => `<!doctype html><html lang="th"><head><title>${title}</title>${head}</head><body><nav><a href="/">หน้าแรก</a></nav><article><h1>${title}</h1>${body}</article></body></html>`;
@@ -241,8 +241,8 @@ test('collector parts: junk names, pages not worth keeping, sitemap order, site 
 });
 
 test('minute job: starts as many collectors as the setting says, none when it is 0', async () => {
-  const x = await makeIndex(), t = await makeEnv({ SEARCHIDX: x.ns }), run = async v => { x.asked.length = 0; t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('search_bots',?)").run(v); await crawlCron(t.env); return x.asked.filter(a => /crawl/.test(a)); };
-  await x.call('seed', { hosts: [], ver: SEED_VER }); assert.deepEqual(await run('2'), ['bot1/crawl', 'bot2/crawl']); assert.deepEqual(await run('0'), []); assert.deepEqual(await run(''), ['bot1/crawl']); assert.equal(await crawlCron({ DB: t.env.DB }), null);
+  const x = await makeIndex(), t = await makeEnv({ SEARCHIDX: x.ns }), web = fakeWeb({}), run = async v => { x.asked.length = 0; t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('search_bots',?)").run(v); await quiet(() => crawlCron(t.env)); return x.asked.filter(a => /crawl/.test(a)); };
+  await x.call('seed', { hosts: [], ver: SEED_VER }); assert.deepEqual(await run('2'), ['bot1/crawl', 'bot2/crawl']); assert.deepEqual(await run('0'), []); assert.deepEqual(await run(''), ['bot1/crawl']); assert.equal(await crawlCron({ DB: t.env.DB }), null); web.end();
   const cfg = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8') + readFileSync(new URL('../wrangler.cloud.extra.toml', import.meta.url), 'utf8'), w = readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8');
   for (const c of [...cfg.matchAll(/new_sqlite_classes = \["(\w+)"\]/g)].map(m => m[1])) assert.match(w, new RegExp(`export \\{ ${c} \\}`)); const crons = /crons = (\[.*?\])/.exec(cfg)[1]; assert.match(crons, /"\* \* \* \* \*"/); assert.match(w, /ev\.cron === '\* \* \* \* \*' \?/, 'the minute job must not fall through to the hourly one');
 });
@@ -333,7 +333,7 @@ test('ranking: the subject\'s own site comes first, and short page names are not
 });
 
 test('live sources: gold, exchange rate and software versions come from their owners', async () => {
-  assert.equal(thDay(Date.parse('2026-12-24T17:30:00Z')), '25 ธันวาคม 2569'); assert.deepEqual(dateIn('หวยงวด 16 ธ.ค. 69'), { d: 16, m: 12, y: 2026 }); assert.equal(placeIn('พรุ่งนี้เชียงใหม่ฝนตกไหม')[0], 'เชียงใหม่');
+  assert.equal(thDay(Date.parse('2026-12-24T17:30:00Z')), '25 ธันวาคม 2569'); assert.deepEqual(dateIn('หวยงวด 16 ธ.ค. 69'), { d: 16, m: 12, y: 2026 }); for (const q of ['Thai lottery December 17, 2026', 'lottery 17th of Dec 2026 thailand', 'Thai lottery results 17 December 2026']) assert.deepEqual(dateIn(q), { d: 17, m: 12, y: 2026 }, q); assert.deepEqual(dateIn('Thai lottery 1 Dec'), { d: 1, m: 12, y: 0 }); assert.equal(dateIn('Thai lottery latest 2026'), null); assert.equal(placeIn('พรุ่งนี้เชียงใหม่ฝนตกไหม')[0], 'เชียงใหม่');
   assert.equal(goldRows('25/12/2569 09:05 | 1 | 58,300.00 | 58,500.00 | 57,128.00 | 59,300.00 | 4,480.00 | 31.10 | +50')[0][4], '58,500.00');
   const web = fakeWeb({ 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml': [200, 'text/xml', "<Cube time='2026-12-24'><Cube currency='USD' rate='1.25'/><Cube currency='THB' rate='40'/></Cube>"], 'https://endoflife.date/api/nodejs.json': [200, 'application/json', JSON.stringify([{ cycle: '26', latest: '26.3.0', releaseDate: '2026-04-21', eol: '2029-04-30' }])], 'https://endoflife.date/api/kubernetes.json': [200, 'application/json', JSON.stringify([{ cycle: '1.37', latest: '1.37.1' }])], 'https://en.wikipedia.org/w/api.php?': [200, 'application/json', '{"query":{"pages":[]}}'] });
   try { assert.match((await liveFacts(W.parseQuery('Kubernetes latest version')))[0].content, /1\.37\.1/, 'names ending in s are looked up as they are'); await liveFacts(W.parseQuery('what is kubernetes networking')); assert.ok(web.urls().some(u => /gsrsearch=kubernetes\+networking&/.test(u)), 'Wikipedia is asked with the words as typed');
@@ -350,6 +350,41 @@ test('live sources: dust for the place that was asked, and the latest earthquake
     const area = await get('ค่าฝุ่นบางนาตอนนี้เท่าไหร่'); assert.match(area[0].content, /1 สถานี: เฉลี่ย 40\.1/); const all = await get('ค่าฝุ่นวันนี้'); assert.match(all[0].content, /สูงสุด: เชียงใหม่ 80\.4, กรุงเทพฯ 30\.1/); assert.ok(!/พิษณุโลก|ขอนแก่น/.test(all[0].content), 'old readings and stations without a value stay out');
     assert.match((await get('ฝุ่นหัวหินวันนี้'))[0]?.title || '', /ทั่วประเทศ|หัวหิน/); web.hits.length = 0; await get('เครื่องฟอกอากาศกันฝุ่น PM2.5 รุ่นไหนดีวันนี้'); assert.ok(!web.urls().some(u => /air4thai/.test(u)));
     const q = await get('แผ่นดินไหวล่าสุดที่ไหน'), us = q.find(x => /USGS/.test(x.title)), th = q.find(x => /ใกล้เคียง/.test(x.title)); assert.match(th.content, /24 ธันวาคม 2569 03:30 น\. ขนาด 2\.4 ลึก 1 กม\. ต\.ไทรโยค/); assert.match(us.content, /25 ธันวาคม 2569 08:00 น\. ขนาด 6\.1 ลึก 35 กม\. 10 km N of Somewhere, Chile/);
+  } finally { web.end(); }
+});
+
+test('live sources: the minute job keeps the latest values ready, a question uses them at once, an old value only fills in for a silent source', async () => {
+  const x = await makeIndex(), gp = b => `<html lang="th"><body><table><tr><td>25/12/2569 09:26</td><td>1</td><td>58,300.00</td><td>${b}</td><td>57,138.00</td><td>59,300.00</td><td>4,120.50</td><td>31.20</td><td>-150</td></tr></table></body></html>`, G = 'https://classic.goldtraders.or.th/UpdatePriceList.aspx', L = 'https://www.glo.or.th/api/lottery/getLatestLottery', pages = { [G]: gp('58,500.00'), [L]: [200, 'application/json', JSON.stringify({ response: { date: '2026-12-16', data: { first: { number: [{ value: '605203' }] }, last2: { number: [{ value: '41' }] } } } })] };
+  const web = fakeWeb(pages), T0 = Date.now(), age = (id, h) => x.db.prepare("UPDATE kv SET v=json_set(v,'$.at',?,'$.tried',0) WHERE k=?").run(T0 - h * 36e5, 'fact:' + id), ask = q => quiet(() => liveFacts(W.parseQuery(q), { call: x.call, timeout: 600 })), gold = () => web.urls().filter(u => u === G).length;
+  try {
+    const first = await quiet(() => keepFacts(x.env, { call: x.call })); assert.deepEqual([first.gold, first.lotto, first.oil], [true, true, false]); assert.deepEqual(Object.keys(first).sort(), Object.keys(FIXED).sort()); const kf = (await x.call('stats')).facts; assert.ok(kf.gold >= T0 - 1000); assert.equal(kf.oil, 0, 'the admin page can tell that this source was never read');
+    assert.deepEqual(await quiet(() => keepFacts(x.env, { call: x.call })), {}, 'nothing is due a moment later, a source that failed waits three minutes');
+    let n = gold(); const [a] = await ask('ราคาทองวันนี้'); assert.match(a.content, /ขายออก 58,500\.00 บาท/); assert.ok(a.at >= T0 - 1000 && a.at <= Date.now()); assert.match((await ask('ผลหวยงวดล่าสุด'))[0].content, /งวดวันที่ 16 ธันวาคม 2569\nรางวัลที่ 1: 605203\nเลขท้าย 2 ตัว: 41/); assert.equal(gold(), n, 'the source is not asked again');
+    age('gold', 2); pages[G] = gp('58,650.00'); assert.match((await ask('ราคาทองวันนี้'))[0].content, /58,650\.00/, 'two hours old: ask the source'); assert.equal(gold(), n + 1);
+    pages[G] = [500, 'text/html', 'x']; age('gold', 2); const [old] = await ask('ราคาทองวันนี้'); assert.match(old.content, /58,650\.00/); assert.ok(Math.abs(T0 - 2 * 36e5 - old.at) < 1000, 'and it says when it was read');
+    pages[G] = () => new Promise(r => setTimeout(r, 1500, new Response(gp('1.00')))); const t = Date.now(); assert.match((await ask('ราคาทองวันนี้'))[0].content, /58,650\.00/); assert.ok(Date.now() - t < 900, 'a slow source does not hold the answer');
+    age('gold', 40); assert.deepEqual(await ask('ราคาทองวันนี้'), [], 'a price from the day before yesterday is not handed out as today');
+    pages[G] = gp('58,700.00'); const r = await quiet(() => ownSearch({}, 'ราคาทองวันนี้', { call: x.call, fresh: true })); assert.match(r.results[0].content, /^\(live \d{4}-\d\d-\d\d \d\d:\d\d Thai time\) ทองคำ 96\.5%/); assert.equal(r.weak, false);
+  } finally { web.end(); }
+});
+
+test('live sources: everyday wording in Thai and English finds the right source, work that only mentions it does not', () => {
+  const FIRST = ['gold', 'oil', 'fx', 'lotto', 'holidays', 'coin', 'weather', 'dust', 'quake'], which = q => LIVE.filter(([id, when]) => FIRST.includes(id) && when(W.parseQuery(q))).map(x => x[0]).join();
+  for (const [want, ...l] of [['gold', 'ทองบาทละเท่าไหร่', 'ทองขึ้นหรือลง', 'Thai gold price today'], ['oil', 'น้ำมันขึ้นไหม', 'gasohol 95 price', 'Thailand diesel price today'], ['fx', '100 ดอลลาร์กี่บาท', 'baht to yen', 'USD to THB'], ['lotto', 'ตรวจหวย 605203', 'Thai lottery results 17 December 2026', 'lottery results Thailand'],
+    ['holidays', 'สงกรานต์ปีหน้าหยุดกี่วัน', 'Thailand bank holidays 2027'], ['coin', 'บิตคอยน์เท่าไหร่', 'bitcoin price'], ['weather', 'ฝนจะตกไหม', 'อากาศเชียงใหม่', 'will it rain in Bangkok tonight'], ['dust', 'ค่าฝุ่นเชียงใหม่', 'PM2.5 Bangkok'], ['quake', 'แผ่นดินไหวที่ไหน', 'latest earthquake Myanmar']]) for (const q of l) { assert.equal(which(q), want, q); assert.equal(liveAsked(q), true, q); }
+  for (const q of ['คอนโดทองหล่อกี่บาท', 'น้ำท่วมอ่างทองขึ้นไหม', 'ทองม้วนกิโลละเท่าไหร่', 'สายไฟทองแดงเท่าไหร่', 'ขอสูตรผัดผักน้ำมันมะกอก', 'lottery algorithm', 'หวยออนไลน์ผิดกฎหมายไหม']) assert.equal(which(q), '', q);
+  for (const q of ['เขียนฟังก์ชันแปลงดอลลาร์เป็นบาทใน Python', 'write a function that converts USD to THB', 'ช่วยแปลประโยคนี้: วันนี้อากาศดีมาก', 'แคปชันขายทองคำ', 'gold price api python', 'สวัสดี', 'Next.js เวอร์ชันล่าสุด', 'ทองคำ '.repeat(60)]) assert.equal(liveAsked(q), false, q);
+});
+
+test('live sources: a lottery number is checked against every prize by code, a draw by its date', async () => {
+  const pr = (price, ...l) => ({ price: price + '.00', number: l.map(value => ({ value })) }), draw = (date, first) => ({ date, data: { first: pr(6000000, first), near1: pr(100000, '605202', '605204'), last3f: pr(4000, '062', '766'), last3b: pr(4000, '703', '747'), last2: pr(2000, '01'), second: pr(200000, '355871'), third: pr(80000, '002578'), fourth: pr(40000, '015286', '020574'), fifth: pr(20000, '005728') }, n3: { straight3: pr(5525, '203'), straight2: pr(655, '01') } });
+  const x = await makeIndex(), L = 'https://www.glo.or.th/api/', web = fakeWeb({ [L + 'lottery/getLatestLottery']: [200, 'application/json', JSON.stringify({ response: draw('2026-12-17', '605203') })], [L + 'checking/getLotteryResult']: (u, i) => { const b = JSON.parse(i.body); return new Response(JSON.stringify({ response: { result: draw(`${b.year}-${b.month}-${b.date}`, '111111') } }), { status: 200 }); } });
+  const get = async q => (await quiet(() => liveFacts(W.parseQuery(q), { call: x.call })))[0].content, asked = () => web.urls().filter(u => /checking/.test(u)).length;
+  try {
+    assert.match(await get('ตรวจหวย 605203'), /^งวดวันที่ 17 ธันวาคม 2569\nตรวจเลข 605203: ถูก รางวัลที่ 1 \(6,000,000 บาท\)\nรางวัลที่ 1: 605203\n/); assert.match(await get('ตรวจหวย 020574 กับ 123456 ให้หน่อย'), /ตรวจเลข 020574: ถูก รางวัลที่ 4 \(40,000 บาท\)\nตรวจเลข 123456: ไม่ถูกรางวัลใดในงวดนี้ \(ตรวจครบทุกรางวัลแล้ว\)/);
+    assert.match(await get('เลข 766701 ถูกหวยไหม'), /ถูก เลขหน้า 3 ตัว \(4,000 บาท\) และ เลขท้าย 2 ตัว \(2,000 บาท\)/); assert.match(await get('ผลหวยงวดล่าสุด'), /สลาก N3: สามตรง 203 \(5,525 บาท\) สองตรง 01 \(655 บาท\)$/); assert.equal(checkTicket('999999', { first: '1' }).includes('ยังประกาศไม่ครบ'), true);
+    assert.match(await get('ผลหวย 17 ธันวาคม 2569'), /605203/); assert.equal(asked(), 0, 'the latest draw is already here'); assert.match(await get('ผลสลากกินแบ่ง 1 ธ.ค. 69'), /งวดวันที่ 1 ธันวาคม 2569\nรางวัลที่ 1: 111111/); assert.equal(asked(), 1);
+    const far = new Date(Date.now() + 40 * DAY), q = `ผลหวย ${far.getUTCDate()} ${['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][far.getUTCMonth()]}`; assert.match(await get(q), /รางวัลที่ 1: 111111/); assert.ok(Date.UTC(+JSON.parse(web.hits.at(-1).body).year, far.getUTCMonth(), far.getUTCDate()) < Date.now(), 'a day that has not come yet means last year');
   } finally { web.end(); }
 });
 

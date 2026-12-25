@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+// เทสต์ต้องไม่ยิงออกอินเทอร์เน็ตจริง: ที่อยู่นอกเครื่องที่ไม่ได้จำลองไว้ล้มทันที
+const net = globalThis.fetch;
+globalThis.fetch = (u, init) => { const h = new URL(String(u?.url || u), 'http://localhost').hostname; return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h) ? net(u, init) : Promise.reject(new TypeError('tests have no network: ' + h)); };
+
 class Stmt {
   constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
   bind(...a) { this.args = a.map(x => x === undefined ? null : Array.isArray(x) ? new Uint8Array(x) : x); return this; } // D1 รับ array เป็น BLOB

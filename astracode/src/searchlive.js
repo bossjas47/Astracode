@@ -1,50 +1,70 @@
 // ---------- ตัวค้นเว็บของเราเอง: แหล่งข้อมูลสด ----------
 // ตัวเลขที่เปลี่ยนทุกวัน (ทอง น้ำมัน เงินตรา หวย อากาศ รุ่นซอฟต์แวร์) อ่านจากเจ้าของข้อมูลโดยตรงตอนถาม ไม่รอคลัง
 // ทุกแหล่งเปิดให้อ่านฟรีไม่ต้องมี key · แหล่งไหนล่มหรือช้าเกินเวลาก็ข้ามไป คำตอบจากคลังยังอยู่
-import { grab } from './searchbot.js';
-import { matcher, normText, pageFacts, unent, words } from './webtext.js';
+// แหล่งที่ข้อมูลชุดเดียวตอบได้ทุกคำถาม (ดู FIXED) แยกเป็น get = อ่านจากต้นทาง, say = เรียบเรียงให้ตรงคำถาม งานทุกนาทีจึงอ่านเตรียมไว้ได้
+import { grab, indexCall } from './searchbot.js';
+import { matcher, normText, pageFacts, parseQuery, unent, words } from './webtext.js';
 
 const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 export const thDay = t => { const d = new Date(t + 7 * 36e5); return `${d.getUTCDate()} ${TH_MONTH[d.getUTCMonth()]} ${d.getUTCFullYear() + 543}`; };
-export function dateIn(text) { // "16 ธ.ค. 69" / "1 ธันวาคม 2569" → { d, m, y (ค.ศ.) }
-  const m = new RegExp(`(\\d{1,2}) (${TH_MONTH.join('|')})(?: (\\d{4}))?`).exec(normText(text)); if (!m || +m[1] > 31) return null;
+const EN_MONTH = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), EN_DATE = [`\\b(?<d>\\d{1,2})(?:st|nd|rd|th)? (?:of )?(?<m>${EN_MONTH.join('|')})[a-z]*`, `\\b(?<m>${EN_MONTH.join('|')})[a-z]*\\.? (?<d>\\d{1,2})(?:st|nd|rd|th)?`].map(r => new RegExp(r + '\\b[.,]?(?: (?<y>20\\d\\d))?', 'i')); // โมเดลมักค้นเป็นภาษาอังกฤษ
+export function dateIn(text) { // "16 ธ.ค. 69" / "1 ธันวาคม 2569" / "December 17, 2026" → { d, m, y (ค.ศ.) }
+  const m = new RegExp(`(\\d{1,2}) (${TH_MONTH.join('|')})(?: (\\d{4}))?`).exec(normText(text)), e = m ? null : EN_DATE.map(r => r.exec(text)).find(Boolean)?.groups; if (e && +e.d >= 1 && +e.d <= 31) return { d: +e.d, m: EN_MONTH.indexOf(e.m.toLowerCase()) + 1, y: +e.y || 0 }; if (!m || +m[1] > 31) return null;
   const y = m[3] ? (+m[3] > 2400 ? +m[3] - 543 : +m[3]) : 0; return { d: +m[1], m: TH_MONTH.indexOf(m[2]) + 1, y };
 }
 const J = async (url, o) => { const r = await grab(url, { accept: 'application/json,*/*;q=0.5', ...o }); if (r.status !== 200) throw new Error(url.slice(0, 60) + ' ' + (r.err || r.status)); return JSON.parse(r.text); };
 
 // ---------- ทองคำ: สมาคมค้าทองคำ ----------
 export const goldRows = text => [...text.matchAll(/(\d\d?\/\d\d?\/\d{4}) (\d\d?:\d\d) \| (\d+) \| ([\d,.]+) \| ([\d,.]+) \| ([\d,.]+) \| ([\d,.]+) \| ([\d,.]+) \| ([\d,.]+) \| ([+-]?[\d,.]+)/g)].map(m => m.slice(1)).sort((a, b) => +b[2] - +a[2]);
-async function gold(Q, o) {
-  const url = 'https://classic.goldtraders.or.th/UpdatePriceList.aspx', r = await grab(url, o), rows = r.status === 200 ? goldRows(pageFacts(r.text, url).text) : [];
-  if (!rows.length) return null; const [d, t, n, bb, bs, jb, js, spot, usd, diff] = rows[0];
+const GOLD = 'https://classic.goldtraders.or.th/UpdatePriceList.aspx', goldGet = o => grab(GOLD, o).then(r => (r.status === 200 ? goldRows(pageFacts(r.text, GOLD).text).slice(0, 12) : [])).then(l => (l.length ? l : null));
+function gold(Q, rows) {
+  const url = GOLD, [d, t, n, bb, bs, jb, js, spot, usd, diff] = rows[0];
   return { title: `ราคาทองคำวันที่ ${d} ประกาศครั้งที่ ${n} (สมาคมค้าทองคำ)`, url, content: `ทองคำ 96.5% ประกาศครั้งที่ ${n} เวลา ${t} น. วันที่ ${d}\nทองคำแท่ง: รับซื้อ ${bb} บาท ขายออก ${bs} บาท (ต่อบาททองคำ)\nทองรูปพรรณ: รับซื้อ ${jb} บาท ขายออก ${js} บาท (ยังไม่รวมค่ากำเหน็จ)\nเปลี่ยนจากประกาศก่อนหน้า ${diff} บาท · Gold Spot ${spot} ดอลลาร์ต่อออนซ์ · ${usd} บาทต่อดอลลาร์${rows.length > 1 ? '\nประกาศก่อนหน้าในวันเดียวกัน: ' + rows.slice(1, 12).map(x => `ครั้งที่ ${x[2]} เวลา ${x[1]} แท่งขายออก ${x[4]} (${x[9]})`).join(' · ') : ''}` };
 }
 // ---------- น้ำมัน: บางจาก (มีราคาวันพรุ่งนี้) ----------
-async function oil(Q, o) {
-  const [x] = await J('https://oil-price.bangchak.co.th/ApiOilPrice2/th', o), list = JSON.parse(x.OilList || '[]').filter(p => p.PriceToday); if (!list.length) return null;
-  const diff = list.filter(p => Math.abs(p.PriceTomorrow - p.PriceToday) > .001);
+async function oilGet(o) {
+  const [x] = await J('https://oil-price.bangchak.co.th/ApiOilPrice2/th', o), list = JSON.parse(x.OilList || '[]').filter(p => p.PriceToday).map(({ OilName, PriceToday, PriceTomorrow }) => ({ OilName, PriceToday, PriceTomorrow }));
+  return list.length ? { list, ...Object.fromEntries(['OilDateNow', 'OilRemark', 'OilPriceDate', 'OilPriceTime', 'OilRemark2'].map(k => [k, x[k]])) } : null;
+}
+function oil(Q, x) {
+  const list = x.list, diff = list.filter(p => Math.abs(p.PriceTomorrow - p.PriceToday) > .001);
   return { title: `ราคาน้ำมันบางจาก วันที่ ${x.OilDateNow} และราคาพรุ่งนี้`, url: 'https://www.bangchak.co.th/th/oilprice', content: `ราคาขายปลีก กทม. บาทต่อลิตร ข้อมูลวันที่ ${x.OilDateNow} (${x.OilRemark || ''})\n${list.map(p => `${p.OilName}: วันนี้ ${num(p.PriceToday)} พรุ่งนี้ ${num(p.PriceTomorrow)}`).join('\n')}\n${diff.length ? 'พรุ่งนี้ราคาเปลี่ยน: ' + diff.map(p => `${p.OilName} ${p.PriceTomorrow > p.PriceToday ? '+' : ''}${num(p.PriceTomorrow - p.PriceToday)}`).join(', ') : 'ยังไม่มีประกาศเปลี่ยนราคาสำหรับวันพรุ่งนี้'}\nประกาศปรับราคาล่าสุดเมื่อ ${x.OilPriceDate} ${x.OilPriceTime} น. ${x.OilRemark2 || ''}` };
 }
 // ---------- อัตราแลกเปลี่ยน: ธนาคารกลางยุโรป (อัตราอ้างอิงรายวัน) ----------
 const CUR = { USD: ['ดอลลาร์สหรัฐ', /ดอลลาร์|ดอลล่าร์|ดอล(?!ฟ)|usd|dollar/i], EUR: ['ยูโร', /ยูโร|eur\b|euro/i], JPY: ['เยน', /เยน|jpy|\byen\b/i], GBP: ['ปอนด์', /ปอนด์|gbp|pound/i], CNY: ['หยวน', /หยวน|cny|rmb|yuan/i], KRW: ['วอน', /เงินวอน|วอนเกาหลี|krw|\bwon\b/i], SGD: ['ดอลลาร์สิงคโปร์', /สิงคโปร์|sgd/i], HKD: ['ดอลลาร์ฮ่องกง', /ฮ่องกง|hkd/i], AUD: ['ดอลลาร์ออสเตรเลีย', /ออสเตรเลีย|aud\b/i], MYR: ['ริงกิต', /ริงกิต|myr/i], INR: ['รูปี', /รูปี|inr\b/i], CHF: ['ฟรังก์สวิส', /ฟรังก์|chf/i] };
-async function fx(Q, o) {
+async function fxGet(o) {
   const url = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', r = await grab(url, { ...o, accept: '*/*' }), day = /time=['"](\d{4}-\d\d-\d\d)/.exec(r.text)?.[1], rate = Object.fromEntries([...r.text.matchAll(/currency=['"]([A-Z]{3})['"]\s+rate=['"]([\d.]+)/g)].map(m => [m[1], +m[2]])); rate.EUR = 1;
-  if (!day || !rate.THB) return null; const asked = Object.keys(CUR).filter(c => CUR[c][1].test(Q.text)), rows = [...new Set([...asked, ...Object.keys(CUR)])].filter(c => rate[c]);
+  return day && rate.THB ? { day, rate } : null;
+}
+function fx(Q, { day, rate }) {
+  const asked = Object.keys(CUR).filter(c => CUR[c][1].test(Q.text)), rows = [...new Set([...asked, ...Object.keys(CUR)])].filter(c => rate[c]);
   return { title: `อัตราแลกเปลี่ยนเงินบาท ${day} (อัตราอ้างอิงธนาคารกลางยุโรป)`, url: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html', content: `อัตราอ้างอิงประจำวันที่ ${day}\n${rows.map(c => { const v = rate.THB / rate[c]; return `1 ${c} (${CUR[c][0]}) = ${v < 1 ? v.toFixed(4) : num(v)} บาท`; }).join('\n')}\nราคาที่ธนาคารหรือร้านแลกเงินใช้ซื้อขายจริงต่างจากนี้เล็กน้อย` };
 }
 // ---------- สลากกินแบ่ง: สำนักงานสลากฯ ----------
-async function lotto(Q, o) {
-  const at = dateIn(Q.text), two = n => String(n).padStart(2, '0'), y = at ? at.y || new Date(Date.now() + 7 * 36e5).getUTCFullYear() : 0;
+const PRIZE = { first: 'รางวัลที่ 1', near1: 'ข้างเคียงรางวัลที่ 1', last3f: 'เลขหน้า 3 ตัว', last3b: 'เลขท้าย 3 ตัว', last2: 'เลขท้าย 2 ตัว', second: 'รางวัลที่ 2', third: 'รางวัลที่ 3', fourth: 'รางวัลที่ 4', fifth: 'รางวัลที่ 5' }, baht = n => (+n ? (+n).toLocaleString('en-US') + ' บาท' : '');
+// ลูกค้าพิมพ์เลขสลากมา: ตรวจให้ครบทุกรางวัลด้วยโค้ด ไม่ให้ AI ไล่เทียบเองจากเลขร้อยกว่าชุด
+export function checkTicket(n, x) {
+  const won = Object.keys(PRIZE).filter(k => String(x[k] || '').split(' ').includes(k === 'last3f' ? n.slice(0, 3) : k === 'last3b' ? n.slice(3) : k === 'last2' ? n.slice(4) : n)).map(k => PRIZE[k] + (x.pay?.[k] ? ` (${baht(x.pay[k])})` : ''));
+  return `ตรวจเลข ${n}: ${won.length ? 'ถูก ' + won.join(' และ ') : x.fourth && x.fifth ? 'ไม่ถูกรางวัลใดในงวดนี้ (ตรวจครบทุกรางวัลแล้ว)' : 'ยังไม่พบในรางวัลที่ประกาศแล้ว แต่งวดนี้ยังประกาศไม่ครบ'}`;
+}
+async function lottoGet(o, at = null) { // at = งวดที่ถาม · ไม่ระบุ = งวดล่าสุด
+  const two = n => String(n).padStart(2, '0'), year = new Date(Date.now() + 7 * 36e5).getUTCFullYear(), y = at ? at.y || (Date.UTC(year, at.m - 1, at.d) > Date.now() + 2 * 864e5 ? year - 1 : year) : 0; // ถามถึงวันที่ยังมาไม่ถึงโดยไม่บอกปี = ปีก่อน
   const d = await postJson('https://www.glo.or.th/api/' + (at ? 'checking/getLotteryResult' : 'lottery/getLatestLottery'), at ? { date: two(at.d), month: two(at.m), year: String(y) } : {}, o), x = d?.response?.result || d?.response, p = x?.data; if (!p?.first?.number?.length) return null;
-  const v = k => (p[k]?.number || []).map(n => n.value).join(' '), row = (k, name) => (v(k) ? `${name}: ${v(k)}` : '');
-  return { title: `ผลสลากกินแบ่งรัฐบาล งวดวันที่ ${thDay(Date.parse(x.date + 'T00:00:00+07:00'))}`, url: 'https://www.glo.or.th/mission/reward-payment/check-reward', content: [`งวดวันที่ ${thDay(Date.parse(x.date + 'T00:00:00+07:00'))}`, row('first', 'รางวัลที่ 1'), row('near1', 'ข้างเคียงรางวัลที่ 1'), row('last3f', 'เลขหน้า 3 ตัว'), row('last3b', 'เลขท้าย 3 ตัว'), row('last2', 'เลขท้าย 2 ตัว'), row('second', 'รางวัลที่ 2'), row('third', 'รางวัลที่ 3')].filter(Boolean).join('\n') };
+  const v = o => (o?.number || []).map(n => n.value).join(' '), n3 = x.n3 || {};
+  return { date: x.date, pay: Object.fromEntries(Object.keys(PRIZE).map(k => [k, +p[k]?.price || 0])), ...Object.fromEntries(Object.keys(PRIZE).map(k => [k, v(p[k])])), n3: v(n3.straight3) && `สามตรง ${v(n3.straight3)} (${baht(n3.straight3.price)}) สองตรง ${v(n3.straight2)} (${baht(n3.straight2?.price)})` };
+}
+function lotto(Q, x) {
+  const day = thDay(Date.parse(x.date + 'T00:00:00+07:00')), mine = [...new Set(Q.text.match(/(?<!\d)\d{6}(?!\d)/g) || [])].slice(0, 10);
+  return { title: `ผลสลากกินแบ่งรัฐบาล งวดวันที่ ${day}`, url: 'https://www.glo.or.th/mission/reward-payment/check-reward', content: [`งวดวันที่ ${day}`, ...mine.map(n => checkTicket(n, x)), ...Object.keys(PRIZE).filter(k => x[k] && k !== 'fourth' && k !== 'fifth').map(k => `${PRIZE[k]}: ${x[k]}`), x.n3 && `สลาก N3: ${x.n3}`].filter(Boolean).join('\n') };
 }
 async function postJson(url, body, { timeout = 2500 } = {}) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'KyberBot/1.0 (+https://kyber.hypatir.dev/bot)' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) }); if (!r.ok) throw new Error('post ' + r.status); return r.json(); }
 // ---------- วันหยุด: ธนาคารแห่งประเทศไทย ----------
+const thYear = () => new Date(Date.now() + 7 * 36e5).getUTCFullYear() + 543;
+const daysOff = (years, o) => Promise.all(years.map(y => J(`https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.${y}.json`, o).then(r => [y, (r.holidayCalendarLists || []).map(h => `${h.date} ${h.month} ${h.year}: ${String(h.holidayDescription || '').replace(/\s+/g, ' ').trim()}`)]).catch(() => [y, []]))).then(l => l.filter(x => x[1].length)).then(l => (l.length ? Object.fromEntries(l) : null));
 async function holidays(Q, o) {
-  const d = new Date(Date.now() + 7 * 36e5), be = d.getUTCFullYear() + 543, asked = [...Q.text.matchAll(/(?<!\d)(2[05]\d\d)(?!\d)/g)].map(m => (+m[1] < 2400 ? +m[1] + 543 : +m[1])).filter(y => Math.abs(y - be) < 4), years = asked.length ? [...new Set(asked)].slice(0, 2) : d.getUTCMonth() > 9 ? [be, be + 1] : [be];
-  const got = (await Promise.all(years.map(y => J(`https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.${y}.json`, o).then(r => [y, (r.holidayCalendarLists || []).map(h => `${h.date} ${h.month} ${h.year}: ${String(h.holidayDescription || '').replace(/\s+/g, ' ').trim()}`)]).catch(() => [y, []])))).filter(x => x[1].length);
+  const be = thYear(), asked = [...Q.text.matchAll(/(?<!\d)(2[05]\d\d)(?!\d)/g)].map(m => (+m[1] < 2400 ? +m[1] + 543 : +m[1])).filter(y => Math.abs(y - be) < 4), years = asked.length ? [...new Set(asked)].slice(0, 2) : new Date(Date.now() + 7 * 36e5).getUTCMonth() > 9 ? [be, be + 1] : [be];
+  const kept = years.some(y => y === be || y === be + 1) ? (await o.data('holidays'))?.v || {} : {}, more = years.filter(y => !kept[y]), all = { ...kept, ...(more.length ? await daysOff(more, o) : null) }, got = years.filter(y => all[y]).map(y => [y, all[y]]);
   return got.length ? { title: `วันหยุดธนาคารปี ${got.map(x => x[0]).join(' และ ')} (ธนาคารแห่งประเทศไทย)`, url: 'https://www.bot.or.th/th/financial-institutions-holiday.html', content: got.map(([y, l]) => `ปี ${y} รวม ${l.length} วัน\n${l.join('\n')}`).join('\n') + '\nนี่คือวันหยุดของธนาคาร วันหยุดราชการส่วนใหญ่ตรงกัน ต่างที่ราชการไม่หยุดวันแรงงานแต่หยุดวันพืชมงคล และบางปีมีวันหยุดพิเศษเพิ่มตามมติคณะรัฐมนตรี' } : null;
 }
 // ---------- เหรียญคริปโตเป็นเงินบาท: Bitkub ----------
@@ -65,9 +85,11 @@ async function weather(Q, o) {
 }
 // ---------- ฝุ่น PM2.5: กรมควบคุมมลพิษ (Air4Thai) ----------
 const DUSTY = /ฝุ่น(?!.{0,6}(?:ตลบ|ละออง ?ใน ?ปอด))|pm ?2[. ]?5|คุณภาพอากาศ|\baqi\b|air quality/i, level = v => (v <= 15 ? 'ดีมาก' : v <= 25 ? 'ดี' : v <= 37.5 ? 'ปานกลาง' : v <= 75 ? 'เริ่มมีผลต่อสุขภาพ' : 'มีผลต่อสุขภาพ');
-async function dust(Q, o) {
-  const d = await J('https://air4thai.pcd.go.th/services/getNewAQI_JSON.php', o), now = Date.now(), n1 = v => (Math.round(v * 10) / 10).toString();
-  const all = (d.stations || []).map(s => ({ name: String(s.nameTH || '').trim(), area: String(s.areaTH || '').trim(), lat: +s.lat, lon: +s.long, v: +(s.AQILast?.PM25?.value ?? -1), aqi: +(s.AQILast?.AQI?.aqi ?? -1), at: Date.parse(`${s.AQILast?.date}T${s.AQILast?.time}:00+07:00`) })).filter(s => s.v >= 0 && now - s.at < 30 * 36e5); if (!all.length) return null; // -1 = สถานีไม่มีค่า
+const dustGet = o => J('https://air4thai.pcd.go.th/services/getNewAQI_JSON.php', o).then(d => {
+  const now = Date.now(), all = (d.stations || []).map(s => ({ name: String(s.nameTH || '').trim(), area: String(s.areaTH || '').trim(), lat: +s.lat, lon: +s.long, v: +(s.AQILast?.PM25?.value ?? -1), aqi: +(s.AQILast?.AQI?.aqi ?? -1), at: Date.parse(`${s.AQILast?.date}T${s.AQILast?.time}:00+07:00`) })).filter(s => s.v >= 0 && now - s.at < 30 * 36e5); return all.length ? all : null; // -1 = สถานีไม่มีค่า
+});
+function dust(Q, all) {
+  const n1 = v => (Math.round(v * 10) / 10).toString();
   const prov = s => s.area.split(',').pop().trim(), place = placeIn(Q.text), want = place && (place[0] === 'กทม' ? 'กรุงเทพ' : place[0]), local = all.filter(s => [...s.area.matchAll(/(?:เขต|แขวง|อ\.|ต\.) ?([ก-๙]{3,})/g)].some(m => m[1] !== 'เมือง' && Q.text.includes(m[1])));
   let pick = local.length ? local : want ? all.filter(s => s.area.includes(want)) : [], how = local.length ? 'สถานีในพื้นที่ที่ถาม' : want || ''; const far = s => Math.hypot(s.lat - place[1], s.lon - place[2]) * 111;
   if (want && !pick.length) { pick = all.filter(s => far(s) < 120).sort((a, b) => far(a) - far(b)).slice(0, 4); how = `สถานีที่ใกล้${want}ที่สุด`; }
@@ -78,10 +100,14 @@ async function dust(Q, o) {
 }
 // ---------- แผ่นดินไหว: กรมอุตุนิยมวิทยา (ไทยและใกล้เคียง) + USGS (ทั่วโลก) ----------
 export const quakeRows = text => [...String(text).matchAll(/(\d{4}-\d\d-\d\d) (\d\d:\d\d):\d\d\n[^\n]*UTC \| ([\d.]+) \| [\d.]+°[NS] \| [\d.]+°[EW] \| (\d+) \| ([^\n]+)/g)].map(m => ({ at: Date.parse(`${m[1]}T${m[2]}:00+07:00`), mag: +m[3], deep: +m[4], where: m[5].trim() }));
-async function quake(Q, o) {
-  const home = 'https://earthquake.tmd.go.th/', row = r => `- ${thDay(r.at)} ${new Date(r.at + 7 * 36e5).toISOString().slice(11, 16)} น. ขนาด ${r.mag.toFixed(1)} ลึก ${r.deep} กม. ${r.where}`;
-  const [th, w] = await Promise.all([grab(home, o).then(r => (r.status === 200 ? quakeRows(pageFacts(r.text, home).text) : []), () => []), J(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=5&limit=8&orderby=time&starttime=${new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10)}`, o).then(d => (d.features || []).map(f => ({ at: f.properties.time, mag: f.properties.mag, deep: Math.round(f.geometry.coordinates[2]), where: f.properties.place })), () => [])]);
-  return [th.length && { title: 'แผ่นดินไหวล่าสุดในไทยและใกล้เคียง (กรมอุตุนิยมวิทยา)', url: home, content: `${Math.min(12, th.length)} ครั้งล่าสุด เวลาไทย ใหม่สุดก่อน\n${th.slice(0, 12).map(row).join('\n')}` }, w.length && { title: 'แผ่นดินไหวขนาด 5 ขึ้นไปทั่วโลก 4 วันล่าสุด (USGS)', url: 'https://earthquake.usgs.gov/earthquakes/map/', content: `เวลาไทย ใหม่สุดก่อน\n${w.map(row).join('\n')}` }].filter(Boolean);
+const QUAKE = 'https://earthquake.tmd.go.th/';
+function quake(Q, { th, w }) {
+  const row = r => `- ${thDay(r.at)} ${new Date(r.at + 7 * 36e5).toISOString().slice(11, 16)} น. ขนาด ${r.mag.toFixed(1)} ลึก ${r.deep} กม. ${r.where}`;
+  return [th.length && { title: 'แผ่นดินไหวล่าสุดในไทยและใกล้เคียง (กรมอุตุนิยมวิทยา)', url: QUAKE, content: `${th.length} ครั้งล่าสุด เวลาไทย ใหม่สุดก่อน\n${th.map(row).join('\n')}` }, w.length && { title: 'แผ่นดินไหวขนาด 5 ขึ้นไปทั่วโลก 4 วันล่าสุด (USGS)', url: 'https://earthquake.usgs.gov/earthquakes/map/', content: `เวลาไทย ใหม่สุดก่อน\n${w.map(row).join('\n')}` }].filter(Boolean);
+}
+async function quakeGet(o) {
+  const [th, w] = await Promise.all([grab(QUAKE, o).then(r => (r.status === 200 ? quakeRows(pageFacts(r.text, QUAKE).text).slice(0, 12) : []), () => []), J(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=5&limit=8&orderby=time&starttime=${new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10)}`, o).then(d => (d.features || []).map(f => ({ at: f.properties.time, mag: f.properties.mag, deep: Math.round(f.geometry.coordinates[2]), where: f.properties.place })), () => [])]);
+  return th.length || w.length ? { th, w } : null;
 }
 // ---------- รุ่นของซอฟต์แวร์: endoflife.date + npm ----------
 const EOL = { node: 'nodejs', nodejs: 'nodejs', python: 'python', php: 'php', next: 'nextjs', nextjs: 'nextjs', react: 'react', vue: 'vue', vuejs: 'vue', angular: 'angular', nuxt: 'nuxt', laravel: 'laravel', django: 'django', rails: 'rails', ruby: 'ruby', go: 'go', golang: 'go', rust: 'rust', java: 'oracle-jdk', kotlin: 'kotlin', postgresql: 'postgresql', postgres: 'postgresql', mysql: 'mysql', mariadb: 'mariadb', mongodb: 'mongodb', redis: 'redis', sqlite: 'sqlite', ubuntu: 'ubuntu', debian: 'debian', kubernetes: 'kubernetes', docker: 'docker-engine', nginx: 'nginx', tailwind: 'tailwind-css', tailwindcss: 'tailwind-css', bootstrap: 'bootstrap', jquery: 'jquery', wordpress: 'wordpress', drupal: 'drupal', magento: 'magento', dotnet: 'dotnet', csharp: 'dotnet', spring: 'spring-boot', flutter: 'flutter', electron: 'electron', unity: 'unity', godot: 'godot', android: 'android', ios: 'ios', macos: 'macos', windows: 'windows', iphone: 'iphone', bun: 'bun', deno: 'deno', symfony: 'symfony', numpy: 'numpy', pandas: 'pandas', elasticsearch: 'elasticsearch', rabbitmq: 'rabbitmq', kafka: 'apache-kafka', eslint: 'eslint', gradle: 'gradle', npm: 'npm', pnpm: 'pnpm', yarn: 'yarn', terraform: 'terraform' };
@@ -111,22 +137,47 @@ async function papers(Q, o) {
   return r.text.split('<entry>').slice(1).map(x => ({ title: `${t(x, 'title')} (arXiv)`, url: t(x, 'id').replace(/^http:/, 'https:'), content: `${t(x, 'published').slice(0, 10)} · ${[...x.matchAll(/<name>([^<]+)/g)].slice(0, 4).map(m => unent(m[1])).join(', ')}\n${t(x, 'summary')}`, soft: 1 })).filter(x => /^https:\/\/arxiv\.org\/abs\//.test(x.url)).slice(0, 4);
 }
 
+// ---------- แหล่งที่อ่านเตรียมไว้ ----------
+// งานทุกนาทีอ่านแล้วเก็บในคลัง (keepFacts) ลูกค้าถามเมื่อไรก็ได้ทันที เว็บต้นทางของไทยตอบช้า 1-3 วินาทีหรือล่มเป็นพัก ๆ ก็ไม่กระทบ
+// every = อ่านใหม่ทุกกี่นาที ณ เวลานั้น · keep = ต้นทางเงียบ ใช้ค่าเดิมต่อได้ไม่เกินกี่ชั่วโมง (ข้อความบอกวันเวลาของข้อมูลเสมอ)
+const thHour = t => new Date(t + 7 * 36e5).getUTCHours();
+export const FIXED = {
+  gold: { get: goldGet, every: t => (thHour(t) >= 8 && thHour(t) < 19 ? 4 : 30), keep: 14 }, oil: { get: oilGet, every: () => 15, keep: 14 }, fx: { get: fxGet, every: () => 120, keep: 96 },
+  lotto: { get: o => lottoGet(o), every: t => (thHour(t) >= 14 && thHour(t) < 18 ? 3 : 60), keep: 48 }, // ผลออกบ่ายสองครึ่งถึงสี่โมงเย็น
+  holidays: { get: o => daysOff([thYear(), thYear() + 1], o), every: () => 720, keep: 720 }, dust: { get: dustGet, every: () => 20, keep: 6 }, quake: { get: quakeGet, every: () => 8, keep: 8 },
+};
+const kept = (id, say) => async (Q, o) => { const d = await o.data(id); return d ? [say(Q, d.v)].flat().filter(Boolean).map(x => ({ ...x, at: d.at })) : null; };
+const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(no, Math.max(1, ms), new Error('slow')); })]).finally(() => clearTimeout(t)); };
+export async function keepFacts(env, { now = Date.now(), timeout = 9000, call = indexCall(env) } = {}) { // เรียกทุกนาที อ่านเฉพาะแหล่งที่ถึงเวลา · พลาดแล้วลองใหม่ใน 3 นาที
+  const have = await call('facts', { ids: Object.keys(FIXED), light: true }), old = (id, k) => (now - (have[id]?.[k] || 0)) / 6e4 + .4, due = Object.keys(FIXED).filter(id => old(id, 'at') >= FIXED[id].every(now) && old(id, 'tried') >= 3), out = {};
+  await Promise.all(due.map(async id => { const v = await within(FIXED[id].get({ timeout, until: Date.now() + timeout }), timeout + 500).catch(e => { console.log('facts', id, e.message); return null; }); out[id] = !!v; await call('fact', { id, v, at: Date.now() }).catch(() => {}); })); return out;
+}
+
 export const LIVE = [
-  ['gold', Q => /ราคาทอง|ทองคำ|ทองแท่ง|ทองรูปพรรณ|ทองวันนี้|บาทละ.*ทอง|gold price|price of gold/i.test(Q.text) && !/หุ้น|เหรียญทอง|bitcoin/i.test(Q.text), gold],
-  ['oil', Q => /น้ำมัน(?!มะกอก|หอม|พืช|มะพร้าว|ปลา|เครื่อง|หมู|งา|กัญ|รำ|นวด)|ดีเซล|แก๊สโซฮอล|เบนซิน|e20|e85/i.test(Q.text) && /ราคา|ลิตร|ขึ้น|ลง|พรุ่งนี้|วันนี้|เท่าไ/.test(Q.text), oil],
-  ['fx', Q => /อัตราแลกเปลี่ยน|ค่าเงิน|แลกเงิน|เรทเงิน|exchange rate/i.test(Q.text) || (Object.values(CUR).some(c => c[1].test(Q.text)) && /บาท|thb|เท่าไ|กี่/i.test(Q.text)), fx],
-  ['lotto', Q => /หวย|สลากกินแบ่ง|ลอตเตอรี่|ล็อตเตอรี่|รางวัลที่ ?1|เลขท้าย/.test(Q.text) && !/หวยออนไลน์|หวยหุ้น|หวยลาว|หวยฮานอย|ฝัน|เลขเด็ด/.test(Q.text), lotto],
+  ['gold', Q => /ราคาทอง|ทองคำ|ทองแท่ง|ทองรูปพรรณ|ทองวันนี้|บาทละ.*ทอง|(?<!อ่าง|บัว|เงิน)ทอง(?!หล่อ|ผา|ม้วน|หยอด|หยิบ|แดง|เหลือง|เอก|หลาง|กวาว|พูน).{0,12}(?:บาทละ|กรัมละ|ขึ้น|ลง|เท่าไ|กี่บาท)|gold prices?|price of gold/i.test(Q.text) && !/หุ้น|เหรียญทอง|ลงทะเบียน|bitcoin/i.test(Q.text), kept('gold', gold)],
+  ['oil', Q => /น้ำมัน(?!มะกอก|หอม|พืช|มะพร้าว|ปลา|เครื่อง|หมู|งา|กัญ|รำ|นวด)|ดีเซล|แก๊สโซฮอล|เบนซิน|e20|e85|gasohol|(?:thai\w*|bangkok).{0,20}(?:diesel|gasoline|petrol|fuel)|(?:diesel|gasoline|petrol|fuel)\b.{0,30}(?:thai|bangkok)/i.test(Q.text) && /ราคา|ลิตร|ขึ้น|ลง|พรุ่งนี้|วันนี้|เท่าไ|price|cost|today|tomorrow/i.test(Q.text), kept('oil', oil)],
+  ['fx', Q => /อัตราแลกเปลี่ยน|ค่าเงิน|แลกเงิน|เรทเงิน|exchange rate/i.test(Q.text) || (Object.values(CUR).some(c => c[1].test(Q.text)) && /บาท|thb|\bbaht\b|เท่าไ|กี่/i.test(Q.text)), kept('fx', fx)],
+  ['lotto', Q => /หวย|สลากกินแบ่ง|ลอตเตอรี่|ล็อตเตอรี่|รางวัลที่ ?1|เลขท้าย|\b(?:thai\w*|glo)\b.{0,24}\blott(?:ery|o)|\blott(?:ery|o)\b.{0,40}\bthai/i.test(Q.text) && !/หวยออนไลน์|หวยหุ้น|หวยลาว|หวยฮานอย|ฝัน|เลขเด็ด/.test(Q.text), async (Q, o) => {
+    const at = dateIn(Q.text); if (!at) return kept('lotto', lotto)(Q, o); const last = await o.data('lotto', true), [y, m, d] = String(last?.v.date || '').split('-').map(Number); // ถามถึงงวดล่าสุดพอดี: ใช้ค่าที่อ่านไว้แล้ว
+    const x = d === at.d && m === at.m && (!at.y || y === at.y) ? last.v : await lottoGet(o, at); return x && lotto(Q, x);
+  }],
   ['holidays', Q => (/(?:วันหยุด|หยุดยาว|นักขัตฤกษ์).{0,24}(?:ราชการ|ธนาคาร|ปี|25\d\d|20\d\d|วันไหน|กี่วัน|วันอะไร|อะไรบ้าง|เดือน)|(?:ราชการ|ธนาคาร).{0,12}(?:หยุด|เปิด).{0,12}(?:วันไหน|กี่วัน|ไหม|มั้ย|หรือเปล่า|วันที่|ปีใหม่|สงกรานต์)|(?:สงกรานต์|ปีใหม่|ตรุษจีน|บูชา|จักรี|ฉัตรมงคล|ปิยมหาราช|รัฐธรรมนูญ).{0,16}(?:หยุดกี่|หยุดวันไหน|หยุดไหม)|(?:public|bank) holidays?.{0,30}(?:thai|20\d\d)|thai.{0,20}holidays?/i.test(Q.text)) && !/ที่พัก|โรงแรม|ที่เที่ยว|ร้าน|คลินิก|โรงพยาบาล|ตั๋ว|ลาพักร้อน|ค่าจ้าง|ค่าแรง|โอที/.test(Q.text), holidays],
   ['coin', Q => (Object.values(COIN).some(c => c[1].test(Q.text)) || /คริปโต|crypto/i.test(Q.text)) && /ราคา|เท่าไ|กี่บาท|วันนี้|ตอนนี้|price|worth/i.test(Q.text), coin],
-  ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|สัปดาห์|today|tomorrow|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text) && !DUSTY.test(Q.text), weather],
-  ['dust', Q => DUSTY.test(Q.text) && (/วันนี้|ตอนนี้|ล่าสุด|เช้านี้|เย็นนี้|เท่าไ|กี่|today|now|current|latest/i.test(Q.text) || placeIn(Q.text)) && !/เครื่อง|หน้ากาก|ไรฝุ่น|ดูดฝุ่น|แพ้ฝุ่น|เกิดจาก|สาเหตุ|ป้องกัน|กฎหมาย|purifier|mask/i.test(Q.text), dust],
-  ['quake', Q => /แผ่นดินไหว|earthquake/i.test(Q.text) && /วันนี้|ล่าสุด|เมื่อ|ตอนนี้|ที่ไหน|กี่ริกเตอร์|ไหม|มั้ย|today|latest|now|recent|last/i.test(Q.text) && !/รับมือ|ป้องกัน|สาเหตุ|เกิดจาก|ประกัน|วิธี|insurance|how to/i.test(Q.text), quake],
+  ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast|will it rain/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|คืนนี้|เย็นนี้|สัปดาห์|ฝน(?:จะ)?ตก(?:ไหม|มั้ย|หรือเปล่า|รึเปล่า)|today|tomorrow|tonight|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text) && !DUSTY.test(Q.text), weather],
+  ['dust', Q => DUSTY.test(Q.text) && (/วันนี้|ตอนนี้|ล่าสุด|เช้านี้|เย็นนี้|เท่าไ|กี่|today|now|current|latest/i.test(Q.text) || placeIn(Q.text)) && !/เครื่อง|หน้ากาก|ไรฝุ่น|ดูดฝุ่น|แพ้ฝุ่น|เกิดจาก|สาเหตุ|ป้องกัน|กฎหมาย|purifier|mask/i.test(Q.text), kept('dust', dust)],
+  ['quake', Q => /แผ่นดินไหว|earthquake/i.test(Q.text) && /วันนี้|ล่าสุด|เมื่อ|ตอนนี้|ที่ไหน|กี่ริกเตอร์|ไหม|มั้ย|today|latest|now|recent|last/i.test(Q.text) && !/รับมือ|ป้องกัน|สาเหตุ|เกิดจาก|ประกัน|วิธี|insurance|how to/i.test(Q.text), kept('quake', quake)],
   ['versions', Q => VERSION.test(Q.text), versions],
   ['papers', Q => PAPER.test(Q.text) && !/paper ?(?:size|craft|cut|mario|plane)|wallpaper|กระดาษ/i.test(Q.text), papers],
   ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
-export async function liveFacts(Q, { timeout = 2200 } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้
-  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout;
-  const got = await Promise.all(on.map(async ([id, , run]) => { let t; try { const r = await Promise.race([run(Q, { timeout, until }), new Promise((_, no) => { t = setTimeout(no, timeout + 60, new Error('slow')); })]).finally(() => clearTimeout(t)); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
+// คำถามนี้ถามค่าที่แหล่งสดของเราตอบตรง ๆ (ไม่นับวิกิพีเดีย รุ่นซอฟต์แวร์ งานวิจัย และงานเขียนหรือเขียนโค้ดที่แค่พูดถึง) → แชตเริ่มค้นให้ตั้งแต่ก่อนโมเดลคิด
+export const liveAsked = text => { if (text.length > 160 || /เขียน|โค้ด|ฟังก์ชัน|แต่ง|แปล|แคปชั่?น|ออกแบบ|สคริปต์|\b(?:write|code|function|script|api|app|python|javascript|react|sql|translate)\b/i.test(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
+export async function liveFacts(Q, { timeout = 2200, call = null } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้ · call = คลังที่มีค่าอ่านเตรียมไว้
+  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout, ids = on.map(x => x[0]).filter(id => FIXED[id]);
+  const saved = call && ids.length ? within(call('facts', { ids }), 900).catch(() => ({})) : {}, data = async (id, any) => { // ค่าที่เตรียมไว้ยังใหม่ → ใช้เลย · เก่าแล้ว → อ่านจากต้นทาง ไม่ทันค่อยใช้ค่าเดิม · any = ขอดูค่าที่มีอยู่เท่านั้น
+    const f = FIXED[id], old = (await saved)[id]; if (any) return old?.v ? old : null; const age = old?.v ? Date.now() - old.at : 1e15, left = until - Date.now(); if (age < (f.every(Date.now()) + 4) * 6e4) return old;
+    const v = await within(f.get({ timeout: left, until }), left).catch(e => { console.log('live', id, e.message); return null; }); if (!v) return age < f.keep * 36e5 ? old : null; if (call) call('fact', { id, v }).catch(() => {}); return { v, at: Date.now() };
+  };
+  const got = await Promise.all(on.map(async ([id, , run]) => { try { const r = await within(run(Q, { timeout, until, data }), timeout + 60); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
   return got.flat();
 }
