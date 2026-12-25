@@ -8,7 +8,7 @@ import { ownSearch } from './search.js';
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
-import { artPaid, artifactTool } from './artifacts.js';
+import { artPaid, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
@@ -1681,7 +1681,14 @@ export async function runChat(env, J, send, st) {
     }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
       const note = round < maxRounds + 2 ? (await reviewNote(round, part) || await chatCheck(part, round)) : '';
-      if (!note) break;
+      if (!note) { // วางหน้าเว็บทั้งหน้าเป็นโค้ดทั้งที่มีเครื่องมือ Artifact: เก็บเป็น Artifact ให้ แล้วแทนบล็อกโค้ดในคำตอบด้วยการ์ด
+        const page = !pid && !ws && !J.local && !dexRun && !st.gone && toolsNow().some(t => t.function.name === 'artifact') ? pageIn(lastPart, qText, hist.slice(0, -1)) : null, from = page ? out.lastIndexOf(lastPart) : -1;
+        if (from >= 0) {
+          const S = await begin('page', page.title), r = await artifactTool(env, u, cid, { title: page.title, html: page.html }).catch(() => null); await steps.end(S, !!r?.ok);
+          if (r?.ok) { const at = from + page.at, cut = out.length - at, rest = r.emit + out.slice(at + page.len); out = out.slice(0, at) + rest; await send({ cut, t: rest }); await event(env, 'artpaste', model.id).catch(() => {}); }
+        }
+        break;
+      }
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
       msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: note }]; imgs = []; aud = [];
       await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
