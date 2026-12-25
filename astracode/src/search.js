@@ -4,12 +4,14 @@
 import { err, json } from './core.js';
 import { crawlTick, grab, indexCall, junk } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
+import { findByName, partsOf, rareName, saysName, splitName } from './searchname.js';
 import { anchors, isTop, namedSites, officialOf, readSite, topSite, wantsSite, without } from './searchsite.js';
 import { bareHost, factsOf, hash53, hostOf, inEnglish, isMd, isThai, lost, matcher, mdOf, pageId, parseQuery, passages, slugText, stem, words } from './webtext.js';
 
 // รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
 const gather = (list, { min, grace, max }) => new Promise(done => { const out = list.map(() => null); let n = 0, ok = 0, t = null; const end = () => { clearTimeout(t); clearTimeout(cap); done(out); }, cap = setTimeout(end, max); if (!list.length) return end(); list.forEach((p, i) => Promise.resolve(p).then(v => { out[i] = v; if (v) ok++; }, () => {}).then(() => { if (++n === list.length) end(); else if (ok >= min && !t) t = setTimeout(end, grace); })); });
 const SIZE = [2600, 1900, 1600, 1000, 900, 800, 500, 500]; // หน้าอันดับแรก ๆ ได้ที่มากกว่า
+const IDS = /[a-z][A-Z]|[a-z]_[a-z]|[(){}<>=;]|::|\berror\b/; // ชื่อตัวแปร ข้อความ error: คำที่ไม่มีใครเขียนถึงเป็นเรื่องปกติ
 const DAY = 864e5, soon = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), ms))]);
 // ช่วงวันที่คำถามอยากได้: วันนี้ = 3 วันล่าสุด, ล่าสุด/ข่าว = 2 สัปดาห์
 export const spanOf = Q => (/วันนี้|ตอนนี้|เมื่อคืน|คืนนี้|เมื่อวาน|พรุ่งนี้|ขณะนี้|\b(?:today|now|tonight|yesterday|tomorrow|breaking)\b/i.test(Q.text) ? 3 : /สัปดาห์นี้|this week/i.test(Q.text) ? 8 : /ล่าสุด|ข่าว|\b(?:latest|news|recent)\b/i.test(Q.text) ? 14 : /เดือนนี้|this month/i.test(Q.text) ? 31 : 0);
@@ -73,13 +75,27 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
   const span = spanOf(Q), { sites: named, rest } = draft ? { sites: [], rest: '' } : namedSites(q), R = named.length ? parseQuery(rest || named[0].host, now) : null; // เอ่ยชื่อเว็บ: เปิดเว็บนั้นตอนนี้เลย ไม่ว่าจะมีในคลังหรือไม่ · R = คำถามที่ตัดชื่อเว็บออก
   let why = ''; const make = async () => {
     const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), wait = draft ? 1600 : deep ? 4000 : 2400;
-    const go = (list, text, end, guess) => Promise.all(list.map(s => (s.st === 'blocked' || s.st === 'asked' ? { host: s.host, no: s.st, guess, sure: s.sure, known: s.known } : readSite(s, without(text, s.cut), { remember, openPage, until: t0 + end, quiet: !!guess && !s.known }).then(g => ({ ...g, guess, sure: s.sure, known: s.known }), () => ({ host: s.host, no: 'down', guess, known: s.known }))))); let visits = named.length ? go(named, rest, deep ? 11000 : 6500) : null;
+    const go = (list, text, end, guess) => Promise.all(list.map(s => (s.st === 'blocked' || s.st === 'asked' ? { host: s.host, no: s.st, guess, sure: s.sure, known: s.known } : readSite(s, without(text, s.cut), { remember, openPage, until: t0 + end, quiet: !!guess && !s.known }).then(g => ({ ...g, guess, sure: s.sure, known: s.known }), () => ({ host: s.host, no: 'down', guess, known: s.known }))))); let visits = null, lone = null; // lone = ชื่อที่คลังไม่รู้จัก { parts, says, found, shut }
+    // เว็บของชื่อที่คลังไม่รู้จัก: อ่านเว็บที่ตรงที่สุดทั้งหน้าแรกกับหน้าที่ตอบคำถาม เว็บชื่อเดียวกันที่เหลือส่งแค่หน้าแรก
+    const byName = async (N, text, end, near) => {
+      const q0 = parseQuery(without(text, N.says) || N.says || N.parts.join(' '), now), r = await findByName(N, q0, { remember, until: t0 + end - 1800, idf: await soon(ranked.then(x => x.idf), near ? 0 : 1500, {}), near }); if (near && !r.sites.length) return null;
+      lone = { ...N, says: N.says || N.parts.join('-'), found: r.sites.map(s => s.host), shut: r.shut };
+      return Promise.all(r.sites.map(({ host, S }, i) => (i ? Promise.resolve({ host, nth: i, title: S.title, th: S.th, about: true, pages: [{ url: S.url, title: S.title, text: [S.desc, S.text].filter(Boolean).join('\n').slice(0, 900), at: 0, home: 1 }] }) : readSite({ host, S }, without(text, N.says), { remember, openPage, until: t0 + end, max: 3, quiet: true })).then(g => ({ ...g, host, guess: true, sure: true, lone: true }), () => ({ host, no: 'down', guess: true }))));
+    };
     // ไม่ได้เขียนชื่อเว็บ แต่ถามถึงแบรนด์หรือหน่วยงาน (ราคา เบอร์โทร คืออะไร) หรือคลังตอบได้ไม่ดี: หาเว็บทางการของชื่อนั้นแล้วเปิดดูด้วย
+    const near = named.length === 1 && !named[0].only && !named[0].path ? splitName(q, named[0].host) : null;
     const want = wantsSite(Q.text), B = named.length || draft || Q.site.length ? null : brandOf(Q); let told; const ranked = new Promise(r => { told = r; });
+    if (named.length) visits = (async () => {
+      const end = deep ? 11000 : 6500, hit = near && (await byName(near, q, end, true) || (await byName(near, q, end, false)).filter(g => !g.no)); if (hit?.length) return hit; lone = null; // "Zub Ai.dev" = zub-ai.dev ไม่ใช่ ai.dev
+      const l = await go(named, rest, end), N = l.length === 1 && l[0].no === 'down' && !named[0].path && !isTop(named[0].host) ? partsOf(named[0].host) : null; if (!N) return l; // พิมพ์ที่อยู่ผิดนิดเดียว: ลองสะกดแบบอื่น
+      const more = await byName(N, rest || N.parts.join(' '), end + 1500, false); if (!lone.found.length) lone = null; return [...l, ...more.filter(g => !g.no)];
+    })();
     if (B && (B.hosts.length || B.names.length || B.words.length)) visits = soon(call('who', B, 1400).catch(() => null), 1500, null).then(async w => {
       const all = w?.hosts || [], first = B.known.map(x => all.find(h => h.name === x.host) || { name: x.host, s: 3, sure: true, n: 1 }), l = [...first, ...(first.length ? [] : all)].filter(h => !['off', 'junk', 'moved'].includes(h.st) && !(h.fail > 1 && !h.n)), visit = x => go(x.map(h => ({ host: h.name, st: h.st, sure: h.sure, known: h.s >= 3, cut: h.s >= 3 ? B.known.find(x => x.host === h.name)?.name : h.sure ? h.q : '' })), q, deep ? 11000 : 5200, true);
       const dead = first.find(h => h.fail > 1 && !h.n); if (want && dead && !l.length) return [{ host: dead.name, no: 'silent', guess: true, known: true }]; // เว็บราชการหลายแห่งไม่รับการเชื่อมต่อจากต่างประเทศ: ไม่ต้องรอซ้ำทุกครั้ง แต่บอกที่อยู่ให้ลูกค้าไปต่อเองได้
-      if (want && l[0]?.s >= 3) return visit(l.slice(0, 1)); const { strong, pick, idf } = await ranked; if (strong && (!want || (l[0]?.kind === 'code' && !Q.answer))) return []; // เว็บสำหรับนักพัฒนา: คู่มือในคลังพอแล้ว ยกเว้นถามราคาหรือเบอร์ติดต่อ
+      if (want && l[0]?.s >= 3) return visit(l.slice(0, 1)); const { strong, pick, idf, n } = await ranked, N = l[0]?.sure ? null : rareName(Q.said, idf, topSite, n, q);
+      if (N) { const got = (await byName(N, q, deep ? 11000 : 7000, false)).filter(g => !g.no); if (got.length) return got; }
+      if (strong && (!want || (l[0]?.kind === 'code' && !Q.answer))) return []; // เว็บสำหรับนักพัฒนา: คู่มือในคลังพอแล้ว ยกเว้นถามราคาหรือเบอร์ติดต่อ
       const t = B.names.map(n => (n.two || (idf[stem(n.w)] ?? 9) >= (isThai(Q.text) || Q.brand?.has(stem(n.w)) ? 3.5 : 5.3) ? topSite(n.w) : '')).find(Boolean); if (t && !l[0]?.sure) return visit([{ name: t, sure: true, q: bareHost(t).split('.')[0] }]); // ชื่อตรงกับเว็บดังแน่กว่าเดาจากคำบนหน้า
       if (l.length) return visit(l.filter(h => h.s >= l[0].s - .15 && pick.filter(p => p.host === h.name).length < 2).slice(0, 2));
       return [];
@@ -90,7 +106,7 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
     const all = [...deepIn, ...(ix?.hits || []).filter(h => !had.has(h.url))], en = ex?.hits?.length ? new Map(ex.hits.map(h => [h.url, h])) : null, part = E ? .6 + .4 * E.sure : 1;
     // หน้าไทยเทียบกับคำถามที่ลูกค้าเขียน หน้าอังกฤษเทียบกับฉบับอังกฤษ แล้วเรียงรวมกัน
     const list = !en ? rank(all, Q, idf, now) : [...rank([...all.filter(h => h.th), ...ex.hits.filter(h => h.th && !all.some(x => x.url === h.url))], Q, idf, now), ...rank([...ex.hits.filter(h => !h.th), ...all.filter(h => !h.th && !en.has(h.url))], E, ex.idf, now).map(h => ({ ...h, q: E, v: ex.idf, pre: h.pre * part, part }))].sort((a, b) => b.pre - a.pre), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
-    told({ pick, idf, strong: live.some(f => !f.soft) || list.slice(0, 4).filter(h => Math.max(h.lr, .8 * h.tr) * (.35 + .65 * h.on) >= .5).length >= 2 });
+    told({ pick, idf, n: ix?.n || 1e9, strong: live.some(f => !f.soft) || list.slice(0, 4).filter(h => Math.max(h.lr, .8 * h.tr) * (.35 + .65 * h.on) >= .5).length >= 2 });
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
     const m = matcher(Q, idf), yrs = yearsOf(Q), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
@@ -102,22 +118,28 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
       if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: f.at || now, s: 2, rel: 1, live: true, open: true }); continue; }
       const x = passages(f.content, Q, { max: 1200, idf, title: f.title }), tr = m(words(f.title, 200)).rel, on = onOf(x, 0), k2 = .4 + .6 * on; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: (.5 * x.best + .14 * x.cov + .24 * tr) * k2 + .07, rel: Math.max(x.best, .8 * tr) * k2, on, open: true });
     }
-    const notes = []; for (const g of visits ? await visits : []) {
+    const notes = []; for (const g of visits ? await visits.catch(e => { console.log('search visits', e?.message); return []; }) : []) {
       const A = g.guess ? Q : R, uids = new Set(g.no ? [] : g.pages.map(p => pageId(p.url))), own = c => bareHost(hostOf(c.url)) === bareHost(g.host); let best = 0; if (g.no) { if (!g.guess || g.known || (g.sure && ['blocked', 'asked'].includes(g.no))) notes.push(`${g.host}${g.known ? ', the official site,' : ''} ${NOSITE[g.no] || NOSITE.down}`); continue; }
       for (let i = cand.length - 1; i >= 0; i--) if (!cand[i].live && uids.has(pageId(cand[i].url))) cand.splice(i, 1); // หน้าเดียวกันที่มาจากคลัง: ใช้ฉบับที่เพิ่งเปิด
-      for (const p of g.pages) { // aim = หน้าราคา หน้าติดต่อ ฯลฯ ที่เลือกมาตามสิ่งที่ถาม: ถือว่าตรงแม้หน้าเขียนคนละภาษากับคำถาม
-        const x = g.about ? null : passages(p.text, A, { max: deep ? 2500 : 1900, idf, aim: p.aim, title: `${g.host.split('.').join(' ')} ${g.title} ${p.title}` }), got = x ? Math.max(x.best, .85 * x.cov) * (.35 + .65 * x.on) : p.home ? .95 : .9, rel = p.aim ? Math.max(got, A.answer?.test(x?.text || '') ? .8 : .62) : got;
-        best = Math.max(best, rel); if (g.guess && rel < .3) continue; cand.push({ title: p.title || g.title, url: p.url, body: !x ? p.text.slice(0, 2400) : p.aim && x.text.length < 500 ? `${x.text}\n...\n${p.text.slice(0, 1300)}` : x.text, at: p.at, s: (g.guess && !g.known ? .25 : .45) + rel - (p.home && x ? .1 : 0), rel, on: x ? x.on : 1, open: true });
+      if (g.lone) for (const p of g.pages) p.lone = 1; for (const p of g.pages) { // aim = หน้าราคา หน้าติดต่อ ฯลฯ ที่เลือกมาตามสิ่งที่ถาม: ถือว่าตรงแม้หน้าเขียนคนละภาษากับคำถาม
+        const x = g.about ? null : passages(p.text, A, { max: deep ? 2500 : 1900, idf, aim: p.aim, title: `${g.host.split('.').join(' ')} ${g.title} ${p.title}` }), got = x ? Math.max(x.best, .85 * x.cov) * (.35 + .65 * x.on) : p.home ? .95 : .9, rel = p.aim ? Math.max(got, A.answer?.test(x?.text || '') ? .8 : .62) : p.lone && p.home ? Math.max(got, .85) : got;
+        best = Math.max(best, rel); if (g.guess && rel < .3) continue; cand.push({ title: p.title || g.title, url: p.url, lone: g.lone, body: !x ? p.text.slice(0, 2400) : (p.aim || (p.lone && p.home)) && x.text.length < 500 ? `${x.text}\n...\n${p.text.slice(0, 1300)}` : x.text, at: p.at, s: (g.lone ? .8 - .3 * (g.nth || 0) : g.guess && !g.known ? .25 : .45) + rel - (p.home && x ? .1 : 0), rel, on: x ? x.on : 1, open: true });
       }
       for (const c of cand) if (own(c) && !uids.has(pageId(c.url))) best = Math.max(best, c.rel); if (best < .34 && !g.guess) notes.push(`${g.host} was opened, but none of the pages read there clearly answers this.`);
       if (named.some(s => s.only)) for (let i = cand.length - 1; i >= 0; i--) if (!named.some(s => bareHost(hostOf(cand[i].url)).endsWith(bareHost(s.host)))) cand.splice(i, 1);
       if ((!g.guess || g.sure) && !junk(g.title)) call('links', { asked: [g.host], sure: isTop(g.host) ? [g.host] : [] }).catch(() => {}); // เปิดได้และไม่ใช่เว็บขยะ: ถ้ามีเว็บอื่นลิงก์ไปหาอยู่แล้ว ตัวเก็บจะตามไปอ่าน
     }
+    let stop = false; if (lone) { // หน้าที่ไม่ได้พูดถึงชื่อนั้นเลยไม่ใช่คำตอบ: ไม่ส่งไปให้โมเดลเดาจากเรื่องอื่น
+      const says = saysName(lone.parts), kept = cand.filter(c => c.lone || says(`${c.title}\n${c.url}\n${c.body}`)), name = `"${lone.says}"`; if (kept.length || (lone.clear !== false && !(E || IDS.test(q)))) { cand.length = 0; cand.push(...kept); stop = !kept.length; }
+      const [one, ...same] = lone.found, shutNote = lone.shut.length ? ` ${lone.shut.join(', ')} ${lone.shut.length > 1 ? 'exist' : 'exists'} but could not be read (refuses automated readers, or did not answer), so whose site it is could not be checked.` : '';
+      notes.push(one ? `Our index does not know ${name}; ${one} was found by trying the name as an address.${same.length ? ` Other sites use the same name (${same.join(', ')}) and may belong to other companies: go by what the user described and say which one you mean.` : ''}`
+        : stop ? `No page we could read mentions ${name}, and no website we can read answers at the usual addresses for that name.${shutNote} Do not search for it again in other words (one more search is fine only if the name was misspelled). Tell the user plainly that you could not find it and ask for the full address of the site.` : `None of the usual addresses for ${name} led to its own site.${shutNote}`);
+    }
     cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), once = new Set(), uniq = cand.filter(c => { const t = c.body.replace(/^##+ .*$|^\.{3}$/gm, '').replace(/\s+/g, '').slice(0, 160); return t.length < 80 || (!once.has(t) && once.add(t)); }), fit = uniq.filter(c => c.live || c.rel >= Math.max(E ? .3 : .34, (E ? .3 : .45) * top)), good = (fit.length ? fit : uniq.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : SIZE[i] || 500);
     const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(c.at)} ${new Date(c.at + 7 * 36e5).toISOString().slice(11, 16)} Thai time) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.cut ? c.cut(size(i)) : c.body, size(i))}` }));
     if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url, +(c.on ?? 1).toFixed(2)]) });
     const note = notes.join(' '); if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout'), note };
-    return { results, note, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
+    return { results, note, ...(stop && { stop }), weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
   };
   return fresh ? make() : remember('q', `${draft ? 'd' : deep ? 'r' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span || v.results.some(r => r.content.startsWith('(live')) ? 180 : 1800), make);
 }

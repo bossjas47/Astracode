@@ -941,7 +941,7 @@ export async function webSearch(env, q, draft = false, { uid, src, deep = false 
   const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft, deep }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
   if (own?.down) await searchFail(env, 'own ' + own.down, 'ดู log ของ Worker คำว่า search index');
   if (own && !own.down) await logTool(env, uid, 'search', { src, cost: 0, ref: `own/${mine.length ? own.weak ? 'weak' : 'ok' : 'none'}/${Date.now() - t0}` });
-  const note = list => (own?.note ? Object.assign(list, { note: own.note }) : list); // note = เว็บที่ถามถึงอ่านไม่ได้เพราะอะไร
+  const note = list => (own?.note ? Object.assign(list, { note: own.note }, own.stop && !list.length && { stop: true }) : list); // note = เว็บที่ถามถึงอ่านไม่ได้เพราะอะไร
   if (mine.length && !own.weak) return note(mine);
   const back = await reserveSearch(env, q, draft, { uid, src });
   if (back?.length) { const seen = new Set(back.map(x => x.url)); return note([...back.slice(0, mine.length ? 6 : 8), ...mine.filter(x => !seen.has(x.url)).slice(0, 2)]); }
@@ -975,7 +975,7 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
   const seen = new Set(), out = [], lists = await Promise.all(queries.map(q => webSearch(env, q, false, meta)));
   const turns = [lists.filter(l => !l.weak), lists.filter(l => l.weak)]; // หยิบสลับกันทีละคำค้น ไม่อย่างนั้นคำค้นแรกได้ครบทั้ง 8 ที่ · คำค้นที่ไม่เจอหน้าตรง ๆ ได้ที่ที่เหลือ
   for (const t of turns) for (let i = 0; i < 8; i++) for (const l of t) { const r = l[i]; if (r && !seen.has(r.url)) { seen.add(r.url); out.push(r); } }
-  const top = out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [], notes = [...new Set(lists.map(l => l.note).filter(Boolean))]; if (notes.length) top.note = notes.join(' ');
+  const top = out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [], notes = [...new Set(lists.filter(l => !(l.stop && out.length)).map(l => l.note).filter(Boolean))]; if (notes.length) top.note = notes.join(' ');
   return out.length && lists.every(l => l.weak || !l.length) ? Object.assign(top, { weak: true }) : top;
 }
 export const AUDIO_B64 = 12.9e6; // WAV 16kHz mono 5 นาที = 9.6MB = 12.8M ตัวอักษร base64
@@ -1313,7 +1313,7 @@ export async function runChat(env, J, send, st) {
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
-  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : '', J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
+  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : !sources.length && sources.note ? `[Web search: ${sources.note}]` : '', J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
   let msgs = sources.length || tail || oldNote ? hist.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
@@ -1565,7 +1565,7 @@ export async function runChat(env, J, send, st) {
             if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, webMeta); if (again.length || !found.length) found = again; }
             for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
-            r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
+            r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }

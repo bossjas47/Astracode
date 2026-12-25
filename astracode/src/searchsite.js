@@ -60,21 +60,22 @@ export function searchBox(html, url) {
 
 const shut = r => (r.wall || [401, 403, 451].includes(r.status)) && !r.store;
 // ทำความรู้จักเว็บหนึ่งครั้งแล้วจำไว้ 30 นาที · no = blocked (ปิดประตูใส่บอต) asked (ขอไม่ให้ AI ค้น) down (เปิดไม่ได้) junk (เว็บพนันหรือเว็บละเมิดลิขสิทธิ์)
-export const meetSite = (host, remember) => remember('site', host, v => (v?.no === 'down' ? 60 : 1800), async () => {
+// light = แค่ดูว่าเป็นเว็บของชื่อที่ถามไหม (searchname.js): ไม่เปิดแผนผังเว็บ และไม่รอนาน
+export const meetSite = (host, remember, light = false) => remember(light ? 'home' : 'site', host, v => (v?.no === 'down' ? 60 : 1800), async () => {
   const door = async h => {
-    const r = await grab(`https://${h}/robots.txt`, { timeout: 2400, max: 300000, accept: 'text/plain,*/*;q=0.5' }); if (shut(r)) return { no: 'blocked' }; if (!r.status || r.status === 429 || r.status >= 500) return { no: 'down' };
+    const r = await grab(`https://${h}/robots.txt`, { timeout: light ? 1800 : 2400, max: 300000, accept: 'text/plain,*/*;q=0.5' }); if (shut(r)) return { no: 'blocked' }; if (!r.status || r.status === 429 || r.status >= 500) return { no: 'down' };
     const R = parseRobots(r.status === 200 && !/<html|<!doctype/i.test(r.text.slice(0, 400)) ? r.text : ''); return R.no || !robotsAllow(R.rules, '/') ? { no: 'asked' } : R;
   };
-  let at = host, R = await door(at); if (R.no === 'down') { const other = at.startsWith('www.') ? at.slice(4) : 'www.' + at, again = await door(other); if (again.no !== 'down') { at = other; R = again; } }
+  let at = host, R = await door(at); if (R.no === 'down' && !light) { const other = at.startsWith('www.') ? at.slice(4) : 'www.' + at, again = await door(other); if (again.no !== 'down') { at = other; R = again; } }
   if (R.no) return { host, no: R.no };
   const map = u => grab(u, { timeout: 2600, max: 900000, accept: '*/*' }).then(r => (r.status === 200 ? parseSitemap(r.text) : null), () => null);
-  const maps = R.maps.filter(u => bareHost(hostOf(u)) === bareHost(at)), first = map(maps[0] || `https://${at}/sitemap.xml`);
-  let home = await grab(`https://${at}/`, { timeout: 4200, max: 1200000, part: true }); const to = home.status === 200 && home.text.length < 6000 ? jumpOf(home.text, home.url) : ''; if (to) home = await grab(to, { timeout: 2600 }); // หน้าแรกที่มีไว้ส่งต่อ
+  const maps = R.maps.filter(u => bareHost(hostOf(u)) === bareHost(at)), first = light ? null : map(maps[0] || `https://${at}/sitemap.xml`);
+  let home = await grab(`https://${at}/`, { timeout: light ? 3200 : 4200, max: light ? 500000 : 1200000, part: true }); const to = home.status === 200 && home.text.length < 6000 ? jumpOf(home.text, home.url) : ''; if (to) home = await grab(to, { timeout: 2600 }); // หน้าแรกที่มีไว้ส่งต่อ
   if (shut(home)) return { host, no: 'blocked' }; if (home.status !== 200 || !home.text) return { host, no: 'down' };
   const base = home.url || `https://${at}/`; let rules = R.rules; if (bareHost(hostOf(base)) !== bareHost(at)) { const D = await door(hostOf(base)); if (D.no) return { host, no: D.no }; rules = D.rules; } // ย้ายบ้าน: ใช้กฎของบ้านใหม่
   const f = factsOf(home, base); if (junk(f.title, f.desc)) return { host, no: 'junk' };
   const s = await soon(first, 1500, null), urls = (s?.urls || []).slice(0, 4000).map(x => x.url), subs = (s?.maps || []).map(x => x.url);
-  return { host: hostOf(base), url: base, rules, title: f.title, text: f.text.slice(0, 24000), desc: f.desc, th: f.lang === 'th', links: anchors(home.text, base), find: searchBox(home.text, base), urls, subs: subs.length ? subs.slice(0, 60) : maps.slice(1, 30) };
+  return { host: hostOf(base), url: base, rules, title: f.title, site: f.site || '', text: f.text.slice(0, 24000), desc: f.desc, th: f.lang === 'th', links: anchors(home.text, base), find: searchBox(home.text, base), urls, subs: subs.length ? subs.slice(0, 60) : maps.slice(1, 30) };
 });
 
 // คำถามแบบนี้ หน้าที่มีคำตอบมักชื่อแบบนี้ · ช่องที่ 3 = หน้าที่อาจพาไปถึงคำตอบ
@@ -92,8 +93,8 @@ const join = ws => ws.reduce((a, w) => a + (a && !(isThai(a.at(-1)) && isThai(w[
 export const wantsSite = text => WHERE.some(x => x[0].test(text)); // ถามราคา เบอร์โทร เวลาเปิด: คำตอบอยู่ในเว็บของเจ้าของเรื่อง
 // แชตควรค้นก่อนตอบไหม: พิมพ์ชื่อเว็บมา หรือถามราคา เบอร์โทร เวลาเปิดของแบรนด์ที่รู้จัก · ลิงก์เต็ม (https://) มีตัวอ่านลิงก์เปิดให้อยู่แล้ว
 export const asksSite = (text, making) => { if (/https?:/i.test(text)) return false; const { sites, rest } = namedSites(text); return !making(rest) && (sites.length > 0 || (officialOf(text).length > 0 && wantsSite(text))); }; // making = งานเขียน งานโค้ด (ดูหลังตัดชื่อเว็บออก: linear.app ไม่ใช่งานทำแอป)
-export async function readSite({ host, path = '' }, rest, { remember, openPage, until, idf = {}, max = 4, quiet = false }) { // quiet = เว็บที่เราเดาจากชื่อแบรนด์: เปิดตามลิงก์อย่างเดียว ไม่ส่งคำของลูกค้าไปที่ช่องค้นหาของเว็บนั้น
-  const left = () => until - Date.now(), S = await soon(meetSite(host, remember).catch(() => null), left() - 300, undefined); if (S === undefined || !S) return { host, no: 'slow' }; if (S.no) return { host, no: S.no };
+export async function readSite({ host, path = '', S: met = null }, rest, { remember, openPage, until, idf = {}, max = 4, quiet = false }) { // quiet = เว็บที่เราเดาจากชื่อแบรนด์: เปิดตามลิงก์อย่างเดียว ไม่ส่งคำของลูกค้าไปที่ช่องค้นหาของเว็บนั้น
+  const left = () => until - Date.now(), S = met || await soon(meetSite(host, remember).catch(() => null), left() - 300, undefined); if (S === undefined || !S) return { host, no: 'slow' }; if (S.no) return { host, no: S.no };
   const Q = parseQuery(rest), hard = Q.hard.filter(t => !t.ask), m = matcher(Q, idf), mine = u => bareHost(hostOf(u)) === bareHost(S.host), allow = u => { const x = new URL(u); return robotsAllow(S.rules, x.pathname + x.search); };
   const at = WHERE.filter(x => x[0].test(rest)), look = at.map(x => x[1]), maybe = at.map(x => x[2]).filter(Boolean), seen = new Set([pageId(S.url)]), home = { url: S.url, title: S.title, text: [S.desc, S.text].filter(Boolean).join('\n'), at: 0, home: 1 };
   const fit = (l, [u, t]) => l.some(re => re.test(t) || re.test(slugText(u)) || re.test(new URL(u).pathname)), aimed = x => fit(look, x), deep = u => new URL(u).pathname.split('/').filter(x => x && !/^[a-z]{2}(?:[-_][a-z]{2})?$/i.test(x)).length;
@@ -113,6 +114,6 @@ export async function readSite({ host, path = '' }, rest, { remember, openPage, 
   // ยังไม่เจอคำตอบแบบที่ถาม: ตามลิงก์ต่ออีกหนึ่งชั้นจากหน้าที่เพิ่งเปิด (หน้าช่วยเหลือ → วิธีคืนสินค้า)
   const got = p => p.aim && (!Q.answer || Q.answer.test(p.text)); if (look.length && !pages.some(got) && left() > 1200) { const was = jobs.length; for (const o of best(pages.flatMap(p => p.links || []), 3, .4)) open(...o.x, aimed(o.x)); pages = [...pages, ...(await Promise.all(jobs.slice(was).map(p => soon(p, left(), null)))).filter(Boolean)]; }
   for (const p of pages) delete p.links; if (hit && hit.f.text.length > 120) pages.push({ url: hit.url, title: hit.f.title, text: hit.f.text, at: 0 }); // หน้าผลค้นของร้านมีชื่อสินค้ากับราคาอยู่แล้ว
-  if (S.text.length < 80 && !pages.length) return { host: S.host, no: 'empty' }; // ทั้งเว็บวาดด้วยสคริปต์
+  if (S.text.length < 80 && S.desc.length < 60 && !pages.length) return { host: S.host, no: 'empty' }; // ทั้งเว็บวาดด้วยสคริปต์ และไม่ได้เขียนคำอธิบายเว็บไว้
   return { host: S.host, title: S.title, th: S.th, about: !hard.length, pages: [...pages, home] };
 }

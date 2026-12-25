@@ -8,6 +8,7 @@ import { crawlCron, crawlTick, decodeBody, docRow, indexCall, junk, mergeMaps, n
 import { domainOf, siteTag } from '../src/searchindex.js';
 import { SEED_VER, seedHosts } from '../src/searchseeds.js';
 import { KNOWN, TOP } from '../src/searchbrands.js';
+import { partsOf, rareName, saysName, spell, splitName } from '../src/searchname.js';
 import { anchors, isTop, namedSites, officialOf, searchBox, topSite, without } from '../src/searchsite.js';
 import { ownSearch, owner, rank, spanOf } from '../src/search.js';
 import { FIXED, LIVE, checkTicket, dateIn, goldRows, keepFacts, liveAsked, liveFacts, placeIn, thDay } from '../src/searchlive.js';
@@ -574,6 +575,40 @@ test('own search: a brand without an address leads to its official site; words o
     const r = await quiet(() => ownSearch(x.env, 'ออมสิน เบอร์โทร')); assert.equal(r.results[0].url, G + '/contact'); assert.match(r.results[0].content, /0-2299-8000/); assert.ok(!web.urls().includes(G + '/loan'));
     const g = await quiet(() => ownSearch(x.env, 'krathaone ราคากระทะเหล็ก')); assert.ok(g.results.some(z => z.url === S + '/pan' && /640 บาท/.test(z.content)), 'found by its name'); assert.ok(!web.urls().some(u => u.includes('/find?')), 'a site we guessed gets no words of the question');
     assert.match((await quiet(() => ownSearch(x.env, 'โลตัส เบอร์ call center'))).note, /^www\.lotuss\.com, the official site, draws its pages with scripts/);
+  } finally { web.end(); }
+});
+
+test('names: which word is a name we do not know, how it may be spelled as an address, and when a page is about it', () => {
+  const idf = { zub: 13, ai: 3, api: 3.4, react: 4, velnix: 14, zubai: 14, slip2go: 11 }, N = q => { const n = rareName(W.words(q), idf, w => w === 'react'); return n && n.parts.join('+'); };
+  for (const [q, want] of [['Zub AI ราคา', 'zub+ai'], ['zubai คืออะไร', 'zub+ai'], ['Velnixe คืออะไร', 'velnixe'], ['react api', null], ['ปลูกมะนาวในกระถาง', null]]) assert.equal(N(q), want, q);
+  const long0 = 'orchid watering schedule indoor humidity phalaenopsis', few = { orchid: 3, water: 3, schedule: 3, phalaenopsi: 14, repott: 14, repot: 14 }; assert.equal(rareName(W.words(long0), few, undefined, undefined, long0), null, 'a rare word late in a long query is a detail');
+  const clear = (q, w) => rareName(W.words(q), { [W.stem(w)]: 14 }, undefined, undefined, q)?.clear; assert.equal(clear('repotting orchids at home', 'repotting'), false); assert.equal(clear('Repotting orchids at home', 'repotting'), false); for (const q of ['velnixe คืออะไร', 'pricing of Velnixe', 'velnixe ai pricing', 'Velnixe Pricing']) assert.equal(clear(q, 'velnixe'), true, q);
+  const [one, two] = spell(['zub', 'ai']); for (const h of ['zub.ai', 'zubai.com', 'zub-ai.dev', 'zub-ai.co.th']) assert.ok(one.includes(h), h); assert.ok(!one.includes('zub.com'), 'a short first word alone means something else'); assert.ok(two.includes('zubai.shop')); assert.ok(one.length + two.length < 110); assert.ok(spell(['velnixe', 'ai'])[0].includes('velnixe.com')); assert.equal(spell(['zub', 'ai'], 'vip')[0][0], 'zubai.vip', 'the ending the customer typed comes first');
+  const zub = saysName(['zub', 'ai']); for (const s of ['Zub AI | หน้าแรก', 'ใช้ ZubAI', 'zub-ai.dev', 'ราคาของ zub ai']) assert.ok(zub(s), s); for (const s of ['zub ละมั่ง', 'kazub ai', 'zub is a word. ai is not']) assert.ok(!zub(s), s); assert.ok(saysName(['velnixe', 'ai'])('Velnixe (VX Code)'));
+  const at = (q, h) => { const n = splitName(q, h); return n && `${n.parts.join('+')}.${n.end}`; }; assert.equal(at('Zub Ai.dev ไงที่ให้บริการ Ai ค่ายดังๆ', 'ai.dev'), 'zub+ai.dev'); for (const [q, h] of [['ดู ai.dev', 'ai.dev'], ['open ai.dev', 'ai.dev'], ['compare linear.app', 'linear.app'], ['https://ai.dev', 'ai.dev']]) assert.equal(at(q, h), null, q);
+  assert.deepEqual(partsOf('zubai.dev').parts, ['zub', 'ai']); assert.deepEqual(partsOf('zub.ai.dev').parts, ['zub', 'ai']); assert.equal(partsOf('zub-ai.co.th').end, 'co.th'); assert.equal(partsOf('a.b.c.dev'), null); assert.equal(partsOf('ai.dev'), null);
+});
+
+const dns = (...live) => ({ 'https://cloudflare-dns.com/dns-query?': u => { const h = new URL(u).searchParams.get('name'); return new Response(JSON.stringify(live.includes(h) ? { Status: 0, Answer: [{ type: 1, data: '203.0.113.9' }] } : { Status: 3 }), { headers: { 'content-type': 'application/dns-json' } }); } });
+test('own search: a brand nobody wrote about is found by trying its name as an address; pages about something else are not passed on', async () => {
+  const x = await filled([['https://a.th/ai', 'AI ค่ายดังมีอะไรบ้าง', 'รวม AI ค่ายดังที่ให้บริการในไทย ราคา แพ็กเกจ'], ['https://b.th/ai', 'รีวิว AI ให้บริการฟรี', 'AI ให้บริการฟรีค่ายดัง'], ['https://ai.dev/x', 'Build with AI', 'AI for developers']]), K = 'https://zub-ai.dev';
+  const web = fakeWeb({ ...dns('zub-ai.dev', 'zubai.com', 'zubai.io', 'zub-ai.com', 'ai.dev'), [K + '/robots.txt']: 'User-agent: *\nAllow: /', [K + '/']: page('Zub AI — AI Models API', `<p>${long('Zub AI ให้บริการ AI หลายค่ายผ่าน API เดียว')}</p><a href="/pricing">Pricing</a>`), [K + '/pricing']: page('Pricing | Zub AI', `<p>${long('แพ็กเกจของ Zub AI ราคา 99 บาท')}</p>`),
+    'https://zubai.com/': page('zubai.com', '<p>This domain is for sale. Buy this domain today and start your business with a great name for your company.</p>'), 'https://zubai.io/robots.txt': 'User-agent: *\nDisallow: /', 'https://zub-ai.com/': page('Hosting default', `<p>${long('Something else entirely without the name')}</p>`), 'https://ai.dev/': page('Google tools', `<p>${long('Build with models')}</p>`),
+    'https://a.th/ai': page('AI ค่ายดังมีอะไรบ้าง', `<p>${long('รวม AI ค่ายดังที่ให้บริการในไทย')}</p>`), 'https://b.th/ai': page('รีวิว AI ให้บริการฟรี', `<p>${long('AI ให้บริการฟรีค่ายดัง')}</p>`) });
+  try {
+    for (const q of ['Zub AI', 'Zub Ai.dev ไงที่ให้บริการ Ai ค่ายดังๆ', 'zubai.dev', 'Zub AI ราคา แพ็กเกจ']) {
+      const r = await quiet(() => ownSearch(x.env, q)); assert.ok(r.results.length && r.results.every(z => z.url.startsWith(K)), q + ' ' + r.results.map(z => z.url).join(' ')); assert.match(r.note, /zub-ai\.dev was found by trying the name as an address/, q); assert.equal(r.weak, false, q);
+    }
+    assert.match((await quiet(() => ownSearch(x.env, 'Zub AI ราคา แพ็กเกจ'))).results[0].content + '', /99 บาท|หลายค่าย/); assert.deepEqual(web.urls().filter(u => u.startsWith('https://zubai.io')).filter(u => !u.endsWith('/robots.txt')), [], 'a closed site is asked for its rules and nothing more'); assert.ok(!web.urls().some(u => /^https:\/\/ai\.dev\/(?:robots\.txt)?$/.test(u)), 'the other company is not opened');
+    const none = await quiet(() => ownSearch(x.env, 'Zorviqtal ให้บริการ AI ราคา')); assert.deepEqual(none.results, []); assert.equal(none.stop, true); assert.match(none.note, /No page we could read mentions "zorviqtal".*Do not search for it again/);
+    const code = await quiet(() => ownSearch(x.env, 'zorviqtalError: AI is undefined()')); assert.equal(code.stop, undefined, 'a name in an error message is not a brand');
+  } finally { web.end(); }
+});
+test('chat: for a name nobody knows the model gets the plain note and an empty list, not the closest pages', async () => {
+  const { webSearch, resultText } = await import('../src/ai.js'), t = await makeEnv(), x = await filled([['https://a.th/ai', 'AI ให้บริการค่ายดัง ราคา', 'รวม AI ค่ายดังที่ให้บริการในไทย']]), web = fakeWeb({ ...dns(), 'https://a.th/ai': page('AI ให้บริการค่ายดัง ราคา', `<p>${long('รวม AI ค่ายดังที่ให้บริการในไทย')}</p>`) });
+  try {
+    await t.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('web_search','1')").run().catch(() => {}); const r = await quiet(() => webSearch({ ...t.env, ...x.env }, 'Zorviqtal ให้บริการ AI ราคา'));
+    assert.equal(r.length, 0); assert.equal(r.stop, true); assert.match(r.note, /^No page we could read mentions/); assert.ok(!r.down); const ok = await quiet(() => webSearch({ ...t.env, ...x.env }, 'AI ให้บริการค่ายดัง ราคา')); assert.ok(ok.length); assert.ok(!ok.stop); assert.match(resultText(ok), /a\.th/);
   } finally { web.end(); }
 });
 
