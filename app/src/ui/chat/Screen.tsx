@@ -44,7 +44,10 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const act = useMemo(() => ({ onEdit: (m: Message) => { if (conv.snapshot().phase === 'idle') editSheet(m, conv); }, onType: () => box.current?.focus(), onMore: (key: string) => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; }) }), [conv]);
   const draw = useCallback(({ item }: { item: ListRow }) => <View style={st.row}><ChatRowView row={item} conv={conv} act={act} /></View>, [conv, act]);
   const last = s.messages.at(-1), live = last?.streaming ? last : null;
-  useEffect(() => { if (busy) { rate.start(); setAway(false); requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); } }, [busy]); // ส่งแล้วต้องเห็นคำถามของตัวเองและคำตอบที่กำลังมา
+  // ส่งแล้วต้องเห็นคำถามของตัวเองและคำตอบที่กำลังมา · รายการวัดความสูงของแถวใหม่ ปุ่มล่าง และคีย์บอร์ดไม่พร้อมกัน เลื่อนครั้งเดียวจึงค้างครึ่งทางและฟองทับบรรทัดสถานะ
+  const toEnd = useCallback(() => { const go = () => list.current?.scrollToEnd({ animated: false }), a = requestAnimationFrame(go), t = [40, 110, 240].map(ms => setTimeout(go, ms)); return () => { cancelAnimationFrame(a); t.forEach(clearTimeout); }; }, []);
+  useEffect(() => { if (!busy) return; rate.start(); setAway(false); return toEnd(); }, [busy]);
+  useEffect(() => { if (busy && !away) return toEnd(); }, [allH]);
   useEffect(() => receive(() => box.current), []);
   useEffect(() => { void leftover().then(got => { if (got.length) void box.current?.attach(async () => got); }); }, []);
   useEffect(() => { const t = setTimeout(() => void offerUpdate(), 6000); return () => clearTimeout(t); }, []);
