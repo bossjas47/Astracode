@@ -1,8 +1,9 @@
 // คุยกับเซิร์ฟเวอร์ของ Kyber · ไม่พึ่ง React และไม่พึ่งไลบรารีของเครื่อง (ส่งเข้ามาตอนสร้าง) จึงเทสต์ด้วย Node ได้
-export const BASE = 'https://kyber.hypatir.dev';
+export const BASE = process.env.EXPO_PUBLIC_BASE || 'https://kyber.hypatir.dev'; // เปลี่ยนได้เฉพาะตอนดูตัวอย่างในเบราว์เซอร์กับเซิร์ฟเวอร์ทดสอบ (tools/dev.mjs)
 
-type Init = { method: string; headers: Record<string, string>; body?: string; credentials: 'omit' | 'include'; signal?: AbortSignal };
-type Res = { ok: boolean; status: number; json(): Promise<unknown> };
+export type Init = { method: string; headers: Record<string, string>; body?: string; credentials: 'omit' | 'include'; signal?: AbortSignal };
+export type Body = { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<unknown> } };
+type Res = { ok: boolean; status: number; json(): Promise<unknown>; headers?: { get(name: string): string | null }; body?: Body | null };
 export type Fetch = (url: string, init: Init) => Promise<Res>;
 
 /** status 0 = ต่อเซิร์ฟเวอร์ไม่ได้ · code = เหตุผลที่แอปแปลเป็นภาษาของผู้ใช้ */

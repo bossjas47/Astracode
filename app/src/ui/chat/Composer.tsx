@@ -1,0 +1,91 @@
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import type { Conversation, Queued } from '@/core/chat';
+import { L, useLang } from '@/i18n';
+import { Dots, Glass, IconButton, Press, Txt } from '../bits';
+import { ember } from '../dots';
+import { Icon } from '../Icon';
+import { kyber } from '../kyber';
+import { toast } from '../overlay';
+import { MAX_FILES, MAX_PICTURES, newKey, type Attachment } from '../pick';
+import { useTheme } from '../theme';
+import { usePref } from '../usePref';
+import { useVoice } from '../voice';
+import { Busy } from './Busy';
+
+export type ComposerRef = { put(text: string, replace?: boolean): void; attach(work: () => Promise<Attachment[]>): Promise<void>; focus(): void; text(): string };
+type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () => void; onHeight(h: number): void; ref?: Ref<ComposerRef> };
+
+export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
+  const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>([]), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new');
+  useLang();
+  const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
+  // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่
+  const loaded = useRef('');
+  useEffect(() => { let live = true; void kyber.cache?.get(draft).then(v => { if (live && loaded.current !== draft) { loaded.current = draft; if (v) setText(t => t || v); } }).catch(() => {}); return () => { live = false; }; }, [draft]);
+  useEffect(() => { const t = setTimeout(() => { if (loaded.current === draft) void kyber.cache?.put(draft, text || null).catch(() => {}); }, 400); return () => clearTimeout(t); }, [text, draft]);
+
+  const attach = async (work: () => Promise<Attachment[]>) => {
+    const key = newKey();
+    setAtt(a => [...a, { key, name: '', kind: 'busy' }]);
+    try {
+      const got = await work();
+      setAtt(a => {
+        const rest = a.filter(x => x.key !== key), out = [...rest];
+        for (const g of got) { if (out.filter(x => x.kind === g.kind).length >= (g.kind === 'picture' ? MAX_PICTURES : MAX_FILES)) { toast(g.kind === 'picture' ? L(`Up to ${MAX_PICTURES} pictures per message.`, `แนบรูปได้ ${MAX_PICTURES} รูปต่อข้อความ`) : L(`Up to ${MAX_FILES} files per message.`, `แนบไฟล์ได้ ${MAX_FILES} ไฟล์ต่อข้อความ`)); break; } out.push(g); }
+        return out;
+      });
+    } catch (e) { setAtt(a => a.filter(x => x.key !== key)); toast(e instanceof Error ? e.message : String(e), true); }
+  };
+  useImperativeHandle(ref, () => ({ put: (t, replace) => { setText(x => replace || !x.trim() ? t : x.trimEnd() + '\n' + t); input.current?.focus(); }, attach, focus: () => input.current?.focus(), text: () => text }), [text]);
+
+  const loading = att.some(a => a.kind === 'busy'), can = !!text.trim() || att.length > 0;
+  const send = async () => {
+    if (loading) return toast(L('Wait until the file has been read.', 'รออ่านไฟล์ให้เสร็จก่อน'));
+    if (!can) return;
+    voice.stop();
+    const was = text, had = att, d = { text: text.trim(), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []) };
+    if (d.text.length > 20000) return toast(L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์'), true);
+    setText(''); setAtt([]);
+    void kyber.cache?.put(draft, null).catch(() => {});
+    const back = await conv.send(d, kyber.choice());
+    if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
+  };
+  return (
+    <View style={{ paddingHorizontal: 8 }} onLayout={e => onHeight(e.nativeEvent.layout.height)}>
+      {queue.map((q, i) => (
+        <View key={q.key} style={[s.queue, { backgroundColor: c.solid, borderColor: c.line }]}>
+          <Txt kind="tiny" tone="muted">{L(`Next ${i + 1}`, `คิว ${i + 1}`)}</Txt><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{q.draft.text || L('Files', 'ไฟล์')}</Txt>
+          <IconButton name="pen" size={16} label={L('Edit this queued message', 'แก้ข้อความในคิว')} onPress={() => { conv.dropQueued(q.key); setText(q.draft.text); input.current?.focus(); }} /><IconButton name="x" size={16} label={L('Remove from the queue', 'เอาออกจากคิว')} onPress={() => conv.dropQueued(q.key)} />
+        </View>
+      ))}
+      <View onLayout={e => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 1 || Math.abs(h - box.h) > 1) setBox({ w, h }); }}>
+        {glow && <View pointerEvents="none" style={{ position: 'absolute', left: -12, top: -12 }}><Dots layers={glow} w={box.w + 24} h={box.h + 24} /></View>}
+        <Glass radius={29}>
+          {att.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.atts}>{att.map(a => (
+            <View key={a.key} style={[s.att, { backgroundColor: c.fill }, a.kind === 'picture' && { paddingHorizontal: 0, width: 64 }]}>
+              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name="filetext" size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
+              {a.kind !== 'busy' && <Press label={L(`Remove ${a.name}`, `เอา ${a.name} ออก`)} hitSlop={10} onPress={() => setAtt(x => x.filter(y => y.key !== a.key))} style={[s.drop, { backgroundColor: c.ink }]}><Icon name="x" size={12} color={c.onInk} width={2.6} /></Press>}
+            </View>
+          ))}</ScrollView>}
+          <View style={s.bar}>
+            <IconButton name="plus" size={22} label={L('Attach files and tools', 'แนบไฟล์และเครื่องมือ')} onPress={onPlus} testID="plus" style={{ marginLeft: 4 }} />
+            {search && <Press label={L('Web search is on. Tap to turn it off', 'เปิดค้นเว็บอยู่ แตะเพื่อปิด')} onPress={() => toggleSearch()} style={[s.flag, { backgroundColor: c.wash }]}><Icon name="globe" size={17} color={c.accentText} /></Press>}
+            <TextInput ref={input} testID="composer" value={text} onChangeText={setText} multiline {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
+              placeholder={busy ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก…' : 'พิมพ์คำถาม'} placeholderTextColor={c.muted} accessibilityLabel={L('Message', 'ข้อความ')} style={[s.input, { color: c.ink }]} />
+            {!can || voice.on ? <IconButton name="mic" size={20} color={voice.on ? c.accent : undefined} label={voice.on ? L('Stop voice typing', 'หยุดพิมพ์ด้วยเสียง') : L('Type with your voice', 'พิมพ์ด้วยเสียง')} state={{ selected: voice.on }} onPress={() => voice.toggle(text)} testID="mic" /> : null}
+            {busy && !can ? <Press label={L('Stop', 'หยุด')} testID="stop" onPress={() => void conv.stop()} style={[s.go, { backgroundColor: c.ink }]}><View style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: c.onInk }} /></Press>
+              : <Press label={busy ? L('Add to the queue', 'เข้าคิว') : L('Send', 'ส่ง')} testID="send" disabled={!can} onPress={() => void send()} style={[s.go, { backgroundColor: c.ink }]}><Icon name={busy ? 'clock' : 'up'} size={20} color={c.onInk} width={2.2} /></Press>}
+          </View>
+        </Glass>
+      </View>
+    </View>
+  );
+}
+export function toggleSearch() { const { prefs } = require('../prefs') as typeof import('../prefs'); prefs.set('search', !prefs.get('search')); }
+const s = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 58, paddingRight: 7, paddingVertical: 7 }, input: { flex: 1, minHeight: 44, maxHeight: 168, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 8, fontFamily: 'KyberSans-Regular', fontSize: 16.5, lineHeight: 25 },
+  go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginLeft: 2 }, flag: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginBottom: 3, marginRight: 4 },
+  atts: { gap: 10, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 2 }, att: { height: 64, minWidth: 64, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 }, pic: { width: 64, height: 64, borderRadius: 16 }, drop: { position: 'absolute', top: -7, right: -7, width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  queue: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, paddingLeft: 14, marginBottom: 6 },
+});

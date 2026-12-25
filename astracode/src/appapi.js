@@ -134,14 +134,14 @@ const FILE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g; // ไ�
 const msgOut = m => {
   const files = []; let sources = []; try { sources = JSON.parse(m.sources || '[]') || []; } catch { /* ข้อมูลเก่าเสีย: ไม่มีแหล่งอ้างอิง */ }
   const content = m.role === 'user' ? String(m.content).replace(FILE, (_, name, text) => { files.push({ name, chars: text.length }); return ''; }) : m.content;
-  return { id: m.id, role: m.role, content, thinking: m.thinking || null, sources, model: m.model, tin: m.tin, tout: m.tout, starred: !!m.starred, vote: m.vote || 0, created_at: m.created_at, ...(files.length ? { files } : {}) };
+  return { id: m.id, role: m.role, content, thinking: m.thinking || null, sources, model: m.model, tin: m.tin, tout: m.tout, starred: !!m.starred, vote: m.vote || 0, created_at: m.created_at, ...(m.work ? { work: m.work } : {}), ...(files.length ? { files } : {}) };
 };
 async function chat(env, u, id, q) { // หน้าล่าสุดก่อน เลื่อนขึ้นค่อยขอหน้าเก่าด้วย before · ในหนึ่งหน้าเรียงเก่าไปใหม่
   const limit = num(q.get('limit'), 30, 100), before = num(q.get('before'), 9e15, 9e15);
   const c = await env.DB.prepare(`SELECT ${chatCols} FROM chats c WHERE c.id=?2 AND ${MINE} AND c.deleted_at IS NULL`).bind(u.id, id).first();
   if (!c) return fail('not_found', 'ไม่พบแชต', 404);
   await ensureFb(env);
-  const rows = (await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.created_at,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?1) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?2 AND m.id<?3 ORDER BY m.id DESC LIMIT ?4').bind(u.id, id, before, limit + 1).all()).results;
+  const rows = (await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.created_at,m.work,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?1) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?2 AND m.id<?3 ORDER BY m.id DESC LIMIT ?4').bind(u.id, id, before, limit + 1).all()).results;
   return json({ chat: chatOut(c), items: rows.slice(0, limit).reverse().map(msgOut), more: rows.length > limit });
 }
 

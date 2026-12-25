@@ -9,9 +9,9 @@ const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length
 // บริการ push ของเบราว์เซอร์หลัก (กันส่งคำขอไปที่อื่น/เครือข่ายภายใน)
 const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[\w-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)$/;
 
-// fcm_tokens = แอป Android (WebView ใช้ Web Push ไม่ได้) · app ว่าง = แอปเดิม (mobile/) · app = 2 แอปใหม่ (app/): sess = session ที่ลงทะเบียน, lang = ภาษาในแอป
+// fcm_tokens = แอป Android (WebView ใช้ Web Push ไม่ได้) · app ว่าง = แอปเดิม (mobile/) · app = 2 แอปใหม่ (app/): sess = session ที่ลงทะเบียน, lang = ภาษาในแอป, mute = ชนิดที่ผู้ใช้ปิดในแอป (คั่นด้วย ,)
 const PUSH_TABLES = ['CREATE TABLE IF NOT EXISTS fcm_tokens (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)', 'CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)'],
-  PUSH_COLS = ['fcm_tokens ADD COLUMN app INTEGER', 'fcm_tokens ADD COLUMN sess TEXT', 'fcm_tokens ADD COLUMN lang TEXT'];
+  PUSH_COLS = ['fcm_tokens ADD COLUMN app INTEGER', 'fcm_tokens ADD COLUMN sess TEXT', 'fcm_tokens ADD COLUMN lang TEXT', 'fcm_tokens ADD COLUMN mute TEXT'];
 const ensure = env => schemaOnce(env, 'push', JSON.stringify([PUSH_TABLES, PUSH_COLS]), async () => {
   for (const q of PUSH_TABLES) await env.DB.prepare(q).run();
   for (const c of PUSH_COLS) await env.DB.prepare('ALTER TABLE ' + c).run().catch(e => { if (!/duplicate column/i.test(e.message)) throw e; });
@@ -67,7 +67,7 @@ export function fcmMessage({ token, app, lang }, msg) {
 }
 async function sendFcm(env, userId, msg, appOnly = false) {
   // แอปใหม่: ออกจากระบบ หรือถูกยกเลิกจากเครื่องอื่นแล้ว = ไม่ส่ง (โทรศัพท์ที่หายต้องไม่ได้รับแจ้งเตือนต่อ)
-  const rows = (await env.DB.prepare(`SELECT token,app,lang FROM fcm_tokens f WHERE f.user_id=?1 AND (${appOnly ? '' : 'f.app IS NULL OR '}(f.app=2 AND EXISTS (SELECT 1 FROM sessions s WHERE s.token=f.sess AND s.user_id=?1 AND s.expires>?2)))`).bind(userId, Date.now()).all()).results; if (!rows.length) return 0;
+  const rows = (await env.DB.prepare(`SELECT token,app,lang,mute FROM fcm_tokens f WHERE f.user_id=?1 AND (${appOnly ? '' : 'f.app IS NULL OR '}(f.app=2 AND EXISTS (SELECT 1 FROM sessions s WHERE s.token=f.sess AND s.user_id=?1 AND s.expires>?2)))`).bind(userId, Date.now()).all()).results.filter(r => !(msg.kind && r.app === 2 && String(r.mute || '').split(',').includes(msg.kind))); if (!rows.length) return 0;
   let sa; try { sa = JSON.parse(await getSetting(env, 'fcm_service_account') || ''); } catch { return 0; } if (!sa?.private_key || !sa.project_id) return 0;
   const at = await fcmAuth(sa); let n = 0;
   await Promise.all(rows.map(async row => {
@@ -80,6 +80,7 @@ async function sendFcm(env, userId, msg, appOnly = false) {
   return n;
 }
 
+const KINDS = ['chat_done', 'needs_you', 'job_done', 'limit']; // ชนิดที่ปิดได้ในแอป (ชื่อเดียวกับช่องแจ้งเตือน)
 const FCM_TOKEN = /^[\w:.-]{50,400}$/;
 // เพิ่งล็อกอินด้วยแอปใหม่: แถวที่แอปเดิมเคยลงทะเบียนไม่ผูกกับ session ปล่อยไว้แล้วเครื่องนี้ได้แจ้งเตือนต่อแม้ออกจากระบบหรือถูกยกเลิกจากเครื่องอื่น
 // รู้โทเคนของเครื่อง: ของบัญชีเดิม = ผูกกับ session ใหม่ · ของคนก่อนหน้า = ลบ (แอปขออนุญาตเจ้าของใหม่เอง) · ย้ายมาแต่อ่านโทเคนไม่ได้ = ลบของแอปเดิมทั้งบัญชี เครื่องอื่นที่ยังใช้แอปเดิมลงทะเบียนใหม่เองตอนเปิด
@@ -136,7 +137,7 @@ export async function pushApi(req, env, u, path) {
     if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
     if (req.method !== 'POST') return err('not found', 404);
     // ลงทะเบียนด้วยโทเคนของแอปใหม่ = แอปใหม่ (ติดตั้งทับแอปเดิมแล้วโทเคน FCM มักเป็นตัวเดิม จึงต้องเปลี่ยนแถวเดิมด้วย)
-    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang) VALUES (?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang').bind(tk, u.id, Date.now(), u.fromApp ? 2 : null, u.fromApp ? u.parent || u.sid : null, u.fromApp ? (b.lang === 'th' ? 'th' : 'en') : null), // fromApp รวมหน้าเว็บในแอป: ผูกกับ session ของแอปเสมอ
+    await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang,mute) VALUES (?,?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang, mute=excluded.mute').bind(tk, u.id, Date.now(), u.fromApp ? 2 : null, u.fromApp ? u.parent || u.sid : null, u.fromApp ? (b.lang === 'th' ? 'th' : 'en') : null, u.fromApp && Array.isArray(b.mute) ? b.mute.filter(k => KINDS.includes(k)).join(',') || null : null), // fromApp รวมหน้าเว็บในแอป: ผูกกับ session ของแอปเสมอ
       env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token NOT IN (SELECT token FROM fcm_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 10)').bind(u.id, u.id)]); // เก็บไม่เกิน 10 เครื่องต่อคน
     return json({ ok: true });
   }

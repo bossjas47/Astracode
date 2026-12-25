@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import type { ExpoConfig } from 'expo/config';
 
 const HOST = 'kyber.hypatir.dev';
-const INK = '#0e1116', PAPER = '#fdfcf9', DARK = '#171817';
+const INK = '#0e1116', PAPER = '#f1f1ee', DARK = '#121311';
 
 // เลขรอบของ workflow app.yml · บวก 10000 ให้สูงกว่าแอปเดิม (mobile/) เสมอ จึงติดตั้งทับได้
 const build = Number(process.env.APP_BUILD) || 0;
@@ -43,7 +43,8 @@ const config: ExpoConfig = {
     ['expo-local-authentication', { faceIDPermission: 'Unlock Kyber with Face ID.' }],
     ['expo-speech-recognition', { microphonePermission: 'Kyber uses the microphone when you dictate a message.', speechRecognitionPermission: 'Kyber turns your speech into text when you dictate a message.' }],
     ['expo-share-intent', { androidIntentFilters: ['text/*', 'image/*', '*/*'], androidMultiIntentFilters: ['image/*', '*/*'], iosActivationRules: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1, NSExtensionActivationSupportsImageWithMaxCount: 4, NSExtensionActivationSupportsFileWithMaxCount: 4 } }],
-    'expo-font',
+    ['expo-font', { fonts: ['Sans-Regular', 'Sans-Medium', 'Sans-SemiBold', 'Sans-Bold', 'Mono-Regular'].map(f => `./assets/fonts/Kyber${f}.ttf`) }],
+    ['expo-image-picker', { cameraPermission: 'Kyber uses the camera when you take a picture to send.', photosPermission: false, microphonePermission: false }],
     'expo-web-browser',
   ],
 };

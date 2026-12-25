@@ -1,0 +1,131 @@
+// แชตของแอปกับ Worker ตัวจริง (ฐานข้อมูลจำลอง โมเดลปลอม): ส่ง หยุด แก้ ตอบใหม่ คิว สายหลุด และงานเบื้องหลัง
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApiError, call, type Fetch } from '../src/core/api.ts';
+import { Conversation, type Choice, type Deps, type Snapshot } from '../src/core/chat.ts';
+import { sourcesOf } from '../src/core/marks.ts';
+import { readFileSync } from 'node:fs';
+import { makeWorld, WEB } from '../tools/world.mjs';
+
+process.env.SLOW_MS = '40';
+type World = Awaited<ReturnType<typeof makeWorld>>;
+let w: World;
+before(async () => { w = await makeWorld(); });
+after(() => { w.close(); setTimeout(() => process.exit(), 300).unref(); });
+
+const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function until(what: string, f: () => unknown, ms = 15e3) { for (const t = Date.now() + ms; Date.now() < t; await pause(15)) if (f()) return; throw new Error('รอนานเกินไป: ' + what); }
+/** เครือข่ายของเทสต์: ตัดสายได้ทุกเมื่อ */
+function line() {
+  const n = { down: false, posts: 0, resumes: [] as Record<string, unknown>[], cuts: new Set<() => void>(), dropReply: false };
+  const fetch: Fetch = async (url, init) => {
+    if (n.down) throw new TypeError('Network request failed');
+    const body = init.body ? JSON.parse(init.body) as Record<string, unknown> : null;
+    if (url.endsWith('/api/chat')) { if (body?.resume) n.resumes.push(body); else if (!body?.stop) n.posts++; }
+    const res = await w.t.worker.default.fetch(new Request(url, { method: init.method, headers: init.headers, ...(init.body ? { body: init.body } : {}) }), w.t.env, w.t.ctx) as Response;
+    if (n.dropReply && url.endsWith('/api/chat')) { n.dropReply = false; throw new TypeError('Network request failed'); } // เซิร์ฟเวอร์ได้รับแล้ว แต่คำตอบไม่ถึงเครื่อง
+    if (!/event-stream/.test(res.headers.get('content-type') ?? '')) return res;
+    const rd = res.body!.getReader();
+    return { ok: res.ok, status: res.status, headers: res.headers, json: () => res.json(), body: { getReader: () => {
+      let cut: () => void = () => {};
+      const gone = new Promise<never>((_, no) => { cut = () => no(new TypeError('connection lost')); });
+      gone.catch(() => {}); n.cuts.add(cut);
+      init.signal?.addEventListener('abort', cut);
+      return { read: () => Promise.race([rd.read() as Promise<{ done: boolean; value?: Uint8Array }>, gone]), cancel: () => rd.cancel() };
+    } } };
+  };
+  return { ...n, n, fetch, cut() { n.cuts.forEach(c => c()); n.cuts.clear(); } };
+}
+type Line = ReturnType<typeof line>;
+const pick = (over: Partial<Choice> = {}): Choice => ({ model: w.models[1]!, effort: 'medium', ...over });
+function talk(l: Line, o: { id?: number } = {}, more: Partial<Deps> = {}) {
+  const c = new Conversation({ fetch: l.fetch, token: () => w.token, api: (path, x) => call(l.fetch, path, { ...x, token: w.token }), waits: { retry: [30, 60, 120], silent: 2500, stop: 1500, poll: 60 }, ...more }, o);
+  return c;
+}
+const s = (c: Conversation): Snapshot => c.snapshot(), last = (c: Conversation) => s(c).messages.at(-1)!;
+const settled = (c: Conversation) => until('ตอบจบ', () => s(c).phase === 'idle' && s(c).messages.length && s(c).messages.every(m => m.id));
+const stored = (id: number) => w.db.prepare("SELECT role, content FROM messages WHERE chat_id=? ORDER BY id").all(id) as { role: string; content: string }[];
+
+test('ข้อความแรก: เห็นคำตอบไหลเข้ามา ได้เลขแชต และตรงกับที่เซิร์ฟเวอร์เก็บ', async () => {
+  const l = line(), c = talk(l), seen: number[] = [];
+  c.subscribe(() => { const m = last(c); if (m?.role === 'assistant' && m.streaming) seen.push(m.content.length); });
+  assert.equal(await c.send({ text: 'ช่วยร่างอีเมล' }, pick()), null);
+  await settled(c);
+  assert.ok(s(c).id); assert.equal(s(c).messages.length, 2); assert.ok(seen.length > 3 && new Set(seen).size > 3, 'วาดระหว่างทาง ' + seen.length);
+  const db = stored(s(c).id!); assert.equal(last(c).content, db[1]!.content); assert.equal(s(c).messages[0]!.content, 'ช่วยร่างอีเมล'); assert.ok(s(c).messages[0]!.id, 'ข้อความผู้ใช้ได้เลขแล้ว แก้ได้');
+  assert.equal(last(c).model, 'Nova 5 Mini'); assert.equal(last(c).streaming, undefined); assert.equal(s(c).trouble, null); assert.equal(l.n.posts, 1); c.close();
+});
+
+test('ค้นเว็บ: มีขั้นตอน แหล่งที่มา และข้อความครบ ไม่ว่าเซิร์ฟเวอร์จะส่งขั้นตอนแบบใหม่หรือเก่า', async () => {
+  const c = talk(line()); await c.send({ text: 'ค้นราคาเสื้อยืด' }, pick()); await settled(c);
+  const m = last(c), kinds = m.work.map(x => x.k); assert.ok(kinds.includes('search') && kinds.filter(k => k === 'open').length === 2 && kinds.includes('think'), kinds.join());
+  assert.equal(m.work.find(x => x.k === 'search')!.q, 'ราคาเสื้อยืดสั่งทำ 50 ตัว'); assert.ok(m.work.every(x => x.st === 'ok')); assert.equal(sourcesOf(m.content, m.sources).length, 3); assert.deepEqual(sourcesOf(m.content, m.sources).map(x => x.used), [true, false, false]); assert.match(m.content, /Loom House \| ฿129/); c.close();
+});
+
+test('สายหลุดกลางคำตอบ สองครั้ง: ต่อจากตำแหน่งเดิม ข้อความไม่ซ้ำไม่หาย ไม่ส่งคำถามซ้ำ', async () => {
+  const l = line(), c = talk(l); void c.send({ text: 'นับช้า ๆ' }, pick());
+  await until('ได้สักสิบบรรทัด', () => /บรรทัดที่ 10 /.test(last(c)?.content ?? '')); const before = last(c).content, key = last(c).key;
+  l.n.down = true; l.cut(); await until('บอกว่ากำลังต่อใหม่', () => s(c).phase === 'reconnecting'); await pause(80); const held = last(c).content; assert.ok(held.startsWith(before), 'ของที่ได้มาแล้วอยู่ครบ (ที่รับไว้แต่ยังไม่วาดขึ้นจอตามมาได้)'); await pause(150); assert.equal(last(c).content, held, 'ไม่มีเน็ต = ไม่มีอะไรเพิ่ม');
+  l.n.down = false; await until('มาต่อ', () => /บรรทัดที่ 25 /.test(last(c).content)); assert.equal(last(c).key, key, 'ข้อความเดิม ไม่ใช่ข้อความใหม่');
+  l.cut(); await settled(c); assert.equal(l.n.posts, 1); assert.ok(l.n.resumes.length >= 2 && l.n.resumes.every(r => Number(r.from) > 5 && r.run));
+  assert.equal(last(c).content, stored(s(c).id!)[1]!.content); assert.equal([...last(c).content.matchAll(/บรรทัดที่ (\d+) /g)].map(x => x[1]).join(), Array.from({ length: 60 }, (_, i) => i + 1).join()); c.close();
+});
+
+test('แอปถูกปิดกลางคำตอบ: เปิดแชตเดิมแล้วเห็นคำตอบต่อจนจบ', async () => {
+  const l = line(), a = talk(l); void a.send({ text: 'นับช้า ๆ อีกที' }, pick()); await until('เริ่มตอบ', () => /บรรทัดที่ 5 /.test(last(a)?.content ?? '')); const id = s(a).id!; a.close(); l.cut();
+  const b = talk(l, { id }); await b.open(); await until('ต่อสตรีม', () => /บรรทัดที่ 8 /.test(last(b)?.content ?? '')); assert.equal(last(b).streaming, true); await settled(b); assert.equal(l.n.posts, 1); assert.equal(last(b).content, stored(id)[1]!.content); b.close();
+});
+
+test('เซิร์ฟเวอร์ได้รับแล้วแต่คำตอบแรกไม่ถึงเครื่อง: ไม่ส่งซ้ำ ต่อคำตอบเดิม', async () => {
+  const l = line(), c = talk(l); l.n.dropReply = true; assert.equal(await c.send({ text: 'ช่วยร่างอีเมล ฉบับสายหลุด' }, pick()), null); await settled(c);
+  assert.equal(l.n.posts, 1); assert.equal(stored(s(c).id!).length, 2); assert.equal(s(c).messages.length, 2); c.close();
+});
+
+test('ไม่มีเน็ตตอนกดส่ง: ข้อความกลับมาเป็นร่าง ไม่มีฟองค้าง ไม่ส่งเองทีหลัง', async () => {
+  const l = line(), c = talk(l); l.n.down = true; const p = c.send({ text: 'ยังไม่ได้ส่ง' }, pick()); setTimeout(() => { l.n.down = false; }, 60);
+  assert.deepEqual(await p, { text: 'ยังไม่ได้ส่ง' }); assert.equal(s(c).messages.length, 0); assert.equal(s(c).trouble?.code, 'offline'); await pause(300); assert.equal(l.n.posts, 0); assert.equal((w.db.prepare("SELECT COUNT(*) n FROM messages WHERE content='ยังไม่ได้ส่ง'").get() as { n: number }).n, 0); c.close();
+});
+
+test('หยุด: ข้อความหยุดขยับทันที ส่วนที่ได้แล้วอยู่ครบ และส่งข้อความต่อได้', async () => {
+  const c = talk(line()); void c.send({ text: 'นับช้า ๆ แล้วหยุด' }, pick()); await until('เริ่มตอบ', () => /บรรทัดที่ 6 /.test(last(c)?.content ?? ''));
+  const p = c.stop(), frozen = last(c).content; assert.equal(last(c).streaming, false); await p; await settled(c); await until('อ่านของที่บันทึก', () => last(c).stopped && stored(s(c).id!).length === 2);
+  assert.ok(last(c).content.startsWith(frozen.trimEnd().slice(0, 100))); assert.ok(!/บรรทัดที่ 40 /.test(stored(s(c).id!)[1]!.content), 'โมเดลหยุดจริง'); assert.equal(s(c).trouble, null);
+  await c.send({ text: 'ช่วยร่างอีเมลต่อ' }, pick()); await settled(c); assert.equal(s(c).messages.length, 4); c.close();
+});
+
+test('แก้ข้อความเก่า: ของหลังจากนั้นหายไปและตอบใหม่ · ตอบใหม่: คำตอบเดียวถูกแทน', async () => {
+  const c = talk(line()); await c.send({ text: 'ช่วยร่างอีเมล' }, pick()); await settled(c); await c.send({ text: 'เขียนโค้ดรวมราคา' }, pick()); await settled(c); assert.equal(s(c).messages.length, 4);
+  const first = s(c).messages[0]!; assert.equal(await c.edit(first, 'เขียนโค้ดรวมราคาแทน'), true); await settled(c); assert.deepEqual(s(c).messages.map(m => m.role), ['user', 'assistant']); assert.equal(s(c).messages[0]!.content, 'เขียนโค้ดรวมราคาแทน'); assert.match(last(c).content, /reduce/); assert.equal(stored(s(c).id!).length, 2);
+  const old = last(c).id; await c.regenerate(); await settled(c); assert.equal(s(c).messages.length, 2); assert.notEqual(last(c).id, old); assert.equal(stored(s(c).id!).length, 2); c.close();
+});
+
+test('พิมพ์ระหว่างที่ AI ตอบ: เข้าคิว แล้วส่งให้เองทีละข้อตามลำดับ · แก้และลบในคิวได้', async () => {
+  const c = talk(line()); void c.send({ text: 'ช่วยร่างอีเมล' }, pick()); await until('กำลังตอบ', () => s(c).phase === 'answering');
+  await c.send({ text: 'คิวหนึ่ง' }, pick()); await c.send({ text: 'คิวสอง' }, pick()); await c.send({ text: 'คิวสาม' }, pick()); assert.equal(s(c).queue.length, 3);
+  c.editQueued(s(c).queue[1]!.key, 'คิวสองแก้แล้ว'); c.dropQueued(s(c).queue[2]!.key);
+  await until('ครบทุกข้อ', () => s(c).phase === 'idle' && !s(c).queue.length && s(c).messages.length === 6 && last(c).id); assert.deepEqual(s(c).messages.filter(m => m.role === 'user').map(m => m.content), ['ช่วยร่างอีเมล', 'คิวหนึ่ง', 'คิวสองแก้แล้ว']); c.close();
+});
+
+test('โมเดลล่ม: บอกเหตุผล คำถามยังอยู่ กดลองใหม่ได้ · ลิมิตเต็ม: ได้ข้อความกลับมา', async () => {
+  const c = talk(line()); await c.send({ text: 'ล่ม' }, pick({ model: w.models[3]! })); await until('จบ', () => s(c).phase === 'idle' && s(c).trouble); assert.equal(s(c).trouble!.retry, true); assert.ok(['model', 'crowded', 'paused'].includes(s(c).trouble!.code), s(c).trouble!.code); assert.equal(last(c).role, 'user'); c.close();
+  w.db.prepare('UPDATE plans SET limit_4h=0.0000001, limit_week=0.0000001 WHERE id=?').run(w.plan.id); w.db.prepare("UPDATE users SET balance=0 WHERE id=?").run(w.user.id);
+  try { const d = talk(line()), back = await d.send({ text: 'เกินลิมิต' }, pick()); assert.equal(back?.text, 'เกินลิมิต'); assert.equal(s(d).trouble?.code, 'limit'); assert.equal(s(d).trouble?.usage?.pctWeek, 100); assert.equal(s(d).messages.length, 0); d.close(); }
+  finally { w.db.prepare('UPDATE plans SET limit_4h=1000, limit_week=4000 WHERE id=?').run(w.plan.id); w.db.prepare("UPDATE users SET balance=120 WHERE id=?").run(w.user.id); }
+});
+
+test('แนบไฟล์และรูป: เซิร์ฟเวอร์ได้ครบ และข้อความที่โหลดกลับมามีชื่อไฟล์กับที่อยู่รูปจริง', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const c = talk(line()); await c.send({ text: 'ดูให้หน่อย', pictures: [png], files: [{ name: 'รายการ.txt', text: 'แถวหนึ่ง\nแถวสอง' }] }, pick()); assert.deepEqual(s(c).messages[0]!.pictures ?? s(c).messages[0]!.files?.map(f => f.name), s(c).messages[0]!.pictures ? [png] : ['รายการ.txt']);
+  await settled(c); assert.equal(s(c).messages.length, 2); const db = stored(s(c).id!)[0]!.content; assert.match(db, /\[\[file:รายการ\.txt\]\]\nแถวหนึ่ง/); assert.deepEqual(s(c).messages[0]!.files, [{ name: 'รายการ.txt', chars: 15 }]); c.close();
+});
+
+const appGets = !/const bgOn = [^\n]*!u\.viaApp/.test(readFileSync(WEB + 'src/ai.js', 'utf8')); // เซิร์ฟเวอร์ยังไม่ให้เครื่องมือนี้กับแอป (รอ session หลักแก้ ai.js)
+test('งานเบื้องหลัง: การ์ดในคำตอบ สถานะจากเซิร์ฟเวอร์ แล้ว AI ตอบต่อเองในแชตเดิม', { skip: !appGets && 'รอ ai.js' }, async () => {
+  const c = talk(line()); await c.send({ text: 'หาชื่อร้านแบบเบื้องหลัง' }, pick()); await until('มีงาน', () => s(c).tasks.length === 1, 8000); assert.match(s(c).messages[1]!.content, /\[\[bg:\d+\|/);
+  await until('งานเสร็จและ AI ตอบต่อ', () => s(c).tasks[0]!.status === 'done' && s(c).messages.length >= 4 && s(c).phase === 'idle' && last(c).role === 'assistant', 30e3); assert.match(s(c).messages[2]!.content, /^\[ผลงานเบื้องหลัง\]/); c.close();
+});
+
+test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {
+  const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
+});
+void ApiError;

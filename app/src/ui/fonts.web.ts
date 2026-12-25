@@ -1,0 +1,2 @@
+import { useFonts } from 'expo-font';
+export const useAppFonts = (): boolean => useFonts({ 'KyberSans-Regular': require('../../assets/fonts/KyberSans-Regular.ttf'), 'KyberSans-Medium': require('../../assets/fonts/KyberSans-Medium.ttf'), 'KyberSans-SemiBold': require('../../assets/fonts/KyberSans-SemiBold.ttf'), 'KyberSans-Bold': require('../../assets/fonts/KyberSans-Bold.ttf'), 'KyberMono-Regular': require('../../assets/fonts/KyberMono-Regular.ttf') })[0];

@@ -252,6 +252,7 @@ test('messages of a chat: newest page first, attached files as names, only live 
   assert.deepEqual(p1.items[2].files, [{ name: 'งบ.xlsx', chars: body.length }, { name: 'b.txt', chars: 1 }]); assert.equal(p1.items[2].content, 'ดูไฟล์นี้'); assert.ok(!JSON.stringify(p1).includes(body));
   assert.equal(p1.items[3].thinking, 'คิด'); assert.deepEqual(p1.items[3].sources, [{ title: 'a', url: 'https://a.co' }]); assert.match(p1.items[3].content, /\[\[file:/, 'answers are left as they are'); assert.deepEqual(p1.items[4].sources, []);
   const all = [...p1.items]; let more = true; while (more) { const p = (await get('?limit=7&before=' + all[0].id)).data; all.unshift(...p.items); more = p.more; } assert.deepEqual(all.map(m => m.id), [...ids, file, ans, ans + 1]);
+  t.DB.raw.prepare('UPDATE messages SET work=?, work_log=? WHERE id=?').run('[{"id":1,"k":"search","q":"x","g":0,"st":"ok","at":0,"ms":5}]', '{"1":{"r":"ผลยาว"}}', ans); const w = (await get('?limit=3')).data.items; assert.match(w[1].work, /"k":"search"/, 'the steps come with the answer'); assert.ok(!JSON.stringify(w).includes('ผลยาว'), 'their details are loaded when opened'); assert.ok(!('work' in w[0]));
   await t.json('/api/chats/' + c, { method: 'DELETE', cookie: u.cookie }); assert.equal((await get()).status, 404, 'deleted'); assert.equal((await get('', 99999)).status, 404);
 });
 
@@ -351,6 +352,8 @@ test('push: the old app gets what it always got; the new app gets kind, chat and
     assert.equal(neu.notification, undefined, 'data only: the app draws it, so it can add buttons and replace an old one'); assert.deepEqual([neu.data.title, neu.data.message, neu.data.channelId, neu.data.tag], ['งานเสร็จแล้ว', 'แตะเพื่อดูผล', 'job_done', 'chat:9']); assert.deepEqual(JSON.parse(neu.data.body), { url: '/chat?id=9', kind: 'job_done', chat_id: '9' });
     assert.ok(Object.values(neu.data).every(v => typeof v === 'string'), 'FCM data must be strings');
     F.sent.length = 0; await pushApp(t.env, u.id, { kind: 'needs_you', chat_id: 9, url: '/chat?id=9', en: ['EN', 'e'], th: ['TH', 'ท'] }); assert.deepEqual(F.sent.map(m => [m.token, m.data.title, m.data.categoryId]), [[NEW, 'TH', 'needs_you']], 'only the new app');
+    await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: NEW, lang: 'th', mute: ['job_done', 'ไม่มีชนิดนี้'] } }); assert.equal(t.DB.raw.prepare('SELECT mute FROM fcm_tokens WHERE token=?').get(NEW).mute, 'job_done'); F.sent.length = 0; await sendPush(t.env, u.id, { title: 'x', url: '/chat?id=9', kind: 'job_done', chat_id: 9 }); assert.deepEqual(F.sent.map(m => m.token), [OLD], 'a kind switched off in the app is not sent to it');
+    F.sent.length = 0; await pushApp(t.env, u.id, { kind: 'needs_you', chat_id: 9, url: '/chat?id=9', en: ['EN', 'e'], th: ['TH', 'ท'] }); assert.equal(F.sent.length, 1, 'other kinds still arrive');
     await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: OLD } }); assert.equal(t.DB.raw.prepare('SELECT app FROM fcm_tokens WHERE token=?').get(OLD).app, 2, 'installed over the old app with the same Firebase token');
     const b = await t.user(); await t.json('/api/push/fcm', { method: 'DELETE', cookie: b.cookie, body: { token: NEW } }); assert.equal(n(t, 'SELECT COUNT(*) n FROM fcm_tokens WHERE token=?', NEW), 1, 'another user cannot remove it');
   } finally { F.restore(); }

@@ -1,4 +1,9 @@
 // สตรีมคำตอบจาก POST /api/chat (runChat ใน astracode/src/ai.js) · ไฟล์นี้ไม่พึ่ง React จึงเทสต์ด้วย Node ได้
+import { SEG_MARK } from './mark.ts';
+import type { Usage } from './models.ts';
+import { putStep, stepFromMcp, topicOf, type Step } from './steps.ts';
+
+export { SEG_MARK };
 
 /** เหตุการณ์หนึ่งบรรทัด `data:` · ฟิลด์ที่แอปไม่รู้จักให้ข้าม */
 export type StreamEvent = {
@@ -11,6 +16,16 @@ export type StreamEvent = {
   round?: number;
   of?: number;
   doing?: string;
+  /** ขั้นที่ AI ทำ (astracode/src/steps.js) เซิร์ฟเวอร์รุ่นเก่าไม่ส่ง ใช้ mcp / th / doing แทน */
+  step?: Step;
+  todo?: Todo[];
+  /** เรื่องที่ AI เพิ่งลืม (ให้กดเอากลับได้) */
+  forgot?: Forgot;
+  /** ตัดจาก Wallet: โมเดลนอกแพลน หรือลิมิตเต็ม */
+  wallet?: boolean;
+  overflow?: boolean;
+  smart?: { planner: string; executor: string };
+  bon?: string[];
   mcp?: { server: string; tool: string; ok: boolean };
   sources?: { title: string; url: string }[];
   fallback?: string;
@@ -18,6 +33,10 @@ export type StreamEvent = {
   done?: boolean;
   mid?: number | null;
   cost?: number;
+  tok?: { in: number; out: number };
+  trimmed?: boolean;
+  compacted?: boolean;
+  pctWeek?: number;
   [other: string]: unknown;
 };
 
@@ -51,8 +70,10 @@ export class SseReader {
   }
 }
 
-/** ตัวคั่นมองไม่เห็นในข้อความ ตรงจุดที่โมเดลกลับไปคิดรอบใหม่ (ฝั่งความคิดใช้ \u0001) */
-export const SEG_MARK = '\u2063\u2063';
+export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
+export type Forgot = { id: number; text: string; kind?: string | null };
+/** เรื่องที่ต้องบอกใต้คำตอบ */
+export type Note = { kind: 'wallet' | 'overflow' | 'trimmed' | 'compacted' } | { kind: 'fallback'; model: string } | { kind: 'smart'; planner: string; executor: string } | { kind: 'bon'; models: string[] };
 
 export type Answer = {
   content: string;
@@ -61,42 +82,72 @@ export type Answer = {
   /** เวลาที่เริ่มคิด (ms) และจำนวนวินาทีที่คิดก่อนคำแรก */
   t0: number;
   thinkSec: number;
+  /** เวลาที่คำตอบเริ่ม ใช้นับเวลาของขั้นที่กำลังทำ */
+  start: number;
   chatId: number | null;
   messageId: number | null;
   doing: string;
-  steps: { server: string; tool: string; ok: boolean }[];
+  work: Step[];
+  /** เซิร์ฟเวอร์ส่งขั้นตอนมาเอง (ไม่ต้องสร้างจากเหตุการณ์แบบเก่า) */
+  modern: boolean;
+  todos: Todo[];
+  forgot: Forgot[];
+  notes: Note[];
   sources: { title: string; url: string }[];
+  cost: number;
+  tokens: { in: number; out: number } | null;
+  usage: Usage | null;
   error: string;
   done: boolean;
 };
 
-export const newAnswer = (): Answer => ({ content: '', thinking: '', model: '', t0: 0, thinkSec: 0, chatId: null, messageId: null, doing: '', steps: [], sources: [], error: '', done: false });
+export const newAnswer = (): Answer => ({ content: '', thinking: '', model: '', t0: 0, thinkSec: 0, start: 0, chatId: null, messageId: null, doing: '', work: [], modern: false, todos: [], forgot: [], notes: [], sources: [], cost: 0, tokens: null, usage: null, error: '', done: false });
+
+/** จบขั้นคิดที่สร้างเอง (เซิร์ฟเวอร์รุ่นเก่า) */
+const endThink = (a: Answer, now: number) => { if (!a.modern) a.work = a.work.map(s => s.st === 'run' ? { ...s, st: 'ok', q: topicOf(a.thinking.split('\u0001')[s.g] ?? ''), ms: now - a.start - s.at } : s); };
 
 /** รวมเหตุการณ์เข้าคำตอบ · ข้อความและความคิดต้องได้ผลเท่ากับ onStreamEvent ใน astracode/public/app.js ทุกตัวอักษร */
 export function applyEvent(a: Answer, d: StreamEvent, now = Date.now()): void {
+  a.start ||= now;
+  if (d.step) {
+    if (!a.modern) { a.modern = true; a.work = []; } // ขั้นจริงมาแล้ว: ทิ้งขั้นที่เดาจากเหตุการณ์เก่า
+    a.work = putStep(a.work, d.step);
+    a.start = Math.min(a.start, now - d.step.at - (d.step.ms ?? 0)); // ต่อสตรีมกลางทาง: ขั้นเก่ามาพร้อมกันหมด ใช้ค่าที่เร็วสุด
+  }
   if (d.th) {
     a.thinking += d.th;
     a.t0 ||= now;
+    if (!a.modern) { const g = a.content.split(SEG_MARK).length - 1, id = 'th' + g; if (!a.work.some(s => s.id === id)) a.work = [...a.work, { id, k: 'think', g, at: now - a.start, st: 'run' }]; }
   }
   if (d.cut) a.content = a.content.slice(0, -d.cut);
   if (d.t) {
     if (a.t0 && !a.thinkSec) a.thinkSec = Math.max(1, Math.round((now - a.t0) / 1000));
+    endThink(a, now);
     a.content += d.t;
     // เซิร์ฟเวอร์ส่งตัวคั่นมาในข้อความเท่านั้น ฝั่งความคิดต้องเติมเอง
-    if (a.thinking) a.thinking += '\u0001'.repeat(d.t.split(SEG_MARK).length - 1);
+    if (a.thinking || a.modern) a.thinking += '\u0001'.repeat(d.t.split(SEG_MARK).length - 1);
     a.doing = '';
   }
   if (d.chat_id) a.chatId = d.chat_id;
   if (d.model) a.model = d.model;
-  if (d.fallback) a.model = d.fallback;
+  if (d.fallback) { a.model = d.fallback; a.notes = [...a.notes.filter(n => n.kind !== 'fallback'), { kind: 'fallback', model: d.fallback }]; }
+  if (d.smart) { a.model = d.smart.executor; a.notes = [...a.notes, { kind: 'smart', ...d.smart }]; }
+  if (d.bon) a.notes = [...a.notes, { kind: 'bon', models: d.bon }];
+  for (const kind of ['wallet', 'overflow', 'trimmed', 'compacted'] as const) if (d[kind] === true && !a.notes.some(n => n.kind === kind)) a.notes = [...a.notes, { kind }];
   if (d.doing) a.doing = d.doing;
-  if (d.mcp) a.steps.push(d.mcp);
+  if (d.todo) a.todos = d.todo;
+  if (d.forgot) a.forgot = [...a.forgot, d.forgot];
+  if (d.mcp && !a.modern) { endThink(a, now); a.work = [...a.work, stepFromMcp(d.mcp, 'm' + a.work.length, a.content.split(SEG_MARK).length - 1, now - a.start)]; }
   if (d.sources) a.sources = d.sources;
+  if (d.tok) a.tokens = { in: d.tok.in, out: d.tok.out };
+  if (d.cost) a.cost = d.cost;
   if (d.error) a.error = d.error;
   if (d.mid) a.messageId = d.mid;
   if (d.done) {
+    endThink(a, now);
     a.done = true;
     a.doing = '';
+    if (typeof d.pctWeek === 'number') a.usage = d as unknown as Usage;
   }
 }
 

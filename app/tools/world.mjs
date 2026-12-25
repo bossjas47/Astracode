@@ -1,0 +1,104 @@
+// โลกทดสอบของแอป: Worker ตัวจริง + ฐานข้อมูลจำลอง + โมเดลปลอมที่ตอบตามคำในข้อความ · ใช้ทั้งเทสต์ใน Node, หน้าตัวอย่างในเบราว์เซอร์ และ emulator
+// ไม่เรียกโมเดลหรือบริการจริง และไม่แตะ production · KYBER_WEB = โฟลเดอร์ astracode ของสาขาอื่น (ลองกับเว็บรุ่นที่ยังไม่ขึ้น)
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const WEB = process.env.KYBER_WEB ? resolve(process.env.KYBER_WEB) + '/' : fileURLToPath(new URL('../../astracode/', import.meta.url));
+const load = f => import(pathToFileURL(WEB + f).href);
+const { makeEnv, addPlan, addModel, fakeModel, sha, fakeWeb } = await load('tests/helpers.mjs');
+const { sample } = await import('./sample.mjs');
+const DAY = 864e5, wait = ms => new Promise(r => setTimeout(r, ms));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+
+/** Durable Object จำลอง: คลาส ChatRun ตัวจริง หนึ่งตัวต่อชื่อ (แบบเดียวกับ runner ใน astracode/tests/app.test.mjs) */
+function runner(t) {
+  const live = new Map(), alarms = [];
+  const get = id => {
+    if (!live.has(id)) {
+      const m = new Map(), o = new t.worker.ChatRun({ storage: { get: async k => structuredClone(m.get(k)), put: async (k, v) => { m.set(k, structuredClone(v)); }, delete: async k => m.delete(k), setAlarm: async at => { alarms.push(wait(Math.max(1, +at - Date.now() || 1)).then(() => o.alarm()).catch(() => {})); } } }, t.env);
+      live.set(id, o);
+    }
+    return live.get(id);
+  };
+  t.env.CHATRUN = { idFromName: x => x, get: id => ({ fetch: (url, init) => get(id).fetch(new Request(url, init)) }) };
+  return { evict: () => live.clear(), idle: () => Promise.all(alarms) };
+}
+
+// ---------- โมเดลปลอม: เลือกบทจากคำในข้อความล่าสุดของผู้ใช้ ----------
+const put = (res, delta) => res.write('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n');
+const end = (res, why = 'stop') => { res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: why }], usage: { prompt_tokens: 420, completion_tokens: 180 } }) + '\n\n'); res.end('data: [DONE]\n\n'); };
+const pieces = text => text.match(/[\s\S]{1,14}/g) || [];
+async function say(res, text, ms) { for (const p of pieces(text)) { if (res.destroyed) return; put(res, { content: p }); if (ms) await wait(ms); } }
+async function think(res, text, ms) { for (const p of pieces(text)) { if (res.destroyed) return; put(res, { reasoning_content: p }); if (ms) await wait(ms); } }
+const tool = (res, name, args, i = 0) => put(res, { tool_calls: [{ index: i, id: 'c' + name + i, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+const textOf = m => typeof m?.content === 'string' ? m.content : (m?.content || []).map(x => x.text || '').join('');
+
+const SHOP = '**เลือกร้านที่เทียบ**\nต้องดูราคาจริงจากหน้าเว็บ ไม่ใช่จากความจำ\n';
+const ANSWER = 'ร้านแรกถูกกว่า ฿40 ต่อตัวเมื่อสั่ง 50 ตัวขึ้นไป แต่ส่งช้ากว่าสองวัน [1]\n\n| ร้าน | 50 ตัว | ส่งภายใน |\n|---|---:|---|\n| Loom House | ฿129 | 7 วัน |\n| Plain Tee | ฿169 | 5 วัน |\n\nถ้างานเริ่มวันที่ 12 ร้านแรกยังทัน เหลือเผื่อสองวัน\n';
+const PLAIN = 'ได้ครับ เริ่มจากเขียนหัวข้อให้ชัดก่อนหนึ่งบรรทัด แล้วบอกคนอ่านว่าต้องทำอะไรต่อ\n\n- **หัวเรื่อง** บอกเรื่องและวันที่\n- **ย่อหน้าแรก** บอกสิ่งที่ต้องการ\n- **ปิดท้าย** บอกวันตอบกลับ\n\nอยากให้ร่างฉบับเต็มเลยไหม ส่งชื่อผู้รับกับวันที่มาได้';
+const CODE = 'ใช้ฟังก์ชันนี้ได้เลย\n\n```js\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n```\n\nถ้าราคาเป็นทศนิยม ให้เก็บเป็นสตางค์แล้วหาร 100 ตอนแสดงผล';
+const ASK = 'ขอถามก่อนหนึ่งข้อ\n\n```ask\n{"question":"อยากได้เว็บแบบไหน","options":["หน้าเดียว (Recommended) — เร็วและแก้ง่าย","หลายหน้า — มีเมนูและหน้าย่อย","ร้านค้า — มีตะกร้าและชำระเงิน"]}\n```';
+
+async function act(req, res, body) {
+  const users = (body.messages || []).filter(m => m.role === 'user'), last = textOf(users.at(-1)), did = (body.messages || []).slice((body.messages || []).findLastIndex(m => m.role === 'user') + 1).filter(m => m.role === 'tool').length;
+  const has = n => (body.tools || []).some(x => (x.function?.name || x.name) === n);
+  if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'งานจากมือถือ' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); }
+  if (/ล่ม|\bbroken\b/i.test(last)) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"down"}}'); }
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  if (!body.tools?.length && !/ช้า|slow/i.test(last) && (body.max_tokens || 1e6) <= 200) { await say(res, 'ราคาเสื้อยืดสั่งทำ 50 ตัว'); return end(res); } // งานเล็กของระบบ (ตั้งชื่อแชต คำค้น)
+  if (/ช้า|slow/i.test(last)) { await think(res, '**นับทีละขั้น**\nจะตอบทีละบรรทัด\n', 30); for (let i = 1; i <= 60 && !res.destroyed; i++) { await say(res, `บรรทัดที่ ${i} ของคำตอบที่ยาวและมาช้า ๆ\n\n`); await wait(+process.env.SLOW_MS || 450); } return end(res); }
+  if (/ค้น|เทียบราคา|search/i.test(last) && has('web_search')) {
+    if (did === 0) { await think(res, SHOP, 60); tool(res, 'web_search', { query: 'ราคาเสื้อยืดสั่งทำ 50 ตัว' }); return end(res, 'tool_calls'); }
+    if (did === 1) { await think(res, '**เปิดหน้าราคาของสองร้าน**\n', 60); tool(res, 'web_fetch', { url: 'https://loom-house.example/price' }); tool(res, 'web_fetch', { url: 'https://plain-tee.example/bulk' }, 1); return end(res, 'tool_calls'); }
+    await think(res, '**คิดราคารวมค่าส่ง**\nร้านแรก 129 ร้านที่สอง 169\n', 60); await say(res, ANSWER, 25); return end(res);
+  }
+  if (/จำไว้|remember/i.test(last) && has('save_memory')) { if (!did) { tool(res, 'save_memory', { text: 'ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา' }); return end(res, 'tool_calls'); } await say(res, 'จำไว้แล้วครับ คำตอบต่อไปจะสั้นและมีตารางเมื่อเทียบราคา', 20); return end(res); }
+  if (/เบื้องหลัง|background/i.test(last) && has('background')) { if (!did) { tool(res, 'background', { action: 'start', title: 'รวมรายชื่อร้านเสื้อ', instructions: 'รวมรายชื่อร้านรับทำเสื้อยืดในกรุงเทพสิบร้าน พร้อมราคาและเวลาส่ง แล้วสรุปเป็นตาราง' }); return end(res, 'tool_calls'); } await say(res, 'เริ่มงานรวมรายชื่อร้านให้แล้ว คุยเรื่องอื่นต่อได้เลย เสร็จแล้วจะสรุปให้ในแชตนี้', 20); return end(res); }
+  if (/ถามก่อน|ask me/i.test(last)) { await say(res, ASK, 15); return end(res); }
+  if (/ยาว|long/i.test(last)) { await say(res, sample(20000), 2); return end(res); }
+  if (/โค้ด|code/i.test(last)) { await think(res, '**เลือกวิธีรวมราคา**\nใช้ reduce พอ\n', 40); await say(res, CODE, 15); return end(res); }
+  await think(res, '**ดูว่าผู้ใช้ต้องการอะไร**\nอยากได้แบบสั้น\n', 40); await say(res, PLAIN, 20); return end(res);
+}
+
+const page = (title, body) => [200, 'text/html; charset=utf-8', `<!doctype html><html lang="th"><head><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`];
+const LOOM = 'https://loom-house.example/price', PLAINT = 'https://plain-tee.example/bulk';
+const SITES = {
+  [LOOM]: page('Loom House ราคาสั่งทำ', `<p>${'เสื้อยืดคอกลม สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน '.repeat(6)}</p>`),
+  [PLAINT]: page('Plain Tee ราคาส่ง', `<p>${'เสื้อยืดผ้าฝ้าย 50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน '.repeat(6)}</p>`),
+  'https://api.tavily.com/search': () => new Response(JSON.stringify({ results: [{ title: 'Loom House ราคาสั่งทำ', url: LOOM, content: 'สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน', score: .9 }, { title: 'Plain Tee ราคาส่ง', url: PLAINT, content: '50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน', score: .8 }, { title: 'วิธีเลือกผ้าเสื้อยืด', url: 'https://fabric.example/guide', content: 'ผ้าฝ้าย 100% ใส่สบาย', score: .5 }] }), { headers: { 'content-type': 'application/json' } }),
+};
+
+/** สร้างโลก: { t, user, token, fake, runs, login() } · base = ที่อยู่ที่แอปเรียก */
+export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = true } = {}) {
+  const fake = await fakeModel((q, s, b) => { act(q, s, b).catch(e => { console.error('fake model', e.message); s.destroy(); }); });
+  const inner = globalThis.fetch, web = fakeWeb(SITES), outer = globalThis.fetch; // ที่อยู่ในเครื่อง (โมเดลปลอม) ต้องออกทางเดิม
+  globalThis.fetch = (u, i) => (/^https?:\/\/(localhost|127\.0\.0\.1)/.test(String(u?.url || u)) ? inner(u, i) : outer(u, i));
+  const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1' }), db = t.DB.raw, runs = runner(t);
+  t.env.ASSETS = { fetch: async r => { const p = new URL(r.url).pathname, f = join(WEB, 'public', extname(p) ? p : (p === '/' ? '/index' : p) + '.html'); return existsSync(f) ? new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'application/octet-stream' } }) : new Response('', { status: 404 }); } };
+  await t.json('/api/version'); // ให้คอลัมน์ใหม่ครบก่อน
+  const cols = new Set(db.prepare('PRAGMA table_info(models)').all().map(c => c.name)), set = (id, o) => { const k = Object.keys(o).filter(x => cols.has(x)); db.prepare(`UPDATE models SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).run(...k.map(x => o[x]), id); };
+  db.exec('DELETE FROM plan_models; DELETE FROM models');
+  const M = (name, sort, o) => { const m = addModel(t.DB, { name, base_url: fake.url, sort, effort: o.effort || 'openai' }); set(m.id, o); return m.id; };
+  const models = [
+    M('Nova 5', 1, { tools: 'on', vision: 1, note: 'คิดละเอียด งานเขียนและโค้ด', cats: 'code,write', effort_levels: 'low,medium,high,xhigh', multiplier: 2, ctx_k: 400 }),
+    M('Nova 5 Mini', 2, { tools: 'on', vision: 1, note: 'เร็ว ใช้ทุกวัน', cats: 'chat', effort: 'anthropic', multiplier: .4, ctx_k: 200 }),
+    M('River Large', 3, { tools: 'on', note: 'โจทย์ยากและคณิต', cats: 'math,code', effort: 'deepseek', multiplier: 1, ctx_k: 128 }),
+    M('River Flash', 4, { tools: 'on', note: 'ตอบทันที', effort: 'none', multiplier: .2, ctx_k: 128 }),
+  ];
+  addPlan(t.DB, { name: 'Free', price: 0 });
+  const plan = addPlan(t.DB, { name: 'Pro', price: 399, limit_4h: 1000, limit_week: 4000, models, sort: 3 });
+  const user = await t.user({ email: 'test@kyber.test', balance: 120 });
+  db.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 20 * DAY, user.id);
+  const token = 'kya_' + 'ab'.repeat(32), now = Date.now();
+  db.prepare("INSERT INTO sessions (token,user_id,expires,created_at,ua,app) VALUES (?,?,?,?,'Kyber app · Test phone',1)").run(await sha(token), user.id, now + 90 * DAY, now);
+  if (seed) {
+    const chat = (title, ago, pinned = 0) => Number(db.prepare('INSERT INTO chats (user_id,title,created_at,pinned) VALUES (?,?,?,?)').run(user.id, title, now - ago, pinned).lastInsertRowid);
+    const msg = (cid, role, content, o = {}) => db.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources) VALUES (?,?,?,?,?,?,?)').run(cid, role, content, role === 'assistant' ? models[0] : null, now - 6e5, o.thinking || null, o.sources ? JSON.stringify(o.sources) : null);
+    const a = chat('ราคาเสื้อยืดงานรุ่น', 2 * 36e5, 1); msg(a, 'user', 'เทียบราคาเสื้อยืดสั่งทำ 50 ตัวให้หน่อย'); msg(a, 'assistant', ANSWER, { thinking: SHOP, sources: [{ title: 'Loom House ราคาสั่งทำ', url: LOOM }, { title: 'Plain Tee ราคาส่ง', url: PLAINT }] });
+    const b = chat('อีเมลเลื่อนประชุม', 26 * 36e5); msg(b, 'user', 'ช่วยร่างอีเมลเลื่อนประชุม'); msg(b, 'assistant', PLAIN);
+    const c = chat('ฟังก์ชันรวมราคา', 50 * 36e5); msg(c, 'user', 'เขียนโค้ดรวมราคาสินค้า'); msg(c, 'assistant', CODE);
+    for (const [i, title] of ['แผนเที่ยวเชียงใหม่ 3 วัน', 'สรุปบทความเศรษฐกิจ', 'ตั้งชื่อร้านกาแฟ', 'โจทย์ความน่าจะเป็น', 'แปลสัญญาเช่า', 'เมนูอาหารหนึ่งสัปดาห์'].entries()) { const id = chat(title, (4 + i * 3) * DAY); msg(id, 'user', title); msg(id, 'assistant', PLAIN); }
+  }
+  return { t, db, user, token, plan, models, fake, runs, web, close: () => { fake.close(); globalThis.fetch = inner; } };
+}

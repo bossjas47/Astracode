@@ -1,0 +1,188 @@
+import { memo, useEffect, useState } from 'react';
+import { Image, Linking, StyleSheet, View } from 'react-native';
+import type { Message, Task } from '@/core/chat';
+import { imageSource } from '@/core/images';
+import { optionOf, type Ask, type Card, type MemNote, type SourceRow, type TaskResult } from '@/core/marks';
+import { baht, L } from '@/i18n';
+import { Button, Press, Txt } from '../bits';
+import { Icon, type IconName } from '../Icon';
+import { kyber, useKyber } from '../kyber';
+import { Markdown } from '../Markdown';
+import { openSheet, toast } from '../overlay';
+import { session } from '../session';
+import { useTheme } from '../theme';
+import { openWeb } from '../web';
+import { Busy } from './Busy';
+import { ToolCard } from './Tool';
+
+
+const say = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
+const send = (text: string) => { const { conv } = kyber.snapshot(); void conv?.send({ text }, kyber.choice()); };
+
+function Tile({ icon, title, note, onPress, busy, tone, testID }: { icon: IconName; title: string; note: string; onPress?: () => void; busy?: boolean; tone?: string; testID?: string }) {
+  const { c } = useTheme();
+  return (
+    <Press onPress={onPress} disabled={!onPress} testID={testID} label={`${title}. ${note}`} style={[s.tile, { backgroundColor: c.solid, borderColor: c.line, opacity: 1 }]}>
+      <View style={[s.tileIcon, { backgroundColor: c.fill }]}>{busy ? <Busy /> : <Icon name={icon} size={19} color={tone} />}</View>
+      <View style={{ flex: 1, minWidth: 0 }}><Txt kind="label" numberOfLines={2}>{title}</Txt><Txt kind="small" tone="muted" numberOfLines={2}>{note}</Txt></View>
+      {onPress && <Icon name="right" size={16} color={c.muted} />}
+    </Press>
+  );
+}
+
+// ---------- งานเบื้องหลัง ----------
+export const taskWord = (st: string) => ({ queued: L('Waiting', 'รอคิว'), running: L('Working', 'กำลังทำ'), done: L('Done', 'เสร็จแล้ว'), failed: L('Failed', 'ไม่สำเร็จ'), stopped: L('Stopped', 'หยุดแล้ว') })[st] ?? L('Background task', 'งานเบื้องหลัง');
+const taskIcon = (st: string): IconName => ({ queued: 'clock', done: 'check', failed: 'alert', stopped: 'stop' } as Record<string, IconName>)[st] ?? 'layers';
+const clock = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), p = (n: number) => String(n).padStart(2, '0'); return `${h ? h + ':' + p(m) : m}:${p(sec % 60)}`; };
+const doing = (t: Task) => { const d = t.step?.doing; return d === 'w' ? L('Writing the result', 'กำลังเขียนผล') : d === 't' ? L('Thinking', 'กำลังคิด') : d || t.step?.steps?.at(-1)?.t || ''; };
+const useTasks = () => { const { conv } = useKyber(), [, d] = useState(0); useEffect(() => conv?.subscribe(() => d(x => x + 1)), [conv]); return conv?.snapshot().tasks ?? []; };
+function TaskTile({ id, title }: { id: number; title: string }) {
+  const t = useTasks().find(x => x.id === id), st = t?.status ?? 'queued';
+  return <Tile icon={taskIcon(st)} busy={st === 'running'} title={title} note={taskWord(st) + (t && doing(t) && st === 'running' ? ' · ' + doing(t) : '')} onPress={() => openTasks(id)} testID={'task-' + id} />;
+}
+/** แถวเหนือช่องพิมพ์: มีงานเบื้องหลังทำอยู่กี่งาน */
+export function TasksLine({ tasks }: { tasks: Task[] }) {
+  const { c } = useTheme(), live = tasks.filter(t => t.status === 'queued' || t.status === 'running'), run = live.find(t => t.status === 'running');
+  if (!live.length) return null;
+  return <Press onPress={() => openTasks()} testID="tasks-line" label={L(`${live.length} background tasks`, `งานเบื้องหลัง ${live.length} งาน`)} style={[s.line, { backgroundColor: c.solid, borderColor: c.line }]}><Busy /><Txt kind="small" style={{ fontFamily: 'KyberSans-SemiBold' }}>{L(`${live.length} background ${live.length > 1 ? 'tasks' : 'task'}`, `งานเบื้องหลัง ${live.length} งาน`)}</Txt><Txt kind="small" tone="muted" numberOfLines={1} style={{ flex: 1 }}>{run ? doing(run) || run.title : ''}</Txt><Icon name="right" size={15} color={c.muted} /></Press>;
+}
+export const openTasks = (id?: number) => openSheet(L('Background work', 'งานเบื้องหลัง'), () => <Tasks at={id} />, { tall: true });
+function Tasks({ at }: { at?: number }) {
+  const { conv } = useKyber(), list = useTasks(), { c } = useTheme(), [open, set] = useState<number | null>(at ?? null), [full, setFull] = useState<Record<number, string>>({}), [arm, setArm] = useState<number | null>(null);
+  useEffect(() => { if (open && !full[open] && list.find(t => t.id === open && t.status === 'done')) kyber.api<{ result: string }>('/api/tasks/' + open).then(r => setFull(f => ({ ...f, [open]: r.result || L('This task has no written result.', 'งานนี้ไม่มีผลเป็นข้อความ') })), say); }, [open, list]);
+  if (!list.length) return <Txt tone="muted">{L('No background work in this chat.', 'แชตนี้ไม่มีงานเบื้องหลัง')}</Txt>;
+  return <View style={{ gap: 10 }}>{[...list].reverse().map(t => {
+    const live = t.status === 'queued' || t.status === 'running', sec = Math.round(((t.finished_at || Date.now()) - (t.started_at || t.created_at)) / 1000);
+    return (
+      <View key={t.id} style={[s.card, { backgroundColor: c.fill }]}>
+        <Press onPress={() => set(open === t.id ? null : t.id)} label={`${t.title}. ${taskWord(t.status)}`} state={{ expanded: open === t.id }} style={s.taskHead}>{t.status === 'running' ? <Busy /> : <Icon name={taskIcon(t.status)} size={18} color={t.status === 'failed' ? c.red : c.quiet} />}<View style={{ flex: 1 }}><Txt kind="label">{t.title}</Txt><Txt kind="small" tone="muted">{taskWord(t.status)} · {clock(Math.max(0, sec))}{t.cost ? ' · ' + baht(t.cost) : ''}</Txt></View><Icon name="down" size={16} color={c.muted} /></Press>
+        {open === t.id && <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 8 }}>
+          {t.error ? <Txt kind="small" tone="red">{t.error}</Txt> : null}
+          {(t.step?.todo ?? []).map((x, i) => <Todo key={i} text={x.content} state={x.status} />)}
+          {live && (t.step?.steps ?? []).slice(-6).map((x, i) => <Txt key={i} kind="small" tone={x.ok ? 'body' : 'red'}>{x.t}</Txt>)}
+          {!live && full[t.id] ? <Markdown text={full[t.id]!} /> : null}
+          {live && <Button title={arm === t.id ? L('Tap again to stop', 'แตะอีกครั้งเพื่อหยุด') : L('Stop this task', 'หยุดงานนี้')} icon="stop" danger={arm === t.id} onPress={() => { if (arm !== t.id) { setArm(t.id); setTimeout(() => setArm(null), 4000); return; } setArm(null); conv?.stopTask(t.id).catch(say); }} />}
+        </View>}
+      </View>
+    );
+  })}</View>;
+}
+/** ผลงานเบื้องหลังที่กลับเข้าแชต: งานละแถว แตะเพื่ออ่าน */
+export function Results({ tasks }: { tasks: TaskResult[] }) {
+  const { c } = useTheme(), [open, set] = useState<number | null>(null);
+  return <View style={{ gap: 8, marginVertical: 8 }}>{tasks.map(t => (
+    <View key={t.id} style={[s.card, { backgroundColor: c.fill }]}>
+      <Press onPress={() => set(open === t.id ? null : t.id)} label={`${t.title}. ${taskWord(t.status)}`} state={{ expanded: open === t.id }} style={s.taskHead}><Icon name={taskIcon(t.status)} size={18} color={t.status === 'failed' ? c.red : c.green} /><View style={{ flex: 1 }}><Txt kind="label">{t.title}</Txt><Txt kind="small" tone="muted">{taskWord(t.status)}{t.secs ? ' · ' + clock(t.secs) : ''}</Txt></View><Icon name="down" size={16} color={c.muted} /></Press>
+      {open === t.id && <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}>{t.error ? <Txt kind="small" tone="red">{t.error}</Txt> : null}{t.files ? <Txt kind="small" tone="muted">{t.files}</Txt> : null}<Markdown text={t.text || L('This task has no written result.', 'งานนี้ไม่มีผลเป็นข้อความ')} />{t.cut && <Button title={L('Read the full result', 'อ่านฉบับเต็ม')} onPress={() => openTasks(t.id)} />}</View>}
+    </View>))}</View>;
+}
+export function Todo({ text, state }: { text: string; state: string }) {
+  const { c } = useTheme(), done = state === 'completed';
+  return <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }} accessible accessibilityLabel={`${text}. ${done ? L('Done', 'เสร็จแล้ว') : state === 'in_progress' ? L('Working', 'กำลังทำ') : L('Not started', 'ยังไม่เริ่ม')}`}><View style={{ width: 20, paddingTop: 3, alignItems: 'center' }}>{done ? <Icon name="check" size={16} color={c.green} /> : state === 'in_progress' ? <Busy size={15} /> : <View style={{ width: 9, height: 9, borderRadius: 2, borderWidth: 1.5, borderColor: c.muted, marginTop: 5 }} />}</View><Txt kind="small" tone={done ? 'muted' : 'body'} style={{ flex: 1 }}>{text}</Txt></View>;
+}
+
+// ---------- คำขออนุญาตในแชต ----------
+type Approval = { status: string; server?: string; tool?: string; args?: Record<string, unknown> };
+const known = new Map<number, Approval>();
+function Approve({ id, label }: { id: number; label: string }) {
+  const { c } = useTheme(), { conv } = useKyber(), [v, set] = useState<Approval>(known.get(id) ?? { status: 'loading' }), [sent, setSent] = useState(false), keep = (a: Approval) => { known.set(id, a); set(a); };
+  useEffect(() => { if (!known.has(id) || known.get(id)!.status === 'pending') kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, e => keep({ status: (e as { status?: number }).status === 404 ? 'gone' : 'loading' })); }, [id]);
+  const go = (d: 'once' | 'always' | 'deny') => { setSent(true); conv?.decide(id, d, kyber.choice()).then(r => keep({ ...v, status: r.status }), e => { known.delete(id); setSent(false); say(e); kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, () => {}); }); void kyber.inbox?.refresh(); };
+  const word = ({ loading: L('Loading…', 'กำลังโหลด…'), running: L('Working…', 'กำลังทำ…'), done: L('Allowed. The result went back to the AI', 'อนุญาตแล้ว ส่งผลให้ AI แล้ว'), denied: L('Not allowed', 'ไม่อนุญาต'), failed: L('It did not work', 'ทำไม่สำเร็จ'), expired: L('This request has expired', 'หมดเวลาแล้ว'), gone: L('This request is no longer there', 'คำขอนี้ไม่มีแล้ว') } as Record<string, string>)[v.status] ?? v.status;
+  return (
+    <View style={[s.card, { backgroundColor: c.solid, borderColor: v.status === 'pending' ? c.accent : c.line, borderWidth: 1, padding: 16, gap: 10 }]} testID={'approve-' + id}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="hand" size={20} color={v.status === 'pending' ? c.accentText : c.muted} /><Txt kind="name" style={{ flex: 1 }}>{L('The AI asks to use ', 'AI ขอใช้ ') + label}</Txt></View>
+      {v.status === 'pending' ? <>
+        <Args args={v.args ?? {}} />
+        <View style={{ flexDirection: 'row', gap: 10 }}><Button title={L('Do not allow', 'ไม่อนุญาต')} disabled={sent} onPress={() => go('deny')} style={{ flex: 1 }} testID="approve-deny" /><Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={sent} onPress={() => go('once')} style={{ flex: 1 }} testID="approve-once" /></View>
+        <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />
+      </> : <Txt kind="small" tone="muted">{word}</Txt>}
+    </View>
+  );
+}
+/** จะทำอะไรกับอะไร: แสดงครบทุกช่อง ยาวแค่ไหนก็เปิดอ่านได้ก่อนกดอนุญาต */
+export function Args({ args }: { args: Record<string, unknown> }) {
+  const [open, set] = useState(false), { c } = useTheme(), rows = Object.entries(args).map(([k, v]) => [k.replace(/_/g, ' '), typeof v === 'string' ? v : JSON.stringify(v, null, 1)] as const), long = rows.length > 5 || rows.some(([, v]) => v.length > 300 || v.split('\n').length > 6);
+  if (!rows.length) return <Txt kind="small" tone="muted">{L('There are no details for this request.', 'คำขอนี้ไม่มีรายละเอียด')}</Txt>;
+  return (
+    <View style={[s.args, { backgroundColor: c.fill }]}>
+      {(open ? rows : rows.slice(0, 5)).map(([k, v]) => <View key={k}><Txt kind="tiny" tone="muted">{k}</Txt><Txt kind="small" selectable numberOfLines={open ? undefined : 6}>{v}</Txt></View>)}
+      {long && <Press onPress={() => set(!open)} label={open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')} style={{ minHeight: 44, justifyContent: 'center' }}><Txt kind="small" tone="accent">{open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')}</Txt></Press>}
+    </View>
+  );
+}
+
+const KIND: Record<string, string> = { xlsx: 'Excel', xls: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', html: 'HTML', json: 'JSON' }, ext = (n: string) => n.split('.').pop()?.toLowerCase() ?? '';
+export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card[] }) {
+  const { conv } = useKyber(), chat = conv?.snapshot().id, web = `/chat?id=${chat ?? ''}`;
+  return <View style={{ gap: 8, marginVertical: 6 }}>{cards.map((x, i) => {
+    if (x.kind === 'task') return <TaskTile key={i} id={x.id} title={x.title} />;
+    if (x.kind === 'approve') return <Approve key={i} id={x.id} label={x.label} />;
+    if (x.kind === 'tool') return <ToolCard key={i} id={x.id} v={x.v} title={x.title} />;
+    if (x.kind === 'art') return <Tile key={i} icon="code" title={x.title} note={`Artifact · v${x.v}`} onPress={() => openWeb(`/api/artifacts/${x.id}/raw?v=${x.v}`, x.title)} testID={'art-' + x.id} />;
+    if (x.kind === 'file') return <Tile key={i} icon={/xls|csv/.test(ext(x.title)) ? 'layers' : 'filetext'} title={x.title} note={`${KIND[ext(x.title)] ?? L('File', 'ไฟล์')} · v${x.v} · ${L('open, edit or download', 'เปิดดู แก้ หรือดาวน์โหลด')}`} onPress={() => openWeb(web, x.title)} />;
+    if (x.kind === 'download') return <Tile key={i} icon="download" title={x.title} note={L('Open it to save the file', 'เปิดเพื่อบันทึกไฟล์')} onPress={() => openWeb(web, x.title)} />;
+    if (x.kind === 'python') return <Tile key={i} icon="terminal" title="Python" note={L('Runs on the web page. Open it to see the result', 'รันในหน้าเว็บ เปิดเพื่อดูผล')} onPress={() => openWeb(web, 'Python')} />;
+    if (x.kind === 'video') return <Tile key={i} icon="play" title={L('Video', 'วิดีโอ')} note={L('Open to watch', 'เปิดเพื่อดู')} onPress={() => openWeb(web, L('Video', 'วิดีโอ'))} />;
+    return <Tile key={i} icon="shield" title={L('Terms to accept first', 'เงื่อนไขที่ต้องยอมรับก่อน')} note={L('Read and answer on the web page', 'อ่านและตอบในหน้าเว็บ')} onPress={() => openWeb(web, 'Kyber')} />;
+  })}</View>;
+});
+
+// ---------- คำถามของ AI ----------
+export function Asks({ asks, active, onType }: { asks: Ask[]; active: boolean; onType: () => void }) {
+  const { c } = useTheme(), [picked, pick] = useState<Record<number, string>>({}), all = asks.every((_, i) => picked[i]);
+  return (
+    <View style={{ gap: 10, marginVertical: 8 }}>
+      {asks.map((a, i) => (
+        <View key={i} style={[s.card, { backgroundColor: c.solid, borderWidth: 1, borderColor: c.line, padding: 14 }]}>
+          <Txt kind="tiny" tone="muted">{active ? L('Needs your answer · pick one', 'รอคำตอบจากคุณ · เลือก 1 ข้อ') : L('Answered', 'ตอบแล้ว')}</Txt>
+          <Txt kind="name" style={{ marginVertical: 6 }}>{a.q}</Txt>
+          <View accessibilityRole="radiogroup">{a.opts.map(o => { const { label, hint, best } = optionOf(o), on = picked[i] === label; return (
+            <Press key={o} disabled={!active} accessibilityRole="radio" state={{ checked: on, selected: on }} label={[label, hint, best ? L('Recommended', 'แนะนำ') : ''].filter(Boolean).join('. ')} onPress={() => pick(p => ({ ...p, [i]: label }))} style={[s.opt, { borderColor: on ? c.ink : 'transparent', backgroundColor: on ? c.fill : 'transparent', opacity: 1 }]}>
+              <View style={[s.radio, { borderColor: on ? c.ink : c.muted }]}>{on && <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: c.accent }} />}</View>
+              <View style={{ flex: 1 }}><Txt kind="label">{label}{best ? <Txt kind="small" tone="accent">{'  ' + L('Recommended', 'แนะนำ')}</Txt> : null}</Txt>{hint ? <Txt kind="small" tone="muted">{hint}</Txt> : null}</View>
+            </Press>); })}</View>
+        </View>
+      ))}
+      {active && <><Button main title={L('Send answer', 'ส่งคำตอบ')} disabled={!all} testID="ask-send" onPress={() => send(asks.length === 1 ? picked[0]! : asks.map((a, i) => `${a.q}: ${picked[i]}`).join('\n'))} />
+        <View style={{ flexDirection: 'row', gap: 8 }}><Button quiet title={L('Skip', 'ข้าม')} style={{ flex: 1 }} onPress={() => send('Skip this question and use your best judgment.')} /><Button quiet title={L('Type my own', 'พิมพ์เอง')} style={{ flex: 1 }} onPress={onType} /></View></>}
+    </View>
+  );
+}
+export function Follow({ follows }: { follows: string[] }) {
+  const { c } = useTheme();
+  return <View style={{ marginTop: 4, marginBottom: 10 }}>{follows.map(q => <Press key={q} label={q} onPress={() => send(q)} style={[s.follow, { borderColor: c.line }]}><Txt kind="row" tone="body" style={{ flex: 1 }}>{q}</Txt><Icon name="right" size={15} color={c.muted} /></Press>)}</View>;
+}
+
+// ---------- แหล่งที่มา: หน้าที่ใช้จริงมาก่อน ----------
+export function Sources({ sources }: { sources: SourceRow[] }) {
+  const { c } = useTheme(), used = sources.filter(x => x.used), n = used.length || sources.length, hosts = [...new Set((used.length ? used : sources).map(x => x.host))].slice(0, 3);
+  const text = used.length ? L(`${n} ${n === 1 ? 'source' : 'sources'} used`, `อ้างอิง ${n} หน้า`) : L(`${n} pages read`, `เปิดดู ${n} หน้า`);
+  return <Press onPress={() => openSheet(L('Sources', 'แหล่งที่มา'), () => <SourceList sources={sources} />)} label={text} testID="sources" style={[s.pill, { backgroundColor: c.solid, borderColor: c.line }]}><Icon name="globe" size={16} color={c.muted} /><Txt kind="small" tone="body">{text}</Txt>{hosts.map(h => <View key={h} style={[s.fav, { backgroundColor: c.fill2 }]}><Txt kind="tiny" maxFontSizeMultiplier={1.1} style={{ fontSize: 11, lineHeight: 16, fontFamily: 'KyberSans-SemiBold' }}>{h[0]!.toUpperCase()}</Txt></View>)}</Press>;
+}
+function SourceList({ sources }: { sources: SourceRow[] }) {
+  const used = sources.filter(x => x.used), rest = sources.filter(x => !x.used), row = (x: SourceRow) => <Press key={x.n} accessibilityRole="link" label={x.title || x.host} onPress={() => void Linking.openURL(x.url)} style={{ flexDirection: 'row', gap: 12, paddingVertical: 10, minHeight: 48 }}><Txt kind="small" tone="muted" style={{ width: 20 }}>{x.n}</Txt><View style={{ flex: 1 }}><Txt kind="label" numberOfLines={2}>{x.title || x.host}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{x.host}</Txt></View></Press>;
+  return <View>{(used.length ? used : rest).map(row)}{used.length > 0 && rest.length > 0 && <><Txt kind="small" tone="muted" style={{ marginTop: 14, marginBottom: 2 }}>{L(`${rest.length} more read, not used in the answer`, `อ่านแล้วแต่ไม่ได้ใช้ในคำตอบ ${rest.length} หน้า`)}</Txt>{rest.map(row)}</>}</View>;
+}
+
+// ---------- ความจำใต้คำตอบ ----------
+export function Memories({ m, notes }: { m: Message; notes: MemNote[] }) { return <View style={{ gap: 6, marginVertical: 6 }}>{notes.map((n, i) => <Memory key={i} m={m} n={n} />)}</View>; }
+const changed = new Map<string, 'undone' | 'saved' | 'back'>();
+function Memory({ m, n }: { m: Message; n: MemNote }) {
+  const { c } = useTheme(), key = `${m.id}:${n.kind}:${n.id}:${n.text}`, [st, set] = useState(changed.get(key)), [busy, wait] = useState(false), was = n.kind === 'gone' ? m.forgot?.find(f => f.id === n.id) : undefined;
+  const done = (v: 'undone' | 'saved' | 'back') => { changed.set(key, v); set(v); }, run = (p: Promise<unknown>, v: 'undone' | 'saved' | 'back') => { wait(true); p.then(() => done(v), say).finally(() => wait(false)); };
+  const text = n.kind === 'saved' ? (st === 'undone' ? L('No longer remembered: ', 'ไม่ได้จำแล้ว: ') : L('Remembered: ', 'จำแล้ว: ')) + n.text : n.kind === 'ask' ? (st === 'saved' ? L('Remembered: ', 'จำแล้ว: ') : L('Remember this? ', 'ให้จำเรื่องนี้ไหม: ')) + n.text : st === 'back' ? L('Remembered again', 'จำไว้เหมือนเดิมแล้ว') : was ? L('Forgotten: ', 'ลืมแล้ว: ') + was.text : L('Removed from memory', 'ลบเรื่องนี้ออกจากความจำแล้ว');
+  const act = st ? null : n.kind === 'saved' ? { t: L('Undo', 'ยกเลิก'), f: () => run(kyber.api(`/api/memories/${n.id}/undo`, { body: { text: n.text } }), 'undone') } : n.kind === 'ask' ? { t: L('Remember', 'จำไว้'), f: () => run(kyber.api('/api/memories', { body: { text: n.text, ...(n.id ? { replaces: n.id } : {}) } }), 'saved') } : was ? { t: L('Bring back', 'เอากลับ'), f: () => run(kyber.api('/api/memories', { body: { text: was.text, kind: was.kind } }), 'back') } : null;
+  return <View style={[s.mem, { backgroundColor: c.fill }]}><Icon name="bulb" size={17} color={c.muted} /><Txt kind="small" tone="body" style={{ flex: 1 }}>{text}</Txt>{act && <Press onPress={act.f} disabled={busy} label={act.t} testID={'mem-' + n.kind} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}><Txt kind="small" tone="accent" style={{ fontFamily: 'KyberSans-SemiBold' }}>{act.t}</Txt></Press>}</View>;
+}
+
+/** รูปที่ผู้ใช้แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้) */
+export function Pictures({ list }: { list: string[] }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginBottom: 6 }}>{list.map((u, i) => <Image key={i} source={imageSource(u, session.token)} accessibilityLabel={L('Attached picture', 'รูปที่แนบ')} style={{ width: list.length === 1 ? 200 : 112, height: list.length === 1 ? 200 : 112, borderRadius: 16 }} />)}</View>;
+}
+
+const s = StyleSheet.create({
+  tile: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 10 }, tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, card: { borderRadius: 20, overflow: 'hidden' }, taskHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 56 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, marginHorizontal: 10, marginBottom: 8 }, args: { borderRadius: 14, padding: 12, gap: 8 }, opt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 10, minHeight: 48 }, radio: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  follow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth }, pill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 13, marginVertical: 4 }, fav: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, mem: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 16, paddingLeft: 12, minHeight: 44 },
+});

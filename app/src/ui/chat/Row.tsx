@@ -1,0 +1,96 @@
+import * as Clipboard from 'expo-clipboard';
+import * as Speech from 'expo-speech';
+import { memo, useState } from 'react';
+import { Share, StyleSheet, TextInput, View } from 'react-native';
+import type { Message, Conversation } from '@/core/chat';
+import { plainOf, saidOf } from '@/core/marks';
+import type { ListRow } from '@/core/rows';
+import { baht, L } from '@/i18n';
+import { Button, IconButton, Press, Row, Strip, Txt } from '../bits';
+import { Icon } from '../Icon';
+import { kyber } from '../kyber';
+import { Markdown } from '../Markdown';
+import { openSheet, toast } from '../overlay';
+import { useTheme } from '../theme';
+import { openWeb } from '../web';
+import { Asks, Cards, Follow, Memories, Pictures, Results, Sources, Todo } from './Cards';
+import { Steps } from './Steps';
+
+const bad = (e: unknown) => toast((e as Error).message, true);
+const copy = (t: string) => { void Clipboard.setStringAsync(t); toast(L('Copied', 'คัดลอกแล้ว')); };
+type Do = { onEdit(m: Message): void; onType(): void; onMore(key: string): void };
+
+export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { row: ListRow; conv: Conversation; act: Do }) {
+  const { c } = useTheme(), m = r.m;
+  switch (r.type) {
+    case 'said': {
+      const text = r.said.text;
+      return (
+        <View style={s.said}>
+          {r.said.pictures.length > 0 && <Pictures list={r.said.pictures} />}
+          {(!!text || r.said.files.length > 0 || r.said.sounds.length > 0) && <View style={[s.bubble, { backgroundColor: c.dark ? '#2e2f2b' : '#e4e4df' }]}>{!!text && <Txt selectable style={{ fontSize: 16.5, lineHeight: 28 }}>{text}</Txt>}{[...r.said.files.map(f => f.name), ...r.said.sounds].map((f, i) => <View key={i} style={{ flexDirection: 'row', gap: 7, alignItems: 'center' }}><Icon name="filetext" size={16} color={c.muted} /><Txt kind="small" tone="body" style={{ flexShrink: 1 }}>{f}</Txt></View>)}</View>}
+          {!!text && <View style={{ flexDirection: 'row' }}><IconButton name="copy" size={16} color={c.muted} label={L('Copy your message', 'คัดลอกข้อความ')} onPress={() => copy(text)} />{m.id != null && <IconButton name="pen" size={16} color={c.muted} label={L('Edit and ask again', 'แก้แล้วถามใหม่')} onPress={() => act.onEdit(m)} testID={'edit-' + m.id} />}</View>}
+        </View>
+      );
+    }
+    case 'auto': return <Auto title={r.kind === 'allowed' ? L('Result of the tool you allowed', 'ผลจากเครื่องมือที่อนุญาต') : r.kind === 'python' ? L('Python result', 'ผลรัน Python') : L('Result from your computer', 'ผลจากเครื่อง')} text={r.text} />;
+    case 'results': return <Results tasks={r.tasks} />;
+    case 'steps': return <Steps m={m} steps={r.steps} live={r.live} />;
+    case 'text': return <Markdown text={r.text} live={r.live} />;
+    case 'more': return <Press onPress={() => act.onMore(m.key)} label={r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')} style={s.more}><Txt kind="label" tone="accent">{r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')}</Txt><Icon name="down" size={16} color={c.accentText} /></Press>;
+    case 'blank': return <Txt tone="muted" style={{ marginVertical: 6 }}>{m.stopped ? L('Stopped before the first word.', 'หยุดก่อนได้คำแรก') : L('The model sent no text. Rephrase the question or choose another model.', 'โมเดลไม่ได้ส่งข้อความกลับมา ลองเปลี่ยนคำถามหรือเปลี่ยนโมเดล')}</Txt>;
+    case 'ask': return <Asks asks={r.asks} active={r.active} onType={act.onType} />;
+    case 'image': return <View style={[s.note, { backgroundColor: c.fill }]}><Icon name="image" size={17} color={c.muted} /><Txt kind="small" tone="body" style={{ flex: 1 }}>{L('Picture asked for: ', 'สั่งสร้างรูป: ') + r.prompt.slice(0, 200)}</Txt></View>;
+    case 'cards': return <Cards m={m} cards={r.cards} />;
+    case 'sources': return <Sources sources={r.sources} />;
+    case 'memory': return <Memories m={m} notes={r.notes} />;
+    case 'todos': return <View style={[s.todos, { backgroundColor: c.fill }]}><Txt kind="label">{L('Plan', 'แผนงาน')} · {m.todos!.filter(x => x.status === 'completed').length}/{m.todos!.length}</Txt>{m.todos!.map((x, i) => <Todo key={i} text={x.content} state={x.status} />)}</View>;
+    case 'notes': return <View style={{ gap: 2, marginVertical: 4 }}>{m.stopped && <Txt kind="small" tone="muted">{L('You stopped this answer.', 'คุณหยุดคำตอบนี้')}</Txt>}{(m.notes ?? []).map((n, i) => <Txt key={i} kind="small" tone="muted">{noteText(n)}</Txt>)}</View>;
+    case 'follow': return <Follow follows={r.follows} />;
+    case 'acts': return (
+      <View style={s.acts}>
+        <IconButton name="copy" size={17} color={c.muted} label={L('Copy the answer', 'คัดลอกคำตอบ')} onPress={() => copy(plainOf(m.content))} testID="act-copy" />
+        {m.id != null && <><IconButton name="thumbup" size={17} color={m.vote === 1 ? c.accentText : c.muted} state={{ selected: m.vote === 1 }} label={L('Good answer', 'คำตอบดี')} onPress={() => conv.vote(m, 1).catch(bad)} /><IconButton name="thumbdown" size={17} color={m.vote === -1 ? c.accentText : c.muted} state={{ selected: m.vote === -1 }} label={L('Bad answer', 'คำตอบไม่ดี')} onPress={() => conv.vote(m, -1).catch(bad)} /></>}
+        {r.last && <IconButton name="refresh" size={17} color={c.muted} label={L('Answer again', 'ตอบใหม่')} onPress={() => void conv.regenerate(kyber.choice())} testID="act-again" />}
+        <IconButton name="more" size={18} color={c.muted} label={L('More', 'เพิ่มเติม')} onPress={() => more(m, conv)} testID="act-more" />
+        <Txt kind="tiny" tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>{[m.model, m.cost ? baht(m.cost) : ''].filter(Boolean).join(' · ')}</Txt>
+      </View>
+    );
+  }
+});
+const noteText = (n: NonNullable<Message['notes']>[number]) => n.kind === 'wallet' ? L('This model is outside your plan. It was paid from your Wallet.', 'โมเดลนอกแพลน ตัดเงินจาก Wallet ตามราคาขาย') : n.kind === 'overflow' ? L('Your limit is used up. This answer was paid from your Wallet.', 'ลิมิตเต็ม คำตอบนี้ใช้เงินใน Wallet')
+  : n.kind === 'fallback' ? L(`The chosen model was not available, so ${n.model} answered.`, `โมเดลที่เลือกขัดข้อง จึงตอบด้วย ${n.model}`) : n.kind === 'smart' ? L(`${n.planner} planned, ${n.executor} did the work.`, `${n.planner} วางแผน ${n.executor} ลงมือ`) : n.kind === 'bon' ? L('Combined from ', 'รวมคำตอบจาก ') + n.models.join(', ')
+    : n.kind === 'trimmed' ? L('This chat is very long. The oldest messages were left out of what the AI reads.', 'แชตยาวมาก ข้อความเก่าสุดบางส่วนไม่ได้ส่งให้ AI อ่าน') : L('Older messages were summed up to save room.', 'สรุปข้อความเก่าไว้เพื่อประหยัดที่');
+
+function Auto({ title, text }: { title: string; text: string }) {
+  const { c } = useTheme(), [open, set] = useState(false);
+  return <View style={[s.auto, { backgroundColor: c.fill }]}><Press onPress={() => set(!open)} label={title} state={{ expanded: open }} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 46, paddingHorizontal: 14 }}><Icon name="check" size={17} color={c.green} /><Txt kind="small" style={{ flex: 1 }}>{title}</Txt><Icon name="down" size={15} color={c.muted} /></Press>{open && <Txt kind="mono" tone="body" selectable style={{ padding: 14, paddingTop: 0 }}>{text.slice(0, 6000)}</Txt>}</View>;
+}
+let talking = false;
+const speak = (t: string) => { if (talking) { void Speech.stop(); talking = false; return; } const text = t.replace(/```[\s\S]*?```/g, ' ').replace(/[#*_`>|]/g, '').slice(0, 3900); talking = true; Speech.speak(text, { language: /[\u0E00-\u0E7F]/.test(text) ? 'th-TH' : 'en-US', onDone: () => { talking = false; }, onStopped: () => { talking = false; }, onError: () => { talking = false; toast(L('This phone cannot read it aloud.', 'เครื่องนี้อ่านออกเสียงไม่ได้'), true); } }); };
+function more(m: Message, conv: Conversation): void {
+  const text = plainOf(m.content);
+  openSheet(L('This answer', 'คำตอบนี้'), close => { const go = (f: () => void) => () => { close(); setTimeout(f, 200); }; return <View>
+    <Row icon="share" title={L('Share the text', 'แชร์ข้อความ')} onPress={go(() => void Share.share({ message: text }))} testID="more-share" />
+    <Row icon="volume" title={talking ? L('Stop reading', 'หยุดอ่าน') : L('Read aloud', 'อ่านออกเสียง')} onPress={go(() => speak(text))} />
+    {m.id != null && <Row icon="bookmark" title={m.starred ? L('Remove from saved', 'เอาออกจากที่บันทึก') : L('Save', 'บันทึกไว้')} onPress={go(() => conv.star(m).then(() => toast(m.starred ? L('Removed', 'เอาออกแล้ว') : L('Saved', 'บันทึกแล้ว')), bad))} testID="more-save" />}
+    {text.length > 200 && <Row icon="filetext" title={L('Open as a document', 'เปิดเป็นเอกสาร')} note={L('Edit it, then save as Word or PDF', 'แก้แล้วบันทึกเป็น Word หรือ PDF')} onPress={go(() => openWeb('/chat?id=' + (conv.snapshot().id ?? ''), 'Canvas'))} />}
+    {m.id != null && <Row icon="flag" title={L('Report this answer', 'รายงานคำตอบนี้')} note={L('Harmful, illegal or wrong', 'ไม่เหมาะสม ผิดกฎหมาย หรือข้อมูลผิด')} onPress={go(() => openSheet(L('Report this answer', 'รายงานคำตอบนี้'), c2 => <Report send={t => { c2(); conv.report(m, t).then(() => toast(L('Reported. Thank you.', 'ส่งรายงานแล้ว ขอบคุณครับ')), bad); }} />))} testID="more-report" />}
+    {m.tokens && <Txt kind="tiny" tone="muted" style={{ padding: 10 }}>{L(`${m.tokens.in.toLocaleString()} tokens read, ${m.tokens.out.toLocaleString()} written`, `อ่าน ${m.tokens.in.toLocaleString()} token เขียน ${m.tokens.out.toLocaleString()} token`)}</Txt>}
+  </View>; });
+}
+function Report({ send }: { send: (t: string) => void }) {
+  const { c } = useTheme(), [t, set] = useState('');
+  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={300} placeholder={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} placeholderTextColor={c.muted} accessibilityLabel={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} testID="report-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Button main title={L('Send report', 'ส่งรายงาน')} onPress={() => send(t.trim())} testID="report-send" /></View>;
+}
+/** แก้ข้อความเดิมแล้วถามใหม่จากตรงนั้น */
+export const editSheet = (m: Message, conv: Conversation) => openSheet(L('Edit and ask again', 'แก้แล้วถามใหม่'), close => <Edit m={m} conv={conv} close={close} />);
+function Edit({ m, conv, close }: { m: Message; conv: Conversation; close: () => void }) {
+  const { c } = useTheme(), was = saidOf(m.content, m.files).text, [t, set] = useState(was), later = conv.snapshot().messages.findIndex(x => x.key === m.key) < conv.snapshot().messages.length - 2;
+  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={20000} accessibilityLabel={L('Your message', 'ข้อความของคุณ')} testID="edit-text" style={[s.area, { color: c.ink, backgroundColor: c.fill, maxHeight: 280 }]} />{later && <Txt kind="small" tone="muted">{L('Everything after this message is replaced by the new answer.', 'ทุกอย่างหลังข้อความนี้จะถูกแทนด้วยคำตอบใหม่')}</Txt>}<Button main title={L('Ask again', 'ถามใหม่')} disabled={!t.trim() || t.trim() === was} testID="edit-send" onPress={() => { close(); void conv.edit(m, t.trim(), kyber.choice()).then(ok => { if (!ok) toast(L('Could not change the message. Try again.', 'แก้ข้อความไม่ได้ ลองใหม่'), true); }); }} /></View>;
+}
+export { Strip };
+const s = StyleSheet.create({
+  said: { alignItems: 'flex-end', marginTop: 14, marginBottom: 4 }, bubble: { maxWidth: '88%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9, gap: 4 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }, note: { flexDirection: 'row', gap: 10, borderRadius: 16, padding: 12, marginVertical: 6 }, todos: { borderRadius: 18, padding: 14, gap: 7, marginBottom: 10 },
+  acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 }, area: { minHeight: 110, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' },
+});

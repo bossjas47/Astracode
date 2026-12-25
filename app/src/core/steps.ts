@@ -1,0 +1,189 @@
+import { SEG_MARK } from './mark.ts';
+
+/** ขั้นตอนที่ AI ทำระหว่างตอบ (astracode/src/steps.js) · ส่งซ้ำได้ ให้ทับด้วย id · g = มาก่อนข้อความช่วงที่เท่าไร */
+export type Step = {
+  id: number | string;
+  k: string;
+  q?: string;
+  g: number;
+  st?: 'run' | 'ok' | 'bad' | 'ask' | 'off';
+  /** จำนวนหน้าที่เจอ บรรทัดที่เขียน หรือจุดผิด */
+  n?: number;
+  hosts?: string[];
+  app?: string;
+  /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
+  at: number;
+  ms?: number;
+} & Detail;
+/** รายละเอียดของหนึ่งขั้น: คำสั่งที่ส่ง ผลที่ได้ (rn = ความยาวเต็มเมื่อถูกตัด) และหน้าเว็บที่เจอ */
+export type Detail = { a?: Record<string, string>; r?: string; rn?: number; l?: [string, string][]; gone?: number };
+
+type L2 = [th: string, en: string];
+/** ชนิด: ไอคอน, กำลังทำ, ทำแล้ว, หลายครั้ง (# = จำนวน) · ต้องตรงกับ WK_K ใน astracode/public/steps.js (มีเทสต์เทียบ) */
+export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L2 }> = {
+  think: { icon: '', doing: ['กำลังคิด', 'Thinking'], done: ['คิด', 'Thought'] },
+  words: { icon: 'search', doing: ['กำลังเลือกคำค้น', 'Choosing search words'], done: ['เลือกคำค้น', 'Chose search words'] },
+  search: { icon: 'globe', doing: ['กำลังค้นเว็บ', 'Searching the web'], done: ['ค้นเว็บ', 'Searched the web'], many: ['ค้นเว็บ # ครั้ง', '# web searches'] },
+  open: { icon: 'web', doing: ['กำลังเปิดหน้าเว็บ', 'Opening a page'], done: ['อ่านหน้าเว็บ', 'Read a page'], many: ['อ่านเว็บ # หน้า', 'read # pages'] },
+  read: { icon: 'filetext', doing: ['กำลังอ่านไฟล์', 'Reading a file'], done: ['อ่านไฟล์', 'Read a file'], many: ['อ่าน # ไฟล์', 'read # files'] },
+  list: { icon: 'folder', doing: ['กำลังดูรายการไฟล์', 'Listing files'], done: ['ดูรายการไฟล์', 'Listed files'] },
+  find: { icon: 'search', doing: ['กำลังค้นในไฟล์', 'Searching files'], done: ['ค้นในไฟล์', 'Searched files'], many: ['ค้นในไฟล์ # ครั้ง', '# file searches'] },
+  edit: { icon: 'pen', doing: ['กำลังแก้ไฟล์', 'Editing a file'], done: ['แก้ไฟล์', 'Edited a file'], many: ['แก้ไฟล์ # จุด', '# edits'] },
+  write: { icon: 'filecode', doing: ['กำลังเขียนไฟล์', 'Writing a file'], done: ['เขียนไฟล์', 'Wrote a file'], many: ['เขียน # ไฟล์', 'wrote # files'] },
+  del: { icon: 'trash', doing: ['กำลังลบไฟล์', 'Deleting a file'], done: ['ลบไฟล์', 'Deleted a file'] },
+  page: { icon: 'layers', doing: ['กำลังทำชิ้นงาน', 'Making the piece'], done: ['ทำชิ้นงาน', 'Made the piece'] },
+  file: { icon: 'download', doing: ['กำลังสร้างไฟล์', 'Creating a file'], done: ['สร้างไฟล์', 'Created a file'] },
+  python: { icon: 'py', doing: ['กำลังเขียนโค้ด Python', 'Writing Python'], done: ['เขียนโค้ด Python', 'Wrote Python'] },
+  image: { icon: 'image', doing: ['กำลังสร้างรูป', 'Making a picture'], done: ['สร้างรูป', 'Made a picture'] },
+  video: { icon: 'play', doing: ['กำลังสร้างวิดีโอ', 'Making a video'], done: ['สร้างวิดีโอ', 'Made a video'] },
+  mem: { icon: 'star', doing: ['กำลังจำ', 'Remembering'], done: ['จำไว้', 'Remembered'] },
+  chats: { icon: 'msg', doing: ['กำลังค้นแชตเก่า', 'Searching earlier chats'], done: ['ค้นแชตเก่า', 'Searched earlier chats'] },
+  tool: { icon: 'wrench', doing: ['กำลังสร้างเครื่องมือ', 'Building a tool'], done: ['สร้างเครื่องมือ', 'Built a tool'] },
+  bg: { icon: 'layers', doing: ['กำลังส่งงานไปทำเบื้องหลัง', 'Starting background work'], done: ['งานเบื้องหลัง', 'Background work'] },
+  app: { icon: 'server', doing: ['กำลังใช้แอป', 'Using an app'], done: ['ใช้แอป', 'Used an app'], many: ['ใช้แอป # ครั้ง', 'used apps # times'] },
+  test: { icon: 'monitor', doing: ['กำลังเปิดหน้าเว็บหาจุดผิด', 'Opening the page to look for errors'], done: ['เปิดหน้าเว็บหาจุดผิด', 'Opened the page to look for errors'] },
+  check: { icon: 'check', doing: ['กำลังอ่านทวนโค้ด', 'Reading the code again'], done: ['อ่านทวนโค้ด', 'Read the code again'] },
+  plan: { icon: 'bulb', doing: ['กำลังวางแผน', 'Planning'], done: ['วางแผน', 'Planned'] },
+  ask: { icon: 'users', doing: ['กำลังถามหลายโมเดลพร้อมกัน', 'Asking several models'], done: ['ถามหลายโมเดลพร้อมกัน', 'Asked several models'] },
+  swap: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'The model failed, changed to'] },
+};
+/** ชื่อช่องของคำสั่งที่ AI ส่ง */
+export const FIELDS: Record<string, L2> = {
+  path: ['ไฟล์', 'File'], filename: ['ไฟล์', 'File'], query: ['คำค้น', 'Search words'], url: ['ลิงก์', 'Link'], pattern: ['คำที่หา', 'Pattern'], glob: ['เฉพาะไฟล์', 'Files'], content: ['เนื้อหา', 'Content'], html: ['เนื้อหา', 'Content'],
+  old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'], text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'],
+  offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'], start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'],
+};
+const APP = KINDS.app!;
+/** ชนิดที่แอปยังไม่รู้จัก (เซิร์ฟเวอร์ใหม่กว่าแอป) แสดงเป็นการใช้แอป */
+export const kindOf = (s: Step) => KINDS[s.k] ?? APP;
+
+/** ข้อความหนึ่งข้อความที่มีขั้นตอน */
+export type Working = { content: string; thinking: string; work: Step[]; streaming?: boolean; model?: string };
+export type Lang = 'th' | 'en';
+const pick = (l: L2, lang: Lang) => l[lang === 'th' ? 0 : 1];
+
+/** รับขั้นตอนจากสตรีม: ขั้นเดิมส่งซ้ำพร้อมข้อมูลเพิ่ม · คืนลิสต์ใหม่ (ให้ React เห็นว่าเปลี่ยน) */
+export function putStep(work: Step[], s: Step): Step[] {
+  const i = work.findIndex(x => x.id === s.id);
+  return i < 0 ? [...work, s] : work.map((x, k) => k === i ? { ...x, ...s } : x);
+}
+
+/** ขั้นตอนที่บันทึกไว้กับข้อความ (คอลัมน์ messages.work เป็น JSON) */
+export function readWork(v: unknown): Step[] {
+  if (typeof v === 'string') try { v = JSON.parse(v); } catch { return []; }
+  return Array.isArray(v) ? v.filter((s): s is Step => !!s && typeof s === 'object' && typeof s.k === 'string' && Number.isFinite(s.g) && Number.isFinite(s.at)) : [];
+}
+
+/**
+ * คำตอบที่เซิร์ฟเวอร์ไม่ได้ส่งขั้นตอนมา (รุ่นเก่า หรือแชตเก่า): สร้างขั้น "คิด" จากความคิดที่เก็บไว้ หน้าจอจึงใช้เส้นเวลาแบบเดียวทุกคำตอบ
+ * at/ms = 0 ไม่รู้เวลา จึงไม่แสดงเวลา
+ */
+export function stepsFromThinking(thinking: string, streaming = false, typing = false): Step[] {
+  const th = thinking.split('\u0001');
+  return th.flatMap((t, g): Step[] => t.trim() ? [{ id: 'th' + g, k: 'think', g, at: 0, q: streaming && g === th.length - 1 && !typing ? '' : topicOf(t), st: streaming && g === th.length - 1 && !typing ? 'run' : 'ok' }] : []);
+}
+
+/** เหตุการณ์เก่า {mcp:{server,tool,ok}} → ขั้นตอน · ป้ายของเซิร์ฟเวอร์เป็นไทย ("ค้นเว็บ …", "เปิด …") */
+export function stepFromMcp(m: { server: string; tool: string; ok: boolean }, id: string, g: number, at: number): Step {
+  const base = { id, g, at, ms: 0, st: m.ok ? 'ok' as const : 'bad' as const }, tool = String(m.tool ?? '');
+  const at1 = (word: string) => tool.startsWith(word + ' ') ? tool.slice(word.length + 1) : null;
+  if (m.server === 'เว็บ' || m.server === 'ไฟล์') {
+    const map: [string, string][] = [['ค้นเว็บ', 'search'], ['เปิด', 'open'], ['อ่าน', 'read'], ['ค้นหา', 'find'], ['แก้', 'edit'], ['เขียน', 'write'], ['ลบ', 'del']];
+    for (const [w, k] of map) { const q = at1(w); if (q != null) return { ...base, k, q: k === 'open' ? q.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '') : q }; }
+    return { ...base, k: m.server === 'เว็บ' ? 'search' : 'read', q: tool };
+  }
+  return { ...base, k: 'app', app: m.server, q: tool };
+}
+
+export const topicOf = (s: string): string => {
+  const heads = [...s.matchAll(/\*\*([^*\n]{3,90})\*\*/g)];
+  if (heads.length) return heads.at(-1)![1]!.trim();
+  return (s.replace(/\*\*/g, '').split(/\n+/).map(x => x.trim()).filter(x => x.length > 3).at(-1) ?? '').slice(-90);
+};
+
+export const thoughtOf = (m: Working, s: Step): string => m.thinking.split('\u0001')[s.g] ?? '';
+
+/** เวลาที่ใช้ เช่น "12 s", "1 min 5 s" */
+export function span(ms: number, lang: Lang): string {
+  const s = Math.max(0, Math.round(ms / 1000)), S = lang === 'th' ? 'วิ' : 's', M = lang === 'th' ? 'นาที' : 'min';
+  return s < 60 ? `${s} ${S}` : `${Math.floor(s / 60)} ${M}${s % 60 ? ` ${s % 60} ${S}` : ''}`;
+}
+
+/** ชื่อขั้น: "Searching the web" ตอนทำ "Searched the web" เมื่อเสร็จ */
+export function word(s: Step, lang: Lang, run = s.st === 'run'): string {
+  if (s.k === 'app' && s.app) return lang === 'th' ? (run ? `กำลังใช้ ${s.app}` : `ใช้ ${s.app}`) : (run ? `Using ${s.app}` : `Used ${s.app}`);
+  const k = kindOf(s);
+  return pick(run ? k.doing : k.done, lang);
+}
+
+/** หัวข้อของความคิด · ระหว่างคิดอ่านจากข้อความที่กำลังมา */
+export const topic = (m: Working, s: Step): string => (s.st === 'run' ? topicOf(thoughtOf(m, s)) : s.q || topicOf(thoughtOf(m, s))).replace(/[`*_#]/g, '');
+
+/** บรรทัดรอง: เกิดอะไรขึ้นในขั้นนั้น */
+export function info(s: Step, lang: Lang): string {
+  const run = s.st === 'run', hosts = (s.hosts ?? []).join(', '), n = s.n ?? 0, th = lang === 'th', o: string[] = [];
+  if (s.st === 'ask') o.push(th ? 'รอคุณอนุญาต' : 'Waiting for your permission');
+  else if (s.st === 'off') o.push(th ? 'หยุดก่อนเสร็จ' : 'Stopped before it finished');
+  if (s.k === 'search') {
+    if (run) o.push(hosts ? (th ? 'กำลังเปิด ' : 'Opening ') + hosts : th ? 'กำลังหาเว็บที่ตรงกับคำถาม' : 'Looking for pages that match');
+    else if (s.st === 'bad') o.push(th ? 'ไม่เจอหน้าที่ตรงกับคำถาม' : 'No page matched');
+    else if (s.st === 'ok' && s.n != null) o.push(`${th ? `เจอ ${n} หน้า` : `${n} ${n === 1 ? 'page' : 'pages'}`}${hosts ? ': ' + hosts : ''}`);
+  } else if (s.k === 'test' && !run) o.push(n ? (th ? `เจอจุดผิด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? (th ? 'ไม่เจอจุดผิด' : 'No errors') : '');
+  else if (s.st === 'bad') o.push(th ? 'ไม่สำเร็จ' : 'Did not work');
+  else if (n > 1 && /^(?:write|edit|page|file|python|tool)$/.test(s.k)) o.push(th ? `${n} บรรทัด` : `${n} lines`);
+  return o.filter(Boolean).join(' · ');
+}
+
+/** บรรทัดเดียวของช่วงที่ทำเสร็จแล้ว: "Thought · 2 web searches · read 3 pages" */
+export function summary(list: Step[], lang: Lang): string {
+  const by = new Map<string, Step[]>();
+  for (const s of list) by.set(s.k, [...(by.get(s.k) ?? []), s]);
+  if (by.size > 1) by.delete('words');
+  const out = [...by].map(([k, l]) => {
+    const w = KINDS[k] ?? APP;
+    if (k === 'think') return lang === 'th' ? 'คิด' : 'Thought';
+    if (l.length > 1 && w.many) return pick(w.many, lang).replace('#', String(l.length));
+    return k === 'app' && new Set(l.map(s => s.app)).size === 1 ? word(l[0]!, lang, false) : pick(w.done, lang);
+  });
+  const more = out.length - 4;
+  return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0]!.toLowerCase() + t.slice(1) : t).join(' · ') + (more > 0 ? (lang === 'th' ? ` และอีก ${more} อย่าง` : ` and ${more} more`) : '');
+}
+/** เวลาทั้งช่วง */
+export const spanOf = (list: Step[]): number => list.length ? Math.max(...list.map(s => s.at + (s.ms ?? 0))) - Math.min(...list.map(s => s.at)) : 0;
+
+export type Part = { kind: 'steps'; steps: Step[]; live: boolean } | { kind: 'text'; text: string; last: boolean };
+/** เนื้อคำตอบ: ขั้นตอน · ข้อความ · ขั้นตอน · ข้อความ ตามลำดับที่เกิดจริง (เทียบ wkBody ของเว็บ) · body = ข้อความที่ตัดเครื่องหมายภายในออกแล้ว */
+export function partsOf(m: Working, body = m.content): Part[] {
+  const parts = body.split(SEG_MARK).map(t => t.replaceAll('\u2063', '').trim()), last = parts.reduce((a, t, i) => t ? i : a, -1);
+  const n = Math.max(parts.length, ...m.work.map(s => s.g + 1)), out: Part[] = [];
+  let buf: Step[] = [];
+  for (let i = 0; i < n; i++) {
+    buf.push(...m.work.filter(s => s.g === i));
+    const text = parts[i];
+    if (!text) continue;
+    if (buf.length) out.push({ kind: 'steps', steps: buf, live: false });
+    buf = [];
+    out.push({ kind: 'text', text, last: i === last });
+  }
+  if (buf.length) out.push({ kind: 'steps', steps: buf, live: !!m.streaming });
+  else if (m.streaming && !m.work.length && last < 0) out.push({ kind: 'steps', steps: [], live: true });
+  return out;
+}
+
+export type Row = Step | { id: string; k: 'say'; st: 'ok'; q: string; g: number; at: number; ms?: number; text: string };
+/** ทุกขั้นในแผ่น "What the AI did" รวมข้อความที่ AI บอกระหว่างทำ (ไม่รวมคำตอบสุดท้าย) */
+export function allRows(m: Working, body = m.content): Row[] {
+  const parts = body.split(SEG_MARK), end = m.work.at(-1)?.g ?? 0, out: Row[] = [];
+  for (let i = 0; i <= Math.max(end, parts.length - 1); i++) {
+    out.push(...m.work.filter(s => s.g === i));
+    const t = (parts[i] ?? '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/[*_#>`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+    if (t && i < end) out.push({ id: 's' + i, k: 'say', st: 'ok', q: t.slice(0, 160), g: i, at: 0, text: parts[i]!.trim() });
+  }
+  return out;
+}
+
+/** สิ่งที่ AI ทำอยู่ตอนนี้ (บรรทัดเหนือช่องพิมพ์) · '' = กำลังพิมพ์ตอบ */
+export function now(m: Working, lang: Lang): string {
+  const s = m.work.filter(x => x.st === 'run').at(-1);
+  return s ? `${word(s, lang)}${s.q && s.k !== 'think' ? ` ${s.q}` : ''}` : '';
+}
