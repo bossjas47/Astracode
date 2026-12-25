@@ -26,7 +26,7 @@ jobs:
   # build แบบ release (ไม่ debuggable) เซ็นด้วยกุญแจทดลองของ Expo ไปก่อน · ขั้นนี้รันโค้ดของไลบรารีจำนวนมาก จึงไม่ให้เห็นกุญแจตัวจริง
   android:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { abi: [arm64-v8a, x86_64] } }
+    strategy: { fail-fast: false, matrix: { include: [{ abi: arm64-v8a, archs: 'arm64-v8a,armeabi-v7a' }, { abi: x86_64, archs: x86_64 }] } } # APK ของลูกค้ารวมชิป 32 บิตไว้ด้วย: มือถือราคาถูกหลายรุ่นยังใช้ และแอปเดิมติดตั้งได้ทุกเครื่อง
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,7 +34,7 @@ jobs:
       # สาขางาน: โค้ดแอปไม่เปลี่ยนก็ใช้ APK เดิม (แก้แค่สคริปต์วัดหรือเทสต์ไม่ต้องรอ build ใหม่) · main ต้อง build ใหม่ทุกครั้งเพราะเลขรุ่นต้องเพิ่ม
       - uses: actions/cache@v4
         id: apk
-        with: { path: apk, key: "apk-${{ matrix.abi }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'dev' }}-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package.json', 'app/package-lock.json') }}" }
+        with: { path: apk, key: "apk-${{ matrix.archs }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'dev' }}-${{ hashFiles('app/src/**', 'app/assets/**', 'app/tests/fixtures/**', 'app/app.config.ts', 'app/package.json', 'app/package-lock.json') }}" }
       - uses: actions/setup-java@v4
         if: steps.apk.outputs.cache-hit != 'true'
         with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: app/package-lock.json }
@@ -55,7 +55,7 @@ jobs:
         working-directory: app
         run: |
           npx expo prebuild -p android --clean --no-install
-          (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=${{ matrix.abi }} "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" --no-daemon --console=plain)
+          (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=${{ matrix.archs }} "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" --no-daemon --console=plain)
           mkdir -p ../apk && cp android/app/build/outputs/apk/release/app-release.apk ../apk/
       - uses: actions/upload-artifact@v4
         with: { name: 'unsigned-${{ matrix.abi }}', path: apk/app-release.apk, retention-days: 3, if-no-files-found: error }
