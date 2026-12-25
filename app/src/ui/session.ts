@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { fetch } from 'expo/fetch';
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import type { Fetch } from '@/core/api';
 import { Session } from '@/core/session';
 import { LAB } from '@/lab/flag';
@@ -21,7 +21,7 @@ export const session = new Session({
   store: { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) },
   random: n => hex(Crypto.getRandomValues(new Uint8Array(n))),
   sha256: s => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, s),
-  open: url => WebBrowser.openBrowserAsync(url),
+  open: url => WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url)), // เครื่องที่ไม่มี Custom Tabs: เปิดในเบราว์เซอร์ธรรมดา
   name: Constants.deviceName ?? '',
   upgrade: Platform.OS === 'android',
   lang: Intl.DateTimeFormat().resolvedOptions().locale.startsWith('th') ? 'th' : 'en',

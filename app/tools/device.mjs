@@ -62,6 +62,7 @@ export async function world({ via = 'reverse', control = '', plain = false } = {
 export async function login(onConfirm = () => {}) {
   const OK = /Use this account|ใช้บัญชีนี้ในแอป/;
   await tap('#login');
+  await sleep(8000); if (find(dump(), '#login')) { console.log('แตะล็อกอินครั้งแรกแล้วเบราว์เซอร์ไม่เปิด แตะอีกครั้ง', JSON.stringify(lab('login-failed'))); shot('login-again'); if (find(dump(), '#login')) await tap('#login'); }
   for (let i = 0; i < 40 && !find(dump(), OK); i++) { const b = find(dump(), /^(Accept & continue|Use without an account|No thanks|Got it)$/i); if (b) sh(`input tap ${b.x} ${b.y}`); await sleep(1500); }
   await see(OK, 30e3); await onConfirm();
   adb('logcat', '-b', 'main', '-c'); await tap(OK);
