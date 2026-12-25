@@ -153,6 +153,7 @@ export default {
     if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
       const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
     }
+    if (path === '/download/android-beta' && M === 'GET') return dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive'); // แอปใหม่ (app/): ยังไม่มีไฟล์จนกว่าจะเปิด beta
     if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
     if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
     if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop

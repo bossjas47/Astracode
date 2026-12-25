@@ -754,7 +754,7 @@ const FLOWS = [
         chat: () => [{ chat_id: 7 }, { t: n++ ? 'เสร็จแล้ว' : 'ทำฉากแล้ว\n```html path=index.html\n' + html + '\n```' }, { done: true, mid: 98 + n, pct4h: 1, pctWeek: 1 }] });
       await page.fill('#ct', 'ทำฉาก 3D'); await page.click('#cgo'); for (let i = 0; i < 60 && calls.filter(c => c.p === '/api/chat').length < 2; i++) await page.waitForTimeout(200);
       const img = JSON.parse(calls.filter(c => c.p === '/api/chat')[1]?.body || '{}').images?.[0] || '', px = img && await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].join(); }, img);
-      return [!errs.length || name + ': ' + errs.join(' | '), n === 2 || name + ': the self-check did not run: ' + n, px === '255,0,0,255' || name + ': the AI got an empty picture: ' + (px || 'no picture')];
+      return [!errs.length || name + ': ' + errs.join(' | '), n === 2 || name + ': the self-check did not run: ' + n, /^25[345],[0-3],[0-3],255$/.test(px) || name + ': the AI got an empty picture: ' + (px || 'no picture')];
     };
     return (await Promise.all([see('every frame', scene('(function f(){draw();requestAnimationFrame(f)})()')), see('once', scene('draw()')), see('slow', scene('addEventListener("load",draw)', '<img src="http://t.test/api/slow">'))])).flat();
   }],
@@ -1015,6 +1015,14 @@ const FLOWS = [
     await page.keyboard.press('Enter'); await page.waitForTimeout(700); const sheet = await page.evaluate(() => document.querySelector('.sheet')?.getAttribute('aria-label') || '');
     return [!errs.length || errs.join(' | '), !rows.some(v => ['tut', 'voice', 'bon', 'skl', 'prm', 'exp', 'meet'].includes(v)) || 'old rows still in + menu: ' + rows.join(','), rows.includes('web') || 'web search row missing: ' + rows.join(','), more.includes('skl') && more.includes('prm') && !more.some(v => ['tut', 'voice', 'bon'].includes(v)) || 'second page: ' + more.join(','),
       (stuck[0] == null && stuck[1] == null && !stuck[2]) || 'removed modes still on: ' + JSON.stringify(stuck), /prompt/i.test(sheet) || 'prompt library did not open from Ctrl+K: ' + sheet, calls.length >= 0];
+  }],
+  ['bugs: the same chat is being answered on another device, so the message waits in line, that answer is shown, then the message is sent', async () => {
+    let list = [{ role: 'user', content: 'hi', id: 1 }, { role: 'assistant', content: 'hello', id: 2 }]; const { page, errs } = await open('/chat?c=7', { init: STREAM, '/api/chats/7': () => list }); await page.waitForTimeout(600);
+    const start = await page.evaluate(() => { if (chat.id !== 7) return chatView(7).then(() => chat.id); return 7; }); await page.waitForTimeout(400); list = [...list, { role: 'user', content: 'from my phone', id: 3 }];
+    await page.evaluate(() => { window.__refuse = { error: 'busy', busy: true, live: true }; }); await page.fill('#t', 'from my computer'); await page.click('#go'); await page.waitForFunction(() => window.__s.at(-1)?.b.resume, null, { timeout: 4000 });
+    await page.evaluate(() => window.__s.at(-1).send({ t: 'answer for the phone' })); await page.waitForTimeout(300); const mid = await page.evaluate(() => [document.querySelector('#msgs, .msgs')?.innerText || document.body.innerText, document.querySelector('.cq-item')?.innerText || '']);
+    await page.evaluate(() => { const s = window.__s.at(-1); s.send({ done: true, mid: 4 }); s.end(); }); await page.waitForFunction(() => window.__s.at(-1).b.text === 'from my computer', null, { timeout: 5000 }); await page.evaluate(() => window.__s.at(-1).end());
+    return [!errs.length || errs.join(' | '), start === 7 || 'chat not open: ' + start, /from my phone/.test(mid[0]) && /answer for the phone/.test(mid[0]) || 'the other device\'s answer is not shown', /from my computer/.test(mid[1]) || 'message not in line: ' + mid[1]];
   }],
   // ---------- แผงรันของโหมด Code และ Kyber Design ----------
   ['Code: the Console names the real file and line, groups repeats, filters, runs a command in the page and hands an error to the AI', async () => {

@@ -1971,7 +1971,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   try {
     const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
-    if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy }); }
+    if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy, live: !!d.live }); }
     started = true;
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', ended = false; IDE.lastEv = Date.now(); IDE.reader = rd;
     for (;;) {
@@ -2011,7 +2011,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
     else if (x.name !== 'AbortError' && !gone()) {
       // เครือข่ายหลุดกลางคำตอบ (สลับแอป ปิดจอ): เซิร์ฟเวอร์ยังตอบต่อเบื้องหลัง จึงต่อสตรีมกลับมาให้เอง แทนที่จะแจ้ง network error
       if (started && IDE.chatId && (IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true;
-      else if (x.busy && !resume) { held = true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
+      else if (x.busy && !resume) { held = x.live ? 'live' : true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
       else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto && !own) t.value = text; } }
     }
   }
@@ -2054,7 +2054,8 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   }
   if (!auto) window.KD?.finish();
   if (!auto && !IDE.busy && IDE.round !== 99) await autoPush(); else if (!auto) IDE.task = null;
-  if (held) bgWatch().catch(() => {}); else if (!auto || (resume && !(await window.BGW?.done()))) cqNext(); // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (BGW.done = push ไฟล์ของงานเบื้องหลังก่อน แล้วส่งคิวให้เอง)
+  if (held === 'live') { const cid = IDE.chatId, ms = await api('/chats/' + cid).catch(() => null); if (ms && !gone() && IDE.chatId === cid && !IDE.busy) { IDE.msgs = ms; drawAI(); if (ms.at(-1)?.role === 'user') codeSend({ resume: true }); else cqNext(); } } // อีกเครื่องคุยแชตนี้อยู่: ดูคำตอบนั้นให้จบก่อน แล้วค่อยส่งข้อความในคิว
+  else if (held) bgWatch().catch(() => {}); else if (!auto || (resume && !(await window.BGW?.done()))) cqNext(); // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (BGW.done = push ไฟล์ของงานเบื้องหลังก่อน แล้วส่งคิวให้เอง)
   if (!auto) sessionsChanged(); // ชื่อ session ตั้งหลังคำตอบแรก // งานจบ (ไม่ได้กดหยุด): commit + push ขึ้น GitHub ให้เอง
   if (!IDE.busy && Date.now() - (IDE.t0 || Date.now()) > 15000 && Date.now() - (IDE.told || 0) > 10000) { IDE.told = Date.now(); window.astraDesktop?.notify('AI ทำงานเสร็จแล้ว', IDE.name); } // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่น
 }

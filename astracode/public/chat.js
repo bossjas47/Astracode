@@ -1673,7 +1673,7 @@ async function stream(body, signal, onData) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
     if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
-    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy });
+    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy, live: !!d.live });
   }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   for (;;) {
@@ -1714,6 +1714,12 @@ async function textWake() {
   if (chat.busy || chat.wokeFor !== k) return;
   if (list && list.length > chat.msgs.length) { for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; } chat.msgs = list; $('#e').textContent = ''; renderAll(); loadSide(); return; }
   if (chat.msgs.at(-1)?.role === 'user') send({ resume: true });
+}
+/** อีกเครื่องกำลังคุยแชตเดียวกันอยู่: ดึงข้อความล่าสุดมาแสดง ดูคำตอบที่กำลังพิมพ์ แล้วส่งข้อความในคิวเมื่อจบ */
+async function liveJoin() {
+  const id = chat.id, list = await api('/chats/' + id).catch(() => null); if (!list || chat.id !== id || chat.busy) return;
+  for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; }
+  chat.msgs = list; renderAll(); if (list.at(-1)?.role === 'user') send({ resume: true }); else qNext(id);
 }
 // ร่างข้อความในช่องพิมพ์ ต่อแชต (sessionStorage: อยู่ถึงปิดแท็บ ไม่ค้างในเครื่องถาวร) · ลบเมื่อส่งสำเร็จ
 const draft = {
@@ -1824,7 +1830,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     else if (x.busy) { // AI กำลังตอบต่อจากผลงานเบื้องหลังอยู่: ข้อความนี้เข้าคิว แล้วส่งให้เองเมื่อคำตอบนั้นจบ (มีไฟล์แนบ = คืนไว้ในช่องพิมพ์ คิวเก็บไฟล์ไม่ได้)
       const att = files.length || audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
       if (own) { /* งานของ Kyber Design ไม่เข้าคิว */ } else if (att) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } else if (!quiet) CQ.set(k, [{ text, images: imgs }, ...(CQ.get(k) || [])]);
-      setBusy(false); renderAll(); if (quiet || att || own) showErr(x.message); bgWatch().catch(() => {}); return;
+      setBusy(false); renderAll(); if (quiet || att || own) showErr(x.message); if (x.live) return void liveJoin(); bgWatch().catch(() => {}); return;
     }
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่
       chat.msgs.splice(-2, 2); if (!own) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } setBusy(false); renderAll(); showErr(x.message); return;
@@ -2050,11 +2056,11 @@ const agAdvisor = m => { if (localStorage.getItem('pcAdvisor') === '0' || /opus/
 const agentOn = () => pcOn() && !!PCD?.agent && localStorage.getItem('pcAgent') !== '0';
 const agMode = () => AG_MODES.some(x => x[0] === localStorage.getItem('pcAgentMode')) ? localStorage.getItem('pcAgentMode') : 'auto'; // ค่าเริ่มต้น: ทำเองทั้งหมด (คำสั่งอันตราย/นอกโฟลเดอร์ยังถามเสมอ)
 const vslug = m => m.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, ''); // ชื่อโมเดลใน /v1 (ตรงกับ slug ฝั่งเซิร์ฟเวอร์)
-const AG_ICON = { read_file: 'filetext', write_file: 'pen', edit_file: 'pen', list_dir: 'folder', glob: 'search', grep: 'search', bash: 'terminal', bash_output: 'terminal', kill_bash: 'stop', web_fetch: 'globe', web_search: 'globe', screenshot_url: 'camera', task: 'users', todo_write: 'check', sub: 'users', make_document: 'filetext', read_document: 'filetext', ask_user: 'msg', computer: 'camera' };
-const agArg = s => { const a = s.args || {}; return a.command || a.path || a.pattern || a.url || a.query || a.description || a.id || ''; };
+const AG_ICON = { read_file: 'filetext', write_file: 'pen', edit_file: 'pen', list_dir: 'folder', glob: 'search', grep: 'search', bash: 'terminal', bash_output: 'terminal', kill_bash: 'stop', web_fetch: 'globe', web_search: 'globe', screenshot_url: 'camera', task: 'users', todo_write: 'check', sub: 'users', make_document: 'filetext', read_document: 'filetext', ask_user: 'msg', computer: 'camera', script: 'layers' };
+const agArg = s => { const a = s.args || {}; return (s.name === 'script' && a.title) || a.command || a.path || a.pattern || a.url || a.query || a.description || a.id || ''; };
 const diffPre = t => esc(t).split('\n').map(l => /^\+ /.test(l) ? `<span class="dadd">${l}</span>` : /^- /.test(l) ? `<span class="ddel">${l}</span>` : l).join('\n');
 // ---------- การ์ดงาน Agent (UI 2.5): หัวการ์ดสด · แผนงาน · ขั้นตอน · โค้ดที่เพิ่งแก้ ----------
-const AG_TH = { read_file: 'อ่าน', write_file: 'เขียนไฟล์', edit_file: 'แก้ไฟล์', multi_edit: 'แก้ไฟล์', list_dir: 'ดูโฟลเดอร์', glob: 'หาไฟล์', grep: 'ค้นหา', bash: 'รันคำสั่ง', bash_output: 'ดูผลคำสั่ง', kill_bash: 'หยุดคำสั่ง', web_fetch: 'เปิดเว็บ', web_search: 'ค้นเว็บ', screenshot_url: 'แคปหน้าเว็บ', check_page: 'ตรวจหน้าเว็บ', check_syntax: 'ตรวจโค้ด', task: 'ผู้ช่วย', todo_write: 'วางแผน', ask_user: 'ถามคุณ', make_document: 'สร้างเอกสาร', read_document: 'อ่านเอกสาร', computer: 'ใช้คอม' };
+const AG_TH = { read_file: 'อ่าน', write_file: 'เขียนไฟล์', edit_file: 'แก้ไฟล์', multi_edit: 'แก้ไฟล์', list_dir: 'ดูโฟลเดอร์', glob: 'หาไฟล์', grep: 'ค้นหา', bash: 'รันคำสั่ง', bash_output: 'ดูผลคำสั่ง', kill_bash: 'หยุดคำสั่ง', web_fetch: 'เปิดเว็บ', web_search: 'ค้นเว็บ', screenshot_url: 'แคปหน้าเว็บ', check_page: 'ตรวจหน้าเว็บ', check_syntax: 'ตรวจโค้ด', task: 'ผู้ช่วย', todo_write: 'วางแผน', ask_user: 'ถามคุณ', make_document: 'สร้างเอกสาร', read_document: 'อ่านเอกสาร', computer: 'ใช้คอม', script: 'ทำหลายขั้น' };
 const agDur = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const agDiffN = p => { const l = String(p || '').split('\n'); const a = l.filter(x => /^\+ /.test(x)).length, d = l.filter(x => /^- /.test(x)).length; return a || d ? `+${a} −${d}` : ''; };
 function agentHTML(m, i) {

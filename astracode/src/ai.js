@@ -29,7 +29,7 @@ import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
 import { admin } from './admin.js';
-import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
+import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, answering, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, dryModels, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { slug, slugIs, v1 } from './api.js';
 // ---------- AI providers ----------
@@ -1102,13 +1102,14 @@ export async function chat(req, env, u, ctx) {
   const takeLock = k => env.DB.prepare('INSERT INTO rate (key,n,reset) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET n=1, reset=?2 WHERE reset<?3 RETURNING n').bind(k, Date.now() + LOCK_MS, Date.now()).first().then(r => r ? k : null);
   // ให้ตอบได้ทีละข้อความ กันยิงพร้อมกันหลายอันเพื่อเลี่ยงลิมิต (ล็อกหมดอายุเอง) · จองพร้อมกับการตรวจอื่น แล้วคืนล็อกทุกทางออกที่ไม่ได้ตอบ
   const slots = ctx?.bg ? bgSlots(u.id) : ctx?.bgTurn ? [...chatSlots(u.id), ...bgSlots(u.id)] : chatSlots(u.id); // งานเบื้องหลัง (bg.js) มีช่องของตัวเอง ผู้ใช้จึงคุยต่อได้ครบ CHAT_SLOTS แชต
-  const [inPlan, capped, reqCapped, blocked, st, dayCapped, tooFast, lock0, projOk, chatOk, bgRows] = await Promise.all([
+  const [inPlan, capped, reqCapped, blocked, st, dayCapped, tooFast, lock0, projOk, chatOk, bgRows, live] = await Promise.all([
     mRow ? env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, mRow.id).first() : null,
     mRow ? capHit(env, u, plan, mRow) : false, mRow ? reqCapHit(env, u, mRow) : false, blockedText(env, text), usageStatus(env, u, plan),
     u.balance >= WALLET_MIN ? dayCapHit(env, u.id) : false, ctx?.bg || ctx?.bgTurn ? false : limited(env, 'chatmin:' + u.id, 20, 60e3),
     mRow && !ephemeral ? (async () => { for (const k of slots) { const got = await takeLock(k); if (got) return got; } return null; })() : null, // ตอบพร้อมกันได้ CHAT_SLOTS คำตอบต่อบัญชี (คนละแชต/แท็บ)
     !pid || projectFor(env, pid, u.id), !cid || env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL').bind(cid, u.id).first(),
-    cid && !ctx?.bg && !ctx?.bgTurn ? bgState(env, cid).catch(() => null) : null]); // งานเบื้องหลังของแชตนี้ที่ยังทำอยู่หรือยังไม่ได้ส่งผล
+    cid && !ctx?.bg && !ctx?.bgTurn ? bgState(env, cid).catch(() => null) : null,
+    cid && !ctx?.bg && !ctx?.bgTurn && !ctx?.sub && !ctx?.dexPolicy && !ctx?.studio ? answering(env, u.id, cid, true) : false]); // งานเบื้องหลังของแชตนี้ที่ยังทำอยู่หรือยังไม่ได้ส่งผล
   let lock = lock0;
   const bail = async r => { if (lock) await unlimit(env, lock); return r; }; // ทางออกก่อนเริ่มตอบต้องคืนล็อกเสมอ
   // โมเดลนอกแพลน: จ่ายจาก Wallet ตามราคาขาย ไม่หักลิมิตแพลน (ต้องเป็นโมเดลสาธารณะ ไม่ใช่ embedding)
@@ -1138,6 +1139,7 @@ export async function chat(req, env, u, ctx) {
   const fail = async (...a) => { if (turn) await endTurn(env, cid); await unlimit(env, lock); return err(...a); };
   if (!projOk) return fail('ไม่พบโปรเจกต์', 404);
   if (!chatOk) return fail('ไม่พบแชต', 404);
+  if (live) { await unlimit(env, lock); return json({ error: 'AI กำลังตอบข้อความก่อนหน้าในแชตนี้อยู่ (อาจเปิดไว้อีกเครื่อง) รอให้ตอบเสร็จแล้วส่งใหม่', busy: true, live: true }, 409); } // สองเครื่องส่งในแชตเดียวกัน: เดิมตัวรันเดียวรับสองงาน คำตอบปนกันในสตรีมเดียว
   if (bgRows && !(turn = await takeTurn(env, u.id, cid))) { await unlimit(env, lock); return json({ error: 'AI กำลังตอบต่อจากผลงานเบื้องหลังในแชตนี้ รอสักครู่แล้วส่งใหม่', busy: true }, 409); } // หน้าเว็บเก็บข้อความเข้าคิวแล้วต่อสตรีมที่กำลังตอบอยู่
   try {
 
@@ -1286,10 +1288,10 @@ export async function runChat(env, J, send, st) {
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
   const dexRun = !!(studio || J.dex || J.sub); // งานของ OpenDex: ไม่มีหน้าเว็บเปิดอยู่ รัน Python ในเบราว์เซอร์ไม่ได้ (เดิมสั่งแล้วคำตอบหยุดค้างโดยไม่มีใครรันให้)
-  // งานเบื้องหลัง (bg.js): ปล่อยได้จากแชตและ Code บนเว็บ · แอปมือถือยังไม่มีหน้างาน · โหมดงาน/แอปคอม/วางแผน ไม่มี
-  const bgOn = () => useTools && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && J.perm !== 'plan' && !u.viaApp && (J.bgTurn?.depth || 0) < BG_DEPTH;
+  // งานเบื้องหลัง (bg.js): ปล่อยได้จากแชตและ Code ทั้งบนเว็บและแอปมือถือ · โหมดงาน/แอปคอม/วางแผน ไม่มี
+  const bgOn = () => useTools && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && J.perm !== 'plan' && (J.bgTurn?.depth || 0) < BG_DEPTH;
   // เครื่องมือของฉัน (mytools.js): สร้างได้จากแชตบนเว็บ (หน้า Code คำว่า "เครื่องมือ" มักหมายถึงหน้าเว็บในโปรเจกต์) · ตัวที่เปิดใช้แล้วมากับ connTools ทุกที่
-  const makeOn = () => useTools && !pid && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && !u.viaApp && toolsOn(env);
+  const makeOn = () => useTools && !pid && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && toolsOn(env);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
   const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : [])];
