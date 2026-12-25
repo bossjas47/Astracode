@@ -302,7 +302,7 @@ window.KDK = (() => {
       for (let y = 0; y < tall; y += H * .85) { // เลื่อนทีละจอ: ภาพที่โหลดช้าและลูกเล่นตอนเลื่อนได้ทำงานก่อนวัด
         scrollTo({ top: y, behavior: 'instant' }); await nap(o.quick ? 40 : 130);
         for (const e of all()) {
-          if (seen.has(e)) continue; const t = own(e); if (!t) continue; const g = doc.createRange(); const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()); g.selectNodeContents(n); const r = [...g.getClientRects()].find(k => k.width > 2 && k.height > 2); if (!r || r.top < 0 || r.bottom > H || !vis(e)) continue; seen.add(e);
+          if (seen.has(e)) continue; const t = own(e); if (!t) continue; const g = doc.createRange(); const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()); g.selectNodeContents(n); const r = [...g.getClientRects()].find(k => k.width > 2 && k.height > 2); if (!r || r.top < 0 || r.bottom > H || r.left > W - 6 || r.right < 6 /* แผงที่ปิดเก็บไว้นอกจอ */ || !vis(e)) continue; seen.add(e);
           const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), top = doc.elementsFromPoint(cx, cy).find(k => !mine(k)), px = parseFloat(s.fontSize), op = fade(e);
           if (px < 12 && t.length > 2) hit('small', e, { v: Math.round(px * 10) / 10 });
           if (op < .1) continue; if (top && top !== e && !e.contains(top) && !top.contains(e) && getComputedStyle(top).pointerEvents !== 'none' && !/^(?:fixed|sticky)$/.test(getComputedStyle(top).position) && !lineage(top).some(k => /^(?:fixed|sticky)$/.test(getComputedStyle(k).position))) { hit('under', e, { by: what(top) }); continue; }
