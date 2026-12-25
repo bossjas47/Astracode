@@ -318,7 +318,7 @@ function askOpt(o) {
 function askHTML(asks, active = true) {
   if (!Array.isArray(asks) || !asks.length) return '';
   const dis = active ? '' : 'disabled';
-  return `<div class="asks">${asks.map(a => `<div class="ask k4-ask"><div class="ask-top"><span class="ask-tag">${ic('msg', 'sm')}${active ? 'Needs your answer' : 'Answered'}</span><span class="ask-hint">Pick one</span></div><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o" role="radiogroup">${(a.opts || []).map(o => { const [t, d, rec] = askOpt(o); return `<button type="button" role="radio" aria-checked="false" data-askpick="${esc(t)}" ${dis}><i></i><span class="ask-ot"><b>${esc(t)}${rec ? '<em>Recommended</em>' : ''}</b>${d ? `<small>${esc(d)}</small>` : ''}</span></button>`; }).join('')}</div><div class="ask-f"><button type="button" class="ask-l" data-ask="Skip this question and use your best judgment." ${dis}>Skip</button><button type="button" class="ask-l" data-askown ${dis}>Type my own</button><button type="button" class="ask-send" data-asksend disabled>Send answer</button></div></div>`).join('')}</div>`;
+  return `<div class="asks">${asks.map(a => `<div class="ask k4-ask"><div class="ask-top"><span class="ask-tag">${ic('msg', 'sm')}${active ? L4('รอคำตอบจากคุณ', 'Needs your answer') : L4('ตอบแล้ว', 'Answered')}</span><span class="ask-hint">${L4('เลือก 1 ข้อ', 'Pick one')}</span></div><div class="ask-q">${esc(a.q || '')}</div><div class="ask-o" role="radiogroup">${(a.opts || []).map(o => { const [t, d, rec] = askOpt(o); return `<button type="button" role="radio" aria-checked="false" data-askpick="${esc(t)}" ${dis}><i></i><span class="ask-ot"><b>${esc(t)}${rec ? `<em>${L4('แนะนำ', 'Recommended')}</em>` : ''}</b>${d ? `<small>${esc(d)}</small>` : ''}</span></button>`; }).join('')}</div><div class="ask-f"><button type="button" class="ask-l" data-ask="Skip this question and use your best judgment." ${dis}>${L4('ข้าม', 'Skip')}</button><button type="button" class="ask-l" data-askown ${dis}>${L4('พิมพ์เอง', 'Type my own')}</button><button type="button" class="ask-send" data-asksend disabled>${L4('ส่งคำตอบ', 'Send answer')}</button></div></div>`).join('')}</div>`;
 }
 // การ์ดคำถาม: เลือกตัวเลือกก่อนแล้วกด Send answer · Skip ส่งทันที · Type my own ย้ายไปช่องพิมพ์ · คืนข้อความที่จะส่ง หรือ null
 function askAnswer(e) {
@@ -346,6 +346,10 @@ function segHTML(m, text) {
 function paintStreaming(el, m) {
   const body = hideMarks(typeof stripTools === 'function' ? fenceBare(stripTools(m.content)) : m.content, true); // โหมด Code: ซ่อนบรรทัดคำสั่ง READ/GREP/RUN ระหว่างพิมพ์ด้วย
   if (typeof bgLive === 'function') { bgLive(el, m); memLive(el, m); }
+  if (typeof wkPaint === 'function' && wkPaint(el, m, body)) { // เส้นเวลาของขั้นตอน (steps.js)
+    if (m.todos?.length && typeof todoHTML === 'function' && el.closest('#cmsgs')) { const td = el.querySelector(':scope > .todos'), h = todoHTML(m); if (td) td.outerHTML = h; else el.querySelector(':scope > .b').insertAdjacentHTML('beforebegin', h); }
+    return;
+  }
   if (hasSegs(m)) { // คิดหลายรอบ: วาดใหม่ทั้งชุด แต่คงกล่องที่ผู้ใช้เปิดไว้ และตำแหน่งเลื่อนในกล่อง (เดิมหุบเองทุกครั้งที่มีข้อความใหม่)
     const b0 = el.querySelector('.b'), was = [...b0.querySelectorAll('.think')].map(d => ({ open: d.open, top: d.querySelector('.think-b')?.scrollTop || 0 }));
     el.querySelector(':scope > .think')?.remove(); b0.innerHTML = segHTML(m, body);
@@ -374,9 +378,10 @@ function paintStreaming(el, m) {
 }
 // นับเวลาคิด: จากความคิดคำแรก ถึงคำตอบคำแรก
 function onStreamEvent(m, d) {
+  if (d.step) wkStep(m, d.step);
   if (d.th) { m.thinking = (m.thinking || '') + d.th; m.t0 ||= Date.now(); }
   if (d.cut) m.content = m.content.slice(0, -d.cut); // โมเดลพิมพ์คำเดิมวน: เซิร์ฟเวอร์ตัดท้ายคำตอบออกแล้วให้ตอบใหม่
-  if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; if (m.thinking) m.thinking += '\u0001'.repeat(d.t.split(SEG_MARK).length - 1); } // รอบคิดใหม่: เซิร์ฟเวอร์คั่นใน thinking ที่บันทึก แต่สตรีมส่งมาแค่ตัวคั่นในข้อความ
+  if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; if (m.thinking || m.work) m.thinking = (m.thinking || '') + '\u0001'.repeat(d.t.split(SEG_MARK).length - 1); } // รอบคิดใหม่: เซิร์ฟเวอร์คั่นใน thinking ที่บันทึก แต่สตรีมส่งมาแค่ตัวคั่นในข้อความ
 }
 // คัดลอก: มี html = วางใน Word/Docs ได้หน้าตาเดิม ส่วนแอปแชตได้ข้อความล้วน · clipboard API ใช้ไม่ได้ (เบราว์เซอร์เก่า/ในแอป) ใช้ textarea แทน
 async function copy(text, btn, html) {
