@@ -236,7 +236,8 @@ export class SearchIndex {
     const alts = new Map(T.map(t => [t.w, t.alt || []])), given = new Map(terms.map(t => [t.w, t.alt || []])), said = w => { const a = alts.get(w) || [], g = given.get(w) || []; return w[0] === '=' ? a.slice(0, 3) : /^[a-z]{4,}$/.test(w) ? [...new Set([...(g.length ? g : [w]), ...a])].slice(0, 2) : [w]; }; // ชื่อกับเลขรุ่นที่ติดกันต้องเป็นคำที่หน้าเว็บเขียนจริง ไม่ใช่แกนคำหรือชื่อกลุ่ม
     const tags = [], or = (...x) => `tag : (${x.map(quote).join(' OR ')})`;
     if (sites.length) tags.push(or(...sites.map(siteTag))); if (kinds.length) tags.push(or(...kinds.map(x => 'k' + x)));
-    const run = (list, extra, lim, step) => {
+    const done = new Set(), run = (list, extra, lim, step) => {
+      const key = list.map(t => t.w).sort().join(' ') + '|' + extra; if (done.has(key)) return; done.add(key);
       const every = l => `{title slug body} : (${l.map(term).join(' AND ')})`, only = l => [every(l), ...tags, ...(extra ? [extra] : [])].join(' AND '), m = only(list), cov = list.reduce((a, t) => a + t.v, 0) / total;
       // bm25 นับทุกคำในคำสั่งใหม่ทั้งคลังทุกครั้ง คำที่พบบ่อยจึงแพงที่สุดแต่แทบไม่มีผลต่ออันดับ: หาหน้าที่มีครบทุกคำก่อน (ถูก) แล้วจัดอันดับด้วยคำที่พบน้อยเท่านั้น (อย่างน้อย 2 คำ)
       const few = list.filter(t => t.df <= Math.max(2000, N * .02)), by = few.length > 1 ? few : [...list].sort((a, b) => a.df - b.df).slice(0, 2), S = 'SELECT rowid id, bm25(fx, 9, 4, 1, 0) s FROM fx WHERE fx MATCH ?', IN = 'AND +rowid IN (SELECT value FROM json_each(?))', ids = l => JSON.stringify(l.map(r => r.id));
@@ -249,7 +250,9 @@ export class SearchIndex {
     if (days) { run(have, near(Math.min(days, 45)), 30, 'new'); if (hits.size < 6 && have.length > 1) run(have.slice(0, -1), near(Math.min(days, 45)), 20, 'new'); }
     run(have, '', k, 'all');
     // คำถามยาว: คนกับ AI เขียนเรื่องหลักไว้ก่อน จึงหาหน้าที่มี 2-4 คำแรกที่เป็นชื่อเรื่อง · มีเลขรุ่นต้องเจอชื่อกับเลขติดกัน (Windows 12)
+    // และถ้ามีคำที่พบน้อยมาก (ชื่อฟังก์ชัน รหัสข้อผิดพลาด) หาหน้าที่มีคำนั้น คู่กับคำที่พบน้อยรองลงมา และคำนั้นคำเดียว: คำพวกนี้มักอยู่ท้ายคำถาม แต่ชี้หน้าที่ใช่ได้แม่นที่สุด
     if (T.length > 5) {
+      const rare = have.filter(t => !t.ask && !/^v?\d+$/.test(t.w)); if (rare[0]?.df <= Math.max(20, N * .0005)) for (const n of [3, 2, 1]) run(rare.slice(0, n), '', n > 1 ? 20 : 12, 'rare');
       const lead = T.filter(t => t.df > 0 && !t.ask && !/^v?\d+$/.test(t.w)); for (const n of [4, 3, 2]) if (lead.length >= n) run(lead.slice(0, n), '', 25, 'lead');
       for (const [a, b] of model.slice(0, 2)) { const more = lead.filter(t => t.w !== a).slice(0, 1), x = `{title slug body} : (${said(a).map(s => quote(s + ' ' + b)).join(' OR ')})`, A = T.find(t => t.w === a && t.df > 0); if (A) for (const l of more.length ? [[A, ...more], [A]] : [[A]]) run(l, x, 25, 'model'); }
     }

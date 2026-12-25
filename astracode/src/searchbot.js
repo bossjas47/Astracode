@@ -5,7 +5,7 @@ import { BOT_UA, bareHost, jumpOf, cleanUrl, factsOf, hash53, hostOf, indexText,
 import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
-const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms));
+const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms)), full = e => !!e?.overloaded || /overloaded/i.test(String(e?.message));
 // ms = ผู้เรียกรอได้นานเท่าไร: เกินแล้วคลังข้ามงานนี้ (ได้ null) ไม่ให้งานที่ไม่มีใครรอมาขวางคิว
 export const indexCall = env => async (path, body, ms = 0) => {
   const ns = env.SEARCHIDX; if (!ns) return null; const b = JSON.stringify({ ...body, ...(ms && { by: Date.now() + ms }) }), ask = () => ns.get(ns.idFromName('main'), { locationHint: 'apac' }).fetch('https://index/' + path, { method: 'POST', body: b });
@@ -236,9 +236,9 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
     await call('seed', { soft: true, hosts: [{ name: to.hostname, kind: job.kind, w: job.w, cap: job.cap, js: /^(docs?|documentation|manual|guides?|learn|reference|help|support|developers?|api|blog|wiki|kb)$/i.test(seg) ? { only: `^/${seg}($|/)` } : { only: `^/($|(docs?|documentation|manual|guides?|learn|reference|tutorials?|api|blog|changelog|help)($|/)${seg ? `|${seg.replace(/[^\w-]/g, '.')}($|/)` : ''})` } }] });
   };
   out.more = async h => (await call('next', { h }))?.urls; // หน้าที่เพิ่งเข้าคิวในรอบนี้ เก็บต่อได้เลย
-  out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p); }).catch(e => console.log('search save', e.message)));
-  const list = got.hosts.slice();
-  await Promise.all(Array.from({ length: lanes }, async () => { while (list.length && Date.now() < until - 5000) { const job = list.shift(); try { await visit(job, { until, plan, out, gap }); } catch (e) { out.done.push({ id: job.id, js: job.js, fail: job.fail + 1, why: 'bug ' + String(e.message).slice(0, 60), due: Date.now() + HOUR }); } } }));
+  out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p).catch(async e => { if (!full(e)) throw e; await sleep(gap * 4); return call('save', p); }); }).catch(e => console.log('search save', e.message))); // คลังไม่ว่าง: รอแล้วบันทึกซ้ำ ไม่ทิ้งหน้าที่อ่านมาแล้ว
+  const list = got.hosts.slice(); // ours = คลังของเราไม่ว่าง ไม่ใช่ความผิดของเว็บ: กลับมาใหม่ใน 5 นาที
+  await Promise.all(Array.from({ length: lanes }, async () => { while (list.length && Date.now() < until - 5000) { const job = list.shift(); try { await visit(job, { until, plan, out, gap }); } catch (e) { const ours = full(e); out.done.push({ id: job.id, js: job.js, fail: job.fail + (ours ? 0 : 1), why: ours ? '' : 'bug ' + String(e.message).slice(0, 60), due: Date.now() + (ours ? 3e5 : HOUR) }); } } }));
   for (const job of list) out.done.push({ id: job.id, js: job.js, fail: job.fail, due: 0 }); // ยังไม่ถึงคิว: คืนงาน
   await out.flush(); if (links.length) await call('links', { list: links }).catch(e => console.log('search links', e.message)); return { hosts: got.hosts.length - list.length, docs };
 }

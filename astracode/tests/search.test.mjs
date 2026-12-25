@@ -66,14 +66,25 @@ test('passages: the part that answers comes out, not the top of the page', () =>
   const x = W.passages(text, Q, { max: 300 }); assert.match(x.text, /1,000 บาท/); assert.ok(x.best > .8); assert.ok(W.passages(long('เรื่องอื่น'), Q).best < .2);
 });
 
+test('collector: when our own index is busy the pages already read are saved on a second try, and the site is not blamed', async () => {
+  const x = await makeIndex(), w = fakeWeb({ 'https://a.th/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /'], 'https://a.th/': page('หน้าแรก', `<p>${long('เนื้อหาหน้าแรกของเว็บนี้ยาวพอให้เก็บ')}</p><a href="/one">หน้าที่หนึ่ง</a>`), 'https://a.th/one': page('หน้าที่หนึ่ง', `<p>${long('เนื้อหาหน้าที่หนึ่งยาวพอให้เก็บไว้ในคลัง')}</p>`) });
+  const busy = () => Object.assign(new Error('Durable Object is overloaded. Requests queued for too long.'), { overloaded: true }), run = call => quiet(() => crawlTick(x.env, { ms: 9000, lanes: 1, gap: 5, seed: false, call })), row = () => x.db.prepare("SELECT n,fail,why,due FROM host WHERE name='a.th'").get();
+  try {
+    await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th', cap: 50 }] }); await run(async (p, b) => { if (p === 'plan') throw busy(); return x.call(p, b); });
+    assert.deepEqual([row().fail, row().why], [0, '']); assert.ok(row().due < Date.now() + 6e5, 'back within minutes');
+    x.db.exec('UPDATE host SET due=0, lease=0'); let no = 0; await run(async (p, b) => { if (p === 'save' && no++ % 2 === 0) throw busy(); return x.call(p, b); }); assert.ok(no >= 2); assert.ok((await x.call('stats', {})).docs >= 1, 'saved on the second try');
+  } finally { w.end(); }
+});
+
 test('index under load: a lookup nobody waits for is skipped, one collector sends the new site list, rare words decide the order', async () => {
   const x = await makeIndex(), call = indexCall(x.env), row = (host, i, title, text, at = 0) => { const url = `https://${host}/${i}`; return { host, ...docRow(url, { title, text, at, th: true, kind: 'th', host, now: Date.now() }) }; };
   assert.equal((await call('stats', {}, 1000)).hosts, 0); assert.equal(await call('stats', {}, -5), null, 'the asker has given up: nothing is done');
   const first = await call('lease', { n: 5, ver: 'v2' }), second = await call('lease', { n: 5, ver: 'v2' }); assert.deepEqual([first.seed, first.hosts.length, second.seed], [false, 0, true], 'only the first one is asked to send the list');
   await call('seed', { hosts: [{ name: 'a.th', cap: 5000 }, { name: 'b.th', cap: 5000 }], ver: 'v2' }); assert.deepEqual([(await call('lease', { n: 5, ver: 'v2' })).seed, (await call('lease', { n: 5, ver: 'v3' })).seed], [true, true]);
-  const docs = []; for (let i = 0; i < 2300; i++) docs.push(row(i % 6 ? 'a.th' : 'b.th', i, `ราคามือถือ รุ่นที่ ${i}`, i % 460 ? 'มือถือราคาดี' : 'มือถือราคาดี zephyrium zephyrium'));
+  const docs = []; for (let i = 0; i < 2300; i++) docs.push(row(i % 6 ? 'a.th' : 'b.th', i, `ราคามือถือ รุ่นที่ ${i}`, i % 460 ? 'มือถือราคาดี router submit cache' : 'มือถือราคาดี zephyrium zephyrium'));
   for (let i = 0; i < docs.length; i += 600) await call('bulk', { docs: docs.slice(i, i + 600) });
   const r = (await ask(call, 'ราคา มือถือ zephyrium')).hits; assert.deepEqual(r.slice(0, 5).map(h => /zephyrium/.test(h.lead)), [true, true, true, true, true]); assert.ok(r.slice(0, 5).every(h => h.cov === 1 && h.s > 0));
+  const far = (await ask(call, 'ราคา มือถือ รุ่น router submit cache zephyrium', { k: 5 })).hits; assert.ok(far.some(h => /zephyrium/.test(h.lead)), 'the one rare word at the end of a long question still finds its pages');
   const only = (await ask(call, 'ราคา มือถือ', { sites: ['b.th'] })).hits; assert.equal(only.length, 40); assert.ok(only.every(h => h.host === 'b.th'), 'more than 300 pages match: the site filter still holds');
 });
 
