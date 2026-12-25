@@ -2,6 +2,7 @@
 // เปิดในหน้าเดียวกับแชต (chat.js: switchMode) · วาดลงฝั่งขวา #cmain ข้างแถบข้าง
 if (typeof UI1 === 'undefined') window.UI1 = false; // แท็บที่เปิดค้างไว้ตั้งแต่ก่อนมีหน้าตา V1 ยังใช้ app.js ตัวเก่า: วาดแบบเดิมต่อจนกว่าจะโหลดหน้าใหม่
 function codeDispatch() { return qs().get('p') ? codeView(qs().get('p')) : codeHome(); }
+let kdJs = null; const kdLoad = () => window.KD ? Promise.resolve() : (kdJs ||= loadJs('/designkit.js').then(() => loadJs('/design.js')).catch(() => { kdJs = null; })); // Kyber Design: โหลดไม่ได้ก็ใช้โปรเจกต์ต่อได้
 const codeHost = () => $('#cmain') || app;
 const needCM = () => (window.CM ? Promise.resolve() : (window.cmJs ||= loadJs('/cm.js').catch(x => { window.cmJs = null; throw x; }))).then(() => { if (!wrap) { wrap = new CM.Compartment(); ghostC = new CM.Compartment(); } }); // ตัวแก้โค้ด (ใหญ่) โหลดเมื่อเปิดโปรเจกต์ครั้งแรก
 const IDE = {
@@ -12,6 +13,7 @@ const IDE = {
 };
 const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]\n[\s\S]*?(?=\n\n\[\[file:|$)/;
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
+const KD_RE = /\n\n\[Kyber Design\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|\n\n!\[รูปที่แนบ|\n\n\[แนบรูป|$)/g; // รายละเอียดจุดที่วงบนหน้าตัวอย่าง (AI อ่าน ผู้ใช้ไม่ต้องเห็น)
 // ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย
 const EN_NOTE = '\n\n[Write your reply in English.]';
 const askedInEnglish = msgs => { const t = String((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^(?:ตรวจผลลัพธ์อัตโนมัติ|\[ผลงานเบื้องหลัง\])/.test(x.content || '')).at(-1)?.content || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
@@ -214,7 +216,7 @@ function leaveIDE() {
   if (IDE.node) for (const j of IDE.node.jobs.values()) j({ code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว', files: [] });
   IDE.node?.f.remove(); IDE.node = null; IDE.termBusy = false; IDE.round = 99;
   if (IDE.worker) { IDE.worker.terminate(); IDE.worker = null; }
-  document.querySelector('.tmenu')?.remove(); document.querySelector('.sheet-bg')?.remove();
+  document.querySelector('.tmenu')?.remove(); document.querySelector('.sheet-bg')?.remove(); window.KD?.reset();
   IDE.pid = null;
 }
 function codeRoute() {
@@ -373,7 +375,7 @@ function stateFor(path) {
 }
 // รูปในโปรเจกต์ = ไฟล์ข้อความที่เนื้อหาเป็น data URL (ย่อด้วยเบราว์เซอร์ก่อนเก็บ ไม่เกิน ~420KB) · ไม่ sync ขึ้น GitHub
 const IMG_RE = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i, isImg = p => IMG_RE.test(p), isDataImg = t => typeof t === 'string' && t.startsWith('data:image/');
-const content = p => isImg(p) ? IDE.files.get(p) ?? '' : (p === IDE.active ? IDE.view.state : IDE.states.get(p))?.doc.toString() ?? IDE.files.get(p) ?? '';
+const content = p => IDE.over?.has(p) ? IDE.over.get(p) : isImg(p) ? IDE.files.get(p) ?? '' : (p === IDE.active ? IDE.view.state : IDE.states.get(p))?.doc.toString() ?? IDE.files.get(p) ?? '';
 const readDataUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('อ่านรูปไม่ได้')); r.readAsDataURL(f); });
 // ย่อรูป (ด้านยาวสุด 1024px) เป็น JPEG ให้ไม่เกิน limit ตัวอักษรของ data URL · รับ data URL หรือ Blob
 function shrinkImage(src, { max = 1024, limit = 420000 } = {}) {
@@ -399,7 +401,7 @@ async function imageFile(f) {
   if (d.length <= 420000) return { path: 'images/' + base, content: d };
   const r = await shrinkImage(d); return { path: 'images/' + base.replace(/\.\w+$/, '') + '.jpg', content: r.data };
 }
-const has = p => IDE.files.has(p);
+const has = p => IDE.over ? IDE.over.has(p) : IDE.files.has(p);
 
 function markDirty(path) {
   IDE.dirty.add(path); setStatus('ยังไม่บันทึก');
@@ -693,7 +695,7 @@ async function exportZip() {
 const STORAGE_SHIM = `<script>try{localStorage.getItem('_')}catch(e){for(const n of['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{configurable:true,value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(k)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}}<\/script>`;
 // ฉาก 3D: ภาพใน canvas ถูกล้างทันทีที่ขึ้นจอ ถ่ายทีหลังได้ภาพว่าง AI จึงไล่แก้ฉากที่ไม่ได้พัง · KEEP_GL ให้ WebGL เก็บภาพไว้ (ใส่เฉพาะรอบที่รันเพื่อจับภาพ เพราะเครื่องช้าลงนิดหน่อย) · ส่วน CAPTURE อ่าน canvas ในเฟรมเดียวกับที่หน้าเพิ่งวาดเสร็จ (rAF ของเราต่อคิวหลังของหน้า) เผื่อฉากที่ไม่ใช่ WebGL
 const KEEP_GL = `<script>{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){return g.call(this,t,/webgl/.test(t)?{...o,preserveDrawingBuffer:true}:o)}}<\/script>`;
-const CAPTURE = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t,msg:a.map(x=>{try{return typeof x==='string'?x:JSON.stringify(x)}catch{return String(x)}}).join(' ')},'*');for(const k of ['log','info','warn','error'])console[k]=(...a)=>s(k,a);addEventListener('error',e=>s('error',[e.message+(e.lineno?' (บรรทัด '+e.lineno+')':'')]));addEventListener('unhandledrejection',e=>s('error',[String(e.reason)]));addEventListener('load',()=>parent.postMessage({loaded:1},'*'));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;htmlToImage.toJpeg(b,{quality:.8,pixelRatio:Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg}).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
+const CAPTURE = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t,msg:a.map(x=>{try{return typeof x==='string'?x:JSON.stringify(x)}catch{return String(x)}}).join(' ')},'*');for(const k of ['log','info','warn','error'])console[k]=(...a)=>s(k,a);addEventListener('error',e=>s('error',[e.message+(e.lineno?' (บรรทัด '+e.lineno+')':'')]));addEventListener('unhandledrejection',e=>s('error',[String(e.reason)]));addEventListener('load',()=>parent.postMessage({loaded:1},'*'));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const O=e.data;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;htmlToImage.toJpeg(b,{quality:.8,pixelRatio:O.ratio||Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),O.tall||2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg}).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
 function log(type, msg) {
   IDE.logs.push({ type, msg }); if (IDE.logs.length > 500) IDE.logs.shift();
   if (type === 'error' && IDE.probCon.length < 30) { IDE.probCon.push({ path: '', line: 0, msg: String(msg).slice(0, 300), src: 'console' }); drawProblems(); }
@@ -723,9 +725,9 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     if (/\.m?js$/i.test(fp)) imports['@proj/' + fp] = 'data:text/javascript;base64,' + toB64(rewriteMod(content(fp), dirOf(fp)));
   }
   const importMap = Object.keys(imports).length ? `<script type="importmap">${JSON.stringify({ imports })}<\/script>` : '';
-  const deferred = [];
+  const deferred = [], kd = !forExport && !!htmlPath && window.KDK; if (kd) html = kd.mark(html); // เลขกำกับแท็ก: จุดที่วงบนหน้าตัวอย่างย้อนกลับมาหาบรรทัดในไฟล์ได้
   const dir = dirOf(htmlPath);
-  html = html.replace(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi, (m, href) => { const fp = resolveFrom(dir, href); return fp && has(fp) && /stylesheet/i.test(m) ? `<style>\n${content(fp)}\n</style>` : m; })
+  html = html.replace(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi, (m, href) => { const fp = resolveFrom(dir, href); return fp && has(fp) && /stylesheet/i.test(m) ? `<style${kd ? ` data-kdf="${esc(fp)}"` : ''}>\n${content(fp)}\n</style>` : m; })
     .replace(/<img\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>/gi, (m, a, src, b) => { const fp = resolveFrom(dir, src); return fp && has(fp) && /\.svg$/i.test(fp) ? `<img${a}src="data:image/svg+xml;base64,${toB64(content(fp))}"${b}>` : fp && isImg(fp) && isDataImg(IDE.files.get(fp)) ? `<img${a}src="${IDE.files.get(fp)}"${b}>` : m; })
     .replace(/<script\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (m, a, src, b) => {
       const fp = resolveFrom(dir, src);
@@ -739,7 +741,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     .replace(/<script\b([^>]*\btype\s*=\s*["']module["'][^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, body) => /src=/.test(attrs) ? m : `<script${attrs}>${rewriteMod(body, dir).replace(/<\/script/gi, '<\\/script')}</script>`);
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
   html = html.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const fp = resolveFrom(dir, ref); return fp && isDataBin(IDE.files.get(fp)) ? `url(${q}${IDE.files.get(fp)}${q})` : m; }); // รูป / ฟอนต์ใน CSS
-  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE) + importMap;
+  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() : '')) + importMap;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + headAdd) : headAdd + html;
 }
 async function run(forShot) { // forShot === true: รันเพื่อจับภาพให้ AI ตรวจ (ปุ่ม Run ส่ง event มา ไม่นับ)
@@ -758,13 +760,14 @@ async function run(forShot) { // forShot === true: รันเพื่อจ�
   let html = buildHtml(...target); if (forShot === true) html = html.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL);
   if (window.DEMO) f.srcdoc = html; // หน้าเดโมไม่มี /preview.html
   else { f.src = '/preview.html'; f.dataset.html = '1'; IDE.pending = html; }
-  IDE.frame = f; IDE.loading = true; box.append(f);
+  IDE.frame = f; IDE.loading = true; box.append(f); window.KD?.ran(target[0]); fitOut();
   log('info', `▶ รัน ${target[0] || target[1]}`);
 }
 addEventListener('message', e => {
   if (!IDE.frame || e.source !== IDE.frame.contentWindow) return;
   if (e.data?.ready && IDE.pending) { IDE.frame.contentWindow.postMessage({ html: IDE.pending }, '*'); IDE.pending = null; }
   if (e.data?.loaded) IDE.loading = false;
+  if (e.data?.kd) window.KD?.hear(e.data.kd);
   if ('shotResult' in (e.data || {})) { IDE.shotWait?.(e.data); IDE.shotWait = null; }
   if (e.data?.log) { log(e.data.log === 'error' ? 'error' : e.data.log === 'warn' ? 'warn' : 'log', e.data.msg); if (e.data.log === 'error') badge(); }
 });
@@ -824,7 +827,7 @@ function fitOut() {
   if (!d || !st.clientWidth) { f.style.cssText = ''; return; }
   const [w, h] = v.rot && v.dev !== 'desktop' ? [d[2], d[1]] : [d[1], d[2]], s = Math.min(1, (st.clientWidth - 32) / w, (st.clientHeight - 32) / h);
   f.style.cssText = `width:${w}px;height:${h}px;left:${Math.round((st.clientWidth - w * s) / 2)}px;top:${Math.round((st.clientHeight - h * s) / 2)}px;transform:scale(${s})`;
-  $('#dvzoom').textContent = Math.round(s * 100) + '%';
+  $('#dvzoom').textContent = Math.round(s * 100) + '%'; window.KD?.fit();
 }
 function runTab(t, open = true) { // จอกว้าง: Preview อยู่แผงขวา ไม่ใช่แท็บในแผงล่าง
   const wide = !isPhone();
@@ -1269,11 +1272,11 @@ function cloudMsgHTML(m) {
     <div class="b">${m.content ? md(m.content) : ''}</div>${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
     ${m.streaming ? '' : `<div class="acts"><span class="muted">${esc(m.model || '')} · คลาวด์${m.changed?.length ? ` · แก้ ${m.changed.length} ไฟล์: ${m.changed.slice(0, 6).map(esc).join(', ')} (ย้อนได้ที่ ประวัติโปรเจกต์)` : ''}</span></div>`}</div>`;
 }
-async function cloudSend(job) {
-  const t = $('#ct'), text = job ? job.prompt : t.value.trim(); if (!text) return;
+async function cloudSend(job, own) {
+  const t = $('#ct'), text = job ? job.prompt : own || t.value.trim(); if (!text) return;
   const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
-    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: +$('#cmodel')?.value || 0, effort: $('#ceffort')?.value || null } }); t.value = ''; }
+    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: +$('#cmodel')?.value || 0, effort: $('#ceffort')?.value || null } }); if (!own) t.value = ''; }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
   IDE.msgs.push({ role: 'user', content: text }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
@@ -1459,13 +1462,13 @@ function problemOf(path, next, cur) {
 }
 // โมเดลบางตัวส่งโค้ดทั้งไฟล์โดยไม่ใส่ path= : ถ้าเป็นบล็อกเดียว ภาษาตรงกับไฟล์ที่เปิดอยู่ และยาวพอ (≥60% ของไฟล์เดิม) ให้เสนอเป็นการ์ด "ใช้กับไฟล์นี้" (ไม่ใช้อัตโนมัติ)
 const LANG_EXT = { javascript: 'js', js: 'js', jsx: 'js', typescript: 'ts', ts: 'ts', tsx: 'ts', python: 'py', py: 'py', html: 'html', htm: 'html', css: 'css', json: 'json', markdown: 'md', md: 'md', yaml: 'yml', yml: 'yml', xml: 'xml', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp', go: 'go', rust: 'rs', rs: 'rs', php: 'php', ruby: 'rb', rb: 'rb' };
-const looseCode = text => [...String(text || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)].filter(m => { const info = m[1].trim(); return info && !/\bpath=/.test(info) && !NOT_FILE_LANG.test(info.split(/\s+/)[0]) && !/^(?:ask|mermaid|math|remember *\d*)$/i.test(info); });
+const looseCode = text => [...String(text || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)].filter(m => { const info = m[1].trim(); return info && !/\b(?:path|version)=/.test(info) && !NOT_FILE_LANG.test(info.split(/\s+/)[0]) && !/^(?:ask|mermaid|math|remember *\d*)$/i.test(info); });
 function changesOf(text, getFile = p => has(p) ? content(p) : null, active = null) {
   const map = new Map();
   text = String(text || '');
   let last = 0;
   for (const m of text.matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)) {
-    const info = m[1].trim(), before = text.slice(last, m.index); last = m.index + m[0].length;
+    const info = m[1].trim(), before = text.slice(last, m.index); last = m.index + m[0].length; if (/\bversion=\d/.test(info)) continue; // แบบให้เลือกของ Kyber Design ไม่ใช่ไฟล์
     let path = info.match(/\bpath=([^\s`]+)/)?.[1];
     if (!path) {
       const [lang, ...rest] = info.split(/\s+/);
@@ -1820,16 +1823,17 @@ async function autoPush() {
   if (IDE.pid === pid) drawAI();
 }
 function aiMsgHTML(m, i) {
-  if (m.push) return pushHTML(m);
+  if (m.push) return pushHTML(m); if (window.KD?.isCheck(m)) return KD.card(m);
   if (m.cloud) return cloudMsgHTML(m);
   if (m.role === 'user' && m.content.startsWith(BG_RES)) return bgReport(m.content);
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้หลังโหลดใหม่)
-    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
+    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(KD_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
   }
   const ask = parseAsk(m.content, m.streaming);
   let cleanBody = hideMarks(vidStrip(fenceBare(stripTools(ask.text))), m.streaming);
+  cleanBody = cleanBody.replace(/```[^\n`]*\bversion=(\d)[^\n]*\n(?:\s*<!--\s*(.*?)\s*-->)?[\s\S]*?(?:```\n?|$)/g, (x, n, t) => `\n**${L4('แบบ ' + n, 'Version ' + n)}**${t ? ' · ' + t : ''}\n`);
   if (!m.streaming) cleanBody = cleanBody.replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?```\n?/g, '').replace(/\n{3,}/g, '\n\n').trim(); // แบบ Claude Code: โค้ดที่แก้ไฟล์ดูได้จากการ์ดไฟล์ / แท็บ Code ไม่ต้องยาวในแชต
   m._code = true; const W = wkOn(m), mcpH = W ? '' : toolSteps(m);
   return `<div class="msg ai">${W || hasSegs(m) ? '' : thinkHTML(m)}${todoHTML(m)}${mcpH}${m.streaming ? '' : stepsBar(m, i)}<div class="b">${W ? wkBody(m, cleanBody) + (cleanBody.replace(/\u2063/g, '').trim() || m.streaming || ask.asks.length || wkOf(m)?.length ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, cleanBody) : cleanBody ? md(cleanBody) : m.thinking || ask.asks.length ? '' : emptyHTML(m)}${vidCards(ask.text)}</div>${bgChips(m.content)}${memNotes(m)}${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}${m.streaming ? '' : askHTML(ask.asks, i === IDE.msgs.length - 1 && !IDE.busy) + changeCards(m, i) + aiSumHTML(m, i) + runCard(m, i)
@@ -1874,7 +1878,7 @@ async function applyMissed(fromId) {
 async function reloadMsgs() {
   const g = IDE.gen, mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)), list = await api('/chats/' + IDE.chatId).catch(() => null);
   if (!Array.isArray(list) || IDE.busy || IDE.gen !== g) return false;
-  if ((list.at(-1)?.id || 0) <= mine && list.length <= IDE.msgs.filter(m => !m.push).length) return false; // ไม่มีอะไรใหม่: ไม่วาดใหม่ (การ์ด push ที่มีเฉพาะในหน้านี้ยังอยู่)
+  if ((list.at(-1)?.id || 0) <= mine && list.length <= IDE.msgs.filter(m => m.role !== 'note').length) return false; // ไม่มีอะไรใหม่: ไม่วาดใหม่ (การ์ด push ที่มีเฉพาะในหน้านี้ยังอยู่)
   IDE.msgs = list; drawAI(); ctxMeter(); await applyMissed(mine);
   if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); // AI ยังทำงานอยู่ที่เซิร์ฟเวอร์: ต่อสตรีม
   return true;
@@ -1924,23 +1928,25 @@ function cqNext() { // งานเสร็จ: ส่งข้อความ�
   const q = IDE.queue.shift(); drawQueue(); IDE.att = q.att; drawAtt(); ct.value = q.text; const g = IDE.gen; IDE.qt = setTimeout(() => { IDE.qt = 0; if (!IDE.busy && IDE.gen === g) codeSend(); }, 400);
 }
 function takeAtt() { const a = IDE.att || { images: [], files: [] }; IDE.att = { images: [], files: [] }; drawAtt(); return a; }
-async function codeSend(auto) {
-  mwSeen();
+async function codeSend(auto) { // auto.own = ข้อความของผู้ใช้ที่ส่งจากปุ่มของ Kyber Design (ไม่แตะข้อความที่พิมพ์ค้างในช่อง)
+  mwSeen(); const own = auto?.own ? auto : null; if (own) auto = null;
   if (IDE.busy && IDE.cloudJob) return api(`/cloud-agent/${IDE.cloudJob}/stop`, { method: 'POST' }).then(() => toast('สั่งหยุดแล้ว ไฟล์ที่ทำถึงตรงนั้นจะเข้าโปรเจกต์')).catch(() => {});
-  if (IDE.cloud && !auto && !IDE.busy) return cloudSend();
+  if (!own && !auto && !IDE.busy && window.KD?.marked()) { const c = $('#ct'), x = c.value.trim(); c.value = ''; c.oninput?.(); return KD.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต
+  if (IDE.cloud && !auto && !IDE.busy) return cloudSend(null, own && own.text + own.block);
   if (IDE.busy && !auto) { // กำลังทำงาน: มีข้อความ/รูปที่พิมพ์แทรก = เข้าคิว ส่งต่อให้เองเมื่องานนี้เสร็จ · ช่องว่าง = กดหยุด
-    const ct = $('#ct'), txt = ct.value.trim();
+    const ct = $('#ct'), txt = own ? own.text + own.block : ct.value.trim();
+    if (own) { (IDE.queue ||= []).push({ text: txt, att: { images: own.images || [], files: [] } }); drawQueue(); return toast('เข้าคิวแล้ว · จะส่งต่อให้เองเมื่อ AI ทำงานนี้เสร็จ', 'ok'); }
     if (txt || IDE.att?.images.length || IDE.att?.files.length) { (IDE.queue ||= []).push({ text: txt, att: takeAtt() }); ct.value = ''; ct.oninput?.(); drawQueue(); toast('เข้าคิวแล้ว · จะส่งต่อให้เองเมื่อ AI ทำงานนี้เสร็จ', 'ok'); return; }
     return codeStop();
   }
   if (IDE.busy) return auto ? undefined : codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
-  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
+  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : own ? own.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
-  const t0 = auto ? '' : t.value.trim(), g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
-  const att = !auto && !resume ? takeAtt() : { images: [], files: [] }; // รูป/ไฟล์ที่แนบในข้อความนี้ (ไม่เข้าโปรเจกต์)
+  const t0 = auto ? '' : own ? own.text + own.block : t.value.trim(), g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
+  const att = own ? { images: own.images || [], files: [] } : !auto && !resume ? takeAtt() : { images: [], files: [] }; if (!auto && !resume) window.KD?.begin(!own && att.images.length > 0); // รูป/ไฟล์ที่แนบในข้อความนี้ (ไม่เข้าโปรเจกต์)
   const files = att.files;
   const tree = resume ? '' : [...IDE.files.keys()].join('\n').slice(0, 15000) + (IDE.active && has(IDE.active) ? `\n\n[ไฟล์ที่เปิดอยู่ในตัวแก้ไข: ${IDE.active}]` : '');
   // ไฟล์ที่เปิดอยู่ (ถ้าเป็นข้อความและไม่ใหญ่เกิน) + ข้อความที่ผู้ใช้เลือกไว้: AI ไม่ต้อง READ ซ้ำ (เซิร์ฟเวอร์ตัดออกจากข้อความเก่า)
@@ -1956,12 +1962,12 @@ async function codeSend(auto) {
     for (const p of paths) { const c = content(p); if (typeof c !== 'string' || c.startsWith('data:')) continue; total += c.length; if (total > 14000) return ''; parts.push(`${p}:\n${c}`); }
     return parts.length ? `\n\n[เนื้อหาไฟล์ในโปรเจกต์]\n${parts.join('\n\n')}` : '';
   })();
-  const full = resume ? '' : `${text}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${tree}${openBlock}${smallBlock}`;
+  const full = resume ? '' : `${text}${own?.block || ''}${auto ? '' : window.KD?.lockText() || ''}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${tree}${openBlock}${smallBlock}`;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   const images = [...(auto?.images || []), ...att.images];
-  if (!auto) { t.value = ''; t.style.height = 'auto'; }
+  if (!auto && !own) { t.value = ''; t.style.height = 'auto'; }
   $('#ce').textContent = '';
-  if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto });
+  if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto, look: auto?.look });
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
   IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
@@ -2009,7 +2015,7 @@ async function codeSend(auto) {
       // เครือข่ายหลุดกลางคำตอบ (สลับแอป ปิดจอ): เซิร์ฟเวอร์ยังตอบต่อเบื้องหลัง จึงต่อสตรีมกลับมาให้เอง แทนที่จะแจ้ง network error
       if (started && IDE.chatId && (IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true;
       else if (x.busy && !resume) { held = true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
-      else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto) t.value = text; } }
+      else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto && !own) t.value = text; } }
     }
   }
   if (gone()) { cancelAnimationFrame(raf); ai.streaming = false; return; } // ออกจากโปรเจกต์ระหว่างตอบ (leaveIDE สั่งหยุดแล้ว): ไม่แตะโปรเจกต์ที่เพิ่งเปิด · เดิมพังตรงปุ่มส่งที่ไม่มีแล้ว
@@ -2049,6 +2055,7 @@ async function codeSend(auto) {
     IDE.cont = (IDE.cont ?? 0) + 1; toast(`งานยังไม่เสร็จ ทำต่อให้อัตโนมัติ (${IDE.cont}/2)`, 'ok');
     await codeSend({ text: '[ทำต่ออัตโนมัติ] คำตอบก่อนหน้าครบจำนวนรอบแล้วแต่งานยังไม่เสร็จ ทำต่อจากจุดที่ค้างไว้จนเสร็จ ไม่ต้องเริ่มใหม่หรือทำซ้ำสิ่งที่ทำไปแล้ว' });
   }
+  if (!auto) window.KD?.finish();
   if (!auto && !IDE.busy && IDE.round !== 99) await autoPush(); else if (!auto) IDE.task = null;
   if (held) bgWatch().catch(() => {}); else if (!auto || (resume && !(await window.BGW?.done()))) cqNext(); // ข้อความที่เข้าคิวไว้: ส่งต่อทันทีเมื่องานก่อนหน้าเสร็จ (BGW.done = push ไฟล์ของงานเบื้องหลังก่อน แล้วส่งคิวให้เอง)
   if (!auto) sessionsChanged(); // ชื่อ session ตั้งหลังคำตอบแรก // งานจบ (ไม่ได้กดหยุด): commit + push ขึ้น GitHub ให้เอง
@@ -2056,17 +2063,17 @@ async function codeSend(auto) {
 }
 
 // ---------- AI ดูผลลัพธ์เอง: รัน → จับภาพหน้าจอ + คอนโซล → ส่งให้ AI ตรวจ ----------
-function shot() {
+function shot(opt = {}) { // opt: ratio = ความละเอียด · tall = สูงสุดกี่ px
   return new Promise(ok => {
     if (!IDE.frame) return ok({});
     const timer = setTimeout(() => { IDE.shotWait = null; ok({ err: 'จับภาพไม่ทัน' }); }, 12000);
     IDE.shotWait = d => { clearTimeout(timer); ok({ img: d.shotResult, text: d.text, err: d.err }); };
-    IDE.frame.contentWindow.postMessage({ shot: 1 }, '*');
+    IDE.frame.contentWindow.postMessage({ ...opt, shot: 1 }, '*');
   });
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function check() {
-  if (IDE.busy) return;
+  if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
   IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
   setStatus('กำลังรันและจับภาพผลลัพธ์...');
@@ -2221,7 +2228,7 @@ const ideRing = () => ({ html: `<div class="v-sep"></div><div class="v-lbl">${es
 async function codeView(id, prompt) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   if (!prompt) try { const h = JSON.parse(sessionStorage.getItem('kHandoff') || 'null'); if (h?.id === +id) { prompt = h.prompt; sessionStorage.removeItem('kHandoff'); } } catch { /* ไม่มีงานส่งต่อ */ } // ปุ่ม "ทำต่อด้วย Agent" ในแชต
-  const g = IDE.gen, left = () => IDE.gen !== g, [d] = await Promise.all([api('/projects/' + id), needCM()]); if (left()) return; // กดเปิดโปรเจกต์อื่นระหว่างโหลด
+  const g = IDE.gen, left = () => IDE.gen !== g, [d] = await Promise.all([api('/projects/' + id), needCM(), kdLoad()]); if (left()) return; // กดเปิดโปรเจกต์อื่นระหว่างโหลด
   IDE.node?.f.remove(); IDE.node = null; // เทอร์มินัลของโปรเจกต์ก่อน
   Object.assign(IDE, { tcwd: '', tsent: null, termBusy: false, ghDefault: null, prs: {}, pid: d.id, name: d.name, instructions: d.instructions || '', gh: d.gh, files: new Map(d.files.map(f => [f.path, f.content])), states: new Map(), open: [], active: null,
     dirty: new Set(), filter: '', recent: (() => { try { return JSON.parse(localStorage.getItem('recent:' + d.id) || '[]'); } catch { return []; } })(), msgs: [], chatId: null, busy: false, logs: [], frame: null });
