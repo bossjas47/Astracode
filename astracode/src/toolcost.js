@@ -11,6 +11,7 @@ const TABLES = [
 export const ensureToolCost = env => schemaOnce(env, 'toolcost', JSON.stringify(TABLES), async () => { for (const s of TABLES) await env.DB.prepare(s).run(); });
 
 // ราคาต้นทุนตั้งต้น (บาท) แก้ได้ที่ settings: tool_cost_search / tool_cost_extract / tool_cost_container_hour
+// ค้นด้วยระบบของเราเองบันทึกเป็น 0 บาท (ref ขึ้นต้นด้วย own/) · ราคาด้านล่างใช้กับทางสำรองเท่านั้น
 // Tavily: search_depth advanced = 2 เครดิต, extract basic = 1 เครดิต ต่อ 5 URL · เครดิตละ ~$0.008 · $1 ≈ ฿34
 // Containers standard-1 (½ vCPU, 4 GiB, ดิสก์ 8 GB) ≈ $0.074/ชม. เมื่อเครื่องเปิด
 export const TOOL_COST = { search: 0.55, extract: 0.28, container_hour: 2.6 };

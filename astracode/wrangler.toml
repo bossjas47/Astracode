@@ -52,5 +52,14 @@ new_sqlite_classes = ["ChatRun"]
 tag = "v2"
 new_sqlite_classes = ["AgentBox"]
 
+# ตัวค้นเว็บของเราเอง (src/searchindex.js): คลังหน้าเว็บอยู่ใน SQLite ของ Durable Object ตัวนี้ ไม่ปนกับ D1 · ไม่มีข้อมูลลูกค้า
+[[durable_objects.bindings]]
+name = "SEARCHIDX"
+class_name = "SearchIndex"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["SearchIndex"]
+
 [triggers]
-crons = ["0 * * * *", "*/5 * * * *"]   # ทุกชั่วโมง: ต่ออายุจาก Wallet, เตือนหมดอายุ, แจ้งต้นทุน, backup ตี 3, ล้างข้อมูลเก่า
+crons = ["0 * * * *", "*/5 * * * *", "* * * * *"]   # ทุกนาที: เก็บหน้าเว็บเข้าคลังค้น (searchbot.js) · ทุกชั่วโมง: ต่ออายุจาก Wallet, เตือนหมดอายุ, แจ้งต้นทุน, backup ตี 3, ล้างข้อมูลเก่า

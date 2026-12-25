@@ -4157,7 +4157,7 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .k4-sec .k4-sub b { color: var(--porcelain); font-weight: 600; }
 .k4-sec .k4-side { margin-top: 26px; }
 .k4-note { color: var(--ash); font-size: 14px; margin: 18px 0 0; max-width: 48em; }
-.k4-tx { color: var(--ash); max-width: 46em; margin: 0; } .k4-tx + .k4-tx { margin-top: 12px; } .k4-tx b { color: var(--porcelain); font-weight: 600; }
+.k4-tx { color: var(--ash); max-width: 46em; margin: 0; } .k4-tx + .k4-tx { margin-top: 12px; } .k4-tx + .code { margin: 14px 0 0; max-width: 46em; } .k4-tx + .code pre { padding: 14px 16px 16px; } .k4-tx b { color: var(--porcelain); font-weight: 600; }
 .k4-sh { font-size: 15px; font-weight: 500; color: var(--ash); margin: 36px 0 12px; }
 /* plain list ledger · numbered variant */
 .k4-ls { list-style: none; padding: 0; margin: 0; }

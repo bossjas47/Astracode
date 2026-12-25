@@ -2,7 +2,7 @@ import { secretGate } from './dexvault.js';
 import { bindRules, notes, rulesApi } from './dexrules.js';
 import { json, limited, planOf, WALLET_MIN, schemaOnce } from './core.js';
 import { blockedText, getSetting } from './billing.js';
-import { autoModel, dexSettings, webSearch } from './ai.js';
+import { autoModel, canSearch, dexSettings, webSearch } from './ai.js';
 import { connTools } from './connectors.js';
 import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
@@ -369,7 +369,7 @@ async function draft(env, u, body, test) {
     const context = { id, text: sample, team, lead: cfg.role === 'lead', model };
     let p = await compileDex(env, u.id, cfg, context);
     if (test && id && await spentToday(env, id, u.id) >= cfg.budget) fail('budget', 429);
-    const search = p.tools.includes('web_search') && sample.trim() && env.TAVILY_KEY && await getSetting(env, 'search_enabled') !== '0';
+    const search = p.tools.includes('web_search') && sample.trim() && await canSearch(env);
     const fetchPage = p.tools.includes('web_fetch') && /^https:\/\/[^\s]+$/i.test(sample);
     const web = []; let searchDown = false;
     if (test && search) {
@@ -386,7 +386,7 @@ async function draft(env, u, body, test) {
     }
     if (web.length) p = await compileDex(env, u.id, cfg, { ...context, web });
     if (fetchPage) p.warnings.push('Test makes an outbound request to the sample URL.');
-    if (search) p.warnings.push('Web search sends up to 400 characters of the sample to Tavily during test.');
+    if (search) p.warnings.push('Web search looks up the first 400 characters of the sample on the web during test.');
     if (searchDown) p.warnings.push('Web search is out of service right now, so this test ran without it.');
     const { temperature, effort } = dexSettings(model, cfg);
     Object.assign(result, { model: String(modelId), temperature, effort, hash: p.hash, workspaceRev: p.workspaceRev, warnings: p.warnings,

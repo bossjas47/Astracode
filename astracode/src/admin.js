@@ -1,5 +1,5 @@
 import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
-import { callModel, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
+import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
@@ -50,7 +50,7 @@ export async function realProfit(DB, from, now, walletSpent, cost) {
 // วันเริ่มของช่วง N วันล่าสุด (เที่ยงคืนเวลาไทย) · ใช้เหมือนกันทั้งหน้าภาพรวมและหน้ากำไร ตัวเลขจึงตรงกัน
 export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / DAY) - days + 1) * DAY - BKK;
 // ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
-export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
+export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|SEARCHIDX|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
   plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'fast_id', 'lax_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
@@ -682,7 +682,7 @@ export async function admin(req, env, path, url, me) {
     await ensureAgentTable(env); const b = await req.json().catch(() => ({})), research = b.kind === 'research', plan = await planOf(env, me);
     if (!(plan?.price > 0)) return err('บัญชีแอดมินต้องมีแพลนเสียเงินก่อน (ให้แพลนตัวเองได้ที่แท็บผู้ใช้)');
     const m = await workerModel(env, plan); if (!m) return err('ไม่มีโมเดลในแพลนของแอดมิน');
-    if (research && !env.TAVILY_KEY) return err('ยังไม่ได้ตั้งคีย์ค้นเว็บ (TAVILY_KEY)');
+    if (research && !await canSearch(env)) return err('ปิดระบบค้นเว็บอยู่ (หลังบ้าน › ตั้งค่า)');
     if (await DB.prepare("SELECT 1 FROM agent_jobs WHERE user_id=? AND status IN ('queued','running','stopping','waiting','team','reviewing','plan')").bind(me.id).first()) return err('มีงาน Agent ของแอดมินค้างอยู่ รอให้เสร็จก่อน', 409);
     let pid = 0;
     if (!research) {
