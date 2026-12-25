@@ -105,7 +105,7 @@ test('Code: messages the app sends for the user ask for an English reply only wh
   assert.equal(f.askedInEnglish([user('Make the order button green' + tree), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 1', true), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 2')]), true); // หลังโหลดหน้าใหม่ไม่มีป้าย auto
   assert.equal(f.askedInEnglish([user('Make the order button green'), ai, user('ทำปุ่ม order เป็นสีเขียว' + tree), ai]), false);
   assert.equal(f.askedInEnglish([user('ok, เอาแบบนี้')]), false); assert.equal(f.askedInEnglish([]), false); assert.equal(f.askedInEnglish(undefined), false); assert.equal(f.askedInEnglish([user('你好')]), false);
-  assert.match(src, /auto\.text \+ \(askedInEnglish\(IDE\.msgs\) \? EN_NOTE : ''\)/); assert.match(src, /\.replace\(CHECK_RE, ''\)\.replace\(EN_NOTE, ''\)/); // ส่งไปกับข้อความ แต่ไม่โชว์ในบับเบิล
+  assert.match(src, /auto\.text \+ \(askedInEnglish\(IDE\.msgs\) \? EN_NOTE : ''\)/); assert.match(src, /\.replace\(CHECK_RE, ''\)\.replace\(KD_RE, ''\)\.replace\(EN_NOTE, ''\)/); // ส่งไปกับข้อความ แต่ไม่โชว์ในบับเบิล
 });
 
 test('Code mode: every path that ends a send puts the send button back (no stuck stop button)', () => {

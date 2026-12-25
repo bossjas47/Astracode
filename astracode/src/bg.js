@@ -56,7 +56,7 @@ export async function bgTool(env, J, a, st) {
     await env.DB.prepare('UPDATE bg_tasks SET told=1 WHERE id=?').bind(row.id).run(); // บอก AI ไปแล้วตรงนี้ ไม่ต้องส่งเป็นผลงานอีก
     return bad(`the task could not start: ${t.error}. Do the work yourself in this answer, or tell the user why it cannot be done.`, label);
   }
-  // แอปมือถือยังไม่มีหน้างานเบื้องหลัง จึงไม่ได้เครื่องมือนี้ (ai.js) · เครื่องหมายนี้เห็นเฉพาะบนเว็บ
+  // เว็บและแอปมือถือวาดเครื่องหมายนี้เป็นการ์ดงานเบื้องหลัง
   return { ok: true, label, emit: `\n\n[[bg:${row.id}|${title}]]\n`, result: t.status === 'queued' ? `Task ${row.id} is waiting in line (${BG_RUN} tasks already run) and starts by itself. Do not wait for it.` : `Task ${row.id} is running in the background. Do not wait for it or check on it now.` };
 }
 async function checkTask(env, J, a) {
@@ -215,9 +215,10 @@ async function finish(env, J, st, wait) {
 // แชตที่มีงานเบื้องหลังตอบได้ทีละคำตอบ: ข้อความใหม่ของผู้ใช้กับคำตอบต่อจากผลงานต้องไม่เริ่มพร้อมกัน (จองในตาราง rate ปลดเมื่อคำตอบจบ)
 const LIVE = new Map(); // แชตที่กำลังตอบในโปรเซสนี้ (ไม่มี Durable Object)
 export const liveChat = cid => { LIVE.set(+cid, (LIVE.get(+cid) || 0) + 1); return () => { const n = LIVE.get(+cid) - 1; if (n > 0) LIVE.set(+cid, n); else LIVE.delete(+cid); }; };
-const answering = async (env, uid, cid) => {
-  if (LIVE.has(+cid)) return true; if (!env.CHATRUN) return false;
-  let t; const r = await Promise.race([runStub(env, uid, cid).fetch('https://run/busy').then(x => x.text()).catch(() => ''), new Promise(ok => { t = setTimeout(() => ok(''), 3000); })]); clearTimeout(t); return r === '1';
+/** live = มีคำตอบที่ยังส่งข้อความอยู่จริง (ไม่นับรอบที่ผู้ใช้กดหยุด หรือที่ตอบจบแล้วแต่ยังเก็บงาน) */
+export const answering = async (env, uid, cid, live) => {
+  if (LIVE.has(+cid)) return !live; if (!env.CHATRUN) return false;
+  let t; const r = await Promise.race([runStub(env, uid, cid).fetch('https://run/busy' + (live ? '?live=1' : '')).then(x => x.text()).catch(() => ''), new Promise(ok => { t = setTimeout(() => ok(''), 3000); })]); clearTimeout(t); return r === '1';
 };
 const turnKey = cid => 'bgturn:' + cid;
 export async function takeTurn(env, uid, cid) {
