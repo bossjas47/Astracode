@@ -26,6 +26,9 @@ session.subscribe(() => { if (session.state.at === 'out') kept.clear(); });
 /** ข้อความในคิวกลับมาแก้ในช่องพิมพ์: ของแนบต้องกลับมาด้วย */
 const attOf = (d: Draft): Attachment[] => [...(d.pictures ?? []).map(p => ({ key: newKey(), name: L('picture', 'รูป'), kind: 'picture' as const, uri: p, data: p })), ...(d.files ?? []).map(f => ({ key: newKey(), name: f.name, kind: 'file' as const, text: f.text })), ...(d.audio ?? []).map(a => ({ key: newKey(), name: a.name, kind: 'sound' as const, data: a.data }))];
 
+/** ภาพย่อ · testID ขึ้นเมื่อภาพวาดแล้วจริง ไม่ใช่แค่มีกรอบ */
+function Thumb({ uri, name }: { uri: string; name: string }) { const [seen, set] = useState(false); return <Image source={{ uri }} accessibilityLabel={name} testID={seen ? 'attached-picture' : 'picture-loading'} onLoad={() => set(true)} style={s.pic} />; }
+
 /** หนึ่งช่องพิมพ์ต่อหนึ่งแชต (key = conv.uid ใน Screen.tsx): ร่างของแชตหนึ่งต้องไม่ไปโผล่ในอีกแชต */
 export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search');
@@ -80,7 +83,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
         <Glass radius={29}>
           {att.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.atts}>{att.map(a => (
             <View key={a.key} style={[s.att, { backgroundColor: c.fill }, a.kind === 'picture' && { paddingHorizontal: 0, width: 64 }]}>
-              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} testID="attached-picture" style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name={a.kind === 'sound' ? 'mic' : 'filetext'} size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
+              {a.kind === 'picture' ? <Thumb uri={a.uri} name={a.name} /> : a.kind === 'busy' ? <Busy /> : <><Icon name={a.kind === 'sound' ? 'mic' : 'filetext'} size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
               {a.kind !== 'busy' && <Press label={L(`Remove ${a.name}`, `เอา ${a.name} ออก`)} hitSlop={10} onPress={() => setAtt(x => x.filter(y => y.key !== a.key))} style={[s.drop, { backgroundColor: c.ink }]}><Icon name="x" size={12} color={c.onInk} width={2.6} /></Press>}
             </View>
           ))}</ScrollView>}

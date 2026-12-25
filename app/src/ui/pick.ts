@@ -14,21 +14,21 @@ const hears = () => !!kyber.model().audio;
 let n = 0;
 export const newKey = () => 'x' + ++n;
 
-/** ย่อรูปบนเครื่องก่อนส่ง: ด้านยาวไม่เกิน 1600 px แล้วลดคุณภาพจนพอดี */
-export async function shrink(uri: string, width?: number, height?: number): Promise<string> {
+/** ย่อรูปบนเครื่องก่อนส่ง: ด้านยาวไม่เกิน 1600 px แล้วลดคุณภาพจนพอดี · uri = ไฟล์ที่ย่อแล้วในเครื่อง ใช้เป็นภาพย่อ (รูปที่แอปอื่นแชร์มา ช่องพิมพ์เปิดจากที่เดิมไม่ได้) */
+export async function shrink(uri: string, width?: number, height?: number): Promise<{ data: string; uri: string }> {
   let side = PIXELS;
   for (let quality = 0.82; ; quality -= 0.18) {
     const ctx = ImageManipulator.manipulate(uri), long = Math.max(width ?? 0, height ?? 0);
     if (!long || long > side) ctx.resize((height ?? 0) > (width ?? 0) ? { height: side } : { width: side });
     const out = await (await ctx.renderAsync()).saveAsync({ compress: Math.max(0.3, quality), format: SaveFormat.JPEG, base64: true }), data = 'data:image/jpeg;base64,' + out.base64;
-    if (data.length <= DATA) return data;
+    if (data.length <= DATA) return { data, uri: out.uri };
     if (quality < 0.4) side = Math.round(side * 0.7);
     if (side < 400) throw new Error(L('This picture is too large.', 'รูปนี้ใหญ่เกินไป'));
   }
 }
 const picture = async (a: { uri: string; width?: number; height?: number; fileName?: string | null }): Promise<Attachment> => {
-  const name = a.fileName ?? 'photo.jpg', data = await shrink(a.uri, a.width, a.height).catch(e => { throw /rejected|Context|Could not|Exception/i.test(String(e)) ? new Error(L(`${name} could not be opened. Try another picture.`, `เปิด ${name} ไม่ได้ ลองรูปอื่น`)) : e; }); // ข้อความจากเครื่องเป็นศัพท์เทคนิค
-  return { key: newKey(), name, kind: 'picture', uri: a.uri, data };
+  const name = a.fileName ?? 'photo.jpg', small = await shrink(a.uri, a.width, a.height).catch(e => { throw /rejected|Context|Could not|Exception/i.test(String(e)) ? new Error(L(`${name} could not be opened. Try another picture.`, `เปิด ${name} ไม่ได้ ลองรูปอื่น`)) : e; }); // ข้อความจากเครื่องเป็นศัพท์เทคนิค
+  return { key: newKey(), name, kind: 'picture', ...small };
 };
 
 export async function photos(room: number): Promise<Attachment[]> {

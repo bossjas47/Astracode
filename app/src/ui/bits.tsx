@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type AccessibilityState, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { POWER, type Effort } from '@/core/models';
 import { PET, type Mood } from './art';
@@ -99,18 +99,27 @@ function Breath({ layer, w, h, wait, low }: { layer: Layer; w: number; h: number
   const style = useAnimatedStyle(() => ({ opacity: v.value }));
   return <Animated.View style={[StyleSheet.absoluteFill, style]} renderToHardwareTextureAndroid><Svg width={w} height={h} aria-hidden>{layer.map(p => <Path key={p.color} fill={p.color} d={p.d} />)}</Svg></Animated.View>;
 }
+/** จอแรกหลังเปิดแอป: ช่องพิมพ์ขึ้นก่อน แสงตามมาเฟรมถัดไป · แสงเต็มจอมีหลายพันจุด วาดนานกว่าของอื่นบนหน้ารวมกัน */
+let lit = false;
+const useLit = (): boolean => {
+  const [on, set] = useState(lit);
+  useEffect(() => { if (on) return; let next = 0; const first = requestAnimationFrame(() => { next = requestAnimationFrame(() => { lit = true; set(true); }); }); return () => { cancelAnimationFrame(first); cancelAnimationFrame(next); }; }, [on]);
+  return on;
+};
 export const Dots = memo(function Dots({ layers, w, h }: { layers: Layer[]; w: number; h: number }) {
+  if (!useLit()) return null;
   return <View pointerEvents="none" style={{ width: w, height: h }}>{layers.map((l, i) => <Breath key={i} layer={l} w={w} h={h} wait={i * 700} low={i ? 0.25 : 1} />)}</View>;
 });
 /** แสงเต็มจอตอนเริ่ม · dock = ระยะจากขอบล่างถึงกลางช่องพิมพ์ */
 export const LightField = memo(function LightField({ w, h, dock, effort, wide = w }: { w: number; h: number; dock: number; effort: Effort; wide?: number }) {
-  const { c } = useTheme(), power = POWER[effort];
-  const layers = useMemo(() => field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power), [w, h, wide, dock, c, power]);
+  const { c } = useTheme(), power = POWER[effort], on = useLit(), late = useRef(!on);
+  const layers = useMemo(() => on ? field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power) : null, [on, w, h, wide, dock, c, power]);
+  if (!layers) return null;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Animated.View pointerEvents="none" style={StyleSheet.absoluteFill} entering={late.current ? FadeIn.duration(320) : undefined}>
       <Svg width={w} height={h} style={StyleSheet.absoluteFill} aria-hidden><Defs><RadialGradient id="haze" cx={w * 0.7} cy={h - dock} rx={w * 0.95} ry={h * 0.34} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.haze} stopOpacity={c.dark ? 0.34 : 0.3} /><Stop offset="1" stopColor={c.haze} stopOpacity={0} /></RadialGradient></Defs><Rect width={w} height={h} fill="url(#haze)" /></Svg>
       <Dots layers={layers} w={w} h={h} />
-    </View>
+    </Animated.View>
   );
 });
 /** เนื้อหาที่เลื่อนผ่านใต้เกาะบนค่อย ๆ จางเข้าพื้น ตัวหนังสือจึงไม่ชนกับปุ่ม */
