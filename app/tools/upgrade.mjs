@@ -6,7 +6,7 @@ import { adb, HOST, into, launch, login, PKG, scrollTo, see, seen, sh, shot, sle
 
 const [oldApk, newApk, dir] = process.argv.slice(2), out = into(dir);
 const steps = [], step = (name, detail) => { steps.push({ name, detail }); console.log('✓', name, detail === undefined ? '' : JSON.stringify(detail)); };
-await world();
+await world({ plain: true }); // เว็บในแอปเดิมใช้หน้าตาชุดก่อน: แสงและแก้วของ V1 ทำให้ emulator (ไม่มีการ์ดจอ) ปิดตัวเอง และไม่เกี่ยวกับสิ่งที่ตรวจที่นี่ คือการย้ายล็อกอิน
 const version = () => (sh('dumpsys package ' + PKG).match(/versionCode=(\d+)/) || [])[1];
 
 // ---------- แอปเดิม ----------

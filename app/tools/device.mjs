@@ -26,14 +26,14 @@ export const launch = () => sh(`monkey -p ${PKG} -c android.intent.category.LAUN
 
 /** เซิร์ฟเวอร์ทดสอบ + เครื่องเชื่อใบรับรองทดสอบ + ชื่อโดเมนชี้มาที่นี่
  *  via 'reverse' = ผ่านสาย adb (127.0.0.1) · 'host' = ผ่านเน็ตเวิร์กของเครื่อง (10.0.2.2) โหมดเครื่องบินจึงตัดได้จริง ต้องให้พอร์ต 443 ของเครื่องที่รันเปิดได้ */
-export async function world({ via = 'reverse', control = '' } = {}) {
+export async function world({ via = 'reverse', control = '', plain = false } = {}) {
   const dir = join(process.env.RUNNER_TEMP || '/tmp', 'kyber-tls'); mkdirSync(dir, { recursive: true }); const at = f => join(dir, f), ssl = (...a) => run('openssl', a, { stdio: ['ignore', 'pipe', 'ignore'] });
   ssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Kyber test CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign', '-keyout', at('ca.key'), '-out', at('ca.pem'));
   ssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=' + HOST, '-keyout', at('tls.key'), '-out', at('tls.csr'));
   writeFileSync(at('ext'), `subjectAltName=DNS:${HOST}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
   ssl('x509', '-req', '-in', at('tls.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-days', '2', '-extfile', at('ext'), '-out', at('tls.pem'));
   const port = via === 'host' ? '443' : '8443', ip = via === 'host' ? '10.0.2.2' : '127.0.0.1';
-  const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...(plain ? { PLAIN: '1' } : {}) } });
   await new Promise((ok, no) => { server.stdout.on('data', d => /ready/.test(d) && ok()); server.on('exit', c => no(new Error('เซิร์ฟเวอร์ทดสอบปิดไป ' + c))); }); process.on('exit', () => server.kill());
 
   adb('root'); await sleep(3000); adb('wait-for-device');

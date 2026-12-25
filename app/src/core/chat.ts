@@ -266,7 +266,12 @@ export class Conversation {
           if (!got) {
             this.set({ messages: this.s.messages.filter(m => m.key !== r.key), phase: 'idle', trouble: resuming ? null : fail });
             if (fail.usage) this.deps.onUsage?.(fail.usage);
-            if (fail.code === 'busy' && draft) { end(true); this.set({ trouble: null, messages: this.s.messages.filter(m => !(m.id == null && m.role === 'user' && m.content === draft.text)), queue: [{ key: nextKey('q'), draft }, ...this.s.queue] }); void this.watch(); return true; } // AI กำลังตอบต่อจากงานเบื้องหลัง: ส่งให้เองเมื่อคำตอบนั้นจบ
+            if (fail.code === 'busy' && draft) { // AI กำลังตอบอยู่ (อีกเครื่องส่งมา หรืองานเบื้องหลังเพิ่งเสร็จ): ข้อความนี้เข้าคิว ส่งให้เองเมื่อคำตอบนั้นจบ
+              end(true);
+              this.set({ trouble: null, messages: this.s.messages.filter(m => !(m.id == null && m.role === 'user' && m.content === draft.text)), queue: [{ key: nextKey('q'), draft }, ...this.s.queue] });
+              if (data?.live) void this.reload().then(() => { if (!this.closed && !this.busy) void this.answer({ resume: true, chat_id: this.s.id }, true); }); else void this.watch();
+              return true;
+            }
             return end(false);
           }
           break;

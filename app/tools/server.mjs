@@ -17,7 +17,7 @@ const server = createServer({ cert: readFileSync(cert), key: readFileSync(key) }
   const req = new Request(url, { method: q.method, headers: q.headers, body: ['GET', 'HEAD'].includes(q.method) ? undefined : Buffer.concat(parts) });
   let r;
   // แทนการกรอกฟอร์ม (อีเมลจริงต้องผ่าน Firebase): เปิดหน้าเว็บครั้งแรกแล้วล็อกอินให้ ด้วยฟังก์ชันเดียวกับที่ล็อกอินจริงใช้ออกคุกกี้ · /handoff ของแอปใหม่ต้องได้คุกกี้จากตั๋วของมันเอง
-  if (q.method === 'GET' && /text\/html/.test(q.headers.accept || '') && !/(^|;\s*)sid=/.test(q.headers.cookie || '') && url.pathname !== '/handoff' && (from === 'webview' || url.pathname === '/app/auth')) r = new Response(null, { status: 302, headers: { location: url.pathname === '/' ? '/chat' : url.pathname + url.search, 'set-cookie': await sessionCookie(t.env, user.id, req) } });
+  if (q.method === 'GET' && /text\/html/.test(q.headers.accept || '') && !/(^|;\s*)sid=/.test(q.headers.cookie || '') && url.pathname !== '/handoff' && (from === 'webview' || url.pathname === '/app/auth')) r = new Response(null, { status: 302, headers: { location: (url.pathname === '/' ? '/chat' : url.pathname + url.search) + (process.env.PLAIN && from === 'webview' ? (url.search ? '&' : '?') + 'ui=4' : ''), 'set-cookie': await sessionCookie(t.env, user.id, req) } });
   else r = await t.worker.default.fetch(req, t.env, t.ctx).catch(e => new Response(String(e), { status: 500 }));
   const h = {}; r.headers.forEach((v, k) => { h[k] = v; });
   appendFileSync(log, JSON.stringify({ at: Date.now(), from, method: q.method, path: url.pathname, status: r.status, cookie: /(^|;\s*)sid=/.test(q.headers.cookie || ''), bearer: /^Bearer kya_/.test(q.headers.authorization || ''), ...(from === 'app' ? { ua: ua.slice(0, 60) } : {}) }) + '\n');

@@ -133,6 +133,15 @@ test('งานเบื้องหลัง: การ์ดในคำตอ
   await until('งานเสร็จและ AI ตอบต่อ', () => s(c).tasks[0]!.status === 'done' && s(c).messages.length >= 4 && s(c).phase === 'idle' && last(c).role === 'assistant', 30e3); assert.match(s(c).messages[2]!.content, /^\[ผลงานเบื้องหลัง\]/); c.close();
 });
 
+test('สองเครื่องส่งในแชตเดียวกันพร้อมกัน: เครื่องที่สองเห็นคำตอบที่กำลังมา แล้วข้อความของตัวเองส่งต่อให้เอง ไม่ปนกัน ไม่หาย', async () => {
+  w.db.exec('DELETE FROM rate'); // เทสต์ก่อนหน้าส่งถี่จนชนลิมิตต่อนาทีของเซิร์ฟเวอร์
+  const a = talk(line()); await a.send({ text: 'สวัสดี' }, pick()); await settled(a); const b = talk(line(), { id: s(a).id! }); await b.open();
+  const sent = a.send({ text: 'ตอบช้า ๆ' }, pick()); await until('เครื่องแรกเริ่มได้คำตอบ', () => /บรรทัดที่ 2 /.test(last(a).content)).catch(e => { throw new Error(e.message + JSON.stringify([s(a).phase, s(a).trouble, s(a).queue.length, s(a).messages.map(m => [m.role, m.content.slice(0, 40)])])); }); await b.send({ text: 'โค้ดรวมราคา' }, pick());
+  await until('เครื่องที่สองเห็นคำตอบของเครื่องแรก', () => /บรรทัดที่ 3 /.test(last(b).content)); assert.equal(s(b).trouble, null); assert.equal(s(b).queue.length, 1); await sent;
+  await until('ข้อความในคิวได้คำตอบ', () => !s(b).queue.length && s(b).phase === 'idle' && /reduce/.test(last(b).content), 40e3);
+  const db = stored(s(a).id!); assert.deepEqual(db.map(m => m.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant']); assert.equal(db[2]!.content, 'ตอบช้า ๆ'); assert.equal((db[3]!.content.match(/บรรทัดที่ \d+ /g) ?? []).length, 60); assert.equal(db[4]!.content, 'โค้ดรวมราคา'); assert.ok(!/บรรทัด/.test(db[5]!.content)); a.close(); b.close();
+});
+
 test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {
   const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
 });
