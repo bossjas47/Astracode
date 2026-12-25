@@ -23,7 +23,7 @@ export const openPlus = (box: ComposerRef, dock: number) => { show((close, closi
 function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; close: () => void; closing: boolean }) {
   useLang();
   const { width, height } = useWindowDimensions(), inset = useSafeAreaInsets(), { me, site, conv } = kyber.snapshot(), [more, set] = useState(false), sees = !!kyber.model().vision, id = conv?.snapshot().id;
-  const row = (icon: IconName, title: string, f: () => void, o: { on?: boolean; testID?: string } = {}) => <Row key={title} icon={icon} title={title} lines={1} on={o.on} testID={o.testID} onPress={() => { close(); setTimeout(f, 220); }} />; // รอแผ่นปิดก่อน ไม่งั้นตัวเลือกรูปของระบบเปิดซ้อน
+  const row = (icon: IconName, title: string, f: () => void, o: { on?: boolean; testID?: string } = {}) => <Row key={title} icon={icon} title={title} on={o.on} testID={o.testID} onPress={() => { close(); setTimeout(f, 220); }} />; // รอแผ่นปิดก่อน ไม่งั้นตัวเลือกรูปของระบบเปิดซ้อน
   const pictures = (f: () => void) => () => sees ? f() : toast(L('This model cannot read pictures. Choose another model first.', 'โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลอื่นก่อน'), true);
   return (
     <Pop close={close} closing={closing} at={{ left: Math.max(8 + inset.left, (width - 760) / 2 + 8), bottom: dock + 8 }} width={Math.min(268, width - 60)}>
