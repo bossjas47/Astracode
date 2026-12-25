@@ -823,7 +823,7 @@ function fitOut() {
   $('#dvsz').hidden = !d; $('#dvrot').hidden = !d || v.dev === 'desktop'; $('#dvzoom').textContent = '';
   if (d) $('#dvsz').innerHTML = list.map(([n, w, h], i) => `<option value="${i}" ${d === list[i] ? 'selected' : ''}>${esc(n)} · ${w}×${h}</option>`).join('');
   if (!f || f.parentNode !== st) return;
-  if (!d || !st.clientWidth) { f.style.cssText = ''; return; }
+  if (!d || !st.clientWidth) { f.style.cssText = ''; window.KD?.fit(); return; }
   const [w, h] = v.rot && v.dev !== 'desktop' ? [d[2], d[1]] : [d[1], d[2]], s = Math.min(1, (st.clientWidth - 32) / w, (st.clientHeight - 32) / h);
   f.style.cssText = `width:${w}px;height:${h}px;left:${Math.round((st.clientWidth - w * s) / 2)}px;top:${Math.round((st.clientHeight - h * s) / 2)}px;transform:scale(${s})`;
   $('#dvzoom').textContent = Math.round(s * 100) + '%'; window.KD?.fit();
