@@ -49,7 +49,7 @@ export class SearchIndex {
 
   total(now = Date.now()) { if (!this.tot || now - this.tot.at > 30e3) this.tot = { at: now, n: this.one('SELECT sum(n) n FROM host')?.n || 0 }; return this.tot.n; }
   max() { return +this.kv('max') || MAX; }
-  full() { return this.q.databaseSize > FULL || this.total() >= this.max(); }
+  full(n = 1e9) { return this.q.databaseSize > FULL || this.total() >= this.max() * (n < 200 ? 1.15 : 1); } // n = หน้าของเว็บนั้น: เว็บที่ยังมีน้อยเข้าได้อีก 15% เว็บที่เพิ่มทีหลังจึงไม่ถูกกันออก
   limit({ max }) { this.put('max', Math.min(3e6, Math.max(1, Math.floor(+max) || MAX))); return { max: this.max() }; }
 
   // ---------- รายชื่อเว็บ ----------
@@ -91,7 +91,7 @@ export class SearchIndex {
   // เข้าคิวเฉพาะหน้าที่ยังไม่มี หรือแก้ไขหลังวันที่เราอ่านครั้งก่อน · urls = [[uid, url, วันที่, ลำดับความสำคัญ]]
   plan({ h, urls = [], room = 600, now = Date.now() }) {
     const host = this.one('SELECT n,cap FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
-    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.full(), cut = [];
+    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.full(host.n), cut = [];
     this.tx(() => {
       for (let i = 0; i < urls.length; i++) {
         const [uid, url, at, p] = urls[i], d = this.one('SELECT seen,at FROM doc WHERE uid=?', uid);
@@ -114,7 +114,7 @@ export class SearchIndex {
       for (const x of done) {
         const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0; if (!x.st && !x.fail && x.due > now + 90e3 && this.one('SELECT 1 x FROM q WHERE h=? LIMIT 1', x.id)) x.due = now + 90e3; // ยังมีหน้ารออยู่ในคิว: กลับมาเก็บต่อเลย
         this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, kind=coalesce(?,kind), n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.kind || null, x.id);
-        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.full() ? h.n - was : 0) : 0;
+        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.full(h.n) ? h.n - was : 0) : 0;
         if (over > 0) { let k = Math.min(400, over); for (const dated of ['>', '=']) for (const o of k > 0 ? this.all(`SELECT uid FROM doc WHERE h=? AND at${dated}0 ORDER BY at LIMIT ?`, x.id, k) : []) { this.erase(o.uid); k--; } this.sql('UPDATE host SET n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.id); } // หน้าที่ไม่มีวันที่ (คู่มือ หน้าบริการ) ออกทีหลังสุด
       }
       if (log) { const k = 'log' + dayTag(now), o = JSON.parse(this.kv(k) || '{}'); for (const [a, b] of Object.entries(log)) o[a] = (o[a] || 0) + b; this.put(k, JSON.stringify(o)); }

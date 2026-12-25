@@ -106,7 +106,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     js.r = R.rules; js.d = R.delay; js.rt = now(); if (R.no) return end({ st: 'asked', why: 'robots: no AI search', due: now() + 30 * DAY });
     if (!robotsAllow(R.rules, '/') && !R.rules.some(x => x[0] && !/\.\w{2,5}\$?$/.test(x[1]))) return end({ st: 'asked', why: 'robots: disallow', due: now() + 30 * DAY });
     const rh = hash53(JSON.stringify(R.rules)); if (job.n > 0 && js.rh !== rh) for (let i = 0; i < 9 && (await out.prune(job.id, R.rules))?.more; i++); js.rh = rh; // กฎเปลี่ยน: หน้าที่เคยเก็บแต่ตอนนี้ห้ามอ่าน ต้องออกจากคลัง
-    const maps = R.maps.filter(u => !otherLang(u, job.name)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 40);
+    const maps = R.maps.filter(u => !otherLang(u, job.name)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 400);
     if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, maps.length ? maps.map(u => [u, 0]) : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => [origin + p, 0]), js.only);
   }
   const allow = u => { const x = new URL(u); return robotsAllow(js.r, x.pathname + x.search) && (!js.only || new RegExp(js.only, 'i').test(x.pathname)); }, mine = u => bareHost(hostOf(u)) === bareHost(job.name);
@@ -151,7 +151,8 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     const s = parseSitemap(r.text); log('maps');
     if (s.maps.length) { m[2] = now(); m[3] = 0; js.maps = mergeMaps(js.maps, s.maps.map(x => [cleanUrl(x.url, origin), x.at]).filter(x => x[0] && mapLike(x[0]) && !otherLang(x[0], job.name) && !mapLang(x[0])), js.only); continue; }
     if (!s.urls.length) { m[2] = now(); if (!/<urlset/i.test(r.text)) js.maps = js.maps.filter(x => x !== m); continue; }
-    js.sm = 1; const rows = want(s.urls, origin), from = m[3] || 0, part = rows.slice(from, from + 4000);
+    const rows = want(s.urls, origin), from = m[3] || 0; if (rows.length) js.sm = 1; // แผนผังที่ไม่มีหน้าของเราเลย (มีแต่ภาษาอื่น) ไม่นับ: ตามลิงก์ในหน้าแทน
+    const part = rows.slice(from, from + 4000);
     if (!part.length) { m[2] = now(); m[3] = 0; continue; }
     const g = await plan(job.id, part); S.added = (S.added || 0) + (g?.added || 0);
     if (g?.stop >= 0) { m[3] = from + g.stop; break; } // คิวเต็ม: รอบหน้าอ่านต่อจากตรงนี้
@@ -197,10 +198,11 @@ export const prio = (at, now, url) => (at ? (at > now - 2 * DAY ? 0 : at > now -
 // maps = [[ที่อยู่, วันที่แก้, อ่านจบเมื่อ, อ่านถึงแถว, พลาดกี่ครั้ง, ลองใหม่ได้เมื่อ]] · ใหม่สุดก่อน เก็บไม่เกิน 150 ไฟล์ต่อเว็บ
 const PLAINMAP = new Set('docs doc blog latest stable current manual guide guides learn com www the and page html'.split(' '));
 export function mergeMaps(old = [], add = [], only = '') { // only = เก็บเฉพาะบางส่วนของเว็บ: ไฟล์ที่ชื่อตรงกับส่วนนั้น (หรือภาษาไทยของเว็บนอก) มาก่อน
-  const thai = /(^|[^a-z])(th|thai)([^a-z]|$)/.test(only), ws = only && only !== THAI_PART ? (String(only).toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => !PLAINMAP.has(w)) : [];
+  const thai = /(^|[^a-z])(th|thai)([^a-z]|$)/.test(only), part = only && only !== THAI_PART ? (String(only).toLowerCase().match(/[a-z]{3,}/g) || []) : [], rare = part.filter(w => !PLAINMAP.has(w)), ws = rare.length ? rare : part.filter(w => /^(?:docs?|blog|guides?|manual)$/.test(w));
+  const re = only ? new RegExp(only, 'i') : null;
   const m = new Map((old || []).map(x => [x[0], x])); for (const [u, at] of add) { const o = m.get(u); if (!o) m.set(u, [u, at || 0, 0, 0, 0]); else if (at > (o[1] || 0)) o[1] = at; }
   const area = /(?:^|[^a-z])([a-z]{2}-[a-z]{2})(?=[^a-z]|$)/g, mine = only ? [...String(only).toLowerCase().matchAll(area)].map(m => m[1]) : [];
-  const th = u => { if (!only) return 0; const p = new URL(u).pathname.toLowerCase(), a = [...p.matchAll(area)].map(m => m[1]); return (thai && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/.test(p) ? 1 : 0) + (ws.some(w => p.includes(w)) ? 2 : 0) - (mine.length && a.length && !a.some(x => mine.includes(x)) ? 4 : 0); }; // ไฟล์ของภาษาที่ไม่ได้เก็บไปท้ายสุด
+  const th = u => { if (!only) return 0; const p = new URL(u).pathname.toLowerCase(), a = [...p.matchAll(area)].map(m => m[1]); return (thai && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/.test(p) ? 1 : 0) + (ws.some(w => p.includes(w)) ? 2 : 0) - (mine.length && a.length && !a.some(x => mine.includes(x)) ? 4 : 0) - (/^\/[a-z]{2}(?:[-_][a-z]{2})?\//.test(p) && !re.test(p) ? 1 : 0); }; // ไฟล์ของภาษาและประเทศที่ไม่ได้เก็บไปท้ายสุด
   return [...m.values()].sort((a, b) => th(b[0]) - th(a[0]) || (b[1] || 0) - (a[1] || 0)).slice(0, 150);
 }
 export const nextMap = (js, kind, now) => (js.maps || []).find(m => !(m[5] > now) && (m[3] > 0 || !m[2] || (m[1] > m[2]) || now - m[2] > (/news/i.test(m[0]) ? HOUR : kind === 'news' ? 6 * HOUR : 5 * DAY)));

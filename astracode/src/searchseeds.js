@@ -948,8 +948,7 @@ eldenring.wiki.fextralife.com 2000 80
 stardewvalleywiki.com 1200 78
 terraria.wiki.gg 2500 78 ^/wiki/
 www.rottentomatoes.com 3000 80 ^/(m|tv|editorial|browse)/
-myanimelist.net 3000 82 ^/(anime|manga|news|featured|topanime|topmanga)
-mydramalist.com 2500 78
+news.mydramalist.com 800 76
 www.tvguide.com 1000 70
 www.nme.com 1500 74
 www.soompi.com 2000 78
@@ -958,7 +957,7 @@ kpopping.com 600 66
 www.uefa.com 1200 80
 www.formula1.com 1200 82 ^/en/
 www.motogp.com 800 78 ^/en/
-www.nba.com 1000 76
+www.nba.com 1000 76 ^/news
 stockanalysis.com 2500 82
 companiesmarketcap.com 2000 78
 tradingeconomics.com 2000 80
@@ -975,7 +974,7 @@ www.gotokyo.org 800 80 ^/(en|th)/
 english.visitkorea.or.kr 800 76
 www.lonelyplanet.com 2000 76
 www.timeout.com 2000 72 ^/(bangkok|tokyo|singapore|hong-kong|seoul|london|paris|new-york|travel)
-www.thailandee.com 600 68
+www.thailandee.com 600 68 ^/en/
 www.travelchinaguide.com 1200 72
 en.wikivoyage.org 2500 82 ^/wiki/
 hot-thai-kitchen.com 500 78
@@ -996,7 +995,7 @@ buffer.com 600 70 ^/(resources|library|insights)
 blog.hubspot.com 1500 74
 ahrefs.com 800 74 ^/(blog|seo)/
 backlinko.com 500 76
-www.shopify.com 1200 74 ^/(blog|[a-z]{2}/blog)
+www.shopify.com 1200 74 ^/blog
 www.premierleague.com 1200 78`;
 const AUTO = `www2.soc.go.th 1324 79
 th.wikipedia.org 1221 70
