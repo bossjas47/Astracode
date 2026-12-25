@@ -266,6 +266,42 @@ test('index: sites are handed out so that every kind gets its turn and the impor
   const L = (await call('lease', { n: 40, now: 5000 })).hosts, first = L.slice(0, 20).map(h => h.kind), n = k => first.filter(x => x === k).length;
   assert.equal(L.length, 40); assert.deepEqual([n('news'), n('code'), n('gov'), n('th'), n('en')], [4, 4, 3, 6, 3], first.join(' '));
   assert.ok(L.filter(h => h.w > .7).length >= 27, 'seven of ten seats go to important sites'); assert.ok(L.some(h => h.w < .7), 'small sites still get their turn');
+  const y = await makeIndex(), now = 1e12; await y.call('seed', { hosts: Array.from({ length: 30 }, (_, i) => ({ name: `c${i}.com`, kind: 'code', w: .9, cap: i === 29 ? 14000 : 100 })) }); y.db.prepare('UPDATE host SET due=?-60000').run(now); y.db.prepare("UPDATE host SET due=? WHERE name='c29.com'").run(now);
+  assert.equal((await y.call('lease', { n: 5, now })).hosts[0].name, 'c29.com', 'a manual that still misses thousands of pages does not wait behind the small ones');
+});
+test('collector: a robots.txt that file storage cannot find (403 with a storage id) means there is none, any other 403 stays closed', async () => {
+  const x = await makeIndex(), gone = h => () => new Response('<html>Not found</html>', { status: 403, headers: { 'content-type': 'text/html', ...h } }), web = fakeWeb({ 'https://store.dev/robots.txt': gone({ 'x-amz-request-id': 'tx1' }), 'https://store.dev/': page('Messaging API', `<p>${long('send a push message with the API')}</p><a href="/docs/push">push</a>`), 'https://shut.dev/robots.txt': gone({}), 'https://shut.dev/': page('Shut', `<p>${long('closed')}</p>`) });
+  await x.call('seed', { hosts: ['store.dev', 'shut.dev'].map(name => ({ name, kind: 'code', w: .9, cap: 50 })) });
+  try { await quiet(() => crawlTick(x.env, { ms: 9000, lanes: 2, gap: 1 })); } finally { web.end(); }
+  assert.ok(web.urls().includes('https://store.dev/')); assert.ok(!web.urls().includes('https://shut.dev/')); const st = n => x.db.prepare('SELECT st, why FROM host WHERE name=?').get(n); assert.equal(st('store.dev').st, ''); assert.equal(st('shut.dev').why, 'robots 403');
+});
+// คำค้นที่ AI เขียนยาว 10-15 คำ: หน้าที่ดีไม่ได้มีครบทุกคำ
+test('own search: a long query written by an AI finds the page about its subject and scores it fairly', async () => {
+  const q = 'Orchid watering schedule indoor humidity fertilizer repotting pests sunlight Phalaenopsis beginners complete care 2026', body = long('Water an orchid once a week in the morning and keep the watering schedule the same indoor all year.');
+  const x = await filled([['https://plants.dev/orchid', 'Orchid watering schedule', 'Water an orchid once a week indoor'], ['https://news.dev/a', 'Fertilizer prices 2026', 'fertilizer prices for beginners 2026'], ['https://news.dev/b', 'Pests in the city', 'pests and sunlight in the city 2026']], [{ name: 'plants.dev', kind: 'en', w: .6, cap: 99 }, { name: 'news.dev', kind: 'en', w: .6, cap: 99 }]);
+  const web = fakeWeb({ 'https://plants.dev/orchid': page('Orchid watering schedule', `<p>${body}</p>`), 'https://news.dev/a': page('Fertilizer prices 2026', `<p>${long('fertilizer prices went up')}</p>`), 'https://news.dev/b': page('Pests in the city', `<p>${long('pests in the city')}</p>`) });
+  try { const r = await quiet(() => ownSearch(x.env, q, { fresh: true })); assert.equal(r.results[0]?.url, 'https://plants.dev/orchid'); assert.ok(!r.results.some(z => /news\.dev/.test(z.url)), 'pages with only the details stay out'); } finally { web.end(); }
+  const m = W.matcher(W.parseQuery(q)), rel = t => m(W.words(t)).rel, on = t => m(W.words(t)).on; assert.ok(rel('Orchid watering schedule: water an indoor orchid once a week, humidity') >= .5); assert.ok(rel('pests and sunlight in the city 2026') < .35); assert.ok(on('Orchid watering schedule: water an indoor orchid once a week, humidity') > .6); assert.ok(on('fertilizer prices for beginners 2026') < .15, 'the first words are the subject');
+});
+test('live sources: a version that does not exist yet and a company name are no sure answers', async () => {
+  const web = fakeWeb({ 'https://endoflife.date/api/windows.json': [200, 'application/json', '[{"cycle":"11-26h2-e","releaseLabel":"11 26H2 (E)","latest":"10.0.26300","releaseDate":"2026-09-29"}]'], 'https://registry.npmjs.org/-/package/openai/dist-tags': [200, 'application/json', '{"latest":"7.82.1"}'] }), hard = async q => (await quiet(() => liveFacts(W.parseQuery(q)))).filter(f => !f.soft && /versions/.test(f.title)).length;
+  try {
+    assert.equal(await hard('Windows 12 release date'), 0); assert.equal(await hard('Windows 11 latest version'), 1); assert.equal(await hard('GPT-6 release date OpenAI official announcement 2026'), 0); assert.equal(await hard('OpenAI latest release December 2026'), 0); assert.equal(await hard('openai npm package latest version'), 1);
+  } finally { web.end(); }
+});
+test('words: K-pop is one word, units are no model numbers, and general words are not the subject', () => {
+  const subj = q => W.parseQuery(q).subj, k = subj('new K-pop comebacks January 2027')[0]; assert.equal(k, W.parseQuery('เพลงเคป๊อปใหม่').terms.find(t => t.w[0] === '=')?.w); assert.ok(W.parseQuery('kpop').terms.some(t => t.w === k));
+  assert.deepEqual(W.parseQuery('Tokyo 5 day itinerary').model, []); assert.deepEqual(W.parseQuery('RTX 5090 price').model, [['rtx', '5090']]);
+  assert.equal(subj('highest rated anime of 2026').length, 1); assert.ok(subj('pad thai recipe authentic').every(w => w[0] !== '='), 'authentic is not authentication'); assert.ok(W.parseQuery('nextjs authentication').terms.some(t => t.w === '=ยืนยันตัวตน'));
+});
+test('passages: a question about a day, a price or a phone number gets the part that has one', () => {
+  const pad = i => `การสอบ TGAT TPAT ของสนามสอบกลุ่มที่ ${i} ผู้สมัครสอบต้องอ่านระเบียบการสอบ TGAT TPAT ให้ครบทุกข้อก่อนเข้าห้องสอบ`, text = [pad(1), pad(2), 'สอบ TGAT TPAT วันที่ 30 ม.ค. - 1 ก.พ. 2570 ที่สนามสอบทั่วประเทศ', pad(3), pad(4)].map(t => `## ${t.slice(0, 20)}\n${t}`).join('\n');
+  assert.match(W.passages(text, W.parseQuery('สอบ TGAT TPAT วันไหน'), { max: 60, size: 200 }).text, /30 ม\.ค\./);
+  const has = (q, t) => !!W.parseQuery(q).answer?.test(t); assert.ok(has('ค่าส่ง EMS ราคา', '1 กิโลกรัม 67 บาท')); assert.ok(!has('ค่าส่ง EMS ราคา', '1 กิโลกรัม')); assert.ok(has('เบอร์โทรประกันสังคม', 'โทร. 1506')); assert.ok(!has('เบอร์โทรประกันสังคม', 'ปี 2569')); assert.ok(has('when does it air', 'premieres January 12, 2027')); assert.equal(W.parseQuery('วิธีปลูกมะนาว').answer, null);
+});
+test('own search: a question about a year puts a page of an earlier round lower', async () => {
+  const day = d => Date.parse(d), t = 'กำหนดการสอบความถนัดทั่วไป', x = await filled([['https://old.th/a', t, `${t} จัดสอบวันที่ 7 ธ.ค.`, day('2024-12-01')], ['https://new.th/b', t + ' รอบนี้', `${t} จัดสอบวันที่ 30 ม.ค. 2570`, day('2026-11-01')]]);
+  const Q = W.parseQuery('กำหนดการสอบความถนัดทั่วไป 2570'), f = await x.call('find', { terms: Q.hard.map(t => ({ w: t.w, alt: t.alt })), k: 10 }), r = rank(f.hits, Q, f.idf, day('2026-12-25')), at = h => r.find(o => o.url.includes(h)); assert.equal(r.length, 2); assert.match(r[0].url, /new\.th/); assert.ok(at('old.th').pre < at('new.th').pre * .8);
 });
 test('own search: the index restarting during a release costs one more try, not the answer', async () => {
   const x = await filled([['https://a.th/orchid', 'วิธีปลูกกล้วยไม้', 'รดน้ำกล้วยไม้ทุกเช้า']]); let n = 0; const get = x.ns.get, web = fakeWeb({ 'https://a.th/orchid': page('วิธีปลูกกล้วยไม้', `<p>${long('รดน้ำกล้วยไม้ทุกเช้า')}</p>`) }); x.ns.get = id => (n++ ? get(id) : { fetch: async () => { throw new Error('Durable Object reset because its code was updated.'); } });

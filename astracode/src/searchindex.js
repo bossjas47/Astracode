@@ -81,7 +81,7 @@ export class SearchIndex {
   lease({ n = 30, per = 45, now = Date.now(), hold = 100000 }) {
     this.purge(300); this.sql(`UPDATE host SET st='', why='', fail=0 WHERE st NOT IN ('','off') AND due<=?`, now); // เว็บที่เคยปิดประตูหรือล่ม: ครบกำหนดแล้วลองถามใหม่
     const got = new Map(), dom = new Map(); for (const h of this.all('SELECT name FROM host WHERE lease>?', now)) dom.set(domainOf(h.name), (dom.get(domainOf(h.name)) || 0) + 1);
-    const take = (kind, k, top) => { let left = k; if (left > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<?${top ? ' AND w>=0.7' : ''} ORDER BY due LIMIT ?`, kind, now, now, k * 4)) { const d = domainOf(h.name); if (left <= 0) break; if (got.has(h.id) || (dom.get(d) || 0) >= 2) continue; dom.set(d, (dom.get(d) || 0) + 1); got.set(h.id, h); left--; } }; // เจ้าของเดียวกันไม่เกิน 2 เว็บย่อยพร้อมกัน
+    const take = (kind, k, top) => { let left = k; if (left > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<?${top ? ' AND w>=0.7 ORDER BY due - w*max(0,min(cap-n,10000))*120' : ' ORDER BY due'} LIMIT ?`, kind, now, now, k * 4)) { const d = domainOf(h.name); if (left <= 0) break; if (got.has(h.id) || (dom.get(d) || 0) >= 2) continue; dom.set(d, (dom.get(d) || 0) + 1); got.set(h.id, h); left--; } }; // เจ้าของเดียวกันไม่เกิน 2 เว็บย่อยพร้อมกัน · เว็บใหญ่ที่ยังขาดหลายพันหน้าได้คิวถี่กว่า (ล่วงหน้าไม่เกิน 20 นาที) เพราะอ่านได้แค่วินาทีละหน้า
     for (const [kind, share] of LANES) { const k = Math.ceil(n * share), had = got.size; take(kind, Math.ceil(k * .7), true); take(kind, k - (got.size - had)); } // เว็บสำคัญได้ 7 ใน 10 ที่ ไม่ต้องรอเว็บเล็กหลายพันเว็บครบรอบก่อน
     for (const [kind] of LANES) if (got.size < n) take(kind, n - got.size);
     // ตัวเก็บทำทันแค่ช่วงต้นของรายการ จึงสลับเว็บแต่ละแบบตามส่วนแบ่ง ไม่ให้ข่าวกับโค้ดนำอยู่หัวแถวทั้งหมด
@@ -165,9 +165,9 @@ export class SearchIndex {
   forms(t, now) { const all = [t.w, ...(t.alt || [])], add = [...new Set(all.filter(w => /^[a-z]{3,}$/.test(w)).map(stem))].filter(s => s.length > 3).flatMap(s => this.kin(s, now)).filter(x => !all.includes(x)); return add.length ? { ...t, alt: [...(t.alt || []), ...add] } : t; }
   // terms = [{ w, alt }] คำสำคัญ · soft = คำทั่วไปที่ใช้ให้คะแนนเพิ่ม · days = เอาเฉพาะช่วงวันล่าสุดก่อน · sites = เฉพาะเว็บ
   // pairs = คู่คำที่เขียนติดกันในคำถาม: ไม่บังคับ แต่หน้าที่มีคู่ติดกันได้คะแนนสูงกว่า
-  find({ terms = [], pairs = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
+  find({ terms = [], pairs = [], model = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
     const t0 = Date.now(), N = Math.max(1, this.one('SELECT max(id) m FROM doc')?.m || 1), idf = {};
-    const T = terms.slice(0, 12).map(x => { const t = this.forms(x, now), df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, df, v }; });
+    const T = terms.slice(0, 14).map(x => { const t = this.forms(x, now), df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, ask: !!x.ask, df, v }; });
     const have = T.filter(t => t.df > 0).sort((a, b) => b.v - a.v).slice(0, 8), hits = new Map(), total = T.reduce((a, t) => a + t.v, 0) || 1;
     if (!have.length) return { hits: [], idf, n: N, ms: Date.now() - t0 };
     const term = (t, more = []) => { const a = [...[t.w, ...(t.alt || [])].map(quote), ...more]; return a.length > 1 ? `(${a.join(' OR ')})` : a[0]; }, P = pairs.slice(0, 8);
@@ -183,6 +183,11 @@ export class SearchIndex {
     const near = n => or(...Array.from({ length: n + 1 }, (_, i) => dayTag(now - (i - 1) * DAY))); // วันนี้ย้อนหลัง n-1 วัน (เผื่อเว็บลงวันที่ล่วงหน้า 1 วัน)
     if (days) { run(have, near(Math.min(days, 45)), 30, 'new'); if (hits.size < 6 && have.length > 1) run(have.slice(0, -1), near(Math.min(days, 45)), 20, 'new'); }
     run(have, '', k, 'all');
+    // คำถามยาว: คนกับ AI เขียนเรื่องหลักไว้ก่อน จึงหาหน้าที่มี 2-4 คำแรกที่เป็นชื่อเรื่อง · มีเลขรุ่นต้องเจอชื่อกับเลขติดกัน (Windows 12)
+    if (T.length > 5) {
+      const lead = T.filter(t => t.df > 0 && !t.ask && !/^v?\d+$/.test(t.w)); for (const n of [4, 3, 2]) if (lead.length >= n) run(lead.slice(0, n), '', 25, 'lead');
+      for (const [a, b] of model.slice(0, 2)) { const more = lead.filter(t => t.w !== a).slice(0, 1), x = `{title slug body} : (${said(a).map(s => quote(s + ' ' + b)).join(' OR ')})`, A = T.find(t => t.w === a && t.df > 0); if (A) for (const l of more.length ? [[A, ...more], [A]] : [[A]]) run(l, x, 25, 'model'); }
+    }
     const core = have.filter(t => !/^v?\d+$/.test(t.w)); if (core.length > 1 && core.length < have.length) run(core, '', 25, 'less'); // เลขรุ่นและปี: หน้าที่ตรงเรื่องอาจไม่ได้เขียนเลขไว้
     if (hits.size < k * .6 && have.length > 1) for (let i = have.length - 1; i >= 0 && hits.size < k * 1.5; i--) run(have.filter((_, j) => j !== i), '', 20, 'less'); // ตัดคำที่พบบ่อยสุดออกทีละคำ
     if (hits.size < k * .4 && have.length > 3) for (const c of [[0, 1], [0, 2], [1, 2], [0, 3]]) if (hits.size < k) run(c.map(i => have[i]), '', 15, 'few');

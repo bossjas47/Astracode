@@ -31,7 +31,7 @@ export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
   try {
     const r = await fetch(url, { headers: { 'user-agent': ua, accept, 'accept-language': 'th,en;q=0.8', ...headers }, redirect: 'follow', signal: ac.signal });
-    const type = r.headers.get('content-type') || '', o = { status: r.status, url: r.url || url, type, wall: r.headers.get('cf-mitigated') === 'challenge', wait: +r.headers.get('retry-after') || 0, text: '' };
+    const type = r.headers.get('content-type') || '', o = { status: r.status, url: r.url || url, type, wall: r.headers.get('cf-mitigated') === 'challenge', store: r.status === 403 && r.headers.has('x-amz-request-id'), wait: +r.headers.get('retry-after') || 0, text: '' };
     if (!r.ok || !r.body) { r.body?.cancel().catch(() => {}); return o; }
     let body = r.body; if (/\.gz(\?|$)/i.test(url) && !/text\/|\/xml/.test(type)) { try { body = body.pipeThrough(new DecompressionStream('gzip')); } catch { /* อ่านดิบ */ } }
     const b = await readBytes(body, max, Date.now() + timeout); o.text = /html|xml|text|json|gzip|octet|^$/i.test(type) ? decodeBody(b, type) : ''; o.big = b.length >= max;
@@ -100,7 +100,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   if (!js.rt || now() - js.rt > 20 * HOUR) {
     const r = await step(origin + '/robots.txt', { timeout: 9000, max: 400000, accept: 'text/plain,*/*;q=0.5' });
     if (r.status === 0) { const f = job.fail + 1; return end({ fail: f, st: f >= 5 ? 'dead' : '', why: r.err || 'network', due: now() + Math.min(7 * DAY, HOUR * 3 ** f) }); }
-    if (shut(r)) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'robots ' + r.status, due: now() + 30 * DAY });
+    if (shut(r) && !r.store) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'robots ' + r.status, due: now() + 30 * DAY }); // store = เว็บวางบนที่เก็บไฟล์แบบ S3 ซึ่งตอบ 403 เมื่อไม่มีไฟล์: แปลว่าไม่มี robots.txt
     if (r.status === 429 || r.status >= 500) { const f = job.fail + 1; return end({ fail: f, st: f >= 8 ? 'dead' : '', why: 'robots ' + r.status, due: now() + Math.min(3 * DAY, HOUR * 2 ** f) }); }
     const isTxt = r.status === 200 && !/<html|<!doctype/i.test(r.text.slice(0, 400)), R = parseRobots(isTxt ? r.text : '');
     js.r = R.rules; js.d = R.delay; js.rt = now(); if (R.no) return end({ st: 'asked', why: 'robots: no AI search', due: now() + 30 * DAY });

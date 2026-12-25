@@ -223,21 +223,28 @@ const NUMS = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห
 let GROUPS = null; // คำแรกของแต่ละแบบ → [[คำที่เหลือ], ชื่อกลุ่ม] แบบยาวก่อน
 const groups = () => { if (GROUPS) return GROUPS; GROUPS = { by: new Map(), alt: new Map() }; const known = new Set(SAME.flat()), add = (k, v) => (GROUPS.by.get(k) || GROUPS.by.set(k, []).get(k)).push(v); for (const w of [...LOAN, ...JOIN]) if (!known.has(w)) { const q = thai(w); if (q.length > 1 && !GROUPS.alt.has('=' + w)) { GROUPS.alt.set('=' + w, [q.join(' ')]); add(q[0], [q.slice(1), '=' + w]); } } for (const g of SAME) { const name = '=' + g[0]; GROUPS.alt.set(name, [...new Set(g.map(v => words(v).join(' ')))]); for (const v of g) { const q = words(v).map(stem); add(q[0], [q.slice(1), name]); } } for (const l of GROUPS.by.values()) l.sort((a, b) => b[0].length - a[0].length); return GROUPS; };
 export function canon(ws, runs = null) { // รายการคำ → รายการคำที่รวมคำความหมายเดียวกันแล้ว · runs ถูกแก้ตาม
-  const { by } = groups(), out = [], r = []; for (let i = 0; i < ws.length; i++) { const w = stem(ws[i]), g = by.get(w)?.find(([rest]) => rest.every((x, j) => stem(ws[i + 1 + j] || '') === x)); out.push(g ? g[1] : ws[i - 1] === 'ที่' && numOf.get(w) || w); if (runs) r.push(runs[i]); if (g) i += g[0].length; }
+  const { by } = groups(), out = [], r = []; for (let i = 0; i < ws.length; i++) { const w = stem(ws[i]), g = ws[i] !== 'authentic' && by.get(w)?.find(([rest]) => rest.every((x, j) => stem(ws[i + 1 + j] || '') === x)); out.push(g ? g[1] : ws[i - 1] === 'ที่' && numOf.get(w) || w); if (runs) r.push(runs[i]); if (g) i += g[0].length; }
   if (runs) runs.splice(0, runs.length, ...r); return out;
 }
 
 // ---------- คำค้น ----------
 const STOP = new Set(('คือ อะไร ยังไง อย่างไร ไง เท่าไหร่ เท่าไร เท่า ไหร่ ไร เมื่อ พรุ่ง ละ กี่ มี ไหน บ้าง ครับ คับ ค่ะ คะ นะ ที่ ใน ของ และ การ ความ เป็น ได้ ไหม มั้ย หรือ กับ จาก ให้ ว่า ก็ จะ ไป มา อยู่ แล้ว ต้อง ควร ช่วย ขอ หน่อย ทำไม เมื่อไหร่ เมื่อไร ตอน นี้ นั้น นี่ โดย ถ้า แบบ ทั้ง ทุก ซึ่ง อัน ตัว สำหรับ เพื่อ ต่อ ผม ฉัน เรา คุณ มัน หา ค้นหา ค้น บอก อยาก รู้ ด้วย ใคร เพราะ ยัง หน่อย ข้อมูล เกี่ยว เกี่ยวกับ วัน ' +
-  'the a an of to in on for and or is are was were be been do does did how what when where which who whom why can could should would will shall i you we they it its my your our their this that these those with from by at as about into vs please tell me find search show list give any some there if then than not no').split(' '));
+  'the a an of to in on for and or is are was were be been do does did how what when where which who whom why can could should would will shall i you we they it its my your our their this that these those with from by at as about into vs please tell me find search see show list give any some there if then than not no').split(' '));
 // คำถามมักเป็น "เรื่อง + อยากรู้อะไร": ราคา iPhone, เบอร์โทรประกันสังคม, วิธีปลูกมะนาว · คำพวกนี้คืออยากรู้อะไร จึงมีน้ำหนักน้อยกว่าชื่อเรื่อง และหน้าที่มีแค่คำพวกนี้ถือว่าไม่ตรงเรื่อง
 const ASKS = new Set(('วิธี ราคา รีวิว แนะนำ สูตร เบอร์ โทร เบอร์โทรศัพท์ โทรศัพท์ เปิด ปิด สมัคร ตรวจ เช็ก เช็ค ดู ตาราง ขั้นตอน เอกสาร เวลา ดี กว่า ที่สุด เปรียบเทียบ ข้อ ข้อดี ข้อเสีย ประโยชน์ สาเหตุ อาการ ค่าใช้จ่าย ค่าธรรมเนียม ค่า ถูก แพง งบ บาท ตัวอย่าง ฟรี ออนไลน์ ใหม่ เก่า เกิด ทำ ใช้ สอน เริ่ม เริ่มต้น ซื้อ ขาย ยอดนิยม น่า ง่าย เร็ว สรุป ความหมาย แปล รวม ครบ ประวัติ ผล งวด ปี เดือน ครั้ง รุ่น เวอร์ชัน ออก เข้า ขึ้น ลง สาย จำนวน อายุ กี่ ชื่อ แก้ปัญหา แก้ ปัญหา ติดตั้ง ดาวน์โหลด ตั้งค่า เขียน สร้าง วาง จำหน่าย วางจำหน่าย เปิดตัว อธิบาย ฉบับ ' +
-  'price cost review best top example tutorial guide release date new list difference meaning benefit cheap buy free online compare use make create write get build install setup download learn definition explain simple easy version update add change work start run fix').split(' ').map(w => stem(w)));
-const UNIT = /^=?(?:ปี|เดือน|สัปดาห์|วัน|ชั่วโมง|นาที|บาท|ล้าน|แสน|หมื่น|พัน|กิโล|กรัม|ลิตร|เมตร|ขวบ|คน|ครั้ง|งวด|เปอร์เซ็นต์)$/; // "3 ปี" "5000 บาท": เลขกับหน่วยไปด้วยกันแม้เว้นวรรค
+  'price cost review best top highest lowest rated popular biggest largest smallest fastest upcoming recommended worst good better tip requirement symptom cause recipe history dosage schedule time official announcement rumor reveal result score main first plan documentation doc example tutorial guide release date new list difference meaning benefit cheap buy free online compare use make create write get build install setup download learn definition explain simple easy version update add change work start run fix').split(' ').map(w => stem(w)));
+const UNIT = /^=?(?:ปี|เดือน|สัปดาห์|วัน|ชั่วโมง|นาที|บาท|ล้าน|แสน|หมื่น|พัน|กิโล|กรัม|ลิตร|เมตร|ขวบ|คน|ครั้ง|งวด|เปอร์เซ็นต์|days?|weeks?|months?|years?|hours?|minutes?|mins?|seconds?|kg|cm|km|mm|gb|tb|mb|usd|thb|baht|dollars?|people|persons?|stars?|percent)$/; // "3 ปี" "5000 บาท": เลขกับหน่วยไปด้วยกันแม้เว้นวรรค
 const HEAD = new Set('วัน การ ความ ตัว ต่อ ที่ แบบ'.split(' ')); // คำทั่วไปที่ขึ้นต้นคำประสมได้: วันหยุด การบ้าน ต่อใบขับขี่ ที่พัก
 const FRESH = /วันนี้|ตอนนี้|ล่าสุด|พรุ่งนี้|เมื่อวาน|เมื่อคืน|คืนนี้|ขณะนี้|ปัจจุบัน|อัปเดต|อัพเดท|สัปดาห์นี้|เดือนนี้|ปีนี้|ข่าว|\b(?:today|now|latest|current|currently|recent|newest|tonight|tomorrow|yesterday|breaking|news|this (?:week|month|year))\b/i;
 const FRESH_WORDS = new Set('วันนี้ ล่าสุด พรุ่งนี้ เมื่อวาน เมื่อคืน คืนนี้ ขณะนี้ ปัจจุบัน อัปเดต อัพเดท today now latest current currently recent newest tonight tomorrow yesterday new'.split(' '));
 const ASK = new Set('วิธี แก้ ทำ ใช้ เขียน สร้าง ปัญหา เกิด ขึ้น สอน อธิบาย งาน ไทย ภาษา'.split(' ')); // คำไทยในคำถามโค้ด ("วิธีแก้ CORS error ใน Workers"): คู่มือเป็นภาษาอังกฤษ คำพวกนี้ไม่ช่วยหา
+// คำตอบที่อยากได้เป็นแบบไหน: วันเวลา เบอร์โทร หรือจำนวนเงิน · ท่อนที่มีของแบบนั้นอยู่น่าจะเป็นคำตอบมากกว่าท่อนที่พูดถึงเรื่องเดียวกันเฉย ๆ
+const MON_TXT = '(?:ม\\.?ค\\.?|ก\\.?พ\\.?|มี\\.?ค\\.?|เม\\.?ย\\.?|พ\\.?ค\\.?|มิ\\.?ย\\.?|ก\\.?ค\\.?|ส\\.?ค\\.?|ก\\.?ย\\.?|ต\\.?ค\\.?|พ\\.?ย\\.?|ธ\\.?ค\\.?|มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
+const WANT = [ // [ถามแบบนี้, หน้าตาของคำตอบ]
+  [/เบอร์|โทรศัพท์ติดต่อ|ติดต่อที่ไหน|สายด่วน|call ?center|hotline|phone number/i, /\b0\d{1,2}[- .]?\d{3}[- .]?\d{3,4}\b|(?:โทร|สายด่วน|call ?center|hotline)[^\d\n]{0,24}1\d{3}\b/i],
+  [/ราคา|กี่บาท|ค่าธรรมเนียม|ค่าใช้จ่าย|ค่าส่ง|ค่าเทอม|ค่าสมัคร|ค่าแรง|เงินเดือน|how much|\b(?:price|cost|fee|salary)s?\b/i, /\d[\d,.]*\s*(?:-|–|ถึง)?\s*(?:บาท|฿|ดอลลาร์|ล้าน|แสน|THB|USD|baht|dollars?)|[฿$€£]\s?\d/i],
+  [/วันไหน|วันที่เท่า|เมื่อไหร่|เมื่อไร|กี่โมง|เดือนไหน|กำหนดการ|\bwhen\b|what (?:day|date|time)|\bdates?\b|\bschedule\b/i, new RegExp(`\\d{1,2}\\s*(?:-\\s*\\d{1,2}\\s*)?${MON_TXT}|${MON_TXT}[a-z]*\\.? \\d{1,2}\\b|\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b|\\d{1,2}[.:]\\d{2} ?(?:น\\.|am\\b|pm\\b)`, 'i')],
+];
 export function parseQuery(q, now = Date.now()) {
   const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), runs = [], said = words(text, 400, runs), all = canon(said, runs), seen = new Set(), terms = [], real = new Map(said.map(w => [stem(w), w]));
   const day = new Date(now + 7 * 36e5), be = day.getUTCFullYear() + 543;
@@ -258,7 +265,7 @@ export function parseQuery(q, now = Date.now()) {
   const hard = terms.filter(t => !t.soft), named = hard.filter(t => !t.ask && !digit(t.w) && !UNIT.test(t.w)), subj = (named.length ? named : hard.filter(t => !digit(t.w)).length ? hard.filter(t => !digit(t.w)) : hard).map(t => t.w); if (!named.length) for (const t of hard) t.ask = false;
   const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => / /.test(f) && /^[a-z]/.test(f) && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // ชื่ออังกฤษหลายคำ (dark mode) ที่รวมเป็นคำเดียว: พบแล้วนับเป็นคู่คำที่ติดกันด้วย
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : []), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : []), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, answer: WANT.find(x => x[0].test(text))?.[1] || null, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
@@ -275,15 +282,18 @@ export function blocksOf(text, size = 520) { // แบ่งหน้าเป�
   push(); return out;
 }
 const hit = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
+// คำค้นที่ AI เขียนมักยาว 10-15 คำ และไม่มีหน้าไหนมีครบทุกคำ: ตั้งเป้าเต็มที่ n คำแรก คำที่เกินนับหนึ่งในสี่
+const most = (list, n) => list.reduce((a, x, i) => a + (i < n ? x : x / 4), 0);
 // คะแนนความตรงของข้อความหนึ่งก้อน 0-1: มีคำที่ถามครบแค่ไหน (62%) และคำอยู่ติดกันแบบที่ถามแค่ไหน (38%) · คำหายากมีน้ำหนักกว่า
+// on (ตรงเรื่องแค่ไหน) ดู 4 คำแรกที่เป็นชื่อเรื่องเป็นหลัก เพราะคำท้าย ๆ ของคำค้นยาวเป็นรายละเอียด
 export function matcher(Q, idf = {}) {
-  const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), asks = new Set(want.filter(t => t.ask).map(t => t.w)), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) || asks.has(x) ? .5 : long.has(x) ? 1.5 : 1), about = want.filter(t => (Q.subj || []).includes(t.w)), aw = t => w(t.w) * (Q.brand?.has(t.w) ? 2 : 1), asum = about.reduce((a, t) => a + aw(t), 0), models = (Q.model || []).map(p => p.join(' ')), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0) + [...long].reduce((a, x) => a + w(x), 0), first = new Set((Q.pairs || []).map(p => p[0]));
+  const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), asks = new Set(want.filter(t => t.ask).map(t => t.w)), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) || asks.has(x) ? .5 : long.has(x) ? 1.5 : 1), about = want.filter(t => (Q.subj || []).includes(t.w)), first4 = new Set(about.slice(0, 4)), aw = t => Math.sqrt(w(t.w)) * (Q.brand?.has(t.w) ? 2 : 1) * (first4.has(t) ? 1 : .3), asum = about.reduce((a, t) => a + aw(t), 0), models = (Q.model || []).map(p => p.join(' ')), sum = most(want.map(t => w(t.w)), 6) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = most([...keys.values(), ...[...long].map(w)], 4), first = new Set((Q.pairs || []).map(p => p[0]));
   return (raw, extra = null) => { // raw = คำจาก words() · extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
     const ws = canon(raw), set = new Set(ws), got = new Set(); let c = 0, p = 0; for (const x of raw) set.add(stem(x));
     for (const t of want) if (hit(set, t)) c += w(t.w); else if (extra && hit(extra.set, t)) c += w(t.w) * .7;
     for (const l of extra ? [ws, extra.ws] : [ws]) for (let i = 0; i + 1 < l.length; i++) if (first.has(l[i])) { const k = l[i] + ' ' + l[i + 1]; if (keys.has(k) && !got.has(k)) { got.add(k); p += keys.get(k) * (l === ws ? 1 : .7); } }
     for (const x of long) if (set.has(x)) p += w(x); else if (extra && extra.set.has(x)) p += w(x) * .7;
-    const cov = c / sum, seen = t => hit(set, t) || (extra && hit(extra.set, t)), on = asum ? about.reduce((a, t) => a + (seen(t) ? aw(t) : 0), 0) / asum : 1;
+    const cov = Math.min(1, c / sum), seen = t => hit(set, t) || (extra && hit(extra.set, t)), on = asum ? Math.min(1, about.reduce((a, t) => a + (seen(t) ? aw(t) : 0), 0) / asum) : 1;
     return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, on, mod: models.length ? models.filter(k => got.has(k)).length / models.length : 1, set, ws }; // on = พูดถึงเรื่องที่ถามแค่ไหน · mod = ตรงรุ่นที่ถามแค่ไหน (0-1)
   };
 }
@@ -292,7 +302,7 @@ export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = ''
   const sc = bs.map((b, i) => {
     const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const raw = words(b.head, 200), hw = canon(raw); heads.set(b.head, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
     const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
-    return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov > 0 && Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
+    return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov <= 0 ? 0 : Q.answer ? (Q.answer.test(b.t) ? .16 : 0) : Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
   const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), take = new Set(); let n = 0;
   for (const x of order) { if (take.size && (x.cov <= 0 || x.s < order[0].s * .45)) break; if (n + x.b.t.length > max && take.size) continue; take.add(x.i); n += x.b.t.length; if (n >= max) break; }

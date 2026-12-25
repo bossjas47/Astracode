@@ -21,8 +21,11 @@ export function owner(Q, url) {
 }
 // ตรงเรื่องแค่ไหน 0-1: ถามถึง Windows 12 หน้าที่พูดถึง Windows รุ่นอื่นถือว่าไม่ตรง · คู่มือในเว็บของเจ้าของเรื่องมักไม่เขียนเลขรุ่นไว้
 const onOf = (x, own) => x.on * (1 - (1 - x.mod) * (own > 0 ? .15 : .55));
+// ถามถึงปีไหน (สอบ 2570, ฟุตบอลโลก 2026): หน้าที่ลงไว้ก่อนปีนั้นเกินหนึ่งปีและไม่ได้พูดถึงปีนั้นเลยเป็นเรื่องของรอบก่อน
+const oldRound = (Q, at, has) => !!(Q.years.length && at && !has && new Date(at).getUTCFullYear() < Math.min(...Q.years) - 1);
+const yearsOf = Q => Q.terms.filter(t => /^\d{4}$/.test(t.w)).flatMap(t => [t.w, ...t.alt]);
 export function rank(hits, Q, idf, now = Date.now()) {
-  const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), m = matcher(Q, idf), seen = new Set(), out = [];
+  const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), m = matcher(Q, idf), yrs = yearsOf(Q), seen = new Set(), out = [];
   for (const h of hits) {
     const name = h.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '').slice(0, 60), key = name.length < 24 ? hostOf(h.url) + name : name; if (seen.has(key)) continue; seen.add(key); // ข่าวเดียวกันหลายเว็บเก็บอันเดียว · ชื่อสั้นอย่าง "Dark mode" มีได้ทุกเว็บคู่มือ
     const ow = owner(Q, h.url), tw = [...ow.names, '|', ...words(h.title, 300)], T = m([...tw, '|', ...words(slugText(h.url), 300)]), tr = T.rel, // หน้า "Dark mode" ใน tailwindcss.com คือเรื่องของ Tailwind แม้ชื่อหน้าไม่ได้เขียนไว้
@@ -30,7 +33,7 @@ export function rank(hits, Q, idf, now = Date.now()) {
     let s = .3 * h.cov + .34 * tr + .14 * lr + .22 * (h.s / max); s *= (.72 + .28 * h.w) * (.5 + .5 * on);
     if (span) s += .3 * Math.exp(-age / span) - (age > span * 4 ? .22 : 0); else s += .06 / (1 + age / 365);
     if (code && h.kind === 'code') s += .1; else if (!code && h.kind === 'code' && Q.thai) s -= .1;
-    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; out.push({ ...h, tr, lr, on, own, pre: s, age });
+    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; if (oldRound(Q, h.at, yrs.some(y => T.set.has(y) || L.set.has(y)))) s *= .75; out.push({ ...h, tr, lr, on, own, pre: s, age });
   }
   return out.sort((a, b) => b.pre - a.pre);
 }
@@ -57,13 +60,13 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
   const Q = parseQuery(q, now); if (!Q.terms.length) return { results: [], weak: true };
   const span = spanOf(Q);
   let why = ''; const make = async () => {
-    const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt })), wait = draft ? 1600 : deep ? 4000 : 2400;
-    const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
+    const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), wait = draft ? 1600 : deep ? 4000 : 2400;
+    const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, model: Q.model, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
     const list = rank(ix?.hits || [], Q, idf, now), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
-    const m = matcher(Q, idf), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
-      const p = pages[i], x = p ? passages(p.text, Q, { max: deep ? 2500 : 1900, idf, title: `${owner(Q, h.url).names.join(' ')} ${h.title}` }) : null, at = p?.at || h.at, on = x ? Math.max(onOf(x, owner(Q, h.url).by), h.on) : h.on, rel = Math.max(x ? x.best : h.lr, .8 * h.tr) * (.35 + .65 * on);
+    const m = matcher(Q, idf), yrs = yearsOf(Q), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
+      const p = pages[i], x = p ? passages(p.text, Q, { max: deep ? 2500 : 1900, idf, title: `${owner(Q, h.url).names.join(' ')} ${h.title}` }) : null, at = p?.at || h.at, past = oldRound(Q, at, yrs.some(y => (h.title + ' ' + (x?.text || h.lead)).includes(y))), on = (x ? Math.max(onOf(x, owner(Q, h.url).by), h.on) : h.on) * (past ? .7 : 1), rel = Math.max(x ? x.best : h.lr, .8 * h.tr, x && Q.hard.length > 6 ? .85 * x.cov : 0) * (.35 + .65 * on); // คำค้นยาว: ท่อนเดียวมีไม่ครบทุกคำ จึงดูทุกท่อนที่เลือกมารวมกันด้วย
       const age = at ? Math.max(0, now - at) / DAY : 400, s = (.5 * (x ? x.best : h.lr) + .14 * (x ? x.cov : h.lr) + .24 * h.tr) * (.4 + .6 * on) + .12 * h.w + (span ? .2 * Math.exp(-age / span) - (age > span * 4 ? .1 : 0) : .03 / (1 + age / 365)) + .16 * h.own - (p ? 0 : .1);
       return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, on, open: !!p };
     });

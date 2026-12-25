@@ -115,12 +115,14 @@ const NPM = { next: 'next', nextjs: 'next', react: 'react', vue: 'vue', vuejs: '
 const VERSION = /เวอร์ชั่?น|รุ่นล่าสุด|รุ่นใหม่|ตัวล่าสุด|version|latest|newest|release|changelog|breaking|\blts\b|support(?:ed)? until|end of (?:life|support)|\beol\b/i;
 // ชื่อที่เป็นคำธรรมดาด้วย (next, go, three) นับเป็นซอฟต์แวร์เมื่อคำถามพูดเรื่องรุ่นหรือโค้ด หรือสั้นแค่ชื่อกับคำว่าล่าสุด
 const VAGUE = new Set('go next express three turbo jest remix spring rails react stripe bun flutter electron unity ruby java expo astro'.split(' ')), TECH = /version|เวอร์ชั่?น|changelog|breaking|\blts\b|\bnpm\b|\bjs\b|framework|library|upgrade|migrat|install|อัปเกรด|ติดตั้ง|support|end of|\beol\b|release notes|\b(?:go|next|express|three|spring|rails|react|flutter|unity|expo|java|ruby|electron) ?\d/i;
+const FIRM = new Set('openai stripe supabase'.split(' ')), PKG = /\bnpm\b|\bsdk\b|package|library|client|\bjs\b|\bnode/i; // ชื่อบริษัทที่มีแพ็กเกจชื่อเดียวกัน
 async function versions(Q, o) {
-  const plain = Q.said.length > 3 && !TECH.test(Q.text), ws = Q.said.filter(w => !(plain && VAGUE.has(w))), eol = ws.map(w => EOL[w]).find(Boolean), npm = ws.map(w => NPM[w]).find(Boolean); if (!eol && !npm) return null;
+  const plain = Q.said.length > 3 && !TECH.test(Q.text), ws = Q.said.filter(w => !(plain && VAGUE.has(w)) && !(FIRM.has(w) && !PKG.test(Q.text))), eol = ws.map(w => EOL[w]).find(Boolean), npm = ws.map(w => NPM[w]).find(Boolean); if (!eol && !npm) return null;
   const [e, n] = await Promise.all([eol && J(`https://endoflife.date/api/${eol}.json`, o).catch(() => null), npm && J(`https://registry.npmjs.org/-/package/${npm.replace('/', '%2f')}/dist-tags`, o).catch(() => null)]), out = [];
   if (n?.latest) out.push(`npm ${npm}: latest ${n.latest}${Object.entries(n).filter(([k]) => /^(next|canary|rc|beta|lts)$/.test(k)).map(([k, v]) => `, ${k} ${v}`).join('')}`);
   if (Array.isArray(e) && e.length) out.push(`${eol} release cycles:\n` + e.slice(0, 7).map(c => `${c.releaseLabel || c.cycle}${c.latest ? `: latest ${c.latest}${c.latestReleaseDate ? ` (${c.latestReleaseDate})` : ''}` : ''}, released ${c.releaseDate || '?'}${c.lts ? `, LTS${typeof c.lts === 'string' ? ' since ' + c.lts : ''}` : ''}${c.eol ? `, end of life ${c.eol === true ? 'reached' : c.eol}` : ''}`).join('\n'));
-  return out.length ? { title: `${eol || npm} versions: latest release and support dates`, url: eol ? `https://endoflife.date/${eol}` : `https://www.npmjs.com/package/${npm}`, content: out.join('\n') } : null;
+  const major = v => String(v || '').match(/\d+/)?.[0], got = new Set([...Object.values(n || {}).map(major), ...(Array.isArray(e) ? e.flatMap(c => [major(c.cycle), major(c.releaseLabel)]) : [])]), asked = (Q.model || []).map(m => m[1].split('_')[0]); // ถามรุ่นที่ยังไม่มีในรายการ (Windows 12): บอกได้แค่ว่ารุ่นล่าสุดคืออะไร
+  return out.length ? { ...(asked.length && !asked.some(v => got.has(v)) ? { soft: 1 } : {}), title: `${eol || npm} versions: latest release and support dates`, url: eol ? `https://endoflife.date/${eol}` : `https://www.npmjs.com/package/${npm}`, content: out.join('\n') } : null;
 }
 // ---------- วิกิพีเดีย: ย่อหน้าแรกของเรื่องที่ตรงที่สุด ----------
 async function wiki(Q, o) {
