@@ -593,7 +593,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             wd.done();
             if (runaway) { finishReason = 'length'; upstream.abort(); await event(env, 'error', activeModel.id, `api: ตัดคำตอบ (${runaway}) ${outChars} ตัวอักษร ${Math.round((Date.now() - t0s) / 1000)} s`).catch(() => {}); break; }
             if (!sentAny && !gone && finishReason === 'length') throw new Error(EMPTY_AT_LENGTH); // ต้นทางทิ้งคำตอบที่ชนเพดาน (เคส Pure: เนื้อไฟล์ใน write_file หายทั้งก้อน) → ตัวสำรอง ไม่ลองตัวเดิมซ้ำ (เสียเวลาอีกรอบละ ~12 นาที)
-            if (!sentAny && !gone && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
+            if (!sentAny && !gone && finishReason !== 'content_filter' && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
             break;
           } catch (e0) {
             wd.done(); const e = wd.err(e0);
@@ -750,7 +750,7 @@ export function anthropicToChat(b) {
 }
 // ข้อความท้ายวนซ้ำ: ชิ้นท้าย 200 ตัวอักษรโผล่ซ้ำ ≥8 ครั้งใน 12K ตัวท้าย หรือครึ่งหลังซ้ำครึ่งก่อนเป๊ะ
 export const loopy = t => { const n = t.slice(-200); if (n.trim().length < 40) return false; let c = 0, i = -1; while ((i = t.indexOf(n, i + 1)) !== -1) if (++c >= 8) return true; const h = t.slice(-3000); return h === t.slice(-6000, -3000); };
-export const aStop = r => ({ stop: 'end_turn', length: 'max_tokens', tool_calls: 'tool_use', max_tokens: 'max_tokens' })[r] || 'end_turn';
+export const aStop = r => ({ stop: 'end_turn', length: 'max_tokens', tool_calls: 'tool_use', max_tokens: 'max_tokens', content_filter: 'refusal' })[r] || 'end_turn';
 export async function anthropicErr(res) { // error ของ chat/completions → รูปแบบ error ของ Anthropic
   const d = await res.json().catch(() => ({})), t = d.error?.type, st = res.status;
   const type = t === 'invalid_api_key' ? 'authentication_error' : t === 'permission_error' ? 'permission_error' : t === 'rate_limit_error' || (t === 'insufficient_quota' && st === 429) ? 'rate_limit_error' : t === 'insufficient_quota' ? 'billing_error' : st === 404 ? 'not_found_error' : st === 413 ? 'request_too_large' : t === 'api_error' ? 'api_error' : 'invalid_request_error';
@@ -859,6 +859,7 @@ export function chatShape(b) {
   if (b.tool_choice?.name && !b.tool_choice.function) o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   return o;
 }
+const DECLINED = 'The safety filter of this model declined the request. Reword it or choose another model.';
 export const respObj = (id, created, model, output, status, usage) => ({ id, object: 'response', created_at: created, status, model, output, ...(usage ? { usage: { input_tokens: usage.input + usage.cached, output_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, input_tokens_details: { cached_tokens: usage.cached } } } : {}) });
 export async function responsesApi(req, env, ctx, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
@@ -877,7 +878,7 @@ export async function responsesApi(req, env, ctx, lg) {
   const o = sseOut(': ping\n\n', +env.SSE_PING_MS || 15e3);
   ctx.waitUntil((async () => {
     // เครื่องมือหลายตัวพร้อมกัน (parallel tool calls): argument ของแต่ละตัวผูกกับ index ของมันเอง (ชิ้นอาจมาสลับกัน) · ปิดเครื่องมือทุกตัวตอนจบหรือก่อนข้อความถัดไป
-    let seq = 0, oi = -1, cur = null, usage = null, model = chat.model; const output = [], tools = new Map();
+    let seq = 0, oi = -1, cur = null, usage = null, fin = '', model = chat.model; const output = [], tools = new Map();
     const send = (name, data) => o.send(name, { sequence_number: seq++, ...data });
     // Codex ไม่อ่าน event "error" ฟังแค่ response.failed · เดิมจึงขึ้นแค่ "stream closed" แล้วลองใหม่ครบ 5 ครั้งใน 7 วินาที งานยาวหยุดเพราะโมเดลสะดุดนาทีเดียว
     // rate_limit_exceeded + "try again in 30s" = Codex แสดงเหตุผลแล้วรอตามนั้นก่อนลองใหม่ · invalid_prompt = คำขอผิด แสดงเหตุผลแล้วหยุด ไม่ลองซ้ำเปล่า ๆ
@@ -897,7 +898,7 @@ export async function responsesApi(req, env, ctx, lg) {
       await send('response.created', { response: respObj(id, created, model, [], 'in_progress') });
       for await (const j of chatChunks(res, o.gone)) {
         if (j.error) return await failed(j.error);
-        model = j.model || model; if (j.usage) usage = j.usage;
+        model = j.model || model; if (j.usage) usage = j.usage; fin = j.choices?.[0]?.finish_reason || fin;
         const dl = j.choices?.[0]?.delta || {};
         if (typeof dl.content === 'string' && dl.content) {
           if (cur?.kind !== 'text') { await close(); oi++; const item = { id: 'msg_' + rand(10), type: 'message', role: 'assistant', status: 'in_progress', content: [] }; cur = { kind: 'text', item, text: '', oi }; await send('response.output_item.added', { output_index: oi, item }); await send('response.content_part.added', { item_id: item.id, output_index: oi, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } }); }
@@ -910,6 +911,7 @@ export async function responsesApi(req, env, ctx, lg) {
           if (t.function?.arguments && tl) { tl.args += t.function.arguments; await send('response.function_call_arguments.delta', { item_id: tl.item.id, output_index: tl.oi, delta: t.function.arguments }); }
         }
       }
+      if (fin === 'content_filter' && oi < 0) return await failed({ type: 'invalid_request_error', message: DECLINED }); // ตัวกรองของโมเดลไม่รับคำขอ: บอกเหตุผล ไม่จบเงียบ ๆ
       await close(); await send('response.completed', { response: respObj(id, created, model, output, 'completed', usageIn(usage)) });
     } catch { await failed({ message: 'The answer was cut off.', type: 'api_error', retry_after: 5 }).catch(() => {}); }
   })().finally(() => o.close())); // ทุกทางออก (รวม error ระหว่างทาง) ปิดสตรีมและหยุด keepalive
