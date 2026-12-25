@@ -22,6 +22,7 @@ const VERIFY_RE = /\b(test|tests|pytest|jest|vitest|mocha|tsc|lint|eslint|build|
 const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ทำ|แก้|ตัด|ลบ|เพิ่ม|เขียน|สร้าง|รัน|ห่อ|ย้าย|เปลี่ยน|ปรับ)|เดี๋ยว(ผม|จะ)?(ทำ|แก้)|ขั้นต่อไป|ต่อไปผมจะ|กำลัง(ทำ|แก้)|เข้าใจแล้ว|\bI(?:'| wi)ll\b|\blet me\b|\bnow I\b|\bnext,? I\b|\bI am going to\b|\bgoing to (?:edit|fix|update|remove|add|write|run)\b)/i;
 const CLAIM_RE = /(tests?|เทสต์|ทดสอบ|build|บิลด์|รัน)[^.\n]{0,40}(pass|ผ่าน|สำเร็จ|succeed|green|เรียบร้อย)/i; // เรียกเครื่องมือเดิมด้วย argument เดิม / error เดิม ติดกันเท่านี้ = วนซ้ำ
 
+const { runScript } = require('./script');
 const sleep = (ms, signal) => new Promise((ok, no) => {
   if (signal?.aborted) return no(new Error('หยุดแล้ว'));
   const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('หยุดแล้ว')); }, { once: true });
@@ -265,6 +266,12 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       onCheckpoint?.({ round, messages, state: snapshot(state) }); return finish();
     }
     const images = [];
+    // เรียกเครื่องมือจริงหนึ่งครั้ง (ใช้ทั้งการเรียกตรงและขั้นใน script)
+    const gate = async (name, args, tc) => {
+      if (depth > 0 && name === 'task') return 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
+      if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) return 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
+      try { return await callTool(name, args, tc); } catch (e) { return 'Error: ' + e.message; }
+    };
     const run1 = async tc => {
       if (signal?.aborted) throw new Error('หยุดแล้ว');
       const name = tc.function?.name || '', raw = tc.function?.arguments || '';
@@ -277,15 +284,18 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       const invalid = parseErr ? `arguments are not valid JSON (${parseErr})` : schemas.has(name) ? validateArgs(schemas.get(name), args) : null;
       let out;
       if (invalid) out = `Error: invalid arguments for ${name}: ${invalid}. Expected parameters: ${describeParams(schemas.get(name))}. Call it again with corrected arguments.`;
-      else if (depth > 0 && name === 'task') out = 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
       else if (name === 'propose_plan') {
         if (!state.planNeeded || state.planApproved) out = 'Plan noted. Carry on.';
         else { const ans = String(await Promise.resolve(callTool('ask_user', { question: 'แผนงาน (อนุมัติก่อนเริ่มแก้)\n\n' + String(args.plan || '').slice(0, 6000), options: ['อนุมัติแผน', 'ให้แก้แผน'] }, tc)).catch(e => 'Error: ' + e.message));
           if (/^Error/.test(ans) || /อนุมัติแผน|approve|^\s*(ok|yes|ได้|ตกลง)/i.test(ans)) { state.planApproved = true; out = 'The user approved the plan. Carry it out now, step by step, and verify.'; }
           else out = `The user wants changes to the plan: ${ans.slice(0, 2000)}\nRevise the plan and call propose_plan again.`; }
       }
-      else if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) out = 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
-      else { try { out = await callTool(name, args, tc); } catch (e) { out = 'Error: ' + e.message; } }
+      else if (name === 'script' && schemas.has('script')) { // หลายขั้นในคำขอเดียว: แต่ละขั้นผ่านด่านเดียวกับการเรียกตรง และนับเข้าสถานะงาน (ไฟล์ที่แก้ ผลเทสต์) เหมือนกัน
+        let shown = 0; const r = await runScript(args.code, { signal, isRead: n => kindOf(n) === 'read', onStep: s => { stats.scriptSteps = (stats.scriptSteps || 0) + 1; if (shown++ < 60) onEvent({ type: 'sub', title: String(args.title || 'script').slice(0, 60), name: s.name, args: { ...s.args, content: undefined, raw: undefined } }); },
+          call: async (n, a) => { if (!schemas.has(n)) return `Error: unknown tool ${n}`; const bad = validateArgs(schemas.get(n), a), o = bad ? `Error: invalid arguments for ${n}: ${bad}. Expected parameters: ${describeParams(schemas.get(n))}` : await gate(n, a, tc); const t = typeof o === 'string' ? o : String(o?.text ?? ''); track(state, n, a, maskSecrets(t), !t.startsWith('Error')); return o; } });
+        out = { text: r.text, images: r.images }; stats.scripts = (stats.scripts || 0) + 1;
+      }
+      else { delete args.raw; out = await gate(name, args, tc); } // raw = แบบล้วนสำหรับ script เท่านั้น
       if (out && typeof out === 'object') { images.push(...(out.images || [])); out = out.text ?? ''; } // MCP / ภาพหน้าเว็บ ที่ส่งรูปมา
       out = maskSecrets(out);
       const ok = !out.startsWith('Error');
