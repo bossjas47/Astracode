@@ -18,7 +18,7 @@ export const cut = V => [
   { id: 'fix7', k: 'lapse', beats: 4, big: 1, map: [[0, 11195], [0.95, 11197], [1.15, 11640], [2, 11644]], say: [[11195, 'รอบเจ็ด แสงเย็นยังเทา', 1], [11640, 'แก้ 6 ข้อใน 8 นาที']] },
   { id: 'reveal', k: 'foot', beats: 6, foot: V ? 'open-t' : 'open-w', from: 'open', head: ['สั่งไปเจ็ดครั้ง', 'ได้แบบนี้'], headw: ['สั่งไปเจ็ดครั้ง ได้แบบนี้'], sub: 'เปิดเล่นได้ที่ bangkok.hypatir.dev', hc: PAPER, shade: DARK(V) },
   { id: 'route', k: 'foot', beats: 7, foot: V ? 'go-t' : 'go-w', from: 'station', speed: 1.41 },
-  { id: 'ride', k: 'foot', beats: 8, foot: V ? 'go-t' : 'go-w', from: 'ride' },
+  { id: 'ride', k: 'foot', beats: 8, foot: V ? 'go-t' : 'go-w', from: 'ride', idle: !V },
   { id: 'night', k: 'foot', beats: 6, foot: V ? 'night-t' : 'night-w', from: 'night', head: ['ซูมถึงขบวนรถ', 'ที่สยามได้'], headw: ['ซูมถึงขบวนรถที่สยามได้'], hc: PAPER, shade: DARK(V) },
   { id: 'nums', k: 'nums', beats: 7, head: ['งานนี้ใช้ไปเท่าไหร่'], note: 'ค่า AI คิดจาก token ที่ใช้จริงตามราคา Wallet' },
   { id: 'end', k: 'end', beats: 7, head: ['ใช้ในโปรแกรม', 'เขียนโค้ดที่คุณ', 'มีอยู่แล้ว'], headw: ['ใช้ในโปรแกรมเขียนโค้ด', 'ที่คุณมีอยู่แล้ว'], sub: 'Claude Code, Codex, OpenCode, Cursor และ Cline', url: 'kyber.hypatir.dev/coding', pay: 'เติมเริ่มที่ 25 บาทด้วย PromptPay' }
