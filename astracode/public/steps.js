@@ -26,6 +26,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   plan: ['bulb', 'กำลังวางแผน', 'วางแผน', 'Planning', 'Planned'],
   ask: ['users', 'กำลังถามหลายโมเดลพร้อมกัน', 'ถามหลายโมเดลพร้อมกัน', 'Asking several models', 'Asked several models'],
   swap: ['refresh', 'กำลังเปลี่ยนโมเดล', 'โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'Changing the model', 'The model failed, changed to'],
+  pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
 };
 const WK_A = { path: ['ไฟล์', 'File'], filename: ['ไฟล์', 'File'], query: ['คำค้น', 'Search words'], url: ['ลิงก์', 'Link'], pattern: ['คำที่หา', 'Pattern'], glob: ['เฉพาะไฟล์', 'Files'], content: ['เนื้อหา', 'Content'], html: ['เนื้อหา', 'Content'], old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'], text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'], offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'], start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'] };
 const WK_REG = new Map(); let WK_N = 0, WKS = null; // ข้อความที่มีขั้นตอนอยู่บนหน้า · แผ่นที่เปิดอยู่ { m, id, d, y }
@@ -71,7 +72,7 @@ const wkWait = m => { const w = wkOf(m); return `<li class="wk-r wk-w" data-st="
 function wkSum(list) {
   const by = new Map(); for (const s of list) by.set(s.k, [...(by.get(s.k) || []), s]);
   if (by.size > 1) by.delete('words');
-  const out = [...by].map(([k, l]) => { const w = WK_K[k] || WK_K.app; return k === 'think' ? L4('คิด', 'Thought') : l.length > 1 && w[5] ? L4(w[5], w[6]).replace('#', l.length) : k === 'app' && new Set(l.map(s => s.app)).size === 1 ? wkWord(l[0], false) : L4(w[2], w[4]); });
+  const out = [...by].map(([k, l]) => { const w = WK_K[k] || WK_K.app; return k === 'think' ? L4('คิด', 'Thought') : l.length > 1 && w[5] ? L4(w[5], w[6]).replace('#', l.length) : k === 'app' && new Set(l.map(s => s.app)).size === 1 ? wkWord(l[0], false) : L4(w[2], w[4]) + (/^(?:swap|pass)$/.test(k) && l.at(-1).q ? ' ' + l.at(-1).q : ''); }); // "เปลี่ยนไปใช้" ต้องบอกว่าไปใช้ตัวไหน
   const more = out.length - 4; return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0].toLowerCase() + t.slice(1) : t).join(' · ') + (more > 0 ? L4(` และอีก ${more} อย่าง`, ` and ${more} more`) : '');
 }
 const wkSpan = list => Math.max(...list.map(s => s.at + (s.ms || 0))) - Math.min(...list.map(s => s.at));

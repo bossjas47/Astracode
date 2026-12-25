@@ -70,6 +70,8 @@ test('page: the steps sit between the texts, a finished part is one line, the pa
   s(3, 'open', 'bad', { g: 1, ms: 900 }); X.onStreamEvent(m, { t: 'จบ' }); m.streaming = false; assert.match(body(), /อ่านเว็บ 6 หน้า · ไม่สำเร็จ 1/); assert.equal(X.wkAll(m).filter(x => x.k === 'say').length, 1, 'what the AI said on the way is in the list, the answer itself is not');
   const old = { role: 'assistant', content: 'x', thinking: 'y' }; assert.ok(!X.wkOn(old), 'old answers keep their old look'); assert.ok(!X.wkOn({ streaming: true, content: '', agent: true, model: 'M' }));
   assert.equal(page('en').wkSum([{ k: 'search' }, { k: 'search' }, { k: 'think' }, { k: 'open' }]), '2 web searches · thought · read a page');
+  assert.equal(page('en').wkSum([{ k: 'swap', q: 'Gemini Mini' }, { k: 'page' }, { k: 'open' }]), 'The model failed, changed to Gemini Mini · made the piece · read a page');
+  assert.equal(page('th').wkSum([{ k: 'pass', q: 'Gemini Mini' }]), 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้ Gemini Mini');
 });
 test('page: sources the answer used come first, the rest are said to be unused', () => {
   const X = page(), sources = ['https://www.zub.dev/', 'https://b.dev/x', 'https://c.dev/'].map((url, i) => ({ url, title: 'S' + i }));

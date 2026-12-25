@@ -82,15 +82,37 @@ test('chat: an empty answer is asked again once on the same model before the bac
     const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`), how = plan.shift() || 'text'; hits.push(body.model); res.writeHead(200, { 'content-type': 'text/event-stream' });
     w({ type: 'message_start', message: { usage: { input_tokens: 10 } } }); if (how === 'art') { w({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'run_python' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } }); }
     if (how === 'text') { w({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'from ' + body.model } }); }
-    w({ type: 'message_delta', delta: { stop_reason: how === 'refusal' ? 'refusal' : how === 'art' ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 2 } }); w({ type: 'message_stop' }); res.end();
+    w({ type: 'message_delta', delta: { stop_reason: how === 'refusal' ? 'refusal' : how === 'art' ? 'tool_use' : 'end_turn', ...(how === 'refusal' ? { stop_details: { type: 'refusal', category: 'general_harms' } } : {}) }, usage: { output_tokens: 2 } }); w({ type: 'message_stop' }); res.end();
   });
   const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Backup', provider: 'anthropic', api_model: 'backup', base_url: fm.url }), m = addModel(t.DB, { name: 'Main', provider: 'anthropic', api_model: 'main', base_url: fm.url, fallback_id: b.id }), p = addPlan(t.DB, { models: [m.id, b.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
   const ask = async list => { plan = list; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); }, evs = k => t.DB.raw.prepare('SELECT detail FROM events WHERE kind=? ORDER BY id').all(k).map(x => x.detail);
   assert.match(await ask(['empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main']); assert.match(evs('empty')[0], /^chat round 1 · end_turn · out 2 · message_start message_delta:?\S* message_stop$/); assert.equal(evs('error').length, 0); // ไม่นับเป็นโมเดลล่ม
   assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='system' AND units=0 AND model_id=?").get(m.id).n, 1); // ครั้งที่ว่างเราออกเอง ลูกค้าไม่เสีย
   assert.match(await ask(['empty', 'empty', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'main', 'backup']); assert.equal(evs('error').length, 1); assert.match(evs('empty').at(-1), /^chat gave up after 2 · 0s · end_turn/);
-  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); assert.match(evs('empty').at(-1), /^chat gave up after 1 · 0s · refusal/); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม แต่จดไว้
+  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); assert.match(evs('empty').at(-1), /^chat gave up after 1 · 0s · refusal\(general_harms\) · out 2/); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม แต่จดไว้
+  assert.equal(evs('error').length, 1, 'a declined request is no sign of a broken model'); assert.equal(evs('refused').length, 1);
+  for (let i = 0; i < 3; i++) await ask(['refusal', 'text']); await new Promise(r => setTimeout(r, 5100)); // จำสถานะล่ม 5 วินาที
+  assert.match(await ask(['text']), /from main/); assert.deepEqual(hits, ['main'], 'four declined requests do not send everyone to the backup');
+  { plan = ['refusal', 'text']; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); assert.deepEqual(ev.find(e => e.fallback), { fallback: 'Backup', declined: true }); assert.ok(ev.some(e => e.step?.k === 'pass' || e.w?.k === 'pass' || JSON.stringify(e).includes('"k":"pass"'))); }
   assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
+  fm.close();
+});
+
+test('/v1: a request the model declines is asked once and reported as declined, on all three kinds of address', async () => {
+  const { makeEnv, addModel, fakeModel, readSSE } = await import('./helpers.mjs'); let hits = 0;
+  const fm = await fakeModel((req, res) => {
+    hits++; const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    w({ type: 'message_start', message: { usage: { input_tokens: 10 } } }); w({ type: 'message_delta', delta: { stop_reason: 'refusal', stop_details: { category: 'cyber' } }, usage: { output_tokens: 0 } }); w({ type: 'message_stop' }); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); addModel(t.DB, { name: 'Claude Main', provider: 'anthropic', api_model: 'main', base_url: fm.url }); const u = await t.user({ balance: 100 });
+  const key = (await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'k' } })).data.key, h = { authorization: 'Bearer ' + key }, q = [{ role: 'user', content: 'hello' }];
+  const post = async (path, body) => { hits = 0; return t.call(path, { method: 'POST', headers: h, body: { model: 'claude-main', max_tokens: 50, ...body } }); };
+  for (const stream of [false, true]) {
+    const c = await (await post('/v1/chat/completions', { messages: q, stream })).text(); assert.match(c, /"finish_reason":"content_filter"/); assert.equal(hits, 1, 'chat ' + stream);
+    const m = await (await post('/v1/messages', { messages: q, stream })).text(); assert.match(m, /"stop_reason":"refusal"/); assert.equal(hits, 1, 'messages ' + stream);
+  }
+  const r = await readSSE(await post('/v1/responses', { input: 'hello', stream: true })); assert.match(r.find(e => e.type === 'response.failed').response.error.message, /declined the request/); assert.equal(hits, 1);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM events WHERE kind='error'").get().n, 0); assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
   fm.close();
 });
 
