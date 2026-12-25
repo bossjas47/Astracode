@@ -133,6 +133,16 @@ export const jumpOf = (html, url) => {
   const s = String(html).slice(0, 20000), m = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh\b[^>]*>/i.exec(s)?.[0] || '', js = !m && s.length < 3000 ? /<script\b[^>]*>([^]*?)<\/script>/i.exec(s)?.[1] || '' : '';
   const u = /url\s*=\s*['"]?([^"'>\s]+)/i.exec(m)?.[1] || (/\blocation\b/.test(js) ? /['"]((?:https?:\/)?\/[^'"\s<>]+)['"]/.exec(js)?.[1] : ''); return u ? cleanUrl(unent(u), url) || '' : '';
 };
+// เบอร์โทร อีเมล ที่อยู่ เวลาเปิด: ร้านและหน่วยงานมักเขียนไว้ท้ายหน้า ซึ่งข้อความหลักตัดทิ้งเพราะซ้ำทุกหน้า · เอาเฉพาะบรรทัดที่เป็นข้อมูลติดต่อ
+const REACH = /\d{2,}[-\s.)]*\d{3}|@[\w-]+\.|ที่อยู่|โทร|ติดต่อ|อีเมล|สำนักงาน|เวลา(?:ทำการ|เปิด)|เปิดบริการ|\b(?:tel|phone|call|fax|e-?mail|address|head ?office|(?:opening|business|office) hours)\b|(?:จันทร์|mon(?:day)?)\s?(?:-|–|ถึง|to)/i;
+export function contactOf(html, max = 900) {
+  const parts = []; for (const m of html.matchAll(/<(footer|address)\b/gi)) { parts.push(inner(html, m.index, m[1])); if (parts.length > 3) break; }
+  if (!parts.length) { const m = /<(div|section)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*\bfooter[^>]*>/i.exec(html); if (m) parts.push(inner(html, m.index, m[1])); }
+  const out = new Set(), link = (re, name) => { const l = [...new Set([...html.matchAll(re)].map(m => decodeSafe(unent(m[1])).trim()).filter(x => x.length > 2 && x.length < 60))].slice(0, 4); if (l.length) out.add(name + ': ' + l.join(', ')); };
+  link(/\bhref\s*=\s*["']tel:([^"'?]+)/gi, 'โทร / Tel'); link(/\bhref\s*=\s*["']mailto:([^"'?]+@[^"'?]+)/gi, 'อีเมล / Email');
+  for (const x of htmlText(parts.join('\n')).split('\n')) { const t = x.replace(/^(?:## |- )/, ''); if (t.length > 5 && t.length < 420 && REACH.test(t)) out.add(t); }
+  return [...out].join('\n').slice(0, max);
+}
 export function pageFacts(raw, url = '') {
   const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
@@ -146,7 +156,8 @@ export function pageFacts(raw, url = '') {
   let text = ''; for (const a of area) { if (a.length < 200) continue; const t = htmlText(a); if (t.length > text.length * 1.6 && t.length > 400) text = t; else if (!text && t.length > 400) text = t; }
   const whole = () => htmlText(b.replace(/<(header|aside)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/^[\s\S]*?<body\b[^>]*>/i, ''));
   if (text.length < 600) { const t = whole(); if (t.length > text.length * 1.5) text = t; }
-  const title = siteTail(name, site) || h1;
+  const title = siteTail(name, site) || h1, reach = /^\/(?:(?:th|en)(?:[-_]\w\w)?\/?)?(?:(?:index|home)(?:\.\w+)?)?$|contact|about|ติดต่อ|เกี่ยวกับ/i.test(decodeSafe(new URL(base).pathname)) ? contactOf(html) : ''; // หน้าแรกและหน้าติดต่อ
+  if (reach) { const cut = text.length > 1700 ? text.indexOf('\n', 1500) : -1; text = cut > 0 && cut < 2600 ? `${text.slice(0, cut)}\n## ติดต่อ (contact)\n${reach}\n${text.slice(cut + 1)}` : `${text}\n## ติดต่อ (contact)\n${reach}`; }
   return { title: (title || slugText(base)).slice(0, 300), h1: h1.slice(0, 300), site: site.slice(0, 80), desc: (attr(head, 'og:description') || attr(head, 'description')).slice(0, 600), text, pub, mod, canon, noindex: /\b(noindex|none|noai)\b/.test(robots), nofollow: /\b(nofollow|none)\b/.test(robots), lang: thaiShare(text || title) > .25 ? 'th' : (/<html\b[^>]*\blang\s*=\s*["']?([a-z]{2})/i.exec(head)?.[1] || '').toLowerCase() };
 }
 // หน้าที่เว็บส่งเป็น markdown: คู่มือบางเว็บเป็นแอป JS ที่ HTML ไม่มีเนื้อหา แต่มีฉบับ .md ให้โปรแกรมอ่าน (aistudio.google.com/docs/….md)
@@ -243,8 +254,12 @@ const MON_TXT = '(?:ม\\.?ค\\.?|ก\\.?พ\\.?|มี\\.?ค\\.?|เม\\.?�
 const WANT = [ // [ถามแบบนี้, หน้าตาของคำตอบ]
   [/เบอร์|โทรศัพท์ติดต่อ|ติดต่อที่ไหน|สายด่วน|call ?center|hotline|phone number/i, /\b0\d{1,2}[- .]?\d{3}[- .]?\d{3,4}\b|(?:โทร|สายด่วน|call ?center|hotline)[^\d\n]{0,24}1\d{3}\b/i],
   [/ราคา|กี่บาท|ค่าธรรมเนียม|ค่าใช้จ่าย|ค่าส่ง|ค่าเทอม|ค่าสมัคร|ค่าแรง|เงินเดือน|how much|\b(?:price|cost|fee|salary)s?\b/i, /\d[\d,.]*\s*(?:-|–|ถึง)?\s*(?:บาท|฿|ดอลลาร์|ล้าน|แสน|THB|USD|baht|dollars?)|[฿$€£]\s?\d/i],
+  [/เวลา(?:เปิด|ปิด|ทำการ)|เปิดปิด|เปิดกี่โมง|ปิดกี่โมง|(?:opening|business) hours|what time/i, /\d{1,2}[.:]\d{2}|\d{1,2} ?(?:am|pm|น\.|โมง)\b|24 ?(?:ชั่วโมง|ชม|hours)/i],
   [/วันไหน|วันที่เท่า|เมื่อไหร่|เมื่อไร|กี่โมง|เดือนไหน|กำหนดการ|\bwhen\b|what (?:day|date|time)|\bdates?\b|\bschedule\b/i, new RegExp(`\\d{1,2}\\s*(?:-\\s*\\d{1,2}\\s*)?${MON_TXT}|${MON_TXT}[a-z]*\\.? \\d{1,2}\\b|\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b|\\d{1,2}[.:]\\d{2} ?(?:น\\.|am\\b|pm\\b)`, 'i')],
 ];
+const wanted = text => { const l = WANT.filter(x => x[0].test(text)).map(x => x[1].source); return l.length ? new RegExp(l.join('|'), 'i') : null; }; // ถามทั้งเวลาเปิดและเบอร์โทร: ท่อนที่มีอย่างใดอย่างหนึ่งก็นับ
+// คำค้นอังกฤษที่มีตัวใหญ่ปนตัวเล็ก: คำที่ขึ้นต้นด้วยตัวใหญ่คือชื่อเรื่อง (LINE Messaging API send push message) · เขียนตัวใหญ่หรือตัวเล็กทั้งหมดบอกอะไรไม่ได้
+const bigNames = text => { const ws = (text.match(/[A-Za-z][\w.+#]*/g) || []).filter(w => !STOP.has(w.toLowerCase())), up = ws.filter(w => /^[A-Z]|[a-z][A-Z]/.test(w)); return !isThai(text) && up.length && ws.length - up.length >= 2 ? up : []; };
 export function parseQuery(q, now = Date.now()) {
   const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), runs = [], said = words(text, 400, runs), all = canon(said, runs), seen = new Set(), terms = [], real = new Map(said.map(w => [stem(w), w]));
   const day = new Date(now + 7 * 36e5), be = day.getUTCFullYear() + 543;
@@ -264,8 +279,9 @@ export function parseQuery(q, now = Date.now()) {
   for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (a === 'ที่' && /^\d{1,2}$/.test(b)) || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) { pairs.set(a + ' ' + b, [a, b]); if (/^\d/.test(b) && !digit(a) && !soft.has(a) && !UNIT.test(all[i + 2] || '') && !/^(?:19|20|25)\d\d$/.test(b) && !ASKS.has(a.replace('=', '')) && (/^[a-z]/.test(a) || (a[0] === '=' && groups().alt.get(a).some(f => /^[a-z]/.test(f))))) model.push([a, b]); } }
   const hard = terms.filter(t => !t.soft), named = hard.filter(t => !t.ask && !digit(t.w) && !UNIT.test(t.w)), subj = (named.length ? named : hard.filter(t => !digit(t.w)).length ? hard.filter(t => !digit(t.w)) : hard).map(t => t.w); if (!named.length) for (const t of hard) t.ask = false;
   const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => / /.test(f) && /^[a-z]/.test(f) && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // ชื่ออังกฤษหลายคำ (dark mode) ที่รวมเป็นคำเดียว: พบแล้วนับเป็นคู่คำที่ติดกันด้วย
+  const big = bigNames(text), named2 = new Set(canon(big.flatMap(w => words(w)))), caps = [...new Set(big.filter(w => /^[A-Z]{3,}$/.test(w)))];
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : []), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, answer: WANT.find(x => x[0].test(text))?.[1] || null, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : subj.filter(w => named2.has(w))), caps, pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, answer: wanted(text), be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
@@ -281,13 +297,14 @@ export function blocksOf(text, size = 520) { // แบ่งหน้าเป�
   }
   push(); return out;
 }
-const hit = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
+const has = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
 // คำค้นที่ AI เขียนมักยาว 10-15 คำ และไม่มีหน้าไหนมีครบทุกคำ: ตั้งเป้าเต็มที่ n คำแรก คำที่เกินนับหนึ่งในสี่
 const most = (list, n) => list.reduce((a, x, i) => a + (i < n ? x : x / 4), 0);
 // คะแนนความตรงของข้อความหนึ่งก้อน 0-1: มีคำที่ถามครบแค่ไหน (62%) และคำอยู่ติดกันแบบที่ถามแค่ไหน (38%) · คำหายากมีน้ำหนักกว่า
 // on (ตรงเรื่องแค่ไหน) ดู 4 คำแรกที่เป็นชื่อเรื่องเป็นหลัก เพราะคำท้าย ๆ ของคำค้นยาวเป็นรายละเอียด
-export function matcher(Q, idf = {}) {
+export function matcher(Q, idf = {}, drop = null) {
   const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), asks = new Set(want.filter(t => t.ask).map(t => t.w)), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) || asks.has(x) ? .5 : long.has(x) ? 1.5 : 1), about = want.filter(t => (Q.subj || []).includes(t.w)), first4 = new Set(about.slice(0, 4)), aw = t => Math.sqrt(w(t.w)) * (Q.brand?.has(t.w) ? 2 : 1) * (first4.has(t) ? 1 : .3), asum = about.reduce((a, t) => a + aw(t), 0), models = (Q.model || []).map(p => p.join(' ')), sum = most(want.map(t => w(t.w)), 6) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = most([...keys.values(), ...[...long].map(w)], 4), first = new Set((Q.pairs || []).map(p => p[0]));
+  const hit = drop?.size ? (set, t) => !drop.has(t.w) && has(set, t) : has;
   return (raw, extra = null) => { // raw = คำจาก words() · extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
     const ws = canon(raw), set = new Set(ws), got = new Set(); let c = 0, p = 0; for (const x of raw) set.add(stem(x));
     for (const t of want) if (hit(set, t)) c += w(t.w); else if (extra && hit(extra.set, t)) c += w(t.w) * .7;
@@ -298,7 +315,7 @@ export function matcher(Q, idf = {}) {
   };
 }
 export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = '' } = {}) {
-  const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), score = matcher(Q, idf), bs = blocksOf(text, size), heads = new Map();
+  const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), full = title + ' ' + text, drop = new Set((Q.caps || []).filter(w => !isThai(full) && !new RegExp(`(?<![A-Za-z])${w[0]}(?:${w.slice(1)}|${w.slice(1).toLowerCase()})(?![a-z])`).test(full)).map(w => stem(w.toLowerCase()))), /* ถามถึง LINE หรือ SET: หน้าที่มีแต่ line, set ตัวเล็กไม่ใช่เรื่องเดียวกัน */ score = matcher(Q, idf, drop), bs = blocksOf(text, size), heads = new Map();
   const sc = bs.map((b, i) => {
     const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const raw = words(b.head, 200), hw = canon(raw); heads.set(b.head, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
     const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;

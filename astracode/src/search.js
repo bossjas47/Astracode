@@ -2,8 +2,9 @@
 // คำค้น → คลังของเรา + แหล่งข้อมูลสด (พร้อมกัน) → เปิดหน้าที่ดีที่สุดจริง ๆ → คัดเฉพาะท่อนที่ตรงคำถาม → จัดลำดับ
 // ผลออกมาเป็น [{ title, url, content }] แบบเดียวกับที่ทุกที่ใช้อยู่ · ไม่เก็บคำค้นของลูกค้า (จำผลไว้ชั่วคราวด้วยแฮชของคำค้นเท่านั้น)
 import { err, json } from './core.js';
-import { crawlTick, grab, indexCall } from './searchbot.js';
+import { crawlTick, grab, indexCall, junk } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
+import { namedSites, readSite, wantsSite } from './searchsite.js';
 import { bareHost, factsOf, hash53, hostOf, isMd, matcher, mdOf, pageId, parseQuery, passages, slugText, words } from './webtext.js';
 
 // รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
@@ -41,7 +42,7 @@ const spread = (list, n, per = 2) => { const c = new Map(), out = []; for (const
 
 // เปิดหน้าเว็บตอนถาม: ได้เนื้อหาล่าสุดทั้งหน้า · จำข้อความไว้ 20 นาทีในแคชของ Cloudflare กันเปิดซ้ำ
 const cache = () => globalThis.caches?.default, keyOf = (kind, s) => `https://search-cache.kyber.hypatir.dev/${kind}/${hash53(s)}`;
-async function remember(kind, key, ttl, make) {
+export async function remember(kind, key, ttl, make) {
   const c = cache(), u = keyOf(kind, key); if (c) try { const r = await c.match(u); if (r) return await r.json(); } catch { /* ไม่มีแคชก็ทำใหม่ */ }
   const v = await make(), age = typeof ttl === 'function' ? ttl(v) : ttl; if (c && v && age > 0) try { await c.put(u, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${age}` } })); } catch { /* เก็บไม่ได้ก็ไม่เป็นไร */ }
   return v;
@@ -55,14 +56,24 @@ export const openPage = (url, timeout = 2300) => remember('page', url, 1200, asy
 });
 
 const iso = t => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
+// ชื่อแบรนด์ที่อาจเป็นชื่อเว็บ: คำอังกฤษเดี่ยว ๆ และคำอังกฤษที่เขียนติดกัน (siam paragon → siamparagon) กับชื่อเรื่องทุกคำ
+export const brandOf = Q => { const en = Q.said.filter(w => /^[a-z][a-z0-9]{1,30}$/.test(w)), two = en.slice(0, -1).map((w, i) => w + en[i + 1]), hard = Q.hard.filter(t => !t.ask && Q.subj.includes(t.w) && !/^=?v?\d/.test(t.w) && !ASKED.test(t.w)); return { names: [...new Set([...two, ...en.filter(w => w.length > 2 && !GENERIC.test(w))])].slice(0, 5), words: hard.map(t => ({ w: t.w, alt: t.alt })).slice(0, 5) }; };
+const ASKED = /^=?(?:ติดต่อ|สาขา|เทอม|แพ็กเกจ|โมง|เวลา|งาน|สมัครงาน|ตั๋ว|บัตร|ค่า|ที่อยู่|แผนที่|เว็บ|เว็บไซต์|บริษัท|ร้าน|open|clos|plan|ticket|store|branch|contact|hour)$/;
+const GENERIC = /^(?:price|pricing|cost|plans?|contact|phone|address|about|hours?|opening|store|stores|shop|branch|promo|promotion|discount|free|best|cheap|buy|jobs?|career|refund|return|warranty|shipping|delivery|email|location|what|does|how|much|who|owns|is|the|for|and|in|of|rtx|gtx|pro|max|plus|ultra|mini|air|ram|ssd|usb|led|new|vs|or)$/;
+const NOSITE = { blocked: 'does not let automated readers in, so nothing here comes from that site.', asked: 'asks AI tools in its robots.txt not to read it, so nothing here comes from that site.', junk: 'is the kind of site we do not read (gambling, adult or pirated content).', down: 'could not be opened just now.', slow: 'took too long to answer just now.' }; // บอกโมเดลตรง ๆ ว่าเว็บที่ถามถึงอ่านไม่ได้เพราะอะไร ไม่อย่างนั้นมันเดา
 // draft = เริ่มค้นล่วงหน้าตอนลูกค้ายังพิมพ์ (สั้นกว่า) · deep = Deep Research: รอเปิดหน้าให้ครบกว่า และให้เนื้อหาแต่ละหน้ายาวเท่ากัน
 export async function ownSearch(env, q, { draft = false, deep = false, now = Date.now(), k = 8, call = indexCall(env), fresh = false, trace = null } = {}) {
   const Q = parseQuery(q, now); if (!Q.terms.length) return { results: [], weak: true };
-  const span = spanOf(Q);
+  const span = spanOf(Q), { sites: named, rest } = draft ? { sites: [], rest: '' } : namedSites(q), R = named.length ? parseQuery(rest || named[0].host, now) : null; // เอ่ยชื่อเว็บ: เปิดเว็บนั้นตอนนี้เลย ไม่ว่าจะมีในคลังหรือไม่ · R = คำถามที่ตัดชื่อเว็บออก
   let why = ''; const make = async () => {
     const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), wait = draft ? 1600 : deep ? 4000 : 2400;
+    const go = (list, text, end, guess) => Promise.all(list.map(s => (s.st === 'blocked' ? { host: s.host, no: 'blocked', guess } : readSite(s, text, { remember, openPage, until: t0 + end }).then(g => ({ ...g, guess }), () => ({ host: s.host, no: 'down', guess }))))); let visits = named.length ? go(named, rest, deep ? 11000 : 6500) : null;
+    const brand = !named.length && !draft && !Q.site.length && wantsSite(Q.text) ? soon(call('who', brandOf(Q)).catch(() => null), 1500, null) : null, inSite = named.length && R.hard.length && !Q.site.length ? soon(call('find', { terms: R.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), pairs: R.pairs, model: R.model, sites: named.map(s => s.host), k: 12 }).catch(() => null), 3500, null) : null;
     const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, model: Q.model, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
-    const list = rank(ix?.hits || [], Q, idf, now), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
+    const deepIn = (await inSite)?.hits || [], had = new Set(deepIn.map(h => h.url)); // หน้าของเว็บที่เอ่ยชื่อซึ่งมีในคลังอยู่แล้ว
+    const list = rank([...deepIn, ...(ix?.hits || []).filter(h => !had.has(h.url))], Q, idf, now), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
+    const own1 = (await brand)?.hosts?.filter(h => !['off', 'junk', 'asked', 'moved'].includes(h.st)) || [], best1 = own1.filter(h => h.s >= own1[0].s - .15).slice(0, 2); // ถามราคาหรือเบอร์โทรของแบรนด์ที่รู้ว่าเว็บไหน: เปิดเว็บนั้นหาคำตอบล่าสุดด้วย
+    if (best1.length) visits = go(best1.map(h => ({ host: h.name, st: h.st })), q, deep ? 11000 : 5200, true);
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
     const m = matcher(Q, idf), yrs = yearsOf(Q), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
@@ -74,11 +85,22 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
       if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: f.at || now, s: 2, rel: 1, live: true, open: true }); continue; }
       const x = passages(f.content, Q, { max: 1200, idf, title: f.title }), tr = m(words(f.title, 200)).rel, on = onOf(x, 0), k2 = .4 + .6 * on; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: (.5 * x.best + .14 * x.cov + .24 * tr) * k2 + .07, rel: Math.max(x.best, .8 * tr) * k2, on, open: true });
     }
+    const notes = []; for (const g of visits ? await visits : []) {
+      const A = g.guess ? Q : R, uids = new Set(g.no ? [] : g.pages.map(p => pageId(p.url))), own = c => bareHost(hostOf(c.url)) === bareHost(g.host); let best = 0; if (g.no) { if (!g.guess || g.no === 'blocked') notes.push(`${g.host} ${NOSITE[g.no] || NOSITE.down}`); continue; }
+      for (let i = cand.length - 1; i >= 0; i--) if (!cand[i].live && uids.has(pageId(cand[i].url))) cand.splice(i, 1); // หน้าเดียวกันที่มาจากคลัง: ใช้ฉบับที่เพิ่งเปิด
+      for (const p of g.pages) { // aim = หน้าราคา หน้าติดต่อ ฯลฯ ที่เลือกมาตามสิ่งที่ถาม: ถือว่าตรงแม้หน้าเขียนคนละภาษากับคำถาม
+        const x = g.about ? null : passages(p.text, A, { max: deep ? 2500 : 1900, idf, title: `${g.host.split('.').join(' ')} ${g.title} ${p.title}` }), got = x ? Math.max(x.best, .85 * x.cov) * (.35 + .65 * x.on) : p.home ? .95 : .9, rel = p.aim ? Math.max(got, .62) : got;
+        best = Math.max(best, rel); if (g.guess && rel < .3) continue; cand.push({ title: p.title || g.title, url: p.url, body: !x ? p.text.slice(0, 2400) : p.aim && x.text.length < 500 ? `${x.text}\n...\n${p.text.slice(0, 1300)}` : x.text, at: p.at, s: (g.guess ? .25 : .45) + rel - (p.home && x ? .1 : 0), rel, on: x ? x.on : 1, open: true });
+      }
+      for (const c of cand) if (own(c) && !uids.has(pageId(c.url))) best = Math.max(best, c.rel); if (best < .34 && !g.guess) notes.push(`${g.host} was opened, but none of the pages read there clearly answers this.`);
+      if (named.some(s => s.only)) for (let i = cand.length - 1; i >= 0; i--) if (!named.some(s => bareHost(hostOf(cand[i].url)).endsWith(bareHost(s.host)))) cand.splice(i, 1);
+      if (!g.guess && !junk(g.title)) call('links', { asked: [g.host] }).catch(() => {}); // เปิดได้และไม่ใช่เว็บขยะ: ถ้ามีเว็บอื่นลิงก์ไปหาอยู่แล้ว ตัวเก็บจะตามไปอ่าน
+    }
     cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), fit = cand.filter(c => c.live || c.rel >= Math.max(.34, .45 * top)), good = (fit.length ? fit : cand.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : i < 3 ? 1900 : i < 6 ? 1100 : 700);
     const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(c.at)} ${new Date(c.at + 7 * 36e5).toISOString().slice(11, 16)} Thai time) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
     if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url, +(c.on ?? 1).toFixed(2)]) });
-    if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout') };
-    return { results, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
+    const note = notes.join(' '); if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout'), note };
+    return { results, note, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
   };
   return fresh ? make() : remember('q', `${draft ? 'd' : deep ? 'r' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span || v.results.some(r => r.content.startsWith('(live')) ? 180 : 1800), make);
 }
@@ -94,6 +116,6 @@ export async function searchProbe(env, req) {
   if (b.op === 'search') { const trace = {}, r = await ownSearch(env, String(b.q || ''), { fresh: true, trace }); return json({ ...r, trace }); }
   if (b.op === 'page') { const r = await grab(String(b.url || ''), { timeout: 9000, max: 600000 }); return json({ status: r.status, wall: r.wall, err: r.err, type: r.type, size: r.text.length }); }
   if (b.op === 'crawl') return json(await crawlTick(env, { ms: Math.min(50000, +b.ms || 20000), lanes: Math.min(20, +b.lanes || 14) }));
-  if (['stats', 'hosts', 'bulk', 'find', 'sethost', 'gone', 'plan', 'limit'].includes(b.op)) return json(await indexCall(env)(b.op, b.body || {}));
+  if (['stats', 'hosts', 'bulk', 'find', 'sethost', 'gone', 'plan', 'limit', 'seed', 'grow', 'who'].includes(b.op)) return json(await indexCall(env)(b.op, b.body || {}));
   return err('op', 400);
 }
