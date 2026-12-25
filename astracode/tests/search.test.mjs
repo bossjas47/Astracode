@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fakeWeb, makeEnv, makeIndex, sha } from './helpers.mjs';
 import * as W from '../src/webtext.js';
-import { crawlCron, crawlTick, decodeBody, docRow, junk, mergeMaps, nextMap, otherLang, toDoc } from '../src/searchbot.js';
+import { crawlCron, crawlTick, decodeBody, docRow, junk, mergeMaps, nextMap, otherLang, startPaths, toDoc } from '../src/searchbot.js';
 import { domainOf, siteTag } from '../src/searchindex.js';
 import { SEED_VER, seedHosts } from '../src/searchseeds.js';
 import { ownSearch, owner, rank, spanOf } from '../src/search.js';
@@ -110,6 +110,79 @@ test('collector: a code manual whose sitemap leaves pages out is followed throug
   try { for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 2, gap: 5, call: x.call })); } assert.deepEqual(web.urls().filter(u => /docs/.test(u)), ['https://lib.dev/docs/start', 'https://lib.dev/docs/routing']); assert.equal((await ask(x.call, 'lib routing')).hits[0].url, 'https://lib.dev/docs/routing'); } finally { web.end(); }
 });
 
+test('collector: a manual whose home page only forwards is read from the part we want, and a moved site is followed to its new address', async () => {
+  assert.deepEqual(startPaths('^/(docs|book/en)'), ['/docs', '/book/en']); assert.deepEqual(startPaths(String.raw`^/en/(6|5)\.\d/`), ['/en/']); assert.deepEqual(startPaths(String.raw`^/doc/(refman/(8\.4|9\.\d)/en|relnotes)`), ['/doc/refman/8.4/en', '/doc/refman/', '/doc/relnotes']);
+  assert.deepEqual(startPaths(String.raw`^/(?:(?:php|go)/)?docs(?:/1[1-9]\.x|/?$)|^/blog`).sort(), ['/blog', '/docs', '/go/docs', '/php/docs']); assert.deepEqual(startPaths(String.raw`^/(?!\d+\.x)`), []); for (const h of seedHosts()) assert.ok(startPaths(h.js?.only || '').length <= 12);
+  assert.equal(W.jumpOf('<meta content="0; URL=\'/en/\'" http-equiv="Refresh">', 'https://a.dev/'), 'https://a.dev/en/'); assert.equal(W.jumpOf('<p>refresh</p>', 'https://a.dev/'), ''); assert.equal(W.jumpOf("<!DOCTYPE html>  <script>s = 'https://a.dev/th/index/';location=s;</script>", 'https://a.dev/'), 'https://a.dev/th/index/'); assert.equal(W.jumpOf(`<script>location.reload()</script><p>${'x'.repeat(4000)}'/a'</p>`, 'https://a.dev/'), '');
+  const maps = mergeMaps([], [['https://m.dev/s/games_en-us_1.xml', 9], ['https://m.dev/s/dotnet_en-us_1.xml', 1]], '^/en-us/(dotnet|azure)'); assert.match(maps[0][0], /dotnet/, 'site maps named after the part we want come first');
+  const x = await makeIndex(), art = (t, links = []) => page(t, `<p>${long(t + ' explained with an example for people who write code')}</p>${links.map(l => `<a href="${l}">${l}</a>`).join('')}`), stub = to => `<html><head><meta http-equiv="refresh" content="0; url=${to}"></head></html>`;
+  const at = (url, body) => () => { const r = new Response(body, { headers: { 'content-type': 'text/html' } }); Object.defineProperty(r, 'url', { value: url }); return r; };
+  await x.call('seed', { hosts: [{ name: 'kit.dev', kind: 'code', w: .9, cap: 50, js: { only: '^/stable' } }, { name: 'docs.old.dev', kind: 'code', w: .9, cap: 70 }, { name: 'tiny.old.dev', kind: 'code', w: .3, cap: 70 }], ver: SEED_VER });
+  const web = fakeWeb({ 'https://kit.dev/': stub('/elsewhere/'), 'https://kit.dev/stable': stub('/stable/index.html'), 'https://kit.dev/stable/index.html': art('Kit manual', ['/stable/trees.html', '/dev/new.html']), 'https://kit.dev/stable/trees.html': art('Decision trees'), 'https://docs.old.dev/': at('https://new.dev/docs/intro', art('New home', ['/docs/a'])), 'https://tiny.old.dev/': at('https://shop.example/', art('Shop')), 'https://new.dev/': art('New'), 'https://new.dev/docs': art('New docs', ['/docs/a', '/shop/b']), 'https://new.dev/docs/a': art('Page A') });
+  const visit = async () => { x.db.exec("UPDATE host SET due=0 WHERE st=''"); await quiet(() => crawlTick({}, { ms: 9000, lanes: 4, gap: 1, call: x.call })); }, st = n => x.db.prepare('SELECT st,why,js FROM host WHERE name=?').get(n);
+  try {
+    for (let i = 0; i < 4; i++) await visit(); const have = x.db.prepare('SELECT url FROM doc ORDER BY url').all().map(d => d.url);
+    for (const u of ['https://kit.dev/stable/index.html', 'https://kit.dev/stable/trees.html', 'https://new.dev/docs', 'https://new.dev/docs/a']) assert.ok(have.includes(u), u); assert.ok(!web.urls().some(u => /dev\/new|elsewhere\/x|\/shop\/b/.test(u)), 'only the part we want');
+    assert.equal(st('docs.old.dev').st, 'moved'); assert.equal(st('docs.old.dev').why, 'new.dev'); assert.equal(JSON.parse(st('new.dev').js).only, '^/docs($|/)'); assert.equal(st('tiny.old.dev').st, 'moved'); assert.equal(st('shop.example'), undefined, 'small sites do not bring new ones in');
+  } finally { web.end(); }
+});
+
+test('page text: code examples come once, without line numbers and hidden copies; markdown pages become the same kind of text', () => {
+  const line = `<div class='line'><span class="line-number">1</span><span>Rule::unique</span>(&#39;users&#39;, &#39;email_address&#39;)</div><div aria-hidden='true' hidden tabindex='-1' class='copy'>\nRule::unique(&#39;users&#39;, &#39;email_address&#39;)</div>`, t = W.htmlText(`<p>Before</p><pre><code data-theme="dark">${line}</code><code data-theme="light">${line}</code></pre><pre>a  b\n  c</pre><pre>a  b\n  c</pre><p>After</p>`);
+  assert.equal(t, "Before\n```\nRule::unique('users', 'email_address')\n```\n```\na  b\n  c\n```\nAfter"); assert.equal(W.htmlText('<pre><code>one line</code>\n<code>two line</code></pre>'), '```\none line\ntwo line\n```');
+  const md = '> ## AI Agent Context\n> - index: https://a.dev/llms.txt\n\n# Text *generation*\n\nSee [models](/docs/models) and **bold** `x`.\n\n## Streaming\n* first\n\n```python\n# not a heading\nprint(1)\n```\n| Name | Price |\n|---|---|\n| A | 5 |\n', f = W.mdFacts(md, 'https://a.dev/docs/text');
+  assert.equal(f.title, 'Text generation'); assert.equal(f.text, 'See models and bold x.\n## Streaming\n- first\n```\n# not a heading\nprint(1)\n```\nName | Price\nA | 5'); assert.equal(f.lang, 'en'); assert.equal(W.mdFacts('---\ntitle: "Set up"\ndescription: How\n---\nText here', 'https://a.dev/x').title, 'Set up');
+  assert.equal(W.isMd('text/markdown; charset=utf-8', 'https://a.dev/x', '# A'), true); assert.equal(W.isMd('text/plain', 'https://a.dev/x.md', '# A'), true); assert.equal(W.isMd('text/plain', 'https://a.dev/log', 'x'), false); assert.equal(W.isMd('text/markdown', 'https://a.dev/x.md', '<!doctype html>'), false); assert.equal(W.mdOf('https://a.dev/docs/x/?a=1'), 'https://a.dev/docs/x.md'); assert.equal(W.mdOf('https://a.dev/x.html'), ''); assert.equal(W.mdOf('https://a.dev/'), '');
+});
+
+test('collector: a manual built as a JS app is read from its markdown copy, a bot check means stop, and a site whose pages all moved is left', async () => {
+  const x = await makeIndex(), app = '<!doctype html><html lang="en"><head><title>AI Studio</title></head><body><div id="root"></div></body></html>', text = long('Call the text generation endpoint with your key and read the answer'), md = t => [200, 'text/markdown; charset=utf-8', `# ${t}\n\n${text}`];
+  await x.call('seed', { hosts: [{ name: 'studio.dev', kind: 'code', w: .9, cap: 50, js: { only: '^/docs' } }, { name: 'wall.dev', kind: 'code', w: .9, cap: 50 }, { name: 'docs.gone.dev', kind: 'code', w: .9, cap: 900 }], ver: SEED_VER });
+  const to = p => () => { const r = new Response(page('New ' + p, `<p>${text}</p>`), { headers: { 'content-type': 'text/html' } }); Object.defineProperty(r, 'url', { value: 'https://docs.new.dev/kit/' + p }); return r; }, gone = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['https://docs.gone.dev/p' + i, to('p' + i)]));
+  const web = fakeWeb({ 'https://studio.dev/': app, 'https://studio.dev/docs': app, 'https://studio.dev/docs.md': md('Overview'), 'https://studio.dev/llms.txt': [200, 'text/plain', '# Docs\n- [Text](https://studio.dev/docs/text.md): text\n- [Images](https://studio.dev/docs/images.md.txt): images\n'], 'https://studio.dev/docs/text': app, 'https://studio.dev/docs/text.md': md('Text generation'), 'https://studio.dev/docs/images': app, 'https://wall.dev/': '<html><head><title>One moment, please</title></head><body>checking</body></html>', 'https://docs.gone.dev/': page('Old home', Array.from({ length: 20 }, (_, i) => `<a href="/p${i}">p${i}</a>`).join('')), ...gone });
+  try {
+    await quiet(() => crawlTick({}, { ms: 9000, lanes: 3, gap: 1, call: x.call })); const docs = x.db.prepare("SELECT url,title FROM doc WHERE url LIKE '%studio%' ORDER BY url").all().map(d => d.url + ' ' + d.title);
+    assert.deepEqual(docs, ['https://studio.dev/docs Overview', 'https://studio.dev/docs/text Text generation'], 'the address people can open, with the text of the markdown copy');
+    const h = Object.fromEntries(x.db.prepare('SELECT name,st,why FROM host').all().map(r => [r.name, r.st + ' ' + r.why])); assert.equal(h['wall.dev'], 'blocked challenge'); assert.equal(h['docs.gone.dev'], 'moved docs.new.dev'); assert.ok(web.urls().filter(u => /gone\.dev\/p/.test(u)).length <= 6, 'does not ask for all of them');
+    const only = JSON.parse(x.db.prepare("SELECT js FROM host WHERE name='docs.new.dev'").get().js).only; assert.ok(new RegExp(only).test('/kit/p1')); assert.ok(!new RegExp(only).test('/shop/1'));
+  } finally { web.end(); }
+});
+
+test('collector: very large pages are read to the real text, and script code never becomes text', async () => {
+  const data = `<script type="application/json">${'{"a":"unique hidden"},'.repeat(60000)}</script>`, html = `<html lang="en"><head><title>Validation</title></head><body>${data}<main><h1>Validation</h1><p>${long('The unique rule checks that the value is not in the table yet')}</p></main></body></html>`;
+  assert.match(W.pageFacts(html, 'https://a.dev/v').text, /unique rule/); assert.ok(!/hidden/.test(W.pageFacts(html, 'https://a.dev/v').text)); assert.equal(W.pageFacts(html.slice(0, 900000), 'https://a.dev/v').text.trim(), '', 'a page cut inside a script has no text');
+  assert.match(W.noBulk('<SCRIPT>a</script ><p>ok</p>'), /ok/); assert.equal(W.noBulk('<p>1</p><style>' + 'x'.repeat(30000) + '</STYLE><p>2</p>'), '<p>1</p> <p>2</p>');
+  const x = await makeIndex(); await x.call('seed', { hosts: [{ name: 'a.dev', kind: 'code', w: .9, cap: 50, js: { only: '^/v' } }], ver: SEED_VER }); const web = fakeWeb({ 'https://a.dev/': '<html></html>', 'https://a.dev/v': html });
+  try { await quiet(() => crawlTick({}, { ms: 9000, lanes: 1, gap: 1, call: x.call })); assert.equal((await ask(x.call, 'unique rule validation')).hits[0]?.url, 'https://a.dev/v'); assert.equal(web.urls().filter(u => u.endsWith('/v')).length, 2, 'asked again for the whole page'); } finally { web.end(); }
+});
+
+test('collector: old pages of a manual are read again, bring new links, and leave when they are gone', async () => {
+  const x = await makeIndex(), art = (t, links = []) => page(t, `<p>${long(t + ' explained with an example for people who write code')}</p>${links.map(l => `<a href="${l}">${l}</a>`).join('')}`), row = p => ({ host: 'lib.dev', ...docRow('https://lib.dev/' + p, { title: 'Old ' + p, text: 'old words', kind: 'code' }) });
+  await x.call('seed', { hosts: [{ name: 'lib.dev', kind: 'code', w: .9, cap: 50 }, { name: 'news.th', kind: 'news', w: .9, cap: 50 }], ver: SEED_VER }); await x.call('bulk', { docs: [{ ...row('start'), seen: Date.now() - 40 * DAY }, { ...row('gone'), seen: Date.now() - 39 * DAY }, row('fresh'), { host: 'news.th', ...docRow('https://news.th/1', { title: 'ข่าวเก่า', text: 'ข่าว', th: true }), seen: Date.now() - 90 * DAY }] });
+  const web = fakeWeb({ 'https://lib.dev/': art('Lib'), 'https://lib.dev/start': art('Getting started', ['/added']), 'https://lib.dev/added': art('Added later'), 'https://news.th/': art('ข่าว') });
+  try {
+    for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 2, gap: 1, call: x.call })); }
+    const t = x.db.prepare('SELECT url,title FROM doc ORDER BY url').all().map(d => d.url + ' ' + d.title); assert.ok(t.includes('https://lib.dev/start Getting started'), t.join('\n')); assert.ok(t.some(d => /added/.test(d))); assert.ok(!t.some(d => /gone/.test(d))); assert.ok(t.includes('https://lib.dev/fresh Old fresh')); assert.ok(!web.urls().some(u => /fresh|news\.th\/1/.test(u)));
+  } finally { web.end(); }
+});
+
+test('index: at the page limit only new pages come in, the oldest dated page of the same site goes out, and pages without a date stay', async () => {
+  const x = await makeIndex(), now = Date.now(), row = (host, p, at) => ({ host, ...docRow(`https://${host}/${p}`, { title: 'Page ' + p, text: 'words', at }) });
+  await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th', cap: 500 }, { name: 'b.th', kind: 'th', cap: 500 }], ver: 'v' }); await x.call('bulk', { docs: [row('a.th', 'contact', 0), row('a.th', 'old', now - 900 * DAY), row('a.th', 'mid', now - 90 * DAY), row('b.th', 'x', now - 400 * DAY)] });
+  assert.equal((await x.call('stats')).max, 700000); assert.equal((await x.call('limit', { max: 4 })).max, 4); const h = x.db.prepare("SELECT id,name FROM host WHERE name='a.th'").get(), P = (p, at) => [W.pageId('https://a.th/' + p), 'https://a.th/' + p, at, 3];
+  const r = await x.call('plan', { h: h.id, urls: [P('ancient', now - 700 * DAY), P('undated', 0), P('today', now - DAY)] }); assert.equal(r.added, 1, 'only the page from yesterday');
+  await x.call('save', { docs: [{ ...docRow('https://a.th/today', { title: 'Today', text: 'words', at: now - DAY }), h: h.id, p: 3 }], done: [{ id: h.id, js: {}, due: now + DAY }] });
+  assert.deepEqual(x.db.prepare('SELECT url FROM doc WHERE h=? ORDER BY url').all(h.id).map(d => d.url.slice(13)), ['contact', 'mid', 'today']); assert.equal((await x.call('stats')).docs, 4);
+});
+
+test('index: a new version of the site list restarts sites whose rule changed or that never gave a page, and leaves the others alone', async () => {
+  const x = await makeIndex(), js = n => JSON.parse(x.db.prepare('SELECT js FROM host WHERE name=?').get(n).js); await x.call('seed', { hosts: [{ name: 'rule.dev', kind: 'code', js: { only: '^/docs' } }, { name: 'empty.dev', kind: 'code' }, { name: 'fine.dev', kind: 'code' }], ver: 'a' });
+  x.db.exec(`UPDATE host SET js='{"only":"^/docs","home":5}', due=9e15 WHERE name='rule.dev'; UPDATE host SET js='{"home":5}', due=9e15 WHERE name<>'rule.dev'; UPDATE host SET n=20 WHERE name='fine.dev'`);
+  await x.call('seed', { hosts: [{ name: 'rule.dev', kind: 'code', js: { only: '^/php/docs' } }, { name: 'empty.dev', kind: 'code' }, { name: 'fine.dev', kind: 'code', w: .8 }], ver: 'b' });
+  assert.deepEqual(js('rule.dev'), { only: '^/php/docs' }); assert.deepEqual(js('empty.dev'), {}); assert.deepEqual(js('fine.dev'), { home: 5 }); assert.deepEqual(x.db.prepare('SELECT name FROM host WHERE due=0 ORDER BY 1').all().map(h => h.name), ['empty.dev', 'rule.dev']);
+  await x.call('seed', { soft: true, hosts: [{ name: 'fine.dev', kind: 'th', w: .1 }] }); assert.equal(x.db.prepare("SELECT kind FROM host WHERE name='fine.dev'").get().kind, 'code');
+});
+
 test('collector: when robots.txt changes, pages it now forbids leave the index, and a site that shuts the door leaves the results', async () => {
   const x = await makeIndex(), art = t => page(t, `<p>${long(t + ' รายละเอียดของเรื่องนี้')}</p>`), docs = ['open', 'closed/a', 'closed/b'].map(p => ({ host: 'a.th', ...docRow('https://a.th/' + p, { title: 'กล้วยไม้ ' + p, text: 'กล้วยไม้', th: true }) }));
   await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th' }], ver: SEED_VER }); await x.call('bulk', { docs }); let robots = 'User-agent: *\nDisallow: /closed/';
@@ -155,6 +228,13 @@ test('own search: opens the pages now, returns the passage with the answer, drop
   } finally { web.end(); }
 });
 
+test('index: sites are handed out so that every kind gets its turn and the important ones come first', async () => {
+  const { call, db } = await makeIndex(), hosts = []; for (const kind of ['news', 'code', 'gov', 'th']) for (let i = 0; i < 40; i++) hosts.push({ name: `${kind}${i}.${kind}-${i}.com`, kind, w: i < 20 ? .3 : .9 });
+  await call('seed', { hosts }); db.exec("UPDATE host SET due=1000 WHERE w>.7"); // เว็บเล็กรอมานานกว่า
+  const L = (await call('lease', { n: 40, now: 5000 })).hosts, first = L.slice(0, 10).map(h => h.kind), n = k => first.filter(x => x === k).length;
+  assert.equal(L.length, 40); assert.deepEqual([n('news'), n('code'), n('gov'), n('th')], [2, 2, 2, 4], first.join(' '));
+  assert.ok(L.filter(h => h.w > .7).length >= 27, 'seven of ten seats go to important sites'); assert.ok(L.some(h => h.w < .7), 'small sites still get their turn');
+});
 test('own search: the index restarting during a release costs one more try, not the answer', async () => {
   const x = await filled([['https://a.th/orchid', 'วิธีปลูกกล้วยไม้', 'รดน้ำกล้วยไม้ทุกเช้า']]); let n = 0; const get = x.ns.get, web = fakeWeb({ 'https://a.th/orchid': page('วิธีปลูกกล้วยไม้', `<p>${long('รดน้ำกล้วยไม้ทุกเช้า')}</p>`) }); x.ns.get = id => (n++ ? get(id) : { fetch: async () => { throw new Error('Durable Object reset because its code was updated.'); } });
   try { const r = await quiet(() => ownSearch(x.env, 'วิธีปลูกกล้วยไม้')); assert.equal(n, 2); assert.equal(r.results[0].url, 'https://a.th/orchid'); } finally { web.end(); }

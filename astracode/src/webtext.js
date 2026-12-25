@@ -95,9 +95,14 @@ const inner = (html, from, name) => { // เนื้อในของแท็
   return start < 0 ? '' : html.slice(start);
 };
 const BODY = /<(article|main|div|section|td)\b[^>]*(?:itemprop\s*=\s*["']?articleBody|(?:class|id)\s*=\s*["'][^"']*(?:entry-content|post-content|article-?(?:body|content|detail)|content-?detail|detail-?content|news-?(?:content|detail|body)|post-?body|markdown-body|theme-doc-markdown|main-content|page-content|td-post-content|docs-content|prose)[^"']*["'])[^>]*>/gi;
+// โค้ดตัวอย่าง: ตัดเลขบรรทัดกับสำเนาที่ซ่อนไว้ให้ปุ่มคัดลอก และโค้ดชุดเดียวกันที่พิมพ์ซ้ำสำหรับธีมสว่าง/มืด
+const codeText = c => {
+  const seen = new Set(), plain = x => unent(x.replace(/<(div|span|td|a)\b[^>]*(?:\shidden\b|line-?num|lineno)[^>]*>[^<]*<\/\1\s*>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:div|p|li|tr)>/gi, '\n').replace(/<[^>]*>/g, ''));
+  return c.split(/<\/code\s*>/i).map(plain).filter(x => { const k = x.replace(/\s+/g, ''); if (k.length < 12) return true; if (seen.has(k)) return false; seen.add(k); return true; }).join('').replace(/\n{3,}/g, '\n\n').replace(/^\s*\n+|\s+$/g, '');
+};
 export function htmlText(html) {
   const pre = []; let s = String(html || '');
-  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (m, c) => { const t = unent(c.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:div|p|li|tr)>/gi, '\n').replace(/<[^>]*>/g, '')).replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, ''); pre.push(t); return `\n\u0003${pre.length - 1}\u0003\n`; });
+  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (m, c) => { const t = codeText(c); if (!t || t === pre.at(-1)) return '<p>'; pre.push(t); return `<p>\u0003${pre.length - 1}\u0003<p>`; });
   s = s.replace(/[\r\n\t]+/g, ' ').replace(/<a\b[^>]*>/gi, '\u0001').replace(/<\/a\s*>/gi, '\u0002').replace(/<h([1-4])\b[^>]*>/gi, '\n## ').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/t[dh]\s*>/gi, ' | ')
     .replace(/<br\s*\/?>|<\/?(?:p|div|li|ul|ol|h\d|tr|table|section|article|blockquote|dd|dt|figure|figcaption|option)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '');
   const seen = new Map(), out = [];
@@ -113,8 +118,22 @@ export function htmlText(html) {
   return out.map(x => (typeof x === 'string' ? x : x.menu.length > 3 && x.menu.filter(y => /\d/.test(y)).length < x.menu.length / 2 ? '' : x.menu.join('\n'))).filter(Boolean).join('\n').trim(); // ลิงก์ล้วนติดกันเกิน 3 แถว = เมนู ตัดทิ้ง เว้นแต่ครึ่งหนึ่งมีตัวเลข (ตารางวันหยุด รายการราคา)
 }
 const siteTail = (t, site) => { const parts = t.split(/\s+[|–—\-·:•]\s+/); if (parts.length > 1) { const last = parts.at(-1).toLowerCase(), s = String(site || '').toLowerCase(); if (parts[0].length >= 8 && (last.length <= 24 || (s && (last.includes(s) || s.includes(last))))) return t.slice(0, t.length - parts.at(-1).length).replace(/\s+[|–—\-·:•]\s*$/, '').trim(); } return t; };
+// ถอดก้อน <script>/<style> ที่ยาวเกิน 20,000 ตัวอักษรออกก่อน (laravel.com ใส่ข้อมูลทั้งหน้าไว้ 1.2 MB หน้าเนื้อหาจริง) · ก้อนที่ไม่มีตัวปิด = อ่านหน้ามาไม่ครบ ตัดทิ้งถึงท้าย ไม่งั้นโค้ดกลายเป็นเนื้อหา
+export function noBulk(s, big = 20000) {
+  let out = '', i = 0, m; const r = /<(script|style)\b[^>]*>/gi;
+  while ((m = r.exec(s))) {
+    const from = m.index + m[0].length; let end = s.indexOf('</' + m[1], from); if (end < 0) { const c = new RegExp('</' + m[1], 'gi'); c.lastIndex = from; end = c.exec(s)?.index ?? -1; }
+    const j = end < 0 ? s.length : s.indexOf('>', end) + 1 || s.length; if (end < 0 || j - m.index > big) { out += s.slice(i, m.index) + ' '; i = j; } r.lastIndex = j;
+  }
+  return out + s.slice(i);
+}
+// หน้าแรกที่มีไว้ส่งต่ออย่างเดียว: <meta http-equiv="refresh" content="0;url=/en/"> หรือ <script>location='/th/index/'</script> (ไปรษณีย์ไทย)
+export const jumpOf = (html, url) => {
+  const s = String(html).slice(0, 20000), m = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh\b[^>]*>/i.exec(s)?.[0] || '', js = !m && s.length < 3000 ? /<script\b[^>]*>([^]*?)<\/script>/i.exec(s)?.[1] || '' : '';
+  const u = /url\s*=\s*['"]?([^"'>\s]+)/i.exec(m)?.[1] || (/\blocation\b/.test(js) ? /['"]((?:https?:\/)?\/[^'"\s<>]+)['"]/.exec(js)?.[1] : ''); return u ? cleanUrl(unent(u), url) || '' : '';
+};
 export function pageFacts(raw, url = '') {
-  const html = String(raw || '').slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
+  const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
   const robots = (attr(head, 'robots') + ',' + attr(head, BOT_NAME)).toLowerCase(), base = url || 'https://x.invalid/';
   const ld = k => parseDate(new RegExp(`"${k}"\\s*:\\s*"([^"]{8,40})"`).exec(html)?.[1]);
@@ -129,6 +148,22 @@ export function pageFacts(raw, url = '') {
   const title = siteTail(name, site) || h1;
   return { title: (title || slugText(base)).slice(0, 300), h1: h1.slice(0, 300), site: site.slice(0, 80), desc: (attr(head, 'og:description') || attr(head, 'description')).slice(0, 600), text, pub, mod, canon, noindex: /\b(noindex|none|noai)\b/.test(robots), nofollow: /\b(nofollow|none)\b/.test(robots), lang: thaiShare(text || title) > .25 ? 'th' : (/<html\b[^>]*\blang\s*=\s*["']?([a-z]{2})/i.exec(head)?.[1] || '').toLowerCase() };
 }
+// หน้าที่เว็บส่งเป็น markdown: คู่มือบางเว็บเป็นแอป JS ที่ HTML ไม่มีเนื้อหา แต่มีฉบับ .md ให้โปรแกรมอ่าน (aistudio.google.com/docs/….md)
+export const isMd = (type, url, text) => (/markdown/i.test(type) || (/text\/plain/i.test(type) && /\.(?:mdx?|txt|rst)(?:\?|$)/i.test(url))) && !/^\s*<(?:!doctype|html)/i.test(String(text).slice(0, 300));
+export function mdFacts(raw, url = '') {
+  let s = String(raw || '').slice(0, 1500000).replace(/\r/g, ''); const meta = {}, fm = /^---\n([^]{0,4000}?)\n---\n/.exec(s); if (fm) { s = s.slice(fm[0].length); for (const m of fm[1].matchAll(/^(\w[\w-]*):[ \t]*["']?(.*?)["']?[ \t]*$/gm)) meta[m[1].toLowerCase()] = m[2]; }
+  const top = s.slice(0, 4000).search(/^# \S/m); if (top > 0) s = s.slice(top); // ข้อความก่อนหัวเรื่องแรกเป็นคำบอกโปรแกรม
+  const h1 = flat(/^# (.{2,200})$/m.exec(s.slice(0, 4000))?.[1] || '').replace(/[*`]/g, ''), out = []; let code = false;
+  for (const line of s.split('\n')) {
+    if (/^\s*(?:```|~~~)/.test(line)) { code = !code; out.push('```'); continue; } if (code) { out.push(line.replace(/\s+$/, '')); continue; }
+    const t = unent(line.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^\s*>\s?/, '').replace(/^#{1,6}\s+/, '## ').replace(/^\s*[*+-]\s+/, '- ').replace(/(\*\*|__|`)/g, '').replace(/^\s*\|?[\s:|-]+\|?\s*$/, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/ {2,}/g, ' ').trim(); if (t && t.replace(/[*`]/g, '') !== '## ' + h1) out.push(t);
+  }
+  if (code) out.push('```'); const text = out.join('\n'), title = (h1 || meta.title || '').slice(0, 300);
+  return { title: title || slugText(url).slice(0, 300), h1: h1.slice(0, 300), site: '', desc: (meta.description || '').slice(0, 600), text, pub: 0, mod: parseDate(meta.updated || meta.last_updated || meta.date) || 0, canon: '', noindex: false, nofollow: false, lang: thaiShare(text.slice(0, 6000)) > .12 ? 'th' : 'en' };
+}
+export const factsOf = (r, url = r.url) => (isMd(r.type, r.url || url, r.text) ? mdFacts(r.text, url) : pageFacts(r.text, url));
+export const isApp = html => /<script\b/i.test(html) && !/<(?:p|li|td|h1|article)\b/i.test(html.replace(/<(script|style|noscript)\b[^]*?<\/\1\s*>/gi, '')); // หน้าเปล่าที่สคริปต์มาวาดเนื้อหาทีหลัง
+export const mdOf = url => { const u = new URL(url); if (/\.[a-z0-9]{1,6}$/i.test(u.pathname) || u.pathname.length < 2) return ''; u.pathname = u.pathname.replace(/\/$/, '') + '.md'; u.search = ''; return String(u); };
 export function pageLinks(html, url, max = 300) { // ลิงก์ในเว็บเดียวกัน ใช้กับเว็บที่ไม่มี sitemap
   const out = new Set(), host = bareHost(hostOf(url));
   for (const m of String(html || '').matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)) {

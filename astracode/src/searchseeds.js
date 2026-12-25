@@ -3,7 +3,7 @@
 // CODE = เอกสารและบล็อกของนักพัฒนา · NEWS = ข่าวและสื่อไทย · THAI = เว็บไทยที่คัดเอง (ช่องที่ 4 = th หรือ gov)
 // AUTO = เว็บไทยที่คัดจากสถิติของคลังเว็บสาธารณะ (Common Crawl, ธ.ค. 2026): หน้าส่วนใหญ่เป็นภาษาไทยและมีเว็บอื่นอ้างถึง
 // แก้รายชื่อแล้วต้องเปลี่ยน SEED_VER ตัวเก็บจะส่งรายชื่อใหม่เข้าคลังเองในรอบถัดไป (เว็บที่ถอดออกจากรายชื่อยังอยู่ในคลัง ปิดได้ที่หลังบ้าน)
-export const SEED_VER = '2026-12-25a';
+export const SEED_VER = '2026-12-25b';
 const CODE = String.raw`developer.mozilla.org 14000 100 ^/en-US/docs/(Web|Learn|Learn_web_development|Glossary|Tools|WebAssembly|Mozilla/Add-ons)
 react.dev 1200 98
 nextjs.org 4000 98
@@ -30,9 +30,8 @@ www.radix-ui.com 500 85
 mui.com 2500 86
 ant.design 800 80
 chakra-ui.com 600 80
-www.framer.com 500 78 ^/motion
 motion.dev 500 85
-threejs.org 3500 92 ^/(docs|manual|examples)
+threejs.org 3500 92 ^/(docs/pages/(WebGLRenderer\.html)?|manual/pages/(installation\.html)?|examples)
 r3f.docs.pmnd.rs 200 82
 gsap.com 1200 85 ^/(docs|resources|community)
 d3js.org 400 86
@@ -68,7 +67,7 @@ docs.cypress.io 1200 84
 storybook.js.org 1200 82 ^/(docs|tutorials|blog)
 www.electronjs.org 900 88 ^/(docs|blog)
 www.electron.build 200 80
-tauri.app 900 85
+v2.tauri.app 900 85
 capacitorjs.com 600 84 ^/docs
 ionicframework.com 1200 80 ^/(docs|blog)
 reactnative.dev 1500 92 ^/(docs|blog|architecture)
@@ -84,14 +83,14 @@ www.swift.org 700 84
 docs.swift.org 300 86
 docs.python.org 1500 97 ^/3/
 packaging.python.org 250 88
-pypi.org 100 70 ^/help
+docs.pypi.org 100 74
 fastapi.tiangolo.com 500 95 ^/(?!(?:[a-z]{2}(?:-[a-z]+)?)/)
 docs.djangoproject.com 2500 92 ^/en/(6|5)\.\d/
 flask.palletsprojects.com 300 90 ^/en/stable
-docs.pydantic.dev 900 90 ^/latest
+pydantic.dev 1200 90 ^/(docs|articles)
 docs.sqlalchemy.org 900 88 ^/en/2
-www.uvicorn.org 60 82
-www.starlette.io 120 82
+uvicorn.dev 60 82
+starlette.dev 120 82
 docs.celeryq.dev 700 82 ^/en/stable
 requests.readthedocs.io 80 86 ^/en/latest
 www.python-httpx.org 100 84
@@ -125,7 +124,7 @@ docs.discord.com 600 90
 core.telegram.org 700 88
 developers.line.biz 1500 95 ^/(en|th)/
 www.php.net 6000 90 ^/manual/en
-laravel.com 1500 94 ^/docs/1[1-9]\.x|^/docs/[a-z]|^/blog
+laravel.com 3000 94 ^/(?:(?:php|rust|go|cloud|forge|inertia)/)?docs(?:/1[1-9]\.x|/[a-z]|/?$)|^/blog
 laravel-news.com 2500 78
 livewire.laravel.com 200 84
 filamentphp.com 1200 82 ^/docs
@@ -141,12 +140,11 @@ docs.stripe.com 5000 95
 stripe.com 1200 84 ^/(docs|resources|guides|blog|th)
 developer.paypal.com 1800 84
 docs.omise.co 300 92
-docs.opn.ooo 400 92
 developer.scb 60 80
 www.emvco.com 200 70
 docs.github.com 6000 95 ^/en/(?!enterprise-server)
 cli.github.com 300 86
-github.blog 4000 84
+blog.github.com 4000 84
 git-scm.com 900 94 ^/(docs|book/en)
 docs.gitlab.com 5000 86
 www.atlassian.com 1200 80 ^/git
@@ -160,7 +158,8 @@ aws.amazon.com 3000 80 ^/(blogs/(aws|developer|compute|database)|premiumsupport/
 firebase.google.com 5000 92 ^/(docs|support)
 cloud.google.com 5000 84 ^/(run|functions|storage|sql|compute|kubernetes-engine|sdk|bigquery|appengine|iam|vertex-ai)/
 developers.google.com 6000 88 ^/(maps|sheets|drive|gmail|calendar|apps-script|identity|search|youtube|analytics|workspace|web|speed|recaptcha)/
-ai.google.dev 900 94
+ai.google.dev 300 80
+aistudio.google.com 900 94 ^/docs
 web.dev 1500 92
 developer.chrome.com 3000 90 ^/(docs|blog)
 supabase.com 5000 94 ^/(docs|blog|changelog)
@@ -187,7 +186,7 @@ developer.hashicorp.com 4000 84 ^/(terraform|vault|consul)
 registry.terraform.io 100 60
 docs.ansible.com 3000 80 ^/(ansible/latest|projects/ansible/latest)
 nginx.org 500 92 ^/en
-docs.nginx.com 1200 82
+docs.f5.com 1200 80 ^/(nginx|nginx-ingress-controller|nginx-gateway-fabric|nginx-agent|waf)/
 httpd.apache.org 500 84 ^/docs/2\.4/en|^/docs/2\.4
 caddyserver.com 400 86 ^/docs
 doc.traefik.io 900 82 ^/traefik/
@@ -209,7 +208,7 @@ gorm.io 300 84 ^/docs
 doc.rust-lang.org 4000 94 ^/(book|std|cargo|reference|rust-by-example|nomicon|edition-guide|stable)
 blog.rust-lang.org 700 86
 tokio.rs 200 84
-rust-lang.github.io 600 78
+rust-lang.github.io 400 78 ^/(async-book|api-guidelines|rustup|mdBook)/
 docs.oracle.com 4000 80 ^/(en/java/javase/(2[1-9])|javase)
 docs.spring.io 3500 88 ^/(spring-boot|spring-framework|spring-security|spring-data)
 spring.io 2500 86 ^/(guides|blog|projects)
@@ -221,7 +220,9 @@ docs.ruby-lang.org 1500 80 ^/en/(master|3\.\d|4\.\d)
 guides.rubyonrails.org 120 90 ^/(?!v\d)
 api.rubyonrails.org 1200 78
 elixir-lang.org 200 80
-hexdocs.pm 2500 78 ^/(elixir|phoenix|ecto|phoenix_live_view)/
+phoenix.hexdocs.pm 400 78
+elixir.hexdocs.pm 600 78
+ecto.hexdocs.pm 200 76
 isocpp.org 700 82
 www.learncpp.com 500 88
 cmake.org 1200 82 ^/cmake/help/latest
@@ -247,15 +248,13 @@ www.joshwcomeau.com 200 88
 overreacted.io 80 82
 kentcdodds.com 400 80 ^/blog
 martinfowler.com 700 84
-www.patterns.dev 150 84
 refactoring.guru 400 84
 caniuse.com 100 70
 regex101.com 20 40
 www.regular-expressions.info 250 86
 crontab.guru 60 84
 jwt.io 40 80
-www.rfc-editor.org 1500 76 ^/rfc/rfc\d+(\.html)?$
-datatracker.ietf.org 300 70 ^/doc/html/rfc\d+$
+www.rfc-editor.org 1500 76 ^/rfc/(rfc9110|rfc\d+)(\.html)?$
 owasp.org 1500 86
 cheatsheetseries.owasp.org 200 92
 portswigger.net 1500 86 ^/(web-security|research|burp/documentation)
@@ -284,25 +283,22 @@ docs.fabricmc.net 200 80
 docs.blender.org 2500 82 ^/(manual/en|api/current)
 www.arduino.cc 700 82 ^/(en|reference)
 docs.arduino.cc 2500 86
-docs.espressif.com 2500 80 /en/(latest|stable)/
+docs.espressif.com 2500 80 ^/projects/(esp-idf|arduino-esp32|esp-matter|esp-at)/en/(latest|stable)/
 www.raspberrypi.com 900 86 ^/(documentation|news|software)
 www.home-assistant.io 3500 82 ^/(docs|integrations|blog|installation)
 platform.claude.com 1500 95 ^/docs/en
-docs.claude.com 1500 93 ^/en
 code.claude.com 400 95 ^/docs/en
 www.anthropic.com 1200 88 ^/(news|engineering|research|claude)
 claude.com 700 84 ^/(blog|product|pricing|platform)
 modelcontextprotocol.io 300 94
-platform.openai.com 900 90 ^/docs
 developers.openai.com 1500 92
 openai.com 2000 84 ^/(index|blog|news|api)
 help.openai.com 700 84 ^/en
 docs.mistral.ai 500 86
 api-docs.deepseek.com 200 90
-docs.x.ai 300 88
+docs.grok.com 900 88
 openrouter.ai 700 86 ^/(docs|blog|models)
 docs.langchain.com 2500 88
-docs.llamaindex.ai 1500 82
 developers.llamaindex.ai 1500 82
 ollama.com 1500 84 ^/(blog|library|docs)
 docs.ollama.com 200 88
@@ -310,24 +306,21 @@ huggingface.co 6000 86 ^/(docs|blog|learn)
 docs.vllm.ai 700 84 ^/en/(latest|stable)
 docs.litellm.ai 1200 84 ^/docs
 docs.comfy.org 600 84
-docs.unsloth.ai 300 82
+unsloth.ai 500 82 ^/(docs|blog)
 opencode.ai 200 88 ^/docs
 docs.cline.bot 200 86
 cursor.com 600 88 ^/(docs|blog|changelog)
-docs.cursor.com 300 84
-docs.windsurf.com 200 80
+docs.devin.ai 400 80
 aider.chat 200 82 ^/(docs|20)
 docs.n8n.io 3000 90
 n8n.io 1500 76 ^/(integrations|blog)
 help.make.com 700 78
 zapier.com 2500 70 ^/blog
-docs.crewai.com 400 82 ^/en
+docs.crewai.com 600 82 ^/(edge/)?en/
 ai-sdk.dev 900 90 ^/(docs|cookbook|providers)
-sdk.vercel.ai 200 80 ^/docs
 mastra.ai 500 80 ^/(docs|en/docs|blog)
 developers.facebook.com 3000 84 ^/(docs|blog)
 developers.tiktok.com 700 82 ^/doc
-developer.x.com 500 76 ^/en/docs
 docs.x.com 500 82
 www.twilio.com 2500 82 ^/(docs|en-us/blog)
 resend.com 300 88 ^/(docs|blog|changelog)

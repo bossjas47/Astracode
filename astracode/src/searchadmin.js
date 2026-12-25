@@ -27,7 +27,7 @@ export async function searchAdmin(req, env, M, me, audit) {
     const trace = {}, t0 = Date.now(), r = await ownSearch(env, q, { fresh: true, trace });
     return json({ ms: Date.now() - t0, find: trace.ix ?? null, opened: trace.opened || 0, tried: trace.tried || 0, weak: !!r.weak, down: r.down || '', results: r.results.map(x => ({ title: x.title, url: x.url, content: x.content.slice(0, 400) })) });
   }
-  if (b.op === 'sites') return json(await call('hosts', { q: siteName(b.q), st: ['', 'blocked', 'asked', 'off', 'junk', 'dead'].includes(b.st) ? b.st : null, limit: 30 }));
+  if (b.op === 'sites') return json(await call('hosts', { q: siteName(b.q), st: ['', 'blocked', 'asked', 'off', 'junk', 'dead', 'moved'].includes(b.st) ? b.st : null, limit: 30 }));
   if (b.op === 'site') {
     if (me.role !== 'admin') return err('เฉพาะแอดมิน', 403);
     const name = siteName(b.name); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return err('ใส่ชื่อเว็บ เช่น www.example.com');
