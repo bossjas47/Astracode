@@ -101,6 +101,32 @@ test('Code mode with native tools: a failed edit goes back to the model, which f
   fm.close();
 });
 
+// ค้นไม่ได้กับค้นไม่เจอเป็นคนละเรื่อง: เดิมโมเดลได้ "No results" ทั้งสองแบบ จึงบอกลูกค้าว่าหาไม่พบ
+test('web search outage: the AI hears that search is out of service, not that nothing was found', async () => {
+  let status = 432; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => String(url).includes('api.tavily.com') ? new Response('{"detail":{"error":"usage limit"}}', { status }) : realFetch(url, init);
+  try {
+    const { t, m, u, fm } = await setup((fm, res, body) => {
+      if (/sub-topics/.test(JSON.stringify(body.messages[0]))) return fm.sse(res, '{"topics":[{"title":"ราคา","queries":["ev price"]}]}');
+      if (/ค้นให้หน่อย/.test(JSON.stringify(body.messages.at(-1)))) return toolSSE(res, [['web_search', { query: 'ราคาทอง' }]]);
+      return fm.sse(res, 'ตอนนี้ค้นเว็บไม่ได้');
+    }, { extra: { TAVILY_KEY: 'x' } });
+    const ask = body => t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, ...body } }).then(readSSE), tool = () => fm.hits.at(-1).body.messages.find(x => x.role === 'tool').content, down = ev => ev.some(e => e.mcp?.tool === 'ค้นเว็บไม่ได้ชั่วคราว' && e.mcp.ok === false);
+    assert.ok(down(await ask({ text: 'ค้นให้หน่อย' }))); assert.match(tool(), /^Error: Web search is out of service/); assert.doesNotMatch(tool(), /No results/);
+    status = 400; t.DB.raw.exec('DELETE FROM rate'); // คำค้นที่ผู้ให้บริการไม่รับ: ลองคำอื่นได้
+    assert.ok(!down(await ask({ text: 'ค้นให้หน่อย' }))); assert.match(tool(), /^No results/);
+    status = 432; t.DB.raw.exec('DELETE FROM rate'); // กดปุ่มค้นเว็บเอง: ค้นก่อนเรียกโมเดล
+    assert.ok(down(await ask({ text: 'ราคาทอง', search: true }))); assert.match(JSON.stringify(fm.hits.at(-1).body.messages.at(-1)), /ราคาทอง.*Web search is out of service/);
+    const { data: k } = await t.json('/api/keys', { method: 'POST', cookie: (await t.user({ balance: 10 })).cookie, body: { name: 'Desktop' } });
+    const { data: r } = await t.json('/v1/web_search', { method: 'POST', headers: { authorization: 'Bearer ' + k.key }, body: { query: 'x' } });
+    assert.equal(r.down, true); assert.match(r.results[0].content, /out of service/); // แอปคอม คลาวด์ และ CLI อ่านแค่ results
+    t.DB.raw.exec('DELETE FROM rate; UPDATE plans SET price=100');
+    assert.equal((await t.json('/api/agent', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, prompt: 'สรุปตลาดรถยนต์ไฟฟ้าในไทยปีนี้', research: true } })).status, 200);
+    const job = (await t.json('/api/agent?research=1', { cookie: u.cookie })).data[0]; assert.equal(job.status, 'failed'); assert.match(job.summary, /ระบบค้นเว็บใช้ไม่ได้ตอนนี้/);
+    fm.close();
+  } finally { globalThis.fetch = realFetch; }
+});
+
 test('chat: the model searches the web only when it needs to; a first question that looks time-sensitive is searched ahead in parallel', async () => {
   let tavily = 0; const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => String(url).includes('api.tavily.com') ? (tavily++, new Response(JSON.stringify({ results: [{ title: 'ทอง', url: 'https://gold.example/1', content: 'บาทละ 40,000' }] }))) : realFetch(url, init);

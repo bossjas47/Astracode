@@ -1659,6 +1659,8 @@ window.I18N_WHOLE = {
 "เพิ่งรันไป รออีกสักครู่":"It just ran. Wait a moment.",
 "รูปใหญ่เกิน #KB (ได้ #KB)":"The picture is over # KB (got # KB)",
 "ไม่พบโมเดล หรือแพลนไม่รองรับ":"Model not found, or your plan does not include it",
+"ระบบค้นเว็บใช้ไม่ได้ตอนนี้ ลองสั่งใหม่ภายหลัง":"Web search is not working right now. Try again later.",
+"ค้นเว็บไม่เจอข้อมูล ลองเปลี่ยนคำถาม":"The web search found nothing. Try asking it another way.",
 "ค้นเว็บไม่เจอข้อมูล (หรือระบบค้นเว็บใช้ไม่ได้ตอนนี้)":"The web search found nothing (or web search is not working right now)",
 "ลิมิตเต็ม หยุดก่อนสรุป":"Limit used up, stopped before the summary",
 "ลิมิตเต็ม ส่งบันทึกของแต่ละหัวข้อแทนรายงาน":"Limit used up, so here are the notes of each topic instead of a report",

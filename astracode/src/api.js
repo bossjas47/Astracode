@@ -1,7 +1,7 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch } from './ai.js';
+import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
@@ -246,7 +246,9 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path === '/v1/web_search' && req.method === 'POST') {
       if (await limited(env, 'vws:' + k.kid, 60, 3600e3)) return fail('ค้นเว็บบ่อยเกินไป (60 ครั้ง/ชม.)', 429, 'rate_limit_error');
       const q = String((await req.json().catch(() => ({}))).query || '').trim(); if (!q) return fail('ไม่มีคำค้น', 400);
-      return out({ results: await webSearch(env, q, false, { uid: k.id, src: 'api' }) });
+      const found = await webSearch(env, q, false, { uid: k.id, src: 'api' });
+      // แอปคอม คลาวด์ และ CLI ที่ติดตั้งไปแล้วอ่านแค่ results: ตอนค้นไม่ได้จึงบอกผ่านผลหนึ่งรายการ ไม่งั้น AI จะเข้าใจว่าค้นแล้วไม่เจอ
+      return out(found.down ? { results: [{ title: 'Web search is out of service', url: '', content: SEARCH_DOWN }], down: true } : { results: found });
     }
     // แบบ OpenRouter: Cline / Kilo / Roo เรียกดูเครดิตที่เหลือทุกไม่กี่วินาที (เดิมตอบ 404 เต็มหน้าแอดมิน) · หน่วยเป็นบาทของ Wallet
     // แบบ one-api / LiteLLM: หลายโปรแกรมถามยอดเงินหรือข้อมูลโมเดลที่ path พวกนี้ (เดิมตอบ 404)
