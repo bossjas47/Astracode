@@ -934,9 +934,9 @@ async function reserveSearch(env, q, draft, { uid, src } = {}) {
     return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
   } catch { return null; }
 }
-export async function webSearch(env, q, draft = false, { uid, src } = {}) {
+export async function webSearch(env, q, draft = false, { uid, src, deep = false } = {}) {
   if (!await canSearch(env)) return [];
-  const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
+  const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft, deep }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
   if (own?.down) await searchFail(env, 'own ' + own.down, 'ดู log ของ Worker คำว่า search index');
   if (own && !own.down) await logTool(env, uid, 'search', { src, cost: 0, ref: `own/${mine.length ? own.weak ? 'weak' : 'ok' : 'none'}/${Date.now() - t0}` });
   if (mine.length && !own.weak) return mine;

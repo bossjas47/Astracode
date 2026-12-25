@@ -4464,6 +4464,7 @@ html.has-kbg .chat > .main::before { display: none; } /* ผู้ใช้ต�
 .adm-main .hint { margin: -6px 0 16px; font-size: 13px; max-width: 80ch; }
 
 /* stats */
+.sx-r { padding: 12px 0; border-top: 1px solid var(--hair); } .sx-r a { display: block; font-weight: 600; overflow-wrap: anywhere; } .sx-r small { display: block; overflow-wrap: anywhere; } .sx-r p { margin: 6px 0 0; color: var(--ash); max-width: 75ch; overflow-wrap: anywhere; }
 .adm-main .kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; border-top: 1px solid var(--hair); margin: 0 0 24px; }
 .adm-main .kpis.sm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .adm-main .kpi { background: none; border-radius: 0; border-bottom: 1px solid var(--hair); padding: 14px 0 16px; gap: 2px; }

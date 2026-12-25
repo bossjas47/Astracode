@@ -62,7 +62,7 @@ The Worker source is split by area: `worker.js` (entry, router, security headers
 | `SLIP2GO_KEY` | Secret | Slip2Go Secret Key. Set the API URL and receiver account in Admin → Settings. Set Slip2Go's IP whitelist to `*`. |
 | `PUBLIC_URL` | Text | Your main domain, e.g. `https://astracode.panderx.xyz`. Used in email links and OAuth callbacks. |
 | `RESEND_KEY` | Secret | Email (receipts, reminders, ticket replies). Also set sender in Admin → Settings. Sign-up, verify and reset emails come from Firebase. |
-| `TAVILY_KEY` | Secret | Web search in chat |
+| `TAVILY_KEY` | Secret | Optional. Reserve for web search: used only when our own index (`SEARCHIDX`) has no matching page or is down. |
 | `FIREBASE_PROJECT_ID` | Text | Optional. Defaults to `astra-892a8`. Set only if you change Firebase project (also edit `tools/fb-entry.js`). |
 | `LINE_CHANNEL_ID`, `LINE_CHANNEL_SECRET` | Secret | LINE Login. Callback URL: `<PUBLIC_URL>/api/oauth/line/callback`. Enable the email permission to link accounts by email. |
 | `LINE_ALERT_TOKEN` | Secret | LINE Messaging API channel access token for admin alerts (LINE Notify was shut down). Set the target ID in Admin → System. |

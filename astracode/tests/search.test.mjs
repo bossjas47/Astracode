@@ -7,8 +7,9 @@ import * as W from '../src/webtext.js';
 import { crawlCron, crawlTick, decodeBody, docRow, junk, mergeMaps, nextMap, otherLang, toDoc } from '../src/searchbot.js';
 import { domainOf, siteTag } from '../src/searchindex.js';
 import { SEED_VER, seedHosts } from '../src/searchseeds.js';
-import { ownSearch, rank, spanOf } from '../src/search.js';
+import { ownSearch, owner, rank, spanOf } from '../src/search.js';
 import { dateIn, goldRows, liveFacts, placeIn, thDay } from '../src/searchlive.js';
+import { ensureToolCost } from '../src/toolcost.js';
 
 const DAY = 864e5, long = s => (s + ' ').repeat(12), page = (title, body, head = '') => `<!doctype html><html lang="th"><head><title>${title}</title>${head}</head><body><nav><a href="/">หน้าแรก</a></nav><article><h1>${title}</h1>${body}</article></body></html>`;
 const ask = (call, q, o = {}) => { const Q = W.parseQuery(q); return call('find', { terms: Q.hard.map(({ w, alt }) => ({ w, alt })), pairs: Q.pairs, ...o }); }; // ถามคลังแบบเดียวกับที่ ownSearch ถาม
@@ -103,6 +104,12 @@ test('collector: reads what robots.txt allows, says who it is, keeps the good pa
   } finally { web.end(); }
 });
 
+test('collector: a code manual whose sitemap leaves pages out is followed through its links, once per page', async () => {
+  const x = await makeIndex(), art = (t, links) => page(t, `<p>${long(t + ' explained with an example for people who write code')}</p>${links.map(l => `<a href="${l}">${l}</a>`).join('')}`); await x.call('seed', { hosts: [{ name: 'lib.dev', kind: 'code', w: .9, cap: 50 }], ver: SEED_VER });
+  const web = fakeWeb({ 'https://lib.dev/robots.txt': 'User-agent: *\nSitemap: https://lib.dev/map.xml', 'https://lib.dev/map.xml': [200, 'application/xml', '<urlset><url><loc>https://lib.dev/docs/start</loc></url></urlset>'], 'https://lib.dev/': art('Lib', []), 'https://lib.dev/docs/start': art('Getting started', ['/docs/start', '/docs/routing', 'https://other.dev/x']), 'https://lib.dev/docs/routing': art('Routing', ['/docs/start', '/docs/routing']) });
+  try { for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 2, gap: 5, call: x.call })); } assert.deepEqual(web.urls().filter(u => /docs/.test(u)), ['https://lib.dev/docs/start', 'https://lib.dev/docs/routing']); assert.equal((await ask(x.call, 'lib routing')).hits[0].url, 'https://lib.dev/docs/routing'); } finally { web.end(); }
+});
+
 test('collector: when robots.txt changes, pages it now forbids leave the index, and a site that shuts the door leaves the results', async () => {
   const x = await makeIndex(), art = t => page(t, `<p>${long(t + ' รายละเอียดของเรื่องนี้')}</p>`), docs = ['open', 'closed/a', 'closed/b'].map(p => ({ host: 'a.th', ...docRow('https://a.th/' + p, { title: 'กล้วยไม้ ' + p, text: 'กล้วยไม้', th: true }) }));
   await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th' }], ver: SEED_VER }); await x.call('bulk', { docs }); let robots = 'User-agent: *\nDisallow: /closed/';
@@ -163,11 +170,49 @@ test('ranking: a fresh page wins when the question is about today, a code site w
   assert.match(rank([h('https://a.th/x', 'docker compose healthcheck'), h('https://d.dev/x', 'Docker Compose healthcheck reference', { kind: 'code' })], W.parseQuery('docker compose healthcheck'), {}, now)[0].url, /d\.dev/);
 });
 
+test('words that mean the same: everyday and official Thai, Thai and English, and the forms of an English word', async () => {
+  const c = x => W.canon(W.words(x)); assert.ok(c('ทำพาสปอร์ต').includes('=พาสปอร์ต') && c('หนังสือเดินทางเล่มใหม่').includes('=พาสปอร์ต')); assert.equal(c('ค่าจ้างขั้นต่ำ')[0], c('ค่าแรงขั้นต่ำ')[0]);
+  for (const [x, y] of [['limits', 'limit'], ['validation', 'validate'], ['installing', 'install'], ['policies', 'policy'], ['running', 'run'], ['deployment', 'deploys']]) assert.equal(W.stem(x), W.stem(y), x); for (const [x, y] of [['worker', 'working'], ['class', 'clas'], ['route', 'router'], ['react', 'redis']]) assert.notEqual(W.stem(x), W.stem(y), x);
+  const x = await filled([['https://a.go.th/fee', 'ค่าธรรมเนียมหนังสือเดินทาง', 'เล่ม 5 ปี 1,000 บาท'], ['https://b.th/news', 'ข่าวพาณิชย์ประจำวัน', 'ค่าธรรมเนียมธนาคาร'], ['https://c.dev/limits', 'Limits', 'Rate limits of the API and how requests are counted'], ['https://d.dev/news', 'News', 'What happened this week with our API requests']]);
+  assert.equal((await ask(x.call, 'ทำพาสปอร์ต ค่าธรรมเนียมเท่าไหร่')).hits[0].url, 'https://a.go.th/fee'); assert.equal((await ask(x.call, 'API request limit')).hits[0].url, 'https://c.dev/limits');
+  assert.ok((await ask(x.call, 'API rate limit v4')).hits.some(h => h.url === 'https://c.dev/limits'), 'a page that does not state the version still comes up');
+  const Q = W.parseQuery('เงินชดเชยเลิกจ้าง ทำงาน 3 ปี ได้กี่วัน'), t = `${long('ค่าชดเชยเลิกจ้างคิดตามอายุงานของลูกจ้าง')}\n## อัตรา\nทำงานครบ 1 ปี ได้ค่าชดเชย 90 วัน\n## อัตราต่อมา\nทำงานครบ 3 ปี แต่ไม่ครบ 6 ปี ได้ค่าชดเชย 180 วัน\n## อื่น ๆ\n${long('เลิกจ้างเพราะเกษียณ')}`; assert.match(W.passages(t, Q, { max: 60 }).text, /180 วัน/, 'the number goes with its unit');
+  assert.deepEqual(W.parseQuery('วิธีแก้ CORS error ใน Cloudflare Workers').hard.map(x => x.w), ['cor', 'error', 'cloudflar', 'worker']); assert.ok(W.parseQuery('วิธีแก้บ้านร้อน').hard.some(x => x.w === 'แก้'));
+});
+
+test('ranking: the subject\'s own site comes first, and short page names are not taken for copies', () => {
+  const h = (url, title, o) => ({ url, title, lead: '', at: 0, th: 0, kind: 'code', w: .6, s: 5, cov: 1, ...o }), top = (q, hits) => rank(hits, W.parseQuery(q), {}, Date.now()).map(x => x.url);
+  assert.deepEqual(top('laravel validation unique', [h('https://blog.example.dev/a', 'Laravel validation unique tips'), h('https://laravel.com/docs/validation', 'Validation: unique'), h('https://example.dev/z', 'Unique cars')])[0], 'https://laravel.com/docs/validation');
+  assert.equal(top('tailwind dark mode', [h('https://ui.example.com/docs/dark-mode', 'Dark mode'), h('https://tailwindcss.com/docs/dark-mode', 'Dark mode')])[0], 'https://tailwindcss.com/docs/dark-mode'); assert.equal(top('tailwind dark mode', [h('https://a.dev/1', 'Dark mode'), h('https://b.dev/1', 'Dark mode')]).length, 2);
+  const long1 = 'ธนาคารแห่งประเทศไทยประกาศวันหยุดประจำปีครบทุกวัน'; assert.equal(top('วันหยุดธนาคาร', [h('https://a.th/1', long1, { kind: 'news' }), h('https://b.th/1', long1, { kind: 'news' })]).length, 1, 'the same news on two sites is one result');
+  assert.equal(owner(W.parseQuery('api docs for the app'), 'https://api.example.com/x').by, 0, 'plain words do not own a site'); assert.equal(owner(W.parseQuery('postgres index'), 'https://www.postgresql.org/docs/x').by, 1);
+});
+
 test('live sources: gold, exchange rate and software versions come from their owners', async () => {
   assert.equal(thDay(Date.parse('2026-12-24T17:30:00Z')), '25 ธันวาคม 2569'); assert.deepEqual(dateIn('หวยงวด 16 ธ.ค. 69'), { d: 16, m: 12, y: 2026 }); assert.equal(placeIn('พรุ่งนี้เชียงใหม่ฝนตกไหม')[0], 'เชียงใหม่');
   assert.equal(goldRows('25/12/2569 09:05 | 1 | 58,300.00 | 58,500.00 | 57,128.00 | 59,300.00 | 4,480.00 | 31.10 | +50')[0][4], '58,500.00');
   const web = fakeWeb({ 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml': [200, 'text/xml', "<Cube time='2026-12-24'><Cube currency='USD' rate='1.25'/><Cube currency='THB' rate='40'/></Cube>"], 'https://endoflife.date/api/nodejs.json': [200, 'application/json', JSON.stringify([{ cycle: '26', latest: '26.3.0', releaseDate: '2026-04-21', eol: '2029-04-30' }])] });
   try { const [f] = await liveFacts(W.parseQuery('1 ดอลลาร์ กี่บาท')); assert.match(f.content, /1 USD \(ดอลลาร์สหรัฐ\) = 32\.00 บาท/); const [v] = await liveFacts(W.parseQuery('Node.js latest version')); assert.match(v.content, /26: latest 26\.3\.0/); assert.equal((await quiet(() => liveFacts(W.parseQuery('ราคาทองวันนี้')))).length, 0, 'a source that fails is skipped'); } finally { web.end(); }
+});
+
+test('live sources: bank holidays of the year that was asked, and coins in baht', async () => {
+  const cal = y => [200, 'application/json', JSON.stringify({ holidayCalendarLists: [{ holidayDescription: 'วันขึ้นปีใหม่', date: 'วันศุกร์ 1', month: 'มกราคม', year: String(y) }] })], base = 'https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.';
+  const web = fakeWeb({ [base + '2570.json']: cal(2570), [base + '2571.json']: cal(2571), 'https://api.bitkub.com/api/v3/market/ticker?': u => Response.json([{ symbol: 'BTC_THB', last: '1684505.58', percent_change: '4.25', high_24_hr: '1688395.49', low_24_hr: '1612452.57', u }]) }), get = q => quiet(() => liveFacts(W.parseQuery(q)));
+  try {
+    const [h] = await get('วันหยุดธนาคาร 2570 มีวันไหนบ้าง'); assert.match(h.content, /ปี 2570 รวม 1 วัน\nวันศุกร์ 1 มกราคม 2570: วันขึ้นปีใหม่/); assert.doesNotMatch(h.content, /2571/); assert.match(h.content, /ราชการไม่หยุดวันแรงงาน/);
+    assert.match((await get('thailand bank holidays 2028'))[0].content, /ปี 2571/, 'a Western year is the same calendar');
+    const [c] = await get('ราคาบิตคอยน์วันนี้'); assert.match(c.content, /1 BTC \(Bitcoin\) = 1,684,505\.58 บาท เปลี่ยน \+4\.25%/); assert.ok(web.urls().some(u => /sym=btc_thb/.test(u)));
+    web.hits.length = 0; for (const q of ['ที่พักหัวหินวันหยุดปีใหม่', 'ค่าแรงวันหยุดนักขัตฤกษ์คิดยังไง', 'วิธีเขียน bitcoin wallet ด้วย python']) await get(q); assert.ok(!web.urls().some(u => /bot\.or\.th|bitkub/.test(u)), 'a hotel, wage or code question does not ask them');
+  } finally { web.end(); }
+});
+
+test('own search: pages that do not fit stay out when others do, and Deep Research opens more pages and gets longer passages', async () => {
+  const urls = Array.from({ length: 14 }, (_, i) => `https://s${i}.th/ev`), docs = urls.map((u, i) => [u, `สถานีชาร์จรถไฟฟ้า จังหวัดที่ ${i}`, 'สถานีชาร์จรถไฟฟ้า']), x = await filled(docs);
+  const web = fakeWeb(Object.fromEntries(urls.map((u, i) => [u, page(docs[i][1], Array.from({ length: 60 }, (_, k) => `<p>สถานีชาร์จรถไฟฟ้าแห่งที่ ${k} ของจังหวัดที่ ${i} เปิดให้บริการทุกวัน</p>`).join(''))]))), opened = () => web.urls().filter(u => /\/ev$/.test(u)).length;
+  try {
+    const a = await quiet(() => ownSearch(x.env, 'สถานีชาร์จรถไฟฟ้า')), n = opened(); assert.equal(n, 9); assert.equal(a.results.length, 8); assert.ok(a.results[7].content.length < 800, 'the last pages are short in a chat'); web.hits.length = 0;
+    const b = await quiet(() => ownSearch(x.env, 'สถานีชาร์จรถไฟฟ้า', { deep: true })); assert.equal(opened(), 12); assert.ok(b.results.every(r => r.content.length > 1900 && r.content.length < 2600), b.results.map(r => r.content.length).join());
+  } finally { web.end(); }
 });
 
 test('chat and API search: ours first and free, the outside reserve only when ours is weak and it still has credit', async () => {
@@ -193,4 +238,20 @@ test('probe route: does not exist without a token that is still valid', async ()
   assert.equal((await ask('abc', { op: 'stats' })).status, 404); const set = async (tok, exp) => t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('search_token',?)").run(await sha(tok) + ':' + exp);
   await set('abc', Date.now() - 1); assert.equal((await ask('abc', { op: 'stats' })).status, 404); await set('abc', Date.now() + 6e4); assert.equal((await ask('', { op: 'stats' })).status, 404); assert.equal((await ask('abd', { op: 'stats' })).status, 404);
   assert.equal((await ask('abc', { op: 'stats' })).data.docs, 1); assert.equal((await ask('abc', { op: 'drop table' })).status, 400); assert.equal((await t.json('/api/search-probe')).status, 401, 'opened as a page it is like any unknown address');
+});
+
+test('admin page: numbers, a try-it search, and sites that can be switched off or added by an admin only', async () => {
+  const x = await filled([['https://a.go.th/wage', 'ค่าแรงขั้นต่ำ 2570', 'ค่าแรงขั้นต่ำเชียงใหม่ 380 บาท'], ['https://b.th/cafe', 'ร้านกาแฟน่าน', 'กาแฟ']]), t = await makeEnv({ SEARCHIDX: x.ns }), adm = await t.user({ role: 'admin' }), view = await t.user({ role: 'viewer' }), u = await t.user();
+  const get = who => t.json('/api/admin/search', { cookie: who.cookie }), post = (who, body) => t.json('/api/admin/search', { method: 'POST', cookie: who.cookie, body }), web = fakeWeb({ 'https://a.go.th/wage': page('ค่าแรงขั้นต่ำ 2570', `<p>${long('ค่าแรงขั้นต่ำเชียงใหม่ 380 บาทต่อวัน')}</p>`) });
+  try {
+    await ensureToolCost(t.env); const add = t.DB.raw.prepare("INSERT INTO tool_usage (user_id,kind,qty,cost,src,ref,created_at) VALUES (1,'search',1,0,'chat',?,?)"), now = Date.now(); for (const [ref, at] of [['own/ok/900', now], ['own/ok/1500', now - 2 * DAY], ['own/weak/2100', now], ['own/none/700', now - 9 * DAY], ['', now]]) add.run(ref, at);
+    const d = (await get(adm)).data; assert.equal(d.stats.docs, 2); assert.deepEqual([d.d1.n, d.d1.weak, d.d1.reserve, d.d7.n, d.d7.ok, d.d7.ms, d.bots, d.on], [2, 1, 1, 3, 2, 1500, 1, true]); assert.ok([401, 403].includes((await get(u)).status));
+    const r = (await quiet(() => post(adm, { op: 'try', q: 'ค่าแรงขั้นต่ำ 2570 เชียงใหม่' }))).data; assert.equal(r.results[0].url, 'https://a.go.th/wage'); assert.match(r.results[0].content, /380/); assert.equal(r.weak, false); assert.equal((await post(adm, { op: 'try', q: ' ' })).status, 400);
+    assert.deepEqual((await post(adm, { op: 'sites', q: 'https://A.go.th/x', st: '*' })).data.hosts.map(h => [h.name, h.n]), [['a.go.th', 1]]);
+    assert.ok((await post(view, { op: 'site', name: 'a.go.th' })).status === 403, 'someone who only looks cannot switch a site off'); assert.equal((await post(adm, { op: 'site', name: 'a.go.th' })).data.ok, true); assert.equal((await ask(x.call, 'ค่าแรงขั้นต่ำ 2570')).hits.length, 0, 'its pages leave the results');
+    assert.deepEqual((await post(adm, { op: 'sites', st: 'off' })).data.hosts.map(h => h.name), ['a.go.th']); await post(adm, { op: 'site', name: 'a.go.th', on: true }); assert.equal((await ask(x.call, 'ค่าแรงขั้นต่ำ 2570')).hits.length, 1);
+    assert.equal((await post(adm, { op: 'site', name: 'https://www.new-site.co.th/x', on: true, kind: 'news' })).data.added, true); assert.equal((await post(adm, { op: 'site', name: 'not a site', on: true })).status, 400); assert.equal((await post(adm, { op: 'site', name: 'unknown.th' })).status, 404);
+    assert.deepEqual((await post(adm, { op: 'sites', q: 'new-site' })).data.hosts.map(h => [h.name, h.kind, h.st]), [['www.new-site.co.th', 'news', '']]);
+    assert.equal((await t.json('/api/admin/settings', { method: 'PUT', cookie: adm.cookie, body: { search_bots: '4' } })).status, 200); assert.equal((await get(adm)).data.bots, 4);
+  } finally { web.end(); }
 });

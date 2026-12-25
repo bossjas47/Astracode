@@ -173,27 +173,50 @@ export function indexText(s, max = 6000) {
   return out.join(' ');
 }
 
+// ---------- คำที่หมายถึงเรื่องเดียวกัน ----------
+// คนพิมพ์คำพูดทั่วไป หน้าราชการใช้คำทางการ คู่มือโค้ดเป็นภาษาอังกฤษ: คำในกลุ่มเดียวกันนับเป็นคำเดียว ทั้งตอนถามคลังและตอนให้คะแนนหน้า · คลังเก็บคำตามที่หน้าเว็บเขียนจริง แก้กลุ่มคำได้โดยไม่ต้องเก็บหน้าใหม่
+const SAME = ('พาสปอร์ต,พาสปอต,หนังสือเดินทาง,passport|ค่าแรง,ค่าจ้าง|ใบขับขี่,ใบอนุญาตขับรถ,ใบอนุญาตขับขี่|พ่อแม่,บิดามารดา|บัตรประชาชน,บัตรประจำตัวประชาชน|บัตรคนจน,บัตรสวัสดิการแห่งรัฐ|บัตรทอง,หลักประกันสุขภาพแห่งชาติ|ผู้สูงอายุ,คนชรา|ลาพักร้อน,ลาพักผ่อน,หยุดพักผ่อนประจำปี|โอที,โอ ที,ล่วงเวลา|ค่าชดเชย,เงินชดเชย|หวย,สลากกินแบ่ง,ลอตเตอรี่,ล็อตเตอรี่|มอเตอร์ไซค์,มอไซค์,มอเตอร์ไซด์,รถจักรยานยนต์|มือถือ,โทรศัพท์มือถือ,สมาร์ทโฟน,สมาร์ตโฟน|โน้ตบุ๊ก,โน๊ตบุ๊ค,โน้ตบุ๊ค,โน๊ตบุ๊ก,แล็ปท็อป,laptop|แอป,แอพ,แอปพลิเคชัน,แอพพลิเคชั่น,แอปพลิเคชั่น,แอพพลิเคชัน,app,application|อินเทอร์เน็ต,อินเตอร์เน็ต,internet|อีเมล,อีเมล์,email|เว็บไซต์,เว็บ,เว็บไซด์,website|เฟซบุ๊ก,เฟสบุ๊ค,เฟซบุ๊ค,เฟสบุ๊ก,facebook|ยูทูบ,ยูทูป,youtube|ติ๊กต็อก,ติ๊กต๊อก,tiktok|ไอจี,อินสตาแกรม,instagram|กูเกิล,กูเกิ้ล,google|ไอโฟน,iphone|ซัมซุง,samsung|บิตคอยน์,บิทคอยน์,bitcoin|คาเฟ่,ร้านกาแฟ|ที่เที่ยว,สถานที่ท่องเที่ยว,แหล่งท่องเที่ยว|หมา,สุนัข|หมอ,แพทย์|ทารก,เด็กแรกเกิด|ท้องเสีย,ท้องร่วง,อุจจาระร่วง|ปวดหัว,ปวดศีรษะ|ความดันสูง,ความดันโลหิตสูง|ตั้งครรภ์,ตั้งท้อง|กู้บ้าน,สินเชื่อบ้าน,สินเชื่อที่อยู่อาศัย|มหาลัย,มหาวิทยาลัย|โรงบาล,โรงพยาบาล|กิโล,กิโลกรัม|ค่าไฟ,ค่าไฟฟ้า|บอลโลก,ฟุตบอลโลก|ผลบอล,ผลฟุตบอล|พรีเมียร์ลีก,premier league|วีซ่า,visa'
+  + '|ติดตั้ง,install,setup|ตั้งค่า,config,configure|อัปโหลด,อัพโหลด,upload|ดาวน์โหลด,download|ล็อกอิน,ล็อคอิน,เข้าสู่ระบบ,login|ฐานข้อมูล,ดาต้าเบส,database|ตัวอย่าง,example|ฟังก์ชัน,ฟังก์ชั่น,function|เซิร์ฟเวอร์,เซิฟเวอร์,server|ปุ่ม,button|ฟอร์ม,form|โหมดมืด,dark mode|ยืนยันตัวตน,authentication,auth|เชื่อมต่อ,connect,connection|ไฟล์,file|เวอร์ชัน,เวอร์ชั่น,version|ลิมิต,ขีดจำกัด,limit|ราคา,price,pricing|คีย์,key|โมเดล,model').split('|').map(g => g.split(','));
+// คำอังกฤษเหลือแค่แกน: limits = limit, installing = install, validation = validate · ไม่ตัด -er เพราะ worker กับ working คนละเรื่อง
+export function stem(w) {
+  if (!/^[a-z]{4,}$/.test(w)) return w; if (w === 'deployment' || w === 'deployments') return 'deploy';
+  let s = w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1').replace(/sses$/, 'ss'); const cut = re => { const t = s.replace(re, ''); if (t !== s && t.length >= 4) { s = t; return true; } return false; };
+  if (!cut(/(?:ation|ating|ated|ate)$/)) cut(/(?:ing|ed)$/); if ((s !== w && /([bdgkmnprt])\1$/.test(s)) || (s.length > 4 && /ll$/.test(s))) s = s.slice(0, -1); if (s.length > 4) s = s.replace(/e$/, ''); return s;
+}
+let GROUPS = null; // คำแรกของแต่ละแบบ → [[คำที่เหลือ], ชื่อกลุ่ม] แบบยาวก่อน
+const groups = () => { if (GROUPS) return GROUPS; GROUPS = { by: new Map(), alt: new Map() }; for (const g of SAME) { const name = '=' + g[0]; GROUPS.alt.set(name, [...new Set(g.map(v => words(v).join(' ')))]); for (const v of g) { const q = words(v).map(stem); if (!GROUPS.by.has(q[0])) GROUPS.by.set(q[0], []); GROUPS.by.get(q[0]).push([q.slice(1), name]); } } for (const l of GROUPS.by.values()) l.sort((a, b) => b[0].length - a[0].length); return GROUPS; };
+export function canon(ws, runs = null) { // รายการคำ → รายการคำที่รวมคำความหมายเดียวกันแล้ว · runs ถูกแก้ตาม
+  const { by } = groups(), out = [], r = []; for (let i = 0; i < ws.length; i++) { const w = stem(ws[i]), g = by.get(w)?.find(([rest]) => rest.every((x, j) => stem(ws[i + 1 + j] || '') === x)); out.push(g ? g[1] : w); if (runs) r.push(runs[i]); if (g) i += g[0].length; }
+  if (runs) runs.splice(0, runs.length, ...r); return out;
+}
+
 // ---------- คำค้น ----------
 const STOP = new Set(('คือ อะไร ยังไง อย่างไร ไง เท่าไหร่ เท่าไร เท่า ไหร่ ไร เมื่อ พรุ่ง ละ กี่ มี ไหน บ้าง ครับ คับ ค่ะ คะ นะ ที่ ใน ของ และ การ ความ เป็น ได้ ไหม มั้ย หรือ กับ จาก ให้ ว่า ก็ จะ ไป มา อยู่ แล้ว ต้อง ควร ช่วย ขอ หน่อย ทำไม เมื่อไหร่ เมื่อไร ตอน นี้ นั้น นี่ โดย ถ้า แบบ ทั้ง ทุก ซึ่ง อัน ตัว สำหรับ เพื่อ ต่อ ผม ฉัน เรา คุณ มัน หา ค้นหา ค้น บอก อยาก รู้ ด้วย ใคร เพราะ ยัง หน่อย ข้อมูล เกี่ยว เกี่ยวกับ วัน ' +
   'the a an of to in on for and or is are was were be been do does did how what when where which who whom why can could should would will shall i you we they it its my your our their this that these those with from by at as about into vs please tell me find search show list give any some there if then than not no').split(' '));
+const UNIT = /^=?(?:ปี|เดือน|สัปดาห์|วัน|ชั่วโมง|นาที|บาท|ล้าน|แสน|หมื่น|พัน|กิโล|กรัม|ลิตร|เมตร|ขวบ|คน|ครั้ง|งวด|เปอร์เซ็นต์)$/; // "3 ปี" "5000 บาท": เลขกับหน่วยไปด้วยกันแม้เว้นวรรค
 const HEAD = new Set('วัน การ ความ ตัว ต่อ ที่ แบบ'.split(' ')); // คำทั่วไปที่ขึ้นต้นคำประสมได้: วันหยุด การบ้าน ต่อใบขับขี่ ที่พัก
 const FRESH = /วันนี้|ตอนนี้|ล่าสุด|พรุ่งนี้|เมื่อวาน|เมื่อคืน|คืนนี้|ขณะนี้|ปัจจุบัน|อัปเดต|อัพเดท|สัปดาห์นี้|เดือนนี้|ปีนี้|ข่าว|\b(?:today|now|latest|current|currently|recent|newest|tonight|tomorrow|yesterday|breaking|news|this (?:week|month|year))\b/i;
 const FRESH_WORDS = new Set('วันนี้ ล่าสุด พรุ่งนี้ เมื่อวาน เมื่อคืน คืนนี้ ขณะนี้ ปัจจุบัน อัปเดต อัพเดท today now latest current currently recent newest tonight tomorrow yesterday new'.split(' '));
+const ASK = new Set('วิธี แก้ ทำ ใช้ เขียน สร้าง ปัญหา เกิด ขึ้น สอน อธิบาย งาน ไทย ภาษา'.split(' ')); // คำไทยในคำถามโค้ด ("วิธีแก้ CORS error ใน Workers"): คู่มือเป็นภาษาอังกฤษ คำพวกนี้ไม่ช่วยหา
 export function parseQuery(q, now = Date.now()) {
-  const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), runs = [], all = words(text, 400, runs), seen = new Set(), terms = [];
+  const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), runs = [], said = words(text, 400, runs), all = canon(said, runs), seen = new Set(), terms = [], real = new Map(said.map(w => [stem(w), w]));
   const day = new Date(now + 7 * 36e5), be = day.getUTCFullYear() + 543;
   for (const w of all) {
     if (seen.has(w)) continue; seen.add(w);
     const alt = []; if (/^\d{4}$/.test(w)) { const y = +w; if (y >= 2540 && y <= 2600) alt.push(String(y - 543)); else if (y >= 1997 && y <= 2057) alt.push(String(y + 543)); } // พ.ศ. กับ ค.ศ.
-    const soft = STOP.has(w) || FRESH_WORDS.has(w) || (w.length < 2 && !/^[\dก-ฮ]$/.test(w));
+    if (w[0] === '=') alt.push(...groups().alt.get(w)); else if (real.get(w) !== w) alt.push(real.get(w)); // คำที่มีอยู่จริงในคลัง
+    if (/^v\d+$/.test(w)) alt.push(w.slice(1)); // v4 = 4
+    const soft = STOP.has(real.get(w) || w) || FRESH_WORDS.has(real.get(w) || w) || (w.length < 2 && !/^[\dก-ฮ]$/.test(w));
     terms.push({ w, alt, soft });
   }
+  if (terms.filter(t => !t.soft && /^[a-z]/.test(t.w)).length > 1) for (const t of terms) if (ASK.has(t.w)) t.soft = true;
   if (!terms.some(t => !t.soft)) for (const t of terms) t.soft = false; // คำถามมีแต่คำทั่วไป: ใช้ทุกคำ
   // คู่คำที่เขียนติดกัน ("ใบ ขับขี่", "dark mode"): หน้าที่มีทั้งคู่ติดกันตรงเรื่องกว่าหน้าที่มีคำกระจายกันอยู่
   const soft = new Set(terms.filter(t => t.soft).map(t => t.w)), pairs = new Map();
-  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; if (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b)) pairs.set(a + ' ' + b, [a, b]); }
+  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) pairs.set(a + ' ' + b, [a, b]); }
+  const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => f.includes(' ') && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // กลุ่มคำที่ถามมาหลายคำ (dark mode): พบแล้วนับเป็นคู่คำที่ติดกันด้วย
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
@@ -212,19 +235,20 @@ export function blocksOf(text, size = 520) { // แบ่งหน้าเป�
 const hit = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
 // คะแนนความตรงของข้อความหนึ่งก้อน 0-1: มีคำที่ถามครบแค่ไหน (62%) และคำอยู่ติดกันแบบที่ถามแค่ไหน (38%) · คำหายากมีน้ำหนักกว่า
 export function matcher(Q, idf = {}) {
-  const want = Q.hard.length ? Q.hard : Q.terms, w = x => idf[x] ?? (want.some(t => t.w === x) ? 1 : .5), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0), first = new Set((Q.pairs || []).map(p => p[0]));
-  return (ws, extra = null) => { // extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
-    const set = new Set(ws), got = new Set(); let c = 0, p = 0;
+  const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) ? .5 : long.has(x) ? 1.5 : 1), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0) + [...long].reduce((a, x) => a + w(x), 0), first = new Set((Q.pairs || []).map(p => p[0]));
+  return (raw, extra = null) => { // raw = คำจาก words() · extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
+    const ws = canon(raw), set = new Set(ws), got = new Set(); let c = 0, p = 0;
     for (const t of want) if (hit(set, t)) c += w(t.w); else if (extra && hit(extra.set, t)) c += w(t.w) * .7;
     for (const l of extra ? [ws, extra.ws] : [ws]) for (let i = 0; i + 1 < l.length; i++) if (first.has(l[i])) { const k = l[i] + ' ' + l[i + 1]; if (keys.has(k) && !got.has(k)) { got.add(k); p += keys.get(k) * (l === ws ? 1 : .7); } }
-    const cov = c / sum; return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, set };
+    for (const x of long) if (set.has(x)) p += w(x); else if (extra && extra.set.has(x)) p += w(x) * .7;
+    const cov = c / sum; return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, set, ws };
   };
 }
 export function passages(text, Q, { max = 1600, idf = {}, size = 520 } = {}) {
   const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), score = matcher(Q, idf), bs = blocksOf(text, size), heads = new Map();
   const sc = bs.map((b, i) => {
-    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const hw = words(b.head, 200); heads.set(b.head, { ws: hw, set: new Set(hw) }); }
-    const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of ws) if (names.has(x)) tf++;
+    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const hw = canon(words(b.head, 200)); heads.set(b.head, { ws: hw, set: new Set(hw) }); }
+    const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
     return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov > 0 && Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
   const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), take = new Set(); let n = 0;
