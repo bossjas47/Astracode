@@ -6,7 +6,7 @@ import { partsOf, stepsFromThinking, type Step } from './steps.ts';
 
 export type ListRow = { key: string; m: Message } & (
   | { type: 'said'; said: Said } | { type: 'auto'; kind: 'allowed' | 'python' | 'computer'; text: string } | { type: 'results'; tasks: TaskResult[] }
-  | { type: 'steps'; steps: Step[]; live: boolean } | { type: 'text'; text: string; live: boolean } | { type: 'more'; open: boolean } | { type: 'blank' }
+  | { type: 'steps'; steps: Step[]; live: boolean } | { type: 'text'; text: string; live: boolean; /** ต่อจากช่วงก่อนในข้อความเดียวกัน ต้องเว้นเท่าย่อหน้า */ gap?: boolean } | { type: 'more'; open: boolean } | { type: 'blank' }
   | { type: 'ask'; asks: Ask[]; active: boolean } | { type: 'cards'; cards: Card[] } | { type: 'image'; prompt: string; size?: PictureSize } | { type: 'tryit'; langs: string[] } | { type: 'sources'; sources: SourceRow[] } | { type: 'memory'; notes: MemNote[] } | { type: 'todos' } | { type: 'notes' } | { type: 'follow'; follows: string[] } | { type: 'acts'; last: boolean }
 );
 
@@ -37,8 +37,8 @@ function answer(m: Message, last: boolean, busy: boolean, open: boolean): ListRo
     const flowing = live && p.last, fold = !live && p.last ? splitSummary(p.text) : null, key = `${m.key}:t${i}`;
     let blocks: string[];
     if (flowing) { let f = flows.get(key); if (!f) { if (flows.size > 8) flows.clear(); flows.set(key, f = new Flow()); } blocks = f.blocks(p.text); } else blocks = splitBlocks(fold ? fold.head : p.text);
-    blocks.forEach((b, k) => out.push({ key: `${key}.${k}`, m, type: 'text', text: b, live: flowing && k === blocks.length - 1 }));
-    if (fold) { out.push({ key: key + '.more', m, type: 'more', open }); if (open) splitBlocks(fold.rest).forEach((b, k) => out.push({ key: `${key}.r${k}`, m, type: 'text', text: b, live: false })); }
+    blocks.forEach((b, k) => out.push({ key: `${key}.${k}`, m, type: 'text', text: b, live: flowing && k === blocks.length - 1, ...(k ? { gap: true } : {}) }));
+    if (fold) { out.push({ key: key + '.more', m, type: 'more', open }); if (open) splitBlocks(fold.rest).forEach((b, k) => out.push({ key: `${key}.r${k}`, m, type: 'text', text: b, live: false, ...(k ? { gap: true } : {}) })); }
   });
   if (!live && !text.trim() && !asks.length && !img.prompt && !cardsOf(m.content).length) add({ type: 'blank' });
   if (asks.length) add({ type: 'ask', asks, active: last && !live });

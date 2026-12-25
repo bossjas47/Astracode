@@ -9,7 +9,6 @@ name: 01-chat
 - inputText: "เทียบราคาเสื้อยืด 50 ตัว"
 - takeScreenshot: 01-typing
 - tapOn: { id: send }
-- extendedWaitUntil: { visible: { id: steps-live }, timeout: 30000 }
 - takeScreenshot: 01-live
 - extendedWaitUntil: { visible: { id: act-copy }, timeout: 90000 }
 - takeScreenshot: 01-answer

@@ -50,7 +50,7 @@ async function act(req, res, body) {
   if (/ล่ม|\bbroken\b/i.test(last)) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"down"}}'); }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   if (!body.tools?.length && !/ช้า|slow/i.test(last) && (body.max_tokens || 1e6) <= 200) { await say(res, 'ราคาเสื้อยืดสั่งทำ 50 ตัว'); return end(res); } // งานเล็กของระบบ (ตั้งชื่อแชต คำค้น)
-  if (/ช้า|slow/i.test(last)) { await think(res, '**นับทีละขั้น**\nจะตอบทีละบรรทัด\n', 30); for (let i = 1; i <= 60 && !res.destroyed; i++) { await say(res, `บรรทัดที่ ${i} ของคำตอบที่ยาวและมาช้า ๆ\n\n`); await wait(+process.env.SLOW_MS || 450); } return end(res); }
+  if (/ช้า|slow/i.test(last)) { await think(res, '**นับทีละขั้น**\nจะตอบทีละบรรทัด\n', 30); for (let i = 1; i <= (+process.env.SLOW_LINES || 60) && !res.destroyed; i++) { await say(res, `บรรทัดที่ ${i} ของคำตอบที่ยาวและมาช้า ๆ\n\n`); await wait(+process.env.SLOW_MS || 450); } return end(res); }
   if (/ค้น|เทียบราคา|search/i.test(last) && has('web_search')) {
     if (did === 0) { await think(res, SHOP, 60); tool(res, 'web_search', { query: 'ราคาเสื้อยืดสั่งทำ 50 ตัว' }); return end(res, 'tool_calls'); }
     if (did === 1) { await think(res, '**เปิดหน้าราคาของสองร้าน**\n', 60); tool(res, 'web_fetch', { url: 'https://loom-house.example/price' }); tool(res, 'web_fetch', { url: 'https://plain-tee.example/bulk' }, 1); return end(res, 'tool_calls'); }

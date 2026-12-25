@@ -12,7 +12,7 @@ name: 07-cut
 - extendedWaitUntil: { visible: "Connection dropped.*", timeout: 45000 }
 - takeScreenshot: 07-dropped
 - setAirplaneMode: disabled
-- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 60 [\\s\\S]*", timeout: 120000 }
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 24 [\\s\\S]*", timeout: 120000 }
 - extendedWaitUntil: { visible: { id: act-copy }, timeout: 30000 }
 - takeScreenshot: 07-finished
 - runScript: { file: check.js, env: { WANT: whole } }

@@ -36,7 +36,7 @@ export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { ro
     case 'auto': return <Auto title={r.kind === 'allowed' ? L('Result of the tool you allowed', 'ผลจากเครื่องมือที่อนุญาต') : r.kind === 'python' ? L('Python result', 'ผลรัน Python') : L('Result from your computer', 'ผลจากเครื่อง')} text={r.text} />;
     case 'results': return <Results tasks={r.tasks} />;
     case 'steps': return <Steps m={m} steps={r.steps} live={r.live} />;
-    case 'text': return <Markdown text={r.text} live={r.live} />;
+    case 'text': return r.gap ? <View style={{ marginTop: 12 }}><Markdown text={r.text} live={r.live} /></View> : <Markdown text={r.text} live={r.live} />; // ตัวแสดงผลตัดระยะท้ายของย่อหน้าสุดท้ายทิ้ง
     case 'more': return <Press onPress={() => act.onMore(m.key)} label={r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')} style={s.more}><Txt kind="label" tone="accent">{r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')}</Txt><Icon name="down" size={16} color={c.accentText} /></Press>;
     case 'blank': return <Txt tone="muted" style={{ marginVertical: 6 }}>{m.stopped ? L('Stopped before the first word.', 'หยุดก่อนได้คำแรก') : L('The model sent no text. Rephrase the question or choose another model.', 'โมเดลไม่ได้ส่งข้อความกลับมา ลองเปลี่ยนคำถามหรือเปลี่ยนโมเดล')}</Txt>;
     case 'ask': return <Asks asks={r.asks} active={r.active} onType={act.onType} />;

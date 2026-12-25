@@ -5,6 +5,8 @@ import { createServer as plain } from 'node:http';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { makeWorld, WEB } from './world.mjs';
 
+// Maestro อ่านหน้าจอได้เมื่อจอนิ่งครึ่งวินาที คำตอบช้าจึงมาทีละบรรทัดทุก 1.3 วินาที
+process.env.SLOW_MS ||= '1300'; process.env.SLOW_LINES ||= '24';
 const [cert, key, log, port = '443', control = ''] = process.argv.slice(2), BASE = 'https://kyber.hypatir.dev';
 const w = await makeWorld({ base: BASE }), { t, user, db } = w, { sessionCookie } = await import(WEB + 'src/core.js');
 writeFileSync(log, '');

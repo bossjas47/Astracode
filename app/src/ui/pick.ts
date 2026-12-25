@@ -26,7 +26,10 @@ export async function shrink(uri: string, width?: number, height?: number): Prom
     if (side < 400) throw new Error(L('This picture is too large.', 'รูปนี้ใหญ่เกินไป'));
   }
 }
-const picture = async (a: { uri: string; width?: number; height?: number; fileName?: string | null }): Promise<Attachment> => ({ key: newKey(), name: a.fileName ?? 'photo.jpg', kind: 'picture', uri: a.uri, data: await shrink(a.uri, a.width, a.height) });
+const picture = async (a: { uri: string; width?: number; height?: number; fileName?: string | null }): Promise<Attachment> => {
+  const name = a.fileName ?? 'photo.jpg', data = await shrink(a.uri, a.width, a.height).catch(e => { throw /rejected|Context|Could not|Exception/i.test(String(e)) ? new Error(L(`${name} could not be opened. Try another picture.`, `เปิด ${name} ไม่ได้ ลองรูปอื่น`)) : e; }); // ข้อความจากเครื่องเป็นศัพท์เทคนิค
+  return { key: newKey(), name, kind: 'picture', uri: a.uri, data };
+};
 
 export async function photos(room: number): Promise<Attachment[]> {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: room > 1, selectionLimit: room, quality: 1, exif: false });

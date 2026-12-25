@@ -3,7 +3,7 @@ import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, use
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { L } from '@/i18n';
 import { Glass, IconButton, Txt } from './bits';
 import { useTheme } from './theme';
@@ -23,13 +23,13 @@ export const closeAll = () => { items = []; emit(); };
 export function toast(text: string, bad = false): void { const id = ++n; note = { id, text, bad }; emit(); setTimeout(() => { if (note?.id === id) { note = null; emit(); } }, Math.max(2600, text.length * 60)); }
 
 export function Overlays() {
-  const list = useSyncExternalStore(sub, () => items, () => items), t = useSyncExternalStore(sub, () => note, () => note), { c } = useTheme(), inset = useSafeAreaInsets();
+  const list = useSyncExternalStore(sub, () => items, () => items), t = useSyncExternalStore(sub, () => note, () => note), { c } = useTheme(), inset = useSafeAreaInsets(), typing = useKeyboardState(k => k.isVisible ? k.height : 0); // คีย์บอร์ดเปิดอยู่ ข้อความต้องไม่ไปอยู่ข้างหลัง
   const close = useCallback((id: number) => { items = items.map(i => i.id === id ? { ...i, closing: true } : i); emit(); setTimeout(() => { items = items.filter(i => i.id !== id); emit(); }, OUT); }, []);
   useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { const top = items.filter(i => !i.closing).at(-1); if (!top) return false; close(top.id); return true; }); return () => b.remove(); }, [close]);
   return (
     <>
       {list.map(i => <View key={i.id} style={StyleSheet.absoluteFill} accessibilityViewIsModal>{i.draw(() => close(i.id), !!i.closing)}</View>)}
-      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: inset.bottom + 96 }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink, boxShadow: c.shadow }]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
+      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: Math.max(inset.bottom, typing) + 96 }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink, boxShadow: c.shadow }]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
     </>
   );
 }

@@ -39,7 +39,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   useLang(); usePref('model'); usePref('effort');
   const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), rate = useStreamRate(conv.pacer), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), [hello] = useState(() => Math.floor(Math.random() * 3));
   const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open), [s.messages, busy, open]), empty = !s.messages.length && !s.loading;
-  const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
+  const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), lift = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) / 2 }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
   const act = useMemo(() => ({ onEdit: (m: Message) => { if (conv.snapshot().phase === 'idle') editSheet(m, conv); }, onType: () => box.current?.focus(), onMore: (key: string) => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; }) }), [conv]);
   const draw = useCallback(({ item }: { item: ListRow }) => <View style={st.row}><ChatRowView row={item} conv={conv} act={act} /></View>, [conv, act]);
   const last = s.messages.at(-1), live = last?.streaming ? last : null;
@@ -55,11 +55,11 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
       {empty && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} />}
       {empty ? (
-        <View style={[st.start, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
+        <Animated.View style={[st.start, lift, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
           {!low && <Pet size={104} />}
           <Txt kind="start" style={{ textAlign: 'center' }} accessibilityRole="header">{HELLO()[hello]}</Txt>
           <Press onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
-        </View>
+        </Animated.View>
       ) : (
         <FlashList ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
           onStartReached={() => void conv.loadOlder()} onStartReachedThreshold={0.4} testID="messages"

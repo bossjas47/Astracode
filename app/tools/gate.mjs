@@ -28,31 +28,36 @@ const mid = [...opens].sort((a, b) => a - b)[3]; if (opens.length) note('เป�
 
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
 const share = {
-  '04-share-text': () => sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Shared from another app https://loom-house.example/price'" -n ${PKG}/.MainActivity`),
+  '04-share-text': () => sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared from another app https://loom-house.example/price' -n ${PKG}/.MainActivity`),
   '05-share-picture': async () => {
     adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/share.jpg'); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true'); await sleep(3000);
     const id = (sh('content query --uri content://media/external/images/media --projection _id:_display_name').match(/_id=(\d+), _display_name=share\.jpg/) || [])[1]; if (!id) throw new Error('หารูปในคลังไม่เจอ');
-    sh(`am start -a android.intent.action.SEND -t image/jpeg --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/${id} -n ${PKG}/.MainActivity`);
+    // ส่งในฐานะ shell ซึ่งอ่านคลังรูปได้ ระบบไม่ยอมให้ root ยกสิทธิ์อ่านไฟล์ของแอปอื่นให้ใคร
+    sh(`su 2000 am start -a android.intent.action.SEND -t image/jpeg --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/${id} -n ${PKG}/.MainActivity`);
   },
 };
 /** ข้อความที่แอปคัดลอกให้ต้องเท่ากับที่เซิร์ฟเวอร์เก็บ: ไม่มีบรรทัดหายหรือซ้ำหลังเน็ตหลุด */
 async function same() {
   sh('input keyevent 279'); await sleep(1500); // วาง
   const box = [...dump().matchAll(/<node [^>]*?>/g)].map(m => m[0]).find(n => / resource-id="composer"/.test(n)) || '', got = [...(box.match(/ text="([^"]*)"/)?.[1] || '').matchAll(/บรรทัดที่ (\d+) /g)].map(m => +m[1]), kept = [...((await state()).messages.at(-1)?.text || '').matchAll(/บรรทัดที่ (\d+) /g)].map(m => +m[1]);
-  const ok = got.length === 60 && got.every((n, i) => n === i + 1) && kept.join() === got.join(); note('07: คำตอบบนจอตรงกับเซิร์ฟเวอร์ครบ 60 บรรทัด', ok, `บนจอ ${got.length} · เซิร์ฟเวอร์ ${kept.length}`);
+  const ok = got.length === 24 && got.every((n, i) => n === i + 1) && kept.join() === got.join(); note('07: คำตอบบนจอตรงกับเซิร์ฟเวอร์ครบ 24 บรรทัด', ok, `บนจอ ${got.length} · เซิร์ฟเวอร์ ${kept.length}`);
   sh('input keyevent KEYCODE_MOVE_END'); sh(`for i in 1 2 3; do input keyevent --longpress 67; done`);
 }
 
+/** ปิดภาพเคลื่อนไหวแบบเดียวกับที่ผู้ใช้ปิดในการตั้งค่าเครื่อง (Remove animations): Maestro รอจอนิ่งก่อนอ่านทุกครั้ง จุดไฟที่ขยับตลอดทำให้อ่านไม่ได้จนคำตอบจบ */
+const still = on => { for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh(`settings put global ${k} ${on ? 0 : 1}`); };
 const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true' };
 for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(f)).sort()) {
   const name = f.replace('.yaml', ''), film = spawn('adb', ['shell', `screenrecord --bit-rate 2000000 --time-limit 175 /sdcard/${name}.mp4`], { stdio: 'ignore' });
   let ok = true, why = '';
+  still(!/^(01|10)/.test(name));
   try { await share[name]?.(); execFileSync('maestro', ['test', '--no-ansi', '-e', 'CONTROL=' + CONTROL, '--test-output-dir', join(out, name), join(FLOWS, f)], { env, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 420e3 }); if (name === '07-cut') await same(); }
   catch (e) { ok = false; why = String(e.stdout || e.message).split('\n').filter(l => /FAILED|not found|not visible|เซิร์ฟเวอร์|Error|Assertion/i.test(l)).slice(-3).join(' | ').slice(0, 400); console.log(e.stdout || e.message); shot(name + '-failed'); writeFileSync(join(out, name + '-failed.xml'), dump()); writeFileSync(join(out, name + '-logcat.txt'), adb('logcat', '-d', '-t', '2500')); }
   sh('cmd connectivity airplane-mode disable'); sh('settings put system user_rotation 0'); sh('pkill -INT screenrecord || true'); await sleep(1500); film.kill();
   try { adb('pull', `/sdcard/${name}.mp4`, join(out, name + '.mp4')); } catch { /* บางเครื่องอัดจอไม่ได้ */ }
   note(name, ok, why);
 }
+still(true);
 await notices({ note, call, out, only });
 if (only.test('readable')) await readable({ note }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));

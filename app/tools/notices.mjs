@@ -13,8 +13,10 @@ export async function notices({ note, call, out, only }) {
     return got.filter(m => m.data.channelId === kind);
   };
   const shown = () => { const t = sh('dumpsys notification --noredact'); return [...t.matchAll(/NotificationRecord\([^\n]*pkg=dev\.hypatir\.kyber[\s\S]*?(?=NotificationRecord\(|$)/g)].map(m => ({ channel: m[0].match(/Channel[^\n]*mId='([^']+)'/)?.[1] || m[0].match(/channel=(\w+)/)?.[1] || '', title: m[0].match(/android\.title=\w+ \(([^)]*)\)/)?.[1] || '', all: m[0] })); };
-  const lock = async () => { sh('input keyevent KEYCODE_SLEEP'); await sleep(2500); }, wake = async () => { sh('input keyevent KEYCODE_WAKEUP'); await sleep(1500); };
-  const pressNotice = async title => { sh('wm dismiss-keyguard'); await sleep(1200); sh('cmd statusbar expand-notifications'); await sleep(1500); shot('n-shade-' + n); await tap(title, 15e3); };
+  const PIN = '1234'; sh('locksettings set-disabled false'); sh('locksettings set-pin ' + PIN); // เครื่องล็อกด้วยรหัสจริง: เห็นว่าคนอื่นที่หยิบมือถืออ่านอะไรได้บ้าง
+  const lock = async () => { sh('input keyevent KEYCODE_SLEEP'); await sleep(2500); }, wake = async () => { sh('input keyevent KEYCODE_WAKEUP'); await sleep(1800); };
+  const unlock = async () => { sh('wm dismiss-keyguard'); await sleep(1500); sh('input text ' + PIN); sh('input keyevent KEYCODE_ENTER'); await sleep(2000); };
+  const pressNotice = async title => { await unlock(); sh('cmd statusbar expand-notifications'); await sleep(1500); shot('n-shade-' + n); await tap(title, 15e3); };
   const film = async (name, f) => {
     if (!only.test(name)) return;
     const rec = spawn('adb', ['shell', `screenrecord --bit-rate 2000000 --time-limit 175 /sdcard/${name}.mp4`], { stdio: 'ignore' });
@@ -28,7 +30,7 @@ export async function notices({ note, call, out, only }) {
     await tap('#composer'); sh('input text slow%sanswer%splease'); await tap('#send'); await see(/บรรทัดที่ 2 /, 40e3); await lock();
     const [m] = await deliver('chat_done'); if (/บรรทัด|slow/.test(JSON.stringify(m))) throw new Error('แจ้งเตือนมีเนื้อหาของแชต');
     const got = await until('แจ้งเตือนขึ้น', () => shown().find(x => x.title === m.data.title), 20e3); await wake(); shot('11-lock');
-    await pressNotice(m.data.title); await see(/บรรทัดที่ 60 /, 30e3); await sleep(1500); shot('11-answer');
+    await pressNotice(m.data.title); await see(/บรรทัดที่ 24 /, 30e3); await sleep(1500); shot('11-answer');
     await until('แจ้งเตือนของแชตที่อ่านแล้วหายไป', () => !shown().some(x => x.title === m.data.title), 15e3);
     return `ลงทะเบียน ${reg} เครื่อง · ช่อง ${got.channel}`;
   });
@@ -42,4 +44,5 @@ export async function notices({ note, call, out, only }) {
     await until('คอมได้คำตอบและทำงานต่อ', async () => (await call('/computer')).continued, 20e3); await sleep(1200); shot('12-allowed');
     return `แชต ${chat} · คำตอบ yes · งานเดินต่อ`;
   });
+  sh('locksettings clear --old ' + PIN); sh('locksettings set-disabled true');
 }
