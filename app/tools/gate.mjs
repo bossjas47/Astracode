@@ -33,11 +33,16 @@ const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1], mid = middle(op
 if (opens.length) note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${middle(parts.map(p => p.settings))} ms · โค้ดของเราเริ่ม ${middle(parts.map(p => p.code))} ms`);
 
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
+const picture = async name => { // รูปต้องอยู่ในคลังของเครื่องก่อน ไม่งั้นตัวเลือกรูปว่าง
+  adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/' + name); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true');
+  await until('รูปขึ้นในคลังของเครื่อง', () => sh('content query --uri content://media/external/images/media --projection _display_name').includes(name), 40e3);
+};
 const share = {
+  '03-picture': () => picture('gallery.jpg'),
   '04-share-text': () => sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared from another app https://loom-house.example/price' -n ${PKG}/.MainActivity`),
   // แชร์จริงจากแอปไฟล์ของเครื่อง: สิทธิ์อ่านรูปมากับแผ่นแชร์ของระบบ (คำสั่ง am ยกสิทธิ์ให้ของใน EXTRA_STREAM ไม่ได้)
   '05-share-picture': async () => {
-    adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/share.jpg'); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true'); await sleep(2000);
+    await picture('share.jpg');
     sh('am start -a android.intent.action.VIEW -t vnd.android.document/directory -d content://com.android.externalstorage.documents/document/primary%3APictures');
     const at = await see(/^share\.jpg$/, 30e3); await sleep(800); sh(`input swipe ${at.x} ${at.y} ${at.x} ${at.y} 1300`); await tap(/^(Share|แชร์)$/, 15e3); await sleep(2500);
     for (let i = 0; i < 5 && !find(dump(), 'Kyber'); i++) { sh('input swipe 360 1250 360 500 300'); await sleep(1200); }

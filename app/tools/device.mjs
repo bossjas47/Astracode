@@ -11,6 +11,12 @@ export const adb = (...a) => run('adb', a), sh = cmd => adb('shell', cmd), sleep
 let out = '.';
 export const into = dir => { out = resolve(dir); mkdirSync(out, { recursive: true }); return out; };
 export const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 60e3 }));
+/** ส่วนของเนื้อหาที่ต่างจากสีพื้น (0–1) อ่านจากพิกเซลจริงบนจอ · หน้าที่โหลดแล้วแต่ไม่ได้วาดได้ 0 */
+export function inked(top = 0.13) {
+  const b = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 1 << 28, timeout: 60e3 }), w = b.readUInt32LE(0), h = b.readUInt32LE(4), at = b.length - w * h * 4, count = new Map(); let n = 0;
+  for (let y = Math.round(h * top); y < h * 0.96; y += 3) for (let x = 4; x < w - 4; x += 3) { const c = b.readUInt32LE(at + (y * w + x) * 4) & 0xf8f8f8; count.set(c, (count.get(c) || 0) + 1); n++; }
+  return 1 - Math.max(...count.values()) / n;
+}
 export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } try { shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); } catch (e) { console.log('เก็บหลักฐานไม่ได้ (emulator อาจปิดไปแล้ว)', String(e.message).split('\n')[0]); } throw new Error('รอนานเกินไป: ' + what); }
 /** บรรทัดที่ build ทดสอบพิมพ์ไว้ · ไม่มีโทเคน อีเมล หรือข้อความของใคร */

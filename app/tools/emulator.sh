@@ -22,6 +22,11 @@ disk.dataPartition.size=6G
 INI
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
 LOG=$RUNNER_TEMP/emulator.log
+if [ "${GPU:-}" = host ]; then # ใช้ OpenGL แบบซอฟต์แวร์ของ Linux (Mesa) แทนตัวที่มากับ emulator ซึ่งล้มเมื่อวาดหน้าเว็บของเรา
+  sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libgles2 libglx-mesa0 > /dev/null
+  nohup Xvfb :99 -screen 0 1280x1800x24 +extension GLX > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+  export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1; sleep 2
+fi
 start() { nohup emulator -avd kyber -no-window -gpu "${GPU:-swiftshader_indirect}" -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "$@" >> "$LOG" 2>&1 & PID=$!; }
 ready() { timeout "$1" bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
 up=

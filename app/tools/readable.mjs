@@ -21,7 +21,7 @@ export function audit(xml, dp) {
     const [x1, y1, x2, y2] = box(n.tag), w = Math.round((x2 - x1) / dp), h = Math.round((y2 - y1) / dp), id = at(n.tag, 'resource-id') || at(n.tag, 'class');
     if (w <= 0 || h <= 0) return;
     if (!n.words.length && !/EditText|WebView|ScrollView/.test(at(n.tag, 'class'))) bad.push(`${id} ${w}×${h}`);
-    const cut = stack.some(p => at(p.tag, 'scrollable') === 'true' && (b => y1 <= b[1] + 2 || y2 >= b[3] - 2)(box(p.tag))); // ขอบของรายการที่เลื่อนได้ตัดของครึ่งชิ้น นับเฉพาะที่เห็นเต็ม
+    const cut = stack.some(p => at(p.tag, 'scrollable') === 'true' && (b => y1 <= b[1] + 2 || y2 >= b[3] - 2 || x1 <= b[0] + 2 || x2 >= b[2] - 2)(box(p.tag))); // ขอบของรายการที่เลื่อนได้ตัดของครึ่งชิ้น นับเฉพาะที่เห็นเต็ม
     if ((w < 43 || h < 43) && y1 > 0 && !cut) small.push(`${n.words[0] || id} ${w}×${h}`);
   }
   return { bad: [...new Set(bad)], small: [...new Set(small)] };

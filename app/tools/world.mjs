@@ -82,6 +82,8 @@ const SITES = {
   'https://api.tavily.com/search': () => new Response(JSON.stringify({ results: [{ title: 'Loom House ราคาสั่งทำ', url: LOOM, content: 'สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน', score: .9 }, { title: 'Plain Tee ราคาส่ง', url: PLAINT, content: '50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน', score: .8 }, { title: 'วิธีเลือกผ้าเสื้อยืด', url: 'https://fabric.example/guide', content: 'ผ้าฝ้าย 100% ใส่สบาย', score: .5 }] }), { headers: { 'content-type': 'application/json' } }),
 };
 
+/** ที่เก็บไฟล์ (R2) ในหน่วยความจำ: หน้าเว็บของฉันต้องใช้ */
+const bucket = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v); }, get: async k => m.has(k) ? { body: m.get(k), arrayBuffer: async () => new TextEncoder().encode(String(m.get(k))).buffer, text: async () => String(m.get(k)), writeHttpMetadata() {}, httpMetadata: {}, size: 0 } : null, head: async k => m.has(k) ? { size: 0 } : null, delete: async k => { for (const x of [k].flat()) m.delete(x); }, list: async () => ({ objects: [...m.keys()].map(key => ({ key, size: 0 })), truncated: false }) }; };
 /** สร้างโลก: { t, user, token, fake, runs, login() } · base = ที่อยู่ที่แอปเรียก */
 export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = true } = {}) {
   const fake = await fakeModel((q, s, b) => { act(q, s, b).catch(e => { console.error('fake model', e.message); s.destroy(); }); });
@@ -94,7 +96,7 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     if (url.startsWith('https://fcm.googleapis.com/')) { outbox.push(JSON.parse(i.body).message); return Promise.resolve(Response.json({ name: 'ok' })); }
     return outer(u, i);
   };
-  const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1' }), db = t.DB.raw, runs = runner(t);
+  const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1', SLIPS: bucket() }), db = t.DB.raw, runs = runner(t);
   t.env.ASSETS = { fetch: async r => { const p = new URL(r.url).pathname, f = join(WEB, 'public', extname(p) ? p : (p === '/' ? '/index' : p) + '.html'); return existsSync(f) ? new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'application/octet-stream' } }) : new Response('', { status: 404 }); } };
   await t.json('/api/version'); // ให้คอลัมน์ใหม่ครบก่อน
   const cols = new Set(db.prepare('PRAGMA table_info(models)').all().map(c => c.name)), set = (id, o) => { const k = Object.keys(o).filter(x => cols.has(x)); db.prepare(`UPDATE models SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).run(...k.map(x => o[x]), id); };

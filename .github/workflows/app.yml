@@ -137,7 +137,7 @@ jobs:
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { include: [{ part: chat, only: 'opens|^0[1-5]' }, { part: network, only: '^0[6-9]|^1[04]' }, { part: notices, only: '^1[1-3]|readable' }, { part: pages, only: pages, gpu: swangle_indirect }, { part: pages-cpu, only: pages, webview: '--disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-gpu-compositing' }, { part: tablet, only: '^01|^10|readable', screen: 800x1280@160 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ part: chat, only: 'opens|^0[1-5]' }, { part: network, only: '^0[6-9]|^1[04]' }, { part: notices, only: '^1[1-3]|readable' }, { part: pages, only: pages, softweb: 1 }, { part: pages-raster, only: pages, webview: '--disable-gpu-rasterization --disable-accelerated-2d-canvas' }, { part: pages-mesa, only: pages, gpu: host }, { part: tablet, only: '^01|^10|readable', screen: 800x1280@160 }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -155,7 +155,7 @@ jobs:
         env: { SCREEN: '${{ matrix.screen }}', GPU: '${{ matrix.gpu }}' } # ว่าง = มือถือ 360x800dp
         run: bash app/tools/emulator.sh 33 google_apis
       - name: Gate
-        env: { ONLY: '${{ matrix.only }}', PART: '${{ matrix.part }}', WEBVIEW: '${{ matrix.webview }}' }
+        env: { ONLY: '${{ matrix.only }}', PART: '${{ matrix.part }}', WEBVIEW: '${{ matrix.webview }}', SOFTWEB: '${{ matrix.softweb }}' }
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443

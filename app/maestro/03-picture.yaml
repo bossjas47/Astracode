@@ -1,8 +1,7 @@
-# แนบรูปจากคลังรูปของเครื่อง
+# แนบรูปจากคลังรูปของเครื่อง (gate.mjs ใส่รูปไว้ให้ก่อน)
 appId: dev.hypatir.kyber
 name: 03-picture
 ---
-- addMedia: [ "./media/shirt.jpg" ]
 - launchApp
 - extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
 - tapOn: { id: plus }
