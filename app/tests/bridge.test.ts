@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heard, install, outside } from '../src/core/bridge.ts';
 import { BASE } from '../src/core/api.ts';
-import { leaves } from '../src/core/links.ts';
+import { enters, inside, leaves, ours } from '../src/core/links.ts';
+import { isShare } from '../src/core/shared.ts';
 import { asMarkdown } from '../src/core/export.ts';
 import { hideMarks, paintable, parseImage } from '../src/core/marks.ts';
 import type { Message } from '../src/core/chat.ts';
@@ -41,4 +42,14 @@ test('หน้าเว็บในแอปเดินไปแชตหร�
 test('การ์ดชนิดที่แอปรุ่นนี้ยังไม่รู้จักไม่ขึ้นเป็นตัวหนังสือดิบ · ข้อความปกติที่คล้ายกันไม่หาย', () => {
   assert.equal(hideMarks('ก่อน [[design:12|หน้าแรก]] หลัง').replace(/\s+/g, ' '), 'ก่อน หลัง');
   for (const t of ['[[note:abc]]', 'if [[ $a == 1 ]]; then', '[[wiki link]]', '[[12:30|x]]']) assert.equal(hideMarks(t), t);
+});
+test('ลิงก์จากข้างนอกเปิดได้แค่ตั๋วล็อกอินทาง https กับของที่แชร์ · สั่งเปิดหน้าอื่นของแอปไม่ได้', () => {
+  assert.ok(enters(BASE + '/app/return?t=x&s=y')); assert.ok(isShare('dev.hypatir.kyber://expo-sharing'));
+  for (const p of ['dev.hypatir.kyber://web?path=/s/cool-game/&title=Kyber', 'dev.hypatir.kyber://app/return?t=x&s=y', 'dev.hypatir.kyber://app/./return?t=x', 'dev.hypatir.kyber://me', 'dev.hypatir.kyber:///?id=1', '/web?path=/x', BASE + '.evil.example/app/return?t=x', BASE + '/app/return/../web?x', 'dev.hypatir.kyber://lab?auto=1']) assert.ok(!enters(p), p);
+  assert.ok(enters('dev.hypatir.kyber://lab?auto=1', true)); assert.ok(!enters('dev.hypatir.kyber://laboratory', true));
+});
+test('หน้าที่ลูกค้าคนอื่นเขียนไม่เปิดใต้ชื่อ Kyber แม้อยู่บนโดเมนเรา', () => {
+  for (const p of ['/s/shop/', '/s', '/S/shop', '//s/shop', '/%73/shop/', '/x/../s/shop/', '/h/abc', '/%E0%A4%A']) assert.ok(!inside(BASE + p), p);
+  for (const p of ['', '/', '/sites', '/chat?open=art:4', '/share?t=x', '/status', '/handoff?next=%2Fcode', '/help']) assert.ok(inside(BASE + p), p);
+  assert.ok(ours(BASE)); assert.ok(ours(BASE + '/chat')); for (const u of [BASE + '.evil.example', BASE + '.evil.example/', 'null', '']) assert.ok(!ours(u), u); // Android ส่งต้นทางมาไม่มีทับท้าย
 });

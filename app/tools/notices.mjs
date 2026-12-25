@@ -2,7 +2,7 @@
 // ข้อความแจ้งเตือนเป็นของจริงที่ push.js ส่งไป FCM (เซิร์ฟเวอร์ทดสอบดักไว้) แล้วส่งเข้าเครื่องด้วย broadcast แบบเดียวกับที่บริการของ Google ส่งให้แอป · ช่วงจากเซิร์ฟเวอร์ถึงเครื่องผ่าน Google ไม่ได้ทดสอบที่นี่
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { adb, dump, find, launch, PKG, see, sh, shot, sleep, tap, until } from './device.mjs';
+import { adb, dump, find, launch, PKG, scrollTo, see, sh, shot, sleep, tap, until } from './device.mjs';
 
 const q = v => `'${String(v).replaceAll("'", `'\\''`)}'`;
 export async function notices({ note, call, out, only }) {
@@ -35,10 +35,10 @@ export async function notices({ note, call, out, only }) {
 
   await film('12-notice-computer', async () => {
     await call('/outbox'); sh('input keyevent KEYCODE_HOME'); await sleep(1500); sh('am kill ' + PKG); await lock(); // แอปถูกระบบปิดไปแล้ว
-    const { chat } = await call('/computer'), [m] = await deliver('needs_you', 30e3); if (/npm test/.test(JSON.stringify(m))) throw new Error('คำสั่งขึ้นบนหน้าจอล็อก');
+    const { chat } = await call('/computer'), [m] = await deliver('needs_you', 30e3); if (/npm (test|run)/.test(JSON.stringify(m))) throw new Error('คำสั่งขึ้นบนหน้าจอล็อก');
     await until('แจ้งเตือนขึ้น', () => shown().find(x => x.title === m.data.title), 20e3); await wake(); shot('12-lock');
-    await pressNotice(m.data.title); await see('npm test', 40e3); await sleep(800); shot('12-ask'); if ((await call('/computer')).answer) throw new Error('ได้คำตอบก่อนกด');
-    const xml = dump(); if (!find(xml, '#allow')) throw new Error('ไม่มีปุ่มอนุญาต'); await tap('#allow');
+    await pressNotice(m.data.title); await see('#see-first', 40e3); await sleep(800); shot('12-ask'); if (find(dump(), '#allow')) throw new Error('กดอนุญาตได้ทั้งที่ยังเห็นคำสั่งไม่ครบ'); await tap('#see-first'); await see(/npm test$/, 10e3); await sleep(600); shot('12-whole'); if ((await call('/computer')).answer) throw new Error('ได้คำตอบก่อนกด');
+    await scrollTo('#allow'); await tap('#allow');
     await until('คอมได้คำตอบและทำงานต่อ', async () => (await call('/computer')).continued, 20e3); await sleep(1200); shot('12-allowed');
     return `แชต ${chat} · คำตอบ yes · งานเดินต่อ`;
   });

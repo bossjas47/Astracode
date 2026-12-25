@@ -13,6 +13,7 @@ import { Overlays } from '@/ui/overlay';
 import { session, useSession } from '@/ui/session';
 import { count } from '@/ui/stats';
 import { useAppFonts } from '@/ui/fonts';
+import { Sweeper } from '@/ui/sweep';
 import { useTheme } from '@/ui/theme';
 
 export default function Layout() {
@@ -27,6 +28,7 @@ export default function Layout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground } }} />
         </View>
         <Overlays />
+        <Sweeper />
         {me.at === 'in' && <><Extractor /><Gate /></>}
       </KeyboardProvider>
     </GestureHandlerRootView>

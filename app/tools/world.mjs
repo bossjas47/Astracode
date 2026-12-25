@@ -119,7 +119,7 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     for (const [text, kind] of [['ทำร้านเสื้อยืดสั่งทำ', 'work'], ['ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา', 'like']]) db.prepare("INSERT INTO memories (user_id,text,kind,src,created_at) VALUES (?,?,?,'chat',?)").run(user.id, text, kind, now - DAY);
   }
   /** แอปคอมที่กำลังทำงานและขออนุญาต (desktop/main.js remoteStart): ส่งคำถามซ้ำจนมีคนตอบ แล้วทำงานต่อ */
-  async function computer(detail = 'npm test') {
+  async function computer(detail = 'โฟลเดอร์งาน: C:\\work\\shop\n\nรันคำสั่ง (ใน C:\\work\\shop):\n\n' + 'npm run lint -- --max-warnings 0 && npm run build -- --mode production && '.repeat(4) + 'npm test') {
     const key = 'sk-astra-' + 'cd'.repeat(24); db.prepare('INSERT OR IGNORE INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(user.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now());
     const chat = Number(db.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?)').run(user.id, 'งานบนคอม', Date.now()).lastInsertRowid), job = { chat, asked: true, answer: null, continued: false };
     const push = async o => (await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { chat_id: chat, running: true, ...o } })).data, q = { id: 1, title: 'รันคำสั่ง', detail };

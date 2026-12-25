@@ -2,11 +2,20 @@ import { BASE } from './api.ts';
 
 const HOST = BASE.replace(/^https?:\/\//, '');
 /** ที่อยู่ที่เปิดในหน้าเว็บของแอปได้: เว็บของเรา และหน้าว่างที่หน้าเว็บสร้างเอง · เทียบโดเมนทั้งคำ kyber.hypatir.dev.evil.com ต้องไม่ผ่าน */
+/** หน้าที่ลูกค้าคนอื่นเขียน (เว็บใน Kyber Sites และผลงานที่แชร์) อยู่บนโดเมนเรา แต่ไม่ใช่หน้าของเรา: เปิดในเบราว์เซอร์ของเครื่อง ซึ่งเห็นที่อยู่และไม่มี session ของแอป */
+const THEIRS = /^\/+(?:s|h)(?:\/|$)/i;
+/** ข้อความจาก WebView มาจากหน้าของเราไหม · Android บอกแค่ต้นทาง ไม่มีทับท้าย */
+export const ours = (url: string): boolean => url === BASE || url.startsWith(BASE + '/');
 export function inside(url: string): boolean {
   if (url === 'about:blank' || url === 'about:srcdoc' || url.startsWith('blob:' + BASE + '/')) return true;
   const m = /^(https?):\/\/([^/?#]*)(?:[/?#]|$)/i.exec(url);
-  return !!m && `${m[1]!.toLowerCase()}://${m[2]!.toLowerCase()}` === BASE && !m[2]!.includes('@') && m[2]!.toLowerCase() === HOST;
+  if (!m || `${m[1]!.toLowerCase()}://${m[2]!.toLowerCase()}` !== BASE || m[2]!.toLowerCase() !== HOST) return false;
+  let path: string;
+  try { path = decodeURIComponent(new URL(url).pathname); } catch { return false; }
+  return !THEIRS.test(path);
 }
+/** ลิงก์ที่เปิดแอปได้จากข้างนอก: ตั๋วล็อกอินทาง App Links (https ที่ผูกกับลายเซ็นแอป) และของที่แชร์มา เท่านั้น · หน้าอื่นของแอปสั่งเปิดจากเว็บหรือแอปอื่นไม่ได้ */
+export const enters = (path: string, lab = false): boolean => path.startsWith(BASE + '/app/return?') || (lab && /^dev\.hypatir\.kyber:\/\/lab(?:\?|$)/.test(path));
 /** ปลายทางของการแจ้งเตือน → หน้าในแอป · รับเฉพาะเส้นทางของเรา ไม่รับที่อยู่เต็ม */
 export function routeOf(url: unknown): { screen: 'chat'; id: number } | { screen: 'jobs' } | { screen: 'web'; path: string } | { screen: 'home' } {
   const u = typeof url === 'string' ? url : '';

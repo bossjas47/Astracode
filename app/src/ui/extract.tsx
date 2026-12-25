@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BASE } from '@/core/api';
 import { CALL, type File } from '@/core/extract';
+import { ours } from '@/core/links';
 import { L } from '@/i18n';
 import { kyber } from './kyber';
 
@@ -20,7 +21,7 @@ export function Extractor() {
     wake = () => { if (jobs.length > 1) return; kyber.api<{ url: string; headers: Record<string, string> }>('/api/app/web-ticket', { body: { next: '/chat' } }).then(t => { ready.current = false; set({ uri: t.url, headers: t.headers }); next(); }, () => finish(jobs[0]!.id, null, L('No connection. Try again.', 'ต่อเน็ตไม่ได้ ลองใหม่'))); };
     return () => { wake = null; clearTimeout(timer.current); };
   }, []);
-  const hear = (e: WebViewMessageEvent) => { if (!e.nativeEvent.url.startsWith(BASE + '/')) return; try { const d = JSON.parse(e.nativeEvent.data) as { id?: number; text?: string; error?: string }; if (typeof d.id === 'number') finish(d.id, typeof d.text === 'string' ? d.text : null, d.error); } catch { /* ข้อความของหน้าเว็บเอง */ } };
+  const hear = (e: WebViewMessageEvent) => { if (!ours(e.nativeEvent.url)) return; try { const d = JSON.parse(e.nativeEvent.data) as { id?: number; text?: string; error?: string }; if (typeof d.id === 'number') finish(d.id, typeof d.text === 'string' ? d.text : null, d.error); } catch { /* ข้อความของหน้าเว็บเอง */ } };
   if (!src) return null;
   return <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}><WebView ref={view} source={src} onMessage={hear} originWhitelist={[BASE]} onLoadEnd={e => { if (/\/chat/.test(e.nativeEvent.url) && !ready.current) { ready.current = true; if (jobs[0]) view.current?.injectJavaScript(CALL(jobs[0])); } }} /></View>;
 }

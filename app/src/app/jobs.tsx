@@ -4,7 +4,7 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { reversible, type Item } from '@/core/inbox';
 import { baht, L, time, until, useLang } from '@/i18n';
 import { Button, Press, Txt } from '@/ui/bits';
-import { Args } from '@/ui/chat/Cards';
+import { Args, Detail, MoreButton, useWhole } from '@/ui/chat/Whole';
 import { Busy } from '@/ui/chat/Busy';
 import { Icon, type IconName } from '@/ui/Icon';
 import { kyber, useInbox } from '@/ui/kyber';
@@ -42,7 +42,7 @@ export default function Jobs() {
 const ICON: Record<Item['kind'], IconName> = { tool: 'plug', computer: 'laptop', dex: 'users', publish: 'globe', plan: 'layers', cap: 'wallet' };
 /** การ์ดหนึ่งเรื่อง: ใครขอ จะทำอะไร กับอะไร ย้อนได้ไหม · อนุญาตได้เฉพาะเมื่อเห็นรายละเอียดครบ */
 function Ask({ item: i }: { item: Item }) {
-  const { c } = useTheme(), [busy, wait] = useState<'yes' | 'no' | null>(null), hasArgs = !!i.args && Object.keys(i.args).length > 0, safe = reversible(i);
+  const { c } = useTheme(), whole = useWhole(), [busy, wait] = useState<'yes' | 'no' | null>(null), hasArgs = !!i.args && Object.keys(i.args).length > 0, safe = reversible(i);
   const say = i.kind === 'plan' ? L('has a plan ready. Look at the steps and the cost, then start it.', 'วางแผนเสร็จแล้ว ดูขั้นตอนกับค่าใช้จ่ายก่อนเริ่ม') : i.kind === 'cap' ? L('stopped at its budget. Decide if it may go on.', 'หยุดเพราะถึงงบ ตัดสินใจว่าจะให้ทำต่อไหม') : i.kind === 'publish' ? L('wants to publish', 'ขอเผยแพร่') : L('wants to use', 'ขอใช้');
   const go = async (yes: boolean) => {
     if (yes && !safe && prefs.get('lock') && await lockedOut(L('Allow this action', 'อนุญาตงานนี้'))) return; // ล็อกแอปเปิดอยู่: งานที่ย้อนไม่ได้ต้องยืนยันตัวก่อน
@@ -57,18 +57,15 @@ function Ask({ item: i }: { item: Item }) {
     <View testID={'ask-' + i.id} style={[s.card, { backgroundColor: c.solid, borderColor: c.line }]}>
       <View style={{ flexDirection: 'row', gap: 12 }}><View style={[s.icon, { backgroundColor: c.wash }]}><Icon name={ICON[i.kind]} size={20} color={c.accentText} /></View><View style={{ flex: 1 }}><Txt kind="name">{i.from}</Txt><Txt kind="small" tone="body">{say}{['tool', 'computer', 'dex', 'publish'].includes(i.kind) ? <Txt kind="small" style={{ fontFamily: 'KyberSans-SemiBold' }}>{' ' + [i.app, i.action].filter(Boolean).join(' · ')}</Txt> : null}</Txt></View></View>
       {i.title ? <Txt kind="label">{i.title}</Txt> : null}
-      {i.detail ? <Long text={i.detail} mono={i.kind === 'computer'} /> : null}
-      {hasArgs && <Args args={i.args!} />}
+      {i.detail ? <Detail text={i.detail} mono={i.kind === 'computer'} whole={whole} /> : null}
+      {hasArgs && <Args args={i.args!} whole={whole} />}
+      <MoreButton whole={whole} />
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name={safe ? 'undo' : 'alert'} size={16} color={safe ? c.muted : c.amber} /><Txt kind="small" tone="muted" style={{ flex: 1 }}>{i.cut ? L('Part of this request is not shown here. Look at it on your computer before you allow it.', 'คำขอนี้แสดงที่นี่ได้ไม่ครบ ดูที่คอมก่อนอนุญาต') : safe ? L('Only reads. Nothing is changed.', 'อ่านอย่างเดียว ไม่มีอะไรเปลี่ยน') : L('May not be undone.', 'อาจย้อนกลับไม่ได้')}{i.expires ? ' ' + L(`Expires in ${until(i.expires)}.`, `หมดอายุในอีก ${until(i.expires)}`) : ''}</Txt></View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {i.deny && <Button title={i.kind === 'plan' || i.kind === 'cap' ? L('Drop it', 'ไม่ทำแล้ว') : L('Do not allow', 'ไม่อนุญาต')} busy={busy === 'no'} disabled={!!busy} onPress={() => void go(false)} style={{ flex: 1 }} testID="deny" />}
-        {i.allow ? <Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={busy === 'yes'} disabled={!!busy} onPress={() => void go(true)} style={{ flex: 1 }} testID="allow" /> : <Button main title={L('Open it', 'เปิดดู')} onPress={() => openWeb(i.url, i.from)} style={{ flex: 1 }} testID="open" />}
+        {i.allow && whole.hidden ? <Button main title={L('Show everything', 'ดูทั้งหมด')} onPress={whole.show} style={{ flex: 1 }} testID="see-first" /> : i.allow ? <Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={busy === 'yes'} disabled={!!busy} onPress={() => void go(true)} style={{ flex: 1 }} testID="allow" /> : <Button main title={L('Open it', 'เปิดดู')} onPress={() => openWeb(i.url, i.from)} style={{ flex: 1 }} testID="open" />}
       </View>
     </View>
   );
-}
-function Long({ text, mono }: { text: string; mono: boolean }) {
-  const [open, set] = useState(false), { c } = useTheme(), long = text.length > 420 || text.split('\n').length > 9;
-  return <View style={{ backgroundColor: c.fill, borderRadius: 14, padding: 12 }}><Txt kind={mono ? 'mono' : 'small'} selectable numberOfLines={open ? undefined : 9}>{text}</Txt>{long && <Press onPress={() => set(!open)} label={open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')} style={{ minHeight: 44, justifyContent: 'center' }}><Txt kind="small" tone="accent">{open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')}</Txt></Press>}</View>;
 }
 const s = StyleSheet.create({ head: { marginTop: 22, marginBottom: 8 }, card: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12 }, icon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, job: { flexDirection: 'row', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 60 } });

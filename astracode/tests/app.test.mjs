@@ -412,7 +412,7 @@ test('the Agent on the computer asks: phones hear it once per question, and long
     const q = { id: 1, title: 'รันคำสั่ง', detail: 'รันคำสั่ง (ใน C:\\work):\n\n' + 'echo "x"\n'.repeat(150), allowAll: true }; await push(q); await push(q); await push(q); assert.equal(F.sent.length, 1, 'the computer repeats the question every 3 seconds'); assert.equal(F.sent[0].data.channelId, 'needs_you'); assert.ok(!/echo/.test(JSON.stringify(F.sent[0])));
     const box = (await t.json('/api/app/inbox', as(token))).data; assert.equal(box.count, 1); assert.equal(box.items[0].detail, q.detail, 'the whole command is visible');
     await t.json(box.items[0].allow.path, { method: 'POST', ...as(token), body: box.items[0].allow.body }); assert.deepEqual((await push(q)).answer, { id: 1, v: 'yes' }); await push(); await push({ ...q, id: 2, detail: 'rm x' }); assert.equal(F.sent.length, 2, 'a new question is announced');
-    for (const detail of ['รันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'z'.repeat(3000)]) { await push({ id: 9, title: 'x', detail }); const [i] = (await t.json('/api/app/inbox', as(token))).data.items; assert.equal(i.allow, undefined, 'the desktop app cuts at this length without saying so'); assert.equal(i.cut, true); assert.ok(i.deny); }
+    for (const detail of ['รันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'โฟลเดอร์งาน: C:\\work\n\nรันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'โฟลเดอร์งาน: C:\\work\n\nedit_file a.js\n\n' + Array(40).fill('+ x').join('\n'), 'z'.repeat(3000)]) { await push({ id: 9, title: 'x', detail }); const [i] = (await t.json('/api/app/inbox', as(token))).data.items; assert.equal(i.allow, undefined, 'the desktop app cuts at this length without saying so'); assert.equal(i.cut, true); assert.ok(i.deny); }
     await push({ id: 3, title: 'รันคำสั่ง', detail: 'x'.repeat(30000) + 'rm -rf /', allowAll: true }); const cut = (await t.json('/api/app/inbox', as(token))).data.items[0], web = (await t.json('/api/remote/' + c, { cookie: u.cookie })).data.ask;
     assert.match(cut.detail, /ยังมีอีก 10008 ตัวอักษร/); assert.equal(cut.allow, undefined, 'cannot approve what is not shown'); assert.ok(cut.deny); assert.match(web.detail, /ยังมีอีก 10008/); assert.equal(web.allowAll, false);
   } finally { F.restore(); }
@@ -425,4 +425,11 @@ test('app statistics: totals per day only, no user id, no content, nothing unkno
   assert.deepEqual(Object.keys(rows[0]).sort(), ['day', 'k', 'n', 'os', 'ver']); assert.match(rows[0].day, /^\d{4}-\d\d-\d\d$/);
   for (const bad of [{ os: base.os, open: 1 }, { ...base, ver: '<b>', open: 1 }, { ...base, os: 'android 14; Pixel of Somchai', open: 1 }]) assert.equal((await send(bad)).status, 400);
   assert.equal((await send({ ...base, open: 1 }, { cookie: u.cookie })).status, 403, 'only the app sends these'); for (let i = 0; i < 12; i++) await send({ ...base, open: 100 }); assert.ok(t.DB.raw.prepare("SELECT n FROM app_stats WHERE k='open'").get().n < 700, 'one phone cannot drown the totals');
+});
+
+test('inbox: "only reads" comes from the tool itself, never from its name', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), c = addChat(t, u, 'Drive', Date.now()); await t.json('/api/connectors/approve/1', { cookie: u.cookie }); await t.json('/api/connectors', { cookie: u.cookie });
+  const sv = t.DB.raw.prepare("INSERT INTO mcp_servers (user_id,name,url,tools_json,enabled,created_at) VALUES (?,'Drive','https://mcp.example/x',?,1,?) RETURNING id").get(u.id, JSON.stringify([{ name: 'find_and_replace' }, { name: 'list_files', ro: true }]), Date.now()).id;
+  for (const tool of ['find_and_replace', 'list_files', 'list_gone']) t.DB.raw.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,?,?,'Drive',?,'{}',?)").run(u.id, c, sv, tool, Date.now());
+  const { items } = (await t.json('/api/app/inbox', as(token))).data; assert.deepEqual(Object.fromEntries(items.map(i => [i.action, i.ro])), { find_and_replace: undefined, list_files: true, list_gone: undefined });
 });

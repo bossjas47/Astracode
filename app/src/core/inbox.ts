@@ -4,7 +4,7 @@ type Call = { path: string; body: unknown };
 /** หนึ่งเรื่องที่รอผู้ใช้ตัดสิน (GET /api/app/inbox) · ไม่มี allow = ต้องเปิดดูก่อนถึงอนุญาตได้ */
 export type Item = {
   id: string; kind: 'tool' | 'computer' | 'dex' | 'publish' | 'plan' | 'cap'; from: string; app: string; action: string; title?: string; detail?: string; args?: Record<string, unknown>;
-  chat_id: number | null; url: string; at: number; expires: number | null; cut?: boolean; allow?: Call; deny?: Call;
+  chat_id: number | null; url: string; at: number; expires: number | null; cut?: boolean; ro?: boolean; allow?: Call; deny?: Call;
 };
 export type InboxState = { count: number; items: Item[]; loading: boolean; offline: boolean };
 type Api = <T>(path: string, o?: { method?: string; body?: unknown }) => Promise<T>;
@@ -55,5 +55,5 @@ export class Inbox {
     }
   }
 }
-/** ย้อนไม่ได้: ส่งออกข้างนอก ลบ จ่ายเงิน เผยแพร่ หรือรันคำสั่งบนคอม · เดาจากชื่อ ไม่แน่ใจ = ถือว่าย้อนไม่ได้ */
-export const reversible = (i: Item): boolean => i.kind !== 'computer' && i.kind !== 'publish' && /(?:^|[_\s-])(?:get|list|read|search|find|fetch|view|lookup|draft)(?:$|[_\s-])/i.test(i.action) && !/(?:send|delete|remove|pay|post|publish|write|update|create)/i.test(i.action);
+/** ถือว่าย้อนไม่ได้เสมอ นอกจากเซิร์ฟเวอร์ยืนยันว่าเครื่องมือนั้นอ่านอย่างเดียว · ไม่เดาจากชื่อ */
+export const reversible = (i: Item): boolean => i.kind === 'tool' && i.ro === true;

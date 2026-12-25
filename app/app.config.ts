@@ -44,7 +44,7 @@ const config: ExpoConfig = {
     ['expo-speech-recognition', { microphonePermission: 'Kyber uses the microphone when you dictate a message.', speechRecognitionPermission: 'Kyber turns your speech into text when you dictate a message.' }],
     ['expo-sharing', { android: { enabled: true, singleShareMimeTypes: ['text/*', 'image/*', 'audio/*', 'application/*'], multipleShareMimeTypes: ['text/*', 'image/*', 'audio/*', 'application/*'] }, ios: { enabled: true, activationRule: { supportsText: true, supportsWebUrlWithMaxCount: 1, supportsImageWithMaxCount: 4, supportsFileWithMaxCount: 5 } } }], // รับของที่แชร์จากแอปอื่น (src/ui/share.ts)
     ['expo-font', { fonts: ['Sans-Regular', 'Sans-Medium', 'Sans-SemiBold', 'Sans-Bold', 'Mono-Regular'].map(f => `./assets/fonts/Kyber${f}.ttf`) }],
-    ['expo-image-picker', { cameraPermission: 'Kyber uses the camera when you take a picture to send.', photosPermission: false, microphonePermission: false }],
+    ['expo-image-picker', { cameraPermission: 'Kyber uses the camera when you take a picture to send.', photosPermission: false, microphonePermission: 'Kyber uses the microphone when you dictate a message.' }], // ห้ามใส่ false: ปลั๊กอินนี้ถอดสิทธิ์ไมโครโฟนออกจากทั้งแอป พิมพ์ด้วยเสียงจะใช้ไม่ได้
     'expo-web-browser',
   ],
 };

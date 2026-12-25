@@ -14,6 +14,7 @@ import { useTheme } from '../theme';
 import { openWeb } from '../web';
 import { Busy } from './Busy';
 import { openPicture } from './Picture';
+import { Args, MoreButton, useWhole } from './Whole';
 import { ToolCard } from './Tool';
 
 
@@ -86,33 +87,21 @@ export function Todo({ text, state }: { text: string; state: string }) {
 type Approval = { status: string; server?: string; tool?: string; args?: Record<string, unknown> };
 const known = new Map<number, Approval>();
 function Approve({ id, label }: { id: number; label: string }) {
-  const { c } = useTheme(), { conv } = useKyber(), [v, set] = useState<Approval>(known.get(id) ?? { status: 'loading' }), [sent, setSent] = useState(false), keep = (a: Approval) => { known.set(id, a); set(a); };
+  const { c } = useTheme(), whole = useWhole(), { conv } = useKyber(), [v, set] = useState<Approval>(known.get(id) ?? { status: 'loading' }), [sent, setSent] = useState(false), keep = (a: Approval) => { known.set(id, a); set(a); };
   useEffect(() => { if (!known.has(id) || known.get(id)!.status === 'pending') kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, e => keep({ status: (e as { status?: number }).status === 404 ? 'gone' : 'loading' })); }, [id]);
   const go = (d: 'once' | 'always' | 'deny') => { setSent(true); conv?.decide(id, d, kyber.choice()).then(r => keep({ ...v, status: r.status }), e => { known.delete(id); setSent(false); say(e); kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, () => {}); }); void kyber.inbox?.refresh(); };
   const word = ({ loading: L('Loading…', 'กำลังโหลด…'), running: L('Working…', 'กำลังทำ…'), done: L('Allowed. The result went back to the AI', 'อนุญาตแล้ว ส่งผลให้ AI แล้ว'), denied: L('Not allowed', 'ไม่อนุญาต'), failed: L('It did not work', 'ทำไม่สำเร็จ'), expired: L('This request has expired', 'หมดเวลาแล้ว'), gone: L('This request is no longer there', 'คำขอนี้ไม่มีแล้ว') } as Record<string, string>)[v.status] ?? v.status;
   return (
     <View style={[s.card, { backgroundColor: c.solid, borderColor: v.status === 'pending' ? c.accent : c.line, borderWidth: 1, padding: 16, gap: 10 }]} testID={'approve-' + id}>
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="hand" size={20} color={v.status === 'pending' ? c.accentText : c.muted} /><Txt kind="name" style={{ flex: 1 }}>{L('The AI asks to use ', 'AI ขอใช้ ') + label}</Txt></View>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="hand" size={20} color={v.status === 'pending' ? c.accentText : c.muted} /><Txt kind="name" style={{ flex: 1 }}>{L('The AI asks to use ', 'AI ขอใช้ ') + (v.tool ? [v.server, v.tool].filter(Boolean).join(' · ') : label)}</Txt></View>
       {v.status === 'pending' ? <>
-        <Args args={v.args ?? {}} />
-        <View style={{ flexDirection: 'row', gap: 10 }}><Button title={L('Do not allow', 'ไม่อนุญาต')} disabled={sent} onPress={() => go('deny')} style={{ flex: 1 }} testID="approve-deny" /><Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={sent} onPress={() => go('once')} style={{ flex: 1 }} testID="approve-once" /></View>
-        <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />
+        <Args args={v.args ?? {}} whole={whole} /><MoreButton whole={whole} />
+        <View style={{ flexDirection: 'row', gap: 10 }}><Button title={L('Do not allow', 'ไม่อนุญาต')} disabled={sent} onPress={() => go('deny')} style={{ flex: 1 }} testID="approve-deny" />{whole.hidden ? <Button main title={L('Show everything', 'ดูทั้งหมด')} onPress={whole.show} style={{ flex: 1 }} testID="approve-see" /> : <Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={sent} onPress={() => go('once')} style={{ flex: 1 }} testID="approve-once" />}</View>
+        {!whole.hidden && <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />}
       </> : <Txt kind="small" tone="muted">{word}</Txt>}
     </View>
   );
 }
-/** จะทำอะไรกับอะไร: แสดงครบทุกช่อง ยาวแค่ไหนก็เปิดอ่านได้ก่อนกดอนุญาต */
-export function Args({ args }: { args: Record<string, unknown> }) {
-  const [open, set] = useState(false), { c } = useTheme(), rows = Object.entries(args).map(([k, v]) => [k.replace(/_/g, ' '), typeof v === 'string' ? v : JSON.stringify(v, null, 1)] as const), long = rows.length > 5 || rows.some(([, v]) => v.length > 300 || v.split('\n').length > 6);
-  if (!rows.length) return <Txt kind="small" tone="muted">{L('There are no details for this request.', 'คำขอนี้ไม่มีรายละเอียด')}</Txt>;
-  return (
-    <View style={[s.args, { backgroundColor: c.fill }]}>
-      {(open ? rows : rows.slice(0, 5)).map(([k, v]) => <View key={k}><Txt kind="tiny" tone="muted">{k}</Txt><Txt kind="small" selectable numberOfLines={open ? undefined : 6}>{v}</Txt></View>)}
-      {long && <Press onPress={() => set(!open)} label={open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')} style={{ minHeight: 44, justifyContent: 'center' }}><Txt kind="small" tone="accent">{open ? L('Show less', 'ย่อ') : L('Show everything', 'ดูทั้งหมด')}</Txt></Press>}
-    </View>
-  );
-}
-
 const KIND: Record<string, string> = { xlsx: 'Excel', xls: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', html: 'HTML', json: 'JSON' }, ext = (n: string) => n.split('.').pop()?.toLowerCase() ?? '';
 export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card[] }) {
   const { conv } = useKyber(), chat = conv?.snapshot().id, web = `/chat?id=${chat ?? ''}`;
@@ -120,7 +109,7 @@ export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card
     if (x.kind === 'task') return <TaskTile key={i} id={x.id} title={x.title} />;
     if (x.kind === 'approve') return <Approve key={i} id={x.id} label={x.label} />;
     if (x.kind === 'tool') return <ToolCard key={i} id={x.id} v={x.v} title={x.title} />;
-    if (x.kind === 'art') return <Tile key={i} icon="code" title={x.title} note={`Artifact · v${x.v}`} onPress={() => openWeb(`/api/artifacts/${x.id}/raw?v=${x.v}`, x.title)} testID={'art-' + x.id} />;
+    if (x.kind === 'art') return <Tile key={i} icon="code" title={x.title} note={`Artifact · v${x.v}`} onPress={() => openWeb('/chat?open=art:' + x.id, x.title)} testID={'art-' + x.id} />;
     if (x.kind === 'file') return <Tile key={i} icon={/xls|csv/.test(ext(x.title)) ? 'layers' : 'filetext'} title={x.title} note={`${KIND[ext(x.title)] ?? L('File', 'ไฟล์')} · v${x.v} · ${L('open, edit or download', 'เปิดดู แก้ หรือดาวน์โหลด')}`} onPress={() => openWeb(web, x.title)} />;
     if (x.kind === 'download') return <Tile key={i} icon="download" title={x.title} note={L('Open it to save the file', 'เปิดเพื่อบันทึกไฟล์')} onPress={() => openWeb(web, x.title)} />;
     if (x.kind === 'python') return <Tile key={i} icon="terminal" title="Python" note={L('Runs on the web page. Open it to see the result', 'รันในหน้าเว็บ เปิดเพื่อดูผล')} onPress={() => openWeb(web, 'Python')} />;
