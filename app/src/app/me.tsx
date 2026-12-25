@@ -12,6 +12,7 @@ import { confirm, openSheet, toast } from '@/ui/overlay';
 import { Page } from '@/ui/Page';
 import { prefs, type Prefs } from '@/ui/prefs';
 import { session } from '@/ui/session';
+import { stats } from '@/ui/stats';
 import { useTheme } from '@/ui/theme';
 import { usePref } from '@/ui/usePref';
 import { openWeb } from '@/ui/web';
@@ -20,7 +21,7 @@ import { CHANNELS, mute, notifyState, askNotify } from '@/ui/notify';
 const bad = (e: unknown) => toast((e as Error).message, true);
 /** ฉัน: ลิมิต เงิน แพลน แล้วค่าตั้งของเครื่องนี้ แล้วบัญชี */
 export default function Me() {
-  const { me } = useKyber(), { c } = useTheme(), theme = usePref('theme') ?? 'system', lock = usePref('lock') === true, off = usePref('mute') ?? [], pet = usePref('pet') !== false, calm = usePref('calm') === true, [allowed, setAllowed] = useState<boolean | null>(null);
+  const { me } = useKyber(), { c } = useTheme(), theme = usePref('theme') ?? 'system', lock = usePref('lock') === true, off = usePref('mute') ?? [], pet = usePref('pet') !== false, calm = usePref('calm') === true, share = usePref('stats') !== false, [allowed, setAllowed] = useState<boolean | null>(null);
   useLang();
   useEffect(() => { void kyber.refresh(); void notifyState().then(setAllowed); }, []);
   const flag = (title: string, note: string | undefined, on: boolean, f: (v: boolean) => void, id?: string) => <View key={title} style={s.flag}><View style={{ flex: 1 }}><Txt kind="row">{title}</Txt>{note ? <Txt kind="small" tone="muted">{note}</Txt> : null}</View><Switch testID={id} value={on} onValueChange={f} accessibilityLabel={title} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#ffffff'} /></View>;
@@ -52,6 +53,7 @@ export default function Me() {
       {flag(L('Show the crystal', 'แสดงผลึก'), undefined, pet, v => prefs.set('pet', v))}
       {flag(L('Less movement', 'ลดการเคลื่อนไหว'), L('Lights and the crystal stand still. Easier on the battery.', 'แสงและผลึกอยู่นิ่ง ประหยัดแบต'), calm, v => prefs.set('calm', v))}
       {flag(L('Lock the app', 'ล็อกแอป'), L('Asks for your fingerprint, face or screen lock when the app opens, and before you allow something that cannot be undone.', 'ถามลายนิ้วมือ ใบหน้า หรือรหัสล็อกจอเมื่อเปิดแอป และก่อนอนุญาตงานที่ย้อนไม่ได้'), lock, v => void lockIt(v), 'lock')}
+      {flag(L('Help improve the app', 'ช่วยให้แอปดีขึ้น'), L('Sends daily totals: how often the app was opened, messages sent, notices tapped and crashes. Never what you write, and not tied to your account.', 'ส่งยอดรวมต่อวัน: เปิดแอป ส่งข้อความ แตะแจ้งเตือน และแอปล้มกี่ครั้ง ไม่มีข้อความของคุณ และไม่ผูกกับบัญชี'), share, v => { prefs.set('stats', v); if (!v) stats.off(); }, 'stats')}
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Notices', 'แจ้งเตือน')}</Txt>
       {allowed === false ? <View style={{ gap: 10 }}><Txt kind="small" tone="body">{L('Notices are off for Kyber on this phone. Turn them on to hear when an answer is ready or a job needs you.', 'เครื่องนี้ปิดแจ้งเตือนของ Kyber อยู่ เปิดแล้วจะรู้เมื่อคำตอบเสร็จหรือมีงานรอคุณ')}</Txt><Button title={L('Turn on notices', 'เปิดแจ้งเตือน')} icon="bell" onPress={() => void askNotify().then(setAllowed)} style={{ alignSelf: 'flex-start' }} testID="notify-on" /></View>

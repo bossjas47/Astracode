@@ -11,12 +11,13 @@ import { Gate } from '@/ui/Gate';
 import { listen } from '@/ui/notify';
 import { Overlays } from '@/ui/overlay';
 import { session, useSession } from '@/ui/session';
+import { count } from '@/ui/stats';
 import { useAppFonts } from '@/ui/fonts';
 import { useTheme } from '@/ui/theme';
 
 export default function Layout() {
   const { c } = useTheme(), ready = useAppFonts(), me = useSession(), lang = useLang();
-  useEffect(() => { void session.start(); return listen(); }, []);
+  useEffect(() => { void session.start(); const a = listen(), b = count(); return () => { a(); b(); }; }, []);
   if (!ready) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.ground }}>

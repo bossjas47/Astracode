@@ -170,6 +170,20 @@ async function inbox(env, u) {
   return json({ count: items.length, items }, 200, NO_STORE);
 }
 
+// ---------- สถิติการใช้แอป: ยอดรวมต่อวัน ไม่มีรหัสผู้ใช้ ไม่มีเนื้อหา ----------
+// แอปนับในเครื่องแล้วส่งวันละครั้ง ปิดได้ในแอป (ฉัน › เครื่องนี้) · ใช้ดูว่ารุ่นไหนล้มบ่อย: crash / open
+const STATS = 'CREATE TABLE IF NOT EXISTS app_stats (day TEXT NOT NULL, ver TEXT NOT NULL, os TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, ver, os, k))', COUNTS = ['open', 'send', 'notice', 'crash'];
+async function stats(req, env, u) {
+  if (!u.viaApp) return fail('forbidden', 'ใช้ได้จากแอป Kyber เท่านั้น', 403);
+  const b = await req.json().catch(() => null) || {}, ver = String(b.ver || ''), os = String(b.os || ''), list = COUNTS.map(k => [k, Math.min(1000, Math.floor(+b[k] || 0))]).filter(([, n]) => n > 0);
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3} \(\d{1,9}\)$/.test(ver) || !/^(android|ios) \d{1,2}$/.test(os)) return fail('bad_request', 'ข้อมูลไม่ถูกต้อง', 400);
+  if (!list.length || await limited(env, 'appstat:' + u.id, 6, DAY)) return json({ ok: true }, 200, NO_STORE);
+  await schemaOnce(env, 'appstats', STATS, () => env.DB.prepare(STATS).run());
+  const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  await env.DB.batch(list.map(([k, n]) => env.DB.prepare('INSERT INTO app_stats (day,ver,os,k,n) VALUES (?,?,?,?,?) ON CONFLICT(day,ver,os,k) DO UPDATE SET n=n+excluded.n').bind(day, ver, os, k, n)));
+  return json({ ok: true }, 200, NO_STORE);
+}
+
 export async function appApi(req, env, u, path, M, url) {
   if (!path.startsWith('/api/app/')) return null;
   let r;
@@ -178,5 +192,6 @@ export async function appApi(req, env, u, path, M, url) {
   if (path === '/api/app/chats' && M === 'GET') return chats(env, u, url.searchParams);
   if ((r = path.match(/^\/api\/app\/chats\/(\d{1,15})$/)) && M === 'GET') return chat(env, u, +r[1], url.searchParams);
   if (path === '/api/app/inbox' && M === 'GET') return inbox(env, u);
+  if (path === '/api/app/stats' && M === 'POST') return stats(req, env, u);
   return null;
 }

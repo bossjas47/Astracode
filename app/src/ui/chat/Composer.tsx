@@ -9,6 +9,7 @@ import { Icon } from '../Icon';
 import { kyber } from '../kyber';
 import { openSheet, toast } from '../overlay';
 import { MAX_FILES, MAX_PICTURES, newKey, type Attachment } from '../pick';
+import { stats } from '../stats';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
 import { useVoice } from '../voice';
@@ -51,6 +52,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     setText(''); setAtt([]);
     void kyber.cache?.put(draft, null).catch(() => {});
     const back = await conv.send(d, kyber.choice());
+    if (!back) stats.add('send');
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };
   return (

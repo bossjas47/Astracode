@@ -417,3 +417,12 @@ test('the Agent on the computer asks: phones hear it once per question, and long
     assert.match(cut.detail, /ยังมีอีก 10008 ตัวอักษร/); assert.equal(cut.allow, undefined, 'cannot approve what is not shown'); assert.ok(cut.deny); assert.match(web.detail, /ยังมีอีก 10008/); assert.equal(web.allowAll, false);
   } finally { F.restore(); }
 });
+
+test('app statistics: totals per day only, no user id, no content, nothing unknown gets in', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), send = (body, o = as(token)) => t.json('/api/app/stats', { method: 'POST', ...o, body }), base = { ver: '2.0.0 (10042)', os: 'android 14' };
+  assert.equal((await send({ ...base, open: 3, send: 2, crash: 1, note: 'ลับ', email: u.email })).status, 200); assert.equal((await send({ ...base, open: 2, notice: 1e9, send: -5 })).status, 200);
+  const rows = t.DB.raw.prepare('SELECT * FROM app_stats ORDER BY k').all(); assert.deepEqual(rows.map(r => [r.ver, r.os, r.k, r.n]), [[base.ver, base.os, 'crash', 1], [base.ver, base.os, 'notice', 1000], [base.ver, base.os, 'open', 5], [base.ver, base.os, 'send', 2]]);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['day', 'k', 'n', 'os', 'ver']); assert.match(rows[0].day, /^\d{4}-\d\d-\d\d$/);
+  for (const bad of [{ os: base.os, open: 1 }, { ...base, ver: '<b>', open: 1 }, { ...base, os: 'android 14; Pixel of Somchai', open: 1 }]) assert.equal((await send(bad)).status, 400);
+  assert.equal((await send({ ...base, open: 1 }, { cookie: u.cookie })).status, 403, 'only the app sends these'); for (let i = 0; i < 12; i++) await send({ ...base, open: 100 }); assert.ok(t.DB.raw.prepare("SELECT n FROM app_stats WHERE k='open'").get().n < 700, 'one phone cannot drown the totals');
+});

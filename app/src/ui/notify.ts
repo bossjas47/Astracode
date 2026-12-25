@@ -7,6 +7,7 @@ import { kyber } from './kyber';
 import { confirm, toast } from './overlay';
 import { prefs } from './prefs';
 import { session } from './session';
+import { stats } from './stats';
 import { openWeb } from './web';
 
 /** ชื่อช่องต้องตรงกับ kind ที่เซิร์ฟเวอร์ส่ง (astracode/src/push.js) */
@@ -63,6 +64,7 @@ async function open(r: Notifications.NotificationResponse): Promise<void> {
   const key = r.notification.request.identifier + r.actionIdentifier;
   if (opened.has(key)) return; // ระบบส่งการแตะเดิมซ้ำได้ (ตอนเปิดแอปและตอนฟัง)
   opened.add(key);
+  stats.add('notice');
   await session.start();
   if (session.state.at !== 'in') return;
   const d = dataOf(r.notification), to = routeOf(d.url);
