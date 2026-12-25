@@ -8,6 +8,7 @@ import { L, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '../bits';
 import type { IconName } from '../Icon';
 import { kyber } from '../kyber';
+import { bad, useLoad } from '../load';
 import { openSheet, Pop, show, toast } from '../overlay';
 import { camera, chooseFiles, MAX_PICTURES, photos, readFile } from '../pick';
 import { prefs } from '../prefs';
@@ -69,9 +70,8 @@ type Skill = { id: number; user_id: number; name: string; content: string; as_te
 const openPrompts = (use: (t: string) => void) => openSheet('Prompt library', close => <Prompts use={t => { close(); use(t); }} />, { tall: true });
 /** คำสั่งที่บันทึกไว้เองบนเว็บหรือในแอป (Skill แบบข้อความ) */
 function Prompts({ use }: { use: (t: string) => void }) {
-  const [list, set] = useState<Skill[] | null>(null);
-  useEffect(() => { kyber.api<Skill[]>('/api/skills').then(v => set(v.filter(x => x.as_text && x.user_id)), () => set([])); }, []);
-  if (!list) return <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt>;
+  const { data: list, wait } = useLoad(() => kyber.api<Skill[]>('/api/skills').then(v => v.filter(x => x.as_text && x.user_id)));
+  if (!list) return wait;
   return <View>{list.length ? list.map(p => <Row key={p.id} icon="book" title={p.name} note={p.content.slice(0, 90)} onPress={() => use(p.content)} />) : <Txt tone="body">{L('No saved prompts yet. Save them in the prompt library on the website and they show up here.', 'ยังไม่มีคำสั่งที่บันทึกไว้ บันทึกในคลัง Prompt บนเว็บแล้วจะขึ้นที่นี่')}</Txt>}</View>;
 }
 
@@ -79,12 +79,12 @@ function Prompts({ use }: { use: (t: string) => void }) {
 type Server = { id: number; name: string; enabled: boolean; host: string; status: string };
 export const openConnectors = () => { openSheet('Connectors', close => <Connectors close={close} />); };
 function Connectors({ close }: { close: () => void }) {
-  const { c } = useTheme(), [list, set] = useState<Server[] | null>(null), [off, setOff] = useState(prefs.get('mcpOff') ?? []);
-  useEffect(() => { kyber.api<{ mine: Server[] }>('/api/connectors').then(v => set(v.mine.filter(x => x.enabled)), () => set([])); }, []);
+  const { c } = useTheme(), [off, setOff] = useState(prefs.get('mcpOff') ?? []);
+  const { data: list, wait } = useLoad(() => kyber.api<{ mine: Server[] }>('/api/connectors').then(v => v.mine.filter(x => x.enabled)), { again: true });
   const flip = (id: number) => { const next = off.includes(id) ? off.filter(x => x !== id) : [...off, id]; setOff(next); prefs.set('mcpOff', next); kyber.snapshot().conv?.use(kyber.choice()); };
   return (
     <View style={{ gap: 6 }}>
-      {!list ? <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt> : list.length ? list.map(x => <View key={x.id} style={s.conn}><View style={{ flex: 1 }}><Txt kind="label">{x.name}</Txt>{x.status === 'error' ? <Txt kind="small" tone="red">{L('Needs to be connected again', 'ต้องเชื่อมต่อใหม่')}</Txt> : null}</View><Switch value={!off.includes(x.id)} onValueChange={() => flip(x.id)} accessibilityLabel={x.name} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#fff'} /></View>) : <Txt tone="body">{L('No apps are connected. Connect Google, Notion, GitHub and others, and the AI can use them in every chat.', 'ยังไม่ได้เชื่อมต่อบริการไหน เชื่อม Google, Notion, GitHub ฯลฯ แล้ว AI ใช้ได้ทุกแชต')}</Txt>}
+      {!list ? wait : list.length ? list.map(x => <View key={x.id} style={s.conn}><View style={{ flex: 1 }}><Txt kind="label">{x.name}</Txt>{x.status === 'error' ? <Txt kind="small" tone="red">{L('Needs to be connected again', 'ต้องเชื่อมต่อใหม่')}</Txt> : null}</View><Switch value={!off.includes(x.id)} onValueChange={() => flip(x.id)} accessibilityLabel={x.name} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#fff'} /></View>) : <Txt tone="body">{L('No apps are connected. Connect Google, Notion, GitHub and others, and the AI can use them in every chat.', 'ยังไม่ได้เชื่อมต่อบริการไหน เชื่อม Google, Notion, GitHub ฯลฯ แล้ว AI ใช้ได้ทุกแชต')}</Txt>}
       <Button title={list?.length ? L('Manage connectors', 'จัดการ Connectors') : L('Choose connectors', 'เลือก Connectors')} icon="plug" style={{ marginTop: 10 }} onPress={() => { close(); openWeb('/chat?open=connectors', 'Connectors'); }} />
     </View>
   );
@@ -100,7 +100,7 @@ function Research({ text, close }: { text: string; close: () => void }) {
   const live = jobs.find(j => ['queued', 'running', 'stopping'].includes(j.status));
   const start = async (prompt: string) => {
     wait(true);
-    try { await kyber.api('/api/agent', { body: { model_id: kyber.choice().model, prompt: prompt.slice(0, 4000), research: true, effort: kyber.choice().effort ?? '' } }); close(); toast(L('Started. You can close the app. The report comes as a new chat.', 'เริ่มค้นคว้าแล้ว ปิดแอปได้ รายงานจะขึ้นเป็นแชตใหม่')); } catch (e) { toast((e as Error).message, true); wait(false); }
+    try { await kyber.api('/api/agent', { body: { model_id: kyber.choice().model, prompt: prompt.slice(0, 4000), research: true, effort: kyber.choice().effort ?? '' } }); close(); toast(L('Started. You can close the app. The report comes as a new chat.', 'เริ่มค้นคว้าแล้ว ปิดแอปได้ รายงานจะขึ้นเป็นแชตใหม่')); } catch (e) { bad(e); wait(false); }
   };
   const begin = async () => { // ถามสั้น ๆ ก่อนงานใหญ่ เหมือนเว็บ · ไม่มีอะไรต้องถาม = เริ่มเลย
     if (q.trim().length < 10) return toast(L('Describe what you want to know in a little more detail.', 'อธิบายสิ่งที่อยากรู้ให้ละเอียดขึ้นอีกหน่อย'), true);
@@ -119,7 +119,7 @@ function Research({ text, close }: { text: string; close: () => void }) {
   );
   return (
     <View style={{ gap: 12 }}>
-      {live ? <View style={[s.job, { backgroundColor: c.fill }]}><Txt kind="name">{word(live.status)}</Txt><Txt kind="small" tone="muted" numberOfLines={3}>{live.prompt}</Txt><Button title={L('Stop', 'หยุด')} icon="stop" onPress={() => { kyber.api(`/api/agent/${live.id}/stop`, { method: 'POST' }).then(() => { toast(L('Stopping', 'สั่งหยุดแล้ว')); close(); }, e => toast((e as Error).message, true)); }} /></View> : <>
+      {live ? <View style={[s.job, { backgroundColor: c.fill }]}><Txt kind="name">{word(live.status)}</Txt><Txt kind="small" tone="muted" numberOfLines={3}>{live.prompt}</Txt><Button title={L('Stop', 'หยุด')} icon="stop" onPress={() => { kyber.api(`/api/agent/${live.id}/stop`, { method: 'POST' }).then(() => { toast(L('Stopping', 'สั่งหยุดแล้ว')); close(); }, bad); }} /></View> : <>
         <TextInput value={q} onChangeText={set} multiline maxLength={4000} placeholder={L('What do you want to know? For example: compare electric cars under 1 million baht in Thailand this year', 'อยากรู้เรื่องอะไร เช่น เปรียบเทียบรถยนต์ไฟฟ้าราคาไม่เกิน 1 ล้านในไทยปีนี้')} placeholderTextColor={c.muted} accessibilityLabel={L('What do you want to know?', 'อยากรู้เรื่องอะไร')} style={[s.area, { color: c.ink, backgroundColor: c.fill }]} />
         <Txt kind="small" tone="muted">{L('Several AIs search different parts at the same time and write one report with sources. It uses your limit as usual.', 'หลาย AI ค้นหลายหัวข้อพร้อมกัน แล้วเขียนรายงานเดียวพร้อมแหล่งอ้างอิง ใช้ลิมิตตามจริง')}</Txt>
         <Button main busy={busy} title={L('Start research', 'เริ่มค้นคว้า')} onPress={() => void begin()} testID="research-go" />

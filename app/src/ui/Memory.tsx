@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { day, L } from '@/i18n';
 import { Button, IconButton, Press, Txt } from './bits';
 import { kyber, useKyber } from './kyber';
+import { bad, useLoad } from './load';
 import { confirm, openSheet, toast } from './overlay';
 import { useTheme } from './theme';
 
@@ -13,13 +14,11 @@ const MODES = (): [number, string, string][] => [
   [0, L('Ask first', 'ถามก่อน'), L('The AI suggests what to remember under its answer and saves it only when you tap.', 'AI เสนอเรื่องที่น่าจำไว้ใต้คำตอบ และบันทึกเมื่อคุณกดเท่านั้น')],
   [-1, L('Off', 'ปิด'), L('The AI does not use the facts below, remember new ones or search older chats. What is saved stays until you delete it.', 'AI ไม่ใช้เรื่องด้านล่าง ไม่จำเรื่องใหม่ และไม่ค้นแชตเก่า เรื่องที่จำไว้แล้วยังอยู่จนกว่าคุณจะลบ')],
 ];
-const bad = (e: unknown) => toast((e as Error).message, true);
 export const openMemory = () => { openSheet(L('Memory', 'ความจำ'), () => <Memory />, { tall: true }); };
 /** ความจำข้ามแชต: ดู เพิ่ม แก้ ลบ เอากลับ และเลือกว่าให้ AI จำอย่างไร */
 function Memory() {
-  const { me } = useKyber(), { c } = useTheme(), [rows, set] = useState<Fact[] | null>(null), [add, setAdd] = useState(''), [q, find] = useState(''), [edit, setEdit] = useState<{ id: number; text: string } | null>(null), mode = me?.auto_memory ?? 1;
-  const load = () => kyber.api<Fact[]>('/api/memories').then(set, bad);
-  useEffect(() => { void load(); }, []);
+  const { me } = useKyber(), { c } = useTheme(), [add, setAdd] = useState(''), [q, find] = useState(''), [edit, setEdit] = useState<{ id: number; text: string } | null>(null), mode = me?.auto_memory ?? 1;
+  const { data: rows, set, wait, load } = useLoad(() => kyber.api<Fact[]>('/api/memories'));
   const pick = (v: number) => { const was = mode; kyber.patchMe({ auto_memory: v }); kyber.api('/api/me', { method: 'PUT', body: { auto_memory: v } }).catch(e => { kyber.patchMe({ auto_memory: was }); bad(e); }); };
   const save = () => { const t = add.trim(); if (!t) return; setAdd(''); kyber.api('/api/memories', { body: { text: t } }).then(load, e => { setAdd(t); bad(e); }); };
   const drop = (f: Fact) => { set(r => r!.map(x => x.id === f.id ? { ...x, gone: true } : x)); kyber.api('/api/memories/' + f.id, { method: 'DELETE' }).catch(e => { set(r => r!.map(x => x.id === f.id ? { ...x, gone: false } : x)); bad(e); }); };
@@ -34,7 +33,7 @@ function Memory() {
       <Txt kind="small" tone="muted">{MODES().find(x => x[0] === mode)?.[2]}</Txt>
       <View style={{ flexDirection: 'row', gap: 8 }}><TextInput value={add} onChangeText={setAdd} maxLength={300} onSubmitEditing={save} placeholder={L('Add one, e.g. I build sites with Next.js', 'เพิ่มเอง เช่น ผมทำเว็บด้วย Next.js')} placeholderTextColor={c.muted} accessibilityLabel={L('Add a fact to remember', 'เพิ่มเรื่องที่อยากให้จำ')} testID="mem-add" style={[...input, { flex: 1, minWidth: 0 }]} /><Button title={L('Add', 'เพิ่ม')} disabled={!add.trim()} onPress={save} testID="mem-save" /></View>
       {(rows?.length ?? 0) > 8 && <TextInput value={q} onChangeText={find} placeholder={L('Search memory', 'ค้นในความจำ')} placeholderTextColor={c.muted} accessibilityLabel={L('Search memory', 'ค้นในความจำ')} style={input} />}
-      {!rows ? <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt> : !groups.length ? <Txt tone="body">{q ? L('Nothing matches.', 'ไม่มีเรื่องที่ตรงกับคำนี้') : L('Nothing yet. Tell the AI in a chat, e.g. "I build sites with React and like short code".', 'ยังไม่มีเรื่องที่จำไว้ เล่าให้ AI ฟังในแชตได้เลย เช่น "ผมทำเว็บด้วย React ชอบโค้ดสั้น ๆ"')}</Txt>
+      {!rows ? wait : !groups.length ? <Txt tone="body">{q ? L('Nothing matches.', 'ไม่มีเรื่องที่ตรงกับคำนี้') : L('Nothing yet. Tell the AI in a chat, e.g. "I build sites with React and like short code".', 'ยังไม่มีเรื่องที่จำไว้ เล่าให้ AI ฟังในแชตได้เลย เช่น "ผมทำเว็บด้วย React ชอบโค้ดสั้น ๆ"')}</Txt>
         : groups.map(g => <View key={g.name}><Txt kind="small" tone="muted" accessibilityRole="header">{g.name}</Txt>{g.list.map(f => f.gone ? <View key={f.id} style={s.row}><Txt kind="row" tone="muted" style={{ flex: 1 }}>{L('Deleted', 'ลบแล้ว')}</Txt><Button title={L('Bring back', 'เอากลับ')} onPress={() => void again(f)} testID="mem-back" /></View>
           : edit?.id === f.id ? <View key={f.id} style={{ gap: 8, paddingVertical: 8 }}><TextInput autoFocus multiline maxLength={300} value={edit.text} onChangeText={text => setEdit({ id: f.id, text })} accessibilityLabel={L('Edit this fact', 'แก้เรื่องนี้')} style={[...input, { minHeight: 80, textAlignVertical: 'top', paddingTop: 12 }]} /><View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}><Button quiet title={L('Cancel', 'ไม่แก้')} onPress={() => setEdit(null)} /><Button main title={L('Save', 'บันทึก')} onPress={change} /></View></View>
             : <View key={f.id} style={[s.row, { borderColor: c.line }]}><View style={{ flex: 1 }}><Txt kind="row">{f.text}</Txt><Txt kind="tiny" tone="muted">{from(f)}</Txt></View><IconButton name="pen" size={17} color={c.muted} label={L('Edit: ', 'แก้: ') + f.text} onPress={() => setEdit({ id: f.id, text: f.text })} /><IconButton name="trash" size={17} color={c.muted} label={L('Delete: ', 'ลบ: ') + f.text} onPress={() => drop(f)} testID={'mem-del-' + f.id} /></View>)}</View>)}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, Switch, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { baht, day, L, lang, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '@/ui/bits';
 import { Meters } from '@/ui/chat/Limits';
 import type { IconName } from '@/ui/Icon';
 import { kyber, useKyber } from '@/ui/kyber';
+import { bad, useLoad } from '@/ui/load';
 import { canLock, lockedOut } from '@/ui/lock';
 import { openMemory } from '@/ui/Memory';
 import { confirm, openSheet, toast } from '@/ui/overlay';
@@ -18,12 +19,11 @@ import { usePref } from '@/ui/usePref';
 import { openWeb } from '@/ui/web';
 import { CHANNELS, mute, notifyState, askNotify } from '@/ui/notify';
 
-const bad = (e: unknown) => toast((e as Error).message, true);
 /** ฉัน: ลิมิต เงิน แพลน แล้วค่าตั้งของเครื่องนี้ แล้วบัญชี */
 export default function Me() {
   const { me } = useKyber(), { c } = useTheme(), theme = usePref('theme') ?? 'system', lock = usePref('lock') === true, off = usePref('mute') ?? [], pet = usePref('pet') !== false, calm = usePref('calm') === true, share = usePref('stats') !== false, [allowed, setAllowed] = useState<boolean | null>(null);
   useLang();
-  useEffect(() => { void kyber.refresh(); void notifyState().then(setAllowed); }, []);
+  useEffect(() => { void kyber.refresh(); const look = () => void notifyState().then(setAllowed); look(); const a = AppState.addEventListener('change', s => { if (s === 'active') look(); }); return () => a.remove(); }, []); // เปิดสิทธิ์ในการตั้งค่าเครื่องแล้วกลับมา: ต้องเห็นทันที
   const flag = (title: string, note: string | undefined, on: boolean, f: (v: boolean) => void, id?: string) => <View key={title} style={s.flag}><View style={{ flex: 1 }}><Txt kind="row">{title}</Txt>{note ? <Txt kind="small" tone="muted">{note}</Txt> : null}</View><Switch testID={id} value={on} onValueChange={f} accessibilityLabel={title} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#ffffff'} /></View>;
   const seg = <K extends 'theme' | 'lang'>(k: K, now: Prefs[K], list: [Prefs[K], string][]) => <View style={[s.seg, { backgroundColor: c.fill }]} accessibilityRole="radiogroup">{list.map(([v, t]) => <Press key={v} accessibilityRole="radio" state={{ checked: v === now, selected: v === now }} label={t} testID={`${k}-${v}`} onPress={() => prefs.set(k, v)} style={[s.segOne, v === now && { backgroundColor: c.pill }]}><Txt kind="label" maxFontSizeMultiplier={1.3}>{t}</Txt></Press>)}</View>;
   const web = (icon: IconName, title: string, path: string, note?: string) => <Row key={title} icon={icon} title={title} note={note} onPress={() => openWeb(path, title)} />;
@@ -72,10 +72,9 @@ export default function Me() {
 type Device = { id: string; created_at: number; ua: string; current: boolean; app?: boolean };
 const nameOf = (d: Device) => d.app ? d.ua.replace(/^Kyber app · ?/, '') || 'Kyber app' : [/Edg\//.test(d.ua) ? 'Edge' : /Chrome\//.test(d.ua) ? 'Chrome' : /Firefox\//.test(d.ua) ? 'Firefox' : /Safari\//.test(d.ua) ? 'Safari' : L('Browser', 'เบราว์เซอร์'), /Android/.test(d.ua) ? 'Android' : /iPhone|iPad/.test(d.ua) ? 'iPhone' : /Windows/.test(d.ua) ? 'Windows' : /Mac OS/.test(d.ua) ? 'Mac' : /Linux/.test(d.ua) ? 'Linux' : ''].filter(Boolean).join(' · ');
 function Devices() {
-  const [list, set] = useState<Device[] | null>(null), load = () => kyber.api<Device[]>('/api/sessions').then(set, bad);
-  useEffect(() => { void load(); }, []);
+  const { data: list, wait, load } = useLoad(() => kyber.api<Device[]>('/api/sessions'));
   const drop = (d: Device) => void confirm({ title: L('Log this device out?', 'ให้เครื่องนี้ออกจากระบบไหม'), text: nameOf(d), ok: L('Log it out', 'ให้ออกจากระบบ') }).then(y => { if (y) kyber.api('/api/sessions/' + d.id, { method: 'DELETE' }).then(load, bad); });
-  if (!list) return <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt>;
+  if (!list) return wait;
   return <View>{list.map(d => <Row key={d.id} icon={d.app || /Android|iPhone/.test(d.ua) ? 'smartphone' : 'monitor'} title={nameOf(d)} note={d.current ? L('This phone', 'เครื่องนี้') : L(`Signed in ${time(d.created_at)}. Tap to log it out`, `ล็อกอินเมื่อ ${time(d.created_at)} แตะเพื่อให้ออก`)} onPress={d.current ? undefined : () => drop(d)} />)}</View>;
 }
 /** ลบบัญชีจริง: ต้องพิมพ์อีเมลของตัวเอง */

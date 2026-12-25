@@ -9,6 +9,7 @@ import { baht, L } from '@/i18n';
 import { Button, IconButton, Press, Row, Strip, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber } from '../kyber';
+import { bad } from '../load';
 import { Markdown } from '../Markdown';
 import { openSheet, toast } from '../overlay';
 import { useTheme } from '../theme';
@@ -16,7 +17,6 @@ import { openWeb } from '../web';
 import { Asks, Cards, Follow, Memories, Pictures, Results, Sources, Todo } from './Cards';
 import { Steps } from './Steps';
 
-const bad = (e: unknown) => toast((e as Error).message, true);
 const copy = (t: string) => { void Clipboard.setStringAsync(t); toast(L('Copied', 'คัดลอกแล้ว')); };
 type Do = { onEdit(m: Message): void; onType(): void; onMore(key: string): void };
 

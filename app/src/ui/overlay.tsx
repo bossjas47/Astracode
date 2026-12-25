@@ -20,6 +20,8 @@ export function show(draw: Item['draw']): () => void {
   return () => { if (!items.some(i => i.id === id && !i.closing)) return; items = items.map(i => i.id === id ? { ...i, closing: true } : i); emit(); setTimeout(() => { items = items.filter(i => i.id !== id); emit(); }, OUT); };
 }
 export const closeAll = () => { items = []; emit(); };
+/** ปุ่มย้อนกลับของหน้าจอถามก่อน: มีแผ่นเปิดอยู่ให้แผ่นปิดก่อน */
+export const covered = (): boolean => items.some(i => !i.closing);
 export function toast(text: string, bad = false): void { const id = ++n; note = { id, text, bad }; emit(); setTimeout(() => { if (note?.id === id) { note = null; emit(); } }, Math.max(2600, text.length * 60)); }
 
 /** มีแผ่นเปิดทับอยู่ไหม */

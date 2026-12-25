@@ -1,4 +1,5 @@
 import { ApiError } from './api.ts';
+import { allowedText } from './marks.ts';
 
 type Call = { path: string; body: unknown };
 /** หนึ่งเรื่องที่รอผู้ใช้ตัดสิน (GET /api/app/inbox) · ไม่มี allow = ต้องเปิดดูก่อนถึงอนุญาตได้ */
@@ -9,7 +10,7 @@ export type Item = {
 export type InboxState = { count: number; items: Item[]; loading: boolean; offline: boolean };
 type Api = <T>(path: string, o?: { method?: string; body?: unknown }) => Promise<T>;
 /** ผลของการกด: done = ทำแล้ว · taken = เครื่องอื่นตอบไปก่อน · failed = อนุญาตแล้วแต่ทำไม่สำเร็จ */
-export type Outcome = { result: 'done' | 'taken' | 'failed'; text?: string };
+export type Outcome = { result: 'done' | 'taken' | 'failed'; text?: string; /** เครื่องมือในแชตทำแล้ว: ต้องส่งผลนี้เข้าแชตให้ AI ทำต่อ เซิร์ฟเวอร์ไม่ส่งให้เอง */ tell?: string };
 
 export class Inbox {
   private api: Api;
@@ -35,6 +36,8 @@ export class Inbox {
   /** หน้างานเปิดอยู่: ถามทุก 5 วินาที (คำขอจากคอมหมดอายุเร็ว) */
   watch(on: boolean): void { this.watching = on; if (this.timer) clearTimeout(this.timer); this.timer = null; if (on) void this.loop(); }
   private async loop(): Promise<void> { await this.refresh(); if (this.watching && !this.closed) { if (this.timer) clearTimeout(this.timer); this.timer = setTimeout(() => void this.loop(), 5000); } }
+  /** แอปกลับมาหน้าจอ: ถามใหม่ และถ้าหน้างานเปิดค้างอยู่ให้ถามต่อเป็นระยะเหมือนเดิม */
+  wake(): void { if (this.closed) return; if (this.watching) void this.loop(); else void this.refresh(); }
   sleep(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; }
   close(): void { this.closed = true; this.watching = false; this.sleep(); this.listeners.clear(); }
 
@@ -45,8 +48,9 @@ export class Inbox {
     this.sent.add(item.id);
     this.set({ items: this.s.items.filter(i => i.id !== item.id) });
     try {
-      const r = await this.api<{ status?: string; result?: unknown }>(call.path, { method: 'POST', body: call.body });
-      return yes && r?.status === 'failed' ? { result: 'failed', text: typeof r.result === 'string' ? r.result : undefined } : { result: 'done' };
+      const r = await this.api<{ status?: string; server?: string; tool?: string; result?: unknown }>(call.path, { method: 'POST', body: call.body });
+      const tell = yes && item.kind === 'tool' && item.chat_id && (r?.status === 'done' || r?.status === 'failed') ? { tell: allowedText(r) } : {};
+      return yes && r?.status === 'failed' ? { result: 'failed', text: typeof r.result === 'string' ? r.result : undefined, ...tell } : { result: 'done', ...tell };
     } catch (e) {
       if (e instanceof ApiError && [404, 409, 410].includes(e.status)) return { result: 'taken', text: e.message };
       this.sent.delete(item.id); // เน็ตหลุดหรือเซิร์ฟเวอร์ล่ม: ยังไม่รู้ผล เอากลับมาให้ตัดสินใหม่จากสถานะล่าสุด

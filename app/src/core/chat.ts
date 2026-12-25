@@ -1,7 +1,7 @@
 // หนึ่งแชตที่เปิดอยู่: ส่ง รับสตรีม หยุด แก้ ตอบใหม่ ต่อหลังเน็ตหลุด คิวข้อความ และงานเบื้องหลัง · ไม่พึ่ง React เทสต์กับ Worker ตัวจริงใน tests/chat.test.ts
 import { ApiError, BASE, call, type Fetch } from './api.ts';
 import { troubleFrom, troubleOf, type Trouble } from './errors.ts';
-import { ALLOWED, autoSaid, paintable, parseImage, PICTURE, saidOf, type PictureSize } from './marks.ts';
+import { allowedText, autoSaid, paintable, parseImage, PICTURE, saidOf, type PictureSize } from './marks.ts';
 import type { Effort, ModelId, Usage } from './models.ts';
 import { readWork, type Step } from './steps.ts';
 import { applyEvent, newAnswer, Pacer, SseReader, type Answer, type Forgot, type Note, type Todo } from './stream.ts';
@@ -81,6 +81,8 @@ export function fromWire(m: Wire): Message {
 }
 
 export class Conversation {
+  /** ไม่ซ้ำกันในแต่ละครั้งที่เปิด · แชตใหม่ที่เพิ่งได้เลขยังเป็นตัวเดิม ช่องพิมพ์จึงไม่ถูกสร้างใหม่กลางคัน */
+  readonly uid = ++serial;
   private deps: Deps;
   private waits: Waits;
   private listeners = new Set<() => void>();
@@ -105,6 +107,9 @@ export class Conversation {
   private set(p: Partial<Snapshot>): void { this.s = { ...this.s, ...p }; for (const f of this.listeners) f(); }
   private now = () => (this.deps.now ?? Date.now)();
   get busy(): boolean { return this.s.phase !== 'idle'; }
+  /** ไม่มีอะไรค้างแล้ว ปิดได้โดยไม่มีของหาย: ตอบจบ เก็บครบ คิวว่าง */
+  get settled(): boolean { return !this.busy && !this.after && !this.s.queue.length; }
+  private after = 0;
 
   // ---------- เปิดแชต ----------
   /** ของในเครื่องขึ้นก่อน แล้วค่อยแทนด้วยของเซิร์ฟเวอร์ · คำถามล่าสุดยังไม่มีคำตอบ = ต่อสตรีมที่เซิร์ฟเวอร์ยังทำอยู่ */
@@ -120,25 +125,27 @@ export class Conversation {
   }
   private waiting(): boolean { return !this.busy && this.s.messages.at(-1)?.role === 'user'; }
 
+  private rev = 0;
   /** อ่านหน้าล่าสุดจากเซิร์ฟเวอร์ · ข้อความเก่ากว่าที่โหลดไว้แล้วยังอยู่ */
   async reload(): Promise<boolean> {
-    const id = this.s.id;
+    const id = this.s.id, rev = this.rev;
     if (!id) return false;
     try {
       const page = await this.deps.api<Page>(`/api/app/chats/${id}?limit=30`);
       if (this.closed || this.s.id !== id) return false;
+      if (rev !== this.rev) return true; // ถามไว้ก่อนกดแก้หรือตอบใหม่: หน้านี้ยังมีคำตอบที่เพิ่งถูกแทน
       const fresh = page.items.map(fromWire), first = fresh[0]?.id ?? Infinity, before = this.s.messages.filter(m => m.id != null && m.id < first);
       const older = before.length ? this.s.older : page.more;
       const merged = this.carry([...before, ...fresh]), have = new Set(merged.map(m => m.key));
       // ส่งข้อความใหม่ไปแล้วระหว่างรอคำตอบของคำขอนี้: ของที่เซิร์ฟเวอร์ยังไม่ได้เก็บต้องอยู่ต่อ
       const local = this.busy ? this.s.messages.filter(m => m.id == null && !have.has(m.key)) : [];
-      this.set({ title: page.chat.title, folder: page.chat.folder_id ?? null, messages: [...merged, ...local], older, loading: false, offline: false });
+      this.set({ title: page.chat.title, folder: page.chat.folder_id ?? null, messages: [...merged, ...local], older, loading: false, offline: false, ...(this.s.trouble?.load ? { trouble: null } : {}) });
       this.lastSeen = Math.max(this.lastSeen, fresh.at(-1)?.id ?? 0);
       this.keep();
       return true;
     } catch (e) {
       const t = troubleFrom(e), gone = e instanceof ApiError && e.status === 404;
-      this.set({ loading: false, offline: t.code === 'offline', ...(gone ? { messages: [], trouble: { code: 'gone' } } : this.s.messages.length ? {} : { trouble: t }) });
+      this.set({ loading: false, offline: t.code === 'offline', ...(gone ? { messages: [], trouble: { code: 'gone' } } : this.s.messages.length ? {} : { trouble: { ...t, code: t.code === 'offline' ? 'unread' as const : t.code, retry: true, load: true } }) });
       return false;
     }
   }
@@ -146,7 +153,7 @@ export class Conversation {
   private carry(fresh: Message[]): Message[] {
     const old = this.s.messages;
     return fresh.map((m, i) => {
-      const o = old.find(x => x.id != null && x.id === m.id) ?? old.find((x, k) => x.id == null && x.role === m.role && k >= i - 2 && (x.role === 'assistant' || m.content.startsWith(x.content.trim()) || saidOf(m.content).text === saidOf(x.content).text));
+      const o = old.find(x => x.id != null && x.id === m.id) ?? old.find((x, k) => x.id == null && !(x.streaming && this.busy) && x.role === m.role && k >= i - 2 && (x.role === 'assistant' || m.content.startsWith(x.content.trim()) || saidOf(m.content).text === saidOf(x.content).text));
       if (!o) return m;
       return { ...m, key: o.key, ...(o.notes ? { notes: o.notes } : {}), ...(o.todos?.length ? { todos: o.todos } : {}), ...(o.forgot?.length ? { forgot: o.forgot } : {}), ...(o.cost ? { cost: o.cost } : {}), ...(o.stopped ? { stopped: true } : {}), ...(!m.work.length && o.work.length ? { work: o.work } : {}) };
     });
@@ -181,6 +188,9 @@ export class Conversation {
     this.set({ messages: this.s.messages.filter(m => m.key !== said.key) });
     return draft;
   }
+  /** ข้อความที่ไม่ได้มาจากช่องพิมพ์ (ปุ่มในการ์ด ผลของเครื่องมือ): ส่งไม่ได้ก็รออยู่ในคิว กดลองใหม่ได้ ไม่หาย · คืน false = ยังไม่ถึงเซิร์ฟเวอร์ */
+  async tell(text: string, choice: Choice = this.choice): Promise<boolean> { const back = await this.send({ text }, choice); if (back) this.hold(back); return !back; }
+  private hold(draft: Draft): void { const t = this.s.trouble; this.set({ queue: [{ key: nextKey('q'), draft }, ...this.s.queue], trouble: { ...(t ?? { code: 'other' }), code: !t || t.code === 'offline' ? 'held' : t.code, retry: true } }); }
   private choice: Choice = { model: 'auto', effort: null };
   /** ตัวเลือกล่าสุดของหน้าจอ ใช้กับข้อความในคิวและการตอบใหม่ */
   use(choice: Choice): void { this.choice = choice; }
@@ -190,6 +200,7 @@ export class Conversation {
 
   async regenerate(choice: Choice = this.choice): Promise<void> {
     if (this.busy || !this.s.id) return;
+    this.rev++;
     const last = this.s.messages.at(-1), kept = last?.role === 'assistant' ? last : null;
     this.set({ messages: kept ? this.s.messages.slice(0, -1) : this.s.messages, trouble: null });
     if (!await this.answer({ ...this.wire(choice), regenerate: true, chat_id: this.s.id }, true) && kept && this.s.messages.at(-1)?.role === 'user') this.set({ messages: [...this.s.messages, kept] }); // เซิร์ฟเวอร์ไม่รับ: คำตอบเดิมยังอยู่
@@ -198,13 +209,19 @@ export class Conversation {
   async edit(message: Message, text: string, choice: Choice = this.choice): Promise<boolean> {
     const at = this.s.messages.findIndex(m => m.key === message.key), before = this.s.messages;
     if (this.busy || at < 0 || !message.id || !this.s.id) return false;
+    this.rev++;
     this.set({ messages: [...before.slice(0, at), { ...before[at]!, content: text, files: undefined, pictures: undefined }], trouble: null });
     const ok = await this.answer({ ...this.wire(choice), edit_id: message.id, text, chat_id: this.s.id }, true);
     if (!ok) this.set({ messages: before });
     return ok;
   }
   /** ลองใหม่หลังล้ม: คำถามค้างอยู่ที่เซิร์ฟเวอร์ */
-  async retry(choice: Choice = this.choice): Promise<void> { if (this.s.id && this.s.messages.at(-1)?.role === 'user') return this.regenerate(choice); if (this.s.id) await this.reload(); }
+  async retry(choice: Choice = this.choice): Promise<void> {
+    if (this.s.trouble?.load) { await this.reload(); if (this.waiting()) void this.answer({ resume: true, chat_id: this.s.id }, true); return void this.watch(); }
+    if (this.s.id && this.s.messages.at(-1)?.role === 'user') return this.regenerate(choice);
+    if (this.s.queue.length) { this.choice = choice; this.set({ trouble: null }); return this.next(); }
+    if (this.s.id) await this.reload();
+  }
   dismiss(): void { this.set({ trouble: null }); }
 
   dropQueued(key: string): void { this.set({ queue: this.s.queue.filter(q => q.key !== key) }); }
@@ -213,7 +230,7 @@ export class Conversation {
     const [first, ...rest] = this.s.queue;
     if (!first || this.busy || this.closed || this.s.trouble) return;
     this.set({ queue: rest });
-    void this.send(first.draft, this.choice).then(back => { if (back) this.set({ queue: [first, ...this.s.queue] }); });
+    void this.send(first.draft, this.choice).then(back => { if (back) this.hold(back); });
   }
 
   // ---------- หยุด ----------
@@ -371,6 +388,7 @@ export class Conversation {
     if (!id) return;
     this.lastSeen = Math.max(this.lastSeen, a.messageId ?? 0);
     this.deps.onChange?.(id);
+    this.after++;
     void (async () => {
       // เลขของข้อความผู้ใช้ รูปที่เก็บแล้ว และคำตอบที่ถูกหยุด มาจากเซิร์ฟเวอร์ · ไม่มีเน็ตก็ใช้ของที่ได้มาแล้ว
       if (r.stopped) await sleep(300);
@@ -379,7 +397,7 @@ export class Conversation {
       if (art && paintable(art.prompt)) await this.paint(art.prompt, { silent: true, size: art.size });
       if (!trouble && !r.stopped) this.next();
       void this.watch();
-    })();
+    })().finally(() => { this.after--; if (!this.closed) this.set({}); });
   }
 
   // ---------- สร้างรูป ----------
@@ -461,7 +479,7 @@ export class Conversation {
   /** ตอบคำขออนุญาตของ AI ในแชตนี้ · อนุญาตแล้วผลของเครื่องมือกลับไปให้ AI ทำต่อเอง (แบบเดียวกับเว็บ) */
   async decide(id: number, decision: 'once' | 'always' | 'all' | 'deny', choice: Choice = this.choice): Promise<{ status: string }> {
     const v = await this.deps.api<{ status: string; server?: string; tool?: string; result?: string }>('/api/connectors/approve/' + id, { body: { decision } });
-    if (decision !== 'deny' && v.status !== 'running') await this.send({ text: `${ALLOWED}\n${v.server} · ${v.tool}\n${String(v.result ?? '').slice(0, 8000)}` }, choice);
+    if (decision !== 'deny' && v.status !== 'running') void this.tell(allowedText(v), choice); // ไม่รอคำตอบของ AI: การ์ดต้องบอกผลทันที
     return v;
   }
 }

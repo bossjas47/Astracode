@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, call, type Fetch } from '../src/core/api.ts';
 import { Conversation, type Choice, type Deps, type Snapshot } from '../src/core/chat.ts';
+import { Inbox, type Item } from '../src/core/inbox.ts';
 import { sourcesOf } from '../src/core/marks.ts';
 import { readFileSync } from 'node:fs';
 import { makeWorld, WEB } from '../tools/world.mjs';
@@ -150,7 +151,22 @@ test('Deep research จากแอป: ถามก่อนเริ่ม ส
   assert.equal(job?.status, 'done'); const c = talk(n, { id: job!.chat_id! }); await c.open(); assert.match(last(c).content, /## สรุป[\s\S]*Loom House/); assert.equal(sourcesOf(last(c).content, last(c).sources ?? []).length, 3); c.close();
 });
 
+test('ปุ่มในการ์ดส่งไม่ได้เพราะไม่มีเน็ต: ข้อความรอในคิว กดลองใหม่แล้วไปถึง AI · แชตที่ไม่ได้เก็บไว้เปิดตอนไม่มีเน็ต: บอกตรง ๆ และลองใหม่ได้', async () => {
+  w.db.exec('DELETE FROM rate'); const l = line(), c = talk(l); await c.send({ text: 'ช่วยร่างอีเมล' }, pick()); await settled(c); await pause(80); const id = s(c).id!;
+  l.n.down = true; assert.equal(await c.tell('สั้นกว่านี้'), false); assert.equal(s(c).trouble?.code, 'held'); assert.equal(s(c).trouble?.retry, true); assert.deepEqual(s(c).queue.map(q => q.draft.text), ['สั้นกว่านี้']); assert.equal(s(c).messages.length, 2); assert.equal(c.settled, false);
+  const cold = talk(l, { id }); await cold.open(); assert.equal(s(cold).trouble?.code, 'unread'); assert.equal(s(cold).trouble?.retry, true);
+  l.n.down = false; await cold.retry(); assert.equal(s(cold).trouble, null); assert.equal(s(cold).messages.length, 2); cold.close();
+  await c.retry(); await until('ส่งแล้ว', () => c.settled && s(c).messages.length === 4); assert.equal(stored(id)[2]!.content, 'สั้นกว่านี้'); assert.equal(s(c).trouble, null); c.close();
+});
+
+test('อนุญาตเครื่องมือจากหน้างาน: ได้ข้อความที่ต้องส่งกลับให้ AI และส่งเข้าแชตที่ไม่ได้เปิดอยู่ได้ · กดซ้ำจากอีกเครื่อง: บอกว่าตอบไปแล้ว', async () => {
+  w.db.exec('DELETE FROM rate'); const l = line(), a = talk(l); await a.send({ text: 'ช่วยร่างอีเมล' }, pick()); await settled(a); const id = s(a).id!; a.close();
+  const item = (n: number): Item => ({ id: 'tool:' + n, kind: 'tool', from: 'x', app: 'Gmail', action: 'send_email', chat_id: id, url: '', at: 0, expires: null, allow: { path: '/api/connectors/approve/' + n, body: { decision: 'once' } } }), calls: string[] = [];
+  const inbox = new Inbox(async <T>(path: string) => { calls.push(path); if (calls.length > 1) throw new ApiError(409, 'http', 'ทำไปแล้ว'); return { status: 'done', server: 'Gmail', tool: 'send_email', result: 'sent' } as T; });
+  const r = await inbox.answer(item(1), true); assert.equal(r.result, 'done'); assert.equal(r.tell, '[ผลจากเครื่องมือที่อนุญาต]\nGmail · send_email\nsent'); assert.deepEqual(await inbox.answer(item(2), true), { result: 'taken', text: 'ทำไปแล้ว' });
+  const far = talk(l, { id }), sent = far.tell(r.tell!, pick()); void far.open(); assert.equal(await sent, true); await until('จบ', () => far.settled); assert.deepEqual(stored(id).map(m => m.role), ['user', 'assistant', 'user', 'assistant']); assert.deepEqual(s(far).messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant']); far.close();
+});
+
 test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {
   const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
 });
-void ApiError;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Linking, Platform, StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
@@ -12,7 +12,7 @@ import { L, lang } from '@/i18n';
 import { Button, IconButton, Txt } from '@/ui/bits';
 import { kyber } from '@/ui/kyber';
 import { back } from '@/ui/Page';
-import { confirm, toast } from '@/ui/overlay';
+import { confirm, covered, toast } from '@/ui/overlay';
 import { saveFile } from '@/ui/save';
 import { session } from '@/ui/session';
 import { useTheme } from '@/ui/theme';
@@ -24,12 +24,12 @@ export default function Web() {
   const { path = '/chat', title = 'Kyber', run } = useLocalSearchParams<{ path?: string; title?: string; run?: string }>(), { c } = useTheme(), inset = useSafeAreaInsets(), view = useRef<WebView<object>>(null), [src, set] = useState<Source | null>(null), [bad, setBad] = useState(false), [can, setCan] = useState(false), ran = useRef(false), [key] = useState(randomUUID);
   const load = useCallback(() => { setBad(false); set(null); ran.current = false; kyber.api<{ url: string; headers: Record<string, string> }>('/api/app/web-ticket', { body: { next: path } }).then(t => set({ uri: t.url, headers: t.headers }), () => setBad(true)); }, [path]);
   useEffect(load, [load]);
-  useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { if (!src || bad) return false; view.current?.injectJavaScript(BACK(can)); return true; }); return () => b.remove(); }, [can, src, bad]);
+  useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { if (!src || bad || covered()) return false; view.current?.injectJavaScript(BACK(can)); return true; }); return () => b.remove(); }, [can, src, bad]);
   useEffect(() => () => { void kyber.refresh(); void kyber.list?.refresh(); kyber.snapshot().conv?.wake(); }, []); // จ่ายเงิน เปลี่ยนแพลน หรือคุยต่อในหน้าเว็บ: กลับมาแล้วต้องเห็นของใหม่
   const done = () => { if (run && Object.hasOwn(RUN, run) && !ran.current) { ran.current = true; view.current?.injectJavaScript(`setTimeout(() => { try { ${RUN[run as Run]} } catch {} }, 700); true;`); } };
   const hear = (e: WebViewMessageEvent) => { if (!ours(e.nativeEvent.url)) return; const m = heard(e.nativeEvent.data, key); if (m?.do === 'end') back(); else if (m?.do === 'file') saveFile(m.name, m.mime, { data: m.data }); else if (m?.do === 'big') toast(L('This file is too large for the app. Download it in a browser.', 'ไฟล์นี้ใหญ่เกินไปสำหรับแอป ดาวน์โหลดในเบราว์เซอร์แทน'), true); };
   /** เชื่อมบริการอื่นทำในเบราว์เซอร์ของเครื่องที่ล็อกอิน Kyber ไว้ แล้วกลับมาโหลดหน้านี้ใหม่ */
-  const browse = async () => { if (await confirm({ title: L('Connect in the browser', 'เชื่อมต่อในเบราว์เซอร์'), text: L('Signing in to another service happens in your phone browser, not inside this app. Connect it there, then come back.', 'การล็อกอินบริการอื่นทำในเบราว์เซอร์ของเครื่อง ไม่ทำในแอปนี้ เชื่อมที่นั่นแล้วกลับมา'), ok: L('Open the browser', 'เปิดเบราว์เซอร์') })) { await openBrowserAsync(BASE + '/chat?open=connectors').catch(() => {}); view.current?.reload(); } };
+  const browse = async () => { if (await confirm({ title: L('Connect in the browser', 'เชื่อมต่อในเบราว์เซอร์'), text: L('Signing in to another service happens in your phone browser, not inside this app. Connect it there, then come back.', 'การล็อกอินบริการอื่นทำในเบราว์เซอร์ของเครื่อง ไม่ทำในแอปนี้ เชื่อมที่นั่นแล้วกลับมา'), ok: L('Open the browser', 'เปิดเบราว์เซอร์') })) { const a = AppState.addEventListener('change', s => { if (s !== 'active') return; a.remove(); view.current?.reload(); }); await openBrowserAsync(BASE + '/chat?open=connectors').then(() => { if (Platform.OS === 'ios') { a.remove(); view.current?.reload(); } }, () => a.remove()); } };
   const left = useRef(false), nav = (n: WebViewNavigation) => {
     if (n.url && !inside(n.url)) { if (!left.current) { left.current = true; view.current?.stopLoading(); toast(L('That page is outside Kyber, so it was closed.', 'หน้านั้นไม่ใช่ของ Kyber จึงปิดให้'), true); back(); } return; } // ฟอร์มที่ส่งแบบ POST ข้ามการตรวจลิงก์ข้างล่างได้: ต้องไม่มีหน้าของคนอื่นอยู่ใต้ชื่อ Kyber
     setCan(n.canGoBack && !/\/handoff/.test(n.url));

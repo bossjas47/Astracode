@@ -117,6 +117,9 @@ export function parseImage(content: string, live = false): { text: string; promp
 /** คำสั่งสร้างรูปสั้นแค่คำเดียวเป็นขยะจากโมเดล ไม่ใช่คำสั่งจริง (กติกาเดียวกับเว็บ) */
 export const paintable = (prompt: string): boolean => prompt.length >= 12 && /\s/.test(prompt);
 
+/** ผลของเครื่องมือที่ผู้ใช้เพิ่งอนุญาต ส่งกลับให้ AI ทำต่อ (ข้อความเดียวกับเว็บ) */
+export const allowedText = (v: { server?: string; tool?: string; result?: unknown }): string => `${ALLOWED}\n${v.server} · ${v.tool}\n${String(v.result ?? '').slice(0, 8000)}`;
+
 /** คำตอบยาวที่ขึ้นต้นด้วยสรุป: แสดงสรุป แล้วพับรายละเอียด */
 export function splitSummary(text: string): { head: string; rest: string } | null {
   const m = text.match(/^\s*((?:>[^\n]*\n?)+)\n*/);

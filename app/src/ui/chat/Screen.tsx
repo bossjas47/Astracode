@@ -15,6 +15,7 @@ import { Button, Glass, IconButton, LightField, Pet, Press, Ring, Strip, TopFade
 import { Icon } from '../Icon';
 import { kyber, useInbox, useKyber } from '../kyber';
 import { clearFor, offer } from '../notify';
+import { leftover } from '../pick';
 import { receive } from '../share';
 import { offerUpdate } from '../update';
 import { useTheme } from '../theme';
@@ -45,6 +46,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const last = s.messages.at(-1), live = last?.streaming ? last : null;
   useEffect(() => { if (busy) { rate.start(); setAway(false); requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); } }, [busy]); // ส่งแล้วต้องเห็นคำถามของตัวเองและคำตอบที่กำลังมา
   useEffect(() => receive(() => box.current), []);
+  useEffect(() => { void leftover().then(got => { if (got.length) void box.current?.attach(async () => got); }); }, []);
   useEffect(() => { const t = setTimeout(() => void offerUpdate(), 6000); return () => clearTimeout(t); }, []);
   const began = useRef(0);
   useEffect(() => { if (busy) { began.current = Date.now(); return; } if (began.current && Date.now() - began.current > 15e3) void offer(); began.current = 0; }, [busy]); // คำตอบแรกที่นาน: ตอนนี้ผู้ใช้เข้าใจแล้วว่าแจ้งเตือนมีไว้ทำอะไร
@@ -61,7 +63,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
           <Press onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
         </Animated.View>
       ) : (
-        <FlashList ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
+        <FlashList key={conv.uid} ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
           onStartReached={() => void conv.loadOlder()} onStartReachedThreshold={0.4} testID="messages"
           ListHeaderComponent={<View style={{ paddingTop: top + 60, paddingHorizontal: 18 }}>{!!s.title && !s.older && <Txt kind="title" accessibilityRole="header">{s.title}</Txt>}{s.offline && <Txt kind="small" tone="muted">{L('Offline. This is the copy on your phone.', 'ไม่มีเน็ต นี่คือฉบับที่เก็บในเครื่อง')}</Txt>}</View>}
           ListFooterComponent={<><View style={{ height: allH + bottom + 18 }} /><Animated.View style={room} /></>} />
@@ -88,7 +90,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
             {s.trouble.code === 'gone' && <Button title={L('New chat', 'แชตใหม่')} icon="newchat" onPress={() => kyber.open(null)} />}
           </View>
         </View>}
-        <Composer key={s.id == null ? 'new' + (s.folder ?? '') : undefined} ref={box} conv={conv} busy={busy} queue={s.queue} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} />
+        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} />
       </Animated.View>
     </View>
   );

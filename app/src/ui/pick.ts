@@ -42,6 +42,8 @@ export async function camera(): Promise<Attachment[]> {
   const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, exif: false });
   return r.canceled ? [] : Promise.all(r.assets.map(picture));
 }
+/** Android ปิดแอประหว่างถ่ายหรือเลือกรูปได้ (เครื่อง RAM น้อย): เปิดกลับมาแล้วรูปต้องยังอยู่ */
+export async function leftover(): Promise<Attachment[]> { const r = await ImagePicker.getPendingResultAsync().catch(() => null); return r && 'assets' in r && r.assets ? Promise.all(r.assets.map(picture)).catch(() => []) : []; }
 const PIC = /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i, RICH = /\.(pdf|docx|xlsx|xlsm|xls|ods|zip|apk|aab)$/i;
 /** ไฟล์หนึ่งไฟล์ → ของแนบ · PDF, Word, Excel, zip ถอดด้วยโค้ดชุดเดียวกับเว็บในหน้าเว็บที่ซ่อนไว้ (extract.tsx) */
 export async function readFile(f: { uri: string; name: string; mimeType?: string | null; size?: number | null }): Promise<Attachment> {

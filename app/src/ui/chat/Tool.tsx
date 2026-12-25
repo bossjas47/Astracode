@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { L } from '@/i18n';
+import { errorText } from '@/i18n/errors';
 import { Button, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
 import { kyber } from '../kyber';
@@ -16,7 +17,7 @@ const read = (s?: string) => { try { return JSON.parse(s ?? ''); } catch { retur
 /** การ์ดเครื่องมือใต้คำตอบ: ทำอะไร ออกเน็ตที่ไหน ลองแล้วได้อะไร แล้วผู้ใช้กดเปิดเอง */
 export function ToolCard({ id, v, title }: { id: number; v: number; title: string }) {
   const { c } = useTheme(), [t, set] = useState<Mine | null>(null), [gone, setGone] = useState(false), [keys, type] = useState<Record<string, string>>({}), [busy, wait] = useState(false), [bad, setBad] = useState('');
-  const load = () => kyber.api<Mine>(`/api/tools/${id}?v=${v}`).then(set, e => (e as { status?: number }).status === 404 ? setGone(true) : setBad((e as Error).message));
+  const load = () => kyber.api<Mine>(`/api/tools/${id}?v=${v}`).then(set, e => (e as { status?: number }).status === 404 ? setGone(true) : setBad(errorText(e)));
   useEffect(() => { void load(); }, [id, v]);
   const fact = (icon: IconName, text: string) => <View key={text} style={{ flexDirection: 'row', gap: 9 }}><View style={{ paddingTop: 3 }}><Icon name={icon} size={16} color={c.muted} /></View><Txt kind="small" tone="body" style={{ flex: 1 }}>{text}</Txt></View>;
   const use = async () => {
@@ -26,7 +27,7 @@ export function ToolCard({ id, v, title }: { id: number; v: number; title: strin
       if (Object.keys(typed).length) { const r = await kyber.api<Mine>(`/api/tools/${id}/keys`, { method: 'PUT', body: { ver: v, keys: typed } }); type({}); set(r); const fail = r.tested.find(x => x.state === 'fail'); if (fail) return setBad(fail.error ?? L('It did not work with this key.', 'ลองกับคีย์นี้แล้วไม่ผ่าน')); }
       set(await kyber.api<Mine>(`/api/tools/${id}/use`, { body: { ver: v } }));
       toast(L('Turned on. The AI can use it in every chat.', 'เปิดใช้แล้ว AI เรียกเองได้ในทุกแชต'));
-    } catch (e) { setBad((e as Error).message); } finally { wait(false); }
+    } catch (e) { setBad(errorText(e)); } finally { wait(false); }
   };
   const on = t?.status === 'on' && t.ver === t.shown, older = !!t && t.last > t.shown, ok = t?.tested.filter(x => x.state === 'ok') ?? [], manage = <Button quiet title={L('Manage', 'จัดการ')} onPress={() => openWeb('/chat', L('My tools', 'เครื่องมือของฉัน'), 'tools')} />;
   const note = gone ? L('This tool or version was deleted.', 'เครื่องมือหรือเวอร์ชันนี้ถูกลบไปแล้ว') : !t ? bad || L('Loading…', 'กำลังโหลด…') : on ? L('On. The AI can use it in every chat.', 'เปิดใช้แล้ว AI เรียกเองได้ในทุกแชต') : older ? L('There is a newer version.', 'มีเวอร์ชันใหม่กว่านี้แล้ว') : t.about;

@@ -11,6 +11,7 @@ import { baht, L, useLang } from '@/i18n';
 import { Button, Glass, IconButton, Line, Press, Row, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
 import { kyber, useChats, useInbox, useKyber } from '../kyber';
+import { bad, useLoad } from '../load';
 import { confirm, openSheet, show, toast } from '../overlay';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
@@ -79,7 +80,6 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
     </View>
   );
 }
-const bad = (e: unknown) => toast((e as Error).message, true);
 
 /** ตัวเลือกของหนึ่งแชต */
 export function chatSheet(h: ChatRow): void {
@@ -89,8 +89,8 @@ export function chatSheet(h: ChatRow): void {
     <Row icon="folder" title={L('Move to a workspace', 'ย้ายไป Workspace')} onPress={go(() => openSpaces(h))} />
     <Row icon="share" title={L('Share a link', 'แชร์ลิงก์')} onPress={go(() => shareChat(h.id))} />
     <Row icon="settings" title={L('More for this chat', 'เรื่องอื่นของแชตนี้')} note={L('Its own instructions, long chats, sharing', 'คำสั่งเฉพาะแชต ย่อแชตยาว การแชร์')} testID="chat-extra" onPress={go(() => openSheet(h.title || L('New chat', 'แชตใหม่'), c2 => <Extra h={h} close={c2} />))} />
-    <Row icon="archive" title={L('Archive', 'เก็บถาวร')} onPress={go(() => { leave(h.id); kyber.list?.archive(h.id).catch(bad); })} />
-    <Row icon="trash" danger title={L('Delete', 'ลบ')} note={L('Stays in the bin for 30 days', 'อยู่ในถังขยะ 30 วัน')} testID="chat-delete" onPress={go(() => { leave(h.id); kyber.list?.remove(h.id).then(() => toast(L('Moved to the bin', 'ย้ายไปถังขยะแล้ว')), bad); })} />
+    <Row icon="archive" title={L('Archive', 'เก็บถาวร')} onPress={go(() => { kyber.leave(h.id); kyber.list?.archive(h.id).catch(bad); })} />
+    <Row icon="trash" danger title={L('Delete', 'ลบ')} note={L('Stays in the bin for 30 days', 'อยู่ในถังขยะ 30 วัน')} testID="chat-delete" onPress={go(() => { kyber.leave(h.id); kyber.list?.remove(h.id).then(() => toast(L('Moved to the bin', 'ย้ายไปถังขยะแล้ว')), bad); })} />
   </View>; });
 }
 type Full = { id: number; instructions: string | null; share_token: string | null; team_shared: number };
@@ -108,7 +108,6 @@ function Extra({ h, close }: { h: ChatRow; close: () => void }) {
     {shared ? <Row icon="users" title={now.team_shared ? L('Hide from the team', 'ไม่ให้ทีมเห็น') : L('Let the team read it', 'ให้ทีมอ่านได้')} onPress={() => put({ team_shared: now.team_shared ? 0 : 1 }, L('Saved', 'บันทึกแล้ว'))} /> : null}
   </View>;
 }
-const leave = (id: number) => { if (kyber.snapshot().conv?.snapshot().id === id) kyber.open(null); };
 function Rename({ h, close }: { h: ChatRow; close: () => void }) {
   const { c } = useTheme(), [t, set] = useState(h.title), save = () => { if (t.trim()) kyber.list?.rename(h.id, t.trim().slice(0, 80)).catch(bad); close(); };
   return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} maxLength={80} onSubmitEditing={save} accessibilityLabel={L('Name of the chat', 'ชื่อแชต')} testID="rename-input" style={[s.search, { color: c.ink, backgroundColor: c.fill, minHeight: 50, flex: 0 }]} /><Press label={L('Save', 'บันทึก')} onPress={save} testID="rename-save" style={{ minHeight: 48, borderRadius: 24, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}><Txt kind="label" tone="onInk">{L('Save', 'บันทึก')}</Txt></Press></View>;
@@ -130,9 +129,8 @@ export function openSpaces(move?: ChatRow): void {
 type Star = { id: number; chat_id: number; title: string; content: string };
 const openSaved = () => openSheet(L('Saved', 'ที่บันทึก'), close => <Saved close={close} />, { tall: true });
 function Saved({ close }: { close: () => void }) {
-  const [list, set] = useState<Star[] | null>(null);
-  useEffect(() => { kyber.api<Star[]>('/api/bookmarks').then(v => set(Array.isArray(v) ? v : []), () => set([])); }, []);
-  if (!list) return <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt>;
+  const { data: list, wait } = useLoad(() => kyber.api<Star[]>('/api/bookmarks').then(v => Array.isArray(v) ? v : []));
+  if (!list) return wait;
   return <View>{list.length ? list.map(x => <Row key={x.id} icon="bookmark" title={x.title} note={x.content.replace(/[#*`>\u2063]/g, '').slice(0, 140)} onPress={() => { close(); kyber.open(x.chat_id); }} />) : <Txt tone="body">{L('Answers you save are kept here. Tap the bookmark under an answer.', 'คำตอบที่บันทึกไว้จะอยู่ที่นี่ แตะรูปที่คั่นหนังสือใต้คำตอบ')}</Txt>}</View>;
 }
 const s = StyleSheet.create({

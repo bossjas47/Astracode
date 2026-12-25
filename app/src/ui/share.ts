@@ -5,7 +5,7 @@ import { filesOf, foreign, PASTE, textOf, type Payload } from '@/core/shared';
 import { L } from '@/i18n';
 import type { ComposerRef } from './chat/Composer';
 import { kyber } from './kyber';
-import { toast } from './overlay';
+import { closeAll, toast } from './overlay';
 import { MAX_FILES, newKey, readFile } from './pick';
 
 const listeners = new Set<() => void>();
@@ -24,6 +24,7 @@ export function receive(box: () => ComposerRef | null): () => void {
     try {
       const text = textOf(raw), files = filesOf(raw);
       if (Platform.OS === 'android' && files.some(f => !foreign(f, 'dev.hypatir.kyber'))) return toast(L('Kyber cannot open what was shared.', 'เปิดของที่แชร์มาไม่ได้'), true);
+      closeAll();
       if (router.canDismiss()) router.dismissTo('/');
       kyber.open(null);
       let to: ComposerRef | null = null;

@@ -47,6 +47,8 @@ class Kyber {
       void this.refresh();
       void this.inbox.refresh();
     } else if (st.at === 'out' && this.user) {
+      for (const [c, off] of this.parked) { off(); c.close(); }
+      this.parked.clear();
       this.user = 0;
       if (this.db) void wipeDb(this.db);
       this.s.conv?.close();
@@ -55,7 +57,7 @@ class Kyber {
       this.set({ me: null, folders: [], conv: null });
     }
   }
-  private wake(): void { if (!this.user) return; this.s.conv?.wake(); void this.list?.refresh(); void this.inbox?.refresh(); if (Date.now() - this.fresh > 5 * 60e3) void this.refresh(); }
+  private wake(): void { if (!this.user) return; this.s.conv?.wake(); for (const c of this.parked.keys()) c.wake(); void this.list?.refresh(); this.inbox?.wake(); if (Date.now() - this.fresh > 5 * 60e3) void this.refresh(); }
 
   private fresh = 0;
   async refresh(): Promise<void> {
@@ -73,12 +75,35 @@ class Kyber {
     const now = this.s.conv, at = now?.snapshot();
     if (now && at!.id === id && id !== null) { now.wake(); return now; }
     if (now && id === null && at!.id === null && !at!.messages.length && at!.folder === folder) return now;
-    now?.close();
-    const conv = new Conversation({ fetch: net, api: this.api, token: () => session.token, shelf: this.cache ?? undefined, onUsage: u => this.setUsage(u), onChange: () => void this.list?.refresh() }, { id, title: this.list?.snapshot().chats.find(c => c.id === id)?.title, folder });
+    const back = id === null ? undefined : this.find(id), conv = back ?? this.make(id, folder);
+    if (back) { this.parked.get(back)?.(); this.parked.delete(back); }
+    if (now) this.park(now);
     conv.use(this.choice());
     this.set({ conv });
-    void conv.open();
+    if (!back) void conv.open(); else if (!back.busy) back.wake();
     return conv;
+  }
+  /** ลบหรือเก็บถาวรแล้ว: เลิกตามแชตนั้น และถ้าเปิดอยู่ให้ไปแชตใหม่ */
+  leave(id: number): void {
+    const conv = this.find(id);
+    if (!conv) return;
+    this.parked.get(conv)?.(); this.parked.delete(conv); conv.close();
+    if (conv === this.s.conv) { this.s = { ...this.s, conv: null }; this.open(null); }
+  }
+  private make(id: number | null, folder: number | null = null): Conversation { return new Conversation({ fetch: net, api: this.api, token: () => session.token, shelf: this.cache ?? undefined, onUsage: u => this.setUsage(u), onChange: () => void this.list?.refresh() }, { id, title: this.list?.snapshot().chats.find(c => c.id === id)?.title, folder }); }
+  private find(id: number): Conversation | undefined { return [this.s.conv, ...this.parked.keys()].find(c => c?.snapshot().id === id) ?? undefined; }
+  /** แชตที่ยังมีของค้าง (กำลังตอบ มีข้อความในคิว หรือรอสั่งวาดรูป) ทำต่อไปแม้ผู้ใช้เปิดแชตอื่น จนไม่มีอะไรค้างจึงปิด */
+  private parked = new Map<Conversation, () => void>();
+  private park(conv: Conversation): void {
+    if (conv.settled) return conv.close();
+    const off = conv.subscribe(() => { if (conv.settled && this.parked.has(conv)) { off(); this.parked.delete(conv); conv.close(); } });
+    this.parked.set(conv, off);
+  }
+  /** ส่งข้อความเข้าแชตหนึ่งโดยไม่ต้องเปิดแชตนั้น (ผลของเครื่องมือที่อนุญาตจากหน้างาน) · false = ยังไม่ถึง AI */
+  async tell(id: number, text: string): Promise<boolean> {
+    const open = this.find(id), conv = open ?? this.make(id), sent = conv.tell(text, this.choice());
+    if (!open) { this.park(conv); void conv.open(); }
+    return sent;
   }
 
   // ---------- โมเดลที่เลือก ----------
@@ -88,7 +113,7 @@ class Kyber {
   think(e: Effort): void { prefs.set('effort', e); this.s.conv?.use(this.choice()); }
   choice(): Choice { const m = this.model(); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
   /** โหมดสร้างภาพ = เลือกโมเดลสร้างภาพ จำโมเดลเดิมไว้แล้วกลับเมื่อปิด */
-  picture(on: boolean, image?: ModelId): void { if (on && image != null) { prefs.set('before', prefs.get('model')); this.pick(image); } else if (!on) this.pick(prefs.get('before') ?? AUTO); }
+  picture(on: boolean, image?: ModelId): void { if (on && image != null) { if (this.model().provider !== 'image') prefs.set('before', prefs.get('model')); this.pick(image); } else if (!on) this.pick(prefs.get('before') ?? AUTO); }
 }
 export const kyber = new Kyber();
 export const useKyber = () => useSyncExternalStore(kyber.subscribe, kyber.snapshot);

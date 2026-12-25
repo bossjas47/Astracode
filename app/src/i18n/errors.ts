@@ -1,4 +1,5 @@
-import type { Trouble } from '@/core/errors';
+import { ApiError } from '@/core/api';
+import { troubleFrom, type Trouble } from '@/core/errors';
 import { L, lang, until } from './index';
 
 /** บอกว่าเกิดอะไร และทำอะไรต่อได้ */
@@ -6,6 +7,8 @@ export function troubleText(t: Trouble): string {
   const reset = Math.min(...[t.usage && t.usage.pct4h >= 100 ? t.usage.reset4h : null, t.usage && t.usage.pctWeek >= 100 ? t.usage.resetWeek : null].filter((x): x is number => !!x));
   switch (t.code) {
     case 'offline': return L('No connection. Your message is back in the box, not sent.', 'ต่อเน็ตไม่ได้ ข้อความกลับมาอยู่ในช่องพิมพ์ ยังไม่ได้ส่ง');
+    case 'held': return L('No connection. Your message is waiting above the box. Try again when you are online.', 'ต่อเน็ตไม่ได้ ข้อความรออยู่เหนือช่องพิมพ์ ลองใหม่เมื่อมีเน็ต');
+    case 'unread': return L('No connection, and this chat is not stored on this phone yet.', 'ต่อเน็ตไม่ได้ และแชตนี้ยังไม่ได้เก็บไว้ในเครื่อง');
     case 'lost': return L('The connection dropped and did not come back. The answer may still be finishing. Try again in a moment.', 'สายหลุดและต่อกลับไม่ได้ คำตอบอาจยังทำอยู่ ลองใหม่อีกสักครู่');
     case 'limit': return Number.isFinite(reset) ? L(`Your limit is used up. It resets in ${until(reset)}.`, `ลิมิตเต็มแล้ว รีเซ็ตในอีก ${until(reset)}`) : L('Your limit is used up.', 'ลิมิตเต็มแล้ว');
     case 'cap': return L(`${t.model ?? 'This model'} has reached its own cap. Choose another model.`, `${t.model ?? 'โมเดลนี้'} ใช้ครบเพดานแล้ว เลือกโมเดลอื่นได้เลย`);
@@ -29,4 +32,20 @@ export function troubleText(t: Trouble): string {
     case 'model': return L('The model could not answer right now. Try again or choose another model.', 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่หรือเลือกโมเดลอื่น');
     default: return lang() === 'th' && t.text ? t.text : L('Something went wrong. Try again.', 'มีบางอย่างผิดพลาด ลองใหม่อีกครั้ง');
   }
+}
+
+const SAME = new Set<Trouble['code']>(['limit', 'fast', 'maintenance', 'paused', 'plan', 'wallet', 'crowded', 'model', 'long', 'blocked']);
+/** ข้อผิดพลาดของปุ่มทั่วไป (ปักหมุด บันทึก โหวต …) เป็นคำของคน: ไม่แสดงศัพท์ของเครื่อง และผู้ใช้ภาษาอังกฤษไม่เห็นข้อความไทยของเซิร์ฟเวอร์ */
+export function errorText(e: unknown): string {
+  if (!(e instanceof ApiError)) return e instanceof Error && e.message ? e.message : L('Something went wrong. Try again.', 'มีบางอย่างผิดพลาด ลองใหม่อีกครั้ง');
+  if (e.status === 0) return L('No connection. Try again when you are online.', 'ต่อเน็ตไม่ได้ ลองใหม่เมื่อมีเน็ต');
+  const thai = /[\u0E00-\u0E7F]/.test(e.message);
+  if (thai ? lang() === 'th' : !/^HTTP \d/.test(e.message)) return e.message;
+  const t = troubleFrom(e);
+  if (SAME.has(t.code)) return troubleText(t);
+  if (e.status === 403) return L('Your account or plan cannot do this.', 'บัญชีหรือแพลนนี้ทำไม่ได้');
+  if (e.status === 404 || e.status === 410) return L('This is no longer there.', 'ไม่มีสิ่งนี้แล้ว');
+  if (e.status === 409) return L('This was already done or changed on another device.', 'เรื่องนี้ทำไปแล้ว หรือเปลี่ยนจากเครื่องอื่น');
+  if (e.status === 429) return L('Too many at once. Wait a moment and try again.', 'ทำเร็วเกินไป รอสักครู่แล้วลองใหม่');
+  return L('It did not work. Try again.', 'ทำไม่สำเร็จ ลองใหม่อีกครั้ง');
 }

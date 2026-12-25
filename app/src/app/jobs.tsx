@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { reversible, type Item } from '@/core/inbox';
-import { baht, L, time, until, useLang } from '@/i18n';
+import { L, time, until, useLang } from '@/i18n';
 import { Button, Press, Txt } from '@/ui/bits';
 import { Args, Detail, MoreButton, useWhole } from '@/ui/chat/Whole';
 import { Busy } from '@/ui/chat/Busy';
@@ -15,23 +15,24 @@ import { prefs } from '@/ui/prefs';
 import { useTheme } from '@/ui/theme';
 import { openWeb } from '@/ui/web';
 
-type Agent = { id: number; status: string; prompt: string; created_at: number; chat_id: number | null; cost?: number };
-const LIVE = ['queued', 'running', 'stopping', 'waiting'];
+type Agent = { id: number; status: string; prompt: string; created_at: number; chat_id: number | null; project_id?: number | null; role?: string | null };
+const LIVE = ['queued', 'running', 'stopping', 'waiting', 'plan', 'planned', 'team', 'reviewing'];
 
 /** งาน: รอคุณอยู่บนสุด แล้วกำลังทำ แล้วเสร็จ */
 export default function Jobs() {
-  const inbox = useInbox(), { chat } = useLocalSearchParams<{ chat?: string }>(), items = [...inbox.items].sort((a, b) => +(b.chat_id === +(chat ?? 0)) - +(a.chat_id === +(chat ?? 0))), { c } = useTheme(), [jobs, set] = useState<Agent[] | null>(null), [pull, setPull] = useState(false);
+  const inbox = useInbox(), { chat } = useLocalSearchParams<{ chat?: string }>(), items = [...inbox.items].sort((a, b) => +(b.chat_id === +(chat ?? 0)) - +(a.chat_id === +(chat ?? 0))), { c } = useTheme(), [jobs, set] = useState<Agent[] | null>(null), [pull, setPull] = useState(false), [stale, setStale] = useState(false);
   useLang();
-  const load = () => Promise.all([kyber.inbox?.refresh(), kyber.api<Agent[]>('/api/agent').then(v => set(Array.isArray(v) ? v : []), () => set(j => j ?? []))]);
+  const load = () => Promise.all([kyber.inbox?.refresh(), kyber.api<Agent[]>('/api/agent').then(v => { set(Array.isArray(v) ? v : []); setStale(false); }, () => setStale(true))]);
   useEffect(() => { kyber.inbox?.watch(true); void load(); prefs.set('seenJobs', Date.now()); const t = setInterval(() => { void kyber.api<Agent[]>('/api/agent').then(v => { if (Array.isArray(v)) set(v); }, () => {}); }, 8000); return () => { clearInterval(t); kyber.inbox?.watch(false); }; }, []);
   const live = (jobs ?? []).filter(j => LIVE.includes(j.status)), done = (jobs ?? []).filter(j => !LIVE.includes(j.status)).slice(0, 20);
-  const word = (st: string) => ({ queued: L('Waiting in line', 'รอคิว'), running: L('Working', 'กำลังทำ'), stopping: L('Stopping', 'กำลังหยุด'), waiting: L('Waiting for you', 'รอคุณ'), done: L('Done', 'เสร็จแล้ว'), stopped: L('Stopped', 'หยุดแล้ว'), limit: L('Stopped by your limit', 'หยุดเพราะลิมิต'), failed: L('Did not work', 'ไม่สำเร็จ') })[st] ?? st;
-  const job = (j: Agent, on: boolean) => <Press key={j.id} label={`${j.prompt.slice(0, 80)}. ${word(j.status)}`} onPress={() => { if (j.chat_id) { kyber.open(j.chat_id); back(); } else openWeb('/chat', L('Jobs', 'งาน')); }} style={[s.job, { borderColor: c.line }]}><View style={{ width: 26, alignItems: 'center' }}>{on ? <Busy /> : <Icon name={j.status === 'done' ? 'check' : j.status === 'failed' ? 'alert' : 'stop'} size={18} color={j.status === 'done' ? c.green : j.status === 'failed' ? c.red : c.muted} />}</View><View style={{ flex: 1 }}><Txt kind="row" numberOfLines={2}>{j.prompt}</Txt><Txt kind="small" tone="muted">{[word(j.status), time(j.created_at), j.cost ? baht(j.cost) : ''].filter(Boolean).join(' · ')}</Txt></View></Press>;
+  const word = (st: string) => ({ queued: L('Waiting in line', 'รอคิว'), running: L('Working', 'กำลังทำ'), stopping: L('Stopping', 'กำลังหยุด'), waiting: L('Waiting for its turn', 'รอถึงตา'), plan: L('The plan is ready. Look at it to start', 'แผนพร้อมแล้ว เปิดดูเพื่อเริ่ม'), planned: L('Waiting for its turn', 'รอถึงตา'), team: L('The team is working', 'ทีมกำลังทำ'), reviewing: L('Checking the work', 'กำลังตรวจงาน'), done: L('Done', 'เสร็จแล้ว'), stopped: L('Stopped', 'หยุดแล้ว'), limit: L('Stopped by your limit', 'หยุดเพราะลิมิต'), failed: L('Did not work', 'ไม่สำเร็จ') })[st] ?? st;
+  const job = (j: Agent, on: boolean) => <Press key={j.id} label={`${j.prompt.slice(0, 80)}. ${word(j.status)}`} onPress={() => { if (j.project_id) openWeb('/code?p=' + j.project_id, 'Code'); else if (j.chat_id) { kyber.open(j.chat_id); back(); } else toast(L('The result comes as a new chat when it is done.', 'เสร็จแล้วผลจะมาเป็นแชตใหม่')); }} style={[s.job, { borderColor: c.line }]}><View style={{ width: 26, alignItems: 'center' }}>{on ? <Busy /> : <Icon name={j.status === 'done' ? 'check' : j.status === 'failed' ? 'alert' : 'stop'} size={18} color={j.status === 'done' ? c.green : j.status === 'failed' ? c.red : c.muted} />}</View><View style={{ flex: 1 }}><Txt kind="row" numberOfLines={2}>{j.prompt}</Txt><Txt kind="small" tone="muted">{`${word(j.status)} · ${time(j.created_at)}`}</Txt></View></Press>;
   return (
     <Page title={L('Jobs', 'งาน')} refresh={<RefreshControl refreshing={pull} tintColor={c.accent} colors={[c.accent]} onRefresh={() => { setPull(true); void load().finally(() => setPull(false)); }} />}>
       {inbox.offline && <Txt kind="small" tone="muted" style={{ marginBottom: 10 }}>{L('Offline. Requests show here when the connection is back.', 'ไม่มีเน็ต คำขอจะขึ้นเมื่อเน็ตกลับมา')}</Txt>}
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Waiting for you', 'รอคุณ')}</Txt>
       {items.length ? <View style={{ gap: 12 }}>{items.map(i => <Ask key={i.id} item={i} />)}</View> : <Txt tone="muted">{inbox.loading ? L('Loading…', 'กำลังโหลด…') : L('Nothing needs your answer. When a job asks for permission, it shows here and you get a notice.', 'ไม่มีอะไรรอคุณ เมื่องานไหนขออนุญาตจะขึ้นที่นี่และมีแจ้งเตือน')}</Txt>}
+      {stale && !jobs && !inbox.offline && <Txt kind="small" tone="muted" style={{ marginTop: 14 }}>{L('Your jobs could not be loaded. Pull down to try again.', 'โหลดรายการงานไม่ได้ ดึงลงเพื่อลองใหม่')}</Txt>}
       {live.length > 0 && <><Txt kind="name" accessibilityRole="header" style={s.head}>{L('Working', 'กำลังทำ')}</Txt>{live.map(j => job(j, true))}</>}
       {done.length > 0 && <><Txt kind="name" accessibilityRole="header" style={s.head}>{L('Finished', 'เสร็จแล้ว')}</Txt>{done.map(j => job(j, false))}</>}
       <Button quiet title={L('Open OpenDex', 'เปิด OpenDex')} icon="users" style={{ marginTop: 20, alignSelf: 'flex-start' }} onPress={() => openWeb('/dex', 'OpenDex')} />
@@ -48,9 +49,10 @@ function Ask({ item: i }: { item: Item }) {
     if (yes && !safe && prefs.get('lock') && await lockedOut(L('Allow this action', 'อนุญาตงานนี้'))) return; // ล็อกแอปเปิดอยู่: งานที่ย้อนไม่ได้ต้องยืนยันตัวก่อน
     wait(yes ? 'yes' : 'no');
     try {
-      const r = await kyber.inbox!.answer(i, yes);
+      const r = await kyber.inbox!.answer(i, yes), told = r.tell && i.chat_id ? kyber.tell(i.chat_id, r.tell) : null; // เครื่องมือในแชต: AI ทำต่อได้เมื่อแอปส่งผลกลับไปให้
+      void told?.then(ok => { if (!ok) toast(L('It was done, but the AI has not heard back yet. Open the chat and tap Try again.', 'ทำแล้ว แต่ผลยังไปไม่ถึง AI เปิดแชตนั้นแล้วกดลองใหม่'), true); });
       toast(r.result === 'taken' ? L('Someone already answered this on another device.', 'มีคนตอบเรื่องนี้จากเครื่องอื่นไปแล้ว') : r.result === 'failed' ? L('Allowed, but it did not work.', 'อนุญาตแล้ว แต่ทำไม่สำเร็จ') : yes ? L('Allowed. The job goes on.', 'อนุญาตแล้ว งานเดินต่อ') : L('Not allowed.', 'ไม่อนุญาตแล้ว'), r.result === 'failed');
-      if (i.chat_id && kyber.snapshot().conv?.snapshot().id === i.chat_id) void kyber.snapshot().conv?.reload();
+      if (!told && i.chat_id && kyber.snapshot().conv?.snapshot().id === i.chat_id) void kyber.snapshot().conv?.reload();
     } catch { wait(null); toast(L('The answer did not get through. Check the connection and try again.', 'คำตอบไปไม่ถึง ตรวจอินเทอร์เน็ตแล้วลองใหม่'), true); }
   };
   return (

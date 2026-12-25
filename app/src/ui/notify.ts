@@ -4,7 +4,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { routeOf } from '@/core/links';
 import { L, lang } from '@/i18n';
 import { kyber } from './kyber';
-import { confirm, toast } from './overlay';
+import { closeAll, confirm, toast } from './overlay';
 import { prefs } from './prefs';
 import { session } from './session';
 import { stats } from './stats';
@@ -69,6 +69,7 @@ async function open(r: Notifications.NotificationResponse): Promise<void> {
   if (session.state.at !== 'in') return;
   const d = dataOf(r.notification), to = routeOf(d.url);
   void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+  closeAll(); // แผ่นที่เปิดค้างไว้ต้องไม่บังแชตที่แตะมาดู
   if (r.actionIdentifier === 'deny') { // ไม่อนุญาตจากการแจ้งเตือน: ทำเมื่อรู้แน่ว่าหมายถึงคำขอไหน ไม่งั้นเปิดหน้างานให้เลือก
     await kyber.inbox?.refresh();
     const mine = kyber.inbox?.snapshot().items.filter(i => i.deny && String(i.chat_id ?? '') === String(d.chat_id ?? '')) ?? [];
@@ -80,9 +81,10 @@ async function open(r: Notifications.NotificationResponse): Promise<void> {
 }
 /** เรียกครั้งเดียวที่รากของแอป */
 export function listen(): () => void {
+  let said = lang();
   const last = Notifications.getLastNotificationResponse();
   if (last) void open(last);
-  const a = Notifications.addNotificationResponseReceivedListener(r => void open(r)), b = Notifications.addPushTokenListener(() => void register(true).catch(() => {})), c = session.subscribe(() => { if (session.state.at === 'in') void register().catch(() => {}); else registered = ''; });
+  const a = Notifications.addNotificationResponseReceivedListener(r => void open(r)), b = Notifications.addPushTokenListener(() => void register(true).catch(() => {})), c = session.subscribe(() => { if (session.state.at === 'in') void register().catch(() => {}); else registered = ''; }), d = AppState.addEventListener('change', s => { if (s === 'active') void register().catch(() => {}); }), e = prefs.subscribe(() => { if (lang() !== said) { said = lang(); void register().catch(() => {}); } }); // เปิดสิทธิ์ในการตั้งค่าเครื่อง หรือเปลี่ยนภาษา: ลงทะเบียนใหม่เอง
   void register().catch(() => {});
-  return () => { a.remove(); b.remove(); c(); };
+  return () => { a.remove(); b.remove(); c(); d.remove(); e(); };
 }

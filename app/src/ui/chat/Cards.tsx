@@ -7,6 +7,7 @@ import { baht, L } from '@/i18n';
 import { Button, Press, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
 import { kyber, useKyber } from '../kyber';
+import { bad } from '../load';
 import { Markdown } from '../Markdown';
 import { openSheet, toast } from '../overlay';
 import { session } from '../session';
@@ -18,8 +19,7 @@ import { Args, MoreButton, useWhole } from './Whole';
 import { ToolCard } from './Tool';
 
 
-const say = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
-const send = (text: string) => { const { conv } = kyber.snapshot(); void conv?.send({ text }, kyber.choice()); };
+const send = (text: string) => { void kyber.snapshot().conv?.tell(text, kyber.choice()); };
 
 function Tile({ icon, title, note, onPress, busy, tone, testID }: { icon: IconName; title: string; note: string; onPress?: () => void; busy?: boolean; tone?: string; testID?: string }) {
   const { c } = useTheme();
@@ -51,7 +51,7 @@ export function TasksLine({ tasks }: { tasks: Task[] }) {
 export const openTasks = (id?: number) => openSheet(L('Background work', 'งานเบื้องหลัง'), () => <Tasks at={id} />, { tall: true });
 function Tasks({ at }: { at?: number }) {
   const { conv } = useKyber(), list = useTasks(), { c } = useTheme(), [open, set] = useState<number | null>(at ?? null), [full, setFull] = useState<Record<number, string>>({}), [arm, setArm] = useState<number | null>(null);
-  useEffect(() => { if (open && !full[open] && list.find(t => t.id === open && t.status === 'done')) kyber.api<{ result: string }>('/api/tasks/' + open).then(r => setFull(f => ({ ...f, [open]: r.result || L('This task has no written result.', 'งานนี้ไม่มีผลเป็นข้อความ') })), say); }, [open, list]);
+  useEffect(() => { if (open && !full[open] && list.find(t => t.id === open && t.status === 'done')) kyber.api<{ result: string }>('/api/tasks/' + open).then(r => setFull(f => ({ ...f, [open]: r.result || L('This task has no written result.', 'งานนี้ไม่มีผลเป็นข้อความ') })), bad); }, [open, list]);
   if (!list.length) return <Txt tone="muted">{L('No background work in this chat.', 'แชตนี้ไม่มีงานเบื้องหลัง')}</Txt>;
   return <View style={{ gap: 10 }}>{[...list].reverse().map(t => {
     const live = t.status === 'queued' || t.status === 'running', sec = Math.round(((t.finished_at || Date.now()) - (t.started_at || t.created_at)) / 1000);
@@ -63,7 +63,7 @@ function Tasks({ at }: { at?: number }) {
           {(t.step?.todo ?? []).map((x, i) => <Todo key={i} text={x.content} state={x.status} />)}
           {live && (t.step?.steps ?? []).slice(-6).map((x, i) => <Txt key={i} kind="small" tone={x.ok ? 'body' : 'red'}>{x.t}</Txt>)}
           {!live && full[t.id] ? <Markdown text={full[t.id]!} /> : null}
-          {live && <Button title={arm === t.id ? L('Tap again to stop', 'แตะอีกครั้งเพื่อหยุด') : L('Stop this task', 'หยุดงานนี้')} icon="stop" danger={arm === t.id} onPress={() => { if (arm !== t.id) { setArm(t.id); setTimeout(() => setArm(null), 4000); return; } setArm(null); conv?.stopTask(t.id).catch(say); }} />}
+          {live && <Button title={arm === t.id ? L('Tap again to stop', 'แตะอีกครั้งเพื่อหยุด') : L('Stop this task', 'หยุดงานนี้')} icon="stop" danger={arm === t.id} onPress={() => { if (arm !== t.id) { setArm(t.id); setTimeout(() => setArm(null), 4000); return; } setArm(null); conv?.stopTask(t.id).catch(bad); }} />}
         </View>}
       </View>
     );
@@ -88,8 +88,9 @@ type Approval = { status: string; server?: string; tool?: string; args?: Record<
 const known = new Map<number, Approval>();
 function Approve({ id, label }: { id: number; label: string }) {
   const { c } = useTheme(), whole = useWhole(), { conv } = useKyber(), [v, set] = useState<Approval>(known.get(id) ?? { status: 'loading' }), [sent, setSent] = useState(false), keep = (a: Approval) => { known.set(id, a); set(a); };
-  useEffect(() => { if (!known.has(id) || known.get(id)!.status === 'pending') kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, e => keep({ status: (e as { status?: number }).status === 404 ? 'gone' : 'loading' })); }, [id]);
-  const go = (d: 'once' | 'always' | 'deny') => { setSent(true); conv?.decide(id, d, kyber.choice()).then(r => keep({ ...v, status: r.status }), e => { known.delete(id); setSent(false); say(e); kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, () => {}); }); void kyber.inbox?.refresh(); };
+  const look = () => kyber.api<Approval>('/api/connectors/approve/' + id).then(keep, e => { if ((e as { status?: number }).status === 404) keep({ status: 'gone' }); else set({ status: 'unread' }); });
+  useEffect(() => { if (!known.has(id) || known.get(id)!.status === 'pending') look(); }, [id]);
+  const go = (d: 'once' | 'always' | 'deny') => { setSent(true); conv?.decide(id, d, kyber.choice()).then(r => { keep({ ...v, status: r.status }); void kyber.inbox?.refresh(); }, e => { known.delete(id); setSent(false); bad(e); void look(); }); };
   const word = ({ loading: L('Loading…', 'กำลังโหลด…'), running: L('Working…', 'กำลังทำ…'), done: L('Allowed. The result went back to the AI', 'อนุญาตแล้ว ส่งผลให้ AI แล้ว'), denied: L('Not allowed', 'ไม่อนุญาต'), failed: L('It did not work', 'ทำไม่สำเร็จ'), expired: L('This request has expired', 'หมดเวลาแล้ว'), gone: L('This request is no longer there', 'คำขอนี้ไม่มีแล้ว') } as Record<string, string>)[v.status] ?? v.status;
   return (
     <View style={[s.card, { backgroundColor: c.solid, borderColor: v.status === 'pending' ? c.accent : c.line, borderWidth: 1, padding: 16, gap: 10 }]} testID={'approve-' + id}>
@@ -98,7 +99,7 @@ function Approve({ id, label }: { id: number; label: string }) {
         <Args args={v.args ?? {}} whole={whole} /><MoreButton whole={whole} />
         <View style={{ flexDirection: 'row', gap: 10 }}><Button title={L('Do not allow', 'ไม่อนุญาต')} disabled={sent} onPress={() => go('deny')} style={{ flex: 1 }} testID="approve-deny" />{whole.hidden ? <Button main title={L('Show everything', 'ดูทั้งหมด')} onPress={whole.show} style={{ flex: 1 }} testID="approve-see" /> : <Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={sent} onPress={() => go('once')} style={{ flex: 1 }} testID="approve-once" />}</View>
         {!whole.hidden && <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />}
-      </> : <Txt kind="small" tone="muted">{word}</Txt>}
+      </> : v.status === 'unread' ? <Button title={L('Could not load. Try again', 'โหลดไม่ได้ ลองใหม่')} icon="refresh" onPress={() => { set({ status: 'loading' }); void look(); }} testID="approve-again" /> : <Txt kind="small" tone="muted">{word}</Txt>}
     </View>
   );
 }
@@ -160,7 +161,7 @@ export function Memories({ m, notes }: { m: Message; notes: MemNote[] }) { retur
 const changed = new Map<string, 'undone' | 'saved' | 'back'>();
 function Memory({ m, n }: { m: Message; n: MemNote }) {
   const { c } = useTheme(), key = `${m.id}:${n.kind}:${n.id}:${n.text}`, [st, set] = useState(changed.get(key)), [busy, wait] = useState(false), was = n.kind === 'gone' ? m.forgot?.find(f => f.id === n.id) : undefined;
-  const done = (v: 'undone' | 'saved' | 'back') => { changed.set(key, v); set(v); }, run = (p: Promise<unknown>, v: 'undone' | 'saved' | 'back') => { wait(true); p.then(() => done(v), say).finally(() => wait(false)); };
+  const done = (v: 'undone' | 'saved' | 'back') => { changed.set(key, v); set(v); }, run = (p: Promise<unknown>, v: 'undone' | 'saved' | 'back') => { wait(true); p.then(() => done(v), bad).finally(() => wait(false)); };
   const text = n.kind === 'saved' ? (st === 'undone' ? L('No longer remembered: ', 'ไม่ได้จำแล้ว: ') : L('Remembered: ', 'จำแล้ว: ')) + n.text : n.kind === 'ask' ? (st === 'saved' ? L('Remembered: ', 'จำแล้ว: ') : L('Remember this? ', 'ให้จำเรื่องนี้ไหม: ')) + n.text : st === 'back' ? L('Remembered again', 'จำไว้เหมือนเดิมแล้ว') : was ? L('Forgotten: ', 'ลืมแล้ว: ') + was.text : L('Removed from memory', 'ลบเรื่องนี้ออกจากความจำแล้ว');
   const act = st ? null : n.kind === 'saved' ? { t: L('Undo', 'ยกเลิก'), f: () => run(kyber.api(`/api/memories/${n.id}/undo`, { body: { text: n.text } }), 'undone') } : n.kind === 'ask' ? { t: L('Remember', 'จำไว้'), f: () => run(kyber.api('/api/memories', { body: { text: n.text, ...(n.id ? { replaces: n.id } : {}) } }), 'saved') } : was ? { t: L('Bring back', 'เอากลับ'), f: () => run(kyber.api('/api/memories', { body: { text: was.text, kind: was.kind } }), 'back') } : null;
   return <View style={[s.mem, { backgroundColor: c.fill }]}><Icon name="bulb" size={17} color={c.muted} /><Txt kind="small" tone="body" style={{ flex: 1 }}>{text}</Txt>{act && <Press onPress={act.f} disabled={busy} label={act.t} testID={'mem-' + n.kind} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}><Txt kind="small" tone="accent" style={{ fontFamily: 'KyberSans-SemiBold' }}>{act.t}</Txt></Press>}</View>;

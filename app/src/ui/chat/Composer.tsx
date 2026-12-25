@@ -1,14 +1,16 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import type { Conversation, Queued } from '@/core/chat';
+import type { Conversation, Draft, Queued } from '@/core/chat';
 import { L, useLang } from '@/i18n';
 import { LAB } from '@/lab/flag';
 import { Button, Dots, Glass, IconButton, Press, Txt } from '../bits';
 import { ember } from '../dots';
 import { Icon } from '../Icon';
 import { kyber } from '../kyber';
+import { bad } from '../load';
 import { openSheet, toast } from '../overlay';
 import { MAX_FILES, MAX_PICTURES, newKey, type Attachment } from '../pick';
+import { session } from '../session';
 import { stats } from '../stats';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
@@ -18,15 +20,24 @@ import { Busy } from './Busy';
 export type ComposerRef = { put(text: string, replace?: boolean): void; attach(work: () => Promise<Attachment[]>): Promise<void>; focus(): void; text(): string };
 type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () => void; onHeight(h: number): void; ref?: Ref<ComposerRef> };
 
+/** ของแนบที่ยังไม่ส่งของแต่ละแชต อยู่จนปิดแอปหรือออกจากระบบ (ข้อความร่างอยู่ใน cache และอยู่ข้ามการปิดแอป) */
+const kept = new Map<string, Attachment[]>();
+session.subscribe(() => { if (session.state.at === 'out') kept.clear(); });
+/** ข้อความในคิวกลับมาแก้ในช่องพิมพ์: ของแนบต้องกลับมาด้วย */
+const attOf = (d: Draft): Attachment[] => [...(d.pictures ?? []).map(p => ({ key: newKey(), name: L('picture', 'รูป'), kind: 'picture' as const, uri: p, data: p })), ...(d.files ?? []).map(f => ({ key: newKey(), name: f.name, kind: 'file' as const, text: f.text })), ...(d.audio ?? []).map(a => ({ key: newKey(), name: a.name, kind: 'sound' as const, data: a.data }))];
+
+/** หนึ่งช่องพิมพ์ต่อหนึ่งแชต (key = conv.uid ใน Screen.tsx): ร่างของแชตหนึ่งต้องไม่ไปโผล่ในอีกแชต */
 export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
-  const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>([]), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new');
+  const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search');
   useLang(); usePref('model');
   const painting = kyber.model().provider === 'image';
   const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
-  // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่
-  const loaded = useRef(''), shown = useRef(false);
-  useEffect(() => { let live = true; void kyber.cache?.get(draft).then(v => { if (live && loaded.current !== draft) { loaded.current = draft; if (v) setText(t => t && t !== v ? v + '\n' + t : v); } }).catch(() => {}); return () => { live = false; }; }, [draft]);
-  useEffect(() => { const t = setTimeout(() => { if (loaded.current === draft) void kyber.cache?.put(draft, text || null).catch(() => {}); }, 400); return () => clearTimeout(t); }, [text, draft]);
+  // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่ · แชตใหม่ที่เพิ่งได้เลข ร่างที่พิมพ์ต่อย้ายตามไป
+  const ready = useRef(false), shown = useRef(false), gone = useRef(false), now = useRef({ text, att, draft });
+  const save = (key: string, t: string) => void kyber.cache?.put(key, t || null).catch(() => {});
+  useEffect(() => { let live = true; void (kyber.cache?.get(draft) ?? Promise.resolve(null)).catch(() => null).then(v => { if (!live) return; ready.current = true; if (v) setText(t => t && t !== v ? v + '\n' + t : v); }); return () => { live = false; }; }, []);
+  useEffect(() => { if (now.current.draft !== draft) { save(now.current.draft, ''); kept.delete(now.current.draft); } now.current = { text, att, draft }; const t = setTimeout(() => { if (ready.current) save(draft, text); }, 400); return () => clearTimeout(t); }, [text, att, draft]);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; const n = now.current, left = n.att.filter(a => a.kind !== 'busy'); if (session.state.at !== 'in') return; if (ready.current) save(n.draft, n.text); if (left.length) kept.set(n.draft, left); else kept.delete(n.draft); }; }, []);
 
   const attach = async (work: () => Promise<Attachment[]>) => {
     const key = newKey();
@@ -38,7 +49,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
         for (const g of got) { if (out.filter(x => x.kind === g.kind).length >= (g.kind === 'picture' ? MAX_PICTURES : g.kind === 'sound' ? 1 : MAX_FILES)) { toast(g.kind === 'picture' ? L(`Up to ${MAX_PICTURES} pictures per message.`, `แนบรูปได้ ${MAX_PICTURES} รูปต่อข้อความ`) : L(`Up to ${MAX_FILES} files per message.`, `แนบไฟล์ได้ ${MAX_FILES} ไฟล์ต่อข้อความ`)); break; } out.push(g); }
         return out;
       });
-    } catch (e) { setAtt(a => a.filter(x => x.key !== key)); toast(e instanceof Error ? e.message : String(e), true); }
+    } catch (e) { setAtt(a => a.filter(x => x.key !== key)); bad(e); }
   };
   useImperativeHandle(ref, () => ({ put: (t, replace) => { setText(x => replace || !x.trim() ? t : x.trimEnd() + '\n' + t); input.current?.focus(); }, attach, focus: () => input.current?.focus(), text: () => text }), [text]);
 
@@ -46,13 +57,14 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   const send = async () => {
     if (loading) return toast(L('Wait until the file has been read.', 'รออ่านไฟล์ให้เสร็จก่อน'));
     if (!can) return;
-    voice.stop();
+    voice.drop();
     const was = text, had = att, d = { text: text.trim(), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []), audio: att.flatMap(a => a.kind === 'sound' ? [{ name: a.name, data: a.data }] : []).slice(-1) };
     if (d.text.length > 20000) return toast(L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์'), true);
     setText(''); setAtt([]);
-    void kyber.cache?.put(draft, null).catch(() => {});
+    save(draft, '');
     const back = await conv.send(d, kyber.choice());
     if (!back) stats.add('send');
+    if (back && gone.current) { save(draft, was); if (had.length) kept.set(draft, had); return; } // ไปแชตอื่นแล้ว: รออยู่เป็นร่างของแชตนี้
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };
   return (
@@ -60,7 +72,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
       {queue.map((q, i) => (
         <View key={q.key} style={[s.queue, { backgroundColor: c.solid, borderColor: c.line }]}>
           <Txt kind="tiny" tone="muted">{L(`Next ${i + 1}`, `คิว ${i + 1}`)}</Txt><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{q.draft.text || L('Files', 'ไฟล์')}</Txt>
-          <IconButton name="pen" size={16} label={L('Edit this queued message', 'แก้ข้อความในคิว')} onPress={() => { conv.dropQueued(q.key); setText(q.draft.text); input.current?.focus(); }} /><IconButton name="x" size={16} label={L('Remove from the queue', 'เอาออกจากคิว')} onPress={() => conv.dropQueued(q.key)} />
+          <IconButton name="pen" size={16} label={L('Edit this queued message', 'แก้ข้อความในคิว')} onPress={() => { conv.dropQueued(q.key); setText(t => t.trim() ? q.draft.text + '\n' + t : q.draft.text); setAtt(a => [...attOf(q.draft), ...a]); input.current?.focus(); }} /><IconButton name="x" size={16} label={L('Remove from the queue', 'เอาออกจากคิว')} onPress={() => conv.dropQueued(q.key)} />
         </View>
       ))}
       <View onLayout={e => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 1 || Math.abs(h - box.h) > 1) setBox({ w, h }); }}>

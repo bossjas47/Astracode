@@ -3,14 +3,16 @@ import type { Usage } from './models.ts';
 
 /** เหตุที่ส่งหรือตอบไม่ได้ หน้าจอแปลเป็นข้อความสองภาษาเอง (i18n/errors.ts) */
 export type Trouble = {
-  code: 'offline' | 'lost' | 'limit' | 'cap' | 'busy' | 'fast' | 'slots' | 'maintenance' | 'paused' | 'wallet' | 'plan' | 'picture' | 'audio' | 'files' | 'long' | 'blocked' | 'stopped' | 'empty' | 'refused' | 'crowded' | 'model' | 'gone' | 'other';
+  code: 'offline' | 'held' | 'unread' | 'lost' | 'limit' | 'cap' | 'busy' | 'fast' | 'slots' | 'maintenance' | 'paused' | 'wallet' | 'plan' | 'picture' | 'audio' | 'files' | 'long' | 'blocked' | 'stopped' | 'empty' | 'refused' | 'crowded' | 'model' | 'gone' | 'other';
   /** ข้อความเดิมจากเซิร์ฟเวอร์ (ไทย) แสดงเมื่อผู้ใช้ใช้ภาษาไทย */
   text?: string;
   model?: string;
   usage?: Usage;
   wallet?: number;
   plan?: { id: number; name: string; price: number } | null;
-  /** ลองใหม่ได้เลย: คำถามอยู่ที่เซิร์ฟเวอร์แล้ว */
+  /** อ่านแชตไม่ได้ (ไม่ใช่ส่งไม่ได้): หายเองเมื่ออ่านสำเร็จ */
+  load?: boolean;
+  /** กดลองใหม่ได้: คำถามอยู่ที่เซิร์ฟเวอร์แล้ว รออยู่ในคิว หรือแค่อ่านแชตไม่ได้ */
   retry?: boolean;
 };
 

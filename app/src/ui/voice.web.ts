@@ -1,1 +1,1 @@
-export const useVoice = (_put: (text: string) => void) => ({ on: false, toggle: (_: string) => {}, stop: () => {} });
+export const useVoice = (_put: (text: string) => void) => ({ on: false, toggle: (_: string) => {}, drop: () => {} });
