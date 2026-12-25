@@ -1,0 +1,177 @@
+// ขั้นตอนที่ AI ทำระหว่างตอบ (src/steps.js ส่งมาสดและเก็บไว้กับคำตอบ): เส้นเวลาในช่องความคิด ใช้ทั้งแชตและ Code
+// ระหว่างทำ: เห็นขั้นล่าสุดในคำตอบ · ทำเสร็จ: ยุบเหลือบรรทัดเดียว · แตะ = แผ่นเส้นเวลาทั้งหมด แตะซ้ำที่ขั้นไหน = คำสั่งที่ AI ส่งและผลที่ได้
+const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำแล้ว, doing, done, นับในบรรทัดสรุป, count]
+  think: ['', 'กำลังคิด', 'คิด', 'Thinking', 'Thought'],
+  words: ['search', 'กำลังเลือกคำค้น', 'เลือกคำค้น', 'Choosing search words', 'Chose search words'],
+  search: ['globe', 'กำลังค้นเว็บ', 'ค้นเว็บ', 'Searching the web', 'Searched the web', 'ค้นเว็บ # ครั้ง', '# web searches'],
+  open: ['web', 'กำลังเปิดหน้าเว็บ', 'อ่านหน้าเว็บ', 'Opening a page', 'Read a page', 'อ่านเว็บ # หน้า', 'read # pages'],
+  read: ['filetext', 'กำลังอ่านไฟล์', 'อ่านไฟล์', 'Reading a file', 'Read a file', 'อ่าน # ไฟล์', 'read # files'],
+  list: ['folder', 'กำลังดูรายการไฟล์', 'ดูรายการไฟล์', 'Listing files', 'Listed files'],
+  find: ['search', 'กำลังค้นในไฟล์', 'ค้นในไฟล์', 'Searching files', 'Searched files', 'ค้นในไฟล์ # ครั้ง', '# file searches'],
+  edit: ['pen', 'กำลังแก้ไฟล์', 'แก้ไฟล์', 'Editing a file', 'Edited a file', 'แก้ไฟล์ # จุด', '# edits'],
+  write: ['filecode', 'กำลังเขียนไฟล์', 'เขียนไฟล์', 'Writing a file', 'Wrote a file', 'เขียน # ไฟล์', 'wrote # files'],
+  del: ['trash', 'กำลังลบไฟล์', 'ลบไฟล์', 'Deleting a file', 'Deleted a file'],
+  page: ['layers', 'กำลังทำชิ้นงาน', 'ทำชิ้นงาน', 'Making the piece', 'Made the piece'],
+  file: ['download', 'กำลังสร้างไฟล์', 'สร้างไฟล์', 'Creating a file', 'Created a file'],
+  python: ['py', 'กำลังเขียนโค้ด Python', 'เขียนโค้ด Python', 'Writing Python', 'Wrote Python'],
+  image: ['image', 'กำลังสร้างรูป', 'สร้างรูป', 'Making a picture', 'Made a picture'],
+  video: ['play', 'กำลังสร้างวิดีโอ', 'สร้างวิดีโอ', 'Making a video', 'Made a video'],
+  mem: ['star', 'กำลังจำ', 'จำไว้', 'Remembering', 'Remembered'],
+  chats: ['msg', 'กำลังค้นแชตเก่า', 'ค้นแชตเก่า', 'Searching earlier chats', 'Searched earlier chats'],
+  tool: ['wrench', 'กำลังสร้างเครื่องมือ', 'สร้างเครื่องมือ', 'Building a tool', 'Built a tool'],
+  bg: ['layers', 'กำลังส่งงานไปทำเบื้องหลัง', 'งานเบื้องหลัง', 'Starting background work', 'Background work'],
+  app: ['server', 'กำลังใช้แอป', 'ใช้แอป', 'Using an app', 'Used an app', 'ใช้แอป # ครั้ง', 'used apps # times'],
+  test: ['monitor', 'กำลังเปิดหน้าเว็บหาจุดผิด', 'เปิดหน้าเว็บหาจุดผิด', 'Opening the page to look for errors', 'Opened the page to look for errors'],
+  check: ['check', 'กำลังอ่านทวนโค้ด', 'อ่านทวนโค้ด', 'Reading the code again', 'Read the code again'],
+  plan: ['bulb', 'กำลังวางแผน', 'วางแผน', 'Planning', 'Planned'],
+  ask: ['users', 'กำลังถามหลายโมเดลพร้อมกัน', 'ถามหลายโมเดลพร้อมกัน', 'Asking several models', 'Asked several models'],
+  swap: ['refresh', 'กำลังเปลี่ยนโมเดล', 'โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'Changing the model', 'The model failed, changed to'],
+};
+const WK_A = { path: ['ไฟล์', 'File'], filename: ['ไฟล์', 'File'], query: ['คำค้น', 'Search words'], url: ['ลิงก์', 'Link'], pattern: ['คำที่หา', 'Pattern'], glob: ['เฉพาะไฟล์', 'Files'], content: ['เนื้อหา', 'Content'], html: ['เนื้อหา', 'Content'], old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'], text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'], offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'], start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'] };
+const WK_REG = new Map(); let WK_N = 0, WKS = null; // ข้อความที่มีขั้นตอนอยู่บนหน้า · แผ่นที่เปิดอยู่ { m, id, d, y }
+const wkNo = m => { if (!m._wk) { m._wk = ++WK_N; if (WK_REG.size > 600) for (const k of [...WK_REG.keys()].slice(0, 300)) WK_REG.delete(k); } WK_REG.set(m._wk, m); return m._wk; };
+/** ขั้นตอนของข้อความ (แปลงจาก JSON ที่โหลดมาครั้งแรก) · null = ไม่มี (คำตอบเก่า) */
+function wkOf(m) {
+  if (typeof m?.work === 'string') try { m.work = JSON.parse(m.work); } catch { m.work = null; }
+  return Array.isArray(m?.work) && m.work.length ? m.work : null;
+}
+const wkPic = m => m.model === 'สร้างรูป' || (typeof me !== 'undefined' && me?.models?.find(x => x.name === m.model)?.provider === 'image');
+/** ข้อความนี้แสดงแบบเส้นเวลาไหม · คำตอบที่เพิ่งเริ่มและยังไม่มีอะไรมาก็ใช่ */
+const wkOn = m => !!wkOf(m) || !!(m.streaming && !m.agent && !m.cloud && !m.thinking && !m.content && !wkPic(m));
+/** ขั้นตอนที่เซิร์ฟเวอร์ส่งมาสด: ขั้นเดิมส่งซ้ำพร้อมข้อมูลเพิ่ม */
+function wkStep(m, s) {
+  if (!Array.isArray(m.work)) m.work = []; const at = m.work.findIndex(x => x.id === s.id);
+  if (at < 0) m.work.push(s); else Object.assign(m.work[at], s);
+  m._w0 = Math.min(m._w0 ?? Infinity, Date.now() - s.at - (s.ms || 0)); // เวลาเริ่มของคำตอบ (ต่อสตรีมกลางทาง: ขั้นเก่ามาพร้อมกันหมด ใช้ค่าที่เร็วสุด)
+}
+const wkSec = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} ${L4('วิ', 's')}` : `${Math.floor(s / 60)} ${L4('นาที', 'min')}${s % 60 ? ` ${s % 60} ${L4('วิ', 's')}` : ''}`; };
+const wkThought = (m, s) => String(m.thinking || '').split('\u0001')[s.g] || '';
+const wkWord = (s, run = s.st === 'run') => { const k = WK_K[s.k] || WK_K.app; if (s.k === 'app' && s.app) return run ? L4(`กำลังใช้ ${s.app}`, `Using ${s.app}`) : L4(`ใช้ ${s.app}`, `Used ${s.app}`); return run ? L4(k[1], k[3]) : L4(k[2], k[4]); };
+const wkTopic = (m, s) => (s.st === 'run' ? thinkTopic(wkThought(m, s)) : s.q || thinkTopic(wkThought(m, s))).replace(/[`*_#]/g, '');
+/** บรรทัดรอง: เกิดอะไรขึ้นในขั้นนั้น */
+function wkInfo(m, s) {
+  const run = s.st === 'run', hosts = (s.hosts || []).join(', '), o = [];
+  if (s.st === 'ask') o.push(L4('รอคุณอนุญาต', 'Waiting for your permission')); else if (s.st === 'off') o.push(L4('หยุดก่อนเสร็จ', 'Stopped before it finished'));
+  if (s.k === 'search') { if (run) o.push(hosts ? L4('กำลังเปิด ', 'Opening ') + hosts : L4('กำลังหาเว็บที่ตรงกับคำถาม', 'Looking for pages that match')); else if (s.st === 'bad') o.push(L4('ไม่เจอหน้าที่ตรงกับคำถาม', 'No page matched')); else if (s.st === 'ok') o.push(`${L4(`เจอ ${s.n} หน้า`, `${s.n} ${s.n === 1 ? 'page' : 'pages'}`)}${hosts ? ': ' + hosts : ''}`); }
+  else if (s.k === 'test' && !run) o.push(s.n ? L4(`เจอจุดผิด ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? L4('ไม่เจอจุดผิด', 'No errors') : '');
+  else if (s.st === 'bad') o.push(L4('ไม่สำเร็จ', 'Did not work'));
+  else if (s.n > 1 && /^(?:write|edit|page|file|python|tool)$/.test(s.k)) o.push(L4(`${s.n} บรรทัด`, `${s.n} lines`));
+  return o.filter(Boolean).join(' · ');
+}
+const wkIcon = s => s.st === 'run' ? '<i class="wk-i"><i class="bgw-dots" aria-hidden="true"></i></i>' : `<i class="wk-i">${s.st === 'bad' ? ic('alert', 'sm') : s.k === 'think' || s.k === 'say' ? '<i class="wk-dot"></i>' : ic((WK_K[s.k] || WK_K.app)[0], 'sm')}</i>`;
+function wkRow(m, s) {
+  const n = wkNo(m), run = s.st === 'run', time = run ? `<span class="wk-s" data-t0="${m._w0 + s.at}">${wkSec(Math.max(0, Date.now() - m._w0 - s.at))}</span>` : s.ms >= 950 ? `<span class="wk-s">${wkSec(s.ms)}</span>` : '';
+  const topic = s.k === 'think' ? wkTopic(m, s) : s.k === 'say' ? s.q : '', info = s.k === 'say' ? '' : wkInfo(m, s);
+  const head = s.k === 'say' ? `<b data-notr>${esc(topic)}</b>` : s.k === 'think' ? `<b data-notr>${topic && !run ? esc(topic) : wkWord(s)}</b>` : `<b>${wkWord(s)}${s.q ? ` <q data-notr>${esc(s.q)}</q>` : ''}</b>`;
+  return `<li class="wk-r" data-k="${esc(s.k)}" data-st="${esc(s.st || 'ok')}"><button type="button" data-wk="${n}" data-wks="${s.id}">${wkIcon(s)}<span class="wk-m">${head}${run && topic ? `<small data-notr>${esc(topic)}</small>` : info ? `<small data-notr>${esc(info)}</small>` : ''}</span>${time}${ic('right', 'sm')}</button></li>`;
+}
+/** ช่วงที่ไม่มีขั้นไหนทำอยู่: บอกว่ารออะไร */
+const wkWait = m => { const w = wkOf(m); return `<li class="wk-r wk-w" data-st="run" role="status"><div>${wkIcon({ st: 'run' })}<span class="wk-m"><b data-notr>${w?.length ? L4('กำลังอ่านผลที่ได้มา', 'Reading what came back') : `${esc(m.model || 'AI')} ${L4('กำลังอ่านคำถาม', 'is reading your question')}`}</b><small class="waitslow">${L4('ใช้เวลานานกว่าปกติ ถ้ารอนานเกินไป กดปุ่มหยุดแล้วลองใหม่ หรือเปลี่ยนโมเดล', 'This is taking longer than usual. If it goes on, press stop and try again, or choose another model.')}</small></span></div></li>`; };
+/** บรรทัดเดียวของช่วงที่ทำเสร็จแล้ว: "คิด · ค้นเว็บ 2 ครั้ง · อ่านเว็บ 3 หน้า" */
+function wkSum(list) {
+  const by = new Map(); for (const s of list) by.set(s.k, [...(by.get(s.k) || []), s]);
+  if (by.size > 1) by.delete('words');
+  const out = [...by].map(([k, l]) => { const w = WK_K[k] || WK_K.app; return k === 'think' ? L4('คิด', 'Thought') : l.length > 1 && w[5] ? L4(w[5], w[6]).replace('#', l.length) : k === 'app' && new Set(l.map(s => s.app)).size === 1 ? wkWord(l[0], false) : L4(w[2], w[4]); });
+  const more = out.length - 4; return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0].toLowerCase() + t.slice(1) : t).join(' · ') + (more > 0 ? L4(` และอีก ${more} อย่าง`, ` and ${more} more`) : '');
+}
+const wkSpan = list => Math.max(...list.map(s => s.at + (s.ms || 0))) - Math.min(...list.map(s => s.at));
+function wkBlock(m, list, live) {
+  const n = wkNo(m);
+  if (!live) { const bad = list.filter(s => s.st === 'bad').length, ms = wkSpan(list), l = list.at(-1), icon = list.find(s => s.k !== 'think' && s.k !== 'words'); return `<button type="button" class="wk-sum" data-wk="${n}" data-wkat="${list[0].id}">${icon ? ic((WK_K[icon.k] || WK_K.app)[0], 'sm') : ic('sparkles', 'sm')}<span>${esc(wkSum(list))}${l.st === 'off' ? ` · ${L4('หยุดก่อนเสร็จ', 'stopped')}` : bad ? ` · ${L4(`ไม่สำเร็จ ${bad}`, `${bad} did not work`)}` : ''}${ms >= 950 ? ` · ${wkSec(ms)}` : ''}</span>${ic('right', 'sm')}</button>`; }
+  const busy = list.some(s => s.st === 'run'), show = list.slice(-4), rest = list.length - show.length;
+  return `<div class="wk-live">${rest ? `<button type="button" class="wk-more" data-wk="${n}">${L4(`ทำไปแล้วอีก ${rest} ขั้น`, `${rest} earlier ${rest === 1 ? 'step' : 'steps'}`)}${ic('right', 'sm')}</button>` : ''}<ol class="wk-l">${show.map(s => wkRow(m, s)).join('')}${busy ? '' : wkWait(m)}</ol></div>`;
+}
+/** เนื้อคำตอบ: ขั้นตอน · ข้อความ · ขั้นตอน · ข้อความ ตามลำดับที่เกิดจริง · fin = วิธีวาดข้อความช่วงสุดท้าย (แชต: ย่อรายละเอียดได้) */
+function wkBody(m, text, fin) {
+  const w = wkOf(m) || [], parts = String(text || '').split(SEG_MARK).map(t => t.trim()), last = parts.reduce((a, t, i) => t ? i : a, -1), n = Math.max(parts.length, ...w.map(s => s.g + 1)); let h = '', buf = [];
+  for (let i = 0; i < n; i++) {
+    buf.push(...w.filter(s => s.g === i)); if (!parts[i]) continue;
+    if (buf.length) h += wkBlock(m, buf, false); buf = [];
+    h += `<div class="wk-t">${fin && i === last ? fin(parts[i]) : md(parts[i])}</div>`;
+  }
+  if (buf.length) h += wkBlock(m, buf, !!m.streaming); else if (m.streaming && !w.length && last < 0) h += wkBlock(m, [], true);
+  return h;
+}
+/** สิ่งที่ AI ทำอยู่ตอนนี้ (บรรทัดเหนือช่องพิมพ์) · '' = กำลังพิมพ์ตอบ */
+function wkNow(m) { const s = wkOf(m)?.filter(x => x.st === 'run').at(-1); return s ? `${wkWord(s)}${s.q && s.k !== 'think' ? ` ${s.q}` : ''}` : ''; }
+const wkSeen = box => { const e = [...box.querySelectorAll('.wk-live')].at(-1)?.getBoundingClientRect(), b = box.getBoundingClientRect(); return !!e && e.bottom > b.top + 70 && e.top < b.bottom - 90; };
+
+// แก้เฉพาะส่วนที่เปลี่ยน: วาดใหม่ทั้งก้อนทุกเฟรมทำให้ปุ่มที่กำลังกดหายไปใต้นิ้ว และแถบไฟกระตุก
+function wkMorph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.nodeName === 'DETAILS')) a.removeAttribute(name);
+  wkKids(a, b);
+}
+function wkKids(a, b) { const x = [...a.childNodes], y = [...b.childNodes]; y.forEach((n, i) => { if (x[i]) wkMorph(x[i], n); else a.append(n); }); x.slice(y.length).forEach(n => n.remove()); }
+const wkDraw = (el, html) => { const t = document.createElement('template'); t.innerHTML = html; wkKids(el, t.content); };
+/** คำตอบที่กำลังมา: คืน true = วาดแล้ว */
+function wkPaint(el, m, body) {
+  if (!wkOn(m)) return false;
+  el.querySelectorAll(':scope > .think, :scope > .mcp-live, :scope > .tsteps, :scope > .doing').forEach(x => x.remove());
+  wkDraw(el.querySelector(':scope > .b'), wkBody(m, body)); if (WKS?.m === m) wkSheetSoon(); return true;
+}
+
+// ---------- แผ่นเส้นเวลา ----------
+let wkT = 0; const wkSheetSoon = () => { wkT ||= setTimeout(() => { wkT = 0; if (WKS?.d.isConnected) wkSheetDraw(); else WKS = null; }, 220); };
+/** ขั้นทั้งหมด รวมข้อความที่ AI บอกระหว่างทำ (ไม่รวมคำตอบสุดท้าย) */
+function wkAll(m) {
+  const w = wkOf(m) || [], parts = hideMarks(typeof stripTools === 'function' && m._code ? stripTools(m.content) : m.content, m.streaming).split(SEG_MARK), end = w.length ? w.at(-1).g : 0, out = [];
+  for (let i = 0; i <= Math.max(end, parts.length - 1); i++) {
+    out.push(...w.filter(s => s.g === i)); const t = (parts[i] || '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/[*_#>`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+    if (t && i < end) out.push({ id: 's' + i, k: 'say', st: 'ok', q: t.slice(0, 160), g: i, text: parts[i].trim() });
+  }
+  return out;
+}
+const wkBox = (text, id) => { const long = text.length > 900 || text.split('\n').length > 16; return `<div class="wk-code${long && !WKS.full?.has(id) ? ' cut' : ''}" data-notr tabindex="0"><pre>${esc(text)}</pre></div>`; };
+function wkDetail(m, s) {
+  const st = { run: L4('กำลังทำ', 'Working'), ok: L4('เสร็จแล้ว', 'Done'), bad: L4('ไม่สำเร็จ', 'Did not work'), ask: L4('รอคุณอนุญาต', 'Waiting for your permission'), off: L4('หยุดก่อนเสร็จ', 'Stopped before it finished') }[s.st || 'ok'];
+  const head = `<div class="wk-dh"><h3>${s.k === 'say' ? L4('AI บอกระหว่างทำ', 'What the AI said on the way') : `${wkWord(s)}${s.q && s.k !== 'think' ? ` <q data-notr>${esc(s.q)}</q>` : ''}`}</h3>${s.k === 'say' ? '' : `<p>${st}${s.ms >= 950 ? ` · ${wkSec(s.ms)}` : ''}</p>`}</div>`;
+  if (s.k === 'say') return `${head}<div class="msg wk-say" data-notr><div class="b">${md(s.text)}</div></div>`;
+  if (s.k === 'think') { const t = wkThought(m, s); return `${head}<div class="wk-th" data-notr>${t ? thinkText(t) : `<p>${L4('โมเดลนี้ไม่ส่งข้อความความคิดออกมา', 'This model does not show its thinking.')}</p>`}</div>`; }
+  const d = { ...m._log?.[s.id], ...(s.a && { a: s.a }), ...(s.r && { r: s.r, rn: s.rn }), ...(s.l && { l: s.l }) };
+  const label = (key, id, long) => `<div class="wk-lb"><h4>${key}</h4>${long ? `<button type="button" data-wkfull="${id}">${WKS.full?.has(id) ? L4('ย่อ', 'Show less') : L4('แสดงทั้งหมด', 'Show all')}</button>` : ''}</div>`, big = t => t.length > 900 || t.split('\n').length > 16;
+  if (!d.a && !d.r && !d.l && m._logErr) return `${head}<p class="wk-none">${L4('โหลดรายละเอียดไม่ได้', 'The details could not be loaded.')} <button type="button" class="linkish" data-wkretry>${L4('ลองใหม่', 'Try again')}</button></p>`;
+  if (!d.a && !d.r && !d.l && m._logWait) return `${head}<p class="wk-none" role="status">${L4('กำลังโหลดรายละเอียด…', 'Loading the details…')}</p>`;
+  const args = Object.entries(d.a || {}), isBig = ([k, v]) => /^(?:code|content|html|old_string|new_string|text|prompt|instructions|edits|query|url)$/.test(k) || String(v).length > 80, name = k => WK_A[k] ? L4(...WK_A[k]) : esc(k.replace(/_/g, ' '));
+  const small = args.filter(x => !isBig(x)), large = args.filter(isBig), ask = L4('คำสั่งที่ AI ส่ง', 'What the AI asked for');
+  return head
+    + (small.length ? `<dl class="wk-kv">${small.map(([k, v]) => `<div><dt>${name(k)}</dt><dd data-notr>${esc(v)}</dd></div>`).join('')}</dl>` : '')
+    + large.map(([k, v], i) => label(large.length === 1 && !WK_A[k] ? ask : name(k), 'a' + i, big(String(v))) + wkBox(String(v), 'a' + i)).join('')
+    + (d.l ? `${label(L4('หน้าที่เจอ', 'Pages found'))}<ul class="wk-pages" data-notr>${d.l.filter(([, u]) => /^https?:/i.test(u)).map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(t)}</b><small>${esc(u.replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 90))}</small></a></li>`).join('')}</ul>` : '')
+    + (d.r ? `${label(L4('ผลที่ AI ได้กลับมา', 'What came back'), 'r', big(d.r))}${wkBox(d.r, 'r')}${d.rn ? `<p class="wk-none">${L4(`แสดง ${num(d.r.length)} จาก ${num(d.rn)} ตัวอักษร`, `Showing ${num(d.r.length)} of ${num(d.rn)} characters`)}</p>` : ''}` : s.st === 'run' ? `<p class="wk-none" role="status">${L4('ยังทำขั้นนี้อยู่ ผลจะขึ้นตรงนี้เมื่อเสร็จ', 'Still working. The result shows here when it is done.')}</p>` : d.l || !args.length && d.gone ? '' : `<p class="wk-none">${L4('ขั้นนี้ไม่มีผลเป็นข้อความ', 'This step has no written result.')}</p>`);
+}
+function wkSheetDraw() {
+  const { m, d } = WKS, body = d.querySelector('.wk-sh'), all = wkAll(m), s = WKS.id != null ? all.find(x => String(x.id) === String(WKS.id)) : null, w = wkOf(m) || [];
+  const scr = d.querySelector('.sheet-b'), stick = m.streaming && body.firstChild && scr.scrollHeight - scr.scrollTop - scr.clientHeight < 40; // ดูสดอยู่ท้ายสุด: ตามขั้นใหม่ไป
+  d.querySelector('.wk-back').hidden = !s; d.querySelector('.sheet').dataset.view = s ? 'one' : 'all';
+  wkDraw(body, s ? wkDetail(m, s) : `<p class="wk-tot">${m.streaming ? L4(`กำลังทำ · ${w.length} ขั้น`, `Working · ${w.length} steps`) : L4(`${w.length} ขั้น`, `${w.length} ${w.length === 1 ? 'step' : 'steps'}`)}${w.length ? ` · ${wkSec(m.streaming ? Date.now() - m._w0 : wkSpan(w))}` : ''}</p><ol class="wk-l">${all.map(x => wkRow(m, x)).join('')}${m.streaming && !w.some(x => x.st === 'run') ? wkWait(m) : ''}</ol>`);
+  if (stick) scr.scrollTop = scr.scrollHeight;
+}
+async function wkLog(m) { // รายละเอียดของคำตอบที่โหลดกลับมา: ขอครั้งเดียวตอนเปิดดู
+  const id = m.id || m.mid; if (m._log || m._logWait || !id || m.streaming || wkOf(m)?.some(s => s.a || s.r || s.l)) return;
+  m._logWait = true; m._logErr = false; try { m._log = await api(`/messages/${id}/steps`); } catch { m._logErr = true; } m._logWait = false; if (WKS?.m === m && WKS.d.isConnected) wkSheetDraw();
+}
+function wkOpen(m, id, at) {
+  const from = document.activeElement;
+  sheet(L4('สิ่งที่ AI ทำ', 'What the AI did'), '<div class="wk-sh"></div>', (d, close) => {
+    d.classList.add('wk-bg'); d.querySelector('.sheet-h').insertAdjacentHTML('afterbegin', `<button type="button" class="wk-back" aria-label="${L4('กลับไปดูทุกขั้น', 'Back to all steps')}">${ic('right')}</button>`);
+    WKS = { m, d, id: id ?? null, y: 0, full: new Set(), one: id != null }; const sh = d.querySelector('.sheet'), scr = d.querySelector('.sheet-b');
+    const show = (to, focus) => { if (to != null) { WKS.y = scr.scrollTop; WKS.full.clear(); } WKS.id = to; wkSheetDraw(); scr.scrollTop = to != null ? 0 : WKS.y; if (focus) (to != null ? d.querySelector('.wk-back') : d.querySelector(`[data-wks="${CSS.escape(String(focus))}"]`))?.focus({ preventScroll: true }); };
+    d.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.matches('.wk-back')) { e.stopPropagation(); show(null, WKS.id); }
+      else if (b.dataset.wks) { e.stopPropagation(); wkLog(m); show(b.dataset.wks, true); }
+      else if (b.dataset.wkfull) { const k = b.dataset.wkfull; if (WKS.full.has(k)) WKS.full.delete(k); else WKS.full.add(k); wkSheetDraw(); }
+      else if (b.dataset.wkretry !== undefined) wkLog(m);
+    });
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') { if (WKS.id != null && !WKS.one) { e.stopImmediatePropagation(); show(null, WKS.id); } else setTimeout(() => from?.isConnected && from.focus({ preventScroll: true }), 200); } }, true);
+    if (id != null) wkLog(m); wkSheetDraw(); sh.setAttribute('aria-label', L4('สิ่งที่ AI ทำ', 'What the AI did'));
+    if (id == null) { if (m.streaming) scr.scrollTop = scr.scrollHeight; else if (at) scr.scrollTop = Math.max(0, (d.querySelector(`[data-wks="${CSS.escape(String(at))}"]`)?.closest('li').offsetTop || 0) - 60); }
+  });
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', e => { const b = e.target.closest?.('[data-wk]'); if (!b || b.closest('.wk-bg')) return; const m = WK_REG.get(+b.dataset.wk); if (m) wkOpen(m, b.dataset.wks ?? null, b.dataset.wkat); });
+  setInterval(() => { for (const e of document.querySelectorAll('.wk-s[data-t0]')) { const t = wkSec(Math.max(0, Date.now() - +e.dataset.t0)); if (e.textContent !== t) e.textContent = t; } }, 1000);
+}

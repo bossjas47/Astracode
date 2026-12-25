@@ -12,6 +12,7 @@ import { artPaid, artifactTool } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
@@ -860,8 +861,15 @@ export function bundleProject(files, page = null) { // page = หน้า .html
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local
 // อ่านลิงก์ในข้อความ (สูงสุด 2 ลิงก์): หน้าเว็บ → ข้อความ · PDF → ข้อความผ่าน pdfText (เฉลยข้อสอบ/เอกสารส่วนใหญ่เป็น PDF)
 // opts.env = อนุญาตทางสำรอง Tavily Extract เมื่ออ่านเองไม่ได้ (เว็บบล็อก, PDF สแกน/เข้ารหัส) · start/max = อ่านต่อจากตำแหน่งเดิมของเอกสารยาว
+// ลิงก์ที่ลูกค้าวางมา: ขึ้นเป็นขั้นตอนทีละลิงก์ แล้วเปิดอ่าน
+const openLinks = async (text, meta, steps) => {
+  const urls = linksIn(text); if (!urls.length) return [];
+  const S = await Promise.all(urls.map(u => { const t = toolStep('web_fetch', { url: u }); return steps.start(t.k, t.q, { a: { url: u } }); })), l = await readLinks(text, meta).catch(() => []);
+  for (const [i, u] of urls.entries()) { const p = l.find(x => x.url === u); await steps.end(S[i], !!p, { r: p?.text }); } return l;
+};
+const linksIn = text => [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
 export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0 } = {}) {
-  const urls = [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
+  const urls = linksIn(text);
   const cut = (url, title, body) => { const more = Math.max(0, body.length - start - max); return { url, title, text: body.slice(start, start + max) + (more ? `\n\n[${more} more characters not shown. To read on, call web_fetch again with the same url and start=${start + max}.]` : ''), more }; };
   return (await Promise.all(urls.map(async url => {
     let u; try { u = new URL(url); } catch { return null; }
@@ -936,9 +944,9 @@ async function reserveSearch(env, q, draft, { uid, src } = {}) {
     return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
   } catch { return null; }
 }
-export async function webSearch(env, q, draft = false, { uid, src, deep = false } = {}) {
+export async function webSearch(env, q, draft = false, { uid, src, deep = false, see } = {}) {
   if (!await canSearch(env)) return [];
-  const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft, deep }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
+  const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft, deep, see }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
   if (own?.down) await searchFail(env, 'own ' + own.down, 'ดู log ของ Worker คำว่า search index');
   if (own && !own.down) await logTool(env, uid, 'search', { src, cost: 0, ref: `own/${mine.length ? own.weak ? 'weak' : 'ok' : 'none'}/${Date.now() - t0}` });
   const note = list => (own?.note ? Object.assign(list, { note: own.note }, own.stop && !list.length && { stop: true }) : list); // note = เว็บที่ถามถึงอ่านไม่ได้เพราะอะไร
@@ -958,21 +966,21 @@ export const familyHint = m => {
   return 'Copy SEARCH text exactly from the file, and put path=<file> on the opening fence line of every file block.';
 };
 // ค้นเว็บแบบหลายคำค้น: ให้โมเดลถูกสุดเขียนคำค้น 1-3 คำจากบทสนทนา (คำถามต่อเนื่องอย่าง "แล้วราคาล่ะ" ค้นตรงๆ ไม่เจอ) แล้วค้นพร้อมกัน รวมผลไม่ซ้ำ
-export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' }) {
+export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' }, steps = stepper(null, false)) {
   const last = String(hist.at(-1)?.content || '').replace(/\n\n\[\[file:[\s\S]*$/, '').slice(0, 1500);
   let queries = [last];
   if ((env.SEARCHIDX || env.TAVILY_KEY) && (hist.length > 1 || last.length > 120)) try {
     const m = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') ORDER BY cost_in+cost_out").all()).results.find(x => env[x.key_name]);
     if (m) {
       const ctx = hist.slice(-5).map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${String(x.content || '').slice(0, 500)}`).join('\n');
-      let outT = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 8000); // ช้าเกิน 8 วินาที = ใช้คำถามเดิมค้นเลย
+      const W = await steps.start('words'); let outT = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 8000); // ช้าเกิน 8 วินาที = ใช้คำถามเดิมค้นเลย
       try { for await (const e of callModel(env, m, [{ role: 'user', content: ctx }], { effort: null, maxTokens: 120, signal: ac.signal, system: 'Write 1 to 3 web search queries that would find the facts needed to answer the last user message. Resolve pronouns from the conversation. One query per line, no numbering, no quotes, nothing else. Use the language most likely to find good sources.' })) { if (e.t) outT += e.t; if (e.usage) usage = e.usage; } } finally { clearTimeout(timer); }
       if (usage) await logUsage(env, u.id, m, usage, { units: false, src: 'system' });
       const qs = outT.split('\n').map(x => x.replace(/^[\s\d.)\-*"']+|["']+$/g, '').trim()).filter(x => x.length > 2 && x.length < 200).slice(0, 3);
-      if (qs.length) queries = qs;
+      if (qs.length) queries = qs; await steps.end(W, true, { n: queries.length, q: queries.join(' · '), r: queries.join('\n') });
     }
   } catch { /* ใช้คำถามเดิม */ }
-  const seen = new Set(), out = [], lists = await Promise.all(queries.map(q => webSearch(env, q, false, meta)));
+  const seen = new Set(), out = [], lists = await Promise.all(queries.map(async q => { const S = await steps.start('search', q), l = await webSearch(env, q, false, { ...meta, see: hs => steps.grow(S, { hosts: hs }, 250) }); await steps.end(S, l.length > 0, { n: l.length, hosts: hostsOf(l), l: pagesOf(l), r: l.length ? '' : l.down ? SEARCH_DOWN : l.note }); return l; }));
   const turns = [lists.filter(l => !l.weak), lists.filter(l => l.weak)]; // หยิบสลับกันทีละคำค้น ไม่อย่างนั้นคำค้นแรกได้ครบทั้ง 8 ที่ · คำค้นที่ไม่เจอหน้าตรง ๆ ได้ที่ที่เหลือ
   for (const t of turns) for (let i = 0; i < 8; i++) for (const l of t) { const r = l[i]; if (r && !seen.has(r.url)) { seen.add(r.url); out.push(r); } }
   const top = out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [], notes = [...new Set(lists.filter(l => !(l.stop && out.length)).map(l => l.note).filter(Boolean))]; if (notes.length) top.note = notes.join(' ');
@@ -1229,6 +1237,8 @@ export async function runChat(env, J, send, st) {
   const tPrep = Date.now();
   await send({ chat_id: cid, model: m.name, overflow: overflow === 'overflow', wallet: overflow === 'wallet' });
   const { studio } = J;
+  // ขั้นตอนจริงที่หน้าเว็บแสดงสด (steps.js) · งานของ OpenDex มีรายการขั้นของตัวเอง
+  const steps = stepper(o => send(o), !studio && !J.dex && !J.sub), begin = async (k, q, more) => { if (steps.on && out.slice(out.lastIndexOf(SEG) + 1).replace(/\u2063/g, '').trim()) { think += '\u0001'; out += SEG; await send({ t: SEG }); } return steps.start(k, q, { ...more, g: out.split(SEG).length - 1 }); };
   const webMeta = { uid: u.id, src: J.dex || J.sub || J.dexPolicy || studio ? 'dex' : 'chat' };
   // ผู้ช่วยใช้ studio เสมอ จึงค้นผ่าน tool อย่างเดียว · นับแยกต่อคนตลอดทุกลูป
   const subMax = J.sub ? (await getSetting(env, 'dex_sub_search_max')).trim() : '';
@@ -1250,12 +1260,12 @@ export async function runChat(env, J, send, st) {
       return on;
     }),
     // ค้นเว็บก่อนตอบเฉพาะเมื่อผู้ใช้กดค้นเอง หรือโมเดลใช้ tool ไม่ได้ (โมเดลที่ใช้ tool ได้ค้นเองเมื่อจำเป็น)
-    (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist, webMeta) : [])(),
+    (async () => !studio && !pid && (J.search || (!useTools && await autoSearch(env, lastText))) ? smartSearch(env, u, hist, webMeta, steps) : [])(),
     pid ? env.DB.batch([env.DB.prepare("SELECT path, content FROM project_files WHERE project_id=? AND path IN ('KYBER.md','ASTRA.md','CLAUDE.md','AGENTS.md') ORDER BY CASE path WHEN 'KYBER.md' THEN 0 WHEN 'ASTRA.md' THEN 1 WHEN 'CLAUDE.md' THEN 2 ELSE 3 END LIMIT 1").bind(pid), env.DB.prepare('SELECT instructions, gh_skipped FROM projects WHERE id=?').bind(pid)]).then(r => r.map(x => x.results?.[0])) : [],
     studio ? '' : memP.then(mem => systemFor(env, u, '', J.skill_ids, mem.sys)),
     studio ? studioConnectors(env, u.id, studio) : connTools(env, u.id, { ids: J.mcp_ids || [], off: J.mcp_off || [], askOk: !pid && !J.bg, strict: !!J.dex }).catch(() => ({ tools: [], map: new Map() })), // connectors ที่เปิดใช้ทุกแชต + ที่เลือกเพิ่ม · โหมด Code ไม่มีปุ่มอนุญาต จึงได้เฉพาะเครื่องมือที่อนุญาตเสมอ
     modelDown(env, model.id), // ตัวตัดวงจร: ไม่มี fallback_id ก็ไปรุ่นเดียวกันช่องอื่นได้ (fallbackFor)
-    !studio && !pid && !J.bgTurn ? readLinks(lastText, webMeta).catch(() => []) : [],
+    !studio && !pid && !J.bgTurn ? openLinks(lastText, webMeta, steps) : [],
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
   ]);
@@ -1308,7 +1318,7 @@ export async function runChat(env, J, send, st) {
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
     const fb = await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs0?.length });
-    if (fb && !await modelDown(env, fb.id)) { await logFallback(env, model, fb, 'ล่ม (error ≥3 ครั้งใน 5 นาที)', pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); }
+    if (fb && !await modelDown(env, fb.id)) { await logFallback(env, model, fb, 'ล่ม (error ≥3 ครั้งใน 5 นาที)', pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); await steps.end(await begin('swap', fb.name)); }
   }
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
@@ -1328,18 +1338,18 @@ export async function runChat(env, J, send, st) {
   if (J.smart && (pid || J.agent || J.task) && /\bopus\b/i.test(model.name) && !st.gone) { // เฉพาะงานหลายรอบ (Code/Agent/โหมดงาน) · แชตธรรมดาวัดจริงแล้วแพงกว่าให้ Opus ตอบเอง ~2 เท่า
     const ex = await smartExecutor(env);
     if (ex && ex.id !== model.id && (ex.cost_in || 0) * limMult(ex) * 3 <= (model.cost_in || 0) * limMult(model)) { // คุ้มเฉพาะเมื่อตัวลงมือถูกกว่า ≥ 3 เท่า (Opus Eco ถูกกว่า Sol อยู่แล้ว = ไม่สลับ)
-      await send({ round: 1, of: 3, doing: 'Opus กำลังวางแผน' });
+      await send({ round: 1, of: 3, doing: 'Opus กำลังวางแผน' }); const S = await begin('plan', model.name);
       const pl = await sideCall(model, lastQ(), SMART_PLAN_SYS, 1500, true);
-      if (pl) { planner = model; model = ex; extraSys = SMART_EXEC_SYS + pl + '\n</plan>\n\n'; think += '\u0001'; await send({ smart: { planner: planner.name, executor: ex.name } }); }
+      if (pl) { planner = model; model = ex; extraSys = SMART_EXEC_SYS + pl + '\n</plan>\n\n'; think += '\u0001'; await steps.end(S, true, { r: pl }); await send({ smart: { planner: planner.name, executor: ex.name } }); } else await steps.end(S, false);
     }
   }
   // โหมดเทพ (Best-of-N): 3 โมเดลตอบพร้อมกัน แล้วโมเดลที่เลือกรวมเป็นคำตอบที่ดีที่สุด
   if (J.bon && !pid && !st.gone) {
     const cands = (await bonModels(env)).filter(x => x.id !== model.id).slice(0, 3);
     if (cands.length >= 2) {
-      await send({ round: 1, of: 2, doing: `${cands.length} โมเดลกำลังตอบพร้อมกัน` });
+      await send({ round: 1, of: 2, doing: `${cands.length} โมเดลกำลังตอบพร้อมกัน` }); const S = await begin('ask', cands.map(c => c.name).join(' · '));
       const outs = await Promise.all(cands.map(c => sideCall(c, lastQ(), sysNow(), 4000, false)));
-      const ok = outs.map((t, i) => [cands[i].name, t]).filter(x => x[1]);
+      const ok = outs.map((t, i) => [cands[i].name, t]).filter(x => x[1]); await steps.end(S, ok.length > 0, { n: ok.length, r: ok.map(([n, t]) => `${n}\n${t.slice(0, 1200)}`).join('\n\n') });
       if (ok.length) { extraSys = BON_SYS + ok.map(([n, t], i) => `<candidate ${i + 1} model="${n}">\n${t.slice(0, 24000)}\n</candidate ${i + 1}>`).join('\n\n') + '\n\n'; await send({ bon: ok.map(x => x[0]) }); }
     }
   }
@@ -1356,8 +1366,8 @@ export async function runChat(env, J, send, st) {
     if ((!ws && !J.task && !J.bg) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || st.late?.() || (J.bg ? roundsOut : waitsForPage(part, !!pid))) return '';
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
-      await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' });
-      const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files)).catch(() => null);
+      await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' }); const S = await begin('test', 'index.html');
+      const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files)).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
       if (errs?.length) probs.push('The page shows JavaScript errors when it loads: ' + errs.slice(0, 6).join(' | '));
     }
     // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน, selfcheck_same = ให้แก้แล้วเหลือเท่าเดิม จึงจบ
@@ -1381,8 +1391,8 @@ export async function runChat(env, J, send, st) {
       return `[Automatic check] The code in your answer has a syntax error, so it will not run: ${broken}. Fix it now: one short line saying what was wrong, then the COMPLETE corrected file in one code block with the same opening line (no placeholders). This is an automatic scan: if the code is right as it is, say so in one line and do not repeat it.`;
     }
     if (html && html.split('\n').length >= 10) {
-      await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' });
-      const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null);
+      await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' }); const S = await begin('test', 'HTML');
+      const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
       if (!errs?.length) return '';
       chatChecked++; await event(env, 'chatcheck', model.id, 'html:' + errs.length).catch(() => {});
       return `[Automatic check] I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`;
@@ -1390,7 +1400,7 @@ export async function runChat(env, J, send, st) {
     const code = blocks.filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
     if (chatChecked || code.split('\n').length < 80) return '';
     chatChecked = 2; await event(env, 'chatcheck', model.id, 'review').catch(() => {});
-    await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' });
+    await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' }); await steps.end(await begin('check'));
     return '[Automatic check] Before the user runs it, re-read the code you just wrote for real bugs only: undefined names, missing imports, wrong signatures, unclosed blocks, placeholders left in. If you find any, list them in one line each, then give the complete corrected code. If there are none, reply with exactly: ✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา';
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
@@ -1406,7 +1416,9 @@ export async function runChat(env, J, send, st) {
     round_ = round + 1;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
     let part = '', partTh = '', ru = null, roundStop = '', stuck = -1; const out0 = out.length, loopT = stuckWatch(lastAsk), loopTh = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
-    const tcs = new Map(), anthIdx = new Map();
+    const tcs = new Map(), anthIdx = new Map(), wip = new Map(); let thS = null; // wip = เครื่องมือที่โมเดลกำลังพิมพ์คำสั่งยาวอยู่ (เขียนไฟล์) → ขั้นที่แสดงแล้ว · thS = ช่วงที่กำลังคิด
+    const thought = async () => { if (!thS) return; const s = thS; thS = null; await steps.end(s, true, { q: topicOf(think.slice(think.lastIndexOf('\u0001') + 1)) }); };
+    const drafting = async () => { await thought(); for (const c of tcs.values()) { const w = writing(c.function.name, c.function.arguments); if (!w) continue; const s = wip.get(c); if (s) await steps.grow(s, { q: w.q || s.q, n: w.n }); else wip.set(c, await begin(w.k, w.q, { n: w.n })); } };
     const fit = fitContext(system + (studio?.append || ''), msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
     let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
     if (overflow) { // จ่ายจาก Wallet (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
@@ -1450,8 +1462,8 @@ export async function runChat(env, J, send, st) {
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
           if (Date.now() - beat > 15e3) { beat = Date.now(); await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(beat + LOCK_MS, lock).run(); }
           if ((e.t || e.th) && !ttft) ttft = Date.now() - tStart;
-          if (e.t) { lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); if ((stuck = loopT(part)) >= 0) break; }
-          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; } }
+          if (e.t) { await thought(); lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); if ((stuck = loopT(part)) >= 0) break; }
+          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; } }
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -1459,11 +1471,12 @@ export async function runChat(env, J, send, st) {
             if (!tcs.has(idx)) tcs.set(idx, { id: d.id || 'call_' + rand(8), type: 'function', function: { name: '', arguments: '' } }); // ชื่อต่อท้ายบรรทัดถัดไปครั้งเดียว (ไม่ใส่ซ้ำสองรอบ)
             const c = tcs.get(idx); if (d.id) c.id = d.id; if (d.function?.name) c.function.name += d.function.name; if (d.function?.arguments) c.function.arguments += d.function.arguments;
           }
+          if (e.tc || e.tc_start || e.tc_delta) await drafting();
           if (e.usage) ru = e.usage;
           if (e.stop_reason) stopR = roundStop = e.stop_reason;
           if (e.raw) rawT = e.raw;
         }
-        clearTimeout(wd); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
+        clearTimeout(wd); await thought(); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
         if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
         if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
@@ -1484,7 +1497,7 @@ export async function runChat(env, J, send, st) {
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
         const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs?.length });
-        if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
+        if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); await steps.end(await begin('swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
           : broke && !await canReroute(env) ? ((await dryModels(env)).get(model.id) === 'part' ? `${model.name} ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่` // เงินเหลือเศษ: คำขอเล็กยังผ่าน
@@ -1534,6 +1547,10 @@ export async function runChat(env, J, send, st) {
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Tool unavailable.' });
           continue;
         }
+        // ขั้นนี้ขึ้นหน้าจอก่อนเริ่มทำ แล้วบอกผลเมื่อจบ (S = null: ไม่ขึ้นเป็นขั้น)
+        let a0 = {}; try { a0 = JSON.parse(tc.function.arguments || '{}') || {}; } catch { /* เครื่องมือตอบ error เอง */ }
+        const m0 = mcpMap.get(tname) || (tname === 'connectors' && a0.name ? mcpMap.get(a0.name) : null), what = toolStep(tname, a0), a = askedOf(m0 && tname === 'connectors' ? a0.args : a0); let S = wip.get(tc) || null;
+        if (S) await steps.grow(S, { q: what?.q || S.q, a }, 0); else if (m0) S = await begin('app', m0.title || m0.name, { app: m0.server, a }); else if (what) S = await begin(what.k, what.q, { a });
         if (WRITE_TOOLS.has(tname)) wrote = true; else if (tname !== 'todo_write') onlyWrites = false; // อัปเดตรายการงานไม่ใช่การอ่าน: รอบที่แก้ไฟล์ + อัปเดตรายการ ยังนับว่าจบงานได้
         if ((tname === 'generate_video' && vidT.length) || (tname === 'adult_media' && rhT.length) || (ws && CODE_TOOL_NAMES.has(tname)) || ((J.task || J.bg) && tname === 'todo_write') || (tname === 'background' && bgOn()) || (tname === 'make_tool' && makeOn()) || WEB_TOOL_NAMES.has(tname) || MEM_TOOL_NAMES.has(tname) || (!pid && CHAT_TOOL_NAMES.has(tname))) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* อาร์กิวเมนต์เสีย: ให้เครื่องมือตอบ error */ }
@@ -1562,17 +1579,17 @@ export async function runChat(env, J, send, st) {
           else if (tname === 'web_search') {
             const q = String(args.query || '').slice(0, 400), pre = spec; spec = null; // ผลค้นล่วงหน้าใช้กับการค้นครั้งแรกเท่านั้น
             let found = pre ? await pre : [];
-            if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, webMeta); if (again.length || !found.length) found = again; }
+            if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, { ...webMeta, see: hs => steps.grow(S, { hosts: hs }, 250) }); if (again.length || !found.length) found = again; }
             for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
-            r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
+            await steps.end(S, found.length > 0, { n: found.length, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
-          if (!r.ok) allOk = false;
+          await steps.end(S, r.ok, { r: r.result }); if (!r.ok) allOk = false;
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
@@ -1583,21 +1600,21 @@ export async function runChat(env, J, send, st) {
         }
         if (ATT_TOOL_NAMES.has(tc.function?.name) && attTools.length) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
-          const resText = cumIn >= ANSWER_IN_MAX ? 'Reading budget for this answer is used up. Stop calling tools and answer now with what you have.' : attTool(tc.function.name, args, await openFiles());
+          const resText = cumIn >= ANSWER_IN_MAX ? 'Reading budget for this answer is used up. Stop calling tools and answer now with what you have.' : attTool(tc.function.name, args, await openFiles()); await steps.end(S, !resText.startsWith('Error'), { r: resText });
           await send({ mcp: { server: 'ไฟล์', tool: `${tc.function.name === 'read_file' ? 'อ่าน' : 'ค้นหา'} ${String(args.path || args.pattern || '').slice(0, 80)}`, ok: !resText.startsWith('Error') } });
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText }); continue;
         }
         if (mcpLazy && tc.function?.name === 'connectors') { // list/describe ตอบทันที · call = เรียกเครื่องมือจริงต่อด้านล่าง (ผ่านการขออนุญาตเหมือนเดิม)
           let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch {}
           const lz = lazyConn(mcpSrvs.tools, a);
-          if (lz.text != null) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: lz.text }); continue; }
+          if (lz.text != null) { await steps.end(S, true, { r: lz.text }); msgs.push({ role: 'tool', tool_call_id: tc.id, content: lz.text }); continue; }
           tc = { ...tc, function: { name: lz.name, arguments: JSON.stringify(a.args || {}) } };
         }
         if (studio?.apiTools?.length && /^oa_\d+_/.test(tc.function?.name || '') && !studio.draft) { // API ที่นำเข้าจาก OpenAPI (OpenDex): อ่านทำเลย · เขียนรอผู้ใช้อนุมัติ · ไม่เกิน 10 ครั้งต่อคำตอบ
           let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch { /* ตรวจใน apiTool */ }
           const r = ++apiCalls > 10 ? { ok: false, result: 'Error: at most 10 API calls per run.', label: tc.function.name } : await (await import('./dexopenapi.js')).apiTool(env, u, studio, tc.function.name, a);
           if (r.marker) { out += r.marker; await send({ t: r.marker }); lastKind = 't'; askStop = true; }
-          await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
+          await steps.end(S, r.marker ? 'ask' : r.ok, { q: r.label, app: 'API', r: r.result }); await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result }); continue;
         }
         const meta = mcpMap.get(tc.function?.name);
@@ -1620,7 +1637,7 @@ export async function runChat(env, J, send, st) {
             await send({ mcp: { server: meta.server, tool: meta.title || meta.name, ok } });
           }
         }
-        msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText });
+        await steps.end(S, askStop ? 'ask' : ok, { r: resText }); msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText });
       }
       await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run();
       lastKind = 't';
@@ -1673,8 +1690,8 @@ export async function runChat(env, J, send, st) {
       msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: '[ระบบ] คำตอบนี้ใช้ context ครบเพดานแล้ว ห้าม READ / GREP / LIST เพิ่ม ทำงานต่อหรือตอบจากข้อมูลที่มีตอนนี้เลย' }];
       continue;
     }
-    await send({ round: round + 2, of: maxRounds + 1, doing: doingOf(reqs) }); // บอกหน้าเว็บว่าเข้ารอบถัดไป (อ่านไฟล์แล้วคิดต่อ)
-    const result = await runTools(env, pid, reqs);
+    await send({ round: round + 2, of: maxRounds + 1, doing: doingOf(reqs) }); const S = await Promise.all(['READ', 'GREP', 'LIST'].filter(op => reqs.some(r => r.op === op)).map(op => begin({ READ: 'read', GREP: 'find', LIST: 'list' }[op], reqs.filter(r => r.op === op).map(r => r.arg).filter(Boolean).join(', ')))); // บอกหน้าเว็บว่าเข้ารอบถัดไป (อ่านไฟล์แล้วคิดต่อ)
+    const result = await runTools(env, pid, reqs); for (const s of S) await steps.end(s, true, { r: result });
     await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
     msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }]; imgs = []; aud = [];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
@@ -1686,8 +1703,8 @@ export async function runChat(env, J, send, st) {
   }
   const tok = usage && { in: usage.fresh + usage.read + usage.write, out: usage.out, cr: usage.read || 0 };
   let mid = null;
-  if ((out || think) && cid) mid = (await env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources,tin,tout,tcr,tcw,tctx) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id')
-    .bind(cid, 'assistant', out, model.id, Date.now(), think || null, sources.length ? JSON.stringify(sources.map(({ title, url }) => ({ title, url }))) : null, tok?.in ?? null, tok?.out ?? null, usage && !usage.flag ? usage.read : null, usage && !usage.flag ? usage.write : null, lastCtx || null).first())?.id ?? null;
+  if ((out || think) && cid) mid = (await env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources,tin,tout,tcr,tcw,tctx,work,work_log) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id')
+    .bind(cid, 'assistant', out, model.id, Date.now(), think.replace(/\u0001/g, '').trim() ? think : null, sources.length ? JSON.stringify(sources.map(({ title, url }) => ({ title, url }))) : null, tok?.in ?? null, tok?.out ?? null, usage && !usage.flag ? usage.read : null, usage && !usage.flag ? usage.write : null, lastCtx || null, steps.save(), steps.log()).first())?.id ?? null;
   if (planner && out && !st.gone && (/```/.test(out) || touched.size)) { // Smart Router: Opus ตรวจงานของตัวลงมือ
     await send({ round: round_ + 1, of: round_ + 1, doing: 'Opus กำลังตรวจงาน' });
     const rv = await sideCall(planner, [{ role: 'user', content: 'Task:\n' + String(lastText).slice(0, 8000) + '\n\nAnswer to review:\n' + out.replace(/\u2063/g, '').slice(-30000) }], SMART_REVIEW_SYS, 900, false);

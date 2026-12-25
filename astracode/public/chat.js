@@ -269,7 +269,7 @@ async function chatView(id) {
       <select id="effort" hidden>${EFFORTS.map(([v]) => `<option value="${v}" ${v === (localStorage.getItem('effort') || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="msgs" id="msgs"></div><aside class="k4-crail" id="crail" hidden></aside>
       <div class="compose"><button type="button" class="scroll-fab" id="sdown" hidden aria-label="เลื่อนลงล่างสุด">${ic('down')}</button><div id="notice">${notice(me.usage)}</div><div class="err" id="e"></div><div class="thumbs" id="thumbs"></div><div id="mwarn"></div><div id="est" class="est" hidden></div><div id="queue" class="cq" hidden></div>
-        <form id="f" class="cbox"><input type="file" id="file" multiple hidden><div id="k4await" class="k4-await" hidden>${ic('msg', 'sm')}Waiting for your answer</div>
+        <form id="f" class="cbox"><input type="file" id="file" multiple hidden><div id="k4await" class="k4-await" hidden>${ic('msg', 'sm')}${L4('รอคำตอบจากคุณ', 'Waiting for your answer')}</div>
           <textarea id="t" rows="1" placeholder="พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill" aria-label="Message"></textarea>
           <div class="crow"><button type="button" class="cb" id="plus" aria-label="แนบไฟล์และเครื่องมือ">${ic('plus')}</button>${('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? `<button type="button" class="cb" id="mic" aria-label="พิมพ์ด้วยเสียง">${ic('mic')}</button>` : ''}${(window.SpeechRecognition || window.webkitSpeechRecognition) ? `<button type="button" class="cb" id="k4wave" aria-label="Voice chat" title="Voice chat"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M9 6v12M13 9v6M17 4v16M21 10v4"/></svg></button>` : ''}
             <button type="button" class="cb pick" id="mdl" aria-haspopup="dialog"></button>
@@ -1484,14 +1484,14 @@ function msgHTML(m, i, isNew) {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ: ตอนส่ง (ในเครื่อง) หรือที่เซิร์ฟเวอร์เก็บไว้ (หลังโหลดใหม่)
     return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></span>`).join('')}</div>` : ''}</div>
-      ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">Remember</button>`}</div>` : ''}</div>`;
+      ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">${L4('จำไว้', 'Remember')}</button>`}</div>` : ''}</div>`;
   }
   const last = i === chat.msgs.length - 1;
   const { text: tTools, files: dlFiles, py: pyCodes, approves, arts } = parseTools(m.content);
   const { text: t0, prompt: imgP } = parseImg(hideAsks(tTools, m.streaming), m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
-  const fold = !m.streaming && !hasSegs(m) && typeof splitSummary === 'function' ? splitSummary(text) : null;
+  const W = wkOn(m), folded = t => { const f = !m.streaming && typeof splitSummary === 'function' ? splitSummary(t) : null; return f ? `${md(f.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(f.rest)}</details>` : md(t); };
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
-  return `<div class="msg ai ${isNew ? 'new' : ''}">${hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${hasSegs(m) ? segHTML(m, text) : fold ? `${md(fold.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(fold.rest)}</details>` : text ? md(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
+  return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? folded(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
     ${vidCards(m.content)}${ufCards(m.content)}${arts.map(artCard).join('')}${toolCards(m, i, dlFiles, pyCodes, approves)}${toolNew(m.content)}${bgChips(m.content)}${memNotes(m)}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
@@ -1499,7 +1499,17 @@ function msgHTML(m, i, isNew) {
 }
 // token ที่ใช้ตอบ + ลิมิตที่ใช้ไป (เฉพาะข้อความที่เพิ่งตอบ)
 const tokHTML = m => m.tin || m.tout ? `<span class="tok" title="Input ${num(m.tin)} · Output ${num(m.tout)} token">↑${kTok(m.tin || 0)} ↓${kTok(m.tout || 0)}${m.pct != null ? ` · ลิมิต +${m.pct < 0.1 ? '<0.1' : m.pct.toFixed(1)}%` : ''}</span>` : '';
-const sourcesHTML = m => m.sources?.length ? `<details class="srcbox"><summary>${ic('globe', 'sm')}<span>ค้นเว็บ · ${m.sources.length} แหล่งที่มา</span><span class="src-fav">${[...new Set(m.sources.map(x => { try { return new URL(x.url).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 4).map(h => `<i>${esc(h.replace(/^www\./, '')[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${m.sources.map((x, k) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${k + 1}</b>${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div></details>` : '';
+// แหล่งที่มา: เว็บที่คำตอบอ้างถึงจริงมาก่อน (มีลิงก์ ชื่อเว็บ หรือเลข [n] ในคำตอบ) ที่เหลือคืออ่านแล้วไม่ได้ใช้
+const srcHost = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+function sourcesUsed(m) {
+  const t = String(m.content || ''), nums = new Set([...t.replace(/```[\s\S]*?```/g, '').matchAll(/\[(\d{1,2})\](?!\()/g)].map(x => +x[1]));
+  return m.sources.map((x, k) => ({ ...x, k, host: srcHost(x.url) })).filter(x => x.host).map(x => ({ ...x, used: nums.has(x.k + 1) || t.includes(x.url.replace(/\/$/, '')) || new RegExp(`(?:^|[^a-z0-9.-])(?:www\\.)?${x.host.replace(/\./g, '\\.')}(?![a-z0-9-]|\\.[a-z0-9])`, 'i').test(t) }));
+}
+const sourcesHTML = m => {
+  if (!m.sources?.length || m.streaming) return ''; const all = sourcesUsed(m), used = all.filter(x => x.used), rest = all.filter(x => !x.used), top = used.length ? used : rest; if (!all.length) return '';
+  const row = x => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${x.k + 1}</b>${esc(x.title || x.host)}</a>`, note = (th, en) => `<p class="src-n">${L4(th, en)}</p>`;
+  return `<details class="srcbox" data-notr><summary>${ic('globe', 'sm')}<span>${used.length ? L4(`อ้างอิง ${used.length} หน้า`, `${used.length} ${used.length === 1 ? 'source' : 'sources'} used`) : L4(`เปิดดู ${all.length} หน้า`, `${all.length} pages read`)}</span><span class="src-fav">${[...new Set(top.map(x => x.host))].slice(0, 4).map(h => `<i>${esc(h[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${top.map(row).join('')}</div>${used.length && rest.length ? note(`อ่านแล้วแต่ไม่ได้ใช้ในคำตอบ ${rest.length} หน้า`, `${rest.length} more read, not used in the answer`) + `<div class="srcs">${rest.map(row).join('')}</div>` : ''}</details>`;
+};
 function renderAll() {
   { const w = $('#k4await'), lm = chat.msgs.at(-1); if (w) w.hidden = !(lm && lm.role !== 'user' && !lm.streaming && !chat.busy && /```ask[ \t]*\n/.test(lm.content || '')); }
   queueMicrotask(sbDraw);
@@ -1590,9 +1600,9 @@ function chatWorkTick() {
   const last = chat.msgs.at(-1), len = last ? String(last.content || '').length + String(last.thinking || '').length : 0;
   if (len !== CHWORK.len) { CHWORK.len = len; CHWORK.at = now; }
   const sec = Math.floor((now - CHWORK.since) / 1000), quiet = now - CHWORK.at > 2500;
-  const what = last?.mcps?.length && quiet ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด';
-  workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' ? 'think' : 'work');
-  el.classList.toggle('lit', UI1 && !!last?.thinking && !last.content); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
+  const W = last && wkOn(last), step = W ? wkNow(last) : '', what = step || (W && !last.content ? L4('กำลังอ่านคำถาม', 'Reading your question') : last?.mcps?.length && quiet && !W ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด');
+  workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' || last?.work?.at?.(-1)?.k === 'think' && step ? 'think' : 'work');
+  el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
 function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
@@ -1728,7 +1738,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let shown = 0;
   const tick = () => {
     raf = 0; const full = ai.content || '';
-    if (calm || hasSegs(ai) || chat.msgs.at(-1) !== ai) { shown = full.length; return updateLast(); }
+    if (calm || hasSegs(ai) && !wkOf(ai) || chat.msgs.at(-1) !== ai) { shown = full.length; return updateLast(); }
     shown = Math.min(full.length, shown + Math.max(3, Math.ceil((full.length - shown) / 6)));
     const box = $('#msgs'), stick = nearBottom(box);
     paintStreaming(box.lastElementChild, shown < full.length ? { ...ai, content: full.slice(0, shown) } : ai);
@@ -1744,7 +1754,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
       if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
-      if (d.t || d.th || d.cut) { ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
       if (d.forgot) (ai.forgot ||= []).push(d.forgot); // เรื่องที่ AI เพิ่งลืม: มีให้กดเอากลับเฉพาะหน้าที่เปิดอยู่
       if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)

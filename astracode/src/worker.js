@@ -492,7 +492,7 @@ export async function route(req, env, ctx, url, path, M) {
         if (!c) return err('ไม่พบแชต', 404);
         const upto = +(await req.json().catch(() => ({}))).message_id || 1e15;
         const n = await env.DB.prepare('INSERT INTO chats (user_id,title,created_at,project_id,folder_id) VALUES (?,?,?,?,?) RETURNING id').bind(u.id, ('↳ ' + c.title).slice(0, 60), Date.now(), c.project_id, c.folder_id).first();
-        await env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources,tin,tout) SELECT ?1,role,content,model_id,created_at,thinking,sources,tin,tout FROM messages WHERE chat_id=?2 AND id<=?3 ORDER BY id').bind(n.id, r[1], upto).run();
+        await env.DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at,thinking,sources,tin,tout,work) SELECT ?1,role,content,model_id,created_at,thinking,sources,tin,tout,work FROM messages WHERE chat_id=?2 AND id<=?3 ORDER BY id').bind(n.id, r[1], upto).run();
         return json({ id: n.id });
       }
       if ((r = path.match(/^\/api\/chats\/(\d+)\/compact$/)) && M === 'POST') { // ผู้ใช้กดย่อแชต: สรุปข้อความเก่าเหลือ 2 ข้อความล่าสุด (ลด context)
@@ -526,6 +526,10 @@ export async function route(req, env, ctx, url, path, M) {
         const ok = await env.DB.prepare('UPDATE messages SET applied=? WHERE id=? AND role=\'assistant\' AND chat_id IN (SELECT id FROM chats WHERE user_id=?)').bind(paths ? JSON.stringify(paths) : null, +r[1], u.id).run();
         return ok.meta.changes ? json({ ok: true }) : err('ไม่พบข้อความ', 404);
       }
+      if ((r = path.match(/^\/api\/messages\/(\d+)\/steps$/)) && M === 'GET') { // รายละเอียดของขั้นตอนที่ AI ทำในคำตอบนี้ (คำสั่งและผล) · เจ้าของแชตเท่านั้น
+        const row = await env.DB.prepare('SELECT m.work_log FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.id=? AND c.user_id=? AND c.deleted_at IS NULL').bind(+r[1], u.id).first();
+        return row ? new Response(row.work_log || '{}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } }) : err('ไม่พบข้อความ', 404);
+      }
       if ((r = path.match(/^\/api\/messages\/(\d+)\/star$/)) && M === 'POST') {
         const b = await req.json().catch(() => ({})), ok = await env.DB.prepare('UPDATE messages SET starred=? WHERE id=? AND chat_id IN (SELECT id FROM chats WHERE user_id=?)').bind(b.on ? 1 : 0, +r[1], u.id).run();
         return ok.meta.changes ? json({ ok: true }) : err('ไม่พบข้อความ', 404);
@@ -556,7 +560,7 @@ export async function route(req, env, ctx, url, path, M) {
           return json({ ok: true });
         }
         await ensureFb(env);
-        return json((await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.tcr,m.tctx,m.starred,m.applied,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?2) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?1 ORDER BY m.id').bind(r[1], u.id).all()).results);
+        return json((await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.work,m.tin,m.tout,m.tcr,m.tctx,m.starred,m.applied,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?2) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?1 ORDER BY m.id').bind(r[1], u.id).all()).results);
       }
       if ((r = path.match(/^\/api\/shared\/([0-9a-f]{16})\/([0-3])$/)) && env.SLIPS) { // ไฟล์ที่แชร์มาจากแอปอื่น: ส่งครั้งเดียวแล้วลบ
         const k = `share/${r[1]}/${r[2]}`, o = await env.SLIPS.get(k); if (!o) return err('ไฟล์หมดอายุแล้ว', 404);

@@ -144,6 +144,8 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at INTEGER NOT NULL,
   thinking TEXT                             -- เหตุผลที่ AI คิดก่อนตอบ
   , sources TEXT                            -- แหล่งข้อมูลจากการค้นเว็บ (JSON)
+  , work TEXT                               -- ขั้นตอนที่ AI ทำระหว่างตอบ (JSON, src/steps.js)
+  , work_log TEXT                           -- รายละเอียดของแต่ละขั้น: คำสั่งและผล (JSON, เปิดดูทีละคำตอบ)
   , tin INTEGER, tout INTEGER               -- token ที่ใช้ตอบข้อความนี้
   , starred INTEGER                         -- บุ๊กมาร์ก
   , tcr INTEGER, tcw INTEGER                -- token ขาเข้าที่อ่านจาก cache / เขียนลง cache (รวมอยู่ใน tin)
