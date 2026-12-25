@@ -473,7 +473,7 @@ const ADMIN = {
 
   async search(box, reload) { // ค้นเว็บของเราเอง: คลัง ตัวเก็บ ลองค้น และเว็บในรายชื่อ (src/searchadmin.js)
     const d = await api('/admin/search'), s = d.stats || {}, n = v => Math.round(v || 0).toLocaleString(), sec = v => (v / 1000).toFixed(1), pct = d.d7.n ? Math.round(d.d7.ok / d.d7.n * 100) : null, days = s.days || [], admin = me.role === 'admin';
-    const KIND = { th: 'เว็บไทย', news: 'ข่าว', gov: 'ราชการ', code: 'เขียนโค้ด' }, ST = { '': ['เก็บอยู่', 'ok'], blocked: ['ปิดประตูใส่บอต', 'muted'], asked: ['ขอไม่ให้ AI ค้น', 'muted'], off: ['คุณปิดไว้', 'warn'], junk: ['เว็บขยะ', 'muted'], dead: ['เปิดไม่ติด', 'muted'] };
+    const KIND = { th: 'เว็บไทย', news: 'ข่าว', gov: 'ราชการ', code: 'เขียนโค้ด' }, ST = { '': ['เก็บอยู่', 'ok'], blocked: ['ปิดประตูใส่บอต', 'muted'], asked: ['ขอไม่ให้ AI ค้น', 'muted'], off: ['คุณปิดไว้', 'warn'], junk: ['เว็บขยะ', 'muted'], dead: ['เปิดไม่ติด', 'muted'], moved: ['ย้ายไปที่อยู่ใหม่', 'muted'] };
     box.innerHTML = `${s.error ? `<p class="err">อ่านคลังไม่ได้: ${esc(s.error)}</p>` : ''}${d.on ? '' : '<p class="err">ตอนนี้ปิดการค้นเว็บอยู่ เปิดได้ที่ ตั้งค่า › ฟีเจอร์ AI</p>'}
       <div class="kpis">
         <div class="kpi"><div class="muted">หน้าในคลัง</div><div class="stat">${n(s.docs)}</div><div class="kd muted">จาก ${n(s.withdocs)} เว็บ · รอเก็บ ${n(s.queue)} หน้า</div></div>

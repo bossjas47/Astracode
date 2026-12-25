@@ -113,8 +113,22 @@ export function htmlText(html) {
   return out.map(x => (typeof x === 'string' ? x : x.menu.length > 3 && x.menu.filter(y => /\d/.test(y)).length < x.menu.length / 2 ? '' : x.menu.join('\n'))).filter(Boolean).join('\n').trim(); // ลิงก์ล้วนติดกันเกิน 3 แถว = เมนู ตัดทิ้ง เว้นแต่ครึ่งหนึ่งมีตัวเลข (ตารางวันหยุด รายการราคา)
 }
 const siteTail = (t, site) => { const parts = t.split(/\s+[|–—\-·:•]\s+/); if (parts.length > 1) { const last = parts.at(-1).toLowerCase(), s = String(site || '').toLowerCase(); if (parts[0].length >= 8 && (last.length <= 24 || (s && (last.includes(s) || s.includes(last))))) return t.slice(0, t.length - parts.at(-1).length).replace(/\s+[|–—\-·:•]\s*$/, '').trim(); } return t; };
+// ถอดก้อน <script>/<style> ที่ยาวเกิน 20,000 ตัวอักษรออกก่อน (laravel.com ใส่ข้อมูลทั้งหน้าไว้ 1.2 MB หน้าเนื้อหาจริง) · ก้อนที่ไม่มีตัวปิด = อ่านหน้ามาไม่ครบ ตัดทิ้งถึงท้าย ไม่งั้นโค้ดกลายเป็นเนื้อหา
+export function noBulk(s, big = 20000) {
+  let out = '', i = 0, m; const r = /<(script|style)\b[^>]*>/gi;
+  while ((m = r.exec(s))) {
+    const from = m.index + m[0].length; let end = s.indexOf('</' + m[1], from); if (end < 0) { const c = new RegExp('</' + m[1], 'gi'); c.lastIndex = from; end = c.exec(s)?.index ?? -1; }
+    const j = end < 0 ? s.length : s.indexOf('>', end) + 1 || s.length; if (end < 0 || j - m.index > big) { out += s.slice(i, m.index) + ' '; i = j; } r.lastIndex = j;
+  }
+  return out + s.slice(i);
+}
+// หน้าแรกที่มีไว้ส่งต่ออย่างเดียว: <meta http-equiv="refresh" content="0;url=/en/"> หรือ <script>location='/th/index/'</script> (ไปรษณีย์ไทย)
+export const jumpOf = (html, url) => {
+  const s = String(html).slice(0, 20000), m = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh\b[^>]*>/i.exec(s)?.[0] || '', js = !m && s.length < 3000 ? /<script\b[^>]*>([^]*?)<\/script>/i.exec(s)?.[1] || '' : '';
+  const u = /url\s*=\s*['"]?([^"'>\s]+)/i.exec(m)?.[1] || (/\blocation\b/.test(js) ? /['"]((?:https?:\/)?\/[^'"\s<>]+)['"]/.exec(js)?.[1] : ''); return u ? cleanUrl(unent(u), url) || '' : '';
+};
 export function pageFacts(raw, url = '') {
-  const html = String(raw || '').slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
+  const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
   const robots = (attr(head, 'robots') + ',' + attr(head, BOT_NAME)).toLowerCase(), base = url || 'https://x.invalid/';
   const ld = k => parseDate(new RegExp(`"${k}"\\s*:\\s*"([^"]{8,40})"`).exec(html)?.[1]);

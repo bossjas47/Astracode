@@ -1,8 +1,8 @@
 // ---------- ตัวค้นเว็บของเราเอง: ตัวเก็บหน้าเว็บ (KyberBot) ----------
 // มารยาท: บอกชื่อจริงพร้อมลิงก์อธิบาย · ทำตาม robots.txt, Crawl-delay, noindex และ Content-Signal · เว็บละไม่เกิน 1 คำขอต่อวินาที
 // เว็บที่ปิดประตูใส่บอต (403, หน้าตรวจคน) = เลิกเก็บเว็บนั้น ไม่หาทางอ้อม · เปิดหน้าไหนไม่ได้ไม่ยิงซ้ำ
-import { BOT_UA, bareHost, cleanUrl, hash53, hostOf, indexText, isThai, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
-import { dayTag, siteTag } from './searchindex.js';
+import { BOT_UA, bareHost, jumpOf, cleanUrl, hash53, hostOf, indexText, isThai, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
+import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
 const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -40,6 +40,30 @@ export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/
 
 // ---------- หน้าไหนเข้าคลังได้ ----------
 const LANGS = new Set('ar az be bg bn bs ca cs cy da de el es et eu fa fi fr ga gl gu he hi hr hu hy id is it ja ka kk km kn ko ky lo lt lv mk ml mn mr ms my ne nl no pa pl pt ro ru si sk sl sq sr sv sw ta te tl tr uk ur uz vi zh pt-br zh-cn zh-tw zh-hans zh-hant es-419'.split(' '));
+// ชื่อไฟล์ sitemap ที่บอกว่าเป็นภาษาอื่น: dotnet_ar-sa_1.xml (learn.microsoft.com มี 5,500 ไฟล์ ส่วนใหญ่เป็นภาษาอื่น)
+const mapLang = u => { for (const m of new URL(u).pathname.toLowerCase().matchAll(/(?:^|[^a-z])([a-z]{2})[-_](?:[a-z]{2}|hans|hant)(?=[^a-z]|$)/g)) if (LANGS.has(m[1])) return true; return false; };
+// กฎ "เก็บเฉพาะส่วนนี้" → ที่อยู่เริ่มต้น: ^/(docs|book/en) → /docs, /book/en · ส่วนที่ไม่ใช่ตัวอักษรตรง ๆ ตัดกลับไปถึง / ก่อนหน้า
+export function startPaths(only, max = 12) {
+  const s = String(only || ''); let i = 0;
+  const any = () => { const l = seq(); while (s[i] === '|') { i++; l.push(...seq()); } return l; };
+  const seq = () => {
+    let outs = [['', 0]];
+    while (i < s.length && s[i] !== '|' && s[i] !== ')') {
+      const c = s[i++]; let alt = null; if (c === '^' || c === '$') continue;
+      if (c === '(') {
+        if (s[i] === '?' && s[i + 1] !== ':') { let d = 1; while (i < s.length && d) { const x = s[i++]; if (x === '\\') i++; else if (x === '(') d++; else if (x === ')') d--; } } // (?!…) บอกไม่ได้ว่าเริ่มที่ไหน
+        else { if (s[i] === '?') i += 2; alt = any(); i++; }
+      } else if (c === '\\') { const n = s[i++]; if (!/[a-z]/i.test(n)) alt = [[n, 0]]; }
+      else if (c === '[') { while (i < s.length && s[i] !== ']') i++; i++; }
+      else if (c !== '.') alt = [[c, 0]];
+      const q = /[?*+]/.test(s[i] || '') ? s[i++] : ''; if (!alt) { outs = outs.map(o => [o[0], 1]); continue; }
+      if (q === '?' || q === '*') alt = [...alt, ['', 0]];
+      outs = outs.flatMap(o => (o[1] ? [o] : alt.map(a => [o[0] + a[0], a[1]]))).slice(0, 60);
+    }
+    return outs;
+  };
+  const got = new Set(any().map(([p, cut]) => (cut ? p.slice(0, p.lastIndexOf('/') + 1) : p))); return [...got].filter(p => p.length > 1 && p[0] === '/' && !(p.endsWith('/') && got.has(p.slice(0, -1)))).slice(0, max);
+}
 export const otherLang = u => { try { const x = new URL(u), seg = x.pathname.toLowerCase().split('/').slice(1, 4), l = s => LANGS.has(s) || (/^[a-z]{2}[-_][a-z]{2,4}$/.test(s) && LANGS.has(s.slice(0, 2))); return l(seg[0] || '') || l(seg[1] || '') || l((x.searchParams.get('hl') || x.searchParams.get('lang') || x.searchParams.get('locale') || '').toLowerCase()) || l(x.hostname.split('.')[0]) && x.hostname.split('.').length > 2 && !/\.th$/.test(x.hostname); } catch { return true; } };
 const JUNK = /บาคาร่า|บาคารา|สล็อต|สลอต|คาสิโน|แทงบอล|พนันออนไลน์|เว็บพนัน|เว็บตรง|เครดิตฟรี|ฝากถอน|หวยออนไลน์|แทงหวย|เว็บหวย|ยิงปลา|ไพ่ป๊อก|เสือมังกร|หนังโป๊|คลิปโป๊|หนังเอ็กซ์|หนัง ?18\+|คลิปหลุด|รับงาน.{0,12}(?:สาว|เอ็น)|ไซด์ไลน์|\b(?:ufa(?:bet|\d+)|pg ?slot|slotxo|sbobet|baccarat|sa ?gaming|sexy ?gaming|casino|joker ?\d{3}|xxx|porn|jav|hentai|onlyfans leak|escort)\b/i;
 export const junk = (...s) => JUNK.test(s.join(' '));
@@ -88,7 +112,9 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   if (!js.home) {
     const r = await step(origin + '/'); if (shut(r)) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'home ' + r.status, due: now() + 30 * DAY });
     if (r.status === 0 || r.status === 429 || r.status >= 500) { const f = job.fail + 1; return end({ fail: f, st: f >= 6 ? 'dead' : '', why: 'home ' + (r.err || r.status), due: now() + Math.min(3 * DAY, HOUR * 2 ** f) }); }
-    js.home = now();
+    js.home = now(); if (r.status === 200 && !mine(r.url)) S.away = r.url;
+    const to = jumpOf(r.text, r.url), from = [...(js.only ? startPaths(js.only).map(p => cleanUrl(p, origin)) : []), to].filter(u => u && mine(u) && pageLike(u) && robotsAllow(js.r, new URL(u).pathname)); // หน้าแรกของคู่มือมักเป็นแค่หน้าส่งต่อ: เริ่มจากส่วนที่ต้องการเลย
+    if (to && !mine(to)) S.away = to; if (from.length) await plan(job.id, from.map(u => [pageId(u), u, 0, 1]));
     if (r.status === 200 && r.text) {
       const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY });
       if (job.kind !== 'code' && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
@@ -118,7 +144,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status !== 200 || !r.text) { m[4] = (m[4] || 0) + 1; m[5] = now() + 2 * HOUR * m[4]; if (m[4] >= 5 || r.status === 404 || r.status === 410) js.maps = js.maps.filter(x => x !== m); continue; }
     m[4] = 0;
     const s = parseSitemap(r.text); log('maps');
-    if (s.maps.length) { m[2] = now(); m[3] = 0; js.maps = mergeMaps(js.maps, s.maps.map(x => [cleanUrl(x.url, origin), x.at]).filter(x => x[0] && mapLike(x[0]) && !otherLang(x[0])), js.only); continue; }
+    if (s.maps.length) { m[2] = now(); m[3] = 0; js.maps = mergeMaps(js.maps, s.maps.map(x => [cleanUrl(x.url, origin), x.at]).filter(x => x[0] && mapLike(x[0]) && !otherLang(x[0]) && !mapLang(x[0])), js.only); continue; }
     if (!s.urls.length) { m[2] = now(); if (!/<urlset/i.test(r.text)) js.maps = js.maps.filter(x => x !== m); continue; }
     js.sm = 1; const rows = want(s.urls, origin), from = m[3] || 0, part = rows.slice(from, from + 4000);
     if (!part.length) { m[2] = now(); m[3] = 0; continue; }
@@ -127,18 +153,23 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (from + part.length < rows.length) m[3] = from + part.length; else { m[2] = now(); m[3] = 0; }
   }
   if (urls.length < 20 && now() + 2 * delay < until) urls = (await out.more(job.id)) || urls;
-  // 5) เก็บหน้าในคิว
+  // 5) คิวว่าง: กลับไปอ่านหน้าที่อ่านไว้นานที่สุดซ้ำ ให้คำในคลังตรงกับหน้าปัจจุบันและได้ลิงก์ใหม่ (ข่าวเก่าไม่ต้อง)
+  const age = kind === 'code' ? 25 * DAY : kind === 'news' ? 0 : 60 * DAY; let again = false;
+  if (age && job.n > 0 && urls.length < 10 && now() + 5 * delay < until) { const old = (await out.stale?.(job.id, now() - age)) || []; again = old.length >= 45; urls = [...urls, ...old.filter(x => !urls.some(y => y.uid === x.uid))].slice(0, 45); }
+  // 6) เก็บหน้าในคิว
   let read = 0, spam = 0; const linkMode = (!js.sm || kind === 'code') && !(js.feed?.length > 0 && kind === 'news'), told = new Set(); // เว็บคู่มือโค้ด: sitemap มักไม่ครบ (docs.python.org, laravel.com) ตามลิงก์ในหน้าด้วย
   for (const x of urls) {
     if (now() + delay > until || S.bad >= 4) break;
     if (!allow(x.url)) { out.drop.push([job.id, x.p, x.uid, 30]); continue; }
-    const r = await step(x.url); read++;
+    let r = await step(x.url); read++;
     if (r.status === 429 || r.status === 503) { S.slow = Math.min(DAY, Math.max(HOUR, r.wait * 1000)); break; }
     if (shut(r)) { S.bad++; S.deny = (S.deny || 0) + 1; out.drop.push([job.id, x.p, x.uid, 14]); continue; }
     if (r.status === 0 || r.status >= 500) { S.bad++; out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; }
     if (r.status !== 200 || !/html/i.test(r.type) || !r.text) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
-    if (!mine(r.url)) { out.drop.push([job.id, x.p, x.uid, 60]); continue; }
-    S.ok++; S.bad = 0; const d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name });
+    if (!mine(r.url)) { S.away = r.url; out.drop.push([job.id, x.p, x.uid, 60]); continue; }
+    S.ok++; S.bad = 0; let d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name });
+    if (r.big && d.no === 'thin' && now() + delay < until) { const free = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(free); if (r.status !== 200) continue; d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name }); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
+    const hop = r.text.length < 6000 ? jumpOf(r.text, r.url) : ''; if (hop && !mine(hop)) S.away = hop; else if (hop && allow(hop)) S.added = (S.added || 0) + ((await plan(job.id, [[pageId(hop), hop, x.at, 1]]))?.added || 0); // หน้าส่งต่อ
     if (linkMode && (job.n || 0) < job.cap) { const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 5 })), origin).filter(x => !told.has(x[0])).slice(0, 150); for (const x of rows) told.add(x[0]); if (rows.length) S.added = (S.added || 0) + ((await plan(job.id, rows))?.added || 0); } // เมนูซ้ำทุกหน้า: ส่งเฉพาะลิงก์ที่ยังไม่เคยบอกคลังในรอบนี้
     if (d.no) { out.drop.push([job.id, x.p, x.uid, d.no === 'thin' ? 30 : 90]); log(d.no); if (d.no === 'junk') spam++; continue; }
     if (d.uid !== x.uid) out.drop.push([job.id, x.p, x.uid, 90]); // หน้าซ้ำที่ชี้ไปหน้าหลัก
@@ -148,16 +179,19 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   if (spam >= 6 && spam > S.ok * .4) return end({ st: 'junk', why: 'pages', due: now() + 90 * DAY });
   if (S.slow) return end({ fail: job.fail + 1, why: 'slow down', due: now() + S.slow });
   if (S.bad >= 4) return end({ fail: job.fail + 1, st: job.fail >= 6 ? 'dead' : '', why: 'pages fail', due: now() + Math.min(3 * DAY, HOUR * 2 ** job.fail) });
-  const more = urls.length > read || S.added || nextMap(js, kind, now());
+  const more = urls.length > read || S.added || again || nextMap(js, kind, now());
+  if (S.away && !S.ok && !S.added && urls.length <= read && (job.n || 0) < 3) { await out.moved?.(job, S.away); return end({ st: 'moved', why: hostOf(S.away), due: now() + 45 * DAY }); } // ทุกทางพาไปเว็บอื่น: เว็บนี้ย้ายบ้านแล้ว
   end({ due: now() + (more && (job.n || 0) < job.cap ? 90e3 : js.feed?.length ? (kind === 'news' ? 20 * 6e4 : 12 * HOUR) : DAY) });
 }
 const THAI_PART = '^/(?:[a-z]{2,3}/)?(?:th|th-th|th_th|thai)(?:[/.]|$)|[-_/]th(?:\\.html?)?/?$';
 const mapLike = u => !/(image|video|product[_-]?tag|post_tag|category|author|tag)s?[-_\d]*(?:sitemap)?[-_\d]*\.xml|sitemap[-_](?:tag|image|video|author|categor)/i.test(u);
 export const prio = (at, now, url) => (at ? (at > now - 2 * DAY ? 0 : at > now - 30 * DAY ? 1 : at > now - 365 * DAY ? 2 : at > now - 3 * 365 * DAY ? 4 : 6) : 3) + (/\?/.test(url) ? 1 : 0);
 // maps = [[ที่อยู่, วันที่แก้, อ่านจบเมื่อ, อ่านถึงแถว, พลาดกี่ครั้ง, ลองใหม่ได้เมื่อ]] · ใหม่สุดก่อน เก็บไม่เกิน 150 ไฟล์ต่อเว็บ
-export function mergeMaps(old = [], add = [], only = '') { // only = เว็บนอกที่เก็บเฉพาะภาษาไทย: ไฟล์ของภาษาไทยมาก่อน
+const PLAINMAP = new Set('docs doc blog latest stable current manual guide guides learn com www the and page html'.split(' '));
+export function mergeMaps(old = [], add = [], only = '') { // only = เก็บเฉพาะบางส่วนของเว็บ: ไฟล์ที่ชื่อตรงกับส่วนนั้น (หรือภาษาไทยของเว็บนอก) มาก่อน
+  const thai = /(^|[^a-z])(th|thai)([^a-z]|$)/.test(only), ws = only && only !== THAI_PART ? (String(only).toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => !PLAINMAP.has(w)) : [];
   const m = new Map((old || []).map(x => [x[0], x])); for (const [u, at] of add) { const o = m.get(u); if (!o) m.set(u, [u, at || 0, 0, 0, 0]); else if (at > (o[1] || 0)) o[1] = at; }
-  const th = u => (only && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/i.test(new URL(u).pathname) ? 1 : 0);
+  const th = u => { const p = only ? new URL(u).pathname.toLowerCase() : ''; return only && ((thai && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/.test(p)) || ws.some(w => p.includes(w))) ? 1 : 0; };
   return [...m.values()].sort((a, b) => th(b[0]) - th(a[0]) || (b[1] || 0) - (a[1] || 0)).slice(0, 150);
 }
 export const nextMap = (js, kind, now) => (js.maps || []).find(m => !(m[5] > now) && (m[3] > 0 || !m[2] || (m[1] > m[2]) || now - m[2] > (/news/i.test(m[0]) ? HOUR : kind === 'news' ? 6 * HOUR : 5 * DAY)));
@@ -168,6 +202,11 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
   if (seed && got.seed !== SEED_VER) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); if (got.hosts.length < n) { const more = await call('lease', { n: n - got.hosts.length, hold: ms + 60000 }); got = { ...more, hosts: [...got.hosts, ...more.hosts] }; } } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
   const out = { docs: [], drop: [], done: [], log: {} }; let docs = 0; const plan = (h, urls) => call('plan', { h, urls }); let busy = Promise.resolve();
   out.prune = (h, rules) => call('prune', { h, rules });
+  out.stale = async (h, before) => (await call('stale', { h, before }))?.urls;
+  out.moved = async (job, url) => { // เว็บสำคัญที่ย้ายบ้าน: เพิ่มบ้านใหม่เข้ารายชื่อ (ถ้ายังไม่มี) เก็บเฉพาะส่วนที่ถูกส่งไป
+    const to = new URL(url), seg = to.pathname.split('/').filter(Boolean)[0] || ''; if (((job.w || 0) < .6 && domainOf(to.hostname) !== domainOf(job.name)) || /^(login|accounts?|auth|sso|id)\./.test(to.hostname) || otherLang(url)) return; // เว็บเล็กตามไปเฉพาะเมื่อเป็นเจ้าของเดียวกัน
+    await call('seed', { soft: true, hosts: [{ name: to.hostname, kind: job.kind, w: job.w, cap: job.cap, js: /^(docs?|documentation|manual|guides?|learn|reference|help|support|developers?|api|blog|wiki|kb)$/i.test(seg) ? { only: `^/${seg}($|/)` } : job.js?.only && !seg ? { only: job.js.only } : {} }] });
+  };
   out.more = async h => (await call('next', { h }))?.urls; // หน้าที่เพิ่งเข้าคิวในรอบนี้ เก็บต่อได้เลย
   out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p); }).catch(e => console.log('search save', e.message)));
   const list = got.hosts.slice();
