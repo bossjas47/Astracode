@@ -229,8 +229,9 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
 // settings.search_bots = จำนวนตัวเก็บที่ทำงานพร้อมกัน (ค่าเริ่มต้น 1 · 0 = หยุดเก็บ · ใช้ 3-4 ตอนเร่งเติมคลัง เพราะคิดเงินตามเวลาที่เปิด)
 export async function crawlCron(env) {
   const ns = env.SEARCHIDX; if (!ns) return null;
+  const facts = import('./searchlive.js').then(L => L.keepFacts(env)).catch(e => console.log('search facts', e.message)); // ราคาทอง น้ำมัน หวย ฯลฯ อ่านเตรียมไว้
   const v = (await env.DB.prepare("SELECT value FROM settings WHERE key='search_bots'").first().catch(() => null))?.value, n = Math.min(6, Math.max(0, Math.floor(v == null || v === '' ? 1 : +v) || 0));
   const got = await Promise.allSettled(Array.from({ length: n }, (_, i) => ns.get(ns.idFromName('bot' + (i + 1)), { locationHint: 'apac' }).fetch('https://index/crawl', { method: 'POST', body: '{}' }).then(r => r.json())));
   for (const g of got) if (g.status === 'rejected') console.log('search crawl', String(g.reason?.message || g.reason).slice(0, 200));
-  return got.map(g => g.value || null);
+  await facts; return got.map(g => g.value || null);
 }

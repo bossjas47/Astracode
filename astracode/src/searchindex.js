@@ -40,7 +40,7 @@ export class SearchIndex {
     // ตัวเก็บหน้าเว็บรันใน object ชื่อ bot1, bot2, … (คนละตัวกับคลังที่ชื่อ main) อยู่ใกล้เว็บไทยและยิงพร้อมกันได้หลายตัว
     if (path === 'crawl') { const { crawlTick } = await import('./searchbot.js'); return Response.json(await crawlTick(this.env, await req.json()) || {}); }
     this.init();
-    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stale: this.stale, limit: this.limit, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone, prune: this.prune }[path];
+    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stale: this.stale, limit: this.limit, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone, prune: this.prune, facts: this.facts, fact: this.fact }[path];
     if (!f) return new Response('no', { status: 404 });
     try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 200)); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
   }
@@ -51,6 +51,10 @@ export class SearchIndex {
   max() { return +this.kv('max') || MAX; }
   full(n = 1e9) { return this.q.databaseSize > FULL || this.total() >= this.max() * (n < 200 ? 1.15 : 1); } // n = หน้าของเว็บนั้น: เว็บที่ยังมีน้อยเข้าได้อีก 15% เว็บที่เพิ่มทีหลังจึงไม่ถูกกันออก
   limit({ max }) { this.put('max', Math.min(3e6, Math.max(1, Math.floor(+max) || MAX))); return { max: this.max() }; }
+
+  // ---------- ค่าล่าสุดของแหล่งข้อมูลสด (ทอง น้ำมัน หวย …) ที่งานทุกนาทีอ่านเตรียมไว้: ดู FIXED ใน searchlive.js ----------
+  facts({ ids = [], light = false }) { const out = {}; for (const id of ids.slice(0, 20)) { const x = JSON.parse(this.kv('fact:' + id) || 'null'); if (x) out[id] = light ? { at: x.at, tried: x.tried } : x; } return out; }
+  fact({ id, v = null, at = Date.now() }) { const old = JSON.parse(this.kv('fact:' + id) || '{}'); this.put('fact:' + id, JSON.stringify(v ? { at, tried: at, v } : { ...old, tried: at })); return { ok: true }; }
 
   // ---------- รายชื่อเว็บ ----------
   // เพิ่มหรือปรับเว็บ (รายชื่อตั้งต้นมาจาก searchseeds.js) ไม่แตะสถานะและคิวของเว็บที่มีอยู่แล้ว
@@ -190,6 +194,6 @@ export class SearchIndex {
   stats({ now = Date.now() } = {}) {
     const c = this.one(`SELECT count(*) hosts, sum(n>0) withdocs, sum(n) docs, sum(st='' AND due<=${+now}) due FROM host`), days = [];
     for (let i = 0; i < 7; i++) { const v = this.kv('log' + dayTag(now - i * DAY)); if (v) days.push({ day: dayTag(now - i * DAY).slice(1), ...JSON.parse(v) }); }
-    return { ...c, max: this.max(), queue: this.one('SELECT count(*) n FROM q').n, bytes: this.q.databaseSize, by: this.all('SELECT kind, count(*) hosts, sum(n) docs FROM host GROUP BY kind'), st: this.all(`SELECT st, count(*) n FROM host WHERE st<>'' GROUP BY st ORDER BY n DESC`), days, seed: this.kv('seed') || '' };
+    return { ...c, max: this.max(), facts: Object.fromEntries(this.all("SELECT k,v FROM kv WHERE k>='fact:' AND k<'fact;'").map(x => [x.k.slice(5), JSON.parse(x.v).at || 0])), queue: this.one('SELECT count(*) n FROM q').n, bytes: this.q.databaseSize, by: this.all('SELECT kind, count(*) hosts, sum(n) docs FROM host GROUP BY kind'), st: this.all(`SELECT st, count(*) n FROM host WHERE st<>'' GROUP BY st ORDER BY n DESC`), days, seed: this.kv('seed') || '' };
   }
 }

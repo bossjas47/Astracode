@@ -58,7 +58,7 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
   const span = spanOf(Q);
   let why = ''; const make = async () => {
     const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt })), wait = draft ? 1600 : deep ? 4000 : 2400;
-    const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
+    const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
     const list = rank(ix?.hits || [], Q, idf, now), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
@@ -68,16 +68,16 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
       return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, on, open: !!p };
     });
     for (const f of live) {
-      if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: now, s: 2, rel: 1, live: true, open: true }); continue; }
+      if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: f.at || now, s: 2, rel: 1, live: true, open: true }); continue; }
       const x = passages(f.content, Q, { max: 1200, idf, title: f.title }), tr = m(words(f.title, 200)).rel, on = onOf(x, 0), k2 = .4 + .6 * on; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: (.5 * x.best + .14 * x.cov + .24 * tr) * k2 + .07, rel: Math.max(x.best, .8 * tr) * k2, on, open: true });
     }
     cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), fit = cand.filter(c => c.live || c.rel >= Math.max(.34, .45 * top)), good = (fit.length ? fit : cand.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : i < 3 ? 1900 : i < 6 ? 1100 : 700);
-    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(now)}) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
+    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(c.at)} ${new Date(c.at + 7 * 36e5).toISOString().slice(11, 16)} Thai time) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
     if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url, +(c.on ?? 1).toFixed(2)]) });
     if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout') };
     return { results, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
   };
-  return fresh ? make() : remember('q', `${draft ? 'd' : deep ? 'r' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span ? 180 : 1800), make);
+  return fresh ? make() : remember('q', `${draft ? 'd' : deep ? 'r' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span || v.results.some(r => r.content.startsWith('(live')) ? 180 : 1800), make);
 }
 const cutAt = (s, n) => { const t = String(s || '').trim(); if (t.length <= n) return t; const c = t.slice(0, n), i = Math.max(c.lastIndexOf('\n'), c.lastIndexOf(' ')); return c.slice(0, i > n * .7 ? i : n) + ' ...'; };
 
