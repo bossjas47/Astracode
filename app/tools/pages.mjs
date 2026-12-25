@@ -8,7 +8,6 @@ export async function pages({ note, out }) {
   const bad = [];
   const alive = () => adb('shell', 'echo ok').trim() === 'ok';
   const home = async () => { sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3); await tap('#menu'); await tap('#nav-me'); await see('#topup', 20e3); };
-  if (process.env.SOFTWEB) { sh(`am start -a android.intent.action.VIEW -d 'dev.hypatir.kyber://lab?softweb=1' ${PKG}`); await sleep(3000); }
   await home();
   for (const [title, path] of [['topup', '/plans'], ['plan', '/plans'], ['my-tools', '/chat'], ...ROWS]) {
     const id = /^[a-z-]+$/.test(title) ? '#' + title : title, from = Date.now();

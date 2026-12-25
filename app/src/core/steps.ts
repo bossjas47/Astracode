@@ -46,6 +46,7 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   plan: { icon: 'bulb', doing: ['กำลังวางแผน', 'Planning'], done: ['วางแผน', 'Planned'] },
   ask: { icon: 'users', doing: ['กำลังถามหลายโมเดลพร้อมกัน', 'Asking several models'], done: ['ถามหลายโมเดลพร้อมกัน', 'Asked several models'] },
   swap: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'The model failed, changed to'] },
+  pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };
 /** ชื่อช่องของคำสั่งที่ AI ส่ง */
 export const FIELDS: Record<string, L2> = {
@@ -143,7 +144,7 @@ export function summary(list: Step[], lang: Lang): string {
     const w = KINDS[k] ?? APP;
     if (k === 'think') return lang === 'th' ? 'คิด' : 'Thought';
     if (l.length > 1 && w.many) return pick(w.many, lang).replace('#', String(l.length));
-    return k === 'app' && new Set(l.map(s => s.app)).size === 1 ? word(l[0]!, lang, false) : pick(w.done, lang);
+    return k === 'app' && new Set(l.map(s => s.app)).size === 1 ? word(l[0]!, lang, false) : pick(w.done, lang) + (/^(?:swap|pass)$/.test(k) && l.at(-1)!.q ? ' ' + l.at(-1)!.q : ''); // "เปลี่ยนไปใช้" ต้องบอกว่าไปใช้ตัวไหน
   });
   const more = out.length - 4;
   return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0]!.toLowerCase() + t.slice(1) : t).join(' · ') + (more > 0 ? (lang === 'th' ? ` และอีก ${more} อย่าง` : ` and ${more} more`) : '');

@@ -49,7 +49,6 @@ export async function world({ via = 'reverse', control = '', plain = false } = {
   sh(`set -e; C=/system/etc/security/cacerts; T=/data/local/tmp/ca; rm -rf $T; mkdir $T; cp $C/* $T/; cp /data/local/tmp/${hash}.0 $T/; mount -t tmpfs tmpfs $C; cp $T/* $C/; chown root:root $C/*; chmod 644 $C/*; chcon u:object_r:system_file:s0 $C $C/*;
   cp /system/etc/hosts /data/local/tmp/hosts; echo "${ip} ${HOST}" >> /data/local/tmp/hosts; chmod 644 /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts; mount --bind /data/local/tmp/hosts /system/etc/hosts`);
   if (via !== 'host') adb('reverse', 'tcp:443', 'tcp:8443');
-  if (process.env.WEBVIEW) sh(`echo "_ ${process.env.WEBVIEW}" > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line`); // ระบบแบบทดสอบอ่านไฟล์นี้: ให้หน้าเว็บวาดด้วย CPU การ์ดจอจำลองของ emulator ล้มกับหน้าเว็บของเรา
   sh(`echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome`);
 }
 

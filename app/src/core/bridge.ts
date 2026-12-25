@@ -8,7 +8,7 @@ export type Said = { do: 'file'; name: string; mime: string; data: string } | { 
 
 /** ใส่ก่อนหน้าโหลด (เฟรมหลักเท่านั้น) · look = ภาษาและธีมของแอป · sheet = เปิดมาเพื่อแผ่นเดียว ปิดแผ่นแล้วปิดหน้าเว็บด้วย ไม่ทิ้งผู้ใช้ไว้ที่แชตของเว็บ */
 export const install = (key: string, look: { theme: 'light' | 'dark'; lang: 'en' | 'th' } = { theme: 'light', lang: 'en' }, sheet = false): string => `(() => {
-  try { localStorage.setItem('theme', '${look.theme}'); localStorage.setItem('lang', '${look.lang}'); localStorage.setItem('onb', '1'); } catch {}
+  try { localStorage.setItem('theme', '${look.theme}'); localStorage.setItem('lang', '${look.lang}'); localStorage.setItem('onb', '1'); localStorage.setItem('kyberWhatsNew', 'v1'); } catch {} // แผ่นแนะนำเว็บต้องไม่ขึ้นมาบังหน้าที่แอปเปิดให้
   if (window.__kyberApp) return; const post = window.ReactNativeWebView && window.ReactNativeWebView.postMessage.bind(window.ReactNativeWebView); if (!post) return;
   const say = o => post(JSON.stringify({ key: ${JSON.stringify(key)}, ...o })), blobs = new Map(), make = URL.createObjectURL, drop = URL.revokeObjectURL;
   URL.createObjectURL = o => { const u = make.call(URL, o); if (o instanceof Blob) blobs.set(u, o); return u; };

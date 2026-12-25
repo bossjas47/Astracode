@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { heard, install, outside } from '../src/core/bridge.ts';
 import { BASE } from '../src/core/api.ts';
 import { enters, inside, leaves, ours } from '../src/core/links.ts';
@@ -20,6 +21,11 @@ test('ชื่อไฟล์จากหน้าเว็บออกจา�
   assert.equal(name('../../databases/x.db'), '_.._databases_x.db'); assert.equal(name('..'), 'kyber-file'); assert.equal(name('รายงาน/ก.ค.docx'), 'รายงาน_ก.ค.docx'); assert.equal(name('a\u202efdp.exe'), 'a_fdp.exe'); assert.equal(name(null), 'kyber-file'); assert.ok(name('ก'.repeat(500)).length <= 100);
 });
 test('สคริปต์ที่ใส่ในหน้าเว็บอ่านได้ และรหัสไม่หลุดออกจากข้อความ', () => { new Function(install('a"b</script>')); assert.ok(install('a"b').includes('"a\\"b"')); });
+test('เปิดจากแอปแล้วแผ่นแนะนำของเว็บไม่ขึ้นมาบัง: ชื่อค่าที่ตั้งตรงกับที่เว็บอ่าน', () => {
+  const kept: Record<string, string> = {}, web = (f: string) => readFileSync(new URL('../../astracode/public/' + f, import.meta.url), 'utf8');
+  new Function('localStorage', 'window', install('k', { theme: 'dark', lang: 'th' }))({ setItem: (k: string, v: string) => { kept[k] = v; } }, { __kyberApp: 1 });
+  assert.deepEqual(kept, { theme: 'dark', lang: 'th', onb: '1', kyberWhatsNew: 'v1' }); assert.match(web('app.js'), /getItem\('kyberWhatsNew'\)[\s\S]{0,400}seen === 'v1'/); assert.match(web('chat.js'), /getItem\('onb'\)/);
+});
 test('เชื่อมบัญชีบริการอื่นเปิดในเบราว์เซอร์ของเครื่อง', () => {
   for (const u of ['/api/connectors/go?slug=notion', '/api/google/connect?popup=1', '/api/oauth/google', '/api/oauth/line?x=1']) assert.ok(outside('https://kyber.hypatir.dev' + u), u);
   for (const u of ['/api/connectors', '/api/connectors/callback?code=x', '/chat?open=connectors', '/x?u=https://a/api/oauth/google']) assert.ok(!outside('https://kyber.hypatir.dev' + u), u);

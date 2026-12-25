@@ -10,7 +10,6 @@ import { BACK, heard, install, outside } from '@/core/bridge';
 import { inside, leaves, ours } from '@/core/links';
 import { L, lang } from '@/i18n';
 import { LAB } from '@/lab/flag';
-import { softWeb } from '@/lab/softweb';
 import { Button, IconButton, Txt } from '@/ui/bits';
 import { kyber } from '@/ui/kyber';
 import { back } from '@/ui/Page';
@@ -49,7 +48,7 @@ export default function Web() {
     <View style={{ flex: 1, backgroundColor: c.ground, paddingTop: inset.top }}>
       <View style={[s.bar, { borderColor: c.line }]}><IconButton name="x" label={L('Close', 'ปิด')} onPress={back} testID="web-close" /><Txt kind="label" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</Txt><IconButton name="refresh" size={18} label={L('Load again', 'โหลดใหม่')} onPress={() => bad ? load() : view.current?.reload()} /></View>
       {bad ? <View style={s.mid}><Txt style={{ textAlign: 'center' }}>{L('This page could not be opened. Check the connection.', 'เปิดหน้านี้ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่')}</Txt><Button title={L('Try again', 'ลองใหม่')} icon="refresh" onPress={load} /></View>
-        : src && <WebView ref={view} source={src} style={{ flex: 1, backgroundColor: c.ground }} originWhitelist={['https://*']} onNavigationStateChange={nav} onLoadEnd={done} onError={() => setBad(true)} testID="webview" {...(softWeb() ? { androidLayerType: 'software' as const } : {})}
+        : src && <WebView ref={view} source={src} style={{ flex: 1, backgroundColor: c.ground }} originWhitelist={['https://*']} onNavigationStateChange={nav} onLoadEnd={done} onError={() => setBad(true)} testID="webview"
           setSupportMultipleWindows={false} allowsBackForwardNavigationGestures pullToRefreshEnabled={false} overScrollMode="never" nestedScrollEnabled domStorageEnabled mediaPlaybackRequiresUserAction={false}
           injectedJavaScriptBeforeContentLoaded={install(key, { theme: c.dark ? 'dark' : 'light', lang: lang() }, !!run || path.startsWith('/chat?open='))} onMessage={hear}
           onShouldStartLoadWithRequest={r => { if (outside(r.url)) { void browse(); return false; } if (inside(r.url)) return true; if (r.isTopFrame !== false && /^(https?:|mailto:|tel:)/i.test(r.url)) { void Linking.openURL(r.url).catch(() => {}); return false; } return r.isTopFrame === false; }} startInLoadingState renderLoading={() => <View style={[StyleSheet.absoluteFill, s.mid, { backgroundColor: c.ground }]}><ActivityIndicator color={c.accent} /></View>} />}

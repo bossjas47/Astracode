@@ -29,6 +29,8 @@ export type StreamEvent = {
   mcp?: { server: string; tool: string; ok: boolean };
   sources?: { title: string; url: string }[];
   fallback?: string;
+  /** ตัวกรองของโมเดลไม่รับคำขอ (ไม่ใช่โมเดลล่ม) มากับ fallback */
+  declined?: boolean;
   error?: string;
   done?: boolean;
   mid?: number | null;
@@ -73,7 +75,7 @@ export class SseReader {
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
 export type Forgot = { id: number; text: string; kind?: string | null };
 /** เรื่องที่ต้องบอกใต้คำตอบ */
-export type Note = { kind: 'wallet' | 'overflow' | 'trimmed' | 'compacted' } | { kind: 'fallback'; model: string } | { kind: 'smart'; planner: string; executor: string } | { kind: 'bon'; models: string[] };
+export type Note = { kind: 'wallet' | 'overflow' | 'trimmed' | 'compacted' } | { kind: 'fallback'; model: string; declined?: boolean } | { kind: 'smart'; planner: string; executor: string } | { kind: 'bon'; models: string[] };
 
 export type Answer = {
   content: string;
@@ -130,7 +132,7 @@ export function applyEvent(a: Answer, d: StreamEvent, now = Date.now()): void {
   }
   if (d.chat_id) a.chatId = d.chat_id;
   if (d.model) a.model = d.model;
-  if (d.fallback) { a.model = d.fallback; a.notes = [...a.notes.filter(n => n.kind !== 'fallback'), { kind: 'fallback', model: d.fallback }]; }
+  if (d.fallback) { a.model = d.fallback; a.notes = [...a.notes.filter(n => n.kind !== 'fallback'), { kind: 'fallback', model: d.fallback, ...(d.declined ? { declined: true } : {}) }]; }
   if (d.smart) { a.model = d.smart.executor; a.notes = [...a.notes, { kind: 'smart', ...d.smart }]; }
   if (d.bon) a.notes = [...a.notes, { kind: 'bon', models: d.bon }];
   for (const kind of ['wallet', 'overflow', 'trimmed', 'compacted'] as const) if (d[kind] === true && !a.notes.some(n => n.kind === kind)) a.notes = [...a.notes, { kind }];

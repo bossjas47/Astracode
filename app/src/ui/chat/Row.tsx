@@ -60,7 +60,7 @@ export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { ro
   }
 });
 const noteText = (n: NonNullable<Message['notes']>[number]) => n.kind === 'wallet' ? L('This model is outside your plan. It was paid from your Wallet.', 'โมเดลนอกแพลน ตัดเงินจาก Wallet ตามราคาขาย') : n.kind === 'overflow' ? L('Your limit is used up. This answer was paid from your Wallet.', 'ลิมิตเต็ม คำตอบนี้ใช้เงินใน Wallet')
-  : n.kind === 'fallback' ? L(`The chosen model was not available, so ${n.model} answered.`, `โมเดลที่เลือกขัดข้อง จึงตอบด้วย ${n.model}`) : n.kind === 'smart' ? L(`${n.planner} planned, ${n.executor} did the work.`, `${n.planner} วางแผน ${n.executor} ลงมือ`) : n.kind === 'bon' ? L('Combined from ', 'รวมคำตอบจาก ') + n.models.join(', ')
+  : n.kind === 'fallback' ? n.declined ? L(`The model's filter declined this request, so this answer is from ${n.model}.`, `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${n.model}`) : L(`The chosen model was not available, so ${n.model} answered.`, `โมเดลที่เลือกขัดข้อง จึงตอบด้วย ${n.model}`) : n.kind === 'smart' ? L(`${n.planner} planned, ${n.executor} did the work.`, `${n.planner} วางแผน ${n.executor} ลงมือ`) : n.kind === 'bon' ? L('Combined from ', 'รวมคำตอบจาก ') + n.models.join(', ')
     : n.kind === 'trimmed' ? L('This chat is very long. The oldest messages were left out of what the AI reads.', 'แชตยาวมาก ข้อความเก่าสุดบางส่วนไม่ได้ส่งให้ AI อ่าน') : L('Older messages were summed up to save room.', 'สรุปข้อความเก่าไว้เพื่อประหยัดที่');
 
 function Auto({ title, text }: { title: string; text: string }) {
