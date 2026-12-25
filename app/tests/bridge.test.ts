@@ -4,7 +4,7 @@ import { heard, install, outside } from '../src/core/bridge.ts';
 import { BASE } from '../src/core/api.ts';
 import { leaves } from '../src/core/links.ts';
 import { asMarkdown } from '../src/core/export.ts';
-import { paintable, parseImage } from '../src/core/marks.ts';
+import { hideMarks, paintable, parseImage } from '../src/core/marks.ts';
 import type { Message } from '../src/core/chat.ts';
 
 const say = (o: object) => JSON.stringify({ key: 'k1', ...o });
@@ -37,4 +37,8 @@ test('หน้าเว็บในแอปเดินไปแชตหร�
   assert.deepEqual(leaves('/code', BASE + '/chat?id=12'), { to: 'chat', id: 12 }); assert.deepEqual(leaves('/plans', BASE + '/chat'), { to: 'chat', id: null }); assert.deepEqual(leaves('/account', BASE + '/login?x=1'), { to: 'login' }); assert.deepEqual(leaves('/chat?open=arts', BASE + '/chat?id=7'), { to: 'chat', id: 7 });
   for (const [from, url] of [['/chat?id=3', '/chat?id=3'], ['/chat?open=arts', '/chat'], ['/plans', '/chat?open=spaces'], ['/code', '/code/12'], ['/dex', '/dex?id=4'], ['/plans', '/chatter']]) assert.equal(leaves(from!, BASE + url), null, url);
   assert.equal(leaves('/code', 'https://evil.example/chat?id=1'), null); assert.equal(leaves('/code', BASE + '.evil.example/chat'), null);
+});
+test('การ์ดชนิดที่แอปรุ่นนี้ยังไม่รู้จักไม่ขึ้นเป็นตัวหนังสือดิบ · ข้อความปกติที่คล้ายกันไม่หาย', () => {
+  assert.equal(hideMarks('ก่อน [[design:12|หน้าแรก]] หลัง').replace(/\s+/g, ' '), 'ก่อน หลัง');
+  for (const t of ['[[note:abc]]', 'if [[ $a == 1 ]]; then', '[[wiki link]]', '[[12:30|x]]']) assert.equal(hideMarks(t), t);
 });

@@ -22,7 +22,7 @@ const hideAsks = (t: string, live: boolean) => {
 };
 /** ตัดเครื่องหมายออกจากข้อความที่จะแสดง · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
 export function hideMarks(text: string, live = false): string {
-  const t = hideAsks(text, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent)\]\]/g, '');
+  const t = hideAsks(text, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent|[a-z]{2,12}:\d+\|[^\]\n]*)\]\]/g, ''); // ข้อสุดท้าย: การ์ดชนิดใหม่ที่เว็บมีแต่แอปรุ่นนี้ยังไม่รู้จัก ต้องไม่ขึ้นเป็นตัวหนังสือดิบ
   return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t;
 }
 
