@@ -66,7 +66,8 @@ export function startPaths(only, max = 12) {
   };
   const got = new Set(any().map(([p, cut]) => (cut ? p.slice(0, p.lastIndexOf('/') + 1) : p))); return [...got].filter(p => p.length > 1 && p[0] === '/' && !(p.endsWith('/') && got.has(p.slice(0, -1)))).slice(0, max);
 }
-export const otherLang = u => { try { const x = new URL(u), seg = x.pathname.toLowerCase().split('/').slice(1, 4), l = s => LANGS.has(s) || (/^[a-z]{2}[-_][a-z]{2,4}$/.test(s) && LANGS.has(s.slice(0, 2))); return l(seg[0] || '') || l(seg[1] || '') || l((x.searchParams.get('hl') || x.searchParams.get('lang') || x.searchParams.get('locale') || '').toLowerCase()) || l(x.hostname.split('.')[0]) && x.hostname.split('.').length > 2 && !/\.th$/.test(x.hostname); } catch { return true; } };
+// own = เว็บที่เราเลือกเก็บเอง: my.clevelandclinic.org ไม่ใช่ภาษาพม่า
+export const otherLang = (u, own = '') => { try { const x = new URL(u), seg = x.pathname.toLowerCase().split('/').slice(1, 4), l = s => LANGS.has(s) || (/^[a-z]{2}[-_][a-z]{2,4}$/.test(s) && LANGS.has(s.slice(0, 2))); return l(seg[0] || '') || l(seg[1] || '') || l((x.searchParams.get('hl') || x.searchParams.get('lang') || x.searchParams.get('locale') || '').toLowerCase()) || x.hostname !== own && l(x.hostname.split('.')[0]) && x.hostname.split('.').length > 2 && !/\.th$/.test(x.hostname); } catch { return true; } };
 const JUNK = /บาคาร่า|บาคารา|สล็อต|สลอต|คาสิโน|แทงบอล|พนันออนไลน์|เว็บพนัน|เว็บตรง|เครดิตฟรี|ฝากถอน|หวยออนไลน์|แทงหวย|เว็บหวย|ยิงปลา|ไพ่ป๊อก|เสือมังกร|หนังโป๊|คลิปโป๊|หนังเอ็กซ์|หนัง ?18\+|คลิปหลุด|รับงาน.{0,12}(?:สาว|เอ็น)|ไซด์ไลน์|\b(?:ufa(?:bet|\d+)|pg ?slot|slotxo|sbobet|baccarat|sa ?gaming|sexy ?gaming|casino|joker ?\d{3}|xxx|porn|jav|hentai|onlyfans leak|escort)\b/i;
 const PIRATE = /(?:ดู|เว็บ)(?:หนัง|ซีรี่ย์|ซีรีย์|ซีรีส์|ซีรี่ส์|อนิเมะ)(?:ใหม่|จีน|เกาหลี|ฝรั่ง)*\s?(?:ออนไลน์\s?ฟรี|ฟรี\s?ออนไลน์|ชนโรง|เต็มเรื่อง)|(?:อ่าน|แปล)(?:มังงะ|มังฮวา)[^|]{0,20}ฟรี/i; // เว็บแจกหนังและการ์ตูนละเมิดลิขสิทธิ์: ไม่เก็บ
 export const junk = (...s) => { const t = s.join(' '); return JUNK.test(t) || (PIRATE.test(t) && !/ลิขสิทธิ์/.test(t)); };
@@ -103,17 +104,18 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status === 429 || r.status >= 500) { const f = job.fail + 1; return end({ fail: f, st: f >= 8 ? 'dead' : '', why: 'robots ' + r.status, due: now() + Math.min(3 * DAY, HOUR * 2 ** f) }); }
     const isTxt = r.status === 200 && !/<html|<!doctype/i.test(r.text.slice(0, 400)), R = parseRobots(isTxt ? r.text : '');
     js.r = R.rules; js.d = R.delay; js.rt = now(); if (R.no) return end({ st: 'asked', why: 'robots: no AI search', due: now() + 30 * DAY });
-    if (!robotsAllow(R.rules, '/') && !R.rules.some(x => x[0])) return end({ st: 'asked', why: 'robots: disallow', due: now() + 30 * DAY });
+    if (!robotsAllow(R.rules, '/') && !R.rules.some(x => x[0] && !/\.\w{2,5}\$?$/.test(x[1]))) return end({ st: 'asked', why: 'robots: disallow', due: now() + 30 * DAY });
     const rh = hash53(JSON.stringify(R.rules)); if (job.n > 0 && js.rh !== rh) for (let i = 0; i < 9 && (await out.prune(job.id, R.rules))?.more; i++); js.rh = rh; // กฎเปลี่ยน: หน้าที่เคยเก็บแต่ตอนนี้ห้ามอ่าน ต้องออกจากคลัง
-    const maps = R.maps.filter(u => !otherLang(u)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 40);
+    const maps = R.maps.filter(u => !otherLang(u, job.name)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 40);
     if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, maps.length ? maps.map(u => [u, 0]) : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => [origin + p, 0]), js.only);
   }
   const allow = u => { const x = new URL(u); return robotsAllow(js.r, x.pathname + x.search) && (!js.only || new RegExp(js.only, 'i').test(x.pathname)); }, mine = u => bareHost(hostOf(u)) === bareHost(job.name);
-  const want = (list, base) => { const rows = [], seen = new Set(); for (const x of list) { const u = cleanUrl(x.url, base); if (!u || !mine(u) || /^https?:\/\/[^/]+\/?$/.test(u) || !pageLike(u) || otherLang(u) || !allow(u) || junk(slugText(u), x.title || '')) continue; const id = pageId(u); if (seen.has(id)) continue; seen.add(id); rows.push([id, u, x.at || 0, x.p ?? prio(x.at, now(), u)]); } return rows; };
+  const want = (list, base) => { const rows = [], seen = new Set(); for (const x of list) { const u = cleanUrl(x.url, base); if (!u || !mine(u) || /^https?:\/\/[^/]+\/?$/.test(u) || !pageLike(u) || otherLang(u, job.name) || !allow(u) || junk(slugText(u), x.title || '')) continue; const id = pageId(u); if (seen.has(id)) continue; seen.add(id); rows.push([id, u, x.at || 0, x.p ?? prio(x.at, now(), u)]); } return rows; };
   let urls = job.urls || [];
   // 2) หน้าแรก (ครั้งแรกเท่านั้น): หา feed และดูว่าเว็บให้บอตอ่านไหม
   if (!js.home) {
-    const r = await step(origin + '/'); if (shut(r)) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'home ' + r.status, due: now() + 30 * DAY });
+    const r = robotsAllow(js.r, '/') ? await step(origin + '/') : { status: 204, url: origin + '/', text: '', type: '' }; // robots.txt ปิดหน้าแรกแต่เปิดบางส่วน: เริ่มจากส่วนที่เปิดเลย
+    if (shut(r)) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'home ' + r.status, due: now() + 30 * DAY });
     if (r.status === 0 || r.status === 429 || r.status >= 500) { const f = job.fail + 1; return end({ fail: f, st: f >= 6 ? 'dead' : '', why: 'home ' + (r.err || r.status), due: now() + Math.min(3 * DAY, HOUR * 2 ** f) }); }
     js.home = now(); if (r.status === 200 && !mine(r.url)) S.away = r.url;
     const to = jumpOf(r.text, r.url), from = [...(js.only ? startPaths(js.only).map(p => cleanUrl(p, origin)) : []), to].filter(u => u && mine(u) && pageLike(u) && robotsAllow(js.r, new URL(u).pathname)); // หน้าแรกของคู่มือมักเป็นแค่หน้าส่งต่อ: เริ่มจากส่วนที่ต้องการเลย
@@ -147,7 +149,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status !== 200 || !r.text) { m[4] = (m[4] || 0) + 1; m[5] = now() + 2 * HOUR * m[4]; if (m[4] >= 5 || r.status === 404 || r.status === 410) js.maps = js.maps.filter(x => x !== m); continue; }
     m[4] = 0;
     const s = parseSitemap(r.text); log('maps');
-    if (s.maps.length) { m[2] = now(); m[3] = 0; js.maps = mergeMaps(js.maps, s.maps.map(x => [cleanUrl(x.url, origin), x.at]).filter(x => x[0] && mapLike(x[0]) && !otherLang(x[0]) && !mapLang(x[0])), js.only); continue; }
+    if (s.maps.length) { m[2] = now(); m[3] = 0; js.maps = mergeMaps(js.maps, s.maps.map(x => [cleanUrl(x.url, origin), x.at]).filter(x => x[0] && mapLike(x[0]) && !otherLang(x[0], job.name) && !mapLang(x[0])), js.only); continue; }
     if (!s.urls.length) { m[2] = now(); if (!/<urlset/i.test(r.text)) js.maps = js.maps.filter(x => x !== m); continue; }
     js.sm = 1; const rows = want(s.urls, origin), from = m[3] || 0, part = rows.slice(from, from + 4000);
     if (!part.length) { m[2] = now(); m[3] = 0; continue; }

@@ -2,7 +2,7 @@
 // ตัวเลขที่เปลี่ยนทุกวัน (ทอง น้ำมัน เงินตรา หวย อากาศ รุ่นซอฟต์แวร์) อ่านจากเจ้าของข้อมูลโดยตรงตอนถาม ไม่รอคลัง
 // ทุกแหล่งเปิดให้อ่านฟรีไม่ต้องมี key · แหล่งไหนล่มหรือช้าเกินเวลาก็ข้ามไป คำตอบจากคลังยังอยู่
 import { grab } from './searchbot.js';
-import { matcher, normText, pageFacts, words } from './webtext.js';
+import { matcher, normText, pageFacts, unent, words } from './webtext.js';
 
 const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -82,6 +82,14 @@ async function wiki(Q, o) {
     const left = (o.until || Date.now() + o.timeout) - Date.now() - 150, full = left < 350 ? '' : await ask({ prop: 'extracts', exsectionformat: 'wiki', titles: p.title }, left).then(x => x.query?.pages?.[0]?.extract || '', () => ''); return { title: `${p.title} (Wikipedia)`, url: p.fullurl, content: full.length > p.extract.length ? full.slice(0, 90000).replace(/^=+ *(.+?) *=+$/gm, '## $1') : p.extract, soft: 1 };
   }));
 }
+// ---------- งานวิจัย: arXiv (ขอไม่เกินครั้งละ 3 วินาที จึงถามเฉพาะเมื่อพูดถึงงานวิจัย) ----------
+const PAPER = /\barxiv\b|\bpreprints?\b|\b(?:research )?papers?\b|งานวิจัย|เปเปอร์/i, NOTPAPER = new Set('arxiv paper papers preprint preprints research the a an of on in for and about latest new best'.split(' '));
+let paperAt = 0;
+async function papers(Q, o) {
+  const ws = [...new Set(Q.key.map(w => w.toLowerCase()).filter(w => /^[a-z][a-z0-9.-]+$/.test(w) && !NOTPAPER.has(w)))].slice(0, 6); if (!ws.length || Date.now() - paperAt < 3000) return null; paperAt = Date.now();
+  const r = await grab(`https://export.arxiv.org/api/query?search_query=${ws.map(w => 'all:' + encodeURIComponent(w)).join('+AND+')}&max_results=5&sortBy=${Q.fresh ? 'submittedDate' : 'relevance'}`, { ...o, accept: 'application/atom+xml,*/*;q=0.5' }), t = (x, k) => unent(new RegExp(`<${k}>([^]*?)</${k}>`).exec(x)?.[1] || '').replace(/\s+/g, ' ').trim();
+  return r.text.split('<entry>').slice(1).map(x => ({ title: `${t(x, 'title')} (arXiv)`, url: t(x, 'id').replace(/^http:/, 'https:'), content: `${t(x, 'published').slice(0, 10)} · ${[...x.matchAll(/<name>([^<]+)/g)].slice(0, 4).map(m => unent(m[1])).join(', ')}\n${t(x, 'summary')}`, soft: 1 })).filter(x => /^https:\/\/arxiv\.org\/abs\//.test(x.url)).slice(0, 4);
+}
 
 export const LIVE = [
   ['gold', Q => /ราคาทอง|ทองคำ|ทองแท่ง|ทองรูปพรรณ|ทองวันนี้|บาทละ.*ทอง|gold price|price of gold/i.test(Q.text) && !/หุ้น|เหรียญทอง|bitcoin/i.test(Q.text), gold],
@@ -92,6 +100,7 @@ export const LIVE = [
   ['coin', Q => (Object.values(COIN).some(c => c[1].test(Q.text)) || /คริปโต|crypto/i.test(Q.text)) && /ราคา|เท่าไ|กี่บาท|วันนี้|ตอนนี้|price|worth/i.test(Q.text), coin],
   ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|สัปดาห์|today|tomorrow|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text), weather],
   ['versions', Q => VERSION.test(Q.text), versions],
+  ['papers', Q => PAPER.test(Q.text) && !/paper ?(?:size|craft|cut|mario|plane)|wallpaper|กระดาษ/i.test(Q.text), papers],
   ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
 export async function liveFacts(Q, { timeout = 2200 } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้

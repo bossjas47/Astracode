@@ -42,13 +42,13 @@ export const slugText = u => { try { const x = new URL(u); return decodeSafe(x.p
 // คืน { rules, delay, maps, no } · no = เว็บบอกว่าไม่ให้ใช้เนื้อหาตอบคำถามของ AI (ai-input=no) หรือปิดบอตค้นของ AI ทั้งเว็บ
 const AI_SEARCH = ['oai-searchbot', 'perplexitybot', 'claude-searchbot'];
 export function parseRobots(txt, bot = BOT_NAME) {
-  const groups = [], maps = []; let cur = null, open = false;
+  const groups = [], maps = []; let cur = null, open = false, every = 0;
   for (const raw of String(txt || '').slice(0, 512000).split(/\r\n?|\n/)) {
     const line = raw.replace(/#.*$/, '').trim(), i = line.indexOf(':'); if (i < 1) continue;
     const k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
     if (k === 'user-agent') { if (!open) { cur = { ua: [], rules: [], delay: 0, sig: {} }; groups.push(cur); open = true; } cur.ua.push(v.toLowerCase().split('/')[0].trim()); continue; }
     if (k === 'sitemap') { if (/^https?:\/\/\S+$/i.test(v) && maps.length < 60) maps.push(v); continue; }
-    if (!cur) continue;
+    if (!cur) { if (k === 'crawl-delay') every = Math.min(60e3, Math.max(0, parseFloat(v) || 0) * 1000); continue; } // เขียนไว้ก่อนชื่อบอต = ใช้กับทุกบอต
     open = false;
     if (k === 'allow' || k === 'disallow') { if (v) cur.rules.push([k === 'allow' ? 1 : 0, v.slice(0, 300)]); }
     else if (k === 'crawl-delay') cur.delay = Math.min(60e3, Math.max(0, parseFloat(v) || 0) * 1000);
@@ -56,7 +56,7 @@ export function parseRobots(txt, bot = BOT_NAME) {
   }
   const pick = name => { const own = groups.filter(g => g.ua.includes(name)); return own.length ? own : groups.filter(g => g.ua.includes('*')); }, mine = pick(bot);
   const shut = AI_SEARCH.filter(n => { const own = groups.filter(g => g.ua.includes(n)); return own.length && !robotsAllow(own.flatMap(g => g.rules), '/some/page'); });
-  return { rules: mine.flatMap(g => g.rules).slice(0, 400), delay: Math.max(0, ...mine.map(g => g.delay)), maps, no: mine.some(g => g.sig['ai-input'] === 'no' || g.sig.search === 'no') || (shut.length === AI_SEARCH.length || (shut.length >= 2)) };
+  return { rules: mine.flatMap(g => g.rules).slice(0, 400), delay: Math.max(every, ...mine.map(g => g.delay)), maps, no: mine.some(g => g.sig['ai-input'] === 'no' || g.sig.search === 'no') || (shut.length === AI_SEARCH.length || (shut.length >= 2)) };
 }
 const compiled = new Map();
 const ruleRe = p => { let r = compiled.get(p); if (!r) { const end = p.endsWith('$'), b = (end ? p.slice(0, -1) : p).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*'); try { r = new RegExp('^' + b + (end ? '$' : '')); } catch { r = /^$/; } if (compiled.size > 3000) compiled.clear(); compiled.set(p, r); } return r; };

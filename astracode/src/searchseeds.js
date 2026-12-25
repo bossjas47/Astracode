@@ -851,7 +851,7 @@ chem.libretexts.org 1500 74
 bio.libretexts.org 1500 74
 math.libretexts.org 1500 74
 www.biologyonline.com 1500 72
-plato.stanford.edu 1800 84 ^/entries/
+plato.stanford.edu 1800 84 ^/(entries|contents)
 science.nasa.gov 3000 84
 www.nasa.gov 2000 80
 www.livescience.com 3000 78
@@ -900,9 +900,7 @@ www.androidpolice.com 2000 74
 www.windowscentral.com 2000 78
 www.windowslatest.com 1500 74
 gizmodo.com 2000 72
-www.theregister.com 2500 76
 wccftech.com 2500 74
-videocardz.com 2000 78
 www.rtings.com 2500 84
 beebom.com 1500 70
 www.nvidia.com 1200 84 ^/en-us/(geforce|ai|data-center|technologies|software|glossary|about-nvidia)
@@ -915,7 +913,6 @@ www.deepseek.com 100 84
 qwenlm.github.io 200 78
 mistral.ai 500 84
 artificialanalysis.ai 600 86
-arena.ai 300 80
 epoch.ai 500 80
 www.marktechpost.com 2500 70
 the-decoder.com 1500 80
@@ -978,7 +975,6 @@ www.gotokyo.org 800 80 ^/(en|th)/
 english.visitkorea.or.kr 800 76
 www.lonelyplanet.com 2000 76
 www.timeout.com 2000 72 ^/(bangkok|tokyo|singapore|hong-kong|seoul|london|paris|new-york|travel)
-www.nomadicmatt.com 800 72
 www.thailandee.com 600 68
 www.travelchinaguide.com 1200 72
 en.wikivoyage.org 2500 82 ^/wiki/

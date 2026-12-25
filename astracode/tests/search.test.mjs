@@ -23,6 +23,7 @@ test('robots.txt: longest rule wins, crawl delay, sitemaps, and sites that say n
   assert.equal(W.robotsAllow(W.parseRobots('User-agent: Googlebot\nDisallow: /').rules, '/x'), true, 'rules for others are not ours');
   assert.equal(W.parseRobots('User-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /').no, false); assert.equal(W.parseRobots('User-agent: *\nContent-Signal: ai-input=no\nAllow: /').no, true);
   assert.equal(W.parseRobots('User-agent: OAI-SearchBot\nUser-agent: PerplexityBot\nDisallow: /').no, true, 'a site that shuts out AI search robots means us too');
+  assert.equal(W.parseRobots('Crawl-delay: 5\n\nUser-agent: *\nDisallow: /css/').delay, 5000, 'a delay written before any name is meant for everyone');
 });
 
 test('sitemaps, feeds, llms.txt and dates, Thai years included', () => {
@@ -213,6 +214,15 @@ test('collector: an English site is read whole when the list says so, any other 
   assert.deepEqual({ ...y.db.prepare('SELECT js,due FROM host').get() }, { js: '{"en":1}', due: 0 }, 'a site first read as Thai only starts again');
 });
 
+test('collector: a front page that robots.txt closes is not opened, only the open part is; and my.… is a name, not Burmese', async () => {
+  const web = { 'https://closed.example.com/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /ads.txt\nDisallow: /'], 'https://part.example.net/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /open/\nDisallow: /'], 'https://part.example.net/open': page('ส่วนที่เปิด', `<p>${long('หน้าในส่วนที่เปิดให้อ่าน')}</p>`), 'https://part.example.net/open/a': page('หน้าแรกของส่วนที่เปิด', `<p>${long('หน้าในส่วนที่เปิดให้อ่าน')}</p>`),
+    'https://part.example.net/sitemap.xml': [200, 'text/xml', '<urlset><url><loc>https://part.example.net/open/a</loc></url><url><loc>https://part.example.net/shut/b</loc></url></urlset>'], 'https://my.example.org/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /'], 'https://my.example.org/': page('หน้าแรก', `<p>${long('หน้าแรกของเว็บ')}</p><a href="/a">ก</a>`), 'https://my.example.org/a': page('หน้า ก', `<p>${long('หน้า ก ของเว็บนี้')}</p>`) };
+  const x = await makeIndex(), w = fakeWeb(web); await x.call('seed', { hosts: ['closed.example.com', 'part.example.net', 'my.example.org'].map(name => ({ name, kind: 'th' })) });
+  try { await quiet(() => crawlTick(x.env, { ms: 9000, lanes: 3, gap: 5, seed: false })); } finally { w.end(); }
+  const of = h => w.urls().filter(u => u.includes(h)).map(u => u.replace(`https://${h}`, '')); assert.deepEqual(of('closed.example.com'), ['/robots.txt']); assert.equal(x.db.prepare("SELECT st FROM host WHERE name='closed.example.com'").get().st, 'asked');
+  assert.ok(of('part.example.net').includes('/open/a') && !of('part.example.net').some(p => p === '/' || /shut/.test(p)), of('part.example.net').join()); assert.ok(of('my.example.org').includes('/a'));
+});
+
 test('collector parts: junk names, pages not worth keeping, sitemap order, site list', () => {
   assert.equal(junk('สล็อตเว็บตรง แตกง่าย'), true); assert.equal(junk('ประวัติศาสตร์สโลวาเกีย'), false); for (const [t, no] of [['ดูหนังออนไลน์ฟรี ไม่มีโฆษณา 2026', true], ['เว็บดูซีรี่ย์ออนไลน์ฟรี HD', true], ['ดูหนัง ซีรีส์ และรายการทีวีออนไลน์', false], ['10 เว็บดูหนังออนไลน์ฟรี ถูกลิขสิทธิ์', false], ['โปรแกรมดูหนัง ตัวไหนดี', false]]) assert.equal(junk(t), no, t);
   assert.equal(toDoc('https://a.th/x', page('404 Not Found', long('x'))).no, 'title'); assert.equal(toDoc('https://a.th/x', page('Página', `<p>${long('hola mundo del texto')}</p>`).replace('lang="th"', 'lang="es"')).no, 'lang');
@@ -294,6 +304,14 @@ test('Wikipedia: the article about the subject is read whole, so the answer in t
   try { const Q = W.parseQuery('ปฏิกิริยาแสงของการสังเคราะห์ด้วยแสงเกิดที่ไหน'), f = await quiet(() => liveFacts(Q)); assert.equal(f[0].title, 'การสังเคราะห์ด้วยแสง (Wikipedia)'); assert.match(f[0].content, /## ปฏิกิริยาแสง/); assert.match(W.passages(f[0].content, Q, { max: 400 }).text, /ไทลาคอยด์/); } finally { web.end(); }
   const cal = JSON.stringify({ holidayCalendarLists: [{ holidayDescription: 'วันขึ้นปีใหม่', date: 'วันศุกร์ 1', month: 'มกราคม', year: '2570' }] }), slow = fakeWeb({ 'https://th.wikipedia.org/w/api.php?': async () => { await new Promise(f => setTimeout(f, 900)); return Response.json({ query: { pages: [] } }); }, 'https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.2570.json': [200, 'application/json', cal] });
   try { const t = Date.now(), f = await quiet(() => liveFacts(W.parseQuery('วันหยุดธนาคาร 2570 มีวันไหนบ้าง'), { timeout: 300 })); assert.match(f[0]?.content || '', /วันขึ้นปีใหม่/, 'one slow source does not cost the others'); assert.ok(Date.now() - t < 800); } finally { slow.end(); }
+});
+
+test('research papers: arXiv is asked only for papers, with the subject words, at most once in three seconds', async () => {
+  const feed = '<feed><title>q</title><entry><id>http://arxiv.org/abs/2603.11114v1</id><title>Routing Signatures in\n Mixture-of-Experts</title><published>2026-03-11T12:45:53Z</published><summary>We introduce routing signatures &amp; test them.</summary><author><name>A. Author</name></author></entry></feed>', web = fakeWeb({ 'https://export.arxiv.org/api/query?': [200, 'application/atom+xml', feed], 'https://en.wikipedia.org/w/api.php?': [200, 'application/json', '{"query":{"pages":[]}}'] }), asked = () => web.urls().filter(u => /^https:..export.arxiv/.test(u));
+  try {
+    const f = await quiet(() => liveFacts(W.parseQuery('arxiv paper mixture of experts routing'))); assert.equal(f[0].title, 'Routing Signatures in Mixture-of-Experts (arXiv)'); assert.equal(f[0].url, 'https://arxiv.org/abs/2603.11114v1'); assert.match(f[0].content, /^2026-03-11 · A\. Author\nWe introduce routing signatures & test them/); assert.match(asked()[0], /search_query=all:mixture\+AND\+all:experts\+AND\+all:routing&/);
+    await quiet(() => liveFacts(W.parseQuery('research paper about diffusion models'))); assert.equal(asked().length, 1); await quiet(() => liveFacts(W.parseQuery('paper mario walkthrough'))); assert.equal(asked().length, 1);
+  } finally { web.end(); }
 });
 
 test('ranking: the subject\'s own site comes first, and short page names are not taken for copies', () => {
