@@ -164,6 +164,38 @@ window.KDK = (() => {
     return out + s.slice(at);
   }
   const cssOf = (path, s) => { const out = []; onCss(path, s, x => { out.push(x); return x; }); return out; };
+  // ---------- ตัวหนังสือสีจาง: ระบบแก้เอง ไม่ต้องเรียก AI ----------
+  /** สีตัวหนังสือที่อ่านออกบนทุกพื้นที่วัดมา (bgs = [[สีพื้น, อัตราที่ต้องได้]]): เลื่อนความสว่างเท่าที่จำเป็น · '' = เลื่อนอย่างเดียวไม่พอ */
+  function inkFor(fg, bgs) {
+    const f = parse(fg), B = bgs.map(([b, n]) => [parse(b), n || 4.5]); if (!f || !B.length || B.some(x => !x[0])) return ''; const c = lch(f), up = lum(f) > lum(B[0][0]); if (B.some(([b]) => lum(f) > lum(b) !== up)) return '';
+    for (let L = c.L; L >= 0 && L <= 1.004; L += up ? .008 : -.008) { const k = hex(rgb({ ...c, L: Math.min(1, L) })); if (B.every(([b, n]) => contrast(parse(k), b) >= n + .08)) return k; } return '';
+  }
+  const pale = list => { const G = new Map(); for (const x of list) { const f = x.t === 'contrast' && parse(x.fg); if (!f || !parse(x.bg)) continue; const k = hex(f), g = G.get(k) || { bgs: [], v: 1, n: 0 }; g.bgs.push([x.bg, x.need]); g.v = Math.min(g.v, x.v / x.need); g.n += x.times || 1; G.set(k, g); } return G; };
+  /** บอกสีที่ใช้แทนได้ในทุกจุดที่จาง: AI ไม่ต้องคำนวณเอง */
+  function hint(list) {
+    const G = pale(list); return list.map(x => { const g = x.t === 'contrast' && parse(x.fg) && G.get(hex(parse(x.fg))); if (!g) return x; const use = inkFor(x.fg, g.bgs) || inkFor(x.fg, [[x.bg, x.need]]); if (use) return { ...x, use }; const ground = readable(x.bg, x.fg); return contrast(parse(ground), parse(x.fg)) >= x.need ? { ...x, ground } : x; });
+  }
+  /** นอกบล็อกของโทนมืด (ที่วัดมาคือโทนที่เห็นอยู่) */
+  function daylight(css, fn) {
+    let out = '', at = 0, m; const re = /[^{};]*dark[^{};]*\{/gi; while ((m = re.exec(css))) { let d = 1, j = re.lastIndex; for (; j < css.length && d; j++) d += css[j] === '{' ? 1 : css[j] === '}' ? -1 : 0; out += fn(css.slice(at, m.index)) + css.slice(m.index, j); at = re.lastIndex = j; }
+    return out + fn(css.slice(at));
+  }
+  /** ปรับสีที่ทำให้อ่านยาก · ตัวหนังสือจาง: เปลี่ยนเฉพาะสีตัวหนังสือ (ตัวแปรที่ใช้กับพื้นหรือเส้นด้วย เปลี่ยนเมื่อขาดอีกนิดเดียวจนตาแทบไม่เห็นความต่าง) · ground = ตัวขาวบนปุ่มสีอ่อนไปหน่อย ให้พื้นเข้มขึ้นด้วย
+      keep = ข้อความของผู้ใช้: สีที่เขาระบุมาเองไม่แตะ · คืน { html, done: [[เดิม, ใหม่]] } หรือ null */
+  function mend(html, list, { ground = false, keep = '' } = {}) {
+    const G = pale(list), css = cssOf('x.html', html), use = usage(css), rest = css.reduce((s, c) => s.replace(c, ''), html), done = [], said = new Set((String(keep).match(/#[\da-f]{3,8}\b/gi) || []).map(x => parse(x)).filter(Boolean).map(hex)); let out = html;
+    const swap = (from, to, prop, free) => {
+      if (!to || said.has(from)) return; const same = v => { const p = parse(v.replace(/!important/i, '')); return !!p && p.a > .99 && hex(p) === from; }, first = new Set();
+      const now = onCss('x.html', out, c => daylight(c, s => s.replace(DECL, (m, p, mid, v) => { if (p.startsWith('--')) { if (first.has(p)) return m; first.add(p); return same(v) && free(p) ? p + mid + v.replace(/^[^!]*?(?=\s*(?:!|$))/, to) : m; } return prop(p) ? p + mid + colors(v, x => x.a > .99 && hex(x) === from ? to : null) : m; })));
+      if (now !== out) { out = now; done.push([from, to]); }
+    }, roles = k => [...use.get(k) || []].filter(x => !x.startsWith('>')), B = new Map();
+    for (const [fg, g] of G) {
+      const to = inkFor(fg, g.bgs); if (to) swap(fg, to, p => /^(?:color|-webkit-text-fill-color)$/.test(p), k => g.v >= .84 || (roles(k).length > 0 && roles(k).every(x => x === 'ink') && !rest.includes(k)));
+      else for (const x of list) if (x.t === 'contrast' && x.v >= x.need * .7 && parse(x.fg) && hex(parse(x.fg)) === fg) { const k = hex(parse(x.bg)); B.set(k, [...B.get(k) || [], [fg, x.need]]); }
+    }
+    if (ground) for (const [bg, on] of B) swap(bg, inkFor(bg, on), isBg, () => true);
+    return done.length ? { html: out, done } : null;
+  }
   const OWN = /\n?\/\* kyber:style \*\/[\s\S]*?\/\* \/kyber:style \*\/\n?/g, LINK = /\n?[ \t]*<link\b[^>]*data-kyber-font[^>]*>/gi;
   const FONTS = [ // หัวข้อ · เนื้อหา: ทุกตัวมีอักษรไทยและละติน
     ['Anuphan', 'Anuphan'], ['Prompt', 'Sarabun'], ['Kanit', 'Sarabun'], ['IBM Plex Sans Thai', 'IBM Plex Sans Thai'], ['Noto Serif Thai', 'Noto Sans Thai'], ['Mitr', 'Mitr'], ['Trirong', 'Sarabun'], ['Chakra Petch', 'Chakra Petch'],
@@ -400,5 +432,5 @@ window.KDK = (() => {
     });
   }
   const script = () => `<script>(${kdIn})()<\/script>`;
-  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
+  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, mend, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
 })();

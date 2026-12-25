@@ -141,6 +141,9 @@ async function artSave(req, env, u, a) {
   if (!html.trim()) return err('หน้าว่าง บันทึกไม่ได้', 400); if (html.length > ART_MAX) return err('หน้านี้ใหญ่เกิน 2 ล้านตัวอักษร', 413);
   if (await limited(env, 'artsave:' + u.id, 300, 3600e3)) return err('บันทึกถี่เกินไป รอสักครู่', 429);
   let id = a?.id, ver = 1, title = a?.title;
+  if (b.mend) { // หน้าเว็บปรับสีที่อ่านยากให้ทันทีหลัง AI ทำเสร็จ (design.js: mend): ทับเวอร์ชันนั้นเลย ไม่เพิ่มเวอร์ชัน · มีเวอร์ชันใหม่กว่าแล้วไม่แตะ
+    const ok = a && +b.into === a.ver && (await env.DB.prepare('UPDATE artifact_versions SET html=? WHERE artifact_id=? AND ver=? AND created_at>?').bind(html, id, a.ver, now - 900e3).run()).meta.changes; return ok ? json({ ok: true, id, ver: a.ver, title }) : err('หน้านี้มีเวอร์ชันใหม่กว่าแล้ว', 409);
+  }
   if (!a) {
     if (!artPaid(await planOf(env, u))) return err('เก็บเป็น Artifact ใช้ได้กับแพลนที่ชำระเงิน', 403);
     const chat = +b.chat_id ? await env.DB.prepare('SELECT id FROM chats WHERE id=? AND user_id=?').bind(+b.chat_id, u.id).first() : null; title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
