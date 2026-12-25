@@ -392,7 +392,7 @@ test('chat: an OpenAI refusal field is shown; a blank answer reports the provide
   assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /ช่วยเรื่องนี้ไม่ได้/);
   t.DB.raw.exec('DELETE FROM rate'); mode = 'filter';
   ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'y' } }));
-  assert.match(ev.find(e => e.error)?.error || '', /content_filter/);
+  assert.match(ev.find(e => e.error)?.error || '', /ติดตัวกรองเนื้อหา/); assert.doesNotMatch(ev.find(e => e.error).error, /content_filter/, 'the reason in plain words, not the code');
   t.DB.raw.exec('DELETE FROM rate'); mode = 'midError'; const admin = await t.user({ role: 'admin' }); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, admin.id);
   ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: admin.cookie, body: { model_id: m.id, text: 'z' } }));
   assert.match(ev.find(e => e.error)?.error || '', /could not complete this stream/);

@@ -196,6 +196,12 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (!msg) { const d = await r.json().catch(() => ({})); throw new Error(d.error?.message_th || d.error?.message || 'HTTP ' + r.status); }
     stats.rounds++;
     if (!msg.tool_calls.length && tools.length && !lastTurn) { const tc = textToolCalls(msg.content, tools); if (tc) { msg.tool_calls = tc.calls; msg.content = tc.rest; stats.textCalls = (stats.textCalls || 0) + 1; onEvent({ type: 'info', text: 'โมเดลส่งคำสั่งเป็นข้อความ: แปลงกลับเป็นคำสั่งจริงให้' }); } } // บางช่อง (เช่น claude-secret) ส่ง <tool_calls>[...] มาเป็นข้อความแทนคำสั่งจริง
+    // ตัวกรองของโมเดลไม่รับหรือตัดคำตอบกลางทาง: ไม่ใช่งานเสร็จ และส่งคำขอเดิมซ้ำก็ไม่ช่วย → หยุดแล้วบอกตรง ๆ (เดิมจบเงียบ หรือสั่งโมเดลเดิมตรวจงานต่อ)
+    if (msg.finish === 'content_filter' && !msg.tool_calls.length) {
+      if (msg.content) messages.push({ role: 'assistant', content: msg.content });
+      stats.declined = true; stop(msg.content ? 'ตัวกรองของโมเดลตัดคำตอบกลางทาง เปลี่ยนโมเดลแล้ว' : 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนโมเดลแล้ว');
+      onEvent({ type: 'text_end' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); return finish();
+    }
     // คำตอบชนเพดานความยาว (finish_reason=length): ไม่ทิ้งงานแล้วให้โมเดลเขียนใหม่ทั้งก้อน (เปลือง token ซ้ำๆ)
     if (msg.finish === 'length') {
       stats.cut = (stats.cut || 0) + 1;

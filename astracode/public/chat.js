@@ -2334,7 +2334,7 @@ function parseTools(content) {
   const files = [], py = [];
   const approves = [], arts = [];
   const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(BG_MARK, '').replace(TOOL_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, '').replace(MEM_DEL, '').replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
-  return { text, files, py, approves, arts };
+  return { text, files, py, approves, arts: arts.filter((a, n) => !arts.some((b, k) => k > n && b.id === a.id)) }; // คำตอบเดียวแก้หน้าเดิมหลายครั้ง: การ์ดเดียวของรุ่นล่าสุด รุ่นก่อนเลือกได้ในแผง
 }
 function toolCards(m, i, files, py, asks = []) {
   if (!files.length && !py.length && !m.pyOut && !asks.length) return '';

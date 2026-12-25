@@ -98,6 +98,36 @@ test('chat: an empty answer is asked again once on the same model before the bac
   fm.close();
 });
 
+test('chat: a model that declines in the middle of a job hands the job to the backup, and each model is billed for its own rounds', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
+  const am = await fakeModel((req, res, body) => {
+    const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`), how = plan.shift(); hits.push(structuredClone(body)); if (how === 'down') { res.writeHead(500); return res.end('{"error":{"message":"boom"}}'); } res.writeHead(200, { 'content-type': 'text/event-stream' });
+    w({ type: 'message_start', message: { usage: { input_tokens: 9000 } } });
+    if (how === 'tool') { w({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'read it first' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'SIG1' } }); w({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'run_python' } }); w({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{}' } }); }
+    if (how === 'half') { w({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'The first half' } }); }
+    w({ type: 'message_delta', delta: { stop_reason: how === 'tool' ? 'tool_use' : how === 'end' ? 'end_turn' : 'refusal' }, usage: { output_tokens: how === 'refusal' ? 0 : 7 } }); w({ type: 'message_stop' }); res.end();
+  });
+  const om = await fakeModel((req, res, body) => {
+    const how = plan.shift(), w = (delta, x = {}) => res.write('data: ' + JSON.stringify({ choices: [{ delta, ...x }], ...(x.finish_reason ? { usage: { prompt_tokens: 9500, completion_tokens: 5 } } : {}) }) + '\n\n'); hits.push(structuredClone(body)); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (how === 'stray') { for (const c of ['\n</th', 'ink>', '\n\n']) w({ content: c }); w({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'run_python', arguments: '{}' } }] }); w({}, { finish_reason: 'tool_calls' }); }
+    else if (how === 'dots') { w({ content: '\n...\n\n' }); w({ tool_calls: [{ index: 0, id: 'c2', function: { name: 'run_python', arguments: '{}' } }] }); w({}, { finish_reason: 'tool_calls' }); }
+    else { w({ content: 'Finished by the backup. The tag </think> ' }); w({ content: 'ends a thought.' }); w({}, { finish_reason: 'stop' }); }
+    res.end('data: [DONE]\n\n');
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Backup', provider: 'openai', api_model: 'backup', base_url: om.url }), m = addModel(t.DB, { name: 'Main', provider: 'anthropic', api_model: 'main', effort: 'anthropic', base_url: am.url, fallback_id: b.id }), p = addPlan(t.DB, { models: [m.id, b.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async list => { plan = list; hits = []; t.DB.raw.prepare('DELETE FROM usage').run(); const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id, effort: 'low' } })); let text = ''; for (const e of ev) { if (e.cut) text = text.slice(0, -e.cut); if (e.t) text += e.t; } return { ev, text: text.replace(/\u2063/g, '').trim() }; };
+  const rows = () => t.DB.raw.prepare('SELECT model_id id, src, tokens_in i, tokens_out o FROM usage ORDER BY rowid').all().map(x => [x.id === m.id ? 'main' : 'backup', x.src, x.i, x.o].join(' ')), last = () => t.DB.raw.prepare("SELECT * FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 1").get();
+  { const { ev, text } = await ask(['tool', 'refusal', 'stray', 'dots', 'text']); assert.equal(text, 'Finished by the backup. The tag </think> ends a thought.');
+    assert.deepEqual(hits.map(x => x.model), ['main', 'main', 'backup', 'backup', 'backup'], 'the same model is not asked again'); assert.deepEqual(ev.filter(e => e.fallback), [{ fallback: 'Backup', declined: true }]); assert.ok(!ev.some(e => e.error));
+    assert.deepEqual(hits[2].messages.slice(-2).map(x => x.role), ['assistant', 'tool'], 'the backup goes on from the tool result'); assert.ok(!JSON.stringify(hits[2]).includes('SIG1'));
+    assert.deepEqual(rows(), ['main system 9000 0', 'main chat 9000 7', 'backup chat 28500 15']); const r = last(); assert.equal(r.model_id, b.id); assert.equal(r.tin, 37500); assert.equal(r.tout, 22); assert.ok(!/think>|\.\.\./.test(r.content.replace('The tag </think>', ''))); }
+  { const { ev, text } = await ask(['tool', ...Array(8).fill('down')]); void text; void ev; } // ต้นทางล่มกลางงาน: ตัวสำรองรับต่อเหมือนกัน
+  assert.equal(last().model_id, b.id); assert.ok(rows().includes('main chat 9000 7'));
+  { const { text } = await ask(['half']); assert.match(text, /^The first half\n\nThe model's filter stopped this answer half way/); assert.equal(hits.length, 1); }
+  t.DB.raw.prepare('UPDATE models SET fallback_id=NULL WHERE id=?').run(m.id); { const { ev, text } = await ask(['tool', 'refusal', 'end']); assert.equal(hits.length, 2, 'no backup: one clear error, no second try'); assert.match(ev.find(e => e.error).error, /ตัวกรองเนื้อหา/); assert.match(text, /^The AI stopped before writing an answer/); assert.deepEqual(rows(), ['main system 9000 0', 'main chat 9000 7']); }
+  am.close(); om.close();
+});
+
 test('/v1: a request the model declines is asked once and reported as declined, on all three kinds of address', async () => {
   const { makeEnv, addModel, fakeModel, readSSE } = await import('./helpers.mjs'); let hits = 0;
   const fm = await fakeModel((req, res) => {
@@ -340,7 +370,7 @@ test('status bar under the composer: totals, cache share and context ceiling of 
   chat.msgs.push({ role: 'assistant', agent: true, streaming: true, tin: 10, tout: 1 }); assert.equal(sbData().live, true);
   assert.match(src, /<div class="sbrow"><button class="lim" id="lim"[^>]*><\/button><div class="sbar" id="sbar" hidden><\/div><\/div>/);
   const worker = fs.readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8'), ai = fs.readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
-  assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /out: usage\.out, cr: usage\.read \|\| 0/);
+  assert.match(worker, /m\.tin,m\.tout,m\.tcr,m\.tctx/); assert.match(ai, /cr: early\.read \+ \(usage\?\.read \|\| 0\)/);
 });
 
 test('Kyber Box: vpsEligible + pickVps route only eligible Harness users to a healthy VPS', async () => {
