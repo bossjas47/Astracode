@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 export async function serve(directory = 'dist', port = 0) {
   const root = resolve(directory), cache = new Map();
   const types = { '.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp' };
+  types['.jpg']='image/jpeg';
   const server = createServer(async (request,response) => {
     try {
       const path = resolve(root,`.${decodeURIComponent(new URL(request.url,'http://localhost').pathname)}`);
