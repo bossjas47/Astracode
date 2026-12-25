@@ -24,7 +24,7 @@ if (only.test('opens')) {
   sh('am force-stop com.android.chrome'); await sleep(8000);
   for (let i = 0; i < 9; i++) {
     sh('am force-stop com.android.settings'); await sleep(1000); const base = +(sh('am start -W -n com.android.settings/.Settings').match(/TotalTime: (\d+)/) || [])[1] || 0;
-    sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-c');
+    sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-b', 'main', '-c');
     const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
     opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at)); parts.push({ settings: base, code: Math.round((lab('session')[0]?.time ?? at) - at), typing: opens.at(-1) });
   }

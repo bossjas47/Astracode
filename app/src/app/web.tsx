@@ -9,6 +9,7 @@ import { BASE } from '@/core/api';
 import { BACK, heard, install, outside } from '@/core/bridge';
 import { inside, leaves, ours } from '@/core/links';
 import { L, lang } from '@/i18n';
+import { LAB } from '@/lab/flag';
 import { Button, IconButton, Txt } from '@/ui/bits';
 import { kyber } from '@/ui/kyber';
 import { back } from '@/ui/Page';
@@ -18,6 +19,8 @@ import { session } from '@/ui/session';
 import { useTheme } from '@/ui/theme';
 import { RUN, type Run } from '@/ui/web';
 
+/** ให้ gate.mjs รู้ว่าหน้าไหนเปิดและปิดแล้ว: หน้าเว็บขยับตลอด เครื่องมืออ่านจอของ Android จึงรอนิ่งไม่ได้ */
+const mark = (at: string): void => { if (LAB) console.log('KYBER_LAB ' + JSON.stringify({ at })); };
 type Source = { uri: string; headers: Record<string, string> };
 /** หน้าเว็บของเราในแอป ล็อกอินให้ด้วยตั๋วใช้ครั้งเดียว · ลิงก์ไปเว็บอื่นเปิดในเบราว์เซอร์ของเครื่อง · หน้าเว็บบอกแอปได้สองเรื่องเท่านั้น (core/bridge.ts) */
 export default function Web() {
@@ -26,7 +29,8 @@ export default function Web() {
   useEffect(load, [load]);
   useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { if (!src || bad || covered()) return false; view.current?.injectJavaScript(BACK(can)); return true; }); return () => b.remove(); }, [can, src, bad]);
   useEffect(() => () => { void kyber.refresh(); void kyber.list?.refresh(); kyber.snapshot().conv?.wake(); }, []); // จ่ายเงิน เปลี่ยนแพลน หรือคุยต่อในหน้าเว็บ: กลับมาแล้วต้องเห็นของใหม่
-  const done = () => { if (run && Object.hasOwn(RUN, run) && !ran.current) { ran.current = true; view.current?.injectJavaScript(`setTimeout(() => { try { ${RUN[run as Run]} } catch {} }, 700); true;`); } };
+  useEffect(() => { mark('web-open'); return () => mark('web-closed'); }, []);
+  const done = () => { mark('web-loaded'); if (run && Object.hasOwn(RUN, run) && !ran.current) { ran.current = true; view.current?.injectJavaScript(`setTimeout(() => { try { ${RUN[run as Run]} } catch {} }, 700); true;`); } };
   const hear = (e: WebViewMessageEvent) => { if (!ours(e.nativeEvent.url)) return; const m = heard(e.nativeEvent.data, key); if (m?.do === 'end') back(); else if (m?.do === 'file') saveFile(m.name, m.mime, { data: m.data }); else if (m?.do === 'big') toast(L('This file is too large for the app. Download it in a browser.', 'ไฟล์นี้ใหญ่เกินไปสำหรับแอป ดาวน์โหลดในเบราว์เซอร์แทน'), true); };
   /** เชื่อมบริการอื่นทำในเบราว์เซอร์ของเครื่องที่ล็อกอิน Kyber ไว้ แล้วกลับมาโหลดหน้านี้ใหม่ */
   const browse = async () => { if (await confirm({ title: L('Connect in the browser', 'เชื่อมต่อในเบราว์เซอร์'), text: L('Signing in to another service happens in your phone browser, not inside this app. Connect it there, then come back.', 'การล็อกอินบริการอื่นทำในเบราว์เซอร์ของเครื่อง ไม่ทำในแอปนี้ เชื่อมที่นั่นแล้วกลับมา'), ok: L('Open the browser', 'เปิดเบราว์เซอร์') })) { const a = AppState.addEventListener('change', s => { if (s !== 'active') return; a.remove(); view.current?.reload(); }); await openBrowserAsync(BASE + '/chat?open=connectors').then(() => { if (Platform.OS === 'ios') { a.remove(); view.current?.reload(); } }, () => a.remove()); } };

@@ -21,14 +21,14 @@ sh('input keyevent KEYCODE_HOME'); await sleep(3000);
 
 // ---------- ติดตั้งทับ ----------
 adb('install', '-r', newApk); step('ติดตั้งแอปใหม่ทับได้ (กุญแจเซ็นเดียวกัน เลขรุ่นสูงกว่า)', { versionCode: version(), cookie: jar() });
-adb('logcat', '-c'); let mark = Date.now(); launch();
+adb('logcat', '-b', 'main', '-c'); let mark = Date.now(); launch();
 await until('แอปใหม่รู้ผลการล็อกอิน', () => states().at(-1)); const moved = states().at(-1).state;
 const asked = seen().filter(r => r.at >= mark && r.path === '/api/app/session');
 if (moved !== 'in') { shot('2-upgraded'); throw new Error('ย้ายการล็อกอินไม่สำเร็จ ' + JSON.stringify({ moved, asked, cookie: jar() })); }
 /** บัญชีที่แอปใหม่แสดงในหน้า "ฉัน" */
 const account = async () => { await tap('#menu'); await tap('#nav-me'); return (await see(/^[^\s@]+@kyber\.test$/)).text; };
 await see('#composer'); shot('2-upgraded'); const who = await account(); shot('2-account'); step('เปิดแอปใหม่ครั้งแรก: เข้าบัญชีเดิมได้เลย ไม่ต้องล็อกอิน', { asked, account: who });
-sh('am force-stop ' + PKG); adb('logcat', '-c'); mark = Date.now(); launch(); await until('เปิดซ้ำ', () => states().at(-1)?.state === 'in'); step('ปิดแล้วเปิดใหม่: ยังล็อกอินอยู่ ไม่ถามเซิร์ฟเวอร์ซ้ำ', { asked: seen().filter(r => r.at >= mark && r.path === '/api/app/session').length });
+sh('am force-stop ' + PKG); adb('logcat', '-b', 'main', '-c'); mark = Date.now(); launch(); await until('เปิดซ้ำ', () => states().at(-1)?.state === 'in'); step('ปิดแล้วเปิดใหม่: ยังล็อกอินอยู่ ไม่ถามเซิร์ฟเวอร์ซ้ำ', { asked: seen().filter(r => r.at >= mark && r.path === '/api/app/session').length });
 
 // ---------- ล็อกอินผ่านเบราว์เซอร์ แล้วกลับเข้าแอปทาง App Links ----------
 await see('#composer'); await account(); await scrollTo('#logout'); await tap('#logout'); await tap('#confirm-ok'); await see('#login'); shot('2-logged-out'); step('ออกจากระบบ');
