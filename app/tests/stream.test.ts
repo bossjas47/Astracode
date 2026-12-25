@@ -121,3 +121,10 @@ test('จังหวะวาด: เลื่อนไปอ่านของ
   p.rate(1); p.rate(20); await new Promise(r => setTimeout(r, 80));
   assert.equal(n, 2, 'ไม่มีอะไรค้าง = ไม่วาดเพิ่ม');
 });
+
+test('โมเดลสำรองรับช่วงกลางคำตอบ: ของที่เห็นแล้วอยู่ครบ เปลี่ยนแค่ชื่อโมเดลและบอกเหตุ', () => {
+  const a = newAnswer(), ev: StreamEvent[] = [{ model: 'Nova 5' } as StreamEvent, { t: 'ครึ่งแรก' }, { step: { id: 1, k: 'search', q: 'x', g: 0, st: 'ok', at: 0, ms: 5 } }, { t: '...' }, { cut: 3 }, { fallback: 'River Large', declined: true }, { step: { id: 2, k: 'pass', q: 'River Large', g: 1, st: 'ok', at: 1, ms: 1 } }, { t: ' ครึ่งหลัง' }];
+  for (const e of ev) applyEvent(a, e, 0);
+  assert.equal(a.content, 'ครึ่งแรก ครึ่งหลัง'); assert.equal(a.model, 'River Large'); assert.deepEqual(a.work.map(s => s.k), ['search', 'pass']); assert.deepEqual(a.notes, [{ kind: 'fallback', model: 'River Large', declined: true }]);
+  applyEvent(a, { fallback: 'Nova 5 Mini' }, 0); assert.deepEqual(a.notes, [{ kind: 'fallback', model: 'Nova 5 Mini' }], 'บอกตัวล่าสุดตัวเดียว');
+});
