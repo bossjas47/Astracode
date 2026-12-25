@@ -1496,6 +1496,7 @@ export async function runChat(env, J, send, st) {
           again = true; if (ru) await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} round ${round + 1} · ${rawT || stopR || 'nothing'}`.slice(0, 300)).catch(() => {}); attempt--; continue;
         }
         if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
+        if (!out.trim() && !think && !tcs.size && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
         if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
       } catch (e0) {
