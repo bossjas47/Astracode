@@ -19,5 +19,5 @@ name: 06-rotate
 - hideKeyboard
 - extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 14 [\\s\\S]*", timeout: 60000 }
 - takeScreenshot: 06-portrait
-- tapOn: { id: stop }
-- extendedWaitUntil: { notVisible: { id: stop }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- runScript: { file: check.js, env: { WANT: whole } }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
 import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
-import { adb, dump, HOST, into, lab, launch, login, PKG, seen, sh, shot, sleep, until, world } from './device.mjs';
+import { adb, dump, find, HOST, into, lab, launch, login, PKG, see, seen, sh, shot, sleep, tap, until, world } from './device.mjs';
 
 const [apk, dir] = process.argv.slice(2), out = into(dir), FLOWS = fileURLToPath(new URL('../maestro/', import.meta.url)), CONTROL = 'http://127.0.0.1:8444', only = new RegExp(process.env.ONLY || '.');
 const rows = [], note = (name, ok, detail = '') => { rows.push({ name, ok, detail }); console.log(ok ? '✓' : '✗', name, detail); };
@@ -18,22 +18,30 @@ sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 launch(); await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล็อกอินผ่าน Chrome', true);
 
 // ---------- เปิดแอปซ้ำจนพิมพ์ได้ ----------
-const opens = [];
-if (only.test('opens')) for (let i = 0; i < 7; i++) {
-  sh('am force-stop ' + PKG); await sleep(2500); adb('logcat', '-c');
-  const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
-  opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at));
+// เทียบกับแอปตั้งค่าของเครื่องในเวลาเดียวกันทุกครั้ง: เครื่องของ GitHub ช้าเร็วไม่เท่ากัน ตัวเลขนี้บอกว่าช้าเพราะแอปหรือเพราะเครื่อง
+const opens = [], parts = [];
+if (only.test('opens')) {
+  sh('am force-stop com.android.chrome'); await sleep(8000);
+  for (let i = 0; i < 9; i++) {
+    sh('am force-stop com.android.settings'); await sleep(1000); const base = +(sh('am start -W -n com.android.settings/.Settings').match(/TotalTime: (\d+)/) || [])[1] || 0;
+    sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-c');
+    const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
+    opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at)); parts.push({ settings: base, code: Math.round((lab('session')[0]?.time ?? at) - at), typing: opens.at(-1) });
+  }
 }
-const mid = [...opens].sort((a, b) => a - b)[3]; if (opens.length) note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 7 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')}`);
+const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1], mid = middle(opens);
+if (opens.length) note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${middle(parts.map(p => p.settings))} ms · โค้ดของเราเริ่ม ${middle(parts.map(p => p.code))} ms`);
 
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
 const share = {
   '04-share-text': () => sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared from another app https://loom-house.example/price' -n ${PKG}/.MainActivity`),
+  // แชร์จริงจากแอปไฟล์ของเครื่อง: สิทธิ์อ่านรูปมากับแผ่นแชร์ของระบบ (คำสั่ง am ยกสิทธิ์ให้ของใน EXTRA_STREAM ไม่ได้)
   '05-share-picture': async () => {
-    adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/share.jpg'); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true'); await sleep(3000);
-    const id = (sh('content query --uri content://media/external/images/media --projection _id:_display_name').match(/_id=(\d+), _display_name=share\.jpg/) || [])[1]; if (!id) throw new Error('หารูปในคลังไม่เจอ');
-    // ส่งในฐานะ shell ซึ่งอ่านคลังรูปได้ ระบบไม่ยอมให้ root ยกสิทธิ์อ่านไฟล์ของแอปอื่นให้ใคร
-    sh(`su 2000 am start -a android.intent.action.SEND -t image/jpeg --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/${id} -n ${PKG}/.MainActivity`);
+    adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/share.jpg'); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true'); await sleep(2000);
+    sh('am start -a android.intent.action.VIEW -t vnd.android.document/directory -d content://com.android.externalstorage.documents/document/primary%3APictures');
+    const at = await see(/^share\.jpg$/, 30e3); await sleep(800); sh(`input swipe ${at.x} ${at.y} ${at.x} ${at.y} 1300`); await tap(/^(Share|แชร์)$/, 15e3); await sleep(2500);
+    for (let i = 0; i < 5 && !find(dump(), 'Kyber'); i++) { sh('input swipe 360 1250 360 500 300'); await sleep(1200); }
+    shot('05-share-sheet'); await tap('Kyber', 8000);
   },
 };
 /** ข้อความที่แอปคัดลอกให้ต้องเท่ากับที่เซิร์ฟเวอร์เก็บ: ไม่มีบรรทัดหายหรือซ้ำหลังเน็ตหลุด */
@@ -59,10 +67,10 @@ for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(
 }
 still(true);
 await notices({ note, call, out, only });
-if (only.test('readable')) await readable({ note }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
+if (only.test('readable')) await readable({ note, out }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 const crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); note('แอปไม่ล้ม', !crash.length, crash[0] || '');
-writeFileSync(join(out, 'gate.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), opens, rows }, null, 1));
+writeFileSync(join(out, 'gate.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), opens, parts, rows }, null, 1));
 const md = ['### ประตูบน emulator (' + (process.env.PART || 'ทั้งหมด') + ')', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(rows.every(r => r.ok) ? 0 : 1);
