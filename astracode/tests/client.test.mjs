@@ -1,7 +1,7 @@
 // ฟังก์ชันล้วนของหน้า Code ดึงจากไฟล์จริงมารันใน Node (ไม่ต้องมีเบราว์เซอร์)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -89,7 +89,7 @@ test('safeNext only accepts in-site paths (no open redirect)', () => {
 });
 
 test('every page loads only scripts that exist, every script parses, the manifest is valid JSON', async () => {
-  const { readdirSync, existsSync } = await import('node:fs'); const { execFileSync } = await import('node:child_process');
+  const { existsSync } = await import('node:fs'); const { execFileSync } = await import('node:child_process');
   const pub = join(dirname(fileURLToPath(import.meta.url)), '../public');
   for (const h of readdirSync(pub).filter(f => f.endsWith('.html'))) for (const m of readFileSync(join(pub, h), 'utf8').matchAll(/<script[^>]*\ssrc="\/([^"]+)"/g)) assert.ok(existsSync(join(pub, m[1])), `${h} loads missing /${m[1]}`);
   for (const f of readdirSync(pub).filter(f => f.endsWith('.js') && !['node-runner.js', 'cm.js', 'fb.js'].includes(f))) execFileSync(process.execPath, ['--check', join(pub, f)]);
@@ -318,4 +318,8 @@ test('Kyber V1: OpenDex wears the same glass as the site, and a shared class nam
   const seen = new Set(), twice = []; for (const [, sel, body] of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const one of sel.split(/,(?![^(]*\))/)) { const c = one.trim().match(/^html\.v1 (?:#app )?(\.v-[\w-]+)$/)?.[1]; if (!c) continue;
     for (const p of body.split(';').map(x => x.split(':')[0].trim()).filter(Boolean)) { const k = c + ' ' + p; if (seen.has(k)) twice.push(k); seen.add(k); } }
   assert.deepEqual(twice, [], 'styled twice without a page in front');
+  // `.v-pick` of the coding page squeezed the model panel to 44px on every page: the names of panels that grow from a button belong to the panels alone
+  const files = readdirSync(pub).filter(f => f.endsWith('.js')).map(f => [f, rd(f)]), panels = new Set(files.flatMap(([, t]) => [...t.matchAll(/\bcls: '([^']+)'/g)].flatMap(m => m[1].split(' '))).filter(c => c.startsWith('v-'))); assert.ok(panels.has('v-pick') && panels.has('v-menu'));
+  const part = v1.slice(to, v1.indexOf('/* ── เกาะซ้าย')), rest = (v1.slice(0, to) + v1.slice(v1.indexOf('/* ── เกาะซ้าย'))).replace(/\/\*[\s\S]*?\*\//g, ''); assert.ok(part.includes('.v-pick .v-hero'));
+  for (const c of panels) { assert.doesNotMatch(rest, new RegExp(`(^|[,}\\s])html\\.v1(\\[[^\\]]+\\])* (#app )?\\.${c}\\s*[,{]`), c + ' is a panel: another part of the style sheet must not style it'); for (const [f, t] of files) assert.doesNotMatch(t, new RegExp(`class="([^"]* )?${c}[ "]`), `${f}: ${c} is the name of a panel`); }
 });

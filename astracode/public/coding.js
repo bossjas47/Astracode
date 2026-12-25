@@ -50,7 +50,7 @@ PAGES.coding = async () => {
   const loop = async () => { await nap(7200); while (q('#cTerm')) { if (!touched && !document.hidden && scrollY < 300 && !calm.matches) await play(names[(names.indexOf(shown) + 1) % 3]); await nap(7200); } }; // วนให้ดู 3 ตัวแรกจนกว่าจะแตะเลือกเอง
 
   // ── ขั้นตอน ──
-  const chips = () => names.map(t => `<button type="button" class="v-pick" data-tool="${t}" aria-pressed="${t === tool}">${t}</button>`).join('');
+  const chips = () => names.map(t => `<button type="button" class="v-ctool" data-tool="${t}" aria-pressed="${t === tool}">${t}</button>`).join('');
   const place = () => os === 'win' ? L('เปิด PowerShell แล้ววาง', 'Open PowerShell and paste') : L('เปิด Terminal แล้ววาง', 'Open Terminal and paste');
   const modelSel = () => { const opt = m => `<option value="${esc(m.slug)}"${m.slug === model ? ' selected' : ''}>${esc(m.name)}</option>`, w = list.filter(m => m.wallet); return `<label class="v-field1"><span>${L('โมเดลหลัก', 'Main model')}</span><select id="cModel">${inPlan.length && w.length ? `<optgroup label="${L('หักจากลิมิตแพลน', 'Uses your plan limit')}">${inPlan.map(opt).join('')}</optgroup><optgroup label="${L('หักจาก Wallet', 'Paid from your Wallet')}">${w.map(opt).join('')}</optgroup>` : list.map(opt).join('')}</select></label>`; };
   const step = (n, h, body, ok) => `<li${ok ? ' class="ok"' : ''}><span class="v-n" aria-hidden="true">${ok ? vi('check', 18) : n}</span><h3>${h}</h3>${body}</li>`;
@@ -108,7 +108,7 @@ PAGES.coding = async () => {
       <button type="button" class="v-send" id="cSend">${vi('share', 18)}<span>${L('ส่งหน้านี้ไปเปิดบนคอม', 'Send this page to your computer')}</span></button></div>
       <div class="v-isle v-term" id="cWin">${V1.plate(26)}<div class="v-tabs" role="tablist" aria-label="${L('เลือกเครื่องมือ', 'Choose a tool')}">${names.map(t => `<button type="button" role="tab" id="ct-${t.replace(/\W/g, '')}" data-tab="${t}" aria-controls="cTerm" aria-selected="${t === tool}">${t}</button>`).join('')}</div><div class="v-termb" id="cTerm" role="tabpanel" tabindex="0"></div></div></section>
     <section class="v-two" id="steps"><div class="v-stick"><h2>${L('ต่อให้เสร็จใน 4 ขั้น', 'Four steps to connect')}</h2><p class="v-ld">${L('เลือกเครื่องมือกับระบบของคุณ คำสั่งในแต่ละขั้นจะเปลี่ยนตาม', 'Choose your tool and system. The commands change to match.')}</p>
-      <div class="v-picks" role="group" aria-label="${L('เครื่องมือ', 'Tool')}">${chips()}</div>
+      <div class="v-ctools" role="group" aria-label="${L('เครื่องมือ', 'Tool')}">${chips()}</div>
       <div class="v-seg" id="cOs" role="group" aria-label="${L('ระบบ', 'System')}"><button type="button" data-os="win">Windows</button><button type="button" data-os="unix">Mac / Linux</button></div></div>
       <ol class="v-steps" id="cSteps">${stepsHTML()}</ol></section>
     ${rows.length ? `<section class="v-pr" id="price"><h2>${L('ราคาเทียบกับราคาทางการ', 'Our prices next to the official ones')}</h2><p class="v-ld">${L(`บาทต่อ 1M token เมื่อจ่ายจาก Wallet ตัวเลขที่ขีดฆ่าคือราคาทางการ คิดที่ <span class="v-nw">$1 = ฿${usdRate()}</span>`, `Per 1M tokens, paid from your Wallet. The struck-out figures are official prices at <span class="v-nw">$1 = ฿${usdRate()}</span>.`)}</p>
