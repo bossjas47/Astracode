@@ -272,10 +272,10 @@ function lintText(path, src) {
   }
   if (/^html?$/.test(ext)) { // แท็กเปิด-ปิดไม่ครบ (ข้าม void tag / script / style / comment)
     const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|!doctype)$/i, OPT = /^(p|li|td|th|tr|option|html|head|body|tbody|thead|dt|dd)$/, stack = [];
-    const clean = src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' ')).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, m => m.replace(/[^\n<>/a-z]/gi, ' '));
+    const clean = src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' ')).replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi, (m, o, n, code, c) => o + code.replace(/[^\n]/g, ' ') + c); // i<count ในสคริปต์ไม่ใช่แท็ก
     const re = /<(\/)?([a-zA-Z][\w-]*)[^>]*?(\/)?>/g; let m;
     while ((m = re.exec(clean))) { const tag = m[2].toLowerCase(); if (VOID.test(tag) || m[3]) continue;
-      if (!m[1]) stack.push({ tag, i: m.index }); else { const k = stack.map(x => x.tag).lastIndexOf(tag); if (k < 0) out.push({ line: lineAt(src, m.index), msg: L4(`HTML: มีแท็กปิด </${tag}> แต่ไม่มีแท็กเปิด`, `HTML: </${tag}> closes a tag that was never opened`) }); else { for (const x of stack.slice(k + 1)) if (!OPT.test(x.tag)) out.push({ line: lineAt(src, x.i), msg: `HTML: <${x.tag}> ไม่มีแท็กปิด (ก่อน </${tag}>)` }); stack.length = k; } } }
+      if (!m[1]) stack.push({ tag, i: m.index }); else { const k = stack.map(x => x.tag).lastIndexOf(tag); if (k < 0) out.push({ line: lineAt(src, m.index), msg: L4(`HTML: มีแท็กปิด </${tag}> แต่ไม่มีแท็กเปิด`, `HTML: </${tag}> closes a tag that was never opened`) }); else { for (const x of stack.slice(k + 1)) if (!OPT.test(x.tag)) out.push({ line: lineAt(src, x.i), msg: L4(`HTML: <${x.tag}> ไม่มีแท็กปิด (ก่อน </${tag}>)`, `HTML: <${x.tag}> has no closing tag (before </${tag}>)`) }); stack.length = k; } } }
     for (const s of stack.filter(x => !OPT.test(x.tag)).slice(-3)) out.push({ line: lineAt(src, s.i), msg: L4(`HTML: <${s.tag}> ไม่มีแท็กปิด`, `HTML: <${s.tag}> has no closing tag`) });
   }
   if (ext === 'css') { let d = 0, i = 0; for (const ch of src.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '))) { if (ch === '{') d++; else if (ch === '}') { d--; if (d < 0) { out.push({ line: lineAt(src, i), msg: L4('CSS: มี } เกิน', 'CSS: one } too many') }); d = 0; } } i++; } if (d > 0) out.push({ line: lineAt(src, src.length), msg: L4(`CSS: ขาด } อีก ${d} ตัว`, `CSS: ${d} missing }`) }); }
@@ -306,7 +306,7 @@ function lintSoon(path, ms = 700) {
     const bar = $('#lintbar'); if (!bar || !IDE.view || IDE.active !== path) return;
     const probs = isImg(path) ? [] : lintText(path, IDE.view.state.doc.toString());
     lintOne(path, probs); bar.hidden = !probs.length;
-    bar.innerHTML = probs.map(p => `<button type="button" data-line="${p.line}">${ic('alert', 'sm')}<b>บรรทัด ${p.line}</b> ${esc(p.msg)}</button>`).join('');
+    bar.innerHTML = probs.map(p => `<button type="button" data-line="${p.line}">${ic('alert', 'sm')}<b>${L4('บรรทัด', 'Line')} ${p.line}</b><span data-notr>${esc(p.msg)}</span></button>`).join(''); bar.parentElement.style.setProperty('--lint-h', bar.offsetHeight + 'px');
     bar.onclick = e => { const b = e.target.closest('[data-line]'); if (!b) return; const ln = IDE.view.state.doc.line(Math.min(+b.dataset.line, IDE.view.state.doc.lines)); IDE.view.dispatch({ selection: { anchor: ln.from }, scrollIntoView: true }); IDE.view.focus(); };
   }, ms);
 }
