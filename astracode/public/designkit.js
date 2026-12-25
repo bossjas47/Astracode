@@ -318,7 +318,7 @@ window.KDK = (() => {
         const top = doc.elementsFromPoint(x, r.top + 2).find(k => !mine(k)); if (!top || top === e || e.contains(top) || top.contains(e)) return null; let k = top, solid = false;
         for (;;) { const q = getComputedStyle(k); solid ||= /^(?:img|svg|canvas|video)$/i.test(k.tagName) || (rgbOf(q.backgroundColor)?.a || 0) > .5 || q.backgroundImage !== 'none'; if (k.parentElement.contains(e)) break; k = k.parentElement; } if (!solid || (c && c !== k)) return null; c = k;
       }
-      const q = getComputedStyle(c), v = Math.round(c.getBoundingClientRect().bottom - r.top); return /^(?:absolute|fixed|sticky)$/.test(q.position) || layer(c) || (c.parentElement === e.parentElement && c.className && c.className === e.className) || v < 4 || v > r.height * .6 ? null : { v, by: { ...what(c), text: flat(c.innerText || '').slice(0, 60) }, text: flat(e.innerText || '').slice(0, 60) };
+      const q = getComputedStyle(c), v = Math.round(c.getBoundingClientRect().bottom - r.top); return /^(?:absolute|fixed|sticky)$/.test(q.position) || layer(c) || (c.parentElement === e.parentElement && c.className && c.className === e.className) || v < 4 || v > r.height * .6 ? null : { v, by: { ...what(c), sel: sel(c), text: flat(c.innerText || '').slice(0, 60) }, text: flat(e.innerText || '').slice(0, 60) };
     };
     const measure = async o => {
       const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }

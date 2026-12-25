@@ -266,7 +266,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   function probe(html) {
     const f = document.createElement('iframe'), box = document.createElement('div'), key = ownKey.split(':'); f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms'); f.className = 'kd-probe'; f.tabIndex = -1; box.className = 'kd-live'; box.setAttribute('aria-hidden', 'true'); box.append(f); let P = null, W = 393, HH = 852, end = 0, n = 0, clear = false;
     const place = () => {
-      if (end) return; requestAnimationFrame(place); const v = document.querySelector(`#msgs .ak[data-ak="${+key[0]}"][data-v="${+key[1]}"] .ak-view`), r = v?.getBoundingClientRect(); let on = false;
+      if (end && !box.isConnected) return; requestAnimationFrame(place); /* ตามการ์ดไปจนเลือนหายหมด เพราะแชตเลื่อนลงตอนตรวจเสร็จ */ const v = document.querySelector(`#msgs .ak[data-ak="${+key[0]}"][data-v="${+key[1]}"] .ak-view`), r = v?.getBoundingClientRect(); let on = false;
       if (r?.width > 120) {
         const a = Math.max(r.top, document.querySelector('#msgs').getBoundingClientRect().top), b = Math.min(r.bottom, document.querySelector('.compose')?.getBoundingClientRect().top ?? innerHeight), x = r.left + r.width / 2; if (n++ % 8 === 0) clear = [.12, .5, .88].every(k => v.parentNode.contains(document.elementFromPoint(x, a + (b - a) * k))); // มีแผงหรือเมนูทับอยู่: ไม่ฉายทับ
         if (on = b - a > r.height * .4 && clear) { const ph = W < 600, z = ph ? r.width * .42 / W : r.width / W; box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;clip-path:inset(${a - r.top}px 0 ${r.bottom - b}px round 20px)`; f.style.transform = `translate(${ph ? r.width * .29 : 0}px,${ph ? r.height * .1 : 0}px) scale(${z})`; }
