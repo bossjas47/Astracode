@@ -76,6 +76,50 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   fm.close();
 });
 
+test('chat: an empty answer is asked again once on the same model before the backup model, and what the provider sent is noted', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
+  const fm = await fakeModel((req, res, body) => {
+    const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`), how = plan.shift() || 'text'; hits.push(body.model); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    w({ type: 'message_start', message: { usage: { input_tokens: 10 } } }); if (how === 'art') { w({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'run_python' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } }); }
+    if (how === 'text') { w({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'from ' + body.model } }); }
+    w({ type: 'message_delta', delta: { stop_reason: how === 'refusal' ? 'refusal' : how === 'art' ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 2 } }); w({ type: 'message_stop' }); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Backup', provider: 'anthropic', api_model: 'backup', base_url: fm.url }), m = addModel(t.DB, { name: 'Main', provider: 'anthropic', api_model: 'main', base_url: fm.url, fallback_id: b.id }), p = addPlan(t.DB, { models: [m.id, b.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async list => { plan = list; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); }, evs = k => t.DB.raw.prepare('SELECT detail FROM events WHERE kind=? ORDER BY id').all(k).map(x => x.detail);
+  assert.match(await ask(['empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main']); assert.match(evs('empty')[0], /^chat round 1 · end_turn · out 2 · message_start message_delta:?\S* message_stop$/); assert.equal(evs('error').length, 0); // ไม่นับเป็นโมเดลล่ม
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='system' AND units=0 AND model_id=?").get(m.id).n, 1); // ครั้งที่ว่างเราออกเอง ลูกค้าไม่เสีย
+  assert.match(await ask(['empty', 'empty', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'main', 'backup']); assert.equal(evs('error').length, 1); assert.match(evs('empty').at(-1), /^chat gave up after 2 · 0s · end_turn/);
+  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); assert.match(evs('empty').at(-1), /^chat gave up after 1 · 0s · refusal/); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม แต่จดไว้
+  assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
+  fm.close();
+});
+
+test('chat: after a tool the model still has its own signed thinking and the pictures of the question; a provider that refuses the signature gets the round without it', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let hits = [], refuse = false;
+  const fm = await fakeModel((req, res, body) => {
+    hits.push(structuredClone(body)); const again = JSON.stringify(body.messages).includes('tool_result');
+    if (refuse && JSON.stringify(body.messages).includes('"signature"')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `signature` in `thinking` block."}}'); }
+    const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`); res.writeHead(200, { 'content-type': 'text/event-stream' }); w({ type: 'message_start', message: { usage: { input_tokens: 10 } } });
+    if (again) { w({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'all done' } }); } else {
+      w({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }); for (const x of ['look at ', 'the picture']) w({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: x } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'SIG1' } });
+      w({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'run_python' } }); w({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{}' } });
+    }
+    w({ type: 'message_delta', delta: { stop_reason: again ? 'end_turn' : 'tool_use' }, usage: { output_tokens: 2 } }); w({ type: 'message_stop' }); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Main', provider: 'anthropic', api_model: 'main', base_url: fm.url, effort: 'anthropic' }); t.DB.raw.prepare('UPDATE models SET vision=1').run(); const p = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const PIC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', ask = async () => { hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'what is wrong here', model_id: m.id, effort: 'low', images: [PIC] } })); return ev.filter(e => e.t).map(e => e.t).join(''); };
+  const kinds = b => b.messages.map(x => x.role[0] + ':' + (Array.isArray(x.content) ? x.content.map(y => y.type).join('+') : 'text')), bare = x => JSON.stringify(x, (k, v) => k === 'cache_control' ? undefined : v);
+  assert.match(await ask(), /all done/); assert.equal(hits.length, 2); assert.deepEqual(kinds(hits[0]), ['u:image+text']);
+  assert.deepEqual(kinds(hits[1]), ['u:image+text', 'a:thinking+tool_use', 'u:tool_result']); assert.equal(bare(hits[1].messages[0]), bare(hits[0].messages[0]), 'the start of the conversation does not change, so the cache stays usable');
+  assert.deepEqual(hits[1].messages[1].content[0], { type: 'thinking', thinking: 'look at the picture', signature: 'SIG1' });
+  refuse = true; assert.match(await ask(), /all done/); assert.equal(hits.length, 3); assert.deepEqual(kinds(hits[2]), ['u:image+text', 'a:tool_use', 'u:tool_result']); assert.deepEqual(hits[2].thinking, hits[1].thinking); // ถอดเฉพาะความคิดเก่า ระดับความคิดคงเดิม
+  hits = []; const om = await fakeModel((req, res, body) => { hits.push(structuredClone(body)); const again = body.messages.some(x => x.role === 'tool'); if (again) return om.sse(res, 'seen it'); res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'run_python', arguments: '{}' } }] } }] }) + '\n\ndata: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 9, completion_tokens: 2 } }) + '\n\ndata: [DONE]\n\n'); });
+  t.DB.raw.prepare("UPDATE models SET provider='openai', effort='', base_url=? WHERE id=?").run(om.url, m.id); { const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'what is wrong here', model_id: m.id, images: [PIC] } })); assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /seen it/); }
+  const mine = b => b.messages.findLast(x => x.role === 'user').content; assert.deepEqual(mine(hits[0]).map(x => x.type), ['text', 'image_url']); assert.deepEqual(mine(hits[1]), mine(hits[0]));
+  om.close();
+  fm.close();
+});
+
 test('bell: automatic model switches in the last 24h are shown, grouped per pair, only to that user', async () => {
   const { makeEnv } = await import('./helpers.mjs');
   const t = await makeEnv({ K: 'k' }); await t.json('/api/version');

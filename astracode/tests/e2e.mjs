@@ -766,12 +766,13 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), log[0] === 'p:5' || 'no folder asked for: ' + JSON.stringify(log), /ร้านกาแฟ/.test(name) || 'project not named after the folder', /p=5/.test(page.url()) || page.url()];
   }],
   ['Code editor shows syntax problems under the editor and tapping one jumps to the line', async () => {
-    const { page, errs } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'app.js', content: 'const a = 1\nfunction f( {\n}\n' }, { path: 'index.html', content: '<h1>x</h1>' }] } });
+    const { page, errs } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'app.js', content: 'const a = 1\nfunction f( {\n}\n' }, { path: 'index.html', content: '<h1>x</h1><script>for(let i=0;i<count;i++) draw(i); if (a<b && c>d) x();</script >' }] } });
     await page.evaluate(() => { setPane('code'); openFile('app.js'); }); await page.waitForTimeout(1200);
-    const txt = await page.locator('#lintbar').innerText().catch(() => ''), shown = await page.locator('#lintbar').isVisible().catch(() => false);
+    const txt = await page.locator('#lintbar').innerText().catch(() => ''), shown = await page.locator('#lintbar').isVisible().catch(() => false), over = await page.evaluate(() => { const a = document.querySelector('#askai').getBoundingClientRect(), b = document.querySelector('#lintbar').getBoundingClientRect(); return a.height > 0 && a.bottom > b.top; });
+    await page.evaluate(() => setPane('run')); const away = await page.locator('#lintbar').isHidden(); await page.evaluate(() => setPane('code'));
     await page.evaluate(() => openFile('index.html')); await page.waitForTimeout(1200);
     const clean = await page.locator('#lintbar').isHidden().catch(() => false);
-    return [!errs.length || errs.join(' | '), shown || 'no problem bar', /บรรทัด 3/.test(txt) || 'wrong line: ' + txt, clean || 'bar stays on a clean file'];
+    return [!errs.length || errs.join(' | '), shown || 'no problem bar', !over || 'Ask AI lies over the bar', /บรรทัด 3/.test(txt) || 'wrong line: ' + txt, away || 'bar over the preview on a phone', clean || 'bar stays on a clean file: ' + await page.locator('#lintbar').innerText()];
   }],
   ['Code: Problems tab lists issues of every file, Ctrl+P opens a file, rare tools sit in the ⋯ menu, and the Terminal runs on Kyber Cloud (cd sticks, new files come back)', async () => {
     const files = [{ path: 'app.js', content: 'const a = 1\nfunction f( {\n}\n' }, { path: 'index.html', content: '<h1>x</h1>' }, { path: 'src/util.js', content: 'export const u = 1\n' }];
