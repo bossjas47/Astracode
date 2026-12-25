@@ -372,8 +372,16 @@ test('live sources: everyday wording in Thai and English finds the right source,
   const FIRST = ['gold', 'oil', 'fx', 'lotto', 'holidays', 'coin', 'weather', 'dust', 'quake'], which = q => LIVE.filter(([id, when]) => FIRST.includes(id) && when(W.parseQuery(q))).map(x => x[0]).join();
   for (const [want, ...l] of [['gold', 'ทองบาทละเท่าไหร่', 'ทองขึ้นหรือลง', 'Thai gold price today'], ['oil', 'น้ำมันขึ้นไหม', 'gasohol 95 price', 'Thailand diesel price today'], ['fx', '100 ดอลลาร์กี่บาท', 'baht to yen', 'USD to THB'], ['lotto', 'ตรวจหวย 605203', 'Thai lottery results 17 December 2026', 'lottery results Thailand'],
     ['holidays', 'สงกรานต์ปีหน้าหยุดกี่วัน', 'Thailand bank holidays 2027'], ['coin', 'บิตคอยน์เท่าไหร่', 'bitcoin price'], ['weather', 'ฝนจะตกไหม', 'อากาศเชียงใหม่', 'will it rain in Bangkok tonight'], ['dust', 'ค่าฝุ่นเชียงใหม่', 'PM2.5 Bangkok'], ['quake', 'แผ่นดินไหวที่ไหน', 'latest earthquake Myanmar']]) for (const q of l) { assert.equal(which(q), want, q); assert.equal(liveAsked(q), true, q); }
-  for (const q of ['คอนโดทองหล่อกี่บาท', 'น้ำท่วมอ่างทองขึ้นไหม', 'ทองม้วนกิโลละเท่าไหร่', 'สายไฟทองแดงเท่าไหร่', 'ขอสูตรผัดผักน้ำมันมะกอก', 'lottery algorithm', 'หวยออนไลน์ผิดกฎหมายไหม']) assert.equal(which(q), '', q);
+  for (const q of ['คอนโดทองหล่อกี่บาท', 'น้ำท่วมอ่างทองขึ้นไหม', 'ทองม้วนกิโลละเท่าไหร่', 'สายไฟทองแดงเท่าไหร่', 'iPhone สีทองเท่าไหร่', 'ราคาทองปี 2560', 'ขอสูตรผัดผักน้ำมันมะกอก', 'น้ำมันเกียร์ราคาเท่าไหร่', 'รถดีเซลมือสองราคาเท่าไหร่', 'ไอดอลเกาหลีวงนี้มีกี่คน', 'เที่ยวสิงคโปร์กี่วันดี', 'บอลยูโร 2028 เตะกี่นัด', '10 ปอนด์เท่ากับกี่กิโล', 'ค่าเงินบาทปี 2540', 'ท่าอากาศยานเชียงใหม่ไปนิมมานยังไง', 'พยากรณ์ดวงวันนี้', 'sales forecast this week', 'แผ่นดินไหวที่พม่าเมื่อปี 2568', 'bitcoin price 2017', 'lottery algorithm', 'หวยออนไลน์ผิดกฎหมายไหม']) assert.equal(which(q), '', q);
   for (const q of ['เขียนฟังก์ชันแปลงดอลลาร์เป็นบาทใน Python', 'write a function that converts USD to THB', 'ช่วยแปลประโยคนี้: วันนี้อากาศดีมาก', 'แคปชันขายทองคำ', 'gold price api python', 'สวัสดี', 'Next.js เวอร์ชันล่าสุด', 'ทองคำ '.repeat(60)]) assert.equal(liveAsked(q), false, q);
+});
+
+test('live sources: a plain English word is not taken for a program of that name', async () => {
+  const web = fakeWeb({ 'https://endoflife.date/api/go.json': [200, 'application/json', '[{"cycle":"1.27","latest":"1.27.1","releaseDate":"2026-08-11"}]'] }), go = q => quiet(() => liveFacts(W.parseQuery(q)));
+  try {
+    for (const q of ['latest news on what comes next for Thailand', 'where to go for the newest night markets', 'earthquake near Java sea latest report news']) { await go(q); assert.equal(web.urls().filter(u => /endoflife|npmjs/.test(u)).length, 0, q); }
+    assert.match((await go('go latest'))[0].content, /1\.27: latest 1\.27\.1/); assert.match((await go('what is the latest version of go for servers'))[0].content, /1\.27/);
+  } finally { web.end(); }
 });
 
 test('live sources: a lottery number is checked against every prize by code, a draw by its date', async () => {
