@@ -129,7 +129,7 @@ jobs:
           node app/tools/upgrade.mjs apk/old.apk apk/Kyber-x86_64.apk upgrade-out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: upgrade, path: upgrade-out, retention-days: 30 }
+        with: { name: upgrade, path: "upgrade-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
   # ประตูเฟส 2: ล็อกอิน ส่ง หยุด แก้ แนบรูป แชร์เข้า หมุนจอ ตัดเน็ตกลางคำตอบ อ่านออฟไลน์ เปิดซ้ำจนพิมพ์ได้ · เซิร์ฟเวอร์ทดสอบกับโมเดลปลอมบนเครื่องของ GitHub
   gate:
@@ -159,7 +159,7 @@ jobs:
           node app/tools/gate.mjs apk/Kyber-x86_64.apk gate-out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: gate, path: gate-out, retention-days: 30 }
+        with: { name: gate, path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
   ios:
     runs-on: macos-latest

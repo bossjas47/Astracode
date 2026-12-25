@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heard, install, outside } from '../src/core/bridge.ts';
+import { BASE } from '../src/core/api.ts';
+import { leaves } from '../src/core/links.ts';
 import { asMarkdown } from '../src/core/export.ts';
 import { paintable, parseImage } from '../src/core/marks.ts';
 import type { Message } from '../src/core/chat.ts';
@@ -30,4 +32,9 @@ test('ส่งออก Markdown: ไม่มีเครื่องหมา
   const m = (o: Partial<Message>) => ({ key: 'x', id: 1, thinking: '', work: [], sources: [], model: '', vote: 0, starred: false, at: 0, content: '', role: 'user', ...o }) as Message;
   const out = asMarkdown('เรื่องหนึ่ง', [m({ content: 'ดูไฟล์นี้\n\n[[file:a.txt]]\nความลับ\n[[/file]]' }), m({ role: 'assistant', model: 'Nova 5', content: 'ก่อน\u2063\u2063หลัง\n\n```ask\nเอาแบบไหน\n- หนึ่ง\n- สอง\n```' })]);
   assert.equal(out, '# เรื่องหนึ่ง\n\n## You\n\nดูไฟล์นี้\n\n[a.txt]\n\n## AI (Nova 5)\n\nก่อน\n\nหลัง\n\nเอาแบบไหน\n- หนึ่ง\n- สอง\n');
+});
+test('หน้าเว็บในแอปเดินไปแชตหรือหน้าล็อกอินเอง: กลับมาที่แอป', () => {
+  assert.deepEqual(leaves('/code', BASE + '/chat?id=12'), { to: 'chat', id: 12 }); assert.deepEqual(leaves('/plans', BASE + '/chat'), { to: 'chat', id: null }); assert.deepEqual(leaves('/account', BASE + '/login?x=1'), { to: 'login' }); assert.deepEqual(leaves('/chat?open=arts', BASE + '/chat?id=7'), { to: 'chat', id: 7 });
+  for (const [from, url] of [['/chat?id=3', '/chat?id=3'], ['/chat?open=arts', '/chat'], ['/plans', '/chat?open=spaces'], ['/code', '/code/12'], ['/dex', '/dex?id=4'], ['/plans', '/chatter']]) assert.equal(leaves(from!, BASE + url), null, url);
+  assert.equal(leaves('/code', 'https://evil.example/chat?id=1'), null); assert.equal(leaves('/code', BASE + '.evil.example/chat'), null);
 });

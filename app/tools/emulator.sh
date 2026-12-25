@@ -21,7 +21,7 @@ hw.keyboard=yes
 disk.dataPartition.size=6G
 INI
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-nohup emulator -avd kyber -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "${@:3}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+nohup emulator -avd kyber -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "${@:3}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
 ready() { timeout 240 adb wait-for-device && timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
 ready || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
 adb shell svc power stayon true

@@ -6,13 +6,15 @@
 export const MAX_SAVE = 40e6;
 export type Said = { do: 'file'; name: string; mime: string; data: string } | { do: 'big'; name: string } | { do: 'end' };
 
-/** ใส่ก่อนหน้าโหลด (เฟรมหลักเท่านั้น) */
-export const install = (key: string): string => `(() => {
+/** ใส่ก่อนหน้าโหลด (เฟรมหลักเท่านั้น) · look = ภาษาและธีมของแอป · sheet = เปิดมาเพื่อแผ่นเดียว ปิดแผ่นแล้วปิดหน้าเว็บด้วย ไม่ทิ้งผู้ใช้ไว้ที่แชตของเว็บ */
+export const install = (key: string, look: { theme: 'light' | 'dark'; lang: 'en' | 'th' } = { theme: 'light', lang: 'en' }, sheet = false): string => `(() => {
+  try { localStorage.setItem('theme', '${look.theme}'); localStorage.setItem('lang', '${look.lang}'); localStorage.setItem('onb', '1'); } catch {}
   if (window.__kyberApp) return; const post = window.ReactNativeWebView && window.ReactNativeWebView.postMessage.bind(window.ReactNativeWebView); if (!post) return;
   const say = o => post(JSON.stringify({ key: ${JSON.stringify(key)}, ...o })), blobs = new Map(), make = URL.createObjectURL, drop = URL.revokeObjectURL;
   URL.createObjectURL = o => { const u = make.call(URL, o); if (o instanceof Blob) blobs.set(u, o); return u; };
   URL.revokeObjectURL = u => { setTimeout(() => blobs.delete(u), 60000); drop.call(URL, u); };
-  const save = async a => { const name = a.getAttribute('download') || 'kyber-file', b = blobs.get(a.href) || await (await fetch(a.href)).blob(); if (b.size > ${MAX_SAVE}) return say({ do: 'big', name }); const r = new FileReader(); r.onload = () => say({ do: 'file', name, mime: b.type || '', data: String(r.result).split(',')[1] || '' }); r.readAsDataURL(b); };
+  let saving = 0;
+  const save = async a => { saving = Date.now(); const name = a.getAttribute('download') || 'kyber-file', b = blobs.get(a.href) || await (await fetch(a.href)).blob(); if (b.size > ${MAX_SAVE}) return say({ do: 'big', name }); const r = new FileReader(); r.onload = () => say({ do: 'file', name, mime: b.type || '', data: String(r.result).split(',')[1] || '' }); r.readAsDataURL(b); };
   const mine = a => { try { return !!a && a.hasAttribute('download') && (/^(blob|data):/.test(a.href) || new URL(a.href, location.href).origin === location.origin); } catch { return false; } };
   const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { return mine(this) ? void save(this) : click.call(this); };
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[download]'); if (mine(a)) { e.preventDefault(); save(a); } }, true);
@@ -21,9 +23,11 @@ export const install = (key: string): string => `(() => {
     const g = [...document.querySelectorAll('dialog[open]')].pop(); if (g) { if (g.dispatchEvent(new Event('cancel', { cancelable: true })) && g.open) g.close(); return; }
     const s = [...document.querySelectorAll('.sheet-bg:not(.out)')].pop(); if (s) { const x = s.querySelector('.x'); return x ? x.click() : esc(s); }
     const k = document.querySelector('#cmdk'); if (k) return esc(k); const o = document.querySelector('.v-catch'); if (o) return o.click();
+    if (document.querySelector('#vlib')) return esc(document.body);
     if (document.querySelector('#side.open') && typeof closeSide === 'function') return closeSide(); if (document.querySelector('.nav.open')) return document.querySelector('.nav.open').classList.remove('open');
     if (can) history.back(); else say({ do: 'end' });
   } };
+  if (${sheet}) { let seen = false, gone = 0; const t = setInterval(() => { const up = document.querySelector('.sheet-bg:not(.out), dialog[open], .v-catch, #vlib, #canvas:not([hidden])'); if (up) { seen = true; gone = 0; } else if (seen && Date.now() - saving > 3000 && ++gone >= 3) { clearInterval(t); say({ do: 'end' }); } }, 300); }
 })(); true;`;
 export const BACK = (can: boolean): string => `window.__kyberApp ? window.__kyberApp.back(${can}) : history.back(); true;`;
 

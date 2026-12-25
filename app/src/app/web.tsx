@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
@@ -7,13 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { BASE } from '@/core/api';
 import { BACK, heard, install, outside } from '@/core/bridge';
-import { inside } from '@/core/links';
-import { L } from '@/i18n';
+import { inside, leaves } from '@/core/links';
+import { L, lang } from '@/i18n';
 import { Button, IconButton, Txt } from '@/ui/bits';
 import { kyber } from '@/ui/kyber';
 import { back } from '@/ui/Page';
 import { confirm, toast } from '@/ui/overlay';
 import { saveFile } from '@/ui/save';
+import { session } from '@/ui/session';
 import { useTheme } from '@/ui/theme';
 import { RUN, type Run } from '@/ui/web';
 
@@ -29,14 +30,22 @@ export default function Web() {
   const hear = (e: WebViewMessageEvent) => { if (!e.nativeEvent.url.startsWith(BASE + '/')) return; const m = heard(e.nativeEvent.data, key); if (m?.do === 'end') back(); else if (m?.do === 'file') saveFile(m.name, m.mime, { data: m.data }); else if (m?.do === 'big') toast(L('This file is too large for the app. Download it in a browser.', 'ไฟล์นี้ใหญ่เกินไปสำหรับแอป ดาวน์โหลดในเบราว์เซอร์แทน'), true); };
   /** เชื่อมบริการอื่นทำในเบราว์เซอร์ของเครื่องที่ล็อกอิน Kyber ไว้ แล้วกลับมาโหลดหน้านี้ใหม่ */
   const browse = async () => { if (await confirm({ title: L('Connect in the browser', 'เชื่อมต่อในเบราว์เซอร์'), text: L('Signing in to another service happens in your phone browser, not inside this app. Connect it there, then come back.', 'การล็อกอินบริการอื่นทำในเบราว์เซอร์ของเครื่อง ไม่ทำในแอปนี้ เชื่อมที่นั่นแล้วกลับมา'), ok: L('Open the browser', 'เปิดเบราว์เซอร์') })) { await openBrowserAsync(BASE + '/chat?open=connectors').catch(() => {}); view.current?.reload(); } };
-  const nav = (n: WebViewNavigation) => setCan(n.canGoBack && !/\/handoff/.test(n.url));
+  const left = useRef(false), nav = (n: WebViewNavigation) => {
+    setCan(n.canGoBack && !/\/handoff/.test(n.url));
+    const to = left.current ? null : leaves(path, n.url);
+    if (!to) return;
+    left.current = true;
+    if (to.to === 'chat') { router.dismissTo('/'); if (to.id) kyber.open(to.id); return; }
+    back(); // ออกจากระบบในหน้าเว็บ: ถามว่าจะออกจากแอปด้วยไหม (ถ้าโทเคนของแอปถูกยกเลิกไปแล้ว คำขอถัดไปพาไปหน้าล็อกอินเอง)
+    void kyber.api('/api/me').then(() => confirm({ title: L('Log out of the app too?', 'ออกจากระบบในแอปด้วยไหม'), text: L('You logged out on the web page. The app is still logged in.', 'คุณออกจากระบบในหน้าเว็บแล้ว แต่แอปยังล็อกอินอยู่'), ok: L('Log out', 'ออกจากระบบ') })).then(y => { if (y) void session.logout(); }, () => {});
+  };
   return (
     <View style={{ flex: 1, backgroundColor: c.ground, paddingTop: inset.top }}>
       <View style={[s.bar, { borderColor: c.line }]}><IconButton name="x" label={L('Close', 'ปิด')} onPress={back} testID="web-close" /><Txt kind="label" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</Txt><IconButton name="refresh" size={18} label={L('Load again', 'โหลดใหม่')} onPress={() => bad ? load() : view.current?.reload()} /></View>
       {bad ? <View style={s.mid}><Txt style={{ textAlign: 'center' }}>{L('This page could not be opened. Check the connection.', 'เปิดหน้านี้ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่')}</Txt><Button title={L('Try again', 'ลองใหม่')} icon="refresh" onPress={load} /></View>
         : src && <WebView ref={view} source={src} style={{ flex: 1, backgroundColor: c.ground }} originWhitelist={['https://*']} onNavigationStateChange={nav} onLoadEnd={done} onError={() => setBad(true)} testID="webview"
           setSupportMultipleWindows={false} allowsBackForwardNavigationGestures pullToRefreshEnabled={false} overScrollMode="never" nestedScrollEnabled domStorageEnabled mediaPlaybackRequiresUserAction={false}
-          injectedJavaScriptBeforeContentLoaded={install(key)} onMessage={hear}
+          injectedJavaScriptBeforeContentLoaded={install(key, { theme: c.dark ? 'dark' : 'light', lang: lang() }, !!run || path.startsWith('/chat?open='))} onMessage={hear}
           onShouldStartLoadWithRequest={r => { if (outside(r.url)) { void browse(); return false; } if (inside(r.url)) return true; if (r.isTopFrame !== false && /^(https?:|mailto:|tel:)/i.test(r.url)) { void Linking.openURL(r.url).catch(() => {}); return false; } return r.isTopFrame === false; }} startInLoadingState renderLoading={() => <View style={[StyleSheet.absoluteFill, s.mid, { backgroundColor: c.ground }]}><ActivityIndicator color={c.accent} /></View>} />}
       {!src && !bad && <View style={s.mid}><ActivityIndicator color={c.accent} /></View>}
     </View>

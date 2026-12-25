@@ -12,7 +12,7 @@ let out = '.';
 export const into = dir => { out = resolve(dir); mkdirSync(out, { recursive: true }); return out; };
 export const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); throw new Error('รอนานเกินไป: ' + what); }
+export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } try { shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); } catch (e) { console.log('เก็บหลักฐานไม่ได้ (emulator อาจปิดไปแล้ว)', String(e.message).split('\n')[0]); } throw new Error('รอนานเกินไป: ' + what); }
 /** บรรทัดที่ build ทดสอบพิมพ์ไว้ · ไม่มีโทเคน อีเมล หรือข้อความของใคร */
 export const lab = at => adb('logcat', '-d', '-v', 'epoch', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => ({ time: +l.trim().split(/\s+/)[0] * 1000, ...JSON.parse(l.slice(l.indexOf('KYBER_LAB ') + 10).replace(/^[^{]*/, '').replace(/'\s*$/, '')) })).filter(x => x.at === at);
 export const states = () => lab('session');
