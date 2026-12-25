@@ -28,7 +28,8 @@ export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '
 const twin = h => (h.startsWith('www.') ? h.slice(4) : 'www.' + h); // เว็บเดียวกันมีสองชื่อ: มีกับไม่มี www
 const kindOf = d => (/\.(?:go|or|ac|mi)\.th$/.test(d) ? 'gov' : /\.th$/.test(d) ? 'th' : 'en');
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
-const LANES = [['news', .2], ['code', .2], ['gov', .15], ['th', .3], ['en', .15]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const LANES = [['code', .35], ['news', .15], ['th', .25], ['en', .15], ['gov', .1]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const manual = h => h.kind === 'code' && h.w >= .8; // คู่มือโค้ดหลัก: ลูกค้าถามเรื่องโค้ดมากที่สุด
 const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
 const NEED = 3, FOUND = 12000, HOURLY = 200; // เว็บใหม่จากลิงก์: ต้องมีเจ้าของต่างกันกี่รายลิงก์ไปหา · รับได้ทั้งหมดกี่เว็บ · ชั่วโมงละกี่เว็บ
 const MAX = 1200000; // จำนวนหน้าสูงสุด: ยิ่งมากยิ่งค้นช้า ปรับได้โดยไม่ต้อง deploy (limit)
@@ -58,7 +59,7 @@ export class SearchIndex {
 
   total(now = Date.now()) { if (!this.tot || now - this.tot.at > 30e3) this.tot = { at: now, n: this.one('SELECT sum(n) n FROM host')?.n || 0 }; return this.tot.n; }
   max() { return +this.kv('max') || MAX; }
-  full(n = 1e9) { return this.q.databaseSize > FULL || this.total() >= this.max() * (n < 200 ? 1.15 : 1); } // n = หน้าของเว็บนั้น: เว็บที่ยังมีน้อยเข้าได้อีก 15% เว็บที่เพิ่มทีหลังจึงไม่ถูกกันออก
+  full(h = null) { return this.q.databaseSize > FULL || this.total() >= this.max() * (h && (h.n < 200 || manual(h)) ? 1.15 : 1); } // เว็บที่ยังมีน้อยกับคู่มือโค้ดหลักเข้าได้อีก 15% จึงไม่ถูกเว็บที่มาก่อนกันออก
   limit({ max }) { this.put('max', Math.min(3e6, Math.max(1, Math.floor(+max) || MAX))); return { max: this.max() }; }
 
   // ---------- ค่าล่าสุดของแหล่งข้อมูลสด (ทอง น้ำมัน หวย …) ที่งานทุกนาทีอ่านเตรียมไว้: ดู FIXED ใน searchlive.js ----------
@@ -170,8 +171,8 @@ export class SearchIndex {
   next({ h, per = 45 }) { return { urls: this.all('SELECT p,uid,url,at FROM q WHERE h=? ORDER BY p LIMIT ?', h, per) }; }
   // เข้าคิวเฉพาะหน้าที่ยังไม่มี หรือแก้ไขหลังวันที่เราอ่านครั้งก่อน · urls = [[uid, url, วันที่, ลำดับความสำคัญ]]
   plan({ h, urls = [], room = 600, now = Date.now() }) {
-    const host = this.one('SELECT n,cap FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
-    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.full(host.n), cut = [];
+    const host = this.one('SELECT n,cap,kind,w FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
+    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.full(host), cut = [];
     this.tx(() => {
       for (let i = 0; i < urls.length; i++) {
         const [uid, url, at, p] = urls[i], d = this.one('SELECT seen,at FROM doc WHERE uid=?', uid);
@@ -192,9 +193,9 @@ export class SearchIndex {
       for (const d of docs) { this.insert(d, now); put++; }
       for (const [h, p, uid, days] of drop) { if (p >= 0) this.sql('DELETE FROM q WHERE h=? AND uid=?', h, uid); if (days) { this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', uid, now + days * DAY); if (days >= 30) this.erase(uid); } }
       for (const x of done) {
-        const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0; if (!x.st && !x.fail && x.due > now + 90e3 && this.one('SELECT 1 x FROM q WHERE h=? LIMIT 1', x.id)) x.due = now + 90e3; // ยังมีหน้ารออยู่ในคิว: กลับมาเก็บต่อเลย
+        const old = this.one('SELECT n,cap,kind,w FROM host WHERE id=?', x.id), was = old?.n || 0, rest = old && manual(old) && old.cap - was > 300 ? 0 : 90e3; if (!x.st && !x.fail && x.due > now + rest && this.one('SELECT 1 x FROM q WHERE h=? LIMIT 1', x.id)) x.due = now + rest; // ยังมีหน้ารออยู่ในคิว: กลับมาเก็บต่อใน 90 วินาที · คู่มือโค้ดหลักที่ยังขาดหลายร้อยหน้าต่อได้ทันที (ยังไม่เกินวินาทีละหน้า)
         this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, kind=coalesce(?,kind), n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.kind || null, x.id);
-        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.full(h.n) ? h.n - was : 0) : 0;
+        const h = this.one('SELECT n,cap,kind,w FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.full(h) ? h.n - was : 0) : 0;
         if (over > 0) { let k = Math.min(400, over); for (const dated of ['>', '=']) for (const o of k > 0 ? this.all(`SELECT uid FROM doc WHERE h=? AND at${dated}0 ORDER BY at LIMIT ?`, x.id, k) : []) { this.erase(o.uid); k--; } this.sql('UPDATE host SET n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.id); } // หน้าที่ไม่มีวันที่ (คู่มือ หน้าบริการ) ออกทีหลังสุด
       }
       if (log) { const k = 'log' + dayTag(now), o = JSON.parse(this.kv(k) || '{}'); for (const [a, b] of Object.entries(log)) o[a] = (o[a] || 0) + b; this.put(k, JSON.stringify(o)); }
