@@ -1,0 +1,24 @@
+# หยุดกลางคำตอบ แล้วแก้คำถามให้ตอบใหม่
+appId: dev.hypatir.kyber
+name: 02-stop-edit
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "slow answer please"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 4 [\\s\\S]*", timeout: 40000 }
+- tapOn: { id: stop }
+- extendedWaitUntil: { notVisible: { id: stop }, timeout: 15000 }
+- takeScreenshot: 02-stopped
+- runScript: { file: check.js, env: { WANT: stopped } }
+- scrollUntilVisible: { element: { id: "edit-[0-9]+" }, direction: UP }
+- tapOn: { id: "edit-[0-9]+" }
+- tapOn: { id: edit-text }
+- eraseText: 40
+- inputText: "show me the code"
+- takeScreenshot: 02-edit
+- tapOn: { id: edit-send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- takeScreenshot: 02-again
+- runScript: { file: check.js, env: { WANT: edited } }

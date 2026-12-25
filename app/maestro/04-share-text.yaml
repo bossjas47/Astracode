@@ -1,0 +1,6 @@
+# ข้อความที่แชร์มาจากแอปอื่นอยู่ในช่องพิมพ์ ยังไม่ถูกส่ง (gate.mjs แชร์ให้ก่อน)
+appId: dev.hypatir.kyber
+name: 04-share-text
+---
+- extendedWaitUntil: { visible: { id: composer, text: "Shared from another app[\\s\\S]*" }, timeout: 30000 }
+- takeScreenshot: 04-share-text

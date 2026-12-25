@@ -1,0 +1,9 @@
+# รูปที่แชร์มาจากแอปอื่นแนบให้แล้ว ส่งได้เลย (gate.mjs แชร์ให้ก่อน)
+appId: dev.hypatir.kyber
+name: 05-share-picture
+---
+- extendedWaitUntil: { visible: { id: attached-picture }, timeout: 30000 }
+- takeScreenshot: 05-share-picture
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- runScript: { file: check.js, env: { WANT: picture } }

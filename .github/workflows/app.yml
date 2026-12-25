@@ -131,6 +131,36 @@ jobs:
         if: always()
         with: { name: upgrade, path: upgrade-out, retention-days: 30 }
 
+  # ประตูเฟส 2: ล็อกอิน ส่ง หยุด แก้ แนบรูป แชร์เข้า หมุนจอ ตัดเน็ตกลางคำตอบ อ่านออฟไลน์ เปิดซ้ำจนพิมพ์ได้ · เซิร์ฟเวอร์ทดสอบกับโมเดลปลอมบนเครื่องของ GitHub
+  gate:
+    if: github.ref != 'refs/heads/main' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/download-artifact@v4
+        with: { name: kyber-app-x86_64, path: apk }
+      - name: Maestro
+        env: { MAESTRO_VERSION: 2.7.0 }
+        run: |
+          curl -fsSL --retry 3 https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Emulator
+        run: bash app/tools/emulator.sh 33 google_apis
+      - name: Phase 2 gate
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+          node app/tools/gate.mjs apk/Kyber-x86_64.apk gate-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate, path: gate-out, retention-days: 30 }
+
   ios:
     runs-on: macos-latest
     timeout-minutes: 60

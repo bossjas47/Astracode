@@ -1,0 +1,20 @@
+# ตัดเน็ตกลางคำตอบด้วยโหมดเครื่องบิน แล้วต่อกลับ: ต่อเองจนจบ (gate.mjs ตรวจว่าไม่หายไม่ซ้ำ)
+appId: dev.hypatir.kyber
+name: 07-cut
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "slow answer please"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 5 [\\s\\S]*", timeout: 40000 }
+- setAirplaneMode: enabled
+- extendedWaitUntil: { visible: "Connection dropped.*", timeout: 45000 }
+- takeScreenshot: 07-dropped
+- setAirplaneMode: disabled
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 60 [\\s\\S]*", timeout: 120000 }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 30000 }
+- takeScreenshot: 07-finished
+- runScript: { file: check.js, env: { WANT: whole } }
+- tapOn: { id: act-copy }
+- tapOn: { id: composer }

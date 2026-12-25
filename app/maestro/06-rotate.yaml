@@ -1,0 +1,23 @@
+# หมุนจอกลางคำตอบ: คำตอบวิ่งต่อ ร่างที่พิมพ์ค้างยังอยู่
+appId: dev.hypatir.kyber
+name: 06-rotate
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "slow answer please"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 3 [\\s\\S]*", timeout: 40000 }
+- tapOn: { id: composer }
+- inputText: "half a thought"
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: composer, text: "half a thought" }, timeout: 15000 }
+- takeScreenshot: 06-landscape
+- setOrientation: PORTRAIT
+- extendedWaitUntil: { visible: { id: composer, text: "half a thought" }, timeout: 15000 }
+- eraseText: 20
+- hideKeyboard
+- extendedWaitUntil: { visible: "[\\s\\S]*บรรทัดที่ 20 [\\s\\S]*", timeout: 60000 }
+- takeScreenshot: 06-portrait
+- tapOn: { id: stop }
+- extendedWaitUntil: { notVisible: { id: stop }, timeout: 15000 }

@@ -1,0 +1,20 @@
+# ไม่มีเน็ต ปิดแอปแล้วเปิดใหม่: ยังอ่านแชตเก่าได้
+appId: dev.hypatir.kyber
+name: 08-offline
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: menu }
+- takeScreenshot: 08-menu
+- scrollUntilVisible: { element: { text: "ฟังก์ชันรวมราคา.*" } }
+- tapOn: "ฟังก์ชันรวมราคา.*"
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 20000 }
+- setAirplaneMode: enabled
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: menu }
+- scrollUntilVisible: { element: { text: "ฟังก์ชันรวมราคา.*" } }
+- tapOn: "ฟังก์ชันรวมราคา.*"
+- extendedWaitUntil: { visible: "[\\s\\S]*สตางค์[\\s\\S]*", timeout: 20000 }
+- takeScreenshot: 08-offline
+- setAirplaneMode: disabled

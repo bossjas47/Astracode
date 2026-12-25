@@ -1,0 +1,21 @@
+# แนบรูปจากคลังรูปของเครื่อง
+appId: dev.hypatir.kyber
+name: 03-picture
+---
+- addMedia: [ "./media/shirt.jpg" ]
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: plus }
+- takeScreenshot: 03-plus
+- tapOn: { id: plus-photos }
+- extendedWaitUntil: { visible: "(Photo|Image|Media).*taken.*", timeout: 20000 }
+- tapOn: { text: "(Photo|Image|Media).*taken.*", index: 0 }
+- tapOn: { text: "(Add|Done|Allow|Select).*", optional: true }
+- extendedWaitUntil: { visible: { id: attached-picture }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "what is this"
+- takeScreenshot: 03-attached
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- takeScreenshot: 03-answer
+- runScript: { file: check.js, env: { WANT: picture } }

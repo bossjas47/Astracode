@@ -1,0 +1,31 @@
+# ตอบคำถามก่อนเริ่มงาน อนุญาตคำขอในหน้างาน และดูความจำ
+appId: dev.hypatir.kyber
+name: 09-ask-jobs
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "ask me first"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: ask-send }, timeout: 40000 }
+- tapOn: "หลายหน้า.*"
+- takeScreenshot: 09-ask
+- tapOn: { id: ask-send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- runScript: { file: check.js, env: { WANT: four } }
+- tapOn: { id: waiting }
+- extendedWaitUntil: { visible: { id: allow }, timeout: 20000 }
+- takeScreenshot: 09-jobs
+- tapOn: { id: deny }
+- extendedWaitUntil: { notVisible: { id: allow }, timeout: 20000 }
+- runScript: { file: check.js, env: { WANT: denied } }
+- tapOn: { id: back }
+- tapOn: { id: menu }
+- tapOn: { id: nav-me }
+- extendedWaitUntil: { visible: { id: topup }, timeout: 20000 }
+- takeScreenshot: 09-you
+- scrollUntilVisible: { element: { id: memory } }
+- tapOn: { id: memory }
+- extendedWaitUntil: { visible: "ทำร้านเสื้อยืดสั่งทำ.*", timeout: 20000 }
+- takeScreenshot: 09-memory
+- tapOn: { id: sheet-close }

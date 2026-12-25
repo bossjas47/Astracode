@@ -1,0 +1,29 @@
+# ภาษาไทย ธีมมืด และเปลี่ยนโมเดลกับระดับการคิด
+appId: dev.hypatir.kyber
+name: 10-look
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: model }
+- extendedWaitUntil: { visible: { id: dial }, timeout: 15000 }
+- takeScreenshot: 10-model
+- tapOn: { id: model-close }
+- tapOn: { id: menu }
+- tapOn: { id: nav-me }
+- scrollUntilVisible: { element: { id: theme-dark } }
+- tapOn: { id: theme-dark }
+- tapOn: { id: lang-th }
+- takeScreenshot: 10-you-dark
+- tapOn: { id: back }
+- extendedWaitUntil: { visible: { id: composer }, timeout: 15000 }
+- takeScreenshot: 10-start-dark
+- tapOn: { id: composer }
+- inputText: "เขียนโค้ดรวมราคา"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- takeScreenshot: 10-answer-dark
+- tapOn: { id: menu }
+- tapOn: { id: nav-me }
+- scrollUntilVisible: { element: { id: theme-system } }
+- tapOn: { id: theme-system }
+- tapOn: { id: lang-en }

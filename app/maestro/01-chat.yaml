@@ -1,0 +1,21 @@
+# ส่งคำถาม เห็นขั้นตอนสด ได้คำตอบพร้อมแหล่งที่มา
+appId: dev.hypatir.kyber
+name: 01-chat
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- takeScreenshot: 01-start
+- tapOn: { id: composer }
+- inputText: "เทียบราคาเสื้อยืด 50 ตัว"
+- takeScreenshot: 01-typing
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: steps-live }, timeout: 30000 }
+- takeScreenshot: 01-live
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 90000 }
+- takeScreenshot: 01-answer
+- scrollUntilVisible: { element: { id: steps-line }, direction: UP }
+- tapOn: { id: steps-line }
+- assertVisible: ".*loom-house.*"
+- takeScreenshot: 01-steps
+- tapOn: { id: sheet-close }
+- runScript: { file: check.js, env: { WANT: two } }

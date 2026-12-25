@@ -1,0 +1,55 @@
+// เครื่องมือคุยกับ emulator ที่ upgrade.mjs และ gate.mjs ใช้ร่วมกัน: หน้าจอ log ใบรับรองทดสอบ และทางไปเซิร์ฟเวอร์ทดสอบ
+// emulator ต้อง root ได้ (google_apis ไม่เกิน API 33 เพราะรุ่นใหม่กว่าเก็บใบรับรองของระบบไว้ที่อื่น)
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const PKG = 'dev.hypatir.kyber', HOST = 'kyber.hypatir.dev';
+export const run = (c, a, o = {}) => execFileSync(c, a, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
+export const adb = (...a) => run('adb', a), sh = cmd => adb('shell', cmd), sleep = ms => new Promise(r => setTimeout(r, ms));
+let out = '.';
+export const into = dir => { out = resolve(dir); mkdirSync(out, { recursive: true }); return out; };
+export const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); throw new Error('รอนานเกินไป: ' + what); }
+/** บรรทัดที่ build ทดสอบพิมพ์ไว้ · ไม่มีโทเคน อีเมล หรือข้อความของใคร */
+export const lab = at => adb('logcat', '-d', '-v', 'epoch', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => ({ time: +l.trim().split(/\s+/)[0] * 1000, ...JSON.parse(l.slice(l.indexOf('KYBER_LAB ') + 10).replace(/^[^{]*/, '').replace(/'\s*$/, '')) })).filter(x => x.at === at);
+export const states = () => lab('session');
+export const dump = () => { try { return sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml'); } catch { return ''; } };
+/** label: ข้อความตรงตัว, regex หรือ #testID */
+export const find = (xml, label) => { for (const m of xml.matchAll(/<node [^>]*?>/g)) { const a = k => { const v = m[0].match(new RegExp(` ${k}=(?:"([^"]*)"|'([^']*)')`)); return v?.[1] ?? v?.[2] ?? ''; }; if (label instanceof RegExp ? label.test(a('text')) || label.test(a('content-desc')) : label.startsWith('#') ? a('resource-id') === label.slice(1) : a('text') === label || a('content-desc') === label) { const [x1, y1, x2, y2] = a('bounds').match(/\d+/g).map(Number); return { x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, text: a('text') || a('content-desc') }; } } return null; };
+export const see = (label, ms) => until('บนจอมี ' + label, () => find(dump(), label), ms);
+export async function tap(label, ms) { const at = await see(label, ms); await sleep(400); sh(`input tap ${at.x} ${at.y}`); return at; }
+export async function scrollTo(label, times = 8) { for (let i = 0; i < times && !find(dump(), label); i++) { sh('input swipe 360 1200 360 500 250'); await sleep(500); } return see(label, 5000); }
+export const launch = () => sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+
+/** เซิร์ฟเวอร์ทดสอบ + เครื่องเชื่อใบรับรองทดสอบ + ชื่อโดเมนชี้มาที่นี่
+ *  via 'reverse' = ผ่านสาย adb (127.0.0.1) · 'host' = ผ่านเน็ตเวิร์กของเครื่อง (10.0.2.2) โหมดเครื่องบินจึงตัดได้จริง ต้องให้พอร์ต 443 ของเครื่องที่รันเปิดได้ */
+export async function world({ via = 'reverse', control = '' } = {}) {
+  const dir = join(process.env.RUNNER_TEMP || '/tmp', 'kyber-tls'); mkdirSync(dir, { recursive: true }); const at = f => join(dir, f), ssl = (...a) => run('openssl', a, { stdio: ['ignore', 'pipe', 'ignore'] });
+  ssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Kyber test CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign', '-keyout', at('ca.key'), '-out', at('ca.pem'));
+  ssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=' + HOST, '-keyout', at('tls.key'), '-out', at('tls.csr'));
+  writeFileSync(at('ext'), `subjectAltName=DNS:${HOST}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
+  ssl('x509', '-req', '-in', at('tls.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-days', '2', '-extfile', at('ext'), '-out', at('tls.pem'));
+  const port = via === 'host' ? '443' : '8443', ip = via === 'host' ? '10.0.2.2' : '127.0.0.1';
+  const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((ok, no) => { server.stdout.on('data', d => /ready/.test(d) && ok()); server.on('exit', c => no(new Error('เซิร์ฟเวอร์ทดสอบปิดไป ' + c))); }); process.on('exit', () => server.kill());
+
+  adb('root'); await sleep(3000); adb('wait-for-device');
+  const hash = ssl('x509', '-subject_hash_old', '-noout', '-in', at('ca.pem')).trim(); adb('push', at('ca.pem'), `/data/local/tmp/${hash}.0`);
+  sh(`set -e; C=/system/etc/security/cacerts; T=/data/local/tmp/ca; rm -rf $T; mkdir $T; cp $C/* $T/; cp /data/local/tmp/${hash}.0 $T/; mount -t tmpfs tmpfs $C; cp $T/* $C/; chown root:root $C/*; chmod 644 $C/*; chcon u:object_r:system_file:s0 $C $C/*;
+  cp /system/etc/hosts /data/local/tmp/hosts; echo "${ip} ${HOST}" >> /data/local/tmp/hosts; chmod 644 /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts; mount --bind /data/local/tmp/hosts /system/etc/hosts`);
+  if (via !== 'host') adb('reverse', 'tcp:443', 'tcp:8443');
+  sh(`echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome`);
+}
+
+/** จากหน้าล็อกอินของแอป: Chrome เปิดหน้ายืนยัน กดแล้วกลับเข้าแอป · onConfirm = ก่อนกดยืนยัน */
+export async function login(onConfirm = () => {}) {
+  const OK = /Use this account|ใช้บัญชีนี้ในแอป/;
+  await tap('#login');
+  for (let i = 0; i < 40 && !find(dump(), OK); i++) { const b = find(dump(), /^(Accept & continue|Use without an account|No thanks|Got it)$/i); if (b) sh(`input tap ${b.x} ${b.y}`); await sleep(1500); }
+  await see(OK, 30e3); await onConfirm();
+  adb('logcat', '-c'); await tap(OK);
+  await until('กลับเข้าแอปพร้อมล็อกอิน', () => states().some(x => x.state === 'in'), 40e3); return see('#composer');
+}

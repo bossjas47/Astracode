@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Compone
 import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { Conversation, Queued } from '@/core/chat';
 import { L, useLang } from '@/i18n';
+import { LAB } from '@/lab/flag';
 import { Dots, Glass, IconButton, Press, Txt } from '../bits';
 import { ember } from '../dots';
 import { Icon } from '../Icon';
@@ -21,7 +22,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   useLang();
   const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
   // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่
-  const loaded = useRef('');
+  const loaded = useRef(''), shown = useRef(false);
   useEffect(() => { let live = true; void kyber.cache?.get(draft).then(v => { if (live && loaded.current !== draft) { loaded.current = draft; if (v) setText(t => t && t !== v ? v + '\n' + t : v); } }).catch(() => {}); return () => { live = false; }; }, [draft]);
   useEffect(() => { const t = setTimeout(() => { if (loaded.current === draft) void kyber.cache?.put(draft, text || null).catch(() => {}); }, 400); return () => clearTimeout(t); }, [text, draft]);
 
@@ -52,7 +53,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };
   return (
-    <View style={{ paddingHorizontal: 8 }} onLayout={e => onHeight(e.nativeEvent.layout.height)}>
+    <View style={{ paddingHorizontal: 8 }} onLayout={e => { onHeight(e.nativeEvent.layout.height); if (LAB && !shown.current) { shown.current = true; requestAnimationFrame(() => console.log('KYBER_LAB ' + JSON.stringify({ at: 'ready' }))); } }}>
       {queue.map((q, i) => (
         <View key={q.key} style={[s.queue, { backgroundColor: c.solid, borderColor: c.line }]}>
           <Txt kind="tiny" tone="muted">{L(`Next ${i + 1}`, `คิว ${i + 1}`)}</Txt><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{q.draft.text || L('Files', 'ไฟล์')}</Txt>
@@ -64,7 +65,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
         <Glass radius={29}>
           {att.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.atts}>{att.map(a => (
             <View key={a.key} style={[s.att, { backgroundColor: c.fill }, a.kind === 'picture' && { paddingHorizontal: 0, width: 64 }]}>
-              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name="filetext" size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
+              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} testID="attached-picture" style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name="filetext" size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
               {a.kind !== 'busy' && <Press label={L(`Remove ${a.name}`, `เอา ${a.name} ออก`)} hitSlop={10} onPress={() => setAtt(x => x.filter(y => y.key !== a.key))} style={[s.drop, { backgroundColor: c.ink }]}><Icon name="x" size={12} color={c.onInk} width={2.6} /></Press>}
             </View>
           ))}</ScrollView>}
