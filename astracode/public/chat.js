@@ -1734,7 +1734,7 @@ function kdRun(ai, round) { if (window.KD) return KD.made(ai, round); const j = 
 function kdLocks(said) {
   const ids = [...new Set(chat.msgs.flatMap(m => [...String(m.content || '').matchAll(/\[\[art:(\d+)\|/g)].map(x => +x[1])))], out = window.KD?.page && !KD.page.id ? KD.art.S.locks.map(l => `- ${l.sel} (${l.what})`) : [];
   for (const id of ids) { try { for (const l of JSON.parse(localStorage.getItem('kdLocks:art:' + id) || '[]')) if (l?.sel) out.push(`- Artifact id=${id} ${l.sel} (${l.what})`); } catch { /* ไม่มีที่เก็บ */ } }
-  return out.length ? `\n\n[Kyber Design]\nผู้ใช้ล็อกส่วนเหล่านี้ของหน้าเว็บไว้ ห้ามแก้ทั้ง HTML และหน้าตา:\n${out.join('\n')}${inEnglish(said) ? EN_NOTE : ''}` : '';
+  return out.length ? `\n\n[Kyber Design]\nผู้ใช้ล็อกเฉพาะส่วนเหล่านี้ไว้ ห้ามแก้ทั้ง HTML และหน้าตาของส่วนนี้ ส่วนอื่นของหน้าแก้ใน Artifact ได้ตามที่สั่ง:\n${out.join('\n')}${inEnglish(said) ? EN_NOTE : ''}` : '';
 }
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null } = {}) { // own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
