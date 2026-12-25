@@ -20,7 +20,7 @@ launch(); await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล
 // ---------- เปิดแอปซ้ำจนพิมพ์ได้ ----------
 // จบเมื่อระบบแจ้งว่าภาพแรกขึ้นจอแล้ว (Displayed) และช่องพิมพ์พร้อม แล้วแต่อย่างไหนมาทีหลัง · โค้ดของเราพร้อมก่อนภาพขึ้นจริงได้เป็นวินาที จับแค่ช่องพิมพ์พร้อมจึงได้ตัวเลขดีเกินจริง
 // เทียบกับแอปตั้งค่าของเครื่องในเวลาเดียวกันทุกครั้ง: เครื่องของ GitHub ช้าเร็วไม่เท่ากัน ตัวเลขนี้บอกว่าช้าเพราะแอปหรือเพราะเครื่อง
-const drawn = at => adb('logcat', '-d', '-b', 'system', '-v', 'epoch', '-t', '3000').split('\n').filter(l => l.includes('Displayed ' + PKG + '/')).map(l => +l.trim().split(/\s+/)[0] * 1000).find(t => t >= at);
+const drawn = at => adb('logcat', '-d', '-b', 'main,system', '-v', 'epoch').split('\n').filter(l => l.includes('Displayed ' + PKG + '/')).map(l => +l.trim().split(/\s+/)[0] * 1000).find(t => t >= at);
 async function open() {
   sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-b', 'main', '-c');
   const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
