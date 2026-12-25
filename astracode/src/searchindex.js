@@ -25,6 +25,7 @@ export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
 const LANES = [['news', .2], ['code', .2], ['gov', .2], ['th', .4]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
 const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
+const MAX = 700000; // จำนวนหน้าสูงสุด: ยิ่งมากยิ่งค้นช้า ปรับได้โดยไม่ต้อง deploy (limit)
 export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.'); };
 
 export class SearchIndex {
@@ -39,12 +40,17 @@ export class SearchIndex {
     // ตัวเก็บหน้าเว็บรันใน object ชื่อ bot1, bot2, … (คนละตัวกับคลังที่ชื่อ main) อยู่ใกล้เว็บไทยและยิงพร้อมกันได้หลายตัว
     if (path === 'crawl') { const { crawlTick } = await import('./searchbot.js'); return Response.json(await crawlTick(this.env, await req.json()) || {}); }
     this.init();
-    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stale: this.stale, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone, prune: this.prune }[path];
+    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stale: this.stale, limit: this.limit, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone, prune: this.prune }[path];
     if (!f) return new Response('no', { status: 404 });
     try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 200)); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
   }
   kv(k) { return this.one('SELECT v FROM kv WHERE k=?', k)?.v; }
   put(k, v) { this.sql('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(v)); }
+
+  total(now = Date.now()) { if (!this.tot || now - this.tot.at > 30e3) this.tot = { at: now, n: this.one('SELECT sum(n) n FROM host')?.n || 0 }; return this.tot.n; }
+  max() { return +this.kv('max') || MAX; }
+  full() { return this.q.databaseSize > FULL || this.total() >= this.max(); }
+  limit({ max }) { this.put('max', Math.min(3e6, Math.max(1, Math.floor(+max) || MAX))); return { max: this.max() }; }
 
   // ---------- รายชื่อเว็บ ----------
   // เพิ่มหรือปรับเว็บ (รายชื่อตั้งต้นมาจาก searchseeds.js) ไม่แตะสถานะและคิวของเว็บที่มีอยู่แล้ว
@@ -85,7 +91,7 @@ export class SearchIndex {
   // เข้าคิวเฉพาะหน้าที่ยังไม่มี หรือแก้ไขหลังวันที่เราอ่านครั้งก่อน · urls = [[uid, url, วันที่, ลำดับความสำคัญ]]
   plan({ h, urls = [], room = 600, now = Date.now() }) {
     const host = this.one('SELECT n,cap FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
-    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.q.databaseSize > FULL, cut = [];
+    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.full(), cut = [];
     this.tx(() => {
       for (let i = 0; i < urls.length; i++) {
         const [uid, url, at, p] = urls[i], d = this.one('SELECT seen,at FROM doc WHERE uid=?', uid);
@@ -108,8 +114,8 @@ export class SearchIndex {
       for (const x of done) {
         const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0; if (!x.st && !x.fail && x.due > now + 90e3 && this.one('SELECT 1 x FROM q WHERE h=? LIMIT 1', x.id)) x.due = now + 90e3; // ยังมีหน้ารออยู่ในคิว: กลับมาเก็บต่อเลย
         this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, kind=coalesce(?,kind), n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.kind || null, x.id);
-        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.q.databaseSize > FULL ? h.n - was : 0) : 0;
-        if (over > 0) for (const o of this.all('SELECT uid FROM doc WHERE h=? ORDER BY at LIMIT ?', x.id, Math.min(400, over))) this.erase(o.uid);
+        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.full() ? h.n - was : 0) : 0;
+        if (over > 0) { let k = Math.min(400, over); for (const dated of ['>', '=']) for (const o of k > 0 ? this.all(`SELECT uid FROM doc WHERE h=? AND at${dated}0 ORDER BY at LIMIT ?`, x.id, k) : []) { this.erase(o.uid); k--; } this.sql('UPDATE host SET n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.id); } // หน้าที่ไม่มีวันที่ (คู่มือ หน้าบริการ) ออกทีหลังสุด
       }
       if (log) { const k = 'log' + dayTag(now), o = JSON.parse(this.kv(k) || '{}'); for (const [a, b] of Object.entries(log)) o[a] = (o[a] || 0) + b; this.put(k, JSON.stringify(o)); }
     });
@@ -184,6 +190,6 @@ export class SearchIndex {
   stats({ now = Date.now() } = {}) {
     const c = this.one(`SELECT count(*) hosts, sum(n>0) withdocs, sum(n) docs, sum(st='' AND due<=${+now}) due FROM host`), days = [];
     for (let i = 0; i < 7; i++) { const v = this.kv('log' + dayTag(now - i * DAY)); if (v) days.push({ day: dayTag(now - i * DAY).slice(1), ...JSON.parse(v) }); }
-    return { ...c, queue: this.one('SELECT count(*) n FROM q').n, bytes: this.q.databaseSize, by: this.all('SELECT kind, count(*) hosts, sum(n) docs FROM host GROUP BY kind'), st: this.all(`SELECT st, count(*) n FROM host WHERE st<>'' GROUP BY st ORDER BY n DESC`), days, seed: this.kv('seed') || '' };
+    return { ...c, max: this.max(), queue: this.one('SELECT count(*) n FROM q').n, bytes: this.q.databaseSize, by: this.all('SELECT kind, count(*) hosts, sum(n) docs FROM host GROUP BY kind'), st: this.all(`SELECT st, count(*) n FROM host WHERE st<>'' GROUP BY st ORDER BY n DESC`), days, seed: this.kv('seed') || '' };
   }
 }

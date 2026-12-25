@@ -1,7 +1,7 @@
 // ---------- ตัวค้นเว็บของเราเอง: ตัวเก็บหน้าเว็บ (KyberBot) ----------
 // มารยาท: บอกชื่อจริงพร้อมลิงก์อธิบาย · ทำตาม robots.txt, Crawl-delay, noindex และ Content-Signal · เว็บละไม่เกิน 1 คำขอต่อวินาที
 // เว็บที่ปิดประตูใส่บอต (403, หน้าตรวจคน) = เลิกเก็บเว็บนั้น ไม่หาทางอ้อม · เปิดหน้าไหนไม่ได้ไม่ยิงซ้ำ
-import { BOT_UA, bareHost, jumpOf, cleanUrl, hash53, hostOf, indexText, isThai, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
+import { BOT_UA, bareHost, jumpOf, cleanUrl, factsOf, hash53, hostOf, indexText, isMd, isThai, mdOf, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
 import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
@@ -26,6 +26,7 @@ export async function readBytes(body, max, until) { // อ่านไม่เ�
   try { while (n < max) { if (until && Date.now() > until) break; const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; } } finally { rd.cancel().catch(() => {}); }
   const out = new Uint8Array(Math.min(n, max)); let o = 0; for (const p of parts) { const c = p.subarray(0, Math.max(0, out.length - o)); out.set(c, o); o += c.length; if (o >= out.length) break; } return out;
 }
+const WALL = /<title[^>]*>\s*(?:just a moment|one moment,? please|attention required|checking your browser|security check|ddos-guard|are you (?:a )?(?:human|robot))/i; // หน้าตรวจคน: เว็บนี้ไม่ให้บอตเข้า
 export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ua = BOT_UA, headers = {} } = {}) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
   try {
@@ -34,6 +35,7 @@ export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/
     if (!r.ok || !r.body) { r.body?.cancel().catch(() => {}); return o; }
     let body = r.body; if (/\.gz(\?|$)/i.test(url) && !/text\/|\/xml/.test(type)) { try { body = body.pipeThrough(new DecompressionStream('gzip')); } catch { /* อ่านดิบ */ } }
     const b = await readBytes(body, max, Date.now() + timeout); o.text = /html|xml|text|json|gzip|octet|^$/i.test(type) ? decodeBody(b, type) : ''; o.big = b.length >= max;
+    if (b.length < 20000 && WALL.test(o.text)) o.wall = true;
     return o;
   } catch (e) { return { status: 0, url, type: '', text: '', err: ac.signal.aborted ? 'timeout' : String(e?.cause?.code || e?.message || e).slice(0, 60) }; } finally { clearTimeout(t); }
 }
@@ -69,8 +71,8 @@ const JUNK = /บาคาร่า|บาคารา|สล็อต|สลอ
 export const junk = (...s) => JUNK.test(s.join(' '));
 const GONE = /^(?:404|403|error|page not found|not found|ไม่พบหน้า|ไม่พบข้อมูล|access denied|just a moment|attention required|forbidden|untitled|index of \/|under construction|coming soon|domain (?:for sale|parked))/i;
 // หน้าเว็บที่อ่านแล้ว → แถวในคลัง หรือเหตุผลที่ไม่เก็บ
-export function toDoc(url, html, { at = 0, now = Date.now(), kind = 'th', host = '' } = {}) {
-  const f = pageFacts(html, url); if (f.noindex) return { no: 'noindex' };
+export function toDoc(url, html, { at = 0, now = Date.now(), kind = 'th', host = '', facts = null } = {}) {
+  const f = facts || pageFacts(html, url); if (f.noindex) return { no: 'noindex' };
   const canon = f.canon && bareHost(hostOf(f.canon)) === bareHost(host || hostOf(url)) && pageLike(f.canon) && new URL(f.canon).pathname.length > 1 ? f.canon : url;
   if (!f.title || GONE.test(f.title)) return { no: 'title' };
   if (junk(f.title, f.desc, slugText(url))) return { no: 'junk' };
@@ -135,7 +137,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   // 4) เติมคิวจาก sitemap / llms.txt เมื่อคิวใกล้หมด
   if (js.llms !== 0 && kind === 'code' && now() - (js.llms || 1) > 7 * DAY && now() < until) {
     const free = await bigTurn(), r = await step(origin + '/llms.txt', { timeout: 8000, max: 3000000 }).finally(free); js.llms = now();
-    if (r.status === 200 && !/<html/i.test(r.text.slice(0, 300))) { const items = parseLlms(r.text, origin).map(x => ({ ...x, url: x.url.replace(/\.mdx?$/, ''), p: 1 })), rows = want(items, origin); if (rows.length) await plan(job.id, rows.slice(0, 3000)); log('llms', rows.length); } else js.llms = 0;
+    if (r.status === 200 && !/<html/i.test(r.text.slice(0, 300))) { const items = parseLlms(r.text, origin).map(x => ({ ...x, url: x.url.replace(/\.md(?:x|\.txt)?$/, ''), p: 1 })), rows = want(items, origin); if (rows.length) await plan(job.id, rows.slice(0, 3000)); log('llms', rows.length); } else js.llms = 0;
   }
   let files = 0;
   while (urls.length + (S.added || 0) < 30 && files < 4 && now() < until - 4000) {
@@ -165,10 +167,13 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status === 429 || r.status === 503) { S.slow = Math.min(DAY, Math.max(HOUR, r.wait * 1000)); break; }
     if (shut(r)) { S.bad++; S.deny = (S.deny || 0) + 1; out.drop.push([job.id, x.p, x.uid, 14]); continue; }
     if (r.status === 0 || r.status >= 500) { S.bad++; out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; }
-    if (r.status !== 200 || !/html/i.test(r.type) || !r.text) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
-    if (!mine(r.url)) { S.away = r.url; out.drop.push([job.id, x.p, x.uid, 60]); continue; }
-    S.ok++; S.bad = 0; let d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name });
-    if (r.big && d.no === 'thin' && now() + delay < until) { const free = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(free); if (r.status !== 200) continue; d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name }); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
+    if (r.status !== 200 || !r.text || !(/html/i.test(r.type) || isMd(r.type, r.url, r.text))) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
+    if (!mine(r.url)) { S.away = r.url; S.hops = (S.hops || 0) + 1; out.drop.push([job.id, x.p, x.uid, 60]); if (S.hops >= 6 && !S.ok) break; continue; }
+    S.ok++; S.bad = 0; const make = () => toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name, facts: factsOf(r, cleanUrl(r.url) || x.url) }); let d = make();
+    if (r.big && d.no === 'thin' && now() + delay < until) { const free = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(free); if (r.status !== 200) { out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; } d = make(); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
+    if (d.no === 'thin' && kind === 'code' && (js.md ?? 1) > -4 && !r.big && mdOf(x.url) && now() + delay < until) { // หน้าเป็นแอป JS: ลองฉบับ .md ของหน้าเดียวกัน · ไม่มีติดกัน 5 หน้า = เว็บนี้ไม่ทำไว้
+      const y = await step(mdOf(x.url), { accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }), ok = y.status === 200 && mine(y.url) && isMd(y.type, y.url, y.text); if (ok) { const z = toDoc(x.url, '', { at: x.at, now: now(), kind, host: job.name, facts: factsOf(y, x.url) }); if (!z.no) d = z; } js.md = ok ? 1 : (js.md ?? 1) - 1;
+    }
     const hop = r.text.length < 6000 ? jumpOf(r.text, r.url) : ''; if (hop && !mine(hop)) S.away = hop; else if (hop && allow(hop)) S.added = (S.added || 0) + ((await plan(job.id, [[pageId(hop), hop, x.at, 1]]))?.added || 0); // หน้าส่งต่อ
     if (linkMode && (job.n || 0) < job.cap) { const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 5 })), origin).filter(x => !told.has(x[0])).slice(0, 150); for (const x of rows) told.add(x[0]); if (rows.length) S.added = (S.added || 0) + ((await plan(job.id, rows))?.added || 0); } // เมนูซ้ำทุกหน้า: ส่งเฉพาะลิงก์ที่ยังไม่เคยบอกคลังในรอบนี้
     if (d.no) { out.drop.push([job.id, x.p, x.uid, d.no === 'thin' ? 30 : 90]); log(d.no); if (d.no === 'junk') spam++; continue; }
@@ -180,7 +185,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   if (S.slow) return end({ fail: job.fail + 1, why: 'slow down', due: now() + S.slow });
   if (S.bad >= 4) return end({ fail: job.fail + 1, st: job.fail >= 6 ? 'dead' : '', why: 'pages fail', due: now() + Math.min(3 * DAY, HOUR * 2 ** job.fail) });
   const more = urls.length > read || S.added || again || nextMap(js, kind, now());
-  if (S.away && !S.ok && !S.added && urls.length <= read && (job.n || 0) < 3) { await out.moved?.(job, S.away); return end({ st: 'moved', why: hostOf(S.away), due: now() + 45 * DAY }); } // ทุกทางพาไปเว็บอื่น: เว็บนี้ย้ายบ้านแล้ว
+  if (S.away && !S.ok && (S.hops >= 6 || (!S.added && urls.length <= read)) && (job.n || 0) < 3) { await out.moved?.(job, S.away); return end({ st: 'moved', why: hostOf(S.away), due: now() + 45 * DAY }); } // ทุกทางพาไปเว็บอื่น: เว็บนี้ย้ายบ้านแล้ว
   end({ due: now() + (more && (job.n || 0) < job.cap ? 90e3 : js.feed?.length ? (kind === 'news' ? 20 * 6e4 : 12 * HOUR) : DAY) });
 }
 const THAI_PART = '^/(?:[a-z]{2,3}/)?(?:th|th-th|th_th|thai)(?:[/.]|$)|[-_/]th(?:\\.html?)?/?$';
@@ -191,7 +196,8 @@ const PLAINMAP = new Set('docs doc blog latest stable current manual guide guide
 export function mergeMaps(old = [], add = [], only = '') { // only = เก็บเฉพาะบางส่วนของเว็บ: ไฟล์ที่ชื่อตรงกับส่วนนั้น (หรือภาษาไทยของเว็บนอก) มาก่อน
   const thai = /(^|[^a-z])(th|thai)([^a-z]|$)/.test(only), ws = only && only !== THAI_PART ? (String(only).toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => !PLAINMAP.has(w)) : [];
   const m = new Map((old || []).map(x => [x[0], x])); for (const [u, at] of add) { const o = m.get(u); if (!o) m.set(u, [u, at || 0, 0, 0, 0]); else if (at > (o[1] || 0)) o[1] = at; }
-  const th = u => { const p = only ? new URL(u).pathname.toLowerCase() : ''; return only && ((thai && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/.test(p)) || ws.some(w => p.includes(w))) ? 1 : 0; };
+  const area = /(?:^|[^a-z])([a-z]{2}-[a-z]{2})(?=[^a-z]|$)/g, mine = only ? [...String(only).toLowerCase().matchAll(area)].map(m => m[1]) : [];
+  const th = u => { if (!only) return 0; const p = new URL(u).pathname.toLowerCase(), a = [...p.matchAll(area)].map(m => m[1]); return (thai && /(^|[^a-z])(th|thai|thailand)([^a-z]|$)/.test(p) ? 1 : 0) + (ws.some(w => p.includes(w)) ? 2 : 0) - (mine.length && a.length && !a.some(x => mine.includes(x)) ? 4 : 0); }; // ไฟล์ของภาษาที่ไม่ได้เก็บไปท้ายสุด
   return [...m.values()].sort((a, b) => th(b[0]) - th(a[0]) || (b[1] || 0) - (a[1] || 0)).slice(0, 150);
 }
 export const nextMap = (js, kind, now) => (js.maps || []).find(m => !(m[5] > now) && (m[3] > 0 || !m[2] || (m[1] > m[2]) || now - m[2] > (/news/i.test(m[0]) ? HOUR : kind === 'news' ? 6 * HOUR : 5 * DAY)));
@@ -205,7 +211,7 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
   out.stale = async (h, before) => (await call('stale', { h, before }))?.urls;
   out.moved = async (job, url) => { // เว็บสำคัญที่ย้ายบ้าน: เพิ่มบ้านใหม่เข้ารายชื่อ (ถ้ายังไม่มี) เก็บเฉพาะส่วนที่ถูกส่งไป
     const to = new URL(url), seg = to.pathname.split('/').filter(Boolean)[0] || ''; if (((job.w || 0) < .6 && domainOf(to.hostname) !== domainOf(job.name)) || /^(login|accounts?|auth|sso|id)\./.test(to.hostname) || otherLang(url)) return; // เว็บเล็กตามไปเฉพาะเมื่อเป็นเจ้าของเดียวกัน
-    await call('seed', { soft: true, hosts: [{ name: to.hostname, kind: job.kind, w: job.w, cap: job.cap, js: /^(docs?|documentation|manual|guides?|learn|reference|help|support|developers?|api|blog|wiki|kb)$/i.test(seg) ? { only: `^/${seg}($|/)` } : job.js?.only && !seg ? { only: job.js.only } : {} }] });
+    await call('seed', { soft: true, hosts: [{ name: to.hostname, kind: job.kind, w: job.w, cap: job.cap, js: /^(docs?|documentation|manual|guides?|learn|reference|help|support|developers?|api|blog|wiki|kb)$/i.test(seg) ? { only: `^/${seg}($|/)` } : { only: `^/($|(docs?|documentation|manual|guides?|learn|reference|tutorials?|api|blog|changelog|help)($|/)${seg ? `|${seg.replace(/[^\w-]/g, '.')}($|/)` : ''})` } }] });
   };
   out.more = async h => (await call('next', { h }))?.urls; // หน้าที่เพิ่งเข้าคิวในรอบนี้ เก็บต่อได้เลย
   out.flush = () => (busy = busy.then(async () => { if (!out.docs.length && !out.drop.length && !out.done.length && !Object.keys(out.log).length) return; docs += out.docs.length; const p = { docs: out.docs.splice(0), drop: out.drop.splice(0), done: out.done.splice(0), log: out.log }; out.log = {}; await call('save', p); }).catch(e => console.log('search save', e.message)));

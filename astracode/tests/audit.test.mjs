@@ -296,6 +296,13 @@ test('first top-up bonus once (capped), affiliate commission to the referrer, KP
   assert.equal((await t.json('/api/admin/churn', { cookie: adm.cookie })).status, 200);
 });
 
+test('reading a page that is only a JS app: the markdown copy of the same page is read, and a page without one is not guessed', async tt => {
+  const { readLinks } = await import('../src/ai.js'), seen = [], app = '<!doctype html><html><head><title>App</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>';
+  tt.mock.method(globalThis, 'fetch', async u => { u = String(u); seen.push(u); if (u.endsWith('/docs/streaming.md')) return new Response('# Streaming\n\nCall `stream()` to get the answer in pieces while the model is still writing it, then read each event.\n\n```js\nfor await (const e of stream()) show(e);\n```\n', { headers: { 'content-type': 'text/markdown' } }); return new Response(app, { headers: { 'content-type': 'text/html' } }); });
+  const [r] = await readLinks('https://studio.example.com/docs/streaming'); assert.equal(r.title, 'Streaming'); assert.match(r.text, /answer in pieces/); assert.match(r.text, /for await \(const e of stream\(\)\) show\(e\);/); assert.equal(seen.length, 2);
+  assert.deepEqual(await readLinks('https://studio.example.com/docs/none'), []);
+});
+
 test('link reader: fetches http(s) pages as text, skips private hosts and attached file text', async () => {
   const { readLinks } = await import('../src/ai.js');
   const f0 = globalThis.fetch; const hit = [];

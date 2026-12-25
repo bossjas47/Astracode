@@ -30,9 +30,8 @@ www.radix-ui.com 500 85
 mui.com 2500 86
 ant.design 800 80
 chakra-ui.com 600 80
-www.framer.com 500 78 ^/motion
 motion.dev 500 85
-threejs.org 3500 92 ^/(docs|manual|examples)
+threejs.org 3500 92 ^/(docs/pages/(WebGLRenderer\.html)?|manual/pages/(installation\.html)?|examples)
 r3f.docs.pmnd.rs 200 82
 gsap.com 1200 85 ^/(docs|resources|community)
 d3js.org 400 86
@@ -84,7 +83,7 @@ www.swift.org 700 84
 docs.swift.org 300 86
 docs.python.org 1500 97 ^/3/
 packaging.python.org 250 88
-pypi.org 100 70 ^/help
+docs.pypi.org 100 74
 fastapi.tiangolo.com 500 95 ^/(?!(?:[a-z]{2}(?:-[a-z]+)?)/)
 docs.djangoproject.com 2500 92 ^/en/(6|5)\.\d/
 flask.palletsprojects.com 300 90 ^/en/stable
@@ -159,7 +158,8 @@ aws.amazon.com 3000 80 ^/(blogs/(aws|developer|compute|database)|premiumsupport/
 firebase.google.com 5000 92 ^/(docs|support)
 cloud.google.com 5000 84 ^/(run|functions|storage|sql|compute|kubernetes-engine|sdk|bigquery|appengine|iam|vertex-ai)/
 developers.google.com 6000 88 ^/(maps|sheets|drive|gmail|calendar|apps-script|identity|search|youtube|analytics|workspace|web|speed|recaptcha)/
-ai.google.dev 900 94
+ai.google.dev 300 80
+aistudio.google.com 900 94 ^/docs
 web.dev 1500 92
 developer.chrome.com 3000 90 ^/(docs|blog)
 supabase.com 5000 94 ^/(docs|blog|changelog)
@@ -186,7 +186,7 @@ developer.hashicorp.com 4000 84 ^/(terraform|vault|consul)
 registry.terraform.io 100 60
 docs.ansible.com 3000 80 ^/(ansible/latest|projects/ansible/latest)
 nginx.org 500 92 ^/en
-docs.nginx.com 1200 82
+docs.f5.com 1200 80 ^/(nginx|nginx-ingress-controller|nginx-gateway-fabric|nginx-agent|waf)/
 httpd.apache.org 500 84 ^/docs/2\.4/en|^/docs/2\.4
 caddyserver.com 400 86 ^/docs
 doc.traefik.io 900 82 ^/traefik/
@@ -208,7 +208,7 @@ gorm.io 300 84 ^/docs
 doc.rust-lang.org 4000 94 ^/(book|std|cargo|reference|rust-by-example|nomicon|edition-guide|stable)
 blog.rust-lang.org 700 86
 tokio.rs 200 84
-rust-lang.github.io 600 78
+rust-lang.github.io 400 78 ^/(async-book|api-guidelines|rustup|mdBook)/
 docs.oracle.com 4000 80 ^/(en/java/javase/(2[1-9])|javase)
 docs.spring.io 3500 88 ^/(spring-boot|spring-framework|spring-security|spring-data)
 spring.io 2500 86 ^/(guides|blog|projects)
@@ -254,8 +254,7 @@ regex101.com 20 40
 www.regular-expressions.info 250 86
 crontab.guru 60 84
 jwt.io 40 80
-www.rfc-editor.org 1500 76 ^/rfc/rfc\d+(\.html)?$
-datatracker.ietf.org 300 70 ^/doc/html/rfc\d+$
+www.rfc-editor.org 1500 76 ^/rfc/(rfc9110|rfc\d+)(\.html)?$
 owasp.org 1500 86
 cheatsheetseries.owasp.org 200 92
 portswigger.net 1500 86 ^/(web-security|research|burp/documentation)
@@ -284,7 +283,7 @@ docs.fabricmc.net 200 80
 docs.blender.org 2500 82 ^/(manual/en|api/current)
 www.arduino.cc 700 82 ^/(en|reference)
 docs.arduino.cc 2500 86
-docs.espressif.com 2500 80 /en/(latest|stable)/
+docs.espressif.com 2500 80 ^/projects/(esp-idf|arduino-esp32|esp-matter|esp-at)/en/(latest|stable)/
 www.raspberrypi.com 900 86 ^/(documentation|news|software)
 www.home-assistant.io 3500 82 ^/(docs|integrations|blog|installation)
 platform.claude.com 1500 95 ^/docs/en

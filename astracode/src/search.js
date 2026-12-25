@@ -4,7 +4,7 @@
 import { err, json } from './core.js';
 import { crawlTick, grab, indexCall } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
-import { bareHost, hash53, hostOf, matcher, pageFacts, pageId, parseQuery, passages, slugText, words } from './webtext.js';
+import { bareHost, factsOf, hash53, hostOf, isMd, matcher, mdOf, pageId, parseQuery, passages, slugText, words } from './webtext.js';
 
 // รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
 const gather = (list, { min, grace, max }) => new Promise(done => { const out = list.map(() => null); let n = 0, ok = 0, t = null; const end = () => { clearTimeout(t); clearTimeout(cap); done(out); }, cap = setTimeout(end, max); if (!list.length) return end(); list.forEach((p, i) => Promise.resolve(p).then(v => { out[i] = v; if (v) ok++; }, () => {}).then(() => { if (++n === list.length) end(); else if (ok >= min && !t) t = setTimeout(end, grace); })); });
@@ -42,8 +42,11 @@ async function remember(kind, key, ttl, make) {
   return v;
 }
 export const openPage = (url, timeout = 2300) => remember('page', url, 1200, async () => {
-  const r = await grab(url, { timeout, max: 1200000 }); if (r.status === 404 || r.status === 410) return { gone: true }; if (r.status !== 200 || !/html|text\/plain/i.test(r.type) || r.text.length < 200) return null;
-  const f = pageFacts(r.text, r.url); return f.text.length < 80 ? null : { title: f.title, text: f.text.slice(0, 90000), at: f.pub || f.mod || 0, mod: f.mod || 0 };
+  const t0 = Date.now(), r = await grab(url, { timeout, max: 1200000 }); if (r.status === 404 || r.status === 410) return { gone: true }; if (r.status !== 200 || r.wall || !/html|text\/(?:plain|markdown)/i.test(r.type) || r.text.length < 200) return null;
+  let f = factsOf(r); const left = timeout - (Date.now() - t0), few = f.text.length < (r.big ? 20000 : 300) && left > 400;
+  if (few && r.big) { const y = await grab(url, { timeout: left, max: 3000000 }); if (y.status === 200) f = factsOf(y); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่ (laravel.com หน้าละ 2.3 MB)
+  else if (few && /<script\b/i.test(r.text) && mdOf(r.url || url)) { const y = await grab(mdOf(r.url || url), { timeout: left, max: 1200000, accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }); if (y.status === 200 && isMd(y.type, y.url, y.text)) f = factsOf(y, url); } // หน้าเป็นแอป JS: อ่านฉบับ .md
+  return f.text.length < 80 ? null : { title: f.title, text: f.text.slice(0, 220000), at: f.pub || f.mod || 0, mod: f.mod || 0 };
 });
 
 const iso = t => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
@@ -86,6 +89,6 @@ export async function searchProbe(env, req) {
   if (b.op === 'search') { const trace = {}, r = await ownSearch(env, String(b.q || ''), { fresh: true, trace }); return json({ ...r, trace }); }
   if (b.op === 'page') { const r = await grab(String(b.url || ''), { timeout: 9000, max: 600000 }); return json({ status: r.status, wall: r.wall, err: r.err, type: r.type, size: r.text.length }); }
   if (b.op === 'crawl') return json(await crawlTick(env, { ms: Math.min(50000, +b.ms || 20000), lanes: Math.min(20, +b.lanes || 14) }));
-  if (['stats', 'hosts', 'bulk', 'find', 'sethost', 'gone', 'plan'].includes(b.op)) return json(await indexCall(env)(b.op, b.body || {}));
+  if (['stats', 'hosts', 'bulk', 'find', 'sethost', 'gone', 'plan', 'limit'].includes(b.op)) return json(await indexCall(env)(b.op, b.body || {}));
   return err('op', 400);
 }

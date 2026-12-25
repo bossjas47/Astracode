@@ -127,6 +127,27 @@ test('collector: a manual whose home page only forwards is read from the part we
   } finally { web.end(); }
 });
 
+test('page text: code examples come once, without line numbers and hidden copies; markdown pages become the same kind of text', () => {
+  const line = `<div class='line'><span class="line-number">1</span><span>Rule::unique</span>(&#39;users&#39;, &#39;email_address&#39;)</div><div aria-hidden='true' hidden tabindex='-1' class='copy'>\nRule::unique(&#39;users&#39;, &#39;email_address&#39;)</div>`, t = W.htmlText(`<p>Before</p><pre><code data-theme="dark">${line}</code><code data-theme="light">${line}</code></pre><pre>a  b\n  c</pre><pre>a  b\n  c</pre><p>After</p>`);
+  assert.equal(t, "Before\n```\nRule::unique('users', 'email_address')\n```\n```\na  b\n  c\n```\nAfter"); assert.equal(W.htmlText('<pre><code>one line</code>\n<code>two line</code></pre>'), '```\none line\ntwo line\n```');
+  const md = '> ## AI Agent Context\n> - index: https://a.dev/llms.txt\n\n# Text *generation*\n\nSee [models](/docs/models) and **bold** `x`.\n\n## Streaming\n* first\n\n```python\n# not a heading\nprint(1)\n```\n| Name | Price |\n|---|---|\n| A | 5 |\n', f = W.mdFacts(md, 'https://a.dev/docs/text');
+  assert.equal(f.title, 'Text generation'); assert.equal(f.text, 'See models and bold x.\n## Streaming\n- first\n```\n# not a heading\nprint(1)\n```\nName | Price\nA | 5'); assert.equal(f.lang, 'en'); assert.equal(W.mdFacts('---\ntitle: "Set up"\ndescription: How\n---\nText here', 'https://a.dev/x').title, 'Set up');
+  assert.equal(W.isMd('text/markdown; charset=utf-8', 'https://a.dev/x', '# A'), true); assert.equal(W.isMd('text/plain', 'https://a.dev/x.md', '# A'), true); assert.equal(W.isMd('text/plain', 'https://a.dev/log', 'x'), false); assert.equal(W.isMd('text/markdown', 'https://a.dev/x.md', '<!doctype html>'), false); assert.equal(W.mdOf('https://a.dev/docs/x/?a=1'), 'https://a.dev/docs/x.md'); assert.equal(W.mdOf('https://a.dev/x.html'), ''); assert.equal(W.mdOf('https://a.dev/'), '');
+});
+
+test('collector: a manual built as a JS app is read from its markdown copy, a bot check means stop, and a site whose pages all moved is left', async () => {
+  const x = await makeIndex(), app = '<!doctype html><html lang="en"><head><title>AI Studio</title></head><body><div id="root"></div></body></html>', text = long('Call the text generation endpoint with your key and read the answer'), md = t => [200, 'text/markdown; charset=utf-8', `# ${t}\n\n${text}`];
+  await x.call('seed', { hosts: [{ name: 'studio.dev', kind: 'code', w: .9, cap: 50, js: { only: '^/docs' } }, { name: 'wall.dev', kind: 'code', w: .9, cap: 50 }, { name: 'docs.gone.dev', kind: 'code', w: .9, cap: 900 }], ver: SEED_VER });
+  const to = p => () => { const r = new Response(page('New ' + p, `<p>${text}</p>`), { headers: { 'content-type': 'text/html' } }); Object.defineProperty(r, 'url', { value: 'https://docs.new.dev/kit/' + p }); return r; }, gone = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['https://docs.gone.dev/p' + i, to('p' + i)]));
+  const web = fakeWeb({ 'https://studio.dev/': app, 'https://studio.dev/docs': app, 'https://studio.dev/docs.md': md('Overview'), 'https://studio.dev/llms.txt': [200, 'text/plain', '# Docs\n- [Text](https://studio.dev/docs/text.md): text\n- [Images](https://studio.dev/docs/images.md.txt): images\n'], 'https://studio.dev/docs/text': app, 'https://studio.dev/docs/text.md': md('Text generation'), 'https://studio.dev/docs/images': app, 'https://wall.dev/': '<html><head><title>One moment, please</title></head><body>checking</body></html>', 'https://docs.gone.dev/': page('Old home', Array.from({ length: 20 }, (_, i) => `<a href="/p${i}">p${i}</a>`).join('')), ...gone });
+  try {
+    await quiet(() => crawlTick({}, { ms: 9000, lanes: 3, gap: 1, call: x.call })); const docs = x.db.prepare("SELECT url,title FROM doc WHERE url LIKE '%studio%' ORDER BY url").all().map(d => d.url + ' ' + d.title);
+    assert.deepEqual(docs, ['https://studio.dev/docs Overview', 'https://studio.dev/docs/text Text generation'], 'the address people can open, with the text of the markdown copy');
+    const h = Object.fromEntries(x.db.prepare('SELECT name,st,why FROM host').all().map(r => [r.name, r.st + ' ' + r.why])); assert.equal(h['wall.dev'], 'blocked challenge'); assert.equal(h['docs.gone.dev'], 'moved docs.new.dev'); assert.ok(web.urls().filter(u => /gone\.dev\/p/.test(u)).length <= 6, 'does not ask for all of them');
+    const only = JSON.parse(x.db.prepare("SELECT js FROM host WHERE name='docs.new.dev'").get().js).only; assert.ok(new RegExp(only).test('/kit/p1')); assert.ok(!new RegExp(only).test('/shop/1'));
+  } finally { web.end(); }
+});
+
 test('collector: very large pages are read to the real text, and script code never becomes text', async () => {
   const data = `<script type="application/json">${'{"a":"unique hidden"},'.repeat(60000)}</script>`, html = `<html lang="en"><head><title>Validation</title></head><body>${data}<main><h1>Validation</h1><p>${long('The unique rule checks that the value is not in the table yet')}</p></main></body></html>`;
   assert.match(W.pageFacts(html, 'https://a.dev/v').text, /unique rule/); assert.ok(!/hidden/.test(W.pageFacts(html, 'https://a.dev/v').text)); assert.equal(W.pageFacts(html.slice(0, 900000), 'https://a.dev/v').text.trim(), '', 'a page cut inside a script has no text');
@@ -143,6 +164,15 @@ test('collector: old pages of a manual are read again, bring new links, and leav
     for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 2, gap: 1, call: x.call })); }
     const t = x.db.prepare('SELECT url,title FROM doc ORDER BY url').all().map(d => d.url + ' ' + d.title); assert.ok(t.includes('https://lib.dev/start Getting started'), t.join('\n')); assert.ok(t.some(d => /added/.test(d))); assert.ok(!t.some(d => /gone/.test(d))); assert.ok(t.includes('https://lib.dev/fresh Old fresh')); assert.ok(!web.urls().some(u => /fresh|news\.th\/1/.test(u)));
   } finally { web.end(); }
+});
+
+test('index: at the page limit only new pages come in, the oldest dated page of the same site goes out, and pages without a date stay', async () => {
+  const x = await makeIndex(), now = Date.now(), row = (host, p, at) => ({ host, ...docRow(`https://${host}/${p}`, { title: 'Page ' + p, text: 'words', at }) });
+  await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th', cap: 500 }, { name: 'b.th', kind: 'th', cap: 500 }], ver: 'v' }); await x.call('bulk', { docs: [row('a.th', 'contact', 0), row('a.th', 'old', now - 900 * DAY), row('a.th', 'mid', now - 90 * DAY), row('b.th', 'x', now - 400 * DAY)] });
+  assert.equal((await x.call('stats')).max, 700000); assert.equal((await x.call('limit', { max: 4 })).max, 4); const h = x.db.prepare("SELECT id,name FROM host WHERE name='a.th'").get(), P = (p, at) => [W.pageId('https://a.th/' + p), 'https://a.th/' + p, at, 3];
+  const r = await x.call('plan', { h: h.id, urls: [P('ancient', now - 700 * DAY), P('undated', 0), P('today', now - DAY)] }); assert.equal(r.added, 1, 'only the page from yesterday');
+  await x.call('save', { docs: [{ ...docRow('https://a.th/today', { title: 'Today', text: 'words', at: now - DAY }), h: h.id, p: 3 }], done: [{ id: h.id, js: {}, due: now + DAY }] });
+  assert.deepEqual(x.db.prepare('SELECT url FROM doc WHERE h=? ORDER BY url').all(h.id).map(d => d.url.slice(13)), ['contact', 'mid', 'today']); assert.equal((await x.call('stats')).docs, 4);
 });
 
 test('index: a new version of the site list restarts sites whose rule changed or that never gave a page, and leaves the others alone', async () => {

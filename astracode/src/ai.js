@@ -6,7 +6,7 @@ import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { ownSearch } from './search.js';
 import { decodeBody } from './searchbot.js';
-import { pageFacts } from './webtext.js';
+import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
@@ -866,7 +866,7 @@ export async function readLinks(text, { env = null, uid, src, max = 20000, start
     let u; try { u = new URL(url); } catch { return null; }
     if (!/^https?:$/.test(u.protocol) || /^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname) || u.port) return null;
     let title = '', body = '';
-    const get = () => fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept: 'text/html,text/plain,application/json,application/pdf', 'accept-language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(12000) }).catch(() => null);
+    const get = (at = u, accept = 'text/html,text/plain,application/json,application/pdf', ms = 12000) => fetch(at, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept, 'accept-language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(ms) }).catch(() => null);
     let r = await get(); if (r && r.status >= 500 && r.status !== 501) { r.body?.cancel().catch(() => {}); await new Promise(f => setTimeout(f, 500)); r = await get(); } // เว็บสะดุด: ลองอีกครั้งเดียว
     const ct = r?.headers.get('content-type') || '';
     if (r?.ok && (/application\/pdf/i.test(ct) || (/octet-stream/i.test(ct) && /\.pdf$/i.test(u.pathname)))) {
@@ -875,8 +875,9 @@ export async function readLinks(text, { env = null, uid, src, max = 20000, start
         if (buf.length <= PDF_MAX) { body = await pdfText(buf); title = decodeURIComponent(u.pathname.split('/').pop() || '').slice(0, 200); }
       } catch { /* ไฟล์เสีย/ใหญ่เกิน: ไปทางสำรอง */ }
     } else if (r?.ok && /text\/|json/.test(ct)) {
-      const raw = decodeBody(new Uint8Array(await r.arrayBuffer()).subarray(0, 2000000), ct);
+      const raw = decodeBody(new Uint8Array(await r.arrayBuffer()).subarray(0, 3000000), ct);
       if (/html/i.test(ct) || /^\s*<(?:!doctype|html|head|body)/i.test(raw)) { const f = pageFacts(raw, url); title = f.title.slice(0, 200); body = f.text; if (body.length < 200 && f.desc) body = (f.desc + '\n' + body).trim(); } else body = raw.trim(); // ไฟล์ข้อความและโค้ดส่งตามจริง ไม่ลบเครื่องหมาย < >
+      if (body.length < 300 && /html/i.test(ct) && isApp(raw) && mdOf(url)) { const m = await get(mdOf(url), 'text/markdown,text/plain;q=0.9', 5000), mt = m?.headers.get('content-type') || '', t = m?.ok ? await m.text().catch(() => '') : ''; if (t && isMd(mt, mdOf(url), t)) { const f = factsOf({ type: mt, url: mdOf(url), text: t }, url); if (f.text.length > body.length) { title = f.title.slice(0, 200); body = f.text; } } } // คู่มือที่เป็นแอป JS: อ่านฉบับ .md ของหน้าเดียวกัน
     }
     if (body.length <= 80 && env) { body = await webExtract(env, url, { uid, src }); title ||= u.hostname; }
     return body.length > 80 ? cut(url, title, body) : null;
