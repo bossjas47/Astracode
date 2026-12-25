@@ -311,12 +311,22 @@ window.KDK = (() => {
       if (W < 600) for (const x of T) { if (x.at) continue; const l = Math.min(...x.k.map(k => k.l)), r = Math.max(...x.k.map(k => k.r)); if (l > -2 && r < W + 2 && (l < 4 || r > W - 4) && !slides(x.e)) hit('edge', x.e, { v: Math.max(0, Math.round(Math.min(l, W - r))) }); }
       if (W < 600) for (const e of doc.querySelectorAll('button, a, [role=button]')) { const r = e.getBoundingClientRect(), c = getComputedStyle(e); if (!vis(e) || r.width > W * .9 || r.left < -2 || r.right > W + 2 || (r.left > 2 && r.right < W - 2) || !((rgbOf(c.backgroundColor)?.a || 0) > .5 || parseFloat(c.borderLeftWidth) > 0) || !(parseFloat(c.borderTopLeftRadius) > 3) || slides(e)) continue; hit('edge', e, { v: Math.max(0, Math.round(Math.min(r.left, W - r.right))) }); }
     };
+    /** กล่องที่ส่วนข้างบนทับขอบบนไว้ (มักเกิดจากระยะขอบติดลบแล้วส่วนบนมีพื้นหลังทับ) */
+    const tucked = (e, W, H) => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e), rad = parseFloat(s.borderTopLeftRadius) || 0; if (rad < 8 || r.width < 160 || r.height < 90 || r.top < 8 || r.top > H - 60 || r.left < 0 || r.right > W + 1 || !((rgbOf(s.backgroundColor)?.a || 0) > .5) || !vis(e) || fade(e) < .5 || layer(e)) return null; let c = null;
+      for (const x of [r.left + Math.min(rad + 4, r.width / 3), r.left + r.width / 2, r.right - Math.min(rad + 4, r.width / 3)]) {
+        const top = doc.elementsFromPoint(x, r.top + 2).find(k => !mine(k)); if (!top || top === e || e.contains(top) || top.contains(e)) return null; let k = top, solid = false;
+        for (;;) { const q = getComputedStyle(k); solid ||= /^(?:img|svg|canvas|video)$/i.test(k.tagName) || (rgbOf(q.backgroundColor)?.a || 0) > .5 || q.backgroundImage !== 'none'; if (k.parentElement.contains(e)) break; k = k.parentElement; } if (!solid || (c && c !== k)) return null; c = k;
+      }
+      const q = getComputedStyle(c), v = Math.round(c.getBoundingClientRect().bottom - r.top); return /^(?:absolute|fixed|sticky)$/.test(q.position) || layer(c) || (c.parentElement === e.parentElement && c.className && c.className === e.className) || v < 4 || v > r.height * .6 ? null : { v, by: { ...what(c), text: flat(c.innerText || '').slice(0, 60) }, text: flat(e.innerText || '').slice(0, 60) };
+    };
     const measure = async o => {
-      const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
+      const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
       const tall = Math.min(de.scrollHeight, H * 9);
       for (let y = 0; y < tall; y += H * .85) { // เลื่อนทีละจอ: ภาพที่โหลดช้าและลูกเล่นตอนเลื่อนได้ทำงานก่อนวัด
         scrollTo({ top: y, behavior: 'instant' }); await nap(o.quick ? 40 : 130);
         for (const e of all()) {
+          if (!boxed.has(e)) { const r = e.getBoundingClientRect(); if (r.top >= 8 && r.top < H - 60 && r.height >= 90) { boxed.add(e); const k = tucked(e, W, H); if (k) hit('tuck', e, k); } }
           if (!made.has(e)) { const r = e.getBoundingClientRect(); if (r.bottom > 0 && r.top < H && r.width && vis(e)) { made.add(e); for (const at of ['::before', '::after']) { const d = drawn(e, at); if (d && fade(e) > .5) words.push({ e, at, px: d.px, text: d.text }); } } }
           if (seen.has(e)) continue; const t = own(e); if (!t) continue; const g = doc.createRange(); const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()); g.selectNodeContents(n); const r = [...g.getClientRects()].find(k => k.width > 2 && k.height > 2); if (!r || r.top < 0 || r.bottom > H || r.left > W - 6 || r.right < 6 /* แผงที่ปิดเก็บไว้นอกจอ */ || !vis(e)) continue; seen.add(e);
           const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), top = doc.elementsFromPoint(cx, cy).find(k => !mine(k)), px = parseFloat(s.fontSize), op = fade(e);

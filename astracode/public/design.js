@@ -237,6 +237,7 @@ window.KD = (() => {
     contrast: x => [`${q(x)} อ่านยาก สี ${x.fg} บนพื้น ${x.bg} ต่างกัน ${x.v}:1 ต้องอย่างน้อย ${x.need}:1`, `${q(x)} is hard to read: ${x.fg} on ${x.bg} is ${x.v}:1, needs ${x.need}:1`, 1],
     small: x => [`${q(x)} ตัวเล็ก ${x.v} px`, `${q(x)} is only ${x.v} px`], tap: x => [`${q(x)} เล็กไป แตะยาก (${x.v} px)`, `${q(x)} is hard to tap (${x.v} px)`], cut: x => [`${q(x)} ข้อความถูกตัด`, `${q(x)} is cut off`],
     under: x => [`${q(x)} ถูก ${q(x.by || {})} บัง`, `${q(x)} is covered by ${q(x.by || {})}`, 1], hidden: x => [`${q(x)} มองไม่เห็นแม้เลื่อนไปถึงแล้ว`, `${q(x)} stays invisible after scrolling to it`, 1],
+    tuck: x => [`${q(x.by || {})} ทับขอบบนของกล่อง ${q(x)} อยู่ ${x.v} px`, `${q(x.by || {})} covers the top ${x.v} px of the box ${q(x)}`, 1],
     clash: x => [`${q(x)} ซ้อนทับกับ ${q(x.by || {})} อ่านไม่ออก`, `${q(x)} is drawn over ${q(x.by || {})}`, 1], edge: x => [`${q(x)} ชิดขอบจอ (ห่าง ${x.v} px)`, `${q(x)} touches the edge of the screen (${x.v} px)`, 1],
     image: x => [`รูปโหลดไม่ได้: ${x.v}`, `Picture does not load: ${x.v}`, 1], junk: x => [`มีข้อความหลุดจากโค้ดบนหน้า: ${x.v}`, `Code text shows on the page: ${x.v}`, 1], lorem: () => ['ยังมีข้อความ lorem ipsum', 'Placeholder lorem ipsum is still there', 1],
     anchor: x => [`${q(x)} ลิงก์ไป ${x.v} ที่ไม่มีในหน้า`, `${q(x)} links to ${x.v}, which is not on the page`, 1], file: x => [`ลิงก์ไปไฟล์ ${x.v} ที่ไม่มีในโปรเจกต์`, `Links to ${x.v}, which is not in the project`, 1],
@@ -261,9 +262,18 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
       r.pics = r.pics.filter(Boolean); r.done = !!(a && b); return r;
     } finally { S.looking = S.bg = ''; if (V !== H) { V.close(); draw(); } else if (H.gen === g) { H.dev = was; H.fit(); await nap(120); if (S.sig && !off()) S.sig.now = await ask({ op: 'sig' }, 6000); draw(); } }
   }
-  function probe(html) { // กรอบตรวจของแชต: อยู่ในจอจริงแต่มองไม่เห็น (กรอบที่อยู่นอกจอ เบราว์เซอร์จะหยุดวาด)
-    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms'); f.className = 'kd-probe'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); let P = null;
-    return { f, logs: () => P?.logs || [], shot: o => P.shot(o), close() { P?.close(); f.remove(); }, async open(dev) { const [, w, h] = DEVICES[dev.dev][0], k = Math.min(1, innerWidth / w, innerHeight / h); f.style.cssText = `width:${w}px;height:${h}px;transform:scale(${k})`; if (!f.isConnected) document.body.append(f); P?.close(); P = sheetOf(f, instrument(html, true), H.src, d => hear(d)); await settled(P); } };
+  /** กรอบตรวจของแชต: ฉายสดบนการ์ดของงานนั้น ถ้าการ์ดไม่อยู่ในจอก็ยังเปิดอยู่แต่มองไม่เห็น (กรอบที่อยู่นอกจอ เบราว์เซอร์จะหยุดวาด) */
+  function probe(html) {
+    const f = document.createElement('iframe'), box = document.createElement('div'), key = ownKey.split(':'); f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms'); f.className = 'kd-probe'; f.tabIndex = -1; box.className = 'kd-live'; box.setAttribute('aria-hidden', 'true'); box.append(f); let P = null, W = 393, HH = 852, end = 0, n = 0, clear = false;
+    const place = () => {
+      if (end) return; requestAnimationFrame(place); const v = document.querySelector(`#msgs .ak[data-ak="${+key[0]}"][data-v="${+key[1]}"] .ak-view`), r = v?.getBoundingClientRect(); let on = false;
+      if (r?.width > 120) {
+        const a = Math.max(r.top, document.querySelector('#msgs').getBoundingClientRect().top), b = Math.min(r.bottom, document.querySelector('.compose')?.getBoundingClientRect().top ?? innerHeight), x = r.left + r.width / 2; if (n++ % 8 === 0) clear = [.12, .5, .88].every(k => v.parentNode.contains(document.elementFromPoint(x, a + (b - a) * k))); // มีแผงหรือเมนูทับอยู่: ไม่ฉายทับ
+        if (on = b - a > r.height * .4 && clear) { const ph = W < 600, z = ph ? r.width * .42 / W : r.width / W; box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;clip-path:inset(${a - r.top}px 0 ${r.bottom - b}px round 20px)`; f.style.transform = `translate(${ph ? r.width * .29 : 0}px,${ph ? r.height * .1 : 0}px) scale(${z})`; }
+      }
+      if (!on) { box.style.cssText = 'inset:0'; f.style.transform = `scale(${Math.min(1, innerWidth / W, innerHeight / HH)})`; } box.classList.toggle('on', on);
+    };
+    return { f, logs: () => P?.logs || [], shot: o => P.shot(o), close() { P?.close(); end = 1; box.classList.add('bye'); setTimeout(() => box.remove(), 420); }, async open(dev) { [, W, HH] = DEVICES[dev.dev][0]; box.classList.toggle('phone', W < 600); box.classList.add('new'); f.style.width = W + 'px'; f.style.height = HH + 'px'; if (!f.isConnected) { document.body.append(box); place(); } P?.close(); P = sheetOf(f, instrument(html, true), H.src, d => hear(d)); await settled(P); box.classList.remove('new'); } };
   }
   async function columns(src, w, h) { // หน้ามือถือยาว ๆ ตัดเป็นช่วงวางเรียงกัน: อ่านออกในภาพเดียว
     try { const im = await load(src), k = im.width / w, n = Math.max(1, Math.min(4, Math.ceil(im.height / k / h - .08))), z = .82, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(n * (w * z + 14) - 14); c.height = Math.round(Math.min(h, im.height / k) * z); g.fillStyle = '#d4d3ce'; g.fillRect(0, 0, c.width, c.height); for (let i = 0; i < n; i++) { const sh = Math.min(h * k, im.height - i * h * k); if (sh > 0) g.drawImage(im, 0, i * h * k, im.width, sh, i * (w * z + 14), 0, w * z, sh / k * z); } return c.toDataURL('image/jpeg', .82); } catch { return src; }
@@ -276,7 +286,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
     const only = S.task?.only, now = only && texts(), tap = !only || [...now].some(([p, s]) => /\.(?:m?js|html?)$/i.test(p) && S.task.files.get(p) !== s); // สั่งจากจุดที่วง: ดูเฉพาะจุดนั้น · แก้แค่ CSS ไม่ต้องลองกดปุ่มซ้ำ
     const r = await inspect({ shots: see, tap, step }); if (H.gen !== g) return; const drop = () => { const i = H.msgs.indexOf(card); if (i >= 0) H.msgs.splice(i, 1); }; H.status('บันทึกแล้ว ✓'); H.pane('ai');
     if (!r) { drop(); H.redraw(); return; }
-    if (only) r.list = r.list.filter(x => (x.sel && only.sels.some(s => x.sel === s || x.sel.startsWith(s + ' ') || s.startsWith(x.sel + ' '))) || (/^(?:error|clickerr|wide|junk|image)$/.test(x.t) && !only.base.has(idOf(x))));
+    if (only) r.list = r.list.filter(x => ([x.sel, x.by?.sel].some(k => k && only.sels.some(s => k === s || k.startsWith(s + ' ') || s.startsWith(k + ' ')))) || (/^(?:error|clickerr|wide|junk|image)$/.test(x.t) && !only.base.has(idOf(x))));
     const must = r.list.filter(hard), key = must.map(x => x.t + (x.sel || x.v || '')).sort().join('|'), stuck = !first && key && key === S.key; S.key = key;
     Object.assign(card.look, { step: '', steps: tap ? ['phone', 'tap', 'wide'] : ['phone', 'wide'], n: r.n, list: r.list, pics: r.pics });
     if (r.done && !(first && see) && (!must.length || stuck)) { card.look.end = must.length ? 'left' : 'ok'; card.look.list = must; card.look.pics = first ? r.pics : []; H.redraw(); return; } // ไม่มีอะไรต้องแก้ (หรือแก้แล้วไม่ดีขึ้น): จบ ไม่เรียก AI ซ้ำให้เปลือง
@@ -291,8 +301,8 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   /** แชต: AI ทำหรือแก้ Artifact เสร็จ → เปิดดูและลองกดในกรอบแยก (ฟรี ไม่เรียกโมเดล) · เรียก AI แก้ต่อเฉพาะเมื่อเจอจุดผิดจริง ไม่เกิน 2 รอบ */
   async function checkMade(m, html, round, id) {
     if (S.looking || S.bg || H.busy) return; S.src = html; const g = H.gen, see = vision(), only = S.task?.only, look = m.look = { step: 'phone', steps: [], round }; const step = s => { if (look.step && look.step !== s) look.steps.push(look.step); look.step = s; drawCard(m); }; H.redraw();
-    const key1 = ownKey, r = await inspect({ shots: true, html, step }); if (r?.top && key1 && !FAR.test(html)) await cover(r.top).then(img => shelf(key1, { img })).catch(x => console.warn('Kyber Design', x)); if (H.gen !== g || !H.msgs.includes(m)) { S.src = null; return; } if (!r) { S.src = null; delete m.look; H.redraw(); return; }
-    if (only) r.list = r.list.filter(x => (x.sel && only.sels.some(s => x.sel === s || x.sel.startsWith(s + ' ') || s.startsWith(x.sel + ' '))) || (/^(?:error|clickerr|wide|junk|image)$/.test(x.t) && !only.base.has(idOf(x))));
+    const key1 = ownKey, r = await inspect({ shots: true, html, step }); if (r?.top && key1 && !FAR.test(html)) await cover(r.top).then(img => { shelf(key1, { img }); const [i, v] = key1.split(':'), k = document.querySelector(`#msgs .ak[data-ak="${+i}"][data-v="${+v}"] .ak-view`); if (k && !k.firstChild) k.innerHTML = `<img src="${img}" alt="">`; }).catch(x => console.warn('Kyber Design', x)); if (H.gen !== g || !H.msgs.includes(m)) { S.src = null; return; } if (!r) { S.src = null; delete m.look; H.redraw(); return; }
+    if (only) r.list = r.list.filter(x => ([x.sel, x.by?.sel].some(k => k && only.sels.some(s => k === s || k.startsWith(s + ' ') || s.startsWith(k + ' ')))) || (/^(?:error|clickerr|wide|junk|image)$/.test(x.t) && !only.base.has(idOf(x))));
     const must = r.list.filter(hard), key = must.map(idOf).sort().join('|'), stuck = round > 1 && key === S.key; S.key = key; Object.assign(look, { step: '', steps: ['phone', 'tap', 'wide'], n: r.n, list: must, pics: r.pics });
     if (!must.length || stuck || round > 2 || !r.done || H.busy) { S.src = null; look.end = must.length ? 'left' : r.done ? 'ok' : ''; H.redraw(); return; }
     const text = report({ ...r, list: must }, { round, id, tap: true, only, pics: see ? r.pics : [], ref: see && round === 1 && [...H.msgs].reverse().find(x => x.role === 'user')?.imgs?.length }), j = chat.artJob; S.src = null; delete m.look; H.list?.querySelector('.ak .kd-card:has(.kd-now)')?.remove();
