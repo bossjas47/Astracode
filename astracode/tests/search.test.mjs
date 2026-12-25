@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fakeWeb, makeEnv, makeIndex, sha } from './helpers.mjs';
 import * as W from '../src/webtext.js';
-import { crawlCron, crawlTick, decodeBody, docRow, junk, mergeMaps, nextMap, otherLang, outHosts, startPaths, toDoc } from '../src/searchbot.js';
+import { crawlCron, crawlTick, decodeBody, docRow, indexCall, junk, mergeMaps, nextMap, otherLang, outHosts, startPaths, toDoc } from '../src/searchbot.js';
 import { domainOf, siteTag } from '../src/searchindex.js';
 import { SEED_VER, seedHosts } from '../src/searchseeds.js';
 import { KNOWN, TOP } from '../src/searchbrands.js';
@@ -14,7 +14,7 @@ import { FIXED, LIVE, checkTicket, dateIn, goldRows, keepFacts, liveAsked, liveF
 import { ensureToolCost } from '../src/toolcost.js';
 
 const DAY = 864e5, long = s => (s + ' ').repeat(12), page = (title, body, head = '') => `<!doctype html><html lang="th"><head><title>${title}</title>${head}</head><body><nav><a href="/">หน้าแรก</a></nav><article><h1>${title}</h1>${body}</article></body></html>`;
-const ask = (call, q, o = {}) => { const Q = W.parseQuery(q); return call('find', { terms: Q.hard.map(({ w, alt }) => ({ w, alt })), pairs: Q.pairs, ...o }); }; // ถามคลังแบบเดียวกับที่ ownSearch ถาม
+const ask = (call, q, o = {}) => { const Q = W.parseQuery(q); return call('find', { terms: Q.hard.map(({ w, alt }) => ({ w, alt })), ...o }); }; // ถามคลังแบบเดียวกับที่ ownSearch ถาม
 const quiet = async f => { const l = console.log; console.log = () => {}; try { return await f(); } finally { console.log = l; } };
 
 test('robots.txt: longest rule wins, crawl delay, sitemaps, and sites that say no to AI search', () => {
@@ -64,6 +64,17 @@ test('words: Thai is split the same way when stored and when asked, numbers and 
 test('passages: the part that answers comes out, not the top of the page', () => {
   const text = `${long('บทนำทั่วไปเกี่ยวกับเว็บไซต์')}\n## เวลาทำการ\n${long('เปิดจันทร์ถึงศุกร์')}\n## ค่าธรรมเนียมหนังสือเดินทาง\nหนังสือเดินทางเล่ม 5 ปี ค่าธรรมเนียม 1,000 บาท และเล่ม 10 ปี 1,500 บาท\n## ติดต่อ\n${long('โทรศัพท์')}`, Q = W.parseQuery('ค่าธรรมเนียมหนังสือเดินทาง เท่าไหร่');
   const x = W.passages(text, Q, { max: 300 }); assert.match(x.text, /1,000 บาท/); assert.ok(x.best > .8); assert.ok(W.passages(long('เรื่องอื่น'), Q).best < .2);
+});
+
+test('index under load: a lookup nobody waits for is skipped, one collector sends the new site list, rare words decide the order', async () => {
+  const x = await makeIndex(), call = indexCall(x.env), row = (host, i, title, text, at = 0) => { const url = `https://${host}/${i}`; return { host, ...docRow(url, { title, text, at, th: true, kind: 'th', host, now: Date.now() }) }; };
+  assert.equal((await call('stats', {}, 1000)).hosts, 0); assert.equal(await call('stats', {}, -5), null, 'the asker has given up: nothing is done');
+  const first = await call('lease', { n: 5, ver: 'v2' }), second = await call('lease', { n: 5, ver: 'v2' }); assert.deepEqual([first.seed, first.hosts.length, second.seed], [false, 0, true], 'only the first one is asked to send the list');
+  await call('seed', { hosts: [{ name: 'a.th', cap: 5000 }, { name: 'b.th', cap: 5000 }], ver: 'v2' }); assert.deepEqual([(await call('lease', { n: 5, ver: 'v2' })).seed, (await call('lease', { n: 5, ver: 'v3' })).seed], [true, true]);
+  const docs = []; for (let i = 0; i < 2300; i++) docs.push(row(i % 6 ? 'a.th' : 'b.th', i, `ราคามือถือ รุ่นที่ ${i}`, i % 460 ? 'มือถือราคาดี' : 'มือถือราคาดี zephyrium zephyrium'));
+  for (let i = 0; i < docs.length; i += 600) await call('bulk', { docs: docs.slice(i, i + 600) });
+  const r = (await ask(call, 'ราคา มือถือ zephyrium')).hits; assert.deepEqual(r.slice(0, 5).map(h => /zephyrium/.test(h.lead)), [true, true, true, true, true]); assert.ok(r.slice(0, 5).every(h => h.cov === 1 && h.s > 0));
+  const only = (await ask(call, 'ราคา มือถือ', { sites: ['b.th'] })).hits; assert.equal(only.length, 40); assert.ok(only.every(h => h.host === 'b.th'), 'more than 300 pages match: the site filter still holds');
 });
 
 test('index: pages in, found by words, by day and by site; the same page replaces itself; a vanished page leaves', async () => {

@@ -6,10 +6,11 @@ import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
 const HOUR = 36e5, DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms));
-export const indexCall = env => async (path, body) => {
-  const ns = env.SEARCHIDX; if (!ns) return null; const b = JSON.stringify(body || {}), ask = () => ns.get(ns.idFromName('main'), { locationHint: 'apac' }).fetch('https://index/' + path, { method: 'POST', body: b });
+// ms = ผู้เรียกรอได้นานเท่าไร: เกินแล้วคลังข้ามงานนี้ (ได้ null) ไม่ให้งานที่ไม่มีใครรอมาขวางคิว
+export const indexCall = env => async (path, body, ms = 0) => {
+  const ns = env.SEARCHIDX; if (!ns) return null; const b = JSON.stringify({ ...body, ...(ms && { by: Date.now() + ms }) }), ask = () => ns.get(ns.idFromName('main'), { locationHint: 'apac' }).fetch('https://index/' + path, { method: 'POST', body: b });
   const r = await ask().catch(async e => { if (e?.overloaded) throw e; await sleep(250); return ask(); }); // คลังเริ่มใหม่ตอน deploy: ต่อสายใหม่อีกครั้งเดียว
-  const d = await r.json(); if (d?.error) throw new Error('index ' + path + ': ' + d.error); return d;
+  const d = await r.json(); if (d?.error) throw new Error('index ' + path + ': ' + d.error); return d?.late ? null : d;
 };
 // ไฟล์ใหญ่ (sitemap, llms.txt) อ่านพร้อมกันได้ 2 ไฟล์ต่อ isolate: หน่วยความจำของ Worker มีแค่ 128 MB
 let big = 0; const bigQ = []; const bigTurn = () => new Promise(ok => { const go = () => { big++; ok(() => { big--; bigQ.shift()?.(); }); }; if (big < 2) go(); else bigQ.push(go); });
@@ -224,8 +225,8 @@ export const nextMap = (js, kind, now) => (js.maps || []).find(m => !(m[5] > now
 
 // ---------- หนึ่งรอบของตัวเก็บ (cron ทุกนาที) ----------
 export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 1000, seed = true, call = indexCall(env) } = {}) {
-  const until = Date.now() + ms; let got = await call('lease', { n, hold: ms + 60000 }); if (!got) return null;
-  if (seed && got.seed !== SEED_VER) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); if (got.hosts.length < n) { const more = await call('lease', { n: n - got.hosts.length, hold: ms + 60000 }); got = { ...more, hosts: [...got.hosts, ...more.hosts] }; } } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
+  const until = Date.now() + ms; const share = k => call('lease', { n: k, hold: ms + 60000, ver: seed ? SEED_VER : '' }); let got = await share(n); if (!got) return null;
+  if (got.seed === false) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); got = await share(n); } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
   const out = { docs: [], drop: [], done: [], log: {} }; let docs = 0; const plan = (h, urls) => call('plan', { h, urls }); let busy = Promise.resolve();
   out.prune = (h, rules) => call('prune', { h, rules });
   const links = []; out.links = (from, to) => links.push({ from: domainOf(from), to });
