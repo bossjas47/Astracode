@@ -477,10 +477,10 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) { const t = await res.clone().text().catch(() => ''), mx = t.match(/(?:no greater than|at most|<=|\[1,)\s*(\d{3,7})|> (\d{3,7}),? which is the maximum/i), cap = +(mx?.[1] || mx?.[2] || 0); if (cap && /max_tokens/i.test(t) && body.max_tokens > cap) { body.max_tokens = cap; outCapSeen.set(m.id, cap); res = await busyRetry(postA); } } // ต้นทางเพดาน output ต่ำกว่าที่ขอ: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && (cc.ttl || rawAnthropic)) { const t = await res.text(); if (!/ttl|cache_control/i.test(t)) throw new Error(`upstream 400: ${t.slice(0, 300)}`); cc = { type: 'ephemeral' }; const strip = x => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === 'object') { if (x.cache_control) x.cache_control = cc; Object.values(x).forEach(strip); } }; strip(body); res = await postA(); } // ผู้ให้บริการไม่รองรับ ttl: ใช้ 5 นาที
     if (!res.ok) throw upErr(res.status, await res.text());
-    const u = { fresh: 0, read: 0, write: 0, out: 0 }, seen = {}; let why = '', any = false;
+    const u = { fresh: 0, read: 0, write: 0, out: 0 }, seen = {}; let why = '', any = false, cat = '';
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
-      { const k = [e.type, e.content_block?.type || e.delta?.type].filter(Boolean).join(':'); seen[k] = (seen[k] || 0) + 1; } if (e.delta?.stop_reason) why = e.delta.stop_reason; if (e.delta?.text || e.delta?.thinking || e.content_block?.type === 'tool_use') any = true;
+      { const k = [e.type, e.content_block?.type || e.delta?.type].filter(Boolean).join(':'); seen[k] = (seen[k] || 0) + 1; } if (e.delta?.stop_reason) why = e.delta.stop_reason; cat ||= (e.delta?.stop_details || e.stop_details)?.category || ''; if (e.delta?.text || e.delta?.thinking || e.content_block?.type === 'tool_use') any = true;
       if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); } // เขียน cache 1 ชม. แพงกว่า 5 นาที (2× เทียบ 1.25× ของราคา input) → คิดเป็นจำนวนเทียบเท่าตามราคาเขียน cache ที่ตั้งไว้
       else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') yield { tc_start: { index: e.index, id: e.content_block.id, name: e.content_block.name } };
       else if (e.type === 'content_block_delta' && e.delta?.text) yield { t: e.delta.text };
@@ -491,12 +491,12 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
         if (e.usage) { u.out = e.usage.output_tokens || 0; const x = e.usage; // บางช่องส่ง input เป็น 0 ใน message_start แล้วบอกตัวจริงตอนท้าย
           if ((x.input_tokens || 0) > u.fresh) u.fresh = x.input_tokens; if ((x.cache_read_input_tokens || 0) > u.read) u.read = x.cache_read_input_tokens;
           const w = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); if (w > u.write) u.write = w; }
-        if (e.delta?.stop_reason) yield { stop_reason: { tool_use: 'tool_calls', max_tokens: 'length' }[e.delta.stop_reason] || 'stop' };
+        if (e.delta?.stop_reason) yield { stop_reason: { tool_use: 'tool_calls', max_tokens: 'length', refusal: 'content_filter' }[e.delta.stop_reason] || 'stop' };
       }
       else if (e.type === 'error') throw new Error(e.error?.message || 'upstream error');
     }
     if (!u.fresh && !u.read && !u.write && u.out) { u.fresh = estInTokens(body); u.est = true; } else floorIn(u, body); // ต้นทางไม่บอก input เลย: ประมาณจากขนาดคำขอ (ไม่นับรูป) กันหักลิมิตแค่ขาออก
-    if (!any) yield { raw: `${why || 'no stop reason'} · out ${u.out} · ${Object.entries(seen).map(([k, n]) => k + (n > 1 ? '×' + n : '')).join(' ')}` }; // ตอบว่าง: จดว่าต้นทางส่งอะไรมา (ไม่มีเนื้อหา)
+    if (!any) yield { raw: `${why || 'no stop reason'}${cat ? `(${String(cat).slice(0, 40)})` : ''} · out ${u.out} · ${Object.entries(seen).map(([k, n]) => k + (n > 1 ? '×' + n : '')).join(' ')}` }; // ตอบว่าง: จดว่าต้นทางส่งอะไรมา (ไม่มีเนื้อหา)
     yield { usage: u };
   } else if (m.provider === 'image') { // โมเดลสร้างรูป (gpt-image-*): ข้อความล่าสุดของผู้ใช้ = คำบรรยายรูป ตอบกลับเป็นรูปในแชต · ทุน output = ราคาต่อ 1 รูป
     const last = msgs.findLast(x => x.role === 'user'), prompt = (Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(last?.content || '')).replace(/\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\][\s\S]*$/, '').replace(/^Web search results \(today is [^)]*\)\.[\s\S]*?\n\nUser message:\n/, '').trim().slice(0, 4000); // ผลค้นเว็บที่ withSources แนบไว้ไม่ใช่คำบรรยายรูป
@@ -1492,11 +1492,12 @@ export async function runChat(env, J, send, st) {
         }
         clearTimeout(wd); await thought(); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
         // ต้นทางส่งคำตอบว่างกลับมาเร็ว ๆ (เจอเป็นช่วง ๆ กับหลายรุ่น): ส่งคำขอเดิมซ้ำที่ตัวเดิม 1 ครั้งก่อน · เร็วและถูกกว่ากระโดดไปตัวสำรอง · ถูกปฏิเสธเนื้อหาหรือความยาวเต็มไม่นับ · รอบหลังเครื่องมือ: เฉพาะเมื่อผู้ใช้ยังไม่เห็นข้อความใด
-        if (!again && !part.trim() && !partTh && !tcs.size && !st.gone && (!stopR || stopR === 'stop') && !/^refusal/.test(rawT) && Date.now() - t0 < 20e3 && !out.replace(/\[\[[^\]]*\]\]|\u2063/g, '').trim() && !(studio && round)) {
+        if (!again && !part.trim() && !partTh && !tcs.size && !st.gone && (!stopR || stopR === 'stop') && Date.now() - t0 < 20e3 && !out.replace(/\[\[[^\]]*\]\]|\u2063/g, '').trim() && !(studio && round)) {
           again = true; if (ru) await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} round ${round + 1} · ${rawT || stopR || 'nothing'}`.slice(0, 300)).catch(() => {}); attempt--; continue;
         }
         if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
         if (!out.trim() && !think && !tcs.size && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
+        if (!out.trim() && !think && !tcs.size && !st.gone && ru) { await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; } // เราออกเอง ลูกค้าไม่เสีย
         if (!out.trim() && !think && !tcs.size && !st.gone) throw new Error('โมเดลส่งคำตอบว่างกลับมา' + (stopR && stopR !== 'stop' ? ` (เหตุผลจากผู้ให้บริการ: ${stopR})` : '')); // ตอบว่าง = ถือเป็นข้อผิดพลาด (นับเข้าตัวตัดวงจร และลองโมเดลสำรอง)
         break;
       } catch (e0) {
@@ -1516,7 +1517,7 @@ export async function runChat(env, J, send, st) {
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
         const fb = !out.trim() && !think && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
-        if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); await steps.end(await begin('swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
+        if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
           : broke && !await canReroute(env) ? ((await dryModels(env)).get(model.id) === 'part' ? `${model.name} ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่` // เงินเหลือเศษ: คำขอเล็กยังผ่าน

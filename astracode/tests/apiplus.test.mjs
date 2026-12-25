@@ -21,6 +21,7 @@ test('healReason spots empty answers, broken tool JSON and drift into Chinese', 
   assert.equal(healReason({ content: '' }), 'empty');
   assert.equal(healReason({ content: '', reasoning: 'hmm' }), 'empty_after_thinking');
   assert.equal(healReason({ content: '', finish: 'length' }), null);
+  assert.equal(healReason({ content: '', finish: 'content_filter' }), null);
   assert.equal(healReason({ toolCalls: [{ function: { name: 'x', arguments: '{"a":' } }] }), 'tool_bad_json');
   assert.equal(healReason({ content: '好的，我来帮你修复这个问题。首先我们需要检查配置文件，然后再看看日志输出的内容是否正常，最后确认一下依赖的版本是否正确以及环境变量有没有设置好的问题。', hist: [{ role: 'user', content: 'ช่วยแก้บั๊กนี้หน่อย' }] }), 'wrong_language');
   assert.equal(healReason({ content: '好的，我来帮你修复这个问题。首先我们需要检查配置文件，然后再看看日志输出的内容是否正常，最后确认一下依赖的版本是否正确以及环境变量有没有设置好的问题。', hist: [{ role: 'user', content: '帮我修复' }] }), null, 'user wrote Chinese');
