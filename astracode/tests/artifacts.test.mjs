@@ -32,7 +32,7 @@ test('artifact: paid plan creates v1, update makes v2, share link is sandboxed +
   const cid = ev.find(e => e.chat_id).chat_id; t.DB.raw.exec('DELETE FROM rate');
   const ev2 = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'แก้หัวข้อ', model_id: m.id, chat_id: cid } }));
   assert.match(ev2.filter(e => e.t).map(e => e.t).join(''), /\[\[art:1\|2\|/);
-  assert.match(JSON.stringify(fm.hits[2].body.messages), /\[artifact id=1 v1: เครื่องคิดเลข\]/, 'model sees the id, not the marker');
+  assert.match(JSON.stringify(fm.hits[2].body.messages), /\[artifact id=1 v1: เครื่องคิดเลข \| saved page, open it and change it with the artifact tool\]/, 'model sees the id, not the marker');
 
   assert.equal((await t.json('/api/me', { cookie: u.cookie })).data.plan.artifacts, true);
   const a = await t.json('/api/artifacts/1', { cookie: u.cookie });
@@ -170,4 +170,22 @@ test('the pasted page is swapped for the card in the stream and in the saved cha
   const clean = s => s.replace(/\u2063/g, ''), row = t.DB.raw.prepare("SELECT content FROM messages WHERE role='assistant'").get().content; assert.equal(clean(seen), clean(row)); assert.equal(clean(row), 'Plan: green and calm.\n\n\n\n[[art:1|1|Tea house]]\n\n\nPrices are examples.');
   assert.equal(t.DB.raw.prepare('SELECT html FROM artifact_versions').get().html, WEB()); assert.ok(ev.some(e => e.step?.k === 'page' && e.step.st === 'ok'), 'the step is shown'); assert.ok(ev.at(-1).done);
   const asked = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ขอโค้ด html หน้าเว็บร้านชา', model_id: m.id } })); assert.ok(!asked.some(e => e.cut), 'asked for code: the code stays'); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 1);
+});
+
+test('a model that says it cannot change the page it made, without trying, is told once to do it, and the customer never sees that answer', async () => {
+  const { artSkipped } = await import('../src/artifacts.js'), hist = [{ role: 'user', content: 'x' }, { role: 'assistant', content: '[artifact id=4 v1: A]\nDone' }, { role: 'assistant', content: '[artifact id=7 v2: B | saved page]' }];
+  for (const said of ['I couldn’t update the page directly. If you paste or upload the HTML, I can rewrite every heading.', 'I haven’t changed the site yet. Please paste the page’s HTML.', 'ยังไม่ได้แก้หน้าเว็บเดิมครับ ถ้าส่งไฟล์ HTML มา ผมจะเปลี่ยนเฉพาะปุ่ม', 'ผมยังแก้หน้าเว็บเดิมให้ไม่ได้ครับ']) { assert.equal(artSkipped(said, hist), 7, said); assert.equal(artSkipped(said, [{ role: 'user', content: '[artifact id=7 v2: B]' }]), 0, 'no page in the chat: ' + said); }
+  for (const said of ['The form checks the input, but it does not send anything yet.', 'I changed the button to green.', 'เปลี่ยนปุ่มเป็นสีเขียวแล้วครับ', 'ราคา 350 บาทต่อคนครับ', 'Bangkok is the capital of Thailand.', '']) assert.equal(artSkipped(said, hist), 0, said);
+  let turn = 0, stubborn = false; const PAGE = '<html><body><h1>Tea</h1></body></html>', { t, m, u, fm } = await setup(299, (fm, res, body) => {
+    const last = body.messages.at(-1), made = body.messages.filter(x => x.role === 'tool').length;
+    if (!turn) return made ? fm.sse(res, 'Done.') : toolSSE(res, 'artifact', { title: 'Tea', html: PAGE });
+    if (stubborn || (!made && !/^\[System\] That is not right/.test(last.content))) return fm.sse(res, 'I couldn’t update the page directly. Please paste the HTML.');
+    return made ? fm.sse(res, 'The heading is new.') : toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: 'Tea', new_string: 'Tea time' }] });
+  });
+  const ask = async (text, chat_id) => { t.DB.raw.exec('DELETE FROM rate'); return readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id } })); }, cid = (await ask('make a tea page')).find(e => e.chat_id).chat_id, seen = ev => { let s = ''; for (const e of ev) { if (e.cut) s = s.slice(0, -e.cut); if (e.t) s += e.t; } return s; };
+  turn = 1; let at = fm.hits.length; const ev = await ask('make the heading friendlier', cid);
+  assert.equal(fm.hits.length - at, 3); assert.match(fm.hits[at + 1].body.messages.at(-1).content, /artifact id=1 and you can change it/); assert.match(seen(ev), /\[\[art:1\|2\|Tea\]\][\s\S]*The heading is new\./); assert.doesNotMatch(seen(ev), /couldn/);
+  const kept = t.DB.raw.prepare('SELECT content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1').get(cid).content; assert.doesNotMatch(kept, /couldn/); assert.match(t.DB.raw.prepare('SELECT html FROM artifact_versions WHERE artifact_id=1 AND ver=2').get().html, /Tea time/);
+  stubborn = true; at = fm.hits.length; const ev2 = await ask('make the heading bigger', cid); assert.equal(fm.hits.length - at, 2, 'told once, then its answer stands'); assert.match(seen(ev2), /^I couldn’t update the page directly\. Please paste the HTML\.$/);
+  fm.close();
 });
