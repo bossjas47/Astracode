@@ -5,6 +5,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
+import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
 import { adb, dump, HOST, into, lab, launch, login, PKG, seen, sh, shot, sleep, until, world } from './device.mjs';
 
@@ -18,12 +19,12 @@ launch(); await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล
 
 // ---------- เปิดแอปซ้ำจนพิมพ์ได้ ----------
 const opens = [];
-for (let i = 0; i < 7; i++) {
+if (only.test('opens')) for (let i = 0; i < 7; i++) {
   sh('am force-stop ' + PKG); await sleep(2500); adb('logcat', '-c');
   const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
   opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at));
 }
-const sorted = [...opens].sort((a, b) => a - b), mid = sorted[3]; note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 7 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')}`);
+const mid = [...opens].sort((a, b) => a - b)[3]; if (opens.length) note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 7 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')}`);
 
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
 const share = {
@@ -54,8 +55,9 @@ for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(
 }
 await notices({ note, call, out, only });
 if (only.test('readable')) await readable({ note }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
+if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 const crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); note('แอปไม่ล้ม', !crash.length, crash[0] || '');
 writeFileSync(join(out, 'gate.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), opens, rows }, null, 1));
-const md = ['### ประตูเฟส 2 และ 3 บน emulator', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
+const md = ['### ประตูบน emulator (' + (process.env.PART || 'ทั้งหมด') + ')', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(rows.every(r => r.ok) ? 0 : 1);

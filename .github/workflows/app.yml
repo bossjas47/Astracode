@@ -137,6 +137,7 @@ jobs:
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { include: [{ part: chat, only: 'opens|^0[1-5]' }, { part: network, only: '^0[6-9]|^10' }, { part: notices, only: '^1[12]|readable' }, { part: pages, only: pages }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -152,14 +153,15 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Emulator
         run: bash app/tools/emulator.sh 33 google_apis
-      - name: Phase 2 gate
+      - name: Gate
+        env: { ONLY: '${{ matrix.only }}', PART: '${{ matrix.part }}' }
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
           node app/tools/gate.mjs apk/Kyber-x86_64.apk gate-out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: gate, path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
+        with: { name: 'gate-${{ matrix.part }}', path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
   # เก่าสุดที่รองรับ (Android 7) และใหม่สุด
   ages:
