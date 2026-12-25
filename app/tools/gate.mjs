@@ -26,7 +26,8 @@ if (only.test('opens')) {
     sh('am force-stop com.android.settings'); await sleep(1000); const base = +(sh('am start -W -n com.android.settings/.Settings').match(/TotalTime: (\d+)/) || [])[1] || 0;
     sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-b', 'main', '-c');
     const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
-    opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at)); parts.push({ settings: base, code: Math.round((lab('session')[0]?.time ?? at) - at), typing: opens.at(-1) });
+    opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at)); if (opens.at(-1) > 2000) writeFileSync(join(out, `open-slow-${i}.txt`), adb('logcat', '-d', '-b', 'main,system,events', '-v', 'epoch', '-t', '4000').split('\n').filter(l => +l.trim().split(/\s+/)[0] * 1000 >= at - 200).slice(0, 2500).join('\n')); // เปิดช้าผิดปกติ: เก็บ log ไว้ดูว่ารออะไร
+    parts.push({ settings: base, code: Math.round((lab('session')[0]?.time ?? at) - at), home: Math.round((lab('home')[0]?.time ?? at) - at), typing: opens.at(-1) });
   }
 }
 const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1], mid = middle(opens);
