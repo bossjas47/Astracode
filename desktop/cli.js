@@ -54,7 +54,8 @@ const q = s => new Promise(ok => rl.question(s, ok));
         onEvent: e => {
           if (e.type === 'delta') process.stdout.write(e.text);
           if (e.type === 'text_end') process.stdout.write('\n');
-          if (e.type === 'tool') console.log(dim(`\n⚙ ${e.name} ${e.args.command || e.args.path || e.args.pattern || e.args.url || e.args.query || ''}`));
+          if (e.type === 'tool') console.log(dim(`\n⚙ ${e.name} ${e.args.title || e.args.command || e.args.path || e.args.pattern || e.args.url || e.args.query || ''}`));
+          if (e.type === 'sub') console.log(dim(`  ↳ ${e.name} ${e.args?.path || e.args?.command || e.args?.pattern || ''}`));
           if (e.type === 'tool_result') console.log(e.ok ? dim('  ' + e.preview.split('\n').slice(0, 6).join('\n  ')) : red('  ' + e.preview.slice(0, 300)));
           if (e.type === 'usage' && e.usage.astra) cost += e.usage.astra.charge_thb || 0;
           if (e.type === 'info') console.log(dim(e.text));

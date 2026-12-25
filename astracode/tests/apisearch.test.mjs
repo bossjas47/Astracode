@@ -1,0 +1,77 @@
+// ค้นเว็บของ Kyber ในโปรแกรมที่ต่อด้วย API key: WebSearch ของ Claude Code (/v1/messages) และ MCP ที่ /v1/mcp
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { fakeWeb, makeEnv, makeIndex } from './helpers.mjs';
+import { docRow } from '../src/searchbot.js';
+
+const page = (t, b) => `<!doctype html><html lang="en"><head><title>${t}</title></head><body><main><h1>${t}</h1>${b}</main></body></html>`;
+const long = s => (s + ' is explained here with one short example for people who write code. ').repeat(12);
+async function world(o = {}) {
+  const x = await makeIndex(), hosts = ['docs.lib-zz.dev', 'blog.other-zz.com'];
+  await x.call('seed', { hosts: hosts.map(name => ({ name, kind: 'code', w: .9, cap: 50 })), ver: 'v1' });
+  const pages = { 'https://docs.lib-zz.dev/retry': ['Zebrafetch retry option', long('The retry option of zebrafetch takes a number, default 3')], 'https://blog.other-zz.com/zebra': ['Zebrafetch retry tips', long('Our notes on the zebrafetch retry option')] };
+  await x.call('bulk', { docs: Object.entries(pages).map(([url, [title, text]]) => ({ host: new URL(url).hostname, ...docRow(url, { title, text, kind: 'code' }) })) });
+  const t = await makeEnv({ SEARCHIDX: x.ns, ...o }), u = await t.user({ balance: 10 }), { data: k } = await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'laptop' } });
+  const web = fakeWeb(Object.fromEntries(Object.entries(pages).map(([url, [title, text]]) => [url, page(title, `<p>${text}</p>`)])));
+  return { t, k: k.key, web, post: (path, body, h = {}) => t.call(path, { method: 'POST', headers: { authorization: 'Bearer ' + k.key, ...h }, body }) };
+}
+const claude = (query, o = {}) => ({ model: 'any-model', max_tokens: 4000, stream: true, system: [{ type: 'text', text: 'You are an assistant for performing a web search tool use' }], messages: [{ role: 'user', content: [{ type: 'text', text: 'Perform a web search for the query: ' + query }] }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8, ...o }] });
+const events = s => s.trim().split('\n\n').map(e => JSON.parse(e.split('\ndata: ')[1]));
+
+test('Claude Code web search is answered by our own search: no model, no charge, the shape it expects', async () => {
+  const w = await world();
+  try {
+    const r = await w.post('/v1/messages', claude('zebrafetch retry option')); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/event-stream/);
+    const ev = events(await r.text()), starts = ev.filter(e => e.type === 'content_block_start').map(e => e.content_block);
+    assert.deepEqual([ev[0].type, ev.at(-2).type, ev.at(-1).type], ['message_start', 'message_delta', 'message_stop']); assert.equal(ev.at(-2).delta.stop_reason, 'end_turn');
+    assert.deepEqual(starts.map(s => s.type), ['server_tool_use', 'web_search_tool_result', 'text']); assert.equal(starts[0].id, starts[1].tool_use_id);
+    assert.equal(JSON.parse(ev.find(e => e.delta?.type === 'input_json_delta').delta.partial_json).query, 'zebrafetch retry option');
+    assert.ok(starts[1].content.some(x => x.type === 'web_search_result' && x.url === 'https://docs.lib-zz.dev/retry' && x.title)); assert.match(ev.find(e => e.delta?.type === 'text_delta').delta.text, /takes a number, default 3/);
+    assert.equal(w.t.DB.raw.prepare('SELECT count(*) n FROM usage').get().n, 0); assert.equal(w.t.DB.raw.prepare("SELECT src FROM tool_usage WHERE kind='search'").get().src, 'api');
+    const only = await (await w.post('/v1/messages', { ...claude('zebrafetch retry option', { allowed_domains: ['other-zz.com'] }), stream: false })).json();
+    assert.deepEqual(only.content[1].content.map(x => x.url), ['https://blog.other-zz.com/zebra']); assert.equal(only.usage.server_tool_use.web_search_requests, 1);
+    const not = await (await w.post('/v1/messages', { ...claude('zebrafetch retry option', { blocked_domains: ['blog.other-zz.com'] }), stream: false })).json(); assert.ok(not.content[1].content.length && not.content[1].content.every(x => !/other-zz/.test(x.url)));
+  } finally { w.web.end(); }
+});
+
+test('Claude Code web search: needs a key, has an hourly limit, and an ordinary question with a search tool still goes to the model', async () => {
+  const w = await world();
+  try {
+    const bad = await w.t.call('/v1/messages', { method: 'POST', headers: { authorization: 'Bearer nope' }, body: claude('x') }); assert.equal(bad.status, 401); assert.equal((await bad.json()).error.type, 'authentication_error');
+    const { claudeSearch } = await import('../src/apisearch.js');
+    assert.equal(claudeSearch({ ...claude('x'), messages: [{ role: 'user', content: 'hello' }] }), null); assert.equal(claudeSearch({ ...claude('x'), tools: [...claude('x').tools, { name: 'Bash', input_schema: {} }] }), null); assert.equal(claudeSearch({ messages: [] }), null);
+    const { SEARCH_HOUR } = await import('../src/apisearch.js'), { limited } = await import('../src/core.js'), kid = w.t.DB.raw.prepare('SELECT id FROM api_keys').get().id; for (let i = 0; i < SEARCH_HOUR; i++) await limited(w.t.env, 'vws:' + kid, SEARCH_HOUR, 3600e3);
+    const full = await (await w.post('/v1/messages', { ...claude('zebrafetch'), stream: false })).json(); assert.deepEqual(full.content[1].content, []); assert.match(full.content[2].text, /limit reached: 60 searches an hour/);
+  } finally { w.web.end(); }
+});
+
+test('MCP at /v1/mcp: hello, tool list, search and reading a page with the Kyber key', async () => {
+  const w = await world(), rpc = async (method, params, id = 1) => { const r = await w.post('/v1/mcp', { jsonrpc: '2.0', ...(id == null ? {} : { id }), method, params }); return { status: r.status, d: r.status === 202 ? null : await r.json() }; };
+  try {
+    const hi = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } }); assert.equal(hi.d.result.protocolVersion, '2025-06-18'); assert.equal(hi.d.result.serverInfo.name, 'kyber');
+    assert.notEqual((await rpc('initialize', { protocolVersion: '1999-01-01' })).d.result.protocolVersion, '1999-01-01'); assert.equal((await rpc('notifications/initialized', {}, null)).status, 202); assert.deepEqual((await rpc('ping')).d.result, {});
+    const { tools } = (await rpc('tools/list')).d.result; assert.deepEqual(tools.map(x => x.name), ['web_search', 'web_fetch']); assert.ok(tools.every(x => x.inputSchema.type === 'object' && x.annotations.readOnlyHint && x.description.length < 600));
+    const s = (await rpc('tools/call', { name: 'web_search', arguments: { query: 'zebrafetch retry option' } })).d.result; assert.equal(s.isError, false); assert.match(s.content[0].text, /https:\/\/docs\.lib-zz\.dev\/retry\n[\s\S]*default 3/);
+    const f = (await rpc('tools/call', { name: 'web_fetch', arguments: { url: 'https://docs.lib-zz.dev/retry' } })).d.result; assert.equal(f.isError, false); assert.match(f.content[0].text, /default 3/);
+    assert.equal((await rpc('tools/call', { name: 'web_fetch', arguments: { url: 'http://127.0.0.1/x' } })).d.result.isError, true); assert.equal((await rpc('tools/call', { name: 'web_search', arguments: {} })).d.result.isError, true);
+    assert.equal((await rpc('tools/call', { name: 'rm' })).d.error.code, -32602); assert.equal((await rpc('nope')).d.error.code, -32601);
+    assert.equal((await w.t.call('/v1/mcp', { headers: { authorization: 'Bearer ' + w.k } })).status, 405); assert.equal((await w.t.call('/v1/mcp', { method: 'POST', body: { jsonrpc: '2.0', id: 1, method: 'ping' } })).status, 401);
+    const many = await (await w.post('/v1/mcp', [{ jsonrpc: '2.0', id: 1, method: 'ping' }, { jsonrpc: '2.0', method: 'notifications/x' }, { jsonrpc: '2.0', id: 2, method: 'ping' }])).json(); assert.deepEqual(many.map(x => x.id), [1, 2]);
+  } finally { w.web.end(); }
+});
+
+test('Codex: tools of the customer\'s MCP servers reach the model as single functions and come back in their group', async () => {
+  const { addModel, fakeModel } = await import('./helpers.mjs'), long = 'a_tool_with_a_name_that_is_much_longer_than_most_programs_allow_for_one_function'; let n = 0;
+  const fm = await fakeModel((q, res, b) => {
+    const call = b.tools?.map(t => t.function.name).filter(x => /^mcp__/.test(x))[n++ % 2], tc = [{ index: 0, id: 'call_' + n, type: 'function', function: { name: call, arguments: '{"a":1}' } }];
+    if (!b.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: null, tool_calls: tc }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })); }
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const d of [{ choices: [{ index: 0, delta: { tool_calls: tc } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }]) res.write('data: ' + JSON.stringify(d) + '\n\n'); res.end('data: [DONE]\n\n');
+  });
+  const w = await world({ K: 'k' }), fn = name => ({ type: 'function', name, description: name, parameters: { type: 'object', properties: { a: { type: 'number' } } } }); w.web.end(); addModel(w.t.DB, { name: 'Chat One', base_url: fm.url });
+  const tools = [fn('exec_command'), { type: 'namespace', name: 'multi_agent_v1', tools: [fn('spawn_agent')] }, { type: 'namespace', name: 'mcp__my-db', description: 'x', tools: [fn('query'), fn(long)] }, { type: 'web_search' }], ask = (o = {}) => w.post('/v1/responses', { model: 'chat-one', input: 'hi', tools, ...o });
+  try {
+    const a = (await (await ask()).json()).output.find(o => o.type === 'function_call'); assert.deepEqual([a.name, a.namespace, a.arguments], ['query', 'mcp__my-db', '{"a":1}']);
+    const sent = fm.hits.at(-1).body.tools.map(t => t.function.name); assert.deepEqual(sent.slice(0, 2), ['exec_command', 'mcp__my-db__query']); assert.equal(sent.length, 3, 'the groups Codex brings itself stay out'); assert.ok(sent[2].length <= 64 && /^mcp__my-db__a_tool/.test(sent[2]));
+    const ev = (await (await ask({ stream: true })).text()).split('\n\n').filter(x => x.includes('data: {')).map(x => JSON.parse(x.split('data: ')[1])), done = ev.find(e => e.type === 'response.output_item.done').item; assert.deepEqual([done.name, done.namespace], [long, 'mcp__my-db']);
+    await ask({ input: [{ role: 'user', content: 'hi' }, { type: 'function_call', call_id: 'c1', name: long, namespace: 'mcp__my-db', arguments: '{}' }, { type: 'function_call_output', call_id: 'c1', output: 'ok' }] }); assert.equal(fm.hits.at(-1).body.messages.at(-2).tool_calls[0].function.name, sent[2], 'the same name as in the tool list');
+  } finally { fm.close(); }
+});

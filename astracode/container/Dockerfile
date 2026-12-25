@@ -1,5 +1,5 @@
 # Agent บนคลาวด์ + Cowork (Cloudflare Containers): เครื่องแยกต่องาน รัน Agent ตัวเดียวกับแอป Desktop ในโหมดทำเองทั้งหมด
-# app/ = desktop/{agent,agenttools,tools,localfs,android,office}.js ที่ workflow คัดลอกมาก่อน build
+# app/ = desktop/{agent,agenttools,script,tools,localfs,android,office,…}.js (รายชื่อเต็มอยู่ใน deploy.yml) ที่ workflow คัดลอกมาก่อน build
 # Cowork: ไฟล์ออฟฟิศ (docx/exceljs/pptxgenjs) · Chromium สำหรับเครื่องมือ browser และ PDF · ฟอนต์ไทย · pandas/matplotlib
 # app/vskills = สกิลโอเพนซอร์สของ Anthropic (pptx/xlsx/docx/pdf/webapp-testing ฯลฯ): ต้องใช้ LibreOffice, poppler, pandoc, qpdf, tesseract + แพ็กเกจ Python ด้านล่าง
 FROM node:22-slim

@@ -766,9 +766,9 @@ function barDone(a) {
   if (a.onScreen) { a.onScreen = false; hands.done(!a.sid.startsWith('bar-')); }
   if (barSid !== a.sid) return; if (!a.sid.startsWith('bar-')) { barSid = null; if (barAuto) bar?.close(); else bar?.set({ phase: 'idle', line: ['', ''], question: null }); }
 }
-const BAR_DO = { bash: 'run', web_search: 'web', web_fetch: 'web', browser: 'web', check_page: 'web', read_file: 'file', write_file: 'file', edit_file: 'file', make_document: 'file', read_document: 'file', list_files: 'file', glob: 'file', grep: 'file' };
+const BAR_DO = { bash: 'run', web_search: 'web', web_fetch: 'web', browser: 'web', check_page: 'web', read_file: 'file', write_file: 'file', edit_file: 'file', make_document: 'file', read_document: 'file', list_files: 'file', glob: 'file', grep: 'file', script: 'run' };
 function barEvent(d) {
-  if (d.type === 'tool' && d.name !== 'computer') { let x = d.args; if (typeof x === 'string') { try { x = JSON.parse(x); } catch { x = {}; } } barLine([BAR_DO[d.name] || 'tool', BAR_DO[d.name] ? String(x?.command || x?.query || x?.path || '').slice(0, 60) : d.name]); }
+  if (d.type === 'tool' && d.name !== 'computer') { let x = d.args; if (typeof x === 'string') { try { x = JSON.parse(x); } catch { x = {}; } } barLine([BAR_DO[d.name] || 'tool', BAR_DO[d.name] ? String(x?.command || x?.query || x?.path || x?.title || '').slice(0, 60) : d.name]); }
   else if (d.type === 'tool_result' || d.type === 'think') { if (bar?.state().line[0] !== 'think') barLine(['think', '']); }
   else if (d.type === 'ask') bar?.set({ question: { id: d.id, text: d.question, options: d.options || [] } });
   else if (d.type === 'answered') bar?.set({ question: null, line: ['think', ''] });
