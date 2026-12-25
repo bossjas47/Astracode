@@ -18,9 +18,10 @@ const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 async function until(what: string, f: () => unknown, ms = 15e3) { for (const t = Date.now() + ms; Date.now() < t; await pause(15)) if (f()) return; throw new Error('รอนานเกินไป: ' + what); }
 /** เครือข่ายของเทสต์: ตัดสายได้ทุกเมื่อ */
 function line() {
-  const n = { down: false, posts: 0, resumes: [] as Record<string, unknown>[], cuts: new Set<() => void>(), dropReply: false };
+  const n = { down: false, posts: 0, resumes: [] as Record<string, unknown>[], cuts: new Set<() => void>(), dropReply: false, /** เน็ตเก่าที่ตายแล้ว: คำขอค้างจนกว่าจะถูกยกเลิก */ hang: false, hung: 0 };
   const fetch: Fetch = async (url, init) => {
     if (n.down) throw new TypeError('Network request failed');
+    if (n.hang) { n.hung++; return new Promise((_, no) => init.signal?.addEventListener('abort', () => { n.hung--; no(new Error('aborted')); })); }
     const body = init.body ? JSON.parse(init.body) as Record<string, unknown> : null;
     if (url.endsWith('/api/chat')) { if (body?.resume) n.resumes.push(body); else if (!body?.stop) n.posts++; }
     const res = await w.t.worker.default.fetch(new Request(url, { method: init.method, headers: init.headers, ...(init.body ? { body: init.body } : {}) }), w.t.env, w.t.ctx) as Response;
@@ -70,6 +71,13 @@ test('สายหลุดกลางคำตอบ สองครั้ง:
   l.n.down = false; await until('มาต่อ', () => /บรรทัดที่ 25 /.test(last(c).content)); assert.equal(last(c).key, key, 'ข้อความเดิม ไม่ใช่ข้อความใหม่');
   l.cut(); await settled(c); assert.equal(l.n.posts, 1); assert.ok(l.n.resumes.length >= 2 && l.n.resumes.every(r => Number(r.from) > 5 && r.run));
   assert.equal(last(c).content, stored(s(c).id!)[1]!.content); assert.equal([...last(c).content.matchAll(/บรรทัดที่ (\d+) /g)].map(x => x[1]).join(), Array.from({ length: 60 }, (_, i) => i + 1).join()); c.close();
+});
+
+test('สลับจาก 4G เป็น Wi-Fi: คำขอที่ค้างบนเน็ตเก่าถูกทิ้ง แล้วต่อใหม่ทันที ไม่รอจนหมดเวลา', async () => {
+  const l = line(), c = talk(l, {}, { waits: { retry: [30, 4000], silent: 2500, stop: 1500, poll: 60 } }); void c.send({ text: 'นับช้า ๆ' }, pick()); await until('ได้ห้าบรรทัด', () => /บรรทัดที่ 5 /.test(last(c)?.content ?? ''));
+  l.n.hang = true; l.cut(); await until('คำขอค้าง', () => l.n.hung === 1); await pause(200); assert.equal(s(c).phase, 'reconnecting');
+  l.n.hang = false; const t = Date.now(); c.wake(); await until('มาต่อ', () => s(c).phase === 'answering'); assert.ok(Date.now() - t < 1000, `รอ ${Date.now() - t} ms`); assert.equal(l.n.hung, 0, 'คำขอเก่าถูกยกเลิก');
+  await settled(c); assert.equal(l.n.posts, 1); assert.equal(last(c).content, stored(s(c).id!)[1]!.content); c.close();
 });
 
 test('แอปถูกปิดกลางคำตอบ: เปิดแชตเดิมแล้วเห็นคำตอบต่อจนจบ', async () => {

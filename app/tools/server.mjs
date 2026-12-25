@@ -30,8 +30,10 @@ const server = createServer({ cert: readFileSync(cert), key: readFileSync(key) }
   s.end();
 });
 server.on('secureConnection', c => { if (off) return c.destroy(); sockets.add(c); c.on('close', () => sockets.delete(c)); });
-server.on('error', e => { if (e.code !== 'EADDRINUSE' || tries++ > 20) throw e; setTimeout(open, 3000); }); // เครื่องของ GitHub บางครั้งมีโปรแกรมอื่นจองพอร์ตอยู่ชั่วครู่ตอนเพิ่งเปิด
-let tries = 0; const open = () => server.listen(+port, '0.0.0.0', () => console.log('ready')); open();
+// เครื่องของ GitHub บางครั้งมีโปรแกรมอื่นใช้พอร์ต 443 อยู่: ใช้พอร์ตอื่นแล้วบอก device.mjs ให้ส่งต่อจากในเครื่องจำลอง
+let use = +port; const open = () => server.listen(use, '0.0.0.0', () => console.log('ready ' + use));
+server.on('error', e => { if (e.code !== 'EADDRINUSE' || use !== +port) throw e; use = 18443; open(); });
+open();
 
 // ช่องสั่งการสำหรับสคริปต์ทดสอบบนเครื่องเดียวกันเท่านั้น: ตัดสาย ต่อสาย รับแจ้งเตือน ให้คอมขออนุญาต และดูว่าฐานข้อมูลได้อะไรไป
 let job = null;

@@ -274,7 +274,7 @@ export class Conversation {
     for (;;) {
       let lost: unknown = null;
       try {
-        const res = await this.deps.fetch(BASE + '/api/chat', { method: 'POST', headers: { accept: 'text/event-stream', 'content-type': 'application/json', authorization: 'Bearer ' + (this.deps.token() ?? '') }, body: JSON.stringify(ask), credentials: 'omit', signal: ac.signal });
+        const res = await this.once(got, r, signal => this.deps.fetch(BASE + '/api/chat', { method: 'POST', headers: { accept: 'text/event-stream', 'content-type': 'application/json', authorization: 'Bearer ' + (this.deps.token() ?? '') }, body: JSON.stringify(ask), credentials: 'omit', signal }));
         if (!res.ok) {
           const data = await res.json().catch(() => null) as Record<string, unknown> | null;
           if (res.status === 401) await this.deps.api('/api/app/chats?limit=1').catch(() => {}); // ให้ Session พาไปหน้าล็อกอิน
@@ -307,6 +307,7 @@ export class Conversation {
         if (this.closed) return end(true);
         if (r.stopped) break;
         lost = e;
+        if (e instanceof Error && e.message === 'woken') tries = 0; // เน็ตเพิ่งเปลี่ยนหรือเพิ่งเปิดแอป: เริ่มนับใหม่ ไม่ต้องรอนานตามครั้งที่พลาดบนเน็ตเก่า
       }
       if (lost) {
         // ยังไม่รู้ว่าเซิร์ฟเวอร์ได้รับไหม: ถามก่อน ห้ามส่งซ้ำเอง
@@ -329,6 +330,17 @@ export class Conversation {
     end(true);
     this.finish(r, { idle, fail, quiet, mine: !resuming });
     return true;
+  }
+
+  /** หนึ่งครั้งของการเรียก · ต่อสายเดิมอยู่ (again) แล้วเน็ตเปลี่ยน: ทิ้งครั้งที่ค้างบนเน็ตเก่าแล้วลองใหม่ทันที · ครั้งแรกที่ส่งคำถามห้ามทิ้ง เซิร์ฟเวอร์อาจได้รับไปแล้ว */
+  private async once<T>(again: boolean, r: NonNullable<Conversation['run']>, go: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (!again) return go(r.ac.signal);
+    const one = new AbortController(), stop = () => one.abort();
+    if (r.ac.signal.aborted) stop(); else r.ac.signal.addEventListener('abort', stop); // ปิดแชตหรือกดหยุดต้องปิดสายนี้ด้วย รวมตอนที่อ่านคำตอบอยู่
+    try {
+      const res = go(one.signal); res.catch(() => {});
+      return await Promise.race([res, new Promise<never>((_, no) => { r.kick = () => { no(new Error('woken')); one.abort(); }; })]);
+    } finally { r.kick = () => {}; }
   }
 
   private async read(body: NonNullable<Awaited<ReturnType<Fetch>>['body']>, r: NonNullable<Conversation['run']>, reader: SseReader, pacer: Pacer): Promise<void> {
