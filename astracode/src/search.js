@@ -5,10 +5,11 @@ import { err, json } from './core.js';
 import { crawlTick, grab, indexCall, junk } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
 import { anchors, isTop, namedSites, officialOf, readSite, topSite, wantsSite, without } from './searchsite.js';
-import { bareHost, factsOf, hash53, hostOf, isMd, isThai, matcher, mdOf, pageId, parseQuery, passages, slugText, stem, words } from './webtext.js';
+import { bareHost, factsOf, hash53, hostOf, inEnglish, isMd, isThai, lost, matcher, mdOf, pageId, parseQuery, passages, slugText, stem, words } from './webtext.js';
 
 // รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
 const gather = (list, { min, grace, max }) => new Promise(done => { const out = list.map(() => null); let n = 0, ok = 0, t = null; const end = () => { clearTimeout(t); clearTimeout(cap); done(out); }, cap = setTimeout(end, max); if (!list.length) return end(); list.forEach((p, i) => Promise.resolve(p).then(v => { out[i] = v; if (v) ok++; }, () => {}).then(() => { if (++n === list.length) end(); else if (ok >= min && !t) t = setTimeout(end, grace); })); });
+const SIZE = [2600, 1900, 1600, 1000, 900, 800, 500, 500]; // หน้าอันดับแรก ๆ ได้ที่มากกว่า
 const DAY = 864e5, soon = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), ms))]);
 // ช่วงวันที่คำถามอยากได้: วันนี้ = 3 วันล่าสุด, ล่าสุด/ข่าว = 2 สัปดาห์
 export const spanOf = Q => (/วันนี้|ตอนนี้|เมื่อคืน|คืนนี้|เมื่อวาน|พรุ่งนี้|ขณะนี้|\b(?:today|now|tonight|yesterday|tomorrow|breaking)\b/i.test(Q.text) ? 3 : /สัปดาห์นี้|this week/i.test(Q.text) ? 8 : /ล่าสุด|ข่าว|\b(?:latest|news|recent)\b/i.test(Q.text) ? 14 : /เดือนนี้|this month/i.test(Q.text) ? 31 : 0);
@@ -24,17 +25,21 @@ export function owner(Q, url) {
 const onOf = (x, own) => x.on * (1 - (1 - x.mod) * (own > 0 ? .15 : .55));
 // ถามถึงปีไหน (สอบ 2570, ฟุตบอลโลก 2026): หน้าที่ลงไว้ก่อนปีนั้นเกินหนึ่งปีและไม่ได้พูดถึงปีนั้นเลยเป็นเรื่องของรอบก่อน
 const oldRound = (Q, at, has) => !!(Q.years.length && at && !has && new Date(at).getUTCFullYear() < Math.min(...Q.years) - 1);
+const SELL = /\/(?:products?|courses?|labs?|workshops?|training|classes|shop|store|events?|jobs?)(?:\/|$)/i;
+const pathOf = u => { try { const x = new URL(u); return bareHost(x.hostname).replace(/\.\w+$/, '') + x.pathname.replace(/\/$|\.(?:md|html?)$/, '').toLowerCase() + x.search; } catch { return u; } };
 const yearsOf = Q => Q.terms.filter(t => /^\d{4}$/.test(t.w)).flatMap(t => [t.w, ...t.alt]);
 export function rank(hits, Q, idf, now = Date.now()) {
   const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), m = matcher(Q, idf), yrs = yearsOf(Q), seen = new Set(), out = [];
   for (const h of hits) {
+    const same = pathOf(h.url) + ' ' + h.title.slice(0, 5).toLowerCase(); if (seen.has(same)) continue; seen.add(same); // คู่มือเดียวกันที่เปิดได้สองที่อยู่ (bun.sh กับ bun.com) หรือมีฉบับ .md ด้วย
     const name = h.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '').slice(0, 60), key = name.length < 24 ? hostOf(h.url) + name : name; if (seen.has(key)) continue; seen.add(key); // ข่าวเดียวกันหลายเว็บเก็บอันเดียว · ชื่อสั้นอย่าง "Dark mode" มีได้ทุกเว็บคู่มือ
     const ow = owner(Q, h.url), tw = [...ow.names, '|', ...words(h.title, 300)], T = m([...tw, '|', ...words(slugText(h.url), 300)]), tr = T.rel, // หน้า "Dark mode" ใน tailwindcss.com คือเรื่องของ Tailwind แม้ชื่อหน้าไม่ได้เขียนไว้
       L = m([...tw, '|', ...words(h.lead, 400)]), lr = L.rel, on = Math.max(onOf(T, ow.by), .9 * onOf(L, ow.by)), age = h.at ? Math.max(0, now - h.at) / DAY : 400;
     let s = .3 * h.cov + .34 * tr + .14 * lr + .22 * (h.s / max); s *= (.72 + .28 * h.w) * (.5 + .5 * on);
     if (span) s += .3 * Math.exp(-age / span) - (age > span * 4 ? .22 : 0); else s += .06 / (1 + age / 365);
     if (code && h.kind === 'code') s += .1; else if (!code && h.kind === 'code' && Q.thai) s -= .1;
-    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; if (oldRound(Q, h.at, yrs.some(y => T.set.has(y) || L.set.has(y)))) s *= .75; out.push({ ...h, tr, lr, on, own, pre: s, age });
+    const sold = code && SELL.test(h.url) && !/คอร์ส|เรียน|อบรม|ราคา|\b(?:course|class|price|buy|book)s?\b/i.test(Q.text); // หน้าขายคอร์สมีคำของคำถามครบแต่ไม่มีคำตอบ
+    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; if (oldRound(Q, h.at, yrs.some(y => T.set.has(y) || L.set.has(y)))) s *= .75; out.push({ ...h, tr, lr, on, own, sold, pre: sold ? s * .7 : s, age });
   }
   return out.sort((a, b) => b.pre - a.pre);
 }
@@ -53,7 +58,7 @@ export const openPage = (url, timeout = 2300, links = false) => remember(links ?
   let f = factsOf(r); const left = timeout - (Date.now() - t0), few = f.text.length < (r.big ? 20000 : 300) && left > 400;
   if (few && r.big) { const y = await grab(url, { timeout: left, max: 3000000 }); if (y.status === 200) f = factsOf(y); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่ (laravel.com หน้าละ 2.3 MB)
   else if (few && /<script\b/i.test(r.text) && mdOf(r.url || url)) { const y = await grab(mdOf(r.url || url), { timeout: left, max: 1200000, accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }); if (y.status === 200 && isMd(y.type, y.url, y.text)) f = factsOf(y, url); } // หน้าเป็นแอป JS: อ่านฉบับ .md
-  return f.text.length < 80 ? null : { title: f.title, text: f.text.slice(0, 220000), at: f.pub || f.mod || 0, mod: f.mod || 0, ...(links && { links: anchors(r.text, r.url || url, 300) }) };
+  return lost(f) ? { gone: true } : f.text.length < 80 ? null : { title: f.title, text: f.text.slice(0, 220000), at: f.pub || f.mod || 0, mod: f.mod || 0, ...(links && { links: anchors(r.text, r.url || url, 300) }) };
 });
 
 const iso = t => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
@@ -64,7 +69,7 @@ const GENERIC = /^(?:thai|thailand|bangkok|phuket|pattaya|chiang|mai|krabi|samui
 const NOSITE = { blocked: 'does not let automated readers in, so nothing here comes from that site.', asked: 'asks AI tools in its robots.txt not to read it, so nothing here comes from that site.', junk: 'is the kind of site we do not read (gambling, adult or pirated content).', empty: 'draws its pages with scripts, so there was no text to read.', silent: 'does not answer our reader.', down: 'could not be opened just now.', slow: 'took too long to answer just now.' }; // บอกโมเดลตรง ๆ ว่าเว็บที่ถามถึงอ่านไม่ได้เพราะอะไร ไม่อย่างนั้นมันเดา
 // draft = เริ่มค้นล่วงหน้าตอนลูกค้ายังพิมพ์ (สั้นกว่า) · deep = Deep Research: รอเปิดหน้าให้ครบกว่า และให้เนื้อหาแต่ละหน้ายาวเท่ากัน
 export async function ownSearch(env, q, { draft = false, deep = false, now = Date.now(), k = 8, call = indexCall(env), fresh = false, trace = null } = {}) {
-  const Q = parseQuery(q, now); if (!Q.terms.length) return { results: [], weak: true };
+  const Q = parseQuery(q, now), E = inEnglish(q, now); if (!Q.terms.length) return { results: [], weak: true }; // E = คำถามเรื่องโค้ดที่ถามเป็นภาษาไทย ฉบับอังกฤษ
   const span = spanOf(Q), { sites: named, rest } = draft ? { sites: [], rest: '' } : namedSites(q), R = named.length ? parseQuery(rest || named[0].host, now) : null; // เอ่ยชื่อเว็บ: เปิดเว็บนั้นตอนนี้เลย ไม่ว่าจะมีในคลังหรือไม่ · R = คำถามที่ตัดชื่อเว็บออก
   let why = ''; const make = async () => {
     const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), wait = draft ? 1600 : deep ? 4000 : 2400;
@@ -80,16 +85,18 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
       return [];
     });
     const inSite = named.length && R.hard.length && !Q.site.length ? soon(call('find', { terms: R.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), model: R.model, sites: named.map(s => s.host), k: 12 }, 3400).catch(() => null), 3500, null) : null;
-    const [ix, live] = await Promise.all([soon(call('find', { terms: T, model: Q.model, days: span, sites: Q.site, k: 40 }, 3400).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
+    const [ix, live, ex] = await Promise.all([soon(call('find', { terms: T, model: Q.model, days: span, sites: Q.site, k: 40 }, 3400).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait, call }), wait + 200, []), E && soon(call('find', { terms: E.hard.map(t => ({ w: t.w, alt: t.alt, ask: t.ask })), model: E.model, days: span, sites: Q.site, k: 40 }, 3400).catch(() => null), 3500, null)]), t1 = Date.now(), idf = ix?.idf || {};
     const deepIn = (await inSite)?.hits || [], had = new Set(deepIn.map(h => h.url)); // หน้าของเว็บที่เอ่ยชื่อซึ่งมีในคลังอยู่แล้ว
-    const list = rank([...deepIn, ...(ix?.hits || []).filter(h => !had.has(h.url))], Q, idf, now), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
+    const all = [...deepIn, ...(ix?.hits || []).filter(h => !had.has(h.url))], en = ex?.hits?.length ? new Map(ex.hits.map(h => [h.url, h])) : null, part = E ? .6 + .4 * E.sure : 1;
+    // หน้าไทยเทียบกับคำถามที่ลูกค้าเขียน หน้าอังกฤษเทียบกับฉบับอังกฤษ แล้วเรียงรวมกัน
+    const list = !en ? rank(all, Q, idf, now) : [...rank([...all.filter(h => h.th), ...ex.hits.filter(h => h.th && !all.some(x => x.url === h.url))], Q, idf, now), ...rank([...ex.hits.filter(h => !h.th), ...all.filter(h => !h.th && !en.has(h.url))], E, ex.idf, now).map(h => ({ ...h, q: E, v: ex.idf, pre: h.pre * part, part }))].sort((a, b) => b.pre - a.pre), pick = spread(list, draft ? 6 : deep ? 12 : 9), left = Math.max(1200, (draft ? 3200 : deep ? 9000 : 4600) - (t1 - t0));
     told({ pick, idf, strong: live.some(f => !f.soft) || list.slice(0, 4).filter(h => Math.max(h.lr, .8 * h.tr) * (.35 + .65 * h.on) >= .5).length >= 2 });
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
     const m = matcher(Q, idf), yrs = yearsOf(Q), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
-      const p = pages[i], x = p ? passages(p.text, Q, { max: deep ? 2500 : 1900, idf, title: `${owner(Q, h.url).names.join(' ')} ${h.title}` }) : null, at = p?.at || h.at, past = oldRound(Q, at, yrs.some(y => (h.title + ' ' + (x?.text || h.lead)).includes(y))), on = (x ? Math.max(onOf(x, owner(Q, h.url).by), h.on) : h.on) * (past ? .7 : 1), rel = Math.max(x ? x.best : h.lr, .8 * h.tr, x && Q.hard.length > 6 ? .85 * x.cov : 0) * (.35 + .65 * on); // คำค้นยาว: ท่อนเดียวมีไม่ครบทุกคำ จึงดูทุกท่อนที่เลือกมารวมกันด้วย
+      const p = pages[i], A = h.q || Q, ow = owner(A, h.url), x = p ? passages(p.text, A, { max: deep ? 2500 : 1900, idf: h.v || idf, title: `${ow.names.join(' ')} ${h.title}` }) : null, at = p?.at || h.at, past = oldRound(Q, at, yrs.some(y => (h.title + ' ' + (x?.text || h.lead)).includes(y))), on = (x ? Math.max(onOf(x, ow.by), h.on) : h.on) * (past ? .7 : 1), rel = Math.max(x ? x.best : h.lr, .8 * h.tr, x && A.hard.length > 6 ? .85 * x.cov : 0) * (.35 + .65 * on) * (h.part || 1); // คำค้นยาว: ท่อนเดียวมีไม่ครบทุกคำ จึงดูทุกท่อนที่เลือกมารวมกันด้วย
       const age = at ? Math.max(0, now - at) / DAY : 400, s = (.5 * (x ? x.best : h.lr) + .14 * (x ? x.cov : h.lr) + .24 * h.tr) * (.4 + .6 * on) + .12 * h.w + (span ? .2 * Math.exp(-age / span) - (age > span * 4 ? .1 : 0) : .03 / (1 + age / 365)) + .16 * h.own - (p ? 0 : .1);
-      return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, on, open: !!p };
+      return { title: h.title, url: h.url, body: x?.text || h.lead, cut: x?.cut, at, s: s * (h.part || 1) * (h.sold ? .7 : 1), rel, on, open: !!p };
     });
     for (const f of live) {
       if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: f.at || now, s: 2, rel: 1, live: true, open: true }); continue; }
@@ -106,8 +113,8 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
       if (named.some(s => s.only)) for (let i = cand.length - 1; i >= 0; i--) if (!named.some(s => bareHost(hostOf(cand[i].url)).endsWith(bareHost(s.host)))) cand.splice(i, 1);
       if ((!g.guess || g.sure) && !junk(g.title)) call('links', { asked: [g.host], sure: isTop(g.host) ? [g.host] : [] }).catch(() => {}); // เปิดได้และไม่ใช่เว็บขยะ: ถ้ามีเว็บอื่นลิงก์ไปหาอยู่แล้ว ตัวเก็บจะตามไปอ่าน
     }
-    cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), fit = cand.filter(c => c.live || c.rel >= Math.max(.34, .45 * top)), good = (fit.length ? fit : cand.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : i < 3 ? 1900 : i < 6 ? 1100 : 700);
-    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(c.at)} ${new Date(c.at + 7 * 36e5).toISOString().slice(11, 16)} Thai time) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
+    cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), once = new Set(), uniq = cand.filter(c => { const t = c.body.replace(/^##+ .*$|^\.{3}$/gm, '').replace(/\s+/g, '').slice(0, 160); return t.length < 80 || (!once.has(t) && once.add(t)); }), fit = uniq.filter(c => c.live || c.rel >= Math.max(E ? .3 : .34, (E ? .3 : .45) * top)), good = (fit.length ? fit : uniq.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : SIZE[i] || 500);
+    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(c.at)} ${new Date(c.at + 7 * 36e5).toISOString().slice(11, 16)} Thai time) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.cut ? c.cut(size(i)) : c.body, size(i))}` }));
     if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url, +(c.on ?? 1).toFixed(2)]) });
     const note = notes.join(' '); if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout'), note };
     return { results, note, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };

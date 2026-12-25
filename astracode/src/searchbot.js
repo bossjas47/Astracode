@@ -1,7 +1,7 @@
 // ---------- ตัวค้นเว็บของเราเอง: ตัวเก็บหน้าเว็บ (KyberBot) ----------
 // มารยาท: บอกชื่อจริงพร้อมลิงก์อธิบาย · ทำตาม robots.txt, Crawl-delay, noindex และ Content-Signal · เว็บละไม่เกิน 1 คำขอต่อวินาที
 // เว็บที่ปิดประตูใส่บอต (403, หน้าตรวจคน) = เลิกเก็บเว็บนั้น ไม่หาทางอ้อม · เปิดหน้าไหนไม่ได้ไม่ยิงซ้ำ
-import { BOT_UA, bareHost, jumpOf, cleanUrl, factsOf, hash53, hostOf, indexText, isMd, isThai, mdOf, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
+import { BOT_UA, bareHost, jumpOf, cleanUrl, factsOf, hash53, hostOf, lost, indexText, isMd, isThai, mdOf, pageFacts, pageId, pageLike, pageLinks, parseFeed, parseLlms, parseRobots, parseSitemap, robotsAllow, slugText, thaiShare, unent } from './webtext.js';
 import { dayTag, domainOf, siteTag } from './searchindex.js';
 import { SEED_VER, seedHosts } from './searchseeds.js';
 
@@ -88,14 +88,14 @@ const GONE = /^(?:404|403|error|page not found|not found|ไม่พบหน�
 export function toDoc(url, html, { at = 0, now = Date.now(), kind = 'th', host = '', facts = null } = {}) {
   const f = facts || pageFacts(html, url); if (f.noindex) return { no: 'noindex' };
   const canon = f.canon && bareHost(hostOf(f.canon)) === bareHost(host || hostOf(url)) && pageLike(f.canon) && new URL(f.canon).pathname.length > 1 ? f.canon : url;
-  if (!f.title || GONE.test(f.title)) return { no: 'title' };
+  if (!f.title || GONE.test(f.title) || lost(f)) return { no: 'title' };
   if (junk(f.title, f.desc, slugText(url))) return { no: 'junk' };
   const th = f.lang === 'th' || thaiShare(f.title) > .3; if (!th && f.lang && f.lang !== 'en' && !isThai(f.title)) return { no: 'lang' };
   if (f.text.length + f.desc.length < 220) return { no: 'thin' };
   return docRow(canon, { title: f.title, h1: f.h1, desc: f.desc, text: f.text, at: f.pub || at || 0, mod: f.mod, th, kind, host: host || hostOf(url), site: f.site, now });
 }
 export function docRow(url, { title, h1 = '', desc = '', text = '', at = 0, mod = 0, th = false, kind = 'th', host = hostOf(url), site = '', now = Date.now() }) {
-  const heads = [...text.matchAll(/^## (.{3,160})$/gm)].map(m => m[1]).filter(x => x !== title).slice(0, 24).join(' · ').slice(0, 1200), body = text.replace(/^## /gm, '').replace(/^```$/gm, '');
+  const heads = [...text.matchAll(/^##+ (.{3,160})$/gm)].map(m => m[1]).filter(x => x !== title).slice(0, 24).join(' · ').slice(0, 1200), body = text.replace(/^##+ /gm, '').replace(/^```$/gm, '');
   const lead = (desc.length > 60 ? desc : body.replace(/\s+/g, ' ')).slice(0, 320).trim(), when = Math.min(at || 0, now), t = Math.max(when, mod > now ? 0 : mod || 0), g = [siteTag(host), 'k' + kind, th ? 'lth' : 'len'];
   if (when) { const d = dayTag(when); g.push(d, 'm' + d.slice(1, 7), 'y' + d.slice(1, 5)); } if (t && t !== when) g.push(dayTag(t));
   return { uid: pageId(url), url, title: title.slice(0, 240), lead, at: when || mod || 0, th: th ? 1 : 0, t: indexText(title + (h1 && h1 !== title && h1.length < 200 ? ' · ' + h1 : ''), 500), s: indexText(slugText(url) + ' ' + site, 400), b: indexText(`${desc}\n${heads}\n${body.slice(0, 2600)}`, 5000), g: g.join(' ') };

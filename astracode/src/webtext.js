@@ -1,7 +1,7 @@
 // ---------- ตัวค้นเว็บของเราเอง: เครื่องมืออ่านข้อความ ----------
 // ไฟล์นี้ไม่แตะเครือข่าย ฐานข้อมูล หรือโมเดล: อ่าน robots.txt, sitemap, feed, หน้าเว็บ แยกคำไทย และคัดท่อนที่ตรงคำถาม
 // ใช้ร่วมกันโดยตัวเก็บหน้าเว็บ (searchbot.js), คลัง (searchindex.js) และตัวตอบคำค้น (search.js)
-import { JOIN, LOAN, SAME } from './searchwords.js';
+import { DEV, JOIN, LOAN, SAME } from './searchwords.js';
 
 export const BOT_NAME = 'kyberbot', BOT_UA = 'Mozilla/5.0 (compatible; KyberBot/1.0; +https://kyber.hypatir.dev/bot)';
 
@@ -105,7 +105,7 @@ const codeText = c => {
 export function htmlText(html) {
   const pre = []; let s = String(html || '');
   s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (m, c) => { const t = codeText(c); if (!t || t === pre.at(-1)) return '<p>'; pre.push(t); return `<p>\u0003${pre.length - 1}\u0003<p>`; });
-  s = s.replace(/[\r\n\t]+/g, ' ').replace(/<a\b[^>]*>/gi, '\u0001').replace(/<\/a\s*>/gi, '\u0002').replace(/<h([1-4])\b[^>]*>/gi, '\n## ').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/t[dh]\s*>/gi, ' | ')
+  s = s.replace(/[\r\n\t]+/g, ' ').replace(/<a\b[^>]*>/gi, '\u0001').replace(/<\/a\s*>/gi, '\u0002').replace(/<h([1-4])\b[^>]*>/gi, (m, n) => (n > 2 ? '\n### ' : '\n## ')).replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/t[dh]\s*>/gi, ' | ')
     .replace(/<br\s*\/?>|<\/?(?:p|div|li|ul|ol|h\d|tr|table|section|article|blockquote|dd|dt|figure|figcaption|option)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '');
   const seen = new Map(), out = [];
   for (const raw of unent(s).split('\n')) {
@@ -113,7 +113,7 @@ export function htmlText(html) {
     const code = /^\u0003(\d+)\u0003$/.exec(all); if (code) { if (pre[+code[1]]) out.push('```\n' + pre[+code[1]] + '\n```'); continue; }
     let link = 0; for (const m of all.matchAll(/\u0001([^\u0002]*)\u0002?/g)) link += m[1].length;
     const t = all.replace(/[\u0001\u0002]/g, '').replace(/\s*\|\s*(?:\|\s*)+/g, ' | ').replace(/^[\s|]+|[\s|]+$/g, '').replace(/ {2,}/g, ' '); if (!t || /^[-–•·|#\s*]+$/.test(t)) continue;
-    if (link > t.replace(/^[-•·] /, '').length * .75 && t.length < 90 && !/^## /.test(t)) { if (out.length && out.at(-1)?.menu) out.at(-1).menu.push(t); else out.push({ menu: [t] }); continue; } // แถวที่มีแต่ลิงก์ = เมนู หรือรายการเรื่องที่เกี่ยวข้อง
+    if (link > t.replace(/^[-•·] /, '').length * .75 && t.length < 90 && !/^##+ /.test(t)) { if (out.length && out.at(-1)?.menu) out.at(-1).menu.push(t); else out.push({ menu: [t] }); continue; } // แถวที่มีแต่ลิงก์ = เมนู หรือรายการเรื่องที่เกี่ยวข้อง
     const n = seen.get(t) || 0; seen.set(t, n + 1); if (n && t.length < 80) continue; // ข้อความสั้นที่ซ้ำ (ปุ่ม ป้าย)
     out.push(t);
   }
@@ -141,7 +141,7 @@ export function contactOf(html, max = 900) {
   if (!parts.length) { const m = /<(div|section)\b[^>]*\b(?:id|class)\s*=\s*(?:["'][^"']*|[^\s"'>]*)\bfooter[^>]*>/i.exec(html); if (m) parts.push(inner(html, m.index, m[1])); }
   const out = new Set(), link = (re, name) => { const l = [...new Set([...html.matchAll(re)].map(m => decodeSafe(unent(m[1] ?? m[2])).trim()).filter(x => x.length > 2 && x.length < 60))].slice(0, 4); if (l.length) out.add(name + ': ' + l.join(', ')); };
   link(/\bhref\s*=\s*(?:["']tel:([^"'?]+)|tel:([^\s"'?>]+))/gi, 'โทร / Tel'); link(/\bhref\s*=\s*(?:["']mailto:([^"'?]+@[^"'?]+)|mailto:([^\s"'?>]+@[^\s"'?>]+))/gi, 'อีเมล / Email');
-  for (const x of htmlText(parts.join('\n')).split('\n')) { const t = x.replace(/^(?:## |- )/, ''); if (t.length > 5 && t.length < 420 && REACH.test(t)) out.add(t); }
+  for (const x of htmlText(parts.join('\n')).split('\n')) { const t = x.replace(/^(?:##+ |- )/, ''); if (t.length > 5 && t.length < 420 && REACH.test(t)) out.add(t); }
   return [...out].join('\n').slice(0, max);
 }
 // ข้อมูลที่เว็บเขียนให้โปรแกรมอ่านไว้ใน JSON-LD (schema.org): เบอร์โทร ที่อยู่ เวลาเปิด ราคาสินค้า คำถามที่พบบ่อย · หลายเว็บวาดส่วนนี้ด้วยสคริปต์ ข้อความในหน้าจึงไม่มี
@@ -164,6 +164,11 @@ export function ldFacts(html) {
   for (const m of String(html || '').matchAll(/<script\b[^>]*ld\+json[^>]*>([^]*?)<\/script\s*>/gi)) { if (m[1].length > 200000) continue; let j; try { j = JSON.parse(m[1].trim().replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/[\u0000-\u001f]+/g, ' ')); } catch { continue; } walk(j, '', 0); }
   return { who: [...who], sells: [...sells] };
 }
+// บรรทัดสั้น ๆ หลายบรรทัดก่อนชื่อเรื่อง ("Skip to Main Content", "Download this Manual", "PDF (A4) - 40.3Mb") คือเมนูที่เว็บไม่ได้เขียนบอกไว้ว่าเป็นเมนู
+function fromTitle(text, names) {
+  const tight = s => String(s || '').toLowerCase().replace(/\s+/g, ''), all = names.map(tight), lines = text.slice(0, 3000).split('\n'), i = lines.findIndex(l => /^##+ .{4}/.test(l) && all.some(n => n.includes(tight(l.replace(/^##+ /, '')))));
+  return i > 3 && lines.slice(0, i).reduce((a, l) => a + l.length, 0) / i < 40 ? text.slice(lines.slice(0, i).join('\n').length + 1) : text;
+}
 export function pageFacts(raw, url = '') {
   const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), head = html.slice(0, Math.max(20000, html.search(/<body\b/i) + 1 || 0));
   const site = attr(head, 'og:site_name'), name = attr(head, 'og:title') || flat(/<title\b[^>]*>([\s\S]{1,600}?)<\/title/i.exec(html)?.[1]), h1 = flat(/<h1\b[^>]*>([\s\S]{1,900}?)<\/h1/i.exec(html)?.[1]);
@@ -177,6 +182,7 @@ export function pageFacts(raw, url = '') {
   let text = ''; for (const a of area) { if (a.length < 200) continue; const t = htmlText(a); if (t.length > text.length * 1.6 && t.length > 400) text = t; else if (!text && t.length > 400) text = t; }
   const whole = () => htmlText(b.replace(/<(header|aside)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/^[\s\S]*?<body\b[^>]*>/i, ''));
   if (text.length < 600) { const t = whole(); if (t.length > text.length * 1.5) text = t; }
+  text = fromTitle(text, [h1, name]);
   const title = siteTail(name, site) || h1, near = /^\/(?:(?:th|en)(?:[-_]\w\w)?\/?)?(?:(?:index|home)(?:\.\w+)?)?$|contact|about|ติดต่อ|เกี่ยวกับ/i.test(decodeSafe(new URL(base).pathname)) ? contactOf(html) : null; // หน้าแรกและหน้าติดต่อ
   const L = /ld\+json/i.test(html) ? ldFacts(html) : { who: [], sells: [] }, tight = text.replace(/\s+/g, ''), fresh = L.sells.filter(x => !tight.includes(x.replace(/^(?:ถาม|ราคา \/ Price|งาน \/ Event): /, '').split('\n')[0].replace(/\s+/g, '')) ); if (fresh.length) text = `## ข้อมูลที่เว็บระบุไว้\n${fresh.join('\n').slice(0, 1400)}\n${text}`; // ราคาที่หน้าเว็บวาดด้วยสคริปต์
   const reach = near === null ? '' : [...L.who, near].filter(Boolean).join('\n').slice(0, 1300); if (reach) { const cut = text.length > 1700 ? text.indexOf('\n', 1500) : -1; text = cut > 0 && cut < 2600 ? `${text.slice(0, cut)}\n## ติดต่อ (contact)\n${reach}\n${text.slice(cut + 1)}` : `${text}\n## ติดต่อ (contact)\n${reach}`; }
@@ -190,11 +196,14 @@ export function mdFacts(raw, url = '') {
   const h1 = flat(/^# (.{2,200})$/m.exec(s.slice(0, 4000))?.[1] || '').replace(/[*`]/g, ''), out = []; let code = false;
   for (const line of s.split('\n')) {
     if (/^\s*(?:```|~~~)/.test(line)) { code = !code; out.push('```'); continue; } if (code) { out.push(line.replace(/\s+$/, '')); continue; }
-    const t = unent(line.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^\s*>\s?/, '').replace(/^#{1,6}\s+/, '## ').replace(/^\s*[*+-]\s+/, '- ').replace(/(\*\*|__|`)/g, '').replace(/^\s*\|?[\s:|-]+\|?\s*$/, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/ {2,}/g, ' ').trim(); if (t && t.replace(/[*`]/g, '') !== '## ' + h1) out.push(t);
+    const t = unent(line.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^\s*>\s?/, '').replace(/^(#{1,6})\s+/, (m, h) => (h.length > 2 ? '### ' : '## ')).replace(/^\s*[*+-]\s+/, '- ').replace(/(\*\*|__|`)/g, '').replace(/^\s*\|?[\s:|-]+\|?\s*$/, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/ {2,}/g, ' ').trim(); if (t && t.replace(/[*`]/g, '') !== '## ' + h1) out.push(t);
   }
   if (code) out.push('```'); const text = out.join('\n'), title = (h1 || meta.title || '').slice(0, 300);
   return { title: title || slugText(url).slice(0, 300), h1: h1.slice(0, 300), site: '', desc: (meta.description || '').slice(0, 600), text, pub: 0, mod: parseDate(meta.updated || meta.last_updated || meta.date) || 0, canon: '', noindex: false, nofollow: false, lang: thaiShare(text.slice(0, 6000)) > .12 ? 'th' : 'en' };
 }
+// หน้าที่หายไปแล้วแต่เว็บยังตอบ 200: สั้น และขึ้นต้นว่าไม่พบหน้า
+const LOST = /(?:page|article|post|content|url)\b.{0,30}\b(?:not (?:be )?found|does ?n.t exist|does not exist|no longer (?:exists?|available))|\b404\W*(?:page )?not found|(?:did not|didn.t|could ?n.t|could not|can.t|cannot) find (?:the|that|this|your) (?:page|article|post|content|url)|^\W*(?:error )?(?:404|not found)(?: error)?\W*$|ไม่พบ(?:หน้า|บทความ|เนื้อหา)|ไม่มีหน้านี้/im;
+export const lost = f => f.text.length < 900 && LOST.test(`${f.title}\n${f.text.slice(0, 160)}`);
 export const factsOf = (r, url = r.url) => (isMd(r.type, r.url || url, r.text) ? mdFacts(r.text, url) : pageFacts(r.text, url));
 export const isApp = html => /<script\b/i.test(html) && !/<(?:p|li|td|h1|article)\b/i.test(html.replace(/<(script|style|noscript)\b[^]*?<\/\1\s*>/gi, '')); // หน้าเปล่าที่สคริปต์มาวาดเนื้อหาทีหลัง
 export const mdOf = url => { const u = new URL(url); if (/\.[a-z0-9]{1,6}$/i.test(u.pathname) || u.pathname.length < 2) return ''; u.pathname = u.pathname.replace(/\/$/, '') + '.md'; u.search = ''; return String(u); };
@@ -298,7 +307,8 @@ export function parseQuery(q, now = Date.now()) {
   if (!terms.some(t => !t.soft)) for (const t of terms) t.soft = false; // คำถามมีแต่คำทั่วไป: ใช้ทุกคำ
   // คู่คำที่เขียนติดกัน ("ใบ ขับขี่", "dark mode"): หน้าที่มีทั้งคู่ติดกันตรงเรื่องกว่าหน้าที่มีคำกระจายกันอยู่
   const soft = new Set(terms.filter(t => t.soft).map(t => t.w)), pairs = new Map(), digit = w => /^v?\d/.test(w), model = []; // model = ชื่อกับเลขรุ่น: Windows 12, GPT-6, RTX 5090
-  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (a === 'ที่' && /^\d{1,2}$/.test(b)) || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) { pairs.set(a + ' ' + b, [a, b]); if (/^\d/.test(b) && !digit(a) && !soft.has(a) && !UNIT.test(all[i + 2] || '') && !/^(?:19|20|25)\d\d$/.test(b) && !ASKS.has(a.replace('=', '')) && (/^[a-z]/.test(a) || (a[0] === '=' && groups().alt.get(a).some(f => /^[a-z]/.test(f))))) model.push([a, b]); } }
+  const next = i => (soft.has(all[i + 1]) && !soft.has(all[i]) && i + 2 < all.length && runs[i] === runs[i + 2] && !/^\d/.test(all[i]) && !/^\d/.test(all[i + 2]) ? i + 2 : i + 1); // "mysql find duplicates": คำกริยากลาง ๆ คั่นอยู่ ก็ยังเป็นคู่กัน
+  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[next(i)]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (a === 'ที่' && /^\d{1,2}$/.test(b)) || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) { pairs.set(a + ' ' + b, [a, b]); if (/^\d/.test(b) && !digit(a) && !soft.has(a) && !UNIT.test(all[i + 2] || '') && !/^(?:19|20|25)\d\d$/.test(b) && !ASKS.has(a.replace('=', '')) && (/^[a-z]/.test(a) || (a[0] === '=' && groups().alt.get(a).some(f => /^[a-z]/.test(f))))) model.push([a, b]); } }
   const hard = terms.filter(t => !t.soft), named = hard.filter(t => !t.ask && !digit(t.w) && !UNIT.test(t.w)), subj = (named.length ? named : hard.filter(t => !digit(t.w)).length ? hard.filter(t => !digit(t.w)) : hard).map(t => t.w); if (!named.length) for (const t of hard) t.ask = false;
   const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => / /.test(f) && /^[a-z]/.test(f) && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // ชื่ออังกฤษหลายคำ (dark mode) ที่รวมเป็นคำเดียว: พบแล้วนับเป็นคู่คำที่ติดกันด้วย
   const big = bigNames(text), named2 = new Set(canon(big.flatMap(w => words(w)))), caps = [...new Set(big.filter(w => /^[A-Z]{3,}$/.test(w)))];
@@ -306,13 +316,36 @@ export function parseQuery(q, now = Date.now()) {
   return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : subj.filter(w => named2.has(w))), caps, pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, answer: wanted(text), be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
+// ---------- ถามเรื่องโค้ดเป็นภาษาไทย ----------
+// คู่มือเกือบทั้งหมดเป็นภาษาอังกฤษ: แปลคำไทยที่รู้จัก (DEV) เป็นคำที่คู่มือใช้ แล้วถามคลังอีกรอบ · "Tailwind จัด div ให้อยู่กลางจอ" → "Tailwind div center"
+// sure = คำที่มีความหมายในคำถามแปลได้กี่ส่วน: "ออกใบกำกับภาษีด้วย PHP" เหลือแค่ PHP หน้าที่พูดถึง PHP เฉย ๆ จึงไม่ใช่คำตอบ
+const DEVISH = /\b(?:html5?|css3?|s[ac]ss|javascript|js|typescript|tsx?|jsx|json|ajax|jquery|react|redux|next\.?js|vue|nuxt|angular|svelte|vite|webpack|tailwind(?:css)?|bootstrap|node(?:\.?js)?|express\.?js|nest\.?js|deno|npm|npx|yarn|pnpm|python|pip|django|flask|fastapi|pandas|numpy|matplotlib|pytorch|tensorflow|jupyter|php|composer|laravel|wordpress|java|kotlin|spring boot|swiftui|flutter|dart|xcode|expo|electron|unity|godot|golang|rust|ruby|rails|sql|mysql|mariadb|postgres(?:ql)?|sqlite|mongo(?:db)?|redis|firebase|firestore|supabase|prisma|graphql|apis?|sdk|webhook|websocket|git|github|gitlab|docker(?:file)?|kubernetes|k8s|nginx|apache|linux|ubuntu|bash|shell|powershell|terminal|ssh|ssl|cron(?: ?job)?|regex|array|string|int|dict(?:ionary)?|object|function|div|flexbox|props|hooks?|component|query|commit|container|localhost|cors|jwt|oauth|env|vs ?code|codex|claude code|mcp|cloudflare|workers|vercel|netlify|arduino|esp32|raspberry pi)\b|c\+\+|[cf]#|\.net\b/i, IDENT = /\b(?:use|get|set|to|on|is|has|add|create|remove|append|find|query)[A-Z]\w+|\w\(\)|[a-z]_[a-z]|(?:Error|Exception)\b/, FILL = new Set('วิธี ทำ ใช้ ใช้งาน เขียน โค้ด โปรแกรม สอน อธิบาย งาน ภาษา ปัญหา เกิด ขึ้น ลง ออก เข้า ผ่าน ไว้ ที ละ ครั้ง โดน เจอ ลอง จัด เวลา ง่าย ๆ ดี เอา ใส่ ค่อย เลย จริง ถูก ไหน แล้ว เวลา ของ ให้ อยู่'.split(' '));
+let DEVS = null, LONGS = null;
+export function inEnglish(q, now = Date.now()) {
+  const raw = String(q || '').normalize('NFC').replace(/\bsite:\S+/gi, ' '); if (!isThai(raw) || !(DEVISH.test(raw) || IDENT.test(raw))) return null;
+  DEVS ||= new Map(DEV.flatMap(([th, en]) => th.map(w => [w, en]))); LONGS ||= [...DEVS.keys()].filter(w => w.length > 5).sort((a, b) => b.length - a.length);
+  const out = [], more = new Map(); let known = 0, miss = 0, run = '';
+  const put = en => { out.push(en[0]); known++; if (en.length > 1) more.set(stem(en[0].split(' ').at(-1)), en.slice(1)); };
+  const rest = () => { const w = run && LONGS.find(x => run.includes(x)); if (w) put(DEVS.get(w)); if (run) miss += thai(w ? run.replace(w, ' ') : run).filter(x => !STOP.has(x) && !FILL.has(x)).length; run = ''; }; // ตัวตัดคำแบ่งผิดที่ (ทำตัว|ละคร) ก็ยังหาคำยาวเจอ
+  for (const [part] of raw.matchAll(/[\u0E00-\u0E7F]+|[^\u0E00-\u0E7F]+/g)) {
+    if (!isThai(part)) { out.push(part.trim()); known += (part.match(/[a-z][\w.+#]*/gi) || []).filter(w => !STOP.has(w.toLowerCase())).length; continue; }
+    const l = thai(part); for (let i = 0; i < l.length;) {
+      let n = Math.min(7, l.length - i), en = null; while (n > 0 && !(en = DEVS.get(l.slice(i, i + n).join('')))) n--;
+      if (en) { rest(); put(en); i += n; } else run += l[i++];
+    }
+    rest();
+  }
+  const Q = parseQuery(out.join(' '), now); for (const t of Q.terms) for (const w of more.get(t.w) || []) t.alt.push(w, stem(w)); // remove = delete ก็ใช่
+  return Q.hard.length < 2 ? null : { ...Q, sure: known / Math.max(1, known + miss) };
+}
+
 // ---------- คัดท่อนที่ตรงคำถาม ----------
 export function blocksOf(text, size = 520) { // แบ่งหน้าเป็นท่อนตามบรรทัด หัวข้อเริ่มท่อนใหม่ โค้ดไม่ถูกตัดกลาง
-  const out = []; let cur = '', head = '';
-  const push = () => { if (cur.trim()) out.push({ head, t: cur.trim() }); cur = ''; };
+  const out = []; let cur = '', head = '', top = '', up = ''; // up = หัวข้อใหญ่ที่หัวข้อย่อยนี้อยู่ใต้
+  const push = () => { if (cur.trim()) out.push({ head, up, t: cur.trim() }); cur = ''; };
   const lines = []; let code = null; for (const l of String(text || '').split('\n')) { if (code !== null) { code += '\n' + l; if (l.trim() === '```') { lines.push(code); code = null; } } else if (l.trim() === '```') code = l; else lines.push(l); } if (code !== null) lines.push(code);
   for (const l of lines) {
-    if (/^## /.test(l)) { push(); head = l.slice(3).trim().slice(0, 160); cur = l; continue; }
+    const at = /^(##+) (.*)$/.exec(l); if (at && !l.includes('\n')) { push(); head = at[2].trim().slice(0, 160); if (at[1].length > 2) up = top; else { up = ''; top = head; } cur = l; continue; }
     if (l.length > size * 1.6 && !l.startsWith('```')) { push(); for (let i = 0; i < l.length;) { let e = Math.min(l.length, i + size); if (e < l.length) { const sp = l.lastIndexOf(' ', e); if (sp > i + size * .5) e = sp; } cur = l.slice(i, e); push(); i = e; } continue; } // ย่อหน้ายาว
     if (cur && cur.length + l.length > size) push();
     cur += (cur ? '\n' : '') + l;
@@ -340,14 +373,22 @@ export function matcher(Q, idf = {}, drop = null) {
 export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = '', aim = false } = {}) {
   const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), full = title + ' ' + text, drop = new Set((Q.caps || []).filter(w => !isThai(full) && !new RegExp(`(?<![A-Za-z])${w[0]}(?:${w.slice(1)}|${w.slice(1).toLowerCase()})(?![a-z])`).test(full)).map(w => stem(w.toLowerCase()))), /* ถามถึง LINE หรือ SET: หน้าที่มีแต่ line, set ตัวเล็กไม่ใช่เรื่องเดียวกัน */ score = matcher(Q, idf, drop), bs = blocksOf(text, size), heads = new Map();
   const sc = bs.map((b, i) => {
-    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const raw = words(b.head, 200), hw = canon(raw); heads.set(b.head, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
-    const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
-    const fits = aim && Q.answer?.test(b.t); return { i, b, set: m.set, cov: fits ? Math.max(.05, m.cov) : m.cov, rel: m.rel, s: (fits ? .35 : 0) + m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov <= 0 ? 0 : Q.answer ? (Q.answer.test(b.t) ? .16 : 0) : Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
+    const ws = words(b.t, 3000), k = b.up + '\n' + b.head; if (b.head && !heads.has(k)) { const raw = [...words(b.up, 200), '|', ...words(b.head, 200)], hw = canon(raw); heads.set(k, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
+    const m = score(ws, b.head ? heads.get(k) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
+    const fits = aim && Q.answer?.test(b.t); return { i, b, set: m.set, up: b.head ? heads.get(k).set : null, cov: fits ? Math.max(.05, m.cov) : m.cov, rel: m.rel, s: (fits ? .35 : 0) + m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov <= 0 ? 0 : Q.answer ? (Q.answer.test(b.t) ? .16 : 0) : Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
-  const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), take = new Set(); let n = 0;
-  for (const x of order) { if (take.size && (x.cov <= 0 || x.s < order[0].s * .45)) break; if (n + x.b.t.length > max && take.size) continue; take.add(x.i); n += x.b.t.length; if (n >= max) break; }
-  const pick = [...take].sort((a, b) => a - b); let out = '', last = -2, h = '';
-  for (const i of pick) { const { b } = sc[i], own = b.head && b.head !== h && !b.t.startsWith('## ') ? `## ${b.head}\n` : ''; out += (out ? (i === last + 1 ? '\n' : '\n...\n') : '') + own + b.t; last = i; h = b.head; }
-  const all = []; for (const i of pick) all.push(...words(sc[i].b.t + ' ' + sc[i].b.head, 3200), '|');
-  const sum = score([...words(title, 300), '|', ...all]); return { text: out.slice(0, max + 400), cov: sum.cov, on: sum.on, mod: sum.mod, best: order.reduce((a, x) => Math.max(a, x.rel), 0) };
+  if (sc.length > 3) { // คำที่มีทั่วทั้งหน้า (type ในหน้า TypeScript) ไม่บอกว่าท่อนไหนตอบ คำที่มีไม่กี่ท่อน (useState) บอก
+    const own = (x, t) => (has(x.set, t) ? 1 : x.up && has(x.up, t) ? .7 : 0), top = Math.max(...sc.map(x => x.rel));
+    const w = want.map(t => { const n = sc.filter(x => own(x, t)).length; return n ? (idf[t.w] ?? 1) * (t.ask ? .5 : 1) * Math.log(1 + sc.length / n) : 0; }), all = most([...w].sort((a, b) => b - a), 6) || 1;
+    for (const x of sc) if (x.cov > 0) x.s += .4 * (top * Math.min(1, want.reduce((a, t, i) => a + w[i] * own(x, t), 0) / all) - x.rel);
+  }
+  const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), code = i => bs[i]?.t.includes('```');
+  const choose = max => { // โค้ดตัวอย่างใต้ย่อหน้าที่เลือก (หรือเหนือขึ้นไปหนึ่งท่อน) คือคำตอบของคำถามเรื่องโค้ด แต่ตัวโค้ดเองมักไม่มีคำของคำถาม: เอามาด้วยเท่าที่ยังมีที่
+    const take = new Set(), told = new Set(); let n = 0; const cost = ({ t, up, head }) => t.length + 5 + (up && !told.has(up) ? up.length + 4 : 0) + (told.has(head) || t.startsWith('##') ? 0 : head.length + 4), add = i => { if (take.has(i) || (take.size && n + cost(bs[i]) > max)) return; n += cost(bs[i]); take.add(i); told.add(bs[i].up).add(bs[i].head); };
+    for (const x of order) { if (take.size && (x.cov <= 0 || x.s < order[0].s * .45)) break; add(x.i); if (take.has(x.i) && code(x.i + 1)) add(x.i + 1); if (n >= max) break; }
+    const pick = [...take].sort((a, b) => a - b), shown = new Set(['']); let out = '', last = -2;
+    for (const i of pick) { const { b } = sc[i], line = (h, mark) => (shown.has(h) ? '' : `${mark} ${h}\n`), over = line(b.up, '##'), own = /^##+ /.test(b.t) ? '' : line(b.head, b.up ? '###' : '##'); out += (out ? (i === last + 1 ? '\n' : '\n...\n') : '') + over + own + b.t; last = i; shown.add(b.up).add(b.head); }
+    return { pick, text: out.slice(0, max + 400) };
+  }, { pick, text: got } = choose(max), all = []; for (const i of pick) all.push(...words(sc[i].b.t + ' ' + sc[i].b.head, 3200), '|');
+  const sum = score([...words(title, 300), '|', ...all]); return { text: got, cut: n => (n === max ? got : choose(n).text), cov: sum.cov, on: sum.on, mod: sum.mod, best: order.reduce((a, x) => Math.max(a, x.rel), 0) }; // cut = เลือกท่อนใหม่ให้พอดีกับที่ที่น้อยลง
 }
