@@ -201,6 +201,17 @@ test('index: at the page limit only new pages come in, the oldest dated page of 
   assert.deepEqual(x.db.prepare('SELECT url FROM doc WHERE h=? ORDER BY url').all(h.id).map(d => d.url.slice(13)), ['contact', 'mid', 'today']); assert.equal((await x.call('stats')).docs, 4);
 });
 
+test('index: one site under two names (with and without www) is read once, keeps its pages and stays closed when it was closed', async () => {
+  const doc = (h, u, t) => ({ ...docRow(u, { title: t, text: long(t) }), h, p: -1 }), x = await makeIndex(), id = n => x.db.prepare('SELECT id FROM host WHERE name=?').get(n)?.id, now = Date.now(); await x.call('seed', { hosts: [], ver: 'v' });
+  for (const [i, h] of [['a.th', .3, 30], ['www.a.th', .8, 500], ['b.th', .3, 30], ['www.b.th', .3, 30], ['c.th', .3, 30], ['www.c.th', .3, 30]].entries()) x.db.prepare('INSERT INTO host(name,kind,w,cap,js) VALUES(?,?,?,?,?)').run(h[0], i === 1 ? 'news' : 'th', h[1], h[2], i === 1 ? '{"only":"^/x"}' : '{"found":1}');
+  await x.call('save', { docs: [doc(id('a.th'), 'https://a.th/1', 'ข่าวหนึ่ง'), doc(id('a.th'), 'https://a.th/2', 'ข่าวสอง'), doc(id('www.a.th'), 'https://www.a.th/3', 'ข่าวสาม'), doc(id('www.b.th'), 'https://www.b.th/1', 'เรื่องของบี')], done: ['a.th', 'www.a.th', 'www.b.th'].map(n => ({ id: id(n), due: 0, js: JSON.parse(x.db.prepare('SELECT js FROM host WHERE name=?').get(n).js) })) });
+  await x.call('plan', { h: id('www.a.th'), urls: [[901, 'https://www.a.th/9', 0, 3]] }); x.db.prepare("UPDATE host SET st='off', due=9e15 WHERE name='b.th'").run(); x.db.prepare('UPDATE host SET lease=? WHERE name=?').run(now + 1e6, 'www.c.th'); x.db.prepare("UPDATE host SET n=1 WHERE name='c.th'").run();
+  await x.call('lease', { n: 5 }); const l = x.db.prepare('SELECT name,kind,w,cap,n,st,js FROM host ORDER BY name').all().map(r => ({ ...r })); assert.deepEqual(l.map(r => r.name), ['a.th', 'c.th', 'www.b.th', 'www.c.th'], 'a site in the hands of a collector waits');
+  assert.deepEqual([l[0].kind, l[0].w, l[0].cap, l[0].n], ['news', .8, 500, 3]); assert.equal(JSON.parse(l[0].js).only, '^/x'); assert.equal(JSON.parse(l[0].js).found, undefined); assert.equal(l[2].st, 'off', 'switched off stays off'); assert.equal(x.db.prepare('SELECT count(*) n FROM q WHERE h=?').get(id('a.th')).n, 1);
+  assert.equal((await ask(x.call, 'ข่าวสาม')).hits[0].host, 'a.th'); assert.equal((await x.call('who', { hosts: ['www.a.th'] })).hosts[0].name, 'www.a.th', 'asked by the other name: the same site');
+  await x.call('seed', { hosts: [{ name: 'www.a.th', kind: 'news', w: .9, cap: 600, js: {} }] }); assert.equal(id('www.a.th'), undefined, 'the list does not bring the second name back'); assert.equal(x.db.prepare("SELECT w FROM host WHERE name='a.th'").get().w, .9); assert.deepEqual(await x.call('sethost', { name: 'www.a.th', st: 'off' }), { ok: true });
+});
+
 test('index: a new version of the site list restarts sites whose rule changed or that never gave a page, and leaves the others alone', async () => {
   const x = await makeIndex(), js = n => JSON.parse(x.db.prepare('SELECT js FROM host WHERE name=?').get(n).js); await x.call('seed', { hosts: [{ name: 'rule.dev', kind: 'code', js: { only: '^/docs' } }, { name: 'empty.dev', kind: 'code' }, { name: 'fine.dev', kind: 'code' }], ver: 'a' });
   x.db.exec(`UPDATE host SET js='{"only":"^/docs","home":5}', due=9e15 WHERE name='rule.dev'; UPDATE host SET js='{"home":5}', due=9e15 WHERE name<>'rule.dev'; UPDATE host SET n=20 WHERE name='fine.dev'`);
@@ -498,8 +509,8 @@ test('chat: a question about a website or a known brand is searched before answe
 });
 
 test('site list: every address once, no refused or foreign gambling names, the official sites are in it', () => {
-  const l = seedHosts(), names = l.map(h => h.name); assert.equal(new Set(names).size, names.length); assert.ok(l.length > 11000); for (const h of l) assert.match(h.name, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, h.name);
-  for (const k of KNOWN.split('\n')) assert.ok(names.includes(k.split(' ')[0]), k); for (const bad of ['puechkaset.com', 'x.ai', 'www.puechkaset.com']) assert.ok(!names.includes(bad), bad); assert.deepEqual(names.filter(n => junk(n)), []);
+  const l = seedHosts(), names = l.map(h => h.name), noW = n => n.replace(/^www\./, ''), bare = new Set(names.map(noW)); assert.equal(bare.size, names.length, 'www.a.th and a.th are one site'); assert.ok(l.length > 11000); for (const h of l) assert.match(h.name, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, h.name);
+  for (const k of KNOWN.split('\n')) assert.ok(bare.has(noW(k.split(' ')[0])), k); for (const bad of ['puechkaset.com', 'x.ai', 'www.puechkaset.com']) assert.ok(!names.includes(bad), bad); assert.deepEqual(names.filter(n => junk(n)), []);
 });
 
 const shopHome = (host, find = true) => page('ร้านกระทะเหล็ก', `<p>${long('ร้านขายกระทะและเครื่องครัว')}</p><a href="/pan"><img alt="กระทะเหล็ก 28 ซม."></a><a href="/secret/pan">กระทะเหล็ก ราคาส่ง</a><a href="/about">เกี่ยวกับเรา</a>`, find ? `<script type="application/ld+json">{"@type":"WebSite","potentialAction":{"@type":"SearchAction","target":"https://${host}/find?q={search_term_string}"}}</script>` : '');
@@ -523,8 +534,8 @@ test('own search: a named site that says no is left alone and the AI is told why
 });
 
 test('own search: a brand without an address leads to its official site; words of the question go only to a site the customer means', async () => {
-  const G = 'https://www.gsb.or.th', S = 'https://krathaone.co.th', x = await filled([['https://a.th/pan', 'กระทะเหล็กหล่อ รีวิว', 'กระทะเหล็กหล่อรุ่นไหนดี'], [S + '/', 'กระทะวัน ร้านเครื่องครัว', 'กระทะวันขายเครื่องครัว']]);
-  const web = fakeWeb({ [G + '/']: page('ธนาคารออมสิน', `<p>${long('ธนาคารออมสินเพื่อสังคม')}</p><a href="/contact">ติดต่อเรา</a><a href="/loan">สินเชื่อ</a>`), [G + '/contact']: page('ติดต่อเรา', `<p>${long('ช่องทางติดต่อ')}</p><p>โทรศัพท์ 0-2299-8000</p>`), [S + '/']: shopHome('krathaone.co.th'), [S + '/pan']: page('กระทะเหล็ก 28 ซม.', `<p>${long('กระทะวันรุ่นใหม่')}</p><p>ราคา 640 บาท</p>`), 'https://www.lotuss.com/': '<html><head><title>Lotus\'s</title></head><body><div id="app"></div><script src="/a.js"></script></body></html>' });
+  const G = 'https://www.gsb.or.th', S = 'https://krathaone.co.th', x = await filled([['https://a.th/pan', 'กระทะเหล็กหล่อ รีวิว', 'กระทะเหล็กหล่อรุ่นไหนดี'], [S + '/', 'กระทะวัน ร้านเครื่องครัว', 'กระทะวันขายเครื่องครัว'], ['https://ball.th/9', 'ออมสิน เบอร์ 9 โทรหาแฟนบอล', 'นักเตะชื่อออมสิน เบอร์ 9 โทรหาแฟนบอล']]);
+  const web = fakeWeb({ 'https://ball.th/9': page('ออมสิน เบอร์ 9 โทรหาแฟนบอล', `<p>${long('นักเตะชื่อออมสิน เบอร์ 9 โทรหาแฟนบอล')}</p>`), [G + '/']: page('ธนาคารออมสิน', `<p>${long('ธนาคารออมสินเพื่อสังคม')}</p><a href="/contact">ติดต่อเรา</a><a href="/loan">สินเชื่อ</a>`), [G + '/contact']: page('ติดต่อเรา', `<p>${long('ช่องทางติดต่อ')}</p><p>โทรศัพท์ 0-2299-8000</p>`), [S + '/']: shopHome('krathaone.co.th'), [S + '/pan']: page('กระทะเหล็ก 28 ซม.', `<p>${long('กระทะวันรุ่นใหม่')}</p><p>ราคา 640 บาท</p>`), 'https://www.lotuss.com/': '<html><head><title>Lotus\'s</title></head><body><div id="app"></div><script src="/a.js"></script></body></html>' });
   try {
     const r = await quiet(() => ownSearch(x.env, 'ออมสิน เบอร์โทร')); assert.equal(r.results[0].url, G + '/contact'); assert.match(r.results[0].content, /0-2299-8000/); assert.ok(!web.urls().includes(G + '/loan'));
     const g = await quiet(() => ownSearch(x.env, 'krathaone ราคากระทะเหล็ก')); assert.ok(g.results.some(z => z.url === S + '/pan' && /640 บาท/.test(z.content)), 'found by its name'); assert.ok(!web.urls().some(u => u.includes('/find?')), 'a site we guessed gets no words of the question');
@@ -562,10 +573,27 @@ test('collector: finds new sites by links, three different owners have to link t
   } finally { web.end(); }
 });
 
+test('shortened HTML without quotes around values: links, noindex, dates and phone numbers are read all the same', () => {
+  const h = `<!doctype html><html lang=en><head><title>Manual</title><meta name=robots content=noindex><link rel=canonical href=https://a.dev/docs/></head><body><a href=intro/>Intro</a><a class=x href=/docs/api/ title="API page">API</a><a href=/docs/ads/ rel=nofollow>Ads</a><a href=https://b.dev/>Other</a><a href="/docs/two words">Two</a><main class=markdown-body><p>${long('How to install the program on your own computer')}</p><time datetime=2026-12-20T10:00:00Z>20 Dec</time></main><footer><a href=tel:+6621234567>Call</a></footer></body></html>`;
+  assert.deepEqual(W.pageLinks(h, 'https://a.dev/docs/'), ['https://a.dev/docs/intro/', 'https://a.dev/docs/api/', 'https://a.dev/docs/two%20words']); assert.deepEqual(anchors(h, 'https://a.dev/docs/').slice(0, 2), [['https://a.dev/docs/intro/', 'Intro'], ['https://a.dev/docs/api/', 'API']]);
+  const f = W.pageFacts(h, 'https://a.dev/docs/'); assert.equal(f.noindex, true, 'the owner does not want it in an index'); assert.equal(f.canon, 'https://a.dev/docs/'); assert.equal(new Date(f.pub).toISOString().slice(0, 10), '2026-12-20'); assert.match(W.pageFacts(h, 'https://a.dev/contact').text, /\+6621234567/);
+});
+
+test('collector: links without quotes are followed, and only the sites whose front page seemed to have none are looked at again for it', async () => {
+  const x = await makeIndex(), body = `<p>${long('Everything about the settings of this program')}</p>`, home = (t, l) => `<!doctype html><html lang=en><head><title>${t}</title><link rel=alternate type=application/rss+xml href=/feed.xml></head><body>${l}<main><h1>${t}</h1>${body}</main></body></html>`;
+  const web = fakeWeb({ 'https://a.dev/robots.txt': '', 'https://a.dev/': home('Manual A', '<a href=setup/>Setup</a>'), 'https://a.dev/setup/': page('Setup of A', body), 'https://a.dev/feed.xml': '<rss><channel><item><title>News of A</title><link>https://a.dev/news-of-a</link></item></channel></rss>', 'https://a.dev/news-of-a': page('News of A', body), 'https://b.dev/robots.txt': '', 'https://b.dev/': home('Manual B', '') });
+  await x.call('seed', { hosts: ['a.dev', 'b.dev'].map(name => ({ name, kind: 'code', w: .8, cap: 50 })), ver: 'v' }); for (const [name, links0] of [['a.dev', 0], ['b.dev', 40]]) x.db.prepare('UPDATE host SET js=? WHERE name=?').run(JSON.stringify({ v: 5, rt: Date.now(), r: [], home: Date.now(), maps: [], links0 }), name);
+  try {
+    for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0, lease=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 2, gap: 1, seed: false, call: x.call })); }
+    const got = x.db.prepare('SELECT url FROM doc ORDER BY url').all().map(r => r.url); assert.ok(got.includes('https://a.dev/setup/') || got.includes('https://a.dev/setup'), got.join(' ')); assert.ok(got.some(u => u.includes('news-of-a')), got.join(' '));
+    assert.ok(!web.urls().includes('https://b.dev/'), 'its front page had links before: nothing to look for'); assert.ok(x.db.prepare('SELECT js FROM host').all().every(r => JSON.parse(r.js).v === 6));
+  } finally { web.end(); }
+});
+
 test('collector: a newer version looks at every site again once, and tries the usual site map when robots.txt lists only news', async () => {
   const x = await makeIndex(), body = `<p>${long('เนื้อหาของหน้านี้ยาวพอสมควร')}</p>`, web = fakeWeb({ 'https://a.th/robots.txt': 'Sitemap: https://a.th/news-sitemap.xml', 'https://a.th/news-sitemap.xml': '<urlset></urlset>', 'https://a.th/sitemap.xml': '<urlset><url><loc>https://a.th/old-story</loc></url></urlset>', 'https://a.th/': page('หน้าแรก', body), 'https://a.th/old-story': page('เรื่องเก่าที่ยังมีคนถาม', body) });
   await x.call('seed', { hosts: [{ name: 'a.th', kind: 'news', w: .8, cap: 50 }], ver: 'v' }); x.db.prepare('UPDATE host SET js=?').run(JSON.stringify({ v: 4, rt: Date.now(), home: Date.now(), maps: [], en: 1 }));
-  try { for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0, lease=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 1, gap: 1, call: x.call })); } const js = JSON.parse(x.db.prepare('SELECT js FROM host').get().js); assert.equal(js.v, 5); assert.equal(js.en, 1, 'its own settings stay'); assert.ok(web.urls().includes('https://a.th/sitemap.xml')); assert.equal(x.db.prepare("SELECT count(*) n FROM doc WHERE url='https://a.th/old-story'").get().n, 1); assert.equal(web.urls().filter(u => u === 'https://a.th/').length, 1, 'only once'); } finally { web.end(); }
+  try { for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0, lease=0'); await quiet(() => crawlTick({}, { ms: 9000, lanes: 1, gap: 1, call: x.call })); } const js = JSON.parse(x.db.prepare('SELECT js FROM host').get().js); assert.equal(js.v, 6); assert.equal(js.en, 1, 'its own settings stay'); assert.ok(web.urls().includes('https://a.th/sitemap.xml')); assert.equal(x.db.prepare("SELECT count(*) n FROM doc WHERE url='https://a.th/old-story'").get().n, 1); assert.equal(web.urls().filter(u => u === 'https://a.th/').length, 1, 'only once'); } finally { web.end(); }
 });
 
 test('chat and API search: ours first and free, the outside reserve only when ours is weak and it still has credit', async () => {
@@ -578,6 +606,15 @@ test('chat and API search: ours first and free, the outside reserve only when ou
     credit = false; const c = await quiet(() => webSearch(t.env, 'ค่าแรงดึงดูดดาวพุธ')); assert.equal(paid, 2); assert.ok(!c.down, 'our own system answered, so this is not an outage'); if (c.length) { assert.equal(c.weak, true); assert.match(resultText(c), /^\(None of these pages clearly matches/); }
     await quiet(() => webSearch(t.env, 'ค่าแรงดึงดูดดาวอังคาร')); assert.equal(paid, 2, 'the empty reserve rests for an hour'); assert.equal(t.DB.raw.prepare("SELECT count(*) n FROM events WHERE kind='notify'").get().n, 0, 'an empty reserve is not worth waking the admin');
     t.DB.raw.exec("INSERT OR REPLACE INTO settings VALUES ('search_enabled','0')"); assert.equal(await canSearch(t.env), false); assert.deepEqual([...await webSearch(t.env, 'ค่าแรงขั้นต่ำ')], []); assert.equal(await canSearch({ DB: t.env.DB }), false);
+  } finally { web.end(); }
+});
+
+test('API search: programs that only read the results still hear why the site that was asked for could not be read', async () => {
+  const x = await filled([['https://a.th/pan', 'กระทะเหล็กหล่อ รีวิว', 'กระทะเหล็กหล่อรุ่นไหนดี']]), t = await makeEnv({ SEARCHIDX: x.ns }), { data: k } = await t.json('/api/keys', { method: 'POST', cookie: (await t.user({ balance: 10 })).cookie, body: { name: 'Desktop' } });
+  const web = fakeWeb({ 'https://wall-zz.com/robots.txt': [403, 'text/html', '<html>denied</html>'], 'https://a.th/pan': page('กระทะเหล็กหล่อ รีวิว', `<p>${long('กระทะเหล็กหล่อรุ่นไหนดี')}</p>`) }), ask = query => quiet(() => t.json('/v1/web_search', { method: 'POST', headers: { authorization: 'Bearer ' + k.key }, body: { query } }));
+  try {
+    const { data: r } = await ask('wall-zz.com ราคากระทะเหล็กหล่อ'); assert.equal(r.results[0].url, 'https://wall-zz.com/'); assert.match(r.results[0].content, /does not let automated readers in/); assert.match(r.note, /^wall-zz\.com/); assert.ok(r.results.slice(1).every(z => z.url === 'https://a.th/pan'));
+    const { data: s } = await ask('กระทะเหล็กหล่อ รีวิว'); assert.equal(s.results[0].url, 'https://a.th/pan'); assert.equal(s.note, undefined);
   } finally { web.end(); }
 });
 

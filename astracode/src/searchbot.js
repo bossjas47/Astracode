@@ -102,11 +102,13 @@ export function docRow(url, { title, h1 = '', desc = '', text = '', at = 0, mod 
 }
 
 // ---------- ไปเยี่ยมหนึ่งเว็บ ----------
-const VISIT = 5; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
+const VISIT = 6; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
 // job = งานจากคลัง (lease) · until = เวลาที่ต้องเลิก · ส่งผลผ่าน out: { docs, drop, done, log }
 export async function visit(job, { until, plan, out, gap = 1000, now = () => Date.now() }) {
-  const js = job.js || {}, origin = 'https://' + job.name; if ((js.v || 0) < VISIT) { for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; } // ตัวเก็บเก่งขึ้น: ทุกเว็บเริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ)
-  const  log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
+  const js = job.js || {}, origin = 'https://' + job.name;
+  // ตัวเก็บเก่งขึ้น: เริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ) · รุ่น 6 เห็นลิงก์ที่ไม่มีเครื่องหมายคำพูด จึงเริ่มใหม่เฉพาะเว็บที่หน้าแรกเคยเห็นลิงก์ไม่เกิน 2 อัน
+  if ((js.v || 0) < VISIT) { if (js.v !== 5 || !(js.links0 > 2)) for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; }
+  const log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
   const far = new Set(), look = r => { if (!js.found && out.links && far.size < 60) for (const h of outHosts(r.text, r.url)) far.add(h); }; // เว็บที่ระบบหาเจอเองไม่มีสิทธิ์แนะนำเว็บต่อ รายชื่อจึงไม่ไหลไปหาเครือข่ายเว็บปั่น
   const end = (o = {}) => { if (far.size) out.links(job.name, [...far]); out.done.push({ id: job.id, js, fail: 0, st: '', due: now() + HOUR, ...(kind !== job.kind ? { kind } : {}), ...o }); }; let kind = job.kind;
   const delay = Math.max(gap, js.d || 0), step = async (u, o = {}) => { const w = S.last + delay - now(); if (w > 0) await sleep(w); const r = await grab(u, { ...o, timeout: Math.max(2500, Math.min(o.timeout || 10000, until - now() + 2500)) }); S.last = now(); log('req'); return r; };
@@ -139,7 +141,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
       const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY }); look(r);
       if (js.found && kind === 'en') { if (f.lang === 'th') kind = 'th'; else if (f.lang && f.lang !== 'en') { far.clear(); return end({ st: 'lang', why: f.lang, due: now() + 180 * DAY }); } } // เว็บที่หาเจอเอง: เก็บเฉพาะไทยกับอังกฤษ
       if (job.kind !== 'code' && job.kind !== 'en' && !js.en && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
-      const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']([^"']+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
+      const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']?application\/(?:rss|atom)\+xml\b[^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']?([^\s"'>]+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
       if (mine(r.url)) { const d = toDoc(origin + '/', r.text.replace(/<link\b[^>]*rel=["']?canonical[^>]*>/i, ''), { now: now(), kind, host: job.name }); if (!d.no) out.docs.push({ ...d, at: 0, h: job.id, p: -1 }); } // หน้าแรก = หน้าแนะนำตัวของเว็บ (ชื่อหน่วยงาน เบอร์โทร)
       js.links0 = pageLinks(r.text, r.url).length; const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 4 })), origin); if (rows.length) await plan(job.id, rows.slice(0, 200));
     }

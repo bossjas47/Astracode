@@ -25,6 +25,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fxv USING fts5vocab(fx, 'row');`;
 
 export const dayTag = t => { const d = new Date(t + 7 * 36e5); return 'd' + d.toISOString().slice(0, 10).replace(/-/g, ''); }; // วันตามเวลาไทย
 export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '').replace(/[^a-z0-9]+/g, '_');
+const twin = h => (h.startsWith('www.') ? h.slice(4) : 'www.' + h); // เว็บเดียวกันมีสองชื่อ: มีกับไม่มี www
 const kindOf = d => (/\.(?:go|or|ac|mi)\.th$/.test(d) ? 'gov' : /\.th$/.test(d) ? 'th' : 'en');
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
 const LANES = [['news', .2], ['code', .2], ['gov', .15], ['th', .3], ['en', .15]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
@@ -65,12 +66,26 @@ export class SearchIndex {
   fact({ id, v = null, at = Date.now() }) { const old = JSON.parse(this.kv('fact:' + id) || '{}'); this.put('fact:' + id, JSON.stringify(v ? { at, tried: at, v } : { ...old, tried: at })); return { ok: true }; }
 
   // ---------- รายชื่อเว็บ ----------
+  site(name) { return this.one('SELECT * FROM host WHERE name=?', name) || this.one('SELECT * FROM host WHERE name=?', twin(name)); }
+  // เว็บเดียวกันที่อยู่ในรายชื่อสองชื่อ (www.a.th กับ a.th) โดนอ่านเร็วเป็นสองเท่า: เหลือชื่อที่ได้หน้ามากกว่า · เว็บที่อยู่ในมือตัวเก็บไว้รอบหน้า · คำสั่งปิดของแอดมินและคำขอของเจ้าของเว็บต้องอยู่ต่อ
+  merge(now = Date.now(), k = 12) {
+    const l = this.all(`SELECT a.id a, b.id b FROM host a JOIN host b ON b.name='www.'||a.name WHERE a.lease<? AND b.lease<? AND a.n+b.n>0 LIMIT ?`, now, now, k);
+    this.tx(() => {
+      for (const x of l) {
+        const [to, from] = [x.a, x.b].map(id => this.one('SELECT * FROM host WHERE id=?', id)).sort((p, q) => q.n - p.n), js = JSON.parse(to.js || '{}'), old = JSON.parse(from.js || '{}'), top = from.w > to.w ? from : to, st = ['off', 'asked', 'junk'].find(s => to.st === s || from.st === s) ?? to.st;
+        for (const f of ['only', 'en']) if (old[f] && !js[f]) js[f] = old[f]; if (!old.found) delete js.found;
+        this.sql('UPDATE doc SET h=? WHERE h=?', to.id, from.id); this.sql('INSERT OR IGNORE INTO q(h,p,uid,url,at) SELECT ?,p,uid,url,at FROM q WHERE h=?', to.id, from.id); this.sql('DELETE FROM q WHERE h=?', from.id); this.sql('INSERT OR IGNORE INTO home(h,t) SELECT ?,t FROM home WHERE h=?', to.id, from.id); this.sql('DELETE FROM home WHERE h=?', from.id); this.sql('DELETE FROM host WHERE id=?', from.id);
+        this.sql('UPDATE host SET kind=?, w=?, cap=?, st=?, js=?, n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', top.kind, top.w, Math.max(to.cap, from.cap), st, JSON.stringify(js), to.id);
+      }
+    });
+    return l.length;
+  }
   // เพิ่มหรือปรับเว็บ (รายชื่อตั้งต้นมาจาก searchseeds.js) ไม่แตะสถานะและคิวของเว็บที่มีอยู่แล้ว
   // กฎ "เก็บเฉพาะส่วนนี้" (js.only) เปลี่ยน = เริ่มอ่านเว็บนั้นใหม่ตั้งแต่หน้าแรก · soft = เพิ่มเฉพาะเว็บที่ยังไม่มี (เว็บที่ย้ายบ้าน)
   seed({ hosts = [], ver = '', soft = false }) {
     this.tx(() => {
       for (const h of hosts) {
-        const was = this.one('SELECT id,n,st,js,kind,w,cap FROM host WHERE name=?', h.name), only = h.js?.only || '', en = h.js?.en ? 1 : 0;
+        const was = this.site(h.name), only = h.js?.only || '', en = h.js?.en ? 1 : 0;
         if (!was) { this.sql('INSERT INTO host(name,kind,w,cap,js) VALUES(?,?,?,?,?)', h.name, h.kind || 'th', h.w ?? .3, h.cap || 1000, JSON.stringify(h.js || {})); continue; }
         if (soft) continue; if (was.kind !== (h.kind || 'th') || was.w !== (h.w ?? .3) || was.cap !== (h.cap || 1000)) this.sql('UPDATE host SET kind=?,w=?,cap=? WHERE id=?', h.kind || 'th', h.w ?? .3, h.cap || 1000, was.id);
         const js = only || en || (was.n < 3 && !was.st) ? JSON.parse(was.js || '{}') : null; if (js && ((only && js.only !== only) || (en && !js.en) || (was.n < 3 && !was.st && js.home))) this.sql(`UPDATE host SET js=?, due=0, st=CASE WHEN st='moved' THEN '' ELSE st END WHERE id=?`, JSON.stringify({ ...(only && { only }), ...(en && { en }) }), was.id); // เว็บที่เคยไปแล้วแต่ยังไม่ได้หน้าเลย ได้ลองใหม่ด้วยตัวเก็บรุ่นใหม่
@@ -79,7 +94,7 @@ export class SearchIndex {
     });
     return { hosts: this.one('SELECT count(*) n FROM host').n };
   }
-  sethost({ name, st = '', due }) { const r = this.sql('UPDATE host SET st=?, why=?, fail=0, lease=0, due=? WHERE name=?', st, st ? 'admin' : '', due ?? 0, String(name || '').toLowerCase()); return { ok: r.rowsWritten > 0 }; }
+  sethost({ name, st = '', due }) { const h = this.site(String(name || '').toLowerCase()); if (h) this.sql('UPDATE host SET st=?, why=?, fail=0, lease=0, due=? WHERE id=?', st, st ? 'admin' : '', due ?? 0, h.id); return { ok: !!h }; }
   hosts({ st = null, kind = null, q = '', limit = 50 }) {
     const l = this.all(`SELECT name,kind,w,cap,n,due,fail,st,why FROM host WHERE (? IS NULL OR st=?) AND (? IS NULL OR kind=?) AND (?='' OR instr(name,?)>0) ORDER BY n DESC, w DESC LIMIT ?`, st, st, kind, kind, q, q, Math.min(200, limit)), one = q && l.find(h => h.name === q);
     if (one) { const h = this.one('SELECT id,js FROM host WHERE name=?', q), j = JSON.parse(h.js || '{}'); one.more = { v: j.v || 0, only: j.only || '', feed: (j.feed || []).length, maps: (j.maps || []).length, unread: (j.maps || []).filter(m => !m[2] || m[3]).length, queue: this.one('SELECT count(*) n FROM q WHERE h=?', h.id).n, home: j.home || 0, rules: (j.r || []).length }; } // ถามชื่อเว็บตรง ๆ: บอกด้วยว่าเก็บไปถึงไหน
@@ -121,7 +136,7 @@ export class SearchIndex {
   who({ hosts = [], names = [], words = [], k = 2 }) {
     if (!this.kv('home')) this.tx(() => { for (const r of this.all('SELECT id,name FROM host WHERE n>0')) { const d = this.one('SELECT title,lead FROM doc WHERE uid=?', pageId('https://' + r.name + '/')); if (d) this.sql('INSERT OR REPLACE INTO home(h,t) VALUES(?,?)', r.id, ` ${indexText(d.title, 400)} ~ ${indexText(d.lead.slice(0, 260), 400)} `); } this.put('home', 1); });
     const out = new Map(), row = (r, s, q, sure = false) => { const o = out.get(r.id); if (!o || o.s < s) out.set(r.id, { name: r.name, kind: r.kind, w: r.w, n: r.n, st: r.st, fail: r.fail || 0, s: +s.toFixed(3), q, sure }); }, N = Math.max(1, this.one('SELECT max(id) m FROM doc')?.m || 1);
-    for (const h of hosts.slice(0, 2)) for (const r of this.all('SELECT id,name,kind,w,n,st,fail FROM host WHERE name=?', h)) row(r, 3, h, true); if (out.size) return { hosts: [...out.values()] };
+    for (const h of hosts.slice(0, 2)) { const r = this.site(h); if (r) row({ ...r, name: h }, 3, h, true); } if (out.size) return { hosts: [...out.values()] };
     for (const { w: n, two } of names.slice(0, 6)) { if (!two && this.df({ w: stem(n) }) > N * .01) continue; /* bangkok, hotel: คำทั่วไป ไม่ใช่ชื่อแบรนด์ */ const l = 'com co.th in.th th co or.th go.th ac.th net org io ai app dev me'.split(' ').flatMap(t => [`${n}.${t}`, `www.${n}.${t}`]); for (const r of this.all(`SELECT id,name,kind,w,n,st,fail FROM host WHERE name IN (${l.map(() => '?').join()})`, ...l)) row(r, 1 + r.w + (/\.th$/.test(r.name) ? .2 : 0) + (two ? .5 : 0), n, true); }
     const T = words.slice(0, 5).map(t => { const df = this.df(t); return { f: [t.w, ...(t.alt || [])].filter(x => x[0] !== '=').slice(0, 6), v: Math.log(1 + N / (df + 1)), df }; }).filter(t => t.f.length), sum = T.reduce((a, t) => a + t.v, 0), rare = T.reduce((a, t) => (!a || t.v > a.v ? t : a), null);
     if (T.length && !out.size && rare.df <= Math.max(30, N * .01)) {
@@ -139,6 +154,7 @@ export class SearchIndex {
   // หนึ่งเว็บอยู่ในมือผู้เก็บได้ทีละคน (lease) จึงไม่มีทางยิงเว็บเดียวกันพร้อมกันสองทาง
   lease({ n = 30, per = 45, now = Date.now(), hold = 100000, ver = '' }) {
     if (ver && this.kv('seed') !== ver) { if (now - (this.seeding || 0) > 120e3) { this.seeding = now; return { hosts: [], seed: false }; } } // รายชื่อเว็บรุ่นใหม่: ให้ตัวเก็บตัวเดียวส่งเข้ามา ตัวอื่นทำงานตามปกติ
+    if (now - (this.paired || 0) > 36e5) try { if (!this.merge(now)) this.paired = now; } catch (e) { this.paired = now; console.log('search merge', String(e.message).slice(0, 120)); } // ชั่วโมงละครั้ง ทีละ 12 เว็บจนหมด · รวมไม่ได้ต้องไม่ทำให้การเก็บหยุด
     this.purge(300); this.sql(`UPDATE host SET st='', why='', fail=0 WHERE st NOT IN ('','off') AND due<=?`, now); // เว็บที่เคยปิดประตูหรือล่ม: ครบกำหนดแล้วลองถามใหม่
     const got = new Map(), dom = new Map(); for (const h of this.all('SELECT name FROM host WHERE lease>?', now)) dom.set(domainOf(h.name), (dom.get(domainOf(h.name)) || 0) + 1);
     const take = (kind, k, top) => { let left = k; if (left > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<?${top ? ' AND w>=0.7 ORDER BY due - w*max(0,min(cap-n,10000))*120' : ' ORDER BY due'} LIMIT ?`, kind, now, now, k * 4)) { const d = domainOf(h.name); if (left <= 0) break; if (got.has(h.id) || (dom.get(d) || 0) >= 2) continue; dom.set(d, (dom.get(d) || 0) + 1); got.set(h.id, h); left--; } }; // เจ้าของเดียวกันไม่เกิน 2 เว็บย่อยพร้อมกัน · เว็บใหญ่ที่ยังขาดหลายพันหน้าได้คิวถี่กว่า (ล่วงหน้าไม่เกิน 20 นาที) เพราะอ่านได้แค่วินาทีละหน้า
@@ -207,7 +223,7 @@ export class SearchIndex {
     let put = 0; const ids = new Map(), touched = new Set();
     this.tx(() => {
       for (const d of docs) {
-        if (!ids.has(d.host)) ids.set(d.host, this.one('SELECT id FROM host WHERE name=?', d.host)?.id || 0);
+        if (!ids.has(d.host)) ids.set(d.host, this.site(d.host)?.id || 0);
         const h = ids.get(d.host); if (!h || this.one('SELECT 1 x FROM doc WHERE uid=?', d.uid)) continue;
         this.insert({ ...d, h, p: -1 }, now); touched.add(h); put++;
       }
