@@ -2,7 +2,7 @@
 // ข้อความแจ้งเตือนเป็นของจริงที่ push.js ส่งไป FCM (เซิร์ฟเวอร์ทดสอบดักไว้) แล้วส่งเข้าเครื่องด้วย broadcast แบบเดียวกับที่บริการของ Google ส่งให้แอป · ช่วงจากเซิร์ฟเวอร์ถึงเครื่องผ่าน Google ไม่ได้ทดสอบที่นี่
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { adb, dump, find, launch, PKG, scrollTo, see, sh, shot, sleep, tap, until } from './device.mjs';
+import { adb, dump, find, heard, launch, PKG, scrollTo, see, sh, shot, sleep, tap, until } from './device.mjs';
 
 const q = v => `'${String(v).replaceAll("'", `'\\''`)}'`;
 export async function notices({ note, call, out, only }) {
@@ -43,6 +43,15 @@ export async function notices({ note, call, out, only }) {
     await scrollTo('#allow'); await tap('#allow');
     await until('คอมได้คำตอบและทำงานต่อ', async () => (await call('/computer')).continued, 20e3); await sleep(1200); shot('12-allowed');
     return `แชต ${chat} · คำตอบ yes · งานเดินต่อ`;
+  });
+  // ล็อกแอป: เปิดด้วยรหัสของเครื่อง ปิดแอปแล้วเปิดใหม่ต้องปลดก่อน ยกเลิกแล้วต้องยังเห็นอะไรไม่ได้
+  const secret = async () => { await sleep(2500); sh('input text ' + PIN); sh('input keyevent KEYCODE_ENTER'); await sleep(1500); };
+  await film('13-lock', async () => {
+    sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3); await tap('#menu'); await tap('#nav-me'); await see('#topup', 20e3); await scrollTo('#lock'); await tap('#lock'); await secret(); shot('13-on');
+    sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(1500); launch(); await sleep(5000); shot('13-asks'); for (let i = 0; i < 3 && !find(dump(), '#unlock'); i++) { sh('input keyevent KEYCODE_BACK'); await sleep(1500); }
+    await see('#unlock', 15e3); shot('13-shut'); if (find(heard(), '#menu') || find(heard(), '#composer')) throw new Error('ล็อกอยู่แต่โปรแกรมอ่านจอยังอ่านแชตข้างใต้ได้');
+    await tap('#unlock'); await secret(); await until('ปลดแล้วเห็นแชต', () => { const x = heard(); return find(x, '#menu') && !find(x, '#unlock'); }, 15e3); shot('13-open');
+    await tap('#menu'); await tap('#nav-me'); await see('#topup', 20e3); await scrollTo('#lock'); await tap('#lock'); await secret(); return 'เปิด ปลด ยกเลิก และปิด ด้วยรหัสของเครื่อง';
   });
   sh('locksettings clear --old ' + PIN); sh('locksettings set-disabled true');
 }

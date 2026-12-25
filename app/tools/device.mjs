@@ -17,6 +17,8 @@ export async function until(what, f, ms = 60e3) { for (const end = Date.now() + 
 export const lab = at => adb('logcat', '-d', '-v', 'epoch', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => ({ time: +l.trim().split(/\s+/)[0] * 1000, ...JSON.parse(l.slice(l.indexOf('KYBER_LAB ') + 10).replace(/^[^{]*/, '').replace(/'\s*$/, '')) })).filter(x => x.at === at);
 export const states = () => lab('session');
 export const dump = () => { try { return sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml'); } catch { return ''; } };
+/** แผนผังที่โปรแกรมอ่านจอใช้จริง: ไม่มีของที่ถูกแผ่นหรือหน้าล็อกปิดทับ */
+export const heard = () => { try { return sh('uiautomator dump --compressed /data/local/tmp/ui2.xml >/dev/null 2>&1; cat /data/local/tmp/ui2.xml'); } catch { return ''; } };
 /** label: ข้อความตรงตัว, regex หรือ #testID */
 export const find = (xml, label) => { for (const m of xml.matchAll(/<node [^>]*?>/g)) { const a = k => { const v = m[0].match(new RegExp(` ${k}=(?:"([^"]*)"|'([^']*)')`)); return v?.[1] ?? v?.[2] ?? ''; }; if (label instanceof RegExp ? label.test(a('text')) || label.test(a('content-desc')) : label.startsWith('#') ? a('resource-id') === label.slice(1) : a('text') === label || a('content-desc') === label) { const [x1, y1, x2, y2] = a('bounds').match(/\d+/g).map(Number); return { x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, text: a('text') || a('content-desc') }; } } return null; };
 export const see = (label, ms) => until('บนจอมี ' + label, () => find(dump(), label), ms);

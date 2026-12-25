@@ -40,10 +40,17 @@ const PLAIN = 'ได้ครับ เริ่มจากเขียนห�
 const CODE = 'ใช้ฟังก์ชันนี้ได้เลย\n\n```js\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n```\n\nถ้าราคาเป็นทศนิยม ให้เก็บเป็นสตางค์แล้วหาร 100 ตอนแสดงผล';
 const ASK = 'ขอถามก่อนหนึ่งข้อ\n\n```ask\nอยากได้เว็บแบบไหน\n- หน้าเดียว (Recommended) — เร็วและแก้ง่าย\n- หลายหน้า — มีเมนูและหน้าย่อย\n- ร้านค้า — มีตะกร้าและชำระเงิน\n```';
 
+const ASKS = JSON.stringify({ questions: [{ q: 'What should the report focus on?', options: ['Price', 'Delivery time', 'Fabric quality'] }] });
+const TOPICS = JSON.stringify({ topics: [{ title: 'ราคา', queries: ['ราคาเสื้อยืดสั่งทำ 50 ตัว'] }, { title: 'เวลาส่ง', queries: ['เสื้อยืดสั่งทำ ส่งกี่วัน'] }] });
+const NOTES = 'Loom House ตัวละ 129 บาท ส่งภายใน 7 วัน [1] · Plain Tee ตัวละ 169 บาท ส่งภายใน 5 วัน [2]';
+const REPORT = '## สรุป\n\nLoom House ถูกกว่าตัวละ 40 บาท [1] ส่วน Plain Tee ส่งเร็วกว่าสองวัน [2]\n\n## ราคา\n\n| ร้าน | ต่อตัว | รวม 50 ตัว |\n|---|---:|---:|\n| Loom House | 129 | 6,450 |\n| Plain Tee | 169 | 8,450 |';
+
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function act(req, res, body) {
   if (/\/images\//.test(req.url)) { await wait(+process.env.PAINT_MS || 30); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ b64_json: PICTURE }] })); }
+  const role = JSON.stringify([body.system ?? '', body.messages?.[0] ?? '']), job = /reviews? a task before an AI agent/.test(role) ? ASKS : /into 2-5 sub-topics/.test(role) ? TOPICS : /You are a research assistant/.test(role) ? NOTES : /structured research report/.test(role) ? REPORT : null; // Deep research: ถามก่อน แบ่งหัวข้อ จดบันทึก เขียนรายงาน
+  if (job) { await wait(+process.env.JOB_MS || 0); if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: job }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); } res.writeHead(200, { 'content-type': 'text/event-stream' }); await say(res, job); return end(res); }
   const users = (body.messages || []).filter(m => m.role === 'user'), last = textOf(users.at(-1)), did = (body.messages || []).slice((body.messages || []).findLastIndex(m => m.role === 'user') + 1).filter(m => m.role === 'tool').length;
   const has = n => (body.tools || []).some(x => (x.function?.name || x.name) === n);
   if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'งานจากมือถือ' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); }

@@ -142,6 +142,14 @@ test('สองเครื่องส่งในแชตเดียวก�
   const db = stored(s(a).id!); assert.deepEqual(db.map(m => m.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant']); assert.equal(db[2]!.content, 'ตอบช้า ๆ'); assert.equal((db[3]!.content.match(/บรรทัดที่ \d+ /g) ?? []).length, 60); assert.equal(db[4]!.content, 'โค้ดรวมราคา'); assert.ok(!/บรรทัด/.test(db[5]!.content)); a.close(); b.close();
 });
 
+test('Deep research จากแอป: ถามก่อนเริ่ม สั่งงาน แล้วรายงานมาเป็นแชตใหม่ที่เปิดอ่านได้พร้อมแหล่งที่มา', async () => {
+  w.db.exec('DELETE FROM rate'); const n = line(), api = <T>(path: string, body?: unknown) => call<T>(n.fetch, path, { token: w.token, ...(body ? { body } : {}) });
+  const { questions } = await api<{ questions: { q: string; options: string[] }[] }>('/api/clarify', { kind: 'research', text: 'เทียบร้านทำเสื้อยืด 50 ตัว', project_id: null }); assert.equal(questions[0]!.options.length, 3);
+  await api('/api/agent', { model_id: w.models[0], prompt: `เทียบร้านทำเสื้อยืด 50 ตัว\n\n[คำตอบก่อนเริ่มงาน]\n- ${questions[0]!.q}: Price`, research: true, effort: '' });
+  let job: { status: string; chat_id: number | null } | undefined; for (const t = Date.now() + 15e3; Date.now() < t && job?.status !== 'done'; await pause(50)) job = (await api<{ status: string; chat_id: number | null }[]>('/api/agent?research=1'))[0];
+  assert.equal(job?.status, 'done'); const c = talk(n, { id: job!.chat_id! }); await c.open(); assert.match(last(c).content, /## สรุป[\s\S]*Loom House/); assert.equal(sourcesOf(last(c).content, last(c).sources ?? []).length, 3); c.close();
+});
+
 test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {
   const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
 });

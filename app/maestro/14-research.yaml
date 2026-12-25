@@ -1,0 +1,24 @@
+# Deep research: ถามก่อนเริ่ม สั่งงาน แล้วรายงานมาเป็นแชตใหม่ (งานวิ่งในเซิร์ฟเวอร์ทดสอบ โมเดลและเว็บปลอม)
+appId: dev.hypatir.kyber
+name: 14-research
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: plus }
+- tapOn: { id: plus-research }
+- tapOn: "What do you want to know\\?"
+- inputText: "compare custom shirt shops for fifty shirts"
+- hideKeyboard
+- tapOn: { id: research-go }
+- extendedWaitUntil: { visible: "What should the report focus on\\?", timeout: 30000 }
+- tapOn: "Delivery time.*"
+- takeScreenshot: 14-questions
+- tapOn: "Start"
+- extendedWaitUntil: { notVisible: "What should the report focus on\\?", timeout: 30000 }
+- tapOn: { id: menu }
+- extendedWaitUntil: { visible: ".*compare custom shirt shops.*", timeout: 40000 }
+- takeScreenshot: 14-menu
+- tapOn: { text: ".*compare custom shirt shops.*", index: 0 }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 30000 }
+- takeScreenshot: 14-report
+- assertVisible: "[\\s\\S]*Plain Tee[\\s\\S]*"
