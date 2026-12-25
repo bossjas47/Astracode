@@ -104,14 +104,18 @@ export function parseFollow(content: string, live = false): { text: string; foll
 }
 
 /** บล็อก ```image ที่ AI สั่งสร้างรูป */
-export function parseImage(content: string, live = false): { text: string; prompt: string } {
-  let prompt = '';
-  let s = content.replace(/```image[ \t]*(\w*)[ \t]*\n([\s\S]*?)```/g, (_, __, b: string) => { prompt ||= b.trim().slice(0, 1500); return ''; });
+export const PICTURE = { sq: '1024x1024', land: '1536x1024', port: '1024x1536' } as const;
+export type PictureSize = keyof typeof PICTURE;
+export function parseImage(content: string, live = false): { text: string; prompt: string; size?: PictureSize } {
+  let prompt = '', size: PictureSize | undefined;
+  let s = content.replace(/```image[ \t]*(\w*)[ \t]*\n([\s\S]*?)```/g, (_, z: string, b: string) => { if (!prompt) { prompt = b.trim().slice(0, 1500); if (Object.hasOwn(PICTURE, z)) size = z as PictureSize; } return ''; });
   const open = s.search(/```image/);
   if (open >= 0) s = s.slice(0, open);
   else if (live) s = s.replace(/`{1,3}(?:i(?:m(?:a(?:g(?:e)?)?)?)?)?$/, '');
-  return { text: s.trim(), prompt };
+  return { text: s.trim(), prompt, ...(size ? { size } : {}) };
 }
+/** คำสั่งสร้างรูปสั้นแค่คำเดียวเป็นขยะจากโมเดล ไม่ใช่คำสั่งจริง (กติกาเดียวกับเว็บ) */
+export const paintable = (prompt: string): boolean => prompt.length >= 12 && /\s/.test(prompt);
 
 /** คำตอบยาวที่ขึ้นต้นด้วยสรุป: แสดงสรุป แล้วพับรายละเอียด */
 export function splitSummary(text: string): { head: string; rest: string } | null {
@@ -149,7 +153,11 @@ export function taskResults(content: string): TaskResult[] {
 }
 
 /** ข้อความล้วนสำหรับคัดลอก แชร์ และอ่านออกเสียง */
-export const plainOf = (content: string): string => hideMarks(content).replace(/\u2063/g, '').replace(/\n{3,}/g, '\n\n').trim();
+export function plainOf(content: string): string {
+  let out = '';
+  for (const p of hideMarks(content).split('\u2063\u2063')) out += (out.trim() && p.trim() && (out.match(/^```/gm)?.length ?? 0) % 2 === 0 ? '\n\n' : '') + p; // สองช่วงที่จอแสดงแยกกัน คัดลอกแล้วต้องไม่ติดกัน · กลางโค้ดไม่แตะ
+  return out.replace(/\u2063/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
 
 export type Source = { title: string; url: string };
 export type SourceRow = Source & { n: number; host: string; used: boolean };

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const web = f => readFileSync(new URL('../../astracode/public/' + f, import.meta.url), 'utf8');
-const NAMES = 'search globe web filetext folder pen filecode trash layers download py image play star msg wrench server monitor check bulb users refresh sidebar menu x plus up stop down right newchat more file clip camera sparkles code copy thumbup thumbdown volume bell pin share mic user inbox wallet alert clock shield lock logout hand eye settings activity key coupon palette expand book undo terminal rotate smartphone bank bookmark deep plug brush laptop archive flag'.split(' ');
+const NAMES = 'news tag branch search globe web filetext folder pen filecode trash layers download py image play star msg wrench server monitor check bulb users refresh sidebar menu x plus up stop down right newchat more file clip camera sparkles code copy thumbup thumbdown volume bell pin share mic user inbox wallet alert clock shield lock logout hand eye settings activity key coupon palette expand book undo terminal rotate smartphone bank bookmark deep plug brush laptop archive flag'.split(' ');
 const ICONS = JSON.parse(web('app.js').match(/const ICONS = (\{.*?\});\n/s)[1]);
 const attrs = s => Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
 const shapes = svg => [...svg.matchAll(/<(path|circle|rect)\s([^>]*?)\/?>/g)].map(m => [m[1], attrs(m[2])]);

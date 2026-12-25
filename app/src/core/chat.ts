@@ -1,7 +1,7 @@
 // หนึ่งแชตที่เปิดอยู่: ส่ง รับสตรีม หยุด แก้ ตอบใหม่ ต่อหลังเน็ตหลุด คิวข้อความ และงานเบื้องหลัง · ไม่พึ่ง React เทสต์กับ Worker ตัวจริงใน tests/chat.test.ts
 import { ApiError, BASE, call, type Fetch } from './api.ts';
 import { troubleFrom, troubleOf, type Trouble } from './errors.ts';
-import { ALLOWED, autoSaid, saidOf } from './marks.ts';
+import { ALLOWED, autoSaid, paintable, parseImage, PICTURE, saidOf, type PictureSize } from './marks.ts';
 import type { Effort, ModelId, Usage } from './models.ts';
 import { readWork, type Step } from './steps.ts';
 import { applyEvent, newAnswer, Pacer, SseReader, type Answer, type Forgot, type Note, type Todo } from './stream.ts';
@@ -36,7 +36,7 @@ export type Message = {
 export type Attached = { name: string; text: string };
 /** ข้อความที่จะส่ง · pictures = data URL ที่ย่อแล้ว (ไม่เกิน 1.5 MB ต่อรูป) */
 export type Draft = { text: string; pictures?: string[]; files?: Attached[]; audio?: { name: string; data: string }[] };
-export type Choice = { model: ModelId; effort: Effort | null; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[] };
+export type Choice = { model: ModelId; effort: Effort | null; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize };
 export type Queued = { key: string; draft: Draft };
 export type Phase = 'idle' | 'sending' | 'answering' | 'reconnecting';
 export type Snapshot = {
@@ -185,7 +185,7 @@ export class Conversation {
   /** ตัวเลือกล่าสุดของหน้าจอ ใช้กับข้อความในคิวและการตอบใหม่ */
   use(choice: Choice): void { this.choice = choice; }
   private wire(c: Choice): Record<string, unknown> {
-    return { model_id: c.model, effort: c.effort, search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}) };
+    return { model_id: c.model, effort: c.effort, search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}) };
   }
 
   async regenerate(choice: Choice = this.choice): Promise<void> {
@@ -220,6 +220,7 @@ export class Conversation {
   /** ข้อความที่ได้มาแล้วอยู่ครบ · เซิร์ฟเวอร์บันทึกส่วนนั้นให้ */
   async stop(): Promise<void> {
     const r = this.run;
+    if (!r && this.art) { this.set({ messages: this.s.messages.filter(m => m.key !== this.art), phase: 'idle' }); this.art = null; return; } // รูปสั่งยกเลิกที่ผู้ให้บริการไม่ได้: เลิกรอ เสร็จแล้วจะขึ้นในแชตเอง
     if (!r || r.stopped) return;
     r.stopped = true;
     this.draw(true);
@@ -304,7 +305,7 @@ export class Conversation {
       }
     }
     end(true);
-    this.finish(r, { idle, fail, quiet });
+    this.finish(r, { idle, fail, quiet, mine: !resuming });
     return true;
   }
 
@@ -354,7 +355,7 @@ export class Conversation {
     return 'no';
   }
 
-  private finish(r: NonNullable<Conversation['run']>, o: { idle: boolean; fail: Trouble | null; quiet: boolean }): void {
+  private finish(r: NonNullable<Conversation['run']>, o: { idle: boolean; fail: Trouble | null; quiet: boolean; mine: boolean }): void {
     const a = r.answer, empty = !a.content.replace(/\u2063/g, '').trim() && !a.thinking.replace(/\u0001/g, '').trim(); // มีแต่ขั้นตอน ไม่มีคำตอบ = ไม่มีอะไรถูกบันทึก (เหมือนเว็บ)
     const drop = empty || (o.idle && !a.done);
     this.run = r; if (!drop) this.draw(true); this.run = null;
@@ -369,9 +370,35 @@ export class Conversation {
       // เลขของข้อความผู้ใช้ รูปที่เก็บแล้ว และคำตอบที่ถูกหยุด มาจากเซิร์ฟเวอร์ · ไม่มีเน็ตก็ใช้ของที่ได้มาแล้ว
       if (r.stopped) await sleep(300);
       await this.reload();
+      const art = !trouble && !r.stopped && o.mine ? parseImage(a.content) : null; // AI สั่งสร้างรูป: เครื่องที่ส่งคำถามเป็นคนสั่งต่อ (เหมือนเว็บ) เครื่องอื่นที่เปิดแชตเดียวกันไม่สั่งซ้ำ
+      if (art && paintable(art.prompt)) await this.paint(art.prompt, { silent: true, size: art.size });
       if (!trouble && !r.stopped) this.next();
       void this.watch();
     })();
+  }
+
+  // ---------- สร้างรูป ----------
+  private art: string | null = null;
+  /** silent = AI เป็นคนสั่ง ไม่มีข้อความฝั่งผู้ใช้ · ปิดแอประหว่างรอ เซิร์ฟเวอร์ยังทำจนเสร็จและเก็บไว้ในแชต */
+  async paint(prompt: string, o: { silent?: boolean; size?: PictureSize; pictures?: string[] } = {}): Promise<void> {
+    if (this.busy || !prompt.trim()) return;
+    const key = nextKey('a'), said = nextKey('u'), blank = { id: null, thinking: '', sources: [], model: '', vote: 0, starred: false, at: this.now() };
+    this.art = key;
+    this.set({ phase: 'answering', trouble: null, messages: [...this.s.messages, ...(o.silent ? [] : [{ ...blank, key: said, role: 'user' as const, content: '🎨 ' + prompt, work: [] }]), { ...blank, key, role: 'assistant' as const, content: '', work: [{ id: 'paint', k: 'image', g: 0, st: 'run' as const, at: 0 }], streaming: true, start: this.now() }] });
+    try {
+      const r = await this.deps.api<{ src: string; usage?: Usage }>('/api/image', { body: { prompt, chat_id: this.s.id, silent: !!o.silent, size: PICTURE[o.size ?? this.choice.size ?? 'sq'], ...(o.pictures?.length ? { images: o.pictures } : {}) } });
+      if (this.closed) return;
+      if (this.art !== key) return void this.reload();
+      this.art = null;
+      this.set({ messages: this.s.messages.map(m => m.key === key ? { ...m, content: `![${prompt.slice(0, 80).replace(/[[\]\s]+/g, ' ').trim()}](${r.src})`, work: [], streaming: false } : m), phase: 'idle' });
+      if (r.usage) this.deps.onUsage?.(r.usage);
+      if (this.s.id) this.deps.onChange?.(this.s.id);
+      await this.reload();
+    } catch (e) {
+      if (this.closed || this.art !== key) return;
+      this.art = null;
+      this.set({ messages: this.s.messages.filter(m => m.key !== key && m.key !== said), phase: 'idle', trouble: troubleFrom(e) });
+    }
   }
 
   // ---------- แอปกลับมาหน้าจอ / เน็ตกลับมา ----------

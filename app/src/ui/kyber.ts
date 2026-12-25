@@ -11,7 +11,7 @@ import { prefs } from './prefs';
 import { session } from './session';
 
 export type Site = { search?: boolean; image?: boolean; announcement?: string };
-export type Folder = { id: number; name: string };
+export type Folder = { id: number; name: string; shared?: number | boolean };
 type State = { me: Me | null; site: Site; folders: Folder[]; conv: Conversation | null };
 
 /** ของที่ทั้งแอปใช้ร่วมกันหลังล็อกอิน: บัญชี รายการแชต กล่องรวม และแชตที่เปิดอยู่ · ออกจากระบบ = ทิ้งทั้งหมด */
@@ -86,7 +86,9 @@ class Kyber {
   effort(): Effort { return effortFor(this.model(), prefs.get('effort') ?? null); }
   pick(id: ModelId): void { prefs.set('model', id); this.s.conv?.use(this.choice()); }
   think(e: Effort): void { prefs.set('effort', e); this.s.conv?.use(this.choice()); }
-  choice(): Choice { const m = this.model(); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills') }; }
+  choice(): Choice { const m = this.model(); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
+  /** โหมดสร้างภาพ = เลือกโมเดลสร้างภาพ จำโมเดลเดิมไว้แล้วกลับเมื่อปิด */
+  picture(on: boolean, image?: ModelId): void { if (on && image != null) { prefs.set('before', prefs.get('model')); this.pick(image); } else if (!on) this.pick(prefs.get('before') ?? AUTO); }
 }
 export const kyber = new Kyber();
 export const useKyber = () => useSyncExternalStore(kyber.subscribe, kyber.snapshot);

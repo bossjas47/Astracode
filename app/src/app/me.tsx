@@ -39,12 +39,12 @@ export default function Me() {
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('The AI', 'AI')}</Txt>
       <Row icon="bulb" title={L('Memory', 'ความจำ')} note={me?.auto_memory === -1 ? L('Off', 'ปิดอยู่') : me?.auto_memory === 0 ? L('Asks before it remembers', 'ถามก่อนจำ') : L('Remembers by itself', 'จำเอง')} onPress={openMemory} testID="memory" />
-      <Row icon="plug" title="Connectors" onPress={() => openWeb('/chat', 'Connectors', 'connectors')} />
+      <Row icon="plug" title="Connectors" onPress={() => openWeb('/chat?open=connectors', 'Connectors')} />
       <Row icon="wrench" title={L('My tools', 'เครื่องมือของฉัน')} note={L('Tools the AI made for you', 'เครื่องมือที่ AI เขียนให้')} onPress={() => openWeb('/chat', L('My tools', 'เครื่องมือของฉัน'), 'tools')} testID="my-tools" />
-      <Row icon="sparkles" title="Skills" onPress={() => openWeb('/chat', 'Skills', 'skills')} />
+      <Row icon="sparkles" title="Skills" onPress={() => openWeb('/chat?open=skills', 'Skills')} />
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Kyber on the web, in this app', 'หน้าเว็บของ Kyber ในแอป')}</Txt>
-      {web('code', 'Code', '/code')}{web('users', 'OpenDex', '/dex')}{web('globe', L('My sites', 'เว็บของฉัน'), '/sites')}{web('star', 'Arena', '/arena')}{web('mic', L('Meeting notes', 'AI ประชุม'), '/meetings')}{web('key', 'API', '/developers')}
+      {web('code', 'Code', '/code')}{web('users', 'OpenDex', '/dex')}{web('globe', L('My sites', 'เว็บของฉัน'), '/sites')}{web('star', 'Arena', '/arena')}{web('mic', L('Meeting notes', 'AI ประชุม'), '/meetings')}{web('file', L('My files', 'ไฟล์ของฉัน'), '/chat?open=files')}{web('play', L('Create video', 'สร้างวิดีโอ'), '/chat?open=video')}{me?.plan.artifacts ? web('clock', L('Scheduled tasks', 'งานตามเวลา'), '/chat?open=sched') : null}{web('trash', L('Archive and bin', 'ที่เก็บถาวรและถังขยะ'), '/chat?open=bin')}{web('key', 'API', '/developers')}{web('terminal', L('Coding tools', 'ต่อเครื่องมือเขียนโค้ด'), '/coding')}{web('tag', L('Model prices', 'ราคาโมเดล'), '/pricing')}
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('This phone', 'เครื่องนี้')}</Txt>
       <Txt kind="small" tone="muted" style={s.sub}>{L('Language', 'ภาษา')}</Txt>{seg('lang', lang(), [['en', 'English'], ['th', 'ไทย']])}
@@ -59,7 +59,7 @@ export default function Me() {
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Account', 'บัญชี')}</Txt>
       <Row icon="smartphone" title={L('Devices signed in', 'อุปกรณ์ที่ล็อกอินอยู่')} onPress={() => openSheet(L('Devices signed in', 'อุปกรณ์ที่ล็อกอินอยู่'), () => <Devices />, { tall: true })} testID="devices" />
-      {web('user', L('Email, password and team', 'อีเมล รหัสผ่าน และทีม'), '/account')}{web('shield', L('Privacy and terms', 'ความเป็นส่วนตัวและเงื่อนไข'), '/terms')}{web('msg', L('Contact us', 'ติดต่อเรา'), '/support')}
+      {web('user', L('Email, password and team', 'อีเมล รหัสผ่าน และทีม'), '/account')}{web('shield', L('Privacy and terms', 'ความเป็นส่วนตัวและเงื่อนไข'), '/terms')}{web('msg', L('Contact us', 'ติดต่อเรา'), '/support')}{web('news', L("What's new", 'มีอะไรใหม่'), '/blog?c=1')}{web('activity', L('System status', 'สถานะระบบ'), '/status')}
       <Line style={{ marginVertical: 8 }} />
       <Row icon="logout" title={L('Log out', 'ออกจากระบบ')} testID="logout" onPress={() => void confirm({ title: L('Log out?', 'ออกจากระบบไหม'), text: L('The chats stored on this phone are removed. They stay in your account.', 'แชตที่เก็บในเครื่องนี้จะถูกล้าง แต่ยังอยู่ในบัญชี'), ok: L('Log out', 'ออกจากระบบ') }).then(y => { if (y) void session.logout(); })} />
       <Row icon="trash" danger title={L('Delete account', 'ลบบัญชี')} testID="delete-account" onPress={() => openSheet(L('Delete account', 'ลบบัญชี'), close => <Delete close={close} />)} />

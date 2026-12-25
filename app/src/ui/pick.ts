@@ -4,11 +4,13 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { L } from '@/i18n';
 import { extract } from './extract';
+import { kyber } from './kyber';
 
 /** ของที่แนบไว้ในช่องพิมพ์ · รูปเป็น data URL ที่ย่อแล้ว ไฟล์เป็นข้อความที่ถอดแล้ว */
-export type Attachment = { key: string; name: string } & ({ kind: 'picture'; uri: string; data: string } | { kind: 'file'; text: string } | { kind: 'busy' });
+export type Attachment = { key: string; name: string } & ({ kind: 'picture'; uri: string; data: string } | { kind: 'file'; text: string } | { kind: 'sound'; data: string } | { kind: 'busy' });
 export const MAX_PICTURES = 4, MAX_FILES = 5;
 const PIXELS = 1600, DATA = 1_900_000, TEXT = 400_000; // เซิร์ฟเวอร์รับ data URL ไม่เกิน 2,000,000 ตัวอักษรต่อรูป และข้อความในไฟล์รวม 1.8 MB
+const hears = () => !!kyber.model().audio;
 let n = 0;
 export const newKey = () => 'x' + ++n;
 
@@ -41,6 +43,13 @@ const PIC = /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i, RICH = /\.(pdf|docx|xlsx|x
 /** ไฟล์หนึ่งไฟล์ → ของแนบ · PDF, Word, Excel, zip ถอดด้วยโค้ดชุดเดียวกับเว็บในหน้าเว็บที่ซ่อนไว้ (extract.tsx) */
 export async function readFile(f: { uri: string; name: string; mimeType?: string | null; size?: number | null }): Promise<Attachment> {
   if (/^image\//.test(f.mimeType ?? '') || PIC.test(f.name)) return picture({ uri: f.uri, fileName: f.name });
+  if (/^audio\//.test(f.mimeType ?? '') || /\.(mp3|m4a|wav|aac|ogg|opus|flac)$/i.test(f.name)) {
+    if (!hears()) throw new Error(L('This model cannot listen to sound. Choose one that can, or use Meeting notes to turn a recording into text.', 'โมเดลนี้ฟังเสียงไม่ได้ เลือกโมเดลที่ฟังได้ หรือใช้ AI ประชุมถอดเสียงเป็นข้อความ'));
+    if ((f.size ?? 0) > 30e6) throw new Error(L(`${f.name} is larger than 30 MB.`, `${f.name} ใหญ่เกิน 30 MB`));
+    const data = await extract(f.name, f.mimeType ?? '', await new File(f.uri).base64(), true);
+    if (!data) throw new Error(L('A recording can be up to 5 minutes. Use Meeting notes for longer ones.', 'ไฟล์เสียงยาวได้ไม่เกิน 5 นาที ยาวกว่านี้ใช้ AI ประชุม'));
+    return { key: newKey(), name: f.name.replace(/[[\]\r\n]/g, '').slice(0, 120) || 'audio', kind: 'sound', data };
+  }
   if ((f.size ?? 0) > 20e6) throw new Error(L(`${f.name} is larger than 20 MB.`, `${f.name} ใหญ่เกิน 20 MB`));
   const file = new File(f.uri);
   let text: string;

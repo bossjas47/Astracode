@@ -119,6 +119,14 @@ test('แนบไฟล์และรูป: เซิร์ฟเวอร์
   await settled(c); assert.equal(s(c).messages.length, 2); const db = stored(s(c).id!)[0]!.content; assert.match(db, /\[\[file:รายการ\.txt\]\]\nแถวหนึ่ง/); assert.deepEqual(s(c).messages[0]!.files, [{ name: 'รายการ.txt', chars: 15 }]); c.close();
 });
 
+test('AI สั่งสร้างรูป: เครื่องที่ถามสั่งต่อเองครั้งเดียว ได้รูปในแชต · เครื่องที่แค่เปิดดูไม่สั่งซ้ำ · กดหยุดระหว่างรอแล้วแชตใช้ต่อได้', async () => {
+  const paints = () => w.fake.hits.filter((h: { url: string }) => /images/.test(h.url)).length, before = paints(), c = talk(line());
+  await c.send({ text: 'วาดรูปเสื้อให้หน่อย' }, pick()); const other = talk(line(), { id: s(c).id! }); await other.open();
+  await until('ได้รูป', () => s(c).phase === 'idle' && /\]\(\/api\/img\//.test(last(c).content)); await until('เก็บแล้ว', () => stored(s(c).id!).length === 3);
+  assert.equal(paints() - before, 1); assert.equal(w.fake.hits.findLast((h: { url: string }) => /images/.test(h.url)).body.size, '1536x1024'); assert.equal(s(c).messages.length, 3); assert.equal(s(c).trouble, null); other.close();
+  process.env.PAINT_MS = '400'; const p = c.paint('รูปเสื้อสีแดง บนโต๊ะไม้'); assert.equal(s(c).phase, 'answering'); await c.stop(); assert.equal(s(c).phase, 'idle'); await p; delete process.env.PAINT_MS; await until('รูปที่เลิกรอขึ้นเอง', () => s(c).messages.length === 5); c.close();
+});
+
 const appGets = !/const bgOn = [^\n]*!u\.viaApp/.test(readFileSync(WEB + 'src/ai.js', 'utf8')); // เซิร์ฟเวอร์ยังไม่ให้เครื่องมือนี้กับแอป (รอ session หลักแก้ ai.js)
 test('งานเบื้องหลัง: การ์ดในคำตอบ สถานะจากเซิร์ฟเวอร์ แล้ว AI ตอบต่อเองในแชตเดิม', { skip: !appGets && 'รอ ai.js' }, async () => {
   const c = talk(line()); await c.send({ text: 'หาชื่อร้านแบบเบื้องหลัง' }, pick()); await until('มีงาน', () => s(c).tasks.length === 1, 8000); assert.match(s(c).messages[1]!.content, /\[\[bg:\d+\|/);

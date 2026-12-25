@@ -40,7 +40,10 @@ const PLAIN = 'ได้ครับ เริ่มจากเขียนห�
 const CODE = 'ใช้ฟังก์ชันนี้ได้เลย\n\n```js\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n```\n\nถ้าราคาเป็นทศนิยม ให้เก็บเป็นสตางค์แล้วหาร 100 ตอนแสดงผล';
 const ASK = 'ขอถามก่อนหนึ่งข้อ\n\n```ask\nอยากได้เว็บแบบไหน\n- หน้าเดียว (Recommended) — เร็วและแก้ง่าย\n- หลายหน้า — มีเมนูและหน้าย่อย\n- ร้านค้า — มีตะกร้าและชำระเงิน\n```';
 
+const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 async function act(req, res, body) {
+  if (/\/images\//.test(req.url)) { await wait(+process.env.PAINT_MS || 30); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ b64_json: PICTURE }] })); }
   const users = (body.messages || []).filter(m => m.role === 'user'), last = textOf(users.at(-1)), did = (body.messages || []).slice((body.messages || []).findLastIndex(m => m.role === 'user') + 1).filter(m => m.role === 'tool').length;
   const has = n => (body.tools || []).some(x => (x.function?.name || x.name) === n);
   if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'งานจากมือถือ' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); }
@@ -55,6 +58,7 @@ async function act(req, res, body) {
   }
   if (/จำไว้|remember/i.test(last) && has('save_memory')) { if (!did) { tool(res, 'save_memory', { text: 'ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา' }); return end(res, 'tool_calls'); } await say(res, 'จำไว้แล้วครับ คำตอบต่อไปจะสั้นและมีตารางเมื่อเทียบราคา', 20); return end(res); }
   if (/เบื้องหลัง|background/i.test(last) && has('background')) { if (!did) { tool(res, 'background', { action: 'start', title: 'รวมรายชื่อร้านเสื้อ', instructions: 'รวมรายชื่อร้านรับทำเสื้อยืดในกรุงเทพสิบร้าน พร้อมราคาและเวลาส่ง แล้วสรุปเป็นตาราง' }); return end(res, 'tool_calls'); } await say(res, 'เริ่มงานรวมรายชื่อร้านให้แล้ว คุยเรื่องอื่นต่อได้เลย เสร็จแล้วจะสรุปให้ในแชตนี้', 20); return end(res); }
+  if (/วาดรูป|draw/i.test(last)) { await say(res, 'ได้ครับ กำลังวาดให้\n\n```image land\nเสื้อยืดสีน้ำเงินแขวนบนราวไม้ แสงเช้า\n```', 15); return end(res); }
   if (/ถามก่อน|ask me/i.test(last)) { await say(res, ASK, 15); return end(res); }
   if (/ยาว|long/i.test(last)) { await say(res, sample(20000), 2); return end(res); }
   if (/โค้ด|code/i.test(last)) { await think(res, '**เลือกวิธีรวมราคา**\nใช้ reduce พอ\n', 40); await say(res, CODE, 15); return end(res); }
@@ -86,6 +90,7 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     M('River Large', 3, { tools: 'on', note: 'โจทย์ยากและคณิต', cats: 'math,code', effort: 'deepseek', multiplier: 1, ctx_k: 128 }),
     M('River Flash', 4, { tools: 'on', note: 'ตอบทันที', effort: 'none', multiplier: .2, ctx_k: 128 }),
   ];
+  for (const [k, v] of Object.entries({ image_enabled: '1', image_base_url: fake.url, image_model: 'paint-1', image_key_name: 'K', image_cost: '0' })) db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, v);
   addPlan(t.DB, { name: 'Free', price: 0 });
   const plan = addPlan(t.DB, { name: 'Pro', price: 399, limit_4h: 1000, limit_week: 4000, models, sort: 3 });
   const user = await t.user({ email: 'test@kyber.test', balance: 120 });

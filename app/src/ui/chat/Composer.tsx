@@ -3,11 +3,11 @@ import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-
 import type { Conversation, Queued } from '@/core/chat';
 import { L, useLang } from '@/i18n';
 import { LAB } from '@/lab/flag';
-import { Dots, Glass, IconButton, Press, Txt } from '../bits';
+import { Button, Dots, Glass, IconButton, Press, Txt } from '../bits';
 import { ember } from '../dots';
 import { Icon } from '../Icon';
 import { kyber } from '../kyber';
-import { toast } from '../overlay';
+import { openSheet, toast } from '../overlay';
 import { MAX_FILES, MAX_PICTURES, newKey, type Attachment } from '../pick';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
@@ -19,7 +19,8 @@ type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () =>
 
 export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>([]), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new');
-  useLang();
+  useLang(); usePref('model');
+  const painting = kyber.model().provider === 'image';
   const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
   // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่
   const loaded = useRef(''), shown = useRef(false);
@@ -33,7 +34,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
       const got = await work();
       setAtt(a => {
         const rest = a.filter(x => x.key !== key), out = [...rest];
-        for (const g of got) { if (out.filter(x => x.kind === g.kind).length >= (g.kind === 'picture' ? MAX_PICTURES : MAX_FILES)) { toast(g.kind === 'picture' ? L(`Up to ${MAX_PICTURES} pictures per message.`, `แนบรูปได้ ${MAX_PICTURES} รูปต่อข้อความ`) : L(`Up to ${MAX_FILES} files per message.`, `แนบไฟล์ได้ ${MAX_FILES} ไฟล์ต่อข้อความ`)); break; } out.push(g); }
+        for (const g of got) { if (out.filter(x => x.kind === g.kind).length >= (g.kind === 'picture' ? MAX_PICTURES : g.kind === 'sound' ? 1 : MAX_FILES)) { toast(g.kind === 'picture' ? L(`Up to ${MAX_PICTURES} pictures per message.`, `แนบรูปได้ ${MAX_PICTURES} รูปต่อข้อความ`) : L(`Up to ${MAX_FILES} files per message.`, `แนบไฟล์ได้ ${MAX_FILES} ไฟล์ต่อข้อความ`)); break; } out.push(g); }
         return out;
       });
     } catch (e) { setAtt(a => a.filter(x => x.key !== key)); toast(e instanceof Error ? e.message : String(e), true); }
@@ -45,7 +46,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     if (loading) return toast(L('Wait until the file has been read.', 'รออ่านไฟล์ให้เสร็จก่อน'));
     if (!can) return;
     voice.stop();
-    const was = text, had = att, d = { text: text.trim(), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []) };
+    const was = text, had = att, d = { text: text.trim(), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []), audio: att.flatMap(a => a.kind === 'sound' ? [{ name: a.name, data: a.data }] : []).slice(-1) };
     if (d.text.length > 20000) return toast(L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์'), true);
     setText(''); setAtt([]);
     void kyber.cache?.put(draft, null).catch(() => {});
@@ -65,13 +66,14 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
         <Glass radius={29}>
           {att.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.atts}>{att.map(a => (
             <View key={a.key} style={[s.att, { backgroundColor: c.fill }, a.kind === 'picture' && { paddingHorizontal: 0, width: 64 }]}>
-              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} testID="attached-picture" style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name="filetext" size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
+              {a.kind === 'picture' ? <Image source={{ uri: a.uri }} accessibilityLabel={a.name} testID="attached-picture" style={s.pic} /> : a.kind === 'busy' ? <Busy /> : <><Icon name={a.kind === 'sound' ? 'mic' : 'filetext'} size={18} /><Txt kind="small" numberOfLines={1} style={{ maxWidth: 130 }}>{a.name}</Txt></>}
               {a.kind !== 'busy' && <Press label={L(`Remove ${a.name}`, `เอา ${a.name} ออก`)} hitSlop={10} onPress={() => setAtt(x => x.filter(y => y.key !== a.key))} style={[s.drop, { backgroundColor: c.ink }]}><Icon name="x" size={12} color={c.onInk} width={2.6} /></Press>}
             </View>
           ))}</ScrollView>}
           <View style={s.bar}>
             <IconButton name="plus" size={22} label={L('Attach files and tools', 'แนบไฟล์และเครื่องมือ')} onPress={onPlus} testID="plus" style={{ marginLeft: 4 }} />
-            {search && <Press label={L('Web search is on. Tap to turn it off', 'เปิดค้นเว็บอยู่ แตะเพื่อปิด')} onPress={() => toggleSearch()} style={[s.flag, { backgroundColor: c.wash }]}><Icon name="globe" size={17} color={c.accentText} /></Press>}
+            {painting && <Press label={L('Creating pictures. Size, or turn it off', 'โหมดสร้างภาพ เลือกขนาดหรือปิด')} onPress={() => openPainting()} testID="painting" style={[s.flag, { backgroundColor: c.wash }]}><Icon name="brush" size={17} color={c.accentText} /></Press>}
+            {search && !painting && <Press label={L('Web search is on. Tap to turn it off', 'เปิดค้นเว็บอยู่ แตะเพื่อปิด')} onPress={() => toggleSearch()} style={[s.flag, { backgroundColor: c.wash }]}><Icon name="globe" size={17} color={c.accentText} /></Press>}
             <TextInput ref={input} testID="composer" value={text} onChangeText={setText} multiline {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
               placeholder={busy ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก…' : 'พิมพ์คำถาม'} placeholderTextColor={c.muted} accessibilityLabel={L('Message', 'ข้อความ')} style={[s.input, { color: c.ink }]} />
             {!can || voice.on ? <IconButton name="mic" size={20} color={voice.on ? c.accent : undefined} label={voice.on ? L('Stop voice typing', 'หยุดพิมพ์ด้วยเสียง') : L('Type with your voice', 'พิมพ์ด้วยเสียง')} state={{ selected: voice.on }} onPress={() => voice.toggle(text)} testID="mic" /> : null}
@@ -83,6 +85,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     </View>
   );
 }
+const openPainting = () => { const { Sizes } = require('./Plus') as typeof import('./Plus'); openSheet(L('Create image', 'สร้างภาพ'), close => <View style={{ gap: 14 }}><Sizes /><Button title={L('Back to chatting', 'กลับไปแชต')} onPress={() => { kyber.picture(false); close(); }} testID="painting-off" /></View>); };
 export function toggleSearch() { const { prefs } = require('../prefs') as typeof import('../prefs'); prefs.set('search', !prefs.get('search')); }
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 58, paddingRight: 7, paddingVertical: 7 }, input: { flex: 1, minHeight: 44, maxHeight: 168, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 8, fontFamily: 'KyberSans-Regular', fontSize: 16.5, lineHeight: 25 },

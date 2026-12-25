@@ -6,7 +6,7 @@ export type Model = {
 };
 export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
 export type Me = {
-  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; expires: number | null };
+  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null };
   usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
   subs?: ({ id: number; name: string; primary?: boolean; expires: number } & Usage)[] | null;
 };

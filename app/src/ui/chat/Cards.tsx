@@ -13,6 +13,7 @@ import { session } from '../session';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
 import { Busy } from './Busy';
+import { openPicture } from './Picture';
 import { ToolCard } from './Tool';
 
 
@@ -178,7 +179,7 @@ function Memory({ m, n }: { m: Message; n: MemNote }) {
 
 /** รูปที่ผู้ใช้แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้) */
 export function Pictures({ list }: { list: string[] }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginBottom: 6 }}>{list.map((u, i) => <Image key={i} source={imageSource(u, session.token)} accessibilityLabel={L('Attached picture', 'รูปที่แนบ')} style={{ width: list.length === 1 ? 200 : 112, height: list.length === 1 ? 200 : 112, borderRadius: 16 }} />)}</View>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginBottom: 6 }}>{list.map((u, i) => <Press key={i} label={L('Attached picture. Open', 'รูปที่แนบ เปิดดู')} onPress={() => openPicture(u)} style={{ borderRadius: 16 }}><Image source={imageSource(u, session.token)} style={{ width: list.length === 1 ? 200 : 112, height: list.length === 1 ? 200 : 112, borderRadius: 16 }} /></Press>)}</View>;
 }
 
 const s = StyleSheet.create({

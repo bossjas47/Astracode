@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Conversation } from '@/core/chat';
+import type { PictureSize } from '@/core/marks';
 import { imageModel } from '@/core/models';
 import { L, time, useLang } from '@/i18n';
-import { Button, Line, Row, Txt } from '../bits';
+import { Button, Line, Press, Row, Txt } from '../bits';
 import type { IconName } from '../Icon';
 import { kyber } from '../kyber';
 import { openSheet, Pop, show, toast } from '../overlay';
 import { camera, chooseFiles, MAX_PICTURES, photos, readFile } from '../pick';
 import { prefs } from '../prefs';
 import { useTheme } from '../theme';
+import { usePref } from '../usePref';
 import { openWeb } from '../web';
 import type { ComposerRef } from './Composer';
+import { openExport } from './Export';
 
 /** เมนู + : รูป กล้อง ไฟล์ แล้วเครื่องมือ · รายการเดียวกับเว็บ */
 export const openPlus = (box: ComposerRef, dock: number) => { show((close, closing) => <Plus box={box} dock={dock} close={close} closing={closing} />); };
@@ -28,9 +32,10 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           <Line style={s.line} />
           {row('expand', L('Upscale image', 'ขยายภาพให้คม'), () => openWeb('/chat', L('Upscale image', 'ขยายภาพให้คม'), 'upscale'))}
           {row('book', 'Prompt library', () => openPrompts(t => box.put(t, true)))}
-          {row('sparkles', 'Skills', () => openWeb('/chat', 'Skills', 'skills'))}
+          {row('sparkles', 'Skills', () => openWeb('/chat?open=skills', 'Skills'))}
           {row('mic', L('Meeting notes', 'AI ประชุม'), () => openWeb('/meetings', L('Meeting notes', 'AI ประชุม')))}
-          {id ? row('download', L('Export chat', 'ส่งออกแชต'), () => openWeb('/chat?id=' + id, L('Export chat', 'ส่งออกแชต'), 'export')) : null}
+          {me?.plan.artifacts ? row('clock', L('Scheduled tasks', 'งานตามเวลา'), () => openWeb('/chat?open=sched', L('Scheduled tasks', 'งานตามเวลา'))) : null}
+          {id ? row('download', L('Export chat', 'ส่งออกแชต'), () => openExport(conv!), { testID: 'plus-export' }) : null}
         </> : <>
           {row('camera', L('Camera', 'กล้อง'), pictures(() => void box.attach(camera)), { testID: 'plus-camera' })}
           {row('image', L('Photos', 'รูปภาพ'), pictures(() => void box.attach(() => photos(MAX_PICTURES))), { testID: 'plus-photos' })}
@@ -38,13 +43,26 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           <Line style={s.line} />
           {site.search ? row('globe', L('Web search', 'ค้นเว็บ'), () => prefs.set('search', !prefs.get('search')), { on: !!prefs.get('search'), testID: 'plus-search' }) : null}
           {site.search ? row('deep', 'Deep research', () => openResearch(box.text()), { testID: 'plus-research' }) : null}
-          {me && (imageModel(me) || site.image) ? row('brush', L('Create image', 'สร้างภาพ'), () => { const m = imageModel(me); if (m) { kyber.pick(m.id); toast(L('Describe the picture and send.', 'พิมพ์สิ่งที่อยากได้แล้วกดส่ง')); box.focus(); } else openWeb('/chat', L('Create image', 'สร้างภาพ')); }) : null}
+          {me && (imageModel(me) || site.image) ? row('brush', L('Create image', 'สร้างภาพ'), () => { const m = imageModel(me); if (m) { kyber.picture(true, m.id); toast(L('Describe the picture and send.', 'พิมพ์สิ่งที่อยากได้แล้วกดส่ง')); box.focus(); } else openPaint(conv, box.text()); }) : null}
           {row('plug', 'Connectors', openConnectors, { testID: 'plus-connectors' })}
           <Row icon="more" title={L('More', 'เพิ่มเติม')} onPress={() => set(true)} testID="plus-more" right={null} />
         </>}
       </View>
     </Pop>
   );
+}
+
+/** ไม่มีโมเดลสร้างภาพในแพลน: ใช้ตัวสร้างรูปของระบบ (คิดลิมิตตามปกติ) */
+const openPaint = (conv: Conversation | null, text: string) => { openSheet(L('Create image', 'สร้างภาพ'), close => <Paint text={text} go={t => { close(); void conv?.paint(t, { size: prefs.get('size') }); }} />); };
+function Paint({ text, go }: { text: string; go: (t: string) => void }) {
+  const { c } = useTheme(), [t, set] = useState(text);
+  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={2000} placeholder={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} placeholderTextColor={c.muted} accessibilityLabel={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} testID="paint-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Sizes /><Button main title={L('Create', 'สร้าง')} disabled={!t.trim()} onPress={() => go(t.trim())} testID="paint-go" /></View>;
+}
+const SIZE: Record<PictureSize, () => string> = { sq: () => L('Square', 'จัตุรัส'), land: () => L('Wide', 'แนวนอน'), port: () => L('Tall', 'แนวตั้ง') };
+/** สัดส่วนรูป */
+export function Sizes() {
+  const { c } = useTheme(), now = usePref('size') ?? 'sq';
+  return <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">{(Object.keys(SIZE) as PictureSize[]).map(k => <Press key={k} label={SIZE[k]()} accessibilityRole="radio" state={{ checked: now === k }} testID={'size-' + k} onPress={() => { prefs.set('size', k); kyber.snapshot().conv?.use(kyber.choice()); }} style={[s.size, { backgroundColor: now === k ? c.pill : c.fill, borderColor: now === k ? c.accent : 'transparent' }]}><View style={{ width: k === 'port' ? 14 : k === 'land' ? 24 : 18, height: k === 'port' ? 22 : k === 'land' ? 15 : 18, borderRadius: 3, borderWidth: 1.6, borderColor: c.ink }} /><Txt kind="small" maxFontSizeMultiplier={1.3}>{SIZE[k]()}</Txt></Press>)}</View>;
 }
 
 type Skill = { id: number; user_id: number; name: string; content: string; as_text: number };
@@ -67,7 +85,7 @@ function Connectors({ close }: { close: () => void }) {
   return (
     <View style={{ gap: 6 }}>
       {!list ? <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt> : list.length ? list.map(x => <View key={x.id} style={s.conn}><View style={{ flex: 1 }}><Txt kind="label">{x.name}</Txt>{x.status === 'error' ? <Txt kind="small" tone="red">{L('Needs to be connected again', 'ต้องเชื่อมต่อใหม่')}</Txt> : null}</View><Switch value={!off.includes(x.id)} onValueChange={() => flip(x.id)} accessibilityLabel={x.name} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#fff'} /></View>) : <Txt tone="body">{L('No apps are connected. Connect Google, Notion, GitHub and others, and the AI can use them in every chat.', 'ยังไม่ได้เชื่อมต่อบริการไหน เชื่อม Google, Notion, GitHub ฯลฯ แล้ว AI ใช้ได้ทุกแชต')}</Txt>}
-      <Button title={list?.length ? L('Manage connectors', 'จัดการ Connectors') : L('Choose connectors', 'เลือก Connectors')} icon="plug" style={{ marginTop: 10 }} onPress={() => { close(); openWeb('/chat', 'Connectors', 'connectors'); }} />
+      <Button title={list?.length ? L('Manage connectors', 'จัดการ Connectors') : L('Choose connectors', 'เลือก Connectors')} icon="plug" style={{ marginTop: 10 }} onPress={() => { close(); openWeb('/chat?open=connectors', 'Connectors'); }} />
     </View>
   );
 }
@@ -110,4 +128,4 @@ function Research({ text, close }: { text: string; close: () => void }) {
     </View>
   );
 }
-const s = StyleSheet.create({ line: { marginVertical: 6, marginHorizontal: 12 }, conn: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 4 }, area: { minHeight: 120, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' }, job: { borderRadius: 18, padding: 16, gap: 8 } });
+const s = StyleSheet.create({ line: { marginVertical: 6, marginHorizontal: 12 }, conn: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 4 }, area: { minHeight: 120, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' }, job: { borderRadius: 18, padding: 16, gap: 8 }, size: { flex: 1, minHeight: 64, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 6 } });

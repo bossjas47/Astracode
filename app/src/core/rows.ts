@@ -1,13 +1,13 @@
 // ข้อความ → แถวของรายการ: คำตอบยาวหนึ่งข้อความเป็นหลายแถว รายการจึงวาดเฉพาะที่เห็น และช่วงที่ปิดแล้วไม่ถูกวาดใหม่ระหว่างที่คำตอบไหล
 import type { Message } from './chat.ts';
-import { autoSaid, cardsOf, hideMarks, memNotesOf, parseAsk, parseFollow, parseImage, saidOf, sourcesOf, splitSummary, taskResults, type Ask, type Card, type MemNote, type Said, type SourceRow, type TaskResult } from './marks.ts';
+import { autoSaid, cardsOf, hideMarks, memNotesOf, paintable, parseAsk, parseFollow, parseImage, saidOf, sourcesOf, splitSummary, taskResults, type Ask, type Card, type MemNote, type PictureSize, type Said, type SourceRow, type TaskResult } from './marks.ts';
 import { Blocks, splitBlocks } from './segments.ts';
 import { partsOf, stepsFromThinking, type Step } from './steps.ts';
 
 export type ListRow = { key: string; m: Message } & (
   | { type: 'said'; said: Said } | { type: 'auto'; kind: 'allowed' | 'python' | 'computer'; text: string } | { type: 'results'; tasks: TaskResult[] }
   | { type: 'steps'; steps: Step[]; live: boolean } | { type: 'text'; text: string; live: boolean } | { type: 'more'; open: boolean } | { type: 'blank' }
-  | { type: 'ask'; asks: Ask[]; active: boolean } | { type: 'cards'; cards: Card[] } | { type: 'image'; prompt: string } | { type: 'sources'; sources: SourceRow[] } | { type: 'memory'; notes: MemNote[] } | { type: 'todos' } | { type: 'notes' } | { type: 'follow'; follows: string[] } | { type: 'acts'; last: boolean }
+  | { type: 'ask'; asks: Ask[]; active: boolean } | { type: 'cards'; cards: Card[] } | { type: 'image'; prompt: string; size?: PictureSize } | { type: 'tryit'; langs: string[] } | { type: 'sources'; sources: SourceRow[] } | { type: 'memory'; notes: MemNote[] } | { type: 'todos' } | { type: 'notes' } | { type: 'follow'; follows: string[] } | { type: 'acts'; last: boolean }
 );
 
 /** ข้อความช่วงท้ายที่ยังไหล: ส่งเฉพาะส่วนที่เพิ่มให้ตัวตัดช่วง ไม่ตัดใหม่ทั้งก้อนทุกครั้ง */
@@ -42,11 +42,13 @@ function answer(m: Message, last: boolean, busy: boolean, open: boolean): ListRo
   });
   if (!live && !text.trim() && !asks.length && !img.prompt && !cardsOf(m.content).length) add({ type: 'blank' });
   if (asks.length) add({ type: 'ask', asks, active: last && !live });
-  if (img.prompt) add({ type: 'image', prompt: img.prompt });
+  if (last && !live && !busy && paintable(img.prompt)) add({ type: 'image', prompt: img.prompt, size: img.size }); // ยังไม่มีรูปตามมา (แอปปิดไปก่อน หรือสร้างไม่สำเร็จ): ให้กดสร้างเอง
   const cards = cardsOf(m.content), memory = memNotesOf(m.content);
   if (cards.length) add({ type: 'cards', cards });
   if (memory.length) add({ type: 'memory', notes: memory });
   if (!live) {
+    const langs = [...new Set([...text.matchAll(/^```(html|svg|mermaid|python|py|jsx|csv)\b/gim)].map(x => x[1]!.toLowerCase().replace(/^py$/, 'python')))];
+    if (langs.length) add({ type: 'tryit', langs }); // เปิดดูหรือรันในหน้าเว็บของแชตนี้ ซึ่งมีกรอบปิดของมันเอง
     const sources = sourcesOf(m.content, m.sources);
     if (sources.length) add({ type: 'sources', sources });
     if (m.notes?.length || m.stopped) add({ type: 'notes' });

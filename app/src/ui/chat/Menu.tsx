@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE } from '@/core/api';
 import { grouped, type ChatRow, type Group } from '@/core/chats';
 import { baht, L, useLang } from '@/i18n';
-import { Glass, IconButton, Line, Press, Row, Txt } from '../bits';
+import { Button, Glass, IconButton, Line, Press, Row, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
 import { kyber, useChats, useInbox, useKyber } from '../kyber';
 import { confirm, openSheet, show, toast } from '../overlay';
@@ -50,7 +50,7 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
         {nav('users', 'Dex', () => openWeb('/dex', 'OpenDex'), { testID: 'nav-dex' })}
         <Line style={{ marginVertical: 8 }} />
         {nav('newchat', L('New chat', 'แชตใหม่'), () => kyber.open(null), { testID: 'new-chat' })}
-        <View style={s.three}>{([['folder', 'Workspace', () => openSpaces()], ['layers', 'Artifacts', () => openWeb("/chat", "Artifacts", "artifacts")], ['bookmark', L('Saved', 'ที่บันทึก'), () => openSaved()]] as [IconName, string, () => void][]).map(([i, t, f]) => <Press key={t} label={t} onPress={() => go(f)} style={s.tile}><Icon name={i} size={20} /><Txt kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1}>{t}</Txt></Press>)}</View>
+        <View style={s.three}>{([['folder', 'Workspace', () => openSpaces()], ['layers', 'Artifacts', () => openWeb('/chat?open=arts', 'Artifacts')], ['bookmark', L('Saved', 'ที่บันทึก'), () => openSaved()]] as [IconName, string, () => void][]).map(([i, t, f]) => <Press key={t} label={t} onPress={() => go(f)} style={s.tile}><Icon name={i} size={20} /><Txt kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1}>{t}</Txt></Press>)}</View>
       </>}
       {list.offline && <Txt kind="small" tone="muted" style={{ padding: 10 }}>{L('Offline. Chats you opened before can still be read.', 'ไม่มีเน็ต แชตที่เคยเปิดยังอ่านได้')}</Txt>}
     </View>
@@ -88,9 +88,25 @@ export function chatSheet(h: ChatRow): void {
     <Row icon="pen" title={L('Rename', 'เปลี่ยนชื่อ')} onPress={go(() => openSheet(L('Rename', 'เปลี่ยนชื่อ'), c2 => <Rename h={h} close={c2} />))} testID="chat-rename" />
     <Row icon="folder" title={L('Move to a workspace', 'ย้ายไป Workspace')} onPress={go(() => openSpaces(h))} />
     <Row icon="share" title={L('Share a link', 'แชร์ลิงก์')} onPress={go(() => shareChat(h.id))} />
+    <Row icon="settings" title={L('More for this chat', 'เรื่องอื่นของแชตนี้')} note={L('Its own instructions, long chats, sharing', 'คำสั่งเฉพาะแชต ย่อแชตยาว การแชร์')} testID="chat-extra" onPress={go(() => openSheet(h.title || L('New chat', 'แชตใหม่'), c2 => <Extra h={h} close={c2} />))} />
     <Row icon="archive" title={L('Archive', 'เก็บถาวร')} onPress={go(() => { leave(h.id); kyber.list?.archive(h.id).catch(bad); })} />
     <Row icon="trash" danger title={L('Delete', 'ลบ')} note={L('Stays in the bin for 30 days', 'อยู่ในถังขยะ 30 วัน')} testID="chat-delete" onPress={go(() => { leave(h.id); kyber.list?.remove(h.id).then(() => toast(L('Moved to the bin', 'ย้ายไปถังขยะแล้ว')), bad); })} />
   </View>; });
+}
+type Full = { id: number; instructions: string | null; share_token: string | null; team_shared: number };
+/** คำสั่งเฉพาะแชต ย่อข้อความเก่า ปิดลิงก์แชร์ และให้ทีมอ่าน */
+function Extra({ h, close }: { h: ChatRow; close: () => void }) {
+  const { c } = useTheme(), [now, setNow] = useState<Full | null>(null), [t, set] = useState(''), shared = kyber.snapshot().folders.find(f => f.id === h.folder_id)?.shared, put = (body: object, done: string) => { close(); kyber.api('/api/chats/' + h.id, { method: 'PUT', body }).then(() => toast(done), bad); };
+  useEffect(() => { kyber.api<Full[]>('/api/chats').then(l => { const x = l.find(x => x.id === h.id); if (x) { setNow(x); set(x.instructions ?? ''); } else setNow({ id: h.id, instructions: null, share_token: null, team_shared: 0 }); }, e => { bad(e); close(); }); }, []);
+  if (!now) return <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt>;
+  return <View style={{ gap: 12 }}>
+    <Txt kind="small" tone="muted">{L('The AI follows these instructions in this chat only.', 'AI ทำตามคำสั่งนี้เฉพาะในแชตนี้')}</Txt>
+    <TextInput value={t} onChangeText={set} multiline maxLength={2000} placeholder={L('e.g. Answer in short points', 'เช่น ตอบสั้น ๆ เป็นข้อ ๆ')} placeholderTextColor={c.muted} accessibilityLabel={L('Instructions for this chat', 'คำสั่งเฉพาะแชตนี้')} testID="chat-rules" style={[s.search, { color: c.ink, backgroundColor: c.fill, minHeight: 110, borderRadius: 18, paddingVertical: 12, textAlignVertical: 'top', flex: 0 }]} />
+    <Button main title={L('Save', 'บันทึก')} disabled={t === (now.instructions ?? '')} onPress={() => put({ instructions: t }, L('Saved', 'บันทึกแล้ว'))} testID="chat-rules-save" />
+    <Row icon="layers" title={L('Sum up older messages', 'ย่อข้อความเก่า')} note={L('The AI reads a summary instead of the whole chat. Nothing is deleted.', 'AI อ่านสรุปแทนทั้งแชต ข้อความเดิมยังอยู่')} onPress={() => { close(); kyber.api<{ ok: boolean }>(`/api/chats/${h.id}/compact`, { method: 'POST' }).then(r => toast(r.ok ? L('Older messages are summed up.', 'ย่อแชตแล้ว') : L('This chat is still short enough.', 'แชตนี้ยังสั้นอยู่ ไม่ต้องย่อ')), bad); }} />
+    {now.share_token ? <Row icon="x" title={L('Turn off the shared link', 'ปิดลิงก์แชร์')} onPress={() => { close(); kyber.api(`/api/chats/${h.id}/share`, { method: 'DELETE' }).then(() => toast(L('The link no longer works.', 'ลิงก์ใช้ไม่ได้แล้ว')), bad); }} /> : null}
+    {shared ? <Row icon="users" title={now.team_shared ? L('Hide from the team', 'ไม่ให้ทีมเห็น') : L('Let the team read it', 'ให้ทีมอ่านได้')} onPress={() => put({ team_shared: now.team_shared ? 0 : 1 }, L('Saved', 'บันทึกแล้ว'))} /> : null}
+  </View>;
 }
 const leave = (id: number) => { if (kyber.snapshot().conv?.snapshot().id === id) kyber.open(null); };
 function Rename({ h, close }: { h: ChatRow; close: () => void }) {
@@ -99,7 +115,7 @@ function Rename({ h, close }: { h: ChatRow; close: () => void }) {
 }
 /** ลิงก์แชร์: บอกก่อนว่าใครเห็นอะไร แล้วเปิดแผ่นแชร์ของเครื่อง */
 export async function shareChat(id: number): Promise<void> {
-  if (!await confirm({ title: L('Share this chat?', 'แชร์แชตนี้ไหม'), text: L('Anyone with the link can read the whole chat, including what you add later. You can turn the link off on the website.', 'ทุกคนที่มีลิงก์อ่านได้ทั้งแชต รวมที่คุยเพิ่มทีหลัง ปิดลิงก์ได้บนเว็บ'), ok: L('Create the link', 'สร้างลิงก์') })) return;
+  if (!await confirm({ title: L('Share this chat?', 'แชร์แชตนี้ไหม'), text: L('Anyone with the link can read the whole chat, including what you add later. You can turn the link off in the options of the chat.', 'ทุกคนที่มีลิงก์อ่านได้ทั้งแชต รวมที่คุยเพิ่มทีหลัง ปิดลิงก์ได้ในตัวเลือกของแชต'), ok: L('Create the link', 'สร้างลิงก์') })) return;
   try { const { share_token } = await kyber.api<{ share_token: string }>(`/api/chats/${id}/share`, { method: 'POST' }); await Share.share({ message: `${BASE}/share?t=${share_token}` }); } catch (e) { bad(e); }
 }
 /** Workspace: เลือกที่เก็บของแชต หรือเริ่มแชตใหม่ในนั้น · คำสั่งและเอกสารแก้บนเว็บ */
@@ -108,7 +124,7 @@ export function openSpaces(move?: ChatRow): void {
     <Row icon="x" title={L('No workspace', 'ไม่ใช้ Workspace')} on={move ? !move.folder_id : undefined} onPress={() => pick(null)} />
     {folders.map(f => <Row key={f.id} icon="folder" title={f.name} on={move ? move.folder_id === f.id : undefined} onPress={() => pick(f.id)} />)}
     {!folders.length && <Txt kind="small" tone="muted" style={{ padding: 10 }}>{L('A workspace keeps chats, instructions and documents of one topic together. Create the first one on the website.', 'Workspace เก็บแชต คำสั่ง และเอกสารของเรื่องเดียวกันไว้ด้วยกัน สร้างอันแรกได้บนเว็บ')}</Txt>}
-    <Row icon="settings" title={L('Manage workspaces', 'จัดการ Workspace')} onPress={() => { close(); openWeb("/chat", "Workspace", "spaces"); }} />
+    <Row icon="settings" title={L('Manage workspaces', 'จัดการ Workspace')} onPress={() => { close(); openWeb('/chat?open=spaces', 'Workspace'); }} />
   </View>; });
 }
 type Star = { id: number; chat_id: number; title: string; content: string };

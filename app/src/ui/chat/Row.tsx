@@ -40,7 +40,8 @@ export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { ro
     case 'more': return <Press onPress={() => act.onMore(m.key)} label={r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')} style={s.more}><Txt kind="label" tone="accent">{r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')}</Txt><Icon name="down" size={16} color={c.accentText} /></Press>;
     case 'blank': return <Txt tone="muted" style={{ marginVertical: 6 }}>{m.stopped ? L('Stopped before the first word.', 'หยุดก่อนได้คำแรก') : L('The model sent no text. Rephrase the question or choose another model.', 'โมเดลไม่ได้ส่งข้อความกลับมา ลองเปลี่ยนคำถามหรือเปลี่ยนโมเดล')}</Txt>;
     case 'ask': return <Asks asks={r.asks} active={r.active} onType={act.onType} />;
-    case 'image': return <View style={[s.note, { backgroundColor: c.fill }]}><Icon name="image" size={17} color={c.muted} /><Txt kind="small" tone="body" style={{ flex: 1 }}>{L('Picture asked for: ', 'สั่งสร้างรูป: ') + r.prompt.slice(0, 200)}</Txt></View>;
+    case 'image': return <View style={[s.note, { backgroundColor: c.fill, flexWrap: 'wrap' }]}><Icon name="image" size={17} color={c.muted} /><Txt kind="small" tone="body" style={{ flex: 1 }}>{L('Picture asked for: ', 'สั่งสร้างรูป: ') + r.prompt.slice(0, 200)}</Txt><Button title={L('Create it', 'สร้างรูปนี้')} icon="brush" onPress={() => void conv.paint(r.prompt, { silent: true, size: r.size })} testID="paint-now" /></View>;
+    case 'tryit': return <View style={{ alignItems: 'flex-start', marginVertical: 4 }}><Button icon="play" title={r.langs.includes('python') ? L('Run or preview', 'รันหรือดูตัวอย่าง') : L('Preview', 'ดูตัวอย่าง')} onPress={() => openWeb('/chat?id=' + (conv.snapshot().id ?? ''), conv.snapshot().title || 'Kyber')} testID="try-it" /></View>;
     case 'cards': return <Cards m={m} cards={r.cards} />;
     case 'sources': return <Sources sources={r.sources} />;
     case 'memory': return <Memories m={m} notes={r.notes} />;
@@ -74,10 +75,17 @@ function more(m: Message, conv: Conversation): void {
     <Row icon="share" title={L('Share the text', 'แชร์ข้อความ')} onPress={go(() => void Share.share({ message: text }))} testID="more-share" />
     <Row icon="volume" title={talking ? L('Stop reading', 'หยุดอ่าน') : L('Read aloud', 'อ่านออกเสียง')} onPress={go(() => speak(text))} />
     {m.id != null && <Row icon="bookmark" title={m.starred ? L('Remove from saved', 'เอาออกจากที่บันทึก') : L('Save', 'บันทึกไว้')} onPress={go(() => conv.star(m).then(() => toast(m.starred ? L('Removed', 'เอาออกแล้ว') : L('Saved', 'บันทึกแล้ว')), bad))} testID="more-save" />}
+    {m.id != null && <Row icon="branch" title={L('Continue in a new chat from here', 'แตกแชตใหม่จากตรงนี้')} note={L('This chat stays as it is', 'แชตเดิมไม่เปลี่ยน')} testID="more-branch" onPress={go(() => kyber.api<{ id: number }>(`/api/chats/${conv.snapshot().id}/branch`, { body: { message_id: m.id } }).then(b => { void kyber.list?.refresh(); kyber.open(b.id); toast(L('This is the new chat.', 'นี่คือแชตใหม่')); }, bad))} />}
+    {m.id != null && <Row icon="bulb" title={L('Remember this', 'ให้ AI จำเรื่องนี้')} testID="more-remember" onPress={go(() => openSheet(L('Remember this', 'ให้ AI จำเรื่องนี้'), c2 => <Remember text={text} close={c2} />))} />}
     {text.length > 200 && <Row icon="filetext" title={L('Open as a document', 'เปิดเป็นเอกสาร')} note={L('Edit it, then save as Word or PDF', 'แก้แล้วบันทึกเป็น Word หรือ PDF')} onPress={go(() => openWeb('/chat?id=' + (conv.snapshot().id ?? ''), 'Canvas'))} />}
     {m.id != null && <Row icon="flag" title={L('Report this answer', 'รายงานคำตอบนี้')} note={L('Harmful, illegal or wrong', 'ไม่เหมาะสม ผิดกฎหมาย หรือข้อมูลผิด')} onPress={go(() => openSheet(L('Report this answer', 'รายงานคำตอบนี้'), c2 => <Report send={t => { c2(); conv.report(m, t).then(() => toast(L('Reported. Thank you.', 'ส่งรายงานแล้ว ขอบคุณครับ')), bad); }} />))} testID="more-report" />}
     {m.tokens && <Txt kind="tiny" tone="muted" style={{ padding: 10 }}>{L(`${m.tokens.in.toLocaleString()} tokens read, ${m.tokens.out.toLocaleString()} written`, `อ่าน ${m.tokens.in.toLocaleString()} token เขียน ${m.tokens.out.toLocaleString()} token`)}</Txt>}
   </View>; });
+}
+/** บันทึกความจำจากคำตอบ: แก้ให้เหลือเรื่องที่อยากให้จำก่อนบันทึก */
+function Remember({ text, close }: { text: string; close: () => void }) {
+  const { c } = useTheme(), [t, set] = useState(text.replace(/\s+/g, ' ').slice(0, 300));
+  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={300} accessibilityLabel={L('What to remember', 'เรื่องที่ให้จำ')} testID="remember-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Txt kind="small" tone="muted">{L('Used in every chat. You can change or delete it under Memory.', 'ใช้ในทุกแชต แก้หรือลบได้ที่หน้าความจำ')}</Txt><Button main title={L('Remember', 'จำไว้')} disabled={!t.trim()} testID="remember-go" onPress={() => { close(); kyber.api('/api/memories', { body: { text: t.trim() } }).then(() => toast(L('Remembered', 'จำแล้ว')), bad); }} /></View>;
 }
 function Report({ send }: { send: (t: string) => void }) {
   const { c } = useTheme(), [t, set] = useState('');
