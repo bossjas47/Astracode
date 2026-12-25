@@ -190,7 +190,7 @@ if ($P.kind -eq 'toml') {
   foreach ($s in @($P.set)) {
     $o = $j; $keys = @($s.p); $n = $keys.Count - 1
     for ($i = 0; $i -lt $n; $i++) { $k = $keys[$i]; if (-not ($o.$k -is $obj)) { $o | Add-Member -NotePropertyName $k -NotePropertyValue (New-Object psobject) -Force }; $o = $o.$k }
-    $o | Add-Member -NotePropertyName $keys[$n] -NotePropertyValue $s.v -Force
+    if ($o.PSObject.Properties[$keys[$n]]) { $o.($keys[$n]) = $s.v } else { $o | Add-Member -NotePropertyName $keys[$n] -NotePropertyValue $s.v }
   }
   $text = (ConvertTo-Json $j -Depth 50) + "\`n"
 }
