@@ -38,7 +38,7 @@ export async function world({ via = 'reverse', control = '', plain = false } = {
   const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...(plain ? { PLAIN: '1' } : {}) } });
   await new Promise((ok, no) => { server.stdout.on('data', d => /ready/.test(d) && ok()); server.on('exit', c => no(new Error('เซิร์ฟเวอร์ทดสอบปิดไป ' + c))); }); process.on('exit', () => server.kill());
 
-  adb('root'); await sleep(3000); adb('wait-for-device');
+  for (let i = 0; ; i++) { try { adb('root'); await sleep(3000); adb('wait-for-device'); if (sh('id -u').trim() === '0') break; } catch (e) { if (i > 5) throw e; } await sleep(4000); } // เครื่องที่เพิ่งเปิดเสร็จตัดสายได้ช่วงแรก
   const hash = ssl('x509', '-subject_hash_old', '-noout', '-in', at('ca.pem')).trim(); adb('push', at('ca.pem'), `/data/local/tmp/${hash}.0`);
   sh(`set -e; C=/system/etc/security/cacerts; T=/data/local/tmp/ca; rm -rf $T; mkdir $T; cp $C/* $T/; cp /data/local/tmp/${hash}.0 $T/; mount -t tmpfs tmpfs $C; cp $T/* $C/; chown root:root $C/*; chmod 644 $C/*; chcon u:object_r:system_file:s0 $C $C/*;
   cp /system/etc/hosts /data/local/tmp/hosts; echo "${ip} ${HOST}" >> /data/local/tmp/hosts; chmod 644 /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts; mount --bind /data/local/tmp/hosts /system/etc/hosts`);
