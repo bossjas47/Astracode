@@ -6,11 +6,11 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PKG = 'dev.hypatir.kyber', HOST = 'kyber.hypatir.dev';
-export const run = (c, a, o = {}) => execFileSync(c, a, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
+export const run = (c, a, o = {}) => execFileSync(c, a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 180e3, ...o });
 export const adb = (...a) => run('adb', a), sh = cmd => adb('shell', cmd), sleep = ms => new Promise(r => setTimeout(r, ms));
 let out = '.';
 export const into = dir => { out = resolve(dir); mkdirSync(out, { recursive: true }); return out; };
-export const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+export const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 60e3 }));
 export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 export async function until(what, f, ms = 60e3) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await f(); if (v) return v; } try { shot('failed'); writeFileSync(join(out, 'failed.xml'), dump()); writeFileSync(join(out, 'failed-logcat.txt'), adb('logcat', '-d', '-t', '1500')); } catch (e) { console.log('เก็บหลักฐานไม่ได้ (emulator อาจปิดไปแล้ว)', String(e.message).split('\n')[0]); } throw new Error('รอนานเกินไป: ' + what); }
 /** บรรทัดที่ build ทดสอบพิมพ์ไว้ · ไม่มีโทเคน อีเมล หรือข้อความของใคร */
@@ -43,6 +43,7 @@ export async function world({ via = 'reverse', control = '', plain = false } = {
   sh(`set -e; C=/system/etc/security/cacerts; T=/data/local/tmp/ca; rm -rf $T; mkdir $T; cp $C/* $T/; cp /data/local/tmp/${hash}.0 $T/; mount -t tmpfs tmpfs $C; cp $T/* $C/; chown root:root $C/*; chmod 644 $C/*; chcon u:object_r:system_file:s0 $C $C/*;
   cp /system/etc/hosts /data/local/tmp/hosts; echo "${ip} ${HOST}" >> /data/local/tmp/hosts; chmod 644 /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts; mount --bind /data/local/tmp/hosts /system/etc/hosts`);
   if (via !== 'host') adb('reverse', 'tcp:443', 'tcp:8443');
+  if (process.env.WEBVIEW) sh(`echo "_ ${process.env.WEBVIEW}" > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line`); // ระบบแบบทดสอบอ่านไฟล์นี้: ให้หน้าเว็บวาดด้วย CPU การ์ดจอจำลองของ emulator ล้มกับหน้าเว็บของเรา
   sh(`echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome`);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { Conversation, Draft, Queued } from '@/core/chat';
 import { L, useLang } from '@/i18n';
 import { LAB } from '@/lab/flag';
@@ -64,6 +64,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     const was = text, had = att, d = { text: text.trim(), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []), audio: att.flatMap(a => a.kind === 'sound' ? [{ name: a.name, data: a.data }] : []).slice(-1) };
     if (d.text.length > 20000) return toast(L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์'), true);
     setText(''); setAtt([]);
+    if (!busy) Keyboard.dismiss(); // เห็นคำตอบเต็มจอ · ระหว่างที่ AI ตอบ คีย์บอร์ดอยู่ต่อให้พิมพ์เข้าคิวได้เรื่อย ๆ
     save(draft, '');
     const back = await conv.send(d, kyber.choice());
     if (!back) stats.add('send');

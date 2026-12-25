@@ -18,7 +18,7 @@ name: 14-research
 - tapOn: { id: menu }
 - extendedWaitUntil: { visible: ".*compare custom shirt shops.*", timeout: 40000 }
 - takeScreenshot: 14-menu
-- tapOn: { text: ".*compare custom shirt shops.*", index: 0 }
+- tapOn: "🔎.*"
 - extendedWaitUntil: { visible: { id: act-copy }, timeout: 30000 }
 - takeScreenshot: 14-report
 - assertVisible: "[\\s\\S]*Plain Tee[\\s\\S]*"

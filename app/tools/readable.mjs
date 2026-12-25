@@ -31,7 +31,7 @@ export async function readable({ note, out }) {
   const look = async name => { await sleep(1300); shot('r-' + name); const xml = dump(), r = audit(xml, dp); writeFileSync(join(out, `r-${name}.xml`), xml); bad.push(...r.bad.map(x => `${name}: ${x}`)); small.push(...r.small.map(x => `${name}: ${x}`)); };
   sh('settings put system font_scale 2.0'); sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3);
   await look('start'); await tap('#model'); await see('#dial'); await look('model'); const under = !!find(heard(), '#menu'); await tap('#model-close'); await sleep(500); await tap('#plus'); await look('plus'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
-  await tap('#menu'); await look('menu'); await tap(/^ราคาเสื้อยืดงานรุ่น/); await see('#act-copy', 20e3); await look('chat'); await tap('#act-more'); await look('answer'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
+  await tap('#menu'); await look('menu'); await tap('#chat-1'); await see('#act-copy', 20e3); await look('chat'); await tap('#act-more'); await look('answer'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
   await tap('#limit'); await look('limits'); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#menu'); await tap('#nav-jobs'); await look('jobs'); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#menu'); await tap('#nav-me'); await see('#topup', 20e3); await look('you');
   sh('settings put system font_scale 1.0');
   note('แผ่นที่เปิดอยู่: โปรแกรมอ่านจอไม่อ่านของข้างใต้', !under);

@@ -22,7 +22,7 @@ disk.dataPartition.size=6G
 INI
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
 LOG=$RUNNER_TEMP/emulator.log
-start() { nohup emulator -avd kyber -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "$@" >> "$LOG" 2>&1 & PID=$!; }
+start() { nohup emulator -avd kyber -no-window -gpu "${GPU:-swiftshader_indirect}" -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "$@" >> "$LOG" 2>&1 & PID=$!; }
 ready() { timeout "$1" bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
 up=
 if [ "$API" -ge 26 ]; then start -feature -Vulkan "${@:3}"; ready 300 && up=1
