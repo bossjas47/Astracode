@@ -183,8 +183,8 @@ test('a model that says it cannot change the page it made, without trying, is to
     return made ? fm.sse(res, 'The heading is new.') : toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: 'Tea', new_string: 'Tea time' }] });
   });
   const ask = async (text, chat_id) => { t.DB.raw.exec('DELETE FROM rate'); return readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id } })); }, cid = (await ask('make a tea page')).find(e => e.chat_id).chat_id, seen = ev => { let s = ''; for (const e of ev) { if (e.cut) s = s.slice(0, -e.cut); if (e.t) s += e.t; } return s; };
-  turn = 1; let at = fm.hits.length; const ev = await ask('make the heading friendlier', cid);
-  assert.equal(fm.hits.length - at, 3); assert.match(fm.hits[at + 1].body.messages.at(-1).content, /artifact id=1 and you can change it/); assert.match(seen(ev), /\[\[art:1\|2\|Tea\]\][\s\S]*The heading is new\./); assert.doesNotMatch(seen(ev), /couldn/);
+  t.DB.raw.prepare("UPDATE models SET api_model='gpt-x' WHERE id=?").run(m.id); turn = 1; let at = fm.hits.length; const ev = await ask('make the heading friendlier', cid);
+  assert.equal(fm.hits.length - at, 3); assert.match(fm.hits[at + 1].body.messages.at(-1).content, /artifact id=1 and you can change it/); assert.deepEqual([0, 1, 2].map(i => fm.hits[at + i].body.tool_choice?.function?.name), [undefined, 'artifact', undefined], 'only the round after it must call the tool'); assert.match(seen(ev), /\[\[art:1\|2\|Tea\]\][\s\S]*The heading is new\./); assert.doesNotMatch(seen(ev), /couldn/);
   const kept = t.DB.raw.prepare('SELECT content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1').get(cid).content; assert.doesNotMatch(kept, /couldn/); assert.match(t.DB.raw.prepare('SELECT html FROM artifact_versions WHERE artifact_id=1 AND ver=2').get().html, /Tea time/);
   stubborn = true; at = fm.hits.length; const ev2 = await ask('make the heading bigger', cid); assert.equal(fm.hits.length - at, 2, 'told once, then its answer stands'); assert.match(seen(ev2), /^I couldn’t update the page directly\. Please paste the HTML\.$/);
   fm.close();
