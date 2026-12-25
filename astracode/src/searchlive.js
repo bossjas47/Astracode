@@ -186,7 +186,8 @@ export const LIVE = [
   ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
 // คำถามนี้ถามค่าที่แหล่งสดของเราตอบตรง ๆ (ไม่นับวิกิพีเดีย รุ่นซอฟต์แวร์ งานวิจัย และงานเขียนหรือเขียนโค้ดที่แค่พูดถึง) → แชตเริ่มค้นให้ตั้งแต่ก่อนโมเดลคิด
-export const liveAsked = text => { if (text.length > 160 || /เขียน|โค้ด|ฟังก์ชัน|แต่ง|แปล|แคปชั่?น|ออกแบบ|สคริปต์|\b(?:write|code|function|script|api|app|python|javascript|react|sql|translate)\b/i.test(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
+export const making = text => text.length > 160 || /เขียน|โค้ด|ฟังก์ชัน|แต่ง|แปล|แคปชั่?น|ออกแบบ|สคริปต์|\b(?:write|code|function|script|api|app|python|javascript|react|sql|translate)\b/i.test(text); // งานเขียน งานโค้ด งานแปล: ไม่ใช่คำถามที่ต้องค้นก่อนตอบ
+export const liveAsked = text => { if (making(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
 export async function liveFacts(Q, { timeout = 2200, call = null } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้ · call = คลังที่มีค่าอ่านเตรียมไว้
   const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout, ids = on.map(x => x[0]).filter(id => FIXED[id]);
   const saved = call && ids.length ? within(call('facts', { ids }), 900).catch(() => ({})) : {}, data = async (id, any) => { // ค่าที่เตรียมไว้ยังใหม่ → ใช้เลย · เก่าแล้ว → อ่านจากต้นทาง ไม่ทันค่อยใช้ค่าเดิม · any = ขอดูค่าที่มีอยู่เท่านั้น

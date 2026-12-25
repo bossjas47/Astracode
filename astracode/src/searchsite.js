@@ -90,6 +90,8 @@ const WHERE = [
 const join = ws => ws.reduce((a, w) => a + (a && !(isThai(a.at(-1)) && isThai(w[0])) ? ' ' : '') + w, '');
 // อ่านเว็บที่ถูกเอ่ยชื่อให้ตรงคำถาม · คืน { host, no } หรือ { host, title, th, pages: [{ url, title, text, at }] } เรียงตามที่น่าจะมีคำตอบ
 export const wantsSite = text => WHERE.some(x => x[0].test(text)); // ถามราคา เบอร์โทร เวลาเปิด: คำตอบอยู่ในเว็บของเจ้าของเรื่อง
+// แชตควรค้นก่อนตอบไหม: พิมพ์ชื่อเว็บมา หรือถามราคา เบอร์โทร เวลาเปิดของแบรนด์ที่รู้จัก · ลิงก์เต็ม (https://) มีตัวอ่านลิงก์เปิดให้อยู่แล้ว
+export const asksSite = (text, making) => { if (/https?:/i.test(text)) return false; const { sites, rest } = namedSites(text); return !making(rest) && (sites.length > 0 || (officialOf(text).length > 0 && wantsSite(text))); }; // making = งานเขียน งานโค้ด (ดูหลังตัดชื่อเว็บออก: linear.app ไม่ใช่งานทำแอป)
 export async function readSite({ host, path = '' }, rest, { remember, openPage, until, idf = {}, max = 4, quiet = false }) { // quiet = เว็บที่เราเดาจากชื่อแบรนด์: เปิดตามลิงก์อย่างเดียว ไม่ส่งคำของลูกค้าไปที่ช่องค้นหาของเว็บนั้น
   const left = () => until - Date.now(), S = await soon(meetSite(host, remember).catch(() => null), left() - 300, undefined); if (S === undefined || !S) return { host, no: 'slow' }; if (S.no) return { host, no: S.no };
   const Q = parseQuery(rest), hard = Q.hard.filter(t => !t.ask), m = matcher(Q, idf), mine = u => bareHost(hostOf(u)) === bareHost(S.host), allow = u => { const x = new URL(u); return robotsAllow(S.rules, x.pathname + x.search); };

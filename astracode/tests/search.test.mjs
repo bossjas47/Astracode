@@ -469,6 +469,12 @@ test('brand names: the official site from our own table, whole words only, the l
   for (const l of KNOWN.split('\n')) assert.match(l, /^[a-z0-9-]+(\.[a-z0-9-]+)+ \S/, l); assert.ok(TOP.split('\n').length > 10000);
 });
 
+test('chat: a question about a website or a known brand is searched before answering, work and pasted links are not', async () => {
+  const { autoSearch } = await import('../src/ai.js'), env = { SEARCHIDX: {}, DB: { prepare: () => ({ bind: () => ({ first: async () => null, all: async () => ({ results: [] }) }), first: async () => null, all: async () => ({ results: [] }) }) } };
+  for (const q of ['jib.co.th มี RTX 5090 ไหม', 'linear.app คืออะไร', 'ออมสิน เบอร์โทร', 'โฮมโปรเปิดกี่โมง']) assert.equal(await autoSearch(env, q), true, q);
+  for (const q of ['เขียนโค้ดเรียก api.example.com ให้หน่อย', 'อ่าน https://example.com/a ให้หน่อย', 'ออมสินคือใคร', 'next.js middleware ทำงานยังไง', 'แปลข้อความนี้ให้หน่อย shop.example.com', 'สวัสดีครับ']) assert.equal(await autoSearch(env, q), false, q);
+});
+
 test('site list: every address once, no refused or foreign gambling names, the official sites are in it', () => {
   const l = seedHosts(), names = l.map(h => h.name); assert.equal(new Set(names).size, names.length); assert.ok(l.length > 11000); for (const h of l) assert.match(h.name, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, h.name);
   for (const k of KNOWN.split('\n')) assert.ok(names.includes(k.split(' ')[0]), k); for (const bad of ['puechkaset.com', 'x.ai', 'www.puechkaset.com']) assert.ok(!names.includes(bad), bad); assert.deepEqual(names.filter(n => junk(n)), []);
