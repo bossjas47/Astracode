@@ -147,7 +147,7 @@ export async function pollSearch(env, now = Date.now()) {
   const c = [...(a.plan_limit > 0 ? [{ by: 'plan', used: num(a.plan_usage) + num(a.paygo_usage), max: num(a.plan_limit) + num(a.paygo_limit) }] : []), ...(k.limit > 0 ? [{ by: 'key', used: num(k.usage), max: num(k.limit) }] : [])].sort((x, y) => (x.max - x.used) - (y.max - y.used))[0]; if (!c) return null;
   const was = parse((await env.DB.prepare("SELECT value FROM settings WHERE key='search_credit'").first())?.value), left = Math.max(0, c.max - c.used), lvl = left <= c.max * .05 ? 1 : left <= c.max * .2 ? 2 : 3, told = lvl === 3 ? 3 : was.told ?? 3;
   const v = { at: now, ...c, left, told: Math.min(told, lvl) }; await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('search_credit',?)").bind(JSON.stringify(v)).run();
-  if (lvl < told) await notify(env, `🔎 เครดิตค้นเว็บ (Tavily) เหลือ ${n0(left)} จาก ${n0(c.max)} ${c.by === 'key' ? 'ตามเพดานที่ตั้งไว้ที่คีย์' : 'ของเดือนนี้'} · หมดแล้ว AI ค้นเว็บให้ลูกค้าไม่ได้จนถึงวันที่ 1 หรือจนกว่าจะเพิ่มเครดิต`);
+  if (lvl < told) await notify(env, `🔎 เครดิตค้นเว็บ${env.SEARCHIDX ? 'ทางสำรอง' : ''} (Tavily) เหลือ ${n0(left)} จาก ${n0(c.max)} ${c.by === 'key' ? 'ตามเพดานที่ตั้งไว้ที่คีย์' : 'ของเดือนนี้'} · ${env.SEARCHIDX ? 'เป็นแค่ทางสำรอง หมดแล้วการค้นยังใช้คลังของเราได้ตามปกติ' : 'หมดแล้ว AI ค้นเว็บให้ลูกค้าไม่ได้จนถึงวันที่ 1 หรือจนกว่าจะเพิ่มเครดิต'}`);
   return v;
 }
 export const supplyTick = async env => { for (const f of [pollWallets, outageCheck, pollSearch]) await f(env).catch(e => console.log('supply ' + f.name, e.message)); };

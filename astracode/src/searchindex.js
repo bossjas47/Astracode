@@ -3,7 +3,7 @@
 // เก็บแค่ ที่อยู่ ชื่อหน้า คำโปรยสั้น วันที่ และดัชนีคำ · ไม่เก็บหน้าเต็มของใคร และไม่มีข้อมูลลูกค้าอยู่ในนี้
 // เรียกผ่าน binding SEARCHIDX เท่านั้น (searchbot.js เขียน, search.js อ่าน) ไม่มีทางเข้าจากภายนอก
 
-import { robotsAllow } from './webtext.js';
+import { robotsAllow, stem } from './webtext.js';
 
 export const DAY = 864e5;
 const TOK = `unicode61 remove_diacritics 0 categories 'L* N* Co Mn Mc' tokenchars '_'`;
@@ -134,16 +134,23 @@ export class SearchIndex {
   }
 
   // ---------- ค้น ----------
-  df(t) { let n = 0; for (const w of [t.w, ...(t.alt || [])]) n += this.one('SELECT doc FROM fxv WHERE term=?', w)?.doc || 0; return n; }
+  df(t) { let n = 0; for (const w of new Set([t.w, ...(t.alt || [])])) n += Math.min(...w.split(' ').map(x => this.one('SELECT doc FROM fxv WHERE term=?', x)?.doc || 0)); return n; }
+  kin(s, now) { // รูปอื่นของคำอังกฤษที่มีอยู่จริงในคลัง (limit → limits) · จำไว้ 6 ชั่วโมงในหน่วยความจำ
+    const m = this.kins ||= new Map(), o = m.get(s); if (o && o.till > now) return o.l; if (m.size > 5000) m.clear();
+    const all = this.all('SELECT term, doc FROM fxv WHERE term>=? AND term<? ORDER BY doc DESC LIMIT 60', s, s + '{').filter(r => stem(r.term) === s), l = all.filter(r => r.doc >= all[0].doc * .06).slice(0, 4).map(r => r.term); // รูปที่พบน้อยมากไม่คุ้มเวลาค้น
+    m.set(s, { l, till: now + 6 * 36e5 }); return l;
+  }
+  forms(t, now) { const all = [t.w, ...(t.alt || [])], add = [...new Set(all.filter(w => /^[a-z]{3,}$/.test(w)).map(stem))].filter(s => s.length > 3).flatMap(s => this.kin(s, now)).filter(x => !all.includes(x)); return add.length ? { ...t, alt: [...(t.alt || []), ...add] } : t; }
   // terms = [{ w, alt }] คำสำคัญ · soft = คำทั่วไปที่ใช้ให้คะแนนเพิ่ม · days = เอาเฉพาะช่วงวันล่าสุดก่อน · sites = เฉพาะเว็บ
   // pairs = คู่คำที่เขียนติดกันในคำถาม: ไม่บังคับ แต่หน้าที่มีคู่ติดกันได้คะแนนสูงกว่า
   find({ terms = [], pairs = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
     const t0 = Date.now(), N = Math.max(1, this.one('SELECT max(id) m FROM doc')?.m || 1), idf = {};
-    const T = terms.slice(0, 12).map(t => { const df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, df, v }; });
+    const T = terms.slice(0, 12).map(x => { const t = this.forms(x, now), df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, df, v }; });
     const have = T.filter(t => t.df > 0).sort((a, b) => b.v - a.v).slice(0, 8), hits = new Map(), total = T.reduce((a, t) => a + t.v, 0) || 1;
     if (!have.length) return { hits: [], idf, n: N, ms: Date.now() - t0 };
     const term = (t, more = []) => { const a = [...[t.w, ...(t.alt || [])].map(quote), ...more]; return a.length > 1 ? `(${a.join(' OR ')})` : a[0]; }, P = pairs.slice(0, 8);
-    const expr = list => { const at = new Map(list.map(t => [t.w, []])); for (const [a, b] of P) { const k = at.has(a) ? a : at.has(b) ? b : null; if (k) at.get(k).push(quote(a + ' ' + b)); } return list.map(t => term(t, at.get(t.w))).join(' AND '); };
+    const alts = new Map(T.map(t => [t.w, t.alt || []])), given = new Map(terms.map(t => [t.w, t.alt || []])), said = w => { const a = alts.get(w) || [], g = given.get(w) || []; return w[0] === '=' ? a.slice(0, 3) : /^[a-z]{4,}$/.test(w) ? [...new Set([...(g.length ? g : [w]), ...a])].slice(0, 2) : [w]; }; // คู่คำต้องเป็นคำที่หน้าเว็บเขียนจริง ไม่ใช่แกนคำหรือชื่อกลุ่ม
+    const expr = list => { const at = new Map(list.map(t => [t.w, []])); for (const [a, b] of P) { const k = at.has(a) ? a : at.has(b) ? b : null; if (k) for (const x of said(a)) for (const y of said(b)) at.get(k).push(quote(x + ' ' + y)); } return list.map(t => term(t, at.get(t.w))).join(' AND '); };
     const tags = [], or = (...x) => `tag : (${x.map(quote).join(' OR ')})`;
     if (sites.length) tags.push(or(...sites.map(siteTag))); if (kinds.length) tags.push(or(...kinds.map(x => 'k' + x)));
     const run = (list, extra, lim, step) => {
@@ -154,6 +161,7 @@ export class SearchIndex {
     const near = n => or(...Array.from({ length: n + 1 }, (_, i) => dayTag(now - (i - 1) * DAY))); // วันนี้ย้อนหลัง n-1 วัน (เผื่อเว็บลงวันที่ล่วงหน้า 1 วัน)
     if (days) { run(have, near(Math.min(days, 45)), 30, 'new'); if (hits.size < 6 && have.length > 1) run(have.slice(0, -1), near(Math.min(days, 45)), 20, 'new'); }
     run(have, '', k, 'all');
+    const core = have.filter(t => !/^v?\d+$/.test(t.w)); if (core.length > 1 && core.length < have.length) run(core, '', 25, 'less'); // เลขรุ่นและปี: หน้าที่ตรงเรื่องอาจไม่ได้เขียนเลขไว้
     if (hits.size < k * .6 && have.length > 1) for (let i = have.length - 1; i >= 0 && hits.size < k * 1.5; i--) run(have.filter((_, j) => j !== i), '', 20, 'less'); // ตัดคำที่พบบ่อยสุดออกทีละคำ
     if (hits.size < k * .4 && have.length > 3) for (const c of [[0, 1], [0, 2], [1, 2], [0, 3]]) if (hits.size < k) run(c.map(i => have[i]), '', 15, 'few');
     if (hits.size < 5) run(have.slice(0, 1), '', 12, 'one');

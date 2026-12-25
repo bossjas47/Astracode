@@ -185,7 +185,11 @@ async function runResearch(env, J, u, plan, m) {
     if (!topics?.length) topics = [{ title: J.prompt.slice(0, 100), queries: [J.prompt.slice(0, 200)] }];
     log.push(`แบ่ง ${topics.length} หัวข้อ: ${topics.map(t => t.title).join(' · ')}`); await setJob(env, J.id, { rounds: 1, log: log.join('\n') });
     const seen = new Map(); // url → เลขอ้างอิงรวม (หัวข้อต่างกันเจอเว็บเดียวกันใช้เลขเดียวกัน)
-    let down = false; const found = await Promise.all(topics.map(async t => (await Promise.all(t.queries.map(q => webSearch(env, q, false, { uid: u.id, src: 'agent' }).then(l => { down ||= !!l.down; return l; })))).flat()));
+    let down = false; const look = q => webSearch(env, q, false, { uid: u.id, src: 'agent', deep: true }).then(l => { down ||= !!l.down; return l; });
+    const found = await Promise.all(topics.map(async t => { // ผลของแต่ละคำค้นสลับกันทีละหน้า ไม่ให้คำค้นแรกกินที่หมด · ทุกคำค้นได้แค่หน้าใกล้เคียง: ลองอีกครั้งด้วยชื่อหัวข้อกับคำถามหลัก
+      const lists = await Promise.all(t.queries.map(look)), more = `${t.title} ${J.prompt}`.replace(/\s+/g, ' ').slice(0, 200); if (!down && t.title !== J.prompt.slice(0, 100) && lists.every(l => l.weak || !l.length)) lists.unshift(await look(more));
+      return Array.from({ length: 8 }, (_, i) => lists.map(l => l[i])).flat().filter(Boolean);
+    }));
     const per = found.map(list => { const mine = []; for (const r of list) { if (!seen.has(r.url)) { seen.set(r.url, sources.length + 1); sources.push({ title: r.title, url: r.url, content: r.content }); } const n = seen.get(r.url); if (!mine.includes(n) && mine.length < 6) mine.push(n); } return mine; });
     if (!sources.length) throw new Error(down ? 'ระบบค้นเว็บใช้ไม่ได้ตอนนี้ ลองสั่งใหม่ภายหลัง' : 'ค้นเว็บไม่เจอข้อมูล ลองเปลี่ยนคำถาม');
     if (await stop()) { status = 'stopped'; throw new Error('หยุดแล้ว'); }

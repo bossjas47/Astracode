@@ -122,6 +122,15 @@ test('deep research: topics are searched in parallel, cheap model writes notes, 
   fm.close();
 });
 
+test('deep research: pages of every query take turns, and a topic that found nothing is searched once more with the main question', async () => {
+  const notes = [], fm = await fakeModel((q, res, body) => { const all = JSON.stringify(body); if (/sub-topics/.test(all)) return fm.sse(res, '{"topics":[{"title":"ราคา","queries":["price a","price b"]},{"title":"ประกัน","queries":["nothing here"]}]}'); if (/research assistant/.test(all)) { notes.push(all); return fm.sse(res, 'ข้อเท็จจริง [1]'); } return fm.sse(res, 'สรุป [1]'); });
+  const t = await makeEnv({ K: 'k', TAVILY_KEY: 'tv' }), lead = addModel(t.DB, { name: 'Lead Pro', api_model: 'lead', base_url: fm.url }), plan = addPlan(t.DB, { models: [lead.id], limit_4h: 1e6, limit_week: 1e6, price: 100 }), u = await t.user(); give(t.DB, u, plan); const asked = [];
+  const orig = globalThis.fetch; globalThis.fetch = async (url, o) => { if (!String(url).includes('tavily')) return orig(url, o); const q = JSON.parse(o.body).query; asked.push(q); return Response.json({ results: q === 'nothing here' ? [] : Array.from({ length: 5 }, (_, i) => ({ title: `${q} ${i}`, url: `https://news.test/${encodeURIComponent(q)}/${i}`, content: 'ข้อมูล' })) }); };
+  try { assert.equal((await t.json('/api/agent', { method: 'POST', cookie: u.cookie, body: { model_id: lead.id, prompt: 'เทียบรถไฟฟ้าในไทย', research: true } })).status, 200); } finally { globalThis.fetch = orig; }
+  assert.equal((await t.json('/api/agent?research=1', { cookie: u.cookie })).data[0].status, 'done'); assert.deepEqual(asked.sort(), ['nothing here', 'price a', 'price b', 'ประกัน เทียบรถไฟฟ้าในไทย'].sort());
+  const mine = notes.find(n => /price a 0/.test(n)); for (const k of ['price a 0', 'price b 0', 'price a 2', 'price b 2']) assert.ok(mine.includes(k), k); assert.ok(!mine.includes('price a 3'), 'six pages per topic, three from each query'); fm.close();
+});
+
 test('admin agent test button runs a real team job on a sample project with the cheap model', async () => {
   const { t, fm, cheap } = await setup();
   const plan = t.DB.raw.prepare('SELECT * FROM plans WHERE price>0 ORDER BY id DESC LIMIT 1').get(), adm = await t.user({ role: 'admin' }); give(t.DB, adm, plan);

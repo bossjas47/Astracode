@@ -128,7 +128,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   }
   if (urls.length < 20 && now() + 2 * delay < until) urls = (await out.more(job.id)) || urls;
   // 5) เก็บหน้าในคิว
-  let read = 0, spam = 0; const linkMode = !js.sm && !(js.feed?.length > 0 && kind === 'news');
+  let read = 0, spam = 0; const linkMode = (!js.sm || kind === 'code') && !(js.feed?.length > 0 && kind === 'news'), told = new Set(); // เว็บคู่มือโค้ด: sitemap มักไม่ครบ (docs.python.org, laravel.com) ตามลิงก์ในหน้าด้วย
   for (const x of urls) {
     if (now() + delay > until || S.bad >= 4) break;
     if (!allow(x.url)) { out.drop.push([job.id, x.p, x.uid, 30]); continue; }
@@ -139,7 +139,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status !== 200 || !/html/i.test(r.type) || !r.text) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
     if (!mine(r.url)) { out.drop.push([job.id, x.p, x.uid, 60]); continue; }
     S.ok++; S.bad = 0; const d = toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name });
-    if (linkMode && (job.n || 0) < job.cap) { const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 5 })), origin); if (rows.length) await plan(job.id, rows.slice(0, 150)); }
+    if (linkMode && (job.n || 0) < job.cap) { const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 5 })), origin).filter(x => !told.has(x[0])).slice(0, 150); for (const x of rows) told.add(x[0]); if (rows.length) S.added = (S.added || 0) + ((await plan(job.id, rows))?.added || 0); } // เมนูซ้ำทุกหน้า: ส่งเฉพาะลิงก์ที่ยังไม่เคยบอกคลังในรอบนี้
     if (d.no) { out.drop.push([job.id, x.p, x.uid, d.no === 'thin' ? 30 : 90]); log(d.no); if (d.no === 'junk') spam++; continue; }
     if (d.uid !== x.uid) out.drop.push([job.id, x.p, x.uid, 90]); // หน้าซ้ำที่ชี้ไปหน้าหลัก
     out.docs.push({ ...d, h: job.id, p: d.uid === x.uid ? x.p : -1 }); log('docs'); if (out.docs.length >= 60) await out.flush();

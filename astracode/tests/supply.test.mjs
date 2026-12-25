@@ -223,5 +223,6 @@ test('search credit: read once an hour, a warning before it runs out, once per l
   plan(960, 4000); await look(); assert.equal(alerts().length, 2, 'a bigger plan: quiet again'); plan(3300, 4000); await look(); assert.equal(alerts().length, 3);
   plan(5); await look(); plan(1100, 1000, null, 500); assert.equal((await look()).left, 400, 'pay as you go counts'); plan(300, 4000, 310); assert.deepEqual((({ left, by }) => ({ left, by }))(await look()), { left: 10, by: 'key' }); assert.match(alerts().at(-1), /เพดานที่ตั้งไว้ที่คีย์/);
   const kept = s.all("SELECT value v FROM settings WHERE key='search_credit'")[0].v; reply = () => null; assert.equal(await look(), null); assert.equal(s.all("SELECT value v FROM settings WHERE key='search_credit'")[0].v, kept, 'an unreadable answer keeps the last reading');
+  s.t.env.SEARCHIDX = {}; plan(5); await look(); plan(960); await look(); assert.match(alerts().at(-1), /ทางสำรอง.*การค้นยังใช้คลังของเราได้ตามปกติ/, 'with our own index an empty reserve stops nobody');
   assert.doesNotMatch(kept, /tvly/); const none = await shop(); assert.equal(await U.pollSearch(none.t.env), null);
 });
