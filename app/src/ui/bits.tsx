@@ -103,9 +103,9 @@ export const Dots = memo(function Dots({ layers, w, h }: { layers: Layer[]; w: n
   return <View pointerEvents="none" style={{ width: w, height: h }}>{layers.map((l, i) => <Breath key={i} layer={l} w={w} h={h} wait={i * 700} low={i ? 0.25 : 1} />)}</View>;
 });
 /** แสงเต็มจอตอนเริ่ม · dock = ระยะจากขอบล่างถึงกลางช่องพิมพ์ */
-export const LightField = memo(function LightField({ w, h, dock, effort }: { w: number; h: number; dock: number; effort: Effort }) {
+export const LightField = memo(function LightField({ w, h, dock, effort, wide = w }: { w: number; h: number; dock: number; effort: Effort; wide?: number }) {
   const { c } = useTheme(), power = POWER[effort];
-  const layers = useMemo(() => field(w, h, { x: 8, y: h - dock - 28, w: w - 16, h: 56, r: 28 }, c.ember, c.dark, power), [w, h, dock, c, power]);
+  const layers = useMemo(() => field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power), [w, h, wide, dock, c, power]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={w} height={h} style={StyleSheet.absoluteFill} aria-hidden><Defs><RadialGradient id="haze" cx={w * 0.7} cy={h - dock} rx={w * 0.95} ry={h * 0.34} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.haze} stopOpacity={c.dark ? 0.34 : 0.3} /><Stop offset="1" stopColor={c.haze} stopOpacity={0} /></RadialGradient></Defs><Rect width={w} height={h} fill="url(#haze)" /></Svg>

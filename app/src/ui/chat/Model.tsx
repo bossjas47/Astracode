@@ -40,8 +40,8 @@ function Panel({ close, closing }: { close: () => void; closing: boolean }) {
   return (
     <Pop close={close} closing={closing} at={{ top: inset.top + 6, left: (width - wide) / 2 }} width={wide}>
       <ScrollView style={{ maxHeight: height - inset.top - inset.bottom - 60 }} contentContainerStyle={{ padding: 10 }}>
-        <View style={{ alignItems: 'center', marginTop: 14 }}>
-          <Pet mood={!levels.length ? 'idle' : POWER[kyber.effort()] >= 0.6 ? 'think' : 'idle'} size={118} />
+        <View style={{ alignItems: 'center', marginTop: height < 520 ? 0 : 14 }}>
+          {height >= 520 && <Pet mood={!levels.length ? 'idle' : POWER[kyber.effort()] >= 0.6 ? 'think' : 'idle'} size={118} />}
           <Txt kind="title" style={{ marginTop: 4 }} accessibilityLiveRegion="polite">{m.name}</Txt>
           <Txt kind="small" tone="body" style={{ textAlign: 'center' }}>{about(m)}</Txt>
         </View>

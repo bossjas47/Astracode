@@ -17,7 +17,7 @@ export function Meter({ label, used, reset }: { label: string; used: number; res
   const { c } = useTheme(), v = Math.min(100, Math.max(0, used)), left = 100 - v, show = (x: number) => x > 0 && x < 10 ? x.toFixed(1) : String(Math.round(x));
   return (
     <View style={[s.meter, { backgroundColor: c.fill }]} accessible accessibilityLabel={L(`${label}: ${show(left)}% left`, `${label}: เหลือ ${show(left)}%`)}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}><Txt kind="label" tone="body">{label}</Txt><Txt kind="head" style={{ color: v >= 100 ? c.red : c.ink }}>{show(left)}%<Txt kind="small" tone="muted">{L(' left', ' เหลือ')}</Txt></Txt></View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }}><Txt kind="label" tone="body">{label}</Txt><Txt kind="head" style={{ color: v >= 100 ? c.red : c.ink }}>{show(left)}%<Txt kind="small" tone="muted">{L(' left', ' เหลือ')}</Txt></Txt></View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3 }}>{Array.from({ length: 50 }, (_, i) => <View key={i} style={{ width: `${100 / 25 - 1.2}%`, height: 6, borderRadius: 1.5, backgroundColor: i < Math.ceil(left / 2) ? (left <= 10 ? c.red : c.accent) : c.off }} />)}</View>
       <Txt kind="small" tone="muted">{!reset ? L('Starts counting with your first message', 'เริ่มนับเมื่อส่งข้อความแรก') : reset > Date.now() ? L(`Resets in ${until(reset)}`, `รีเซ็ตในอีก ${until(reset)}`) : L('Has been reset', 'รีเซ็ตแล้ว')}</Txt>
     </View>

@@ -48,13 +48,13 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   useEffect(() => { if (busy) { began.current = Date.now(); return; } if (began.current && Date.now() - began.current > 15e3) void offer(); began.current = 0; }, [busy]); // คำตอบแรกที่นาน: ตอนนี้ผู้ใช้เข้าใจแล้วว่าแจ้งเตือนมีไว้ทำอะไร
   useEffect(() => { if (s.id) void clearFor(s.id); }, [s.id, s.messages.length]);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { rate.scroll.onScroll(e); const n = e.nativeEvent, far = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y > 320; if (far !== away) setAway(far); };
-  const top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
+  const wide = Math.min(760, width - inset.left - inset.right), low = height < 520, top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
   return (
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
-      {empty && <LightField w={width} h={height} dock={bottom + 29} effort={kyber.effort()} />}
+      {empty && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} />}
       {empty ? (
-        <View style={[st.start, { paddingBottom: dockH + bottom + 90 }]}>
-          <Pet size={104} />
+        <View style={[st.start, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
+          {!low && <Pet size={104} />}
           <Txt kind="start" style={{ textAlign: 'center' }} accessibilityRole="header">{HELLO()[hello]}</Txt>
           <Press onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
         </View>
@@ -72,7 +72,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
         <Glass radius={24}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(leftOf(me?.usage))}%. More`, `ลิมิตเหลือ ${Math.round(leftOf(me?.usage))}% เพิ่มเติม`)} style={st.round}><Ring left={leftOf(me?.usage)} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
       </View>
 
-      <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom }, dock]}>
+      <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom, width: wide, left: (width - wide) / 2 }, dock]}>
         {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
         {inbox.items[0] && !busy && <Press onPress={() => router.push('/jobs')} testID="waiting" label={L(`${inbox.count} waiting for your answer`, `รอคำตอบจากคุณ ${inbox.count} เรื่อง`)} style={[st.pill, { backgroundColor: c.solid, borderColor: c.accent }]}><Icon name="hand" size={17} color={c.accentText} /><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{L(`${inbox.items[0].from} asks: ${inbox.items[0].action}`, `${inbox.items[0].from} ขอ: ${inbox.items[0].action}`)}</Txt>{inbox.count > 1 && <Txt kind="small" tone="muted">+{inbox.count - 1}</Txt>}<Icon name="right" size={15} color={c.muted} /></Press>}
         <TasksLine tasks={s.tasks} />
@@ -93,6 +93,6 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
 }
 const st = StyleSheet.create({
   row: { paddingHorizontal: 18, width: '100%', maxWidth: 760, alignSelf: 'center' }, start: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 6 }, where: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 22 },
-  top: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }, round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, dock: { position: 'absolute', left: 0, right: 0, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  top: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }, round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, dock: { position: 'absolute' },
   working: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, marginBottom: 6 }, trouble: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 10, marginHorizontal: 8, marginBottom: 8 }, pill: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 46, borderRadius: 23, borderWidth: 1, paddingHorizontal: 14, marginHorizontal: 10, marginBottom: 8 },
 });
