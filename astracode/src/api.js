@@ -2,6 +2,7 @@ import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClau
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
 import { unseal } from './projects.js';
@@ -242,6 +243,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       await env.DB.batch([env.DB.prepare('DELETE FROM skills WHERE user_id=? AND plugin=?').bind(k.id, label), ...sk.map(x => ins(x.name, x.description || `จากปลั๊กอิน ${title} (AI สร้าง)`, x.content, 0)), ...cm.map(x => ins(String(x.name).replace(/^\//, ''), `คำสั่งลัดจากปลั๊กอิน ${title} (AI สร้าง)`, x.text, 1))]);
       return out({ ok: true, plugin: label, skills: sk.length, commands: cm.length });
     }
+    if (path === '/v1/mcp') return mcpHttp(req, env, k, out); // ค้นเว็บของ Kyber ใน Codex, OpenCode, Cursor, Cline (MCP แบบ HTTP)
+    if (path === '/v1/web_search' && lg.search) return out(await searchFor(env, k, lg.search.query, lg.search)); // WebSearch ของ Claude Code (anthropicApi ข้างล่าง)
     // ค้นเว็บให้ agent ในแอป Desktop (ไม่คิดเงิน จำกัด 60 ครั้ง/ชม. ต่อ key)
     if (path === '/v1/web_search' && req.method === 'POST') {
       if (await limited(env, 'vws:' + k.kid, 60, 3600e3)) return fail('ค้นเว็บบ่อยเกินไป (60 ครั้ง/ชม.)', 429, 'rate_limit_error');
@@ -694,6 +697,8 @@ export const innerChat = (req, env, ctx, lg, body) => {
   lg.parsed = Object.fromEntries(Object.entries(body).filter(e => e[1] !== undefined)); // ส่งต่อทั้งก้อนที่อ่านแล้ว · เดิมแปลงเป็นข้อความแล้วอ่านใหม่ บทสนทนาที่มีรูปหลายรูปใช้หน่วยความจำเกินเพดานของ Worker (128 MB)
   return v1core(new Request(new URL('/v1/chat/completions', req.url), { method: 'POST', headers: h, body: '{}' }), env, ctx, '/v1/chat/completions', lg);
 };
+/** เรียกเส้นทาง /v1 อื่นด้วย key เดิมของคำขอนี้ */
+const innerCall = (req, env, ctx, lg, path) => { const h = new Headers(req.headers); h.set('authorization', 'Bearer ' + apiKey(req)); h.set('content-type', 'application/json'); h.delete('content-length'); return v1core(new Request(new URL(path, req.url), { method: 'POST', headers: h, body: '{}' }), env, ctx, path, lg); };
 export async function* chatChunks(res, gone) { // อ่าน SSE ของ chat/completions ทีละก้อน JSON
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
   try {
@@ -756,6 +761,14 @@ export async function anthropicApi(req, env, ctx, path, lg) {
   if (req.method !== 'POST') return new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
   const b = await readJson(req).catch(() => null); lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Invalid JSON body.' } }), { status: 400, headers: { 'content-type': 'application/json', ...V1_CORS } });
+  lg.search = path === '/v1/messages' ? claudeSearch(b) : null;
+  if (lg.search) { // Claude Code กำลังค้นเว็บ: ค้นให้เลย ไม่เรียกโมเดล ไม่คิดเงิน
+    const res = await innerCall(req, env, ctx, lg, '/v1/web_search'); if (!res.ok) return anthropicErr(res);
+    const q = lg.search, r = await res.json(), id = 'msg_' + rand(12), content = claudeBlocks(q, r), usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 1 } };
+    const msg = { id, type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn', stop_sequence: null };
+    if (!b.stream) return new Response(JSON.stringify({ ...msg, content, usage }), { headers: { 'content-type': 'application/json', ...passHeaders(res) } });
+    return new Response(claudeStream(msg, content, usage), { headers: { ...SSE.headers, ...passHeaders(res) } });
+  }
   const chat = anthropicToChat(b);
   if (path === '/v1/messages/count_tokens') { // ประมาณ (shortcut: ไม่ใช่ tokenizer จริง คลาดได้ ~20%) · ต้องมี key ที่ใช้ได้
     const probe = await v1core(new Request(new URL('/v1/models', req.url), { headers: (() => { const h = new Headers(req.headers); h.set('authorization', 'Bearer ' + ((h.get('authorization') || '').replace(/^Bearer\s+/i, '') || h.get('x-api-key') || '')); return h; })() }), env, ctx, '/v1/models', lg);
@@ -807,12 +820,17 @@ export async function anthropicApi(req, env, ctx, path, lg) {
 }
 
 // --- OpenAI Responses API: POST /v1/responses ---
+// Codex รุ่นใหม่ส่งเครื่องมือ MCP ของลูกค้าเป็นกลุ่ม { type: 'namespace', name: 'mcp__<ชื่อ>', tools: […] } โมเดลอื่นรู้จักแต่ function เดี่ยว: คลี่เป็น mcp__<ชื่อ>__<เครื่องมือ> แล้วแยกคืนตอนตอบ
+// กลุ่มที่ Codex มีมาเอง (multi_agent, goals …) ไม่ส่งต่อเหมือนเดิม: คำขอจะยาวขึ้นทุกครั้งโดยที่ลูกค้าไม่ได้ขอ
+const flatName = (ns, name) => { const n = `${ns}__${name}`.replace(/[^\w-]/g, '_'); return n.length <= 64 ? n : n.slice(0, 55) + '_' + hash36(n); };
+const hash36 = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).padStart(7, '0').slice(-8); };
+export const nsTools = tools => (Array.isArray(tools) ? tools : []).filter(t => t?.type === 'namespace' && /^mcp__/.test(t.name || '')).flatMap(g => (Array.isArray(g.tools) ? g.tools : []).filter(t => t?.type === 'function' && t.name).map(t => ({ ...t, namespace: g.name, flat: flatName(g.name, t.name) })));
 export function responsesToChat(b) {
   const msgs = []; if (b.instructions) msgs.push({ role: 'system', content: String(b.instructions) });
   const items = typeof b.input === 'string' ? [{ role: 'user', content: b.input }] : Array.isArray(b.input) ? b.input : [];
   for (const it of items) {
     if (it.type === 'function_call') {
-      const tc = { id: it.call_id, type: 'function', function: { name: it.name, arguments: typeof it.arguments === 'string' ? it.arguments : JSON.stringify(it.arguments || {}) } }, last = msgs.at(-1);
+      const tc = { id: it.call_id, type: 'function', function: { name: it.namespace ? flatName(it.namespace, it.name) : it.name, arguments: typeof it.arguments === 'string' ? it.arguments : JSON.stringify(it.arguments || {}) } }, last = msgs.at(-1);
       if (last?.role === 'assistant' && last.tool_calls) last.tool_calls.push(tc); else msgs.push({ role: 'assistant', content: null, tool_calls: [tc] });
     } else if (it.type === 'function_call_output') msgs.push({ role: 'tool', tool_call_id: it.call_id, content: typeof it.output === 'string' || Array.isArray(it.output) ? it.output : JSON.stringify(it.output ?? '') });
     else if (it.role) {
@@ -825,7 +843,7 @@ export function responsesToChat(b) {
   const o = { model: b.model, messages: msgs, stream: !!b.stream };
   if (b.max_output_tokens) o.max_tokens = b.max_output_tokens;
   if (b.temperature != null) o.temperature = b.temperature; if (b.top_p != null) o.top_p = b.top_p;
-  if (Array.isArray(b.tools)) o.tools = b.tools.filter(t => t?.type === 'function' && t.name).map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }));
+  if (Array.isArray(b.tools)) o.tools = [...b.tools.filter(t => t?.type === 'function' && t.name), ...nsTools(b.tools)].map(t => ({ type: 'function', function: { name: t.flat || t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }));
   if (typeof b.tool_choice === 'string') o.tool_choice = b.tool_choice; else if (b.tool_choice?.name) o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   if (b.reasoning?.effort) o.reasoning_effort = b.reasoning.effort;
   const f = b.text?.format; if (f?.type === 'json_object') o.response_format = { type: 'json_object' }; else if (f?.type === 'json_schema') o.response_format = { type: 'json_schema', json_schema: { name: f.name || 'schema', schema: f.schema || {} } };
@@ -846,14 +864,14 @@ export async function responsesApi(req, env, ctx, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
   const b = req.method === 'POST' ? await readJson(req).catch(() => null) : null; lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ error: { message: req.method === 'POST' ? 'Invalid JSON body.' : 'not found', type: 'invalid_request_error' } }), { status: req.method === 'POST' ? 400 : 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
-  const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat);
+  const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat), grp = new Map(nsTools(b.tools).map(t => [t.flat, { name: t.name, namespace: t.namespace }])), named = n => grp.get(n) || { name: n };
   if (!res.ok && lg.quota && isCodex(req)) { lg.status = res.status; return codexLimit(lg.quota, passHeaders(res)); }
   if (!res.ok) return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...passHeaders(res) } });
   const hd = { ...passHeaders(res), ...(isCodex(req) ? codexUsage(lg.st) : {}) }, id = 'resp_' + rand(12), created = Math.floor(Date.now() / 1000);
   if (!chat.stream) {
     const d = await res.json(), msg = d.choices?.[0]?.message || {}, output = [];
     if (msg.content) output.push({ id: 'msg_' + rand(10), type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: msg.content, annotations: [] }] });
-    for (const t of msg.tool_calls || []) output.push({ id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, name: t.function.name, arguments: t.function.arguments || '{}', status: 'completed' });
+    for (const t of msg.tool_calls || []) output.push({ id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, ...named(t.function.name), arguments: t.function.arguments || '{}', status: 'completed' });
     return new Response(JSON.stringify(respObj(id, created, d.model, output, 'completed', usageIn(d.usage))), { headers: { 'content-type': 'application/json', ...hd } });
   }
   const o = sseOut(': ping\n\n', +env.SSE_PING_MS || 15e3);
@@ -887,7 +905,7 @@ export async function responsesApi(req, env, ctx, lg) {
         }
         for (const t of dl.tool_calls || []) {
           const k = t.index ?? 0;
-          if (t.id && !(tools.get(k)?.item.call_id === t.id)) { if (cur?.kind === 'text') await close(); if (tools.has(k)) await closeTools(); oi++; const item = { id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, name: t.function?.name || '', arguments: '', status: 'in_progress' }; tools.set(k, { item, args: '', oi }); await send('response.output_item.added', { output_index: oi, item }); }
+          if (t.id && !(tools.get(k)?.item.call_id === t.id)) { if (cur?.kind === 'text') await close(); if (tools.has(k)) await closeTools(); oi++; const item = { id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, ...named(t.function?.name || ''), arguments: '', status: 'in_progress' }; tools.set(k, { item, args: '', oi }); await send('response.output_item.added', { output_index: oi, item }); }
           const tl = tools.get(k);
           if (t.function?.arguments && tl) { tl.args += t.function.arguments; await send('response.function_call_arguments.delta', { item_id: tl.item.id, output_index: tl.oi, delta: t.function.arguments }); }
         }

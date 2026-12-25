@@ -57,13 +57,14 @@ export function setupPlan(p) {
     path: L('เพิ่มใน PATH: ', 'Added to PATH: '), again: L(`เปิดเทอร์มินัลหน้าต่างใหม่ก่อนใช้ ${p.tool} หน้าต่างนี้ยังไม่รู้จักคำสั่ง ${ins.bin}`, `Open a new terminal window before you use ${p.tool}. This window does not know the ${ins.bin} command yet.`),
     tips: [L('โมเดลหลัก: ', 'Main model: ') + p.model, L('สลับโมเดล: ', 'Switch model: ') + (p.tool === 'Codex' ? `codex -m ${other}` : p.tool === 'Claude Code' ? `/model ${other}` : '/models'), L(`ถ้าเปิด ${p.tool} ค้างอยู่ ให้ปิดแล้วเปิดใหม่`, `If ${p.tool} is open, close it and start it again.`)] };
   if (p.tool === 'Codex') { // ไม่สร้าง [profiles.*]: Codex 0.134 ขึ้นไปไม่อ่านแล้ว และหยุดทำงานเมื่อสั่ง --profile ชื่อเดียวกัน · ของเดิมที่เราเคยสร้างลบให้
-    const head = `model = ${q(p.model)}\nmodel_provider = "astra"\n`, tail = `\n[model_providers.astra]\nname = "Kyber"\nbase_url = ${q(p.site + '/v1')}\nexperimental_bearer_token = ${q(p.key)}\nwire_api = "responses"\n`;
+    const head = `model = ${q(p.model)}\nmodel_provider = "astra"\n`, tail = `\n[model_providers.astra]\nname = "Kyber"\nbase_url = ${q(p.site + '/v1')}\nexperimental_bearer_token = ${q(p.key)}\nwire_api = "responses"\n\n[mcp_servers.kyber]\nurl = ${q(p.site + '/v1/mcp')}\nhttp_headers = { Authorization = ${q('Bearer ' + p.key)} }\n`; // mcp_servers.kyber = ค้นเว็บของ Kyber (src/apisearch.js)
     return { ...o, env: 'CODEX_HOME', def: ['.codex'], sub: ['config.toml'], kind: 'toml', head, tail, fresh: head + tail,
-      table: '^\\s*\\[\\[?[^\\[\\],]+\\]\\]?\\s*(#.*)?$', cut: '^\\s*\\[(model_providers\\.astra(\\.[^\\]]+)?|profiles\\.astra-[^\\]]+)\\]\\s*(#.*)?$', top: '^\\s*(model|model_provider)\\s*=' };
+      table: '^\\s*\\[\\[?[^\\[\\],]+\\]\\]?\\s*(#.*)?$', cut: '^\\s*\\[(model_providers\\.astra(\\.[^\\]]+)?|mcp_servers\\.kyber(\\.[^\\]]+)?|profiles\\.astra-[^\\]]+)\\]\\s*(#.*)?$', top: '^\\s*(model|model_provider)\\s*=' };
   }
   const claude = p.tool === 'Claude Code', set = claude
     ? [{ p: ['env', 'ANTHROPIC_BASE_URL'], v: p.site }, { p: ['env', 'ANTHROPIC_AUTH_TOKEN'], v: p.key }, { p: ['env', 'ANTHROPIC_MODEL'], v: p.model }]
-    : [{ p: ['provider', 'astra'], v: { npm: '@ai-sdk/openai-compatible', name: 'Kyber', options: { baseURL: p.site + '/v1', apiKey: p.key }, models: Object.fromEntries(p.models.map(m => [m, { limit: { context: 160000, output: 32000 } }])) } }, { p: ['model'], v: 'astra/' + p.model }];
+    : [{ p: ['provider', 'astra'], v: { npm: '@ai-sdk/openai-compatible', name: 'Kyber', options: { baseURL: p.site + '/v1', apiKey: p.key }, models: Object.fromEntries(p.models.map(m => [m, { limit: { context: 160000, output: 32000 } }])) } }, { p: ['model'], v: 'astra/' + p.model },
+      { p: ['mcp', 'kyber'], v: { type: 'remote', url: p.site + '/v1/mcp', oauth: false, codemode: false, headers: { Authorization: 'Bearer ' + p.key } } }]; // ค้นเว็บของ Kyber · รูปแบบนี้ใช้ได้ทั้ง OpenCode 1 และ 2 (ลองกับตัวจริงแล้ว) · codemode: false = โมเดลเห็นเป็นเครื่องมือตรง ๆ
   const j = {}; for (const s of set) { let x = j; for (const k of s.p.slice(0, -1)) x = x[k] ||= {}; x[s.p.at(-1)] = s.v; }
   return { ...o, ...(claude ? { env: 'CLAUDE_CONFIG_DIR', def: ['.claude'], sub: ['settings.json'] } : { env: 'XDG_CONFIG_HOME', def: ['.config'], sub: ['opencode', 'opencode.json'] }), kind: 'json', set, fresh: JSON.stringify(j, null, 2) + '\n',
     rx: ['("(?:\\\\.|[^"\\\\])*")|//[^\\n]*|/\\*[\\s\\S]*?\\*/', '("(?:\\\\.|[^"\\\\])*")|,(?=\\s*[}\\]])'] }; // ไฟล์ที่มีคอมเมนต์หรือลูกน้ำเกิน (OpenCode รับได้): ตัดออกก่อนอ่าน

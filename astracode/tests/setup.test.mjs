@@ -22,7 +22,7 @@ const tools = (...names) => { const d = mkdtempSync(join(tmpdir(), 'kyber-bin-')
 const BASE = ['sh', 'uname', 'mkdir', 'dirname', 'cat'];
 
 const OLD = {
-  Codex: 'model = "gpt-old"\napproval_policy = "never"\nnotify = [\n  ["a", "b"],\n]\n\n[model_providers.astra]\nname = "old"\nbase_url = "https://old.test/v1"\n\n[profiles.astra-old-model]\nmodel = "old-model"\n\n[mcp_servers.x]\ncommand = "y"\nmodel = "stays"\n',
+  Codex: 'model = "gpt-old"\napproval_policy = "never"\nnotify = [\n  ["a", "b"],\n]\n\n[model_providers.astra]\nname = "old"\nbase_url = "https://old.test/v1"\n\n[profiles.astra-old-model]\nmodel = "old-model"\n\n[mcp_servers.kyber]\nurl = "https://old.test/v1/mcp"\n\n[mcp_servers.x]\ncommand = "y"\nmodel = "stays"\n',
   'Claude Code': '{"theme":"dark","env":{"FOO":"1","ANTHROPIC_MODEL":"old"},"permissions":{"allow":["Bash(ls:*)"],"deny":[]}}',
   OpenCode: '{\n  // my own notes, with "quotes"\n  "theme": "a // b",\n  "provider": { "mine": { "npm": "x" }, "astra": { "models": { "old": {} } } },\n}\n',
 };
@@ -60,9 +60,10 @@ test('setup scripts: Node, Python, sh and PowerShell write the same file, keep t
     const x = seen.js, keep = !!old;
     if (tool === 'Codex') {
       assert.match(x, /^model = "claude-opus-5\.5"\nmodel_provider = "astra"\n/); assert.match(x, /base_url = "https:\/\/t\.test\/v1"\nexperimental_bearer_token = "KEY"\nwire_api = "responses"/); assert.doesNotMatch(x, /profiles|gpt-old|old\.test|old-model/);
+      assert.equal(x.split('[mcp_servers.kyber]\nurl = "https://t.test/v1/mcp"\nhttp_headers = { Authorization = "Bearer KEY" }').length, 2, 'our web search is there once');
       if (keep) { assert.match(x, /approval_policy = "never"/); assert.match(x, /\[mcp_servers\.x\]\ncommand = "y"\nmodel = "stays"/); assert.match(x, /notify = \[\n {2}\["a", "b"\],\n\]/); }
     } else if (tool === 'Claude Code') assert.deepEqual(x, { ...(keep ? { theme: 'dark', permissions: { allow: ['Bash(ls:*)'], deny: [] } } : {}), env: { ...(keep ? { FOO: '1' } : {}), ANTHROPIC_BASE_URL: 'https://t.test', ANTHROPIC_AUTH_TOKEN: 'KEY', ANTHROPIC_MODEL: 'claude-opus-5.5' } });
-    else { assert.equal(x.model, 'astra/claude-opus-5.5'); assert.deepEqual(Object.keys(x.provider.astra.models), ['claude-opus-5.5', 'claude-sonnet-5.5', 'chatgpt-6.1-sol']); assert.equal(x.provider.astra.options.baseURL, 'https://t.test/v1'); if (keep) { assert.equal(x.theme, 'a // b'); assert.deepEqual(x.provider.mine, { npm: 'x' }); } }
+    else { assert.equal(x.model, 'astra/claude-opus-5.5'); assert.deepEqual(Object.keys(x.provider.astra.models), ['claude-opus-5.5', 'claude-sonnet-5.5', 'chatgpt-6.1-sol']); assert.equal(x.provider.astra.options.baseURL, 'https://t.test/v1'); assert.deepEqual([x.mcp.kyber.url, x.mcp.kyber.headers.Authorization], ['https://t.test/v1/mcp', 'Bearer KEY']); if (keep) { assert.equal(x.theme, 'a // b'); assert.deepEqual(x.provider.mine, { npm: 'x' }); } }
   }
   if (WIN) return;
   for (const tool of Object.keys(OLD)) { // ไม่มีทั้ง Node และ Python: เขียนไฟล์ใหม่ได้ แต่ไม่แตะไฟล์ที่มีอยู่
