@@ -1,0 +1,145 @@
+// ---------- ตัวค้นเว็บของเราเอง: คลัง ----------
+// Durable Object ตัวเดียว ใช้ SQLite + FTS5 ของมันเอง (ไม่ปนกับ D1: ตารางค้นคำทำให้การสำรอง D1 พัง และจะทำให้ฐานหลักบวม)
+// เก็บแค่ ที่อยู่ ชื่อหน้า คำโปรยสั้น วันที่ และดัชนีคำ · ไม่เก็บหน้าเต็มของใคร และไม่มีข้อมูลลูกค้าอยู่ในนี้
+// เรียกผ่าน binding SEARCHIDX เท่านั้น (searchbot.js เขียน, search.js อ่าน) ไม่มีทางเข้าจากภายนอก
+
+export const DAY = 864e5;
+const TOK = `unicode61 remove_diacritics 0 categories 'L* N* Co Mn Mc' tokenchars '_'`;
+const DDL = `
+CREATE TABLE IF NOT EXISTS host(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'th', w REAL NOT NULL DEFAULT 0.3, cap INTEGER NOT NULL DEFAULT 1000, n INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, lease INTEGER NOT NULL DEFAULT 0, fail INTEGER NOT NULL DEFAULT 0, st TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '', js TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX IF NOT EXISTS host_due ON host(st, kind, due);
+CREATE TABLE IF NOT EXISTS q(h INTEGER NOT NULL, p INTEGER NOT NULL, uid INTEGER NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(h,p,uid)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS doc(id INTEGER PRIMARY KEY, uid INTEGER NOT NULL, h INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, lead TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, th INTEGER NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS doc_uid ON doc(uid);
+CREATE INDEX IF NOT EXISTS doc_h ON doc(h, at);
+CREATE TABLE IF NOT EXISTS skip(uid INTEGER PRIMARY KEY, till INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+CREATE VIRTUAL TABLE IF NOT EXISTS fx USING fts5(title, slug, body, tag, content='', contentless_delete=1, tokenize="${TOK}");
+CREATE VIRTUAL TABLE IF NOT EXISTS fxv USING fts5vocab(fx, 'row');`;
+
+export const dayTag = t => { const d = new Date(t + 7 * 36e5); return 'd' + d.toISOString().slice(0, 10).replace(/-/g, ''); }; // วันตามเวลาไทย
+export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '').replace(/[^a-z0-9]+/g, '_');
+const quote = w => '"' + String(w).replace(/"/g, '') + '"';
+const LANES = [['news', .35], ['code', .25], ['gov', .1], ['th', .3]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+
+export class SearchIndex {
+  constructor(state) { this.s = state; this.q = state.storage.sql; this.ready = false; }
+  sql(t, ...a) { return this.q.exec(t, ...a); }
+  all(t, ...a) { return this.q.exec(t, ...a).toArray(); }
+  one(t, ...a) { return this.q.exec(t, ...a).toArray()[0] || null; }
+  tx(f) { return this.s.storage.transactionSync(f); }
+  init() { if (this.ready) return; for (const x of DDL.split(/;\s*\n/)) if (x.trim()) this.sql(x); this.ready = true; }
+  async fetch(req) {
+    const path = new URL(req.url).pathname.slice(1); this.init();
+    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk }[path];
+    if (!f) return new Response('no', { status: 404 });
+    try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, e.message); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
+  }
+  kv(k) { return this.one('SELECT v FROM kv WHERE k=?', k)?.v; }
+  put(k, v) { this.sql('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(v)); }
+
+  // ---------- รายชื่อเว็บ ----------
+  // เพิ่มหรือปรับเว็บ (รายชื่อตั้งต้นมาจาก searchseeds.js) ไม่แตะสถานะและคิวของเว็บที่มีอยู่แล้ว
+  seed({ hosts = [], ver = '' }) {
+    this.tx(() => { for (const h of hosts) this.sql(`INSERT INTO host(name,kind,w,cap,js) VALUES(?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET kind=excluded.kind,w=excluded.w,cap=excluded.cap`, h.name, h.kind || 'th', h.w ?? .3, h.cap || 1000, JSON.stringify(h.js || {})); if (ver) this.put('seed', ver); });
+    return { hosts: this.one('SELECT count(*) n FROM host').n };
+  }
+  sethost({ name, st = '', due }) { const r = this.sql('UPDATE host SET st=?, why=?, fail=0, lease=0, due=? WHERE name=?', st, st ? 'admin' : '', due ?? 0, String(name || '').toLowerCase()); return { ok: r.rowsWritten > 0 }; }
+  hosts({ st = null, kind = null, q = '', limit = 50 }) {
+    return { hosts: this.all(`SELECT name,kind,w,cap,n,due,fail,st,why FROM host WHERE (? IS NULL OR st=?) AND (? IS NULL OR kind=?) AND (?='' OR instr(name,?)>0) ORDER BY n DESC, w DESC LIMIT ?`, st, st, kind, kind, q, q, Math.min(200, limit)) };
+  }
+
+  // ---------- แจกงานเก็บหน้าเว็บ ----------
+  // หนึ่งเว็บอยู่ในมือผู้เก็บได้ทีละคน (lease) จึงไม่มีทางยิงเว็บเดียวกันพร้อมกันสองทาง
+  lease({ n = 30, per = 45, now = Date.now(), hold = 100000 }) {
+    const got = new Map(), take = (kind, k) => { if (k > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<? ORDER BY due LIMIT ?`, kind, now, now, k)) if (!got.has(h.id)) got.set(h.id, h); };
+    for (const [kind, share] of LANES) take(kind, Math.ceil(n * share));
+    for (const [kind] of LANES) if (got.size < n) take(kind, n);
+    const list = [...got.values()].slice(0, n), out = [];
+    this.tx(() => { for (const h of list) { this.sql('UPDATE host SET lease=? WHERE id=?', now + hold, h.id); out.push({ id: h.id, name: h.name, kind: h.kind, w: h.w, cap: h.cap, n: h.n, fail: h.fail, js: JSON.parse(h.js || '{}'), urls: this.all('SELECT p,uid,url,at FROM q WHERE h=? ORDER BY p LIMIT ?', h.id, per) }); } });
+    return { hosts: out, seed: this.kv('seed') || '' };
+  }
+  next({ h, per = 45 }) { return { urls: this.all('SELECT p,uid,url,at FROM q WHERE h=? ORDER BY p LIMIT ?', h, per) }; }
+  // เข้าคิวเฉพาะหน้าที่ยังไม่มี หรือแก้ไขหลังวันที่เราอ่านครั้งก่อน · urls = [[uid, url, วันที่, ลำดับความสำคัญ]]
+  plan({ h, urls = [], room = 600, now = Date.now() }) {
+    const host = this.one('SELECT n,cap FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
+    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap, cut = [];
+    this.tx(() => {
+      for (let i = 0; i < urls.length; i++) {
+        const [uid, url, at, p] = urls[i], d = this.one('SELECT seen,at FROM doc WHERE uid=?', uid);
+        if (d ? !(at && at > d.seen + 36e5) : (this.one('SELECT till FROM skip WHERE uid=?', uid)?.till > now)) { known++; continue; }
+        if (!d && full && !(at > now - 45 * DAY)) continue; // เต็มโควตาแล้ว รับเพิ่มเฉพาะหน้าใหม่ (หน้าเก่าสุดจะถูกถอดออกแทน)
+        if (left <= 0) { cut.push(i); break; }
+        this.sql('INSERT OR IGNORE INTO q(h,p,uid,url,at) VALUES(?,?,?,?,?)', h, p, uid, url, at || 0); left--; added++;
+      }
+    });
+    return { added, known, stop: cut.length ? cut[0] : -1, left };
+  }
+  // ผลของการเก็บหนึ่งรอบ: หน้าใหม่ หน้าที่ไม่ใช้ และสถานะของเว็บ
+  save({ docs = [], drop = [], done = [], now = Date.now(), log = null }) {
+    let put = 0;
+    this.tx(() => {
+      for (const d of docs) { this.insert(d, now); put++; }
+      for (const [h, p, uid, days] of drop) { if (p >= 0) this.sql('DELETE FROM q WHERE h=? AND p=? AND uid=?', h, p, uid); if (days) { this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', uid, now + days * DAY); if (days >= 30) this.erase(uid); } }
+      for (const x of done) {
+        this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.id);
+        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id); if (h && h.n > h.cap * 1.05) for (const o of this.all('SELECT uid FROM doc WHERE h=? ORDER BY at LIMIT ?', x.id, Math.min(400, h.n - h.cap))) this.erase(o.uid);
+      }
+      if (log) { const k = 'log' + dayTag(now), o = JSON.parse(this.kv(k) || '{}'); for (const [a, b] of Object.entries(log)) o[a] = (o[a] || 0) + b; this.put(k, JSON.stringify(o)); }
+    });
+    return { put };
+  }
+  erase(uid) { const o = this.one('SELECT id FROM doc WHERE uid=?', uid); if (o) { this.sql('DELETE FROM fx WHERE rowid=?', o.id); this.sql('DELETE FROM doc WHERE id=?', o.id); } return o; }
+  // d = { h, p, uid, url, title, lead, at, th, t, s, b, g } · t s b = คำของชื่อ ที่อยู่ เนื้อ (แยกคำมาแล้ว) g = ป้ายกรอง
+  insert(d, now) {
+    this.erase(d.uid); const id = (this.one('SELECT max(id) m FROM doc')?.m || 0) + 1;
+    this.sql('INSERT INTO doc(id,uid,h,url,title,lead,at,seen,th) VALUES(?,?,?,?,?,?,?,?,?)', id, d.uid, d.h, d.url, d.title, d.lead || '', d.at || 0, d.seen || now, d.th ? 1 : 0);
+    this.sql('INSERT INTO fx(rowid,title,slug,body,tag) VALUES(?,?,?,?,?)', id, d.t || '', d.s || '', d.b || '', d.g || '');
+    if (d.p >= 0) this.sql('DELETE FROM q WHERE h=? AND p=? AND uid=?', d.h, d.p, d.uid);
+  }
+  // นำเข้าหน้าที่เก็บไว้แล้วเป็นชุด (ใช้ตอนตั้งต้นคลัง) · ข้ามหน้าที่มีอยู่
+  bulk({ docs = [], now = Date.now() }) {
+    let put = 0; const ids = new Map(), touched = new Set();
+    this.tx(() => {
+      for (const d of docs) {
+        if (!ids.has(d.host)) ids.set(d.host, this.one('SELECT id FROM host WHERE name=?', d.host)?.id || 0);
+        const h = ids.get(d.host); if (!h || this.one('SELECT 1 x FROM doc WHERE uid=?', d.uid)) continue;
+        this.insert({ ...d, h, p: -1 }, now); touched.add(h); put++;
+      }
+      for (const h of touched) this.sql('UPDATE host SET n=(SELECT count(*) FROM doc WHERE h=?) WHERE id=?', h, h);
+    });
+    return { put };
+  }
+
+  // ---------- ค้น ----------
+  df(t) { let n = 0; for (const w of [t.w, ...(t.alt || [])]) n += this.one('SELECT doc FROM fxv WHERE term=?', w)?.doc || 0; return n; }
+  // terms = [{ w, alt }] คำสำคัญ · soft = คำทั่วไปที่ใช้ให้คะแนนเพิ่ม · days = เอาเฉพาะช่วงวันล่าสุดก่อน · sites = เฉพาะเว็บ
+  find({ terms = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
+    const t0 = Date.now(), N = Math.max(1, this.one('SELECT max(id) m FROM doc')?.m || 1), idf = {};
+    const T = terms.slice(0, 12).map(t => { const df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, df, v }; });
+    const have = T.filter(t => t.df > 0).sort((a, b) => b.v - a.v).slice(0, 8), hits = new Map(), total = T.reduce((a, t) => a + t.v, 0) || 1;
+    if (!have.length) return { hits: [], idf, n: N, ms: Date.now() - t0 };
+    const term = t => { const a = [t.w, ...(t.alt || [])].map(quote); return a.length > 1 ? `(${a.join(' OR ')})` : a[0]; };
+    const tags = [], or = (...x) => `tag : (${x.map(quote).join(' OR ')})`;
+    if (sites.length) tags.push(or(...sites.map(siteTag))); if (kinds.length) tags.push(or(...kinds.map(x => 'k' + x)));
+    const run = (list, extra, lim, step) => {
+      const m = [`{title slug body} : (${list.map(term).join(' AND ')})`, ...tags, ...(extra ? [extra] : [])].join(' AND ');
+      const cov = list.reduce((a, t) => a + t.v, 0) / total;
+      for (const r of this.all('SELECT rowid id, bm25(fx, 9, 4, 1, 0) s FROM fx WHERE fx MATCH ? ORDER BY s LIMIT ?', m, lim)) { const o = hits.get(r.id); if (!o || o.cov < cov - 1e-6) hits.set(r.id, { id: r.id, s: -r.s, cov: Math.max(cov, o?.cov || 0), step }); }
+    };
+    const near = n => or(...Array.from({ length: n + 1 }, (_, i) => dayTag(now - (i - 1) * DAY))); // วันนี้ย้อนหลัง n-1 วัน (เผื่อเว็บลงวันที่ล่วงหน้า 1 วัน)
+    if (days) { run(have, near(Math.min(days, 45)), 30, 'new'); if (hits.size < 6 && have.length > 1) run(have.slice(0, -1), near(Math.min(days, 45)), 20, 'new'); }
+    run(have, '', k, 'all');
+    if (hits.size < k * .6 && have.length > 1) for (let i = have.length - 1; i >= 0 && hits.size < k * 1.5; i--) run(have.filter((_, j) => j !== i), '', 20, 'less'); // ตัดคำที่พบบ่อยสุดออกทีละคำ
+    if (hits.size < k * .4 && have.length > 3) for (const c of [[0, 1], [0, 2], [1, 2], [0, 3]]) if (hits.size < k) run(c.map(i => have[i]), '', 15, 'few');
+    if (hits.size < 5) run(have.slice(0, 1), '', 12, 'one');
+    const top = [...hits.values()].sort((a, b) => b.cov - a.cov || b.s - a.s).slice(0, k * 2), out = [];
+    for (const x of top) { const d = this.one('SELECT d.url,d.title,d.lead,d.at,d.seen,d.th,h.name host,h.kind,h.w FROM doc d JOIN host h ON h.id=d.h WHERE d.id=?', x.id); if (d) out.push({ ...d, s: +x.s.toFixed(3), cov: +x.cov.toFixed(3), step: x.step }); }
+    return { hits: out, idf, n: N, ms: Date.now() - t0 };
+  }
+  stats({ now = Date.now() } = {}) {
+    const c = this.one(`SELECT count(*) hosts, sum(n>0) withdocs, sum(n) docs, sum(st='' AND due<=${+now}) due FROM host`), days = [];
+    for (let i = 0; i < 7; i++) { const v = this.kv('log' + dayTag(now - i * DAY)); if (v) days.push({ day: dayTag(now - i * DAY).slice(1), ...JSON.parse(v) }); }
+    return { ...c, queue: this.one('SELECT count(*) n FROM q').n, bytes: this.q.databaseSize, by: this.all('SELECT kind, count(*) hosts, sum(n) docs FROM host GROUP BY kind'), st: this.all(`SELECT st, count(*) n FROM host WHERE st<>'' GROUP BY st ORDER BY n DESC`), days, seed: this.kv('seed') || '' };
+  }
+}
