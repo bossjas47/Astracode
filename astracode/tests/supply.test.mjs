@@ -151,8 +151,8 @@ test('the provider holds part of the balance back: learned from its refusal, use
   assert.ok(!Object.values(JSON.parse(plain.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0].floor, 'an account that is really empty has nothing held back');
 });
 
-test('the status page says paused as soon as the money is gone, although no request fails any more, and normal again right after a top-up', async tt => {
-  // เคสจริง: ยอดเหลือเศษ 0.13 เครดิต ระบบหยุดคำขอไว้ก่อนถึงผู้ให้บริการ จึงไม่มีข้อผิดพลาดใหม่ และท้ายเว็บขึ้นว่า "ทุกโมเดลทำงานปกติ" ตลอดเวลาที่ AI ตอบไม่ได้
+test('the status page tells the truth when the money runs out: some requests only while a crumb is left, paused when nothing is, normal again right after a top-up', async tt => {
+  // เคสจริง: ยอดเหลือเศษ 0.13 เครดิต งานใหญ่ถูกปฏิเสธทุกคำขอ ไม่มีใครลองต่อจึงไม่มีข้อผิดพลาดใหม่ ท้ายเว็บขึ้นว่า "ทุกโมเดลทำงานปกติ" · แต่โมเดลเล็กยังตอบข้อความสั้นได้ จึงบอกว่าหยุดทั้งหมดไม่ได้เหมือนกัน
   const s = await shop({ env: { K1: 'ccsk-one', K2: 'b', K3: undefined } }), U = await import('../src/supply.js'), env = s.t.env, mp = 'https://api.maxplus-ai.cc/v1';
   s.t.DB.raw.prepare('DELETE FROM models').run(); const one = addModel(s.t.DB, { name: 'DeepSeek One', base_url: mp, key_name: 'K1' }), pic = addModel(s.t.DB, { name: 'Picture', provider: 'image', base_url: mp, key_name: 'K1' }), own = addModel(s.t.DB, { name: 'Picture Two', provider: 'image', base_url: 'https://two.test/v1', key_name: 'K2' }), spare = addModel(s.t.DB, { name: 'Spare', base_url: 'https://three.test/v1', key_name: 'K3' });
   s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,60,?,'api')").run(s.u.id, one.id, Date.now() - HOUR);
@@ -160,20 +160,24 @@ test('the status page says paused as soon as the money is gone, although no requ
   tt.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // เซิร์ฟเวอร์จำสถานะเงินไว้ 15 วินาที: เดินเวลาก่อนดูทุกครั้ง
   const page = async () => Object.fromEntries((tt.mock.timers.tick(16e3), await s.t.json('/api/status')).data.models.map(m => [m.name, m])), mine = async () => (await s.t.json('/api/usage/summary?range=7', { cookie: s.u.cookie })).data.quotas.status.find(x => x.name === 'DeepSeek').state;
   await poll(); let p = await page(); assert.deepEqual(Object.values(p).map(m => [m.name, m.state, !!m.paused]), [['DeepSeek One', 'ok', false], ['Picture', 'ok', false], ['Picture Two', 'ok', false]]); assert.equal(await mine(), 'ok');
+  const see = n => [p[n].state, p[n].down, p[n].part, p[n].paused, p[n].routed];
   credits = .13; await poll(); assert.equal((await U.brokeKeys(env)).size, 0, 'requests still try: a top-up works at once'); assert.equal(s.notes('error').length, 0);
-  p = await page(); for (const n of ['DeepSeek One', 'Picture']) assert.deepEqual([p[n].state, p[n].down, p[n].paused, p[n].routed], ['down', true, true, false], n); assert.equal(p['Picture Two'].state, 'ok', 'paid from other money'); assert.equal(await mine(), 'down', 'the account page says so too'); assert.equal(p['DeepSeek One'].uptime, 100, 'the 30-day number is not touched');
+  p = await page(); for (const n of ['DeepSeek One', 'Picture']) assert.deepEqual(see(n), ['degraded', true, true, false, false], n + ': small requests still pass'); assert.equal(p['Picture Two'].state, 'ok', 'paid from other money'); assert.equal(await mine(), 'some', 'the account page says so too');
+  credits = .04; await poll(); p = await page(); for (const n of ['DeepSeek One', 'Picture']) assert.deepEqual(see(n), ['down', true, false, true, false], n + ': nothing passes'); assert.equal(await mine(), 'down'); assert.equal(p['DeepSeek One'].uptime, 100, 'the 30-day number is not touched');
   env.K3 = 'c'; assert.deepEqual([...await U.dryModels(env)], [[one.id, 'backup'], [pic.id, 'paused']], 'another wallet can answer texts, not draw pictures'); env.K3 = undefined;
   credits = 3000; await poll(); p = await page(); assert.ok(Object.values(p).every(m => m.state === 'ok' && !m.paused), 'the slow part is cached for 5 minutes, this is not'); assert.equal((await U.dryModels(env)).size, 0); assert.ok(own.id && spare.id);
+  U.noteBroke(env, 'K1', true); assert.deepEqual([...await U.dryModels(env)], [[one.id, 'paused'], [pic.id, 'paused']], 'a key at its own cap passes nothing, however much money is left'); tt.mock.timers.tick(150e3);
   credits = .13; await poll(); assert.equal((await U.dryModels(env, Date.now() + 16 * 60e3)).size, 0, 'a balance read long ago says nothing'); s.t.DB.raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('api2_guard','0')").run(); tt.mock.timers.tick(16e3); assert.equal((await U.dryModels(env)).size, 0, 'switched off');
 });
 
-test('chat with no money left at any provider: says the AI is paused, does not send people to other models that are paused too, and costs nothing', async () => {
-  const s = await shop({ wallet: 50, settings: { key_funds: { mine: { keys: ['K1', 'K2'], credits: 100, rate: 1, at: Date.now() } } } });
-  const a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1' }), B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2' });
+for (const crumb of [false, true]) test(`chat with ${crumb ? 'only a crumb of money left: says what still works' : 'no money left at any provider: says the AI is paused and does not send people to other models that are paused too'}; costs nothing`, async () => {
+  const w = { at: Date.now(), w: { 'w:1': { keys: ['K1', 'K2'], credits: 300.13, floor: crumb ? 300 : 300.1, at: Date.now(), told: 0 } }, lim: {} };
+  const s = await shop({ wallet: 50, settings: { key_wallets: w } }), a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1' }), B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2' });
   s.t.DB.raw.prepare('DELETE FROM models WHERE id NOT IN (?,?)').run(A.id, B.id); s.plan([A, B]);
-  const say = async () => (await readSSE(await s.t.call('/api/chat', { method: 'POST', cookie: s.u.cookie, body: { model_id: A.id, text: 'hi' } }))).find(e => e.error)?.error || '';
-  const none = await say(); assert.match(none, /^AI หยุดพักชั่วคราว/);
-  const offers = /โมเดล|model|ขัดข้อง|เพดาน|ตอบไม่ได้|timeout|ช้ากว่าปกติ/i; assert.ok(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8').includes(offers.source + '/i.test(msg)'), 'the page still decides with these words'); assert.ok(!offers.test(none), 'no "switch to Auto" button');
+  const text = (await readSSE(await s.t.call('/api/chat', { method: 'POST', cookie: s.u.cookie, body: { model_id: A.id, text: 'hi' } }))).find(e => e.error)?.error || '';
+  assert.match(text, crumb ? /^DeepSeek A ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา ไม่คิดเงินและไม่เสียลิมิต · ลองข้อความสั้นลง/ : /^AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่คิดเงินและไม่เสียลิมิต · ลองใหม่/);
+  const offers = /โมเดล|model|ขัดข้อง|เพดาน|ตอบไม่ได้|timeout|ช้ากว่าปกติ/i; assert.ok(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8').includes(offers.source + '/i.test(msg)'), 'the page still decides with these words');
+  assert.equal(offers.test(text), crumb, 'the "switch to Auto" button: only while a small model may still answer');
   assert.equal(s.all('SELECT balance FROM users WHERE id=?', s.u.id)[0].balance, 50); assert.equal(s.all('SELECT COALESCE(SUM(units),0) AS n FROM usage WHERE user_id=?', s.u.id)[0].n, 0);
   a.close();
 });

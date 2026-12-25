@@ -223,7 +223,7 @@ export async function status(env) {
 export async function statusNow(env, body) {
   const dry = await dryModels(env).catch(() => new Map()); if (!dry.size) return body;
   const d = JSON.parse(body);
-  for (const m of d.models) if (dry.has(m.id)) Object.assign(m, { state: 'down', down: true, paused: dry.get(m.id) === 'paused', routed: dry.get(m.id) === 'backup' });
+  for (const m of d.models) { const v = dry.get(m.id); if (v) Object.assign(m, { state: v === 'part' ? 'degraded' : 'down', down: true, paused: v === 'paused', part: v === 'part', routed: v === 'backup' }); }
   return JSON.stringify(d);
 }
 

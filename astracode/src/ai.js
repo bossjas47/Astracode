@@ -26,7 +26,7 @@ import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
 import { admin } from './admin.js';
 import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
-import { brokeKeys, brokeModels, canReroute, guardOn, noteBroke, outOfCredit } from './supply.js';
+import { brokeKeys, brokeModels, canReroute, dryModels, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { slug, slugIs, v1 } from './api.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
@@ -1448,7 +1448,8 @@ export async function runChat(env, J, send, st) {
         if (fb) { await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
-          : broke && !await canReroute(env) ? `AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ${usage ? '' : 'คำขอนี้ไม่คิดเงินและไม่เสียลิมิต '}ลองใหม่ได้ในอีกสักพัก` // ทุกโมเดลใช้เงินก้อนเดียวกัน: อย่าชวนให้สลับไปหาตัวที่หยุดเหมือนกัน · usage = รอบก่อนหน้าตอบไปแล้วและคิดตามจริง
+          : broke && !await canReroute(env) ? ((await dryModels(env)).get(model.id) === 'part' ? `${model.name} ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่` // เงินเหลือเศษ: คำขอเล็กยังผ่าน
+            : `AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองใหม่ได้ในอีกสักพัก`) // ทุกโมเดลใช้เงินก้อนเดียวกัน: อย่าชวนให้สลับไปหาตัวที่หยุดเหมือนกัน · usage = รอบก่อนหน้าตอบไปแล้วและคิดตามจริง
           : broke ? `${model.name} ใช้ไม่ได้ชั่วคราว (ระบบผู้ให้บริการขัดข้อง) แจ้งแอดมินแล้ว · เลือกโมเดลอื่น หรือกด "สลับเป็น Auto" ได้เลย ไม่เสียลิมิต`
           : busy ? 'ตอนนี้มีคนใช้โมเดลนี้เยอะ ลองใหม่อีกครั้งในไม่กี่วินาที หรือเลือกโมเดลอื่น' : 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง' });
         break;

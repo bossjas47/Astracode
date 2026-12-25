@@ -277,11 +277,12 @@ async function helpAnswer(k) {
     if (ps.some(p => p.status === 'rejected')) xs.push(li('สลิปที่ไม่ผ่าน มักเป็นสลิปซ้ำ ยอดไม่ตรง หรือรูปไม่ชัด ส่งสลิปใหม่หรือส่งเรื่องถึงทีม'));
     return { html: ul(xs), ctx: ps.map(p => `#${p.id} ฿${p.amount} ${p.status}`).join(', ') };
   }
-  const st = await api('/status').catch(() => null), bad = (st?.models || []).filter(m => m.state !== 'ok' || m.routed), off = bad.filter(m => m.paused).length, xs = [];
+  const st = await api('/status').catch(() => null), bad = (st?.models || []).filter(m => m.state !== 'ok' || m.routed), off = bad.filter(m => m.paused).length, part = bad.filter(m => m.part).length, xs = [];
   if (off) xs.push(li(L4(`ตอนนี้หยุดพักชั่วคราว ${off} โมเดล เป็นปัญหาฝั่งเรา คำขอที่ตอบไม่ได้ไม่ถูกคิดเงิน ลองใหม่ได้ในอีกสักพัก`, `${off} model${off > 1 ? 's are' : ' is'} paused for now. The problem is on our side and you are not charged. Please try again a little later.`)));
-  xs.push(...bad.filter(m => !m.paused).slice(0, 8).map(m => li(`${esc(m.name)} · ${m.routed || m.state === 'down' ? L4('ใช้ตัวสำรองชั่วคราว', 'a backup answers for now') : L4('ไม่เสถียรใน 15 นาทีล่าสุด', 'unstable in the last 15 minutes')}`)));
+  if (part) xs.push(li(L4(`ตอนนี้ ${part} โมเดลตอบได้แค่บางคำขอ เป็นปัญหาฝั่งเรา คำขอที่ตอบไม่ได้ไม่ถูกคิดเงิน ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่`, `${part} model${part > 1 ? 's' : ''} can answer only some requests right now. The problem is on our side and you are not charged. Try a shorter message or a smaller model, or send it again a little later.`)));
+  xs.push(...bad.filter(m => !m.paused && !m.part).slice(0, 8).map(m => li(`${esc(m.name)} · ${m.routed || m.state === 'down' ? L4('ใช้ตัวสำรองชั่วคราว', 'a backup answers for now') : L4('ไม่เสถียรใน 15 นาทีล่าสุด', 'unstable in the last 15 minutes')}`)));
   if (!bad.length) xs.push(li(L4('ตอนนี้ทุกโมเดลทำงานปกติ', 'All models are running normally')));
-  if (!off) xs.push(li('ถ้าโมเดลที่ใช้อยู่มีปัญหา เลือก "อัตโนมัติ" ในตัวเลือกโมเดล ระบบจะเลือกโมเดลที่ใช้ได้ให้ · คำตอบที่ล้มเหลวไม่ถูกหักลิมิต'));
+  if (!off && !part) xs.push(li('ถ้าโมเดลที่ใช้อยู่มีปัญหา เลือก "อัตโนมัติ" ในตัวเลือกโมเดล ระบบจะเลือกโมเดลที่ใช้ได้ให้ · คำตอบที่ล้มเหลวไม่ถูกหักลิมิต'));
   xs.push(li('<a href="/status">ดูหน้าสถานะระบบ</a>'));
   return { html: ul(xs), ctx: bad.length ? 'โมเดลที่มีปัญหาตอนนั้น: ' + bad.map(m => m.name).join(', ') : '' };
 }
@@ -367,18 +368,18 @@ PAGES.blog = async () => {
 // ---------- สถานะระบบ ----------
 const ST_FIRST = 10;
 PAGES.status = async () => {
-  const d = await api('/status'), down = d.models.filter(m => m.down), off = d.models.filter(m => m.paused).length;
+  const d = await api('/status'), down = d.models.filter(m => m.down), off = d.models.filter(m => m.paused).length, part = d.models.filter(m => m.part).length;
   await k4Need();
   const ms = d.models, okNow = ms.filter(m => m.state === 'ok').length, up = ms.length ? ms.reduce((a, m) => a + (+m.uptime || 0), 0) / ms.length : null;
   const g = ms.filter(m => m.ok24 != null), ok24 = g.length ? g.reduce((a, m) => a + m.ok24 * (m.n24 || 0), 0) / Math.max(1, g.reduce((a, m) => a + (m.n24 || 0), 0)) : null;
   pubPage('/status', `<div class="wrap k4-pg k4-st k4m"><section class="k4-ph"><p class="k4-kick">สถานะระบบ</p>
-    <div class="k4-now${down.length ? ' warn' : ''}"><i></i><h1 class="k4-h1">${off ? L4(`หยุดพักชั่วคราว ${off} โมเดล`, `${off} model${off > 1 ? 's' : ''} paused for now`) : down.length ? L4('บางโมเดลมีปัญหา', 'Some models have issues') : 'ระบบทำงานปกติ'}</h1></div>
-    <div class="k4-up"><span>${off ? L4('เป็นปัญหาฝั่งเรา คำขอที่ตอบไม่ได้ไม่ถูกคิดเงิน', 'The problem is on our side. Requests that get no answer are not charged.') : down.length ? down.map(m => esc(m.name)).join(', ') : 'คำนวณจากการใช้งานจริงของลูกค้าทุกคน'}</span><span class="k4-badge">อัปเดต ${when(d.updated)}</span></div>
+    <div class="k4-now${down.length ? ' warn' : ''}"><i></i><h1 class="k4-h1">${off ? L4(`หยุดพักชั่วคราว ${off} โมเดล`, `${off} model${off > 1 ? 's' : ''} paused for now`) : part ? L4(`${part} โมเดล<span class="v-nw">ตอบได้แค่บางคำขอ</span>`, `${part} model${part > 1 ? 's' : ''} can answer only some requests`) : down.length ? L4('บางโมเดลมีปัญหา', 'Some models have issues') : 'ระบบทำงานปกติ'}</h1></div>
+    <div class="k4-up"><span>${off ? L4('เป็นปัญหาฝั่งเรา คำขอที่ตอบไม่ได้ไม่ถูกคิดเงิน', 'The problem is on our side. Requests that get no answer are not charged.') : part ? L4('เป็นปัญหาฝั่งเรา ข้อความสั้นกับโมเดลเล็กยังตอบได้ คำขอที่ตอบไม่ได้ไม่ถูกคิดเงิน', 'The problem is on our side. Short messages to small models still work. Requests that get no answer are not charged.') : down.length ? down.map(m => esc(m.name)).join(', ') : 'คำนวณจากการใช้งานจริงของลูกค้าทุกคน'}</span><span class="k4-badge">อัปเดต ${when(d.updated)}</span></div>
     ${ms.length ? `<div class="k4-stats"><div class="k4-stat"><b>${okNow}/${ms.length}</b><span>ทำงานปกติตอนนี้</span></div><div class="k4-stat"><b>${up.toFixed(1)}%</b><span>uptime เฉลี่ย 30 วัน</span></div>${ok24 != null ? `<div class="k4-stat"><b>${ok24.toFixed(1)}%</b><span>คำตอบสำเร็จ 24 ชม.</span></div>` : ''}</div>` : ''}</section>
     <section class="k4-sec k4m-full"><div class="k4m-bar"><div><h2 class="k4-h2">โมเดล</h2><p class="k4-sub">อัตราสำเร็จรายวันย้อนหลัง 30 วัน</p></div>
       ${ms.length > ST_FIRST ? `<label class="k4m-search">${ic('search', 'sm')}<input type="search" id="stq" placeholder="Find a model" aria-label="Find a model" autocomplete="off"></label>` : ''}</div>
       <div class="k4-lg"><span><i></i>ปกติ</span><span><i class="mid"></i>ผิดพลาดบางส่วน</span><span><i class="bad"></i>ผิดพลาดมาก</span><span><i class="none"></i>ไม่มีการใช้งานวันนั้น</span></div>
-    <div class="k4m-models" id="stl">${d.models.map((m, i) => `<div class="card st" data-n="${esc(m.name.toLowerCase())}"${i >= ST_FIRST ? ' hidden' : ''}><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="k4-s ${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.paused ? L4('หยุดพักชั่วคราว', 'Paused for now') : m.routed || m.state === 'down' ? L4('ต้นทางขัดข้อง · ใช้ตัวสำรองให้อัตโนมัติ', 'Source is down · a backup answers automatically') : m.down ? 'ไม่เสถียร' : 'ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
+    <div class="k4m-models" id="stl">${d.models.map((m, i) => `<div class="card st" data-n="${esc(m.name.toLowerCase())}"${i >= ST_FIRST ? ' hidden' : ''}><div class="row"><b>${esc(m.name)}</b><span class="sp"></span><span class="k4-s ${m.state === 'down' ? 'bad' : m.down ? 'warn' : 'ok'}">${m.paused ? L4('หยุดพักชั่วคราว', 'Paused for now') : m.part ? L4('ตอบได้บางคำขอ', 'Some requests only') : m.routed || m.state === 'down' ? L4('ต้นทางขัดข้อง · ใช้ตัวสำรองให้อัตโนมัติ', 'Source is down · a backup answers automatically') : m.down ? 'ไม่เสถียร' : 'ปกติ'}</span><span class="muted">${m.uptime}% ใน 30 วัน</span></div>
       <div class="st-meta muted">${m.ok24 != null ? `<span>สำเร็จ 24 ชม. <b>${m.ok24}%</b></span>` : '<span>24 ชม.: ยังไม่มีการใช้งาน</span>'}${m.ttft ? `<span>เริ่มตอบเฉลี่ย <b>${(m.ttft / 1000).toFixed(1)} วิ</b></span>` : ''}${m.n24 ? `<span>${m.n24.toLocaleString(LOC)} ข้อความ</span>` : ''}</div>
       <div class="bars">${m.days.map(x => { const t = x.ok + x.err, r = t ? x.err / t : 0; return `<i class="${!t ? 'none' : r > 0.2 ? 'bad' : r > 0 ? 'mid' : 'good'}" title="${new Date(x.d).toLocaleDateString(LOC)} · สำเร็จ ${x.ok} · ผิดพลาด ${x.err}"></i>`; }).join('')}</div>
       <div class="row muted" style="font-size:12.5px"><span>30 วันก่อน</span><span class="sp"></span><span>วันนี้</span></div></div>`).join('')}</div>

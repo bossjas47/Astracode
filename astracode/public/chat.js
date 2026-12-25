@@ -513,7 +513,7 @@ let _stat = null, _statAt = 0;
 function mpill(m) {
   const el = $('#mpill'); if (!el) return; if (!m || m.id === 'auto' || isImgMode()) { el.hidden = true; return; }
   const s = _stat?.models?.find(x => x.name === m.name), st = s?.routed || s?.state === 'down' ? 'bad' : s?.down ? 'warn' : '';
-  el.hidden = !st; el.className = 'mpill ' + st; el.innerHTML = `<i></i>${st === 'bad' ? 'โมเดลขัดข้อง ใช้ตัวสำรองชั่วคราว' : 'โมเดลไม่เสถียร'}`; // แสดงเฉพาะตอนโมเดลที่เลือกมีปัญหาจริง (ชื่อโมเดลอยู่ในช่องพิมพ์แล้ว)
+  el.hidden = !st; el.className = 'mpill ' + st; el.innerHTML = `<i></i>${s?.paused ? L4('หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา', 'Paused for now. The problem is on our side.') : s?.part ? L4('ตอบได้บางคำขอ เป็นปัญหาฝั่งเรา', 'Some requests only. The problem is on our side.') : st === 'bad' ? 'โมเดลขัดข้อง ใช้ตัวสำรองชั่วคราว' : 'โมเดลไม่เสถียร'}`; // แสดงเฉพาะตอนโมเดลที่เลือกมีปัญหาจริง (ชื่อโมเดลอยู่ในช่องพิมพ์แล้ว)
   el.onclick = () => $('#mdl')?.click();
   if (Date.now() - _statAt > 300e3) { _statAt = Date.now(); api('/status').then(d => { _stat = d; mpill(curModel()); }).catch(() => {}); }
 }
