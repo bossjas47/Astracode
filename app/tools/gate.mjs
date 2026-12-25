@@ -18,20 +18,36 @@ sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 launch(); await login(() => shot('00-confirm')); shot('00-logged-in'); note('ล็อกอินผ่าน Chrome', true);
 
 // ---------- เปิดแอปซ้ำจนพิมพ์ได้ ----------
+// จบเมื่อระบบแจ้งว่าภาพแรกขึ้นจอแล้ว (Displayed) และช่องพิมพ์พร้อม แล้วแต่อย่างไหนมาทีหลัง · โค้ดของเราพร้อมก่อนภาพขึ้นจริงได้เป็นวินาที จับแค่ช่องพิมพ์พร้อมจึงได้ตัวเลขดีเกินจริง
 // เทียบกับแอปตั้งค่าของเครื่องในเวลาเดียวกันทุกครั้ง: เครื่องของ GitHub ช้าเร็วไม่เท่ากัน ตัวเลขนี้บอกว่าช้าเพราะแอปหรือเพราะเครื่อง
-const opens = [], parts = [];
+const drawn = at => adb('logcat', '-d', '-b', 'system', '-v', 'epoch', '-t', '3000').split('\n').filter(l => l.includes('Displayed ' + PKG + '/')).map(l => +l.trim().split(/\s+/)[0] * 1000).find(t => t >= at);
+async function open() {
+  sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-b', 'main', '-c');
+  const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
+  const ready = (await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time, shown = await until('ภาพแรกขึ้นจอ', () => drawn(at), 30e3), ms = t => Math.round((t ?? at) - at);
+  return { at, code: ms(lab('session')[0]?.time), ready: ms(ready), shown: ms(shown), typing: ms(Math.max(ready, shown)) };
+}
+const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1], opens = [], parts = [], without = {};
 if (only.test('opens')) {
   sh('am force-stop com.android.chrome'); await sleep(8000);
   for (let i = 0; i < 9; i++) {
-    sh('am force-stop com.android.settings'); await sleep(1000); const base = +(sh('am start -W -n com.android.settings/.Settings').match(/TotalTime: (\d+)/) || [])[1] || 0;
-    sh('input keyevent KEYCODE_HOME; am force-stop ' + PKG); await sleep(2500); adb('logcat', '-b', 'main', '-c');
-    const at = +sh(`date +%s%3N; am start -n ${PKG}/.MainActivity >/dev/null`).trim().split('\n')[0];
-    opens.push(Math.round((await until('ช่องพิมพ์พร้อม', () => lab('ready')[0], 30e3)).time - at)); if (opens.at(-1) > 2000) writeFileSync(join(out, `open-slow-${i}.txt`), adb('logcat', '-d', '-b', 'main,system,events', '-v', 'epoch', '-t', '4000').split('\n').filter(l => +l.trim().split(/\s+/)[0] * 1000 >= at - 200).slice(0, 2500).join('\n')); // เปิดช้าผิดปกติ: เก็บ log ไว้ดูว่ารออะไร
-    parts.push({ settings: base, code: Math.round((lab('session')[0]?.time ?? at) - at), home: Math.round((lab('home')[0]?.time ?? at) - at), typing: opens.at(-1) });
+    sh('am force-stop com.android.settings'); await sleep(1000); const settings = +(sh('am start -W -n com.android.settings/.Settings').match(/TotalTime: (\d+)/) || [])[1] || 0, { at, ...o } = await open();
+    opens.push(o.typing); parts.push({ settings, ...o });
+    if (o.typing > 2000) writeFileSync(join(out, `open-slow-${i}.txt`), adb('logcat', '-d', '-b', 'main,system,events', '-v', 'epoch', '-t', '4000').split('\n').filter(l => +l.trim().split(/\s+/)[0] * 1000 >= at - 200).slice(0, 2500).join('\n')); // เปิดช้าผิดปกติ: เก็บ log ไว้ดูว่ารออะไร
   }
+  const mid = middle(opens), of = k => middle(parts.map(p => p[k]));
+  note('เปิดซ้ำจนเห็นจอและพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${of('settings')} ms · โค้ดของเราเริ่ม ${of('code')} ms · ช่องพิมพ์พร้อม ${of('ready')} ms`);
 }
-const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1], mid = middle(opens);
-if (opens.length) note('เปิดซ้ำจนพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${middle(parts.map(p => p.settings))} ms · โค้ดของเราเริ่ม ${middle(parts.map(p => p.code))} ms`);
+// ---------- หาว่าอะไรทำให้ภาพแรกขึ้นช้า (รันเมื่อขอเท่านั้น: ONLY=firstframe) ----------
+if (process.env.ONLY === 'firstframe') {
+  const kinds = ['all', 'noshadow', 'one', 'elev', 'drawn', 'norim', 'nopet', 'nolight', 'noshadow.norim.nopet.nolight'];
+  const strip = async k => { adb('logcat', '-b', 'main', '-c'); sh(`am start -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?bare=${k}" ${PKG} >/dev/null`); await until('ถอดของออกจากจอแรก', () => lab('bare')[0], 20e3); await sleep(1500); };
+  for (let i = 0; i < 6; i++) for (const k of kinds) { await strip(k); const { at, ...o } = await open(); (without[k] ??= []).push(o); if (!i) { await sleep(1500); shot('first-' + k); } }
+  for (const k of kinds) console.log(k.padEnd(32), 'ค่ากลาง', middle(without[k].map(o => o.shown)), 'ms ·', without[k].map(o => o.shown).join(', '), '· พร้อม', middle(without[k].map(o => o.ready)));
+  sh('setprop debug.hwui.skia_tracing_enabled true; setprop debug.hwui.skia_atrace_enabled true');
+  for (const k of ['all', 'noshadow']) { await strip(k); sh('atrace --async_start -c -b 49152 -a ' + PKG + ' gfx view sched'); try { await open(); await sleep(1500); } finally { sh('atrace --async_stop > /data/local/tmp/trace.txt; gzip -f /data/local/tmp/trace.txt'); adb('pull', '/data/local/tmp/trace.txt.gz', join(out, `trace-${k}.txt.gz`)); } }
+  await strip('all');
+}
 
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
 const picture = async name => { // รูปต้องอยู่ในคลังของเครื่องก่อน ไม่งั้นตัวเลือกรูปว่าง
@@ -78,6 +94,6 @@ if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้า
 const storm = busiest(seen()); note('แอปไม่ยิงคำขอรัว (เส้นทางเดียวกันไม่เกิน 10 ครั้งใน 10 วินาที)', storm.n <= 10, `มากสุด ${storm.n} ครั้ง · ${storm.path}`);
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 let crash = ['emulator ปิดตัวเอง อ่าน log ไม่ได้'], device = ''; try { crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); device = sh('getprop ro.build.fingerprint').trim(); } catch { /* emulator ปิดตัวเอง: ยังต้องได้ผลของข้อที่ตรวจไปแล้ว */ } note('แอปไม่ล้ม', !crash.length, crash[0] || '');
-writeFileSync(join(out, 'gate.json'), JSON.stringify({ device, opens, parts, rows }, null, 1));
+writeFileSync(join(out, 'gate.json'), JSON.stringify({ device, opens, parts, without, rows }, null, 1));
 const md = ['### ประตูบน emulator (' + (process.env.PART || 'ทั้งหมด') + ')', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(rows.every(r => r.ok) ? 0 : 1);
