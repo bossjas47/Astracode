@@ -16,6 +16,7 @@ import { Icon } from '../Icon';
 import { kyber, useInbox, useKyber } from '../kyber';
 import { clearFor, offer } from '../notify';
 import { receive } from '../share';
+import { offerUpdate } from '../update';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
 import { useStreamRate } from '../useStreamRate';
@@ -44,6 +45,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const last = s.messages.at(-1), live = last?.streaming ? last : null;
   useEffect(() => { if (busy) { rate.start(); setAway(false); requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); } }, [busy]); // ส่งแล้วต้องเห็นคำถามของตัวเองและคำตอบที่กำลังมา
   useEffect(() => receive(() => box.current), []);
+  useEffect(() => { const t = setTimeout(() => void offerUpdate(), 6000); return () => clearTimeout(t); }, []);
   const began = useRef(0);
   useEffect(() => { if (busy) { began.current = Date.now(); return; } if (began.current && Date.now() - began.current > 15e3) void offer(); began.current = 0; }, [busy]); // คำตอบแรกที่นาน: ตอนนี้ผู้ใช้เข้าใจแล้วว่าแจ้งเตือนมีไว้ทำอะไร
   useEffect(() => { if (s.id) void clearFor(s.id); }, [s.id, s.messages.length]);

@@ -5,6 +5,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
+import { readable } from './readable.mjs';
 import { adb, dump, HOST, into, lab, launch, login, PKG, seen, sh, shot, sleep, until, world } from './device.mjs';
 
 const [apk, dir] = process.argv.slice(2), out = into(dir), FLOWS = fileURLToPath(new URL('../maestro/', import.meta.url)), CONTROL = 'http://127.0.0.1:8444', only = new RegExp(process.env.ONLY || '.');
@@ -52,6 +53,7 @@ for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(
   note(name, ok, why);
 }
 await notices({ note, call, out, only });
+if (only.test('readable')) await readable({ note }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 const crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); note('แอปไม่ล้ม', !crash.length, crash[0] || '');
 writeFileSync(join(out, 'gate.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), opens, rows }, null, 1));

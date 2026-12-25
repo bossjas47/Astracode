@@ -161,6 +161,29 @@ jobs:
         if: always()
         with: { name: gate, path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
+  # เก่าสุดที่รองรับ (Android 7) และใหม่สุด
+  ages:
+    if: github.ref != 'refs/heads/main'
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { include: [{ api: 24, tag: default }, { api: 36, tag: google_apis }] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: kyber-app-x86_64, path: apk }
+      - name: Emulator
+        run: bash app/tools/emulator.sh ${{ matrix.api }} ${{ matrix.tag }}
+      - name: Open and read
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          node app/tools/smoke.mjs apk/Kyber-x86_64.apk smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'android-${{ matrix.api }}', path: "smoke-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
+
   ios:
     runs-on: macos-latest
     timeout-minutes: 60
