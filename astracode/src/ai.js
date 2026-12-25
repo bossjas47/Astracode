@@ -900,16 +900,19 @@ async function searchFail(env, status, body) {
     if (!(await limited(env, 'searchfail:notify', 1, 6 * 3600e3))) await notify(env, 'ค้นเว็บใช้ไม่ได้: ' + why + '\nโมเดลจะตอบโดยไม่มีข้อมูลจากเว็บจนกว่าจะแก้ (ตรวจเครดิต/คีย์ Tavily)');
   } catch { /* การแจ้งเตือนพังต้องไม่ทำให้แชตพัง */ }
 }
+// ค้นไม่ได้ (ผู้ให้บริการปฏิเสธ คีย์ผิด เครือข่ายล่ม) เป็นลิสต์ว่างที่มี down = true: ผู้เรียกต้องบอกโมเดลตรง ๆ ไม่งั้นโมเดลบอกลูกค้าว่า "ค้นแล้วไม่เจอ"
+const searchOut = () => Object.assign([], { down: true });
+export const SEARCH_DOWN = 'Web search is out of service right now, so this is not an empty result. Do not search again in this answer. Tell the user in one plain sentence that web search is not working at the moment, then answer from what you know and say which facts may be out of date.', SEARCH_DOWN_LABEL = 'ค้นเว็บไม่ได้ชั่วคราว';
 // ค้นเว็บ (Tavily): advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า ไม่ใช่แค่คำโปรย · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร (เดิม basic 5 ผล 1,200 ตัว: ค้นของเฉพาะอย่างเฉลยข้อสอบไม่เจอ)
 export async function webSearch(env, q, draft = false, { uid, src } = {}) {
   if (!env.TAVILY_KEY || (await getSetting(env, 'search_enabled')) === '0') return [];
   try {
     const r = await fetch('https://api.tavily.com/search', { method: 'POST', ...(draft ? { signal: AbortSignal.timeout(8000), redirect: 'manual' } : {}), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TAVILY_KEY },
       body: JSON.stringify({ query: q.slice(0, 400), max_results: 8, search_depth: 'advanced' }) });
-    if (!r.ok) { if (!draft) await searchFail(env, r.status, await r.text().catch(() => '')); return []; }
+    if (!r.ok) { if (!draft) await searchFail(env, r.status, await r.text().catch(() => '')); return [400, 422].includes(r.status) ? [] : searchOut(); } // 400/422 = คำค้นนี้ใช้ไม่ได้ ลองคำอื่นได้
     await logTool(env, uid, 'search', { src });
     return ((await r.json()).results || []).slice(0, 8).map(x => ({ title: String(x.title || x.url).slice(0, 200), url: x.url, content: String(x.content || '').slice(0, 2000) }));
-  } catch { return []; }
+  } catch { return searchOut(); }
 }
 // คำแนะนำเพิ่มตามตระกูลโมเดลในโหมด Code (ใช้เมื่อแอดมินไม่ได้ตั้ง code_prompt ของโมเดลนั้นเอง) · จุดที่แต่ละตระกูลพลาดบ่อย
 export const familyHint = m => {
@@ -935,9 +938,9 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
       if (qs.length) queries = qs;
     }
   } catch { /* ใช้คำถามเดิม */ }
-  const seen = new Set(), out = [];
-  for (const list of await Promise.all(queries.map(q => webSearch(env, q, false, meta)))) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
-  return out.slice(0, 8);
+  const seen = new Set(), out = [], lists = await Promise.all(queries.map(q => webSearch(env, q, false, meta)));
+  for (const list of lists) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
+  return out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [];
 }
 export const AUDIO_B64 = 12.9e6; // WAV 16kHz mono 5 นาที = 9.6MB = 12.8M ตัวอักษร base64
 export { excerptFiles } from './attach.js';
@@ -1222,6 +1225,7 @@ export async function runChat(env, J, send, st) {
     imagePrompt(env, !!pid),
   ]);
   if (sources.length) await send({ sources: sources.map(({ title, url }) => ({ title, url })) });
+  if (sources.down) await send({ mcp: { server: 'เว็บ', tool: SEARCH_DOWN_LABEL, ok: false } });
   const projFile = projRows[0]?.content?.trim() || ''; // ไฟล์กติกาในโปรเจกต์ (แก้ได้เอง/ให้ AI แก้ และซิงก์ GitHub ได้)
   let ghSkip = []; try { ghSkip = JSON.parse(projRows[1]?.gh_skipped || '[]'); } catch { /* ไม่มี */ }
   const projIns = pid ? [projRows[1]?.instructions?.trim(), projFile && !projFile.startsWith('data:') ? `From the project file ${projRows[0]?.path || 'ASTRA.md'}:\n` + projFile.slice(0, 3000) : '', ghSkip.length ? `These ${ghSkip.length} files exist in the linked GitHub repo but are not loaded here because they are images, fonts or other binary/large files. They are NOT missing: never report them as missing, never recreate or delete them; reference them by path as usual:\n` + ghSkip.slice(0, 300).join('\n') + (ghSkip.length > 300 ? `\n…and ${ghSkip.length - 300} more` : '') : ''].filter(Boolean).join('\n\n') : '';
@@ -1274,7 +1278,7 @@ export async function runChat(env, J, send, st) {
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
-  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
+  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : '', J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
   let msgs = sources.length || tail || oldNote ? hist.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
@@ -1526,7 +1530,7 @@ export async function runChat(env, J, send, st) {
             if (!found.length && searchOn && q) { searchesLeft--; found = await webSearch(env, q, false, webMeta); }
             for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
-            r = { result: found.length ? found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n') : 'No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.', ok: found.length > 0, label: 'ค้นเว็บ ' + q.slice(0, 60) };
+            r = { result: found.length ? found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n') : found.down ? 'Error: ' + SEARCH_DOWN : 'No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.', ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }

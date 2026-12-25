@@ -371,11 +371,12 @@ async function draft(env, u, body, test) {
     if (test && id && await spentToday(env, id, u.id) >= cfg.budget) fail('budget', 429);
     const search = p.tools.includes('web_search') && sample.trim() && env.TAVILY_KEY && await getSetting(env, 'search_enabled') !== '0';
     const fetchPage = p.tools.includes('web_fetch') && /^https:\/\/[^\s]+$/i.test(sample);
-    const web = [];
+    const web = []; let searchDown = false;
     if (test && search) {
       const start = Date.now();
       const hits = await webSearch(env, sample, true, { uid: u.id, src: 'studio' });
       result.tools.push({ name: 'web_search', decision: 'outbound read', ms: Date.now() - start });
+      searchDown = !!hits.down;
       web.push(...hits.slice(0, 3).map(({ title, url, content }) => ({ title, url, content: content.slice(0, 800) })));
     }
     if (test && fetchPage) {
@@ -386,6 +387,7 @@ async function draft(env, u, body, test) {
     if (web.length) p = await compileDex(env, u.id, cfg, { ...context, web });
     if (fetchPage) p.warnings.push('Test makes an outbound request to the sample URL.');
     if (search) p.warnings.push('Web search sends up to 400 characters of the sample to Tavily during test.');
+    if (searchDown) p.warnings.push('Web search is out of service right now, so this test ran without it.');
     const { temperature, effort } = dexSettings(model, cfg);
     Object.assign(result, { model: String(modelId), temperature, effort, hash: p.hash, workspaceRev: p.workspaceRev, warnings: p.warnings,
       prompt: { platform: 'Kyber (locked)', systemAppend: p.systemAppend, userText: p.userText } });

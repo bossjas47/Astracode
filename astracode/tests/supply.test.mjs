@@ -211,3 +211,17 @@ test('switched off (api2_guard = 0): the old behaviour, model by model', async (
   const r = await s.ask(); assert.equal(r.status, 502); assert.match(r.d.error.message, /could not answer right now/); assert.deepEqual([a.hits.length, b.hits.length], [1, 1], 'the fallback in the same wallet is tried'); assert.ok(r.ms < 1500, 'and there is no wait for held money');
   assert.equal(s.notes('notify').length, 2, 'one alert per model'); const U = await import('../src/supply.js'); assert.equal(await U.pollWallets(s.t.env), null); await U.notifyLater(s.t.env, 'x'); assert.equal(s.notes('later').length, 0); a.close(); b.close();
 });
+
+test('search credit: read once an hour, a warning before it runs out, once per level, and again the next month', async () => {
+  const s = await shop({ env: { TAVILY_KEY: 'tvly-x' } }), U = await import('../src/supply.js'); let seen = 0, reply = () => ({ key: { usage: 10, limit: null }, account: { current_plan: 'Researcher', plan_usage: 700, plan_limit: 1000, paygo_usage: 0, paygo_limit: 0 } });
+  const look = () => withFetch(url => (url === 'https://api.tavily.com/usage' ? (seen++, reply() ? Response.json(reply()) : new Response('{}', { status: 432 })) : null), async () => { s.t.DB.raw.exec("DELETE FROM rate WHERE key='supply:search'"); return U.pollSearch(s.t.env); }), alerts = () => s.notes('notify');
+  const plan = (used, max = 1000, key = null, pay = 0) => { reply = () => ({ key: { usage: used, limit: key }, account: { plan_usage: Math.min(used, max), plan_limit: max, paygo_usage: Math.max(0, used - max), paygo_limit: pay } }); };
+  assert.deepEqual((({ left, max, by, told }) => ({ left, max, by, told }))(await look()), { left: 300, max: 1000, by: 'plan', told: 3 }); assert.equal(alerts().length, 0);
+  assert.equal(await withFetch(() => { seen++; return null; }, () => U.pollSearch(s.t.env)), null); assert.equal(seen, 1, 'not asked again within the hour');
+  plan(810); await look(); await look(); assert.equal(alerts().length, 1); assert.match(alerts()[0], /เหลือ 190 จาก 1,000 ของเดือนนี้/);
+  plan(960); await look(); await look(); assert.equal(alerts().length, 2); assert.match(alerts()[1], /เหลือ 40 จาก 1,000/);
+  plan(960, 4000); await look(); assert.equal(alerts().length, 2, 'a bigger plan: quiet again'); plan(3300, 4000); await look(); assert.equal(alerts().length, 3);
+  plan(5); await look(); plan(1100, 1000, null, 500); assert.equal((await look()).left, 400, 'pay as you go counts'); plan(300, 4000, 310); assert.deepEqual((({ left, by }) => ({ left, by }))(await look()), { left: 10, by: 'key' }); assert.match(alerts().at(-1), /เพดานที่ตั้งไว้ที่คีย์/);
+  const kept = s.all("SELECT value v FROM settings WHERE key='search_credit'")[0].v; reply = () => null; assert.equal(await look(), null); assert.equal(s.all("SELECT value v FROM settings WHERE key='search_credit'")[0].v, kept, 'an unreadable answer keeps the last reading');
+  assert.doesNotMatch(kept, /tvly/); const none = await shop(); assert.equal(await U.pollSearch(none.t.env), null);
+});
