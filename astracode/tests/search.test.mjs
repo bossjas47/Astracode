@@ -23,6 +23,7 @@ test('robots.txt: longest rule wins, crawl delay, sitemaps, and sites that say n
   assert.equal(W.robotsAllow(W.parseRobots('User-agent: Googlebot\nDisallow: /').rules, '/x'), true, 'rules for others are not ours');
   assert.equal(W.parseRobots('User-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /').no, false); assert.equal(W.parseRobots('User-agent: *\nContent-Signal: ai-input=no\nAllow: /').no, true);
   assert.equal(W.parseRobots('User-agent: OAI-SearchBot\nUser-agent: PerplexityBot\nDisallow: /').no, true, 'a site that shuts out AI search robots means us too');
+  assert.equal(W.parseRobots('Crawl-delay: 5\n\nUser-agent: *\nDisallow: /css/').delay, 5000, 'a delay written before any name is meant for everyone');
 });
 
 test('sitemaps, feeds, llms.txt and dates, Thai years included', () => {
@@ -170,6 +171,7 @@ test('index: at the page limit only new pages come in, the oldest dated page of 
   const x = await makeIndex(), now = Date.now(), row = (host, p, at) => ({ host, ...docRow(`https://${host}/${p}`, { title: 'Page ' + p, text: 'words', at }) });
   await x.call('seed', { hosts: [{ name: 'a.th', kind: 'th', cap: 500 }, { name: 'b.th', kind: 'th', cap: 500 }], ver: 'v' }); await x.call('bulk', { docs: [row('a.th', 'contact', 0), row('a.th', 'old', now - 900 * DAY), row('a.th', 'mid', now - 90 * DAY), row('b.th', 'x', now - 400 * DAY)] });
   assert.equal((await x.call('stats')).max, 700000); assert.equal((await x.call('limit', { max: 4 })).max, 4); const h = x.db.prepare("SELECT id,name FROM host WHERE name='a.th'").get(), P = (p, at) => [W.pageId('https://a.th/' + p), 'https://a.th/' + p, at, 3];
+  assert.equal((await x.call('plan', { h: h.id, urls: [P('ancient', now - 700 * DAY)] })).added, 1, 'a site with few pages still gets in, up to 15% over the limit'); x.db.exec('DELETE FROM q'); await x.call('limit', { max: 3 });
   const r = await x.call('plan', { h: h.id, urls: [P('ancient', now - 700 * DAY), P('undated', 0), P('today', now - DAY)] }); assert.equal(r.added, 1, 'only the page from yesterday');
   await x.call('save', { docs: [{ ...docRow('https://a.th/today', { title: 'Today', text: 'words', at: now - DAY }), h: h.id, p: 3 }], done: [{ id: h.id, js: {}, due: now + DAY }] });
   assert.deepEqual(x.db.prepare('SELECT url FROM doc WHERE h=? ORDER BY url').all(h.id).map(d => d.url.slice(13)), ['contact', 'mid', 'today']); assert.equal((await x.call('stats')).docs, 4);
@@ -201,11 +203,41 @@ test('collector: a site that is down waits longer each time, and one that says s
   const h = Object.fromEntries(x.db.prepare('SELECT * FROM host').all().map(r => [r.name, r])); assert.equal(h['down.th'].fail, 1); assert.ok(h['down.th'].due > Date.now() + 2 * 36e5); assert.equal(busy, 1); assert.ok(h['busy.th'].due > Date.now() + 1.9 * 36e5, 'waits as long as the site asked');
 });
 
+test('collector: an English site is read whole when the list says so, any other foreign site only where it is Thai', async () => {
+  const en = (t, b) => page(t, `<p>${long(b)}</p>`).replace('lang="th"', 'lang="en"'), home = h => en('Home of ' + h, 'Stories from all over the world').replace('</article>', '<a href="/a1">Story one of today</a><a href="/th/b1">หน้าไทย</a></article>'), web = {};
+  for (const h of ['know.example.com', 'bkk.example.net', 'shop.example.org']) Object.assign(web, { [`https://${h}/robots.txt`]: [200, 'text/plain', 'User-agent: *\nAllow: /'], [`https://${h}/`]: home(h), [`https://${h}/a1`]: en('Story one', 'The story of the day in English'), [`https://${h}/th/b1`]: page('หน้าไทย', `<p>${long('เนื้อหาภาษาไทยของเว็บนี้')}</p>`) });
+  const w = fakeWeb(web), x = await makeIndex(), of = h => x.db.prepare('SELECT url FROM doc JOIN host ON host.id=doc.h WHERE name=? ORDER BY url').all(h).map(d => d.url.replace(`https://${h}`, ''));
+  try {
+    await x.call('seed', { hosts: [{ name: 'know.example.com', kind: 'en' }, { name: 'bkk.example.net', kind: 'news', js: { en: 1 } }, { name: 'shop.example.org', kind: 'th' }] }); for (let i = 0; i < 3; i++) { x.db.exec('UPDATE host SET due=0, lease=0'); await quiet(() => crawlTick(x.env, { ms: 9000, lanes: 3, gap: 5, seed: false })); }
+    assert.ok(of('know.example.com').includes('/a1') && of('bkk.example.net').includes('/a1'), 'English pages are kept'); assert.ok(!of('shop.example.org').includes('/a1') && of('shop.example.org').includes('/th/b1'), of('shop.example.org').join());
+  } finally { w.end(); }
+  const y = await makeIndex(); await y.call('seed', { hosts: [{ name: 'bkk.example.net', kind: 'news' }] }); y.db.exec(`UPDATE host SET js='{"home":5,"only":"^/th/"}', due=9e15, n=40`); await y.call('seed', { hosts: [{ name: 'bkk.example.net', kind: 'news', js: { en: 1 } }] });
+  assert.deepEqual({ ...y.db.prepare('SELECT js,due FROM host').get() }, { js: '{"en":1}', due: 0 }, 'a site first read as Thai only starts again');
+});
+
+test('collector: a front page that robots.txt closes is not opened, only the open part is; and my.… is a name, not Burmese', async () => {
+  const web = { 'https://closed.example.com/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /ads.txt\nDisallow: /'], 'https://part.example.net/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /open/\nDisallow: /'], 'https://part.example.net/open': page('ส่วนที่เปิด', `<p>${long('หน้าในส่วนที่เปิดให้อ่าน')}</p>`), 'https://part.example.net/open/a': page('หน้าแรกของส่วนที่เปิด', `<p>${long('หน้าในส่วนที่เปิดให้อ่าน')}</p>`),
+    'https://part.example.net/sitemap.xml': [200, 'text/xml', '<urlset><url><loc>https://part.example.net/open/a</loc></url><url><loc>https://part.example.net/shut/b</loc></url></urlset>'], 'https://my.example.org/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /'], 'https://my.example.org/': page('หน้าแรก', `<p>${long('หน้าแรกของเว็บ')}</p><a href="/a">ก</a>`), 'https://my.example.org/a': page('หน้า ก', `<p>${long('หน้า ก ของเว็บนี้')}</p>`) };
+  const x = await makeIndex(), w = fakeWeb(web); await x.call('seed', { hosts: ['closed.example.com', 'part.example.net', 'my.example.org'].map(name => ({ name, kind: 'th' })) });
+  try { await quiet(() => crawlTick(x.env, { ms: 9000, lanes: 3, gap: 5, seed: false })); } finally { w.end(); }
+  const of = h => w.urls().filter(u => u.includes(h)).map(u => u.replace(`https://${h}`, '')); assert.deepEqual(of('closed.example.com'), ['/robots.txt']); assert.equal(x.db.prepare("SELECT st FROM host WHERE name='closed.example.com'").get().st, 'asked');
+  assert.ok(of('part.example.net').includes('/open/a') && !of('part.example.net').some(p => p === '/' || /shut/.test(p)), of('part.example.net').join()); assert.ok(of('my.example.org').includes('/a'));
+});
+
+test('collector: a brand with one site map per country is read from the Thai one, and a map without our pages does not stop us from following links', async () => {
+  const land = 'ae ar at au be bg br ca ch cl cn co cz de dk ee eg es fi fr gb gr hk hr hu id ie il in is it jo jp kr kw kz lb lt lu lv ma mx my nl no nz om pe ph pk pl pt qa ro rs sa se sg si sk tn tr tw ua'.split(' '), all = [...land, 'th'], map = c => [200, 'text/xml', `<urlset><url><loc>https://brand.example.com/${c}/cats</loc></url></urlset>`], body = t => page(t, `<p>${long('อาหารแมวและการดูแล')}</p>`);
+  const web = { 'https://brand.example.com/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /\n' + all.map(c => `Sitemap: https://brand.example.com/${c}/sitemap.xml`).join('\n')], 'https://brand.example.com/': body('Brand'), 'https://brand.example.com/th': body('แบรนด์ ประเทศไทย'), 'https://brand.example.com/th/cats': body('อาหารแมว') }; for (const c of all) web[`https://brand.example.com/${c}/sitemap.xml`] = map(c);
+  Object.assign(web, { 'https://guide.example.net/robots.txt': [200, 'text/plain', 'User-agent: *\nAllow: /\nSitemap: https://guide.example.net/s.xml'], 'https://guide.example.net/s.xml': [200, 'text/xml', '<urlset><url><loc>https://guide.example.net/fr/a</loc></url></urlset>'], 'https://guide.example.net/': page('คู่มือ', `<p>${long('หน้าแรกของคู่มือ')}</p><a href="/th/one">หนึ่ง</a>`), 'https://guide.example.net/th': page('คู่มือไทย', `<p>${long('คู่มือภาษาไทย')}</p><a href="/th/one">หนึ่ง</a>`), 'https://guide.example.net/th/one': page('บทที่หนึ่ง', `<p>${long('บทที่หนึ่งของคู่มือ')}</p><a href="/th/two">สอง</a>`), 'https://guide.example.net/th/two': page('บทที่สอง', `<p>${long('บทที่สองของคู่มือ')}</p>`) });
+  const x = await makeIndex(), w = fakeWeb(web); await x.call('seed', { hosts: ['brand.example.com', 'guide.example.net'].map(name => ({ name, kind: 'th', js: { only: '^/th(/|$)' } })) });
+  try { for (let i = 0; i < 2; i++) { x.db.exec('UPDATE host SET due=0, lease=0'); await quiet(() => crawlTick(x.env, { ms: 9000, lanes: 2, gap: 5, seed: false })); } } finally { w.end(); }
+  const maps = w.urls().filter(u => /brand.*sitemap/.test(u)); assert.match(maps[0], /\/th\/sitemap\.xml$/); const urls = x.db.prepare('SELECT url FROM doc').all().map(d => d.url); assert.ok(urls.includes('https://brand.example.com/th/cats') && urls.includes('https://guide.example.net/th/two'), urls.join(' '));
+});
+
 test('collector parts: junk names, pages not worth keeping, sitemap order, site list', () => {
-  assert.equal(junk('สล็อตเว็บตรง แตกง่าย'), true); assert.equal(junk('ประวัติศาสตร์สโลวาเกีย'), false);
+  assert.equal(junk('สล็อตเว็บตรง แตกง่าย'), true); assert.equal(junk('ประวัติศาสตร์สโลวาเกีย'), false); for (const [t, no] of [['ดูหนังออนไลน์ฟรี ไม่มีโฆษณา 2026', true], ['เว็บดูซีรี่ย์ออนไลน์ฟรี HD', true], ['ดูหนัง ซีรีส์ และรายการทีวีออนไลน์', false], ['10 เว็บดูหนังออนไลน์ฟรี ถูกลิขสิทธิ์', false], ['โปรแกรมดูหนัง ตัวไหนดี', false]]) assert.equal(junk(t), no, t);
   assert.equal(toDoc('https://a.th/x', page('404 Not Found', long('x'))).no, 'title'); assert.equal(toDoc('https://a.th/x', page('Página', `<p>${long('hola mundo del texto')}</p>`).replace('lang="th"', 'lang="es"')).no, 'lang');
   const m = mergeMaps([], [['https://a.com/old.xml', 1], ['https://a.com/new.xml', 9], ['https://a.com/th/s.xml', 0]], 'th'); assert.equal(m[0][0], 'https://a.com/th/s.xml'); assert.equal(m[1][0], 'https://a.com/new.xml'); assert.equal(nextMap({ maps: [['u', 5, 9, 0, 0]] }, 'th', 10), undefined);
-  const list = seedHosts(); assert.ok(list.length > 5000); assert.equal(new Set(list.map(h => h.name)).size, list.length); assert.ok(list.every(h => /^[a-z0-9.-]+$/.test(h.name) && ['code', 'news', 'gov', 'th'].includes(h.kind) && h.cap > 0 && h.w > 0 && h.w <= 1)); assert.ok(!list.some(h => /^(www\.)?(stackoverflow|google|bing|facebook)\.com$|^news\.google/.test(h.name)), 'never the search engines, and never a site that forbids robots');
+  const list = seedHosts(); assert.ok(list.length > 5000); assert.equal(new Set(list.map(h => h.name)).size, list.length); assert.ok(list.every(h => /^[a-z0-9.-]+$/.test(h.name) && ['code', 'news', 'gov', 'th', 'en'].includes(h.kind) && h.cap > 0 && h.w > 0 && h.w <= 1)); assert.ok(!list.some(h => /^(www\.)?(stackoverflow|google|bing|facebook)\.com$|^news\.google/.test(h.name)), 'never the search engines, and never a site that forbids robots');
 });
 
 test('minute job: starts as many collectors as the setting says, none when it is 0', async () => {
@@ -229,10 +261,10 @@ test('own search: opens the pages now, returns the passage with the answer, drop
 });
 
 test('index: sites are handed out so that every kind gets its turn and the important ones come first', async () => {
-  const { call, db } = await makeIndex(), hosts = []; for (const kind of ['news', 'code', 'gov', 'th']) for (let i = 0; i < 40; i++) hosts.push({ name: `${kind}${i}.${kind}-${i}.com`, kind, w: i < 20 ? .3 : .9 });
+  const { call, db } = await makeIndex(), hosts = []; for (const kind of ['news', 'code', 'gov', 'th', 'en']) for (let i = 0; i < 40; i++) hosts.push({ name: `${kind}${i}.${kind}-${i}.com`, kind, w: i < 20 ? .3 : .9 });
   await call('seed', { hosts }); db.exec("UPDATE host SET due=1000 WHERE w>.7"); // เว็บเล็กรอมานานกว่า
-  const L = (await call('lease', { n: 40, now: 5000 })).hosts, first = L.slice(0, 10).map(h => h.kind), n = k => first.filter(x => x === k).length;
-  assert.equal(L.length, 40); assert.deepEqual([n('news'), n('code'), n('gov'), n('th')], [2, 2, 2, 4], first.join(' '));
+  const L = (await call('lease', { n: 40, now: 5000 })).hosts, first = L.slice(0, 20).map(h => h.kind), n = k => first.filter(x => x === k).length;
+  assert.equal(L.length, 40); assert.deepEqual([n('news'), n('code'), n('gov'), n('th'), n('en')], [4, 4, 3, 6, 3], first.join(' '));
   assert.ok(L.filter(h => h.w > .7).length >= 27, 'seven of ten seats go to important sites'); assert.ok(L.some(h => h.w < .7), 'small sites still get their turn');
 });
 test('own search: the index restarting during a release costs one more try, not the answer', async () => {
@@ -260,6 +292,38 @@ test('words that mean the same: everyday and official Thai, Thai and English, an
   assert.deepEqual(W.parseQuery('วิธีแก้ CORS error ใน Cloudflare Workers').hard.map(x => x.w), ['cor', 'error', 'cloudflar', 'worker']); assert.ok(W.parseQuery('วิธีแก้บ้านร้อน').hard.some(x => x.w === 'แก้'));
 });
 
+test('Thai words: borrowed words are cut the same way everywhere, compounds count once, and the second = number 2', () => {
+  const one = W.words('แคปชั่น'); for (const t of ['แคปชั่นวันพ่อ', 'รวมแคปชั่นเด็ด', '50 แคปชั่นวันปีใหม่']) { const w = W.words(t), i = w.indexOf(one[0]); assert.ok(i >= 0, t); assert.deepEqual(w.slice(i, i + one.length), one, t); }
+  const units = q => W.parseQuery(q).hard.map(t => t.w); assert.deepEqual(units('เบอร์โทรประกันสังคม').slice(-1), ['=ประกันสังคม']); assert.ok(units('เรียนต่อออสเตรเลีย ค่าใช้จ่าย').includes('=ค่าใช้จ่าย')); assert.equal(units('ค่าใช้จ่าย').length, 1);
+  const c = x => W.canon(W.words(x)).join(' '); assert.equal(c('สงครามโลกครั้งที่สอง'), c('สงครามโลกครั้งที่ 2')); assert.notEqual(c('เงินสองบาท'), c('เงิน 2 บาท'), 'only after the word for "number"');
+});
+
+test('ranking: a page has to be about the subject, sharing what is asked about it is not enough', async () => {
+  const subj = q => W.parseQuery(q).subj; assert.deepEqual(subj('วิธีปลูกมะนาวในกระถาง'), ['ปลูก', 'มะนาว', 'กระถาง']); assert.deepEqual(subj('เบอร์โทรประกันสังคม'), ['=ประกันสังคม']); assert.deepEqual(W.parseQuery('Windows 12 ออกเมื่อไหร่').model, [['=วินโดวส์', '12']]); assert.ok(subj('ราคา').length, 'a question made only of such words still has a subject');
+  const now = Date.now(), h = (url, title, lead = '') => ({ url, title, lead, at: now - 20 * DAY, th: 1, kind: 'news', w: .6, s: 5, cov: 1 }), on = (q, t, lead) => rank([h('https://a.th/1', t, lead)], W.parseQuery(q), {}, now)[0].on;
+  assert.ok(on('เรียนต่อออสเตรเลีย ค่าใช้จ่าย', 'เรียนต่อออสเตรเลียต้องเตรียมเงินเท่าไหร่') > .9); assert.ok(on('เรียนต่อออสเตรเลีย ค่าใช้จ่าย', 'ค่าใช้จ่ายคลอดบุตร โรงพยาบาลรัฐ') < .1);
+  assert.ok(on('Windows 12 ออกเมื่อไหร่', 'ข่าวลือ Windows 12 ล่าสุด') > .9); assert.ok(on('Windows 12 ออกเมื่อไหร่', 'รวม 12 เกมใหม่บน Windows Phone') < .6, 'the number has to belong to the name');
+  const urls = ['https://a.th/au', 'https://b.th/birth', 'https://c.th/car'], docs = [[urls[0], 'เรียนต่อออสเตรเลีย เตรียมตัวอย่างไร', 'ค่าใช้จ่ายเรียนต่อออสเตรเลีย ปีละ 900,000 บาท'], [urls[1], 'ค่าใช้จ่ายคลอดบุตร', 'ค่าใช้จ่ายคลอดบุตร 40,000 บาท'], [urls[2], 'ค่าใช้จ่ายรถยนต์ต่อปี', 'ค่าใช้จ่ายรถยนต์ 60,000 บาท']], x = await filled(docs), web = fakeWeb(Object.fromEntries(docs.map(([u, t, b]) => [u, page(t, `<p>${long(b)}</p>`)])));
+  try { const r = await quiet(() => ownSearch(x.env, 'เรียนต่อออสเตรเลีย ค่าใช้จ่าย')); assert.deepEqual(r.results.map(z => z.url), [urls[0]], 'pages about other costs stay out'); assert.equal(r.weak, false); } finally { web.end(); }
+  const y = await filled(docs.slice(1)), w2 = fakeWeb(Object.fromEntries(docs.slice(1).map(([u, t, b]) => [u, page(t, `<p>${long(b)}</p>`)]))); try { assert.equal((await quiet(() => ownSearch(y.env, 'เรียนต่อออสเตรเลีย ค่าใช้จ่าย'))).weak, true, 'nothing about the subject is said to be weak'); } finally { w2.end(); }
+});
+
+test('Wikipedia: the article about the subject is read whole, so the answer in the middle is found', async () => {
+  const long2 = s => (s + ' ').repeat(40), full = `${long2('การสังเคราะห์ด้วยแสงเป็นกระบวนการของพืช')}\n== ปฏิกิริยาแสง ==\nปฏิกิริยาแสงของการสังเคราะห์ด้วยแสงเกิดที่ไทลาคอยด์ ได้ ATP กับ NADPH\n== อ้างอิง ==\nหนังสือ`, P = (index, title, extract) => ({ index, title, extract, fullurl: 'https://th.wikipedia.org/wiki/' + title });
+  const web = fakeWeb({ 'https://th.wikipedia.org/w/api.php?': u => Response.json({ query: { pages: /[?&]titles=/.test(u) ? [P(1, 'การสังเคราะห์ด้วยแสง', full)] : [P(1, 'แสงอาทิตย์', long2('แสงอาทิตย์เป็นแสงจากดวงอาทิตย์')), P(2, 'การสังเคราะห์ด้วยแสง', long2('การสังเคราะห์ด้วยแสงเป็นกระบวนการของพืช'))] } }) });
+  try { const Q = W.parseQuery('ปฏิกิริยาแสงของการสังเคราะห์ด้วยแสงเกิดที่ไหน'), f = await quiet(() => liveFacts(Q)); assert.equal(f[0].title, 'การสังเคราะห์ด้วยแสง (Wikipedia)'); assert.match(f[0].content, /## ปฏิกิริยาแสง/); assert.match(W.passages(f[0].content, Q, { max: 400 }).text, /ไทลาคอยด์/); } finally { web.end(); }
+  const cal = JSON.stringify({ holidayCalendarLists: [{ holidayDescription: 'วันขึ้นปีใหม่', date: 'วันศุกร์ 1', month: 'มกราคม', year: '2570' }] }), slow = fakeWeb({ 'https://th.wikipedia.org/w/api.php?': async () => { await new Promise(f => setTimeout(f, 900)); return Response.json({ query: { pages: [] } }); }, 'https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.2570.json': [200, 'application/json', cal] });
+  try { const t = Date.now(), f = await quiet(() => liveFacts(W.parseQuery('วันหยุดธนาคาร 2570 มีวันไหนบ้าง'), { timeout: 300 })); assert.match(f[0]?.content || '', /วันขึ้นปีใหม่/, 'one slow source does not cost the others'); assert.ok(Date.now() - t < 800); } finally { slow.end(); }
+});
+
+test('research papers: arXiv is asked only for papers, with the subject words, at most once in three seconds', async () => {
+  const feed = '<feed><title>q</title><entry><id>http://arxiv.org/abs/2603.11114v1</id><title>Routing Signatures in\n Mixture-of-Experts</title><published>2026-03-11T12:45:53Z</published><summary>We introduce routing signatures &amp; test them.</summary><author><name>A. Author</name></author></entry></feed>', web = fakeWeb({ 'https://export.arxiv.org/api/query?': [200, 'application/atom+xml', feed], 'https://en.wikipedia.org/w/api.php?': [200, 'application/json', '{"query":{"pages":[]}}'] }), asked = () => web.urls().filter(u => /^https:..export.arxiv/.test(u));
+  try {
+    const f = await quiet(() => liveFacts(W.parseQuery('arxiv paper mixture of experts routing'))); assert.equal(f[0].title, 'Routing Signatures in Mixture-of-Experts (arXiv)'); assert.equal(f[0].url, 'https://arxiv.org/abs/2603.11114v1'); assert.match(f[0].content, /^2026-03-11 · A\. Author\nWe introduce routing signatures & test them/); assert.match(asked()[0], /search_query=all:mixture\+AND\+all:experts\+AND\+all:routing&/);
+    await quiet(() => liveFacts(W.parseQuery('research paper about diffusion models'))); assert.equal(asked().length, 1); await quiet(() => liveFacts(W.parseQuery('paper mario walkthrough'))); assert.equal(asked().length, 1);
+  } finally { web.end(); }
+});
+
 test('ranking: the subject\'s own site comes first, and short page names are not taken for copies', () => {
   const h = (url, title, o) => ({ url, title, lead: '', at: 0, th: 0, kind: 'code', w: .6, s: 5, cov: 1, ...o }), top = (q, hits) => rank(hits, W.parseQuery(q), {}, Date.now()).map(x => x.url);
   assert.deepEqual(top('laravel validation unique', [h('https://blog.example.dev/a', 'Laravel validation unique tips'), h('https://laravel.com/docs/validation', 'Validation: unique'), h('https://example.dev/z', 'Unique cars')])[0], 'https://laravel.com/docs/validation');
@@ -274,6 +338,19 @@ test('live sources: gold, exchange rate and software versions come from their ow
   const web = fakeWeb({ 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml': [200, 'text/xml', "<Cube time='2026-12-24'><Cube currency='USD' rate='1.25'/><Cube currency='THB' rate='40'/></Cube>"], 'https://endoflife.date/api/nodejs.json': [200, 'application/json', JSON.stringify([{ cycle: '26', latest: '26.3.0', releaseDate: '2026-04-21', eol: '2029-04-30' }])], 'https://endoflife.date/api/kubernetes.json': [200, 'application/json', JSON.stringify([{ cycle: '1.37', latest: '1.37.1' }])], 'https://en.wikipedia.org/w/api.php?': [200, 'application/json', '{"query":{"pages":[]}}'] });
   try { assert.match((await liveFacts(W.parseQuery('Kubernetes latest version')))[0].content, /1\.37\.1/, 'names ending in s are looked up as they are'); await liveFacts(W.parseQuery('what is kubernetes networking')); assert.ok(web.urls().some(u => /gsrsearch=kubernetes\+networking&/.test(u)), 'Wikipedia is asked with the words as typed');
     const [f] = await liveFacts(W.parseQuery('1 ดอลลาร์ กี่บาท')); assert.match(f.content, /1 USD \(ดอลลาร์สหรัฐ\) = 32\.00 บาท/); const [v] = await liveFacts(W.parseQuery('Node.js latest version')); assert.match(v.content, /26: latest 26\.3\.0/); assert.equal((await quiet(() => liveFacts(W.parseQuery('ราคาทองวันนี้')))).length, 0, 'a source that fails is skipped'); } finally { web.end(); }
+});
+
+test('live sources: dust for the place that was asked, and the latest earthquakes near Thailand and in the world', async () => {
+  const day = t => new Date(t + 7 * 36e5).toISOString(), now = Date.now(), st = (id, nameTH, areaTH, lat, long, value, back = 1) => ({ stationID: id, nameTH, areaTH, lat, long, forecast: [], AQILast: { date: day(now - back * 36e5).slice(0, 10), time: day(now - back * 36e5).slice(11, 13) + ':00', PM25: { color_id: '3', aqi: '83', value }, AQI: { color_id: '3', aqi: value === '-1' ? '-999' : '83', param: 'PM25' } } });
+  const aq = { stations: [st('02t', 'ราชภัฏบ้านสมเด็จ ', 'แขวงหิรัญรูจี เขตธนบุรี, กรุงเทพฯ', '13.73', '100.48', '20'), st('05t', 'กรมอุตุนิยมวิทยาบางนา', 'แขวงบางนา เขตบางนา, กรุงเทพฯ', '13.66', '100.60', '40.1'), st('35t', 'ศาลากลางจังหวัด', 'ต.ช้างเผือก อ.เมือง, เชียงใหม่', '18.84', '98.96', '80.4'), st('77t', 'เสีย', 'ต.ในเมือง อ.เมือง, ขอนแก่น', '16.4', '102.8', '-1'), st('21t', 'เก่า', 'ต.ในเมือง อ.เมือง, พิษณุโลก', '16.8', '100.2', '90', 60)] };
+  const eq = `<html lang="th"><head><title>แผ่นดินไหว</title></head><body><h2>แผ่นดินไหวภายในประเทศและใกล้เคียง</h2><table><tr><th>วัน-เวลา</th><th>ขนาด</th><th>Lat.</th><th>Long.</th><th>ลึก</th><th>บริเวณ</th></tr><tr><td>2026-12-24 03:30:29<br /><font>2026-12-23 20:30:29 UTC</font></td><td>2.4</td><td>14.48°N</td><td>98.878°E</td><td>1</td><td>ต.ไทรโยค อ.ไทรโยค จ.กาญจนบุรี<br />Sai Yok</td></tr></table><p>${long('แผ่นดินไหวเป็นภัยธรรมชาติ')}</p></body></html>`;
+  const web = fakeWeb({ 'https://air4thai.pcd.go.th/services/getNewAQI_JSON.php': [200, 'application/json', JSON.stringify(aq)], 'https://earthquake.tmd.go.th/': eq, 'https://earthquake.usgs.gov/fdsnws/event/1/query?': [200, 'application/json', JSON.stringify({ features: [{ properties: { mag: 6.1, place: '10 km N of Somewhere, Chile', time: Date.parse('2026-12-25T01:00:00Z') }, geometry: { coordinates: [-70, -20, 35.2] } }] })] }), get = q => quiet(() => liveFacts(W.parseQuery(q)));
+  try {
+    const bkk = await get('ฝุ่น PM2.5 กรุงเทพวันนี้'); assert.equal(bkk.length, 1, 'the weather is not asked for a dust question'); assert.match(bkk[0].content, /กรุงเทพ 2 สถานี: เฉลี่ย 30\.1 ต่ำสุด 20 สูงสุด 40\.1 ระดับปานกลาง/); assert.match(bkk[0].content, /กรมอุตุนิยมวิทยาบางนา .*40\.1 เริ่มมีผลต่อสุขภาพ AQI 83/);
+    const area = await get('ค่าฝุ่นบางนาตอนนี้เท่าไหร่'); assert.match(area[0].content, /1 สถานี: เฉลี่ย 40\.1/); const all = await get('ค่าฝุ่นวันนี้'); assert.match(all[0].content, /สูงสุด: เชียงใหม่ 80\.4, กรุงเทพฯ 30\.1/); assert.ok(!/พิษณุโลก|ขอนแก่น/.test(all[0].content), 'old readings and stations without a value stay out');
+    assert.match((await get('ฝุ่นหัวหินวันนี้'))[0]?.title || '', /ทั่วประเทศ|หัวหิน/); web.hits.length = 0; await get('เครื่องฟอกอากาศกันฝุ่น PM2.5 รุ่นไหนดีวันนี้'); assert.ok(!web.urls().some(u => /air4thai/.test(u)));
+    const q = await get('แผ่นดินไหวล่าสุดที่ไหน'), us = q.find(x => /USGS/.test(x.title)), th = q.find(x => /ใกล้เคียง/.test(x.title)); assert.match(th.content, /24 ธันวาคม 2569 03:30 น\. ขนาด 2\.4 ลึก 1 กม\. ต\.ไทรโยค/); assert.match(us.content, /25 ธันวาคม 2569 08:00 น\. ขนาด 6\.1 ลึก 35 กม\. 10 km N of Somewhere, Chile/);
+  } finally { web.end(); }
 });
 
 test('live sources: bank holidays of the year that was asked, and coins in baht', async () => {

@@ -19,16 +19,18 @@ export function owner(Q, url) {
   const p = bareHost(hostOf(url)).split('.'), at = p.length > 2 && /^(co|or|go|ac|in|com|net|org)$/.test(p[p.length - 2]) ? p.length - 3 : Math.max(0, p.length - 2), sub = p.slice(0, at).filter(x => !PLAIN.test(x)), same = (l, w) => l === w || l === ALSO[w] || l === w + 'js' || l === 'get' + w || (w.length > 3 && l.startsWith(w) && l.length - w.length < 4), names = (Q.names || []).filter(w => !PLAIN.test(w));
   const inSub = names.filter(w => sub.some(l => same(l, w))), main = names.filter(w => same(p[at] || '', w)); return { by: inSub.length ? 1 : main.length ? (sub.length ? .5 : 1) : 0, names: [...inSub, ...main] };
 }
+// ตรงเรื่องแค่ไหน 0-1: ถามถึง Windows 12 หน้าที่พูดถึง Windows รุ่นอื่นถือว่าไม่ตรง · คู่มือในเว็บของเจ้าของเรื่องมักไม่เขียนเลขรุ่นไว้
+const onOf = (x, own) => x.on * (1 - (1 - x.mod) * (own > 0 ? .15 : .55));
 export function rank(hits, Q, idf, now = Date.now()) {
   const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), m = matcher(Q, idf), seen = new Set(), out = [];
   for (const h of hits) {
     const name = h.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '').slice(0, 60), key = name.length < 24 ? hostOf(h.url) + name : name; if (seen.has(key)) continue; seen.add(key); // ข่าวเดียวกันหลายเว็บเก็บอันเดียว · ชื่อสั้นอย่าง "Dark mode" มีได้ทุกเว็บคู่มือ
-    const ow = owner(Q, h.url), tw = [...ow.names, '|', ...words(h.title, 300)], tr = m([...tw, '|', ...words(slugText(h.url), 300)]).rel, // หน้า "Dark mode" ใน tailwindcss.com คือเรื่องของ Tailwind แม้ชื่อหน้าไม่ได้เขียนไว้
-      lr = m([...tw, '|', ...words(h.lead, 400)]).rel, age = h.at ? Math.max(0, now - h.at) / DAY : 400;
-    let s = .3 * h.cov + .34 * tr + .14 * lr + .22 * (h.s / max); s *= .72 + .28 * h.w;
+    const ow = owner(Q, h.url), tw = [...ow.names, '|', ...words(h.title, 300)], T = m([...tw, '|', ...words(slugText(h.url), 300)]), tr = T.rel, // หน้า "Dark mode" ใน tailwindcss.com คือเรื่องของ Tailwind แม้ชื่อหน้าไม่ได้เขียนไว้
+      L = m([...tw, '|', ...words(h.lead, 400)]), lr = L.rel, on = Math.max(onOf(T, ow.by), .9 * onOf(L, ow.by)), age = h.at ? Math.max(0, now - h.at) / DAY : 400;
+    let s = .3 * h.cov + .34 * tr + .14 * lr + .22 * (h.s / max); s *= (.72 + .28 * h.w) * (.5 + .5 * on);
     if (span) s += .3 * Math.exp(-age / span) - (age > span * 4 ? .22 : 0); else s += .06 / (1 + age / 365);
     if (code && h.kind === 'code') s += .1; else if (!code && h.kind === 'code' && Q.thai) s -= .1;
-    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; out.push({ ...h, tr, lr, own, pre: s, age });
+    const own = ow.by * Math.min(1, Math.max(0, (Math.max(tr, lr) - .3) / .5)); s += .2 * own; out.push({ ...h, tr, lr, on, own, pre: s, age });
   }
   return out.sort((a, b) => b.pre - a.pre);
 }
@@ -61,19 +63,19 @@ export async function ownSearch(env, q, { draft = false, deep = false, now = Dat
     const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, deep ? 6000 : 2600))), { min: draft ? 3 : deep ? 9 : 5, grace: deep ? 1500 : 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
     if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
     const m = matcher(Q, idf), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
-      const p = pages[i], x = p ? passages(p.text, Q, { max: deep ? 2500 : 1900, idf }) : null, at = p?.at || h.at, rel = Math.max(x ? x.best : h.lr, .8 * h.tr);
-      const age = at ? Math.max(0, now - at) / DAY : 400, s = .5 * (x ? x.best : h.lr) + .14 * (x ? x.cov : h.lr) + .24 * h.tr + .12 * h.w + (span ? .2 * Math.exp(-age / span) - (age > span * 4 ? .1 : 0) : .03 / (1 + age / 365)) + .16 * h.own - (p ? 0 : .1);
-      return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, open: !!p };
+      const p = pages[i], x = p ? passages(p.text, Q, { max: deep ? 2500 : 1900, idf, title: `${owner(Q, h.url).names.join(' ')} ${h.title}` }) : null, at = p?.at || h.at, on = x ? Math.max(onOf(x, owner(Q, h.url).by), h.on) : h.on, rel = Math.max(x ? x.best : h.lr, .8 * h.tr) * (.35 + .65 * on);
+      const age = at ? Math.max(0, now - at) / DAY : 400, s = (.5 * (x ? x.best : h.lr) + .14 * (x ? x.cov : h.lr) + .24 * h.tr) * (.4 + .6 * on) + .12 * h.w + (span ? .2 * Math.exp(-age / span) - (age > span * 4 ? .1 : 0) : .03 / (1 + age / 365)) + .16 * h.own - (p ? 0 : .1);
+      return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, on, open: !!p };
     });
     for (const f of live) {
       if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: now, s: 2, rel: 1, live: true, open: true }); continue; }
-      const x = passages(f.content, Q, { max: 1200, idf }), tr = m(words(f.title, 200)).rel; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: .5 * x.best + .14 * x.cov + .24 * tr + .07, rel: Math.max(x.best, .8 * tr), open: true });
+      const x = passages(f.content, Q, { max: 1200, idf, title: f.title }), tr = m(words(f.title, 200)).rel, on = onOf(x, 0), k2 = .4 + .6 * on; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: (.5 * x.best + .14 * x.cov + .24 * tr) * k2 + .07, rel: Math.max(x.best, .8 * tr) * k2, on, open: true });
     }
-    cand.sort((a, b) => b.s - a.s); const fit = cand.filter(c => c.rel >= .38), good = (fit.length ? fit : cand.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : i < 3 ? 1900 : i < 6 ? 1100 : 700);
+    cand.sort((a, b) => b.s - a.s); const top = Math.max(0, ...cand.map(c => (c.live ? 0 : c.rel))), fit = cand.filter(c => c.live || c.rel >= Math.max(.34, .45 * top)), good = (fit.length ? fit : cand.slice(0, 2)).slice(0, k), size = i => (deep ? 2500 : i < 3 ? 1900 : i < 6 ? 1100 : 700);
     const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(now)}) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
-    if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url]) });
+    if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url, +(c.on ?? 1).toFixed(2)]) });
     if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout') };
-    return { results, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .72) };
+    return { results, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .5) };
   };
   return fresh ? make() : remember('q', `${draft ? 'd' : deep ? 'r' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span ? 180 : 1800), make);
 }

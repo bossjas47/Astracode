@@ -1,9 +1,10 @@
 // ---------- ตัวค้นเว็บของเราเอง: รายชื่อเว็บตั้งต้น ----------
 // หนึ่งบรรทัดต่อเว็บ: ชื่อเว็บ จำนวนหน้าสูงสุดที่เก็บ น้ำหนัก (0-100) [เฉพาะที่อยู่แบบนี้]
-// CODE = เอกสารและบล็อกของนักพัฒนา · NEWS = ข่าวและสื่อไทย · THAI = เว็บไทยที่คัดเอง (ช่องที่ 4 = th หรือ gov)
+// CODE = เอกสารและบล็อกของนักพัฒนา · NEWS = ข่าวและสื่อไทย (ช่องที่ 4 = en คือเว็บข่าวไทยที่เขียนภาษาอังกฤษ) · THAI = เว็บไทยที่คัดเอง (ช่องที่ 4 = th หรือ gov)
+// EN = ความรู้ทั่วไป ข่าวโลก สุขภาพ เกม ซีรีส์ การเงิน ท่องเที่ยว ภาษาอังกฤษ: คัดเอง robots.txt อนุญาตบอตเมื่อ 25 ธ.ค. 2026
 // AUTO = เว็บไทยที่คัดจากสถิติของคลังเว็บสาธารณะ (Common Crawl, ธ.ค. 2026): หน้าส่วนใหญ่เป็นภาษาไทยและมีเว็บอื่นอ้างถึง
 // แก้รายชื่อแล้วต้องเปลี่ยน SEED_VER ตัวเก็บจะส่งรายชื่อใหม่เข้าคลังเองในรอบถัดไป (เว็บที่ถอดออกจากรายชื่อยังอยู่ในคลัง ปิดได้ที่หลังบ้าน)
-export const SEED_VER = '2026-12-25b';
+export const SEED_VER = '2026-12-25c';
 const CODE = String.raw`developer.mozilla.org 14000 100 ^/en-US/docs/(Web|Learn|Learn_web_development|Glossary|Tools|WebAssembly|Mozilla/Add-ons)
 react.dev 1200 98
 nextjs.org 4000 98
@@ -411,7 +412,7 @@ www.workpointtv.com 6000 72
 workpointtoday.com 7000 84
 www.thaipbs.or.th 14000 92
 policywatch.thaipbs.or.th 1500 84
-www.thaipbsworld.com 1500 74
+www.thaipbsworld.com 1500 74 en
 www.mcot.net 5000 76
 tna.mcot.net 8000 82
 www.amarintv.com 8000 80
@@ -480,9 +481,9 @@ siamrath.co.th 6000 74
 www.banmuang.co.th 4000 70
 www.innnews.co.th 6000 76
 www.js100.com 4000 78
-www.bangkokpost.com 8000 86
-www.nationthailand.com 7000 84
-thethaiger.com 6000 76
+www.bangkokpost.com 8000 86 en
+www.nationthailand.com 7000 84 en
+thethaiger.com 6000 76 en
 www.sanook.com 14000 88
 news.sanook.com 9000 84
 www.kapook.com 3000 82
@@ -815,7 +816,187 @@ www.myhora.com 2500 80 th
 sport.trueid.net 3000 74 th
 www.thaileague.co.th 1500 80 th
 www.fathailand.org 1200 78 th
-www.premierleague.com 1200 86 th`;
+matcha-jp.com 2000 80 th ^/th/
+www.idp.com 1500 74 th ^/thailand/
+www.hotcourses.in.th 1500 72 th
+www.ef.co.th 1000 66 th
+www.britishcouncil.or.th 800 74 th
+krua.co 800 78 th
+cookpad.com 1500 70 th ^/th/
+www.purina.co.th 600 74 th
+www.royalcanin.com 500 72 th ^/th/
+www.kasetkaoklai.com 800 70 th
+kaset.today 800 74 th
+www.nanagarden.com 800 60 th
+www.doae.go.th 500 74 gov
+horoscope.kapook.com 1500 74 th
+horoscope.trueid.net 1000 72 th
+www.lovefitt.com 800 76 th
+www.rov.in.th 500 84 th
+soccersuck.com 800 66 th`;
+const EN = String.raw`abcnews.com 4000 78
+www.cbsnews.com 4000 76
+www.aljazeera.com 5000 80
+www.euronews.com 3000 74
+www.scmp.com 2500 72
+www.koreaherald.com 2000 70
+www.japantimes.co.jp 2000 72
+www.voanews.com 1000 66
+www.skysports.com 3000 74
+www.mathsisfun.com 1500 84
+www.cuemath.com 2500 74
+www.physicsclassroom.com 1200 80
+mathworld.wolfram.com 3000 76
+chem.libretexts.org 1500 74
+bio.libretexts.org 1500 74
+math.libretexts.org 1500 74
+www.biologyonline.com 1500 72
+plato.stanford.edu 1800 84 ^/(entries|contents)
+science.nasa.gov 3000 84
+www.nasa.gov 2000 80
+www.livescience.com 3000 78
+www.space.com 3000 78
+phys.org 3000 74
+www.sciencedaily.com 2000 74
+www.smithsonianmag.com 2000 74
+www.nationalgeographic.com 2500 76
+www.history.com 2500 80
+ourworldindata.org 1200 84
+www.gov.uk 1500 72 ^/(browse/|guidance/[^/]*visa|foreign-travel-advice/|[a-z-]*visa)
+www.usa.gov 800 72
+www.studyaustralia.gov.au 800 76
+www.studyinjapan.go.jp 600 72 ^/en/
+www.timeshighereducation.com 1500 70
+ielts.org 400 76
+owl.purdue.edu 1200 84
+www.grammarly.com 1500 78 ^/blog/
+www.themuse.com 1500 72 ^/advice/
+resume.io 800 70 ^/(blog|cover-letter|resume)
+zety.com 800 70 ^/(blog|cover-letter|resume)
+www.coursera.org 1500 72 ^/(articles|resources)/
+learnenglish.britishcouncil.org 1200 80
+www.englishclub.com 1500 72
+dictionary.cambridge.org 1000 78 ^/grammar/
+www.merriam-webster.com 1200 70 ^/(grammar|wordplay|slang|dictionary/[a-z-]+$)
+www.mayoclinic.org 4000 88 ^/(diseases-conditions|symptoms|drugs-supplements|healthy-lifestyle|tests-procedures)/
+my.clevelandclinic.org 3000 84 ^/health/
+www.nhs.uk 2500 86 ^/(conditions|medicines|symptoms|live-well|tests-and-treatments|pregnancy|mental-health|contraception|womens-health|baby|vaccinations)/
+medlineplus.gov 2500 84
+www.webmd.com 2500 76
+www.healthline.com 3000 78 ^/(health|nutrition)/
+www.medicalnewstoday.com 2500 76 ^/articles/
+www.who.int 2500 84 ^/(news-room|health-topics|emergencies|news)/
+www.cdc.gov 2500 82
+www.healthdirect.gov.au 1200 78
+www.harvardhealth.org 800 78
+www.acefitness.org 800 68
+exrx.net 800 66
+www.techradar.com 3500 80
+www.tomsguide.com 3000 80
+www.engadget.com 2500 78
+www.digitaltrends.com 2000 72
+www.androidcentral.com 1500 72
+www.androidpolice.com 2000 74
+www.windowscentral.com 2000 78
+www.windowslatest.com 1500 74
+gizmodo.com 2000 72
+wccftech.com 2500 74
+www.rtings.com 2500 84
+beebom.com 1500 70
+www.nvidia.com 1200 84 ^/en-us/(geforce|ai|data-center|technologies|software|glossary|about-nvidia)
+www.amd.com 1200 82 ^/en/
+www.intel.com 800 76 ^/content/www/us/en/(products|support|gaming|ai|newsroom)
+blog.google 2500 86
+deepmind.google 800 86
+ai.meta.com 600 82
+www.deepseek.com 100 84
+qwenlm.github.io 200 78
+mistral.ai 500 84
+artificialanalysis.ai 600 86
+epoch.ai 500 80
+www.marktechpost.com 2500 70
+the-decoder.com 1500 80
+www.latent.space 500 76
+www.interconnects.ai 500 78
+stability.ai 200 72
+elevenlabs.io 600 74 ^/(docs|blog)
+replicate.com 500 74 ^/(docs|blog|collections)
+www.together.ai 400 72 ^/(blog|models)
+groq.com 200 72
+lilianweng.github.io 100 82
+jalammar.github.io 60 82
+gamerant.com 4000 76
+screenrant.com 4000 78
+collider.com 2500 74
+www.gamesradar.com 3500 80
+www.pcgamer.com 3500 80
+www.dexerto.com 2500 74
+www.thegamer.com 2500 74
+kotaku.com 2000 74
+www.pockettactics.com 2000 78
+gameinformer.com 1000 74
+www.escapistmagazine.com 1000 70
+playvalorant.com 500 84 ^/en-us/
+www.leagueoflegends.com 500 82 ^/en-us/
+www.minecraft.net 800 84 ^/en-us/
+news.xbox.com 800 78 ^/en-us/
+www.playstation.com 800 78 ^/(en-us|th-th)/
+www.nintendo.com 600 76 ^/us/(store/products|whatsnew)
+www.ea.com 500 74 ^/(en/)?(games|news)
+bulbapedia.bulbagarden.net 3000 78 ^/wiki/
+eldenring.wiki.fextralife.com 2000 80
+stardewvalleywiki.com 1200 78
+terraria.wiki.gg 2500 78 ^/wiki/
+www.rottentomatoes.com 3000 80 ^/(m|tv|editorial|browse)/
+news.mydramalist.com 800 76
+www.tvguide.com 1000 70
+www.nme.com 1500 74
+www.soompi.com 2000 78
+www.koreaboo.com 1200 68
+kpopping.com 600 66
+www.uefa.com 1200 80
+www.formula1.com 1200 82 ^/en/
+www.motogp.com 800 78 ^/en/
+www.nba.com 1000 76 ^/news
+stockanalysis.com 2500 82
+companiesmarketcap.com 2000 78
+tradingeconomics.com 2000 80
+cointelegraph.com 2000 74
+coinmarketcap.com 1200 76 ^/(currencies|academy)/
+www.fool.com 2000 72
+www.nerdwallet.com 1500 72
+www.bankrate.com 1000 70
+www.worldbank.org 600 74 ^/(ext/)?en/
+www.japan-guide.com 2500 88 ^/e/
+livejapan.com 1500 78 ^/(en|th)/
+www.japan.travel 1200 80 ^/(en|th)/
+www.gotokyo.org 800 80 ^/(en|th)/
+english.visitkorea.or.kr 800 76
+www.lonelyplanet.com 2000 76
+www.timeout.com 2000 72 ^/(bangkok|tokyo|singapore|hong-kong|seoul|london|paris|new-york|travel)
+www.thailandee.com 600 68 ^/en/
+www.travelchinaguide.com 1200 72
+en.wikivoyage.org 2500 82 ^/wiki/
+hot-thai-kitchen.com 500 78
+www.budgetbytes.com 800 74
+www.foodnetwork.com 1500 72 ^/(recipes|how-to|fnk)/
+www.gardenersworld.com 1200 74
+www.rhs.org.uk 1200 78
+www.almanac.com 1200 76
+www.akc.org 1200 78
+www.petmd.com 1200 78
+www.aspca.org 400 72
+support.google.com 2500 84
+support.microsoft.com 3000 84 ^/(en-us|th-th)/
+helpx.adobe.com 2000 76
+www.notion.com 600 76 ^/(help|guides)
+www.figma.com 500 74 ^/(best-practices|resource-library|blog)/
+buffer.com 600 70 ^/(resources|library|insights)
+blog.hubspot.com 1500 74
+ahrefs.com 800 74 ^/(blog|seo)/
+backlinko.com 500 76
+www.shopify.com 1200 74 ^/blog
+www.premierleague.com 1200 78`;
 const AUTO = `www2.soc.go.th 1324 79
 th.wikipedia.org 1221 70
 www.trueid.net 1182 66
@@ -850,7 +1031,6 @@ dltv.ac.th 1102 58
 www.rmutl.ac.th 687 68
 www.dusit.ac.th 1010 65
 www.bonback.com 1081 56
-www.soccersuck.com 1080 56
 entertainment.trueid.net 1057 54
 www.fw-follow.com 1087 57
 www.mwit.ac.th 755 66
@@ -887,7 +1067,6 @@ www.jk-green.com 1033 52
 www.nongkhaempolice.com 1051 53
 www.tsu.ac.th 755 63
 www.thitrungruangclinic.com 1051 53
-horoscope.kapook.com 1038 52
 hss1.hss.moph.go.th 444 66
 www.watsons.co.th 1051 53
 www.singsaiyok.go.th 933 61
@@ -984,7 +1163,6 @@ hrm.kmutt.ac.th 372 60
 dms.rsu.ac.th 683 56
 air.utc.ac.th 980 47
 ptvs.ac.th 257 62
-horoscope.trueid.net 852 54
 www.kruachieve.com 997 48
 www.jeban.com 1020 50
 financial.mol.go.th 389 59
@@ -1191,7 +1369,6 @@ sksp.ac.th 217 53
 alumni.nrru.ac.th 343 50
 www.daradaily.com 895 39
 newregis.rmutto.ac.th 250 52
-www.britishcouncil.or.th 464 48
 fti.or.th 398 49
 www.thinknet.co.th 134 56
 thasae.ac.th 183 54
@@ -1374,7 +1551,6 @@ whatphone.net 847 34
 www.mangozero.com 849 34
 www.nationalhealth.or.th 692 40
 www.hotsia.com 854 35
-northportlandtoollibrary.org 172 49
 siamrathvariety.com 849 34
 angthong.m-society.go.th 591 41
 wichachart.ac.th 93 53
@@ -1507,7 +1683,6 @@ www.broadcastthai.com 853 35
 www.mitsubishifa.co.th 102 50
 th.meteorologiaenred.com 256 44
 www.triamudom.ac.th 32 62
-www.hotcourses.in.th 405 41
 ro.gnjoy.in.th 402 41
 xn--y3ccoob3d.com 543 39
 www.constitutionalcourt.or.th 136 48
@@ -1666,7 +1841,6 @@ www.stkc.go.th 569 36
 www.mitsubishi-motors.co.th 195 43
 archive-thainews.prd.go.th 31 58
 th.urbanarmorgear.com 168 44
-wowdrama24.is-cool.dev 122 46
 blm.ac.th 41 53
 theoscarsite.com 563 36
 guideubon.com 831 33
@@ -1965,7 +2139,6 @@ bookwalker.in.th 677 18
 www.quickserv.co.th 485 32
 www.change2561.com 479 32
 plan.vru.ac.th 141 40
-soccersuck.com 30 56
 www.student.co.th 30 50
 info.gotomanager.com 550 31
 campaign.sena.co.th 88 43
@@ -2050,7 +2223,6 @@ operator.iapp.co.th 40 47
 www.homenayoo.com 765 26
 school.webactivity.net 768 26
 tai.coj.go.th 119 40
-www.rov.in.th 29 51
 www.vmodtech.com 770 27
 wma.or.th 730 28
 www.mahacharoen.com 28 50
@@ -2245,7 +2417,6 @@ lanna.mbu.ac.th 96 39
 www.daravariety.com 241 33
 www.pinkanakorn.or.th 52 43
 av-thai.com 747 25
-kaset.today 207 34
 sdd.snru.ac.th 152 36
 www.entertainjob.com 734 23
 www.aisacademy.com 29 51
@@ -2598,7 +2769,6 @@ th.virbac.com 27 44
 www.cityub.go.th 172 31
 ceei.co 702 20
 www.ustar.co.th 676 22
-www.kasetkaoklai.com 698 20
 housetheland.com 498 24
 tostemthailand.com 233 29
 www.aurareefood.com 172 31
@@ -3649,7 +3819,6 @@ chiangmuan.go.th 163 24
 lit.ac.th 161 24
 www.myhousedee.com 399 18
 www.kyotohaus.com 622 15
-www.ef.co.th 218 22
 lily-house.com 399 18
 happymetal.co 531 16
 ttaph.visionthai.net 48 32
@@ -7019,7 +7188,8 @@ www.bbmac-service.com 185 15`;
 const rows = t => t.split('\n').filter(Boolean).map(l => { const [name, cap, w, ...x] = l.split(' '); return { name, cap: +cap, w: +w / 100, x: x.join(' ') }; });
 export const seedHosts = () => [
   ...rows(CODE).map(({ x, ...h }) => ({ ...h, kind: 'code', js: x ? { only: x } : {} })),
-  ...rows(NEWS).map(({ x, ...h }) => ({ ...h, kind: 'news', js: x ? { only: x } : {} })),
-  ...rows(THAI).map(({ x, ...h }) => ({ ...h, kind: x || 'th', js: {} })),
+  ...rows(NEWS).map(({ x, ...h }) => ({ ...h, kind: 'news', js: x === 'en' ? { en: 1 } : x ? { only: x } : {} })),
+  ...rows(THAI).map(({ x, ...h }) => { const [kind, only] = x.split(' '); return { ...h, kind: kind || 'th', js: only ? { only } : {} }; }),
+  ...rows(EN).map(({ x, ...h }) => ({ ...h, kind: 'en', js: x ? { only: x } : {} })),
   ...rows(AUTO).map(({ x: _x, ...h }) => ({ ...h, kind: /\.(?:go|or|ac|mi)\.th$/.test(h.name) ? 'gov' : 'th', js: {} })),
 ];

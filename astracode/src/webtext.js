@@ -1,6 +1,7 @@
 // ---------- ตัวค้นเว็บของเราเอง: เครื่องมืออ่านข้อความ ----------
 // ไฟล์นี้ไม่แตะเครือข่าย ฐานข้อมูล หรือโมเดล: อ่าน robots.txt, sitemap, feed, หน้าเว็บ แยกคำไทย และคัดท่อนที่ตรงคำถาม
 // ใช้ร่วมกันโดยตัวเก็บหน้าเว็บ (searchbot.js), คลัง (searchindex.js) และตัวตอบคำค้น (search.js)
+import { JOIN, LOAN, SAME } from './searchwords.js';
 
 export const BOT_NAME = 'kyberbot', BOT_UA = 'Mozilla/5.0 (compatible; KyberBot/1.0; +https://kyber.hypatir.dev/bot)';
 
@@ -41,13 +42,13 @@ export const slugText = u => { try { const x = new URL(u); return decodeSafe(x.p
 // คืน { rules, delay, maps, no } · no = เว็บบอกว่าไม่ให้ใช้เนื้อหาตอบคำถามของ AI (ai-input=no) หรือปิดบอตค้นของ AI ทั้งเว็บ
 const AI_SEARCH = ['oai-searchbot', 'perplexitybot', 'claude-searchbot'];
 export function parseRobots(txt, bot = BOT_NAME) {
-  const groups = [], maps = []; let cur = null, open = false;
+  const groups = [], maps = []; let cur = null, open = false, every = 0;
   for (const raw of String(txt || '').slice(0, 512000).split(/\r\n?|\n/)) {
     const line = raw.replace(/#.*$/, '').trim(), i = line.indexOf(':'); if (i < 1) continue;
     const k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
     if (k === 'user-agent') { if (!open) { cur = { ua: [], rules: [], delay: 0, sig: {} }; groups.push(cur); open = true; } cur.ua.push(v.toLowerCase().split('/')[0].trim()); continue; }
-    if (k === 'sitemap') { if (/^https?:\/\/\S+$/i.test(v) && maps.length < 60) maps.push(v); continue; }
-    if (!cur) continue;
+    if (k === 'sitemap') { if (/^https?:\/\/\S+$/i.test(v) && maps.length < 400) maps.push(v); continue; }
+    if (!cur) { if (k === 'crawl-delay') every = Math.min(60e3, Math.max(0, parseFloat(v) || 0) * 1000); continue; } // เขียนไว้ก่อนชื่อบอต = ใช้กับทุกบอต
     open = false;
     if (k === 'allow' || k === 'disallow') { if (v) cur.rules.push([k === 'allow' ? 1 : 0, v.slice(0, 300)]); }
     else if (k === 'crawl-delay') cur.delay = Math.min(60e3, Math.max(0, parseFloat(v) || 0) * 1000);
@@ -55,7 +56,7 @@ export function parseRobots(txt, bot = BOT_NAME) {
   }
   const pick = name => { const own = groups.filter(g => g.ua.includes(name)); return own.length ? own : groups.filter(g => g.ua.includes('*')); }, mine = pick(bot);
   const shut = AI_SEARCH.filter(n => { const own = groups.filter(g => g.ua.includes(n)); return own.length && !robotsAllow(own.flatMap(g => g.rules), '/some/page'); });
-  return { rules: mine.flatMap(g => g.rules).slice(0, 400), delay: Math.max(0, ...mine.map(g => g.delay)), maps, no: mine.some(g => g.sig['ai-input'] === 'no' || g.sig.search === 'no') || (shut.length === AI_SEARCH.length || (shut.length >= 2)) };
+  return { rules: mine.flatMap(g => g.rules).slice(0, 400), delay: Math.max(every, ...mine.map(g => g.delay)), maps, no: mine.some(g => g.sig['ai-input'] === 'no' || g.sig.search === 'no') || (shut.length === AI_SEARCH.length || (shut.length >= 2)) };
 }
 const compiled = new Map();
 const ruleRe = p => { let r = compiled.get(p); if (!r) { const end = p.endsWith('$'), b = (end ? p.slice(0, -1) : p).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*'); try { r = new RegExp('^' + b + (end ? '$' : '')); } catch { r = /^$/; } if (compiled.size > 3000) compiled.clear(); compiled.set(p, r); } return r; };
@@ -178,7 +179,9 @@ export const pageLike = u => { try { const x = new URL(u); return !/\.(jpe?g|png
 
 // ---------- แยกคำ ----------
 // ไทยไม่เว้นวรรค: ใช้ตัวตัดคำของระบบ (Intl.Segmenter) ทั้งตอนเก็บและตอนค้น ผลจึงตรงกันเสมอ
-const SEG = new Intl.Segmenter('th', { granularity: 'word' });
+const SEG = new Intl.Segmenter('th', { granularity: 'word' }), LOANS = new RegExp([...LOAN].sort((a, b) => b.length - a.length).join('|'), 'g'), CUTS = new Map();
+const seg = s => { const out = []; for (const x of SEG.segment(s)) if (x.isWordLike) out.push(x.segment); return out; }, loan = w => { let c = CUTS.get(w); if (!c) CUTS.set(w, c = seg(w)); return c; };
+function thai(w) { if (w.length < 5) return seg(w); const out = []; let i = 0; for (const m of w.matchAll(LOANS)) { if (m.index > i) out.push(...seg(w.slice(i, m.index))); out.push(...loan(m[0])); i = m.index + m[0].length; } if (!i) return seg(w); if (i < w.length) out.push(...seg(w.slice(i))); return out; }
 const MONTH = { 'ม.ค.': 'มกราคม', 'ก.พ.': 'กุมภาพันธ์', 'มี.ค.': 'มีนาคม', 'เม.ย.': 'เมษายน', 'พ.ค.': 'พฤษภาคม', 'มิ.ย.': 'มิถุนายน', 'ก.ค.': 'กรกฎาคม', 'ส.ค.': 'สิงหาคม', 'ก.ย.': 'กันยายน', 'ต.ค.': 'ตุลาคม', 'พ.ย.': 'พฤศจิกายน', 'ธ.ค.': 'ธันวาคม' }, MRE = /(\d{1,2})\s*(ม\.ค\.|ก\.พ\.|มี\.ค\.|เม\.ย\.|พ\.ค\.|มิ\.ย\.|ก\.ค\.|ส\.ค\.|ก\.ย\.|ต\.ค\.|พ\.ย\.|ธ\.ค\.)(?:\s*(\d{4}|\d{2})(?!\d))?/g;
 export function normText(s) {
   return String(s ?? '').normalize('NFC').toLowerCase().replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50)).replace(/\u0E4D\u0E32/g, '\u0E33').replace(/เเ/g, 'แ')
@@ -190,7 +193,7 @@ export function words(s, max = 60000, runs = null) { // runs = เลขก้�
   const out = []; let k = 0;
   for (const m of normText(String(s ?? '').slice(0, max)).matchAll(/[\u0E00-\u0E7F]+|\d+(?:[.,]\d+)+|[\p{L}\p{N}_]+/gu)) {
     const w = m[0]; k++;
-    if (isThai(w)) { for (const x of SEG.segment(w)) if (x.isWordLike) { out.push(x.segment); runs?.push(k); } continue; }
+    if (isThai(w)) { for (const x of thai(w)) { out.push(x); runs?.push(k); } continue; }
     runs?.push(0);
     if (/^\d+(?:,\d{3})+(?:\.\d+)?$/.test(w)) out.push(w.replace(/,/g, '').replace('.', '_')); // 58,500 → 58500
     else if (/^\d+(?:[.,]\d+)+$/.test(w)) out.push(w.replace(/[.,]/g, '_')); // 16.5.3 → 16_5_3
@@ -209,25 +212,27 @@ export function indexText(s, max = 6000) {
 }
 
 // ---------- คำที่หมายถึงเรื่องเดียวกัน ----------
-// คนพิมพ์คำพูดทั่วไป หน้าราชการใช้คำทางการ คู่มือโค้ดเป็นภาษาอังกฤษ: คำในกลุ่มเดียวกันนับเป็นคำเดียว ทั้งตอนถามคลังและตอนให้คะแนนหน้า · คลังเก็บคำตามที่หน้าเว็บเขียนจริง แก้กลุ่มคำได้โดยไม่ต้องเก็บหน้าใหม่
-const SAME = ('พาสปอร์ต,พาสปอต,หนังสือเดินทาง,passport|ค่าแรง,ค่าจ้าง|ใบขับขี่,ใบอนุญาตขับรถ,ใบอนุญาตขับขี่|พ่อแม่,บิดามารดา|บัตรประชาชน,บัตรประจำตัวประชาชน|บัตรคนจน,บัตรสวัสดิการแห่งรัฐ|บัตรทอง,หลักประกันสุขภาพแห่งชาติ|ผู้สูงอายุ,คนชรา|ลาพักร้อน,ลาพักผ่อน,หยุดพักผ่อนประจำปี|โอที,โอ ที,ล่วงเวลา|ค่าชดเชย,เงินชดเชย|หวย,สลากกินแบ่ง,ลอตเตอรี่,ล็อตเตอรี่|มอเตอร์ไซค์,มอไซค์,มอเตอร์ไซด์,รถจักรยานยนต์|มือถือ,โทรศัพท์มือถือ,สมาร์ทโฟน,สมาร์ตโฟน|โน้ตบุ๊ก,โน๊ตบุ๊ค,โน้ตบุ๊ค,โน๊ตบุ๊ก,แล็ปท็อป,laptop|แอป,แอพ,แอปพลิเคชัน,แอพพลิเคชั่น,แอปพลิเคชั่น,แอพพลิเคชัน,app,application|อินเทอร์เน็ต,อินเตอร์เน็ต,internet|อีเมล,อีเมล์,email|เว็บไซต์,เว็บ,เว็บไซด์,website|เฟซบุ๊ก,เฟสบุ๊ค,เฟซบุ๊ค,เฟสบุ๊ก,facebook|ยูทูบ,ยูทูป,youtube|ติ๊กต็อก,ติ๊กต๊อก,tiktok|ไอจี,อินสตาแกรม,instagram|กูเกิล,กูเกิ้ล,google|ไอโฟน,iphone|ซัมซุง,samsung|บิตคอยน์,บิทคอยน์,bitcoin|คาเฟ่,ร้านกาแฟ|ที่เที่ยว,สถานที่ท่องเที่ยว,แหล่งท่องเที่ยว|หมา,สุนัข|หมอ,แพทย์|ทารก,เด็กแรกเกิด|ท้องเสีย,ท้องร่วง,อุจจาระร่วง|ปวดหัว,ปวดศีรษะ|ความดันสูง,ความดันโลหิตสูง|ตั้งครรภ์,ตั้งท้อง|กู้บ้าน,สินเชื่อบ้าน,สินเชื่อที่อยู่อาศัย|มหาลัย,มหาวิทยาลัย|โรงบาล,โรงพยาบาล|กิโล,กิโลกรัม|ค่าไฟ,ค่าไฟฟ้า|บอลโลก,ฟุตบอลโลก|ผลบอล,ผลฟุตบอล|พรีเมียร์ลีก,premier league|วีซ่า,visa'
-  + '|ติดตั้ง,install,setup|ตั้งค่า,config,configure|อัปโหลด,อัพโหลด,upload|ดาวน์โหลด,download|ล็อกอิน,ล็อคอิน,เข้าสู่ระบบ,login|ฐานข้อมูล,ดาต้าเบส,database|ตัวอย่าง,example|ฟังก์ชัน,ฟังก์ชั่น,function|เซิร์ฟเวอร์,เซิฟเวอร์,server|ปุ่ม,button|ฟอร์ม,form|โหมดมืด,dark mode|ยืนยันตัวตน,authentication,auth|เชื่อมต่อ,connect,connection|ไฟล์,file|เวอร์ชัน,เวอร์ชั่น,version|ลิมิต,ขีดจำกัด,limit|ราคา,price,pricing|คีย์,key|โมเดล,model').split('|').map(g => g.split(','));
+// รายการอยู่ใน searchwords.js: คำในกลุ่มเดียวกันนับเป็นคำเดียว ทั้งตอนถามคลังและตอนให้คะแนนหน้า · คลังเก็บคำตามที่หน้าเว็บเขียนจริง แก้รายการได้โดยไม่ต้องเก็บหน้าใหม่
 // คำอังกฤษเหลือแค่แกน: limits = limit, installing = install, validation = validate · ไม่ตัด -er เพราะ worker กับ working คนละเรื่อง
 export function stem(w) {
   if (!/^[a-z]{4,}$/.test(w)) return w; if (w === 'deployment' || w === 'deployments') return 'deploy';
   let s = w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1').replace(/sses$/, 'ss'); const cut = re => { const t = s.replace(re, ''); if (t !== s && t.length >= 4) { s = t; return true; } return false; };
   if (!cut(/(?:ation|ating|ated|ate)$/)) cut(/(?:ing|ed)$/); if ((s !== w && /([bdgkmnprt])\1$/.test(s)) || (s.length > 4 && /ll$/.test(s))) s = s.slice(0, -1); if (s.length > 4) s = s.replace(/e$/, ''); return s;
 }
+const NUMS = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า', 'สิบ'], numOf = new Map(NUMS.map((w, i) => [w, String(i)]).slice(1)); // สงครามโลกครั้งที่สอง = ครั้งที่ 2
 let GROUPS = null; // คำแรกของแต่ละแบบ → [[คำที่เหลือ], ชื่อกลุ่ม] แบบยาวก่อน
-const groups = () => { if (GROUPS) return GROUPS; GROUPS = { by: new Map(), alt: new Map() }; for (const g of SAME) { const name = '=' + g[0]; GROUPS.alt.set(name, [...new Set(g.map(v => words(v).join(' ')))]); for (const v of g) { const q = words(v).map(stem); if (!GROUPS.by.has(q[0])) GROUPS.by.set(q[0], []); GROUPS.by.get(q[0]).push([q.slice(1), name]); } } for (const l of GROUPS.by.values()) l.sort((a, b) => b[0].length - a[0].length); return GROUPS; };
+const groups = () => { if (GROUPS) return GROUPS; GROUPS = { by: new Map(), alt: new Map() }; const known = new Set(SAME.flat()), add = (k, v) => (GROUPS.by.get(k) || GROUPS.by.set(k, []).get(k)).push(v); for (const w of [...LOAN, ...JOIN]) if (!known.has(w)) { const q = thai(w); if (q.length > 1 && !GROUPS.alt.has('=' + w)) { GROUPS.alt.set('=' + w, [q.join(' ')]); add(q[0], [q.slice(1), '=' + w]); } } for (const g of SAME) { const name = '=' + g[0]; GROUPS.alt.set(name, [...new Set(g.map(v => words(v).join(' ')))]); for (const v of g) { const q = words(v).map(stem); add(q[0], [q.slice(1), name]); } } for (const l of GROUPS.by.values()) l.sort((a, b) => b[0].length - a[0].length); return GROUPS; };
 export function canon(ws, runs = null) { // รายการคำ → รายการคำที่รวมคำความหมายเดียวกันแล้ว · runs ถูกแก้ตาม
-  const { by } = groups(), out = [], r = []; for (let i = 0; i < ws.length; i++) { const w = stem(ws[i]), g = by.get(w)?.find(([rest]) => rest.every((x, j) => stem(ws[i + 1 + j] || '') === x)); out.push(g ? g[1] : w); if (runs) r.push(runs[i]); if (g) i += g[0].length; }
+  const { by } = groups(), out = [], r = []; for (let i = 0; i < ws.length; i++) { const w = stem(ws[i]), g = by.get(w)?.find(([rest]) => rest.every((x, j) => stem(ws[i + 1 + j] || '') === x)); out.push(g ? g[1] : ws[i - 1] === 'ที่' && numOf.get(w) || w); if (runs) r.push(runs[i]); if (g) i += g[0].length; }
   if (runs) runs.splice(0, runs.length, ...r); return out;
 }
 
 // ---------- คำค้น ----------
 const STOP = new Set(('คือ อะไร ยังไง อย่างไร ไง เท่าไหร่ เท่าไร เท่า ไหร่ ไร เมื่อ พรุ่ง ละ กี่ มี ไหน บ้าง ครับ คับ ค่ะ คะ นะ ที่ ใน ของ และ การ ความ เป็น ได้ ไหม มั้ย หรือ กับ จาก ให้ ว่า ก็ จะ ไป มา อยู่ แล้ว ต้อง ควร ช่วย ขอ หน่อย ทำไม เมื่อไหร่ เมื่อไร ตอน นี้ นั้น นี่ โดย ถ้า แบบ ทั้ง ทุก ซึ่ง อัน ตัว สำหรับ เพื่อ ต่อ ผม ฉัน เรา คุณ มัน หา ค้นหา ค้น บอก อยาก รู้ ด้วย ใคร เพราะ ยัง หน่อย ข้อมูล เกี่ยว เกี่ยวกับ วัน ' +
   'the a an of to in on for and or is are was were be been do does did how what when where which who whom why can could should would will shall i you we they it its my your our their this that these those with from by at as about into vs please tell me find search show list give any some there if then than not no').split(' '));
+// คำถามมักเป็น "เรื่อง + อยากรู้อะไร": ราคา iPhone, เบอร์โทรประกันสังคม, วิธีปลูกมะนาว · คำพวกนี้คืออยากรู้อะไร จึงมีน้ำหนักน้อยกว่าชื่อเรื่อง และหน้าที่มีแค่คำพวกนี้ถือว่าไม่ตรงเรื่อง
+const ASKS = new Set(('วิธี ราคา รีวิว แนะนำ สูตร เบอร์ โทร เบอร์โทรศัพท์ โทรศัพท์ เปิด ปิด สมัคร ตรวจ เช็ก เช็ค ดู ตาราง ขั้นตอน เอกสาร เวลา ดี กว่า ที่สุด เปรียบเทียบ ข้อ ข้อดี ข้อเสีย ประโยชน์ สาเหตุ อาการ ค่าใช้จ่าย ค่าธรรมเนียม ค่า ถูก แพง งบ บาท ตัวอย่าง ฟรี ออนไลน์ ใหม่ เก่า เกิด ทำ ใช้ สอน เริ่ม เริ่มต้น ซื้อ ขาย ยอดนิยม น่า ง่าย เร็ว สรุป ความหมาย แปล รวม ครบ ประวัติ ผล งวด ปี เดือน ครั้ง รุ่น เวอร์ชัน ออก เข้า ขึ้น ลง สาย จำนวน อายุ กี่ ชื่อ แก้ปัญหา แก้ ปัญหา ติดตั้ง ดาวน์โหลด ตั้งค่า เขียน สร้าง วาง จำหน่าย วางจำหน่าย เปิดตัว อธิบาย ฉบับ ' +
+  'price cost review best top example tutorial guide release date new list difference meaning benefit cheap buy free online compare use make create write get build install setup download learn definition explain simple easy version update add change work start run fix').split(' ').map(w => stem(w)));
 const UNIT = /^=?(?:ปี|เดือน|สัปดาห์|วัน|ชั่วโมง|นาที|บาท|ล้าน|แสน|หมื่น|พัน|กิโล|กรัม|ลิตร|เมตร|ขวบ|คน|ครั้ง|งวด|เปอร์เซ็นต์)$/; // "3 ปี" "5000 บาท": เลขกับหน่วยไปด้วยกันแม้เว้นวรรค
 const HEAD = new Set('วัน การ ความ ตัว ต่อ ที่ แบบ'.split(' ')); // คำทั่วไปที่ขึ้นต้นคำประสมได้: วันหยุด การบ้าน ต่อใบขับขี่ ที่พัก
 const FRESH = /วันนี้|ตอนนี้|ล่าสุด|พรุ่งนี้|เมื่อวาน|เมื่อคืน|คืนนี้|ขณะนี้|ปัจจุบัน|อัปเดต|อัพเดท|สัปดาห์นี้|เดือนนี้|ปีนี้|ข่าว|\b(?:today|now|latest|current|currently|recent|newest|tonight|tomorrow|yesterday|breaking|news|this (?:week|month|year))\b/i;
@@ -241,17 +246,19 @@ export function parseQuery(q, now = Date.now()) {
     const alt = []; if (/^\d{4}$/.test(w)) { const y = +w; if (y >= 2540 && y <= 2600) alt.push(String(y - 543)); else if (y >= 1997 && y <= 2057) alt.push(String(y + 543)); } // พ.ศ. กับ ค.ศ.
     if (w[0] === '=') alt.push(...groups().alt.get(w)); else if (real.get(w) !== w) alt.push(real.get(w)); // คำที่มีอยู่จริงในคลัง
     if (/^v\d+$/.test(w)) alt.push(w.slice(1)); // v4 = 4
-    const soft = STOP.has(real.get(w) || w) || FRESH_WORDS.has(real.get(w) || w) || (w.length < 2 && !/^[\dก-ฮ]$/.test(w));
-    terms.push({ w, alt, soft });
+    if (/^(?:[1-9]|10)$/.test(w) && all.some((x, i) => x === 'ที่' && all[i + 1] === w)) alt.push(NUMS[+w]);
+    const base = w[0] === '=' ? w.slice(1) : real.get(w) || w, soft = STOP.has(base) || FRESH_WORDS.has(base) || (w.length < 2 && !/^[\dก-ฮ]$/.test(w));
+    terms.push({ w, alt, soft, ask: ASKS.has(base) || ASKS.has(w) });
   }
   if (terms.filter(t => !t.soft && /^[a-z]/.test(t.w)).length > 1) for (const t of terms) if (ASK.has(t.w)) t.soft = true;
   if (!terms.some(t => !t.soft)) for (const t of terms) t.soft = false; // คำถามมีแต่คำทั่วไป: ใช้ทุกคำ
   // คู่คำที่เขียนติดกัน ("ใบ ขับขี่", "dark mode"): หน้าที่มีทั้งคู่ติดกันตรงเรื่องกว่าหน้าที่มีคำกระจายกันอยู่
-  const soft = new Set(terms.filter(t => t.soft).map(t => t.w)), pairs = new Map();
-  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) pairs.set(a + ' ' + b, [a, b]); }
-  const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => f.includes(' ') && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // กลุ่มคำที่ถามมาหลายคำ (dark mode): พบแล้วนับเป็นคู่คำที่ติดกันด้วย
+  const soft = new Set(terms.filter(t => t.soft).map(t => t.w)), pairs = new Map(), digit = w => /^v?\d/.test(w), model = []; // model = ชื่อกับเลขรุ่น: Windows 12, GPT-6, RTX 5090
+  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (a === 'ที่' && /^\d{1,2}$/.test(b)) || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) { pairs.set(a + ' ' + b, [a, b]); if (/^\d/.test(b) && !digit(a) && !soft.has(a) && !UNIT.test(all[i + 2] || '') && !/^(?:19|20|25)\d\d$/.test(b) && !ASKS.has(a.replace('=', '')) && (/^[a-z]/.test(a) || (a[0] === '=' && groups().alt.get(a).some(f => /^[a-z]/.test(f))))) model.push([a, b]); } }
+  const hard = terms.filter(t => !t.soft), named = hard.filter(t => !t.ask && !digit(t.w) && !UNIT.test(t.w)), subj = (named.length ? named : hard.filter(t => !digit(t.w)).length ? hard.filter(t => !digit(t.w)) : hard).map(t => t.w); if (!named.length) for (const t of hard) t.ask = false;
+  const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => / /.test(f) && /^[a-z]/.test(f) && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // ชื่ออังกฤษหลายคำ (dark mode) ที่รวมเป็นคำเดียว: พบแล้วนับเป็นคู่คำที่ติดกันด้วย
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard, subj, model, brand: new Set(isThai(text) ? subj.filter(w => /^[a-z]/.test(w) || (w[0] === '=' && groups().alt.get(w).some(f => /^[a-z]/.test(f) && (' ' + said.map(stem).join(' ') + ' ').includes(' ' + f.split(' ').map(stem).join(' ') + ' ')))) : []), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
@@ -270,19 +277,20 @@ export function blocksOf(text, size = 520) { // แบ่งหน้าเป�
 const hit = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
 // คะแนนความตรงของข้อความหนึ่งก้อน 0-1: มีคำที่ถามครบแค่ไหน (62%) และคำอยู่ติดกันแบบที่ถามแค่ไหน (38%) · คำหายากมีน้ำหนักกว่า
 export function matcher(Q, idf = {}) {
-  const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) ? .5 : long.has(x) ? 1.5 : 1), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0) + [...long].reduce((a, x) => a + w(x), 0), first = new Set((Q.pairs || []).map(p => p[0]));
+  const want = Q.hard.length ? Q.hard : Q.terms, long = new Set(Q.long || []), asks = new Set(want.filter(t => t.ask).map(t => t.w)), w = x => (idf[x] ?? (want.some(t => t.w === x) ? 1 : .5)) * (/^v\d+$/.test(x) || asks.has(x) ? .5 : long.has(x) ? 1.5 : 1), about = want.filter(t => (Q.subj || []).includes(t.w)), aw = t => w(t.w) * (Q.brand?.has(t.w) ? 2 : 1), asum = about.reduce((a, t) => a + aw(t), 0), models = (Q.model || []).map(p => p.join(' ')), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0) + [...long].reduce((a, x) => a + w(x), 0), first = new Set((Q.pairs || []).map(p => p[0]));
   return (raw, extra = null) => { // raw = คำจาก words() · extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
-    const ws = canon(raw), set = new Set(ws), got = new Set(); let c = 0, p = 0;
+    const ws = canon(raw), set = new Set(ws), got = new Set(); let c = 0, p = 0; for (const x of raw) set.add(stem(x));
     for (const t of want) if (hit(set, t)) c += w(t.w); else if (extra && hit(extra.set, t)) c += w(t.w) * .7;
     for (const l of extra ? [ws, extra.ws] : [ws]) for (let i = 0; i + 1 < l.length; i++) if (first.has(l[i])) { const k = l[i] + ' ' + l[i + 1]; if (keys.has(k) && !got.has(k)) { got.add(k); p += keys.get(k) * (l === ws ? 1 : .7); } }
     for (const x of long) if (set.has(x)) p += w(x); else if (extra && extra.set.has(x)) p += w(x) * .7;
-    const cov = c / sum; return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, set, ws };
+    const cov = c / sum, seen = t => hit(set, t) || (extra && hit(extra.set, t)), on = asum ? about.reduce((a, t) => a + (seen(t) ? aw(t) : 0), 0) / asum : 1;
+    return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, on, mod: models.length ? models.filter(k => got.has(k)).length / models.length : 1, set, ws }; // on = พูดถึงเรื่องที่ถามแค่ไหน · mod = ตรงรุ่นที่ถามแค่ไหน (0-1)
   };
 }
-export function passages(text, Q, { max = 1600, idf = {}, size = 520 } = {}) {
+export function passages(text, Q, { max = 1600, idf = {}, size = 520, title = '' } = {}) {
   const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), score = matcher(Q, idf), bs = blocksOf(text, size), heads = new Map();
   const sc = bs.map((b, i) => {
-    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const hw = canon(words(b.head, 200)); heads.set(b.head, { ws: hw, set: new Set(hw) }); }
+    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const raw = words(b.head, 200), hw = canon(raw); heads.set(b.head, { ws: hw, set: new Set([...hw, ...raw.map(stem)]) }); }
     const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of m.ws) if (names.has(x)) tf++;
     return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov > 0 && Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
@@ -291,5 +299,5 @@ export function passages(text, Q, { max = 1600, idf = {}, size = 520 } = {}) {
   const pick = [...take].sort((a, b) => a - b); let out = '', last = -2, h = '';
   for (const i of pick) { const { b } = sc[i], own = b.head && b.head !== h && !b.t.startsWith('## ') ? `## ${b.head}\n` : ''; out += (out ? (i === last + 1 ? '\n' : '\n...\n') : '') + own + b.t; last = i; h = b.head; }
   const all = []; for (const i of pick) all.push(...words(sc[i].b.t + ' ' + sc[i].b.head, 3200), '|');
-  return { text: out.slice(0, max + 400), cov: score(all).cov, best: order.reduce((a, x) => Math.max(a, x.rel), 0) };
+  const sum = score([...words(title, 300), '|', ...all]); return { text: out.slice(0, max + 400), cov: sum.cov, on: sum.on, mod: sum.mod, best: order.reduce((a, x) => Math.max(a, x.rel), 0) };
 }

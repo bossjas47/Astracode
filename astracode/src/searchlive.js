@@ -2,7 +2,7 @@
 // ตัวเลขที่เปลี่ยนทุกวัน (ทอง น้ำมัน เงินตรา หวย อากาศ รุ่นซอฟต์แวร์) อ่านจากเจ้าของข้อมูลโดยตรงตอนถาม ไม่รอคลัง
 // ทุกแหล่งเปิดให้อ่านฟรีไม่ต้องมี key · แหล่งไหนล่มหรือช้าเกินเวลาก็ข้ามไป คำตอบจากคลังยังอยู่
 import { grab } from './searchbot.js';
-import { normText, pageFacts } from './webtext.js';
+import { matcher, normText, pageFacts, unent, words } from './webtext.js';
 
 const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -63,6 +63,26 @@ async function weather(Q, o) {
   const top = a => { const c = {}; for (const s of a) if (s) c[s] = (c[s] || 0) + 1; const k = Object.entries(c).sort((x, y) => y[1] - x[1])[0]?.[0] || ''; return SKY[k] || (/thunder/.test(k) ? 'ฝนฟ้าคะนอง' : /rain/.test(k) ? 'ฝน' : k); }, now = ts[0].data.instant.details;
   return { title: `พยากรณ์อากาศ ${name} (MET Norway)`, url: `https://www.yr.no/en/forecast/daily-table/${lat},${lon}`, content: `${name} ตอนนี้ ${now.air_temperature}°C ความชื้น ${now.relative_humidity}% ลม ${(now.wind_speed * 3.6).toFixed(0)} กม./ชม.\n${[...days].slice(0, 7).filter(([, g]) => g.t.length > 1).map(([k, g]) => `${thDay(Date.parse(k + 'T00:00:00+07:00'))}: ${Math.min(...g.t).toFixed(0)}-${Math.max(...g.t).toFixed(0)}°C ${top(g.sky)} ฝนรวม ${g.rain.toFixed(1)} มม.`).join('\n')}` };
 }
+// ---------- ฝุ่น PM2.5: กรมควบคุมมลพิษ (Air4Thai) ----------
+const DUSTY = /ฝุ่น(?!.{0,6}(?:ตลบ|ละออง ?ใน ?ปอด))|pm ?2[. ]?5|คุณภาพอากาศ|\baqi\b|air quality/i, level = v => (v <= 15 ? 'ดีมาก' : v <= 25 ? 'ดี' : v <= 37.5 ? 'ปานกลาง' : v <= 75 ? 'เริ่มมีผลต่อสุขภาพ' : 'มีผลต่อสุขภาพ');
+async function dust(Q, o) {
+  const d = await J('https://air4thai.pcd.go.th/services/getNewAQI_JSON.php', o), now = Date.now(), n1 = v => (Math.round(v * 10) / 10).toString();
+  const all = (d.stations || []).map(s => ({ name: String(s.nameTH || '').trim(), area: String(s.areaTH || '').trim(), lat: +s.lat, lon: +s.long, v: +(s.AQILast?.PM25?.value ?? -1), aqi: +(s.AQILast?.AQI?.aqi ?? -1), at: Date.parse(`${s.AQILast?.date}T${s.AQILast?.time}:00+07:00`) })).filter(s => s.v >= 0 && now - s.at < 30 * 36e5); if (!all.length) return null; // -1 = สถานีไม่มีค่า
+  const prov = s => s.area.split(',').pop().trim(), place = placeIn(Q.text), want = place && (place[0] === 'กทม' ? 'กรุงเทพ' : place[0]), local = all.filter(s => [...s.area.matchAll(/(?:เขต|แขวง|อ\.|ต\.) ?([ก-๙]{3,})/g)].some(m => m[1] !== 'เมือง' && Q.text.includes(m[1])));
+  let pick = local.length ? local : want ? all.filter(s => s.area.includes(want)) : [], how = local.length ? 'สถานีในพื้นที่ที่ถาม' : want || ''; const far = s => Math.hypot(s.lat - place[1], s.lon - place[2]) * 111;
+  if (want && !pick.length) { pick = all.filter(s => far(s) < 120).sort((a, b) => far(a) - far(b)).slice(0, 4); how = `สถานีที่ใกล้${want}ที่สุด`; }
+  const avg = l => l.reduce((a, s) => a + s.v, 0) / l.length, line = s => `- ${s.name} (${s.area}): ${n1(s.v)} ${level(s.v)}${s.aqi >= 0 ? ` AQI ${s.aqi}` : ''}`, sum = (name, l) => `${name} ${l.length} สถานี: เฉลี่ย ${n1(avg(l))} ต่ำสุด ${n1(Math.min(...l.map(s => s.v)))} สูงสุด ${n1(Math.max(...l.map(s => s.v)))} ระดับ${level(avg(l))}`;
+  const by = new Map(); for (const s of all) by.set(prov(s), [...(by.get(prov(s)) || []), s]); const high = l => [...l].sort((a, b) => b.v - a.v), t = new Date(Math.max(...all.map(s => s.at)) + 7 * 36e5).toISOString().slice(11, 16);
+  const body = pick.length ? `${sum(how, pick)}\nรายสถานี จากสูงไปต่ำ:\n${high(pick).slice(0, 12).map(line).join('\n')}` : `จังหวัดที่ค่าเฉลี่ยสูงสุด: ${[...by].map(([k, l]) => [k, avg(l)]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k} ${n1(v)}`).join(', ')}\n${[...by].filter(([k]) => /กรุงเทพ|เชียงใหม่|ขอนแก่น|ชลบุรี|สงขลา/.test(k)).map(([k, l]) => sum(k, l)).join('\n')}\nสถานีที่สูงสุด:\n${high(all).slice(0, 5).map(line).join('\n')}`;
+  return { title: `ค่าฝุ่น PM2.5 ${pick.length ? how : 'ทั่วประเทศ'} (กรมควบคุมมลพิษ)`, url: 'https://air4thai.pcd.go.th/webV3/', content: `PM2.5 เฉลี่ย 24 ชั่วโมงล่าสุด หน่วยไมโครกรัมต่อลูกบาศก์เมตร ข้อมูลเวลา ${t} น. วันที่ ${thDay(Math.max(...all.map(s => s.at)))} (ค่ามาตรฐานของไทยไม่เกิน 37.5)\n${body}` };
+}
+// ---------- แผ่นดินไหว: กรมอุตุนิยมวิทยา (ไทยและใกล้เคียง) + USGS (ทั่วโลก) ----------
+export const quakeRows = text => [...String(text).matchAll(/(\d{4}-\d\d-\d\d) (\d\d:\d\d):\d\d\n[^\n]*UTC \| ([\d.]+) \| [\d.]+°[NS] \| [\d.]+°[EW] \| (\d+) \| ([^\n]+)/g)].map(m => ({ at: Date.parse(`${m[1]}T${m[2]}:00+07:00`), mag: +m[3], deep: +m[4], where: m[5].trim() }));
+async function quake(Q, o) {
+  const home = 'https://earthquake.tmd.go.th/', row = r => `- ${thDay(r.at)} ${new Date(r.at + 7 * 36e5).toISOString().slice(11, 16)} น. ขนาด ${r.mag.toFixed(1)} ลึก ${r.deep} กม. ${r.where}`;
+  const [th, w] = await Promise.all([grab(home, o).then(r => (r.status === 200 ? quakeRows(pageFacts(r.text, home).text) : []), () => []), J(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=5&limit=8&orderby=time&starttime=${new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10)}`, o).then(d => (d.features || []).map(f => ({ at: f.properties.time, mag: f.properties.mag, deep: Math.round(f.geometry.coordinates[2]), where: f.properties.place })), () => [])]);
+  return [th.length && { title: 'แผ่นดินไหวล่าสุดในไทยและใกล้เคียง (กรมอุตุนิยมวิทยา)', url: home, content: `${Math.min(12, th.length)} ครั้งล่าสุด เวลาไทย ใหม่สุดก่อน\n${th.slice(0, 12).map(row).join('\n')}` }, w.length && { title: 'แผ่นดินไหวขนาด 5 ขึ้นไปทั่วโลก 4 วันล่าสุด (USGS)', url: 'https://earthquake.usgs.gov/earthquakes/map/', content: `เวลาไทย ใหม่สุดก่อน\n${w.map(row).join('\n')}` }].filter(Boolean);
+}
 // ---------- รุ่นของซอฟต์แวร์: endoflife.date + npm ----------
 const EOL = { node: 'nodejs', nodejs: 'nodejs', python: 'python', php: 'php', next: 'nextjs', nextjs: 'nextjs', react: 'react', vue: 'vue', vuejs: 'vue', angular: 'angular', nuxt: 'nuxt', laravel: 'laravel', django: 'django', rails: 'rails', ruby: 'ruby', go: 'go', golang: 'go', rust: 'rust', java: 'oracle-jdk', kotlin: 'kotlin', postgresql: 'postgresql', postgres: 'postgresql', mysql: 'mysql', mariadb: 'mariadb', mongodb: 'mongodb', redis: 'redis', sqlite: 'sqlite', ubuntu: 'ubuntu', debian: 'debian', kubernetes: 'kubernetes', docker: 'docker-engine', nginx: 'nginx', tailwind: 'tailwind-css', tailwindcss: 'tailwind-css', bootstrap: 'bootstrap', jquery: 'jquery', wordpress: 'wordpress', drupal: 'drupal', magento: 'magento', dotnet: 'dotnet', csharp: 'dotnet', spring: 'spring-boot', flutter: 'flutter', electron: 'electron', unity: 'unity', godot: 'godot', android: 'android', ios: 'ios', macos: 'macos', windows: 'windows', iphone: 'iphone', bun: 'bun', deno: 'deno', symfony: 'symfony', numpy: 'numpy', pandas: 'pandas', elasticsearch: 'elasticsearch', rabbitmq: 'rabbitmq', kafka: 'apache-kafka', eslint: 'eslint', gradle: 'gradle', npm: 'npm', pnpm: 'pnpm', yarn: 'yarn', terraform: 'terraform' };
 const NPM = { next: 'next', nextjs: 'next', react: 'react', vue: 'vue', vuejs: 'vue', nuxt: 'nuxt', svelte: 'svelte', sveltekit: '@sveltejs/kit', angular: '@angular/core', tailwind: 'tailwindcss', tailwindcss: 'tailwindcss', vite: 'vite', vitest: 'vitest', typescript: 'typescript', eslint: 'eslint', prettier: 'prettier', prisma: 'prisma', drizzle: 'drizzle-orm', express: 'express', nestjs: '@nestjs/core', fastify: 'fastify', hono: 'hono', astro: 'astro', remix: '@remix-run/react', electron: 'electron', expo: 'expo', wrangler: 'wrangler', playwright: 'playwright', puppeteer: 'puppeteer', jest: 'jest', zod: 'zod', threejs: 'three', three: 'three', d3: 'd3', chartjs: 'chart.js', socketio: 'socket.io', mongoose: 'mongoose', bun: 'bun', pnpm: 'pnpm', webpack: 'webpack', rollup: 'rollup', turbo: 'turbo', shadcn: 'shadcn', supabase: '@supabase/supabase-js', stripe: 'stripe', openai: 'openai', langchain: 'langchain', zustand: 'zustand', redux: '@reduxjs/toolkit', axios: 'axios' };
@@ -76,8 +96,19 @@ async function versions(Q, o) {
 }
 // ---------- วิกิพีเดีย: ย่อหน้าแรกของเรื่องที่ตรงที่สุด ----------
 async function wiki(Q, o) {
-  const lang = Q.thai ? 'th' : 'en', q = Q.key.join(' ').slice(0, 200), d = await J(`https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: Q.thai ? Q.text.replace(/(คืออะไร|คือใคร|ใครคือ|หมายถึงอะไร|\?)/g, ' ').trim().slice(0, 200) : q, gsrlimit: '3', prop: 'extracts|info', exintro: '1', explaintext: '1', exlimit: '3', inprop: 'url', format: 'json', formatversion: '2' })}`, o);
-  return (d.query?.pages || []).sort((a, b) => a.index - b.index).filter(p => p.extract?.length > 80).slice(0, 2).map(p => ({ title: `${p.title} (Wikipedia)`, url: p.fullurl, content: p.extract.slice(0, 1200), soft: 1 }));
+  const lang = Q.thai ? 'th' : 'en', ask = (p, timeout = o.timeout) => J(`https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', explaintext: '1', format: 'json', formatversion: '2', ...p })}`, { ...o, timeout }), q = Q.thai ? Q.text.replace(/(คืออะไร|คือใคร|ใครคือ|หมายถึงอะไร|\?)/g, ' ').trim().slice(0, 200) : Q.key.join(' ').slice(0, 200);
+  const d = await ask({ generator: 'search', gsrsearch: q, gsrlimit: '4', prop: 'extracts|info', exintro: '1', exlimit: '4', inprop: 'url' }), m = matcher(Q), hits = (d.query?.pages || []).filter(p => p.extract?.length > 80).map(p => { const x = m([...words(p.title, 200), '|', ...words(p.extract, 1500)]); return { ...p, on: x.on, s: m(words(p.title, 200)).rel + .6 * x.rel - .05 * p.index }; }).filter(p => p.on >= .5).sort((a, b) => b.s - a.s).slice(0, 2);
+  return Promise.all(hits.map(async p => { // คำตอบมักอยู่กลางบทความ: อ่านทั้งบทความแล้วให้ตัวคัดท่อนเลือก · อ่านไม่ทันใช้ย่อหน้าแรก
+    const left = (o.until || Date.now() + o.timeout) - Date.now() - 150, full = left < 350 ? '' : await ask({ prop: 'extracts', exsectionformat: 'wiki', titles: p.title }, left).then(x => x.query?.pages?.[0]?.extract || '', () => ''); return { title: `${p.title} (Wikipedia)`, url: p.fullurl, content: full.length > p.extract.length ? full.slice(0, 90000).replace(/^=+ *(.+?) *=+$/gm, '## $1') : p.extract, soft: 1 };
+  }));
+}
+// ---------- งานวิจัย: arXiv (ขอไม่เกินครั้งละ 3 วินาที จึงถามเฉพาะเมื่อพูดถึงงานวิจัย) ----------
+const PAPER = /\barxiv\b|\bpreprints?\b|\b(?:research )?papers?\b|งานวิจัย|เปเปอร์/i, NOTPAPER = new Set('arxiv paper papers preprint preprints research the a an of on in for and about latest new best'.split(' '));
+let paperAt = 0;
+async function papers(Q, o) {
+  const ws = [...new Set(Q.key.map(w => w.toLowerCase()).filter(w => /^[a-z][a-z0-9.-]+$/.test(w) && !NOTPAPER.has(w)))].slice(0, 6); if (!ws.length || Date.now() - paperAt < 3000) return null; paperAt = Date.now();
+  const r = await grab(`https://export.arxiv.org/api/query?search_query=${ws.map(w => 'all:' + encodeURIComponent(w)).join('+AND+')}&max_results=5&sortBy=${Q.fresh ? 'submittedDate' : 'relevance'}`, { ...o, accept: 'application/atom+xml,*/*;q=0.5' }), t = (x, k) => unent(new RegExp(`<${k}>([^]*?)</${k}>`).exec(x)?.[1] || '').replace(/\s+/g, ' ').trim();
+  return r.text.split('<entry>').slice(1).map(x => ({ title: `${t(x, 'title')} (arXiv)`, url: t(x, 'id').replace(/^http:/, 'https:'), content: `${t(x, 'published').slice(0, 10)} · ${[...x.matchAll(/<name>([^<]+)/g)].slice(0, 4).map(m => unent(m[1])).join(', ')}\n${t(x, 'summary')}`, soft: 1 })).filter(x => /^https:\/\/arxiv\.org\/abs\//.test(x.url)).slice(0, 4);
 }
 
 export const LIVE = [
@@ -87,12 +118,15 @@ export const LIVE = [
   ['lotto', Q => /หวย|สลากกินแบ่ง|ลอตเตอรี่|ล็อตเตอรี่|รางวัลที่ ?1|เลขท้าย/.test(Q.text) && !/หวยออนไลน์|หวยหุ้น|หวยลาว|หวยฮานอย|ฝัน|เลขเด็ด/.test(Q.text), lotto],
   ['holidays', Q => (/(?:วันหยุด|หยุดยาว|นักขัตฤกษ์).{0,24}(?:ราชการ|ธนาคาร|ปี|25\d\d|20\d\d|วันไหน|กี่วัน|วันอะไร|อะไรบ้าง|เดือน)|(?:ราชการ|ธนาคาร).{0,12}(?:หยุด|เปิด).{0,12}(?:วันไหน|กี่วัน|ไหม|มั้ย|หรือเปล่า|วันที่|ปีใหม่|สงกรานต์)|(?:สงกรานต์|ปีใหม่|ตรุษจีน|บูชา|จักรี|ฉัตรมงคล|ปิยมหาราช|รัฐธรรมนูญ).{0,16}(?:หยุดกี่|หยุดวันไหน|หยุดไหม)|(?:public|bank) holidays?.{0,30}(?:thai|20\d\d)|thai.{0,20}holidays?/i.test(Q.text)) && !/ที่พัก|โรงแรม|ที่เที่ยว|ร้าน|คลินิก|โรงพยาบาล|ตั๋ว|ลาพักร้อน|ค่าจ้าง|ค่าแรง|โอที/.test(Q.text), holidays],
   ['coin', Q => (Object.values(COIN).some(c => c[1].test(Q.text)) || /คริปโต|crypto/i.test(Q.text)) && /ราคา|เท่าไ|กี่บาท|วันนี้|ตอนนี้|price|worth/i.test(Q.text), coin],
-  ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|สัปดาห์|today|tomorrow|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text), weather],
+  ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|สัปดาห์|today|tomorrow|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text) && !DUSTY.test(Q.text), weather],
+  ['dust', Q => DUSTY.test(Q.text) && (/วันนี้|ตอนนี้|ล่าสุด|เช้านี้|เย็นนี้|เท่าไ|กี่|today|now|current|latest/i.test(Q.text) || placeIn(Q.text)) && !/เครื่อง|หน้ากาก|ไรฝุ่น|ดูดฝุ่น|แพ้ฝุ่น|เกิดจาก|สาเหตุ|ป้องกัน|กฎหมาย|purifier|mask/i.test(Q.text), dust],
+  ['quake', Q => /แผ่นดินไหว|earthquake/i.test(Q.text) && /วันนี้|ล่าสุด|เมื่อ|ตอนนี้|ที่ไหน|กี่ริกเตอร์|ไหม|มั้ย|today|latest|now|recent|last/i.test(Q.text) && !/รับมือ|ป้องกัน|สาเหตุ|เกิดจาก|ประกัน|วิธี|insurance|how to/i.test(Q.text), quake],
   ['versions', Q => VERSION.test(Q.text), versions],
-  ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 7, wiki],
+  ['papers', Q => PAPER.test(Q.text) && !/paper ?(?:size|craft|cut|mario|plane)|wallpaper|กระดาษ/i.test(Q.text), papers],
+  ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
-export async function liveFacts(Q, { timeout = 2200 } = {}) {
-  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } });
-  const got = await Promise.all(on.map(async ([id, , run]) => { try { const r = await run(Q, { timeout }); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
+export async function liveFacts(Q, { timeout = 2200 } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้
+  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout;
+  const got = await Promise.all(on.map(async ([id, , run]) => { let t; try { const r = await Promise.race([run(Q, { timeout, until }), new Promise((_, no) => { t = setTimeout(no, timeout + 60, new Error('slow')); })]).finally(() => clearTimeout(t)); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
   return got.flat();
 }

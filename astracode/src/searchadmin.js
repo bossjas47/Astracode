@@ -32,7 +32,7 @@ export async function searchAdmin(req, env, M, me, audit) {
     if (me.role !== 'admin') return err('เฉพาะแอดมิน', 403);
     const name = siteName(b.name); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return err('ใส่ชื่อเว็บ เช่น www.example.com');
     const has = (await call('hosts', { q: name, limit: 200 })).hosts.find(h => h.name === name); await audit(b.on ? 'search site on' : 'search site off', { name });
-    if (!has) { if (!b.on) return err('ไม่มีเว็บนี้ในรายชื่อ', 404); await call('seed', { hosts: [{ name, kind: ['th', 'news', 'gov', 'code'].includes(b.kind) ? b.kind : 'th', w: .5, cap: 3000 }] }); }
+    if (!has) { if (!b.on) return err('ไม่มีเว็บนี้ในรายชื่อ', 404); await call('seed', { hosts: [{ name, kind: ['th', 'news', 'gov', 'code', 'en'].includes(b.kind) ? b.kind : 'th', w: .5, cap: 3000 }] }); }
     else await call('sethost', { name, st: b.on ? '' : 'off' });
     return json({ ok: true, added: !has });
   }
