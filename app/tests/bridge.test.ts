@@ -36,7 +36,7 @@ test('ส่งออก Markdown: ไม่มีเครื่องหมา
 });
 test('หน้าเว็บในแอปเดินไปแชตหรือหน้าล็อกอินเอง: กลับมาที่แอป', () => {
   assert.deepEqual(leaves('/code', BASE + '/chat?id=12'), { to: 'chat', id: 12 }); assert.deepEqual(leaves('/plans', BASE + '/chat'), { to: 'chat', id: null }); assert.deepEqual(leaves('/account', BASE + '/login?x=1'), { to: 'login' }); assert.deepEqual(leaves('/chat?open=arts', BASE + '/chat?id=7'), { to: 'chat', id: 7 });
-  for (const [from, url] of [['/chat?id=3', '/chat?id=3'], ['/chat?open=arts', '/chat'], ['/plans', '/chat?open=spaces'], ['/code', '/code/12'], ['/dex', '/dex?id=4'], ['/plans', '/chatter']]) assert.equal(leaves(from!, BASE + url), null, url);
+  for (const [from, url] of [['/chat?id=3', '/chat?id=3'], ['/chat?open=arts', '/chat'], ['/chat?open=art:4', '/chat?id=9'], ['/plans', '/chat?open=spaces'], ['/code', '/code/12'], ['/dex', '/dex?id=4'], ['/plans', '/chatter']]) assert.equal(leaves(from!, BASE + url), null, url);
   assert.equal(leaves('/code', 'https://evil.example/chat?id=1'), null); assert.equal(leaves('/code', BASE + '.evil.example/chat'), null);
 });
 test('การ์ดชนิดที่แอปรุ่นนี้ยังไม่รู้จักไม่ขึ้นเป็นตัวหนังสือดิบ · ข้อความปกติที่คล้ายกันไม่หาย', () => {

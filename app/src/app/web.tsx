@@ -25,7 +25,7 @@ export default function Web() {
   const load = useCallback(() => { setBad(false); set(null); ran.current = false; kyber.api<{ url: string; headers: Record<string, string> }>('/api/app/web-ticket', { body: { next: path } }).then(t => set({ uri: t.url, headers: t.headers }), () => setBad(true)); }, [path]);
   useEffect(load, [load]);
   useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { if (!src || bad) return false; view.current?.injectJavaScript(BACK(can)); return true; }); return () => b.remove(); }, [can, src, bad]);
-  useEffect(() => () => { void kyber.refresh(); void kyber.list?.refresh(); }, []); // จ่ายเงิน เปลี่ยนแพลน หรือคุยต่อในหน้าเว็บ: กลับมาแล้วต้องเห็นของใหม่
+  useEffect(() => () => { void kyber.refresh(); void kyber.list?.refresh(); kyber.snapshot().conv?.wake(); }, []); // จ่ายเงิน เปลี่ยนแพลน หรือคุยต่อในหน้าเว็บ: กลับมาแล้วต้องเห็นของใหม่
   const done = () => { if (run && Object.hasOwn(RUN, run) && !ran.current) { ran.current = true; view.current?.injectJavaScript(`setTimeout(() => { try { ${RUN[run as Run]} } catch {} }, 700); true;`); } };
   const hear = (e: WebViewMessageEvent) => { if (!ours(e.nativeEvent.url)) return; const m = heard(e.nativeEvent.data, key); if (m?.do === 'end') back(); else if (m?.do === 'file') saveFile(m.name, m.mime, { data: m.data }); else if (m?.do === 'big') toast(L('This file is too large for the app. Download it in a browser.', 'ไฟล์นี้ใหญ่เกินไปสำหรับแอป ดาวน์โหลดในเบราว์เซอร์แทน'), true); };
   /** เชื่อมบริการอื่นทำในเบราว์เซอร์ของเครื่องที่ล็อกอิน Kyber ไว้ แล้วกลับมาโหลดหน้านี้ใหม่ */

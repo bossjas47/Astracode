@@ -29,6 +29,6 @@ export function leaves(start: string, url: string): { to: 'chat'; id: number | n
   const at = new RegExp(`^${BASE.replace(/[.]/g, '\\.')}(/[^?#]*)?(?:\\?([^#]*))?`).exec(url), path = at?.[1] ?? '/', id = /(?:^|&)id=(\d{1,15})(?:&|$)/.exec(at?.[2] ?? '')?.[1];
   if (!at) return null;
   if (path === '/login') return { to: 'login' };
-  if (path === '/chat' && id && start.startsWith('/chat?open=')) return { to: 'chat', id: +id }; // เปิดแชตจากคลังของเว็บ
+  if (path === '/chat' && id && start.startsWith('/chat?open=') && !start.startsWith('/chat?open=art:')) return { to: 'chat', id: +id }; // เปิดแชตจากคลังของเว็บ · Artifact: สั่งแก้ใน Kyber Design แล้วแชตเปลี่ยนเลข ต้องไม่ปิดหน้ากลางงาน
   return path === '/chat' && !/^\/chat(?:[?#]|$)/.test(start) && !/(?:^|&)(?:open|mode|connectors|google|env)=/.test(at[2] ?? '') ? { to: 'chat', id: id ? +id : null } : null;
 }
