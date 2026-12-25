@@ -239,6 +239,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: kyber-app-x86_64, path: apk }
       - name: Emulator
+        env: { GPU: host } # ตัววาดเดียวกับชุดหน้าเว็บ
         run: bash app/tools/emulator.sh 33 google_apis
       - name: Roll back and forward
         run: |

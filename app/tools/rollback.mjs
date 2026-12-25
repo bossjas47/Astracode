@@ -18,9 +18,9 @@ if (back <= from) throw new Error('เลขรุ่นไม่สูงกว
 step('ติดตั้งแอปเดิมทับได้โดยไม่ต้องถอน', { versionCode: back });
 let mark = Date.now(); launch();
 const page = await until('แอปเดิมโหลดหน้าเว็บ', () => seen().find(r => r.at >= mark && r.from === 'webview'));
-await until('แอปเดิมใช้งานได้', () => seen().some(r => r.at >= mark && r.from === 'webview' && r.path === '/api/me' && r.status === 200)); await sleep(6000); alive('แอปเดิม'); shot('2-old'); const drawn = inked();
-if (drawn < 0.02) throw new Error('แอปเดิมเปิดแล้วจอว่าง ' + drawn);
-step('แอปเดิมเปิดและโหลดหน้าแชตได้', { stillLoggedIn: page.cookie, ink: +drawn.toFixed(3) }); // false = ลูกค้าต้องล็อกอินใหม่หนึ่งครั้ง
+await until('แอปเดิมใช้งานได้', () => seen().some(r => r.at >= mark && r.from === 'webview' && r.path === '/api/me' && r.status === 200)); const loaded = Date.now(); let drawn = 0;
+await until('แอปเดิมวาดหน้าแชตขึ้นจอ', () => { alive('แอปเดิม'); drawn = inked(); return drawn > 0.02; }, 60e3); await sleep(1500); shot('2-old');
+step('แอปเดิมเปิดและโหลดหน้าแชตได้', { stillLoggedIn: page.cookie, ink: +drawn.toFixed(3), paintedAfterMs: Date.now() - loaded - 1500 }); // false = ลูกค้าต้องล็อกอินใหม่หนึ่งครั้ง
 sh('input keyevent KEYCODE_HOME'); await sleep(2000);
 
 adb('install', '-r', '-d', newApk); // -d ได้เฉพาะเครื่องจำลอง · ของจริงใช้เลขรุ่นที่สูงขึ้นอีก
