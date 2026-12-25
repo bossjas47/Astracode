@@ -5,7 +5,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useShare
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { L } from '@/i18n';
-import { Glass, IconButton, Txt } from './bits';
+import { Glass, IconButton, Txt, soft } from './bits';
 import { useTheme } from './theme';
 
 // แผ่นล่าง เมนู และข้อความสั้น · อยู่ชั้นบนสุดของแอปที่เดียว (Overlays) ปุ่มย้อนกลับของเครื่องปิดชั้นบนสุดก่อนเสมอ
@@ -34,7 +34,7 @@ export function Overlays() {
   return (
     <>
       {list.map((i, k) => <View key={i.id} style={StyleSheet.absoluteFill} accessibilityViewIsModal aria-hidden={k < list.length - 1} collapsable={false}>{i.draw(() => close(i.id), !!i.closing)}</View>)}
-      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: Math.max(inset.bottom, typing) + 96 }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink, boxShadow: c.shadow }]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
+      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: Math.max(inset.bottom, typing) + 96 }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink }, soft(c.shadow)]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
     </>
   );
 }
@@ -54,7 +54,7 @@ export function Sheet({ title, close, closing, children, tall = false, back, scr
     <View style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.veil }, veil]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel={L('Close', 'ปิด')} accessibilityRole="button" /></Animated.View>
       <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={s.bottom}>
-        <Animated.View style={[s.sheet, { backgroundColor: c.solid, maxHeight: max, ...(tall ? { height: max } : {}), boxShadow: c.shadow }, panel]}>
+        <Animated.View style={[s.sheet, { backgroundColor: c.solid, maxHeight: max, ...(tall ? { height: max } : {}) }, soft(c.shadow), panel]}>
           <GestureDetector gesture={pan}>
             <View style={s.top}>
               <View style={[s.grip, { backgroundColor: c.fill2 }]} />

@@ -1,11 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type AccessibilityState, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type AccessibilityState, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { POWER, type Effort } from '@/core/models';
-import { bare } from '@/lab/bare';
 import { PET, type Mood } from './art';
 import { field, hash, ramp, type Layer } from './dots';
+import { fall } from './fall';
 import { Icon, type IconName } from './Icon';
 import { usePref } from './usePref';
 import { F, useTheme } from './theme';
@@ -42,22 +42,24 @@ export function IconButton({ name, label, onPress, size = 20, color, badge, ...p
   return <Press label={label} onPress={onPress} hitSlop={4} {...p} style={[s.icon, p.style]}><Icon name={name} size={size} color={color} />{badge && <View style={[s.badge, { backgroundColor: c.accent, borderColor: c.solid }]} />}</Press>;
 }
 
-/** เงาที่วาดเป็นขอบมนซ้อนกันจาง ๆ แทนการเบลอของ GPU */
-function Fall({ w, h, r }: { w: number; h: number; r: number }) {
-  const { c } = useTheme(), P = 30, N = 12, a = c.dark ? 0.5 : 0.2;
-  return <View pointerEvents="none" style={{ position: 'absolute', left: -P, top: -P, width: w + 2 * P, height: h + 2 * P }}><Svg width={w + 2 * P} height={h + 2 * P} aria-hidden>{Array.from({ length: N }, (_, i) => { const e = 18 - i * 36 / (N - 1) - 10; return <Rect key={i} x={P - e} y={P - e + 10} width={w + 2 * e} height={h + 2 * e} rx={Math.max(1, r + e)} fill={c.dark ? '#000000' : '#342212'} fillOpacity={a / N} />; })}</Svg></View>;
-}
-
 // ---------- แก้ว: เกาะลอย ขอบมืดบาง แสงสองมุมมีรุ้งจาง ๆ ----------
+/** เงาแบบเบลอของระบบ: Android ใช้ Fall แทน เพราะทำให้ภาพแรกขึ้นช้า (fall.ts) */
+const SOFT = Platform.OS !== 'android';
+/** เงาของแผ่นและข้อความแจ้งสั้น ๆ: ลอยอยู่บนพื้นที่หรี่แล้วหรือสีเข้มตัดกันอยู่แล้ว Android ไม่ต้องวาดเงา */
+export const soft = (shadow: string): ViewStyle | null => SOFT ? { boxShadow: shadow } : null;
+const Fall = memo(function Fall({ w, h, r }: { w: number; h: number; r: number }) {
+  const { c } = useTheme(), f = useMemo(() => fall(w, h, r, c.shadow), [w, h, r, c]), W = w + 2 * f.pad, H = h + 2 * f.pad;
+  return <View pointerEvents="none" style={{ position: 'absolute', left: -f.pad, top: -f.pad, width: W, height: H }}><Svg width={W} height={H} aria-hidden><Defs><ClipPath id="out"><Path d={f.clip} /></ClipPath></Defs><G clipPath="url(#out)">{f.bands.map((b, i) => <Path key={i} d={b.d} fill={b.color} fillOpacity={b.a} />)}</G></Svg></View>;
+});
 /** พื้นทึบเกือบเต็มแทนการเบลอ: ตัวหนังสือข้างหลังไม่รบกวน และไม่กินแรงเครื่องราคากลาง */
 export function Glass({ radius = 22, open = false, style, children }: { radius?: number; open?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const { c } = useTheme(), [box, set] = useState<{ w: number; h: number } | null>(null), r = Math.min(radius, box ? Math.min(box.w, box.h) / 2 : radius);
   const measure = (e: LayoutChangeEvent) => { const { width: w, height: h } = e.nativeEvent.layout; if (!box || Math.abs(box.w - w) > 0.5 || Math.abs(box.h - h) > 0.5) set({ w, h }); };
   return (
-    <View onLayout={measure} style={[{ borderRadius: radius, backgroundColor: open ? c.open : c.glass }, bare.has('noshadow') || bare.has('drawn') ? null : bare.has('elev') ? { elevation: 8, shadowColor: '#341c12' } : { boxShadow: bare.has('one') ? c.shadow.replace(/, 0 .*/, '') : c.shadow }, style]}>
-      {bare.has('drawn') && box && <Fall w={box.w} h={box.h} r={r} />}
+    <View onLayout={measure} style={[{ borderRadius: radius, backgroundColor: open ? c.open : c.glass }, soft(c.shadow), style]}>
+      {!SOFT && box && <Fall w={box.w} h={box.h} r={r} />}
       {children}
-      {!bare.has('norim') && box && box.w > 4 && box.h > 4 && (
+      {box && box.w > 4 && box.h > 4 && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={box.h} aria-hidden>
           <Defs>
             <LinearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
@@ -92,7 +94,7 @@ export const Pet = memo(function Pet({ mood = 'idle', size = 92 }: { mood?: Mood
     const t = setInterval(() => { set(1); open = setTimeout(() => set(0), 140); }, 4200);
     return () => { clearInterval(t); clearTimeout(open); };
   }, [mood, calm, quiet, shown, n]);
-  if (!shown || bare.has('nopet')) return null;
+  if (!shown) return null;
   return <Svg width={size} height={size} viewBox="0 0 26 26" aria-hidden>{petPaths(mood, Math.min(frame, n - 1)).map(p => <Path key={p.color} fill={p.color} d={p.d} />)}</Svg>;
 });
 
@@ -122,7 +124,7 @@ export const Dots = memo(function Dots({ layers, w, h }: { layers: Layer[]; w: n
 export const LightField = memo(function LightField({ w, h, dock, effort, wide = w }: { w: number; h: number; dock: number; effort: Effort; wide?: number }) {
   const { c } = useTheme(), power = POWER[effort], on = useLit(), late = useRef(!on);
   const layers = useMemo(() => on ? field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power) : null, [on, w, h, wide, dock, c, power]);
-  if (!layers || bare.has('nolight')) return null;
+  if (!layers) return null;
   return (
     <Animated.View pointerEvents="none" style={StyleSheet.absoluteFill} entering={late.current ? FadeIn.duration(320) : undefined}>
       <Svg width={w} height={h} style={StyleSheet.absoluteFill} aria-hidden><Defs><RadialGradient id="haze" cx={w * 0.7} cy={h - dock} rx={w * 0.95} ry={h * 0.34} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.haze} stopOpacity={c.dark ? 0.34 : 0.3} /><Stop offset="1" stopColor={c.haze} stopOpacity={0} /></RadialGradient></Defs><Rect width={w} height={h} fill="url(#haze)" /></Svg>

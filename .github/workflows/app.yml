@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       beta: { description: 'ปล่อยเป็นรุ่นทดลองที่ /download/android-beta (เฉพาะ main)', type: boolean, default: false }
-      only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens หรือ firstframe) · rollback = ซ้อมถอยกลับ · ว่าง = ครบทุกชุด', type: string, default: '' }
+      only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens) · rollback = ซ้อมถอยกลับ · ว่าง = ครบทุกชุด', type: string, default: '' }
   push:
     branches: [main, 'claude/**']
     paths: ['app/**', '.github/workflows/app.yml']
