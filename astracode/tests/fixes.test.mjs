@@ -88,8 +88,8 @@ test('chat: an empty answer is asked again once on the same model before the bac
   const ask = async list => { plan = list; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); }, evs = k => t.DB.raw.prepare('SELECT detail FROM events WHERE kind=? ORDER BY id').all(k).map(x => x.detail);
   assert.match(await ask(['empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main']); assert.match(evs('empty')[0], /^chat round 1 · end_turn · out 2 · message_start message_delta:?\S* message_stop$/); assert.equal(evs('error').length, 0); // ไม่นับเป็นโมเดลล่ม
   assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='system' AND units=0 AND model_id=?").get(m.id).n, 1); // ครั้งที่ว่างเราออกเอง ลูกค้าไม่เสีย
-  assert.match(await ask(['empty', 'empty', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'main', 'backup']); assert.equal(evs('error').length, 1);
-  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม
+  assert.match(await ask(['empty', 'empty', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'main', 'backup']); assert.equal(evs('error').length, 1); assert.match(evs('empty').at(-1), /^chat gave up after 2 · 0s · end_turn/);
+  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); assert.match(evs('empty').at(-1), /^chat gave up after 1 · 0s · refusal/); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม แต่จดไว้
   assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
   fm.close();
 });
